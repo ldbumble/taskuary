@@ -13,6 +13,7 @@ from fastapi.testclient import TestClient
 
 from taskuary import agents, blackboard, compose, config, general, reports, server, terminal, workflows
 from taskuary.store import MemoryStore
+from taskuary.general import GeneralSession as RealSession
 
 CFG = {'cli_connections': {'claude': {'cmd': 'claude', 'model': 'claude-opus-5-5', 'light_model': 'claude-sonnet-5-5'},
                            'codex': {'cmd': 'codex', 'model_arg': '-m'}, 'copilot': {'cmd': 'copilot'}}}
@@ -154,6 +155,30 @@ class RoadTests(Base):
         sid = workflow(self.s)
         self.run_now(sid)
         self.assertEqual([(m['pick'], m['model']) for m in self.made], [('cli:claude', 'claude-opus-5-5')])
+
+    def test_repeat_run_uses_edited_workflow_even_with_previous_session_saved(self):
+        sid = workflow(self.s, model='haiku')
+        tid = self.run_now(sid)['task_id']
+        self.s.save_session(tid, 'cli:claude', 'haiku', 'yesterday', 'old')
+        self.s.update_task(tid, {'Status': 'done'}, 'o')
+        src = self.s.get_source(sid)
+        cfg = {**workflows.cfg_of(src), 'model': 'opus', 'effort': 'high'}
+        self.s.save_source({'SourceId': sid, 'ConfigJson': json.dumps(cfg)}, 'o')
+        terminal.SESSIONS.clear()
+        self.assertEqual(self.run_now(sid)['task_id'], tid)
+        self.assertEqual(self.made[-1], {'tid': tid, 'pick': 'cli:claude', 'model': 'opus@high'})
+
+    def test_repeated_model_reaches_router_even_if_previous_turn_used_it(self):
+        from taskuary import brainroute
+        sid = workflow(self.s, model='opus', effort='high')
+        tid = self.run_now(sid)['task_id']
+        self.s.save_session(tid, 'cli:claude', 'opus@high', 'yesterday', 'old')
+        general.new_run(self.s, tid, said=general.ANEW)
+        with mock.patch('taskuary.aiusage.ran_model', return_value='opus@high'):
+            session = RealSession(self.s, tid, pick='cli:claude', model='opus@high')
+            route = brainroute.choose(self.s, 'general', task=tid, want_pick=session.pick, want_model=session.chosen, difficulty='hard')
+        self.assertEqual(route.model, 'opus@high')
+        self.assertFalse(session.cli_sid)
 
     def test_a_coding_run_opens_its_pane_on_the_workflows_brain_and_model(self):
         here = tempfile.mkdtemp()

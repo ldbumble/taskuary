@@ -438,7 +438,8 @@ def freed(store, tid: int = None):
     """A slot came free - an assistant's turn ended or it idled out: what waits in the queue starts now (the stress round, 2026-11-10: a turn
     queued behind a full house of assistants waited for a coding session to end), never on the freeing session's own thread. `tid`: the task
     whose turn just ended - the turn owed to its own agent for what came in meanwhile (general.to_agent) goes to it now, waiting for no slot."""
-    if not (qs := store.queued_dispatches()): return
+    qs = [q for q in store.queued_dispatches() if q.get('State') != 'failed']
+    if not qs: return
     from . import general
     if tid and any(q['TaskId'] == tid and q.get('Turn') == general.TURN_OWED for q in qs):
         threading.Thread(target=general.run_owed, args=(store, tid), daemon=True, name=f'owed-{tid}').start()
@@ -449,9 +450,10 @@ def schedule_due(store, startup: bool = False):
     """Arm the next retry from what is persisted - what the app does on startup, so a backoff that was
     running when it closed neither vanishes nor restarts from zero (PW-085/088). Returns the delay.
     `startup`: and what waited for a slot when it closed is drained now - nothing else would start it (freed)."""
-    if startup and any(q.get('State') != 'retrying' for q in store.queued_dispatches()): drain_later(store, 5.0)
+    qs = store.queued_dispatches()
+    if startup and any(q.get('State') not in ('retrying', 'failed') for q in qs): drain_later(store, 5.0)
     from .general import NO_CLOCK
-    nxt = [q['NextAt'] for q in store.queued_dispatches() if q.get('State') == 'retrying' and q.get('NextAt') and q['NextAt'] != NO_CLOCK]
+    nxt = [q['NextAt'] for q in qs if q.get('State') == 'retrying' and q.get('NextAt') and q['NextAt'] != NO_CLOCK]
     if not nxt: return None
     from datetime import datetime
     try: due = datetime.fromisoformat(min(nxt))

@@ -4282,7 +4282,8 @@ def stop_owed(store, tid: int, mine: bool = False) -> bool:
             if writeup.running(tid): return False
             terminal.close(sid)
         if sid in terminal.UNCLOSED: terminal.close(sid)
-        if closed: serve.stop_task(tid)
+        # Closing the old session can block while the owner reopens and starts a new run.
+        if closed and (not sid or _closed(store, tid)): serve.stop_task(tid)
         # A retry must never find both the stop and its completion note.
         with store.one_write():
             if sid and sid not in terminal.SESSIONS: store.add_comment(tid, o['Actor'] or 'owner', 'human', 'Stopped the agent - the task was closed from the chat.')

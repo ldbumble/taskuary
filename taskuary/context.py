@@ -130,26 +130,59 @@ def brief_messages(store, tid: int) -> list:
     return [m for m in heard(store, tid) if m.get('Status') != 'context']     # ...never a line held for his Trust
 
 
-def _found(store, query: str, items: list, k: int = FOUND) -> list:
-    """The keys of [(key, text)] that bear on `query`, best first: alike in meaning (textsim), then those carrying most of its words - the
-    store's own literal search, a word at a time."""
+def _word_matches(query, items):
     from .routing import tokens
-    near = [key for key, _ in textsim.rank(store, query, items, k) or []]
     ws = [w for w in dict.fromkeys(tokens(query)) if len(w) > 2]
     need = min(2, len(ws))
     have = sorted(((n, i, key) for i, (key, text) in enumerate(items) if (n := sum(w in str(text).lower() for w in ws)) >= need > 0), key=lambda x: (-x[0], x[1]))
-    return list(dict.fromkeys(near + [key for *_, key in have]))[:k]
+    return [key for _, _, key in have]
+
+
+def _found(store, query: str, items: list, k: int = FOUND) -> list:
+    """The keys of [(key, text)] that bear on `query`, best first: alike in meaning (textsim), then those carrying most of its words - the
+    store's own literal search, a word at a time."""
+    near = [key for key, _ in textsim.rank(store, query, items, k) or []]
+    return list(dict.fromkeys(near + _word_matches(query, items)))[:k]
+
+
+def _visible_tasks(store, tid):
+    from . import workstreams
+    tasks = {}
+    for t in store.list_tasks():
+        other = t['TaskId']
+        if other == int(tid) or t.get('Status') == 'dropped' or not workstreams.sees(store, tid, other): continue
+        tasks[f'task:{other}'] = t
+        if len(tasks) >= DONE_POOL: break
+    return tasks
+
+
+def _mode(task):
+    return {'mode': 'Debate'} if task.get('AgentPair') and task['AgentPair'] != '[]' else {}
+
+
+def _task_matches(store, query, tasks, *, semantic):
+    # How it was worked is a fact of the task, read by the same search as its words.
+    items = [(k, task_text(t) + (' (Debate: Dual mode, two agents)' if _mode(t) else '')) for k, t in tasks.items()]
+    return (_found(store, query, items) if semantic else _word_matches(query, items))[:FOUND]
+
+
+def related_tasks(store, tid, query):
+    """Small, explicitly partial task suggestions after an empty exact search."""
+    from . import search
+    if len(query.split()) < 2 or 'status:' in query.lower() or search.named(query): return []
+    tasks = _visible_tasks(store, tid)
+    return [{'ref': task_ref(t['TaskId']), 'title': _short(t.get('Title'), 140), **_mode(t)}
+            for k in _task_matches(store, query, tasks, semantic=False) for t in [tasks[k]]]
 
 
 def search_past(store, tid: int, query: str) -> dict:
     """{'hub': [...], 'tasks': [...], 'repos': [...]} - the owner's past work that bears on `query`: Hub notes whole, open and closed tasks
     with how each ended and where it was worked, and his repositories - of `tid`'s profile alone (workstreams.sees)."""
-    from . import handbook, taskstate, workstreams
+    from . import handbook, taskstate
     from .repochoice import known
     hub = store.lore_posts(limit=store.LORE_POOL, sort='top') if handbook.enabled(store) else []
     by_hub = {f"lore:{p['LoreId']}": p for p in hub}
-    ts = [t for t in store.list_tasks() if t['TaskId'] != int(tid) and t.get('Status') != 'dropped' and workstreams.sees(store, tid, t['TaskId'])][:DONE_POOL]
-    by_task = {f"task:{t['TaskId']}": t for t in ts}
+    by_task = _visible_tasks(store, tid)
     try: repos = known(store)
     except Exception as e: logger.debug(f'context: no repositories to search - {e}'); repos = []
     by_repo = {f"repo:{r['repo']}": r for r in repos}
@@ -157,10 +190,11 @@ def search_past(store, tid: int, query: str) -> dict:
         worked = _REPO_TAG.search(str(t.get('Tags') or ''))
         return {'ref': task_ref(t['TaskId']), 'title': t.get('Title') or '', 'status': t.get('Status') or '', **taskstate.now(store, t['TaskId']),      # ...as it stands now, beside how it ended
                 'when': str(t.get('ClosedAt') or t.get('UpdatedAt') or '')[:10], **({'worked_in': worked.group(1)} if worked else {}),
+                **_mode(t),
                 **({'ended': _short(e, FOUND_CHARS)} if (e := _report(store, t['TaskId'])) else {})}
     return {'hub': [{'id': p['LoreId'], 'topic': p.get('Topic') or '', 'title': p.get('Title') or '', 'says': p.get('Body') or ''}
                     for k in _found(store, query, [(k, f"{p.get('Topic') or ''} {p.get('Title') or ''}\n{p.get('Body') or ''}") for k, p in by_hub.items()]) for p in [by_hub[k]]],
-            'tasks': [task(by_task[k]) for k in _found(store, query, [(k, task_text(t)) for k, t in by_task.items()])],
+            'tasks': [task(by_task[k]) for k in _task_matches(store, query, by_task, semantic=True)],
             'repos': [{'repo': r['repo'], **({'checkout': r['path']} if r['path'] else {}), **({'is': _short(r['about'], 200)} if r['about'] else {})}
                       for k in _found(store, query, [(k, f"{r['repo']}: {r['about']}") for k, r in by_repo.items()]) for r in [by_repo[k]]]}
 

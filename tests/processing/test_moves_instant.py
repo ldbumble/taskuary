@@ -294,6 +294,27 @@ def test_failed_stop_insert_allows_retry_after_rollback(monkeypatch, route):
     assert not concierge.close_task(s, tid) and concierge.stops_owed(s) == 0 and stopped == [tid]
 
 
+def test_reopen_during_session_retry_protects_the_new_run(monkeypatch):
+    from taskuary.store import MemoryStore
+    s = MemoryStore()
+    tid = s.create_task({'Title': 'Pilot plan', 'Kind': 'general', 'Status': 'done'}, 'owner')
+    sid = 'old-session'
+    s._exec('INSERT INTO owed_stop (TaskId, Sid, Actor) VALUES (?,?,?)', (tid, sid, 'owner'))
+    runs, stopped = [], []
+    monkeypatch.setattr(terminal, 'UNCLOSED', {sid: object()})
+    def close(old):
+        terminal.UNCLOSED.pop(old)
+        general.reopen(s, tid)
+        runs.append({'tid': tid, 'run': 'new'})
+    monkeypatch.setattr(terminal, 'close', close)
+    monkeypatch.setattr(serve, '_all', lambda: runs)
+    monkeypatch.setattr(serve, 'stop', lambda rid: stopped.append(rid) or True)
+    assert concierge.stops_owed(s) == 1
+    assert s.get_task(tid)['Status'] == 'open' and runs
+    assert concierge.stops_owed(s) == 0
+    assert stopped == []
+
+
 def test_failed_run_stop_does_not_block_other_runs_of_the_closed_task(monkeypatch):
     from taskuary.store import MemoryStore
     s = MemoryStore()
@@ -313,6 +334,26 @@ def test_failed_run_stop_does_not_block_other_runs_of_the_closed_task(monkeypatc
     assert concierge.stops_owed(s) == 1 and active == {'other'}
     assert concierge.stops_owed(s) == 0
     assert len([c for c in s.list_comments(tid) if 'Stopped the agent' in c['Body']]) == 1
+
+
+def test_owed_stop_kept_while_recovered_run_is_still_alive(monkeypatch, tmp_path):
+    from taskuary import spawn
+    from taskuary.store import MemoryStore
+    s = MemoryStore()
+    tid = s.create_task({'Title': 'Pilot plan', 'Kind': 'general', 'Status': 'done'}, 'owner')
+    s._exec('INSERT INTO owed_stop (TaskId, Sid, Actor) VALUES (?,?,?)', (tid, 'previous-session', 'owner'))
+    attempts = []
+    monkeypatch.setattr(serve, '_dir', lambda: tmp_path)
+    monkeypatch.setattr(serve, 'RUNS', {})
+    monkeypatch.setattr(spawn, '_stamp', lambda pid: 42 if len(attempts) < 2 else None)
+    monkeypatch.setattr(spawn, 'end', attempts.append)
+    serve._save(dict(run='sample', tid=tid, pid=123, stamp=42, url='synthetic'))
+    def notes():
+        return [c for c in s.list_comments(tid) if 'Stopped the agent' in c['Body']]
+    assert concierge.stops_owed(s) == 0 and s._one('SELECT 1 FROM owed_stop')
+    assert serve.state('sample')['phase'] == 'running' and not notes()
+    assert concierge.stops_owed(s) == 1 and serve.state('sample')['phase'] == 'stopped'
+    assert concierge.stops_owed(s) == 0 and attempts == [123, 123] and len(notes()) == 1
 
 
 def test_retry_after_failed_stop_delete_records_one_comment(monkeypatch):

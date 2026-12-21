@@ -21,6 +21,18 @@ def _store():
     return s
 
 
+def test_followup_sees_newest_outputs_even_if_the_names_sort_last(tmp_path, monkeypatch):
+    from taskuary import general, outputs
+    monkeypatch.setattr(outputs, 'folder', lambda tid: tmp_path)
+    for i in range(21):
+        path = tmp_path / f'draft-{i:02}.md'
+        path.touch()
+        os.utime(path, (1700000000 + i, 1700000000 + i))
+    line = general.made_line(1)
+    assert 'newest 20 of 21' in line and 'draft-00.md' not in line
+    assert line.index('draft-20.md') < line.index('draft-19.md')
+
+
 def _mail(s, frm, subject, body, days=3, tid=None, conv=None, status='routed'):
     return s.add_message({'TaskId': tid, 'ExternalId': f'x:{frm}:{subject}:{days}', 'ConversationId': conv, 'Channel': 'email', 'SourceName': ME,
                           'Subject': subject, 'FromName': frm.split('@')[0].title(), 'FromEmail': frm, 'SentAt': _ago(days), 'BodyText': body, 'Status': status})
@@ -161,6 +173,44 @@ class PastWorkToolTests(unittest.TestCase):
         from taskuary import agenttools
         with fake_embed.no_embedder(), self.no_rank(): said = agenttools_call(s, tid, 'payroll portal login')
         self.assertIn('Nothing', said); self.assertIn(agenttools.NEXT_STEP, said)
+
+    def test_debate_work_is_discoverable_without_the_feature_name_in_the_title(self):
+        from taskuary import agenttools, workstreams
+        s = _store()
+        def task(title):
+            t = s.create_task({'Title': title, 'Kind': 'general', 'OriginBase': 'owner'}, 'owner')
+            s._exec('UPDATE task SET AgentPair=? WHERE TaskId=?', ('[["cli:a","one"],["cli:b","two"]]', t))
+            return t
+        tid, other, hidden = task('Social drafts'), task('Release readiness'), task('Private project')
+        with fake_embed.no_embedder(), self.no_rank(), mock.patch.object(workstreams, 'sees', side_effect=lambda st, reader, t: t != hidden):
+            for tool, q in [('past_work', 'Taskuary adversarial dual mode two models review adversarial duel'),
+                            ('search_tasks', 'adversarial dual Debate mode Astra')]:
+                text = agenttools.call(s, tid, tool, {'query': q}, {})
+                self.assertIn('Release readiness', text)
+                self.assertIn('Debate', text)
+                self.assertNotIn('Social drafts', text)
+                self.assertNotIn('Private project', text)
+            self.assertNotIn('Release readiness', agenttools_call(s, tid, 'payroll portal login'))
+
+    def test_partial_task_hits_lead_to_current_answers_only_on_explicit_reference(self):
+        from taskuary import agenttools, general, workstreams
+        s = _store()
+        tid, other = [s.create_task({'Title': name, 'Kind': 'general', 'OriginBase': 'owner'}, 'owner')
+                      for name in ('Social drafts', 'Release readiness')]
+        s.add_comment(other, 'assistant', general.ASSISTANT_TYPE, 'Superseded verdict')
+        s.add_comment(other, 'taskuary', general.RUN_TYPE, general.ANEW)
+        s.add_comment(other, 'assistant', general.ASSISTANT_TYPE, 'The extra checks exceed the deadline')
+        def find(q): return agenttools.call(s, tid, 'search_tasks', {'query': q}, {})
+        partial = find('release readiness animations')
+        self.assertIn('Release readiness', partial)
+        self.assertNotIn('extra checks', partial)
+        ref = f'TQ-{other:04d}'
+        reply = find(ref)
+        self.assertIn('extra checks', reply)
+        self.assertNotIn('Superseded verdict', reply)
+        with mock.patch.object(workstreams, 'sees', return_value=False):
+            self.assertNotIn('extra checks', find(ref))
+            self.assertNotIn('Release readiness', find('release readiness animations'))
 
 
 def agenttools_call(s, tid, query):

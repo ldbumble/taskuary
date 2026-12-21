@@ -59,4 +59,39 @@ test("a quoted line cut at its clamp has Show all, and Show all opens it", async
   more.click(); await new Promise((ok) => setTimeout(ok, 20));
   assert.match(el.querySelector("[data-tq-arrived-reply]").className, /tq-aui-arrived-open/, "Show all opens it where it stands");
   assert.equal(el.querySelector("[data-tq-arrived-expand]").textContent, "Show less");
+
+  // A skipped body gets its first measurement later. Exercise the observer path as well as the fallback above.
+  const watched = new Map();
+  globalThis.ResizeObserver = class {
+    constructor(report) { this.report = report; }
+    observe(target) { watched.set(target, this.report); }
+    unobserve(target) { watched.delete(target); }
+  };
+  const body = document.createElement("div"), words = "Synthetic arrival. ".repeat(20);
+  document.body.append(body);
+  const toggle = () => body.querySelector("[data-tq-arrived-expand]");
+  try {
+    for (let mount = 0; mount < 2; mount++) {
+      const root = k.draw(body, { words });
+      const span = body.querySelector(".tq-aui-arrived-words");
+      assert.equal(toggle(), null, "before observer delivery the clamp has no control");
+      for (let round = 0; round < 2; round++) {
+        watched.get(span)([{ target: span }]);
+        assert.equal(toggle().getAttribute("aria-expanded"), "false");
+        toggle().click();
+        await new Promise(resolve => setImmediate(resolve));
+        assert.equal(toggle().getAttribute("aria-expanded"), "true");
+        assert.ok(span.classList.contains("tq-aui-arrived-open"));
+        assert.equal(span.textContent, words);
+        toggle().click();
+        await new Promise(resolve => setImmediate(resolve));
+        assert.ok(!span.classList.contains("tq-aui-arrived-open"));
+      }
+      root.unmount();
+      assert.ok(!watched.has(span));
+    }
+  } finally {
+    delete globalThis.ResizeObserver;
+    window.close();
+  }
 });

@@ -1768,6 +1768,28 @@ def test_a_pressed_command_holds_its_call_at_the_card_until_its_run_ends_then_an
     assert ('done' in got) == (code == 0) and ('not_done' in got) == (code != 0), got
 
 
+@pytest.mark.parametrize('link', ['http://localhost:1234/', ''])
+def test_stop_during_startup_probe_does_not_report_a_live_link(tmp_path, link):
+    serve = sg.serve
+    process = mock.Mock(pid=123)
+    process.poll.return_value = None
+
+    def discover(*args):
+        with mock.patch.object(serve, 'listening', return_value=''):
+            assert serve.stop(next(iter(serve.RUNS)))
+        process.poll.return_value = 1
+        return link
+
+    with mock.patch.object(serve, '_dir', return_value=tmp_path), mock.patch.object(serve, 'RUNS', {}), \
+         mock.patch.object(serve, '_start', return_value=process), mock.patch('taskuary.spawn._stamp', return_value=1), \
+         mock.patch('taskuary.spawn.end') as end, mock.patch.object(serve, 'listening', side_effect=discover):
+        rc, _, kept = serve.run(['sample'])
+        end.assert_called_once_with(process)
+        assert serve.state(kept['run'])['phase'] == 'stopped'
+        assert rc is None and kept.get('running') and not kept.get('url')
+        assert not serve.stop(kept['run'])
+
+
 def test_resume_continues_after_one_watcher_fails():
     serve = sg.serve
     store = mock.Mock()
@@ -1785,7 +1807,8 @@ def test_resume_continues_after_one_watcher_fails():
         assert [call.kwargs['args'][1] for call in threads.Thread.call_args_list] == ['first', 'second', 'first']
 
 
-def test_link_discovery_preserves_steps_approved_during_the_probe(tmp_path):
+@pytest.mark.parametrize('stop', [False, True])
+def test_link_discovery_preserves_steps_approved_during_the_probe(tmp_path, stop):
     serve = sg.serve
     nxt = {'rids': [2], 'steps': ['sheet two']}
 
@@ -1795,8 +1818,14 @@ def test_link_discovery_preserves_steps_approved_during_the_probe(tmp_path):
 
     with mock.patch.object(serve, '_dir', return_value=tmp_path), mock.patch.object(serve, '_alive', return_value=True), \
          mock.patch.object(serve, '_read', return_value=''), mock.patch.object(serve, 'listening', side_effect=discover):
-        serve._save({'run': 'sheet'})
-        assert serve.state('sheet')['url'] == 'http://localhost:1234/'
+        serve._save({'run': 'sheet', 'pid': 123})
+        if stop:
+            with mock.patch('taskuary.spawn.end') as end:
+                assert serve.stop('sheet')
+                end.assert_called_once_with(123)
+            assert serve._meta('sheet')['stopped']
+        else:
+            assert serve.state('sheet')['url'] == 'http://localhost:1234/'
         assert serve._meta('sheet')['next'] == nxt
         assert serve.state('sheet')['url'] == 'http://localhost:1234/'
         assert serve._meta('sheet')['next'] == nxt
@@ -1838,11 +1867,30 @@ def test_saved_run_can_be_followed_after_watcher_start_fails(tmp_path):
         assert serve._meta(rid)['told'] and serve.resume(s) == 0
 
 
-@pytest.mark.parametrize('heard', [False, True])
-def test_stop_retires_the_rest_of_the_approved_steps_without_waking(heard, tmp_path):
+def test_announced_run_that_disappears_settles_as_unknown(tmp_path):
     s = MemoryStore()
     f = Factory(s)
-    tid = f.task(title='Prepare two sheets')
+    tid = f.task(title='Prepare a sheet')
+    url = 'http://localhost:1234/'
+    rid = f.review(tid, kind='action', status='approved', final=json.dumps({
+        'result': {'run': 'sheet', 'execution': 'running', 'url': url}}))
+    with mock.patch.object(sg.serve, '_dir', return_value=tmp_path), mock.patch.object(sg.serve, 'printed', return_value=('', 0)), \
+         mock.patch.object(sg.serve, 'watch', side_effect=sg.serve.ended), mock.patch('taskuary.chatlog.advance_soon'), \
+         mock.patch.object(sg, '_tell') as tell:
+        sg.serve._save({'tid': tid, 'run': 'sheet', 'heard': url, 'url': url, 'job': {'p': {'review': rid}}})
+        assert sg.serve.state('sheet')['phase'] == 'gone'
+        assert sg.serve.resume(s) == 1
+        assert sg.serve._meta('sheet')['told'] and sg.serve.resume(s) == 0
+        tell.assert_not_called()
+    assert json.loads(s.get_review(rid)['FinalText'])['result']['execution'] == 'unknown'
+
+
+@pytest.mark.parametrize('status', ['open', 'done', 'dropped'])
+@pytest.mark.parametrize('heard', [False, True])
+def test_stop_retires_the_rest_of_the_approved_steps_without_waking(heard, tmp_path, status):
+    s = MemoryStore()
+    f = Factory(s)
+    tid = f.task(title='Prepare two sheets', status=status)
     first = f.review(tid, kind='action', status='approved', final=json.dumps({'result': {'run': 'sheet', 'execution': 'running'}}))
     second = f.review(tid, kind='action', draft=json.dumps({'action': 'shell_act'}))
     m = {'tid': tid, 'run': 'sheet', 'heard': heard, 'job': {'p': {'review': first, 'command': 'sheet one'}},
@@ -1852,7 +1900,10 @@ def test_stop_retires_the_rest_of_the_approved_steps_without_waking(heard, tmp_p
          mock.patch.object(sg, '_tell') as tell, mock.patch.object(sg, 'approve_steps') as onward:
         # Interrupted after claiming the end, before settling the cards.
         sg.serve._save({**m, 'stopped': True, 'done': True})
-        assert sg.serve.resume(s) == 1
+        verdicts.cut_acts(s)  # The first startup watcher can finish before resume clears done.
+        resumed = sg.serve.resume(s)
+        assert s.get_review(first)['ActError'] == 'Stopped'
+        assert resumed == 1
         assert sg.serve.state('sheet')['phase'] == 'stopped'
         assert sg.serve._meta('sheet')['told']
         assert not sg.serve.ended(s, 'sheet') and sg.serve.resume(s) == 0
@@ -1860,7 +1911,6 @@ def test_stop_retires_the_rest_of_the_approved_steps_without_waking(heard, tmp_p
     assert (row['Status'], row['DecideNote']) == ('superseded', 'not run - you stopped a step before it')
     assert not s.decide_review(second, 'approved', None, 'owner')
     assert not onward.called and not any(call.kwargs.get('wake') for call in tell.call_args_list)
-    assert s.get_review(first)['ActError'] == 'Stopped'
 
 
 @pytest.mark.timeout(90)

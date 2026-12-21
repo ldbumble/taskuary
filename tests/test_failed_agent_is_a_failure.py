@@ -258,10 +258,13 @@ def test_queued_worker_launch_failure_releases_the_slot_and_drains_the_next_task
 
 
 def test_setup_worker_that_cannot_launch_leaves_one_failed_turn():
-    from taskuary import chatlog
+    from taskuary import chatlog, harness
     s = MemoryStore()
     tid = Factory(s).task(title='Book a room', kind='general', status='in_progress')
-    s.enqueue_dispatch(tid, None, 'assistant', 'waiting for setup', turn=general.SETUP_TURN)
+    with mock.patch('taskuary.blackboard.drain_later'):
+        general.queue_retry(s, tid, harness.NotReady('Card unavailable', 7), 'Card unavailable', turn=general.SETUP_TURN)
+        assert general.waits_fix(s.get_dispatch(tid))['href'] == '#connector=7'
+        general.setup_ready(s, lambda on: on == 7)
     with mock.patch.object(general.threading, 'Thread') as worker:
         worker.return_value.start.side_effect = RuntimeError('cannot launch worker')
         assert not general.retry_turn(s, tid)
@@ -271,6 +274,8 @@ def test_setup_worker_that_cannot_launch_leaves_one_failed_turn():
         worker.return_value.start.assert_called_once()
     [row] = [x for x in chatlog.serve(s, tid)['items'] if x['kind'] == 'turn']
     assert row['state'] == 'failed' and 'cannot launch worker' in row['fail']
+    assert s.dispatch_retry(tid)
+    assert general.waits_fix(s.get_dispatch(tid)) is None
 
 
 def test_a_queued_start_that_fails_fails_its_own_row_where_it_stands():

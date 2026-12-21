@@ -552,13 +552,21 @@ const commandActivity = (code) => {
       for (const file of operands.slice(1).map(sourceName).filter(Boolean)) searches.add(file);
     } else if (LISTS.has(p)) actions.add("Listed files");
     else if (p === "git") {
-      const op = task === "-C" ? args[2] : task;
+      const opIndex = task === "-C" ? 2 : 0;
+      const op = args[opIndex];
       const git = { status: "Checked repository status", log: "Read commit history", diff: "Checked code changes",
         describe: "Checked the Git version tag", grep: "Searched repository files", archive: "Created a Git archive",
-        show: "Read Git object details", fetch: "Fetched Git updates", push: "Ran git push" };
-      actions.add(Object.hasOwn(git, op) ? git[op] : "Ran Git");
+        show: "Read Git object details", fetch: "Ran git fetch", push: "Ran git push" };
+      if (!Object.hasOwn(git, op)) actions.add("Ran Git");
+      else if (args[opIndex + 1] === "--help" ||
+          (op === "archive" && args.slice(opIndex + 1).some(a => ["--list", "-l", "--help", "-h"].includes(a)))) {
+        actions.add("Ran git " + op);
+      } else actions.add(git[op]);
     } else if (["npm", "pnpm", "yarn"].includes(p)) {
-      const script = task === "run" ? sub : task;
+      // npm can succeed without starting a missing optional script.
+      const uncertain = p === "npm" && args.some(a =>
+        a === "-h" || a === "--help" || a === "--if-present" || a === "--if-present=true");
+      const script = uncertain ? null : task === "run" ? sub : task;
       actions.add(script === "test" ? "Ran project tests" : script === "build" ? "Ran the project build"
         : script === "lint" ? "Checked code style" : "Ran " + p);
     } else if (python || p === "node") {

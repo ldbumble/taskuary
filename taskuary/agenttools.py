@@ -83,7 +83,8 @@ TOOLS = {
     'my_task': ('read', "This task's brief: title, summary, status, checklist with each to-do's id, its files and every card it had. Read-only.", _S({}), ('GET', '/api/tasks/1')),
     'search_tasks': ('read', "Search the owner's tasks, mail, chats and pull requests by words (Taskuary's own search box), and what "
                              "earlier tasks SETTLED - the id found, the route that worked, the account used. A task comes as it stands now: "
-                             "its state, each card waiting on him with its words, what last went. No `query`: his open tasks. Read-only.",
+                             "its state, each card waiting on him with its words, what last went. All words must match. "
+                             "A single TQ-1234 reference includes recent agent answers from that run. No `query`: his open tasks. Read-only.",
                      _S({'query': _STR}), ('GET', '/api/search')),
     'past_work': ('read', "Search the owner's past work by words or meaning: the Hub's notes from earlier work, his open and closed tasks "
                           "(each with how it ended and the repository it was worked in) and his repositories, each with what it is and how to "
@@ -489,6 +490,22 @@ def connected_now(store, tid=None) -> str:
            for c, k in cards if not str(k.get('group') or '').startswith('AI')]
     return (f"Connected now: {'; '.join(got) if got else 'none'}. Any other service is not connected: the browser reaches its site, "
             "or its Connect card connects it - one of these at another place too (run_system naming that place raises its card).")
+def _answers_for_ref(store, tid, query, hits):
+    """Use only explicitly requested, visible tasks. As with search.outcomes,
+    keep each earlier statement beside its date and the task's present state."""
+    from . import general, search, taskstate
+    if not re.fullmatch(r'TQ-\d+', str(query or '').strip(), re.I): return []
+    refs = search.named(query)
+    hit = next((h for h in hits if h.get('type') == 'task' and h.get('tid') in refs
+                and h.get('status') != 'dropped'), None)
+    if not hit or hit['tid'] == tid: return []
+    replies = [c for c in general.chat_rows(store, hit['tid'], run=True)
+               if c.get('ActorType') == general.ASSISTANT_TYPE and c.get('Body')]
+    now = taskstate.now(store, hit['tid'])
+    return [{**hit, 'now': now, 'when': c.get('CreatedAt'), 'settled': ' '.join(c['Body'][:4000].split())
+             + ('\u2026' if len(c['Body']) > 4000 else '')} for c in reversed(replies[-2:])]
+
+
 # A SETTING OR A CONNECTION FOUND IS FOUND AS IT STANDS (the replay, 2026-12-09: asked what a connection shows right now, an agent found the
 # card and the setting that uses it by their words alone - no value, no state - and read the app's own API from its shell to learn them):
 # a setting's hit carries its value, a connection's each card of it with its state, its last error and read, and the settings set to it
@@ -1831,11 +1848,15 @@ def _call(store, tid: int, name: str, args: dict, doors: dict, skip=()) -> str:
         # ...AND NOTHING FOUND SAYS WHY AND WHAT NEXT (walk 8, 2026-11-20: "the pack" found nothing - "the" is in no title - beside the open board pack)
         if not got.get('hits') and not done:
             # ...with the mail that has SOME of the words (mailsearch's partial matches), said as partial: never a bare nothing over mail near it
+            from . import context
+            related = context.related_tasks(store, tid, a.get('query') or '')
             near = mailsearch.search(store, words=a.get('query', ''), limit=8, tid=tid)
             return (f"Nothing has every word of {str(a.get('query') or '')!r} - each word must match. Search again with fewer or other words (a name, a key word)."
+                    + (_out(f"\n\nRelated tasks (partial matches only, check by ref): {_j(related)}", fence_it=True) if related else '')
                     + (_out(f"\n\nIn his mail: {mailsearch.says(near)}", fence_it=True) if near else ''))
         # ...a report's number rides on its hit (`report`, the N of #report=N): share names a report by it, and nothing else told the agent
         # ...and a task as it stands now (taskstate.now): its status as every surface draws it, the cards waiting on him, what last went
+        if answers := _answers_for_ref(store, tid, a.get('query'), got['hits']): done = search.says_outcomes(answers)
         return _out(_j([{**{k: h.get(k) for k in ('type', 'id', 'ref', 'title', 'sub', 'snippet', 'when', 'status') if h.get(k)},
                          **({'report': h['source']} if h.get('channel') == 'report' and h.get('source') else {}),
                          **(taskstate.now(store, h['tid']) if h.get('type') == 'task' else {}),

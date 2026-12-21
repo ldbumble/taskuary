@@ -149,13 +149,31 @@ def test_finished_writeup_survives_a_failed_record_clear(world):
     assert detail['stage'] == 'done' and not detail['running']
 
 
-def test_truncated_session_does_not_block_the_next_writeup(world, tmp_path):
+def test_invalid_job_record_does_not_block_the_next_writeup(world):
+    make, _ = world
+    s, tid = make()
+    other = s.create_task({'Title': 'Second task', 'Status': 'in_progress'}, 'owner')
+    bad = writeup.PREFIX + str(tid)
+    good = writeup.PREFIX + str(other)
+    s.set_setting(bad, 'null', 'owner')
+    writeup._save(s, other, {'close': False}, {'session': 'second'})
+    with mock.patch.object(s, 'settings_like', create=True, side_effect=lambda _: [(k, s.get_setting(k)) for k in (bad, good)]), \
+            mock.patch.object(wrapup, 'wrap') as wrap:
+        assert writeup.resume(s) == 1 and writeup.wait_for(other, 10)
+        assert writeup.resume(s) == 0
+    wrap.assert_called_once()
+    assert wrap.call_args.args[1] == other and not s.get_setting(good)
+    assert s.get_setting(bad) == 'null' and not writeup.closing(tid)
+
+
+@pytest.mark.parametrize('bad_path', [False, True], ids=['truncated', 'invalid-path'])
+def test_truncated_session_does_not_block_the_next_writeup(world, tmp_path, bad_path):
     make, _ = world
     s, tid = make()
     other = s.create_task({'Title': 'Second task', 'Status': 'in_progress'}, 'owner')
     broken = tmp_path / 'partial.json'
     broken.write_bytes(b'{"session":')
-    writeup._save(s, tid, {'close': True, 'harvest': str(broken)})
+    writeup._save(s, tid, {'close': True, 'harvest': ['invalid'] if bad_path else str(broken)})
     writeup._save(s, other, {'close': False}, {'session': 'second'})
     keys = [writeup.PREFIX + str(i) for i in (tid, other)]
     with mock.patch.object(s, 'settings_like', create=True, side_effect=lambda _: [(k, s.get_setting(k)) for k in keys]), \

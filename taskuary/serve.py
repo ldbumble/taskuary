@@ -195,16 +195,23 @@ def run(argv: list, cwd: str = '', tid=None, command: str = '', env: dict = None
         said = _read(log)
         if p.poll() is not None:
             rc = _code(m); said = _read(log)
-            _drop(m)
+            with _LOCK:
+                if _meta(rid).get('stopped'): break
+                _drop(m)
             return (p.returncode if rc is None else rc), said, None
         if (url := listening(said, p.pid)):
-            _save({**m, 'url': url})
+            with _LOCK:
+                fresh = _meta(rid)
+                # Stop can finish during the probe. Let the watcher settle the press as stopped.
+                if fresh.get('stopped'): break
+                _save({**(fresh or m), 'url': url})
             logger.info(f'serve: {command[:80] or argv[0]} listens at {url} for task {tid} (run {rid})')
             return 0, said, {'run': rid, 'url': url}
         if time.monotonic() > end:
             logger.info(f'serve: {command[:80] or argv[0]} runs on for task {tid} (run {rid}, pid {p.pid}, log {log})')
-            return None, said, {'run': rid, 'url': '', 'running': True, 'log': log, 'since': m['since']}
+            break
         time.sleep(POLL)
+    return None, said, {'run': rid, 'url': '', 'running': True, 'log': log, 'since': m['since']}
 
 
 def finite(m: dict) -> bool:
@@ -286,8 +293,11 @@ def running(tid) -> dict | None:
 def stop(rid: str) -> bool:
     "Ends a kept run and all it started. False where there was none still running."
     from . import spawn
-    if not (m := _meta(rid)) or not state(rid)['running']: return False
-    _save({**m, 'stopped': True})
+    if not state(rid)['running']: return False
+    # The probe can discover a link while an approval attaches the remaining steps.
+    with _LOCK:
+        if not (m := _meta(rid)) or m.get('done'): return False
+        _save({**m, 'stopped': True})
     spawn.end(RUNS.get(m['run']) or int(m['pid']))
     if (p := RUNS.get(m['run'])) is not None:
         try: p.wait(timeout=10)
@@ -300,7 +310,11 @@ def stop_task(tid) -> int:
     ended, first_error = 0, None
     for m in _all():
         if str(m.get('tid')) != str(tid): continue
-        try: ended += stop(m['run'])
+        try:
+            if stop(m['run']):
+                # A termination request can return before the process exits. Keep the owed stop for the clock.
+                if _alive(m): raise OSError('The command is still running after Stop')
+                ended += 1
         except Exception as exc:
             # Let the other runs stop, then keep this task on the existing retry path.
             if first_error is None: first_error = exc
@@ -316,8 +330,8 @@ def of_task(tid) -> list:
 # ── following a kept run to its end: once, after a restart too ───────────────────────────────────────────────────────────────────────────
 def watch(store, rid: str, job: dict = None):
     "Follow kept run `rid` until it ends, then hand its end to shellgate.ran_out once. `job`: what the press ran, kept on its record."
-    if job is not None and (m := _meta(rid)): _save({**m, 'job': job})
     with _LOCK:
+        if job is not None and (m := _meta(rid)): _save({**m, 'job': job})
         if rid in _WATCHED: return
         _WATCHED.add(rid)
     try:
@@ -428,7 +442,9 @@ def resume(store) -> int:
         try:
             if finite(m) or m.get('told'): continue
             if m.get('done'): _save({**m, 'done': False})
-            if m.get('tid') and (store.get_task(int(m['tid'])) or {}).get('Status') in ('done', 'dropped'): stop(m['run'])
+            if m.get('tid') and (store.get_task(int(m['tid'])) or {}).get('Status') in ('done', 'dropped') and not m.get('stopped'):
+                stop(m['run'])
+            # His Stop, pressed before the quit, still owes its receipt and the retirement of the steps behind it.
             elif m.get('job'): watch(store, m['run']); n += 1
         except Exception as exc:
             # Keep the startup warning, but give every other saved run its turn first.

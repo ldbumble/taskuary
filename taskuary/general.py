@@ -330,9 +330,20 @@ def made_line(tid: int) -> str:
     """WHAT THE TASK ALREADY MADE, for a turn that goes on from one cut or failed - a fresh conversation never saw its files (the walk, 2026-11-22:
     a deck's retry built a .pptx over the .html its first try had made; after a restart, "carry on" redid every search). '' when nothing."""
     from . import outputs
-    try: made = sorted(p.name for p in outputs.folder(int(tid)).iterdir() if p.is_file())
-    except OSError: made = []
-    return f"What this task already made is in its outputs folder - {', '.join(made[:20])}." if made else ''
+    # Long-running routines accumulate unrelated outputs. Keep the newest
+    # top-level files in view, without walking repositories under the folder.
+    made = []
+    try:
+        for p in outputs.folder(int(tid)).iterdir():
+            try:
+                if not p.name.startswith(('.', '~$')) and not p.is_symlink() and p.is_file():
+                    made.append((-p.stat().st_mtime_ns, p.name))
+            except OSError: continue
+    except OSError: return ''
+    if not made: return ''
+    shown = ', '.join(name for _, name in sorted(made)[:20])
+    more = f' (newest 20 of {len(made)})' if len(made) > 20 else ''
+    return f"What this task already made is in its outputs folder{more} - {shown}."
 def say_failure(store, tid: int, trace: list, why: str, down: bool = False, drawn: bool = True) -> None:
     """A failed turn filed where it happened (file_turn) - EACH TRY ITS OWN DATED LINE (design round 5, I3: "trying again at 5:11" was
     rewritten to "5:24" in place, and each try's working bubble went with it - the history no longer said what happened). A line once said is
@@ -1575,7 +1586,11 @@ def new_run(store, tid: int, actor='owner', said: str = ANOTHER) -> bool:
     CLI id is dropped all the same. `said`: the row's words, ANEW for a routine's next run (workflows.anew)."""
     had = bool(chat_rows(store, tid, run=True))
     if had: store.add_comment(tid, actor, RUN_TYPE, said)
-    if (saved := store.saved_session(tid)): store.save_session(tid, saved.get('Pick'), saved.get('Model'), '', saved.get('ContextKey'), saved.get('StoodFor'))
+    if (saved := store.saved_session(tid)):
+        # The next routine run takes its provider and model from the current
+        # definition, including when a queued run starts after a restart.
+        if said == ANEW: store.save_session(tid, '', '', '', '')
+        else: store.save_session(tid, saved.get('Pick'), saved.get('Model'), '', saved.get('ContextKey'), saved.get('StoodFor'))
     return had
 
 
@@ -2494,8 +2509,13 @@ class GeneralSession(Session):
     def __init__(self, store, task_id: int, connector_id=None, model=None, pick=None, sid=None):
         self.sid = sid or uuid.uuid4().hex[:12]         # `sid`: an idled-out session's own, brought back as the same run (idle_out)
         self.store, self.task_id = store, task_id
-        self.pair = json.loads((store.get_task(task_id) or {}).get('AgentPair') or '[]')
-        saved, model, why = store.saved_session(task_id) or {}, his_model(store, task_id, model), ''
+        task = store.get_task(task_id) or {}
+        self.pair = json.loads(task.get('AgentPair') or '[]')
+        saved, why = store.saved_session(task_id) or {}, ''
+        # A fresh workflow's model comes from its definition. It is not the
+        # chat picker echoing the last turn's model, even when the IDs match.
+        if task.get('Source') != 'workflow' or saved.get('Pick'):
+            model = his_model(store, task_id, model)
         # nobody steered it: the one answer the task's header shows too (opening) - its saved conversation's AI, a browser's hands, the
         # level's AI in AI routing, else the General agent card. The task's ROLE is not a candidate - it names the instructions, never the brain
         # ...the level's AI without its model: which model each turn runs is the router's, turn by turn, never kept as a pick (his_model)
@@ -3945,7 +3965,7 @@ def start_session(store, tid: int, connector_id=None, model=None, actor='owner',
     if not session_for(tid) and agentdesktop.mark_from_triage(store, tid): task = store.get_task(tid) or task      # ...and the desktop's
     # A WORKFLOW RUN starts on its workflow's brain - the general agents' own unless it asked for a harder model or more effort
     # (workflows.brain). Only a first start nobody steered: a saved conversation or the owner's pick at the strip stands.
-    if task.get('Source') == 'workflow' and connector_id is None and not model and not pick and not store.saved_session(tid) and not session_for(tid):
+    if task.get('Source') == 'workflow' and connector_id is None and not model and not pick and not (store.saved_session(tid) or {}).get('Pick') and not session_for(tid):
         from . import workflows
         b = workflows.brain_of_task(store, task)
         if b and b['pick']: pick, model = b['pick'], b['model'] or None

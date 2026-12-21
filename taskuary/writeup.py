@@ -190,8 +190,9 @@ def resume(store) -> int:
         if not value: continue
         try: record, tid = json.loads(value), int(name[len(PREFIX):])
         except (ValueError, TypeError): continue
+        if not isinstance(record, dict): continue
         harvest = None
-        if record.get('harvest'):
+        if isinstance(record.get('harvest'), str) and record['harvest']:
             try:
                 with open(record['harvest'], encoding='utf-8') as f: harvest = json.load(f)
             except (OSError, ValueError): harvest = None

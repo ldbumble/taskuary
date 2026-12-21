@@ -65,11 +65,16 @@ test("a completed chain does not prove its conditional action ran", () => {
   assert.equal(activityLabel(describeCall("Bash", { command: "cd repo && pytest test_sample.py" })), "Ran tests for sample");
 });
 
-test("runner help and collection do not claim tests ran", () => {
+test("help, collection and optional scripts do not claim work ran", () => {
   for (const [command, runner] of [
     ["pytest --collect-only test_sample.py", "pytest"],
     ["python -m pytest --co test_sample.py", "pytest"],
     ["pytest --help", "pytest"],
+    ["npm test --help", "npm"],
+    ["npm run build -h", "npm"],
+    ["npm run lint --help", "npm"],
+    ["npm run build --if-present", "npm"],
+    ["npm run lint --if-present=true", "npm"],
     ["python -m unittest -h", "unittest"],
   ]) {
     const step = { ...describeCall("Bash", { command }), status: "done" };
@@ -81,15 +86,20 @@ test("runner help and collection do not claim tests ran", () => {
   assert.equal(activityLabel(describeCall("Bash", { command: "pytest test_sample.py" })), "Ran tests for sample");
 });
 
-test("a successful push invocation does not prove the remote changed", () => {
-  for (const command of ["git push --dry-run", "git push -n", "git push -h", "git push"]) {
+test("Git previews and informational calls do not claim changes", () => {
+  for (const [command, operation] of [
+    ["git push --dry-run", "push"], ["git push -n", "push"], ["git push -h", "push"], ["git push", "push"],
+    ["git fetch --dry-run", "fetch"], ["git -C sample fetch -h", "fetch"], ["git fetch", "fetch"],
+    ["git archive --list", "archive"], ["git -C sample archive -l", "archive"], ["git archive -h", "archive"],
+    ["git diff --help", "diff"], ["git -C sample status --help", "status"],
+  ]) {
     const [step] = stepsOf(JSON.parse(JSON.stringify([
       { type: "tool_call", name: "Bash", detail: { tool_call_id: "1", args: { command } } },
       { type: "tool_result", name: "1", detail: { tool_call_id: "1", is_error: false, result: "ok" } },
     ])), { keepStart: false });
-    assert.equal(activityLabel(step), "Ran git push");
-    assert.equal(heading(step).action, "Ran git push");
-    assert.equal(heading({ ...step, status: "held" }).action, "Awaiting approval · Run git push");
+    assert.equal(activityLabel(step), `Ran git ${operation}`);
+    assert.equal(heading(step).action, `Ran git ${operation}`);
+    assert.equal(heading({ ...step, status: "held" }).action, `Awaiting approval · Run git ${operation}`);
     assert.equal(heading({ ...step, status: "refused" }).action, "Not run");
     assert.equal(step.code, command);
   }

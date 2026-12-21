@@ -1539,7 +1539,7 @@ def ran_out(store, m: dict, st: dict) -> None:
         from . import commandrun
         if not st.get('stopped') and rc == 0 and not _FAILED_LINE.search(said):
             commandrun.settle(store, int(review), rid, st)
-        elif st.get('stopped'):
+        elif st.get('stopped') or (m.get('heard') and rc is None):
             commandrun.settle(store, int(review), rid, st)
     came = lambda: came_of(p.get('cwd'), rc, said, serve.OUT, left, log)
     ran = f"Not run by you - on his press Taskuary ran `{cmd[:300]}` as him, in {p.get('cwd') or 'its folder'}. "

@@ -6344,7 +6344,8 @@ class SQLiteStore:
         done = permanent or n >= max_attempts
         wait = None if done else backoff[min(n - 1, len(backoff) - 1)]
         nxt = None if done else (datetime.now() + timedelta(seconds=wait)).isoformat(sep=' ', timespec='seconds')
-        self._exec('UPDATE dispatchq SET Attempts=?, LastError=?, NextAt=?, State=? WHERE TaskId=?',
+        # This failure supersedes any earlier setup dependency and its recovery link.
+        self._exec('UPDATE dispatchq SET Attempts=?, LastError=?, NextAt=?, State=?, WaitsOn=NULL WHERE TaskId=?',
                    (n, str(error)[:500], nxt, 'failed' if done else 'retrying', task_id))
         self._poke('task-changed', task_id=task_id)
         return {**self.get_dispatch(task_id), 'wait': wait}

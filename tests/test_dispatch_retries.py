@@ -233,6 +233,20 @@ class FreedSlotTests(Base):
             sess.send_prompt('look at it')
         dl.assert_called()
 
+    def test_failed_start_waits_for_retry_across_restart_and_slot_release(self):
+        tid = self.task('failed', 'general')
+        self.s.enqueue_dispatch(tid, None, 'assistant', 'slot', turn=general.TURN_OWED)
+        self.s.dispatch_failed(tid, 'could not start', permanent=True)
+        with mock.patch.object(bb.threading, 'Thread') as worker:
+            bb.schedule_due(self.s, startup=True)
+            bb.freed(self.s, tid)
+            worker.assert_not_called()
+            self.timer.assert_not_called()
+        self.assertEqual(self.row(tid)['State'], 'failed')
+        self.s.dispatch_retry(tid)
+        bb.schedule_due(self.s, startup=True)
+        self.timer.assert_called_once()
+
     def test_a_restart_runs_what_waited_for_a_slot(self):
         tid = self.task('waits', 'general'); self.s.enqueue_dispatch(tid, None, 'assistant', 'slot', brief='THE THREAD CHANGED', turn='replan')
         bb.schedule_due(self.s, startup=True)                                     # what the lifespan does on restart

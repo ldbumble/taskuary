@@ -115,6 +115,10 @@ def start(store, name: str, actor: str = 'owner', label: str = '', login: bool =
     live = live_for(store, name)
     if live: return {**live, 'existing': True}
     cmd, what = command(name, login), label or name
+    # ...HIS SIGN-IN WAITS FOR THE WALL GOING ON HIS FOLDERS, never refused by it (a fresh install, 2026-12-21: Sign in to Claude answered "the
+    # wall is still going on your folders (0 of 24 done)" - a press that did nothing); the page says how far it is meanwhile (card: building)
+    from . import sandbox, spawn
+    while sandbox.building() and not spawn.closing(): time.sleep(0.5)
     # ...A PANE ON ITS CARD, NO TASK (the owner, 2026-12-07: "this is useless task anyway - remove this that setup becomes task"): the set-up
     # stood in his Tasks as "Set up Claude Code", on him, after it was done
     # no checkout: the pane sits in Taskuary's own folder (inside the wall, which shuts that off, the agents' home), and agent=None keeps

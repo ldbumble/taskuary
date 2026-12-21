@@ -236,3 +236,23 @@ def test_acp_retention_only_enriches_matching_usage(tmp_path, monkeypatch):
     assert read() == {'in': 110, 'cached': 100, 'write': 7, 'write1h': 6, 'out': 2}
     turn['usage']['outputTokens'] = 3
     assert 'write1h' not in read()
+
+
+def test_claude_quota_label_yields_only_to_matching_single_model_log(tmp_path, monkeypatch):
+    monkeypatch.setenv('TASKUARY_AGENT_HOME', str(tmp_path))
+    root = tmp_path / 'claude/projects/test'
+    root.mkdir(parents=True)
+    log = root / 'dual.jsonl'
+    fable, opus = 'claude-fable-5-2', 'claude-opus-5-5'
+    usage = dict(input_tokens=10, cache_read_input_tokens=202878, cache_creation_input_tokens=61532, output_tokens=8218)
+    msg = dict(type='assistant', timestamp='2026-12-21 13:25:13', message=dict(id='m', model=fable, usage=usage))
+    log.write_text(json.dumps(msg))
+    turn = dict(usage=dict(inputTokens=10, cachedReadTokens=202878, cachedWriteTokens=61532, outputTokens=8218),
+                _meta=dict(quota=dict(model_usage=[dict(model=opus)])))
+    def read(): return aiusage.acp_turn('claude', turn, 'dual', '2026-12-21 13:24:55')
+    assert read() == dict(model=fable, cached=202878, write=61532, out=8218, **{'in': 264420})
+    turn['usage']['outputTokens'] += 1
+    assert read()['model'] == opus
+    other = dict(msg, message=dict(id='n', model=opus, usage=dict(output_tokens=1)))
+    log.write_text(json.dumps(msg) + '\n' + json.dumps(other))
+    assert read()['model'] == opus

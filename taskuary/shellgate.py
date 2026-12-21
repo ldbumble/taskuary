@@ -1701,6 +1701,15 @@ def host_env(store, tid, cmd: str, cwd: str = '', *, connection=None) -> tuple:
     argv = calls[0] if calls else None
     if not argv or (spec := clis[tool := _name(argv[0])]).get('sql') and _statements(spec, [str(t) for t in argv[1:]]) is None: return None, ''
     if not (c := host_card(store, tid, tool, cwd, argv)) or not ((key := (f := cat.fields(c)).get('password') or '') or spec.get('sql')): return None, ''
+    if tool == 'vercel':
+        # Keep the card's token bound to Vercel and prevent an explicit login from overriding it.
+        for call in calls:
+            if _name(call[0]) != tool: continue
+            args = [str(arg) for arg in call[1:]]
+            if args[:1] in (['login'], ['logout']) or any(
+                    arg.partition('=')[0] in ('--token', '--api', '--global-config') or arg.startswith(('-t', '-Q'))
+                    for arg in args):
+                raise PermissionError('Use the Vercel card sign-in and default API endpoint for this command.')
     if tool == 'gh':
         for other in calls[1:]:
             if _name(other[0]) == tool and (host_card(store, tid, tool, cwd, other) or {}).get('ConnectorId') != c['ConnectorId']:

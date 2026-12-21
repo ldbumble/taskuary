@@ -4,6 +4,7 @@ his ordinary files, reach localhost and the internet, talk over its pipes - and 
 These make a Windows user and change ACLs: they run only on a GitHub runner with SANDBOX_PROOF=1, never on a laptop."""
 import ctypes, json, os, socket, subprocess, sys, threading, time
 from pathlib import Path
+from subprocess import PIPE, Popen as RealPopen      # the class, as the suite's guard never replaced it: icacls reads real ACLs below
 import pytest
 
 PROOF = os.name == 'nt' and os.environ.get('SANDBOX_PROOF') == '1' and os.environ.get('GITHUB_ACTIONS') == 'true'
@@ -83,7 +84,8 @@ def test_a_wall_in_an_older_stricter_shape_lets_starts_go_while_it_is_mended(mon
     with mock.patch.object(sw, 'sid', return_value=b'S'), mock.patch.object(sw, 'has', return_value=False), \
          mock.patch.object(sw, 'serves', side_effect=lambda p, s, w: p in ('old', 'agent')), mock.patch.object(sw, '_dll'), \
          mock.patch.object(sw.os.path, 'lexists', return_value=True), mock.patch.object(sw.os.path, 'isdir', return_value=True), \
-         mock.patch.object(sw, 'set_ace', side_effect=lambda p, s, m, k: seen.append((p, sandbox.building()))):
+         mock.patch.object(sw, 'set_ace', side_effect=lambda p, s, m, k: seen.append((p, sandbox.building()))), \
+         mock.patch.object(sw, 'grant_home', side_effect=lambda p, s, k: seen.append((p, sandbox.building()))):
         assert sw.build(pol, then=done.set) and done.wait(10)
     assert [p for p, _ in seen if p != str(Path.home())][:2] == ['open', 'old'], seen
     assert dict(seen)['open'] and not dict(seen)['old'], 'starts wait for the open place only, never for the older shape'
@@ -120,7 +122,7 @@ def test_a_second_start_mends_nothing_two_at_once_mend_a_place_once_and_a_broken
     for i in range(20): (home / 'node' / 'lib' / f'{i}.js').write_text('x')
     pol = {'deny': [str(home)], 'back': [(str(home / 'scratch'), True), (str(home / 'node'), False)], 'home': str(agent)}
     real, wrote, gate = sw.set_ace, [], threading.Barrier(2)
-    def spy(p, *a): wrote.append(os.path.basename(p)); return real(p, *a)
+    def spy(p, *a, **k): wrote.append(os.path.basename(p)); return real(p, *a, **k)
     monkeypatch.setattr(sw.Path, 'home', lambda: tmp_path); monkeypatch.setattr(sw, 'set_ace', spy); monkeypatch.setattr(sw, 'sid', lambda name=None: s)
     try:
         def start(): gate.wait(5); sw.stands(pol, s)
@@ -152,7 +154,8 @@ def test_a_part_allowed_back_resolves_through_its_denied_folder_and_its_siblings
     (home / 'config.toml').write_text('owner token'); (ssh / 'id_ed25519').write_text('key')
     pol = {'deny': [str(home), str(ssh)],'back': [(str(home / 'connectors'), False), (str(home / 'scratch'), True)], 'home': str(agent)}
     put = {}
-    with mock.patch.object(sw.Path, 'home', return_value=tmp_path), mock.patch.object(sw, 'has', return_value=False), mock.patch.object(sw, 'set_ace', side_effect=lambda p, s, m, k=0: put.setdefault(os.path.normcase(p), sw.aces(p, m, k))):
+    with mock.patch.object(sw.Path, 'home', return_value=tmp_path), mock.patch.object(sw, 'has', return_value=False), mock.patch.object(sw, 'set_ace', side_effect=lambda p, s, m, k=0: put.setdefault(os.path.normcase(p), sw.aces(p, m, k))), \
+         mock.patch.object(sw, 'grant_home', side_effect=lambda p, s, k: put.setdefault(os.path.normcase(p), sw.aces(p, sw.GRANT, k))):
         sw.mend(pol, s=object())
     def allowed(path, bit) -> bool:
         p, chain = os.path.normcase(str(path)), []
@@ -361,3 +364,84 @@ def test_a_walled_agent_reaches_a_vendors_mcp_server_only_at_taskuarys_door_and_
     r = json.loads(out.strip().splitlines()[-1]) if out.strip() else {}
     assert r.get('found') == [] and r.get('direct') == 401, (out, err)
     assert [t['name'] for t in r['door']['result']['tools']] == ['list_issues'], (out, err)
+
+
+@pytest.mark.skipif(os.name != 'nt', reason='Windows ACLs')
+def test_the_uninstall_takes_a_folders_ace_off_without_walking_what_is_under_it(tmp_path, monkeypatch):
+    """A fresh-machine uninstall, 2026-12-21: past his admin yes it stood at "Uninstalling Taskuary..." - taking his profile's inherited ACE
+    back made Windows rewrite every file of his profile. The uninstall's REVOKE writes each place alone; its user is deleted next."""
+    s = ctypes.c_void_p()
+    assert ctypes.windll.advapi32.ConvertStringSidToSidW('S-1-5-32-546', ctypes.byref(s))
+    d = tmp_path / 'home'; (d / 'sub').mkdir(parents=True); (d / 'sub' / 'f.txt').write_text('x')
+    sw.set_ace(d, s, sw.GRANT, sw.MODIFY)
+    calls, real = [], sw._dll
+    class Spy:
+        def __init__(self, d): self.d = d
+        def __getattr__(self, n): calls.append(n); return getattr(self.d, n)
+    monkeypatch.setattr(sw, '_dll', lambda n: Spy(real(n)))
+    sw.set_ace(d, s, sw.REVOKE, walk=False)
+    monkeypatch.setattr(sw, '_dll', real)
+    assert 'SetNamedSecurityInfoW' not in calls and 'SetFileSecurityW' in calls, calls
+    assert not sw.has(d, s, sw.aces(d, sw.GRANT, sw.MODIFY)), "the folder's own ACE is gone"
+    sw.set_ace(d, s, sw.REVOKE)
+
+
+@pytest.mark.skipif(os.name != 'nt', reason='Windows ACLs')
+def test_his_profiles_grant_never_holds_a_start_and_the_installer_never_walks_it(tmp_path, monkeypatch):
+    """The owner, 2026-12-21: "no app should take that long to install. It has to be 30 seconds max" - the installer waited half an hour while
+    Windows stamped the agents' grant on every file of his profile. That grant is reach, not the wall: it goes behind what starts wait on,
+    and the installer's build (rest=False) never does it."""
+    from taskuary import sandbox
+    home, sec = tmp_path / 'alex', tmp_path / 'alex' / '.ssh'; sec.mkdir(parents=True)
+    pol = {'deny': [str(sec)], 'back': [], 'home': str(tmp_path / 'agent')}; (tmp_path / 'agent').mkdir()
+    done, seen = [], []
+    monkeypatch.setattr(sw.Path, 'home', lambda: home); monkeypatch.setattr(sw, 'sid', lambda name=None: b'S')
+    monkeypatch.setattr(sw, 'has', lambda p, s, w: False); monkeypatch.setattr(sw, 'serves', lambda p, s, w: False)
+    monkeypatch.setattr(sw, 'mend_one', lambda p, s, *a: (seen.append((p, sandbox.BUILD['left'])), True)[1])
+    for rest in (False, True):
+        seen.clear()
+        assert sw.build(pol, then=lambda: done.append(1), background=False, rest=rest)
+        t = time.time()
+        while sw._BUILD.locked() and time.time() - t < 10: time.sleep(0.05)
+        paths = [p for p, _ in seen]
+        assert str(home) not in paths[:-1] or not rest, 'the profile comes last'
+        assert (str(home) in paths) == rest, 'the installer never walks the profile'
+        assert all(left == 0 for p, left in seen if p == str(home)), 'nothing waits on it'
+
+
+@pytest.mark.skipif(os.name != 'nt', reason='Windows ACLs')
+def test_his_profiles_grant_goes_on_fast_and_lands_exactly_as_windows_own_walk(tmp_path, monkeypatch):
+    """The owner, 2026-12-21: "got to be better way" - "yes do it". One SetNamedSecurityInfo on his profile stamped every file under it one by
+    one, half an hour. grant_home hands the ACE down by hand near the top and carries each folder under those down side by side: every file
+    ends as Windows' own walk leaves it - his secrets denied, the deny before the grant - and what no agent works in is never walked. Real
+    ACLs, for the Guests group, on two copies of one tree."""
+    s = ctypes.c_void_p()
+    assert ctypes.windll.advapi32.ConvertStringSidToSidW('S-1-5-32-546', ctypes.byref(s))
+    files = ['top.txt', r'Documents\ledger\src\deep\a.py', r'Documents\notes.md', r'AppData\Local\Programs\node\x\y\node.exe',
+             r'AppData\Local\Temp\t.txt', r'.ssh\id_ed25519', r'.ssh\keys\old', r'AppData\Roaming\Code\User\settings.json']
+    def tree(root):
+        for f in files: (root / f).parent.mkdir(parents=True, exist_ok=True); (root / f).write_text('x')
+        return root
+    fast, slow = tree(tmp_path / 'fast' / 'alex'), tree(tmp_path / 'slow' / 'alex')
+    def guests(p):
+        out = RealPopen(['icacls', str(p)], stdout=PIPE, stderr=PIPE, text=True).communicate(timeout=30)[0]
+        return [l.split('BUILTIN\\Guests:', 1)[1].strip() for l in out.splitlines() if 'BUILTIN\\Guests:' in l]
+    calls, real = [], sw._dll
+    class Spy:
+        def __init__(self, d): self.d = d
+        def __getattr__(self, n): calls.append(n); return getattr(self.d, n)
+    # his secrets first, as build() does: on a fresh profile no grant of ours is under them - the folder alone, nothing walked
+    monkeypatch.setattr(sw, '_dll', lambda n: Spy(real(n)))
+    sw.set_ace(fast / '.ssh', s, sw.DENY, sw.ALL)
+    assert 'SetNamedSecurityInfoW' not in calls, 'a deny where nothing of ours reached under it walks nothing'
+    monkeypatch.setattr(sw, '_dll', real)
+    monkeypatch.setattr(sw.Path, 'home', lambda: fast)
+    sw.grant_home(fast, s, sw.MODIFY)
+    sw.set_ace(slow / '.ssh', s, sw.DENY, sw.ALL); sw.set_ace(slow, s, sw.GRANT, sw.MODIFY)       # Windows' own walk, the old road
+    for f in files:
+        if f.startswith(r'AppData\Local\Temp'): assert guests(fast / f) == [], f'{f}: never walked'; continue
+        assert guests(fast / f) == guests(slow / f), f
+    assert guests(fast / r'.ssh\keys\old')[0] == '(I)(N)', 'his secret: the deny comes first'
+    assert any('(M)' in g for g in guests(fast / r'Documents\ledger\src\deep\a.py'))
+    assert sw.has(fast, s, sw.aces(fast, sw.GRANT, sw.MODIFY)), 'the profile carries its own ACE last'
+    for root in (fast, slow): sw.set_ace(root, s, sw.REVOKE)

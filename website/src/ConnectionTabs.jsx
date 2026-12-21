@@ -110,6 +110,8 @@ export default function ConnectionTabs({ conn, ways, connectors, sources, onSele
       <span className="ct-hint">{WAYS[method]} Every way in follows this card's one Authority.</span>
     </div>}
     {method === "CLI" ? <div role="tabpanel" id={methodPanel} aria-labelledby={methodPanel + "-CLI"} className="ct-cli" data-tq-cli={ways.CLI.cli}>
+      {ways.CLI.cli === "vercel" && <p>Install <a href="https://vercel.com/docs/cli?package-manager=npm" target="_blank" rel="noreferrer">Vercel CLI</a> with <code>npm i -g vercel</code> if needed.
+        {" "}Use the API tab for your Vercel access token. MCP sign-in is separate.</p>}
       <p>An agent that runs <code>{ways.CLI.cli}</code> in its shell runs it here, signed in with this card{ways.CLI.row?.Name ? " (" + displayName(ways.CLI.row) + ")" : ""}.
         It never holds the key, and it cannot sign in with one of its own.</p>
       <p>Each command is judged as it runs, on its real words: what only reads runs; a write runs where this card's Authority and your trust

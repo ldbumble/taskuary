@@ -315,6 +315,32 @@ def install_user(cli: str, base: str = None, token: str = None, home: str = None
     return True
 
 
+def remove_user(home: str = None) -> list:
+    """Every hook entry install_user wrote, taken back out of each CLI's own file, everything else in it kept - the uninstall's step
+    (taskuary/uninstall.py). Left behind, Claude's browser gate - onFailure block, its fallback a file in Taskuary's home - blocked his own
+    Claude's Bash, Read and Write once Taskuary was gone. -> the files changed."""
+    home = Path(home or os.path.expanduser('~'))
+    roam = Path(os.environ['APPDATA']) if os.name == 'nt' and os.environ.get('APPDATA') and home == Path(os.path.expanduser('~')) else None
+    ours = lambda g, mark: isinstance(g, dict) and any(mark in str(h.get('command') or '') for h in (g.get('hooks') or []) if isinstance(h, dict))
+    done = []
+    for p, mark in ((home / '.claude' / 'settings.json', MARK), (home / '.codex' / 'hooks.json', CODEX_MARK),
+                    ((roam or home / '.config') / 'devin' / 'config.json', '/api/hooks/devin')):
+        cur = _read_json(p)
+        if not isinstance(hooks := cur.get('hooks'), dict): continue
+        kept = {ev: [g for g in lst if not ours(g, mark)] for ev, lst in hooks.items() if isinstance(lst, list)}
+        kept = {ev: lst for ev, lst in kept.items() if lst}
+        if kept == hooks: continue
+        if kept: cur['hooks'] = kept
+        else: cur.pop('hooks')
+        try: _write_json(p, cur); done.append(str(p))
+        except OSError as e: logger.warning(f'our hooks were not taken out of {p}: {e}')
+    root = Path(os.environ['COPILOT_HOME']) if os.environ.get('COPILOT_HOME') and home == Path(os.path.expanduser('~')) else home / '.copilot'
+    if (p := root / 'hooks' / 'taskuary.json').exists():
+        try: p.unlink(); done.append(str(p))
+        except OSError as e: logger.warning(f'{p} was not removed: {e}')
+    return done
+
+
 def _install_copilot(home: Path, base: str, token: str, th: str = None) -> bool:
     """Copilot's own file, wholly ours: ~/.copilot/hooks/taskuary.json (or $COPILOT_HOME/hooks). Its schema is flat - each
     event a list of entries - and `timeoutSec`."""

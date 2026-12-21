@@ -1,0 +1,46 @@
+name: ai-install
+# Every AI card's Install on a clean machine (tools/ai_install_proof.py): each CLI goes in by the card's own road and must start. Daily -
+# a vendor can change its installer any day - and on every change to the install road. On Windows twice: with Node, and as a fresh PC
+# without it, where the card installs Node first.
+on:
+  schedule: [{ cron: '17 6 * * *' }]
+  workflow_dispatch:
+  push:
+    branches: [master]
+    paths: ['taskuary/cliinstall.py', 'taskuary/clis.py', 'taskuary/spawn.py', 'taskuary/__init__.py', 'taskuary/acpadapter.py',
+            'tools/ai_install_proof.py', '.github/workflows/ai-install.yml']
+
+permissions: { contents: read }
+
+concurrency:
+  group: ai-install-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  install:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: windows-latest, node: with-node }
+          - { os: windows-latest, node: no-node }
+          - { os: macos-latest, node: with-node }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    env: { AI_INSTALL_PROOF: '1', PYTHONUTF8: '1' }
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with: { python-version: '3.12' }
+      - run: pip install -e .
+      - name: A fresh PC has no Node
+        if: matrix.node == 'no-node'
+        shell: pwsh
+        run: |
+          # ...gone from the disk too, or the card finds it where a Node install puts it and never installs one
+          foreach ($d in @("$env:ProgramFiles\nodejs", "$env:APPDATA\npm", 'C:\npm')) { if (Test-Path $d) { Rename-Item $d "$d.gone" } }
+          $kept = ($env:PATH -split ';') | Where-Object { $_ -and -not (Test-Path (Join-Path $_ 'node.exe')) -and $_ -notmatch '\\npm\b|nodejs' }
+          "PATH=$($kept -join ';')" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+      - name: Install every AI card's CLI
+        shell: bash
+        run: TASKUARY_HOME="$RUNNER_TEMP/home" python tools/ai_install_proof.py

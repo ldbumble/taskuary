@@ -136,3 +136,16 @@ def test_a_failed_turn_says_taskuarys_own_reason_and_the_providers():
     raw = 'hipaa_ai error 400 at https://gateway.example/v1/chat/completions: ' + json.dumps({'error': {'message': f'litellm.BadRequestError: Vertex_aiException BadRequestError - {inner}'}})
     said = say.turn_failed(raw)
     assert said.startswith('HIPAA AI refused the request - it said: Unable to submit request because `propose_email`') and 'litellm' not in said
+
+
+def test_the_operating_systems_own_reason_is_kept_and_its_number_is_no_http_status():
+    """A fresh install, 2026-12-21: Sign in to Claude answered "It stopped on an error before it finished" over Windows' own sentence -
+    "[WinError 448]" was read as a provider's HTTP 448. The reason is said, its bracketed number dropped."""
+    from taskuary import say
+    t = ("claude could not be opened in a live pane - [WinError 448] The path cannot be traversed because it contains an untrusted mount "
+         "point: 'C:\\Users\\x\\AppData\\Local\\Programs\\Vendor\\bin'")
+    assert not say.provider_said(t)
+    said = say.plain(t, 'any')
+    assert said.startswith('claude could not be opened in a live pane - The path cannot be traversed') and 'WinError' not in said
+    assert say.provider_said('Error code: 429 - rate limited') and say.plain('[Errno 2] No such file or directory', 'any') == 'No such file or directory'
+

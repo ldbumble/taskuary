@@ -3,8 +3,9 @@
 ;        iscc /DAppVersion=X.Y.Z.W installer\taskuary.iss   ->  dist\TaskuarySetup.exe
 ;
 ; For this user by default, in %LOCALAPPDATA%\Programs - no admin rights, no IT ticket. The first page offers "for all users" as
-; well, and only that asks Windows for the admin yes, like any installer. The data folder (~\.taskuary) is never the installer's:
-; uninstalling leaves every connection, task and setting where it is. Updates run this same file quietly (taskuary/update.py).
+; well, and only that asks Windows for the admin yes, like any installer. Uninstalling takes back what Taskuary put outside its folder (the
+; agents' wall, its hooks in his CLIs, its PATH entry - taskuary/uninstall.py) and asks whether his data (~\.taskuary) goes too; a quiet
+; uninstall keeps it. Updates run this same file quietly (taskuary/update.py) and never reach the uninstaller.
 
 #ifndef AppVersion
   #define AppVersion "0.0.0.0"
@@ -38,6 +39,11 @@ SolidCompression=yes
 WizardStyle=modern
 CloseApplications=yes
 RestartApplications=no
+
+[Messages]
+; Inno's own words said "completely remove Taskuary and all of its components" - the data question that follows is the truth of it
+ConfirmUninstall=Remove %1 from this computer?%n%nNext you choose whether your data - tasks, connections, sign-ins and settings - is deleted too.
+UninstalledAll=%1 is removed from this computer.
 
 [Tasks]
 Name: desktopicon; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"
@@ -128,15 +134,52 @@ end;
   asks nothing where the wall is up already; on an update he pressed it asks too (the owner, 2026-12-07: "when you update it should show it
   while updating of course") - quiet means no wizard pages, never no wall. A declined prompt leaves the install whole, and the app asks at the
   first agent start. Here, after the swap, not in [Run]: there the step could run before the build it starts is in place. }
+{ WHAT IT DOES, ON THE BAR (the owner, 2026-12-21: "why does it show fully installed with the progress bar then says sandbox. Include that in
+  progress. Need to tell and show user what you are doing"): the step says each part as a line (taskuary/sandboxsetup.py main) - `step <words>`
+  for the status, `progress <done> <of> <folder>` moving the bar folder by folder, the folder it is on under it. }
+procedure WallSaid(const S: String; const Error, FirstLine: Boolean);
+var
+  Rest, Total, At: String;
+  P, D, T: Integer;
+  G: TNewProgressBar;
+begin
+  Log('Taskuary wall: ' + S);
+  if WizardSilent then exit;
+  G := WizardForm.ProgressGauge;
+  if Copy(S, 1, 5) = 'step ' then begin
+    WizardForm.StatusLabel.Caption := Copy(S, 6, MaxInt) + '...';
+    WizardForm.FilenameLabel.Caption := '';
+  end else if Copy(S, 1, 9) = 'progress ' then begin
+    Rest := Copy(S, 10, MaxInt);
+    P := Pos(' ', Rest); D := StrToIntDef(Copy(Rest, 1, P - 1), 0); Rest := Copy(Rest, P + 1, MaxInt);
+    P := Pos(' ', Rest);
+    if P = 0 then begin Total := Rest; At := ''; end else begin Total := Copy(Rest, 1, P - 1); At := Copy(Rest, P + 1, MaxInt); end;
+    T := StrToIntDef(Total, 0);
+    if T > 0 then begin
+      G.Position := G.Min + Round((G.Max - G.Min) * (D / T));
+      WizardForm.StatusLabel.Caption := 'Setting the wall on your folders (' + IntToStr(D) + ' of ' + IntToStr(T) + ' done) - Windows updates every file in a folder, a few minutes on a full disk...';
+      WizardForm.FilenameLabel.Caption := At;
+    end;
+  end;
+end;
+
 procedure SetUpWall(App: String);
 var
   Code: Integer;
+  Ok: Boolean;
 begin
-  if not WizardSilent then
-    WizardForm.StatusLabel.Caption := 'Setting up the wall Taskuary''s agents run in (one admin prompt)...';
-  if ExecAsOriginalUser(App + '\Taskuary.exe', '-m taskuary.sandboxsetup', App, SW_HIDE, ewWaitUntilTerminated, Code) then
-    Log('Taskuary: the wall''s setup ran (' + IntToStr(Code) + ')')
+  if not WizardSilent then begin
+    WizardForm.StatusLabel.Caption := 'Setting up the wall Taskuary''s agents run in...';
+    WizardForm.FilenameLabel.Caption := '';
+    WizardForm.ProgressGauge.Position := WizardForm.ProgressGauge.Min;
+  end;
+  { as him: a per-user install runs as him already, and there his own lines can be read; an install for all users runs it as the user who
+    started Setup, without its lines }
+  if IsAdminInstallMode then Ok := ExecAsOriginalUser(App + '\Taskuary.exe', '-m taskuary.sandboxsetup', App, SW_HIDE, ewWaitUntilTerminated, Code)
+  else Ok := ExecAndLogOutput(App + '\Taskuary.exe', '-m taskuary.sandboxsetup', App, SW_HIDE, ewWaitUntilTerminated, Code, @WallSaid);
+  if Ok then Log('Taskuary: the wall''s setup ran (' + IntToStr(Code) + ')')
   else Log('Taskuary: the wall''s setup did not start - ' + SysErrorMessage(Code) + '; the app asks at the first agent start');
+  if not WizardSilent then WizardForm.ProgressGauge.Position := WizardForm.ProgressGauge.Max;
 end;
 
 procedure CurStepChanged(CurStep: TSetupStep);
@@ -155,4 +198,45 @@ end;
 function GetCustomSetupExitCode: Integer;
 begin
   if SwapError <> '' then Result := 9 else Result := 0;
+end;
+
+{ UNINSTALL SAYS WHAT IT DID (a fresh-machine walk, 2026-12-21: it said every component was removed and left his data folder, the agents' Windows
+  user and its ACEs, and hooks in his Claude that then blocked its Bash, Read and Write). Before the files go, the build still here takes back
+  what it put outside its folder (taskuary/uninstall.py - the wall through one admin prompt); then his data goes only on his yes. }
+var
+  DataGone: Boolean;
+
+procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
+var
+  Code: Integer;
+  Home, ArgsFile: String;
+  WallArgs: AnsiString;
+begin
+  Home := ExpandConstant('{%USERPROFILE}');
+  if CurUninstallStep = usUninstall then begin
+    ArgsFile := ExpandConstant('{tmp}\wall-args.txt');
+    UninstallProgressForm.StatusLabel.Caption := 'Taking Taskuary''s hooks out of your AI tools...';
+    if Exec(ExpandConstant('{app}\Taskuary.exe'), '-m taskuary.uninstall --wall-args "' + ArgsFile + '"', ExpandConstant('{app}'), SW_HIDE, ewWaitUntilTerminated, Code) then
+      Log('Taskuary: hooks and PATH taken back (' + IntToStr(Code) + ')')
+    else Log('Taskuary: the clean-up did not start - ' + SysErrorMessage(Code));
+    { the agents' Windows user goes through ONE admin yes, asked from this window so Windows shows it in front (never from a hidden process,
+      whose prompt only blinked in the taskbar while this waited for good - 2026-12-21) }
+    if LoadStringFromFile(ArgsFile, WallArgs) and (Trim(String(WallArgs)) <> '') then begin
+      UninstallProgressForm.StatusLabel.Caption := 'Removing the agents'' Windows user and its wall on your folders (one admin prompt, a few minutes on a full disk)...';
+      if ShellExec('runas', ExpandConstant('{app}\Taskuary.exe'), Trim(String(WallArgs)), ExpandConstant('{app}'), SW_HIDE, ewWaitUntilTerminated, Code) then
+        Log('Taskuary: the agents'' wall taken back (' + IntToStr(Code) + ')')
+      else Log('Taskuary: the agents'' wall stays - ' + SysErrorMessage(Code));
+    end;
+    DataGone := (not UninstallSilent) and DirExists(Home + '\.taskuary') and
+      (MsgBox('Also delete your Taskuary data - tasks, connections, sign-ins and settings - in ' + Home + '\.taskuary?' + #13#10#13#10 +
+              'Choose No to keep it for a later install.', mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES);
+  end;
+  if CurUninstallStep = usPostUninstall then begin
+    if DataGone then begin
+      DelTree(Home + '\.taskuary', True, True, True);
+      DelTree(Home + '\.taskuary-agent', True, True, True);
+    end;
+    if DataGone and DirExists(Home + '\.taskuary') and not UninstallSilent then
+      MsgBox('Some of your data could not be deleted - a program still holds it: ' + Home + '\.taskuary', mbInformation, MB_OK);
+  end;
 end;

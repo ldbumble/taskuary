@@ -2,6 +2,47 @@
 
 What each release changed, newest first. Ask the Assistant "what changed in the last update?" and it reads this page.
 
+## 0.5.0.55 - 2026-12-21
+
+- The sandbox step says his folders open to the agents in the background, how far, and that he can carry on
+- His profile's grant goes on several folders at once, skips what no agent works in, and a fresh deny walks nothing
+- A retried bulk card keeps its earlier results until the retry starts; usage counts each session once; the story page is gone
+
+## 0.5.0.54 - 2026-12-21
+
+- The install takes seconds and shows what it does: his profile's grant goes behind, and the bar moves with the wall
+
+## 0.5.0.53 - 2026-12-21
+
+- Vercel connects with its token and its own CLI, and its deploys are acts the gate reads
+- The uninstaller asks for the admin yes itself, in front: from a hidden process the prompt only blinked and the uninstall waited for good
+- The uninstall takes each folder's ACE off alone, never walking his whole profile
+
+## 0.5.0.52 - 2026-12-21
+
+- Dual mode and Run without asking can be said in words: the Assistant and his own phone chat start a task with them
+- His sign-in never waits on the wall: the installer puts it on his folders, and a sign-in pressed while it still goes on waits for it
+
+## 0.5.0.51 - 2026-12-21
+
+- A vendor's PowerShell installer served as bytes is run as its text
+
+## 0.5.0.50 - 2026-12-21
+
+- Uninstall takes back what Taskuary put outside its folder, and asks before deleting the data
+- A failure the operating system explained is said in its own words, never as an AI's HTTP error
+- Path.exists and its kin read a folder Windows will not follow as not there
+- An AI card whose CLI does not start says why, never that it needs a sign-in
+
+## 0.5.0.49 - 2026-12-21
+
+- A watcher that cannot start at restart leaves that card running and settles the rest
+- A PATH folder Windows will not follow no longer stops every program Taskuary starts
+
+## 0.5.0.48 - 2026-12-21
+
+- A watcher that cannot start at restart leaves that card running and settles the rest
+
 ## 0.5.0.47 - 2026-12-21
 
 - A mail read from the mailbox is read to its end; a start past the end says where it ends

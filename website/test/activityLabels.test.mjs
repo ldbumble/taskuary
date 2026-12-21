@@ -71,6 +71,9 @@ test("help, collection and optional scripts do not claim work ran", () => {
   for (const [command, runner] of [
     ["pytest --collect-only test_sample.py", "pytest"],
     ["python -m pytest --co test_sample.py", "pytest"],
+    ["pytest --setup-only test_sample.py", "pytest"],
+    ["python -m pytest --setuponly test_sample.py", "pytest"],
+    ["pytest --setupplan test_sample.py", "pytest"],
     ["pytest --help", "pytest"],
     ["npm test --help", "npm"],
     ["npm run build -h", "npm"],
@@ -90,6 +93,7 @@ test("help, collection and optional scripts do not claim work ran", () => {
     assert.equal(step.code, command);
   }
   assert.equal(activityLabel(describeCall("Bash", { command: "pytest test_sample.py" })), "Ran tests for sample");
+  assert.equal(activityLabel(describeCall("Bash", { command: "pytest --setup-show test_sample.py" })), "Ran tests for sample");
   assert.equal(activityLabel(describeCall("Bash", { command: "npm test -- -v" })), "Ran project tests");
   const forwarded = "npm test --" + " -v --version --versions".repeat(100);
   assert.equal(activityLabel(describeCall("Bash", { command: forwarded })), "Ran project tests");

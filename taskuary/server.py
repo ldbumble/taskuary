@@ -2113,8 +2113,12 @@ def _run_kind(op: dict, background: BackgroundTasks):
     # the assistant's proposals (concierge.PROPOSALS): each runs the same code the page's own button runs
     if kind == 'task.create_from_text':
         from . import concierge
+        # ...Dual and Run without asking, as he said them to the Assistant or his own phone chat - New's two switches, set in words
+        from .debate import auto
+        try: duo = {'debate': auto(store)} if p.get('dual') else {}
+        except ValueError as e: raise HTTPException(422, str(e)) from e
         return concierge.handoff_task(store, str(p.get('text') or ''), str(p.get('kind') or 'coding'), ACTOR, title=p.get('title'),
-                                      repo=str(p.get('repo') or '') or None, said=p.get('said'),
+                                      repo=str(p.get('repo') or '') or None, said=p.get('said'), yolo=bool(p.get('yolo')), **duo,
                                       files=p.get('files'))     # ...saved uploads, as the door that took them checked (prompt_images)
     if kind == 'task.setup':
         from . import concierge

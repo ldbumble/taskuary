@@ -221,7 +221,13 @@ class TheInstallerScript(unittest.TestCase):
     def test_it_installs_for_this_user_unless_asked_and_never_touches_the_data(self):
         self.assertIn('PrivilegesRequired=lowest', self.s)
         self.assertIn('PrivilegesRequiredOverridesAllowed=dialog commandline', self.s)   # the update passes /CURRENTUSER or /ALLUSERS
-        self.assertNotIn('.taskuary', self.s.split('[Setup]', 1)[1])
+        # ...his data only ever by the uninstaller, after his own yes (2026-12-21: an uninstall that left ~\.taskuary said it removed everything)
+        before, un = self.s.split('procedure CurUninstallStepChanged', 1)
+        self.assertNotIn('.taskuary', before.split('[Setup]', 1)[1])
+        self.assertIn('MB_DEFBUTTON2) = IDYES', un)
+        self.assertTrue(all(l.strip().startswith(('DelTree', 'if DataGone', 'MsgBox', '(MsgBox', 'DataGone :=', "'Choose")) or '.taskuary' not in l
+                            for l in un.splitlines()), 'nothing but his yes and its DelTree names his data')
+        self.assertIn('if DataGone then begin', un)
 
     def test_its_app_id_is_the_one_the_update_finds_the_install_by(self):
         """A reinstall over the install, and a one-file exe moving into it (update.install_dir), both hang on this one id."""
@@ -242,6 +248,10 @@ class TheInstallerScript(unittest.TestCase):
         wall = code.split('procedure SetUpWall', 1)[1].split('\nend;', 1)[0]
         self.assertNotIn('exit;', wall, 'a quiet update sets it up too')
         self.assertRegex(wall, r"ExecAsOriginalUser\(App \+ '\\Taskuary\.exe', '-m taskuary\.sandboxsetup', App, SW_HIDE, ewWaitUntilTerminated, Code\)")
+        # ...and on a per-user install, his own lines read as it goes, on the bar (2026-12-21: the bar sat full while the wall went on)
+        self.assertRegex(wall, r"ExecAndLogOutput\(App \+ '\\Taskuary\.exe', '-m taskuary\.sandboxsetup', App, SW_HIDE, ewWaitUntilTerminated, Code, @WallSaid\)")
+        said = code.split('procedure WallSaid', 1)[1].split('\nend;', 1)[0]
+        self.assertIn("'step '", said); self.assertIn("'progress '", said); self.assertIn('ProgressGauge', said)
         self.assertNotIn('runascurrentuser', self.s)
         post = code.split('procedure CurStepChanged', 1)[1]
         self.assertLess(post.index('SwapIn('), post.index('SetUpWall('), 'run by the build just swapped in')

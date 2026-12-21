@@ -33,7 +33,9 @@ def test_wait_for_failure_before_starting_second(tmp_path):
         time.sleep(.4)
         try:
             assert len(calls) == 1
-            assert bulkcard.state(s, key)['done'] == 0
+            current = bulkcard.state(s, key)
+            assert current['done'] == 0
+            assert current['total'] == 2
         finally: finish.set()
         for _ in range(100):
             if told.called: break

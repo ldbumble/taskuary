@@ -85,15 +85,19 @@ export default /* @__PURE__ */ React.memo(function HeldSteps({ reviews, onChange
       why={says ? <Box role="alert" className="tq-tk-why" data-tq-review-failed="">
         {says}
         {c.accessHelp && <Box sx={{ mt: 1, color: INK, fontSize: 13, lineHeight: 1.6 }}>
-          {c.accessHelp.checks ? <>GitHub refused to read the combined checks{c.accessHelp.repo && <> for <strong>{c.accessHelp.repo}</strong></>}.
-            {" "}Check <strong>Commit statuses → Read</strong> on the token for this repository. If GitHub still blocks this query,
-            verify the required checks on the PR before retrying.</> : c.accessHelp.permission ?
+          {c.accessHelp.checks ? <>
+            GitHub denied the combined checks query{c.accessHelp.repo && <> for <strong>{c.accessHelp.repo}</strong></>}.
+            {" "}The error does not identify a missing permission. Verify the required checks for the reviewed commit.
+            {c.accessHelp.checksUrl && <>{" "}<a href={c.accessHelp.checksUrl} target="_blank" rel="noreferrer">View PR checks</a></>}
+          </> : <>
+          {c.accessHelp.permission ?
             <>To open a PR{c.accessHelp.repo && <> in <strong>{c.accessHelp.repo}</strong></>}, check the token’s repository access and
             set <strong>{c.accessHelp.permission} → {c.accessHelp.access}</strong> under Repository permissions.</> :
             <>It ran, and GitHub refused the connected token{c.accessHelp.repo && <> on <strong>{c.accessHelp.repo}</strong></>}. Check the
             token’s repository access and the Repository permissions this step needs.</>}
           {" "}<a href="https://github.com/settings/personal-access-tokens" target="_blank" rel="noreferrer">Open GitHub tokens</a>
           <div>If you replaced the token, save it in Taskuary → Connections → GitHub before retrying.</div>
+          </>}
         </Box>}
       </Box> : null}>
       {n > 1 && <Box component="ol" data-tq-held-list="" sx={{ m: 0, mb: 1, pl: 2.5, fontSize: 14, color: INK, lineHeight: 1.6 }}>

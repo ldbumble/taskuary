@@ -53,7 +53,9 @@ def unread(name: str, e) -> str:
 
 # A TURN THE AI PROVIDER ENDED, read off the failure's structure - its HTTP status, its error `type` - never its prose (the owner, 2026-11-19: a
 # failed turn showed the provider's raw error JSON twice). He reads one plain line and what happens next; the raw text is the agent's
-_STATUS = re.compile(r'\b(4\d\d|5\d\d)\b')
+# ...a provider's status, never the operating system's own error number ("[WinError 448]" read as an HTTP 448 hid why nothing could start)
+_STATUS = re.compile(r'(?<!WinError )(?<!Errno )\b(4\d\d|5\d\d)\b')
+_OS = re.compile(r'\[(?:WinError|Errno) \d+\]\s*')
 _TYPE = re.compile(r'''["']type["']\s*:\s*["'](\w+)["']''')
 NEXT = 'write to carry on, or press Try again'
 def turn_failed(said) -> str:
@@ -148,6 +150,8 @@ def plain(text, who: str = 'ai') -> str:
     'service' for a connected service's (channels.plain_failure, the one road a card's error takes), anything else as itself."""
     t = ' '.join(str(text or '').split('\n')[0].split())
     if not t: return ''
+    # ...the operating system says why in a sentence of its own ("The path cannot be traversed because ..."): kept, only its number dropped
+    if _OS.search(t) and not raw(o := _OS.sub('', t)): return names(o)
     if not raw(text):
         return names(t)
     if who == 'service':

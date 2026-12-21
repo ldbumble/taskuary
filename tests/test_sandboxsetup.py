@@ -203,10 +203,22 @@ def test_set_up_writes_no_switch_and_starts_what_waited_after_the_one_admin_prom
 
 
 def test_the_installers_step_is_the_same_set_up_and_asks_nothing_where_the_wall_is_up(his, monkeypatch):
+    """...and it puts the wall on his folders before it ends (2026-12-21: left to the first launch, a fresh install's Sign in to Claude met
+    it "0 of 24 done"): the installer waits for it, so the app opens on a wall that is up."""
+    import threading, time
+    from taskuary import sandbox_win
+    ended = []
+    def build(**k):
+        sandbox_win._BUILD.acquire()
+        def go(): time.sleep(0.6); ended.append(time.monotonic()); sandbox_win._BUILD.release()
+        threading.Thread(target=go, daemon=True).start(); return True
     with mock.patch.object(sandbox, 'platform', lambda: 'win'), mock.patch.object(sandbox, 'why_not', return_value=''), \
+         mock.patch.object(sandbox, 'on', return_value=True), mock.patch.object(sandbox_win, 'build', side_effect=build) as walls, \
          mock.patch.object(sandboxsetup, 'set_up') as up:
         assert sandboxsetup.main() == 0
-    up.assert_not_called()
+        back = time.monotonic()
+    up.assert_not_called(); walls.assert_called_once_with(background=False, rest=False)
+    assert ended and back >= ended[0], 'the installer step ends only once the wall is on his folders'
     with mock.patch.object(sandbox, 'platform', lambda: 'win'), mock.patch.object(sandbox, 'why_not', return_value=NOT_UP), \
          mock.patch.object(sandboxsetup, 'set_up', return_value={'error': 'the admin prompt was declined'}) as up:
         assert sandboxsetup.main() == 0                    # ...declined: the install still finishes, the app asks at the first start
@@ -573,3 +585,34 @@ def test_an_acp_start_the_wall_cannot_take_says_so_before_its_adapter_is_fetched
     assert not fetched
     with mock.patch.object(sandbox, 'platform', lambda: ''), pytest.raises(sandbox.NoWall): agents.run_acp({'cmd': 'codex'}, 'hello', lambda *a: None)
     assert not fetched
+
+
+def test_the_installers_step_says_each_part_on_the_bar_as_it_goes(his, monkeypatch, capsys):
+    """The owner, 2026-12-21: "why does it show fully installed with the progress bar then says sandbox. Include that in progress. Need to tell
+    and show user what you are doing". The step prints `step` and `progress <done> <of> <folder>` lines the installer puts on its bar."""
+    import threading, time
+    from taskuary import sandbox_win
+    def build(**k):
+        sandbox_win._BUILD.acquire(); sandbox.BUILD.update(of=2, left=2, at=r'C:\Users\alex')
+        def go():
+            time.sleep(0.5); sandbox.BUILD.update(left=1, at=r'C:\Users\alex\.ssh'); time.sleep(0.5)
+            sandbox.BUILD.update(left=0, at=''); sandbox_win._BUILD.release()
+        threading.Thread(target=go, daemon=True).start(); return True
+    with mock.patch.object(sandbox, 'platform', lambda: 'win'), mock.patch.object(sandbox, 'why_not', return_value=''), \
+         mock.patch.object(sandbox, 'on', return_value=True), mock.patch.object(sandbox_win, 'build', side_effect=build):
+        assert sandboxsetup.main() == 0
+    out = capsys.readouterr().out.splitlines()
+    assert out[0] == 'step Setting the wall on your folders' and out[-1].startswith('step The wall is on')
+    assert r'progress 0 2 C:\Users\alex' in out and r'progress 1 2 C:\Users\alex\.ssh' in out
+
+
+def test_the_sandbox_step_says_his_folders_open_in_the_background_and_he_can_carry_on(his, monkeypatch):
+    """The owner, 2026-12-21: "we have sandbox step in the setup, should we show the status and tell the user we will keep working in the
+    background?" - his profile's grant goes behind the wall (nothing waits on it); the step says so, with how far it is, then stops saying it."""
+    with mock.patch.object(sandbox, 'platform', lambda: 'win'), mock.patch.object(sandbox, 'why_not', return_value=''), \
+         mock.patch.object(sandboxsetup, 'broken', return_value=[]):
+        sandbox.BUILD.update(left=0, behind=1, behind_of=2, at='C:\\Users\\alex\\Documents')
+        try: c = sandboxsetup.card()
+        finally: sandbox.BUILD.update(behind=0, behind_of=0, at='')
+        assert c['walled'] and c['line'] == 'agents are walled in - opening your folders to the agents in the background (1 of 2: Documents) - you can carry on'
+        assert sandboxsetup.card()['line'] == 'agents are walled in'

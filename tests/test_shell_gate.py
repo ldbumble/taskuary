@@ -2186,3 +2186,34 @@ def test_a_delete_a_snippet_only_writes_as_text_is_no_delete(tmp_path):
     assert sg.deletes(writes, str(tmp_path)) == []
     calls = "@'\nfrom pathlib import Path\nPath('C:/elsewhere/report.db').unlink()\n'@ | python -"
     assert sg.deletes(calls, str(tmp_path))
+
+
+def test_vercel_cli_uses_only_the_api_connection_and_holds_deployments(tmp_path):
+    from taskuary import connectorcatalog, spawn, gate
+    s = MemoryStore()
+    tid = Factory(s).task('Check Vercel projects')
+    assert 'vercel' in gate.gated()
+    assert connectorcatalog.system_of('vercel') == connectorcatalog.system_of('vercel_api')
+    mcp = s.get_connector_by_type('vercel')
+    api = s.get_connector_by_type('vercel_api')
+    s.save_connector({'ConnectorId': mcp['ConnectorId'], 'Active': 1, 'Secret': 'mcp-only'}, 't')
+    def run(*args):
+        return sg.host_run(s, tid, 'run1', ['vercel', *args], str(tmp_path))
+    real, ran = spawn.run, []
+    def execute(argv, *args, **kwargs):
+        if str(argv[0]) != 'vercel.cmd': return real(argv, *args, **kwargs)
+        ran.append(kwargs['env']['VERCEL_TOKEN'])
+        return SimpleNamespace(returncode=0, stdout=KEY.encode(), stderr=b'')
+    with mock.patch('taskuary.sandbox.on', return_value=True), mock.patch('shutil.which', return_value='vercel.cmd'), \
+         mock.patch.object(spawn, 'run', side_effect=execute):
+        assert run('project', 'ls') == {'own': True}
+        s.save_connector({'ConnectorId': api['ConnectorId'], 'Active': 1, 'Secret': KEY}, 't')
+        result = run('project', 'ls')
+        assert result['rc'] == 0 and KEY not in result['out'], result
+        assert ran == [KEY]
+        ran.clear()
+        for option in ('--token=other', '--api=https://other.example', '-t'):
+            assert run('project', 'ls', option)['rc'] == 1
+        assert run('deploy', '--prod')['rc'] == 1
+        assert s._rows("SELECT 1 FROM review WHERE TaskId=? AND Status='pending'", (tid,))
+        assert not ran

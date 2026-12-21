@@ -628,7 +628,15 @@ export function githubAccessHelp(command, error) {
   if (!/resource not accessible by personal access token/i.test(error)) return null;
   const repos = new Set(Array.from(command.matchAll(/(?:^|\s)(?:--repo(?:=|\s+)|-R\s+)["']?([\w.-]+\/[\w.-]+)(?=["'\s]|$)/g), m => m[1]));
   const repo = repos.size === 1 ? repos.values().next().value : undefined;
-  if (/\bstatusCheckRollup\b/i.test(error)) return { repo, checks: true };
+  if (/\bstatusCheckRollup\b/i.test(error)) {
+    // A rollup denial identifies the query, not a specific missing token permission.
+    const prs = new Set(Array.from(command.matchAll(/\bgh\s+pr\s+(?:checks|view)\s+(\d+)(?=\s|$)/gi), m => m[1]));
+    const help = { repo, checks: true };
+    if (repo && prs.size === 1 && !repo.split("/").some(part => /^\.{1,2}$/.test(part))) {
+      help.checksUrl = `https://github.com/${repo}/pull/${[...prs][0]}/checks`;
+    }
+    return help;
+  }
   const create = /\(createPullRequest\)/i.test(error) ||
     (!/\(mergePullRequest\)/i.test(error) && /^gh\s+pr\s+create\b[^\r\n;&|]*$/i.test(command.trim()));
   return create ? { repo, permission: "Pull requests", access: "Read and write" } : { repo };

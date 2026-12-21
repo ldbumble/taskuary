@@ -5,6 +5,8 @@ Nothing here installs anything. The runner is faked in every test - a suite that
 a vendor's installer is a suite that changes the machine it runs on.
 """
 import os, sys, unittest
+import pytest
+from subprocess import PIPE, Popen as RealPopen          # the class, as the suite's guard never replaced it: one real PowerShell below
 from pathlib import Path
 from unittest import mock
 
@@ -321,3 +323,25 @@ class DetectTests(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+@pytest.mark.skipif(os.name != 'nt', reason='PowerShell installers are the Windows road')
+def test_a_vendor_script_served_as_bytes_is_run_as_its_text(tmp_path):
+    """Qwen's installer on a clean runner, 2026-12-21: its host serves the .ps1 as octet-stream, Invoke-WebRequest handed back bytes, and the
+    parse read them as numbers - "Unexpected token '101'" - so a PC without Node had no way to install it. Bytes are read as their UTF-8 text."""
+    import http.server, threading
+    from taskuary import cliinstall
+    body = '\ufeffWrite-Output "installed-ok"\n'.encode('utf-8')
+    class H(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):
+            self.send_response(200); self.send_header('Content-Type', 'application/octet-stream'); self.send_header('Content-Length', str(len(body)))
+            self.end_headers(); self.wfile.write(body)
+        def log_message(self, *a): pass
+    srv = http.server.HTTPServer(('127.0.0.1', 0), H); threading.Thread(target=srv.serve_forever, daemon=True).start()
+    try:
+        cmd = cliinstall.powershell_installer(f'http://127.0.0.1:{srv.server_port}/install.ps1')
+        p = RealPopen(['powershell', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', cmd], stdout=PIPE, stderr=PIPE, text=True)
+        out, err = p.communicate(timeout=60)
+    finally: srv.shutdown()
+    assert p.returncode == 0, err
+    assert out.strip() == 'installed-ok'

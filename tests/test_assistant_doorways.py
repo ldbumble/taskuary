@@ -86,7 +86,7 @@ def test_a_channel_that_is_switched_off_cannot_be_given_one(store):
 # ── one answer for every channel ────────────────────────────────────────────────────────
 def test_every_doorway_channel_is_reported_whether_set_up_or_not(store):
     seen = {d['channel'] for d in remote_assistant.doorway_state(store)}
-    assert seen == set(remote_assistant.CHANNELS), 'the page asks once, for all of them'
+    assert seen == set(remote_assistant.CHANNELS) - set(remote_assistant.assistant_bots.KINDS), 'unconnected private bots stay hidden until enabled'
 
 
 def test_a_channel_that_is_off_still_appears_and_says_so(store):

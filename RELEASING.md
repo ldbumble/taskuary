@@ -1,5 +1,13 @@
 # Releasing
 
+## Upgrade notice for automatic routine email
+
+Before rollout, tell users that addresses in routine instructions no longer authorize delivery. In About you, verify the owner's email address. Without a configured address, even personal delivery waits for approval. Save each routine and approve its exact To, Cc and Bcc lists under Automatic email. Changes to the definition cancel that approval. Existing drafts still need review. Separate scheduled reports keep their current delivery settings.
+
+Verify a new backup has a matching `.complete` marker before relying on it for recovery. Restore the mirrored files alongside the database. A database-only snapshot may lack attachments.
+
+For production, wait for the full tagged suite and sandbox proof, including clean installation. Targeted reruns are diagnostic. Manual dispatch publishes only to TestPyPI. Before merge, run the **ci** workflow on the proposed branch with **Time the full release checks** selected. Check the overall workflow result, including rehearsal-proof, and measure from dispatch through completion against the 20-minute target. The rehearsal has no signing or publishing jobs. It measures the checks only. Record actual end-to-end time separately on the first approved release. A rehearsal never authorizes a release.
+
 `pip install taskuary` instead of `pip install git+https://…` is the difference between a
 project that looks finished and one that looks abandoned mid-build. This is the afternoon
 that buys it. The name **taskuary** is unclaimed on PyPI as of this writing.

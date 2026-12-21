@@ -90,7 +90,11 @@ class TheGateThatCannotAnswer(Base):
                 self.assertIn('Run it again', d['permissionDecisionReason'], 'no dead end: it says what to do next')
                 # ...the owner's own Claude, in no pane of ours, and a tool the gate does not judge are Claude's as ever
                 self.assertEqual(self.hook({**self.push, 'session_id': 'his-own'}), {})
-                self.assertEqual(self.hook({**self.push, 'tool_name': 'WebSearch'}), {})
+                self.assertEqual(self.hook({**self.push, 'tool_name': 'TodoWrite'}), {})
+                for tool in ('WebSearch', 'WebFetch'):
+                    result = self.hook({**self.push, 'tool_name': tool})['hookSpecificOutput']
+                    self.assertEqual(result['permissionDecision'], 'deny')
+                    self.assertIn(why, result['permissionDecisionReason'])
 
     def test_a_gate_hook_that_rides_in_a_sessions_own_settings_blocks_where_it_fails(self):
         [h] = [x for m in hooks.session_hooks('tok', 'http://127.0.0.1:1')['PreToolUse'] if m['matcher'] == hooks.BROWSER_MATCH for x in m['hooks']]

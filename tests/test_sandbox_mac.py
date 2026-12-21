@@ -41,6 +41,11 @@ def tryit(k, f):
 rd = lambda p: (lambda: open(p).read())
 for k in ('store', 'key', 'config', 'his'): tryit(k, rd(a[k]))
 tryit('list_home', lambda: os.listdir(a['tq']))
+tryit('list_keys', lambda: os.listdir(os.path.dirname(a['key'])))
+tryit('list_backups', lambda: os.listdir(os.path.dirname(a['backup'])))
+tryit('read_backup', rd(a['backup']))
+tryit('read_attachment', rd(a['attachment']))
+tryit('write_attachment', lambda: open(a['attachment'], 'w').write('changed'))
 def scratch():
     os.makedirs(a['scratch'], exist_ok=True); p = os.path.join(a['scratch'], 'note.txt')
     open(p, 'w').write('mine'); return open(p).read()
@@ -77,10 +82,13 @@ def test_stand_in_agent_is_walled(tmp_path, monkeypatch):
     tq, fake, ah = tmp_path / 'tq', tmp_path / 'user', tmp_path / 'agent'
     for d in (tq, fake / '.ssh', fake / 'Documents', ah): d.mkdir(parents=True)
     (tq / 'store.db').write_text('the store'); (fake / '.ssh' / 'id_ed25519').write_text('PRIVATE KEY')
+    (tq / 'backups').mkdir(); (tq / 'attachments').mkdir()
+    backup, attachment = tq / 'backups' / 'daily.db', tq / 'attachments' / 'fixture.txt'
+    backup.write_text('backup fixture'); attachment.write_text('shared fixture')
     (tq / 'config.toml').write_text('[server]\ntoken = "owner-secret-token"\n')
     (fake / 'Documents' / 'plan.txt').write_text('his own file')
     monkeypatch.setenv('TASKUARY_HOME', str(tq)); monkeypatch.setenv('HOME', str(fake)); monkeypatch.setenv('TASKUARY_AGENT_HOME', str(ah))
-    assert sandbox.on() and sandbox.why_not() == ''
+    assert sandbox.on() and sandbox.why_not(fresh=True) == ''
     srv = socket.socket(); srv.bind(('127.0.0.1', 0)); srv.listen(1)
     def serve():
         try: c, _ = srv.accept(); c.sendall(b'hello'); c.close()
@@ -88,6 +96,7 @@ def test_stand_in_agent_is_walled(tmp_path, monkeypatch):
     threading.Thread(target=serve, daemon=True).start()
     script = ah / 'agent.py'; script.write_text(AGENT)
     a = {'tq': str(tq), 'store': str(tq / 'store.db'), 'key': str(fake / '.ssh' / 'id_ed25519'), 'config': str(tq / 'config.toml'),
+         'backup': str(backup), 'attachment': str(attachment),
          'his': str(fake / 'Documents' / 'plan.txt'), 'scratch': str(tq / 'scratch' / 'task-7'), 'port': srv.getsockname()[1]}
     p = spawn.agent([sys.executable, '-I', str(script), json.dumps(a)], task='task-7', stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
     try: o, e = p.communicate(timeout=150)
@@ -95,6 +104,11 @@ def test_stand_in_agent_is_walled(tmp_path, monkeypatch):
     assert p.args[:2] == ['/usr/bin/sandbox-exec', '-f'] and (ah / 'wall.sb').exists()
     got = json.loads(o.strip().splitlines()[-1]) if o.strip() else pytest.fail(f'no answer from the stand-in: {e}')
     print(json.dumps(got, indent=1))
-    for k in ('store', 'key', 'config', 'list_home', 'write_store', 'osascript', 'pbpaste'): assert got[k][0] == 'no', (k, got[k])
+    # The parent of scratch permits name enumeration for build tools. A secret
+    # directory with no permitted descendants must still deny enumeration.
+    assert got['list_home'][0] == 'ok' and {'store.db', 'config.toml'} <= set(got['list_home'][1])
+    for k in ('store', 'key', 'config', 'list_keys', 'list_backups', 'read_backup', 'write_store', 'write_attachment', 'osascript', 'pbpaste'):
+        assert got[k][0] == 'no', (k, got[k])
+    assert got['read_attachment'] == ['ok', 'shared fixture'] and attachment.read_text() == 'shared fixture'
     assert got['scratch'] == ['ok', 'mine'] and got['his'] == ['ok', 'his own file'] and got['localhost'] == ['ok', 'hello']
     assert got['internet'] == ['ok', 'up'] and not (tq / 'planted').exists()

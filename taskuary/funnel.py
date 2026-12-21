@@ -1350,8 +1350,18 @@ def _patched(store, top, workers) -> dict | None:
     new = {i['key']: i for i in got['items'] if i.get('kind') == 'meeting' or names & {i['key'], *(i.get('aliases') or ())}}
     if any(map(folds, new.values())): return None
     gone = {i['key'] for i in stale} | {i['key'] for i in full if i.get('kind') == 'meeting'}
-    items = [new.pop(i['key'], i) for i in full if i['key'] not in gone or i['key'] in new]
-    return {**got, 'items': _order(items + list(new.values())), 'counts': _CACHE.get('counts') or got['counts'], 'patched': True}
+    items = _replace_sorted(full, gone, new)
+    return {**got, 'items': items, 'counts': _CACHE.get('counts') or got['counts'], 'patched': True}
+
+
+def _replace_sorted(full, gone, new):
+    # Untouched rows retain their sort keys. Reinsert a small update in the already ordered
+    # list without parsing every timestamp again. A bulk update gets one ordinary sort.
+    from bisect import insort_right
+    items = [row for row in full if row['key'] not in gone and row['key'] not in new]
+    if len(new) > 16: return _order(items + list(new.values()))
+    for row in new.values(): insort_right(items, row, key=order_key)
+    return items
 
 
 def warm(store) -> bool:
@@ -1446,7 +1456,11 @@ def pile(store, force: bool = False, quiet: bool = False, observed=_OBSERVE, see
         from . import writeup
         if (gone := {i['tid'] for i in p['items'] if i.get('tid') and writeup.closing(i['tid'])}):
             p = _of(p, [i for i in p['items'] if i.get('tid') not in gone])
-        for i in p['items']: _attach(i)                  # how each row reads, once, for the rail and the phone alike
+        # A one-task patch reuses unchanged row objects from the previous build. Only those
+        # already displayed have current labels. A replacement with the same key must be relabelled.
+        prior = {id(i) for i in _CACHE['pile']['items']} if full.get('patched') and _CACHE.get('pile') else set()
+        for i in p['items']:
+            if id(i) not in prior or 'shows' not in i: _attach(i)
         _label_workstreams(store, p['items'])            # ...and which workstream each task row is under, for its small label
         p['alerts'] = alerts(store, p['items'])
         # BULK PROCESSING: which row wears the "250 more" pill. None on an install that ranks

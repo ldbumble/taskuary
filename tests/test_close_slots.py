@@ -820,7 +820,8 @@ def test_a_sent_email_is_named_by_whom_it_went_to_not_by_its_cards_reason(s):
     with mock.patch('taskuary.outbound.send_out', return_value=SENT), mock.patch.object(outbound, 'send_block', return_value=''), \
             mock.patch('taskuary.learning.learn_from'):
         assert verdicts.decide(s, s.get_review(rid), 'approve', actor='owner')['ok']
-    said = s.list_comments(tid)[-1]['Body']
+    # A follow-up agent can already have appended its own comment after delivery.
+    [said] = [c['Body'] for c in s.list_comments(tid) if c['Body'].startswith('Sent:')]
     assert said.startswith('Sent: the email to ray@northwind.example. ') and 'Not sent' not in said and 'approve to send' not in said, said
 
 

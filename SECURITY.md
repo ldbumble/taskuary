@@ -60,6 +60,10 @@ That assumption is the whole security model — the notes below are what follows
 - **AI triage sends message content to whichever AI you connect** (an API provider, or
   your local CLI agent). Nothing leaves the machine until you connect one.
 
+### Reviewing web requests
+
+For web requests submitted to Taskuary for approval, check the destination and visible parameters before approving. The card masks recognized credentials such as signed URL signatures. Approval lets that one request use the original link, including the hidden values. A masked value does not establish who issued the link or what access it grants. Decline unexpected destinations. Other parameters and paths can still contain sensitive text.
+
 ## Good hygiene
 
 - Give GitHub PATs the narrowest repository access and permission set that works.

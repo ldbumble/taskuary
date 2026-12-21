@@ -3,6 +3,7 @@ name: sandbox-proof
 # spawn.agent must NOT read a test home's store, a fake ~/.ssh key or the owner token, and MUST write its task folder and reach localhost and
 # the internet. These tests make an OS user and change ACLs: they run only here (SANDBOX_PROOF=1 on a GitHub runner), never on a laptop.
 on:
+  workflow_call:
   workflow_dispatch:
   push: { branches: [agent-sandbox, 'sandbox-*'] }
 
@@ -40,7 +41,7 @@ jobs:
         shell: bash
         run: |
           ts=$(ls tests/test_sandbox*.py 2>/dev/null || true)
-          if [ -n "$ts" ]; then python -m pytest -v -o faulthandler_timeout=120 $ts; else echo "no tests yet"; fi
+          if [ -n "$ts" ]; then python -m pytest -v -o faulthandler_timeout=120 $ts; else echo "no sandbox tests found"; exit 1; fi
 
   # A CLEAN MACHINE, INSTALLED AS A USER INSTALLS IT (the owner, 2026-12-07: "test it on desktop clean version to install on clean machine on
   # cloud and make sure it works before pushing it out"; "test both mac and windows"): Windows runs the real TaskuarySetup.exe built from this

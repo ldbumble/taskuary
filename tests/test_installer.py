@@ -199,7 +199,8 @@ class TheInstallIsAtomic(unittest.TestCase):
     def test_every_build_lists_its_files_before_the_installer_is_built(self):
         for wf in ('publish.yml', 'ci.yml'):
             s = (ROOT / '.github' / 'workflows' / wf).read_text(encoding='utf-8')
-            self.assertLess(s.index('pyinstaller taskuary.spec --distpath dist/onedir'), s.index('installer/bundle_files.py dist/onedir/Taskuary'), wf)
+            build = 'python -m zipfile -e unsigned.zip dist' if wf == 'publish.yml' else 'pyinstaller taskuary.spec --distpath dist/onedir'
+            self.assertLess(s.index(build), s.index('installer/bundle_files.py dist/onedir/Taskuary'), wf)
             self.assertLess(s.index('installer/bundle_files.py dist/onedir/Taskuary'), s.index('& $iscc'), wf)
 
     def test_the_files_list_names_every_file_and_refuses_a_build_without_its_python(self):

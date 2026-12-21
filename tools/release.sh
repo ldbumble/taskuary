@@ -9,8 +9,7 @@
 # below, and stops. Decide whether the test or the code is wrong, fix that, commit, then
 #   tools/release.sh X.Y.Z.W --after <run-id> --fixed [--dry-run]
 # pushes the fix, runs ONLY the failed tests (plus the test module of every file the fix touched) in ci-targeted.yml on the fix
-# commit, and tags it when they pass - without waiting for the full ci.yml, which still runs on master. publish.yml takes that
-# targeted run as the commit's gate. Nothing to fix (a flake)? `--fixed` with no new commit reruns them on the same commit.
+# commit, and tags it when they pass - without waiting for the full ci.yml, which still runs on master. publish.yml independently runs the full suite and sandbox checks on the tag. Nothing to fix (a flake)? `--fixed` with no new commit reruns them on the same commit.
 # `--after <run-id>` alone prints what would be rerun. It never cancels a run and never tags red.
 # Env: MAIN=<the owner's checkout to fast-forward> (default ../taskhub), SKIP_GATES=1 to skip the local gates (CI still gates).
 set -euo pipefail
@@ -39,18 +38,18 @@ publish_tail() {
   local SHA="$1" P PR
   say "tag v$V and publish"
   git tag -a "v$V" -m "taskuary $V" "$SHA"; git push -q origin "v$V"
-  for i in $(seq 1 60); do P=$(gh run list --workflow publish.yml --limit 1 --json status,conclusion,headBranch -q '.[0] | "\(.status) \(.conclusion) \(.headBranch)"'); case "$P" in completed*"v$V"*) break;; esac; sleep 30; done
-  echo "publish: $P"
-  if ! echo "$P" | grep -q success; then
-    PR=$(gh run list --workflow publish.yml --limit 1 --json databaseId -q '.[0].databaseId')
-    say "publish failed - rerunning its failed jobs once (the exe's signing download flakes)"; gh run rerun "$PR" --failed; sleep 60
-    for i in $(seq 1 60); do P=$(gh run view "$PR" --json status,conclusion -q '"\(.status) \(.conclusion)"'); case "$P" in completed*) break;; esac; sleep 30; done
-    echo "$P" | grep -q success || die "publish is red twice - read: gh run view $PR"
-  fi
+  # Never rerun someone else's publication. A long CI run is not a failed publication.
+  for i in $(seq 1 60); do
+    PR=$(gh run list --workflow publish.yml --event push --commit "$SHA" --json headBranch,databaseId -q ".[] | select(.headBranch == \"v$V\") | .databaseId" | head -1)
+    [ -n "$PR" ] && break
+    sleep 5
+  done
+  [ -n "$PR" ] || die "no publish run for v$V on $SHA"
+  gh run watch "$PR" --exit-status --interval 30 || die "publication did not succeed; inspect gh run view $PR"
 
   say "verify"
-  curl -s "https://pypi.org/pypi/taskuary/$V/json" | python -c "import sys,json; d=json.load(sys.stdin); print('PyPI', d['info']['version'], [u['filename'] for u in d['urls']])"
-  curl -s https://api.github.com/repos/ldbumble/taskuary/releases/latest | python -c "import sys,json; d=json.load(sys.stdin); print('GitHub', d['tag_name'], [a['name'] for a in d['assets']])"
+  curl -fsS "https://pypi.org/pypi/taskuary/$V/json" | python -c "import sys,json; d=json.load(sys.stdin); names=[u['filename'] for u in d['urls']]; print('PyPI', d['info']['version'], names); sys.exit(0 if d['info']['version']==sys.argv[1] and all(any(n.endswith(ext) for n in names) for ext in ('.whl','.tar.gz')) else 1)" "$V" || die "incomplete PyPI release"
+  curl -fsS "https://api.github.com/repos/ldbumble/taskuary/releases/tags/v$V" | python -c "import sys,json; d=json.load(sys.stdin); names=[a['name'] for a in d['assets']]; print('GitHub', d['tag_name'], names); sys.exit(0 if d['tag_name']==sys.argv[1] and 'TaskuarySetup.exe' in names else 1)" "v$V" || die "missing GitHub release or installer"
   [ -d "$MAIN/.git" ] || [ -f "$MAIN/.git" ] && (cd "$MAIN" && [ -z "$(git status --porcelain)" ] && git fetch -q origin && git merge --ff-only -q origin/master && echo "main checkout -> $(git rev-parse --short HEAD)") || true
   say "v$V is out. The owner's app runs from the main checkout: restart Taskuary to load it."
   # THE PILL, ONCE SHIELDS SEES IT (2026-10-29: the pill read .70 after .72 shipped): the bump's asof= went out before PyPI had the
@@ -73,9 +72,9 @@ PY
 
   # THE RELEASE IS OUT; MASTER MUST STILL END GREEN (the owner, 2026-11-10: "i want it released fully as long as tests pass and you just
   # rerun the failure one. But then after release rerun ci since it's fixed and get it green.. don't hold up releases but make sure it's
-  # green. 2 things.."). A release tagged on the targeted road never waited for the full suite - so the full ci.yml on master's head is
+  # green. 2 things.."). The tag has passed the full suite. The branch CI on master's head is
   # read here, after everything else, and what it finds is said as the work still owed. Never fatal: the release is already done.
-  say "master must end green: the full ci.yml on master's head"
+  say "master must end green: ci.yml on master's head"
   git fetch -q origin || true
   # ...the newest commit CI runs on: a pill commit (skip ci) is read through to the one under it
   local HEAD_SHA; HEAD_SHA=$(git rev-parse origin/master)
@@ -121,7 +120,7 @@ targeted() {
   # (2026-11-22: "[answered before the stop]" was cut into four ids, and the targeted run found none)
   while read -r f; do [ -n "$f" ] && PY+=("${f%%[*}"); done < <(sed -n 's/^py //p' <<<"$PLAN")
   grep -qx 'node all' <<<"$PLAN" && NODE=(all)
-  grep -qx 'smoke' <<<"$PLAN" && SMOKE=true
+  grep -qx 'smoke' <<<"$PLAN" && { SMOKE=true; PY+=(tests/test_tq1640.py); }
   while read -r f; do
     [ -n "$f" ] && [ -e "$f" ] || continue
     s=$(basename "$f"); s=${s%.*}

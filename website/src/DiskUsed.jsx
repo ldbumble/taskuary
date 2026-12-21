@@ -8,9 +8,10 @@ import { FAINT, INK, card } from "./theme.jsx";
 export default function DiskUsed() {
   const [d, setD] = useState(null);
   useEffect(() => { api.get("/api/storage").then((r) => setD(r.data)).catch(() => setD(false)); }, []);
-  if (!d?.line) return null;
+  if (!d?.line && !d?.backup_warning) return null;
   return (
     <Box data-tq-disk-used="" sx={{ ...card, p: 2, mb: 1.5, bgcolor: "var(--tq-panel, #fff)" }}>
+      {d.backup_warning && <Typography role="alert" color="error" variant="body2">{d.backup_warning}</Typography>}
       <Typography variant="caption" sx={{ color: FAINT, fontWeight: 600, display: "block", mb: 0.5 }}>DISK USED</Typography>
       <Typography sx={{ fontSize: 12.5, color: d.survey?.over ? "var(--tq-danger, #a33b3b)" : INK }}>{d.line}</Typography>
     </Box>

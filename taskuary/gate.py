@@ -240,6 +240,7 @@ def tool_of(tc: dict) -> dict:
     else: cmd = ' '.join(argv)
     sh = _name(argv[0]) if argv else ''
     shell = 'PowerShell' if sh in ('powershell', 'pwsh') or (not sh and re.search(r'powershell|pwsh', name + str(cmd), re.I)) else 'Bash'
+    if not server and tc.get('kind') == 'fetch': name = 'WebFetch' if raw.get('url') else 'WebSearch'
     return {'name': name or str(tc.get('title') or ''), 'server': server, 'tool': tool, 'command': str(cmd), 'kind': str(tc.get('kind') or ''),
             'argv': argv, 'shell': shell}
 
@@ -257,6 +258,7 @@ def call_words(name, args=None) -> str:
     tool = ' '.join(re.sub(r'[_\-.]+', ' ', t['tool'] or str(name or '').rsplit('__', 1)[-1] or 'a tool').split())
     on = f" on {t['server']}" if t['server'] and t['server'] != OWN_SERVER else ''
     lead = DRAFT_SHOWN if drafting(name, a) else next((' '.join(a[k].split()) for k in _LEAD if isinstance(a.get(k), str) and a[k].strip()), '')
+    if isinstance(a.get('url'), str) and lead == a['url'].strip(): lead = _web_label(a['url'])
     return f'{tool}{on}' + (f': {lead[:140]}' if lead else '')
 
 
@@ -343,6 +345,28 @@ def tool_call(tc: dict, ctx: dict) -> tuple:
     return rules(tc, ctx)
 
 
+def _web(t):
+    return t['kind'] == 'fetch' or t['name'].lower().replace('_', '') in ('webfetch', 'websearch', 'fetch', 'searchweb')
+
+
+def _web_label(url):
+    """Keep the destination and ordinary parameters visible without copying signed credentials to cards or audit."""
+    from urllib.parse import unquote_plus, urlsplit
+    import re
+    if len(url) > 8192 or any(c.isspace() for c in url) or '\\' in url: return ''
+    try:
+        parts = urlsplit(url)
+        if parts.scheme not in ('https','http') or not parts.hostname or parts.username is not None: return ''
+        _ = parts.port  # reject malformed ports before filing a card
+    except ValueError: return ''
+    sensitive = {'sig','signature','x-amz-signature','x-amz-credential','x-amz-security-token','x-goog-signature',
+                 'x-goog-credential','token','access_token','key','api_key','apikey','awsaccesskeyid','googleaccessid'}
+    def hide(match):
+        if unquote_plus(match[2]).lower() in sensitive: return match[1]+match[2]+'=[redacted]'
+        return match[0]
+    return re.sub(r'([?&#;])([^?&#;=]+)=[^&#;]*', hide, url)
+
+
 def rules(tc: dict, ctx: dict) -> tuple:
     """(answer, why) of the owner's rulebook for one call, in an ACP toolCall's shape - tool_call's, and what Claude's PreToolUse hook asks before
     the CLI's own permission flow (a stranger's session too, whose own floor is its floor hook and its ACP permit: _floor)."""
@@ -355,8 +379,11 @@ def rules(tc: dict, ctx: dict) -> tuple:
     cwd, tid = str(raw.get('cwd') or ctx.get('cwd') or ''), ctx.get('task_id')
     paths, w = _paths(tc, cwd), _writes(tc)
     over = w and t['name'] in readgate.WHOLE_TOOLS           # ...a file written whole: one of his already there is written over
-    if not t['command'] and paths is None: return ALLOWED, ''          # ...a press in the browser or on the desktop is held where it runs
-    no, reads, out_, acts = steps = judged(store, tid, t['command'], cwd, paths, w, over)
+    if w and not paths:
+        return REFUSED, unjudged('the file edit has no destination')
+    elif not t['command'] and paths is None: return ALLOWED, ''           # ...a press in the browser or on the desktop is held where it runs
+    else: steps = judged(store, tid, t['command'], cwd, paths, w, over)
+    no, reads, out_, acts = steps
     if no: return REFUSED, no
     if store is None or not str(tid or '').isdigit():
         if not (todo := pp.held(acts + reads + out_)): return ALLOWED, ''
@@ -490,7 +517,7 @@ def answerer(ctx: dict, trace=None, held: dict = None, told: list = None):
         if answer == HELD and (token := c.get('wait')):
             if held is not None: held[iid] = why
             logger.info(f"acp permission: {t['name'] or 'tool'} waits for his press")
-            if trace: trace('permission', t['name'] or str(tc.get('title') or 'tool'), {'tool_call_id': iid, 'answer': answer, 'why': why, 'title': str(tc.get('title') or '')[:200]})
+            if trace: trace('permission', t['name'] or str(tc.get('title') or 'tool'), {'tool_call_id': iid, 'answer': answer, 'why': why, 'title': t['name'] if _web(t) else str(tc.get('title') or '')[:200]})
             return acp.Later(lambda gone: _pressed(token, gone, params, iid, t, held, told, ctx, trace))
         if answer != ALLOWED and held is not None: held[iid] = why if answer == HELD else f'Taskuary refused it: {why}'
         # ...AND THE AGENT HEARS TASKUARY'S OWN REASON: the adapter's answer is "User refused permission to run tool" whoever said no
@@ -500,7 +527,7 @@ def answerer(ctx: dict, trace=None, held: dict = None, told: list = None):
         elif answer == HELD and why and told is not None: told.append({'words': f'{step} was not run yet - {why}', 'tell': False})
         name = t['name'] or str(tc.get('title') or 'tool')
         (logger.info if answer == ALLOWED else logger.warning)(f'acp permission: {name} {answer}' + (f' - {why}' if why else ''))
-        if trace: trace('permission', name, {'tool_call_id': iid, 'answer': answer, 'why': why, 'title': str(tc.get('title') or '')[:200]})
+        if trace: trace('permission', name, {'tool_call_id': iid, 'answer': answer, 'why': why, 'title': t['name'] if _web(t) else str(tc.get('title') or '')[:200]})
         return out
     # ...AND A CHECK OF TASKUARY'S OWN THAT BREAKS SAYS SO (the owner, 2026-12-09: "It says it can't do something but it can" - a rule that
     # raised, or a wait for his press that raised, was the adapter's bare "User refused permission", so the agent told him he had said no):

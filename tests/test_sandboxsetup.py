@@ -37,7 +37,16 @@ def _acls():
     import sys, taskuary
     fake = mock.Mock()
     fake.build.side_effect = lambda policy=None, then=None: (then and then(), True)[1]       # ...its background wall, done at once here
-    return fake, mock.patch.dict(sys.modules, {'taskuary.sandbox_win': fake}), mock.patch.object(taskuary, 'sandbox_win', fake, create=True)
+    # Restore this module alone. Restoring all of sys.modules also drops modules first loaded
+    # by concurrent workers and can split the identity of their ContextVars.
+    class module:
+        def __enter__(self):
+            self.patch = pytest.MonkeyPatch()
+            self.patch.setitem(sys.modules, 'taskuary.sandbox_win', fake)
+            return sys.modules
+        def __exit__(self, *exc):
+            self.patch.undo()
+    return fake, module(), mock.patch.object(taskuary, 'sandbox_win', fake, create=True)
 
 
 def _snap(d: Path) -> dict: return {str(p): (p.read_bytes(), p.stat().st_mtime_ns) for p in d.rglob('*') if p.is_file()}

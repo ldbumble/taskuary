@@ -826,8 +826,8 @@ _READS = weakref.WeakKeyDictionary()     # store -> {card key: frozenset of task
 def reads_of(store) -> dict | None: return _READS.get(store)
 
 
-def _reads(item, live_state):
-    keep, tid, reads = _keepable(item, live_state)
+def _reads(eligibility):
+    keep, tid, reads = eligibility
     return None if not keep else frozenset({tid} if tid else reads or ())
 
 
@@ -873,11 +873,11 @@ def _keepable(item, live_state) -> tuple:
     return True, next(iter(tids), None), None
 
 
-def _card(store, kept, item, compact, live_state, now, states, noise, leads):
+def _card(store, kept, item, compact, live_state, now, states, noise, leads, eligibility):
     "card_for, or the card made from exactly these inputs before (_CARDS) - a copy, since the rail folds threads into its cards."
     from .funnel_presentation import detach
     from .processing_reads import state, drawn
-    keep, tid, reads = (False, None, None) if kept is None else _keepable(item, live_state)
+    keep, tid, reads = (False, None, None) if kept is None else eligibility
     if not keep: return card_for(store, item, compact, live_state, now, states, noise, leads)
     key = (item['view_revision'], hash(leads), json.dumps([compact, state(item, now), noise], sort_keys=True, default=str))
     got = kept.get(item['item_id'])
@@ -934,8 +934,15 @@ def build(store, *, now=None, live_state=None, include_read=False, only=None,
     # ...each setting a card reads, read once for all of them (store.held_settings): ~1,000 queries a build on the owner's rail
     kept = _kept_cards(store) if keys is None else None       # ...a lookup cards its few rows afresh: the item on the table is read as it is
     with (store.held_settings() if hasattr(store, 'held_settings') else contextlib.nullcontext()):
-        cards = [_card(store, kept, by_id[row['item_id']], row, live_state, now, states, noise, leads) for row in rows]
-    if keys is None: _READS[store] = {c['key']: _reads(by_id[r['item_id']], live_state) for r, c in zip(rows, cards)}
+        cards, dependencies = [], {}
+        for row in rows:
+            item = by_id[row['item_id']]
+            # The card and its invalidation map use the same snapshot. Inspect each item once.
+            eligibility = _keepable(item, live_state) if keys is None else None
+            card = _card(store, kept, item, row, live_state, now, states, noise, leads, eligibility)
+            cards.append(card)
+            if keys is None: dependencies[card['key']] = _reads(eligibility)
+    if keys is None: _READS[store] = dependencies
     # ...and a task put away with Remind me stays on the rail, in For later, saying its day - it is still open work, and
     # the rail is where open work lives (2026-09-29). It is never actionable, so the walk does not offer it early.
     # ...a goal's child told by the goal's row is not a row, read or unread (on_rail)

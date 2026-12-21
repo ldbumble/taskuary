@@ -226,12 +226,34 @@ def floor_of(w, d, cwd):
     return tok
 
 
-def test_a_general_run_is_launched_with_a_trimmed_environment_its_own_token_and_taskuarys_server_alone(w):
+def checked_launches(w, cwd, *, retry=False):
+    rows = dumped(w)
+    methods = [d['method'] for d in rows]
+    assert methods == ['session/new'] or (retry and methods == ['session/new', 'session/new']), methods
+    tokens = [floor_of(w, d, cwd) for d in rows]
+    assert len(set(tokens)) == 1
+    # A failed start may be retried once, but the task may only be delivered once.
+    assert len((w.tmp / 'prompts.jsonl').read_text(encoding='utf-8').splitlines()) == 1
+    return tokens[0]
+
+
+@pytest.mark.parametrize('fail_first', [False, True])
+def test_a_general_run_is_launched_with_a_trimmed_environment_its_own_token_and_taskuarys_server_alone(w, fail_first):
+    w.mp.setattr(terminal, 'STRICT_ENV', terminal.STRICT_ENV + ('FAKE_ACP_PROMPTS',))
+    w.mp.setenv('FAKE_ACP_PROMPTS', str(w.tmp / 'prompts.jsonl'))
+    if fail_first:
+        original = acp.ACPClient.new_session
+        def interrupted(client, *args, **kwargs):
+            sid = original(client, *args, **kwargs)
+            if len(dumped(w)) == 1:
+                raise acp.ACPStartError('test: lost startup response before prompt')
+            return sid
+        w.mp.setattr(acp.ACPClient, 'new_session', interrupted)
     with pressing(w.s, w.t, 'reject'):
         prof, out, _ev = general(w, {'FAKE_ACP_DUMP': str(w.tmp / 'dump.jsonl'), 'FAKE_ACP_ASK': 'git status'})
-    [d] = dumped(w)
-    tok = floor_of(w, d, w.sd)
-    assert 'mode=auto' in str(out) and d['method'] == 'session/new'
+    tok = checked_launches(w, w.sd, retry=True)
+    if fail_first: assert len(dumped(w)) == 2
+    assert 'mode=auto' in str(out)
     # ...and what that token is served, at the server the session was handed: the stranger's tools, on its own task, and no other
     c, h = TestClient(server.app), {'X-Taskuary-Token': tok}
     rpc = lambda tid, m, params=None: c.post(f'/api/mcp?task={tid}', headers=h, json={'jsonrpc': '2.0', 'id': 1, 'method': m, **({'params': params} if params else {})})
@@ -243,12 +265,14 @@ def test_a_general_run_is_launched_with_a_trimmed_environment_its_own_token_and_
 
 
 def test_a_coding_session_runs_over_acp_in_its_reviewers_mode_with_the_same_floor(w):
+    w.mp.setattr(terminal, 'STRICT_ENV', terminal.STRICT_ENV + ('FAKE_ACP_PROMPTS',))
+    w.mp.setenv('FAKE_ACP_PROMPTS', str(w.tmp / 'prompts.jsonl'))
     repo = w.tmp / 'ledger'; repo.mkdir(); (repo / 'totals.py').write_text('def total(a): return a\n', encoding='utf-8')
     w.mp.setenv('FAKE_ACP_DUMP', str(w.tmp / 'dump.jsonl')); w.mp.setenv('FAKE_ACP_ASK', 'git push origin main')
     t = terminal.open_session(w.s, 'coding', w.t, None, str(repo), 32, 110, 'owner', seed_fn=lambda here: 'look at the warning')
     assert isinstance(t, acpcoding.ACPCoding) and t.mode == 'auto'
     assert until(lambda: cards(w), 20), 'what it asked is his card'
-    [d] = dumped(w); floor_of(w, d, str(repo))
+    checked_launches(w, str(repo))
     assert t.client.option('mode')['currentValue'] == 'auto'
     [c] = cards(w); assert c['command'] == 'git push origin main' and pp.why('cli_safety_ask') in c['why']
 

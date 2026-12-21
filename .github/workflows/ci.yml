@@ -1,10 +1,18 @@
 name: ci
 on:
+  workflow_call:
+    inputs:
+      release_candidate: { type: boolean, default: false }
   push: { branches: [master, main] }
   pull_request: { branches: [master, main] }
-  workflow_dispatch: # Run required checks on a bot-created chart PR.
+  workflow_dispatch:
+    inputs:
+      release_candidate:
+        description: Time the full release checks without signing or publishing
+        type: boolean
+        default: false
   # THE FULL SUITE RUNS NIGHTLY, on Windows and macOS (the owner, 2026-12-14: "i need quality tests only for the CI process" - a release
-  # waited ten hours on the whole suite twice over and on macOS runners that never came). A push and a release run tests/QUALITY; what the
+  # waited ten hours on the whole suite twice over and on macOS runners that never came). A branch push runs tests/QUALITY. Release tags additionally run the entire suite; what the
   # night finds is fixed forward. A run started by hand is the full one too
   schedule: [{ cron: '23 6 * * *' }]
 
@@ -21,23 +29,30 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  # A branch rehearsal never invokes publish.yml. Tags run the same proof in publish.yml.
+  rehearsal-proof:
+    if: github.event_name == 'workflow_dispatch' && inputs.release_candidate
+    uses: ./.github/workflows/sandbox-proof.yml
   ci-required:
     name: ci-required
     if: always()
     # ...the browser suites and the walk are gone (the owner, 2026-11-05: "remove the browser test suites"); a release is gated by the suite and the web build
     # ...and the screen checks are back as ONE small suite (the owner, 2026-12-06: "I need this perfect ... only general fixes, don't sprawl code"):
     # rule-checks pins the standing rules he kept finding regressed, as geometry and timing - never a layout, never a word
-    needs: [quality, test, build-web, docker, rule-checks, py310]
+    needs: [quality, test, build-web, docker, rule-checks, py310, build-exe]
     runs-on: ubuntu-24.04
     steps:
       - name: Require every CI job to pass
         env:
+          RELEASE_CANDIDATE: ${{ inputs.release_candidate }}
           JOB_RESULTS: ${{ toJSON(needs) }}
         run: |
           python3 - <<'PY'
           import json, os
           results = json.loads(os.environ['JOB_RESULTS'])
           failed = {name: job['result'] for name, job in results.items() if job['result'] not in ('success', 'skipped')}
+          if os.environ.get('RELEASE_CANDIDATE') == 'true':
+              failed.update({name: job['result'] for name, job in results.items() if job['result'] != 'success'})
           if failed:
               raise SystemExit(f'Required CI jobs did not pass: {failed}')
           print('All required CI jobs passed')
@@ -58,7 +73,7 @@ jobs:
   # THE QUALITY SET - every push and every release: tests/QUALITY on Windows as he runs it, in three parts of about eight minutes. A few of
   # the card invariants' timelines, all of them nightly
   quality:
-    if: github.event_name == 'push' || github.event_name == 'pull_request'
+    if: inputs.release_candidate || github.event_name == 'push' || github.event_name == 'pull_request'
     strategy:
       fail-fast: false
       matrix: { part: [1, 2, 3] }
@@ -76,7 +91,7 @@ jobs:
         shell: bash
 
   test:
-    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    if: inputs.release_candidate || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     strategy:
       fail-fast: false
       matrix:
@@ -84,7 +99,9 @@ jobs:
         # ...and AN ORDINARY PUSH RUNS THE CORE ONLY (the owner, 2026-11-10: "can we remove any non core ci test runs to make it faster"):
         # the suite on Windows and the web build. macOS, the docker image and the one-file exe are checked where they ship -
         # a release commit, a pull request, a run started by hand - so a push takes three test jobs, not six, and nothing queues behind macOS
-        os: ["windows-latest", "macos-latest"]
+        # Submit the scarce Mac jobs first. In run 50715175816 the last Mac
+        # waited 14m55s before its 12m12s run. Coverage is unchanged.
+        os: ["macos-latest", "windows-latest"]
         python: ["3.12"]
         # three parts in parallel (tools/test_shard.py): one Windows job took 20-24 of 35 minutes and a slow runner timed out; as halves
         # the slower Windows half still took 16 min of pytest, the longest wait in a release (2026-11-09) - thirds bring it near 10
@@ -92,6 +109,12 @@ jobs:
         # ...six (2026-12-01): the eval set and the day's tests grew part 4 to 97% when its 35 minutes ran out, three releases in a row, no test failing
         # ...eight (2026-12-13): the core spec's real turns grew a part past its 35 minutes on both OSes, no test failing
         part: [1, 2, 3, 4, 5, 6, 7, 8]
+        # Run 50644597658: Windows part 8 took 24m21s. Spread the mixed files
+        # across three more runners. Keep macOS at eight given its 13m queue.
+        include:
+          - {os: windows-latest, python: "3.12", part: 9}
+          - {os: windows-latest, python: "3.12", part: 10}
+          - {os: windows-latest, python: "3.12", part: 11}
     runs-on: ${{ matrix.os }}
     # a hung test fails the job in minutes, with its logs, instead of holding a runner for six hours (2026-10-16)
     timeout-minutes: 35   # Windows runs 20-24 min of 25 (2026-11-05): a slow runner was cancelled, not failed
@@ -105,9 +128,12 @@ jobs:
       # -v: each test's own line, timestamped by the runner - a part cancelled at its time limit still names the slow tests (2026-11-21)
       # a test past two minutes prints every thread's stack - the hang names itself in the log
       # bash on every OS: Windows' default PowerShell reads `@shard.txt` as splatting and writes `>` as UTF-16 (2026-11-09)
-      - run: python tools/test_shard.py ${{ matrix.part }} 8 > shard.txt
+      - run: python tools/test_shard.py ${{ matrix.part }} ${{ matrix.os == 'windows-latest' && 11 || 8 }} > shard.txt
         shell: bash
-      - run: python -m pytest -v -o faulthandler_timeout=120 @shard.txt
+      - if: inputs.release_candidate
+        run: python -m tools.release_tests shard.txt
+      - if: '!inputs.release_candidate'
+        run: python -m pytest -v -o faulthandler_timeout=120 @shard.txt
         shell: bash
       - name: Desk and load CLI
         if: matrix.part == 1
@@ -147,7 +173,7 @@ jobs:
       - name: Verify committed docs site matches source
         # strict on a release commit (tools/release.sh rebuilds the docs into it); an ordinary push between releases may carry a
         # docs page whose site copy the next release builds - red on every such push turned the README badge red (2026-10-28)
-        if: startsWith(github.event.head_commit.message, 'Release ') || github.event_name == 'pull_request'
+        if: inputs.release_candidate || startsWith(github.event.head_commit.message, 'Release ') || github.event_name == 'pull_request'
         shell: bash
         run: |
           git diff --exit-code -- site/docs site/sitemap.xml
@@ -200,7 +226,7 @@ jobs:
         with: { name: rule-checks, path: website/rule-checks.json, retention-days: 7 }
 
   docker:
-    if: startsWith(github.event.head_commit.message, 'Release ') || github.event_name != 'push'
+    if: inputs.release_candidate || startsWith(github.event.head_commit.message, 'Release ') || github.event_name != 'push'
     # proves the image builds, serves the UI, persists across restart, and the
     # token gate still works when TASKUARY_TOKEN is set. The regression desk is
     # seeded into the regression volume first so /api/feed is a real Timeline.
@@ -259,7 +285,7 @@ jobs:
   build-exe:
     # push only: a fork PR must not mint the one-file exe (untrusted code + upload)
     # ...and by hand (workflow_dispatch), to try an installer change on a branch before a release meets it
-    if: github.event_name == 'workflow_dispatch' || github.event_name == 'push' && startsWith(github.event.head_commit.message, 'Release ')
+    if: inputs.release_candidate || github.event_name == 'workflow_dispatch' || github.event_name == 'push' && startsWith(github.event.head_commit.message, 'Release ')
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
@@ -268,10 +294,13 @@ jobs:
       - run: pip install -e .[mssql,desktop,build,bundle]
       - run: pyinstaller taskuary.spec
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        with: { name: Taskuary-windows-exe, path: dist/Taskuary.exe }
+        with: { name: Taskuary-windows-exe, path: dist/Taskuary.exe, overwrite: true }
       # the installer is built on every push too, so a release never finds it broken for the first time at its tag
       - run: pyinstaller taskuary.spec --distpath dist/onedir --workpath build/onedir
         env: { TASKUARY_ONEDIR: '1' }
+      # Keep hidden bundle files inside a zip. The signing job consumes only this run's unsigned builds.
+      - if: inputs.release_candidate
+        run: python -m zipfile -c unsigned.zip dist/Taskuary.exe dist/onedir
       - name: List the one-folder build's files
         run: python installer/bundle_files.py dist/onedir/Taskuary
       - name: Build TaskuarySetup.exe
@@ -301,4 +330,7 @@ jobs:
           if (-not (Test-Path "$d\_internal\python3*.dll")) { throw 'a refused update left the app without its Python DLL' }
           if ((Install again.log) -ne 0 -or -not (Whole)) { throw 'once let go, the update did not go in' }
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        with: { name: Taskuary-windows-setup, path: dist/TaskuarySetup.exe }
+        with: { name: Taskuary-windows-setup, path: dist/TaskuarySetup.exe, overwrite: true }
+      - if: inputs.release_candidate
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with: { name: 'unsigned-${{ github.sha }}', path: unsigned.zip, compression-level: 0, if-no-files-found: error, overwrite: true }

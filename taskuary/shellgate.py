@@ -910,7 +910,7 @@ def check(store, tid: int, sid: str, cmd: str, shell: str = 'Bash', cwd: str = '
     with _FILING:
         # ...THE SAME CALL MADE AGAIN WAITS ON ITS STANDING CARD (a retry after a restart found its token dead and was answered at once, and his
         # press then ran Taskuary's replay beside the agent's own call): its token is waited on again, so his press is that call's answer
-        if (old := _pending(store, tid, sid, cmd, folders)):
+        if (cmd or folders) and (old := _pending(store, tid, sid, cmd, folders)):
             token, rid = json.loads(old.get('DraftText') or '{}').get('wait') or '', old['ReviewId']
             if token and waits: presswait.new(token)
         else:
@@ -936,7 +936,7 @@ def check(store, tid: int, sid: str, cmd: str, shell: str = 'Bash', cwd: str = '
             store.audit('task', tid, 'shell_act_held', 'taskuary', 'system', {'tools': [a['tool'] for a in todo], 'what': what})
         presswait.filed(token, store, tid, rid)    # ...its call waits on the card as it stands: set aside, the call is answered (presswait.wait)
     from .selfclose import CARD_TAIL
-    then = 'Taskuary runs this exact command in the same folder' if cmd else 'the folder is open to agents from then on'
+    then = 'Taskuary runs this exact command in the same folder' if cmd else 'the folder is open to agents from then on' if folders else 'only this request can proceed'
     out = _deny(f"{HELD}: {what} ({why}). Once they press it, {then}. {CARD_TAIL}")
     if not (waits and presswait.live(token)): return out
     return {**out, 'wait': token, 'task': int(tid)}

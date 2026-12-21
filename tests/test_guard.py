@@ -227,6 +227,11 @@ class AllowListTests(unittest.TestCase):
         return re.sub(r'\{([^}:]+)(:path)?\}',
                       lambda m: 'a/b' if m[2] else '7' if re.fullmatch(r'\w*id|idx|\w+_id', m[1]) else 'abc', path)
 
+    def test_only_the_owner_can_change_run_without_asking(self):
+        path = '/api/tasks/7/yolo'
+        self.assertEqual(guard.classify('POST', path)[0], 'owner')
+        self.assertTrue(guard.denied('POST', path))
+
     def test_every_write_route_was_decided(self):
         """A new POST/PUT/PATCH/DELETE route must land on guard.AGENT_WRITES or be named owner-only
         (guard.DENIED / guard.OWNER_ONLY). Unlisted is refused anyway - this is so it is never an accident."""

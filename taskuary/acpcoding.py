@@ -213,7 +213,7 @@ class ACPCoding(Session):
         launch = agents.acp_launch(prof)
         env = {**agents.spawn_env(prof, {**term.session_env(self.agent or self.label, self.task_id, self.cwd, sid=self.sid, stranger=theirs), **bv.env(self.sid)}),
                **launch['env']}
-        return prof, launch, env, {**agents.spawn_env(prof), **launch['env']}
+        return prof, launch, env, agents.acp_base(prof, launch)
 
     def _say(self, kind, name, detail=None):
         "acp_open's progress lines: on the task, where the owner reads what happened to the start."

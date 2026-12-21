@@ -142,16 +142,26 @@ def test_a_cli_that_dies_is_restarted_and_the_turn_answered_as_if_nothing_happen
     A process that ends - between turns, warmed and never used, or in the middle of a turn - is started once more and the turn
     sent again: the owner sees the answer, never the failure."""
     s = _store()
-    if when == 'between turns': concierge.say(s, 'hello')
+    if when == 'mid-turn':
+        # The stand-in reads its script at launch. Exit after receiving the turn,
+        # then let the replacement process load the normal response script.
+        fail = fast_fake.with_name('exit-on-turn.json')
+        fail.write_text(json.dumps([{'when': '.', 'exit': 1}]))
+        with monkeypatch.context() as mp:
+            mp.setenv('FAKE_CLAUDE_SCRIPT', str(fail))
+            concierge.warm(s, wait=True)
+    elif when == 'between turns': concierge.say(s, 'hello')
     else: concierge.warm(s, wait=True)
     first = _live_proc()
-    if when == 'mid-turn':
-        monkeypatch.setenv('FAKE_CLAUDE_THINK', '1.0')
-        threading.Timer(0.4, first.p.kill).start()
-    else: first.p.kill(); first.p.wait(5)
+    if when != 'mid-turn': first.p.kill(); first.p.wait(5)
     out = concierge.say(s, "what's waiting on me")
     assert out['say'] == 'Ten things.' and not out.get('error')
     assert _live_proc() is not first and _live_proc().alive()
+    if when == 'mid-turn':
+        # On Windows the venv launcher and the Python process have different PIDs.
+        events = [json.loads(line) for line in fast_fake.read_text().splitlines()]
+        [exited] = [e['pid'] for e in events if e['ev'] == 'exit']
+        assert [e['ev'] for e in events if e['pid'] == exited and e['ev'] in ('turn', 'exit')] == ['turn', 'exit']
 
 
 def test_an_agent_with_tools_killed_mid_turn_is_never_sent_its_turn_again(fast_fake, monkeypatch, tmp_path):

@@ -40,3 +40,7 @@ tests/test_checkback.py
 # nothing of his in the public repo
 tests/test_no_personal_paths.py
 tests/test_demo.py
+# Automatic delivery, recovery, adapter permission checks and release eligibility
+tests/test_review_consent.py
+tests/test_review_backup_completion.py
+tests/test_tq1640.py

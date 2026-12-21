@@ -54,7 +54,9 @@ class MattermostTests(unittest.TestCase):
         with mock.patch.object(chatservers.requests, 'request', return_value=_Resp(posts)) as req:
             with mock.patch.object(chatservers, '_ingest', return_value=1) as ing:
                 n = chatservers.poll_mattermost(MemoryStore(), self.CARD, SRC, SINCE)
-        self.assertEqual(req.call_args.kwargs['params']['since'], int(SINCE.timestamp() * 1000))
+        posts_calls = [call for call in req.call_args_list if call.args[1].endswith('/posts')]
+        self.assertEqual(len(posts_calls), 1)
+        self.assertEqual(posts_calls[0].kwargs['params']['since'], int(SINCE.timestamp() * 1000))
         self.assertEqual(n, 1)
         self.assertEqual(ing.call_args[0][2], 'mattermost')
 

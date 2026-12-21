@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from "react";
-import { Box, MenuItem, Select, Typography } from "@mui/material";
+import { Box, Button, MenuItem, Select, Typography } from "@mui/material";
 import api from "./api";
 import { BORDER, DIM, INK } from "./theme.jsx";
 import { ACCESS, accessOf, accessSave } from "./agentAccess.js";
@@ -10,6 +10,24 @@ import { ACCESS, accessOf, accessSave } from "./agentAccess.js";
 
 export default function AgentPermissions({ onLoaded }) {
   const [rows, setRows] = useState(null);
+  const [jobs, setJobs] = useState(null), [jobError, setJobError] = useState(""), [changing, setChanging] = useState(false);
+  const readJobs = useCallback(async () => {
+    try {
+      const { data } = await api.get("/api/sources");
+      setJobs(data.data.filter(s => s.Channel === "report")); setJobError("");
+    } catch { setJobs(null); setJobError("Scheduled work could not be checked. Refresh to try again."); }
+  }, []);
+  useEffect(() => {
+    readJobs();
+    window.addEventListener('routine-permissions-changed', readJobs);
+    return () => window.removeEventListener('routine-permissions-changed', readJobs);
+  }, [readJobs]);
+  const pause = async (s) => {
+    setChanging(true);
+    try { await api.post("/api/sources", { SourceId: s.SourceId, Active: false }); window.dispatchEvent(new Event("routine-paused")); await readJobs(); }
+    catch { setJobError("Could not confirm the pause. Refresh to check."); }
+    finally { setChanging(false); }
+  };
   const [busy, setBusy] = useState(0);
   const [err, setErr] = useState("");
   // a request that failed is not an empty answer (PhoneDoorways): "no connections" would be a lie about the owner's setup
@@ -29,6 +47,20 @@ export default function AgentPermissions({ onLoaded }) {
   const live = (rows || []).filter((c) => c.Active && !c.IsAI);
   return (
     <Box sx={{ mb: 2 }} data-tq-agent-permissions>
+      <Typography component="h2" sx={{ fontSize: 18, fontWeight: 600, color: INK }}>What can act without me?</Typography>
+      <Typography variant="body2" sx={{ color: DIM, my: 1 }}>Review active reports and routines here. Pause stops future scheduled runs. Work already in progress may continue. Saved permissions below can be removed separately.</Typography>
+      {jobError && <Typography role="alert" color="error">{jobError}</Typography>}
+      {jobs && !jobs.some(s => s.Active) && <Typography variant="body2">No active reports or routines.</Typography>}
+      {jobs?.filter(s => s.Active).map(s => <Box key={s.SourceId} sx={{ display: "flex", gap: 1, alignItems: "center", py: 1, borderBottom: `1px solid ${BORDER}` }}>
+        <Box sx={{ flex: 1, minWidth: 0, overflowWrap: "anywhere" }}>
+          <Typography sx={{ color: INK, fontWeight: 600, fontSize: 13 }}>{s.Address}</Typography>
+          <Typography variant="body2" sx={{ color: DIM }}>{[s.ScheduleWords, s.RouteWords].filter(Boolean).join(" · ")}</Typography>
+          {s.LastPolledAt && <Typography variant="caption" sx={{ color: DIM }}>Last checked {s.LastPolledAt}</Typography>}
+        </Box>
+        <Button size="small" disabled={changing} onClick={() => pause(s)} aria-label={`Pause ${s.Address}`}>Pause</Button>
+      </Box>)}
+      <Button size="small" onClick={readJobs} disabled={changing}>Refresh scheduled work</Button>
+      <Typography sx={{ fontWeight: 600, color: INK, mt: 2 }}>Connection authority</Typography>
       <Typography variant="body2" sx={{ color: DIM, mb: 1 }}>
         What agents may do in each connected system. Every connection starts at full authority; narrow the ones you want. Read only: they look, and any change becomes a proposal you approve on
         the task. A connection agents cannot use at all is off for them.

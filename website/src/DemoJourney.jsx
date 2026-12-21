@@ -74,7 +74,9 @@ export default function DemoJourney({ onChanged }) {
         <Box component="details" sx={{ fontSize: 12, color: DIM, mb: 1.5 }}><summary>Your approved demo reply</summary>
           <Typography sx={{ fontSize: 12, whiteSpace: "pre-wrap", mt: 1 }}>{journey.review?.FinalText}</Typography>
         </Box>
-        <Button component="a" href="https://taskuary.com/docs/" variant="contained" disableElevation>Set up your own inbox</Button>
+        <Typography sx={{ fontSize: 13, mb: 1.5 }}>Start fresh on your computer. Install Taskuary, connect one inbox and try a familiar request. Demo messages and approvals stay here.</Typography>
+        <Button component="a" href="https://taskuary.com/docs/#install-on-windows" variant="contained" disableElevation>Set up your own inbox</Button>
+        <Button component="a" href="https://taskuary.com/docs/connections#mail">Already installed? Connect mail</Button>
         <Button component="a" href="?demo=explore" sx={{ ml: 1 }}>Explore the full demo</Button>
         <Button component="a" href="?workflow=numbers">{btnLabel("try_again")}</Button>
       </Box>}

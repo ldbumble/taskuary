@@ -32,7 +32,7 @@ class GeneralReadsTheHubTests(unittest.TestCase):
         tid = s.create_task({'Title': 'Draft the Payworth renewal note', 'Kind': 'general', 'Status': 'open'}, 't')
         _mail(s, 'Payworth renewal', 'Can you draft the note for the renewal?', 0, tid)
         s.add_comment(tid, 'agent', 'agent', f'{wrapup.REPORT}\nDrafted half; waiting on the signed quote.')
-        s.cx.execute('UPDATE task SET OriginBase=? WHERE TaskId=?', (origin, tid)); s.cx.commit()
+        s._exec('UPDATE task SET OriginBase=? WHERE TaskId=?', (origin, tid))
         return s, tid
 
     def test_the_general_prompt_carries_past_work_the_last_run_meetings_and_goals(self):

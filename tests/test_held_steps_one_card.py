@@ -306,7 +306,14 @@ def test_a_server_pressed_out_of_the_sandbox_is_kept_running_and_its_card_links_
         with mock.patch.object(sg, '_tell', lambda st, t, text, **k: told.append(text)):
             out = verdicts.decide(s, s.get_review(rv['ReviewId']), 'approve')
             assert out['ok'], out
-            _until(lambda: result().get('url') and told)
+            try:
+                _until(lambda: result().get('url') and told)
+            except AssertionError as exc:
+                res = result()
+                meta = serve._meta(res['run']) if res.get('run') else {}
+                raise AssertionError(f'server receipt timed out: listening={_answers(port)}, '
+                                     f'run={bool(meta)}, verified={bool(meta.get("url"))}, '
+                                     f'card_link={bool(res.get("url"))}, notifications={len(told)}') from exc
         res = result()
         assert res['url'] == f'http://localhost:{port}/' and res['run'], res
         with urllib.request.urlopen(res['url'], timeout=5) as r: assert r.status == 200 and b'Planner' in r.read()
@@ -389,7 +396,9 @@ def _until(f, secs=30):
 def _over(rid, flag):
     "Let it end and wait until its end was handed on - nothing of one test's run is told inside the next."
     flag.exists() or flag.write_text('0')
-    _until(lambda: serve._meta(rid).get('done'))
+    # done claims delivery. Only told means the receipt was persisted and
+    # resume() can no longer reclaim this run after a simulated restart.
+    _until(lambda: serve._meta(rid).get('told'))
 
 
 def _press(s, rv):

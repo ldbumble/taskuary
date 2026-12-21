@@ -39,7 +39,7 @@ REASON_MARK, REASON_MATCH = '/api/hooks/claude/reason', 'mcp__reason-network__.*
 # ...and its file tools: a read outside the task's own folders asks first (readgate.py)
 # ...and every MCP tool not Taskuary's own (the owner, 2026-11-30: "yes always cards"): one that sends is his outside_tool card (gate._mcp),
 # never a tool taken out of the session at launch, where the agent could not even try and no card ever came
-BROWSER_MARK, BROWSER_MATCH = '/api/hooks/claude/browser', 'Bash|PowerShell|Read|Glob|Grep|LS|NotebookRead|mcp__.*'
+BROWSER_MARK, BROWSER_MATCH = '/api/hooks/claude/browser', 'Bash|PowerShell|Read|Glob|Grep|LS|NotebookRead|Write|Edit|MultiEdit|NotebookEdit|mcp__.*'
 # Claude's events. The last five arrived 2026-09-20 and are the ones the screen could never tell apart:
 # a turn that died on a wall (StopFailure: rate_limit, max_output_tokens, overloaded, billing_error...),
 # the notices Claude sends (a permission's sentence, a quota's resume - never an ask of its own: _events), the permission
@@ -775,7 +775,7 @@ def behind(payload: dict, sid: str = '', task: str = '', own: bool = False, was=
     from . import gate
     from .agenttools import in_line
     t = _gated(payload, sid, task)
-    if t is None or not getattr(t, 'store', None): return {}
+    if t is None or not getattr(t, 'store', None): return gate.deny(gate.unjudged('the queued session ended'))
     cmd = str((payload.get('tool_input') or {}).get('command') or '')
     with in_line(t.store, t.task_id, _gone(t), f"`{cmd[:200]}`" if cmd else str(payload.get('tool_name') or 'That step'), own=_own(payload, t), behind=was) as no:
         if no: return gate.deny(no.words)
@@ -793,7 +793,9 @@ def _browser(payload: dict, sid: str = '', task: str = '', own: bool = False) ->
     t = _gated(payload, sid, task)
     if not t or not getattr(t, 'store', None):
         # ...an outside tool from a session whose own settings carry the gate, which cannot be told: it waits (fail closed), never runs unjudged
-        return gate.deny(gate.unjudged('its session was not found')) if _outside(str(payload.get('tool_name') or '')) and (sid or task or own) else {}
+        name = str(payload.get('tool_name') or '')
+        guarded = _outside(name) or name in ('Write', 'Edit', 'MultiEdit', 'NotebookEdit')
+        return gate.deny(gate.unjudged('its session was not found')) if guarded and (sid or task or own) else {}
     tc, ctx = _call(payload, t)
     answer, why, raised = gate.decided(tc, ctx, gate.rules)
     # ...A CALL THAT RAISED HIS CARD WAITS AT IT (the owner, 2026-12-01: "for action cards or approval cards it can hold up writing until that's
@@ -831,11 +833,11 @@ def _gated(payload: dict, sid: str = '', task: str = ''):
     return _pane(payload, 'claude') or _general(payload, sid, task)
 
 
-def unjudged(payload: dict, sid: str = '', task: str = '', why: str = '') -> dict:
+def unjudged(payload: dict, sid: str = '', task: str = '', why: str = '', own: bool = False) -> dict:
     """The gate's answer where it has none (GATE_WAIT): a step of one of our sessions is refused and said so - it never runs unjudged; any
     other call is Claude's as ever. A session that cannot be looked up either is taken for ours."""
     from . import gate
-    try: ours = _gated(payload, sid, task) is not None
+    try: ours = bool(sid or task or own) or _gated(payload, sid, task) is not None
     except Exception: ours = True
     return gate.deny(gate.unjudged(why)) if ours else {}
 

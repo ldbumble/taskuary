@@ -858,7 +858,13 @@ class ReadingOutside(unittest.TestCase):
         and it is the task's own. A variable that stands for the folder itself stays unread."""
         from taskuary import readgate as rg
         tmp = os.path.join(self.work, 'new-src'); os.makedirs(tmp, exist_ok=True)
-        line = f'$tmp = "{tmp}"; Set-Location "{self.docs}"; foreach ($f in \'a.py\',\'b.py\') {{ git show "HEAD:$f" > "$tmp\\$f" }}'
+        # Use the host's directory separator. On POSIX a literal backslash can
+        # name a sibling of new-src, so it cannot prove the write is inside it.
+        line = f'$tmp = "{tmp}"; Set-Location "{self.docs}"; foreach ($f in \'a.py\',\'b.py\') {{ git show "HEAD:$f" > "$tmp{os.sep}$f" }}'
+        if os.name == 'posix':
+            unknown = []
+            rg.command_paths(line.replace('$tmp/$f', '$tmp\\$f'), self.work, rg.env_for(self.s, self.tid, self.work), writes=unknown)
+            self.assertIn(None, unknown)
         writes = []; rg.command_paths(line, self.work, rg.env_for(self.s, self.tid, self.work), writes=writes)
         self.assertEqual([os.path.normcase(w) for w in writes], [os.path.normcase(rg.resolved(tmp))])
         self.assertEqual(sg.check(self.s, self.tid, 's', line, 'PowerShell', self.work), {})

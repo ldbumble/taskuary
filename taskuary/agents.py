@@ -194,7 +194,12 @@ def _resolve_cmd(name: str) -> list:
 # grammar: one that names a credential goes, unless it is how an AI or the code host its work pushes to signs in (the CLI, git, gh) or Taskuary's own
 _SECRET_ENV = re.compile(r'(TOKEN|SECRET|PASSWORD|PASSWD|PASSPHRASE|APIKEY|_KEY|CREDENTIALS?|_PAT|_AUTH)$', re.I)
 _SIGN_IN_ENV = re.compile(r'^(ANTHROPIC|CLAUDE|OPENAI|CODEX|GEMINI|GOOGLE|AWS|AZURE|VERTEX|CLOUD_ML|COPILOT|GH|GITHUB|GITLAB|GLAB|TASKUARY)_', re.I)
-def ambient(base) -> dict: return {k: v for k, v in dict(base).items() if not _SECRET_ENV.search(k) or _SIGN_IN_ENV.match(k)}
+# A task's identity and authority are supplied by session_env, never inherited by a child or a pooled connector.
+_TASK_ENV = frozenset('TASKUARY_AGENT TASKUARY_TASK TASKUARY_CWD TASKUARY_SID TASKUARY_URL TASKUARY_OUTPUTS TASKUARY_TOKEN'.split())
+
+
+def ambient(base) -> dict:
+    return {k: v for k, v in dict(base).items() if k.upper() not in _TASK_ENV and (not _SECRET_ENV.search(k) or _SIGN_IN_ENV.match(k))}
 
 
 def child_env(base: dict = None, home: str = None, windows: bool = None) -> dict:
@@ -1754,6 +1759,12 @@ def _ahead_cwd() -> str:
     return str(sandbox.agent_home() if sandbox.on() else config.home())
 
 
+def acp_base(profile, launch):
+    """A reusable adapter must not inherit its parent task's identity."""
+    base = _over(spawn_env(profile), launch['env'])
+    return {k: v for k,v in base.items() if k.upper() not in _TASK_ENV}
+
+
 def _acp_ready(cmd, env: dict, timeout) -> None:
     "Start and initialise the next connector for this launch, in the background."
     from . import clipool, sandbox
@@ -1801,9 +1812,9 @@ def prime_adapters(wait: float = PRIME_AFTER) -> list:
             # environment a task's start asks for (spawn_env, the adapter's own) - timed 2026-11-22: the first Claude task's connect took 7.6 s
             # beside a prime that had just warmed a different process
             if l['session_env']:
-                if l['ahead']: _acp_ready(l['cmd'], {**spawn_env({}), **l['env']}, 120)     # ...its line said once it is up
+                if l['ahead']: _acp_ready(l['cmd'], acp_base({}, l), 120)     # ...its line said once it is up
                 done.append(name); continue
-            t0 = time.time(); c = acp_mod.ACPClient(l['cmd'][0], l['cmd'][1:], cwd=_ahead_cwd(), env={**os.environ, **l['env']}, timeout=120)
+            t0 = time.time(); c = acp_mod.ACPClient(l['cmd'][0], l['cmd'][1:], cwd=_ahead_cwd(), env=acp_base({}, l), timeout=120)
             try: c.connect(); done.append(name); logger.info(f'acp: {name} adapter primed in {time.time() - t0:.1f}s - the first task start finds it warm')
             finally: c.close()
         except Exception as e: logger.debug(f'acp: {name} adapter not primed - {e}')
@@ -2004,7 +2015,7 @@ def run_acp(profile: dict, prompt: str, trace, resume: str = None, cancel=None, 
     spawn.agent_ready()                  # ...a start that cannot be walled now says so before its adapter is fetched (sandbox.must)
     profile = with_cmd(profile, store); name = profile['cmd']
     launch, cwd, keep = acp_launch(profile), _long(profile.get('cwd')), profile.get('keep_alive')
-    env, base = _over(spawn_env(profile, extra_env), launch['env']), _over(spawn_env(profile), launch['env'])
+    env, base = _over(spawn_env(profile, extra_env), launch['env']), acp_base(profile, launch)
     from . import clipool, gate as gate_
     sig = _acp_sig(launch, cwd, env)
     opener = lambda: acp_mod.Conversation(_acp_open(name, launch, cwd, env, resume, profile.get('timeout'), trace, fresh_if_gone=True, base=base), sig)
@@ -2178,6 +2189,9 @@ def run_cli(profile: dict, prompt: str, trace, resume: str = None, cancel=None, 
     # The ACP road, for the profiles marked for it: every run with hands, on a CLI that speaks the protocol natively or through its
     # adapter (claude, codex) - there or not at all: its steps are asked for in ACP's permission request, and a command line would run
     # them outside it. No-tool judgements (triage, the drafter), a stranger's look and every pane stay on the argv road below.
+    profile = with_cmd(profile, store)
+    if profile.get('acp_ok') and clis_mod.row(profile.get('cmd')).get('name') == 'muse' and not _acp_road(profile):
+        raise RuntimeError('Muse has no permission adapter for this task. Choose an agent with ACP support.')
     if _acp_road(profile):
         try: return run_acp(profile, prompt, trace, resume=resume, cancel=cancel, extra_env=extra_env, store=store)
         except AdapterMissing: raise          # ...nothing to try again: its start waits on the connector (adapter_missing)
@@ -2195,7 +2209,7 @@ def run_cli(profile: dict, prompt: str, trace, resume: str = None, cancel=None, 
                 e = again
             logger.warning(f"acp: {profile.get('cmd')} did not start twice - {str(e)[:300]}")
             raise start_failed(str(profile.get('cmd') or ''), str(e), profile.get('card')) from e
-    profile = with_cmd(profile, store); name = profile['cmd']
+    name = profile['cmd']
     family = _cli_name(name)
     args = list(profile.get('args') or preset_args(name) or ['-p'])
     # Codex's normal exec output is human prose with no boundary between commands, searches,
@@ -2546,7 +2560,7 @@ def _warm_acp(profile: dict, resume, extra_env, store, swap: bool) -> bool:
     from . import clipool
     try:
         name, launch, cwd = profile['cmd'], acp_launch(profile), _long(profile.get('cwd'))
-        env, base = _over(spawn_env(profile, extra_env), launch['env']), _over(spawn_env(profile), launch['env'])
+        env, base = _over(spawn_env(profile, extra_env), launch['env']), acp_base(profile, launch)
         sig = _acp_sig(launch, cwd, env)
         return clipool.warm_with(profile['keep_alive'], sig, lambda: acp_mod.Conversation(
             _acp_open(name, launch, cwd, env, resume, profile.get('timeout'), lambda *a: None, fresh_if_gone=True, base=base), sig), resume, swap=swap)

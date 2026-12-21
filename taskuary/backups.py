@@ -9,7 +9,7 @@ Never in the way: the daily copy runs on its own thread, and any failure is a li
 
 Restore (docs/site/troubleshooting.md): quit Taskuary, then copy backups/taskuary-<date>.db over taskuary.db and the mirrored folders back.
 """
-import os, shutil, sqlite3, threading, time
+import os, shutil, sqlite3, tempfile, threading, time
 from datetime import datetime
 from pathlib import Path
 from loguru import logger
@@ -52,25 +52,52 @@ def _gone(p: Path) -> None:
 
 
 def mirror(home: Path, to: Path) -> int:
-    "The home's file folders into the backup's, each file copied once (new or changed size); returns how many were copied."
+    """Attachments are immutable. Publish each copy atomically and retry failures next tick."""
+    errors = []
+    def entries(root):
+        try: root.stat()
+        except FileNotFoundError: return
+        for parent, dirs, names in os.walk(root, onerror=errors.append):
+            for name in sorted(names): yield Path(parent) / name
     n = 0
     for sub in FILES:
         src = home / sub
-        if not src.is_dir(): continue
-        for p in src.rglob('*'):
-            if not p.is_file(): continue
-            q = to / sub / p.relative_to(src)
-            if q.is_file() and q.stat().st_size == p.stat().st_size: continue
-            q.parent.mkdir(parents=True, exist_ok=True); shutil.copy2(p, q); n += 1
+        for p in entries(src):
+            try:
+                if p.is_symlink(): raise OSError('attachment is a symbolic link')
+                q = to / sub / p.relative_to(src)
+                if q.is_file() and q.stat().st_size == p.stat().st_size: continue
+                q.parent.mkdir(parents=True, exist_ok=True)
+                with tempfile.NamedTemporaryFile(dir=q.parent, delete=False) as f: tmp = Path(f.name)
+                try:
+                    shutil.copy2(p, tmp)
+                    if tmp.stat().st_size != p.stat().st_size: raise OSError('incomplete attachment copy')
+                    os.replace(tmp, q)
+                finally: tmp.unlink(missing_ok=True)
+                n += 1
+            except OSError as exc:
+                errors.append(exc)
+                logger.warning('backup: attachment copy failed, continuing with remaining files')
+    if errors: raise errors[0]
     return n
 
 
+def _complete(db: Path) -> Path:
+    return db.with_suffix('.complete')
+
+
 def prune(to: Path) -> list:
-    "The newest KEEP copies stay and older ones go, and a mirror of what is no longer copied (DROPPED) with them. Each removal is logged."
-    dbs = sorted(to.glob('taskuary-*.db'), key=lambda p: (p.stat().st_mtime, p.name))
-    gone = dbs[:-KEEP] if len(dbs) > KEEP else []
+    """Reserve one of the retention slots for the newest known complete recovery point."""
+    dbs = sorted(to.glob('taskuary-*.db'), key=lambda p: (p.stat().st_mtime_ns, p.name))
+    protected = next((p for p in reversed(dbs) if _complete(p).is_file()), None)
+    # Before the first successful mirror on upgrade, retain the newest legacy daily copy.
+    if protected is None: protected = next((p for p in reversed(dbs) if len(p.stem) == len('taskuary-YYYY-MM-DD')), None)
+    candidates = [p for p in dbs if p != protected]
+    gone = candidates[:max(0, len(dbs) - KEEP)]
     for p in gone:
-        try: p.unlink(); logger.info(f'backup: {p.name} removed - only the newest {KEEP} copies are kept')
+        try:
+            p.unlink()
+            _complete(p).unlink(missing_ok=True)
         except OSError as e: logger.warning(f'backup {p.name} not removed: {e}')
     for d in DROPPED:
         if (q := to / d).is_dir():
@@ -86,8 +113,26 @@ def make(db: str, home=None, why: str = '', now: datetime = None, files: bool = 
     of a large home never holds the start), the old copies pruned. None when there is no database yet."""
     if not db or not Path(db).is_file(): return None
     to = folder(home); to.mkdir(parents=True, exist_ok=True)
-    out = copy_db(db, to / _name((now or datetime.now()).strftime('%Y-%m-%d'), why))
-    if files: mirror(Path(home) if home else Path(db).parent, to)
+    out = to / _name((now or datetime.now()).strftime('%Y-%m-%d'), why)
+    if files:
+        # A failed mirror must never replace a good snapshot or count as today's backup.
+        staging = out.with_suffix('.staging')
+        try:
+            copy_db(db, staging)
+            try: mirror(Path(home) if home else Path(db).parent, to)
+            except OSError:
+                # Keep the newest database independently, without counting it as restorable with files.
+                os.replace(staging, to / 'incomplete-database.db')
+                raise
+            _complete(out).unlink(missing_ok=True)
+            os.replace(staging, out)
+            _complete(out).touch()
+            _gone(to / 'incomplete-database.db')
+        finally: staging.unlink(missing_ok=True)
+    else:
+        if not why: raise ValueError('A database-only snapshot needs a distinct name')
+        _complete(out).unlink(missing_ok=True)
+        copy_db(db, out)
     prune(to)
     logger.info(f'backup: {out.name} written')
     return out
@@ -96,7 +141,15 @@ def make(db: str, home=None, why: str = '', now: datetime = None, files: bool = 
 def due(home=None, now: datetime = None) -> bool:
     "No copy made today yet."
     day = (now or datetime.now()).strftime('%Y-%m-%d')
-    return not any(folder(home).glob(f'taskuary-{day}*.db'))
+    to = folder(home)
+    return not any(_complete(p).is_file() for p in to.glob(f'taskuary-{day}*.db'))
+
+
+_warnings = {}
+
+
+def warning():
+    return ' '.join(_warnings.values())
 
 
 def before_open(db: str, version: str, home=None) -> Path | None:
@@ -107,8 +160,10 @@ def before_open(db: str, version: str, home=None) -> Path | None:
         if mark.is_file() and mark.read_text(encoding='utf-8').strip() == version: return None
         out = make(db, home, why='before-' + version.replace('/', '-'), files=False)
         mark.parent.mkdir(parents=True, exist_ok=True); mark.write_text(version, encoding='utf-8')
+        _warnings.pop('upgrade', None)
         return out
     except Exception as e:
+        _warnings['upgrade'] = 'The pre-upgrade database copy failed. Check backup storage.'
         logger.warning(f'backup before {version} not made: {e}')
         return None
 
@@ -121,7 +176,10 @@ def start(db: str, home=None, stop: threading.Event = None) -> threading.Thread:
         while not (stop and stop.is_set()):
             try:
                 if due(home): make(db, home)
-            except Exception as e: logger.warning(f'daily backup not made: {e}')
+                _warnings.pop('daily', None)
+            except Exception as e:
+                _warnings['daily'] = 'Daily backup incomplete. Check attachment access and free space. Retrying hourly.'
+                logger.warning(f'daily backup not made: {e}')
             if stop: stop.wait(EVERY)
             else: time.sleep(EVERY)
     t = threading.Thread(target=run, daemon=True, name='taskuary-backup')

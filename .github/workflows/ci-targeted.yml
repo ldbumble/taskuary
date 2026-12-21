@@ -1,7 +1,7 @@
 name: ci-targeted
 # RERUN ONLY WHAT FAILED (the owner, 2026-11-09: "20 minute release max .. rerun just that test, everything else that passed is
 # good"). tools/release.sh --after <run> --fixed dispatches this on the fix commit with the failed tests of <run> plus the test
-# modules of what the fix touched; a green run here is that commit's gate in publish.yml. Same setup as ci.yml, nothing else.
+# modules of what the fix touched; this is diagnostic only and cannot authorize publication. Same setup as ci.yml, nothing else.
 run-name: "targeted after ${{ inputs.after }}"
 on:
   workflow_dispatch:
@@ -14,6 +14,11 @@ on:
 permissions: { contents: read }
 
 jobs:
+  reject-empty:
+    if: inputs.tests == '' && inputs.node_tests == '' && !inputs.web
+    runs-on: ubuntu-24.04
+    steps:
+      - run: echo "No targeted checks were selected" && exit 1
   test:
     if: inputs.tests != ''
     strategy:

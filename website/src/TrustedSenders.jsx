@@ -24,10 +24,14 @@ export default function TrustedSenders() {
   const load = () => api.get("/api/trusted").then(({ data }) => { setRows(data?.data || []); setErr(""); })
     // a server older than this page (or the public demo) has no list to show: nothing, rather than an error over a page of knobs
     .catch((e) => (e?.response?.status === 404 ? setRows([]) : setErr(e?.response?.data?.detail || "Who you trusted could not be read - Taskuary did not answer.")));
-  useEffect(() => { load(); }, []);
+  useEffect(() => {
+    load();
+    window.addEventListener('routine-paused', load);
+    return () => window.removeEventListener('routine-paused', load);
+  }, []);
   const remove = async (r) => {
     setBusy(id(r));
-    try { await api.post("/api/trusted/remove", { kind: r.kind, key: r.key }); await load(); }
+    try { await api.post("/api/trusted/remove", { kind: r.kind, key: r.key }); window.dispatchEvent(new Event("routine-permissions-changed")); await load(); }
     catch (e) { setErr(e?.response?.data?.detail || "That was not taken back - try again."); }
     finally { setBusy(""); }
   };

@@ -13,6 +13,7 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Box, Button, CircularProgress, FormControlLabel, Switch, Typography } from "@mui/material";
 import api from "./api";
+import { packs, orderSources } from "./setupChoices.js";
 import { readFirstRun } from "./firstRunState.js";
 import { DIM, FAINT, INK } from "./theme.jsx";
 import { ChannelDetail, ConnCard, connCardOf } from "./ConnectorsView.jsx";
@@ -175,6 +176,7 @@ export default function FirstRun({ onWalk, onFinish, onChanged, revisit = false,
     return () => window.removeEventListener("tq-setup-go", on);
   }, [go]);
   // MORE CONNECTIONS IS THE CONNECTIONS PAGE (its sections, its cards, their own setup) - no AI picks from it for the owner (2026-11-20)
+  const [pack, setPack] = useState(null);
   const [browseSt, setBrowseSt] = useState({});
   const prevSt = useRef(null);
   useEffect(() => {
@@ -460,7 +462,7 @@ export default function FirstRun({ onWalk, onFinish, onChanged, revisit = false,
   // ...a mailbox opens the simple form (one Connect that signs in, tests and reads); any other source opens its card's own setup, as
   // Connections shows it - the simple form's one Connect is the mail road (firstrun.connect_mail), and a chat or a tracker needs its
   // Test, its sources and its switch
-  const mail = byType(st.source_types || MAIL_TYPES).map((c) => card(c, MAIL_TYPES.includes(c.Type)));
+  const mail = byType(orderSources(st.source_types || MAIL_TYPES, pack)).map((c) => card(c, MAIL_TYPES.includes(c.Type)));
   const conn = open && conns.find((c) => c.ConnectorId === open.id);
   const detail = conn && (
     <Box sx={{ mt: 0.5 }}>
@@ -615,6 +617,19 @@ ${fix.detail || ""}`, screen: "Setup",
           data-tq-setup-fix={v.id} onClick={v.run}>{v.label}</Button>)}</Box>}
       </Box>}
       {shelf("ai", ai, "More AI", { label: "If you use a coding tool", cards: coding })}
+      {q === "mail" && !open && <Box sx={{ mb: 1.5 }}>
+        <Typography variant="body2" sx={{ color: DIM }}>Choose a starting point to put relevant connections first. Connect one source to begin.</Typography>
+        <Box sx={{ display: "flex", gap: 1, flexWrap: "wrap", my: 1 }}>
+          {packs.map(p => <Button key={p.name} size="small" variant={pack === p ? "contained" : "outlined"} aria-pressed={pack === p}
+            onClick={() => setPack(pack === p ? null : p)}>{p.name}</Button>)}
+        </Box>
+        {pack && <Typography role="status" variant="body2" sx={{ color: INK, mb: 1 }}>First task idea — {pack.task}</Typography>}
+        <Box component="details" sx={{ color: DIM, fontSize: 13 }}>
+          <summary style={{ cursor: "pointer" }}>What do I need to connect email?</summary>
+          <Typography variant="body2" sx={{ my: 1 }}>For Outlook, ask IT whether your organization already has a Microsoft app for Taskuary. For Gmail, use Google sign-in or an app password for mail only. For IMAP, have your provider’s incoming and outgoing server details ready.</Typography>
+          <a href="https://taskuary.com/docs/connections#mail" target="_blank" rel="noreferrer">Open mail setup instructions</a>
+        </Box>
+      </Box>}
       {shelf("mail", mail, "More chat and task")}
       {q === "dev" && <Box data-tq-setup-dev="" sx={{ display: "flex", flexDirection: "column", gap: 1, maxWidth: 720, width: "100%", mx: "auto" }}>
         <Typography sx={{ fontSize: 16, fontWeight: 600, color: INK }}>Are you a developer?</Typography>

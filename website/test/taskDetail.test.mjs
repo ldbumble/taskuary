@@ -192,9 +192,12 @@ test("a rail row pressed draws from the store with no read awaited, however long
     // ...a write to it lets it go at once, and it is read again once the writes stop; a task on screen reads itself, and the store asks nothing beside it
     Date.now = clock;
     const shown = showing(6);
+    // Capture the read before dispatch. A busy runner can spend several
+    // milliseconds in the two handlers, so subtracting 1 ms afterwards races.
+    const beforeWrite = clock();
     __testFanout({ type: "task-changed", task_id: 5 }); __testFanout({ type: "run-tail", task_id: 6 });
     assert.equal(heldTask(5), null); assert.equal(heldTask(6), null); assert.ok(heldTask(4), "another task's read stands");
-    assert.equal(unmoved(5, clock() - 1), false, "what a view read before the write is not the newest word");
+    assert.equal(unmoved(5, beforeWrite), false, "what a view read before the write is not the newest word");
     await until(() => heldTask(5));
     assert.equal(opens().length, 4, "one read for the write, and none for the task on screen");
     assert.equal(unmoved(5, clock() + 1), true);

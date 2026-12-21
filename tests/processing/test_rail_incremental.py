@@ -570,13 +570,17 @@ def test_an_agent_s_step_cards_again_only_the_rows_that_read_its_task(db, write,
     for t in tids: origin.judge(db, t)
     assert chatlog.settled(30); db.reconcile_processing_membership()
     funnel.pile(db, force=True)
+    before = {id(i) for i in funnel.known(db)['items']}
+    labelled, attach = [], funnel._attach
+    monkeypatch.setattr(funnel, '_attach', lambda i: labelled.append(id(i)) or attach(i))
     carded, real = [], processing_unread._card
     monkeypatch.setattr(processing_unread, '_card', lambda store, kept, item, *a: carded.append(item['item_id']) or real(store, kept, item, *a))
     write(db, tids[1])
     assert chatlog.settled(30); db.reconcile_processing_membership()
     patched = funnel.pile(db)
+    assert not before.intersection(labelled)
     assert len(set(carded)) == 1, f'{len(set(carded))} rows carded again for one task\'s step'
-    shown = lambda p: [(i['key'], i['lane'], i['title'], i['unread'], i.get('tid')) for i in p['items']]
+    shown = lambda p: [(i['key'], i['lane'], i['title'], i['unread'], i.get('tid'), i.get('shows')) for i in p['items']]
     funnel.invalidate(); whole = funnel.pile(db, force=True)
     assert shown(patched) == shown(whole) and patched['counts'] == whole['counts']
 
@@ -593,3 +597,30 @@ def test_a_forced_read_of_a_rail_nothing_moved_under_builds_nothing(db, monkeypa
     mail(db, 9); funnel.pile(db, force=True)
     assert built, 'a write did not move a forced read'
 
+
+
+def test_card_and_dependencies_share_one_eligibility_check_per_row(db, monkeypatch):
+    from taskuary import processing_unread as unread
+    for n in range(5): mail(db, n)
+    db.reconcile_processing_membership()
+    original, calls = unread._keepable, []
+    def counted(item, live):
+        calls.append(item['item_id'])
+        return original(item, live)
+    monkeypatch.setattr(unread, '_keepable', counted)
+    rail = unread.build(db, now=NOW, live_state=[])
+    assert len(calls) == len(set(calls)) == 5
+    assert {row['key'] for row in rail['items']} <= unread.reads_of(db).keys()
+
+
+@pytest.mark.parametrize('size', [0, 1, 4, 17])
+def test_incremental_order_matches_full_sort_after_replacement_removal_and_arrival(size):
+    rows = [{'key': f'task:{n}', 'tid': n, 'lane': 'yours', 'arrived_at': f'2026-09-{n%9+1:02} 10:00:00'} for n in range(1, 41)]
+    full = funnel._order(rows)
+    before = list(full)
+    updates = {r['key']: dict(r, lane='fyi', arrived_at='2026-09-01 10:00:00') for r in rows[:size]}
+    if size: updates['task:41'] = dict(rows[0], key='task:41', tid=41)
+    gone = {'task:35', 'task:36'}
+    expected = funnel._order([r for r in full if r['key'] not in gone | updates.keys()] + list(updates.values()))
+    assert funnel._replace_sorted(full, gone, updates) == expected
+    assert full == before

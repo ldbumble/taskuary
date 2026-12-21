@@ -554,6 +554,25 @@ class TerminalTests(unittest.TestCase):
         finally:
             terminal.close(t.sid)
 
+    def test_exit_during_attach_cannot_overtake_the_final_output(self):
+        t = object.__new__(terminal.Term)
+        t._stream()
+        t.rows, t.cols, t.argv, t.ended = 32, 110, ECHO, None
+        t.quiet_for = lambda *_: None
+        def finishing():
+            # The pty thread has scheduled both callbacks, but the socket loop
+            # cannot run them until the handler yields.
+            t._emit('last line')
+            t.ended = time.time()
+            t._emit(None)
+            return ''
+        t.scrollback = finishing
+        with mock.patch.object(terminal, 'get', return_value=t):
+            with c.websocket_connect('/api/terminals/attach-race/ws') as ws:
+                self.assertEqual(ws.receive_json()['type'], 'geom')
+                self.assertEqual(ws.receive_json().get('data'), 'last line')
+                self.assertEqual(ws.receive_json()['type'], 'exit')
+
     def test_websocket_carries_output_and_exit(self):
         t = terminal.Term(ECHO, os.getcwd(), 'test')
         terminal.SESSIONS[t.sid] = t

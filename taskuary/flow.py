@@ -524,7 +524,7 @@ def _draft(store, step, ctx, llm, tid, dry, warns, title):
     if not tos or not tos[0]: raise RuntimeError('say who it goes to')
     # ...its words are the step's own, as its AI step wrote them ({{s2}}): no second writer redrafts them
     text, subject = about.strip(), subject or (title if ch == 'email' else '')
-    out = slots.draft(store, tid, text, to=tos[0], subject=subject, agent=slots.ROUTINE, channel=ch, cc=tos[1:] + ccs, sends=not read)
+    out = slots.draft(store, tid, text, to=tos if len(tos) > 1 else tos[0], subject=subject, agent=slots.ROUTINE, channel=ch, cc=ccs, sends=not read)
     if not out.get('ok'): raise RuntimeError(out.get('why') or 'the email could not be laid on the run task')
     if out.get('sent'): return {'head': f'sent to {to}', 'task_id': tid, 'body': text}
     why = f" - it did not go ({out['send_error'][:160]})" if out.get('send_error') else ''

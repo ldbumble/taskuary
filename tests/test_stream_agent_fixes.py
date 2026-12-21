@@ -222,7 +222,7 @@ def test_the_owners_line_over_a_waiting_draft_wakes_the_agent_and_nothing_else_t
     s = MemoryStore(); tid, rid = chat_task(s)
     try: went = say_on_chat(s)
     finally: turnend.unstart(s, tid)
-    assert went == [(tid, {'event': True})], 'his line outside the app is an event its agent is woken on, once'
+    assert went == [(tid, {'event': True, 'drawn': True})], 'his line outside the app is an event its agent is woken on, once'
     rv = s.get_review(rid)
     assert rv['Status'] == 'pending' and rv['DraftText'] == 'Hi Erin - yes, 3pm stands, and the room is booked till 4.'     # the agent's to keep or withdraw
     from taskuary import events
@@ -236,7 +236,7 @@ def test_the_owners_line_while_a_turn_works_is_its_next_turn():
     s = MemoryStore(); tid, _ = chat_task(s, live=True)
     try: went = say_on_chat(s)
     finally: turnend.unstart(s, tid)
-    assert went == [(tid, {'event': True})]
+    assert went == [(tid, {'event': True, 'drawn': True})]
     from taskuary import events
     assert 'yes 3pm, same room' in events.take(s, tid)[0], 'the turn it is owed reads his line from the events'
 

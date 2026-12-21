@@ -101,6 +101,10 @@ def test_taskuary_link_prints_a_one_time_url(monkeypatch, capsys):
     assert 'not running' in capsys.readouterr().out
 
 def test_the_desktop_window_opens_on_a_keyed_url(monkeypatch):
+    from taskuary import update
+    monkeypatch.setattr(update, 'installing', lambda: False)
+    monkeypatch.setattr(desktop, 'held_elsewhere', lambda: '')
+    monkeypatch.setattr(desktop, 'tray', lambda *_: None)
     made, loaded = {}, []
     class Win:
         events = types.SimpleNamespace(closing=None)            # += on None fails, and the desktop carries on without a goodbye
@@ -122,6 +126,8 @@ def test_the_desktop_window_opens_on_a_keyed_url(monkeypatch):
 
 def _second_start(monkeypatch, status):
     """Taskuary started while one runs: what it asked of the running one, what it opened, and that it made no window (TQ-1397)."""
+    from taskuary import update
+    monkeypatch.setattr(update, 'installing', lambda: False)
     made, asked, opened = [], [], []
     fake = types.SimpleNamespace(create_window=lambda *a, **k: made.append(k), start=lambda *a, **k: made.append('start'))
     monkeypatch.setitem(sys.modules, 'webview', fake)

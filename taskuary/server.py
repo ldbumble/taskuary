@@ -249,10 +249,6 @@ async def _lifespan(_app):
     try:
         if not cap and (n := spawn.close_left()): logger.info(f'ended {n} agent process(es) the last run left running')
     except Exception as e: logger.warning(f'agent processes the last run left were not ended: {e}')
-    # ...and what a click reads that only a process or the network can tell - each AI card's harness and model list, a CLI's catalogue, the
-    # calendar - kept behind the start and on its own clock (keptlists): a task open or the rail reads what is kept, never asks
-    try: demo.enabled() or keptlists.start(store)
-    except Exception as e: logger.warning(f'the kept lists were not started: {e}')
     is_demo = demo.enabled()
     if not is_demo:
         # Capture historical read results before startup catch-up, worker repair,
@@ -262,6 +258,10 @@ async def _lifespan(_app):
         # Preserve the owner's existing opt-out before bridges, catch-up, or drain
         # admission can ingest anything. Failure must not enable unattended work.
         store.upgrade_auto_start()
+        # ...and what a click reads that only a process or the network can tell - each AI card's harness and model list, a CLI's catalogue, the
+        # calendar - kept behind the start and on its own clock (keptlists): a task open or the rail reads what is kept, never asks
+        try: keptlists.start(store)
+        except Exception as e: logger.warning(f'the kept lists were not started: {e}')
         from . import firstrun as _firstrun
         try: _firstrun.settle_existing(store)         # a working install is not sent back into setup by the new Finish button
         except Exception as e: logger.warning(f'first-run finish flag not settled: {e}')
@@ -6284,14 +6284,14 @@ async def cli_hook_browser(payload: dict, sid: str = '', task: str = '', own: st
     # ...the user-wide copy of a call a pane's own gate judges (hooks.gate_hold): judged once, by the copy that fails closed
     if not (sid or task or own) and hooks.own_gate(payload): return {}
     out = await _judged(lambda: hooks.browser(payload, sid=sid, task=task, own=bool(own)),       # sid: a general chat's own hook (hooks.browser_settings)
-                        hooks.GATE_WAIT, lambda why: hooks.unjudged(payload, sid, task, why))
+                        hooks.GATE_WAIT, lambda why: hooks.unjudged(payload, sid, task, why, own=bool(own)))
     # ...HELD, THE CALL WAITS HERE FOR HIS PRESS (presswait), parked on the permits' threads: his Approve lets it run, his Dismiss is its answer
     # ...as does one made while a card of its task waits (`wait_behind`): it is judged once that card is settled, then waits at its own if it is held
     later = isinstance(out, dict) and out.get('wait_behind')
     if isinstance(out, dict) and (out.get('wait') or out.get('hold') or later):
         bare = {k: v for k, v in out.items() if k not in hooks.OURS}
         go = partial(hooks.behind, payload, sid, task, bool(own), out.get('behind') or ()) if later else partial(hooks.pressed, payload, out.get('wait'), out, sid, task)
-        full = (lambda: hooks.unjudged(payload, sid, task, f'{PARK_MAX} calls of this task already wait for the owner')) if later else (lambda: bare)
+        full = (lambda: hooks.unjudged(payload, sid, task, f'{PARK_MAX} calls of this task already wait for the owner', own=bool(own))) if later else (lambda: bare)
         return await _parked(int(out.get('task') or 0), go, full)
     return out
 
@@ -12800,6 +12800,9 @@ async def terminal_ws(ws: WebSocket, sid: str):
     await ws.accept()
     q = asyncio.Queue()
     t.subscribe(asyncio.get_running_loop(), q)
+    # An exit after this snapshot already has a subscriber. Its final bytes
+    # and exit are scheduled together by the reader, in that order.
+    already_ended = isinstance(t, hub_term.Term) and bool(t.ended)
     # The first pane on this session drives its geometry; the rest render at what it chose.
     # `q` is already a per-socket identity and is already dropped in `finally`, so it is the token.
     # Three duck-typed classes serve this socket - Term, GeneralSession and demo.Replay - and they
@@ -12884,7 +12887,7 @@ async def terminal_ws(ws: WebSocket, sid: str):
                 if redraw_quiet: redraw_quiet.cancel()
                 redraw_quiet = asyncio.create_task(finish_redraw(.09))
             if ended: return await send_frame({'type': 'exit'})
-    pump = asyncio.create_task(to_browser())
+    pump = None
 
     async def to_pty():
         """Drain the socket independently of ConPTY and fold its queued keystrokes into one write.
@@ -12925,9 +12928,10 @@ async def terminal_ws(ws: WebSocket, sid: str):
                 if snap: await ws.send_json({'type': 'out', 'replay': True, 'data': snap,
                                              'promptPending': hub_term.prompt_pending(t),
                                              'cli': hub_term.cli_of(t.argv)})
-        # A pty session that ended before this socket subscribed said its end to the panes there were, not to this one: it is said here,
-        # after the replay (a second marker, where the end raced the subscribe, lands after to_browser has returned)
-        if isinstance(t, hub_term.Term) and t.ended: q.put_nowait(None)
+        # Finish replay before draining queued output. A late synthetic exit
+        # would otherwise jump ahead of pending call_soon_threadsafe callbacks.
+        if already_ended: q.put_nowait(None)
+        pump = asyncio.create_task(to_browser())
         first_resize = True
         while True:
             m = await ws.receive_json()
@@ -12987,7 +12991,9 @@ async def terminal_ws(ws: WebSocket, sid: str):
         pass
     finally:
         if owns_geometry(): t.geom_owner = None        # the next pane to refit inherits the pty
-        t.unsubscribe(q); pump.cancel(); input_pump.cancel()
+        t.unsubscribe(q)
+        if pump is not None: pump.cancel()
+        input_pump.cancel()
         if redraw_quiet: redraw_quiet.cancel()
         if redraw_cap: redraw_cap.cancel()
 
@@ -13448,7 +13454,8 @@ def storage():
     """HOW MUCH OF THIS COMPUTER TASKUARY USES (the owner, 2026-12-11: "We can't have just never ending size of the data.."): the daily cleanup's
     last survey of both homes and what it removed, said in one line (retention.storage_line) - read-only, never a walk of the disk here."""
     from . import retention
-    return retention.storage_line(store)
+    from . import backups
+    return {**retention.storage_line(store), 'backup_warning': backups.warning()}
 
 
 @app.get('/api/ai/today')

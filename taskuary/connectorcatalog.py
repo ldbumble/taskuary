@@ -24,8 +24,9 @@ def source_types() -> tuple:
     # ...a vendor's MCP server (remotemcp.py) or a keyed API read (apireads.py) brings nothing in: a tool the agents reach out with;
     # a mailbox preset (Fastmail, Proton Mail) is an IMAP card with its servers filled in, never a connector type of its own
     from .apireads import types as reads
+    from .assistant_bots import KINDS as private_bots
     return tuple(c['type'] for c in cards() if c.get('group') in gs and not c.get('planned') and not c.get('preset') and not c.get('mcp')
-                 and c['type'] not in reads())
+                 and c['type'] not in private_bots and c['type'] not in reads())
 
 
 def lists(t: str) -> dict:

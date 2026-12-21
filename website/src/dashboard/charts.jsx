@@ -107,7 +107,7 @@ function StatBody({ c, rows, all, also = [], date, days, now, strip = false }) {
     <Value v={v} unit={c.unit} />
     {d ? <Delta d={d} good={c.good} days={days} f={fmtOf(c)} /> : <div className="tq-dash-delta"><span>{date ? DASH.no_change : DASH.right_now}</span></div>}
     {strip && pts.length > 1 && <Spark points={pts} />}
-    {more.length > 0 && <div className="tq-dash-also">{more.map((a) => <span key={a.label}><b>{fmt(a.value)}</b> {a.label}</span>)}</div>}
+    {more.length > 0 && <div className="tq-dash-also">{more.map((a) => <span key={a.label}><b>{fmtOf(a)(a.value)}</b> {a.label}</span>)}</div>}
     {!strip && pts.length > 1 && <Spark points={pts} />}
   </>;
 }

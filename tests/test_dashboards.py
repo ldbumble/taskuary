@@ -270,7 +270,7 @@ def test_the_template_runs_deterministically_over_the_apps_own_rows():
     assert runs['s1']['minutes'] == 30 and runs['s3']['minutes'] is None
     tiles = dict(dashboards.headline(dashboards.GLANCE, one))
     assert tiles == {'Came in': '4', 'Became work': '2', 'Waiting on you': '1', 'Your reply': '3 h', 'Agent session': '45 min',
-                     'AI spend': '-', 'Cost per task': '-', 'Done': '1'}      # no AI ran in this store
+                     'AI tokens': '-', 'Tokens per task': '-', 'Done': '1'}      # no AI ran in this store
 
 
 def test_waiting_on_you_is_the_rails_fact_never_every_open_task():
@@ -320,7 +320,7 @@ def test_the_built_in_one_is_an_ordinary_dashboard_edited_and_kept_like_any_othe
     row = next(r for r in s.list_sources(active_only=False) if r['Address'] == dashboards.GLANCE['title'])
     cfg = json.loads(row['ConfigJson'])
     goal = next(c for c in cfg['components'] if c['kind'] == 'list'); goal['limit'] = 3
-    cfg['components'] = [c for c in cfg['components'] if c['title'] != 'AI spend by who']
+    cfg['components'] = [c for c in cfg['components'] if c['title'] != 'AI tokens by activity']
     post = lambda c, spec: c.post('/api/sources', json={'SourceId': row['SourceId'], 'Channel': 'report', 'Address': spec['title'],
                                                         'ConfigJson': json.dumps(spec), 'Active': True})
     with mock.patch.object(server, 'store', s):
@@ -329,7 +329,7 @@ def test_the_built_in_one_is_an_ordinary_dashboard_edited_and_kept_like_any_othe
         assert post(c, {**cfg, 'components': [{**goal, 'source': 'gone'}]}).status_code == 422     # ...the check any dashboard's save runs
         got = c.get(f"/api/dashboards/{row['SourceId']}").json()['config']
     assert next(x for x in got['components'] if x['kind'] == 'list')['limit'] == 3
-    assert 'AI spend by who' not in [x['title'] for x in got['components']]
+    assert 'AI tokens by activity' not in [x['title'] for x in got['components']]
     s._heal_seeded_report_owner()                                       # the heal that runs on start leaves an edited one alone
     assert json.loads(s.get_source(row['SourceId'])['ConfigJson'])['components'] == got['components']
 
@@ -708,9 +708,7 @@ def test_dated_presets_bind_only_to_known_columns(kind, field, column):
 
 
 def test_glance_upgrades_the_exact_previous_layout_only():
-    old = [c.copy() for c in dashboards.GLANCE['components'] if c['kind'] not in ('compare', 'timeline', 'heatmap')]
-    old[0]['title'] = 'This week'
-    old[2], old[3] = old[3], old[2]
+    old = json.loads(Path(__file__).with_name('glance_previous.json').read_text())
     s = MemoryStore()
     row = next(r for r in s.list_sources(active_only=False) if r['Address'] == dashboards.GLANCE['title'])
     def save(components):

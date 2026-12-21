@@ -27,7 +27,7 @@ export default function Dashboard({ spec, data, stale = false, onOpen = openAppL
   const statOf = (c) => {
     const base = componentRows(spec, data, { ...c, where: null }, cut);
     return { rows: componentRows(spec, data, c, cut), all: where(inSegment(rowsOf(data, c.source), segment, value), c.where), date: dateOf(spec, c),
-      days: spanOf(c, days), now, also: (c.also || []).map((a) => ({ label: a.label, value: aggregate(where(base, a.where), a.agg, a.y, a.per) })) };
+      days: spanOf(c, days), now, also: (c.also || []).map((a) => ({ label: a.label, unit: a.unit, value: aggregate(where(base, a.where), a.agg, a.y, a.per) })) };
   };
   const draw = (c, i) => {
     const key = `${i}-${c.kind}-${c.title}`, w = spanOf4(c);

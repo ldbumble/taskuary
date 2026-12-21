@@ -568,9 +568,10 @@ const commandActivity = (code) => {
       } else actions.add(git[op]);
     } else if (["npm", "pnpm", "yarn"].includes(p)) {
       // npm can report its version or skip a missing script without starting it.
+      const separator = args.indexOf("--");
       const uncertain = p === "npm" && args.some((a, i) =>
         a === "-h" || a === "--help" || a === "--if-present" || a === "--if-present=true" ||
-        (["-v", "--version", "--versions"].includes(a) && !args.slice(0, i).includes("--")));
+        ((separator < 0 || i < separator) && ["-v", "--version", "--versions"].includes(a)));
       const script = uncertain ? null : task === "run" ? sub : task;
       actions.add(script === "test" ? "Ran project tests" : script === "build" ? "Ran the project build"
         : script === "lint" ? "Checked code style" : "Ran " + p);

@@ -160,7 +160,7 @@ DATASETS = {'tasks': (_tasks, 'task_id, ref, title, kind, status, state (open|cl
             'agent_runs': (_agent_runs, 'run_id, task_id, ref, day (date), agent, status, outcome (finished|failed|stopped|waiting on you|working), minutes'),
             'replies': (_replies, 'task_id, day (date the reply was decided), channel, status, hours (ask to answer)'),
             'ai_usage': (_ai_usage, 'day (date), task_id (agent runs only), kind (agent run|one call), job, '
-                                    'who (Triage|Advisor|Tasks|Assistant|Other - who the AI worked for), what (the job in words), brain, model, '
+                                    'who (Triage|Advisor|Tasks|Assistant|Other - who the AI worked for), what (the job in words), brain, model, connection (Subscription|HIPAA AI|API|Local), '
                                     'cost (US dollars; blank where none is known), billing (reported|priced|plan|local|unknown - how the cost is known), '
                                     'tier (quick|normal|hard|as set), calls, tokens_in, cached, tokens_out, tokens (in + out), seconds, minutes')}
 
@@ -182,26 +182,29 @@ GLANCE = {'type': 'dashboard', 'title': 'Taskuary at a glance', 'daily_at': '07:
           'filters': {'range': 7, 'segment': 'channel'},
           'components': [
               # the answer first: what came in, what became work, what got done, what waits on him, and what the AI cost
-              {'kind': 'kpis', 'title': 'Work overview', 'said': 'What came in, what became work, what got done, what waits on me and what the AI cost',
+              {'kind': 'kpis', 'title': 'Work overview', 'said': 'What came in, what became work, what got done, what waits on me and how many AI tokens we used',
                'w': 4, 'items': [
                    {'title': 'Came in', 'source': 'mail', 'agg': 'count'},
                    {'title': 'Became work', 'source': 'tasks', 'agg': 'count', 'good': 'up'},
                    {'title': 'Done', 'source': 'closed', 'agg': 'count', 'where': {'status': 'done'}, 'good': 'up'},
                    {'title': 'Waiting on you', 'source': 'tasks', 'agg': 'count', 'where': _yours, 'range': False, 'good': 'down'},
-                   {'title': 'AI spend', 'source': 'ai', 'agg': 'sum', 'y': 'cost', 'unit': '$', 'good': 'down',
-                    'also': [{'label': 'tokens', 'agg': 'sum', 'y': 'tokens'},
-                             {'label': 'on your plan', 'agg': 'sum', 'y': 'tokens', 'where': {'billing': 'plan'}},
-                             {'label': 'with no price', 'agg': 'sum', 'y': 'tokens', 'where': {'billing': 'unknown'}}]}]},
+                   {'title': 'AI tokens', 'source': 'ai', 'agg': 'sum', 'y': 'tokens', 'good': 'none',
+                    'also': [{'label': name, 'agg': 'sum', 'y': 'tokens', 'where': {'connection': name}}
+                             for name in ('Subscription', 'HIPAA AI', 'API', 'Local')] + [
+                             {'label': 'API estimate', 'agg': 'sum', 'y': 'cost', 'unit': '$', 'where': {'connection': 'API'}},
+                             {'label': 'HIPAA AI reported', 'agg': 'sum', 'y': 'cost', 'unit': '$', 'where': {'connection': 'HIPAA AI'}},
+                             {'label': 'unpriced API tokens', 'agg': 'sum', 'y': 'tokens', 'where': {'connection': 'API', 'billing': 'unknown'}}]}]},
               # ...every day of it in ONE chart: the measure and what splits it switched on top, the rest the same shape
-              {'kind': 'trend', 'title': 'Day by day', 'said': 'Each day: what came in, the work done, agent sessions, AI spend or AI tokens, split',
+              {'kind': 'trend', 'title': 'Day by day', 'said': 'Each day: what came in, the work done, agent sessions, API estimates or AI tokens, split',
                'w': 4, 'metrics': [
                    {'label': 'Came in', 'source': 'mail', 'agg': 'count', 'splits': [['channel', 'channel']]},
                    {'label': 'Work done', 'source': 'closed', 'agg': 'count', 'where': {'state': 'closed'}, 'splits': [['outcome', 'status']],
                     'order': ['done', 'dropped']},
                    {'label': 'Agent sessions', 'source': 'agents', 'agg': 'count', 'splits': [['outcome', 'outcome']]},
-                   {'label': 'AI spend', 'source': 'ai', 'agg': 'sum', 'y': 'cost', 'unit': '$', 'splits': [['who', 'who'], ['model', 'model']],
-                    'order': _WHO},
-                   {'label': 'AI tokens', 'source': 'ai', 'agg': 'sum', 'y': 'tokens', 'splits': [['who', 'who'], ['model', 'model']], 'order': _WHO}]},
+                   {'label': 'AI tokens', 'source': 'ai', 'agg': 'sum', 'y': 'tokens',
+                    'splits': [['connection', 'connection'], ['who', 'who'], ['model', 'model']], 'order': _WHO},
+                   {'label': 'API estimate', 'source': 'ai', 'agg': 'sum', 'y': 'cost', 'unit': '$', 'where': {'connection': 'API'},
+                    'splits': [['who', 'who'], ['model', 'model']], 'order': _WHO}]},
               # ...how what came in became done - the bridge from the volume to the outcome - beside what is waiting on him
               {'kind': 'list', 'title': 'Waiting on you', 'said': 'The open tasks that have waited longest on me, with how long, at most 6',
                'source': 'tasks', 'label': 'title', 'meta': 'waiting', 'where': _yours, 'range': False, 'sort': 'arrived', 'limit': 6, 'w': 2},
@@ -213,13 +216,12 @@ GLANCE = {'type': 'dashboard', 'title': 'Taskuary at a glance', 'daily_at': '07:
                'source': 'flow', 'x': 'stage', 'order': list(STAGES), 'share': True, 'w': 2},
               {'kind': 'compare', 'title': 'Agent outcomes', 'said': 'Compare session outcomes with the previous period',
                'source': 'agents', 'x': 'outcome', 'agg': 'count', 'limit': 6, 'w': 2},
-              # ...and what the AI cost: whom it worked for, and what one piece of work takes
-              {'kind': 'pie', 'title': 'AI spend by who', 'said': "Each one's share of the dollars: triage, the Advisor, tasks and the Assistant",
-               'source': 'ai', 'x': 'who', 'agg': 'sum', 'y': 'cost', 'unit': '$', 'order': _WHO, 'w': 2},
-              {'kind': 'kpis', 'title': 'Per piece of work', 'said': "What one task's agent work costs, an agent session's minutes and my reply time",
+              {'kind': 'pie', 'title': 'AI tokens by activity', 'said': 'Token use across all connections by activity',
+               'source': 'ai', 'x': 'who', 'agg': 'sum', 'y': 'tokens', 'order': _WHO, 'w': 2},
+              {'kind': 'kpis', 'title': 'Per piece of work', 'said': 'Agent tokens per task, session length and reply time',
                'w': 2, 'items': [
-                   {'title': 'Cost per task', 'source': 'ai', 'agg': 'sum', 'y': 'cost', 'per': 'task_id', 'unit': '$', 'where': {'kind': 'agent run'},
-                    'good': 'down', 'also': [{'label': 'tokens', 'agg': 'sum', 'y': 'tokens', 'per': 'task_id', 'where': {'kind': 'agent run'}}]},
+                   {'title': 'Tokens per task', 'source': 'ai', 'agg': 'sum', 'y': 'tokens', 'per': 'task_id', 'where': {'kind': 'agent run'},
+                    'good': 'none'},
                    {'title': 'Agent session', 'source': 'agents', 'agg': 'median', 'y': 'minutes', 'unit': 'min', 'good': 'none'},
                    {'title': 'Your reply', 'source': 'replies', 'agg': 'median', 'y': 'hours', 'unit': 'h', 'good': 'down'}]}]}
 # A SAVED BUILT-IN NOBODY EDITED FOLLOWS THE BUILT-IN: the print of every earlier GLANCE's tiles (glance_print), read off this file's history -
@@ -245,7 +247,8 @@ def migrate_glance(store) -> int:
             # The previous layout also allowed per-tile source and sentence edits.
             # Only upgrade an exact match, including those fields and the data bindings.
             import hashlib
-            if cfg.get('sources') != GLANCE['sources'] or hashlib.sha256(json.dumps(comps, sort_keys=True).encode()).hexdigest() != (
+            if cfg.get('sources') != GLANCE['sources'] or hashlib.sha256(json.dumps(comps, sort_keys=True).encode()).hexdigest() not in (
+                    'd506378502da418b778b5e032ec1d8dde7a6e875aad3f23614a8eaef8844ad1b',
                     'caa070a483a2d33805def2f38c283daa1a6c36d8beba7436cd0841129d60f562'): continue
         store.save_source({'SourceId': src['SourceId'], 'ConfigJson': json.dumps({**cfg, 'sources': GLANCE['sources'], 'components': GLANCE['components']})}, 'migrate')
         n += 1
@@ -666,7 +669,7 @@ def _panel(spec, data, c, days) -> list:
             out.append(f"- {m['title']}: " + (', '.join(f'{x} {fmt_of(m)(aggregate(rs, m.get("agg"), m.get("y")))}' for x, rs in sorted(by.items())) or 'nothing'))
         return out
     if k == 'stat':
-        more = ', '.join(f'{fmt(v)} {a.get("label") or ""}'.strip() for a, v in also(spec, data, c, days) if v)
+        more = ', '.join(f'{fmt_of(a)(v)} {a.get("label") or ""}'.strip() for a, v in also(spec, data, c, days) if v)
         return [f'{t}: {_says(c, aggregate(rows, agg, y, c.get("per")))}' + (f' ({more})' if more else '')]
     if k == 'progress':
         v, goal = aggregate(rows, agg, y, c.get('per')) or 0, _num(c.get('target')) or 0

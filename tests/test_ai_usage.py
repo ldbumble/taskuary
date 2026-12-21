@@ -190,15 +190,14 @@ def test_the_dataset_keeps_a_run_whole_and_rolls_the_one_calls_up_per_day():
 
 
 def test_the_built_in_dashboard_draws_what_the_ai_used_with_its_tokens_in_the_top_row():
-    # the owner, 2026-11-07: "I don't see the token count?" - and 2026-11-24, "spend is cost, not tokens": the dollars lead, the tokens under them
     s, _ = _usage_store()
     assert dashboards.validate(dashboards.GLANCE, s) == (True, '')
     data = dashboards.collect(s, dashboards.GLANCE)
     assert not dashboards.problems(dashboards.GLANCE, data)
     week = dashboards.GLANCE['components'][0]
-    assert week['kind'] == 'kpis' and [x['title'] for x in week['items']] == ['Came in', 'Became work', 'Done', 'Waiting on you', 'AI spend']
+    assert week['kind'] == 'kpis' and [x['title'] for x in week['items']] == ['Came in', 'Became work', 'Done', 'Waiting on you', 'AI tokens']
     # a Claude Code run is on her plan: no dollars, its tokens said as hers on the plan
-    assert dashboards._panel(dashboards.GLANCE, data, week, 7)[-1] == '- AI spend: - (97.1K tokens, 97.1K on your plan)'
+    assert dashboards._panel(dashboards.GLANCE, data, week, 7)[-1] == '- AI tokens: 97.1K (97.1K Subscription)'
 
 
 def test_retention_keeps_what_was_used_for_ninety_days_and_the_reason_for_thirty():
@@ -527,16 +526,12 @@ def test_the_built_in_dashboard_says_the_weeks_spend_per_day_for_whom_per_task_a
     assert not dashboards.problems(spec, data)
     # a tile, or one number of a strip or one measure of the day-by-day chart, by its title
     panel = lambda title: dashboards._panel(spec, data, next(x for c in spec['components'] for x in [c, *dashboards.parts(c)] if x.get('title') == title), 7)
-    # the week's dollars for each, in the owner's order - the call eight days ago is not in them; the draft at its list price (1,500 x $3/M)
-    assert panel('AI spend by who')[1:] == ['Triage: $0.06', 'Advisor: $0.50', 'Tasks: $3.00', 'Assistant: $1', 'Other: $0.01']
-    # ...per day, in the one chart: the dollars each day, the call eight days ago not among them
-    spend = next(x for x in panel('Day by day') if x.startswith('- AI spend: '))[len('- AI spend: '):]
+    assert panel('AI tokens by activity')[1:] == ['Triage: 6,000', 'Advisor: 5,000', 'Tasks: 101.5K', 'Assistant: 10.0K', 'Other: 1,000']
+    spend = next(x for x in panel('Day by day') if x.startswith('- API estimate: '))[len('- API estimate: '):]
     days = dict(x.rsplit(' ', 1) for x in spend.split(', '))
     assert len(days) == 7 and days[day(3)[:10]] == '$0.21' and days[day(1)[:10]] == '$2.31'
-    # the total, and under it its tokens: the plan's said apart, and the one with no price
-    assert panel('AI spend') == ['AI spend: $4.57 (123.5K tokens, 20.0K on your plan, 300 with no price)']
-    # one task's agent work, on average: $2 + $1 on one task; the other ran on a plan, so it has no dollars to average
-    assert panel('Cost per task') == ['Cost per task: $3 (50.0K tokens)']
+    assert panel('AI tokens') == ['AI tokens: 123.5K (20.0K Subscription, 103.5K API, $4.57 API estimate, 300 unpriced API tokens)']
+    assert panel('Tokens per task') == ['Tokens per task: 50.0K']
     # ...and what got done: two tasks done, and per day the done apart from the dropped
     assert panel('Done') == ['Done: 2']
     assert next(x for x in panel('Day by day') if x.startswith('- Work done: ')) == f'- Work done: {day(3)[:10]} 1, {day(1)[:10]} 2'

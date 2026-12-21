@@ -391,20 +391,36 @@ def price_of(model) -> list | None:
     return prices().get(m) if m else None
 
 
+def connection_type(store, pick, said):
+    key = ('connection', pick)
+    if key not in said:
+        from .harness import card_id
+        cid = card_id(pick) if pick else None
+        if cid is None and str(pick or '').startswith('connector:') and pick[10:].isdigit():
+            cid = int(pick[10:])
+        if cid is None:
+            said[key] = 'cli' if str(pick or '').startswith('cli:') else ''
+        else:
+            try: said[key] = (store.get_connector(cid) or {}).get('Type') or ''
+            except Exception: said[key] = ''
+    return said[key]
+
+
+def usage_basis(store, r, billing, said):
+    if connection_type(store, r.get('Pick') or '', said) == 'hipaa_ai': return 'hipaa'
+    return billing if billing in ('plan', 'local') else 'api'
+
+
+def total_tokens(r):
+    i, o = r.get('TokensIn'), r.get('TokensOut')
+    return None if i is None and o is None else (i or 0) + (o or 0)
+
+
 def billing_of(store, pick: str, said: dict = None) -> str:
     "How a brain is paid for: 'plan' (a CLI, the ChatGPT plan), 'local' (Ollama), else 'metered' - per call, by the provider."
     said = {} if said is None else said
-    if (k := ('bill', pick)) in said: return said[k]
-    from .harness import card_id
-    cid = card_id(pick) if pick else None
-    if cid is None and str(pick or '').startswith('connector:') and pick[10:].isdigit(): cid = int(pick[10:])
-    if cid is None: out = 'plan' if str(pick or '').startswith('cli:') else 'metered'
-    else:
-        try: t = (store.get_connector(int(cid)) or {}).get('Type') or ''
-        except Exception: t = ''
-        out = 'plan' if t in _PLAN_TYPES else 'local' if t in _LOCAL_TYPES else 'metered'
-    said[k] = out
-    return out
+    t = connection_type(store, pick, said if said is not None else {})
+    return 'plan' if t == 'cli' or t in _PLAN_TYPES else 'local' if t in _LOCAL_TYPES else 'metered'
 
 
 def cost(store, r: dict, said: dict = None) -> tuple:
@@ -474,12 +490,15 @@ def dataset(store, days) -> list:
     brain, model and tier with how many there were - so 90 days of triage fit the dashboard's rows."""
     since = (datetime.now() - timedelta(days=max(1, int(days or 90)))).strftime('%Y-%m-%d %H:%M:%S')
     out, roll, said = [], {}, {}
-    for r in store.brain_routes_since(since):
+    for r in store.brain_routes_since(since, limit=-1):
         if r.get('Pick') == 'demo' and r.get('TokensIn') is None: continue          # the demo's scripted answers used nothing
         x = row(store, r, said)
         base = {k: x[k] for k in ('day', 'job', 'who', 'what', 'brain', 'model', 'tier', 'billing')}
-        nums = {'tokens_in': x['tokens_in'], 'tokens_out': x['tokens_out'], 'cached': x['cached'], 'tokens': x['tokens'], 'seconds': x['seconds'],
-                'cost': x['cost']}
+        basis = usage_basis(store, r, x['billing'], said)
+        base['connection'] = {'plan': 'Subscription', 'api': 'API', 'hipaa': 'HIPAA AI', 'local': 'Local'}[basis]
+        # The task detail shows fresh tokens. Both usage dashboards include cached input once.
+        nums = {'tokens_in': x['tokens_in'], 'tokens_out': x['tokens_out'], 'cached': x['cached'], 'tokens': total_tokens(r), 'seconds': x['seconds'],
+                'cost': None if basis == 'hipaa' and x['billing'] != 'reported' else x['cost']}
         if x['run']:
             out.append({**base, 'task_id': x['task_id'], 'kind': 'agent run', 'calls': max(1, x['calls']), **nums,
                         'minutes': None if x['seconds'] is None else round(x['seconds'] / 60, 1)}); continue

@@ -1,0 +1,293 @@
+[
+  {
+    "kind": "kpis",
+    "title": "Work overview",
+    "said": "What came in, what became work, what got done, what waits on me and what the AI cost",
+    "w": 4,
+    "items": [
+      {
+        "title": "Came in",
+        "source": "mail",
+        "agg": "count"
+      },
+      {
+        "title": "Became work",
+        "source": "tasks",
+        "agg": "count",
+        "good": "up"
+      },
+      {
+        "title": "Done",
+        "source": "closed",
+        "agg": "count",
+        "where": {
+          "status": "done"
+        },
+        "good": "up"
+      },
+      {
+        "title": "Waiting on you",
+        "source": "tasks",
+        "agg": "count",
+        "where": {
+          "waits_on": "you"
+        },
+        "range": false,
+        "good": "down"
+      },
+      {
+        "title": "AI spend",
+        "source": "ai",
+        "agg": "sum",
+        "y": "cost",
+        "unit": "$",
+        "good": "down",
+        "also": [
+          {
+            "label": "tokens",
+            "agg": "sum",
+            "y": "tokens"
+          },
+          {
+            "label": "on your plan",
+            "agg": "sum",
+            "y": "tokens",
+            "where": {
+              "billing": "plan"
+            }
+          },
+          {
+            "label": "with no price",
+            "agg": "sum",
+            "y": "tokens",
+            "where": {
+              "billing": "unknown"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "kind": "trend",
+    "title": "Day by day",
+    "said": "Each day: what came in, the work done, agent sessions, AI spend or AI tokens, split",
+    "w": 4,
+    "metrics": [
+      {
+        "label": "Came in",
+        "source": "mail",
+        "agg": "count",
+        "splits": [
+          [
+            "channel",
+            "channel"
+          ]
+        ]
+      },
+      {
+        "label": "Work done",
+        "source": "closed",
+        "agg": "count",
+        "where": {
+          "state": "closed"
+        },
+        "splits": [
+          [
+            "outcome",
+            "status"
+          ]
+        ],
+        "order": [
+          "done",
+          "dropped"
+        ]
+      },
+      {
+        "label": "Agent sessions",
+        "source": "agents",
+        "agg": "count",
+        "splits": [
+          [
+            "outcome",
+            "outcome"
+          ]
+        ]
+      },
+      {
+        "label": "AI spend",
+        "source": "ai",
+        "agg": "sum",
+        "y": "cost",
+        "unit": "$",
+        "splits": [
+          [
+            "who",
+            "who"
+          ],
+          [
+            "model",
+            "model"
+          ]
+        ],
+        "order": [
+          "Triage",
+          "Advisor",
+          "Tasks",
+          "Assistant",
+          "Other"
+        ]
+      },
+      {
+        "label": "AI tokens",
+        "source": "ai",
+        "agg": "sum",
+        "y": "tokens",
+        "splits": [
+          [
+            "who",
+            "who"
+          ],
+          [
+            "model",
+            "model"
+          ]
+        ],
+        "order": [
+          "Triage",
+          "Advisor",
+          "Tasks",
+          "Assistant",
+          "Other"
+        ]
+      }
+    ]
+  },
+  {
+    "kind": "list",
+    "title": "Waiting on you",
+    "said": "The open tasks that have waited longest on me, with how long, at most 6",
+    "source": "tasks",
+    "label": "title",
+    "meta": "waiting",
+    "where": {
+      "waits_on": "you"
+    },
+    "range": false,
+    "sort": "arrived",
+    "limit": 6,
+    "w": 2
+  },
+  {
+    "kind": "timeline",
+    "title": "Recently completed",
+    "said": "Work marked done by day, newest first",
+    "source": "closed",
+    "label": "title",
+    "meta": "ref",
+    "where": {
+      "status": "done"
+    },
+    "limit": 6,
+    "w": 2
+  },
+  {
+    "kind": "heatmap",
+    "title": "Inbox activity",
+    "said": "When messages arrived, by channel and day",
+    "source": "mail",
+    "x": "channel",
+    "agg": "count",
+    "w": 4
+  },
+  {
+    "kind": "bar",
+    "title": "From mail to done",
+    "said": "How far what came in got, stage by stage, each as a share of what came in",
+    "source": "flow",
+    "x": "stage",
+    "order": [
+      "Came in",
+      "Triaged",
+      "On a task",
+      "Task closed"
+    ],
+    "share": true,
+    "w": 2
+  },
+  {
+    "kind": "compare",
+    "title": "Agent outcomes",
+    "said": "Compare session outcomes with the previous period",
+    "source": "agents",
+    "x": "outcome",
+    "agg": "count",
+    "limit": 6,
+    "w": 2
+  },
+  {
+    "kind": "pie",
+    "title": "AI spend by who",
+    "said": "Each one's share of the dollars: triage, the Advisor, tasks and the Assistant",
+    "source": "ai",
+    "x": "who",
+    "agg": "sum",
+    "y": "cost",
+    "unit": "$",
+    "order": [
+      "Triage",
+      "Advisor",
+      "Tasks",
+      "Assistant",
+      "Other"
+    ],
+    "w": 2
+  },
+  {
+    "kind": "kpis",
+    "title": "Per piece of work",
+    "said": "What one task's agent work costs, an agent session's minutes and my reply time",
+    "w": 2,
+    "items": [
+      {
+        "title": "Cost per task",
+        "source": "ai",
+        "agg": "sum",
+        "y": "cost",
+        "per": "task_id",
+        "unit": "$",
+        "where": {
+          "kind": "agent run"
+        },
+        "good": "down",
+        "also": [
+          {
+            "label": "tokens",
+            "agg": "sum",
+            "y": "tokens",
+            "per": "task_id",
+            "where": {
+              "kind": "agent run"
+            }
+          }
+        ]
+      },
+      {
+        "title": "Agent session",
+        "source": "agents",
+        "agg": "median",
+        "y": "minutes",
+        "unit": "min",
+        "good": "none"
+      },
+      {
+        "title": "Your reply",
+        "source": "replies",
+        "agg": "median",
+        "y": "hours",
+        "unit": "h",
+        "good": "down"
+      }
+    ]
+  }
+]

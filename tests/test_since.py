@@ -189,3 +189,46 @@ def test_pricing_includes_cache_retention_and_exposes_actual_model_and_unpriced_
     assert len(d['tokens_by_start_hour']) == 24
     assert d['tokens_by_start_hour'][9] == 49584000 + 252862 + 1000000 + 10000 + 777 + 11
     assert sum(d['tokens_by_start_hour']) == d['tokens_by_start_hour'][9]
+
+
+def test_today_activity_counts_agent_turns_and_triage_separately():
+    s = MemoryStore()
+    at = '2026-10-07 09:00:00'
+    rid = s.add_brain_route(dict(At=at, Job='coding', Pick='cli:codex'))
+    for _ in range(2):
+        s.add_brain_usage(rid, 100, {'model': 'unlisted', 'in': 100, 'cached': 80, 'out': 5})
+    s.add_brain_route(dict(At=at, Job='rank', Pick='connector:7', TokensIn=12, TokensOut=2, Cost=0.01))
+    s.add_brain_route(dict(At=at, Job='coding', Pick='cli:codex'))
+    d = since.live(s, NOW)
+    assert d['tokens_by_activity'] == {'plan': {'Tasks': 210}, 'api': {'Triage': 14}}
+    assert d['spend'] == {'Triage': 0.01}
+    assert sum(d['tokens_by_start_hour']) == 224
+
+
+def test_hipaa_usage_matches_dashboard_and_never_blends_into_api():
+    from taskuary import dashboards
+    s = MemoryStore()
+    cid = s.get_connector_by_type('hipaa_ai')['ConnectorId']
+    now = datetime.now()
+    def add(pick, cost):
+        s.add_brain_route(dict(At=now.isoformat(sep=' '), Pick=pick, Job='general', Ran='gpt-5.4',
+                               TokensIn=100, Cached=80, TokensOut=10, Cost=cost))
+    add(f'connector:{cid}', None)
+    add(f'cli:card-{cid}', 0.25)
+    def check(expected):
+        d = since.live(s, now)
+        assert d['tokens_by_activity'] == expected
+        assert d['hipaa_reported'] == {'Tasks': .25}
+        assert d['unknown'] == 0
+        data = dashboards.collect(s, dashboards.GLANCE)
+        overview = dashboards._panel(dashboards.GLANCE, data, dashboards.GLANCE['components'][0], 7)
+        return d, overview[-1]
+    expected = {'hipaa': {'Tasks': 220}}
+    d, line = check(expected)
+    assert not d['spend']
+    assert line == '- AI tokens: 220 (220 HIPAA AI, $0.25 HIPAA AI reported)'
+    add('cli:codex', None)
+    add('connector:99999', .5)
+    d, line = check({**expected, 'api': {'Tasks': 110}, 'plan': {'Tasks': 110}})
+    assert d['spend'] == {'Tasks': .5}
+    assert line == '- AI tokens: 440 (110 Subscription, 220 HIPAA AI, 110 API, $0.50 API estimate, $0.25 HIPAA AI reported)'

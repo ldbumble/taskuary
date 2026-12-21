@@ -58,17 +58,23 @@ def live(store, now=None):
     costs, equivalent, memo = {}, {}, {}
     # Group by both IDs so historical substitutions remain visible. Unpriced rows still have tokens.
     models = {}
+    activity, hipaa = {}, {}
     hourly = [0] * 24
     unknown, plan_unknown, estimated = 0, 0, False
-    for r in store.brain_routes_since(start.isoformat(sep=' ')):
+    for r in store.brain_routes_since(start.isoformat(sep=' '), limit=-1):
         if r.get('Pick') == 'demo' and r.get('TokensIn') is None: continue
         amount, billing = aiusage.cost(store, r, memo)
         # Provider-reported amounts (including zero) win. Only unbilled plan rows
         # receive an equivalent, so a metered API behind cli:card-* is counted once.
-        basis = billing if billing in ('plan', 'local') else 'api'
+        basis = aiusage.usage_basis(store, r, billing, memo)
+        who = aiusage.who(r.get('Job'), r.get('Caller'))
+        tokens = aiusage.total_tokens(r) or 0
+        if tokens:
+            breakdown = activity.setdefault(basis, {})
+            breakdown[who] = breakdown.get(who, 0) + tokens
         hour = str(r.get('At') or '')[11:13]
         if hour.isdigit() and int(hour) < 24:
-            hourly[int(hour)] += (r.get('TokensIn') or 0) + (r.get('TokensOut') or 0)
+            hourly[int(hour)] += tokens
         asked = (r.get('Model') or '').split('@')[0]
         ran = r.get('Ran') or ''
         # An inferred route and an explicit selection of the same model share a line.
@@ -80,7 +86,11 @@ def live(store, now=None):
             group[field] += r.get(col) or 0
         if r.get('TokensIn') is None and r.get('TokensOut') is None: group['missing'] += 1
         if billing == 'local': continue
-        if billing == 'plan':
+        if basis == 'hipaa':
+            # Only the gateway knows the organisation's rate.
+            if billing != 'reported': continue
+            bucket = hipaa
+        elif billing == 'plan':
             amount, _ = aiusage.list_cost(r)
             if amount is None:
                 group['unpriced'] += 1
@@ -95,12 +105,11 @@ def live(store, now=None):
             estimated |= billing == 'priced'
             bucket = costs
         group['amount'] = round(group['amount'] + amount, 6)
-        who = aiusage.who(r.get('Job'), r.get('Caller'))
         bucket[who] = round(bucket.get(who, 0) + amount, 6)
     return {'reading': welcome.mail_reading(), 'mail': mail, 'reports': reports, 'closed': closed,
-            'spend': costs, 'estimated': estimated, 'unknown': unknown,
+            'spend': costs, 'hipaa_reported': hipaa, 'estimated': estimated, 'unknown': unknown,
             'plan_equivalent': equivalent, 'plan_unknown': plan_unknown, 'usage_models': sorted(models.values(), key=lambda m: -m['amount']),
-            'tokens_by_start_hour': hourly}
+            'tokens_by_activity': activity, 'tokens_by_start_hour': hourly}
 
 
 def overnight(store, now: datetime = None) -> dict:

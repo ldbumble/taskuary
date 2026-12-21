@@ -12,12 +12,12 @@ import { currentActivity, watchActivity } from "./taskActivity.js";
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { PendingReply, Transient, useDotsHost } from "./Transient.jsx";
 import { workingLine } from "./agentWork.js";
-import { dollars, todaySpend, tokenSummary } from "./todaySpend.js";
+import { todaySpend, dailyUsage, activityError } from "./todaySpend.js";
 import { Box, CircularProgress, IconButton, Menu, MenuItem, Popover, Tooltip, Typography, useMediaQuery } from "@mui/material";
 import MailOutlineRounded from "@mui/icons-material/MailOutlineRounded";
 import TaskAltRounded from "@mui/icons-material/TaskAltRounded";
 import AssessmentOutlined from "@mui/icons-material/AssessmentOutlined";
-import TollRounded from "@mui/icons-material/TollRounded";
+import DataUsageRounded from "@mui/icons-material/DataUsageRounded";
 import HistoryIcon from "@mui/icons-material/History";
 import EditNoteIcon from "@mui/icons-material/EditNote";
 import VolumeUpIcon from "@mui/icons-material/VolumeUp";
@@ -226,11 +226,11 @@ function DayHold({ loading, children }) {
 // An assistant that has just woken up says hello like one (the owner, 2026-09-04: "it should be
 // good morning/afternoon or whatever it is and should say how can i help").
 function TodayActivity({ onReading }) {
-  const [basis, setBasis] = useState("api");
   const [data, setData] = useState(null);
-  const [failed, setFailed] = useState(false);
+  const [failure, setFailure] = useState("");
+  const retry = useRef(null);
   useEffect(() => {
-    let timer;
+    let timer, failures = 0;
     const requests = coalesce(async (signal) => {
       if (signal.aborted || document.hidden) return;
       clearTimeout(timer);
@@ -238,87 +238,98 @@ function TodayActivity({ onReading }) {
       try {
         const { data: next } = await api.get("/api/since?live=true", { signal, timeout: 10000 });
         if (signal.aborted) return;
-        if (!next?.spend) throw new Error("Missing activity summary");
-        setData(next);
-        setFailed(false);
+        if (!next?.spend || typeof next.spend !== "object") throw new Error("Missing activity summary");
+        const now = new Date();
+        setData({ ...next, received: now });
+        failures = 0;
+        setFailure("");
         onReading(!!next.reading);
         if (next.reading) delay = 4000;
-      } catch {
-        if (!signal.aborted) { setFailed(true); onReading(false); }
+      } catch (error) {
+        if (signal.aborted) return;
+        delay = Math.min(30000, 2000 * 2 ** Math.min(failures++, 4));
+        setData(previous => previous?.received.toDateString() === new Date().toDateString() ? previous : null);
+        setFailure(activityError(error));
+        onReading(false);
       } finally {
         if (!signal.aborted) timer = setTimeout(read, delay);
       }
     });
     const read = () => requests.run("today");
+    retry.current = read;
     const resume = () => { if (!document.hidden) { read(); refreshToday(10000); } };
     const off = onLive(["arrive", "feed-changed", "task-changed"], read, { wait: 500, max: 3000 });
     document.addEventListener("visibilitychange", resume);
     read();
-    return () => { requests.drop(); clearTimeout(timer); off(); document.removeEventListener("visibilitychange", resume); };
+    return () => { retry.current = null; requests.drop(); clearTimeout(timer); off(); document.removeEventListener("visibilitychange", resume); };
   }, [onReading]);
-  if (failed) return <div className="tq-day-pane" role="status">Activity unavailable. Retrying automatically.</div>;
-  const usage = todaySpend(data || {});
-  // A running server may still be serving the API-only response after a UI update.
-  const supportsPlan = data?.plan_equivalent != null;
-  const models = data?.usage_models;
-  const counts = models && tokenSummary(models);
+  const warning = failure && <div role="status">
+    {failure} {data && `Showing figures from ${data.received.toLocaleTimeString()}. `}
+    Retrying automatically. <button type="button" onClick={() => retry.current?.()}>Retry now</button>
+  </div>;
+  if (failure && !data) return <div className="tq-day-pane">{warning}</div>;
+  const { api: apiCost, hipaa } = todaySpend(data || {});
+  const { counts, models, modelCount, groups, total } = dailyUsage(data || {});
   const num = n => n.toLocaleString("en-US");
   const hours = data?.tokens_by_start_hour || [];
   const peak = Math.max(1, ...hours);
-  const icons = [MailOutlineRounded, TaskAltRounded, AssessmentOutlined, TollRounded];
-  const { parts, total, missing } = supportsPlan ? usage[basis] : usage.api;
+  const icons = [MailOutlineRounded, TaskAltRounded, AssessmentOutlined, DataUsageRounded];
   return <section className="tq-day-pane tq-activity" aria-label="Today's activity" data-tq-activity="">
     <div className="tq-day-h">Today so far</div>
+    {warning}
     <div className="tq-totals">
       {[["Messages in", data?.mail], ["Tasks closed", data?.closed], ["Reports run", data?.reports],
-        [usage.api.label, data ? usage.api.display : null]].map(([label, value], i) => {
+        ["AI tokens", data ? (data.usage_models && (total || !counts.missing) ? num(total) : "Unknown") : null]].map(([label, value], i) => {
         const Icon = icons[i];
         return <div key={label}><Icon aria-hidden="true" /><span>{label}</span><b>{value ?? "..."}</b></div>;
       })}
     </div>
-    {counts && <details className="tq-token-detail">
+    {hipaa.total > 0 && !groups.some(group => group.basis === "hipaa") &&
+      <div>HIPAA AI &middot; gateway reported <strong>{hipaa.display}</strong></div>}
+    {apiCost.total > 0 && !groups.some(group => group.basis === "api") &&
+      <div>{apiCost.label} <strong>{apiCost.display}</strong></div>}
+    {!!models.length && <details className="tq-token-detail">
       <summary>
-        <span>Input tokens<b>{num(counts.input)}</b></span>
-        <span>Output tokens<b>{num(counts.output)}</b></span>
-        <span>Cached input<b>{counts.input ? (100 * counts.cached / counts.input).toFixed(1) + "%" : "n/a"}</b></span>
+        <span className="tq-token-sources">
+          {groups.map(({ basis, label, tokens }) => <span key={basis}>
+            {label} <strong>{num(tokens)}</strong> tokens
+            {basis === "api" && <> &middot; <strong>{apiCost.display}</strong> {data.estimated ? "estimated" : "spent"}</>}
+            {basis === "hipaa" && hipaa.total > 0 && <> &middot; <strong>{hipaa.display}</strong> reported</>}
+          </span>)}
+        </span>
         {!!hours.length && <span className="tq-hourly" aria-label="Tokens by run start hour">
           {hours.map((n, hour) => <i key={hour} title={`${hour}:00 / ${num(n)} tokens`}
             style={{ height: Math.max(2, 34 * n / peak), opacity: n ? 1 : 0.24 }} />)}
         </span>}
-        <span className="tq-token-toggle">By model</span>
+        <span className="tq-token-toggle">{modelCount ? modelCount + (modelCount === 1 ? " model" : " models") : "By model"}</span>
       </summary>
-      <small>Input includes {num(counts.cached)} cache reads{counts.writes > 0 && ` and ${num(counts.writes)} recorded cache writes`}.
-        {counts.missing > 0 && ` Usage unavailable for ${num(counts.missing)} records.`}</small>
+      <div className="tq-token-counts">
+        <span>Input tokens<b>{num(counts.input)}</b></span>
+        <span>Output tokens<b>{num(counts.output)}</b></span>
+        <span>Cached input<b>{counts.input ? (100 * counts.cached / counts.input).toFixed(1) + "%" : "n/a"}</b></span>
+      </div>
+      {groups.filter(group => group.parts.length).map(({ basis, label, tokens, parts }) =>
+        <div className="tq-spend" key={basis}>
+          <strong>{label} tokens by activity</strong>
+        <div className="tq-spend-bar" aria-hidden="true">{parts.map(([who, n]) =>
+          <i key={who} data-who={who} style={{ flex: n / tokens }} />)}</div>
+        <div className="tq-spend-key">{parts.map(([who, n]) =>
+          <span key={who}><i data-who={who} />{who === "Tasks" ? "Task agents" : who} <strong>{num(n)}</strong></span>)}</div>
+        </div>)}
+      <small>Input includes {num(counts.cached)} cache reads{counts.writes > 0 && ` and ${num(counts.writes)} recorded cache writes`}. </small>
       {hours.length > 0 && <small> Bars group input and output by run start hour, midnight to 11 PM.</small>}
       {models.map((row, i) => <div className="tq-token-model" key={i}>
         <div><strong>{row.model || row.requested || "Unknown model"}</strong>
           {row.requested && !row.model && " (requested only)"}
           {row.requested && row.model && row.model !== row.requested && <strong> (requested {row.requested})</strong>}
-          {" "}&middot; {{ api: "API", plan: "Plan value", local: "Local" }[row.basis]}
-          {row.basis !== "local" && " " + (row.unpriced && !row.amount ? "Unknown" : dollars(row.amount))}
+          {" "}&middot; {{ api: "API", plan: "Subscription", hipaa: "HIPAA AI", local: "Local" }[row.basis]}
         </div>
-        <span>{num(row.input)} in &middot; {num(row.output)} out &middot; {num(row.cached)} cached
-          {!!row.unpriced && ` / ${row.unpriced} excluded from price`}</span>
+        <span>{num(row.input)} in &middot; {num(row.output)} out &middot; {num(row.cached)} cached</span>
       </div>)}
     </details>}
-    {supportsPlan && <div className="tq-spend-options" role="group" aria-label="Break down AI usage">
-      {Object.entries(usage).map(([key, item]) =>
-        <button type="button" key={key} aria-pressed={basis === key} onClick={() => setBasis(key)}>
-          {item.label} <strong>{item.display}</strong>
-        </button>)}
-    </div>}
-    {!!parts.length && <div className="tq-spend">
-      <div className="tq-spend-bar" aria-hidden="true">{parts.map(([who, n]) =>
-        <i key={who} data-who={who} style={{ flex: n / total }} />)}</div>
-      <div className="tq-spend-key">{parts.map(([who, n]) =>
-        <span key={who}><i data-who={who} />{who} <strong>{dollars(n)}</strong></span>)}</div>
-    </div>}
-    {data && <small aria-live="polite">
-      {missing > 0 && <strong>{missing} {missing === 1 ? "record excluded" : "records excluded"} for missing usage or prices. </strong>}
-      {!supportsPlan ? "Restart Taskuary to include CLI and plan usage."
-        : basis === "api" ? "Plan value is a comparison only."
-        : "Plan value excludes subscription fees and is not a charge."}
-      {supportsPlan && " Standard rates assume short cache retention when unspecified."}
+    {(counts.missing > 0 || apiCost.missing > 0) && <small aria-live="polite">
+      {counts.missing > 0 && `Missing token counts for ${num(counts.missing)} ${counts.missing === 1 ? "record" : "records"}. `}
+      {apiCost.missing > 0 && `${num(apiCost.missing)} API ${apiCost.missing === 1 ? "record" : "records"} excluded from cost.`}
     </small>}
   </section>;
 }

@@ -381,3 +381,26 @@ def test_the_uninstall_takes_a_folders_ace_off_without_walking_what_is_under_it(
     assert 'SetNamedSecurityInfoW' not in calls and 'SetFileSecurityW' in calls, calls
     assert not sw.has(d, s, sw.aces(d, sw.GRANT, sw.MODIFY)), "the folder's own ACE is gone"
     sw.set_ace(d, s, sw.REVOKE)
+
+
+@pytest.mark.skipif(os.name != 'nt', reason='Windows ACLs')
+def test_his_profiles_grant_never_holds_a_start_and_the_installer_never_walks_it(tmp_path, monkeypatch):
+    """The owner, 2026-12-21: "no app should take that long to install. It has to be 30 seconds max" - the installer waited half an hour while
+    Windows stamped the agents' grant on every file of his profile. That grant is reach, not the wall: it goes behind what starts wait on,
+    and the installer's build (rest=False) never does it."""
+    from taskuary import sandbox
+    home, sec = tmp_path / 'alex', tmp_path / 'alex' / '.ssh'; sec.mkdir(parents=True)
+    pol = {'deny': [str(sec)], 'back': [], 'home': str(tmp_path / 'agent')}; (tmp_path / 'agent').mkdir()
+    done, seen = [], []
+    monkeypatch.setattr(sw.Path, 'home', lambda: home); monkeypatch.setattr(sw, 'sid', lambda name=None: b'S')
+    monkeypatch.setattr(sw, 'has', lambda p, s, w: False); monkeypatch.setattr(sw, 'serves', lambda p, s, w: False)
+    monkeypatch.setattr(sw, 'mend_one', lambda p, s, *a: (seen.append((p, sandbox.BUILD['left'])), True)[1])
+    for rest in (False, True):
+        seen.clear()
+        assert sw.build(pol, then=lambda: done.append(1), background=False, rest=rest)
+        t = time.time()
+        while sw._BUILD.locked() and time.time() - t < 10: time.sleep(0.05)
+        paths = [p for p, _ in seen]
+        assert str(home) not in paths[:-1] or not rest, 'the profile comes last'
+        assert (str(home) in paths) == rest, 'the installer never walks the profile'
+        assert all(left == 0 for p, left in seen if p == str(home)), 'nothing waits on it'

@@ -254,30 +254,41 @@ def mend(policy: dict, s=None) -> list:
 
 _BUILD, GOING = threading.Lock(), set()       # GOING: the places build() is still mending in an older shape that already serves - a start leaves them to it
 
-def build(policy: dict = None, then=None) -> bool:
-    """Every ACE the wall is missing put on, in a thread of its own, as HIM - he may change the ACL of his own files, no admin - at background
-    CPU and disk priority: Windows walks every file under a place to carry an inherited ACE, which on a large profile is many minutes and must
-    never stop the machine. Starts meanwhile wait (popen); `then()` once it is done. False where one is already going."""
+def build(policy: dict = None, then=None, background: bool = True, rest: bool = True) -> bool:
+    """Every ACE the wall is missing put on, in a thread of its own, as HIM - he may change the ACL of his own files, no admin. Windows walks
+    every file under a place to carry an inherited ACE, many minutes on a large profile: what starts wait on goes at full speed, the mends of
+    an older shape behind it at background CPU and disk priority, never stopping the machine. Starts meanwhile wait (popen); `then()` once it is done. False where one is already going. `background` False: at
+    full speed - the installer, where he waits on it. `rest` False: only what starts wait on (the installer: seconds, never his profile's walk).
+    BUILD['at']: the place it is on."""
     if not _BUILD.acquire(blocking=False): return False
     from . import sandbox
     BUILD = sandbox.BUILD
     def go():
-        k = _dll('kernel32'); me = k.GetCurrentThread(); k.SetThreadPriority(me, 0x00010000)       # THREAD_MODE_BACKGROUND_BEGIN
+        k, low = _dll('kernel32'), False; me = k.GetCurrentThread()
         try:
             pol, s = policy or sandbox.policy(), sid()
             todo = [x for x in places(pol) if os.path.lexists(x[0]) and not has(x[0], s, aces(*x))]
             # ...starts wait only for a place the wall does not yet do its work on, and those go first; a place already walled in an older
-            # shape is mended behind them while agents run
-            wait = [x for x in todo if not serves(x[0], s, aces(*x))]
+            # shape is mended behind them while agents run. HIS PROFILE'S GRANT NEVER HOLDS A START (the owner, 2026-12-21: "no app should take
+            # that long to install. It has to be 30 seconds max"): it is reach, not the wall - Windows stamps it on every file under his profile,
+            # half an hour on a full one - so it goes behind, and until it is on an agent is refused his files, never let into a secret
+            home = os.path.normcase(str(Path.home()))
+            wait = [x for x in todo if os.path.normcase(x[0]) != home and not serves(x[0], s, aces(*x))]
             BUILD.update(of=len(wait), left=len(wait)); GOING.update(x[0] for x in todo if x not in wait)
-            for x in wait + [x for x in todo if x not in wait]:
+            for x in wait + ([x for x in todo if x not in wait] if rest else []):
+                # ...WHAT A START WAITS ON GOES AT FULL SPEED (the owner, 2026-12-21: "it's taking forever ... any way to speed up"): Windows'
+                # background disk priority made the walk he sat waiting on many times slower; only the mends behind it go low
+                if background and not low and x not in wait: k.SetThreadPriority(me, 0x00010000); low = True     # THREAD_MODE_BACKGROUND_BEGIN
+                BUILD['at'] = x[0]
                 try: mend_one(x[0], s, *x[1:])
                 except OSError as e: _log(f'the wall could not go on {x[0]} - {e}; the next start tries it again')
                 if x in wait: BUILD['left'] -= 1
                 GOING.discard(x[0])
             if then: then()
         except Exception as e: _log(f'the wall was not put on: {e}')
-        finally: BUILD['left'] = 0; GOING.clear(); k.SetThreadPriority(me, 0x00020000); _BUILD.release()     # THREAD_MODE_BACKGROUND_END
+        finally:
+            BUILD.update(left=0, at=''); GOING.clear(); _BUILD.release()
+            if low: k.SetThreadPriority(me, 0x00020000)                              # THREAD_MODE_BACKGROUND_END
     threading.Thread(target=go, daemon=True, name='wall-build').start()
     return True
 

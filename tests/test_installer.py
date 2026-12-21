@@ -248,6 +248,10 @@ class TheInstallerScript(unittest.TestCase):
         wall = code.split('procedure SetUpWall', 1)[1].split('\nend;', 1)[0]
         self.assertNotIn('exit;', wall, 'a quiet update sets it up too')
         self.assertRegex(wall, r"ExecAsOriginalUser\(App \+ '\\Taskuary\.exe', '-m taskuary\.sandboxsetup', App, SW_HIDE, ewWaitUntilTerminated, Code\)")
+        # ...and on a per-user install, his own lines read as it goes, on the bar (2026-12-21: the bar sat full while the wall went on)
+        self.assertRegex(wall, r"ExecAndLogOutput\(App \+ '\\Taskuary\.exe', '-m taskuary\.sandboxsetup', App, SW_HIDE, ewWaitUntilTerminated, Code, @WallSaid\)")
+        said = code.split('procedure WallSaid', 1)[1].split('\nend;', 1)[0]
+        self.assertIn("'step '", said); self.assertIn("'progress '", said); self.assertIn('ProgressGauge', said)
         self.assertNotIn('runascurrentuser', self.s)
         post = code.split('procedure CurStepChanged', 1)[1]
         self.assertLess(post.index('SwapIn('), post.index('SetUpWall('), 'run by the build just swapped in')

@@ -336,14 +336,24 @@ def build(store):
 
 def main() -> int:
     """`Taskuary.exe -m taskuary.sandboxsetup`: the installer's last step (installer/taskuary.iss) - Set up, where the wall is not up yet. Always
-    0: a declined admin prompt leaves the install whole, and the app asks again at the first agent start."""
-    if sandbox.platform() == 'win' and sandbox.why_not(fresh=True): print(set_up().get('error') or 'agents are walled in')
+    0: a declined admin prompt leaves the install whole, and the app asks again at the first agent start. It says what it does as it goes, one
+    line each, which the installer shows on its bar (the owner, 2026-12-21: "Need to tell and show user what you are doing"): `step <words>`,
+    `progress <done> <of> <place>`."""
+    if sandbox.platform() == 'win' and sandbox.why_not(fresh=True):
+        print("step Making the agents' Windows user (one admin prompt)", flush=True)
+        print(set_up().get('error') or 'agents are walled in', flush=True)
     # ...AND THE WALL ON HIS FOLDERS NOW, while the installer waits (the owner, 2026-12-21: "if you need something to be done put in the
     # startup. never ever kill the most basic functionality"): left to the first launch, a fresh install's Sign in to Claude met it 0 of 24 done
     if _acl():
         from . import sandbox_win
-        if sandbox_win.build():
-            while sandbox_win._BUILD.locked(): time.sleep(0.5)
+        if sandbox_win.build(background=False, rest=False):
+            print('step Setting the wall on your folders', flush=True)
+            said = None
+            while sandbox_win._BUILD.locked():
+                b = sandbox.BUILD
+                if b['of'] and (now := (b['of'] - b['left'], b['of'], b.get('at') or '')) != said: print(f'progress {now[0]} {now[1]} {now[2]}', flush=True); said = now
+                time.sleep(0.3)
+            print('step The wall is on - your folders open to the agents in the background', flush=True)
     return 0
 
 # --- the folders he let agents into, for good

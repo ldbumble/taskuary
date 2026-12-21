@@ -208,7 +208,7 @@ def test_the_installers_step_is_the_same_set_up_and_asks_nothing_where_the_wall_
     import threading, time
     from taskuary import sandbox_win
     ended = []
-    def build():
+    def build(**k):
         sandbox_win._BUILD.acquire()
         def go(): time.sleep(0.6); ended.append(time.monotonic()); sandbox_win._BUILD.release()
         threading.Thread(target=go, daemon=True).start(); return True
@@ -217,7 +217,7 @@ def test_the_installers_step_is_the_same_set_up_and_asks_nothing_where_the_wall_
          mock.patch.object(sandboxsetup, 'set_up') as up:
         assert sandboxsetup.main() == 0
         back = time.monotonic()
-    up.assert_not_called(); walls.assert_called_once_with()
+    up.assert_not_called(); walls.assert_called_once_with(background=False, rest=False)
     assert ended and back >= ended[0], 'the installer step ends only once the wall is on his folders'
     with mock.patch.object(sandbox, 'platform', lambda: 'win'), mock.patch.object(sandbox, 'why_not', return_value=NOT_UP), \
          mock.patch.object(sandboxsetup, 'set_up', return_value={'error': 'the admin prompt was declined'}) as up:
@@ -585,3 +585,22 @@ def test_an_acp_start_the_wall_cannot_take_says_so_before_its_adapter_is_fetched
     assert not fetched
     with mock.patch.object(sandbox, 'platform', lambda: ''), pytest.raises(sandbox.NoWall): agents.run_acp({'cmd': 'codex'}, 'hello', lambda *a: None)
     assert not fetched
+
+
+def test_the_installers_step_says_each_part_on_the_bar_as_it_goes(his, monkeypatch, capsys):
+    """The owner, 2026-12-21: "why does it show fully installed with the progress bar then says sandbox. Include that in progress. Need to tell
+    and show user what you are doing". The step prints `step` and `progress <done> <of> <folder>` lines the installer puts on its bar."""
+    import threading, time
+    from taskuary import sandbox_win
+    def build(**k):
+        sandbox_win._BUILD.acquire(); sandbox.BUILD.update(of=2, left=2, at=r'C:\Users\alex')
+        def go():
+            time.sleep(0.5); sandbox.BUILD.update(left=1, at=r'C:\Users\alex\.ssh'); time.sleep(0.5)
+            sandbox.BUILD.update(left=0, at=''); sandbox_win._BUILD.release()
+        threading.Thread(target=go, daemon=True).start(); return True
+    with mock.patch.object(sandbox, 'platform', lambda: 'win'), mock.patch.object(sandbox, 'why_not', return_value=''), \
+         mock.patch.object(sandbox, 'on', return_value=True), mock.patch.object(sandbox_win, 'build', side_effect=build):
+        assert sandboxsetup.main() == 0
+    out = capsys.readouterr().out.splitlines()
+    assert out[0] == 'step Setting the wall on your folders' and out[-1].startswith('step The wall is on')
+    assert r'progress 0 2 C:\Users\alex' in out and r'progress 1 2 C:\Users\alex\.ssh' in out

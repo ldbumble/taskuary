@@ -134,15 +134,52 @@ end;
   asks nothing where the wall is up already; on an update he pressed it asks too (the owner, 2026-12-07: "when you update it should show it
   while updating of course") - quiet means no wizard pages, never no wall. A declined prompt leaves the install whole, and the app asks at the
   first agent start. Here, after the swap, not in [Run]: there the step could run before the build it starts is in place. }
+{ WHAT IT DOES, ON THE BAR (the owner, 2026-12-21: "why does it show fully installed with the progress bar then says sandbox. Include that in
+  progress. Need to tell and show user what you are doing"): the step says each part as a line (taskuary/sandboxsetup.py main) - `step <words>`
+  for the status, `progress <done> <of> <folder>` moving the bar folder by folder, the folder it is on under it. }
+procedure WallSaid(const S: String; const Error, FirstLine: Boolean);
+var
+  Rest, Total, At: String;
+  P, D, T: Integer;
+  G: TNewProgressBar;
+begin
+  Log('Taskuary wall: ' + S);
+  if WizardSilent then exit;
+  G := WizardForm.ProgressGauge;
+  if Copy(S, 1, 5) = 'step ' then begin
+    WizardForm.StatusLabel.Caption := Copy(S, 6, MaxInt) + '...';
+    WizardForm.FilenameLabel.Caption := '';
+  end else if Copy(S, 1, 9) = 'progress ' then begin
+    Rest := Copy(S, 10, MaxInt);
+    P := Pos(' ', Rest); D := StrToIntDef(Copy(Rest, 1, P - 1), 0); Rest := Copy(Rest, P + 1, MaxInt);
+    P := Pos(' ', Rest);
+    if P = 0 then begin Total := Rest; At := ''; end else begin Total := Copy(Rest, 1, P - 1); At := Copy(Rest, P + 1, MaxInt); end;
+    T := StrToIntDef(Total, 0);
+    if T > 0 then begin
+      G.Position := G.Min + Round((G.Max - G.Min) * (D / T));
+      WizardForm.StatusLabel.Caption := 'Setting the wall on your folders (' + IntToStr(D) + ' of ' + IntToStr(T) + ' done) - Windows updates every file in a folder, a few minutes on a full disk...';
+      WizardForm.FilenameLabel.Caption := At;
+    end;
+  end;
+end;
+
 procedure SetUpWall(App: String);
 var
   Code: Integer;
+  Ok: Boolean;
 begin
-  if not WizardSilent then
-    WizardForm.StatusLabel.Caption := 'Setting up the wall Taskuary''s agents run in (one admin prompt, then a few minutes on a full disk)...';
-  if ExecAsOriginalUser(App + '\Taskuary.exe', '-m taskuary.sandboxsetup', App, SW_HIDE, ewWaitUntilTerminated, Code) then
-    Log('Taskuary: the wall''s setup ran (' + IntToStr(Code) + ')')
+  if not WizardSilent then begin
+    WizardForm.StatusLabel.Caption := 'Setting up the wall Taskuary''s agents run in...';
+    WizardForm.FilenameLabel.Caption := '';
+    WizardForm.ProgressGauge.Position := WizardForm.ProgressGauge.Min;
+  end;
+  { as him: a per-user install runs as him already, and there his own lines can be read; an install for all users runs it as the user who
+    started Setup, without its lines }
+  if IsAdminInstallMode then Ok := ExecAsOriginalUser(App + '\Taskuary.exe', '-m taskuary.sandboxsetup', App, SW_HIDE, ewWaitUntilTerminated, Code)
+  else Ok := ExecAndLogOutput(App + '\Taskuary.exe', '-m taskuary.sandboxsetup', App, SW_HIDE, ewWaitUntilTerminated, Code, @WallSaid);
+  if Ok then Log('Taskuary: the wall''s setup ran (' + IntToStr(Code) + ')')
   else Log('Taskuary: the wall''s setup did not start - ' + SysErrorMessage(Code) + '; the app asks at the first agent start');
+  if not WizardSilent then WizardForm.ProgressGauge.Position := WizardForm.ProgressGauge.Max;
 end;
 
 procedure CurStepChanged(CurStep: TSetupStep);

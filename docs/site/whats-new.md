@@ -2,6 +2,12 @@
 
 What each release changed, newest first. Ask the Assistant "what changed in the last update?" and it reads this page.
 
+## 0.5.0.53 - 2026-12-21
+
+- Vercel connects with its token and its own CLI, and its deploys are acts the gate reads
+- The uninstaller asks for the admin yes itself, in front: from a hidden process the prompt only blinked and the uninstall waited for good
+- The uninstall takes each folder's ACE off alone, never walking his whole profile
+
 ## 0.5.0.52 - 2026-12-21
 
 - Dual mode and Run without asking can be said in words: the Assistant and his own phone chat start a task with them

@@ -2,6 +2,12 @@
 
 What each release changed, newest first. Ask the Assistant "what changed in the last update?" and it reads this page.
 
+## 0.5.0.46 - 2026-12-21
+
+- Asks first / Runs without asking sits beside Solo / Dual as the same toggle; routines run on their own model
+- A command whose exit is already known settles at restart; a task reopened mid-check keeps its session
+- Agents read live chat history through the chat cards; a Strava card
+
 ## 0.5.0.45 - 2026-12-21
 
 - An agent runs on the model it was asked for; Codex's cost and stop fixes

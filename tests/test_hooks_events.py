@@ -428,3 +428,22 @@ def test_uninstall_takes_its_bin_folder_off_his_path_and_nothing_else():
          mock.patch.object(winreg, 'SetValueEx', lambda k, n, r, kind, v: store.__setitem__(n, (v, kind))):
         assert uninstall.path() == ''
     assert store['Path'] == (r'C:\Tools;%USERPROFILE%\bin', winreg.REG_EXPAND_SZ)
+
+
+@unittest.skipIf(os.name != 'nt', "the agents' Windows user")
+def test_uninstall_never_asks_for_an_admin_yes_from_its_hidden_process(tmp_path):
+    """A fresh-machine uninstall, 2026-12-21: the clean-up asked Windows for the admin yes from the hidden process the uninstaller waits on -
+    the prompt only blinked in the taskbar and "Uninstalling Taskuary..." stood for good. It writes the elevated step for the uninstaller,
+    which asks from its own window; it never elevates itself."""
+    from taskuary import hooks, sandbox_win, sandboxsetup, uninstall
+    out = tmp_path / 'wall-args.txt'
+    with mock.patch.object(hooks, 'remove_user', return_value=True), mock.patch.object(uninstall, 'path', return_value=''), \
+         mock.patch.object(sandboxsetup, '_elevate', side_effect=AssertionError('elevated from the hidden process')), \
+         mock.patch.object(sandbox_win, 'sid', return_value=b'S'), mock.patch.object(sandbox_win, 'user_name', return_value='tq-agent-alex'):
+        assert uninstall.main(['--wall-args', str(out)]) == 0
+    a = out.read_text(encoding='utf-8')
+    assert a.startswith('-m taskuary.sandbox_win uninstall --user ') and '--agent-home' in a
+    with mock.patch.object(hooks, 'remove_user', return_value=True), mock.patch.object(uninstall, 'path', return_value=''), \
+         mock.patch.object(sandbox_win, 'sid', return_value=None):
+        assert uninstall.main(['--wall-args', str(out)]) == 0
+    assert out.read_text(encoding='utf-8') == '', 'no agents\' user: nothing to elevate'

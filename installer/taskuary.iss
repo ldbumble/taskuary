@@ -163,7 +163,7 @@ begin
   if SwapError <> '' then Result := 9 else Result := 0;
 end;
 
-{ UNINSTALL SAYS WHAT IT DID (a fresh-machine walk, 2026-12-21: it said every component was removed and left ~\.taskuary, the agents' Windows
+{ UNINSTALL SAYS WHAT IT DID (a fresh-machine walk, 2026-12-21: it said every component was removed and left his data folder, the agents' Windows
   user and its ACEs, and hooks in his Claude that then blocked its Bash, Read and Write). Before the files go, the build still here takes back
   what it put outside its folder (taskuary/uninstall.py - the wall through one admin prompt); then his data goes only on his yes. }
 var
@@ -172,13 +172,24 @@ var
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 var
   Code: Integer;
-  Home: String;
+  Home, ArgsFile: String;
+  WallArgs: AnsiString;
 begin
   Home := ExpandConstant('{%USERPROFILE}');
   if CurUninstallStep = usUninstall then begin
-    if Exec(ExpandConstant('{app}\Taskuary.exe'), '-m taskuary.uninstall', ExpandConstant('{app}'), SW_HIDE, ewWaitUntilTerminated, Code) then
-      Log('Taskuary: hooks, PATH and the agents'' wall taken back (' + IntToStr(Code) + ')')
+    ArgsFile := ExpandConstant('{tmp}\wall-args.txt');
+    UninstallProgressForm.StatusLabel.Caption := 'Taking Taskuary''s hooks out of your AI tools...';
+    if Exec(ExpandConstant('{app}\Taskuary.exe'), '-m taskuary.uninstall --wall-args "' + ArgsFile + '"', ExpandConstant('{app}'), SW_HIDE, ewWaitUntilTerminated, Code) then
+      Log('Taskuary: hooks and PATH taken back (' + IntToStr(Code) + ')')
     else Log('Taskuary: the clean-up did not start - ' + SysErrorMessage(Code));
+    { the agents' Windows user goes through ONE admin yes, asked from this window so Windows shows it in front (never from a hidden process,
+      whose prompt only blinked in the taskbar while this waited for good - 2026-12-21) }
+    if LoadStringFromFile(ArgsFile, WallArgs) and (Trim(String(WallArgs)) <> '') then begin
+      UninstallProgressForm.StatusLabel.Caption := 'Removing the agents'' Windows user and its wall on your folders (one admin prompt, a few minutes on a full disk)...';
+      if ShellExec('runas', ExpandConstant('{app}\Taskuary.exe'), Trim(String(WallArgs)), ExpandConstant('{app}'), SW_HIDE, ewWaitUntilTerminated, Code) then
+        Log('Taskuary: the agents'' wall taken back (' + IntToStr(Code) + ')')
+      else Log('Taskuary: the agents'' wall stays - ' + SysErrorMessage(Code));
+    end;
     DataGone := (not UninstallSilent) and DirExists(Home + '\.taskuary') and
       (MsgBox('Also delete your Taskuary data - tasks, connections, sign-ins and settings - in ' + Home + '\.taskuary?' + #13#10#13#10 +
               'Choose No to keep it for a later install.', mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES);

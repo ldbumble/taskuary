@@ -9,13 +9,16 @@ import os, sys
 from loguru import logger
 
 
-def wall() -> str:
-    "The agents' Windows user, its profile and its ACEs gone, through the one admin prompt -> '' when gone or never there, else why not."
-    from . import sandbox_win, sandboxsetup
+def wall_args() -> str:
+    """What takes the agents' Windows user, its profile and its ACEs back - Taskuary.exe's arguments, run elevated - or '' where there is none.
+    THE UNINSTALLER ASKS FOR THAT ADMIN YES ITSELF, from its own window (installer/taskuary.iss): asked from this hidden process, Windows only
+    blinked the prompt in the taskbar and the uninstall stood at "Uninstalling Taskuary..." for good (a fresh-machine uninstall, 2026-12-21)."""
+    from subprocess import list2cmdline
+    from . import sandbox_win
     if not sandbox_win.sid(sandbox_win.user_name()): return ''
     from . import config, sandbox
-    return sandboxsetup._elevate(('-m', 'taskuary.sandbox_win', 'uninstall', '--user', os.environ.get('USERNAME') or os.getlogin(),
-                                  '--profile', os.path.expanduser('~'), '--home', str(config.home()), '--agent-home', str(sandbox.agent_home())))
+    return list2cmdline(['-m', 'taskuary.sandbox_win', 'uninstall', '--user', os.environ.get('USERNAME') or os.getlogin(),
+                         '--profile', os.path.expanduser('~'), '--home', str(config.home()), '--agent-home', str(sandbox.agent_home())])
 
 
 def path() -> str:
@@ -32,12 +35,18 @@ def path() -> str:
 
 
 def main(argv=()) -> int:
+    """Hooks and PATH taken back here, as him; `--wall-args <file>`: the elevated step's arguments written there for the uninstaller ('' none)."""
     from . import hooks
-    for name, step in (('hooks', lambda: hooks.remove_user() and ''), ('PATH', path), ('agent wall', wall)):
+    for name, step in (('hooks', lambda: hooks.remove_user() and ''), ('PATH', path)):
         try: why = step() or ''
         except Exception as e: why = str(e)
         print(f'{name}: ' + (f'not removed - {why}' if why else 'removed'))
         if why: logger.warning(f'uninstall: {name} not removed - {why}')
+    try: w = wall_args()
+    except Exception as e: w = ''; logger.warning(f'uninstall: the agents\' wall could not be looked at - {e}')
+    argv = list(argv)
+    if '--wall-args' in argv: open(argv[argv.index('--wall-args') + 1], 'w', encoding='utf-8').write(w)
+    else: print(f'agent wall: {w or "none"}')
     return 0
 
 

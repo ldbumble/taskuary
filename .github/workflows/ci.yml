@@ -329,6 +329,20 @@ jobs:
           if ($code -ne 9) { Get-Content "$env:RUNNER_TEMP\held.log" -Tail 30; throw "an update over a held build was not refused (code $code)" }
           if (-not (Test-Path "$d\_internal\python3*.dll")) { throw 'a refused update left the app without its Python DLL' }
           if ((Install again.log) -ne 0 -or -not (Whole)) { throw 'once let go, the update did not go in' }
+      # AN UNINSTALL FINISHES AND TAKES EVERYTHING BACK (2026-12-21: on a fresh machine it stood at "Uninstalling Taskuary..." for good): the
+      # real uninstaller, silent, ends inside ten minutes with the app gone and the agents' Windows user with it
+      - name: Uninstall finishes and takes it all back
+        shell: pwsh
+        run: |
+          $d = "$env:RUNNER_TEMP\tq-install"
+          $agent = (net user) -join ' ' -split '\s+' | Where-Object { $_ -like 'tq-agent-*' }
+          Write-Host "agents' user before: $agent"
+          $p = Start-Process "$d\unins000.exe" -PassThru -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART',"/LOG=`"$env:RUNNER_TEMP\uninstall.log`""
+          $until = (Get-Date).AddMinutes(10)
+          while (((Test-Path "$d\Taskuary.exe") -or -not $p.HasExited) -and (Get-Date) -lt $until) { Start-Sleep 5 }
+          Get-Content "$env:RUNNER_TEMP\uninstall.log" -ErrorAction SilentlyContinue | Select-String 'Taskuary:' | ForEach-Object { Write-Host $_ }
+          if (Test-Path "$d\Taskuary.exe") { Get-Content "$env:RUNNER_TEMP\uninstall.log" -Tail 40; throw 'the uninstall did not finish in ten minutes' }
+          if ($agent -and ((net user) -join ' ' -split '\s+' | Where-Object { $_ -eq $agent })) { throw "the uninstall left the agents' Windows user $agent" }
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with: { name: Taskuary-windows-setup, path: dist/TaskuarySetup.exe, overwrite: true }
       - if: inputs.release_candidate

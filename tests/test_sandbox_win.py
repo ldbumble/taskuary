@@ -361,3 +361,23 @@ def test_a_walled_agent_reaches_a_vendors_mcp_server_only_at_taskuarys_door_and_
     r = json.loads(out.strip().splitlines()[-1]) if out.strip() else {}
     assert r.get('found') == [] and r.get('direct') == 401, (out, err)
     assert [t['name'] for t in r['door']['result']['tools']] == ['list_issues'], (out, err)
+
+
+@pytest.mark.skipif(os.name != 'nt', reason='Windows ACLs')
+def test_the_uninstall_takes_a_folders_ace_off_without_walking_what_is_under_it(tmp_path, monkeypatch):
+    """A fresh-machine uninstall, 2026-12-21: past his admin yes it stood at "Uninstalling Taskuary..." - taking his profile's inherited ACE
+    back made Windows rewrite every file of his profile. The uninstall's REVOKE writes each place alone; its user is deleted next."""
+    s = ctypes.c_void_p()
+    assert ctypes.windll.advapi32.ConvertStringSidToSidW('S-1-5-32-546', ctypes.byref(s))
+    d = tmp_path / 'home'; (d / 'sub').mkdir(parents=True); (d / 'sub' / 'f.txt').write_text('x')
+    sw.set_ace(d, s, sw.GRANT, sw.MODIFY)
+    calls, real = [], sw._dll
+    class Spy:
+        def __init__(self, d): self.d = d
+        def __getattr__(self, n): calls.append(n); return getattr(self.d, n)
+    monkeypatch.setattr(sw, '_dll', lambda n: Spy(real(n)))
+    sw.set_ace(d, s, sw.REVOKE, walk=False)
+    monkeypatch.setattr(sw, '_dll', real)
+    assert 'SetNamedSecurityInfoW' not in calls and 'SetFileSecurityW' in calls, calls
+    assert not sw.has(d, s, sw.aces(d, sw.GRANT, sw.MODIFY)), "the folder's own ACE is gone"
+    sw.set_ace(d, s, sw.REVOKE)

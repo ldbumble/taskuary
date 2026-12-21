@@ -188,13 +188,14 @@ def _without(acl, s):
         if not o and not a.AddAce(out, rev, W.DWORD(0xFFFFFFFF), ace, h.size): raise _fail('AddAce')
     return out
 
-def set_ace(path, s, mode: int, mask: int = 0):
+def set_ace(path, s, mode: int, mask: int = 0, walk: bool = True):
     """Put SID `s`'s explicit ACEs on `path` (its earlier ones of ours go first): GRANT or DENY `mask` as aces() shapes it, or REVOKE to only
     take ours off (_without). Windows carries an inheritable change down the tree (that walk is what a big folder costs) - so where what is inherited
-    stays as it is (only the folder's own ACE changes), the ACL is written on the folder alone, and nothing under it is walked."""
+    stays as it is (only the folder's own ACE changes), the ACL is written on the folder alone, and nothing under it is walked. `walk` False:
+    a REVOKE on the folder alone too - for the uninstall, whose user is deleted next, so what is left under it names nobody."""
     a, k = _dll('advapi32'), _dll('kernel32')
     want = aces(path, mode, mask) if mode != REVOKE else []
-    alone = want and os.path.isdir(path) and has(path, s, [x for x in want if x[2] & INHERIT])
+    alone = os.path.isdir(path) and (not want and not walk or bool(want) and has(path, s, [x for x in want if x[2] & INHERIT]))
     (pd, acl), made = _dacl(path), []
     try:
         if not acl.value and not want: return                                   # ...no DACL: nothing of ours to take off
@@ -332,9 +333,12 @@ def uninstall(policy: dict = None) -> dict:
     from . import sandbox
     policy, name = policy or sandbox.policy(), user_name()
     if (s := sid(name)):
+        # ...EACH PLACE'S OWN ACE ONLY, NEVER A WALK (a fresh-machine uninstall, 2026-12-21: past his admin yes it stood at "Uninstalling
+        # Taskuary..." - taking the profile's inherited ACE back rewrote every file of his profile): the user goes next, and an ACE left on a
+        # file under it names a SID nobody has any more
         for p, *_ in places(policy):
             if os.path.lexists(p):
-                try: set_ace(p, s, REVOKE)
+                try: set_ace(p, s, REVOKE, walk=False)
                 except OSError: pass
         ss = sid_str(s)
         _dll('netapi32').NetUserDel(None, name)

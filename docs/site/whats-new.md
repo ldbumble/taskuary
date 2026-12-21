@@ -2,6 +2,11 @@
 
 What each release changed, newest first. Ask the Assistant "what changed in the last update?" and it reads this page.
 
+## 0.5.0.42 - 2026-12-20
+
+- An FYI's own Reply is back: the card keeps whether anybody reads a reply
+- Run without asking gets a second pair of eyes, and every card says who pressed it
+
 ## 0.5.0.41 - 2026-12-20
 
 - A freed slot starts only queued starts that are due

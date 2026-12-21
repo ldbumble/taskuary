@@ -2,6 +2,12 @@
 
 What each release changed, newest first. Ask the Assistant "what changed in the last update?" and it reads this page.
 
+## 0.5.0.55 - 2026-12-21
+
+- The sandbox step says his folders open to the agents in the background, how far, and that he can carry on
+- His profile's grant goes on several folders at once, skips what no agent works in, and a fresh deny walks nothing
+- A retried bulk card keeps its earlier results until the retry starts; usage counts each session once; the story page is gone
+
 ## 0.5.0.54 - 2026-12-21
 
 - The install takes seconds and shows what it does: his profile's grant goes behind, and the bar moves with the wall

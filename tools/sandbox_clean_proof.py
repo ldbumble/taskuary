@@ -41,6 +41,22 @@ def main():
     start = lambda: spawn.agent([sys.executable, '-I', str(script), json.dumps(a)], task='t1', stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
     if sandbox.platform() == 'win':
         from taskuary import sandbox_win as sw
+        # HIS FRESH INSTALL, 2026-12-21 (0.5.0.56): Sign in opened its pane through the installed Taskuary.exe as the agents' user while his
+        # profile's grant was still going behind - "starting as the agents' user: Access is denied". The same start, here, with that grant
+        # held back until it has run: the app is Taskuary.exe in his profile, as it is for him (sys.executable IS it in the packaged app).
+        exe = Path(os.environ['LOCALAPPDATA']) / 'Programs' / 'Taskuary' / 'Taskuary.exe'
+        if not exe.exists(): fail(f'no installed {exe}')
+        held, real_grant = threading.Event(), sw.grant_home
+        sw.grant_home = lambda *a: (held.wait(300), real_grant(*a))
+        real_exe, sys.executable = sys.executable, str(exe)
+        try:
+            p = spawn.agent([str(exe), '-m', 'taskuary.cli', '--version'], task='t1', stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+            out, err = p.communicate(timeout=120)
+            if 'taskuary' not in (out + err).lower(): fail(f'Taskuary.exe as the agents\' user before his profile is open said: {out!r} {err[-1500:]!r}')
+            ok("the installed Taskuary.exe starts as the agents' user before his profile's grant has run")
+        except Exception as e: fail(f"starting the installed Taskuary.exe as the agents' user before his profile's grant: {e}")
+        finally: sys.executable = real_exe; held.set(); sw.grant_home = real_grant
+        while sw._BUILD.locked(): time.sleep(0.5)                              # ...the grant it set going, done
         done, t = threading.Event(), time.monotonic()
         if not sw.build(then=done.set): fail('the background wall did not start')
         time.sleep(0.2)

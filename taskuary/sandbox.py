@@ -75,10 +75,12 @@ def back() -> list:
 def runtimes() -> list:
     """The folders of his profile that Node and his AI CLIs run from, read+execute for the agents (a client's live app on 0.5.0.18: Node and
     Codex in a per-user install folder the agents' user could not open - "'"node"' is not recognized" on every start, where the same Node ran
-    for him). Outside his profile they are Windows' own to share; a denied place is never one of them."""
-    from . import agents, pathcache
+    for him). Outside his profile they are Windows' own to share; a denied place is never one of them. TASKUARY'S OWN TOO (his fresh install,
+    2026-12-21: Sign in opens a live pane through Taskuary.exe as the agents' user, and Taskuary installs under his profile - "starting as the
+    agents' user: Access is denied" until his profile's grant, behind, reached it): the interpreter that runs us, and every AI CLI it installs."""
+    from . import agents, cliinstall, pathcache
     h, no = Path.home(), denied()
-    found = [agents.node_exe()] + [pathcache.which(c) for c in ('codex', 'claude')]
+    found = [agents.node_exe(), sys.executable, getattr(sys, '_base_executable', '')] + [pathcache.which(c) for c in dict.fromkeys(cliinstall.BINARY.values())]
     dirs = {os.path.dirname(os.path.realpath(f)) for f in found if f}
     return sorted(d for d in dirs if _under(d, h) and not any(_under(d, x) for x in no))
 

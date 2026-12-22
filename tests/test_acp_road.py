@@ -1598,8 +1598,26 @@ def test_the_wall_opens_the_folders_node_and_his_clis_run_from_in_his_profile(tm
     monkeypatch.setattr(sandbox, 'denied', lambda: [str(home / '.taskuary')])
     monkeypatch.setattr(agents, 'node_exe', lambda near='': str(nodedir / 'node.exe'))
     monkeypatch.setattr(agents.pathcache, 'which', lambda c, *a, **k: {'codex': str(nodedir / 'codex.cmd'), 'claude': str(tmp_path / 'elsewhere' / 'claude.exe')}.get(c))
+    monkeypatch.setattr(sandbox.sys, 'executable', str(tmp_path / 'elsewhere' / 'python.exe')); monkeypatch.setattr(sandbox.sys, '_base_executable', '', raising=False)
     assert sandbox.runtimes() == [os.path.realpath(str(nodedir))]
     assert (os.path.realpath(str(nodedir)), False) in sandbox.back()
+
+
+def test_the_wall_opens_taskuarys_own_folder_and_every_cli_it_installs_before_anything_waits(tmp_path, monkeypatch):
+    """His fresh install, 2026-12-21, on 0.5.0.56: "claude could not be opened in a live pane - starting as the agents' user: Access is
+    denied." Sign in opens its pane through Taskuary.exe as the agents' user, and Taskuary installs under his profile - whose grant goes on
+    behind. Taskuary's own folder and every AI CLI's are what comes back at once (back(), what a start waits for), never his profile's grant."""
+    from taskuary import sandbox, sandbox_win as sw
+    home = tmp_path / 'alex'; app = home / 'AppData' / 'Local' / 'Programs' / 'Taskuary'; gem = home / 'AppData' / 'Roaming' / 'npm'
+    for d in (app, gem): d.mkdir(parents=True)
+    monkeypatch.setattr(sandbox.Path, 'home', lambda: home); monkeypatch.setattr(sw.Path, 'home', lambda: home)
+    monkeypatch.setattr(sandbox, 'denied', lambda: [str(home / '.taskuary')])
+    monkeypatch.setattr(agents, 'node_exe', lambda near='': '')
+    monkeypatch.setattr(sandbox.sys, 'executable', str(app / 'Taskuary.exe')); monkeypatch.setattr(sandbox.sys, '_base_executable', '', raising=False)
+    monkeypatch.setattr(agents.pathcache, 'which', lambda c, *a, **k: str(gem / 'gemini.cmd') if c == 'gemini' else None)
+    assert sandbox.runtimes() == sorted([os.path.realpath(str(app)), os.path.realpath(str(gem))])
+    home_n = os.path.normcase(str(home))
+    assert all(os.path.normcase(p) != home_n for p, *_ in sw.places(sandbox.policy())[1:]), 'his profile is the first place only'
 
 
 def test_a_start_ahead_waits_for_the_wall_going_on_his_folders():

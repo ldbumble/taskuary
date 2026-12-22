@@ -93,6 +93,8 @@ class Yolo(unittest.TestCase):
         self.assertFalse(yolo.goes(self.s, card('robinhood_order')))
         self.assertFalse(yolo.goes(self.s, card('mcp', tool='send')))
         self.assertTrue(yolo.goes(self.s, card('mssql', query='UPDATE t SET a=1 WHERE id=2')))
+        # ...a change to one of his skills is his own files, nobody reached: pressed for him (the owner, 2026-12-22: ten presses on one such task, four of them skills)
+        self.assertTrue(yolo.goes(self.s, {'Kind': 'action', 'Status': 'pending', 'TaskId': self.tid, 'DraftText': json.dumps({'action': 'change_skill', 'adds_skill': {'slug': 'portal-release'}})}))
         self.assertFalse(yolo.goes(self.s, {'Kind': 'action', 'Status': 'pending', 'DraftText': json.dumps({'action': 'questions'})}))
         self.assertFalse(yolo.goes(self.s, {'Kind': 'reply', 'Status': 'pending', 'DraftText': 'Dear Erin'}))
 

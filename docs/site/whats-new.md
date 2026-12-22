@@ -2,6 +2,12 @@
 
 What each release changed, newest first. Ask the Assistant "what changed in the last update?" and it reads this page.
 
+## 0.5.0.59 - 2026-12-22
+
+- New opens its task with no flash between: his line stands until the task draws
+- Race fixes: a requeued start is left to the next drain, a closed task's stop re-checks between runs, a bulk card's Stop pairs the latest counts, a release of a held reply only yields to a newer draft
+- An Advisor idea taken up opens its task on the whole idea its card showed: its line, the suggestion and why
+
 ## 0.5.0.58 - 2026-12-21
 
 - Bulk card, queue and held-reply race fixes; the setup chip re-reads while the wall is going; Back always says Back

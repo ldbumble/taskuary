@@ -2,6 +2,11 @@
 
 What each release changed, newest first. Ask the Assistant "what changed in the last update?" and it reads this page.
 
+## 0.5.0.60 - 2026-12-22
+
+- Run without asking holds only what is actually dangerous or not what he wanted; the second look is told the task's own folders
+- An Advisor idea is drawn as the task it becomes: one card before and after his Send, and its rail row goes to Tasks at the press
+
 ## 0.5.0.59 - 2026-12-22
 
 - New opens its task with no flash between: his line stands until the task draws

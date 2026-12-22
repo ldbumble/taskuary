@@ -147,10 +147,9 @@ CHIPS ={'review': ('send_close', 'approve', 'close', 'defer', 'watch', 'not_ours
          'asked': ('reply', 'mine', 'regular_agent', 'defer', 'watch', 'not_ours', 'next'),
          # a to-do with a task behind it (a promise you made in a chat) is closed here too - Next only read it (2026-10-15)
          'todo': ('reply', 'close', 'mine', 'regular_agent', 'defer', 'watch', 'not_ours', 'next'),
-         # an fyi can become WORK too: "make this job stop emailing me" arrived as a notification (2026-09-24) - and that is its ONE move,
-         # everywhere (the owner, 2026-11-25): Send to agent, which puts it on the box; Make it a task and Not for me went, a phish's too
-         # ...and Reply, where a person wrote it (the owner, 2026-11-27, option A): HIS OWN box on the FYI - no agent, no task (server.open_reply's `own`)
-         'fyi': ('reply', 'regular_agent', 'next'),
+         # an fyi can become WORK too: "make this job stop emailing me" arrived as a notification (2026-09-24). EVERY one has Reply - HIS OWN box
+         # on it, no agent, no task (own_box) - Make it a task and Send to agent (the owner, 2026-12-22: "make a task and reply on every single fyi")
+         'fyi': ('reply', 'mine', 'regular_agent', 'next'),
          # the handful carries its own "All read, next" button (2026-09-14) and nothing else
          'fyis': (),
          # a connection that stopped answering: ask it again, here - Next was its only word, a dead end (2026-09-23)
@@ -843,11 +842,20 @@ def _quiet_watch(store, item) -> bool:
     return rulebook.quiet_watch(store, item)
 
 
+def own_box(item: dict | None) -> bool:
+    """Does Reply on this item open HIS OWN box (server.open_reply's `own`): every FYI with a sender behind it, a machine's or a suspicious one
+    too - the words and the Send are his, so nothing is written for him. The phone has no box: its Reply asks an agent, by cannot's rules."""
+    from .wrapup import no_one_behind
+    it = item or {}
+    return it.get('kind') == 'fyi' and bool(it.get('mid')) and not it.get('tid') and routes() and not no_one_behind(it.get('channel'))
+
+
 def cannot(item: dict | None, verb: str, store=None) -> str:
     """Why this card cannot carry that verb - '' when it can. Always phrased "nothing to <verb>",
     because the honest line is the only line: no receipt goes out in front of it."""
     if not item: return ''
     what = f"{item.get('ref') or item.get('title') or 'this one'}"
+    if verb == 'reply' and own_box(item): return ''
     # an idea triage already opened a task for IS that task - Make a task on it made nothing new (the owner, 2026-10-01:
     # "no Make a task on an item that already is a task"); a closed one is history, and new work may be a task again
     if verb == 'mine' and item.get('kind') == 'idea' and _live_task(store, item): return f"{what} is already a task on your list."
@@ -1150,7 +1158,7 @@ BUTTON_OF = {'not_ours_sender': 'not_ours', 'not_ours_remember': 'not_ours', 'bl
 OP_BUTTON = {'message.file': 'not_ours', 'message.archive': 'not_ours', 'preference.exclude_sender': 'not_ours',
              'preference.sender_rule': 'not_ours'}
 BUTTONED = frozenset({'not_ours', 'mine', 'regular_agent'})
-# HIS WORDS DO WHAT NO BUTTON SHOWS (the owner, 2026-11-25): an FYI draws one move, Send to agent, but "not ours", "make this a task" or
+# HIS WORDS DO WHAT NO BUTTON SHOWS (the owner, 2026-11-25): an FYI draws no Not for me, but "not ours" or
 # "block this sender" typed over a mail with no task behind it is still the ask - a put-down pressed, anything else its card for his
 # press, whatever the row draws. A task's row is the task page's, whose moves are its own (row_buttons), and a report never had them (CHIPS)
 WORDS_DO = frozenset({'not_ours', 'mine'})
@@ -4475,8 +4483,9 @@ def card_for(item: dict) -> dict:
                                        'unsub',
                                        # ...and what triage read the words as trying to make an AI do, beside the mail's own subject (B3)
                                        'danger', 'danger_aim', 'subject',
-                                       # ...and whether anybody reads a reply to it: an FYI's own Reply stands only then (wrapup.reads_reply_row)
-                                       'replies',
+                                       # ...and whether anybody reads a reply to it: a message card's Reply stands only then (wrapup.reads_reply_row);
+                                       # ...and whether anybody sent it at all: an FYI's Reply, his own box, stands on every one of those (own_box)
+                                       'replies', 'own_reply',
                                        'presentation_revision', 'order_band', 'processing_id', 'member_ids', 'members', 'aliases', 'unread', 'deferred', 'watching', 'actionable', 'paused', 'closed',
                                        # ...and an FYI row speaking for its email thread: the mails it opens on (processing_unread.fold_fyi_threads)
                                        'brief_today', 'thread', 'thread_n', 'thread_items',

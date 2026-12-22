@@ -289,7 +289,7 @@ def from_feed(store, rows: list, *, canonical=False) -> list:
     out, agents, reviews, threads = [], set(), set(), {}
     speaks, more = thread_speaker(rows), {}
     from .ingest import own_addresses
-    from .wrapup import reads_reply_row
+    from .wrapup import no_one_behind, reads_reply_row
     own = own_addresses(store)
     for r in rows:
         if not canonical and _feed_skip(r): continue
@@ -320,7 +320,9 @@ def from_feed(store, rows: list, *, canonical=False) -> list:
                     # ...and whom it is aimed at, the owner or the agent: a scam on the owner is said as one (the owner, 2026-10-30)
                     danger_aim=(r.get('DangerAim') or 'agent') if r.get('Danger') else None,
                     # ...and whether anybody reads a reply to it: a card's own Reply stands only then (wrapup.reads_reply_row, the owner 2026-11-10)
-                    replies=reads_reply_row(store, r, own))
+                    replies=reads_reply_row(store, r, own),
+                    # ...and whether anybody SENT it, a machine too: an FYI's Reply is his own box (concierge.own_box)
+                    own_reply=not no_one_behind(r.get('Channel')))
         subj = says(r)
         if r.get('MsgStatus') == 'triaging':
             # A RANKED ARRIVAL WAITING ITS TURN IS NOT BEING TRIAGED (the owner, 2026-09-28: "they should be ranked

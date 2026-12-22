@@ -117,8 +117,8 @@ class FyiLeadsWithGotItTests(PhoneCase):
         self.assertIn('Got it', btns); self.assertNotIn('Next', btns); self.assertNotIn('Send to agent', btns)
         self.assertNotIn('Got it', self.ph.tap('Got it')[-1][1])            # passed: the walk moved on
 
-    def test_an_fyi_offers_no_make_it_a_task_and_no_not_for_me(self):
-        """The owner, 2026-11-25: an FYI's one move - Make it a task and Not for me went, on the phone as on the desk."""
+    def test_an_fyi_handful_offers_no_make_it_a_task_and_no_not_for_me(self):
+        """The owner, 2026-11-25: read, not picked - a handful's one choice on the phone is the way on."""
         btns = self.ph.walk()[-1][1]
         self.assertNotIn('Make it a task', btns); self.assertNotIn('Not for me', btns)
 

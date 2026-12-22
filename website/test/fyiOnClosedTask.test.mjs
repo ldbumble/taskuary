@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { cardFor, showsTask } from "../src/funnelPile.js";
 import { arrivalHand, arrivalMoves, ownReplies } from "../src/itemHand.js";
 
-const kept = { key: "filed:59", kind: "fyi", lane: "fyi", mid: 59, kept_on: 37, filed: true, replies: true, who: "Erin Blake",
+const kept = { key: "filed:59", kind: "fyi", lane: "fyi", mid: 59, kept_on: 37, filed: true, replies: true, own_reply: true, who: "Erin Blake",
   title: "Erin Blake wrote on Send Erin the August statement (closed): Thanks, got it" };
 const other = { key: "msg:60", kind: "fyi", lane: "fyi", mid: 60, who: "Marcus Reed", title: "FW: Quarterly newsletter", replies: false };
 
@@ -17,7 +17,7 @@ test("opened from the rail it is the FYI view, never the closed task's agent scr
   assert.equal(showsTask({ ...kept, tid: 37 }, cardFor(kept)), true, "the task's id is what drew the agent screen");
 });
 
-test("it offers Reply beside Send to agent, as every FYI a person wrote does", () => {
+test("it offers Reply beside Send to agent, as every FYI does", () => {
   assert.deepEqual(arrivalMoves(kept), ["regular_agent"]);
   assert.equal(ownReplies(kept), true);
 });

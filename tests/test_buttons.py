@@ -260,6 +260,20 @@ class AVerbOnlyWhereItBelongs(unittest.TestCase):
         items = {i.get('mid'): i for i in funnel.build(s)['items']}
         _, _, batch = concierge._fyi_card({}, [items[p], items[n], items[wa]], {})
         self.assertEqual([i.get('replies') for i in batch['items']], [True, False, True])
+        self.assertEqual([i.get('own_reply') for i in batch['items']], [True] * 3)      # ...his own box is on each (the owner, 2026-12-22)
+
+    def test_every_fyi_has_reply_and_make_it_a_task(self):
+        """The owner, 2026-12-22: "still don't see make a task and reply on every single fyi": a person's, a machine's, a suspicious one and a
+        chat's alike, alone and in a handful. The phone, which has no box of his, keeps no reply to a machine."""
+        s = MemoryStore()
+        rows = [_mail(s, 'person', who='erin@northwind.example'), _mail(s, 'automated', who='builds@codehost.example'), _mail(s, 'automated', who='alerts@vendor.example')]
+        its = [{'kind': 'fyi', 'key': f'msg:{m}', 'mid': m, 'title': 'News', 'channel': 'email'} for m in rows]
+        its[2]['danger'] = 'Wants Alex to sign in on a look-alike page.'
+        for it in its:
+            self.assertEqual([c['verb'] for c in concierge.chips_for(s, it)], ['reply', 'mine', 'regular_agent', 'next'], it)
+        with concierge.delivering('phone'):
+            self.assertNotIn('reply', [c['verb'] for c in concierge.chips_for(s, its[1])])
+        self.assertFalse(concierge.own_box(its[0] | {'channel': 'assistant'}), 'nobody sent it')
 
     def test_an_idea_verb_never_on_an_fyi_batch(self):
         """The owner, 2026-11-10, over an FYI batch whose bar read "No more ideas like this": an idea's own put-down belongs to an idea."""

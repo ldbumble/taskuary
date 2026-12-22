@@ -735,7 +735,7 @@ def filed_news(store, now, *, include_read=False, keys=None, days=14, through=No
     from . import funnel
     from .ingest import filed_is_news, own_addresses
     from .store import OWN_CHANNELS
-    from .wrapup import reads_reply_row
+    from .wrapup import no_one_behind, reads_reply_row
     # app start stamps it (processing_startup.initialize): a read writes nothing, and a home not started yet raises nothing older than now
     since = store.get_setting(FILED_SINCE) or now.strftime('%Y-%m-%d %H:%M:%S')
     floor = max(str(since), (now - timedelta(days=days)).strftime('%Y-%m-%d %H:%M:%S'))
@@ -781,7 +781,7 @@ def filed_news(store, now, *, include_read=False, keys=None, days=14, through=No
                             category='info', preview=r.get('BodyText') or '', why='kept on its task - nothing new to do on it, which stays closed',
                             email=r.get('FromEmail') or '', cid=r.get('ConversationId'), subject=funnel._short(r.get('Subject') or '', 140),
                             danger=funnel._short(r.get('Danger') or '', 200) or None, danger_aim=(r.get('DangerAim') or 'agent') if r.get('Danger') else None,
-                            replies=reads_reply_row(store, r, own), kept_on=tid,
+                            replies=reads_reply_row(store, r, own), own_reply=not no_one_behind(r.get('Channel')), kept_on=tid,
                             kept_title=funnel._short(r.get('TaskTitle') or funnel.task_ref(tid), 140))
         unread = bool(fresh) and not deferred
         card.update(filed=True, unread=unread, deferred=deferred, more=max(0, len(fresh) - 1), aliases=[],

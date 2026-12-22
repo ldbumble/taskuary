@@ -3096,13 +3096,18 @@ def notes_for(store, msg: dict, cap: int = NOTE_CAP, budget: int = NOTE_BUDGET) 
                           subject=msg.get('subject') or '', source=msg.get('source_name') or '')[0]
 
 
-def task_from_message(store, mid: int, actor: str = 'owner', kind: str = 'coding', assignee: str = None) -> int:
+def kept_closed(store, m: dict) -> bool:
+    "Is this a line filed onto a task that is closed - an FYI of its own on the rail (processing_unread.filed_news)?"
+    return m.get('Status') == 'filed' and bool(m.get('TaskId')) and (store.get_task(m['TaskId']) or {}).get('Status') in ('done', 'dropped')
+
+
+def task_from_message(store, mid: int, actor: str = 'owner', kind: str = 'coding', assignee: str = None, anew: bool = False) -> int:
     """Promote a filed/ignored/report message into a real task: to hand to an agent, or - with
     `assignee` - to keep on your own list, because plenty of work is real work no agent can do
-    (go into some web app and click the thing). Already-routed messages keep the task they are on."""
+    (go into some web app and click the thing). Already-routed messages keep the task they are on, save `anew`."""
     m = store.get_message(mid)
     if not m: raise ValueError(f'no message {mid}')
-    if m.get('TaskId'):
+    if m.get('TaskId') and not anew:
         # "Already-routed messages keep the task they are on" - but the assistant's "put it on my
         # list" arrives here too, and on a task that already exists that made it a no-op: the kind
         # stayed whatever triage said and nothing was taught. Promoting an existing task IS the

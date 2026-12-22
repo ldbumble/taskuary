@@ -79,8 +79,8 @@ class IgnoreScopeInstructionTests(unittest.TestCase):
         said = concierge.fallback(item, opening=True)
         self.assertIn('an automated success-file notification', said)
         self.assertNotIn('fyi - triage: fyi', said)              # the verdict word is not said twice
-        self.assertIn('Send to agent', said)                       # an FYI's one move (the owner, 2026-11-25)
-        self.assertNotIn('Make it a task', said); self.assertNotIn('Not for me', said)
+        for w in ('Reply', 'Make it a task', 'Send to agent'): self.assertIn(w, said)   # every FYI's moves (the owner, 2026-12-22)
+        self.assertNotIn('Not for me', said)
 
     def test_a_reason_that_never_names_the_verdict_is_passed_through_whole(self):
         from taskuary import concierge

@@ -21,7 +21,7 @@ from . import mailfiles
 from .mailfiles import att_row as _att_row, att_type as _att_type, attachment_path as _attachment_path, served_type
 from . import store as store_mod
 from .store import SQLiteStore, by_sentence, is_goal, request_reads, task_ref
-from .ingest import ingest_message, split_message, task_from_message
+from .ingest import ingest_message, kept_closed, split_message, task_from_message
 from .reports import (PLANNED, REGISTRY, note_app_up, pair, ran as system_ran, render_report, resolve_cfg, run_due_reports, run_one)
 from . import agents as hub_agents
 from . import workstreams as hub_ws
@@ -5024,11 +5024,13 @@ def open_reply(mid: int, body: OpenReplyBody = None):
     # ...nor did a person send a machine's notice (the owner, 2026-11-10: "reply by itself makes no sense on github")
     from .categories import automated
     from . import concierge, general
+    # ...but HIS OWN BOX on an FYI is his to send whoever wrote it (concierge.own_box) - and on one kept on a closed task it is a letter, never that
+    # task opened again
+    body = body or OpenReplyBody()
+    if body.write and body.own: return _own_reply(m, body.text)
     if automated(m): raise HTTPException(422, concierge.cannot({'mid': mid, 'title': m.get('Subject') or 'this message'}, 'reply', store))
     # THE OWNER'S OWN MAIL A PROMISE WAS MADE IN is answered on the promise's task (store.promised_in)
     promise = store.promise_task(mid) if (m.get('Status') == 'context' or m.get('Direction') == 'out') else None
-    body = body or OpenReplyBody()
-    if body.write and body.own and not (promise or m.get('TaskId')): return _own_reply(m, body.text)
     if not body.write: return _ask_reply(m, mid, promise, body)
     with store.one_write():
         tid = promise['TaskId'] if promise else m.get('TaskId') or task_from_message(store, mid, ACTOR, 'general')
@@ -5065,7 +5067,9 @@ def _own_reply(m: dict, text: str | None) -> dict:
     from . import verdicts
     env = outbound.reply_envelope(store, m) or {}
     # ...a chat line with no address is answered on its conversation: its To is the person who wrote it, never a blank
-    shown = {'to': env.get('to') or [x for x in (m.get('FromEmail') or m.get('FromName'),) if x], 'cc': env.get('cc') or [], 'subject': outbound.re_subject(m.get('Subject') or ''), 'taskId': None}
+    from .categories import automated
+    shown = {'to': env.get('to') or [x for x in (m.get('FromEmail') or m.get('FromName'),) if x], 'cc': env.get('cc') or [], 'subject': outbound.re_subject(m.get('Subject') or ''), 'taskId': None,
+             **({'note': 'An automated sender wrote this - your reply may not be read.'} if automated(m) else {})}
     if not (text := str(text or '').strip()): return shown
     rid = store.add_review({'MessageId': m['MessageId'], 'Kind': 'draft', 'Status': 'pending', 'Reason': 'your own reply'})
     if env: store.set_review_envelope(rid, env)
@@ -5700,7 +5704,8 @@ def mine_message(mid: int, body: MineBody = None, background: BackgroundTasks = 
     # A message that ALREADY has a task short-circuits task_from_message, so "this one is mine"
     # on anything triage had already opened changed nothing and taught nothing - it claimed the
     # task and left the kind exactly as the verdict it was overturning (the audit, 2026-09-11).
-    tid = m.get('TaskId') or task_from_message(store, mid, ACTOR, want, ACTOR)
+    # ...and an FYI kept on a CLOSED task is a task of its own: claiming the closed one said "on your list" with nothing on it (2026-12-22)
+    tid = task_from_message(store, mid, ACTOR, want, ACTOR, anew=kept_closed(store, m))
     _reclassify(tid, want, background)
     from . import selfclose
     selfclose.claim(store, tid, ACTOR)

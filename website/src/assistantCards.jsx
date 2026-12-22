@@ -1347,7 +1347,8 @@ function OwnReply({ card }) {
   return <ReviewCard id={rid || ""} kind="reply" state={went ? "done" : "waiting"} label="Your reply" failed={err}
     fields={[{ key: "to", type: "read", label: "To", value: box.to.join(", ") }, ...(box.cc.length ? [{ key: "cc", type: "read", label: "Cc", value: box.cc.join(", ") }] : []),
       { key: "subject", type: "read", label: "Subject", value: box.subject },
-      { key: "draft", type: "text", box: true, label: "Your reply", value: text, editable: !went && !busy, onChange: setText }]}
+      ...(box.note ? [{ key: "note", type: "read", label: "Note", value: box.note }] : []),
+      { key: "draft", type: "text", box: true, label: "Your reply", placeholder: "Write your reply", value: text, editable: !went && !busy, onChange: setText }]}
     press={[{ id: "own-send", label: btn("approve", busy ? "busy" : undefined), tone: "p", disabled: busy || !text.trim(), run: send }]}
     after={went ? { mark: "sent", label: `✓ ${btn("approve", "done")}`, line: `to ${box.to.join(", ")}` } : null} />;
 }
@@ -1355,11 +1356,13 @@ function OwnReply({ card }) {
 // how many fyi a card can show whole before every line folds to one (FyisCard)
 const FOLD_AT = 6;
 
-export function FyisCard({ card, onDone, onTimeline, onAgent, table = null, movedTo = {}, onOpenRef = null }) {
+export function FyisCard({ card, onDone, onTimeline, onAgent, onMake, table = null, movedTo = {}, onOpenRef = null }) {
   const noAi = cannotStart(useCapabilities());                 // no AI: Send to agent greyed, saying why (trust audit F3)
   const [open, setOpen] = useState(null);
   // ...off the table (a card in the chat, no box of its own to take a chip) Send to agent opens the agent box under that line (RunForm.AgentAsk)
   const [asking, setAsking] = useState(null);
+  const [making, setMaking] = useState(null), [notMade, setNotMade] = useState({});
+  const make = async (i) => { setMaking(i.key); setNotMade({}); try { await onMake?.(i); } catch (e) { setNotMade({ [i.key]: failOf(e) }); } setMaking(null); };
   const items = (card.items || []).map((i) => (movedTo[i.key] && !i.tid ? { ...i, tid: movedTo[i.key].tid } : i));
   // A batch of four is read whole: every line carries its gist and its two doors, and you never
   // open anything. A batch of ten drawn the same way is a card you scroll past, with twenty doors
@@ -1373,8 +1376,11 @@ export function FyisCard({ card, onDone, onTimeline, onAgent, table = null, move
             <div className="tq-card-actions tq-fyi-acts">
               {ownReplies(i, movedTo[i.key]) && <Button size="small" variant="outlined" onClick={() => openOwnReply(i.key)} title={btnHint("reply", "own")} sx={quiet}
                 data-tq-own-reply={i.key}>{btn("reply")}</Button>}
+              {arrivalMoves(i).length > 0 && <Button size="small" variant="outlined" disabled={!!making} onClick={() => make(i)} title={btnHint("mine")} sx={quiet}
+                data-tq-make-task={i.key}>{btn("mine")}</Button>}
               {arrivalMoves(i).map((v) => <Button key={v} size="small" variant="outlined" disabled={!!noAi} onClick={() => ask(i)} title={noAi || btnHint(v)} sx={quiet}>{btn(v)}</Button>)}
             </div>
+          <CardErr err={notMade[i.key]} />
           {asking === i.key && (
             <AgentAsk key={i.key} what="It gets the message and its attachments."
               onClose={() => setAsking(null)} onStart={async (o) => { await onAgent?.(i, o); setAsking(null); }} />

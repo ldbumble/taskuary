@@ -231,7 +231,7 @@ class MakeATaskTests(unittest.TestCase):
         live = s.create_task({'Title': 'Payroll notice', 'Kind': 'task', 'Status': 'open'}, 'o')
         fyi = {'key': 'msg:9', 'kind': 'fyi', 'mid': 9, 'tid': live, 'ref': f'TQ-{live:04d}', 'title': 'Payroll notice', 'who': 'Erin Blake'}
         self.assertNotIn(buttons.label('mine'), concierge.fallback(fyi, True))
-        self.assertNotIn(buttons.label('mine'), concierge.fallback({**fyi, 'tid': None}, True))   # nor on any FYI: its one move (2026-11-25)
+        self.assertIn('mine', on({**fyi, 'tid': None}))     # ...and on every FYI that is no task yet (the owner, 2026-12-22)
 
     def test_the_mine_door_on_a_message_with_a_task_returns_that_task_and_makes_no_second(self):
         from unittest import mock

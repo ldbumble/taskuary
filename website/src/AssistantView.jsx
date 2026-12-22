@@ -106,7 +106,7 @@ import { refreshToday, useCalendarToday } from "./calendarToday.js";
 import { onFirstRun, readFirstRun } from "./firstRunState.js";
 import FeedView from "./FeedView.jsx";
 import { MORE_PX, SECTION_WORDS, backAt, dueWord, holdsNew, levelOf, linkLets, madeRow, moveGoes, moveQueue, nextBack, placed, pressOnto, pulledRow, readRow, rowOfTask, showsTask, withWalk } from "./funnelPile.js";
-import { STAYS, dropHeld, ghostsOf, keepHeld, movedEntry } from "./movedFyi.js";
+import { dropHeld, keepHeld, movedEntry } from "./movedFyi.js";
 import { isImportant, urgentMark } from "./priority.js";
 import { age, ago, band, bandUntil, plural } from "./timeWords.js";
 const GeneralWorkspace = lazyView(loadGeneral);
@@ -383,12 +383,9 @@ function Pile({ pile, current, onPull, error, onRetry, onSection, onCurrent, onM
     frame = requestAnimationFrame(addBatch);
     return () => cancelAnimationFrame(frame);
   }, [displayRevision(pile)]);                                     // eslint-disable-line react-hooks/exhaustive-deps
-  // SHOULD BE A TASK KEEPS THE FYI WHERE IT WAS (movedFyi.js): its row stays in FYI, wearing where it went (a report's moves to Tasks), and the
-  // task's own row under Tasks is its twin - the kept row speaks for the table (its ring, its batch), the twin is a plain row of Tasks
-  const ghosts = ghostsOf(moved), movedKeys = new Set(ghosts.map((g) => g.key));
-  const twin = (i) => !i.moved && movedKeys.has(i.key);
-  const stillFyi = new Set(items.filter((i) => movedKeys.has(i.key) && STAYS.has(levelOf(i))).map((i) => i.key));
-  const visibleItems = items.slice(0, revealed).map((i) => (stillFyi.has(i.key) ? ghosts.find((g) => g.key === i.key) : i));
+  // AN FYI MADE A TASK (movedFyi.js) is a plain row of Tasks: no longer one of the batch it was pressed in, nor put back beside it
+  const movedKeys = new Set(Object.keys(moved || {}));
+  const visibleItems = items.slice(0, revealed);
   // WHAT IS ON THE TABLE STAYS WHERE IT IS. The current item used to be lifted out of the pile and
   // redrawn at the top of one flat stack. The rail is grouped by category now, so hoisting would
   // tear a row out of its band on every Next - and an fyi BATCH would tear out ten. Nothing is
@@ -412,9 +409,9 @@ function Pile({ pile, current, onPull, error, onRetry, onSection, onCurrent, onM
   // the card on the table lends the row its words; WHERE the row sits is the rail's (placed) - its older lane drew a
   // working agent under Your task until the next chat read refreshed it (the owner, 2026-09-28). A row from outside the pile takes
   // its place in the order (inOrder), never the top of its section.
-  const drawn = inOrder(drawOrder(visibleItems).map((i) => (i.key === curKey && !i.moved ? { ...placed(i, current), key: i.key } : i)),
-    [...(curKey && !known ? [pulledRow(current)].filter(Boolean) : []), ...onTable, ...ghosts.filter((g) => !stillFyi.has(g.key))]);
-  const ringed = (i) => i.key === curKey && !twin(i), batched = (i) => batchKeys.has(i.key) && !twin(i);
+  const drawn = inOrder(drawOrder(visibleItems).map((i) => (i.key === curKey ? { ...placed(i, current), key: i.key } : i)),
+    [...(curKey && !known ? [pulledRow(current)].filter(Boolean) : []), ...onTable]);
+  const ringed = (i) => i.key === curKey, batched = (i) => batchKeys.has(i.key) && !movedKeys.has(i.key);
   const prev = useRef(null);
   const [landing, setLanding] = useState(new Set());
   // ...and only into a rail that had rows: after an empty one (a read that failed, a first sync) every row would fall at once, the
@@ -490,11 +487,11 @@ function Pile({ pile, current, onPull, error, onRetry, onSection, onCurrent, onM
   // ...and the row on the table stays in the band it was clicked in (2026-10-19 UI walk): a For later row clicked was taken up by the
   // server (no longer put down) and jumped to Tasks under the pointer. It moves when the owner moves on, never while they look.
   const lastLevel = useRef({}), pin = useRef(null);
-  const tableRow = current ? drawn.find((i) => !i.moved && atTable(i)) : null;
+  const tableRow = current ? drawn.find((i) => atTable(i)) : null;
   // ...and until they press a move on it: the row then goes where that move put it (funnelPile.pinOf)
-  pin.current = pinOf(pin.current, tableRow && !movedKeys.has(tableRow.key) ? tableRow : null, lastLevel.current, presses);
+  pin.current = pinOf(pin.current, tableRow, lastLevel.current, presses);
   const bands = bandsOf(drawn.map((i) => (i.surfaced && atTable(i) ? { ...i, surfaced: false } : i)), pin.current);
-  lastLevel.current = Object.fromEntries(bands.flatMap((b) => b.items.filter((i) => !i.moved).map((i) => [i.key, b.level])));
+  lastLevel.current = Object.fromEntries(bands.flatMap((b) => b.items.map((i) => [i.key, b.level])));
   // the FYI band is costed whole: its "N more fyi" stays while any of it is not here (fillCaps reads `total`)
   if (tail) for (const b of bands) if (b.level === "fyi") b.total = b.items.length + tail;
   // how close to empty, once that is worth saying (the owner asked for it at "halfway down the
@@ -787,7 +784,7 @@ function Pile({ pile, current, onPull, error, onRetry, onSection, onCurrent, onM
                 // URGENT IS A QUIET SHADE ON THE ROW, IN ITS PLACE (the owner, 2026-10-22: "remove the urgent section and just add quiet
                 // shading around it") - no heading of its own, no icon, no word; Next walks it in its place
                 const goal = String(i.kind || "").startsWith("goal");
-                const taskRow = i.tid && !goal && !i.moved && i.lane !== "fyi" && !["meeting", "idea", "report"].includes(i.kind);
+                const taskRow = i.tid && !goal && i.lane !== "fyi" && !["meeting", "idea", "report"].includes(i.kind);
                 const activity = isCur && taskRow && !inBatch ? currentActivity(i.tid) : null;
                 const title = (taskRow && (activity?.goal?.trim() || i.task_goal)) || i.title;
                 const why = rowWhy(i);
@@ -802,7 +799,7 @@ function Pile({ pile, current, onPull, error, onRetry, onSection, onCurrent, onM
                 // ...and IMPORTANT a quieter mark of its own, in its place too - never a move (the owner, 2026-10-25: "show it as a mark
                 // in its row's place"); urgent outranks it, so an urgent row wears urgent's shade alone
                 const imp = isImportant(i, hot);
-                const cls = ["tq-pile-row", falls(i.key) ? "landing entering" : entering.has(i.key) ? "entering" : "", i.settling ? "settling" : "", i.moved ? "moved" : "", urgentDot ? "urgent" : imp ? "important" : "",
+                const cls = ["tq-pile-row", falls(i.key) ? "landing entering" : entering.has(i.key) ? "entering" : "", i.settling ? "settling" : "", urgentDot ? "urgent" : imp ? "important" : "",
                   isCur ? "current" : inBatch ? "inbatch" : i.key === nextKey ? "next" : ""].filter(Boolean).join(" ");
                 // NO PILLS ON A ROW (the owner, 2026-09-28: "nothing else has pill"): a row's state is its mark and word, the same
                 // for every lane - "ready to send" and "agent waiting on you" included
@@ -843,7 +840,7 @@ function Pile({ pile, current, onPull, error, onRetry, onSection, onCurrent, onM
                     {/* the row already on the table SHOWS it - on a phone that means closing the drawer over it. Any other row is pulled
                         QUIETLY, as a search hit is: a 'Show me "..."' bubble per click was free text saying what the click did (2026-10-22) */}
                     <div className="card" role="option" aria-selected={isCur}
-                      tabIndex={i.key === tabKey && !twin(i) ? 0 : -1} onFocus={() => setKbdKey(i.key)}
+                      tabIndex={i.key === tabKey ? 0 : -1} onFocus={() => setKbdKey(i.key)}
                       onClick={(e) => {
                         if (!isCur) return onPull(i.key);
                         onCurrent?.();
@@ -852,7 +849,7 @@ function Pile({ pile, current, onPull, error, onRetry, onSection, onCurrent, onM
                       onPointerEnter={() => { if (!isCur && i.tid) prefetchTask(api, i.tid, true); }}
                       onPointerDown={() => { if (!isCur && i.tid) prefetchTask(api, i.tid, true); }}   /* a touch has no hover: read at the press - ahead too: the open is the walk's move (surface) */
                       aria-label={urgentDot ? `${title} - urgent` : imp ? `${title} - important` : undefined}
-                      title={[i.who, st?.word || meta.word, i.ref, i.profile, i.moved ? `moved to Tasks as ${i.moved.ref}` : "", imp ? "important" : "", i.promoted ? 'moved up - it looked urgent' : '', dangerLine(i.danger, i.danger_aim), why].filter(Boolean).join(" · ")}>
+                      title={[i.who, st?.word || meta.word, i.ref, i.profile, imp ? "important" : "", i.promoted ? 'moved up - it looked urgent' : '', dangerLine(i.danger, i.danger_aim), why].filter(Boolean).join(" · ")}>
                       <div className="t">
                         {/* AN AGENT AT WORK is a ring spinning round the row's icon (the owner, 2026-10-21) - it stops when the agent
                             finishes, asks, fails or is stopped; the highlighted border stays the table's alone. A goal wears its mark. */}
@@ -883,10 +880,6 @@ function Pile({ pile, current, onPull, error, onRetry, onSection, onCurrent, onM
                         {/* a BATCH says how far it got in the row's own height - "1/4"; the whole line on hover and on the table */}
                         {!!batchNo[i.key] && <span className="tq-pile-ref" title={batchNo[i.key].line}>{railShort(batchNo[i.key].states)}</span>}
                         {i.settling && <span className="tq-pile-tag">reading…</span>}
-                        {/* ...an FYI or a report made a task says where it went, quietly, its ref the way to the task (movedFyi.js) */}
-                        {/* ...its ref first in the page, drawn last (row-reverse): squeezed, the words drop out whole instead of reading "Mo…" */}
-                        {!!i.moved && <span className="tq-pile-moved" data-tq-moved={i.moved.ref}><span className="ref" role="link"
-                          title={`Open ${i.moved.ref}`} onClick={(e) => { e.stopPropagation(); onPull(i.key); }}>{i.moved.ref}</span><span className="w">Moved to Tasks ·</span></span>}
                         {!!word && (
                           <span className={`tq-pile-word${goal ? " keep" : ""}`}
                             style={meta.role === "bad" ? { color: ROLES.bad.ink } : undefined}>
@@ -1086,7 +1079,7 @@ function Line({ m, lastBrief = false, live, last, moves = false, actions, fresh,
     brief: <BriefCard card={m.card} onStart={actions.start} />,
     // SET UP TASKUARY is the two cards, not the 13-stop walk (the owner, 2026-10-14: "what is this garbage ... where are the cards")
     firstrun: <FirstRun revisit onChanged={actions.reload} onWalk={() => actions.start(null)} />,
-    fyis: <FyisCard card={c} onDone={actions.done} onTimeline={actions.timeline} onAgent={actions.agent} table={table}
+    fyis: <FyisCard card={c} onDone={actions.done} onTimeline={actions.timeline} onAgent={actions.agent} onMake={(i) => actions.propose("mine", i.key, true)} table={table}
       movedTo={actions.movedTo} onOpenRef={actions.openRef} />,
   }[kind] : null;
   // A STOP THE WALK HAS MOVED PAST is a finished step, not something the assistant said. Falling
@@ -2649,7 +2642,9 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
       }
       const out = afterExecute(p, res);
       if (own && notStarted(out)) return out;
-      // SHOULD BE A TASK on an FYI: the line stays where it was, wearing where it went (movedFyi.js)
+      // A PRESS THAT MADE A TASK is a move on the item: its rail row goes under Tasks, never pinned where it stood (the owner, 2026-12-22: "in the
+      // rail it does not move to task"; funnelPile.pinOf) - and a batch's own line says where it went (movedFyi.js)
+      if (out.status === "done" && (out.tid || res?.outcome?.taskId)) tablePressed();
       const mv = out.status === "done" && p.kind === "task.create_from_message"
         ? movedEntry(p.key, out.tid || res?.outcome?.taskId, res?.outcome?.ref, pileRef.current?.items, currentRef.current) : null;
       if (mv) setMovedTo((m) => ({ ...m, [mv.key]: mv }));
@@ -2773,9 +2768,6 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
     setAgentOn(null);
     const why = notStarted(await runProposal({ ...data, key: data.key || item.key }, { own: true }));
     if (why) throw new Error(why);              // ...its box takes the working line down and says it (ItemAsk)
-    // ...his Send is a move on the item: its rail row goes where the start put it - a task, under Tasks - never pinned where the item stood
-    // (the owner, 2026-12-22: "in the rail it does not move to task"; funnelPile.pinOf)
-    tablePressed();
   };
   // ...and the start every item's own box takes his line by (ItemSections.startsItems): the box is this road, never a second one
   startsItems(startOnItem);

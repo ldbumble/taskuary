@@ -257,9 +257,9 @@ def _send(store, cid, method, path, query, headers, out, n, model) -> tuple:
     url = f'{to}/{path}'
     ask = lambda wait: requests.request(method, url + (f'?{query}' if query else ''), headers=h, data=out or None, stream=True,
                                         timeout=wait, allow_redirects=False)        # ...a redirect would carry the key to another address
-    # ...an agent's question the HIPAA AI gateway went silent on is asked again beside it, as every one-shot call there is (llm.beside): its
+    # ...an agent's question the HIPAA AI gateway went silent on is asked again beside it, as every one-shot call there is (llm.asked_beside): its
     # steps stood 70-150 s at "Preparing a reply" for answers that took seconds once they came. Only a model's answer - asking changes nothing
-    try: r = llm.beside(ask, WAIT) if t == 'hipaa_ai' and method == 'POST' and path.endswith(('responses', 'chat/completions')) else ask(WAIT)
+    try: r = llm.asked_beside(ask, WAIT) if t == 'hipaa_ai' and method == 'POST' and path.endswith(('responses', 'chat/completions')) else ask(WAIT)
     except requests.RequestException as e:
         return _refused(store, cid, method, path, model, 502, "This AI card's address did not answer. Check the address on its card, then try again.", e)
     back = {k: v for k, v in r.headers.items() if k.lower() not in _NOT_BACK}

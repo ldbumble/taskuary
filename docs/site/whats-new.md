@@ -2,6 +2,12 @@
 
 What each release changed, newest first. Ask the Assistant "what changed in the last update?" and it reads this page.
 
+## 0.5.0.57 - 2026-12-21
+
+- Taskuary's own folder and every AI CLI's open to the agents at once: Sign in no longer waits on his profile's grant
+- Review: the wall opens a CLI where Sign in finds it, one CLI folder it cannot open stops no other start, and the proof presses Sign in
+- Quit asks in a box over the screen and shows the closing screen at its press; his profile's grant is Windows' own walk again
+
 ## 0.5.0.56 - 2026-12-21
 
 - The Hub holds pages, searches them a passage at a time, and a job can be carried to another Taskuary (#287)

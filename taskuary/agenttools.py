@@ -153,7 +153,7 @@ TOOLS = {
              _S({'title': _STR, 'id': {**_STR, 'description': 'shown again under it, redrawn in place'},
                  **__import__('taskuary.viewspec', fromlist=['x']).element_fields(),
                  'elements': __import__('taskuary.viewspec', fromlist=['x']).elements_schema(),
-                 'state': {'type': 'object', 'description': 'values controls move ({"$expr": "a * 2"})'},
+                 'state': {'type': 'object', 'description': 'values controls move ({"$expr": "a * 2"}); a select\'s column filters the rows'},
                  'files': {'type': 'array', 'description': 'full paths, or {path, title}'}}),
              ('GET', '/api/tasks/1')),
     # ...and A PICTURE, drawn by the owner's image model (images.pick: an image card, or an AI card whose models include one) - the one road to

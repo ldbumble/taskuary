@@ -4,7 +4,7 @@
 // Its buttons are never the page's own (data-tq-view-skip): the reader that lights one never finds this copy instead.
 // A VIEW IS DRAWN, NEVER ITS JSON (the owner, 2026-11-15): a spec the page cannot read is no view (viewSpec.viewOf - it stays a step), and one
 // that throws while drawing says so in a line - a view never takes the chat down with it.
-import React, { Suspense, createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
+import React, { Suspense, createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTableFit } from "./tableFit.js";
 import { Button, MenuItem, Slider, Switch, TextField } from "@mui/material";
 import PickedIcon from "@mui/icons-material/CheckRounded";
@@ -29,14 +29,14 @@ import { run as pageRun } from "./pageView.js";
 import { openAppLink } from "./appLinks.js";
 import api from "./api.js";
 import Artifact from "./Artifact.jsx";
-import { asks, buttonOf, colName, columnsOf, evalExpr, fillIn, flowBox, fmtAs, labels, placesOf, plotBox } from "./viewSpec.js";
+import { ALL, ROWS, asks, buttonOf, colName, columnsOf, evalExpr, fillIn, filtered, filtersOf, flowBox, fmtAs, labels, pickKey, placesOf, plotBox, settled } from "./viewSpec.js";
 import { overlap, rangeLabel, ticksOf, timeLabel } from "./availability.js";
 
 // ── A VIEW HE CAN WORK WITH (after json-render's state and actions): its values (the spec's `state`), moved by its controls on his screen
 // alone; every value written {$expr} is worked out from them as they move (viewSpec.evalExpr - no eval), and one that cannot be is said
 // in plain words where it stands. His pick on a choice, or a button's answer, goes to the agent once as his press (viewspec.answer) and
 // stays on what he pressed; nothing in a view sends or pays.
-const ViewCtx = createContext({ state: {}, set: () => {}, picks: {}, answer: null, was: null });
+const ViewCtx = createContext({ state: {}, filters: [], set: () => {}, picks: {}, answer: null, was: null });
 const useView = () => useContext(ViewCtx);
 // a value as it stands now: {value}, or {error} where its expression cannot be worked out
 const now = (v, scope) => (v && typeof v === "object" && "$expr" in v ? evalExpr(v.$expr, scope) : { value: v });
@@ -58,6 +58,7 @@ const Block = ({ p, aside, flush, children }) => (
 // a table reads its numbers as a report does: right-aligned in tabular figures, one count of decimals a column - or in the column's own
 // format (money, a count, a percent), when the agent named one
 const withSym = (raw, n) => { const m = typeof raw === "string" && raw.trim().match(/^-?\s*([$€£¥])/); return !m ? n : n.startsWith("-") ? `-${m[1]}${n.slice(1)}` : `${m[1]}${n}`; };
+const NONE = "No rows match";          // ...two filters can leave none
 function Table({ columns, rows }) {
   const names = useMemo(() => labels(columns), [columns]), fmts = useMemo(() => columns.map((c) => c.format || null), [columns]);
   const objs = useMemo(() => rows.map((r) => Object.fromEntries(names.map((c, i) => [c, r[i]]))), [names, rows]);
@@ -68,7 +69,8 @@ function Table({ columns, rows }) {
   const show = (r, c, i) => (r[c] == null ? "" : !nums.has(c) ? String(r[c]) : fmts[i] ? fmtAs(numOf(r[c]), fmts[i], p[c]) : withSym(r[c], fmtNum(numOf(r[c]), p[c])));
   return <TableBox deps={[names, objs]}>
     <thead><tr>{names.map((c) => <th key={c} scope="col" className={nums.has(c) ? "n" : ""}>{c}</th>)}</tr></thead>
-    <tbody>{objs.map((r, j) => <tr key={j}>{names.map((c, i) => <td key={c} className={nums.has(c) ? "n" : ""} title={show(r, c, i)}>{show(r, c, i)}</td>)}</tr>)}</tbody>
+    <tbody>{objs.map((r, j) => <tr key={j}>{names.map((c, i) => <td key={c} className={nums.has(c) ? "n" : ""} title={show(r, c, i)}>{show(r, c, i)}</td>)}</tr>)}
+      {!objs.length && <tr><td colSpan={names.length}>{NONE}</td></tr>}</tbody>
   </TableBox>;
 }
 // ...A TABLE WIDER THAN ITS CARD KEEPS ITS COLUMNS AND SCROLLS INSIDE IT (the owner, 2026-12-05: "this should never go off the screen"), by the
@@ -119,6 +121,7 @@ function ChartNow(p) {
   let err = null;
   const points = p.points.map((x) => { const v = now(x.value, state); if (v.error || typeof v.value !== "number") err ||= v.error || `"${x.value.$expr}" - it does not come to a number`;
     return { ...x, value: typeof v.value === "number" ? v.value : 0 }; });
+  if (!points.length) return <p>{NONE}</p>;
   return <>{!err && <><Chart {...p} points={points} />
     <Figures records={points.map(({ label, value }) => ({ Label: label, Value: value }))} /></>}<Err e={err} /></>;
 }
@@ -269,16 +272,18 @@ function Answer({ id, asked, options, pickOf = (o) => ({ value: o }), one }) {
 
 // A CONTROL moves one of the view's values, on his screen alone - what is worked out from it changes as it moves
 function Control({ type, p }) {
-  const { state, set } = useView(), v = state[p.value];
+  const { state, set, filters } = useView(), name = p.column ? pickKey(p) : p.value, v = state[name];
   if (type === "slider") return <div className="tq-view-control" data-tq-view-control={p.value}>
     <div className="tq-view-control-head"><span>{p.label}</span><b data-tq-view-now="">{typeof v === "number" ? (p.format ? fmtAs(v, p.format) : fmtNum(v, (String(v).split(".")[1] || "").length)) : ""}</b></div>
     <Slider size="small" value={typeof v === "number" ? v : p.min} min={p.min} max={p.max} step={p.step || (p.max - p.min > 20 ? 1 : (p.max - p.min) / 100)}
       onChange={(_, x) => set(p.value, x)} aria-label={p.label} valueLabelDisplay="off" /></div>;
   if (type === "toggle") return <label className="tq-view-control row" data-tq-view-control={p.value}>
     <Switch size="small" checked={!!v} onChange={(e) => set(p.value, e.target.checked)} /><span>{p.label}</span></label>;
-  if (type === "select") return <TextField select size="small" label={p.label} value={p.options.includes(v) ? v : p.options[0]}
-    onChange={(e) => set(p.value, e.target.value)} className="tq-view-control" data-tq-view-control={p.value}>
-    {p.options.map((o) => <MenuItem key={o} value={o}>{o}</MenuItem>)}</TextField>;
+  // ...a filter's options are its column's values (viewSpec.filtersOf), never a list of its own
+  if (type === "select") { const options = filters.find((f) => p.column && f.key === name)?.options || p.options;
+    return <TextField select size="small" label={p.label} value={options.includes(v) ? v : options[0]}
+      onChange={(e) => set(name, e.target.value)} className="tq-view-control" data-tq-view-control={name}>
+      {options.map((o) => <MenuItem key={o} value={o}>{o}</MenuItem>)}</TextField>; }
   return <TextField type="date" size="small" label={p.label} value={typeof v === "string" ? v : ""} onChange={(e) => set(p.value, e.target.value)}
     className="tq-view-control" data-tq-view-control={p.value} InputLabelProps={{ shrink: true }} />;
 }
@@ -322,7 +327,7 @@ const DRAW = {
   stats: (p) => <><Head p={p} /><Stats items={p.items} /></>,
   chart: (p) => <Block p={p}><ChartNow {...p} /></Block>,
   plot: (p) => <Block p={p}><Held h={plotBox(p.spec)}><PlotView spec={p.spec} /></Held><Figures records={p.spec.data?.values} /></Block>,
-  flow: (p) => <Block p={p}><Held h={flowBox(p.rows)}><FlowView links={p.rows} format={p.format} /></Held><Figures records={p.rows} /></Block>,
+  flow: (p) => <Block p={p}>{p.rows.length ? <Held h={flowBox(p.rows)}><FlowView links={p.rows} format={p.format} /></Held> : <p>{NONE}</p>}<Figures records={p.rows} /></Block>,
   list: (p) => <Block p={p}><ul className="tq-view-list">{p.items.map((x, i) => <li key={i}>{x}</li>)}</ul></Block>,
   steps: (p) => <Block p={p}><ol className="tq-view-list steps">{p.items.map((x, i) => <li key={i}><b>{i + 1}</b><span>{x}</span></li>)}</ol></Block>,
   checklist: (p) => <Checklist p={p} />,
@@ -358,22 +363,30 @@ class Guard extends React.Component {
 // ...A CARD'S WIDTH, WHATEVER IS IN IT (the owner, 2026-12-22: "nothing should be more than 70% unless it's real dashboard"): a grid of elements
 // took the chat's whole width, and so did every report and idea laid out as one. A saved dashboard is drawn by its own card (.tq-dash-canvas)
 export default function ViewSpec({ spec, taskId, was = null, booked = null }) {
-  const [state, setState] = useState(() => ({ ...(spec?.state || {}) })), [picks, setPicks] = useState({});
+  const [moved, setState] = useState(() => ({ ...(spec?.state || {}) })), [picks, setPicks] = useState({}), frame = useRef(null);
+  // ...A FILTER'S PICK MOVES THE ROWS THEMSELVES (viewSpec.filtered), once, for every element drawn from them and every figure worked out over them
+  const filters = useMemo(() => filtersOf(spec?.elements), [spec]), base = settled(moved, filters);
+  const on = JSON.stringify(filters.filter((f) => base[f.key] !== ALL).map((f) => [f.col, base[f.key]]));
+  const { rows, els } = useMemo(() => filtered(spec?.elements || {}, JSON.parse(on)), [spec, on]);
+  const state = useMemo(() => ({ ...settled(moved, filters), [ROWS]: rows }), [moved, filters, rows]);
+  // ...in the box it had with every row in it: fewer rows never pull the chat up under his pointer
+  const hold = () => { if (filters.length && on === "[]" && frame.current) frame.current.style.minHeight = `${frame.current.offsetHeight}px`; };
+  useLayoutEffect(() => { if (on === "[]" && frame.current) frame.current.style.minHeight = ""; }, [on]);
   const answering = !!(spec && taskId && spec.id && asks(spec.elements));
   // ...what he answered already, so the view drawn again (a reload, the phone) shows his pick, never the buttons lit again
   useEffect(() => { if (!answering) return undefined;
     let on = true; api.get(`/api/tasks/${taskId}/view-answers`).then(({ data }) => on && setPicks((p) => ({ ...(data?.[spec.id] || {}), ...p }))).catch(() => {});
     return () => { on = false; }; }, [answering, taskId, spec?.id]);
-  const ctx = useMemo(() => ({ state, picks, was, booked, set: (k, v) => setState((s) => ({ ...s, [k]: v })),
+  const ctx = useMemo(() => ({ state, filters, picks, was, booked, set: (k, v) => { hold(); setState((s) => ({ ...s, [k]: v })); },
     answer: answering ? async (el, pick, asked) => {
       try { await api.post(`/api/tasks/${taskId}/view-answer`, { view: spec.id, el, pick, asked }); setPicks((p) => ({ ...p, [el]: pick })); }
       catch (e) { const d = String(e?.response?.data?.detail || "");      // ...answered already (a second tab): the first pick is what stands
         if (e?.response?.status === 409) setPicks((p) => ({ ...p, [el]: d.replace(/^answered already:\s*/, "") })); else throw e; }
-    } : null }), [state, picks, was, booked, answering, taskId, spec?.id]);
+    } : null }), [state, filters, on, picks, was, booked, answering, taskId, spec?.id]);
   if (!spec) return null;
-  return <Guard><ViewCtx.Provider value={ctx}><Artifact as="section" className="tq-dash tq-view" data-tq-view="" data-tq-view-skip="" aria-label={spec.title || "A view from the agent"}>
+  return <Guard><ViewCtx.Provider value={ctx}><Artifact as="section" frameRef={frame} className="tq-dash tq-view" data-tq-view="" data-tq-view-skip="" aria-label={spec.title || "A view from the agent"}>
     {/* ...A TICKET'S BAND OVER IT (docs/card-design-d): its kind in small caps, its title in the display face - its blocks the card's whole width */}
     {spec.title && <header className="tq-tk-headband" data-tq-stub=""><b data-tq-kind="">{viewLabel(spec.elements[spec.root])}</b><h3 className="tq-view-title">{spec.title}</h3></header>}
-    <Node els={spec.elements} id={spec.root} />
+    <Node els={els} id={spec.root} />
   </Artifact></ViewCtx.Provider></Guard>;
 }

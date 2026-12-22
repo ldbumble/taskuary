@@ -5,6 +5,7 @@
 import cat from "../../taskuary/viewspec.json" with { type: "json" };
 import { VERBS, label } from "./buttons.js";
 import { minsOf } from "./availability.js";
+import { numOf } from "./reportRows.js";
 
 export const MARK = "TASKUARY-VIEW ";
 const { caps: CAPS, every: EVERY } = cat;
@@ -21,10 +22,20 @@ const text = (v, n = CAPS.short) => ((typeof v === "string" || (typeof v === "nu
 // ── A VALUE WORKED OUT ON THE PAGE (viewspec.py names_in reads the same grammar): {$expr: "seats * 12"} or {$state: "/seats"}, evaluated
 // against the view's state - and in a table's cell its row's columns - each time a control moves. Its own small parser, never eval: numbers,
 // 'words', true/false, names, + - * / %, comparisons, && || !, c ? a : b, and the few functions below. A bad one is {error}, said in the view
+// ...count(test) and sum(value) read the view's own ROWS, each row's columns by name - so a figure over a table follows the filter on it
 export const exprOf = (v) => (isObj(v) && Object.keys(v).length === 1 ? (typeof v.$expr === "string" ? v.$expr.trim()
   : typeof v.$state === "string" ? v.$state.trim().replace(/^\//, "") : null) : null);
 const FNS = { min: Math.min, max: Math.max, abs: Math.abs, floor: Math.floor, ceil: Math.ceil,
   round: (x, p = 0) => { const k = 10 ** p; return Math.round(x * k) / k; } };
+export const ROWS = Symbol("the view's rows");
+const AGG = { count: (vs) => vs.filter(Boolean).length,
+  sum: (vs) => vs.reduce((a, v) => { const n = v == null || v === "" ? 0 : numOf(v); if (n === null) throw new Error(`"${v}" is not a number`); return a + n; }, 0) };
+// ...of several tables, the one with the most of the columns it names
+function overRows(f, e, used, sc) {
+  const has = (s) => used.filter((c) => s.cols.has(c)).length, set = (sc[ROWS] || []).reduce((a, s) => (a && has(a) >= has(s) ? a : s), null);
+  if (!set) throw new Error("the view has no rows to read");
+  return AGG[f](set.rows.map((r) => (e ? e({ ...sc, ...r }) : 1)));
+}
 const TOK = /\s*(?:(\d+(?:\.\d+)?|\.\d+)|('[^']*'|"[^"]*")|([A-Za-z_]\w*)|(==|!=|<=|>=|&&|\|\||[-+*/%<>!?:(),]))/y;
 const OPS = { "+": [4, (a, b) => a + b], "-": [4, (a, b) => a - b], "*": [5, (a, b) => a * b], "/": [5, (a, b) => a / b], "%": [5, (a, b) => a % b],
   "==": [3, (a, b) => a === b], "!=": [3, (a, b) => a !== b], "<": [3, (a, b) => a < b], "<=": [3, (a, b) => a <= b], ">": [3, (a, b) => a > b],
@@ -35,7 +46,7 @@ function compile(src) {
   while (TOK.lastIndex < s.length) { const at = TOK.lastIndex, m = TOK.exec(s);
     if (!m) throw new Error(`cannot read "${s.slice(at).trim().slice(0, 20)}"`);
     toks.push(m[1] != null ? { n: Number(m[1]) } : m[2] != null ? { s: m[2].slice(1, -1) } : m[3] != null ? { id: m[3] } : { op: m[4] }); }
-  let i = 0;
+  let i = 0, used = []; const over = [];          // ...the names it reads: the view's own, and those read a row at a time
   const peek = () => toks[i]?.op, eat = (op) => { if (toks[i]?.op !== op) throw new Error(`expected "${op}"`); i++; };
   const atom = () => {
     const t = toks[i++]; if (!t) throw new Error("it ends too soon");
@@ -46,11 +57,16 @@ function compile(src) {
     if ("s" in t) return () => t.s;
     if (t.id === "true" || t.id === "false") return () => t.id === "true";
     if (!t.id) throw new Error(`"${t.op}" cannot start a value`);
+    if (peek() === "(" && Object.hasOwn(AGG, t.id)) {
+      const mine = used; used = []; eat("("); const e = peek() === ")" ? null : tern(); eat(")");
+      const cols = used; used = mine; over.push(cols); return (sc) => overRows(t.id, e, cols, sc);
+    }
     if (peek() === "(") {
-      const f = Object.hasOwn(FNS, t.id) ? FNS[t.id] : null; if (!f) throw new Error(`${t.id}() is not one of ${Object.keys(FNS).join(", ")}`);
+      const f = Object.hasOwn(FNS, t.id) ? FNS[t.id] : null; if (!f) throw new Error(`${t.id}() is not one of ${Object.keys({ ...FNS, ...AGG }).join(", ")}`);
       eat("("); const args = []; if (peek() !== ")") { args.push(tern()); while (peek() === ",") { eat(","); args.push(tern()); } } eat(")");
       return (sc) => f(...args.map((a) => a(sc)));
     }
+    used.push(t.id);
     return (sc) => { if (!Object.hasOwn(sc, t.id)) throw new Error(`no value named ${t.id}`); return sc[t.id]; };
   };
   const binary = (min) => { let l = atom();
@@ -59,13 +75,13 @@ function compile(src) {
   const tern = () => { const c = binary(1); if (peek() !== "?") return c; eat("?"); const a = tern(); eat(":"); const b = tern(); return (sc) => (c(sc) ? a(sc) : b(sc)); };
   if (!toks.length) throw new Error("it is empty");
   const e = tern(); if (i < toks.length) throw new Error(`"${toks[i].op ?? toks[i].id ?? toks[i].n}" was not expected`);
-  return e;
+  return Object.assign(e, { used, over });
 }
+const compiled = (src) => { let f = COMPILED.get(src); if (!f) { f = compile(src); COMPILED.set(src, f); } return f; };
 // -> {value} or {error: plain words}. A number that is not one (1/0) is an error too: a tile never reads "Infinity"
 export function evalExpr(src, scope = {}) {
   try {
-    let f = COMPILED.get(src); if (!f) { f = compile(src); COMPILED.set(src, f); }
-    const v = f(scope);
+    const v = compiled(src)(scope);
     if (typeof v === "number" && !Number.isFinite(v)) throw new Error("it does not come to a number");
     return { value: v };
   } catch (e) { return { error: `"${src}" - ${e.message}` }; }
@@ -112,7 +128,7 @@ const KIND = {
   checks: (v) => all(list(v), (o) => (typeof o === "string" ? (text(o) ? { text: text(o), done: false } : null)
     : isObj(o) && text(o.text) ? { text: text(o.text), done: o.done === true } : null)),
   points: (v) => all(list(v), (o) => (isObj(o) && text(o.label) && ((typeof o.value === "number" && Number.isFinite(o.value)) || exprOf(o.value))
-    ? { label: text(o.label), value: exprOf(o.value) ? { $expr: exprOf(o.value) } : o.value, ...(o.highlight === true ? { highlight: true } : {}) } : null)),
+    ? { label: text(o.label), value: exprOf(o.value) ? { $expr: exprOf(o.value) } : o.value, ...(o.highlight === true ? { highlight: true } : {}), ...(isObj(o.of) ? { of: o.of } : {}) } : null)),
   // who can make which times (viewspec._avail): a name once, its ranges {day, from, to} with from before to - none given is no reply yet
   avail: (v) => { const ps = all(list(v, CAPS.people), (o) => {
       if (!isObj(o) || !text(o.name) || Object.keys(o).some((k) => k !== "name" && k !== "ranges")) return null;
@@ -158,7 +174,16 @@ export function plotSpec(v) {
     }
     return out;
   };
-  try { const out = walk(v, 0); return has && rows <= CAPS.values ? out : null; } catch { return null; }
+  try { const out = liveParams(walk(v, 0)); return has && rows <= CAPS.values ? out : null; } catch { return null; }
+}
+// ...A PLOT'S OWN CONTROL THAT NOTHING IN IT READS IS NOT DRAWN (viewspec._dead_params): a name read is {param: name} or a word of an expression
+const NAMES = new Set(["data", "datasets", "field", "as", "groupby", "title", "name", "type"]);
+const words = (o) => (typeof o === "string" ? [o] : Array.isArray(o) ? o.flatMap(words) : isObj(o) ? Object.entries(o).flatMap(([k, x]) => (NAMES.has(k) && !isObj(x) || /^data/.test(k) ? [] : words(x))) : []);
+function liveParams(spec) {
+  const said = words(spec), dead = (p) => isObj(p?.bind) && !said.some((s) => new RegExp(`(?<![\\w.'"$])${String(p.name).replace(/\W/g, "\\$&")}(?!\\w)`).test(s));
+  const strip = (o) => (Array.isArray(o) ? o.map(strip) : !isObj(o) ? o : Object.fromEntries(Object.entries(o).map(([k, x]) =>
+    [k, /^data/.test(k) ? x : k === "params" && Array.isArray(x) ? x.filter((p) => !dead(p)) : strip(x)])));
+  return strip(spec);
 }
 export const nodesOf = (links) => [...new Set(links.flatMap((l) => [l.source, l.target]))];
 // A PICTURE'S BOX FROM ITS FIRST FRAME (the owner, 2026-12-03: nothing drawn changes size): known from the spec before its code comes - the
@@ -232,6 +257,7 @@ function element(e) {
   const on = e.on == null ? null : onOf(e.on);
   if (e.on != null && (!on || e.type !== "button")) return null;
   if (e.type === "button" && ["verb" in out, "open" in out, !!on].filter(Boolean).length !== 1) return null;
+  if (e.type === "select" && !out.column && !(out.value && out.options)) return null;
   if (e.type === "slider" && !(out.min < out.max)) return null;
   if (e.type === "flow" && nodesOf(out.rows).length > CAPS.items) return null;
   if (e.type === "availability" && !((out.minutes ?? 30) >= 15 && (out.minutes ?? 30) <= 480)) return null;
@@ -247,9 +273,71 @@ function stateOf(st, els) {
   const out = {};
   for (const [k, v] of Object.entries(st || {})) { if (!/^[A-Za-z_]\w{0,31}$/.test(k) || isObj(v) || Array.isArray(v)) return null; out[k] = cell(v); }
   if (Object.keys(out).length > CAPS.state) return null;
-  for (const e of Object.values(els)) if (CONTROLS.has(e.type) && !(e.props.value in out))
-    out[e.props.value] = { slider: e.props.min, toggle: false, select: e.props.options?.[0] ?? "", date: "" }[e.type];
+  for (const e of Object.values(els)) if (CONTROLS.has(e.type) && e.props.value && !(e.props.value in out))
+    out[e.props.value] = { slider: e.props.min, toggle: false, select: e.props.column ? ALL : e.props.options?.[0] ?? "", date: "" }[e.type];
   return out;
+}
+
+// ── A FILTER (viewspec._bound): a select that names a `column`. Its options are that column's own values, and it moves every set of rows that has
+// the column - a table's, a plot's, a flow's, a chart's given as records - and what is counted or summed over them. Nothing is written twice, so
+// an option can never fail to match a cell. (A select, its options typed out, stood over a table that could not read it: picking did nothing.)
+export const ALL = "All";
+const colKey = (c) => colName(c) || String(c).trim(), same = (v) => String(v ?? "").trim().toLowerCase();
+// an element's props with each set of rows it draws put through f(rows, a row -> its record)
+function through(e, f) {
+  const p = e.props, plot = (o) => (Array.isArray(o) ? o.map(plot) : !isObj(o) ? o : Object.fromEntries(Object.entries(o).map(([k, x]) =>
+    [k, k === "data" && Array.isArray(x?.values) ? { ...x, values: f(x.values, (r) => r) } : k === "datasets" ? Object.fromEntries(Object.entries(x).map(([n, r]) => [n, Array.isArray(r) ? f(r, (o) => o) : r]))
+      : k === "data" ? x : plot(x)])));
+  if (e.type === "table") { const names = labels(p.columns); return { ...p, rows: f(p.rows, (r) => Object.fromEntries(names.map((c, i) => [c, r[i]]))) }; }
+  if (e.type === "chart") return { ...p, points: f(p.points, (x) => x.of || {}) };
+  if (e.type === "flow") return { ...p, rows: f(p.rows, (r) => r) };
+  return e.type === "plot" ? { ...p, spec: plot(p.spec) } : p;
+}
+// rows by their columns' names; a cell worked out on the page is no value to pick by
+function setOf(xs, rec) {
+  const cells = xs.map((x) => { const r = rec(x); return Object.entries(isObj(r) ? r : {}).filter(([, v]) => !isObj(v)); });
+  const rs = cells.map((r) => Object.fromEntries(r.map(([k, v]) => [colKey(k), v]))), names = Object.fromEntries(cells.flat().map(([k]) => [colKey(k), k]));
+  const cols = new Set(rs.flatMap(Object.keys)), blank = Object.fromEntries([...cols].map((c) => [c, null]));
+  return { cols, names, rows: rs.map((r) => ({ ...blank, ...r })) };
+}
+const setsOf = (els) => { const out = []; for (const e of Object.values(els)) through(e, (xs, rec) => { out.push({ type: e.type, ...setOf(xs, rec) }); return xs; });
+  return out.sort((a, b) => (b.type === "table") - (a.type === "table")); };
+const keeper = (s, picks) => { const on = picks.filter(([c]) => s.cols.has(c)); return on.length ? (r) => on.every(([c, v]) => same(r[c]) === same(v)) : null; };
+export const pickKey = (p) => p.value || `column:${colKey(p.column)}`;
+export function filtersOf(els) {
+  const ps = Object.values(els || {}).filter((e) => e.type === "select" && e.props.column).map((e) => e.props), sets = ps.length ? setsOf(els) : [];
+  return ps.map((p) => { const col = colKey(p.column), seen = new Map();
+    for (const s of sets) for (const r of s.rows) if (same(r[col]) && !seen.has(same(r[col]))) seen.set(same(r[col]), String(r[col]).trim());
+    seen.delete(same(ALL)); return { key: pickKey(p), col, options: [ALL, ...seen.values()] }; });
+}
+// the values as they stand, a filter's always one of its options, and the elements and rows those picks leave
+export const settled = (state, filters) => ({ ...state, ...Object.fromEntries(filters.map((f) => [f.key, f.options.find((o) => same(o) === same(state[f.key])) ?? ALL])) });
+export function filtered(els, picks) {
+  const rows = setsOf(els).filter((s) => s.type !== "chart").map((s) => { const keep = keeper(s, picks); return keep ? { ...s, rows: s.rows.filter(keep) } : s; });
+  return { rows, els: !picks.length ? els : Object.fromEntries(Object.entries(els).map(([id, e]) => { let hit = false;
+    const props = through(e, (xs, rec) => { const s = setOf(xs, rec), keep = keeper(s, picks); if (!keep) return xs; hit = true; return xs.filter((_, i) => keep(s.rows[i])); });
+    return [id, hit ? { ...e, props } : e]; })) };
+}
+// ...A CONTROL NOTHING READS IS NOT DRAWN: the server refuses one (viewspec._bound), so this is a view kept from before - a select named as a
+// column of its rows is the filter it was meant to be, any other is left out and the rest of the view opens
+const exprsIn = (o) => (Array.isArray(o) ? o.flatMap(exprsIn) : !isObj(o) ? [] : "$expr" in o ? [o.$expr] : Object.entries(o).flatMap(([k, x]) => (k === "spec" ? [] : exprsIn(x))));
+function bound(els, raw, root) {
+  const ctl = Object.entries(els).filter(([, e]) => CONTROLS.has(e.type)); if (!ctl.length) return els;
+  const out = { ...els };
+  // a chart's points keep, of the record each came from, the columns a filter picks by
+  const picks = new Set(ctl.filter(([, e]) => e.type === "select").map(([, { props: p }]) => colKey(p.column || p.value)));
+  for (const [id, e] of Object.entries(els)) { const rs = e.type === "chart" ? raw[id].props?.rows : null; if (!rs) continue;
+    out[id] = { ...e, props: { ...e.props, points: e.props.points.map((x, i) => { const of = Object.entries(rs[i]).filter(([k]) => picks.has(colKey(k))); return of.length ? { ...x, of: Object.fromEntries(of) } : x; }) } }; }
+  const sets = setsOf(out), names = Object.assign(Object.create(null), ...sets.map((s) => s.names)), read = new Set(), gone = new Set();
+  for (const e of Object.values(els)) for (const src of [...exprsIn(e.props), ...exprsIn(e.on), ...[...String(e.on?.press.params.text || "").matchAll(/\{([^{}]+)\}/g)].map((m) => m[1])])
+    try { const f = compiled(src); f.used.forEach((n) => read.add(n)); f.over.flat().forEach((n) => n in names || read.add(n)); } catch { /* said where it stands */ }
+  for (const [id, e] of ctl) { const { options, column, ...p } = e.props, name = names[colKey(column || p.value)];
+    if (!column && read.has(p.value)) continue;
+    if (e.type === "select" && name != null && sets.some((s) => s.rows.some((r) => same(r[colKey(name)])))) out[id] = { ...e, props: { ...p, column: name } }; else gone.add(id); }
+  // ...and a grid that held only those goes with them
+  const keep = (id) => { if (!out[id]) return false; const kids = out[id].children.filter(keep); if (gone.has(id) || (out[id].children.length && !kids.length && out[id].type === "grid" && !out[id].props.title)) { delete out[id]; return false; }
+    out[id] = { ...out[id], children: kids }; return true; };
+  return gone.size ? (keep(root) ? out : null) : out;
 }
 // ...and A VIEW HE CAN ANSWER (a choice, a button's answer): the server gave it an id of its own (viewspec.shown); one written in words
 // has none, and is named by what it says - the same words drawn again are the same question
@@ -270,11 +358,12 @@ export function normalise(spec) {
     const ok = e.children.every(walk); path.delete(id); return ok;
   };
   if (!walk(spec.root)) return null;
-  const title = spec.title == null ? "" : text(spec.title), state = stateOf(spec.state, out);
+  const drawn = bound(out, els, spec.root); if (!drawn) return null;
+  const title = spec.title == null ? "" : text(spec.title), state = stateOf(spec.state, drawn);
   if (title === null || state === null) return null;
   // ...and A VIEW NAMED (its own `id`) is one view: shown again it is drawn once, at its newest place, as it now is (chatStream.viewHomes)
   const id = typeof spec.id === "string" && /^[\w-]{1,64}$/.test(spec.id) ? spec.id : asks(out) ? hash(JSON.stringify({ title, root: spec.root, elements: out })) : "";
-  return { title, root: spec.root, elements: out, ...(Object.keys(state).length ? { state } : {}), ...(id ? { id } : {}) };
+  return { title, root: spec.root, elements: drawn, ...(Object.keys(state).length ? { state } : {}), ...(id ? { id } : {}) };
 }
 
 // A VIEW WRITTEN IN AN ANSWER (the owner, 2026-11-15: "of course chart should be in chat"): a fenced block in an agent's or the Assistant's

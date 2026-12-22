@@ -561,7 +561,8 @@ class TheWhatIf(unittest.TestCase):
         self.assertEqual(v['elements']['t']['props']['columns'], ['Plan', 'Per seat', 'Total'])      # records stand as they came
         self.assertEqual(viewspec.check(v), v)
         # ...a control's value with no state behind it starts where its control does
-        self.assertEqual(viewspec.check(one('toggle', {'label': 'Yearly', 'value': 'annual'}))['state'], {'annual': False})
+        self.assertEqual(viewspec.check({'elements': [{'type': 'toggle', 'label': 'Yearly', 'value': 'annual'},
+            {'type': 'stats', 'items': [{'label': 'Cost', 'value': {'$expr': 'annual ? 10 : 12'}}]}]})['state'], {'annual': False})
         bad = lambda spec, says: self.assertRaisesRegex(ValueError, says, viewspec.check, spec)
         tile = lambda src: {**WHAT_IF, 'elements': {**WHAT_IF['elements'], 'k': {'type': 'stats', 'props': {'items': [{'label': 'x', 'value': {'$expr': src}}]}}}}
         bad(tile('seat * 12'), "reads seat, which the view has no value for - its state has seats")
@@ -578,6 +579,51 @@ class TheWhatIf(unittest.TestCase):
         self.assertNotIn('id', said(SPEC))
         a, b = said(WHAT_IF), said(WHAT_IF)
         self.assertNotEqual(a['id'], b['id'])                # ...the same choice shown twice is two questions
+
+
+ACCOUNTS = [{'Contact': 'Erin Blake', 'Plan': 'Basic', 'Hours': 12}, {'Contact': 'Ray Colton', 'Plan': 'Plus', 'Hours': 8},
+         {'Contact': 'Gail Moreno', 'Plan': 'Basic', 'Hours': 5}]
+
+
+class TheFilter(unittest.TestCase):
+    """The live app, 2026-12-22: a select stood over a table, tiles and a chart, and picking in it changed nothing - no table or chart could
+    read a control, and the view was drawn all the same. A filter names its column, or it is refused with the way to say it."""
+    view = lambda self, sel, *more: {'elements': [{'id': 'f', 'type': 'select', **sel}, {'id': 't', 'type': 'table', 'title': 'Accounts', 'rows': ACCOUNTS}, *more]}
+
+    def test_a_control_nothing_reads_is_refused_with_the_columns_it_could_filter_by(self):
+        bad = lambda spec, says: self.assertRaisesRegex(ValueError, says, viewspec.shown, spec)
+        bad(self.view({'label': 'Filter by status', 'value': 'status', 'options': ['All', 'Basic (waiting)']}),
+            r"nothing in the view reads 'status'.*`column`.*Contact, Plan, Hours.*choice")
+        bad(self.view({'label': 'Payer', 'column': 'Payer'}), "no rows to filter by 'Payer' - the view's rows have Contact, Plan, Hours")
+        bad(self.view({'label': 'Status'}), 'needs column')
+        bad(one('toggle', {'label': 'Yearly', 'value': 'annual'}), "nothing in the view reads 'annual'")
+        plot = lambda f: one('plot', {'spec': {'data': {'values': ACCOUNTS}, 'params': [{'name': 'pay', 'bind': {'input': 'select', 'options': ['All', 'Plus']}}],
+                                               'mark': 'bar', 'encoding': {'x': {'field': 'Plan'}, 'y': {'aggregate': 'count'}}, **f}})
+        bad(plot({}), 'nothing in the plot reads pay')
+        viewspec.check(plot({'transform': [{'filter': "pay == 'All' || datum.Plan == pay"}]}))
+
+    def test_a_filter_names_its_column_and_the_answer_says_what_follows_it(self):
+        chart = {'type': 'chart', 'title': 'Hours', 'rows': ACCOUNTS, 'x': 'Contact', 'y': 'Hours'}
+        spec = self.view({'column': 'plan'}, chart, {'type': 'stats', 'items': [{'label': 'Accounts', 'value': {'$expr': "count(plan == 'Basic')"}},
+                                                                                     {'label': 'Goal', 'value': 40}]})
+        v = viewspec.check(spec); [pts] = [e['props']['points'] for e in v['elements'].values() if e['type'] == 'chart']
+        self.assertEqual(v['elements']['f']['props'], {'label': 'plan', 'column': 'Plan'})
+        self.assertEqual(pts[0], {'label': 'Erin Blake', 'value': 12, 'of': {'Plan': 'Basic'}})
+        self.assertEqual(viewspec.check(v), v)
+        self.assertIn('"plan" filters the table "Accounts", the chart "Hours", the stats; fixed whatever is picked: some of the stats.', viewspec.shown(spec))
+        # ...the state name a model gives the column is that column, its typed options left for the rows' own values
+        v = viewspec.check(self.view({'label': 'Payer', 'value': 'plan', 'options': ['Any', 'basic']}))
+        self.assertEqual(v['elements']['f']['props'], {'label': 'Payer', 'value': 'plan', 'column': 'Plan'})
+        # ...a table's columns given as {key, label}: the filter may say either
+        t = {'type': 'table', 'columns': [{'key': 'ins', 'label': 'Plan'}], 'rows': [{'ins': 'Plus'}]}
+        self.assertEqual(viewspec.check({'elements': [{'type': 'select', 'column': 'ins'}, t]})['elements']['select1']['props']['column'], 'Plan')
+        with self.assertRaisesRegex(ValueError, 'reads rows by payer'):
+            viewspec.check(self.view({'column': 'Plan'}, {'type': 'stats', 'items': [{'label': 'n', 'value': {'$expr': "count(payer == 'x')"}}]}))
+
+    def test_the_guides_filter_passes(self):
+        from taskuary import guides
+        self.assertIn(guides.FILTER, guides.read('show'))
+        self.assertIn('"Vendor" filters the stats, the table "Invoices".', viewspec.shown(json.loads(guides.FILTER)))
 
 
 class TheAnswer(unittest.TestCase):

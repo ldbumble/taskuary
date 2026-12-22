@@ -100,7 +100,7 @@ const SHAPES = {
   // who can make which times, a checklist, steps, a list, a note, badges, a select, buttons and words with a title
   blocks: async () => { const t = await task("Offsite plan, all on one view", "Lay out the offsite plan for me.");
     await agent(t, "show", { title: "Offsite plan", state: { room: "North" }, root: "g", elements: {
-      g: { type: "grid", props: { cols: 1 }, children: ["who", "row", "n", "b", "pick", "words"] },
+      g: { type: "grid", props: { cols: 1 }, children: ["who", "row", "n", "b", "pick", "rooms", "words"] },
       who: { type: "availability", props: { title: "Who can make which times", minutes: 60, people: [
         { name: "Erin Blake", ranges: [{ day: "Tue", from: "09:00", to: "12:00" }, { day: "Wed", from: "13:00", to: "17:00" }] },
         { name: "Gail Moreno", ranges: [{ day: "Tue", from: "10:00", to: "15:00" }] },
@@ -112,7 +112,8 @@ const SHAPES = {
       b: { type: "grid", props: { cols: 1 }, children: ["b1", "b2", "b3"] },
       b1: { type: "badge", props: { text: "Budget $5,000", variant: "secondary" } }, b2: { type: "badge", props: { text: "40 people", variant: "outline" } },
       b3: { type: "badge", props: { text: "Bus booked", variant: "success" } },
-      pick: { type: "select", props: { label: "Room", value: { $bindState: "/room" }, options: ["North", "Lakeside", "Library"] } },
+      pick: { type: "select", props: { label: "Room", column: "Room", value: { $bindState: "/room" } } },
+      rooms: { type: "table", props: { title: "Rooms", rows: [{ Room: "North", Seats: 40 }, { Room: "Lakeside", Seats: 60 }, { Room: "Library", Seats: 25 }] } },
       words: { type: "text", props: { title: "What I would do", text: "Hold **Tuesday 10:30-12:00** and ask Paula once more by Wednesday." } } } });
     await end(t, "The plan is on the view."); return t; },
   charts: async () => { const t = await task("Invoices this quarter", "Chart the open invoices."); await agent(t, "show", CHARTS); await end(t, "Open invoices are down to 5, most of them Payworth's."); return t; },

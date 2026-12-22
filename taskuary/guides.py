@@ -25,7 +25,11 @@ SHOW_TYPES = ("THE `show` TYPES: every type takes title? and description?; each 
               "{$bindState: /name}, min, max, step?, format?}, toggle {label, value}, select {label, value, options}, date {label, value} each move "
               "one value on his screen alone. A tile's value, a point's value or a table cell may be {$expr: \"...\"} (or {$state: /name}): "
               "numbers, 'words', true/false, the state's names - in a cell also its row's columns, lower case with _ for a space - + - * / %, "
-              "== != < <= > >=, && || !, c ? a : b, min max round abs floor ceil; it is worked out again as a control moves. choice {label, "
+              "== != < <= > >=, && || !, c ? a : b, min max round abs floor ceil, and over a table's rows count(status == 'Open') and "
+              "sum(amount); it is worked out again as a control moves. A FILTER is select {label, column}: its options are All and that "
+              "column's values, taken from the view's own rows, and every table, chart (given rows), plot and flow with that column, and "
+              "every count and sum over them, draws only the rows picked; a figure written as a number stays as it is. A control nothing "
+              "in the view reads is refused. choice {label, "
               "options} and a button's answer (its text may hold {expr}: \"Order {seats} seats\") come back to you once, as his press.\n"
               "WHO CAN MAKE WHICH TIMES: availability {people: [{name, ranges?: [{day, from, to}]}], minutes?: the meeting's length, 30 unless "
               "given} draws each person's ranges as bars on one time axis, the days side by side, how many people are free in each stretch, and "
@@ -45,6 +49,10 @@ WHAT_IF = ('{"title":"Payworth seats","state":{"seats":40,"annual":false},"root"
            '{"label":"Per month","format":"currency","value":{"$expr":"seats * (annual ? 10 : 12)"}},{"label":"Per year","format":"currency",'
            '"value":{"$expr":"seats * (annual ? 10 : 12) * 12"}}]}},"go":{"type":"button","props":{"label":"Go with this"},"on":{"press":'
            '{"action":"answer","params":{"text":"{seats} seats, {annual ? \'yearly\' : \'monthly\'}"}}}}}}')
+FILTER = ('{"title":"Open invoices","elements":[{"type":"select","label":"Vendor","column":"Vendor"},{"type":"stats","items":[{"label":"Invoices",'
+          '"value":{"$expr":"count()"}},{"label":"Owed","format":"currency","value":{"$expr":"sum(amount)"}}]},{"type":"table","title":"Invoices",'
+          '"rows":[{"Vendor":"Payworth","Invoice":"P-101","Amount":1200},{"Vendor":"Payworth","Invoice":"P-102","Amount":300},'
+          '{"Vendor":"Trainly","Invoice":"T-7","Amount":450}]}]}')
 CHOICE = ('{"root":"c","elements":{"c":{"type":"choice","props":{"label":"Which plan should I renew?","options":["Basic - $200/mo",'
           '"Pro - $540/mo","Let it lapse"]}}}}')
 
@@ -68,7 +76,7 @@ def _show():
             'Example: {"type":"auto","title":"Open cases fell from 42 to 8","rows":[{"Month":"2026-03-01","Open":42},{"Month":"2026-04-01","Open":8}]}\n'
             'Example: {"type":"timeline","x":"Phase","y":"Start","series":"End","rows":[{"Phase":"Review","Start":"2026-04-01","End":"2026-04-04"}]}\n'
             f'{SHOW_TYPES}\n\nA WORKED SPEC - a grid of stats, a chart beside a table, and a checklist:\n{SHOW_EXAMPLE}\n\n'
-            f'A WHAT-IF - a seats slider and a toggle working out the cost, and his go:\n{WHAT_IF}\n\nA CHOICE:\n{CHOICE}\n\n'
+            f'A WHAT-IF - a seats slider and a toggle working out the cost, and his go:\n{WHAT_IF}\n\nA FILTER over a table, its tiles counted from the rows:\n{FILTER}\n\nA CHOICE:\n{CHOICE}\n\n'
             f'AN AVAILABILITY - two have named times, one can make none, one has not replied:\n{AVAILABILITY}')
 
 # ...and the shapes of the rarer proposals, out of every turn's tool list (2026-11-09)

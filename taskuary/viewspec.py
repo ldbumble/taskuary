@@ -41,11 +41,11 @@ def _cell(v, at, names=None, n=None):
 # ── A VALUE WORKED OUT ON THE PAGE (the owner, 2026-11-24: a "seats" slider recomputes a cost tile live, after json-render's data binding):
 # {"$state": "/seats"} reads a value of the view's `state`, {"$expr": "seats * price"} works one out - numbers, 'words', true/false, the
 # state's names (and in a table's cell its row's columns, lower case with _ for a space), + - * / %, comparisons, && || !, c ? a : b, and
-# min max round abs floor ceil. Parsed here only to say what is wrong; the page evaluates the same grammar (viewSpec.js evalExpr), never eval
-FNS = ('min', 'max', 'round', 'abs', 'floor', 'ceil')
+# min max round abs floor ceil. count(test) and sum(value) read the view's own rows, a table's columns by name, as a filter leaves them. Parsed here only to say what is wrong; the page evaluates the same grammar (viewSpec.js evalExpr), never eval
+FNS, AGG = ('min', 'max', 'round', 'abs', 'floor', 'ceil'), ('count', 'sum')
 _TOK = re.compile(r"\s*(?:(\d+(?:\.\d+)?|\.\d+)|('[^']*'|\"[^\"]*\")|([A-Za-z_]\w*)|(==|!=|<=|>=|&&|\|\||[-+*/%<>!?:(),]))")
-def names_in(src: str) -> set:
-    "The names an expression reads, or a ValueError saying where it stops making sense."
+def names_in(src: str, over: list = None) -> set:
+    "The names an expression reads, or a ValueError saying where it stops making sense. Those a count() or sum() reads row by row go to `over`, a set each."
     toks, i, s = [], 0, str(src)
     while i < len(s.rstrip()):
         m = _TOK.match(s, i)
@@ -65,7 +65,13 @@ def names_in(src: str) -> set:
         if x[0].isdigit() or x[0] == '.' or x[0] in '\'"' or x in ('true', 'false'): return
         if not (x[0].isalpha() or x[0] == '_'): raise ValueError(f'{x!r} cannot start a value')
         if peek() == '(':
-            if x not in FNS: raise ValueError(f'{x}() is not one of {", ".join(FNS)}')
+            if x in AGG:
+                mine = set(used); used.clear(); eat('(')
+                if peek() != ')': tern()
+                eat(')')
+                if over is not None: over.append(set(used))
+                used.clear(); used.update(mine); return
+            if x not in FNS: raise ValueError(f'{x}() is not one of {", ".join(FNS + AGG)}')
             eat('(')
             if peek() != ')':
                 tern()
@@ -93,6 +99,11 @@ def _expr(v, at, names=None):
     except ValueError as e: raise ValueError(f'{at}: {src!r} - {e}') from None
     if names is not None and (bad := sorted(used - set(names))): raise ValueError(f'{at}: {src!r} reads {", ".join(bad)}, which the view has no value for - its state has {", ".join(sorted(names)) or "nothing"}')
     return {'$expr': src}
+def _exprs(o) -> list:
+    "Every expression in a checked element's values (a plot's spec has a language of its own)."
+    if isinstance(o, list): return [s for x in o for s in _exprs(x)]
+    if not isinstance(o, dict): return []
+    return [o['$expr']] if '$expr' in o else [s for k, x in o.items() if k != 'spec' for s in _exprs(x)]
 def col_name(label) -> str: return re.sub(r'\W+', '_', str(label).strip().lower()).strip('_')
 TMPL = re.compile(r'\{([^{}]+)\}')
 def _tmpl(v, at, names):
@@ -233,10 +244,11 @@ def _prop(kind, v, at, props, names=()):
         os = [_obj(_renamed(x, 'text', ('label', 'title', 'name')), f'{at}[{i}]', ('text',), ('done',)) for i, x in enumerate(_list(v, at))]
         return [{'text': _text(o['text'], CAPS['long'], f'{at}[{i}].text'), 'done': o.get('done') is True} for i, o in enumerate(os)]
     if kind == 'points':
-        os = [_obj(x, f'{at}[{i}]', ('label', 'value'), ('highlight',)) for i, x in enumerate(_list(v, at))]
+        os = [_obj(x, f'{at}[{i}]', ('label', 'value'), ('highlight', 'of')) for i, x in enumerate(_list(v, at))]
         val = lambda x, a: _expr(x, a, names) if isinstance(x, dict) else _num(x, a)
         return [{'label': _text(o['label'], CAPS['short'], f'{at}[{i}].label'), 'value': val(o['value'], f'{at}[{i}].value'),
-                 **({'highlight': True} if o.get('highlight') is True else {})} for i, o in enumerate(os)]
+                 **({'highlight': True} if o.get('highlight') is True else {}),
+                 **({'of': {str(c): _cell(x, f'{at}[{i}].of') for c, x in o['of'].items()}} if isinstance(o.get('of'), dict) else {})} for i, o in enumerate(os)]
     if kind == 'avail': return _avail(v, at)
     if kind == 'vl': return _vl(v, at)
     if kind == 'links': return _links(v, at)
@@ -331,9 +343,25 @@ def _vl(v, at):
             out[k] = walk(x, f'{a}.{k}', depth + 1)
         return out
     out = walk(v, at, 0)
+    if (dead := _dead_params(out)): raise ValueError(f'{at}.params: nothing in the plot reads {", ".join(dead)}, so its control changes nothing - '
+                                                     f'filter by it (transform: [{{"filter": "{dead[0]} == \'All\' || datum.column == {dead[0]}"}}]) or leave it out')
     if not has[0]: raise ValueError(f'{at} has no data - its rows go inline: data: {{values: [{{...}}, ...]}}')
     if rows[0] > CAPS['values']: raise ValueError(f'{at} has {rows[0]:,} rows - at most {CAPS["values"]:,}: aggregate them (by week or month), or the whole of it in a file')
     return out
+
+
+def _dead_params(spec) -> list:
+    "The plot's own controls (a param with a `bind` of inputs) nothing in it reads - a name read is {param: name} or a word of an expression."
+    words, ps = [], []
+    def walk(o):
+        if isinstance(o, str): words.append(o)
+        elif isinstance(o, list): [walk(x) for x in o]
+        elif isinstance(o, dict):
+            if isinstance(o.get('bind'), dict) and o.get('name'): ps.append(str(o['name']))
+            for k, x in o.items():
+                if not k.startswith('data') and (isinstance(x, dict) or k not in ('field', 'as', 'groupby', 'title', 'name', 'type')): walk(x)
+    walk(spec)
+    return [p for p in ps if not any(re.search(rf"""(?<![\w.'"$]){re.escape(p)}(?!\w)""", w) for w in words)]
 
 
 # ── WHERE IT WENT (a Sankey, which Vega-Lite has none of): its rows are links {source, target, value}, drawn by FlowView.jsx. Its nodes are the links'
@@ -418,6 +446,7 @@ def _element(eid, e, names=()):
             return row
         props = {**props, 'rows': [unpack(r) for r in props['rows']]}
     if (bad := set(props) - set(spec)): raise ValueError(f'{at}.props has {", ".join(sorted(bad))} - a {t} takes {", ".join(spec)}')
+    if t == 'select' and props.get('column') and not props.get('label'): props = {**props, 'label': props['column']}
     if (miss := [k for k, kind in spec.items() if kind.endswith('!') and props.get(k) in (None, '', [])]): raise ValueError(f'{at}.props needs {", ".join(miss)}')
     # ...records stand as they come: a table's columns are their keys, a chart's points their label and number columns
     if t == 'table' and isinstance(props.get('columns'), list): props = {**props, 'rows': _keyed(props['columns'], props.get('rows'))}
@@ -436,6 +465,8 @@ def _element(eid, e, names=()):
     if on and t != 'button': raise ValueError(f'{at}.on: only a button takes an action - a choice answers by itself')
     if t == 'button' and sum(x is not None for x in (out.get('verb'), out.get('open'), on)) != 1:
         raise ValueError(f'{at} needs one of props.verb (a button to light), props.open (a page link) or on.press (answer / setState)')
+    if t == 'select' and not out.get('column') and not (out.get('value') and out.get('options')):
+        raise ValueError(f'{at}.props needs column (the rows it filters by), or value and options (a value of the state it moves)')
     if t == 'slider' and not out['min'] < out['max']: raise ValueError(f'{at}.props.min must be under max')
     if t == 'flow':
         if len(nodes_of(out['rows'])) > CAPS['items']: raise ValueError(f'{at} has more than {CAPS["items"]} nodes - group the small ones')
@@ -461,8 +492,64 @@ def _state(spec, els) -> dict:
         if not isinstance(p, dict) or e.get('type') not in CONTROLS or p.get('value') is None: continue
         try: n = _prop('bind', p['value'], '', {})
         except ValueError: continue          # ...said by its own element
-        if n not in out: out[n] = {'slider': p.get('min', 0), 'toggle': False, 'select': (p.get('options') or [''])[0], 'date': ''}[e['type']]
+        if n not in out: out[n] = {'slider': p.get('min', 0), 'toggle': False, 'select': ALL if p.get('column') else (p.get('options') or [''])[0], 'date': ''}[e['type']]
     return out
+
+
+# ── A FILTER IS A SELECT THAT NAMES A COLUMN (the live app, 2026-12-22: a select over a table, its options typed out and spelled unlike the
+# cells, moved a value no table can read - it was drawn, and picking did nothing). Its options are the column's own values and it moves every set of
+# rows with that column, on the page (viewSpec.filtered); a control nothing in the view reads is refused with the way to say what it moves
+ALL = 'All'
+def _colkey(c) -> str: return col_name(c) or str(c).strip()
+def _sets(e) -> list:
+    "The sets of rows an element draws, each {column: its values} - a chart's only as records gave them."
+    p, by = e['props'], lambda rs: {c: [r.get(c) for r in rs] for c in dict.fromkeys(c for r in rs for c in r)}
+    if e['type'] == 'table': return [{c: vs for i, c in enumerate(labels(p['columns'])) if (vs := [r[i] for r in p['rows'] if not isinstance(r[i], dict)])}]
+    if e['type'] == 'chart': return [by([x.get('of', {}) for x in p['points']])]
+    if e['type'] == 'flow': return [by(p['rows'])]
+    out = []
+    def walk(o):
+        if isinstance(o, list): [walk(x) for x in o]
+        elif isinstance(o, dict):
+            for k, x in o.items():
+                for rs in ([x.get('values')] if k == 'data' and isinstance(x, dict) else x.values() if k == 'datasets' else ()):
+                    if isinstance(rs, list): out.append(by([r for r in rs if isinstance(r, dict)]))
+                if k not in ('data', 'datasets'): walk(x)
+    if e['type'] == 'plot': walk(p['spec'])
+    return out
+def _bound(out, els, state):
+    "Each control of the checked elements bound to what it moves, or a ValueError saying what it could move."
+    ctl = {i: e['props'] for i, e in out.items() if e['type'] in CONTROLS}
+    picks = {_colkey(p.get('column') or p['value']) for i, p in ctl.items() if out[i]['type'] == 'select'}
+    for i, e in out.items():          # ...a chart's points keep, of the record each came from, the columns a filter picks by
+        if e['type'] != 'chart': continue
+        for x, r in zip(e['props']['points'], (els[i].get('props') or {}).get('rows') or []):
+            if (of := {k: v for k, v in r.items() if _colkey(k) in picks}): x['of'] = of
+    sets = [s for e in out.values() for s in _sets(e)]
+    counted = [{_colkey(c) for c in s} for e in out.values() if e['type'] != 'chart' for s in _sets(e)]
+    cols, full, read = {}, set(), set()
+    for s in sets:
+        for c, vs in s.items():
+            cols.setdefault(_colkey(c), c)
+            if any(str(v if v is not None else '').strip() for v in vs): full.add(_colkey(c))
+    keyed = {c['key']: c.get('label') or c['key'] for e in els.values() if isinstance(e, dict) for c in (e.get('props') or {}).get('columns') or [] if isinstance(c, dict) and c.get('key')}
+    have = f'the view\'s rows have {", ".join(cols.values())}' if cols else 'the view has no rows'
+    for i, e in out.items():
+        press = (e.get('on') or {}).get('press') or {}
+        for src in _exprs([e['props'], press]) + TMPL.findall(str((press.get('params') or {}).get('text') or '')):
+            read |= names_in(src, over := [])
+            for ns in over:
+                if not any(ns <= s | state for s in counted): raise ValueError(f'elements.{i}: {src!r} reads rows by {", ".join(sorted(ns)) or "count()"} - {have}')
+                read |= ns - set(cols)
+    for i, p in ctl.items():
+        c, t = p.get('column'), out[i]['type']
+        if not c and p['value'] in read: continue
+        k = _colkey(keyed.get(c, c) or p['value'])
+        if t == 'select' and k in full: out[i]['props'] = {**{n: v for n, v in p.items() if n != 'options'}, 'column': cols[k]}; continue
+        if c: raise ValueError(f'elements.{i}.props.column: no rows to filter by {c!r} - {have}')
+        raise ValueError(f'elements.{i}: nothing in the view reads {p["value"]!r}, so moving it changes nothing - '
+                         + (f'give it `column`, the column it filters rows by ({have}), or ' if t == 'select' else '') + f'read it in a value: {{"$expr": "{p["value"]}"}}'
+                         + ('; for his pick to come back to you, type choice' if t == 'select' else ''))
 
 
 # THE TOOL'S SCHEMA IS THE CATALOG (the HIPAA walk, 2026-11-21: five calls to draw one chart - root missing, `bar` as a type, `data` for props,
@@ -621,7 +708,7 @@ def check(spec) -> dict:
         out[eid] = _element(eid, els[eid], tuple(state)); path.append(eid)
         for k in out[eid].get('children', []): walk(k)
         path.pop()
-    walk(root)
+    walk(root); _bound(out, els, set(state))
     view = {**({'title': _text(spec['title'], CAPS['short'], 'title')} if spec.get('title') else {}), 'root': root, 'elements': out, **({'state': state} if state else {})}
     # ...A VIEW NAMED IS ONE VIEW, KEPT UP TO DATE (the owner, 2026-11-26: the renderer draws a view again from new input and keeps no old
     # one above): any view shown again under the same `id` is drawn once, where it was just shown; its earlier copy is gone (chatStream.viewHomes)
@@ -662,7 +749,23 @@ def contents(view) -> str:
         kind = f"{p['kind']} chart" if t == 'chart' and p.get('kind') else t
         return (f"{'an' if kind[0] in 'aeiou' else 'a'} {kind}" + (f' "{name}"' if name else '') + (f" of {n} {'people' if noun == 'person' and n != 1 else noun + 's' * (n != 1)}" if n else '')
                 + (f' ({cols})' if cols else '') + (f': "{words[:160]}{"…" if len(words) > 160 else ""}"' if words else ''))
-    return '; '.join(one(e) for e in view['elements'].values() if e['type'] != 'grid')
+    return '; '.join(one(e) for e in view['elements'].values() if e['type'] != 'grid') + ''.join(f'. {_moves(view, e["props"])}' for e in view['elements'].values() if e['props'].get('column'))
+def _moves(view, p) -> str:
+    "What a filter moves, and what beside it holds figures of its own: '\"Vendor\" filters the table \"Invoices\"; fixed whatever is picked: the stats'."
+    k, on, off, els = _colkey(p['column']), [], [], [e for e in view['elements'].values() if e['type'] in ('table', 'stats', 'chart', 'plot', 'flow')]
+    keys = lambda e: [{_colkey(c) for c in s} for s in _sets(e)]
+    rows = [s for e in els if e['type'] != 'chart' for s in keys(e) if k in s]
+    # ...a figure follows where it is counted or summed over rows that have the column, or reads the filter's own value
+    def follows(v):
+        read, over = set(), []
+        for x in _exprs(v): read |= names_in(x, over)
+        return p.get('value') in read or any(ns <= s for ns in over for s in rows)
+    for e in els:
+        name = f'the {e["type"]}' + (f' "{t}"' if (t := e['props'].get('title')) else '')
+        got = [k in s for s in keys(e)] if e['type'] not in ('stats', 'chart') else [k in map(_colkey, x.get('of', {})) or follows(x['value']) for x in e['props'].get('items') or e['props']['points']]
+        if any(got): on.append(name)
+        if not all(got): off.append(f'some of {name}' if any(got) else name)
+    return f'"{p["label"]}" filters {", ".join(on)}' + (f'; fixed whatever is picked: {", ".join(off)}' if off else '')
 def marks_in(spec) -> list:
     "The marks a plot's spec draws, each once, in the order they come."
     out = []

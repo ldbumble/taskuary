@@ -21,15 +21,15 @@ Identify the source, reporting window, timezone, row grain and refresh time. Che
 
 The view carries the numbers; your reply says what they mean, never the figures again.
 
-Pass the view to `show` as arguments, with an `id`. Controls set `state`; a `$expr` in a stat, a table cell or a chart point reads it, so filters and toggles are native. A chart of several series is a `plot`: a Vega-Lite spec whose own selections highlight and filter, so its legend can hide a series. The `show` guide lists every element. A fictional example:
+Pass the view to `show` as arguments, with an `id`. A `select` with a `column` filters every element drawn from rows with that column, and `count()` and `sum()` in a stat or a chart point follow it. Other controls set `state`, which a `$expr` reads. A chart of several series is a `plot`: a Vega-Lite spec whose own selections highlight and filter, so its legend can hide a series. The `show` guide lists every element. A fictional example:
 
 ```json
 {"id":"capacity","title":"Available hours","root":"view","state":{"site":"North"},"elements":{
 "view":{"type":"grid","props":{"cols":1},"children":["site","hours","compare","detail"]},
-"site":{"type":"select","props":{"label":"Location","options":["North","South"],"value":"site"}},
-"hours":{"type":"stats","props":{"items":[{"label":"Hours available","value":{"$expr":"site == 'North' ? 24 : 16"}},{"label":"Open shifts","value":{"$expr":"site == 'North' ? 3 : 2"}}]}},
-"compare":{"type":"chart","props":{"title":"Hours this week and next","kind":"bar","points":[{"label":"This week","value":{"$expr":"site == 'North' ? 24 : 16"}},{"label":"Next week","value":{"$expr":"site == 'North' ? 20 : 18"}}]}},
-"detail":{"type":"table","props":{"columns":["Site","Open shifts","Hours"],"rows":[["North",3,24],["South",2,16]]}}
+"site":{"type":"select","props":{"label":"Location","column":"Site","value":"site"}},
+"hours":{"type":"stats","props":{"items":[{"label":"Hours available","value":{"$expr":"sum(this_week)"}},{"label":"Open shifts","value":{"$expr":"sum(open_shifts)"}}]}},
+"compare":{"type":"chart","props":{"title":"Hours this week and next","kind":"bar","points":[{"label":"This week","value":{"$expr":"sum(this_week)"}},{"label":"Next week","value":{"$expr":"sum(next_week)"}}]}},
+"detail":{"type":"table","props":{"columns":["Site","Open shifts","This week","Next week"],"rows":[["North",3,24,20],["South",2,16,18]]}}
 }}
 ```
 

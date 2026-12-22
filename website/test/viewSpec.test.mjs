@@ -2,7 +2,7 @@
 // the call's answer, and turns a bad one into null (ViewSpec.jsx shows it as JSON). Invented people and numbers.
 import assert from "node:assert/strict";
 import test from "node:test";
-import { MARK, buttonOf, colName, columnsOf, evalExpr, fencedView, fillIn, fmtAs, labels, normalise, placesOf, specIn, verbOf, viewOf } from "../src/viewSpec.js";
+import { ALL, MARK, ROWS, buttonOf, colName, columnsOf, evalExpr, fencedView, fillIn, filtered, filtersOf, fmtAs, labels, normalise, placesOf, settled, specIn, verbOf, viewOf } from "../src/viewSpec.js";
 import { eventsOf, turnParts } from "../src/chatStream.js";
 
 const SPEC = {
@@ -203,13 +203,47 @@ test("the grammar is small and safe: what it cannot work out is a plain error, n
 test("controls, a choice and records pass; an action that is not answer or setState is no view", () => {
   const bad = (els) => normalise({ root: "a", elements: els });
   assert.ok(bad({ a: { type: "choice", props: { label: "Which plan?", options: ["Basic", "Pro"] } } }).id);
-  assert.deepEqual(bad({ a: { type: "toggle", props: { label: "Yearly", value: "annual" } } }).state, { annual: false });
+  assert.deepEqual(normalise({ root: "a", elements: { a: { type: "toggle", props: { label: "Yearly", value: "annual" }, children: ["k"] },
+    k: { type: "stats", props: { items: [{ label: "Cost", value: { $expr: "annual ? 10 : 12" } }] } } } }).state, { annual: false });
   assert.deepEqual(bad({ a: { type: "chart", props: { kind: "pie", rows: [{ plan: "Basic", n: 2 }, { plan: "Pro", n: 5 }] } } }).elements.a.props.points,
     [{ label: "Basic", value: 2 }, { label: "Pro", value: 5 }]);
   assert.equal(bad({ a: { type: "button", props: { label: "Pay" }, on: { press: { action: "pay" } } } }), null);
   assert.equal(bad({ a: { type: "text", props: { text: "x" }, on: { press: { action: "answer", params: { text: "x" } } } } }), null);
   assert.equal(bad({ a: { type: "slider", props: { label: "n", value: "n", min: 5, max: 5 } } }), null);
   assert.equal(normalise({ ...WHAT_IF, id: "abc123" }).id, "abc123", "the server's own id is kept");
+});
+
+// ── A FILTER (the live app, 2026-12-22): a select over a table, tiles and a chart that picking in changed nothing ──
+const ACCOUNTS = [{ Contact: "Erin Blake", Plan: "Basic", Hours: 12 }, { Contact: "Ray Colton", Plan: "Plus", Hours: 8 }, { Contact: "Gail Moreno", Plan: " basic", Hours: 5 }];
+const FILTER = (select, more = {}) => ({ root: "g", ...more, elements: { g: { type: "grid", props: { cols: 1 }, children: ["f", "k", "c", "p", "t"] },
+  f: { type: "select", props: { label: "Plan", ...select } },
+  k: { type: "stats", props: { items: [{ label: "Accounts", value: { $expr: "count()" } }, { label: "Hours", value: { $expr: "sum(hours)" } }, { label: "Plus", value: { $expr: "count(plan == 'Plus')" } }] } },
+  c: { type: "chart", props: { rows: ACCOUNTS, x: "Contact", y: "Hours" } },
+  p: { type: "plot", props: { spec: { data: { values: ACCOUNTS }, mark: "bar", encoding: { x: { field: "Plan" }, y: { aggregate: "count" } } } } },
+  t: { type: "table", props: { rows: ACCOUNTS } } } });
+
+test("a filter's options are its column's own values, and a pick moves the table, the chart, the plot and what is counted over them", () => {
+  const v = normalise(FILTER({ column: "Plan" })), fs = filtersOf(v.elements), [f] = fs;
+  assert.deepEqual(f.options, [ALL, "Basic", "Plus"]);
+  const at = (pick) => { const { els, rows } = filtered(v.elements, pick === ALL ? [] : [[f.col, pick]]);
+    return [els.t.props.rows.length, els.c.props.points.map((x) => x.label).join(), els.p.props.spec.data.values.length, ...els.k.props.items.map((t) => evalExpr(t.value.$expr, { [ROWS]: rows }).value)]; };
+  assert.deepEqual(at(ALL), [3, "Erin Blake,Ray Colton,Gail Moreno", 3, 3, 25, 1]);
+  assert.deepEqual(at("Basic"), [2, "Erin Blake,Gail Moreno", 2, 2, 17, 0]);
+  assert.equal(filtered(v.elements, []).els, v.elements, "nothing picked, nothing made again");
+  assert.equal(settled({ [f.key]: "BASIC" }, fs)[f.key], "Basic"); assert.equal(settled({ [f.key]: "gone" }, fs)[f.key], ALL);
+  assert.deepEqual(normalise(v), v);
+  assert.match(evalExpr("sum(plan)", { [ROWS]: filtered(v.elements, []).rows }).error, /"Basic" is not a number/);
+  assert.match(evalExpr("count()", {}).error, /no rows/);
+});
+
+test("a view kept from before opens: a select named as a column filters by it, a control nothing reads is not drawn", () => {
+  const old = normalise(FILTER({ value: "plan", options: ["All", "basic (waiting)"] }));
+  assert.deepEqual(old.elements.f.props, { label: "Plan", value: "plan", column: "Plan" }); assert.deepEqual(old.state, { plan: ALL });
+  const dead = normalise(FILTER({ value: "status", options: ["All", "Waiting"] }));
+  assert.deepEqual(dead.elements.g.children, ["k", "c", "p", "t"]); assert.ok(!dead.elements.f);
+  assert.equal(normalise({ root: "f", elements: { f: { type: "select", props: { label: "x", value: "status", options: ["All"] } } } }), null);
+  const plot = (more) => normalise({ root: "p", elements: { p: { type: "plot", props: { spec: { data: { values: ACCOUNTS }, params: [{ name: "pay", bind: { input: "select", options: ["All"] } }], mark: "bar", ...more } } } } }).elements.p.props.spec.params.length;
+  assert.equal(plot({}), 0); assert.equal(plot({ transform: [{ filter: "pay == 'All' || datum.Plan == pay" }] }), 1);
 });
 
 test("drawn, the tile reads the slider's value; a bad expression is a line in the view and the rest still draws", async () => {

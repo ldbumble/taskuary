@@ -2,6 +2,11 @@
 
 What each release changed, newest first. Ask the Assistant "what changed in the last update?" and it reads this page.
 
+## 0.5.0.61 - 2026-12-22
+
+- A file's preview in the chat is a little bigger: its body holds min(68vh, 600px), was min(60vh, 360px)
+- Run without asking presses a change to one of his skills, and never holds deleting what can be made again
+
 ## 0.5.0.60 - 2026-12-22
 
 - Run without asking holds only what is actually dangerous or not what he wanted; the second look is told the task's own folders

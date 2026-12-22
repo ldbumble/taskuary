@@ -267,7 +267,34 @@ class AboutTests(unittest.TestCase):
             self.assertEqual((asked, firstrun.drafts(s)['job']['state'], firstrun.drafts(s)['style']['state']), ([], 'running', 'running'))
             read['done'] = True
             until(lambda: firstrun.drafts(s)['style']['state'] == 'ready', 5)
-        self.assertEqual(asked, ['job', 'style'])
+        self.assertEqual(sorted(asked), ['job', 'style'])
+
+    def test_the_drafts_are_written_side_by_side_and_who_you_are_once_the_job_is(self):
+        """2026-12-22: setup stood on "being written" for half an hour - up to fifteen minutes on the first read, then four drafts one after
+        another, each behind a slow AI, with Next grey and Skip away meanwhile."""
+        import threading
+        s, at, go, seen = MemoryStore(), [], threading.Event(), {}
+        def write(name):
+            at.append(name); seen[name] = firstrun.drafts(s)['job']['state']
+            if name != 'soul': go.wait(10)
+        with mock.patch('taskuary.histgen.generate', side_effect=lambda store, name, days=90: write(name)), \
+             mock.patch.object(firstrun, '_propose', side_effect=lambda st: write('workstreams')):
+            firstrun.learn(s, {'name': 'Alex Doyle'})
+            self.assertTrue(until(lambda: len(at) == 3, 5), at)
+            self.assertEqual(sorted(at), ['job', 'style', 'workstreams'])           # three at once, none behind another
+            go.set()
+            self.assertTrue(until(lambda: 'soul' in seen and firstrun._drafts(s)['_on'] == 0, 5))
+        self.assertNotEqual(seen['soul'], 'running', 'who you are reads the job: written after it')
+        self.assertEqual(sorted(at), ['job', 'soul', 'style', 'workstreams'])
+        self.assertEqual({d['state'] for k, d in firstrun._drafts(s).items() if isinstance(d, dict)} - {'ready'}, set())
+
+    def test_a_first_read_that_goes_on_holds_the_drafts_two_minutes_at_most(self):
+        s, asked = MemoryStore(), []
+        self.assertLessEqual(firstrun.FIRST_WAIT, 120)
+        with mock.patch('taskuary.histgen.generate', side_effect=lambda store, name, days=90: asked.append(name)), mock.patch.object(firstrun, 'FIRST_TICK', .01), \
+             mock.patch.object(firstrun, 'FIRST_WAIT', .1), mock.patch.object(firstrun, 'first_read_done', return_value=False):
+            firstrun.learn(s, {'name': 'Alex Doyle'}, docs=('style',))
+            self.assertTrue(until(lambda: asked == ['style'], 5))
 
     def test_the_first_read_is_in_when_every_source_card_was_read_through_or_failed(self):
         s = MemoryStore()

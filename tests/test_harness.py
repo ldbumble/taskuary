@@ -129,6 +129,31 @@ def test_a_header_keyed_cards_harness_signs_in_to_the_relay_which_adds_the_cards
     assert sent['url'] == 'https://northwind.example/openai/v1/responses'
 
 
+def test_an_agents_question_the_gateway_went_silent_on_is_asked_again_and_the_late_answer_is_let_go(here, monkeypatch):
+    # 2026-12-22: an agent's steps stood up to 150 s at "Preparing a reply", each on one answer the gateway had gone silent on
+    import threading, time
+    monkeypatch.setattr(llm, 'ASK_AGAIN_AFTER', .15)
+    s = MemoryStore(); hip = s.save_connector({'Type': 'hipaa_ai', 'Name': 'HIPAA AI', 'ConfigJson': json.dumps({'base_url': 'https://ai.northwind.example/v1', 'model': 'hipaa-ai'}),
+                                               'Secret': KEY, 'Active': 1}, 't')
+    asked, late, closed = [], threading.Event(), []
+    class Answer:
+        status_code, headers = 200, {}
+        def __init__(self, n): self.n = n
+        def iter_content(self, chunk_size=None): return iter([b'answer %d' % self.n])
+        def close(self): closed.append(self.n)
+    def endpoint(method, url, **kw):
+        n = len(asked) + 1; asked.append((url, kw['data'], kw['stream']))
+        if n == 1: late.wait(10)
+        return Answer(n)
+    with mock.patch('requests.request', endpoint):
+        t = time.monotonic(); st, _, it, _c = relay.send(s, hip, 'POST', 'responses', '', {}, b'{"model": "hipaa-ai"}')
+        assert (st, b''.join(it)) == (200, b'answer 2') and time.monotonic() - t < 3 and len(asked) == 2 and asked[0] == asked[1]
+        late.set(); end = time.monotonic() + 5
+        while 1 not in closed and time.monotonic() < end: time.sleep(.01)
+        assert closed == [1], 'the late one is closed, the one being read never is'
+        asked.clear(); relay.send(s, hip, 'GET', 'models', '', {}, b''); assert len(asked) == 1        # ...only a model's answer is asked twice
+
+
 def test_gears_quick_is_the_cards_model_thinking_less_hard_is_its_strong_model_never_flash(here):
     s = MemoryStore(); cid = _card(s)
     prof = json.loads(agents.agent_row(s, f'card-{cid}')['Config'])

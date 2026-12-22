@@ -928,7 +928,7 @@ _JOB, _LOCK = weakref.WeakKeyDictionary(), threading.Lock()
 
 
 def _drafts(store) -> dict:
-    return _JOB.setdefault(store, {**{d: {'state': 'none', 'why': '', 'again': False} for d in DRAFTS}, '_q': [], '_on': False})
+    return _JOB.setdefault(store, {**{d: {'state': 'none', 'why': '', 'again': False} for d in DRAFTS}, '_q': [], '_on': 0})
 
 
 def learn(store, ans: dict, wait: bool = False, docs=DRAFTS):
@@ -944,15 +944,17 @@ def learn(store, ans: dict, wait: bool = False, docs=DRAFTS):
             if d in ds['_q']: continue                                   # waiting its turn: it reads the newest answers anyway
             if ds[d]['state'] == 'running': ds[d]['again'] = True
             else: ds[d].update(state='running', why='', again=False); ds['_q'].append(d)
-        if ds['_on']: return
-        ds['_on'] = True
+        # SIDE BY SIDE (2026-12-22: setup stood on "being written" for half an hour - four drafts one after another, each behind a slow AI)
+        n = max(0, 1 - ds['_on'] if wait else min(LANES - ds['_on'], len(ds['_q']))); ds['_on'] += n
     def go():
         from . import histgen
         _await_first_read(store)
         while True:
             with _LOCK:
-                if not ds['_q']: ds['_on'] = False; return
-                d = ds['_q'].pop(0)
+                # ...but who you are reads the job, so it is taken once that is written: by the lane that wrote it, which looks again as it ends
+                d = next((d for d in ds['_q'] if d != 'soul' or ds['job']['state'] != 'running'), None)
+                if d is None: ds['_on'] -= 1; return
+                ds['_q'].remove(d)
             st = ds[d]
             try:
                 if d == 'workstreams': _propose(store)
@@ -967,14 +969,16 @@ def learn(store, ans: dict, wait: bool = False, docs=DRAFTS):
                 logger.info(f'setup: {d} not learned from the mail - {e}'); st.update(state='failed', why=_unread(store, e), keep=False)
             with _LOCK:
                 if st['again']: st.update(state='running', again=False); ds['_q'].append(d)
-    if wait: go()
-    else: threading.Thread(target=go, daemon=True, name='setup-learn').start()
+    if wait and n: go()
+    elif not wait:
+        for _ in range(n): threading.Thread(target=go, daemon=True, name='setup-learn').start()
 
 
 # THE DRAFTS START ONCE THE FIRST READ IS IN (2026-11-20): written before it, "What you work on" failed in red ("your mail did not show
 # separate workstreams yet") while that read was still running - a failure said before anything had failed. Until then each draft is
-# running, and the page says only that. The wait ends when every source card has been read through or has failed, or after FIRST_WAIT.
-FIRST_WAIT, FIRST_TICK = 15 * 60, 3.0
+# running, and the page says only that. The wait ends when every source card has been read through or has failed, or after FIRST_WAIT - two
+# minutes, then they are written from what is in so far: at fifteen a big mailbox held the page, with nothing on it to press
+FIRST_WAIT, FIRST_TICK, LANES = 2 * 60, 3.0, 3
 
 
 def first_read_done(store) -> bool:

@@ -1058,8 +1058,9 @@ RETRY_WAIT_MAX = 30                        # a longer Retry-After is an outage, 
 CONNECT_TIMEOUT, READ_TIMEOUT = 15, 180
 # A CALL THE GATEWAY WENT SILENT ON IS ASKED AGAIN BESIDE IT (a client's first import, 2026-12-22): one triage call in three got no answer at all
 # in 180 s while the calls sent in the same second answered in 10-20, so mail failed and each silence held a lane three minutes. The first is
-# never cut short - a long answer that is only slow still wins - and whichever answers first is the answer
-ASK_AGAIN_AFTER, ASKS = 45, 3
+# never cut short - a long answer that is only slow still wins - and whichever answers first is the answer. At 20 s, so one silence is still
+# answered in about 30 (the owner, 2026-12-22: "under 30 seconds should be the goal"); an agent's own calls go the same way (relay._send)
+ASK_AGAIN_AFTER, ASKS = 20, 3
 
 
 class JsonAnswer(NamedTuple):
@@ -1219,12 +1220,19 @@ def retry_wait(last, attempt: int) -> float:
     return max(w, min(int(after), RETRY_WAIT_MAX)) if after.isdigit() else w
 
 
-def _post_beside(url, headers, body, timeout):
-    "requests.post, with up to ASKS copies of it, ASK_AGAIN_AFTER seconds apart, all ending when the first one's `timeout` does."
-    t0, got, out, n, last = time.monotonic(), queue.Queue(), 0, 0, None
+def beside(post, timeout):
+    """`post((connect, read) seconds)`, with up to ASKS copies of it, ASK_AGAIN_AFTER seconds apart, all ending when the first one's `timeout`
+    does. The first to answer is the answer; one that comes after it is closed, so a stream nobody reads is let go."""
+    t0, got, out, n, last, over = time.monotonic(), queue.Queue(), 0, 0, None, threading.Event()
+    def shut():
+        while True:
+            try: r = got.get_nowait()
+            except queue.Empty: return
+            if not isinstance(r, Exception): r.close()
     def ask(left):
-        try: got.put(requests.post(url, headers=headers, json=body, timeout=(timeout[0], left)))
+        try: got.put(post((timeout[0], left)))
         except Exception as e: got.put(e)
+        if over.is_set(): shut()
     while True:
         left = timeout[1] - (time.monotonic() - t0)
         if n < ASKS and last is None and left > 1:
@@ -1232,7 +1240,7 @@ def _post_beside(url, headers, body, timeout):
         try: r = got.get(timeout=ASK_AGAIN_AFTER if n < ASKS and last is None and left > ASK_AGAIN_AFTER else None)
         except queue.Empty: continue
         out -= 1
-        if not isinstance(r, Exception) and r.status_code not in RETRY_STATUS: return r
+        if not isinstance(r, Exception) and r.status_code not in RETRY_STATUS: over.set(); shut(); return r
         # ...a copy turned away while another is still out is not the answer yet; the last one in is, and nothing more is sent
         if last is None or isinstance(last, Exception): last = r
         if not out:
@@ -1240,16 +1248,16 @@ def _post_beside(url, headers, body, timeout):
             return last
 
 
-def post_retrying(url, headers, body, timeout, beside=False):
+def post_retrying(url, headers, body, timeout, again=False):
     """One completion call, tried again while the failure is the endpoint's rather than the
     request's. Returns the last response for the caller to read; a connection that never comes
-    back raises its own error, as it always did. `beside`: a silent call is asked again next to itself (_post_beside)."""
+    back raises its own error, as it always did. `again`: a silent call is asked again next to itself (beside)."""
     last = None
     for attempt in range(RETRY_TRIES):
         if attempt: sleep(retry_wait(last, attempt))
         try:
-            t = _capped(timeout)
-            r = _post_beside(url, headers, body, t) if beside and isinstance(t, tuple) else requests.post(url, headers=headers, json=body, timeout=t)
+            t, post = _capped(timeout), lambda t: requests.post(url, headers=headers, json=body, timeout=t)
+            r = beside(post, t) if again and isinstance(t, tuple) else post(t)
         # an answer that is slow is not a blip: asking again queues the same work, and tripled the wait (2026-10-16)
         except requests.ReadTimeout: raise
         except requests.RequestException as e: last = e; continue
@@ -1783,7 +1791,7 @@ def make_llm(t, cfg: dict, key: str):
         from loguru import logger
         logger.info(f'{t}: the card refused a cache marker - asked without one from now on'); return True
 
-    beside = {'beside': True} if t == 'hipaa_ai' else {}
+    again = {'again': True} if t == 'hipaa_ai' else {}
     def llm(system, user, max_tokens=MAX_TOKENS, images=None, want=None, web=False):
         if web and not want and t in ('openai', 'azure_openai'):
             got = _responses_web(t, cfg, headers, model, system, user, images, max_tokens, effort if ek not in _NO_EFFORT else '')
@@ -1810,18 +1818,18 @@ def make_llm(t, cfg: dict, key: str):
                             **({'response_format': fmt} if fmt else {}), **({'reasoning_effort': thin or effort} if (thin or effort) and ek not in _NO_EFFORT else {})}
                     # a local model may spend its first call loading weights off disk, a reasoning deployment its time on a long
                     # prompt - room to answer, and a quick give-up on an endpoint that is not there
-                    r = post_retrying(url, headers, body, (CONNECT_TIMEOUT, READ_TIMEOUT), **beside)
-                    if unmarked(r, msgs): r = post_retrying(url, headers, body, (CONNECT_TIMEOUT, READ_TIMEOUT), **beside)
+                    r = post_retrying(url, headers, body, (CONNECT_TIMEOUT, READ_TIMEOUT), **again)
+                    if unmarked(r, msgs): r = post_retrying(url, headers, body, (CONNECT_TIMEOUT, READ_TIMEOUT), **again)
                     if r.status_code in (400, 422) and 'prompt_cache' in (r.text or '') and body.pop('prompt_cache_key', None):
                         body.pop('prompt_cache_retention', None); _NO_CACHE_KW.add(ek)
-                        r = post_retrying(url, headers, body, (CONNECT_TIMEOUT, READ_TIMEOUT), **beside)
+                        r = post_retrying(url, headers, body, (CONNECT_TIMEOUT, READ_TIMEOUT), **again)
                     # a spent budget first: it is no refused effort or format, and asking again in another shape only spends a request
                     if budget_spent(r): raise BudgetSpent(BUDGET_LINE.format(name='HIPAA AI' if t == 'hipaa_ai' else t))
                     # ...a proxy may turn it down with a 422 of its own (the gateway in front of another provider's model)
                     said = r.text or ''
                     if r.status_code in (400, 422) and body.pop('reasoning_effort', None) and _EFFORT_REFUSED.search(said):
                         if not _THINK_REFUSED.search(said): _no_effort(ek, said)
-                        r = post_retrying(url, headers, body, (CONNECT_TIMEOUT, READ_TIMEOUT), **beside)
+                        r = post_retrying(url, headers, body, (CONNECT_TIMEOUT, READ_TIMEOUT), **again)
                     if r.status_code == 200:
                         aiusage.openai(r.json(), getattr(r, 'headers', None)); heard(r)
                         ch = (r.json().get('choices') or [{}])[0]
@@ -1890,7 +1898,7 @@ def make_llm(t, cfg: dict, key: str):
                 # answers with sources in ~5 s (the HIPAA AI gateway, 2026-11-20)
                 'max_tokens': max(max_tokens, ROOM), 'web_search_options': {'search_context_size': 'low'}, **({'model': model} if model else {}),
                 **({'reasoning_effort': 'low'} if t in EFFORT_TAKERS and ek not in _NO_EFFORT else {})}
-        r = post_retrying(urls[0], headers, body, (CONNECT_TIMEOUT, READ_TIMEOUT), **beside)
+        r = post_retrying(urls[0], headers, body, (CONNECT_TIMEOUT, READ_TIMEOUT), **again)
         if budget_spent(r): raise BudgetSpent(BUDGET_LINE.format(name='HIPAA AI' if t == 'hipaa_ai' else t))
         if r.status_code != 200: _NO_SEARCH.add(ek); raise refused(t, r, urls[0], model)
         aiusage.openai(r.json(), getattr(r, 'headers', None))

@@ -277,7 +277,7 @@ def thinking(store) -> dict | None:
                 'error': '', 'held': n}
     if err: return {'title': "I'm having trouble thinking for a few minutes",
                     'detail': f"Mail is still coming in and I'm holding all of it.{held} Nothing is lost.", 'since': out['at'], 'error': err, 'held': n}
-    return {'title': "I'm catching up", 'detail': f"I'm sorting the {n} {_plural(n, 'message', 'messages')} I was holding. Nothing is lost.",
+    return {'title': "I'm catching up", 'detail': f"I couldn't sort {n} {_plural(n, 'message', 'messages')} the first time. I try {_plural(n, 'it', 'them')} again after the rest of your mail. Nothing is lost.",
             'since': out['at'], 'error': '', 'held': n}
 
 

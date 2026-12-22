@@ -56,6 +56,36 @@ class SweepTests(unittest.TestCase):
         self.assertEqual(len(calls), 1, 'the first failure ends the sweep')
         self.assertEqual(len(self.s.stranded_triage_failures()), 5, 'and they are all still there for next sync')
 
+    def test_a_first_imports_failures_go_in_one_sync_several_at_once(self):
+        """A client's first import (2026-12-22): a busy gateway failed on a pile of it, the brain came back, and "I'm catching up" stood
+        there - the sweep took 25 a sync, one at a time."""
+        import threading, time
+        self.failed(60); now, most, lock = [0], [0], threading.Lock()
+        def slow(*a, **k):
+            with lock: now[0] += 1; most[0] = max(most[0], now[0])
+            time.sleep(.02)
+            with lock: now[0] -= 1
+            return FYI()
+        self.assertEqual(ingest.retry_failed_triage(self.s, slow), 60)
+        self.assertEqual(self.s.stranded_triage_failures(), [])
+        self.assertGreater(most[0], 1); self.assertLessEqual(most[0], ingest.triage_lanes(self.s))
+
+    def test_one_answer_nobody_could_read_does_not_hold_the_rows_behind_it(self):
+        bad, *rest = self.failed(4); first = []
+        def f(*a, **k): first.append(1); return 'not a verdict' if not self.s.get_message(rest[0])['Status'] == 'filed' and len(first) <= 2 else FYI()
+        ingest.retry_failed_triage(self.s, f)
+        self.assertEqual([self.s.get_message(m)['Status'] for m in rest], ['filed'] * 3)
+        self.assertEqual(self.s.get_message(bad)['Status'], 'error', 'kept, with its retry')
+
+    def test_a_brain_that_goes_down_again_mid_sweep_is_not_asked_for_every_row(self):
+        self.failed(40); calls = []
+        def f(*a, **k):
+            calls.append(1)
+            if len(calls) > 5: raise RuntimeError('error 500')
+            return FYI()
+        self.assertEqual(ingest.retry_failed_triage(self.s, f), 5)
+        self.assertLess(len(calls), 16)
+
     def test_no_brain_at_all_sweeps_nothing(self):
         self.failed(2)
         self.assertEqual(ingest.retry_failed_triage(self.s, None), 0)

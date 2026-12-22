@@ -155,7 +155,8 @@ class Thinking(unittest.TestCase):
         self.assertEqual(self.s.get_setting('triage_last_error'), '')
         p = {x['key']: x for x in problems.collect(self.s)}['triage']
         self.assertEqual(p['title'], "I'm catching up")
-        self.assertIn('3 messages I was holding', p['detail'])
+        self.assertIn("couldn't sort 3 messages the first time", p['detail'])
+        self.assertNotIn("I'm sorting", p['detail'], 'nothing is sorting them yet: the rest of the mail goes first')
 
     def test_it_says_when_it_is_back_with_real_counts(self):
         self.failed(3)
@@ -194,7 +195,7 @@ class GivenUp(unittest.TestCase):
     def test_spent_rows_do_not_fill_the_sweeps_page(self):
         """25 spent rows at the head used to be the whole LIMIT - nothing newer was ever retried again."""
         for i in range(ingest.RETRY_SWEEP + 5): self.spent(i)
-        fresh = ingest.ingest_message(self.s, _mail(99), llm=boom)['message_id']
+        fresh = ingest.ingest_message(self.s, _mail(999), llm=boom)['message_id']
         got = self.s.stranded_triage_failures(ingest.RETRY_SWEEP, since=ago(hours=24), tries=ingest.RETRY_TRIES)
         self.assertEqual([r['MessageId'] for r in got], [fresh])
 

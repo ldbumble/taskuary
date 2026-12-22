@@ -86,3 +86,18 @@ def test_a_start_queued_behind_agents_that_then_stop_at_their_cards_starts_on_th
     assert peak[0] == 4, peak                                                    # every free slot filled, never one over the cap
     assert not s.queued_dispatches()
     assert all(sum(c['Body'].startswith('Started - ') for c in s.list_comments(t)) == 1 for t in tids)
+
+def test_no_number_of_calls_waiting_on_his_press_holds_up_the_next():
+    # 2026-12-22: six agents waiting at their cards filled a pool of six, and every task after them waited in it unsaid (test_clipool). The held
+    # calls shared 64 threads the same way: with 64 cards waiting, the next agent's call never ran, so its card was never even raised
+    from taskuary import server
+    press, up = threading.Event(), threading.Semaphore(0)
+    def held(): up.release(); press.wait(30); return 'pressed'
+    waits = [server._PERMIT_POOL.submit(held) for _ in range(100)]
+    try:
+        assert all(up.acquire(timeout=10) for _ in waits), 'every one of them is at its card'
+        assert server._PERMIT_POOL.submit(lambda: 'raised').result(5) == 'raised'
+    finally: press.set()
+    assert [w.result(10) for w in waits] == ['pressed'] * 100
+    def broke(): raise ValueError('no')
+    assert isinstance(server._PERMIT_POOL.submit(broke).exception(5), ValueError)

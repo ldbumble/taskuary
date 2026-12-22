@@ -55,7 +55,7 @@ class TheGateThatCannotAnswer(Base):
     def hook(self, payload, within=10): return asyncio.run(asyncio.wait_for(self.server.cli_hook_browser(payload), within))
 
     def test_waits_that_fill_the_permits_threads_leave_the_gate_judging(self):
-        gate, n = threading.Event(), self.server._PERMIT_POOL._max_workers
+        gate, n = threading.Event(), 100
         fs = [self.server._PERMIT_POOL.submit(gate.wait, 30) for _ in range(n)]
         try:
             with self.mock.patch.object(hooks, 'browser', return_value={'judged': True}):

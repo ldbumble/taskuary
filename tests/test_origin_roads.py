@@ -329,8 +329,9 @@ def test_an_auto_start_that_is_refused_is_held_never_failed(monkeypatch, tmp_pat
 
 def test_closing_the_app_leaves_a_fresh_pool_for_its_permits():
     from taskuary import server
-    old = server._PERMIT_POOL; server._close_permits()
-    assert server._PERMIT_POOL is not old and old._shutdown and server._PERMIT_POOL.submit(lambda: 1).result(5) == 1
+    # ...a wait has a thread of its own, a daemon that never keeps the process from exiting; the count of each task's waits starts again
+    server._PARKED[1] = 2; server._close_permits()
+    assert server._PARKED == {} and server._PERMIT_POOL.submit(lambda: threading.current_thread().daemon).result(5) is True
 
 @pytest.mark.skipif(os.name != 'nt', reason='8.3 names')
 def test_the_folder_passes_in_its_long_name_when_temp_is_a_short_one(monkeypatch, tmp_path):

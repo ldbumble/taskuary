@@ -6327,9 +6327,22 @@ from functools import partial
 _HOOK_WORKER = ThreadPoolExecutor(max_workers=1, thread_name_prefix='cli-hook')
 
 
-# A permit can wait days for the owner, so it gets its OWN threads: on anyio's shared pool of 40, forty waiting strangers
-# would starve every other sync route.
-_PERMIT_POOL = ThreadPoolExecutor(max_workers=64, thread_name_prefix='permit')
+# A permit can wait days for the owner, so EACH WAIT HAS A THREAD OF ITS OWN, never a place in a pool: on anyio's shared 40, forty waiting
+# strangers would starve every other sync route, and on a pool of 64 the next agent's call behind 64 waiting cards never ran, its card never
+# raised and nothing said (2026-12-22, the shape clipool's six had). A waiting thread costs a stack; how many agents work is ingest.has_room's
+class _Waits:
+    "An executor (submit) with no limit: a daemon thread for each call, gone when it ends."
+    def submit(self, f, *a, **k):
+        from concurrent.futures import Future
+        fut = Future()
+        def run():
+            if not fut.set_running_or_notify_cancel(): return
+            try: out = f(*a, **k)
+            except BaseException as e: fut.set_exception(e)
+            else: fut.set_result(out)
+        threading.Thread(target=run, daemon=True, name='permit').start()
+        return fut
+_PERMIT_POOL = _Waits()
 # ...AND THE GATE JUDGES ON THREADS NO WAIT CAN TAKE (red team round 6: waits parked on the one pool filled it, the gate's judging queued
 # behind them until the hook's curl gave up - and the command ran). A wait parks on the permits' threads, at most PARK_MAX to a task; a
 # judging runs on the gate's, and one with no answer in time is a refusal, never a let-through (_judged)
@@ -6341,10 +6354,7 @@ PARK_MAX = 8
 _PARKED, _PARKED_LOCK = {}, threading.Lock()
 
 def _close_permits():
-    "Shutdown: a fresh pool takes the permits' place (one process may start the app again - tests do); each held one lets go at STOP (presswait.hold)."
-    global _PERMIT_POOL
-    _PERMIT_POOL.shutdown(wait=False, cancel_futures=True)
-    _PERMIT_POOL = ThreadPoolExecutor(max_workers=64, thread_name_prefix='permit')
+    "Shutdown: each held one lets go at STOP (presswait.hold); the count starts again (one process may start the app again - tests do)."
     with _PARKED_LOCK: _PARKED.clear()
 
 async def _parked(tid: int, go, full):

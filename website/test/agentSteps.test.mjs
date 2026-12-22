@@ -189,6 +189,18 @@ test("a failed step the agent retried with success reads as recovered; one never
     call("c", "Bash", first.detail.args), res("c", false),
     call("d", "Bash", second.detail.args), res("d", true)];
   assert.deepEqual(stepsOf(retries).map(s => s.status), ["recovered", "error", "done", "error"]);
+  // Page labels omit the query. Only a successful retry of the original page clears its failure.
+  const page = (id, n) => call(id, "WebFetch", { url: `https://docs.example/list?page=${n}` });
+  const pages = [page("a", 1), res("a", true), page("b", 2), res("b", false)];
+  assert.equal(stepsOf(pages)[0].status, "error");
+  assert.equal(stepsOf([...pages, page("c", 1), res("c", false)])[0].status, "recovered");
+  for (const name of ["Grep", "Glob"]) {
+    const lookup = (id, path) => call(id, name, { pattern: name === "Grep" ? "needle" : "*.txt", path });
+    const denied = { type: "tool_result", name: "a", detail: { result: "Permission denied", is_error: true } };
+    const trace = [lookup("a", "first"), denied, lookup("b", "second"), res("b", false)];
+    assert.equal(stepsOf(trace)[0].status, "error", name);
+    assert.equal(stepsOf([...trace, lookup("c", "first"), res("c", false)])[0].status, "recovered", name);
+  }
 });
 
 // A HELD STEP WAITS, IT DID NOT FAIL (the desktop stress test, 2026-11-03): a delete Taskuary held for the owner wore red "failed"

@@ -248,11 +248,14 @@ def test_cancel_cannot_revive_a_run_that_finished_between_read_and_write():
     mark(s, key, 'running')
     write = cardrow.run_set
     def finish_first(store, task, rid, state, mine):
+        store._exec("UPDATE review SET Went='ok', Status='approved' WHERE Batch=?", (key,))
         assert write(store, task, rid, cardrow.FINISHED, mine)
         return write(store, task, rid, state, mine)
     with mock.patch.object(cardrow, 'run_set', side_effect=finish_first):
-        assert bulkcard.cancel(s, key)['state'] == 'finished'
-    assert bulkcard.cancel(s, key)['state'] == 'finished'
+        reply = bulkcard.cancel(s, key)
+    assert reply['state'] == 'finished'
+    assert reply['done'] == 2
+    assert reply == bulkcard.state(s, key) == bulkcard.cancel(s, key)
     assert not bulkcard.at_work(s, tid)
 
 
@@ -493,12 +496,13 @@ def test_failed_bulk_retry_preserves_previous_results():
     assert (after['done'], after['failed'], send.call_count) == (2, 0, 1)
 
 
-def test_failed_bulk_start_leaves_the_card_ready_for_another_press():
+@pytest.mark.parametrize('start_error', [RuntimeError, OSError])
+def test_failed_bulk_start_leaves_the_card_ready_for_another_press(start_error):
     s, tid = world()
     with mock.patch.object(server, 'store', s):
         key = call(tid, 'propose_email', items=emails(2))['batch']
         with mock.patch.object(bulkcard, 'threading') as threads, mock.patch.object(s, '_poke', wraps=s._poke) as poke:
-            threads.Thread.return_value.start.side_effect = RuntimeError('cannot start worker')
+            threads.Thread.return_value.start.side_effect = start_error('cannot start worker')
             for _ in range(2):
                 reply = c.post(f'/api/reviews/batch/{key}/run', json={'skip': []})
                 assert reply.status_code == 409 and 'try again' in reply.json()['detail']
@@ -509,6 +513,25 @@ def test_failed_bulk_start_leaves_the_card_ready_for_another_press():
          mock.patch.object(outbound, 'send_block', return_value=''):
         st, told = press(s, key)
     assert st['done'] == send.call_count == 2 and len(told) == 1
+
+
+def test_second_press_while_reply_watch_finishes_returns_the_active_run():
+    s, tid = world()
+    replies = []
+    def repeat(*args, **kwargs):
+        replies.append((bulkcard.state(s, key), c.post(url, json={})))
+    with mock.patch.object(server, 'store', s), mock.patch.object(outbound, 'send_block', return_value=''), \
+         mock.patch.object(outbound, 'send_out', return_value={'channel': 'email'}) as send, \
+         mock.patch('taskuary.asks.watch_reply', side_effect=repeat):
+        key = call(tid, 'propose_email', items=emails(2))['batch']
+        url = f'/api/reviews/batch/{key}/run'
+        final, told = press(s, key)
+        [(snapshot, reply)] = replies
+        assert snapshot['state'] == 'running' and snapshot['done'] == 2
+        assert reply.status_code == 200 and reply.json() == snapshot
+        assert final['state'] == 'finished' and final['id'] == snapshot['id']
+        assert c.post(url, json={}).status_code == 409
+        assert send.call_count == 2 and len(told) == 1
 
 
 def test_two_presses_at_once_are_one_run_and_its_agent_hears_it_once():
@@ -1095,6 +1118,26 @@ def test_a_refused_item_of_a_connections_own_tool_is_answered_with_that_tools_ca
     assert r['isError'] and 'item 2' in out and '`amount`' in out, out
     assert 'call quickbooks_bill' in out and 'call quickbooks_bill again' in out and 'call propose' not in out, out
     assert not s._rows("SELECT 1 AS x FROM review WHERE TaskId=?", (tid,)), 'a set is raised whole or not at all'
+
+
+def test_stop_only_closes_queued_commands_shown_at_the_press(tmp_path):
+    from taskuary import shellgate
+    s, tid = world('coding')
+    with mock.patch.object(server, 'store', s):
+        out = call(tid, 'propose', kind='command', cwd=str(tmp_path),
+                   items=[{'text': f'git push origin --delete old-{i}'} for i in range(3)])
+        key = out['batch']
+        first, unseen, queued = [r['ReviewId'] for r in bulkcard.rows(s, key)]
+        def stop(*args, **kwargs):
+            bulkcard.cancel(s, key)
+            return 0, 'done', None
+        a, b = hears([], None)
+        with a, b, mock.patch.object(shellgate.serve, 'run', side_effect=stop) as run:
+            st = bulkcard.run(s, key, wait=True, drawn={str(first): {}, str(queued): {}})
+        assert run.call_count == 1 and st['state'] == 'stopped'
+        assert s.get_review(unseen)['Status'] == 'pending'
+        assert s.get_review(queued)['Status'] == 'superseded'
+        assert bulkcard.cancel(s, key) == st == bulkcard.state(s, key)
 
 
 def test_five_commands_in_one_call_are_one_card_said_so_and_one_press_runs_them_all(tmp_path):

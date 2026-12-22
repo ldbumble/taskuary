@@ -14,15 +14,18 @@ export function useRowPress({ landed, reload, every = 2500 }) {
   const done = useCallback((key) => { delete was.current[key]; setRows((r) => { const n = { ...r }; delete n[key]; return n; }); }, []);
   const running = (key) => rows[key]?.state === "running";
   const busy = Object.values(rows).some((x) => x.state === "running");
-  useEffect(() => {
-    if (!busy) return undefined;
-    const t = setInterval(() => { reload?.(); }, every);
-    return () => clearInterval(t);
-  }, [busy, reload, every]);
   // ...each row at work, against its own record: moved on, it is done - its result is the row's own line now
   const check = useCallback(() => {
     for (const [key, w] of Object.entries(was.current)) if (landed(key, w.before) || Date.now() - w.at > GIVE_UP_MS) done(key);
   }, [landed, done]);
+  useEffect(() => {
+    if (!busy) return undefined;
+    const t = setInterval(() => {
+      check(); // A failed or stalled reload may never deliver another snapshot.
+      if (Object.keys(was.current).length) reload?.();
+    }, every);
+    return () => clearInterval(t);
+  }, [busy, check, reload, every]);
   return { rows, start, fail, done, running, check, of: (key) => rows[key] || null };
 }
 

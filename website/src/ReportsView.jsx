@@ -370,9 +370,10 @@ export default function ReportsView({ onOpenTask = null, browse = null, browseSt
   const load = useCallback(async () => {
     try {
       const [s, t, c, r] = await Promise.all([api.get("/api/sources"), api.get("/api/report-types"), api.get("/api/connectors"),
-        api.get("/api/reports/last-runs").catch(() => ({ data: { data: {} } }))]);
+        api.get("/api/reports/last-runs").catch(() => null)]);
       setSources((s.data.data || []).filter((x) => x.Channel === "report"));
-      setTypes(t.data.data || []); setConnectors(c.data.data || []); setLastRuns(r.data.data || {});
+      setTypes(t.data.data || []); setConnectors(c.data.data || []);
+      if (r?.data?.data != null) setLastRuns(r.data.data);
     } catch (e) { setErr(e?.response?.data?.detail || "The reports could not be loaded."); }
   }, []);
   useEffect(() => { load(); }, [load]);

@@ -2460,6 +2460,9 @@ def start_on_task(store, tid: int, agent: str = '', model: str = None, instructi
     remaining = chain[1:]
     if remaining:
         def replace(dead, reason):
+            # The owner can end the session or close the task before this callback runs.
+            if getattr(dead, 'on_purpose', False) or (store.get_task(tid) or {}).get('Status') in (None, 'done', 'dropped'):
+                return
             # Drop only this dead pane. The task, held review, source mail and attachments remain
             # untouched; start_on_task rebuilds the same seed for the replacement CLI.
             SESSIONS.pop(dead.sid, None)
@@ -3027,7 +3030,9 @@ def release_held(store, task_id, actor='terminal') -> int:
     if not held: return 0
     from . import verdicts
     n = len(held)
-    newer = [r for r in rows if r.get('Status') == 'pending' and r['ReviewId'] > max(h['ReviewId'] for h in held)]
+    last_held = max(h['ReviewId'] for h in held)
+    newer = any(r.get('Status') == 'pending' and r.get('Kind') in ('draft', 'draft_reply')
+                and r['ReviewId'] > last_held for r in rows)
     for h in held:
         if newer: verdicts.settle(store, h['ReviewId'], 'closed_unsent', None, actor, note="superseded by the agent's newer reply")
         else: store.unhold_review(h['ReviewId'], 'the agent session ended - the reply is back for your yes')

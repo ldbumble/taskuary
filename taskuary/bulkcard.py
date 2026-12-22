@@ -88,11 +88,13 @@ def run(store, key: str, skip=(), actor: str = 'owner', wait: bool = False, draw
     # found the other's row in hand, counted it failed, and its agent heard the run twice, half of it "failed"
     with _CLAIM:
         rs = rows(store, key); todo = [r for r in rs if r['Status'] == 'pending']
+        # The reply watch still belongs to this press after its last row settles.
+        if rs and rs[0]['TaskId'] and cardrow.run(store, rs[0]['TaskId'], rs[0]['ReviewId']).get('state') in (cardrow.RUNNING, cardrow.CANCELLING):
+            return state(store, key, rs)
         # ...one his line set aside (in the line's own write, proposals.pass_cards) says so, as its own press would
         if not todo and (past := next((r for r in rs if proposals.passed(r)), None)): raise ValueError(proposals.passed_why(store, past))
         if not todo: raise ValueError('nothing on this card waits any more')
         tid, first, skip = todo[0]['TaskId'], rs[0]['ReviewId'], {int(x) for x in skip or ()}
-        if tid and cardrow.run(store, tid, first).get('state') in (cardrow.RUNNING, cardrow.CANCELLING): return state(store, key, rs)
         # ...A CARD THE CHAT MOVED PAST PRESSES NOTHING (verdicts._decide's rule): asked here, before the run is marked at work - a bulk card at
         # work is never written past (proposals._older), so each row's own refusal would read it as still standing
         if tid and (gone := proposals.written_past(store, tid)) and (past := [r for r in todo if r['ReviewId'] in gone]): raise ValueError(proposals.passed_why(store, past[0]))
@@ -127,21 +129,18 @@ def run(store, key: str, skip=(), actor: str = 'owner', wait: bool = False, draw
                     if proposals._action(r) != 'shell_act':
                         st.update(state(store, key))
                         break
-                    rid = r['ReviewId']
-                    store.decide_review(rid, 'superseded', None, actor, 'Not run - stopped')
-                    store._exec("UPDATE review SET Went='Not run - stopped' WHERE ReviewId=?", (rid,))
-                    st['rows'][str(rid)] = 'Not run - stopped'
-                    st['failed'] += 1
-                    continue      # ...stopped by him, or cut by a restart: nothing after the row at work starts
                 rid = r['ReviewId']
                 # Only the row about to be retried loses its previous result. Stop may leave the rest waiting.
                 if r.get('Went'):
                     store._exec('UPDATE review SET Went=NULL WHERE ReviewId=?', (rid,))
                 try:
                     now = store.get_review(rid) or r
-                    # Leaving a row out closes it, so it must still be the row he saw too.
+                    # Stop and Skip both close rows, so both need the same snapshot check as approval.
                     if rid in stale or pressed(now) != shown[rid]:
                         why = CHANGED
+                    elif current == cardrow.CANCELLING:
+                        why = 'Not run - stopped'
+                        store.decide_review(rid, 'superseded', None, actor, why)
                     elif rid in skip:
                         store.decide_review(rid, 'closed_unsent' if r['Kind'] != 'action' else 'rejected', r.get('DraftText'), actor, LEFT); why = OUT
                     else:
@@ -185,7 +184,7 @@ def run(store, key: str, skip=(), actor: str = 'owner', wait: bool = False, draw
     if wait: go()
     else:
         try: threading.Thread(target=go, daemon=True, name=f'batch-{key}').start()
-        except RuntimeError as exc:
+        except (RuntimeError, OSError) as exc:
             # No worker will reach go's finally. Release only this press and update the live card too.
             with _CLAIM:
                 if tid and cardrow.run_set(store, tid, first, cardrow.STOPPED, mine):
@@ -200,7 +199,10 @@ def cancel(store, key: str, run_id: str | None = None) -> dict:
     if rs and rs[0].get('TaskId') and (now := cardrow.run(store, rs[0]['TaskId'], rs[0]['ReviewId'])).get('state') == cardrow.RUNNING:
         # A delayed second Stop belongs to the press he saw. Older clients only sent the batch key.
         cardrow.run_set(store, rs[0]['TaskId'], rs[0]['ReviewId'], cardrow.CANCELLING, now['id'] if run_id is None else run_id)
-    st = state(store, key, rs); _push(store, st)
+    # The worker may have finished since Stop read the rows. Pair the latest counts with the run state.
+    with store.lock:
+        st = state(store, key)
+    _push(store, st)
     return st
 
 

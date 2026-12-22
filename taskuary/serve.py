@@ -308,11 +308,10 @@ def stop(rid: str) -> bool:
 def stop_task(tid, *, still_closed=None) -> int:
     "Ends every run its task kept - the task closed. How many were running."
     ended, first_error = 0, None
-    # Snapshot before checking closure so a run launched after reopening cannot enter this batch.
-    runs = _all()
-    if still_closed is not None and not still_closed(): return 0
-    for m in runs:
+    for m in _all():
         if str(m.get('tid')) != str(tid): continue
+        # The previous stop can block long enough for the owner to reopen the task.
+        if still_closed is not None and not still_closed(): break
         try:
             if stop(m['run']):
                 # A termination request can return before the process exits. Keep the owed stop for the clock.

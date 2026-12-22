@@ -453,16 +453,19 @@ def schedule_due(store, startup: bool = False, *, blocked=()):
     running when it closed neither vanishes nor restarts from zero (PW-085/088). Returns the delay.
     `startup`: and what waited for a slot when it closed is drained now - nothing else would start it (freed)."""
     qs = store.queued_dispatches()
-    if startup and any(q.get('State') not in ('retrying', 'failed') for q in qs): drain_later(store, 5.0)
+    # One drain checks both slot waits and retries, then arms the next remaining deadline.
+    delay = 5.0 if startup and any(q.get('State') not in ('retrying', 'failed') for q in qs) else None
     from .general import NO_CLOCK
     nxt = [q['NextAt'] for q in qs if q.get('State') == 'retrying' and q.get('NextAt') and q['NextAt'] != NO_CLOCK
            and (q['TaskId'], q['NextAt']) not in blocked]
-    if not nxt: return None
-    from datetime import datetime
-    try: due = datetime.fromisoformat(min(nxt))
-    except ValueError: return None
-    delay = max(0.5, (due - datetime.now()).total_seconds() + 0.5)
-    drain_later(store, delay)
+    if nxt:
+        from datetime import datetime
+        try: due = datetime.fromisoformat(min(nxt))
+        except ValueError: pass
+        else:
+            retry = max(0.5, (due - datetime.now()).total_seconds() + 0.5)
+            delay = min(delay, retry) if delay is not None else retry
+    if delay is not None: drain_later(store, delay)
     return delay
 
 
@@ -551,7 +554,9 @@ def _start_queued(store, q, t, done, said):
             if general.run_owed(store, tid) in ('told', 'woke') and q.get('Reason'):
                 store.add_comment(tid, 'router', 'agent', 'Started - the agent picked up the queued turn.')
             return
-        elif general.handles(t):
+        # Cancel and requeue can reuse the same SQLite QId. Leave changed work for the next drain.
+        if store.get_dispatch(tid) != q: return
+        if general.handles(t):
             from .ingest import _start_general
             # a queued GENERAL task opens its assistant session, not a CLI (PW-069). Its failure is counted and
             # re-armed inside; clearing the row here wrote "Started" over a launch that never happened (PW-073/085)

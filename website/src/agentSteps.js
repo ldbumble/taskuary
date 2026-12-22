@@ -771,8 +771,8 @@ export function stepsOf(trace, { keepStart = true } = {}) {
     for (let i = steps.length - 1; i >= firstError; i--) {
       const s = steps[i];
       if (!("raw" in s) || (s.status !== "done" && s.status !== "error")) continue;
-      // File labels omit folders and script labels can give only the line count.
-      const target = s.kind === "read" || s.kind === "edit" || s.kind === "run" ? s.raw : s.did || s.summary;
+      // Labels can omit folders, page queries or the script behind a line count.
+      const target = ["read", "edit", "run", "page", "search", "list"].includes(s.kind) ? s.raw : s.did || s.summary;
       const key = JSON.stringify([s.kind, s.tool, target]);
       if (s.status === "done") succeeded.add(key);
       else if (succeeded.has(key)) { s.status = "recovered"; s.summary = s.did || s.summary; }

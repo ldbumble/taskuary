@@ -178,6 +178,38 @@ class OwnerControlsTests(Base):
         self.assertTrue(any('Cancelled the queued start' in c for c in self.comments(tid)))
         self.assertEqual(self.c.delete(f'/api/tasks/{tid}/dispatch').status_code, 404)
 
+    def test_cancel_after_queue_snapshot_prevents_launch(self):
+        tid = self.task()
+        self.s.enqueue_dispatch(tid, None, 'coding', 'slot')
+        def cancel_then_free(store):
+            self.assertEqual(self.c.delete(f'/api/tasks/{tid}/dispatch').status_code, 200)
+            return True
+        with mock.patch.object(ingest, 'has_room', side_effect=cancel_then_free), mock.patch.object(term, 'start_on_task') as launch:
+            bb.drain(self.s)
+            launch.assert_not_called()
+        self.assertIsNone(self.row(tid))
+        self.assertFalse(any(c.startswith('Started -') for c in self.comments(tid)))
+
+    def test_cancel_and_requeue_during_capacity_check_preserves_new_agent(self):
+        tid = self.task()
+        self.s.enqueue_dispatch(tid, None, 'coding', 'slot')
+        def replace_then_free(store):
+            self.assertEqual(self.c.delete(f'/api/tasks/{tid}/dispatch').status_code, 200)
+            store.enqueue_dispatch(tid, None, 'replacement', 'slot')
+            return True
+        with mock.patch.object(term, 'start_on_task') as launch:
+            with mock.patch.object(ingest, 'has_room', side_effect=replace_then_free):
+                bb.drain(self.s)
+            launch.assert_not_called()
+            self.assertEqual(self.row(tid)['Agent'], 'replacement')
+            with mock.patch.object(ingest, 'has_room', return_value=True):
+                bb.drain(self.s)
+                bb.drain(self.s)
+            launch.assert_called_once()
+            self.assertEqual(launch.call_args.args[2], 'replacement')
+        self.assertIsNone(self.row(tid))
+        self.assertEqual(sum(c.startswith('Started -') for c in self.comments(tid)), 1)
+
     def test_the_task_list_shows_the_failure_state(self):
         tid = self.exhausted()
         rows = self.c.get('/api/tasks').json()['data']
@@ -280,6 +312,25 @@ class FreedSlotTests(Base):
             self.timer.assert_called_once()
             self.assertEqual(self.row(blocked)['State'], 'retrying')
             self.assertIsNone(self.row(chat))
+
+    def test_restart_arms_only_the_first_wake_then_preserves_the_later_retry(self):
+        waiting, later = self.task('waiting'), self.task('later', 'general')
+        self.s.enqueue_dispatch(waiting, None, 'coding', 'slot')
+        self.s.enqueue_dispatch(later, None, 'assistant', 'setup', turn=general.SETUP_TURN)
+        deadline = (datetime.now() + timedelta(minutes=5)).isoformat(sep=' ')
+        self.s._exec("UPDATE dispatchq SET State='retrying', NextAt=? WHERE TaskId=?", (deadline, later))
+        with mock.patch.object(ingest, 'has_room', return_value=False):
+            bb.schedule_due(self.s, startup=True)
+            self.assertEqual(self.timer.call_args_list[0].args[0], 5.0)
+            self.timer.call_args_list[0].args[1]()
+            self.assertEqual(len(self.timer.call_args_list), 2)
+            self.assertGreater(self.timer.call_args.args[0], 290)
+            self.assertEqual(self.row(later)['NextAt'], deadline)
+            self.timer.reset_mock()
+            self.due(later)
+            bb.schedule_due(self.s, startup=True)
+            self.timer.assert_called_once()
+            self.assertEqual(self.timer.call_args.args[0], 0.5)
 
     def test_a_restart_runs_what_waited_for_a_slot(self):
         tid = self.task('waits', 'general'); self.s.enqueue_dispatch(tid, None, 'assistant', 'slot', brief='THE THREAD CHANGED', turn='replan')

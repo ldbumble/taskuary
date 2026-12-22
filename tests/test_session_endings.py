@@ -92,6 +92,14 @@ class HeldReplyComesBackTests(unittest.TestCase):
         terminal.release_held(s, tid)
         self.assertEqual((s.get_review(old)['Status'], s.get_review(new)['Status']), ('closed_unsent', 'pending'))
 
+    def test_newer_action_does_not_replace_a_held_reply(self):
+        s = MemoryStore(); tid = handed(s)
+        draft = self._draft(s, tid); s.hold_reviews(tid)
+        action = s.add_review({'TaskId': tid, 'Kind': 'action', 'Status': 'pending', 'DraftText': '{}'})
+        terminal.release_held(s, tid)
+        self.assertEqual(terminal.release_held(s, tid), 0)
+        self.assertEqual((s.get_review(draft)['Status'], s.get_review(action)['Status']), ('pending', 'pending'))
+
     def test_mark_done_decides_a_held_reply_too(self):
         s = MemoryStore(); tid = handed(s)
         rid = self._draft(s, tid); s.hold_reviews(tid)

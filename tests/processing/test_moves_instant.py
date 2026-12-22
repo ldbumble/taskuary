@@ -353,6 +353,24 @@ def test_reopen_during_run_lookup_protects_the_new_run(monkeypatch, sid):
     assert stopped == []
 
 
+def test_reopen_during_first_stop_spares_remaining_runs(monkeypatch):
+    from taskuary.store import MemoryStore
+    s = MemoryStore()
+    tid = s.create_task({'Title': 'Pilot plan', 'Kind': 'general', 'Status': 'done'}, 'owner')
+    s._exec('INSERT INTO owed_stop (TaskId, Sid, Actor) VALUES (?,?,?)', (tid, None, 'owner'))
+    stopped = []
+    def stop(rid):
+        stopped.append(rid)
+        if rid == 'first': general.reopen(s, tid)
+        return True
+    monkeypatch.setattr(serve, '_all', lambda: [{'tid': tid, 'run': rid} for rid in ('first', 'second')])
+    monkeypatch.setattr(serve, 'stop', stop)
+    monkeypatch.setattr(serve, '_alive', lambda m: False)
+    assert concierge.stops_owed(s) == 1 and concierge.stops_owed(s) == 0
+    assert s.get_task(tid)['Status'] == 'open'
+    assert stopped == ['first']
+
+
 @pytest.mark.parametrize('mine', [False, True])
 def test_failed_session_retry_does_not_block_kept_run_stop(monkeypatch, mine):
     from taskuary.store import MemoryStore

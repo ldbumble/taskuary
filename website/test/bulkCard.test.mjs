@@ -97,6 +97,21 @@ const build = async () => {
   return (await import(`data:text/javascript;base64,${Buffer.from(out.outputFiles[0].text).toString("base64")}`)).default;
 };
 
+test("a delayed start response cannot put a finished batch back to work", async () => {
+  globalThis.__R = R; R.reset();
+  const rows = [mail(1, "a@example.org"), mail(2, "b@example.org")];
+  const start = { key: "b1", id: "A", state: "running", total: 2, done: 0 };
+  globalThis.__api = { post: async () => {
+    globalThis.__live({ batch: { ...start, state: "finished", done: 1, failed: 1 } });
+    return { data: start };
+  } };
+  R.render(await build(), { rows, run: null, tid: 7 });
+  const card = () => R.root().props.children.props;
+  await card().press.find(p => p.id === "run").run();
+  assert.match(R.text(), /2 of 2.*finished/);
+  assert.ok(!card().press.some(p => p.id === "stop"));
+});
+
 for (const reverse of [false, true]) test(reverse ? "a late Stop cannot erase the retry's confirmed Stop" : "a late Stop response cannot disable Stop on the retry", async () => {
   globalThis.__R = R; R.reset();
   const run = { key: "b1", id: "A", state: "running", total: 2 }, calls = [];

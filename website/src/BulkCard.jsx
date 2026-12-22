@@ -43,7 +43,9 @@ export default function BulkReview({ rows = [], run: served = null, tid, onChang
     try { await savedBatch(waiting.map(([r]) => r.ReviewId));
       // ...and each row as this card drew it, held to it as one card's press is (bulkcard.unlike_drawn): a row changed since waits as changed
       const { data } = await api.post(`/api/reviews/batch/${key}/run`, { approve_system: reusable === true, skip: [...skip].filter((id) => waiting.some(([r]) => r.ReviewId === id)),
-        shown: Object.fromEntries(waiting.map(([r]) => [r.ReviewId, drawnRow(r)])) }); setRun(data); }
+        shown: Object.fromEntries(waiting.map(([r]) => [r.ReviewId, drawnRow(r)])) });
+      // Progress can arrive over the socket before the start request returns.
+      setRun(latest => newest(latest, data)); }
     catch (e) { setErr([MOVED_ERROR, SAVE_ERROR].includes(e?.message) ? e.message : e?.response?.data?.detail || "It did not start - try again"); }
     finally { setBusy(false); onChanged?.(); }
   };

@@ -73,6 +73,22 @@ class TheMarkIsSetByTheDoor(unittest.TestCase):
         self.assertTrue(all(term.agent == 'coding' for _brain, term in opened))   # one role throughout
         self.assertIn('continuing with backup codex', '\n'.join(x['Body'] for x in s.list_comments(tid)))
 
+    def test_delayed_failover_respects_the_owners_close(self):
+        for status in ('done', 'dropped', 'open'):
+            with self.subTest(status=status), mock.patch.dict(terminal.SESSIONS, {}, clear=True), \
+                 mock.patch.object(terminal, 'guess_repo', return_value=(None, None)), \
+                 mock.patch('taskuary.ownwork.ensure'), mock.patch.object(terminal, 'open_session') as start:
+                s = MemoryStore(); tid = _task(s)
+                s.upsert_agent('coding', 'coding', 'cli', '{}')
+                dead = start.return_value = Fake(tid)
+                dead.agent = 'coding'
+                terminal.start_on_task(s, tid, 'coding', actor='owner', _chain=['claude', 'codex'])
+                dead.on_purpose = status == 'open'
+                s.update_task(tid, {'Status': status}, 'owner')
+                dead.failover(dead, 'session limit')
+                self.assertEqual((s.get_task(tid)['Status'], start.call_count), (status, 1))
+                self.assertFalse(any('continuing with backup' in x['Body'] for x in s.list_comments(tid)))
+
     def test_the_terminals_route_marks_it_too(self):
         from fastapi.testclient import TestClient
         from taskuary import server

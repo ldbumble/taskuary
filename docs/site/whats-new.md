@@ -2,6 +2,10 @@
 
 What each release changed, newest first. Ask the Assistant "what changed in the last update?" and it reads this page.
 
+## 0.5.0.66 - 2026-12-22
+
+- What he approved once on a task is not asked again when it is tried again
+
 ## 0.5.0.65 - 2026-12-22
 
 - Any number of cards can wait without stopping the next agent

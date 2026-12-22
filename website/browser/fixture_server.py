@@ -714,6 +714,9 @@ def _install_fresh_routes(app, store):
             p, why = proposals.asks_card("", [{"question": body.get("question") or "Which one should the post name?", "choices": ["The first", "The second"]}])
             proposals.queue(store, tid, p, "agent")
             rid = store._one("SELECT MAX(ReviewId) AS m FROM review WHERE TaskId=?", (tid,))["m"]
+            if body.get("held"):       # ...its agent's call waits at the card, and the turn goes on once he presses (browser/press-sign.mjs)
+                turnend.start(store, tid)
+                threading.Thread(target=agenttools.wait_for, args=(store, tid, [rid]), daemon=True).start()
             return {"reviewId": rid, "shown": json.loads(store.get_review(rid)["DraftText"])}
         if op == "say":       # ...its words between its steps, as its trace writes them (sampler.js counts them beside a card)
             chatlog.step(store, tid, "fx-say", f"m-{time.time_ns()}", {"k": "said", "text": body.get("text") or "I'll put it on a card for you."}, state="completed")
@@ -722,6 +725,7 @@ def _install_fresh_routes(app, store):
             chatlog.step(store, tid, "fx-run", f"c-{time.time_ns()}", {"k": "tool", "name": "Bash", "detail": body.get("detail") or "ffmpeg -i frames clip.mp4"}, state="completed")
             return {"ok": True}
         if op == "end":       # ...the turn ends, as its agent's last call files it (transientOverlay: nothing in the chat moves as it does)
+            turnend.unstart(store, tid)
             chatlog.put(store, tid, "turn", "t:1", {"ended": time.time()}, state="done")
             return {"ok": True}
         return {"ok": False, "why": f"no op {op!r}"}

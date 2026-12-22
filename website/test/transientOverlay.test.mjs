@@ -63,7 +63,9 @@ const STATES = {
   compacting: ["working", [said("s1", "Reading."), { id: "s2", k: "compact", status: "in_progress" }], [], true],
   // ...a turn whose card waits is sent waiting by the server (chatlog._serve), never working (the 8-move replay, 2026-12-09)
   "its card waits": ["waiting", [said("s1", "I drafted the reply to Erin.")], [{ id: 5, after: "s1", status: "pending" }], false],
-  "at work, its card pressed": ["working", [said("s1", "I drafted the reply to Erin.")], [{ id: 5, after: "s1", status: "approved" }], false],
+  // ...from his press on, the working sign (the owner, 2026-12-22: "Once you hit button show the same thinking"); never while the card waits
+  "at work, its card pressed": ["working", [said("s1", "I drafted the reply to Erin.")], [{ id: 5, after: "s1", status: "approved" }], true],
+  "at work, its card waiting": ["working", [said("s1", "I drafted the reply to Erin.")], [{ id: 5, after: "s1", status: "pending" }], false],
   "at work past its card": ["working", [said("s1", "I drafted the reply."), said("s2", "Sent. Now the calendar.")], [{ id: 5, after: "s1", status: "approved" }], true],
   done: ["done", [said("s1", "The reply to Erin went.")], [], false],
   failed: ["failed", [said("s1", "Reading.")], [], false],

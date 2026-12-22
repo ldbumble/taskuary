@@ -399,6 +399,12 @@ test("the card his press brings forward is scrolled into the view, and nothing a
   assert.equal(revealAt(view, x), 1200, "never scrolled up");
   view.scrollTop = 0; view.scrollHeight = 1000;
   assert.equal(revealAt(view, tall), 400, "never past the end");
+  // ...THE CHAT'S LAST CARD WITH THE CHAT'S OWN END UNDER IT (the owner, 2026-12-22): the working sign his press brings is in sight, nothing moving
+  const { signAt } = await import("../src/chatStream.js"), last = card("6", 900, 360);
+  view.scrollHeight = 1260 + 39;
+  assert.equal(revealAt(view, last), 1299 - 600, "the end, not the card's foot");
+  assert.equal(signAt({ scrollTop: 668, clientHeight: 600, scrollHeight: 1299 }), 699, "pressed at the foot: the sign's strip comes up");
+  assert.equal(signAt({ scrollTop: 400, clientHeight: 600, scrollHeight: 1299 }), 400, "further up, he is never moved");
   // ...a set's other tabs (inert panes) and rows inside a card are seen, never revealed; a tab he moves to is not "new"
   drawn = [card("4", 0, 100, { inert: true }), card("5", 0, 100, { inside: true })];
   assert.equal(comeForward(root, seen), null);

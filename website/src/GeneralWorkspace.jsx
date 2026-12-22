@@ -25,7 +25,7 @@ import { holdUnsent } from "./unsent.js";
 import { baseName } from "./agentSteps.js";
 import { AgentSteps, turnMore, whenSeen } from "./AgentStepRows.jsx";
 import HeldSteps from "./HeldSteps.jsx";
-import { agentPills, calmParts, chatSource, waitingShown, eventsOf, turnSteps, hasParts, isPastCard, standing, heldAtEnd, atChatBottom, VIEW_PLACED, wheelLetsGo, foldHolds, followAt, anchorOf, anchorShift, endAt, footOf, openAt, openRow, leaveAt, lastRow, followsNew, comeForward, revealAt, PRESSED_FOR, turnParts, withCards, cardWaits, turnHeads, activityHeading, withMine, waitingChips, workingLine, startPending, unborn, waitingOn, askTurn, askedFirst, runsOf, saidOf, foldShown, folding, viewHomes, viewAt, runFold, paneRuns } from "./chatStream.js";
+import { agentPills, calmParts, chatSource, waitingShown, eventsOf, turnSteps, hasParts, isPastCard, standing, heldAtEnd, atChatBottom, VIEW_PLACED, wheelLetsGo, foldHolds, followAt, anchorOf, anchorShift, endAt, footOf, openAt, openRow, leaveAt, lastRow, followsNew, comeForward, revealAt, signAt, PRESSED_FOR, turnParts, withCards, cardWaits, turnHeads, activityHeading, withMine, waitingChips, workingLine, startPending, unborn, waitingOn, askTurn, askedFirst, runsOf, saidOf, foldShown, folding, viewHomes, viewAt, runFold, paneRuns } from "./chatStream.js";
 import { activityLabel } from "./agentSteps.js";
 import { detailFor, ownDetail, useOwnDetail } from "./chatDetail.js";
 import { useChatDefaults } from "./DetailSlider.jsx";
@@ -504,7 +504,10 @@ const Turn = /* @__PURE__ */ React.memo(({ t, more, ran = 0, going, name, pill =
   const waitOn = React.useContext(WaitOnCtx), slow = React.useContext(SlowCtx);
   const doing = live ? workingLine(parts, activityLabel, { starting: startPending(t), later: later && !t.opening, ask: waitOn, slow, thinking: t.thinking || "", open, now }) : "";
   if (quiet) return null;
-  const dots = live && newest && !!slot && drawn.at(-1)?.type !== "card" && <Transient slot={slot}><div className="tq-aui-thinking" role="status" aria-label="The agent is at work"
+  // ...NEVER UNDER A CARD THAT WAITS FOR HIM, and from his press on till the agent writes (the owner, 2026-12-22, on a slow AI: "it looks like
+  // nothing happens after approval" - "Once you hit button show the same thinking"): hidden under any card, it stayed away until the next words
+  const last = drawn.at(-1), waitsUnder = last?.type === "card" && ["pending", "offer"].includes(last.card?.status || last.card?.state);
+  const dots = live && newest && !!slot && !waitsUnder && <Transient slot={slot}><div className="tq-aui-thinking" role="status" aria-label="The agent is at work"
     data-tq-working="" {...(t.state === "starting" ? { "data-tq-starting-line": "" } : {})}>{compacting
     ? <span className="tq-shimmer" data-tq-compacting="">Compacting…</span>
     : doing ? <span className="tq-aui-working-line tq-shimmer" data-tq-working-line="" title={doing}>{doing}</span> : <PendingReply />}</div></Transient>;
@@ -886,10 +889,13 @@ function AssistantThread({ task, onAsked, onStop, selectionRef, attachmentsRef, 
   // (a microtask: after the rows that measured themselves in this same draw have grown), still before anything is painted
   // ...to its end, or where that would carry the top of what came since he stood there out of the view, to that top (chatStream.endAt)
   // ...AND THE CARD HIS PRESS BROUGHT FORWARD, INTO THE VIEW (chatStream.comeForward): the next in line, as the one he pressed settles
-  const seen = useRef(new Set()), pressAt = useRef(-Infinity);
+  const seen = useRef(new Set()), pressAt = useRef(-Infinity), signed = useRef(false);
   React.useLayoutEffect(() => { const pin = () => { const v = viewport.current; if (v && stick.current && followsNew(inner.current, last.current) && v.scrollTop + v.clientHeight < v.scrollHeight) { v.scrollTop = endAt(v, inner.current, foot.current); stick.current = atChatBottom(v); foot.current = footOf(v, foot.current); } };
     const reveal = () => { const v = viewport.current, c = comeForward(inner.current, seen.current);
-      if (v && c && performance.now() - pressAt.current < PRESSED_FOR) v.scrollTop = revealAt(v, c); };
+      const pressed = performance.now() - pressAt.current < PRESSED_FOR, sign = !!v?.querySelector("[data-tq-dots-host] > .tq-aui-thinking");
+      if (v && c && pressed) v.scrollTop = revealAt(v, c);
+      else if (v && sign && !signed.current && pressed) v.scrollTop = signAt(v);
+      signed.current = sign; };
     pin(); queueMicrotask(() => { pin(); reveal(); }); });
   // ...EACH ROW'S HEIGHT KEPT FOR ITS NEXT OPEN (keepRows): a row far off screen is not laid out, and stands at the height it last had
   React.useLayoutEffect(() => keepRows(inner.current, task.TaskId));

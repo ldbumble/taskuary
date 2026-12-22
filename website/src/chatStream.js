@@ -508,10 +508,16 @@ export const comeForward = (root, seen) => {
   }
   return out;
 };
+// ...AND THE LAST CARD WITH THE CHAT'S OWN END UNDER IT (the owner, 2026-12-22): stopped at its foot, the working sign his press brings stood
+// just under the fold in a short window. The end is taken wherever the whole card still shows, so nothing moves as he presses
+const SIGN_ROOM = 48;
+// ...and on a card taller than the view, pressed at its foot: the strip the sign stands in is brought up as it comes - that strip, never more
+export const signAt = (view) => { const end = Math.max(0, view.scrollHeight - view.clientHeight); return end - view.scrollTop <= SIGN_ROOM ? Math.max(end, view.scrollTop) : view.scrollTop; };
 export const revealAt = (view, el) => {
   const end = Math.max(0, view.scrollHeight - view.clientHeight), b = el.getBoundingClientRect(), v = view.getBoundingClientRect();
   const top = b.top - v.top + view.scrollTop, foot = b.bottom - v.top + view.scrollTop;
-  const want = foot - top + 16 <= view.clientHeight ? foot + 8 - view.clientHeight : top - 8;
+  const at = foot - top + 16 <= view.clientHeight ? foot + 8 - view.clientHeight : top - 8;
+  const want = end - at <= SIGN_ROOM && top - 8 >= end ? end : at;
   return Math.round(Math.max(view.scrollTop, Math.min(end, want)));
 };
 // THE CHAT'S OWN LIST ON THE PAGE (GeneralWorkspace): what is drawn is the server's list, the page's one copy of it (chatStore) -

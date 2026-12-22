@@ -152,20 +152,20 @@ test("a long text file folds to its first lines in a box of their height, the pr
   assert.doesNotMatch(P2.wait({ name: "a.csv", preview: "table", url: "/x/a.csv" }), /data-tq-text-wait/);
 });
 
-// A DASHBOARD TAKES THE CHAT'S WIDTH, AND A PAGE MOST OF ITS HEIGHT (a real agent's dashboard, 2026-12-18: a page 2,000px tall stood in a 541 x 360
-// window, scrolled inside it, and nothing said its name opens it large). Locked rule 14 lets a dashboard alone be wider than a card: a view
-// that is a grid of elements and a page an agent built are drawn wide; one table, a picture, a workbook keep the card's width
-test("a dashboard - a grid view, or a page - is drawn at the chat's width, the page tall and saying it opens large", async () => {
+// NOTHING IS WIDER THAN A CARD BUT A SAVED DASHBOARD (the owner, 2026-12-22: "nothing should be more than 70% unless it's real dashboard"): a view an
+// agent draws, whatever is in it, a page it built, a report, an idea. A page is still tall and says it opens large (a real agent's page, 2026-12-18:
+// 2,000px of it scrolled in a 360px window)
+test("every view, page, report and idea is a card's width, the page tall and saying it opens large", async () => {
   const D = await bundle(`import React from "react"; import { renderToStaticMarkup } from "react-dom/server.browser";
     import TurnFiles from "./src/TurnFiles.jsx"; import ViewSpec from "./src/ViewSpec.jsx"; import { normalise } from "./src/viewSpec.js";
-    export const files = (fs) => renderToStaticMarkup(<TurnFiles files={fs} />); export const view = (s) => renderToStaticMarkup(<ViewSpec dashboard spec={normalise(s)} />);
+    export const files = (fs) => renderToStaticMarkup(<TurnFiles files={fs} />); export const view = (s) => renderToStaticMarkup(<ViewSpec spec={normalise(s)} />);
     import { ideaView, reportView } from "./src/madeTask.js";
     export const report = (text) => renderToStaticMarkup(<ViewSpec spec={reportView(text, "Weekly report").spec} />);
     export const idea = (card) => renderToStaticMarkup(<ViewSpec spec={ideaView(card)} />);`);
   const frame = (html) => html.match(/class="([^"]*tq-turn-frame[^"]*)"/)[1].split(" ");
   const table = { type: "table", props: { columns: ["Vendor", "Spend"], rows: [["Payworth", 1200], ["Trainly", 300]] } };
-  const wide = frame(D.view({ title: "Vendor spend", root: "g", elements: { g: { type: "grid", props: { cols: 1 }, children: ["t"] }, t: table } }));
-  assert.ok(wide.includes("tq-turn-wide") && wide.includes("tq-turn-dash"), wide.join(" "));
+  const grid = frame(D.view({ title: "Vendor spend", root: "g", elements: { g: { type: "grid", props: { cols: 1 }, children: ["t"] }, t: table } }));
+  assert.ok(!grid.includes("tq-turn-wide"), grid.join(" "));
   assert.ok(!frame(D.view({ root: "t", elements: { t: table } })).includes("tq-turn-wide"), "one table is a card");
   // ...a report and an idea are laid out as a grid too (madeTask view) and are no dashboard: the card's 70% (the owner, 2026-12-22: "Report should
   // only be 70% wide. Only dashboards take up all the space")
@@ -173,14 +173,16 @@ test("a dashboard - a grid view, or a page - is drawn at the chat's width, the p
     D.idea({ title: "Renewals", action: { type: "note", why: "Two renewals land in one week." } })])
     assert.ok(!frame(html).some((c) => /^tq-turn-(wide|dash)$/.test(c)), frame(html).join(" "));
   const page = D.files([{ id: "output:spend.html", path: "spend.html", name: "spend.html", kind: "output", preview: "page", content_type: "text/html", size: 20480, url: "/api/task-outputs/7/spend.html" }]);
-  assert.ok(frame(page).includes("tq-turn-wide") && frame(page).includes("tq-turn-dash"), frame(page).join(" "));
+  assert.ok(frame(page).includes("tq-turn-page"), frame(page).join(" "));
   assert.match(page, /<button[^>]*class="tq-published-name"[^>]*>.*data-tq-open-large="".*Open large.*<\/button>/s, "its own name's press, said");
   for (const f of [wb(1), { ...wb(1), name: "chart.svg", path: "chart.svg", preview: "page", content_type: "image/svg+xml" }])
     assert.ok(!frame(D.files([f])).includes("tq-turn-wide"), `${f.name} keeps the card's width`);
-  // ...and the stylesheets hold what those classes say: the frame's cap lifted, the page's body taller than a file's 360px
+  // ...and the stylesheets hold it: the one frame whose cap is lifted is the saved dashboard's; the page's body is taller than a file's 360px
   const { readFileSync } = await import("node:fs"), css = (f) => readFileSync(new URL(`../src/${f}`, import.meta.url), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
-  assert.match(css("appTheme.css"), /\.tq-turn-frame\.tq-turn-wide\.tq-turn-dash\s*\{\s*max-width:\s*100%/);
-  assert.match(css("generalWorkspace.css"), /\.tq-aui-agent-body > :not\([^{]*\.tq-turn-dash[^{]*\{\s*max-width: var\(--tq-turn-item\)/);
-  const tall = /\.tq-published-page\.tq-turn-dash[^{]*\{\s*height:\s*min\((\d+)vh, (\d+)px\)/.exec(css("publishedPages.css"));
+  const lifted = [...css("appTheme.css").matchAll(/([^{}]*tq-turn-frame[^{}]*)\{[^}]*max-width:\s*(?:100%|none)/g)].map((m) => m[1].trim())
+    .filter((x) => !/\s/.test(x));                                    // ...a frame in a frame fills the card it is in
+  assert.deepEqual(lifted, [".tq-turn-frame.tq-turn-wide.tq-dash-canvas"]);
+  assert.match(css("generalWorkspace.css"), /\.tq-aui-agent-body > :not\(\.tq-dash-canvas, :has\(\.tq-dash-canvas\.tq-turn-wide\)\)\s*\{\s*max-width: var\(--tq-turn-item\)/);
+  const tall = /\.tq-published-page\.tq-turn-page[^{]*\{\s*height:\s*min\((\d+)vh, (\d+)px\)/.exec(css("publishedPages.css"));
   assert.ok(tall && +tall[1] >= 70 && +tall[2] >= 800, "a page's body holds most of the screen");
 });

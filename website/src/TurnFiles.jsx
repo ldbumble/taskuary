@@ -38,7 +38,7 @@ function Group({ files }) {
   return (
     <div className="tq-published" data-tq-turn-files="">
       {one
-        ? <Artifact fill={isPage(f)} className={`tq-published-page${isPage(f) ? " tq-turn-dash" : ""}`} data-tq-turn-file={f.path} style={mediaFit(f)?.box}>
+        ? <Artifact fill={isPage(f)} className={`tq-published-page${isPage(f) ? " tq-turn-page" : ""}`} data-tq-turn-file={f.path} style={mediaFit(f)?.box}>
             <div className="tq-published-row">
               <button type="button" className="tq-published-name" onClick={() => setViewing(f)} title={isPage(f) ? "Open it large" : "Open it here"}>
                 <b title={f.title || f.name}>{f.title || f.name}</b><span>{[fileKind(f), sizeWords(f.size)].filter(Boolean).join(" · ")}

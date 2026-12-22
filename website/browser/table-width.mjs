@@ -21,6 +21,11 @@ const bundle = await build({
     import {ReviewCard} from "./src/Artifact.jsx";
     import ViewSpec from "./src/ViewSpec.jsx";
     import {ideaView, reportView} from "./src/madeTask.js";
+    import TurnFiles from "./src/TurnFiles.jsx";
+    import {normalise} from "./src/viewSpec.js";
+    const file = (name, preview, type) => [{id:"output:"+name,path:name,name,kind:"output",preview,content_type:type,size:20480,url:"/x/"+name}];
+    const rows = {type:"table",props:{columns:["Vendor","Spend"],rows:[["Payworth",1200],["Trainly",300]]}};
+    const grid = normalise({title:"Vendor spend",root:"g",elements:{g:{type:"grid",props:{cols:"2"},children:["a","b"]},a:rows,b:rows}});
     const command = "print " + "sample ".repeat(44);
     const text = ["Here are the details. ".repeat(42), "", "~~~", command, "~~~", "", "| Location | What the team sees |", "|---|---|",
       ...Array.from({length: 12}, (_,i) => "| **Site " + i + "** | The welcome letter contains a link and a long " + "identifier".repeat(6) + " |"),
@@ -39,6 +44,7 @@ const bundle = await build({
         <div data-report=""><ViewSpec spec={reportView("# Weekly report\\n\\n| Team | Result |\\n|---|---|\\n| Support | Complete |", "Weekly report").spec} /></div>
         <div data-idea=""><ViewSpec spec={ideaView({title:"Renewals",action:{type:"note",why:"Two renewals land in one week. ".repeat(12)}})} /></div>
       </LocalFiles.Provider>
+      <LocalFiles.Provider value={{tid:1}}><ViewSpec spec={grid} /><TurnFiles files={file("spend.html","page","text/html")} /><TurnFiles files={file("spend.csv","table","text/csv")} /></LocalFiles.Provider>
       <div className="tq-dash-canvas tq-turn-frame tq-turn-wide" data-tq-dash-canvas="">Dashboard</div>
     </div><div className="tq-aui-message tq-aui-user"><div className="tq-aui-user-bubble">{command.repeat(3)}</div></div></ThemeProvider>);
     window.draw();
@@ -74,9 +80,13 @@ try {
           table: rect(".tq-words-table").width, dashboard: rect(".tq-dash-canvas").width,
           reportTable: rect("[data-report] .tq-words-table").width, reportBody: rect("[data-report] h1").width,
           report: rect("[data-report] .tq-turn-frame").width, idea: rect("[data-idea] .tq-turn-frame").width,
+          frames: [...document.querySelectorAll(".tq-aui-agent-body .tq-turn-frame:not(.tq-dash-canvas)")].map(e => e.getBoundingClientRect().width),
+          grid: rect("[aria-label='Vendor spend']").width, page: rect(".tq-turn-page").width,
           body: rect(".tq-aui-agent-body").width - 6, rows: document.querySelector(".tq-words-table").querySelectorAll("tbody tr").length };
       }));
-      const { reportTable, reportBody, report, idea, card } = readings.at(-1);
+      const { reportTable, reportBody, report, idea, card, grid, page: made, frames } = readings.at(-1);
+      assert.deepEqual([grid, made], [card, card], "A grid an agent draws and a page it built are a card's width too");
+      assert.ok(frames.length >= 8 && Math.max(...frames) <= card, `Nothing but a saved dashboard is wider than a card: ${frames}`);
       assert.deepEqual([report, idea], [card, card], "A report and an Advisor idea are a card's width; only a dashboard is wider");
       assert.equal(reportTable, reportBody, "A nested table fills the report's content area");
     }

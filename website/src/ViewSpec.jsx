@@ -355,9 +355,9 @@ class Guard extends React.Component {
 
 // `taskId`: the task whose agent showed it - where his answers go. A view off a task draws its answer buttons greyed
 // `booked`: the slot an invite beside the view holds (availability.bookedOf) - its grid bands and names that time, not a longer stretch
-// `dashboard`: this place may draw a dashboard (an agent's own view in its chat). A report and an Advisor idea are grids too (madeTask view), so the
-// shape alone made both the chat's whole width (the owner, 2026-12-22: "Only dashboards take up all the space"): a card's width unless said
-export default function ViewSpec({ spec, taskId, was = null, booked = null, dashboard = false }) {
+// ...A CARD'S WIDTH, WHATEVER IS IN IT (the owner, 2026-12-22: "nothing should be more than 70% unless it's real dashboard"): a grid of elements
+// took the chat's whole width, and so did every report and idea laid out as one. A saved dashboard is drawn by its own card (.tq-dash-canvas)
+export default function ViewSpec({ spec, taskId, was = null, booked = null }) {
   const [state, setState] = useState(() => ({ ...(spec?.state || {}) })), [picks, setPicks] = useState({});
   const answering = !!(spec && taskId && spec.id && asks(spec.elements));
   // ...what he answered already, so the view drawn again (a reload, the phone) shows his pick, never the buttons lit again
@@ -371,9 +371,7 @@ export default function ViewSpec({ spec, taskId, was = null, booked = null, dash
         if (e?.response?.status === 409) setPicks((p) => ({ ...p, [el]: d.replace(/^answered already:\s*/, "") })); else throw e; }
     } : null }), [state, picks, was, booked, answering, taskId, spec?.id]);
   if (!spec) return null;
-  // ...A DASHBOARD - a grid of elements - takes the chat's whole width (locked rule 14; appTheme.css .tq-turn-dash); one element is a card's width
-  const dash = dashboard && spec.elements[spec.root]?.type === "grid";
-  return <Guard><ViewCtx.Provider value={ctx}><Artifact as="section" fill={dash} className={`tq-dash tq-view${dash ? " tq-turn-dash" : ""}`} data-tq-view="" data-tq-view-skip="" aria-label={spec.title || "A view from the agent"}>
+  return <Guard><ViewCtx.Provider value={ctx}><Artifact as="section" className="tq-dash tq-view" data-tq-view="" data-tq-view-skip="" aria-label={spec.title || "A view from the agent"}>
     {/* ...A TICKET'S BAND OVER IT (docs/card-design-d): its kind in small caps, its title in the display face - its blocks the card's whole width */}
     {spec.title && <header className="tq-tk-headband" data-tq-stub=""><b data-tq-kind="">{viewLabel(spec.elements[spec.root])}</b><h3 className="tq-view-title">{spec.title}</h3></header>}
     <Node els={spec.elements} id={spec.root} />

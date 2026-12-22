@@ -47,10 +47,8 @@ export default function FyiMail({ doc, render }) {
   const mail = original || doc;
   const raw = wordsOnly(mail.BodyText || "").trim();
   const read = wordsOnly(mail.ReadText || raw).trim() || raw;
-  const lines = read.split("\n");
-  const preview = lines.slice(0, 6).join("\n").slice(0, 520).trimEnd();
-  const more = mail.MayHaveMore || raw !== read || preview !== read;
-  const content = expanded ? raw : preview;
+  const more = mail.MayHaveMore || raw !== read;
+  const content = expanded ? raw : read;
   const toggle = async () => {
     if (!mail.MayHaveMore) { setExpanded(!expanded); return; }
     setBusy(true); setError(false);
@@ -63,8 +61,8 @@ export default function FyiMail({ doc, render }) {
   };
   return <article className="fyi-mail">
     <Sender doc={mail} />
-    <div className="fyi-mail-body"><LinkedText text={content} links={mail.Links} />
-      {!expanded && (mail.MayHaveMore || preview !== read) && "…"}
+    <div className="fyi-mail-body tq-fyi-body" tabIndex={0} aria-label="Email message"><LinkedText text={content} links={mail.Links} />
+      {!expanded && mail.MayHaveMore && "…"}
     </div>
     <div className="fyi-mail-actions">
       {(more || expanded) && <button type="button" disabled={busy} aria-expanded={expanded} onClick={toggle}>

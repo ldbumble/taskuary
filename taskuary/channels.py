@@ -1661,6 +1661,27 @@ def teams_quote(tok: str, cid: str, m: dict) -> dict | None:
     return {'ext': f"teams:{cid}:{a['id']}", 'who': who, 'text': _clean(c.get('messagePreview')) or c.get('messagePreview') or '', 'fetch': fetch}
 
 
+def _teams_text(content):
+    """Keep Teams list boundaries in the saved text before removing HTML."""
+    content = content or ''
+    if not re.search(r'<li\b', content, re.I):
+        return _clean(content)
+    stack = []
+    def marker(match):
+        closing, tag = match[1], match[2].lower()
+        if tag != 'li':
+            if closing:
+                if stack: stack.pop()
+            else:
+                stack.append(0 if tag == 'ol' else None)
+            return '\n'
+        if closing: return ''
+        if not stack or stack[-1] is None: return '\n- '
+        stack[-1] += 1
+        return f'\n{stack[-1]}. '
+    return _clean(re.sub(r'<(/?)(ul|ol|li)\b[^>]*>\s*', marker, content, flags=re.I))
+
+
 def ingest_teams_chats(store, upn: str, tok: str, since, llm=None, file_only=False, read_it=False, user=False, state=None, feed=None) -> int:
     """Teams as an inbound channel: each chat is a conversation (so a thread keeps building
     ONE task, like a mail thread), each human message an item on the timeline. Bot posts,
@@ -1687,7 +1708,7 @@ def ingest_teams_chats(store, upn: str, tok: str, since, llm=None, file_only=Fal
     for m in sorted(reversed(feed), key=lambda m: m.get('createdDateTime') or ''):
         if state is not None and m.get('chatId'): seen[m['chatId']] = max(seen.get(m['chatId']) or '', m.get('createdDateTime') or '')
         user = (m.get('from') or {}).get('user') or {}
-        body = _clean((m.get('body') or {}).get('content'))
+        body = _teams_text((m.get('body') or {}).get('content'))
         # Deleted at the source. Teams' delta reports it (mail's plain $top list does not, so
         # the mailbox side of this needs a delta migration before it can say the same). If we
         # already carry the row, say so on it rather than leaving a message on the Timeline that

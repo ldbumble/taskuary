@@ -437,9 +437,12 @@
 .tq-card-kicker .src { display: inline-flex; align-items: center; margin-right: 2px; }
 /* the fyi handful: one box, one line per message, the line itself opens it (2026-09-23) */
 /* white, like the messages on a task and in Close out (the owner, 2026-10-14) - the beige box read as a different kind of thing */
-.tq-fyi-box { margin-top: 8px; border-radius: 8px; background: var(--tq-panel, #fffdfb); border: 1px solid var(--tq-border, #e6e0d6); padding: 2px 4px; }
-.tq-fyi { border-top: 1px solid var(--tq-border, #eee9e0); }
-.tq-fyi:first-child { border-top: 0; }
+.tq-fyi-box { margin-top: 8px; }
+.tq-fyi-box, .tq-item-msgs { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; min-width: 0; }
+.tq-fyi-box > .tq-fyi, .tq-item-msgs > .tq-item-msg {
+  min-width: 0; padding: 10px clamp(10px, 1.5vw, 16px);
+  background: var(--tq-panel, #fff); border: 1px solid var(--tq-border, #e6e0d6); border-radius: 10px;
+}
 .tq-fyi-line { display: flex; align-items: baseline; gap: 7px; width: 100%; min-width: 0; padding: 7px 8px 2px; border: 0; background: none;
   font: inherit; text-align: left; cursor: pointer; border-radius: 6px; }
 .tq-fyi-line:hover { background: var(--tq-panel, #f7f3ec); }
@@ -467,11 +470,7 @@
 .tq-item-msg-h .at { margin-left: auto; font-size: 10.5px; color: var(--tq-warning, #8a8378); white-space: nowrap; }
 .tq-item-msg-h .chev { color: var(--tq-secondary, #746e64); font-size: 10px; }
 .tq-item-msg-t { margin-top: 3px; font-size: 13.5px; font-weight: 600; line-height: 1.4; color: var(--tq-text, #2f2d29); overflow-wrap: anywhere; }
-/* ...a handful of FYI as ONE list (the owner, 2026-10-28: "too much space in fyi"): six to a laptop's screen. Each message an entry - its line,
-   its subject, its words right under it with no box of their own, "open the original" at the end of them - a hairline between entries */
-.tq-item-msg { padding: 7px 0; }
-.tq-item-msg + .tq-item-msg { border-top: 1px solid var(--tq-border, #eee9e1); }
-/* ...FOLDED until pressed (the owner, 2026-10-28): its line holds the subject, cut to fit, and one line of what they wrote under it */
+/* Folded FYIs keep the subject on one line and preview up to three lines below. */
 .tq-item-msg-h .t { flex: 1 1 12em; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; font-weight: 600; color: var(--tq-text, #2f2d29); }
 .tq-item-msg-h .t + .at { margin-left: 0; }
 .tq-item-msg-h.press:focus-visible { outline: 2px solid var(--tq-link, #55697a); outline-offset: 2px; }
@@ -480,6 +479,21 @@
 .tq-item-sec .tq-item-msg .tq-card-full { margin-top: 1px; padding: 0; border: 0; border-radius: 0; background: none; color: var(--tq-secondary, #4d4a43); line-height: 1.45; }
 .tq-item-sec .tq-item-msg .tq-card-full > .tq-card-note { display: inline-block; margin: 0 0 0 8px; font-size: 10.5px; }
 .tq-item-sec .tq-fyi-acts { margin: 8px 0 0; }
+.tq-item-msgs .tq-item-msg-g, .tq-fyi-box .tq-fyi-gist {
+  display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical;
+  white-space: normal; overflow-wrap: anywhere; margin-top: 4px; line-height: 1.5;
+}
+.tq-fyi-body, .fyi-mail .tq-fyi-body {
+  max-height: clamp(160px, 55dvh, 640px); max-width: min(100%, 820px); box-sizing: border-box;
+  overflow: auto; overflow-wrap: anywhere; white-space: pre-wrap;
+  margin: 8px 0; padding: 12px 16px; border-radius: 8px;
+  background: var(--tq-canvas, #f6f4f1); color: var(--tq-text, #262521); font-size: 14px; line-height: 1.55;
+}
+.tq-fyi-body:focus-visible { outline: 2px solid var(--tq-link, #55697a); }
+.tq-fyi-body .tq-md { white-space: normal; font-size: inherit; line-height: inherit; }
+.tq-fyi-body .tq-md :is(ul, ol) { padding-inline-start: 1.6em; margin-block: 0.5em; }
+.tq-fyi-body .tq-md li + li { margin-top: 0.3em; }
+.tq-fyi-box .tq-fyi.open .tq-card-full { max-height: none; padding: 0; border: none; }
 .tq-item-note { margin-top: 8px; font-size: 12px; line-height: 1.5; color: var(--tq-secondary, #4d4a43); }
 .tq-item-moves { font-size: 12px; line-height: 1.55; color: var(--tq-secondary, #4d4a43); display: grid; gap: 3px; }
 .tq-item-moves-lead { color: var(--tq-secondary, #746e64); font-size: 11.5px; margin-bottom: 2px; }

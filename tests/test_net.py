@@ -129,6 +129,12 @@ class TeamsPictureNotReadTests(unittest.TestCase):
         b = self.body(user=False)
         self.assertIn('Sign in with Microsoft', b); self.assertIn('Teams card', b)
 
+    def test_teams_lists_keep_their_markers(self):
+        html = '<p>Updates:</p><ul><li><p>Export: ready</p></li><li>Charts &amp; tables</li></ul><p>Thanks</p>'
+        self.MSG = {**self.MSG, 'body': {'content': html}}
+        self.assertEqual(list(filter(None, self.body(user=True).splitlines())), ['Updates:', '- Export: ready', '- Charts & tables', 'Thanks'])
+        self.assertEqual(channels._teams_text('<ol><li>A</li><li>B</li></ol>'), '1. A\n2. B')
+
     def test_read_as_him_it_says_open_it_in_teams(self):
         b = self.body(user=True)
         self.assertNotIn('Sign in with Microsoft', b); self.assertIn('Open it in Teams', b)

@@ -9,7 +9,16 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { gistFor, norm } from "../src/fyiRow.js";
+import { gistFor, norm, teamsDisplay } from "../src/fyiRow.js";
+
+test("older Teams updates regain bullets without changing prose or existing lists", () => {
+  const intro = "Status this week:\n\n";
+  const lines = ["Export: ready", "Open items: reviewed", "Follow-ups: in progress", "Also a new guide."];
+  const formatted = intro + lines.map(line => "- " + line).join("\n");
+  assert.equal(teamsDisplay(intro + lines.join("\n")), formatted);
+  for (const text of [formatted, "Hello\n\nHow are you?", intro + "First line\nSecond line\nLast line"])
+    assert.equal(teamsDisplay(text), text);
+});
 
 const read = (name) => readFileSync(fileURLToPath(new URL(`../src/${name}`, import.meta.url)), "utf8");
 

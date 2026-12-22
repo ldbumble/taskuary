@@ -10,6 +10,18 @@ import { LANE, WORD } from "./lanes.js";
 
 export const norm = (s) => String(s || "").replace(/\s+/g, " ").trim().toLowerCase();
 
+// Older Teams imports lost list markers. Only infer a list after an explicit
+// introduction and several labelled updates, leaving the stored message alone.
+export function teamsDisplay(text) {
+  const parts = text.split(/\n{2,}/);
+  if (parts.length !== 2 || !parts[0].trimEnd().endsWith(":")) return text;
+  const lines = parts[1].trim().split("\n");
+  if (lines.length < 3 || !lines.every((line, i) =>
+    /^[\p{L}\d][\p{L}\d &/-]{0,36}:\s+\S/u.test(line) ||
+    (i === lines.length - 1 && /^Also\b/i.test(line)))) return text;
+  return parts[0] + "\n\n" + lines.map(line => "- " + line).join("\n");
+}
+
 // The second line, or nothing: a gist that merely restates the line above it is not a second fact.
 // Compared on the opening words, because the two are cut to different lengths (140 and 240).
 // ...and a mail that is only a picture says so, never "[image: ...]" (mailLinks.pictureWords)

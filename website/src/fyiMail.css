@@ -1,4 +1,3 @@
-.tq-item-msg[data-mail-open] { padding: 12px 0; }
 .tq-item-msg[data-mail-open] .tq-item-msg-h.press { align-items: center; }
 .tq-item-msg[data-mail-open] .tq-item-msg-h.press b { flex: 1; text-align: left; white-space: normal; overflow-wrap: anywhere; font-size: 16px; line-height: 1.4; }
 .fyi-mail { min-width: 0; color: var(--tq-text, #262521); text-align: left; overflow-wrap: anywhere; white-space: normal; }

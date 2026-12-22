@@ -14,7 +14,7 @@ import TerminalIcon from "@mui/icons-material/Terminal";
 import OutlinedFlagIcon from "@mui/icons-material/OutlinedFlag";
 import InsertChartOutlinedIcon from "@mui/icons-material/InsertChartOutlined";
 import api from "./api.js";
-import { fyiHead, gistFor, sortedSays } from "./fyiRow.js";
+import { fyiHead, gistFor, sortedSays, teamsDisplay } from "./fyiRow.js";
 import { dangerLine } from "./strangerLine.js";
 import { runOperation } from "./taskOps.js";
 import { ChannelIcon, LinkedText, TaskuaryMark, channelColor, cleanText, fmtDateTime, fmtTime12 } from "./ui.jsx";
@@ -481,15 +481,21 @@ export function FullText({ mid, revision, fyi = false, nested = false }) {
   const chained = whole && !!wholeOf(doc);
   const body = whole && !chained ? raw : read;
   const cut = body.indexOf("\n--- raw data ---");
-  const text = noImages(cut >= 0 ? body.slice(0, cut) : body);
+  const plain = noImages(cut >= 0 ? body.slice(0, cut) : body);
+  const text = fyi && doc.Channel === "teams" ? teamsDisplay(plain) : plain;
   const morning = isMorning(doc);
   // ...a report's table sits in a panel its own width (the owner, 2026-10-28): full width, a two-column table left it 3/4 empty
   const rows = !morning && jsonRows(text);
   // ...and a message with no words of its own (a picture-only mail) is said by its pictures and files, never "(empty)" (Attachments `bare`)
   const bare = !none && !morning && !text.trim() ? { remote: remotePicture(raw) } : null;
+  const content = chained ? <WholeMail doc={doc} note={text} />
+    : morning ? <DigestText text={text} sourceId={digestOf(doc)} {...briefSnapshot(doc.MailMetaJson, true)} />
+    : rows ? <RowsTable rows={rows} />
+    : looksMd(text) ? <Md text={text} outside={fyi} />
+    : text.trim() ? <LinkedText text={text} links={doc.Links} /> : bare ? null : "(empty)";
   return (
     <div className={rows ? "tq-card-full fit" : "tq-card-full"}>
-      {chained ? <WholeMail doc={doc} note={text} /> : morning ? <DigestText text={text} sourceId={digestOf(doc)} {...briefSnapshot(doc.MailMetaJson, true)} /> : rows ? <RowsTable rows={rows} /> : looksMd(text) ? <Md text={text} /> : text.trim() ? <LinkedText text={text} links={doc.Links} /> : bare ? null : "(empty)"}
+      {fyi && content ? <div className="tq-fyi-body" tabIndex={0} aria-label="Message">{content}</div> : content}
       {/* ...and the pictures pasted into it, drawn - the screenshot is often the whole ask */}
       {!none && !morning && <Attachments messageId={mid} canFetch={String(doc.Channel || "") === "email" && mentionsPicture(doc.BodyText)} dense bare={bare} />}
       {read !== raw && <button type="button" className="tq-card-more" onClick={() => setWhole((v) => !v)}>{whole ? "Just what they wrote" : "Show the whole email"}</button>}
@@ -1310,8 +1316,7 @@ function FyiSections({ card, table, items, msgs, foot, err, next }) {
     sections={[
       { key: "from", n: 1, name: STEPS[0].name, lines: [plural(n, "message"), ...items.slice(0, 3).map((i) => `${whoName(i.who)}: “${i.title || ""}”`)],
         foot: says.foot,
-        // ...the handful as ONE list in one card (the owner, 2026-10-28: "too much space in fyi"): a hairline between messages, not a card each
-        body: <><ItemPart className="tq-item-msgs" sx={{ py: 0.25 }}>{msgs}</ItemPart><CardErr err={err} />{!batch && <OwnReply card={card} />}</> }]}
+        body: <><div className="tq-item-msgs">{msgs}</div><CardErr err={err} />{!batch && <OwnReply card={card} />}</> }]}
       moves={<ItemPart data-tq-fyi-close="">
           <div className="tq-card-note">{says.note || `Nothing to decide - ${n === 1 ? "it only wants" : "they only want"} you to know.`}</div>
           <RowMoves next={next} on={batch ? "" : "on its panes"} />
@@ -1386,7 +1391,7 @@ export function FyisCard({ card, onDone, onTimeline, onAgent, table = null, move
     <FyiSections card={card} table={table} items={items} foot={foot} next={{ label: btn("next", "batch"), title: btnHint("next", "batch") }}
       msgs={items.map((i) => (<React.Fragment key={i.key}>
         <FyiMessage item={i} open={open === i.key} onHead={() => setOpen((o) => (o === i.key ? null : i.key))} moved={movedTo[i.key]} onRef={onOpenRef}>
-          {i.mid ? <FullText fyi mid={i.mid} revision={i.presentation_revision || card.presentation_revision} /> : gistFor(i) && <div className="tq-card-full">{gistFor(i)}</div>}
+          {i.mid ? <FullText fyi mid={i.mid} revision={i.presentation_revision || card.presentation_revision} /> : gistFor(i) && <div className="tq-fyi-body" tabIndex={0}>{gistFor(i)}</div>}
           {/* ...a line made a task belongs to the task now: its moves are the task's, its link the way there (the owner, 2026-11-03) */}
           {open === i.key && !movedTo[i.key] && actsOf(i)}
         </FyiMessage>

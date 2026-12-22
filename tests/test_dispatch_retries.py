@@ -259,6 +259,28 @@ class FreedSlotTests(Base):
         bb.freed(self.s, tid)
         self.timer.assert_called_once()
 
+    def test_full_queue_keeps_the_next_clock_and_reaches_an_existing_assistant(self):
+        blocked, chat = self.task('needs a slot', 'general'), self.task('chat', 'general')
+        for tid in (blocked, chat):
+            self.s.enqueue_dispatch(tid, None, 'assistant', 'setup', turn=general.SETUP_TURN)
+            self.s._exec("UPDATE dispatchq SET State='retrying', NextAt=? WHERE TaskId=?",
+                         ((datetime.now() + timedelta(minutes=5)).isoformat(sep=' '), tid))
+        self.due(blocked)
+        term.SESSIONS['chat'] = fake_session(chat, phase='parked', agent='assistant')
+        term.SESSIONS['chat'].mode = 'assistant'
+        with mock.patch.object(ingest, 'has_room', return_value=False), mock.patch.object(general, 'retry_turn') as retry:
+            bb.drain(self.s)
+            retry.assert_not_called()
+            self.timer.assert_called_once()
+            self.assertGreater(self.timer.call_args.args[0], 290)
+            self.due(chat)
+            retry.side_effect = lambda store, tid: store.clear_dispatch(tid)
+            self.timer.call_args.args[1]()
+            retry.assert_called_once_with(self.s, chat)
+            self.timer.assert_called_once()
+            self.assertEqual(self.row(blocked)['State'], 'retrying')
+            self.assertIsNone(self.row(chat))
+
     def test_a_restart_runs_what_waited_for_a_slot(self):
         tid = self.task('waits', 'general'); self.s.enqueue_dispatch(tid, None, 'assistant', 'slot', brief='THE THREAD CHANGED', turn='replan')
         bb.schedule_due(self.s, startup=True)                                     # what the lifespan does on restart

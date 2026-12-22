@@ -6765,8 +6765,12 @@ class SQLiteStore:
         q = "SELECT * FROM review WHERE TaskId=? AND Status='held'" + (' AND MessageId=?' if mid else '') + ' ORDER BY ReviewId DESC LIMIT 1'
         return self._one(q, (task_id, mid) if mid else (task_id,))
     def unhold_review(self, rid, reason=None):
-        self._exec("UPDATE review SET Status='pending', Reason=COALESCE(?, Reason) WHERE ReviewId=? AND DeliveryClaim IS NULL AND IFNULL(DeliveryState,'') NOT IN ('sending','sent')", (reason, rid))
-        self._review_changed(rid)
+        # Done may have settled the draft since the session read its held replies.
+        with self.lock, self._undone():
+            cur = self.cx.execute("UPDATE review SET Status='pending', Reason=COALESCE(?, Reason) WHERE ReviewId=? AND Status='held' AND DeliveryClaim IS NULL AND IFNULL(DeliveryState,'') NOT IN ('sending','sent')", (reason, rid))
+            self.cx.commit(); self._writes += 1
+        if cur.rowcount: self._review_changed(rid)
+        return bool(cur.rowcount)
     def update_review_reason(self, rid, reason, run_id=None):
         self._exec('UPDATE review SET Reason=?, RunId=COALESCE(?, RunId) WHERE ReviewId=?', (reason, run_id, rid))
         self._review_changed(rid)

@@ -39,6 +39,15 @@ test("a helper's own steps nest under its row, and while it runs alongside later
   assert.equal(ended.steps[0].alongside, undefined);
 });
 
+test("only calls started before a finished call show parallel work on replay", () => {
+  const trace = ["first", "middle", "last"].map(id => call(id, "Task", { description: id }));
+  const flags = events => turnParts(events)[0].steps.map(s => !!s.alongside);
+  assert.deepEqual(flags(trace), [false, false, false]);
+  const replay = [...trace, done("middle")];
+  assert.deepEqual(flags(replay), [true, false, false]);
+  assert.deepEqual(flags([...replay, done("first")]), [false, false, false]);
+});
+
 test("a task's source is its sessions when it is coding or a coding CLI runs on it, else the general agent's conversation", () => {
   assert.equal(chatSource({ Kind: "coding" }, null), "coding");
   assert.equal(chatSource({ Kind: "general" }, { alive: true, mode: "pty" }), "coding");

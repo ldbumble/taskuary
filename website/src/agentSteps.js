@@ -765,12 +765,25 @@ export function stepsOf(trace, { keepStart = true } = {}) {
   }
   // A RETRY THAT WORKED IS NO FAILURE (the stress test, 2026-11-02): the agent's own retried steps wore red "failed" though it recovered.
   // A failed call the same step later did without error is `recovered` - a quiet word; red stays for a failure nothing made good
-  steps.forEach((s, i) => { if (s.status === "error" && "raw" in s
-    && steps.slice(i + 1).some((x) => x.status === "done" && x.kind === s.kind && x.tool === s.tool
-      // File labels omit the folder. A successful call on a namesake cannot repair this failure.
-      && (s.kind === "read" || s.kind === "edit" ? x.raw === s.raw : "raw" in x && (x.did || x.summary) === (s.did || s.summary)))) { s.status = "recovered"; s.summary = s.did || s.summary; } });
+  const firstError = steps.findIndex((s) => s.status === "error" && "raw" in s);
+  if (firstError >= 0) {
+    const succeeded = new Set();
+    for (let i = steps.length - 1; i >= firstError; i--) {
+      const s = steps[i];
+      if (!("raw" in s) || (s.status !== "done" && s.status !== "error")) continue;
+      // File labels omit folders and script labels can give only the line count.
+      const target = s.kind === "read" || s.kind === "edit" || s.kind === "run" ? s.raw : s.did || s.summary;
+      const key = JSON.stringify([s.kind, s.tool, target]);
+      if (s.status === "done") succeeded.add(key);
+      else if (succeeded.has(key)) { s.status = "recovered"; s.summary = s.did || s.summary; }
+    }
+  }
   // ...and a call STILL AT WORK while a later one already finished runs ALONGSIDE them - in parallel, said so; steps stay in the order they began
-  steps.forEach((s, i) => { if (s.status === "running" && "raw" in s && steps.slice(i + 1).some((x) => "raw" in x && x.status !== "running")) s.alongside = true; });
+  const lastFinished = steps.findLastIndex((s) => "raw" in s && s.status !== "running");
+  for (let i = 0; i < lastFinished; i++) {
+    const s = steps[i];
+    if (s.status === "running" && "raw" in s) s.alongside = true;
+  }
   // ...and WHAT IT SAID STAYS WHERE IT SAID IT, at work and filed alike: the answer's own repeat of it is the server's to leave out (chatlog `tail`)
   return group(steps).map(tidy);
 }

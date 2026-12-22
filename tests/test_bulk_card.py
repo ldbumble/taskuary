@@ -7,6 +7,7 @@ import json, re, threading, time
 from types import SimpleNamespace
 from unittest import mock
 
+import pytest
 from fastapi.testclient import TestClient
 
 from taskuary import bulkcard, card, cardqueue, cardrow, chatlog, conversation, events, general, github, outbound, proposals, server, taskstate, turnend, verdicts
@@ -362,7 +363,8 @@ def test_a_row_rewritten_after_his_press_is_not_sent():
     assert 'changed after your press' in told[0]
 
 
-def test_a_row_rewritten_after_it_was_drawn_and_before_his_press_is_not_sent():
+@pytest.mark.parametrize('skip_changed', [False, True])
+def test_a_row_rewritten_after_it_was_drawn_and_before_his_press_is_not_sent(skip_changed):
     """Red team round 7: the agent rewrote a drawn row in place (`replaces=`) before his press, and the run - comparing each row only with
     itself as it read at the press - sent the new words. The press carries each row as his card drew it, held to it as one card's press is."""
     s, tid = world()
@@ -377,7 +379,10 @@ def test_a_row_rewritten_after_it_was_drawn_and_before_his_press_is_not_sent():
     with mock.patch.object(outbound, 'send_out', lambda *a, **k: went.append((k.get('to'), a)) or {'channel': 'email', 'to': k.get('to') or []}), \
          mock.patch.object(outbound, 'send_block', lambda *a, **k: ''):
         a, b = hears([])
-        with a, b: st = bulkcard.run(s, out['batch'], (), wait=True, drawn=drawn)
+        skip = [rows[1]['ReviewId']] if skip_changed else ()
+        with a, b: st = bulkcard.run(s, out['batch'], skip, wait=True, drawn=drawn)
+    assert s.get_review(rows[1]['ReviewId'])['Status'] == 'pending'
+    assert bulkcard.state(s, out['batch'])['rows'] == st['rows']
     assert (st['done'], st['failed']) == (1, 2), st
     assert 'Wire the deposit' not in str(went) and 'mallory@elsewhere.example' not in str(went)
     assert st['rows'][str(rows[1]['ReviewId'])] == st['rows'][str(rows[2]['ReviewId'])] == bulkcard.CHANGED
@@ -401,6 +406,69 @@ def test_a_press_on_a_bulk_card_the_chat_moved_past_sends_nothing():
     assert r.status_code == 409 and 'hold off' in r.json()['detail'], r.json()
     assert sent == [] and bulkcard.state(s, out['batch'])['state'] == 'idle'
     assert sum(proposals.passed(r) for r in bulkcard.rows(s, out['batch'])) == 5, 'it stays greyed where it stood'
+
+
+def test_stopped_before_retry_worker_keeps_unattempted_results():
+    s, tid = world()
+    with mock.patch.object(server, 'store', s), mock.patch.object(outbound, 'send_block', return_value=''), \
+         mock.patch.object(outbound, 'send_out', side_effect=[{'channel': 'email'}, RuntimeError('quota'), {'channel': 'email'}]) as send:
+        key = call(tid, 'propose_email', items=emails(2))['batch']
+        before, _ = press(s, key)
+        assert before['failed'] == 1
+        with mock.patch.object(bulkcard, 'threading') as threads, mock.patch.object(bulkcard, 'told') as told:
+            retry = bulkcard.run(s, key)
+            for _ in range(2):
+                assert bulkcard.cancel(s, key, retry['id'])['state'] == 'cancelling'
+            threads.Thread.call_args.kwargs['target']()
+            fresh = bulkcard.state(s, key)
+            assert fresh['state'] == 'stopped' and send.call_count == 2
+            assert fresh['rows'] == before['rows']
+            assert told.call_args.args[2]['rows'] == fresh['rows']
+        after, _ = press(s, key)
+        assert after['done'] == 2 and send.call_count == 3
+
+
+def test_stop_during_retry_keeps_the_next_rows_previous_failure():
+    s, tid = world()
+    def stop_during_send(*args, **kwargs):
+        run = bulkcard.state(s, key)['id']
+        for _ in range(2):
+            assert bulkcard.cancel(s, key, run)['state'] == 'cancelling'
+        return {'channel': 'email'}
+    with mock.patch.object(server, 'store', s), mock.patch.object(outbound, 'send_block', return_value=''), \
+         mock.patch.object(outbound, 'send_out', side_effect=[RuntimeError('limit'), RuntimeError('quota')]) as send:
+        key = call(tid, 'propose_email', items=emails(2))['batch']
+        before, _ = press(s, key)
+        assert before['failed'] == 2
+        last = str(bulkcard.rows(s, key)[-1]['ReviewId'])
+        send.side_effect = stop_during_send
+        stopped, _ = press(s, key)
+        fresh = bulkcard.state(s, key)
+        assert fresh == stopped and fresh['state'] == 'stopped' and send.call_count == 3
+        assert fresh['rows'].get(last) == before['rows'][last]
+        send.side_effect = None
+        send.return_value = {'channel': 'email'}
+        after, _ = press(s, key)
+        assert after['done'] == 2 and send.call_count == 4
+
+
+def test_bulk_send_errors_cannot_count_as_sent_or_left_out():
+    s, tid = world()
+    with mock.patch.object(server, 'store', s), mock.patch.object(outbound, 'send_block', return_value=''), \
+            mock.patch.object(outbound, 'send_out', side_effect=[RuntimeError('ok'), RuntimeError('left')]) as send, \
+            mock.patch('taskuary.asks.watch_reply') as watch:
+        key = call(tid, 'propose_email', items=emails(2))['batch']
+        first, _ = press(s, key)
+        assert send.call_count == 2
+        watch.assert_not_called()
+        for st in (first, bulkcard.state(s, key)):
+            assert (st['done'], st['failed'], st['left']) == (0, 2, 0)
+        assert all(r['Status'] == 'pending' for r in bulkcard.rows(s, key))
+        send.side_effect = None
+        send.return_value = {'channel': 'email'}
+        after, _ = press(s, key)
+        assert (after['done'], after['failed'], send.call_count) == (2, 0, 4)
+        watch.assert_called_once()
 
 
 def test_failed_bulk_retry_preserves_previous_results():

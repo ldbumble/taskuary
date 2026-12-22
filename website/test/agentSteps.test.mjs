@@ -180,6 +180,15 @@ test("a failed step the agent retried with success reads as recovered; one never
   // ...but the last try failing is a failure, whatever came before
   const last = stepsOf([call("a", "Bash", { command: "npm test" }), res("a", false), call("b", "Bash", { command: "npm test" }), res("b", true)]);
   assert.deepEqual(last.map((s) => s.status), ["error"]);
+  // Both scripts have the same two-line label, but only the second succeeded.
+  const first = call("a", "Bash", { command: "echo a\necho b" });
+  const second = call("b", "Bash", { command: "echo a\necho c" });
+  const distinct = [first, res("a", true), second, res("b", false)];
+  assert.deepEqual(stepsOf(distinct).map(s => s.status), ["error", "done"]);
+  const retries = [first, res("a", true), second, res("b", true),
+    call("c", "Bash", first.detail.args), res("c", false),
+    call("d", "Bash", second.detail.args), res("d", true)];
+  assert.deepEqual(stepsOf(retries).map(s => s.status), ["recovered", "error", "done", "error"]);
 });
 
 // A HELD STEP WAITS, IT DID NOT FAIL (the desktop stress test, 2026-11-03): a delete Taskuary held for the owner wore red "failed"

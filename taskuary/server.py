@@ -8597,7 +8597,8 @@ def release_review(rid: int):
     rv = store.get_review(rid)
     if not rv: raise HTTPException(404, 'review not found')
     if rv['Status'] != 'held': raise HTTPException(422, 'this one is not being held')
-    store.unhold_review(rid, 'released by you - answered without waiting for the session')
+    if not store.unhold_review(rid, 'released by you - answered without waiting for the session'):
+        raise HTTPException(409, 'this reply could no longer be released')
     store.audit('review', rid, 'release', ACTOR)
     return {'ok': True}
 

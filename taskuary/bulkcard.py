@@ -56,10 +56,16 @@ def pressed(r: dict) -> list:
     return [r.get('Kind'), r.get('TaskId'), r.get('MessageId'), r.get('AnswersMid'), r.get('DraftText'), verdicts.content_envelope(r)]
 
 
+def _failure(reason) -> str:
+    """Keep an error message from becoming a successful or skipped Went value."""
+    text = str(reason)[:300] or 'it did not go'
+    return f'Failed: {text}' if text in (OK, OUT) else text
+
+
 def _went(out: dict) -> str:
     "'' when the row's press went through, else why not - in the words its own card would have said."
-    if not out.get('ok'): return str(out.get('send_error') or out.get('why') or out.get('error') or 'it did not go')[:300]
-    if out.get('act_failed') or out.get('delivery') in ('failed', 'unknown'): return str(out.get('send_error') or out.get('act_failed') or 'it did not go')[:300]
+    if not out.get('ok'): return _failure(out.get('send_error') or out.get('why') or out.get('error') or 'it did not go')
+    if out.get('act_failed') or out.get('delivery') in ('failed', 'unknown'): return _failure(out.get('send_error') or out.get('act_failed') or 'it did not go')
     return ''
 
 
@@ -114,13 +120,13 @@ def run(store, key: str, skip=(), actor: str = 'owner', wait: bool = False, draw
     def go():
         tok, sent = verdicts.QUIET.set(True), []
         try:
-            # Keep the previous results until the retry worker actually starts.
-            if again := [r['ReviewId'] for r in todo if r.get('Went')]:
-                if tid and not live(): return
-                store._exec(f"UPDATE review SET Went=NULL WHERE ReviewId IN ({','.join('?' * len(again))})", again)
             for r in todo:
-                if tid and live() != cardrow.RUNNING:
-                    if live() != cardrow.CANCELLING or proposals._action(r) != 'shell_act': break
+                current = live() if tid else cardrow.RUNNING
+                if current != cardrow.RUNNING:
+                    if current != cardrow.CANCELLING: return
+                    if proposals._action(r) != 'shell_act':
+                        st.update(state(store, key))
+                        break
                     rid = r['ReviewId']
                     store.decide_review(rid, 'superseded', None, actor, 'Not run - stopped')
                     store._exec("UPDATE review SET Went='Not run - stopped' WHERE ReviewId=?", (rid,))
@@ -128,18 +134,24 @@ def run(store, key: str, skip=(), actor: str = 'owner', wait: bool = False, draw
                     st['failed'] += 1
                     continue      # ...stopped by him, or cut by a restart: nothing after the row at work starts
                 rid = r['ReviewId']
+                # Only the row about to be retried loses its previous result. Stop may leave the rest waiting.
+                if r.get('Went'):
+                    store._exec('UPDATE review SET Went=NULL WHERE ReviewId=?', (rid,))
                 try:
-                    if rid in skip:
+                    now = store.get_review(rid) or r
+                    # Leaving a row out closes it, so it must still be the row he saw too.
+                    if rid in stale or pressed(now) != shown[rid]:
+                        why = CHANGED
+                    elif rid in skip:
                         store.decide_review(rid, 'closed_unsent' if r['Kind'] != 'action' else 'rejected', r.get('DraftText'), actor, LEFT); why = OUT
                     else:
-                        now = store.get_review(rid) or r         # ...as it stands (its delivery state too), and only if it is what he pressed
                         def stopped():
                             return tid and live() != cardrow.RUNNING
                         token = commandrun.CURRENT.set({'review': rid, 'attempt': mine, 'cancelled': stopped, 'store': store})
                         try:
                             from . import systemaccess
                             with systemaccess.choice(selection):
-                                out = {} if rid in stale or pressed(now) != shown[rid] else verdicts.decide(store, now, YES, actor=actor)
+                                out = verdicts.decide(store, now, YES, actor=actor)
                         finally: commandrun.CURRENT.reset(token)
                         result = out.get('result') or {}
                         why = (_went(out) if out else CHANGED) or OK
@@ -149,7 +161,7 @@ def run(store, key: str, skip=(), actor: str = 'owner', wait: bool = False, draw
                             why = 'Released - outcome unconfirmed'
                         if why == OK and now.get('Kind') != 'action': sent.append(now)
                 except Exception as e:
-                    logger.warning(f'batch {key}: rv{rid} - {e}'); why = str(e)[:300] or 'it did not go'
+                    logger.warning(f'batch {key}: rv{rid} - {e}'); why = _failure(e)
                 # ...EACH ITEM'S RESULT ON ITS OWN ROW, and the count pushed as it lands
                 store._exec('UPDATE review SET Went=? WHERE ReviewId=?', (why, rid))
                 st['rows'][str(rid)] = why; st['done' if why == OK else 'left' if why == OUT else 'failed'] += 1

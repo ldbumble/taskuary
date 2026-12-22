@@ -34,6 +34,10 @@ export const useSetup = (tick) => {
     return api.get("/api/setup").then(({ data }) => setState(data)).catch(() => {});
   }, []);
   useEffect(() => { load(); }, [load, tick]);
+  // ...WHILE THE WALL IS GOING THE CHIP ASKS AGAIN (his live app, 2026-12-21: "the wall is still going (1 of 3 done)" stood an hour after it
+  // was done - read once, it was never read again): every few seconds until the server says it is on
+  const going = !!state?.wall?.building;
+  useEffect(() => { if (!going) return undefined; const t = setInterval(load, 3000); return () => clearInterval(t); }, [going, load]);
   return [state, load];
 };
 

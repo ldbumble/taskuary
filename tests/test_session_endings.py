@@ -98,6 +98,34 @@ class HeldReplyComesBackTests(unittest.TestCase):
         concierge.close_task(s, tid)
         self.assertEqual(s.get_review(rid)['Status'], 'no_reply')
 
+    def test_done_between_session_read_and_unhold_keeps_the_reply_closed(self):
+        s = MemoryStore(); tid = handed(s)
+        rid = self._draft(s, tid); s.hold_reviews(tid)
+        unhold = s.unhold_review
+        def after_done(*args):
+            self.assertTrue(concierge.close_task(s, tid))
+            self.assertEqual(s.get_review(rid)['Status'], 'no_reply')
+            unhold(*args)
+        with mock.patch.object(s, 'unhold_review', after_done):
+            terminal.release_held(s, tid)
+        self.assertEqual(s.get_task(tid)['Status'], 'done')
+        self.assertEqual(s.get_review(rid)['Status'], 'no_reply')
+        self.assertFalse(concierge.close_task(s, tid))
+        self.assertEqual(terminal.release_held(s, tid), 0)
+
+    def test_manual_release_losing_to_done_reports_conflict(self):
+        s = MemoryStore(); tid = handed(s)
+        rid = self._draft(s, tid); s.hold_reviews(tid)
+        unhold = s.unhold_review
+        def after_done(*args):
+            concierge.close_task(s, tid)
+            return unhold(*args)
+        with mock.patch.object(server, 'store', s), mock.patch.object(s, 'unhold_review', after_done):
+            with self.assertRaises(server.HTTPException) as caught:
+                server.release_review(rid)
+        self.assertEqual(caught.exception.status_code, 409)
+        self.assertEqual(s.get_review(rid)['Status'], 'no_reply')
+
 
 if __name__ == '__main__': unittest.main()
 

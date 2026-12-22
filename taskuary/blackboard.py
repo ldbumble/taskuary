@@ -448,14 +448,15 @@ def freed(store, tid: int = None):
     drain_later(store, 0.1)
 
 
-def schedule_due(store, startup: bool = False):
+def schedule_due(store, startup: bool = False, *, blocked=()):
     """Arm the next retry from what is persisted - what the app does on startup, so a backoff that was
     running when it closed neither vanishes nor restarts from zero (PW-085/088). Returns the delay.
     `startup`: and what waited for a slot when it closed is drained now - nothing else would start it (freed)."""
     qs = store.queued_dispatches()
     if startup and any(q.get('State') not in ('retrying', 'failed') for q in qs): drain_later(store, 5.0)
     from .general import NO_CLOCK
-    nxt = [q['NextAt'] for q in qs if q.get('State') == 'retrying' and q.get('NextAt') and q['NextAt'] != NO_CLOCK]
+    nxt = [q['NextAt'] for q in qs if q.get('State') == 'retrying' and q.get('NextAt') and q['NextAt'] != NO_CLOCK
+           and (q['TaskId'], q['NextAt']) not in blocked]
     if not nxt: return None
     from datetime import datetime
     try: due = datetime.fromisoformat(min(nxt))
@@ -488,14 +489,18 @@ def drain(store):
         qs = store.queued_dispatches()
         # a ranked row's value ages a little per day waited (rank.aged) so the bottom never starves
         qs.sort(key=lambda q: -(rank.aged(q['Value'], q.get('CreatedAt')) if q.get('Value') is not None else 0.5))
+        blocked = set()
         for q in qs:
             if q.get('State') == 'failed' or not _due(q, now) or q['TaskId'] in _STARTING: continue   # exhausted, backing off, or starting now
-            t = store.get_task(q['TaskId']) or {}
             from . import general
             # ...A TURN OWED TO AN AGENT AT WORK IS ITS OWN TURN'S END'S TO RUN (general.to_agent): it holds the session already, so it waits
             # for no room and is passed by while that turn works - the turn's end drains again (freed)
             if q.get('Turn') == general.TURN_OWED and general.at_work(store, q['TaskId']): continue
-            if not (q.get('Turn') and general.session_for(q['TaskId'])) and not has_room(store): return      # a capacity wait is not an attempt (PW-086)
+            if not (q.get('Turn') and general.session_for(q['TaskId'])) and (blocked or not has_room(store)):
+                # Slot release wakes these rows. Keep looking for turns with a session and arm later deadlines.
+                blocked.add((q['TaskId'], q.get('NextAt')))
+                continue
+            t = store.get_task(q['TaskId']) or {}
             # ...a queued TURN is a stopped agent's next one (general.to_agent): a task waiting on someone still hears it, and an
             # assistant the owner opened meanwhile takes it next - only a coding session already open makes it moot
             if t.get('Status') not in ('open', 'in_progress', *(('waiting',) if q.get('Turn') else ())) or (_occupied(q['TaskId']) and not (q.get('Turn') and general.handles(t))):
@@ -517,7 +522,7 @@ def drain(store):
             if not done.is_set() and work: _started(store, q, said)
         # whatever still backs off is armed by THIS pass - a restart armed only the earliest deadline and the
         # later ones waited for an unrelated session to end (PW-088)
-        schedule_due(store)
+        schedule_due(store, blocked=blocked)
     finally:
         _DRAINING.release()
 

@@ -643,7 +643,8 @@ def _agent_reply(store, task_id: int, text: str, agent: str = 'agent', run_id: i
         why += f" - {'only to the sender' + (' and ' + ', '.join(ccs) if ccs else '') if only else 'recipients chosen by the agent'}"
         if new: why += f" (copies {', '.join(new)}, not on this thread before)"
     if held:
-        rid = held['ReviewId']; store.unhold_review(rid, why)
+        rid = held['ReviewId']
+        if not store.unhold_review(rid, why): return {'ok': False, 'why': 'the held reply changed before it could be updated'}
     elif live:
         rid = live['ReviewId']; store.update_review_reason(rid, why, run_id)
     else:
@@ -1161,7 +1162,7 @@ def raise_reply(store, task_id: int, mid: int, run_id: int, fresh: dict = None, 
     live = None if held else (store.pending_review(task_id, 'draft_reply', live_only=False) or store.pending_review(task_id, 'draft', live_only=False))
     if held:
         rid = held['ReviewId']
-        store.unhold_review(rid, why)
+        if not store.unhold_review(rid, why): return None
         store.update_review_reason(rid, why, run_id)
     elif live:
         rid = live['ReviewId']

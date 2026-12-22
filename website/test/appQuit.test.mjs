@@ -21,4 +21,7 @@ test("the page left behind says it has stopped, and what stopped with it", () =>
   assert.match(stoppedLines(["TQ-0012", "TQ-0014"])[1], /^The work on TQ-0012, TQ-0014 stopped with it/);
 });
 
-
+test("Quit's press shows the closing screen at once and says the window closes by itself (the owner, 2026-12-21: hung, not responding)", () => {
+  assert.equal(stoppedLines([], false)[0], "Closing Taskuary…");
+  assert.match(stoppedLines(["TQ-0012"], false)[1], /^Stopping the work on TQ-0012 and what Taskuary started - the window closes by itself/);
+});

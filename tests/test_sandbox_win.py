@@ -84,8 +84,7 @@ def test_a_wall_in_an_older_stricter_shape_lets_starts_go_while_it_is_mended(mon
     with mock.patch.object(sw, 'sid', return_value=b'S'), mock.patch.object(sw, 'has', return_value=False), \
          mock.patch.object(sw, 'serves', side_effect=lambda p, s, w: p in ('old', 'agent')), mock.patch.object(sw, '_dll'), \
          mock.patch.object(sw.os.path, 'lexists', return_value=True), mock.patch.object(sw.os.path, 'isdir', return_value=True), \
-         mock.patch.object(sw, 'set_ace', side_effect=lambda p, s, m, k: seen.append((p, sandbox.building()))), \
-         mock.patch.object(sw, 'grant_home', side_effect=lambda p, s, k: seen.append((p, sandbox.building()))):
+         mock.patch.object(sw, 'set_ace', side_effect=lambda p, s, m, k: seen.append((p, sandbox.building()))):
         assert sw.build(pol, then=done.set) and done.wait(10)
     assert [p for p, _ in seen if p != str(Path.home())][:2] == ['open', 'old'], seen
     assert dict(seen)['open'] and not dict(seen)['old'], 'starts wait for the open place only, never for the older shape'
@@ -155,8 +154,7 @@ def test_a_part_allowed_back_resolves_through_its_denied_folder_and_its_siblings
     (home / 'config.toml').write_text('owner token'); (ssh / 'id_ed25519').write_text('key')
     pol = {'deny': [str(home), str(ssh)],'back': [(str(home / 'connectors'), False), (str(home / 'scratch'), True)], 'home': str(agent)}
     put = {os.path.normcase(str(tmp_path)): sw.aces(tmp_path, sw.GRANT, sw.MODIFY)}        # his profile's grant, as build() puts it behind
-    with mock.patch.object(sw.Path, 'home', return_value=tmp_path), mock.patch.object(sw, 'has', return_value=False), mock.patch.object(sw, 'build'), mock.patch.object(sw, 'set_ace', side_effect=lambda p, s, m, k=0: put.setdefault(os.path.normcase(p), sw.aces(p, m, k))), \
-         mock.patch.object(sw, 'grant_home', side_effect=lambda p, s, k: put.setdefault(os.path.normcase(p), sw.aces(p, sw.GRANT, k))):
+    with mock.patch.object(sw.Path, 'home', return_value=tmp_path), mock.patch.object(sw, 'has', return_value=False), mock.patch.object(sw, 'build'), mock.patch.object(sw, 'set_ace', side_effect=lambda p, s, m, k=0: put.setdefault(os.path.normcase(p), sw.aces(p, m, k))):
         sw.mend(pol, s=object())
     def allowed(path, bit) -> bool:
         p, chain = os.path.normcase(str(path)), []
@@ -410,75 +408,18 @@ def test_his_profiles_grant_never_holds_a_start_and_the_installer_never_walks_it
         assert all(left == 0 for p, left in seen if p == str(home)), 'nothing waits on it'
 
 
-@pytest.mark.skipif(os.name != 'nt', reason='Windows ACLs')
-def test_his_profiles_grant_goes_on_fast_and_lands_exactly_as_windows_own_walk(tmp_path, monkeypatch):
-    """The owner, 2026-12-21: "got to be better way" - "yes do it". One SetNamedSecurityInfo on his profile stamped every file under it one by
-    one, half an hour. grant_home hands the ACE down by hand near the top and carries each folder under those down side by side: every file
-    ends as Windows' own walk leaves it - his secrets denied, the deny before the grant - and what no agent works in is never walked. Real
-    ACLs, for the Guests group, on two copies of one tree."""
-    s = ctypes.c_void_p()
-    assert ctypes.windll.advapi32.ConvertStringSidToSidW('S-1-5-32-546', ctypes.byref(s))
-    files = ['top.txt', r'Documents\ledger\src\deep\a.py', r'Documents\notes.md', r'AppData\Local\Programs\node\x\y\node.exe',
-             r'AppData\Local\Temp\t.txt', r'.ssh\id_ed25519', r'.ssh\keys\old', r'AppData\Roaming\Code\User\settings.json']
-    def tree(root):
-        for f in files: (root / f).parent.mkdir(parents=True, exist_ok=True); (root / f).write_text('x')
-        return root
-    fast, slow = tree(tmp_path / 'fast' / 'alex'), tree(tmp_path / 'slow' / 'alex')
-    def guests(p):
-        out = RealPopen(['icacls', str(p)], stdout=PIPE, stderr=PIPE, text=True).communicate(timeout=30)[0]
-        return [l.split('BUILTIN\\Guests:', 1)[1].strip() for l in out.splitlines() if 'BUILTIN\\Guests:' in l]
-    calls, real = [], sw._dll
-    class Spy:
-        def __init__(self, d): self.d = d
-        def __getattr__(self, n): calls.append(n); return getattr(self.d, n)
-    # his secrets first, as build() does: on a fresh profile no grant of ours is under them - the folder alone, nothing walked
-    monkeypatch.setattr(sw, '_dll', lambda n: Spy(real(n)))
-    sw.set_ace(fast / '.ssh', s, sw.DENY, sw.ALL)
-    assert 'SetNamedSecurityInfoW' not in calls, 'a deny where nothing of ours reached under it walks nothing'
-    monkeypatch.setattr(sw, '_dll', real)
-    monkeypatch.setattr(sw.Path, 'home', lambda: fast)
-    sw.grant_home(fast, s, sw.MODIFY)
-    sw.set_ace(slow / '.ssh', s, sw.DENY, sw.ALL); sw.set_ace(slow, s, sw.GRANT, sw.MODIFY)       # Windows' own walk, the old road
-    for f in files:
-        if f.startswith(r'AppData\Local\Temp'): assert guests(fast / f) == [], f'{f}: never walked'; continue
-        assert guests(fast / f) == guests(slow / f), f
-    assert guests(fast / r'.ssh\keys\old')[0] == '(I)(N)', 'his secret: the deny comes first'
-    assert any('(M)' in g for g in guests(fast / r'Documents\ledger\src\deep\a.py'))
-    assert sw.has(fast, s, sw.aces(fast, sw.GRANT, sw.MODIFY)), 'the profile carries its own ACE last'
-    for root in (fast, slow): sw.set_ace(root, s, sw.REVOKE)
-
-
-@pytest.mark.skipif(os.name != 'nt', reason='Windows ACLs')
-def test_a_folder_windows_will_not_show_stops_nothing_and_a_start_never_walks_his_profile(tmp_path, monkeypatch):
-    """His live app, 2026-12-21, on 0.5.0.55: "claude could not be opened in a live pane - the wall could not be checked: reading the ACL of
-    ElevatedDiagnostics: Access is denied." An admin-only folder under AppData stopped his profile's grant, and every start after it ran that
-    grant itself and failed on the same folder. The folder is left as it is (it keeps his ACEs, so stays shut), the grant goes on, and a
-    start that finds his profile ungranted never walks it: build() is set going behind, and the start goes on."""
-    import threading
-    s = ctypes.c_void_p()
-    assert ctypes.windll.advapi32.ConvertStringSidToSidW('S-1-5-32-546', ctypes.byref(s))
-    home = tmp_path / 'alex'
-    for f in (r'AppData\Local\ElevatedDiagnostics\x\log.txt', r'AppData\Local\Programs\node\node.exe', r'AppData\Roaming\Code\a.json',
-              r'Documents\ledger\src\a.py', r'Documents\notes\b.md'):
-        (home / f).parent.mkdir(parents=True, exist_ok=True); (home / f).write_text('x')
-    shut, real = os.path.normcase(str(home / 'AppData' / 'Local' / 'ElevatedDiagnostics')), sw._dacl
-    def dacl(p):
-        if os.path.normcase(str(p)).startswith(shut): raise OSError(5, f'reading the ACL of {p}: Access is denied.')
-        return real(p)
-    monkeypatch.setattr(sw, '_dacl', dacl); monkeypatch.setattr(sw.Path, 'home', lambda: home)
-    try:
-        sw.grant_home(home, s, sw.MODIFY)
-        assert sw.has(home, s, sw.aces(home, sw.GRANT, sw.MODIFY)), 'his profile carries its grant'
-        assert sw.inherits(home / 'Documents' / 'ledger' / 'src' / 'a.py', s), 'the rest of his folders were reached'
-        sw.set_ace(home, s, sw.REVOKE, walk=False)                          # ...his profile ungranted again: what a start meets
-        went, walked = threading.Event(), []
-        monkeypatch.setattr(sw, 'grant_home', lambda *a: walked.append(a))
-        monkeypatch.setattr(sw, 'build', lambda policy=None, **k: went.set() or True)
-        pol = {'deny': [], 'back': [], 'home': str(tmp_path / 'agent')}
-        sw.stands(pol, s)
-        assert went.is_set() and walked == [], 'the start set the grant going behind and walked nothing'
-    finally:
-        monkeypatch.setattr(sw, '_dacl', real); sw.set_ace(home, s, sw.REVOKE)
+def test_a_start_never_walks_his_profile_it_sets_the_grant_going_behind(tmp_path, monkeypatch):
+    """His live app, 2026-12-21, on 0.5.0.55: "the wall could not be checked: reading the ACL of ElevatedDiagnostics: Access is denied." Every
+    start that found his profile ungranted ran his profile's grant itself - a walk of every file under it - and failed with it. A start sets
+    build() going behind and goes on; the walk is never a start's."""
+    from unittest import mock
+    went, walked = [], []
+    pol = {'deny': [], 'back': [], 'home': str(tmp_path / 'agent')}
+    with mock.patch.object(sw.Path, 'home', return_value=tmp_path), mock.patch.object(sw, 'has', return_value=False), \
+         mock.patch.object(sw, 'build', side_effect=lambda policy=None, **k: went.append(policy) or True), \
+         mock.patch.object(sw, 'mend_one', side_effect=lambda p, *a: walked.append(p) or True):
+        sw.stands(pol, s=object())
+    assert went == [pol] and str(tmp_path) not in walked, (went, walked)
 
 
 def test_a_cli_folder_that_cannot_be_opened_stops_no_other_start_and_a_deny_that_cannot_go_on_stops_every_one(tmp_path, monkeypatch):

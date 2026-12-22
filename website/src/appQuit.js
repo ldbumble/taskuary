@@ -12,7 +12,7 @@ export const quitTitle = (running = "") => `Quit Taskuary - stops it here${runni
 // what the page left behind says: SHUTTING DOWN while the server still answers (the owner, 2026-11-13: "it should say shutting down if it
 // needs a few seconds to close") - then it has stopped, what stopped with it, and how to start it again
 export const stoppedLines = (stopped = [], down = true) => !down
-  ? ["Shutting down…", `Stopping ${stopped.length ? `the work on ${stopped.join(", ")} and ` : ""}what Taskuary started - this takes a few seconds.`] : [
+  ? ["Closing Taskuary…", `Stopping ${stopped.length ? `the work on ${stopped.join(", ")} and ` : ""}what Taskuary started - the window closes by itself in a few seconds.`] : [
   "Taskuary has stopped",
   stopped.length ? `The work on ${stopped.join(", ")} stopped with it - it waits on your list for when you start Taskuary again.`
     : "Nothing is lost - start Taskuary again and it catches up on everything that came in.",

@@ -60,6 +60,7 @@ from loguru import logger
 from taskuary import workerstate as _ws    # here, on the main thread: Server's flag reaches it from a signal or the quit road
 from taskuary import spawn as _spawn
 
+CLOSE_WAIT = 10.0           # the window's longest stand after Quit: its closing screen, then it goes (gone_with)
 SHUTDOWN_WAIT = 30.0        # the lifespan's cleanup: drain, sessions, CLI children - bounded, and loud when it is not enough
 # uvicorn waits for open requests BEFORE the lifespan shutdown, and a stranger's permit is a request only that shutdown
 # ends: unbounded, an orderly stop hung for good while one was held (R26, the task 10 live check)
@@ -809,7 +810,9 @@ def main():
         the server has stopped what it started (bounded), its page saying "Shutting down…" till then. Closed at the press, the window was
         gone while agents and CLI children were still being stopped behind it, and a start in those seconds found it still running."""
         wait_for_exit(server, poll=0.5)
-        if getattr(server, 'thread', None) is not None: server.thread.join(SHUTDOWN_WAIT)
+        # ...AND THE WINDOW NEVER STANDS FOR LONG (the owner, 2026-12-21: "it just hung with not responding"): it closes once the server has
+        # stopped or at CLOSE_WAIT, whichever is first - what is left of the cleanup goes on out of sight (main: stop_server, bounded)
+        if getattr(server, 'thread', None) is not None: server.thread.join(CLOSE_WAIT)
         shell['gone'] = True
         try: window.destroy()
         except Exception as e: logger.debug(f'quitting: the window was already gone - {e}')

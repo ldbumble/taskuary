@@ -46,8 +46,8 @@ def main():
         # held back until it has run: the app is Taskuary.exe in his profile, as it is for him (sys.executable IS it in the packaged app).
         exe = Path(os.environ['LOCALAPPDATA']) / 'Programs' / 'Taskuary' / 'Taskuary.exe'
         if not exe.exists(): fail(f'no installed {exe}')
-        held, real_grant = threading.Event(), sw.grant_home
-        sw.grant_home = lambda *a: (held.wait(300), real_grant(*a))
+        held, real_set, me_n = threading.Event(), sw.set_ace, os.path.normcase(str(Path.home()))
+        sw.set_ace = lambda p, *a, **k: (held.wait(300) if os.path.normcase(str(p)) == me_n else None, real_set(p, *a, **k))[1]
         # ...and his press itself: Claude installed by its card, then Sign in to Claude - its live pane, through the installed Taskuary.exe as
         # the agents' user - must show Claude's own sign-in link
         from taskuary import cliinstall, clisetup
@@ -56,7 +56,7 @@ def main():
         ok(f"Claude installed by its card at {cliinstall.find('claude')}")
         real_exe, sys.executable = sys.executable, str(exe)
         try:
-            pane = clisetup.start(SQLiteStore(config.db_path()), 'claude', login=True)
+            pane = clisetup.start(SQLiteStore(str(home / 'signin-proof.db')), 'claude', login=True)
             from taskuary import terminal
             t, end = terminal.SESSIONS[pane['sid']], time.monotonic() + 120
             while time.monotonic() < end and not t.signin.url: time.sleep(1)
@@ -66,7 +66,7 @@ def main():
             t.close()
         except SystemExit: raise
         except Exception as e: fail(f"Sign in to Claude before his profile's grant: {type(e).__name__}: {e}")
-        finally: sys.executable = real_exe; held.set(); sw.grant_home = real_grant
+        finally: sys.executable = real_exe; held.set(); sw.set_ace = real_set
         while sw._BUILD.locked(): time.sleep(0.5)                              # ...the grant it set going, done
         done, t = threading.Event(), time.monotonic()
         if not sw.build(then=done.set): fail('the background wall did not start')

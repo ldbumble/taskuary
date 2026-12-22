@@ -2,7 +2,7 @@
 // content underneath. The Assistant (the Timeline's rail + Taskuary's chat) in the middle,
 // Board, Tasks and Reports to its left, Hub, Connections and Settings to its right.
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { Badge, Box, Button, CircularProgress, IconButton, ListItemIcon, ListItemText, Menu, MenuItem, Popover, Select, Snackbar, Tooltip, Typography,
+import { Badge, Box, Button, CircularProgress, Dialog, DialogActions, DialogContent, DialogTitle, IconButton, ListItemIcon, ListItemText, Menu, MenuItem, Popover, Select, Snackbar, Tooltip, Typography,
   useMediaQuery } from "@mui/material";
 import NotificationsNoneIcon from "@mui/icons-material/NotificationsNone";
 import NotificationsActiveIcon from "@mui/icons-material/NotificationsActive";
@@ -307,37 +307,41 @@ function useQuit(onStopped) {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   const read = () => api.get("/api/quit").then(({ data }) => setRunning(data.running || "")).catch(() => {});
+  // ...THE CLOSING SCREEN AT THE PRESS (the owner, 2026-12-21: "it just hung with not responding ... If it takes time make a freaking closing
+  // looping screen like a normal ui"): a busy server answered the press seconds later, and until then nothing showed it was taken
   const quit = async () => {
-    setBusy(true); setErr("");
+    setBusy(true); setErr(""); onStopped([]);
     try { onStopped((await api.post("/api/quit", {})).data.stopped || []); }
-    catch (e) { setBusy(false); setErr(e?.response?.data?.detail || "Taskuary did not stop - close the terminal that runs it"); }
+    catch (e) { onStopped(null); setBusy(false); setErr(e?.response?.data?.detail || "Taskuary did not stop - close the terminal that runs it"); }
   };
   // ...and in the desktop window too (the owner, 2026-11-05: "don't see the quit button on the desktop app"): the server stops, and the
   // window closes with it (desktop.gone_with) - the tray's Quit is still there
   return { can: !DEMO, running, busy, err, read, quit };
 }
-// ...A SECOND PRESS QUITS (the owner, 2026-12-17: "when you hit power button it should have little dropdown to hit it again to really
-// quit"): the power button opens one item saying what stops with it, and that item is the quit - a stray click quits nothing
+// ...A SECOND PRESS QUITS, ASKED OVER THE SCREEN (the owner, 2026-12-17: "it should have little dropdown to hit it again to really quit";
+// 2026-12-21: "it does not popup over the main screen saying do you want to quit"): the power button opens a box in the middle of the screen
+// saying what stops with it, and its Quit is the quit - a stray click quits nothing
 function QuitButton({ onStopped }) {
-  const q = useQuit(onStopped), [el, setEl] = useState(null);
+  const q = useQuit(onStopped), [open, setOpen] = useState(false);
   if (!q.can) return null;
   return (<>
     <Tooltip title={q.err || "Quit Taskuary"}>
       <span>
-        <IconButton size="small" onClick={(e) => { setEl(e.currentTarget); q.read(); }} disabled={q.busy} aria-label="Quit Taskuary" aria-haspopup="menu"
-          aria-expanded={!!el} data-tq-quit-open="">
+        <IconButton size="small" onClick={() => { setOpen(true); q.read(); }} disabled={q.busy} aria-label="Quit Taskuary" aria-haspopup="dialog"
+          aria-expanded={open} data-tq-quit-open="">
           {q.busy ? <CircularProgress size={14} /> : <PowerSettingsNewIcon sx={{ fontSize: 17, color: DIM }} />}
         </IconButton>
       </span>
     </Tooltip>
-    <Menu anchorEl={el} open={!!el} onClose={() => setEl(null)} anchorOrigin={{ vertical: "bottom", horizontal: "right" }}
-      transformOrigin={{ vertical: "top", horizontal: "right" }} slotProps={{ paper: { sx: { maxWidth: 300 } } }}>
-      <MenuItem onClick={() => { setEl(null); q.quit(); }} disabled={q.busy} data-tq-quit="" sx={{ minHeight: 40 }}>
-        <ListItemIcon sx={{ minWidth: 30 }}><PowerSettingsNewIcon sx={{ fontSize: 18 }} /></ListItemIcon>
-        <ListItemText primary="Quit Taskuary" secondary={q.err || quitTitle(q.running)} primaryTypographyProps={{ fontSize: 13.5 }}
-          secondaryTypographyProps={{ fontSize: 11.5, whiteSpace: "normal" }} />
-      </MenuItem>
-    </Menu>
+    <Dialog open={open} onClose={() => setOpen(false)} maxWidth="xs" fullWidth data-tq-quit-ask="">
+      <DialogTitle sx={{ fontSize: 17, fontWeight: 600, pb: 0.5 }}>Quit Taskuary?</DialogTitle>
+      <DialogContent><Typography sx={{ fontSize: 13.5, color: DIM }}>{q.err || quitTitle(q.running)}.</Typography></DialogContent>
+      <DialogActions sx={{ px: 3, pb: 2 }}>
+        <Button onClick={() => setOpen(false)} autoFocus>Cancel</Button>
+        <Button variant="contained" color="error" disabled={q.busy} data-tq-quit="" onClick={() => { setOpen(false); q.quit(); }}
+          startIcon={<PowerSettingsNewIcon sx={{ fontSize: 18 }} />}>Quit</Button>
+      </DialogActions>
+    </Dialog>
   </>);
 }
 
@@ -380,7 +384,7 @@ export function Stopped({ stopped }) {
     <Box data-tq-stopped="" sx={{ minHeight: "100vh", display: "grid", placeItems: "center", bgcolor: BG, px: 2, textAlign: "center" }}>
       <Box sx={{ maxWidth: 440 }}>
         <TaskuaryMark size={30} sx={{ borderRadius: 1.5, mb: 1.5, display: "block", mx: "auto" }} />
-        {!down && <CircularProgress size={16} sx={{ mb: 1, color: DIM }} data-tq-shutting="" />}
+        {!down && <CircularProgress size={28} sx={{ mb: 1.5, color: DIM, display: "block", mx: "auto" }} data-tq-shutting="" />}
         <Typography sx={{ fontWeight: 600, fontSize: 15, color: INK }}>{title}</Typography>
         <Typography sx={{ mt: 0.75, fontSize: 13.5, color: DIM, lineHeight: 1.6 }}>{line}</Typography>
       </Box>

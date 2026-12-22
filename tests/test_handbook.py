@@ -13,9 +13,10 @@ import json
 import unittest
 from unittest import mock
 
+from fastapi import BackgroundTasks, HTTPException
 from fastapi.testclient import TestClient
 
-from taskuary import config, guard, handbook, scopes, server
+from taskuary import config, guard, handbook, recentlydeleted, scopes, server
 from taskuary.store import MemoryStore
 
 c = TestClient(server.app)
@@ -95,6 +96,47 @@ class WrittenOnClose(unittest.TestCase):
 
 class WhoMayWrite(unittest.TestCase):
     """POST /api/handbook is the same act as the handbook_write tool, through another door."""
+
+    def test_assistant_operations_recheck_the_hub_switch_at_execution(self):
+        s = MemoryStore()
+        page = handbook.post(s, 'Existing operation test entry')
+        lid = page['LoreId']
+        card = s.get_connector_by_type('handbook')
+        ops = [
+            {'kind': 'hub.publish', 'target': '', 'params': {'title': 'Assistant operation test'}},
+            {'kind': 'hub.comment', 'target': str(lid), 'params': {'text': 'A comment'}},
+            {'kind': 'hub.vote', 'target': str(lid), 'params': {'up': True}},
+        ]
+        s.save_connector({'ConnectorId': card['ConnectorId'], 'Active': 0}, 'owner')
+        with mock.patch.object(server, 'store', s):
+            for op in ops:
+                with self.assertRaises(HTTPException) as err:
+                    server._run_kind(op, BackgroundTasks())
+                self.assertEqual((err.exception.status_code, err.exception.detail), (403, handbook.OFF))
+            self.assertEqual(len(s.lore_posts()), 1)
+            self.assertEqual(s.lore_comments(lid), [])
+            self.assertEqual(s.lore_votes(lid), [])
+            s.save_connector({'ConnectorId': card['ConnectorId'], 'Active': 1}, 'owner')
+            self.assertEqual(server._run_kind(ops[0], BackgroundTasks())['Title'], 'Assistant operation test')
+
+    def test_recently_deleted_keeps_the_restore_available_while_the_hub_is_off(self):
+        s = MemoryStore()
+        lid = handbook.post(s, 'Entry to restore')['LoreId']
+        did = recentlydeleted.remove_hub(s, lid)['deleted']
+        card = s.get_connector_by_type('handbook')
+        s.save_connector({'ConnectorId': card['ConnectorId'], 'Active': 0}, 'owner')
+        path = f'/api/deleted/{did}/restore'
+        with mock.patch.object(server, 'store', s):
+            blocked = c.post(path)
+            self.assertEqual((blocked.status_code, blocked.json()['detail']), (403, handbook.OFF))
+            self.assertIsNotNone(s.get_deleted(did))
+            self.assertEqual(s.lore_get(lid)['Status'], 'retired')
+            s.save_connector({'ConnectorId': card['ConnectorId'], 'Active': 1}, 'owner')
+            with mock.patch('taskuary.docsync.sync_connections'):
+                restored = c.post(path)
+            self.assertEqual(restored.status_code, 200, restored.text)
+            self.assertEqual(s.lore_get(lid)['Status'], 'live')
+            self.assertIsNone(s.get_deleted(did))
 
     def test_the_owner_writes_whatever_the_authority_says(self):
         """The ladder measures AGENTS. The owner typing on the Social tab is the person it

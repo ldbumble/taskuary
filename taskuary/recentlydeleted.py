@@ -217,6 +217,7 @@ def _restore_task(store, d: dict) -> int:
 
 class Gone(LookupError): pass
 class Taken(ValueError): pass
+class HubDisabled(ValueError): pass
 
 
 def restore(store, cfg: dict, did: int) -> dict:
@@ -224,6 +225,9 @@ def restore(store, cfg: dict, did: int) -> dict:
     r = store.get_deleted(int(did))
     if not r: raise Gone('it is no longer in Recently deleted')
     kind, d = r['Kind'], json.loads(r['DataJson'] or '{}')
+    if kind == HUB:
+        from . import handbook
+        if not handbook.enabled(store): raise HubDisabled(handbook.OFF)
     if kind == 'cli' and d['name'] in cfg.get('cli_connections', {}): raise Taken(f"{d['name']} is connected again already")
     if kind == 'signin':
         from . import signin

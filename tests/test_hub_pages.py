@@ -212,6 +212,13 @@ def test_the_pack_is_his_own_download_and_his_own_press():
     assert c.post('/api/hub/pack', json={'file': file}, headers=agent).status_code == 403
     seen = c.post('/api/hub/pack', json={'file': file}).json()
     assert any(p['title'] == 'Spendly cards' and p['state'] == 'same' for p in seen['pages'])
+    card = s.get_connector_by_type('handbook')
+    s.save_connector({'ConnectorId': card['ConnectorId'], 'Active': 0}, 'owner')
+    try:
+        blocked = c.post('/api/hub/pack', json={'file': file, 'save': True, 'shown': seen['shown']})
+        assert (blocked.status_code, blocked.json()['detail']) == (403, handbook.OFF)
+    finally:
+        s.save_connector({'ConnectorId': card['ConnectorId'], 'Active': card['Active']}, 'owner')
     assert c.post('/api/hub/pack', json={'file': file, 'save': True, 'shown': seen['shown']}).json()['added'] == 0
     assert c.post('/api/hub/pack', json={'file': file, 'save': True, 'shown': 'x'}).status_code == 400
 

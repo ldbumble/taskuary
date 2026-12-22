@@ -2,6 +2,10 @@
 
 What each release changed, newest first. Ask the Assistant "what changed in the last update?" and it reads this page.
 
+## 0.5.0.58 - 2026-12-21
+
+- Bulk card, queue and held-reply race fixes; the setup chip re-reads while the wall is going; Back always says Back
+
 ## 0.5.0.57 - 2026-12-21
 
 - Taskuary's own folder and every AI CLI's open to the agents at once: Sign in no longer waits on his profile's grant

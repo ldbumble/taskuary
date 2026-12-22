@@ -321,6 +321,7 @@ async def _relay(ws, sid: str, url: str):
                 was = None
                 while True:
                     h, a = await asyncio.to_thread(his_tab, sid), await asyncio.to_thread(active_tab, sid)
+                    h = h or _opening_tab(sid)
                     want = (h or a) if direct else h if h and h != a else ''
                     if direct and (not want or (his['task'] and his['task'].done())): return
                     # ...a tab the agent opened or went to since hides his: his is brought to the front again, and the cast goes on
@@ -375,7 +376,9 @@ async def _relay(ws, sid: str, url: str):
                     if his['inbox'] is not None and not _TAB_ANY.search(m): his['inbox'].put_nowait(m); continue
                     # ...a press on one of its tabs switches the browser to it (switch_tab) - agent-browser's stream has no such message
                     if _TAB_ANY.search(m):
-                        if sid not in FILLING and (t := _TAB.fullmatch(m.strip())): await asyncio.to_thread(switch_tab, sid, t.group(1))
+                        if sid not in FILLING and (t := _TAB.fullmatch(m.strip())):
+                            _OPENING.pop(sid, None)
+                            await asyncio.to_thread(switch_tab, sid, t.group(1))
                         continue
                     # ...an ack is not input: the page's ack of the frame it drew just before the fill still goes, or the stream stalls on it
                     # The helper stream accepts key presses but silently ignores input_text.
@@ -565,6 +568,13 @@ _FOLLOWING = set()
 # ...WHILE THE BROWSER IS OPEN, VIEWED OR NOT (the owner, 2026-11-19: "the browser must work like a regular user's; no dead ends"): a chat's
 # pane is drawn only once he is needed, so what makes him needed - a human check, a download - is watched from the browser's start, not the view's
 _WINDOWS = {}
+# Chrome can paint a clicked link before the agent-browser CLI finishes switching.
+# During that interval the existing exact-tab cast carries both frames and input.
+_OPENING = {}
+def _opening_tab(sid):
+    tab, until = _OPENING.get(sid, ('', 0))
+    return tab if time.monotonic() < until and sid not in FILLING else ''
+
 def watch_windows(sid: str) -> None:
     "Follow session `sid`'s windows, human checks and downloads until close() - one watcher a session (follow's own guard)."
     with _KEEP_LOCK:
@@ -582,10 +592,15 @@ def _follow(sid, stop, every, switch) -> None:
         if not ts: continue
         ids = {t['id'] for t in ts}
         new = [t for t in ts if t['id'] not in known]
-        if new and sid not in FILLING and not his_tab(sid):                 # ...never off the tab handed to him
+        # A just-started watcher can already have the clicked tab in its initial list.
+        clicked = _opening_tab(sid)
+        target = clicked if clicked in ids else (new[-1]['id'] if new else '')
+        if target and sid not in FILLING and not his_tab(sid):                 # ...never off the tab handed to him
             came_from = came_from or active_tab(sid)
-            if switch(sid, new[-1]['id']): logger.info(f'browser {sid}: the page opened a window - the view follows it')
-            refused(sid, new[-1].get('url'))
+            if switch(sid, target): logger.info(f'browser {sid}: the view follows the new tab')
+            elif clicked == target: logger.warning(f'browser {sid}: the driver could not switch to the clicked link')
+            if clicked == target and _opening_tab(sid) == target: _OPENING.pop(sid, None)
+            for t in new: refused(sid, t.get('url'))
         elif came_from and active_tab(sid) not in ids and came_from in ids and sid not in FILLING:
             switch(sid, came_from); came_from = ''                     # ...its window closed: back where it came from
         for t in ts:
@@ -658,17 +673,18 @@ def switch_tab(sid: str, tab: str) -> bool:
 # regular browser inside it no?"): Back, Forward and Reload walk the real history of the tab shown, and a tab is closed or opened in the real
 # Chrome - all over its own DevTools port, so the agent's next command works the same tabs he sees. Never while Taskuary types a sign-in
 NAV = ('back', 'forward', 'reload', 'close', 'new')
-def shown_tab(sid: str) -> str: return his_tab(sid) or active_tab(sid)
+def shown_tab(sid: str) -> str: return his_tab(sid) or _opening_tab(sid) or active_tab(sid)
 def _target(sid: str, tab: str = '', url: str = '') -> str:
     "The DevTools target of a view's tab: its id, the page at `url` (the view names tabs t<N>), else the tab shown."
     ts = pages(sid)
     if tab and any(t.get('id') == tab for t in ts): return tab
     return next((t['id'] for t in ts if url and t.get('url') == url), '') or shown_tab(sid)
-def _new_tab(sid: str) -> str:
-    "A blank tab opened in session `sid`'s Chrome - its target id, '' when it did not answer. PUT: Chrome refuses a GET of /json/new."
+def _new_tab(sid: str, url: str = 'about:blank') -> str:
+    "Open a tab in the session's Chrome and return its target id without waiting for the site."
     import urllib.request
+    from urllib.parse import quote
     try:
-        q = urllib.request.Request(f'http://127.0.0.1:{cdp_port(sid)}/json/new?about:blank', method='PUT')
+        q = urllib.request.Request(f'http://127.0.0.1:{cdp_port(sid)}/json/new?' + quote(url, safe=':'), method='PUT')
         with urllib.request.build_opener(urllib.request.ProxyHandler({})).open(q, timeout=3) as r: return str(json.loads(r.read()).get('id') or '')
     except (OSError, ValueError): return ''
 def nav(sid: str, act: str, tab: str = '', url: str = '') -> dict:
@@ -687,6 +703,7 @@ def nav(sid: str, act: str, tab: str = '', url: str = '') -> dict:
         ts = [x['id'] for x in pages(sid)]
         if len(ts) < 2: raise ValueError("it is the browser's last tab - it closes with the task's agent")
         _devtools(sid, f'/json/close/{t}')
+        if t == _opening_tab(sid): _OPENING.pop(sid, None)
         if t == active_tab(sid): switch_tab(sid, next(x for x in ts if x != t))      # ...the agent's own tab: it works the one left shown
         return {'done': True}
     try:
@@ -994,6 +1011,7 @@ def close(sid: str, tid: int = None):
         if tid: keep_frame(tid, sid)
         if (stop := _CLOCKS.pop(sid, None)): stop.set()
         if (stop := _WINDOWS.pop(sid, None)): stop.set()
+        _OPENING.pop(sid, None)
         with _RESIZE_LOCK: _RESIZING.pop(sid, None)
         if exe and _read(session_name(sid), 'stream'):
             _safe_keep(sid)                                        # what it holds now, whether or not agent-browser's own save on close works
@@ -1479,7 +1497,25 @@ def open_link(store, tid: int, url: str) -> dict:
         try: s = general.start_session(store, tid, actor='owner')
         except ValueError as e: return {'ok': False, 'why': f'its agent could not be started - {e}'}
     # ...in a tab of its own where the browser is up, as a link opens in a browser: the page the agent works stays where it was
-    try: u = navigate(s.sid, url) if state(s.sid, fresh=True).get('open') and nav(s.sid, 'new') else ask_open(s.sid, url)['url']
+    from . import capture
+    from urllib.parse import urlsplit
+    try:
+        u = (url or '').strip()
+        if not re.match(r'^https?://', u, re.I) or not urlsplit(u).hostname:
+            raise ValueError('give the address of a web page (http:// or https://)')
+        if not state(s.sid, fresh=True).get('open'):
+            u = ask_open(s.sid, u)['url']
+        elif capture.enabled():
+            # Captured runs must pass through the driver's fixture checks.
+            nav(s.sid, 'new')
+            u = navigate(s.sid, u)
+        else:
+            if s.sid in FILLING: raise ValueError('Taskuary is typing a sign-in into this page - press it again in a moment')
+            tab = _new_tab(s.sid, u)
+            if not tab: raise ValueError('the browser did not open a tab')
+            _OPENING[s.sid] = (tab, time.monotonic() + NAV_WAIT)
+            _CACHE.pop(s.sid, None)
+            watch_windows(s.sid)
     except ValueError as e: return {'ok': False, 'why': str(e)}
     fold(store, tid, s.sid, hidden=False)                    # ...his own press to see a page: shown, whatever he hid before
     return {'ok': True, 'url': u, 'sid': s.sid}

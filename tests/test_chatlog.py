@@ -865,6 +865,31 @@ def one_call(s, tid, acts) -> list:
     return ids
 
 
+def test_post_tabs_keep_their_browser_route_when_a_sibling_is_done():
+    from taskuary import cardqueue, conversation, proposals
+    s, tid = world()
+    conversation.hear(s, tid, turn=True)
+    li, x, reddit = one_call(s, tid, [
+        {'action': 'run_tool', 'type': t, 'text': 'Would you share your logs?'}
+        for t in ('linkedin_post', 'x_post', 'reddit_post')])
+
+    def rows():
+        card = next(c for item in chatlog.serve(s, tid)['items']
+                    for c in ([item] if item['kind'] == 'card' else item.get('cards') or [])
+                    if c.get('review') == li)
+        return {r['ReviewId']: r for r in [card['row'], *card['rows']]}
+
+    assert rows()[li]['Connect']['label'] == 'Connect LinkedIn'
+    s.decide_review(li, 'approved', None, 'owner')
+    tabs = rows()
+    assert not tabs[li].get('Connect')
+    assert tabs[x]['Connect']['label'] == 'Connect X (Twitter)'
+    assert tabs[reddit]['Connect']['label'] == 'Connect Reddit'
+    assert proposals.via_browser(s, x, '')['posting']
+    assert cardqueue.posted(s.get_review(x)), s.get_review(x)['FinalText']
+    assert s.get_review(reddit)['Status'] == 'pending'
+
+
 @pytest.mark.no_send  # pins the hand-off road: a composer with no send
 def test_a_step_handed_over_on_one_tab_of_a_set_is_that_tabs_next_press():
     """Walk 25, 2026-11-26: X and LinkedIn posts raised in ONE call - one card, a tab each. LinkedIn posted; Post via the browser on the X tab;

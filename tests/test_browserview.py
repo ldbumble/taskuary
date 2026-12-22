@@ -804,11 +804,41 @@ class ChatLinkTests(unittest.TestCase):
     def test_a_link_opens_in_a_new_tab_of_the_running_agents_browser(self):
         from taskuary import workerstate
         with mock.patch.object(workerstate, '_live', return_value=SimpleNamespace(sid='run1')), mock.patch.object(bv, 'state', return_value={'open': True}), \
-             mock.patch.object(bv, 'nav', return_value={'done': True, 'tab': 'C'}) as nav, \
-             mock.patch.object(bv, 'navigate', return_value='https://vendor.example/invoice/7') as go:
+             mock.patch.dict(bv._OPENING), mock.patch.object(bv, '_new_tab', return_value='C') as opened, \
+             mock.patch.object(bv, 'watch_windows') as watch, mock.patch.object(bv.spawn, 'output') as driver:
             r = c.post(f'/api/tasks/{self.tid}/browser/open', json={'url': 'https://vendor.example/invoice/7'})
+            self.assertEqual(bv._opening_tab('run1'), 'C')
         self.assertEqual((r.status_code, r.json()), (200, {'ok': True, 'url': 'https://vendor.example/invoice/7', 'sid': 'run1'}))
-        nav.assert_called_once_with('run1', 'new'); go.assert_called_once_with('run1', 'https://vendor.example/invoice/7')
+        opened.assert_called_once_with('run1', 'https://vendor.example/invoice/7')
+        watch.assert_called_once_with('run1')
+        driver.assert_not_called()
+
+    def test_a_link_is_shown_while_the_driver_catches_up_even_if_the_watcher_started_late(self):
+        stop = mock.Mock()
+        stop.wait.side_effect = [False, True]
+        seen = []
+        def switch(sid, tab):
+            seen.append((tab, bv.shown_tab(sid)))
+            return True
+        with mock.patch.dict(bv._OPENING, {'run1': ('B', time.monotonic() + 20)}), \
+             mock.patch.object(bv, 'pages', return_value=[{'id': 'A'}, {'id': 'B'}]), \
+             mock.patch.object(bv, 'active_tab', return_value='A'), mock.patch.object(bv, 'his_tab', return_value='') as held, \
+             mock.patch.object(bv, '_downloaded'), mock.patch.object(bv, 'arrived'), mock.patch.object(bv, 'refused'):
+            held.return_value = 'H'
+            self.assertEqual(bv.shown_tab('run1'), 'H')
+            held.return_value = ''
+            bv._follow('run1', stop, 0, switch)
+            self.assertEqual(seen, [('B', 'B')])
+            self.assertNotIn('run1', bv._OPENING)
+
+    def test_no_tab_for_a_non_web_link_or_during_a_sign_in(self):
+        from taskuary import workerstate
+        with mock.patch.object(workerstate, '_live', return_value=SimpleNamespace(sid='run1')), \
+             mock.patch.object(bv, 'state', return_value={'open': True}), mock.patch.object(bv, '_new_tab') as opened:
+            self.assertFalse(bv.open_link(self.s, self.tid, 'file:///private')['ok'])
+            with mock.patch.object(bv, 'FILLING', {'run1'}):
+                self.assertFalse(bv.open_link(self.s, self.tid, 'https://vendor.example')['ok'])
+            opened.assert_not_called()
 
     def test_with_no_browser_up_it_launches_on_the_link(self):
         from taskuary import workerstate

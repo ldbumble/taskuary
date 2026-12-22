@@ -2210,6 +2210,12 @@ def _serve(store, tid: int, level: str = None, known: str = '') -> dict:
         # ...each said once: its own review (`row`), the others of a card of many beside it (`rows`), and a field with nothing in it (none, '', 0) not at all
         tab = lambda i: {'Tab': tabs[i]} if batch and i in tabs else {}
         live = {r['ReviewId']: {**bare(r), **tab(r['ReviewId']), 'view': view(store, r)} for r in every if r['ReviewId'] not in ks}
+        # Batch tabs render from review rows, without the standalone post payload.
+        # Give each tab its own connection state so it can offer the browser route.
+        if batch:
+            for row in live.values():
+                if (pc := post(store, row)) and pc.get('connect'):
+                    row['Connect'] = pc['connect']
         rs = {**live, **{i: {**bare(ks[i]['row']), **tab(i), 'view': shown(ks[i])} for i in rids if i in ks and ks[i].get('row')}}
         # ...its own review's view is the card's (`view`), never said twice
         c['row'], c['rows'] = (r := rs.get(c['review'])) and {k: x for k, x in r.items() if k != 'view'}, [x for i, x in sorted(rs.items()) if i != c['review']]

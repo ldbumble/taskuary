@@ -71,7 +71,11 @@ export const newest = (served, pushed) => {
   if (!pushed) return served;
   if (!served || served.id !== pushed.id) return pushed;
   // A retry clears prior failures one row at a time. Counts can fall, but Stop cannot go backwards.
-  if (served.id && phase(served) !== phase(pushed)) return phase(served) > phase(pushed) ? served : pushed;
+  if (served.id && phase(served) !== phase(pushed)) {
+    const [on, was] = phase(served) > phase(pushed) ? [served, pushed] : [pushed, served];
+    // ...while it stops, the row in flight still lands: its count is kept though the read that has it was made before the Stop. An ended run's own counts are final
+    return on.state === "cancelling" && settled(was) > settled(on) ? { ...was, state: on.state } : on;
+  }
   // Successful and skipped rows stay settled even while old failures are being retried.
   if (served.id && settled(served) !== settled(pushed)) return settled(served) > settled(pushed) ? served : pushed;
   return far(served) > far(pushed) ? served : pushed;

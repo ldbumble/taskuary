@@ -315,9 +315,7 @@ export function CardLine({ tabs: rows, children }) {
   const tabs = withSettled(rows, settled), settle = React.useCallback((k, o) => setSettled((s) => ({ ...s, [String(k)]: o || {} })), []);
   const [shown, setShown] = useState(() => shownTab(tabs));
   const at = lineAt(tabs, shown);
-  // ...THE FRAME IS AS TALL AS ITS TALLEST TAB (the owner, 2026-12-03: "All cards never change size from when they're rendered ever regardless
-  // of what you press, move on etc."): the panes lie side by side in one row, so the row is the tallest of them by layout - never the tab shown
-  // (it crept 484 -> 507 px over fourteen frames at every press), never a height remembered (it clipped what settled, and differed on a reload)
+  // The flex row sizes to the tallest pane. Post tabs follow the visible draft instead (ticket.css).
   const strip = useRef(null);
   useLayout(() => {
     const root = strip.current;

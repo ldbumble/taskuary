@@ -33,8 +33,7 @@ const bundle = await build({
         fields={[{key:"body",type:"text",label:"Body",value:"Hello,\\n\\n"+("The report shows the totals for the team. ".repeat(6)+"\\n\\n").repeat(3)+"Thanks,\\nSam"}]}
         press={[{id:"send",tone:"p",label:busy ? "Sending..." : "Send",spin:busy,run:() => window.draw(true)}]} />
       <HeldSteps reviews={[{ReviewId:2,TaskId:1,Kind:"action",Status:"pending",DraftText:JSON.stringify({
-        action:"shell_act",sid:"a",command,what:"Review the report",why:"The agent needs access",cwd:"/work",
-        permission_offer:{label:"Push to example/project (all branches)",signature:"sample"}})}]} />
+        action:"shell_act",sid:"a",command,what:"Review the report",why:"The agent needs access",cwd:"/work"})}]} />
       <LocalFiles.Provider value={{tid:1}}><Md text={text} data-tq-words=""/><AgentSteps data={{steps:[{id:1,kind:"run",summary:"Ran "+command,code:command,status:"done",detail:command}]}}/></LocalFiles.Provider>
       <LocalFiles.Provider value={{tid:1}}>
         <div data-report=""><ViewSpec spec={reportView("# Weekly report\\n\\n| Team | Result |\\n|---|---|\\n| Support | Complete |", "Weekly report").spec} /></div>
@@ -61,7 +60,6 @@ try {
     await page.addScriptTag({content: bundle.outputFiles[0].text});
     await page.waitForSelector(".tq-words-table", {timeout: 5000});
     await page.click(".tq-aui-step summary");
-    await page.click('[data-tq-held-steps] input[type=checkbox]');
     for (const width of [1306, 1100, 900, 390, 1306]) {
       await page.$eval("main", (el, w) => el.style.width = w + "px", width);
       await new Promise(resolve => setTimeout(resolve, 300));
@@ -69,7 +67,6 @@ try {
         const rect = s => document.querySelector(s).getBoundingClientRect();
         return { chat: document.querySelector("main").clientWidth, card: rect(".tq-tk").width,
           emailH: rect(".tq-tk").height, commandH: rect("[data-tq-held-steps]").height,
-          checked: document.querySelector("[data-tq-held-steps] input").checked,
           bodyFont: getComputedStyle(document.querySelector("[data-tq-sent-text]")).fontSize,
           step: rect(".tq-aui-step").width, prose: rect("[data-tq-words] p").width,
           code: rect("[data-tq-words] pre").width, bubble: rect(".tq-aui-user-bubble").width,
@@ -85,7 +82,7 @@ try {
     }
     const send = ".tq-tk [data-tq-press=send]";
     const button = () => page.$eval(send, el => {
-      const css = getComputedStyle(el), band = getComputedStyle(el, "::before");
+      const css = getComputedStyle(el), band = getComputedStyle(el, "::after");
       return { color: css.backgroundColor, w: el.offsetWidth, busy: el.getAttribute("aria-busy"), disabled: el.disabled,
         name: band.animationName, direction: band.animationDirection, label: el.getAttribute("aria-label"), ink: css.webkitTextFillColor };
     });
@@ -96,14 +93,14 @@ try {
     assert.equal(pending.color, idle.color);
     assert.equal(pending.w, idle.w);
     assert.ok(pending.disabled && pending.label === "Sending...");
-    assert.equal(pending.name, "tq-button-sweep");
+    assert.equal(pending.name, "tq-busy-sweep");
     assert.equal(pending.direction, "alternate");
-    assert.equal(pending.ink, "rgba(0, 0, 0, 0)");
+    assert.notEqual(pending.ink, "rgba(0, 0, 0, 0)", "its label stays readable under the sweep");
     await new Promise(resolve => setTimeout(resolve, 2400));
     await page.emulateMediaFeatures([{name:"prefers-reduced-motion", value:"reduce"}]);
     const still = await button();
     assert.equal(still.name, "none");
-    assert.notEqual(still.ink, pending.ink);
+    assert.equal(still.ink, pending.ink);
     await page.evaluate(() => window.draw(false));
     await page.waitForSelector(send + ":enabled");
     assert.equal((await button()).name, "none");
@@ -113,7 +110,6 @@ try {
     assert.ok(Math.abs(r.card - Math.min(r.body, cardPx(r.chat))) < 1);
     assert.equal(r.table, r.card);
     assert.equal(r.step, r.card);
-    assert.ok(r.checked);
     assert.equal(r.bodyFont, "13px");
     if (r.chat >= 900) assert.ok(r.emailH <= 512 && r.commandH <= 320);
     assert.ok(r.detail > 0 && r.detail <= r.card);

@@ -143,6 +143,15 @@ for (const reverse of [false, true]) test(reverse ? "a late Stop cannot erase th
   R.reset();
 });
 
+test("the row in flight can finish while Stop stays confirmed", () => {
+  const stop = { id: "A", state: "cancelling", total: 2, done: 0, failed: 0 };
+  const landed = { ...stop, state: "running", done: 1 };
+  for (const run of [newest(stop, landed), newest(landed, stop)]) {
+    assert.equal(run.state, "cancelling");
+    assert.equal(bulkBar(run).value, 50);
+  }
+});
+
 test("a retry clearing a prior failure cannot re-enable a confirmed Stop", async () => {
   globalThis.__R = R; R.reset();
   const run = { key: "b1", id: "B", state: "running", total: 2, failed: 2 };

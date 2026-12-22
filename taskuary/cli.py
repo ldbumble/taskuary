@@ -610,6 +610,7 @@ def main():
         if args.upvote or args.downvote or args.comment:
             from urllib.parse import quote
             from . import handbook
+            if store and not handbook.enabled(store): print(f'not done: {handbook.OFF}'); return
             lid = args.upvote or args.downvote or args.comment
             def comment(): return store.lore_comment(lid, args.body.strip()[:handbook.BODY_MAX], who) if store else                 hub(f'/api/hub/{lid}/comment', {'body': args.body.strip()[:handbook.BODY_MAX], 'author': who})
             try:
@@ -626,6 +627,7 @@ def main():
             return
         if args.learned:
             from . import handbook
+            if store and not handbook.enabled(store): print(f'not filed: {handbook.OFF}'); return
             if len(' '.join(args.why_earned.split())) < 20:
                 print('not filed: --why-earned must name the substantial investigation, tests, or reasoning behind this Hub post')
                 return

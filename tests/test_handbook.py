@@ -13,9 +13,10 @@ import json
 import unittest
 from unittest import mock
 
+from fastapi import BackgroundTasks, HTTPException
 from fastapi.testclient import TestClient
 
-from taskuary import config, guard, handbook, scopes, server
+from taskuary import config, guard, handbook, recentlydeleted, scopes, server
 from taskuary.store import MemoryStore
 
 c = TestClient(server.app)
@@ -95,6 +96,47 @@ class WrittenOnClose(unittest.TestCase):
 
 class WhoMayWrite(unittest.TestCase):
     """POST /api/handbook is the same act as the handbook_write tool, through another door."""
+
+    def test_assistant_operations_recheck_the_hub_switch_at_execution(self):
+        s = MemoryStore()
+        page = handbook.post(s, 'Existing operation test entry')
+        lid = page['LoreId']
+        card = s.get_connector_by_type('handbook')
+        ops = [
+            {'kind': 'hub.publish', 'target': '', 'params': {'title': 'Assistant operation test'}},
+            {'kind': 'hub.comment', 'target': str(lid), 'params': {'text': 'A comment'}},
+            {'kind': 'hub.vote', 'target': str(lid), 'params': {'up': True}},
+        ]
+        s.save_connector({'ConnectorId': card['ConnectorId'], 'Active': 0}, 'owner')
+        with mock.patch.object(server, 'store', s):
+            for op in ops:
+                with self.assertRaises(HTTPException) as err:
+                    server._run_kind(op, BackgroundTasks())
+                self.assertEqual((err.exception.status_code, err.exception.detail), (403, handbook.OFF))
+            self.assertEqual(len(s.lore_posts()), 1)
+            self.assertEqual(s.lore_comments(lid), [])
+            self.assertEqual(s.lore_votes(lid), [])
+            s.save_connector({'ConnectorId': card['ConnectorId'], 'Active': 1}, 'owner')
+            self.assertEqual(server._run_kind(ops[0], BackgroundTasks())['Title'], 'Assistant operation test')
+
+    def test_recently_deleted_keeps_the_restore_available_while_the_hub_is_off(self):
+        s = MemoryStore()
+        lid = handbook.post(s, 'Entry to restore')['LoreId']
+        did = recentlydeleted.remove_hub(s, lid)['deleted']
+        card = s.get_connector_by_type('handbook')
+        s.save_connector({'ConnectorId': card['ConnectorId'], 'Active': 0}, 'owner')
+        path = f'/api/deleted/{did}/restore'
+        with mock.patch.object(server, 'store', s):
+            blocked = c.post(path)
+            self.assertEqual((blocked.status_code, blocked.json()['detail']), (403, handbook.OFF))
+            self.assertIsNotNone(s.get_deleted(did))
+            self.assertEqual(s.lore_get(lid)['Status'], 'retired')
+            s.save_connector({'ConnectorId': card['ConnectorId'], 'Active': 1}, 'owner')
+            with mock.patch('taskuary.docsync.sync_connections'):
+                restored = c.post(path)
+            self.assertEqual(restored.status_code, 200, restored.text)
+            self.assertEqual(s.lore_get(lid)['Status'], 'live')
+            self.assertIsNone(s.get_deleted(did))
 
     def test_the_owner_writes_whatever_the_authority_says(self):
         """The ladder measures AGENTS. The owner typing on the Social tab is the person it
@@ -379,3 +421,46 @@ class CompanyAndPeopleBesideTheSystems(unittest.TestCase):
         r = c.get('/api/hub/about')
         self.assertEqual(r.status_code, 200, r.text)
         self.assertEqual(set(r.json()), {'company', 'people'})
+
+    def test_every_hub_write_door_refuses_when_off_and_read_scope_blocks_agents(self):
+        card = server.store.get_connector_by_type('handbook')
+        made = c.post('/api/hub', json={'title': 'Gate check entry', 'body': 'Original note.', 'topic': 'ops',
+                                        'why_earned': 'Reproduced missing gate checks across each Hub write path.'})
+        self.assertEqual(made.status_code, 200, made.text)
+        lid = made.json()['LoreId']
+        doors = [
+            ('POST', '/api/hub', {'title': 'Blocked', 'why_earned': 'Attempted while the Hub is switched off.'}),
+            ('POST', f'/api/hub/{lid}/comment', {'body': 'Blocked comment'}),
+            ('POST', f'/api/hub/{lid}/vote?up=true', {}),
+            ('POST', f'/api/hub/{lid}/retire', {}),
+            ('POST', f'/api/hub/{lid}/restore', {}),
+            ('POST', f'/api/hub/{lid}/verify', {'evidence': 'Checked against live record during test run.'}),
+        ]
+        try:
+            server.store.save_connector({'ConnectorId': card['ConnectorId'], 'Active': 0, 'Scope': ''}, 'owner')
+            for method, path, payload in doors:
+                r = c.request(method, path, json=payload, headers=AGENT)
+                self.assertEqual(r.status_code, 403, f'{method} {path}: {r.text}')
+                if not path.endswith('/verify'):
+                    self.assertEqual(r.json()['detail'], handbook.OFF)
+                r_owner = c.request(method, path, json=payload)
+                self.assertEqual(r_owner.status_code, 403, f'owner {method} {path}: {r_owner.text}')
+                self.assertEqual(r_owner.json()['detail'], handbook.OFF)
+            for fn, cfg in (
+                (handbook.run_hub_write, {'store': server.store, 'title': 'Off', 'why_earned': 'Attempted while Hub is off.'}),
+                (handbook.run_hub_vote, {'store': server.store, 'id': lid, 'up': True}),
+                (handbook.run_hub_comment, {'store': server.store, 'id': lid, 'body': 'Off comment'}),
+                (handbook.run_hub_verify, {'store': server.store, 'id': lid, 'evidence': 'Checked while Hub is off.'}),
+            ):
+                with self.assertRaises(ValueError) as err: fn(cfg)
+                self.assertIn(str(err.exception), (handbook.OFF, 'Hub unavailable'))
+
+            # Read-only scope on an active Hub blocks every agent write door.
+            server.store.save_connector({'ConnectorId': card['ConnectorId'], 'Active': 1, 'Scope': 'read'}, 'owner')
+            for method, path, payload in doors:
+                r = c.request(method, path, json=payload, headers=AGENT)
+                self.assertEqual(r.status_code, 403, f'read-scope {method} {path}: {r.text}')
+            r_missing = c.post(f'/api/hub/999999/comment', json={'body': 'Probe'}, headers=AGENT)
+            self.assertEqual(r_missing.status_code, 403)
+        finally:
+            server.store.save_connector({'ConnectorId': card['ConnectorId'], 'Active': 1, 'Scope': ''}, 'owner')

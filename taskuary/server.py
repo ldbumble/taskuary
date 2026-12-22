@@ -2090,6 +2090,7 @@ def _run_kind(op: dict, background: BackgroundTasks):
     if kind == 'review.reject': return decide(tid, DecideBody(verb='reject'))
     if kind == 'hub.publish':
         from . import handbook
+        _require_hub_enabled()
         return handbook.post(store, str(p.get('title') or ''), str(p.get('body') or ''), str(p.get('topic') or ''),
                              str(p.get('kind') or 'new_idea'), 'assistant', None, clip=True, why_earned=str(p.get('why_earned') or ''))
     if kind == 'task.watch':
@@ -2337,6 +2338,7 @@ def _run_kind(op: dict, background: BackgroundTasks):
     if kind == 'deleted.restore': return deleted_restore(int(op['target']))
     if kind in ('hub.comment', 'hub.vote'):
         from . import handbook as hub
+        _require_hub_enabled()
         lid = int(op['target'])
         if not store.lore_get(lid): raise HTTPException(404, 'no such entry')
         if kind == 'hub.vote': return hub.vote(store, lid, 1 if p.get('up', True) else -1, ACTOR)
@@ -6416,8 +6418,14 @@ def _hub_actor(request: Request, claimed: str | None = None) -> str:
     if guard.scope_of(cfg['server'], request.headers) != guard.AGENT: return ACTOR
     return _session_actor(request, request.headers.get('X-Taskuary-Agent') or claimed)
 
+def _require_hub_enabled():
+    from . import handbook as hub
+    if not hub.enabled(store):
+        raise HTTPException(403, hub.OFF)
+
 def _require_hub_write(request: Request):
     from . import guard, scopes
+    _require_hub_enabled()
     if guard.scope_of(cfg['server'], request.headers) != guard.AGENT: return
     _as_stranger(request)
     conn = store.get_connector_by_type('handbook')
@@ -6479,6 +6487,8 @@ def hub_pack_in(body: HubPackBody, request: Request):
     import base64, binascii
     from . import hubpack
     _owner_only(request, "a Hub pack is the owner's to bring in")
+    if body.save:
+        _require_hub_enabled()
     try: data = base64.b64decode(re.sub(r'^data:[^,]*,', '', body.file.data.strip()), validate=True)
     except (binascii.Error, ValueError): raise HTTPException(422, 'the picked file was not valid base64')
     try:
@@ -6522,8 +6532,6 @@ def hub_post(body: HubPostBody, request: Request):
     for exactly that reason. Only AGENTS are measured against it - the owner writing on the Hub
     tab is the person the ladder exists to protect, not a caller to check."""
     from . import guard, handbook as hub
-    if not hub.enabled(store):
-        raise HTTPException(403, hub.OFF)
     _require_hub_write(request)
     if guard.scope_of(cfg['server'], request.headers) == guard.AGENT and len((body.why_earned or '').strip()) < 20:
         raise HTTPException(422, 'agent Hub posts need why_earned: the concrete investigation or reasoning that earned the post')
@@ -6535,8 +6543,8 @@ def hub_post(body: HubPostBody, request: Request):
 @app.post('/api/handbook/{lid}/restore')
 def hub_restore(lid: int, request: Request):
     """Back on the Hub - a removed entry that turned out to be right after all."""
-    if not store.lore_get(lid): raise HTTPException(404, 'no such entry')
     _require_hub_write(request)
+    if not store.lore_get(lid): raise HTTPException(404, 'no such entry')
     _hub_reader(request, lid)
     actor = _hub_actor(request)
     from . import recentlydeleted
@@ -6548,8 +6556,8 @@ def hub_restore(lid: int, request: Request):
 def hub_comment(lid: int, body: HubCommentBody, request: Request):
     """A comment is how a post gets corrected without being erased. An agent that finds an entry
     wrong says so here, and the next reader sees both."""
-    if not store.lore_get(lid): raise HTTPException(404, 'no such entry')
     _require_hub_write(request)
+    if not store.lore_get(lid): raise HTTPException(404, 'no such entry')
     _hub_reader(request, lid)
     text = ' '.join((body.body or '').split())[:4000]
     if not text: raise HTTPException(422, 'say something')
@@ -6573,8 +6581,8 @@ def hub_vote(lid: int, request: Request, up: bool = True, by: str = None):
 def hub_retire(lid: int, request: Request):
     """No longer true. Retired, not deleted: a Hub that silently loses entries is one you
     cannot tell the difference between right and empty in."""
-    if not store.lore_get(lid): raise HTTPException(404, 'no such entry')
     _require_hub_write(request)
+    if not store.lore_get(lid): raise HTTPException(404, 'no such entry')
     _hub_reader(request, lid)
     actor = _hub_actor(request)
     # ...and listed under Recently deleted beside the Hub's own removed shelf (the owner, 2026-11-02): Restore there, or "bring back
@@ -8866,6 +8874,7 @@ def deleted_restore(did: int):
     """Undo and Restore alike: what the Remove took, put back as it was."""
     from . import recentlydeleted
     try: out = recentlydeleted.restore(store, cfg, did)
+    except recentlydeleted.HubDisabled as e: raise HTTPException(403, str(e))
     except recentlydeleted.Gone as e: raise HTTPException(404, str(e))
     except recentlydeleted.Taken as e: raise HTTPException(409, str(e))
     store.audit('deleted', did, 'restored', ACTOR, detail=out)

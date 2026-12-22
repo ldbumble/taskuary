@@ -2,6 +2,13 @@
 
 What each release changed, newest first. Ask the Assistant "what changed in the last update?" and it reads this page.
 
+## 0.5.0.62 - 2026-12-22
+
+- Codex's fixes: a late start never clears or fails its replacement; a forced worktree remove is a delete; long text previews say they are cut; a bulk retry's bar never goes back
+- Respect the Hub switch across remaining write paths (#289)
+- A report and an Advisor idea are a card's width again; only a dashboard takes the whole chat
+- A clicked link shows at once, each post tab keeps its own way on, and a stopping bulk run counts the row that lands
+
 ## 0.5.0.61 - 2026-12-22
 
 - A file's preview in the chat is a little bigger: its body holds min(68vh, 600px), was min(60vh, 360px)

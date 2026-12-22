@@ -443,6 +443,7 @@ def run_handbook_vote(cfg):
     """{"id": 12, "up": true, "why": "held up on TQ-0210"} - agree or disagree with one entry. One vote
     per voter; an entry voted below zero leaves the Hub and every agent's seed prompt."""
     store = cfg['store']
+    if not enabled(store): raise ValueError(OFF)
     try: lid = int(cfg.get('id') or cfg.get('lore_id') or 0)
     except (TypeError, ValueError): lid = 0
     if cfg.get('_task'): page_of(store, cfg)
@@ -463,6 +464,7 @@ def run_handbook_write(cfg):
     if len(why) < 20:
         raise ValueError('Hub writes need why_earned: the concrete investigation, tests, or reasoning that earned this post')
     store = cfg['store']
+    if not enabled(store): raise ValueError(OFF)
     p = post(store, cfg.get('title') or '', cfg.get('body') or '', cfg.get('topic') or '',
              cfg.get('kind') or 'howto', cfg.get('author') or 'agent', task_id=cfg.get('_task'), why_earned=why,
              same_as=cfg.get('same_as'), rev=cfg.get('rev'))

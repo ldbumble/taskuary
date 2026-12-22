@@ -210,3 +210,40 @@ def test_a_comment_on_a_hub_post_that_is_not_there_says_so_and_files_nothing(mon
     _run(monkeypatch, '--comment', '99999', '--body', 'more')
     assert 'no Hub entry #99999' in capsys.readouterr().out
     assert s.lore_comments(99999) == []
+
+@pytest.mark.parametrize('argv,needle', [
+    (('--learned', 'Should not land', '--why-earned', 'Checked all Hub write paths while disabled.'), 'switched off'),
+    (('--upvote', '1'), 'switched off'),
+    (('--downvote', '1'), 'switched off'),
+    (('--comment', '1', '--body', 'note'), 'switched off'),
+])
+def test_local_cli_hub_writes_refuse_when_hub_is_off(monkeypatch, capsys, argv, needle):
+    from taskuary.store import MemoryStore
+    s = MemoryStore()
+    p = handbook.post(s, 'Existing Hub note', 'Body', 'ops', 'howto', 'owner')
+    card = s.get_connector_by_type('handbook')
+    s.save_connector({'ConnectorId': card['ConnectorId'], 'Active': 0}, 'owner')
+    monkeypatch.setattr('taskuary.store.SQLiteStore', lambda *a, **k: s)
+    fixed = tuple(str(p['LoreId']) if a == '1' else a for a in argv)
+    _run(monkeypatch, *fixed)
+    assert needle in capsys.readouterr().out
+    assert len(s.lore_posts()) == 1 and s.lore_comments(p['LoreId']) == []
+
+@pytest.mark.parametrize('argv', [
+    ('--learned', 'Should not pass read scope', '--why-earned', 'Checked agent CLI against read-only Hub card.'),
+    ('--upvote', '1'),
+    ('--downvote', '1'),
+    ('--comment', '1', '--body', 'blocked'),
+])
+def test_agent_cli_hub_writes_refuse_under_read_scope(monkeypatch, capsys, argv):
+    o = _task(stranger=False); _session(monkeypatch, o, False); _via_server(monkeypatch)
+    card = server.store.get_connector_by_type('handbook')
+    lid = handbook.post(server.store, 'Scoped note', 'Body', 'ops', 'howto', 'owner')['LoreId']
+    server.store.save_connector({'ConnectorId': card['ConnectorId'], 'Active': 1, 'Scope': 'read'}, 'owner')
+    try:
+        fixed = tuple(str(lid) if a == '1' else a for a in argv)
+        _run(monkeypatch, *fixed)
+        assert 'not done' in capsys.readouterr().out
+        assert server.store.lore_comments(lid) == []
+    finally:
+        server.store.save_connector({'ConnectorId': card['ConnectorId'], 'Active': 1, 'Scope': ''}, 'owner')

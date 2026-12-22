@@ -379,3 +379,46 @@ class CompanyAndPeopleBesideTheSystems(unittest.TestCase):
         r = c.get('/api/hub/about')
         self.assertEqual(r.status_code, 200, r.text)
         self.assertEqual(set(r.json()), {'company', 'people'})
+
+    def test_every_hub_write_door_refuses_when_off_and_read_scope_blocks_agents(self):
+        card = server.store.get_connector_by_type('handbook')
+        made = c.post('/api/hub', json={'title': 'Gate check entry', 'body': 'Original note.', 'topic': 'ops',
+                                        'why_earned': 'Reproduced missing gate checks across each Hub write path.'})
+        self.assertEqual(made.status_code, 200, made.text)
+        lid = made.json()['LoreId']
+        doors = [
+            ('POST', '/api/hub', {'title': 'Blocked', 'why_earned': 'Attempted while the Hub is switched off.'}),
+            ('POST', f'/api/hub/{lid}/comment', {'body': 'Blocked comment'}),
+            ('POST', f'/api/hub/{lid}/vote?up=true', {}),
+            ('POST', f'/api/hub/{lid}/retire', {}),
+            ('POST', f'/api/hub/{lid}/restore', {}),
+            ('POST', f'/api/hub/{lid}/verify', {'evidence': 'Checked against live record during test run.'}),
+        ]
+        try:
+            server.store.save_connector({'ConnectorId': card['ConnectorId'], 'Active': 0, 'Scope': ''}, 'owner')
+            for method, path, payload in doors:
+                r = c.request(method, path, json=payload, headers=AGENT)
+                self.assertEqual(r.status_code, 403, f'{method} {path}: {r.text}')
+                if not path.endswith('/verify'):
+                    self.assertEqual(r.json()['detail'], handbook.OFF)
+                r_owner = c.request(method, path, json=payload)
+                self.assertEqual(r_owner.status_code, 403, f'owner {method} {path}: {r_owner.text}')
+                self.assertEqual(r_owner.json()['detail'], handbook.OFF)
+            for fn, cfg in (
+                (handbook.run_hub_write, {'store': server.store, 'title': 'Off', 'why_earned': 'Attempted while Hub is off.'}),
+                (handbook.run_hub_vote, {'store': server.store, 'id': lid, 'up': True}),
+                (handbook.run_hub_comment, {'store': server.store, 'id': lid, 'body': 'Off comment'}),
+                (handbook.run_hub_verify, {'store': server.store, 'id': lid, 'evidence': 'Checked while Hub is off.'}),
+            ):
+                with self.assertRaises(ValueError) as err: fn(cfg)
+                self.assertIn(str(err.exception), (handbook.OFF, 'Hub unavailable'))
+
+            # Read-only scope on an active Hub blocks every agent write door.
+            server.store.save_connector({'ConnectorId': card['ConnectorId'], 'Active': 1, 'Scope': 'read'}, 'owner')
+            for method, path, payload in doors:
+                r = c.request(method, path, json=payload, headers=AGENT)
+                self.assertEqual(r.status_code, 403, f'read-scope {method} {path}: {r.text}')
+            r_missing = c.post(f'/api/hub/999999/comment', json={'body': 'Probe'}, headers=AGENT)
+            self.assertEqual(r_missing.status_code, 403)
+        finally:
+            server.store.save_connector({'ConnectorId': card['ConnectorId'], 'Active': 1, 'Scope': ''}, 'owner')

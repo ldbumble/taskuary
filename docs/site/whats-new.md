@@ -2,6 +2,14 @@
 
 What each release changed, newest first. Ask the Assistant "what changed in the last update?" and it reads this page.
 
+## 0.5.0.65 - 2026-12-22
+
+- Any number of cards can wait without stopping the next agent
+- A slow AI holds up neither an agent's step nor the setup page
+- The ask-again option keeps the one name every caller passes
+- A filter in a view names the column it filters, and moves everything drawn from those rows
+- Every FYI has Reply and Make it a task, and the task it makes stands under Tasks
+
 ## 0.5.0.64 - 2026-12-22
 
 - A HIPAA AI call that goes silent is asked again beside itself, and the first answer wins

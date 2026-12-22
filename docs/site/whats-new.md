@@ -2,6 +2,12 @@
 
 What each release changed, newest first. Ask the Assistant "what changed in the last update?" and it reads this page.
 
+## 0.5.0.63 - 2026-12-22
+
+- A card with tabs is as tall as the tab it shows, and the row he used stays where it is
+- An FYI's message is read in full in its own scrolling panel, and a Teams list keeps its bullets
+- Mail the AI failed on is retried in one sync, several at once, and the line above the list says what is happening
+
 ## 0.5.0.62 - 2026-12-22
 
 - Codex's fixes: a late start never clears or fails its replacement; a forced worktree remove is a delete; long text previews say they are cut; a bulk retry's bar never goes back

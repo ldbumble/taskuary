@@ -148,6 +148,15 @@ class ClickUpTests(unittest.TestCase):
         self.assertIn('in progress', row['Preview'])
         self.assertIn('urgent', row['Preview'])
 
+    def test_every_page_of_the_window_is_read(self):
+        s = MemoryStore()
+        c = conn(s, 'clickup', {'user_id': '183', 'team_id': '512'})
+        tasks = [{**self.TASK, 'id': f't{i}', 'custom_id': f'ABC-{i}'} for i in range(130)]
+        real, pm._clickup = pm._clickup, lambda c_, p, page=0, **kw: {'tasks': tasks[page * 100:(page + 1) * 100]}
+        try: n = pm.poll_clickup(s, c, datetime.now() - timedelta(hours=1), file_only=True)
+        finally: pm._clickup = real
+        self.assertEqual(n, 130)
+
     def test_poll_refuses_before_test_has_learned_the_workspace(self):
         s = MemoryStore()
         with self.assertRaises(RuntimeError) as e:

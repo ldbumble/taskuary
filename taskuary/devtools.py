@@ -98,11 +98,12 @@ def poll_azdo(store, c, since, llm=None, file_only=False) -> int:
     # WIQL dates are day-precision, so the query over-fetches and the watermark filters below
     wiql = ("Select [System.Id] From WorkItems Where [System.AssignedTo] = @Me "
             f"And [System.ChangedDate] >= '{since.strftime('%Y-%m-%d')}' Order By [System.ChangedDate] Asc")
-    ids = [str(w['id']) for w in _azdo(c, 'post', '/_apis/wit/wiql?api-version=7.0', json={'query': wiql}).get('workItems') or []][:CAP]
-    if not ids: return 0
-    j = _azdo(c, 'get', f"/_apis/wit/workitems?ids={','.join(ids)}&api-version=7.0")
+    ids = [str(w['id']) for w in _azdo(c, 'post', '/_apis/wit/wiql?api-version=7.0', json={'query': wiql}).get('workItems') or []]
+    items = []
+    for i in range(0, len(ids), 200):      # the work items API takes at most 200 ids a call
+        items += _azdo(c, 'get', f"/_apis/wit/workitems?ids={','.join(ids[i:i + 200])}&api-version=7.0").get('value') or []
     base, n = _azdo_base(c), 0
-    for w in j.get('value') or []:
+    for w in items:
         f = w.get('fields') or {}
         if _stamp(f.get('System.ChangedDate')) < _new(since): continue
         proj = f.get('System.TeamProject') or ''
@@ -140,11 +141,17 @@ def test_linear(store, c) -> str:
 def poll_linear(store, c, since, llm=None, file_only=False) -> int:
     from .ingest import ingest_tracker
     iso = since.astimezone().isoformat()
-    data = _linear(c, '{ issues(filter: {assignee: {isMe: {eq: true}}, updatedAt: {gt: "%s"}}, first: %d) '
-                      '{ nodes { identifier title description url updatedAt state { name } '
-                      'creator { id name } project { name } } } }' % (iso, CAP))
+    items, after = [], ''
+    while True:                            # every page of the window: the watermark moves past whatever is left unread
+        j = _linear(c, '{ issues(filter: {assignee: {isMe: {eq: true}}, updatedAt: {gt: "%s"}}, first: %d%s) '
+                       '{ nodes { identifier title description url updatedAt state { name } '
+                       'creator { id name } project { name } } pageInfo { hasNextPage endCursor } } }' % (iso, CAP, after)).get('issues') or {}
+        items += j.get('nodes') or []
+        page = j.get('pageInfo') or {}
+        if not (page.get('hasNextPage') and page.get('endCursor')): break
+        after = ', after: "%s"' % page['endCursor']
     n = 0
-    for i in (data.get('issues') or {}).get('nodes') or []:
+    for i in items:
         proj = (i.get('project') or {}).get('name')
         n += ingest_tracker(store, file_only=file_only, msg={
             'external_id': f"linear:{i['identifier']}", 'channel': 'linear',

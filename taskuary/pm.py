@@ -306,11 +306,15 @@ def poll_clickup(store, c, since, llm=None, file_only=False) -> int:
     cfg = _cfg(c)
     uid, tid = cfg.get('user_id'), cfg.get('team_id')
     if not (uid and tid): raise RuntimeError('no Workspace known yet - run Test on the ClickUp card once')
-    j = _clickup(c, f'/team/{tid}/task', **{'assignees[]': uid, 'date_updated_gt': int(since.timestamp() * 1000),
-                                            'order_by': 'updated', 'reverse': 'true',
-                                            'subtasks': 'true', 'include_closed': 'false', 'page': 0})
+    items, page = [], 0
+    while True:                  # every page of the window: the watermark moves past whatever is left unread
+        got = _clickup(c, f'/team/{tid}/task', **{'assignees[]': uid, 'date_updated_gt': int(since.timestamp() * 1000),
+                                                  'order_by': 'updated', 'reverse': 'true',
+                                                  'subtasks': 'true', 'include_closed': 'false', 'page': page}).get('tasks') or []
+        items, page = items + got, page + 1
+        if len(got) < 100: break           # ClickUp's page size - a short page is the last one
     n = 0
-    for t in (j.get('tasks') or [])[:CAP]:
+    for t in items:
         lst = ((t.get('list') or {}).get('name')) or 'ClickUp'
         pri = _cu_priority(t.get('priority'))
         due = t.get('due_date')

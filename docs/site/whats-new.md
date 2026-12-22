@@ -2,6 +2,11 @@
 
 What each release changed, newest first. Ask the Assistant "what changed in the last update?" and it reads this page.
 
+## 0.5.0.67 - 2026-12-22
+
+- A browser's downloads are named in every reply, and three retry and numbering slips are fixed
+- His press on a card shows the working sign until the agent writes
+
 ## 0.5.0.66 - 2026-12-22
 
 - What he approved once on a task is not asked again when it is tried again

@@ -48,13 +48,24 @@ def main():
         if not exe.exists(): fail(f'no installed {exe}')
         held, real_grant = threading.Event(), sw.grant_home
         sw.grant_home = lambda *a: (held.wait(300), real_grant(*a))
+        # ...and his press itself: Claude installed by its card, then Sign in to Claude - its live pane, through the installed Taskuary.exe as
+        # the agents' user - must show Claude's own sign-in link
+        from taskuary import cliinstall, clisetup
+        from taskuary.store import SQLiteStore
+        if cliinstall.install('claude').get('phase') != 'done': fail(f"Claude's card did not install it: {cliinstall.state()}")
+        ok(f"Claude installed by its card at {cliinstall.find('claude')}")
         real_exe, sys.executable = sys.executable, str(exe)
         try:
-            p = spawn.agent([str(exe), '-m', 'taskuary.cli', '--version'], task='t1', stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
-            out, err = p.communicate(timeout=120)
-            if 'taskuary' not in (out + err).lower(): fail(f'Taskuary.exe as the agents\' user before his profile is open said: {out!r} {err[-1500:]!r}')
-            ok("the installed Taskuary.exe starts as the agents' user before his profile's grant has run")
-        except Exception as e: fail(f"starting the installed Taskuary.exe as the agents' user before his profile's grant: {e}")
+            pane = clisetup.start(SQLiteStore(config.db_path()), 'claude', login=True)
+            from taskuary import terminal
+            t, end = terminal.SESSIONS[pane['sid']], time.monotonic() + 120
+            while time.monotonic() < end and not t.signin.url: time.sleep(1)
+            seen = ''.join(t.buf)[-1500:]
+            if not t.signin.url: fail(f"Sign in to Claude, before his profile's grant has run, showed no sign-in link: {seen!r}")
+            ok(f"Sign in to Claude opened its pane as the agents' user before his profile's grant ran, and Claude showed {t.signin.url[:60]}...")
+            t.close()
+        except SystemExit: raise
+        except Exception as e: fail(f"Sign in to Claude before his profile's grant: {type(e).__name__}: {e}")
         finally: sys.executable = real_exe; held.set(); sw.grant_home = real_grant
         while sw._BUILD.locked(): time.sleep(0.5)                              # ...the grant it set going, done
         done, t = threading.Event(), time.monotonic()

@@ -80,7 +80,8 @@ def runtimes() -> list:
     agents' user: Access is denied" until his profile's grant, behind, reached it): the interpreter that runs us, and every AI CLI it installs."""
     from . import agents, cliinstall, pathcache
     h, no = Path.home(), denied()
-    found = [agents.node_exe(), sys.executable, getattr(sys, '_base_executable', '')] + [pathcache.which(c) for c in dict.fromkeys(cliinstall.BINARY.values())]
+    # ...each CLI where Sign in finds it (cliinstall.find: PATH, then where its installer puts it - one this process's PATH predates)
+    found = [agents.node_exe(), sys.executable, getattr(sys, '_base_executable', '')] + [pathcache.which(c) or cliinstall.find(n) for n, c in cliinstall.BINARY.items()]
     dirs = {os.path.dirname(os.path.realpath(f)) for f in found if f}
     return sorted(d for d in dirs if _under(d, h) and not any(_under(d, x) for x in no))
 

@@ -364,7 +364,14 @@ def mend(policy: dict, s=None) -> list:
     for p, mode, mask in places(policy):
         if p in skip or not os.path.lexists(p) or has(p, s, aces(p, mode, mask)): continue
         if os.path.normcase(p) == home: build(policy); continue
-        if mend_one(p, s, mode, mask): out.append(p)
+        # ...A FOLDER THAT CANNOT BE OPENED TO THE AGENTS STOPS ONLY WHAT RUNS FROM IT (a review of 2026-12-21: one AI CLI's folder Windows
+        # would not let us change refused every start, of every AI): a grant is reach, and what needs it says so when it starts. A deny that
+        # cannot go on is the wall itself - every start stops on it
+        try:
+            if mend_one(p, s, mode, mask): out.append(p)
+        except OSError as e:
+            if mode == DENY: raise
+            _log(f'{p} could not be opened to the agents - {e}; what runs from it will not start')
     return out
 
 _BUILD, GOING = threading.Lock(), set()       # GOING: the places build() is still mending in an older shape that already serves - a start leaves them to it

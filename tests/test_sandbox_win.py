@@ -479,3 +479,23 @@ def test_a_folder_windows_will_not_show_stops_nothing_and_a_start_never_walks_hi
         assert went.is_set() and walked == [], 'the start set the grant going behind and walked nothing'
     finally:
         monkeypatch.setattr(sw, '_dacl', real); sw.set_ace(home, s, sw.REVOKE)
+
+
+def test_a_cli_folder_that_cannot_be_opened_stops_no_other_start_and_a_deny_that_cannot_go_on_stops_every_one(tmp_path, monkeypatch):
+    """A review of 2026-12-21: one AI CLI's folder whose ACL Windows refused us raised out of mend(), and every start - of every AI - was
+    refused for it. A grant that cannot go on is logged and stops only what runs from that folder; a deny that cannot go on is the wall
+    itself, and still stops every start."""
+    from unittest import mock
+    gem, claude, ssh = str(tmp_path / 'npm'), str(tmp_path / 'bin'), str(tmp_path / '.ssh')
+    for d in (gem, claude, ssh): os.makedirs(d)
+    pol = {'deny': [ssh], 'back': [(gem, False), (claude, False)], 'home': str(tmp_path / 'agent')}
+    done = []
+    def one(p, s, mode, mask):
+        if p in bad: raise OSError(5, f'setting the ACL of {p}: Access is denied.')
+        done.append(p); return True
+    with mock.patch.object(sw.Path, 'home', return_value=tmp_path / 'alex'), mock.patch.object(sw, 'has', return_value=False), \
+         mock.patch.object(sw, 'mend_one', side_effect=one):
+        bad = {gem}
+        assert sw.mend(pol, s=object()) == [ssh, claude]
+        bad, done[:] = {ssh}, []
+        with pytest.raises(OSError): sw.mend(pol, s=object())

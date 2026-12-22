@@ -1656,3 +1656,17 @@ def test_an_agents_shell_finds_the_gates_launchers_before_its_connectors_node(tm
         run(profile(), env={'PATH': gate_dir + os.pathsep + os.environ.get('PATH', '')}, store=MemoryStore())
     dirs = seen['PATH'].split(os.pathsep)
     assert dirs[:2] == [gate_dir, node_dir], dirs[:3]
+
+
+def test_the_wall_opens_a_cli_where_sign_in_finds_it_not_only_on_paths_this_process_saw(tmp_path, monkeypatch):
+    """A review of 2026-12-21: Claude's card installs it into ~/.local/bin, which the app's PATH predates; Sign in finds it there
+    (cliinstall.find) - the wall must open that same folder, or the pane is refused as the agents' user."""
+    from taskuary import sandbox, cliinstall
+    home = tmp_path / 'alex'; bindir = home / '.local' / 'bin'; bindir.mkdir(parents=True)
+    monkeypatch.setattr(sandbox.Path, 'home', lambda: home)
+    monkeypatch.setattr(sandbox, 'denied', lambda: [str(home / '.taskuary')])
+    monkeypatch.setattr(agents, 'node_exe', lambda near='': '')
+    monkeypatch.setattr(sandbox.sys, 'executable', str(tmp_path / 'elsewhere' / 'python.exe')); monkeypatch.setattr(sandbox.sys, '_base_executable', '', raising=False)
+    monkeypatch.setattr(agents.pathcache, 'which', lambda c, *a, **k: None)
+    monkeypatch.setattr(cliinstall, 'find', lambda n: str(bindir / 'claude.exe') if n == 'claude' else '')
+    assert sandbox.runtimes() == [os.path.realpath(str(bindir))]

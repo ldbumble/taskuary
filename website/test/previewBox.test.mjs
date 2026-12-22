@@ -102,7 +102,7 @@ test("a preview drawn as rows stands in its rows' room - no gap over one row, an
     const body = bodyOf((await k.draw(f))[1]), room = roomOf(body);
     if (room === "fixed") { if (!FIXED.has(f.preview)) bad.push(`${name}: in the turn's fixed file body, whatever it draws`); continue; }
     if (!("lines" in f)) continue;
-    const box = /^own:min\(min\(60vh, 360px\), (\d+)px\)$/.exec(room), trs = body.querySelectorAll("tr").length;
+    const box = /^own:min\(min\(68vh, 600px\), (\d+)px\)$/.exec(room), trs = body.querySelectorAll("tr").length;
     if (!box) { bad.push(`${name}: its room is not its lines' (${room})`); continue; }
     if (f.preview !== "text" && trs !== n) bad.push(`${name}: drew ${trs} rows of ${n}`);
     // ...what it draws: its rows (and its tabs), or its lines of words

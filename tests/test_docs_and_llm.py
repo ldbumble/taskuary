@@ -613,6 +613,51 @@ class TransientBrainTests(unittest.TestCase):
         self.assertEqual(seen, [(llm.CONNECT_TIMEOUT, llm.READ_TIMEOUT)])
         self.assertGreaterEqual(llm.READ_TIMEOUT, 180)
 
+    # A CALL THE GATEWAY WENT SILENT ON (a client's first import, 2026-12-22): one triage call in three never answered in 180 s while the calls
+    # beside it took 10-20, and each was one more mail "AI triage failed"
+    def _gateway(self, *does):
+        """The HIPAA AI brain, its n-th call answered as does[n] says: (seconds, a status or an exception)."""
+        import time
+        asked = []
+        def post(url, headers=None, json=None, timeout=None):
+            n = len(asked); asked.append((json, timeout)); wait, code = does[min(n, len(does) - 1)]
+            time.sleep(wait)
+            if isinstance(code, Exception): raise code
+            r = mock.Mock(); r.status_code, r.text, r.headers = code, f'said {code}', {}
+            r.json.return_value = {'choices': [{'message': {'content': f'answer {n + 1}'}}]}
+            return r
+        for p in (mock.patch('taskuary.llm.requests.post', side_effect=post), mock.patch.object(llm, 'ASK_AGAIN_AFTER', .15)): p.start(); self.addCleanup(p.stop)
+        return llm.make_llm('hipaa_ai', {'base_url': 'https://ai.northwind.example', 'model': 'hipaa-ai'}, 'k'), asked
+
+    def test_a_silent_call_is_asked_again_beside_itself_and_the_first_answer_wins(self):
+        import requests as rq, time
+        brain, asked = self._gateway((3, rq.ReadTimeout('silent')), (.02, 200)); t = time.monotonic()
+        self.assertEqual(brain('s', 'u'), 'answer 2')
+        self.assertLess(time.monotonic() - t, 2); self.assertEqual(len(asked), 2)
+        self.assertEqual(asked[0][0], asked[1][0], 'the same question')
+
+    def test_two_silent_calls_still_get_an_answer(self):
+        import requests as rq
+        brain, asked = self._gateway((3, rq.ReadTimeout('silent')), (3, rq.ReadTimeout('silent')), (.02, 200))
+        self.assertEqual(brain('s', 'u'), 'answer 3')
+
+    def test_a_long_answer_is_never_cut_short_and_a_quick_one_is_asked_once(self):
+        brain, asked = self._gateway((.4, 200), (3, 200))
+        self.assertEqual(brain('s', 'u'), 'answer 1', 'slow is not silent: the first still wins')
+        brain, asked = self._gateway((0, 200))
+        brain('s', 'u'); self.assertEqual(len(asked), 1)
+
+    def test_a_copy_turned_away_does_not_end_the_call_still_out(self):
+        brain, asked = self._gateway((.4, 200), (0, 429))
+        self.assertEqual(brain('s', 'u'), 'answer 1'); self.assertEqual(len(asked), 2)
+
+    def test_a_gateway_silent_on_every_copy_fails_once_when_the_first_ones_time_is_up(self):
+        import requests as rq
+        brain, asked = self._gateway((.6, rq.ReadTimeout('silent')))
+        with self.assertRaises(rq.ReadTimeout): brain('s', 'u')
+        self.assertEqual(len(asked), llm.ASKS)
+        self.assertEqual(asked[0][1], (llm.CONNECT_TIMEOUT, llm.READ_TIMEOUT)); self.assertLess(asked[2][1][1], llm.READ_TIMEOUT)
+
     def test_the_endpoint_says_when_to_come_back(self):
         """A 429 always carries Retry-After - honour it over our own spacing, but never sleep a
         poll thread for the length of an outage."""

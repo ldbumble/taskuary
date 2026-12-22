@@ -181,8 +181,8 @@ def started_by(store, t: dict) -> dict | None:
         ref = str(t['SourceRef'])[15:]
         try: a = json.loads((store.get_idea(int(ref)) or {}).get('ActionJson') or '{}') if ref.isdigit() else {}
         except ValueError: a = {}
-        more = [str(a.get(k) or '').strip() for k in ('next_step', 'why')]
-        more = [x for x in (more[0] or str(a.get('suggest') or '').strip(), more[1]) if x and x != r['text']]
+        flat = lambda k: ' '.join(str(a.get(k) or '').split())       # ...as the idea's card has them (assistantCards IdeaCard `arrival`)
+        more = [x for x in ((flat('next_step') if a.get('type') == 'lookout' else '') or flat('suggest'), flat('why')) if x and x != r['text']]
         return {'head': f"From the {r['by']}", 'channel': 'assistant', 'words': '\n\n'.join([r['text'], *more])}
     # ...AND HIS OWN PROMISE (the owner, 2026-12-01: Send to agent on a "you told her you would go through the reports" task opened on the
     # thread's newest line, "ok, sure"): what he promised, to whom and when - and his own words where the mail is not on this task (store.made_from)

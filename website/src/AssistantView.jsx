@@ -2773,6 +2773,9 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
     setAgentOn(null);
     const why = notStarted(await runProposal({ ...data, key: data.key || item.key }, { own: true }));
     if (why) throw new Error(why);              // ...its box takes the working line down and says it (ItemAsk)
+    // ...his Send is a move on the item: its rail row goes where the start put it - a task, under Tasks - never pinned where the item stood
+    // (the owner, 2026-12-22: "in the rail it does not move to task"; funnelPile.pinOf)
+    tablePressed();
   };
   // ...and the start every item's own box takes his line by (ItemSections.startsItems): the box is this road, never a second one
   startsItems(startOnItem);

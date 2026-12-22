@@ -699,10 +699,10 @@ export function MeetingCard({ card, table = null }) {
 // chat the prompt that asked and the run as the turn that answered, the box that starts the agent on it, the row its moves (taskMoves).
 // `own`: the item's own move (an idea's Connect, a failed run's Run it again), lit; Next is the walk's, as a task's is under CanvasItem.
 // `on`: it is on the table - off it, the card is drawn as a card and this registers nothing
-function useMade(on, card, { kind, label, title, input, source, turn, aside, share = null, own = [], said = "", wide = false }) {
+function useMade(on, card, { kind, label, title, input, source, turn, aside, share = null, own = [], said = "", wide = false, arrival = null }) {
   const nav = React.useContext(CardNav), src = JSON.stringify(source || {});
-  const base = useMemo(() => madeTask({ key: card.key, kind, label, title, when: card.when, channel: card.channel || "", input, source: JSON.parse(src), wide }),
-    [card.key, kind, label, title, card.when, card.channel, input.head, input.text, src, wide]);   // eslint-disable-line react-hooks/exhaustive-deps
+  const base = useMemo(() => madeTask({ key: card.key, kind, label, title, when: card.when, channel: card.channel || "", input, source: JSON.parse(src), wide, arrival }),
+    [card.key, kind, label, title, card.when, card.channel, input.head, input.text, src, wide, arrival?.head, arrival?.words]);   // eslint-disable-line react-hooks/exhaustive-deps
   const start = useCallback((o) => startItem({ key: card.key, title: card.title }, { verb: "regular_agent", text: o.text, files: o.files, line: o.line }), [card.key, card.title]);
   useVerbs("next", on && nav.onNext ? [{ id: "next", group: "next", label: nextWord(nav).label, disabled: nav.busy, run: () => nav.onNext(), title: nextWord(nav).title }] : null,
     on && !!nav.row, nav.ref);
@@ -895,6 +895,8 @@ export function IdeaCard({ card, onOpenTask, onTimeline, onNavigate, onDone, tab
   // rests on, each mail and task it cites, its Came from (madeTask.ideaSource)
   const made = useMade(on, card, { kind: "idea", label: look ? `Advisor · ${ideaWord(card.idea_kind)}` : "Advisor", title: card.title,
     input: { head: `Automated · Advisor · ${ideaWord(card.idea_kind)}`, text: card.asked || "" }, source: ideaSource(card), own: own ? [own] : [], said: suggest || card.title,
+    // ...drawn as its task will draw it once he types on it (conversation.started_by): its line, the suggestion and why - one card, never swapped
+    arrival: a.type === "note" ? null : { head: "From the Advisor", words: [card.title, suggest, why].map((x) => String(x || "").split(/\s+/).join(" ").trim()).filter((x, i, a) => x && (i === 0 || x !== a[0])).join("\n\n") },
     aside: <><SourceMark item={card} size={13} />{card.when && ago(card.when)}{card.workstream && <WorkstreamLabel slug={card.workstream} sx={{ ml: 0.75 }} />}</>,
     turn: <><ViewSpec spec={ideaView(card)} /><CardErr err={err} /></> });
   if (on) return <MadePage made={made} height={table} />;

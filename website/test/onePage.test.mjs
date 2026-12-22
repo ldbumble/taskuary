@@ -43,16 +43,19 @@ const idea = { key: "idea:3", kind: "idea", idea: 3, idea_kind: "money", title: 
 const chips = (vs) => vs.map((verb) => ({ verb, label: verb, title: "", onClick: () => {} }));
 const one = (html, attr) => (html.match(new RegExp(`${attr}=`, "g")) || []).length;
 
-const theTaskPage = (html, kind) => {
+const theTaskPage = (html, kind, arrival = false) => {
   assert.match(html, /data-tq-task-page="/, "the task page itself");
   assert.equal(one(html, "data-tq-task-page"), 1);
   assert.match(html, new RegExp(`data-tq-made-page="${kind}"`));
   assert.match(html, /data-tq-sections=""/, "its sections in a row: Came from | Agent");
   assert.match(html, /data-tq-slot="from"/); assert.match(html, /data-tq-slot="agent"/);
   // ...the chat: the automated line, the run as Taskuary's turn holding its artifact, and the one box
-  assert.match(html, /data-tq-auto-line=""/, "the prompt that asked, as the chat's input line");
-  assert.match(html, /tq-aui-message tq-aui-agent[^"]*" data-tq-item="[^"]*:run"/, "the run as the turn that answered");
-  assert.match(html, /data-tq-turn-cards=""/, "its content the turn's artifact");
+  // ...an Advisor idea: the arrival its task opens on, and no turn (madeTask `arrival`)
+  if (!arrival) {
+    assert.match(html, /data-tq-auto-line=""/, "the prompt that asked, as the chat's input line");
+    assert.match(html, /tq-aui-message tq-aui-agent[^"]*" data-tq-item="[^"]*:run"/, "the run as the turn that answered");
+    assert.match(html, /data-tq-turn-cards=""/, "its content the turn's artifact");
+  }
   assert.equal(one(html, "data-tq-send"), 1, "the one box, its one Send");
   assert.doesNotMatch(html, /data-tq-item-sections=|data-tq-made=""/, "no made-item page of its own");
 };
@@ -73,14 +76,17 @@ test("a dashboard on the table is TaskPage too, its dashboard the turn's frame a
   assert.match(html, /class="tq-dash-canvas tq-turn-frame tq-turn-wide( tq-dash-wait)?"/);    // ...holding its room while its rows load
 });
 
-test("an Advisor idea on the table is TaskPage: Came from the evidence it rests on, Agent the look's prompt and what it noticed", async () => {
+test("an Advisor idea on the table is TaskPage: Came from the evidence it rests on, the chat the idea as its task will draw it", async () => {
+  // the owner, 2026-12-22: "When you type on advisor idea the card from the advisor disappears" - the idea is drawn as the arrival its task opens
+  // on (conversation.started_by): From the Advisor, its line and what to do - the same before and after his Send, never swapped for another card
   const { draw } = await P, html = draw("idea", idea, chips(["mine", "regular_agent", "not_ours", "defer", "next"]));
-  theTaskPage(html, "idea");
+  theTaskPage(html, "idea", true);
   assert.match(html, /What it rests on/);
   for (const h of ["#msg=12", "#task=7"]) assert.match(html, new RegExp(`data-tq-cite="${h}"`));
-  assert.match(html, /Look through the last week of mail for money left on the table\./, "the look's prompt is the input line");
-  assert.match(html, /Ask Payworth to refund the second charge\./, "what to do, in the turn");
-  assert.match(html, /Automated · Advisor · money left on the table/);
+  assert.match(html, /From the Advisor/);
+  assert.match(html, /data-tq-chat-arrived=""/, "drawn as an arrival - the task's own first row");
+  assert.match(html, /Ask Payworth to refund the second charge\./, "what to do, in it");
+  assert.doesNotMatch(html, /Automated · Advisor · money left on the table/, "no second card that the task would not have");
 });
 
 test("the Advisor's quiet line opens as a report: its title once, the looks behind it as the turn on the left, the box carrying it as a chip", async () => {

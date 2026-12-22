@@ -14,12 +14,15 @@ export const MADE_RUN = "made:run";
 
 // `input`: { head, text } - what asked for it, marked automated (head) with the whole prompt (text); `source`: { head, rows: [[label, value]] }
 // `wide`: drawn at the chat's whole width (a dashboard is looked at - the owner, 2026-11-23: "real estate is paramount")
-export function madeTask({ key, kind, label, title, when = null, channel = "", input, source, wide = false }) {
+// `arrival`: { head, words } - what started it, drawn as the task it becomes draws it (conversation.started_by), with no turn: an Advisor idea's own
+// card stands the same before and after his Send (the owner, 2026-12-22: "When you type on advisor idea the card from the advisor disappears")
+export function madeTask({ key, kind, label, title, when = null, channel = "", input, source, wide = false, arrival = null }) {
   const at = when || null;
   return { key, kind, wide, source,
     detail: { made: kind, ref: label, task: { TaskId: key, Title: String(title || ""), Kind: "general", Status: "open", Source: channel, CreatedAt: at, Summary: "", Tags: "" },
       messages: [], comments: [], runs: [], reviews: [], routes: [], checklist: [], attachments: [], links: [], artifacts: [], earlier: [] },
-    list: { rev: `made:${key}`, items: [
+    list: { rev: `made:${key}`, items: arrival ? [{ kind: "arrival", id: `${key}:from`, head: arrival.head, channel: channel || "assistant", own: false, at, files: 0,
+      words: String(arrival.words || "") }] : [
       { kind: "line", id: `${key}:ask`, auto: input?.head || "Automated", text: String(input?.text || ""), at },
       { kind: "turn", id: `${key}:run`, state: "done", at, cards: [{ id: `${key}:card`, review: MADE_RUN, status: "shown" }] }], pending: [] } };
 }

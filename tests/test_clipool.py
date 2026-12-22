@@ -268,20 +268,22 @@ def test_making_room_never_closes_another_tasks_conversation_whose_number_starts
     finally: clipool.close('')
 
 
-def test_a_full_pool_never_closes_a_conversation_at_work_or_just_opened(monkeypatch):
-    """Walk 9, 2026-11-23: three agents "died mid-turn" at once with 13 tasks open - the pool, full at 6, closed the oldest conversation
-    with no turn LOCKED on it: one just opened, whose turn had not yet taken its lock. A start past the cap waits for room instead."""
+def test_a_full_pool_never_closes_a_conversation_at_work_and_never_holds_up_the_next(monkeypatch):
+    """Walk 9, 2026-11-23: three agents "died mid-turn" at once - the pool, full, closed one just opened, whose turn had not yet taken its lock.
+    And 2026-12-22: twenty tasks read "Preparing a reply" for 25 minutes. A turn held at its card keeps its lock until his press, so six agents
+    that waited on him filled the pool, and every start after them waited in it, unsaid, for a press on another task. How many work at once
+    is the start's to decide (ingest.has_room, which counts no agent waiting on him); the pool only closes what is at rest."""
     monkeypatch.setattr(clipool, 'MAX_LIVE', 2)
+    held, fresh = _Conv(), _Conv()
+    held.lock.acquire()                                  # at its card: its turn is open until he presses
     try:
-        busy, fresh = _Conv(), _Conv()
-        busy.lock.acquire()
-        clipool._put('general:1', busy); clipool._put('general:2', fresh)
+        clipool._put('general:1', held); clipool._put('general:2', fresh)
         third = _Conv(); t = threading.Thread(target=clipool._put, args=('general:3', third), daemon=True); t.start()
         t.join(1.5)
-        assert not busy.closed and not fresh.closed, 'nothing at work is closed for room'
-        assert t.is_alive() and 'general:3' not in clipool._POOL, 'the third waits for room'
-        fresh.used -= clipool.REST + 1                   # ...the second one has sat at rest a while now: it makes room
-        t.join(3)
-        assert fresh.closed and not busy.closed and clipool._POOL.get('general:3') is third
+        assert not t.is_alive() and clipool._POOL.get('general:3') is third, 'the third opens at once'
+        assert not held.closed and not fresh.closed, 'nothing at work is closed for room'
+        fresh.used -= clipool.REST + 1; third.used -= clipool.REST + 1      # ...both at rest a while now: the next start brings the pool back to its size
+        clipool._put('general:4', _Conv())
+        assert fresh.closed and third.closed and not held.closed
     finally:
-        busy.lock.release(); clipool.close('general:')
+        held.lock.release(); clipool.close('general:')

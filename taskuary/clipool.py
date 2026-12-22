@@ -176,23 +176,18 @@ _POOL: dict[str, Live] = {}
 _LOCK = threading.Lock()
 
 
-# A FULL POOL CLOSES ONLY WHAT IS AT REST, AND OTHERWISE WAITS (walk 9, 2026-11-23: three agents "died mid-turn" at once, 13 tasks open): it
-# closed the oldest conversation with no turn LOCKED on it - and the only unlocked ones were those just opened, whose turns had not yet
-# taken their lock. An agent at work is never killed (the owner: only finish or Stop): dead ones go first, then one at rest (no turn on it,
-# untouched for REST), and with none a new start waits here - _LOCK held on the way in and out, let go while it waits
+# A FULL POOL CLOSES ONLY WHAT IS AT REST, AND HOLDS UP NO START (walk 9, 2026-11-23: three agents "died mid-turn" at once - it closed those just
+# opened, whose turns had not yet taken their lock): dead ones go first, then those at rest (no turn on them, untouched for REST), never one at
+# work. With none at rest the pool runs over its size until one is: a start used to wait here, and as a turn held at its card keeps its lock,
+# six agents waiting on him left every later task at "Preparing a reply" for good (2026-12-22). How many work at once is ingest.has_room's
 def _proc(v) -> bool: return getattr(getattr(v, 'client', None), 'p', v) is not None
 def _room(key: str):
-    said = False
     while sum(map(_proc, _POOL.values())) >= MAX_LIVE:
         now = time.time()
         out = next((k for k, v in _POOL.items() if not v.alive()), None) or min(
             (k for k, v in _POOL.items() if k != key and _proc(v) and not v.lock.locked() and now - v.used > REST), key=lambda k: _POOL[k].used, default=None)
-        if out:
-            _POOL.pop(out).close(); logger.info(f'clipool: closed {out}, at rest, to make room - {MAX_LIVE} processes were open'); continue
-        if not said: logger.info(f'clipool: {key} waits for room - all {MAX_LIVE} open conversations are at work'); said = True
-        _LOCK.release()
-        try: time.sleep(0.5)
-        finally: _LOCK.acquire()
+        if not out: return
+        _POOL.pop(out).close(); logger.info(f'clipool: closed {out}, at rest, to make room - {MAX_LIVE} processes were open')
 
 
 def _sweep():

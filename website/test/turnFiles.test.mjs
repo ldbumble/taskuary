@@ -158,12 +158,20 @@ test("a long text file folds to its first lines in a box of their height, the pr
 test("a dashboard - a grid view, or a page - is drawn at the chat's width, the page tall and saying it opens large", async () => {
   const D = await bundle(`import React from "react"; import { renderToStaticMarkup } from "react-dom/server.browser";
     import TurnFiles from "./src/TurnFiles.jsx"; import ViewSpec from "./src/ViewSpec.jsx"; import { normalise } from "./src/viewSpec.js";
-    export const files = (fs) => renderToStaticMarkup(<TurnFiles files={fs} />); export const view = (s) => renderToStaticMarkup(<ViewSpec spec={normalise(s)} />);`);
+    export const files = (fs) => renderToStaticMarkup(<TurnFiles files={fs} />); export const view = (s) => renderToStaticMarkup(<ViewSpec dashboard spec={normalise(s)} />);
+    import { ideaView, reportView } from "./src/madeTask.js";
+    export const report = (text) => renderToStaticMarkup(<ViewSpec spec={reportView(text, "Weekly report").spec} />);
+    export const idea = (card) => renderToStaticMarkup(<ViewSpec spec={ideaView(card)} />);`);
   const frame = (html) => html.match(/class="([^"]*tq-turn-frame[^"]*)"/)[1].split(" ");
   const table = { type: "table", props: { columns: ["Vendor", "Spend"], rows: [["Payworth", 1200], ["Trainly", 300]] } };
   const wide = frame(D.view({ title: "Vendor spend", root: "g", elements: { g: { type: "grid", props: { cols: 1 }, children: ["t"] }, t: table } }));
   assert.ok(wide.includes("tq-turn-wide") && wide.includes("tq-turn-dash"), wide.join(" "));
   assert.ok(!frame(D.view({ root: "t", elements: { t: table } })).includes("tq-turn-wide"), "one table is a card");
+  // ...a report and an idea are laid out as a grid too (madeTask view) and are no dashboard: the card's 70% (the owner, 2026-12-22: "Report should
+  // only be 70% wide. Only dashboards take up all the space")
+  for (const html of [D.report("# Weekly report\n\n| Team | Result |\n|---|---|\n| Support | Complete |"), D.report('{"vendor":"Payworth","spend":1200}\n{"vendor":"Trainly","spend":300}'),
+    D.idea({ title: "Renewals", action: { type: "note", why: "Two renewals land in one week." } })])
+    assert.ok(!frame(html).some((c) => /^tq-turn-(wide|dash)$/.test(c)), frame(html).join(" "));
   const page = D.files([{ id: "output:spend.html", path: "spend.html", name: "spend.html", kind: "output", preview: "page", content_type: "text/html", size: 20480, url: "/api/task-outputs/7/spend.html" }]);
   assert.ok(frame(page).includes("tq-turn-wide") && frame(page).includes("tq-turn-dash"), frame(page).join(" "));
   assert.match(page, /<button[^>]*class="tq-published-name"[^>]*>.*data-tq-open-large="".*Open large.*<\/button>/s, "its own name's press, said");

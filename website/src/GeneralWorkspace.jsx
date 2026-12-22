@@ -313,7 +313,7 @@ const TurnWorkView = ({ data, now, k }) => {
     : p.type === "card" ? <CardPart key={p.id} p={p} turn={k} />
     : p.type === "plan" ? <PlanRow key={p.id} p={p} />
     // ...a view shown again under its name is drawn once, at its newest place; an older copy is never kept above it (chatStream.viewHomes)
-    : p.type === "view" ? (viewAt(outs?.views, k, p) ? <ViewSpec key={p.id} spec={p.spec} was={outs?.views?.get(p.spec.id)?.was} taskId={outs?.tid} /> : null)
+    : p.type === "view" ? (viewAt(outs?.views, k, p) ? <ViewSpec key={p.id} dashboard spec={p.spec} was={outs?.views?.get(p.spec.id)?.was} taskId={outs?.tid} /> : null)
     : p.type === "exchange" ? <ReviewExchange key={p.id} exchange={p.exchange} />
     : p.type === "files" ? <StepFiles key={p.id} p={p} />
     : lvl === "everything" ? <AgentSteps key={p.id} data={{ steps: p.steps }} />

@@ -395,6 +395,7 @@ def _git_gone(argv: list, w: list, flags: list) -> bool:
     return ((sub == ['reset'] and '--hard' in flags) or (sub == ['clean'] and any(re.fullmatch(r'-[a-zA-Z]*f[a-zA-Z]*|--force', f) for f in flags)
                                                        and not any(re.fullmatch(r'-[a-zA-Z]*n[a-zA-Z]*|--dry-run', f) for f in flags))
             or (sub == ['branch'] and ('-D' in flags or ({'-d', '--delete'} & set(flags) and {'-f', '--force'} & set(flags))))
+            or (w[:2] == ['worktree', 'remove'] and any(re.fullmatch(r'-f+|--force', f) for f in flags))
             or (sub == ['checkout'] and ({'-f', '--force'} & set(flags) or bool(set(path) & _WHOLE)))
             or (sub == ['restore'] and bool(set(path) & _WHOLE) and not ({'--staged', '-S'} & set(flags) and not {'--worktree', '-W'} & set(flags)))
             or (sub == ['stash'] and w[1:2] in (['drop'], ['clear'])) or (sub == ['update-ref'] and bool({'-d', '--delete'} & set(flags)))

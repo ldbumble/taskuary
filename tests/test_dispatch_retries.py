@@ -190,6 +190,51 @@ class OwnerControlsTests(Base):
         self.assertIsNone(self.row(tid))
         self.assertFalse(any(c.startswith('Started -') for c in self.comments(tid)))
 
+    def test_stale_start_cleanup_keeps_replacement_turn_on_waiting_task(self):
+        tid = self.task(kind='general')
+        self.s.enqueue_dispatch(tid, None, 'assistant', 'slot')
+        def replace_then_free(store):
+            self.assertEqual(self.c.delete(f'/api/tasks/{tid}/dispatch').status_code, 200)
+            store.update_task(tid, {'Status': 'waiting'}, 'test')
+            store.enqueue_dispatch(tid, None, 'assistant', 'slot', brief='New context', turn='replan')
+            return True
+        with mock.patch.object(ingest, 'has_room', side_effect=replace_then_free), mock.patch.object(general, 'run_owed') as run:
+            bb.drain(self.s)
+            run.assert_not_called()
+        self.assertEqual(self.s.get_task(tid)['Status'], 'waiting')
+        self.assertIsNotNone(self.row(tid))
+        self.assertEqual(self.row(tid)['Brief'], 'New context')
+
+    def test_cancel_during_failed_coding_start_stays_cancelled(self):
+        tid = self.task()
+        self.s.enqueue_dispatch(tid, None, 'coding', 'slot')
+        url = f'/api/tasks/{tid}/dispatch'
+        cancelled = []
+        def cancel_then_fail(*args, **kwargs):
+            cancelled.append(self.c.delete(url).status_code)
+            raise RuntimeError('worker unavailable')
+        with mock.patch.object(term, 'start_on_task', side_effect=cancel_then_fail) as launch:
+            bb.drain(self.s)
+            self.assertEqual(cancelled, [200])
+            self.assertIsNone(self.row(tid))
+            self.assertEqual(self.c.post(url + '/retry').status_code, 404)
+            launch.assert_called_once()
+
+    def test_successful_start_keeps_turn_queued_during_first_prompt(self):
+        tid = self.task(kind='general')
+        self.s.enqueue_dispatch(tid, None, 'assistant', 'slot')
+        session = mock.Mock()
+        def replace(*args, **kwargs):
+            self.assertEqual(self.c.delete(f'/api/tasks/{tid}/dispatch').status_code, 200)
+            self.s.enqueue_dispatch(tid, None, 'assistant', 'slot', brief='New context', turn='replan')
+        session.send_prompt.side_effect = replace
+        with mock.patch.object(ingest, 'first_ask', return_value='First prompt'), mock.patch.object(general, 'start_session', return_value=session):
+            bb.drain(self.s)
+        session.send_prompt.assert_called_once()
+        self.assertEqual(sum(c.startswith('Started -') for c in self.comments(tid)), 1)
+        self.assertIsNotNone(self.row(tid))
+        self.assertEqual(self.row(tid)['Brief'], 'New context')
+
     def test_cancel_and_requeue_during_capacity_check_preserves_new_agent(self):
         tid = self.task()
         self.s.enqueue_dispatch(tid, None, 'coding', 'slot')

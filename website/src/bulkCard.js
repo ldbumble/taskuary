@@ -63,14 +63,18 @@ export const tabsOf = (rows, run, step = null) => {
 // ITS RUN AS THE PAGE KNOWS IT NEWEST: what its card's row served, or the count pushed since (taskuary/bulkcard._push) - the pushed one until
 // what is served OF THAT SAME RUN (`id`: one press's) has gone further. A push of another run is the newer press's: a retry starts with the rows
 // that failed counted again, so by the counts alone the read of the run before it - "5 of 5 · finished" - stood over the one at work
-const far = (run) => (run?.done || 0) + (run?.failed || 0) + (run?.left || 0);
+const settled = (run) => (run?.done || 0) + (run?.left || 0);
+const far = (run) => settled(run) + (run?.failed || 0);
 // Stop and completion can advance the same press without another row landing.
 const phase = (run) => ({ running: 1, cancelling: 2, stopped: 3, finished: 3 }[run.state] || 0);
 export const newest = (served, pushed) => {
   if (!pushed) return served;
   if (!served || served.id !== pushed.id) return pushed;
-  const delta = far(served) - far(pushed);
-  return delta > 0 || (delta === 0 && served.id && phase(served) > phase(pushed)) ? served : pushed;
+  // A retry clears prior failures one row at a time. Counts can fall, but Stop cannot go backwards.
+  if (served.id && phase(served) !== phase(pushed)) return phase(served) > phase(pushed) ? served : pushed;
+  // Successful and skipped rows stay settled even while old failures are being retried.
+  if (served.id && settled(served) !== settled(pushed)) return settled(served) > settled(pushed) ? served : pushed;
+  return far(served) > far(pushed) ? served : pushed;
 };
 // the bar: what of this run is over, of its total
 export const progress = (run) => (run?.total ? Math.round((100 * far(run)) / run.total) : 0);

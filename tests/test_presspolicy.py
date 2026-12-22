@@ -141,6 +141,9 @@ SHELL = [
     # destruction
     ('git push --force origin feature/totals', pp.PRESS), ('git push origin +feature/totals', pp.PRESS), ('git push origin --delete old', pp.PRESS),
     ('git reset --hard HEAD~3', pp.PRESS), ('git clean -fdx', pp.PRESS), ('git branch -D old-work', pp.PRESS),
+    ('git worktree remove --force ../shared', pp.PRESS), ('git worktree remove -f ../shared', pp.PRESS),
+    ('git worktree remove -ff ../locked', pp.PRESS), ('git worktree remove scratch', pp.RUN),
+    ('git worktree add -f scratch topic', pp.RUN),
     # ...in any checkout, a worktree the agent made in its own folder included (the owner: "i hate worktrees")
     ('git -C wt branch -D his-work', pp.PRESS), ('cd wt && git reset --hard', pp.PRESS), ('git stash clear', pp.PRESS),
     ('git reflog expire --expire=now --all', pp.PRESS), ('git gc --prune=now', pp.PRESS),

@@ -507,7 +507,8 @@ def drain(store):
             # ...a queued TURN is a stopped agent's next one (general.to_agent): a task waiting on someone still hears it, and an
             # assistant the owner opened meanwhile takes it next - only a coding session already open makes it moot
             if t.get('Status') not in ('open', 'in_progress', *(('waiting',) if q.get('Turn') else ())) or (_occupied(q['TaskId']) and not (q.get('Turn') and general.handles(t))):
-                store.clear_dispatch(q['TaskId']); continue
+                _clear_if_current(store, q)
+                continue
             # ...A CHAT'S START THAT WAITED ON HIS SETUP (general.queue_retry) runs in its own thread, its row kept until a turn answers
             if q.get('Turn') == general.SETUP_TURN: general.retry_turn(store, q['TaskId']); continue
             # ...and every other start runs on its own thread too: the drain waits only until it is at work (or done), then fills the next slot
@@ -530,6 +531,12 @@ def drain(store):
         _DRAINING.release()
 
 
+def _clear_if_current(store, q):
+    # A new turn can take the same task and queue ID while the old start is in flight.
+    with store.lock:
+        if store.get_dispatch(q['TaskId']) == q: store.clear_dispatch(q['TaskId'])
+
+
 def _started(store, q, said) -> None:
     "Its row cleared and 'Started' said - once, by whichever sees it first: the drain when its session is at work, or the start when it returns."
     with _SAID:
@@ -537,7 +544,7 @@ def _started(store, q, said) -> None:
         said[0] = True
     b = q.get('BehindTaskId')         # history now: likely overlap is advisory and rides into the briefing at startup (PW-171)
     if q.get('Turn'): return                                  # ...a turn owed is its own road's to clear and say (general.run_owed)
-    store.clear_dispatch(q['TaskId'])
+    _clear_if_current(store, q)
     store.add_comment(q['TaskId'], 'router', 'agent', 'Started - ' + ('it was waiting behind ' + task_ref(b) + ' for likely overlap, which no longer holds work back.'
                                                                       if b else 'the agent picked up the queued task.'))
 
@@ -566,16 +573,19 @@ def _start_queued(store, q, t, done, said):
             from .ingest import reply_job       # a reply task's agent is told its job is the reply, queued or not
             term.start_on_task(store, tid, q.get('Agent') or '', instruction=reply_job(store, tid) or None, actor='router')
         if went: _started(store, q, said)
-        elif not said[0]: store.clear_dispatch(tid)
+        elif not said[0]: _clear_if_current(store, q)
     except Exception as e:
         # a session that exists is a start that happened: what failed was the bookkeeping after it,
         # and counting that as a failed launch would start the work twice (PW-088)
         if _occupied(tid):
-            store.clear_dispatch(tid)
+            _clear_if_current(store, q)
             store.add_comment(tid, 'router', 'agent', f'Started, but noting it afterwards failed: {_said(e)}')
             return
         logger.warning(f'queued dispatch failed for task {tid}: {e}')
-        record_failure(store, tid, e, q.get('Agent') or '')
+        # A late launch error must neither recreate a cancelled start nor fail its replacement.
+        with store.lock:
+            if turn or store.get_dispatch(tid) == q:
+                record_failure(store, tid, e, q.get('Agent') or '')
     finally:
         # ...its slot is free only now it holds no _STARTING place: the turn's own end (freed) may have looked a moment too soon
         _STARTING.discard(tid); done.set(); freed(store)

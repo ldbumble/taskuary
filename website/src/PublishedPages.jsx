@@ -222,12 +222,14 @@ const diffLines = (t) => String(t).split("\n").map((l, i, all) => <React.Fragmen
   <span className={/^\+(?!\+\+ )/.test(l) ? "add" : /^-(?!-- )/.test(l) ? "del" : /^@@/.test(l) ? "hunk" : undefined}>{l}</span>{i < all.length - 1 ? "\n" : ""}</React.Fragment>);
 // ...`held`: its words were read after its frame was drawn - it stands in the room its wait held (TextWait), however few its lines
 export function TextView({ body, held = false }) {
-  const [all, setAll] = useState(false), cut = folded(body) !== body, shown = all ? body.slice(0, 200000) : folded(body);
+  const [all, setAll] = useState(false), preview = body.slice(0, 200000), limited = preview !== body;
+  const first = folded(preview), cut = first !== preview, shown = all ? preview : first;
   return <div className="tq-published-textview" data-tq-natural="" data-tq-text-view={all || !cut ? "open" : "folded"}>
     <pre className="tq-published-text" style={held ? { minHeight: FOLD_LINES * 18 } : undefined}>{isDiff(body) ? diffLines(shown) : shown}{shown.length < body.length && "\n…"}</pre>
     {cut ? <Button size="small" data-tq-text-fold="" aria-expanded={all} onClick={() => setAll((x) => !x)}>
-      {all ? "Show less" : `Show all ${lineCount(body)} lines`}</Button>
-      : held && <Button size="small" data-tq-text-fold="" disabled tabIndex={-1} aria-hidden="true" style={{ visibility: "hidden" }}>Show all</Button>}</div>;
+      {all ? "Show less" : limited ? "Show more" : `Show all ${lineCount(body)} lines`}</Button>
+      : held && !limited && <Button size="small" data-tq-text-fold="" disabled tabIndex={-1} aria-hidden="true" style={{ visibility: "hidden" }}>Show all</Button>}
+    {limited && <div className="tq-published-note">Preview truncated. Download the file to read the rest.</div>}</div>;
 }
 
 // ...its links open in the owner's browser as any outside link does: the page asks (shownPages.outsideLink), the app opens it

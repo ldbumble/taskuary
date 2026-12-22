@@ -143,6 +143,24 @@ for (const reverse of [false, true]) test(reverse ? "a late Stop cannot erase th
   R.reset();
 });
 
+test("a retry clearing a prior failure cannot re-enable a confirmed Stop", async () => {
+  globalThis.__R = R; R.reset();
+  const run = { key: "b1", id: "B", state: "running", total: 2, failed: 2 };
+  const stopping = { ...run, state: "cancelling", failed: 1 };
+  globalThis.__api = { post: async () => ({ data: stopping }) };
+  const BulkCard = await build(), rows = [mail(1, "a@example.org"), mail(2, "b@example.org")];
+  const page = () => R.render(BulkCard, { rows, run, tid: 7 });
+  const stop = () => R.root().props.children.props.press.find(p => p.id === "stop");
+  page();
+  await stop().run();
+  page();
+  assert.equal(stop().disabled, true);
+  globalThis.__live({ batch: { ...stopping, state: "stopped", done: 1 } });
+  page();
+  assert.equal(stop(), undefined);
+  R.reset();
+});
+
 test("a pending Stop takes one press and unlocks on failure", async () => {
   globalThis.__R = R; R.reset();
   const run = { key: "b1", id: "A", state: "running", total: 2 };
@@ -210,6 +228,15 @@ test("what is served wins once it has gone further than the last push, and a pus
   assert.equal(newest(at(2), at(4)).done, 4, "a read that began before the push never draws the bar back");
   assert.equal(newest(at(5, "finished"), at(4)).state, "finished");
   assert.equal(newest(at(2, "stopped"), at(2)).state, "running", "his second press: the run it started is newer than the read that says stopped");
+});
+
+test("old retry failures cannot hide a newly completed or skipped row", () => {
+  const old = { key: "b1", id: "B", state: "running", total: 3, done: 0, left: 0, failed: 3 };
+  for (const field of ["done", "left"]) {
+    const advanced = { ...old, failed: 0, [field]: 1 };
+    assert.equal(newest(old, advanced), advanced);
+    assert.equal(newest(advanced, old), advanced);
+  }
 });
 
 test("a refresh advances the same run even when no more rows landed", () => {

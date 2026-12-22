@@ -140,6 +140,12 @@ test("a long text file folds to its first lines in a box of their height, the pr
   assert.equal(html.match(/<pre[^>]*>([\s\S]*?)<\/pre>/)[1].split("\n").length, 13, "12 lines and the mark that more follow");
   assert.match(html, /<\/pre><button[^>]*data-tq-text-fold=""[^>]*>Show all 247 lines<\/button><\/div>$/, "the press right under the lines, inside the block");
   const short = P2.view("a\nb\nc");
+  const wide = P2.view(("x".repeat(17000) + "\n").repeat(12) + "last");
+  assert.equal(wide.includes("data-tq-text-fold"), false, "no expand button when the preview ends within twelve lines");
+  assert.ok(wide.includes("Download") && !wide.includes("last"), "explain how to read past the preview");
+  const long = P2.view("row\n".repeat(50001));
+  assert.ok(long.includes("Show more") && long.includes("Download") && !long.includes("Show all"));
+  assert.ok(!P2.view("row\n".repeat(50000)).includes("Download"), "exactly at the limit the whole file is available");
   assert.match(short, /data-tq-text-view="open"/); assert.doesNotMatch(short, /data-tq-text-fold/, "a short one is whole, nothing to press");
   for (const p of [{ name: "run.log", preview: "text", url: "/x/run.log" }, { name: "fix.diff", content_type: "text/plain", url: "/x/fix.diff" }])
     assert.match(P2.wait(p), /data-tq-natural="" data-tq-text-wait=""/, `${p.name} waits in its folded lines' room, not the fixed body`);

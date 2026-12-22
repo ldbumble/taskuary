@@ -1229,6 +1229,13 @@ def raised_says(store, out, rids=()) -> str:
 # NOT stopped, since what it does may yet land - so it is said as running, never as not done, and the way to see what came of it
 import contextvars as _cv
 SID = _cv.ContextVar('tool_sid', default='')     # ...the session a call runs for, where its road names it
+
+
+def _browser_sid(tid):
+    from . import workerstate
+    return SID.get() or (getattr(workerstate._live(int(tid)), 'sid', '') if tid else '') or ''
+
+
 DEADLINE_ANY = 120.0
 DEADLINE = {'browser': 150.0, 'ask_stronger': 360.0, 'request_review': 360.0, 'run_system': 300.0, 'set_up_meeting': 180.0}
 def within(go, secs: float):
@@ -1986,6 +1993,9 @@ def _call(store, tid: int, name: str, args: dict, doors: dict, skip=()) -> str:
                                      NOT_LISTED) if x)
     if name == 'guide':
         from . import guides
+        if str(a.get('topic') or '').strip().lower() == 'browser':
+            from . import browserview
+            return _out(browserview.guide(_browser_sid(tid)))
         # ...a how-to it does not have is a lookup that found nothing, never a refusal (the Codex walk, 2026-12-06: end_turn listed `guide
         # "post"` as "refused in this turn and not done since")
         try: return _out(guides.read(a.get('topic')))
@@ -2125,10 +2135,11 @@ def _call(store, tid: int, name: str, args: dict, doors: dict, skip=()) -> str:
     if name == 'withdraw_draft': return _j(doors['withdraw'](tid, str(a.get('why') or ''), str(a.get('card') or '')))
     if name == 'browser':
         from . import webtools
-        out = webtools.browse(store, tid, {k: v for k, v in a.items() if k != TOOK}, SID.get() or None)
+        sid = _browser_sid(tid)
+        out = webtools.browse(store, tid, {k: v for k, v in a.items() if k != TOOK}, sid or None)
         # ...and whether its page is on his screen, as his view draws it now (browserview.pane) - a fact of every answer, never a claim of the tool's
         from . import browserview
-        out = '\n'.join(x for x in (out, browserview.stands(store, tid, SID.get() or '')) if x)
+        out = '\n'.join(x for x in (out, browserview.stands(store, tid, sid), browserview.download_info(sid)) if x)
         return f'{out}\n({a[TOOK]}.)' if a.get(TOOK) else out
     if name == 'hand_over':
         from . import browserview

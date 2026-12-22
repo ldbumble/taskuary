@@ -3379,7 +3379,7 @@ def hand_unheard(store, tid, actor: str = 'router') -> str:
     return 'handed' if worked and general.waiting_lines(store, tid) and waitroom.hand(store, tid) else ''
 
 
-def _start_general(store, tid, brief: str = None) -> bool | None:
+def _start_general(store, tid, brief: str = None, *, queued=None) -> bool | None:
     """Put the task to its assistant - once. A fresh conversation is opened on its first ask; a worked one is handed what it has not
     heard (hand_unheard), and with nothing unheard nothing is opened or said (None: no start was owed). A failure is written on
     the task as a failure, never left looking like nobody got round to it (PW-073), counted on the retry
@@ -3403,7 +3403,10 @@ def _start_general(store, tid, brief: str = None) -> bool | None:
         if isinstance(e, general.Stopped): return True         # the owner stopped it: nothing failed, and nothing starts it again
         logger.warning(f'assistant auto-start failed for task {tid}: {e}')
         from . import blackboard as bb
-        bb.record_failure(store, tid, e, 'assistant', label='The assistant')
+        # A late failure belongs only to the queued start that launched it.
+        with store.lock:
+            if queued is None or store.get_dispatch(tid) == queued:
+                bb.record_failure(store, tid, e, 'assistant', label='The assistant')
         return False
     finally: turnend.unstart(store, tid)
 
@@ -3528,9 +3531,9 @@ def _sweep(store, llm, limit, hours, tries) -> int:
     # spent and given-up rows are left out by the query itself, ahead of its LIMIT
     stranded = store.stranded_triage_failures(limit, since=since, tries_after=after, tries=tries)
     def one(mid) -> tuple:
-        "(judged, did the brain answer) for one row."
+        "(judged, did the brain answer) for one row. None means we skipped it."
         m = store.get_message(mid)
-        if not m or not store.claim_retriage(mid): return 0, True
+        if not m or not store.claim_retriage(mid): return 0, None
         try:
             out = ingest_message(store, {**_from_row(m, store), '_mid': mid}, actor='retry-sweep', llm=llm)
         except Exception as e:
@@ -3557,7 +3560,9 @@ def _sweep(store, llm, limit, hours, tries) -> int:
             got = [f.result() for f in [pool.submit(contextvars.copy_context().run, one, mid) for mid in batch.values()]]
             rest = [mid for mid in rest if mid not in batch.values()]
             done += sum(n for n, _ in got)
-            width = triage_lanes(store) if all(ok for _, ok in got) else width // 2
+            answers = [ok for _, ok in got if ok is not None]
+            if answers:
+                width = triage_lanes(store) if all(answers) else width // 2
     if rest: logger.info(f'retry sweep: triage is still failing - {len(rest)} row(s) left for next sync')
     if done: logger.info(f'retry sweep: {done} stranded row(s) judged')
     return done

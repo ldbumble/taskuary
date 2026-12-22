@@ -135,6 +135,11 @@ class TeamsPictureNotReadTests(unittest.TestCase):
         self.assertEqual(list(filter(None, self.body(user=True).splitlines())), ['Updates:', '- Export: ready', '- Charts & tables', 'Thanks'])
         self.assertEqual(channels._teams_text('<ol><li>A</li><li>B</li></ol>'), '1. A\n2. B')
 
+    def test_teams_keeps_ordered_list_start_and_item_reset_in_saved_body(self):
+        html = '<ol start="4"><li>A</li><li value=9>B</li><li>C</li></ol>'
+        self.MSG = {**self.MSG, 'body': {'content': html}}
+        self.assertEqual(self.body(user=True), '4. A\n9. B\n10. C')
+
     def test_read_as_him_it_says_open_it_in_teams(self):
         b = self.body(user=True)
         self.assertNotIn('Sign in with Microsoft', b); self.assertIn('Open it in Teams', b)

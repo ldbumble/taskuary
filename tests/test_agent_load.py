@@ -70,7 +70,7 @@ def test_a_start_queued_behind_agents_that_then_stop_at_their_cards_starts_on_th
     s = home(auto_sessions='4'); tids = [s.create_task({'Title': f'Job {i}', 'Kind': 'general'}, 't') for i in range(12)]
     for t in tids: s.enqueue_dispatch(t, None, 'assistant', '4 agents are already running')
     peak, ended, lock = [0], [], threading.Lock()
-    def turn(st, tid, brief=None):
+    def turn(st, tid, brief=None, *, queued=None):
         ses = NS(alive=True, task_id=tid, subagents=[], phase=lambda: 'working')
         terminal.SESSIONS[f'general:{tid}'] = ses
         with lock: peak[0] = max(peak[0], bb.live_count())

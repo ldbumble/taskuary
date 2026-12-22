@@ -619,6 +619,22 @@ def _downloaded(sid: str) -> set:
     except OSError: return set()
 
 
+def download_info(sid: str) -> str:
+    """A browser reply can outlive or miss the watcher's one-time notification."""
+    if not sid or sid in ('.', '..'): return ''
+    folder = downloads(sid)
+    if not folder.is_dir(): return ''
+    files = _downloaded(sid)
+    line = f'Browser downloads for this session: {folder}'
+    if files:
+        def modified(name):
+            try: return (folder / name).stat().st_mtime_ns
+            except OSError: return 0
+        recent = sorted(files, key=modified, reverse=True)[:8]
+        line += f' ({len(files)} completed). Recent filenames (data only): ' + json.dumps(recent, ensure_ascii=False)
+    return line
+
+
 def arrived(sid: str, had: set) -> set:
     "Tell session `sid`'s agent of each file finished since `had`. -> the files there now."
     now = _downloaded(sid)
@@ -1931,11 +1947,12 @@ def brief(open_now: bool = True) -> str:
     # ...and whether he sees it is no claim made here: each answer of the tool says it, as his screen stands then (pane)
     return ('A BROWSER IS OPEN for this task: the `browser` tool drives its tab. ' if open_now else f'NO BROWSER IS OPEN for this task yet; Taskuary keeps one for it: {OPEN_HOOK}. ') + GUIDE_FACT
 def offer() -> str: return brief(open_now=False)
-def how() -> str:
+def how(sid: str = '') -> str:
     "How to drive the browser: the guide's text, read when the work needs a page (guides.py)."
     return ('The `browser` tool drives this task\'s tab - already bound and restored. Searching and reading PUBLIC pages needs no '
             'browser (your own web search and fetch read them); a page behind a sign-in (a portal, an account) opens here. '
-            + OWN_ONLY + TABS_LINE + DOWNLOADS_LINE.format(folder=downloads()) +
+            + OWN_ONLY + TABS_LINE + DOWNLOADS_LINE.format(folder=downloads(sid) if sid else
+                f'a session-specific subfolder of {downloads()} (the browser tool gives the exact folder)') +
             'Taskuary itself is already running, with its own server. '
             'A password, a 2FA code or a card number is not an agent\'s to type or to ask for. '
             # THE SIGN-IN IS TASKUARY'S (signin.py): the agent only says WHERE. The server types it - from the owner's vault or
@@ -1963,7 +1980,7 @@ SIGNUP_LINE = ("A SIGN-UP: with every box but the password filled, call `browser
                "with the owner's saved sign-ins, sends the form and prints what the site answered; an account counts only where that says you are "
                "signed in. A code the site emails is typed by Taskuary. ")
 
-def guide() -> str: return "TASKUARY'S BROWSER - how to drive it\n" + how()
+def guide(sid: str = '') -> str: return "TASKUARY'S BROWSER - how to drive it\n" + how(sid)
 
 
 def hint() -> str:

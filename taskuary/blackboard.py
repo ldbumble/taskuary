@@ -568,7 +568,7 @@ def _start_queued(store, q, t, done, said):
             # a queued GENERAL task opens its assistant session, not a CLI (PW-069). Its failure is counted and
             # re-armed inside; clearing the row here wrote "Started" over a launch that never happened (PW-073/085)
             # ...None: a worked conversation with nothing unheard - no start was owed, so none is said
-            if (went := _start_general(store, tid, q.get('Brief') or None)) is False: return      # with the brief it was queued with
+            if (went := _start_general(store, tid, q.get('Brief') or None, queued=q)) is False: return
         else:
             from .ingest import reply_job       # a reply task's agent is told its job is the reply, queued or not
             term.start_on_task(store, tid, q.get('Agent') or '', instruction=reply_job(store, tid) or None, actor='router')

@@ -691,6 +691,28 @@ def test_a_gone_browsers_tabs_are_read_without_dialling_it():
 
 
 # A DOWNLOAD IS TOLD BY ITS PATH (the owner, 2026-11-19: "the browser must work like a regular user's; no dead ends")
+def test_browser_and_guide_share_the_session_download_folder_without_watcher(tmp_path, monkeypatch):
+    from taskuary import agenttools, config, webtools, workerstate
+    monkeypatch.setattr(config, 'home', lambda: tmp_path)
+    monkeypatch.setattr(workerstate, '_live', lambda tid: SimpleNamespace(sid='session-7'))
+    monkeypatch.setattr(webtools, 'browse', lambda store, tid, args, sid: f'Page for {sid}')
+    monkeypatch.setattr(bv, 'stands', lambda *args: '')
+    folder = bv.downloads('session-7')
+    folder.mkdir(parents=True)
+    (folder / 'unfinished.xlsx.crdownload').touch()
+    other = bv.downloads('session-8')
+    other.mkdir()
+    (other / 'private.xlsx').touch()
+    assert str(folder) in agenttools._call(None, 7, 'guide', {'topic': 'browser'}, {})
+    def read():
+        return agenttools._call(None, 7, 'browser', {'act': 'read'}, {})
+    assert str(folder) in read()
+    (folder / 'June variance - Summary.xlsx').touch()
+    result = read()
+    assert 'Page for session-7' in result and 'June variance - Summary.xlsx' in result
+    assert 'unfinished' not in result and 'private.xlsx' not in result
+
+
 def test_a_finished_download_is_told_by_its_path(tmp_path):
     told = []
     with mock.patch.object(bv, 'downloads', return_value=tmp_path), mock.patch('taskuary.terminal.get', return_value=SimpleNamespace(task_id=7)), \

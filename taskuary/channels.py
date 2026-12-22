@@ -1667,18 +1667,23 @@ def _teams_text(content):
     if not re.search(r'<li\b', content, re.I):
         return _clean(content)
     stack = []
+    def ordinal(tag, key, default):
+        value = _attr(tag, key)
+        return int(value) if re.fullmatch(r'[+-]?[0-9]{1,10}', value) else default
+
     def marker(match):
         closing, tag = match[1], match[2].lower()
         if tag != 'li':
             if closing:
                 if stack: stack.pop()
             else:
-                stack.append(0 if tag == 'ol' else None)
+                stack.append(ordinal(match[0], 'start', 1) if tag == 'ol' else None)
             return '\n'
         if closing: return ''
         if not stack or stack[-1] is None: return '\n- '
-        stack[-1] += 1
-        return f'\n{stack[-1]}. '
+        number = ordinal(match[0], 'value', stack[-1])
+        stack[-1] = number + 1
+        return f'\n{number}. '
     return _clean(re.sub(r'<(/?)(ul|ol|li)\b[^>]*>\s*', marker, content, flags=re.I))
 
 

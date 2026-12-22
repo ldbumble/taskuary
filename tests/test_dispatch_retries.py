@@ -220,6 +220,21 @@ class OwnerControlsTests(Base):
             self.assertEqual(self.c.post(url + '/retry').status_code, 404)
             launch.assert_called_once()
 
+    def test_cancel_during_failed_general_start_stays_cancelled(self):
+        tid = self.task(kind='general')
+        self.s.enqueue_dispatch(tid, None, 'assistant', 'slot')
+        url = f'/api/tasks/{tid}/dispatch'
+        cancelled = []
+        def cancel_then_fail(*args, **kwargs):
+            cancelled.append(self.c.delete(url).status_code)
+            raise RuntimeError('worker unavailable')
+        with mock.patch.object(general, 'start_session', side_effect=cancel_then_fail) as launch:
+            bb.drain(self.s)
+            self.assertEqual(cancelled, [200])
+            self.assertIsNone(self.row(tid))
+            self.assertEqual(self.c.post(url + '/retry').status_code, 404)
+            launch.assert_called_once()
+
     def test_successful_start_keeps_turn_queued_during_first_prompt(self):
         tid = self.task(kind='general')
         self.s.enqueue_dispatch(tid, None, 'assistant', 'slot')

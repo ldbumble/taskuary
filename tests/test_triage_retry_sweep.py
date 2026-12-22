@@ -56,6 +56,21 @@ class SweepTests(unittest.TestCase):
         self.assertEqual(len(calls), 1, 'the first failure ends the sweep')
         self.assertEqual(len(self.s.stranded_triage_failures()), 5, 'and they are all still there for next sync')
 
+    def test_a_retry_click_winning_the_first_claim_is_not_a_successful_probe(self):
+        first, *rest = self.failed(8)
+        claim = self.s.claim_retriage
+        def race(mid):
+            if mid == first:
+                self.assertTrue(claim(mid))  # Retry wins after the sweep selected its rows
+            return claim(mid)
+        offline = mock.Mock(side_effect=boom)
+        with mock.patch.object(self.s, 'claim_retriage', side_effect=race):
+            self.assertEqual(ingest.retry_failed_triage(self.s, offline), 0)
+        self.assertEqual(offline.call_count, 1)
+        self.assertEqual(self.s.get_message(first)['Status'], 'triaging')
+        self.assertTrue(all(self.s.get_message(mid)['Status'] == 'error' for mid in rest))
+        self.assertEqual(ingest.retry_failed_triage(self.s, FYI), len(rest))
+
     def test_a_first_imports_failures_go_in_one_sync_several_at_once(self):
         """A client's first import (2026-12-22): a busy gateway failed on a pile of it, the brain came back, and "I'm catching up" stood
         there - the sweep took 25 a sync, one at a time."""

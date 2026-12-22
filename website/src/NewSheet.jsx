@@ -258,7 +258,7 @@ export default function NewSheet({ open, active = true, onClose, onDone, onOpenT
   useEffect(() => { if (!planPicked.current) setPlan(!noPlanner); }, [noPlanner]);
   const filed = useRef(null);      // a task this sheet filed whose start was refused: {taskId, ref, about, how}
 
-  useEffect(() => { if (!open) return; setErr(""); setOk(""); setKind(initialKind); }, [open, initialKind]);
+  useEffect(() => { if (!open) return; setErr(""); setOk(""); setSentLine(""); setKind(initialKind); }, [open, initialKind]);
   // "needs desktop": offered only while the Agent Desktop card is on (agentdesktop.py) - off, the box is not there at all
   const [deskOn, setDeskOn] = useState(false);
   const [desk, setDesk] = useState(false);
@@ -352,7 +352,7 @@ export default function NewSheet({ open, active = true, onClose, onDone, onOpenT
           throw { response: { data: { detail: `${data.ref} is filed but did not start - ${String(e?.response?.data?.detail || "the start was refused").replace(/\.$/, "")}. Press ${verb} to try it again.` } } };
         }
         filed.current = null;
-        setOk(`${data.ref} — ${outcomeOf({ ...out, ref: "" }).text}.`);      // the line leads with the ref: said once, not twice
+        if (!onOpenTask) setOk(`${data.ref} — ${outcomeOf({ ...out, ref: "" }).text}.`);      // the line leads with the ref: said once, not twice; the task opening says it
         aboutRef.current?.clear(); setText(""); setHasAbout(false); pics.clear(); onDone?.(); openIt(data.taskId);
       } else if (kind === "chat") {
         // NEW'S BOX IS THE ONE START (F1, the walks 2026-11-18): his words and files go to the server's one start (/api/start ->
@@ -363,8 +363,11 @@ export default function NewSheet({ open, active = true, onClose, onDone, onOpenT
         const things = boxPicks.list;
         setSentLine(about); setText("");          // ...his words move from the box to his line; a start that fails puts them back
         const { data } = await api.post("/api/start", { text: about, images: pics.paths || [], ...aiRef.current, ...(yoloRef.current ? { yolo: true } : {}), ...(things.length ? { picked: things } : {}) })
-          .catch((e) => { setText(about); throw e; }).finally(() => setSentLine(""));
-        setPair(null); setText(""); pics.clear(); setOk(`${data.ref} — ${data.joined ? "already that work: its agent was told." : "an agent is on it."}`);
+          .catch((e) => { setText(about); setSentLine(""); throw e; });
+        // ...HIS LINE STANDS UNTIL ITS TASK OPENS (the owner, 2026-12-21: "it flickers ... Just open up in task instantly"): it was taken down at the
+        // answer and a green "TQ-… an agent is on it" put up for the beat before the task drew - three screens in half a second. The task is the answer
+        setPair(null); setText(""); pics.clear();
+        if (!onOpenTask) { setSentLine(""); setOk(`${data.ref} — ${data.joined ? "already that work: its agent was told." : "an agent is on it."}`); }
         onDone?.(); openIt(data.taskId);
       } else if (kind === "skill") {
         // the one road to a skill is the shelf's New skill: this press is its Set up with AI, made there once with these words

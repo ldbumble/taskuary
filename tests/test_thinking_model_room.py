@@ -20,7 +20,7 @@ def reply(content, finish='stop', status=200):
 class RoomTests(unittest.TestCase):
     def test_an_answer_cut_off_by_the_limit_is_asked_again_with_room(self):
         sent = []
-        def post(url, headers, body, timeout):
+        def post(url, headers, body, timeout, **_):
             sent.append(body.get('max_completion_tokens') or body.get('max_tokens'))
             return reply(None, 'length') if len(sent) == 1 else reply('{"intent": "fyi"}')
         with mock.patch.object(llm, 'post_retrying', side_effect=post):
@@ -36,7 +36,7 @@ class RoomTests(unittest.TestCase):
     def test_a_model_that_spends_even_room_thinking_is_asked_once_more_to_think_less(self):
         # a HIPAA AI Flash ran out of room on a one-shot job and the owner was told to pick another model (2026-11-20)
         sent = []
-        def post(url, headers, body, timeout):
+        def post(url, headers, body, timeout, **_):
             sent.append(body.get('reasoning_effort'))
             return reply(None, 'length') if len(sent) < 3 else reply('{"intent": "fyi"}')
         with mock.patch.object(llm, 'post_retrying', side_effect=post):

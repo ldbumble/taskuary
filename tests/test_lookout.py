@@ -981,7 +981,7 @@ def test_a_schema_another_job_sent_wrong_never_takes_the_looks_own_schema_off_th
     s, ids = world()
     llm_mod._FORMAT_FROM.clear()
     sent = []
-    def post(url, headers, body, timeout):
+    def post(url, headers, body, timeout, **_):
         fmt, (system, user) = body.get('response_format') or {}, (body['messages'][0]['content'], body['messages'][-1]['content'])
         js = fmt.get('json_schema') or {}
         sent.append((fmt.get('type'), js.get('name')))

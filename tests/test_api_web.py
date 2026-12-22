@@ -18,7 +18,7 @@ def _chat(text): return _R(200, {'choices': [{'message': {'content': text}}]})
 class OpenAIFamilyTests(unittest.TestCase):
     def test_openai_asks_the_responses_api_with_web_search_and_reads_its_text(self):
         seen = []
-        def post(url, headers, body, timeout):
+        def post(url, headers, body, timeout, **_):
             seen.append((url, body)); return _R(200, {'output': [{'type': 'message', 'content': [{'type': 'output_text', 'text': 'found it'}]}]})
         with mock.patch.object(llm, 'post_retrying', side_effect=post):
             out = llm.make_llm('openai', {'model': 'gpt-x'}, 'k')('sys', 'research the vendor', web=True)
@@ -28,7 +28,7 @@ class OpenAIFamilyTests(unittest.TestCase):
 
     def test_azure_uses_its_own_v1_responses_and_falls_back_when_the_deployment_has_no_search(self):
         seen = []
-        def post(url, headers, body, timeout):
+        def post(url, headers, body, timeout, **_):
             seen.append(url)
             return _R(400, {'error': {'message': 'tool web_search not supported'}}) if url.endswith('/responses') else _chat('from memory')
         cfg = {'endpoint': 'https://res.example.openai.azure.com', 'deployment': 'gpt-dep'}

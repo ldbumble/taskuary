@@ -68,7 +68,7 @@ class SchemaOnTheWireTests(unittest.TestCase):
     def _posts(self, status_by_body=None):
         """A fake provider that records every request and answers per the response_format sent."""
         posts = []
-        def post(url, headers, body, timeout):
+        def post(url, headers, body, timeout, **_):
             posts.append(body)
             code = (status_by_body or (lambda b: 200))(body)
             r = mock.Mock(status_code=code, text='response_format.type: json_schema is not supported')
@@ -243,7 +243,7 @@ class CompatProxyTests(unittest.TestCase):
     def _brain(self, answer, refuse=lambda fmt: False, status=400, said='BadRequestError: response_format json_schema is not supported'):
         """A proxy that refuses each response_format `refuse` names, with `status`, and answers the rest with `answer` (a message)."""
         posts = []
-        def post(url, headers, body, timeout):
+        def post(url, headers, body, timeout, **_):
             fmt = (body.get('response_format') or {}).get('type')
             posts.append(fmt)
             r = mock.Mock(status_code=status if refuse(fmt) else 200, text=said)
@@ -285,7 +285,7 @@ class CompatProxyTests(unittest.TestCase):
     def test_a_schema_refused_for_one_job_never_takes_another_jobs_schema_off_the_card(self):
         # the live Advisor, 2026-12-13: one job's schema refused, and every job after it on that card was asked json_object
         posts = []
-        def post(url, headers, body, timeout):
+        def post(url, headers, body, timeout, **_):
             js = (body.get('response_format') or {}).get('json_schema') or {}
             posts.append((body.get('response_format') or {}).get('type'))
             r = mock.Mock(status_code=400 if js.get('name') == 'odd' else 200, text='response_format json_schema: unsupported keyword')

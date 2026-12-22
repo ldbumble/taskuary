@@ -175,7 +175,15 @@ def started_by(store, t: dict) -> dict | None:
     if str(t.get('SourceRef') or '').startswith('assistant:idea:'):
         from .assistant import raised_by
         r = raised_by(store, t, store.list_messages(t['TaskId']))
-        return {'head': f"From the {r['by']}", 'channel': 'assistant', 'words': r['text']} if r else None
+        if not r: return None
+        # ...the whole idea as its card drew it - the suggestion and why under its line; the line alone read as the card gone (the owner,
+        # 2026-12-22: "When you type on advisor idea the card from the advisor disappears")
+        ref = str(t['SourceRef'])[15:]
+        try: a = json.loads((store.get_idea(int(ref)) or {}).get('ActionJson') or '{}') if ref.isdigit() else {}
+        except ValueError: a = {}
+        more = [str(a.get(k) or '').strip() for k in ('next_step', 'why')]
+        more = [x for x in (more[0] or str(a.get('suggest') or '').strip(), more[1]) if x and x != r['text']]
+        return {'head': f"From the {r['by']}", 'channel': 'assistant', 'words': '\n\n'.join([r['text'], *more])}
     # ...AND HIS OWN PROMISE (the owner, 2026-12-01: Send to agent on a "you told her you would go through the reports" task opened on the
     # thread's newest line, "ok, sure"): what he promised, to whom and when - and his own words where the mail is not on this task (store.made_from)
     if (ref := str(t.get('SourceRef') or '')).startswith('promise:') and ref[8:].isdigit():

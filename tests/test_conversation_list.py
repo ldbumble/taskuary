@@ -1771,3 +1771,22 @@ def test_a_result_he_shares_is_never_drawn_as_mail_he_sent():
     s.add_route(mid, tid, 'outbox', None, 'you shared a result', [], 'owner')
     assert not [x for x in conversation.items(s, tid).get('items') or [] if x['kind'] == 'arrival']
     assert conversation.not_given(s, tid) == []                       # ...nor handed to an agent as mail that came in
+
+
+def test_an_advisor_idea_taken_up_opens_on_the_whole_idea_its_card_showed():
+    """The owner, 2026-12-22: he typed on an Advisor idea and the task opened with its one line - "the card from the advisor disappears".
+    The idea opens the chat as its card drew it: the line, what the Advisor suggests and why; his words under it as his line."""
+    import json
+    from taskuary import conversation, general
+    from taskuary.store import MemoryStore
+    s = MemoryStore()
+    i = s.upsert_idea({'key': 'idea:lookout-late-invoices', 'kind': 'new_idea', 'text': 'Show late Payworth invoices on the portal',
+                       'action': {'type': 'lookout', 'next_step': 'Add a late-invoice list to northwind/portal.',
+                                  'why': 'Erin asked twice this week which invoices were late.'}}, '2026-12-22 07:00:00')
+    tid = s.create_task({'Title': 'Show late Payworth invoices on the portal', 'Kind': 'general', 'Status': 'open', 'Source': 'assistant',
+                         'SourceRef': f"assistant:idea:{i['IdeaId']}"}, 'owner')
+    s.add_comment(tid, 'owner', general.USER_TYPE, 'do it please')
+    xs = conversation.items(s, tid)['items']
+    assert xs[0]['kind'] == 'arrival' and xs[0]['words'] == ('Show late Payworth invoices on the portal\n\nAdd a late-invoice list to northwind/portal.'
+                                                             '\n\nErin asked twice this week which invoices were late.'), xs[0]
+    assert [x['text'] for x in xs if x['kind'] == 'line'] == ['do it please']

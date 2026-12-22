@@ -118,6 +118,15 @@ class Yolo(unittest.TestCase):
         self.assertEqual(rv['Status'], 'approved'); self.assertEqual(self.ran, ['git reset --hard HEAD~1'])
         self.assertEqual(card.view(self.s, rv)['auto'], 'Approved by Run without asking: Resets the task branch it is working on')
 
+    def test_the_second_look_is_shown_the_tasks_own_folders(self):
+        """The owner, 2026-12-22: Run without asking held three cards that deleted the checkout and folders the task's own agent had made.
+        The decision model is told which folders are the task's own work, so cleaning up there reads as the job it is."""
+        from taskuary import outputs
+        yolo.turn(self.s, self.tid, True)
+        a, b = self.judged(True, 'Cleans up its own scratch checkout.')
+        with a, b as ask: self.hold(f'rm -rf {outputs.work_folder(self.tid)}/checkout')
+        self.assertIn(str(outputs.work_folder(self.tid)), ask.call_args.args[2])
+
     def test_no_decision_model_is_the_codes_yes_said_as_not_checked(self):
         from taskuary import card
         yolo.turn(self.s, self.tid, True)

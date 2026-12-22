@@ -251,11 +251,8 @@ html[data-theme="dark"] .tq-turn-frame.tq-qc { box-shadow: 0 1px 2px rgba(0,0,0,
   box-shadow: inset 0 3px var(--tk-press);
 }
 .tq-tk-set [data-tq-line-tab]:focus-visible { outline-offset: -4px; }
-/* Keep hidden drafts mounted for edits and the slide, but let the visible
-   post size the frame. A longer sibling can otherwise leave a large footer. */
-.tq-tk-set:has([data-tq-line-pane]:not([aria-hidden]) [data-tq-review-kind="post"]) [data-tq-line-pane][aria-hidden="true"] {
-  height: 0;
-}
+/* ...as tall as the tab it shows, whatever its kind: the others stay mounted for their edits and the slide, and take no room (cardLine.lineShift) */
+.tq-tk-set [data-tq-line-pane][aria-hidden="true"] { height: 0; }
 
 /* A VIEW AND A FILE ARE TICKETS IN THEIR BAND FORM (docs/card-design-d: the stub stacked over the content): their kind in small caps and their
    name in the display face on the tinted band, a dashed edge under it - the view's blocks and the file's preview the card's whole width */

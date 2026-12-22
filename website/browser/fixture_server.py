@@ -510,7 +510,7 @@ def _install_fresh_routes(app, store):
                 for r in [dict(x) for x in body.get("rows") or []]]
         # ...and what a filed review does not take at its filing (a batch, a failure kept, when it was decided), as the run that set it writes it
         for rid, r in zip(rids, body.get("rows") or []):
-            for k in ("Batch", "ActError", "DecidedAt", "FinalText"):
+            for k in ("Batch", "Form", "ActError", "DecidedAt", "FinalText"):
                 if r.get(k): store._exec(f"UPDATE review SET {k}=? WHERE ReviewId=?", (r[k], rid))
         return {"taskId": tid, "reviewIds": rids, "messageId": mid}
 

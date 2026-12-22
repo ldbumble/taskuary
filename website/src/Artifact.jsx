@@ -4,7 +4,8 @@
 // `label` is what it is in plain words, over its content; `press` is the row under it - none for a thing made, the press named by what it does
 // for a thing to review. What is inside (a picture, a preview, a view's blocks, editable words) is the content's own renderer.
 import React, { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { lineAt, lineStep, moveOn, MOVE_AFTER, shownTab, withSettled } from "./cardLine.js";
+import { lineAt, lineShift, lineStep, moveOn, MOVE_AFTER, shownTab, withSettled } from "./cardLine.js";
+import { VIEW_PLACED } from "./chatStream.js";
 import { Box, Button, Checkbox, CircularProgress, Popover, Typography } from "@mui/material";
 import { busyButton } from "./busyButton.js";
 import OpenInNewIcon from "@mui/icons-material/OpenInNew";
@@ -305,7 +306,8 @@ export const stampFor = (mark, word = "") => !mark ? null : mark === "failed" ? 
   ? { tone: "no", word: mark === "aside" || mark === "moved" ? "Set aside" : mark === "handed" ? "Handed over" : "Dismissed" } : { tone: "ok", word: word || "Done" };
 
 // Every tabbed batch shares one header. Panels stay mounted side by side
-// so switching between them preserves edits and keeps the frame stable.
+// so switching between them preserves edits.
+const scrollerOf = (el) => { for (let p = el?.parentElement; p; p = p.parentElement) if (/auto|scroll/.test(getComputedStyle(p).overflowY)) return p; return null; };
 const SLIDE = 280, GAP = 24;
 const useLayout = typeof window === "undefined" ? useEffect : useLayoutEffect;
 // ...a tab's card says its press settled the moment the press answers (cardLine.withSettled) - read by the line it stands in, never by a lone card
@@ -315,8 +317,16 @@ export function CardLine({ tabs: rows, children }) {
   const tabs = withSettled(rows, settled), settle = React.useCallback((k, o) => setSettled((s) => ({ ...s, [String(k)]: o || {} })), []);
   const [shown, setShown] = useState(() => shownTab(tabs));
   const at = lineAt(tabs, shown);
-  // The flex row sizes to the tallest pane. Post tabs follow the visible draft instead (ticket.css).
-  const strip = useRef(null);
+  // ...as tall as the tab shown (ticket.css), the row he used held where it was as another comes in (cardLine.lineShift)
+  const strip = useRef(null), kept = useRef(null);
+  const usedRow = (moved) => { const f = strip.current?.parentElement;
+    return moved ? f?.querySelector("[data-tq-line-pane]:not([inert]) .tq-tk-bar") : strip.current; };
+  const show = (key, moved = false) => {
+    const v = scrollerOf(strip.current), r = v && usedRow(moved)?.getBoundingClientRect(), b = v?.getBoundingClientRect();
+    // ...scrolled away from it, he is reading something else: the chat holds that
+    kept.current = r && r.bottom > b.top && r.top < b.bottom ? { v, moved, top: r.top } : null;
+    setShown(shownTab(tabs, key));
+  };
   useLayout(() => {
     const root = strip.current;
     root?.parentElement?.querySelectorAll('[role="tabpanel"][aria-hidden="true"] video').forEach((video) => video.pause());
@@ -325,14 +335,19 @@ export function CardLine({ tabs: rows, children }) {
     const rail = tab.parentElement, a = rail.getBoundingClientRect(), b = tab.getBoundingClientRect();
     if (b.left < a.left || b.right > a.right) rail.scrollLeft += b.left - a.left;
     if (rail.contains(document.activeElement)) tab.focus({ preventScroll: true });
+    const k = kept.current, row = k && usedRow(k.moved); kept.current = null;
+    if (!row) return;
+    const by = lineShift({ before: k.top, after: row.getBoundingClientRect().top, card: root.parentElement.getBoundingClientRect().top, view: k.v.getBoundingClientRect().top });
+    if (Math.abs(by) > 1) k.v.scrollTo({ top: k.v.scrollTop + by, behavior: "instant" });
+    k.v.dispatchEvent(new Event(VIEW_PLACED));
   }, [at]);
-  const go = (i) => { if (tabs[i]) setShown(shownTab(tabs, tabs[i].key)); };
+  const go = (i) => { if (tabs[i] && i !== at) show(tabs[i].key); };
   // ...and once his press settles the tab shown, on to the next that waits (cardLine.moveOn) - his own look at another tab meanwhile wins
   const was = useRef(tabs), moving = useRef(null), marks = tabs.map((t) => `${t.key}:${t.done ? 1 : 0}`).join(",");
   useEffect(() => {
     const k = moveOn(was.current, tabs, tabs[at]?.key), from = tabs[at]?.key; was.current = tabs;
     if (k) { clearTimeout(moving.current); moving.current = setTimeout(() => { if (shownTab(tabs) !== from) return;
-      setShown(shownTab(tabs, k)); }, MOVE_AFTER); }
+      show(k, true); }, MOVE_AFTER); }
   }, [marks]);   // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => () => clearTimeout(moving.current), []);
   const keys = (e) => { const d = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0; if (d) { e.preventDefault(); go(lineStep(tabs, at, d)); } };

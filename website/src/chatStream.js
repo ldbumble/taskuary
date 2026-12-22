@@ -483,6 +483,8 @@ export const endAt = (view, root, from = Infinity) => {
 // the view's width (`was`: its width before) keeps a chat held at its end at its end
 export const stuckAt = (view, root, foot, was) => endAt(view, root, was != null && view.clientWidth !== was ? Infinity : foot);
 // ...where what is new starts: the chat's height whenever he stands at its bottom
+// ...told to the view by what placed it itself (Artifact CardLine: another tab shown): the chat holds it as it now stands, never back where it was
+export const VIEW_PLACED = "tq-view-placed";
 export const footOf = (view, was) => (atChatBottom(view) ? view.scrollHeight : was);
 /* ...WHERE A CHAT THAT CHANGED SIZE STANDS (-> the scrollTop, or null: it is not moved): held at its bottom it goes where what is new is seen
    (stuckAt), and where nothing is new - a word streamed into its last row, a picture that got its size, the turn's last paint, the box under it

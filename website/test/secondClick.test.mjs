@@ -176,3 +176,22 @@ test("a button that came under the still pointer a moment ago takes no press, mo
   w.under = second; w.t = 10300; w.down(second, 477, 702); w.under = w.bare; w.t = 10390; w.click(w.bare, 477, 702);
   assert.equal(second.presses.length, 1, "a moment later it is his to press, and the press lands though it moved");
 });
+
+// THE NEXT TAB'S POST, HELD WHERE THE LAST ONE STOOD (the tab-card walk, 2026-12-22): nothing but `inert` changes as a tab comes in, and its button is
+// under the pointer only once it has slid there - unseen till his press, that press was taken for the last one's repeat and did nothing
+test("a tab that slid in under a still pointer is seen as it comes: a press at once is swallowed, his next one goes", async () => {
+  const { JSDOM } = await import("jsdom");
+  const { window: w } = new JSDOM('<body><div id="a"><button id="one">Post</button></div><div id="b" inert><button id="two">Post</button></div></body>', { pretendToBeVisual: true });
+  const real = w.document, [a, b, one, two] = ["a", "b", "one", "two"].map((k) => real.getElementById(k)), on = {}, seen = () => new Promise((r) => setTimeout(r, 80));
+  let t = 1000, under = one;
+  const doc = { body: real.body, defaultView: w, elementFromPoint: () => under, removeEventListener: (...x) => real.removeEventListener(...x),
+    addEventListener: (k, f, c) => { on[k] = f; real.addEventListener(k, f, c); } };
+  const off = installSecondClick(doc, { now: () => t });
+  const click = (target) => { const e = { target, timeStamp: t, clientX: 9, clientY: 9, isTrusted: true, stopped: false, preventDefault() {}, stopImmediatePropagation() { this.stopped = true; } }; on.click(e); return e.stopped; };
+  assert.equal(click(one), false, "his Post on the first");
+  t = 3000; a.setAttribute("inert", ""); b.removeAttribute("inert"); under = real.body; await seen();       // ...mid-slide: no button there yet
+  t = 3280; under = two; b.dispatchEvent(new w.Event("transitionend", { bubbles: true })); await seen();
+  t = 3700; assert.equal(click(two), true, "a second click meant for the first never posts the next");
+  t = 4600; assert.equal(click(two), false, "his next press goes at once, the pointer never having moved");
+  off();
+});

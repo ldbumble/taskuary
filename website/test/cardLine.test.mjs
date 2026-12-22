@@ -3,7 +3,8 @@
 // settles it and NEVER changes the tab shown. Invented posts.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { lineAt, lineStep, shownTab } from "../src/cardLine.js";
+import { readFileSync } from "node:fs";
+import { lineAt, lineShift, lineStep, shownTab } from "../src/cardLine.js";
 
 const AXIOS = { name: "axios", setup(b) { b.onResolve({ filter: /^axios$/ }, () => ({ path: "axios", namespace: "stub" }));
   b.onLoad({ filter: /.*/, namespace: "stub" }, () => ({ loader: "js", contents: "const a = { get: async () => ({ data: {} }), post: async () => ({ data: {} }), put: async () => ({ data: {} }), interceptors: { request: { use() {} }, response: { use() {} } }, defaults: { headers: { common: {} } } }; export default { ...a, create: () => a };" })); } };
@@ -39,9 +40,11 @@ test("the clip the tabs slide in cannot be scrolled by anything brought into vie
   assert.match(rule || "", /overflow:clip/, rule);
 });
 
-// A LINE IS AS TALL AS ITS TALLEST TAB, BY LAYOUT (walk 11: following the tab shown, a press moved the chat; the walk, 2026-12-07: a height held
-// from the first draw cut what settled and differed after a reload): the panes lie side by side, top-aligned, and the clip has no height of its own
-test("a line's height is its tallest tab's, by layout - never a height of its own", async () => {
+// A LINE IS AS TALL AS THE TAB IT SHOWS, BY LAYOUT (the owner, 2026-12-22: "i hate extra space" - it was its tallest tab's, a blank under every
+// shorter one): the others take no room, whatever their kind, and the clip has no height of its own (a height held cut what settled, 2026-12-07)
+test("a line's height is the shown tab's, by layout - no room kept for a taller one, never a height of its own", async () => {
+  const css = readFileSync(new URL("../src/ticket.css", import.meta.url), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+  assert.match(css, /(^|\})\s*\.tq-tk-set \[data-tq-line-pane\]\[aria-hidden="true"\]\s*\{\s*height:\s*0;?\s*\}/, "every kind of tab, no condition on it");
   const { line } = await P, rules = (html, at) => {
     const tag = html.match(new RegExp(`<div[^>]*${at}[^>]*>`))?.[0] || "", cls = (tag.match(/class="([^"]+)"/)?.[1] || "").split(" ").filter(Boolean);
     return [...html.matchAll(/<style[^>]*>([^<]*)<\/style>/g)].map((m) => m[1]).join("").split("}").filter((r) => cls.some((c) => r.includes(`.${c}{`))).join("}");
@@ -49,6 +52,15 @@ test("a line's height is its tallest tab's, by layout - never a height of its ow
   const tabs = tabsOf([0], 1).map((t, i) => ({ ...t, key: `9${t.key}`, ...(i === 2 ? { failed: true } : {}) })), html = line(tabs, NETS.map(post));
   assert.doesNotMatch(rules(html, 'data-tq-line-clip=""'), /(^|[;{])height:/, "the clip takes its row's height");
   assert.equal((html.match(/role="tabpanel"/g) || []).length, 3, "every tab laid in the row");
+});
+
+// WHAT HE USED STAYS WHERE IT IS (the owner, 2026-12-22: "yes but test that is good in all cases"; every case drawn and measured: browser/tab-fit.mjs)
+test("another tab shown moves the view by however far the row he used went, never the card's top out of the view", () => {
+  assert.equal(lineShift({ before: 600, after: 450, card: 200, view: 100 }), -150, "a shorter tab: the press row stays under his pointer");
+  assert.equal(lineShift({ before: 600, after: 750, card: 400, view: 100 }), 150, "a taller one that fits: the same");
+  assert.equal(lineShift({ before: 600, after: 1900, card: 400, view: 100 }), 300, "one taller than the view: from its top");
+  assert.equal(lineShift({ before: 100, after: 100, card: -700, view: 100 }), -800, "picked from the row stuck over a long one: from its top");
+  assert.equal(lineShift({ before: 300, after: 300, card: 300, view: 100 }), 0, "a tab picked: the tab row has not moved, nor does the view");
 });
 
 // The card gallery, 2026-11-25: after Don't send, the dropped email's tab read "✓ gail@..." - ticked like the one that went

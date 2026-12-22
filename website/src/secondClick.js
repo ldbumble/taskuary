@@ -35,13 +35,16 @@ const same = (a, b) => a === b || (!!a && !!b && (a.contains?.(b) || b.contains?
 // ...ONCE A FRAME, AFTER ITS PAINT (the owner, 2026-12-07: "Typing should never ever be slow"): he clicks into a box and types with the pointer
 // still on it, and every key changes the page - a read of what is under the pointer on each change made the browser lay the page out again
 // inside his keystroke, before its character was painted
+// ...and A TAB THAT SLID IN IS SEEN AS IT COMES (the tab-card walk, 2026-12-22: the next post's Post, held where the last one stood, was first looked at
+// by his own press seconds later, taken as new, and swallowed): the panes change `inert`, and the slide's end puts the button there
 const pageWatch = (doc) => (check) => {
   const win = doc.defaultView, MO = win?.MutationObserver;
   if (!MO || !doc.body) return () => {};
   let due = false, live = true;
   const later = () => { if (due) return; due = true; win.requestAnimationFrame(() => setTimeout(() => { due = false; if (live) check(); }, 0)); };
-  const mo = new MO(later); mo.observe(doc.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["disabled", "aria-disabled", "data-tq-review"] });
-  return () => { live = false; mo.disconnect(); };
+  const mo = new MO(later); mo.observe(doc.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["disabled", "aria-disabled", "data-tq-review", "inert"] });
+  doc.addEventListener("transitionend", later, true);
+  return () => { live = false; mo.disconnect(); doc.removeEventListener("transitionend", later, true); };
 };
 export const installSecondClick = (doc = globalThis.document, { grace = GRACE_MS, moment = MOMENT_MS, now = () => globalThis.performance?.now() ?? Date.now(), watch = pageWatch(doc) } = {}) => {
   if (!doc || doc.__tqSecondClick) return () => {};

@@ -35,6 +35,12 @@ export const moveOn = (was, tabs, shown) => {
   const next = [...tabs.slice(i + 1), ...tabs.slice(0, i)].find((t) => !t.done);
   return next ? next.key : null;
 };
+/* THE CARD IS AS TALL AS THE TAB IT SHOWS, AND WHAT HE USED STAYS WHERE IT IS (the owner, 2026-12-22: "i hate extra space"; "yes but test that is good
+   in all cases"): it changes size only as another tab is shown - never by a press, a result or a redraw of the tab he is on. The view is then moved
+   by however far the row he used went: the tab row for a tab he picks, the press row as his press moves the card on (`kept`: its top, before and
+   after). Never so far that the card's top leaves the view - what is taller than the view is read from its start. -> how far to scroll */
+export const lineShift = ({ before, after, card, view }) => Math.min(after - before, card - view);
+// ...its Post then stands where the one he pressed stood: a second click meant for that one never posts this one (secondClick.js)
 export const MOVE_AFTER = 900;     // ms his press's result shows on the tab he pressed before the next comes in
 // ...COUNTED FROM HIS PRESS'S OWN ANSWER (walk 31, the owner's live shape: Post on LinkedIn, then ~4 s on the posted pane before X came in): the
 // tabs are the chat's rows, which say a tab settled only once the chat is read again - the tab's card says it the moment its press answers

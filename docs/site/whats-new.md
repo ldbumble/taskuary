@@ -2,6 +2,12 @@
 
 What each release changed, newest first. Ask the Assistant "what changed in the last update?" and it reads this page.
 
+## 0.5.0.64 - 2026-12-22
+
+- A HIPAA AI call that goes silent is asked again beside itself, and the first answer wins
+- Nothing in a chat is wider than a card but a saved dashboard
+- Agents waiting on a card no longer hold up every agent after them
+
 ## 0.5.0.63 - 2026-12-22
 
 - A card with tabs is as tall as the tab it shows, and the row he used stays where it is

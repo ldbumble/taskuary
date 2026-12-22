@@ -667,6 +667,7 @@ def auto(r: dict) -> str:
     except ValueError: return ''
     if not isinstance(a, dict): return ''
     why = str(a.get('why') or '').strip().rstrip('.')
+    if a.get('by') == 'approved_before': return 'Your earlier yes to this same command on this task'
     if a.get('yes') is False: return f"Run without asking held it for you: {why}" if why else "Run without asking held it for you"
     return f"Approved by Run without asking: {why}" if why else "Approved by Run without asking"
 

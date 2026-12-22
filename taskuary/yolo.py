@@ -5,7 +5,9 @@ of it where it stands. What speaks for him to other people or moves his money st
 the act of (fail closed): one that is not an act (a question, a sign-in, a page step), an outside tool, a mail or a chat reply. Locked rule 9.
 A SECOND PAIR OF EYES (the owner, 2026-12-20: "It would be would human approve this? a second pair of eyes no?"): before a card is pressed for him
 a model is asked whether he would approve it, as this task's work. Its no holds the card for his press, its reason on the card; it can only hold -
-what code holds above never reaches it. No model, or no answer, is the code's yes, said on the card as not checked. Who pressed is on every card."""
+what code holds above never reaches it. No model, or no answer, is the code's yes, said on the card as not checked. Who pressed is on every card.
+WHAT HE APPROVED ONCE ON A TASK IS NOT ASKED AGAIN, on a task that asks first too (the owner, 2026-12-22: "it keeps asking the same approval?") -
+`approved_before`: the same command to run as him goes on his earlier yes, by this same road and with no model asked."""
 import json, threading, time
 from loguru import logger
 
@@ -62,6 +64,29 @@ def goes(store, rv: dict) -> bool:
     return (connectorcatalog.by_type(reports.card_of(t)) or {}).get('group') not in SPEAKS
 
 
+def approved_before(store, rv: dict) -> bool:
+    """Is card `rv` a command he already approved on this task? Its scripts unchanged since - or, where the task runs without asking, the agent's
+    correction of them. Never one that speaks for him or pays (goes), opens a folder, or comes from a stranger's task."""
+    from . import gate, presspolicy
+    if not goes(store, rv): return False
+    p, tid = json.loads(rv['DraftText']), rv.get('TaskId')
+    ks = set(p.get('keys') or [])
+    if p.get('action') != 'shell_act' or p.get('reads') or not any(k.startswith(gate.AS_HIM) for k in ks) or gate.theirs(store, tid): return False
+    if on(store, tid): ks = {k for k in ks if not k.startswith(gate.AS_HIM_FILES)}
+    return ks <= presspolicy._yes(store, tid)
+
+
+def _cards(store, w: dict) -> list:
+    body = json.loads(w.get('Body') or '{}')
+    return [store.get_review(int(r)) for r in body.get('rids') or [w['Key'][2:]] if str(r).isdigit()]
+
+
+def _repeat(store, tid) -> bool:
+    from . import cardrow
+    try: return bool((w := cardrow.waiting(store, tid)) and (rvs := _cards(store, w)) and all(approved_before(store, rv) for rv in rvs))
+    except Exception as e: logger.warning(f'yolo: task {tid} - whether he approved it before was not read - {e}'); return False
+
+
 def check(store, tid: int, rvs: list) -> dict:
     "{yes, why}: would he approve these acts as task `tid`'s work - the decision model's answer; no model or no answer is yes, not checked."
     from .llm import build_llm, ask_json
@@ -71,7 +96,7 @@ def check(store, tid: int, rvs: list) -> dict:
         if not (b := build_llm(store, job='judge')): return {'yes': True, 'why': NOT_CHECKED}
         t = store.get_task(tid) or {}
         his = [str(c.get('Body') or '')[:600] for c in general.chat_rows(store, tid) if c.get('ActorType') == general.USER_TYPE][-3:]
-        acts = ''.join(f"ACT {i}: {fence(str(rv.get('DraftText') or '')[:4000])}\n" for i, rv in enumerate(rvs, 1))
+        acts = ''.join(f"ACT {i}: {fence(str(rv.get('DraftText') or '')[:4000])}\n{_scripts(rv)}" for i, rv in enumerate(rvs, 1))
         # ...where the task's own work goes, as a fact: an act that cleans up there is its job (the owner, 2026-12-22: a task on Run without asking
         # was held three times for deleting the checkout and folders its own agent had made - "self approve everything unless actually dangerous")
         from . import outputs
@@ -83,6 +108,15 @@ def check(store, tid: int, rvs: list) -> dict:
     return {'yes': True, 'why': NOT_CHECKED}
 
 
+def _scripts(rv: dict) -> str:
+    "What the scripts its command runs hold - judged by its name alone, a read of a live system was held as one that might change it."
+    from . import gate
+    from .terminal import fence
+    p = json.loads(rv.get('DraftText') or '{}')
+    got = gate.scripts(p.get('command'), p.get('cwd')) if p.get('action') == 'shell_act' else []
+    return f"THE SCRIPTS IT RUNS: {fence(chr(10).join(f'# {f.name}{chr(10)}{t}' for f, t in got)[:12000])}\n" if got else ''
+
+
 def stamp(store, rids: list, said: dict) -> None:
     with store.lock:
         for r in rids: store.cx.execute('UPDATE review SET Auto=? WHERE ReviewId=?', (json.dumps({'by': 'run_without_asking', **said}), int(r)))
@@ -91,8 +125,8 @@ def stamp(store, rids: list, said: dict) -> None:
 
 
 def soon(store, tid) -> None:
-    "Press the card that waits on task `tid`, off this thread - the write that raised it finishes first. Nothing when the task asks as usual."
-    if not on(store, tid): return
+    "Press the card that waits on task `tid`, off this thread - the write that raised it finishes first. Nothing when the task asks as usual, save `approved_before`."
+    if not on(store, tid) and not _repeat(store, tid): return
     with _LOCK:
         if int(tid) in _BUSY: return _AGAIN.add(int(tid))     # ...raised while one is being pressed: looked at again once that press is done
         _BUSY.add(int(tid))
@@ -109,17 +143,16 @@ def _press(store, tid: int) -> None:
     try:
         time.sleep(0.2)
         for _ in range(50):                            # ...each card pressed brings the next one kept behind it to his screen
-            if not on(store, tid) or not (w := cardrow.waiting(store, tid)): return
-            body = json.loads(w.get('Body') or '{}')
-            rids = [int(r) for r in body.get('rids') or [w['Key'][2:]] if str(r).isdigit()]
-            rvs = [store.get_review(r) for r in rids]
-            if not rvs or not all(goes(store, rv) for rv in rvs): return
+            if not (w := cardrow.waiting(store, tid)) or not (rvs := _cards(store, w)): return
+            before = all(approved_before(store, rv) for rv in rvs)
+            if not before and not (on(store, tid) and all(goes(store, rv) for rv in rvs)): return
             if any(rv.get('Auto') for rv in rvs): return                  # ...looked at already, and held: his
-            said = check(store, tid, rvs)
+            rids = [int(rv['ReviewId']) for rv in rvs]
+            said = {'by': 'approved_before', 'yes': True, 'why': ''} if before else check(store, tid, rvs)
             # He may have switched it off or answered the card while the model was thinking.
-            if not on(store, tid) or (cardrow.waiting(store, tid) or {}).get('Id') != w['Id']: return
+            if not (before or on(store, tid)) or (cardrow.waiting(store, tid) or {}).get('Id') != w['Id']: return
             stamp(store, rids, said)
-            store.audit('task', tid, 'yolo_pressed' if said['yes'] else 'yolo_held', 'taskuary', 'system', {'reviews': rids, **said})
+            store.audit('task', tid, 'pressed_again' if before else 'yolo_pressed' if said['yes'] else 'yolo_held', 'taskuary', 'system', {'reviews': rids, **said})
             if not said['yes']: return
             rvs = [store.get_review(r) for r in rids]
             with chatlog.filing(store, tid):

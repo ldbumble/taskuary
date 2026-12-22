@@ -899,6 +899,7 @@ def check(store, tid: int, sid: str, cmd: str, shell: str = 'Bash', cwd: str = '
     if cmd and (hold or sandbox.on()) and (no := as_him(store, tid, cmd, cwd, argv=argv)[1]): return _deny(gate.wall(no, CLEAN))
     what, why = ('; '.join(dict.fromkeys(a[k] for a in todo)) for k in ('what', 'why'))
     if hold: what, why = what or 'Run this command as you', why or 'it needs your own sign-in, which the wall the agent runs in does not hold'
+    ks = gate.keys(todo, cwd, cmd)
     folders = [a['folder'] for a in reads or [] if a.get('folder')]
     writable = [a['folder'] for a in reads or [] if a.get('folder') and a.get('tool') == 'write']
     # ...ONE CARD FOR ONE CALL, EVEN WHEN TWO GATES HEAR IT AT ONCE (recorded on the real CLI, 2026-11-16: the hook and the ACP gate held the
@@ -907,6 +908,12 @@ def check(store, tid: int, sid: str, cmd: str, shell: str = 'Bash', cwd: str = '
     offer_plan = systemaccess.plan(store, tid, dict(command=cmd, shell=shell, cwd=cwd, argv=argv, reads=folders),
                                    create=True, extra=todo, known=None if steps is None else [*(reads or []), *steps]) if cmd and not folders else None
     existing = systemaccess.active(store, tid, offer_plan)
+    # ...WHAT RUNS AS HIM IS REMEMBERED TOO, so a try again is not a second ask (yolo.approved_before): never a secret, and never a line his yes to a
+    # whole system covers - that yes is taken back in one press, and none may outlive it
+    from . import floor
+    if hold and cmd and (ks or not todo) and not offer_plan and not floor.secret(cmd, cwd, shell):
+        ks += (mine := gate.as_him_keys(cmd, cwd))
+        if mine[0] in (yes := pp._yes(store, tid)) and mine[1] not in yes: why = 'you approved this command earlier on this task, but a script it runs has changed since'
     origin_call = call_id or systemaccess.CALL.get()
     with _FILING:
         # ...THE SAME CALL MADE AGAIN WAITS ON ITS STANDING CARD (a retry after a restart found its token dead and was answered at once, and his
@@ -928,7 +935,7 @@ def check(store, tid: int, sid: str, cmd: str, shell: str = 'Bash', cwd: str = '
                                          'what': '; '.join(dict.fromkeys(gate.words(a, cwd) for a in todo)) or what, 'why': why,
                                          # ...or the checkout a `git -C` runs in (walk 38: a force-push card read "In TQ-0001", its scratch folder)
                                          'where': next((a.get('where') or folder(cwd, a['to']) for a in todo if a.get('where') or str(a.get('to') or '').startswith('@')), ''),
-                                         'keys': gate.keys(todo, cwd, cmd), 'kinds': sorted({str(a.get('kind')) for a in todo}),
+                                         'keys': ks, 'kinds': sorted({str(a.get('kind')) for a in todo}),
                                          **({'argv': [str(x) for x in argv]} if argv else {}),
                                          **({'reads': folders, 'write_folders': writable} if folders else {}),
                                          **({'about': ' '.join(str(about).split())[:300]} if str(about or '').strip() else {})}, 'agent', refused=(miss := [])) or {}).get('reviewId')

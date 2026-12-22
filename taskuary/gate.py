@@ -191,6 +191,36 @@ def keys(todo: list, cwd: str = '', line: str = '') -> list:
     return ks if all(ks) else []
 
 
+SCRIPTS = frozenset('.py .ps1 .psm1 .sh .bash .cmd .bat .js .mjs .cjs .ts .rb .pl .sql .r'.split())
+def scripts(cmd: str, cwd: str = '') -> list:
+    "The script files a line runs, and the ones beside them they name (an import, a file read by its name) - what a yes to the line was a yes to."
+    import re
+    from pathlib import Path
+    toks = [(a or b or c).strip() for a, b, c in re.findall(r'"([^"]+)"|\'([^\']+)\'|([^\s;&|()<>]+)', str(cmd or ''))]
+    def at(base, t):
+        try: return (Path(base or '.') / t).resolve()
+        except (OSError, ValueError): return None
+    here = [Path(cwd or '.'), *(d for t in toks if (d := at(cwd, t)) and d.is_dir())]
+    todo, seen = [p for t in toks for b in here if (p := at(b, t)) and p.suffix.lower() in SCRIPTS and p.is_file()], {}
+    while todo and len(seen) < 200:
+        if (p := todo.pop()) in seen: continue
+        try: seen[p] = p.read_text(encoding='utf-8', errors='replace')
+        except OSError: seen[p] = ''
+        named = set(re.findall(r'\w[\w-]*', seen[p]))
+        try: todo += [q for q in p.parent.iterdir() if q.suffix.lower() in SCRIPTS and q.stem in named and q not in seen]
+        except OSError: pass
+    return sorted(seen.items())
+
+
+AS_HIM, AS_HIM_FILES = 'as him|', 'as him, scripts|'
+def as_him_keys(cmd: str, cwd: str = '') -> list:
+    """What his yes to a line run AS HIM is remembered by (the owner, 2026-12-22: "it keeps asking the same approval" - its run failed, the agent
+    ran it again, and it was a new card each time): the line in its folder, and what its scripts held - one line can run anything once they change."""
+    import hashlib
+    held = hashlib.sha256(json.dumps([[str(p), t] for p, t in scripts(cmd, cwd)]).encode()).hexdigest()
+    return [f'{AS_HIM}{cwd}|{cmd}', f'{AS_HIM_FILES}{cwd}|{cmd}|{held}']
+
+
 def words(a: dict, cwd: str = '') -> str:
     "A step in the owner's words - a push names its commits, repo and branch ('push 3 commits to northwind/ledger deploy')."
     if a.get('refs') is None: return a.get('what') or ''

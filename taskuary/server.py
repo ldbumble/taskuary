@@ -5705,7 +5705,11 @@ def mine_message(mid: int, body: MineBody = None, background: BackgroundTasks = 
     # on anything triage had already opened changed nothing and taught nothing - it claimed the
     # task and left the kind exactly as the verdict it was overturning (the audit, 2026-09-11).
     # ...and an FYI kept on a CLOSED task is a task of its own: claiming the closed one said "on your list" with nothing on it (2026-12-22)
-    tid = task_from_message(store, mid, ACTOR, want, ACTOR, anew=kept_closed(store, m))
+    # A concurrent press may already have moved it. Decide and link in the same transaction.
+    with store.one_write():
+        current = store.get_message(mid)
+        if not current: raise HTTPException(404, 'message not found')
+        tid = task_from_message(store, mid, ACTOR, want, ACTOR, anew=kept_closed(store, current))
     _reclassify(tid, want, background)
     from . import selfclose
     selfclose.claim(store, tid, ACTOR)
@@ -9293,20 +9297,20 @@ def _video_card(cid: int):
 def video_tool_state(cid: int):
     "An agent tool card's state (remotemcp.state, videotools.state): which CLI has its MCP server, whether its skill is on disk, what is missing."
     vt, t = _video_card(cid)
-    return vt.state(store, t)
+    return vt.state(store, t, cid=cid)
 
 @app.post('/api/connectors/{cid}/tool')
 def video_tool_add(cid: int):
     "The card's Add / Install press - the owner's only (guard.DENIED): registers the server in the CLIs here and installs the skill."
     vt, t = _video_card(cid)
-    try: return vt.add(store, t, ACTOR)
+    try: return vt.add(store, t, ACTOR, cid=cid)
     except RuntimeError as e: raise HTTPException(422, str(e))
 
 @app.post('/api/connectors/{cid}/tool/sign-in')
 def video_tool_sign_in(cid: int):
     "The card's Sign in press - the owner's only (guard.DENIED): Taskuary, for every agent, and each CLI with the server sign in to it in the browser (remotemcp.sign_in)."
     vt, t = _video_card(cid)
-    try: return vt.sign_in(store, t, ACTOR, server=cfg['server'])
+    try: return vt.sign_in(store, t, ACTOR, server=cfg['server'], cid=cid)
     except RuntimeError as e: raise HTTPException(422, str(e))
 
 @app.post('/api/connectors/{cid}/test')

@@ -121,15 +121,17 @@ def not_signed_in(t: str) -> str:
 # a card switched on and never signed in read "Not set up" on the page while triage and the agents were told they could reach it, and a
 # failing card read "connection ✓" in the data-source picker. `state` decides; the API sends it (State) and every surface reads that.
 # A card with no sign-in of its own is on once it is switched on: the catalogue's `keyless` cards (a local folder, a free public feed),
-# a keyless or borrowed-sign-in API read (apireads, the page's `bare`), and an `mcp` card - each agent CLI signs in to that (remotemcp).
+# a keyless or borrowed-sign-in API read (apireads, the page's `bare`), excluding MCP servers whose terminal login is separate.
 def keyless(t: str) -> bool:
     from . import apireads
     s, c = apireads.table().get(t), by_type(t) or {}
     borrowed = s and s.get('auth') in apireads.SIGN_INS and s.get('auth') != 'oauth' and not s.get('key')     # another card's sign-in
-    return bool(c.get('keyless') or c.get('mcp') or (s and (s.get('keyless') or borrowed)))
+    return bool(c.get('keyless') or (s and (s.get('keyless') or borrowed)))
 def signed_in(c: dict, srcs=()) -> bool:
     "A card that is on and holds what it needs to reach its system - a card switched on and never signed in is not (the walks, 2026-11-18)."
     if not c.get('Active'): return False
+    if (by_type(c.get('Type')) or {}).get('mcp'):
+        return bool(c.get('HasSecret') or c.get('Secret'))
     try: cfg = json.loads(c.get('ConfigJson') or '{}') or {}
     except (TypeError, ValueError): cfg = {}
     return bool(c.get('HasSecret') or c.get('LastSyncAt') or c.get('Secret') or (isinstance(cfg, dict) and cfg.get('google_refresh_token'))

@@ -39,11 +39,11 @@ def _key(store, t) -> str:
     return (c or {}).get('Secret') or ''
 
 
-def state(store, t: str) -> dict:
+def state(store, t: str, cid=None) -> dict:
     "The server's state (remotemcp.state) where it has one, and whether the skill is on disk and what it still needs."
     from . import demo
     if t not in SKILLS: raise ValueError(f'{t} has no skill')
-    out = rm.state(store, t) if t in rm.MCPS else {'type': t, 'title': SKILLS[t]['title'], 'url': '', 'clis': {}, 'missing': [], 'sign_in': []}
+    out = rm.state(store, t, cid) if t in rm.MCPS else {'type': t, 'title': SKILLS[t]['title'], 'url': '', 'clis': {}, 'missing': [], 'sign_in': []}
     if demo.enabled(): return {**out, 'demo': True}
     s = SKILLS[t]
     out['skill'] = {'name': s['title'], 'here': skill_here(t), 'repo': s.get('repo') or f"https://github.com/{s['pack']}"}
@@ -71,24 +71,24 @@ def _write_env(d: Path, var: str, key: str):
     f.write_text('\n'.join([*lines, f'{var}={key}']) + '\n', encoding='utf-8')
 
 
-def add(store, t: str, actor: str = 'owner', runner=None) -> dict:
+def add(store, t: str, actor: str = 'owner', runner=None, cid=None) -> dict:
     """The card's Add / Install press: the server where it has one (remotemcp.register), then the skill on disk. The card turns on once
     all of that answered. Returns state() with `said`, one line per step."""
     from . import demo
     if demo.enabled(): raise RuntimeError('This is the demo - nothing is installed here.')
     run = runner or rm._run
-    said = rm.register(store, t, actor, run) if t in rm.MCPS else []
+    said = rm.register(store, t, actor, run, cid) if t in rm.MCPS else []
     for argv, cwd in _skill_steps(store, t):
         rc, out = run(argv, cwd, 900)
         if rc: said.append(f"{Path(argv[0]).name} {argv[1]} failed: {out[-300:]}"); break
     else:
         if (k := SKILLS[t].get('key')) and (key := _key(store, t)): _write_env(skills_root() / SKILLS[t]['dir'], k[1], key)
         said.append(f"{SKILLS[t]['title']}: installed")
-    return rm.finish(store, t, state(store, t), said, actor, 'video_tool_added')
+    return rm.finish(store, t, state(store, t, cid), said, actor, 'video_tool_added', cid)
 
 
 sign_in = rm.sign_in
-def test(store, t: str) -> str: return rm.test(store, t, state(store, t))
+def test(store, t: str, cid=None) -> str: return rm.test(store, t, state(store, t, cid))
 
 
 # ── a clip from a sentence, on a key card ─────────────────────────────────────────────────────────────────────────────────────────

@@ -474,7 +474,7 @@ def test_connector(store, cid: int, draft: dict | None = None) -> dict:
             from . import agentdesktop
             detail = agentdesktop.test()
         elif (road := remotemcp.road(c['Type'])):    # a vendor's MCP server / a video skill
-            detail = road.test(store, c['Type'])
+            detail = road.test(store, c['Type'], cid=cid)
         elif c['Type'] == 'kling':
             from . import videotools
             detail = videotools.test_kling(c)

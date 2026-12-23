@@ -53,7 +53,8 @@ class TheMcpRoad(unittest.TestCase):
         self.assertIn('codex mcp login descript', ' '.join(out['sign_in']))
         self.assertEqual(json.loads(s.get_setting(sendfilter.OVERRIDES))['descript/*'], 'keep')
         self.assertTrue(s.get_connector_by_type('descript')['Active'])
-        with Machine(claude={'descript'}, codex={'descript'}): self.assertIn('ready in Claude Code, Codex', rm.test(s, 'descript'))
+        with Machine(claude={'descript'}, codex={'descript'}), self.assertRaisesRegex(RuntimeError, 'not connected to Taskuary'):
+            rm.test(s, 'descript')
 
     def test_no_agent_cli_here_says_so_and_adds_nothing(self):
         s = MemoryStore()
@@ -79,6 +80,26 @@ class SignInOnePress(unittest.TestCase):
         def kill(self): self.rc = -9
 
     def setUp(self): rm.LOGINS.clear()
+
+    def test_dropbox_only_opens_missing_terminal_logins(self):
+        s, started = MemoryStore(), []
+        cid = s.get_connector_by_type('dropbox')['ConnectorId']
+        with Machine(claude={'dropbox'}, codex={'dropbox'}) as machine, mock.patch('taskuary.oauth.start') as direct:
+            machine.signed.add(('codex', 'dropbox'))
+            result = rm.sign_in(s, 'dropbox', start=lambda args: started.append(args) or self.P(), cid=cid)
+        direct.assert_not_called()
+        self.assertEqual(started, [[EXE['claude'], 'mcp', 'login', 'dropbox']])
+        self.assertTrue(result['terminal_only'])
+        self.assertNotIn('held', result)
+        self.assertFalse(connectorcatalog.is_connected(s.get_connector(cid)))
+
+    def test_tool_reads_the_selected_account(self):
+        s = MemoryStore()
+        first = s.get_connector_by_type('github_mcp')['ConnectorId']
+        s.save_connector({'ConnectorId': first, 'Secret': 'example'}, 'owner')
+        with mock.patch.object(s, 'get_connector', return_value={'ConnectorId': 987, 'Type': 'github_mcp'}) as selected:
+            self.assertFalse(rm.held_state(s, 'github_mcp', 987)['signed_in'])
+            selected.assert_called_with(987, with_secret=True)
 
     def test_one_press_starts_each_clis_login_once_and_the_card_says_signed_in(self):
         s, started = MemoryStore(), []
@@ -128,7 +149,10 @@ class TheTableIsTheCatalogue(unittest.TestCase):
             self.assertTrue(title.strip() and c and c['planned'] is False and c['title'] == title, t)
             self.assertEqual(urlparse(url).scheme, 'https', t); self.assertTrue(urlparse(url).netloc, t)
             self.assertEqual(urlparse(c['mcp']['docs']).scheme, 'https', t)
-            self.assertIn('token on the card' if t in rm.HEADERS else 'Sign in', c['desc'], t)
+            self.assertNotIn('with Sign in', c['desc'], t)
+            self.assertNotIn('Add puts', c['desc'], t)
+            self.assertFalse(connectorcatalog.is_connected({'Type': t, 'Active': 1, 'LastSyncAt': 'yesterday'}), t)
+            self.assertTrue(connectorcatalog.is_connected({'Type': t, 'Active': 1, 'HasSecret': True}), t)
             self.assertRegex(t, r'^[a-z][a-z0-9_]*$')                     # the type is the CLI's server name
 
     def test_one_card_per_system(self):
@@ -183,7 +207,7 @@ class TheTableIsTheCatalogue(unittest.TestCase):
         s = MemoryStore(); cid = s.get_connector_by_type('notion_mcp')['ConnectorId']
         with Machine(claude={'notion_mcp'}, codex={'notion_mcp'}):
             out = channels.test_connector(s, cid)
-        self.assertTrue(out['ok'], out); self.assertIn('Notion is ready in Claude Code, Codex', out['detail'])
+        self.assertFalse(out['ok'], out); self.assertIn('Connect', out['detail'])
         native = connectorcatalog.by_type('notion')
         self.assertFalse(native.get('mcp') or native['planned'])          # the Notion feed card stays as it was, beside its server
 

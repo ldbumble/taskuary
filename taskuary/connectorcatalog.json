@@ -1674,7 +1674,7 @@
       "title": "Descript",
       "group": "AI — video",
       "planned": false,
-      "desc": "Descript's own MCP server in your agent CLI — agents edit video and podcasts by editing the transcript. You sign in once with Sign in.",
+      "desc": "Descript's own MCP server in your agent CLI — agents edit video and podcasts by editing the transcript.",
       "match": [
         "descript",
         "descript mcp",
@@ -1691,7 +1691,7 @@
       "title": "InVideo",
       "group": "AI — video",
       "planned": false,
-      "desc": "InVideo's MCP server in your agent CLI — agents turn a script or an idea into a finished video. You sign in once with Sign in.",
+      "desc": "InVideo's MCP server in your agent CLI — agents turn a script or an idea into a finished video.",
       "match": [
         "invideo",
         "invideo ai",
@@ -1707,7 +1707,7 @@
       "title": "Vidova",
       "group": "AI — video",
       "planned": false,
-      "desc": "Vidova's MCP server and its skill pack in your agent CLI — agents turn raw clips into finished, post-ready videos from a plain request. You sign in once with Sign in.",
+      "desc": "Vidova's MCP server and its skill pack in your agent CLI — agents turn raw clips into finished, post-ready videos from a plain request.",
       "match": [
         "vidova",
         "vidova ai",
@@ -1723,7 +1723,7 @@
       "title": "OpusClip",
       "group": "AI — video",
       "planned": false,
-      "desc": "OpusClip's own MCP server in your agent CLI — agents cut a long video into short social clips with captions. You sign in once with Sign in.",
+      "desc": "OpusClip's own MCP server in your agent CLI — agents cut a long video into short social clips with captions.",
       "match": [
         "opusclip",
         "opus clip",
@@ -2262,7 +2262,7 @@
       "title": "Sentry",
       "group": "Developer",
       "planned": false,
-      "desc": "Sentry's own MCP server in your agent CLI — agents read issues, stack traces and releases and run Seer on a bug. You sign in once with Sign in.",
+      "desc": "Sentry's own MCP server in your agent CLI — agents read issues, stack traces and releases and run Seer on a bug.",
       "match": [
         "sentry mcp"
       ],
@@ -2276,7 +2276,7 @@
       "title": "Postman",
       "group": "Developer",
       "planned": false,
-      "desc": "Postman's own MCP server in your agent CLI — agents read and run your collections, environments and APIs (the US region). You sign in once with Sign in.",
+      "desc": "Postman's own MCP server in your agent CLI — agents read and run your collections, environments and APIs (the US region).",
       "match": [
         "postman"
       ],
@@ -2290,7 +2290,7 @@
       "title": "Socket.dev",
       "group": "Developer",
       "planned": false,
-      "desc": "Socket.dev's own MCP server in your agent CLI — agents check a package's supply-chain risk before it is added. You sign in once with Sign in.",
+      "desc": "Socket.dev's own MCP server in your agent CLI — agents check a package's supply-chain risk before it is added.",
       "match": [
         "socket.dev",
         "socket security"
@@ -2305,7 +2305,7 @@
       "title": "Stytch",
       "group": "Developer",
       "planned": false,
-      "desc": "Stytch's own MCP server in your agent CLI — agents set up projects, redirect URLs and auth settings. You sign in once with Sign in.",
+      "desc": "Stytch's own MCP server in your agent CLI — agents set up projects, redirect URLs and auth settings.",
       "match": [
         "stytch"
       ],
@@ -2319,7 +2319,7 @@
       "title": "Jam.dev",
       "group": "Developer",
       "planned": false,
-      "desc": "Jam.dev's own MCP server in your agent CLI — agents read bug reports with their console logs, network calls and repro steps. You sign in once with Sign in.",
+      "desc": "Jam.dev's own MCP server in your agent CLI — agents read bug reports with their console logs, network calls and repro steps.",
       "match": [
         "jam.dev",
         "jam bug"
@@ -2335,7 +2335,7 @@
       "title": "GitHub",
       "group": "Developer",
       "planned": false,
-      "desc": "GitHub's own MCP server in Claude Code — agents read and work on repositories, issues, pull requests and Actions with your token. You paste a personal token on the card once; Add puts it in Claude Code.",
+      "desc": "GitHub's own MCP server in Claude Code — agents read and work on repositories, issues, pull requests and Actions with your token.",
       "match": [
         "github mcp"
       ],
@@ -2351,7 +2351,7 @@
       "title": "PagerDuty",
       "group": "Developer",
       "planned": false,
-      "desc": "PagerDuty's own MCP server in Claude Code — agents look up incidents, services, schedules and on-call. You paste a personal token on the card once; Add puts it in Claude Code.",
+      "desc": "PagerDuty's own MCP server in Claude Code — agents look up incidents, services, schedules and on-call.",
       "match": [
         "pagerduty mcp"
       ],
@@ -2384,7 +2384,7 @@
       "title": "Basecamp",
       "group": "Project management",
       "planned": false,
-      "desc": "Basecamp's own MCP server in your agent CLI — agents read and post to-dos, messages and project updates. You sign in once with Sign in.",
+      "desc": "Basecamp's own MCP server in your agent CLI — agents read and post to-dos, messages and project updates.",
       "match": [
         "basecamp"
       ],
@@ -2426,7 +2426,7 @@
       "title": "Smartsheet",
       "group": "Project management",
       "planned": false,
-      "desc": "Smartsheet's own MCP server in Claude Code — agents read and update sheets, rows and reports. You paste a personal token on the card once; Add puts it in Claude Code.",
+      "desc": "Smartsheet's own MCP server in Claude Code — agents read and update sheets, rows and reports.",
       "match": [
         "smartsheet mcp"
       ],
@@ -2456,7 +2456,7 @@
       "title": "Airtable",
       "group": "Project management",
       "planned": false,
-      "desc": "Airtable's own MCP server in your agent CLI — agents look up and update what is there. You sign in once with Sign in.",
+      "desc": "Airtable's own MCP server in your agent CLI — agents look up and update what is there.",
       "match": [
         "airtable mcp"
       ],
@@ -2485,7 +2485,7 @@
       "title": "Wrike",
       "group": "Project management",
       "planned": false,
-      "desc": "Wrike's own MCP server in Claude Code — agents find, create and update tasks, projects and comments. You paste a personal token on the card once; Add puts it in Claude Code.",
+      "desc": "Wrike's own MCP server in Claude Code — agents find, create and update tasks, projects and comments.",
       "match": [
         "wrike mcp"
       ],
@@ -2531,7 +2531,7 @@
       "title": "Notion",
       "group": "Project management",
       "planned": false,
-      "desc": "Notion's own MCP server in your agent CLI — agents search, read and write your Notion pages and databases. You sign in once with Sign in.",
+      "desc": "Notion's own MCP server in your agent CLI — agents search, read and write your Notion pages and databases.",
       "match": [
         "notion mcp"
       ],
@@ -2546,7 +2546,7 @@
       "title": "Linear",
       "group": "Project management",
       "planned": false,
-      "desc": "Linear's own MCP server in your agent CLI — agents find, create and update Linear issues, projects and comments. You sign in once with Sign in.",
+      "desc": "Linear's own MCP server in your agent CLI — agents find, create and update Linear issues, projects and comments.",
       "match": [
         "linear mcp"
       ],
@@ -2561,7 +2561,7 @@
       "title": "Atlassian (Jira & Confluence)",
       "group": "Project management",
       "planned": false,
-      "desc": "Atlassian's own MCP server in your agent CLI — agents search, create and update Jira issues and Confluence pages. You sign in once with Sign in.",
+      "desc": "Atlassian's own MCP server in your agent CLI — agents search, create and update Jira issues and Confluence pages.",
       "match": [
         "atlassian",
         "confluence",
@@ -2579,7 +2579,7 @@
       "title": "Monday.com",
       "group": "Project management",
       "planned": false,
-      "desc": "Monday.com's own MCP server in your agent CLI — agents read and update boards, items and updates (your monday admin installs the monday MCP app once). You sign in once with Sign in.",
+      "desc": "Monday.com's own MCP server in your agent CLI — agents read and update boards, items and updates (your monday admin installs the monday MCP app once).",
       "match": [
         "monday mcp"
       ],
@@ -2594,7 +2594,7 @@
       "title": "Todoist",
       "group": "Project management",
       "planned": false,
-      "desc": "Todoist's own MCP server in your agent CLI — agents add, find and complete your Todoist tasks. You sign in once with Sign in.",
+      "desc": "Todoist's own MCP server in your agent CLI — agents add, find and complete your Todoist tasks.",
       "match": [
         "todoist mcp"
       ],
@@ -2725,7 +2725,7 @@
       "title": "Cloudflare",
       "group": "Cloud & infrastructure",
       "planned": false,
-      "desc": "Cloudflare's own MCP server in your agent CLI — agents manage zones, DNS and Workers and read their logs. You sign in once with Sign in.",
+      "desc": "Cloudflare's own MCP server in your agent CLI — agents manage zones, DNS and Workers and read their logs.",
       "match": [
         "cloudflare"
       ],
@@ -2762,7 +2762,7 @@
       "title": "Vercel",
       "group": "Cloud & infrastructure",
       "planned": false,
-      "desc": "Vercel's own MCP server in your agent CLI — agents check projects and deployments and read build logs. You sign in once with Sign in.",
+      "desc": "Vercel's own MCP server in your agent CLI — agents check projects and deployments and read build logs.",
       "match": [
         "vercel"
       ],
@@ -2776,7 +2776,7 @@
       "title": "Netlify",
       "group": "Cloud & infrastructure",
       "planned": false,
-      "desc": "Netlify's own MCP server in your agent CLI — agents create and deploy sites and read deploy status. You sign in once with Sign in.",
+      "desc": "Netlify's own MCP server in your agent CLI — agents create and deploy sites and read deploy status.",
       "match": [
         "netlify"
       ],
@@ -2965,7 +2965,7 @@
       "title": "Stripe",
       "group": "Corporate systems",
       "planned": false,
-      "desc": "Stripe's own MCP server in your agent CLI — agents look up customers, payments and invoices and create payment links. You sign in once with Sign in.",
+      "desc": "Stripe's own MCP server in your agent CLI — agents look up customers, payments and invoices and create payment links.",
       "match": [
         "stripe mcp"
       ],
@@ -2979,7 +2979,7 @@
       "title": "Close CRM",
       "group": "Corporate systems",
       "planned": false,
-      "desc": "Close CRM's own MCP server in your agent CLI — agents look up and update leads, contacts and opportunities. You sign in once with Sign in.",
+      "desc": "Close CRM's own MCP server in your agent CLI — agents look up and update leads, contacts and opportunities.",
       "match": [
         "close crm",
         "close.com"
@@ -2994,7 +2994,7 @@
       "title": "Attio",
       "group": "Corporate systems",
       "planned": false,
-      "desc": "Attio's own MCP server in your agent CLI — agents search and update records, lists and notes in your CRM. You sign in once with Sign in.",
+      "desc": "Attio's own MCP server in your agent CLI — agents search and update records, lists and notes in your CRM.",
       "match": [
         "attio"
       ],
@@ -3008,7 +3008,7 @@
       "title": "Apollo.io",
       "group": "Corporate systems",
       "planned": false,
-      "desc": "Apollo.io's own MCP server in your agent CLI — agents search people and companies and enrich contacts. You sign in once with Sign in.",
+      "desc": "Apollo.io's own MCP server in your agent CLI — agents search people and companies and enrich contacts.",
       "match": [
         "apollo.io",
         "apollo io"
@@ -3052,7 +3052,7 @@
         "url": "https://api.xero.com/mcp/v1",
         "docs": "https://developer.xero.com/faq/remote-mcp"
       },
-      "desc": "Xero's own MCP server in your agent CLI — agents look up invoices, bills, contacts and reports in your Xero organisation. You sign in once with Sign in."
+      "desc": "Xero's own MCP server in your agent CLI — agents look up invoices, bills, contacts and reports in your Xero organisation."
     },
     {
       "type": "bill_com",
@@ -3067,7 +3067,7 @@
         "url": "https://gateway.prod.bill.com/ai-mcp-server/v1",
         "docs": "https://developer.bill.com/docs/bill-mcp-server"
       },
-      "desc": "BILL's own MCP server in your agent CLI — agents read bills, approvals waiting on you, vendors and payments (BILL's server only reads). You sign in once with Sign in."
+      "desc": "BILL's own MCP server in your agent CLI — agents read bills, approvals waiting on you, vendors and payments (BILL's server only reads)."
     },
     {
       "type": "expensify",
@@ -3081,7 +3081,7 @@
         "url": "https://www.expensify.com/mcp",
         "docs": "https://help.expensify.com/articles/new-expensify/connections/connect-ai-assistants/Use-the-Expensify-MCP-Server-With-AI-Assistants"
       },
-      "desc": "Expensify's own MCP server in your agent CLI — agents read expense reports, expenses and policies (it only reads). You sign in once with Sign in."
+      "desc": "Expensify's own MCP server in your agent CLI — agents read expense reports, expenses and policies (it only reads)."
     },
     {
       "type": "ramp",
@@ -3096,7 +3096,7 @@
         "url": "https://mcp.ramp.com/mcp",
         "docs": "https://docs.ramp.com/llms-guides/ramp-mcp.txt"
       },
-      "desc": "Ramp's own MCP server in your agent CLI — agents look up card transactions, missing receipts, reimbursements and bills. You sign in once with Sign in."
+      "desc": "Ramp's own MCP server in your agent CLI — agents look up card transactions, missing receipts, reimbursements and bills."
     },
     {
       "type": "brex",
@@ -3110,7 +3110,7 @@
         "url": "https://api.brex.com/mcp",
         "docs": "https://developer.brex.com/docs/mcp"
       },
-      "desc": "Brex's own MCP server in your agent CLI — agents look up expenses, receipts due, cards and budgets. You sign in once with Sign in."
+      "desc": "Brex's own MCP server in your agent CLI — agents look up expenses, receipts due, cards and budgets."
     },
     {
       "type": "avalara",
@@ -3125,7 +3125,7 @@
         "url": "https://mcp.avalara.com/avatax",
         "docs": "https://developer.avalara.com/mcp-servers/avatax/"
       },
-      "desc": "Avalara's own MCP server in your agent CLI — agents work out sales tax and look up AvaTax transactions. You sign in once with Sign in."
+      "desc": "Avalara's own MCP server in your agent CLI — agents work out sales tax and look up AvaTax transactions."
     },
     {
       "type": "deel",
@@ -3140,7 +3140,7 @@
         "url": "https://api.letsdeel.com/mcp",
         "docs": "https://developer.deel.com/mcp/authorization"
       },
-      "desc": "Deel's own MCP server in your agent CLI — agents look up people, contracts, time off and payroll. You sign in once with Sign in."
+      "desc": "Deel's own MCP server in your agent CLI — agents look up people, contracts, time off and payroll."
     },
     {
       "type": "greenhouse",
@@ -3154,7 +3154,7 @@
         "url": "https://mcp.greenhouse.io/mcp",
         "docs": "https://support.greenhouse.io/hc/en-us/articles/52096319906971"
       },
-      "desc": "Greenhouse's own MCP server in your agent CLI — agents look up candidates, jobs, interviews and scorecards (an admin allows the tool in Greenhouse first). You sign in once with Sign in."
+      "desc": "Greenhouse's own MCP server in your agent CLI — agents look up candidates, jobs, interviews and scorecards (an admin allows the tool in Greenhouse first)."
     },
     {
       "type": "ashby",
@@ -3169,7 +3169,7 @@
         "url": "https://mcp.ashbyhq.com/mcp/v1",
         "docs": "https://docs.ashbyhq.com/ashby-mcp-server-beta"
       },
-      "desc": "Ashby's own MCP server in your agent CLI — agents look up candidates, jobs and interview schedules (an admin turns it on in Ashby first). You sign in once with Sign in."
+      "desc": "Ashby's own MCP server in your agent CLI — agents look up candidates, jobs and interview schedules (an admin turns it on in Ashby first)."
     },
     {
       "type": "gohighlevel",
@@ -3375,14 +3375,14 @@
         "url": "https://mcp.mercury.com/mcp",
         "docs": "https://docs.mercury.com/docs/connecting-mercury-mcp"
       },
-      "desc": "Mercury's own MCP server in your agent CLI — agents look up accounts, balances and transactions (Mercury calls it a beta). You sign in once with Sign in."
+      "desc": "Mercury's own MCP server in your agent CLI — agents look up accounts, balances and transactions (Mercury calls it a beta)."
     },
     {
       "type": "grafana",
       "title": "Grafana",
       "group": "Observability",
       "planned": false,
-      "desc": "Grafana Cloud's own MCP server in your agent CLI — agents query dashboards, metrics, logs and alerts. You sign in once with Sign in.",
+      "desc": "Grafana Cloud's own MCP server in your agent CLI — agents query dashboards, metrics, logs and alerts.",
       "match": [
         "grafana"
       ],
@@ -3407,7 +3407,7 @@
       "title": "New Relic",
       "group": "Observability",
       "planned": false,
-      "desc": "New Relic's own MCP server in your agent CLI — agents query APM data, errors and alerts with NRQL. You sign in once with Sign in.",
+      "desc": "New Relic's own MCP server in your agent CLI — agents query APM data, errors and alerts with NRQL.",
       "match": [
         "new relic",
         "new",
@@ -3433,7 +3433,7 @@
       "title": "Honeycomb",
       "group": "Observability",
       "planned": false,
-      "desc": "Honeycomb's own MCP server in your agent CLI — agents query traces, triggers and SLOs. You sign in once with Sign in.",
+      "desc": "Honeycomb's own MCP server in your agent CLI — agents query traces, triggers and SLOs.",
       "match": [
         "honeycomb"
       ],
@@ -3480,7 +3480,7 @@
       "title": "Datadog",
       "group": "Observability",
       "planned": false,
-      "desc": "Datadog's own MCP server in your agent CLI — agents query logs, metrics, monitors and incidents (the US1 site). You sign in once with Sign in.",
+      "desc": "Datadog's own MCP server in your agent CLI — agents query logs, metrics, monitors and incidents (the US1 site).",
       "match": [
         "datadog mcp"
       ],
@@ -3590,11 +3590,12 @@
       "title": "Dropbox",
       "group": "Files & sheets",
       "planned": false,
-      "desc": "Dropbox's own MCP server in your agent CLI — agents find, read and organise your files and folders. You sign in once with Sign in.",
+      "desc": "Find, read and organise Dropbox files and folders from Claude Code or Codex on this computer.",
       "match": [
         "dropbox"
       ],
       "mcp": {
+        "terminal_only": true,
         "url": "https://mcp.dropbox.com/mcp",
         "docs": "https://help.dropbox.com/integrations/connect-dropbox-mcp-server"
       }
@@ -3618,7 +3619,7 @@
       "title": "Egnyte",
       "group": "Files & sheets",
       "planned": false,
-      "desc": "Egnyte's own MCP server in your agent CLI — agents search and read your company files (the MCP server is a paid Egnyte add-on your admin turns on). You sign in once with Sign in.",
+      "desc": "Egnyte's own MCP server in your agent CLI — agents search and read your company files (the MCP server is a paid Egnyte add-on your admin turns on).",
       "match": [
         "egnyte"
       ],
@@ -3700,7 +3701,7 @@
       "title": "PayPal",
       "group": "Everything else",
       "planned": false,
-      "desc": "PayPal's own MCP server in your agent CLI — agents look up and update what is there. You sign in once with Sign in.",
+      "desc": "PayPal's own MCP server in your agent CLI — agents look up and update what is there.",
       "match": [
         "paypal mcp"
       ],
@@ -3765,7 +3766,7 @@
       "title": "Calendly",
       "group": "Everything else",
       "planned": false,
-      "desc": "Calendly's own MCP server in your agent CLI — agents look up and update what is there. You sign in once with Sign in.",
+      "desc": "Calendly's own MCP server in your agent CLI — agents look up and update what is there.",
       "match": [
         "calendly mcp"
       ],
@@ -3795,7 +3796,7 @@
       "title": "Intercom",
       "group": "Project management",
       "planned": false,
-      "desc": "Intercom's own MCP server in your agent CLI — agents look up and update what is there. You sign in once with Sign in.",
+      "desc": "Intercom's own MCP server in your agent CLI — agents look up and update what is there.",
       "match": [
         "intercom mcp"
       ],
@@ -3894,7 +3895,7 @@
         "url": "https://mcp.helpscout.net/mcp",
         "docs": "https://docs.helpscout.com/article/1779-connect-your-ai-agent-with-help-scout-to-search-conversations-and-pull-reports"
       },
-      "desc": "Help Scout's own MCP server in your agent CLI — agents search conversations and pull reports. You sign in once with Sign in."
+      "desc": "Help Scout's own MCP server in your agent CLI — agents search conversations and pull reports."
     },
     {
       "type": "gorgias_mcp",
@@ -3909,7 +3910,7 @@
         "url": "https://mcp.gorgias.com/mcp",
         "docs": "https://docs.gorgias.com/en-US/connect-your-ai-assistant-to-the-gorgias-mcp-6310546"
       },
-      "desc": "Gorgias's own MCP server in your agent CLI — agents look up tickets, customers and orders. You sign in once with Sign in."
+      "desc": "Gorgias's own MCP server in your agent CLI — agents look up tickets, customers and orders."
     },
     {
       "type": "toggl",
@@ -3959,7 +3960,7 @@
       "title": "Figma",
       "group": "Everything else",
       "planned": false,
-      "desc": "Figma's own MCP server in your agent CLI — agents read designs, frames and variables to build from them. You sign in once with Sign in.",
+      "desc": "Figma's own MCP server in your agent CLI — agents read designs, frames and variables to build from them.",
       "match": [
         "figma"
       ],
@@ -3973,7 +3974,7 @@
       "title": "Miro",
       "group": "Everything else",
       "planned": false,
-      "desc": "Miro's own MCP server in your agent CLI — agents read boards and draw diagrams and stickies on them. You sign in once with Sign in.",
+      "desc": "Miro's own MCP server in your agent CLI — agents read boards and draw diagrams and stickies on them.",
       "match": [
         "miro",
         "miro board"
@@ -3988,7 +3989,7 @@
       "title": "Granola",
       "group": "Everything else",
       "planned": false,
-      "desc": "Granola's own MCP server in your agent CLI — agents search your meeting notes and transcripts. You sign in once with Sign in.",
+      "desc": "Granola's own MCP server in your agent CLI — agents search your meeting notes and transcripts.",
       "match": [
         "granola"
       ],
@@ -4002,7 +4003,7 @@
       "title": "Fireflies.ai",
       "group": "Everything else",
       "planned": false,
-      "desc": "Fireflies.ai's own MCP server in your agent CLI — agents search meeting transcripts, summaries and action items. You sign in once with Sign in.",
+      "desc": "Fireflies.ai's own MCP server in your agent CLI — agents search meeting transcripts, summaries and action items.",
       "match": [
         "fireflies",
         "fireflies.ai"
@@ -4017,7 +4018,7 @@
       "title": "Webflow",
       "group": "Everything else",
       "planned": false,
-      "desc": "Webflow's own MCP server in your agent CLI — agents edit site pages and CMS collections and publish. You sign in once with Sign in.",
+      "desc": "Webflow's own MCP server in your agent CLI — agents edit site pages and CMS collections and publish.",
       "match": [
         "webflow"
       ],
@@ -4031,7 +4032,7 @@
       "title": "Wix",
       "group": "Everything else",
       "planned": false,
-      "desc": "Wix's own MCP server in your agent CLI — agents manage your Wix site, store and bookings. You sign in once with Sign in.",
+      "desc": "Wix's own MCP server in your agent CLI — agents manage your Wix site, store and bookings.",
       "match": [
         "wix"
       ],
@@ -4045,7 +4046,7 @@
       "title": "Klaviyo",
       "group": "Everything else",
       "planned": false,
-      "desc": "Klaviyo's own MCP server in your agent CLI — agents read campaigns, flows, lists and their results. You sign in once with Sign in.",
+      "desc": "Klaviyo's own MCP server in your agent CLI — agents read campaigns, flows, lists and their results.",
       "match": [
         "klaviyo"
       ],
@@ -4059,7 +4060,7 @@
       "title": "Bitly",
       "group": "Everything else",
       "planned": false,
-      "desc": "Bitly's own MCP server in your agent CLI — agents shorten links and read their clicks. You sign in once with Sign in.",
+      "desc": "Bitly's own MCP server in your agent CLI — agents shorten links and read their clicks.",
       "match": [
         "bitly"
       ],
@@ -4073,7 +4074,7 @@
       "title": "Sanity (CMS)",
       "group": "Everything else",
       "planned": false,
-      "desc": "Sanity's own MCP server in your agent CLI — agents query and edit content in your Sanity datasets. You sign in once with Sign in.",
+      "desc": "Sanity's own MCP server in your agent CLI — agents query and edit content in your Sanity datasets.",
       "match": [
         "sanity cms",
         "sanity.io"
@@ -4088,7 +4089,7 @@
       "title": "Amplitude",
       "group": "Everything else",
       "planned": false,
-      "desc": "Amplitude's own MCP server in your agent CLI — agents query charts, cohorts and product analytics (the US site). You sign in once with Sign in.",
+      "desc": "Amplitude's own MCP server in your agent CLI — agents query charts, cohorts and product analytics (the US site).",
       "match": [
         "amplitude"
       ],
@@ -4102,7 +4103,7 @@
       "title": "Mixpanel",
       "group": "Everything else",
       "planned": false,
-      "desc": "Mixpanel's own MCP server in your agent CLI — agents query events, funnels and reports (the US site). You sign in once with Sign in.",
+      "desc": "Mixpanel's own MCP server in your agent CLI — agents query events, funnels and reports (the US site).",
       "match": [
         "mixpanel"
       ],
@@ -4220,7 +4221,7 @@
         "url": "https://mcp.aircall.io/mcp",
         "docs": "https://support.aircall.io/en-gb/articles/39677926959517"
       },
-      "desc": "Aircall's own MCP server in your agent CLI — agents look up calls, contacts and numbers (Aircall calls it a beta, and it only reads). You sign in once with Sign in."
+      "desc": "Aircall's own MCP server in your agent CLI — agents look up calls, contacts and numbers (Aircall calls it a beta, and it only reads)."
     },
     {
       "type": "typeform_mcp",
@@ -4235,7 +4236,7 @@
         "url": "https://api.typeform.com/mcp",
         "docs": "https://www.typeform.com/developers/mcp/"
       },
-      "desc": "Typeform's own MCP server in your agent CLI — agents read forms and responses. You sign in once with Sign in."
+      "desc": "Typeform's own MCP server in your agent CLI — agents read forms and responses."
     },
     {
       "type": "jotform_mcp",
@@ -4250,7 +4251,7 @@
         "url": "https://mcp.jotform.com",
         "docs": "https://www.jotform.com/developers/mcp"
       },
-      "desc": "Jotform's own MCP server in your agent CLI — agents read forms and submissions. You sign in once with Sign in."
+      "desc": "Jotform's own MCP server in your agent CLI — agents read forms and submissions."
     },
     {
       "type": "tally_mcp",
@@ -4265,7 +4266,7 @@
         "url": "https://api.tally.so/mcp",
         "docs": "https://developers.tally.so/api-reference/mcp"
       },
-      "desc": "Tally's own MCP server in your agent CLI — agents read and build forms and read submissions. You sign in once with Sign in."
+      "desc": "Tally's own MCP server in your agent CLI — agents read and build forms and read submissions."
     },
     {
       "type": "ups",
@@ -4361,7 +4362,7 @@
       "title": "PostHog",
       "group": "Everything else",
       "planned": false,
-      "desc": "PostHog's own MCP server in your agent CLI — agents query insights, funnels, feature flags and errors (the US cloud). You sign in once with Sign in.",
+      "desc": "PostHog's own MCP server in your agent CLI — agents query insights, funnels, feature flags and errors (the US cloud).",
       "match": [
         "posthog"
       ],
@@ -4459,7 +4460,7 @@
       "title": "Canva",
       "group": "Everything else",
       "planned": false,
-      "desc": "Canva's own MCP server in your agent CLI — agents search, make and export your designs. You sign in once with Sign in.",
+      "desc": "Canva's own MCP server in your agent CLI — agents search, make and export your designs.",
       "match": [
         "canva"
       ],
@@ -5001,7 +5002,7 @@
       "title": "Hugging Face",
       "group": "AI — agents & models",
       "planned": false,
-      "desc": "Hugging Face's own MCP server in your agent CLI — agents search models, datasets, papers and Spaces and run Spaces. You sign in once with Sign in.",
+      "desc": "Hugging Face's own MCP server in your agent CLI — agents search models, datasets, papers and Spaces and run Spaces.",
       "match": [
         "hugging face",
         "huggingface"
@@ -5059,7 +5060,7 @@
       "title": "Zapier",
       "group": "Agent tools",
       "planned": false,
-      "desc": "Zapier's own MCP server in your agent CLI — agents run the Zapier actions you pick across thousands of apps. You sign in once with Sign in.",
+      "desc": "Zapier's own MCP server in your agent CLI — agents run the Zapier actions you pick across thousands of apps.",
       "match": [
         "zapier"
       ],
@@ -5114,7 +5115,7 @@
       "title": "Supabase",
       "group": "Databases",
       "planned": false,
-      "desc": "Supabase's own MCP server in your agent CLI — agents query your projects, run SQL and manage tables. You sign in once with Sign in.",
+      "desc": "Supabase's own MCP server in your agent CLI — agents query your projects, run SQL and manage tables.",
       "match": [
         "supabase"
       ],
@@ -5128,7 +5129,7 @@
       "title": "Neon Postgres",
       "group": "Databases",
       "planned": false,
-      "desc": "Neon Postgres's own MCP server in your agent CLI — agents create branches, run SQL and manage your Neon projects. You sign in once with Sign in.",
+      "desc": "Neon Postgres's own MCP server in your agent CLI — agents create branches, run SQL and manage your Neon projects.",
       "match": [
         "neon postgres",
         "neon.tech"
@@ -5296,7 +5297,7 @@
       "title": "Euka",
       "group": "Everything else",
       "planned": false,
-      "desc": "Euka's own MCP server in your agent CLI - agents read your creators and campaigns and manage outreach, samples and GMV Max campaigns. You sign in once with Sign in.",
+      "desc": "Euka's own MCP server in your agent CLI - agents read your creators and campaigns and manage outreach, samples and GMV Max campaigns.",
       "match": [
         "euka mcp"
       ],
@@ -5371,7 +5372,7 @@
       "title": "Square",
       "group": "Everything else",
       "planned": false,
-      "desc": "Square's own MCP server in your agent CLI (Square calls it a beta) - agents look up payments, orders, customers and catalog and create invoices. You sign in once with Sign in.",
+      "desc": "Square's own MCP server in your agent CLI (Square calls it a beta) - agents look up payments, orders, customers and catalog and create invoices.",
       "match": [
         "square mcp"
       ],

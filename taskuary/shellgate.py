@@ -1535,6 +1535,12 @@ def listens(store, m: dict, url: str) -> None:
         if isinstance(d, dict) and isinstance(d.get('result'), dict): store.review_result(rv['ReviewId'], json.dumps({**d, 'result': {**d['result'], 'url': url}}))
 
 
+def _blocked_steps(st, said):
+    if st.get('stopped'): return 'not run - you stopped a step before it'
+    if st.get('exit') is None: return 'not run - the outcome of an earlier step is unknown'
+    if st['exit'] != 0 or _FAILED_LINE.search(said): return NOT_RUN
+
+
 def ran_out(store, m: dict, st: dict) -> None:
     """A command his press started that ran on (serve.watch) has ended: its card settled and its agent told what came of it once - its exit code
     and what it printed (serve.printed) - the call that waits at the card hears it as its answer; else one wake, a failure by the press's one road
@@ -1550,15 +1556,14 @@ def ran_out(store, m: dict, st: dict) -> None:
     came = lambda: came_of(p.get('cwd'), rc, said, serve.OUT, left, log)
     ran = f"Not run by you - on his press Taskuary ran `{cmd[:300]}` as him, in {p.get('cwd') or 'its folder'}. "
     nxt = m.get('next') or {}
-    if nxt.get('rids') and rc == 0 and not st.get('stopped') and not _FAILED_LINE.search(said):
+    reason = _blocked_steps(st, said)
+    if nxt.get('rids') and not reason:
         from .verdicts import decide
         pre = list(nxt.get('told') or []); tok = _batch.set(pre)
         try: _ended(store, tid, p, rc, said, None, presswait.live(p.get('wait')), on=(left, log))
         finally: _batch.reset(tok)
         approve_steps(store, nxt['rids'], decide, nxt.get('actor') or 'owner', before=pre); return
     # Settle the remaining steps even when the agent already heard about the server. Stop uses the single-step reply below.
-    reason = ('not run - you stopped a step before it' if st.get('stopped') else
-              'not run - the outcome of an earlier step is unknown' if rc is None else NOT_RUN)
     for r in nxt.get('rids') or []:
         store.decide_review(r, 'superseded', None, 'taskuary', reason)
     if m.get('heard') and (st.get('stopped') or rc is None): return store.audit('task', tid, 'run_ended', 'owner', 'human', {'run': rid, 'command': cmd[:300]})
@@ -1826,12 +1831,23 @@ def approve_steps(store, rids: list, decide, actor: str = 'owner', verb: str = '
             if not out.get('ok'): failed = {'review': rv['ReviewId'], 'step': i + 1, 'error': out.get('send_error') or 'it did not run'}; break
             done.append({'review': rv['ReviewId'], 'result': out.get('result')})
             # ...A STEP THAT RUNS ON CARRIES THE REST (the owner's one press approved them all): its end runs them, in order, or stops them
-            if (k := (out.get('result') or {}).get('run')) and not out['result'].get('url') and serve.state(k)['running']: on = k; break
+            if (k := (out.get('result') or {}).get('run')) and not out['result'].get('url'):
+                end = serve.state(k)
+                if end['running'] or i + 1 < len(rvs): on = k; break
     finally: _batch.reset(tok)
     left = [r['ReviewId'] for r in rvs[len(done) + (1 if failed else 0):]]
-    if on and serve.then(on, {'rids': left, 'actor': actor, 'told': told, 'steps': [json.loads(r.get('DraftText') or '{}').get('command') or '' for r in rvs[len(done):]]}):
+    if on and end['running'] and serve.then(on, {'rids': left, 'actor': actor, 'told': told, 'steps': [json.loads(r.get('DraftText') or '{}').get('command') or '' for r in rvs[len(done):]]}):
         return {'ok': True, 'done': done, 'failed': None, 'left': left, 'running': on}
-    if on and left: return approve_steps(store, left, decide, actor, before=told)          # ...it ended in between: the rest go now
+    if on and left:
+        # The watcher owns the first receipt and notification even if it beat attachment.
+        if end['running']: end = serve.state(on)
+        if reason := _blocked_steps(end, serve.printed(end)[0]):
+            for r in left: store.decide_review(r, 'superseded', None, 'taskuary', reason)
+            failed = {'review': done[-1]['review'], 'step': len(done), 'error': reason}
+            return {'ok': False, 'done': done[:-1], 'failed': failed, 'left': left}
+        rest = approve_steps(store, left, decide, actor, before=told)
+        if rest.get('failed'): rest['failed']['step'] += len(done)
+        return {**rest, 'done': done + rest['done']}
     if refused and not done: return {'ok': False, **({'busy': busy} if busy else {'already': True}), 'send_error': refused, 'done': [], 'failed': None, 'left': left}
     ran = '; '.join(told) or 'nothing ran'
     if verb != 'approve':

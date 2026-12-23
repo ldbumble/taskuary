@@ -28,7 +28,7 @@ import OpenInNewIcon from "@mui/icons-material/OpenInNew";
 import api from "./api";
 import ModelPick from "./ModelPick.jsx";
 import { takeLists } from "./connectorLists.js";
-import { SIGN_LABEL, signState } from "./videoSignIn.js";
+import { connectTool, signState, toolGuide } from "./videoSignIn.js";
 import { removeWords, usedBy } from "./connectorUses.js";
 import { nothingMatches } from "./searchHits.js";
 import { connectName, connectionWish, openBugReport } from "./bugReportOpen.js";
@@ -3089,7 +3089,7 @@ export function ConnectionCard({ conn, sources, byType, inline = false, ...p }) 
   const out = connStateOf(conn) === "signed_out", ref = useRef(null);
   useEffect(() => (out && ref.current ? lightStep(ref.current) : undefined), [out, conn.ConnectorId]);
   const card = k === "mssql" ? <MssqlDetail {...own} /> : k === "winrm" ? <WinrmDetail {...own} /> : k === "reason" ? <ReasonDetail {...own} />
-    : k === "desktop" ? <DesktopDetail {...own} /> : k === "tool" ? <AgentToolDetail {...own} />
+    : k === "desktop" ? <DesktopDetail {...own} /> : k === "tool" ? <AgentToolDetail key={conn.ConnectorId} {...own} />
     : k === "data" ? <DataDetail {...own} meta={DATA_META[conn.Type]} sources={sources} byType={byType} onConnected={p.onConnected} />
     : <ChannelDetail {...p} conn={conn} sources={sources} simple={k === "mail"} />;
   return (<Box ref={ref} data-tq-card-signed-out={out ? conn.Type : undefined}>
@@ -3567,11 +3567,17 @@ function MssqlConnection({ conn, drivers, reload }) {
 /* ── Remote Windows (WinRM) detail: machine name + live probe; reports live on Reports ── */
 /* ── Reason Network: a program the owner installs; the card finds it, holds who is trusted, and shows the network ── */
 function ReasonDetail({ conn, reload, onBack, onCreated }) {
+  const [tab, setTab] = useState("Setup");
   return (
     <Box sx={{ maxWidth: 980, mx: "auto" }}>
       <Crumb section="Connections" onBack={onBack} title={conn.Name} /><AccountProfile conn={conn} reload={reload} />
       <ConnectorIdentity conn={conn} reload={reload} onCreated={onCreated} />
-      <ReasonPanel conn={conn} reload={reload} />
+      <UnderTabs tabs={["Setup", "Guide"]} value={tab} onChange={setTab} />
+      {tab === "Guide" ? <Steps steps={[
+        "Follow the installation link on Setup to install Reason Network and sign in on this computer.",
+        "Reopen this card. Check the account shown and turn on Taskuary monitoring.",
+        "Review who can reach your agents. Enable the trusted people setting and choose your teammates.",
+      ]} /> : <ReasonPanel conn={conn} reload={reload} />}
       <CardSkills type={conn.Type} />
       <RemoveConnection conn={conn} reload={reload} onBack={onBack} />
     </Box>
@@ -3580,6 +3586,7 @@ function ReasonDetail({ conn, reload, onBack, onCreated }) {
 
 /* ── Agent Desktop: Vercel's agent-desktop, which the owner installs; the card finds it and holds the one switch (agentdesktop.py) ── */
 function DesktopDetail({ conn: savedConn, reload, onBack, onCreated }) {
+  const [tab, setTab] = useState("Setup");
   // the switch is the card's own press, saved at once as on every connection (useCardDraft.setOn) - the card has nothing else to save
   const draft = useCardDraft(savedConn, [], reload);
   const { conn } = draft;
@@ -3605,6 +3612,12 @@ function DesktopDetail({ conn: savedConn, reload, onBack, onCreated }) {
         rel="noreferrer">agent-desktop</a>. Only your own tasks get it, never one from someone you have not vouched for. A step that would
         send, pay, delete or submit waits on the task for your Approve.
       </Typography>
+      <UnderTabs tabs={["Setup", "Guide"]} value={tab} onChange={setTab} />
+      {tab === "Guide" ? <Steps steps={[
+        "Install agent-desktop on this computer using the command shown on Setup.",
+        "Reopen this card and check that Taskuary found the program. Choose Test to verify access.",
+        "Turn on desktop access when you want your agents to work in local apps.",
+      ]} /> : <>
       {tool && !tool.installed && (
         <Alert severity="info" sx={{ mb: 1.5, maxWidth: 720 }}>
           agent-desktop is not installed on this computer. Install it yourself with <code>{tool.install || "npm install -g agent-desktop"}</code>,
@@ -3627,73 +3640,105 @@ function DesktopDetail({ conn: savedConn, reload, onBack, onCreated }) {
       </Box>
       <TestLine test={test} mt={1} />
       {draft.err && <Typography role="alert" sx={{ mt: 1, color: "var(--tq-danger, #8a3646)", fontSize: 12 }}>{draft.err}</Typography>}
+      </>}
       <CardSkills type={conn.Type} />
       <RemoveConnection conn={conn} reload={reload} onBack={onBack} />
     </Box>
   );
 }
 
-/* ── A tool for the agents: a vendor's MCP server added to the agent CLIs here (remotemcp.py), and/or a skill on disk (videotools.py) ── */
+/* A vendor MCP server, an installed skill, or both. */
 const AGENT_TOOLS = new Set([...CATALOGUE.filter((c) => c.mcp).map((c) => c.type), "video_use"]);
-const toolDesc = (c) => (c.Active ? "added · your agents can use it" : NOT_SET_UP);
+const toolDesc = c => {
+  if (c.Type === "video_use") return c.Active ? "on - skill installed" : NOT_SET_UP;
+  if (connStateOf(c) === "connected") return "on - connected to Taskuary";
+  if (CATALOGUE.find(x => x.type === c.Type)?.mcp?.terminal_only) return "Terminal access only";
+  return c.State?.line || NOT_SET_UP;
+};
 // A SYSTEM'S TWO WAYS IN, TWO EQUAL CHOICES (the owner, 2026-11-10: "it's mcp vs api for cards. there should be 2 options.. yes"): the page's
 // tabs, each saying what that way gives and whether it is set up; the chosen way's own page is drawn under them. A system with one way has no
 // choice (connectorCatalog.waysOf is null), and its card on the grid reads connected when either way is (oneCardPerSystem)
 function AgentToolDetail({ conn, reload, onBack, onCreated }) {
+  const card = CATALOGUE.find(c => c.type === conn.Type);
+  const [tab, setTab] = useState("Setup");
   const [st, setSt] = useState(null);
   const [busy, setBusy] = useState(false);
-  const [said, setSaid] = useState(null);         // what the last Add press said, one line per step
-  const look = () => api.get(`/api/connectors/${conn.ConnectorId}/tool`).then(({ data }) => setSt(data || {})).catch(() => setSt({}));
-  useEffect(() => { look(); }, [conn.ConnectorId]);
-  const press = (path, failed) => async () => {
-    setBusy(true);
-    try { const { data } = await api.post(`/api/connectors/${conn.ConnectorId}/tool${path}`); setSt(data); setSaid(data.said || []); }
-    catch (e) { setSaid([e?.response?.data?.detail || failed]); }
-    setBusy(false); reload();
-  };
-  const add = press("", "Add did not run"), signIn = press("/sign-in", "Sign in did not start");
-  // a server that takes a personal token (remotemcp.HEADERS): the token is the card's secret, and Add writes it into Claude Code's config
+  const [error, setError] = useState("");
   const [tok, setTok] = useState("");
-  const saveTok = async () => {
-    if (!tok.trim()) return;
-    const secret = { ConnectorId: conn.ConnectorId, Secret: tok.trim() };       // a secret saves when its box is left, like every card's
-    try { await api.post("/api/connectors", secret); setTok(""); setSaid(["Token saved - press Add"]); }
-    catch (e) { setSaid([e?.response?.data?.detail || "The token was not saved"]); }
-    look(); reload();
+  const id = conn.ConnectorId, sign = signState(st);
+  const signing = sign === "signing";
+  const look = useCallback(async () => {
+    try {
+      const { data } = await api.get(`/api/connectors/${id}/tool`);
+      setSt(data);
+    } catch { setError("Could not check the connection. Try again."); }
+  }, [id]);
+  useEffect(() => { look(); }, [look]);
+  const held = !!st?.held?.signed_in;
+  useEffect(() => {
+    if (!signing) return;
+    const timer = setInterval(look, 3000);
+    return () => clearInterval(timer);
+  }, [signing, look]);
+  const wasHeld = useRef(null);
+  useEffect(() => {
+    if (wasHeld.current === false && held) reload();
+    wasHeld.current = st ? held : null;
+  }, [held, st, reload]);
+  const connect = async () => {
+    setBusy(true); setError("");
+    try {
+      const data = await connectTool(api, id, st, tok);
+      setTok(""); setSt(data);
+      const issues = (data.said || []).filter(line => /failed|did not|could not|would not/i.test(line));
+      setError(issues.join(" "));
+      reload();
+    } catch (e) { setError(e?.response?.data?.detail || "Could not finish setup. Try again."); }
+    finally { setBusy(false); }
   };
-  const clis = Object.entries(st?.clis || {}), skill = st?.skill, sign = signState(st);
-  // ...while the vendor's page is open in the browser, the card asks the CLI again until it says signed in (videotools.signed_in)
-  useEffect(() => { if (sign !== "signing") return undefined; const h = setInterval(look, 3000); return () => clearInterval(h); }, [sign, conn.ConnectorId]);
-  const name = { claude: "Claude Code", codex: "Codex" };
+  const terminals = Object.entries(st?.clis || {}).filter(([, v]) => v.here);
+  const local = !!card.mcp?.terminal_only && !held, skill = st?.skill;
+  const done = st?.ready && (!st.url || sign === "in") && (local || conn.Active);
+  const press = busy ? "Connecting…" : signing ? "Finish in browser…" : !card.mcp ? "Install" : "Connect";
+  const status = (name, v) => (
+    <Box key={name} sx={{ display: "flex", justifyContent: "space-between", gap: 2, py: 1, borderBottom: `1px solid ${BORDER}` }}>
+      <Typography variant="body2">{name}</Typography>
+      <Typography variant="body2" sx={{ color: v.signed_in ? INK : DIM }}>{v.disabled ? "Off" : v.signed_in ? "Connected"
+        : v.signing_in ? "Waiting for browser approval" : v.signed_in === null ? "Could not verify sign-in" : "Not connected"}</Typography>
+    </Box>);
   return (
     <Box sx={{ maxWidth: 980, mx: "auto" }}>
       <Crumb section="Connections" onBack={onBack} title={conn.Name} /><AccountProfile conn={conn} reload={reload} />
       <ConnectorIdentity conn={conn} reload={reload} onCreated={onCreated} />
-      <Typography variant="body2" sx={{ color: DIM, mb: 1.5, maxWidth: 720 }}>{CATALOGUE.find((c) => c.type === conn.Type)?.desc}</Typography>
-      {st?.url && <Typography variant="caption" sx={{ color: FAINT, display: "block", mb: 1 }}>MCP server <code>{st.url}</code>
-        {st.docs && <> · <a href={st.docs} target="_blank" rel="noreferrer">{"the vendor's guide"}</a></>}</Typography>}
-      {clis.map(([c, v]) => (
-        <Typography key={c} variant="body2" sx={{ color: INK }}>{name[c]}: {!v.here ? "not on this computer" : !v.added ? "not added yet"
-          : v.signed_in ? "added · signed in" : v.signing_in ? "added · signing in…" : "added"}</Typography>))}
-      {/* ...and Taskuary's own sign-in, which every agent reaches the server by: the key never enters their wall (remotemcp.held_state) */}
-      {st?.held && !st?.demo && <Typography variant="body2" sx={{ color: INK }}>Your agents, through Taskuary: {st.held.signed_in ? "signed in"
-        : st.held.signing_in ? "signing in…" : st.token ? "needs your token on this card" : "not signed in"}</Typography>}
-      {skill && <Typography variant="body2" sx={{ color: INK }}>Skill <a href={skill.repo} target="_blank" rel="noreferrer">{skill.name}</a>: {skill.here ? "installed" : "not installed"}</Typography>}
-      {(st?.missing || []).map((m) => <Typography key={m} variant="body2" sx={{ color: DIM }}>Still needs {m}.</Typography>)}
-      {st?.token && !clis.some(([, v]) => v.added) && <TextField size="small" type="password" label="Personal token" value={tok} sx={{ bgcolor: "var(--tq-panel, #fff)", minWidth: 320, mt: 1 }}
-        onChange={(e) => setTok(e.target.value)} onBlur={saveTok} helperText="Kept as this card's secret: your agents reach the server with it through Taskuary, and Add writes it into your own Claude Code" />}
-      {!!st?.sign_in?.length && <Typography variant="body2" sx={{ color: DIM, mt: 1, maxWidth: 720 }}>
-        Your own terminal keeps a sign-in of its own: press Sign in, or {st.sign_in.join("; or ")}.</Typography>}
-      <Box sx={{ display: "flex", gap: 1, alignItems: "center", mt: 1.5 }}>
-        <Button variant="outlined" disabled={busy || !st || st.ready} onClick={add} startIcon={busy ? <CircularProgress size={12} /> : null}>
-          {st?.ready ? "Added" : skill && !st?.url ? "Install" : "Add"}</Button>
-        {/* SIGN IN, ONE PRESS (the owner, 2026-11-08): the agent CLI's own `mcp login` opens the vendor's sign-in in the browser */}
-        {sign && !st?.token && (st?.demo ? <Typography variant="body2" sx={{ color: DIM }}>This is the demo - nothing signs in here.</Typography>
-          : <Button variant="outlined" data-tq-video-sign-in={sign} disabled={busy || sign !== "out"} onClick={signIn}
-            startIcon={sign === "signing" ? <CircularProgress size={12} /> : null}>{SIGN_LABEL[sign]}</Button>)}
-      </Box>
-      {(said || []).map((l) => <Typography key={l} variant="caption" sx={{ color: DIM, display: "block", mt: .5 }}>{l}</Typography>)}
-      <CardSkills type={conn.Type} />
+      <Typography variant="body2" sx={{ color: DIM, mb: 1.5, maxWidth: 720 }}>{card.desc}</Typography>
+      <UnderTabs tabs={["Setup", "Guide"]} value={tab} onChange={setTab} />
+      {tab === "Guide" ? <Box sx={{ maxWidth: 720 }}>
+        <Steps steps={toolGuide(card)} conn={conn} />
+        {card.mcp?.docs && <Typography variant="body2" sx={{ mt: 2 }}><a href={card.mcp.docs} target="_blank" rel="noreferrer">{card.title} documentation</a></Typography>}
+        {card.mcp && <Typography variant="caption" sx={{ overflowWrap: "anywhere" }}>MCP server <code>{card.mcp.url}</code></Typography>}
+      </Box> : <Box sx={{ maxWidth: 580, mt: 2 }}>
+        {st?.demo ? <Alert severity="info">Connections are disabled in the demo.</Alert>
+          : !st ? error ? <Button onClick={() => { setError(""); look(); }}>{btnLabel("try_again")}</Button> : <CircularProgress size={18} />
+          : <>
+            <Typography variant="body2" sx={{ mb: 1.5 }}>{local
+              ? `${card.title} supports direct access in Claude Code and Codex. Taskuary agents cannot use these terminal sign-ins.`
+              : !st.url ? "Install the skill for Claude Code on this computer."
+              : st.token ? "Connect saves your token in Taskuary and configures Claude Code if installed."
+              : "Connect sets up Taskuary and the terminals listed below. Each app may open a separate approval page in your browser."}</Typography>
+            {!local && st.held && status("Taskuary agents", held && !conn.Active ? { disabled: true } : st.held)}
+            {terminals.map(([key, v]) => status(key === "claude" ? "Claude Code" : "Codex", v))}
+            {skill && <Typography variant="body2" sx={{ my: 1 }}><a href={skill.repo} target="_blank" rel="noreferrer">{skill.name}</a> {skill.here ? "installed" : "requires installation"}</Typography>}
+            {local && !terminals.length && <Alert severity="info">Install Claude Code or Codex, then reopen this card.</Alert>}
+            {(st.missing || []).filter(m => !/Claude Code.*computer|your token on this card/.test(m)).map(m =>
+              <Typography key={m} variant="body2" sx={{ mt: 1 }}>Still needs {m}.</Typography>)}
+            {st.token && !held && <TextField fullWidth size="small" type="password" label="Personal token" value={tok}
+              onChange={e => setTok(e.target.value)} sx={{ mt: 2 }} helperText="See Guide for where to get your token." />}
+            {!done && <Button variant="contained" sx={{ mt: 2 }} disabled={busy || signing || (local && !terminals.length) || (st.token && !held && !tok.trim())}
+              onClick={connect} startIcon={busy || signing ? <CircularProgress size={14} /> : null}>{press}</Button>}
+          </>}
+        {error && <Alert severity="warning" sx={{ mt: 1.5 }}>{error}</Alert>}
+      </Box>}
+      {!local && <CardSkills type={conn.Type} />}
       <RemoveConnection conn={conn} reload={reload} onBack={onBack} />
     </Box>
   );

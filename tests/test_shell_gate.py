@@ -1910,6 +1910,39 @@ def test_announced_run_that_disappears_settles_as_unknown(tmp_path, chained, ann
         assert not s.decide_review(second, 'approved', None, 'owner')
 
 
+@pytest.mark.parametrize('during_attach', [False, True])
+@pytest.mark.parametrize('rc, stopped, output, proceed', [
+    (1, False, '', False), (0, True, '', False), (None, False, '', False),
+    (0, False, 'fatal: missing sheet', False), (0, False, '', True)])
+def test_fast_exit_before_steps_attach(tmp_path, monkeypatch, during_attach, rc, stopped, output, proceed):
+    s = MemoryStore()
+    f = Factory(s)
+    tid = f.task(title='Prepare two sheets')
+    ids = [f.review(tid, kind='action', draft=json.dumps({'action': 'shell_act', 'command': cmd}))
+           for cmd in ('sheet one', 'sheet two')]
+    monkeypatch.setattr(sg.serve, '_dir', lambda: tmp_path)
+    log = tmp_path / 'synthetic.txt'
+    log.write_text(output)
+    if rc is not None:
+        (tmp_path / 'sheet.exit').write_text(str(rc))
+    sg.serve._save({'run': 'sheet', 'done': True, 'stopped': stopped, 'log': str(log)})
+    seen = []
+    def decide(store, row, verb, actor):
+        seen.append(row['ReviewId'])
+        assert store.decide_review(row['ReviewId'], 'approved', None, actor)
+        return {'ok': True, 'result': {'run': 'sheet', 'execution': 'running'} if len(seen) == 1 else {}}
+    end = sg.serve.state('sheet')
+    with mock.patch.object(sg.serve, 'state', side_effect=([{'running': True}, end] if during_attach else [end])):
+        result = sg.approve_steps(s, ids, decide)
+    assert seen == (ids if proceed else ids[:1])
+    assert result['ok'] == proceed
+    assert [step['review'] for step in result['done']] == (ids if proceed else [])
+    from taskuary import card
+    assert card.pending(s, tid, 'held') is None
+    assert s.get_review(ids[1])['Status'] == ('approved' if proceed else 'superseded')
+    assert not sg.approve_steps(s, ids, verdicts.decide)['ok']
+
+
 @pytest.mark.parametrize('status, already_stopped', [('open', True), ('done', True), ('dropped', True),
                                                      ('done', False), ('dropped', False)])
 @pytest.mark.parametrize('heard', [False, True])

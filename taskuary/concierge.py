@@ -935,6 +935,9 @@ def cannot(item: dict | None, verb: str, store=None) -> str:
     # ...and a message that is ALREADY a task is not made one again: "Make a task" sat on TQ-0748's own card, on the
     # desktop and in the phone's poll (the owner, 2026-09-25: "why am i getting make this a task?? it already is")
     if verb == 'mine' and item.get('tid') and not _agent_holds(store, item):
+        if store is not None and item.get('kind') == 'fyi' and item.get('mid'):
+            from .ingest import kept_closed
+            if kept_closed(store, store.get_message(item['mid']) or {}): return ''
         return f"{what} is already a task on your list."
     # ...and nor is any other put-down: a closed task's only way on is Reopen task (2026-10-26)
     if verb in ('close', 'close_note', 'remove') and item.get('closed'): return f"{what} is already closed - the work on it is finished."
@@ -1110,7 +1113,7 @@ def chips_for(store, item: dict | None, first: str = None) -> list:
         # issue) is one too: the same button, in its Approve state (buttons.json)
         elif v == 'approve' and item.get('kind') == 'action': out.append(buttons.chip(v, 'action'))
         # on a task an agent holds, "mine" TAKES it - it is a task already (the owner, 2026-09-25); the name stays one name
-        elif v == 'mine' and item.get('tid') and item.get('kind') != 'idea': out.append(buttons.chip(v) | {'hint': "Takes the work back - it stays on your list."})
+        elif v == 'mine' and item.get('tid') and item.get('kind') not in ('idea', 'fyi'): out.append(buttons.chip(v) | {'hint': "Takes the work back - it stays on your list."})
         # ...and a dashboard is paused as a dashboard: its button read "Pause this report" (the walk, 2026-11-15)
         elif v == 'report_off' and item.get('dashboard'): out.append(buttons.chip(v, 'dashboard'))
         # ...and Reply on an FYI with no task is HIS box (open_reply's `own`), never the agent's - its hover says so

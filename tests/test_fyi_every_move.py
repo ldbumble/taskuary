@@ -38,6 +38,46 @@ def test_every_kind_of_fyi_goes_under_tasks(s):
         assert (row['tid'], row['lane'], s.get_task(tid)['Status'], s.get_task(tid)['Assignee']) == (tid, 'yours', 'open', 'owner'), row
 
 
+def test_second_press_finishes_while_first_still_has_the_closed_link(s):
+    old, mid = _late(s)
+    first = server.operations.verdict_of_message
+    completed = []
+
+    def overlap(store, message):
+        with mock.patch.object(server.operations, 'verdict_of_message', first):
+            completed.append(server.mine_message(mid)['taskId'])
+        return first(store, message)
+
+    with mock.patch.object(server.operations, 'verdict_of_message', overlap):
+        tid = server.mine_message(mid)['taskId']
+    assert completed == [tid] and tid != old
+    assert s.get_message(mid)['TaskId'] == tid
+    assert [i['tid'] for i in _rail(s, mid)] == [tid]
+
+
+def test_failed_fyi_link_leaves_no_stray_task_on_retry(s):
+    old, mid = _late(s)
+    before = {t['TaskId'] for t in s.list_tasks()}
+    with mock.patch.object(s, 'arrive', side_effect=RuntimeError('link failed')), pytest.raises(RuntimeError, match='link failed'):
+        server.mine_message(mid)
+    assert s.get_message(mid)['TaskId'] == old
+    assert {t['TaskId'] for t in s.list_tasks()} == before
+    tid = c.post(f'/api/messages/{mid}/mine', headers=OWNER, json={}).json()['taskId']
+    assert {t['TaskId'] for t in s.list_tasks()} - before == {tid}
+    assert [i['tid'] for i in _rail(s, mid)] == [tid]
+
+
+def test_closed_fyi_can_be_made_a_task_through_the_rail(s):
+    old, mid = _late(s)
+    row, = _rail(s, mid)
+    assert row['kind'] == 'fyi'
+    tid = _make(row['key'])
+    assert tid != old and s.get_task(old)['Status'] == 'done'
+    assert s.get_message(mid)['TaskId'] == tid
+    assert [(i['tid'], i['lane']) for i in _rail(s, mid)] == [(tid, 'yours')]
+    assert c.post(f'/api/messages/{mid}/mine', headers=OWNER, json={}).json()['taskId'] == tid
+
+
 def test_one_kept_on_a_closed_task_becomes_a_task_of_its_own(s):
     old, mid = _late(s)
     tid = c.post(f'/api/messages/{mid}/mine', headers=OWNER, json={}).json()['taskId']

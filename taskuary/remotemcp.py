@@ -32,8 +32,16 @@ def add_argv(cli: str, exe: str, name: str, url: str, header: str = '') -> list:
     if cli == 'codex': return [exe, 'mcp', 'add', name, '--url', url]
     return [exe, 'mcp', 'add', '--transport', 'http', '--scope', 'user', name, url] + (['--header', header] if header else [])
 def clis_for(t: str) -> tuple: return ('claude',) if t in HEADERS else tuple(CLIS)
-def _token(store, t: str) -> str:
-    c = store.get_connector_by_type(t, with_secret=True) if store and t in HEADERS else None
+def _card(store, t, cid=None):
+    if not store: return None
+    if cid is None: return store.get_connector_by_type(t, with_secret=True)
+    row = store.get_connector(cid, with_secret=True)
+    if not row or row['Type'] != t: raise ValueError('The connection changed. Reopen its card.')
+    return row
+
+
+def _token(store, t: str, cid=None) -> str:
+    c = _card(store, t, cid) if t in HEADERS else None
     return (c or {}).get('Secret') or ''
 def login_argv(cli: str, exe: str, name: str) -> list: return [exe, 'mcp', 'login', name]
 def registered(name: str) -> dict:
@@ -123,22 +131,24 @@ def signing_in(cli: str, name: str) -> bool:
     p.kill(); return False                                       # the browser page was left: the next press starts it again
 
 
-def held_state(store, t: str) -> dict:
+def held_state(store, t: str, cid=None) -> dict:
     "Taskuary's own sign-in to the server, which every agent reaches it by - as the card draws it beside the CLIs' (videoSignIn.signState)."
     from . import oauth
-    c = store.get_connector_by_type(t, with_secret=True) if store else None
+    c = _card(store, t, cid)
     sp = oauth.spec(t) or {}
     signed = bool((oauth.bundle(c) if sp else {'access_token': (c or {}).get('Secret')}).get('access_token'))
     pending = bool(c) and any(f['cid'] == c['ConnectorId'] and time.time() - f['at'] < LOGIN_WAIT for f in list(oauth._FLOWS.values()))
     return {'here': True, 'added': True, 'signed_in': signed, 'signing_in': pending and not signed}
 
 
-def sign_in_held(store, t: str, server: dict, opener=None) -> str:
+def sign_in_held(store, t: str, server: dict, opener=None, cid=None) -> str:
     "Taskuary's own sign-in to the server opened in his browser (oauth.start: the vendor's page, its answer back to this computer) -> the line said."
     import webbrowser
     from . import oauth
-    c = store.get_connector_by_type(t)
-    if t in HEADERS or not c or held_state(store, t)['signed_in'] or held_state(store, t)['signing_in']: return ''
+    c = _card(store, t, cid)
+    if t in HEADERS or not c or connectorcatalog.by_type(t)['mcp'].get('terminal_only'): return ''
+    held = held_state(store, t, cid)
+    if held['signed_in'] or held['signing_in']: return ''
     try: url = oauth.start(store, c['ConnectorId'], server or {})
     except Exception as e: return f'Your agents (through Taskuary): sign-in did not start ({str(e)[:200]})'
     __import__('threading').Thread(target=opener or webbrowser.open, args=(url,), daemon=True).start()
@@ -151,7 +161,7 @@ def _run(argv, cwd=None, timeout=900) -> tuple:
     return int(r.returncode or 0), ((r.stdout or '') + (r.stderr or '')).strip()
 
 
-def state(store, t: str) -> dict:
+def state(store, t: str, cid=None) -> dict:
     "What the card shows: per CLI whether it is here, has the server, and is signed in to it - and what is still missing."
     from . import demo
     if t not in MCPS: raise ValueError(f'{t} has no remote MCP server')
@@ -163,46 +173,51 @@ def state(store, t: str) -> dict:
     out['clis'] = {c: {'here': bool(_which(c)), 'added': on[c], 'signed_in': on[c] if tok else signed_in(c, t) if on[c] else False,
                        'signing_in': False if tok else signing_in(c, t)} for c in clis_for(t)}      # a token is its own sign-in
     out['sign_in'] = [SIGN_IN[c].format(n=t) for c, v in out['clis'].items() if v['added'] and not v['signed_in']]
-    out['held'] = held_state(store, t)
+    out['held'] = held_state(store, t, cid)
+    if connectorcatalog.by_type(t)['mcp'].get('terminal_only') and not out['held']['signed_in']:
+        out['terminal_only'] = True
+        del out['held']
     if tok: out['token'] = True
     if not any(v['here'] for v in out['clis'].values()): out['missing'].append('Claude Code on this computer' if tok else 'Claude Code or Codex on this computer')
-    if tok and not on['claude'] and not _token(store, t): out['missing'].append('your token on this card')
+    if tok and not _token(store, t, cid): out['missing'].append('your token on this card')
+    if out.get('held', {}).get('signed_in') and not any(v['here'] for v in out['clis'].values()):
+        out['missing'] = []
     out['ready'] = not out['missing'] and all(v['added'] for v in out['clis'].values() if v['here'])
     return out
 
 
-def register(store, t: str, actor: str = 'owner', run=None) -> list:
+def register(store, t: str, actor: str = 'owner', run=None, cid=None) -> list:
     "Add the server to each CLI here that lacks it, and keep it for the send filter once one has it. One line said per CLI."
     from . import sendfilter
-    run, said, st, tok = run or _run, [], state(store, t), _token(store, t)
+    run, said, st, tok = run or _run, [], state(store, t, cid), _token(store, t, cid)
     if t in HEADERS and not tok: return ['Paste your token on the card first - the server reads it on every call']
     for c, v in st['clis'].items():
         if not v['here'] or v['added']: continue
         rc, out = run(add_argv(c, _which(c), t, MCPS[t][1], HEADERS[t].format(token=tok) if tok else ''), None, 120)
         out = out.replace(tok, '…') if tok else out             # the CLI echoes the header it was given: the token is never said back
         said.append(f"{CLIS[c]}: {'added' if rc == 0 else f'did not add it ({out[-200:]})'}")
-    if any(v['added'] for v in state(store, t)['clis'].values()):
+    if any(v['added'] for v in state(store, t, cid)['clis'].values()):
         sendfilter.correct(store, t, '*', 'keep', actor)       # its tools cannot be listed without the vendor's sign-in: the owner's Add keeps it
     return said
 
 
-def finish(store, t: str, st: dict, said: list, actor: str, event: str) -> dict:
+def finish(store, t: str, st: dict, said: list, actor: str, event: str, cid=None) -> dict:
     "The card turns on once everything answered; the press is audited; the card gets state() with `said`."
-    if st.get('ready') and (c := store.get_connector_by_type(t)) and not c.get('Active'):
+    if st.get('ready') and (c := _card(store, t, cid)) and not c.get('Active'):
         store.save_connector({'ConnectorId': c['ConnectorId'], 'Active': 1}, actor)
     store.audit('connector', 0, event, actor, detail={'type': t, 'said': said})
     return {**st, 'said': said}
 
 
-def add(store, t: str, actor: str = 'owner', runner=None) -> dict:
+def add(store, t: str, actor: str = 'owner', runner=None, cid=None) -> dict:
     "The card's Add press - the owner's only (guard.DENIED)."
     from . import demo
     if demo.enabled(): raise RuntimeError('This is the demo - nothing is installed here.')
-    said = register(store, t, actor, runner)
-    return finish(store, t, state(store, t), said, actor, 'mcp_tool_added')
+    said = register(store, t, actor, runner, cid)
+    return finish(store, t, state(store, t, cid), said, actor, 'mcp_tool_added', cid)
 
 
-def sign_in(store, t: str, actor: str = 'owner', start=None, server=None, opener=None) -> dict:
+def sign_in(store, t: str, actor: str = 'owner', start=None, server=None, opener=None, cid=None) -> dict:
     """The card's Sign in press - the owner's only (guard.DENIED): Taskuary's own sign-in to the server, which every agent reaches it by
     (sign_in_held), and each CLI here that has the server and is not signed in to it runs its own `mcp login` - each opens the vendor's sign-in
     in the browser. Returns state() with `said`; the card asks again until it says signed in."""
@@ -211,24 +226,30 @@ def sign_in(store, t: str, actor: str = 'owner', start=None, server=None, opener
     if t not in MCPS or t in HEADERS: raise RuntimeError(f'{t} has no sign-in of its own' if t not in MCPS else 'This card signs in with the token pasted on it')
     start = start or (lambda argv: spawn.popen(argv, stdin=spawn.subprocess.DEVNULL, stdout=spawn.subprocess.DEVNULL, outlive=True,
                                                stderr=spawn.subprocess.DEVNULL))
-    said = [s] if (s := sign_in_held(store, t, server, opener)) else []
-    clis = state(store, t)['clis']
+    said = [s] if (s := sign_in_held(store, t, server, opener, cid)) else []
+    clis = state(store, t, cid)['clis']
     for c, v in clis.items():
-        if not v['added'] or v['signed_in'] or v['signing_in']: continue
+        if not v['here'] or not v['added'] or v['signed_in'] or v['signing_in']: continue
         try: LOGINS[(c, t)] = (start(login_argv(c, _which(c), t)), time.time()); said.append(f'{CLIS[c]}: sign-in opened in your browser')
         except OSError as e: said.append(f'{CLIS[c]}: sign-in did not start ({e})')
     if not said: said.append('Add it first - there is nothing to sign in to yet' if not any(v['added'] for v in clis.values()) else
-                             'The sign-in is open in your browser' if any(v['signing_in'] for v in [*clis.values(), held_state(store, t)]) else 'Already signed in')
+                             'The sign-in is open in your browser' if any(v['signing_in'] for v in [*clis.values(), held_state(store, t, cid)]) else 'Already signed in')
     store.audit('connector', 0, 'mcp_tool_sign_in', actor, detail={'type': t, 'said': said})
-    return {**state(store, t), 'said': said}
+    return {**road(t).state(store, t, cid=cid), 'said': said}
 
 
-def test(store, t: str, st: dict | None = None) -> str:
+def test(store, t: str, st: dict | None = None, cid=None) -> str:
     "The card's Test: what is in place, or what is still missing (raised, so the card shows it as a failure)."
-    st = st or state(store, t)
+    st = st or state(store, t, cid)
+    if st.get('terminal_only'):
+        raise RuntimeError(f"{st['title']} supports terminal access only. Check Claude Code or Codex on Setup.")
+    if st.get('held'):
+        if not st['held']['signed_in']:
+            raise RuntimeError(f"{st['title']} is not connected to Taskuary. Choose Connect on Setup.")
+        return f"{st['title']} has a saved sign-in for Taskuary agents."
     if st['missing']: raise RuntimeError('still needs ' + '; '.join(st['missing']))
     have = [CLIS[c] for c, v in st['clis'].items() if v['added']] + ([st['skill']['name']] if st['skill'] and st['skill']['here'] else [])
-    if not have: raise RuntimeError(f"{st['title']} is not added yet - press Add on its card")
+    if not have: raise RuntimeError(f"{st['title']} is not installed yet. Choose Install on Setup.")
     return f"{st['title']} is ready in {', '.join(have)}" + (f" - to sign in, {' or '.join(st['sign_in'])}" if st['sign_in'] else '')
 
 

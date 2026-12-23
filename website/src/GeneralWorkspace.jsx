@@ -240,7 +240,7 @@ export const pressLine = (words, stamp) => [String(words || "").trim().replace(/
 const StepCtx = React.createContext({ skip: new Set(), turn: null });
 const StepFiles = ({ p }) => {
   const { skip, turn } = React.useContext(StepCtx), at = useTurnOutputs(turn), files = (p.files || []).filter((f) => !skip.has(f.name));
-  const own = files.filter((f) => f.kind === "output").map((f) => at?.listed?.find((r) => r.path === f.path) || f), pages = files.filter((f) => f.kind !== "output" && f.kind !== "folder");
+  const own = files.filter((f) => f.kind === "output").map((f) => at?.listed?.find((r) => r.path === f.path && !r.light) || f), pages = files.filter((f) => f.kind !== "output" && f.kind !== "folder");
   const folders = files.filter((f) => f.kind === "folder");
   return <>{!!own.length && <TurnFiles files={own} />}{!!pages.length && <PublishedPages pages={pages} open />}{folders.map((f) => <FolderFiles key={f.id} folder={f} />)}</>;
 };

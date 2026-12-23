@@ -495,7 +495,9 @@ def readdress(store, rv: dict, to: list, actor: str = 'owner') -> dict:
     except ValueError: d = {}
     d['to'] = to; d.pop('needs', None)
     # ...and an address the owner typed is no guess: only those still on it stay marked
-    if d.get('guessed'): d['guessed'] = [a for a in d['guessed'] if a in to + [str(c).lower() for c in d.get('cc') or []]]
+    if d.get('guessed'):
+        recipients = {str(a).lower() for field in ('to', 'cc', 'bcc') for a in d.get(field) or []}
+        d['guessed'] = [a for a in d['guessed'] if a.lower() in recipients]
     if not store.set_review_deliver(rv['ReviewId'], json.dumps(d)): raise ValueError('that email is already being sent')
     if GUESSED in str(rv.get('Reason') or '') or NEEDS in str(rv.get('Reason') or ''): store.update_review_reason(rv['ReviewId'], with_guess(rv['Reason'], d.get('guessed')))
     tid, sid = rv.get('TaskId'), d.get('slot') or of_review(rv)

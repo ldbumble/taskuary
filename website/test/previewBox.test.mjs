@@ -55,7 +55,7 @@ const roomOf = (e) => e.matches(".tq-published-media") ? `media:${e.getAttribute
   : e.matches("[data-tq-natural]") ? `own:${e.getAttribute("data-tq-box") || css(e.querySelector("img"), "aspect-ratio")}` : "fixed";
 
 // ── the files, as the server reads them: short and long ──
-const ROW = 27.8, LINE = 17, TAB = 27.8;                     // a table's row, a page of words' line, a workbook's row of tabs (publishedPages.css)
+const ROW = 31.9, LINE = 17, TAB = 31.9;                     // a table's row, a page of words' line, a workbook's row of tabs (publishedPages.css)
 const SIZES = { short: 4, long: 240 };
 const cells = (n) => Array.from({ length: n }, (_, i) => (i ? [`Vendor ${i}`, String(i * 10)] : ["Vendor", "Amount"]));
 const KINDS = (k) => k.PREVIEWED.flatMap((e) => {

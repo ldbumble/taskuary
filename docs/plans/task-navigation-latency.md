@@ -51,6 +51,8 @@ A separate task open at 10:02:47 took 6.4 s, 80% of it in `reads_as_text`.
 
 ### 0. Establish a baseline before changing behaviour
 
+**Built 2026-12-23.** `/api/walk/*` and `/open` lines carry their parts (`slowwhere.part`), and the page tells its last move's press-to-readable time with the next one (`moveTiming.js`).
+
 Use the existing press ID to correlate browser and server events. Capture a baseline on the same tasks used for verification. Include moves under five seconds, failed requests and rapid repeats. Do not log message text, filenames or file contents.
 
 - In the browser, record the press, predicted and actual destination, queue wait, request and response, first frame with the correct title and readable conversation, and time to usable actions. A highlight, spinner or previous task does not count.
@@ -65,6 +67,10 @@ Use the existing press ID to correlate browser and server events. Capture a base
 Record each request's thread CPU time beside its elapsed time. Elapsed time well above CPU time, with no lock or worker wait recorded, points to contention with other work in the process.
 
 ### 1A. List output files without opening their contents
+
+**Built 2026-12-23.** Listing the eight largest folders: 200-751 file opens and 1.9-5.4 s from a cold disk before (51-369 ms once cached), no opens and
+9-407 ms after. Files the chat draws are still read for their shape, lines and words. The first cold open of a task, before the change, was 0.3-6.0 s on a frozen
+copy; a cold run of the same opens after it has not been measured. What remains with the disk warm (about 0.1-0.7 s) is mostly database reads.
 
 [`_listing`](../../taskuary/outputs.py#L498) builds a full [`row`](../../taskuary/outputs.py#L319) for each file encountered. That can open the file to sniff text, count lines, read words and measure media. In eight large folders the walk alone took 1–8 ms for 200–424 rows. Those measurements cover the current partial walk only.
 

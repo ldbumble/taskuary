@@ -502,11 +502,13 @@ def read(store, tid: int, level: str = None, ending: bool = False, also=None, ca
     """`name`: the chat's name as the caller read it before this read (stamp) - the same name read before is the same chat, built then.
     `over`: nothing works - a turn the log still holds at work is drawn over (_serve)."""
     import pickle
+    from . import slowwhere
     k = (id(store), int(tid), level or '', bool(ending), bool(over))
     if name and not catch and (hit := _BUILT.get(k)) and hit[0] == name and hit[2]() is store:
+        slowwhere.note('transcript as built', 'kept')
         with store.pinned_read(): side = also() if also else None
         return {**pickle.loads(hit[1]), **({'also': side} if also else {})}
-    got = _read(store, tid, level, ending, also, catch, over)
+    with slowwhere.part('chat built'): got = _read(store, tid, level, ending, also, catch, over)
     if name and not catch:
         if len(_BUILT) >= BUILT_KEEP and k not in _BUILT: _BUILT.pop(next(iter(_BUILT)))
         _BUILT[k] = (name, pickle.dumps({x: y for x, y in got.items() if x != 'also'}, protocol=5), weakref.ref(store))
@@ -2026,12 +2028,18 @@ def owed(store, tid: int, timeout: float = 3.) -> None:
     k = (id(store), int(tid))
     if threading.current_thread() is _SOON_T[0]: return
     with _SOON_LOCK: job = None if k in _FILING else _SOON.pop(k, None)
+    from . import slowwhere
     if job:
-        try: _job(store, int(tid), job[2])
+        slowwhere.note('pass', 'here')
+        try:
+            with slowwhere.part('its pass'): _job(store, int(tid), job[2])
         except BaseException:          # ...A PASS THAT RAISED IS STILL OWED (gap-review-2: popped, it was lost with its exception): back on the queue, for the next read or the worker
             with _SOON_LOCK: _SOON[k] = (job[0], job[1], max(int(job[2]), int(_SOON[k][2]) if k in _SOON else 0))
             raise
-    with _SOON_RUN: _SOON_RUN.wait_for(lambda: k not in _SOON_LEFT, timeout)
+    with _SOON_RUN:
+        if timeout and k in _SOON_LEFT:
+            with slowwhere.part('waited for the worker'): came = _SOON_RUN.wait_for(lambda: k not in _SOON_LEFT, timeout)
+            slowwhere.note('worker', 'came' if came else 'gave up')
 def let_go(store, timeout: float = 10.) -> None:
     """Before `store` closes: what the worker was told of it is dropped, and a job at work on it is waited for - nothing reads it after."""
     with _SOON_LOCK:

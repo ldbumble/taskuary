@@ -10,7 +10,7 @@ from . import vault
 from .inboxes import TYPES as INBOXES, NAMES as INBOX_NAMES     # the helpdesks and newer trackers: seeded and triggering like the rest
 from .apireads import types as _read_types                     # a vendor's REST API read (apireads.json): each row a card
 from .connectorcatalog import map_secrets, secret_keys         # the config fields a card declares secret: sealed like the Secret column
-from . import shipped
+from . import shipped, slowwhere
 from .kinds import SHOWN, is_owner, shown as shown_agent   # the name a chip says for whoever works a task: Taskuary, never the profile
 
 # WHO HELD THE STORE, AND FOR HOW LONG (2026-10-23): three freezes in a day left a log where unrelated requests all finished in
@@ -2667,6 +2667,8 @@ class SQLiteStore:
         "The writer's own count of what it wrote to `tables` (_Writer._wrote: every statement, whatever road ran it) - a look, no query."
         return self.cx.read_gen(tables) if hasattr(self.cx, 'read_gen') else self.cx.total_changes
     def _read(self, q, p=()):
+        with slowwhere.part('reads'): return self._read_now(q, p)
+    def _read_now(self, q, p=()):
         if (pin := getattr(_PINNED, 'at', None)) and pin[0] is self and q.lstrip()[:6].upper() == 'SELECT' and not self.lock._is_owned():
             return [dict(r) for r in pin[1].execute(q, p).fetchall()]
         if q.lstrip()[:6].upper() == 'SELECT' and self._off_writer():

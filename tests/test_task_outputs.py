@@ -39,6 +39,36 @@ class TaskOutputsTests(unittest.TestCase):
         p = mock.patch.object(server, 'store', self.store); p.start(); self.addCleanup(p.stop)
         self.client = TestClient(server.app)
 
+    def show(self, *names):
+        "The agent's `show` of files of its own folder, as its chat keeps the step (agenttools.show_files)."
+        import json
+        from taskuary import chatlog
+        from taskuary.agenttools import FILES_MARK
+        rows = [outputs.row(self.tid, self.dir / n, n) for n in names]
+        t = chatlog.put(self.store, self.tid, 'turn', f't:{names}', {}, state='done')
+        chatlog.put(self.store, self.tid, 'step', f's:{names}', {'k': 'tool', 'name': 'show', 'status': 'completed', 'output': f'Shown. {FILES_MARK}{json.dumps(rows)}'}, parent=t)
+
+    def test_a_task_s_chat_opens_only_the_files_it_draws(self):
+        """The owner's live log, 2026-12-23: a Next took 17.6 s, four fifths of it opening every file of the task's folder to see how each would
+        preview. The list is names and stats; a file the chat draws - its turn's own older copy too - still carries its shape, lines and words."""
+        import struct
+        from taskuary import outputs as o
+        png = b'\x89PNG\r\n\x1a\n' + struct.pack('>I', 13) + b'IHDR' + struct.pack('>II', 640, 480) + b'\x08\x02\0\0\0' + b'\0' * 4
+        for i in range(30): (self.dir / f'part{i}.sql').write_text('select 1', encoding='utf-8')
+        (self.dir / 'chart.png').write_bytes(png); (self.dir / 'check.sql').write_text('select 2', encoding='utf-8'); (self.dir / 'post.txt').write_text('Two loaves.', encoding='utf-8')
+        (self.dir / 'rates.csv').write_text('a,b\n1,2\n', encoding='utf-8')
+        cid = self.store.add_comment(self.tid, 'assistant', 'agent', 'Here they are.'); o.keep_turn(self.store, self.tid, cid, 0)
+        self.show('chart.png', 'check.sql', 'post.txt', 'rates.csv')
+        (self.dir / 'rates.csv').write_text('a,b\n1,2\n3,4\n', encoding='utf-8')
+        drawn, real = [], o.row
+        with mock.patch.object(o, 'row', lambda *a: drawn.append(a[2]) or real(*a)): got = self.client.get(f'/api/tasks/{self.tid}/assistant').json()
+        self.assertEqual(set(drawn), {'chart.png', 'check.sql', 'post.txt', 'rates.csv'})
+        rows = {r['name']: r for r in got['outputs']}
+        self.assertEqual((rows['chart.png']['dims'], rows['check.sql']['text'], rows['post.txt']['text'], rows['rates.csv']['lines']), ([640, 480], 'select 2', 'Two loaves.', 3))
+        self.assertEqual([r['lines'] for r in got['turnOutputs'] if r['name'] == 'rates.csv'], [2])
+        self.assertTrue(rows['part0.sql']['light'] and 'light' not in rows['chart.png'])
+        self.assertEqual((rows['part0.sql']['size'], rows['part0.sql']['url']), (8, f'/api/task-outputs/{self.tid}/part0.sql'))
+
     def test_a_picture_carries_its_own_shape_so_the_page_reserves_it(self):
         """The design round, 2026-11-18: every picture in a turn was squeezed into one fixed height - a square drawn half the chat's width.
         The page draws it at its own shape, its room reserved before it loads: its pixels, read off the file's header."""
@@ -246,6 +276,7 @@ class TaskOutputsTests(unittest.TestCase):
         (self.dir / 'chart.png').write_bytes(png); (self.dir / 'post.txt').write_text('Meet our new rye loaf.', encoding='utf-8')
         src = config.home() / 'scratch' / 'photo.png'; src.write_bytes(png)
         session_artifacts.shown(self.store, self.tid, src, 'agent')
+        self.show('chart.png', 'post.txt')
         roots = (str(self.dir), str(session_artifacts.root()))
         first = self.client.get(f'/api/tasks/{self.tid}/open').json()
         self.assertEqual({r['name']: r.get('dims') for r in first['task']['artifacts']}, {'photo.png': [640, 480]})
@@ -267,7 +298,7 @@ class TaskOutputsTests(unittest.TestCase):
         """His profile, 2026-12-09: every poll of a task's chat walked its folder twice, drew every file's row again (four stats each), and read
         its turns' records three times. A poll walks the folder once and reads the turns once; a file's row is drawn once per file as it stands."""
         cid = self.store.add_comment(self.tid, 'assistant', 'agent', 'Here is the comparison.')
-        outputs.keep_turn(self.store, self.tid, cid, 0)
+        outputs.keep_turn(self.store, self.tid, cid, 0); self.show('notes.md')
         self.client.get(f'/api/tasks/{self.tid}/assistant').raise_for_status()
         drawn, walked, turns = [], [], []
         real_row, real_scandir, real_read = outputs.row, os.scandir, type(self.store)._read
@@ -353,9 +384,10 @@ class OneOfEachTests(unittest.TestCase):
         (d / 'clear_columns.sql').write_text('BEGIN;\nUPDATE facilities SET fax = NULL WHERE id IN (14, 22, 31);\nCOMMIT;\n', encoding='utf-8')
         made = outputs.deliverables(outputs.listing(t))
         self.assertEqual([r['name'] for r in made], ['clear_columns.sql'])
-        self.assertEqual(made[0]['preview'], 'text')                    # ...by its bytes: no list of extensions says what can be read
+        row = lambda n: outputs.row(t, d / n, n)
+        self.assertEqual(row('clear_columns.sql')['preview'], 'text')   # ...by its bytes: no list of extensions says what can be read
         (d / 'blob.bin').write_bytes(bytes([0, 1, 2, 255]) * 40)
-        self.assertIsNone(next(r for r in outputs.listing(t) if r['name'] == 'blob.bin')['preview'])
+        self.assertIsNone(row('blob.bin')['preview'])
         # ...and beside a workbook it is still in the list: nothing an agent made is hidden for its kind
         (d / 'rates.xlsx').write_bytes(b'x')
         self.assertEqual(sorted(r['name'] for r in outputs.deliverables(outputs.listing(t))), ['blob.bin', 'clear_columns.sql', 'rates.xlsx'])

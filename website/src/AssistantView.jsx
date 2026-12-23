@@ -105,6 +105,7 @@ import { summarize } from "./walkSummary.js";
 import { refreshToday, useCalendarToday } from "./calendarToday.js";
 import { onFirstRun, readFirstRun } from "./firstRunState.js";
 import FeedView from "./FeedView.jsx";
+import { takeMove, watchMove } from "./moveTiming.js";
 import { MORE_PX, SECTION_WORDS, backAt, dueWord, holdsNew, levelOf, linkLets, madeRow, moveGoes, moveQueue, nextBack, placed, pressOnto, pulledRow, readRow, rowOfTask, showsTask, withWalk } from "./funnelPile.js";
 import { dropHeld, keepHeld, movedEntry } from "./movedFyi.js";
 import { isImportant, urgentMark } from "./priority.js";
@@ -1530,7 +1531,7 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
     const walkRoute = { next: body.key ? "open" : "next", back: "back", start: "start", leave: "leave", section: "open" }[body.mode];
     // ...the LIGHT answer (the owner, 2026-11-06: Next turns blue as soon as the move saves): the move and the walk's word, never the rail
     // rebuilt for it - that rail is read behind the answer (landed), and the press after it is free at once
-    if (walkRoute) return (await api.post(`/api/walk/${walkRoute}`, { key: body.key || null, from_key: body.from_key || null, press: body.press || null,
+    if (walkRoute) return (await api.post(`/api/walk/${walkRoute}`, { key: body.key || null, from_key: body.from_key || null, press: body.press || null, ...(body.was ? { was: body.was } : {}),
       read: body.read || [], fyi: fyiWant.current, since: rails.current.since(), light: true, ...(body.have ? { have: body.have } : {}), ...(body.level ? { level: body.level } : {}), ...(body.how ? { how: body.how, note: body.note || null, until: body.until || null, pressed: body.pressed || null } : {}),
       ...(body.away ? { away: true } : {}), ...(walkRoute === "open" && body.key && body.back ? { back: true } : {}) })).data;
     const stop = new AbortController(); stopRef.current = stop;
@@ -2130,6 +2131,7 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
   // THE ANSWER, DRAWN (railwalk, 2026-10-30): every walk move comes back as one Answer - the row, its words and chips, the rail as the
   // move left it - and this is the one place it is drawn. ONE COPY PER ITEM (2026-10-19 UI walk): an item opened again - from search, the
   // Board, the rail - moves its line to the end (placeLine), never a second
+  const queuedAt = useRef(0);      // when the press now taking its turn was made (moveTiming)
   const walkQ = useRef(null); walkQ.current ||= moveQueue();   // the presses waiting behind the walk move that is out (surface)
   const walkOut = useRef(false), walkTurn = useRef(false);     // a walk move is out; the queued press whose turn has come
   // ...a holding move is over: the press that waited behind it goes now, in the order pressed - the flight its own from here - else the walk rests
@@ -2214,9 +2216,10 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
       beside = goes === "beside";
     if (!goes || goes === "same") return BUSY;
     if (!key) walkHow.current = how;                 // ...the step out, or the last one queued behind it: the same one pressed again is it
+    const pressed = mine ? queuedAt.current : performance.now();
     if (goes === "queued") { const epoch0 = chatEpoch.current;
       return walkQ.current.wait(() => { if (epoch0 !== chatEpoch.current) { walkEnd(); return BUSY; }
-        walkTurn.current = true;
+        walkTurn.current = true; queuedAt.current = pressed;
         // ...one a swap of the chat turned away at its turn ends the flight it was handed, so nothing stays greyed behind it
         return Promise.resolve(surfaceRef.current?.(key, asUser, leaving, blind, how, left, extra)).then((r) => { if (r === BUSY) walkEnd(); return r; }); }); }
     const drawn0 = (rowsDrawn.current += 1);
@@ -2303,17 +2306,19 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
     if (reads) setLeaving((l) => [...l.filter((x) => x.key !== putDown), { tid: null, key: putDown, keys: goneKeys, at: null,
       coming: onIt && walkNow.below?.startsWith("fyis:") ? walkNow.below : null }]);
     const epoch = chatEpoch.current;
-    let failed = null, data = null;
+    let failed = null, data = null, timed = null;
     try {
-      const press = `p${Date.now()}${Math.random().toString(36).slice(2, 7)}`;
+      const press = `p${Date.now()}${Math.random().toString(36).slice(2, 7)}`, was = takeMove();
+      timed = watchMove({ press, how: key ? "open" : how, pressed, ahead: drew?.tid || null });
       // ...and the task the move puts on the table is on screen: the touch that keeps its agent's CLI open rides the move (server _walk_answer),
       // so the view drawn at this press posts none beside it (taskDetail.touched)
       // ...AND ITS OPEN IS READ AT THE PRESS, BESIDE THE MOVE - never inside it (the owner, 2026-12-14: "next is still not instant why?" - "and
       // back"): the one read ahead is drawn (warmTasks), else it is asked now; the move answers the move alone (server _walk_answer)
       if (drew?.tid) touchTask(drew.tid);
-      data = await turn({ mode: key ? "next" : how, key: key || (how === "leave" ? fromKey : null), from_key: fromKey, press, ...(left || {}),
+      data = await turn({ mode: key ? "next" : how, key: key || (how === "leave" ? fromKey : null), from_key: fromKey, press, was, ...(left || {}),
         ...(pageReads.length ? { read: pageReads } : {}), ...(away ? { away: true } : {}),
         ...(drew?.tid && heldName(drew.tid) ? { have: { [drew.tid]: heldName(drew.tid) } } : {}) });
+      timed.answered(data.item?.tid);
       if (epoch !== chatEpoch.current) throw new Error("A new chat started.");
       // Back at the top moves nothing: what is on the table stays - and a row Back drew at its press comes down
       if (how === "back" && !data.item && data.top) { undraw(); if (data.pile) holdPile(data.pile); }
@@ -2332,7 +2337,7 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
       // at the press stayed hidden from the rail, its canvas drawn over nothing - the two say the same thing or the owner is lost
       if (how === "leave" && data?.kept) { leftKey.current = null; dropLeaving(fromKey); }
     } catch (e) {
-      failed = e;
+      failed = e; timed?.failed();
       if (optimisticId) setMsgs((m) => m.filter((message) => message.id !== optimisticId));
       if (putDown) { setFoldedKey((k) => (k === putDown ? null : k)); leftKey.current = null; dropLeaving(putDown); }
       if (worn) wear(false);

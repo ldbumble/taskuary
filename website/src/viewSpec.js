@@ -421,7 +421,9 @@ export function filesOf(e, result) {
   const files = all.filter((r) => (ARTIFACT.test(String(r.url || "")) || own(r)) && text(r.name))
     .map((r) => ({ id: r.id, name: text(r.name), ...(text(r.title) ? { title: text(r.title) } : {}), path: own(r) ? text(r.path) : `shown:${r.id}`, kind: own(r) ? "output" : r.kind === "claude_artifact" ? r.kind : "shown",
       content_type: String(r.content_type || ""), size: Number(r.size) || 0, url: r.url, ...(own(r) && r.preview ? { preview: String(r.preview) } : {}),
-      ...(/^https:\/\//.test(String(r.external_url || "")) ? { external_url: r.external_url, version: String(r.version || "") } : {}), ...(Array.isArray(r.dims) ? { dims: r.dims } : {}) }));
+      ...(/^https:\/\//.test(String(r.external_url || "")) ? { external_url: r.external_url, version: String(r.version || "") } : {}), ...(Array.isArray(r.dims) ? { dims: r.dims } : {}),
+      // ...its lines and a short one's words: its room from its first frame, before the task's own list knows it is drawn (StepFiles)
+      ...(own(r) && Number(r.lines) > 0 ? { lines: Number(r.lines) } : {}), ...(own(r) && typeof r.text === "string" ? { text: r.text } : {}) }));
   return files.length || folders.length ? { type: "files", files: [...files, ...folders] } : null;
 }
 export function viewOf(e, result) {

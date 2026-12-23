@@ -399,14 +399,15 @@ def mark(store, key, how: str) -> dict:
     how = {'confirm': 'keep', 'adopt': 'keep'}.get(how, how)
     if how not in ('keep', 'wrong', 'forget', 'ended'): raise ValueError(f'say keep, wrong, forget or ended - not {how!r}')
     if str(key) == 'signature': return _forget_signature(store, how)
-    r = get(store, key)
-    if not r: raise LookupError(GONE)
-    if r['Kind'] == SAID and how in ('keep', 'wrong'):
-        if how == 'keep': return {'ok': True, 'key': r['key'], 'how': how, 'text': r['Text'], 'already': True}
-        raise ValueError(YOURS)
-    if how == 'keep': store._exec('UPDATE memory_line SET Confirmed=?, UpdatedAt=? WHERE Id=?', (OWNER_KEPT, _now(), r['Id']))
-    else:
-        _down(store, r['Id'], {'wrong': 'wrong', 'forget': 'forgotten', 'ended': 'closed'}[how])
+    with store.lock:
+        r = get(store, key)
+        if not r or r['Status'] != LIVE: raise LookupError(GONE)
+        if r['Kind'] == SAID and how in ('keep', 'wrong'):
+            if how == 'keep': return {'ok': True, 'key': r['key'], 'how': how, 'text': r['Text'], 'already': True}
+            raise ValueError(YOURS)
+        if how == 'keep': store._exec('UPDATE memory_line SET Confirmed=?, UpdatedAt=? WHERE Id=?', (OWNER_KEPT, _now(), r['Id']))
+        else:
+            _down(store, r['Id'], {'wrong': 'wrong', 'forget': 'forgotten', 'ended': 'closed'}[how])
     render(store)
     return {'ok': True, 'key': r['key'], 'how': how, 'text': r['Text']}
 

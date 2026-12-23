@@ -207,6 +207,9 @@ def test_a_press_for_mail_like_this_from_now_on_is_his_confirmation_and_a_wrong_
     s._exec('INSERT INTO correction (MessageId) VALUES (12)')
     memory.mark(s, line['key'], 'wrong')
     assert 'sign-off sheets' not in memory.whole(s, 'triage') and s._rows('SELECT 1 FROM correction WHERE MessageId=12'), 'the line goes, his press stands'
+    for stale in ('forget', 'ended', 'keep', 'wrong'):
+        try: memory.mark(s, line['key'], stale); assert False, 'an older page cannot change a retired line'
+        except LookupError as e: assert str(e) == memory.GONE
     assert memory.infer(s, 'Their weekly sign-off sheets are not yours to act on', 'sign-off sheets', ['msg13']) == {}, 'never written back'
     try: memory.mark(s, memory.remember(s, 'I sign off sheets myself', 'my sheets')['key'], 'wrong'); assert False
     except ValueError as e: assert 'yours' in str(e), 'his own line is not something learned wrong'

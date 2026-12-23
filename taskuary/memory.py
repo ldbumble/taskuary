@@ -268,14 +268,21 @@ def distinct(store, evs, but=()) -> list:
     return out
 
 
+def _sender(scope, key):
+    return str(key or '').strip().lower() if scope == 'sender' else ''
+
+
 def _apart(r, scope, key) -> bool:
-    "Whether a line and what is being learned are two different senders' own: the subject they share (sign-off sheets) makes them no one line."
-    return r['Scope'] == scope == 'sender' and str(r['ScopeKey'] or '').lower() != str(key or '').lower()
+    "A general lesson and a sender's own rule cannot share evidence, even when their subjects match."
+    return _sender(r['Scope'], r['ScopeKey']) != _sender(scope, key)
 
 
 def rejected(store, scope: str = 'global', key: str = '') -> list:
     "The learned lines he marked Wrong that bear on this sender or topic, oldest first - none that was only ever about another sender."
-    return [r for r in rows(store, INFERRED, live=False) if r['Status'] == 'wrong' and not _apart(r, scope, key)]
+    q, args = "SELECT * FROM memory_line WHERE Kind=? AND Status='wrong'", [INFERRED]
+    if until := getattr(store, 'memory_until', None): q += ' AND At<?'; args.append(until)
+    return [_row(r) for r in store._rows(q + ' ORDER BY UpdatedAt, Id', tuple(args))
+            if scope != 'sender' or r['Scope'] != 'sender' or not _apart(r, scope, key)]
 
 
 # ── what was inferred ────────────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -290,9 +297,12 @@ def infer(store, text: str, subject: str, ev=(), people=(), scope: str = 'global
     if not t or not sk or len(t.split()) > MAX_WORDS: return {}
     # Read live candidates first. A Wrong between reads must still veto a fresh copy.
     have = [r for r in rows(store, INFERRED) if not _apart(r, scope, key)]
-    if any(subject_of(r['Subject']) == sk or _same(r['Text'], t) for r in rejected(store, scope, key)): return {}
+    about = {str(p).strip().lower() for p in people or ()} | names(t)
+    for r in rejected(store, scope, key):
+        if r['Scope'] == 'sender' and scope != 'sender' and about and _sender(r['Scope'], r['ScopeKey']) not in about: continue
+        if subject_of(r['Subject']) == sk or _same(r['Text'], t): return {}
     if any(r['Kind'] == SAID and subject_of(r['Subject']) == sk for r in rows(store, SAID)): return {}
-    ppl = set(people or ()) | names(t) | ({key.lower()} if scope == 'sender' and key else set())
+    ppl = about | ({_sender(scope, key)} if scope == 'sender' and key else set())
     hit = next((r for r in have if subject_of(r['Subject']) == sk), None) or next((r for r in have if _same(r['Text'], t)
                and not (pressed(r) or source.startswith('verdict:')) and (r['Scope'], r['ScopeKey'] or '') == (scope or 'global', key or '')), None)
     if hit:
@@ -920,7 +930,8 @@ def his_presses(store) -> int:
         gone, aud, n = _gone_by_itself(store), _audit_presses(store), 0
         for h in gone:
             subj = _key(h['text']) + (f" · {h['key']}" if h['key'] else '')
-            if len(h['text'].split()) > MAX_WORDS or any(_same(r['Text'], h['text']) or subject_of(r['Subject']) == subject_of(subj) for r in every()): continue
+            if len(h['text'].split()) > MAX_WORDS or any(not _apart(r, h['scope'], h['key']) and
+                    (_same(r['Text'], h['text']) or subject_of(r['Subject']) == subject_of(subj)) for r in every()): continue
             rid = _add(store, INFERRED, h['text'], subj, names(h['text']) | ({h['key']} if h['scope'] == 'sender' else set()), h['scope'], h['key'],
                        h['ev'], False, h['source'])
             _down(store, rid, 'dropped')            # ...as the app left it: the pass below is the one road back
@@ -928,13 +939,14 @@ def his_presses(store) -> int:
         for r in every():
             if not pressed(r): continue
             topic = r['Scope'] == 'subject' and r['ScopeKey']
-            groups.setdefault((r['Source'], subject_of(r['ScopeKey'])) if topic else ('', subject_of(r['Subject'])), []).append(r)
+            groups.setdefault((r['Source'], subject_of(r['ScopeKey'])) if topic else (_sender(r['Scope'], r['ScopeKey']), subject_of(r['Subject'])), []).append(r)
         for rs in groups.values():
             if any(r['Status'] == 'wrong' for r in rs) or any(subject_of(r['Subject']) in said for r in rs): continue
             up = [r for r in rs if r['Status'] in (LIVE, 'dropped')]
             if not up: continue
             keep = next((r for r in reversed(up) if r['Status'] == LIVE), up[-1])
-            ev = [e for r in up for e in r['ev']] + [e for h in gone if any(_same(r['Text'], h['text']) for r in up) for e in h['ev']]
+            ev = [e for r in up for e in r['ev']] + [e for h in gone if not _apart(keep, h['scope'], h['key'])
+                                                    and any(_same(r['Text'], h['text']) for r in up) for e in h['ev']]
             if keep['Source'] in NOT_MINE and keep['Scope'] != 'global': ev += aud.get((keep['Scope'], subject_of(keep['ScopeKey'])), [])
             ev = list(dict.fromkeys(ev))
             cnt = max(keep['N'], len(ev))

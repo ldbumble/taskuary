@@ -202,7 +202,7 @@ def learn_from(store, event: str, ev: str = '', llm=None):
     try:
         n = _tick(store)                                      # ...always: learning has no off switch (the owner, 2026-10-27)
         if (llm := _llm(store, llm)) is None: return
-        have = '\n'.join(f"- [{r['Subject']}] {r['Text']}" for r in memory.rows(store, memory.INFERRED)[-40:])
+        have = '\n'.join(f"[{r['Subject']}] {memory.said_line(r)}" for r in memory.rows(store, memory.INFERRED)[-40:])
         a = _answer(llm(LESSON_SYSTEM, f'(today: {_today()})\n\nLINES LEARNED SO FAR:\n{have or "(none)"}{_rejected(store)}\n\nTHE CORRECTION:\n{str(event)[:2000]}', max_tokens=300))
         if str(a.get('against') or '').strip(): memory.weaken(store, str(a['against']), ev)
         if (line := _worth(a)):
@@ -288,7 +288,7 @@ def reflect(store, llm=None) -> bool:
 def _asked(store, batch) -> str:
     from . import episodes
     said = '\n'.join(f"- {r['Text']}" for r in memory.rows(store, memory.SAID))[:4000]
-    have = '\n'.join(f"- [{r['Subject']}] {r['Text']}" for r in memory.rows(store, memory.INFERRED))[:6000]
+    have = '\n'.join(f"[{r['Subject']}] {memory.said_line(r)}" for r in memory.rows(store, memory.INFERRED))[:6000]
     return (f'(today: {_today()})\n\nWHAT THE OWNER SAID:\n{said or "(nothing)"}\n\nLEARNED SO FAR:\n{have or "(nothing)"}{_rejected(store)}\n\n'
             f'EPISODES:\n{episodes.text_of(batch)}')
 

@@ -264,6 +264,25 @@ def test_two_senders_on_one_subject_are_two_lines_kept_rejected_weakened_and_und
     assert not press(s, 'msg5', RAY, 'You leave his sheets to the front desk') and not memory.infer(s, rays, 'sheets', ['msg6']), 'his stays rejected'
 
 
+def test_repair_and_reflection_do_not_pool_two_senders_on_one_subject():
+    s = _store()
+    for i, who in enumerate((RAY, GAIL), 1):
+        learning.teach(s, 'not_ours', f'msg{i}', 'From: them', 'sender', who, llm=teacher('Weekly copies go elsewhere', 'copies'))
+    memory.his_presses(s)
+    def evidence(): return {r['ScopeKey']: r['ev'] for r in memory.rows(s) if r['Scope'] == 'sender'}
+    assert evidence() == {RAY: ['msg1'], GAIL: ['msg2']}
+    seen = []
+    learning.learn_from(s, 'A correction', 'msg8', llm=teacher('', seen=seen))
+    for prompt in (seen[0], learning._asked(s, [])):
+        assert RAY in prompt and GAIL in prompt
+    memory.infer(s, 'Copies need checking', 'copies', ['msg3', 'msg4', 'msg5'], people=[GAIL], source='reflect')
+    assert evidence()[RAY] == ['msg1']
+    assert memory.infer(s, 'Keep copies for review', 'copies', ['msg6'], source='learn')['Scope'] == 'global'
+    assert evidence()[RAY] == ['msg1']
+    memory.mark(s, next(r['key'] for r in memory.rows(s) if r['ScopeKey'] == RAY), 'wrong')
+    assert memory.infer(s, 'Copies need checking', 'copies', ['msg7'], people=[GAIL], source='reflect')
+
+
 def test_a_rejected_line_comes_back_by_no_full_stop_and_every_learner_is_shown_it():
     s = _store(); line = 'You check figures live'
     memory.mark(s, memory.infer(s, line, 'checks', ['msg1'])['key'], 'wrong')

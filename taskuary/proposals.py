@@ -1121,6 +1121,12 @@ def greyed_by_input(rv: dict | None) -> bool:
     return bool(rv) and rv.get('Status') == 'superseded' and rv.get('DecideNote') == SET_ASIDE
 
 
+def greyed_by_line(store, rv: dict | None) -> bool:
+    "...by his typed line, whose words are told as his (_set_aside's record) - never by a message."
+    r = greyed_by_input(rv) and store._one("SELECT Detail FROM audit WHERE EntityType='task' AND EntityId=? AND Action='cards_passed' ORDER BY Id DESC LIMIT 1", (rv['TaskId'],))
+    return bool(r) and rv['ReviewId'] in (json.loads(r['Detail'] or '{}').get('line') or ())
+
+
 def finished_without(store, tid: int, card: int = None) -> list:
     """A STEP HELD IN A TURN THAT THEN FINISHED THE JOB IS NOT LEFT LIT UNDER ITS ANSWER (the owner, 2026-11-16: a research turn's PDF read-back
     was held, it finished the report another way, and the Approve stood live under the complete answer). With no `card`, the steps
@@ -1159,7 +1165,8 @@ def set_aside_drafts(store, tid: int, before: float = 0., mails=(), said=None) -
     his = said and {'at': said[0], 'words': said[1], **({'CommentId': said[2]} if len(said) > 2 and said[2] else {})}
     line = {r: (x, (before, None, his)) for r, (x, _) in (_older(store, tid, [(his['at'] if his else before, None, his)]) if before else {}).items() if r not in mail}
     out = _set_aside(store, tid, {**mail, **line})
-    if before and landing.pass_over(store, int(tid), before, his): out.append(LAND)
+    theirs = max(((at, m) for at, m in mails or () if at and not m.get('Own')), key=lambda x: x[0], default=None)
+    if before and landing.pass_over(store, int(tid), before, his) or theirs and landing.pass_over(store, int(tid), theirs[0], m=theirs[1]): out.append(LAND)
     return out
 
 
@@ -1190,18 +1197,24 @@ def _set_aside(store, tid: int, picked: dict) -> list:
 
 
 def bears(store, r: dict, m: dict | None, reach=None) -> bool:
-    """DOES AN INPUT MOVE THE CHAT PAST CARD `r` - THE ONE RULE, every road (the owner, 2026-12-06: "WHILE CARD AWAITS APPROVAL THE AGENT SHOULD
-    WAIT AND NOTHING SHOULD HAPPEN. NOTHING SHOULD BE WRITTEN ABOVE OR BELOW.. EVER"): only his own acts do. His line on the task (`m` None)
-    bears on every card - his answer to the agent's own question too (the owner, 2026-11-30: "never have action card open after we moved
-    on..") - and what still applies is a new card of its agent's. His own mail is his answer: it bears on a card to someone it went to, or on
-    one written on its own thread. Anybody else's message never does (the owner, 2026-12-03): it waits by the box while the card waits, the
-    card goes on his press as shown, and its agent hears it once the card is settled (ingest.asked, verdicts.told). The chat's log
-    reads the same rule off its rows (chatlog.HIS). Structure, never meaning. `reach`: the card's (reached)."""
+    """DOES AN INPUT MOVE THE CHAT PAST CARD `r` - THE ONE RULE, every road. His line on the task (`m` None) bears on every card - his answer
+    to the agent's own question too (the owner, 2026-11-30: "never have action card open after we moved on..") - and what still applies is a
+    new card of its agent's. A message somebody else wrote on the task does as his line does (the owner, 2026-12-23: "it should just bring in
+    the new inputs as is" ... "why is it different than manual prompt input"), but for a card in his hands (his_now): that one is his until he
+    settles it, and the message waits by the box. His own mail is his answer: it bears on a card to someone it went to, or on one written on
+    its own thread. Structure, never meaning. `reach`: the card's (reached)."""
     if m is None: return _action(r) != ASKS           # ...a questions card he answers is answered by his line (by_line)
-    if not m.get('Own'): return False
+    if not m.get('Own'): return not his_now(store, r)
     to, conv = reach or reached(store, r)
     from .context import _recipients
     return bool({a.lower() for a in _recipients(m)} & to) or bool(m.get('ConversationId')) and m['ConversationId'] == conv
+def his_now(store, r: dict) -> bool:
+    """Is card `r` in his hands - words, a field or a file he put on it, a step on a page he is taking, or his press at work or not yet known to have
+    gone (greyed, it would read "Not sent" over what may have been): nobody else's message takes it from him."""
+    from . import cardrow, verdicts
+    from .wrapup import his_hand
+    return _action(r) == 'page_step' or r.get('DeliveryClaim') is not None or r.get('DeliveryState') in ('sending', 'unknown') or verdicts.pressing(r['ReviewId']) \
+        or bool(r.get('Batch')) and r['Batch'] in cardrow.running(store, r['TaskId']) or his_hand(store, r)
 def reached(store, r: dict) -> tuple:
     "(the addresses card `r` goes to, the thread of the message it answers) - what a message bears on it by (bears), read once a card."
     from .continuity import addressees, answers
@@ -1252,7 +1265,7 @@ def _older(store, tid: int, inputs) -> dict:
     if not inputs: return {}
     from .verdicts import pressing
     rows = [r for r in store._rows("SELECT * FROM review WHERE TaskId=? AND Status='pending' AND DeliveryClaim IS NULL", (int(tid),)) if not pressing(r['ReviewId'])]
-    from . import cardrow
+    from . import cardrow, events
     words, at_work = (lambda r: bool(str(r.get('DraftText') or '').strip())), None
     # ...A REPLY'S WORDS BY WHEN THEY WERE WRITTEN (DraftAt), not when its card was raised: one owed is raised empty as its mail lands and the
     # agent writes it later - a line between the two is one it saw (CI, 2026-11-15). ORDERED BY THE CHAT'S OWN SEQUENCE where there is one
@@ -1267,7 +1280,9 @@ def _older(store, tid: int, inputs) -> dict:
     def by(r, t):
         reach = None
         for at, m, c in inputs:          # ...the newest first: the input that set it aside is the last that came
-            if not (r['After'] < cid if (cid := (c or {}).get('CommentId')) and r.get('After') is not None else t < at): continue
+            # ...somebody else's by when it was put on the task (events.came_after): a mail polled after the card went up was sent before it
+            if not (m['MessageId'] in events.came_after(store, tid, [r['ReviewId']]) if m is not None and not m.get('Own') else
+                    r['After'] < cid if (cid := (c or {}).get('CommentId')) and r.get('After') is not None else t < at): continue
             if m is not None and reach is None: reach = reached(store, r)
             if bears(store, r, m, reach): return at, m, c
     return {r['ReviewId']: (r, i) for r in rows if card(r) and (t := ep(r.get('DraftAt') or r['CreatedAt'])) is not None and (i := by(r, t))}

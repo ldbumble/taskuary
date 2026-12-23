@@ -909,27 +909,26 @@ class TheChatMovedOn(unittest.TestCase):
         self.s._exec("UPDATE review SET CreatedAt='2026-11-16 09:00:00' WHERE ReviewId=?", (rid,))
         return rid
 
-    def test_a_mail_greys_only_the_cards_it_bears_on(self):
-        """THE OWNER, 2026-11-23, narrowing the rule above: a chat line from one colleague greyed another's ready reply card, and its agent
-        redrafted it for nothing. AND 2026-12-03: what comes in while a card waits is by the box and the card goes on his press as shown -
-        nobody else's message greys a card, the one it answers neither (greyed, it could not be pressed and nothing ever heard her)."""
+    def test_a_message_its_agent_hears_greys_what_waited_but_a_card_he_is_editing(self):
+        """The owner, 2026-12-23: a message on the task moves the chat on as his line does - as its agent hears it, never before (greyed unheard, it
+        could not be pressed and nothing ever heard her) - but for a card he has put his hand to."""
         from taskuary import conversation
         rid, act = self.reply_to_gail(), self.closeout()
         paula = self.s.add_message({'TaskId': self.tid, 'ExternalId': 'p-1', 'ConversationId': 'chat-paula', 'Channel': 'teams', 'Subject': '',
                                     'FromName': 'Paula Vance', 'FromEmail': 'paula@northwind.example', 'BodyText': 'Can you add me to the rollout?', 'Status': 'routed'})
-        self.assertEqual(proposals.written_past(self.s, self.tid), set(), "Paula's line bears on neither Gail's reply nor the close-out")
+        self.assertEqual(proposals.written_past(self.s, self.tid), set(), "nobody has heard Paula's line yet")
+        self.s.hold_review_edit(rid, {'text': 'Hi Gail - Thursday, as planned.'})
         conversation.hear(self.s, self.tid, turn=True)                                             # ...its agent hears Paula's line
-        self.assertEqual([self.s.get_review(x)['Status'] for x in (rid, act)], ['pending', 'pending'], 'nothing set aside: nothing to redraft')
+        self.assertEqual([self.s.get_review(x)['Status'] for x in (rid, act)], ['pending', 'superseded'], 'his edited reply stands')
         self.assertTrue(conversation.heard(self.s, self.tid, 'mail', [paula]))
         self.s.add_message({'TaskId': self.tid, 'ExternalId': 'g-1', 'ConversationId': 'th-gail', 'Channel': 'email', 'Subject': 'RE: Deploy',
                             'FromName': 'Gail Moreno', 'FromEmail': 'gail@northwind.example', 'BodyText': 'Hold it until Friday.', 'Status': 'routed'})
-        self.assertEqual(proposals.written_past(self.s, self.tid), set(), "Gail wrote again on her thread: nothing moves past while it waits (2026-12-06)")
+        self.assertEqual(proposals.written_past(self.s, self.tid), set(), "Gail wrote again on her thread: unheard, it moves nothing")
         general.wait_line(self.s, self.tid, 'hold everything', line_id='l-hold')                    # ...his own line redirects the whole task
-        self.assertTrue(all(proposals.passed(self.s.get_review(x)) for x in (rid, act)), 'both set aside in his line\'s own write')
+        self.assertTrue(all(proposals.passed(self.s.get_review(x)) for x in (rid, act)), 'his own line passes his edited card too')
 
-    def test_the_senders_newer_mail_waits_by_the_box_while_her_reply_waits_for_his_press(self):
-        """Walk 42 set a reply aside under the sender's newer mail; the owner, 2026-12-06: "WHILE CARD AWAITS APPROVAL THE AGENT SHOULD WAIT AND
-        NOTHING SHOULD HAPPEN". Only his own acts move the chat past a card: the reply stays his to press, his edit on it, and her mail waits by
+    def test_the_senders_newer_mail_waits_by_the_box_while_he_edits_her_reply(self):
+        """A card he has started editing is his until he settles it (the owner, 2026-12-23): the reply stays his to press, his edit on it, and her mail waits by
         the box - no agent is handed it until the card is settled."""
         from taskuary import ingest
         rid = self.reply_to_gail()

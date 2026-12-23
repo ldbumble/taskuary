@@ -18,6 +18,7 @@ def w(tmp_path):
     world.close()
 
 
+def edits(rid, text): assert c.post(f"/api/reviews/{rid}/held", headers=OWNER, json={"edit": {"text": text}}).json()["ok"]
 def said(w) -> str:
     "The agent's words the chat draws: each turn's words as they streamed, and what its answer said beyond them (its `tail`)."
     cardqueue._SEEN.clear()
@@ -47,10 +48,9 @@ def test_words_written_while_a_card_waits_are_kept_and_drawn_under_it_once_it_is
     assert got.count(WORDS) >= 1, 'drawn once the card is settled'
 
 
-def test_a_mail_that_comes_in_while_a_card_waits_waits_by_the_box_and_is_heard_once_after_his_press(w):
-    """WHILE A CARD WAITS NOTHING HAPPENS (the owner, 2026-12-06: "NOTHING SHOULD BE WRITTEN ABOVE OR BELOW.. EVER"; locked rule 3). The shape of
-    cards-stay A8: a post waits for his press, and the sender of the thread writes again by the real arrival road. Her mail moves nothing past
-    the card - only his own acts do - so the card stays lit and pressable, nothing is drawn under it, her mail waits by the box and nobody is
+def test_a_mail_that_comes_in_while_he_edits_a_card_waits_by_the_box_and_is_heard_once_after_his_press(w):
+    """A CARD IN HIS HANDS IS HIS UNTIL HE SETTLES IT (the owner, 2026-12-23; locked rule 3). The shape of cards-stay A8: he has started editing a post,
+    and the sender of the thread writes again by the real arrival road. Her mail does not take it from him: the card stays lit and pressable, nothing is drawn under it, her mail waits by the box and nobody is
     woken. His press runs the post; then her mail stands under the card, at the foot, and the agent is woken once and hears it."""
     from taskuary import conversation, ingest, proposals
     w.s.set_setting('owner_name', 'Alex Doyle', 'owner'); w.s.set_setting('owner_email', 'alex@northwind.example', 'owner')
@@ -60,7 +60,7 @@ def test_a_mail_that_comes_in_while_a_card_waits_waits_by_the_box_and_is_heard_o
         first = w.s.add_message({'TaskId': w.tid, 'ExternalId': 'eb-1', 'Channel': 'email', 'FromName': 'Erin Blake', 'FromEmail': 'erin@northwind.example',
                          'ToEmail': 'alex@northwind.example', 'Subject': 'The ledger portal', 'ConversationId': 'th-portal',
                          'BodyText': 'Could you announce the ledger portal? Erin', 'Status': 'routed'})
-    a = w.post(); w.says('The post is set up.')
+    a = w.post(); w.says('The post is set up.'); edits(a, 'The ledger portal is live.')
     before = rows(w.read())
     assert ('arrival', f'm:{first}') in before[:before.index(('card', a, 'pending'))], f'the thread the card was raised on stands above it: {before}'
     verdict = lambda *x, **k: json.dumps({'intent': 'task', 'kind': 'general', 'why': 'Erin follows up on the portal post.', 'new_job': None})
@@ -86,10 +86,10 @@ def test_a_mail_that_comes_in_while_a_card_waits_waits_by_the_box_and_is_heard_o
     assert ('mail', str(mid)) in {(r['Kind'], r['Ref']) for r in w.s._rows('SELECT Kind, Ref FROM heard WHERE TaskId=?', (w.tid,))}, 'the agent heard it'
 
 
-def test_her_newer_mail_on_a_reply_that_waits_hands_nobody_the_redraft_until_his_press_then_wakes_once(w):
-    """THE STALE-DRAFT ROAD WAITS FOR THE CARD TOO (locked rule 3: "nothing wakes it while a card waits"; the owner, 2026-12-06: while a card awaits
-    approval the agent waits and nothing happens). A reply to Erin waits with its words for his Send, and she writes again on the thread: the draft
-    is behind her line, but its agent is handed nothing to rewrite while the card waits - her mail waits by the box. His press settles the card,
+@pytest.mark.parametrize('his', [True, False])
+def test_her_newer_mail_on_a_reply_that_waits_goes_to_the_agent_unless_he_is_editing_it(w, his):
+    """THE STALE-DRAFT ROAD, THE SAME RULE (locked rule 3; the owner, 2026-12-23). A reply to Erin waits with its words for his Send, and she writes
+    again on the thread: its agent is handed her mail at once. With his own words in it, it stays his (`his`): her mail waits by the box. His press settles the card,
     and its agent is handed her line once, by the one road in (verdicts.told -> general.to_agent)."""
     from taskuary import ingest
     w.s.set_setting('owner_name', 'Alex Doyle', 'owner'); w.s.set_setting('owner_email', 'alex@northwind.example', 'owner')
@@ -100,6 +100,7 @@ def test_her_newer_mail_on_a_reply_that_waits_hands_nobody_the_redraft_until_his
                              'BodyText': 'Could you send me the vendor plans? Erin', 'Status': 'routed'})
     rid = w.s.add_review({'TaskId': w.tid, 'MessageId': first, 'Kind': 'draft', 'Status': 'pending', 'Origin': 'agent', 'Reason': 'needs a reply',
                           'DraftText': 'Hi Erin, the vendor plans are attached. Alex'})
+    if his: edits(rid, 'Hi Erin, they are attached. Alex')
     w.read()
     handed, verdict = [], lambda *x, **k: json.dumps({'intent': 'reply_only', 'why': 'Erin asks for the July file too.'})
     with w.wakes(), mock.patch.object(ingest, '_spawn', lambda f, *x, **k: f(*x, **k)), \
@@ -109,6 +110,7 @@ def test_her_newer_mail_on_a_reply_that_waits_hands_nobody_the_redraft_until_his
                                           'to': ['alex@northwind.example'], 'source_name': 'alex@northwind.example'}, llm=verdict)['message_id']
         chatlog.catch_up(w.s, w.tid)
     assert w.s.get_message(mid)['TaskId'] == w.tid, 'her mail joined the task'
+    if not his: assert handed == [w.tid], 'her mail goes to the agent at once'; return
     assert (handed, w.woken) == ([], []), f'nobody handed the redraft or woken while the card waits: {handed} {w.woken}'
     assert w.s.get_review(rid)['Status'] == 'pending', 'the card stays his to press'
     assert f'm:{mid}' in [p['id'] for p in w.read().get('pending') or []], 'her mail waits by the box'

@@ -63,11 +63,11 @@ def drafted_task(s, card=True):
 class ThreadChangeReplans(unittest.TestCase):
     def tearDown(self): turnend._BEHIND.clear()
 
-    def test_under_a_reply_that_waits_for_his_send_it_wakes_nobody_and_his_press_wakes_the_agent_once_with_it(self):
-        """The owner, 2026-12-03: what comes in while a card waits is a pending input by the box - the card stands as shown, lit - and
-        "once the card is settled it enters the transcript in its place and the agent hears it": one wake, with her words."""
+    def test_under_a_reply_he_is_editing_it_wakes_nobody_and_his_press_wakes_the_agent_once_with_it(self):
+        """A card in his hands stays his (the owner, 2026-12-23): what comes in then is a pending input by the box, and once the card is settled it
+        enters the transcript in its place and the agent hears it: one wake, with her words."""
         from taskuary import chatlog, events, proposals
-        s = store(); tid, rid = drafted_task(s)
+        s = store(); tid, rid = drafted_task(s); s.hold_review_edit(rid, {'text': 'My own words.'})
         with mock.patch.object(general, 'to_agent', return_value='told') as told:
             ingested(s, mail(**GAIL), intent='fyi', thread=ANSWERED)
             ingested(s, mail(**{**GAIL, 'external_id': 'x3', 'body': 'Thanks Gail!', 'from_name': 'Ray Colton',

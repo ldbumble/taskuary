@@ -180,7 +180,9 @@ def wait(token: str, timeout: float = None, gone=None, *, approval=None) -> tupl
                         if w['ev'].is_set(): break
                         _leave(token, w)
                         w = None
-                    if why: heard[0] = True; return DISMISSED, why
+                    if why:
+                        from .agenttools import with_news
+                        heard[0] = True; return DISMISSED, with_news(*at, why)
                     return None, ''
             heard[0] = True
             if approval is not None and w.get('review'):

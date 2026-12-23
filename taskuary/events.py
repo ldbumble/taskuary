@@ -357,9 +357,7 @@ def _state(store, r: dict) -> dict | None:
     final = went(r) if pressed else ''
     answers = proposals.answered(_pressed(r).get('result')) if r.get('Kind') == 'action' else ''     # ...a questions card's: each answer whole
     # ...one his own line set aside says no why: his line is told as its own, once (locked rule 4), never again inside the card's
-    passed = proposals.greyed_by_input(r) and store._one("SELECT Detail FROM audit WHERE EntityType='task' AND EntityId=? AND Action='cards_passed' "
-                                                         "ORDER BY Id DESC LIMIT 1", (tid,))
-    by_line = bool(passed) and rid in (json.loads(passed['Detail'] or '{}').get('line') or ())
+    by_line = proposals.greyed_by_line(store, r)
     # ...AND THE FILE IT CARRIED, BY ITS NAME IN THE TASK'S FILES (the real loop, 2026-12-13: propose made a WebM the MP4 a network takes, nobody
     # told the agent, and asked for "the mp4 in that folder" it told him none was there and searched elsewhere): what Taskuary made is said
     try: d = json.loads(r.get('DraftText') or '{}') if r.get('Kind') == 'action' else {}

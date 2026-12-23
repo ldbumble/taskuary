@@ -1072,9 +1072,10 @@ def delivered(store, tid, given: list, gone: bool = False) -> None:
         else: events.commit(store, tid, ids=ids)
 def _came_of(store, tid, rids, land, said_, gone):
     """What came of the cards `rids` once settled, told here once - or handed on (handed_on) where the call that waited is over by now. ITS
-    CARD'S OWN EVENTS (the owner's ruling, 2026-12-09), with what Taskuary said of that press and his line that moved the chat past it: a mail
-    that came while the call waited is no part of its answer - it stays untold, and reaches the agent as the event it is."""
-    from . import events, presswait
+    CARD'S OWN EVENTS (the owner's ruling, 2026-12-09), with what Taskuary said of that press and his line that moved the chat past it: a message
+    that moved the chat past it is told in it the same way (the owner, 2026-12-23); one that waited behind a card he settled stays untold, and
+    reaches the agent as the event it is."""
+    from . import events, presswait, proposals
     from .workerstate import STOP
     over = lambda: STOP.is_set() or bool(gone and gone())          # ...its turn or session over, or the app going down
     if over(): return handed_on(store, tid, rids)
@@ -1085,13 +1086,24 @@ def _came_of(store, tid, rids, land, said_, gone):
     for _ in range(int(3 / presswait.SETTLE_EVERY)):
         if {e['rid'] for e in told()} >= set(rids) and not (land and not said_()): break
         time.sleep(presswait.SETTLE_EVERY)
-    rows = sorted(told() + said_(), key=lambda e: e['id'])
+    came_in = news(store, tid) if any(proposals.greyed_by_input(store.get_review(r)) for r in rids) or land else []
+    rows = sorted(told() + said_() + came_in, key=lambda e: e['id'])
     said = events.render(rows, fresh=True).removeprefix(events.HEAD).strip()
     if over(): return handed_on(store, tid, rids)                        # ...over while its words were put together
     ids = [e['id'] for e in events.pending(store, tid) if e['kind'] == 'card' and e.get('rid') in rids or e in rows]
     if (box := GIVEN.get()) is not None: box.append(ids)         # ...told once its door hands it back (delivered)
     else: delivered(store, tid, [ids])
     return said
+def news(store, tid) -> list:
+    "The messages on task `tid` its agent was not told yet: what moved the chat past a card is told in the answer of the call held at it."
+    from . import events
+    return [e for e in events.pending(store, tid) if e['kind'] == 'message']
+def with_news(store, tid, why: str) -> str:
+    "`why` a call that waits for his Approve (presswait.wait) was let go unrun, with the messages that moved the chat past its card - told once."
+    from . import events
+    if not (rows := news(store, tid)): return why
+    delivered(store, tid, [[e['id'] for e in rows]])
+    return f"{why}\n\n{events.render(rows, fresh=True).removeprefix(events.HEAD).strip()}"
 def held(store, tid, out, raised: list, s):
     """`out` once every card the call raised (`raised`, as the store filed them - and the standing card a call made again was answered with)
     is settled - with what came of each (wait_for) - else `out`."""
@@ -1154,7 +1166,7 @@ def came(store, rids, said: str = None, base: dict = None, results: list = None)
     # ...a card he never answered is no call that went, and why it was set aside is its record's - his line itself where his line did it, from
     # the transcript (the owner, 2026-12-07: his words rode only on an event that had not come yet, and the agent said again it waited on him)
     asks = {r['ReviewId']: events._asked(store, r).get('ask') for r in rows}
-    line = his_line(store, rows[0]['TaskId']) if any(proposals.greyed_by_input(r) for r in rows) else next((a['line'] for a in asks.values() if a and a.get('line')), '')
+    line = his_line(store, rows[0]['TaskId']) if any(proposals.greyed_by_line(store, r) for r in rows) else next((a['line'] for a in asks.values() if a and a.get('line')), '')
     def one(r) -> dict:
         st, n = 'failed' if card.press_failed(r) else card.result_state(r), f"rv{r['ReviewId']}"
         what = events.stands(store, [r['ReviewId']]) or f'{n} {(card.settled_as(r) or st).replace("_", " ")}'
@@ -1167,7 +1179,7 @@ def came(store, rids, said: str = None, base: dict = None, results: list = None)
             has = carries(store, r['ReviewId']).get('card_attachments') if r.get('Kind') != 'action' else None
             return {'not_done': f'{n} waits for his press - nothing of it went' + (f", carrying {', '.join(has)}" if has else '') + (f' ({what})' if what.startswith('Card ') else ''), 'next': lists}
         if st == 'set_aside':
-            why = f'set aside by his line: "{line}"' if line and proposals.greyed_by_input(r) else proposals.passed_why(store, r) or 'set aside'
+            why = f'set aside by his line: "{line}"' if line and proposals.greyed_by_line(store, r) else proposals.passed_why(store, r) or 'set aside'
             return {'not_done': f'{n} was never answered ({why}) - nothing of it went' + (f' ({what})' if what.startswith('Card ') else ''), 'next': 'propose raises what still applies as a new card'}
         if st == 'failed':
             return {'not_done': what, 'next': _after_failure(r, n)}

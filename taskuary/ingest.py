@@ -2372,7 +2372,7 @@ def live_agent(store, tid) -> str:
 WHY = {'closed': 'the task is closed', 'off': 'passing lines to the agent is switched off', 'degraded': 'triage could not read it',
        'another': 'another agent is live on it', 'no_coding_session': 'no saved coding session to reopen',
        'asked': "its agent's question to you stands - the turn your answer starts hears it",
-       'card': "its agent's card waits for your press - it hears this once the card is settled"}
+       'card': "its agent's card waits for your press"}
 class Why(str): code = ''
 def reason(code: str, said: str = '') -> Why: w = Why(said or WHY[code]); w.code = code; return w      # `said`: words of its own (channel_hold)
 def code_of(why) -> str: return getattr(why, 'code', '')
@@ -2448,14 +2448,28 @@ def start_lifted(store, tid, msg: dict, mid, actor: str) -> bool | None:
 # to the question card", under its card): the question holds the turn, and the turn his answer starts hears what came in since. ...BY EVERY ROAD
 # a line wakes it (walk 31, J1: a reply filed onto the thread as an FYI woke it by thread_moved, and it wrote under its own question)
 def asked(store, tid) -> str:
-    "Why a line that came in wakes nobody now: its agent's question to the owner stands - '' when none does."
+    "Why nothing is started on the task now: its agent's question or card waits for the owner - '' when none does."
     from . import chatlog, taskstate
     if taskstate.standing(store, tid).get('ask'): return reason('asked')
-    # ...NOR WHILE A CARD OF ITS AGENT'S WAITS FOR HIS PRESS (locked rule 3: "nothing wakes it while a card waits"; the owner, 2026-12-03: what
-    # comes in then is a pending input by the box, as his own line is, and "once the card is settled it enters the transcript in its place
-    # and the agent hears it" - verdicts.told). A CALL HELD AT THE CARD TOO (walk 42: passed into that turn, the mail was drawn under the
-    # card that waited, and Claude CLI was woken by it): the held call's answer carries it once the card is settled (agenttools.wait_for)
     return reason('card') if chatlog.card_waits(store, tid) else ''
+
+
+def stays_his(store, tid) -> bool:
+    "Does what waits on task `tid` keep a new message by the box: a card in his hands (proposals.his_now), or a question that is no card to set aside?"
+    from . import chatlog, landing, proposals
+    if not asked(store, tid): return False
+    rs = chatlog._card_rows(store, tid)
+    return any(proposals.his_now(store, r) for r in rs) or not (rs or landing.asked(store, tid))
+def moves_past(store, tid, mid) -> bool:
+    """A MESSAGE THAT CAME IN MOVES THE CHAT ON AS HIS OWN LINE DOES (the owner, 2026-12-23): heard where it stands, the cards and the question
+    that waited are set aside (conversation.hear -> proposals.bears), and it is the answer of the call held at them: True. False where no call
+    waits, and the task's agent is still to be handed it. Never for what stays_his."""
+    from . import conversation, presswait
+    if not asked(store, tid): return False
+    held = presswait.holding(at=(store, tid))           # ...read before the message settles anything, as his line's is (general.take_line)
+    with store.one_write(): conversation.hear(store, tid, mails=[*conversation.not_given(store, tid), mid])
+    presswait.moved(store, tid)
+    return held
 
 
 # THE TURN OWED FOR WHAT CAME IN, RUN BY THE QUEUE (general.to_agent wrote its row: a chat at work, a full house, a restart in between): the
@@ -2733,17 +2747,18 @@ def _reach(store, tid, msg: dict, mid, follow: dict | None, own: bool = False, v
 # event (events.arrived) and ONE call: general.to_agent tells it, queues it on a stored row, or starts it. Triage only routes: where no agent
 # ever worked the task, new work (`task`) starts one (first_agent). The stranger hold, his switches and a line that steers an AI stay (reach_why)
 def thread_moved(store, tid, msg: dict, mid, follow: dict | None, actor: str, own: bool = False, vouched: bool = False) -> bool:
-    "True when the task's agent has the line, is owed it (queued, or under its card or question: asked), or was started on it."
+    "True when the task's agent has the line, is owed it (queued, or by the box at a card in his hands: moves_past), or was started on it."
     from . import chatlog, general
     t = store.get_task(tid) or {}
     if t.get('Status') in ('done', 'dropped'): return False
-    if not own and asked(store, tid): return bool(worked(store, tid))      # ...owed to the agent whose card or question it is; with no agent, nobody has it
+    if not own and stays_his(store, tid): return bool(worked(store, tid))          # ...owed to its agent once he settles it; with no agent, nobody has it
     if not own and (went := start_lifted(store, tid, msg, mid, actor)) is not None: return went
     # ...a start still queued opens on the task with every message on it - one the queue is running now hands it over by this road (hand_unheard)
     from . import blackboard
     if (q := store.get_dispatch(tid)) and not q.get('Turn') and tid not in blackboard._STARTING: return False
     if not worked(store, tid): return False if own else bool(first_agent(store, tid, msg, mid, follow, actor))
     if not _reach(store, tid, msg, mid, follow, own, vouched): return False
+    if not own and moves_past(store, tid, mid): return True          # ...the call held at the card has it: nobody is woken besides
     store.audit('task', tid, 'thread_moved', actor, 'agent', {'message_id': mid, 'own': own})
     chatlog.came_in(store, tid)                # ...the message stands in the chat, its turn starting under it
     # ...a chat's turn reads the events past its cursor, this message among them; a coding session is typed its words by the waiting room

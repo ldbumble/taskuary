@@ -211,7 +211,10 @@ product: fix the code, never the test.
    moves the task moves it, then sends; his no moves nothing (the owner, 2026-11-27: "yes do all 10").
 3. **Wake.** An action card the agent raised holds it at that call until he settles it - pressed, dismissed or
    passed by (the owner, 2026-12-01: "for action cards or approval cards it can hold up writing until
-   that's clear then move on"); what came of it is that call's answer, and nobody is woken. It is a
+   that's clear then move on") - by his line, or by a message somebody else writes on the task: either sets the card aside
+   for good and is that call's answer (the owner, 2026-12-23: "it should just bring in the new inputs as is" ... "why is it
+   different than manual prompt input"), but for a card he has started editing or a step on a page he is taking, which
+   stays his until he settles it, the message waiting by the box; what came of it is that call's answer, and nobody is woken. It is a
    permission prompt, the harness's own (the owner, 2026-12-09: "it should use whatever the existing harness
    uses and just add this to it. No extra machinery if it's not needed.."): a call that arrives while a card
    of its task waits - a read, a command, another card - waits at its own call until he settles that card,
@@ -248,7 +251,8 @@ product: fix the code, never the test.
    typed in his box while it waits, is that call's answer and the agent carries on in the same turn - his pick by its
    question's words, or his line as he typed it, which marks the card answered - never the card's id, its state or the
    question echoed as an answer (the owner, 2026-12-11). Where no call waits any more (a restart, the agent gone, the turn
-   ended) his answer starts the agent's next turn once, as his own line. His line that moves the chat on sets aside a card
+   ended) his answer starts the agent's next turn once, as his own line. A message somebody else writes on the task sets a
+   waiting question aside as it does a card (rule 3; the owner, 2026-12-23). His line that moves the chat on sets aside a card
    that waited for good (the owner, 2026-11-30: "never have action card open after we moved on..") - greyed where it
    stands, his edits kept, no press of it runs - and nothing brings it back; what still applies is the agent's new card. A
    restart keeps the question waiting, and his later answer still starts the turn. His answer reaches the agent once.
@@ -323,13 +327,13 @@ product: fix the code, never the test.
    it was kept was never on his screen and is never drawn - nothing comes above his newest line - and its
    agent is told it was set aside unshown (the owner, 2026-12-02: "Only one action card waits on screen."; "everything should queue"); an action card holds the agent at that
    call until he presses or dismisses it, then it goes on under it. Nothing of the agent's is drawn
-   after a card that waits; only his own line may come after it. A pressed card shows its
+   after a card that waits; only his own line, or a message that moves the chat past it (rule 3), may come after it. A pressed card shows its
    result where it stands. On a card with tabs, once his press settles the tab shown on the card - posted
    or dismissed - the card moves on to the next tab that waits; every tab stays in the row with its
    mark, a click away showing what came of it, and the last one settled stays shown (the owner,
    2026-11-29: "yes of course. How else would a bulk card work if it does not move to next tab??";
    his live app: he posted one tab of three and the others were gone, nothing below). A card the chat has
-   moved past - his line, his answer, the agent's question, the next turn - is over for good (the owner,
+   moved past - his line, a message on the task, his answer, the agent's question, the next turn - is over for good (the owner,
    2026-11-30: "it's not reposted. You can never even relight an action card once we are past it by next
    turn.." ... "Please make sure this never ever changes"): no road lights it or posts it again, and the
    store refuses the write. What still applies the agent raises itself as a new card, at the bottom ("it's

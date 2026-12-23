@@ -559,9 +559,9 @@ def asked(store, tid) -> bool:
     return bool(p) and not p.get('passed') and str((r.get('landed') or {}).get('at') or '') < str(p.get('at') or '')
 
 
-def pass_over(store, tid: int, before: float = None, said: dict = None) -> bool:
+def pass_over(store, tid: int, before: float = None, said: dict = None, m: dict = None) -> bool:
     """The landing question the agent raised, passed as the chat moves on past it (proposals.set_aside_drafts: an input at `before` - one rule
-    with every card's - his line `said`, whose why it keeps: proposals.aside). True when one was."""
+    with every card's - his line `said`, or the message `m`, whose why it keeps: proposals.aside). True when one was."""
     from .proposals import aside
     from .conversation import ep
     r = record(store, tid); p = r.get('proposal') or {}
@@ -569,7 +569,7 @@ def pass_over(store, tid: int, before: float = None, said: dict = None) -> bool:
     if before and r.get('start') and before > float(r.get('moved') or 0): r['moved'] = before; _save(store, tid, r)
     if not p or p.get('passed') or str((r.get('landed') or {}).get('at') or '') >= str(p.get('at') or ''): return False
     if before is not None and ep(p.get('at')) >= before: return False
-    r['proposal'] = {**p, 'passed': time.strftime('%Y-%m-%d %H:%M:%S'), 'why': aside(store, {'CreatedAt': p.get('at')}, before or time.time(), None, said)}
+    r['proposal'] = {**p, 'passed': time.strftime('%Y-%m-%d %H:%M:%S'), 'why': aside(store, {'CreatedAt': p.get('at')}, before or time.time(), m, said)}
     _save(store, tid, r)
     return True
 

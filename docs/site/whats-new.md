@@ -2,6 +2,14 @@
 
 What each release changed, newest first. Ask the Assistant "what changed in the last update?" and it reads this page.
 
+## 0.5.0.69 - 2026-12-22
+
+- Learning reads every act once, counts each decision once, and keeps only what is key (#290)
+- Require a written reason before keeping an inferred memory (#291)
+- Keep procedures and to-dos out of learned memory (#292)
+- A LinkedIn poll is a card, an agent can list what changed in memory, and work added mid hand-off is kept
+- A step changed after it was shown refuses the whole card, on Approve once too
+
 ## 0.5.0.68 - 2026-12-22
 
 - A start on an old version offers the update

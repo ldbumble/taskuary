@@ -2,6 +2,10 @@
 
 What each release changed, newest first. Ask the Assistant "what changed in the last update?" and it reads this page.
 
+## 0.5.0.74 - 2026-12-23
+
+- The rail always holds Back and the walk; connected tools come before a sign-in hand-off
+
 ## 0.5.0.73 - 2026-12-23
 
 - A mail the AI can never answer stops after its four tries

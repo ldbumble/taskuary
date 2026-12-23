@@ -26,7 +26,7 @@ const SAMPLE = 2;      // ...review a few: the first ones stand open in their si
 export default function BulkReview({ rows = [], run: served = null, tid, onChanged, past: given = false, step = null }) {
   useNewestViews();
   const key = rows[0]?.Batch, [pushed, setRun] = useState(null), [skip, setSkip] = useState(() => new Set()), [open, setOpen] = useState(() => new Set());
-  const [busy, setBusy] = useState(false), [err, setErr] = useState("");
+  const [busy, setBusy] = useState(false), [err, setErr] = useState(null);
   // ...HOW FAR IT IS IS PUSHED AS EACH ITEM LANDS (bulkcard._push: the count rides the wake-up): the bar draws from it - no poll, no read of its
   // own, and the rows come with the task's one read as every write to it does. The socket back (hello): only what is served is known
   const connection = useRef(0);
@@ -50,7 +50,7 @@ export default function BulkReview({ rows = [], run: served = null, tid, onChang
       ? latest : newest(latest, data));
   };
   const go = async (reusable = false) => {
-    setBusy(true); setErr("");
+    setBusy(true); setErr(null);
     // ...each row goes as he left it: what he typed into one is on the server before the run reads it (heldEdits.js)
     try { await savedBatch(waiting.map(([r]) => r.ReviewId));
       // ...and each row as this card drew it, held to it as one card's press is (bulkcard.unlike_drawn): a row changed since waits as changed
@@ -58,7 +58,11 @@ export default function BulkReview({ rows = [], run: served = null, tid, onChang
       const { data } = await api.post(`/api/reviews/batch/${key}/run`, { approve_system: reusable === true, skip: excluded,
         shown: Object.fromEntries(waiting.map(([r]) => [r.ReviewId, drawnRow(r)])) });
       acceptReply(data, startedOn); }
-    catch (e) { setErr([MOVED_ERROR, SAVE_ERROR].includes(e?.message) ? e.message : e?.response?.data?.detail || "It did not start - try again"); }
+    catch (e) {
+      // The server can publish the run before its HTTP reply reaches this card.
+      const detail = [MOVED_ERROR, SAVE_ERROR].includes(e?.message) ? e.message : e?.response?.data?.detail;
+      setErr({ id: run?.id, message: detail || "Start was not confirmed. Check the batch before trying again." });
+    }
     finally { setBusy(false); onChanged?.(); }
   };
   const [stopFailed, setStopFailed] = useState(null);
@@ -77,12 +81,13 @@ export default function BulkReview({ rows = [], run: served = null, tid, onChang
       if (lastStop.current === run.id) setStopping(null);
     }
   };
-  const alertText = live && run.state === "running" && stopFailed === run.id ? "Stop was not confirmed. The batch may continue. Try again." : err;
+  const alertText = live && run.state === "running" && stopFailed === run.id ? "Stop was not confirmed. The batch may continue. Try again."
+    : err && (err.id ?? null) === (run?.id ?? null) ? err.message : "";
   // ...HIS NO ON THE WHOLE CARD (bulkcard.dismiss): every row that waits dismissed by a single card's own Dismiss road - nothing runs or is sent
-  const dismiss = async () => { setBusy(true); setErr("");
+  const dismiss = async () => { setBusy(true); setErr(null);
     const startedOn = connection.current;
     try { const { data } = await api.post(`/api/reviews/batch/${key}/dismiss`); acceptReply(data, startedOn); }
-    catch (e) { setErr(e?.response?.data?.detail || "It was not dismissed - try again"); }
+    catch (e) { setErr({ id: run?.id, message: e?.response?.data?.detail || "It was not dismissed - try again" }); }
     finally { setBusy(false); onChanged?.(); } };
   const flip = (setter, id) => setter((s) => { const x = new Set(s); if (x.has(id)) x.delete(id); else x.add(id); return x; });
   // ...an item as the card of its own act: a list row opened to review, and a set's tab

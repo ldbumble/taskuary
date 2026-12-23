@@ -23,15 +23,14 @@ export function teamsDisplay(text) {
 }
 
 // The second line, or nothing: a gist that merely restates the line above it is not a second fact.
-// Compared on the opening words, because the two are cut to different lengths (140 and 240).
+// One can be cut shorter (140 vs 240), but different endings are different facts.
 // ...and a mail that is only a picture says so, never "[image: ...]" (mailLinks.pictureWords)
-export const gistFor = (item, n = 48) => {
+export const gistFor = (item) => {
   const gist = pictureWords(item?.summary || item?.preview).trim();
   if (!gist) return "";
   const a = norm(gist), b = norm(item?.title);
   if (!b) return gist;
-  const head = Math.min(n, a.length, b.length);
-  return a.slice(0, head) === b.slice(0, head) ? "" : gist;
+  return a.startsWith(b) || b.startsWith(a) ? "" : gist;
 };
 
 // WHAT ITS PAGE SAYS IT WAS SORTED AS (walk 12, 2026-11-23): a mail the AI could not sort rides the FYI card, and its page read "FYI",

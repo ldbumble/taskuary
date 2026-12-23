@@ -33,6 +33,14 @@ test("a gist that only restates the line above it is not shown", () => {
   assert.equal(gistFor(IDEA), "");
 });
 
+test("an FYI keeps a changed outcome after a shared opening", () => {
+  const lead = "The scheduled delivery for the next production cycle is ";
+  const title = lead + "confirmed";
+  const update = lead + "cancelled";
+  for (const field of ["summary", "preview"])
+    assert.equal(gistFor({ title, [field]: update }), update);
+});
+
 test("a real second fact still gets its line", () => {
   const mail = { title: "PTO True up", preview: "Can you send me the PTO file for the 8/31 payroll?" };
   assert.equal(gistFor(mail), "Can you send me the PTO file for the 8/31 payroll?");

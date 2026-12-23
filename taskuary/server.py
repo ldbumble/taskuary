@@ -2463,9 +2463,11 @@ def task_run_stop(task_id: int, run: str, request: Request):
     _owner_only(request, "stopping what runs is the owner's")
     st = serve.state(run)
     if not st.get('gone') and str(st.get('tid')) != str(task_id): raise HTTPException(404, 'not a run of this task')
-    stopped = serve.stop(run)
+    requested = serve.stop(run)
+    current = serve.state(run)
+    stopped = requested and current['phase'] == 'stopped'
     if stopped: store.audit('task', task_id, 'run_stopped', ACTOR, 'human', {'run': run})
-    return {**serve.state(run), 'stopped_now': stopped}
+    return {**current, 'stopped_now': stopped}
 
 @app.post('/api/tasks/{task_id}/worker/answer')
 def worker_answer(task_id: int, body: WorkerAnswerBody):

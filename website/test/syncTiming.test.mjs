@@ -2,7 +2,26 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
-import { FIRST_DAYS, backChoices, broughtLine, syncFace, syncLine, syncStatusDelay } from "../src/syncTiming.js";
+import { FIRST_DAYS, backChoices, broughtLine, syncFace, syncLine, syncRowStatus, syncStatusDelay } from "../src/syncTiming.js";
+
+test("the rail keeps progress short and preserves the full sync detail", () => {
+  const run = { busy: true, phase: "fetching", back: 72 };
+  assert.equal(syncRowStatus(run).label, "Last 3 days");
+  const progress = syncRowStatus({ ...run, landed: 37 });
+  assert.equal(progress.label, "bringing in 37…");
+  assert.match(progress.detail, /3 days/);
+  assert.equal(syncRowStatus({ brought: { n: 37, hours: 72 } }).label, "brought in 37");
+});
+
+test("the rail keeps errors inline and preserves simultaneous causes", () => {
+  const trouble = { busy: true, triageErr: "AI offline", thinking: "Holding mail" };
+  assert.equal(syncRowStatus(trouble).label, "Sorting delayed");
+  assert.equal(syncRowStatus({ ...trouble, syncErr: "Refused" }).label, "Sync failed");
+  assert.equal(syncRowStatus({ thinking: "Some could not be sorted" }).label, "Some mail unsorted");
+  const retry = syncRowStatus({ ...trouble, feedErr: "Timed out" });
+  assert.equal(retry.label, "Feed error · Retry");
+  assert.match(retry.detail, /Timed out.*Holding mail.*AI offline/);
+});
 
 test("an idle page never reads the sync status by the clock: the socket says when a sync starts and ends", () => {
   assert.equal(syncStatusDelay({ nextAt: 600_000, now: 0 }), null);

@@ -50,3 +50,26 @@ export const syncLine = ({ busy = false, phase = "", what = "", landed = 0, back
   if (phase && phase !== "fetching") return landed ? [`brought in ${landed}`, what.replace(/^syncing( · )?/, "")].filter(Boolean).join(" · ") : "";
   return back ? `going back ${span(back * 60, true)}${landed ? ` · bringing in ${landed}…` : "…"}` : landed ? `bringing in ${landed}…` : "";
 };
+
+// The rail has room for one short status. Keep the full explanation in its tooltip.
+export function syncRowStatus({ feedErr, syncErr, syncUnknown, triageErr, thinking,
+  busy, phase, what, landed, back, brought, every, lastAt, started }) {
+  const error = feedErr ? "Feed error · Retry" : syncErr ? "Sync failed"
+    : syncUnknown ? "Status unknown" : triageErr ? "Sorting delayed" : "";
+  if (error || thinking) {
+    const detail = [feedErr, syncErr, syncUnknown && "Sync status unavailable — rechecking", thinking, triageErr]
+      .filter(Boolean).join(" · ");
+    // ...at rest nothing is sorting it: it waits for the next retry, so the label never says work is under way
+    return { label: error || "Some mail unsorted", detail, error: !!error };
+  }
+  const clock = syncFace({ every, lastAt, started, checked: true, terse: true });
+  if (busy) {
+    const progress = syncLine({ busy, phase, what, landed, back });
+    const label = landed ? syncLine({ busy, landed, phase })
+      : back && progress ? `Last ${span(back * 60, true)}`
+      : phase ? syncPhaseLabel(phase) : what === "check finished" ? "Check finished" : clock;
+    return { label, detail: progress || what || "" };
+  }
+  if (brought?.n) return { label: broughtLine(brought.n), detail: syncLine({ brought }) };
+  return { label: clock, detail: "" };
+}

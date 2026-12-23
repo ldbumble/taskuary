@@ -240,6 +240,28 @@ test("a pending Stop takes one press and unlocks on failure", async () => {
   R.reset();
 });
 
+test("a lost approval reply never asks for another send once the run is known", async () => {
+  globalThis.__R = R; R.reset();
+  const rows = [mail(1, "a@example.org")], run = { key: "b1", id: "A", state: "running", total: 1 };
+  let changed = 0;
+  globalThis.__api = { post: async () => { throw Error("offline"); } };
+  const BulkCard = await build();
+  const page = run => R.render(BulkCard, { rows, run, tid: 7, onChanged: () => changed++ });
+  page(null);
+  await R.root().props.children.props.press.find(p => p.id === "run").run();
+  page(null);
+  assert.equal(changed, 1);
+  assert.doesNotMatch(R.text(), /did not start/);
+  page({ key: "b1", id: null, state: "idle", total: 1 });
+  assert.match(R.text(), /Start was not confirmed/);
+  page(run);
+  assert.match(R.text(), /Stop the rest/);
+  assert.doesNotMatch(R.text(), /Start was not confirmed|try again/);
+  page({ ...run, state: "finished", done: 1 });
+  assert.doesNotMatch(R.text(), /Start was not confirmed|try again/);
+  R.reset();
+});
+
 test("an unconfirmed Stop warns only on that run and allows a retry", async () => {
   globalThis.__R = R; R.reset();
   const run = { key: "b1", id: "A", state: "running", total: 2 }, calls = [];

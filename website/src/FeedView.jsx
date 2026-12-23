@@ -4,7 +4,7 @@
 // order, a tab beside Work - was removed 2026-10-15; its row detail panel, 2026-10-20.)
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  Alert, Box, Button, Chip, ListSubheader, MenuItem, Popover, TextField, Tooltip, Typography, useMediaQuery,
+  Box, Button, Chip, ListSubheader, MenuItem, Popover, TextField, Tooltip, Typography, useMediaQuery,
 } from "@mui/material";
 import ChevronRightIcon from "@mui/icons-material/ChevronRight";
 import FilterAltIcon from "@mui/icons-material/FilterAlt";
@@ -13,7 +13,7 @@ import { label as bLabel, hint as bHint } from "./buttons.js";
 import { plainError } from "./apiError.js";
 import SearchEverything, { OPEN_SEARCH, searchPicked } from "./SearchEverything.jsx";
 import { fadeBand } from "./timelineFade.js";
-import { syncFace, syncLine, syncPhaseLabel } from "./syncTiming.js";
+import { syncRowStatus } from "./syncTiming.js";
 import { observeSync } from "./syncObserver.js";
 import { onWrote } from "./wrote.js";
 import { availablePickerChannels, channelsForCategory, filterPanel } from "./feedFilters.js";
@@ -180,14 +180,6 @@ const useCalToday = () => {
 // The rail is the Assistant page's rail (AssistantView.jsx): `top` is its ranked Work pipe and `stage`
 // is the conversation; a #msg= link puts that message's card on it (canvasLinks).
 // On a phone the chat and the rail take turns: `railOnNarrow` says which one is up.
-// The countdown ticks on its own. As a 1 s state change on FeedView it re-rendered every row of the rail
-// every second for as long as the tab was open.
-function NextIn({ atRef, render }) {
-  const [, tick] = useState(0);
-  useEffect(() => { const id = setInterval(() => tick((t) => t + 1), 1000); return () => clearInterval(id); }, []);
-  return render(atRef.current ? Math.max(0, Math.round((atRef.current - Date.now()) / 1000)) : null);
-}
-
 export default function FeedView({ onOpenTask, active = true, top = null, walkHost = null, stage = null, onPull = null, railOnNarrow = false, onInventoryFilter = null, unreadInventory = null, onGo = null, onReturn = null, onPress = null, navOn = "", openNew = 0, setupMode = false, setupOver = false, setupRail = null }) {
   // below md there is no stage beside the rail; whatever is opened slides over it instead, so a
   // tap on a row is never a tap that did nothing
@@ -354,7 +346,7 @@ export default function FeedView({ onOpenTask, active = true, top = null, walkHo
       });
       if (request !== loadRequest.current) return;
       const batch = takeFeed(res, etagRef);
-      if (batch == null) return;                 // 304: the list on screen is still the truth
+      if (batch == null) { setErr(""); return; } // A successful retry can return 304.
       setRows(batch); rowsLen.current = batch.length; setErr("");
     } catch (e) {
       if (request === loadRequest.current) setErr(processingErrorMessage(e, "Failed to load the feed"));
@@ -390,7 +382,6 @@ export default function FeedView({ onOpenTask, active = true, top = null, walkHo
   // okay. but if bottom is agent working then we want to see them").
   const [more, setMore] = useState(false);
   const bottomFade = fadeBand(fade);
-  const nextAtRef = useRef(null);                     // Date.now() when the server's next poll is due
   const seenPollAt = useRef(null);
   const wasRunning = useRef(false);
   const completionTimer = useRef(null);
@@ -404,7 +395,6 @@ export default function FeedView({ onOpenTask, active = true, top = null, walkHo
     if (clockAt) setLastSync(new Date(Date.now() - (data.now - clockAt) * 1000));
     setSyncStarted(!finishedAt && !!pollAt);
     if (pollAt) seenPollAt.current = pollAt;
-    nextAtRef.current = data.nextPollAt ? Date.now() + (data.nextPollAt - data.now) * 1000 : null;
     setTriageErr(data.triageError || "");
     setThinking(data.thinking || "");
     if (data.timelineFade) setFade(data.timelineFade);
@@ -511,6 +501,10 @@ export default function FeedView({ onOpenTask, active = true, top = null, walkHo
     { label: "ignored", n: todays.filter((r) => r.MsgStatus === "ignored").length },
   ].filter((s) => s.n > 0)];
 
+  const busy = syncing || bgSync;
+  const status = syncRowStatus({ busy, phase: syncPhase, what: syncWhat, ...syncNums,
+    every, lastAt: lastSync, started: syncStarted, syncUnknown, syncErr, triageErr, thinking, feedErr: err });
+
   return (
     // THE RAIL AND THE STAGE. The Timeline used to be the page - the window scrolled it, its
     // filters floated over the whole width, and the task sat in a sticky column beside it. But
@@ -577,44 +571,33 @@ export default function FeedView({ onOpenTask, active = true, top = null, walkHo
               if (cat) { pendingPick.current = next; setCat(""); } else setPick(next);
             }} />
 
-          {/* ONE line, and it never wraps. It used to wrap whenever the clock ran long - "running the reports
-              that were due", "· linkedin failed" - so Sync now dropped to a second line and the whole list
-              under it jumped with every sync (the owner, 2026-09-23: "it should stay in same place at all
-              times"). The counts keep their size, the clock takes what is left and ellipses, and the button
-              has one width whatever its label says, flush right under + New. */}
-          {/* ...and the clock sits CENTRED over the rail (the owner, 2026-10-23: "'checked 12:58' is not centered"): two equal 1fr
-              sides, each at least as wide as what it holds, around a middle as wide as its words that ellipses before a side gives way */}
-          <Box data-tq-sync-row="" sx={{ display: setupMode ? "none" : "grid", alignItems: "center", columnGap: 0.75, minHeight: 20,
-            whiteSpace: "nowrap", gridTemplateColumns: (syncing || bgSync) && rows
-              ? "minmax(0, 1fr) max-content" : "minmax(0, 1fr) minmax(0, 1fr) minmax(max-content, 1fr)",
+          {/* Keep the count and action anchored while the middle cell changes. */}
+          <Box data-tq-sync-row="" sx={{ display: setupMode ? "none" : "grid", alignItems: "center", columnGap: 0.75,
+            minHeight: 20, whiteSpace: "nowrap", gridTemplateColumns: "repeat(3, minmax(0, 1fr))",
             "& .MuiTypography-root, & .MuiButton-root": { fontSize: 10.5, lineHeight: "16px" } }}>
-            <Box sx={{ display: (syncing || bgSync) && rows ? "none" : "flex", alignItems: "center", minWidth: 0, overflow: "hidden" }}>
-            {/* THE NARROWED SIDEBAR (the owner, 2026-09-29: "make the full time fit ... might have to hide the 8 in today while
-                refreshing ... when it's not refreshing it should not have a ..."): at rest, the day's one count and the whole
-                time - the other counts ride its tooltip; while a sync runs, no counts, and the line says what it is reading */}
-            {rows && !(syncing || bgSync) && stats.slice(0, 1).map((s2) => (
-              <Box key={s2.label} title={stats.map((x) => `${x.n} ${x.label}`).join(" · ")}
-                sx={{ display: "flex", alignItems: "center", gap: 0.4, minWidth: 0 }}>
-                <Typography sx={{ fontWeight: 600, color: INK }}>{s2.n}</Typography>
-                <Typography variant="caption" noWrap sx={{ color: FAINT }}>{s2.label}</Typography>
-              </Box>
-            ))}
-            {!rows && <Typography variant="caption" noWrap sx={{ color: FAINT }}>Loading item counts…</Typography>}
+            <Box title={rows ? stats.map((x) => `${x.n} ${x.label}`).join(" · ") : undefined}
+              sx={{ display: "flex", alignItems: "center", gap: 0.4, minWidth: 0 }}>
+              {rows ? <>
+                <Typography sx={{ fontWeight: 600, color: INK }}>{stats[0].n}</Typography>
+                <Typography variant="caption" noWrap sx={{ color: FAINT }}>{stats[0].label}</Typography>
+              </> : <Typography variant="caption" noWrap sx={{ color: FAINT }}>Loading…</Typography>}
             </Box>
-            <Typography variant="caption" noWrap data-tq-sync-line="" title={syncErr || undefined}
-              sx={{ color: syncErr ? ALERT_INK : syncing || bgSync ? ACCENT : FAINT, minWidth: 0, textAlign: (syncing || bgSync) && rows ? "left" : "center" }}>
-              {syncErr ? `✗ ${syncErr}` : syncUnknown ? "Sync status unavailable — rechecking"
-                : !(syncing || bgSync) && syncNums.brought ? syncLine({ brought: syncNums.brought })
-                : <NextIn atRef={nextAtRef} render={(nextIn) => syncFace({ busy: syncing || bgSync, every, lastAt: lastSync, nextIn, checked: true, started: syncStarted,
-                    what: (bgSync && syncLine({ busy: true, phase: syncPhase, what: syncWhat, ...syncNums })) || syncWhat, terse: !(syncing || bgSync) })} />}
-            </Typography>
-            <Button size="small" variant="text" disabled={!syncUnknown && (syncing || bgSync)} onClick={() => syncNow(false)}
-              title={syncing || bgSync ? syncWhat : bHint("sync_now", syncUnknown ? "unknown" : undefined)}
+            <Tooltip title={status.detail} describeChild>
+              <Typography variant="caption" noWrap data-tq-sync-line="" aria-live="polite"
+                component={err ? "button" : "span"} tabIndex={status.detail ? 0 : undefined}
+                {...(err && { type: "button", onClick: () => load(rowsLen.current) })}
+                sx={{ color: status.error ? ALERT_INK : busy ? ACCENT : FAINT, minWidth: 0, textAlign: "center",
+                  ...(err && { border: 0, p: 0, bgcolor: "transparent", cursor: "pointer", textDecoration: "underline" }) }}>
+                {status.label}
+              </Typography>
+            </Tooltip>
+            <Button size="small" variant="text" disabled={!syncUnknown && busy} onClick={() => syncNow(false)}
+              title={busy && !syncUnknown ? syncWhat : bHint("sync_now", syncUnknown ? "unknown" : undefined)}
               startIcon={<SyncIcon data-tq-sync-icon sx={{ fontSize: 12,
-                color: syncing || bgSync ? ACCENT : "inherit",
+                color: busy ? ACCENT : "inherit",
                 ...(!syncUnknown && (syncing && !bgSync || bgSync && (!syncPhase || syncPhase === "fetching"))
                   ? { animation: "tqSyncSpin .8s linear infinite" } : {}) }} />}
-              sx={{ minWidth: 104, justifySelf: "end", justifyContent: "flex-end", minHeight: { xs: 30, md: 20 }, py: 0, pl: { xs: 1, md: 0.6 }, pr: 0,
+              sx={{ minWidth: 0, justifySelf: "end", justifyContent: "flex-end", minHeight: { xs: 30, md: 20 }, py: 0, pl: { xs: 1, md: 0.6 }, pr: 0,
                 whiteSpace: "nowrap", color: DIM,
                 // paint containment keeps the spin's compositor layer inside the button: without it Chrome
                 // assumes the rotating icon may overlap everything painted after it, promotes the rail to
@@ -624,28 +607,10 @@ export default function FeedView({ onOpenTask, active = true, top = null, walkHo
                 "@keyframes tqSyncSpin": { to: { transform: "rotate(360deg)" } },
                 "&.Mui-disabled": { color: DIM, opacity: 1 },
                 "& .MuiButton-startIcon": { mr: 0.35 }, "&:hover": { bgcolor: PANEL2 } }}>
-              {syncUnknown ? bLabel("sync_now", "unknown") : syncing || bgSync ? syncPhaseLabel(syncPhase) : bLabel("sync_now")}
+              {syncUnknown ? bLabel("sync_now", "unknown") : busy ? "Syncing…" : bLabel("sync_now")}
             </Button>
           </Box>
           {!narrow && !setupMode && <div ref={walkHost} className="tq-rail-walk" />}
-          {/* a brain that errors on every call used to look like slow triage: rows parked on
-              "triaging…" and nothing saying why. The last error stays until it answers again. */}
-          {/* ...said the way the owner should hear it (problems.thinking), with the raw cause on hover only - and it stays
-              while mail is still held, after the first good answer, saying "I'm catching up" in a quieter colour */}
-          {!setupMode && (thinking || triageErr) && (
-            <Typography variant="caption" noWrap title={triageErr || thinking} sx={{ color: triageErr ? ALERT_INK : DIM, fontWeight: 600, fontSize: 10.5 }}>
-              {thinking || "I'm having trouble thinking for a few minutes. Mail is still coming in and I'm holding all of it."}
-            </Typography>
-          )}
-          {err && (
-            <Alert severity="error" variant="outlined" onClose={() => setErr("")}
-              action={<Button size="small" color="error" onClick={() => { setErr(""); setRows(null); load(rowsLen.current); }}
-                sx={{ fontSize: 11 }}>{bLabel("try_again")}</Button>}
-              sx={{ py: 0, borderRadius: 2, bgcolor: PANEL, alignItems: "center",
-                "& .MuiAlert-message": { fontSize: 11.5, py: 0.5 }, "& .MuiAlert-action": { pt: 0, alignItems: "center" } }}>
-              {err}
-            </Alert>
-          )}
         </Box>
 
         {/* ── the scroller ── */}

@@ -1984,6 +1984,27 @@ def test_stop_retires_the_rest_of_the_approved_steps_without_waking(heard, tmp_p
     assert not onward.called and not any(call.kwargs.get('wake') for call in tell.call_args_list)
 
 
+def test_card_stop_only_records_confirmed_exit(tmp_path, monkeypatch):
+    from taskuary import server, serve, spawn
+    from tests.contract.test_five_deletes_are_one_card_one_press_contract import OWNER, c
+    attempts = []
+    monkeypatch.setattr(serve, '_dir', lambda: tmp_path)
+    monkeypatch.setattr(serve, 'RUNS', {})
+    monkeypatch.setattr(spawn, '_stamp', lambda pid: 42 if len(attempts) < 2 else None)
+    monkeypatch.setattr(spawn, 'end', attempts.append)
+    serve._save(dict(run='sample', tid=17, pid=123, stamp=42, url='synthetic'))
+    with mock.patch.object(server.store, 'audit') as audit:
+        def stop():
+            return c.post('/api/tasks/17/runs/sample/stop', headers=OWNER).json()
+        first = stop()
+        assert first['phase'] == 'running' and not first['stopped_now']
+        audit.assert_not_called()
+        assert serve.state('sample')['running']
+        assert stop()['stopped_now'] and not stop()['stopped_now']
+        assert attempts == [123, 123]
+        audit.assert_called_once()
+
+
 @pytest.mark.timeout(90)
 def test_stop_on_a_running_commands_card_answers_its_call_stopped_by_him(report_task, tmp_path, monkeypatch):
     from tests.contract.test_five_deletes_are_one_card_one_press_contract import OWNER, c

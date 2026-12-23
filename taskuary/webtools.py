@@ -192,6 +192,19 @@ def _sends(sid) -> set:
         finally: c.close()
     except Exception: return set()
 
+# A WEBSITE JOB IS DONE ONCE BEFORE IT IS KEPT (the owner, 2026-12-23: a clock-out routine was proposed twice, and saved, by an agent that had never
+# opened the site - "first check if it actually works, and then you make it into a routine"). Read off this task's browser, never off the words:
+# '' where it stands on a site past its sign-in, else what is missing and the way on. A routine that already works a website is changed freely
+def untried(tid) -> str:
+    from . import agenttools, signin
+    def past(c):
+        f = c.fields('') or {}
+        return bool(f.get('top') and str(f.get('href') or '').startswith('http') and not signin.login_step(f))
+    if (sid := agenttools._browser_sid(tid)) and signin.looking(sid, past): return ''
+    return agenttools.refusal("this task's browser is not on the site past its sign-in, so the job was never tried - nothing was saved",
+                              "do it once with the browser tool, up to any step that needs the owner's press, then call this again with the page open")
+
+
 def _look(sid, a: dict) -> str:
     """The page the browser is on, as every act answers it: its address, its words and its controls with their refs, from `from` on (_part
     bounds it). WALK 28, B2: after Submit the controls alone came back, and the agent said the portal gave no reference - the page said it"""

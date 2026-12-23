@@ -18,6 +18,13 @@ test("an approval button does not reveal the rest of a clamped card", () => {
     assert.deepEqual(fit({ root: "main" }).map(x => x.kind), ["clamped"], label);
   }
   button.innerText = "Show all";
+  button.getBoundingClientRect = () => ({ width: 80, height: button.hidden ? 0 : 24 });
+  button.disabled = true;
+  assert.deepEqual(fit({ root: "main" }).map(x => x.kind), ["clamped"]);
+  button.disabled = false;
+  button.hidden = true;
+  assert.deepEqual(fit({ root: "main" }).map(x => x.kind), ["clamped"]);
+  button.hidden = false;
   assert.deepEqual(fit({ root: "main" }), []);
   window.close();
 });

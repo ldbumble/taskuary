@@ -55,14 +55,14 @@ export const paneRuns = (items) => (items || []).reduce((out, x) => {
   // still take priority in paneFolds.
   if (cardsIn(x).some(c => c.status === "pending" && c.post?.post?.network)) {
     const last = out.at(-1);
-    return [...out.slice(0, -1), { line: last?.line ?? null, acts: [false] }];
+    return [...out.slice(0, -1), { ...last, line: last?.line ?? null, turn: x.kind === "turn" ? x.id : last?.turn, acts: [false] }];
   }
   if (x.kind !== "turn") return out;
   const acts = [...((x.cards || []).some((c) => c.after === null) ? [false] : []),
     ...turnSteps(x).filter((st) => st.k === "tool").map((st) => !!describeCall(st.name, argsOf(st)).browser)];
   const done = !LIVE_ROW(x);
   const runs = out.length ? out : [{ line: null, acts: [] }], last = runs.at(-1);
-  return [...runs.slice(0, -1), { ...last, acts: [...last.acts, ...(acts.length ? acts : done ? [false] : [])] }];
+  return [...runs.slice(0, -1), { ...last, turn: x.id, acts: acts.length ? acts : done ? [false] : last.acts }];
 }, []);
 // A CARD STANDS WHERE THE AGENT RAISED IT (the owner, 2026-12-01: "card is not hard coded at bottom, it's where the agent needs you"): each of
 // `cards` among the turn's steps right after the step it came after (chatlog.read `after`; none: before them all) - a card whose step is not

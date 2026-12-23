@@ -903,7 +903,12 @@ def queue(store, task_id: int, p: dict, actor='agent', refused: list | None = No
             except ValueError as e: several = str(e)
     # ...a run's ask to change its own routine is the card a run's own repair is (workflows.change_of): one card, one save
     routine = ''
-    if p.get('action') == 'change_routine':
+    if actor == 'agent' and p.get('browser') is True and p.get('action') in ('save_routine', 'change_routine'):
+        from . import webtools, workflows
+        src = None if p['action'] == 'save_routine' else (workflows.named_setup(store, p['routine']) if p.get('routine')
+                                                         else workflows.source_of(store, store.get_task(int(task_id)) or {}))
+        if not (src and workflows.cfg_of(src).get('browser')): routine = webtools.untried(task_id)
+    if not routine and p.get('action') == 'change_routine':
         from . import workflows
         p, routine = workflows.change_of(store, task_id, p) if actor != 'workflow' else ({}, 'change_routine is an agent\'s ask')
         p = p or {'action': 'change_routine'}

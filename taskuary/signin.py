@@ -682,7 +682,8 @@ def needs(store, tid: int, sid: str, claimed: str = '', fill=None, watch=..., wh
     tried = (tid, site) if account is None else (tid, site, acct(account))          # ...another account of the site has not been tried
     row, last = usable(store, site, origin, account), _TRIED.get(tried, 0)
     if not row and not kept(store, site, origin) and kept(store, site):
-        text += f'. The saved login is for a different address. Taskuary did not enter it on {origin}.'
+        text += (f'. The saved login is for a different address. Taskuary did not enter it on {origin}. '
+                 'Sign in here once and Taskuary will save the login for this address.')
     f = fields_of(sid) if row else {}                    # ...the page read once for every question asked of it here
     # ...A PAGE WITH NO SIGN-IN FORM ON IT - a code, a device check, a step of the agent's own naming - is his step at once, in the agent's words
     # (the walk, 2026-12-02: a code page handed over took the saved sign-in's road - "Taskuary is signing in with what it keeps" - and then read
@@ -1104,7 +1105,9 @@ def _kept_as(store, site, t) -> bool:
     "Is the vault's sign-in for `site` already what was typed?"
     from . import vault
     row = saved(store, site, t.get('user') or '')
-    try: return bool(row) and vault.unseal(row.get('Secret') or '') == t.get('pw') and vault.unseal(row.get('User') or '') == (t.get('user') or '')
+    # Identical credentials entered successfully on a redirected login host
+    # still need saving when the previous pin would prevent reuse there.
+    try: return pinned(row, t.get('origin')) and vault.unseal(row.get('Secret') or '') == t.get('pw') and vault.unseal(row.get('User') or '') == (t.get('user') or '')
     except Exception: return False
 
 

@@ -805,12 +805,13 @@ export const SessionPane = ({ sid, height = "70vh", onExit, children, autoFocus 
   const showingBrowser = !!sid && showsBrowser(browser.open, browser.url);
   // ...ONE LAYOUT for every slot and kind (paneLayout), folded where the server's fact says the page is not on his screen (`shown`: his Hide,
   // or the agent's own file until he opens it - never a page a new step of his is on) - and, in a chat (`runs`), where the agent's use of the
-  // browser says so (browserSplit.paneFolds): beside the chat while it browses or a step waits on him, folded after his line where its turn
-  // starts with something else, his Show standing until his Hide, his Hide until a later turn browses
+  // browser says so (browserSplit.paneFolds). Show applies to this turn, Hide until a later request browses.
   const hidAt = useMemo(() => hidOf(taskId || sid), [taskId, sid, browser.kept]);   // eslint-disable-line react-hooks/exhaustive-deps
   // ...a step waiting on him keeps it open where the server's fact has it on his screen: his Hide on that very step holds (browserview.pane -
   // a step handed to him after his Hide reads shown again), so his press is never undone by the step it was pressed over
-  const turnFold = !!runs && paneFolds({ runs, kept: browser.kept || "", hidAt, waits: (need || yourTurn || held.length > 0) && browser.shown !== false });
+  const currentTurn = runs?.at(-1)?.turn ?? runs?.at(-1)?.line;
+  const [shownAt, setShownAt] = useState(null);
+  const turnFold = !!runs && paneFolds({ runs, shownAt, kept: browser.kept || "", hidAt, waits: (need || yourTurn || held.length > 0) && browser.shown !== false });
   const hidden = hide ?? (!!browser.open && ((browser.shown === false && !(runs && browser.kept === "hidden")) || turnFold));
   // ...his Hide over (a later turn browsed): the server's fact said so too, once - what the agent is told of his screen is what it shows
   const over = !!runs && !!browser.open && browser.kept === "hidden" && !paneFolds({ runs, kept: "hidden", hidAt });
@@ -825,10 +826,10 @@ export const SessionPane = ({ sid, height = "70vh", onExit, children, autoFocus 
   React.useLayoutEffect(() => { onPage?.(pageAt); }, [pageAt]);  // eslint-disable-line react-hooks/exhaustive-deps
   // ...and the card's Open the page (PAGE_SHOW): the view unfolded - a phone's chip opened - and read afresh, the page it brought back drawn at once
   useEffect(() => {
-    const show = () => { setHide(null); if ((slot.current?.clientWidth || 0) < CHIP_BELOW) setPeek(true); handed.current += 1; kick.current?.(); };
+    const show = () => { setShownAt(currentTurn); setHide(null); if ((slot.current?.clientWidth || 0) < CHIP_BELOW) setPeek(true); handed.current += 1; kick.current?.(); };
     window.addEventListener(PAGE_SHOW, show); return () => window.removeEventListener(PAGE_SHOW, show);
-  }, [sid]);
-  const fold = (f) => { setHide(f); if (f) keepHid(taskId || sid, runs?.at(-1)?.line ?? null); api.post(`/api/terminals/${sid}/browser/hide`, { hidden: f }).catch(() => setHide(null)).finally(() => kick.current?.()); };
+  }, [sid, currentTurn]);
+  const fold = (f) => { setHide(f); if (!f) setShownAt(currentTurn); if (f) keepHid(taskId || sid, runs?.at(-1)?.line ?? null); api.post(`/api/terminals/${sid}/browser/hide`, { hidden: f }).catch(() => setHide(null)).finally(() => kick.current?.()); };
   // the handle: the pointer's place across the slot IS the split, remembered on release
   const startDrag = (e) => {
     e.preventDefault();

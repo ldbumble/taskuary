@@ -1,6 +1,6 @@
 ---
 name: find-skills
-description: Use when creating any routine or finding a skill. Search online and compare proven approaches before drafting.
+description: Use when finding or improving a skill. Search online and compare proven approaches before drafting.
 ---
 
 # Find a skill for the job

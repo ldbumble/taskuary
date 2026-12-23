@@ -638,6 +638,8 @@ class TheOwnerSignsInOnThePage(Asking):
                              sent=[{'u': USER, 'p': PW, 'href': 'https://login.bank.example/signin'}])
             looks = iter([True] * (signin.PAST_STEADY + 3))
             signin.keep_any(self.s, self.tid, 'sess1', conn=page, every=0, open_=lambda: next(looks, False))
+        # The same credentials were saved against the portal before its redirect.
+        signin.save(self.s, 'https://app.bank.example', USER, PW)
         self.assertIsNone(signin.pending(self.s, self.tid)); run()
         row = signin.saved(self.s, 'bank.example')
         self.assertEqual((row['Origin'], vault.unseal(row['Secret']), vault.unseal(row['User'])), ('https://login.bank.example', PW, USER))

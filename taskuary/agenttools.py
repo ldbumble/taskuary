@@ -202,7 +202,8 @@ TOOLS = {
                          "has is a card for his press, showing his SKILL.md beside the new one. `file`: a SKILL.md, a skill's folder or a .zip "
                          "you may read; or `text`: the SKILL.md whole. `skill`: the name of his skill it changes - none adds a new one. A routine "
                          "that uses it can carry it instead (propose kind routine, `skill` its path or `skill_text` the SKILL.md): its one card saves both.",
-                  _S({'file': _STR, 'text': _STR, 'skill': {**_STR, 'description': 'his skill this changes; none: a new one'}}),
+                  _S({'file': _STR, 'text': _STR, 'skill': {**_STR, 'description': 'his skill this changes; none: a new one'},
+                      'browser': {'type': 'boolean', 'description': 'it works a website in the browser'}}),
                   ('POST', '/api/agent/propose')),
     # ...and his routines, read as they are saved (the owner, 2026-11-26): what one does, when, with what - and the skill it uses, by name
     'routines': ('read', "The owner's routines, reports and dashboards as they are saved: with no `routine`, the list - each with when it runs "
@@ -349,9 +350,9 @@ TOOLS = {
                                  'description': 'One post across destinations. Share text and media at the top level. Each {network} gets a tab and separate approval. Override text, media, subreddit or title only to adapt the same story. Propose unrelated posts in separate calls.'},
                     'media': {'type': 'string', 'description': 'post: a picture or video by path, wherever you may read it'}, 'link': _STR,
                     'title': _STR, 'skill': {**_STR, 'description': 'routine: link an existing skill by name or supply a SKILL.md path'},
-                    'routine': {**_STR, 'description': 'routine: its title. Before creating one, use the find-skills skill if available.'},
+                    'routine': {**_STR, 'description': 'routine: its title'},
                     'skill_text': {**_STR, 'description': 'routine: a new SKILL.md (name and description frontmatter), saved with the routine at his press'},
-                    'daily_at': _STR, 'cron': _STR, 'every_minutes': {'type': 'integer', 'description': 'routine: repeat every N minutes'}, 'browser': {'type': 'boolean'},
+                    'daily_at': _STR, 'cron': _STR, 'every_minutes': {'type': 'integer', 'description': 'routine: repeat every N minutes'}, 'browser': {'type': 'boolean', 'description': 'routine: it works a website in the browser'},
                     'goal': {'type': 'string', 'description': 'Requested end result, including any action requiring approval'},
                     'done_when': {'type': 'string', 'description': 'Evidence that the requested end result was achieved'},
                     'how': {'type': 'string', 'enum': list(GIT_HOW)},
@@ -2364,6 +2365,8 @@ def add_skill(store, tid, a: dict) -> str:
     pk = skill_pack(store, tid, a.get('file') or '', a.get('text') or '', str(a.get('skill') or ''))
     if origin.of_task(store, tid)[0] == 'stranger':
         raise ValueError(refusal('a skill is not added from work a stranger started - nothing was saved', "go on with the task; the owner's Trust of its sender opens it"))
+    from . import webtools
+    if a.get('browser') is True and (why := webtools.untried(tid)): raise ValueError(why)
     if pk.get('into'):          # ...his own skill, changed: its card, which the call waits at like any card it raises
         if not (q := proposals.queue(store, int(tid), {'action': proposals.SKILL_CHANGE, ADDS: pk}, 'agent', refused=(miss := []))):
             raise ValueError(refusal(miss[0] if miss else 'no card was raised - nothing was saved', 'fix what it says and call again'))

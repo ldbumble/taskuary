@@ -17,12 +17,12 @@
   const hidden = (e, cs) => cs.display === "none" || cs.visibility === "hidden" || e.closest('[aria-hidden="true"], details:not([open]) > :not(summary)');
   // ...a way to the rest beside the cut: a button or a link in the box or its parent that is not the box's own words
   // ArrivedWords renders a separate toggle immediately after each clamped quote or body.
-  const usableToggle = (b) => b?.matches("button[data-tq-arrived-expand]:enabled")
+  const usable = (b) => !b.matches(':disabled, [aria-disabled="true"]')
     && seen(b.getBoundingClientRect()) && !hidden(b, getComputedStyle(b));
   const more = (e) => e.matches(".tq-aui-arrived-words, .tq-aui-arrived-reply")
-    ? usableToggle(e.nextElementSibling)
+    ? e.nextElementSibling?.matches("button[data-tq-arrived-expand]") && usable(e.nextElementSibling)
     : !!e.closest("[title]") || [e.parentElement, e.parentElement && e.parentElement.parentElement].some((p) => p && [...p.querySelectorAll("button, a, [role=button], summary")]
-    .some((x) => !e.contains(x) && /\b(?:more|all|expand|show|open|full|lines)\b/i.test(x.innerText || x.getAttribute("aria-label") || "")));
+    .some((x) => !e.contains(x) && /\b(?:more|all|expand|show|open|full|lines)\b/i.test(x.innerText || x.getAttribute("aria-label") || "") && usable(x)));
   const text = (e) => [...e.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim());
   let n = 0;
   const add = (kind, e, said) => { if (out.length >= max) return; const b = e.getBoundingClientRect(); e.setAttribute("data-audit-flag", ++n);

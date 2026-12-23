@@ -461,7 +461,23 @@ class SkillOnTheCard(unittest.TestCase):
         return self.call('propose', {'kind': 'routine', 'routine': 'Weekly user review', 'cron': '0 9 * * 1', 'skill': str(self.dir),
                                      'prompt': 'Run the user review skill and list what it finds.'})
 
-    def test_inline_skill_and_schedule_are_reviewed_together_before_saving(self):
+    def test_a_website_routine_is_done_once_in_the_browser_before_it_is_kept(self):
+        """The owner, 2026-12-23: a clock-out routine was proposed twice, and saved, by an agent that had never opened the site."""
+        from taskuary import agenttools, signin, skills
+        req = {'kind': 'routine', 'routine': 'Daily clock', 'browser': True, 'text': 'Check the time clock.', 'daily_at': '09:00'}
+        page = mock.Mock(); page.fields.return_value = {'top': True, 'href': 'https://portal.example/login', 'password': True}
+        with self.assertRaisesRegex(ValueError, 'never tried'): self.call('propose', req)                       # ...no page at all
+        with mock.patch.object(agenttools, '_browser_sid', return_value='sess'), mock.patch.object(signin, 'connect', return_value=page):
+            with self.assertRaisesRegex(ValueError, 'never tried'): self.call('propose', {**req, 'skill_text': USERS})        # ...its sign-in still up
+            with self.assertRaisesRegex(ValueError, 'never tried'): self.call('add_skill', {'text': USERS, 'browser': True})
+            self.assertEqual(self.cards(), []); self.assertIsNone(skills.read('user-review'))
+            page.fields.return_value = {'top': True, 'href': 'https://portal.example/clock'}
+            self.assertTrue(self.call('propose', req)['review'])
+        # ...and one that works no website asks for none
+        self.assertTrue(self.call('propose', {'kind': 'routine', 'routine': 'Weekly note', 'cron': '0 9 * * 1', 'text': 'Write the note.'})['review'])
+
+    @mock.patch('taskuary.webtools.untried', return_value='')
+    def test_inline_skill_and_schedule_are_reviewed_together_before_saving(self, _):
         from taskuary import skills, workflows
         got = self.call('propose', {'kind': 'routine', 'routine': 'Weekly review', 'daily_at': '08:00',
                                     'browser': True, 'skill_text': USERS, 'text': 'Review users.',

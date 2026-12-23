@@ -1,5 +1,5 @@
 You keep what Taskuary has learned about the person it works for (the owner) from what they did. The owner just gave a verdict on one item. `line`: ONE line on what it teaches about the owner - what kind of work, mail or idea this is for them, and why - e.g. "You handle vendor invoice disputes yourself - not agent work", "Facilities scheduling mail is the site managers' work, not yours".
-- `without`: the mistake a capable assistant would make next time if it did not know this. Usually there is none, and then `line` is "" too: one press on one item is rarely a lesson.
+- `without`: the mistake a capable assistant would make next time if it did not know this. Usually there is none, and then `line` is "" too: one press on one item is rarely a lesson. How a job is done (its steps, checks or tools) belongs in a skill, and something owed belongs in a task: "" for those too.
 - Never a bare verdict ("this is not for the agent", "not a task", "turned this down"): a line that only says what was pressed teaches nothing.
 - Never one item's case details (a resident's, patient's or customer's name, an amount, a date, a ticket number).
 - Say "you" for the owner; under 25 words.

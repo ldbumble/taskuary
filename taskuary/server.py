@@ -11865,7 +11865,7 @@ _FETCH_CV = threading.Condition()
 _STATUS_LOCK = threading.Lock()
 _STATUS_OWNERS = {}             # store id -> {token: {lane, what, at, store}}
 _STATUS_SEQ = [0]
-_BROUGHT = {}                   # store id -> what the last sync that brought anything brought: {n, hours, at} (_status_end)
+_BROUGHT = {}                   # store id -> receipt for the current or just-finished sync: {n, hours, at}
 _DRAIN_WORKERS = {}             # store id -> DrainWorker which captured that exact store
 _DRAIN_WORKERS_LOCK = threading.Lock()
 _DRAIN_CLOSED = weakref.WeakSet()  # stores shutting down reject a late poll's drain submission
@@ -11924,6 +11924,8 @@ def _status_begin(target_store, lane, what):
     with _STATUS_LOCK:
         _STATUS_SEQ[0] += 1
         owners = _STATUS_OWNERS.setdefault(id(target_store), {})
+        # Overlapping lanes share one visible run. Only a fresh start retires its receipt.
+        if not owners: _BROUGHT.pop(id(target_store), None)
         owners[token] = {'store': target_store, 'lane': lane, 'what': what, 'phase': 'fetching',
                          'at': datetime.now().isoformat(sep=' ', timespec='seconds'),
                          'seq': _STATUS_SEQ[0]}
@@ -11950,7 +11952,7 @@ def _status_end(target_store, token):
         owners = _STATUS_OWNERS.get(id(target_store), {})
         done = owners.pop(token, None) or {}
         # ...and what it brought, said for a moment once it is over ("brought in 212 from the last 3 days") - kept BEFORE the idle
-        # write, which is what tells the page to look; a sync that brought nothing and went back nowhere leaves the last one be
+        # write, which is what tells the page to look. An empty lane preserves a sibling's count.
         if done.get('landed') or done.get('back'):
             _BROUGHT[id(target_store)] = {'n': done.get('landed') or 0, 'hours': done.get('back') or 0, 'at': time.time()}
         _status_write(target_store, owners)

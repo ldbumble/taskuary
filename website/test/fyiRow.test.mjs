@@ -41,6 +41,14 @@ test("an FYI keeps a changed outcome after a shared opening", () => {
     assert.equal(gistFor({ title, [field]: update }), update);
 });
 
+test("mail keeps an update following its subject but hides an exact repeat", () => {
+  const mail = { channel: "email", title: "Delivery", subject: "Delivery" };
+  for (const field of ["summary", "preview"]) {
+    assert.equal(gistFor({ ...mail, [field]: "Delivery cancelled" }), "Delivery cancelled");
+    assert.equal(gistFor({ ...mail, [field]: " DELIVERY " }), "");
+  }
+});
+
 test("a real second fact still gets its line", () => {
   const mail = { title: "PTO True up", preview: "Can you send me the PTO file for the 8/31 payroll?" };
   assert.equal(gistFor(mail), "Can you send me the PTO file for the 8/31 payroll?");

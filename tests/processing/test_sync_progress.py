@@ -65,6 +65,20 @@ def test_skipped_and_failed_fetches_never_advance_completion(sync_store, monkeyp
     assert not server._POLL_BUSY.locked()
 
 
+def test_empty_sync_does_not_repeat_the_previous_count(sync_store):
+    full = server._status_begin(sync_store, 'full', 'first fetch')
+    quick = server._status_begin(sync_store, 'quick', 'overlapping fetch')
+    server._status_progress(sync_store, full, 'processing', landed=3)
+    server._status_end(sync_store, full)
+    server._status_end(sync_store, quick)
+    assert server.ingest_status()['brought']['n'] == 3
+
+    again = server._status_begin(sync_store, 'full', 'empty fetch')
+    server._status_end(sync_store, again)
+    for _ in range(2):
+        assert server.ingest_status()['brought'] is None
+
+
 def test_quick_status_cannot_replace_full_phase_or_fetch_completion(sync_store):
     full = server._status_begin(sync_store, 'full', 'full fetch')
     quick = server._status_begin(sync_store, 'quick', 'chat fetch')

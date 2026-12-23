@@ -412,7 +412,7 @@ export default function FeedView({ onOpenTask, active = true, top = null, walkHo
     } else if (wasRunning.current) {
       setBgSync(false); setSyncWhat(""); setSyncNums({}); load(rowsLen.current);
     } else if (completedBetweenChecks) {
-      setBgSync(true); setSyncWhat("check finished"); load(rowsLen.current);
+      setBgSync(true); setSyncWhat("check finished"); setSyncNums({}); load(rowsLen.current);
       clearTimeout(completionTimer.current);
       completionTimer.current = setTimeout(() => { setBgSync(false); setSyncWhat(""); }, 900);
     }

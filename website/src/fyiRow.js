@@ -30,6 +30,8 @@ export const gistFor = (item) => {
   if (!gist) return "";
   const a = norm(gist), b = norm(item?.title);
   if (!b) return gist;
+  // A mail body can repeat the subject before giving the update.
+  if (a.length > b.length && b === norm(item.subject)) return gist;
   return a.startsWith(b) || b.startsWith(a) ? "" : gist;
 };
 

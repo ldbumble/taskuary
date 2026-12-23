@@ -205,6 +205,19 @@ def started_by(store, t: dict) -> dict | None:
     return {'head': f'From the {kind} {name}'.strip(), 'channel': kind, 'words': said, 'message': True}
 
 
+IDEA_SAYS = ('type', 'next_step', 'suggest', 'why', 'pitch', 'on', 'evidence', 'source', 'mid', 'tid', 'who')
+def idea_card(store, t: dict) -> dict:
+    """{idea: ...} - the Advisor idea task `t` was made from, as its page has it: the prompt its look ran on and what it found, drawn as that page
+    draws them (madeTask.ideaRows: the prompt right, the idea left; the owner, 2026-12-23). {} for any other task."""
+    ref = str((t or {}).get('SourceRef') or '')
+    i = store.get_idea(int(ref[15:])) if ref.startswith('assistant:idea:') and ref[15:].isdigit() else None
+    if not i: return {}
+    from .lookout import asked
+    try: a = json.loads(i.get('ActionJson') or '{}') or {}
+    except ValueError: a = {}
+    return {'idea': {'title': i.get('Text') or '', 'idea_kind': i.get('Kind') or '', 'asked': asked(a), 'action': {k: a[k] for k in IDEA_SAYS if a.get(k)}}}
+
+
 def origin_material(store, tid: int) -> str:
     """WHAT MADE TASK `tid`, as its agent's material, read first on every turn before his words (general.prompt_parts): the Advisor idea it was
     taken up from (assistant.idea_material), or his own promise (started_by) - whose summary the brief otherwise drops once the task has

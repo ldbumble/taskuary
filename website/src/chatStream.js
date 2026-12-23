@@ -299,7 +299,7 @@ export const turnHeads = (items, at = null, shared = false) => {
     if (x?.kind !== "turn") return;
     const prev = i !== at && items[i - 1], a = x.speaker || "";
     const same = (j) => { const b = shared ? items[j].speaker || "" : named.get(out[j].head) || ""; return shared ? a === b : !a || !b || a === b; };
-    const up = x.cont != null && of.has(x.cont) && same(of.get(x.cont)) ? of.get(x.cont) : prev?.kind === "turn" && prev.state !== "failed" && same(i - 1) ? out[i - 1].head : i;
+    const up = x.cont != null && of.has(x.cont) && same(of.get(x.cont)) ? of.get(x.cont) : prev?.kind === "turn" && prev.state !== "failed" && !prev.by && same(i - 1) ? out[i - 1].head : i;
     // ...a head over nothing is drawn by no row (ConvTurn's `quiet`): the first row of the turn that has something carries it
     const head = up !== i && blank(items[up]) ? i : up;
     if (head !== up) for (const [k, v] of of) if (v === up) of.set(k, head);

@@ -36,6 +36,7 @@ const fileName = (p) => String(p).split(/[\\/]/).pop().replace(/^\d{8}-\d{6}-[0-
 import { latest } from "./singleFlight.js";
 import WriteIcon from "@mui/icons-material/EditNoteRounded";
 import ViewSpec, { PlanRow } from "./ViewSpec.jsx";
+import { ideaRows } from "./madeTask.js";
 import { wantsAsk, withoutAsk } from "./newTask.js";
 import { FULL_SX, useFullScreen } from "./fullScreen.js";
 import { pickFor } from "./assistantProvider.js";
@@ -607,7 +608,8 @@ function SkillLine({ x, tid, onChanged, more }) {
    `drawCard`: the nodes of one card of the list ([{key, rid, node}]), drawn from its own rows alone (`row`, `rows`, `post`: one transcript, pass 1);
    `next`: the reply that waits, at the card it is.
    `late`: the rows of a long chat not drawn yet (lateRows.js), each its room alone - only where what stands round it draws them as they near the view */
-export function Conversation({ items, drawCard = null, next = null, landing = null, name, shared = false, tid, onChanged, ask = null, askAt = "", asked = {}, onAnswer = null, late = null }) {
+export function Conversation({ items: list, drawCard = null, next = null, landing = null, name, shared = false, tid, onChanged, ask = null, askAt = "", asked = {}, onAnswer = null, late = null }) {
+  const items = useMemo(() => (list || []).flatMap(ideaRows), [list]);        // ...an Advisor idea its two rows: its prompt, then the idea
   // EVERY CARD STANDS WHERE THE AGENT RAISED IT (the owner, 2026-12-01: "just cards should show where the agent needs the user"): its call is
   // held at it, so nothing waits out of sight. Separate calls are separate cards, never tabs of one another (the owner, 2026-11-26); a set
   // raised in one call is its own one card (BulkCard.jsx: tabs, or the list)
@@ -624,6 +626,7 @@ export function Conversation({ items, drawCard = null, next = null, landing = nu
   // ...A CARD IS DRAWN FROM ITS OWN ROW IN THE LIST (one transcript, pass 1): its reviews (`row`, and a card of many's others: `rows`) and a post's card (`post`) ride on it, so the
   // chat never waits on a second read of the task to draw, grey or settle it - nor picks among what two reads made of one review
   const one = (c) => {
+    if (c.spec) return [<ViewSpec key={c.id} spec={c.spec} />];
     if (c.what === "land") return landing ? [<React.Fragment key="land">{landing}</React.Fragment>] : [];
     // ...a draft no longer to press carries what it said (`was`); one he said no to says so - an earlier version is drawn from its own words
     // ...AND THE CARD HE SAID NO TO IS STILL THE CARD (the owner, 2026-11-26: "cards never just disappear"; 2026-12-04: a settled card keeps
@@ -653,7 +656,7 @@ export function Conversation({ items, drawCard = null, next = null, landing = nu
       data-tq-row-cards={x.kind === "card" ? "" : undefined} />;
     const prev = i === runs?.at ? null : items[i - 1];       // ...a run's first row starts its own chat, never under the last run's
     // ...ONE HEAD A TURN, BY ITS STORED ROWS (turnHeads): a row it went on in draws none of its own, and the head above says it works and since when
-    if (x.kind === "turn") return <Turn key={x.id} slot={last <= i ? slot : null} t={x} more={heads[i].head !== i} ran={heads[i].ran} going={heads[i].live} name={name} pill={pills.get(x.id) || null} ask={x.id === askAt ? ask : null} asked={asked?.[x.id] || null}
+    if (x.kind === "turn") return <Turn key={x.id} slot={last <= i ? slot : null} t={x} more={heads[i].head !== i} ran={heads[i].ran} going={heads[i].live} name={x.by || name} pill={pills.get(x.id) || null} ask={x.id === askAt ? ask : null} asked={asked?.[x.id] || null}
       onAnswer={asked?.[x.id] ? onAnswer : null} skip={owned} later={first < i} newest={last <= i} />;
     if (x.kind === "line") return <ConvLine key={x.id} x={x} more={prev?.kind === "line"}
       before={items[i + 1]?.kind === "line" && i + 1 !== runs?.at} />;

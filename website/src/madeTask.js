@@ -8,23 +8,21 @@
 // Pure: test/madeTask.test.mjs; drawn by TaskPage: test/onePage.test.mjs.
 import { colWords, jsonRows, numOf, reportShape, reportSummary } from "./reportRows.js";
 import { briefOf } from "./reportBrief.js";
+import { ideaWord } from "./lanes.js";
 
 // the review id the run's turn places its artifact under (GeneralWorkspace Conversation: a turn's cards are the page's nodes, by review)
 export const MADE_RUN = "made:run";
 
 // `input`: { head, text } - what asked for it, marked automated (head) with the whole prompt (text); `source`: { head, rows: [[label, value]] }
 // `wide`: drawn at the chat's whole width (a dashboard is looked at - the owner, 2026-11-23: "real estate is paramount")
-// `arrival`: { head, words } - what started it, drawn as the task it becomes draws it (conversation.started_by), with no turn: an Advisor idea's own
-// card stands the same before and after his Send (the owner, 2026-12-22: "When you type on advisor idea the card from the advisor disappears")
-export function madeTask({ key, kind, label, title, when = null, channel = "", input, source, wide = false, arrival = null }) {
+const madeRows = (ask, run, { head, text, at, ...turn }) => [{ kind: "line", id: ask, auto: head || "Automated", text: String(text || ""), at },
+  { kind: "turn", id: run, state: "done", at, cards: [{ id: `${run}:card`, review: MADE_RUN, status: "shown", ...turn }] }];
+export function madeTask({ key, kind, label, title, when = null, channel = "", input, source, wide = false }) {
   const at = when || null;
   return { key, kind, wide, source,
     detail: { made: kind, ref: label, task: { TaskId: key, Title: String(title || ""), Kind: "general", Status: "open", Source: channel, CreatedAt: at, Summary: "", Tags: "" },
       messages: [], comments: [], runs: [], reviews: [], routes: [], checklist: [], attachments: [], links: [], artifacts: [], earlier: [] },
-    list: { rev: `made:${key}`, items: arrival ? [{ kind: "arrival", id: `${key}:from`, head: arrival.head, channel: channel || "assistant", own: false, at, files: 0,
-      words: String(arrival.words || "") }] : [
-      { kind: "line", id: `${key}:ask`, auto: input?.head || "Automated", text: String(input?.text || ""), at },
-      { kind: "turn", id: `${key}:run`, state: "done", at, cards: [{ id: `${key}:card`, review: MADE_RUN, status: "shown" }] }], pending: [] } };
+    list: { rev: `made:${key}`, items: madeRows(`${key}:ask`, `${key}:run`, { ...input, at }), pending: [] } };
 }
 
 // A REPORT'S OR A DASHBOARD'S SOURCE: the routine behind it, as the Reports tab keeps it - its name, when it runs (the server's ScheduleWords),
@@ -93,4 +91,21 @@ export function ideaView(card) {
   const lead = String((look ? a.next_step || a.suggest : a.suggest) || "").trim() || (a.type === "note" ? String(a.why || "").trim() : "");
   return view("", [lead && lead !== card?.title && words(lead),
     look && a.pitch && words(`**Pitch** - ${a.pitch}`), on && words(`**Based on** - ${on}`)]);
+}
+
+// THE PROMPT RIGHT, THE IDEA LEFT - ON ITS PAGE AND IN THE TASK IT BECOMES (the owner, 2026-12-23: "right side is input into advisor prompt and left side is
+// result"; 2026-12-22: "When you type on advisor idea the card from the advisor disappears"): the item an idea's task opens on (conversation.idea_card)
+// read as its page's own two rows. A row kept before the idea rode on it has its words alone, its title first
+export const ideaHead = (kind) => `Automated · Advisor · ${ideaWord(kind)}`;
+const IDEAS = new WeakMap();      // ...one reading a row: the same rows while it is the same, so nothing is drawn again
+export const isIdeaRow = (x) => x?.kind === "arrival" && (!!x.idea || (x.channel === "assistant" && /^s:/.test(String(x.id || ""))));
+export function ideaRows(x) {
+  if (!isIdeaRow(x)) return [x];
+  if (!IDEAS.has(x)) {
+    const [title, ...rest] = String(x.words || "").split("\n\n"), card = x.idea || { title, action: { suggest: rest.join("\n\n") } };
+    const spec = ideaView(card), bare = !Object.keys(spec.elements).some((k) => k !== spec.root);
+    const [line, turn] = madeRows(x.id, `${x.id}:run`, { head: ideaHead(card.idea_kind), text: card.asked, at: x.at, spec: bare ? view("", [words(card.title || title)]) : spec });
+    IDEAS.set(x, [line, { ...turn, by: "Taskuary" }]);
+  }
+  return IDEAS.get(x);
 }

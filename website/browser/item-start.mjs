@@ -21,7 +21,7 @@ const PROBE = () => {
     const page = all("[data-tq-task-page]")[0] || null, made = all("[data-tq-made-page], [data-tq-item-sections]")[0] || null, item = all("[data-tq-canvas-item]")[0] || null;
     const lines = all("[data-tq-chat-line]").map((e) => e.innerText.trim());
     const his = lines.findIndex((t) => w.words && t.includes(w.words));
-    const arrived = all("[data-tq-chat-arrived]").length, working = all("[data-tq-working], [data-tq-working-line], [data-tq-starting]").length;
+    const arrived = all("[data-tq-chat-arrived], [data-tq-auto-line]").length, working = all("[data-tq-working], [data-tq-working-line], [data-tq-starting]").length;
     const box = item || page || made;
     return { t: Math.round(performance.now() - w.t0), hash: location.hash, task: page ? page.getAttribute("data-tq-task-page") : null, made: !!made,
       table: !!box && box.innerText.trim().length > 20, his: his >= 0, working: working > 0, arrivedAbove: his >= 0 && arrived > 0,

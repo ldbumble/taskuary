@@ -1789,4 +1789,6 @@ def test_an_advisor_idea_taken_up_opens_on_the_whole_idea_its_card_showed():
     xs = conversation.items(s, tid)['items']
     assert xs[0]['kind'] == 'arrival' and xs[0]['words'] == ('Show late Payworth invoices on the portal\n\nAdd a late-invoice list to northwind/portal.'
                                                              '\n\nErin asked twice this week which invoices were late.'), xs[0]
+    # ...with the idea and the prompt its look ran on, so the task draws both as the idea's page does (the owner, 2026-12-23)
+    assert xs[0]['idea']['action']['next_step'] == 'Add a late-invoice list to northwind/portal.' and xs[0]['idea']['asked'], xs[0]['idea']
     assert [x['text'] for x in xs if x['kind'] == 'line'] == ['do it please']

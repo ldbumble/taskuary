@@ -7,6 +7,8 @@ import { CATALOGUE } from "./connectorCatalog.js";
 import { senderName } from "./personName.js";
 import { noteLine } from "./mailNote.js";
 
+export const sameWords = (a, b) => !!a && a === b;
+
 const CHANNEL_NAMES = { email: "Email", whatsapp: "WhatsApp", telegram: "Telegram", slack: "Slack", teams: "Teams", github: "GitHub",
   monday: "Monday", jira: "Jira", linear: "Linear", imessage: "iMessage", discord: "Discord", report: "Report", assistant: "Assistant",
   google_chat: "Google Chat", sms: "SMS", calendar: "Calendar",

@@ -105,6 +105,23 @@ def test_search_pick_then_immediate_next_keeps_task_open_without_typing(s, statu
     assert s._one("SELECT COUNT(*) n FROM audit WHERE EntityType='task' AND EntityId=? AND Action='reopen'", (tid,))['n'] == 1
 
 
+def test_mixed_reopens_read_history_linearly(s, monkeypatch):
+    reads = 0
+    class Row(dict):
+        def __getitem__(self, key):
+            nonlocal reads
+            reads += 1
+            return super().__getitem__(key)
+
+    # Explicit, current typed and legacy typed order, interleaved with unrelated rows.
+    actions = ['reopen', 'chat', 'reopened', 'reopened_by_typing', 'chat', 'reopened',
+               'reopened', 'chat', 'reopened_by_typing'] * 50
+    rows = [Row(Id=i, Action=a, CreatedAt='now') for i, a in enumerate(actions, 1)]
+    monkeypatch.setattr(s, '_rows', lambda sql, args: rows if "EntityType='task'" in sql else [])
+    assert [p[0] for p in general.presses(s, 1)] == list(range(3, len(rows)+1, 9))
+    assert reads < 12 * len(rows)
+
+
 def test_search_reopen_has_one_line_and_one_agent_event_per_transition(s):
     from taskuary import chatlog
     tid = s.create_task({'Title': 'Invoice review', 'Kind': 'general'}, 'owner')

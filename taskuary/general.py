@@ -1051,11 +1051,10 @@ def presses(store, tid: int, since: str = '') -> list:
     # write, stood as "You reopened it" right above his line, a frame after the line was drawn (the Continue round, 2026-11-18)
     # ...by the row his typing wrote with it, the next of its kind, whatever another thread wrote between them in that second
     pair = ('reopened', 'reopened_by_typing', 'reopen')
-    nxt = lambda i: next((b for b in rows if b['Id'] > i and b['Action'] in pair), None)
-    prv = lambda i: next((b for b in reversed(rows) if b['Id'] < i and b['Action'] in pair), None)
-    typed = {a['Id'] for a in rows if a['Action'] == 'reopened'
-             and (prv(a['Id']) or {}).get('Action') != 'reopen'
-             and any(b and b['Action'] == 'reopened_by_typing' for b in (nxt(a['Id']), prv(a['Id'])))}
+    history = [r for r in rows if r['Action'] in pair]
+    actions = [None] + [r['Action'] for r in history] + [None]
+    typed = {r['Id'] for i, r in enumerate(history, 1) if actions[i] == 'reopened'
+             and actions[i-1] != 'reopen' and 'reopened_by_typing' in (actions[i-1], actions[i+1])}
     out = [(r['Id'], r['CreatedAt'], PRESSES[r['Action']](_detail(r)),
             *((_held_result(_detail(r)),) if r['Action'] in HELD_DONE else ()))
            for r in rows if r['Action'] in PRESSES and r['Id'] not in typed and not _detail(r).get('review')]   # a card's own act: said by its card (proposals.execute)
@@ -1128,6 +1127,7 @@ def follow_up(store, tid, actor: str = 'owner', said: str = '', heard=None, cut:
     def go():
         from . import origin
         origin.OWNER_SPEAKS.set(his)            # ...his press begins it, a turn of his (send_prompt) - on this thread alone; a mail's is not `his`
+        got = None
         try:
             ses = start_session(store, int(tid), actor=actor)
             with _WAKE_LOCK: got = _STARTING.pop(int(tid), None) or [(said or FOLLOW_UP, heard)]
@@ -1135,7 +1135,9 @@ def follow_up(store, tid, actor: str = 'owner', said: str = '', heard=None, cut:
         # ...a wake that never started woke nobody: the owner's next press on that answer starts it (it was once per answer even so, and
         # every later press was silent - the spine audit, 2026-11-09)
         except Exception as e:
-            with _WAKE_LOCK: _STARTING.pop(int(tid), None)
+            # Once collected, any queue here belongs to the next wake.
+            if got is None:
+                with _WAKE_LOCK: _STARTING.pop(int(tid), None)
             logger.warning(f'task {tid}: the follow-up after a press did not start - {e}')
             if failed and not isinstance(e, Stopped): failed(e)
             return
@@ -1143,10 +1145,18 @@ def follow_up(store, tid, actor: str = 'owner', said: str = '', heard=None, cut:
             for _w, h in got:
                 try: h and h()
                 except Exception as e: logger.warning(f'task {tid}: the follow-up began, its mark was not kept - {e}')
-        finally: turnend.unstart(store, tid)
+        finally: turnend.unstart(store, tid, handed=True)
     # ...AT WORK FROM HERE, on its turn's row, before its session is up (rule 4: never a beat where a turn is owed and nothing shows it)
-    turnend.start(store, tid)
-    go() if wait else threading.Thread(target=go, daemon=True, name=f'follow-up-{tid}').start()        # `wait`: a caller on a thread of its own
+    # Each prompt holds its own handoff while the next worker can already be starting.
+    turnend.start(store, tid, handed=True)
+    if wait: go()
+    else:
+        try: threading.Thread(target=go, daemon=True, name=f'follow-up-{tid}').start()
+        except Exception:
+            # No worker will collect the prompt or release the start. Let the caller report the failure.
+            with _WAKE_LOCK: _STARTING.pop(int(tid), None)
+            turnend.unstart(store, tid, handed=True)
+            raise
     return True
 # AN APPROVAL WAKES THE AGENT THAT SET IT UP (the owner, 2026-11-09: "when you hit approve the agent continues and says what it did and what
 # the next steps are"): every press that sends or runs what an agent set up - a card's Post, a Send, a merge - is handed to it as Taskuary's

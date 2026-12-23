@@ -164,6 +164,9 @@ def run(store, key: str, skip=(), actor: str = 'owner', wait: bool = False, draw
                 # ...EACH ITEM'S RESULT ON ITS OWN ROW, and the count pushed as it lands
                 store._exec('UPDATE review SET Went=? WHERE ReviewId=?', (why, rid))
                 st['rows'][str(rid)] = why; st['done' if why == OK else 'left' if why == OUT else 'failed'] += 1
+                # Stop can land during the call. Publish its result in this run's current phase.
+                if tid and live() == cardrow.CANCELLING:
+                    st['state'] = cardrow.CANCELLING
                 _push(store, st)
         finally:
             verdicts.QUIET.reset(tok)

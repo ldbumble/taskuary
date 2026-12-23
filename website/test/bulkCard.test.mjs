@@ -97,6 +97,57 @@ const build = async () => {
   return (await import(`data:text/javascript;base64,${Buffer.from(out.outputFiles[0].text).toString("base64")}`)).default;
 };
 
+for (const action of ["run", "reject"]) for (const reconnect of [false, true]) test(
+  `a delayed ${action} reply keeps Stop on the live retry${reconnect ? " after reconnect" : ""}`, async () => {
+  globalThis.__R = R; R.reset();
+  const rows = [mail(1, "a@example.org"), mail(2, "b@example.org")];
+  const start = { key: "b1", id: "A", state: "running", total: 2, done: 0 };
+  const retry = { ...start, id: "B", done: 1 };
+  const calls = [];
+  globalThis.__api = { post: async url => {
+    calls.push(url);
+    if (calls.length === 1) {
+      globalThis.__live({ batch: { ...start, state: "finished", done: 1, failed: 1 } });
+      globalThis.__live({ batch: retry });
+      if (reconnect) globalThis.__live({ type: "hello" });
+      return { data: start };
+    }
+    return { data: { ...retry, state: "cancelling" } };
+  } };
+  const BulkCard = await build();
+  R.render(BulkCard, { rows, run: null, tid: 7 });
+  const press = id => R.root().props.children.props.press.find(p => p.id === id).run();
+  await press(action);
+  assert.match(calls[0], action === "run" ? /\/run$/ : /\/dismiss$/);
+  R.render(BulkCard, { rows, run: retry, tid: 7 });
+  await press("stop");
+  assert.match(calls[1], /run_id=B$/);
+});
+
+test("a settled row no longer counts as a pending exclusion after refresh", async () => {
+  globalThis.__R = R; R.reset();
+  const BulkCard = await build(), rows = [close(1), close(2), close(3)];
+  const card = () => R.root().props.children.props;
+  R.render(BulkCard, { rows });
+  card().items[0].onCheck();
+  card().items[1].onCheck();
+  await Promise.resolve();
+  assert.match(R.text().replace(/\s+/g, " "), /2 left out/);
+  const updated = [{ ...rows[0], Status: "approved", Went: "ok" }, ...rows.slice(1)];
+  R.render(BulkCard, { rows: updated });
+  assert.equal(card().items[0].struck, false);
+  assert.match(R.text().replace(/\s+/g, " "), /1 left out/);
+  let body;
+  globalThis.__api = { post: async (_, data) => { body = data; return { data: {} }; } };
+  await card().press.find(p => p.id === "run").run();
+  assert.deepEqual(body.skip, [2]);
+  assert.deepEqual(Object.keys(body.shown), ["2", "3"]);
+  R.reset();
+  R.render(BulkCard, { rows: [updated[0], { ...rows[1], Status: "rejected", Went: "left" }, rows[2]] });
+  assert.deepEqual(card().items.map(item => item.struck), [false, true, false]);
+  assert.doesNotMatch(R.text(), /left out/);
+});
+
 test("a delayed start response cannot put a finished batch back to work", async () => {
   globalThis.__R = R; R.reset();
   const rows = [mail(1, "a@example.org"), mail(2, "b@example.org")];

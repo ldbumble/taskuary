@@ -129,6 +129,11 @@ class TeamsPictureNotReadTests(unittest.TestCase):
         b = self.body(user=False)
         self.assertIn('Sign in with Microsoft', b); self.assertIn('Teams card', b)
 
+    def test_teams_plain_text_keeps_comparisons_and_literal_markup(self):
+        text = 'Check x < 5 and y > 2. Keep <li> and &amp; literal.'
+        self.MSG = {**self.MSG, 'body': {'contentType': 'text', 'content': text}}
+        self.assertEqual(self.body(user=True), text)
+
     def test_teams_lists_keep_their_markers(self):
         html = '<p>Updates:</p><ul><li><p>Export: ready</p></li><li>Charts &amp; tables</li></ul><p>Thanks</p>'
         self.MSG = {**self.MSG, 'body': {'content': html}}

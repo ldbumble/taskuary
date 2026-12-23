@@ -431,6 +431,24 @@ def test_stopped_before_retry_worker_keeps_unattempted_results():
         assert after['done'] == 2 and send.call_count == 3
 
 
+def test_failure_after_stop_reaches_the_card_while_still_cancelling():
+    s, tid = world()
+    def stop_then_fail(*args, **kwargs):
+        run = bulkcard.state(s, key)['id']
+        for _ in range(2):
+            assert bulkcard.cancel(s, key, run)['state'] == 'cancelling'
+        raise RuntimeError('quota')
+    with mock.patch.object(server, 'store', s), mock.patch.object(outbound, 'send_block', return_value=''), \
+         mock.patch.object(outbound, 'send_out', side_effect=stop_then_fail) as send:
+        key = call(tid, 'propose_email', items=emails(2))['batch']
+        with mock.patch.object(s, '_poke', wraps=s._poke) as poke:
+            stopped, _ = press(s, key)
+        updates = [c.kwargs['batch'] for c in poke.call_args_list if c.kwargs.get('batch')]
+        assert send.call_count == 1 and stopped == bulkcard.state(s, key)
+        assert [(u['state'], u['failed']) for u in updates if u['id'] == stopped['id']][-2:] == [
+            ('cancelling', 1), ('stopped', 1)]
+
+
 def test_stop_during_retry_keeps_the_next_rows_previous_failure():
     s, tid = world()
     def stop_during_send(*args, **kwargs):

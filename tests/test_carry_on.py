@@ -466,6 +466,50 @@ class OneRoadTests(unittest.TestCase):
                 self.assertEqual(heard, ['First', 'Second'])
                 self.assertIsNone(s.get_dispatch(tid))
 
+    def test_late_prompt_failure_keeps_the_next_wakes_joined_lines(self):
+        from taskuary import taskstate
+        s = store(); tid = worked_task(s)
+        workers, heard, delivered = [], [], []
+        def send(words, **kwargs):
+            if words == 'First':
+                for line in ('Second', 'Third'):
+                    general.follow_up(s, tid, said=line, heard=lambda w=line: heard.append(w), cut=True)
+                raise RuntimeError('first prompt refused')
+            delivered.append(words)
+        with mock.patch.dict(general._STARTING, clear=True), \
+             mock.patch.object(general, 'start_session') as session, \
+             mock.patch.object(general.threading.Thread, 'start', autospec=True) as launch:
+            launch.side_effect = lambda worker: workers.append(worker) if worker.name == f'follow-up-{tid}' else None
+            session.return_value.send_prompt.side_effect = send
+            general.follow_up(s, tid, said='First', cut=True, wait=True)
+            self.assertEqual(len(workers), 1)
+            self.assertEqual(taskstate.status(s, s.get_task(tid))['key'], 'working')
+            workers[0].run()
+            self.assertFalse(turnend.starting(s, tid))
+        self.assertEqual(delivered, ['Second\n\nThird'])
+        self.assertEqual(heard, ['Second', 'Third'])
+
+    def test_follow_up_worker_launch_failure_leaves_retry_free_to_deliver(self):
+        s = store(); tid = worked_task(s)
+        general._owe(s, tid, brief='Review the revised draft')
+        with mock.patch.object(ingest, 'has_room', return_value=True), \
+             mock.patch.object(general, 'start_session') as session, \
+             mock.patch.object(general.threading.Thread, 'start', autospec=True) as launch:
+            def refuse(worker):
+                if worker.name == f'follow-up-{tid}': raise RuntimeError('worker unavailable')
+            launch.side_effect = refuse
+            self.assertEqual(general.run_owed(s, tid), 'failed')
+            self.assertEqual(s.get_dispatch(tid)['State'], 'failed')
+            self.assertFalse(general.at_work(s, tid))
+            general.run_owed(s, tid)
+            session.assert_not_called()
+            self.assertTrue(s.dispatch_retry(tid))
+            launch.side_effect = lambda worker: worker.run() if worker.name == f'follow-up-{tid}' else None
+            for _ in range(2): general.run_owed(s, tid)
+            session.return_value.send_prompt.assert_called_once()
+            self.assertIn('Review the revised draft', session.return_value.send_prompt.call_args.args[0])
+            self.assertIsNone(s.get_dispatch(tid))
+
     def test_failed_owed_turn_waits_for_retry_even_when_a_slot_frees(self):
         s = store(); tid = worked_task(s)
         general._owe(s, tid, brief='Review the revised draft')

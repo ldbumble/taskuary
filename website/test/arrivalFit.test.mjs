@@ -5,6 +5,23 @@ import { JSDOM } from "jsdom";
 
 const source = readFileSync(new URL("../browser/probes/fit.js", import.meta.url), "utf8");
 
+test("an approval button does not reveal the rest of a clamped card", () => {
+  const { window } = new JSDOM("<main><div><span>Preview</span><button>Allow</button></div></main>");
+  const { document } = window;
+  const span = document.querySelector("span"), button = document.querySelector("button");
+  span.getBoundingClientRect = () => ({ left: 0, top: 0, width: 160, height: 54 });
+  Object.defineProperties(span, { clientHeight: { value: 54 }, scrollHeight: { value: 180 } });
+  const fit = new Function("document", "getComputedStyle", `return (${source}\n)`)(
+    document, () => ({ webkitLineClamp: "3" }));
+  for (const label of ["Allow", "Install", "Call"]) {
+    button.innerText = label;
+    assert.deepEqual(fit({ root: "main" }).map(x => x.kind), ["clamped"], label);
+  }
+  button.innerText = "Show all";
+  assert.deepEqual(fit({ root: "main" }), []);
+  window.close();
+});
+
 test("the arrival quote and body each need their own expansion control", () => {
   const { window } = new JSDOM(`<main><div>
     <span class="tq-aui-arrived-reply">Earlier</span><button data-tq-arrived-expand>Show all</button>

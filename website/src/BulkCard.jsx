@@ -29,23 +29,35 @@ export default function BulkReview({ rows = [], run: served = null, tid, onChang
   const [busy, setBusy] = useState(false), [err, setErr] = useState("");
   // ...HOW FAR IT IS IS PUSHED AS EACH ITEM LANDS (bulkcard._push: the count rides the wake-up): the bar draws from it - no poll, no read of its
   // own, and the rows come with the task's one read as every write to it does. The socket back (hello): only what is served is known
-  useEffect(() => onLive("task-changed", (ev) => { if (ev?.type === "hello") setRun(null); else if (ev?.batch?.key === key) setRun(ev.batch); }), [key]);
+  const connection = useRef(0);
+  useEffect(() => onLive("task-changed", (ev) => {
+    if (ev?.type === "hello") { connection.current++; setRun(null); }
+    else if (ev?.batch?.key === key) setRun(ev.batch);
+  }), [key]);
   const [stopReply, setStopReply] = useState(null);
   const current = newest(served, pushed);
   const run = stopReply?.id && stopReply.id === current?.id ? newest(current, stopReply) : current, live = running(run);
   const raw = rows.map((r) => [r, rowState(r, run)]), past = given || (!live && raw.some(([, s]) => s.aside) && !raw.some(([, s]) => s.waiting));
-  const states = raw.map(([r, s]) => [r, s.aside ? { waiting: true } : s]), waiting = states.filter(([, s]) => s.waiting), n = waiting.filter(([r]) => !skip.has(r.ReviewId)).length;
-  const scope = disclosure(rows, waiting.map(([r]) => r.ReviewId).filter(id => !skip.has(id)));
+  const states = raw.map(([r, s]) => [r, s.aside ? { waiting: true } : s]), waiting = states.filter(([, s]) => s.waiting);
+  const included = [], excluded = [];
+  for (const [r] of waiting) (skip.has(r.ReviewId) ? excluded : included).push(r.ReviewId);
+  const n = included.length, scope = disclosure(rows, included);
   const commands = rows.every(r => drawnRow(r).card?.action === "shell_act");
+  // Run and Dismiss can both return a snapshot of a run already superseded by a retry.
+  const acceptReply = (data, startedOn) => {
+    if (startedOn !== connection.current) return;
+    setRun(latest => latest !== pushed && latest?.id && latest.id !== run?.id && latest.id !== data.id
+      ? latest : newest(latest, data));
+  };
   const go = async (reusable = false) => {
     setBusy(true); setErr("");
     // ...each row goes as he left it: what he typed into one is on the server before the run reads it (heldEdits.js)
     try { await savedBatch(waiting.map(([r]) => r.ReviewId));
       // ...and each row as this card drew it, held to it as one card's press is (bulkcard.unlike_drawn): a row changed since waits as changed
-      const { data } = await api.post(`/api/reviews/batch/${key}/run`, { approve_system: reusable === true, skip: [...skip].filter((id) => waiting.some(([r]) => r.ReviewId === id)),
+      const startedOn = connection.current;
+      const { data } = await api.post(`/api/reviews/batch/${key}/run`, { approve_system: reusable === true, skip: excluded,
         shown: Object.fromEntries(waiting.map(([r]) => [r.ReviewId, drawnRow(r)])) });
-      // Progress can arrive over the socket before the start request returns.
-      setRun(latest => newest(latest, data)); }
+      acceptReply(data, startedOn); }
     catch (e) { setErr([MOVED_ERROR, SAVE_ERROR].includes(e?.message) ? e.message : e?.response?.data?.detail || "It did not start - try again"); }
     finally { setBusy(false); onChanged?.(); }
   };
@@ -68,7 +80,8 @@ export default function BulkReview({ rows = [], run: served = null, tid, onChang
   const alertText = live && run.state === "running" && stopFailed === run.id ? "Stop was not confirmed. The batch may continue. Try again." : err;
   // ...HIS NO ON THE WHOLE CARD (bulkcard.dismiss): every row that waits dismissed by a single card's own Dismiss road - nothing runs or is sent
   const dismiss = async () => { setBusy(true); setErr("");
-    try { const { data } = await api.post(`/api/reviews/batch/${key}/dismiss`); setRun(data); }
+    const startedOn = connection.current;
+    try { const { data } = await api.post(`/api/reviews/batch/${key}/dismiss`); acceptReply(data, startedOn); }
     catch (e) { setErr(e?.response?.data?.detail || "It was not dismissed - try again"); }
     finally { setBusy(false); onChanged?.(); } };
   const flip = (setter, id) => setter((s) => { const x = new Set(s); if (x.has(id)) x.delete(id); else x.add(id); return x; });
@@ -76,7 +89,7 @@ export default function BulkReview({ rows = [], run: served = null, tid, onChang
   const own = (r) => (isCardReview(r) ? <ActReview row={cardOf(r)} tid={tid} onChanged={onChanged} past={past} step={step?.card === r.ReviewId ? step : null} /> : <ReviewDecision review={r} onChanged={onChanged} past={past} />);
   const shownRow = (r, i) => rowOpens(r.ReviewId, i, { open, sample: SAMPLE });
   const items = states.map(([r, s], i) => { const w = rowOf(r); return { id: r.ReviewId, target: w.target, line: w.line, flags: w.flags, failed: s.failed || "",
-    mark: s.done ? "✓" : s.failed ? "!" : "–", struck: skip.has(r.ReviewId), ...(s.waiting ? { checked: !skip.has(r.ReviewId), locked: live, onCheck: () => flip(setSkip, r.ReviewId) } : {}),
+    mark: s.done ? "✓" : s.failed ? "!" : "–", struck: r.Went === "left" || (!!s.waiting && skip.has(r.ReviewId)), ...(s.waiting ? { checked: !skip.has(r.ReviewId), locked: live, onCheck: () => flip(setSkip, r.ReviewId) } : {}),
       open: shownRow(r, i), onOpen: () => flip(setOpen, shownRow(r, i) ? -r.ReviewId : r.ReviewId),
       // ...while the run is at work an open row is looked at, never pressed: the run does it
       body: commands ? <CommandDetail row={r} /> : <div {...(live ? { inert: "" } : {})}><InBulk.Provider value>{own(r)}</InBulk.Provider></div> }; });
@@ -98,7 +111,7 @@ export default function BulkReview({ rows = [], run: served = null, tid, onChang
           { id: "reject", label: "Dismiss", tone: "q", disabled: busy || !waiting.length, title: "Dismisses it - nothing runs and nothing is sent", run: dismiss, attrs: { "data-tq-press": "reject" } }]}
       settled={!live && !waiting.length && (states.some(([, s]) => s.done) ? "approved" : rows.every((r) => r.Status === "rejected") ? "dismissed" : states.every(([, s]) => s.failed) ? "failed" : true)}
       tail={<>{!!alertText && <Typography variant="caption" role="alert" sx={{ color: "var(--tq-danger, #7a2f3c)" }}>{alertText}</Typography>}
-        {!live && skip.size > 0 && <Typography variant="caption" sx={{ color: FAINT, ml: "auto" }}>{skip.size} left out</Typography>}</>} />
+        {!live && excluded.length > 0 && <Typography variant="caption" sx={{ color: FAINT, ml: "auto" }}>{excluded.length} left out</Typography>}</>} />
   </MovedPast>);
 }
 

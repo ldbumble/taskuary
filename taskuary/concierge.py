@@ -4264,10 +4264,7 @@ def _stop_behind(store, tid: int, actor: str):
             if waits and getattr(was, 'alive', False) and _closed(store, tid): terminal.close(sid)
         except Exception as e: logger.warning(f'concierge: the agent on {task_ref(tid)} was not stopped - {e}')
         finally:
-            if ready: stop_owed(store, tid, mine=True)
-            else:
-                # The clock will recheck the write-up before finishing the saved stop.
-                with _STOP_LOCK: _STOPPING.discard(tid)
+            stop_owed(store, tid, mine=True, defer_session=not ready)
     try: threading.Thread(target=rest, daemon=True, name=f'close-behind-{tid}').start()
     except RuntimeError as exc:
         # No worker owns the persisted stop. Leave it for the clock.
@@ -4277,7 +4274,7 @@ def _stop_behind(store, tid: int, actor: str):
 
 _closed = lambda store, tid: (store.get_task(tid) or {}).get('Status') in ('done', 'dropped')
 _STOPPING, _STOP_LOCK = set(), threading.Lock()       # the tasks a thread is ending the stop of right now: one at a time each
-def stop_owed(store, tid: int, mine: bool = False) -> bool:
+def stop_owed(store, tid: int, mine: bool = False, *, defer_session: bool = False) -> bool:
     """ONE OWED STOP, FINISHED WHERE IT CAN BE - the one road, from the close's own thread and the clock (stops_owed). A session a close
     took out of the sessions and could not end (terminal.UNCLOSED) is tried again, whatever the task reads by now: nothing else can find
     it. "Stopped the agent" is written once that session is gone, never before (review 2, 2026-12-10: a close that raised was logged,
@@ -4290,15 +4287,16 @@ def stop_owed(store, tid: int, mine: bool = False) -> bool:
     try:
         if not (o := store._one('SELECT Sid, Actor FROM owed_stop WHERE TaskId=?', (int(tid),))): return True
         sid, closed = o['Sid'], _closed(store, tid)
-        if sid in terminal.LEAVING: return False
         attached = not mine and closed and sid and sid in terminal.SESSIONS
-        if attached:
-            # A failed worker start may have left the original session awaiting its write-up.
-            from . import writeup
-            if writeup.running(tid): return False
-            # The task can reopen while we check the write-up. Keep its attached session.
-            attached = _closed(store, tid)
         try:
+            if defer_session: return False  # The clock rechecks the write-up. Stop independent runs below.
+            if attached:
+                # Only the session must wait for its transcript. Independent runs can stop.
+                from . import writeup
+                if writeup.running(tid): return False
+                # The task can reopen while we check the write-up. Keep its attached session.
+                attached = _closed(store, tid)
+            if sid in terminal.LEAVING: return False  # Still detaching. Independent runs can stop.
             if mine and sid in terminal.UNCLOSED: return False  # The clock retries the session.
             if attached or sid in terminal.UNCLOSED: terminal.close(sid)
         finally:

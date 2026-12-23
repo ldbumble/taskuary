@@ -196,13 +196,20 @@ def test_done_retains_the_stop_when_writeup_times_out(monkeypatch):
     monkeypatch.setitem(terminal.SESSIONS, agent.sid, agent)
     monkeypatch.setattr(writeup, 'running', lambda t: int(t) == tid)
     monkeypatch.setattr(writeup, 'wait_for', lambda t: False)
+    previews = []
+    monkeypatch.setattr(serve, '_all', lambda: [] if previews else [{'tid': tid, 'run': 'preview'}])
+    monkeypatch.setattr(serve, 'stop', lambda rid: previews.append(rid) or True)
+    monkeypatch.setattr(serve, '_alive', lambda m: False)
     assert concierge.close_task(s, tid)
     assert _settled(15) and s.get_task(tid)['Status'] == 'done' and not stopped
+    assert previews == ['preview'], 'the timed-out worker should stop the preview before the clock runs'
     assert not concierge.close_task(s, tid)
     assert concierge.stops_owed(s) == 0 and agent.sid in terminal.SESSIONS
+    assert previews == ['preview'] and not stopped
     monkeypatch.setattr(writeup, 'running', lambda t: False)
     assert concierge.stops_owed(s) == 1 and concierge.stops_owed(s) == 0
     assert stopped == [tid] and agent.sid not in terminal.SESSIONS
+    assert previews == ['preview']
 
 
 def test_done_keeps_a_failed_stop_worker_retryable(desk, monkeypatch):
@@ -371,8 +378,8 @@ def test_reopen_during_first_stop_spares_remaining_runs(monkeypatch):
     assert stopped == ['first']
 
 
-@pytest.mark.parametrize('mine', [False, True])
-def test_failed_session_retry_does_not_block_kept_run_stop(monkeypatch, mine):
+@pytest.mark.parametrize('mine,leaving', [(False, False), (True, False), (False, True), (True, True)])
+def test_failed_session_retry_does_not_block_kept_run_stop(monkeypatch, mine, leaving):
     from taskuary.store import MemoryStore
     s = MemoryStore()
     tid = s.create_task({'Title': 'Pilot plan', 'Kind': 'general', 'Status': 'done'}, 'owner')
@@ -381,16 +388,23 @@ def test_failed_session_retry_does_not_block_kept_run_stop(monkeypatch, mine):
     tries, stopped = [], []
     def close():
         tries.append(sid)
-        if not mine and len(tries) == 1: raise OSError('busy')
-    monkeypatch.setattr(terminal, 'UNCLOSED', {sid: SimpleNamespace(close=close)})
+        if not mine and not leaving and len(tries) == 1: raise OSError('busy')
+    session = SimpleNamespace(close=close)
+    monkeypatch.setattr(terminal, 'LEAVING', {sid: threading.Event()} if leaving else {})
+    monkeypatch.setattr(terminal, 'UNCLOSED', {} if leaving else {sid: session})
     monkeypatch.setattr(serve, '_all', lambda: [] if stopped else [{'tid': tid, 'run': 'preview'}])
     monkeypatch.setattr(serve, 'stop', lambda rid: stopped.append(rid) or True)
     monkeypatch.setattr(serve, '_alive', lambda m: False)
     said = lambda: [c for c in s.list_comments(tid) if 'Stopped the agent' in c['Body']]
     assert not concierge.stop_owed(s, tid, mine=mine) and s._one('SELECT 1 FROM owed_stop') and not said()
-    assert stopped == ['preview'] and sid in terminal.UNCLOSED
+    assert stopped == ['preview']
+    if leaving:
+        assert not tries and sid in terminal.LEAVING
+        terminal.LEAVING.pop(sid)
+        terminal.UNCLOSED[sid] = session
+    assert sid in terminal.UNCLOSED
     assert concierge.stops_owed(s) == 1 and concierge.stops_owed(s) == 0
-    assert tries == ([sid] if mine else [sid, sid]) and stopped == ['preview'] and len(said()) == 1
+    assert tries == ([sid] if mine or leaving else [sid, sid]) and stopped == ['preview'] and len(said()) == 1
 
 
 def test_failed_run_stop_does_not_block_other_runs_of_the_closed_task(monkeypatch):

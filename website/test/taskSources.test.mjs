@@ -3,6 +3,16 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 
+test("a lone source stays visible when its ending differs from the task summary", async () => {
+  const { sameWords } = await import("../src/taskSources.js");
+  const lead = "Review the draft. ".repeat(5);
+  assert.equal(sameWords("Review the draft. Wait for approval.", "Review the draft."), false);
+  assert.equal(sameWords(lead + "Wait.", lead + "Send."), false);
+  assert.equal(sameWords("Open https://example.invalid/AbC", "Open https://example.invalid/abc"), false);
+  assert.equal(sameWords(lead, lead), true);
+  assert.equal(sameWords("", ""), false);
+});
+
 
 
 let id = 0;

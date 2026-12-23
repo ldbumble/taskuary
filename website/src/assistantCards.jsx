@@ -61,7 +61,7 @@ import TaskPage from "./TaskPage.jsx";   // what Taskuary made is drawn by the o
 import { TYPE_LABELS } from "./reportWords.js";
 import { SECTIONS as STEPS } from "./taskLayout.js";   // a task's sections, by name (ItemSections)
 import { WorkstreamLabel } from "./Workstream.jsx";   // the idea's workstream, a small label (the owner, 2026-11-01)
-import { channelName } from "./taskSources.js";
+import { channelName, sameWords } from "./taskSources.js";
 import { personName } from "./personName.js";
 import { repliesOf } from "./connectorCatalog.js";
 import Artifact, { ReviewCard } from "./Artifact.jsx";
@@ -579,14 +579,14 @@ function CombinedTaskText({ card, list = true }) {
       </div>}
     </div>
   ) : null;
-  const onlyBody = cleanText(messages[0]?.BodyText || "").toLocaleLowerCase();
-  const taskWords = cleanText(taskText).toLocaleLowerCase();
+  // Keep case intact. Even a single capital can change a URL path.
+  const onlyBody = cleanText(messages[0]?.BodyText || "");
+  const taskWords = cleanText(taskText);
   // An `own` source message is the receipt for creating the task. When its body is exactly the task
   // text, showing it beneath the task list says the same sentence a third time and adds no context.
   // ...and the lead now says the task's summary, so a lone message that IS that summary (a task made by
   // hand, an Advisor idea) is the same words twice, whatever its channel (the owner, 2026-09-23: "2
-  // sections?"). Same = equal, or one opens with the other's first 80 characters.
-  const sameWords = (a, b) => !!a && !!b && (a === b || a.startsWith(b.slice(0, 80)) || b.startsWith(a.slice(0, 80)));
+  // sections?"). A shared opening can still leave a different instruction at the end.
   const repeatReceipt = messages.length === 1 && sameWords(onlyBody, taskWords);
   if (messages.length <= 1) return <>{task}{!repeatReceipt && <FullText mid={card?.mid} revision={card?.presentation_revision} />}</>;
   return <>

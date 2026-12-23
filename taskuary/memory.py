@@ -277,12 +277,17 @@ def _apart(r, scope, key) -> bool:
     return _sender(r['Scope'], r['ScopeKey']) != _sender(scope, key)
 
 
+def _anothers(r, scope, key) -> bool:
+    "Whether a line is another sender's own than the one this is about - never so for a general lesson, which is about no one sender."
+    return scope == r['Scope'] == 'sender' and _apart(r, scope, key)
+
+
 def rejected(store, scope: str = 'global', key: str = '') -> list:
     "The learned lines he marked Wrong that bear on this sender or topic, oldest first - none that was only ever about another sender."
     q, args = "SELECT * FROM memory_line WHERE Kind=? AND Status='wrong'", [INFERRED]
     if until := getattr(store, 'memory_until', None): q += ' AND At<?'; args.append(until)
     return [_row(r) for r in store._rows(q + ' ORDER BY UpdatedAt, Id', tuple(args))
-            if scope != 'sender' or r['Scope'] != 'sender' or not _apart(r, scope, key)]
+            if not _anothers(r, scope, key)]
 
 
 # ── what was inferred ────────────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -296,8 +301,11 @@ def infer(store, text: str, subject: str, ev=(), people=(), scope: str = 'global
     sk, ev = subject_of(subject), distinct(store, [e for e in (str(e).strip() for e in ev or ()) if e])
     if not t or not sk or len(t.split()) > MAX_WORDS: return {}
     # Read live candidates first. A Wrong between reads must still veto a fresh copy.
-    have = [r for r in rows(store, INFERRED) if not _apart(r, scope, key)]
+    have = rows(store, INFERRED)
     about = {str(p).strip().lower() for p in people or ()} | names(t)
+    # ...a lesson that names one sender and no other is that sender's own line seen again, where there is one
+    own = [r for r in have if scope != 'sender' and len(about) == 1 and _sender(r['Scope'], r['ScopeKey']) in about]
+    have = own + [r for r in have if not _apart(r, scope, key)]
     for r in rejected(store, scope, key):
         if r['Scope'] == 'sender' and scope != 'sender' and about and _sender(r['Scope'], r['ScopeKey']) not in about: continue
         if subject_of(r['Subject']) == sk or _same(r['Text'], t): return {}
@@ -356,7 +364,9 @@ def weaken(store, subject: str, ev=(), press: bool = False, scope: str = 'global
     decision among them, once - below AUTO_AT it is out of use until his acts bear it out again, at none it is gone. Kept on the line with
     whether it was in use, so an Undo puts it back as it was (withdraw). Never his own line, nor one he said to Keep; and a line his
     presses made is lowered only by a `press` of his, never by what a reflection read. {} when none was lowered."""
-    r = next((r for r in rows(store, INFERRED) if subject_of(r['Subject']) == subject_of(subject) and not _apart(r, scope, key)), None)
+    on = [r for r in rows(store, INFERRED) if subject_of(r['Subject']) == subject_of(subject) and not _anothers(r, scope, key)]
+    # ...its own line on the subject, else the only one there is: a press on one sender's mail can go against a general line
+    r = next((r for r in on if not _apart(r, scope, key)), on[0] if len(on) == 1 else None)
     if not r or r['Confirmed'] == OWNER_KEPT or (pressed(r) and not press): return {}
     new = distinct(store, [e for e in ([ev] if isinstance(ev, str) else ev) if e], [*r['ev'], *r['against']])
     if not new: return {}

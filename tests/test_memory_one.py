@@ -283,6 +283,22 @@ def test_repair_and_reflection_do_not_pool_two_senders_on_one_subject():
     assert memory.infer(s, 'Copies need checking', 'copies', ['msg7'], people=[GAIL], source='reflect')
 
 
+def test_a_line_is_still_reached_from_the_other_side_where_only_one_can_be_meant():
+    s = _store(); n = lambda k: memory.get(s, k)['N']
+    general = memory.infer(s, 'You leave vendor invoices to Omar', 'vendor invoices', ['msg1', 'msg2', 'msg3'])['key']
+    learning.teach(s, 'made_task', 'msg4', 'From: Gail', 'sender', GAIL, llm=teacher('', against='vendor invoices'))
+    assert n(general) == 2, "a press on one sender's mail goes against a general line"
+    learning.untaught(s, 'msg4'); assert n(general) == 3
+    put = memory.infer(s, f'You put mail from {RAY} off to Friday', f'put off {RAY}', ['msg5', 'msg6', 'msg7'], scope='sender', key=RAY, source='count')['key']
+    memory.weaken(s, f'put off {RAY}', ['msg8']); assert n(put) == 2, "a reflection lowers a sender's counted habit"
+    his, hers = (memory.infer(s, f'The copies from {who} are not yours', 'copies', [f'msg1{i}'], scope='sender', key=who, source='verdict:not_ours')['key']
+                 for i, who in enumerate((RAY, GAIL)))
+    memory.infer(s, 'You leave his copies to others', 'copies', ['msg20', 'msg21'], people=[RAY], source='reflect')
+    assert (n(his), n(hers)) == (3, 1) and len([r for r in memory.rows(s) if r['Subject'] == 'copies']) == 2, 'what names him alone is his line again, no third'
+    memory.weaken(s, 'copies', ['msg22'], press=True)
+    assert (n(his), n(hers)) == (3, 1), 'two senders and none named: neither is guessed'
+
+
 def test_a_rejected_line_comes_back_by_no_full_stop_and_every_learner_is_shown_it():
     s = _store(); line = 'You check figures live'
     memory.mark(s, memory.infer(s, line, 'checks', ['msg1'])['key'], 'wrong')

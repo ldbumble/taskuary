@@ -5800,6 +5800,12 @@ class SQLiteStore:
     def last_route_id(self) -> int:
         r = self._rows('SELECT MAX(RouteId) m FROM route')
         return int((r[0]['m'] if r else 0) or 0)
+    # A FAILED ROW'S TRIES: its failures since the brain's last recovery (an outage spends nobody's) - or, where that is more, how many times it
+    # failed with other mail judged in between: a brain that answers everyone else is no outage, it is this row. Counted from the recovery alone,
+    # one mail no model could answer made every sync an "outage" the next mail ended, and was paid for again all day (2026-12-23)
+    TRIES = """(SELECT MAX(IFNULL(SUM(x.RouteId > ?), 0), COUNT(DISTINCT IFNULL((SELECT j.RouteId FROM route j WHERE j.RouteId < x.RouteId AND j.RoutedBy='triage'
+                 AND j.ParseError IS NULL AND j.Reason NOT LIKE 'awaiting AI triage%' ORDER BY j.RouteId DESC LIMIT 1), 0)))
+                 FROM route x WHERE x.MessageId=m.MessageId AND x.ParseError IS NOT NULL)"""
     def stranded_triage_failures(self, limit=25, since=None, tries_after=0, tries=0, failed_only=False) -> list:
         """Rows the AI never judged, oldest first, with how many times it has already been tried.
 
@@ -5829,8 +5835,7 @@ class SQLiteStore:
         like = self.FAILURE_LIKE + (() if failed_only else ('awaiting AI triage%',))
         auto = " AND IFNULL(Decision,'') <> ? AND Tries < ?" if tries else ''
         rows = self._rows(f"""SELECT * FROM (SELECT m.MessageId, m.SentAt, r.Reason, r.Decision,
-                               (SELECT COUNT(*) FROM route x WHERE x.MessageId=m.MessageId
-                                AND x.ParseError IS NOT NULL AND x.RouteId > ?) Tries
+                               {self.TRIES} Tries
                              FROM message m JOIN route r
                                ON r.RouteId=(SELECT MAX(RouteId) FROM route WHERE MessageId=m.MessageId)
                              WHERE m.Status='error'{' AND m.SentAt >= ?' if since else ''}
@@ -5850,8 +5855,7 @@ class SQLiteStore:
         spent, and - with `aged_from` - rows that slid out of the window since then, still unjudged."""
         aged = ' OR (SentAt >= ? AND SentAt < ?)' if aged_from and since else ''
         rows = self._rows(f"""SELECT * FROM (SELECT m.MessageId, m.TaskId, m.SentAt, r.Reason,
-                               (SELECT COUNT(*) FROM route x WHERE x.MessageId=m.MessageId
-                                AND x.ParseError IS NOT NULL AND x.RouteId > ?) Tries
+                               {self.TRIES} Tries
                              FROM message m JOIN route r
                                ON r.RouteId=(SELECT MAX(RouteId) FROM route WHERE MessageId=m.MessageId)
                              WHERE m.Status='error' AND IFNULL(r.Decision,'') <> ?

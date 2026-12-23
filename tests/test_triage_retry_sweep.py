@@ -9,7 +9,7 @@ sync no?").
 The sweep is deliberately cheap when the brain is still down: the FIRST failure ends it, so a dead
 endpoint costs one call a cycle rather than one per stranded row.
 """
-import unittest
+import json, unittest
 from datetime import datetime, timedelta
 from unittest import mock
 
@@ -123,6 +123,21 @@ class SweepTests(unittest.TestCase):
         self.assertLessEqual(tries, ingest.RETRY_TRIES,
                              'it stops being retried instead of costing a call every cycle forever')
         self.assertEqual(self.s.get_message(mid)['Status'], 'error')
+
+    def test_a_mail_that_fails_while_others_are_judged_is_not_paid_for_all_day(self):
+        """2026-12-23: a mail the model always ran out of room on failed every sync, the next mail was judged, and that read as the brain coming
+        back - its tries started over, a call (the dearest kind) every sync for a day."""
+        asked = []
+        def brain(sy, u, **k):
+            if 'attached history' in json.loads(u)['body']: asked.append(1); raise RuntimeError('ran out of room')
+            return FYI()
+        bad = ingest.ingest_message(self.s, dict(MSG), llm=brain)['message_id']
+        for i in range(12):                                # ...twelve syncs: one new mail judged, then the sweep
+            ingest.ingest_message(self.s, {**MSG, 'external_id': f'n{i}', 'conversation_id': f'n{i}', 'from_email': f'p{i}@partner.example',
+                                           'body': f'All fine with item {i}.'}, llm=brain)
+            ingest.retry_failed_triage(self.s, brain)
+        self.assertLessEqual(len(asked), ingest.RETRY_TRIES + 1)
+        self.assertEqual(self.s.message_routes(bad)[-1]['Decision'], self.s.HELD, 'handed to the owner, with Retry')
 
     def test_a_judged_row_is_never_swept_back_into_triage(self):
         ok = ingest.ingest_message(self.s, {**MSG, 'external_id': 'ok', 'conversation_id': 'ok'}, llm=FYI)

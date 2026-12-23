@@ -7,7 +7,12 @@ import { initialsOf } from "./profileAvatar.js";
 import { triesAgain, viewOf } from "./cardView.js";
 
 const BY_TOOL = Object.fromEntries(CATALOGUE.flatMap((c) => (c.actions || []).filter((a) => a.tool).map((a) => [a.tool, { ...a, card: c.type, title: c.title }])));
-export const actionFor = (tool) => BY_TOOL[tool] || null;
+export const isPoll = (p) => p?.type === "linkedin_post" && Object.hasOwn(p, "poll_question");
+// ...a poll's card draws its question and choices too; an ordinary post has no such boxes (connectorcatalog.action_for)
+export const actionFor = (tool, p = null) => {
+  const act = BY_TOOL[tool] || null;
+  return act?.poll && isPoll(p) ? { ...act, fields: [act.fields[0], ...act.poll, ...act.fields.slice(1)] } : act;
+};
 export const isCardProposal = (p) => p?.action === "run_tool" && !!actionFor(p?.type);
 export const isCardReview = (review) => isCardProposal(proposalFrom(review));
 // a review as the card reads it - the shape the assistant payload's `cards` carries (server._assistant_payload): the answered one's FinalText
@@ -16,7 +21,7 @@ export const cardOf = (review) => {
   if (review?.Kind !== "action") return null;
   let p = null;
   try { p = JSON.parse(review.FinalText || review.DraftText || ""); } catch { return null; }
-  const act = isCardProposal(p) ? actionFor(p.type) : null;
+  const act = isCardProposal(p) ? actionFor(p.type, p) : null;
   // ...and its connection not made, as the review says it (server _review_connect): the chat's card and this one say Connect alike - while it
   // waits, or failed where his Try again could get past it once he reconnects (card.post: pending or retryable)
   return act ? { ReviewId: review.ReviewId, Status: review.Status, CreatedAt: review.CreatedAt, DecidedAt: review.DecidedAt, Reason: review.Reason, ActRetry: review.ActRetry, OwnerEdit: review.OwnerEdit, Versions: review.Versions, view: viewOf(review),
@@ -50,6 +55,16 @@ export const headOf = (act, p) => String(act?.head || "").replace(/\{(\w+)\}/g, 
 // ...an act with no words of its own (a bill: its lines say it all) draws no box, and its lines alone light its press
 export const hasBox = (act) => (act?.fields || []).some((f) => f.type === "text");
 // each declared field with its value - the proposal's, else the catalogue's default - and whether the owner may change it now (only while it waits)
+export const pollError = (p, values) => {
+  if (!isPoll(p)) return "";
+  const question = String(values.poll_question ?? "").trim();
+  if (!question || [...question].length > 140) return "Enter a poll question of up to 140 characters.";
+  const choices = [1, 2, 3, 4].map((i) => String(values[`poll_option_${i}`] ?? "").trim());
+  while (choices.length && !choices.at(-1)) choices.pop();
+  if (choices.length < 2 || choices.some((s) => !s || [...s].length > 30)) return "Fill in 2 to 4 options in order, up to 30 characters each.";
+  if (new Set(choices.map((s) => s.toLowerCase())).size !== choices.length) return "Give each option a different name.";
+  return "";
+};
 export const fieldsOf = (act, p, live = false) => (act?.fields || []).map((f) => ({ ...f, value: p?.[f.key] ?? f.default ?? "", editable: !!(live && f.edit) }));
 // ...its words' length as its network counts them, against the field's `max` (connectorcatalog.length): a link is `link_counts` where it says
 export const lengthOf = (f, text) => String(text ?? "").replace(/https?:\/\/\S+/g, (m) => (f?.link_counts ? "x".repeat(f.link_counts) : m)).length;

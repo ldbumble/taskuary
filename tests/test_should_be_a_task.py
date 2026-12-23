@@ -25,12 +25,12 @@ class ShouldBeATaskTests(unittest.TestCase):
         self.c = TestClient(server.app)
         self.mid = ingest.ingest_message(self.s, dict(MSG), llm=FYI)['message_id']
 
-    def test_an_fyi_has_send_to_agent_and_his_own_reply_and_a_phish_send_to_agent_alone(self):
-        """The owner, 2026-11-25: Make it a task and Not for me went from an FYI's card, a phish's as well; the row the Assistant may light
-        (row_buttons) is the same. 2026-11-27 (option A): Reply beside it, his own box - never on a phish, which an answer is what it fishes for."""
+    def test_every_fyi_has_reply_make_it_a_task_and_send_to_agent_and_a_phish_no_reply(self):
+        """The owner, 2026-12-22: Reply and Make it a task on every single FYI, beside Send to agent; the row the Assistant may light
+        (row_buttons) is the same. Never Reply on a phish: an answer is what it fishes for."""
         self.assertEqual(self.s.get_message(self.mid)['Status'], 'filed')
         fyi = {'kind': 'fyi', 'lane': 'fyi', 'mid': self.mid, 'key': f'msg:{self.mid}'}
-        for it, want in ((fyi, ['reply', 'regular_agent']), ({**fyi, 'danger': 'Wants Alex to sign in on a look-alike page.', 'danger_aim': 'owner'}, ['regular_agent'])):
+        for it, want in ((fyi, ['reply', 'mine', 'regular_agent']), ({**fyi, 'danger': 'Wants Alex to sign in on a look-alike page.', 'danger_aim': 'owner'}, ['mine', 'regular_agent'])):
             self.assertEqual([c['verb'] for c in concierge.chips_for(self.s, it)], [*want, 'next'])
             self.assertEqual([b['label'] for b in concierge.row_buttons(self.s, it)], [buttons.label(v) for v in want])
         # ...and asked for in words, Make it a task is the plain button's name - no FYI state of its own
@@ -107,15 +107,15 @@ class AReplyOnAnFyiIsHisOwn(unittest.TestCase):
         self.assertTrue(self.s.sent_reply(message_id=self.mid), 'the FYI is answered')
         self.assertEqual(self.rail(), [], 'and off the rail')
 
-    def test_no_reply_where_nobody_reads_one_a_machines_notice_by_its_stored_class(self):
-        """The owner, 2026-11-29 ("send reply on fyi's ... next to send to agent"): Reply stands on every FYI a person wrote, and on no system's
-        notice - the stored sender class says which (the row's `replies`, the chip, the door), never the address."""
+    def test_a_machines_notice_says_nobody_may_read_the_reply_by_its_stored_class(self):
+        """The owner, 2026-12-22: Reply on every single FYI. On a system's notice his box says it may not be read, and the Assistant does not
+        light it - the stored sender class says which (the row's `replies`, the chip, the box's note), never the address."""
         from taskuary import funnel, terminal
         mid = ingest.ingest_message(self.s, {**PERSON, 'external_id': 'fyi-window', 'conversation_id': 'conv-window', 'from_name': 'Portal Updates',
                                              'from_email': 'updates@vendor.example', 'subject': 'Maintenance window Sunday 02:00'},
                                     llm=lambda *a, **k: json.dumps({'intent': 'fyi', 'why': 'a system notice', 'sender_class': 'automated'}))['message_id']
         self.assertNotIn('reply', [c['verb'] for c in concierge.chips_for(self.s, {'kind': 'fyi', 'lane': 'fyi', 'mid': mid, 'key': f'msg:{mid}'})])
-        self.assertEqual(self.c.post(f'/api/messages/{mid}/reply', json={'write': True, 'own': True}).status_code, 422)
+        self.assertIn('may not be read', self.c.post(f'/api/messages/{mid}/reply', json={'write': True, 'own': True}).json()['note'])
         funnel.invalidate()
         with mock.patch.object(terminal, 'live_sessions', return_value=[]):
             rows = {i['mid']: i.get('replies') for i in funnel.build(self.s)['items'] if i.get('mid') in (mid, self.mid)}

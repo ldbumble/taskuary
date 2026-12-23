@@ -114,8 +114,9 @@ TOOLS = {
     'owner_memory': ('read', "Look up the owner's memory: what they said (their rules, their hours, who handles what - each with the subject "
                              "it is kept under), the facts about their people, and what was learned from what they did that they confirmed. "
                              "`about`: one person (a name or address) narrows it to them. What bears on this task is in your brief already. "
+                             "`changes` alone: the last N updates of LEARNED.md, within 30 days. "
                              "Read-only: a fact they tell you is kept with `remember`.",
-                     _S({'about': _STR}), ('GET', '/api/agent/memory')),
+                     _S({'about': _STR, 'changes': {'type': 'integer', 'minimum': 1, 'maximum': 100}}), ('GET', '/api/agent/memory')),
     # WHAT THE OWNER TELLS ONE AGENT, EVERY READER KNOWS (the owner, 2026-11-14: "if the user tells you something, they should not have to say
     # it again"): kept in his words in the memory's store of what he said (memory.remember), in use at once for triage, every agent and the
     # Assistant, and never drawn
@@ -344,6 +345,7 @@ TOOLS = {
                     'only': {'type': 'boolean', 'description': 'email reply to a group: true - the reply target and any `cc` only; false - everyone on it (Reply all). A group reply names one.'},
                     'from': {'type': 'string', 'description': 'email: a connected mailbox'},
                     'guessed': {'type': 'array', 'items': _STR, 'description': 'addresses you guessed'},
+                    'poll': {'type': 'object', 'description': 'linkedin: a native poll, no media - question, options (2-4), duration'},
                     'networks': {'type': 'array', 'items': {'type': 'object', 'properties': {'network': {'type': 'string', 'enum': list(NETWORKS)}}},
                                  'description': 'One post across destinations. Share text and media at the top level. Each {network} gets a tab and separate approval. Override text, media, subreddit or title only to adapt the same story. Propose unrelated posts in separate calls.'},
                     'media': {'type': 'string', 'description': 'post: a picture or video by path, wherever you may read it'}, 'link': _STR,
@@ -1954,6 +1956,8 @@ def _call(store, tid: int, name: str, args: dict, doors: dict, skip=()) -> str:
                       next='other words, or search_messages and the web' + (' - or his Connect on that card' if gap else ''))
     if name == 'owner_memory':
         from . import memory
+        if a.get('changes') is not None:
+            return _out(memory.agent_changes(store, tid, a['changes'], str(a.get('about') or '')))
         return _out(memory.lookup(store, str(a.get('about') or ''), target=f'task:{tid}'))
     if name == 'calendar':
         from .calendar import reachable, read as cal_read

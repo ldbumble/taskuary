@@ -11,7 +11,7 @@ import ReplyFiles from "./ReplyFiles.jsx";
 import { holdInView } from "./inView.js";
 import { filesPromised, filesShort } from "./replyFiles.js";
 import { cardHead, codeBody, cardWhy, outcomeOf, proposalFrom, proposalPresentation, receiptOf, resultOf, reviewStatusLabel, reviewText } from "./reviewProposal.js";
-import { actionFor, asLeft, boxWords, cardOf, changed, choiceOf, faceOf, fieldsOf, hasBox, headOf, lengthOf, postHead, pressable as actPressable, pressOf, shownOf, textKey, valuesOf, wordsOf } from "./actionCard.js";
+import { actionFor, asLeft, boxWords, cardOf, changed, choiceOf, faceOf, fieldsOf, hasBox, headOf, isPoll, lengthOf, pollError, postHead, pressable as actPressable, pressOf, shownOf, textKey, valuesOf, wordsOf } from "./actionCard.js";
 import { MovedPast } from "./PassedCard.jsx";
 import { ASIDE_SAID, actState as stateOf, asLive, cardState, deliveryState as reviewDeliveryState, hearViews, isOpen, savedSendFailure, sendFix, triesAgain, viewOf, viewsHeard } from "./cardView.js";
 import { FileDialog } from "./PublishedPages.jsx";
@@ -237,18 +237,19 @@ function Decision({ review: r, closeout, onChanged, onOpenTask, onSent = null, t
 
   // ...a send that went is Sent whatever a read a beat behind still says of its delivery (2026-11-17: the frozen form came back over it)
   const delivery = reviewDeliveryState(r);
-  const filedDelivery = delivery.frozen ? { ...r, Deliver: JSON.stringify(delivery.envelope) } : r;
+  const useAttempt = delivery.frozen && !delivery.awaitingAttempt;
+  const filedDelivery = useAttempt ? { ...r, Deliver: JSON.stringify(delivery.envelope) } : r;
   const proposal = proposalPresentation(r);
   const changedWords = Object.fromEntries((proposal?.texts || []).filter((t) => words2[t.key] != null && words2[t.key] !== t.now).map((t) => [t.key, words2[t.key]]));
   // ...WHAT GOES IS THE BOX, WHOLE (rule 11; the owner, 2026-12-11: "email signs like posts"): his saved signature is a fact its agent is given, so
   // nothing is put on or taken off here - a box holding only his signature holds words, and they go as shown
   // A pressed action freezes editing, but its DraftText is a JSON proposal.
   // Keep the same displayed field until its receipt arrives.
-  const value = delivery.frozen && !proposal ? delivery.body : boxText({ text, draft: reviewText(r) });
-  const ccNow = delivery.frozen ? deliveryCc(filedDelivery) : cc ?? deliveryCc(r);
-  const bccNow = delivery.frozen ? deliveryBcc(filedDelivery) : bcc ?? deliveryBcc(r);
+  const value = useAttempt && !proposal ? delivery.body : boxText({ text, draft: reviewText(r) });
+  const ccNow = useAttempt ? deliveryCc(filedDelivery) : cc ?? deliveryCc(r);
+  const bccNow = useAttempt ? deliveryBcc(filedDelivery) : bcc ?? deliveryBcc(r);
   // the subject the card shows: the owner's, else the envelope's (an agent's email), else "Re:" the mail it answers
-  const subjFiled = deliverySubject(r), subjNow = delivery.frozen ? deliverySubject(filedDelivery) : subj ?? subjFiled;
+  const subjFiled = deliverySubject(r), subjNow = useAttempt ? deliverySubject(filedDelivery) : subj ?? subjFiled;
   const meta = deliveryMeta(r);
   const channel = deliveryChannel(r), isEmail = channel === "email";     // the one email card: To, CC, BCC, Subject, files
   // ...whose To holds no address asks for one, and nothing sends until it has it (slots.address_for found nobody)
@@ -534,7 +535,7 @@ function Decision({ review: r, closeout, onChanged, onOpenTask, onSent = null, t
   const over = !wentNow && !done && !isOpen(r);
   const shut = wentNow || !!done || over;                 // its words stand as they went: nothing to edit
   // ...the words it stands with once settled: as they went (the receipt keeps his edit), else as they were drawn while it waited - never a JSON
-  const kept = !shut ? "" : sp?.text || (proposal ? ((rc) => (rc?.action ? reviewText({ ...r, DraftText: JSON.stringify({ ...rc, result: undefined }) }) : value))(receiptOf(r)) : over ? String(r.FinalText || r.DraftText || "") : "");
+  const kept = !shut ? "" : sp?.text ?? (proposal ? ((rc) => (rc?.action ? reviewText({ ...r, DraftText: JSON.stringify({ ...rc, result: undefined }) }) : value))(receiptOf(r)) : r.FinalText ?? value);
   const after = sp ? { mark: "sent", label: sentMark(sp), line: `${sentSaid(sp)}${sp.at ? ` · ${fmtDateTime(sp.at)}` : ""}` }
     : viewOf(r).execution ? outcomeOf(r)
     // ...a questions card his line in the chat answered: its one result mark, where every card has it - never a ✓ on each question
@@ -598,7 +599,7 @@ function Decision({ review: r, closeout, onChanged, onOpenTask, onSent = null, t
     // ...the words, the card's own box
     // ...AND THE VERSIONS ITS AGENT GAVE OF IT ARE A PICK ON THIS ONE CARD (versionsOf; walk 22, 2026-11-25: "Yes - Thursday" and "No - keep Friday"
     // stood as one card holding only the last): the one picked fills the box, his to change, and Send sends the box
-    ...(!proposal ? versionPick(versionsOf(r), shut ? String(sp?.text || r.FinalText || r.DraftText || "") : value, !(off || delivery.frozen || shut), setText, "sent") : []),
+    ...(!proposal ? versionPick(versionsOf(r), shut ? kept : value, !(off || delivery.frozen || shut), setText, "sent") : []),
     // ...and once it went, or did not, THE SAME BOX WITH THE SAME WORDS, only read (the owner, 2026-12-03: "same layout, same height"; 2026-12-04:
     // "Keep the cards the same. Never change them." - a query he approved stood as its title and ✓ Done, the query gone): every kind's, what went
     ...(proposal?.asks ? [] : ((box) => (shut ? [{ ...box, value: kept, editable: false, onChange: undefined, hidden: (proposal?.folded && !cmdOpen) || proposal?.bare, placeholder: "" }]
@@ -811,7 +812,7 @@ export const ActReview = /* @__PURE__ */ React.memo(function ActReview({ row: wa
   const [settled, setSettled] = useState(null), inLine = React.useContext(LineSettled);
   const answered = !!settled && given?.Status === "pending", row = answered && settled.mine ? { ...given, Status: settled.Status, view: settled.view } : given;
   const held = answered && !settled.mine ? "held" : "";
-  const p = row?.post || {}, act = actionFor(p.type), st = stateOf(row, live), tk = textKey(act);
+  const p = row?.post || {}, act = actionFor(p.type, p), st = stateOf(row, live), tk = textKey(act);
   // ...HIS WORDS AND PICKS ARE KEPT BY THE CARD'S REVIEW (heldEdits.js): drawn again elsewhere in the chat - set down under a later turn, a
   // tab come back to - the card reads them back, never the proposal's again; one moved past too (heldEdits.cardEdit)
   const kept = cardEdit(row);
@@ -834,7 +835,8 @@ export const ActReview = /* @__PURE__ */ React.memo(function ActReview({ row: wa
   // ...gone by it, it reads what he pressed - his words, his picks - not the proposal's until the row comes back with them
   // ...AND ONE HIS PRESS FAILED ON READS WHAT HE PRESSED TOO (the owner, 2026-11-26: a post he had edited failed and its card went back to the
   // agent's words) - asLeft, until the row comes back with them (its FinalText, verdicts)
-  const shown = answered && settled.mine ? asLeft(act, p, text, vals) : p, edit = !!st.live && !done && !busy;
+  const awaitingPost = !answered && st.done && given?.Status === "pending" && !past;
+  const shown = (answered && settled.mine) || awaitingPost ? asLeft(act, p, text, vals) : p, edit = !!st.live && !done && !busy;
   const fs = fieldsOf(act, shown, !!st.live && !done), post = act.kind === "post", w = wordsOf(act, done || st.live ? vals : p);
   // ...EVERY POST CARRIES ITS PICTURE (the owner, 2026-11-20): one its network takes no upload for is shown all the same, to save and add by hand
   const img = fs.find((f) => f.type === "image" && f.value) || (p.image ? { key: "image", value: p.image, manual: true } : null);
@@ -867,7 +869,7 @@ export const ActReview = /* @__PURE__ */ React.memo(function ActReview({ row: wa
     setBusy("browser"); setErr("");
     try {
       await savedEdit(row.ReviewId, text);
-      const { data } = await api.post(`/api/reviews/${row.ReviewId}/via-browser`, { final_text: text, ...edits });
+      const { data } = await api.post(`/api/reviews/${row.ReviewId}/via-browser`, { final_text: text, shown: p, ...edits });
       if (data?.ok) setSettled({ Status: data.status || "approved", mine: true, browser: true, view: data.view });
       else setErr(data?.why || "It could not be handed over.");
       if (reads({ settled: settle(data?.row) })) onChanged?.(); }
@@ -885,7 +887,8 @@ export const ActReview = /* @__PURE__ */ React.memo(function ActReview({ row: wa
   const set = (k) => (v) => setVals((x) => ({ ...x, [k]: v }));
   // ...ONE SHELL (Artifact ReviewCard): a line it declares his to change is a row in every state, its words in the one box - read-only once
   // it is not his to change - never a row while it waits and gone, or a box turned plain text, as it settles
-  const has = (f) => f.value || f.edit;
+  const poll = isPoll(p), invalidPoll = edit ? pollError(p, vals) : "";
+  const has = (f) => f.value || (f.edit && (!poll || f.editable));
   // ITS FIELDS FROM ITS DECLARATION: its picks under the label, a heading line bold, its other lines, its words, its picture once
   const fields = [
     ...fs.filter((f) => f.type === "choice").map((f) => ({ ...f, value: edit || done || !gone ? vals[f.key] : f.value, editable: edit, onChange: set(f.key) })),
@@ -898,7 +901,8 @@ export const ActReview = /* @__PURE__ */ React.memo(function ActReview({ row: wa
       editable: edit && !gone, onChange: setText, dim: !gone && !st.live, over: over ? `${n} of ${max} characters` : "" }] : []),
     ...(pic ? [{ key: "image", type: "picture", value: img.value, file: pic, alt: p.alt || pic.name }] : []),
   ];
-  const ok = !busy && actPressable(act, p, text, vals) && !over;
+  const ok = !busy && actPressable(act, p, text, vals) && !over && !invalidPoll;
+  const browserDisabled = !ok || !text.trim() || (poll && vals.publish === "draft");
   // ...his no, as every card draws it (tone x)
   const dismiss = { id: "dismiss", label: "Dismiss", tone: "x", disabled: !!busy, run: () => decide("reject"), attrs: { "data-tq-act-dismiss": "" } };
   // ...his one Try again on a card whose press failed where a second try could get past it: the press alone - the server holds his words
@@ -914,13 +918,15 @@ export const ActReview = /* @__PURE__ */ React.memo(function ActReview({ row: wa
     : triesAgain(row) && !past ? [...reconnect, { id: "approve", label: busy === "approve" ? w.busy : btn("try_again"), tone: reconnect.length ? "s" : "p",
     spin: busy === "approve" || busy === "browser", disabled: !!busy, run: post && row?.connect ? viaBrowser : again, title: hint("try_again"), attrs: { "data-tq-act-again": "" } }]
     : gone || !st.live ? [{ id: "approve", label: w.press, tone: "p" }, dismiss] : row?.connect ? [
-    ...(post ? [{ id: "browser", label: busy === "browser" ? "Posting…" : btn("approve", "browser"), tone: "p", spin: busy === "browser", disabled: !ok || !text.trim(), run: viaBrowser,
+    ...(post ? [{ id: "browser", label: busy === "browser" ? "Posting…" : btn("approve", "browser"), tone: "p", spin: busy === "browser", disabled: browserDisabled, run: viaBrowser,
       attrs: { "data-tq-act-browser": "" } }] : []),
     { id: "connect", label: row.connect.label, tone: post ? "s" : "p", run: connectRun(row.connect.href), attrs: { "data-tq-act-connect": "" } },
     { id: "copy", label: copied ? `✓ ${btn("copy", "done") || "Copied"}` : btn("copy"), tone: "s", disabled: !text.trim(), title: hint("copy"), attrs: { "data-tq-act-copy": "" },
       run: () => { try { navigator.clipboard?.writeText(text); setCopied(true); } catch { /* the words stay on the card */ } } }, dismiss]
     : [{ id: "approve", label: busy === "approve" ? w.busy : w.press, original: w.press, tone: "p", spin: busy === "approve", disabled: !ok, run: () => decide("approve"),
-      title: act.note || hint("approve", post ? "post" : "action"), attrs: { "data-tq-act-press": "" } }, dismiss];
+      title: act.note || hint("approve", post ? "post" : "action"), attrs: { "data-tq-act-press": "" } },
+      ...(poll && vals.publish !== "draft" ? [{ id: "browser", label: btn("approve", "browser"), tone: "s",
+        disabled: browserDisabled, run: viaBrowser, attrs: { "data-tq-act-browser": "" } }] : []), dismiss];
   // ...HIS PRESS SETTLED THE CARD, AND A PAGE STEP OF PUTTING IT UP IS ITS NEXT STEP (locked rules 2, 5, 10; both engines' eval round: an X tab
   // posted through the browser went back from done to waiting when its sign-in came, lost 16 px and relit above his newest line): the step's
   // own press is drawn on the card in the box it stands in, the card stays settled - a settled card is never lit again
@@ -955,7 +961,7 @@ export const ActReview = /* @__PURE__ */ React.memo(function ActReview({ row: wa
         line: gone && (done?.DecidedAt || row?.DecidedAt) ? [fmtDateTime(done?.DecidedAt || row?.DecidedAt), ...fields.filter((f) => f.type === "choice" && f.key !== "publish").map((f) => choiceOf(f, f.value)?.label).filter(Boolean)].join(" · ")
           : [...fields.filter((f) => f.type === "choice")].sort((a, b) => (b.key === "publish") - (a.key === "publish")).map((f) => choiceOf(f, f.value)?.label).filter(Boolean).join(" · ") || "Now" } : null}
       fields={fields} press={stepRow || pressRow} connect={past || gone || unseen || row?.connect ? null : fix} after={after} aside={aside}
-      failed={unseen ? err || st.said : failed || (stepRow && err) || ""} failedMark={unseen ? "Not confirmed" : ""} onView={setViewing}
+      failed={unseen ? err || st.said : invalidPoll || failed || (stepRow && err) || ""} failedMark={unseen ? "Not confirmed" : ""} onView={setViewing}
       before={stepRow ? <Typography data-tq-act-step-says="" sx={{ fontSize: 12.5, color: INK, mb: 0.75 }}>{step.press !== "done" ? `Waiting for your press - the next step of putting this up: ${step.what}`
           : <>{step.what}{pageOpen(page) ? " - on the page beside this card" : <> - its page is not open on your screen (<OpenPage tid={tid ?? row?.TaskId} />)</>}</>}
         {step.fill && <> - <FillLink tid={tid ?? row?.TaskId} /></>}</Typography>

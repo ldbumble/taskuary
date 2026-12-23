@@ -15,3 +15,13 @@ def _parser(monkeypatch):
 def test_every_option_has_a_description(monkeypatch):
     bare = [a.option_strings[0] for a in _parser(monkeypatch)._actions if a.option_strings and not a.help]
     assert not bare, f'options with no help text: {bare}'
+
+
+def test_memory_changes_use_the_existing_task_scoped_request(monkeypatch):
+    calls = []
+    monkeypatch.setenv('TASKUARY_TASK', '42')
+    monkeypatch.setattr(cli, 'session', lambda: (True, None))
+    monkeypatch.setattr(cli, '_get', lambda *args: calls.append(args))
+    monkeypatch.setattr('sys.argv', ['taskuary', '--memory', '--changes', '10'])
+    cli.main()
+    assert calls == [('/api/agent/memory', {'task_id': 42, 'about': '', 'changes': 10}, True)]

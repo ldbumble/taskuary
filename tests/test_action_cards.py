@@ -46,6 +46,19 @@ class TheCatalogueDeclares(unittest.TestCase):
 class Defaults(unittest.TestCase):
     P = {'action': 'run_tool', 'type': 'linkedin_post', 'text': 'Hi'}
 
+    def test_post_proposal_preserves_poll_and_never_downgrades_it_to_text(self):
+        data = {'network': 'linkedin', 'text': 'Inbox labels', 'poll': {
+            'question': 'What would you change?', 'options': ['Keep', 'Rename', 'Merge', 'Add']}}
+        p = proposals.post_of(data)
+        self.assertEqual(p['poll_option_4'], 'Add')
+        self.assertEqual(p['poll_question'], data['poll']['question'])
+        self.assertNotIn('poll_duration', cat.with_defaults(self.P, {}))
+        self.assertFalse([f['key'] for f in cat.action_for('linkedin_post', self.P)['fields'] if f['key'].startswith('poll_')], 'an ordinary post has no poll boxes')
+        self.assertIn('poll_option_4', [f['key'] for f in cat.action_for('linkedin_post', p)['fields']])
+        for bad in [{'network': 'x'}, {'media': 'photo.png'}, {'poll': {}}, {'poll': {**data['poll'], 'options': ['Just one']}}]:
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                proposals.post_of({**data, **bad})
+
     def test_the_connections_default_fills_what_the_agent_left_out(self):
         self.assertEqual(cat.with_defaults(self.P, {})['visibility'], 'PUBLIC')             # the catalogue's
         got = cat.with_defaults(self.P, {'default_visibility': 'CONNECTIONS', 'default_publish': 'draft'})
@@ -107,6 +120,38 @@ class OnePress(unittest.TestCase):
                                                                          'connector_id': self.card['ConnectorId'], **kw})
         self.assertEqual(r.status_code, 200, r.text)
         return server.store.get_review(r.json()['review'])
+
+    def test_native_poll_uses_the_reviewed_choices(self):
+        net = LinkedIn()
+        with stubbed(net):
+            rv = self.propose(text='Inbox labels', poll={'question': 'Keep them?', 'options': ['Yes', 'No']})
+            p = json.loads(rv['DraftText'])
+            self.assertEqual(p['poll_duration'], 'SEVEN_DAYS')
+            self.assertEqual(net.calls, [])
+            r = c.post(f"/api/reviews/{rv['ReviewId']}/decide", json={'verb': 'approve', 'shown': p,
+                       'final_text': 'Our inbox labels', 'fields': {'publish': 'now', 'poll_duration': 'THREE_DAYS',
+                       'poll_option_2': 'Rename', 'poll_option_3': 'Merge', 'poll_question': 'Which change?'}})
+        self.assertTrue(r.json()['ok'], r.text)
+        sent, = net.posted()
+        self.assertEqual(sent['commentary'], 'Our inbox labels')
+        self.assertEqual(sent['content'], {'poll': {'question': 'Which change?', 'options': [{'text': x} for x in ['Yes', 'Rename', 'Merge']],
+                                                    'settings': {'duration': 'THREE_DAYS'}}})
+
+    def test_browser_poll_skips_the_text_only_composer_and_hands_over_the_edit(self):
+        rv = self.propose(text='Inbox labels', publish='now', poll={'question': 'Keep them?', 'options': ['Yes', 'No']})
+        p = json.loads(rv['DraftText'])
+        with mock.patch('taskuary.sitepost.start') as plain, mock.patch('taskuary.general.to_agent', return_value='told') as tell:
+            def send(**kw): return proposals.via_browser(server.store, rv['ReviewId'], 'Inbox labels', **kw)
+            self.assertFalse(send(shown={**p, 'poll_question': 'Stale?'})['ok'])
+            self.assertFalse(send(fields={'poll_option_2': 'yes'})['ok'])
+            self.assertFalse(send(fields={'publish': 'draft'})['ok'])
+            tell.assert_not_called()
+            self.assertTrue(send(shown=p, fields={'poll_option_2': 'Change'})['ok'])
+            plain.assert_not_called()
+            words = tell.call_args.args[2]
+            self.assertIn('Change', words)
+            self.assertIn('SEVEN_DAYS', words)
+            self.assertIn('Keep them?', words)
 
     def test_defaults_fill_the_proposal_and_the_owners_change_is_what_goes(self):
         net = LinkedIn()
@@ -211,7 +256,8 @@ class OnePress(unittest.TestCase):
 
     def test_the_prompt_says_which_fields_the_agent_may_name(self):
         r = docsync.agent_systems(server.store)          # the facts every agent with hands is told of his systems
-        self.assertIn("linkedin_post - posts on LinkedIn under your name; carries text up to 3000 characters and one picture or video in `media`; it takes `text`, `media`", r)
+        self.assertIn("linkedin_post - posts on LinkedIn under your name; carries text up to 3000 characters and one picture or video in `media`", r)
+        self.assertIn("a native poll: `propose` with `poll`", r)
         self.assertIn("`publish` (now or draft) come from the owner's defaults on the card", r)
 
 

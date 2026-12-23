@@ -1283,11 +1283,18 @@ def _owe(store, tid: int, why: str = '', brief: str = '') -> str:
     in the order they came. An event with nothing in it - no words, nothing past the cursor - owes no turn: ''."""
     from . import events
     if not brief and not events.pending(store, tid): return ''
+    with store.lock:
+        return _merge_owed(store, tid, why, brief)
+
+def _merge_owed(store, tid, why, brief):
     q = store.get_dispatch(tid) or {}
     if q and not q.get('Turn'): return 'queued'          # ...a START still queued opens on the task with everything on it: its row stays a start
     if why and not q: store.add_comment(tid, 'router', 'agent', f'Waiting its turn: {why}, and it starts by itself when there is room.')
     was = (q.get('Brief') or '') if q.get('Turn') == TURN_OWED else ''
-    store.enqueue_dispatch(tid, None, '', why or None, brief=AND_THEN.join(x for x in (was, '' if brief in was else brief) if x) or None, turn=TURN_OWED)
+    # A drain can return the entire brief to the queue. Match whole events, including such a batch.
+    if brief and AND_THEN + brief + AND_THEN not in AND_THEN + was + AND_THEN:
+        was = AND_THEN.join((was, brief)) if was else brief
+    store.enqueue_dispatch(tid, None, '', why or None, brief=was or None, turn=TURN_OWED)
     return 'queued'
 def waits_room(q) -> bool:
     "Is queue row `q` a start that waits for room, said on its task - not a turn owed behind its own agent's turn, which is no start at all?"
@@ -1301,7 +1308,18 @@ def run_owed(store, tid: int) -> str:
         q = store.get_dispatch(tid) or {}
         if q.get('State') == 'failed': return ''  # freed() bypasses drain's check. Only Retry reopens a failed handoff.
         if not q.get('Turn') or q['Turn'] == SETUP_TURN: return ''        # ...a row an older build queued (`replan`) is owed the same way
-        if (how := ingest.queued_turn(store, tid, q.get('Brief') or '')) not in ('queued', 'failed'): store.clear_dispatch(tid)      # ...failed: its row says so, Start lit
+        said = q.get('Brief') or ''
+        how = ingest.queued_turn(store, tid, said)
+        if how in ('queued', 'failed'): return how
+        with store.lock:
+            current = store.get_dispatch(tid)
+            if current == q:
+                store.clear_dispatch(tid)
+            elif current and q['Turn'] == TURN_OWED and said and current == {**q, 'Brief': current.get('Brief')}:
+                # Another event joined during delivery. Retire only the batch handed over.
+                brief = current.get('Brief') or ''
+                if brief.startswith(said + AND_THEN):
+                    store.enqueue_dispatch(tid, None, '', None, brief=brief[len(said + AND_THEN):])
         return how
 def _unheard(store, tid: int, after: int = 0) -> bool:
     "Is a message on the task still handed to no turn (past the cursor, not told to the turn at work)?"

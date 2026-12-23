@@ -1666,6 +1666,20 @@ def _teams_text(content):
     content = content or ''
     if not re.search(r'<li\b', content, re.I):
         return _clean(content)
+    tags = re.compile(r'<(/?)(ul|ol|li)\b[^>]*>\s*', re.I)
+    counts = {}
+    # Without a start, a reversed list begins at its direct child count.
+    if 'reversed' in content.lower():
+        parents = []
+        for m in tags.finditer(content):
+            if m[2].lower() == 'li':
+                if not m[1] and parents: counts[parents[-1]] += 1
+            elif m[1]:
+                if parents: parents.pop()
+            else:
+                parents.append(m.start())
+                counts[m.start()] = 0
+
     stack = []
     def ordinal(tag, key, default):
         value = _attr(tag, key)
@@ -1676,15 +1690,21 @@ def _teams_text(content):
         if tag != 'li':
             if closing:
                 if stack: stack.pop()
+            elif tag == 'ul':
+                stack.append(None)
             else:
-                stack.append(ordinal(match[0], 'start', 1) if tag == 'ol' else None)
+                # Skip quoted values when looking for the boolean attribute.
+                reverse = counts and any(m[1] for m in re.finditer(r'''(?i)"[^"]*"|'[^']*'|(\sreversed(?=[\s=>]))''', match[0]))
+                start = ordinal(match[0], 'start', counts[match.start()] if reverse else 1)
+                stack.append((start, -1 if reverse else 1))
             return '\n'
         if closing: return ''
         if not stack or stack[-1] is None: return '\n- '
-        number = ordinal(match[0], 'value', stack[-1])
-        stack[-1] = number + 1
+        number, step = stack[-1]
+        number = ordinal(match[0], 'value', number)
+        stack[-1] = (number + step, step)
         return f'\n{number}. '
-    return _clean(re.sub(r'<(/?)(ul|ol|li)\b[^>]*>\s*', marker, content, flags=re.I))
+    return _clean(tags.sub(marker, content))
 
 
 def ingest_teams_chats(store, upn: str, tok: str, since, llm=None, file_only=False, read_it=False, user=False, state=None, feed=None) -> int:

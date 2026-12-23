@@ -336,6 +336,8 @@ def test_an_agents_memory_lookup_reads_no_other_profiles_people(two):
     assert GAIL in his and PAULA in his and 'payroll' in his and 'flour' in his        # his own read, and the Assistant's: all of it
     assert GAIL not in harbor and 'payroll' not in harbor and PAULA in harbor and 'Paula delivers flour' in harbor and 'Never write before 8 am' in harbor
     assert PAULA not in northwind and 'flour' not in northwind and GAIL in northwind and 'Gail signs off payroll' in northwind and 'Never write before 8 am' in northwind
+    history = agenttools.call(two, nw, 'owner_memory', {'changes': 2}, {})
+    assert 'Never write before 8 am' in history and 'Gail signs off payroll' in history and 'flour' not in history
     # ...asked about a subject, which names no one, it lists nobody's addresses (it listed every one on record)
     about = agenttools.call(two, hb, 'owner_memory', {'about': 'Harbor Bakery flour order holiday'}, {})
     assert GAIL not in about and PAULA not in about and 'holds nothing about' in about

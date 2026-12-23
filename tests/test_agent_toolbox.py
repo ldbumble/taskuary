@@ -507,6 +507,33 @@ class TheServer(unittest.TestCase):
         self.assertTrue(err); self.assertIn('stranger', text); self.assertNotIn('Fridays', text)
         self.assertEqual(c.get('/api/agent/memory', params={'task_id': theirs}, headers=hdr(theirs)).status_code, 403)
 
+    def test_memory_changes_match_docs_without_exposing_inactive_text(self):
+        from taskuary import memory
+        memory.remember(self.s, 'Review invoices on Fridays', subject='invoice day')
+        memory.infer(self.s, 'Unconfirmed example', 'example')
+        memory.remember(self.s, 'Retired preference', subject='old rule')
+        memory.mark(self.s, memory.rows(self.s)[-1]['key'], 'forget')
+        self.s._exec("UPDATE memory_line SET UpdatedAt=? WHERE Id IN (SELECT Id FROM memory_line ORDER BY Id DESC LIMIT 3)", (memory._now(),))
+        before = memory.changes(self.s)
+        text, err = tool(self.tid, 'owner_memory', changes=3)
+        self.assertFalse(err, text)
+        for i, row in enumerate(before[:3], 1):
+            self.assertIn(f"{i}. {row['at']} | {row['says']}", text)
+        self.assertIn('Review invoices on Fridays', text)
+        self.assertNotIn('Unconfirmed example', text)
+        self.assertNotIn('Retired preference', text)
+        def history(tid, n):
+            return c.get('/api/agent/memory', params={'task_id': tid, 'changes': n}, headers=hdr(tid))
+        self.assertEqual(history(self.tid, 3).json()['text'], text.removeprefix('Done: '))
+        self.assertNotIn('Review invoices', history(self.tid, 2).json()['text'])
+        self.assertEqual(history(self.tid, 101).status_code, 422)
+        self.assertTrue(tool(self.tid, 'owner_memory', changes=0)[1])
+        self.assertTrue(tool(self.tid, 'owner_memory', changes=2, about='someone')[1])
+        self.assertEqual(before, memory.changes(self.s))
+        other = self.s.create_task({'Title': 'Outside', 'Status': 'open', 'OriginBase': 'stranger'}, 'triage')
+        self.assertEqual(history(other, 3).status_code, 403)
+        self.assertTrue(tool(other, 'owner_memory', changes=3)[1])
+
     def test_a_reply_is_proposed_never_sent(self):
         tid = self.s.create_task({'Title': 'Answer Gail on the renewal', 'Status': 'open'}, 'owner')
         self.s.add_message({'TaskId': tid, 'ExternalId': 'r2', 'ConversationId': 'conv-r', 'Channel': 'email', 'FromName': 'Gail Moreno',

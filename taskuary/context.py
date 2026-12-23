@@ -26,7 +26,8 @@ PAST = 5                 # closed tasks worth carrying
 THREAD_CHARS = 15000     # the whole thread, newest first, capped - never what is new since the last run. A file, not the seed: no tty limit
 REPORT_CHARS = 1500
 MEMORY_LINE = ("Above is what bears on this task. The rest of the owner's memory - about anyone else - is one look away: the `owner_memory` "
-               "tool (the `taskuary` MCP server), or `taskuary --memory` in a shell (`--memory <name>` for one person). Read-only.")
+               "tool (the `taskuary` MCP server), or `taskuary --memory` in a shell (`--memory <name>` for one person). "
+               "`changes=10`, or `--memory --changes 10`, lists its latest updates. Read-only.")
 
 
 def _short(s, n): return ' '.join(str(s or '').split())[:n]

@@ -96,6 +96,29 @@ class NoPageOpenTests(unittest.TestCase):
     """A look or a click before any page was opened, or after the browser closed: a look answered with a DevTools connect error, a click
     with "Taskuary held this for the owner ... Run `agent-browser get url`" - nothing was held, and an API agent has no such command."""
 
+    def test_memory_history_never_launches_the_signed_out_app(self):
+        s = MemoryStore()
+        tid = s.create_task({'Title': 'Review memory', 'Kind': 'general', 'Status': 'open'}, 'owner')
+        with mock.patch.object(bv, 'installed', return_value=True), mock.patch.object(bv, 'state', return_value={'open': False}), \
+                mock.patch('taskuary.browsergate._ports', return_value={7787}), mock.patch.object(bv, 'start') as start:
+            result = webtools.browse(s, tid, {'act': 'open', 'url': 'http://127.0.0.1:7787/api/learned/changes?days=30'}, 'sid-n')
+            with mock.patch.object(bv, 'state', return_value={'open': True}), mock.patch.object(webtools, '_act') as act:
+                tab = webtools.browse(s, tid, {'act': 'open', 'tab': True, 'url': 'http://localhost:7787/api/learned/changes'}, 'sid-n')
+                self.assertIn('owner_memory', tab)
+                act.assert_not_called()
+        start.assert_not_called()
+        self.assertIn('owner_memory', result)
+        self.assertIn('changes=10', result)
+
+    def test_a_saved_taskuary_page_is_not_restored_or_saved_over_real_work(self):
+        with mock.patch('taskuary.browsergate._ports', return_value={7787}), \
+                mock.patch.object(bv, '_pages', return_value={'7': 'http://127.0.0.1:7787/', '8': 'http://localhost:5173/'}), \
+                mock.patch.object(bv, '_pages_file') as saved:
+            self.assertEqual(bv.last_page(7), '')
+            self.assertEqual(bv.last_page(8), 'http://localhost:5173/')
+            bv.keep_page(8, 'http://localhost:7787/')
+            saved.assert_not_called()
+
     def test_every_browser_tool_but_open_says_to_open_a_page_first(self):
         s = MemoryStore()
         tid = s.create_task({'Title': 'Vendor invoices', 'Summary': 'go', 'Kind': 'general', 'Status': 'open'}, 'owner')

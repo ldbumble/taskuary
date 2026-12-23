@@ -62,11 +62,51 @@ test("an email is the one card: To, Subject and its words editable, its press Se
   assert.ok(press(html).some((w) => /^Send/.test(w)), press(html).join("|"));
 });
 
+test("a send status arriving before the receipt keeps the edited message on screen", async () => {
+  const { card } = await P;
+  for (const [i, channel] of ["whatsapp", "teams", "email"].entries()) {
+    const row = reply({ ReviewId: 8700 + i, Channel: channel, DraftText: "Original draft",
+      Deliver: JSON.stringify({ channel, subject: "Old subject" }),
+      OwnerEdit: JSON.stringify({ text: "Edited message", subject: "New subject" }) });
+    for (const view of [{ state: "pressed", send: "sending" }, { state: "done", mark: "approved", verb: "edited" }]) {
+      const html = card({ ...row, view });
+      assert.ok(html.includes("Edited message") && !html.includes("Original draft"), channel + " " + view.state);
+      if (channel === "email") assert.ok(html.includes("New subject"));
+    }
+    const saved = card({ ...row, DeliveryState: "sending", DeliveryEnvelope: JSON.stringify({ body: "Recorded attempt" }) });
+    assert.ok(saved.includes("Recorded attempt") && !saved.includes("Edited message"));
+    const retry = card({ ...row, DeliveryState: "failed", DeliveryEnvelope: JSON.stringify({ body: "Previous attempt" }),
+      view: { state: "pressed", send: "sending" } });
+    assert.ok(retry.includes("Edited message") && !retry.includes("Previous attempt"));
+  }
+});
+
+test("a post keeps the edit until the confirmed post arrives", async () => {
+  const { card } = await P;
+  const row = act({ action: "run_tool", type: "linkedin_post", text: "Original post" }, {
+    ReviewId: 8710, OwnerEdit: JSON.stringify({ text: "Edited post" }), view: { state: "done", mark: "approved" } });
+  assert.match(card(row), /<textarea[^>]*>Edited post<\/textarea>/);
+  const final = JSON.stringify({ action: "run_tool", type: "linkedin_post", text: "Confirmed post" });
+  assert.match(card({ ...row, Status: "edited", FinalText: final }), /<textarea[^>]*>Confirmed post<\/textarea>/);
+});
+
 test("a chat reply is the same card, labelled by its channel, its press Send", async () => {
   const { card } = await P, html = card(reply({ Channel: "whatsapp", Deliver: JSON.stringify({ channel: "whatsapp" }) }));
   assert.equal(one(html), 1); assert.match(html, /data-tq-review-label="">Reply on WhatsApp</);
   assert.doesNotMatch(html, /data-tq-subject/, "a chat has no subject");
   assert.ok(press(html).some((w) => /^Send/.test(w)));
+});
+
+test("a LinkedIn poll previews its choices and duration and blocks duplicate options", async () => {
+  const { card } = await P;
+  const post = { action: "run_tool", type: "linkedin_post", text: "Inbox labels" };
+  const poll = { ...post, poll_question: "Keep them?", poll_option_1: "Yes", poll_option_2: "Rename" };
+  const html = card(act(poll, { ReviewId: 8720 }));
+  for (const field of ["question", "option_1", "option_2", "option_3", "option_4"]) assert.ok(html.includes('data-tq-act-line="poll_' + field + '"'));
+  assert.match(html, /data-tq-act-choice="poll_duration"/);
+  assert.match(html, /data-tq-act-browser/);
+  assert.match(card(act({ ...poll, poll_option_2: "YES" }, { ReviewId: 8721 })), /Give each option a different name/);
+  assert.doesNotMatch(card(act(post, { ReviewId: 8722 })), /poll_option_|poll_duration|poll_question/);
 });
 
 test("a LinkedIn post is the same card: its words editable, its picks under the label, its press Post to LinkedIn", async () => {

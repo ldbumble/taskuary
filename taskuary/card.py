@@ -610,7 +610,7 @@ def post(store, r: dict) -> dict | None:
     if r.get('Kind') != 'action': return None
     try: p = json.loads(r.get('FinalText') or r.get('DraftText') or '{}')
     except ValueError: return None
-    if not isinstance(p, dict) or p.get('action') != 'run_tool' or not (act := cat.action_for(p.get('type'))): return None
+    if not isinstance(p, dict) or p.get('action') != 'run_tool' or not (act := cat.action_for(p.get('type'), p)): return None
     c = store.get_connector(int(p['connector_id'])) if str(p.get('connector_id') or '').isdigit() else None
     try: who = json.loads((c or {}).get('ConfigJson') or '{}').get('member_name') or ''
     except ValueError: who = ''

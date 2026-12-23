@@ -4568,6 +4568,80 @@
               "setting": true,
               "default": "now"
             }
+          ],
+          "poll": [
+            {
+              "key": "poll_question",
+              "label": "Poll question",
+              "type": "line",
+              "max": 140,
+              "edit": true,
+              "agent": true,
+              "optional": true
+            },
+            {
+              "key": "poll_option_1",
+              "label": "Option 1",
+              "type": "line",
+              "max": 30,
+              "edit": true,
+              "agent": true,
+              "optional": true
+            },
+            {
+              "key": "poll_option_2",
+              "label": "Option 2",
+              "type": "line",
+              "max": 30,
+              "edit": true,
+              "agent": true,
+              "optional": true
+            },
+            {
+              "key": "poll_option_3",
+              "label": "Option 3",
+              "type": "line",
+              "max": 30,
+              "edit": true,
+              "agent": true,
+              "optional": true
+            },
+            {
+              "key": "poll_option_4",
+              "label": "Option 4",
+              "type": "line",
+              "max": 30,
+              "edit": true,
+              "agent": true,
+              "optional": true
+            },
+            {
+              "key": "poll_duration",
+              "default": "SEVEN_DAYS",
+              "label": "Voting period",
+              "type": "choice",
+              "choices": [
+                {
+                  "value": "ONE_DAY",
+                  "label": "1 day"
+                },
+                {
+                  "value": "THREE_DAYS",
+                  "label": "3 days"
+                },
+                {
+                  "value": "SEVEN_DAYS",
+                  "label": "1 week"
+                },
+                {
+                  "value": "FOURTEEN_DAYS",
+                  "label": "2 weeks"
+                }
+              ],
+              "edit": true,
+              "agent": true,
+              "optional": true
+            }
           ]
         }
       ],

@@ -1053,8 +1053,9 @@ def _pages() -> dict:
 
 def keep_page(tid, url: str) -> None:
     """Keep `url` as the page task `tid`'s browser was last on. A blank or internal page is not a place to come back to."""
+    from . import browsergate
     url = str(url or '').strip()
-    if not tid or not url.startswith(('http://', 'https://')): return
+    if not tid or not url.startswith(('http://', 'https://')) or browsergate.internal_page(url): return
     with _PAGES_LOCK:
         pages = _pages()
         had = str(pages.get(str(tid)) or '')
@@ -1266,7 +1267,9 @@ def page_url(sid: str) -> str:
 
 def last_page(tid) -> str:
     """The page task `tid`'s browser was last on, or '' - what a fresh browser for it opens on."""
-    return str(_pages().get(str(tid)) or '') if tid else ''
+    from . import browsergate
+    url = str(_pages().get(str(tid)) or '') if tid else ''
+    return '' if url and browsergate.internal_page(url) else url
 
 
 # One profile's worth of cookies, keyed here and not on the session id: a session is born and

@@ -1910,11 +1910,12 @@ def test_announced_run_that_disappears_settles_as_unknown(tmp_path, chained, ann
         assert not s.decide_review(second, 'approved', None, 'owner')
 
 
+@pytest.mark.parametrize('run_step', [1, 2])
 @pytest.mark.parametrize('during_attach', [False, True])
 @pytest.mark.parametrize('rc, stopped, output, proceed', [
     (1, False, '', False), (0, True, '', False), (None, False, '', False),
     (0, False, 'fatal: missing sheet', False), (0, False, '', True)])
-def test_fast_exit_before_steps_attach(tmp_path, monkeypatch, during_attach, rc, stopped, output, proceed):
+def test_fast_exit_before_steps_attach(tmp_path, monkeypatch, during_attach, rc, stopped, output, proceed, run_step):
     s = MemoryStore()
     f = Factory(s)
     tid = f.task(title='Prepare two sheets')
@@ -1930,16 +1931,19 @@ def test_fast_exit_before_steps_attach(tmp_path, monkeypatch, during_attach, rc,
     def decide(store, row, verb, actor):
         seen.append(row['ReviewId'])
         assert store.decide_review(row['ReviewId'], 'approved', None, actor)
-        return {'ok': True, 'result': {'run': 'sheet', 'execution': 'running'} if len(seen) == 1 else {}}
+        return {'ok': True, 'result': {'run': 'sheet', 'execution': 'running'} if len(seen) == run_step else {}}
     end = sg.serve.state('sheet')
     with mock.patch.object(sg.serve, 'state', side_effect=([{'running': True}, end] if during_attach else [end])):
         result = sg.approve_steps(s, ids, decide)
-    assert seen == (ids if proceed else ids[:1])
+    assert seen == (ids if proceed else ids[:run_step])
     assert result['ok'] == proceed
-    assert [step['review'] for step in result['done']] == (ids if proceed else [])
+    assert [step['review'] for step in result['done']] == (ids if proceed else ids[:run_step - 1])
+    if not proceed:
+        assert result['failed']['step'] == run_step
+        assert result['failed']['error'] == ('Stopped' if stopped else 'Outcome unknown' if rc is None else sg.failed(output, rc))
     from taskuary import card
     assert card.pending(s, tid, 'held') is None
-    assert s.get_review(ids[1])['Status'] == ('approved' if proceed else 'superseded')
+    assert s.get_review(ids[1])['Status'] == ('approved' if proceed or run_step == 2 else 'superseded')
     assert not sg.approve_steps(s, ids, verdicts.decide)['ok']
 
 

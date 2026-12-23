@@ -3352,13 +3352,14 @@ def waiting_now(task_id: int):
     return {'ok': bool(out.get('delivered')), **out, **({} if out.get('delivered') else {'why': out.get('why') or 'the agent could not take it this moment - it goes in when its step ends'})}
 
 class ViaBrowserBody(BaseModel):
+    shown: dict | None = None
     final_text: str | None = None
     fields: dict | None = None       # the lines he changed on the card (a title), as the press carries them: connectorcatalog.owner_edits
 @app.post('/api/reviews/{rid}/via-browser')
 def post_via_browser(rid: int, body: ViaBrowserBody):
     "A post card's Post via the browser: proposals.via_browser - with the card's view as it now stands (card.view)."
     from . import card, chatlog, proposals
-    out = proposals.via_browser(store, rid, body.final_text, ACTOR, body.fields)
+    out = proposals.via_browser(store, rid, body.final_text, ACTOR, body.fields, shown=body.shown)
     if isinstance(out, dict) and (rv := store.get_review(rid)): out['view'] = card.view(store, rv); out['row'] = chatlog.pressed_row(store, rv, out['view'])
     return out
 
@@ -5709,7 +5710,9 @@ def mine_message(mid: int, body: MineBody = None, background: BackgroundTasks = 
     with store.one_write():
         current = store.get_message(mid)
         if not current: raise HTTPException(404, 'message not found')
-        tid = task_from_message(store, mid, ACTOR, want, ACTOR, anew=kept_closed(store, current))
+        anew = kept_closed(store, current)
+        # ...a task it already has changes kind by _reclassify alone, the road that teaches what the button does (2026-12-22)
+        tid = current['TaskId'] if current.get('TaskId') and not anew else task_from_message(store, mid, ACTOR, want, ACTOR, anew=anew)
     _reclassify(tid, want, background)
     from . import selfclose
     selfclose.claim(store, tid, ACTOR)
@@ -6758,12 +6761,17 @@ def agent_message(mid: str, request: Request, task_id: int):
     return m
 
 @app.get('/api/agent/memory')
-def agent_memory(request: Request, task_id: int, about: str = ''):
+def agent_memory(request: Request, task_id: int, about: str = '', changes: int | None = None):
     """`taskuary --memory [WHO]` (and the owner_memory tool): the owner's memory, looked up on demand (memory.lookup) - what bears on the
     task rides in its brief already. Never on a stranger's task: what the owner is like is not a stranger's to read."""
     from . import memory
     _owner_history(request, task_id)
-    text = memory.lookup(store, about, target=f'task:{task_id}')
+    if changes is not None:
+        from .redact import scrub
+        try: text = scrub(memory.agent_changes(store, task_id, changes, about))
+        except ValueError as e: raise HTTPException(422, str(e))
+    else:
+        text = memory.lookup(store, about, target=f'task:{task_id}')
     return {'text': text, 'says': text}
 
 # data is base64: the CLI reads the file, the server never opens a path it is handed - or `attachment`, a file on the task's own mail by its id

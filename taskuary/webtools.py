@@ -242,6 +242,14 @@ def ref(x) -> str: return f"@{x}" if (x := str(x or '').strip().lstrip('@')) els
 def _browser(store, tid: int, sid: str, name: str, a: dict) -> str:
     "One act of this task's browser, by its old function's name (browser_open ... browser_screenshot) - the `browser` tool's road (browse)."
     from . import browserview as bv, browsergate as bg
+    if name in ('browser_open', 'browser_tab'):
+        from urllib.parse import urlsplit
+        u = _url(a.get('url'))
+        p = urlsplit(u)
+        if bg.internal_page(u):
+            step = ('Use owner_memory with changes=10 for LEARNED.md > What changed.'
+                    if p.path.rstrip('/') == '/api/learned/changes' else 'Use the task tools for Taskuary data.')
+            raise ValueError(refusal("The agent browser cannot open Taskuary or its browser controls.", step))
     if not bv.installed():
         # NO BROWSER ON THIS COMPUTER YET: Taskuary fetches its own and the call waits for it, each step said in the turn (browserruntime)
         why = bv.set_up() if bv.can_set_up() else 'the browser is not installed'
@@ -253,16 +261,17 @@ def _browser(store, tid: int, sid: str, name: str, a: dict) -> str:
     if name != 'browser_open' and not bv.state(sid, fresh=True).get('open'):
         raise ValueError("this task's browser has no page open (none was opened yet, or it closed) - nothing was done; open the address first (act open)")
     if name == 'browser_open':
-        u = _url(a.get('url'))
         started = not bv.state(sid, fresh=True).get('open')
         if started:
-            from urllib.parse import urlsplit
             from . import gate                                                  # a magic link is judged like a click (browsergate.carries)
             # ...AND AN ADDRESS THAT HANDS A SITE DATA STARTS ON THE SITE'S OWN PAGE (a video search as the first open, 2026-11-29: "could not read
             # which page your browser is on ... nothing was done" - its query is judged as a click is, and a browser not up has no page to judge
             # it on): the browser comes up there, and the address itself is opened by the gate's road below, judged on that page
-            p = urlsplit(u)
             first = f'{p.scheme}://{p.netloc}/' if p.netloc and (bg.sends(u, ()) or bg.carries(u)) else u
+            # A URL with a query can start Chrome on its origin before the full
+            # navigation is judged. Check the destination before opening either.
+            if first != u and (why := bg.barred(u)):
+                raise ValueError(refusal(f'Nothing opened because {why}', 'Use a permitted site address.'))
             if first == u and (held := gate.check(store, tid, sid, shlex.join([bg.EXE, 'open', u]), run=True)): return gate.reason(held) or bg.HELD
             if not bv.start(sid, first): raise ValueError(f'the browser did not start: {bv.failed_why(sid)} - nothing was opened. Open it again to try once more')
         # ...AND A START THAT FOUND ITS BROWSER UP ALREADY WENT NOWHERE (the render, 2026-11-29: "opened" over the page it was on): it is opened there
@@ -276,7 +285,7 @@ def _browser(store, tid: int, sid: str, name: str, a: dict) -> str:
                 return f'(It had not finished loading - {str(e).strip()} - this is what has arrived.)\n' + _look(sid, {})
         return _look(sid, {})
     if name == 'browser_look': return _look(sid, a)
-    if name == 'browser_tab': return _act(store, tid, sid, ['tab', 'new', _url(a.get('url'))])
+    if name == 'browser_tab': return _act(store, tid, sid, ['tab', 'new', u])
     if name == 'browser_click': return _act(store, tid, sid, ['click', ref(a.get('ref'))])
     if name == 'browser_fill': return _act(store, tid, sid, ['fill', ref(a.get('ref')), str(a.get('text') or '')])
     if name == 'browser_press': return _act(store, tid, sid, ['press', str(a.get('key') or '')])

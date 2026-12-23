@@ -508,7 +508,7 @@ def _words(r) -> str:
 def connection_now(store, r: dict) -> str:
     "'; his LinkedIn connection: Needs sign-in (Reconnect on its card in Connections)' for a failed act on a connection's card - '' for any other."
     from . import connectorcatalog as cat
-    a = cat.action_for(_p(r).get('type')) if r and r.get('Kind') == 'action' else None
+    a = cat.action_for(_p(r).get('type'), _p(r)) if r and r.get('Kind') == 'action' else None
     if not (a and a.get('card') and (c := store.get_connector_by_type(a['card'])) and (card := cat.by_type(a['card']))): return ''
     st = cat.state(c, store.list_sources() if hasattr(store, 'list_sources') else ())
     fix = {'connected': ' - its press goes by that sign-in, never a browser\'s', 'failing': ''}.get(st['state'], ' (Reconnect on its card in Connections)')

@@ -597,7 +597,7 @@ def review_connect(store, r: dict, memo: dict = None) -> dict | None:
         return connect_fix(store, card_of(p.get('type')), p['connect'])
     if r.get('Kind') == 'action':
         from . import connectorcatalog
-        act = connectorcatalog.action_for(p.get('type')) if p.get('action') == 'run_tool' else None
+        act = connectorcatalog.action_for(p.get('type'), p) if p.get('action') == 'run_tool' else None
         k = act['card'] if act else None
         # ...and any call on a connection switched off: Connect where it is not set up, else his press switches it on
         if not k and p.get('action') == 'run_tool' and str(p.get('connector_id') or '').isdigit():

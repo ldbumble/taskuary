@@ -29,6 +29,16 @@ class TheLadder(unittest.TestCase):
 
 
 class TheCall(unittest.TestCase):
+    def test_invalid_polls_never_reach_linkedin(self):
+        good = linkedin.poll_fields({'question': 'Keep them?', 'options': ['Yes', 'No']})
+        with mock.patch.object(linkedin.requests, 'post') as post:
+            for change in [{'image_path': 'x.png'}, {'poll_option_3': 'x' * 31}, {'poll_question': 'x' * 141},
+                           {'poll_option_2': ''}, {'poll_duration': 'ONE_WEEK'}, {'poll_option_4': 'Gap'},
+                           {'poll_option_2': ' YES '}, {'poll_option_5': 'Too many'}]:
+                with self.subTest(change=change), self.assertRaises(ValueError):
+                    linkedin.run_linkedin_post({'text': 'Test', 'author': 'a', **good, **change})
+            post.assert_not_called()
+
     def test_a_post_needs_text_and_is_capped(self):
         with self.assertRaises(RuntimeError):
             linkedin.run_linkedin_post({'token': 't', 'text': '   '})

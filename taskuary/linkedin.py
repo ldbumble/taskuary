@@ -185,9 +185,48 @@ def run_linkedin_me(cfg):
     return {'rows': [me], 'columns': ['sub', 'name', 'email', 'author']}
 
 
+POLL_DURATIONS = ('ONE_DAY', 'THREE_DAYS', 'SEVEN_DAYS', 'FOURTEEN_DAYS')
+
+
+def poll_fields(poll):
+    """Expand the agent's poll into the editable, individually reviewed card fields."""
+    if not isinstance(poll, dict) or set(poll) - {'question', 'options', 'duration'}:
+        raise ValueError('A LinkedIn poll needs question, options and optionally duration.')
+    options = poll.get('options')
+    if not isinstance(options, list) or not 2 <= len(options) <= 4 or not all(isinstance(x, str) and x.strip() for x in options):
+        raise ValueError('Give two to four nonempty poll options.')
+    fields = {'poll_question': poll.get('question'), 'poll_duration': poll.get('duration', 'SEVEN_DAYS'),
+              **{f'poll_option_{i}': x.strip() for i, x in enumerate(options, 1)}}
+    poll_content(fields)
+    return fields
+
+
+def poll_content(cfg):
+    """Validate again after owner edits, before any upload or network request."""
+    keys = {k for k in cfg if k == 'poll' or k.startswith('poll_')}
+    if not keys: return None
+    options = [f'poll_option_{i}' for i in range(1, 5)]
+    if keys - {'poll_question', 'poll_duration', *options} or any(not isinstance(cfg[k], str) for k in keys):
+        raise ValueError('Invalid LinkedIn poll fields.')
+    if any(cfg.get(k) for k in ('image', 'image_path', 'media', 'alt')):
+        raise ValueError('A LinkedIn poll cannot include a picture or video.')
+    question = cfg.get('poll_question', '').strip()
+    if not 1 <= len(question) <= 140: raise ValueError('A poll question needs 1 to 140 characters.')
+    choices = [cfg.get(k, '').strip() for k in options]
+    while choices and not choices[-1]: choices.pop()
+    if len(choices) < 2 or any(not x or len(x) > 30 for x in choices):
+        raise ValueError('Give two to four consecutive poll options of 1 to 30 characters each.')
+    if len({x.casefold() for x in choices}) != len(choices):
+        raise ValueError('Poll options must be distinct.')
+    duration = cfg.get('poll_duration', 'SEVEN_DAYS')
+    if duration not in POLL_DURATIONS: raise ValueError('Choose a poll duration of 1, 3, 7 or 14 days.')
+    return {'question': question, 'options': [{'text': x} for x in choices], 'settings': {'duration': duration}}
+
+
 def run_linkedin_post(cfg):
     """{"text", "image", "visibility": PUBLIC|CONNECTIONS, "publish": now|draft} - publish to the member's own feed, or save it there as
     a draft. A WRITE - reached by proposal, never by an agent alone."""
+    poll = poll_content(cfg)
     text = str(cfg.get('text') or '').strip()
     if not text:
         raise RuntimeError('a LinkedIn post needs `text`')
@@ -212,7 +251,9 @@ def run_linkedin_post(cfg):
     # the picture goes up FIRST, and only after every check above: an upload LinkedIn keeps is a stray if the post is then refused here
     # ...and its words for someone who cannot see it ride with a PICTURE only: LinkedIn takes no altText on a video, and refuses the whole post
     # for one ("field override not supported for category") - a video's media is its urn alone
-    if cfg.get('image_path'):
+    if poll:
+        body['content'] = {'poll': poll}
+    elif cfg.get('image_path'):
         video = is_video(cfg['image_path'])
         body['content'] = {'media': {'id': (upload_video if video else upload_image)(cfg, author, cfg['image_path']),
                                      **({'altText': str(cfg['alt'])[:4000]} if cfg.get('alt') and not video else {})}}

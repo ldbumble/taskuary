@@ -194,6 +194,21 @@ def _ports() -> set:
     return ps | {int(config.load()['server'].get('port') or 7787)}
 
 
+def _control_address(host, port, ips) -> bool:
+    return bool(port and (any(x.is_loopback or x.is_unspecified for x in ips) or host == 'localhost'
+                          or host.endswith('.localhost')) and port in _ports())
+
+
+def internal_page(url: str) -> bool:
+    """Fast check for saved pages. No DNS on the browser watcher thread."""
+    try:
+        parsed = urlsplit(url)
+        host, port = (parsed.hostname or '').rstrip('.'), parsed.port
+    except ValueError: return True
+    if not port: return False
+    return _control_address(host, port, [ip] if (ip := _ip(host)) is not None else [])
+
+
 def barred(url: str) -> str:
     "Why the agent's browser may not go to `url` ('' when it may)."
     u = str(url or '').strip()
@@ -203,7 +218,7 @@ def barred(url: str) -> str:
     # ...judged by what it reaches, never its spelling (red team round 4): a number in any of inet_aton's spellings, a name as it resolves here
     ips = [ip] if (ip := _ip(host)) is not None else _reaches(host, port) if host else []
     if host in _META or any(x.is_link_local or str(x) == 'fd00:ec2::254' for x in ips): return "it is the cloud's metadata or a link-local address"
-    if port and (any(x.is_loopback or x.is_unspecified for x in ips) or host == 'localhost' or host.endswith('.localhost')) and port in _ports():
+    if _control_address(host, port, ips):
         return "it is Taskuary's own address or a browser's DevTools port"
     return ''
 

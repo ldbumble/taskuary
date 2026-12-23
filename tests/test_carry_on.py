@@ -431,6 +431,41 @@ class OneRoadTests(unittest.TestCase):
         self.assertEqual(s.get_dispatch(tid)['Turn'], general.TURN_OWED)
         return s, tid
 
+    def test_queued_checkbacks_keep_a_shorter_instruction_through_retry(self):
+        from taskuary import checkback
+        s = store(); tid = worked_task(s)
+        with mock.patch.object(general, 'starting', return_value=True):
+            for what in ('Check stock. Ask for a quote', 'Check stock', 'Check stock'):
+                self.assertEqual(checkback.fire(s, tid, what), 'queued')
+            self.assertEqual(general.run_owed(s, tid), 'queued')
+        s.dispatch_failed(tid, 'handoff failed', permanent=True)
+        self.assertTrue(s.dispatch_retry(tid))
+        with mock.patch.object(general, 'to_agent', return_value='woke') as handoff:
+            for _ in range(2): general.run_owed(s, tid)
+            handoff.assert_called_once()
+            rows = general.woke_rows(handoff.call_args.args[2])
+            self.assertEqual([r['words'] for r in rows], ['Check stock. Ask for a quote.', 'Check stock.'])
+        self.assertIsNone(s.get_dispatch(tid))
+
+    def test_owed_handoff_keeps_work_added_while_it_runs(self):
+        for replace in (False, True):
+            with self.subTest(replace=replace):
+                s = store(); tid = worked_task(s)
+                general._owe(s, tid, brief='First')
+                heard = []
+                def deliver(st, task, said, *args, **kw):
+                    heard.append(said)
+                    if len(heard) == 1:
+                        if replace: st.clear_dispatch(task)
+                        general._owe(st, task, brief='Second')
+                    return 'woke'
+                with mock.patch.object(general, 'to_agent', side_effect=deliver):
+                    general.run_owed(s, tid)
+                    self.assertEqual((s.get_dispatch(tid) or {}).get('Brief'), 'Second')
+                    for _ in range(2): general.run_owed(s, tid)
+                self.assertEqual(heard, ['First', 'Second'])
+                self.assertIsNone(s.get_dispatch(tid))
+
     def test_failed_owed_turn_waits_for_retry_even_when_a_slot_frees(self):
         s = store(); tid = worked_task(s)
         general._owe(s, tid, brief='Review the revised draft')

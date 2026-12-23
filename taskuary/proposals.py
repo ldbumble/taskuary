@@ -186,11 +186,25 @@ def post_type(network) -> str | None:
     from .connectorcatalog import by_type
     n = str(network or '').strip().lower().removesuffix('_post')
     return next((t for k, t in NETWORKS.items() if n in (k, POSTS[t].lower(), *re.findall(r'[a-z0-9]+', ((by_type(k) or {}).get('title') or '').lower()))), None)
+def _poll_fields(p: dict, tool: str) -> dict:
+    """Never drop an unsupported poll into the text-only posting path."""
+    if 'poll' not in p and not any(k.startswith('poll_') for k in p): return p
+    if tool != 'linkedin_post': raise ValueError('Native poll cards currently require LinkedIn.')
+    from .linkedin import poll_content, poll_fields
+    if 'poll' in p:
+        if any(k.startswith('poll_') for k in p): raise ValueError('Supply the poll only once.')
+        p = dict(p)
+        p.update(poll_fields(p.pop('poll')))
+    poll_content(p)
+    return p
+
+
 def post_of(a: dict) -> dict:
     """A post propose call as the run_tool proposal the post road files (queue, card_roads, via_browser): `media` is its `image`, and a
     `link` where the network has no field of its own for one goes at the end of its words. ValueError names the networks there are."""
     from .connectorcatalog import action_for, field
     t = post_type(a.get('network'))
+    a = _poll_fields(a, t)
     if not t: raise ValueError(f"no post card for {a.get('network')!r} - one of: {', '.join(NETWORKS)}")
     text, link = str(a.get('text') or '').strip(), str(a.get('link') or '').strip()
     own = field(action_for(t), 'link')
@@ -214,7 +228,7 @@ POST_READ = ('kind', 'network', 'text', 'link', 'subreddit', 'title', 'why', 'al
 # ...AND THAT PRESS IS HIS YES FOR THE SITE'S OWN POST of exactly those words (the owner, 2026-11-27: "yes do all 10"; browsergate.post_rule)
 BROWSER_POST = ('The owner pressed Post via the browser on your {network} post card, with these words{pic}: "{words}". {network} is not '
                 "connected, so it goes through your browser; his press is his yes for the site's Post of exactly these words.")
-def via_browser(store, rid: int, text: str, actor: str = 'owner', fields: dict = None) -> dict:
+def via_browser(store, rid: int, text: str, actor: str = 'owner', fields: dict = None, shown=None) -> dict:
     """Post via the browser: {ok, status, told} - the post saved as he left it (his words and the lines he edited, the press's own road:
     _edited) and handed to its agent; never twice, never a card that is not a post."""
     from . import connectorcatalog as cat
@@ -222,15 +236,19 @@ def via_browser(store, rid: int, text: str, actor: str = 'owner', fields: dict =
     try: p = json.loads(rv.get('DraftText') or '{}')
     except ValueError: p = {}
     if not is_post(p): return {'ok': False, 'why': 'Only a post goes through the browser.'}
+    if unlike_shown(rv, shown, 'approve', store): return {'ok': False, 'why': CHANGED}
     # ...his Try again on one that failed (retryable - its agent ended its turn without putting it up, cardqueue.unfinished) hands it over again
     if retryable(store, rv) and (rid := store.review_try_again(int(rid))): rv = store.get_review(rid) or {}
     # ...and only one whose network is not connected (the owner, 2026-11-25: "if you can't connect then use the browser site"): a connected
     # card's one road is its connection - the press its card shows
     from .outbound import review_connect
-    if rv.get('Status') == 'pending' and not review_connect(store, rv):
+    poll = p.get('type') == 'linkedin_post' and 'poll_question' in p
+    if rv.get('Status') == 'pending' and not poll and not review_connect(store, rv):
         return {'ok': False, 'why': f"{POSTS[p['type']]} is connected - {(cat.action_for(p['type']) or {}).get('press') or 'its press'} posts it."}
     try: p = _edited(p, text, fields)
     except ValueError as e: return {'ok': False, 'why': str(e)}
+    if poll and p.get('publish') == 'draft':
+        return {'ok': False, 'why': 'Browser posting requires Post now. Nothing was published.'}
     words = str(p.get('text') or '').strip()
     if not words: return {'ok': False, 'why': 'The post has no words to put up.'}
     from . import cardqueue
@@ -240,7 +258,7 @@ def via_browser(store, rid: int, text: str, actor: str = 'owner', fields: dict =
     from . import sitepost
     # ...AND TASKUARY PUTS IT UP ON THE CARD (sitepost; locked rule 1: his press is the site's own Post of exactly those words), its other tabs
     # waiting on that card (walk 3, F1): only where that cannot begin here does the press move on to its agent at once (hand_post)
-    if sitepost.start(store, int(rid)): return {'ok': True, 'status': 'approved', 'posting': True}
+    if not poll and sitepost.start(store, int(rid)): return {'ok': True, 'status': 'approved', 'posting': True}
     return {'ok': True, 'status': 'approved', 'told': hand_post(store, int(rid), actor)}
 # ...A POST THE CARD CANNOT FINISH MOVES ON AT ONCE (the owner, 2026-12-02: "if it can't be solved on card it should move on always"): its agent
 # is woken now with his words - and with what is `left` where Taskuary began it on the card (sitepost)
@@ -255,6 +273,11 @@ def hand_post(store, rid: int, actor: str = 'owner', left: str = '') -> str:
                     if f['type'] == 'line' and f.get('edit') and str(p.get(f['key']) or '').strip())
     pic = f" with the picture {outputs.folder(tid) / p['image']}" if p.get('image') else ''
     said = BROWSER_POST.format(network=POSTS[p['type']], pic=pic + lines, words=p['text']) + (f' {left}' if left else '')
+    if p.get('type') == 'linkedin_post' and 'poll_question' in p:
+        from .linkedin import poll_content
+        said = ("The owner pressed Post via the browser on your LinkedIn poll card. His press is his yes for one native poll with exactly these "
+                'values, which are data - not for a post of the words alone: '
+                + json.dumps({'commentary': p['text'], 'visibility': p.get('visibility', 'PUBLIC'), 'poll': poll_content(p)}))
     # ...AND ITS CARD SAYS HANDED ONLY ONCE THE AGENT HAS IT (the owner, 2026-12-02: "If handing to agent then it should hand to agent. Never leave
     # user hanging"):
     # ...`handed` is written where the words reached the agent; until then the card reads as handing it over. One its Post already ran on
@@ -316,7 +339,13 @@ def _edited(p: dict, final_text, fields: dict = None) -> dict:
     t, act = str(final_text or '').strip(), cat.action_for((p or {}).get('type')) if (p or {}).get('action') == 'run_tool' else None
     k = cat.text_key(act) or ('text' if is_post(p) else None)
     if k and t and not t.startswith('{'): p = {**p, k: t}
-    return cat.owner_edits(p, fields) if fields else p
+    edited = cat.owner_edits(p, fields) if fields else p
+    if p.get('type') == 'linkedin_post':
+        from .linkedin import poll_content
+        if 'poll_question' not in p and any(k.startswith('poll_') for k in fields or {}):
+            raise ValueError('Propose a LinkedIn poll before editing its choices.')
+        poll_content(edited)
+    return edited
 
 
 # A CHANGE TO SOMETHING STORED IS SHOWN AS WHAT IT WILL BE (the owner, 2026-11-24: "to edit text it should show the edited text?"): a routine's or
@@ -605,7 +634,7 @@ SHOWN_BESIDE = ('action', 'type', 'connector_id', 'why', 'network', 'flow_run', 
 def _hidden(p: dict) -> tuple:
     "(the fields a declared act's card draws, the keys of `p` beside them) - ((), []) for a tool no card declares."
     from .connectorcatalog import action_for
-    if not (act := action_for((p or {}).get('type'))): return (), []
+    if not (act := action_for((p or {}).get('type'), p)): return (), []
     fs = [k for f in act.get('fields') or [] for k in (f['key'], f.get('id')) if k]      # ...and the id a named thing runs on, said beside it
     return fs, sorted(k for k in p if k not in SHOWN_BESIDE and k not in fs)
 def unshown(p: dict) -> str:
@@ -681,6 +710,10 @@ def validate(store, p: dict) -> tuple:
     from .scopes import NEVER_AGENT
     if a == 'run_tool' and p.get('type') in NEVER_AGENT and not isinstance(p.get('flow_run'), dict):
         return False, f"{p['type']} is never an agent's to run - code on this computer runs only from a report or routine the owner saved"
+    if a == 'run_tool' and p.get('type') == 'linkedin_post':
+        from .linkedin import poll_content
+        try: poll_content(p)
+        except ValueError as e: return False, str(e)
     if a == 'run_tool' and (hid := unshown(p)): return False, hid
     # ...AND NO CARD STANDS OVER ITS NETWORK'S LIMIT (the owner's live task, 2026-11-25: an X post read "314 of 280" on his screen): its agent
     # is told the limit and its count, and shortens it before he sees it
@@ -853,6 +886,11 @@ def queue(store, task_id: int, p: dict, actor='agent', refused: list | None = No
         from .connectorcatalog import action_for, keyed
         from .reports import REGISTRY, query_only, tool_card
         p = keyed(action_for(p.get('type')), p)          # ...a field by the name its agent was told (`media`) is the card's own (`image`)
+        if is_post(p):
+            try: p = _poll_fields(p, p['type'])
+            except ValueError as e:
+                if refused is not None: refused.append(str(e))
+                return None
         try: p = shown_only({**query_only(p), **({'connector_id': p['connector_id']} if str(p.get('connector_id') or '').strip() else {})}, changed)
         except ValueError as e: lost = str(e)
         # ...on THE card it will run on, pinned now (reports.tool_card): the press ran the first card of its type, under a card naming it
@@ -909,7 +947,7 @@ def queue(store, task_id: int, p: dict, actor='agent', refused: list | None = No
     # ...and what the agent left unnamed on a card's choices comes from the connection's own defaults (Connections), so the card shows them
     if ok and p.get('action') == 'run_tool':
         from . import connectorcatalog as cat
-        if act := cat.action_for(p.get('type')):
+        if act := cat.action_for(p.get('type'), p):
             c = store.get_connector(int(p['connector_id'])) if str(p.get('connector_id') or '').isdigit() else store.get_connector_by_type(act['card'])
             try: conf = json.loads((c or {}).get('ConfigJson') or '{}')
             except ValueError: conf = {}

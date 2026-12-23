@@ -1818,7 +1818,7 @@ def approve_steps(store, rids: list, decide, actor: str = 'owner', verb: str = '
         raise ValueError('only held shell steps are approved together')
     if len({r.get('TaskId') for r in rvs}) != 1: raise ValueError('held steps of one task only')
     if always and len(rvs) != 1: raise ValueError('Save one permission at a time')
-    tid, told, done, failed, refused, busy, on = rvs[0]['TaskId'], list(before or []), [], None, '', '', ''
+    tid, told, done, failure, refused, busy, on = rvs[0]['TaskId'], list(before or []), [], None, '', '', ''
     tok = _batch.set(told)
     try:
         for i, rv in enumerate(rvs):
@@ -1828,23 +1828,26 @@ def approve_steps(store, rids: list, decide, actor: str = 'owner', verb: str = '
             # step that ran and failed (its act's own error) is a failure; a refusal stops the card, leaves every step as it stands, tells nobody
             # ...and one its agent's turn is working beside (mid_turn, said by the decide door) waits, lit, for the press it asks for
             if not out.get('ok') and not out.get('act_failed'): refused, busy = out.get('send_error') or 'it was answered already', out.get('busy') or ''; break
-            if not out.get('ok'): failed = {'review': rv['ReviewId'], 'step': i + 1, 'error': out.get('send_error') or 'it did not run'}; break
+            if not out.get('ok'): failure = {'review': rv['ReviewId'], 'step': i + 1, 'error': out.get('send_error') or 'it did not run'}; break
             done.append({'review': rv['ReviewId'], 'result': out.get('result')})
             # ...A STEP THAT RUNS ON CARRIES THE REST (the owner's one press approved them all): its end runs them, in order, or stops them
             if (k := (out.get('result') or {}).get('run')) and not out['result'].get('url'):
-                end = serve.state(k)
-                if end['running'] or i + 1 < len(rvs): on = k; break
+                on, end = k, serve.state(k)
+                break
     finally: _batch.reset(tok)
-    left = [r['ReviewId'] for r in rvs[len(done) + (1 if failed else 0):]]
+    left = [r['ReviewId'] for r in rvs[len(done) + (1 if failure else 0):]]
     if on and end['running'] and serve.then(on, {'rids': left, 'actor': actor, 'told': told, 'steps': [json.loads(r.get('DraftText') or '{}').get('command') or '' for r in rvs[len(done):]]}):
         return {'ok': True, 'done': done, 'failed': None, 'left': left, 'running': on}
-    if on and left:
+    if on:
         # The watcher owns the first receipt and notification even if it beat attachment.
         if end['running']: end = serve.state(on)
-        if reason := _blocked_steps(end, serve.printed(end)[0]):
+        said = serve.printed(end)[0]
+        if reason := _blocked_steps(end, said):
             for r in left: store.decide_review(r, 'superseded', None, 'taskuary', reason)
-            failed = {'review': done[-1]['review'], 'step': len(done), 'error': reason}
-            return {'ok': False, 'done': done[:-1], 'failed': failed, 'left': left}
+            error = 'Stopped' if end.get('stopped') else 'Outcome unknown' if end.get('exit') is None else failed(said, end['exit'])
+            failure = {'review': done[-1]['review'], 'step': len(done), 'error': error}
+            return {'ok': False, 'done': done[:-1], 'failed': failure, 'left': left}
+        if not left: return {'ok': True, 'done': done, 'failed': None, 'left': []}
         rest = approve_steps(store, left, decide, actor, before=told)
         if rest.get('failed'): rest['failed']['step'] += len(done)
         return {**rest, 'done': done + rest['done']}
@@ -1852,18 +1855,18 @@ def approve_steps(store, rids: list, decide, actor: str = 'owner', verb: str = '
     ran = '; '.join(told) or 'nothing ran'
     if verb != 'approve':
         if told: _no(store, tid, f"The owner dismissed {plural(len(told), 'held step')}: {ran} - NOT done. {OWNER_NO}")     # ...a call that waited heard it
-    elif failed:
+    elif failure:
         # ...A STEP THAT FAILED IS OVER, AND THE AGENT'S (the owner, 2026-11-10: "no idea what this is. it's broken"): the card read "1 of 2 ran -
         # the rest wait" with Approve still lit under the failure, and the agent - told they still waited - worked the failure while the owner's
         # next press ran the same step into it again. The card is now its record: the failed step and those after it settled, never pressable;
         # the agent is started on what failed, and what it holds next is a new card in its new turn
-        for r in [failed['review'], *left]: store.decide_review(r, 'superseded', None, 'taskuary', FAILED if r == failed['review'] else NOT_RUN)
-        _tell(store, tid, f"The owner approved {len(rvs)} held steps together. Taskuary ran {len(done)} of them ({ran}); step {failed['step']} "
-                          f"failed: {failed['error'][:300]}" + (f"\n\nWhat it printed:\n{raw}\n\n" if (raw := _printed(store, tid)) else '. ') + "Nothing on that card waits on the owner now - the steps after it were not run; "
+        for r in [failure['review'], *left]: store.decide_review(r, 'superseded', None, 'taskuary', FAILED if r == failure['review'] else NOT_RUN)
+        _tell(store, tid, f"The owner approved {len(rvs)} held steps together. Taskuary ran {len(done)} of them ({ran}); step {failure['step']} "
+                          f"failed: {failure['error'][:300]}" + (f"\n\nWhat it printed:\n{raw}\n\n" if (raw := _printed(store, tid)) else '. ') + "Nothing on that card waits on the owner now - the steps after it were not run; "
                           "a step run again is held as a new card for their press.",
               wake=True)
     elif told: _tell(store, tid, f"The owner approved {plural(len(told), 'held step')} together and Taskuary ran them in order: {ran}.", wake=True)
-    return {'ok': not (failed or refused), 'done': done, 'failed': failed, 'left': left, **({'send_error': refused} if refused else {})}
+    return {'ok': not (failure or refused), 'done': done, 'failed': failure, 'left': left, **({'send_error': refused} if refused else {})}
 
 
 def failed_as(store, rv: dict) -> str:

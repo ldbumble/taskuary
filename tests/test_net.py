@@ -140,6 +140,13 @@ class TeamsPictureNotReadTests(unittest.TestCase):
         self.MSG = {**self.MSG, 'body': {'content': html}}
         self.assertEqual(self.body(user=True), '4. A\n9. B\n10. C')
 
+    def test_teams_reversed_lists_count_only_direct_items_and_honor_resets(self):
+        html = ('<ol reversed><li>A<ol reversed start="8"><li>B</li><li>C</li></ol></li>'
+                '<li value="5">D</li><li>E</li></ol><ol data-reversed="true"><li>F</li><li>G</li></ol>')
+        self.MSG = {**self.MSG, 'body': {'content': html}}
+        self.assertEqual(list(filter(None, self.body(user=True).splitlines())),
+                         ['3. A', '8. B', '7. C', '5. D', '4. E', '1. F', '2. G'])
+
     def test_read_as_him_it_says_open_it_in_teams(self):
         b = self.body(user=True)
         self.assertNotIn('Sign in with Microsoft', b); self.assertIn('Open it in Teams', b)

@@ -179,7 +179,12 @@ export function deliveryState(review) {
   const state = v.send || envelope?.delivery || "";
   const active = v.state === "pressed" || state === "sending";
   const frozen = active || state === "unknown";
-  return { state, active, frozen, canCheck: state === "unknown" && !active,
+  // A status update can reach the card before the row containing the attempted message.
+  // On retry the old row still carries the previous failed attempt.
+  const previousFailed = (review?.DeliveryState || envelope.delivery) === "failed";
+  const awaitingAttempt = active && state !== "unknown" &&
+    (previousFailed || (!saved.envelope && saved.body == null && review?.FinalText == null));
+  return { state, active, frozen, awaitingAttempt, canCheck: state === "unknown" && !active,
     body: frozen ? saved?.body ?? review?.FinalText ?? review?.DraftText ?? "" : null,
     envelope: frozen ? saved?.envelope || envelope || {} : null,
     label: active ? state === "unknown" ? "Checking delivery…" : label("approve", "busy") : label("approve", "check"),

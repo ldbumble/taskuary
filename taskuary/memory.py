@@ -562,6 +562,17 @@ def of_task(store, tid) -> str:
     return got.replace(SAID_HEAD + '\n', f'{SAID_HEAD}\n{line}\n', 1) if SAID_HEAD in got else '\n\n'.join(x for x in (f'{SAID_HEAD}\n{line}', got) if x)
 
 
+def _task_lines(store, tid, rs):
+    """Apply the same profile and sender visibility to memory and its change list."""
+    from . import workstreams
+    ws, seen = workstreams.of_task(store, int(tid)) if workstreams.shown(store) else '', _seen(store, tid)
+    for r in rs:
+        if _elsewhere(r, ws): continue
+        people = [*r['people'], *([r.get('ScopeKey')] if r.get('Scope') == 'sender' else [])]
+        mail = [p for p in people if '@' in str(p or '')]
+        if not mail or any(seen(p) for p in mail): yield r
+
+
 def whole(store, reader: str = 'triage', target: str = '', cap: int = WHOLE_CAP, people: bool = True, subject: bool = False, tid=None) -> str:
     """Everything in use, in the order it was kept - for a reader that decides on all of it (triage, the routing judge, the Assistant).
     Lines about one sender or topic come too: triage weighs them for mail about that. Past `cap` the learned lines about one sender or topic
@@ -570,11 +581,7 @@ def whole(store, reader: str = 'triage', target: str = '', cap: int = WHOLE_CAP,
     `tid`: read by the agent on that task - a line learned under another profile, or about people of another profile alone, is not its
     to read, nor are their facts (walk 26, 2026-11-27: Harbor's agent looked up the memory and read Northwind's people)"""
     rs = [r for r in in_use(store) if people or not (r['people'] or r.get('Scope') == 'sender')]
-    if tid:
-        from . import workstreams
-        ws, seen = workstreams.of_task(store, int(tid)) if workstreams.shown(store) else '', _seen(store, tid)
-        mail = lambda r: [p for p in [*r['people'], *([r.get('ScopeKey')] if r.get('Scope') == 'sender' else [])] if '@' in str(p or '')]
-        rs = [r for r in rs if not _elsewhere(r, ws) and (not mail(r) or any(seen(p) for p in mail(r)))]
+    if tid: rs = list(_task_lines(store, tid, rs))
     fs = [f"- {f['text']}" for f in facts(store, tid=tid)] if people else []
     used = sum(len(said_line(r)) + 1 for r in rs if r['Kind'] == SAID) + sum(len(l) + 1 for l in fs)
     scoped = lambda r: r['Kind'] == INFERRED and r.get('Scope') != 'global'
@@ -676,17 +683,35 @@ SAYS = {'said': 'Said by you', 'born': 'Learned - still being seen in what you d
         'closed': 'No longer true - kept as history', 'dropped': 'Fell out - stronger lines, or your actions went against it'}
 
 
-def changes(store, days: int = 30) -> list:
+def changes(store, days: int = 30, *, tid=None, limit=None) -> list:
     """What changed in the last `days`, newest first: [{at, action, says, text, status, key, standing, newest}] - read off the lines' own rows."""
     since = (datetime.now() - timedelta(days=days)).strftime('%Y-%m-%d')
     out = []
-    for r in store._rows('SELECT * FROM memory_line WHERE UpdatedAt>=? ORDER BY UpdatedAt DESC, Id DESC', (since,)):
-        r = _row(r)
+    rs = map(_row, store._rows('SELECT * FROM memory_line WHERE UpdatedAt>=? ORDER BY UpdatedAt DESC, Id DESC', (since,)))
+    if tid is not None:
+        if until := getattr(store, 'memory_until', None):
+            rs = (r for r in rs if r['UpdatedAt'] < until)
+        rs = _task_lines(store, tid, rs)
+    for r in rs:
         act = r['Status'] if r['Status'] != LIVE else 'said' if r['Kind'] == SAID else 'kept' if r['Confirmed'] else 'born'
         standing = r['Status'] if r['Status'] != LIVE else 'own' if r['Kind'] == SAID else 'in_use' if r['Confirmed'] else 'watching'
-        out.append({'at': r['UpdatedAt'], 'action': act, 'says': SAYS[act], 'text': r['Text'], 'status': r['Kind'], 'score': r['N'],
+        text = r['Text'] if tid is None or standing in ('own', 'in_use') else None
+        out.append({'at': r['UpdatedAt'], 'action': act, 'says': SAYS[act], 'text': text, 'status': r['Kind'], 'score': r['N'],
                     'key': r['key'], 'standing': standing, 'newest': True})
+        if limit and len(out) >= limit: break
     return out
+
+
+def agent_changes(store, tid: int, count: int, about: str = '') -> str:
+    """Read the Docs change list without turning retired or tentative lines into instructions."""
+    if not tid or not 1 <= count <= 100: raise ValueError('Request 1 to 100 memory changes on a task.')
+    if about.strip(): raise ValueError('Use changes alone for history, or about alone for a person.')
+    rows = changes(store, tid=tid, limit=count)
+    if not rows: return 'No memory changes visible to this task in the last 30 days.'
+    return '\n'.join(['LEARNED.md / What changed (last 30 days, newest updates first, limited to this task’s profile).',
+                      'Only current memories show text. Other entries show their status only.',
+                      *[f"{i}. {r['at']} | {r['says']}" + (f" | {r['text']}" if r['text'] else '')
+                        for i, r in enumerate(rows, 1)]])
 
 
 def week(store, now: datetime = None) -> list:

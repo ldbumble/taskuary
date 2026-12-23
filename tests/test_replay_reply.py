@@ -221,7 +221,7 @@ def test_correction_beyond_the_preview_reaches_learning_and_stale_evidence_is_ig
     [(args, kw)] = jobs
     assert '42 units' in args[3] and '24 units' in args[3]
     store._exec("UPDATE review SET FinalText='Correction withdrawn' WHERE ReviewId=?", (rid,))
-    learning.teach(*args, **kw, llm=lambda *a, **kw: '{"line":"Prefers smaller batches","subject":"batch size"}')
+    learning.teach(*args, **kw, llm=lambda *a, **kw: '{"line":"Prefers smaller batches","subject":"batch size","without":"The next batch would be oversized"}')
     assert not memory.rows(store, memory.INFERRED)
 
 
@@ -231,7 +231,7 @@ def test_three_different_edits_are_required_and_withdrawing_one_retires_the_pref
     line = 'Prefers brief replies on estimates'
     def teach(source):
         learning.teach(store, 'card_edited', source, 'Edited estimate',
-                       llm=lambda *a, **kw: json.dumps(dict(line=line, subject='estimate length')))
+                       llm=lambda *a, **kw: json.dumps(dict(line=line, subject='estimate length', without='Estimates would include unwanted detail')))
     for source in ['rv1', 'rv1', 'rv2']: teach(source)
     assert line not in memory.whole(store, 'triage')
     teach('rv3')

@@ -12631,12 +12631,6 @@ def ingest_poll(background: BackgroundTasks):
     background.add_task(_poll_reports)
     return {'report': 'running'}
 
-def _thinking_line() -> str:
-    from . import problems
-    try: t = problems.thinking(store)
-    except Exception: return ''
-    return f"{t['title']}. {t['detail']}" if t else ''
-
 @app.get('/api/ingest/status')
 def ingest_status():
     try: st = json.loads(store.get_setting('ingest_status') or '{"state": "idle"}')
@@ -12663,10 +12657,8 @@ def ingest_status():
             # a source whose last read failed, so "checked 7:09" never covers for it (its card has the why)
             'failed': sorted({c['Type'] for c in store.list_connectors() if c.get('Active') and c.get('LastError')}),
             'nextPollAt': (_LAST_POLL[0] + every * 60) if every > 0 else None, 'now': time.time(),
-            # the brain's last failure, until it answers again - shown in the caption, not buried in rows
+            # the brain's last failure, until it answers again - setup's first sync stops on it (setupSync.js)
             'triageError': store.get_setting('triage_last_error') or '',
-            # ...and the same thing in the assistant's voice, while held mail keeps it true (problems.thinking)
-            'thinking': _thinking_line(),
             'timelineFade': store.get_setting('timeline_fade') or 'normal'}  # how old rows dim (FeedView)
 
 # ── interactive terminals (real pty + websocket; the headless runs live on /api/runs) ──

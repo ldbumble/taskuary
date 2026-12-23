@@ -52,13 +52,13 @@ export const syncLine = ({ busy = false, phase = "", what = "", landed = 0, back
 };
 
 // The rail has room for one short status. Keep the full explanation in its tooltip.
-export function syncRowStatus({ feedErr, syncErr, syncUnknown, triageErr, thinking,
+export function syncRowStatus({ feedErr, syncErr, syncUnknown,
   busy, phase, what, landed, back, brought, every, lastAt, started }) {
   const error = feedErr ? "Feed error · Retry" : syncErr ? "Sync failed"
-    : syncUnknown ? "Status unknown" : triageErr ? "Sorting delayed" : "";
-  // Mail that only waits for its next retry is never said here (the owner, 2026-12-23: "i never want to see that")
+    : syncUnknown ? "Status unknown" : "";
+  // The AI failing to sort is said by the notifications at the top right, never here (problems.thinking).
   if (error) {
-    const detail = [feedErr, syncErr, syncUnknown && "Sync status unavailable — rechecking", thinking, triageErr]
+    const detail = [feedErr, syncErr, syncUnknown && "Sync status unavailable — rechecking"]
       .filter(Boolean).join(" · ");
     return { label: error, detail, error: true };
   }

@@ -14,14 +14,10 @@ test("the rail keeps progress short and preserves the full sync detail", () => {
 });
 
 test("the rail keeps errors inline and preserves simultaneous causes", () => {
-  const trouble = { busy: true, triageErr: "AI offline", thinking: "Holding mail" };
-  assert.equal(syncRowStatus(trouble).label, "Sorting delayed");
-  assert.equal(syncRowStatus({ ...trouble, syncErr: "Refused" }).label, "Sync failed");
-  const at = { every: 10, lastAt: new Date() };
-  assert.deepEqual(syncRowStatus({ ...at, thinking: "Some could not be sorted" }), syncRowStatus(at));
-  const retry = syncRowStatus({ ...trouble, feedErr: "Timed out" });
+  assert.equal(syncRowStatus({ busy: true, syncErr: "Refused" }).label, "Sync failed");
+  const retry = syncRowStatus({ busy: true, syncErr: "Refused", feedErr: "Timed out" });
   assert.equal(retry.label, "Feed error · Retry");
-  assert.match(retry.detail, /Timed out.*Holding mail.*AI offline/);
+  assert.match(retry.detail, /Timed out.*Refused/);
 });
 
 test("an idle page never reads the sync status by the clock: the socket says when a sync starts and ends", () => {

@@ -137,9 +137,9 @@ class Thinking(unittest.TestCase):
     def test_while_down_it_says_mail_is_held(self):
         self.failed(3)
         p = {x['key']: x for x in problems.collect(self.s)}['triage']
-        self.assertEqual(p['title'], "I'm having trouble thinking for a few minutes")
-        self.assertIn("Mail is still coming in and I'm holding all of it.", p['detail'])
-        self.assertIn('3 are waiting', p['detail'])
+        self.assertEqual(p['title'], "Something went wrong. Trying again soon.")
+        self.assertIn('Mail is still coming in.', p['detail'])
+        self.assertIn('3 messages are waiting', p['detail'])
         self.assertIn('500', p['error'], 'the raw cause is kept for whoever needs it, off the line she reads')
 
     def test_old_outage_leaves_the_bell_but_diagnostics_still_see_held_mail(self):
@@ -154,9 +154,8 @@ class Thinking(unittest.TestCase):
         ingest.ingest_message(self.s, _mail(9), llm=FYI)          # the brain answered once
         self.assertEqual(self.s.get_setting('triage_last_error'), '')
         p = {x['key']: x for x in problems.collect(self.s)}['triage']
-        self.assertEqual(p['title'], "I'm catching up")
-        self.assertIn("couldn't sort 3 messages the first time", p['detail'])
-        self.assertNotIn("I'm sorting", p['detail'], 'nothing is sorting them yet: the rest of the mail goes first')
+        self.assertEqual(p['title'], "Something went wrong. Trying again soon.")
+        self.assertIn('3 messages are waiting', p['detail'])
 
     def test_it_says_when_it_is_back_with_real_counts(self):
         self.failed(3)
@@ -167,14 +166,14 @@ class Thinking(unittest.TestCase):
         n = {x['key']: x for x in problems.news(self.s)}['back:thinking']
         self.assertEqual(n['title'], "I'm back. All 3 sorted, 1 needs you.")
 
-    def test_the_timeline_caption_gets_the_same_words(self):
+    def test_the_rail_is_told_nothing_of_it(self):
         from fastapi.testclient import TestClient
         from taskuary import server
         self.failed(1)
         prev, server.store = server.store, self.s
         try: st = TestClient(server.app).get('/api/ingest/status').json()
         finally: server.store = prev
-        self.assertTrue(st['thinking'].startswith("I'm having trouble thinking for a few minutes. Mail is still coming in"))
+        self.assertNotIn('thinking', st, 'the notifications say it, and only they')
 
     def test_a_no_ai_install_is_not_an_outage(self):
         ingest.ingest_message(self.s, _mail(1), llm=None)            # "awaiting AI triage": nothing failed

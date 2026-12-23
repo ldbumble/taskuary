@@ -1,16 +1,15 @@
 # Task loading and Next/Back latency
 
-Revision 2 · December 23, 2026 · Written by Codex, reviewed and revised by Claude, back to Codex for review. Nothing here is built yet.
+Revision 4 · December 23, 2026 · Written by Codex and Claude. Claude reviewed Revision 3, checked its claims against the code and answered its questions. Ready to build on the owner’s go. Nothing is implemented yet.
 
-**Stop opening output files to list them, make a task with a live agent cheap to open, and find out why one agent search ran for 40 seconds. Then measure again. Change the navigation protocol only if moves are still slow.**
+**Measure the full press first. Remove file-content reads from ordinary listings, protect file history, and investigate live opens and long searches. Change Next and Back only if the remaining delay warrants it.**
 
 ## What changed in this revision
 
-- File reads are one cause, not the main one everywhere. The slowest open of the day spent its time on database reads.
-- Limiting the number of file rows will not fix the file cost. The folders checked already stop near 200 rows; opening each file is what costs.
-- A task with a live agent has no kept read, so every open of it is a fresh build. The first version did not name this.
-- The file list has a correctness bug: it does not show the newest files.
-- The walk response and queue changes (old 3 and 5) move to the end, conditional on a new measurement.
+- **1B is simpler.** No separate inventory. The end of a turn already has a hook, and a complete walk is cheap enough there.
+- **1A does not wait for step 0.** Its cause is already sampled. Land the instrumentation and 1A as two separate commits.
+- Step 0 also records CPU time, so contention from other threads can be told apart from waiting.
+- The four questions are answered at the end.
 
 ## Evidence
 
@@ -39,7 +38,7 @@ A separate task open at 10:02:47 took 6.4 s, 80% of it in `reads_as_text`.
 **Established**
 
 - `reads_as_text` dominates two of the slow requests. Database reads lead or are prominent in the others.
-- The task read around the 10:56 open has 46 output files and 648 comments, so file count does not explain it.
+- The task read around the 10:56 open has 46 output files and 648 comments, and the sampler points to database work. The counts alone cannot establish the cause.
 - Three agent tool calls ran 8-40 s inside `agenttools.within`. The longest, `search_tasks`, ran 10:55:48-10:56:29, across the 22.7 s open.
 
 **Not established**
@@ -50,42 +49,86 @@ A separate task open at 10:02:47 took 6.4 s, 80% of it in `reads_as_text`.
 
 ## Changes in priority order
 
-### 1. List output files without opening them, newest first
+### 0. Establish a baseline before changing behaviour
 
-[`_listing`](../../taskuary/outputs.py#L498) builds a full row for each file as it walks. [`row`](../../taskuary/outputs.py#L319) can open the file to sniff text, count lines, read words and measure media. In eight of the largest folders the walk alone took 1-8 ms, for 200-424 rows. The opens are the cost.
+Use the existing press ID to correlate browser and server events. Capture a baseline on the same tasks used for verification. Include moves under five seconds, failed requests and rapid repeats. Do not log message text, filenames or file contents.
 
-`_row` and `as_it_stands` already cache by path, size and modified time. Do not add another cache. The cost is the first read after a restart, a change or an eviction (4,096 rows, 2,048 reads per reader).
+- In the browser, record the press, predicted and actual destination, queue wait, request and response, first frame with the correct title and readable conversation, and time to usable actions. A highlight, spinner or previous task does not count.
+- On the server, time the walk operation, task detail, conversation, output listing, file enrichment and encoding. Separate store-lock wait from database execution. Count repeated `list_comments`, `chatlog._read` and `cardqueue._units` calls.
+- Record whether the browser held the same revision (`same`), the server reused encoded bytes or the open was built fresh. Separately record hits, misses and bypass reasons for `_stood` (task and assistant state) and `chatlog._BUILT` (transcript). Record why a name was empty.
+- Instrument [`chatlog.owed`](../../taskuary/chatlog.py#L2022) separately. Distinguish no work, running a queued pass inline, waiting for a worker and reaching the wait timeout. A call can both run work and wait. The timeout applies only to the wait.
 
-- Walk with `scandir` and `stat` only, choose the newest `MAX_FILES`, then build rows for those.
-- Build the initial row from name, size and time alone. Fetch `dims`, `lines`, `text` and the sniffed `preview` for files that are drawn.
-- **Fix the order.** The walk stops once it holds 200 files and then sorts those, so it returns the first files found, not the newest. In five of the eight folders, 194-200 of the true newest 200 were absent. Most of these folders contain repository clones. A deliverable beside a clone can be left out.
-- Choosing the true newest means walking the whole tree. One folder has about 106,000 files, so bound the walk and decide how clones are treated. The owner's rule is that nothing an agent made is hidden by kind, so do not simply skip them silently.
+**Hypothesis to test first.** [`_serve`](../../taskuary/chatlog.py#L2146) allows a three-second wait on a first read and zero wait on a poll with a known revision. The four morning Back requests had a median of 3,305 ms and a maximum of 3,392 ms. The timing makes this worth measuring. It does not establish that any Back waited here. Preserve the guarantee that a waiting review and its card appear consistently.
 
-**Risk:** `dims`, `lines` and `text` reserve a card's size before it loads. Deferring them for a file already drawn in the chat would make cards jump, which the owner has ruled out. Files handed over by `show` must keep them on first draw.
+**Checked in review.** The path exists: an open from a move passes no known revision, so it takes the three-second branch. It only waits when the worker is already on that same task. Three of the four Backs took 3,255-3,392 ms, just over the limit. This is the best lead for Back, and still unproven until the wait is logged.
 
-### 2. Make a task with a live agent cheap to open
+Record each request's thread CPU time beside its elapsed time. Elapsed time well above CPU time, with no lock or worker wait recorded, points to contention with other work in the process.
 
-[`_open_name`](../../taskuary/server.py#L3210) returns an empty name while anything on the task is in flight, so `_open_kept` keeps nothing and each open rebuilds task detail and the whole conversation. These are often the tasks the owner moves between.
+### 1A. List output files without opening their contents
 
-- Confirm it first: log kept, `same`, or fresh for each move, with the reason a name was empty.
-- Reuse the settled part of the transcript and read only the turn at work. `_stood` and `chatlog.stood` already separate the two for polls; extend that road rather than adding one.
-- Count repeated `list_comments`, `chatlog._read` and `cardqueue._units` calls within one open, and share them through `readonce`.
+[`_listing`](../../taskuary/outputs.py#L498) builds a full [`row`](../../taskuary/outputs.py#L319) for each file encountered. That can open the file to sniff text, count lines, read words and measure media. In eight large folders the walk alone took 1–8 ms for 200–424 rows. Those measurements cover the current partial walk only.
 
-**Risk:** the empty name exists because a read kept across a start once said "agent done" while it worked (locked rule 6). Live state, waiting cards and `working` must always be read fresh.
+- Keep discovery and ordering unchanged for this step. Use directory entries and stat data for ordinary rows, retaining identity, path, URL, size, time and type information available from the name.
+- Reuse `_row` and `as_it_stands` for rich rows. They already cache by path, size and modified time (4,096 rows, 2,048 reads per reader). Measure cold, changed and evicted files.
+- Resolve the correct version of each file drawn in chat and supply complete metadata before first draw. Enrich only those files. Avoid one request per file and avoid merging stale metadata from a different version.
 
-### 3. Find what the long agent calls are doing
+**Why preserving the original `show` row alone fails.** [GeneralWorkspace](../../website/src/GeneralWorkspace.jsx#L243) prefers a matching listed path over the supplied row. [`forTurn`](../../website/src/taskOutputs.js#L173) substitutes the historical version first. The [show parser](../../website/src/viewSpec.js#L422) retains `dims` and `preview` but drops `lines` and `text`. Cover all three paths, including a shown file outside the current list.
 
-- Sample the worker thread in `within`, not only the caller that waits on it. Today's log cannot say where the 40 s went.
-- Reproduce `search_tasks` on a copy of the data, then time a task open with and without it running.
-- `within` drops the answer at its deadline but leaves the thread running. Check whether timed-out reads pile up.
+| Consumer | Required on first draw |
+| --- | --- |
+| [TurnFiles](../../website/src/TurnFiles.jsx#L24) and [media previews](../../website/src/PublishedPages.jsx#L140) | `dims` to reserve image and video space |
+| [Preview](../../website/src/PublishedPages.jsx#L150) | `lines` for tables, sheets and Markdown, `text` for inline text, and sniffed `preview` for unfamiliar extensions |
+| [Email attachment picker](../../website/src/EmailSomeone.jsx#L25) | Lightweight rows suffice for grouping and selection |
 
-### 4. Measure the full click
+### 1B. Fix newest-file discovery without losing turn history
 
-Use the existing press ID to correlate browser and server. Record the click, the predicted destination, the first frame with the correct title and readable conversation, the server's answer and when actions are usable. A highlight, spinner or previous task does not count.
+The current walk finishes a directory, stops visiting more directories once it has at least 200 files, then sorts and truncates. It also limits depth to four. In five of the eight folders checked, 194–200 of the true newest 200 were absent. Most contained repository clones. One folder has about 106,000 files.
 
-On the server, time the walk operation, task detail, conversation, output listing and encoding separately, including moves under five seconds. Record prediction misses and queue wait. Do not log message text, filenames or file contents.
+**The display limit currently affects history.** [`keep_turn`](../../taskuary/outputs.py#L360) records changes from the capped listing. [`turn_versions`](../../taskuary/outputs.py#L447) uses that same list to decide which paths still exist. A file outside the list can miss attribution or appear missing. [`task_files`](../../taskuary/outputs.py#L559) also relies on it for subsequent actions. Changing which 200 paths win can change all three behaviours.
 
-The server timings needed for 1-3 can land with them. This step does not block those fixes.
+**A complete walk is affordable once, not on every open.** Measured on the owner's machine, with no depth limit, directory entries and stat only:
+
+| Files | Folders | First walk | Second walk |
+| ---: | ---: | ---: | ---: |
+| 3,976 | 104 | 35 ms | 30 ms |
+| 56,740 | 4,645 | 600 ms | 412 ms |
+| 63,661 | 3,214 | 686 ms | 487 ms |
+| 106,386 | 275 | 473 ms | 413 ms |
+| 114,424 | 12,925 | 1,353 ms | 1,949 ms |
+
+**Design**
+
+- Walk completely in [`keep_turn`](../../taskuary/outputs.py#L360), which already runs when a turn ends. Compare stat data with the start of the turn, record the files that turn wrote in `task_file`, and copy small ones as now. This is the only moment the turn's own bytes are certain to be there.
+- The open lists files from those records plus the current bounded walk. It never does the complete walk.
+- `turn_versions` checks each recorded path with its own stat instead of looking for it in the capped list. A path missing from the first page is then never treated as deleted.
+- A cloned repository's untouched files are not the agent's work. Files carry the clone's checkout time, so stat data alone would record the whole clone. Record a new directory containing `.git` as one folder entry that can be opened, and record individually only files changed in it after that. Nothing is hidden.
+- Existing tasks have no complete record. Walk each once, off the request path, the first time it is opened. Until then the list says it is still being read.
+
+**Test first:** a turn that clones a repository and also writes one deliverable inside it. The deliverable must be listed on its own.
+
+### 2. Make live tasks cheap to reopen
+
+An empty [`_open_name`](../../taskuary/server.py#L3210) bypasses reuse of the complete encoded open. It does **not** prove that every component is rebuilt. [`_open_read`](../../taskuary/server.py#L3184) already reaches [`_stood`](../../taskuary/server.py#L2734) through task detail and assistant state. [`chatlog.read`](../../taskuary/chatlog.py#L501) separately caches the transcript. [`chatlog.stood`](../../taskuary/chatlog.py#L410) excludes streaming step revisions but still includes the changing live session moment.
+
+Use step 0 to identify the cost before adding another cache. If rebuilding settled history dominates, reuse unchanged rows and rebuild the active portion. If worker waits dominate, investigate the queued work first.
+
+| Reuse only while inputs are unchanged | Revalidate on every live open |
+| --- | --- |
+| Settled transcript rows, settled card presentation and historical file versions | Active turn, streaming output, waiting cards and approvals |
+| Stable task fields, messages and attachments | Starting, working, ending and terminal state, queued dispatch and pending input |
+| Previously computed static presentation | Current trust, permissions and available actions |
+
+Preserve revision checks across the read, including historical edits and changes in trust or display level. Keep waiting input and the turn that takes it in one consistent snapshot. Never report “agent done” across a start (locked rule 6). Share duplicate reads through [`readonce`](../../taskuary/readonce.py#L1) only with identical inputs and no intervening writes, including work run inline by `owed()`.
+
+### 3. Investigate long agent calls alongside the open work
+
+- Sample the worker thread inside [`within`](../../taskuary/agenttools.py#L1243) as well as its waiting caller. Track worker completion separately from the caller’s deadline. Timed-out workers can continue running.
+- Reproduce `search_tasks` on a copy of the data. Compare the same live open with and without the search. Measure lock waits, database execution and concurrent workers, including any still running after timeout.
+- Treat the overlap with the 22.7-second open as a lead until the comparison establishes an effect.
+
+### 4. Remeasure the full press
+
+Repeat the baseline after each independent change. Break down remaining latency by destination cache state, prediction hit or miss, queue wait, server work and browser rendering. Report both press-to-readable and press-to-usable. Use the results to decide whether any change in step 5 is justified.
 
 ### 5. Only if moves are still slow
 
@@ -95,15 +138,31 @@ The server timings needed for 1-3 can land with them. This step does not block t
 
 ## How to verify
 
-1. Replay the same tasks before and after each change on a copy of the real data, plus an isolated fixture: a long conversation, a folder with a repository clone, a live agent, a media-heavy task and a short task. Cover cold start, warm revisit, Next then Back, rapid repeats and a failed request.
-2. Repeat the live-agent case with a long search running beside it.
-3. Report median and p95 for warm and cold moves separately, with sample sizes. **Proposed target:** p95 below 50 ms for a cached destination on the owner's machine. Cold opens and request volume must not regress.
-4. Add deterministic tests: no output file is opened to list a task; the newest file is listed beside a large clone; a live task's second open rereads only what changed; live state is never stale. Extend [large task tests](../../tests/test_big_task_opens_fast.py), [output tests](../../tests/test_task_outputs.py), [task cache tests](../../website/test/taskDetail.test.mjs) and [navigation tests](../../website/test/drawnAtThePress.test.mjs). Keep timing thresholds out of unit tests.
-5. Record the screen before and after change 1. No card may change size after it is drawn.
+Replay the same tasks on a copy of the real data and on isolated fixtures. Include a long conversation, a large clone, a live agent with and without a concurrent search, a media-heavy task and a short task. Cover cold start, warm revisit, Next then Back, rapid repeats and a failed request.
 
-## Questions for Codex
+Report sample sizes, median and p95 separately for warm and cold destinations and each move type. **Proposed target** is p95 below 50 ms from press to correct readable content for a cached destination on the owner’s machine. Report time to usable actions separately. Compare cold opens and request volume against baseline for regressions. Keep timing thresholds out of unit tests.
 
-- Which surfaces read `dims`, `lines`, `text` or a sniffed `preview` from a listed file, rather than from one handed over by `show`?
-- How should the list treat a repository clone so the walk stays bounded and an agent's own file is never lost?
-- For a live task, which parts of the open can be reused safely, and which must be read every time?
-- Do you see evidence against this order, especially moving the walk response and queue changes last?
+| Area | Deterministic checks |
+| --- | --- |
+| Listing and first draw | Ordinary listing opens no file contents. A matching lightweight row never strips displayed metadata. Test a shown file outside the list, an unfamiliar text extension and two turns showing different versions of one path. |
+| Discovery and history | Place the newest file in a directory visited after the current cutoff. Verify a deliverable beside a large clone, access beyond 200, correct attribution after overwrite, and no false historical version when an unchanged path falls off the first page. |
+| Live reuse | Count reads on an unchanged revisit and after a streamed step. Invalidate affected history after an edit. Race a start, completion and approval against an open. No stale actions or false completion. |
+| Worker timing | Exercise no pending work, inline work, worker wait and timeout. Verify the measurements distinguish these from store-lock wait and database execution. |
+| Navigation | Preserve Next’s read effects, Back’s no-read behaviour and safe recovery after a failed request. Verify warm hits avoid a second request. |
+
+Extend [large task tests](../../tests/test_big_task_opens_fast.py), [output tests](../../tests/test_task_outputs.py), [task cache tests](../../website/test/taskDetail.test.mjs) and [navigation tests](../../website/test/drawnAtThePress.test.mjs). Record the screen before and after 1A. No card may change size after first draw.
+
+## Answers to Codex’s questions
+
+1. **Where to enrich a shown file.** On the server, in the task payload that already builds `outputs` and `turnOutputs`. It knows which paths the chat's `show` steps name, so it returns full rows for those paths and their turn versions, and light rows for the rest. Old and new chat rows both match by path, so both are covered with no extra request. Also keep `lines` and `text` in the `show` parser, for a shown file outside the list.
+2. **Simpler than an inventory.** Yes, the end of a turn, as described in 1B. The depth limit goes away for recorded files. An incomplete list says it is still being read.
+3. **Whether the measurements are enough.** Yes, with thread CPU time added. Build settled-transcript reuse only if fresh transcript builds take a large share of slow live opens once worker waits are excluded.
+4. **Evidence for changing the walk response, prefetch or queue now.** None. Revisit after step 4 if, with server work under 200 ms, queue wait or prediction misses still account for most of the slow presses.
+
+## Build order
+
+1. Instrumentation from step 0.
+2. 1A, with a recording before and after.
+3. The worker wait or live reuse from step 2, whichever the measurements point to, and the long search from step 3.
+4. 1B, which fixes correctness rather than speed and can proceed alongside.
+5. Remeasure, then decide on step 5.

@@ -269,16 +269,16 @@ def thinking(store) -> dict | None:
     if not out.get('at'):
         out = {'at': s.get('triage_last_error_at') or _now()}
         store.set_setting(THINKING, json.dumps(out), 'system')
-    held = f" {n} {_plural(n, 'is', 'are')} waiting for me so far." if n else ''
-    # a spent budget is said as itself, once: no "trouble thinking", and not again as the error under it (llm.BudgetSpent)
+    held = f" {n} {_plural(n, 'message is', 'messages are')} waiting to be sorted." if n else ''
+    # a spent budget is said as itself, once: never as "something went wrong", and not again as the error under it (llm.BudgetSpent)
     from .llm import budget_said
     if err and (spent := budget_said(err)):
         return {'title': spent, 'detail': f"Mail is still coming in and I'm holding all of it.{held} Nothing is lost.", 'since': out['at'],
                 'error': '', 'held': n}
-    if err: return {'title': "I'm having trouble thinking for a few minutes",
-                    'detail': f"Mail is still coming in and I'm holding all of it.{held} Nothing is lost.", 'since': out['at'], 'error': err, 'held': n}
-    return {'title': "I'm catching up", 'detail': f"I couldn't sort {n} {_plural(n, 'message', 'messages')} the first time. I try {_plural(n, 'it', 'them')} again after the rest of your mail. Nothing is lost.",
-            'since': out['at'], 'error': '', 'held': n}
+    # ONE SHORT LINE, HERE ONLY (the owner, 2026-12-23: "error notification are on top right corner. It should just say something went wrong.
+    # Trying again soon"): the AI down, or mail it failed on still waiting for its retry
+    return {'title': 'Something went wrong. Trying again soon.', 'detail': f"Mail is still coming in.{held} Nothing is lost.",
+            'since': out['at'], 'error': err, 'held': n}
 
 
 # ── 5. nothing lost when the retry gives up ──────────────────────────────────────────────────────

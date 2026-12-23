@@ -371,8 +371,6 @@ export default function FeedView({ onOpenTask, active = true, top = null, walkHo
   const [every, setEvery] = useState(10);            // the server's cadence, not a guess
   // the server's clock, as an offset from OUR clock: nextPollAt is its time, so the countdown
   // uses (next - serverNow) and never trusts the two machines to agree on the hour
-  const [triageErr, setTriageErr] = useState("");    // the brain's last failure, until it answers again
-  const [thinking, setThinking] = useState("");      // ...and the line she reads about it, while anything is held
   const [fade, setFade] = useState("normal");        // Settings > Display; height of the viewport's bottom fade
   // ...drawn only while something is actually BELOW it. The band means "rows are passing behind the
   // bottom edge" (timelineFade.js): true of the Timeline's endless history, and true of work only
@@ -395,8 +393,6 @@ export default function FeedView({ onOpenTask, active = true, top = null, walkHo
     if (clockAt) setLastSync(new Date(Date.now() - (data.now - clockAt) * 1000));
     setSyncStarted(!finishedAt && !!pollAt);
     if (pollAt) seenPollAt.current = pollAt;
-    setTriageErr(data.triageError || "");
-    setThinking(data.thinking || "");
     if (data.timelineFade) setFade(data.timelineFade);
     // a coalesced feed-changed can fold running+idle into one idle payload, so lastPollAt
     // advancing is how a sub-second automatic poll still gets a visible receipt
@@ -503,7 +499,7 @@ export default function FeedView({ onOpenTask, active = true, top = null, walkHo
 
   const busy = syncing || bgSync;
   const status = syncRowStatus({ busy, phase: syncPhase, what: syncWhat, ...syncNums,
-    every, lastAt: lastSync, started: syncStarted, syncUnknown, syncErr, triageErr, thinking, feedErr: err });
+    every, lastAt: lastSync, started: syncStarted, syncUnknown, syncErr, feedErr: err });
 
   return (
     // THE RAIL AND THE STAGE. The Timeline used to be the page - the window scrolled it, its

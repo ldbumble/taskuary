@@ -2,6 +2,15 @@
 
 What each release changed, newest first. Ask the Assistant "what changed in the last update?" and it reads this page.
 
+## 0.5.0.70 - 2026-12-23
+
+- A title on a Teams list cannot set its numbers
+- A connected LinkedIn poll posts only through its connection
+- An FYI row counts only the unread mails on its thread
+- An Advisor idea is a result again: its prompt on the right, the idea on the left, on its page and in the task it becomes
+- A stopped agent's own runs end at once, a wake that fails keeps the next one's lines, and the README reads shorter
+- A report, dashboard or routine keeps its prompt on the right and its result on the left once he types on it
+
 ## 0.5.0.69 - 2026-12-22
 
 - Learning reads every act once, counts each decision once, and keeps only what is key (#290)

@@ -309,7 +309,7 @@ TOPIC, NOT_HIS = 'visitor parking refund request', "Visitor parking refunds are 
 def _pressed(s, n, kind='not_a_task', start=100):
     "`n` of the same press on mail with one topic - by a model that names the lesson's subject differently every time."
     said = iter(range(10 ** 6))
-    llm = lambda system, user, **k: json.dumps({'line': NOT_HIS, 'subject': f'parking refunds, take {next(said)}', 'only_this': True, 'against': ''})
+    llm = lambda system, user, **k: json.dumps({'line': NOT_HIS, 'without': 'Visitor refunds would be assigned to the owner', 'subject': f'parking refunds, take {next(said)}', 'only_this': True, 'against': ''})
     with mock.patch.object(learning, '_llm', lambda st, llm_=None: llm):
         for i in range(n): learning.teach(s, kind, f'msg{start + i}', 'From: Ray\nSubject: Visitor parking refund request', 'subject', TOPIC)
     return [r for r in memory.rows(s, memory.INFERRED) if r['ScopeKey'] == TOPIC]

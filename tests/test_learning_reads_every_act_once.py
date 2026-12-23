@@ -165,6 +165,15 @@ def test_the_same_words_under_two_subjects_are_one_line():
     assert [r['N'] for r in memory.rows(s, memory.INFERRED)] == [2]
 
 
+def test_inferred_lesson_needs_a_written_reason_even_if_the_model_omits_the_field():
+    s = _store(); ids = [_said(s, f'Word {i}') for i in range(3)]
+    line = {'subject': 'clicks', 'text': 'You clicked a card', 'ev': ids}
+    learning.reflect(s, lambda *a, **k: _lines(line))
+    assert not memory.rows(s, memory.INFERRED)
+    for reason in (None, False, True, 1, [], {}, ['text'], '  '):
+        assert not learning._worth(dict(line, without=reason))
+
+
 def test_a_line_nothing_would_go_wrong_without_is_not_kept():
     s = _store(); ids = [_said(s, f'Word {i}') for i in range(3)]
     learning.reflect(s, lambda *a, **k: _lines(_line('erin matters', ids, without='')))

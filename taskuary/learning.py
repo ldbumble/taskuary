@@ -5,11 +5,14 @@
              his confirmation of that lesson (the owner, 2026-11-14: it "applies at once"); a one-off press - Make it a task, Not a
              task - is one episode, acting once, and its line is in use only when memory.AUTO_AT bear it out (the owner, 2026-11-24)
   learn_from one correction he made in a chat, a review or a reclassification -> the same, as evidence
-  reflect    a batch over his episodes (episodes.py: what he did and wrote) -> lines that two or more of his own acts support; and the
-             weekday he puts a sender's mail off to, counted (usual.put_off_habits)
+  reflect    a batch over the episodes not read yet (unread, episodes.py: what he did and wrote) -> lines that two or more of his own
+             decisions support; and the weekday he puts a sender's mail off to, counted (usual.put_off_habits)
   against    each of these may also say an act went AGAINST a line already learned (the model reads that, by the line's subject):
              memory.weaken takes one episode off it - off a line his own presses made, only when the act is a press of his (teach)
   style_ws   how he writes in one workstream, from his own sent mail there (STYLE.md's marked section per workstream)
+
+A LINE IS WORTH KEEPING ONLY IF WORK WOULD GO WRONG WITHOUT IT (the owner, 2026-12-22: "i really only want really good memories not like he
+clicks x on this"): each writer is asked what that is (`without`), and a line whose own writer can name nothing is not kept (_worth).
 
 Nothing here writes what he SAID - that is memory.remember's alone - and nothing written here is read as his word. A line goes into use by
 itself once memory.AUTO_AT of his episodes bear it out; nothing asks him to confirm it (the owner, 2026-11-23: "we don't want to have to
@@ -23,8 +26,9 @@ from .kinds import ASSISTANT
 from .card import note
 from . import shipped
 
-REFLECT_AT, EPISODE_AT, DAYS, SEED_DAYS = 3, 10, 14, 30   # corrections that start a reflection; or episodes, once a day; the first window
-ACTS_AT = 2                                                # the owner's own acts a reflected line rests on before it is written at all
+REFLECT_AT, EPISODE_AT, DAYS = 3, 10, 30   # corrections that start a reflection; or episodes, once a day; how far back an act is still looked for
+ACTS_AT = 2                                # the owner's own decisions a reflected line rests on before it is written at all
+ASKS = 4                                   # model calls one reflection may spend, batches and unreadable answers together
 
 
 def _today(): return datetime.now().strftime('%Y-%m-%d')
@@ -42,6 +46,11 @@ def _answer(raw) -> dict:
             if isinstance(o, dict): return o
         except ValueError: pass
     return {}
+
+
+def _worth(a: dict) -> str:
+    "The line an answer gives, '' where its writer was asked what goes wrong without it and named nothing."
+    return str(a.get('line') or a.get('text') or '').strip() if str(a.get('without', '-') or '').strip() else ''
 
 
 def _tick(store) -> int:
@@ -63,7 +72,7 @@ WORDS = {'not_ours': "Not ours - the owner said it is other people's work: no ta
          'routing': 'The owner corrected how a task was routed', 'judged': 'The owner corrected how a task was judged',
          'priority': 'The owner changed how urgent it is', 'watch': "Watch it - someone else's to handle; the owner keeps it in sight",
          'idea_task': 'Took up an Advisor idea - made it a task', 'idea_agent': 'Took up an Advisor idea - sent it to an agent',
-         'idea_done': 'Handled an Advisor idea some other way', 'idea_dismiss': 'Turned down an Advisor idea',
+         'idea_dismiss': 'Turned down an Advisor idea',
          'idea_dismiss_kind': 'Turned down an Advisor idea - and no more ideas like it',
          'card_edited': 'Changed the words of a card written in his voice before it went', 'card_rejected': 'Turned down a card written in his voice'}
 FOR_GOOD = memory.FOR_GOOD
@@ -102,7 +111,7 @@ def teach(store, kind: str, src: str, facts: str, scope: str = 'global', key: st
         a = _answer(llm(TEACH_SYSTEM + (NARROW if kind in FOR_GOOD and scope != 'global' else ''),
                         f'THE VERDICT: {WORDS.get(kind, kind)}\n\nTHE ITEM:\n{str(facts or "")[:2500]}\n\nEXISTING LINES:\n' + ('\n'.join(have) or '(none yet)'),
                         max_tokens=300))
-        line = memory._ABOUT.sub('', str(a.get('line') or '')).strip().lstrip('-* ').strip()
+        line = memory._ABOUT.sub('', str(a.get('line') or '') if kind in FOR_GOOD else _worth(a)).strip().lstrip('-* ').strip()
         if stands and not stands(): return ''
         if str(a.get('against') or '').strip(): memory.weaken(store, str(a['against']), src, press=True)
         if not line: return ''
@@ -150,8 +159,8 @@ def from_card(store, rid: int, background=None):
     teach_soon(store, f"card_{r['Status']}", f'rv{rid}', facts, background=background, stands=stands)
 
 
-def card_evidence(r):
-    """Return only the correction a decided card can teach, without scheduling a model call."""
+def card_evidence(r, cap=1200):
+    """Return only the correction a decided card can teach, without scheduling a model call - each side cut to `cap`."""
     from .cardqueue import _p, went
     if r.get('Status') not in ('edited', 'rejected'): return
     one = lambda w: ' '.join(str(w or '').split())
@@ -160,11 +169,11 @@ def card_evidence(r):
     # Keep the first actual correction even when both versions start with pages of identical text.
     if r['Status'] == 'edited':
         from os.path import commonprefix
-        start = max(0, len(commonprefix([drafted, sent])) - 250)
+        start = max(0, len(commonprefix([drafted, sent])) - cap // 5)
         if start: drafted, sent = ('... ' + text[start:] for text in (drafted, sent))
-    drafted, sent = drafted[:1200], sent[:1200]
+    drafted, sent = drafted[:cap], sent[:cap]
     return f'DRAFTED IN HIS VOICE:\n{drafted}\n\n' + (f'WHAT HE SENT INSTEAD:\n{sent}' if r['Status'] == 'edited'
-                                                       else 'HE TURNED IT DOWN' + (f', SAYING: {one(note(r))[:1200]}' if note(r) else ''))
+                                                       else 'HE TURNED IT DOWN' + (f', SAYING: {one(note(r))[:cap]}' if note(r) else ''))
 
 
 def untaught(store, src: str, kind: str = '') -> int:
@@ -186,7 +195,7 @@ def learn_from(store, event: str, ev: str = '', llm=None):
         have = '\n'.join(f"- [{r['Subject']}] {r['Text']}" for r in memory.rows(store, memory.INFERRED)[-40:])
         a = _answer(llm(LESSON_SYSTEM, f'(today: {_today()})\n\nLINES LEARNED SO FAR:\n{have or "(none)"}\n\nTHE CORRECTION:\n{str(event)[:2000]}', max_tokens=300))
         if str(a.get('against') or '').strip(): memory.weaken(store, str(a['against']), ev)
-        if (line := str(a.get('line') or '').strip()):
+        if (line := _worth(a)):
             memory.infer(store, line, str(a.get('subject') or '') or memory._key(line), [ev] if ev else [], source='learn')
         if n >= REFLECT_AT and not _failed_today(store): reflect(store, llm)
     except Exception as e:
@@ -195,51 +204,24 @@ def learn_from(store, event: str, ev: str = '', llm=None):
 
 # ── the reflection ───────────────────────────────────────────────────────────────────────────────────────────────────────────────────
 REFLECT_SYSTEM = shipped.prompt('learning-reflect')
-_EV = re.compile(r'^(mem|rv|task|out|msg|fs|sv|idea|say)(\d+)$')
 
 
-def resolves(store, ev_id: str) -> bool:
-    "Does this evidence id name a real row? A line citing one that does not is a line the model made up."
-    m = _EV.match(ev_id or '')
-    if not m: return False
-    q = {'rv': 'SELECT 1 FROM review WHERE ReviewId=?', 'task': 'SELECT 1 FROM task WHERE TaskId=?', 'fs': 'SELECT 1 FROM task WHERE TaskId=?',
-         'out': 'SELECT 1 FROM outcome WHERE Id=?', 'msg': 'SELECT 1 FROM message WHERE MessageId=?', 'sv': 'SELECT 1 FROM sent_verdict WHERE MessageId=?',
-         'idea': 'SELECT 1 FROM idea WHERE IdeaId=?', 'say': 'SELECT 1 FROM comment WHERE CommentId=?'}.get(m.group(1))
-    try: return bool(q and store._one(q, (int(m.group(2)),)))
-    except Exception: return False
-
-
-def gather(store, since: str) -> str:
-    """The corrections of the window, compact: the drafts he corrected (draft against sent - the richest signal there is), the lessons his
-    verdicts taught, and the corrections the audit trail carries. Never a press, never the outcome ledger's sentences (2026-11-13)."""
+def unread(store) -> list:
+    """The episodes of his no reflection has read, by what each is and when he did it - never by when the last one ran: a batch that did not
+    fit, an answer that could not be read, a late reply and mail synced late all fell behind that clock (2026-12-22). A home that reflected
+    before this record was kept starts from there: what it had passed is not read again."""
     from . import episodes
-    from .processing_unread import OWNER_ACTORS
-    ok = [r for r in store.list_reviews() if str(r.get('DecidedAt') or '') >= since and r['Status'] == 'approved' and r.get('DecidedBy') in OWNER_ACTORS]
-    dec = [{**r, **{k: v for k, v in (store.get_message(r['MessageId']) or {}).items() if k in ('Subject', 'FromEmail')}} if r.get('MessageId') else r
-           for r in episodes.own_verdicts(store, since)]
-    out = [f'DRAFT VERDICTS: {len(ok)} sent unchanged, {len(dec)} corrected:']
-    for r in dec[:15]:
-        out.append(f"  rv{r['ReviewId']} [{r['Status']}] \"{(r.get('Subject') or r.get('Title') or '')[:70]}\" from {r.get('FromEmail') or '?'}"
-                   + (f" - owner's note: {n[:120]}" if (n := note(r)) else ''))
-        if r['Status'] == 'edited': out += [f"    DRAFT: {str(r.get('DraftText') or '')[:400]}", f"    SENT:  {str(r.get('FinalText') or '')[:400]}"]
-    if (said := memory.lessons(store, since)):
-        out.append("VERDICT LESSONS (the owner's verdicts, already learned lines - generalise ACROSS them, cite the id each names):")
-        out += [f"  {l['ev']} [{l['kind']}] {str(l['text'] or '')[:160]}" for l in said[:12]]
-    acts = ('not_a_task_delete', 'not_mine_delete', 'create_from_message', 'split', 'merge')
-    aud = [a for a in store.list_audit(limit=400) if str(a.get('CreatedAt') or '') >= since and a['Action'] in acts and a.get('ActorType') != 'agent']
-    # ...AND A CLOSE WITH NOTHING SENT ON IT, AS A NOT FOR ME IS (the owner, 2026-12-13): Mark done with no reply out and no card pressed is
-    # his "mail like this needs no reply from me" - the ledger's close, nothing sent the record's; what kind of mail it was is the reflection's
-    shut = store._rows("SELECT o.TargetId, m.FromEmail, m.Subject FROM outcome o LEFT JOIN message m ON m.MessageId=(SELECT MessageId FROM message "
-                       "WHERE TaskId=o.TargetId AND IFNULL(Direction,'in')<>'out' ORDER BY MessageId LIMIT 1) WHERE o.Kind='task.closed' "
-                       "AND o.TargetKind='task' AND o.Actor IN ('owner','web') AND o.At>=? AND NOT EXISTS (SELECT 1 FROM message WHERE "
-                       "TaskId=o.TargetId AND Direction='out') AND NOT EXISTS (SELECT 1 FROM review WHERE TaskId=o.TargetId AND Status IN "
-                       "('approved','edited')) ORDER BY o.Id", (since,))
-    aud += [{'Action': 'closed_nothing_sent', 'EntityType': 'task', 'EntityId': r['TargetId'],
-             'Detail': f"\"{str(r.get('Subject') or '')[:70]}\" from {r.get('FromEmail') or '?'}"} for r in shut]
-    if aud:
-        out.append('OWNER CORRECTIONS (audit trail):')
-        out += [f"  {a['Action']} {a['EntityType']}{a['EntityId']} {str(a.get('Detail') or '')[:120]}" for a in aud[:20]]
-    return '\n'.join(out)
+    last, floor = store.get_setting('learn_last_reflect') or '', (datetime.now() - timedelta(days=DAYS)).isoformat(sep=' ', timespec='seconds')
+    eps = episodes.build(store, min(last or floor, floor))
+    if last and not store._one('SELECT 1 x FROM learned_act LIMIT 1'): _was_read(store, [e for e in eps if _at(e) <= last] or [('from', last)], 'before')
+    done = {r['Act'] for r in store._rows('SELECT Act FROM learned_act')}
+    return [e for e in eps if _act(e) not in done]
+
+
+def _at(e) -> str: return str(e[1] or '')[:19].replace('T', ' ')
+def _act(e) -> str: return f'{e[0]}@{_at(e)}'
+def _was_read(store, eps, state='read'):
+    for e in eps: store._exec('INSERT OR IGNORE INTO learned_act (Act, At, State) VALUES (?,?,?)', (_act(e), _at(e), state))
 
 
 def _failed_today(store) -> bool: return (store.get_setting('learn_reflect_failed') or '') == _today()
@@ -259,33 +241,32 @@ def put_offs(store) -> int:
 
 @aiusage.named('memory.reflect')
 def reflect(store, llm=None) -> bool:
-    """The batch: what the owner did since the last reflection, read once, into learned lines that two or more of his own acts support.
-    No model, no reflection - a mechanical guess at how someone works is worse than none. Returns whether it ran."""
+    """The batch: what the owner did that no reflection has read, into learned lines that two or more of his own decisions support. Up to ASKS
+    batches; the rest is read next time. An answer that cannot be read leaves its batch unread and halves the next one, until the one act
+    that breaks it is alone and set aside, said in the log. No model, no reflection - a mechanical guess at how someone works is worse than
+    none. Returns whether it ran."""
     from . import episodes
     llm = _llm(store, llm)
     if llm is None: return False
-    since = store.get_setting('learn_last_reflect') or (datetime.now() - timedelta(days=DAYS)).isoformat(sep=' ', timespec='seconds')
-    eps, _who, _ = episodes.block(store, since)
-    said = '\n'.join(f"- {r['Text']}" for r in memory.rows(store, memory.SAID))[:4000]
-    have = '\n'.join(f"- [{r['Subject']}] {r['Text']}" for r in memory.rows(store, memory.INFERRED))[:6000]
-    try:
-        a = _answer(llm(REFLECT_SYSTEM, f'(today: {_today()})\n\nWHAT THE OWNER SAID:\n{said or "(nothing)"}\n\nLEARNED SO FAR:\n{have or "(nothing)"}\n\n'
-                                        f'EPISODES SINCE {since}:\n{eps or "(none)"}\n\nEVENTS SINCE {since}:\n{gather(store, since)[:5000]}', max_tokens=2000))
-    except Exception as e:
-        store.set_setting('learn_reflect_failed', _today(), 'reflect')
-        logger.warning(f'reflection failed ({e}) - nothing learned; next automatic try tomorrow'); return False
-    for l in a.get('lines') or []:
-        if not isinstance(l, dict): continue
-        acts = [e for e in dict.fromkeys(str(x).strip() for x in l.get('ev') or []) if resolves(store, e) and episodes.is_act(e)]
-        if len(acts) < ACTS_AT: continue                         # ...a pattern one act shows is a guess, not a pattern
-        memory.infer(store, str(l.get('text') or ''), str(l.get('subject') or ''), acts,
-                     people=[str(p).lower() for p in l.get('people') or [] if '@' in str(p)], source='reflect')
-    for x in a.get('against') or []:
-        if isinstance(x, dict) and (acts := [e for e in x.get('ev') or [] if resolves(store, str(e)) and episodes.is_act(str(e))]):
-            memory.weaken(store, str(x.get('subject') or ''), ','.join(acts))   # ...only on an act of his that is really there
+    eps, read = unread(store), 0
+    for _ in range(ASKS):
+        if not eps: break
+        size = int(store.get_setting('learn_batch') or episodes.CAP_N)
+        batch, _left = episodes.pick(eps, size)
+        try: a = _answer(llm(REFLECT_SYSTEM, _asked(store, batch), max_tokens=2000))
+        except Exception as e:
+            logger.warning(f'reflection failed ({e}) - what it was to read waits; next automatic try tomorrow'); break
+        if isinstance(a.get('lines'), list): _learn(store, a, batch); read += 1; size *= 2
+        elif len(batch) > 1: logger.warning(f"the reflection's answer on {len(batch)} acts could not be read - fewer at a time"); size = len(batch) // 2
+        else: _was_read(store, batch, 'aside'); logger.warning(f'{batch[0][0]} set aside: the reflection could not answer on it alone')
+        store.set_setting('learn_batch', str(min(size, episodes.CAP_N)), 'reflect')
+        eps = unread(store)
+    ok = bool(read or not eps)
+    store.set_setting('learn_reflect_failed', '' if ok else _today(), 'reflect')
+    if not ok: return False
     put_offs(store)
-    for k, v in (('learn_pending', '0'), ('learn_reflect_failed', ''), ('learn_last_reflect', datetime.now().isoformat(sep=' ', timespec='seconds'))):
-        store.set_setting(k, v, 'reflect')
+    for k, v in (('learn_pending', '1' if eps else '0'), ('learn_last_reflect', datetime.now().isoformat(sep=' ', timespec='seconds'))):
+        store.set_setting(k, v, 'reflect')                     # ...what is left over is owed tomorrow's reading, however few
     try:                                                       # ...and what the window's outcomes name gets its page
         from . import people_pages
         if (done := people_pages.refresh(store, llm)): logger.info(f"people_pages: {', '.join(done)}")
@@ -294,18 +275,38 @@ def reflect(store, llm=None) -> bool:
     return True
 
 
+def _asked(store, batch) -> str:
+    from . import episodes
+    said = '\n'.join(f"- {r['Text']}" for r in memory.rows(store, memory.SAID))[:4000]
+    have = '\n'.join(f"- [{r['Subject']}] {r['Text']}" for r in memory.rows(store, memory.INFERRED))[:6000]
+    return (f'(today: {_today()})\n\nWHAT THE OWNER SAID:\n{said or "(nothing)"}\n\nLEARNED SO FAR:\n{have or "(nothing)"}\n\n'
+            f'EPISODES:\n{episodes.text_of(batch)}')
+
+
+def _learn(store, a: dict, batch):
+    """What one answer teaches, and its batch read, in one transaction. A line rests only on acts that were IN the batch and are his still (an
+    Undo can come while the model reads): an id from anywhere else is the model's. One act cited both for a line and against it is neither."""
+    with store.one_write():
+        his = {e[0] for e in batch} & {e[0] for e in unread(store)}
+        cited = lambda l: [e for e in dict.fromkeys(str(x).strip() for x in l.get('ev') or []) if e in his]
+        lines, against = ([l for l in a.get(k) or [] if isinstance(l, dict)] for k in ('lines', 'against'))
+        both = lambda l, others: {e for o in others if memory.subject_of(o.get('subject')) == memory.subject_of(l.get('subject')) for e in cited(o)}
+        for l in lines:
+            acts = [e for e in cited(l) if e not in both(l, against)]
+            if len(memory.distinct(store, acts)) < ACTS_AT: continue        # ...a pattern one decision shows is a guess, not a pattern
+            memory.infer(store, _worth(l), str(l.get('subject') or ''), acts, people=[str(p).lower() for p in l.get('people') or [] if '@' in str(p)], source='reflect')
+        for x in against: memory.weaken(store, str(x.get('subject') or ''), [e for e in cited(x) if e not in both(x, lines)])
+        _was_read(store, batch)
+
+
 def reflect_if_due(store) -> bool:
-    """Startup and the clock: reflect when REFLECT_AT corrections queued, once a day when one did, or once a day when EPISODE_AT episodes
-    of his own work came in. Never on silence, never on a day a reflection failed. Memory never edits skills."""
+    """Startup and the clock: reflect when REFLECT_AT corrections queued, once a day when one did or acts were left over, or once a day when
+    EPISODE_AT of his acts are unread. Never on silence, never on a day a reflection failed. Memory never edits skills."""
     try: n = int(store.get_setting('learn_pending') or 0)
     except ValueError: n = 0
     if _failed_today(store): return False
-    last = store.get_setting('learn_last_reflect') or ''
-    if n <= 0:
-        from . import episodes
-        if last.startswith(_today()) or episodes.count(store, last or (datetime.now() - timedelta(days=DAYS)).isoformat(sep=' ', timespec='seconds')) < EPISODE_AT:
-            return False
-    elif n < REFLECT_AT and last.startswith(_today()): return False
+    if n < REFLECT_AT and (store.get_setting('learn_last_reflect') or '').startswith(_today()): return False
+    if n <= 0 and len(unread(store)) < EPISODE_AT: return False
     return reflect(store)
 
 

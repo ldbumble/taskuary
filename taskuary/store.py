@@ -896,7 +896,9 @@ CREATE TABLE IF NOT EXISTS learned_line (Key TEXT PRIMARY KEY, Reader TEXT, Text
 CREATE TABLE IF NOT EXISTS memory_line (Id INTEGER PRIMARY KEY, Kind TEXT NOT NULL, Subject TEXT NOT NULL DEFAULT '', Text TEXT NOT NULL,
   People TEXT DEFAULT '', Scope TEXT DEFAULT 'global', ScopeKey TEXT DEFAULT '', Ev TEXT DEFAULT '', N INTEGER DEFAULT 1,
   Confirmed INTEGER DEFAULT 0, Status TEXT DEFAULT 'live', Source TEXT DEFAULT '', Workstream TEXT DEFAULT '', At TEXT, UpdatedAt TEXT,
-  ReplacedBy INTEGER);
+  ReplacedBy INTEGER, Against TEXT DEFAULT '');
+-- what the reflection has read (learning.unread): one row per act of his and when he did it, so a late one, or one that did not fit, is still owed a reading
+CREATE TABLE IF NOT EXISTS learned_act (Act TEXT PRIMARY KEY, At TEXT, State TEXT);
 CREATE INDEX IF NOT EXISTS ix_memory_line ON memory_line(Status, Kind, Subject);
 CREATE TABLE IF NOT EXISTS idea (IdeaId INTEGER PRIMARY KEY, Key TEXT UNIQUE, Kind TEXT, Text TEXT, ActionJson TEXT, Sig TEXT,
   Status TEXT DEFAULT 'open', SnoozeUntil TEXT, MessageId INTEGER, FirstSeen TEXT, LastSaid TEXT, SaidCount INTEGER DEFAULT 0,
@@ -1652,6 +1654,7 @@ class SQLiteStore:
             for tbl in ('comment', 'task', 'waitroom'):
                 if 'Files' not in {r[1] for r in self.cx.execute(f'PRAGMA table_info({tbl})')}: self.cx.execute(f'ALTER TABLE {tbl} ADD COLUMN Files TEXT')
             self._files_out()
+            if 'Against' not in {r[1] for r in self.cx.execute('PRAGMA table_info(memory_line)')}: self.cx.execute("ALTER TABLE memory_line ADD COLUMN Against TEXT DEFAULT ''")
             if 'Host' not in {r[1] for r in self.cx.execute('PRAGMA table_info(shown)')}: self.cx.execute('ALTER TABLE shown ADD COLUMN Host TEXT')
             rvcols ={r[1] for r in self.cx.execute('PRAGMA table_info(review)')}
             for field in ('GrantId', 'GrantReview', 'SystemLife', 'OriginCall', 'CallPosition', 'PlanHash', 'AttemptId', 'ProcessKey', 'RunState', 'AccessError'):

@@ -43,6 +43,7 @@ IN_USE_FIX = 'memory_r10_in_use'   # ...and that the lines in use before r10 wer
 ONE_PRESS_FIX = 'memory_one_press'  # ...and that the lines a one-off press had put in use wait for AUTO_AT episodes (one_press)
 PRESS_FIX = 'memory_his_presses'    # ...and that the lines his presses made, which a cap or a reflection took down, stand again (his_presses)
 OWNER_KEPT = 2                # Explicit Keep survives withdrawal of an individual example. Legacy 1 means confirmed.
+REWORD_AT = 2                 # decisions one reflection must bring to put a line already in use in sharper words
 AUTO_AT = 3                   # distinct episodes of his own acts that put a learned line in use - LEARNED.md's bar from the beginning
 CAP, LEARNING, PER_ABOUT = 60, 30, 6    # learned lines in use (about what LEARNED.md held), still being seen, and about one person or topic
 MAX_WORDS = 30                # a conclusion is one sentence; a longer line is a record, and records are the ledger's
@@ -78,6 +79,7 @@ def _row(r: dict) -> dict:
     r = dict(r)
     r['people'] = [p for p in str(r.get('People') or '').split(',') if p]
     r['ev'] = [e for e in str(r.get('Ev') or '').split(',') if e]
+    r['against'] = dict(x.split(':', 1) for x in str(r.get('Against') or '').split(',') if ':' in x)      # {act: in use before it (0/1/2)}
     r['key'] = str(r['Id'])
     return r
 
@@ -242,25 +244,52 @@ def told(store, doc: str, text: str, actor: str = 'owner') -> dict:
     return {'ok': True, 'text': text, 'doc': doc, 'title': f'{doc.upper()}.md'}
 
 
+def decision(store, ev: str) -> str:
+    """The piece of work an act was part of - its task, else the act itself: a reply, the edit of its draft and a word to its agent are ONE
+    decision of his, and counted once (one of them put a line in use by itself, 2026-12-22). A chat that is no work of its own (the
+    Assistant's, never closed) is not one decision: each word there is its own."""
+    m = re.fullmatch(r'(rv|task|fs|msg|sv|say)(\d+)', str(ev or ''))
+    if not m: return str(ev or '')
+    kind, n = m.group(1), int(m.group(2))
+    if kind in ('task', 'fs'): return f'task{n}'
+    q = {'rv': 'SELECT COALESCE(r.TaskId, m.TaskId) t FROM review r LEFT JOIN message m ON m.MessageId=r.MessageId WHERE r.ReviewId=?',
+         'say': 'SELECT TaskId t FROM comment WHERE CommentId=?'}.get(kind, 'SELECT TaskId t FROM message WHERE MessageId=?')
+    t = (store._one(q, (n,)) or {}).get('t')
+    from .store import INTERNAL_TASK_BASE
+    return f'task{t}' if t and t < INTERNAL_TASK_BASE else f'msg{n}' if kind == 'sv' else str(ev)
+
+
+def distinct(store, evs, but=()) -> list:
+    "One act per decision among `evs`, none of a decision already in `but`."
+    seen, out = {decision(store, e) for e in but}, []
+    for e in evs:
+        if (d := decision(store, e)) not in seen: seen.add(d); out.append(e)
+    return out
+
+
 # ── what was inferred ────────────────────────────────────────────────────────────────────────────────────────────────────────────────
 def infer(store, text: str, subject: str, ev=(), people=(), scope: str = 'global', key: str = '', source: str = 'learn',
           confirmed: bool = False) -> dict:
-    """A line learned from what the owner did. The same subject learned again is the same line with more evidence - its newest words,
-    until it is in use. In use by itself at AUTO_AT distinct episodes, or at once when `confirmed` (a "from now on" press). Never over
+    """A line learned from what the owner did. The same subject (or, no press of his, the same words) learned again is the same line with more evidence - its
+    newest words until it is in use, and after that only a reflection's own REWORD_AT decisions put it better, never one he keeps. Each
+    decision of his counts once, for or against. In use by itself at AUTO_AT of them, or at once when `confirmed` (a "from now on" press). Never over
     what he said on that subject, never over a line he marked Wrong, never a record (past MAX_WORDS). {} when not written."""
     t = ' '.join(str(text or '').split()).lstrip('-* ').strip()
-    sk, ev = subject_of(subject), [e for e in dict.fromkeys(str(e).strip() for e in ev or ()) if e]
+    sk, ev = subject_of(subject), distinct(store, [e for e in (str(e).strip() for e in ev or ()) if e])
     if not t or not sk or len(t.split()) > MAX_WORDS: return {}
     if store._one("SELECT 1 x FROM memory_line WHERE Kind=? AND Status='wrong' AND (Subject=? OR lower(Text)=?)", (INFERRED, sk, t.lower())): return {}
     if any(r['Kind'] == SAID and subject_of(r['Subject']) == sk for r in rows(store, SAID)): return {}
     ppl = set(people or ()) | names(t) | ({key.lower()} if scope == 'sender' and key else set())
-    hit = next((r for r in rows(store, INFERRED) if subject_of(r['Subject']) == sk), None)
+    have = rows(store, INFERRED)
+    hit = next((r for r in have if subject_of(r['Subject']) == sk), None) or next((r for r in have if _same(r['Text'], t)
+               and not (pressed(r) or source.startswith('verdict:')) and (r['Scope'], r['ScopeKey'] or '') == (scope or 'global', key or '')), None)
     if hit:
-        more = [e for e in ev if e not in hit['ev']]
+        more = distinct(store, ev, [*hit['ev'], *hit['against']])
         if not more and (hit['Confirmed'] or not confirmed): return hit
         allev, used = hit['ev'] + more, hit['Confirmed'] or confirmed or hit['N'] + len(more) >= AUTO_AT
+        better = not hit['Confirmed'] or (hit['Confirmed'] != OWNER_KEPT and source == 'reflect' and len(more) >= REWORD_AT)
         store._exec('UPDATE memory_line SET Text=?, Ev=?, N=N+?, Confirmed=?, People=?, UpdatedAt=? WHERE Id=?',
-                    (hit['Text'] if hit['Confirmed'] else t, ','.join(allev), len(more), int(used),
+                    (t if better else hit['Text'], ','.join(allev), len(more), int(used),
                      ','.join(sorted(set(hit['people']) | ppl)), _now(), hit['Id']))
         return _settled(store, hit['Id'])
     try:
@@ -286,11 +315,11 @@ def _trim(store) -> int:
     """THE MEMORY STAYS SHORT (the owner, 2026-11-23: "don't write too much detail in memory, otherwise it's basically the hub"): of the
     learned lines in use at most CAP, of those still being seen LEARNING, and in each at most PER_ABOUT about one person or topic - past it
     the line least recently borne out goes first, the weaker of two seen at once. What he said is never trimmed, and neither is a line his
-    own presses made (`pressed`): one was dropped at N=1 after a dozen presses on one topic, and that mail came back as work to watch
+    own presses made (`pressed`) or one he said to Keep: one was dropped at N=1 after a dozen presses on one topic, and that mail came back as work to watch
     (2026-11-26). Returns the lines gone."""
     n = 0
     for used, cap in ((True, CAP), (False, LEARNING)):
-        rs = sorted((r for r in rows(store, INFERRED) if bool(r['Confirmed']) == used and not pressed(r)), key=lambda r: (str(r['UpdatedAt']), r['N'], r['Id']))[::-1]
+        rs = sorted((r for r in rows(store, INFERRED) if bool(r['Confirmed']) == used and not pressed(r) and r['Confirmed'] != OWNER_KEPT), key=lambda r: (str(r['UpdatedAt']), r['N'], r['Id']))[::-1]
         per, kept = {}, 0
         for r in rs:
             a = _about_of(r)
@@ -300,22 +329,27 @@ def _trim(store) -> int:
     return n
 
 
-def weaken(store, subject: str, ev: str = '', press: bool = False) -> dict:
-    """An act of his that goes against a learned line (the model reads that it does, and names the line's subject): one episode less behind
-    it - below AUTO_AT it is out of use until his acts bear it out again, at none it is gone. Never his own line; and a line his presses
-    made is lowered only by a `press` of his, never by what a reflection read. {} when none matched."""
+def weaken(store, subject: str, ev=(), press: bool = False) -> dict:
+    """Acts of his that go against a learned line (the model reads that they do, and names the line's subject): one less behind it for each
+    decision among them, once - below AUTO_AT it is out of use until his acts bear it out again, at none it is gone. Kept on the line with
+    whether it was in use, so an Undo puts it back as it was (withdraw). Never his own line, nor one he said to Keep; and a line his
+    presses made is lowered only by a `press` of his, never by what a reflection read. {} when none was lowered."""
     r = next((r for r in rows(store, INFERRED) if subject_of(r['Subject']) == subject_of(subject)), None)
-    if not r or (pressed(r) and not press): return {}
-    if r['N'] <= 1: _down(store, r['Id'], 'dropped')
-    else: store._exec('UPDATE memory_line SET N=N-1, Confirmed=? WHERE Id=?', (int(bool(r['Confirmed']) and r['N'] - 1 >= AUTO_AT), r['Id']))
-    logger.info(f"memory: {ev or 'an act'} went against the learned line on {r['Subject']!r}")
+    if not r or r['Confirmed'] == OWNER_KEPT or (pressed(r) and not press): return {}
+    new = distinct(store, [e for e in ([ev] if isinstance(ev, str) else ev) if e], [*r['ev'], *r['against']])
+    if not new: return {}
+    n, against = max(0, r['N'] - len(new)), {**r['against'], **{e: str(int(r['Confirmed'] or 0)) for e in new}}
+    store._exec('UPDATE memory_line SET N=?, Confirmed=?, Against=? WHERE Id=?', (n, int(bool(r['Confirmed']) and n >= AUTO_AT),
+                ','.join(f'{e}:{was}' for e, was in against.items()), r['Id']))
+    if not n: _down(store, r['Id'], 'dropped')
+    logger.info(f"memory: {', '.join(new)} went against the learned line on {r['Subject']!r}")
     render(store)
     return _row(store._one('SELECT * FROM memory_line WHERE Id=?', (r['Id'],)))
 
 
 def withdraw(store, ev: str) -> int:
-    """A verdict undone, or the line it taught put down, takes back what it fed: its id leaves every learned line's evidence, a line with
-    none left goes, and the correction triage reads as evidence of the same press goes with it. Returns the lines touched."""
+    """A verdict undone, or the line it taught put down, takes back what it fed: its id leaves every learned line's evidence, for it or
+    against it (a line it had put out of use, or down, stands again as it was), a line with none left goes unless he said to Keep it, and the correction triage reads as evidence of the same press goes with it. Returns the lines touched."""
     ev = str(ev or '').strip()
     if not ev: return 0
     if (on := re.fullmatch(r'(msg|task)(\d+)', ev)):
@@ -324,13 +358,22 @@ def withdraw(store, ev: str) -> int:
     for r in rows(store, INFERRED):
         if ev not in r['ev']: continue
         rest = [e for e in r['ev'] if e != ev]
-        if rest:
+        if rest or r['Confirmed'] == OWNER_KEPT:
             confirmed = r['Confirmed']
             if confirmed != OWNER_KEPT and pressed(r) and r['Source'].split(':', 1)[1] not in FOR_GOOD and r['N'] == AUTO_AT:
                 confirmed = 0
             store._exec('UPDATE memory_line SET Ev=?, N=MAX(1, N-1), Confirmed=?, UpdatedAt=? WHERE Id=?',
                         (','.join(rest), confirmed, _now(), r['Id']))
         else: _down(store, r['Id'], 'forgotten')
+        n += 1
+    live = {subject_of(r['Subject']) for r in rows(store, INFERRED)}
+    for r in rows(store, INFERRED, live=False):
+        if ev not in r['against'] or r['Status'] not in (LIVE, 'dropped'): continue
+        if r['Status'] != LIVE and (r['N'] or subject_of(r['Subject']) in live): continue      # ...fell to the caps, or learned afresh since
+        was = int(r['against'].pop(ev))
+        store._exec('UPDATE memory_line SET N=N+1, Confirmed=?, Against=?, Status=?, UpdatedAt=? WHERE Id=?',
+                    (max(was, int(r['N'] + 1 >= AUTO_AT)) if not r['against'] or r['N'] + 1 >= AUTO_AT else r['Confirmed'],
+                     ','.join(f'{e}:{w}' for e, w in r['against'].items()), LIVE, _now(), r['Id']))
         n += 1
     if n: render(store)
     return n

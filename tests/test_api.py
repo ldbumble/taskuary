@@ -1038,9 +1038,9 @@ class ApiTests(unittest.TestCase):
         self.assertEqual(asked, [])                                # ...and the press asks no model
         self.assertEqual([(k, src) for k, src, *_ in off], [('card_edited', f'rv{rid}')])   # its lesson is taught off the press
         self.assertIn('WHAT HE SENT INSTEAD:\nOn it.', off[0][2])
-        lesson = learning.gather(server.store, '2000-01-01')       # the edit IS the lesson, citing the review, read by the reflection
-        self.assertIn(f'rv{rid} [edited]', lesson)
-        self.assertIn('DRAFT: Dear sir, I will most certainly look into it.', lesson); self.assertIn('SENT:  On it.', lesson)
+        from taskuary import episodes                              # the edit IS the lesson, citing the review, read by the reflection
+        lesson = next(e[3] for e in episodes.build(server.store, '2000-01-01') if e[0] == f'rv{rid}')
+        self.assertIn('Dear sir, I will most certainly look into it. WHAT HE SENT INSTEAD: On it.', lesson)
         # and a plain approve teaches nothing hot-path: it is aggregate confirmation, counted at reflection
         before = memory.rows(server.store, memory.INFERRED)
         server.store.add_review({'TaskId': tid, 'Kind': 'draft', 'Status': 'pending', 'Reason': 'r', 'DraftText': 'ok'})
@@ -1108,14 +1108,11 @@ class ApiTests(unittest.TestCase):
         finally:
             server.store.delete_source(src)
 
-    def test_learn_reflect_endpoint_and_gather(self):
+    def test_learn_reflect_endpoint(self):
         with mock.patch('taskuary.llm.build_llm', return_value=None):
             self.assertEqual(c.post('/api/learn/reflect').json(), {'ok': True, 'reflected': False})
-        good = server.store.get_doc('learned')
-        with mock.patch('taskuary.llm.build_llm', return_value=lambda sys_, usr, **kw: good):
+        with mock.patch('taskuary.llm.build_llm', return_value=lambda sys_, usr, **kw: '{"lines": []}'):
             self.assertTrue(c.post('/api/learn/reflect').json()['reflected'])
-        from taskuary.learning import gather
-        self.assertIn('DRAFT VERDICTS', gather(server.store, '2000-01-01'))
 
     def test_reviews_say_whether_the_channel_can_carry_a_reply(self):
         """A github draft with replies off offered Approve & send that could only bounce - the

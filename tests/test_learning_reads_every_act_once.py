@@ -1,0 +1,185 @@
+"""EVERY ACT OF THE OWNER'S IS READ ONCE AND COUNTS ONCE, AND ONLY WHAT IS KEY IS KEPT (the learning audit, 2026-12-22). Each test is one
+fault the audit reproduced: acts skipped behind the clock, one decision counted three times, a citation the model made up, an answer that
+could not be read taken for success, an Undo that left a line down. Invented Northwind people only."""
+import json, re
+from datetime import datetime, timedelta
+from unittest import mock
+from taskuary import episodes, general, learning, memory
+from taskuary.store import MemoryStore
+from taskuary.testing import Factory
+
+ERIN = 'erin@northwind.example'
+
+
+def _ago(**k): return (datetime.now() - timedelta(**k)).strftime('%Y-%m-%d %H:%M:%S')
+
+
+def _store():
+    s = MemoryStore(); s.set_setting('owner_email', 'alex@northwind.example', 'test')
+    return s
+
+
+def _said(s, words, actor='owner', kind=None, task=None):
+    "One line in a chat of its own task, as an evidence id."
+    t = task or s.create_task({'Title': f'Chat {words[:20]}', 'Status': 'open', 'Kind': 'general'}, 'owner')
+    s.add_comment(t, actor, kind or general.USER_TYPE, words)
+    return f"say{s._one('SELECT MAX(CommentId) n FROM comment')['n']}"
+
+
+def _ids(user): return re.findall(r'(?m)^((?:say|msg|rv|task|fs|sv|idea)\d+) \d{4}-', user)
+def _lines(*ls, against=()): return json.dumps({'lines': list(ls), 'against': list(against)})
+def _line(subject, ev, text='You want exports checked against the live figures', **k): return {'subject': subject, 'text': text, 'without': 'It would send unchecked figures', 'ev': ev, **k}
+
+
+def test_what_does_not_fit_one_batch_is_read_by_the_next():
+    s = _store()
+    ids = {_said(s, f'Correction {i} ' + 'on how the export is laid out ' * 5) for i in range(200)}
+    read = []
+    def llm(system, user, **k): read.append(_ids(user)); return _lines()
+    while learning.unread(s): assert learning.reflect(s, llm)
+    got = [i for b in read for i in b]
+    assert set(got) == ids and len(got) == len(ids), 'each read, and read once'
+
+
+def test_what_is_left_over_is_owed_a_reading_however_few():
+    s = _store()
+    for i in range(learning.ASKS * episodes.CAP_N + 3): _said(s, f'Word {i}')
+    assert learning.reflect(s, lambda *a, **k: _lines()) and len(learning.unread(s)) == 3
+    s.set_setting('learn_last_reflect', _ago(days=1), 'test')
+    with mock.patch.object(learning, '_llm', lambda st, llm=None: lambda *a, **k: _lines()): assert learning.reflect_if_due(s)
+    assert not learning.unread(s)
+
+
+def test_an_answer_that_cannot_be_read_loses_nothing_and_one_bad_act_never_blocks_the_rest():
+    s = _store()
+    ids = [_said(s, f'Word {i}') for i in range(9)]
+    for bad in ('not json', '', '{}'):
+        assert not learning.reflect(s, lambda *a, **k: bad), 'nothing was read'
+        assert len(learning.unread(s)) >= 8, 'and nothing but an act it failed on alone was put aside'
+        s._exec('DELETE FROM learned_act'); s.set_setting('learn_batch', '', 'test')
+    poison, read = ids[4], []
+    def llm(system, user, **k):
+        got = _ids(user)
+        if poison in got: return 'sorry, I cannot'
+        read.extend(got); return _lines()
+    for _ in range(12):
+        if not learning.unread(s): break
+        learning.reflect(s, llm)
+    assert sorted(read) == sorted(i for i in ids if i != poison)
+    assert [r['Act'].split('@')[0] for r in s._rows("SELECT Act FROM learned_act WHERE State='aside'")] == [poison]
+
+
+def test_a_provider_that_is_down_costs_one_call_and_loses_nothing():
+    s, asked = _store(), []
+    _said(s, 'One'); _said(s, 'Two')
+    def down(*a, **k): asked.append(1); raise TimeoutError('no answer')
+    assert not learning.reflect(s, down) and len(asked) == 1 and len(learning.unread(s)) == 2
+
+
+def test_a_late_reply_a_late_put_off_and_mail_synced_late_are_all_read():
+    s = _store(); f = Factory(s)
+    _said(s, 'Something'); assert learning.reflect(s, lambda *a, **k: _lines())
+    old = f.message(task_id=f.task(title='Seat count'), subject='Seat count', from_email=ERIN, conversation_id='email:seat', sent_at=_ago(days=12))
+    f.message(subject='Re: Seat count', from_email='alex@northwind.example', direction='out', conversation_id='email:seat', sent_at=_ago(minutes=1), status='sent')
+    put = f.task(title='Renewal'); f.message(task_id=put, subject='Renewal', from_email='renewals@vendor.example', conversation_id='email:ren', sent_at=_ago(days=20))
+    s._exec('UPDATE task SET CreatedAt=?, RemindAt=? WHERE TaskId=?', (_ago(days=20), _ago(days=-3), put))
+    s.set_funnel_state(f'task:{put}', 'later', 'owner', until=_ago(days=-3))
+    synced = f.message(task_id=f.task(title='Badge'), subject='Badge', from_email=ERIN, conversation_id='email:badge', sent_at=_ago(days=3))
+    f.message(subject='Re: Badge', from_email='alex@northwind.example', direction='out', conversation_id='email:badge', sent_at=_ago(days=2), status='sent')
+    assert {f'msg{old}', f'fs{put}', f'msg{synced}'} <= {e[0] for e in learning.unread(s)}
+
+
+def test_what_was_passed_before_this_record_was_kept_is_not_read_again():
+    s = _store(); before = _said(s, 'Before')
+    s._exec('UPDATE comment SET CreatedAt=?', (_ago(days=2),)); s.set_setting('learn_last_reflect', _ago(days=1), 'test')
+    after = _said(s, 'After')
+    assert [e[0] for e in learning.unread(s)] == [after] and before
+
+
+def test_a_reply_its_draft_and_a_word_to_its_agent_are_one_decision():
+    s = _store(); f = Factory(s)
+    t = f.task(title='Export'); m = f.message(task_id=t, subject='Export', from_email=ERIN)
+    rv = s.add_review({'TaskId': t, 'MessageId': m, 'Kind': 'reply', 'Status': 'edited', 'DraftText': 'a', 'FinalText': 'b'})
+    one = [f'msg{m}', f'rv{rv}', _said(s, 'Shorter', task=t), f'task{t}']
+    got = memory.infer(s, 'You keep replies short', 'reply length', one)
+    assert got['N'] == 1 and not got['Confirmed']
+    more = [_said(s, f'Shorter {i}') for i in range(2)]
+    assert memory.infer(s, 'You keep replies short', 'reply length', more)['Confirmed'], 'three pieces of work do'
+
+
+def test_words_in_the_assistants_own_chat_are_each_their_own():
+    s = _store(); dock = general.dock_task(s)[0]['TaskId']
+    assert len(memory.distinct(s, [_said(s, f'Word {i}', task=dock) for i in range(3)])) == 3
+
+
+def test_a_line_rests_only_on_acts_that_were_in_the_batch():
+    s = _store()
+    agents = [_said(s, f'I think he likes this {i}', actor='assistant', kind=general.ASSISTANT_TYPE) for i in range(3)]
+    his = [_said(s, f'Word {i}') for i in range(2)]
+    assert learning.reflect(s, lambda *a, **k: _lines(_line('checks', agents), _line('made up', ['say9001', 'say9002']), _line('real', his, text='You check figures live')))
+    assert [r['Subject'] for r in memory.rows(s, memory.INFERRED)] == ['real']
+
+
+def test_one_act_against_a_line_counts_once_by_every_road_and_undo_puts_it_back():
+    for n in (1, 3, 4):
+        s = _store()
+        line = memory.infer(s, 'You check figures live', 'checks', [_said(s, f'Yes {i}') for i in range(n)])
+        no = _said(s, 'Not this time')
+        learning.reflect(s, lambda *a, **k: _lines(against=[{'subject': 'checks', 'ev': [no]}] * 3))
+        learning.learn_from(s, 'He went against it', no, llm=lambda *a, **k: json.dumps({'line': '', 'against': 'checks', 'lines': []}))
+        assert memory.get(s, line['key'])['N'] == n - 1, 'once, though named four times'
+        for _ in range(2): learning.untaught(s, no)
+        now = memory.get(s, line['key'])
+        assert (now['N'], now['Status'], now['Confirmed']) == (n, 'live', line['Confirmed']), 'as it was, and only once'
+
+
+def test_undo_never_revives_what_he_called_wrong():
+    s = _store(); line = memory.infer(s, 'You check figures live', 'checks', [_said(s, 'Yes')]); no = _said(s, 'No')
+    memory.weaken(s, 'checks', no); s._exec("UPDATE memory_line SET Status='wrong' WHERE Id=?", (line['Id'],))
+    learning.untaught(s, no)
+    assert memory.get(s, line['key'])['Status'] == 'wrong'
+
+
+def test_keep_holds_against_the_caps_a_contrary_act_and_its_last_example_undone():
+    s = _store(); one = _said(s, 'Yes')
+    k = memory.infer(s, 'You check figures live', 'checks', [one])['key']; memory.mark(s, k, 'keep')
+    for i in range(memory.CAP + 5): memory.infer(s, f'You sign off spend {i} yourself', f'spend {i}', [f'rv{i}a', f'rv{i}b', f'rv{i}c'])
+    memory.weaken(s, 'checks', _said(s, 'No')); learning.untaught(s, one)
+    assert memory.get(s, k)['Status'] == 'live' and 'You check figures live' in memory.whole(s, 'triage')
+
+
+def test_a_line_in_use_is_put_better_by_a_reflection_never_by_one_press_nor_over_his_keep():
+    s = _store(); say = lambda n: [_said(s, f'Word {n} {i}') for i in range(n)]
+    k = memory.infer(s, 'You check figures', 'checks', say(3))['key']
+    memory.infer(s, 'You check one figure', 'checks', say(1), source='learn')
+    assert memory.get(s, k)['Text'] == 'You check figures'
+    memory.infer(s, 'You check figures against the live system before sending', 'checks', say(2), source='reflect')
+    assert 'live system' in memory.get(s, k)['Text']
+    memory.mark(s, k, 'keep'); memory.infer(s, 'You never check', 'checks', say(2), source='reflect')
+    assert 'live system' in memory.get(s, k)['Text']
+
+
+def test_the_same_words_under_two_subjects_are_one_line():
+    s = _store()
+    for sub in ('checks', 'figures'): memory.infer(s, 'You check figures live', sub, [_said(s, sub)])
+    assert [r['N'] for r in memory.rows(s, memory.INFERRED)] == [2]
+
+
+def test_a_line_nothing_would_go_wrong_without_is_not_kept():
+    s = _store(); ids = [_said(s, f'Word {i}') for i in range(3)]
+    learning.reflect(s, lambda *a, **k: _lines(_line('erin matters', ids, without='')))
+    learning.teach(s, 'made_task', 'msg1', 'x', llm=lambda *a, **k: json.dumps({'line': 'You made this a task', 'without': '', 'subject': 'x'}))
+    learning.learn_from(s, 'x', ids[0], llm=lambda *a, **k: json.dumps({'line': 'You clicked it', 'without': '', 'subject': 'y', 'lines': []}))
+    assert not memory.rows(s, memory.INFERRED)
+    learning.teach(s, 'not_ours', 'msg2', 'x', llm=lambda *a, **k: json.dumps({'line': 'Site rota mail is not yours', 'without': '', 'subject': 'z'}))
+    assert len(memory.rows(s, memory.INFERRED)) == 1, 'what he pressed for good is his word'
+
+
+def test_done_on_an_idea_and_a_single_promise_are_not_episodes():
+    s = _store(); f = Factory(s)
+    for key, st in (('idea:a', 'done'), ('idea:b', 'dismissed'), ('idea:c', 'taken')):
+        i = s.upsert_idea({'key': key, 'kind': 'idea', 'text': key, 'sig': key, 'action': {}}, _ago(hours=2)); s.set_idea_status(i['IdeaId'], st, 'owner')
+    m = f.message(subject='Report', from_email='alex@northwind.example', direction='out', sent_at=_ago(hours=1), status='sent')
+    s.put_sent_verdict(m, 'email:x', False, True, 'the report', _ago(days=-1)[:10], 'test')
+    got = ' '.join(e[3] for e in episodes.build(s, _ago(days=3)))
+    assert 'idea:b' in got and 'idea:c' in got and 'idea:a' not in got and 'the report' not in got

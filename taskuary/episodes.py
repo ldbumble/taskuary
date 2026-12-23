@@ -13,22 +13,25 @@ what it was about, what triage made of it, what the owner did and how soon, and 
 Code builds them from rows that already exist and cites them by their ids, so every line the reflection writes can be traced to what
 happened. Parsing addresses, times and weekdays is fact, not meaning: no word list decides anything here. What counts:
 
-    acts       a reply (and how soon - evidence of who matters, never a number to keep), a draft edited or rejected, a put-off with its
-               day, a hand-off, a close without a reply, Not ours / Not a task, an idea taken up or dismissed, a promise in sent mail
+    acts       a reply (and how soon - evidence of who matters, never a number to keep), a draft edited or rejected (his words against the
+               draft's), a put-off with its day, a hand-off, a close with nothing sent, Not ours / Not a task, an idea taken up or
+               dismissed, a promise kept week after week (a single one is owed.py's, and over when it is kept)
     words      what the owner typed to a task's agent (say ids) - the agent's line before it rides along only as what they answered
                and the note they closed a task with (Close with a note), on its close
     never      navigation - Next, open, focus: "Next" is "not now, in this walk", never a judgement (Shown is not acted on); and never
                an agent's own summary, lesson or outcome: what an agent concluded is not a fact about the owner (the owner, 2026-11-13)
+               ...nor Done on an Advisor idea: it clears the row, and says nothing of the idea (2026-12-22)
     excluded   personal mailboxes (personal), agents' own acts, auto-replies
 
 Evidence ids: msg (a reply to an inbound message, by its id), rv (a review decision), fs (a task put off, by the task's id), task (an
 owner act on a task), idea (an Advisor idea's fate), sv (a promise in sent mail, by the sent message's id), say (a line the owner typed
 in a task's chat, by its comment id). out (an outcome row) is no longer an episode, but old lines still cite it."""
 import json, re
-from datetime import datetime
+from datetime import datetime, timedelta
 from loguru import logger
 
-CAP_N, CAP_CHARS = 40, 5000          # what one reflection reads; the rest is counted, never silently cut
+CAP_N, CAP_CHARS = 40, 10000         # what one reflection reads; the rest waits for the next (learning.unread), never cut
+THREAD_DAYS = 90                     # how far back a reply's own mail is looked for
 ACTS = ('msg', 'rv', 'fs', 'task', 'idea', 'sv', 'say', 'out', 'mem')   # evidence of something the OWNER did or said (mem: a verdict note)
 SAY_CHARS, CONTEXT_CHARS = 400, 160  # an owner's line, and the agent's line it answered (context only)
 
@@ -106,31 +109,40 @@ def _head(m: dict, store) -> str:
 
 
 def build(store, since: str) -> list:
-    """[(id, when, who, line)] - every episode since `since`, oldest first. `who` is the address it is about (people lines are held
+    """[(id, when, who, line)] - every episode HE ACTED IN since `since`, oldest first, `when` being when he did it (a reply to old mail, an
+    old task put off today are today's: dated by their mail they fell before the window, 2026-12-22). `who` is the address it is about (people lines are held
     back by it, learn._fit). Never raises: an episode that cannot be read is one fewer, not a failed reflection."""
     out, me = [], _mine(store)
     try:
-        ins = store._rows("SELECT * FROM message WHERE IFNULL(Direction,'in')<>'out' AND Status NOT IN ('context','skipped','history') "
-                          "AND SentAt>=? ORDER BY SentAt", (since,))
-        outs = store._rows("SELECT * FROM message WHERE (Direction='out' OR Status='context' OR FromName='You') AND SentAt>=? ORDER BY SentAt", (since,))
-        by_conv = {}
-        for o in outs: by_conv.setdefault(o.get('ConversationId'), []).append(o)
-        for m in ins:
-            if _skip(store, m) or str(m.get('FromEmail') or '').lower() in me: continue
+        far = ((_dt(since) or datetime.now()) - timedelta(days=THREAD_DAYS)).strftime('%Y-%m-%d %H:%M:%S')
+        his = "(Direction='out' OR Status='context' OR FromName='You')"
+        on = f"ConversationId IN (SELECT ConversationId FROM message WHERE {his} AND SentAt>=?) AND SentAt>=?"
+        ins = store._rows(f"SELECT * FROM message WHERE IFNULL(Direction,'in')<>'out' AND Status NOT IN ('context','skipped','history') AND {on} "
+                          "ORDER BY SentAt", (since, far))
+        by_conv, answers = {}, {}
+        for o in store._rows(f"SELECT MessageId, ConversationId, SentAt FROM message WHERE {his} AND {on} ORDER BY SentAt", (since, far)):
+            by_conv.setdefault(o.get('ConversationId'), []).append(o)
+        for m in ins:                                 # ...one reply answers the last mail before it: five in a row are not five answers
+            if str(m.get('FromEmail') or '').lower() in me: continue
             nxt = next((o for o in by_conv.get(m.get('ConversationId')) or [] if str(o.get('SentAt') or '') > str(m.get('SentAt') or '')), None)
-            if not nxt: continue
+            if nxt and str(nxt['SentAt']) >= since: answers[nxt['MessageId']] = (m, nxt)
+        for m, nxt in answers.values():
+            if _skip(store, m): continue
             tri = _triage(store, m['MessageId'])
-            out.append((f"msg{m['MessageId']}", m['SentAt'], str(m.get('FromEmail') or '').lower(),
+            out.append((f"msg{m['MessageId']}", nxt['SentAt'], str(m.get('FromEmail') or '').lower(),
                         f"{_head(m, store)}" + (f' · triage: {tri}' if tri else '') + f" · you: replied {lag(m['SentAt'], nxt['SentAt'])} after it arrived"))
         for r in own_verdicts(store, since):
             m = store.get_message(r['MessageId']) if r.get('MessageId') else None
             if m and _skip(store, m): continue
             did = {'edited': 'edited the draft before it went', 'rejected': 'threw the draft away', 'no_reply': 'sent no reply'}[r['Status']]
-            words = ''
-            if r['Status'] == 'edited': words = f" ({len(str(r.get('DraftText') or ''))} chars drafted, {len(str(r.get('FinalText') or ''))} sent)"
+            from .card import note
+            from .learning import card_evidence
+            words = ' '.join((card_evidence(r, 400) or '').split()) or (f"owner's note: {n}" if (n := ' '.join(str(note(r) or '').split())[:400]) else '')
+            words = f' - {words}' if words else ''
             out.append((f"rv{r['ReviewId']}", r.get('DecidedAt') or r.get('CreatedAt'), str((m or {}).get('FromEmail') or '').lower(),
                         f"{_head(m, store) if m else 'a draft'} · you: {did}{words}"))
-        for t in store._rows("SELECT TaskId, Title, RemindAt, CreatedAt FROM task WHERE IFNULL(RemindAt,'')<>'' AND CreatedAt>=?", (since,)):
+        for t in store._rows("SELECT t.TaskId, t.Title, t.RemindAt, t.CreatedAt FROM task t LEFT JOIN funnel_state f ON f.Key='task:' || t.TaskId "
+                             "WHERE IFNULL(t.RemindAt,'')<>'' AND COALESCE(f.At, t.CreatedAt)>=?", (since,)):
             m = next(iter(store.list_messages(t['TaskId'])), None)
             if m and _skip(store, m): continue
             st = store._one('SELECT At, Until, By FROM funnel_state WHERE Key=?', (f"task:{t['TaskId']}",)) or {}
@@ -150,28 +162,26 @@ def build(store, since: str) -> list:
             out.append((f"task{a['EntityId']}" if a['EntityType'] == 'task' else f"msg{a['EntityId']}", a['CreatedAt'], str((m or {}).get('FromEmail') or '').lower(),
                         f"{_head(m, store) if m else a['EntityType']} · you: {did}"))
         from .workstreams import is_personal          # ...nothing under a personal workstream, an idea or a promise either (2026-11-01)
-        for i in store._rows("SELECT * FROM idea WHERE DecidedBy='owner' AND Status IN ('dismissed','done','taken','accepted') AND DecidedAt>=?", (since,)):
+        for i in store._rows("SELECT * FROM idea WHERE DecidedBy='owner' AND Status IN ('dismissed','taken','accepted') AND DecidedAt>=?", (since,)):
             if is_personal(store, src=f"idea{i['IdeaId']}"): continue
             out.append((f"idea{i['IdeaId']}", i['DecidedAt'], '', f"Advisor idea \"{' '.join(str(i.get('Text') or '').split())[:90]}\" · you: "
                         + ('dismissed it' if i['Status'] == 'dismissed' else 'took it up') + (f" (raised {i['SaidCount']} times)" if int(i.get('SaidCount') or 0) > 1 else '')))
+        # ...and the promises kept ON A SCHEDULE, said once as what they are (slice 5, 2026-10-25): one person, one weekday, three weeks
+        # or more - the shape a line is written from ("You send Gail Moreno the headcount sheet every Monday"). One
+        # promise is owed.py's to follow, and no memory: thirteen of them stood in use long after their day (2026-12-22)
+        every = {}
         for v in store._rows("SELECT v.*, m.SentAt, m.RecipientsJson FROM sent_verdict v JOIN message m ON m.MessageId=v.MessageId "
                              "WHERE v.Promise=1 AND m.SentAt>=? ORDER BY m.SentAt", (since,)):
             if is_personal(store, mid=v['MessageId']): continue
             try: to = (json.loads(v.get('RecipientsJson') or '{}') or {}).get('to') or []
             except ValueError: to = []
-            who = str(to[0] if to else '').lower()
-            out.append((f"sv{v['MessageId']}", v['SentAt'], who, f"you promised {who or 'them'}{_relation(store, who)} \"{v.get('What') or 'something'}\""
-                        + (f" by {v['Due']}" if v.get('Due') else '') + f" ({_day(v['SentAt'])[:3]})" + (' · then: delivered' if v.get('DeliveredBy') else '')))
-        # ...and the promises kept ON A SCHEDULE, said once as what they are (slice 5, 2026-10-25): one person, one weekday, three weeks
-        # or more - the shape the reflection writes a Promises line from ("You send Gail Moreno the headcount sheet every Monday")
-        every = {}
-        for eid, at, who, _ in [e for e in out if e[0].startswith('sv')]:
-            d = _dt(at)
-            if who and d: every.setdefault((who, d.strftime('%A')), []).append((eid, d))
+            who, d = str(to[0] if to else '').lower(), _dt(v['SentAt'])
+            if who and d: every.setdefault((who, d.strftime('%A')), []).append((f"sv{v['MessageId']}", d, v.get('What')))
         for (who, day), xs in every.items():
-            if len({d.isocalendar()[:2] for _, d in xs}) < 3: continue
-            out.append((xs[-1][0], xs[-1][1].strftime('%Y-%m-%d %H:%M:%S'), who, f"you keep a promise to {who}{_relation(store, who)} on {day}s: "
-                        f"{len(xs)} weeks ({', '.join(e for e, _ in xs[-4:])})"))
+            if len({d.isocalendar()[:2] for _, d, _w in xs}) < 3: continue
+            for eid, d, what in xs[-3:]:              # ...each week is an act of its own, so the habit can rest on them
+                out.append((eid, d.strftime('%Y-%m-%d %H:%M:%S'), who, f"you keep a promise to {who}{_relation(store, who)} on {day}s: "
+                            f"{len(xs)} weeks" + (f', "{what}"' if what else '')))
         seen = {e[0] for e in out}                    # a Not for me closes the task too: said once, as what the owner said
         out += [e for e in _closed(store, since, me) if e[0] not in seen] + _owner_said(store, since)
     except Exception as e:
@@ -204,12 +214,14 @@ def _closed(store, since: str, me: set) -> list:
         note = ' '.join(next((c['note'] for c in store.closeouts(tid) if c['what'] == 'closed' and c['at'][:19] == str(r['At'])[:19]), '').split())[:SAY_CHARS]
         if (m and (_skip(store, m) or str(m.get('FromEmail') or '').lower() in me)) or (not m and not note) or is_personal(store, tid=tid): continue
         answered = not m or not owed.unanswered(store, m['MessageId'])   # ...whether a reply went before it: his close puts an ask down, answers nothing
-        if answered and not note: continue
+        # ...A CLOSE WITH NOTHING SENT ON IT IS HIS "MAIL LIKE THIS NEEDS NO REPLY FROM ME", AS A NOT FOR ME IS (the owner, 2026-12-13)
+        sent = store._one("SELECT 1 x FROM message WHERE TaskId=? AND Direction='out' UNION ALL SELECT 1 FROM review WHERE TaskId=? AND Status IN ('approved','edited') LIMIT 1", (tid, tid))
+        if answered and sent and not note: continue
         t = store.get_task(tid) or {}
         what = ' '.join(str(t.get('Summary') or t.get('Title') or '').split())[:160]
         out.append((f'task{tid}', r['At'], str((m or {}).get('FromEmail') or '').lower(),
                     (f"{_head(m, store)}" + (f' · the task: {what}' if what else '') if m else repr(what or 'a task of their own'))
-                    + ' · you: closed it' + ('' if answered else ' without replying') + (f', and wrote: "{note}"' if note else '')))
+                    + ' · you: closed it' + ('' if answered and (sent or not m) else ' without replying') + (f', and wrote: "{note}"' if note else '')))
     return out
 
 
@@ -237,22 +249,26 @@ def _owner_said(store, since: str) -> list:
 def block(store, since: str, cap_n: int = CAP_N, cap_chars: int = CAP_CHARS) -> tuple:
     """(the EPISODES block, the addresses it is about, how many did not fit) - grouped by person, newest people first, within the caps;
     what was left out is counted in the block's last line ("12 more episodes not shown")."""
-    eps = build(store, since)
+    shown, left = pick(build(store, since), cap_n, cap_chars)
+    return text_of(shown) + (f'\n({left} more episodes not shown)' if left else ''), {e[2] for e in shown if e[2]}, left
+
+
+def row_of(e) -> str: return f"{e[0]} {str(e[1] or '')[:10]} · {e[3]}"
+def text_of(eps) -> str: return '\n'.join(map(row_of, eps))
+
+
+def pick(eps: list, cap_n: int = CAP_N, cap_chars: int = CAP_CHARS) -> tuple:
+    "(the episodes that fit - one always does - grouped by person, newest people first; how many did not)."
     by = {}
     for e in eps: by.setdefault(e[2] or '', []).append(e)
     order = sorted(by, key=lambda w: max(str(e[1]) for e in by[w]), reverse=True)
-    lines, used, shown, who = [], 0, 0, set()
+    shown, used = [], 0
     for w in order:
-        for eid, at, _, line in by[w]:
-            row = f'{eid} {str(at or "")[:10]} · {line}'
-            if shown >= cap_n or used + len(row) + 1 > cap_chars: continue
-            lines.append(row); used += len(row) + 1; shown += 1
-            if w: who.add(w)
-    left = len(eps) - shown
-    return '\n'.join(lines + ([f'({left} more episodes not shown)'] if left else [])), who, left
-
-
-def count(store, since: str) -> int: return len(build(store, since))
+        for e in by[w]:
+            n = len(row_of(e)) + 1
+            if len(shown) >= cap_n or (shown and used + n > cap_chars): continue
+            shown.append(e); used += n
+    return shown, len(eps) - len(shown)
 
 
 def is_act(ev_id: str) -> bool:

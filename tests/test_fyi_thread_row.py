@@ -20,7 +20,7 @@ def test_fyi_mails_on_one_thread_are_one_row_the_newest_speaking():
     got = {c['key']: c for c in processing_unread.fold_fyi_threads(cards)}
     assert set(got) == {'processing:b', 'processing:d', 'processing:e', 'processing:f', 'processing:g'}
     head = got['processing:b']
-    assert (head['thread_n'], sorted(head['thread']), head['unread']) == (2, ['processing:a', 'processing:c'], True)
+    assert (head['thread_n'], sorted(head['thread']), head['unread']) == (1, ['processing:a', 'processing:c'], True)      # ...a is read: not counted
     assert 'thread' not in got['processing:d'] and 'thread' not in got['processing:e'], 'a lone mail and a chat stay as they were'
 
 

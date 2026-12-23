@@ -708,7 +708,9 @@ def fold_fyi_threads(cards: list) -> list:
         cs = sorted(cs, key=lambda c: funnel_time(str(c.get('last_at') or c.get('when') or '')))
         head, rest = cs[-1], cs[:-1]
         head['thread'] = [k for c in rest for k in (c['key'], *c.get('thread', ()))]
-        head['thread_n'] = len(rest) + sum(c.get('thread_n', 0) for c in rest)
+        # ...counting the UNREAD ones alone (the owner, 2026-12-23: "Why does it say 6 more when they are not new ones"): the build folds the read ones
+        # too, and a daily notice counted every day he had already marked done
+        head['thread_n'] = sum(bool(c.get('unread')) for c in rest)
         # ...and the mails it speaks for, oldest first, for Came from to show them all with it
         head['thread_items'] = [{k: c.get(k) for k in ('key', 'mid', 'who', 'when', 'title', 'subject', 'danger', 'danger_aim', 'channel', 'source')} for c in rest]
         head['unread'] = any(c.get('unread') for c in cs)

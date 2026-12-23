@@ -225,6 +225,17 @@ def _setting():
                 ran=_Calls(lambda: [n for n, v in zip(names, vals) if srv.store.get_setting(n) == v]))
 
 
+def _forget():
+    from taskuary import memory
+    lines = [f'You told them you would send report {i}' for i in (1, 2, 3)]
+    def w():
+        s, tid = world()
+        for i, t in enumerate(lines): memory.infer(s, t, f'report {i}', ev=[f'rv{i + 1}'], confirmed=True)
+        Case.mem = s; return s, tid
+    return Case('propose', {'kind': 'forget'}, [{'memories': [t]} for t in lines], world=w,
+                ran=_Calls(lambda: [t for t in lines if t not in {r['Text'] for r in memory.in_use(Case.mem)}]))
+
+
 def _routine():
     from taskuary import server as srv
     return Case('propose', {'kind': 'routine', 'text': 'Read the ledger export and list what changed.'},
@@ -262,7 +273,7 @@ def _post():
                 stubs=[mock.patch.dict(reports.REGISTRY, {'x_post': ex}), mock.patch.object(reports, 'resolve_cfg', side_effect=lambda st, cfg: dict(cfg))], ran=ran)
 
 
-CASES.update({'propose:setting': _setting, 'propose:routine': _routine, 'propose:break_out': _break_out, 'propose:reply': _reply,
+CASES.update({'propose:setting': _setting, 'propose:forget': _forget, 'propose:routine': _routine, 'propose:break_out': _break_out, 'propose:reply': _reply,
               'propose:post': _post})
 
 

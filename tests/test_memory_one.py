@@ -4,7 +4,7 @@ acts bear it out - never by asking him - the memory stays short, and his signatu
 Each test is a shape a walk found broken, with invented Northwind people."""
 import json
 from unittest import mock
-from taskuary import context, general, learning, memory, responder, signatures
+from taskuary import context, general, learning, memory, proposals, responder, signatures, verdicts
 from taskuary.store import MemoryStore, SQLiteStore
 from tests.memlines import teacher
 
@@ -560,3 +560,45 @@ def test_triage_reads_what_his_presses_made_before_anything_a_model_inferred_abo
     for i in range(20): memory.infer(s, f'Vendor notice kind {i} is only for your information', f'notice {i}', [f'rv{i}a', f'rv{i}b', f'rv{i}c'],
                                      scope='sender', key=f'notices{i}@vendor.example')
     assert NOT_HIS in memory.whole(s, 'triage', cap=600), 'a tight read keeps what he did'
+
+
+def _lines(s, *said):
+    return [memory.infer(s, t, f'subject {i}', ev=[f'rv{i}'], confirmed=True) for i, t in enumerate(said, 1)]
+
+
+def _live(s): return [r['Text'] for r in memory.in_use(s)]
+
+
+def test_memories_an_agent_names_are_one_card_and_his_press_takes_out_exactly_those():
+    """The owner, 2026-12-23: his memory held dozens of lines he wanted out, and an agent could read them but had no road to ask for it. Each is
+    named by its words; the card shows the store's own; nothing goes before his press, a line that changed since stays, a second press does nothing."""
+    s = _store(); tid = _task(s, 'general')
+    rs = _lines(s, 'Lead with the answer', 'You told them you would order the seats by Friday', 'Bring up the export', 'You told them you would send the plans')
+    keep, seats, export, plans = [r['Text'] for r in rs]
+    ask = lambda said, no: proposals.queue(s, tid, {'action': 'forget_memory', 'memories': said, 'text': 'Nothing much', 'why': 'those are to-dos'}, refused=no)
+    assert ask([seats, 'Order more chairs'], no := []) is None and '"Order more chairs" is not a memory in use' in no[0]
+    assert not s._rows('SELECT 1 AS x FROM review WHERE TaskId=?', (tid,)), 'a list with one wrong line raises nothing'
+    rv = s.get_review(ask([seats, export, plans], [])['reviewId'])
+    assert json.loads(rv['DraftText'])['text'] == f'1. {seats}\n2. {export}\n3. {plans}', "the card shows the memories, never the agent's words for them"
+    assert 'take 3 memories out' in rv['Reason'] and _live(s) == [keep, seats, export, plans], 'nothing goes before his press'
+    s._exec("UPDATE memory_line SET Text='Bring up the export on Mondays' WHERE Id=?", (rs[2]['Id'],))
+    assert verdicts.decide(s, rv, 'approve')['ok']
+    assert _live(s) == [keep, 'Bring up the export on Mondays']
+    did = json.loads(s.get_review(rv['ReviewId'])['FinalText'])['result']
+    assert did['forgotten'] == [seats, plans] and did['left'] == [export] and did['performed'].startswith('2 of 3 taken out')
+    try: verdicts.decide(s, s.get_review(rv['ReviewId']), 'approve')
+    except Exception: pass
+    assert _live(s) == [keep, 'Bring up the export on Mondays'], 'pressed twice does nothing more'
+
+
+def test_a_memory_named_like_another_about_someone_else_is_asked_apart_and_a_strangers_task_forgets_nothing():
+    s = _store(); tid = _task(s, 'general')
+    for who in (ERIN, RAY): memory.infer(s, 'Answers the same day', 'answers', ev=['rv1'], people=[who], scope='sender', key=who, confirmed=True)
+    read = [memory.said_line(r)[2:] for r in memory._task_lines(s, tid, memory.in_use(s))]
+    for line in read: assert [x['text'] for x in memory.named(s, tid, [line])] == [line]
+    if len(read) > 1:
+        try: memory.named(s, tid, ['Answers the same day']); assert False, 'one of two was picked for him'
+        except ValueError as e: assert 'more than one memory' in str(e)
+    with mock.patch('taskuary.origin.stranger', return_value=True):
+        assert proposals.queue(s, tid, {'action': 'forget_memory', 'memories': read}, refused=(no := [])) is None
+    assert "a stranger's task" in no[0] and len(_live(s)) == 2

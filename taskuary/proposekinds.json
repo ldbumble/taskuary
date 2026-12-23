@@ -43,6 +43,11 @@
    "said": "a part of this task broken out",
    "step": "Asked for your yes",
    "guide": "`title`, `summary`, `messages` [m-ids], `todos` [to-do ids] - a part of this task that is another job."
+  },
+  "forget": {
+   "said": "memories taken out",
+   "step": "Asked for your yes",
+   "guide": "`memories` [each one's words as owner_memory reads them] - one card takes out all it lists."
   }
  }
 }

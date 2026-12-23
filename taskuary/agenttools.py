@@ -28,7 +28,7 @@ OFFERED = [k for k, v in _PK.items() if not v.get('internal')]
 def said_kinds() -> str: return ', '.join(KINDS[k][0] for k in OFFERED)
 def kinds_guide() -> str: return "THE REST OF `propose`'S KINDS:\n" + ''.join(f'- {k}: {KINDS[k][1]}\n' for k in OFFERED if KINDS[k][1])
 # ...AND WHAT EACH KIND NEEDS, said in propose's schema and checked by fit (needs): task 1381's agent was refused twice "run_tool needs type"
-BY_KIND = {'propose': {'system': ('type',), 'git': ('how',), 'setting': ('changes',), 'break_out': ('title',), 'routine': ('routine',)}}
+BY_KIND = {'propose': {'system': ('type',), 'git': ('how',), 'setting': ('changes',), 'break_out': ('title',), 'forget': ('memories',), 'routine': ('routine',)}}
 # ...A GIT JOB'S `how`, AS THE ACT ITS CARD ASKS (the design audit, 2026-11-27: "git push", "pr" and "push" were guessed as a free-text `action`) -
 # the landing card's own answers (landing.HOW) for work in a checkout, and the GitHub issue's comment or close - a push is the agent's own
 # `git push` (landing.PUSHED_BY_SHELL), or Taskuary's as him where the agent is walled (shellgate.push_for)
@@ -1660,7 +1660,7 @@ def example(name: str, given: dict = None, bad=()) -> dict:
             and (p.get('type') != 'integer' or _NUM.fullmatch(str(v)))}
     return {**kept, **{k: UNLISTED[k]() if k in UNLISTED and k not in ps else _sample(k, ps.get(k) or {})
                        for k in dict.fromkeys(keys) if (k in ps or s.get('additionalProperties')) and k not in kept}}
-UNLISTED = {'changes': lambda: __import__('taskuary.proposals', fromlist=['a_change']).a_change()}     # ...a needed field the listing leaves out
+UNLISTED = {'changes': lambda: __import__('taskuary.proposals', fromlist=['a_change']).a_change(), 'memories': lambda: ['<a memory, word for word>']}     # ...a needed field the listing leaves out
 def needs(name: str, a: dict) -> list:
     "The fields call `a` of tool `name` needs: its schema's required (or an anyOf's first, where it carries no `items`), and its kind's (BY_KIND)."
     return [*((s := spec(name)[1]).get('required') or ([] if a.get('items') else next((x['required'] for x in s.get('anyOf') or []), []))),
@@ -2282,6 +2282,7 @@ def _review(store, tid: int, a: dict, doors: dict) -> str:
     if k == 'system': rest = {**rest, 'action': 'run_tool'}
     if k == 'setting': rest = {**rest, 'action': 'settings'}
     if k == 'break_out': rest = {'action': 'break_out', **{x: a[x] for x in ('title', 'summary', 'messages', 'why') if a.get(x)}, 'items': a.get('todos') or []}
+    if k == 'forget': rest = {'action': 'forget_memory', **{x: a[x] for x in ('memories', 'why') if a.get(x)}}
     old, was, p = a.get('replaces'), verdicts.unsent(store, tid), post_of(rest) if k == 'post' else rest
     out = doors['propose'](tid, p)
     return _j(replaced(store, doors, tid, was, out, old, 'a new proposal takes its place'))
@@ -2289,7 +2290,7 @@ def _review(store, tid: int, a: dict, doors: dict) -> str:
 
 # AN OLD SESSION'S `kind: act` IS THE KIND ITS ACTION IS NOW (the design audit, 2026-11-27): a saved session goes on calling it so - each act an
 # agent may ask for is read as the kind that asks it; any other names the kinds, never every act Taskuary itself raises
-ACT_KIND = {'run_tool': 'system', 'settings': 'setting', 'break_out': 'break_out', 'save_routine': 'routine', 'change_routine': 'routine',
+ACT_KIND = {'run_tool': 'system', 'settings': 'setting', 'break_out': 'break_out', 'forget_memory': 'forget', 'save_routine': 'routine', 'change_routine': 'routine',
             **{x: 'git' for x in ('push', 'push_direct', 'deploy', 'open_pr', 'land', 'comment_issue', 'close_issue')}}
 def old_act(a: dict) -> tuple:
     "(the call as its kind takes it, that kind) - a ValueError naming the kinds for an act no agent asks for."
@@ -2394,7 +2395,7 @@ def skill_pack(store, tid, raw: str = '', text: str = '', into: str = '') -> dic
 # A FIELD THE CARD DOES NOT USE IS SAID SO IN ITS ANSWER (the design audit, 2026-11-27: `subject` rode on almost every reply, `title` on others -
 # each left the agent sure it had set something). Locked rule 1: it is ignored, never a refusal - the card stands, and the answer names it
 USES = {'routine': ('routine', 'text', *ROUTINE), 'git': ('how', 'cwd', 'repo', 'why', 'title', 'text'),
-        'setting': ('changes', 'why'), 'command': ('text', 'cwd', 'why'), 'break_out': ('title', 'summary', 'messages', 'todos', 'why')}
+        'setting': ('changes', 'why'), 'command': ('text', 'cwd', 'why'), 'break_out': ('title', 'summary', 'messages', 'todos', 'why'), 'forget': ('memories', 'why')}
 # ...AND EVERY FIELD A KIND TAKES IS NAMED WHERE ITS CALL IS WRITTEN (a live task, 2026-12-07: a push refused "give `cwd`" four times - cwd was in no field the
 # agent was shown, so each retry sent the title alone and it told him the app would not push): what a kind needs, then in brackets what else it
 # takes that is not a field of its own - from USES, the table its answer is checked against, so the two cannot drift. A routine's own fields are

@@ -6056,7 +6056,8 @@ def press_review(st, rid: int, body: DecideBody):
     if body.approve_system:
         if body.verb != 'approve' or body.always or not body.shown or body.fields or body.final_text or demo.enabled():
             raise HTTPException(409, 'Show the current system and command before approving')
-        from . import systemaccess
+    # Approve once carries the same displayed commands as a reusable approval.
+    if body.approve_system or (body.verb == 'approve' and body.shown_steps):
         selected = {rid: body.shown}
         for step in body.steps or []:
             if step == rid: continue
@@ -6064,8 +6065,10 @@ def press_review(st, rid: int, body: DecideBody):
             if not drawn or unlike_shown(st.get_review(step), drawn, 'approve', st):
                 raise HTTPException(409, 'One of the steps changed')
             selected[step] = drawn
-        with systemaccess.choice(selected):
-            return press_review(st, rid, body.model_copy(update={'approve_system': False}))
+        if body.approve_system:
+            from . import systemaccess
+            with systemaccess.choice(selected):
+                return press_review(st, rid, body.model_copy(update={'approve_system': False, 'shown_steps': {}}))
     if body.steps:
         from . import shellgate
         if body.verb not in ('approve', 'reject'): raise HTTPException(422, 'held steps are approved or dismissed')

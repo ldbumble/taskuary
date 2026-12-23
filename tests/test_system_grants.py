@@ -254,6 +254,24 @@ def test_bulk_exclusion_and_revoke_before_second_start(tmp_path, ordinary):
     assert not access.history(s, tid)['grants']
 
 
+@pytest.mark.parametrize('reusable', [False, True])
+def test_changed_second_step_refuses_the_whole_card(tmp_path, ordinary, reusable):
+    s, tid = world('coding')
+    ids = [shellgate.command_for(s, tid, 'Write-Output ' + word, str(tmp_path))['review']
+           for word in ('first', 'second')]
+    shown = {str(i): json.loads(s.get_review(i)['DraftText']) for i in ids}
+    assert all(p.get('system_offer') for p in shown.values())
+    shown[str(ids[1])]['command'] = 'Write-Output older'
+    body = server.DecideBody(verb='approve', steps=ids, shown=shown[str(ids[0])],
+                             shown_steps=shown, approve_system=reusable)
+    for _ in range(2):
+        with pytest.raises(server.HTTPException) as refused:
+            server.press_review(s, ids[0], body)
+        assert refused.value.status_code == 409
+        assert [s.get_review(i)['Status'] for i in ids] == ['pending', 'pending']
+        ordinary.assert_not_called()
+
+
 def test_changed_long_command_and_reopen_before_press(tmp_path, ordinary):
     s, tid = world('coding')
     text = 'Write-Output ' + 'a' * 500

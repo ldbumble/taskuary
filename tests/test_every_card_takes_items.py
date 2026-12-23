@@ -72,6 +72,12 @@ def _ran(bad=None):
     return ran, ex
 
 
+def run_again(s, key):
+    "His second press, once the first has finished: a press while it still runs only answers how it stands (bulkcard.run)."
+    assert until(lambda: bulkcard.state(s, key)['state'] not in ('running', 'cancelling'), 5), 'first press still running'
+    return run(key)
+
+
 @pytest.mark.parametrize('t', [t for t in WRITES if t in systemtools.types()])
 def test_three_items_are_one_card_one_press_one_answer_of_three(t):
     s, tid = world()
@@ -86,7 +92,7 @@ def test_three_items_are_one_card_one_press_one_answer_of_three(t):
             assert ran == [], 'nothing runs before his press'
             assert run(key).status_code == 200                                   # ...his ONE press
             got = call.answer()
-            assert run(key).status_code == 409, 'pressed twice does nothing'
+            assert run_again(s, key).status_code == 409, 'pressed twice does nothing'
     assert len(ran) == 3 and all(sum(_mark(vary, x) in json.dumps(r, default=str) for r in ran) == 1 for x in _values(base, vary)), 'each item ran once'
     res = shaped(got, 3)
     assert got.get('done') == '3 of 3 done' and all(x.get('done') for x in res), got
@@ -206,7 +212,7 @@ def test_three_items_of_a_card_of_his_own_are_one_card_one_press_one_answer(case
         assert len(k.ran) == 0, 'nothing runs before his press'
         assert run(key).status_code == 200
         got = call.answer()
-        assert run(key).status_code == 409, 'pressed twice does nothing'
+        assert run_again(s, key).status_code == 409, 'pressed twice does nothing'
         assert len(k.ran) == 3, f'each item once: {k.ran}'
     assert got.get('done') == '3 of 3 done' and all(x.get('done') for x in shaped(got, 3)), got
 
@@ -384,7 +390,7 @@ def test_a_write_by_what_its_call_says_takes_items_and_three_are_one_card_one_pr
         rows = call.rows(3); key = one_card(s, tid, rows)
         assert far.ran == [] and run(key).status_code == 200
         got = call.answer()
-        assert run(key).status_code == 409 and stays(lambda: len(far.ran) == 3), 'pressed twice, each ran once'
+        assert run_again(s, key).status_code == 409 and stays(lambda: len(far.ran) == 3), 'pressed twice, each ran once'
     assert [bool(r.get('done')) for r in shaped(got, 3)] == [True, False, True] and got['done'] == '2 of 3 done', got
     assert [bulkcard.rows(s, key)[i]['Went'] == bulkcard.OK for i in range(3)] == [True, False, True], 'the failed one is failed on its row'
 
@@ -445,5 +451,5 @@ def test_answers_to_three_invites_are_one_card_one_press_one_answer_of_three():
         key = one_card(s, tid, call.rows(3))
         assert g.calls == [] and run(key).status_code == 200
         got = call.answer()
-        assert run(key).status_code == 409
+        assert run_again(s, key).status_code == 409
     assert len(g.calls) == 3 and all(x.get('done') for x in shaped(got, 3)), (g.calls, got)

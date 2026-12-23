@@ -207,9 +207,56 @@ def test_a_press_for_mail_like_this_from_now_on_is_his_confirmation_and_a_wrong_
     s._exec('INSERT INTO correction (MessageId) VALUES (12)')
     memory.mark(s, line['key'], 'wrong')
     assert 'sign-off sheets' not in memory.whole(s, 'triage') and s._rows('SELECT 1 FROM correction WHERE MessageId=12'), 'the line goes, his press stands'
+    for stale in ('forget', 'ended', 'keep', 'wrong'):
+        try: memory.mark(s, line['key'], stale); assert False, 'an older page cannot change a retired line'
+        except LookupError as e: assert str(e) == memory.GONE
     assert memory.infer(s, 'Their weekly sign-off sheets are not yours to act on', 'sign-off sheets', ['msg13']) == {}, 'never written back'
     try: memory.mark(s, memory.remember(s, 'I sign off sheets myself', 'my sheets')['key'], 'wrong'); assert False
     except ValueError as e: assert 'yours' in str(e), 'his own line is not something learned wrong'
+
+
+def test_a_wrong_pressed_while_the_app_was_taking_the_line_down_itself_stands():
+    """What reads the lines, then takes one down (the caps, an act against it, a newer word, an Undo), can meet his Wrong in between."""
+    for road in ('trim', 'weaken', 'remember', 'withdraw'):
+        s = _store(); line = memory.infer(s, 'You check figures live', 'checks', ['task7'])
+        down = memory._down
+        def his_wrong_first(st, rid, status, by=None):
+            memory._down = down; memory.mark(st, line['key'], 'wrong'); return down(st, rid, status, by)
+        with mock.patch.object(memory, '_down', his_wrong_first), mock.patch.object(memory, 'LEARNING', 0 if road == 'trim' else memory.LEARNING):
+            {'trim': lambda: memory._trim(s), 'weaken': lambda: memory.weaken(s, 'checks', 'task9'), 'withdraw': lambda: memory.withdraw(s, 'task7'),
+             'remember': lambda: memory.remember(s, 'I check figures on Fridays', 'checks')}[road]()
+            assert memory._down is down, f'{road}: took the line down'
+        assert memory.get(s, line['key'])['Status'] == 'wrong', f'{road}: his Wrong stands'
+
+
+def test_wrong_stands_when_undo_or_press_repair_was_about_to_restore_a_line():
+    for road in ('undo', 'repair'):
+        s = _store()
+        line = memory.infer(s, 'You check figures live', 'checks', ['msg1', 'msg2'], source='verdict:made_task')
+        memory.weaken(s, 'checks', 'msg3', press=True)
+        write = s._exec
+        def race(sql, args=()):
+            if sql.startswith('UPDATE memory_line SET') and 'Status=?' in sql and memory.LIVE in args:
+                memory.mark(s, line['key'], 'wrong')
+            return write(sql, args)
+        with mock.patch.object(s, '_exec', race):
+            if road == 'undo': memory.withdraw(s, 'msg3')
+            else: memory.his_presses(s)
+        assert memory.get(s, line['key'])['Status'] == 'wrong', road
+
+
+def test_wrong_while_learning_cannot_create_a_second_copy():
+    s = _store()
+    line = memory.infer(s, 'You check figures live', 'checks', ['msg1'])
+    read = memory.rows
+    def race(store, kind=None, live=True):
+        if kind == memory.INFERRED and live:
+            memory.rows = read
+            memory.mark(s, line['key'], 'wrong')
+        return read(store, kind, live)
+    with mock.patch.object(memory, 'rows', race):
+        assert not memory.infer(s, line['Text'], 'checks', ['msg2', 'msg3', 'msg4'])
+    assert not memory.rows(s, memory.INFERRED)
 
 
 def test_his_sign_off_has_one_home_and_every_card_carries_it():

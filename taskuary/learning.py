@@ -50,7 +50,8 @@ def _answer(raw) -> dict:
 
 def _worth(a: dict) -> str:
     "The line an answer gives, '' where its writer was asked what goes wrong without it and named nothing."
-    return str(a.get('line') or a.get('text') or '').strip() if str(a.get('without', '-') or '').strip() else ''
+    reason, text = a.get('without'), a.get('line') or a.get('text')
+    return text.strip() if isinstance(reason, str) and reason.strip() and isinstance(text, str) else ''
 
 
 def _tick(store) -> int:

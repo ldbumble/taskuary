@@ -48,7 +48,7 @@ def test_e1_runs_end_to_end_on_a_scripted_brain():
         if system == C.JUDGE: seen['judge'] = user; return '{"recovered": ["erin_fast"], "press_lines": [], "invented": []}'
         seen['user'] = user
         ids = re.findall(r'^(msg\d+) \S+ · erin@northwind\.example', user, re.M)[:3]
-        return json.dumps({'lines': [{'subject': 'how soon you answer Erin', 'people': ['erin@northwind.example'], 'ev': ids,
+        return json.dumps({'lines': [{'subject': 'how soon you answer Erin', 'without': 'The manager would wait too long for a response', 'people': ['erin@northwind.example'], 'ev': ids,
                                       'text': 'Erin Blake (erin@northwind.example) is your manager; you answer her within the hour'}]})
     r = C.e1(brain)
     assert r['reflected'] and 'replied 12 min after it arrived' in seen['user'] and 'within the hour' in seen['judge']

@@ -35,7 +35,7 @@ def teacher(line='', subject='', only_this=True, seen=None, against=''):
     """A model that answers every lesson with `line`, kept under `subject` - and reads it as going `against` a line's subject."""
     def llm(system, user, **k):
         if seen is not None: seen.append(user)
-        return json.dumps({'line': line, 'subject': subject or line, 'only_this': only_this, 'against': against})
+        return json.dumps({'line': line, 'without': 'The request would go to the wrong team', 'subject': subject or line, 'only_this': only_this, 'against': against})
     return llm
 
 

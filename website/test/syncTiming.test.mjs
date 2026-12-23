@@ -17,7 +17,7 @@ test("the rail keeps errors inline and preserves simultaneous causes", () => {
   const trouble = { busy: true, triageErr: "AI offline", thinking: "Holding mail" };
   assert.equal(syncRowStatus(trouble).label, "Sorting delayed");
   assert.equal(syncRowStatus({ ...trouble, syncErr: "Refused" }).label, "Sync failed");
-  assert.equal(syncRowStatus({ thinking: "Some could not be sorted" }).label, "Some mail unsorted");
+  assert.equal(syncRowStatus({ thinking: "Some could not be sorted" }).label, "Mail unsorted");
   const retry = syncRowStatus({ ...trouble, feedErr: "Timed out" });
   assert.equal(retry.label, "Feed error · Retry");
   assert.match(retry.detail, /Timed out.*Holding mail.*AI offline/);

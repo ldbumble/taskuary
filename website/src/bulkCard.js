@@ -5,7 +5,7 @@ import { handed, rowState, running } from "./cardView.js";
 export { rowState, running };
 import { actionFor } from "./actionCard.js";
 import { proposalFrom } from "./reviewProposal.js";
-import { drawnEnvelope } from "./replyDelivery.js";
+import { bareAddresses, drawnEnvelope } from "./replyDelivery.js";
 import { plural } from "./timeWords.js";
 
 const env = (r) => { try { return JSON.parse(r?.Deliver || "{}") || {}; } catch { return {}; } };
@@ -15,7 +15,9 @@ export const rowOf = (r) => {
   if (r.Kind !== "action") {
     const e = env(r), to = (Array.isArray(e.to) ? e.to : [e.to]).filter(Boolean).join(", ") || r.FromEmail || "";
     const target = [to, ...["cc", "bcc"].flatMap(k => e[k]?.length ? [(k === "cc" ? "Cc " : "Bcc ") + [].concat(e[k]).join(", ")] : [])].join(" ? ");
-    return { id: r.ReviewId, target, line: e.subject || one(r.DraftText), flags: (e.guessed || []).some((g) => to.includes(g)) ? ["address guessed"] : [] };
+    const guessed = new Set(bareAddresses(e.guessed).map(a => a.toLowerCase()));
+    const warn = guessed.size && [to, e.cc, e.bcc].some(field => bareAddresses(field).some(a => guessed.has(a.toLowerCase())));
+    return { id: r.ReviewId, target, line: e.subject || one(r.DraftText), flags: warn ? ["address guessed"] : [] };
   }
   const p = proposalFrom(r) || {};
   if (p.action === "shell_act" && p.command) return { id: r.ReviewId,

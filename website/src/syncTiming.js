@@ -60,7 +60,7 @@ export function syncRowStatus({ feedErr, syncErr, syncUnknown, triageErr, thinki
     const detail = [feedErr, syncErr, syncUnknown && "Sync status unavailable — rechecking", thinking, triageErr]
       .filter(Boolean).join(" · ");
     // ...at rest nothing is sorting it: it waits for the next retry, so the label never says work is under way
-    return { label: error || "Some mail unsorted", detail, error: !!error };
+    return { label: error || "Mail unsorted", detail, error: !!error };
   }
   const clock = syncFace({ every, lastAt, started, checked: true, terse: true });
   if (busy) {

@@ -423,6 +423,16 @@ test("a bulk card waiting draws Dismiss beside its press, and its run at work re
   assert.deepEqual(card().props.press.map((v) => v.label), ["Sending…", "Stop the rest"], "while it runs: its press reads what it does, Stop where Dismiss stood");
 });
 
+test("the bulk warning follows exact guessed recipients across To, Cc and Bcc", () => {
+  const guessed = ["copy@cedar.example"];
+  for (const field of ["cc", "bcc"]) {
+    const row = mail(3, "owner@cedar.example", { [field]: guessed, guessed });
+    assert.deepEqual(rowOf(row).flags, ["address guessed"], field);
+    assert.deepEqual(drawnRow(row).card[field], guessed);
+  }
+  assert.deepEqual(rowOf(mail(3, "othercopy@cedar.example", { guessed })).flags, []);
+});
+
 test("a blind copy appears in the list and the approval snapshot", () => {
   const r = mail(1, "owner1@cedar.example");
   r.Deliver = JSON.stringify({ ...JSON.parse(r.Deliver), bcc: ["copy@cedar.example"] });

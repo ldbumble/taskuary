@@ -595,7 +595,7 @@ export default function FeedView({ onOpenTask, active = true, top = null, walkHo
                 color: busy ? ACCENT : "inherit",
                 ...(!syncUnknown && (syncing && !bgSync || bgSync && (!syncPhase || syncPhase === "fetching"))
                   ? { animation: "tqSyncSpin .8s linear infinite" } : {}) }} />}
-              sx={{ minWidth: 0, justifySelf: "end", justifyContent: "flex-end", minHeight: { xs: 30, md: 20 }, py: 0, pl: { xs: 1, md: 0.6 }, pr: 0,
+              sx={{ minWidth: 0, justifySelf: "end", minHeight: { xs: 30, md: 20 }, py: 0, px: { xs: 1, md: 0.6 }, mr: { xs: -1, md: -0.6 },   // ...the same room either side of its words, which still end at the row's edge
                 whiteSpace: "nowrap", color: DIM,
                 // paint containment keeps the spin's compositor layer inside the button: without it Chrome
                 // assumes the rotating icon may overlap everything painted after it, promotes the rail to
@@ -604,7 +604,7 @@ export default function FeedView({ onOpenTask, active = true, top = null, walkHo
                 contain: "paint",
                 "@keyframes tqSyncSpin": { to: { transform: "rotate(360deg)" } },
                 "&.Mui-disabled": { color: DIM, opacity: 1 },
-                "& .MuiButton-startIcon": { mr: 0.35 }, "&:hover": { bgcolor: PANEL2 } }}>
+                "& .MuiButton-startIcon": { ml: 0, mr: 0.35 }, "&:hover": { bgcolor: PANEL2 } }}>
               {syncUnknown ? bLabel("sync_now", "unknown") : busy ? "Syncing…" : bLabel("sync_now")}
             </Button>
           </Box>

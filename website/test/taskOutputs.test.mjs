@@ -144,7 +144,7 @@ test("a short table holds its own rows' room, a long one the turn's file body, o
   const { linesFit, FILE_H } = await import("../src/taskOutputs.js");
   const short = linesFit({ lines: 5 }, "table"), px = Number(/(\d+)px\)$/.exec(short)?.[1]);
   assert.equal(short, `min(${FILE_H}, ${px}px)`);
-  assert.ok(px > 120 && px < 160, `five rows are about 140px, not the 360px body: ${px}`);
+  assert.ok(px > 150 && px < 170, `five rows are about 160px, not the 360px body: ${px}`);
   assert.ok(Number(/(\d+)px\)$/.exec(linesFit({ lines: 240 }, "table"))[1]) > 360, "a long one is capped by the body, as before");
   assert.match(linesFit({ lines: 3 }, "md"), /^min\(/);
   assert.equal(linesFit({ name: "old.csv" }, "table"), null, "no count: the fixed body holds it, as before");

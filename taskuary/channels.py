@@ -1666,7 +1666,7 @@ def _teams_text(content):
     content = content or ''
     if not re.search(r'<li\b', content, re.I):
         return _clean(content)
-    tags = re.compile(r'<(/?)(ul|ol|li)\b[^>]*>\s*', re.I)
+    tags = re.compile(r'''<(/?)(ul|ol|li)\b(?:[^>"']|"[^"]*"|'[^']*')*>\s*''', re.I)
     counts = {}
     # Without a start, a reversed list begins at its direct child count.
     if 'reversed' in content.lower():
@@ -1681,8 +1681,14 @@ def _teams_text(content):
                 counts[m.start()] = 0
 
     stack = []
-    def ordinal(tag, key, default):
-        value = _attr(tag, key)
+    # Consume quoted values whole so a title cannot supply list attributes.
+    attrs = re.compile(r'''(?i)"[^"]*"|'[^']*'|\s(start|value|reversed)(?=[\s=>])''')
+    def list_attrs(tag):
+        return {m[1].lower(): m.start() for m in attrs.finditer(tag) if m[1]}
+
+    def ordinal(tag, positions, key, default):
+        if key not in positions: return default
+        value = _attr(tag[positions[key]:], key)
         return int(value) if re.fullmatch(r'[+-]?[0-9]{1,10}', value) else default
 
     def marker(match):
@@ -1693,15 +1699,15 @@ def _teams_text(content):
             elif tag == 'ul':
                 stack.append(None)
             else:
-                # Skip quoted values when looking for the boolean attribute.
-                reverse = counts and any(m[1] for m in re.finditer(r'''(?i)"[^"]*"|'[^']*'|(\sreversed(?=[\s=>]))''', match[0]))
-                start = ordinal(match[0], 'start', counts[match.start()] if reverse else 1)
+                positions = list_attrs(match[0])
+                reverse = 'reversed' in positions
+                start = ordinal(match[0], positions, 'start', counts[match.start()] if reverse else 1)
                 stack.append((start, -1 if reverse else 1))
             return '\n'
         if closing: return ''
         if not stack or stack[-1] is None: return '\n- '
         number, step = stack[-1]
-        number = ordinal(match[0], 'value', number)
+        number = ordinal(match[0], list_attrs(match[0]), 'value', number)
         stack[-1] = (number + step, step)
         return f'\n{number}. '
     return _clean(tags.sub(marker, content))

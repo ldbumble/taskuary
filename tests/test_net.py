@@ -140,6 +140,12 @@ class TeamsPictureNotReadTests(unittest.TestCase):
         self.MSG = {**self.MSG, 'body': {'content': html}}
         self.assertEqual(self.body(user=True), '4. A\n9. B\n10. C')
 
+    def test_teams_list_titles_cannot_set_ordinals(self):
+        html = ("""<ol title="note > start=7 reversed" start="4"><li>A</li>"""
+                """<li title='note value=8' value=9>B</li><li>C</li></ol>""")
+        self.MSG = {**self.MSG, 'body': {'content': html}}
+        self.assertEqual(self.body(user=True), '4. A\n9. B\n10. C')
+
     def test_teams_reversed_lists_count_only_direct_items_and_honor_resets(self):
         html = ('<ol reversed><li>A<ol reversed start="8"><li>B</li><li>C</li></ol></li>'
                 '<li value="5">D</li><li>E</li></ol><ol data-reversed="true"><li>F</li><li>G</li></ol>')

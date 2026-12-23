@@ -22,6 +22,18 @@ def test_the_card_says_which_address_is_guessed_until_the_owner_types_one():
     assert 'guessed' not in s.get_review(out['review'])['Reason']
 
 
+def test_correcting_to_keeps_the_warning_for_an_unchanged_guessed_bcc():
+    s = MemoryStore(); tid = own_task(s, 'general')
+    blind = 'copy@northwind.example'
+    rid = slots.draft(s, tid, 'Hi Erin', to=ERIN, subject='Q4', bcc=[blind], guessed=[ERIN, blind])['review_id']
+    for _ in range(2):
+        slots.readdress(s, s.get_review(rid), ['corrected@northwind.example'])
+        rv = s.get_review(rid)
+        envelope = json.loads(rv['Deliver'])
+        assert envelope['bcc'] == [blind] and envelope['guessed'] == [blind]
+        assert rv['Reason'].endswith(slots.GUESSED + blind)
+
+
 def test_a_rewrite_with_the_address_known_clears_the_mark():
     s = MemoryStore(); tid = own_task(s, 'general')
     s.add_message({'ExternalId': 'in-erin', 'ConversationId': 'c-erin', 'Channel': 'email', 'SourceName': 'alex@northwind.example', 'FromName': 'Erin Blake',

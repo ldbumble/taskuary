@@ -2,6 +2,10 @@
 
 What each release changed, newest first. Ask the Assistant "what changed in the last update?" and it reads this page.
 
+## 0.5.0.75 - 2026-12-23
+
+- Words an agent is still writing are never taken back by a slower answer
+
 ## 0.5.0.74 - 2026-12-23
 
 - The rail always holds Back and the walk; connected tools come before a sign-in hand-off

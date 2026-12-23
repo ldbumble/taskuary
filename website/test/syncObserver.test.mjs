@@ -46,6 +46,21 @@ test('failed status reads never invent completion and pending responses cannot u
   assert.equal(pending.timers.size, 0);
 });
 
+test('an explicit refresh covers pending events but later events still trigger a read', async () => {
+  const h = harness(async () => ({ status: { state: 'idle' } }), { gather: 250 });
+  await flush();
+  h.event();
+  await h.observer.refresh();
+  if (h.timers.size) await h.tick();
+  await flush();
+  assert.equal(h.changes.length, 2);
+  h.event();
+  await h.tick();
+  await flush();
+  assert.equal(h.changes.length, 3);
+  h.observer.stop();
+});
+
 test('live events coalesce behind a slow status request instead of overlapping it', async () => {
   let resolve, calls = 0;
   const h = harness(() => { calls++; return new Promise(done => { resolve = done; }); });

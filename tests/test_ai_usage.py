@@ -11,6 +11,38 @@ from taskuary import aiusage, brainroute, dashboards, llm
 from taskuary.store import MemoryStore
 
 
+def test_gateway_spend_labels_use_only_fixed_names_and_distinguish_extra_posts(monkeypatch):
+    sent, attempts = [], []
+    def post(url, headers, **kw):
+        sent.append(headers['User-Agent'])
+        attempts.append(headers)
+        return NS(status_code=503 if len(sent) <= 2 else 200, headers={})
+    monkeypatch.setattr(llm.requests, 'post', post)
+    monkeypatch.delenv('TASKUARY_CAPTURE', raising=False)
+    monkeypatch.delenv('TASKUARY_FIXTURE_EVALS', raising=False)
+    monkeypatch.setattr(llm, 'sleep', lambda _: None)
+    headers = {'user-agent': 'old', 'Authorization': 'Bearer example'}
+    with aiusage.asking('triage.classify', 123):
+        llm.post_retrying('https://gateway.example', headers, {'messages': []}, (1, 30), gateway=aiusage.gateway_headers(headers))
+    assert sent == [f'Taskuary/1 (triage.classify; {mode})' for mode in ('primary', 'retry', 'retry')]
+    assert headers['user-agent'] == 'old'
+    assert len({h['x-litellm-trace-id'] for h in attempts}) == 1
+    assert [h['x-litellm-tags'] for h in attempts] == [
+        f'tq.feature.triage.classify,tq.attempt.{i},tq.reason.{r}' for i, r in enumerate(['initial', 'transient', 'transient'], 1)]
+    with aiusage.asking('untrusted task title', 456):
+        h = aiusage.gateway_headers(headers)()
+        assert h['Authorization'] == 'Bearer example' and h['User-Agent'] == 'Taskuary/1 (other; primary)'
+        assert h['x-litellm-trace-id'] != attempts[0]['x-litellm-trace-id']
+        assert h['x-litellm-tags'] == 'tq.feature.other,tq.attempt.1,tq.reason.initial'
+    llm.post_retrying('https://other.example', {'User-Agent': 'unchanged'}, {}, (1, 30))
+    assert sent[-1] == 'unchanged'
+    monkeypatch.setenv('TASKUARY_CAPTURE', '1')
+    assert aiusage.gateway_headers({}, 'agent')()['User-Agent'] == 'Taskuary/1 (replay.agent; primary)'
+    monkeypatch.setenv('TASKUARY_FIXTURE_EVALS', '1')
+    with aiusage.asking('triage.proof'):
+        assert aiusage.gateway_headers({})()['User-Agent'] == 'Taskuary/1 (eval.triage.proof; primary)'
+
+
 def _route(s, job='triage', tid=None, tier='light'):
     return brainroute.log(s, brainroute.Route(job, tier, 'connector:1', '', 'light', [], 'fixed', 'test'), tid)
 
@@ -425,6 +457,19 @@ def _said(model, headers=None, text='ok'):
     "A gateway's 200 as LiteLLM sends it: the model that answered named in the body, its fallbacks counted in a header."
     r = _post({'model': model, 'choices': [{'message': {'role': 'assistant', 'content': text}}], 'usage': {'prompt_tokens': 9, 'completion_tokens': 1}})
     r.headers = {'x-litellm-attempted-fallbacks': '0', **(headers or {})}; return r
+def test_empty_gateway_reply_reuses_operation_with_a_new_attempt(monkeypatch):
+    sent = []
+    def post(url, headers, **kwargs):
+        sent.append(headers)
+        return _said('test-model', text='' if len(sent) == 1 else 'done')
+    monkeypatch.setattr(llm.requests, 'post', post)
+    ask = llm.make_llm('hipaa_ai', {**GW, 'model': 'test-model'}, 'k')
+    assert ask('system', 'question') == 'done'
+    assert len(sent) == 2
+    assert sent[0]['x-litellm-trace-id'] == sent[1]['x-litellm-trace-id']
+    assert sent[1]['x-litellm-tags'].endswith('tq.attempt.2,tq.reason.empty')
+
+
 def _marks(body) -> int: return json.dumps(body).count('cache_control')
 
 

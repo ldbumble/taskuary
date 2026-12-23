@@ -353,6 +353,8 @@ def _drawn(r: dict) -> bool:
 
 def _item(r: dict) -> dict:
     b = json.loads(r['Body'] or '{}')
+    # A poll and a push can carry different snapshots of the same growing message.
+    if r['Kind'] == 'step' and b.get('k') == 'said': b['wordRev'] = r['Rev']
     if r['Kind'] == 'card':
         b['status'] = r['State']                       # ...where a card stands is its row's State, its one copy
         # ...a settled card is drawn as it settled (card.settle): its view as kept, never worked out again

@@ -21,13 +21,24 @@ const cardsIn = (x) => (x.kind === "card" ? [x] : x.kind === "turn" ? x.cards ||
 // THE ROWS A TURN STREAMED AHEAD OF THE READS (chatlog.pushed - a message as it streams, a call as it moves): each goes into its turn by its
 // own id, in place, or at the turn's foot where it is new; an answer that replaces the list keeps those its turn has not caught up to - the read
 // was taken a beat before the row was written - so a row drawn is never taken away and drawn again
+// A poll can be newer than the previous poll but older than a push already drawn.
+// Compare the actual row revisions so that a newer edit can still shorten the message.
+const behind = (a, b) => a?.wordRev != null && b?.wordRev != null && a.wordRev < b.wordRev;
+const mergeSteps = (steps, updates) => {
+  const out = [...steps];
+  for (const s of updates) {
+    const i = out.findIndex((y) => y.id === s.id);
+    if (i < 0) out.push(s);
+    else if (!behind(s, out[i])) out[i] = s;
+  }
+  return out;
+};
 const into = (list, by) => {
   let hit = false;
   const items = (list.items || []).map((x) => {
     const ss = x.kind === "turn" && by.get(x.id);
     if (!ss) return x;
-    const steps = [...(x.steps || [])];
-    for (const s of ss) { const i = steps.findIndex((y) => y.id === s.id); if (i >= 0) steps[i] = s; else steps.push(s); }
+    const steps = mergeSteps(x.steps || [], ss);
     hit = true;
     return { ...x, steps };
   });
@@ -36,8 +47,8 @@ const into = (list, by) => {
 const caughtUp = (id, d) => {
   const by = AHEAD.get(id);
   if (!by?.size) return d;
-  const has = new Map((d.items || []).filter((x) => x.kind === "turn").map((x) => [x.id, new Set((x.steps || []).map((s) => s.id))]));
-  for (const [turn, ss] of [...by]) { const got = has.get(turn), left = got ? ss.filter((s) => !got.has(s.id)) : ss;
+  const has = new Map((d.items || []).filter((x) => x.kind === "turn" && by.has(x.id)).map((x) => [x.id, new Map((x.steps || []).map((s) => [s.id, s]))]));
+  for (const [turn, ss] of [...by]) { const got = has.get(turn), left = got ? ss.filter((s) => !got.has(s.id) || behind(got.get(s.id), s)) : ss;
     if (left.length) by.set(turn, left); else by.delete(turn); }
   return by.size ? into(d, by) : d;
 };
@@ -45,7 +56,7 @@ export const stream = (tid, pushed) => {
   const id = idOf(tid), cur = HELD.get(id), by = new Map(), ahead = AHEAD.get(id) || new Map();
   for (const p of pushed || []) if (p?.step?.id && String(p.tid) === String(tid)) by.set(p.turn, [...(by.get(p.turn) || []), p.step]);
   if (!cur?.items || !by.size) return false;
-  for (const [turn, ss] of by) ahead.set(turn, [...(ahead.get(turn) || []).filter((s) => !ss.some((y) => y.id === s.id)), ...ss]);
+  for (const [turn, ss] of by) ahead.set(turn, mergeSteps(ahead.get(turn) || [], ss));
   AHEAD.set(id, ahead);
   const next = into(cur, by);
   if (next !== cur) set(id, next);

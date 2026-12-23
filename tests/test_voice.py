@@ -500,7 +500,10 @@ class HipaaGatewayHears(unittest.TestCase):
         self.assertEqual(out, {'text': 'Send the invoice by Friday.', 'provider': 'hipaa_ai', 'model': 'hipaa-ai'})
         self.assertEqual(g.call_args[0][0], 'https://gw.example/v1/model/info')
         self.assertEqual(p.call_args[0][0], 'https://gw.example/v1/chat/completions', 'the audio goes to the card\'s own gateway only')
-        self.assertEqual(p.call_args[1]['headers'], {'Authorization': 'Bearer code1'})
+        headers = p.call_args[1]['headers']
+        self.assertEqual(headers['Authorization'], 'Bearer code1')
+        self.assertEqual(headers['User-Agent'], 'Taskuary/1 (voice; primary)')
+        self.assertIn('tq.feature.voice', headers['x-litellm-tags'])
         body = p.call_args[1]['json']; parts = body['messages'][0]['content']
         self.assertEqual((body['model'], body['temperature'], parts[0]['type']), ('hipaa-ai', 0, 'text'))
         self.assertIn(voice.NO_SPEECH, parts[0]['text'])
@@ -551,23 +554,12 @@ class HipaaGatewayHears(unittest.TestCase):
         self.assertEqual((out['text'], p.call_count), ('Call Erin.', 2))
         self.assertNotIn('reasoning_effort', p.call_args[1]['json'])
 
-    def test_a_call_stuck_in_the_gateway_is_asked_again_beside_it_and_the_first_answer_wins(self):
-        "148.2 s inside Vertex with no retry, while a twin three seconds later answered in 1.5 s: one request is slow, not the model"
-        import threading
-        s, gate, calls, unstuck = _gateway_store({'base_url': 'https://gw.example', 'voice_model': 'g'}), threading.Event(), [], []
-        def post(*a, **kw):
-            calls.append(1)
-            if len(calls) == 1: gate.wait(10); unstuck.append(1); return self.chat('stale')     # the stuck one, until the test lets it go
-            return self.chat('Send the ledger to Gail.')
-        try:
-            with mock.patch.object(voice, 'HEDGE', .05), mock.patch.object(voice.requests, 'post', side_effect=post):
-                out = voice.transcribe(s, b'webm', 'audio/webm', level=.2, seconds=3)
-            self.assertEqual(unstuck, [], 'the twin answered; the stuck call was not waited for')
-        finally: gate.set()
-        self.assertEqual((out['text'], len(calls)), ('Send the ledger to Gail.', 2))
-        with mock.patch.object(voice, 'HEDGE', 5), mock.patch.object(voice.requests, 'post', return_value=self.chat('Fine.')) as p:
+    def test_gateway_does_not_send_the_same_recording_again_while_waiting(self):
+        s = _gateway_store({'base_url': 'https://gw.example', 'voice_model': 'g'})
+        with mock.patch.object(voice, '_hedged', side_effect=AssertionError('duplicate audio call')), \
+             mock.patch.object(voice.requests, 'post', return_value=self.chat('Fine.')) as p:
             voice.transcribe(s, b'webm', 'audio/webm', level=.2, seconds=3)
-        self.assertEqual(p.call_count, 1, 'an answer in time sends no twin')
+        self.assertEqual(p.call_count, 1)
 
     def test_a_refused_code_says_so(self):
         s = _gateway_store({'base_url': 'https://gw.example', 'voice_model': 'g'})

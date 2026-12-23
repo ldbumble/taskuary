@@ -274,7 +274,19 @@ class ReadsTests(unittest.TestCase):
             return 'Again.' + chr(10) + 'CALL: {"kind":"task.read","params":{"ref":"TQ-0001"}}'
         with mock.patch.object(terminal, 'live_sessions', return_value=[]):
             concierge.say(s, 'tell me everything', llm=greedy)
-        self.assertLessEqual(len(calls), concierge.READ_ROUNDS + 2, calls)       # ...and one last answer, with no tools (last_word)
+        # Initial request, first read, repeated read with last-read instruction,
+        # then one final answer without tools. Never spend all six rounds.
+        self.assertEqual(len(calls), 4)
+
+    def test_a_changed_result_is_not_treated_as_a_repeated_lookup(self):
+        call = {'kind': 'task.read', 'params': {'ref': 'TQ-0001'}}
+        seen = []
+        def ask(c, found, last):
+            seen.append((found, last))
+            return '', call
+        with mock.patch.object(concierge, '_read', side_effect=['pending', 'done', 'done']):
+            concierge.look_rounds(self._task(), None, call, ask)
+        self.assertEqual(seen, [('pending', False), ('done', False), ('done', True)])
 
     def test_out_of_look_ups_the_model_answers_with_what_it_found(self):
         """The owner, 2026-11-05: the canned "I could not finish looking that up" stood over everything the look-ups had found. The last

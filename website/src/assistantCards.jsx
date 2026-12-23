@@ -1306,7 +1306,8 @@ export function FyiMessage({ item, onHead = null, open: held = null, moved = nul
 function FyiSections({ card, table, items, msgs, foot, err, next }) {
   const nav = React.useContext(CardNav), n = items.length, batch = card.kind === "fyis";
   // ...A HANDFUL GETS THE SAME BOX A SINGLE ONE DOES, by the same road (the owner, 2026-11-06): its ask, under Came from
-  const ask = useItemAsk(card, "fyi"), says = sortedSays(card);
+  // Keep the agent handoff without fetching the message again for triage commentary.
+  const ask = { key: card.key, kind: "fyi", title: card.title }, says = sortedSays(card);
   return <ItemSections kind={batch ? "fyis" : "fyi"} itemKey={card.key} label={says.label} height={table} about="from" lays={!batch} ask={ask} hands={batch}
     title={batch ? plural(n, "message") : card.title}
     aside={<><SourceMark item={card} size={13} />{card.when && ago(card.when)}</>}

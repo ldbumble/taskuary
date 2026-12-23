@@ -1567,6 +1567,12 @@ def test_a_message_pushed_as_it_streams_reads_as_the_turn_reads_it_every_word_as
     n = s._one("SELECT Id FROM chatlog WHERE TaskId=? AND Key=?", (tid, 's:sid1:m:m2'))['Id']
     assert chatlog.pushed(s, tid, n)['step']['text'] == f'{said}\n\nI marked the reply as no longer needed.'
     assert [x.get('text') for x in chatlog.read(s, tid, 'everything')['items'][-1]['steps'] if x['k'] == 'said'] == [said, f'{said}\n\nI marked the reply as no longer needed.']
+    rev = chatlog.pushed(s, tid, n)['step']['wordRev']
+    say('m2', ' Done.')
+    chatlog.flush(s, tid)
+    pushed = chatlog.pushed(s, tid, n)['step']
+    assert pushed['wordRev'] > rev
+    assert chatlog.read(s, tid, 'everything')['items'][-1]['steps'][-1]['wordRev'] == pushed['wordRev']
 
 
 def test_the_answer_draws_only_what_its_words_did_not_say():

@@ -988,9 +988,14 @@ def ingest_tracker(store, msg: dict, llm=None, file_only: bool = False) -> int:
 
 def ingest_message(store, msg: dict, actor: str = 'router', llm=None, file_only: bool = False) -> dict:
     "One arrival, routed and judged - after any other arrival of its conversation has landed (_CONV_LOCKS)."
-    conv = msg.get('conversation_id')
-    if not conv: return _ingest(store, msg, actor, llm, file_only)
-    with _conv_lock(conv): return _ingest(store, msg, actor, llm, file_only)
+    conv, external = msg.get('conversation_id'), msg.get('external_id')
+    # A provider can deliver one message twice before either copy is saved. Its
+    # thread may be missing or differ between deliveries. Serialize the check
+    # through the insert using the same identity as message_exists.
+    with contextlib.ExitStack() as locks:
+        if conv: locks.enter_context(_conv_lock(conv))
+        if external: locks.enter_context(_conv_lock(('external', str(external))))
+        return _ingest(store, msg, actor, llm, file_only)
 
 
 def _ingest(store, msg: dict, actor: str, llm, file_only: bool) -> dict:

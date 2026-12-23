@@ -10,7 +10,7 @@ and the other CLIs' one-shots) leaves the tokens blank - never a guess. An agent
 
 Tokens follow sessionrecord's convention: `in` is every input token, cached ones included; `cached` is how many of them were.
 """
-import contextvars, functools, time, weakref
+import contextvars, functools, os, time, weakref
 from contextlib import contextmanager
 from datetime import datetime, timedelta
 from loguru import logger
@@ -23,7 +23,7 @@ _METER = contextvars.ContextVar('tq_ai_meter', default=None)
 # a brain asked under a different note writes a row of its own (brainroute.Lazy). A call nobody named is recorded blank, never guessed.
 _ASKED = contextvars.ContextVar('tq_ai_asked', default=None)
 # the fixed names, one per asker - a new one is added here, so the breakdown's lines are a closed list
-CALLERS = ('triage.classify', 'triage.report', 'triage.idea', 'triage.proof', 'triage.eval', 'triage.repomap',
+CALLERS = ('setup.probe', 'triage.classify', 'triage.report', 'triage.idea', 'triage.proof', 'triage.eval', 'triage.repomap',
            'advisor.idea', 'advisor.think', 'advisor.run', 'advisor.lookout',
            'reports.judge', 'reports.summary', 'reports.agent', 'sent.judge', 'memory.learn', 'memory.reflect', 'skills.learn', 'rank.rerank')
 
@@ -53,6 +53,39 @@ def named(caller: str):
 
 
 def asked(): return _ASKED.get()
+
+
+def gateway_feature():
+    """The fixed caller or routing job, without test prefixes or user data."""
+    caller = asked()
+    if caller and caller.caller in CALLERS: return caller.caller
+    job = (_METER.get() or {}).get('job')
+    return job if job in _WHO_JOB or job in ('memory', 'report') else 'other'
+
+
+def gateway_headers(headers, feature=None):
+    """LiteLLM already records the user agent beside spend. Use fixed labels only.
+    One counter per logical operation, shared by transport and response-shape retries.
+    The prefix separates automated testing from normal usage even on a shared key.
+    """
+    from itertools import count
+    from uuid import uuid4
+    if feature not in ('agent', 'voice', 'search', 'image'):
+        feature = gateway_feature()
+    if os.getenv('TASKUARY_FIXTURE_EVALS') == '1': feature = 'eval.' + feature
+    elif os.getenv('TASKUARY_CAPTURE') == '1': feature = 'replay.' + feature
+    base = {k: v for k, v in headers.items() if k.lower() not in ('user-agent', 'x-litellm-tags', 'x-litellm-trace-id', 'x-litellm-session-id')}
+    # A trace is random per client operation. Keep it out of aggregate tags and never derive it from customer data.
+    trace, sequence = 'tq-' + uuid4().hex, count(1)
+
+    def send(reason='compatibility'):
+        attempt = next(sequence)
+        mode = 'retry' if attempt > 1 else 'primary'
+        if reason not in ('connect', 'transient', 'empty', 'length', 'compatibility'): reason = 'other'
+        why = reason if attempt > 1 else 'initial'
+        return {**base, 'User-Agent': f'Taskuary/1 ({feature}; {mode})', 'x-litellm-trace-id': trace,
+                'x-litellm-tags': f'tq.feature.{feature},tq.attempt.{attempt},tq.reason.{why}'}
+    return send
 
 
 def for_message(store, rids, mid) -> None:
@@ -278,14 +311,16 @@ class Metered:
     def _metered(self, f, a, kw):
         from .brainroute import rid_of
         rid = rid_of(object.__getattribute__(self, '_rid'))      # the route row is written here, on the first call (brainroute.Lazy)
-        m, t0, out = {}, time.monotonic(), None
+        job = getattr(getattr(object.__getattribute__(self, '_rid'), 'r', None), 'job', '')
+        m, t0, out = {'job': job}, time.monotonic(), None
         tok = _METER.set(m)
         try: out = f(*a, **kw); return out
         finally:
             _METER.reset(tok)
             ms = int((time.monotonic() - t0) * 1000)
+            m.pop('job', None)
             record(object.__getattribute__(self, '_store'), rid, ms, m)
-            job = getattr(getattr(object.__getattribute__(self, '_rid'), 'r', None), 'job', '') or 'a call'
+            job = job or 'a call'
             logger.debug(f"ai {job} (route {rid}): in {m.get('in', f'~{est(*a)} (est.)')}, cached {m.get('cached', '?')}, "
                          f"out {m.get('out', f'~{est(out)} (est.)')}, {ms} ms")
     def __bool__(self): return bool(object.__getattribute__(self, '_brain'))

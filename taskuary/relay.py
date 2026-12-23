@@ -241,7 +241,7 @@ def send(store, cid: int, method: str, path: str, query: str, headers, body: byt
 
 def _send(store, cid, method, path, query, headers, out, n, model) -> tuple:
     import requests
-    from . import brainroute, harness, llm
+    from . import aiusage, brainroute, harness, llm
     pick = f'connector:{int(cid)}'
     if harness._card(store, pick) is None: return _refused(store, cid, method, path, model, 404, 'This AI card is off or has no key - turn it on under Connections.')
     if '..' in path.split('/'): return _refused(store, cid, method, path, model, 400, 'That address is not one this card answers.')
@@ -255,16 +255,15 @@ def _send(store, cid, method, path, query, headers, out, n, model) -> tuple:
     if header: h[header] = key
     elif key: h['Authorization'] = f'Bearer {key}'
     url = f'{to}/{path}'
-    ask = lambda wait: requests.request(method, url + (f'?{query}' if query else ''), headers=h, data=out or None, stream=True,
-                                        timeout=wait, allow_redirects=False)        # ...a redirect would carry the key to another address
-    # ...an agent's question the HIPAA AI gateway went silent on is asked again beside it, as every one-shot call there is (llm.asked_beside): its
-    # steps stood 70-150 s at "Preparing a reply" for answers that took seconds once they came. Only a model's answer - asking changes nothing
-    try: r = llm.asked_beside(ask, WAIT) if t == 'hipaa_ai' and method == 'POST' and path.endswith(('responses', 'chat/completions')) else ask(WAIT)
+    if t == 'hipaa_ai' and method == 'POST': h = aiusage.gateway_headers(h, 'agent')()
+    # Forward once, even if the gateway has not yet returned the stream headers.
+    try:
+        r = requests.request(method, url + (f'?{query}' if query else ''), headers=h, data=out or None, stream=True,
+                             timeout=WAIT, allow_redirects=False)
     except requests.RequestException as e:
         return _refused(store, cid, method, path, model, 502, "This AI card's address did not answer. Check the address on its card, then try again.", e)
     back = {k: v for k, v in r.headers.items() if k.lower() not in _NOT_BACK}
     if r.status_code < 400:
-        from . import aiusage
         _heard(store, cid, method, path, model, r.status_code, n=n)
         if (usd := aiusage._usd(r.headers.get('x-litellm-response-cost'))): _spent(store, cid, usd)
         # ...a model's answer with no cost said on it is priced from what it says it used, once it has ended; any other call (a list) costs nothing

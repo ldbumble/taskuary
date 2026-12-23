@@ -29,6 +29,7 @@ try {
   const one = fyis[0];
   await page.evaluate((k) => document.querySelector(`[data-tq-rail] .tq-pile-row[data-tq-key="${k}"] .card`)?.click(), one.key); await sleep(2500);
   await page.screenshot({ path: path.join(OUT, "1-one.png") });
+  ok(!await page.$("[data-tq-item-sections=fyi] [data-tq-item-reading]"), "single FYI omits triage commentary");
   for (const w of ["Reply", "Make it a task", "Send to agent"]) ok((await page.evaluate((x) => window.vis(x).length, w)) === 1, `one FYI shows ${w} once`);
   await page.evaluate(() => window.vis("Reply")[0]?.click()); await sleep(1500); await page.screenshot({ path: path.join(OUT, "2-reply.png") });
   ok(await page.evaluate(() => window.vis("Send").length === 1 && window.vis("Send")[0].disabled), "its Reply opens his box, Send waiting for words");
@@ -55,6 +56,9 @@ try {
     rec = await record(page, path.join(OUT, "handful")); await sleep(300);
     await page.click(`[data-tq-make-task="${line}"]`); await sleep(5000); await rec.stop?.();
     await page.screenshot({ path: path.join(OUT, "5-handful-made.png") });
+    const after = await items();
+    ok(after.some(i => i.key === line && i.tid) && fyis.filter(i => ![one.key, line].includes(i.key)).every(i =>
+      after.some(row => row.key === i.key && row.kind === "fyi" && !row.tid)), "only the selected FYI became a task");
     const r = await drawn(line), rest = (await Promise.all(fyis.filter((i) => ![one.key, line].includes(i.key)).map((i) => drawn(i.key)))).flat();
     ok(r.length === 1 && !!r[0].tid && rest.every((x) => x.y > r[0].y), `the line moved under Tasks: ${JSON.stringify(r)}`);
     ok(await page.evaluate((k) => /Moved to Tasks/.test(document.querySelector(`[data-tq-fyi-msg="${k}"]`)?.innerText || ""), line), "and its line on the card says so");

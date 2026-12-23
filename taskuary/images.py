@@ -67,7 +67,8 @@ def _drawing_ai(store, cs):
         try: base = llm.compat_base(full['Type'], _cfg(full))
         except ValueError: continue
         label = f"{full.get('Name') or full['Type']} · {ms[0]}"
-        return {**full, 'Type': 'image_server', 'Label': label, 'ConfigJson': json.dumps({'base_url': base, 'model': ms[0], 'label': label})}
+        return {**full, 'Type': 'image_server', 'Label': label, 'ConfigJson': json.dumps({
+            'base_url': base, 'model': ms[0], 'label': label, 'gateway': full['Type'] == 'hipaa_ai'})}
     return None
 
 
@@ -134,6 +135,9 @@ def _openai(t, cfg, key, prompt, size):
     else:
         base = (cfg.get('base_url') or COMPAT[t][0]).rstrip('/')
         url, headers = f'{base}/images/generations', ({'Authorization': f'Bearer {key}'} if key else {})
+        if t == 'image_server' and cfg.get('gateway'):
+            from .aiusage import gateway_headers
+            headers = gateway_headers(headers, 'image')()
     r = requests.post(url, headers=headers, json=body, timeout=300)
     if r.status_code >= 300: _fail(r, cfg.get('label') or LABELS.get(t, t))
     items = (r.json() or {}).get('data') or []

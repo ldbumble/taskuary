@@ -232,7 +232,7 @@ def run(road: str, model: str = '', tasks=None, budget: float = 6.0, out: str = 
         c = rec.get('connect') or []
         # ...walk 38: a gateway that only stalled (every try "did not answer in time") is no verdict on the model and no reason to stop: that task
         # is not run, with why, and the next one connects after a pause - three runs in a row lost their whole tail to one 30 s stall each
-        stalled = bool(c) and not any(x.get('ok') for x in c) and all(STALL_RX.search(x.get('why') or '') for x in c)
+        stalled = bool(c) and not any(x.get('ok') for x in c) and all(x.get('proof_pending') or STALL_RX.search(x.get('why') or '') for x in c)
         if stalled: rec['skipped'] = 'no AI (gateway timeout)'
         res = score(rec)
         if judge and not rec.get('skipped'):

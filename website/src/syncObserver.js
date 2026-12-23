@@ -11,6 +11,8 @@ export function observeSync({ read, changed, failed, subscribe,
   const refresh = () => {
     if (!alive) return Promise.resolve();
     if (flight) { again = true; return flight; }
+    // This read covers events already gathered. Events arriving during it still need a follow-up.
+    cancel(soon); soon = null;
     cancel(timer);
     flight = Promise.resolve().then(read).then(data => {
       if (!alive) return;

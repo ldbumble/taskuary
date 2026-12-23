@@ -1,6 +1,21 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { heldShown, listAtWork, startSeen, withPressedStart } from "../src/trustStart.js";
+import { heldShown, listAtWork, pressStarts, startSeen, trustPressedAt, trustStarted, withPressedStart } from "../src/trustStart.js";
+
+test("a duplicate Trust does not uncover the old hold while a start is on its way", async () => {
+  const list = { items: [], hold: { line: "Held" } };
+  const drawn = () => withPressedStart(list, trustPressedAt(7));
+  let finish;
+  const first = pressStarts(7, () => new Promise(resolve => { finish = resolve; }));
+  await pressStarts(7, async () => ({ started: "" }));
+  assert.equal(heldShown(drawn()), null);
+  finish({ started: true });
+  await first;
+  await assert.rejects(pressStarts(7, async () => { throw Error("offline"); }));
+  assert.equal(drawn().items.length, 1);
+  trustStarted(7);
+  assert.equal(drawn(), list);
+});
 
 // The owner, 2026-12-03: he pressed Trust and the chat said "You trusted the sender", then nothing for about five seconds, then "Agent · working".
 // His Trust draws the turn it starts from the press, as his typed line does, until the chat's own read has one at work.

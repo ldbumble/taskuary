@@ -383,6 +383,8 @@ export default function FeedView({ onOpenTask, active = true, top = null, walkHo
   const seenPollAt = useRef(null);
   const wasRunning = useRef(false);
   const completionTimer = useRef(null);
+  // The receipt still expires while another tab covers the mounted Timeline.
+  useEffect(() => () => clearTimeout(completionTimer.current), []);
   const applyStatus = useCallback((data) => {
     if (!data) return;
     if (data.everyMinutes != null) setEvery(data.everyMinutes);
@@ -434,7 +436,7 @@ export default function FeedView({ onOpenTask, active = true, top = null, walkHo
       subscribe: refresh => { const off = onLive("ingest-status", refresh), offWrote = onWrote(refresh); return () => { off(); offWrote(); }; },
     });
     syncObserver.current = observer;
-    return () => { observer.stop(); syncObserver.current = null; clearTimeout(completionTimer.current); };
+    return () => { observer.stop(); syncObserver.current = null; };
   }, [active]);
   const syncNow = useCallback(async (silent) => {
     if (syncUnknown) { await syncObserver.current?.refresh(); return; }

@@ -3,16 +3,31 @@
 // chat's own read has one at work (server: chatlog.starting). The press is kept here (trustTask notes it); a turn that has ended never brings
 // it back (`trustStarted` spends it).
 export const TRUST_CHANGED = "tq-trust-pressed";
-const pressed = new Map();                // tid -> when pressed (ms), while its start is on its way
+const pressed = new Map();                // one visible start per task until the chat sees it
 const said = (tid) => { if (typeof window !== "undefined") window.dispatchEvent(new CustomEvent(TRUST_CHANGED, { detail: { tid: Number(tid) } })); };
-export const trustPressedAt = (tid) => pressed.get(Number(tid)) || 0;
-export const notePressed = (tid) => { pressed.set(Number(tid), Date.now()); said(tid); };
+export const trustPressedAt = (tid) => pressed.get(Number(tid))?.at || 0;
+export const notePressed = (tid) => {
+  const id = Number(tid), current = pressed.get(id);
+  if (current) return current;
+  const press = { at: Date.now(), pending: 0, started: false };
+  pressed.set(id, press); said(id);
+  return press;
+};
 export const trustStarted = (tid) => { if (pressed.delete(Number(tid))) said(tid); };
 // ...ONE ROAD FOR EVERY PRESS THAT STARTS ITS AGENT (a walk, 2026-12-05: his Send to agent on a promise drew its working dots only when the
 // server's read came back): Trust and Send to agent alike - the turn stands from the press, let go where its answer says nothing started, or it failed
-export const pressStarts = (tid, go) => {
-  notePressed(tid);
-  return go().then((o) => { if (!o?.started) trustStarted(tid); return o; }, (e) => { trustStarted(tid); throw e; });
+export const pressStarts = async (tid, go) => {
+  const press = notePressed(tid);
+  press.pending++;
+  try {
+    const out = await go();
+    if (out?.started) press.started = true;
+    return out;
+  } finally {
+    // A duplicate can return nothing while the first start is still on its way.
+    press.pending--;
+    if (!press.pending && !press.started && pressed.get(Number(tid)) === press) trustStarted(tid);
+  }
 };
 
 // ...at work by the list's one fact (its `working`, taskstate's - the header's): never worked out again from its turns' rows

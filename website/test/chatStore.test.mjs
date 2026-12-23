@@ -4,7 +4,7 @@
 // never lights the card again. Invented people only (Erin Blake).
 import test from "node:test";
 import assert from "node:assert/strict";
-import { chatOf, forget, hear, land, put, settle } from "../src/chatStore.js";
+import { chatOf, forget, hear, land, put, settle, stream } from "../src/chatStore.js";
 import { press } from "../src/press.js";
 
 const mail = { id: "m:1", kind: "arrival", who: "Erin Blake", words: "Is the portal live?" };
@@ -14,6 +14,22 @@ const card = (more = {}) => ({ id: "r:4", kind: "card", review: 4, status: "pend
 const waiting = (tid) => chatOf(tid).items.flatMap((x) => (x.kind === "card" ? [x] : x.cards || [])).filter((c) => c.waits);
 const turn = (cards) => ({ id: "t:1", kind: "turn", state: "done", steps: [], cards });
 const read = (n, items, more = {}) => ({ rev: `r${n[0]}.${n[1]}`, n, items, pending: [], ...more });
+
+test("a delayed poll or push cannot rewind text, but a real correction can shorten it", () => {
+  const tid = 91, said = (wordRev, text) => ({ id: "s:1", k: "said", wordRev, text });
+  const poll = (n, step) => land(tid, read([n, n], [{ ...turn([]), state: "working", steps: [step] }]));
+  const push = (step) => ({ tid, turn: "t:1", step });
+  const words = () => chatOf(tid).items[0].steps.map((s) => s.text);
+  poll(1, said(1, "One"));
+  stream(tid, [push(said(4, "One two three four")), push(said(3, "One two three"))]);
+  poll(2, said(2, "One two"));
+  poll(3, said(3, "One two three"));
+  assert.deepEqual(words(), ["One two three four"]);
+  poll(4, said(5, "Done"));
+  stream(tid, [push(said(4, "One two three four"))]);
+  assert.deepEqual(words(), ["Done"]);
+  forget(tid);
+});
 
 test("answers fed out of order draw the highest in the server's order", () => {
   const a = read([3, 100], [mail]), b = read([4, 101], [mail, turn([card()])]), c = read([4, 102], [mail, turn([card()]), { id: "l:2", kind: "line", text: "Thanks." }]);

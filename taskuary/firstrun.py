@@ -354,7 +354,8 @@ def _ask(c: dict, conf: dict, model: str) -> tuple:
     import requests
     from . import llm
     try:
-        with llm.hearing() as box, llm.waiting_at_most(PROBE_WAIT):
+        from . import aiusage
+        with aiusage.asking('setup.probe'), llm.hearing() as box, llm.waiting_at_most(PROBE_WAIT):
             llm.make_llm(c['Type'], {**conf, TIER_BOX.get(c['Type'], 'model'): model}, c.get('Secret') or '')('Reply with: ok', 'ok?', max_tokens=16)
         # ...ANOTHER MODEL ANSWERING FAILS ONLY A MODEL HE NAMED (a new organisation's HIPAA AI code was refused at first run because its
         # gateway's own model was not on its plan and the gateway answered with another): with none named, the gateway answering IS the card working
@@ -656,7 +657,8 @@ def _choose_key(store, c, typ: str, secret: str, config: dict = None) -> dict:
     why = _prove(store)
     if why:
         _restore(store, was); _models(store, c['ConnectorId'], kept)
-        return {'ok': False, 'why': f"The key works, but {why.split(' - ')[0]}. Pick another AI, or another model for it under Settings.", 'detail': why}
+        return {'ok': False, 'why': f"The key works, but {why.split(' - ')[0]}. Pick another AI, or another model for it under Settings.", 'detail': why,
+                **({'proof_pending': True} if why.startswith('it took too long -') else {})}
     # the jobs said, not the model names behind them - Settings has those for whoever wants them
     if typ == 'hipaa_ai': return {'ok': True, 'why': "Your access code works - it sorts what comes in, answers you in the chat and works your tasks."}
     name = c.get('Name') or typ.capitalize()

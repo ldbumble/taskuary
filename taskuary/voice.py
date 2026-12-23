@@ -218,14 +218,18 @@ def _gateway(cfg, key, data, mime, terms=()):
     t1, ask = time.time(), HEAR + (f" Words that may come up: {', '.join(terms)}." if terms else '')
     body = {'model': model, 'temperature': 0, 'reasoning_effort': 'low', 'messages': [{'role': 'user', 'content': [
         {'type': 'text', 'text': ask}, {'type': 'input_audio', 'input_audio': {'data': base64.b64encode(data).decode(), 'format': _FMT.get(ext, ext)}}]}]}
-    post = lambda: requests.post(f'{base}/chat/completions', headers={'Authorization': f'Bearer {key}'}, json=body, timeout=(CONNECT, 180))
-    r, twin = _hedged(post)
-    if r.status_code in (400, 422) and _EFFORT_REFUSED.search(r.text or ''): body.pop('reasoning_effort'); r, twin = _hedged(post)
+    from .aiusage import gateway_headers
+    headers = gateway_headers({'Authorization': f'Bearer {key}'}, 'voice')
+    def ask(payload):
+        return requests.post(f'{base}/chat/completions', headers=headers(), json=payload, timeout=(CONNECT, 180))
+    r = ask(body)
+    if r.status_code in (400, 422) and _EFFORT_REFUSED.search(r.text or ''):
+        r = ask({k: v for k, v in body.items() if k != 'reasoning_effort'})
     h = getattr(r, 'headers', None) or {}
     try: gw = f", gateway {float(h.get('x-litellm-response-duration-ms')) / 1000:.1f}s"     # LiteLLM's own time: the rest is the road there
     except (TypeError, ValueError): gw = ''
     logger.info(f"voice: HIPAA AI {model} {r.status_code} in {time.time() - t1:.1f}s (model pick {t1 - t0:.1f}s{gw}, retries "
-                f"{h.get('x-litellm-attempted-retries', '?')}, fallbacks {h.get('x-litellm-attempted-fallbacks', '?')}{', twin sent' if twin else ''})")
+                f"{h.get('x-litellm-attempted-retries', '?')}, fallbacks {h.get('x-litellm-attempted-fallbacks', '?')})")
     if r.status_code >= 300: _fail(r, LABELS['hipaa_ai'])
     msg = ((r.json().get('choices') or [{}])[0].get('message') or {}).get('content') or ''
     if isinstance(msg, list): msg = ' '.join(p.get('text', '') for p in msg if isinstance(p, dict))

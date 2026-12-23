@@ -283,6 +283,15 @@ class GatewayAddressTests(unittest.TestCase):
     def test_the_build_ships_no_address(self):
         self.assertEqual(llm.HIPAA_AI_URL, '')
 
+    def test_a_still_running_test_email_is_flagged_for_the_eval_runner(self):
+        from taskuary import firstrun
+        with mock.patch('taskuary.channels.test_connector', return_value={'ok': True}), \
+             mock.patch.object(firstrun, 'models_by_job'), mock.patch.object(firstrun, 'PROVE_SECONDS', 0), \
+             mock.patch.object(firstrun.threading, 'Thread') as thread:
+            thread.return_value.is_alive.return_value = True
+            out = self.choose('https://ai.northwind.example')
+        assert not out['ok'] and out['proof_pending']
+
     def test_an_address_is_taken_as_pasted_and_saved_ending_v1(self):
         for raw in ('https://ai.northwind.example', 'https://ai.northwind.example/', 'https://ai.northwind.example/v1/',
                     'ai.northwind.example', ' https://ai.northwind.example/v1/models '):

@@ -1303,3 +1303,14 @@ def test_history_decision_retains_identity_without_plaintext():
         for k, v in [('draft', 'draft'), ('final', 'edited'), ('delivery', 'envelope')]:
             assert identity[k] == hashlib.sha256(v.encode()).hexdigest()
     finally: cx.close()
+
+
+def test_setup_timeout_does_not_launch_a_second_paid_test_email(monkeypatch):
+    from evals import app
+    monkeypatch.setattr(app, 'gateway', lambda: {'key': 'example', 'url': 'https://ai.example'})
+    def post(*args, **kw):
+        return {'ok': False, 'why': 'The key works, but it took too long.', 'proof_pending': True}
+    run = SimpleNamespace(road='hipaa', model='model', light='', connects=[], post=post, get=lambda _: {})
+    with pytest.raises(RuntimeError, match='took too long'):
+        app.App.ai(run)
+    assert len(run.connects) == 1 and run.connects[0]['proof_pending']

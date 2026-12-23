@@ -262,7 +262,9 @@ class AnAICardThatCanDrawTests(unittest.TestCase):
             out = images.generate(s, 'a duck on a pond')
         url, kw = post.call_args.args[0], post.call_args.kwargs
         self.assertEqual(url, f'{self.BASE}/images/generations')
-        self.assertEqual((kw['headers'], kw['json']['model']), ({'Authorization': 'Bearer code-1'}, 'pictures'))
+        self.assertEqual((kw['headers']['Authorization'], kw['json']['model']), ('Bearer code-1', 'pictures'))
+        self.assertEqual(kw['headers']['User-Agent'], 'Taskuary/1 (image; primary)')
+        self.assertIn('tq.feature.image', kw['headers']['x-litellm-tags'])
         self.assertEqual((out['data'], out['label']), (PNG, f"{c['Name']} · pictures"))
 
     def test_a_card_that_lists_only_chat_models_draws_nothing(self):

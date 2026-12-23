@@ -35,6 +35,23 @@ def test_an_answer_cut_short_by_thinking_is_asked_again_with_room_and_the_route_
     assert asked[-1] == L.ROOM                                   # seen thinking once: asked with room from then on, one request
 
 
+def test_gateway_reasoning_room_is_per_feature(monkeypatch):
+    from taskuary import aiusage
+    monkeypatch.setattr(L, '_THINKS', set())
+    f = L.make_llm('hipaa_ai', {'base_url': 'https://gateway.example/v1', 'model': 'hipaa-ai'}, 'code')
+    asked = []
+    with brain([answer('', 'length', 512, 512), answer('ALERT: yes'), answer('ok'), answer('ok'), answer('ok')], asked):
+        with aiusage.asking('reports.judge'):
+            f('sys', 'alert?', max_tokens=60)
+        with aiusage.asking('memory.learn'):
+            f('sys', 'correction', max_tokens=300)
+        with aiusage.asking('advisor.think'):
+            f('sys', 'today', max_tokens=900)
+        with aiusage.asking('reports.judge'):
+            f('sys', 'another report', max_tokens=60)
+    assert asked == [512, L.ROOM, 300, 4000, L.ROOM]
+
+
 def test_a_plain_length_cut_is_the_cap_asked_for_and_an_empty_stop_is_asked_once_more():
     L._THINKS.clear(); asked = []
     f = L.make_llm('hipaa_ai', {'base_url': 'https://gateway.example/v1'}, 'code')
@@ -141,6 +158,24 @@ def test_a_card_that_never_answers_is_waited_on_for_the_turns_time_and_no_longer
     assert out['chips'][0] == {'label': concierge.buttons.label('try_again'), 'ask': ASK}
     assert len(reads(agenda)) == 1 and len(heard) == 2, 'no second read, no third ask'
     assert [m['text'] for m in concierge.history(s, concierge.general.dock_task(s)[0]['TaskId'])[-2:]] == [ASK, out['say']], 'his line and the one line of why are the chat'
+
+
+@pytest.mark.parametrize('stop', ['cancel', 'deadline'])
+def test_no_more_posts_when_a_cut_answer_arrives_after_stop(monkeypatch, stop):
+    import threading
+    monkeypatch.setattr(L, '_THINKS', set())
+    cancel, posts = threading.Event(), []
+    card = L.make_llm('hipaa_ai', {'base_url': 'https://gateway.example/v1', 'model': 'hipaa-ai'}, 'code')
+    turn = concierge._Timed(card, cancel)
+    def post(*args, **kw):
+        posts.append(kw['headers']['x-litellm-tags'])
+        if stop == 'cancel': cancel.set()
+        else: turn.until = 0
+        return answer('', 'length', 380, 380)
+    monkeypatch.setattr(L.requests, 'post', post)
+    with pytest.raises(concierge.Stopped if stop == 'cancel' else concierge.TurnOut):
+        turn('sys', 'ask', max_tokens=380)
+    assert len(posts) == 1
 
 
 def test_his_stop_ends_a_turn_whose_card_is_still_out():

@@ -214,6 +214,11 @@ class App:
                 t0 = time.time()
                 r = self.post('/api/setup/first-run/key', {'type': t, 'key': g['key'], 'config': {'base_url': g['url'], **({'model': m, 'strong_model': m} if m else {}), **({'light_model': self.light} if self.light and self.light != m else {})}}, timeout=900)
                 self.connects.append({'secs': round(time.time() - t0, 1), 'ok': bool(r.get('ok')), 'why': '' if r.get('ok') else str(r.get('why') or r)[:300]})
+                # The server's proof timer can expire while its paid test is still running.
+                # A second setup POST would submit the identical test email again.
+                if r.get('proof_pending'):
+                    self.connects[-1]['proof_pending'] = True
+                    break
                 if r.get('ok'): break
             cid = next((c['ConnectorId'] for c in (self.get('/api/connectors') or {}).get('data', []) if c.get('Type') == t and c.get('Active')), None)
             self.pick = f'connector:{cid}' if cid else ''

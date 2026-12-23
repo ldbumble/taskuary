@@ -281,8 +281,9 @@ def _apart(r, scope, key, people=()) -> bool:
 
 
 def _anothers(r, scope, key) -> bool:
-    "Whether a line is another sender's own than the one this is about - never so for a general lesson, which is about no one sender."
-    return scope == 'sender' and bool(_sender(r['Scope'], r['ScopeKey'], r['people'])) and _apart(r, scope, key)
+    """Whether a line is another sender's own than the one this is about. Only a line kept for a sender is: whom a general one names may be who
+    handles the work ("you leave invoices to Omar"), and that bears on every sender's mail."""
+    return scope == r['Scope'] == 'sender' and _apart(r, scope, key)
 
 
 def rejected(store, scope: str = 'global', key: str = '') -> list:
@@ -306,14 +307,16 @@ def infer(store, text: str, subject: str, ev=(), people=(), scope: str = 'global
     # Read live candidates first. A Wrong between reads must still veto a fresh copy.
     have = rows(store, INFERRED)
     about = {str(p).strip().lower() for p in people or ()} | names(t)
-    have = [r for r in have if not _apart(r, scope, key, about)]
+    ppl = about | ({_sender(scope, key)} if scope == 'sender' and key else set())
     for r in rejected(store, scope, key):
         person = _sender(r['Scope'], r['ScopeKey'], r['people'])
-        if person and scope != 'sender' and about and person not in about: continue
+        if person and ppl and person not in ppl: continue
         if subject_of(r['Subject']) == sk or _same(r['Text'], t): return {}
     if any(r['Kind'] == SAID and subject_of(r['Subject']) == sk for r in rows(store, SAID)): return {}
-    ppl = about | ({_sender(scope, key)} if scope == 'sender' and key else set())
-    hit = next((r for r in have if subject_of(r['Subject']) == sk), None) or next((r for r in have if _same(r['Text'], t)
+    # ...the line on this subject about the same one; naming nobody, the only general line there is on it is meant, whomever that names
+    on = [r for r in have if subject_of(r['Subject']) == sk]
+    have = [r for r in have if not _apart(r, scope, key, about)]
+    hit = next((r for r in on if r in have), on[0] if len(on) == 1 and not ppl and on[0]['Scope'] == 'global' else None) or next((r for r in have if _same(r['Text'], t)
                and not (pressed(r) or source.startswith('verdict:')) and (r['Scope'], r['ScopeKey'] or '') == (scope or 'global', key or '')), None)
     if hit:
         more = distinct(store, ev, [*hit['ev'], *hit['against']])

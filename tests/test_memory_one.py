@@ -312,8 +312,21 @@ def test_reflection_alone_keeps_each_persons_evidence_and_rejections_separate():
     assert memory.get(s, ray['key'])['N'] == 2 and memory.get(s, gail['key'])['N'] == 3
     memory.mark(s, ray['key'], 'wrong')
     assert not reflect(RAY, 10) and reflect(GAIL, 13)['N'] == 6
-    assert not learning._rejected(s, 'sender', GAIL)
-    assert RAY in learning._rejected(s, 'sender', RAY)
+    assert all(RAY in learning._rejected(s, 'sender', who) for who in (RAY, GAIL)), 'whoever writes the next line sees whom it was about'
+
+
+def test_a_general_line_naming_who_handles_the_work_bears_on_every_senders_mail():
+    omar, line = 'omar@northwind.example', 'You leave vendor invoices to Omar'
+    def kept(): s = _store(); return s, memory.infer(s, line, 'invoices', ['msg1', 'msg2', 'msg3'], people=[omar], source='reflect')['key']
+    s, k = kept(); seen = []
+    learning.teach(s, 'made_task', 'msg4', 'From: Gail', 'sender', GAIL, llm=teacher('', against='invoices', seen=seen))
+    assert line in seen[0] and memory.get(s, k)['N'] == 2, "a press on Gail's mail is shown it, and goes against it"
+    s, k = kept(); memory.infer(s, line, 'invoices', ['msg5'], source='learn')
+    assert [(r['key'], r['N']) for r in memory.rows(s)] == [(k, 4)], 'a correction that names nobody is that line again, never a second'
+    memory.mark(s, k, 'wrong'); assert line in learning._rejected(s, 'sender', GAIL)
+    s = _store(); said = f'You leave vendor invoices to {omar}'
+    memory.mark(s, memory.infer(s, said, 'invoices', ['msg1'], source='reflect')['key'], 'wrong')
+    assert not memory.infer(s, said, 'invoices', ['msg6'], scope='sender', key=GAIL, source='verdict:not_ours'), 'nor does it come back from her mail'
 
 
 def test_a_rejected_line_comes_back_by_no_full_stop_and_every_learner_is_shown_it():

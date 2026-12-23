@@ -90,7 +90,6 @@ def _existing(store, scope: str, key: str) -> list:
     out, n = [], 0
     for r in reversed(memory.rows(store)):
         if r.get('Scope', 'global') != 'global' and (r['Scope'], str(r.get('ScopeKey') or '').lower()) != (scope, str(key or '').lower()): continue
-        if r['Kind'] == memory.INFERRED and memory._anothers(r, scope, key): continue
         l = f"[{r['Subject']}] {_lesson_line(r)}"
         if n + len(l) > TEACH_FIT: break
         out.append(l); n += len(l) + 1

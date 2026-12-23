@@ -2,6 +2,21 @@
 
 What each release changed, newest first. Ask the Assistant "what changed in the last update?" and it reads this page.
 
+## 0.5.0.71 - 2026-12-23
+
+- Forget and Wrong take down only the memory they are pressed on (#293)
+- Protect Wrong from a later click on a stale memory page (#294)
+- The sync row stays put and says its state in a few words, a lost Start reply never asks for a second send, and Stop is recorded only once it stopped
+- A bulk row warns of a guessed address in Cc and Bcc too, and only for that exact address; the sync row's unsorted label fits a narrow rail
+- The sync row never mentions mail that only waits for its next retry
+- Sorting trouble is said by the notifications only, in one short line, and the latency plan is ready to build
+- Two senders on one subject are two memories, and every learner is shown what was marked Wrong (#295)
+- A task opens without reading its files, and a move says where its time went
+- Correcting To keeps the warning on a guessed Bcc address
+- A short table shows its last row
+- An agent can ask for memories to be taken out, on one card (#296)
+- An empty sync no longer repeats the last one's count, and an FYI keeps the update after its subject
+
 ## 0.5.0.70 - 2026-12-23
 
 - A title on a Teams list cannot set its numbers

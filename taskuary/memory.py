@@ -125,7 +125,8 @@ def _add(store, kind, text, subject, people=(), scope='global', key='', ev=(), c
 
 
 def _down(store, rid, status, by=None):
-    store._exec('UPDATE memory_line SET Status=?, ReplacedBy=?, UpdatedAt=? WHERE Id=?', (status, by, _now(), int(rid)))
+    "A line in the memory taken out of it. One already out keeps what took it: his Wrong is never written over."
+    store._exec("UPDATE memory_line SET Status=?, ReplacedBy=?, UpdatedAt=? WHERE Id=? AND Status='live'", (status, by, _now(), int(rid)))
 
 
 # ── what he said ─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────

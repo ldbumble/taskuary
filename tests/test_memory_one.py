@@ -215,6 +215,20 @@ def test_a_press_for_mail_like_this_from_now_on_is_his_confirmation_and_a_wrong_
     except ValueError as e: assert 'yours' in str(e), 'his own line is not something learned wrong'
 
 
+def test_a_wrong_pressed_while_the_app_was_taking_the_line_down_itself_stands():
+    """What reads the lines, then takes one down (the caps, an act against it, a newer word, an Undo), can meet his Wrong in between."""
+    for road in ('trim', 'weaken', 'remember', 'withdraw'):
+        s = _store(); line = memory.infer(s, 'You check figures live', 'checks', ['task7'])
+        down = memory._down
+        def his_wrong_first(st, rid, status, by=None):
+            memory._down = down; memory.mark(st, line['key'], 'wrong'); return down(st, rid, status, by)
+        with mock.patch.object(memory, '_down', his_wrong_first), mock.patch.object(memory, 'LEARNING', 0 if road == 'trim' else memory.LEARNING):
+            {'trim': lambda: memory._trim(s), 'weaken': lambda: memory.weaken(s, 'checks', 'task9'), 'withdraw': lambda: memory.withdraw(s, 'task7'),
+             'remember': lambda: memory.remember(s, 'I check figures on Fridays', 'checks')}[road]()
+            assert memory._down is down, f'{road}: took the line down'
+        assert memory.get(s, line['key'])['Status'] == 'wrong', f'{road}: his Wrong stands'
+
+
 def test_his_sign_off_has_one_home_and_every_card_carries_it():
     """The walk, 2026-11-21: "I sign every email 'Best, Alex'" was kept as a memory line, and the signer put "Alex Doyle" under every card -
     and a "Sign off:" line in STYLE.md was a second home read under the setting. What he says of it is the saved signature, the one the

@@ -278,10 +278,11 @@ def infer(store, text: str, subject: str, ev=(), people=(), scope: str = 'global
     t = ' '.join(str(text or '').split()).lstrip('-* ').strip()
     sk, ev = subject_of(subject), distinct(store, [e for e in (str(e).strip() for e in ev or ()) if e])
     if not t or not sk or len(t.split()) > MAX_WORDS: return {}
+    # Read live candidates first. A Wrong between reads must still veto a fresh copy.
+    have = rows(store, INFERRED)
     if store._one("SELECT 1 x FROM memory_line WHERE Kind=? AND Status='wrong' AND (Subject=? OR lower(Text)=?)", (INFERRED, sk, t.lower())): return {}
     if any(r['Kind'] == SAID and subject_of(r['Subject']) == sk for r in rows(store, SAID)): return {}
     ppl = set(people or ()) | names(t) | ({key.lower()} if scope == 'sender' and key else set())
-    have = rows(store, INFERRED)
     hit = next((r for r in have if subject_of(r['Subject']) == sk), None) or next((r for r in have if _same(r['Text'], t)
                and not (pressed(r) or source.startswith('verdict:')) and (r['Scope'], r['ScopeKey'] or '') == (scope or 'global', key or '')), None)
     if hit:
@@ -289,7 +290,7 @@ def infer(store, text: str, subject: str, ev=(), people=(), scope: str = 'global
         if not more and (hit['Confirmed'] or not confirmed): return hit
         allev, used = hit['ev'] + more, hit['Confirmed'] or confirmed or hit['N'] + len(more) >= AUTO_AT
         better = not hit['Confirmed'] or (hit['Confirmed'] != OWNER_KEPT and source == 'reflect' and len(more) >= REWORD_AT)
-        store._exec('UPDATE memory_line SET Text=?, Ev=?, N=N+?, Confirmed=?, People=?, UpdatedAt=? WHERE Id=?',
+        store._exec("UPDATE memory_line SET Text=?, Ev=?, N=N+?, Confirmed=?, People=?, UpdatedAt=? WHERE Id=? AND Status='live'",
                     (t if better else hit['Text'], ','.join(allev), len(more), int(used),
                      ','.join(sorted(set(hit['people']) | ppl)), _now(), hit['Id']))
         return _settled(store, hit['Id'])
@@ -372,9 +373,9 @@ def withdraw(store, ev: str) -> int:
         if ev not in r['against'] or r['Status'] not in (LIVE, 'dropped'): continue
         if r['Status'] != LIVE and (r['N'] or subject_of(r['Subject']) in live): continue      # ...fell to the caps, or learned afresh since
         was = int(r['against'].pop(ev))
-        store._exec('UPDATE memory_line SET N=N+1, Confirmed=?, Against=?, Status=?, UpdatedAt=? WHERE Id=?',
+        store._exec('UPDATE memory_line SET N=N+1, Confirmed=?, Against=?, Status=?, UpdatedAt=? WHERE Id=? AND Status=?',
                     (max(was, int(r['N'] + 1 >= AUTO_AT)) if not r['against'] or r['N'] + 1 >= AUTO_AT else r['Confirmed'],
-                     ','.join(f'{e}:{w}' for e, w in r['against'].items()), LIVE, _now(), r['Id']))
+                     ','.join(f'{e}:{w}' for e, w in r['against'].items()), LIVE, _now(), r['Id'], r['Status']))
         n += 1
     if n: render(store)
     return n
@@ -928,8 +929,8 @@ def his_presses(store) -> int:
             ev = list(dict.fromkeys(ev))
             cnt = max(keep['N'], len(ev))
             if keep['Status'] == LIVE and cnt == keep['N'] and len(up) == 1: continue
-            store._exec('UPDATE memory_line SET Ev=?, N=?, Confirmed=?, Status=?, UpdatedAt=? WHERE Id=?',
-                        (','.join(ev), cnt, int(keep['Confirmed'] or cnt >= AUTO_AT), LIVE, _now(), keep['Id']))
+            store._exec('UPDATE memory_line SET Ev=?, N=?, Confirmed=?, Status=?, UpdatedAt=? WHERE Id=? AND Status=?',
+                        (','.join(ev), cnt, int(keep['Confirmed'] or cnt >= AUTO_AT), LIVE, _now(), keep['Id'], keep['Status']))
             for r in up:
                 if r['Id'] != keep['Id'] and r['Status'] == LIVE: _down(store, r['Id'], 'replaced', keep['Id'])
             n += 1

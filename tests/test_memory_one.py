@@ -229,6 +229,36 @@ def test_a_wrong_pressed_while_the_app_was_taking_the_line_down_itself_stands():
         assert memory.get(s, line['key'])['Status'] == 'wrong', f'{road}: his Wrong stands'
 
 
+def test_wrong_stands_when_undo_or_press_repair_was_about_to_restore_a_line():
+    for road in ('undo', 'repair'):
+        s = _store()
+        line = memory.infer(s, 'You check figures live', 'checks', ['msg1', 'msg2'], source='verdict:made_task')
+        memory.weaken(s, 'checks', 'msg3', press=True)
+        write = s._exec
+        def race(sql, args=()):
+            if sql.startswith('UPDATE memory_line SET') and 'Status=?' in sql and memory.LIVE in args:
+                memory.mark(s, line['key'], 'wrong')
+            return write(sql, args)
+        with mock.patch.object(s, '_exec', race):
+            if road == 'undo': memory.withdraw(s, 'msg3')
+            else: memory.his_presses(s)
+        assert memory.get(s, line['key'])['Status'] == 'wrong', road
+
+
+def test_wrong_while_learning_cannot_create_a_second_copy():
+    s = _store()
+    line = memory.infer(s, 'You check figures live', 'checks', ['msg1'])
+    read = memory.rows
+    def race(store, kind=None, live=True):
+        if kind == memory.INFERRED and live:
+            memory.rows = read
+            memory.mark(s, line['key'], 'wrong')
+        return read(store, kind, live)
+    with mock.patch.object(memory, 'rows', race):
+        assert not memory.infer(s, line['Text'], 'checks', ['msg2', 'msg3', 'msg4'])
+    assert not memory.rows(s, memory.INFERRED)
+
+
 def test_his_sign_off_has_one_home_and_every_card_carries_it():
     """The walk, 2026-11-21: "I sign every email 'Best, Alex'" was kept as a memory line, and the signer put "Alex Doyle" under every card -
     and a "Sign off:" line in STYLE.md was a second home read under the setting. What he says of it is the saved signature, the one the

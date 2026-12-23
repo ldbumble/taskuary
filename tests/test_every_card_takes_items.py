@@ -74,7 +74,7 @@ def _ran(bad=None):
 
 def run_again(s, key):
     "His second press, once the first has finished: a press while it still runs only answers how it stands (bulkcard.run)."
-    until(lambda: bulkcard.state(s, key)['state'] not in ('running', 'cancelling'), 5)
+    assert until(lambda: bulkcard.state(s, key)['state'] not in ('running', 'cancelling'), 5), 'first press still running'
     return run(key)
 
 

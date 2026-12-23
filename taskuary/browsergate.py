@@ -289,6 +289,33 @@ def shared_signin(url) -> bool:
     "Is `url` on a sign-in site a read card shares with other services (its `via`), with no address of its own to say which it signs in to?"
     from . import connectorcatalog as cat
     return '?' not in str(url or '') and any(_on(url, (c.get('reads') or {}).get('via') or ()) for c in cat.cards())
+def connected_tools(store, tid, url) -> str:
+    """Suggest tools in this task's profile. A name match never grants access or selects a credential."""
+    from . import connectorcatalog as cat, docsync, signin
+    value = str(url or '').strip().lower()
+    if not value: return ''
+    host = _site(value if '://' in value else 'https://' + value)
+    domain = signin.registrable(host).split('.')[0] if host and '.' in host else ''
+    matches = []
+    for c, tools in docsync.tool_cards(store, tid):
+        if cat.signed_out(c): continue
+        spec = cat.by_type(c['Type']) or {}
+        # A custom instance can have a domain unrelated to the product name.
+        place = docsync.place(c['Type'], docsync._cfg(c))
+        hosts = set(spec.get('hosts') or ())
+        for key in ('host', 'server', 'url', 'base_url', 'instance_url', 'domain'):
+            if address := place.get(key):
+                if h := _site(address if '://' in address else 'https://' + address): hosts.add(h)
+        names = {str(n).lower() for n in (c['Type'], spec.get('title'), *spec.get('aliases', ())) if n}
+        if not (value in names or _on(value, hosts) or
+                (len(domain) >= 3 and any(domain == re.sub('[^a-z0-9]', '', n) for n in names))):
+            continue
+        matches.append(f"{spec.get('title') or c['Type']} (connector_id {c['ConnectorId']}): {', '.join(tools)}")
+    if not matches: return ''
+    return ('Use the available connection first: ' + '; '.join(matches) +
+            '. Check find_tools and use the saved connection for supported steps. Only if the browser is required, '
+            'call hand_over with browser_reason (--browser-reason on the CLI) explaining which step the connection cannot perform.')
+
 def read_card(store, tid, url) -> str:
     """'' unless `url` is a site of a service whose card Taskuary reads itself, connected for task `tid` - then that fact, its read tool named.
     Connected is what Connections says (connectorcatalog.connected), of the cards the agent on `tid` may use (workstreams.may_use) - any service."""
@@ -544,6 +571,22 @@ DRIVER = '[agent-browser]'
 # file box only, and most composers hide theirs behind a button - "Node is not a file input element". The button is pressed with the browser's
 # file picker intercepted (DevTools Page.setInterceptFileChooserDialog), and the files go to the box the picker was opened for - any site
 PICKER_WAIT = 10
+def run_act(sid, args, wait, tag, cwd=None):
+    """Direct and approved uploads use the same picker. Never click after a timeout or an unrelated failure."""
+    opts = {'cwd': cwd} if cwd else {}
+    rc, said = _run(sid, args, wait, tag, **opts)
+    if (args[:1] != ['upload'] or len(args) < 3 or rc <= 0 or rc == 124
+            or not re.search(r'not (?:an? )?file input|not (?:an? )?input element|not (?:an? )?input\[type=file\]', str(said), re.I)):
+        return rc, said
+    paths = [Path(f).expanduser() for f in args[2:]]
+    paths = [(Path(cwd) / f if cwd and not f.is_absolute() else f).resolve() for f in paths]
+    if any(not f.is_file() for f in paths): return 1, 'An upload file is missing. Check its path before trying again.'
+    return picked(sid, args[1], [str(f) for f in paths])
+
+
+UPLOAD_CHECK = ('File selection alone does not confirm an upload. Check the page for errors, any remaining Save or Upload '
+                'step, and confirmation from the site before reporting success.')
+
 def picked(sid: str, ref: str, files: list) -> tuple:
     "(exit code, what it said) of setting `files` through the file picker control `ref` opens."
     from . import signin
@@ -558,7 +601,11 @@ def picked(sid: str, ref: str, files: list) -> tuple:
             ev = next((e for e in c.drain() if e.get('method') == 'Page.fileChooserOpened'), None) or time.sleep(0.2)
         if not ev: return 1, f'{ref} opened no file picker within {PICKER_WAIT} seconds - it is not the control that takes a file'
         paths = [str(Path(f).expanduser().resolve()) for f in files]
-        c.call('DOM.setFileInputFiles', {'files': paths, 'backendNodeId': (ev.get('params') or {}).get('backendNodeId')})
+        params = ev.get('params') or {}
+        if params.get('mode') == 'selectSingle' and len(paths) > 1:
+            return 1, 'This file picker accepts one file at a time. Upload each file separately.'
+        if not params.get('backendNodeId'): return 1, 'The picker did not identify a file input. No file was selected.'
+        c.call('DOM.setFileInputFiles', {'files': paths, 'backendNodeId': params['backendNodeId']})
         return 0, f"Set {', '.join(Path(p).name for p in paths)} through the file picker {ref} opens"
     except Exception as e: return 1, f'the file picker {ref} opens did not take the files ({_said(e)})'
     finally:
@@ -1672,7 +1719,7 @@ def _perform(store, tid: int, p: dict, run=None) -> dict:
     # Commit before crossing the browser boundary. A restarted process must not spend this press twice.
     if (rid := p.get('review')) and not store.begin_browser_press(rid, tid): raise Unconfirmed()
     try:
-        rc, said = run(sid, args) if run else _run(sid, args, 60, 'act', **({'cwd': p['cwd']} if p.get('cwd') else {}))
+        rc, said = run(sid, args) if run else run_act(sid, args, 60, 'act', cwd=p.get('cwd'))
     except ConnectionRefusedError:
         raise
     except (TimeoutError, ConnectionError, subprocess.TimeoutExpired, DriverTimeout) as exc:
@@ -1698,6 +1745,7 @@ def _perform(store, tid: int, p: dict, run=None) -> dict:
     # press left can be one no address brings back - the answer to a form sent
     seen = _page_after(sid)
     told = (f"The owner approved it and Taskuary ran `{p.get('command')}` in your browser. It said: {said[-300:] or 'done'}. "
+            + (UPLOAD_CHECK + ' ' if args[0] == 'upload' else '')
             + (f"The page now:\n{seen}" if seen else f"The page is now {now or 'unknown'}"))
     _tell(store, tid, f'{told}.', wake=True)
     store.audit('task', tid, 'browser_act_done', 'owner', 'human', {'site': p.get('site'), 'what': p.get('what'), 'command': str(p.get('command') or '')[:300],

@@ -3177,6 +3177,8 @@
       "group": "Corporate systems",
       "planned": false,
       "desc": "Read GoHighLevel (GHL) pipelines, opportunities and contacts in reports and agent tasks. Try GET /opportunities/search?status=open or POST /contacts/search with a query. The card supplies the Location ID.",
+      "aliases": ["Go High Level", "HighLevel", "GHL", "LeadConnector"],
+      "hosts": ["gohighlevel.com", "leadconnectorhq.com"],
       "match": ["gohighlevel", "go high level", "highlevel", "ghl", "leadconnector"]
     },
     {

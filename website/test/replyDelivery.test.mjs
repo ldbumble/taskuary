@@ -1,9 +1,24 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 
-import { bareAddresses, deliveryCc, deliveryChannel, deliveryFiles, deliveryMeta, drawnEnvelope, deliveryTo, needsAddress, replyContext, sentTo } from "../src/replyDelivery.js";
+import { bareAddresses, deliveryCc, deliveryChannel, deliveryFiles, deliveryMeta, drawnEnvelope, deliveryTo, emailThread, needsAddress, replyContext, sentTo } from "../src/replyDelivery.js";
 
 const deliver = (obj) => ({ Deliver: JSON.stringify(obj) });
+
+test("email thread uses the answered message even when a newer one exists", () => {
+  const r = { MessageId: 8, AnswersMid: 4, FromName: "Alex", OriginalLink: "https://mail.example/4",
+    OriginalSentAt: "2026-12-23 14:11:00", Subject: "Reports", ...deliver({ kind: "reply", mode: "reply_all", subject: "Revised" }) };
+  assert.deepEqual(emailThread(r, { MessageId: 8, FromName: "Sam", SourceLink: "https://mail.example/8" }),
+    { label: "Reply all to Alex", subject: "Reports", sentAt: r.OriginalSentAt, href: r.OriginalLink });
+  assert.equal(emailThread({ ...r, ...deliver({ attachments: [{}] }) }, { MessageId: 4, SourceLink: "javascript:void(0)" }).href, "");
+  assert.equal(emailThread({ ...r, ...deliver({ kind: "reply", mode: "reply_to" }) }).label, "Reply to Alex");
+});
+
+test("new and moved mail never advertise a thread, even with Re: and a source message", () => {
+  const r = { MessageId: 4, SourceName: "a@example.org", OriginalLink: "https://mail.example/4" };
+  assert.deepEqual(emailThread({ ...r, ...deliver({ channel: "email", subject: "Re: Report" }) }), { label: "New email" });
+  assert.match(emailThread({ ...r, From: "b@example.org", ...deliver({ kind: "reply" }) }).label, /^New email/);
+});
 
 // red team round 6: the press named only the To it drew - a copy, a subject, a mailbox or a file changed since went under the words he read
 test("a press carries the whole envelope its card drew, each file by its content", () => {

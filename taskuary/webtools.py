@@ -32,8 +32,7 @@ def _act(store, tid, sid, args: list) -> str:
     from . import browsergate as bg, gate
     if (held := gate.judge(store, tid, sid, shlex.join([bg.EXE, *args]))): return held
     cmd = shlex.join([bg.EXE, *args])
-    rc, said = bg._run(sid, args, WAIT, 'api')
-    if rc != 0 and args[0] == 'upload' and len(args) > 2: rc, said = bg.picked(sid, args[1], args[2:])     # ...a control that opens the file picker
+    rc, said = bg.run_act(sid, args, WAIT, 'api')
     # ...what it did, in his words, and what the site did - the one road a CLI's command takes after it ran (browsergate.after)
     if rc != 0: raise ValueError('\n'.join(x for x in (said.strip()[-400:] or f'agent-browser {args[0]} failed', bg.did(sid, cmd, rc=rc)) if x))
     out = '\n'.join(x for x in (said.strip() or 'Done.', bg.after(store, tid, sid, cmd)) if x)
@@ -154,6 +153,7 @@ def _acted(store, tid: int, sid: str, act: str, a: dict) -> str:
         finally: bg.WAITS.discard(held)
         if why: return answer(not_done=_not_done(why)[0], next=_not_done(why)[1])
         now = page()
+        if act == 'upload': return answer(done=f'File selected. {bg.UPLOAD_CHECK} The page now:\n{now}')
         return answer(done=f'{bg.did_of(out) or "Done"}. The page now:\n{now}', **(_unsent(now, _sends(sid)) if act == 'select' else {}))
     raise ValueError(f"act {act!r} is not one of open, read, fill, select, click, press, upload, signup, screenshot - nothing was done")
 
@@ -290,7 +290,21 @@ def _browser(store, tid: int, sid: str, name: str, a: dict) -> str:
     if name == 'browser_fill': return _act(store, tid, sid, ['fill', ref(a.get('ref')), str(a.get('text') or '')])
     if name == 'browser_press': return _act(store, tid, sid, ['press', str(a.get('key') or '')])
     if name == 'browser_select': return _act(store, tid, sid, ['select', ref(a.get('ref')), str(a.get('option') or '')])
-    if name == 'browser_upload': return _act(store, tid, sid, ['upload', ref(a.get('ref')), *map(str, a.get('files') or [])])
+    if name == 'browser_upload':
+        from . import outputs
+        from .agenttools import mail_file
+        files = a.get('files') or []
+        if isinstance(files, str): files = [files]
+        if not files: raise ValueError('upload needs a file path or an attachment id from this task')
+        paths = []
+        for raw in files:
+            if m := re.fullmatch(r'attachment\s*#?(\d+)', str(raw).strip(), re.I):
+                path = mail_file(store, tid, m[1])[1]
+            else:
+                path = outputs.take(store, tid, raw)
+                if not path: raise ValueError(outputs.not_taken(store, tid, raw))
+            paths.append(str(path.resolve()))
+        return _act(store, tid, sid, ['upload', ref(a.get('ref')), *paths])
     if name == 'browser_signup':
         from . import signin
         return signin.signup(store, tid, sid)[1]

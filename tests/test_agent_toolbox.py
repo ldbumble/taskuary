@@ -2046,6 +2046,35 @@ def test_every_road_names_every_connection_and_tool_in_one_short_list_and_what_i
         assert f'Northwind books (corporate systems, connector_id {cid}): quickbooks, ' in fact and 'quickbooks_bill' in fact and 'LinkedIn' not in fact, (road, fact)
 
 
+def test_connection_aliases_load_only_the_matching_tool_and_stay_discoverable_elsewhere():
+    from taskuary.testing import Factory
+    s = MemoryStore()
+    for kind in ('gohighlevel', 'pipedrive'):
+        cid = s.get_connector_by_type(kind)['ConnectorId']
+        s.save_connector({'ConnectorId': cid, 'Active': 1, 'Roles': 'tool', 'Secret': 'fixture'}, 'test')
+    f = Factory(s)
+    plain = f.task('Write the agenda')
+    before = _roads(s, plain)
+    for road, ts in before.items():
+        assert set(ts) == WHOLE, road
+        roster = ts['find_tools']['inputSchema']['properties']['query']['description']
+        assert 'gohighlevel_read' in roster and 'pipedrive_read' in roster, road
+    with mock.patch.object(agenttools, 'browsing', return_value=True):
+        for road, ts in _roads(s, plain).items():
+            assert set(ts) == WHOLE | set(agenttools.BROWSING), road
+            assert _size(list(ts.values())) - _size(list(before[road].values())) <= 1750, road
+            assert 'browser_reason' in ts['hand_over']['inputSchema']['properties']
+    for title in ('Review GHL contacts', 'Check Go High Level contacts'):
+        for road, ts in _roads(s, f.task(title)).items():
+            assert set(ts) == WHOLE | {'gohighlevel_read'}, road
+            assert _size(list(ts.values())) - _size(list(before[road].values())) < 800, road
+    assert 'gohighlevel_read' in agenttools.find(s, plain, 'GHL')
+    for road, ts in _roads(s, plain).items():
+        assert set(ts) == WHOLE | {'gohighlevel_read'}, road
+    for road, ts in _roads(s, f.task('Planning highlights')).items():
+        assert set(ts) == WHOLE, road
+
+
 # ...WHAT RIDES ON EVERY CALL, MEASURED (2026-12-09): a task with ten connections listed every operation of each, typed - 71 tools, ~51,000
 # characters (~12.8k tokens) on every call. The core and one line a connection: under 10,500 characters (~2.6k tokens)
 LIST_CHARS = 10_500

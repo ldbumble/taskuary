@@ -6899,7 +6899,7 @@ def agent_withdraw_draft(body: AgentWithdrawBody, request: Request):
     if not store.get_task(body.task_id): raise HTTPException(404, 'no such task')
     return verdicts.withdraw(store, body.task_id, body.why, body.agent, body.which, keep=body.keep)
 
-class AgentHandOverBody(BaseModel): task_id: int; what: str; site: str = ''; account: str = ''
+class AgentHandOverBody(BaseModel): task_id: int; what: str; site: str = ''; account: str = ''; browser_reason: str = ''
 
 @app.post('/api/agent/hand-over')
 def agent_hand_over(body: AgentHandOverBody, request: Request):
@@ -6908,7 +6908,7 @@ def agent_hand_over(body: AgentHandOverBody, request: Request):
     from . import browserview
     _own_task_only(request, body.task_id, body)
     if not store.get_task(body.task_id): raise HTTPException(404, 'no such task')
-    return browserview.hand_over(store, body.task_id, body.what, body.site, account=body.account)
+    return browserview.hand_over(store, body.task_id, body.what, body.site, account=body.account, browser_reason=body.browser_reason)
 
 class AgentCheckBackBody(BaseModel): task_id: int; when: str; what: str; agent: str = 'agent'
 

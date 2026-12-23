@@ -502,14 +502,20 @@ def on_signin_page(sid: str, conn=None) -> bool:
     try: f = c.fields('') or {}
     finally:
         if conn is None: c.close()
-    return bool(f.get('top') and (f.get('password') or code_step(f)))      # ...or its code box: the second step of one is a sign-in page too
+    return login_step(f)
+
+
+def login_step(f: dict) -> bool:
+    """A username alone is ambiguous. Require explicit login semantics for a username-first page."""
+    return bool(f.get('top') and (f.get('password') or code_step(f) or
+                (f.get('usernameFirst') and f.get('named') and f.get('user') and not f.get('fresh'))))
 
 
 def shows_signin(sid: str, conn=None):
-    """Does the page show a box only a sign-in has - a password or a one-time code? None when it cannot be read. A box that merely reads as a
+    """Does the page show a password, a one-time code or an explicit username-first sign-in? None when it cannot be read. A box that merely reads as a
     user name is no sign-in (walk 11, 2026-11-23: a post's title box was, and the saved user name went into it and the post was sent)."""
     f = fields_of(sid, conn)
-    return None if f is None else bool(f.get('top') and (f.get('password') or code_step(f)))
+    return None if f is None else login_step(f)
 
 
 def set_aside(store, tid: int, sid: str) -> bool:
@@ -675,6 +681,8 @@ def needs(store, tid: int, sid: str, claimed: str = '', fill=None, watch=..., wh
     # ...ONLY A SIGN-IN THAT CAN GO IN (usable): a password a sign-up only sent is no sign-in, and the agent's own named step stands
     tried = (tid, site) if account is None else (tid, site, acct(account))          # ...another account of the site has not been tried
     row, last = usable(store, site, origin, account), _TRIED.get(tried, 0)
+    if not row and not kept(store, site, origin) and kept(store, site):
+        text += f'. The saved login is for a different address. Taskuary did not enter it on {origin}.'
     f = fields_of(sid) if row else {}                    # ...the page read once for every question asked of it here
     # ...A PAGE WITH NO SIGN-IN FORM ON IT - a code, a device check, a step of the agent's own naming - is his step at once, in the agent's words
     # (the walk, 2026-12-02: a code page handed over took the saved sign-in's road - "Taskuary is signing in with what it keeps" - and then read
@@ -1385,6 +1393,8 @@ FIELDS = r'''(want) => {
   const nav = performance.getEntriesByType('navigation')[0];
   return { origin: location.origin, href: location.href, status: nav ? nav.responseStatus || 0 : 0, top: window === window.top, password: !!pw, user: !!user,
            otp: !!otp, frames, others, digits, loose, fresh,
+           usernameFirst: !pw && ins.length === 1 && !!user && user.autocomplete.split(/\s+/).includes('username')
+             && /(?:^|\/)(?:log-?in|sign-?in)(?:\/|$)/i.test(location.pathname),
            named: !!user && (named(user) || /username|email/.test(user.autocomplete || '')),
            focused: !!el && deepActive() === el };
 }'''

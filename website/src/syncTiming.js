@@ -6,6 +6,13 @@ import { plural, span } from "./timeWords.js";
 // for no reason it should be fixed"). A running sync is still followed closely: one that died with the app is healed by its read.
 export const syncStatusDelay = ({ running = false } = {}) => (running ? 2000 : null);
 
+// A refused press remains visible until a later full fetch. The first status only establishes a baseline.
+export function afterFetch(previous, finishedAt) {
+  const at = finishedAt || 0;
+  if (previous.at === undefined) return { ...previous, at };
+  return at > previous.at ? { at, syncErr: "" } : previous;
+}
+
 // One face for the sync clock, so the Timeline's caption and the pipe's chip can never disagree
 // about when the mail was last read. `lastAt` is a real Date (built from the SERVER's clock, not
 // from parsing a UTC string as local time - that read "in 3h" on an east-coast box).

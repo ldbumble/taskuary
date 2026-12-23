@@ -19,7 +19,7 @@ let snap = { list: [], ref: "" }, sig = "";
 // on the first one no Back, like no Next on the last one. Combine Next/Back into one big pill called Nav"): Back is the walk's step up the
 // rail's line (AssistantView registers it, `BACK`, group "back"); Next is the cards' own, as before. `end`: the walk's own selection for
 // the item on the table names nothing below it - the last one - and the row draws no Next there (setup's and the floor's are not the walk's)
-export const BACK = "nav:back";
+export const BACK = "nav:back", WALK = "nav:walk";
 export const walkMove = (id) => /(^|:)next$/.test(String(id || "")) || id === BACK;   // a move along the walk: it moves the table, and acts on no item
 let end = false;
 export const navEnd = (on) => { if (!!on === end) return; end = !!on; draw(); };
@@ -294,11 +294,11 @@ export const pressInFlight = (list) => (list || []).some((v) => v.busy || /…$/
 // Walk starts the queue in the same rail slot where Next advances it.
 // Keep the registered ids and handlers, including the day card's queued start.
 export function railNavigation(verbs) {
-  const walk = v => v.id === "welcome:walk" || (v.id.startsWith("chat:") && v.id.endsWith(":walk"));
+  const walk = v => v.id === WALK || v.id === "welcome:walk" || (v.id.startsWith("chat:") && v.id.endsWith(":walk"));
   if (!verbs.list.some(walk)) return verbs;
   const list = verbs.list.filter(v => !walk(v));
   if (!list.some(v => v.group === "next")) {
-    const start = verbs.list.find(v => walk(v) && v.id !== "welcome:walk") || verbs.list.find(walk);
+    const start = verbs.list.find(v => walk(v) && v.id !== "welcome:walk" && v.id !== WALK) || verbs.list.find(v => v.id === "welcome:walk") || verbs.list.find(walk);
     list.push({ ...start, group: "next", startsWalk: true });
   }
   return { ...verbs, list };

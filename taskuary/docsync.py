@@ -322,7 +322,10 @@ def systems_of(store, tid, cards=None) -> list:
         except (ValueError, TypeError, AttributeError): bf = []
         read |= {card_of(x.get('type')) for x in bf if isinstance(x, dict)}
     # ...a name of three letters or more, whole: a one- or two-letter one is in any sentence
-    names = lambda c: {n for x in (c.get('Name'), (by_type(c['Type']) or {}).get('title')) if len(n := str(x or '').split(' (')[0].strip().lower()) > 2}
+    def names(c):
+        cat = by_type(c['Type']) or {}
+        return {n for x in (c.get('Name'), cat.get('title'), *cat.get('aliases', ()))
+                if len(n := str(x or '').split(' (')[0].strip().lower()) > 2}
     return [(c, k) for c, k in (tool_cards(store, tid) if cards is None else cards)
             if c['Type'] in read or any(re.search(rf'(?<!\w){re.escape(n)}(?!\w)', said) for n in names(c))]
 

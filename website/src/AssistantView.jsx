@@ -31,7 +31,6 @@ import ViewSidebarIcon from "@mui/icons-material/ViewSidebar";
 import api from "./api.js";
 import { DEMO_SAID, demoNo } from "./apiError.js";
 import { runOperation } from "./taskOps.js";
-import { SIDE_NAV } from "./sideNav.js";
 import { askReply, openOwnReply } from "./replyDraft.js";
 import { DEMO } from "./demoApi.js";
 import { lazyView } from "./lazyView.jsx";
@@ -40,7 +39,7 @@ import { burstsNow } from "./allDone.js";
 import { loadGeneral } from "./lazyGeneral.js";
 // the static demo's guided journey: nothing outside the demo build ever draws it, so nothing there fetches it
 const DemoJourney = DEMO ? lazyView(() => import("./DemoJourney.jsx")) : () => null;
-import { BACK, advisedIn, aimed, navEnd, onPressed, onPressing, press as pressRow, walkMove, leaveRow, rowNow, rowDrawable, rowReady, rowTable, useHosted, useRowHold, useRowVerbs, useVerbs } from "./actionRow.js";
+import { BACK, WALK, advisedIn, aimed, navEnd, onPressed, onPressing, press as pressRow, walkMove, leaveRow, rowNow, rowDrawable, rowReady, rowTable, useHosted, useRowHold, useRowVerbs, useVerbs } from "./actionRow.js";
 import { afterRead, aheadChat, aheadTask, feedTasks, forgetTasks, heldName, heldTask, keepOpen, lookAgain, prefetchTask, recRead, touchTask, warmTasks, watchReads, watchRecs } from "./taskDetail.js";
 import { readLists } from "./connectorLists.js";
 import { hint as btnHint, howFar, label as btn, liveVerb, verbOfRow } from "./buttons.js";
@@ -183,12 +182,6 @@ const picksOf = (providers) => (providers || []).map((p) => p.pick).join("|");
 // a press the server answered with a reason and no proposal fails as a refused request does: every catch that draws a row's or a card's
 // own line (errText, failOf, proposeFailed) reads its `detail`
 const refusedPress = (say) => Object.assign(new Error(say || "That did not go through."), { response: { data: { detail: say || "That did not go through." } } });
-// what an empty rail offers: the same doors as the welcome block (runChip knows these three)
-// NOTHING ON THE TABLE: the bar's one exception to Back and Next (the owner, 2026-11-10: "even these should just be shortcut to new... that's
-// it and myabe change my setup. don't like that many buttons") - the sidebar's own New (sideNav), which starts a task, a report or a routine,
-// and Change my setup. `bar`: they stand on the bar, where nothing else but the walk does (actionRow.splitRow)
-const NEW_DOOR = SIDE_NAV.find((n) => n.key === "new");
-const IDLE_CHIPS = [{ verb: "newtask", label: NEW_DOOR.label, hint: NEW_DOOR.hint, bar: true }, { verb: "tour", label: "Change my setup", bar: true }];
 const speakOn = () => { try { return localStorage.getItem("taskuary_speak") === "1"; } catch { return false; } };
 const speak = (text) => {
   if (!text || typeof window === "undefined" || !window.speechSynthesis) return;
@@ -1055,13 +1048,13 @@ function Line({ m, lastBrief = false, live, last, moves = false, actions, fresh,
   // NEVER A DEAD END (the owner, 2026-09-30: "it can write that ... but then should move to next or at least have buttons to
   // navigate"): the newest line with nothing to press - a notice, an answer, a line read back from history - offers Next
   // while the pipe still holds something. Not under an FYI batch: its own "All read, next" IS Next (the owner, 2026-10-02)
-  // ...and with the rail EMPTY it offered nothing at all: "Nothing's waiting." ended on no button, and the morning line took
-  // the place of the welcome block's own. What there is to do then is start something - the welcome block's doors, as words.
+  // ...and with the rail EMPTY nothing here: the walk stands greyed beside Back, New is the rail's and Setup the top bar's own (the owner,
+  // 2026-12-23: "no buttons ever on top ... we should have walk me through my tasks on top of rail as well with it being grayed out")
   const idle = !(actions.items || []).length;
   const chips = barHolds && !m.card ? []          // the task view's own row under the chat holds its words, Next included
     : pageOver && !m.card ? [{ verb: "next", label: btn("next") }]   // ...and under a page only the walk's way on (pageOver)
     : said.length || !last || m.role !== "assistant" || m.proposal || kind === "proposal" || kind === "fyis"
-    ? said : idle ? IDLE_CHIPS : [{ verb: "next", label: btn("next") }];
+    ? said : idle ? [] : [{ verb: "next", label: btn("next") }];
   // A REPORT, AN FYI OR A MEETING ON THE TABLE is drawn in a task's three sections, at a task's height (ItemSections, the owner 2026-10-28)
   const table = live && canvas && m.card && !foldsAs(canvas.folded, m.card.key) && !canvas.browsing ? wordsCap(canvas.height) : null;
   const card = live && m.card && kind ? {
@@ -2991,7 +2984,7 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
       const { data } = await api.post("/api/setup/walk", { at });
       if (walkAdvances(at, data.total)) pushStop(data);
       else setMsgs((m) => [...m, { id: lineId("w"), role: "receipt",
-        text: "Walk finished. Change my setup below starts it again any time.", chips: IDLE_CHIPS }]);   // the button it named had gone with the welcome block
+        text: "Walk finished. Setup at the top starts it again any time." }]);
     } catch {      // the card stays where it is; nothing was lost - but a press that did nothing says so
       setMsgs((m) => [...m, { id: lineId("w"), role: "receipt", status: "error", text: "That step didn't load. Press it again." }]);
     }
@@ -3443,11 +3436,14 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
     const k = (e) => { if (e.altKey && e.key === "ArrowLeft" && !e.ctrlKey && !e.metaKey && !e.shiftKey) { e.preventDefault(); goBackRef.current(); } };
     window.addEventListener("keydown", k); return () => window.removeEventListener("keydown", k);
   }, [active]);
+  const [walkHost, setWalkHost] = useState(null);          // the rail's place for the walk's two buttons
   // ...and on a desk Back is ALWAYS on the bar, greyed where there is nowhere to go back to (the owner, 2026-10-29: the bar is Back and Next)
   useVerbs("nav", [{ id: BACK, group: "back", label: btn("back"),      // ...its name never changes: where it goes is its hover (the owner, 2026-12-21: "why does it say back to x")
    
     title: backNav.kind === "row" ? btnHint("back") : backNav.label || backNav.why, disabled: backNav.disabled || moving || (!current && !walk), why: moving ? "" : backNav.why,
-    run: goBack }], !browsing);      // ...greyed on the day before a walk, never gone: the bar keeps its two buttons (the owner, 2026-12-18)
+    run: goBack },      // ...greyed on the day before a walk, never gone: the bar keeps its two buttons (the owner, 2026-12-18)
+    // ...and its other half where no card brings a Next: the walk, greyed while nothing waits (railNavigation takes it last)
+    ...(walkHost ? [{ id: WALK, group: "decide", label: btn("walk"), title: btnHint("walk"), disabled: walkOff || (!canAdvance && !onYou), run: () => start(null) }] : [])], !browsing);
   const atEnd = !!current && table.speaks && onWalk && !walkNow.below;
   useEffect(() => { navEnd(atEnd); }, [atEnd]);
   useEffect(() => () => navEnd(false), []);
@@ -3852,7 +3848,6 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
     </Menu>}
   </div>
   );
-  const [walkHost, setWalkHost] = useState(null);
   const actionRow = <ActionRow walkHost={chatApart ? walkHost : null} advised={stripPick || setupLit} hold={rowHold} early={rowEarly} />;
   const chat = (
     <div className="tq-asst-col" style={{ position: "relative", flex: 1, minHeight: 0 }}>

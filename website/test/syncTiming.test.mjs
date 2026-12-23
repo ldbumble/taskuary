@@ -2,7 +2,20 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
-import { FIRST_DAYS, backChoices, broughtLine, syncFace, syncLine, syncRowStatus, syncStatusDelay } from "../src/syncTiming.js";
+import { FIRST_DAYS, afterFetch, backChoices, broughtLine, syncFace, syncLine, syncRowStatus, syncStatusDelay } from "../src/syncTiming.js";
+
+test("a refused Sync survives idle refreshes until a newer full fetch restores the receipt", () => {
+  let result = { syncErr: "Refused" };
+  for (const at of [10, 10, null, 9, 10]) {
+    result = afterFetch(result, at);
+    assert.equal(syncRowStatus(result).label, "Sync failed");
+  }
+  result = afterFetch(result, 11);
+  assert.equal(syncRowStatus({ ...result, brought: { n: 2 } }).label, "brought in 2");
+  assert.equal(syncRowStatus(afterFetch(result, 11)).label, syncRowStatus({}).label);
+  const initial = afterFetch({}, null);
+  assert.equal(afterFetch({ ...initial, syncErr: "Refused" }, 1).syncErr, "");
+});
 
 test("the rail keeps progress short and preserves the full sync detail", () => {
   const run = { busy: true, phase: "fetching", back: 72 };

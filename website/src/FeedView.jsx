@@ -13,7 +13,7 @@ import { label as bLabel, hint as bHint } from "./buttons.js";
 import { plainError } from "./apiError.js";
 import SearchEverything, { OPEN_SEARCH, searchPicked } from "./SearchEverything.jsx";
 import { fadeBand } from "./timelineFade.js";
-import { syncRowStatus } from "./syncTiming.js";
+import { afterFetch, syncRowStatus } from "./syncTiming.js";
 import { observeSync } from "./syncObserver.js";
 import { onWrote } from "./wrote.js";
 import { availablePickerChannels, channelsForCategory, filterPanel } from "./feedFilters.js";
@@ -364,7 +364,7 @@ export default function FeedView({ onOpenTask, active = true, top = null, walkHo
   // A REFUSED SYNC SAYS SO IN THE CLOCK'S OWN SLOT (the UX walk, 2026-10-22): it read as "status unavailable". It is the line's
   // status, not a receipt - gone at the next press or clean status. A CONNECTION that failed is not the sync's: it rings the bell
   // (problems.collect, one entry per connection with its fix), never this line (the owner, 2026-10-23: "Let's not show errors there")
-  const [syncErr, setSyncErr] = useState("");
+  const [{ syncErr }, setFetchResult] = useState({ syncErr: "" });
   const syncObserver = useRef(null);
   const [lastSync, setLastSync] = useState(null);
   const [syncStarted, setSyncStarted] = useState(false);
@@ -391,6 +391,7 @@ export default function FeedView({ onOpenTask, active = true, top = null, walkHo
     const pollAt = Number(data.lastPollAt) || null;
     const completedBetweenChecks = seenPollAt.current != null && pollAt != null && pollAt > seenPollAt.current;
     const finishedAt = Number(data.lastFetchCompletedAt) || null;
+    setFetchResult(previous => afterFetch(previous, finishedAt));
     const clockAt = finishedAt || pollAt;
     if (clockAt) setLastSync(new Date(Date.now() - (data.now - clockAt) * 1000));
     setSyncStarted(!finishedAt && !!pollAt);
@@ -441,10 +442,16 @@ export default function FeedView({ onOpenTask, active = true, top = null, walkHo
   const syncNow = useCallback(async (silent) => {
     if (syncUnknown) { await syncObserver.current?.refresh(); return; }
     if (!silent) setSyncing(true);
-    setSyncErr("");
+    setFetchResult(previous => ({ ...previous, syncErr: "" }));
     // ...an answer that refused is its own words; only no answer at all leaves the state unknown
     try { await api.post("/api/ingest/poll"); }
-    catch (e) { if (e?.response) { setSyncing(false); setSyncErr(plainError(e, "The sync was refused.")); } else setSyncUnknown(true); }
+    catch (e) {
+      if (e?.response) {
+        setSyncing(false);
+        const message = plainError(e, "The sync was refused.");
+        setFetchResult(previous => ({ ...previous, syncErr: message }));
+      } else setSyncUnknown(true);
+    }
     await syncObserver.current?.refresh();
   }, [syncUnknown]);
 

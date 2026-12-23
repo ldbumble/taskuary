@@ -19,7 +19,7 @@ import { OFFER_HINT, OFFER_LABEL, useCloseoutState } from "./closeoutState.js";
 import { PANEL2, BORDER, DIM, FAINT, INK } from "./theme.jsx";
 import { ChannelIcon, timeAgo, cleanText, splitQuoted } from "./ui.jsx";
 import { hasLogo } from "./logos.jsx";
-import { deliveryBcc, deliveryCc, deliveryChannel, deliveryFiles, deliveryMeta, deliveryRecipients, deliverySubject, drawnEnvelope, needsAddress, pressWords, replyContext, sentCardOf, sentTo, versionPick, versionsOf } from "./replyDelivery.js";
+import { emailThread, deliveryBcc, deliveryCc, deliveryChannel, deliveryFiles, deliveryMeta, deliveryRecipients, deliverySubject, drawnEnvelope, needsAddress, pressWords, replyContext, sentCardOf, sentTo, versionPick, versionsOf } from "./replyDelivery.js";
 import { cardLook, endPress, hearMarks, markOf, pressMark, sentMark, sentSaid, sentTitle, WENT } from "./sentLine.js";
 import { fmtDateTime } from "./dates.js";
 import { acted, announce, useLit, useVerbs } from "./actionRow.js";
@@ -168,7 +168,18 @@ export default /* @__PURE__ */ React.memo(function ReviewDecision({ past = false
   return act ? <ActReview row={act} tid={r?.TaskId} onChanged={props.onChanged} past={past} aside={aside} />
     : <MovedPast on={past}><Decision {...props} review={r} past={past} aside={aside} toRow={!past && props.toRow} /></MovedPast>;
 });
-function Decision({ review: r, closeout, onChanged, onOpenTask, onSent = null, toRow = false, simulated = false, onDrop = null, why = "", went = null, past = false, aside = "" }) {
+function EmailThread({ review, original, subject }) {
+  const info = emailThread(review, original);
+  const date = fmtDateTime(info.sentAt);
+  return <Box sx={{ fontSize: 12, lineHeight: 1.5, overflowWrap: "anywhere" }}>
+    <Box component="strong">{info.label}</Box>
+    {date && ` · ${date}`}
+    {info.href && <> · <Box component="a" href={info.href} target="_blank" rel="noopener noreferrer"
+      sx={{ color: "inherit", textUnderlineOffset: "2px", whiteSpace: "nowrap" }}>View original ↗</Box></>}
+    {info.subject != null && info.subject !== subject && <Box>Original subject · {info.subject || "(no subject)"}</Box>}
+  </Box>;
+}
+function Decision({ review: r, original, closeout, onChanged, onOpenTask, onSent = null, toRow = false, simulated = false, onDrop = null, why = "", went = null, past = false, aside = "" }) {
   const inBulk = React.useContext(InBulk);     // ...a row of a bulk card draws no foot of its own: its Attach stays with its files
   // ...a card moved past shows the words he left on it, as a live one does (heldEdits.cardEdit) - only its buttons are greyed
   const heldOf = heldEdit;
@@ -576,6 +587,7 @@ function Decision({ review: r, closeout, onChanged, onOpenTask, onSent = null, t
       // ...its CC and BCC rows the same rows once it went, greyed (CcRow `disabled`)
       ...(ccOpen || ccNow.length ? [{ key: "cc", type: "people", label: "Cc", value: ccNow, editable: editing, onChange: setCc, autoOpen: ccOpen && !ccNow.length, onClose: () => setCcOpen(false) }] : []),
       ...(bccOpen || bccNow.length ? [{ key: "bcc", type: "people", label: "BCC", value: bccNow, editable: editing, onChange: setBcc, autoOpen: bccOpen && !bccNow.length, onClose: () => setBccOpen(false) }] : []),
+      { key: "email-thread", type: "view", node: <EmailThread review={filedDelivery} original={original} subject={subjNow} /> },
       { key: "subject", type: "line", label: "Subject", value: subjNow, editable: editing && !off, onChange: setSubj, placeholder: "(no subject)" }]
     // ...and never a place its title already names (walk 19: "Click the "Sign in" button on 127.0.0.1" over "On 127.0.0.1")
     : proposal?.destination === "" || saysPlace(proposal?.lead || proposal?.title, proposal?.destination) ? []

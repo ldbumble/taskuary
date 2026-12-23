@@ -7,6 +7,23 @@ import { label } from "./buttons.js";
 export const deliveryMeta = (review) => {
   try { return JSON.parse(review?.Deliver || "null") || {}; } catch { return {}; }
 };
+// Match outbound.new_mail and verdicts.send. A subject beginning with Re: says nothing about threading.
+export function emailThread(review, original) {
+  const m = deliveryMeta(review);
+  const fresh = m.kind ? m.kind !== "reply" : !!(m.channel || (Array.isArray(m.to) ? m.to.length : m.to));
+  if (fresh) return { label: "New email" };
+  const mid = review.AnswersMid || review.MessageId;
+  if (!mid) return { label: "Reply · Original unavailable" };
+  const source = original?.MessageId === mid ? original : null;
+  const mailbox = source?.SourceName || review.SourceName || "";
+  if (m.moved || (review.From && mailbox.includes("@") && mailbox.toLowerCase() !== review.From.toLowerCase()))
+    return { label: "New email · Sending from a different mailbox" };
+  const sender = source?.FromName || review.FromName || source?.FromEmail || review.FromEmail;
+  const mode = m.mode === "reply_all" ? "Reply all" : label("reply");
+  const link = source?.SourceLink || review.OriginalLink || "";
+  return { label: sender ? `${mode} to ${sender}` : mode, sentAt: source?.SentAt || review.OriginalSentAt,
+    subject: source?.Subject ?? review.Subject ?? "", href: /^https?:\/\//i.test(link) ? link : "" };
+}
 // THE ENVELOPE AS THIS CARD DREW IT, sent with its press (proposals.unlike_shown): who it goes to and who is copied, its subject, the mailbox
 // it leaves from and each file on it - one changed on the server since is not what he read, and the press does not send under it
 // ...and its From row where the read gave one (`From`, outbound.shown_from): a task moved to another profile since leaves from another mailbox

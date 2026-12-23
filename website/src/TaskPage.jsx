@@ -2345,9 +2345,9 @@ export default function TaskPage({ taskId: asked, made = null, listRow = null, o
     return c.type === "held" ? <HeldSteps reviews={c.reviews} {...(c.past ? { past: true } : live)} {...(c.waits ? { toRow: inRow && !pendingReview && liveAsks === 1 } : {})} />
       : c.type === "letter" ? <Letter taskId={t?.TaskId} item={letterOf[r.ReviewId] || null} rv={r} {...(c.past ? { past: true } : live)} />
       // ...the reply that waits carries the close it may make, where it went, and why it was drafted (the row's move)
-      : c.type === "reply" ? <ReviewDecision review={r} closeout={closeoutRv} went={sentHere?.id === r.ReviewId ? sentHere : null} toRow={inRow} onSent={sentNow}
+      : c.type === "reply" ? <ReviewDecision review={r} original={draftAnswers(r, storedMessages)} closeout={closeoutRv} went={sentHere?.id === r.ReviewId ? sentHere : null} toRow={inRow} onSent={sentNow}
           why={rec?.state === "draft_ready" ? rec.why || "" : ""} {...live} />
-      : <ReviewDecision review={r} {...(c.past ? { past: true } : c.went ? { went: sentHere?.id === r.ReviewId ? sentHere : null } : live)}
+      : <ReviewDecision review={r} original={draftAnswers(r, storedMessages)} {...(c.past ? { past: true } : c.went ? { went: sentHere?.id === r.ReviewId ? sentHere : null } : live)}
           {...(c.ask ? { toRow: inRow && !pendingReview && proposals.length === 1 } : {})} />; };
   // ...A CARD OF THE CHAT IS DRAWN FROM ITS OWN ROWS (one transcript, pass 1): the list carries each card's reviews as they stand (`rows`), and
   // cardNodes reads them alone - never the task's reviews, a second read that lagged the chat's by a beat
@@ -2382,7 +2382,7 @@ export default function TaskPage({ taskId: asked, made = null, listRow = null, o
               queue mounts, so two surfaces cannot say different things about one draft. */}
           {pendingReview ? (<>
             <Box data-tq-review={pendingReview.ReviewId}>
-            <ReviewDecision review={pendingReview} closeout={closeoutRv} toRow={inRow} onSent={sent}
+            <ReviewDecision review={pendingReview} original={draftAnswers(pendingReview, storedMessages)} closeout={closeoutRv} toRow={inRow} onSent={sent}
               why={rec?.state === "draft_ready" ? rec.why || "" : ""}
               onChanged={() => { loadDetail(selected); loadTasks(); onChanged?.(); }} /></Box>   {/* the list's row moves too (T19) */}
           </>) : (

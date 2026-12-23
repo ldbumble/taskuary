@@ -1179,13 +1179,14 @@ def left_on_signin(store, tid: int, sid: str) -> bool:
     "we are trying to post to twitter but the browser is asking about linkedin"): one thing is asked of him at a time, and what his browser
     pane shows belongs to the card on his screen - an agent that needs the page signed in hands it over itself (hand_over)."""
     from . import card, signin
-    from .browsergate import _connected, card_first, held
+    from .browsergate import _connected, card_first, connected_tools, held
     # ...NOR A SIGN-IN HAND-OFF REFUSES (card_first: a service Taskuary reads itself, a card that comes first - his live task, 2026-12-08: a merged
     # fix's turn ended on github.com's login, and "Sign in to github.com" was put to him with GitHub connected), NOR ONE OF A CONNECTED SERVICE
     # (the adversary round: "Sign in to linkedin.com" was put to him with LinkedIn connected) - its agent hands that sign-in over itself where
     # reading needs it (hand_over), never Taskuary for it
     return bool(not handing(store, tid) and signin.on_signin_page(sid) and not signin.set_aside(store, tid, sid) and not held(store, tid, sid)
-                and not card.waiting(store, tid, asks=False, trust=False) and not card_first(store, tid, url := signin_url(sid)[1]) and not _connected(store, url))
+                and not card.waiting(store, tid, asks=False, trust=False) and not card_first(store, tid, url := signin_url(sid)[1])
+                and not _connected(store, url) and not connected_tools(store, tid, url))
 
 
 def signin_url(sid) -> tuple:
@@ -1195,7 +1196,7 @@ def signin_url(sid) -> tuple:
     return url, (w if _site(w := page_url(sid)) == _site(url) else url) if shared_signin(url) else url
 
 
-def hand_over(store, tid: int, what: str = '', site: str = '', sid: str = None, watch=..., sign_in: bool = False, ended: bool = False, account: str = '') -> dict:
+def hand_over(store, tid: int, what: str = '', site: str = '', sid: str = None, watch=..., sign_in: bool = False, ended: bool = False, account: str = '', browser_reason: str = '') -> dict:
     """Hand task `tid`'s owner the step `what` on its browser's page - done by Taskuary itself where it can (a saved sign-in), else one card.
     `site`: the domain the agent names for a sign-in. `sign_in`: a sign-in that names no
     site - a turn that ended on a login form - read off the page (signin.needs). `ended`: the agent's turn ended on it,
@@ -1223,16 +1224,20 @@ def hand_over(store, tid: int, what: str = '', site: str = '', sid: str = None, 
     # the owner, 2026-12-02), where a sign-in page's own address, query and all (page_url), says which service it signs in to - and so does the
     # site the hand-off names, whatever page is in front (the owner's report, 2026-12-18: "Sign in to GitHub", named from a fresh browser's
     # blank page with GitHub connected, was put to him)
-    from .browsergate import card_first
-    if (fact := next((f for u in (site, signin_url(sid)[1]) if u and (f := card_first(store, tid, u))), '')):
+    from .browsergate import card_first, connected_tools
+    targets = tuple(dict.fromkeys(u for u in (site, signin_url(sid)[1]) if u))
+    if (fact := next((f for u in targets if (f := card_first(store, tid, u))), '')):
         return {'ok': False, 'why': f'nothing was handed to him - {fact}'}
+    # ...only a page that shows a password or a code box is a sign-in (walk 11, 2026-11-23: a post's title box read as a user name, the name went
+    # into the title and the post was sent); one that cannot be read is his turn, and nothing is typed
+    signing = sign_in or bool(targets and signin.shows_signin(sid))
+    if not browser_reason.strip() and (site or signing):
+        if (fact := next((f for u in targets if (f := connected_tools(store, tid, u))), '')):
+            return {'ok': False, 'why': f'nothing was handed to him - {fact}'}
     # ...A SITE NAMED IS A SIGN-IN ONLY ON A PAGE THAT ASKS ONE (walk 10: "Enter your date of birth" on signup.live.com, named with its site,
     # took the saved sign-in's road and answered "Taskuary is signing in" while the step went to him): a page read with no box a sign-in
     # fills is his turn
-    # ...AND ONLY A PAGE THAT SHOWS A PASSWORD OR A CODE BOX (walk 11, 2026-11-23: a post's submit page, its title box read as a user name and an
-    # unreadable page taken on the agent's word, took the saved sign-in's road - the user name went into the title and the post was sent). A
-    # page that cannot be read is never a sign-in: it is his turn, and nothing is typed
-    got = signin.needs(store, tid, sid, site, what=what, watch=watch, account=account) if sign_in or (site and signin.shows_signin(sid)) else your_turn(store, tid, sid, what, watch=watch, ended=ended)
+    got = signin.needs(store, tid, sid, site, what=what, watch=watch, account=account) if signing else your_turn(store, tid, sid, what, watch=watch, ended=ended)
     # ...SEVERAL ACCOUNTS ON ONE SITE (the owner, 2026-12-17: "then agent can look up logins and choose the right one"): a name the site keeps none
     # under raised nothing, and is answered with the names it keeps; with none named the pick is his, on the card, and the answer says which there are
     kept = isinstance(got, dict) and got.get('accounts') or []

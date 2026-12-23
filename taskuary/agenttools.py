@@ -276,18 +276,17 @@ TOOLS = {
                        _S({'why': _STR, 'card': _STR}, ('why',)), ('POST', '/api/agent/withdraw-draft')),
     # THE BROWSER IS A TOOL OF TASKUARY'S, ON EVERY ROAD (the owner, 2026-11-29, after walk 27): driven from a shell, `agent-browser fill @e10 ...`
     # lost its control to PowerShell, answered "Done" and typed nothing. Its acts and fields are data here, and each answer says what the page holds
-    'browser': ('own', "This task's browser. act: open `url` (`tab`: a new tab) | read (words, controls, refs) | "
-                       "fill `fields` [{ref, text}] | select `ref` `option` | click `ref` (`wait=true`: create a review card without clicking) | press `key` | "
-                       "upload `ref`, `files` | signup (Taskuary keeps its password) | screenshot. Each answer is the page after it, or that "
-                       "the press waits for his.",
+    'browser': ('own', "Task browser: open url (tab=true for new tab), read controls and refs, fill fields [{ref,text}], "
+                       "select ref option, click ref (wait=true for review without clicking), press key, upload ref files "
+                       "(paths or 'attachment 12'), signup (password saved), screenshot. Returns page or pending approval.",
                 _S({'act': {'type': 'string', 'enum': ['open', 'read', 'fill', 'select', 'click', 'press', 'upload', 'signup', 'screenshot']},
                     'url': _STR, 'tab': {'type': 'boolean'}, 'from': _INT, 'ref': _STR, 'key': _STR, 'option': _STR, 'wait': {'type': 'boolean'},
                     'fields': {'type': 'array', 'items': _S({'ref': _STR, 'text': _STR}, ('ref', 'text'))},
                     'files': {'type': 'array', 'items': _STR}}, ('act',)), ('GET', '/api/tasks/1')),
-    'hand_over': ('own', "A step on your browser's page only the owner can do - a sign-in or code, an \"I'm not a robot\" check, a payment, a "
-                         "fact only he knows. Taskuary signs in itself where it keeps what is needed, else hands him ONE card on that page.",
-                  _S({'what': {**_STR, 'description': 'the step, as the page shows it'}, 'site': {**_STR, 'description': 'its domain, for a sign-in'},
-                      'account': {**_STR, 'description': 'the saved account to sign in with, by its user name, where the site keeps several'}},
+    'hand_over': ('own', "Browser step only the owner can do (login, code, CAPTCHA, payment). Tries saved logins first.",
+                  _S({'what': {**_STR, 'description': 'Step shown on page'}, 'site': {**_STR, 'description': 'Login domain'},
+                      'browser_reason': {**_STR, 'description': 'Why the connected tool cannot do this step'},
+                      'account': {**_STR, 'description': 'Username if multiple logins are saved'}},
                      ('what',)), ('POST', '/api/agent/hand-over')),
     # THE FORM A MAIL BRINGS (the owner, 2026-11-04: a permission slip to sign for their kid - "the agent should sign it and say 'do you
     # want me to send it out'"): signed with the picture the owner saved, which the agent never sees (handsign)
@@ -359,10 +358,9 @@ TOOLS = {
                     'attach': _ATTACH, 'why': {'type': 'string', 'description': 'your note to him, shown on the card over its words'}, 'replaces': {'type': 'string', 'description': 'an unsent card: its id, or who it was to'}},
                  'additionalProperties': True}, ('POST', '/api/agent/propose')),
     # ...and THE DOOR TO THE REST (listing, roster): the tools it names, whole and listed from then on; services, skills and routines by words
-    'find_tools': ('read', "Hands the tools you name (a name, or select:a,b) whole and lists them for you; words find tools, a service not "
-                           "connected and its way in, his skills, routines and how-tos.",
+    'find_tools': ('read', "Find and load tools by name or task. Also finds connection setup, skills, routines and guides.",
                    _S({'query': {**_STR, 'description': "a tool's or connector's name, or words for the job"},
-                       'run': {'type': 'object', 'description': "its arguments: runs the tool `query` names now, where your list lacks it"}}, ('query',)), ('GET', '/api/tasks/1')),
+                       'run': {'type': 'object', 'description': "Arguments to run the named tool immediately, even if unlisted"}}, ('query',)), ('GET', '/api/tasks/1')),
 }
 # ...`reach`: a read of a system outside Taskuary (run_system) - its answer can change under the agent, and a save it runs is a write
 ANNOTATIONS = {'read': {'readOnlyHint': True, 'openWorldHint': False}, 'reach': {'readOnlyHint': True, 'openWorldHint': True},
@@ -2161,7 +2159,8 @@ def _call(store, tid: int, name: str, args: dict, doors: dict, skip=()) -> str:
         from . import browserview
         if browserview.disabled(store.get_task(tid)): raise ValueError(browserview.OFF_MESSAGE)
         was = set(_waiting(store, tid))
-        out = browserview.hand_over(store, tid, str(a.get('what') or ''), str(a.get('site') or ''), account=str(a.get('account') or ''))
+        out = browserview.hand_over(store, tid, str(a.get('what') or ''), str(a.get('site') or ''), account=str(a.get('account') or ''),
+                                    browser_reason=str(a.get('browser_reason') or ''))
         return raised_says(store, out, [r for r in _waiting(store, tid) if r not in was])
     if name == 'sign_form':
         out = doors['sign'](tid, a)

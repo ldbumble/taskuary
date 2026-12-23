@@ -2,6 +2,11 @@
 
 What each release changed, newest first. Ask the Assistant "what changed in the last update?" and it reads this page.
 
+## 0.5.0.68 - 2026-12-22
+
+- A start on an old version offers the update
+- One Connect on a tool's card, and two presses that could half finish are whole
+
 ## 0.5.0.67 - 2026-12-22
 
 - A browser's downloads are named in every reply, and three retry and numbering slips are fixed

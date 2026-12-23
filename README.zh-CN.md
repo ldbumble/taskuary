@@ -1,7 +1,7 @@
 # Taskuary
 
 [![CI](https://github.com/ldbumble/taskuary/actions/workflows/ci.yml/badge.svg)](https://github.com/ldbumble/taskuary/actions/workflows/ci.yml)
-[![PyPI](https://img.shields.io/pypi/v/taskuary.svg?cacheSeconds=300&release=0.5.0.67&asof=0.5.0.67-live)](https://pypi.org/project/taskuary/)
+[![PyPI](https://img.shields.io/pypi/v/taskuary.svg?cacheSeconds=300&release=0.5.0.68&asof=0.5.0.68)](https://pypi.org/project/taskuary/)
 [![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-3776ab.svg)](https://www.python.org/)
 [![MIT License](https://img.shields.io/badge/license-MIT-blue.svg)](https://github.com/ldbumble/taskuary/blob/master/LICENSE)
 [![GitHub stars](https://img.shields.io/github/stars/ldbumble/taskuary?style=social)](https://github.com/ldbumble/taskuary)
@@ -90,7 +90,7 @@ taskuary --demo
 
 [开发指南](https://github.com/ldbumble/taskuary/blob/master/CONTRIBUTING.md) · [适合新手的任务](https://github.com/ldbumble/taskuary/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22) · [发行记录](https://github.com/ldbumble/taskuary/releases) · [行为准则](https://github.com/ldbumble/taskuary/blob/master/CODE_OF_CONDUCT.md) · [报告安全问题](https://github.com/ldbumble/taskuary/blob/master/SECURITY.md)
 
-当前为早期版本 **v0.5.0.67**，1.0 前可能有不兼容的变更。
+当前为早期版本 **v0.5.0.68**，1.0 前可能有不兼容的变更。
 
 <details>
 <summary>PyPI 每日安装量</summary>

@@ -58,12 +58,12 @@ def test_the_block_is_capped_and_says_what_it_left_out(w):
 
 
 def test_a_promise_kept_every_week_is_an_episode_of_its_own():
-    """Slice 5 (2026-10-25): the same person, the same weekday, three weeks or more - said once as the schedule it is."""
+    """Slice 5 (2026-10-25): the same person, the same weekday, three weeks or more - said as the schedule it is."""
     from tests import memory_cases as C
     s, facts = C.world()
     eps = [e for e in episodes.build(s, '2000-01-01') if 'you keep a promise to gail@northwind.example on Mondays' in e[3]]
-    assert len(eps) == 1 and '7 weeks' in eps[0][3]
-    assert eps[0][0] in {f'sv{m}' for m in facts['gail_monday']}, 'it cites a promise it was counted from'
+    assert len(eps) == 3 and all('7 weeks' in e[3] for e in eps), 'its last weeks, each an act a line can rest on'
+    assert {e[0] for e in eps} == {f'sv{m}' for m in facts['gail_monday'][-3:]}, 'each cites the promise it is'
 
 
 # ── WHAT THE MEMORY LEARNS FROM IS THE OWNER (the owner, 2026-11-13: "memory is broken 2 ways: it saves some random how quickly we respond,
@@ -121,15 +121,14 @@ def test_a_draft_somebody_else_put_down_is_no_verdict_of_the_owners_and_a_close_
     assert [r['ReviewId'] for r in episodes.own_verdicts(s, _since())] == [his]
     eps = [e[0] for e in episodes.build(s, _since())]
     assert f'rv{by_agent}' not in eps and f'rv{with_it}' not in eps and eps.count(f'task{closed}') == 1 and f'rv{his}' in eps
-    said = learning.gather(s, _since())
+    said = episodes.block(s, _since())[0]
     assert 'the agent said no reply is owed' not in said and concierge.CLOSED_TASK not in said
-    assert "owner's note: facilities answers these" in said and 'gail@northwind.example' in said
+    assert 'SAYING: facilities answers these' in said and 'gail@northwind.example' in said
 
 
 def test_a_close_with_nothing_sent_is_read_by_the_reflection_as_a_not_for_me_is():
     """THE OWNER, 2026-12-13: Mark done with no reply and no card pressed says "mail like this needs no reply from me" exactly as Not for me
-    does - two such closes are what a learned line rests on. A notice owes nobody an answer, so the episodes never carried its close; the
-    gather's owner corrections now do. A close after his reply went, or after his press on a card, is no such word."""
+    does - two such closes are what a learned line rests on. A notice owes nobody an answer, and its close is an episode all the same. A close after his reply went, or after his press on a card, is no such word."""
     from taskuary.store import MemoryStore
     from taskuary.testing import Factory
     s = MemoryStore(); f = Factory(s)
@@ -146,7 +145,7 @@ def test_a_close_with_nothing_sent_is_read_by_the_reflection_as_a_not_for_me_is(
         return tid
     a, b = closed('Usage summary, week 48', 'notices@vendor.example'), closed('Usage summary, week 49', 'notices@vendor.example')
     replied, approved = closed('Seat count', 'omar@northwind.example', sent=True), closed('Badge request', 'gail@northwind.example', pressed=True)
-    said = learning.gather(s, _since())
-    assert f'closed_nothing_sent task{a} "Usage summary, week 48" from notices@vendor.example' in said and f'closed_nothing_sent task{b}' in said
+    said = {e[0]: e[3] for e in episodes.build(s, _since())}
+    assert 'notices@vendor.example · "Usage summary, week 48"' in said[f'task{a}'] and all(said[f'task{t}'].endswith('you: closed it without replying') for t in (a, b))
     assert f'task{replied}' not in said and f'task{approved}' not in said, 'something went: not a close with nothing sent'
-    assert learning.resolves(s, f'task{a}') and episodes.is_act(f'task{a}'), 'a learned line may cite it'
+    assert episodes.is_act(f'task{a}'), 'a learned line may cite it'

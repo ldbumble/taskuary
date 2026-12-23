@@ -144,14 +144,13 @@ class EvidenceTests(unittest.TestCase):
         self.assertTrue(lines[0].startswith(f'out{i}: ') or lines[1].startswith(f'out{i}: '))
         self.assertTrue(any('"merge it"' in l and 'coding stopped' in l for l in lines))
 
-    def test_reflection_never_reads_the_ledgers_sentences_but_old_out_ids_still_resolve(self):
+    def test_reflection_never_reads_the_ledgers_sentences(self):
         """The owner, 2026-11-13: the ledger's sentences carried agents' stops and minute counts, and the memory wrote them back as facts
-        about him. A line that already cites an out id still resolves."""
-        from taskuary import learning
+        about him."""
+        from taskuary import episodes
         s = MemoryStore(); t = s.create_task({'Title': 'x', 'Status': 'done'}, 'owner')
         i = outcomes.record(s, 'agent.stopped', 'task', t, 'agent:coding', at=ago(days=8)); outcomes.resolve(s)
-        self.assertNotIn(f'out{i}', learning.gather(s, ago(days=30)))
-        self.assertTrue(learning.resolves(s, f'out{i}'))
+        self.assertNotIn(f'out{i}', episodes.block(s, ago(days=30))[0])
 
 
 class FixPassTests(unittest.TestCase):

@@ -11,7 +11,7 @@ instruction; a rejection's note stays triage feedback for LEARNED.md.
 import json, unittest
 from unittest import mock
 
-from taskuary import responder, verdicts, learning, memory
+from taskuary import episodes, responder, verdicts, memory
 from taskuary.store import MemoryStore
 from tests.memlines import note as put_note
 
@@ -51,14 +51,14 @@ class FeedbackRoutingTests(unittest.TestCase):
         style = s.get_doc('style')
         self.assertIn('## Owner notes', style); self.assertIn('never say "please find attached"', style)
         self.assertNotIn('quokka', style.split('## Owner notes')[1])                  # appended outside the generated block, once
-        self.assertIn('[edited]', learning.gather(s, '2000-01-01'))                   # ...the press asks no model: the reflection reads the verdict
+        self.assertIn('edited the draft', episodes.block(s, '2000-01-01')[0])                   # ...the press asks no model: the reflection reads the verdict
         self.assertIn('quokka', s.get_doc('style'))                                   # nothing of the owner's own lines lost
 
     def test_a_rejections_note_stays_triage_feedback(self):
         s = store(); tid, mid, rid = thread(s)
         s.update_review_draft(rid, 'Here it is.', None)
         verdicts.decide(s, s.get_review(rid), 'reject', None, 'this never needed a reply - it is a notification')
-        self.assertIn('never needed a reply', learning.gather(s, '2000-01-01'));       # ...read by the reflection, never a model at the press self.assertNotIn('notification', s.get_doc('style') or '')
+        self.assertIn('never needed a reply', episodes.block(s, '2000-01-01')[0]);       # ...read by the reflection, never a model at the press self.assertNotIn('notification', s.get_doc('style') or '')
 
     def test_an_old_writing_note_moves_into_style_once(self):
         """The notes page is gone (2026-10-27): a writing note saved there is the drafter's, so it moves to STYLE.md's Owner notes -

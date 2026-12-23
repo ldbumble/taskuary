@@ -66,8 +66,8 @@ class OutcomeTests(unittest.TestCase):
         self.assertEqual(out['status'], 'edited')
         rv = s.get_review(rid)
         self.assertEqual((rv['Status'], rv['DraftText'], rv['FinalText']), ('edited', 'Here it is.', mine))   # the draft as drafted, what went his
-        from taskuary import learning
-        self.assertIn(f'DRAFT: Here it is.\n    SENT:  {mine}', learning.gather(s, '2000-01-01'))   # ...the reflection's lesson: the draft against his words
+        from taskuary import episodes
+        self.assertIn(f'Here it is. WHAT HE SENT INSTEAD: {mine}', episodes.block(s, '2000-01-01')[0])   # ...the reflection's lesson: the draft against his words
 
     def test_a_provider_that_did_not_answer_is_delivery_unknown_not_a_failure(self):
         s, tid, mid, rid = thread()

@@ -268,6 +268,16 @@ def distinct(store, evs, but=()) -> list:
     return out
 
 
+def _apart(r, scope, key) -> bool:
+    "Whether a line and what is being learned are two different senders' own: the subject they share (sign-off sheets) makes them no one line."
+    return r['Scope'] == scope == 'sender' and str(r['ScopeKey'] or '').lower() != str(key or '').lower()
+
+
+def rejected(store, scope: str = 'global', key: str = '') -> list:
+    "The learned lines he marked Wrong that bear on this sender or topic, oldest first - none that was only ever about another sender."
+    return [r for r in rows(store, INFERRED, live=False) if r['Status'] == 'wrong' and not _apart(r, scope, key)]
+
+
 # ── what was inferred ────────────────────────────────────────────────────────────────────────────────────────────────────────────────
 def infer(store, text: str, subject: str, ev=(), people=(), scope: str = 'global', key: str = '', source: str = 'learn',
           confirmed: bool = False) -> dict:
@@ -279,8 +289,8 @@ def infer(store, text: str, subject: str, ev=(), people=(), scope: str = 'global
     sk, ev = subject_of(subject), distinct(store, [e for e in (str(e).strip() for e in ev or ()) if e])
     if not t or not sk or len(t.split()) > MAX_WORDS: return {}
     # Read live candidates first. A Wrong between reads must still veto a fresh copy.
-    have = rows(store, INFERRED)
-    if store._one("SELECT 1 x FROM memory_line WHERE Kind=? AND Status='wrong' AND (Subject=? OR lower(Text)=?)", (INFERRED, sk, t.lower())): return {}
+    have = [r for r in rows(store, INFERRED) if not _apart(r, scope, key)]
+    if any(subject_of(r['Subject']) == sk or _same(r['Text'], t) for r in rejected(store, scope, key)): return {}
     if any(r['Kind'] == SAID and subject_of(r['Subject']) == sk for r in rows(store, SAID)): return {}
     ppl = set(people or ()) | names(t) | ({key.lower()} if scope == 'sender' and key else set())
     hit = next((r for r in have if subject_of(r['Subject']) == sk), None) or next((r for r in have if _same(r['Text'], t)
@@ -331,12 +341,12 @@ def _trim(store) -> int:
     return n
 
 
-def weaken(store, subject: str, ev=(), press: bool = False) -> dict:
+def weaken(store, subject: str, ev=(), press: bool = False, scope: str = 'global', key: str = '') -> dict:
     """Acts of his that go against a learned line (the model reads that they do, and names the line's subject): one less behind it for each
     decision among them, once - below AUTO_AT it is out of use until his acts bear it out again, at none it is gone. Kept on the line with
     whether it was in use, so an Undo puts it back as it was (withdraw). Never his own line, nor one he said to Keep; and a line his
     presses made is lowered only by a `press` of his, never by what a reflection read. {} when none was lowered."""
-    r = next((r for r in rows(store, INFERRED) if subject_of(r['Subject']) == subject_of(subject)), None)
+    r = next((r for r in rows(store, INFERRED) if subject_of(r['Subject']) == subject_of(subject) and not _apart(r, scope, key)), None)
     if not r or r['Confirmed'] == OWNER_KEPT or (pressed(r) and not press): return {}
     new = distinct(store, [e for e in ([ev] if isinstance(ev, str) else ev) if e], [*r['ev'], *r['against']])
     if not new: return {}
@@ -368,10 +378,10 @@ def withdraw(store, ev: str) -> int:
                         (','.join(rest), confirmed, _now(), r['Id']))
         else: _down(store, r['Id'], 'forgotten')
         n += 1
-    live = {subject_of(r['Subject']) for r in rows(store, INFERRED)}
+    live = rows(store, INFERRED)
     for r in rows(store, INFERRED, live=False):
         if ev not in r['against'] or r['Status'] not in (LIVE, 'dropped'): continue
-        if r['Status'] != LIVE and (r['N'] or subject_of(r['Subject']) in live): continue      # ...fell to the caps, or learned afresh since
+        if r['Status'] != LIVE and (r['N'] or any(subject_of(o['Subject']) == subject_of(r['Subject']) and not _apart(o, r['Scope'], r['ScopeKey']) for o in live)): continue      # ...fell to the caps, or learned afresh since
         was = int(r['against'].pop(ev))
         store._exec('UPDATE memory_line SET N=N+1, Confirmed=?, Against=?, Status=?, UpdatedAt=? WHERE Id=? AND Status=?',
                     (max(was, int(r['N'] + 1 >= AUTO_AT)) if not r['against'] or r['N'] + 1 >= AUTO_AT else r['Confirmed'],

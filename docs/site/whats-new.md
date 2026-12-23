@@ -2,6 +2,11 @@
 
 What each release changed, newest first. Ask the Assistant "what changed in the last update?" and it reads this page.
 
+## 0.5.0.73 - 2026-12-23
+
+- A mail the AI can never answer stops after its four tries
+- Sync now sits in the middle of its hover background
+
 ## 0.5.0.72 - 2026-12-23
 
 - A new message moves the chat past a card that waits, as the owner's own line does

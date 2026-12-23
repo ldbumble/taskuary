@@ -29,7 +29,7 @@ import DigestText from "./DigestText.jsx";
 import BriefDashboard from "./BriefDashboard.jsx";
 import { briefSnapshot } from "./reportBrief.js";
 import ViewSpec from "./ViewSpec.jsx";
-import { citeHref, ideaHead, ideaSource, ideaView, madeTask, reportView, routineSource } from "./madeTask.js";
+import { citeHref, ideaHead, ideaSource, ideaView, madeTask, reportView, routineSource, runInput } from "./madeTask.js";
 import TodayMeetingsStrip from "./TodayMeetingsStrip.jsx";
 import { refreshToday, useCalendarToday } from "./calendarToday.js";
 import { ROLES, ASSISTANT } from "./theme.jsx";
@@ -725,7 +725,7 @@ function useRoutine(card, kind, edit) {
   let cfg = {};
   try { cfg = JSON.parse(row?.ConfigJson || "{}") || {}; } catch { cfg = {}; }
   const [name] = nameAndRest(card?.title, card?.who);
-  return { input: { head: ["Automated", name, row?.ScheduleWords].filter(Boolean).join(" · "), text: String(cfg.ai_prompt || "").trim() || `Run ${name}` },
+  return { input: runInput(name, row?.ScheduleWords, cfg.ai_prompt),
     source: routineSource(row || (card?.source_id != null ? { SourceId: card.source_id, Address: name } : { Address: name }), cfg, { types: TYPE_LABELS, edit, kind }) };
 }
 // WHAT AN ITEM SAYS AND THE BOX UNDER IT (ItemSections ItemAsk): triage's reading rides the message the item is drawn from - the very payload
@@ -797,10 +797,20 @@ export function ReportCard({ card, onOpenTask, onTimeline, onDone, table = null 
   );
 }
 
+// `turn`: in the turn's frame at the chat's whole width: a dashboard is looked at, and room is what it needs (the owner, 2026-11-23: "Dashboards
+// should take up most of the screen since real estate is paramount")
+// ...its room kept while its rows are read: drawn short, the chat moved down to the dashboard as they landed - the run's line jumped off the top
+const DashCanvas = ({ got, turn }) => <div className={`${turn ? "tq-dash-canvas tq-turn-frame tq-turn-wide" : "tq-dash-canvas"}${got?.data ? "" : " tq-dash-wait"}`} data-tq-dash-canvas="">
+  {got?.data ? <Dashboard spec={got.config} data={got.data} /> : <div className="tq-card-excerpt">{got?.error || (got ? DASH.never : DASH.loading)}</div>}
+</div>;
+// THE RUN A TASK WAS STARTED FROM, IN ITS CHAT (madeTask.itemRows): the very turn its page drew, from the same kept reads - so nothing changes at his Send
+const DashRun = ({ run }) => <DashCanvas got={useFetched(`/api/dashboards/${run.source_id}`, run.mid)} turn />;
+export const MadeRun = ({ run }) => (run.kind === "dashboard" ? <DashRun run={run} /> : <ReportTurn mid={run.mid} name={run.name} />);
+
 // A DASHBOARD landed: it is LOOKED AT, so it takes the canvas - the filter row, the tiles, the charts and the lists at the canvas's
 // height, scrolling inside itself - with the day it ran and when its rows were read, like a report card's heading (dashboards.py)
 export function DashboardCard({ card, onOpenTask, onDone, table = null }) {
-  const [got, setGot] = useState(null), [err, setErr] = useState(""), on = table != null;
+  const got = useFetched(`/api/dashboards/${card.source_id}`, card.mid), on = table != null;
   // SHARE IT, like a report (the owner, 2026-10-23: Share on report / workflow / Result / dashboard): the store holds no page for a
   // dashboard, so it brings its own words - the tiles and the rows it drew, frozen at the press (snapshotOf); an email opens at once
   const nav = React.useContext(CardNav), snap = useMemo(() => (got?.data ? snapshotOf(got.config, got.data) : null), [got]);
@@ -808,19 +818,8 @@ export function DashboardCard({ card, onOpenTask, onDone, table = null }) {
     summaryWhy: "a summary is written from a task's work - a dashboard is its own result; Email the result sends it" };
   const shareOn = !!(nav.table ?? nav.row) && !!snap, shareOwner = `dashboard:${card.key || card.mid || card.source_id}`, shareWhat = { kind: "dashboard", title: card.title, ...(snap || {}) };
   const share = useShare(shareOwner, shareWhat, shareOn && !on, shareOpts);
-  useEffect(() => {
-    let live = true;
-    setErr("");
-    api.get(`/api/dashboards/${card.source_id}`).then(({ data }) => { if (live) setGot(data); }).catch((e) => { if (live) setErr(failOf(e)); });
-    return () => { live = false; };
-  }, [card.source_id, card.mid]);
   const [name] = nameAndRest(card.title, card.who), day = dayLabel(card.when), at = got?.data?.at ? fmtTime12(got.data.at) : "";
-  // ...ON THE TABLE in the turn's frame at the chat's whole width: a dashboard is looked at, and room is what it needs (the owner, 2026-11-23:
-  // "Dashboards should take up most of the screen since real estate is paramount")
-  // ...its room kept while its rows are read: drawn short, the chat moved down to the dashboard as they landed - the run's line jumped off the top
-  const drawn = <div className={`${on ? "tq-dash-canvas tq-turn-frame tq-turn-wide" : "tq-dash-canvas"}${got?.data ? "" : " tq-dash-wait"}`} data-tq-dash-canvas="">
-    {got?.data ? <Dashboard spec={got.config} data={got.data} /> : <div className="tq-card-excerpt">{err || (got ? DASH.never : DASH.loading)}</div>}
-  </div>;
+  const drawn = <DashCanvas got={got} turn={on} />;
   const routine = useRoutine(on && card, "dashboard", DASH.edit);
   const made = useMade(on, card, { kind: "dashboard", label: "Dashboard", title: `${name}${day ? ` · ${day}` : ""}${at ? ` · ${DASH.updated} ${at}` : ""}`, ...routine, wide: true,
     aside: <><SourceMark item={card} size={13} />{card.when && ago(card.when)}</>, said: card.title, share: { owner: shareOwner, result: shareWhat, on: shareOn, opts: shareOpts },

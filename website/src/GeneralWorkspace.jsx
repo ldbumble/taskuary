@@ -36,7 +36,7 @@ const fileName = (p) => String(p).split(/[\\/]/).pop().replace(/^\d{8}-\d{6}-[0-
 import { latest } from "./singleFlight.js";
 import WriteIcon from "@mui/icons-material/EditNoteRounded";
 import ViewSpec, { PlanRow } from "./ViewSpec.jsx";
-import { ideaRows } from "./madeTask.js";
+import { itemRows } from "./madeTask.js";
 import { wantsAsk, withoutAsk } from "./newTask.js";
 import { FULL_SX, useFullScreen } from "./fullScreen.js";
 import { pickFor } from "./assistantProvider.js";
@@ -609,7 +609,7 @@ function SkillLine({ x, tid, onChanged, more }) {
    `next`: the reply that waits, at the card it is.
    `late`: the rows of a long chat not drawn yet (lateRows.js), each its room alone - only where what stands round it draws them as they near the view */
 export function Conversation({ items: list, drawCard = null, next = null, landing = null, name, shared = false, tid, onChanged, ask = null, askAt = "", asked = {}, onAnswer = null, late = null }) {
-  const items = useMemo(() => (list || []).flatMap(ideaRows), [list]);        // ...an Advisor idea its two rows: its prompt, then the idea
+  const items = useMemo(() => (list || []).flatMap((x) => itemRows(x, !!drawCard)), [list, !drawCard]);        // ...what Taskuary made its two rows: its prompt, then the result
   // EVERY CARD STANDS WHERE THE AGENT RAISED IT (the owner, 2026-12-01: "just cards should show where the agent needs the user"): its call is
   // held at it, so nothing waits out of sight. Separate calls are separate cards, never tabs of one another (the owner, 2026-11-26); a set
   // raised in one call is its own one card (BulkCard.jsx: tabs, or the list)

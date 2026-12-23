@@ -1357,7 +1357,7 @@ def opener(store, tid: int, at: float = None, above: bool = False, his: bool = F
     first (came_in) - the item goes above it, unless a message of the task is that item itself (started_by `message`). `his`: a line he typed
     is about to open it - the item goes above it, and his line is his ask, said once."""
     from . import ownwork
-    from .conversation import idea_card, started_by, stamp, _mail
+    from .conversation import idea_card, run_card, started_by, stamp, _mail
     # ...NEVER UNDER A CARD THAT WAITS (the owner, 2026-12-06: "NOTHING SHOULD BE WRITTEN ABOVE OR BELOW.. EVER"): written that late, his ask
     # would read as his line moving the chat past the card (waits_from) and let the agent's words under it
     if _inputs(store, tid): return
@@ -1371,7 +1371,7 @@ def opener(store, tid: int, at: float = None, above: bool = False, his: bool = F
     if (by := started_by(store, t)):
         if not (above and by.get('message')):
             put(store, tid, 'arrival', f's:{tid}', {'who': by['head'], 'head': by['head'], 'channel': by['channel'], 'own': False,
-                                                   'at': t.get('CreatedAt'), 'files': 0, 'words': by['words'], **idea_card(store, t)}, src='started', at=at)
+                                                   'at': t.get('CreatedAt'), 'files': 0, 'words': by['words'], **idea_card(store, t), **run_card(store, t)}, src='started', at=at)
     # ...else his own ask - where no message came in to open it (one that did is drawn as it is heard)
     elif not (above or his) and not any((x.get('Channel') or '') != OWN for x in ms) and (said := ownwork.ask(store, t, row)):
         when = row['T'] if row else _when(t.get('CreatedAt'))

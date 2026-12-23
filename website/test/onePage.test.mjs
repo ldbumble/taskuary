@@ -21,6 +21,8 @@ const page = async () => {
       import { CardNav, DashboardCard, IdeaCard, ReportCard } from "./src/assistantCards.jsx";
       import { loadGeneral } from "./src/lazyGeneral.js";
       import { Conversation } from "./src/GeneralWorkspace.jsx";
+      import { MadeRun } from "./src/assistantCards.jsx";
+      export const runChat = (items) => renderToStaticMarkup(<Conversation items={items} name="Agent" tid={7} asked={{}} drawCard={(c) => (c.made ? [{ key: c.id, rid: c.review, node: <MadeRun run={c.made} /> }] : [])} />);
       export const chat = (items) => renderToStaticMarkup(<Conversation items={items} name="Agent" tid={7} asked={{}} />);
       export const ready = () => loadGeneral();
       const Card = { report: ReportCard, dashboard: DashboardCard, idea: IdeaCard };
@@ -99,6 +101,22 @@ test("an idea's task keeps the idea's two sides: the prompt on the right, the id
   }
   // ...taken up with no words of his: the agent's turn under the idea is headed as its own
   assert.equal((chat([from, answer]).match(/class="tq-aui-role"/g) || []).length, 2);
+});
+
+test("a report's or a dashboard's task keeps its page's two sides: its prompt right, its result left, then the job it gave its agent or his line", async () => {
+  // the owner, 2026-12-23: "check that all inputs are right side and left side is result"
+  const { runChat, chat } = await P, at = "2026-12-22 08:00:00";
+  for (const kind of ["report", "dashboard"]) for (const ask of ["", "Find out why two sites are over"]) {
+    const x = { kind: "arrival", id: "s:7", head: `From the ${kind} Headcount`, channel: kind, at, words: '{"site": "Lakeview"}', made: { kind, name: "Headcount", mid: 51, source_id: 4, asked: "Count the staff at each site", runs: "daily at 07:00", ask } };
+    const rows = [x, { kind: "line", id: "l:1", text: "which is closest?", at }], html = runChat(rows), i = (t) => html.indexOf(t);
+    assert.equal(one(html, "data-tq-chat-arrived"), 0, "never the result as a message that came in");
+    assert.match(html, /Automated · Headcount · daily at 07:00/);
+    assert.ok(i("Count the staff at each site") >= 0 && i("Count the staff at each site") < i('data-tq-item="s:7:run"') && i('data-tq-item="s:7:run"') < i("which is closest?"), "prompt, result, his line");
+    assert.match(html, /tq-aui-message tq-aui-agent[^"]*" data-tq-item="s:7:run"/, "the result on the left");
+    assert.equal(one(html, "data-tq-dash-canvas"), kind === "dashboard" ? 1 : 0, "a dashboard is drawn as its page draws it");
+    assert.equal(i("Find out why two sites are over") > i('data-tq-item="s:7:run"'), !!ask, "the job it gave its agent is an input under it");
+    assert.equal(one(chat(rows), "data-tq-chat-arrived"), 1, "a chat with no cards of its page keeps the item as it came");
+  }
 });
 
 test("the Advisor's quiet line opens as a report: its title once, the looks behind it as the turn on the left, the box carrying it as a chip", async () => {

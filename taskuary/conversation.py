@@ -218,6 +218,26 @@ def idea_card(store, t: dict) -> dict:
     return {'idea': {'title': i.get('Text') or '', 'idea_kind': i.get('Kind') or '', 'asked': asked(a), 'action': {k: a[k] for k in IDEA_SAYS if a.get(k)}}}
 
 
+def run_card(store, t: dict) -> dict:
+    """{made: ...} - the report's or dashboard's run task `t` was started from, as its page has it: its prompt, its clock and which run it was, so
+    the chat draws that page's two sides (madeTask.itemRows: the prompt right, the result left). {} for any other task."""
+    if (t or {}).get('Source') != 'report': return {}
+    m = next((m for m in store.list_messages(t['TaskId']) if (m.get('Channel') or '') == 'report'), None)
+    if not m: return {}
+    from .dashboards import cfg_of, is_dashboard
+    from .reports import schedule_words
+    sid = str(m.get('ConversationId') or '').partition('report:')[2]
+    src = store.get_source(int(sid)) if sid.isdigit() else None
+    cfg = cfg_of(src)
+    if not isinstance(cfg, dict): cfg = {}
+    # ...and the job a run gave its agent, where one did (`ask`): an input of its own, never the run's words said again
+    ask, body = _flat(t.get('Summary')), _flat(m.get('BodyText'))
+    ask = '' if ask[:200] in body or body[:200] in ask else ask
+    return {'made': {'kind': 'dashboard' if is_dashboard(cfg) else 'report', 'name': str(m.get('SourceName') or m.get('Subject') or '').strip(), 'mid': m['MessageId'],
+                     'source_id': src['SourceId'] if src else None, 'asked': str(cfg.get('ai_prompt') or '').strip(), 'runs': schedule_words(cfg) if src else '', 'ask': ask,
+                     'at': m.get('SentAt') or m.get('CreatedAt')}}
+
+
 def origin_material(store, tid: int) -> str:
     """WHAT MADE TASK `tid`, as its agent's material, read first on every turn before his words (general.prompt_parts): the Advisor idea it was
     taken up from (assistant.idea_material), or his own promise (started_by) - whose summary the brief otherwise drops once the task has

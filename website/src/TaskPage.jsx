@@ -106,7 +106,7 @@ import { closeoutOf } from "./reviewProposal.js";
 import { cardNodes } from "./cardNodes.js";
 import { noteRead } from "./cardView.js";
 import { sentStands } from "./sentLine.js";
-import { FullText } from "./assistantCards.jsx";
+import { FullText, MadeRun } from "./assistantCards.jsx";
 import { isCardReview } from "./actionCard.js";
 import LandingCard from "./LandingCard.jsx";
 import AiUsed from "./AiUsed.jsx";
@@ -2351,7 +2351,8 @@ export default function TaskPage({ taskId: asked, made = null, listRow = null, o
           {...(c.ask ? { toRow: inRow && !pendingReview && proposals.length === 1 } : {})} />; };
   // ...A CARD OF THE CHAT IS DRAWN FROM ITS OWN ROWS (one transcript, pass 1): the list carries each card's reviews as they stand (`rows`), and
   // cardNodes reads them alone - never the task's reviews, a second read that lagged the chat's by a beat
-  const drawCard = (c) => { const rs = [...(c.row ? [rowWith(c)] : []), ...(c.rows || [])].sort((a, b) => a.ReviewId - b.ReviewId);
+  const drawCard = (c) => { if (c.made) return [{ key: c.id, rid: c.review, node: <MadeRun run={c.made} /> }];        // ...the run it started from, as its page has it
+    const rs = [...(c.row ? [rowWith(c)] : []), ...(c.rows || [])].sort((a, b) => a.ReviewId - b.ReviewId);
     // ...a set or a list - one call's rows, one Batch - is one card of all its rows (BulkReview: tabs, or the list)
     const set = rs.filter((r) => r.Batch);
     if (c.what === "batch" || set.length) return set.length ? [{ key: `batch:${set[0].Batch}`, rid: c.review, steps: true, node: <BulkRows rows={set} run={c.run} tid={t?.TaskId} onChanged={decided} /> }] : [];

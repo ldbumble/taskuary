@@ -2,8 +2,10 @@
 the heard rule (an input stands where the agent heard it; what waits is apart, by the box), one hand-over for a flood (every input once, in
 the ledger and in what the agent is told), a turn's cards last, a live action kept right above the box, and the agent's markers cleaned.
 Invented people only."""
-import threading, time, unittest
+import json, threading, time, unittest
 from unittest import mock
+
+import pytest
 
 from taskuary import cardqueue, conversation, events, general, selfclose, turnend
 from taskuary.card import drawn as card_drawn
@@ -1650,7 +1652,24 @@ def test_a_turn_a_report_run_started_opens_on_the_report_and_what_it_asked():
     xs = got['items']
     assert [x['kind'] for x in xs] == ['arrival', 'turn'], xs
     assert (xs[0]['head'], xs[0]['words'], xs[0]['channel']) == ('From the report Late invoices check', 'Find out why the two Payworth invoices are past due', 'report'), xs[0]
+    # ...with the run it was and its prompt, so the chat draws the page's two sides, and the job it gave its agent said apart (2026-12-23)
+    assert (xs[0]['made']['kind'], xs[0]['made']['source_id'], xs[0]['made']['ask']) == ('report', sid, xs[0]['words']), xs[0]
     assert not conversation.flow_breaks(got)
+
+
+@pytest.mark.parametrize('kind', ['report', 'dashboard'])
+def test_a_report_he_sent_on_carries_the_run_and_its_prompt_and_no_job_of_its_own(kind):
+    from taskuary import conversation, general
+    from taskuary.store import MemoryStore
+    s, body = MemoryStore(), '{"site": "Lakeview", "headcount": 112}\n{"site": "Riverside", "headcount": 98}'
+    sid = s.save_source({'Channel': 'report', 'Address': 'Headcount', 'Active': 1, 'ConfigJson': json.dumps({'type': 'dashboard' if kind == 'dashboard' else 'sql',
+        'ai_prompt': 'Count the staff at each site', 'daily_at': '07:00'})}, 'owner')
+    tid = s.create_task({'Title': 'Headcount', 'Summary': body, 'Kind': 'general', 'Status': 'open', 'Source': 'report'}, 'owner')
+    m = s.add_message({'TaskId': tid, 'Channel': 'report', 'ConversationId': f'report:{sid}', 'SourceName': 'Headcount', 'Subject': 'Headcount - 2 rows', 'BodyText': body, 'Status': 'routed',
+                       'SentAt': '2026-12-22 07:00:00'})
+    s.add_comment(tid, 'owner', general.USER_TYPE, 'Which site is closest to its cap?')
+    assert conversation.items(s, tid)['items'][0]['made'] == {'kind': kind, 'name': 'Headcount', 'mid': m, 'source_id': sid, 'asked': 'Count the staff at each site', 'runs': 'daily at 07:00', 'ask': '',
+                                                                'at': '2026-12-22 07:00:00'}
 
 
 def test_a_routine_run_opens_on_the_routine_and_its_objective():

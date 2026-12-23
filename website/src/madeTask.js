@@ -99,6 +99,20 @@ export function ideaView(card) {
 export const ideaHead = (kind) => `Automated · Advisor · ${ideaWord(kind)}`;
 const IDEAS = new WeakMap();      // ...one reading a row: the same rows while it is the same, so nothing is drawn again
 export const isIdeaRow = (x) => x?.kind === "arrival" && (!!x.idea || (x.channel === "assistant" && /^s:/.test(String(x.id || ""))));
+// A REPORT'S OR A DASHBOARD'S RUN THE SAME (the owner, 2026-12-23: "check that all inputs are right side and left side is result"): what asked for it
+// right, what it made left, drawn by its page's own turn (`made`: assistantCards MadeRun), then the job the run gave its agent, where it gave one (`ask`: an input, right).
+// A row kept before the run rode on it stays as it came: its words may be either
+export const runInput = (name, runs, asked) => ({ head: ["Automated", name, runs].filter(Boolean).join(" · "), text: String(asked || "").trim() || `Run ${name}` });
+const isRunRow = (x) => x?.kind === "arrival" && !!x.made?.mid;
+// `draws`: the chat has its page's cards to draw a run with - a coding task's has none, and keeps the item as it came
+export function itemRows(x, draws = true) {
+  if (!isRunRow(x) || !draws) return ideaRows(x);
+  if (!IDEAS.has(x)) {
+    const m = x.made, [line, turn] = madeRows(x.id, `${x.id}:run`, { ...runInput(m.name, m.runs, m.asked), at: m.at || x.at, made: m });
+    IDEAS.set(x, [line, { ...turn, by: "Taskuary" }, ...(m.ask ? [{ kind: "line", id: `${x.id}:ask`, auto: x.head, text: m.ask, at: x.at }] : [])]);
+  }
+  return IDEAS.get(x);
+}
 export function ideaRows(x) {
   if (!isIdeaRow(x)) return [x];
   if (!IDEAS.has(x)) {

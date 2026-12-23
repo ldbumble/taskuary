@@ -206,7 +206,7 @@ def test_a_press_for_mail_like_this_from_now_on_is_his_confirmation_and_a_wrong_
     assert line['Confirmed'] and line['Scope'] == 'sender' and RAY in memory.whole(s, 'triage')
     s._exec('INSERT INTO correction (MessageId) VALUES (12)')
     memory.mark(s, line['key'], 'wrong')
-    assert 'sign-off sheets' not in memory.whole(s, 'triage') and not s._rows('SELECT 1 FROM correction WHERE MessageId=12')
+    assert 'sign-off sheets' not in memory.whole(s, 'triage') and s._rows('SELECT 1 FROM correction WHERE MessageId=12'), 'the line goes, his press stands'
     assert memory.infer(s, 'Their weekly sign-off sheets are not yours to act on', 'sign-off sheets', ['msg13']) == {}, 'never written back'
     try: memory.mark(s, memory.remember(s, 'I sign off sheets myself', 'my sheets')['key'], 'wrong'); assert False
     except ValueError as e: assert 'yours' in str(e), 'his own line is not something learned wrong'

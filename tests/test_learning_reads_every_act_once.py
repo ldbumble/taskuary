@@ -140,6 +140,26 @@ def test_undo_never_revives_what_he_called_wrong():
     assert memory.get(s, line['key'])['Status'] == 'wrong'
 
 
+def test_forget_and_wrong_take_down_that_line_only_and_undo_still_takes_back_the_press():
+    for how, stands in (('forget', 'forgotten'), ('wrong', 'wrong'), ('ended', 'closed')):
+        s = _store(); f = Factory(s); t = f.task(title='Export'); m = f.message(subject='Badge', from_email=ERIN)
+        shared = [f'task{t}', f'msg{m}']
+        good = memory.infer(s, 'You check figures live', 'checks', [*shared, _said(s, 'Yes')])
+        lowered = memory.infer(s, 'You batch approvals on Fridays', 'approvals', [_said(s, f'Friday {i}') for i in range(3)])
+        memory.weaken(s, 'approvals', f'task{t}')
+        bad = memory.infer(s, 'You answer badge mail first', 'badge mail', shared)
+        s._exec('INSERT INTO correction (TaskId) VALUES (?)', (t,)); s._exec('INSERT INTO correction (MessageId) VALUES (?)', (m,))
+        now = lambda r: s._one('SELECT N, Confirmed, Status, Ev FROM memory_line WHERE Id=?', (r['Id'],))
+        before = now(good), now(lowered)
+        memory.mark(s, bad['key'], how)
+        assert now(bad)['Status'] == stands
+        assert (now(good), now(lowered)) == before, f'{how}: every other line stands as it was'
+        assert len(s._rows('SELECT 1 FROM correction')) == 2, f'{how}: his corrections stand'
+        learning.untaught(s, f'task{t}')
+        assert (now(good)['N'], now(lowered)['N'], now(bad)['Status']) == (2, 3, stands), 'Undo of the press takes back what it fed, and revives nothing he took down'
+        assert len(s._rows('SELECT 1 FROM correction')) == 1
+
+
 def test_keep_holds_against_the_caps_a_contrary_act_and_its_last_example_undone():
     s = _store(); one = _said(s, 'Yes')
     k = memory.infer(s, 'You check figures live', 'checks', [one])['key']; memory.mark(s, k, 'keep')

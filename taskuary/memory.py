@@ -348,7 +348,7 @@ def weaken(store, subject: str, ev=(), press: bool = False) -> dict:
 
 
 def withdraw(store, ev: str) -> int:
-    """A verdict undone, or the line it taught put down, takes back what it fed: its id leaves every learned line's evidence, for it or
+    """A verdict undone takes back what it fed: its id leaves every learned line's evidence, for it or
     against it (a line it had put out of use, or down, stands again as it was), a line with none left goes unless he said to Keep it, and the correction triage reads as evidence of the same press goes with it. Returns the lines touched."""
     ev = str(ev or '').strip()
     if not ev: return 0
@@ -393,7 +393,8 @@ def lessons(store, since: str = '') -> list:
 # ── the owner's hand: Keep, Wrong, Forget, No longer true ────────────────────────────────────────────────────────────────────────────
 def mark(store, key, how: str) -> dict:
     """keep (he said a learned line is right - in use from now on; nothing asks him to), wrong (it was never true - never learned again), forget (out for now),
-    ended (it was true and stopped: kept as history). His own line takes forget and ended only. ValueError in plain words; LookupError
+    ended (it was true and stopped: kept as history). THAT LINE ONLY: the acts it was read from still stand behind any other line and as
+    triage's corrections - an act is taken back by its own Undo (withdraw). His own line takes forget and ended only. ValueError in plain words; LookupError
     when the line is not there. {ok, key, how, text}."""
     how = {'confirm': 'keep', 'adopt': 'keep'}.get(how, how)
     if how not in ('keep', 'wrong', 'forget', 'ended'): raise ValueError(f'say keep, wrong, forget or ended - not {how!r}')
@@ -406,9 +407,6 @@ def mark(store, key, how: str) -> dict:
     if how == 'keep': store._exec('UPDATE memory_line SET Confirmed=?, UpdatedAt=? WHERE Id=?', (OWNER_KEPT, _now(), r['Id']))
     else:
         _down(store, r['Id'], {'wrong': 'wrong', 'forget': 'forgotten', 'ended': 'closed'}[how])
-        if r['Kind'] == INFERRED and how in ('wrong', 'forget'):
-            for e in r['ev']:
-                if re.fullmatch(r'(msg|task)\d+', e): withdraw(store, e)
     render(store)
     return {'ok': True, 'key': r['key'], 'how': how, 'text': r['Text']}
 

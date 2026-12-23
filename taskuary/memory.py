@@ -310,8 +310,11 @@ def infer(store, text: str, subject: str, ev=(), people=(), scope: str = 'global
     ppl = about | ({_sender(scope, key)} if scope == 'sender' and key else set())
     for r in rejected(store, scope, key):
         person = _sender(r['Scope'], r['ScopeKey'], r['people'])
+        same = _same(r['Text'], t)
+        # The sender of the new mail says nothing about who handles the work in an identical general rule.
+        if same and r['Scope'] == 'global' and scope == 'sender': return {}
         if person and ppl and person not in ppl: continue
-        if subject_of(r['Subject']) == sk or _same(r['Text'], t): return {}
+        if subject_of(r['Subject']) == sk or same: return {}
     if any(r['Kind'] == SAID and subject_of(r['Subject']) == sk for r in rows(store, SAID)): return {}
     # ...the line on this subject about the same one; naming nobody, the only general line there is on it is meant, whomever that names
     on = [r for r in have if subject_of(r['Subject']) == sk]

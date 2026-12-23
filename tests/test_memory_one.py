@@ -324,9 +324,12 @@ def test_a_general_line_naming_who_handles_the_work_bears_on_every_senders_mail(
     s, k = kept(); memory.infer(s, line, 'invoices', ['msg5'], source='learn')
     assert [(r['key'], r['N']) for r in memory.rows(s)] == [(k, 4)], 'a correction that names nobody is that line again, never a second'
     memory.mark(s, k, 'wrong'); assert line in learning._rejected(s, 'sender', GAIL)
-    s = _store(); said = f'You leave vendor invoices to {omar}'
-    memory.mark(s, memory.infer(s, said, 'invoices', ['msg1'], source='reflect')['key'], 'wrong')
-    assert not memory.infer(s, said, 'invoices', ['msg6'], scope='sender', key=GAIL, source='verdict:not_ours'), 'nor does it come back from her mail'
+    for said in (line, f'You leave vendor invoices to {omar}'):
+        s = _store()
+        memory.mark(s, memory.infer(s, said, 'invoices', ['msg1'], people=[omar], source='reflect')['key'], 'wrong')
+        assert not learning.teach(s, 'not_ours', 'msg6', 'From: Gail', 'sender', GAIL,
+                                  llm=teacher(said + '.', 'vendor bills')), 'a new sender and subject cannot revive the same words'
+        assert not memory.rows(s)
 
 
 def test_a_rejected_line_comes_back_by_no_full_stop_and_every_learner_is_shown_it():

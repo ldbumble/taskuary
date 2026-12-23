@@ -36,12 +36,13 @@ function exchangeOf(e) {
 
 const ended = (s, output) => (s.status && !OVER.includes(s.status) ? { result: output || "It never finished.", is_error: true, never: true }
   : { result: output, is_error: s.status === "failed" });
+const undot = (s) => String(s || "").trim().replace(/\.+$/, "");      // ...the failure in the agent's own words is that same line (chatlog._read)
 // A TURN WITH ITS FAILED LINE SAYS THE FAILURE ONCE (chatlog.read's rule, on the steps the open chat patched in as they came - walk 19: "No AI is
 // connected" stood twice, the error step pushed live and the turn's own line under it)
 // ...AND A FINISHED TURN'S LONG OUTPUTS ARE FETCHED WHEN HE OPENS ONE (chatlog._cut: its chat carries their size, `cut`): each such step knows
 // where from (the turn's `more`)
 export const turnSteps = (t) => {
-  const ss = t?.fail ? (t.steps || []).filter((s) => s.k !== "error") : t?.steps || [];
+  const ss = t?.fail ? (t.steps || []).filter((s) => s.k !== "error" && !(s.k === "said" && undot(s.text) === undot(t.fail))) : t?.steps || [];
   return t?.more ? ss.map((s) => (s.cut ? { ...s, more: t.more } : s)) : ss;
 };
 // WHAT THE AGENT DID WITH THE BROWSER, LINE BY LINE OF HIS (browserSplit.paneFolds): after each line of his (and before the first), the agent's

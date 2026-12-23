@@ -31,6 +31,20 @@ test("a delayed poll or push cannot rewind text, but a real correction can short
   forget(tid);
 });
 
+test("a delta that omits the streaming turn cannot acknowledge its pushed words", () => {
+  const tid = 92, row = (wordRev, text) => ({ ...turn([]), state: "working", steps: [{ id: "s:1", wordRev, text }] });
+  for (const items of [undefined, { rows: { "m:1": { ...mail, words: "Updated" } } }]) {
+    land(tid, read([1, 1], [mail, row(1, "One")]));
+    stream(tid, [{ tid, turn: "t:1", step: row(4, "One two three four").steps[0] }]);
+    assert.equal(land(tid, { since: "r1.1", rev: "r2.2", set: { n: [2, 2] }, items }), "put");
+    land(tid, read([3, 3], [mail, row(3, "One two three")]));
+    assert.equal(chatOf(tid).items[1].steps[0].text, "One two three four");
+    land(tid, { since: "r3.3", rev: "r5.5", set: { n: [5, 5] }, items: { rows: { "t:1": row(5, "Done") } } });
+    assert.equal(chatOf(tid).items[1].steps[0].text, "Done");
+    forget(tid);
+  }
+});
+
 test("answers fed out of order draw the highest in the server's order", () => {
   const a = read([3, 100], [mail]), b = read([4, 101], [mail, turn([card()])]), c = read([4, 102], [mail, turn([card()]), { id: "l:2", kind: "line", text: "Thanks." }]);
   const orders = [[a, b, c], [a, c, b], [b, a, c], [b, c, a], [c, a, b], [c, b, a]];

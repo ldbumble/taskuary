@@ -44,10 +44,13 @@ const into = (list, by) => {
   });
   return hit ? { ...list, items } : list;
 };
-const caughtUp = (id, d) => {
+const caughtUp = (id, d, delta) => {
   const by = AHEAD.get(id);
   if (!by?.size) return d;
-  const has = new Map((d.items || []).filter((x) => x.kind === "turn" && by.has(x.id)).map((x) => [x.id, new Map((x.steps || []).map((s) => [s.id, s]))]));
+  // applySince reuses local turns, including pushes. Only rows sent by the server can confirm them.
+  const rows = delta ? delta.set?.items ?? Object.values(delta.items?.rows || {}) : d.items;
+  const has = new Map(rows.filter((x) => x.kind === "turn" && by.has(x.id)).map((x) => [x.id, new Map((x.steps || []).map((s) => [s.id, s]))]));
+  if (!has.size) return d;
   for (const [turn, ss] of [...by]) { const got = has.get(turn), left = got ? ss.filter((s) => !got.has(s.id) || behind(got.get(s.id), s)) : ss;
     if (left.length) by.set(turn, left); else by.delete(turn); }
   return by.size ? into(d, by) : d;
@@ -82,11 +85,11 @@ const keep = (cur, d) => {
 };
 // AN ANSWER OF THE TASK'S CHAT, WHOLE: the one copy where it is the newest the server has said. `asked`: when it was asked (askedAt)
 // ...a chat that has drawn never draws empty: an answer with nothing in it says nothing newer of rows he has read
-export const put = (tid, d, asked = Date.now()) => {
+export const put = (tid, d, asked = Date.now(), delta) => {
   const id = idOf(tid), cur = HELD.get(id);
   if (!id || !Array.isArray(d?.items) || !d.n || (cur && !newer(d.n, cur.n)) || d.n[1] < (FLOOR.get(id) || 0) || (!d.items.length && cur?.items?.length)) return false;
   ASKED.set(id, Math.max(asked, ASKED.get(id) || 0));
-  set(id, caughtUp(id, keep(cur, d)));
+  set(id, caughtUp(id, keep(cur, d), delta));
   return true;
 };
 // ...AND WHAT A POLL ANSWERED (server _chat_read): the name alone (`same`), only what moved from the list it named (`since`:
@@ -98,7 +101,7 @@ export const land = (tid, data, asked = Date.now()) => {
   const d = "since" in data ? applySince(cur, data, "rev", (o) => o?.id) : data;
   if (!d) return "again";
   if (data.same) { if (cur?.rev === data.rev) ASKED.set(id, Math.max(asked, ASKED.get(id) || 0)); return cur?.rev === data.rev ? "same" : "again"; }
-  return put(id, d, asked) ? "put" : "old";
+  return put(id, d, asked, "since" in data ? data : undefined) ? "put" : "old";
 };
 // HIS PRESS'S ANSWER IS ITS CARD'S ROW (server decide `row`: chatlog.pressed_row - its view, whether it still waits, where it stands, under the
 // task's `n`): that row is settled in the one copy, where it stands, and the press asks nothing again. -> true where the copy now says it

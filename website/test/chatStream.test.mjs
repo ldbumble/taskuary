@@ -285,6 +285,9 @@ test("a failed turn says its failure once: the error step the open chat patched 
   const rows = (t) => turnParts(eventsOf(turnSteps(t), false)).flatMap((p) => p.steps || []);
   assert.deepEqual(rows(failed), []);
   assert.equal(rows({ ...failed, fail: undefined, state: "done" }).length, 1, "a turn with no failed line keeps the step");
+  // ...nor in the agent's own words, streamed before it failed and kept by the page (2026-12-23); every other word of it stands
+  const said = (id, text) => ({ id, k: "said", text }), words = (t) => turnSteps(t).map((s) => s.text);
+  assert.deepEqual(words({ ...failed, steps: [said("s:1", "Reading the mail"), said("s:2", "No AI is connected - connect one on Connections → AI to run this task")] }), ["Reading the mail"]);
 });
 
 // A CARD STANDS WHERE THE AGENT RAISED IT (the owner, 2026-12-01: "card is not hard coded at bottom, it's where the agent needs you"): among

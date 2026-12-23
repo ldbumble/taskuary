@@ -95,6 +95,9 @@ ACTIONS = {
     # (where agent should suggest break out to new task)"): the agent names what goes, the owner's press runs the task page's own split
     # (reshape.split_task) - nothing moves before it
     'break_out': ('break part of this task out into a task of its own', ('title',), None),
+    # MEMORIES THE OWNER WANTS OUT (the owner, 2026-12-23: "do the memory cleanup now"): the agent names them by their words, the card shows each
+    # as the store holds it, and his press is the Memory page's own Forget on exactly those (memory.forget_shown)
+    'forget_memory': ('forget what your memory holds', ('memories',), None),
     # A SCRIPT WRITTEN ON THE JOB, KEPT AS A ROUTINE (the owner, 2026-11-10: "agent should be able to after building one should say should
     # we save this"): the card shows the script whole, and the owner's press is the save (workflows.save_script_routine) - nothing is
     # saved or run before it, and it is the one door by which an agent's script ever reaches a schedule
@@ -975,6 +978,15 @@ def queue(store, task_id: int, p: dict, actor='agent', refused: list | None = No
     if ok and p.get('action') == 'break_out':
         p, miss = break_out(store, task_id, p)
         if miss: ok, why = False, miss
+    if ok and p.get('action') == 'forget_memory':
+        # ...its words are the store's, never the agent's: what the card shows is what the press takes out
+        from . import memory, origin
+        try:
+            if origin.stranger(store, int(task_id)): raise ValueError("a stranger's task never changes the owner's memory")
+            lines = memory.named(store, int(task_id), p['memories'])
+            p = {'action': 'forget_memory', 'memories': lines, 'text': '\n'.join(f"{i}. {x['text']}" for i, x in enumerate(lines, 1)),
+                 **({'why': str(p['why'])} if p.get('why') else {})}
+        except ValueError as e: ok, why = False, f'{e} - no card was raised; owner_memory reads out the memories in use, word for word'
     if ok: p = change_card(store, p)
     # ...and a pull request's card says what it opens - its title, the repository, the branch into its base - as the press will read them
     if ok and p.get('action') == 'open_pr':
@@ -1018,6 +1030,7 @@ def queue(store, task_id: int, p: dict, actor='agent', refused: list | None = No
             else f"change the routine \"{p['title']}\"" if p['action'] == 'repair_workflow' and actor != 'workflow'
             else f"change the {p.get('kind') or 'report'} \"{p['title']}\"" if p['action'] == 'change_setup'
             else f"change your skill \"{p[ADDS]['slug']}\"" if p['action'] == SKILL_CHANGE
+            else f"take {len(p['memories'])} {'memory' if len(p['memories']) == 1 else 'memories'} out of what Taskuary knows about you" if p['action'] == 'forget_memory'
             else f"start \"{p['title']}\" as its own task" if p['action'] == 'start_task'
             else f"run this task on {p.get('ai') or p['pick']}" if p['action'] == 'switch_ai'
             else f"run \"{p.get('title') or p['source_id']}\" now" if p['action'] == 'rerun_report'
@@ -1583,6 +1596,9 @@ def _run(store, rv: dict, p: dict, tid, a: str, actor: str, edited, skip_checks:
                 store.set_setting(c['name'], str(c['value']), actor)
                 done.append(f"{c['name']} = {store.get_setting(c['name'])}")          # ...as it now reads back, never what was meant
         out = {'changed': done}
+    elif a == 'forget_memory':
+        from . import memory
+        out = memory.forget_shown(store, p['memories'])
     elif a == 'repair_workflow':
         from . import flow, workflows
         if not isinstance(p.get('flow'), list): raise RuntimeError('the repaired steps are not a list')

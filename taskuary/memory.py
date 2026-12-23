@@ -452,6 +452,32 @@ def mark(store, key, how: str) -> dict:
     return {'ok': True, 'key': r['key'], 'how': how, 'text': r['Text']}
 
 
+def named(store, tid: int, said) -> list:
+    """The lines in use an agent on task `tid` named by their words, as owner_memory reads them out: [{key, text}] - what a card to forget
+    them shows and its press takes out. ValueError naming each that is not one of them, or is more than one."""
+    if isinstance(said, (str, dict)): said = [said]
+    mine, out, bad = list(_task_lines(store, tid, in_use(store))), [], []
+    for w in (str(x.get('text') or '') if isinstance(x, dict) else str(x) for x in said or ()):
+        hit = [r for r in mine if any(_same(x, w) for x in (said_line(r), said_line(r, True)))] or [r for r in mine if _same(r['Text'], w)]
+        if not hit or len({said_line(r) for r in hit}) > 1: bad.append(f'"{w[:120]}" ' + ('is more than one memory: give its (about: ...) too' if hit else 'is not a memory in use'))
+        else: out += [{'key': r['key'], 'text': said_line(r)[2:]} for r in hit]
+    if bad: raise ValueError('; '.join(bad))
+    if not out: raise ValueError('no memory was named')
+    return list({x['key']: x for x in out}.values())
+
+
+def forget_shown(store, lines) -> dict:
+    "His press on a card of `named` lines: each forgotten (mark) where it still reads as shown; one that changed or went since is left, and said."
+    gone, left = [], []
+    for x in lines:
+        with store.lock:
+            r = next((r for r in in_use(store) if r['key'] == str(x['key'])), None)
+            if r and said_line(r)[2:] == x['text']: mark(store, x['key'], 'forget'); gone.append(x['text'])
+            else: left.append(x['text'])
+    return {'forgotten': gone, 'left': left, 'performed': f"{len(gone)} of {len(lines)} taken out of your memory"
+            + (f". Changed or gone since this card was shown, so left alone: {'; '.join(left)}" if left else '')}
+
+
 def _forget_signature(store, how):
     if how != 'forget': raise ValueError('your signature is yours - Forget takes it off, Settings changes it')
     was = str(store.get_setting('email_signature') or '')

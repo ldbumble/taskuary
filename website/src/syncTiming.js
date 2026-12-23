@@ -56,11 +56,11 @@ export function syncRowStatus({ feedErr, syncErr, syncUnknown, triageErr, thinki
   busy, phase, what, landed, back, brought, every, lastAt, started }) {
   const error = feedErr ? "Feed error · Retry" : syncErr ? "Sync failed"
     : syncUnknown ? "Status unknown" : triageErr ? "Sorting delayed" : "";
-  if (error || thinking) {
+  // Mail that only waits for its next retry is never said here (the owner, 2026-12-23: "i never want to see that")
+  if (error) {
     const detail = [feedErr, syncErr, syncUnknown && "Sync status unavailable — rechecking", thinking, triageErr]
       .filter(Boolean).join(" · ");
-    // ...at rest nothing is sorting it: it waits for the next retry, so the label never says work is under way
-    return { label: error || "Mail unsorted", detail, error: !!error };
+    return { label: error, detail, error: true };
   }
   const clock = syncFace({ every, lastAt, started, checked: true, terse: true });
   if (busy) {

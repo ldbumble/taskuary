@@ -245,6 +245,106 @@ def test_wrong_stands_when_undo_or_press_repair_was_about_to_restore_a_line():
         assert memory.get(s, line['key'])['Status'] == 'wrong', road
 
 
+def test_two_senders_on_one_subject_are_two_lines_kept_rejected_weakened_and_undone_apart():
+    """Not ours on one sender's mail, then on another's about the same thing: the second press fed the first sender's line, and a Wrong on
+    the first left nothing learned of the second."""
+    def press(s, src, who, line, against=''):
+        with mock.patch.object(learning, '_llm', lambda st, llm=None: teacher(line, 'sign-off sheets', against=against)):
+            return learning.teach(s, 'not_ours', src, 'From: them', 'sender', who)
+    of = lambda s, who: [(r['Text'], r['N'], r['Status']) for r in memory.rows(s, memory.INFERRED, live=False) if r['ScopeKey'] == who]
+    rays, gails, GAIL = 'His sign-off sheets are not yours', 'Her sign-off sheets go to Omar', 'gail@northwind.example'
+    s = _store(); press(s, 'msg1', RAY, rays)
+    assert press(s, 'msg2', GAIL, gails) == gails and of(s, RAY) == [(rays, 1, 'live')] and of(s, GAIL) == [(gails, 1, 'live')]
+    press(s, 'msg3', GAIL, '', against='sign-off sheets')
+    assert of(s, RAY) == [(rays, 1, 'live')] and of(s, GAIL) == [(gails, 0, 'dropped')], "her press lowers her line, never his"
+    learning.untaught(s, 'msg3')
+    assert of(s, GAIL) == [(gails, 1, 'live')], 'and its Undo puts hers back, his standing beside it'
+    memory.mark(s, next(r['key'] for r in memory.rows(s) if r['ScopeKey'] == RAY), 'wrong')
+    assert press(s, 'msg4', GAIL, gails) and of(s, GAIL) == [(gails, 2, 'live')], 'a Wrong on his line says nothing of hers'
+    assert not press(s, 'msg5', RAY, 'You leave his sheets to the front desk') and not memory.infer(s, rays, 'sheets', ['msg6']), 'his stays rejected'
+
+
+def test_repair_and_reflection_do_not_pool_two_senders_on_one_subject():
+    s = _store()
+    for i, who in enumerate((RAY, GAIL), 1):
+        learning.teach(s, 'not_ours', f'msg{i}', 'From: them', 'sender', who, llm=teacher('Weekly copies go elsewhere', 'copies'))
+    memory.his_presses(s)
+    def evidence(): return {r['ScopeKey']: r['ev'] for r in memory.rows(s) if r['Scope'] == 'sender'}
+    assert evidence() == {RAY: ['msg1'], GAIL: ['msg2']}
+    seen = []
+    learning.learn_from(s, 'A correction', 'msg8', llm=teacher('', seen=seen))
+    for prompt in (seen[0], learning._asked(s, [])):
+        assert RAY in prompt and GAIL in prompt
+    memory.infer(s, 'Copies need checking', 'copies', ['msg3', 'msg4', 'msg5'], people=[GAIL], source='reflect')
+    assert evidence()[RAY] == ['msg1']
+    assert memory.infer(s, 'Keep copies for review', 'copies', ['msg6'], source='learn')['Scope'] == 'global'
+    assert evidence()[RAY] == ['msg1']
+    memory.mark(s, next(r['key'] for r in memory.rows(s) if r['ScopeKey'] == RAY), 'wrong')
+    assert memory.infer(s, 'Copies need checking', 'copies', ['msg7'], people=[GAIL], source='reflect')
+
+
+def test_a_line_is_still_reached_from_the_other_side_where_only_one_can_be_meant():
+    s = _store(); n = lambda k: memory.get(s, k)['N']
+    general = memory.infer(s, 'You leave vendor invoices to Omar', 'vendor invoices', ['msg1', 'msg2', 'msg3'])['key']
+    learning.teach(s, 'made_task', 'msg4', 'From: Gail', 'sender', GAIL, llm=teacher('', against='vendor invoices'))
+    assert n(general) == 2, "a press on one sender's mail goes against a general line"
+    learning.untaught(s, 'msg4'); assert n(general) == 3
+    put = memory.infer(s, f'You put mail from {RAY} off to Friday', f'put off {RAY}', ['msg5', 'msg6', 'msg7'], scope='sender', key=RAY, source='count')['key']
+    memory.weaken(s, f'put off {RAY}', ['msg8']); assert n(put) == 2, "a reflection lowers a sender's counted habit"
+    his, hers = (memory.infer(s, f'The copies from {who} are not yours', 'copies', [f'msg1{i}'], scope='sender', key=who, source='verdict:not_ours')['key']
+                 for i, who in enumerate((RAY, GAIL)))
+    memory.infer(s, 'You leave his copies to others', 'copies', ['msg20', 'msg21'], people=[RAY], source='reflect')
+    assert (n(his), n(hers)) == (3, 1) and len([r for r in memory.rows(s) if r['Subject'] == 'copies']) == 2, 'what names him alone is his line again, no third'
+    memory.weaken(s, 'copies', ['msg22'], press=True)
+    assert (n(his), n(hers)) == (3, 1), 'two senders and none named: neither is guessed'
+
+
+def test_reflection_alone_keeps_each_persons_evidence_and_rejections_separate():
+    s = _store()
+    def reflect(who, start):
+        return memory.infer(s, 'You leave copies to the sender', 'copies', [f'msg{i}' for i in range(start, start + 3)],
+                            people=[who], source='reflect')
+    ray, gail = reflect(RAY, 1), reflect(GAIL, 4)
+    assert ray['key'] != gail['key'] and gail['ev'] == ['msg4', 'msg5', 'msg6']
+    assert not memory.weaken(s, 'copies', 'msg7'), 'a subject alone does not name either person'
+    assert not memory.weaken(s, 'copies', 'msg8', press=True, scope='sender', key=ERIN)
+    memory.weaken(s, 'copies', 'msg9', press=True, scope='sender', key=RAY)
+    assert memory.get(s, ray['key'])['N'] == 2 and memory.get(s, gail['key'])['N'] == 3
+    memory.mark(s, ray['key'], 'wrong')
+    assert not reflect(RAY, 10) and reflect(GAIL, 13)['N'] == 6
+    assert all(RAY in learning._rejected(s, 'sender', who) for who in (RAY, GAIL)), 'whoever writes the next line sees whom it was about'
+
+
+def test_a_general_line_naming_who_handles_the_work_bears_on_every_senders_mail():
+    omar, line = 'omar@northwind.example', 'You leave vendor invoices to Omar'
+    def kept(): s = _store(); return s, memory.infer(s, line, 'invoices', ['msg1', 'msg2', 'msg3'], people=[omar], source='reflect')['key']
+    s, k = kept(); seen = []
+    learning.teach(s, 'made_task', 'msg4', 'From: Gail', 'sender', GAIL, llm=teacher('', against='invoices', seen=seen))
+    assert line in seen[0] and memory.get(s, k)['N'] == 2, "a press on Gail's mail is shown it, and goes against it"
+    s, k = kept(); memory.infer(s, line, 'invoices', ['msg5'], source='learn')
+    assert [(r['key'], r['N']) for r in memory.rows(s)] == [(k, 4)], 'a correction that names nobody is that line again, never a second'
+    memory.mark(s, k, 'wrong'); assert line in learning._rejected(s, 'sender', GAIL)
+    for said in (line, f'You leave vendor invoices to {omar}'):
+        s = _store()
+        memory.mark(s, memory.infer(s, said, 'invoices', ['msg1'], people=[omar], source='reflect')['key'], 'wrong')
+        assert not learning.teach(s, 'not_ours', 'msg6', 'From: Gail', 'sender', GAIL,
+                                  llm=teacher(said + '.', 'vendor bills')), 'a new sender and subject cannot revive the same words'
+        assert not memory.rows(s)
+
+
+def test_a_rejected_line_comes_back_by_no_full_stop_and_every_learner_is_shown_it():
+    s = _store(); line = 'You check figures live'
+    memory.mark(s, memory.infer(s, line, 'checks', ['msg1'])['key'], 'wrong')
+    assert not memory.infer(s, f'  {line.upper()}.', 'numbers', ['msg2', 'msg3', 'msg4'])
+    ray = memory.infer(s, 'Room bookings are not yours', 'rooms', ['msg5'], scope='sender', key=RAY, source='verdict:not_ours'); memory.mark(s, ray['key'], 'wrong')
+    seen = []
+    learning.teach(s, 'not_ours', 'msg6', 'From: Gail', 'sender', 'gail@northwind.example', llm=teacher('', seen=seen))
+    assert line in seen[0] and 'Room bookings' not in seen[0], "another sender's rejected line is not hers"
+    learning.learn_from(s, 'A correction', 'msg7', llm=teacher('', seen=seen))
+    assert line in seen[1] and line in learning._asked(s, []) and RAY in seen[1], 'and it says whom it was about'
+    assert 'MARKED WRONG' not in learning._asked(_store(), []), 'nothing rejected, nothing said'
+
+
 def test_wrong_while_learning_cannot_create_a_second_copy():
     s = _store()
     line = memory.infer(s, 'You check figures live', 'checks', ['msg1'])

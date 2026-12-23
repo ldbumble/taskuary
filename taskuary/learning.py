@@ -90,10 +90,25 @@ def _existing(store, scope: str, key: str) -> list:
     out, n = [], 0
     for r in reversed(memory.rows(store)):
         if r.get('Scope', 'global') != 'global' and (r['Scope'], str(r.get('ScopeKey') or '').lower()) != (scope, str(key or '').lower()): continue
-        l = f"- [{r['Subject']}] {r['Text']}"
+        l = f"[{r['Subject']}] {_lesson_line(r)}"
         if n + len(l) > TEACH_FIT: break
         out.append(l); n += len(l) + 1
     return out[::-1]
+
+
+def _lesson_line(r):
+    line = memory.said_line(r)
+    if r['Scope'] == 'global' and r['people']: line += f" (about: {', '.join(r['people'])})"
+    return line
+
+
+def _rejected(store, scope: str = 'global', key: str = '') -> str:
+    "What he marked Wrong, for whoever writes the next line: the store knows a rejected line by its subject and words, only a reader by its meaning."
+    out, n = [], 0
+    for r in reversed(memory.rejected(store, scope, key)):
+        if n + len(l := _lesson_line(r)) > TEACH_FIT: break
+        out.append(l); n += len(l) + 1
+    return '\n\nMARKED WRONG BY THE OWNER (never a line again, in any words, for whom it was about):\n' + '\n'.join(out) if out else ''
 
 
 @aiusage.named('memory.learn')
@@ -110,11 +125,11 @@ def teach(store, kind: str, src: str, facts: str, scope: str = 'global', key: st
         if (llm := _llm(store, llm)) is None: return ''
         have = _existing(store, scope, key)
         a = _answer(llm(TEACH_SYSTEM + (NARROW if kind in FOR_GOOD and scope != 'global' else ''),
-                        f'THE VERDICT: {WORDS.get(kind, kind)}\n\nTHE ITEM:\n{str(facts or "")[:2500]}\n\nEXISTING LINES:\n' + ('\n'.join(have) or '(none yet)'),
+                        f'THE VERDICT: {WORDS.get(kind, kind)}\n\nTHE ITEM:\n{str(facts or "")[:2500]}\n\nEXISTING LINES:\n' + ('\n'.join(have) or '(none yet)') + _rejected(store, scope, key),
                         max_tokens=300))
         line = memory._ABOUT.sub('', str(a.get('line') or '') if kind in FOR_GOOD else _worth(a)).strip().lstrip('-* ').strip()
         if stands and not stands(): return ''
-        if str(a.get('against') or '').strip(): memory.weaken(store, str(a['against']), src, press=True)
+        if str(a.get('against') or '').strip(): memory.weaken(store, str(a['against']), src, press=True, scope=scope, key=key or '')
         if not line: return ''
         only = a.get('only_this') is True and scope != 'global'
         subj = str(a.get('subject') or '').strip() or memory._key(line) + (f' · {key}' if only and key else '')
@@ -193,8 +208,8 @@ def learn_from(store, event: str, ev: str = '', llm=None):
     try:
         n = _tick(store)                                      # ...always: learning has no off switch (the owner, 2026-10-27)
         if (llm := _llm(store, llm)) is None: return
-        have = '\n'.join(f"- [{r['Subject']}] {r['Text']}" for r in memory.rows(store, memory.INFERRED)[-40:])
-        a = _answer(llm(LESSON_SYSTEM, f'(today: {_today()})\n\nLINES LEARNED SO FAR:\n{have or "(none)"}\n\nTHE CORRECTION:\n{str(event)[:2000]}', max_tokens=300))
+        have = '\n'.join(f"[{r['Subject']}] {_lesson_line(r)}" for r in memory.rows(store, memory.INFERRED)[-40:])
+        a = _answer(llm(LESSON_SYSTEM, f'(today: {_today()})\n\nLINES LEARNED SO FAR:\n{have or "(none)"}{_rejected(store)}\n\nTHE CORRECTION:\n{str(event)[:2000]}', max_tokens=300))
         if str(a.get('against') or '').strip(): memory.weaken(store, str(a['against']), ev)
         if (line := _worth(a)):
             memory.infer(store, line, str(a.get('subject') or '') or memory._key(line), [ev] if ev else [], source='learn')
@@ -279,8 +294,8 @@ def reflect(store, llm=None) -> bool:
 def _asked(store, batch) -> str:
     from . import episodes
     said = '\n'.join(f"- {r['Text']}" for r in memory.rows(store, memory.SAID))[:4000]
-    have = '\n'.join(f"- [{r['Subject']}] {r['Text']}" for r in memory.rows(store, memory.INFERRED))[:6000]
-    return (f'(today: {_today()})\n\nWHAT THE OWNER SAID:\n{said or "(nothing)"}\n\nLEARNED SO FAR:\n{have or "(nothing)"}\n\n'
+    have = '\n'.join(f"[{r['Subject']}] {_lesson_line(r)}" for r in memory.rows(store, memory.INFERRED))[:6000]
+    return (f'(today: {_today()})\n\nWHAT THE OWNER SAID:\n{said or "(nothing)"}\n\nLEARNED SO FAR:\n{have or "(nothing)"}{_rejected(store)}\n\n'
             f'EPISODES:\n{episodes.text_of(batch)}')
 
 

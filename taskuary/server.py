@@ -15,7 +15,7 @@ from fastapi.routing import APIRoute
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response, StreamingResponse
 from pydantic import BaseModel, Field
 
-from . import kinds as task_kinds, turnend
+from . import kinds as task_kinds, slowwhere, turnend
 from . import buttons, config, failures, keptlists, spawn, words
 from . import mailfiles
 from .mailfiles import att_row as _att_row, att_type as _att_type, attachment_path as _attachment_path, served_type
@@ -556,6 +556,7 @@ async def watch_ends(request: Request, call_next):
         except Exception as e: logger.debug(f'watch not ended after {request.url.path} - {e}')
     return resp
 
+MOVES = re.compile(r'/api/(?:walk/|tasks/\d+/open$)')
 @app.middleware('http')
 async def request_log(request: Request, call_next):
     t0 = _time.time()
@@ -563,7 +564,7 @@ async def request_log(request: Request, call_next):
     watch = slowwhere.begin(request.scope)          # ...and where its time went, said on its slow line (slowwhere)
     try:
         # what this request spent queued on store.lock, as against running - the context rides into the thread pool with it
-        with store_mod.lock_wait_meter() as waited: resp = await call_next(request)
+        with store_mod.lock_wait_meter() as waited, slowwhere.parts() as parts: resp = await call_next(request)
     except Exception as e:
         slowwhere.end(watch)
         if not request.url.path.startswith('/api'): logger.exception(f'{request.method} {request.url.path} crashed'); raise
@@ -581,6 +582,8 @@ async def request_log(request: Request, call_next):
         w = waited[0]
         why = ('' if took < SLOW_REQUEST else f' - slow: its own work took {took:.1f}s, no lock waited on' if w < 0.05
                else f' - store.lock wait {w:.1f}s, ran {max(0.0, took - w):.1f}s') + (f'; {sat}' if sat and took >= SLOW_REQUEST else '')
+        # ...and a move or an open says its parts however long it took (slowwhere.part)
+        if parts and MOVES.match(request.url.path): why += f' - {slowwhere.told(parts)}, lock wait {w * 1000:.0f}ms'
         (logger.info if took >= SLOW_REQUEST else logger.debug)(
             f'{request.method} {request.url.path} -> {resp.status_code} ({int(took * 1000)}ms){why}')
     return resp
@@ -2737,8 +2740,10 @@ def _stood(what: str, task_id: int, make):
     # write kept under a name from after it
     with _read_afresh():
         name = _open_name(task_id, steps=False)
-        if name and (k := kept.get((what, task_id))) and k[0] == name and time.monotonic() - k[1] < CHAT_KEPT: return k[2]
-        got = make()
+        if name and (k := kept.get((what, task_id))) and k[0] == name and time.monotonic() - k[1] < CHAT_KEPT:
+            slowwhere.note(what, 'kept'); return k[2]
+        slowwhere.note(what, 'fresh' if name else 'live')
+        with slowwhere.part(f'{what} read'): got = make()
     # ...kept only where the name stood through the whole read (_open_kept's rule): a start or a write that began under it is read again
     with _read_afresh(): stood = bool(name) and name == _open_name(task_id, steps=False)
     with _STOOD_LOCK:
@@ -3056,10 +3061,11 @@ def _assistant_payload(task_id: int, session=None):
     cards = [{**c, 'after': at_turn(c.get('CreatedAt'))} for c in card.posts(store, task_id)]
     # ...ITS FILES OFF ONE WALK OF ITS FOLDER AND ONE READ OF ITS TURNS (readonce: a poll walked it twice and read its turns three times)
     from .readonce import once
-    with once():
+    with once(), slowwhere.part('files'):
         on_cards = outputs.on_cards(store, task_id)
-        made = [{**o, 'by': by.get(o['path'])} for by in [outputs.made_by(store, task_id)] for o in outputs.made(store, task_id) if o.get('name') not in on_cards]
-        versions = [o for o in outputs.turn_versions(store, task_id) if o.get('name') not in on_cards]
+        shown = outputs.shown_paths(store, task_id) if outputs.listing(task_id) else ()          # ...the files drawn in the chat, the only ones opened
+        made = [{**o, 'by': by.get(o['path'])} for by in [outputs.made_by(store, task_id)] for o in outputs.made(store, task_id, shown) if o.get('name') not in on_cards]
+        versions = [o for o in outputs.turn_versions(store, task_id, shown) if o.get('name') not in on_cards]
     # ...every other card stands where the chat's log put it (chatlog.advance): the payload names no turn for one
     return {'messages': messages,
             'cards': cards,
@@ -3152,7 +3158,7 @@ def _chat_read(task_id: int, level: str = '', rev: str = '') -> dict:
         state = lambda: _stood('chat', task_id, lambda: _revisioned(_assistant_payload(task_id)))
         chat = rev and state()
         if chat and rev == f"{name}~{chat['rev']}": return {'rev': rev, 'same': True}
-        got = chatlog.serve(store, task_id, level or None, rev.split('~')[0])
+        with slowwhere.part('transcript'): got = chatlog.serve(store, task_id, level or None, rev.split('~')[0])
         chat = chat or state()
         if got['rev'] == name: names[(task_id, level)] = (name, f"{name}~{chat['rev']}", time.monotonic())
         got = {**got, 'chat': chat, 'rev': f"{got['rev']}~{chat['rev']}"}
@@ -3238,10 +3244,11 @@ def _open_kept(task_id: int, name=None, look: bool = False) -> tuple:
     name, (kept, salt) = _open_name(task_id) if name is None else name, _opens()
     k = kept.get(task_id) if name else None
     if k and k[0] != name: k = None
+    slowwhere.note('open', 'live' if not name else 'fresh' if not k else 'look' if look and _open_old(task_id) else 'kept')
     if k and not (look and _open_old(task_id)): return None, k[3]
     # ...read apart from what this answer has read so far, and named again after it the same way (store.request_reads keeps a read for a
     # second, whatever another process wrote meanwhile): what is kept was read wholly between two looks at a name that did not move
-    with _read_afresh(): out = _open_read(task_id)
+    with _read_afresh(), slowwhere.part('opening'): out = _open_read(task_id)
     with _read_afresh(): stood = bool(name) and name == _open_name(task_id)
     # ...and only a chat whose answer is whole (never a part said against a list the page held)
     if not stood or not isinstance(n := (out.get('conversation') or {}).get('n'), list):
@@ -7832,7 +7839,13 @@ class SurfaceBody(BaseModel):
     read: list[str] = []                # rows read on a page open over the table (the Reports page, 2026-10-30)
     fyi: int | None = None              # how many plain FYI rows the page wants whole in the rail that rides along (funnel.page_fyi)
     since: str | None = None            # the rail the page holds (SettleBody.since)
+class DrawnMove(BaseModel):
+    """The page's last move as he saw it (website/src/moveTiming.js), in ms from his press: `press` finds its answer's line in the log."""
+    press: str = Field('', max_length=40, pattern=r'^[\w-]*$'); how: str = Field('', max_length=12, pattern=r'^[\w-]*$')
+    queued: int = 0; ahead: int | None = None; landed: int | None = None; answered: int | None = None; drawn: int | None = None
+    def told(self) -> str: return ', '.join(f'{k}={v}' for k, v in self.model_dump().items())
 class RailWalkBody(BaseModel):
+    was: DrawnMove | None = None
     from_key: str | None = None; key: str | None = None; press: str | None = None; how: str | None = None
     note: str | None = None; until: str | None = None; read: list[str] = []; level: str | None = None; fyi: int | None = None
     pressed: str | None = None; since: str | None = None
@@ -8119,6 +8132,8 @@ def _walk_answer(out: dict, body: RailWalkBody, along: bool = True) -> Response:
     # NEXT TURNS BLUE AS SOON AS THE MOVE SAVES (the owner, 2026-11-06, revising 11-03's "Next greys until the move lands"): `light` asks
     # for no rail but the cached one when nothing moved - Next waited ~0.5 s on a rebuild the move had just made stale
     from . import funnel, railwalk
+    slowwhere.note('press', (body.press or '')[:40]); slowwhere.note('tid', (out.get('item') or {}).get('tid') or 0)
+    if body.was: logger.debug(f'a move on the page - {body.was.told()}')
     # NO PRESS BUILDS THE RAIL (the owner, 2026-12-10: "next and back buttons on tasks still takes a good 5 seconds"): the cached rail rides
     # only while nothing moved under it, from every press; else none does and the page reads it behind the answer. A Back or a Done whose
     # answer built it waited 0.2-0.7 s on the count tests' desk, 2-60 s on a real home. The walk's word is whole without it: where it
@@ -8144,7 +8159,8 @@ def _walk_answer(out: dict, body: RailWalkBody, along: bool = True) -> Response:
         assistant_seen(int(tid)); out = {**out, 'seen': int(tid)}
         try:
             # ...where the page holds it, the name alone answers: its open is never built for it (a long chat's was 1.2 s of a Back's press)
-            if (name := _open_name(int(tid))) and (body.have or {}).get(str(tid)) == name: out['open'], old = {'name': name, 'same': True}, True
+            if (name := _open_name(int(tid))) and (body.have or {}).get(str(tid)) == name:
+                slowwhere.note('open', 'same'); out['open'], old = {'name': name, 'same': True}, True
             else:
                 got, opened = _open_kept(int(tid), name)
                 if opened is None: out['open'] = got
@@ -8167,7 +8183,8 @@ def _refused(e: ValueError) -> str:
 def walk_start(body: RailWalkBody = None):
     from . import railwalk
     body = body or RailWalkBody()
-    return _walk_answer(railwalk.start(store, ACTOR, press=body.press), body)
+    with slowwhere.part('move'): out = railwalk.start(store, ACTOR, press=body.press)
+    return _walk_answer(out, body)
 
 @app.post('/api/walk/next')
 def walk_next(body: RailWalkBody = None):
@@ -8175,7 +8192,8 @@ def walk_next(body: RailWalkBody = None):
     body = body or RailWalkBody()
     # ...his press answers off the rail it knows, as a close does (railwalk._known): an agent at work writes every few seconds, so the cache
     # was empty at almost every Next and the press built the whole rail first (~2 s, 2026-12-03). The page reads the rail behind the answer
-    try: out = railwalk.next(store, body.from_key, ACTOR, press=body.press, read=body.read, rows=railwalk._known(store))
+    try:
+        with slowwhere.part('move'): out = railwalk.next(store, body.from_key, ACTOR, press=body.press, read=body.read, rows=railwalk._known(store))
     except ValueError as e: raise HTTPException(422, _refused(e))
     return _walk_answer(out, body)
 
@@ -8183,7 +8201,8 @@ def walk_next(body: RailWalkBody = None):
 def walk_back(body: RailWalkBody = None):
     from . import railwalk
     body = body or RailWalkBody()
-    return _walk_answer(railwalk.back(store, body.from_key, ACTOR, press=body.press), body)
+    with slowwhere.part('move'): out = railwalk.back(store, body.from_key, ACTOR, press=body.press)
+    return _walk_answer(out, body)
 
 @app.post('/api/walk/open')
 def walk_open(body: RailWalkBody):
@@ -8194,14 +8213,15 @@ def walk_open(body: RailWalkBody):
     # yet? took a long time to light up"): opening a row reads its "+N", and that write made the answer build the whole rail before it
     # went - Back and Next stand greyed until a move lands, ~0.5 s of a click on 450 rows, more on a real home. The rail it opened is
     # the one on screen; the cached one rides when nothing moved, else the page reads it after the answer has drawn
-    out = railwalk.open(store, body.key, ACTOR, press=body.press, at=body.from_key, back=body.back)
+    with slowwhere.part('move'): out = railwalk.open(store, body.key, ACTOR, press=body.press, at=body.from_key, back=body.back)
     return _walk_answer(out, body, along=funnel.warm(store))
 
 @app.post('/api/walk/leave')
 def walk_leave(body: RailWalkBody):
     from . import railwalk
     if not body.key or not body.how: raise HTTPException(422, 'a key and how it is left are required')
-    try: out = railwalk.leave(store, body.key, body.how, ACTOR, press=body.press, note=body.note, until=body.until, away=body.away)
+    try:
+        with slowwhere.part('move'): out = railwalk.leave(store, body.key, body.how, ACTOR, press=body.press, note=body.note, until=body.until, away=body.away)
     except LookupError as e: raise HTTPException(404, str(e))
     except ValueError as e: raise HTTPException(422, _refused(e))
     except RuntimeError as e: raise HTTPException(409, str(e))

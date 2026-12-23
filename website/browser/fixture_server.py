@@ -708,7 +708,7 @@ def _install_fresh_routes(app, store):
         tid, op = int(body["taskId"]), body.get("op")
         if op == "show":
             p = outputs.folder(tid) / body.get("name", "page.png"); p.parent.mkdir(parents=True, exist_ok=True)
-            p.write_bytes(base64.b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=="))
+            p.write_bytes(body["words"].encode() if body.get("words") else base64.b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=="))
             return {"said": agenttools.call(store, tid, "show", {"files": [str(p)]}, {})}
         if op == "ask":
             p, why = proposals.asks_card("", [{"question": body.get("question") or "Which one should the post name?", "choices": ["The first", "The second"]}])

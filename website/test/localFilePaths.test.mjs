@@ -58,3 +58,10 @@ test("a folder the agent showed is one artifact listing its files, each opened t
   assert.equal(filesOf(call("f2", "show"), answer("f2", `${FILES_MARK}${JSON.stringify([{ ...row, url: "/api/task-outputs/42/x" }])}`)), null);
 });
 
+
+test("a file just shown keeps the room its lines and words need, before the task's own list knows it is drawn", () => {
+  const row = { id: "output:rates.csv", name: "rates.csv", path: "rates.csv", kind: "output", content_type: "text/csv", size: 12, preview: "table", url: "/api/task-outputs/7/rates.csv", lines: 3 };
+  const post = { ...row, id: "output:post.txt", name: "post.txt", path: "post.txt", content_type: "text/plain", preview: "text", url: "/api/task-outputs/7/post.txt", lines: undefined, text: "Two loaves." };
+  const { files } = filesOf(call("c9", "show"), answer("c9", `${FILES_MARK}${JSON.stringify([row, post])}`));
+  assert.equal(files[0].lines, 3); assert.equal(files[1].text, "Two loaves.");
+});

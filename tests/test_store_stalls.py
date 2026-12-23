@@ -40,6 +40,22 @@ def held_elsewhere(s):
     s.lock.release(); return False
 
 
+class MoveTimes(unittest.TestCase):
+    """docs/plans/task-navigation-latency.md, step 0: most slow Backs took 1-4 s, under what the slow line speaks of, and nothing said why."""
+    def test_a_move_says_its_parts_however_quick_and_the_page_s_last_one(self):
+        from fastapi.testclient import TestClient
+        s = MemoryStore(); s.create_task({'Title': 'Renew the Payworth terms', 'Kind': 'general'}, 'owner')
+        with mock.patch.object(server, 'store', s), Logs() as said:
+            c = TestClient(server.app)
+            r = c.post('/api/walk/open', json={'key': 'task:1', 'press': 'p1abc', 'light': True, 'was': {'press': 'p0', 'how': 'next', 'queued': 3, 'landed': 1, 'answered': 40, 'drawn': 55}})
+            self.assertEqual(r.status_code, 200, r.text)
+            self.assertEqual(c.post('/api/walk/next', json={'was': {'press': 'Payworth terms'}}).status_code, 422, 'only an id, never words')
+        line = said.having('/api/walk/open')[0]
+        for w in ('press=p1abc', 'tid=1', 'open=fresh', 'move ', 'opening ', 'reads ', 'transcript ', 'lock wait'): self.assertIn(w, line)
+        self.assertNotIn('Payworth', line)
+        self.assertIn('press=p0, how=next, queued=3', said.having('a move on the page')[0])
+
+
 class LockEvidence(unittest.TestCase):
     def test_a_long_wait_names_the_waiter_and_the_holder(self):
         s = MemoryStore()

@@ -306,9 +306,10 @@ def _sheet_lines(p) -> int | None:
 # ...AND A SHORT TEXT FILE CARRIES ITS WORDS (a recorded walk, 2026-12-06: a two-line post shown as a file stood 291 px tall while its words
 # were fetched, then 111 - a card keeps the size it was first drawn at): the page draws it whole at once, with nothing to wait for
 TEXT_INLINE = 8 * 1024
-def words(p, kind: str, size: int) -> str | None:
-    "The words of plain-text file `p` where it is short (TEXT_INLINE) and reads as UTF-8 - None for any other."
-    return _words(p) if kind.startswith('text/plain') and size <= TEXT_INLINE else None
+def words(p, kind: str, size: int, how: str = '') -> str | None:
+    """The words of text file `p` where it is short (TEXT_INLINE) and reads as UTF-8 - None for any other. A query or a script too (`how`: it previews
+    as text, PublishedPages.isText): a two-line .sql stood 354 px while it was fetched, then 329."""
+    return _words(p) if (kind.startswith('text/plain') or how == 'text' and 'markdown' not in kind) and size <= TEXT_INLINE else None
 
 @as_it_stands
 def _words(p) -> str | None:
@@ -316,17 +317,25 @@ def _words(p) -> str | None:
     except (OSError, ValueError): return None
 
 
-def row(tid: int, p: Path, rel: str) -> dict:
-    "One file as the page draws it - the same shape as a shown page (page_row), so one list draws both."
+def _named(tid: int, rel: str, size: int, mtime: float) -> dict:
+    """One file by its name and its stat alone, never opened (`light`): what a list of a task's files needs. A folder of a few hundred was a
+    17.6 s Next (2026-12-23): each one opened to see how it would preview, for a chat that draws two of them."""
     from urllib.parse import quote
-    ext, sheet, kind = p.suffix.lower(), preview_of(p), content_type(p.name)
-    st = p.stat()
-    return {'id': f'output:{rel}', 'name': p.name, 'path': rel, 'kind': 'output', 'content_type': kind,
-            'size': st.st_size, 'at': datetime.fromtimestamp(st.st_mtime).strftime('%Y-%m-%d %H:%M:%S'), 'preview': sheet, 'url': f'/api/task-outputs/{int(tid)}/{quote(rel)}',
+    name = rel.rsplit('/', 1)[-1]; how = PREVIEW.get(Path(name).suffix.lower()); shut = how == 'sheet' and not can_sheet()
+    return {'id': f'output:{rel}', 'name': name, 'path': rel, 'kind': 'output', 'content_type': content_type(name), 'size': size, 'light': True,
+            'at': datetime.fromtimestamp(mtime).strftime('%Y-%m-%d %H:%M:%S'), 'preview': None if shut else how,
+            'url': f'/api/task-outputs/{int(tid)}/{quote(rel)}',
+            **({'note': 'No preview on this install - Download opens it in your spreadsheet app.'} if shut else {})}
+
+
+def row(tid: int, p: Path, rel: str) -> dict:
+    "One file as the page draws it, its bytes read for how - the same shape as a shown page (page_row), so one list draws both."
+    st = p.stat(); r = _named(tid, rel, st.st_size, st.st_mtime); r.pop('light')
+    kind, how = r['content_type'], preview_of(p)
+    return {**r, 'preview': how,
             **({'dims': d} if kind.startswith(('image/', 'video/')) and (d := pixels(p)) else {}),
             **({'lines': n} if (n := lines(p)) is not None else {}),
-            **({'text': t} if (t := words(p, kind, st.st_size)) is not None else {}),
-            **({'note': 'No preview on this install - Download opens it in your spreadsheet app.'} if PREVIEW.get(ext) == 'sheet' and not sheet else {})}
+            **({'text': t} if (t := words(p, kind, st.st_size, how)) is not None else {})}
 
 
 # EACH TURN KEEPS THE FILE AS IT MADE IT (the owner, 2026-11-07: "same file with revisions"): an agent improves one file in place,
@@ -444,9 +453,20 @@ def made_by(store, tid: int) -> dict:
     return {k['path']: f'comment-{turn}' for turn, made in turns_made(store, tid) for k in made}
 
 
-def turn_versions(store, tid: int) -> list:
+def shown_paths(store, tid: int) -> set:
+    """The files of its folder task `tid`'s chat draws: each path a `show` handed over (agenttools.FILES_MARK, as viewSpec.filesOf reads it)."""
+    from .agenttools import FILES_MARK
+    out = set()
+    for r in store._rows("SELECT Body FROM chatlog WHERE TaskId=? AND Kind='step' AND instr(Body, ?)>0", (int(tid), FILES_MARK)):
+        try: rows = json.JSONDecoder(strict=False).raw_decode(str(json.loads(r['Body']).get('output') or '').partition(FILES_MARK)[2].replace(' ⏎ ', '\n').lstrip())[0]
+        except (ValueError, AttributeError): continue
+        out |= {x['path'] for x in rows if isinstance(x, dict) and x.get('kind') == 'output' and isinstance(x.get('path'), str)} if isinstance(rows, list) else set()
+    return out
+
+
+def turn_versions(store, tid: int, shown=()) -> list:
     """Each turn's own version of a file a LATER turn changed, as `row` draws it, `turn` its answer ('comment-<id>'): its copy (`url` with
-    ?turn=), else - too big to copy - the file as it is now, marked `later`. A file no turn changed since is its turn's version: no row."""
+    ?turn=; opened only where its chat draws it, `shown`), else - too big to copy - the file as it is now, marked `later`. A file no turn changed since is its turn's version: no row."""
     from urllib.parse import quote
     made_ = turns_made(store, tid)
     if not made_: return []
@@ -465,7 +485,8 @@ def turn_versions(store, tid: int) -> list:
             if cur and p and _same(c, p): continue
             mine = {'id': f"output:{k['path']}@{turn}", 'turn': f'comment-{turn}', 'by': f'comment-{turn}'}
             if c:
-                out.append({**_row(tid, str(c), k['path'], *_stamp(c)), **mine, 'url': f"/api/task-outputs/{int(tid)}/{quote(k['path'])}?turn={turn}"})
+                sz, ns = _stamp(c)
+                out.append({**(_row(tid, str(c), k['path'], sz, ns) if k['path'] in shown else _named(tid, k['path'], sz, ns / 1e9)), **mine, 'url': f"/api/task-outputs/{int(tid)}/{quote(k['path'])}?turn={turn}"})
             elif cur: out.append({**cur, **mine, 'later': True, 'note': 'Changed later - this opens its newest version.'})
     return out
 
@@ -484,15 +505,19 @@ def his(store, tid: int) -> set:
     return out
 
 
-def made(store, tid: int) -> list:
-    "listing(tid) without what the owner attached (his) - unless a turn wrote it since (made_by): the files the work made."
-    mine, wrote = his(store, tid), made_by(store, tid)
-    return [r for r in listing(tid) if r['path'] not in mine or r['path'] in wrote]
+def made(store, tid: int, shown=()) -> list:
+    """listing(tid) without what the owner attached (his) - unless a turn wrote it since (made_by): the files the work made. Those its chat
+    draws (`shown`) are read for how they draw - their shape, their lines, a short one's words - so each has its room from its first frame."""
+    mine, wrote, base = his(store, tid), made_by(store, tid), folder(tid)
+    def drawn(r):
+        try: p = base.joinpath(*r['path'].split('/')); return _row(tid, str(p), r['path'], *_stamp(p))
+        except OSError: return r
+    return [drawn(r) if r['path'] in shown else r for r in listing(tid) if r['path'] not in mine or r['path'] in wrote]
 
 
 def listing(tid: int) -> list:
     """Every file in the task's outputs folder, newest first. Lock files and hidden files are not outputs; links are never followed. Walked once
-    for a whole page read (readonce: a chat's read walked it twice a poll), each file's row drawn once as it stands (_row)."""
+    for a whole page read (readonce: a chat's read walked it twice a poll), and no file opened: each row is its name and its stat (_named)."""
     from .readonce import kept
     return kept(('outputs', int(tid)), lambda: _listing(tid))
 def _listing(tid: int) -> list:
@@ -516,7 +541,7 @@ def _listing(tid: int) -> list:
                 if e.is_dir(follow_symlinks=False):
                     if depth < MAX_DEPTH: stack.append((e.path, rel + '/', depth + 1))
                 elif e.is_file(follow_symlinks=False):
-                    st = e.stat(follow_symlinks=False); out.append((st.st_mtime, _row(tid, e.path, rel, st.st_size, st.st_mtime_ns)))
+                    st = e.stat(follow_symlinks=False); out.append((st.st_mtime, _named(tid, rel, st.st_size, st.st_mtime)))
             except OSError: continue
     return [r for _, r in sorted(out, key=lambda x: -x[0])][:MAX_FILES]
 # ...A FILE'S ROW IS DRAWN ONCE AS IT STANDS (his profile, 2026-12-09: every poll of a chat drew every file's row again, four stats each): its size

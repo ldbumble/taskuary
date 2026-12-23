@@ -4,7 +4,7 @@ its slow line then names the places in Taskuary's code it sat in, most first. No
 ...ON THE EVENT LOOP, NEVER A THREAD OF ITS OWN (CI, 2026-12-08: a sampler thread of its own, left running by one test, was counted by the
 tests that count threads and spun on the one that stood a list in for time.sleep): each request's look is a timer on the loop its middleware
 runs on, gone when the request ends."""
-import asyncio, collections, contextlib, inspect, os, sys, threading, time
+import asyncio, collections, contextlib, contextvars, inspect, os, sys, threading, time
 
 EVERY, AFTER = 0.1, 1.0
 _RUN = {}
@@ -38,6 +38,37 @@ def here(scope, what: str = ''):
     try: yield
     finally:
         if r is not None: r['thread'] = None       # ...the thread goes back to its pool: what it runs next is not this request's
+
+
+# WHAT A MOVE'S TIME WENT ON, UNDER FIVE SECONDS TOO (docs/plans/task-navigation-latency.md, step 0): the sampler speaks only of a slow request, and
+# most Backs took one to four seconds. Each named part of a walk move or a task's open adds its wall time, its thread's own work and how often it
+# ran to the request's meter - it rides into the worker thread with the context, as the lock's does. A part inside another is in both
+_PARTS = contextvars.ContextVar('taskuary_request_parts', default=None)
+
+@contextlib.contextmanager
+def parts():
+    m = {}; tok = _PARTS.set(m)
+    try: yield m
+    finally: _PARTS.reset(tok)
+
+@contextlib.contextmanager
+def part(name: str):
+    if (m := _PARTS.get()) is None: yield; return
+    t, c = time.perf_counter(), time.thread_time()
+    try: yield
+    finally:
+        e = m.setdefault(name, [0, 0., 0.])
+        e[0] += 1; e[1] += time.perf_counter() - t; e[2] += time.thread_time() - c
+
+def note(name: str, what):
+    "A fact of this request beside its times: `kept` or `fresh`, which press. Ids and words of ours only - never a file's name or his words."
+    if (m := _PARTS.get()) is not None: m[name] = what
+
+def told(m: dict) -> str:
+    "'press=p1, open=fresh, move 12ms (cpu 10), reads 340ms x120 (cpu 90)': the request's facts, then its parts, longest first."
+    ts = sorted((k for k, v in m.items() if isinstance(v, list)), key=lambda k: -m[k][1])
+    return ', '.join([f'{k}={v}' for k, v in m.items() if not isinstance(v, list)] + [
+        f'{k} {m[k][1] * 1000:.0f}ms{f" x{m[k][0]}" if m[k][0] > 1 else ""} (cpu {m[k][2] * 1000:.0f})' for k in ts])
 
 
 def where(frame, depth: int = 3) -> str:

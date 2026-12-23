@@ -268,25 +268,28 @@ def distinct(store, evs, but=()) -> list:
     return out
 
 
-def _sender(scope, key):
-    return str(key or '').strip().lower() if scope == 'sender' else ''
+def _sender(scope, key, people=()):
+    if scope == 'sender': return str(key or '').strip().lower()
+    # Reflection records whom the lesson concerns in People, without a sender scope.
+    if scope == 'global' and len(people) == 1: return next(iter(people)).strip().lower()
+    return ''
 
 
-def _apart(r, scope, key) -> bool:
+def _apart(r, scope, key, people=()) -> bool:
     "A general lesson and a sender's own rule cannot share evidence, even when their subjects match."
-    return _sender(r['Scope'], r['ScopeKey']) != _sender(scope, key)
+    return _sender(r['Scope'], r['ScopeKey'], r['people']) != _sender(scope, key, people)
 
 
 def _anothers(r, scope, key) -> bool:
     "Whether a line is another sender's own than the one this is about - never so for a general lesson, which is about no one sender."
-    return scope == r['Scope'] == 'sender' and _apart(r, scope, key)
+    return scope == 'sender' and bool(_sender(r['Scope'], r['ScopeKey'], r['people'])) and _apart(r, scope, key)
 
 
 def rejected(store, scope: str = 'global', key: str = '') -> list:
     "The learned lines he marked Wrong that bear on this sender or topic, oldest first - none that was only ever about another sender."
     q, args = "SELECT * FROM memory_line WHERE Kind=? AND Status='wrong'", [INFERRED]
     if until := getattr(store, 'memory_until', None): q += ' AND At<?'; args.append(until)
-    return [_row(r) for r in store._rows(q + ' ORDER BY UpdatedAt, Id', tuple(args))
+    return [r for r in map(_row, store._rows(q + ' ORDER BY UpdatedAt, Id', tuple(args)))
             if not _anothers(r, scope, key)]
 
 
@@ -303,11 +306,10 @@ def infer(store, text: str, subject: str, ev=(), people=(), scope: str = 'global
     # Read live candidates first. A Wrong between reads must still veto a fresh copy.
     have = rows(store, INFERRED)
     about = {str(p).strip().lower() for p in people or ()} | names(t)
-    # ...a lesson that names one sender and no other is that sender's own line seen again, where there is one
-    own = [r for r in have if scope != 'sender' and len(about) == 1 and _sender(r['Scope'], r['ScopeKey']) in about]
-    have = own + [r for r in have if not _apart(r, scope, key)]
+    have = [r for r in have if not _apart(r, scope, key, about)]
     for r in rejected(store, scope, key):
-        if r['Scope'] == 'sender' and scope != 'sender' and about and _sender(r['Scope'], r['ScopeKey']) not in about: continue
+        person = _sender(r['Scope'], r['ScopeKey'], r['people'])
+        if person and scope != 'sender' and about and person not in about: continue
         if subject_of(r['Subject']) == sk or _same(r['Text'], t): return {}
     if any(r['Kind'] == SAID and subject_of(r['Subject']) == sk for r in rows(store, SAID)): return {}
     ppl = about | ({_sender(scope, key)} if scope == 'sender' and key else set())
@@ -401,7 +403,7 @@ def withdraw(store, ev: str) -> int:
     live = rows(store, INFERRED)
     for r in rows(store, INFERRED, live=False):
         if ev not in r['against'] or r['Status'] not in (LIVE, 'dropped'): continue
-        if r['Status'] != LIVE and (r['N'] or any(subject_of(o['Subject']) == subject_of(r['Subject']) and not _apart(o, r['Scope'], r['ScopeKey']) for o in live)): continue      # ...fell to the caps, or learned afresh since
+        if r['Status'] != LIVE and (r['N'] or any(subject_of(o['Subject']) == subject_of(r['Subject']) and not _apart(o, r['Scope'], r['ScopeKey'], r['people']) for o in live)): continue      # ...fell to the caps, or learned afresh since
         was = int(r['against'].pop(ev))
         store._exec('UPDATE memory_line SET N=N+1, Confirmed=?, Against=?, Status=?, UpdatedAt=? WHERE Id=? AND Status=?',
                     (max(was, int(r['N'] + 1 >= AUTO_AT)) if not r['against'] or r['N'] + 1 >= AUTO_AT else r['Confirmed'],
@@ -949,7 +951,7 @@ def his_presses(store) -> int:
         for r in every():
             if not pressed(r): continue
             topic = r['Scope'] == 'subject' and r['ScopeKey']
-            groups.setdefault((r['Source'], subject_of(r['ScopeKey'])) if topic else (_sender(r['Scope'], r['ScopeKey']), subject_of(r['Subject'])), []).append(r)
+            groups.setdefault((r['Source'], subject_of(r['ScopeKey'])) if topic else (_sender(r['Scope'], r['ScopeKey'], r['people']), subject_of(r['Subject'])), []).append(r)
         for rs in groups.values():
             if any(r['Status'] == 'wrong' for r in rs) or any(subject_of(r['Subject']) in said for r in rs): continue
             up = [r for r in rs if r['Status'] in (LIVE, 'dropped')]

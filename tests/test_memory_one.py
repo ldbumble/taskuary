@@ -299,6 +299,23 @@ def test_a_line_is_still_reached_from_the_other_side_where_only_one_can_be_meant
     assert (n(his), n(hers)) == (3, 1), 'two senders and none named: neither is guessed'
 
 
+def test_reflection_alone_keeps_each_persons_evidence_and_rejections_separate():
+    s = _store()
+    def reflect(who, start):
+        return memory.infer(s, 'You leave copies to the sender', 'copies', [f'msg{i}' for i in range(start, start + 3)],
+                            people=[who], source='reflect')
+    ray, gail = reflect(RAY, 1), reflect(GAIL, 4)
+    assert ray['key'] != gail['key'] and gail['ev'] == ['msg4', 'msg5', 'msg6']
+    assert not memory.weaken(s, 'copies', 'msg7'), 'a subject alone does not name either person'
+    assert not memory.weaken(s, 'copies', 'msg8', press=True, scope='sender', key=ERIN)
+    memory.weaken(s, 'copies', 'msg9', press=True, scope='sender', key=RAY)
+    assert memory.get(s, ray['key'])['N'] == 2 and memory.get(s, gail['key'])['N'] == 3
+    memory.mark(s, ray['key'], 'wrong')
+    assert not reflect(RAY, 10) and reflect(GAIL, 13)['N'] == 6
+    assert not learning._rejected(s, 'sender', GAIL)
+    assert RAY in learning._rejected(s, 'sender', RAY)
+
+
 def test_a_rejected_line_comes_back_by_no_full_stop_and_every_learner_is_shown_it():
     s = _store(); line = 'You check figures live'
     memory.mark(s, memory.infer(s, line, 'checks', ['msg1'])['key'], 'wrong')

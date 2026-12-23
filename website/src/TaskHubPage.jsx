@@ -6,6 +6,7 @@ import { Badge, Box, Button, CircularProgress, Dialog, DialogActions, DialogCont
   useMediaQuery } from "@mui/material";
 import NotificationsNoneIcon from "@mui/icons-material/NotificationsNone";
 import NotificationsActiveIcon from "@mui/icons-material/NotificationsActive";
+import UpdatePopup from "./UpdatePopup.jsx";
 import { onLive } from "./live.js";
 import { ThemeToggle } from "./AppThemeProvider.jsx";
 import RefreshIcon from "@mui/icons-material/Refresh";
@@ -654,6 +655,7 @@ export default function TaskHubPage() {
               until it slid UNDER the tab strip, which is absolutely centred on the window and so
               yields to nothing - the banner sat on top of "Timeline". */}
           <StaleBuild />
+          <UpdatePopup />
           {/* ...and the static demo has the same Setup, which says how to install Taskuary: the chat's own setup button went (the owner,
               2026-10-19) and the demo was left with no way to that page. A server run with --demo keeps its badge where it was */}
           {(DEMO || !demo) && <SetupChip state={DEMO ? DEMO_SETUP : setup} showing={setupVisible}

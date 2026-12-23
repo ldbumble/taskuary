@@ -26,3 +26,9 @@ const HOW = {
   source: "a source checkout — update it with `git pull` in the repository, then restart; nothing here can do that for you",
 };
 export const howLine = (how) => (HOW[how] ? `This is ${HOW[how]}.` : "");
+
+// can this install be updated by a press, and is there something to update to?
+export const canUpdate = (info) => !!info && !!info.newer && !info.error && info.how !== "source";
+/* ...ASKED ONCE A START (the owner, 2026-12-22: "when you startup taskuary if they are behind in version a popup (dismissable)"): put away, it stays
+   away through a reload or a second window, and is asked again at the next start or for a newer release */
+export const askOf = (info, started) => (canUpdate(info) && started ? `${info.latest}@${started}` : "");

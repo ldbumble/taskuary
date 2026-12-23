@@ -1,63 +1,21 @@
 // Settings → Updates: which build is running, which is the latest release, and one button that
 // fetches it, swaps it in and comes back - with every connection and setting intact, because all
 // of that lives in the data folder and never beside the program (update.py explains the roads).
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, { useEffect, useState } from "react";
 import { Alert, Box, Button, CircularProgress, Typography } from "@mui/material";
 import SystemUpdateAltIcon from "@mui/icons-material/SystemUpdateAlt";
-import api from "./api";
-import { howLine } from "./appQuit.js";
+import { canUpdate, howLine } from "./appQuit.js";
+import { useUpdate } from "./useUpdate.js";
 import { BORDER, DIM, FAINT, INK, mono } from "./theme.jsx";
 
 // `asked`: the Assistant brought this page up for its button ("update the app", "is there an update") - it is lit, outlined the way an
 // asked knob row is, until the owner presses it. The Assistant never presses it (assistant-is-a-router, 2026-10-25)
 export default function UpdateCard({ asked = false, at = 0 }) {
-  const [info, setInfo] = useState(null);
-  const [busy, setBusy] = useState("");          // "check" | "apply" | "restarting"
-  const [err, setErr] = useState("");
-  const [note, setNote] = useState("");
+  const { info, busy, err, note, check, apply } = useUpdate();
   const [lit, setLit] = useState(asked);
   useEffect(() => { setLit(asked); }, [asked, at]);
-  const startedRef = useRef(null);
-
-  const check = useCallback(async (force) => {
-    setBusy("check"); setErr("");
-    try { setInfo((await api.get(`/api/update${force ? "?force=1" : ""}`)).data); }
-    catch (e) {
-      // an older server, or the static demo: still say which build this is, from the route
-      // every install has - "Running v..." forever is the one thing this card must never show
-      try { const { data } = await api.get("/api/version"); setInfo({ current: data.version, how: "exe", latest: null, newer: false, error: null }); }
-      catch { /* nothing answers: the message below says so */ }
-      setErr(e?.response?.data?.detail || "Couldn't check for updates from here. Press Check now to try again, or download the latest build from the project's GitHub page.");
-    }
-    setBusy("");
-  }, []);
-  useEffect(() => { check(false); }, [check]);
-
-  // After the swap the old process is gone for a few seconds. Poll /api/version until a NEW
-  // version answers, then reload so the page runs the new bundle too.
-  const waitForNew = useCallback(async (was) => {
-    startedRef.current = Date.now();
-    for (;;) {
-      await new Promise((r) => setTimeout(r, 2000));
-      try {
-        const { data } = await api.get("/api/version");
-        if (data.version && data.version !== was) { window.location.reload(); return; }
-      } catch { /* still restarting */ }
-      if (Date.now() - startedRef.current > 180000) { setBusy(""); setErr("the new build did not come back within three minutes — start Taskuary by hand; your data is untouched"); return; }
-    }
-  }, []);
-
-  const apply = async () => {
-    setLit(false); setBusy("apply"); setErr(""); setNote("");
-    try {
-      const { data } = await api.post("/api/update", {});
-      if (data.restarting) { setBusy("restarting"); setNote(data.how === "exe" || data.how === "setup" ? "downloaded — installing and reopening…" : "installed — relaunching…"); await waitForNew(info?.current); }
-      else { setNote(data.detail || "done"); setBusy(""); }
-    } catch (e) { setErr(e?.response?.data?.detail || "the update did not start"); setBusy(""); }
-  };
-
   const how = info?.how || "exe";
-  const canApply = !!info && info.newer && !info.error && how !== "source";
+  const canApply = canUpdate(info);
   // A FAILED CHECK IS NOT "UP TO DATE". With nothing to compare against, the button used to read as
   // a clean bill of health while the warning under it said the opposite.
   const unknown = !info?.latest && !!(err || info?.error);
@@ -88,7 +46,7 @@ export default function UpdateCard({ asked = false, at = 0 }) {
           {/* data-tq-knob: the Assistant's "update taskuary" lights this one (#settings=updates&key=update, SettingsView's knob) */}
           {/* ...and a check that did not get through draws none: a greyed Couldn't check beside Check now said what the warning under
               it says (the setup sweep, 2026-10-28) */}
-          {!(unknown && !busy) && <Button size="small" variant="contained" disableElevation disabled={!canApply || !!busy} onClick={apply} data-tq-knob="update"
+          {!(unknown && !busy) && <Button size="small" variant="contained" disableElevation disabled={!canApply || !!busy} onClick={() => { setLit(false); apply(); }} data-tq-knob="update"
             {...(lit && canApply && !busy ? { "data-tq-asked": "" } : {})}
             sx={lit && canApply && !busy ? { outline: "2px solid var(--tq-success, #6f8a6e)", outlineOffset: 3 } : undefined}
             startIcon={["apply", "restarting"].includes(busy) ? <CircularProgress size={12} sx={{ color: "#fff" }} /> : null}

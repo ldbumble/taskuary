@@ -104,7 +104,8 @@ test("a LinkedIn poll previews its choices and duration and blocks duplicate opt
   const html = card(act(poll, { ReviewId: 8720 }));
   for (const field of ["question", "option_1", "option_2", "option_3", "option_4"]) assert.ok(html.includes('data-tq-act-line="poll_' + field + '"'));
   assert.match(html, /data-tq-act-choice="poll_duration"/);
-  assert.match(html, /data-tq-act-browser/);
+  assert.deepEqual(press(html), ["Post to LinkedIn", "Dismiss"], "connected: its connection is its one road");
+  assert.equal(press(card(act(poll, { ReviewId: 8723, Connect: { label: "Connect LinkedIn", href: "#connector=linkedin", says: "LinkedIn is not connected" } })))[0], "Post via the browser");
   assert.match(card(act({ ...poll, poll_option_2: "YES" }, { ReviewId: 8721 })), /Give each option a different name/);
   assert.doesNotMatch(card(act(post, { ReviewId: 8722 })), /poll_option_|poll_duration|poll_question/);
 });

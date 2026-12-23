@@ -924,9 +924,7 @@ export const ActReview = /* @__PURE__ */ React.memo(function ActReview({ row: wa
     { id: "copy", label: copied ? `✓ ${btn("copy", "done") || "Copied"}` : btn("copy"), tone: "s", disabled: !text.trim(), title: hint("copy"), attrs: { "data-tq-act-copy": "" },
       run: () => { try { navigator.clipboard?.writeText(text); setCopied(true); } catch { /* the words stay on the card */ } } }, dismiss]
     : [{ id: "approve", label: busy === "approve" ? w.busy : w.press, original: w.press, tone: "p", spin: busy === "approve", disabled: !ok, run: () => decide("approve"),
-      title: act.note || hint("approve", post ? "post" : "action"), attrs: { "data-tq-act-press": "" } },
-      ...(poll && vals.publish !== "draft" ? [{ id: "browser", label: btn("approve", "browser"), tone: "s",
-        disabled: browserDisabled, run: viaBrowser, attrs: { "data-tq-act-browser": "" } }] : []), dismiss];
+      title: act.note || hint("approve", post ? "post" : "action"), attrs: { "data-tq-act-press": "" } }, dismiss];
   // ...HIS PRESS SETTLED THE CARD, AND A PAGE STEP OF PUTTING IT UP IS ITS NEXT STEP (locked rules 2, 5, 10; both engines' eval round: an X tab
   // posted through the browser went back from done to waiting when its sign-in came, lost 16 px and relit above his newest line): the step's
   // own press is drawn on the card in the box it stands in, the card stays settled - a settled card is never lit again

@@ -243,7 +243,7 @@ def via_browser(store, rid: int, text: str, actor: str = 'owner', fields: dict =
     # card's one road is its connection - the press its card shows
     from .outbound import review_connect
     poll = p.get('type') == 'linkedin_post' and 'poll_question' in p
-    if rv.get('Status') == 'pending' and not poll and not review_connect(store, rv):
+    if rv.get('Status') == 'pending' and not review_connect(store, rv):
         return {'ok': False, 'why': f"{POSTS[p['type']]} is connected - {(cat.action_for(p['type']) or {}).get('press') or 'its press'} posts it."}
     try: p = _edited(p, text, fields)
     except ValueError as e: return {'ok': False, 'why': str(e)}

@@ -142,6 +142,8 @@ class OnePress(unittest.TestCase):
         p = json.loads(rv['DraftText'])
         with mock.patch('taskuary.sitepost.start') as plain, mock.patch('taskuary.general.to_agent', return_value='told') as tell:
             def send(**kw): return proposals.via_browser(server.store, rv['ReviewId'], 'Inbox labels', **kw)
+            self.assertIn('is connected', send(shown=p)['why'])          # a connected poll has one road, its connection
+            off = mock.patch('taskuary.outbound.review_connect', return_value={'label': 'Connect LinkedIn'}); off.start(); self.addCleanup(off.stop)
             self.assertFalse(send(shown={**p, 'poll_question': 'Stale?'})['ok'])
             self.assertFalse(send(fields={'poll_option_2': 'yes'})['ok'])
             self.assertFalse(send(fields={'publish': 'draft'})['ok'])

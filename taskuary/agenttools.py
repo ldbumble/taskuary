@@ -2155,8 +2155,9 @@ def _call(store, tid: int, name: str, args: dict, doors: dict, skip=()) -> str:
         sid = _browser_sid(tid)
         out = webtools.browse(store, tid, {k: v for k, v in a.items() if k != TOOK}, sid or None)
         # ...and whether its page is on his screen, as his view draws it now (browserview.pane) - a fact of every answer, never a claim of the tool's
-        from . import browserview
-        out = '\n'.join(x for x in (out, browserview.stands(store, tid, sid), browserview.download_info(sid)) if x)
+        # ...and the login saved for the sign-in it is on (signin.ready)
+        from . import browserview, signin
+        out = '\n'.join(x for x in (out, browserview.stands(store, tid, sid), signin.ready(store, tid, sid), browserview.download_info(sid)) if x)
         return f'{out}\n({a[TOOK]}.)' if a.get(TOOK) else out
     if name == 'hand_over':
         from . import browserview

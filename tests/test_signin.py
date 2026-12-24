@@ -1932,6 +1932,22 @@ class SeveralAccounts(unittest.TestCase):
         from taskuary import agenttools
         self.assertIn('account', agenttools.TOOLS['hand_over'][2]['properties'])
 
+    def test_the_browser_s_answer_says_a_login_is_saved_for_the_sign_in_it_is_on_and_only_there(self):
+        """His live routine, 2026-12-24: the 9:00 run opened the site, met its sign-in, was told nothing of the login saved for that very page and
+        skipped the job as the owner's to sign in for."""
+        from taskuary import agenttools, webtools
+        signin.save(self.s, 'clock.example', USER, PW, origin='https://online.clock.example')
+        page = lambda href, **f: {'top': True, 'user': True, 'named': True, 'usernameFirst': True, 'href': href, **f}
+        def answer(f):
+            with mock.patch.object(webtools, 'browse', return_value='Done: PAGE'), mock.patch.object(signin, 'fields_of', return_value=f), \
+                 mock.patch.object(agenttools, '_browser_sid', return_value=self.sid): return agenttools.call(self.s, self.tid, 'browser', {'act': 'read'}, {})
+        said = answer(page('https://online.clock.example/signin?app=1'))
+        self.assertIn('saved_login', said); self.assertIn('hand_over', said); self.assertNotIn(USER, said); self.assertNotIn(PW, said)
+        for f in (page('https://other.clock.example/signin'), page('https://clock.example.evil.test/signin'), page('https://online.clock.example/home', user=False, usernameFirst=False), None):
+            self.assertNotIn('saved_login', answer(f), f)
+        with mock.patch.dict(signin._TRIED, {(self.tid, 'clock.example'): signin._now()}):
+            self.assertNotIn('saved_login', answer(page('https://online.clock.example/signin')), 'one just tried is not offered again')
+
     def test_the_one_account_of_a_site_goes_in_by_itself_as_before(self):
         signin.save(self.s, 'https://app.portal.example', 'alexd', PW)
         with on_page('https://app.portal.example/login'):

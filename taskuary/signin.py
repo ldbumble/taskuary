@@ -536,6 +536,19 @@ def shows_signin(sid: str, conn=None):
     return None if f is None else login_step(f)
 
 
+def ready(store, tid, sid: str) -> str:
+    """The saved login that goes in on the sign-in the browser is on, at exactly its address, as one state field of the browser tool's answer - ''
+    where there is none, it was just tried, or its service is read another way. Never a user name or a password. (His live routine, 2026-12-24:
+    the login of the page in front was saved, no answer said so, and its agent left the page as the owner's to sign in on.)"""
+    try:
+        if not sid or not everywhere(store) or not (f := fields_of(sid)) or not login_step(f): return ''
+        site, origin = site_of(f.get('href')), origin_of(f.get('href'))
+        from .browsergate import card_first, connected_tools
+        if not site or not usable(store, site, origin) or _now() - _TRIED.get((tid, site), 0) < AGAIN or card_first(store, tid, f['href']) or connected_tools(store, tid, f['href']): return ''
+        return f'saved_login: Taskuary keeps the login for {origin} and types it itself, with nothing for the owner to do. Next: hand_over with `site` "{site}" signs in'
+    except Exception as e: logger.debug(f'signin: whether a login is saved for the page of {sid} was not read - {e}'); return ''
+
+
 def set_aside(store, tid: int, sid: str) -> bool:
     """Did the owner's newest words to this agent overtake an open sign-in ask - he answered it in words, not on the page? Then a turn that
     ends with the page still on its sign-in does not put it back in front of him by itself (recorded on a real site, 2026-11-15: "leave

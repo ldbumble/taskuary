@@ -2,6 +2,10 @@
 
 What each release changed, newest first. Ask the Assistant "what changed in the last update?" and it reads this page.
 
+## 0.5.0.85 - 2026-12-24
+
+- His line past a waiting card is the waiting step's answer, never the end of the turn
+
 ## 0.5.0.84 - 2026-12-24
 
 - fix: check settings type, options and range in one place

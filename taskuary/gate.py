@@ -16,7 +16,7 @@ the email he named are covered by his ask.
 The readers of each road's grammar stay where they are (shellgate: the shell's; browsergate: the browser's and the page's; agentdesktop:
 the desktop's; readgate: paths), and so do the runners of a pressed card (perform); none of them decides on its own.
 """
-import collections, json, os, shlex, sys
+import collections, json, os, re, shlex, sys
 from pathlib import Path
 from loguru import logger
 
@@ -80,12 +80,12 @@ def check(store, tid: int, sid: str, cmd: str = '', cwd: str = '', shell: str = 
     if run:
         if browsergate.names(cmd, agentdesktop.EXE): return agentdesktop.check(store, tid, sid, cmd, brain)
         return browsergate.check(store, tid, sid, cmd, brain, cwd)
-    no, reads, out_, acts = steps or judged(store, tid, cmd, cwd, paths, write, replaces, launched)
+    no, reads, out_, acts = steps or judged(store, tid, cmd, cwd, paths, write, replaces, launched, shell)
     if no: return deny(no)
     return shellgate.check(store, tid, sid, cmd, shell, cwd, about=about, reads=[*reads, *out_], argv=argv, waits=waits, steps=acts, call_id=call_id)
 
 
-def judged(store, tid, cmd: str = '', cwd: str = '', paths: list = None, write: bool = False, replaces: bool = False, launched: bool = False) -> tuple:
+def judged(store, tid, cmd: str = '', cwd: str = '', paths: list = None, write: bool = False, replaces: bool = False, launched: bool = False, shell: str = '') -> tuple:
     """THE GATE'S SEQUENCE, WRITTEN ONCE - every road's call is read by it, once: (no, reads, outside, acts). `no`: why it never runs (the
     browser's own debugging door, a path behind the wall) - else what it reads outside the task's folders, what it asks to run outside its
     sandbox, and its steps by the shell's grammar. Whether those wait for his press is presspolicy's to say (check; the ACP answer)."""
@@ -93,7 +93,9 @@ def judged(store, tid, cmd: str = '', cwd: str = '', paths: list = None, write: 
     if cmd and (no := browsergate.devtools(cmd)): return no, [], [], []
     reads, never = readgate.judge(store, tid, paths, cwd, write, replaces=replaces) if paths is not None else readgate.of_command(store, tid, cmd, cwd)
     if never: return wall(never, instead(never)), [], [], []
-    return '', reads, outside(tid, cmd, cwd), shellgate.acts(cmd, cwd, shellgate.began(store, tid), gated=not launched and sandbox.on()) if cmd else []
+    step = re.sub(r'(?<!\\)\\\r?\n', ' ', cmd) if shell == 'Bash' else cmd          # ...a line Bash continues is one line: `push origin \\` + `main` pushes main
+    return '', reads, outside(tid, cmd, cwd), [*shellgate.acts(step, cwd, shellgate.began(store, tid), gated=not launched and sandbox.on(),
+                                                                    bare_git=not launched and os.name == 'nt' and shell == 'Bash')] if cmd else []
 
 
 # ── A COMMAND ITS SANDBOX REFUSED (agents.sandbox_fact: no network, no port, none of his sign-in - read off the sandbox's own error codes) is
@@ -169,9 +171,10 @@ def _target(a: dict, cwd: str) -> tuple:
     at, to = shellgate.folder(cwd, a.get('to') or ''), str(a.get('to') or '')
     repo = shellgate.repo_of(at) if to in ('',) or to.startswith('@') else to if to != '?' else ''
     refs = [r for r in a['refs'] if r]
-    dst = refs[-1].lstrip('+').split(':')[-1] if refs else ''
-    if dst in ('', 'HEAD') and at: dst = landing.head_branch(at)
-    return repo, dst.removeprefix('refs/heads/')
+    if len(refs) > 1: return '', ''  # one branch cannot represent an entire set of destinations
+    dst = refs[0].lstrip('+').split(':')[-1] if refs else ''
+    if dst in ('', 'HEAD', '@') and at: dst = landing.head_branch(at)
+    return repo, dst.removeprefix('refs/').removeprefix('heads/')
 
 
 def key(a: dict, cwd: str = '', line: str = '') -> str:
@@ -269,7 +272,7 @@ def tool_of(tc: dict) -> dict:
     elif len(argv) > 2 and _name(argv[0]) in ('bash', 'sh', 'zsh', 'powershell', 'pwsh', 'cmd') and argv[-2].lower() in ('-c', '-lc', '-command', '/c'): cmd = argv[-1]
     else: cmd = ' '.join(argv)
     sh = _name(argv[0]) if argv else ''
-    shell = 'PowerShell' if sh in ('powershell', 'pwsh') or (not sh and re.search(r'powershell|pwsh', name + str(cmd), re.I)) else 'Bash'
+    shell = 'PowerShell' if sh in ('powershell', 'pwsh') or (not sh and name != 'Bash' and re.search(r'powershell|pwsh', name + str(cmd), re.I)) else 'Bash'
     if not server and tc.get('kind') == 'fetch': name = 'WebFetch' if raw.get('url') else 'WebSearch'
     return {'name': name or str(tc.get('title') or ''), 'server': server, 'tool': tool, 'command': str(cmd), 'kind': str(tc.get('kind') or ''),
             'argv': argv, 'shell': shell}
@@ -412,7 +415,7 @@ def rules(tc: dict, ctx: dict) -> tuple:
     if w and not paths:
         return REFUSED, unjudged('the file edit has no destination')
     elif not t['command'] and paths is None: return ALLOWED, ''           # ...a press in the browser or on the desktop is held where it runs
-    else: steps = judged(store, tid, t['command'], cwd, paths, w, over)
+    else: steps = judged(store, tid, t['command'], cwd, paths, w, over, shell=t['shell'])
     no, reads, out_, acts = steps
     if no: return REFUSED, no
     if store is None or not str(tid or '').isdigit():

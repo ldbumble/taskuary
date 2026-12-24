@@ -1476,7 +1476,7 @@ def _script(s, tid, line, cwd):
     through the launcher's server door (host_run), every other one here as the wall would. -> (the line's own answer, each git call's answer)."""
     import shlex
     from taskuary import gate
-    first, got, at = gate.check(s, tid, 'run1', line, cwd), [], cwd
+    first, got, at = gate.check(s, tid, 'run1', line, cwd, shell='PowerShell'), [], cwd          # ...where the launcher is the git found (Git Bash: test_git_bash_push_and_upload)
     if first: return first, got
     for part in line.split(' && '):
         a = shlex.split(part)

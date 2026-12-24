@@ -311,12 +311,51 @@ def _deletes(raw: str, cwd: str, env: dict, since=None) -> dict:
     return done()
 
 
-def acts(cmd: str, cwd: str = '', since=None, gated: bool = False) -> list:
+def acts(cmd: str, cwd: str = '', since=None, gated: bool = False, bare_git: bool = False) -> list:
     """Every step in a shell command that waits for the owner: one that goes out (_outward), and a delete outside the agent's own folder
     (deletes; `since` when its task began - began()), and one that reads what another program holds or stops Taskuary (_kept) -
     [{'tool', 'what', 'why', 'command'}]. `gated`: a walled agent's line, whose `git`, `gh` and `glab` are the gate's launchers - their steps
     are judged where they run, each on its real words and folder (git_run, host_run), never guessed here from the script around them."""
-    return [_push(a, cwd) for a in _outward(cmd) if not (gated and _there(a, cwd))] + deletes(cmd, cwd, since=since) + _kept(cmd) + _local(cmd, cwd)
+    out = [_on(a, cwd) for a in _outward(cmd)]
+    out = [_bare(a, cmd, cwd) if bare_git and a.get('refs') is not None else a for a in out]
+    return [_push(a, cwd) for a in out if a and not (gated and not a.get('here') and _there(a, cwd))] + deletes(cmd, cwd, since=since) + _kept(cmd) + _local(cmd, cwd)
+
+
+def _bare(a: dict, cmd: str, cwd: str) -> dict:
+    """Git Bash on Windows finds its own git before the gate's launcher, so nothing judges a push where it runs: it is judged here, in the folder its
+    line goes to (_outward reads it). That folder unread - a clone not made yet, a variable - it waits, but for a branch this same line creates."""
+    from . import spawn
+    to, refs = str(a.get('to') or ''), [str(r) for r in a['refs'] if r]
+    if not a.get('moved') or (to.startswith('@') and spawn.git_top(folder(cwd, to))): return {**a, 'here': True}
+    if len(refs) == 1 and (not to or to.startswith('@')) and set(a.get('flags') or []) <= {'-u', '--set-upstream', '-q', '--quiet'} and _fresh_branch(cmd, refs[0]): return a
+    return {**a, 'to': '?', 'here': True}
+
+
+def _fresh_branch(cmd: str, ref: str) -> bool:
+    """Does this line itself create the branch it pushes - `git checkout -b X && ... && git push origin X`, each step run only as the one before
+    succeeded, in the same folder? The words of a message, a comment or an echo create nothing (TQ-1676)."""
+    dst = ref.rpartition(':')[2]
+    if not dst or dst in _SHIPS | {'main', 'master'} or dst.startswith(('refs/', 'heads/')) or ref not in (dst, 'HEAD:' + dst, dst + ':' + dst): return False
+    qs, at, steps, sep = sp.quoted(cmd), 0, [], ''
+    for m in [*re.finditer(r'&&|\|\||(?<!>)&|[;|()\n`]|<<|\$\(', cmd), None]:
+        if m and any(a <= m.start() < b for a, b in qs): continue
+        try: words = shlex.split(cmd[at:m.start() if m else None])
+        except ValueError: return False
+        steps.append((sep, words))
+        if m: sep, at = m[0], m.end()
+    pushes = [i for i, (_, w) in enumerate(steps) if w[:1] == ['git'] and 'push' in w]
+    made = [i for i, (_, w) in enumerate(steps) if w[:2] in (['git', 'checkout'], ['git', 'switch']) and any(f in ('-b', '-c', '--create') and n == dst for f, n in zip(w[2:], w[3:]))]
+    if len(pushes) != 1 or len(made) != 1 or made[0] > pushes[0]: return False
+    # Only ordinary work in this checkout can inherit the new-branch exception.
+    # A change of repository or remote needs its own decision.
+    for sep, words in steps[made[0] + 1:pushes[0]]:
+        if sep != '&&' or not words: return False
+        if words[0] in ('echo', 'printf'): continue
+        if words[:1] != ['git'] or words[1:2] not in (['add'], ['commit'], ['diff'], ['status'], ['log']): return False
+    sep, push = steps[pushes[0]]
+    if push[-1:] == ['2>&1']: push = push[:-1]
+    return (sep == '&&' and push[:2] == ['git', 'push'] and push[-2:] == ['origin', ref]
+            and set(push[2:-2]) <= {'-u', '--set-upstream', '-q', '--quiet'})
 
 
 def _there(a: dict, cwd: str) -> bool:
@@ -332,7 +371,9 @@ def _there(a: dict, cwd: str) -> bool:
 # A PUSH IS AS ITS GRAMMAR AND ITS BRANCH SAY (the owner, 2026-11-30: "create a new branch i don't care about" - and #2, a push to the default
 # branch waits): a force, a delete or a mirror throws work away (destroy_repo); a push to the default branch, to a branch that publishes a site or a
 # deploy, of every branch or of tags ships; any other branch is the agent's own (branch) - and where it lands unread is a ship, never a guess
-_FORCE = re.compile(r'^(-f|--force(-with-lease(=.*)?|-if-includes)?|-d|--delete|--mirror|--prune)$')
+# ...as git reads them: short flags run together (`-fu`), a long one cut short (`--del`)
+_FORCE = re.compile(r'^(-[nvqu46]*[fd][a-zA-Z46]*|--force(-.*)?|--de\w*|--m\w*|--pru\w*)$')
+_EVERY = re.compile(r'^--(al\w*|ta\w*|br\w*|fol[\w-]*)$')
 _SHIPS = {'gh-pages', 'production', 'prod', 'deploy', 'release', 'live'}
 def default_branch(cwd: str) -> str | None:
     "The branch origin's HEAD names, else main or master where origin has one - '' where nothing says, None where git could not be asked."
@@ -344,16 +385,38 @@ def default_branch(cwd: str) -> str | None:
     except Exception: return None
 
 
+_ELSEWHERE = r'''\s(-c\s*|--config-env[=\s])['"]?(?!push\.(default=(current|simple|nothing)|autosetupremote=))(push|remote|branch|url)\.'''
+
+
+def _on(a: dict, cwd: str) -> dict:
+    """A push of the branch it stands on, after its line switched branches, pushes the one switched to (TQ-1676: `git checkout main && git push`
+    was read by the branch before it). Where a step before it may not have run (`;`), it may be either, and each is read."""
+    from .agents import _git
+    from . import spawn
+    refs, at = [r for r in a.get('refs') or [] if r], folder(cwd, a.get('to') or '')
+    if not a.get('on') or any(r not in ('HEAD', '@') for r in refs) or not (top := spawn.git_top(at)): return a
+    on = [(n, made) for to, n, made in a['on'] if to == '?' or spawn.git_top(folder(cwd, to)) == top]          # ...a switch in this same checkout, whatever folder of it
+    if not on: return a
+    # ...`git checkout <word>` may name a file: only a branch this checkout has, or one the line makes, moves it
+    real = lambda n: any(_git(at, 'rev-parse', '--verify', '--quiet', f'refs/{k}/{n}') for k in ('heads', 'remotes/origin'))
+    names = [n for n, made in on if made or n == '?' or real(n)]
+    return {**a, 'refs': [names[-1]] if names and a.get('sure') and not any(to == '?' for to, *_ in a['on']) else [*dict.fromkeys(names), 'HEAD']}
+
+
 def _push(a: dict, cwd: str) -> dict:
     if a.get('refs') is None: return a
     from . import gate
     fl, refs = a.get('flags') or [], [r for r in a['refs'] if r]
     if any(_FORCE.match(f) for f in fl) or any(r.startswith(('+', ':')) for r in refs):
         return {**a, 'kind': 'destroy_repo', 'what': 'force-push or delete a branch on the remote', 'why': pp.why('destroy_repo')}
-    if any(f in ('--all', '--tags', '--follow-tags') for f in fl): return a
+    if any(_EVERY.match(f) for f in fl): return a
     # ...A BRANCH RUNS FREE ONLY TO ITS OWN ORIGIN (the owner's live coding task, 2026-12-06: a branch pushed by URL to another person's fork ran
     # with no press once a wrongly held setting stopped hiding it): any other remote, URL or folder carries his code off to someone else
     if a.get('to') != '' and not str(a.get('to') or '').startswith('@'): return a
+    # ...EVERY BRANCH A PUSH NAMES IS READ (TQ-1676): a pattern takes main with it, a tag ships, and of several each must be the agent's own
+    if any('*' in r or '?' in r or r == 'tag' or re.search(r'(^|:)refs/(?!heads/)', r) for r in refs): return a
+    if re.search(_ELSEWHERE, str(a.get('command') or ''), re.I): return a          # ...git told, on the line, to push elsewhere
+    if len(refs) > 1: return {**a, 'kind': 'branch', 'why': ''} if all(_push({**a, 'refs': [r]}, cwd).get('kind') == 'branch' for r in refs) else a
     br = gate.target(a, cwd)[1]
     # ...and where git could not say which branch is the default, any push ships: a branch unread is never "his to not care about"
     if not br or br in _SHIPS or br in {'main', 'master'} or (d := default_branch(folder(cwd, a.get('to') or ''))) is None or br == d: return a
@@ -668,6 +731,8 @@ def _outward(cmd: str, comments: bool = True) -> list:
     raw = shell_text(str(cmd or ''))
     if not any(w in joined(raw) for w in ('git', 'gh', 'glab', 'publish', 'push', 'upload', 'mail', 'mutt', 'msmtp', 'swaks', 'blat', 'smtp', 'http',
                                           'powershell', 'pwsh')): return []      # the cheap test first
+    raw = _HEAD_SET.sub(r'\1HEAD', _HEAD_NAME.sub('HEAD', raw))
+    on, aimed, sure = [], False, _all_ran(raw)
     out, moved, here = [], False, ''        # here: the folder a `cd` moved the line to - '' none, None one only the run can give
     for c in sp.walk(raw, comments):
         whole, argv = c, launched(_unalias(c), lambda t: _name(t) in _TOOLS | _HTTP)   # `timeout 60 git push` is git's push - its env still aims it
@@ -680,6 +745,10 @@ def _outward(cmd: str, comments: bool = True) -> list:
             here = None if here is None or to is None or sp.UNREAD in to or re.search(r'[$`(%]', to) or to.startswith('~') \
                 else os.path.normpath(os.path.join(here, _path(to)))           # ...a relative one is read against the folder the step runs in (folder)
         push = tool == 'git' and w[:1] in (['push'], ['send-pack'])
+        at = _moved(_to('git', whole, ['push']), here) if tool == 'git' else ''
+        if tool == 'git' and w[:1] in (['checkout'], ['switch']) and (n := _switched(argv, w)): on.append((at, *n))
+        aimed = aimed or tool == 'git' and (w[:1] == ['remote'] and w[1:2] in (['add'], ['set-url'], ['rename'], ['rm'], ['remove']) and 'origin' in w
+                                            or w[:1] == ['config'] and len(w) > 2 and w[1] != 'get' and any(re.match(r'(remote|url|branch)\.|push\.(?!autosetupremote)', x, re.I) for x in w[1:3]))
         key = 'git_push' if push else _host_key(tool, argv, w) if tool in HOST_READS else ''
         pub = (tool in PUBLISH and w[:1] in (['publish'], ['push'])) or (tool == 'twine' and w[:1] == ['upload']) or (tool == 'docker' and w[:1] == ['push'])
         what = CODE_HOST[key][0] if key else 'publish a package' if pub else MAIL.get(tool)
@@ -687,11 +756,44 @@ def _outward(cmd: str, comments: bool = True) -> list:
         k = ('destroy_repo' if key == 'code_host_api' and (_api_writes(argv) == 'delete' or w[1:2] in (['delete'], ['remove'], ['rm'])) else
              CODE_HOST[key][2] if key else 'ship' if pub else 'post') if what else ''
         if not what and tool in _HTTP and (h := _http(tool, argv))[0]: what, k, key = h
-        if what: out.append(pp.act(k, what, tool=tool, command=' '.join(argv)[:400], to='?' if tool in _HTTP else _moved(_to(tool, whole, w), here),
+        if what: out.append(pp.act(k, what, tool=tool, command=' '.join(argv)[:400], to='?' if tool in _HTTP or push and aimed else _moved(_to(tool, whole, w), here),
                                    **({'host_act': key} if key else {}),
-                                   **({'refs': w[2:], 'flags': [str(t) for t in argv if str(t).startswith('-')]} if push else {}),
+                                   **({'refs': [_ref(t, c.env, on) for t in w[2:]], 'on': [*on], 'sure': sure, 'flags': [str(t) for t in argv if str(t).startswith('-')]} if push else {}),
                                    **({'moved': True} if push and (moved or re.search(r'(^|\s)-C\s+\S*[$`(%]', ' '.join(map(str, argv)))) else {})))
     return out
+
+
+# ...the shell's own ways to say "the branch I am on"
+_NAMES_HEAD = r'git\s+(?:branch\s+--show-current|rev-parse\s+--abbrev-ref\s+HEAD|symbolic-ref\s+--short\s+HEAD)(?:\s+2>\s*(?:/dev/null|\$null))?'
+_HEAD_NAME, _HEAD_SET = re.compile(rf'\$\(\s*{_NAMES_HEAD}\s*\)'), re.compile(rf'(\$\w+\s*=\s*)\(?\s*{_NAMES_HEAD}\s*\)?(?:\.Trim\(\))?(?=\s*(?:[;\n]|$))', re.I)
+
+
+def _all_ran(raw: str) -> bool:
+    "Between the line's first branch switch and its last push, did every step run only as the one before it succeeded: `&&` alone, no `;`, pipe or `!`?"
+    raw = re.sub(r'\$\([^()]*\)', ' ', raw); qs = sp.quoted(raw)
+    # ...a quote in a comment opens nothing, and would hide what follows it
+    if any(not any(a <= m.end(1) < b for a, b in qs) for m in re.finditer(r'''(^|\s)#[^\n]*['"]''', raw)): return False
+    parts, i = [], 0
+    for a, b in qs: parts.append(raw[i:a]); i = b
+    t = re.sub(r'&&\s+', '&& ', ' '.join([*parts, raw[i:]]))
+    if not (m := re.search(r'\b(checkout|switch)\b', t)) or t.rfind('push') < m.start(): return False
+    a = max(t.rfind(c, 0, m.start()) for c in ';\n&|') + 1                    # ...from the start of its own step, a `!` before it read too
+    return not re.search(r'[;\n!|]|(?<![&>])&(?![&>])', t[a:t.rfind('push')])
+
+
+def _switched(argv: list, w: list) -> tuple | None:
+    "(branch, made here) a `git checkout` or `git switch` moves to - '?' where only a run can say, None where it names files."
+    a = [str(t) for t in argv]
+    if (n := next((v for f, v in zip(a, a[1:]) if f in ('-b', '-B', '-c', '-C', '--create', '--force-create', '--orphan') and a.index(f) > a.index(w[0])), None)): return n, True
+    if '--' in a or len(w) != 2: return ('?', False) if '-' in a else None
+    return ('?' if re.search(r'[$`]', w[1]) else w[1]), False
+
+
+def _ref(t: str, env: dict, on=None) -> str:
+    "A branch a push names, its variables filled in - '?' where only a run can say, or where it was read before the line switched."
+    if not re.search(r'[$`]', t): return t
+    v = sp.expand(t, env)
+    return '?' if v is None or sp.UNREAD in v or '$' in v or v == 'HEAD' and on else v
 
 
 def _moved(to: str, here) -> str:
@@ -1031,11 +1133,13 @@ PS_UTF8 = ("$OutputEncoding=[Console]::InputEncoding=[Console]::OutputEncoding=N
 # A BARE @ref ON A POWERSHELL LINE IS A SPLAT OF A VARIABLE NOBODY SET, AND EXPANDS TO NOTHING (walk 24's re-run, 2026-11-26, HIPAA AI: `agent-browser
 # fill @e4 "..."` ran as `fill "..."` and `click @e6` as a bare `click` - the tool said Done, the post box stayed empty, and the agent told him
 # the words were in). The guide asks every agent to quote one; on the lines Taskuary itself runs it is code: a word `@name` outside quotes,
-# whose `$name` the line never sets, is passed as the word it is
-_SPLAT = re.compile(r"(?<![\w'\"`$@.-])@([A-Za-z_]\w*)(?![\w({'\"])")
+# whose `$name` the line never sets, is passed as the word it is. ONLY what PowerShell itself cannot pass is touched - a whole word `@name`, `@a.csv`,
+# `@./a`, `@/a`, `@~/a`, `@C:/a(2).csv` - never part of one: `@C:/a.csv`, `@weekly-report.csv` and `@types/node` arrive whole as they stand, and quoting their first
+# letters split them (TQ-1676: his approved upload failed with "Failed to open C" and he was asked again)
+_SPLAT = re.compile(r"(?<![\w'\"`$@.=-])@(?:([A-Za-z_]\w*)|(?:[A-Za-z_]\w*\.|\.{0,2}[/\\]|~[/\\])[^\s'\"`$;|&(){}<>,]*|[^\s'\"`$;|&(){}<>,@]+(?:\([\w.-]+\)[^\s'\"`$;|&(){}<>,]*)+)(?=[\s;|&)},]|$)")
 def no_splat(cmd: str) -> str:
     qs = sp.quoted(cmd)
-    return _SPLAT.sub(lambda m: m[0] if any(a <= m.start() < b for a, b in qs) or re.search(r'\$' + m[1] + r'\s*=', cmd, re.I) else f"'{m[0]}'", cmd)
+    return _SPLAT.sub(lambda m: m[0] if any(a <= m.start() < b for a, b in qs) or m[1] and re.search(r'\$' + m[1] + r'\s*=', cmd, re.I) else f"'{m[0]}'", cmd)
 
 
 def replay(p: dict) -> list:
@@ -1437,7 +1541,7 @@ def command_for(store, tid: int, line: str, cwd: str, about: str = '') -> dict:
     if not systemaccess.FILING.get():
         if result := systemaccess.automatic(store, tid, dict(kind='command', text=line, cwd=cwd)): return result
     from . import gate
-    no, reads, outside, acts_ = gate.judged(store, tid, line, cwd)
+    no, reads, outside, acts_ = gate.judged(store, tid, line, cwd, shell='PowerShell' if os.name == 'nt' else 'Bash')
     if no: raise ValueError(no)
     r = reason(check(store, tid, 'propose', line, 'PowerShell' if os.name == 'nt' else 'Bash', cwd, about=about, hold=True, reads=[*reads, *outside], steps=acts_))
     if (st := press_state(r)): return {'ok': st == 'completed', 'queued': False, 'done' if st == 'completed' else 'not_done': r}

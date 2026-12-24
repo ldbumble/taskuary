@@ -102,7 +102,7 @@ class LinearTests(unittest.TestCase):
                 'url': 'https://linear.app/acme/issue/ENG-42', 'updatedAt': '2026-08-19T08:00:00Z',
                 'state': {'name': 'Todo'}, 'creator': {'name': 'Dana'}, 'project': {'name': 'Security'}}
         with wired({'graphql': {'data': {'viewer': {'name': 'Alex', 'email': 'u@x'},
-                                         'issues': {'nodes': [node]}}}}):
+                                         'issues': {'nodes': [node], 'pageInfo': {'hasNextPage': False}}}}}):
             self.assertIn('Alex', devtools.test(s, c))
             self.assertEqual(devtools.poll(s, c, SINCE), 1)
         row = next(r for r in s.feed() if r['Channel'] == 'linear')
@@ -115,6 +115,20 @@ class LinearTests(unittest.TestCase):
             if 'after: "p2"' in query: return {'issues': {'nodes': nodes[25:], 'pageInfo': {'hasNextPage': False, 'endCursor': 'p3'}}}
             return {'issues': {'nodes': nodes[:25], 'pageInfo': {'hasNextPage': True, 'endCursor': 'p2'}}}
         with mock.patch.object(devtools, '_linear', linear): self.assertEqual(devtools.poll(s, c, SINCE, file_only=True), 30)
+
+
+    def test_unusable_cursor_fails_without_ingesting_a_partial_read(self):
+        for cursor in (None, 'repeated'):
+            with self.subTest(cursor=cursor):
+                s = MemoryStore()
+                c = conn(s, 'linear')
+                page = {'issues': {'nodes': [{'identifier': 'ENG-1'}],
+                                   'pageInfo': {'hasNextPage': True, 'endCursor': cursor}}}
+                with mock.patch.object(devtools, '_linear', return_value=page) as linear:
+                    with self.assertRaisesRegex(RuntimeError, 'invalid pagination'):
+                        devtools.poll(s, c, SINCE, file_only=True)
+                self.assertEqual(linear.call_count, 1 if cursor is None else 2)
+                self.assertEqual(s.feed(), [])
 
 
 class TrelloTests(unittest.TestCase):

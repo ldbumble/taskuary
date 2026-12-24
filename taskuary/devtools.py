@@ -141,15 +141,20 @@ def test_linear(store, c) -> str:
 def poll_linear(store, c, since, llm=None, file_only=False) -> int:
     from .ingest import ingest_tracker
     iso = since.astimezone().isoformat()
-    items, after = [], ''
+    items, after, cursors = [], '', set()
     while True:                            # every page of the window: the watermark moves past whatever is left unread
         j = _linear(c, '{ issues(filter: {assignee: {isMe: {eq: true}}, updatedAt: {gt: "%s"}}, first: %d%s) '
                        '{ nodes { identifier title description url updatedAt state { name } '
                        'creator { id name } project { name } } pageInfo { hasNextPage endCursor } } }' % (iso, CAP, after)).get('issues') or {}
         items += j.get('nodes') or []
         page = j.get('pageInfo') or {}
-        if not (page.get('hasNextPage') and page.get('endCursor')): break
-        after = ', after: "%s"' % page['endCursor']
+        if page.get('hasNextPage') is False:
+            break
+        cursor = page.get('endCursor')
+        if page.get('hasNextPage') is not True or not isinstance(cursor, str) or not cursor or cursor in cursors:
+            raise RuntimeError('Linear returned invalid pagination information')
+        cursors.add(cursor)
+        after = ', after: ' + json.dumps(cursor)
     n = 0
     for i in items:
         proj = (i.get('project') or {}).get('name')

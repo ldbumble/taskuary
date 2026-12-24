@@ -306,15 +306,27 @@ def poll_clickup(store, c, since, llm=None, file_only=False) -> int:
     cfg = _cfg(c)
     uid, tid = cfg.get('user_id'), cfg.get('team_id')
     if not (uid and tid): raise RuntimeError('no Workspace known yet - run Test on the ClickUp card once')
-    items, page = [], 0
-    while True:                  # every page of the window: the watermark moves past whatever is left unread
-        got = _clickup(c, f'/team/{tid}/task', **{'assignees[]': uid, 'date_updated_gt': int(since.timestamp() * 1000),
-                                                  'order_by': 'updated', 'reverse': 'true',
-                                                  'subtasks': 'true', 'include_closed': 'false', 'page': page}).get('tasks') or []
-        items, page = items + got, page + 1
-        if len(got) < 100: break           # ClickUp's page size - a short page is the last one
+    # Keep the window fixed. Splitting a full result by update time avoids offset
+    # pagination skipping older tasks when newer tasks close or leave the window.
+    windows = [(int(since.timestamp() * 1000) + 1, int(datetime.now().timestamp() * 1000))]
+    items = {}
+    while windows:
+        start, end = windows.pop()
+        if start > end:
+            continue
+        result = _clickup(c, f'/team/{tid}/task', **{'assignees[]': uid, 'date_updated_gt': start - 1,
+                          'date_updated_lt': end + 1, 'order_by': 'updated', 'reverse': 'true',
+                          'subtasks': 'true', 'include_closed': 'false', 'page': 0})
+        tasks = result['tasks']
+        if len(tasks) < 100 or result.get('last_page') is True:
+            items.update((task['id'], task) for task in tasks)
+            continue
+        if start == end:
+            raise RuntimeError('ClickUp returned a full page for a single update timestamp')
+        middle = (start + end) // 2
+        windows.extend(((start, middle), (middle + 1, end)))
     n = 0
-    for t in items:
+    for t in items.values():
         lst = ((t.get('list') or {}).get('name')) or 'ClickUp'
         pri = _cu_priority(t.get('priority'))
         due = t.get('due_date')

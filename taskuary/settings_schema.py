@@ -44,13 +44,27 @@ def describe(key: str, value) -> str:
     return f"{meta['label']} ({meta['group']}): {_word(meta, value)}"
 
 
-def refuse(key: str, value) -> str:
-    """'' when `value` may be stored under `key`, else the sentence why not. A number knob takes 0 or more, or blank for its
-    default: -5 days of Timeline said Saved and emptied the Timeline (the 2026-10-07 click-through)."""
+def refuse(key: str, value, options: list = None) -> str:
+    """'' when `value` may be stored under `key`, else the sentence why not - the page's PATCH and the chat's setting.set both ask
+    here. A number knob takes its range (0 or more when the schema names none), a switch 0 or 1, a select one of its options
+    (`options` when this install draws its own list, suggest.knob_notes); blank is each one's default. -5 days of Timeline said Saved
+    and emptied the Timeline (the 2026-10-07 click-through)."""
     meta = knobs().get(key)
-    if not meta or meta.get('type') != 'number': return ''
-    v = str('' if value is None else value).strip()
+    if not meta: return ''
+    kind, v = meta.get('type'), str('' if value is None else value).strip()
     if not v: return ''
-    try: n = float(v)
-    except ValueError: n = None
-    return '' if n is not None and math.isfinite(n) and n >= 0 else f"{meta['label']} takes a number, 0 or more - not {v!r}"
+    if kind == 'number':
+        lo, hi = meta.get('min', 0), meta.get('max')
+        try: n = float(v)
+        except ValueError: n = math.nan
+        if math.isfinite(n) and n >= lo and (hi is None or n <= hi): return ''
+        takes = 'a number, 0 or more' if hi is None else f'a number, {lo} to {hi}'
+    elif kind == 'switch':
+        if v in ('0', '1'): return ''
+        takes = 'on or off'
+    elif kind == 'select':
+        options = [str(o) for o in (options or meta.get('options') or [])]
+        if v in options: return ''
+        takes = 'one of ' + ', '.join(options)
+    else: return ''
+    return f"{meta['label']} takes {takes} - not {v!r}"

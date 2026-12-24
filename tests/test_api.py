@@ -618,6 +618,16 @@ class ApiTests(unittest.TestCase):
         vals = {s['Name']: s['Value'] for s in c.get('/api/settings').json()['data']}
         self.assertEqual(vals['feed_days'], '7')
 
+    def test_settings_patch_holds_each_knob_to_its_type_and_range(self):
+        before = {s['Name']: s['Value'] for s in c.get('/api/settings').json()['data']}
+        for name, value in (('sign_replies', 'maybe'), ('git_flow', 'yolo'), ('suggest_by', 'connector:999'), ('auto_sessions', '40'),
+                            ('auto_sessions', '0'), ('fyi_batch', '11'), ('kb_semantic_min', '1.5'), ('feed_days', '-5')):
+            self.assertEqual(c.patch('/api/settings', json={'name': name, 'value': value}).status_code, 422, f'{name}={value}')
+        self.assertEqual({s['Name']: s['Value'] for s in c.get('/api/settings').json()['data']}, before)
+        for name, value in (('sign_replies', '1'), ('git_flow', 'pr'), ('suggest_by', 'off'), ('auto_sessions', '4'),
+                            ('kb_semantic_min', '0.5'), ('feed_days', '')):
+            self.assertEqual(c.patch('/api/settings', json={'name': name, 'value': value}).status_code, 200, f'{name}={value}')
+
     def test_only_installed_brains_are_offered_and_a_missing_one_still_says_so(self):
         """A CLI that is not on this machine cannot run anything, so it is not a choice.
 

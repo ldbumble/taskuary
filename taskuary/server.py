@@ -2000,12 +2000,13 @@ def _run_kind(op: dict, background: BackgroundTasks):
         if not meta: raise HTTPException(422, f'{key or "that"} is not a setting the schema knows')
         raw, t = p.get('value'), meta.get('type')
         v = str(raw if raw is not None else '').strip()
-        if t == 'switch': v = '1' if v.lower() in ('1', 'true', 'on', 'yes') else '0' if v.lower() in ('0', 'false', 'off', 'no') else None
-        elif t == 'number':
-            if settings_schema.refuse(key, v): v = None         # '--5', 'nan', 'inf', -5 get the same sentence as 'often'
-            elif v: n = float(v); v = str(int(n)) if n.is_integer() else str(n)   # 0.6 stays 0.6; blank is the default
-        elif t == 'select': v = v if v in [str(o) for o in (meta.get('options') or [])] else None
-        if v is None: raise HTTPException(422, f"{meta['label']} takes {'on or off' if t == 'switch' else 'a number, 0 or more' if t == 'number' else 'one of ' + ', '.join(str(o) for o in meta.get('options') or [])} - not {raw!r}")
+        if t == 'switch': v = {'true': '1', 'on': '1', 'yes': '1', 'false': '0', 'off': '0', 'no': '0'}.get(v.lower(), v)
+        from . import suggest
+        options = suggest.knob_notes(store)[suggest.BY]['Options'] if key == suggest.BY else None
+        why = settings_schema.refuse(key, v, options)
+        if not why and not v and t in ('switch', 'select'): why = f"{meta['label']} takes a value - not {raw!r}"   # blank: numbers only
+        if why: raise HTTPException(422, why)
+        if t == 'number' and v: n = float(v); v = str(int(n)) if n.is_integer() else str(n)   # 0.6 stays 0.6; blank is the default
         prev = store.get_setting(key)
         store.set_setting(key, v, ACTOR)
         store.audit('setting', 0, 'set', 'assistant', detail={'key': key, 'from': prev, 'to': v})
@@ -13512,7 +13513,8 @@ def settings():
 @app.patch('/api/settings')
 def set_setting(body: SettingBody):
     from . import aidefaults, settings_schema, suggest
-    if why := settings_schema.refuse(body.name, body.value): raise HTTPException(422, why)
+    options = suggest.knob_notes(store)[suggest.BY]['Options'] if body.name == suggest.BY else None
+    if why := settings_schema.refuse(body.name, body.value, options): raise HTTPException(422, why)
     prev = store.get_setting(body.name)
     # the owner's name and address go through the one door that also turns them into {{owner}} tokens in the docs - set here
     # plainly, triage and every agent went on reading the template's John Smith beside the new name (the email walk, 2026-10-29)

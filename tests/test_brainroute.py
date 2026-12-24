@@ -268,9 +268,8 @@ def test_the_default_question_lists_every_cli_that_can_take_work_and_ends_with_t
         assert f'so work runs on OpenAI Codex CLI, the first one ready, once it is back.' in agents.default_ask(s)['note']
         set_backups(s, '')
         gen, rows = aidefaults.resolve(s, cfg, 'assistant_ai'), brainroute.now(s, cfg)
-        # ...and with both resting, whatever else is connected takes the work meanwhile (the owner, 2026-11-24), and says why
-        assert gen['runs']['brain'] == 'Gemini CLI' and gen['runs']['why'] == f'Running on Gemini CLI - OpenAI Codex CLI is limited until {till}'
-        assert {r['why'] for r in rows} == {f'Running on Gemini CLI - OpenAI Codex CLI is limited until {till}'} and brainroute.resting(s, 'cli:gemini') == ''
+        assert gen['runs']['brain'] == 'OpenAI Codex CLI'
+        assert all(r['pick'] == 'cli:codex' for r in rows)
         s.set_setting(brainroute.COOL_KEY, json.dumps({'cli:claude': brainroute.cooldowns(s)['cli:claude'].isoformat(sep=' ', timespec='minutes')}), 'router')
         # ...and THE CURRENT ONE, CHOSEN, IS A CHOICE: the same value, now the owner's - the question is over and nothing else moved
         card = aidefaults.apply(s, cfg, 'default_brain', value=aidefaults.resolve(s, cfg, 'default_brain')['value'])
@@ -321,9 +320,9 @@ def test_a_browser_task_still_takes_the_brain_with_hands(real):
         assert brainroute.choose(s, 'general', task=t).pick == general.default_pick(s, t)
 
 
-def test_the_backups_ride_the_route_for_one_message_jobs():
+def test_subscription_one_message_jobs_have_no_automatic_backups():
     s = MemoryStore(); s.set_setting('triage_ai', 'cli:claude', 'owner'); set_backups(s, 'cli:claude, cli:codex')
-    assert brainroute.choose(s, 'draft').chain == ['cli:codex']           # the primary is not its own backup
+    assert brainroute.choose(s, 'draft').chain == []
 
 
 def test_build_llm_asks_the_router_and_builds_what_it_says(monkeypatch):
@@ -359,13 +358,14 @@ def _calls(s, fail=('claude',)):
     return called, mock.patch.object(llm, 'make_cli_llm', side_effect=made)
 
 
-def test_a_failover_walks_the_route_s_chain():
+def test_subscription_quota_does_not_authorize_a_backup():
     s = MemoryStore(); _cli_rows(s, claude='claude', codex='codex')
     s.set_setting('triage_ai', 'cli:claude', 'owner'); set_backups(s, 'cli:codex')
     called, made = _calls(s)
     with made, mock.patch.object(brainroute, 'backups', return_value=['cli:codex']) as chain:
-        assert llm.build_llm(s, job='draft')('sys', 'user') == 'codex answered'
-    assert called == ['claude', 'codex'] and chain.called       # the backups came from the route, not a second reading
+        with pytest.raises(RuntimeError, match='session limit'):
+            llm.build_llm(s, job='draft')('sys', 'user')
+    assert called == ['claude']
 
 
 def test_two_settings_naming_one_cli_do_not_try_it_twice():
@@ -373,21 +373,22 @@ def test_two_settings_naming_one_cli_do_not_try_it_twice():
     s = MemoryStore(); _cli_rows(s, writer='claude', reader='claude', codex='codex')
     s.set_setting('triage_ai', 'cli:writer', 'owner'); set_backups(s, 'cli:reader, cli:codex')
     called, made = _calls(s, fail=('writer', 'reader'))
-    with made: assert llm.build_llm(s, job='summary')('sys', 'user') == 'codex answered'
-    assert called == ['writer', 'codex']
+    with made, pytest.raises(RuntimeError, match='session limit'): llm.build_llm(s, job='summary')('sys', 'user')
+    assert called == ['writer']
 
 
-def test_a_general_session_keeps_the_backups_it_always_had():
+def test_subscription_chats_stay_on_the_selected_account():
     s = MemoryStore(); set_backups(s, 'cli:codex')
-    assert brainroute.choose(s, 'general', want_pick='cli:claude').chain == ['cli:codex']
-    assert brainroute.choose(s, 'assistant', want_pick='cli:claude').chain == ['cli:codex']
+    assert brainroute.choose(s, 'general', want_pick='cli:claude').chain == []
+    assert brainroute.choose(s, 'assistant', want_pick='cli:claude').chain == []
 
 
-def test_a_coding_pane_walks_backup_brains(monkeypatch):
+def test_coding_session_ignores_configured_backups_for_subscription(monkeypatch):
     s = MemoryStore(); set_backups(s, ['cli:codex'])
     monkeypatch.setattr(config, 'load', lambda: {'cli_connections': {'claude': {'cmd': 'claude'}, 'codex': {'cmd': 'codex'}}})
-    assert brainroute.session_chain(s, 'claude') == agents.brain_chain(s, 'claude') == ['claude', 'codex']
-    assert brainroute.choose(s, 'coding', want_pick='cli:claude').chain == ['cli:codex']
+    assert brainroute.session_chain(s, 'claude') == ['claude']
+    assert agents.brain_chain(s, 'claude') == ['claude', 'codex']
+    assert brainroute.choose(s, 'coding', want_pick='cli:claude').chain == []
 
 
 def test_a_blank_anthropic_card_runs_no_model_the_app_named_and_says_it_has_none(real):

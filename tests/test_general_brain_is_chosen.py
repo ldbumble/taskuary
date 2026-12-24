@@ -196,33 +196,18 @@ def test_startup_clears_a_saved_claude_that_is_not_signed_in_and_the_researcher_
     assert [r['cmd'] for r in world['ran']] == ['codex']
 
 
-def test_a_launch_that_finds_a_saved_claude_signed_out_moves_to_codex_for_the_next_try(world):
-    """No probe at startup (it could not tell): the first start fails on claude, says so - and Try again runs on codex."""
+@pytest.mark.parametrize("writer", ["owner", "migration"])
+def test_retry_after_sign_out_stays_on_the_subscription(world, writer):
     world['installed'] |= {'codex', 'claude'}; world['signed_out'] |= {'claude'}
-    s, cfg = _pinned()
-    tid = _researcher(s)
-    first = _run(s, cfg, tid)
-    assert "claude isn't signed in" in first
-    with mock.patch.object(config, 'load', lambda: cfg): again = _again(s, tid)
-    assert not again.startswith('error') and [r['cmd'] for r in world['ran']] == ['claude', 'codex']
-    assert not s.get_setting('default_brain') and not s.get_setting('assistant_ai')
-
-
-def test_a_claude_the_person_picked_says_it_is_not_signed_in_and_the_next_try_runs_on_what_else_is_connected(world):
-    """His pick stays his - the setting is never rewritten - but an AI signed out takes no work while another is connected (the owner,
-    2026-11-24: "It should switch back to whatever else is connected"), and the route says why: never quietly another AI."""
-    world['installed'] |= {'codex', 'claude'}; world['signed_out'] |= {'claude'}
-    s, cfg = _pinned('owner')
-    with mock.patch.object(config, 'load', lambda: cfg), mock.patch('taskuary.clisetup.signed_in', return_value=False) as probe:
-        assert agents.heal_brains(s) == [] and not probe.called
+    s, cfg = _pinned(writer)
     tid = _researcher(s)
     said = _run(s, cfg, tid)
     assert "claude isn't signed in" in said and 'Set it up' in said, said
-    with mock.patch.object(config, 'load', lambda: cfg): again = _again(s, tid)
-    assert not again.startswith('error') and [r['cmd'] for r in world['ran']] == ['claude', 'codex']
-    said = [c['Body'] for c in s.list_comments(tid, internal=True)]
-    assert said.count('Running on OpenAI Codex CLI - Claude Code failed its last test.') == 1, said      # ...said once, in the chat
+    with mock.patch.object(config, 'load', lambda: cfg), pytest.raises(RuntimeError, match="claude isn't signed in"):
+        _again(s, tid)
+    assert [r['cmd'] for r in world['ran']] == ['claude', 'claude']
     assert s.get_setting('assistant_ai') == 'cli:claude'
+    assert s.get_setting('default_brain') == 'claude'
 
 
 # ── One resolver behind every launch road that names no CLI ──────────────────────────────────────────────────────
@@ -383,8 +368,7 @@ def test_a_brain_an_update_saved_that_no_longer_starts_is_set_aside_by_every_roa
 
 
 def test_the_task_header_names_the_ai_its_session_opens_on(world):
-    """The header (server: defaultPick) kept a saved conversation on a CLI whose test failed since; the session set it aside and opened on
-    the card's AI. One answer (general.opening) for both."""
+    """The header and session both keep the saved subscription after a failed sign-in test."""
     world['installed'] |= {'claude', 'codex'}
     s, cfg = _home(('claude', 'codex'), tests={'claude': False, 'codex': True})
     tid = _researcher(s)
@@ -393,7 +377,7 @@ def test_the_task_header_names_the_ai_its_session_opens_on(world):
         clic.sync(cfg, s)
         shown = general.default_pick(s, s.get_task(tid))         # before the session saves its own pick over the old one
         sess = general.GeneralSession(s, tid)
-        try: assert shown == sess.pick == 'cli:codex'
+        try: assert shown == sess.pick == 'cli:claude'
         finally: sess.close(learn=False, report=False); general.drop_session(tid)
 
 

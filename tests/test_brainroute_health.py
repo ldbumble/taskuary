@@ -26,7 +26,7 @@ def s():
     return s
 
 
-def test_a_resting_claude_hands_the_call_to_codex_and_says_until_when(s, monkeypatch):
+def test_a_resting_subscription_keeps_its_pick(s, monkeypatch):
     from taskuary import config
     monkeypatch.setattr(config, 'load', lambda: {'cli_connections': {'claude': {'cmd': 'claude'}, 'codex': {'cmd': 'codex'}}})
     monkeypatch.setattr(agents, 'connection_brains', agents.connection_brains.real); monkeypatch.setattr(agents, 'runs_here', lambda prof: bool(prof))
@@ -34,12 +34,12 @@ def test_a_resting_claude_hands_the_call_to_codex_and_says_until_when(s, monkeyp
     at = datetime.now().replace(second=0, microsecond=0) + timedelta(hours=2)
     brainroute.cool(s, 'cli:claude', at)
     r = brainroute.choose(s, 'triage')
-    assert (r.pick, r.chain, r.off) == ('cli:codex', [], 'cli:claude')
-    assert f"running on OpenAI Codex CLI - Claude Code is limited until {__import__('taskuary.timewords', fromlist=['clock']).clock(at)}" in r.why
+    assert (r.pick, r.chain, r.off) == ('cli:claude', [], '')
+    assert 'limited until' in r.why and 'choose another AI' in r.why
     s.set_setting('ai_route_mode', 'fixed', 'owner')
     assert brainroute.choose(s, 'triage').pick == 'cli:claude'                  # Fixed: the cards stand, as before
     s.set_setting('ai_route_mode', 'auto', 'owner')
-    assert brainroute.choose(s, 'triage').pick == 'cli:codex'
+    assert brainroute.choose(s, 'triage').pick == 'cli:claude'
     with mock.patch.object(brainroute, 'datetime', mock.Mock(now=lambda: at + timedelta(minutes=1), fromisoformat=datetime.fromisoformat)):
         assert brainroute.cooldowns(s) == {}                                     # the reset passed: it is back
 
@@ -83,12 +83,12 @@ def test_the_cap_blocks_a_second_step_up(s):
     assert first.data['title'] == 'Q3 numbers' and second.data is None and calls.count('claude-opus-5') == 1
 
 
-def test_an_ai_that_may_not_read_the_text_is_passed_by_and_the_next_one_does_the_job(s, monkeypatch):
+def test_read_only_refusal_does_not_consent_to_switching_subscription(s, monkeypatch):
     """His live log, 2026-12-08: the Advisor's AI failed its test, so its call moved on, and the chain behind held a CLI that cannot be kept
     from its tools - its refusal ended the whole build: "lookout: no brain - copilot is supported for task execution", every pass, all day."""
     from taskuary import clis, harness
     monkeypatch.setattr(harness, 'ensure', lambda store, pick: None)
     monkeypatch.setattr(llm, 'make_cli_llm', lambda store, name, *a, **k: clis.readonly_args(name, ['-p']) and (lambda system, user, **kw: name))
     assert llm._build_llm(s, 'cli:claude', backups=['cli:copilot'])('sys', 'mail') == 'claude'           # ...behind the one that may
-    assert llm._build_llm(s, 'cli:copilot', backups=['cli:claude'])('sys', 'mail') == 'claude'           # ...or ahead of it
+    with pytest.raises(clis.NotForReading): llm._build_llm(s, 'cli:copilot', backups=['cli:claude'])
     with pytest.raises(clis.NotForReading): llm._build_llm(s, 'cli:copilot', backups=[])                 # ...said when none here may

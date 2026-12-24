@@ -291,10 +291,23 @@ def may_read_sensitive(store, pick: str, cfg=None) -> bool:
     return _own(store, pick, SENSITIVE_OK, cfg) in ('1', 'true', 'yes')
 
 
+def subscription(store, pick) -> bool:
+    """Treat local CLI accounts conservatively. A connector's CLI harness belongs to its API card."""
+    key = str(pick or '').split(',', 1)[0].strip()
+    if key.startswith('cli:card-'): key = 'connector:' + key[9:]
+    if key.startswith('cli:') or key == 'connector:chatgpt': return True
+    if not key.startswith('connector:'): return False
+    from .llm import pick_card
+    return (pick_card(store, key) or {}).get('Type') == 'chatgpt'
+
+
 def session_chain(store, brain: str = None, level: str = 'normal') -> list:
     "A coding pane's brains in order, head first: `brain`, then the CLIs among the level's backups (agents.brain_chain) - what terminal.start_on_task walks."
     from . import agents
-    return agents.brain_chain(store, brain, level=level)
+    chain = agents.brain_chain(store, brain, level=level)
+    for index, key in enumerate(chain):
+        if subscription(store, 'cli:' + key): return chain[:index + 1]
+    return chain
 
 
 def _fall(store, job: str, pick: str, level: str) -> list:
@@ -491,6 +504,8 @@ def _level(store, job: str, tier: str, want_pick, want_model, hands, only) -> tu
           or ('is not installed here' if cli and not agents.runs_here(dict(agents.connection_brains(store)).get(to[4:])) else '')
           or ('has no shell, and this work needs a CLI' if not hands(run) else '')
           or ('is not marked to read sensitive data' if only and not may_read_sensitive(store, to) else ''))
+    if no and subscription(store, to) and hands(run) and not only:
+        return (run, m), ''
     if no: return None, f"; {LEVEL_OF[tier]} work is set to {_said(store, to)} in AI routing, but it {no}, so its card"
     return (run, m), ''
 
@@ -511,6 +526,9 @@ def choose(store, job: str, task=None, want_pick=None, want_model=None, gear=Non
     if job not in JOBS: raise ValueError(f'unknown AI job {job!r} - one of {", ".join(JOBS)}')
     if task is not None and not isinstance(task, dict): task = store.get_task(int(task)) if str(task).isdigit() else None
     pick, model, g, chain = _fixed(store, job, task, want_pick, want_model, gear)
+    locked = subscription(store, pick)
+    if locked:
+        pick, chain = pick.split(',', 1)[0], []
     j = judged(store, task) if task else {}
     from . import agents
     from .general import is_dock, chosen_model
@@ -541,8 +559,9 @@ def choose(store, job: str, task=None, want_pick=None, want_model=None, gear=Non
         if r and (to_lv := LEVEL_OF.get(r['use']['tier'])) != (was := GEAR_LEVEL.get(g)):
             old, new = _fall(store, job, pick, was), _fall(store, job, pick, to_lv)
             kept = [c for c in chain if c not in old]
-            chain = kept + [c for c in new if c not in kept and (not only or may_read_sensitive(store, c))]
+            chain = [] if locked else kept + [c for c in new if c not in kept and (not only or may_read_sensitive(store, c))]
         lv, miss = _level(store, job, r['use']['tier'], want_pick, want_model, hands, only) if r else (None, '')
+        # A configured level may choose the initial provider. _level respects an explicit session pick.
         hard = f" judged {f['difficulty']}" if r and 'difficulty' in r['when'] else ''
         if lv:
             # THE OWNER'S AI FOR THIS LEVEL: the tier is the rules', the AI the owner's - the card's AI next behind it, then its backups
@@ -582,7 +601,11 @@ def choose(store, job: str, task=None, want_pick=None, want_model=None, gear=Non
     # to it. Asked again each call, so the AI takes its work back once it is on. Auto mode; the cards stand in Fixed
     moved = ''
     # ...one picked outright is moved only when it cannot run at all: a failed test is no proof, and its answer clears the mark
-    if pick and mode(store) == 'auto' and (no := off(store, pick, tested=want_pick is None)):
+    if subscription(store, pick):
+        chain = []
+        if no := off(store, pick, tested=want_pick is None):
+            why += f"; {_said(store, pick)} {no}. Retry or choose another AI"
+    elif pick and mode(store) == 'auto' and (no := off(store, pick, tested=want_pick is None)):
         rest = [*chain, *(o for o in others(store) if o not in chain)]
         ready = {f'cli:{k}' for k in agents.ready_brains(store)}       # ...a CLI that stands in starts here
         to = next((c for c in rest if c and c != pick and hands(c) and not off(store, c) and (not c.startswith('cli:') or c in ready)
@@ -601,6 +624,7 @@ def choose(store, job: str, task=None, want_pick=None, want_model=None, gear=Non
     if model and not fits(store, model, pick):
         why, e = why + f"; {split_pick(model)[0]} is not a model {_said(store, pick)} runs, so its own", split_pick(model)[1]
         model = f'@{e}' if e else ''
+    if subscription(store, pick): chain = []
     return Route(job, tier, pick, model, g, [c for c in chain if c and c not in (pick, moved)], rule, why[0].upper() + why[1:],
                  (j or {}).get('difficulty', ''), (j or {}).get('data_class', ''), up, lvl, moved)
 

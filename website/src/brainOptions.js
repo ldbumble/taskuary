@@ -78,3 +78,12 @@ export function switchChoices({ coding = false, codingOptions = [], generalBrain
     : rows.length === 1 || rows.every((r) => r.now) ? "Only one AI is ready - connect another under Connections to hand this to it." : "";
   return { rows: auto ? [{ pick: "", model: "", label: "Auto", note: runs || "what routing picks", now: !on }, ...rows] : rows, said, why };
 }
+
+export function confirmProviderSwitch(options, from, next) {
+  if (!from || !next?.pick || from === next.pick) return true;
+  const current = options?.find(b => b.pick === from);
+  const subscription = (from.startsWith("cli:") && !from.startsWith("cli:card-")) ||
+    from === "connector:chatgpt" || current?.type === "chatgpt";
+  return !subscription || window.confirm(
+    `Switch from ${current?.label || from} to ${next.label || next.pick}? The new provider may bill separately.`);
+}

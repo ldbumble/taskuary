@@ -1042,7 +1042,7 @@ def default_pick(store) -> str:
     pick = f'cli:{key}' if conn else ''
     # a default the OWNER named is taken at its word, connected or not; one nobody chose only when it is ready (ready_brains)
     chosen = bool(saved) and store.setting_writer('default_brain') != 'migration'
-    if pick and chosen: return pick
+    if chosen: return pick or f"cli:{key}"
     ready = ready_brains(store)
     if pick and key in ready: return pick
     # ...any OTHER connected CLI that is ready: an install with only Codex (or Gemini) read "no brain" over a CLI that worked -

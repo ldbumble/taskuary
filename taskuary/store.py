@@ -1790,6 +1790,8 @@ class SQLiteStore:
             for col in ('AskedWatchAt', 'AskedNudgedAt', 'DueAt', 'DueSaid', 'DueRaised'):
                 if col not in tcols: self.cx.execute(f'ALTER TABLE task ADD COLUMN {col} TEXT')
             # Only New sets this at creation. Ordinary task updates cannot opt in another reader.
+            if 'SwarmPick' not in tcols: self.cx.execute('ALTER TABLE task ADD COLUMN SwarmPick TEXT')
+            if 'SwarmStarted' not in tcols: self.cx.execute('ALTER TABLE task ADD COLUMN SwarmStarted INTEGER DEFAULT 0')
             if 'AgentPair' not in tcols: self.cx.execute('ALTER TABLE task ADD COLUMN AgentPair TEXT')
             # ...and his "run without asking" on it (yolo.py): set in New or on the task's head, never by an agent
             if 'Yolo' not in tcols: self.cx.execute('ALTER TABLE task ADD COLUMN Yolo INTEGER DEFAULT 0')
@@ -2885,7 +2887,14 @@ class SQLiteStore:
             pass
 
     # tasks
-    def create_task(self, fields, actor, numbered=True, *, debate=None, yolo=False):
+    def begin_swarm(self, tid):
+        """Advisers run once even if a task resumes or two requests arrive together."""
+        with self.lock, self._undone():
+            cur = self.cx.execute("UPDATE task SET SwarmStarted=1 WHERE TaskId=? AND SwarmPick IS NOT NULL AND SwarmStarted=0", (tid,))
+            self.cx.commit(); self._writes += 1
+            return cur.rowcount == 1
+
+    def create_task(self, fields, actor, numbered=True, *, debate=None, yolo=False, swarm=None):
         # TaskId is a rowid, and SQLite hands a DELETED one straight back to the next insert.
         # TQ-0034 was three different tasks in one morning: a refund thread at 08:19 (with a
         # live agent on it), deleted at 10:11, the id reused twice more by lunchtime - and the
@@ -2901,7 +2910,7 @@ class SQLiteStore:
         with self.idlock:
             tid = self._insert('task', {**fields, 'Goal': _goal(fields), 'TaskId': self._next_task_id() if numbered else self._next_internal_id()},
                                 TASK_COLS + ('TaskId', 'Goal'), {'CreatedBy': actor, 'CreatedAt': _now(),
-                                **({'AgentPair': debate} if debate else {}), **({'Yolo': 1} if yolo else {})})
+                                **({'SwarmPick': swarm} if swarm else {}), **({'AgentPair': debate} if debate else {}), **({'Yolo': 1} if yolo else {})})
         # ...his ask on the record (ledger.his_line): the files New attached to it, the addresses he gave in it
         if fields.get('Files') or (fields.get('OriginBase') == 'owner' and '@' in str(fields.get('Summary') or '')):
             from . import ledger

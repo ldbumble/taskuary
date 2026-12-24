@@ -180,6 +180,8 @@ def test_build_llm_forwards_the_task():
     with mock.patch.object(llm, 'make_cli_llm', return_value=lambda *a, **k: 'x') as m: llm.build_llm(s, pick='cli:coding', cli_tools=True, task_id=t)
     assert m.call_args.kwargs['task_id'] == t
 
+# Exercise the fallback mechanics on simulated non-subscription providers.
+@mock.patch("taskuary.brainroute.subscription", new=lambda store, pick: False)
 def test_a_backup_brain_that_cannot_run_a_stranger_s_task_is_skipped():
     s = _store(); s.upsert_agent('g', 'coding', 'cli', json.dumps({'cmd': 'gemini'})); t = _stranger(s)
     set_backups(s, 'cli:g')
@@ -233,6 +235,8 @@ def test_an_owner_s_run_resumes_as_before():
     with mock.patch.object(agents, 'run_cli', return_value=('ok', 'owner-sid', '')) as run: brain('', 'hi')
     assert run.call_args.kwargs.get('resume') == 'owner-sid' and not s.get_setting(f'stranger_sid:{t}')   # and nothing written for it
 
+# Exercise the fallback mechanics on simulated non-subscription providers.
+@mock.patch("taskuary.brainroute.subscription", new=lambda store, pick: False)
 def test_only_the_stranger_refusal_skips_a_backup_brain():
     assert issubclass(origin.RefusedForStranger, ValueError)
     s = _store(); s.upsert_agent('g', 'coding', 'cli', json.dumps({'cmd': 'gemini'})); t = _stranger(s); set_backups(s, 'cli:g')

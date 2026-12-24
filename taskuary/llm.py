@@ -946,6 +946,9 @@ def _build_llm(store, pick=None, model=None, trace=None, cancel=None, resume=Non
     # brains, which is a change beyond the 2026-09-16 spec. Still true on 2026-10-25: brain VALUES
     # became connection keys, but make_cli_llm resolves `cli:<x>` through an agent row, and an
     # install saved before then still holds a profile name here - so the router keeps it.
+    from .brainroute import subscription
+    if subscription(store, primary):
+        primary, backups = primary.split(',', 1)[0], []
     picks, identities = [], set()
     for candidate in [primary, *backups]:
         identity = candidate
@@ -957,6 +960,7 @@ def _build_llm(store, pick=None, model=None, trace=None, cancel=None, resume=Non
             identity = f"cli:{hub_agents.cli_of(prof, candidate[4:])}"
         if identity not in identities:
             picks.append(candidate); identities.add(identity)
+            if subscription(store, candidate): break
 
     from . import origin as origin_mod, harness, clis
     # AN AGENT'S TURN - a task's (`general:`) or the Assistant's chat (`dock:`) - on an AI card runs on that card's harness, its backups' too (a

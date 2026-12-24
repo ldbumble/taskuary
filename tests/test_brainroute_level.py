@@ -52,7 +52,7 @@ def test_off_by_default_changes_nothing(s):
 def test_set_and_available_routes_there_with_the_card_behind_it(s):
     _set(s, hard=('cli:claude', ''))
     r = brainroute.choose(s, 'general', task=_task(s))
-    assert (r.pick, r.tier, r.gear, r.level, r.chain[0]) == ('cli:claude', 'strong', 'strong', 'hard', s.a)
+    assert (r.pick, r.tier, r.gear, r.level, r.chain) == ('cli:claude', 'strong', 'strong', 'hard', [])
     assert r.why == 'General work judged hard: hard work -> Claude Code, sonnet, high effort as set in AI routing (rule hard-work)'
     assert brainroute.choose(s, 'general', task=_task(s, 'standard')).pick == s.a        # normal work keeps the card
     assert brainroute.choose(s, 'draft', task=_task(s)).pick == s.a                       # drafting keeps its own card
@@ -71,17 +71,17 @@ def test_a_new_general_session_opens_on_the_level_s_ai(s):
     assert brainroute.choose(s, 'quick_work', task=tid).pick == 'cli:codex'
 
 
-def test_set_but_unavailable_falls_back_to_the_card_and_says_why(s):
+def test_unavailable_level_subscription_never_falls_to_api(s):
     _set(s, hard=('cli:gemini', ''))
     r = brainroute.choose(s, 'general', task=_task(s))
-    assert (r.pick, r.level) == (s.a, '') and r.why.endswith('; hard work is set to Gemini CLI in AI routing, but it is not connected, so its card')
+    assert r.pick == 'cli:gemini' and not r.chain
     _set(s, hard=('cli:codex', ''))
     s.set_setting('cli_tests', json.dumps({'codex': False}), 'owner')
-    assert 'running on Anthropic API - OpenAI Codex CLI failed its last test' in brainroute.choose(s, 'general', task=_task(s)).why
+    assert brainroute.choose(s, 'general', task=_task(s)).pick == 'cli:codex'
     s.set_setting('cli_tests', '', 'owner')
     brainroute.cool(s, 'cli:codex', datetime.now() + timedelta(hours=1))
     r = brainroute.choose(s, 'general', task=_task(s))
-    assert r.pick == s.a and 'OpenAI Codex CLI is limited until' in r.why
+    assert r.pick == 'cli:codex' and 'OpenAI Codex CLI is limited until' in r.why
 
 
 def test_a_level_on_a_card_that_is_off_runs_on_the_next_ready_ai_on_its_own_model_and_comes_back(s):
@@ -132,7 +132,7 @@ def test_a_coding_job_never_goes_to_an_api_brain(s):
     assert r.pick.startswith('cli:') and 'but it has no shell, and this work needs a CLI' in r.why
     _set(s, hard=('cli:codex', 'gpt-5.5@high'))
     r = brainroute.choose(s, 'coding', task=_task(s))
-    assert (r.pick, r.model, r.level, r.chain[0]) == ('cli:codex', 'gpt-5.5@high', 'hard', 'cli:claude')
+    assert (r.pick, r.model, r.level, r.chain) == ('cli:codex', 'gpt-5.5@high', 'hard', [])
     with mock.patch.object(brainroute, 'log'): assert brainroute.for_session(s, s.get_task(_task(s))) == ('codex', 'gpt-5.5@high')
 
 
@@ -167,7 +167,7 @@ def test_settings_says_what_each_level_runs_on_right_now_and_why_in_the_router_s
     assert '->' in brainroute.choose(s, 'general', task=_task(s)).why, "a task's own AI line keeps the router's sentence"
     brainroute.cool(s, 'cli:codex', datetime.now() + timedelta(hours=1))        # ...resting on its limit: back on the card, until when
     hard = rows()['hard']
-    assert hard['pick'] == s.a and hard['why'].startswith('Running on Anthropic API - OpenAI Codex CLI is limited until')
+    assert hard['pick'] == 'cli:codex'
     assert '(rule' not in hard['why'] and '->' not in hard['why']
     s.set_setting('ai_route_mode', 'fixed', 'owner')                            # Fixed: every level is the card, and nothing to explain
     assert {(r['pick'], r['model'], r['why']) for r in rows().values()} == {(s.a, 'claude-sonnet-5', '')}
@@ -259,7 +259,7 @@ def test_the_agent_sets_its_level_and_the_next_turn_runs_on_that_level_s_ai_his_
     assert (brainroute.judged(s, tid)['by'], brainroute.choose(s, 'general', task=tid).pick) == ('owner', 'cli:claude')
 
 
-def test_a_session_set_hard_moves_to_the_quick_ai_at_its_next_turn_and_his_own_pick_stays(s):
+def test_a_level_change_does_not_switch_a_running_subscription(s):
     from taskuary import agenttools
     _set(s, quick=('cli:codex', ''), hard=('cli:claude', ''))
     tid = s.create_task({'Title': 'What time is the offsite', 'Status': 'open'}, 'owner')
@@ -269,8 +269,8 @@ def test_a_session_set_hard_moves_to_the_quick_ai_at_its_next_turn_and_his_own_p
     sess._steer(); assert sess.pick == 'cli:claude'                              # ...nothing moved: it stays
     agenttools.call(s, tid, 'set_level', {'level': 'quick'}, {})
     sess._steer()
-    assert sess.pick == 'cli:codex' and s.saved_session(tid)['Pick'] == 'cli:codex'
-    assert 'quick work now' in s.list_comments(tid)[-1]['Body']
+    assert sess.pick == 'cli:claude'
+    assert not any('quick work now' in c['Body'] for c in s.list_comments(tid))
     # ...an AI no level names is his own pick: it stays whatever the level
     mine = general.GeneralSession(s, tid, pick=s.a)
     s.judge_task(tid, {'difficulty': 'hard'}, 'owner')
@@ -288,12 +288,12 @@ def test_each_level_falls_to_its_own_backups(s):
     assert brainroute.choose(s, 'general', task=_task(s, 'hard')).chain == ['cli:claude']
     s.set_setting('ai_route_mode', 'fixed', 'owner')
     assert brainroute.choose(s, 'general', task=_task(s, 'hard')).chain == [o, 'cli:codex'], 'Fixed: the card at its own gear, the normal row'
-    # ...a coding session takes the CLIs among them; a level with none named falls to every other CLI set up, as before
-    assert brainroute.session_chain(s, 'claude', 'normal') == ['claude', 'codex']
+    # Subscription coding sessions keep their original CLI across all backup configurations.
+    assert brainroute.session_chain(s, 'claude', 'normal') == ['claude']
     brainroute.save_by_level(s, {'normal': {'backups': [o]}})
-    assert brainroute.session_chain(s, 'claude', 'normal') == ['claude', 'codex']
+    assert brainroute.session_chain(s, 'claude', 'normal') == ['claude']
     brainroute.save_by_level(s, {'normal': {'backups': ['cli:claude']}})
-    assert brainroute.session_chain(s, 'codex', 'normal') == ['codex', 'claude']
+    assert brainroute.session_chain(s, 'codex', 'normal') == ['codex']
 
 
 def test_the_panel_reads_and_saves_the_backups_on_each_row(s):

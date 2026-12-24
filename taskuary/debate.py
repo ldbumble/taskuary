@@ -32,14 +32,14 @@ def auto(store, options=None) -> list:
 def due(store, pair, now, turn=None, pick=None, model=None) -> list:
     """Which of a shared task's two agents runs the turn that begins: the one the answer before it woke (`turn` next), else the one asked
     for (`pick`, `model`), else the agent he started it with - his line goes to his own agent, never to whichever spoke last (the owner,
-    2026-12-20: "shouldn't it be the original model that started it") - and never one that cannot take a call while the other can."""
+    2026-12-20: "shouldn't it be the original model that started it")."""
     a, b = pair
     if (target := (turn or {}).get('next')): return target
     asked = [pick, model or now[1]] in pair       # ...an AI or model that is neither of the two (a page's stale pick after a restart) names nobody
     target = [pick, model or now[1]] if asked else a
-    # An agent that cannot take a call now never keeps a new input from the other. Its own
-    # turn says why it cannot run, under its own name (llm.build_llm, its CLI's own words).
+    # A scheduled Dual turn is explicit. An outage alone never hands a subscription turn to its partner.
     other = b if target == a else a
+    if brainroute.subscription(store, target[0]): return target
     return other if not asked and brainroute.off(store, target[0]) and not brainroute.off(store, other[0]) else target
 
 

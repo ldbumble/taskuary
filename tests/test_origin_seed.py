@@ -222,6 +222,8 @@ def test_a_sender_cannot_close_the_fence_and_a_cut_closes_it():
 
 
 # ── fix round 2 ─────────────────────────────────────────────────────────────────────────────────────────────────
+# Exercise the fallback mechanics on simulated non-subscription providers.
+@mock.patch("taskuary.brainroute.subscription", new=lambda store, pick: False)
 def test_a_failover_restart_keeps_the_theirs_flag_so_the_backup_cli_is_not_told_it_is_the_owners():
     from test_stay_open_doors import Fake
     s = MemoryStore(); t = _task(s, 'someone@vendor.example')

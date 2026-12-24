@@ -44,9 +44,7 @@ class TheMarkIsSetByTheDoor(unittest.TestCase):
             # ...and the seed tells no agent about ending a task: none ends one (the owner, 2026-12-12)
             self.assertNotIn('The owner opened this session', seeds[0]); self.assertNotIn('--done', seeds[0])
 
-    def test_a_session_limit_hands_the_same_task_to_the_backup_brain(self):
-        """The ROLE does not change because a CLI fell over - the job is the same job. What the
-        chain moves through is BRAINS (the 2026-09-16 spec)."""
+    def test_session_limit_does_not_arm_a_subscription_handoff(self):
         s = MemoryStore(); tid = _task(s)
         s.upsert_agent('coding', 'coding', 'cli', '{}')
         s.set_setting('default_brain', 'claude', 'owner')
@@ -66,12 +64,9 @@ class TheMarkIsSetByTheDoor(unittest.TestCase):
              mock.patch.object(terminal, 'guess_repo', return_value=(None, None)), \
              mock.patch('taskuary.ownwork.ensure'):
             terminal.start_on_task(s, tid, 'coding', actor='owner')
-            self.assertTrue(callable(opened[0][1].failover))
-            opened[0][1].failover(opened[0][1], "You've hit your session limit")
-
-        self.assertEqual([brain for brain, _term in opened], ['claude', 'codex'])
-        self.assertTrue(all(term.agent == 'coding' for _brain, term in opened))   # one role throughout
-        self.assertIn('continuing with backup codex', '\n'.join(x['Body'] for x in s.list_comments(tid)))
+            self.assertIsNone(opened[0][1].failover)
+        self.assertEqual([brain for brain, _term in opened], ['claude'])
+        self.assertEqual(opened[0][1].agent, 'coding')
 
     def test_delayed_failover_respects_the_owners_close(self):
         for status in ('done', 'dropped', 'open'):

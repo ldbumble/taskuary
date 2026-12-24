@@ -2402,7 +2402,7 @@ def start_on_task(store, tid: int, agent: str = '', model: str = None, instructi
     if resume: chain = chain[:1]
     # NO CODING TOOL HERE, BUT AN AI CONNECTION: the work still runs - as the general agent on that connection (the owner,
     # 2026-10-21: "if not a coding agent that should work as well"). Only a pane the owner asked for by name needs a terminal.
-    if not brain and not resume and not _chain and not hub_agents.resolved_command(store, 'coding') \
+    if not brain and not resume and not _chain and not chain[0] and not hub_agents.resolved_command(store, 'coding') \
             and hub_agents.resolve_brain(store, 'general').startswith('connector:'):
         return _as_general(store, tid, instruction, actor)
     # ...and DEVELOPER MODE OFF, new work is general work whatever CLI is connected (the owner, 2026-11-02); a task that is already

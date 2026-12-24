@@ -783,7 +783,13 @@ def opening(store, task: dict = None, level: bool = True) -> tuple:
     # ...and a conversation a stand-in ran is its own AI's (StoodFor): kept as the conversation's, it ran the task on the stand-in for good,
     # unsaid, long after his own AI was on again (the live app, 2026-12-09: a default of Codex, a task on Claude two days after one failed test)
     from . import brainroute
-    if (p := saved.get('StoodFor') or saved.get('Pick')) and not _unset_gateway(store, p) and not _failed(store, p) and not brainroute.down(store, p):
+    # A subscription stays selected across restarts, even if it originally covered an API outage.
+    current = saved.get('Pick')
+    if brainroute.subscription(store, current):
+        return current, saved.get('Model') or None, 'saved'
+    p = saved.get('StoodFor') or current
+    if brainroute.subscription(store, p): return p, None, 'saved'
+    if p and not _unset_gateway(store, p) and not _failed(store, p) and not brainroute.down(store, p):
         if any(o['pick'] == p for o in provider_options(store)): return p, (saved.get('Model') if p == saved.get('Pick') else None) or None, 'saved'
     # The header and the worker must agree even before a scheduled run starts.
     if (task or {}).get('Source') == 'workflow':
@@ -841,6 +847,9 @@ def _selected(store, connector_id=None, model=None, pick=None) -> tuple[str, str
     # (agents.ready_brains). It used to be options[0]: the first CLI connected, which was claude on a machine where the
     # person had set up Codex, and every researcher task started on a claude that was signed out (2026-10-21).
     ready = {f'cli:{k}' for k in hub_agents.ready_brains(store)}
+    from .brainroute import subscription
+    if subscription(store, wanted) and not any(o['pick'] == wanted for o in options):
+        return wanted, wanted, model or ''
     choice = next((o for o in options if o['pick'] == wanted), None) \
         or next((o for o in options if (o.get('type') != 'cli' and not _unset_gateway(store, o['pick'])) or o['pick'] in ready), None)
     if not choice: return '', '', model or ''
@@ -2545,6 +2554,11 @@ class GeneralSession(Session):
         self.sid = sid or uuid.uuid4().hex[:12]         # `sid`: an idled-out session's own, brought back as the same run (idle_out)
         self.store, self.task_id = store, task_id
         task = store.get_task(task_id) or {}
+        self.swarm = task.get('SwarmPick') or ''
+        if self.swarm:
+            if connector_id is not None or (pick and pick != self.swarm):
+                raise ValueError('Agent Swarms requires the original subscription.')
+            pick = self.swarm
         self.pair = json.loads(task.get('AgentPair') or '[]')
         saved, why = store.saved_session(task_id) or {}, ''
         self.workflow_pin = False
@@ -2570,10 +2584,10 @@ class GeneralSession(Session):
         if model is None and (pick or (f'connector:{connector_id}' if connector_id else '')) == saved.get('Pick'):
             model = saved.get('Model') if self.workflow_pin else his_model(store, task_id, saved.get('Model'), saved=True)
         self.pick, self.provider, self.model = _selected(store, connector_id, model, pick)
-        if self.workflow_pin:
+        if self.workflow_pin or self.swarm:
             expected = pick or (f'connector:{connector_id}' if connector_id else '')
             if (expected and self.pick != expected) or (model and self.model != model):
-                raise ValueError(f"Cannot run {model or 'the selected model'} on {expected}. Check the routine's model and provider.")
+                raise ValueError(f"Cannot run {model or 'the selected model'} on {expected}. Check the selected model and provider.")
         # ...its conversation's AI is off, so another stands in (opening): it takes the turns back once it is on (_steer)
         from . import brainroute
         back = saved.get('StoodFor') or saved.get('Pick') or (why[4:] if why.startswith('off:') else '')
@@ -2642,28 +2656,20 @@ class GeneralSession(Session):
         return (head, system, set(late)) if sid and sid == self.cli_sid else None
 
     def _unusable(self, e):
-        """A CLI that is not signed in failed its test, as far as a brain nobody chose is concerned: it is recorded, a brain saved
-        FOR the person on it is cleared (agents.heal_brains), and - unless the person picked it - this session moves to a ready brain,
-        so Try again starts there. A brain they picked stays: its failure has said which sign-in to do."""
+        """Record sign-in problems without changing the account on retry."""
         from . import agents as hub_agents, harness
         # ...an AI card's harness is never a CLI of his to sign in: it waits for its card's Install or Update (harness.NotReady)
         if not (self.pick.startswith('cli:') and hub_agents._SIGNED_OUT.search(str(e))) or harness.card_id(self.pick) is not None: return
         try:
             hub_agents.record_cli_test(self.store, self.pick[4:], False)
-            hub_agents.heal_brains(self.store, probe=False)
-            if self.workflow_pin or getattr(self, 'pair', None) or hub_agents.owners_pick(self.store, self.pick): return
-            chosen = _selected(self.store)
-            if chosen[0] and chosen[0] != self.pick:
-                self.pick, self.provider, self.model = chosen
-                self.cli_sid = ''
-                self._remember_session()
-        except Exception as skipped: logger.debug(f'could not move task {self.task_id} off an unusable brain: {skipped}')
+        except Exception as skipped: logger.debug(f'could not record sign-in failure on task {self.task_id}: {skipped}')
 
     def _steer(self):
         """AN AI THAT IS OFF TAKES NO TURN (the owner, 2026-11-24: "It should switch back to whatever else is connected"): the turn goes to the AI
         the router puts in its place (brainroute.choose), on that AI's own model, said once in the chat - and back to the one it stood in for
         once that one is on again."""
         from . import brainroute, sessionrecord
+        if brainroute.subscription(self.store, self.pick): return
         back, say = getattr(self, 'stood_for', ''), lambda p: brainroute._said(self.store, p)
         if back and back != self.pick and not brainroute.down(self.store, back): to, model, line = back, None, f'{say(back)} is on again - the agent runs on it.'
         elif (on := getattr(self, 'back_on', '')) and on == self.pick: self.back_on, to, model, line = '', on, self.model, f'{say(on)} is on again - the agent runs on it.'
@@ -2697,11 +2703,14 @@ class GeneralSession(Session):
         "(pick, provider, model) a line or press asks this session for: the model it names only where it is his (his_model), else what it holds on its AI."
         model = his_model(self.store, self.task_id, model)
         if model is None and (pick or (f'connector:{connector_id}' if connector_id is not None else '') or self.pick) == self.pick: model = self.model or None
+        if connector_id is None and not pick: pick = self.pick
         return _selected(self.store, connector_id, model, pick)
 
     def select_provider(self, connector_id=None, model=None, pick=None):
         from . import continuity
         chosen = self.asks(connector_id, model, pick)
+        if getattr(self, 'swarm', '') and chosen[0] != self.swarm:
+            raise ValueError('Agent Swarms requires the original subscription.')
         saved = self.store.saved_session(self.task_id) or {}
         if ((chosen[0], chosen[2]) != (self.pick, self.model)
                 or saved.get('ContextKey') != continuity.context_key(self.store, chosen[0], chosen[2])):
@@ -3053,7 +3062,7 @@ class GeneralSession(Session):
             # lost under "Started the selected agent" and a `working` record for an agent that never could start (2026-10-22 walk)
             if as_owner and not kept:
                 for w in lines: self.store.add_comment(self.task_id, BRIEF_ACTOR if brief else "owner", USER_TYPE, w)   # `kept`: the door, or the take, wrote them
-            if not exchange and not self.workflow_pin: self._steer()
+            if not exchange and not self.workflow_pin and not getattr(self, 'swarm', ''): self._steer()
             if not self.pick:
                 self.trace = []; self.trace_revision += 1
                 # ...in plain words: the AI CLI agents page's own name read "CLI agent" on the failed card (the 2026-10-21 audit, R2)
@@ -3246,10 +3255,15 @@ class GeneralSession(Session):
             # gear it shares with triage (aidefaults). See the 2026-09-16 spec.
             build_args['gear'] = 'light' if is_dock(self.store.get_task(self.task_id)) else 'main'
             # ...ONE AGENT, its gear the router's (brainroute): the task's level - his correction, else triage's - picks his AI for it
-            if exchange or self.workflow_pin:
+            if exchange or self.workflow_pin or getattr(self, 'swarm', ''):
                 build_args.update(model=self.model, pinned=True)
             brain = llm_mod.build_llm(self.store, **build_args, job='general')
             if not brain: raise RuntimeError('the AI chosen for this is not available - pick another, or connect it again')
+            if getattr(self, 'swarm', ''):
+                from . import swarm
+                notes = swarm.prepare(self, text, cancel)
+                if cancel.is_set(): raise InterruptedError('stopped')
+                if notes: user = f'{user}\n\n{notes}'
             kept_conv = bool(self.cli_sid)
             if kept_conv and self.frozen is None: self.frozen = self._told()
             head, system, news = system, *freeze(self, system, [*late, unlearned(self.store, self.frozen)] if kept_conv else late, kept_conv, by_line=True)
@@ -3370,6 +3384,9 @@ class GeneralSession(Session):
                 # ...in its own words where Taskuary wrote them (llm.QuotaSpent: which model, and the way past it), else the plain kind
                 if down: said = str(next((x for x in _chain(cause) if isinstance(x, llm_mod.QuotaSpent)), '') or down)
             # ...his stop is said by its own line in the chat (the press): marked so the chat's log never also draws it as an error step (feed)
+            from .brainroute import subscription
+            if down and subscription(self.store, self.pick) and not waits_for_setup(cause):
+                said += ' No provider was switched. Retry this subscription or choose another AI to authorize a switch.'
             self._remember_trace('error', 'assistant', {'result': said, 'is_error': True, **({'stop': True} if stopped or waits else {})})
             self._out(f'\x1b[1;31merror>\x1b[0m {said}\r\n\r\n')
             self._unusable(e)

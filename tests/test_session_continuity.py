@@ -151,6 +151,8 @@ def test_a_session_closed_under_its_turn_stops_it_and_starts_no_fresh_conversati
     assert not [c for c in store.list_comments(tid, internal=True) if c.get('ActorType') == general.ASSISTANT_TYPE]
 
 
+# Exercise the fallback mechanics on simulated non-subscription providers.
+@mock.patch("taskuary.brainroute.subscription", new=lambda store, pick: False)
 def test_backup_provider_receives_history_without_primary_session_id():
     store = MemoryStore(); connect(store); connect(store, 'codex')
     set_backups(store, 'cli:codex')
@@ -183,8 +185,9 @@ def test_backup_brains_do_not_retry_the_same_cli_under_another_profile_name():
     with mock.patch.object(llm, 'make_cli_llm', side_effect=make), \
          mock.patch.object(agents, 'availability_failure', return_value=True):
         answer = llm._build_llm(store, pick='cli:coding')
-        assert answer('system', 'question') == 'Codex answered'
-    assert made == ['coding', 'codex']
+        with pytest.raises(RuntimeError, match='provider unavailable'):
+            answer('system', 'question')
+    assert made == ['coding']
 
 
 @pytest.mark.parametrize('provider', ['claude', 'codex'])

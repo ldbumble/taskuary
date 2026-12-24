@@ -1,15 +1,10 @@
 name: ai-install
-# Every AI card's Install on a clean machine (tools/ai_install_proof.py): each CLI goes in by the card's own road and must start. Daily -
-# a vendor can change its installer any day - and on every change to the install road. On Windows twice: with Node, and as a fresh PC
-# without it, where the card installs Node first.
+# Every AI card's Install on a clean machine (tools/ai_install_proof.py): each CLI goes in by the card's own road and must start. A run
+# of its own, never part of a push or a release (the owner, 2026-12-24): daily - a vendor can change its installer any day - and by hand
+# (gh workflow run ai-install.yml). On Windows twice: with Node, and as a fresh PC without it, where the card installs Node first.
 on:
   schedule: [{ cron: '17 6 * * *' }]
   workflow_dispatch:
-  push:
-    branches: [master]
-    paths: ['taskuary/cliinstall.py', 'taskuary/clis.py', 'taskuary/spawn.py', 'taskuary/__init__.py', 'taskuary/acpadapter.py',
-            'tools/ai_install_proof.py', '.github/workflows/ai-install.yml', 'taskuary/clisetup.py', 'taskuary/ptyrelay.py',
-            'tests/test_cli_setup.py', 'tests/fake_login_cli.py', 'website/src/cliSetup.*', 'website/src/FirstRun.jsx']
 
 permissions: { contents: read }
 

@@ -2,6 +2,14 @@
 
 What each release changed, newest first. Ask the Assistant "what changed in the last update?" and it reads this page.
 
+## 0.5.0.86 - 2026-12-24
+
+- Report a problem: copy a task's agent script, and the gateway's own id of each AI call
+- Guard what agents send out: a file leaving for a site the owner never named asks first
+- The outgoing guard lets approved uploads and pushes finish, keeps reading open, and says why it stopped one
+- The outgoing guard is off until it is turned on, an approved publish goes whole, and Run without asking stops only serious harm
+- Agents find the right tool for any plain request, make documents locally, and routines stop asking
+
 ## 0.5.0.85 - 2026-12-24
 
 - His line past a waiting card is the waiting step's answer, never the end of the turn

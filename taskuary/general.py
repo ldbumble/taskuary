@@ -3261,9 +3261,9 @@ class GeneralSession(Session):
             if not brain: raise RuntimeError('the AI chosen for this is not available - pick another, or connect it again')
             if getattr(self, 'swarm', ''):
                 from . import swarm
-                notes = swarm.prepare(self, text, cancel)
+                brief = swarm.prepare(self, cancel)
                 if cancel.is_set(): raise InterruptedError('stopped')
-                if notes: user = f'{user}\n\n{notes}'
+                user = f'{user}\n\n{brief}'
             kept_conv = bool(self.cli_sid)
             if kept_conv and self.frozen is None: self.frozen = self._told()
             head, system, news = system, *freeze(self, system, [*late, unlearned(self.store, self.frozen)] if kept_conv else late, kept_conv, by_line=True)

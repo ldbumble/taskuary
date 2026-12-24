@@ -1,5 +1,5 @@
 import React from "react";
-import { Box, Button, Tooltip } from "@mui/material";
+import { Box, Button, Checkbox, FormControlLabel, TextField, Tooltip } from "@mui/material";
 import PeopleAltOutlinedIcon from "@mui/icons-material/PeopleAltOutlined";
 import { BORDER, DIM, INK } from "./theme.jsx";
 
@@ -26,7 +26,7 @@ export function Toggle({ label, items, busy, testid }) {
   </Box>;
 }
 
-export default function DebatePicker({ choices, pair, change, busy, primary, swarm, beside = null }) {
+export default function DebatePicker({ choices, pair, change, busy, primary, swarm, roles, beside = null }) {
   const first = choices.find(c => same(c, primary)) || choices.find(c => c.pick === primary.pick) || choices[0];
   const second = choices.find(c => c.pick !== first?.pick) || choices.find(c => !same(c, first));
   const picks = !!(second || pair || swarm);
@@ -38,14 +38,13 @@ export default function DebatePicker({ choices, pair, change, busy, primary, swa
         ...(second || (pair && !pair.swarm) ? [{ text: "Dual", on: !!pair && !pair.swarm, press: () => change(pair && !pair.swarm ? pair : { first, partner: second }),
           title: "Two agents review each other's work until one agrees." }] : []),
         ...(swarm ? [{ text: "Agent Swarms", on: !!pair?.swarm, press: () => change({ swarm: true, pick: swarm.pick }),
-          title: "Two independent advisers and one lead on your selected subscription." }] : []),
+          title: "Your subscription AI delegates work to its own agents." }] : []),
       ]} />}
       {beside}
     </Box>
-    {pair?.swarm && <Box role="status" sx={{ mt: 1 }}>
-      {swarm ? <>{swarm.model || "Subscription"}. Two advisers independently assess your opening request and suggest tests. Only the lead uses tools and makes changes. Uses your subscription allowance.</>
-        : "Reconnect your subscription or choose Solo."}
-    </Box>}
+    {pair?.swarm && (swarm
+      ? <SwarmSetup pair={pair} change={change} busy={busy} roles={roles} />
+      : <Box role="status">Reconnect your subscription or choose Solo.</Box>)}
     {pair && !pair.swarm && <Box sx={{ mt: 1, border: "1px solid " + BORDER, borderRadius: 2, p: 1.5 }}>
       <Box sx={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 240px), 1fr))", gap: 1.5, mb: 1 }}>
         {["first", "partner"].map(role => <label key={role} style={{ minWidth: 0 }}>
@@ -63,5 +62,41 @@ export default function DebatePicker({ choices, pair, change, busy, primary, swa
         ? "Both agents share this task, its chat, files and tools. Each reviews the other's work adversarially, as long as it takes, until one of them agrees. Approvals and questions pause the conversation."
         : <span role="alert">Choose two different available models.</span>}
     </Box>}
+  </Box>;
+}
+
+function SwarmSetup({ pair, change, busy, roles = [] }) {
+  const selected = pair.perspectives || [];
+  const update = fields => change({ ...pair, ...fields });
+  const toggle = name => update({ perspectives: selected.includes(name)
+    ? selected.filter(v => v !== name) : [...selected, name] });
+  const option = (key, text) => <FormControlLabel sx={{ m: 0, color: INK, "& .MuiTypography-root": { fontSize: 13 } }}
+    control={<Checkbox size="small" disabled={busy} checked={!!pair[key]} onChange={e => update({ [key]: e.target.checked })} />}
+    label={text} />;
+  return <Box data-tq-swarm="" sx={{ mt: 1.5, border: "1px solid " + BORDER, borderRadius: 2, p: 1.5 }}>
+    <TextField size="small" multiline minRows={2} maxRows={6} fullWidth disabled={busy}
+      label="What would success look like?" placeholder="A new user can sign in without help and land back in the app."
+      value={pair.vision || ""} onChange={e => update({ vision: e.target.value })}
+      slotProps={{ inputLabel: { shrink: true }, htmlInput: { maxLength: 4000 } }}
+      helperText="Leave blank to use your task as the goal." />
+    <Box sx={{ display: "flex", flexWrap: "wrap", ml: -1 }}>
+      {option("interview", "Interview me first")}
+      {option("saveSwarmSkill", "Save as a reusable skill")}
+    </Box>
+    {pair.interview && <Box sx={{ mb: 1 }}>The lead will ask about your goals in the task before assigning work.</Box>}
+    <Box component="details" sx={{ py: 1, borderTop: "1px solid " + BORDER }}>
+      <Box component="summary" sx={{ cursor: "pointer", color: INK, fontSize: 13 }}>
+        {selected.length ? selected.length + " perspectives selected" : "Perspectives chosen by AI"}
+      </Box>
+      <Box sx={{ my: 1 }}>Choose any you want covered. The lead can combine roles or adapt them to the job.</Box>
+      {selected.length > 0 && <Button size="small" disabled={busy} onClick={() => update({ perspectives: [] })}>Let AI choose</Button>}
+      <Box sx={{ display: "grid", gap: 0.75, gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 205px), 1fr))" }}>
+        {roles.map(r => <Box component="label" key={r.name} sx={{ display: "flex", alignItems: "flex-start", cursor: "pointer" }}>
+          <Checkbox size="small" sx={{ p: 0.5 }} checked={selected.includes(r.name)} disabled={busy} onChange={() => toggle(r.name)} />
+          <Box sx={{ pt: 0.5 }}><b style={{ color: INK }}>{r.title}</b><br />{r.description}</Box>
+        </Box>)}
+      </Box>
+    </Box>
+    The lead uses your subscription to delegate work and check the result. Extra agents use more of your allowance.
   </Box>;
 }

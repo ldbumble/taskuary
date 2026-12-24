@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { turnHeads, agentPills } from "../src/chatStream.js";
-import { debateChoices, debateBody, swarmChoice } from "../src/debate.js";
+import { debateChoices, debateBody, swarmChoice, swarmBody } from "../src/debate.js";
 
 test("Debate sends two concrete models and never falls through to Auto", () => {
   const choices = debateChoices([
@@ -87,4 +87,13 @@ test("A subscription switch needs confirmation and cancel leaves the task alone"
     assert.equal(confirmProviderSwitch([], "connector:3", api), true);
     assert.equal(calls, 3);
   } finally { globalThis.window = original; }
+});
+
+test("Swarm sends the vision and only the explicitly chosen perspectives", () => {
+  const cli = { swarm: true, pick: "cli:codex", model: "gpt" };
+  assert.equal(swarmBody(null, cli), null);
+  assert.equal(swarmBody(cli, {...cli, pick: "cli:claude"}), null);
+  assert.deepEqual(swarmBody(cli, cli), {...cli, vision: "", perspectives: [], interview: false, saveSwarmSkill: false});
+  const choice = {...cli, vision: "Test timer", perspectives: ["skeptic"], interview: true, saveSwarmSkill: true};
+  assert.deepEqual(swarmBody(cli, choice), choice);
 });

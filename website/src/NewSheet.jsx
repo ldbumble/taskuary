@@ -24,7 +24,7 @@ import { withFound } from "./peopleSearch.js";
 import { outcomeOf } from "./dispatchOutcome.js";
 import DebatePicker from "./DebatePicker.jsx";
 import YoloSwitch from "./YoloSwitch.jsx";
-import { debateChoices, debateBody, swarmChoice } from "./debate.js";
+import { debateChoices, debateBody, swarmChoice, swarmBody } from "./debate.js";
 import { NO_REPO, REPEATS, hasWords, planTask, withDesktop } from "./newTask.js";
 import { AttachImage, ImageTray, usePromptImages } from "./promptImages.jsx";
 import { emailRecipientOptions, normalizeEmails, recipientId, recipientLabel, recipientOptions, sendPrefill, validEmail } from "./recipientOptions.js";
@@ -237,17 +237,17 @@ export default function NewSheet({ open, active = true, onClose, onDone, onOpenT
   const debating = kind === "chat" && !!pair;
   const candidate = swarmChoice(generalBrains, ai.pick ? ai : generalRuns);
   const candidatePick = open && kind === "chat" ? candidate?.pick : null;
-  const [verifiedPick, setVerifiedPick] = useState(null);
+  const [verification, setVerification] = useState(null);
   useEffect(() => {
     let active = true;
-    setVerifiedPick(null);
+    setVerification(null);
     if (candidatePick) api.get("/api/swarm-available", { params: { pick: candidatePick } })
-      .then(({ data }) => { if (active && data?.available) setVerifiedPick(candidatePick); })
+      .then(({ data }) => { if (active && data?.available) setVerification({ pick: candidatePick, roles: data.perspectives || [] }); })
       .catch(() => {});
     return () => { active = false; };
   }, [candidatePick]);
-  const swarm = candidatePick && verifiedPick === candidatePick && (!pair?.swarm || pair.pick === candidatePick) ? candidate : null;
-  const selectedPair = debating && (pair.swarm ? swarm : debateBody(choices, pair));
+  const swarm = candidatePick && verification?.pick === candidatePick && (!pair?.swarm || pair.pick === candidatePick) ? candidate : null;
+  const selectedPair = debating && (pair.swarm ? swarmBody(swarm, pair) : debateBody(choices, pair));
   aiRef.current = debating ? selectedPair : ai;
   useEffect(() => { if (!open || kind !== "chat") setPair(null); }, [open, kind]);
   const aiAsk = { generalBrains, current: ai.pick, model: ai.model, auto: generalRuns || {} };
@@ -511,7 +511,7 @@ export default function NewSheet({ open, active = true, onClose, onDone, onOpenT
             placeholder={kind === "chat" ? "build a website · an overdue-invoices report · reply to Erin" : "why did Site 3's census move four points in July?"}
             sendOff={noAi || (debating && !selectedPair)} extra={!debating && !noAi && !!generalBrains.length && <SwitchAi ask={aiAsk} title="The AI this job starts on - pick another AI or model"
               onPick={({ pick, model }) => setAi({ pick, model })} />} />
-          {kind === "chat" && !noAi && <DebatePicker swarm={swarm} choices={choices} pair={pair} change={setPair} busy={busy} primary={ai}
+          {kind === "chat" && !noAi && <DebatePicker swarm={swarm} roles={verification?.roles} choices={choices} pair={pair} change={setPair} busy={busy} primary={ai}
             beside={<YoloSwitch on={yolo} onChange={setYolo} busy={busy} />} />}
           {!!sentLine && <SentLine text={sentLine} />}
           {noAi && <Typography data-tq-new-no-ai="" variant="caption" sx={{ color: DIM, display: "block", mt: 0.75 }}>

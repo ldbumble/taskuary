@@ -64,18 +64,12 @@ class NewsBoxIsTheOneStartTests(unittest.TestCase):
         with mock.patch('taskuary.capabilities.has_ai', return_value=ai):
             return self.c.post('/api/start', json={'text': text, **kw})
 
-    def test_swarm_start_sends_two_notes_to_one_pinned_lead(self):
+    def test_swarm_start_sends_a_skill_to_one_pinned_native_lead(self):
         from taskuary import agents, swarm, browserview, llm
-        import threading
-        ready = threading.Barrier(2)
-        prompts, leads = [], []
+        leads = []
         options = [dict(pick='cli:claude', type='cli', cmd='claude', label='Claude Code', model='sonnet', models=['sonnet'])]
-        def call(argv, env, cwd, cancel, prompt=None, family='claude'):
-            if prompt is None:
-                return dict(loggedIn=True, authMethod='claude.ai', apiProvider='firstParty', subscriptionType='max')
-            prompts.append(prompt)
-            ready.wait(4)
-            return dict(result='test-cases' if prompt.startswith('Independently') else 'root-cause')
+        def call(argv, env, cwd, cancel, family):
+            return dict(loggedIn=True, authMethod='claude.ai', apiProvider='firstParty', subscriptionType='max')
         def lead(store, **kw):
             def answer(system, user, **args):
                 leads.append((kw, str(user)))
@@ -97,13 +91,16 @@ class NewsBoxIsTheOneStartTests(unittest.TestCase):
             args = dict(pick='cli:claude', model='sonnet')
             assert self.start('Check timer', swarm=True, **args, partner=args).status_code == 422
             assert self.start('Check timer', swarm=True, pick='connector:3').status_code == 422
-            result = self.start('Check timer', swarm=True, **args)
+            result = self.start('Check timer', swarm=True, vision='Signal when time expires',
+                                perspectives=['qa-engineer'], interview=True, saveSwarmSkill=True, **args)
             assert result.status_code == 200, result.text
             tid = result.json()['taskId']
             assert self.s.get_task(tid)['SwarmPick'] == 'cli:claude'
-            assert len(prompts) == 2 and all('Check timer' in p for p in prompts)
             assert len(leads) == 1 and leads[0][0]['pinned']
-            assert all(note in leads[0][1] for note in ('root-cause', 'test-cases'))
+            skill = self.s.get_task(tid)['SwarmSkill']
+            assert skill in leads[0][1] and 'Claude Code subagents' in leads[0][1]
+            assert 'Signal when time expires' in skill and 'ask_owner' in skill and 'add_skill' in skill
+            assert '# QA engineer' in skill and '# Architect' not in skill
             assert not self.s.begin_swarm(tid)
 
     def test_two_agents_receive_each_others_work_on_one_task(self):

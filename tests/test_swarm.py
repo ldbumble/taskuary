@@ -37,15 +37,27 @@ def test_only_subscription_auth_is_eligible(monkeypatch, tmp_path, family):
     assert launch.call_count == 2
 
 
-def test_an_adviser_failure_never_opens_a_replacement():
-    calls = []
-    def run(role, prompt):
-        calls.append(role)
-        if role == "tester": raise TimeoutError()
-        return "a" * 5000
-    notes = swarm.gather("brief", run)
-    assert sorted(calls) == ["investigator", "tester"]
-    assert len(notes["investigator"]) == 1800 and not notes["tester"]
+def test_auto_includes_all_ten_skills_but_does_not_publish_or_interview():
+    roles = swarm.perspectives()
+    assert len(roles) == len(set(swarm.ROLES)) == 10
+    brief = swarm.skill()
+    assert all(r['body'] in brief and r['description'] and r['front'] for r in roles)
+    assert 'add_skill' not in brief and 'ask_owner' not in brief
+    with pytest.raises(ValueError): swarm.skill(roles=['unknown'])
+
+
+def test_followup_keeps_the_swarm_skill_and_does_not_restart(monkeypatch):
+    from taskuary import origin
+    store = MemoryStore()
+    brief = swarm.skill('Make minutes visible', True, ['ui-designer'])
+    tid = store.create_task({"Title": "Timer"}, "owner", swarm={'pick': 'cli:codex', 'skill': brief})
+    session = Mock(store=store, task_id=tid, swarm='cli:codex', pick='cli:codex')
+    monkeypatch.setattr(origin, 'stranger', lambda *a: False)
+    monkeypatch.setattr(swarm, 'verified', lambda *a: ('codex', [], {}))
+    first = swarm.prepare(session, threading.Event())
+    again = swarm.prepare(session, threading.Event())
+    assert brief in first and brief in again and 'Codex native' in first
+    assert 'Continue from' in again and 'Continue from' not in first
 
 
 def test_solo_is_the_default():

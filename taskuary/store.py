@@ -1791,6 +1791,7 @@ class SQLiteStore:
                 if col not in tcols: self.cx.execute(f'ALTER TABLE task ADD COLUMN {col} TEXT')
             # Only New sets this at creation. Ordinary task updates cannot opt in another reader.
             if 'SwarmPick' not in tcols: self.cx.execute('ALTER TABLE task ADD COLUMN SwarmPick TEXT')
+            if 'SwarmSkill' not in tcols: self.cx.execute('ALTER TABLE task ADD COLUMN SwarmSkill TEXT')
             if 'SwarmStarted' not in tcols: self.cx.execute('ALTER TABLE task ADD COLUMN SwarmStarted INTEGER DEFAULT 0')
             if 'AgentPair' not in tcols: self.cx.execute('ALTER TABLE task ADD COLUMN AgentPair TEXT')
             # ...and his "run without asking" on it (yolo.py): set in New or on the task's head, never by an agent
@@ -2888,7 +2889,7 @@ class SQLiteStore:
 
     # tasks
     def begin_swarm(self, tid):
-        """Advisers run once even if a task resumes or two requests arrive together."""
+        """Mark the initial swarm turn even if a task resumes or two requests arrive together."""
         with self.lock, self._undone():
             cur = self.cx.execute("UPDATE task SET SwarmStarted=1 WHERE TaskId=? AND SwarmPick IS NOT NULL AND SwarmStarted=0", (tid,))
             self.cx.commit(); self._writes += 1
@@ -2910,7 +2911,7 @@ class SQLiteStore:
         with self.idlock:
             tid = self._insert('task', {**fields, 'Goal': _goal(fields), 'TaskId': self._next_task_id() if numbered else self._next_internal_id()},
                                 TASK_COLS + ('TaskId', 'Goal'), {'CreatedBy': actor, 'CreatedAt': _now(),
-                                **({'SwarmPick': swarm} if swarm else {}), **({'AgentPair': debate} if debate else {}), **({'Yolo': 1} if yolo else {})})
+                                **({'SwarmPick': swarm['pick'], 'SwarmSkill': swarm['skill']} if isinstance(swarm, dict) else {'SwarmPick': swarm} if swarm else {}), **({'AgentPair': debate} if debate else {}), **({'Yolo': 1} if yolo else {})})
         # ...his ask on the record (ledger.his_line): the files New attached to it, the addresses he gave in it
         if fields.get('Files') or (fields.get('OriginBase') == 'owner' and '@' in str(fields.get('Summary') or '')):
             from . import ledger

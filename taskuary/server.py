@@ -1652,6 +1652,10 @@ class Partner(BaseModel):
 
 class StartBody(BaseModel):
     swarm: bool = False
+    vision: str = ''
+    interview: bool = False
+    perspectives: list[str] = []
+    saveSwarmSkill: bool = False
     partner: Partner | None = None
     text: str = ''
     images: list[str] = []           # ...the files on his box: saved uploads only (prompt_images)
@@ -1666,7 +1670,7 @@ def swarm_available(pick: str):
     from . import swarm
     try: swarm.verified(store, pick, threading.Event())
     except Exception: return {'available': False}
-    return {'available': True}
+    return {'available': True, 'perspectives': [{k: p[k] for k in ('name', 'title', 'description')} for p in swarm.perspectives()]}
 
 
 @app.post('/api/start')
@@ -1687,7 +1691,10 @@ def start_from_words(body: StartBody):
         try: body.pick, body.model = swarm.choose(general.brain_options(store), body.pick, body.model)
         except ValueError as exc: raise HTTPException(422, str(exc)) from exc
         if not swarm_available(body.pick)['available']: raise HTTPException(422, swarm.NEED)
-        debate['swarm'] = body.pick
+        if len(body.vision) > 4000: raise HTTPException(422, 'Keep the success criteria under 4,001 characters.')
+        try: brief = swarm.skill(body.vision, body.interview, body.perspectives, body.saveSwarmSkill)
+        except ValueError as exc: raise HTTPException(422, str(exc)) from exc
+        debate['swarm'] = {'pick': body.pick, 'skill': brief}
     if body.partner:
         from .debate import pair
         try:

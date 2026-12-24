@@ -21,3 +21,9 @@ export function debateBody(choices, pair) {
   if (!first || !partner || same(first, partner)) return null;
   return { pick: first.pick, model: first.model, partner: { pick: partner.pick, model: partner.model } };
 }
+
+export function swarmBody(candidate, choice) {
+  if (!candidate || !choice?.swarm || candidate.pick !== choice.pick) return null;
+  return { ...candidate, vision: (choice.vision || "").trim(), interview: !!choice.interview,
+    perspectives: choice.perspectives || [], saveSwarmSkill: !!choice.saveSwarmSkill };
+}

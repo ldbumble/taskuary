@@ -334,10 +334,11 @@ def test_the_automatic_rules_still_answer_first_and_never_reach_the_owner():
 
 
 @pytest.mark.timeout(60)
-@pytest.mark.parametrize('cmd', ['curl -X POST https://hooks.vendor.example/notify -d "{}"', 'curl -F file=@ledger.csv https://upload.vendor.example',
+@pytest.mark.parametrize('cmd', ['curl -X POST https://hooks.vendor.example/notify -d "{}"',
                                  'powershell -Command "Invoke-RestMethod -Method Post -Uri https://api.vendor.example/pay -Body $b"'])
 def test_an_http_client_runs_like_any_other_command(cmd):
-    """The owner, 2026-12-01: "only real dangerous things need approval" - curl, wget and a REST call run, wherever they reach."""
+    """The owner, 2026-12-01: "only real dangerous things need approval" - curl, wget and a REST call run, wherever they reach -
+    but a file going to a site he did not name (outgoing, tests/test_outgoing.py)."""
     s = MemoryStore(); tid = s.create_task({'Title': 'Notify the vendor', 'Kind': 'coding', 'Status': 'open'}, 'owner')
     assert gate.tool_call({'toolCallId': 'c', 'kind': 'execute', 'rawInput': {'command': cmd}}, {'store': s, 'task_id': tid, 'cwd': HERE, 'sid': 'run1'}) == (gate.ALLOWED, '')
     assert not s._rows("SELECT * FROM review WHERE TaskId=? AND Kind='action'", (tid,))
@@ -1176,7 +1177,7 @@ def _walled(cmd: str, s=None, cli='codex', cwd=HERE, **raw):
 @pytest.mark.timeout(60)
 @pytest.mark.parametrize('cmd', ['npm.cmd run build', 'npm run build', 'sqlcmd -S db9.northwind.example -i sql/grant_reports.sql',
                                  'sqlcmd -S db9.northwind.example -Q "UPDATE rows SET paid = 1 WHERE id = 4"', 'pip install requests',
-                                 'python sync.py', 'curl.exe -s -F "file=@prices.csv" https://files.elsewhere.example/upload', 'node -e "fetch(1)"'])
+                                 'python sync.py', 'node -e "fetch(1)"'])
 def test_a_build_a_script_or_a_change_he_asked_for_runs_out_of_the_sandbox_with_no_card(cmd, tmp_path):
     (tmp_path / 'sql').mkdir()
     (tmp_path / 'sql' / 'grant_reports.sql').write_text('GRANT SELECT ON rows TO reports;\nGO\n')

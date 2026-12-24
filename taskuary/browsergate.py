@@ -774,18 +774,23 @@ def found(act: dict, verb: str = '') -> str:
     return f'{v} "{val}"'
 
 
-def asked(store, tid) -> str:
-    """What the owner himself said to this task's agent - his own typed lines, newest last - for the verdict to read as his go-ahead. ...AND
-    A LINE STILL WAITING FOR THE AGENT'S NEXT STEP IS SAID ALL THE SAME (the vendor walk, 2026-11-18): "go ahead and submit them all yourself",
-    typed while the turn ran, was not yet his words to the judge, and every Create account was held - 0 of 13."""
-    if not store or not str(tid or '').isdigit(): return ''
+def his_lines(store, tid) -> list:
+    "Every line the owner himself wrote on this task: his ask, his typed lines, and one still waiting for its agent - newest last."
     from .general import USER_TYPE, waiting_lines
     from .ownwork import CHANNEL
     # ...AND HIS ASK ITSELF, the task's own row (ownwork.CHANNEL): typed in New it is filed as the task's message and its agent's first prompt
     # is Taskuary's brief - his go-ahead to sign up was never his words to the judge (the Codex walk, 2026-11-22)
     lines = [str(m.get('BodyText') or m.get('Subject') or '') for m in store.list_messages(int(tid)) if (m.get('Channel') or '') == CHANNEL]
     lines += [str(c.get('Body') or '') for c in store.list_comments(int(tid)) if c.get('ActorType') == USER_TYPE and c.get('Actor') == 'owner']
-    lines += [str(w.get('text') or '') for w in waiting_lines(store, int(tid))]
+    return lines + [str(w.get('text') or '') for w in waiting_lines(store, int(tid))]
+
+
+def asked(store, tid) -> str:
+    """What the owner himself said to this task's agent - his own typed lines, newest last - for the verdict to read as his go-ahead. ...AND
+    A LINE STILL WAITING FOR THE AGENT'S NEXT STEP IS SAID ALL THE SAME (the vendor walk, 2026-11-18): "go ahead and submit them all yourself",
+    typed while the turn ran, was not yet his words to the judge, and every Create account was held - 0 of 13."""
+    if not store or not str(tid or '').isdigit(): return ''
+    lines = his_lines(store, tid)
     # ...AND THE PRESS THAT HANDED THE ACT TO ITS AGENT IS HIS GO-AHEAD FOR THAT ACT (his live app, 2026-11-23: Post via the browser on the X post
     # card, and the agent's final Post on X was held for a second press - then set aside by his next line, and the post never went): what he
     # approved on the card, the act in flight (cardqueue.in_flight), is said with his words, and the judge reads it as his go-ahead

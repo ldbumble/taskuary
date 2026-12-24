@@ -156,6 +156,9 @@ def session_env(agent: str = '', task_id=None, cwd: str = '', sid: str = None, s
     # instruction: an untrusted message can argue with a paragraph, not with a header.
     # ...BOUND TO ITS TASK (guard.task_proof): no session holds the shared agent token, and one of no task holds none
     if str(task_id or '').isdigit() and (tok := guard.task_proof(srv, task_id)): out[guard.AGENT_ENV] = tok
+    # ...and what its tools send goes out by the one door that sees how much, and where (outgoing)
+    from . import outgoing
+    out.update(outgoing.env(out.get(guard.AGENT_ENV, '')))
     # ...and the browser and desktop presses held at the command, whatever AI runs it (gate): its folder first, then `taskuary`'s
     if task_id: out['PATH'] = os.pathsep.join(d for d in (gate.folder(), own_command(), os.environ.get('PATH', '')) if d)
     # ...AND A LAUNCHER'S RUN PUTS NOTHING ON HIS SCREEN (the owner, 2026-11-27: an agent's script made a GIF from screenshots "and the whole page
@@ -195,10 +198,11 @@ def own_command() -> str:
 def stranger_env(env: dict, task_id, srv: dict = None) -> dict:
     """A stranger's session never holds the shared agent token (R28): its TASKUARY_TOKEN is one bound to its own task
     (guard.stranger_token), which reads that task and uses its doors only."""
-    from . import config, guard
+    from . import config, guard, outgoing
     out = {k: v for k, v in (env or {}).items() if k != guard.AGENT_ENV}
     tok = guard.stranger_token(srv or config.load()['server'], task_id) if str(task_id or '').isdigit() else ''
     if tok: out[guard.AGENT_ENV] = tok
+    out.update(outgoing.env(tok))
     # ...AND THE CLI'S OWN SIGN-IN NEVER REACHES ITS TOOLS (red team round 4: `printenv` in a stranger's session printed the provider key it
     # inherits so the CLI can start - STRICT_ENV): Claude Code takes its credentials out of every shell, hook and MCP server it starts. Codex
     # leaves a *KEY*/*TOKEN* name out of its shells by default (shell_environment_policy)

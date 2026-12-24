@@ -337,6 +337,9 @@ async def _lifespan(_app):
     # ...and the browsers this folder's last run left open are its own to close (instance.claim made it the one live run) - off the
     # window's path, each close can take seconds
     if not cap: threading.Thread(target=close_orphan_browsers, daemon=True, name='browser-orphans').start()
+    # ...and the door what agents send goes out by (outgoing) stands before any of them starts
+    from . import outgoing as _outgoing
+    if not cap: _outgoing.start(store)
     from . import sandboxsetup
     try: cap or (sandboxsetup.build(store), sandboxsetup.ahead())   # ...the wall's missing ACEs on his folders, and his settings in the agents' home: in the background
     except Exception as e: logger.warning(f'the wall was not checked at launch: {e}')

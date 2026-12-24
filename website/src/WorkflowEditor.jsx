@@ -14,7 +14,7 @@ import { BORDER, DIM, FAINT, INK, card } from "./theme.jsx";
 import { removeNow } from "./Removed.jsx";
 import { effortChoices, keepEffort, modelChoices } from "./workflowBrain.js";
 import WorkflowSteps from "./WorkflowSteps.jsx";
-import { useWrites } from "./ApproveWrite.jsx";
+import ApproveWrite, { useWrites } from "./ApproveWrite.jsx";
 import { REPAIR, REPORT_WORDS, asReport, asSteps, askFor, diffKeys, firstMissing, onlyReads, outputsOf, toSaved } from "./workflowFlow.js";
 import { openAppLink } from "./appLinks.js";
 import { openRun } from "./funnelPile.js";
@@ -265,7 +265,12 @@ export default function WorkflowEditor({ sourceId, sources, connectors, types, d
             sx={{ border: 0, bgcolor: "transparent", p: 0, mt: 0.5, cursor: "pointer", color: "var(--tq-link, #55697a)", fontSize: 12, fontWeight: 600 }}>
             Use one agent prompt instead</Typography>}
         </Field>
-        : <Field label="What it does" hint="the job, in plain words - the agent reads exactly this on every run">
+        : null}
+        {/* the site buttons its runs press for him (flow.allowed_clicks) - each with Take back */}
+        {Object.values(writes).some((w) => w.type === "press") && <Field label="Clicks without asking" hint="its runs press these for you, each with its card in the chat">
+          <Box sx={{ display: "grid", gap: 0.75 }}>{Object.values(writes).filter((w) => w.type === "press").map((w) => <ApproveWrite key={w.key} sid={cur?.SourceId} w={w} onChanged={reloadWrites} />)}</Box>
+        </Field>}
+        {!steps && <Field label="What it does" hint="the job, in plain words - the agent reads exactly this on every run">
           <TextField size="small" fullWidth multiline minRows={3} value={cfg.prompt || ""}
             placeholder="Check Intacct for active employees that share a name or SSN last four, and open a task for finance per pair."
             onChange={(e) => set("prompt", e.target.value)} sx={{ bgcolor: "var(--tq-panel, #fff)" }} />

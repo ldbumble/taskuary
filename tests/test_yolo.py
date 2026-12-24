@@ -13,6 +13,85 @@ from taskuary.testing import Factory, ran_by
 HELD = r'C:\work\portal'
 
 
+CLOCK_PAGE = '- button "Clock In" [ref=e4]\n- button "Transfer" [ref=e5]'
+
+
+class RoutineClicks(unittest.TestCase):
+    """The owner, 2026-12-23, of a time clock his routine punches: "it should still get a card but it should be auto approved like when using
+    runs without asking with note routine explicitly allows it"."""
+    URL = 'https://clock.payworth.example/home'
+    def setUp(self):
+        from taskuary import browsergate as bg, flow, workflows
+        self.bg, self.flow, self.wf, self.s = bg, flow, workflows, MemoryStore()
+        self.sid = self.s.save_source({'Channel': 'report', 'Address': 'Time clock', 'Owner': 'o', 'Active': 1, 'ConfigJson': json.dumps(
+            {'type': 'agent', 'access': 'write', 'browser': True, 'title': 'Time clock', 'prompt': 'Punch the clock.', 'daily_at': '09:00'})}, 'o')
+        flow.allow_clicks(self.s, self.sid, flow.clicks([{'site': self.URL, 'button': 'Clock In'}]), 'owner')
+        self.tid = self.run_task(); self.ran = []
+        for p in (mock.patch.object(bg, '_run', lambda sid, args, wait, tag: self.ran.append(args) or (0, 'Done') if args[0] == 'click' else (0, '')),
+                  mock.patch('taskuary.signin.acting', lambda *a, **k: None), mock.patch.object(bg, 'address', lambda *a, **k: self.URL)):
+            p.start(); self.addCleanup(p.stop)
+    def run_task(self, src=None):
+        return self.s.create_task({'Title': 'Time clock', 'Kind': 'general', 'Status': 'open', 'Source': 'workflow', 'SourceRef': f'workflow:{src or self.sid}'}, 'o')
+    def settle(self): Yolo.settle(self)
+    def click(self, ref='e4', url=URL, tid=None, says=None, wait=False, **page):
+        tid = tid or self.tid; self.bg.SEEN.clear()
+        v = says or {'big': False, 'sure': True, 'irreversible': True}
+        if wait: self.bg.WAITS.add(('run1', ref)); self.addCleanup(self.bg.WAITS.discard, ('run1', ref))
+        with mock.patch.object(self.bg, 'page', return_value={'url': url, 'open': True, 'elements': CLOCK_PAGE, **page}), \
+             mock.patch('taskuary.signin.form_state', return_value={'fields': []}), \
+             mock.patch('taskuary.browserview.state', return_value={'open': True, 'url': url}), \
+             mock.patch('taskuary.llm.ask_json', lambda *a, **k: SimpleNamespace(data={'acts': [v]})):
+            out = self.bg.check(self.s, tid, 'run1', f'agent-browser click @{ref}', lambda *a, **k: None); self.settle()
+        rows = self.s._rows("SELECT * FROM review WHERE TaskId=? AND Kind='action' ORDER BY ReviewId", (tid,))
+        return out, rows[-1] if rows else None
+
+    def test_a_button_the_routine_allows_is_a_card_pressed_for_him_that_says_so(self):
+        from taskuary import card
+        for says, wait in ((None, False), ({'big': False, 'sure': True, 'irreversible': False}, False), (None, True)):
+            self.ran.clear(); _, rv = self.click(tid=(t := self.run_task()), says=says, wait=wait)
+            self.assertEqual((rv['Status'], self.ran), ('approved', [['click', '@e4']]), (says, wait))
+            self.assertIn('the routine explicitly allows it', card.auto(rv)); self.assertIsNone(cardrow.waiting(self.s, t))
+
+    def test_anything_the_routine_does_not_name_waits_for_him(self):
+        chat = self.s.create_task({'Title': 'Clock me in', 'Kind': 'general', 'Status': 'open'}, 'o')
+        other = self.s.save_source({'Channel': 'report', 'Address': 'Other', 'Owner': 'o', 'Active': 1, 'ConfigJson': json.dumps({'type': 'agent', 'access': 'write', 'title': 'Other', 'prompt': 'x'})}, 'o')
+        for why, kw in {'another button': {'ref': 'e5'}, 'another site': {'url': 'https://clock.payworth.example.vendor.example/home'}, 'no https': {'url': 'http://clock.payworth.example/home'},
+                        'a task that is no run of it': {'tid': chat}, "another routine's run": {'tid': self.run_task(other)},
+                        'a payment': {'says': {'big': True, 'kind': 'money', 'sure': True, 'irreversible': True, 'amount': '5', 'currency': 'USD', 'payee': 'Payworth'}},
+                        'a page with a card form': {'pay': True}}.items():
+            _, rv = self.click(**{'tid': self.run_task(), **kw})
+            self.assertEqual((rv['Status'], self.ran), ('pending', []), why)
+        with mock.patch('taskuary.gate.theirs', return_value=True): self.assertFalse(self.flow.may_click(self.s, self.tid, self.URL, 'click', {'role': 'button', 'name': 'Clock In'}))
+
+    def test_steps_changed_without_his_press_or_a_yes_taken_back_ask_again(self):
+        ok = lambda: self.flow.may_click(self.s, self.tid, self.URL, 'click', {'role': 'button', 'name': 'Clock In'})
+        self.assertTrue(ok())
+        [row] = self.flow.standing_list(self.s); self.assertIn('click Clock In on clock.payworth.example', row['label'])
+        with mock.patch('taskuary.docsync.sync_connections'):
+            self.wf.save(self.s, {'SourceId': self.sid, 'ConfigPatch': {'daily_at': '08:00'}}, 'o'); self.assertTrue(ok(), 'its clock is not its steps')
+            self.wf.save(self.s, {'SourceId': self.sid, 'ConfigPatch': {'prompt': 'Punch everything.'}}, 'o'); self.assertFalse(ok())
+            self.wf.save(self.s, {'SourceId': self.sid, 'ConfigPatch': {'prompt': 'Punch the clock.'}}, 'o'); self.assertTrue(ok())
+        self.assertTrue(self.flow.revoke(self.s, row['key'], 'owner')); self.assertFalse(ok())
+
+    def test_the_card_that_changes_a_routine_shows_its_buttons_and_only_his_press_allows_them(self):
+        from taskuary import proposals
+        src = lambda: self.s.get_source(self.sid)
+        now = lambda: self.flow.clicks_said(self.flow.allowed_clicks(self.s, self.sid, self.wf.cfg_of(src())))
+        def ask(**k):
+            why = []
+            rv = proposals.queue(self.s, self.tid, {'action': 'change_routine', 'routine': 'Time clock', 'why': 'you asked', **k}, refused=why)
+            return self.s.get_review(rv['reviewId']) if rv else why
+        with mock.patch('taskuary.origin.of_task', return_value=('owner', '')), mock.patch('taskuary.docsync.sync_connections'):
+            rv = ask(presses=[{'site': self.URL, 'button': b} for b in ('Clock In', 'Clock Out')])
+            row = next(a for a in json.loads(rv['DraftText'])['after'] if a['label'] == 'Clicks without asking')
+            self.assertEqual((row['was'], row['now']), ('Clock In on clock.payworth.example', 'Clock In, Clock Out on clock.payworth.example'))
+            self.assertEqual(now(), row['was'], 'nothing before his press')
+            proposals.execute(self.s, rv, 'owner'); self.assertEqual(now(), row['now'])
+            proposals.execute(self.s, ask(prompt='Punch the clock once.'), 'owner'); self.assertEqual(now(), row['now'], 'kept: the card he pressed showed them')
+            proposals.execute(self.s, ask(presses=[]), 'owner'); self.assertEqual(now(), '')
+            self.assertIn('presses', ask(presses=[{'site': 'clock', 'button': ''}])[0])
+
+
 class Yolo(unittest.TestCase):
     def setUp(self):
         self.s = MemoryStore(); self.tid = Factory(self.s).task('Finish the portal release')

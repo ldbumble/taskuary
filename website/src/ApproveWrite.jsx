@@ -40,6 +40,7 @@ export default function ApproveWrite({ sid, w, changed = false, onChanged }) {
         <Typography sx={{ fontSize: 12.5, color: INK, fontWeight: 600 }}>{on ? `Approved: ${w.what}` : `This step will ${w.what}`}</Typography>
         <Typography variant="caption" sx={{ color: FAINT, display: "block" }}>
           {changed ? "Changed since it was saved - save it, and its write waits for your press until you approve it again."
+            : w.type === "press" ? "Its runs click it, and the card says the routine allows it. Change the routine and it asks again."
             : on ? "Its scheduled runs write without asking. Change the step and it asks again."
             : "Each run waits for your press on this write - approve it here and the scheduled runs write without a card."}</Typography>
         {err && <Typography variant="caption" role="alert" sx={{ color: ALERT_INK, display: "block" }}>{err}</Typography>}

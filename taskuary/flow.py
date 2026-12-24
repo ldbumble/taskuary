@@ -430,7 +430,55 @@ def write_steps(store, sid, cfg: dict) -> list:
     (the owner, 2026-11-25), whose press is grant with this `key`, the same yes as the run card's "Always approve this step"."""
     from . import proposals, scopes
     return [{'step': x.get('id'), 'key': step_key(x), 'type': x.get('type'), 'what': proposals.tool_words(store, x), 'approved': standing(store, sid, x)}
-            for x in steps_of(cfg) if x.get('kind') == 'source' and writes(x.get('type'), x) and scopes.reaches(x.get('type'), x)]
+            for x in steps_of(cfg) if x.get('kind') == 'source' and writes(x.get('type'), x) and scopes.reaches(x.get('type'), x)] + [
+        {'step': (k := _click_key(cfg, r)), 'key': k, 'type': 'press', 'what': f"click {r['button']} on {r['site']}", 'approved': True} for r in allowed_clicks(store, sid, cfg)]
+
+# ...AND THE BUTTONS ITS RUNS PRESS ON A SITE (the owner, 2026-12-23, of a time clock's Clock In: "it should still get a card but it should be auto
+# approved like when using runs without asking with note routine explicitly allows it"): named on the card that saves the routine, kept here with
+# his other standing yeses. Each is a button by its name on one site, for the steps as he approved them: a run's own repair is another key
+def clicks(rows) -> list:
+    "[{site, button}] as named, each site its host alone - a ValueError says what a row lacks."
+    from urllib.parse import urlsplit
+    out = []
+    for r in rows if isinstance(rows, list) else [rows]:
+        r = r if isinstance(r, dict) else {}
+        u, name = str(r.get('site') or '').strip(), ' '.join(str(r.get('button') or '').split())
+        host = (urlsplit(u if '://' in u else f'https://{u}').hostname or '') if u else ''
+        if '.' not in host or not name: raise ValueError('each of `presses` is {"site": the address of the page, "button": the button\'s name on it}')
+        if (x := {'site': host, 'button': name}) not in out: out.append(x)
+    return out
+def clicks_said(rows) -> str:
+    by = {}
+    for r in rows or []: by.setdefault(r['site'], []).append(r['button'])
+    return '; '.join(f"{', '.join(b)} on {s}" for s, b in by.items())
+def _click_key(cfg: dict, r: dict) -> str:
+    return 'press:' + hashlib.sha256(json.dumps([held(cfg), r['site'], r['button'].casefold()], sort_keys=True, default=str).encode()).hexdigest()[:24]
+def allowed_clicks(store, sid, cfg: dict) -> list:
+    "The buttons routine `sid` may press as its steps stand now."
+    ks = _standing(store).get(str(sid)) or {}
+    return [v['click'] for k, v in ks.items() if isinstance(v, dict) and v.get('click') and k == _click_key(cfg, v['click'])]
+def allow_clicks(store, sid, rows: list, actor: str) -> None:
+    "His press on the routine's card: exactly these buttons, in place of any it had."
+    from . import workflows
+    cfg, allx = workflows.cfg_of(store.get_source(int(sid)) or {}), _standing(store)
+    ks = {k: v for k, v in (allx.get(str(sid)) or {}).items() if not (isinstance(v, dict) and v.get('click'))}
+    if not rows and ks == (allx.get(str(sid)) or {}): return
+    at = datetime.now().strftime('%Y-%m-%d %H:%M')
+    ks.update({_click_key(cfg, r): {'label': f"click {r['button']} on {r['site']}", 'click': r, 'at': at} for r in rows})
+    if ks: allx[str(sid)] = ks
+    else: allx.pop(str(sid), None)
+    store.set_setting(STANDING, json.dumps(allx), actor)
+    store.audit('report', int(sid), 'clicks_allowed', actor, detail={'clicks': rows})
+def may_click(store, tid, url: str, verb: str, ctl: dict) -> bool:
+    "Is this click, on a run of a routine, one of the buttons that routine allows? Never on a task a stranger wrote on."
+    from urllib.parse import urlsplit
+    from . import gate, workflows
+    if verb != 'click' or (ctl or {}).get('role') not in ('button', 'link') or not str(tid or '').isdigit(): return False
+    if not (src := workflows.source_of(store, store.get_task(int(tid)) or {})) or gate.theirs(store, tid): return False
+    try: u = urlsplit(str(url or ''))
+    except ValueError: return False
+    name = ' '.join(str(ctl.get('name') or '').split()).casefold()
+    return u.scheme == 'https' and any(r['site'] == u.hostname and r['button'].casefold() == name for r in allowed_clicks(store, src['SourceId'], workflows.cfg_of(src)))
 
 def standing_list(store) -> list:
     "[{kind: 'routine_write', key, label, via}] - every routine step he always approved, for Settings -> Agent permissions (beside who he trusted)."

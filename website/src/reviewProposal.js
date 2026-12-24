@@ -328,6 +328,8 @@ const present = (review) => {
     title: "The agent's browser waits for your yes",
     context: review.Reason || "Held before it ran · it can't be undone",
     ...heldLead(proposal),
+    // ...one its routine lists is pressed for him, and says so (the owner, 2026-12-23: "with note routine explicitly allows it")
+    ...(proposal.routine_allows ? { leadWhy: `${review.Status === "approved" ? "Approved automatically - the" : "The"} routine explicitly allows it.` } : {}),
     destinationLabel: "On",
     // ...the SITE, never its raw address (the owner's live app, 2026-11-19: "On https://app.box.example/folder/..." under the step)
     // ...by the name the server gives it (its `name`: signin.site_name - a bare address by its page's title), never "127.0.0.4"
@@ -423,7 +425,7 @@ const present = (review) => {
     context: review.Reason || "Proposed · nothing is saved until you approve",
     lead: upFirst(String(proposal.why || proposal.title || "A routine")),
     leadWhy: `Runs ${proposal.runs || "when you run it"}${adds ? ` · uses the skill ${adds.slug}, ${adds.into ? "changed" : "added to your skills"} by this press` : proposal.skill ? ` · uses your skill ${proposal.skill}` : ""}${proposal.based_on ? ` · built from ${proposal.based_on}` : ""}.`,
-    ...(adds && skillRows(adds).length ? { rows: skillRows(adds) } : {}), ...skillBox(proposal),
+    rows: [...(proposal.clicks ? [{ label: "Clicks without asking", now: String(proposal.clicks) }] : []), ...(adds ? skillRows(adds) : [])], ...skillBox(proposal),
     destinationLabel: "Done when",
     destination: proposal.done_when && proposal.done_when !== proposal.prompt ? String(proposal.done_when) : "",
     approveLabel: APPROVE,

@@ -369,3 +369,11 @@ test("a card's note keeps its words, never a marker, and its links become number
   assert.equal(whySources("https://a.example · https://b.example").words, "", "a note of bare links only is no words: its links are its sources");
   assert.deepEqual(whySources("Erin needs a yes by Thursday."), { words: "Erin needs a yes by Thursday.", sources: [] }, "no links: as it was");
 });
+
+// The owner, 2026-12-23, of a click his routine lists: "auto approved ... with note routine explicitly allows it"
+test("a click the routine allows says it was approved automatically, never that it was held", () => {
+  const p = { action: "browser_act", sid: "s1", args: ["click", "@e4"], command: "agent-browser click @e4", what: 'click the "Clock In" button on clock.payworth.example', why: "the routine explicitly allows it" };
+  const says = (more, Status) => proposalPresentation({ Kind: "action", Status, DraftText: JSON.stringify({ ...p, ...more }) }).leadWhy;
+  assert.equal(says({ routine_allows: true }, "approved"), "Approved automatically - the routine explicitly allows it.");
+  assert.match(says({}, "approved"), /^Held before it ran/);
+});

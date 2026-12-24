@@ -349,6 +349,8 @@ def script_routine(store, p: dict) -> tuple:
     from . import flow
     from .reports import schedule_error
     title, script = ' '.join(str(p.get('title') or '').split())[:120], str(p.get('script') or '')
+    try: flow.clicks(p.get('presses') or [])
+    except ValueError as e: return {}, str(e)
     outcome = {'goal': str(p.get('goal') or '').strip() or ' '.join(str(p.get('why') or '').split())[:300]}
     if done := str(p.get('done_when') or '').strip(): outcome['done_when'] = done
     based = ' '.join(str(p.get('based_on') or '').split())[:300]
@@ -446,6 +448,8 @@ def save_script_routine(store, p: dict, actor: str, then=None) -> dict:
     k = then() if then and p.get('adds_skill') else None
     try: sid = save(store, {'Channel': 'report', 'Address': cfg['title'], 'Owner': actor, 'Active': 1, 'ConfigJson': json.dumps(cfg)}, actor)
     except ValueError as e: raise RuntimeError(f"{e} {'The skill ' + repr(k['slug']) + ' was saved; the routine was not.' if k else 'Nothing was saved.'}")
+    from . import flow
+    flow.allow_clicks(store, sid, flow.clicks(p.get('presses') or []), actor)
     kind = 'routine' if is_workflow(cfg) else 'report'
     store.audit('source', sid, 'routine_saved', actor, detail={'title': cfg['title'], 'steps': len(cfg.get('flow') or []), 'runs': runs_words(cfg), 'kind': kind})
     return {'source': sid, 'link': f'#report={sid}', **({'skill': k['slug']} if k else {}),
@@ -491,7 +495,9 @@ def change_of(store, tid: int, p: dict) -> tuple:
         agent = [i for i, x in enumerate(was) if x.get('kind') == 'agent']
         if len(agent) != 1: return {}, "this routine has no one agent step to give new instructions to - send `flow`, its steps whole"
         new = [{**x, 'prompt': str(p['prompt']).strip()} if i == agent[0] else x for i, x in enumerate(was)]
-    if new is None and (patch or uses): new = was
+    try: presses = flow.clicks(p['presses']) if p.get('presses') is not None else None
+    except ValueError as e: return {}, str(e)
+    if new is None and (patch or uses or presses is not None): new = was
     if uses and uses != had and isinstance(new, list):
         agent = [i for i, x in enumerate(new) if isinstance(x, dict) and x.get('kind') == 'agent']
         if len(agent) != 1: return {}, 'this routine has no one agent step to use a skill - send `flow`, its steps whole, the skill on the step that uses it'
@@ -512,10 +518,11 @@ def change_of(store, tid: int, p: dict) -> tuple:
     saves = {**clock, **{k: patch[k] for k in ('title', 'browser', *words) if patch.get(k) not in (None, '')}} if rows or words else {}
     # ...ONE OBJECT: what the card shows after the press is read (facts) off the very config its press saves (flow.change) - a replay's card
     # named a skill the press never stored
-    now = facts(store, src, {**cfg, **flow.change(new), **saves})
+    now = facts(store, src, {**cfg, **flow.change(new), **saves}, flow.allowed_clicks(store, src['SourceId'], cfg) if presses is None else presses)
     if not flow.diff(was, new) and not rows and not words and now == facts(store, src) and not carried: return {}, 'that is the routine as it already is'
     return change_card({'action': 'repair_workflow', 'source_id': src['SourceId'], 'title': cfg.get('title') or src.get('Address') or '', 'flow': new, **carried,
             'was': was, 'rows': rows, 'why': ' '.join(str(p.get('why') or '').split())[:300], 'facts': facts(store, src), 'now': now,
+            **({'presses': presses} if presses is not None else {}),
             **({'patch': saves, 'before': {k: cfg.get(k) or '' for k in words}} if saves else {})}), ''
 
 
@@ -523,19 +530,22 @@ def change_of(store, tid: int, p: dict) -> tuple:
 # posting" and a browser still on - the card showed neither): what it is for, when it runs, whether it is driven in the browser, the
 # connections it names and the skill it uses. One reading for the change card (after: these with the change laid over) and the agent's
 # own look at a routine (lookup).
-ON = {True: 'on', False: 'off'}
-def facts(store, src, cfg: dict = None) -> dict:
+ON, CLICKS = {True: 'on', False: 'off'}, 'Clicks without asking'
+def facts(store, src, cfg: dict = None, presses: list = None) -> dict:
+    from . import flow
     cfg = cfg_of(src) if cfg is None else cfg
+    if presses is None: presses = flow.allowed_clicks(store, src.get('SourceId'), cfg)
     d = definition(store, {**src, 'ConfigJson': json.dumps(cfg)})
     return {'Goal': str(cfg.get('goal') or '').strip(), 'Runs': runs_words(cfg), 'Browser': ON[d['browser']], 'Connections': ', '.join(d['connection_names']),
-            'Skill': d['skill'], 'Done when': d['done_when']}
+            'Skill': d['skill'], **({CLICKS: said} if (said := flow.clicks_said(presses)) else {}), 'Done when': d['done_when']}
 
 
 def after(p: dict) -> list:
     """[{label, now, was?}] - a routine's key fields as its change card's press leaves them, `was` on each one the press changes. Its goal
     and its done-when are here while they stay as they are: changed, each is a box of its own on the card (texts)."""
     had, patch = p.get('facts') or {}, p.get('patch') or {}
-    now = {k: v for k, v in (p.get('now') or had).items() if not patch.get({v: k for k, v in WORDS.items()}.get(k))}
+    now = p.get('now') or had
+    now = {k: v for k, v in {**now, **{k: '' for k in had if k not in now}}.items() if not patch.get({v: k for k, v in WORDS.items()}.get(k))}
     return [{'label': k, 'now': v or 'none', **({'was': had.get(k) or 'none'} if v != had.get(k) else {})} for k, v in now.items() if v or k != 'Done when']
 
 

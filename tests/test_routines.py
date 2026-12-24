@@ -473,6 +473,13 @@ class SkillOnTheCard(unittest.TestCase):
             self.assertEqual(self.cards(), []); self.assertIsNone(skills.read('user-review'))
             page.fields.return_value = {'top': True, 'href': 'https://portal.example/clock'}
             self.assertTrue(self.call('propose', req)['review'])
+            # ...the buttons its runs may press are on its card, and his press saves them with it (the owner, 2026-12-23)
+            rid = self.call('propose', {**req, 'routine': 'Clock in', 'presses': [{'site': 'https://portal.example/clock', 'button': 'Clock In'}]})['review']
+        from taskuary import flow, proposals, workflows
+        rv = self.s.get_review(int(str(rid).lstrip('rv')))
+        self.assertEqual(json.loads(rv['DraftText'])['clicks'], 'Clock In on portal.example')
+        with mock.patch('taskuary.docsync.sync_connections'): sid = proposals.execute(self.s, rv, 'owner')['source']
+        self.assertEqual(workflows.facts(self.s, self.s.get_source(sid))['Clicks without asking'], 'Clock In on portal.example')
         # ...and one that works no website asks for none
         self.assertTrue(self.call('propose', {'kind': 'routine', 'routine': 'Weekly note', 'cron': '0 9 * * 1', 'text': 'Write the note.'})['review'])
 

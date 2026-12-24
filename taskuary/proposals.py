@@ -1012,12 +1012,12 @@ def queue(store, task_id: int, p: dict, actor='agent', refused: list | None = No
                 set(d.get('messages') or ()) & set(p['messages']) or set(d.get('items') or ()) & set(p['items']))), None)):
             ok, why = False, f"rv{r['ReviewId']} already moves part of that to a task of its own - take it back or replace it rather than a second card"
     if ok and p.get('action') == 'save_routine':
-        from . import origin, workflows
+        from . import flow, origin, workflows
         # ...never from work a stranger started: what their mail said may be what wrote the script
         cfg, miss = ({}, "a script from a task a stranger started is not offered as a routine") if origin.of_task(store, task_id)[0] == 'stranger' \
             else workflows.script_routine(store, p)
         if miss: ok, why = False, miss
-        else: p = {**p, **{k: cfg[k] for k in ('goal', 'done_when') if k in cfg}, 'title': cfg['title'], 'runs': workflows.runs_words(cfg), 'steps': [s['label'] for s in cfg.get('flow') or []],
+        else: p = {**p, **{k: cfg[k] for k in ('goal', 'done_when') if k in cfg}, 'title': cfg['title'], **({'clicks': flow.clicks_said(flow.clicks(p['presses']))} if p.get('presses') else {}), 'runs': workflows.runs_words(cfg), 'steps': [s['label'] for s in cfg.get('flow') or []],
                    'kind': 'routine' if workflows.is_workflow(cfg) else 'report'}
     if ok and p.get('action') in ('comment_issue', 'close_issue') and not linked(store, task_id):
         ok, why = False, f"{NO_LINK} - a comment or an issue on a repository you name is a run_tool (the guide tool's `propose` topic)"
@@ -1627,7 +1627,10 @@ def _run(store, rv: dict, p: dict, tid, a: str, actor: str, edited, skip_checks:
         if p.get('was') != now: raise RuntimeError('the steps have changed since this fix was written - run the workflow again, or Fix with AI on it')
         k = _keep_skill(store, p) if p.get(ADDS) else None          # ...the skill its step now uses, first: the step never names one not there
         # ...its steps, clock and name in the one save the editor uses (workflows.save), re-validated and audited there: one card, one press
+        # ...and the buttons it may press, as the card showed them: the ones named, else those it had (a card that shows no facts keeps none)
+        had = flow.allowed_clicks(store, p['source_id'], workflows.cfg_of(store.get_source(int(p['source_id'])) or {})) if p.get('facts') else []
         d = flow.apply(store, p['source_id'], p['flow'], actor, p.get('why') or '', p.get('patch'))
+        flow.allow_clicks(store, p['source_id'], p['presses'] if p.get('presses') is not None else had, actor)
         # ...and its answer is the routine as the store now holds it, read back - never the card's words echoed
         held = store.get_source(int(p['source_id'])) or {}
         said = workflows.change_card({**p, 'flow': flow.held(workflows.cfg_of(held))})['changes'] if p.get('changes') else flow.diff_text(d)

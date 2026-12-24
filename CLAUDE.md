@@ -313,6 +313,11 @@ product: fix the code, never the test.
    A routine's write step waits too, unless he pressed "Always approve this step" on it: that
    routine's step, exactly as saved, then runs unpressed; any other target, executor or an agent's
    own call during the run is a card as usual. Taken back under Settings → Agent permissions.
+   The site buttons a routine names, each by its name and its site, are on the card that saves or changes it, and
+   his press there is his yes for them: a click on one in that routine's run is still its card, pressed for him, saying the
+   routine explicitly allows it - never a payment, never a button or a site it does not name, and never once its steps have
+   changed without his press (the owner, 2026-12-23: "it should still get a card but it should be auto approved like when
+   using runs without asking with note routine explicitly allows it").
    A write asked through `run_system` is the card `propose` raises, by its one road, so every rule
    here holds for it too (the owner, 2026-11-27: "yes do all 10").
 10. **Cards stay** (the owner, 2026-11-26: "Things on chat don't go away. No text after an approval

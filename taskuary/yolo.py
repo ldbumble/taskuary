@@ -76,6 +76,21 @@ def approved_before(store, rv: dict) -> bool:
     return ks <= presspolicy._yes(store, tid)
 
 
+def routine_allows(store, rv: dict) -> bool:
+    "Is card `rv` a click its routine lists (the owner, 2026-12-23) - read again now, so one he took back waits for him?"
+    from . import flow
+    if not rv or rv.get('Kind') != 'action' or rv.get('Status') != 'pending': return False
+    try: p = json.loads(rv.get('DraftText') or '{}')
+    except ValueError: return False
+    return p.get('action') == 'browser_act' and p.get('routine_allows') is True and not p.get('pays') \
+        and flow.may_click(store, rv.get('TaskId'), p.get('url'), (p.get('args') or [''])[0], p.get('control') or {})
+
+
+def given(store, rvs: list) -> str:
+    "The yes he already gave these cards, whatever the task's switch says: 'approved_before', 'routine' - or ''."
+    return next((by for by, ok in (('approved_before', approved_before), ('routine', routine_allows)) if rvs and all(ok(store, rv) for rv in rvs)), '')
+
+
 def _cards(store, w: dict) -> list:
     body = json.loads(w.get('Body') or '{}')
     return [store.get_review(int(r)) for r in body.get('rids') or [w['Key'][2:]] if str(r).isdigit()]
@@ -83,8 +98,8 @@ def _cards(store, w: dict) -> list:
 
 def _repeat(store, tid) -> bool:
     from . import cardrow
-    try: return bool((w := cardrow.waiting(store, tid)) and (rvs := _cards(store, w)) and all(approved_before(store, rv) for rv in rvs))
-    except Exception as e: logger.warning(f'yolo: task {tid} - whether he approved it before was not read - {e}'); return False
+    try: return bool((w := cardrow.waiting(store, tid)) and given(store, _cards(store, w)))
+    except Exception as e: logger.warning(f'yolo: task {tid} - whether he already gave it his yes was not read - {e}'); return False
 
 
 def check(store, tid: int, rvs: list) -> dict:
@@ -125,7 +140,7 @@ def stamp(store, rids: list, said: dict) -> None:
 
 
 def soon(store, tid) -> None:
-    "Press the card that waits on task `tid`, off this thread - the write that raised it finishes first. Nothing when the task asks as usual, save `approved_before`."
+    "Press the card that waits on task `tid`, off this thread - the write that raised it finishes first. Nothing when the task asks as usual, save a yes already `given`."
     if not on(store, tid) and not _repeat(store, tid): return
     with _LOCK:
         if int(tid) in _BUSY: return _AGAIN.add(int(tid))     # ...raised while one is being pressed: looked at again once that press is done
@@ -144,15 +159,15 @@ def _press(store, tid: int) -> None:
         time.sleep(0.2)
         for _ in range(50):                            # ...each card pressed brings the next one kept behind it to his screen
             if not (w := cardrow.waiting(store, tid)) or not (rvs := _cards(store, w)): return
-            before = all(approved_before(store, rv) for rv in rvs)
+            before = given(store, rvs)
             if not before and not (on(store, tid) and all(goes(store, rv) for rv in rvs)): return
             if any(rv.get('Auto') for rv in rvs): return                  # ...looked at already, and held: his
             rids = [int(rv['ReviewId']) for rv in rvs]
-            said = {'by': 'approved_before', 'yes': True, 'why': ''} if before else check(store, tid, rvs)
+            said = {'by': before, 'yes': True, 'why': ''} if before else check(store, tid, rvs)
             # He may have switched it off or answered the card while the model was thinking.
             if not (before or on(store, tid)) or (cardrow.waiting(store, tid) or {}).get('Id') != w['Id']: return
             stamp(store, rids, said)
-            store.audit('task', tid, 'pressed_again' if before else 'yolo_pressed' if said['yes'] else 'yolo_held', 'taskuary', 'system', {'reviews': rids, **said})
+            store.audit('task', tid, {'approved_before': 'pressed_again', 'routine': 'routine_pressed'}[before] if before else 'yolo_pressed' if said['yes'] else 'yolo_held', 'taskuary', 'system', {'reviews': rids, **said})
             if not said['yes']: return
             rvs = [store.get_review(r) for r in rids]
             with chatlog.filing(store, tid):

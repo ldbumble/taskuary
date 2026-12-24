@@ -1227,7 +1227,10 @@ def _check(store, tid: int, sid: str, cmd: str, brain=None, cwd: str = '') -> di
         # ...A CLICK THE AGENT SET UP FOR HIS PRESS (the `browser` tool's click with `wait`; walk 29: "let me review before you submit" had no road
         # but to leave the form on the page) is that click's card, by what the control is - never judged, never run before his press
         requested = a['verb'] == 'click' and (str(sid), control(a, pg).get('ref')) in WAITS
-        if requested: v = {'hold': True, 'what': target(a, pg) or _cmd(a), 'why': WAITS_WHY}
+        # ...A BUTTON ITS ROUTINE ALLOWS (flow.may_click) is a card all the same, pressed for him (yolo) - judged first: a payment is his alone
+        from . import flow
+        allowed = flow.may_click(store, tid, pg['url'], a['verb'], control(a, pg))
+        if requested and not allowed: v = {'hold': True, 'what': target(a, pg) or _cmd(a), 'why': WAITS_WHY}
         else:
             if vs is None: vs = iter(judge(store, [x for x in todo[i:] if not x.get('read') and not typing(x) and not line_break(store, tid, x, pg)], pg, brain, said=said))
             v = next(vs)
@@ -1235,6 +1238,9 @@ def _check(store, tid: int, sid: str, cmd: str, brain=None, cwd: str = '') -> di
             if v['hold'] and KIND.get(v.get('kind')) not in pp.FLOOR and (rc_ := covered(store, tid, pg, i, sid, a))[0] is not None:
                 if not rc_[1]: marks(store, tid, sid, pg); continue
                 v = {**v, 'why': f"{rc_[1]}, so his press on the card is no yes for it"}
+        if allowed := allowed and not (v.get('pays') or v.get('kind') == 'money' or pg.get('pay')):
+            v = {'hold': True, 'what': target(a, pg) or _cmd(a), 'why': 'the routine explicitly allows it'}
+        elif requested: v = {**v, 'hold': True}
         if not v['hold']: continue
         if (no := _unpressable(store, tid, a, pg))[0]: return _deny(wall(*no))
         args = _own_args(a['args'])
@@ -1258,7 +1264,7 @@ def _check(store, tid: int, sid: str, cmd: str, brain=None, cwd: str = '') -> di
         if not requested:
             step['permission'] = permissions.control('browser', pg['url'], a['verb'], c, v)
         # A request for review always needs a new press, even on a previously approved form.
-        how, told = pp.answer(store, tid, [step], cwd, big=requested)
+        how, told = pp.answer(store, tid, [step], cwd, big=requested or allowed)
         if how == 'approved':
             if told: store.add_comment_once(tid, 'taskuary', 'agent', told)
             continue
@@ -1269,7 +1275,7 @@ def _check(store, tid: int, sid: str, cmd: str, brain=None, cwd: str = '') -> di
                                          # ...WITH THE TAB IT WAS HELD ON (held_tab): his press runs there, and only while that tab is on this page
                                          'url': (tab_ := _held_at(sid))[1] or pg['url'], **({'tab': tab_[0]} if tab_[0] else {}),
                                          'site': site, 'name': signin.named(pg.get('name') or site, sid), 'what': v['what'], 'why': v['why'], **({'cwd': cwd} if cwd else {}),
-                                         'keys': [step['key']], **({'pays': v['pays']} if v.get('pays') else {}),
+                                         'keys': [step['key']], **({'routine_allows': True} if allowed else {}), **({'pays': v['pays']} if v.get('pays') else {}),
                                          'fields': pg.get('fields') or [],
                                          **({'control': {'name': c['name'], 'role': c['role']}} if c.get('role') else {})}, 'agent')
             store.audit('task', tid, 'browser_act_held', 'taskuary', 'system', {'verb': a['verb'], 'site': site, 'why': v['why']})

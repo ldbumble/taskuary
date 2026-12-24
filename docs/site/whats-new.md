@@ -2,6 +2,14 @@
 
 What each release changed, newest first. Ask the Assistant "what changed in the last update?" and it reads this page.
 
+## 0.5.0.81 - 2026-12-24
+
+- Azure DevOps, Linear and ClickUp polls read the whole window, not only its first page
+- Keep tracker watermarks behind incomplete polls
+- The rail's filter filters the rail again
+- A push from Git Bash on Windows waits for his press, and an approved upload keeps its file whole
+- A coding agent's git and gh go with the owner's sign-in again
+
 ## 0.5.0.80 - 2026-12-24
 
 - A run of a routine whose buttons he approved starts on Run without asking

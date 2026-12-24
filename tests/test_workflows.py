@@ -319,6 +319,46 @@ class StepsRunTests(unittest.TestCase):
         self.assertTrue(turns[0]['steps'][-1]['text'].startswith('Ran 2 steps in'))
 
 
+class DidItsJobTests(unittest.TestCase):
+    """His live routine, 2026-12-24: the 9:00 run did nothing, was recorded as fine, and nobody was told - "any real issues then alert user"."""
+    def setUp(self):
+        self.s = store()
+        self.sid = self.s.save_source({'Channel': 'report', 'Address': 'Clock in', 'Owner': 'o', 'Active': 1, 'ConfigJson': json.dumps(
+            {'type': 'agent', 'access': 'write', 'title': 'Clock in', 'goal': 'Clock in on the portal at 9:00', 'prompt': 'Clock in.', 'browser': True})}, 'o')
+        self.tid = self.s.create_task({'Title': 'Clock in', 'Kind': 'general', 'Status': 'open', 'Source': 'workflow', 'SourceRef': f'workflow:{self.sid}'}, 'o')
+        self.s.add_report_run(self.sid, {'at': '2026-12-24 09:00:00', 'type': 'agent', 'title': 'Clock in', 'subject': 'Clock in handed over'})
+
+    def ends(self, done, why='', llm=object()):
+        from types import SimpleNamespace
+        from taskuary import turnend
+        with mock.patch.object(workflows, '_spawn', lambda f: f()), mock.patch('taskuary.llm.build_llm', return_value=llm), \
+             mock.patch('taskuary.llm.ask_json', return_value=SimpleNamespace(data={'done': done, 'why': why})) as asked:
+            turnend.file(self.s, self.tid, 'sess', 'api', 'I skipped the clock-in: the site asked for a sign-in.', answer=True)
+        return asked
+
+    def rung(self):
+        from taskuary import problems
+        return [p for p in problems.collect(self.s) if p['key'] == f'report:{self.sid}']
+
+    def test_a_run_that_did_not_do_its_job_rings_the_bell_with_why_and_one_that_then_does_it_clears_it(self):
+        self.assertEqual(self.rung(), [])
+        asked = self.ends(False, 'It did not clock in: the site asked for a sign-in.')
+        self.assertIn('Clock in on the portal', asked.call_args.args[2]); self.assertIn('I skipped the clock-in', asked.call_args.args[2])
+        rung = self.rung(); self.assertEqual([p['title'] for p in rung], ['Routine did not do its job: Clock in']); self.assertIn('did not clock in', rung[0]['detail'])
+        self.assertTrue(self.s.report_runs(self.sid, 1)[0]['failed'])
+        self.ends(True); self.assertEqual(self.rung(), []); self.assertFalse(self.s.report_runs(self.sid, 1)[0]['failed'])
+
+    def test_with_no_ai_to_read_it_or_on_any_other_task_nothing_is_said(self):
+        self.ends(False, llm=None); self.assertEqual(self.rung(), [])
+        self.tid = self.s.create_task({'Title': 'Not a routine', 'Kind': 'general', 'Status': 'open'}, 'o')
+        self.assertFalse(self.ends(False).called)
+
+    def test_a_website_routine_is_told_its_goal_and_no_rule_of_when_to_stop(self):
+        said = workflows.brief(workflows.definition(self.s, self.s.get_source(self.sid)), 'schedule', 'now')
+        self.assertIn('GOAL: Clock in on the portal at 9:00', said)
+        for w in ('sign-in', 'stop', 'password', 'BROWSER'): self.assertNotIn(w, said)
+
+
 class ProcedureTests(unittest.TestCase):
     def test_a_pto_style_request_selects_its_procedure_without_forced_coding_or_a_second_start(self):
         s = store(); home = tempfile.mkdtemp()

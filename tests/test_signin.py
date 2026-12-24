@@ -1932,9 +1932,9 @@ class SeveralAccounts(unittest.TestCase):
         from taskuary import agenttools
         self.assertIn('account', agenttools.TOOLS['hand_over'][2]['properties'])
 
-    def test_the_browser_s_answer_says_a_login_is_saved_for_the_sign_in_it_is_on_and_only_there(self):
+    def test_the_browser_s_answer_names_the_way_through_every_sign_in_and_says_where_a_login_is_kept(self):
         """His live routine, 2026-12-24: the 9:00 run opened the site, met its sign-in, was told nothing of the login saved for that very page and
-        skipped the job as the owner's to sign in for."""
+        skipped the job as the owner's to sign in for. A site with two accounts, another address or none kept is no dead end either."""
         from taskuary import agenttools, webtools
         signin.save(self.s, 'clock.example', USER, PW, origin='https://online.clock.example')
         page = lambda href, **f: {'top': True, 'user': True, 'named': True, 'usernameFirst': True, 'href': href, **f}
@@ -1942,11 +1942,11 @@ class SeveralAccounts(unittest.TestCase):
             with mock.patch.object(webtools, 'browse', return_value='Done: PAGE'), mock.patch.object(signin, 'fields_of', return_value=f), \
                  mock.patch.object(agenttools, '_browser_sid', return_value=self.sid): return agenttools.call(self.s, self.tid, 'browser', {'act': 'read'}, {})
         said = answer(page('https://online.clock.example/signin?app=1'))
-        self.assertIn('saved_login', said); self.assertIn('hand_over', said); self.assertNotIn(USER, said); self.assertNotIn(PW, said)
-        for f in (page('https://other.clock.example/signin'), page('https://clock.example.evil.test/signin'), page('https://online.clock.example/home', user=False, usernameFirst=False), None):
-            self.assertNotIn('saved_login', answer(f), f)
-        with mock.patch.dict(signin._TRIED, {(self.tid, 'clock.example'): signin._now()}):
-            self.assertNotIn('saved_login', answer(page('https://online.clock.example/signin')), 'one just tried is not offered again')
+        self.assertIn('keeps the login for https://online.clock.example', said); self.assertIn('hand_over', said); self.assertNotIn(USER, said); self.assertNotIn(PW, said)
+        for href in ('https://other.clock.example/signin', 'https://clock.example.evil.test/signin', 'https://bank.example/signin', 'https://nothing-kept.example/login'):
+            said = answer(page(href)); self.assertIn('hand_over', said, href); self.assertNotIn('keeps the login', said, href)
+        self.assertIn('hand_over', answer(page('https://online.clock.example/code', user=False, usernameFirst=False, otp=True)), 'a code page')
+        for f in (page('https://online.clock.example/home', user=False, usernameFirst=False), None): self.assertNotIn('sign_in:', answer(f), f)
 
     def test_the_one_account_of_a_site_goes_in_by_itself_as_before(self):
         signin.save(self.s, 'https://app.portal.example', 'alexd', PW)

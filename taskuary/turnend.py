@@ -32,6 +32,10 @@ def file(store, tid: int, sid: str, road: str, reply: str, trace=None, *,
     if rid is not None: kept(store, tid, rid, trace or [], t0 or time.time())
     ran_on(store, tid, sid, wire or road)
     verdicts.after_turn(store, tid)              # ...his presses queued behind the turn run now (verdicts._queue)
+    # ...a routine's run says in its own record whether its job was done (workflows.settle_run) - off this thread, and no part of this turn
+    if not (handed or cards) and (store.get_task(tid) or {}).get('Source') == 'workflow':
+        from . import workflows
+        workflows._spawn(lambda: workflows.settle_run(store, tid, reply))
     return {'end': 'needs_him' if handed or cards else 'done', 'filed': rid, 'cards': cards, 'reply': reply}
 
 

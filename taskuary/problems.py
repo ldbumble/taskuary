@@ -398,7 +398,7 @@ def collect(store, all_of_them: bool = False) -> list:
         if not last: continue
         name, gone = last.get('title') or src.get('Address'), [] if last.get('failed') else failed_sources(last.get('subject'))
         if not (last.get('failed') or gone): continue
-        out.append({'key': f"report:{src['SourceId']}", 'title': f"Report failed: {name}" if last.get('failed') else f"{name} ran without {', '.join(gone)}",
+        out.append({'key': f"report:{src['SourceId']}", 'title': (f"Routine did not do its job: {name}" if last.get('type') == 'agent' else f"Report failed: {name}") if last.get('failed') else f"{name} ran without {', '.join(gone)}",
                     'detail': str(last.get('error') or last.get('subject') or '')[:400], 'since': last.get('at') or '', 'where': 'Reports',
                     'back': f"{name} ran cleanly again",
                     'connector': None, 'report': src['SourceId'], 'fix': 'Open the report', 'now': True})

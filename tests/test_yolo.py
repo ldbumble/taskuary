@@ -72,6 +72,21 @@ class RoutineClicks(unittest.TestCase):
             return yolo.on(self.s, self.wf._run(self.s, self.s.get_source(sid), 'o', 'schedule', None, k.get('mail'))['task_id'])
         self.assertEqual((on(), on(buttons=False), on(mail={'subject': 'x', 'from': 'ray@northwind.example', 'body': 'x'})), (True, False, False))
 
+    def test_buttons_approved_after_its_first_run_count_on_the_next_one_and_his_own_off_stands(self):
+        "His live routine, 2026-12-24: its one task was made before the buttons were approved, so every later run would have asked first."
+        sid = self.s.save_source({'Channel': 'report', 'Address': 'Clock', 'Owner': 'o', 'Active': 1, 'ConfigJson': json.dumps(
+            {'type': 'agent', 'access': 'write', 'browser': True, 'title': 'Clock', 'prompt': 'Punch.'})}, 'o')
+        def run(mail=None):
+            with mock.patch.object(self.wf, 'running', return_value=None):
+                tid = self.wf._run(self.s, self.s.get_source(sid), 'o', 'schedule', None, mail)['task_id']
+            self.wf._STARTING.discard(tid); return tid, yolo.on(self.s, tid)
+        first, on = run(); self.assertFalse(on)
+        self.flow.allow_clicks(self.s, sid, self.flow.clicks([{'site': self.URL, 'button': 'Clock In'}]), 'owner')
+        self.assertEqual(run(), (first, True))
+        self.assertEqual(run({'subject': 'x', 'from': 'ray@northwind.example', 'body': 'x'}), (first, False)); self.assertEqual(run(), (first, True))
+        yolo.turn(self.s, first, False, 'owner'); self.assertEqual(run(), (first, False), 'he switched it off')
+        yolo.turn(self.s, first, True, 'owner'); self.assertEqual(run(), (first, True))
+
     def test_steps_changed_without_his_press_or_a_yes_taken_back_ask_again(self):
         ok = lambda: self.flow.may_click(self.s, self.tid, self.URL, 'click', {'role': 'button', 'name': 'Clock In'})
         self.assertTrue(ok())

@@ -537,16 +537,18 @@ def shows_signin(sid: str, conn=None):
 
 
 def ready(store, tid, sid: str) -> str:
-    """The saved login that goes in on the sign-in the browser is on, at exactly its address, as one state field of the browser tool's answer - ''
-    where there is none, it was just tried, or its service is read another way. Never a user name or a password. (His live routine, 2026-12-24:
-    the login of the page in front was saved, no answer said so, and its agent left the page as the owner's to sign in on.)"""
+    """The way through the sign-in the browser is on, as one state field of the browser tool's answer - '' on any other page, where the step is with
+    the owner already, or where its service is read another way. Whether a login is kept for exactly this address is said, never a user name or a
+    password. (His live routine, 2026-12-24: no answer said so, and its agent left the page and the job as the owner's.)"""
+    from .browserview import handing
     try:
-        if not sid or not everywhere(store) or not (f := fields_of(sid)) or not login_step(f): return ''
-        site, origin = site_of(f.get('href')), origin_of(f.get('href'))
+        if not sid or not (f := fields_of(sid)) or not login_step(f) or not (site := site_of(f.get('href'))) or handing(store, tid): return ''
         from .browsergate import card_first, connected_tools
-        if not site or not usable(store, site, origin) or _now() - _TRIED.get((tid, site), 0) < AGAIN or card_first(store, tid, f['href']) or connected_tools(store, tid, f['href']): return ''
-        return f'saved_login: Taskuary keeps the login for {origin} and types it itself, with nothing for the owner to do. Next: hand_over with `site` "{site}" signs in'
-    except Exception as e: logger.debug(f'signin: whether a login is saved for the page of {sid} was not read - {e}'); return ''
+        if card_first(store, tid, f['href']) or connected_tools(store, tid, f['href']): return ''
+        origin = origin_of(f['href'])
+        return ('sign_in: this page asks for a sign-in' + (f', and Taskuary keeps the login for {origin}' if usable(store, site, origin) else '')
+                + f'. Next, where the work needs it: hand_over with `site` "{site}" - Taskuary types what it keeps, else it is one card for the owner')
+    except Exception as e: logger.debug(f'signin: the sign-in the page of {sid} asks was not read - {e}'); return ''
 
 
 def set_aside(store, tid: int, sid: str) -> bool:

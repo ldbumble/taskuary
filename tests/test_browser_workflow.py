@@ -60,13 +60,13 @@ class BrowserJobRepeatsTests(unittest.TestCase):
         self.assertEqual((d['browser'], d['runs_on']), (True, 'general'))
         self.assertFalse(workflows.is_workflow({'type': 'agent', 'prompt': 'read a database'}))     # an ordinary report is still a report
 
-    def test_its_run_asks_for_a_browser_and_is_told_the_sign_in_is_restored(self):
+    def test_its_run_asks_for_a_browser_and_is_told_no_rule_of_when_to_stop(self):
         s = store(); sid = browser_job(s)
         out, session, cli = run_it(s, sid)
         t = s.get_task(out['task_id'])
         self.assertTrue(browserview.wanted(t), f"the run task must ask for a browser - Tags={t['Tags']!r}")
         text = session.send_prompt.call_args[0][0]
-        self.assertIn('BROWSER:', text)
+        self.assertNotIn('BROWSER:', text)                   # ...worked as any task's agent works one (2026-12-24: told to stop at a sign-in, it did)
         cli.assert_not_called()                               # never the read-only report CLI, which has no shell
 
     def test_a_job_that_never_used_a_browser_asks_for_none(self):

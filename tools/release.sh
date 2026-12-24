@@ -235,7 +235,7 @@ SHA=$(git rev-parse HEAD); echo "pushed $SHA"
 [ -d "$MAIN/.git" ] || [ -f "$MAIN/.git" ] && (cd "$MAIN" && [ -z "$(git status --porcelain)" ] && git fetch -q origin && git merge --ff-only -q origin/master && echo "main checkout -> $(git rev-parse --short HEAD)") || true
 
 say "wait for ci.yml on $SHA"
-RUN=""; for i in $(seq 1 40); do RUN=$(gh run list --workflow ci.yml --commit "$SHA" --json databaseId -q '.[0].databaseId'); [ -n "$RUN" ] && break; sleep 15; done
+RUN=""; for i in $(seq 1 40); do RUN=$(gh run list --workflow ci.yml --event push --commit "$SHA" --json databaseId -q '.[0].databaseId'); [ -n "$RUN" ] && break; sleep 15; done
 [ -n "$RUN" ] || die "no ci.yml run appeared for $SHA"
 # ...no automatic rerun of whole jobs (a test part is ~10 min): a red run stops here, and the targeted road reruns only what failed
 "$ROOT/tools/ci-failures.sh" --wait "$RUN" >/dev/null || stop_red "$RUN"

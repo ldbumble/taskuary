@@ -28,7 +28,8 @@ jobs:
           for i in $(seq 1 140); do
             ok=$(gh run list -R "$REPO" --workflow ci-targeted.yml --commit "$SHA" --json conclusion -q '[.[] | select(.conclusion=="success")] | length')
             [ "${ok:-0}" -gt 0 ] && { echo "ci-targeted passed on $SHA"; exit 0; }
-            row=$(gh run list -R "$REPO" --workflow ci.yml --commit "$SHA" --json status,conclusion -q '.[0] | "\(.status) \(.conclusion)"')
+            # ...the push's own run: a nightly started on the same commit is newer, and sat queued over a run that had passed (2026-12-24)
+            row=$(gh run list -R "$REPO" --workflow ci.yml --event push --commit "$SHA" --json status,conclusion -q '.[0] | "\(.status) \(.conclusion)"')
             echo "ci on $SHA: ${row:-not started}"
             case "$row" in
               "completed success") exit 0 ;;

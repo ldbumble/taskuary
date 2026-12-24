@@ -667,7 +667,10 @@ def auto(r: dict) -> str:
     except ValueError: return ''
     if not isinstance(a, dict): return ''
     why = str(a.get('why') or '').strip().rstrip('.')
-    if a.get('by') == 'approved_before': return 'Your earlier yes to this same command on this task'
+    if a.get('by') == 'approved_before':
+        from . import proposals
+        if proposals._action(r) == 'shell_act': return 'Your earlier yes to this same command on this task'
+        return 'You already approved this action on this task'
     if a.get('by') == 'like_before':
         return f"You approved this kind of thing in this chat: {why}" if a.get('yes') else f"Not covered by what you approved in this chat: {why}"
     if a.get('by') == 'routine': return 'Approved automatically: the routine explicitly allows it'

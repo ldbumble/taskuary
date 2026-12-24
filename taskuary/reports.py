@@ -1499,7 +1499,7 @@ STORE_BACKED = ('onedrive_save', 'taskuary', 'taskuary_data', 'dashboard', 'dige
                 'google_drive_read', 'onedrive_read', 'office365_files_read')
 
 
-def gate(store, cfg: dict) -> None:
+def gate(store, cfg: dict, *, routine_step=False) -> None:
     """Refuse to run a source whose connection is switched off, or whose scope does not allow this
     action - on a schedule exactly as in a preview (the owner, 2026-09-27: a switched-off card kept
     writing on its schedule). The error is the run's failure, in words that say what to do."""
@@ -1507,7 +1507,10 @@ def gate(store, cfg: dict) -> None:
     # A REPORT READS (2026-10-25): a comment or a move on a tracker reaches people, and a schedule is nobody's press
     from .trackers import TYPES
     if t in TYPES: raise RuntimeError(f'{t} writes to a tracker - it runs only as a proposal you approve on a task, never as a report source')
-    if t in map(apiwrites.rtype, apiwrites.types()): raise RuntimeError(f'{t} writes to {card_of(t)} - it runs only on your press on a task, never as a report source')
+    if t in map(apiwrites.rtype, apiwrites.types()):
+        if not routine_step: raise RuntimeError(f'{t} writes to {card_of(t)} - it runs only on your press on a task, never as a report source')
+        if not cfg.get('connector_id') or not _connector(store, card_of(t), cfg['connector_id']):
+            raise RuntimeError('Select the connection for this routine step before running it.')
     if t in STORE_BACKED or not (c := _connector(store, card_of(t), cfg.get('connector_id'))): return
     if not c.get('Active'): raise RuntimeError(f'the {card_of(t)} connection is off - turn it on under Connections')
     from . import scopes
@@ -1521,7 +1524,7 @@ def resolve_cfg(store, cfg: dict) -> dict:
     if conn:
         saved = conn(store, cfg.get('connector_id')) if cfg.get('connector_id') else conn(store)
         # A HighLevel token belongs to one sub-account. Select another card to change locations.
-        if cfg.get('type') == 'gohighlevel_read' and saved.get('api_key'):
+        if cfg.get('type') in ('gohighlevel_read', 'gohighlevel_write') and saved.get('api_key'):
             cfg = {k: v for k, v in cfg.items() if k not in ('location_id', 'api_key')}
         return {**saved, **{k: v for k, v in cfg.items() if v not in (None, '')}}
     return cfg

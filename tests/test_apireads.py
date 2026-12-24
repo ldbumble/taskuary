@@ -226,6 +226,8 @@ class TheNewerShapes(unittest.TestCase):
             headers = get.call_args.kwargs['headers']
             self.assertEqual((headers['Authorization'], headers['Version']), ('Bearer key-1', 'v3'))
             self.assertNotIn('locationId', get.call_args.kwargs['params'])
+            run({**cfg, 'path': '/workflows'})
+            self.assertEqual(get.call_args.kwargs['params'], {'locationId': 'loc1'})
             run({**cfg, 'path': '/opportunities/search?status=open'})
             self.assertEqual(get.call_args.kwargs['params'], {'locationId': 'loc1'})
         with mock.patch.object(apireads.requests, 'post', return_value=resp({'contacts': []})) as post:
@@ -241,6 +243,8 @@ class TheNewerShapes(unittest.TestCase):
         cfg = reports.resolve_cfg(store, {'type': 'gohighlevel_read', 'connector_id': cid,
                                           'location_id': 'other', 'api_key': 'other', 'path': '/opportunities/search'})
         self.assertEqual((cfg['location_id'], cfg['api_key'], cfg['path']), ('loc1', 'key-1', '/opportunities/search'))
+        write = reports.resolve_cfg(store, {'type': 'gohighlevel_write', 'connector_id': cid, 'location_id': 'other', 'api_key': 'other'})
+        self.assertEqual((write['location_id'], write['api_key']), ('loc1', 'key-1'))
 
     def test_gohighlevel_rejects_writes_and_wrong_locations_before_sending(self):
         run = apireads.runner('gohighlevel')

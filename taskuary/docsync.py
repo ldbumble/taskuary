@@ -270,6 +270,9 @@ def tool_fields(t: str) -> tuple:
         # ...and a docstring's `{...}` / `[...]` is an object / a list of them, never text: a manual that read "args: text" got a string sent
         if sample in ('{...}', '[...]'): sample = {} if sample[0] == '{' else []
         rows.append((m[1], sample))
+    from . import apireads
+    if t.endswith('_read') and apireads.table().get(t[:-5], {}).get('post') and 'body' not in dict(rows):
+        rows.append(('body', {}))
     hidden = (CONNECTION_KEYS - ASKED.get(t, set())) | PLACED.get(t, set()) | {'type'}
     kind = lambda k, s: _KINDS.get(type(s), 'text') if s is not None else 'number' if k in _COUNTS else 'text'
     fields = [(k, kind(k, s), s) for k, s in dict(rows).items() if k not in hidden and not k.startswith('_')]
@@ -289,6 +292,7 @@ def _words(c: dict, kinds) -> set:
     from .connectorcatalog import by_type
     cat = by_type(c['Type']) or {}
     said = ' '.join(str(x) for x in (c['Type'], c.get('Name'), cat.get('title'), cat.get('group'), *(cat.get('match') or ()), *kinds) if x)
+    if kinds: said += ' ' + ' '.join(cat.get('capabilities', ()))
     return set(re.findall(r'\w+', said.lower()))
 def systems_named(store, q: str, tid=None, cards=None) -> list:
     """[(card, its tool types)] of his connected systems that `q` names: by its type, its name, its catalog title or words, or one of its tool
@@ -324,7 +328,7 @@ def systems_of(store, tid, cards=None) -> list:
     # ...a name of three letters or more, whole: a one- or two-letter one is in any sentence
     def names(c):
         cat = by_type(c['Type']) or {}
-        return {n for x in (c.get('Name'), cat.get('title'), *cat.get('aliases', ()))
+        return {n for x in (c.get('Name'), cat.get('title'), *cat.get('aliases', ()), *cat.get('capabilities', ()))
                 if len(n := str(x or '').split(' (')[0].strip().lower()) > 2}
     return [(c, k) for c, k in (tool_cards(store, tid) if cards is None else cards)
             if c['Type'] in read or any(re.search(rf'(?<!\w){re.escape(n)}(?!\w)', said) for n in names(c))]

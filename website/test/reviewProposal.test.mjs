@@ -384,3 +384,11 @@ test("a sign-in card carries its saved login for another address, and only a sig
   assert.deepEqual(card({ request: "signin:bank.example~2", logins: [m] }).logins, [m]);
   assert.deepEqual(card({ request: "signin:bank.example" }).logins, []);
 });
+
+test("routine approval shows automatic email recipients", () => {
+  for (const script of ["", "print(1)"]) {
+    const p = { action: "save_routine", title: "Daily export", script, prompt: "Export", auto_email_to: "a@example.com, b@example.com" };
+    const card = proposalPresentation({ Kind: "action", DraftText: JSON.stringify(p) });
+    assert.deepEqual(card.rows[0], { label: "Automatic email recipients", now: p.auto_email_to });
+  }
+});

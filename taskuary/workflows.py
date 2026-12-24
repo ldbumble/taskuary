@@ -345,6 +345,10 @@ def script_routine(store, p: dict) -> tuple:
     try: flow.clicks(p.get('presses') or [])
     except ValueError as e: return {}, str(e)
     outcome = {'goal': str(p.get('goal') or '').strip() or ' '.join(str(p.get('why') or '').split())[:300]}
+    if 'auto_email_to' in p:
+        try: validate_recipients(p['auto_email_to'])
+        except ValueError as e: return {}, str(e)
+        outcome['auto_email_to'] = p['auto_email_to']
     if done := str(p.get('done_when') or '').strip(): outcome['done_when'] = done
     based = ' '.join(str(p.get('based_on') or '').split())[:300]
     # ...A SETUP FOR A GENERAL JOB IS ITS INSTRUCTIONS (the owner, 2026-11-20: a routine for posting, a report on a market): with no script, a
@@ -390,6 +394,33 @@ def _told(store, src) -> str:
     return brief(definition(store, src), '', '').split('\n', 1)[-1] if src and is_workflow(src) else ''
 
 
+def validate_recipients(addresses):
+    from .verdicts import ADDRESS
+    import re
+    if not isinstance(addresses, str) or any(not ADDRESS.fullmatch(x) for x in re.split(r'[,;\s]+', addresses) if x):
+        raise ValueError('Use plain email addresses separated by commas for automatic email recipients.')
+
+
+def automatic_recipients(store, cfg):
+    """Old routines allowed the owner's addresses and addresses saved in their configuration.
+    An explicit list, including an empty list, replaces that legacy permission."""
+    from . import senders
+    from .verdicts import ADDRESS
+    import re
+    if 'auto_email_to' not in cfg:
+        return senders.own_addresses(store) | {a.lower() for a in ADDRESS.findall(json.dumps(cfg, ensure_ascii=False))}
+    value = cfg['auto_email_to']
+    return {a.lower() for a in re.split(r'[,;\s]+', value) if ADDRESS.fullmatch(a)} if isinstance(value, str) else set()
+
+
+def kept_recipients(store, was, cfg) -> str:
+    "Who a routine saved as `cfg` mails by itself: its own list, else what `was` allowed - never an address its new text only mentions."
+    if 'auto_email_to' in cfg: return ', '.join(sorted(automatic_recipients(store, cfg)))
+    if not was: return ''
+    prior = cfg_of(was)
+    return ', '.join(sorted(automatic_recipients(store, prior) if 'auto_email_to' in prior else automatic_recipients(store, prior) & automatic_recipients(store, cfg)))
+
+
 def save(store, fields: dict, actor: str) -> int:
     """THE ONE SAVE OF A ROUTINE OR REPORT - the editor's (POST /api/sources), an agent's script kept as a routine, a run's change to its
     own routine and a run's own repair alike: a ConfigPatch laid over what is stored, then its clock, its dashboard and its steps checked
@@ -403,6 +434,10 @@ def save(store, fields: dict, actor: str) -> int:
         try: cfg = json.loads(fields['ConfigJson']) or {}
         except ValueError: cfg = {}
         cfg = cfg if isinstance(cfg, dict) else {}
+        if (cfg.get('type') == 'agent' or is_workflow(cfg)) and 'auto_email_to' not in cfg:
+            cfg['auto_email_to'] = kept_recipients(store, was, cfg)
+            fields['ConfigJson'] = json.dumps(cfg)
+        if 'auto_email_to' in cfg: validate_recipients(cfg['auto_email_to'])
         # a clock the scheduler cannot read is refused, never saved as "scheduled" (reports.schedule_error, B3)
         if why := schedule_error(cfg): raise ValueError(f'Not saved: {why}.')
         # ...and a dashboard's spec, the same check its composer ran: a component bound to no source never draws (dashboards.validate)
@@ -416,6 +451,12 @@ def save(store, fields: dict, actor: str) -> int:
             ok, why = flow.validate(store, cfg['flow'])
             if not ok: raise ValueError(f'The steps cannot be saved yet: {why}.')
     sid = store.save_source(fields, actor) if set(fields) - {'SourceId'} else fields['SourceId']
+    if actor == 'owner' and fields.get('ConfigJson') and is_workflow(cfg) and not ask_of(cfg):
+        # Saving a routine approves its fixed calls. A schedule edit must not restore a revoked grant.
+        prior = {flow.step_key(s) for s in flow.steps_of(cfg_of(was))} if was and not ask_of(cfg_of(was)) else set()
+        for row in flow.write_steps(store, sid, cfg):
+            if row['type'] != 'press' and not row['approved'] and row['key'] not in prior:
+                flow.grant(store, {'source_id': sid, **row}, actor, automatic=True)
     # A NEW WORKFLOW STARTS ON ITS NEXT SLOT, not on the next tick. A source never run is due at once (reports.is_due) - right
     # for a report you want to see, wrong for a job that opens tasks and drafts mail: a weekly Monday workflow saved on a
     # Wednesday ran seconds later, beside the editor's "Saved - runs Mon at 08:00", and again beside its own Save & run now -
@@ -490,6 +531,10 @@ def change_of(store, tid: int, p: dict) -> tuple:
         new = [{**x, 'prompt': str(p['prompt']).strip()} if i == agent[0] else x for i, x in enumerate(was)]
     try: presses = flow.clicks(p['presses']) if p.get('presses') is not None else None
     except ValueError as e: return {}, str(e)
+    if 'auto_email_to' in p:
+        try: validate_recipients(p['auto_email_to'])
+        except ValueError as e: return {}, str(e)
+        patch['auto_email_to'] = p['auto_email_to']
     if new is None and (patch or uses or presses is not None): new = was
     if uses and uses != had and isinstance(new, list):
         agent = [i for i, x in enumerate(new) if isinstance(x, dict) and x.get('kind') == 'agent']
@@ -509,6 +554,7 @@ def change_of(store, tid: int, p: dict) -> tuple:
     words = {k: patch[k] for k in ('goal', 'done_when') if patch.get(k) and patch[k] != cfg.get(k)}
     carried = {'adds_skill': p['adds_skill']} if uses and p.get('adds_skill') and skills.key(uses) == p['adds_skill'].get('slug') else {}
     saves = {**clock, **{k: patch[k] for k in ('title', 'browser', *words) if patch.get(k) not in (None, '')}} if rows or words else {}
+    if 'auto_email_to' in patch: saves['auto_email_to'] = patch['auto_email_to']
     # ...ONE OBJECT: what the card shows after the press is read (facts) off the very config its press saves (flow.change) - a replay's card
     # named a skill the press never stored
     now = facts(store, src, {**cfg, **flow.change(new), **saves}, flow.allowed_clicks(store, src['SourceId'], cfg) if presses is None else presses)
@@ -530,6 +576,7 @@ def facts(store, src, cfg: dict = None, presses: list = None) -> dict:
     if presses is None: presses = flow.allowed_clicks(store, src.get('SourceId'), cfg)
     d = definition(store, {**src, 'ConfigJson': json.dumps(cfg)})
     return {'Goal': str(cfg.get('goal') or '').strip(), 'Runs': runs_words(cfg), 'Browser': ON[d['browser']], 'Connections': ', '.join(d['connection_names']),
+            'Automatic email recipients': kept_recipients(store, src, cfg) or 'none',
             'Skill': d['skill'], **({CLICKS: said} if (said := flow.clicks_said(presses)) else {}), 'Done when': d['done_when']}
 
 
@@ -881,16 +928,17 @@ def _run(store, src, actor, trigger, context, mail) -> dict:
     tags = ','.join(x for x in (browserview.WANTS if kind == 'general' and defn.get('browser') else '', f'{TRIGGER_TAG}{trigger}') if x)
     # ...A ROUTINE'S RUNS REPLACE EACH OTHER (the owner, 2026-11-29: "we should not have duplicates ... by default routines should overwrite each
     # other"): with `replace_runs` on - its default - a run is the next turn of the routine's one task (home), titled by the routine alone
-    # ...with the buttons he approved for it, it runs without asking (locked 9), whether he approved them before its first run or after it
+    # Scheduled and manual runs inherit the routine approval, including linked skill work.
     from . import yolo
-    asks_no = not mail and bool(flow.allowed_clicks(store, defn['source_id'], cfg_of(src)))
+    from_mail = trigger == 'mail' or bool(mail)
+    asks_no = not from_mail and not ask_of(cfg_of(src))
     if (home := home_of(store, defn['source_id']) if replaces(cfg_of(src)) else None):
         tid = home['TaskId']
         land(store, home, trigger); anew(store, tid)
         # ...but his own off stands, and a run a mail started always asks first
         his = (store._one("SELECT Action FROM audit WHERE EntityType='task' AND EntityId=? AND Action IN ('yolo_on','yolo_off') AND Actor<>'workflow' "
                           "ORDER BY Id DESC LIMIT 1", (tid,)) or {}).get('Action')
-        if yolo.on(store, tid) != (want := not mail and (his == 'yolo_on' or asks_no and his != 'yolo_off')): yolo.turn(store, tid, want, 'workflow')
+        if yolo.on(store, tid) != (want := not from_mail and (his == 'yolo_on' or asks_no and his != 'yolo_off')): yolo.turn(store, tid, want, 'workflow')
         store.update_task(tid, {'Title': defn['title'], 'Summary': text, 'Kind': kind, 'Tags': tags}, 'workflow')
         # ...the run's own input in the chat, drawn as the first run's opener draws it (chatlog.opener, conversation.started_by)
         from .conversation import started_by

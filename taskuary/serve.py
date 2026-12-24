@@ -255,10 +255,14 @@ _COUNT = re.compile(r'(?:([A-Za-z][\w-]{0,30})\s+)?\b(\d{1,7})\s*(?:/|\bof\b)\s*
 _PCT = re.compile(r'(?<![\d.])(\d{1,3}(?:\.\d+)?)\s?%')
 def progress(tail: str) -> dict | None:
     "{'done', 'of', 'pct', 'text'} read off the newest counter or percent in `tail`'s last lines - None where it shows none."
+    def percent(value):
+        # The card treats 100 as an explicit report of completion.
+        return 100 if value == 100 else min(99, round(value))
+
     for ln in reversed(str(tail or '').splitlines()[-40:]):
-        got = [(x.start(), {'done': int(x[2]), 'of': int(x[3]), 'pct': round(100 * int(x[2]) / int(x[3])), 'text': ' '.join(filter(None, (x[1], f'{x[2]}/{x[3]}')))})
+        got = [(x.start(), {'done': int(x[2]), 'of': int(x[3]), 'pct': percent(100 * int(x[2]) / int(x[3])), 'text': ' '.join(filter(None, (x[1], f'{x[2]}/{x[3]}')))})
                for x in _COUNT.finditer(ln) if 0 < int(x[3]) and int(x[2]) <= int(x[3])]
-        got += [(x.start(), {'done': None, 'of': None, 'pct': min(100, round(float(x[1]))), 'text': f'{x[1]}%'}) for x in _PCT.finditer(ln) if float(x[1]) <= 100]
+        got += [(x.start(), {'done': None, 'of': None, 'pct': percent(float(x[1])), 'text': f'{x[1]}%'}) for x in _PCT.finditer(ln) if float(x[1]) <= 100]
         if got: return max(got, key=lambda g: g[0])[1]
     return None
 

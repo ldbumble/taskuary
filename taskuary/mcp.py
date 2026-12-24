@@ -145,7 +145,10 @@ def run_report(cfg):
     its server marks it read-only, and what it does (a read: nothing is called)."""
     if not str(cfg.get('tool') or '').strip():
         ts = list_tools(cfg)
-        return f"{len(ts)} tool{'' if len(ts) == 1 else 's'}", '\n'.join(f"{t['name']} ({'reads' if t['read_only'] else 'not marked read-only'}): {t['description']}" for t in ts)
+        lines = [f"{t['name']} ({'reads' if t['read_only'] else 'not marked read-only'}): {t['description']}" for t in ts]
+        # Keep the names first so a long vendor schema cannot hide the rest of the inventory.
+        lines.extend(f"{t['name']} tool_args: {json.dumps(t['schema'], ensure_ascii=False)}" for t in ts if t.get('schema'))
+        return f"{len(ts)} tool{'' if len(ts) == 1 else 's'}", '\n'.join(lines)
     c = _session(cfg)
     try:
         args = cfg.get('tool_args') or {}

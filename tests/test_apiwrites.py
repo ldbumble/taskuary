@@ -23,6 +23,10 @@ def agent(tid): return {'X-Taskuary-Token': SRV['agent_token'], guard.TASK_HDR: 
 # type: card fields, its key, how the key rides (header -> value, or a query param), one read (path, POST body or None, the documented answer),
 # one write (method, path, body) or None where the API takes none, and the vendor's documented refusal (code, body)
 V = {
+    'gohighlevel': dict(cfg={'location_id': 'loc1'}, key='gh-key', rides={'Authorization': 'Bearer gh-key'},
+                        read=('/opportunities/pipelines', None, {'pipelines': []}),
+                        write=('POST', '/opportunities/pipelines', {'name': 'Intake', 'stages': [{'name': 'New', 'position': 0}]}),
+                        base='https://services.leadconnectorhq.com', no=(401, {'message': 'Invalid token'})),
     'centralreach': dict(cfg={'client_id': 'cid', 'cr_api_key': 'cr-key'}, key='csec', rides={'Authorization': 'Bearer cr-jwt', 'x-api-key': 'cr-key'},
                          read=('/contacts/employee/7', None, {'id': 7, 'firstName': 'Gail', 'lastName': 'Moreno'}), write=None,
                          base='https://partners-api.centralreach.com/enterprise/v1', no=(403, {'message': 'Forbidden'})),
@@ -149,6 +153,35 @@ class EachCardReadsWritesAndSaysNo(unittest.TestCase):
 
 
 class OnlyTheWritesARowLists(unittest.TestCase):
+    def test_highlevel_rechecks_stages_before_replacement(self):
+        cfg = {'location_id': 'loc1', 'api_key': 'token', 'method': 'PUT', 'path': '/opportunities/pipelines/p1'}
+        old = {'id': 's1', 'name': 'New', 'position': 0}
+        new = {'name': 'Review', 'position': 1}
+        run = apiwrites.runner('gohighlevel')
+        with mock.patch.object(apireads.requests, 'get', return_value=resp({'pipelines': [{'id': 'p1', 'stages': [old]}]})) as read, \
+                mock.patch.object(apiwrites.requests, 'request', return_value=resp({})) as write:
+            for stages in ([new], [dict(old, id='other')], [old, old]):
+                with self.assertRaises(apiwrites.NotAWrite): run(dict(cfg, body={'stages': stages}))
+            write.assert_not_called()
+            run(dict(cfg, body={'stages': [old, new]}))
+            self.assertEqual(read.call_args.kwargs['params'], {'locationId': 'loc1'})
+            self.assertEqual(write.call_args.kwargs['headers']['Version'], 'v4')
+            self.assertEqual(write.call_args.kwargs['json']['stages'], [old, new])
+            run(dict(cfg, body={'name': 'New name'}))
+            self.assertEqual(write.call_args.kwargs['json'], {'name': 'New name'})
+
+    def test_highlevel_workflow_draft_uses_only_card_location(self):
+        cfg = {'location_id': 'loc1', 'api_key': 'token', 'path': '/workflows', 'body': {'name': 'Intake'}}
+        run = apiwrites.runner('gohighlevel')
+        with mock.patch.object(apiwrites.requests, 'request', return_value=resp({'code': 'WORKFLOW_API_NOT_ENABLED_FOR_LOCATION'}, 403)) as write:
+            for change in ({'params': {'locationId': 'other'}}, {'body': {'locationId': 'other'}},
+                           {'path': '/workflows?locationId=other'}, {'path': '/workflows/id/status'}):
+                with self.assertRaises(apiwrites.NotAWrite): run(dict(cfg, **change))
+            write.assert_not_called()
+            with self.assertRaisesRegex(RuntimeError, 'not enabled'): run(cfg)
+            self.assertEqual(write.call_args.kwargs['params'], {'locationId': 'loc1'})
+            self.assertEqual(write.call_args.kwargs['headers']['Version'], 'v4')
+
     def test_another_method_or_path_is_refused_before_anything_leaves(self):
         with mock.patch.object(apiwrites.requests, 'request') as w:
             for t in apiwrites.types():

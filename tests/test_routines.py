@@ -307,7 +307,7 @@ class ChangeTests(unittest.TestCase):
         self.assertEqual([(t['was'], t['now']) for t in p['texts']], [('Write a post for each network.', 'Write a post card for each network.')])
         after = {a['label']: a for a in p['after']}
         self.assertEqual({k: v['now'] for k, v in after.items()}, {'Goal': 'Drafts for manual posting.', 'Runs': after['Runs']['now'], 'Browser': 'on',
-                                                                  'Connections': 'none', 'Skill': 'social-posts'})
+                                                                  'Connections': 'none', 'Automatic email recipients': 'none', 'Skill': 'social-posts'})
         self.assertFalse([a for a in p['after'] if 'was' in a], 'nothing but its words changes')
         # ...and the stale ones are the agent's to change on the same card: each says what it was, and the press saves exactly that
         rv = proposals.queue(self.s, own, {'action': 'change_routine', 'routine': 'Social posts', 'browser': False, 'goal': 'A post card per network.', 'why': 'cards'})

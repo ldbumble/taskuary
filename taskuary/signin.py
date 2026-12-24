@@ -544,7 +544,8 @@ def ready(store, tid, sid: str) -> str:
     try:
         if not sid or not (f := fields_of(sid)) or not login_step(f) or not (site := site_of(f.get('href'))) or handing(store, tid): return ''
         from .browsergate import card_first, connected_tools
-        if card_first(store, tid, f['href']) or connected_tools(store, tid, f['href']): return ''
+        if card_first(store, tid, f['href']): return ''
+        if fact := connected_tools(store, tid, f['href']): return fact
         origin = origin_of(f['href'])
         return ('sign_in: this page asks for a sign-in' + (f', and Taskuary keeps the login for {origin}' if usable(store, site, origin) else '')
                 + f'. Next, where the work needs it: hand_over with `site` "{site}" - Taskuary types what it keeps, else it is one card for the owner')

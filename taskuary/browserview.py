@@ -1231,8 +1231,8 @@ def hand_over(store, tid: int, what: str = '', site: str = '', sid: str = None, 
     # ...only a page that shows a password or a code box is a sign-in (walk 11, 2026-11-23: a post's title box read as a user name, the name went
     # into the title and the post was sent); one that cannot be read is his turn, and nothing is typed
     signing = sign_in or bool(targets and signin.shows_signin(sid))
-    if not browser_reason.strip() and (site or signing):
-        if (fact := next((f for u in targets if (f := connected_tools(store, tid, u))), '')):
+    for target in targets:
+        if fact := connected_tools(store, tid, target, backend_only=bool(browser_reason.strip() or not (site or signing))):
             return {'ok': False, 'why': f'nothing was handed to him - {fact}'}
     # ...A SITE NAMED IS A SIGN-IN ONLY ON A PAGE THAT ASKS ONE (walk 10: "Enter your date of birth" on signup.live.com, named with its site,
     # took the saved sign-in's road and answered "Taskuary is signing in" while the step went to him): a page read with no box a sign-in

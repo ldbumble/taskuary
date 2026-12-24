@@ -266,6 +266,23 @@ def test_a_write_raises_his_card_and_runs_only_at_his_press(w, t):
     assert not th.is_alive() and not out['said'][1], out
 
 
+def test_found_rest_operation_queues_one_batch_and_refuses_wrong_paths(w):
+    task = w.create_task({'Title': 'Update records', 'Kind': 'general', 'Status': 'open', 'OriginBase': 'owner'}, 'owner')
+    t = 'notion_patch_pages_id'
+    cid = _connected(w, t)
+    result, err = _mcp(task, 'find_tools', {'query': 'update Notion page'})
+    assert not err and t in result
+    refused, err = _mcp(task, t, {'connector_id': cid, 'path': '/blocks/x', 'body': {}})
+    assert err and '/pages/' in refused, refused
+    items = [{'path': f'/pages/{i}', 'body': {'archived': True}} for i in range(2)]
+    result, err = _mcp(task, 'find_tools', {'query': t, 'run': {'connector_id': cid, 'items': items}})
+    rows = w._rows("SELECT Batch, DraftText FROM review WHERE TaskId=? AND Status='pending' ORDER BY ReviewId", (task,))
+    assert not err and len(rows) == 2 and rows[0]['Batch'] == rows[1]['Batch'], result
+    for row, item in zip(rows, items):
+        draft = json.loads(row['DraftText'])
+        assert (draft['type'], draft['path'], draft['body'], draft['method']) == ('notion_write', item['path'], item['body'], 'PATCH')
+
+
 @pytest.mark.skipif(not MODELLED, reason="no vendor model on this computer")
 def test_a_modelled_operations_write_to_many_is_one_card_each_item_its_models_own_call(w):
     "Twenty objects deleted is one call of the operation's own tool with `items`: one list card, each row that operation's call whole."

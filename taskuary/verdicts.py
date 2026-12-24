@@ -871,7 +871,19 @@ def _pressed(store, rv: dict, verb_in: str, *a, closes: bool = False, always: bo
         # ...his yes on a proposed card is written down for the one rule (gate). A held act's own gate writes its own (perform)
         if out.get('ok') and rv.get('Kind') == 'action' and rv.get('TaskId') and verb_in in ('approve', 'edit'):
             from . import gate, proposals
-            if not scope and proposals._action(rv) not in proposals.HELD_ACTS: gate.remember(store, rv['TaskId'], [gate.card_key(d := proposals._draft(rv)), *gate.like_yes(store, rv['TaskId'], d, rv['ReviewId'])])
+            if not scope and proposals._action(rv) not in proposals.HELD_ACTS:
+                from . import yolo
+                from .store import his_edit
+                d = proposals._draft(rv)
+                keys = [gate.card_key(d), *gate.like_yes(store, rv['TaskId'], d, rv['ReviewId'])]
+                if (verb_in == 'approve' and not out.get('act_failed') and not out.get('send_error')
+                        and (a[2] if len(a) > 2 else kw.get('actor', 'owner')) == 'owner'
+                        and (a[0] if a else kw.get('final_text')) is None
+                        and not (a[6] if len(a) > 6 else kw.get('fields')) and not his_edit(rv)
+                        and not (json.loads(rv.get('Auto') or 'null') or {}).get('yes')
+                        and (key := yolo.repeat_key(store, rv['TaskId'], d))):
+                    keys.append(key)
+                gate.remember(store, rv['TaskId'], keys)
         # ...and a yes that WENT is recorded by Taskuary itself - the to-do its card does is ticked (card.went) - one of a bulk card's rows too
         went = verb_in in ('approve', 'edit', 'merge_anyway') and out.get('ok') and not out.get('send_error') and rv.get('TaskId')
         if went:
@@ -997,13 +1009,15 @@ def unpressed(actor) -> bool: return str(actor or '').split(':')[0].strip().lowe
 
 
 def saved_for(store, rv: dict) -> bool:
-    "May this card go with no press: a routine run's email whose every recipient the owner saved into the routine, or is himself."
-    from . import senders, workflows
+    "Every recipient, including copies, must be allowed by this routine's email settings."
+    from . import workflows
     env, task = _envelope(rv), store.get_task(rv.get('TaskId')) if rv.get('TaskId') else None
     src = workflows.source_of(store, task) if rv.get('Kind') != 'action' else None
     who = [str(x).strip().lower() for k in ('to', 'cc', 'bcc') for x in (env.get(k) or []) if str(x).strip()]
     if not src or not who: return False
-    ok = senders.own_addresses(store) | {a.lower() for a in ADDRESS.findall(json.dumps(workflows.cfg_of(src), ensure_ascii=False))}
+    cfg = workflows.cfg_of(src)
+    if workflows.ask_of(cfg) or workflows.trigger_of(task) == 'mail' or env.get('channel', 'email') != 'email': return False
+    ok = workflows.automatic_recipients(store, cfg)
     return all(x in ok for x in who)
 
 
@@ -1044,7 +1058,8 @@ def _decide(store, rv: dict, verb_in: str, final_text: str = None, note: str = N
     # ...refused with the one sentence its greyed card reads (passed_why, 2026-11-17), never a fixed "set aside when you moved on"
     if proposals.passed(rv) or rv.get('Status') == 'pending' and rv.get('TaskId') and rv['ReviewId'] in proposals.written_past(store, rv['TaskId']):
         return {'ok': False, 'status': rv['Status'], 'sent': None, 'passed': True, 'send_error': proposals.passed_why(store, rv) or 'Nothing was done - it is over.'}
-    if unpressed(actor) and verb_in in ('approve', 'edit', 'merge_anyway', 'close_pr') and not saved_for(store, rv):
+    if unpressed(actor) and verb_in in ('approve', 'edit', 'merge_anyway', 'close_pr') and (
+            cc is not None or bcc is not None or not saved_for(store, rv)):
         return {'ok': False, 'status': rv.get('Status'), 'sent': None, 'held': True, 'send_error': HELD}
     if rv.get('Status') == 'pending' and verb_in in ('approve', 'edit'):
         if (any(reviewed.get(k) != rv.get(k) for k in ('DraftText', 'ContextRevision', 'Stale', 'TaskId', 'MessageId', 'AnswersMid', 'Kind'))

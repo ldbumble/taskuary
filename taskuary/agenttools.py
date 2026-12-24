@@ -13,7 +13,7 @@ codex_args). The CLI verbs in cli.py stay for a CLI with no MCP.
 
 Results that carry other people's words are fenced (terminal.fence), scrubbed (redact.scrub) and capped, with the cut said in words.
 """
-import contextlib, contextvars, json, re, threading, time
+import contextlib, contextvars, functools, json, math, re, threading, time
 from pathlib import Path
 from loguru import logger
 
@@ -159,6 +159,10 @@ TOOLS = {
              ('GET', '/api/tasks/1')),
     # ...and A PICTURE, drawn by the owner's image model (images.pick: an image card, or an AI card whose models include one) - the one road to
     # images.run_image_generate an agent has; with nothing to draw with, its answer is his Connect card (the owner, 2026-11-25)
+    'write_document': ('own', "Create a Word report (.docx), Excel spreadsheet (.xlsx), PowerPoint slides (.pptx) or PDF locally in this task's outputs. "
+                              "Use a filename only and the final text, no scripts or installs. Word takes # headings and tables with rows like A | B. "
+                              "For a Word or Excel edit give source (a task output), old (unique text), and replacement text. Use a new filename.",
+                       _S({'filename': _STR, 'text': _STR, 'source': _STR, 'old': _STR}, ('filename', 'text')), ('GET', '/api/tasks/1')),
     'draw_image': ('own', "Draw a picture from `prompt` with the owner's image model; it lands in this task's files - a card's `media` "
                           "by its name, or shown in his chat by `show`. `size`: 1024x1024, 1024x1536 (tall) or 1536x1024 (wide). With no "
                           "image model connected, nothing is drawn and his chat shows the card that connects one.",
@@ -277,13 +281,13 @@ TOOLS = {
                        _S({'why': _STR, 'card': _STR}, ('why',)), ('POST', '/api/agent/withdraw-draft')),
     # THE BROWSER IS A TOOL OF TASKUARY'S, ON EVERY ROAD (the owner, 2026-11-29, after walk 27): driven from a shell, `agent-browser fill @e10 ...`
     # lost its control to PowerShell, answered "Done" and typed nothing. Its acts and fields are data here, and each answer says what the page holds
-    'browser': ('own', "Task browser: open url (tab=true for new tab), read controls and refs, fill fields [{ref,text}], "
+    'browser': ('own', "Task browser, for any website: open url (tab=true for new tab), read controls and refs, fill fields [{ref,text}], "
                        "select ref option, click ref (wait=true for review without clicking), press key, upload ref files "
                        "(paths or 'attachment 12'), signup (password saved), screenshot. Returns page or pending approval.",
                 _S({'act': {'type': 'string', 'enum': ['open', 'read', 'fill', 'select', 'click', 'press', 'upload', 'signup', 'screenshot']},
                     'url': _STR, 'tab': {'type': 'boolean'}, 'from': _INT, 'ref': _STR, 'key': _STR, 'option': _STR, 'wait': {'type': 'boolean'},
                     'fields': {'type': 'array', 'items': _S({'ref': _STR, 'text': _STR}, ('ref', 'text'))},
-                    'files': {'type': 'array', 'items': _STR}}, ('act',)), ('GET', '/api/tasks/1')),
+                    'files': {'type': 'array', 'items': _STR}, 'browser_reason': _STR}, ('act',)), ('GET', '/api/tasks/1')),
     'hand_over': ('own', "Browser step only the owner can do (login, code, CAPTCHA, payment). Tries saved logins first.",
                   _S({'what': {**_STR, 'description': 'Step shown on page'}, 'site': {**_STR, 'description': 'Login domain'},
                       'browser_reason': {**_STR, 'description': 'Why the connected tool cannot do this step'},
@@ -338,7 +342,7 @@ TOOLS = {
                            "A routine with `every_minutes` repeats its `text` (monitoring) from his press on.",
                 {'type': 'object', 'properties': {
                     'kind': {'type': 'string', 'enum': OFFERED},
-                    'text': {'type': 'string', 'description': 'the whole message, exactly as it goes (an email goes as plain text)'},
+                    'text': {'type': 'string', 'description': 'whole message (plain text for email)'},
                     'to': {'type': 'array', 'items': _STR, 'description': "reply: the message it answers; who hears it is `only` and `cc`"},
                     'subject': _STR, 'cc': {'type': 'array', 'items': _STR, 'description': 'email reply: with only=true, its only copies; with only=false, added to Reply all'},
                     'bcc': {'type': 'array', 'items': _STR},
@@ -348,17 +352,18 @@ TOOLS = {
                     'guessed': {'type': 'array', 'items': _STR, 'description': 'addresses you guessed'},
                     'poll': {'type': 'object', 'description': 'linkedin: a native poll, no media - question, options (2-4), duration'},
                     'networks': {'type': 'array', 'items': {'type': 'object', 'properties': {'network': {'type': 'string', 'enum': list(NETWORKS)}}},
-                                 'description': 'One post across destinations. Share text and media at the top level. Each {network} gets a tab and separate approval. Override text, media, subreddit or title only to adapt the same story. Propose unrelated posts in separate calls.'},
-                    'media': {'type': 'string', 'description': 'post: a picture or video by path, wherever you may read it'}, 'link': _STR,
+                                 'description': 'One post, separate approval per {network}. Share text/media. Override text, media, subreddit or title per tab. Separate calls for unrelated posts.'},
+                    'media': {'type': 'string', 'description': 'post: image or video path'}, 'link': _STR,
                     'title': _STR, 'skill': {**_STR, 'description': 'routine: link an existing skill by name or supply a SKILL.md path'},
                     'routine': {**_STR, 'description': 'routine: its title'},
                     'skill_text': {**_STR, 'description': 'routine: a new SKILL.md (name and description frontmatter), saved with the routine at his press'},
                     'daily_at': _STR, 'cron': _STR, 'every_minutes': {'type': 'integer', 'description': 'routine: repeat every N minutes'}, 'browser': {'type': 'boolean', 'description': 'routine: it works a website in the browser'},
+                    'auto_email_to': {'type': 'string', 'description': 'routine: opt-in auto-send addresses (comma-separated, include copies), empty disables'},
                     'presses': {'type': 'array', 'items': {'type': 'object'}, 'description': 'routine: [{site, button}] its runs click without waiting'},
                     'goal': {'type': 'string', 'description': 'Requested end result, including any action requiring approval'},
                     'done_when': {'type': 'string', 'description': 'Evidence that the requested end result was achieved'},
                     'how': {'type': 'string', 'enum': list(GIT_HOW)},
-                    'attach': _ATTACH, 'why': {'type': 'string', 'description': 'your note to him, shown on the card over its words'}, 'replaces': {'type': 'string', 'description': 'an unsent card: its id, or who it was to'}},
+                    'attach': _ATTACH, 'why': {'type': 'string', 'description': 'note shown above the draft'}, 'replaces': {'type': 'string', 'description': 'an unsent card: its id, or who it was to'}},
                  'additionalProperties': True}, ('POST', '/api/agent/propose')),
     # ...and THE DOOR TO THE REST (listing, roster): the tools it names, whole and listed from then on; services, skills and routines by words
     'find_tools': ('read', "Find and load tools by name or task. Also finds connection setup, skills, routines and guides.",
@@ -434,6 +439,8 @@ def aliased(name, args):
     return name, args
 def runs(name, args) -> str:
     "The tool a call of `name` with `args` runs (aliased) - by its name alone where its arguments cannot be read."
+    if _typed(bare(name)): return 'run_system'
+    if bare(name) == FIND and (target := _run_of(args)) and _typed(target[0]): return 'run_system'
     try: return aliased(name, args)[0]
     except ValueError: return aliased(name, {})[0]
 # ...the tools of work on code: found and run on every task, as every tool is (the owner, 2026-12-09: "It says it can't do something but it can")
@@ -501,6 +508,7 @@ def connected_now(store, tid=None) -> str:
     # and a database on another server was reached by a script of the agent's own) - a server, database or account it does not name is not it
     got = [f"{c.get('Name') or k.get('title') or c['Type']} ({str(k.get('group') or c['Type']).lower()}, connector_id {c['ConnectorId']}"
            f"{f'; {w}' if (w := reaches(c)) else ''}){as_now(c)}" + (f": {', '.join(o)}" if (o := ops.get(c['ConnectorId'])) else '')
+           + (' (API only, no browser login)' if o and k.get('api_only') else '')
            for c, k in cards if not str(k.get('group') or '').startswith('AI')]
     return (f"Connected now: {'; '.join(got) if got else 'none'}. Any other service is not connected: the browser reaches its site, "
             "or its Connect card connects it - one of these at another place too (run_system naming that place raises its card).")
@@ -579,14 +587,26 @@ def shape(a, deep: int = 3):
 # ...AND WORDS FIND EVERY TOOL THAT FITS THEM, THE BEST WHOLE AND THE REST BY NAME (the owner, 2026-12-09: "It says it can't do something but
 # it can" - the best four of Taskuary's and eight operations, the ones that only read first, were all a search answered: asked for a write,
 # it could hear eight reads and conclude there was none). No cut hides a tool: past WHOLE each is one name of a line, at most MORE of them
-WHOLE, MORE = 4, 30
-def found(query, names: dict) -> list:
-    "The tools of `names` ({name: description}) that `query` asks for, the best first: by name, else by its words in a name and description."
+WHOLE, MORE, STRONG = 4, 30, .5            # handed whole, the rest by name, and how near the best one a tool must fit to be whole
+ALIASES = {'write_document': 'word excel powerpoint pdf docx xlsx pptx'}          # what a tool also goes by, as a service's card says of itself
+@functools.lru_cache(4096)
+def _stems(text: str) -> tuple:
+    "The words of `text`, each without its ending, so a plural or an -ing asks for the same thing."
+    return tuple(next((w[:-len(e)] for e in ('ing', 'ed', 'es', 's', 'e') if w.endswith(e) and len(w) - len(e) >= 4), w)
+                 for w in re.findall('[a-z0-9]+', re.sub(r'([a-z])([A-Z])', r'\1 \2', text).lower()) if len(w) > 2 or re.search(r'\d', w))
+def scored(query, names: dict) -> dict:
+    """{name: how well it fits `query`}, the best first, of `names` ({name: what it says of itself}): each word asked for by how few of them hold it -
+    a word they all hold tells none apart - its name before its description, a long description never by its length, nor a short one by its."""
     q = str(query or '').strip().lower()
-    if q in names: return [q]
-    ws = [w for w in re.findall(r'[a-z0-9_]+', q) if len(w) > 2]
-    score = lambda n: sum((w in n) * 3 + (w in str(names[n]).lower()) for w in ws)
-    return [n for n in sorted(names, key=lambda n: -score(n)) if score(n)]
+    if q in names: return {q: 1.0}
+    has = {n: (frozenset(_stems(f"{n} {ALIASES.get(n, '')}")), frozenset(_stems(str(d)))) for n, d in names.items()}
+    size = sum(len(d) for _, d in has.values()) / max(len(has), 1) or 1
+    out = dict.fromkeys(names, 0.0)
+    for w in dict.fromkeys(_stems(q)):
+        hits = {n: 3 * (w in a) + (w in d) / (.5 + .5 * max(1, len(d) / size)) for n, (a, d) in has.items() if w in a or w in d}
+        if not hits and len(w) > 3: hits = {n: 1 + 2 * (w in n) for n, d in names.items() if w in n or w in str(d).lower()}       # ...a piece of a word, where no whole one is
+        for n, x in hits.items(): out[n] += x * math.log(1 + (len(names) - len(hits)) / len(hits))
+    return {n: x for n, x in sorted(out.items(), key=lambda o: (-o[1], len(o[0]))) if x > 0}
 def nearest(name, names) -> str:
     "' (the closest: a, b)' - the names of `names` nearest `name`, '' for none."
     import difflib
@@ -600,12 +620,20 @@ def find(store, tid, query, skip=()) -> str:
     if q.lower().startswith('select:') and (ns := list(dict.fromkeys(bare(x.strip()) for x in q[7:].split(',') if x.strip()))):
         return '\n\n'.join(find(store, tid, n, skip) for n in ns)
     own = {n: d for n, (_, d, _s, _) in TOOLS.items() if n not in skip and n != 'run_system'}
-    from . import systemtools
-    cards, named, heads, listed = [], [], [], set()
+    from . import systemtools, connectorops
+    from .guides import GUIDES, read
+    own.update({n: f'{own[n]} {GUIDES[n][0]}' for n in own if n in GUIDES})
+    if 'propose' in own: own.update({f'propose {k}': f'{KINDS[k][0]} {KINDS[k][1]}' for k in OFFERED})       # ...searched job by job
+    cards, named, heads, listed, samples_by_tool, alone, asked, bare_ops, hit = [], [], [], set(), {}, False, set(), set(), []
     if store is not None and 'run_system' not in skip:
         from .docsync import card_head, systems_named, tool_cards, way_in
         try:
             cards = tool_cards(store, tid); tooled, listed = {c['ConnectorId'] for c, _ in cards}, set(systemtools.names(own_systems(store, tid, cards)))
+            from .connectorcatalog import by_type
+            for card, kinds in cards:
+                for tool, examples in (by_type(card['Type']) or {}).get('operations', {}).items():
+                    if tool in kinds:
+                        samples_by_tool[tool] = examples
             from .workstreams import may_use
             hit = systems_named(store, q, tid, [*cards, *((c, ()) for c in store.list_connectors() if c['ConnectorId'] not in tooled)])
             if (hit := [(c, k) for c, k in hit if k or may_use(store, tid, c['ConnectorId'])]):
@@ -615,6 +643,7 @@ def find(store, tid, query, skip=()) -> str:
                 his = lambda c: c.get('Active') or c.get('HasSecret') or c.get('LastSyncAt') or c.get('LastError') or got.get(f"connector:{c['ConnectorId']}")
                 cat = lambda c: (__import__('taskuary.connectorcatalog', fromlist=['by_type']).by_type(c['Type']) or {}).get('title') or c['Type']
                 named = systemtools.names([(c, k) for c, k in hit if k])
+                alone = bool(named) and not set(_stems(q)) - {w for c, k in hit for w in _stems(' '.join([connectorops.vendor(c['Type']), str(c.get('Name') or ''), *k]))}
                 from . import chatread
                 history = {k[0] for k in chatread.sources(store, tid)} if chatread.TOOL in own else set()
                 heads = [f'{card_head(c)} - now: {stands(c, srcs, got)}' if k else f"- {c.get('Name') or c['Type']} ({card_now(c, srcs, got)})" if his(c)
@@ -622,28 +651,60 @@ def find(store, tid, query, skip=()) -> str:
                 heads = [h + (f' - live chat history: {chatread.TOOL}' if c['ConnectorId'] in history else
                               f' - {w}' if not k and (w := way_in(c['Type'])) else '') for h, (c, k) in zip(heads, hit)]
             own.update({n: f"{systemtools.spec(n)[0]} {systemtools.on(n, cards)}" for n in systemtools.names(cards)})
+            for card, kinds in cards:
+                for tool in kinds:
+                    if tool in own: own[tool] += ' ' + connectorops.terms(card['Type'], tool)
+            own.update(connectorops.said(cards)); bare_ops = {n for n in systemtools.search(q, cards) if n not in own}; own.update(dict.fromkeys(bare_ops, ''))
+            asked = {n for c, k in cards if set(_stems(q)) & set(_stems(connectorops.vendor(c['Type']))) for n in (*k, *connectorops.said([(c, k)]))}
             # ...and what is connected under his other profile is found where it is said (workstreams.elsewhere: list_systems names it)
             if 'list_systems' in own: own['list_systems'] += ' ' + __import__('taskuary.workstreams', fromlist=['elsewhere']).elsewhere(store, tid)
         except Exception as e: logger.debug(f'find_tools: the connected systems were not read - {e}')
-    fit, ops = found(q, own), systemtools.search(q, cards) if cards else []
-    hits = fit[:WHOLE]
-    typed = list(dict.fromkeys([*named, *(n for n in hits if n not in TOOLS), *ops[:2 * WHOLE]]))
-    hits = [n for n in hits if n in TOOLS]
-    rest = [n for n in dict.fromkeys([*fit[WHOLE:], *ops[2 * WHOLE:]]) if n not in typed][:MORE]
-    from .guides import GUIDES, read
-    schema = lambda n: (f"{n}: {(e := entry(n, cards))['description']}\nIts input: {json.dumps(e['inputSchema'], ensure_ascii=False)}\n"
-                        f"Example: {n} {json.dumps(example(n), ensure_ascii=False)}")
-    parts = ([schema(n) for n in hits] + ([read(q.lower())] if hits == [q.lower()] and q.lower() in GUIDES else []) + ['\n'.join(heads)]
-             + [schema(n) for n in typed] + ([f"Also fit, by name (each runs by its name; find_tools hands one whole): {', '.join(rest)}"] if rest else [])
+    # ...a service's own name asks for all its tools; with a job beside it, for the ones that do that job. An operation known by its name alone
+    # (a modelled service's thousands), of a service not named, is whole only where its name holds every word - and never instead of a tool that says what it does
+    fits = {}
+    for n, x in scored(q, own).items(): fits[n.split()[0]] = max(fits.get(n.split()[0], 0), x * (2 if n in asked else 1))
+    fits, ws = dict(sorted(fits.items(), key=lambda o: -o[1])), set(_stems(q))
+    bare_ops -= asked; best = max((x for n, x in fits.items() if n not in bare_ops), default=0)
+    good = [n for n, x in fits.items() if n not in bare_ops and x >= best * STRONG][:WHOLE]
+    good += [n for n in fits if n in bare_ops and ws <= set(_stems(n))][:max(WHOLE - len(good), 2)]
+    if alone: good = [n for n in good if n in named]
+    else: named = []
+    hits, typed, routes = [n for n in good if n in TOOLS], list(dict.fromkeys([*named, *(n for n in good if n not in TOOLS)])), connectorops.routes()
+    # ...and where no tool says every word asked, words were not enough to tell: each tool he has is named, and the agent, who reads meaning, picks
+    clear = alone or q.lower() in own or any(ws <= {*_stems(n), *_stems(own.get(n, ''))} for n in good)
+    roster = [] if clear else [n for n in own if ' ' not in n and n not in routes and n not in bare_ops]
+    def schema(n):
+        if n in CORE and q.lower() != n: return f'{n}: {TOOLS[n][1]}'          # ...listed whole on every task already
+        e = entry(n, [(c, k) for c, k in (hit if cards else ()) if systemtools.type_of(n) in k] or cards)      # ...on the connection asked for, where one is
+        samples = '\n'.join(f'{label}: {n} {json.dumps(args, ensure_ascii=False)}' for label, args in samples_by_tool.get(n, ()))
+        if route := connectorops.routes().get(n):
+            args = systemtools.back(n, route.sample)
+            if route.variable: args.setdefault('path', route.path)
+            if 'body' in route.schema()['required']: args.setdefault('body', {})
+            samples = f'Input template: {n} {json.dumps(args, ensure_ascii=False)}'
+        elif n in named and (choices := connectorops.by_tool(n)):
+            samples += '\nSearch by operation name: ' + ', '.join(key for key, _ in choices)
+        if not samples: samples = f"Example: {n} {json.dumps(example(n), ensure_ascii=False)}"
+        if n == 'mcp': samples += '\nList live operations with mcp {"connector_id": <id>} before choosing a tool and tool_args.'
+        return f"{n}: {e['description']}\nIts input: {json.dumps(e['inputSchema'], ensure_ascii=False)}\n{samples}"
+    first = [n for n in typed if n in routes or n in named and (n in samples_by_tool or connectorops.by_tool(n))]
+    # ...whole while they fit, a service's he named and then the best first, and every other by its name: past CAP the answer is cut, and what it lost was "not found"
+    whole, left = {}, CAP * 3 // 4 if clear else CAP // 4
+    for n in dict.fromkeys([*named, *first, *hits, *typed]):
+        if len(x := schema(n)) <= left or not whole: whole[n] = x; left -= len(x)
+    rest = [n for n in dict.fromkeys([*named, *good, *[n for n in fits if n in own][:MORE], *roster]) if n not in whole]
+    first, hits, typed = ([n for n in ns if n in whole] for ns in (first, hits, typed))
+    parts = ([whole[n] for n in first + hits] + ([read(q.lower())] if hits == [q.lower()] and q.lower() in GUIDES else []) + ['\n'.join(heads)]
+             + [whole[n] for n in typed if n not in first] + ([f"Also fit, by name (each runs by its name; find_tools hands one whole): {', '.join(rest)}"] if rest else [])
              + _kept(store, tid, q, skip))
     note_found(tid, [n for n in [*hits, *typed] if n not in listed and n not in CORE])
     if store is not None and 'list_systems' in hits:
         from .docsync import agent_systems
         try: parts.append(agent_systems(store, tid=tid) or connected_now(store, tid))
         except Exception as e: logger.debug(f'find_tools: the connected systems were not read - {e}')
-    if (parts := [x for x in parts if x]): return '\n\n'.join(parts)
+    if (parts := [x for x in parts if x]) and (whole or fits or len(parts) > 1): return '\n\n'.join(parts)
     if q.lower() in skip: return f"{q} is not offered on this task - tools/list names the ones it has."
-    return (f"Nothing fits {q!r}{nearest(q, own)} - find_tools takes a name, or words for what you need."
+    return (f"Nothing fits {q!r}{nearest(q, own)} - find_tools takes a name, or words for what you need." + (f' Every tool by name: {", ".join(roster)}' if roster else '')
             + (f' {connected_now(store, tid)}' if store is not None else ''))
 def _kept(store, tid, q: str, skip=()) -> list:
     "His skills and routines that `q` names (that one whole) or asks for by its words (their lines) - [] for none."
@@ -707,7 +768,11 @@ def listing(skip=(), tid=None, store=None) -> list:
     from .docsync import tool_cards
     try: cards = tool_cards(store, tid) if store is not None else []
     except Exception as e: logger.debug(f"tools: task {tid}'s connections were not read - {e}"); cards = []
-    typed = list(dict.fromkeys([*systemtools.names(own_systems(store, tid, cards)), *sorted(n for n in found_on(tid) if n not in TOOLS)]))
+    from . import connectorops
+    available = set(systemtools.names(cards))
+    remembered = [n for n in found_on(tid) if n not in TOOLS and
+                  (n not in connectorops.routes() or systemtools.type_of(n) in available)]
+    typed = list(dict.fromkeys([*systemtools.names(own_systems(store, tid, cards)), *sorted(remembered)]))
     return out + [entry(n, cards) for n in typed]
 # ...THE OLD WRAPPER, READ IN SAVED SESSIONS ONLY: an AI card's harness ran its other tools through `use_tool` until find_tools listed them
 USE = 'use_tool'
@@ -715,7 +780,9 @@ def as_called(server, tool, args) -> tuple:
     """(the tool, its arguments) a call made: an old use_tool's own, and the tool a find_tools call ran (_run_of), for every reader of a
     session's steps - the name it ran, never the wrapper."""
     if str(server) == SERVER and bare(tool) == FIND and (ran := _run_of(args)): return ran
-    if str(server) == SERVER and _typed(bare(tool)) and isinstance(args, dict): return 'run_system', {k: v for k, v in aliased(tool, args)[1].items() if k != TYPED}
+    if str(server) == SERVER and _typed(bare(tool)) and isinstance(args, dict):
+        try: return 'run_system', {k: v for k, v in aliased(tool, args)[1].items() if k != TYPED}
+        except ValueError: return tool, args  # A refused call is still visible in session history.
     if str(server) != SERVER or str(tool) != USE or not isinstance(args, dict): return tool, args
     try: inner = _arguments(args.get('arguments'))
     except ValueError: inner = {}
@@ -1664,6 +1731,7 @@ def example(name: str, given: dict = None, bad=()) -> dict:
     "A call tool `name` takes: its needed fields (IMPLIED's too), else its first - for a refused call `given`, it, its `bad` fields made right."
     s, was = spec(name)[1], given if isinstance(given, dict) else {}
     given = {k: v for k, v in was.items() if k not in bad and k != TOOK and v not in (None, '')}
+    if name == 'write_document' and not given: return {'filename': 'Report.docx', 'text': '# Report\nItem | Total\nSales | 42'}
     ps = s.get('properties') or {}
     keys = [k for k in [*needs(name, given), *bad, *(by for _, by in IMPLIED.get(name, {}).values())] if k in ps or s.get('additionalProperties')] or list(ps)[:1]
     # ...A REFUSED CALL'S EXAMPLE IS ONE THAT WORKS (the walks, 2026-12-07: `search_messages {"query": "bakery"}` was answered "Next: call
@@ -2062,6 +2130,9 @@ def _call(store, tid: int, name: str, args: dict, doors: dict, skip=()) -> str:
         # ...and its answer is that step without the view's spec: his chat draws the spec, the agent is told what the view holds (viewspec.shown's
         # line before its mark) - handed its whole spec back, it wrote the checklist out again in prose under it (pillar 6)
         return said.partition(viewspec.MARK)[0].rstrip() if view else said
+    if name == 'write_document':
+        from . import officefiles
+        return _j(officefiles.for_task(tid, a))
     if name == 'draw_image':
         from . import images, outbound
         # ...nothing to draw with is his one Connect card in this chat (outbound.connect_fix, the card a post on a network not connected shows)
@@ -2336,11 +2407,11 @@ def git_act(store, tid: int, a: dict) -> dict:
 
 # A ROUTINE IS NAMED BY ONE FIELD, AND ONE CALL MAKES OR CHANGES IT (walk 26: five calls to change one routine - "save_routine" with its name,
 # "change_routine" refused for `routine`, a `title` that renamed it): one he has by that title or number is changed, a new title is a new one
-ROUTINE = ('prompt', 'script', 'reads', 'flow', 'skill', 'browser', 'presses', 'daily_at', 'cron', 'every_minutes', 'goal', 'done_when', 'rename', 'why')
+ROUTINE = ('prompt', 'script', 'reads', 'flow', 'skill', 'browser', 'presses', 'auto_email_to', 'daily_at', 'cron', 'every_minutes', 'goal', 'done_when', 'rename', 'why')
 def routine_act(store, a: dict, tid=None) -> dict:
     from . import skills, workflows
     from .proposals import ADDS
-    name, keep = str(a.get('routine') or '').strip(), {x: a[x] for x in ROUTINE if a.get(x) not in (None, '')}
+    name, keep = str(a.get('routine') or '').strip(), {x: a[x] for x in ROUTINE if a.get(x) not in (None, '') or (x == 'auto_email_to' and a.get(x) == '')}
     # ...ITS SKILL, WHERE IT IS NOT YET HIS, RIDES ON ITS CARD (proposals.ADDS): `skill` the path of a SKILL.md, a skill's folder or a .zip
     if body := str(a.get('skill_text') or '').strip():
         if keep.get('skill'):

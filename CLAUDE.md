@@ -300,14 +300,17 @@ product: fix the code, never the test.
    routine step's "Always approve this step", or a trusted repo's GitHub/GitLab trust for its own
    issue and push acts (the owner, 2026-12-02: "github on trusted repo should just run ... make it a
    setting like everything else"), or his "Run without asking" on one task, set in New or on its head, and on from
-   the start on a run of a routine whose buttons he approved, unless a mail started it (the owner, 2026-12-24: "just runs without asking"): every
+   the start on a routine run unless mail started it or the owner requested review (the owner, 2026-12-24: "just runs without asking"): every
    card of that task is pressed for him as it stands, except what sends to people or pays (the owner,
    2026-12-20: "on the new tab where you start a task it should have yolo mode but yes sending things, paying
    money need approval. so this is only for that task"), and only where a decision model, asked whether he
    would approve it, does not say no - its no holds the card for his press with its reason; no model is the
    yes, said as not checked; every card says who pressed it (the owner, 2026-12-20: "would human approve
    this? a second pair of eyes no?" ... "and we keep track of who clicked it."); or his own press of the same
-   kind of thing earlier in that chat - a script run as him, a change to one skill, a look at one other computer - (the owner,
+   action earlier in that chat (the owner, 2026-12-24, "one per action"). An unchanged eligible command,
+   skill edit or connector call on the same connection can reuse that approval without a model. SQL,
+   GraphQL and WinRM calls are excluded from connector approval reuse. Sends to
+   people and payments still need separate approval. For a similar kind of thing earlier in that chat - a script run as him, a change to one skill, a look at one other computer - (the owner,
    2026-12-24: "all approvals for this chat should be once and that's it"): the next one is still its card, pressed for him only
    where the decision model says it is more of what he approved - its no, or no model, holds it for his press; never what sends, pays, ships or
    destroys, writes through a connection, changes another computer or reads a secret, and never on a stranger's task; nothing else runs before his press. What is a
@@ -315,9 +318,13 @@ product: fix the code, never the test.
    search, a report pulling data) runs with no card. Only Taskuary's own store is written unpressed.
    A post card pressed for the browser is that press: the site's own Post of exactly its words goes
    on it; other words, or another site, wait for his press.
-   A routine's write step waits too, unless he pressed "Always approve this step" on it: that
-   routine's step, exactly as saved, then runs unpressed; any other target, executor or an agent's
-   own call during the run is a card as usual. Taken back under Settings → Agent permissions.
+   Saving a routine approves its eligible fixed writes as saved. An explicit review instruction,
+   a revoked grant or a changed target still holds the step. The routine and its linked skill define
+   what its agent can do, including ordinary preparation, retries and cleanup. Uncertainty about
+   implementation or an unavailable decision model alone does not hold an eligible step (the owner,
+   2026-12-24, "routines shoudl have no approvlas by default"). Automatic email requires every
+   recipient, including copies, to be allowed by the routine. Existing routines retain their previous
+   recipients until edited. An explicit empty list requires review. Payments always wait.
    The site buttons a routine names, each by its name and its site, are on the card that saves or changes it, and
    his press there is his yes for them: a click on one in that routine's run is still its card, pressed for him, saying the
    routine explicitly allows it - never a payment, never a button or a site it does not name, and never once its steps have

@@ -289,20 +289,21 @@ def shared_signin(url) -> bool:
     "Is `url` on a sign-in site a read card shares with other services (its `via`), with no address of its own to say which it signs in to?"
     from . import connectorcatalog as cat
     return '?' not in str(url or '') and any(_on(url, (c.get('reads') or {}).get('via') or ()) for c in cat.cards())
-def connected_tools(store, tid, url) -> str:
+def connected_tools(store, tid, url, *, backend_only=False) -> str:
     """Suggest tools in this task's profile. A name match never grants access or selects a credential."""
-    from . import connectorcatalog as cat, docsync, signin
+    from . import connectorcatalog as cat, docsync, connectorops, signin
     value = str(url or '').strip().lower()
     if not value: return ''
     host = _site(value if '://' in value else 'https://' + value)
     domain = signin.registrable(host).split('.')[0] if host and '.' in host else ''
-    matches = []
+    matches, backend = [], []
     for c, tools in docsync.tool_cards(store, tid):
         if cat.signed_out(c): continue
         spec = cat.by_type(c['Type']) or {}
+        if backend_only and not spec.get('api_only'): continue
         # A custom instance can have a domain unrelated to the product name.
         place = docsync.place(c['Type'], docsync._cfg(c))
-        hosts = set(spec.get('hosts') or ())
+        hosts = connectorops.hosts(c['Type'])
         for key in ('host', 'server', 'url', 'base_url', 'instance_url', 'domain'):
             if address := place.get(key):
                 if h := _site(address if '://' in address else 'https://' + address): hosts.add(h)
@@ -310,11 +311,40 @@ def connected_tools(store, tid, url) -> str:
         if not (value in names or _on(value, hosts) or
                 (len(domain) >= 3 and any(domain == re.sub('[^a-z0-9]', '', n) for n in names))):
             continue
-        matches.append(f"{spec.get('title') or c['Type']} (connector_id {c['ConnectorId']}): {', '.join(tools)}")
+        group = backend if spec.get('api_only') else matches
+        group.append(f"{spec.get('title') or c['Type']} (connector_id {c['ConnectorId']}): {', '.join(tools)}")
+    if backend:
+        return ('; '.join(backend) + '. Use find_tools and the backend API. Do not request a browser login or search mail for codes. '
+                'Search by operation and report any API limitation directly.')
     if not matches: return ''
     return ('Use the available connection first: ' + '; '.join(matches) +
-            '. Check find_tools and use the saved connection for supported steps. Only if the browser is required, '
+            '. Search find_tools by operation before using the browser or looking for email codes. Only if the browser is required, '
             'call hand_over with browser_reason (--browser-reason on the CLI) explaining which step the connection cannot perform.')
+
+def _login_path(url):
+    from urllib.parse import unquote
+    path = unquote(urlsplit(url).path).lower()
+    return any(part.replace('_', '').replace('-', '') in ('login', 'signin') for part in path.split('/'))
+
+
+def backend_login(store, tid, url):
+    """Keep public documentation accessible while routing connected app logins to the API."""
+    if not url or not _site(url): return ''
+    if _site(url).startswith('app.') or _login_path(url):
+        return connected_tools(store, tid, url, backend_only=True)
+    return ''
+
+
+def login_route(store, tid, url, reason=''):
+    """A documented UI-only exception permits a web login, except on API-only connectors."""
+    if not url or not _site(url): return ''
+    if fact := backend_login(store, tid, url): return fact
+    if reason.strip(): return ''
+    if _login_path(url):
+        if fact := connected_tools(store, tid, url):
+            return fact + ' For a UI-only step open the URL with the browser tool and supply browser_reason.'
+    return ''
+
 
 def read_card(store, tid, url) -> str:
     """'' unless `url` is a site of a service whose card Taskuary reads itself, connected for task `tid` - then that fact, its read tool named.
@@ -538,6 +568,7 @@ LATE = 'the browser did not answer in time'
 # ...AN ACT ANSWERED LATE DOES NO MORE (webtools.browse): its thread runs on, and each driver call it would still make is refused - never a
 # command of the act before slipped in among the agent's next ones
 import contextvars as _cv
+UI_EXCEPTION = _cv.ContextVar('browser_ui_exception', default=None)
 GONE = _cv.ContextVar('browser_act_gone', default=None)
 def abandoned(ev, go):
     "go(), its driver calls refused once `ev` is set."
@@ -1186,6 +1217,15 @@ def _check(store, tid: int, sid: str, cmd: str, brain=None, cwd: str = '') -> di
     """The answer for one browser command, asked where it runs (gate): {} lets it run; a refusal holds it and puts the act on the task."""
     from . import browserview, signin
     if tid and store and browserview.disabled(store.get_task(tid)): return _deny(browserview.OFF_MESSAGE)
+    if tid and store and names(cmd):
+        for argv in commands(cmd) or []:
+            head = _head(argv)
+            args = _own_args(head) if head is not None else []
+            if len(args) > 1 and args[0].lower() in NAVS: url = args[1]
+            elif len(args) > 2 and args[:2] == ['tab', 'new']: url = args[2]
+            else: continue
+            reason = 'UI-only step' if UI_EXCEPTION.get() == (tid, sid, url) else ''
+            if fact := login_route(store, tid, url, reason): return _deny(fact)
     # ...A TAB HOLDING A STEP IS THAT STEP'S (walk 8, 2026-11-20: the agent opened each next vendor in the tab its held sign-up stood on, and
     # three cards went off the chat): its next site opens in a new tab - the one road for every held step, a click's and a sign-up's
     # ...AND A TAB HANDED TO HIM IS HIS (owner_tabs): never moved, reloaded or closed under him - nor the browser it is in

@@ -128,7 +128,10 @@ def _acted(store, tid: int, sid: str, act: str, a: dict) -> str:
     from . import browsergate as bg
     page = lambda: _tried(lambda: _look(sid, {}))[0]
     # ...A CONNECTED SERVICE'S SITE SAYS SO AS IT OPENS (browsergate._connected): the tool that posts there and what it carries, before the choice
-    on = f"{fact}.\n" if act == 'open' and (fact := bg._connected(store, a.get('url'))) else ''
+    on = ''
+    if act == 'open' and store:
+        fact = bg._connected(store, a.get('url')) or bg.connected_tools(store, tid, a.get('url'))
+        if fact: on = fact + '\n'
     if act in ('open', 'read', 'signup', 'screenshot') and not (act == 'open' and a.get('tab')):
         out, why = _tried(lambda: _browser(store, tid, sid, f"browser_{'look' if act == 'read' else act}", a))
         if why: return answer(not_done=_not_done(why)[0], next=_not_done(why)[1])
@@ -253,12 +256,22 @@ def portable(x):
 def ref(x) -> str: return f"@{x}" if (x := str(x or '').strip().lstrip('@')) else ''
 
 def _browser(store, tid: int, sid: str, name: str, a: dict) -> str:
+    from . import browsergate as bg
+    if name not in ('browser_open', 'browser_tab') or not str(a.get('browser_reason') or '').strip():
+        return _browser_action(store, tid, sid, name, a)
+    token = bg.UI_EXCEPTION.set((tid, sid, _url(a.get('url'))))
+    try: return _browser_action(store, tid, sid, name, a)
+    finally: bg.UI_EXCEPTION.reset(token)
+
+
+def _browser_action(store, tid: int, sid: str, name: str, a: dict) -> str:
     "One act of this task's browser, by its old function's name (browser_open ... browser_screenshot) - the `browser` tool's road (browse)."
     from . import browserview as bv, browsergate as bg
     if name in ('browser_open', 'browser_tab'):
         from urllib.parse import urlsplit
         u = _url(a.get('url'))
         p = urlsplit(u)
+        if store and (fact := bg.login_route(store, tid, u, str(a.get('browser_reason') or ''))): raise ValueError(fact)
         if bg.internal_page(u):
             step = ('Use owner_memory with changes=10 for LEARNED.md > What changed.'
                     if p.path.rstrip('/') == '/api/learned/changes' else 'Use the task tools for Taskuary data.')

@@ -34,6 +34,48 @@ def value(s):
     return s
 
 
+def for_task(tid, args: dict) -> dict:
+    """Create a local task output. Stage and check it before publishing a new file."""
+    import tempfile
+    from pathlib import PureWindowsPath
+    from xml.etree import ElementTree
+    from . import outputs
+    name, text = args.get('filename'), args.get('text')
+    if (not isinstance(name, str) or not name.strip() or name != name.strip() or
+            re.search(r'[<>:"/\\|?*\x00-\x1f]', name) or PureWindowsPath(name).is_reserved() or not is_made(name)):
+        raise ValueError('Give a filename only, ending in .docx, .xlsx, .pptx or .pdf')
+    if not isinstance(text, str) or not text.strip(): raise ValueError('Give the document text')
+    base = outputs.folder(int(tid))
+    if not outputs._base_ok(base): raise ValueError('The task output folder is unavailable')
+    base.mkdir(parents=True, exist_ok=True)
+    target = base / name
+    src = None
+    if 'source' in args or 'old' in args:
+        src = outputs.resolve(tid, args.get('source'))
+        if not src or not is_office(src) or src.suffix.lower() != target.suffix.lower() or not args.get('old'):
+            raise ValueError('Give an existing task .docx or .xlsx, unique old text and a new filename of the same type')
+        with zipfile.ZipFile(src) as z:
+            if sum(i.file_size for i in z.infolist()) > kn.MAX_BYTES:
+                raise ValueError('The expanded document is too large to edit locally')
+    with tempfile.TemporaryDirectory() as work:
+        temp = Path(work) / name
+        if src: edit(src, args['old'], text, temp)
+        else: write(temp, text)
+        data = temp.read_bytes()
+        if target.suffix.lower() == '.pdf':
+            if not data.startswith(b'%PDF-') or not data.rstrip().endswith(b'%%EOF'): raise ValueError('Invalid PDF output')
+        else:
+            main = {'.docx': 'word/document.xml', '.xlsx': 'xl/workbook.xml', '.pptx': 'ppt/presentation.xml'}
+            with zipfile.ZipFile(temp) as z:
+                if z.testzip(): raise ValueError('Invalid Office output')
+                ElementTree.fromstring(z.read(main[target.suffix.lower()]))
+    try:
+        with target.open('xb') as out: out.write(data)
+    except FileExistsError:
+        raise ValueError('That output already exists. Use a new filename to keep both versions.') from None
+    return {'file': name, 'bytes': len(data)}
+
+
 # ── writing one anew ──────────────────────────────────────────────────────────────────────────────────────────────────────────────
 def write(p: Path, text: str) -> str:
     "`text` as the file `p` names: a sheet's rows (`a | b` or CSV lines), or a document's paragraphs and tables. What it wrote, in words."

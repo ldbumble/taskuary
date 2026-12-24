@@ -385,10 +385,7 @@ def _same(store, rv: dict, text: str, agent: str) -> bool:
     return wrapup._words(rv.get('DraftText')) == wrapup._words(text)
 
 
-# A ROUTINE'S OWN EMAIL GOES (the owner, 2026-11-17: "routines should send on their own too" - approval is only for what answers input from
-# outside): a routine run is his own work, so its agent's email to what he saved into the routine - himself or an explicitly approved envelope - is sent
-# at once through the one door his Send takes (verdicts.decide, which holds any other), quietly - the agent is mid-turn, it hears the send in
-# what this returns. One with no address, or to someone the run chose, waits for him.
+# Only the routine's explicit automatic email list can authorize a send. The same check covers all recipients at delivery.
 ROUTINE = 'routine'
 def routine_sends(store, tid: int, rid: int, agent: str, missing: str = '') -> dict:
     "{'sent': True} where the task is a routine's run and its email went; {'send_error': why} where it did not; {} for any other task."

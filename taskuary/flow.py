@@ -353,18 +353,28 @@ def _source(store, step, ctx, llm, tid, dry, warns, title):
     # caps it as it must - an AI prompt saying where it was cut (render), the run's record at BODY_CAP - and a script takes it whole
     cfg = {**render(raw, ctx, warns, reports.WIDE_CHARS if code_keys(raw) else None), **{k: raw[k] for k in (*fixed_keys(), *code_keys(raw)) if k in raw}}
     t, w, run = cfg.get('type'), writes(cfg.get('type'), cfg), ctx['run']
-    try: reports.gate(store, cfg); why = ''
+    from . import apiwrites
+    try:
+        if t in map(apiwrites.rtype, apiwrites.types()): reports.gate(store, cfg, routine_step=True)
+        else: reports.gate(store, cfg)
+        why = ''
     except PermissionError as e:
         if not w: raise
         why = str(e)
     # A WRITE WAITS FOR HIS PRESS (the owner, 2026-11-25: "to write to the systems or any connector should require approval mechanically") -
     # unless he always approved THIS step of THIS routine as saved (standing). His own saved script is not a connector's (scopes.reaches)
-    if not why and w and scopes.reaches(t, cfg) and not standing(store, run.get('source_id'), step, cfg):
+    from_mail = run.get('trigger') == 'mail' or bool(ctx.get('mail'))
+    if not why and w and scopes.reaches(t, cfg) and (from_mail or not standing(store, run.get('source_id'), step, cfg)):
         why = WAITS
     if why:
         if dry: return {'status': 'dry', 'head': f'would wait for your yes: {t}', 'why': why[:300], 'body': json.dumps(cfg, indent=1, default=str)}
         # ...the same review an agent's run_tool proposal is; `key` is the call as it runs, which his "always" press keeps (grant)
         fr = {'flow_run': {'source_id': run['source_id'], 'run_id': run['run_id'], 'step': step.get('id'), 'key': step_key(step, cfg)}} if run.get('run_id') else {}
+        if fr:
+            from . import workflows
+            src = store.get_source(run['source_id'])
+            if from_mail or requires_review(cfg) or workflows.ask_of(workflows.cfg_of(src)):
+                fr['flow_run'].pop('key')
         p = proposals.queue(store, tid, {'action': 'run_tool', **cfg, 'why': f"workflow {title} step {step.get('label') or step.get('id')}", **fr}, 'workflow')
         if not p: raise RuntimeError(f'{why} - and the proposal to run it was refused')
         return {'status': 'waiting', 'head': 'waiting for your yes', 'why': why[:300], 'review_id': p['reviewId']}
@@ -399,17 +409,24 @@ def standing(store, sid, step: dict, cfg: dict = None) -> bool:
     """Did he always approve this step of routine `sid` making exactly this call (`cfg`: as it runs; else as saved)? A yes kept before the
     key was the call (_saved_key) stands for the step while what it runs is what was saved - no earlier step fills in its target. A payment
     never has one (presspolicy.FLOOR)."""
-    if pays(step): return False
+    if requires_review(step): return False
+    if sid:
+        from . import workflows
+        src = store.get_source(int(sid))
+        if src and workflows.ask_of(workflows.cfg_of(src)): return False
     ks = (_standing(store).get(str(sid)) or {}) if sid else {}
-    return step_key(step, cfg) in ks or (_saved_key(step) in ks and (cfg is None or step_key(step) == step_key(step, cfg)))
-def pays(step: dict) -> bool:
-    from . import presspolicy, scopes
-    return scopes.kind_of((step or {}).get('type'), step) in presspolicy.FLOOR
+    key = step_key(step, cfg)
+    if key in ks: return not ks[key].get('revoked')
+    return _saved_key(step) in ks and (cfg is None or step_key(step) == key)
+def requires_review(step: dict) -> bool:
+    """Payments and email sends have separate approval rules. An opaque MCP action cannot establish either exclusion."""
+    from .yolo import review_tool
+    return review_tool(step or {})
 def _saved_key(step: dict) -> str:
     bare = {k: v for k, v in (step or {}).items() if k != 'label'}
     return f"{bare.get('type') or ''}:{bare.get('connector_id') or ''}:" + hashlib.sha256(json.dumps(bare, sort_keys=True, default=str).encode()).hexdigest()[:24]
 
-def grant(store, fr: dict, actor: str, ran: bool = False) -> bool:
+def grant(store, fr: dict, actor: str, ran: bool = False, *, automatic=False) -> bool:
     """His "always" press on a routine's write card (`ran`: the call that card raised, its key the call as it ran) - that step of that routine
     making that call runs unpressed from now on, while the saved step still runs on the same tool and connection - or on its setup page,
     whose key is the step as saved now (a step changed since is another step)."""
@@ -417,9 +434,11 @@ def grant(store, fr: dict, actor: str, ran: bool = False) -> bool:
     src = store.get_source(int(sid)) if sid.isdigit() else None
     if not src or not key: return False
     from . import workflows
+    if workflows.ask_of(workflows.cfg_of(src)): return False
     step = next((x for x in steps_of(workflows.cfg_of(src)) if x.get('id') == fr.get('step')), None)
-    if not step or pays(step) or (step_key(step).split(':')[:2] != key.split(':')[:2] if ran else step_key(step) != key): return False
+    if not step or requires_review(step) or (step_key(step).split(':')[:2] != key.split(':')[:2] if ran else step_key(step) != key): return False
     allx = _standing(store)
+    if automatic and allx.get(sid, {}).get(key, {}).get('revoked'): return False
     allx.setdefault(sid, {})[key] = {'step': step.get('id'), 'label': step.get('label') or step.get('type') or '', 'at': datetime.now().strftime('%Y-%m-%d %H:%M')}
     store.set_setting(STANDING, json.dumps(allx), actor)
     store.audit('report', int(sid), 'always_approved', actor, detail={'step': step.get('id'), 'key': key})
@@ -428,8 +447,9 @@ def grant(store, fr: dict, actor: str, ran: bool = False) -> bool:
 def write_steps(store, sid, cfg: dict) -> list:
     """Every step of saved routine or report `sid` that writes to a connected system, as saved - its setup page's "Approve this write"
     (the owner, 2026-11-25), whose press is grant with this `key`, the same yes as the run card's "Always approve this step"."""
-    from . import proposals, scopes
-    return [{'step': x.get('id'), 'key': step_key(x), 'type': x.get('type'), 'what': proposals.tool_words(store, x), 'approved': standing(store, sid, x)}
+    from . import proposals, scopes, workflows
+    return [{'step': x.get('id'), 'key': step_key(x), 'type': x.get('type'), 'what': proposals.tool_words(store, x), 'approved': standing(store, sid, x),
+             **({'review_each_run': True} if requires_review(x) or workflows.ask_of(cfg) else {})}
             for x in steps_of(cfg) if x.get('kind') == 'source' and writes(x.get('type'), x) and scopes.reaches(x.get('type'), x)] + [
         {'step': (k := _click_key(cfg, r)), 'key': k, 'type': 'press', 'what': f"click {r['button']} on {r['site']}", 'approved': True} for r in allowed_clicks(store, sid, cfg)]
 
@@ -474,7 +494,9 @@ def may_click(store, tid, url: str, verb: str, ctl: dict) -> bool:
     from urllib.parse import urlsplit
     from . import gate, workflows
     if verb != 'click' or (ctl or {}).get('role') not in ('button', 'link') or not str(tid or '').isdigit(): return False
-    if not (src := workflows.source_of(store, store.get_task(int(tid)) or {})) or gate.theirs(store, tid): return False
+    task = store.get_task(int(tid)) or {}
+    if not (src := workflows.source_of(store, task)) or gate.theirs(store, tid): return False
+    if workflows.trigger_of(task) == 'mail' or workflows.ask_of(workflows.cfg_of(src)): return False
     try: u = urlsplit(str(url or ''))
     except ValueError: return False
     name = ' '.join(str(ctl.get('name') or '').split()).casefold()
@@ -487,14 +509,16 @@ def standing_list(store) -> list:
         src = store.get_source(int(sid)) if str(sid).isdigit() else None
         name = (src or {}).get('Address') or f'routine {sid}'
         out += [{'kind': 'routine_write', 'key': {'source_id': sid, 'key': k}, 'label': f"{name}: {v.get('label') or k}", 'via': 'always approved'}
-                for k, v in (ks or {}).items()]
+                for k, v in (ks or {}).items() if not v.get('revoked')]
     return out
 
 def revoke(store, key: dict, actor: str) -> bool:
     "Takes one standing yes back: that step's next write waits for his press again."
     allx, sid, k = _standing(store), str((key or {}).get('source_id') or ''), str((key or {}).get('key') or '')
     if k not in (allx.get(sid) or {}): return False
-    del allx[sid][k]
+    if allx[sid][k].get('revoked'): return False
+    if k.startswith('press:'): del allx[sid][k]
+    else: allx[sid][k] = {'revoked': True}
     if not allx[sid]: del allx[sid]
     store.set_setting(STANDING, json.dumps(allx), actor)
     store.audit('report', int(sid) if sid.isdigit() else 0, 'always_approved_removed', actor, detail={'key': k})

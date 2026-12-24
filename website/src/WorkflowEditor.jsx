@@ -331,9 +331,13 @@ export default function WorkflowEditor({ sourceId, sources, connectors, types, d
             <Typography variant="caption" sx={{ color: DIM }}>works on web pages, in a browser you can watch</Typography>
           </Box>
         </Field>
-        <Field label="Ask me before" hint="what it stops and asks you about, every run">
+        <Field label="Ask me before" hint="Saved steps run automatically within their approved scope. Payments always need approval.">
           <TextField size="small" fullWidth value={cfg.ask_first || ""} placeholder="changing or deleting any Intacct record"
             onChange={(e) => set("ask_first", e.target.value)} sx={{ bgcolor: "var(--tq-panel, #fff)" }} />
+        </Field>
+        <Field label="Automatic email recipients" hint="Optional. Allow this routine to send emails, including bulk sends, only to these addresses. Separate addresses with commas. Leave blank to review every email.">
+          <TextField size="small" fullWidth multiline value={cfg.auto_email_to || ""} placeholder="team@example.com, reports@example.com"
+            onChange={(e) => set("auto_email_to", e.target.value)} sx={{ bgcolor: "var(--tq-panel, #fff)" }} />
         </Field>
         <Field label="Done when" hint="what a finished run looks like - and what it says when there was nothing to do">
           <TextField size="small" fullWidth value={cfg.done_when || ""} placeholder='one finance task per duplicate pair; "all clear" when there are none'

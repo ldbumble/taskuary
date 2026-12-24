@@ -47,6 +47,19 @@ class TheServer(unittest.TestCase):
 
     def tearDown(self): self.p.stop()
 
+    def test_mcp_finds_pipeline_stages_and_reads_them_without_relisting(self):
+        from taskuary import apireads
+        cid = self.s.get_connector_by_type('gohighlevel')['ConnectorId']
+        self.s.save_connector({'ConnectorId': cid, 'Active': 1, 'Roles': 'tool', 'Secret': 'fixture',
+                               'ConfigJson': '{"location_id":"demo"}'}, 'test')
+        found, err = tool(self.tid, 'find_tools', query='New Orders pipeline stages')
+        assert not err and 'gohighlevel_get_opportunities_pipelines:' in found and 'gohighlevel_put_opportunities_pipelines_id:' in found, found
+        answer = {'pipelines': [{'id': 'p1', 'name': 'New Orders', 'stages': [{'id': 's1', 'name': 'New'}]}]}
+        with mock.patch.object(apireads.requests, 'get', return_value=mock.Mock(status_code=200, json=lambda: answer, text=json.dumps(answer))) as get:
+            result, err = tool(self.tid, 'find_tools', query='gohighlevel_read', run={'connector_id': cid, 'path': '/opportunities/pipelines'})
+        assert not err and 'New Orders' in result, result
+        assert get.call_args.kwargs['params'] == {'locationId': 'demo'}
+
     def test_a_call_held_for_his_press_says_it_is_alive_until_its_answer(self):
         """Walk 11 (Claude CLI, 0.4.6.43): the agent's hand_over raised his sign-in card and its call was held there; POST /api/mcp stood silent,
         and at 90 s Claude Code ended the call as lost - its turn failed under the card. Proved on the real CLI: a call that sends neither its
@@ -2066,11 +2079,11 @@ def test_connection_aliases_load_only_the_matching_tool_and_stay_discoverable_el
             assert 'browser_reason' in ts['hand_over']['inputSchema']['properties']
     for title in ('Review GHL contacts', 'Check Go High Level contacts'):
         for road, ts in _roads(s, f.task(title)).items():
-            assert set(ts) == WHOLE | {'gohighlevel_read'}, road
-            assert _size(list(ts.values())) - _size(list(before[road].values())) < 800, road
+            assert set(ts) == WHOLE | {'gohighlevel_read', 'gohighlevel_write'}, road
+            assert _size(list(ts.values())) - _size(list(before[road].values())) < 2 * 800, road  # read and write
     assert 'gohighlevel_read' in agenttools.find(s, plain, 'GHL')
     for road, ts in _roads(s, plain).items():
-        assert set(ts) == WHOLE | {'gohighlevel_read'}, road
+        assert set(ts) == WHOLE | {'gohighlevel_read', 'gohighlevel_write'}, road
     for road, ts in _roads(s, f.task('Planning highlights')).items():
         assert set(ts) == WHOLE, road
 
@@ -2078,6 +2091,23 @@ def test_connection_aliases_load_only_the_matching_tool_and_stay_discoverable_el
 # ...WHAT RIDES ON EVERY CALL, MEASURED (2026-12-09): a task with ten connections listed every operation of each, typed - 71 tools, ~51,000
 # characters (~12.8k tokens) on every call. The core and one line a connection: under 10,500 characters (~2.6k tokens)
 LIST_CHARS = 10_500
+def test_find_tools_discovers_operations_on_a_task_that_never_named_the_vendor():
+    from taskuary.testing import Factory
+    from taskuary import apiwrites, apireads, connectorcatalog
+    s = MemoryStore()
+    cid = s.get_connector_by_type('gohighlevel')['ConnectorId']
+    s.save_connector({'ConnectorId': cid, 'Active': 1, 'Roles': 'tool', 'Secret': 'fixture', 'ConfigJson': '{"location_id":"demo"}'}, 'test')
+    for query, op, body in (('add pipeline stages', 'gohighlevel_put_opportunities_pipelines_id', '/opportunities/pipelines/<pipelineId>'),
+                            ('create workflow', 'gohighlevel_post_workflows', '"triggers"'), ('CRM', 'gohighlevel_write', '"triggers"'),
+                            ('workflow automation', 'gohighlevel_post_workflows', '"triggers"')):
+        tid = Factory(s).task('Plan the week')
+        result = agenttools.find(s, tid, query)
+        assert f'{op}:' in result and body in result, (query, result)
+        assert all(op in ts for ts in _roads(s, tid).values())
+    for _, call in connectorcatalog.by_type('gohighlevel')['operations']['gohighlevel_write']:
+        assert apiwrites.allowed(apireads.table()['gohighlevel'], call['method'], call['path'].replace('<pipelineId>', 'p1'))
+
+
 def test_a_task_with_ten_connections_lists_under_a_fixed_bound():
     from taskuary import docsync, systemtools
     from taskuary.connectorcatalog import cards

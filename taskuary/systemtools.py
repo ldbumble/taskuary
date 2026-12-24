@@ -13,6 +13,7 @@ dotted name is how a CLI spells a server's tool (agenttools.bare).
 WHAT A CALL DOES IS THE ONE ROAD run_system ALREADY WAS (agenttools.aliased -> server.tool_run): a read runs and its data comes back, a
 write is the card his press runs (locked rule 9; scopes decides which), a failure is the system's own words with the call made right."""
 import importlib, json, re
+from . import connectorops
 from functools import lru_cache
 
 MODELLED = {'aws': 'aws'}        # a tool type that runs any operation of its vendor's model -> the module that reads the model (operations, operation)
@@ -45,13 +46,17 @@ def _op(name: str):
     return (t, importlib.import_module(f'.{MODELLED[t]}', __package__), k) if t and (k := _modelled(t).get(name)) else None
 
 
-def known(name) -> bool: return isinstance(name, str) and (name in types() or _op(name) is not None)
-def type_of(name: str) -> str: return op[0] if (op := _op(name)) else name
+def known(name) -> bool:
+    return isinstance(name, str) and (name in types() or name in connectorops.routes() or _op(name) is not None)
+def type_of(name: str) -> str:
+    if route := connectorops.routes().get(name): return route.tool
+    return op[0] if (op := _op(name)) else name
 
 
 def writes(name: str) -> bool:
     "Is tool `name` one whose call waits for his press - by its executor's line (scopes.ACTIONS), a modelled operation by its model's own rule?"
     from . import scopes
+    if route := connectorops.routes().get(name): return writes(route.tool)
     if (op := _op(name)): return not op[1].is_read(op[1].call(op[2], {}))
     return scopes.needs(name) != 'read' and name not in scopes.OWN_STORE
 
@@ -86,6 +91,15 @@ def spec(name: str) -> tuple:
     from .connectorcatalog import by_type
     from .docsync import tool_fields
     from .reports import card_of
+    if route := connectorops.routes().get(name):
+        schema = route.schema()
+        schema['properties']['connector_id'] = CONNECTOR
+        if route.write:
+            schema['properties'].update(_many(name))
+            schema.pop('required', None)  # Required fields may be supplied on each item instead.
+        title = (by_type(card_of(route.tool)) or {}).get('title') or route.tool
+        tip = route.label or ('Write' if route.write else 'Read')
+        return f'{title}: {tip}. {route.method} {route.path} via {route.tool}.' + (f' {PRESS}' if route.write else ''), schema
     if (op := _op(name)):
         does, schema = op[1].operation(op[2])
         own = {k: v for k, v in (('region', {'type': 'string'}), ('connector_id', CONNECTOR), *_many(name)) if k not in schema['properties']}
@@ -103,6 +117,17 @@ def taken(name: str, args: dict) -> dict:
     """Tool `name`'s call `args` as its executor takes it (server.tool_run): its type, and a modelled operation's own fields under its model's call -
     a write's `items` each what its own call holds beyond the one they share."""
     a = dict(args or {})
+    if route := connectorops.routes().get(name):
+        if a.get('help'): return {'type': route.tool, 'help': True}
+        if route.write and 'items' in a:
+            items = a.pop('items')
+            if not isinstance(items, list) or not items or not all(isinstance(x, dict) for x in items):
+                raise ValueError('Supply one or more JSON objects in items')
+            calls = [route.call({**a, **x}) for x in items]
+            base = {k: v for k, v in calls[0].items() if k in ('type', 'method', 'path', 'connector_id')
+                    and all(x.get(k) == v for x in calls)}
+            return {**base, 'items': [{k: v for k, v in x.items() if k not in base} for x in calls]}
+        return route.call(a)
     if _many(name) and isinstance(its := a.pop('items', None), list):
         each = [taken(name, {**a, **it}) for it in its if isinstance(it, dict)]
         base = {k: v for k, v in taken(name, a).items() if all(x.get(k) == v for x in each)}
@@ -113,6 +138,8 @@ def taken(name: str, args: dict) -> dict:
 def back(name: str, a: dict) -> dict:
     "An executor's call `a` as tool `name` takes it - `taken` undone, for the call a refusal shows."
     a = dict(a or {})
+    if route := connectorops.routes().get(name):
+        return {k: v for k, v in a.items() if k in spec(name)[1]['properties']}
     if not (op := _op(name)): return {k: v for k, v in a.items() if k != 'type'}
     return {**(a.get('params') if isinstance(a.get('params'), dict) else {}), **{k: a[k] for k in ('connector_id', 'region') if a.get(k)}}
 

@@ -22,14 +22,27 @@ def test_connected_tool_before_owner_or_vault(kind, title, url):
     assert not bg.connected_tools(s, tid, url.split('/login')[0].rstrip('/') + '.unrelated.example')
     with patch('taskuary.workstreams.may_use', return_value=False):
         assert not bg.connected_tools(s, tid, url)
+    with patch.object(signin, 'fields_of', return_value={'top': True, 'password': True, 'href': url}):
+        guidance = signin.ready(s, tid, 'test')
+        assert kind + '_read' in guidance
+        if kind == 'gohighlevel': assert 'gohighlevel_write' in guidance
     with patch.object(browserview, 'state', return_value={'open': True, 'url': url}), \
             patch.object(bg, 'page_error', return_value=''), patch.object(signin, 'needs', return_value={'auto': True}) as vault:
         got = browserview.hand_over(s, tid, sid='test', sign_in=True)
         assert not got['ok'] and kind + '_read' in got['why']
         vault.assert_not_called()
         assert not browserview.handing(s, tid)
-        browserview.hand_over(s, tid, sid='test', sign_in=True, browser_reason='This export is only in the web UI')
-        vault.assert_called_once()
+        result = browserview.hand_over(s, tid, sid='test', sign_in=True, browser_reason='This export is only in the web UI')
+        if kind == 'gohighlevel':
+            assert not result['ok'] and 'gohighlevel_write' in result['why']
+            vault.assert_not_called()
+            with pytest.raises(ValueError, match='gohighlevel_write'):
+                webtools._browser(s, tid, 'test', 'browser_open', {'url': url})
+            refusal = bg.check(s, tid, 'test', f'agent-browser open {url}')
+            assert 'gohighlevel_write' in refusal['hookSpecificOutput']['permissionDecisionReason']
+            assert not bg.backend_login(s, tid, 'https://marketplace.gohighlevel.com/docs/')
+        else:
+            vault.assert_called_once()
 
 
 def test_only_explicit_username_first_login_goes_to_vault():

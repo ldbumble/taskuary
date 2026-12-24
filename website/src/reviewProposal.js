@@ -417,6 +417,7 @@ const present = (review) => {
   // 60 lines of Python): what it does, when and where it runs, its steps - the script folded under "Show the script"
   // ...and a routine or report built from its instructions (no script): what it will do, and the skill or template it was built from, cited
   const adds = proposal?.adds_skill;
+  const automaticEmail = proposal?.auto_email_to ? [{ label: "Automatic email recipients", now: String(proposal.auto_email_to) }] : [];
   // ...a routine or report built from its instructions (no script): what it will do, and the skill or template it was built from, cited -
   // and the skill it uses, where its press adds it to his skills, in its own box on this one card (adds_skill)
   if (proposal?.action === "save_routine" && !proposal.script) return {
@@ -425,7 +426,7 @@ const present = (review) => {
     context: review.Reason || "Proposed · nothing is saved until you approve",
     lead: upFirst(String(proposal.why || proposal.title || "A routine")),
     leadWhy: `Runs ${proposal.runs || "when you run it"}${adds ? ` · uses the skill ${adds.slug}, ${adds.into ? "changed" : "added to your skills"} by this press` : proposal.skill ? ` · uses your skill ${proposal.skill}` : ""}${proposal.based_on ? ` · built from ${proposal.based_on}` : ""}.`,
-    rows: [...(proposal.clicks ? [{ label: "Clicks without asking", now: String(proposal.clicks) }] : []), ...(adds ? skillRows(adds) : [])], ...skillBox(proposal),
+    rows: [...automaticEmail, ...(proposal.clicks ? [{ label: "Clicks without asking", now: String(proposal.clicks) }] : []), ...(adds ? skillRows(adds) : [])], ...skillBox(proposal),
     destinationLabel: "Done when",
     destination: proposal.done_when && proposal.done_when !== proposal.prompt ? String(proposal.done_when) : "",
     approveLabel: APPROVE,
@@ -436,6 +437,7 @@ const present = (review) => {
   if (proposal?.action === "save_routine") return {
     kind: "action",
     title: "Save this as a routine",
+    rows: automaticEmail,
     context: review.Reason || "Proposed · nothing is saved or run until you approve",
     lead: upFirst(String(proposal.why || proposal.title || "A routine")),
     leadWhy: `Runs ${proposal.runs || "when you run it"}, on this computer${Array.isArray(proposal.steps) && proposal.steps.length

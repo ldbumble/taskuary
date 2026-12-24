@@ -28,6 +28,32 @@ def _listed(s: dict) -> str: return ', '.join(f'{m} {_said(p)}' for m, p in s['w
 def allowed(s: dict, method: str, bare: str) -> bool: return any(m == method and re.fullmatch(p, bare) for m, p in s.get('writes') or ())
 
 
+def _highlevel(cfg, key, method, path, body, params, headers, query):
+    location = apireads._names('{location_id}', apireads.Fields('gohighlevel', cfg, key))
+    if '?' in path or params or not isinstance(body, dict) or 'locationId' in body or 'location_id' in body:
+        raise NotAWrite('Send only the JSON body. The GoHighLevel card selects the location.')
+    headers['Version'] = 'v4'
+    if path == '/workflows':
+        query['locationId'] = location
+        return
+    if 'stages' in body and (not isinstance(body['stages'], list) or not body['stages'] or
+                             not all(isinstance(s, dict) and isinstance(s.get('id', ''), str) for s in body['stages'])):
+        raise NotAWrite('Send a nonempty list of pipeline stages with existing IDs as strings.')
+    if method == 'PUT':
+        # An omitted stage moves its opportunities and drops its triggers. Recheck at approval time.
+        pid = path.rsplit('/', 1)[1]
+        if not re.fullmatch('[a-zA-Z0-9_-]+', pid): raise NotAWrite('Invalid pipeline ID')
+        data = apireads.get('gohighlevel', cfg, key, '/opportunities/pipelines')
+        current = next((p for p in data['pipelines'] if p.get('id') == pid), None)
+        if not current or current.get('locationId', location) != location:
+            raise NotAWrite('Pipeline not found in the selected GoHighLevel location')
+        if 'stages' in body:
+            existing = [stage.get('id') for stage in current.get('stages') or []]
+            kept = [stage['id'] for stage in body['stages'] if 'id' in stage]
+            if not existing or not all(existing) or len(existing) != len(kept) or set(existing) != set(kept):
+                raise NotAWrite('Read the pipeline again and retain every existing stage ID. Stage removal is unsupported.')
+
+
 def call(t: str, cfg: dict, key: str, method: str, path: str, body=None, params: dict | None = None, store=None):
     "One write, exactly as given: the row's method and path only, the card's key where its reads carry it."
     s, m = apireads.table()[t], str(method or 'POST').strip().upper()
@@ -36,9 +62,12 @@ def call(t: str, cfg: dict, key: str, method: str, path: str, body=None, params:
     if not allowed(s, m, bare := path.split('?')[0]):                     # ...before any sign-in or token swap: a refused write reaches nobody
         raise NotAWrite(f"{s['title']}: {m} {bare} is not one of the writes this card makes ({_listed(s)})")
     base, h, q, _ = apireads.request_parts(t, cfg, key, store)
+    if t == 'gohighlevel': _highlevel(cfg, key, m, path, body, params, h, q)
     kw = dict(headers={'Accept': 'application/json', **h}, params={**(params or {}), **q}, timeout=TIMEOUT, allow_redirects=False)
     if body is not None: kw['data' if s.get('write_as') == 'form' else 'json'] = body
     r = apireads.sent(s, requests.request, m, apireads.url_of(t, cfg, path, base), write=True, **kw)
+    if t == 'gohighlevel' and r.status_code == 403 and 'WORKFLOW_API_NOT_ENABLED_FOR_LOCATION' in r.text:
+        raise RuntimeError('HighLevel has not enabled the workflow API for this sub-account. Signing in again will not enable it.')
     if r.status_code >= 300 or apireads.refused(s, r): raise apireads.answered(s, apireads.auth_of(s, cfg), r, s.get('write_scope') or 'write access')
     try: return r.json()
     except ValueError: return r.text
@@ -57,4 +86,8 @@ def runner(t: str):
     ex = s.get('write_example') or s['writes'][0][1]
     run.__doc__ = (f'{{"method": "{s["writes"][0][0]}", "path": "{ex}", "body": {{}}}} - a write under {s["title"]}\'s API with the card\'s key, '
                    f'only to: {_listed(s)}. It runs on his press.')
+    if t == 'gohighlevel':
+        run.__doc__ = ('{"method":"POST","path":"/opportunities/pipelines","body":{}} - API only. '
+                       'POST /opportunities/pipelines or PUT /opportunities/pipelines/<id>. Read first. Include all stages '
+                       'with name, position and existing IDs. POST /workflows creates drafts. Omit locationId.')
     return run

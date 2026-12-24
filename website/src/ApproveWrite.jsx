@@ -33,6 +33,9 @@ export default function ApproveWrite({ sid, w, changed = false, onChanged }) {
   const approve = () => press(() => api.post(`/api/sources/${sid}/always`, { step: w.step, key: w.key }));
   const takeBack = () => press(() => api.post("/api/trusted/remove", { kind: "routine_write", key: { source_id: String(sid), key: w.key } }));
   const on = w.approved && !changed;
+  if (w.review_each_run && !changed) return (
+    <Typography variant="caption" sx={{ color: DIM }}>This step needs your approval on each run. It will {w.what}.</Typography>
+  );
   return (
     <Box data-tq-approve-write={on ? "approved" : changed ? "changed" : "waits"} onClick={(e) => e.stopPropagation()}
       sx={{ border: `1px solid ${BORDER}`, borderRadius: 1.5, bgcolor: PANEL2, px: 1.25, py: 0.9, display: "flex", alignItems: "center", gap: 1, flexWrap: "wrap" }}>

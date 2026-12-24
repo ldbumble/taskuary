@@ -8869,7 +8869,13 @@ def sources():
     for r in rows:
         if r.get('Channel') != 'report': continue
         # ...and its clock in the server's one phrase (reports.schedule_words): the page draws it, never says it again
-        try: c = json.loads(r.get('ConfigJson') or '{}'); r['RouteWords'], r['ScheduleWords'] = route_words(c), schedule_words(c)
+        try:
+            from . import workflows
+            c = json.loads(r.get('ConfigJson') or '{}')
+            if workflows.is_workflow(c) and 'auto_email_to' not in c:
+                c['auto_email_to'] = ', '.join(sorted(workflows.automatic_recipients(store, c)))
+                r['ConfigJson'] = json.dumps(c)
+            r['RouteWords'], r['ScheduleWords'] = route_words(c), schedule_words(c)
         except ValueError: pass
     return {'data': rows, 'default_repo': (cfg.get('github') or {}).get('default_repo')}
 

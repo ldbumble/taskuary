@@ -308,13 +308,14 @@ def call(t: str, cfg: dict, key: str, path: str, params: dict | None = None, bod
     else: body = None
     if t == 'gohighlevel':
         location = _names('{location_id}', f)
+        if bare == '/workflows': h['Version'] = 'v4'
         query = parse_qsl(urlsplit(path).query, keep_blank_values=True)
         if post:
             if not isinstance(body, dict): raise NotARead('GoHighLevel contact search needs a JSON object')
             body.setdefault('pageLimit', 20)
             if 'searchAfter' not in body: body.setdefault('page', 1)
             body.setdefault('locationId', location)
-        elif bare in ('/opportunities/pipelines', '/opportunities/search') and not any(k == 'locationId' for k, _ in query):
+        elif bare in ('/opportunities/pipelines', '/opportunities/search', '/workflows') and not any(k == 'locationId' for k, _ in query):
             params.setdefault('locationId', location)
         for name, value in [*query, *params.items(), *(body or {}).items()]:
             if name in ('locationId', 'location_id') and value != location:
@@ -388,6 +389,9 @@ def runner(t: str):
         return (f"{s['title']}: {n} items" if n is not None else f"{s['title']} answered"), json_body(j)
     verb = f" (POST {', '.join(s['post'])} with \"body\")" if s.get('post') else ''
     run.__doc__ = f'{{"path": "{s.get("example") or s["probe"]}", "params": {{}}}} - a read under {s["title"]}\'s API with the card\'s key{verb}. Reads only.'
+    if t == 'gohighlevel':
+        run.__doc__ = ('{"path":"/opportunities/pipelines","params":{}} - Use the saved API token. No browser or email codes. '
+                       'GET pipelines, /workflows, /opportunities/search or POST /contacts/search with "body".')
     return run
 
 

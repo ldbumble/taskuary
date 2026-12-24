@@ -567,6 +567,10 @@ def test_how_far_a_run_is_is_read_off_its_outputs_counter_or_percent():
     assert serve.progress('NIGHTLY: batch 3/5') == {'done': 3, 'of': 5, 'pct': 60, 'text': 'batch 3/5'}
     assert serve.progress('rows 2 of 8\ncopied 42% so far')['text'] == '42%', 'the newest line counts'
     assert serve.progress('report for 31/12') is None and serve.progress('nothing countable') is None
+    for label in ('batch 999/1000', '99.9%'):
+        reading = serve.progress(label)
+        assert reading['pct'] == 99 and reading['text'] == label
+    assert serve.progress('batch 1000/1000')['pct'] == serve.progress('100%')['pct'] == 100
     assert [serve.took(x) for x in (None, 7, 61, 720, 3600, 7500)] == ['', '7 s', '1 min', '12 min', '1 h', '2 h 5 min']
     assert serve.said({'phase': 'running', 'secs': 720, 'task': 12, 'progress': {'text': 'batch 3/5'}}) == 'Running · batch 3/5 · 12 min'
     assert serve.said({'phase': 'finished', 'exit': 0, 'secs': 2820}) == 'Finished · exit 0 · 47 min'

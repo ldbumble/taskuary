@@ -405,6 +405,7 @@ CLOSED_FEATURES = {'apps': False, 'plugins': False, 'remote_plugin': False, 'ima
                    'in_app_updates': False, 'fast_mode': False, 'ultrafast_mode': False, 'skill_mcp_dependency_install': False,
                    # ...and its own browser and computer tools - Taskuary's browser is the one it drives, held where it runs. Its sub-agents
                    # and goals stay Codex's own (audit-in-the-way, deletion 8: Codex as Codex)
+                   'plugin_sharing': False, 'recommended_plugins': False, 'browser_use_full_cdp_access': False,
                    'browser_use': False, 'browser_use_external': False, 'in_app_browser': False, 'computer_use': False}
 # ...AND CODEX'S OWN BUNDLED SKILLS (imagegen, openai-docs, skill-creator, skill-installer: ~2.2k of skill index on every turn of every task, the
 # review of 2026-11-23) - Codex's work in its own home, none of it a task's. For every Codex Taskuary starts, as OWNER_CLI_OFF; his own skills stay

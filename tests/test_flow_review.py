@@ -176,6 +176,67 @@ def test_always_approve_covers_the_call_he_pressed_never_a_target_an_earlier_rea
     assert not flow.standing(s, 77, filled, {'type': 'smb_write', 'path': 'payroll/salaries.csv', 'content': 'x'})
 
 
+def test_owner_save_authorizes_fixed_highlevel_step_and_respects_revoke():
+    from taskuary import apiwrites
+    s = MemoryStore()
+    cid = s.get_connector_by_type('gohighlevel')['ConnectorId']
+    s.save_connector({'ConnectorId': cid, 'Active': 1, 'Secret': 'test', 'ConfigJson': '{"location_id":"loc1"}'}, 'owner')
+    step = {'id': 's1', 'kind': 'source', 'type': 'gohighlevel_write', 'connector_id': cid,
+            'method': 'POST', 'path': '/workflows', 'body': {'name': 'Intake'}}
+    cfg = {'type': 'agent', 'access': 'write', 'title': 'Intake', 'flow': [step]}
+    with mock.patch('taskuary.docsync.sync_connections'):
+        sid = workflows.save(s, {'Channel': 'report', 'Address': 'Intake', 'Active': 1, 'ConfigJson': json.dumps(cfg)}, 'owner')
+        assert flow.standing(s, sid, step)
+        assert not flow.standing(s, sid, step, dict(step, path='/opportunities/pipelines'))
+        src = s.get_source(sid)
+        with mock.patch.object(reports, 'gate', REAL_GATE), mock.patch.object(apiwrites.requests, 'request') as sent:
+            sent.return_value.status_code = 200
+            sent.return_value.json.return_value = {'status': 'draft'}
+            for _ in range(2):
+                result = flow.execute(s, src, run_task(s, src), llm=no_model)
+                assert result['steps'][0]['status'] == 'ok', result
+            assert sent.call_count == 2
+            result = flow.execute(s, src, run_task(s, src), 'mail', llm=no_model)
+            assert result.get('waiting') and sent.call_count == 2
+        assert flow.revoke(s, {'source_id': sid, 'key': flow.step_key(step)}, 'owner')
+        workflows.save(s, {'SourceId': sid, 'ConfigPatch': {'daily_at': '09:00'}}, 'owner')
+        assert not flow.standing(s, sid, step)
+        for ask in ('Before updating anything', ''):
+            workflows.save(s, {'SourceId': sid, 'ConfigPatch': {'ask_first': ask}}, 'owner')
+            assert not flow.standing(s, sid, step)
+        assert not flow.standing_list(s)
+
+
+def test_sending_messages_and_publishing_invoices_requires_review():
+    for step in ({'type': 'textline_write', 'path': '/api/conversations.json'},
+                 {'type': 'square_write', 'path': '/invoices/i1/publish'}, {'type': 'zoho_invoice_send'}):
+        assert flow.requires_review(step)
+
+
+def test_legacy_email_permissions_survive_edits_without_inheriting_new_addresses():
+    s = MemoryStore()
+    old = {'type': 'agent', 'access': 'write', 'prompt': 'Email ray@northwind.example'}
+    fields = {'Channel': 'report', 'Address': 'Legacy', 'Active': 1, 'ConfigJson': json.dumps(old)}
+    with mock.patch('taskuary.senders.own_addresses', return_value={'me@northwind.example'}):
+        sid = s.save_source(fields, 'owner')
+        def allowed():
+            return workflows.automatic_recipients(s, workflows.cfg_of(s.get_source(sid)))
+        expected = {'me@northwind.example', 'ray@northwind.example'}
+        assert allowed() == expected
+        workflows.save(s, {'SourceId': sid, 'ConfigPatch': {'prompt': old['prompt'] + ' and new@northwind.example'}}, 'owner')
+        assert allowed() == expected
+        workflows.save(s, {'SourceId': sid, 'ConfigPatch': {'auto_email_to': ''}}, 'owner')
+        assert allowed() == set()
+        sid = workflows.save(s, dict(fields, Address='New'), 'owner')
+        assert allowed() == set()
+
+
+def test_automatic_email_list_rejects_malformed_addresses_before_save():
+    s = MemoryStore()
+    with pytest.raises(ValueError, match='plain email'):
+        workflows.save(s, {'Channel': 'report', 'ConfigJson': json.dumps({'auto_email_to': 'bad address'})}, 'owner')
+
+
 def test_always_approve_never_covers_a_payment():
     """The owner, 2026-12-11: a payment is a card he presses, never a standing yes. A routine's order step pressed "Always" keeps nothing, and
     one kept in his settings from before is no yes for it: each run waits for his press."""

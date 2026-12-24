@@ -68,8 +68,10 @@ test("a question asked in words keeps its choices and Send once answered", async
 test("draft options keep their space but only a waiting reply promises a send", async () => {
   const { card } = await P, { JSDOM } = await import("jsdom");
   const two = (more) => reply({ DraftText: "First", Versions: JSON.stringify([{ text: "First" }, { text: "Second" }]), ...more });
-  for (const [r, seen] of [[two(), "visible"], [two({ Status: "approved", FinalText: "Second", DecidedAt: "2026-12-04 09:05:00" }), "hidden"], [two({ Status: "rejected" }), "hidden"], [two({ Status: "superseded" }), "hidden"]]) {
-    const { window } = new JSDOM(card(r)), picks = window.document.querySelector('[data-tq-picks="version"]');
+  for (const [r, seen, past = false] of [[two(), "visible"], [two(), "hidden", true],
+    [two({ Status: "approved", FinalText: "Second", DecidedAt: "2026-12-04 09:05:00" }), "hidden"],
+    [two({ Status: "rejected" }), "hidden"], [two({ Status: "superseded" }), "hidden"]]) {
+    const { window } = new JSDOM(card(r, past)), picks = window.document.querySelector('[data-tq-picks="version"]');
     assert.equal(picks.querySelectorAll("[data-tq-pick-choice]").length, 2, r.Status);
     const hint = [...picks.querySelectorAll("span")].find((e) => e.textContent === "Only the draft below will be sent.");
     assert.equal(window.getComputedStyle(hint).visibility, seen, r.Status);

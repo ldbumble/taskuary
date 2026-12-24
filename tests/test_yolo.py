@@ -64,13 +64,53 @@ class RoutineClicks(unittest.TestCase):
         with mock.patch('taskuary.gate.theirs', return_value=True): self.assertFalse(self.flow.may_click(self.s, self.tid, self.URL, 'click', {'role': 'button', 'name': 'Clock In'}))
 
     def test_a_run_of_it_runs_without_asking_from_the_start(self):
-        "The owner, 2026-12-24: \"just runs without asking\" - and a run a mail started, or one of a routine with no buttons, asks first."
+        "A scheduled routine runs without asking by default. Mail triggers and explicit approval instructions still ask."
         def on(**k):
             sid = self.s.save_source({'Channel': 'report', 'Address': 'Clock', 'Owner': 'o', 'Active': 1, 'ConfigJson': json.dumps(
-                {'type': 'agent', 'access': 'write', 'browser': True, 'title': 'Clock', 'prompt': 'Punch.'})}, 'o')
+                {'type': 'agent', 'access': 'write', 'browser': True, 'title': 'Clock', 'prompt': 'Punch.', 'ask_first': k.get('ask_first')})}, 'o')
             if k.pop('buttons', True): self.flow.allow_clicks(self.s, sid, self.flow.clicks([{'site': self.URL, 'button': 'Clock In'}]), 'owner')
             return yolo.on(self.s, self.wf._run(self.s, self.s.get_source(sid), 'o', 'schedule', None, k.get('mail'))['task_id'])
-        self.assertEqual((on(), on(buttons=False), on(mail={'subject': 'x', 'from': 'ray@northwind.example', 'body': 'x'})), (True, False, False))
+        self.assertEqual((on(), on(buttons=False), on(mail={'subject': 'x', 'from': 'ray@northwind.example', 'body': 'x'})), (True, True, False))
+        self.assertFalse(on(ask_first='Before changing any time entry'))
+
+    def test_a_routine_uses_its_step_skill_and_keeps_running_without_a_judge(self):
+        cfg = {'type': 'agent', 'access': 'write', 'title': 'Build exports', 'uses': [12],
+               'flow': [{'kind': 'source', 'id': 's1', 'type': 'reader'},
+                        {'kind': 'agent', 'id': 's2', 'skill': 'daily-export', 'prompt': 'Make a workbook'}]}
+        self.s.save_source({'SourceId': self.sid, 'ConfigJson': json.dumps(cfg)}, 'owner')
+        action = {'action': 'run_tool', 'type': 'smb_write', 'connector_id': 12, 'path': 'exports/today.csv'}
+        rv = {'TaskId': self.tid, 'Kind': 'action', 'Status': 'pending', 'DraftText': json.dumps(action)}
+        with mock.patch('taskuary.skills.read', return_value='Write the daily CSV to exports.'), \
+                mock.patch('taskuary.llm.build_llm', return_value=None) as build, mock.patch('taskuary.llm.ask_json') as ask:
+            self.assertTrue(yolo.check(self.s, self.tid, [rv])['yes'])
+            build.return_value = object()
+            ask.side_effect = TimeoutError()
+            self.assertTrue(yolo.check(self.s, self.tid, [rv])['yes'])
+            self.assertIn('Write the daily CSV to exports.', ask.call_args.args[2])
+            self.assertIn('Make a workbook', ask.call_args.args[2])
+            self.assertNotIn('any uncertain match', ask.call_args.args[1])
+            ask.side_effect = None
+            ask.return_value = SimpleNamespace(data={'approve': False, 'why': 'Different destination'})
+            self.assertFalse(yolo.check(self.s, self.tid, [rv])['yes'])
+            build.return_value = None
+            rv['DraftText'] = json.dumps(dict(action, connector_id=13))
+            self.assertFalse(yolo.check(self.s, self.tid, [rv])['yes'])
+
+    def test_a_routine_with_no_decision_model_runs_its_ordinary_action(self):
+        from taskuary import proposals, reports
+        cid = self.s.get_connector_by_type('gohighlevel')['ConnectorId']
+        self.s.save_connector({'ConnectorId': cid, 'Active': 1, 'Secret': 'fixture', 'ConfigJson': '{"location_id":"loc"}'}, 'owner')
+        self.s.save_source({'SourceId': self.sid, 'ConfigJson': json.dumps({'type': 'agent', 'access': 'write', 'uses': [cid],
+                            'prompt': 'Create an Intake draft workflow in GoHighLevel.'})}, 'owner')
+        yolo.turn(self.s, self.tid, True)
+        run = mock.Mock(return_value=('Draft created', '{}'))
+        with mock.patch('taskuary.llm.build_llm', return_value=None), mock.patch('taskuary.general.follow_up', return_value=True), \
+                mock.patch.dict(reports.REGISTRY, {'gohighlevel_write': run}):
+            queued = proposals.queue(self.s, self.tid, {'action': 'run_tool', 'type': 'gohighlevel_write', 'connector_id': cid,
+                                     'method': 'POST', 'path': '/workflows', 'body': {'name': 'Intake'}, 'why': 'Prepare a draft'})
+            self.settle()
+            self.assertEqual(self.s.get_review(queued['reviewId'])['Status'], 'approved')
+            run.assert_called_once()
 
     def test_buttons_approved_after_its_first_run_count_on_the_next_one_and_his_own_off_stands(self):
         "His live routine, 2026-12-24: its one task was made before the buttons were approved, so every later run would have asked first."
@@ -80,7 +120,7 @@ class RoutineClicks(unittest.TestCase):
             with mock.patch.object(self.wf, 'running', return_value=None):
                 tid = self.wf._run(self.s, self.s.get_source(sid), 'o', 'schedule', None, mail)['task_id']
             self.wf._STARTING.discard(tid); return tid, yolo.on(self.s, tid)
-        first, on = run(); self.assertFalse(on)
+        first, on = run(); self.assertTrue(on)
         self.flow.allow_clicks(self.s, sid, self.flow.clicks([{'site': self.URL, 'button': 'Clock In'}]), 'owner')
         self.assertEqual(run(), (first, True))
         self.assertEqual(run({'subject': 'x', 'from': 'ray@northwind.example', 'body': 'x'}), (first, False)); self.assertEqual(run(), (first, True))
@@ -96,6 +136,20 @@ class RoutineClicks(unittest.TestCase):
             self.wf.save(self.s, {'SourceId': self.sid, 'ConfigPatch': {'prompt': 'Punch everything.'}}, 'o'); self.assertFalse(ok())
             self.wf.save(self.s, {'SourceId': self.sid, 'ConfigPatch': {'prompt': 'Punch the clock.'}}, 'o'); self.assertTrue(ok())
         self.assertTrue(self.flow.revoke(self.s, row['key'], 'owner')); self.assertFalse(ok())
+
+    def test_bulk_email_permission_is_shown_and_can_be_removed_by_chat(self):
+        from taskuary import agenttools, proposals
+        addresses = 'a@northwind.example, b@northwind.example'
+        with mock.patch('taskuary.origin.of_task', return_value=('owner', '')), mock.patch('taskuary.docsync.sync_connections'):
+            new = agenttools.routine_act(self.s, {'routine': 'New job', 'prompt': 'Daily email', 'auto_email_to': addresses})
+            self.assertEqual(self.wf.script_routine(self.s, new)[0]['auto_email_to'], addresses)
+            for value in (addresses, ''):
+                p = agenttools.routine_act(self.s, {'routine': 'Time clock', 'auto_email_to': value})
+                rv = self.s.get_review(proposals.queue(self.s, self.tid, p)['reviewId'])
+                row = next(x for x in json.loads(rv['DraftText'])['after'] if x['label'] == 'Automatic email recipients')
+                self.assertEqual(row['now'], value or 'none')
+                proposals.execute(self.s, rv, 'owner')
+                self.assertEqual(self.wf.cfg_of(self.s.get_source(self.sid))['auto_email_to'], value)
 
     def test_the_card_that_changes_a_routine_shows_its_buttons_and_only_his_press_allows_them(self):
         from taskuary import proposals
@@ -256,6 +310,8 @@ class SameApproval(unittest.TestCase):
         self.line, self.ran, self.rc = 'python look.py', [], 1
         def run(argv, *a, **k): self.ran.append(argv[-1]); return SimpleNamespace(returncode=self.rc, stdout=b'timed out', stderr=b'')
         for p in (mock.patch.object(sg.subprocess, 'run', run), ran_by(run), mock.patch.object(sg, '_tell', lambda *a, **k: None),
+                  # A failed command normally starts a follow-up agent. Its new turn can supersede the next test card.
+                  mock.patch('taskuary.general.follow_up', return_value=True),
                   mock.patch('taskuary.llm.build_llm', return_value=object()),
                   mock.patch('taskuary.llm.ask_json', return_value=SimpleNamespace(data={'approve': False, 'why': 'It reaches a live system.'}))):
             p.start(); self.addCleanup(p.stop)
@@ -269,6 +325,40 @@ class SameApproval(unittest.TestCase):
         try: verdicts.decide(self.s, rv, 'approve', None, None, 'owner')
         except Exception: pass                        # ...its run failed: the shape
         Yolo.settle(self)
+
+    def test_a_paid_call_is_never_repeated_on_an_earlier_yes(self):
+        for kind in ('monid', 'treg'):
+            cid = self.s.save_connector({'Type': kind, 'Name': kind, 'Active': 1, 'ConfigJson': '{}'}, 'owner')
+            self.assertEqual(yolo.repeat_key(self.s, self.tid, {'action': 'run_tool', 'type': f'{kind}_call', 'connector_id': cid, 'endpoint': 'x'}), '')
+        cid = self.s.get_connector_by_type('gohighlevel')['ConnectorId']; self.s.save_connector({'ConnectorId': cid, 'Active': 1}, 'owner')
+        self.assertTrue(yolo.repeat_key(self.s, self.tid, {'action': 'run_tool', 'type': 'gohighlevel_write', 'connector_id': cid}))
+
+    def test_regular_task_reuses_a_manual_approval_only_for_the_same_connector_action(self):
+        from taskuary import card, proposals, reports, presspolicy
+        cid = self.s.get_connector_by_type('gohighlevel')['ConnectorId']
+        self.s.save_connector({'ConnectorId': cid, 'Active': 1, 'Secret': 'fixture', 'ConfigJson': '{"location_id":"loc"}'}, 'owner')
+        p = {'action': 'run_tool', 'type': 'gohighlevel_write', 'connector_id': cid, 'method': 'PUT',
+             'path': '/opportunities/pipelines/p1', 'body': {'name': 'Intake'}, 'why': 'Rename the pipeline'}
+        def queue(**updates):
+            result = proposals.queue(self.s, self.tid, {**p, **updates})
+            Yolo.settle(self)
+            return self.s.get_review(result['reviewId'])
+        run = mock.Mock(return_value=('Updated', '{}'))
+        with mock.patch.dict(reports.REGISTRY, {'gohighlevel_write': run}), mock.patch('taskuary.llm.build_llm', return_value=None):
+            first = queue()
+            self.assertEqual(first['Status'], 'pending')
+            self.press(first)
+            repeat = queue(why='Retry the same update')
+            self.assertEqual(repeat['Status'], 'approved')
+            self.assertEqual(card.auto(repeat), 'You already approved this action on this task')
+            self.assertEqual(run.call_count, 2)
+            self.assertFalse(yolo.on(self.s, self.tid))
+            self.assertFalse(yolo.approved_before(self.s, dict(repeat, Status='pending', TaskId=Factory(self.s).task('Other'))))
+            self.assertEqual(queue(path='/opportunities/pipelines/p2')['Status'], 'pending')
+            self.s.save_connector({'ConnectorId': cid, 'ConfigJson': '{"location_id":"other"}'}, 'owner')
+            self.assertFalse(yolo.approved_before(self.s, dict(repeat, Status='pending')))
+            self.s.audit('task', self.tid, presspolicy.DECIDED, 'owner', 'human', {'answer': 'ended'})
+            self.assertFalse(any(k.startswith('like|card|') for k in presspolicy._yes(self.s, self.tid)))
 
     def test_a_retry_of_what_he_approved_runs_with_no_second_press_in_both_modes(self):
         from taskuary import card

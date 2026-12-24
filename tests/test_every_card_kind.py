@@ -96,7 +96,7 @@ def w():
 
 def _filled(a: str) -> dict:
     "A proposal of act `a` with every field its declaration requires."
-    return {'action': a, **{k: 'x' for k in proposals.ACTIONS[a][1]}, **({'sid': 'run1', 'request': 'yourturn:x'} if a in proposals.HELD_ACTS else {})}
+    return {'action': a, **{k: {'slug': 'x'} if k == proposals.ADDS else 'x' for k in proposals.ACTIONS[a][1]}, **({'sid': 'run1', 'request': 'yourturn:x'} if a in proposals.HELD_ACTS else {})}
 
 
 @pytest.mark.parametrize('a', ACTS)

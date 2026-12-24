@@ -285,6 +285,14 @@ class NewsBoxIsTheOneStartTests(unittest.TestCase):
             self.assertEqual(told.count('reply 3'), 1); self.assertIn('reply 4', told); self.assertIn('Carry on', told)
             self.assertNotIn('reply 2', told, 'its own words, read back as news')
 
+    def test_a_line_naming_an_ai_the_task_was_not_started_with_goes_to_the_agent_he_started_it_with(self):
+        """His live task, 2026-12-24: after a restart the page named the other agent's AI on its default model, and his line was answered
+        "This AI is outside the selected pair." - nobody ran."""
+        with self.shared() as w:
+            pick = json.loads(self.s.get_task(w.tid)['AgentPair'])[1][0]; w.calls.clear()
+            general.GeneralSession(self.s, w.tid).send_prompt('Carry on', pick=pick, model='its default')
+            self.assertEqual(w.calls[0][0], 'left'); self.assertIn('Carry on', w.calls[0][1])
+
     def test_both_agents_of_a_shared_task_have_agree_in_hand_from_the_start_and_one_agent_does_not(self):
         """TQ-1633 (2026-12-18): `agree` sat behind find_tools, neither agent ever found it, and the two told each other "Closed." 27 times.
         On a task he started with two agents it is listed up front, as the core is; a task with one agent does not list it."""

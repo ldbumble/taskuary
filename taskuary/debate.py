@@ -35,12 +35,12 @@ def due(store, pair, now, turn=None, pick=None, model=None) -> list:
     2026-12-20: "shouldn't it be the original model that started it") - and never one that cannot take a call while the other can."""
     a, b = pair
     if (target := (turn or {}).get('next')): return target
-    requested = [pick, model or now[1]] if pick else a
-    target = requested if requested in pair else a
+    asked = [pick, model or now[1]] in pair       # ...an AI or model that is neither of the two (a page's stale pick after a restart) names nobody
+    target = [pick, model or now[1]] if asked else a
     # An agent that cannot take a call now never keeps a new input from the other. Its own
     # turn says why it cannot run, under its own name (llm.build_llm, its CLI's own words).
     other = b if target == a else a
-    return other if not pick and brainroute.off(store, target[0]) and not brainroute.off(store, other[0]) else target
+    return other if not asked and brainroute.off(store, target[0]) and not brainroute.off(store, other[0]) else target
 
 
 def named(store, pair, target, label: str = '') -> dict:
@@ -66,8 +66,6 @@ def select(session, turn, pick, model):
     a, b = session.pair
     options = brain_options(store)
     target = due(store, session.pair, [session.pick, session.model], turn, pick, model)
-    if pick and pick != target[0]:
-        raise ValueError('This AI is outside the selected pair.')
     if origin.stranger(store, tid):
         raise ValueError('Debate is paused pending trust.')
     if target != [session.pick, session.model]:

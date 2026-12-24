@@ -171,6 +171,32 @@ _HEARD: dict = {}
 _LOCK = threading.Lock()
 
 
+# WHOSE CALL IT IS: a harness serves many tasks on one card, and names its conversation on every request it makes - as a header, and as the key
+# its prompt is cached under. The task whose turn runs on that conversation is said here as its turn begins (gate.answerer); one named by neither
+# is kept as nobody's, never guessed
+_TASKS: dict = {}
+_CACHED = re.compile(rb'"prompt_cache_key"\s*:\s*"([^"]{1,100})"')
+
+
+def runs(sid, task_id) -> None:
+    if sid and str(task_id or '').isdigit():
+        with _LOCK:
+            _TASKS.pop(str(sid), None); _TASKS[str(sid)] = int(task_id)
+            while len(_TASKS) > 1000: _TASKS.pop(next(iter(_TASKS)))
+
+
+def task_of(headers, body: bytes):
+    return next((t for v in [*(str(v) for v in headers.values()), *(m.decode('utf-8', 'replace') for m in _CACHED.findall(body or b''))] if (t := _TASKS.get(v))), None)
+
+
+def _named(store, cid: int, headers, body: bytes, model: str, r) -> None:
+    "The gateway's own id of this call, kept with its task: what its side finds it by (store.gateway_call)."
+    from . import aiusage
+    try:
+        if (i := aiusage.call_id(r.headers)): store.add_gateway_call(i, r.status_code, model, f'connector:{int(cid)}', task_of(headers, body))
+    except Exception as e: logger.debug(f'relay: card {cid} call id not kept - {e}')
+
+
 class Call(NamedTuple):
     at: float
     path: str
@@ -262,6 +288,7 @@ def _send(store, cid, method, path, query, headers, out, n, model) -> tuple:
                              timeout=WAIT, allow_redirects=False)
     except requests.RequestException as e:
         return _refused(store, cid, method, path, model, 502, "This AI card's address did not answer. Check the address on its card, then try again.", e)
+    if method == 'POST': _named(store, cid, headers, out, model, r)
     back = {k: v for k, v in r.headers.items() if k.lower() not in _NOT_BACK}
     if r.status_code < 400:
         _heard(store, cid, method, path, model, r.status_code, n=n)

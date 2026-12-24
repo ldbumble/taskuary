@@ -1243,6 +1243,18 @@ async def bug_report_draft(request: Request):
         raise HTTPException(422, bugreport.SAFE_MSG)
 
 
+@app.get('/api/bug-report/script')
+def bug_report_script(request: Request, task: int):
+    "A task's agent script with what is private taken out (bugreport.script): shown in Report a problem, copied and sent by the owner."
+    from . import bugreport
+    _owner_only(request, "an agent's script is the owner's")
+    if not store.get_task(task): raise HTTPException(404, 'task not found')
+    try: return {'text': bugreport.script(store, task)}
+    except Exception as e:
+        logger.warning(f'agent script refused: {type(e).__name__}')
+        raise HTTPException(422, bugreport.SAFE_MSG)
+
+
 class OpenUrl(BaseModel):
     url: str = ''
 

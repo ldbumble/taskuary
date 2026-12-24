@@ -13,7 +13,7 @@ from urllib.parse import unquote
 from . import config
 from . import shipped
 
-N_LOG, N_ACTIONS = 30, 5
+N_LOG, N_ACTIONS, N_CALLS = 30, 5, 10
 _STAMP = re.compile(r'^(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}) ')        # logs.setup's file format
 _ID = re.compile(r'^(?:\d+|[0-9a-fA-F]{32})$')
 _FRAME = re.compile(r'^\s*(?:at\s|File\s|\S+@\S+:\d+)')               # Chrome, Python, Firefox
@@ -63,6 +63,11 @@ def env(store) -> str:
     v = sys.version_info
     return (f"Taskuary {__version__} ({_fact(install_kind)}) · {platform.system()} {platform.release()} · Python {v.major}.{v.minor}"
             f" · brains: {', '.join(brains) or 'none'} · connectors: {', '.join(conns) or 'none'}")
+
+
+def _calls(rows) -> list:
+    "AI calls by the id their gateway gave each: what whoever runs it looks them up by. An id is the gateway's own random one and says nothing of him."
+    return [x for x in ('AI calls (time, status, model, call id):',) if rows] + [f"{r['At']}  {r['Status']}  {r['Model'] or '?'}  {r['CallId']}" for r in rows]
 
 
 def _when(at):
@@ -122,7 +127,7 @@ def collect(store, client: dict) -> dict:
     acts = c.get('actions') if isinstance(c.get('actions'), list) and not wish else []
     return {'where': ' '.join(x for x in (g('screen'), f"({g('route')})" if g('route') and not wish else '') if x),
             'error': '\n'.join(x for x in (err, '\n'.join(body.splitlines()[:40])) if x),
-            'env': env(store), 'log': '' if wish else log_near(g('at')),
+            'env': '\n'.join([env(store), *([] if wish else _calls(store.gateway_calls(until=str(_when(g('at')) or '')[:19] or None, limit=N_CALLS)))]), 'log': '' if wish else log_near(g('at')),
             'actions': [str(a)[:80] for a in acts[-N_ACTIONS:]],
             'trying': g('trying')[:N_SAID], 'happened': g('happened')[:N_SAID], 'kind': kind,
             'fingerprint': fingerprint(err or g('happened'), g('route'), stack)}
@@ -360,7 +365,7 @@ def private_strings(store) -> list:
         for v in vals:
             if str(v or '').strip().lower() not in cat: _add(out, v); _add(out, to_home(v))
     for r in terminal.known_repos(store):
-        if str(r).lower() != OWN_REPO: _add(out, r)
+        if str(r).lower() != OWN_REPO: _add(out, r); _add(out, str(r).split('/')[0] if '/' in str(r) else '')       # ...and whose it is, said alone
     for a in store.list_agents(active_only=False):
         prof = _json(a.get('Config'))
         if not isinstance(prof, dict): continue
@@ -466,3 +471,56 @@ def draft(store, client: dict, llm=None) -> dict:
     title = _cut(_norm(S(_norm(d.get('title')))).removeprefix(pre.strip()).strip(), 80 - len(pre)) or _cut(first, 80 - len(pre))
     # ...with no model, what the owner said is the explanation, in the two parts the request is written in
     return {**f, 'title': pre + title, 'explanation': S(str(d.get('explanation') or '').strip()) or '\n\n'.join(_said(f))}
+
+
+# ── a task's agent script ─────────────────────────────────────────────────────────────────────────────────────
+ARG_N, OUT_N = 1500, 3000
+_REFUSED = re.compile(r'\s*(ERROR|Not done|\{\s*"(not_done|error)"|\{\s*"ok":\s*false)')
+_CODE = ('command', 'cmd', 'script', 'code', 'query', 'sql')
+
+
+def _short(s, n) -> str: s = str(s or ''); return s if len(s) <= n else f'{s[:n * 2 // 3]}\n… {len(s) - n:,} characters cut …\n{s[-(n // 3):]}'
+def _size(n) -> str: return f'{n:,} characters'
+
+
+def _step(s: dict) -> list:
+    """One step as (the script's own words, what somebody wrote) pairs. What a call brought back is left out unless it failed: a query's rows or
+    a file's text hold people this store never heard of, and no scrub can know them - its size is said instead. So is a file's text it wrote."""
+    if s.get('k') != 'tool': return [('AGENT: ' if s.get('k') == 'said' else f"{str(s.get('k') or '?').upper()}: ", s.get('text'))]
+    out, args = str(s.get('output') or s.get('out') or ''), s.get('args') if isinstance(s.get('args'), dict) else {}
+    held = '\n'.join(f"    {k}: {_short(v, ARG_N) if k in _CODE or len(str(v)) <= ARG_N // 3 else '[' + _size(len(str(v))) + ']'}" for k, v in args.items())
+    bad, n = s.get('status') == 'failed' or _REFUSED.match(out), len(out) or s.get('cut') or 0
+    return [('TOOL ', s.get('name') or s.get('tool_kind')), (f" · {s.get('status') or 'no status'}\n", held or '    ' + _short(s.get('text') or s.get('title'), ARG_N)),
+            *([('\n  why: ', _short(s['why'], ARG_N))] if s.get('why') else []), *([('\n  edited: ', s.get('file') or 'a file')] if s.get('edit') else []),
+            *([('\n  answered: ', _short(out, OUT_N))] if bad and out else [(f'\n  answered: {_size(n)}, left out', '')] if n else [])]
+
+
+def _row(x: dict) -> list:
+    "One row of the chat, as such pairs - a message only by its size: its words are somebody's mail."
+    k, at = x.get('kind'), str(_fact(lambda: datetime.fromtimestamp(float(x['at'])).isoformat(' ', 'seconds'), x.get('at') or ''))
+    head = f'\n\n[{at}] '
+    if k == 'arrival': return [(f"{head}{'THE OWNER' if x.get('own') else 'A MESSAGE'} · {_size(len(str(x.get('words') or '')))}", '')]
+    if k == 'card': return [(f"{head}CARD {x.get('what') or ''} · {x.get('status') or ''} ", x.get('why'))]
+    if k != 'turn': return [(f"{head}{'THE OWNER' if k == 'line' else str(k).upper()}: ", x.get('text') or x.get('why'))]
+    out, steps, left = [(f"{head}TURN · {x.get('state') or ''}" + (f" · {x['ran']:.0f} s" if x.get('ran') else ''), '')], x.get('steps') or [], list(x.get('cards') or [])
+    # ...each card at the step it was raised after, as the chat draws it (chatlog._read)
+    for s in steps:
+        out += [('\n', ''), *_step(s)]
+        for c in [c for c in left if s.get('id') and c.get('after') == s['id']]: left.remove(c); out += _row(c)
+    return [*out, *(p for c in left for p in _row(c)), *([('\nFAILED: ', x['fail'])] if x.get('fail') else [])]
+
+
+def script(store, tid: int) -> str:
+    """Everything a task's agent did, in order - turns, words, tool calls, cards, presses, failures - for the owner to copy and send by hand.
+    What anybody wrote is scrubbed as a report is (scrub), all of it in one pass; the script's own words around it are not (a task titled "Done"
+    took the state off every finished turn). Refused whole where that fails: raises Unsafe."""
+    from . import chatlog
+    t = store.get_task(int(tid)) or {}
+    parts = [(f"Agent script · {t.get('Kind') or 'task'} · {t.get('Status') or ''}\n", _fact(lambda: env(store)))]
+    for x in chatlog.read(store, int(tid), 'everything')['items']: parts += _row(x)
+    if len(parts) == 1: parts.append(('\n\nNo agent has worked on this task yet.', ''))
+    if (calls := _calls(store.gateway_calls(int(tid)))): parts.append(('\n\n' + '\n'.join(calls), ''))
+    cut = '\n\ue000\n'                                # ...no mail holds it and no rule spans it: each text goes back to its own place
+    said = scrub(cut.join(str(w or '').replace('\ue000', '') for _, w in parts), store).split(cut)
+    if len(said) != len(parts): raise Unsafe(SAFE_MSG)
+    return ''.join(own + w for (own, _), w in zip(parts, said))

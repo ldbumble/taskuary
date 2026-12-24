@@ -1243,6 +1243,7 @@ def post_retrying(url, headers, body, timeout, *, gateway=None, reason='compatib
             if check: check()
         try:
             r = requests.post(url, headers=gateway(reason) if gateway else headers, json=body, timeout=_capped(timeout))
+            aiusage.called(r, str((body or {}).get('model') or ''))
         # an answer that is slow is not a blip: asking again queues the same work, and tripled the wait (2026-10-16)
         except requests.ReadTimeout: raise
         except requests.RequestException as e:

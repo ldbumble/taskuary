@@ -1027,6 +1027,9 @@ CREATE TABLE IF NOT EXISTS brainroute (Id INTEGER PRIMARY KEY, At TEXT, Job TEXT
   Model TEXT, Tier TEXT, Rule TEXT, Why TEXT, Difficulty TEXT, DataClass TEXT, EscalatedFrom INTEGER, Outcome TEXT, Ms INTEGER,
   Ran TEXT, TokensIn INTEGER, Cached INTEGER, TokensOut INTEGER, Calls INTEGER, Sid TEXT, Caller TEXT, FellFrom TEXT, Cost REAL);
 CREATE INDEX IF NOT EXISTS idx_brainroute_task ON brainroute(TaskId, Id);
+-- Each call a gateway answered, by the gateway's own id for it (aiusage.call_id) - what its side finds the same call by; kept as long as the routes
+CREATE TABLE IF NOT EXISTS gateway_call (Id INTEGER PRIMARY KEY, At TEXT, TaskId INTEGER, Pick TEXT, Model TEXT, CallId TEXT, Status INTEGER);
+CREATE INDEX IF NOT EXISTS idx_gateway_call_task ON gateway_call(TaskId, Id);
 -- How hard a task's work is, whether its reader could tell, and what kind of data it carries - triage's judgements, apart from the
 -- priority, kept per task (brainroute.judged). `By` is 'owner' once they correct one: their word stands until they change it again.
 CREATE TABLE IF NOT EXISTS task_judged (TaskId INTEGER PRIMARY KEY, Difficulty TEXT, Sure INTEGER, DataClass TEXT, By TEXT, At TEXT);
@@ -5462,6 +5465,15 @@ class SQLiteStore:
         cols = [c for c in fields if c in self.BRAIN_ROUTE_COLS]
         if not cols: return
         self._exec_unseen(f"UPDATE brainroute SET {','.join(f'{c}=?' for c in cols)} WHERE Id=?", [fields[c] for c in cols] + [int(rid)])
+    def add_gateway_call(self, call_id: str, status: int, model: str = '', pick: str = '', task_id=None, route: int = None) -> None:
+        "One call by its gateway's id. `route`: the row it was made on, whose task and card it is (a call through the relay names its own)."
+        r = (self._one('SELECT TaskId, Pick FROM brainroute WHERE Id=?', (int(route),)) or {}) if route else {'TaskId': task_id, 'Pick': pick}
+        self._exec_unseen('INSERT INTO gateway_call (At, TaskId, Pick, Model, CallId, Status) VALUES (?,?,?,?,?,?)',
+                          (_now(), r.get('TaskId'), r.get('Pick'), model, call_id, int(status)))
+    def gateway_calls(self, task_id: int = None, until: str = None, limit: int = 2000) -> list:
+        "The newest `limit` of them, oldest first: a task's, or everyone's up to `until`."
+        w, p = ('TaskId=?', int(task_id)) if task_id is not None else ('At<=?', until or _now())
+        return self._rows(f'SELECT * FROM gateway_call WHERE {w} ORDER BY Id DESC LIMIT ?', (p, int(limit)))[::-1]
     def brain_routes(self, task_id: int = None, limit: int = 20) -> list:
         if task_id is not None: return self._rows('SELECT * FROM brainroute WHERE TaskId=? ORDER BY Id DESC LIMIT ?', (int(task_id), int(limit)))
         return self._rows('SELECT * FROM brainroute ORDER BY Id DESC LIMIT ?', (int(limit),))
@@ -5474,6 +5486,7 @@ class SQLiteStore:
         if why_before: self._exec_unseen('UPDATE brainroute SET Why=NULL WHERE At<? AND Why IS NOT NULL', (why_before,))
         n = (self._one('SELECT COUNT(*) AS n FROM brainroute WHERE At<?', (before,)) or {}).get('n') or 0
         if n: self._exec_unseen('DELETE FROM brainroute WHERE At<?', (before,))
+        self._exec_unseen('DELETE FROM gateway_call WHERE At<?', (before,))
         return n
     def add_brain_usage(self, rid: int, ms: int = None, use: dict = None) -> None:
         "One more call on route `rid`: its time and tokens ADDED to the row's (a kept conversation is one brain, many calls)."

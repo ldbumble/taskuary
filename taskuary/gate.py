@@ -534,7 +534,8 @@ def answerer(ctx: dict, trace=None, held: dict = None, told: list = None):
     """The ACPClient `permit` callback for one turn: decide, answer with the matching option, and say it in the trace. `held` gets
     Taskuary's own words for each call it did not allow (id -> words). `told`: the turn's own list of what the agent is to hear of each no
     ({'words', 'tell'}) - said as the words it goes on with where the no ended its turn, else by the one road (`tell`)."""
-    from . import acp
+    from . import acp, relay
+    relay.runs(ctx.get('sid'), ctx.get('task_id'))              # ...a turn begins on this conversation: its AI calls are this task's
     def permit(params):
         """ITS PLACE IN THE TASK'S LINE FIRST (agenttools.in_line - the one wait every door's call takes): the CLI's own command, edit or outside
         tool asked for while a card of its task waits waits at this permission until that card is settled, then is decided on its own -

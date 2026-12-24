@@ -196,6 +196,17 @@ def anthropic(r) -> None:
          write=_n(u, 'cache_creation_input_tokens') or None, write1h=_n(creation, 'ephemeral_1h_input_tokens') or None)
 
 
+def call_id(headers) -> str:
+    "The gateway's own id of the call it answered (LiteLLM's x-litellm-call-id) - '' where the endpoint is no such gateway."
+    v = (headers or {}).get('x-litellm-call-id') if hasattr(headers or {}, 'get') else ''
+    return v.strip()[:100] if isinstance(v, str) else ''
+
+
+def called(r, model: str = '') -> None:
+    "This answer's gateway id onto the call's meter, refused or not: kept with its route's task (record)."
+    if (m := _METER.get()) is not None and (i := call_id(getattr(r, 'headers', None))): m.setdefault('ids', []).append((i, r.status_code, model))
+
+
 def _usd(v):
     try: f = float(v)
     except (TypeError, ValueError): return None
@@ -298,7 +309,9 @@ def note_turn(use: dict) -> None:
 
 def record(store, rid, ms: int, use: dict) -> None:
     if not rid: return
-    try: store.add_brain_usage(rid, ms, use)
+    try:
+        for i, status, model in use.pop('ids', ()): store.add_gateway_call(i, status, model, route=rid)
+        store.add_brain_usage(rid, ms, use)
     except Exception as e: logger.debug(f'aiusage: could not keep what route {rid} used - {e}')
 
 

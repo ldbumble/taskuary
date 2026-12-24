@@ -470,6 +470,14 @@ def test_empty_gateway_reply_reuses_operation_with_a_new_attempt(monkeypatch):
     assert sent[1]['x-litellm-tags'].endswith('tq.attempt.2,tq.reason.empty')
 
 
+def test_every_try_of_a_call_is_kept_by_its_gateways_id_on_its_routes_task(monkeypatch):
+    s = MemoryStore(); tid = s.create_task({'Title': 'Read the ledger', 'Kind': 'general', 'Status': 'open'}, 'owner')
+    rid = s.add_brain_route({'At': '2026-12-24 10:00:00', 'Job': 'triage', 'Pick': 'connector:7', 'TaskId': tid}); answers = [('id-1', ''), ('id-2', 'done')]
+    monkeypatch.setattr(llm.requests, 'post', lambda *a, **k: _said('test-model', {'x-litellm-call-id': answers[0][0]}, answers.pop(0)[1]))
+    assert aiusage.metered(s, rid, llm.make_llm('hipaa_ai', {**GW, 'model': 'test-model'}, 'k'))('system', 'question') == 'done'
+    assert [(r['CallId'], r['Status'], r['Model'], r['Pick']) for r in s.gateway_calls(tid)] == [('id-1', 200, 'test-model', 'connector:7'), ('id-2', 200, 'test-model', 'connector:7')]
+
+
 def _marks(body) -> int: return json.dumps(body).count('cache_control')
 
 

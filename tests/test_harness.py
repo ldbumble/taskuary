@@ -832,3 +832,19 @@ def test_a_long_chat_is_compacted_at_a_fixed_size_on_every_codex_card():
     for w in (0, None, 400_000):
         c = tomllib.loads(harness.codex_config(1, 'AI', 'https://gateway.example/v1', 'hydrogen', w))
         assert c['model_auto_compact_token_limit'] == harness.COMPACT_AT == 200_000
+
+
+def test_each_call_is_kept_by_its_gateways_own_id_with_the_task_whose_conversation_made_it(here):
+    """The owner, 2026-12-24: "add the call id in the report problem so i can match that up to our gateway". A harness serves many tasks on one card and
+    names its conversation on each request; the id the gateway answers with (x-litellm-call-id) is kept with that conversation's task, a refused call's too."""
+    from taskuary import gate
+    s = MemoryStore(); cid = _card(s); a, b = (s.create_task({'Title': t, 'Kind': 'general', 'Status': 'open'}, 'owner') for t in ('Read the ledger', 'Pay the invoice'))
+    gate.answerer({'store': s, 'task_id': a, 'sid': 'conv-a'}); gate.answerer({'store': s, 'task_id': b, 'sid': 'conv-b'})
+    def ask(i, status=200, headers=None, body=b'{"model": "neon"}'):
+        r = _Said(status, b'data: ok\n\n' if status < 400 else b'{"error": {"message": "no"}}'); r.headers = {**r.headers, 'x-litellm-call-id': i}
+        with mock.patch('requests.request', return_value=r):
+            _, _, it, close = relay.send(s, cid, 'POST', 'responses', '', {'content-type': 'application/json', **(headers or {})}, body); list(it); close()
+    ask('id-1', headers={'session_id': 'conv-a'}); ask('id-2', 500, body=b'{"model": "neon", "prompt_cache_key": "conv-b"}'); ask('id-3', headers={'session_id': 'someone'})
+    got = lambda t: [(r['CallId'], r['Status'], r['Model'], r['Pick']) for r in s.gateway_calls(t)]
+    assert got(a) == [('id-1', 200, 'neon', f'connector:{cid}')] and got(b) == [('id-2', 500, 'neon', f'connector:{cid}')]
+    assert [(r['CallId'], r['TaskId']) for r in s.gateway_calls()] == [('id-1', a), ('id-2', b), ('id-3', None)], "one naming no conversation we run is nobody's, never guessed"

@@ -3,6 +3,7 @@
 import React, { useEffect, useState } from "react";
 import { Box, Button, Checkbox, CircularProgress, Dialog, DialogContent, DialogTitle, FormControlLabel, TextField, Typography } from "@mui/material";
 import { ButtonBar } from "./ButtonBar.jsx";
+import AgentScript from "./AgentScript.jsx";
 import api from "./api";
 import { snapshot } from "./lastError.js";
 import { fullReport, issueUrl, joinBody, techOf } from "./bugReport.js";
@@ -96,6 +97,7 @@ export default function BugReportDialog({ open, onClose, screen, error, supportU
           {shot && <Typography sx={{ color: FAINT, fontSize: 12 }}>Every word in it is blanked out. Only the layout shows.</Typography>}
         </>}
       {note && <Typography sx={{ color: DIM, fontSize: 12.5, mt: 1.5 }} role="status">{note}</Typography>}
+      {!wish && <AgentScript />}
     </DialogContent>
     <ButtonBar>
       {refused ? <>

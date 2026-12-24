@@ -4,7 +4,7 @@ from unittest import mock
 
 from fastapi.testclient import TestClient
 
-from taskuary import bugreport, guard, server
+from taskuary import bugreport, chatlog, guard, server
 from taskuary.store import MemoryStore
 from tests.waiting import until
 
@@ -93,3 +93,55 @@ class OpenUrlTests(unittest.TestCase):
         with mock.patch('webbrowser.open') as o:
             for h in (AGENT, STRANGER): self.assertEqual(_post('/api/open-url', {'url': GH}, h).status_code, 403)
         o.assert_not_called()
+
+
+class ScriptTests(unittest.TestCase):
+    """A task's agent script, chosen in Report a problem (the owner, 2026-12-24: "choose task then copy script with private stuff taken out")."""
+    def setUp(self):
+        self.s = MemoryStore(); self.p = mock.patch.object(server, 'store', self.s); self.p.start(); self.addCleanup(self.p.stop)
+        self.tid = self.s.create_task({'Title': 'Done', 'Kind': 'general', 'Status': 'open'}, 'owner')
+        self.s.add_message({'TaskId': self.tid, 'Channel': 'email', 'Direction': 'in', 'FromName': 'Gail Moreno', 'FromEmail': 'gail@vendor.example', 'Subject': 'March invoice',
+                            'BodyText': 'Please pay the late invoice by Friday.'})
+        put = lambda *a, **k: chatlog.put(self.s, self.tid, *a, **k)
+        put('line', 'l-1', {'text': 'Write to Gail Moreno at gail@vendor.example', 'at': 100.0})
+        t = put('turn', 't:1', {'started': 101.0}, state='done')
+        tool = lambda i, **b: put('step', f's:{i}', {'k': 'tool', 'id': f's:{i}', 'name': 'Bash', **b}, parent=t)
+        tool(1, status='completed', args={'command': 'python rows.py --key password=hunter22'}, output='Omar Keller, born 1950\n' * 40)
+        tool(2, status='failed', args={'command': 'python pay.py'}, output='Traceback: KeyError total')
+        tool(3, status='completed', args={'file_path': 'a.txt', 'content': 'Omar Keller ' * 90}, output='ok')
+        put('step', 's:4', {'k': 'said', 'text': 'Gail Moreno is owed one invoice.'}, parent=t)
+
+    def get(self, h=None, tid=None): return c.get('/api/bug-report/script', params={'task': tid or self.tid}, headers=h or {})
+
+    def test_it_says_what_the_agent_did_with_what_is_private_taken_out(self):
+        x = self.get().json()['text']
+        for want in ('python rows.py', 'python pay.py', 'Traceback: KeyError total', 'is owed one invoice', 'failed', 'Taskuary '): self.assertIn(want, x)
+        for no in ('Gail', 'gail@vendor.example', 'hunter22', 'late invoice by Friday'): self.assertNotIn(no, x)
+
+    def test_what_a_call_read_or_wrote_is_said_by_its_size_for_no_scrub_knows_who_is_in_it(self):
+        x = self.get().json()['text']
+        self.assertNotIn('Omar', x); self.assertIn('characters, left out', x)
+
+    def test_the_scripts_own_words_are_never_scrubbed(self):
+        self.assertIn('TURN · done', self.get().json()['text'])                # ...though a task here is titled "Done"
+
+    def test_a_task_no_agent_worked_says_so(self):
+        self.assertIn('No agent has worked on this task yet', self.get(tid=self.s.create_task({'Title': 'Pay the invoice', 'Kind': 'task', 'Status': 'open'}, 'owner')).json()['text'])
+
+    def test_whose_repository_it_is_goes_too(self):
+        chatlog.put(self.s, self.tid, 'line', 'l-2', {'text': 'merge from northwind/feat-totals', 'at': 200.0})
+        with mock.patch('taskuary.terminal.known_repos', return_value=['northwind/ledger']): x = self.get().json()['text']
+        self.assertNotIn('northwind', x); self.assertIn('feat-totals', x)
+
+    def test_the_ai_calls_are_named_by_their_gateways_id_in_the_script_and_in_the_report(self):
+        i = '3f6b1c9e-8a44-4f0e-9d3b-2f1c7a5e9b10'
+        self.s.add_gateway_call(i, 500, 'neon', 'connector:7', self.tid); self.s.add_gateway_call('another-tasks', 200, 'neon', 'connector:7', self.tid + 1)
+        x = self.get().json()['text']
+        self.assertIn(f'500  neon  {i}', x); self.assertNotIn('another-tasks', x)
+        with mock.patch.object(bugreport, '_ask', return_value={}): self.assertIn(i, _post('/api/bug-report/draft', CLIENT).json()['env'])
+
+    def test_a_scrub_that_fails_gives_nothing_and_no_session_reaches_it(self):
+        with mock.patch.object(bugreport, 'private_strings', side_effect=RuntimeError('x')): r = self.get()
+        self.assertEqual((r.status_code, r.json()['detail']), (422, bugreport.SAFE_MSG))
+        for h in (AGENT, STRANGER): self.assertEqual(self.get(h).status_code, 403)
+        self.assertEqual(self.get(tid=9999).status_code, 404)

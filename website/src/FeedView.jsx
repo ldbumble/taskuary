@@ -460,8 +460,7 @@ export default function FeedView({ onOpenTask, active = true, top = null, walkHo
   useEffect(() => {
     // a real filter change only: `load` also changes whenever the Assistant supplies a newer Work inventory
     etagRef.current = "";                        // a new filter is not the same page
-    // Assistant requests the new scope via onInventoryFilter. Until it arrives,
-    // the canonical rows still belong to the previous filter.
+    // The Assistant narrows the rail it draws itself (onInventoryFilter): the canonical rows are the same whatever he picked.
     if (!canonicalUnread) loadLatest.current();
   }, [inventoryFilter]);                    // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {

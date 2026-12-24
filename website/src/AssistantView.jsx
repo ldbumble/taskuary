@@ -81,7 +81,7 @@ import { AttachImage, ImageTray, usePromptImages, useSendWhenUp } from "./prompt
 import { startsItems } from "./ItemSections.jsx";
 import { handToItem } from "./itemHand.js";
 import { afterCancel, afterConfirm, afterExecute, holdsProposal, notStarted, proposalSay } from "./proposalCard.js";
-import { AGENT_VERBS, LEVEL_META, LEVEL_ROLE, arrivals, isUrgent, asPressed, withOpened, stillLeaving, bandsOf, canAdvance as canWalkOn, cardFor, currentItemFromPile, madeHere, displayRevision, drawOrder, fillCaps, followsItem, foldsAs, inOrder, interactiveCardIndex, drawnKey, tableCardIndex, keysOf, liveBrowseId, pastView, lastActIndex, chipsOf, receiptChips, CAPPED, FLOOR, FOOT_PX, levelLabel, nextMarkerKey, backMarkerKey, tabStop, trimCaps, ROW_PX, railBook, refreshCurrentPresentation, refreshPilePresentation, rowMeta, itemVerbs, tableItemOf, settledHistory, sinceOpener, tableDrawn, walkOf, walkPlace } from "./funnelPile.js";
+import { AGENT_VERBS, LEVEL_META, LEVEL_ROLE, arrivals, isUrgent, asPressed, withOpened, filtered, stillLeaving, bandsOf, canAdvance as canWalkOn, cardFor, currentItemFromPile, madeHere, displayRevision, drawOrder, fillCaps, followsItem, foldsAs, inOrder, interactiveCardIndex, drawnKey, tableCardIndex, keysOf, liveBrowseId, pastView, lastActIndex, chipsOf, receiptChips, CAPPED, FLOOR, FOOT_PX, levelLabel, nextMarkerKey, backMarkerKey, tabStop, trimCaps, ROW_PX, railBook, refreshCurrentPresentation, refreshPilePresentation, rowMeta, itemVerbs, tableItemOf, settledHistory, sinceOpener, tableDrawn, walkOf, walkPlace } from "./funnelPile.js";
 import { FYI_PAGE, earlyRail, ageHover, subLine, answersTo, awayFromClear, closedElsewhere, coveredByReload, fyiHasRoom, fyiTail, heldSince, latestLine, pileRows, pinOf, rowKeys, sameRow } from "./funnelPile.js";
 import { railStatus, rowWhy } from "./railStatus.js";
 import { UndoLine } from "./Removed.jsx";
@@ -336,7 +336,7 @@ class BeforeCommit extends React.Component {
   render() { return null; }
 }
 
-function Pile({ pile, current, onPull, error, onRetry, onSection, onCurrent, onMoreFyi, settingUp = false, noAi = false, coming = false, moved = {}, presses = 0 }) {
+function Pile({ pile, current, onPull, error, onRetry, onSection, onCurrent, onMoreFyi, settingUp = false, noAi = false, narrowed = false, coming = false, moved = {}, presses = 0 }) {
   const items = pile?.items || [];
   const sendCaps = useCapabilities();       // a draft its channel cannot send wears "draft to copy", never the flag (railStatus)
   // a row draws again when a read says its task's one status anew (railStatus.statusOf, newest by its rev)
@@ -493,7 +493,7 @@ function Pile({ pile, current, onPull, error, onRetry, onSection, onCurrent, onM
   // ...and it is THE HEADINGS ADDED UP, the table's rows with them until they are put down (funnelPile.awayFromClear)
   const left = awayFromClear(bands, tail);
   // ...in ONE phrase, whatever the count (the product audit, 2026-11-08: "2 to go, then you're clear" one moment, "8 away from clear" the next)
-  const cheer = !left || left > 15 ? "" : left === 1 ? "1 to go, then you're clear." : `${left} to go, then you're clear.`;
+  const cheer = !left || narrowed || left > 15 ? "" : left === 1 ? "1 to go, then you're clear." : `${left} to go, then you're clear.`;
   const sig = bands.map((b) => `${b.level}:${b.items.length}`).join(",");
   const wrapRef = useRef(null);
   // what is on the table is ringed WHERE THE OWNER CAN SEE IT (railReveal.js): once per change, after the rows' .55s glide
@@ -696,6 +696,8 @@ function Pile({ pile, current, onPull, error, onRetry, onSection, onCurrent, onM
         <div className="tq-pile-empty" data-tq-pile-no-ai=""><b>Nothing can be sorted yet</b>No AI is connected, so what comes in cannot be read and sorted into this list.
           <button type="button" className="tq-pile-retry" data-tq-connect-ai="" onClick={connectAi}>{CONNECT_AI}</button>
         </div>
+      ) : !drawn.length && narrowed ? (
+        <div className="tq-pile-empty" data-tq-pile-narrowed=""><b>Nothing here matches your filter</b>The rest of your list is still there.</div>
       ) : !drawn.length ? (
         <AllDone burst={burst}><span className="mark">✓</span><b>All done</b>Nothing is waiting on you. New things land here as they arrive, and Taskuary speaks up.</AllDone>
       ) : bands.map(({ level, items: rows }) => {
@@ -1414,7 +1416,6 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
   const pileSeen = useRef({ seq: null, at: 0 });
   const seePile = (data) => { const at = Number(data?.generated_at) || 0; if (at >= pileSeen.current.at) pileSeen.current = { seq: data?.live_seq ?? null, at }; };
   const currentRef = useRef(null); const surfaceRef = useRef(null); const speakRef = useRef(null);
-  const only = useRef(null);                                       // "mail" once the owner chose to start with the mail
   const fyiWant = useRef(FYI_PAGE);                                // how many plain FYI the rail asks for whole (funnel.page_fyi)
   // THE CANVAS (2026-09-29): the task view takes the chat body's height, Expand hides the conversation around it, and
   // its X folds it to one line - three pieces of client state; none of them asks the server for anything
@@ -1753,16 +1754,7 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
     fyiWant.current += 4 * FYI_PAGE;
     Promise.resolve(pileFlight.current).catch(() => {}).then(() => loadPileRef.current?.()).finally(() => { morePending.current = false; });
   }, []);
-  // FeedView's initial filter is the unfiltered JSON object below. Treat that as the
-  // starting state instead of a change: otherwise mount starts the normal cached read,
-  // then immediately queues a forced second rebuild for the exact same scope.
-  const sharedFilter = useRef("{}");
-  const inventoryFilterChanged = useCallback((filter) => {
-    if (sharedFilter.current === filter) return;
-    sharedFilter.current = filter;
-    only.current = filter === '{}' ? null : `view:${filter}`;
-    loadPileRef.current?.(true);
-  }, []);
+  const [railFilter, setRailFilter] = useState("{}");      // ...what his filter shows of the rail (FeedView's pick, as text)
   useEffect(() => { currentRef.current = currentItem; }, [currentItem]);
   useEffect(() => { loadState().catch((e) => setErr(errText(e))); }, [loadState]);
   // THE FILLED BUTTON OF THE ITEM ON THE TABLE, read when the table changes - nothing on the rail moves for it (spec 2026-10-12)
@@ -2136,7 +2128,6 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
   // `below`: { id, key, tid } of the row its press drew before its answer (surface) - the move's own, so two moves out at once each fill their own
   // `extra`: the agent start / act a task opened by name rides in on (openTaskCard), on that task's own move
   const landed = useCallback((data, off = false, below = null, extra = null) => {
-    if (data.exhausted && !only.current?.startsWith("view:")) only.current = null;            // the mail ran out: Next continues with the rest of the pipe
     // a task opened to start its agent or an act (the Board's, a workflow's) carries that start onto the row the server answered with
     const card = data.item ? { ...data.item, ...(extra && extra.tid === data.item.tid ? { autostart: extra.autostart, act: extra.act } : {}) } : null;
     // ...the move's answer IS its task's open read (server _walk_answer `open`): nothing queues behind media - or the one word that the read the
@@ -2361,7 +2352,7 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
   // ONE ANSWER TO "CAN THE WALK START?" (the 2026-10-19 UI walk): the button greyed on one list and the press returned on another, so a
   // press could look taken and do nothing. Both read walkOff; the refs only close same-tick double presses the state has not caught.
   const walkOff = busy || resetting || starting;
-  const start = async (what) => {
+  const start = async () => {
     // A WALK PRESSED WHILE THE WALK IS BUSY IS HELD (owner-approved, 2026-10-20), as the opener's early press is (74861f7d): a turn
     // or a Next in flight dropped it and the button looked taken. Its button says "Getting your first one..." until it runs.
     if (walkOff || turnFlight.current || startFlight.current) { if (!starting && !startFlight.current) setWalkQueued(true); return; }
@@ -2372,7 +2363,6 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
     startLast.current = msgs.length ? msgs[msgs.length - 1].id : null;
     setStarting(true); setErr("");
     try {
-      only.current = sharedFilter.current && sharedFilter.current !== "{}" ? `view:${sharedFilter.current}` : (pile?.canonical ? null : what);
       if (epoch !== chatEpoch.current || resettingRef.current) return;
       // THE WALK STARTS AT THE TOP OF THE RAIL (the owner, 2026-10-30) - the button, words asking for it, a new chat's Walk
       await surface(null, null, null, true, "start");
@@ -3074,7 +3064,6 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
     setResetting(true);
     // Clear first. Archiving is not a prompt and must never draw Taskuary's thinking animation.
     // Keep provider and pile metadata on screen while the server swaps the hidden durable chat.
-    only.current = sharedFilter.current && sharedFilter.current !== "{}" ? `view:${sharedFilter.current}` : null;
     putOnTable(null, "sync");
     setMsgs([]); setText(""); setWork([]); setErr("");
     setOld(null); setChatsOpen(false);
@@ -3538,6 +3527,7 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
   const railPile = useMemo(() => withOpened((leaving.length || continuingTid || readGone) && pile?.items
     ? { ...pile, items: asPressed(pile.items, { leaving: leaving.map((x) => x.tid), continuing: continuingTid, read: readGone?.keys }) } : pile, currentItem,
   leaving.map((x) => x.tid).filter(Boolean)), [pile, leaving, continuingTid, readGone, currentItem]);
+  const shownPile = useMemo(() => filtered(railPile, JSON.parse(railFilter), currentItem), [railPile, railFilter, currentItem]);
   useEffect(() => {                                   // the close has landed: the server's pile no longer has it, or has it For later
     if (leaving.length && pile?.items) setLeaving((l) => { const k = stillLeaving(l, pile, currentItem?.tid ?? null); return k.length === l.length ? l : k; });
   }, [pile, leaving, currentItem]);
@@ -4103,9 +4093,9 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
     <>
     {DEMO && <DemoJourney onChanged={() => loadPile(true)} />}
     <FeedView walkHost={setWalkHost} onOpenTask={onOpenTask} active={active} onGo={(tab, key) => browse(key)} onReturn={returnFromPages} navOn={navOn}
-      onInventoryFilter={inventoryFilterChanged} unreadInventory={pile}
+      onInventoryFilter={setRailFilter} unreadInventory={pile}
       // a task Removed as not a task leaves the rail with "Removed <title> - Undo" over it (Removed.jsx); Undo puts it back on the rail
-      top={<><UndoLine kinds={["task"]} onRestored={() => loadPile(true)} sx={{ mx: 1, mt: 1, mb: 1 }} /><Pile pile={railPile} settingUp={firstRun ? setupTodo || "finish setting up" : ""} noAi={!!state && !(state.providers || []).length}
+      top={<><UndoLine kinds={["task"]} onRestored={() => loadPile(true)} sx={{ mx: 1, mt: 1, mb: 1 }} /><Pile pile={shownPile} narrowed={railFilter !== "{}"} settingUp={firstRun ? setupTodo || "finish setting up" : ""} noAi={!!state && !(state.providers || []).length}
         // ...folded by a walk press, its rows keep their place on the rail until the answer lands (rule 7): a batch folded by "All read, next"
         // lost the cap's hold on its rows, and the band counted them as "10 more fyi" between the batch and the next
         // ...unless the press read them: then they are off the pile already (readGone), the ring would only put them back (onTable), and

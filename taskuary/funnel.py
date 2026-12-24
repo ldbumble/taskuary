@@ -1503,7 +1503,7 @@ def pile(store, force: bool = False, quiet: bool = False, observed=_OBSERVE, see
 # `fyi_tail`, the few fields the page COUNTS by (its headings, the day's opener, "in today", the channel picker), one short
 # list per row. A plain FYI row is one in the fyi lane and band with nothing else about it - the row on the table, the
 # walk's next pick and its batch are always sent whole, wherever they sit.
-TAIL_FIELDS = ('key', 'kind', 'title', 'who', 'agent', 'shows_who', 'ref', 'tid', 'when', 'category', 'status', 'channel')
+TAIL_FIELDS = ('key', 'kind', 'title', 'who', 'agent', 'shows_who', 'ref', 'tid', 'when', 'category', 'status', 'channel', 'source')
 
 
 def _plain_fyi(i) -> bool:

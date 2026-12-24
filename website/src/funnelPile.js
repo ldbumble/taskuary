@@ -516,6 +516,15 @@ export const rowKeys = (items, keys, card = null) => {
 // in Tasks as it now reads - never a copy kept from before (offRail: an old open row drawn for a closed task, the owner live 2026-11-20)
 // ...but never a task he is putting down (`gone`, the tids held off the rail at the press - asPressed): the table keeps it until the walk's answer
 // lands, and drawn as "the task he has open" it came back at the BOTTOM of Tasks, then went (the owner, 2026-11-30, Mark done: "Not acceptable")
+// THE RAIL AS HIS FILTER LEAVES IT (the owner, 2026-12-24: it picked Teams and every row stayed): the rows of the channels and the one source he
+// picked (FeedView fparams), and the row on the table whatever it is. The server's rail is one build for every page, so the pick is the page's
+export const filtered = (pile, by, cur = null) => {
+  if (!pile?.items || !(by?.channel || by?.source)) return pile;
+  const chans = by.channel ? by.channel.split(",") : null, fits = (i) => (!chans || chans.includes(i.channel)) && (!by.source || i.source === by.source);
+  const t = pile.fyi_tail, at = t && { channel: t.fields.indexOf("channel"), source: t.fields.indexOf("source") };
+  return { ...pile, items: pile.items.filter((i) => fits(i) || (cur && (i.key === cur.key || (!!cur.tid && i.tid === cur.tid)))),
+    ...(t?.rows ? { fyi_tail: { ...t, rows: t.rows.filter((r) => fits({ channel: r[at.channel], source: r[at.source] })) } } : {}) };
+};
 export const withOpened = (pile, cur, gone = []) => {
   if (!pile?.items || !cur?.tid || cur.offRail || !cur.key || gone.includes(cur.tid) || pile.items.some((i) => i.tid === cur.tid || i.key === cur.key)) return pile;
   // ...drawn whole while the server's own row is still on its way: a task just made from New, or a search hit, is its key, title and number alone -

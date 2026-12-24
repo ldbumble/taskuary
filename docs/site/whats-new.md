@@ -2,6 +2,10 @@
 
 What each release changed, newest first. Ask the Assistant "what changed in the last update?" and it reads this page.
 
+## 0.5.0.77 - 2026-12-23
+
+- A routine names the site buttons its runs press, and their cards are approved for him
+
 ## 0.5.0.76 - 2026-12-23
 
 - A website job is done once before it is kept, and the browser pane leaves with its turn

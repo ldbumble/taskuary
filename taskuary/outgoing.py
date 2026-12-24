@@ -19,7 +19,7 @@ What it does not stop:
   - another command of the task sending to a site he pressed yes for while the approved command is at work there: the door is told the task and the site,
     never which command. One left running in the background keeps its site open to that task, for its end is not seen;
   - a program that says it is git, to the host of a push at work.
-One switch (SETTING), beside This computer, on unless he turned it off."""
+One switch (SETTING), beside This computer, off until he turns it on (the owner, 2026-12-24)."""
 import base64, functools, ipaddress, os, re, socket, socketserver, threading, time
 from urllib.parse import urlsplit
 from loguru import logger
@@ -36,10 +36,10 @@ _SITE = re.compile(r'(https?://)?(?<![@\w.-])((?:[a-z0-9-]+\.)+[a-z]{2,})(?![\w-
 
 
 def on(store) -> bool:
-    "On unless he turned it off - and on where his switch cannot be read."
+    "Only once he turned it on - and on where his switch cannot be read."
     try: v = store.get_setting(SETTING) if store is not None else None
     except Exception as e: logger.warning(f'outgoing: the switch could not be read ({e}) - the guard stays on'); return True
-    return str(v if v is not None else '1').strip().lower() not in ('0', 'false', 'off', 'no')
+    return str(v or '0').strip().lower() not in ('0', 'false', 'off', 'no')
 
 
 def _within(h: str, sites) -> bool: return any(h == s or h.endswith('.' + s) for s in sites)
@@ -226,16 +226,23 @@ def _line(tid: int) -> str:
 
 
 def env(tok: str) -> dict:
-    "What points a session's tools at the door, named by its task's own token - {} where none stands, or his computer already uses a proxy."
-    if _DOOR is None or not tok or any(os.environ.get(k) for k in ('HTTPS_PROXY', 'https_proxy', 'HTTP_PROXY', 'http_proxy', 'ALL_PROXY')): return {}
+    "What points a session's tools at the door, named by its task's own token - {} where the guard is off, none stands, or his computer already uses a proxy."
+    if _DOOR is None or not tok or not on(_DOOR.store) or any(os.environ.get(k) for k in ('HTTPS_PROXY', 'https_proxy', 'HTTP_PROXY', 'http_proxy', 'ALL_PROXY')): return {}
     url, no = f'http://task:{tok}@127.0.0.1:{_DOOR.server_address[1]}', ','.join(['localhost', '127.0.0.1', '::1', *(x for a in AI[:5] for x in (a, '.' + a))])
     return {'HTTP_PROXY': url, 'HTTPS_PROXY': url, 'http_proxy': url, 'https_proxy': url, 'NO_PROXY': no, 'no_proxy': no}
 
 
 def _approved(store, tid: int, host: str) -> bool:
-    "Is a line whose card for this site he pressed (or for a site it did not spell) at work - whatever else the task runs beside it?"
+    """Is a line at work that he said yes to sending with: its card for this site (or for a site it did not spell), or what it publishes, which was its
+    card already - a package, a release, wherever its registry is? The code host's own steps go to the code host, by its card or the trust he gave."""
     from . import gate
-    return not pp._yes(store, tid).isdisjoint(gate.key(_act(h, l), r['cwd'], l) for l, r in list(_LAST.get(tid, {}).items()) for h in (host, ''))
+    from .shellgate import _API_HOSTS, acts as steps, its
+    yes, hosted = pp._yes(store, tid), _API_HOSTS.match(f'https://{host}/api')
+    for l, r in list(_LAST.get(tid, {}).items()):
+        out = [a for a in steps(l, r['cwd'], **its(store, tid)) if a.get('refs') is None]
+        if hosted and any(a.get('host_act') for a in out): return True
+        if any(gate.key(a, r['cwd'], l) in yes for a in [_act(host, l), _act('', l), *(a for a in out if a['kind'] == 'ship')]): return True
+    return False
 
 
 def _pushing(tid: int, host: str) -> bool:

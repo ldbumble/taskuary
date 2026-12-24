@@ -324,7 +324,7 @@ class DidItsJobTests(unittest.TestCase):
     def setUp(self):
         self.s = store()
         self.sid = self.s.save_source({'Channel': 'report', 'Address': 'Clock in', 'Owner': 'o', 'Active': 1, 'ConfigJson': json.dumps(
-            {'type': 'agent', 'access': 'write', 'title': 'Clock in', 'goal': 'Clock in on the portal at 9:00', 'prompt': 'Clock in.', 'browser': True})}, 'o')
+            {'type': 'agent', 'access': 'write', 'title': 'Clock in', 'goal': 'Clock in on the portal at 9:00', 'done_when': 'The punch shows on the page', 'prompt': 'Clock in.', 'browser': True})}, 'o')
         self.tid = self.s.create_task({'Title': 'Clock in', 'Kind': 'general', 'Status': 'open', 'Source': 'workflow', 'SourceRef': f'workflow:{self.sid}'}, 'o')
         self.s.add_report_run(self.sid, {'at': '2026-12-24 09:00:00', 'type': 'agent', 'title': 'Clock in', 'subject': 'Clock in handed over'})
 
@@ -343,7 +343,7 @@ class DidItsJobTests(unittest.TestCase):
     def test_a_run_that_did_not_do_its_job_rings_the_bell_with_why_and_one_that_then_does_it_clears_it(self):
         self.assertEqual(self.rung(), [])
         asked = self.ends(False, 'It did not clock in: the site asked for a sign-in.')
-        self.assertIn('Clock in on the portal', asked.call_args.args[2]); self.assertIn('I skipped the clock-in', asked.call_args.args[2])
+        self.assertIn('Clock in on the portal', asked.call_args.args[2]); self.assertIn('The punch shows', asked.call_args.args[2]); self.assertIn('I skipped the clock-in', asked.call_args.args[2])
         rung = self.rung(); self.assertEqual([p['title'] for p in rung], ['Routine did not do its job: Clock in']); self.assertIn('did not clock in', rung[0]['detail'])
         self.assertTrue(self.s.report_runs(self.sid, 1)[0]['failed'])
         self.ends(True); self.assertEqual(self.rung(), []); self.assertFalse(self.s.report_runs(self.sid, 1)[0]['failed'])

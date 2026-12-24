@@ -306,7 +306,11 @@ product: fix the code, never the test.
    money need approval. so this is only for that task"), and only where a decision model, asked whether he
    would approve it, does not say no - its no holds the card for his press with its reason; no model is the
    yes, said as not checked; every card says who pressed it (the owner, 2026-12-20: "would human approve
-   this? a second pair of eyes no?" ... "and we keep track of who clicked it."); nothing else runs before his press. What is a
+   this? a second pair of eyes no?" ... "and we keep track of who clicked it."); or his own press of the same
+   kind of thing earlier in that chat - a script run as him, a change to one skill, a look at one other computer - (the owner,
+   2026-12-24: "all approvals for this chat should be once and that's it"): the next one is still its card, pressed for him only
+   where the decision model says it is more of what he approved - its no, or no model, holds it for his press; never what sends, pays, ships or
+   destroys, writes through a connection, changes another computer or reads a secret, and never on a stranger's task; nothing else runs before his press. What is a
    write is the executor's line in `scopes.ACTIONS` - one not listed is a write; a read (a query, a
    search, a report pulling data) runs with no card. Only Taskuary's own store is written unpressed.
    A post card pressed for the browser is that press: the site's own Post of exactly its words goes

@@ -163,7 +163,7 @@ class Yolo(unittest.TestCase):
 
     def test_turned_off_during_the_second_look_leaves_the_card_for_him(self):
         rv = self.hold('git reset --hard HEAD~1')
-        def check(store, tid, rvs):
+        def check(store, tid, rvs, like=False):
             yolo.turn(store, tid, False)
             return {'yes': True, 'why': 'Part of the task'}
         with mock.patch.object(yolo, 'check', side_effect=check) as judge:
@@ -284,6 +284,59 @@ class SameApproval(unittest.TestCase):
         for line in ('python look.py --all', 'python other.py'): self.assertEqual(self.ask(line)['Status'], 'pending', line); self.s.cx.execute("UPDATE review SET Status='rejected' WHERE Status='pending'")
         self.tid = Factory(self.s).task('Another task'); self.assertEqual(self.ask()['Status'], 'pending', 'nor another task')
         self.assertEqual(len(self.ran), 1)
+
+    def look(self, yes=True):
+        from taskuary import llm
+        llm.ask_json.return_value = SimpleNamespace(data={'approve': yes, 'why': 'The same export again.'}); return llm
+
+    def test_one_yes_covers_that_kind_of_thing_for_the_chat_once_the_look_says_it_is_that(self):
+        """The owner, 2026-12-24: "all approvals for this chat should be once and that's it" - sixteen runs of one export, each script written anew,
+        were sixteen cards. The task still asks first: its switch is never moved."""
+        from taskuary import card
+        llm = self.look(); self.press(self.ask())
+        rv = self.ask('python other.py')
+        self.assertNotEqual(rv['Status'], 'pending'); self.assertEqual(len(self.ran), 2)
+        self.assertIn('You approved this kind of thing in this chat', card.view(self.s, rv)['auto']); self.assertFalse(yolo.on(self.s, self.tid))
+        self.assertIn('look.py', llm.ask_json.call_args.args[2]); self.assertEqual(llm.ask_json.call_args.args[1], yolo.SAME)
+        self.tid = Factory(self.s).task('Another task'); self.assertEqual(self.ask('python other.py')['Status'], 'pending', 'one chat\'s yes is that chat\'s')
+
+    def test_with_no_ai_to_compare_it_the_next_one_is_his_press(self):
+        self.look(); self.press(self.ask())
+        with mock.patch('taskuary.llm.build_llm', return_value=None): self.assertEqual(self.ask('python other.py')['Status'], 'pending')
+
+    def test_what_sends_ships_destroys_or_changes_another_computer_has_no_kind_one_yes_covers(self):
+        from taskuary import gate
+        k = lambda cmd, kinds=(), **p: gate.like_key(self.s, self.tid, {'action': 'shell_act', 'command': cmd, 'cwd': str(self.dir), 'shell': 'PowerShell', 'kinds': list(kinds), **p})
+        for kind in ('ship', 'post', 'pay', 'spend', 'send_connector', 'outside_tool_send', 'destroy_repo', 'destroy_data', 'delete_outside', 'dangerous_system', 'cli_safety_ask', 'secret'):
+            self.assertEqual(k('python look.py', [kind]), [], kind)
+        self.assertEqual(k('python look.py', reads=['C:/x']), []); self.assertEqual(k('Get-Content .env'), [])
+        self.assertEqual(gate.like_key(self.s, self.tid, {'action': 'run_tool', 'type': 'mssql', 'query': 'UPDATE x SET a=1 WHERE id=1'}), [])
+        look = k('schtasks.exe /Query /S web01 /FO LIST', ['remote_run'])
+        self.assertEqual(look, ['like|remote_run|web01']); self.assertNotEqual(look, k('schtasks.exe /Query /S web02', ['remote_run']))
+        for line in ('schtasks.exe /Delete /S web01 /TN Nightly /F', 'schtasks.exe /Run /S web01 /TN Nightly', 'sc.exe \\\\web01 stop Portal', 'wmic /node:web01 process call create get'): self.assertEqual(k(line, ['remote_run']), [], line)
+
+    def test_a_card_pressed_for_him_covers_nothing_more_once_he_turns_the_switch_off(self):
+        from taskuary import gate, presspolicy as pp
+        self.look(); yolo.turn(self.s, self.tid, True); self.assertNotEqual(self.ask()['Status'], 'pending')
+        self.assertFalse([x for x in pp._yes(self.s, self.tid) if x.startswith(gate.LIKE)])
+        yolo.turn(self.s, self.tid, False); self.assertEqual(self.ask('python other.py')['Status'], 'pending')
+
+    def test_what_the_look_says_no_to_is_his_press_with_its_reason(self):
+        from taskuary import card
+        self.look(); self.press(self.ask()); self.look(False)
+        rv = self.ask('python other.py')
+        self.assertEqual((rv['Status'], len(self.ran)), ('pending', 1)); self.assertIn('Not covered by what you approved', card.view(self.s, rv)['auto'])
+
+    def test_a_skill_he_approved_once_takes_its_later_edits_and_another_skill_does_not(self):
+        from taskuary import gate, proposals
+        k = lambda slug: gate.like_key(self.s, self.tid, {'action': proposals.SKILL_CHANGE, proposals.ADDS: {'slug': slug}})
+        self.assertEqual(k('month-end'), ['like|skill|month-end']); self.assertNotEqual(k('month-end'), k('payroll'))
+
+    def test_ending_a_system_s_access_ends_what_the_kind_covered(self):
+        from taskuary import gate, presspolicy as pp
+        self.look(); self.press(self.ask()); self.assertTrue([x for x in pp._yes(self.s, self.tid) if x.startswith(gate.LIKE)])
+        self.s.audit('task', self.tid, pp.DECIDED, 'owner', 'human', {'answer': 'ended'})
+        self.assertFalse([x for x in pp._yes(self.s, self.tid) if x.startswith(gate.LIKE)]); self.assertEqual(self.ask('python other.py')['Status'], 'pending')
 
     def test_a_secret_is_asked_every_time(self):
         self.write('.env', 'X=1')

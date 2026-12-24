@@ -130,6 +130,7 @@ def end(store, tid, decision):
         if not row: return False
         store._exec("UPDATE system_current SET Decision=NULL WHERE Life=? AND Scope=?", (row['Life'], row['Scope']))
         _write(store, tid, dict(action='end', life=row['Life'], scope=row['Scope'], id=decision, review=row['ReviewId']))
+        store.audit('task', int(tid), policy.DECIDED, 'owner', 'human', {'answer': 'ended'})       # ...and what his yes to a kind of thing covered there (gate.like_key)
         store._poke('task-changed', task_id=int(tid))
         return True
 

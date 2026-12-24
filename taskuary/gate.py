@@ -224,6 +224,31 @@ def as_him_keys(cmd: str, cwd: str = '') -> list:
     return [f'{AS_HIM}{cwd}|{cmd}', f'{AS_HIM_FILES}{cwd}|{cmd}|{held}']
 
 
+LIKE = 'like|'
+_ALIKE = frozenset({'remote_run', 'unknown', 'overwrite_outside', 'outside_sandbox', 'outside_folders'})
+def like_key(store, tid, p: dict) -> list:
+    """[the KIND of thing card `p` is] - what his one yes covers for the rest of a chat (the owner, 2026-12-24: "all approvals for this chat should be
+    once and that's it"): a line run as him or out of its sandbox, a look at one other computer, a change to one skill. [] for what is his press each
+    time: what sends, pays, ships or destroys, changes another computer, reads a secret, opens a folder or writes through a connection."""
+    from . import floor, shellgate, systemaccess
+    from .proposals import ADDS, SKILL_CHANGE
+    if p.get('action') == SKILL_CHANGE: return [f"{LIKE}skill|{(p.get(ADDS) or {}).get('slug')}"]
+    cmd, cwd, ks = str(p.get('command') or ''), str(p.get('cwd') or ''), sorted(k for k in p.get('kinds') or [] if pp.outcome(k) != pp.RUN)
+    if p.get('action') != 'shell_act' or not cmd or p.get('reads') or 'kinds' not in p or not set(ks) <= _ALIKE or floor.secret(cmd, cwd, p.get('shell') or ''): return []
+    if p.get('system_offer'): return []           # ...its card asks him which: this once, or reading that whole system until he ends it (systemaccess)
+    far = sorted({h.lower() for _, h, _ in shellgate.elsewhere(cmd)})
+    if far or 'remote_run' in ks:
+        does = systemaccess.effects(store, tid, cmd, cwd, p.get('shell') or '')
+        if len(far) != 1 or not far[0] or does is None or not pp.system_eligible(does): return []
+    return [f"{LIKE}{'+'.join(ks)}|{far[0] if far else ''}"]
+
+
+def like_yes(store, tid, p: dict, rid=None) -> list:
+    "like_key, where the press was HIS: a card pressed for him (yolo.stamp) covers nothing more; one the look held, and he then pressed, does."
+    said = json.loads((store.get_review(int(rid)) or {}).get('Auto') or 'null') if str(rid or '').isdigit() else None
+    return [] if (said or {}).get('yes') else like_key(store, tid, p)
+
+
 def words(a: dict, cwd: str = '') -> str:
     "A step in the owner's words - a push names its commits, repo and branch ('push 3 commits to northwind/ledger deploy')."
     if a.get('refs') is None: return a.get('what') or ''

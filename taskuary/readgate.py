@@ -288,10 +288,10 @@ def judge(store, tid, paths, cwd: str = '', write: bool = False, unread=(), repl
     act - a read, a write, a file written over, a later session's settings, a path nobody can read until it runs - and only what decide() holds
     is returned as held."""
     if not paths: return [], ''
-    from . import floor
+    from . import floor, gate, sandbox
     mine, nev, sids = own(store, tid, cwd, wrote=not replaces), _never(), () if write else _sids(store, tid)
     made = FILES.get(int(tid), set()) if replaces and str(tid or '').isdigit() else set()
-    ok = granted(store, tid, write) + ([_n(tempfile.gettempdir())] if write else _open())
+    ok = granted(store, tid, write) + ([_n(tempfile.gettempdir()), *([] if gate.theirs(store, tid) else [_n(str(sandbox.agent_home() / 'tmp'))])] if write else _open())
     verb = 'write' if write else 'read'
     held, blind, out, whole, ran = {}, False, [], set(), set()
     for raw in paths or []:

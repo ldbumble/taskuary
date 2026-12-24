@@ -266,7 +266,8 @@ def _yes(store, tid: int) -> set:
     for r in store._rows("SELECT Detail FROM audit WHERE EntityType='task' AND EntityId IN (?,?) AND Action=? ORDER BY Id", (int(tid), str(tid), DECIDED)):
         try: d = json.loads(r.get('Detail') or '{}')
         except (TypeError, ValueError): continue
-        if d.get('answer') == 'approved' and hmac.compare_digest(str(d.get('sig') or ''), _seal(tid, d.get('keys') or [], 'approved', d.get('turn'))): out |= set(d.get('keys') or [])
+        if d.get('answer') == 'ended': out = {k for k in out if not k.startswith('like|')}
+        elif d.get('answer') == 'approved' and hmac.compare_digest(str(d.get('sig') or ''), _seal(tid, d.get('keys') or [], 'approved', d.get('turn'))): out |= set(d.get('keys') or [])
     return out
 
 

@@ -218,7 +218,10 @@ def resolve(store, target: str, tid=None) -> tuple:
 
 def allowed(store, path: str, tid=None) -> bool:
     "A known repository's own checkout, anywhere under the folders the owner lets agents look in, or a checkout he named on task `tid`."
+    from . import gate, outputs, sandbox
     from .landing import named
+    # ...and one its agent made in the folders that are its own to work in - the temp every agent shares, never on a stranger's task
+    if tid and (inside(path, str(outputs.work_folder(int(tid)))) or inside(path, str(sandbox.agent_home() / 'tmp')) and not gate.theirs(store, tid)): return True
     return (any(inside(path, r['path']) for r in known(store) if r['path']) or any(inside(path, f) for f in folders(store))
             or bool(tid) and any(inside(path, n) for n in named(store, int(tid))))
 

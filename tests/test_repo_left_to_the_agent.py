@@ -167,6 +167,17 @@ class UseRepoTests(unittest.TestCase):
         self.assertIn(line, [c['Body'] for c in self.s.list_comments(self.tid)])
         terminal.remember_path.assert_called_once_with(self.s, 'coding', 'northwind/portal', self.portal)
 
+    def test_a_checkout_the_agent_made_in_its_own_folders_is_no_card_and_another_place_still_is(self):
+        "His live task, 2026-12-24: the agent cloned a repo into its own temp folder, and working there was a card for his press."
+        from pathlib import Path
+        from taskuary import outputs, sandbox
+        with tempfile.TemporaryDirectory() as home, mock.patch.object(repochoice, 'folders', return_value=[]), mock.patch.object(sandbox, 'agent_home', return_value=Path(home)):
+            os.makedirs(os.path.join(home, 'tmp')); work = str(outputs.work_folder(self.tid))
+            for root in (os.path.join(home, 'tmp'), work): self.assertTrue(repochoice.allowed(self.s, checkout(root, 'copy'), self.tid), root)
+            self.assertFalse(repochoice.allowed(self.s, checkout(home, 'elsewhere'), self.tid))
+            with mock.patch('taskuary.gate.theirs', return_value=True): self.assertFalse(repochoice.allowed(self.s, os.path.join(home, 'tmp', 'copy'), self.tid), "a stranger's task")
+            self.assertFalse(repochoice.allowed(self.s, os.path.join(work, 'copy'), self.tid + 1), "nor another task's own folder")
+
     def test_a_folder_that_is_no_git_checkout_is_refused(self):
         with self.assertRaises(ValueError) as e: repochoice.use(self.s, self.tid, self.plain, 'notes')
         self.assertIn('not a git checkout', str(e.exception))

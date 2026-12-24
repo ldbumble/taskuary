@@ -871,7 +871,7 @@ def _pressed(store, rv: dict, verb_in: str, *a, closes: bool = False, always: bo
         # ...his yes on a proposed card is written down for the one rule (gate). A held act's own gate writes its own (perform)
         if out.get('ok') and rv.get('Kind') == 'action' and rv.get('TaskId') and verb_in in ('approve', 'edit'):
             from . import gate, proposals
-            if not scope and proposals._action(rv) not in proposals.HELD_ACTS: gate.remember(store, rv['TaskId'], [gate.card_key(proposals._draft(rv))])
+            if not scope and proposals._action(rv) not in proposals.HELD_ACTS: gate.remember(store, rv['TaskId'], [gate.card_key(d := proposals._draft(rv)), *gate.like_yes(store, rv['TaskId'], d, rv['ReviewId'])])
         # ...and a yes that WENT is recorded by Taskuary itself - the to-do its card does is ticked (card.went) - one of a bulk card's rows too
         went = verb_in in ('approve', 'edit', 'merge_anyway') and out.get('ok') and not out.get('send_error') and rv.get('TaskId')
         if went:

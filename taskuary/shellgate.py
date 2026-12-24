@@ -572,6 +572,10 @@ _INSTALLS = frozenset('install i add get uninstall remove rm un update upgrade u
                       'autoremove purge reinstall'.split())
 _SQL_SAID = {'-q', '-c', '-e', '--command', '--execute', '--eval', '-query', '--query', '-cmd'}       # ...the flags that carry the statement itself
 _NOWHERE = ('/dev/null', '$null', 'nul', '1', '2')
+# ...Windows' own administration tools: the word that makes a line of one a look - without it the line changes something (`schtasks /delete /s web01` was
+# read as a look, and a yes to reading that computer covered it)
+_ADMIN_CHANGES = frozenset('create delete change run end call set config start stop pause continue control failure add import restore load unload copy'.split())
+_ADMIN_READS = {'schtasks': {'query'}, 'sc': {'query', 'queryex', 'qc', 'qfailure', 'qdescription'}, 'reg': {'query'}, 'wmic': {'get', 'list'}}
 PS_READS = frozenset('get test measure select sort format compare find search resolve show where foreach group out convertto convertfrom write join split'.split())
 def _sql_reads(argv: list, cwd: str) -> bool:
     "Is every statement this database CLI's line carries - its flags' and its script files' - a read? False where it carries none this can see."
@@ -607,6 +611,8 @@ def changes(cmd: str, cwd: str = '') -> list:
             if not _sql_reads(argv, cwd): out.append(pp.act('write_local', f'change data in a database ({tool})', tool=tool, command=line))
         elif tool in _PACKAGERS:
             if tool == 'msiexec' or set(low[:2]) & _INSTALLS: out.append(pp.act('write_local', f"install, remove or update a program ({tool} {' '.join(w[:2])})", tool=tool, command=line))
+        elif tool in _ADMIN_READS:
+            if not _ADMIN_READS[tool] & (said := {str(t).lower().lstrip('/') for t in argv[1:]}) or said & _ADMIN_CHANGES: out.append(pp.act('write_local', f'change something ({tool})', tool=tool, command=line))
         elif (m := re.fullmatch(r'([a-z]+)-[a-z][\w.]*', tool)) and m[1] not in PS_READS and tool != 'invoke-command':
             out.append(pp.act('write_local', f'change something ({tool})', tool=tool, command=line))
     return out
@@ -1586,7 +1592,7 @@ def perform(store, tid: int, p: dict, run=None) -> dict:
         systemaccess.authorize(store, tid, p)
         released = presswait.release(p.get('wait'), presswait.APPROVED, review=p.get('review'))
     if released:
-        gate.remember(store, tid, p.get('keys'))
+        gate.remember(store, tid, [*(p.get('keys') or []), *gate.like_yes(store, tid, p, p.get('review'))])
         if cmd:
             store.audit('task', tid, 'shell_act_released', 'owner', 'human', {'review': p.get('review'), 'what': p.get('what')})
             return {'execution': 'released'}
@@ -1600,7 +1606,8 @@ def perform(store, tid: int, p: dict, run=None) -> dict:
         return {'performed': p.get('what') or 'a read', 'said': ''}
     if not cmd: raise RuntimeError('this held step names no command')
     if cwd and not os.path.isdir(cwd): raise RuntimeError(f'the folder it was held in is gone ({cwd}) - nothing was done')
-    gate.remember(store, tid, p.get('keys'))       # his yes to this exact step (a push: to this repo and branch) stands for the task
+    # his yes to this exact step (a push: to this repo and branch), and to its kind, stands for the task
+    gate.remember(store, tid, [*(p.get('keys') or []), *gate.like_yes(store, tid, p, p.get('review'))])
     # ...A COMMAND THAT KEEPS LISTENING IS KEPT RUNNING FOR ITS TASK (serve.run): his press answers with its link, never a wait to its end
     return run_as_owner(store, tid, p, env, run)
 

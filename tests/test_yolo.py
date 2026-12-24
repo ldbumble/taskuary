@@ -63,6 +63,15 @@ class RoutineClicks(unittest.TestCase):
             self.assertEqual((rv['Status'], self.ran), ('pending', []), why)
         with mock.patch('taskuary.gate.theirs', return_value=True): self.assertFalse(self.flow.may_click(self.s, self.tid, self.URL, 'click', {'role': 'button', 'name': 'Clock In'}))
 
+    def test_a_run_of_it_runs_without_asking_from_the_start(self):
+        "The owner, 2026-12-24: \"just runs without asking\" - and a run a mail started, or one of a routine with no buttons, asks first."
+        def on(**k):
+            sid = self.s.save_source({'Channel': 'report', 'Address': 'Clock', 'Owner': 'o', 'Active': 1, 'ConfigJson': json.dumps(
+                {'type': 'agent', 'access': 'write', 'browser': True, 'title': 'Clock', 'prompt': 'Punch.'})}, 'o')
+            if k.pop('buttons', True): self.flow.allow_clicks(self.s, sid, self.flow.clicks([{'site': self.URL, 'button': 'Clock In'}]), 'owner')
+            return yolo.on(self.s, self.wf._run(self.s, self.s.get_source(sid), 'o', 'schedule', None, k.get('mail'))['task_id'])
+        self.assertEqual((on(), on(buttons=False), on(mail={'subject': 'x', 'from': 'ray@northwind.example', 'body': 'x'})), (True, False, False))
+
     def test_steps_changed_without_his_press_or_a_yes_taken_back_ask_again(self):
         ok = lambda: self.flow.may_click(self.s, self.tid, self.URL, 'click', {'role': 'button', 'name': 'Clock In'})
         self.assertTrue(ok())

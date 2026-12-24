@@ -869,7 +869,8 @@ def _run(store, src, actor, trigger, context, mail) -> dict:
         chatlog.put(store, tid, 'arrival', f's:{tid}:{at}', {'who': by['head'], 'head': by['head'], 'channel': by['channel'], 'own': False, 'at': at, 'files': 0,
                                                             'words': by['words']}, src='started')
     else: tid = store.create_task({'Title': defn['title'] if replaces(cfg_of(src)) else f"{defn['title']} - {when}", 'Summary': text, 'Kind': kind,
-                                   'Status': 'open', 'Priority': 'normal', 'Source': 'workflow', 'SourceRef': f"workflow:{defn['source_id']}", 'Tags': tags}, actor)
+                                   'Status': 'open', 'Priority': 'normal', 'Source': 'workflow', 'SourceRef': f"workflow:{defn['source_id']}", 'Tags': tags}, actor,
+                                  yolo=not mail and bool(flow.allowed_clicks(store, defn['source_id'], cfg_of(src))))
     b = brain(store, cfg_of(src), store.get_task(tid))
     if steps:
         n = len(flow.steps_of(cfg_of(src)))

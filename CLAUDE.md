@@ -299,7 +299,8 @@ product: fix the code, never the test.
    sends on any connector is a card, at any Authority, unless he turned on a standing yes for it: a
    routine step's "Always approve this step", or a trusted repo's GitHub/GitLab trust for its own
    issue and push acts (the owner, 2026-12-02: "github on trusted repo should just run ... make it a
-   setting like everything else"), or his "Run without asking" on one task, set in New or on its head: every
+   setting like everything else"), or his "Run without asking" on one task, set in New or on its head, and on from
+   the start on a run of a routine whose buttons he approved, unless a mail started it (the owner, 2026-12-24: "just runs without asking"): every
    card of that task is pressed for him as it stands, except what sends to people or pays (the owner,
    2026-12-20: "on the new tab where you start a task it should have yolo mode but yes sending things, paying
    money need approval. so this is only for that task"), and only where a decision model, asked whether he

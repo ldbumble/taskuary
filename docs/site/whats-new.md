@@ -2,6 +2,10 @@
 
 What each release changed, newest first. Ask the Assistant "what changed in the last update?" and it reads this page.
 
+## 0.5.0.88 - 2026-12-24
+
+- A routine that did its job closes itself, and signing in to an AI app is checked by its answer
+
 ## 0.5.0.87 - 2026-12-24
 
 - HIPAA AI requests can say what kind of trouble an agent had, in fixed labels, with a switch to turn it off

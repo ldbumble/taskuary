@@ -2,6 +2,10 @@
 
 What each release changed, newest first. Ask the Assistant "what changed in the last update?" and it reads this page.
 
+## 0.5.0.83 - 2026-12-24
+
+- A routine is a task like any other: its goal is the job, and what he approved stands
+
 ## 0.5.0.82 - 2026-12-24
 
 - A line on a task with two agents is never refused for the AI the page named

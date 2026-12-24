@@ -1,7 +1,7 @@
 # Taskuary
 
 [![CI](https://github.com/ldbumble/taskuary/actions/workflows/ci.yml/badge.svg)](https://github.com/ldbumble/taskuary/actions/workflows/ci.yml)
-[![PyPI](https://img.shields.io/pypi/v/taskuary.svg?cacheSeconds=300&release=0.5.0.78&asof=0.5.0.78-live)](https://pypi.org/project/taskuary/)
+[![PyPI](https://img.shields.io/pypi/v/taskuary.svg?cacheSeconds=300&release=0.5.0.79&asof=0.5.0.79)](https://pypi.org/project/taskuary/)
 [![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-3776ab.svg)](https://github.com/ldbumble/taskuary)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](https://github.com/ldbumble/taskuary/blob/master/LICENSE)
 [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/ldbumble/taskuary/badge)](https://scorecard.dev/viewer/?uri=github.com/ldbumble/taskuary)
@@ -119,7 +119,7 @@ You can revoke saved permissions in **Settings → Agent permissions**.
 
 [Development setup](https://github.com/ldbumble/taskuary/blob/master/CONTRIBUTING.md) · [Good first issues](https://github.com/ldbumble/taskuary/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22) · [Code of conduct](https://github.com/ldbumble/taskuary/blob/master/CODE_OF_CONDUCT.md)
 
-Current version **v0.5.0.78**. Check the [release notes](https://github.com/ldbumble/taskuary/releases) before upgrading. Breaking changes are possible until 1.0.
+Current version **v0.5.0.79**. Check the [release notes](https://github.com/ldbumble/taskuary/releases) before upgrading. Breaking changes are possible until 1.0.
 
 <details>
 <summary>Daily PyPI installs</summary>

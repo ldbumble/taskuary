@@ -2,6 +2,10 @@
 
 What each release changed, newest first. Ask the Assistant "what changed in the last update?" and it reads this page.
 
+## 0.5.0.79 - 2026-12-23
+
+- Where no saved login is for a page's address, its agent picks from the saved ones, and he allows that address once
+
 ## 0.5.0.78 - 2026-12-23
 
 - A saved login works on a site's other address once he allows it, and a batch, Stop and email card say what is so

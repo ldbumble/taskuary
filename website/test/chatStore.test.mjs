@@ -30,6 +30,9 @@ test("a delayed poll or push cannot rewind text, but a real correction can short
   let changes = 0;
   const unsubscribe = hear(tid, () => changes++);
   stream(tid, [push(said(4, "One two three four"))]);
+  for (let i = 0; i < 2; i++) {
+    assert.equal(stream(tid, [push(said(5, "Done"))]), false, "replaying the poll's words leaves the chat alone");
+  }
   assert.deepEqual(words(), ["Done"]);
   assert.equal(changes, 0);
   assert.equal(chatOf(tid), current);

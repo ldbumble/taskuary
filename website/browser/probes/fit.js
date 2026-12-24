@@ -19,9 +19,15 @@
   // ArrivedWords renders a separate toggle immediately after each clamped quote or body.
   const usable = (b) => !b.matches(':disabled, [aria-disabled="true"]')
     && seen(b.getBoundingClientRect()) && !hidden(b, getComputedStyle(b));
+  const titled = (e) => {
+    const title = e.closest("[title]")?.getAttribute("title");
+    if (!title) return false;
+    const words = (e.innerText || e.textContent || "").trim().replace(/\s+/g, " ");
+    return !!words && title.replace(/\s+/g, " ").includes(words);
+  };
   const more = (e) => e.matches(".tq-aui-arrived-words, .tq-aui-arrived-reply")
-    ? e.nextElementSibling?.matches("button[data-tq-arrived-expand]") && usable(e.nextElementSibling)
-    : !!e.closest("[title]") || [e.parentElement, e.parentElement && e.parentElement.parentElement].some((p) => p && [...p.querySelectorAll("button, a, [role=button], summary")]
+    ? e.nextElementSibling?.matches('button[data-tq-arrived-expand]:not([aria-expanded="true"])') && usable(e.nextElementSibling)
+    : titled(e) || [e.parentElement, e.parentElement && e.parentElement.parentElement].some((p) => p && [...p.querySelectorAll("button, a, [role=button], summary")]
     .some((x) => !e.contains(x) && /\b(?:more|all|expand|show|open|full|lines)\b/i.test(x.innerText || x.getAttribute("aria-label") || "") && usable(x)));
   const text = (e) => [...e.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim());
   let n = 0;

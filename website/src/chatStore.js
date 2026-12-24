@@ -29,6 +29,7 @@ const mergeSteps = (steps, updates) => {
   for (const s of updates) {
     const i = out.findIndex((y) => y.id === s.id);
     if (i >= 0 && behind(s, out[i])) continue;
+    if (i >= 0 && s.wordRev != null && s.wordRev === out[i].wordRev && stood(out[i], s) === out[i]) continue;
     if (out === steps) out = [...steps];
     if (i < 0) out.push(s);
     else out[i] = s;

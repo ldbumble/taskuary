@@ -644,6 +644,10 @@ export function githubAccessHelp(command, error) {
   return create ? { repo, permission: "Pull requests", access: "Read and write" } : { repo };
 }
 const runOf = (r) => { try { return String(JSON.parse(r.FinalText || "{}")?.result?.run || ""); } catch { return ""; } };
+// A poll and Stop can settle in either order. A late live snapshot cannot restart this run.
+export const mergeRun = (prev, next) =>
+  prev?.running === false && next?.running && prev.run === next.run ? prev : next;
+
 export const heldCard = (reviews) => {
   const rs = [...(reviews || [])].sort((a, b) => a.ReviewId - b.ReviewId), ps = rs.map((r) => proposalFrom(r) || {});
   const n = rs.length, lead = (p) => heldLead(p).lead;

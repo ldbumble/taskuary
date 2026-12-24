@@ -1,6 +1,14 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { decidedAsk, heldCard, heldGroups, keptHeld } from "../src/reviewProposal.js";
+import { decidedAsk, heldCard, heldGroups, keptHeld, mergeRun } from "../src/reviewProposal.js";
+
+test("a late running response cannot reopen Stop after the same run ends", () => {
+  const live = { run: "a", running: true }, ended = { run: "a", running: false, phase: "finished" };
+  assert.equal([ended, live].reduce(mergeRun, live), ended);
+  assert.equal([live, ended].reduce(mergeRun, live), ended);
+  assert.equal(mergeRun({ ...live }, live), live, "still running allows retry");
+  assert.equal(mergeRun({ ...ended, run: "b" }, live), live);
+});
 
 const step = (id, turn, command, about, status = "pending", extra = {}) => ({ ReviewId: id, TaskId: 7, Kind: "action", Status: status,
   DraftText: JSON.stringify({ action: "shell_act", sid: "run1", turn, command, about, why: "it leaves this computer", cwd: "C:\work\portal" }), ...extra });

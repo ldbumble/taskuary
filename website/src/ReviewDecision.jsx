@@ -540,7 +540,8 @@ function Decision({ review: r, original, closeout, onChanged, onOpenTask, onSent
   const done = resultOf(r), wentNow = look === "sent" && !proposal && !co;
   // ...its words as saved once pressed (the receipt: proposals.receipt keeps his edit), else as proposed
   const changeTexts = (done && receiptOf(r)?.texts) || proposal?.texts || [];
-  const vBox = ((vs) => vs.length && (changeTexts.find((t) => vs.some((v) => v.text.trim() === String(t.now ?? "").trim())) || changeTexts[changeTexts.length - 1]))(versionsOf(r));
+  const versions = versionsOf(r);
+  const vBox = proposal && versions.length && (changeTexts.find((t) => versions.some((v) => v.text.trim() === String(t.now ?? "").trim())) || changeTexts[changeTexts.length - 1]);
   const sp = wentNow ? { ...sentCardOf(r, WENT.includes(r.Status) ? "" : value), ...(went || {}) } : null;
   // ...settled by his press wherever it came from, as the newest read of the page has it (viewOf), though this card's own row is a read behind
   const over = !wentNow && !done && !isOpen(r);
@@ -599,7 +600,7 @@ function Decision({ review: r, original, closeout, onChanged, onOpenTask, onSent
     ...(proposal?.asks ? askFields(proposalFrom(r), done ? answersOf(receiptOf(r)) : answers, shut || off ? null : answer, !!done && byLine(receiptOf(r))) : []),
     ...(proposal?.after?.length ? [{ key: "after", type: "facts", label: "After your press", rows: proposal.after }] : []),
     // ...and the versions its agent gave of a proposal's words (a skill's SKILL.md), the same pick over the box they are of (versionPick)
-    ...(proposal && vBox ? versionPick(versionsOf(r), words2[vBox.key] ?? vBox.now, !(off || shut), (v) => setWords2((w) => ({ ...w, [vBox.key]: v }))) : []),
+    ...(vBox ? versionPick(versions, words2[vBox.key] ?? vBox.now, !(off || shut), (v) => setWords2((w) => ({ ...w, [vBox.key]: v }))) : []),
     ...changeTexts.map((t) => ({ key: t.key, type: "change", label: t.label, was: t.was, value: words2[t.key] ?? t.now, editable: !(off || shut),
       onChange: (v) => setWords2((w) => ({ ...w, [t.key]: v })) })),
     ...(co ? [{ key: "closes", type: "read", label: co.destinationLabel, value: co.destination, note: "· first, then the reply goes out" }] : []),
@@ -611,7 +612,7 @@ function Decision({ review: r, original, closeout, onChanged, onOpenTask, onSent
     // ...the words, the card's own box
     // ...AND THE VERSIONS ITS AGENT GAVE OF IT ARE A PICK ON THIS ONE CARD (versionsOf; walk 22, 2026-11-25: "Yes - Thursday" and "No - keep Friday"
     // stood as one card holding only the last): the one picked fills the box, his to change, and Send sends the box
-    ...(!proposal ? versionPick(versionsOf(r), shut ? kept : value, !(off || delivery.frozen || shut), setText, "sent") : []),
+    ...(!proposal ? versionPick(versions, shut ? kept : value, !(off || delivery.frozen || shut), setText, "sent") : []),
     // ...and once it went, or did not, THE SAME BOX WITH THE SAME WORDS, only read (the owner, 2026-12-03: "same layout, same height"; 2026-12-04:
     // "Keep the cards the same. Never change them." - a query he approved stood as its title and ✓ Done, the query gone): every kind's, what went
     ...(proposal?.asks ? [] : ((box) => (shut ? [{ ...box, value: kept, editable: false, onChange: undefined, hidden: (proposal?.folded && !cmdOpen) || proposal?.bare, placeholder: "" }]

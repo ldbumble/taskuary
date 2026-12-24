@@ -157,6 +157,19 @@ test("versions of one card's words are a pick on it by their labels: the box hol
   assert.deepEqual(versionPick([], "x", true, () => {}), []);
 });
 
+test("duplicate draft words keep one choice and a stable selection after reloading", async () => {
+  const { versionsOf, versionPick } = await import("../src/replyDelivery.js");
+  const row = { Versions: JSON.stringify([{ label: "First", text: "A" }, { label: "Copy", text: " A " }, { label: "Other", text: "B" }]) };
+  let draft = "A";
+  const draw = () => versionPick(versionsOf(row), draft, true, (text) => { draft = text; })[0];
+  assert.deepEqual(draw().choices.map((c) => c.label), ["First", "Other"]);
+  draw().onChange(1);
+  draw().onChange(1);
+  assert.equal(draft, "B");
+  assert.equal(draw().value, 1);
+  assert.deepEqual(versionsOf({ Versions: JSON.stringify(["A", "A"]) }), []);
+});
+
 // the owner's live app, 2026-12-07: an email the agent set up on a chat's task was drawn as that chat's reply - To alone, no Cc row, no Bcc,
 // under "Send, copying 1". The card is the road its press takes: a reply goes back where its message came, anything else by its envelope
 test("an email set up on a chat's or a report's task is an email card; a reply is its message's channel", () => {

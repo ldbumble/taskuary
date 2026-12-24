@@ -26,6 +26,13 @@ test("an approval button does not reveal the rest of a clamped card", () => {
   assert.deepEqual(fit({ root: "main" }).map(x => x.kind), ["clamped"]);
   button.hidden = false;
   assert.deepEqual(fit({ root: "main" }), []);
+  button.remove();
+  span.parentElement.title = "You - Heading";
+  assert.deepEqual(fit({ root: "main" }).map(x => x.kind), ["clamped"]);
+  span.parentElement.title = "Full text: Preview";
+  assert.deepEqual(fit({ root: "main" }), []);
+  span.title = "";
+  assert.deepEqual(fit({ root: "main" }).map(x => x.kind), ["clamped"]);
   window.close();
 });
 
@@ -61,6 +68,12 @@ test("the arrival quote and body each need their own expansion control", () => {
   toggle.disabled = true;
   assert.deepEqual(flagged(), ["span.tq-aui-arrived-words"]);
   toggle.disabled = false;
+  assert.deepEqual(flagged(), []);
+  toggle.setAttribute("aria-expanded", "true");
+  toggle.innerText = "Show less";
+  assert.deepEqual(flagged(), ["span.tq-aui-arrived-words"], "still clamped after expanding");
+  toggle.setAttribute("aria-expanded", "false");
+  toggle.innerText = "Show all";
   assert.deepEqual(flagged(), []);
   window.close();
 });

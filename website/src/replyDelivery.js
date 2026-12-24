@@ -125,9 +125,18 @@ export const sentCardOf = (review, text = "") => ({ id: review.ReviewId, text: t
 // button each by its label, as every card with choices draws them (Artifact `picks`; the owner, 2026-11-29): the one the box holds lit, none
 // once he changed the words, and a pick puts that version in the box, exactly as its agent wrote it.
 export const versionsOf = (review) => {
-  try { const v = JSON.parse(review?.Versions || "[]");
-    return Array.isArray(v) && v.length > 1 ? v.map((x, i) => (x && typeof x === "object" ? { label: String(x.label || `Version ${i + 1}`), text: String(x.text ?? "") }
-      : { label: `Version ${i + 1}`, text: String(x) })) : []; } catch { return []; }
+  try {
+    const versions = JSON.parse(review?.Versions || "[]");
+    if (!Array.isArray(versions)) return [];
+    // The selection is recovered from the draft words. Only the first matching label can light up.
+    const unique = new Map();
+    versions.forEach((x, i) => {
+      const text = String(x && typeof x === "object" ? x.text ?? "" : x);
+      const key = text.trim();
+      if (!unique.has(key)) unique.set(key, { label: String(x?.label || `Version ${i + 1}`), text });
+    });
+    return unique.size > 1 ? [...unique.values()] : [];
+  } catch { return []; }
 };
 export const versionPick = (versions, text, editable, onPick, outcome = "used") => {
   if (versions.length < 2) return [];

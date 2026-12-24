@@ -9,7 +9,7 @@ import React, { useEffect, useRef, useState, useSyncExternalStore } from "react"
 import { createPortal } from "react-dom";
 import { Box, Button, Typography } from "@mui/material";
 import api from "./api";
-import { heldCard, READ_ALLOWED } from "./reviewProposal.js";
+import { heldCard, mergeRun, READ_ALLOWED } from "./reviewProposal.js";
 import { processBar } from "./BulkCard.jsx";
 import { sameRows } from "./newest.js";
 import { commandBar, runPhase } from "./bulkCard.js";
@@ -137,14 +137,14 @@ const useRun = (tid, run, at) => {
     if (!on) return undefined;
     let live = true, t = 0;
     const look = async () => {
-      try { const r = await api.get(`/api/tasks/${tid}/runs/${encodeURIComponent(run)}`); if (!live) return; setOffline(false); setSt(r.data); setRead(Date.now()); if (r.data?.running) t = setTimeout(look, EVERY); }
+      try { const r = await api.get(`/api/tasks/${tid}/runs/${encodeURIComponent(run)}`); if (!live) return; setOffline(false); setSt(prev => mergeRun(prev, r.data)); setRead(Date.now()); if (r.data?.running) t = setTimeout(look, EVERY); }
       catch { if (live) { setOffline(true); t = setTimeout(look, EVERY * 3); } }
     };
     look();
     const tick = setInterval(() => setNow(Date.now()), 1000);
     return () => { live = false; clearTimeout(t); clearInterval(tick); };
   }, [tid, run, on]);
-  const stop = async () => { const r = await api.post(`/api/tasks/${tid}/runs/${encodeURIComponent(run)}/stop`); setSt(r.data); setRead(Date.now()); };
+  const stop = async () => { const r = await api.post(`/api/tasks/${tid}/runs/${encodeURIComponent(run)}/stop`); setSt(prev => mergeRun(prev, r.data)); setRead(Date.now()); };
   return { st: progress, offline: on && offline, more: (now - read) / 1000, stop };
 };
 // ...ITS OUTPUT A FEW LINES, THE SAME BOX FOR LIFE (the owner, 2026-12-09: "that card should never take up the whole screen.. all cards are the same

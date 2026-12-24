@@ -14,7 +14,7 @@ const one = (w) => String(w || "").split(/\r?\n/).map((x) => x.trim()).find(Bool
 export const rowOf = (r) => {
   if (r.Kind !== "action") {
     const e = env(r), to = (Array.isArray(e.to) ? e.to : [e.to]).filter(Boolean).join(", ") || r.FromEmail || "";
-    const target = [to, ...["cc", "bcc"].flatMap(k => e[k]?.length ? [(k === "cc" ? "Cc " : "Bcc ") + [].concat(e[k]).join(", ")] : [])].join(" ? ");
+    const target = [to, ...["cc", "bcc"].flatMap(k => e[k]?.length ? [(k === "cc" ? "Cc " : "Bcc ") + [].concat(e[k]).join(", ")] : [])].join(" · ");
     const guessed = new Set(bareAddresses(e.guessed).map(a => a.toLowerCase()));
     const warn = guessed.size && [to, e.cc, e.bcc].some(field => bareAddresses(field).some(a => guessed.has(a.toLowerCase())));
     return { id: r.ReviewId, target, line: e.subject || one(r.DraftText), flags: warn ? ["address guessed"] : [] };
@@ -69,7 +69,7 @@ const settled = (run) => (run?.done || 0) + (run?.left || 0);
 const far = (run) => settled(run) + (run?.failed || 0);
 // Stop and completion can advance the same press without another row landing.
 const phase = (run) => ({ running: 1, cancelling: 2, stopped: 3, finished: 3 }[run.state] || 0);
-export const newest = (served, pushed) => {
+export const newest = (served, pushed, { bothPushed = false } = {}) => {
   if (!pushed) return served;
   if (!served || served.id !== pushed.id) return pushed;
   // A retry clears prior failures one row at a time. Counts can fall, but Stop cannot go backwards.
@@ -80,6 +80,8 @@ export const newest = (served, pushed) => {
   }
   // Successful and skipped rows stay settled even while old failures are being retried.
   if (served.id && settled(served) !== settled(pushed)) return settled(served) > settled(pushed) ? served : pushed;
+  // At equal settled counts a later push can clear a failure from the previous attempt.
+  if (bothPushed) return pushed;
   return far(served) > far(pushed) ? served : pushed;
 };
 // the bar: what of this run is over, of its total

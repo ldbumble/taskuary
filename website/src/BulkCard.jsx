@@ -32,7 +32,8 @@ export default function BulkReview({ rows = [], run: served = null, tid, onChang
   const connection = useRef(0);
   useEffect(() => onLive("task-changed", (ev) => {
     if (ev?.type === "hello") { connection.current++; setRun(null); }
-    else if (ev?.batch?.key === key) setRun(ev.batch);
+    // Stop can publish its snapshot after the worker has published another row or the end.
+    else if (ev?.batch?.key === key) setRun(last => newest(last, ev.batch, { bothPushed: true }));
   }), [key]);
   const [stopReply, setStopReply] = useState(null);
   const current = newest(served, pushed);

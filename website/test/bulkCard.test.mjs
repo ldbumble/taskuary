@@ -194,7 +194,26 @@ for (const reverse of [false, true]) test(reverse ? "a late Stop cannot erase th
   R.reset();
 });
 
+for (const state of ["cancelling", "stopped"]) test(`a late Stop push preserves progress while ${state} before the page refreshes`, async () => {
+  globalThis.__R = R; R.reset();
+  const rows = [mail(1, "a@example.org"), mail(2, "b@example.org")];
+  const run = { key: "b1", id: "A", state: "running", total: 2, done: 0 };
+  const BulkCard = await build();
+  const page = () => R.render(BulkCard, { rows, run, tid: 7 });
+  page();
+  globalThis.__live({ batch: { ...run, state, done: 1 } });
+  globalThis.__live({ batch: { ...run, state: "cancelling" } });
+  page();
+  assert.match(R.text(), state === "stopped" ? /1 of 2 · 1 done · stopped/ : /1 of 2 · 1 done · stopping after this one/);
+  globalThis.__live({ batch: { ...run, id: "B", done: 1 } });
+  page();
+  assert.match(R.text(), /Stop the rest/);
+  R.reset();
+});
+
 test("the row in flight can finish while Stop stays confirmed", () => {
+  const retry = { id: "A", state: "cancelling", total: 2, failed: 2 };
+  assert.equal(newest(retry, { ...retry, failed: 1 }, { bothPushed: true }).failed, 1);
   const stop = { id: "A", state: "cancelling", total: 2, done: 0, failed: 0 };
   const landed = { ...stop, state: "running", done: 1 };
   for (const run of [newest(stop, landed), newest(landed, stop)]) {
@@ -460,6 +479,8 @@ test("the bulk warning follows exact guessed recipients across To, Cc and Bcc", 
 test("a blind copy appears in the list and the approval snapshot", () => {
   const r = mail(1, "owner1@cedar.example");
   r.Deliver = JSON.stringify({ ...JSON.parse(r.Deliver), bcc: ["copy@cedar.example"] });
-  assert.match(rowOf(r).target, /Bcc copy@cedar.example/);
+  assert.equal(rowOf(r).target, "owner1@cedar.example · Bcc copy@cedar.example");
+  const both = mail(2, "to@example.test", { cc: ["cc@example.test"], bcc: ["blind@example.test"] });
+  assert.equal(rowOf(both).target, "to@example.test · Cc cc@example.test · Bcc blind@example.test");
   assert.deepEqual(drawnRow(r).card.bcc, ["copy@cedar.example"]);
 });

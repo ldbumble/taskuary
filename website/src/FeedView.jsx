@@ -460,15 +460,17 @@ export default function FeedView({ onOpenTask, active = true, top = null, walkHo
   useEffect(() => {
     // a real filter change only: `load` also changes whenever the Assistant supplies a newer Work inventory
     etagRef.current = "";                        // a new filter is not the same page
-    loadLatest.current();
+    // Assistant requests the new scope via onInventoryFilter. Until it arrives,
+    // the canonical rows still belong to the previous filter.
+    if (!canonicalUnread) loadLatest.current();
   }, [inventoryFilter]);                    // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
-    if (!active) return undefined;
-    // Rows only. The INGEST clock lives on the server; this socket is how the list learns
-    // a row landed. Coming back to the page also asks for the newest snapshot.
+    // Assistant refreshes the canonical pile on feed changes. The effect below also
+    // applies its latest snapshot on return, so only the legacy feed needs this listener.
+    if (!active || canonicalUnread) return undefined;
     loadLatest.current(rowsLen.current);
     return onLive("feed-changed", () => loadLatest.current(rowsLen.current));
-  }, [active]);
+  }, [active, canonicalUnread]);
   useEffect(() => {
     // Work is supplied by AssistantView rather than fetched here. A newer pile replaces its
     // rows, but it is a data refresh - not a scope change and never a reason to close detail.

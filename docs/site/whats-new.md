@@ -2,6 +2,11 @@
 
 What each release changed, newest first. Ask the Assistant "what changed in the last update?" and it reads this page.
 
+## 0.5.0.80 - 2026-12-24
+
+- A run of a routine whose buttons he approved starts on Run without asking
+- A late push or poll never undoes a Stop, a version written twice is one pick, and a batch email names its copies
+
 ## 0.5.0.79 - 2026-12-23
 
 - Where no saved login is for a page's address, its agent picks from the saved ones, and he allows that address once

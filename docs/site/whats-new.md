@@ -2,6 +2,10 @@
 
 What each release changed, newest first. Ask the Assistant "what changed in the last update?" and it reads this page.
 
+## 0.5.0.78 - 2026-12-23
+
+- A saved login works on a site's other address once he allows it, and a batch, Stop and email card say what is so
+
 ## 0.5.0.77 - 2026-12-23
 
 - A routine names the site buttons its runs press, and their cards are approved for him

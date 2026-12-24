@@ -1668,6 +1668,10 @@ _NUM = re.compile(r'\s*(?:#|#?[a-z]+[=\s#]*)?(\d+)\s*', re.I)       # m12, #12, 
 INT_MAX = 2 ** 63 - 1                  # ...the largest number a tool's id or count can be: the store keeps it in one SQLite INTEGER
 
 
+class SchemaError(ValueError):
+    """Only an input schema rejection can trigger an automatic schema refresh."""
+
+
 def fit(name: str, args) -> dict:
     """`args` as tool `name`'s schema has them: one value where a list is wanted is a list of it, a number written with its mark (m12, #12,
     attachment 12, "20") that number. A required field missing, or a number that is none, is a ValueError saying what to give."""
@@ -1679,11 +1683,11 @@ def fit(name: str, args) -> dict:
         elif t == 'integer':
             if isinstance(v, float) and v.is_integer() and abs(v) <= INT_MAX: a[k] = int(v); continue
             m = None if isinstance(v, bool) else re.fullmatch(r'\s*-?\d+\s*', str(v)) or _NUM.fullmatch(str(v))
-            if not m: raise ValueError(wrong(name, f"`{k}` is a number - {echo(v)!r} is not one", a, k))
+            if not m: raise SchemaError(wrong(name, f"`{k}` is a number - {echo(v)!r} is not one", a, k))
             digits = m[1] if m.re is _NUM else m[0]
             # ...a number too big to be one is said so, never Python's own limit text (a 5000-digit attachment id); leading zeros make none longer
             if len(sig := digits.strip().lstrip('-').lstrip('0')) > 19 or (sig and int(sig) > INT_MAX):
-                raise ValueError(wrong(name, f"`{k}` is a number - {echo(v)!r} is too big to be one", a, k))
+                raise SchemaError(wrong(name, f"`{k}` is a number - {echo(v)!r} is too big to be one", a, k))
             a[k] = int(digits)
     # ...ONE RULE AT THE DOOR FOR A FIELD UNDER ANOTHER NAME (the walks, 2026-12-06: search_knowledge took `text` while its like tools took
     # `query`, tick `item` where agents sent `id` - each a first call refused; search_messages' `query` was dropped unread, and every mail came
@@ -1698,17 +1702,17 @@ def fit(name: str, args) -> dict:
         if len(texts) == 1 and len(vals) == 1 and None not in vals and a.get(texts[0]) in (None, '', *vals):
             a[texts[0]] = vals.pop(); [a.pop(k) for k in odd]
         elif (TOOLS.get(name) or ('',))[0] == 'read' and name not in OWN_CHECKS:
-            raise ValueError(wrong(name, f"{', '.join(f'`{k}`' for k in odd)} {'is not a field' if len(odd) == 1 else 'are not fields'} of {name}", a, *odd))
+            raise SchemaError(wrong(name, f"{', '.join(f'`{k}`' for k in odd)} {'is not a field' if len(odd) == 1 else 'are not fields'} of {name}", a, *odd))
     # ...A FIELD WITH ONE OBVIOUS MEANING, MISSING, IS THAT MEANING (the owner's own Claude, 2026-11-29: `browser {"url": ...}` with no act): said
     # in the answer as what was taken (IMPLIED), never a refusal of a call whose intent its shape already says
     for k, (v, by) in IMPLIED.get(name, {}).items():
         if a.get(k) in (None, '') and a.get(by) not in (None, ''): a[k], a[TOOK] = v, f'no `{k}` was given - a `{by}` alone is {k} {v}'
     if miss := [k for k in needs(name, a) if a.get(k) is None]:
-        raise ValueError(wrong(name, f"{', '.join(f'`{k}`' for k in miss)} {'was' if len(miss) == 1 else 'were'} not given{_allowed(s, miss)}", a, *miss))
+        raise SchemaError(wrong(name, f"{', '.join(f'`{k}`' for k in miss)} {'was' if len(miss) == 1 else 'were'} not given{_allowed(s, miss)}", a, *miss))
     # ...AND A VALUE THE SCHEMA CANNOT TAKE IS ANSWERED AT ONCE, NAMED, WITH WHAT IT TAKES (the owner, 2026-11-29: "i thought we fixed this"): a
     # word outside a field's list, text where a yes/no or an object goes, an entry of a list missing what each entry needs - its own schema's
     for k, p in (s.get('properties') or {}).items() if name not in OWN_CHECKS else ():
-        if (bad := _off(k, a.get(k), p or {})): raise ValueError(wrong(name, bad, a, k))
+        if (bad := _off(k, a.get(k), p or {})): raise SchemaError(wrong(name, bad, a, k))
     return a
 # ...AND A CALL THAT IS WRONG IS HANDED THE TOOL'S WHOLE USAGE (the owner, 2026-11-29: "Why can't it say what it can do with progressive
 # disclosure?"): what it does and every field it takes - from the one schema the call was checked against, so the two never drift
@@ -2758,16 +2762,19 @@ def rpc(msg: dict, run, skip=(), tid=None, told: list = None, store=None) -> dic
     if m == 'ping': return ok({})
     if m == 'tools/list': return ok({'tools': listing(skip, tid, store)})
     if m == 'tools/call':
+        from . import gatewayhealth
         name, args = p.get('name'), p.get('arguments') or {}
         asked = bare(name)
         if name not in skip:
             try: name, args = aliased(name, args)
             # ...arguments that are no object are said as that, as any tool's are - never as a tool that is not there
             except ValueError as e:
+                gatewayhealth.safe(gatewayhealth.rejected, tid, asked)
                 with door('tool'): return ok({'content': [{'type': 'text', 'text': failed(asked, e)}], 'isError': True})
         VIA.set(FIND if asked == FIND and name != FIND else '')          # ...a found tool run through find_tools (_run_of), for the record
         # ...and a name that is none of them is answered as every refusal is, with the way on - never the protocol's bare error
         if name not in TOOLS or name in skip:
+            if name not in TOOLS: gatewayhealth.safe(gatewayhealth.flag, tid, 'missing_tool')
             with door('tool'): return ok({'content': [{'type': 'text', 'text': no_tool(name, store, tid, skip)}], 'isError': True})
         # ...EVERY CALL ON THE RECORD BY ITS SHAPE (shape): the one door every road's call of a Taskuary tool comes in at
         logger.info(f"tools: {name} called{' through ' + VIA.get() if VIA.get() else ''} with {json.dumps(shape(args), ensure_ascii=False)[:1200]}")
@@ -2776,15 +2783,29 @@ def rpc(msg: dict, run, skip=(), tid=None, told: list = None, store=None) -> dic
         from .redact import scrub, scrub_json
         had = set(found_on(tid))
         ends = at_work(store, tid, name, args, p.get('_meta'))
-        try: said, bad = reply(name, lambda: run(name, args), args)
+        schema_error = False
+        def invoke():
+            nonlocal schema_error
+            try: return run(name, args)
+            except SchemaError:
+                schema_error = True
+                raise
+        try: said, bad = reply(name, invoke, args)
         except BaseException as e:
             if ends: ends(f'{type(e).__name__}: it was cut off before it answered', True)
             raise
         if ends: ends(said, bad)
         out = ok({'content': [{'type': 'text', 'text': scrub(said) if bad else scrub_json(said)},
                               *({'type': 'image', 'data': b, 'mimeType': m} for m, b in getattr(said, 'pictures', ()))], 'isError': bad})
-        # ...AND A TOOL CALLED BY ITS NAME, UNFOUND, RAN AND IS LISTED FROM THEN ON (the owner, 2026-12-09): no find first, no round trip
-        if not bad and (me := args.get(TYPED) if name == 'run_system' and isinstance(args, dict) and args.get(TYPED) else name) not in CORE: note_found(tid, [me])
+        gatewayhealth.safe(gatewayhealth.outcome, tid, name, said, bad)
+        if schema_error: gatewayhealth.safe(gatewayhealth.flag, tid, 'schema_error')
+        # A rejected input can load an eligible built-in's schema. No retry or grant.
+        refresh = schema_error and name != 'run_system' and FIND not in skip and tid and name not in had
+        if refresh or (not bad and not unsuccessful(said)):
+            me = args.get(TYPED) if name == 'run_system' and isinstance(args, dict) and args.get(TYPED) else name
+            if me not in CORE:
+                note_found(tid, [me])
+                if refresh: gatewayhealth.safe(gatewayhealth.flag, tid, 'schema_loaded')
         if found_on(tid) - had and told is not None: told.append({'jsonrpc': '2.0', 'method': 'notifications/tools/list_changed'})
         return out
     return err(-32601, f'method {m!r} is not served here')

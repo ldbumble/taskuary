@@ -16,3 +16,11 @@ test("Connect waits for an address only when the build ships none", () => {
   assert.equal(needsGateway({ ...card, GatewayBuiltIn: true }, {}), false);
   assert.equal(needsGateway({ Type: "groq" }, {}), false);
 });
+
+test("HIPAA AI explains account linkage and provides the same opt-out on both setup forms", () => {
+  const code = src("ConnectorsView.jsx");
+  assert.equal((code.match(/<GatewayDiagnostics /g) || []).length, 2);
+  assert.match(code, /gateway_health: e.target.checked/);
+  assert.match(code, /link these labels to your account/);
+  assert.match(code, /Normal AI requests and usage logs continue/);
+});

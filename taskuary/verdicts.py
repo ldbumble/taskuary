@@ -862,6 +862,9 @@ def _pressed(store, rv: dict, verb_in: str, *a, closes: bool = False, always: bo
         token = permissions.SAVING.set(bool(scope))
         try: out = _decide(store, rv, verb_in, *a, **kw)
         finally: permissions.SAVING.reset(token)
+        if crow and verb_in in ('approve', 'edit', 'merge_anyway', 'close_pr') and out.get('ok') and (a[2] if len(a) > 2 else kw.get('actor', 'owner')) == 'owner':
+            from . import gatewayhealth
+            gatewayhealth.safe(gatewayhealth.pressed, tid, crow.get('Id'), rv)
         if was is not None and not out.get('ok') and out.get('delivery') not in ('failed', 'unknown', 'sent'): workstreams.set_task(store, int(rv['TaskId']), was, 'taskuary')
         if scope and out.get('ok') and not out.get('send_error') and not out.get('act_failed'):
             out['always'] = permissions.save(store, scope, a[2] if len(a) > 2 else kw.get('actor', 'owner'))
@@ -882,6 +885,8 @@ def _pressed(store, rv: dict, verb_in: str, *a, closes: bool = False, always: bo
                         and not (a[6] if len(a) > 6 else kw.get('fields')) and not his_edit(rv)
                         and not (json.loads(rv.get('Auto') or 'null') or {}).get('yes')
                         and (key := yolo.repeat_key(store, rv['TaskId'], d))):
+                    from . import gatewayhealth
+                    gatewayhealth.safe(gatewayhealth.approval, store, rv['TaskId'], key)
                     keys.append(key)
                 gate.remember(store, rv['TaskId'], keys)
         # ...and a yes that WENT is recorded by Taskuary itself - the to-do its card does is ticked (card.went) - one of a bulk card's rows too

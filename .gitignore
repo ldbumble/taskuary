@@ -57,3 +57,6 @@ tests/.fake-director
 
 # an eval run's folder (evals/README.md): records, screenshots, a test home's log - never committed
 evals/runs/
+
+# Gateway deployment files belong in the private operator workspace.
+/tools/gateway_health/

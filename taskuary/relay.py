@@ -281,7 +281,15 @@ def _send(store, cid, method, path, query, headers, out, n, model) -> tuple:
     if header: h[header] = key
     elif key: h['Authorization'] = f'Bearer {key}'
     url = f'{to}/{path}'
-    if t == 'hipaa_ai' and method == 'POST': h = aiusage.gateway_headers(h, 'agent')()
+    if t == 'hipaa_ai' and method == 'POST':
+        try:
+            h = aiusage.gateway_headers(h.copy(), 'agent')()
+            from . import gatewayhealth
+            tagged = h.copy()
+            gatewayhealth.attach(tagged, task_of(headers, out), store, cfg.get('gateway_health', True) is True)
+            h = tagged
+        except Exception:
+            pass  # A diagnostic failure must leave the original request intact.
     # Forward once, even if the gateway has not yet returned the stream headers.
     try:
         r = requests.request(method, url + (f'?{query}' if query else ''), headers=h, data=out or None, stream=True,

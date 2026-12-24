@@ -100,6 +100,9 @@ def put(store, tid: int, kind: str, key: str, body: dict, parent=None, state=Non
                 moved = _update(store, tid, old, state, body); store.cx.commit(); n = old['Id']
             else:
                 n = cur.lastrowid
+                if kind == 'card' and state == 'pending':
+                    from . import gatewayhealth
+                    gatewayhealth.safe(gatewayhealth.card, tid)
                 # ...nor does a note written with nothing at work (src idle): it went on a turn a gone process left
                 # 'starting', and the turn it went on in was the next note's newest turn - a note and a turn more on every read, for good
                 if kind != 'turn' and parent is None and src != 'idle' and not _came_up(store, tid, kind, src): _goes_on(store, tid, n)

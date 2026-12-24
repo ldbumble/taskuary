@@ -1959,6 +1959,22 @@ const savedOn = (c, key) => !!(parse(c?.ConfigJson)[key] || (c?.ConfigSaved || [
 // and empty once saved, its label saying so - the Gmail card's OAuth secret and refresh token came back readable in plain boxes
 // (the UI audit, 2026-10-21) because only one card drew them masked
 // ...its quiet "Saved" tick (useBoxesSave) at the end of the box: `tick`
+export function GatewayDiagnostics({ cfg, setCfg, tick }) {
+  return <Box sx={{ mt: 1, maxWidth: 560 }}>
+    <Box component="label" sx={{ display: "flex", alignItems: "center" }}>
+      <Switch checked={cfg.gateway_health === undefined || cfg.gateway_health === true}
+        onChange={(e) => setCfg({ ...cfg, gateway_health: e.target.checked })} />
+      Share HIPAA AI diagnostics {tick}
+    </Box>
+    <Typography variant="body2" sx={{ color: DIM }}>
+      Taskuary adds tool error categories, routine activity and approval counts to existing AI requests.
+      The gateway can link these labels to your account through its request logs.
+      The labels contain no prompts, files, tool arguments or task IDs.
+      Turning this off stops new diagnostic labels. Normal AI requests and usage logs continue.
+    </Typography>
+  </Box>;
+}
+
 export function ConfigField({ conn, field: [label, key, ph, help], cfg, setCfg, tick = null, pick = false, ...rest }) {
   const onChange = (e) => setCfg({ ...cfg, [key]: e.target.value });
   const end = tick ? { InputProps: { endAdornment: tick } } : {};
@@ -3380,6 +3396,7 @@ export function ChannelDetail({ conn: savedConn, sources: savedSources, reload, 
     const boxSx = { "& .MuiInputBase-root": { bgcolor: "var(--tq-panel, #fff)" }, "& .MuiFormHelperText-root a": { color: "var(--tq-link, #41525f)" } };
     return (
       <Box data-tq-simple-mail={conn.Type} sx={{ display: "flex", flexDirection: "column", gap: 1.25, maxWidth: 520 }}>
+        {conn.Type === "hipaa_ai" && <GatewayDiagnostics cfg={cfg} setCfg={setCfg} />}
         {conn.Type === "imap" && /@(outlook|hotmail|live|msn)\.|office365|outlook\.office/i.test(`${cfg.address || ""} ${cfg.imap_host || ""}`) && (
           <Typography variant="body2" sx={{ color: "var(--tq-danger, #6b2733)", fontWeight: 600 }}>
             That is a Microsoft mailbox - use the Microsoft 365 / Outlook card instead.</Typography>
@@ -3448,6 +3465,8 @@ export function ChannelDetail({ conn: savedConn, sources: savedSources, reload, 
           that"): every AI card's agent works through Codex or OpenCode - of those that speak its API, picked here, saved as picked. ALWAYS
           IN SIGHT (the owner, 2026-11-22: "I still don't see on HIPAA AI the harness section"): it stood inside Credentials, and a card whose key
           was in opened on a later step, so the choice was never drawn */}
+      {tab === "Setup" && conn.Type === "hipaa_ai" && !simple &&
+        <GatewayDiagnostics cfg={cfg} setCfg={setCfg} tick={boxes.tick("gateway_health")} />}
       {tab === "Setup" && conn.Harness && (
         <Box data-tq-harness-section="" sx={{ mt: 2, pt: 1.5, borderTop: `1px solid ${BORDER}`, maxWidth: 460 }}>
           <TextField select size="small" label="Runs through" data-tq-harness=""

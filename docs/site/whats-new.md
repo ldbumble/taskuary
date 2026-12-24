@@ -2,6 +2,10 @@
 
 What each release changed, newest first. Ask the Assistant "what changed in the last update?" and it reads this page.
 
+## 0.5.0.76 - 2026-12-23
+
+- A website job is done once before it is kept, and the browser pane leaves with its turn
+
 ## 0.5.0.75 - 2026-12-23
 
 - Words an agent is still writing are never taken back by a slower answer

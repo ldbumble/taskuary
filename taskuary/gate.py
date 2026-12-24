@@ -16,7 +16,7 @@ the email he named are covered by his ask.
 The readers of each road's grammar stay where they are (shellgate: the shell's; browsergate: the browser's and the page's; agentdesktop:
 the desktop's; readgate: paths), and so do the runners of a pressed card (perform); none of them decides on its own.
 """
-import collections, json, os, re, shlex, sys
+import collections, json, os, re, shlex, sys, time
 from pathlib import Path
 from loguru import logger
 
@@ -540,6 +540,7 @@ def answerer(ctx: dict, trace=None, held: dict = None, told: list = None):
         tool asked for while a card of its task waits waits at this permission until that card is settled, then is decided on its own -
         Taskuary's own tools take their place themselves (agenttools.call)."""
         import contextlib
+        from . import events
         from .agenttools import ahead, in_line
         tc, store, tid = params.get('toolCall') or {}, ctx.get('store'), ctx.get('task_id')
         t, iid = tool_of(tc), str((params.get('toolCall') or {}).get('toolCallId') or '')
@@ -547,6 +548,7 @@ def answerer(ctx: dict, trace=None, held: dict = None, told: list = None):
         what = f"`{t['command'][:200]}`" if t['command'] else t['name'] or 'That step'
         from .shellgate import same_call
         own = lambda c: same_call(c, str(ctx.get('sid') or ''), t['command'])        # ...its own standing card, made again: waited AT, not behind
+        top = events.top(store, tid)                # ...what comes in on the task from here on came while this call waited
         def ends(st, out, gone=None):
             "decide's answer, the line let go once it is given - a wait for his press (Later) run to its end first."
             if isinstance(out, acp.Later) and gone is None: return acp.Later(lambda gone: ends(st, out, gone))
@@ -554,7 +556,7 @@ def answerer(ctx: dict, trace=None, held: dict = None, told: list = None):
         def after(gone, was=()):
             st = contextlib.ExitStack()
             if (no := st.enter_context(in_line(store, tid, gone, what, own=own, behind=was))):
-                with st: return acp.pick(params.get('options'), False) if no.over else _no(params, iid, held, told, ctx, no.words)
+                with st: return acp.pick(params.get('options'), False) if no.over else _no(params, iid, held, told, ctx, no.words, own=True, moved=(no.rids, top))
             return ends(st, decide(params), gone)
         st, was = contextlib.ExitStack(), ahead(store, tid, own)
         if st.enter_context(in_line(store, tid, lambda: False, what, wait=False, own=own)) is None:
@@ -615,20 +617,36 @@ def _settled(rid, gone, params, iid, t, held, told, ctx, trace, why) -> dict:
     return _no(params, iid, held, told, ctx, words)
 
 
-def _no(params, iid, held, told, ctx, words: str, own: bool = False) -> dict:
+def _no(params, iid, held, told, ctx, words: str, own: bool = False, moved: tuple = None) -> dict:
     """A call answered no - his Dismiss, his press that did it for the agent, or Taskuary's own refusal (`own`) - as ONE answer on every adapter:
     the reject that lets its turn go on (acp.pick: "No, continue without running it" before a cancel), its words the call's own (`held`: its
     step reads them, chatlog.step - a failed step with its reason) and the turn's (_heard). Never a second road into the turn beside the answer.
     WHERE THAT ANSWER CAN ONLY END ITS TURN (codex-acp's only reject cancels: a file change, a command asked outside its sandbox) only his own No
-    ends it, told at the next turn; any other no - Taskuary's, or his press that did the act (press_state) - rides ON the answer (acp.SAID) and
-    the same turn goes on from its words (acp.prompt - the owner, 2026-12-14: a routine ended at a refused step, "not acceptable..")."""
+    to that very step ends it, told at the next turn; any other no - Taskuary's, his press that did the act (press_state), a step let go because a
+    card was settled or set aside before it ran - rides ON the answer (acp.SAID) and the same turn goes on from its words (acp.prompt - the owner,
+    2026-12-14: a routine ended at a refused step, "not acceptable.."; 2026-12-24: his line past a waiting card ended the turn). `moved`: (the
+    cards it waited at, the newest event as it began to wait) - what moved the chat past them goes on with it (_moved_by)."""
     from . import acp, chatlog
     out = acp.pick(params.get('options'), False)
     if held is not None: held[iid] = words
     chatlog.answer(iid, words)
-    if (own or press_state(words)) and acp.ends(out): return acp.carrying(out, words)
+    if (own or press_state(words)) and acp.ends(out): return acp.carrying(out, _moved_by(ctx, words, *moved) if moved else words)
     _heard(told, ctx, words)
     return out
+
+
+def _moved_by(ctx, words: str, rids, top: int) -> str:
+    """`words`, with his line or the message that moved the chat past the cards `rids`, whole: the call held at the card is answered with it, but that
+    call dies with the turn this answer ends, and his words with it. Said once a session, however many calls waited."""
+    from . import events, proposals
+    store, tid = ctx['store'], int(ctx['task_id'])
+    if not any(proposals.greyed_by_input(store.get_review(r)) for r in rids or ()): return words
+    end = time.time() + 3                    # ...written a beat after its card is set aside (general.take_line)
+    while not (rows := events.came_in(store, tid, top)) and time.time() < end: time.sleep(.05)
+    given = ctx.setdefault('moved_by', set()); rows = [e for e in rows if e['id'] not in given]
+    if not rows: return words
+    given.update(ids := [e['id'] for e in rows]); events.commit(store, tid, ids=ids)
+    return f"{words}\n\n{events.render(rows, fresh=True).removeprefix(events.HEAD).strip()}"
 
 
 def _heard(told, ctx, words: str) -> None:
@@ -647,11 +665,14 @@ def _heard(told, ctx, words: str) -> None:
 
 def _pressed(token, gone, params, iid, t, held, told, ctx, trace) -> dict:
     "The ACP answer to a call held for his press, once he pressed (or the turn ended first: refused, and the card stays deferred)."
-    from . import acp
+    from . import acp, events, presswait, proposals
+    store, rid = ctx.get('store'), presswait.card_of(token)
+    top = events.top(store, ctx['task_id']) if rid else 0
     ok, words = waited(params.get('toolCall') or {}, ctx, token=token, gone=gone)
+    aside = bool(rid) and ok is False and proposals.passed(store.get_review(rid))             # ...set aside: never his no
     if trace: trace('permission', t['name'] or 'tool', {'tool_call_id': iid, 'answer': 'unanswered' if ok is None else 'approved' if ok else 'dismissed', 'why': words})
     if ok and held is not None: held.pop(iid, None)
-    return _no(params, iid, held, told, ctx, words) if ok is False else acp.pick(params.get('options'), bool(ok))
+    return _no(params, iid, held, told, ctx, words, own=aside, moved=([rid], top) if aside else None) if ok is False else acp.pick(params.get('options'), bool(ok))
 
 
 # ── ONE DECISION AND ONE WAIT FOR A CLI'S OWN CALL, EVERY ROAD: the ACP permit above and Claude's PreToolUse hook (hooks.browser) each only

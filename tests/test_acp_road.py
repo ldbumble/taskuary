@@ -220,6 +220,39 @@ def test_a_held_shell_line_his_line_sets_aside_is_answered_no_once_and_its_turn_
     assert out[0] and not presswait.holding(at=(s, tid)), 'the turn ended, nothing held'
 
 
+@pytest.mark.parametrize('waits', ['behind his card', 'behind his card, dismissed', 'at its own card'])
+def test_a_step_let_go_as_the_chat_moved_on_never_ends_a_turn_whose_only_reject_cancels(waits):
+    """The owner's live task, 2026-12-24: an invite waited for his press with two commands behind it, he wrote a question instead, and each command
+    was answered with codex-acp's only reject, its `cancel` - "the turn ended at a step that was not run ... type to carry on", his question
+    unanswered until he pressed Try again, and the agent told he had dismissed the invite. The turn goes on, from what happened and his words."""
+    import time
+    from taskuary import events, general, presswait, proposals, verdicts
+    s, line = MemoryStore(), 'Is the ledger report ready to send? And did the March totals go into it, with the two late invoices counted as well?'
+    tid = s.create_task({'Title': 'Set up the ledger review', 'Kind': 'general', 'Status': 'open'}, 'owner')
+    front = '' if waits == 'at its own card' else s.add_review({'TaskId': tid, 'Status': 'pending', 'Origin': 'agent', 'Kind': 'slot', 'DraftText': 'Ledger review on Monday.',
+                                                                'Deliver': json.dumps({'channel': 'email', 'to': ['erin@northwind.example'], 'subject': 'Ledger review'})})
+    real, asked = gate.answerer, threading.Event()
+    def answerer(*a, **k):
+        f = real(*a, **k)
+        def ask(p):
+            out = f(p); asked.set(); return out
+        return ask
+    def his():
+        asked.wait(30); time.sleep(.5)
+        if not front: until(lambda: presswait.holding(at=(s, tid)), 20)
+        if 'dismissed' in waits: verdicts.decide(s, s.get_review(front), 'reject'); return
+        cid = s.add_comment(tid, 'owner', general.USER_TYPE, line); proposals.set_aside_drafts(s, tid, before=time.time() + 1)
+        time.sleep(.2); events.said(s, tid, [{'id': cid, 'text': line}])
+    th = threading.Thread(target=his, daemon=True); th.start()
+    with mock.patch.object(shellgate, 'trusted', return_value=''), mock.patch.object(gate, 'answerer', answerer):
+        out, _ = run(profile(), env={'FAKE_ACP_ASK': 'git push origin main', 'FAKE_ACP_ABORT': '1'}, store=s, task_id=tid)
+    th.join(5); said = out[0]
+    assert 'turn=2' in said and 'was not run' in said, said
+    if 'dismissed' in waits: assert 'was dismissed by him' in said and line not in said, said; return
+    assert said.count(line) == 1 and 'dismissed' not in said, said
+    assert line not in events.take(s, tid)[0], 'heard - never again as an event for a later turn'
+
+
 def test_his_dismiss_is_the_held_calls_own_answer_never_a_cancel_and_its_words_reach_the_running_turn_once():
     """The design review, 2026-12-01 (S3): HIPAA AI's Dismiss aborted Codex's turn and a second prompt told it why. codex-acp offers "No,
     continue without running it" (decline) beside its cancel: his no is that reject. Its words are the call's own (its step) and reach the

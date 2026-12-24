@@ -45,6 +45,9 @@ def filed(token, store, tid, rid) -> None:
     "The card (review `rid` of task `tid`) the call waiting on `token` was filed as (shellgate.check): where its wait reads and writes its row."
     with _LOCK:
         if token and rid and (w := _W.get(str(token))): w['at'] = (store, int(tid), int(rid))
+def card_of(token) -> int | None:
+    "The card the call waiting on `token` was filed as - None once nobody waits on it."
+    with _LOCK: return (((_W.get(str(token or '')) or {}).get('at')) or (None, None, None))[2]
 def _passed(at) -> str:
     "Why the card a token's call waits at (`at`: store, task, review) was set aside - '' while it stands, or when no card is known for it."
     if not at: return ''

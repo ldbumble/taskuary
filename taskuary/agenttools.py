@@ -896,13 +896,15 @@ def _no_of(store, rids) -> str:
         if card.execution(r): return f"the result of rv{r['ReviewId']} is unconfirmed. Check it before continuing"
         st = 'failed' if card.press_failed(r) else card.state_of(r)
         if st == 'failed': return f"the card before it (rv{r['ReviewId']}) was pressed and did not go"
-        if st == 'set_aside' or st == 'done' and r.get('Status') not in ('approved', 'edited', 'sent'): return f"the card before it (rv{r['ReviewId']}) was dismissed by him"
+        if st == 'set_aside': return f"the card before it (rv{r['ReviewId']}) was set aside as the chat moved past it"
+        if st == 'done' and r.get('Status') not in ('approved', 'edited', 'sent'): return f"the card before it (rv{r['ReviewId']}) was dismissed by him"
     return ''
 class NotRun(str):
-    "The answer of a call that left its task's line without running (in_line): `words`, why, for a door with its own answer; `card`, as a card call's one object; `over`, its turn was."
-    def __new__(cls, what, why, over=False, next='call it again if it still applies'):
+    "The answer of a call that left its task's line without running (in_line): `words`, why, for a door with its own answer; `card`, as a card call's one object; `over`, its turn was; `rids`, the cards it waited behind."
+    def __new__(cls, what, why, over=False, next='call it again if it still applies', rids=()):
         o = super().__new__(cls, answer(not_done=f'{what} - not run: {why}', next=next))
         o.words, o.over = f'{what} was not run - {why}. Ask again if it still applies.', over
+        o.rids = rids
         o.card = answer(not_done=f'{what} - not run: {why}', next=next, data={})
         return o
 @contextlib.contextmanager
@@ -950,7 +952,7 @@ def in_line(store, tid, at, what: str = 'the call', files: bool = True, wait: bo
         if waited:
             new = {r['ReviewId'] for r in store._rows('SELECT ReviewId FROM review WHERE TaskId=? AND ReviewId>?', (int(tid), above))}
             if (no := _no_of(store, seen | new)):
-                yield NotRun(what, f'{no}, so nothing was raised or run'); return
+                yield NotRun(what, f'{no}, so nothing was raised or run', rids=seen | new); return
             if gone(): yield stopped(); return
         # ...a place taken without waiting may be left on another thread (a permission answered off its reader's): nothing is called inside it
         tok = _IN_LINE.set((*_IN_LINE.get(), key)) if wait else None

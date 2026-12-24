@@ -70,6 +70,13 @@ def pending(store, tid: int, upto: int = None) -> list:
     return [_row(r) for r in rows if r['Id'] not in told and r['Id'] not in held]
 
 
+def came_in(store, tid: int, after: int) -> list:
+    "His lines and the messages on task `tid` written after event `after`, handed to a turn or not - never one held for a stranger's Trust."
+    rows = store._rows("SELECT * FROM event WHERE TaskId=? AND Id>? AND Kind IN ('said','message') ORDER BY Id", (int(tid), after))
+    held = _held(store, tid, rows)
+    return [_row(r) for r in rows if r['Id'] not in held]
+
+
 def _held(store, tid: int, rows) -> set:
     "The ids of the message events among `rows` whose message no agent is handed until he trusts its sender (origin.withheld)."
     from .origin import withheld

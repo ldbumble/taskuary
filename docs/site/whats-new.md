@@ -2,6 +2,12 @@
 
 What each release changed, newest first. Ask the Assistant "what changed in the last update?" and it reads this page.
 
+## 0.5.0.82 - 2026-12-24
+
+- A line on a task with two agents is never refused for the AI the page named
+- One yes covers that kind of thing for the rest of the chat
+- The browser's answer says when a login is saved for the sign-in it is on
+
 ## 0.5.0.81 - 2026-12-24
 
 - Azure DevOps, Linear and ClickUp polls read the whole window, not only its first page

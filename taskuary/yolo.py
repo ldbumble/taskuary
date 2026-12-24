@@ -49,7 +49,7 @@ def turn(store, tid: int, yes: bool, actor: str = 'owner') -> bool:
 def _shell_kinds(store, tid, p: dict) -> set:
     if p.get('kinds'): return set(p['kinds'])
     from . import shellgate
-    try: return {a.get('kind') for a in shellgate.acts(str(p.get('command') or ''), str(p.get('cwd') or ''), shellgate.began(store, tid))} or {'unknown'}
+    try: return {a.get('kind') for a in shellgate.acts(str(p.get('command') or ''), str(p.get('cwd') or ''), **shellgate.its(store, tid))} or {'unknown'}
     except Exception: return {'unknown'}
 
 

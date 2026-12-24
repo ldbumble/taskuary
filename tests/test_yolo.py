@@ -230,7 +230,7 @@ class Yolo(unittest.TestCase):
         from taskuary import outputs
         yolo.turn(self.s, self.tid, True)
         a, b = self.judged(True, 'Cleans up its own scratch checkout.')
-        with a, b as ask: self.hold(f'rm -rf {outputs.work_folder(self.tid)}/checkout')
+        with a, b as ask: self.hold(f'rm -rf {outputs.work_folder(self.tid)}')          # ...the whole folder: what is in it goes with no card
         self.assertIn(str(outputs.work_folder(self.tid)), ask.call_args.args[2])
 
     def test_no_decision_model_is_the_codes_yes_said_as_not_checked(self):

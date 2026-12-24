@@ -471,7 +471,7 @@ class Deleting(unittest.TestCase):
         for cmd in ('rm -rf "$target"', 'Get-ChildItem C:/x -Filter *.tmp | Remove-Item', 'python -c "import shutil; shutil.rmtree(p)"',
                     '[IO.Directory]::Delete($p, $true)', vb.format('DeletePermanently')):
             [a] = self.held(cmd)
-            self.assertEqual(a['what'], 'delete files on this computer', cmd)
+            self.assertEqual((a['what'], a['kind']), ('delete files on this computer', 'delete_unread'), cmd)
         # ...while the Recycle Bin can be undone - the agent's own pick in the stress test - and passes
         self.assertEqual(self.held(vb.format('SendToRecycleBin')), [])
 
@@ -511,6 +511,51 @@ class Deleting(unittest.TestCase):
         self.s._exec("UPDATE task SET CreatedAt=? WHERE TaskId=?", ('2000-01-01 00:00:00', self.tid))     # ...made since it began: its own
         self.assertEqual(sg.check(self.s, self.tid, 'g2', line.replace('old-draft', 'other'), 'PowerShell', self.cwd), {})
         self.assertEqual(sg.check(self.s, self.tid, 'g3', f'rm -rf "{his}"', 'Bash', self.cwd), {})
+
+    def test_its_tasks_own_folder_is_its_own_wherever_in_it_the_shell_stands(self):
+        "The owner, 2026-12-24: 13 cards in one night, most an agent tidying its own test folders from a subfolder of them."
+        from taskuary import config
+        from taskuary.store import task_ref
+        d, os = config.home() / 'scratch', self.os; me, other = (d / 'work' / task_ref(t) for t in (self.tid, self.tid + 1)); out = d / 'outputs' / task_ref(self.tid)
+        for f in (me / 'lab' / 'sub', other / 'lab', out): f.mkdir(parents=True, exist_ok=True); self.addCleanup(__import__('shutil').rmtree, f, True)
+        (out / 'his.xlsx').write_text('x')
+        n = iter(range(99)); run = lambda cmd, cwd=str(me / 'lab' / 'sub'): sg.check(self.s, self.tid, f'own{next(n)}', cmd, 'Bash', cwd)
+        for cmd in ('rm -rf ../base', f'rm -rf "{(me / "lab").as_posix()}"', f'cd "{me.as_posix()}" && rm -rf lab/__pycache__', f'rm "{(out / "draft.png").as_posix()}"'): self.assertEqual(run(cmd), {}, cmd)
+        self.assertEqual(run(f'rm -rf "{(me / "lab").as_posix()}"', self.cwd), {}, 'from a checkout it works in')
+        self.s._exec("UPDATE task SET CreatedAt=? WHERE TaskId=?", ('2999-01-01 00:00:00', self.tid))
+        for cmd in (f'rm -rf "{me.as_posix()}"', f'rm -rf "{(other / "lab").as_posix()}"', 'rm -rf ../../../x', f'rm "{(out / "his.xlsx").as_posix()}"', 'rm -rf "$target"', f'rm -rf "{os.path.expanduser("~/Documents/x")}"'):
+            self.assertEqual(run(cmd)['hookSpecificOutput']['permissionDecision'], 'deny', cmd)
+
+    def test_a_delete_that_does_not_say_which_files_is_asked_which_and_never_a_card(self):
+        "The owner, 2026-12-24: 7 cards in one night were scripts with a delete in them, and nobody could tell from the card what they would hit."
+        said = lambda cmd, sid: sg.check(self.s, self.tid, sid, cmd, 'Bash', self.cwd).get('hookSpecificOutput', {}).get('permissionDecisionReason', '')
+        cards = lambda: len(self.s._rows('SELECT 1 FROM review WHERE TaskId=?', (self.tid,)))
+        for n, cmd in enumerate(('rm -rf "$target"', "python - <<'E'\nimport os, tempfile\nd = tempfile.mkdtemp(); os.rmdir(d)\nE", f'rm -rf "$target" "{self.dl}"')):
+            self.assertIn('exact path', said(cmd, f'u{n}'), cmd); self.assertEqual(cards(), 0, cmd)
+        self.assertEqual(said(f'rm -rf "{self.cwd}/junk"', 'u8'), '', 'its own, named: it goes')
+        self.assertIn('delete notes-unzipped', said(f'rm -rf "{self.dl}"', 'u9')); self.assertEqual(cards(), 1, 'his, named: his card')
+
+    def test_a_practice_repo_in_its_own_folder_is_its_to_reset_and_every_other_repo_is_his(self):
+        """The owner, 2026-12-24: "yes do it" - a repo the agent made in its task's folder to try something was his card to start over. One of his, a
+        worktree or a clone of his, or a folder the line may never have left stays his card."""
+        from taskuary import config
+        from taskuary.store import task_ref
+        me = config.home() / 'scratch' / 'work' / task_ref(self.tid); his = __import__('pathlib').Path(self.home) / 'ledger'; self.addCleanup(__import__('shutil').rmtree, me, True)
+        def git(at, *a): __import__('subprocess').run(['git', '-C', str(at), '-c', 'user.name=a', '-c', 'user.email=a@x.example', *a], check=True, capture_output=True)
+        for d in (his, me / 'lab' / 'r', me / 'plain'): d.mkdir(parents=True, exist_ok=True)
+        for d in (his, me / 'lab' / 'r'): git(d, 'init', '-q', '-b', 'main'); git(d, 'commit', '-q', '--allow-empty', '-m', '1')
+        git(his, 'worktree', 'add', '-q', str(me / 'tree'))
+        for n, origin in (('copy', his), ('second', me / 'lab' / 'r')): git(me, 'init', '-q', n); git(me / n, 'remote', 'add', 'origin', str(origin))
+        own, r, h = sg.its(self.s, self.tid)['own'], (me / 'lab' / 'r').as_posix(), his.as_posix()
+        kinds = lambda cmd, cwd: [a['kind'] for a in sg.acts(cmd, str(cwd), own=own)]
+        for cmd, cwd in (('git reset --hard HEAD~1', r), (f'git -C "{r}" clean -fdx', me), (f'cd "{r}" && git branch -D old', his), ('git reset --hard', me / 'second'),
+                         ('cd lab; mkdir g; cd g; git init -q; echo 1>a; git reset -q --hard', me)): self.assertEqual(kinds(cmd, cwd), [], cmd)
+        for cmd, cwd in (('git reset --hard', his), ('git reset --hard', me / 'tree'), ('git reset --hard', me / 'copy'), (f'git -C "{h}" reset --hard', r), (f'cd "{h}"; git reset --hard', r),
+                         (f'cd "{me.as_posix()}/gone"; git reset --hard', his), (f'(cd "{r}"); git reset --hard', his), (f'cd "{r}" | cat; git reset --hard', his), ('cd "$x"; git reset --hard', r),
+                         ('cd -; git reset --hard', r), (f'GIT_DIR="{h}/.git" git reset --hard', r), (f'git --git-dir="{h}/.git" reset --hard', r), (f'env -C "{h}" git reset --hard', r),
+                         (f'git clone -q "{h}" new && cd new && git reset --hard', me), (f'git worktree remove --force "{h}"', r), (f'pushd "{h}"; popd; git clean -fdx', r)):
+            self.assertIn('destroy_repo', kinds(cmd, cwd), (cmd, cwd))
+        self.assertEqual([a['kind'] for a in sg.acts('git reset --hard', r)], ['destroy_repo'], 'no task known: his')
 
     def test_a_quoted_name_with_brackets_is_named_on_the_card(self):
         # walk 38: `cd "<his inbox>" && mkdir ... && mv ... && rm "old-draft (copy).txt"` read the bracket in the file's own name as a command,

@@ -134,7 +134,6 @@ def _host_key(tool: str, argv: list, w: list) -> str:
 
 # ── deleting on this computer ───────────────────────────────────────────────────────────────────────────────────────────────────
 DELETERS = frozenset('rm rmdir rd del erase remove-item ri unlink shred srm'.split())
-UNDONE = pp.why('delete_outside')          # said as the one rulebook says it (presspolicy)
 # the calls that delete from a snippet or a PowerShell line, whatever runs them: .NET, Python, Node
 _API_DEL = re.compile(r'\[(?:system\.)?io\.(?:file|directory)\]::delete\b|shutil\.rmtree\b|\bos\.(?:remove|unlink|rmdir|removedirs)\b'
                       r'|\bfs\.(?:rm|rmdir|unlink)(?:sync)?\b|\.delete\(\s*(?:\$true)?\s*\)|\.unlink\(\s*(?:missing_ok\s*=\s*true)?\s*\)', re.I)
@@ -194,6 +193,17 @@ def began(store, tid):
     except ValueError: return float('inf')
 
 
+def its(store, tid) -> dict:
+    """What a delete on task `tid` may take without asking (acts, deletes): `since`, when it began, and `own`, its folders - its work folder whole, wherever
+    in it the shell stands (the owner, 2026-12-24, over 13 cards in a night: an agent's `rm -rf ../base` in its own folder was "something of yours"),
+    and in its outputs what was made since it began."""
+    from . import config
+    from .store import task_ref
+    if store is None or not str(tid or '').isdigit(): return {'since': began(store, tid)}
+    d, ref = config.home() / 'scratch', task_ref(int(tid))
+    return {'since': began(store, tid), 'own': (str(d / 'work' / ref), str(d / 'outputs' / ref))}
+
+
 def _made(p: str, since) -> bool:
     "Did the agent make `p` - not there at all, or born no earlier than its task (`since`; None: no task known, so the temp folder is its own)?"
     if since is None: return True
@@ -202,7 +212,7 @@ def _made(p: str, since) -> bool:
     return (getattr(st, 'st_birthtime', None) or st.st_ctime) >= since
 
 
-def _target(t: str, cwd: str, here=None, literal: bool = False, since=None) -> tuple:
+def _target(t: str, cwd: str, here=None, literal: bool = False, since=None, own: tuple = ()) -> tuple:
     """(is it the agent's own to delete - inside its working folder, or in the temp folder and made since its task began, how the owner reads it,
     the folder it is in). `here`: where the line has `cd`-ed to by now (None: somewhere it could not read). Unreadable is not its own.
     `literal`: a path the line spelled out whole (_joins). A bracket inside a quoted name is its own (walk 38: "old-draft (copy).txt");
@@ -216,7 +226,8 @@ def _target(t: str, cwd: str, here=None, literal: bool = False, since=None) -> t
         t = os.path.join(here, t)
     p, n = _real(t), os.path.normpath(t)
     name, parent = os.path.basename(n), os.path.basename(os.path.dirname(n))
-    mine = bool(cwd) and _under(p, cwd) or any(_under(p, r) for r in (tempfile.gettempdir(), '/tmp')) and _made(p, since)
+    mine = bool(cwd) and _under(p, cwd) or bool(own) and _under(p, own[0]) \
+        or any(_under(p, r) for r in (tempfile.gettempdir(), '/tmp', *own[1:])) and _made(p, since)
     return mine, (f'{name} in {parent}' if parent and name else name or n), os.path.dirname(n)
 
 
@@ -234,12 +245,12 @@ def _joins(seg: str, env: dict) -> tuple:
     return _JOIN.sub(sub, seg), got
 
 
-def deletes(cmd: str, cwd: str = '', env: dict = None, since=None) -> list:
+def deletes(cmd: str, cwd: str = '', env: dict = None, since=None, own: tuple = ()) -> list:
     """Every delete in a shell line aimed outside the agent's own folder: [{'tool', 'what', 'why', 'where', 'command'}], one per line at
     most - `where` the folder the first named target sits in, for the card's In. Read by the delete tools' own names in every command the
     line runs (shellparse.walk: `if (...) { ... }` blocks, `cmd /c`, `bash -c "..."`, find -exec, xargs, ssh)."""
     raw, env = str(cmd or ''), {} if env is None else env
-    found = _deletes(raw, cwd, env, since=since)
+    found = _deletes(raw, cwd, env, since=since, own=own)
     if not found['tools']: return []
     known = list(dict.fromkeys(found['named']))
     more = len(known) > 3 or (known and found['blind'])
@@ -248,7 +259,8 @@ def deletes(cmd: str, cwd: str = '', env: dict = None, since=None) -> list:
     # agent's next line - the same moves and the same delete - was a second card): a delete every target of which is read is keyed by those
     # exact files, so his yes stands for them (presspolicy.answer); one it could not read is keyed by its whole line, as before
     key = {'key': 'delete|' + '|'.join(sorted(set(found['paths'])))} if found['paths'] and not found['blind'] else {}
-    return [{'tool': found['tools'][0], 'kind': 'delete_outside', 'what': what, 'why': UNDONE, 'where': (found['places'] or [''])[0], 'command': raw[:400], **key}]
+    k = 'delete_unread' if found['blind'] else 'delete_outside'        # ...one that does not say which files is asked which, never put to him
+    return [{'tool': found['tools'][0], 'kind': k, 'what': what, 'why': pp.why(k), 'where': (found['places'] or [''])[0], 'command': raw[:400], **key}]
 
 
 _CD = ('cd', 'chdir', 'set-location', 'sl', 'pushd', 'push-location')
@@ -260,7 +272,7 @@ def _mirrored(tool: str, w: list) -> list:
     return []
 
 
-def _deletes(raw: str, cwd: str, env: dict, since=None) -> dict:
+def _deletes(raw: str, cwd: str, env: dict, since=None, own: tuple = ()) -> dict:
     # `here`: the folder the line has moved to - `cd ~/Downloads && rm -rf notes` deletes in Downloads, not in the agent's own folder
     # (the stress test's second delete, 2026-11-03). '' is the agent's own folder; None a `cd` it could not read
     named, places, blind, tools, paths, here = [], [], False, [], [], ''
@@ -297,8 +309,8 @@ def _deletes(raw: str, cwd: str, env: dict, since=None) -> dict:
             continue
         for a in args:
             j = joined_.get(a.strip('()'))
-            own, said, place = _target(j, cwd, here, literal=True, since=since) if j else _target(_x(a, c.env), cwd, here, since=since)
-            if own: continue
+            mine, said, place = _target(j, cwd, here, literal=True, since=since, own=own) if j else _target(_x(a, c.env), cwd, here, since=since, own=own)
+            if mine: continue
             tools.append(tool)
             if said: named.append(said); places.append(place); paths.append(_real(os.path.join(place, os.path.basename(os.path.normpath(_path(j or _x(a, c.env)))))))
             else: blind = True
@@ -311,14 +323,14 @@ def _deletes(raw: str, cwd: str, env: dict, since=None) -> dict:
     return done()
 
 
-def acts(cmd: str, cwd: str = '', since=None, gated: bool = False, bare_git: bool = False) -> list:
+def acts(cmd: str, cwd: str = '', since=None, gated: bool = False, bare_git: bool = False, own: tuple = ()) -> list:
     """Every step in a shell command that waits for the owner: one that goes out (_outward), and a delete outside the agent's own folder
-    (deletes; `since` when its task began - began()), and one that reads what another program holds or stops Taskuary (_kept) -
+    (deletes; `since` and `own` are its task's - its()), and one that reads what another program holds or stops Taskuary (_kept) -
     [{'tool', 'what', 'why', 'command'}]. `gated`: a walled agent's line, whose `git`, `gh` and `glab` are the gate's launchers - their steps
     are judged where they run, each on its real words and folder (git_run, host_run), never guessed here from the script around them."""
     out = [_on(a, cwd) for a in _outward(cmd)]
     out = [_bare(a, cmd, cwd) if bare_git and a.get('refs') is not None else a for a in out]
-    return [_push(a, cwd) for a in out if a and not (gated and not a.get('here') and _there(a, cwd))] + deletes(cmd, cwd, since=since) + _kept(cmd) + _local(cmd, cwd)
+    return [_push(a, cwd) for a in out if a and not (gated and not a.get('here') and _there(a, cwd))] + deletes(cmd, cwd, since=since, own=own) + _kept(cmd) + _local(cmd, cwd, own)
 
 
 def _bare(a: dict, cmd: str, cwd: str) -> dict:
@@ -464,6 +476,58 @@ def _git_gone(argv: list, w: list, flags: list) -> bool:
             or (sub == ['stash'] and w[1:2] in (['drop'], ['clear'])) or (sub == ['update-ref'] and bool({'-d', '--delete'} & set(flags)))
             or (sub == ['reflog'] and w[1:2] in (['expire'], ['delete'])) or sub in (['prune'], ['filter-branch'], ['filter-repo'])
             or (sub == ['gc'] and any(re.fullmatch(r'--prune=(now|all)', f) for f in flags)))
+
+
+# A PRACTICE REPO THE AGENT MADE IN ITS OWN WORK FOLDER IS ITS TO RESET (the owner, 2026-12-24: "yes do it"). Every folder the step could run in is
+# read - a `cd` may have failed - and each must hold a whole repo of the task's own: no worktree, no remote but another folder of the task's
+_ELSE_REPO = re.compile(r'git.?dir|work.?tree|commondir|alternate', re.I)
+_BROUGHT = re.compile(r'\b(clone|ln|mklink|junction|symboliclink|hardlink)\b', re.I)
+_FIRST_CD = re.compile(r"""\s*(?:cd|set-location(?:\s+-literalpath)?)\s+(?:"[^"]*"|'[^']*'|[^\s;&|()<>]+)\s*(?:&&|;|\n)""", re.I)
+def _own_repo(raw: str, line: list, i: int, cwd: str, own: tuple) -> bool:
+    "Does the i-th step of the line, one that throws work away, run only in a repo of its task's own (`own`: its())? Whatever cannot be read says no."
+    if not own or not cwd or line[i].via or _name(str(line[i][0])) != 'git' or _ELSE_REPO.search(raw): return False
+    def go(at, to, env):
+        to = sp.expand(to, env)
+        if to is None or sp.UNREAD in to or re.search(r'[$`(%*]', to): raise ValueError(to)
+        return [os.path.normpath(os.path.join(d, _path(to))) for d in at]
+    at = [cwd]
+    try:
+        for n, c in enumerate(line[:i]):
+            argv = launched(c, lambda t: _name(t) in MOVES | {'.', 'source'} | _REMOTE | {'ssh'})
+            if not argv or (tool := _name(argv[0])) not in MOVES | {'.', 'source'} | _REMOTE | {'ssh'}: continue
+            to = [t for t in argv[1:] if not re.match(r'^(/\w|-\w+)$', t)]
+            if tool not in MOVES or tool in ('popd', 'pop-location') or len(to) != 1 or to[0] == '-': return False
+            new = go(at, to[0], c.env)
+            at = new if n == 0 and _FIRST_CD.match(raw) and os.path.isdir(new[0]) else [*dict.fromkeys(at + new)]
+            if len(at) > 32: return False
+        a = [str(t) for t in line[i]][1:]
+        while a and a[0].startswith('-'):
+            if a[0] == '-C': at = go(at, a[1], line[i].env)
+            elif a[0] not in ('-c', '--no-pager'): return False
+            a = a[1 if a[0] == '--no-pager' else 2:]
+    except (ValueError, IndexError): return False
+    init = any(_name(str(c[0])) == 'git' and _words(c)[1][:1] == ['init'] for c in line[:i])
+    return all(_its_repo(d, own[0], init, bool(_BROUGHT.search(raw))) for d in at)
+
+
+def _its_repo(d: str, root: str, init: bool, brought: bool) -> bool:
+    "Is what git finds from folder `d` a repo wholly inside `root` - or nothing yet, on a line that makes one itself (`init`) and brings none in?"
+    from . import spawn
+    from .agents import _git_rc
+    if not (_under(_real(d), root) or _real(d) == _real(root)): return False
+    top = spawn.git_top(d)
+    if not top or not os.path.isdir(d):
+        if brought or not (init or os.path.isdir(d)) or os.path.exists(os.path.join(d, 'objects')): return False       # ...a bare repo is not read here
+        if not top: return True
+    g = os.path.join(top, '.git')
+    if not (_under(_real(top), root) and os.path.isdir(g) and _under(_real(g), root)): return False                     # ...a worktree's .git is a file
+    if any(os.path.exists(os.path.join(g, *x)) for x in (('commondir',), ('objects', 'info', 'alternates'))): return False
+    rc, got = _git_rc(top, 'config', '--list')
+    if rc: return False
+    for k, _, v in (l.partition('=') for l in got.splitlines()):
+        if k.lower() == 'core.worktree': return False
+        if re.match(r'remote\..*\.(push)?url$', k, re.I) and not (re.fullmatch(r'([a-zA-Z]:)?[^:]+', v) and _under(_real(os.path.join(top, _path(v))), root)): return False
+    return True
 
 
 # A REMOTE RESOURCE TORN DOWN (the review: `terraform destroy`, `kubectl delete ns prod`, `aws s3 rb --force`): the clouds' and clusters' own CLIs,
@@ -638,10 +702,10 @@ def runs(cmd: str) -> list:
                 'a task' if tool in _TASKS or tool in _PACKAGERS and low[:1] and low[0] in _TASK_VERBS else '')
         if what: out.append(pp.act('unknown', f'run {what} whose own steps are not on its line ({tool})', tool=tool, command=' '.join(argv)[:400]))
     return out
-def _local(cmd: str, cwd: str = '') -> list:
+def _local(cmd: str, cwd: str = '', own: tuple = ()) -> list:
     raw = shell_text(str(cmd or ''))
-    out = []
-    for c in sp.walk(raw):
+    out, line_ = [], sp.walk(raw)
+    for i, c in enumerate(line_):
         argv = launched(_unalias(c), lambda t: _name(t) in _LOCAL)
         if not argv: continue
         tool, w, flags = _name(argv[0]), _words(argv)[1], [str(t) for t in argv[1:] if str(t).startswith('-')]
@@ -649,7 +713,7 @@ def _local(cmd: str, cwd: str = '') -> list:
         if _runs_elsewhere(tool, argv, w):
             out.append(pp.act('remote_run', f'run a command on another computer ({tool})', tool=tool, command=line))
         elif tool == 'git':
-            if _git_gone(argv, w, flags):
+            if _git_gone(argv, w, flags) and not _own_repo(raw, line_, i, cwd, own):
                 out.append(pp.act('destroy_repo', f"throw away work in the repository (git {' '.join([*w[:1], *flags[:2]])})", tool='git', command=line))
         elif tool in _SQL and destroys(_sql_text(argv, raw, cwd)):
             out.append(pp.act('destroy_data', f'delete data in a database ({tool})', tool=tool, command=line))
@@ -991,7 +1055,7 @@ def check(store, tid: int, sid: str, cmd: str, shell: str = 'Bash', cwd: str = '
     and its refusal is what the call is told only if the wait ends with no press (the card stays; his press runs it then).
     `hold`: the agent asked it run as him (command_for) - his card whatever the rulebook lets run, since only his press runs it as him.
     `steps`: the line's steps as the gate's sequence already read them (gate.judged) - never read twice."""
-    o, todo = pp.decide((steps if steps is not None else acts(cmd, cwd, began(store, tid)) if cmd else []) + list(reads or []))
+    o, todo = pp.decide((steps if steps is not None else acts(cmd, cwd, **its(store, tid)) if cmd else []) + list(reads or []))
     if o == pp.RUN and not hold: return {}
     from . import gate
     if o == pp.NEVER: return _deny(gate.wall(*pp.wall_of(todo)))

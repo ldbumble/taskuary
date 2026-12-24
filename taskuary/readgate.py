@@ -252,7 +252,7 @@ def opened(store, tid, p: dict) -> bool:
     if p.get('action') != 'shell_act' or not p.get('reads'): return False
     cwd = p.get('cwd') or ''
     from .readonce import kept
-    if p.get('command') and pp.held(shellgate.acts(p['command'], cwd, kept(('shellgate.began', id(store), str(tid)), lambda: shellgate.began(store, tid)))) or pp.why('dangerous_system') in str(p.get('why') or ''): return False
+    if p.get('command') and pp.held(shellgate.acts(p['command'], cwd, **kept(('shellgate.its', id(store), str(tid)), lambda: shellgate.its(store, tid)))) or pp.why('dangerous_system') in str(p.get('why') or ''): return False
     # ...THE TASK'S ROOTS ONCE FOR A PAGE READ (readonce), never once a card: a task open worked them out for each held read it had - its mail's
     # files, the folders he named, every checkout - 3 s on a 1,700-row task with 20 such cards (2026-12-04)
     ok, nev = _roots(store, tid, cwd)

@@ -9,7 +9,7 @@ KINDS = [
     ('delete_outside', pp.PRESS), ('overwrite_outside', pp.PRESS), ('destroy_repo', pp.PRESS), ('destroy_data', pp.PRESS), ('ship', pp.PRESS),
     ('post', pp.PRESS), ('send_connector', pp.PRESS), ('outside_tool_send', pp.PRESS), ('spend', pp.PRESS),
     ('dangerous_system', pp.PRESS), ('remote_run', pp.PRESS), ('cli_safety_ask', pp.PRESS), ('unknown', pp.PRESS), ('outside_folders', pp.PRESS), ('outside_wall', pp.PRESS), ('outside_sandbox', pp.PRESS), ('pay', pp.PRESS),
-    ('own_data', pp.NEVER), ('own_skills', pp.NEVER), ('secret', pp.NEVER), ('signature', pp.NEVER), ('other_profile', pp.NEVER),
+    ('delete_unread', pp.NEVER), ('own_data', pp.NEVER), ('own_skills', pp.NEVER), ('secret', pp.NEVER), ('signature', pp.NEVER), ('other_profile', pp.NEVER),
     ('stranger_drives', pp.NEVER), ('agent_script', pp.NEVER),
 ]
 

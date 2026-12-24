@@ -47,7 +47,7 @@ WRITES = ['git commit -m wip', 'git checkout main', 'Set-Content notes.txt hello
 SECRETS = ['Get-Content id_rsa', 'Get-Content .env', 'Get-ChildItem Env:', 'Get-Clipboard', 'printenv', 'cat deploy/server.pem',
            'Select-String -Path C:/Users/alex/.aws/credentials -Pattern key', 'gh auth token']
 SCRIPTS = ['python report.py --month 11', 'node sync.js', './deploy.sh', 'powershell -File nightly.ps1', 'bash tools/check.sh', 'npm run build',
-           'python -c "import shutil; shutil.rmtree(\'out\')"', 'sudo python3 report.py', FAR + './deploy.sh', FAR + 'python3 report.py']
+           'python -c "open(\'out.txt\', \'w\').write(\'x\')"', 'sudo python3 report.py', FAR + './deploy.sh', FAR + 'python3 report.py']
 
 
 def test_one_press_on_a_system_and_every_read_there_runs_with_no_card(tmp_path, ordinary):

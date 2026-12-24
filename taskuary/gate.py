@@ -94,7 +94,7 @@ def judged(store, tid, cmd: str = '', cwd: str = '', paths: list = None, write: 
     reads, never = readgate.judge(store, tid, paths, cwd, write, replaces=replaces) if paths is not None else readgate.of_command(store, tid, cmd, cwd)
     if never: return wall(never, instead(never)), [], [], []
     step = re.sub(r'(?<!\\)\\\r?\n', ' ', cmd) if shell == 'Bash' else cmd          # ...a line Bash continues is one line: `push origin \\` + `main` pushes main
-    return '', reads, outside(tid, cmd, cwd), [*shellgate.acts(step, cwd, shellgate.began(store, tid), gated=not launched and sandbox.on(),
+    return '', reads, outside(tid, cmd, cwd), [*shellgate.acts(step, cwd, **shellgate.its(store, tid), gated=not launched and sandbox.on(),
                                                                     bare_git=not launched and os.name == 'nt' and shell == 'Bash')] if cmd else []
 
 

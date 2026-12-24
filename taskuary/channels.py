@@ -2407,6 +2407,7 @@ def _poll_one(store, c, file_only, backfill_hours, llm) -> int:
                     if x['Channel'] == CH2SRC[c['Type']]
                     and (not x.get('ConnectorId') or x['ConnectorId'] == c['ConnectorId'])]
             since = _since(mine[0] if mine else {}, backfill_hours, first)
+            clickup_started = datetime.now() if c['Type'] == 'clickup' else None
             if c['Type'] in ('telegram', 'whatsapp'):
                 from . import messengers
                 poll = messengers.poll_telegram if c['Type'] == 'telegram' else messengers.poll_whatsapp
@@ -2427,7 +2428,11 @@ def _poll_one(store, c, file_only, backfill_hours, llm) -> int:
             else:
                 from . import devtools
                 n += devtools.poll(store, full, since, llm, file_only)
-            for s in mine: store.touch_source(s['SourceId'])
+            for s in mine:
+                if clickup_started is None:
+                    store.touch_source(s['SourceId'])
+                else:
+                    store.touch_source(s['SourceId'], at=clickup_started)
             store.touch_connector(c['ConnectorId'])
             return n
         if c['Type'] == 'slack':                    # a Slack channel bound to an agent is read on its own cursor, never triaged

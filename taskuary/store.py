@@ -7103,8 +7103,9 @@ class SQLiteStore:
             self._exec(f"UPDATE source SET {','.join(f'{c}=?' for c in cols)} WHERE SourceId=?", [fields[c] for c in cols] + [sid])
             return sid
         return self._insert('source', fields, SOURCE_COLS)
-    def touch_source(self, sid):
-        self._touch('UPDATE source SET LastPolledAt=? WHERE SourceId=?', (_now(), sid))
+    def touch_source(self, sid, *, at=None):
+        stamp = at.isoformat(sep=' ', timespec='seconds') if at is not None else _now()
+        self._touch('UPDATE source SET LastPolledAt=? WHERE SourceId=?', (stamp, sid))
         self._processing_ignored_writes += 1
     # A HEARTBEAT NEVER WAITS ON THE DATABASE (2026-11-09). A poll's "polled at" stamp waited out SQLite's whole 5 s busy timeout while another
     # process wrote - holding store.lock all the while: the WhatsApp poll held it 6 s at a time, every press and read in the app behind it.

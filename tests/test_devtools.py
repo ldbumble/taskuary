@@ -79,6 +79,17 @@ class AzdoTests(unittest.TestCase):
         row = next(r for r in s.feed() if r['Channel'] == 'azdo')
         self.assertIn('#88', row['Subject']); self.assertIn('Census', row['SourceName'])
 
+    def test_a_busy_day_is_read_whole(self):
+        """The poll moves the watermark past the window, so an item left unread is never asked for again (#207)."""
+        s = MemoryStore(); c = conn(s, 'azdo', {'org_url': 'https://dev.azure.com/northwind'})
+        asked = []
+        def azdo(c_, method, path, **kw):
+            if 'wiql' in path: return {'workItems': [{'id': i} for i in range(1, 231)]}
+            ids = path.split('ids=')[1].split('&')[0].split(','); asked.append(len(ids))
+            return {'value': [{'id': int(i), 'fields': {'System.Title': f'Item {i}', 'System.ChangedDate': '2026-08-21T09:00:00Z'}} for i in ids]}
+        with mock.patch.object(devtools, '_azdo', azdo): self.assertEqual(devtools.poll(s, c, SINCE, file_only=True), 230)
+        self.assertEqual(asked, [200, 30])                    # the API refuses more than 200 ids a call
+
     def test_no_org_is_loud(self):
         s = MemoryStore(); c = conn(s, 'azdo')
         with self.assertRaises(RuntimeError): devtools.test(s, c)
@@ -91,11 +102,33 @@ class LinearTests(unittest.TestCase):
                 'url': 'https://linear.app/acme/issue/ENG-42', 'updatedAt': '2026-08-19T08:00:00Z',
                 'state': {'name': 'Todo'}, 'creator': {'name': 'Dana'}, 'project': {'name': 'Security'}}
         with wired({'graphql': {'data': {'viewer': {'name': 'Alex', 'email': 'u@x'},
-                                         'issues': {'nodes': [node]}}}}):
+                                         'issues': {'nodes': [node], 'pageInfo': {'hasNextPage': False}}}}}):
             self.assertIn('Alex', devtools.test(s, c))
             self.assertEqual(devtools.poll(s, c, SINCE), 1)
         row = next(r for r in s.feed() if r['Channel'] == 'linear')
         self.assertIn('ENG-42', row['Subject']); self.assertEqual(row['SourceName'], 'Security')
+
+    def test_every_page_of_the_window_is_read(self):
+        s = MemoryStore(); c = conn(s, 'linear')
+        nodes = [{'identifier': f'ENG-{i}', 'title': f'Issue {i}', 'updatedAt': '2026-08-19T08:00:00Z'} for i in range(30)]
+        def linear(c_, query):
+            if 'after: "p2"' in query: return {'issues': {'nodes': nodes[25:], 'pageInfo': {'hasNextPage': False, 'endCursor': 'p3'}}}
+            return {'issues': {'nodes': nodes[:25], 'pageInfo': {'hasNextPage': True, 'endCursor': 'p2'}}}
+        with mock.patch.object(devtools, '_linear', linear): self.assertEqual(devtools.poll(s, c, SINCE, file_only=True), 30)
+
+
+    def test_unusable_cursor_fails_without_ingesting_a_partial_read(self):
+        for cursor in (None, 'repeated'):
+            with self.subTest(cursor=cursor):
+                s = MemoryStore()
+                c = conn(s, 'linear')
+                page = {'issues': {'nodes': [{'identifier': 'ENG-1'}],
+                                   'pageInfo': {'hasNextPage': True, 'endCursor': cursor}}}
+                with mock.patch.object(devtools, '_linear', return_value=page) as linear:
+                    with self.assertRaisesRegex(RuntimeError, 'invalid pagination'):
+                        devtools.poll(s, c, SINCE, file_only=True)
+                self.assertEqual(linear.call_count, 1 if cursor is None else 2)
+                self.assertEqual(s.feed(), [])
 
 
 class TrelloTests(unittest.TestCase):

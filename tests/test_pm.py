@@ -148,6 +148,33 @@ class ClickUpTests(unittest.TestCase):
         self.assertIn('in progress', row['Preview'])
         self.assertIn('urgent', row['Preview'])
 
+    def test_full_window_is_read_when_a_task_closes_during_pagination(self):
+        s = MemoryStore()
+        c = conn(s, 'clickup', {'user_id': '183', 'team_id': '512'})
+        since = datetime.now() - timedelta(hours=1)
+        newest = int((since + timedelta(minutes=40)).timestamp() * 1000)
+        tasks = [{**self.TASK, 'id': f't{i}', 'custom_id': f'ABC-{i}',
+                  'date_updated': str(newest - i * 1000)} for i in range(101)]
+        calls = []
+
+        def clickup(connector, path, **params):
+            calls.append(params['page'])
+            visible = [task for task in tasks if params['date_updated_gt'] < int(task['date_updated'])
+                       < params.get('date_updated_lt', float('inf'))]
+            offset = params['page'] * 100
+            if len(calls) == 1:
+                tasks.pop(0)  # closes just after the first response is prepared
+            return {'tasks': visible[offset:offset + 100]}
+
+        real, pm._clickup = pm._clickup, clickup
+        try:
+            n = pm.poll_clickup(s, c, since, file_only=True)
+        finally:
+            pm._clickup = real
+        self.assertEqual(n, 100)
+        self.assertTrue(any(row['Subject'].startswith('ABC-100 ') for row in s.feed(limit=150)))
+        self.assertEqual(set(calls), {0})
+
     def test_poll_refuses_before_test_has_learned_the_workspace(self):
         s = MemoryStore()
         with self.assertRaises(RuntimeError) as e:

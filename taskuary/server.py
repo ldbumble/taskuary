@@ -11064,6 +11064,30 @@ def cli_setup_signin(sid: str, request: Request):
     _owner_only(request, "a sign-in is the owner's")
     return _signin_of(sid).state()
 
+@app.get('/api/cli/setup/{sid}/progress')
+def cli_setup_progress(sid: str, request: Request):
+    _owner_only(request, "a sign-in is the owner's")
+    return _signin_of(sid).progress()
+
+
+@app.post('/api/cli/setup/{sid}/verify')
+def cli_setup_verify(sid: str, request: Request):
+    _owner_only(request, "a sign-in is the owner's")
+    signin = _signin_of(sid)
+    try: return {'ok': signin.verify()}
+    except Exception:
+        # Never echo CLI output, sign-in codes, command lines or credentials into a setup card.
+        return {'ok': False}
+
+
+@app.post('/api/cli/setup/{sid}/reopen')
+def cli_setup_reopen(sid: str, request: Request):
+    _owner_only(request, "a sign-in is the owner's")
+    try: _signin_of(sid).reopen()
+    except ValueError as e: raise HTTPException(409, str(e))
+    return {'ok': True}
+
+
 class CliCodeBody(BaseModel): code: str
 
 @app.post('/api/cli/setup/{sid}/code')

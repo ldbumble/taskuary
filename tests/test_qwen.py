@@ -40,7 +40,7 @@ def test_qwen_setup_finds_the_windows_standalone_install_after_path_changes(tmp_
     binary.parent.mkdir(parents=True)
     binary.write_text('@echo off\n', encoding='utf-8')
     with mock.patch.object(cliinstall, 'WINDOWS', True), mock.patch.object(clis, 'which', return_value=''), \
-         mock.patch.dict('os.environ', {'LOCALAPPDATA': str(tmp_path)}):
+         mock.patch.dict('os.environ', {'LOCALAPPDATA': str(tmp_path)}), mock.patch.object(cliinstall, 'broken', return_value=''):
         assert cliinstall.find('qwen') == str(binary)
         assert clisetup.argv('qwen') == [str(binary)]
 

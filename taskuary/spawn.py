@@ -579,7 +579,7 @@ def agent_ready():
 def _popen_any(*args, **kw):
     f, kw = _popen(kw)
     return _started(f, *args, **flags(**guard(**kw)))
-def output(argv, timeout: float, **kw) -> tuple:
+def output(argv, timeout: float, *, end_tree=False, **kw) -> tuple:
     """(exit code, what it wrote) of a command whose output goes to a FILE, never a pipe: a helper it leaves running (agent-browser's
     daemon, agent-desktop's command host) inherits the handle, and a pipe would never end. The file has no name - it goes with its last
     handle, so a log per session no longer piles up in %TEMP%. Past `timeout` the command is ended and subprocess.TimeoutExpired raised."""
@@ -588,7 +588,10 @@ def output(argv, timeout: float, **kw) -> tuple:
         # ...a short command, bounded by `timeout`: a close at shutdown still runs once the app is closing (CLOSING)
         p = (_popen_any if CLOSING.is_set() else popen)(argv, stdout=f, stderr=f, stdin=subprocess.DEVNULL, **kw)
         try: rc = p.wait(timeout=timeout)
-        except subprocess.TimeoutExpired: p.kill(); raise
+        except subprocess.TimeoutExpired:
+            if end_tree: end(p)
+            if p.poll() is None: p.kill()
+            raise
         f.seek(0); return rc, f.read().decode('utf-8', 'replace')
 def bare(*args, **kw):
     """A child that sets its own creation flags (the WhatsApp bridge, the update helper, a browser): guarded, no console flag."""

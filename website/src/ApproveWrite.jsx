@@ -8,8 +8,9 @@ import api from "./api";
 import { ALERT_INK, BORDER, DIM, FAINT, INK, PANEL2 } from "./theme.jsx";
 
 // the same step, by its content: key order and its name aside (flow.step_key leaves the label out too)
-const stable = (o) => Array.isArray(o) ? `[${o.map(stable).join(",")}]`
-  : o && typeof o === "object" ? `{${Object.keys(o).filter((k) => k !== "label").sort().map((k) => `${k}:${stable(o[k])}`).join(",")}}` : JSON.stringify(o);
+const stable = ({ label, ...step }) => JSON.stringify(step, (_, value) =>
+  value && typeof value === "object" && !Array.isArray(value)
+    ? Object.fromEntries(Object.keys(value).sort().map((key) => [key, value[key]])) : value);
 export const sameStep = (a, b) => stable(a) === stable(b);
 
 // {step id: {step, key, what, approved}} - the saved routine's or report's writes, read again whenever what is saved changes

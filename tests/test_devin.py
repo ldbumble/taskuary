@@ -87,7 +87,7 @@ class InstallRoadTests(unittest.TestCase):
         exe = Path(tempfile.mkdtemp()) / ('devin.exe' if os.name == 'nt' else 'devin')
         exe.write_text('', encoding='utf-8')
         with mock.patch.object(cliinstall, '_run', side_effect=subprocess.TimeoutExpired('devin', 300)), \
-                mock.patch.object(cliinstall, 'find', return_value=str(exe)), \
+                mock.patch.object(cliinstall, 'find', return_value=str(exe)), mock.patch.object(cliinstall, 'broken', return_value=''), \
                 mock.patch.object(cliinstall, 'ensure_on_path'):
             out = cliinstall.install('devin')
         self.assertEqual(out['phase'], 'done')
@@ -105,7 +105,7 @@ class InstallRoadTests(unittest.TestCase):
         prompt that will never be answered."""
         seen = {}
         with mock.patch.object(cliinstall, '_run', side_effect=lambda cmd, **kw: (seen.update(kw), (0, 'ok'))[1]), \
-                mock.patch.object(cliinstall, 'find', return_value='/tmp/devin'), \
+                mock.patch.object(cliinstall, 'find', return_value='/tmp/devin'), mock.patch.object(cliinstall, 'broken', return_value=''), \
                 mock.patch.object(cliinstall, 'ensure_on_path'):
             cliinstall.install('devin')
         self.assertEqual(seen.get('timeout'), 300)

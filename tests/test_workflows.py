@@ -328,11 +328,11 @@ class DidItsJobTests(unittest.TestCase):
         self.tid = self.s.create_task({'Title': 'Clock in', 'Kind': 'general', 'Status': 'open', 'Source': 'workflow', 'SourceRef': f'workflow:{self.sid}'}, 'o')
         self.s.add_report_run(self.sid, {'at': '2026-12-24 09:00:00', 'type': 'agent', 'title': 'Clock in', 'subject': 'Clock in handed over'})
 
-    def ends(self, done, why='', llm=object()):
+    def ends(self, done, why='', llm=object(), show=False):
         from types import SimpleNamespace
         from taskuary import turnend
         with mock.patch.object(workflows, '_spawn', lambda f: f()), mock.patch('taskuary.llm.build_llm', return_value=llm), \
-             mock.patch('taskuary.llm.ask_json', return_value=SimpleNamespace(data={'done': done, 'why': why})) as asked:
+             mock.patch('taskuary.llm.ask_json', return_value=SimpleNamespace(data={'done': done, 'why': why, 'show': show})) as asked:
             turnend.file(self.s, self.tid, 'sess', 'api', 'I skipped the clock-in: the site asked for a sign-in.', answer=True)
         return asked
 
@@ -347,6 +347,50 @@ class DidItsJobTests(unittest.TestCase):
         rung = self.rung(); self.assertEqual([p['title'] for p in rung], ['Routine did not do its job: Clock in']); self.assertIn('did not clock in', rung[0]['detail'])
         self.assertTrue(self.s.report_runs(self.sid, 1)[0]['failed'])
         self.ends(True); self.assertEqual(self.rung(), []); self.assertFalse(self.s.report_runs(self.sid, 1)[0]['failed'])
+
+    # A RUN THAT DID ITS JOB IS NOT KEPT OPEN (the owner, 2026-12-24: "should we close routines if they are succesful" ... "unless end of routine is to show data")
+    def status(self): return self.s.get_task(self.tid)['Status']
+    def reads(self): self.s.reconcile_processing_membership(fixed_now='2026-12-24 08:59:00'); self.s.activate_processing_reads(fixed_now='2026-12-24 08:59:00', live_state=[])
+    def on_rail(self):
+        "The run's row under what waits for him, or None."
+        from taskuary import funnel, live
+        self.s.reconcile_processing_membership(); funnel.invalidate(); funnel.forget_states()
+        with mock.patch('taskuary.terminal.live_sessions', return_value=[]):
+            return next((i for i in funnel.build(self.s)['items'] if i.get('tid') == self.tid and i.get('kind') == 'agentdone'), None)
+
+    def opener(self):
+        from taskuary import general
+        self.s.add_comment(self.tid, 'taskuary', general.USER_TYPE, 'GOAL: Clock in on the portal at 9:00')
+
+    def test_a_run_that_did_its_job_with_nothing_to_show_closes_and_leaves_the_list(self):
+        self.reads(); self.opener()
+        self.ends(True); self.assertEqual(self.status(), 'done'); self.assertIsNone(self.on_rail())
+
+    def test_one_with_something_to_show_closes_and_stays_in_the_list_until_next_reads_it(self):
+        from taskuary import funnel
+        self.reads(); self.opener()
+        self.ends(True, show=True); self.assertEqual(self.status(), 'done')
+        row = self.on_rail(); self.assertIsNotNone(row); self.assertTrue(row['closed'])
+        funnel.settle(self.s, row['key'], 'surfaced', read=True); self.assertIsNone(self.on_rail())
+        # ...and the next run, on the same task, is judged by its own close
+        self.s.add_report_run(self.sid, {'at': '2026-12-25 09:00:00', 'type': 'agent', 'title': 'Clock in', 'subject': 'Clock in handed over'})
+        with mock.patch.object(workflows, 'his_words', return_value=False):
+            self.s.update_task(self.tid, {'Status': 'open'}, 'workflow'); self.ends(True)
+        self.assertEqual(self.status(), 'done'); self.assertIsNone(self.on_rail())
+
+    def test_a_table_or_file_it_showed_is_something_to_show_whatever_the_reading_says(self):
+        self.reads()
+        self.s.add_task_artifact({'TaskId': self.tid, 'Name': 'late.csv', 'ContentType': 'text/csv', 'Size': 1, 'Path': 'x', 'Kind': 'shown', 'CreatedBy': 'assistant'})
+        self.ends(True); self.assertEqual(self.status(), 'done'); self.assertIsNotNone(self.on_rail())
+
+    def test_it_stays_open_when_the_job_was_not_done_nobody_could_tell_he_wrote_or_a_check_back_is_set(self):
+        from taskuary import general
+        self.ends(False, 'It was blocked.'); self.assertEqual(self.status(), 'open')
+        self.ends(True, llm=None); self.assertEqual(self.status(), 'open')
+        with mock.patch('taskuary.taskstate.standing', return_value={'check': {'at': '2099-01-01 09:00:00', 'what': 'the portal'}}):
+            self.ends(True); self.assertEqual(self.status(), 'open')
+        self.s.add_comment(self.tid, 'owner', general.USER_TYPE, 'Which site was it?')
+        self.ends(True); self.assertEqual(self.status(), 'open')
 
     def test_with_no_ai_to_read_it_or_on_any_other_task_nothing_is_said(self):
         self.ends(False, llm=None); self.assertEqual(self.rung(), [])

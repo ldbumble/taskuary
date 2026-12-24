@@ -115,7 +115,15 @@ def finish_evidence(store, tid):
     note says who finished it and what it found. A ten-minute window around the close stood in for this and got it
     wrong: sending the drafted reply closed a task seconds after the agent's note, and an answered task came back as
     "agent finished" (TQ-0726, TQ-0734)."""
-    if str((store.get_task(tid) or {}).get('UpdatedBy') or '') in OWNER_ACTORS: return None
+    t = store.get_task(tid) or {}
+    if str(t.get('UpdatedBy') or '') in OWNER_ACTORS: return None
+    # ...a routine's run says it by the line its close wrote (workflows.close_run): its task is one for every run, so an older run's note is none of this one's
+    if t.get('Source') == 'workflow':
+        from . import general, workflows
+        rows = store.list_comments(tid, internal=True) or []
+        if not next((c for c in reversed(rows) if c.get('Actor') == 'workflow'), {}).get('Body', '').startswith(workflows.TO_READ): return None
+        said = next((str(c.get('Body') or '') for c in reversed(rows) if c.get('ActorType') == general.ASSISTANT_TYPE), '')
+        return {'who': 'The agent', 'summary': ' '.join(said.split())[:300]}
     for c in reversed(store.list_comments(tid) or []):
         body = str(c.get('Body') or '')
         if body.startswith('The agent closed this itself'):

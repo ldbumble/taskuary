@@ -1686,9 +1686,11 @@ def fit(name: str, args) -> dict:
             if not m: raise SchemaError(wrong(name, f"`{k}` is a number - {echo(v)!r} is not one", a, k))
             digits = m[1] if m.re is _NUM else m[0]
             # ...a number too big to be one is said so, never Python's own limit text (a 5000-digit attachment id); leading zeros make none longer
-            if len(sig := digits.strip().lstrip('-').lstrip('0')) > 19 or (sig and int(sig) > INT_MAX):
+            digits = digits.strip()
+            sig = digits.lstrip('-').lstrip('0') or '0'
+            if len(sig) > 19 or (number := int(sig)) > INT_MAX:
                 raise SchemaError(wrong(name, f"`{k}` is a number - {echo(v)!r} is too big to be one", a, k))
-            a[k] = int(digits)
+            a[k] = -number if digits.startswith('-') else number
     # ...ONE RULE AT THE DOOR FOR A FIELD UNDER ANOTHER NAME (the walks, 2026-12-06: search_knowledge took `text` while its like tools took
     # `query`, tick `item` where agents sent `id` - each a first call refused; search_messages' `query` was dropped unread, and every mail came
     # back as if searched): a tool whose one text field - the one needed, else its only one - is missing takes the one unknown text given;

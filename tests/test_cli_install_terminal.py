@@ -60,7 +60,9 @@ class VisibleInstallerTests(unittest.TestCase):
 
     def test_visible_failure_has_a_clean_summary_instead_of_raw_terminal_output(self):
         run = mock.Mock(return_value=(1, '\x1b[31mParserError\x1b[0m\r\nPS C:\\>'))
-        result = cliinstall.install('devin', runner=run, system='Windows')
+        # Isolate the failed install from any working Devin already on the test machine.
+        with mock.patch.object(cliinstall, 'find', return_value=''):
+            result = cliinstall.install('devin', runner=run, system='Windows')
         self.assertEqual(result['phase'], 'failed')
         self.assertIn('exited 1', result['detail'])
         self.assertIn('terminal', result['detail'])

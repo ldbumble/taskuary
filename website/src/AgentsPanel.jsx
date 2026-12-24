@@ -9,7 +9,7 @@ import { BORDER, DIM, ROLES, card, mono } from "./theme.jsx";
 import { Crumb, TaskuaryMark } from "./ui.jsx";
 import { UndoLine, removeNow } from "./Removed.jsx";
 import { useCliInstall, InstallLine, UpdateLine, ConnectorLine, recipeOf } from "./cliInstall.jsx";
-import { useCliSetup, SetupButton, CliPane } from "./cliSetup.jsx";
+import { useCliSetup, SetupButton, CliPane, CliLogin } from "./cliSetup.jsx";
 import { toolUpdateLine } from "./cliCard.js";
 import { openSetup } from "./setupSteps.js";
 
@@ -33,7 +33,7 @@ export const CliConnectionsPage = ({ onBack }) => {
   const onCard = (cli) => !!note && !!noteFor && noteFor === recipeOf(cli);
   const installerRef = useRef(null);
   useEffect(() => { if (installPane) installerRef.current?.scrollIntoView({ behavior: "smooth", block: "center" }); }, [installPane]);
-  const { openSetup, opening, pane, setPane, note: setupNote } = useCliSetup();
+  const { openSetup, opening, pane, setPane, note: setupNote, setNote: setSetupNote } = useCliSetup();
   // THE WALL AROUND THE AGENTS, one line (sandboxsetup.card; docs/plans/agent-sandbox.md): why it is not up yet, walled in once it is - and
   // which MCP servers of his may not work. Its Set up is Setup's Agent sandbox step (the owner, 2026-12-07: "Sandbox should be part of setup")
   const [wall, setWall] = useState(null);
@@ -142,7 +142,8 @@ export const CliConnectionsPage = ({ onBack }) => {
         {onCard(cli) && <Alert data-tq-install-note="" severity={note.bad ? "error" : "success"} sx={{ mt: 1 }}>{note.text}</Alert>}
         {tests[cli.name] && !tests[cli.name].busy && <Alert severity={tests[cli.name].ok ? "success" : "error"} sx={{ mt: 1 }}>{tests[cli.name].ok ? tests[cli.name].result || "Connection works" : tests[cli.name].error}</Alert>}
         {ofPane(cli) && <Box data-tq-setup-pane="" sx={{ mt: 2 }}>
-          <CliPane pane={pane} onExit={doneSetup} />
+          <CliLogin key={pane.sid} pane={pane} onCancel={doneSetup}
+            onVerified={() => { setSetupNote({ text: `${pane.name} answered the test.` }); doneSetup(); }} />
           <Button size="small" sx={{ mt: 1 }} onClick={doneSetup}>Back to all AI apps</Button>
         </Box>}
       </Box>)}

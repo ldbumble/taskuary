@@ -279,3 +279,21 @@ def test_a_page_dropping_its_connection_logs_nothing_and_every_other_loop_error_
         for ctx in other: loop.call_exception_handler(ctx)
         assert seen == other
     finally: loop.close()
+
+
+def test_return_from_cli_login_restores_a_minimized_window_but_preserves_maximized():
+    events = []
+    class Window:
+        def show(self): events.append('show')
+        def restore(self): events.append('restore')
+        def __setattr__(self, name, value): events.append((name, value))
+    desktop.bring_forward(Window(), True)
+    assert events == ['show', 'restore', ('on_top', True), ('on_top', False)]
+    events.clear()
+    desktop.bring_forward(Window(), False)
+    assert events == ['show', ('on_top', True), ('on_top', False)]
+    events.clear()
+    class AlreadyVisible(Window):
+        def show(self): raise RuntimeError('already visible')
+    desktop.bring_forward(AlreadyVisible(), True)
+    assert events == ['restore', ('on_top', True), ('on_top', False)]

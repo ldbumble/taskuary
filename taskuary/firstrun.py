@@ -552,11 +552,14 @@ def choose_cli(store, cfg: dict, name: str) -> dict:
         key = name
         conns[key] = cli_connections.with_defaults({f: k[f] for f in cli_connections.COMMAND_FIELDS if f in k})
         config.save(cfg); cli_connections.sync(cfg, store)
-    try: agents.run_cli({**conns[key], 'timeout': TEST_SECONDS}, 'Reply with exactly: ok', lambda *a: None)
+    from . import clisetup
+    try:
+        if not clisetup.answers({**conns[key], 'timeout': TEST_SECONDS}):
+            raise RuntimeError('The CLI did not return the expected test answer.')
     except Exception as e:
         logger.info(f'first run: {name} did not answer - {e}')
         agents.record_cli_test(store, key, False)          # connected, but never a brain nobody chose (agents.ready_brains)
-        from . import cliinstall, clisetup, say
+        from . import cliinstall, say
         # ...ONE THAT DOES NOT EVEN START IS NOT ONE THAT NEEDS A SIGN-IN (a fresh install, 2026-12-21: Windows refused to start Claude, and the
         # card said "installed but needs you to sign in once" - its Sign in then failed the same way): asked to start, it says why not
         if (why := cliinstall.broken(name, cliinstall.find(name) or name)):

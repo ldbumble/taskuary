@@ -12,6 +12,18 @@ URL = 'https://login.vendor.example/oauth/authorize?client_id=stand-in&redirect_
 def main():
     w = int(sys.argv[sys.argv.index('--width') + 1]) if '--width' in sys.argv else 30
     print('Welcome to the stand-in CLI - docs at https://docs.vendor.example/start')
+    if '--callback' in sys.argv:
+        from http.server import BaseHTTPRequestHandler, HTTPServer
+        class Callback(BaseHTTPRequestHandler):
+            def do_GET(self):
+                self.send_response(204 if self.path == '/callback' else 400)
+                self.end_headers()
+            def log_message(self, *args): pass
+        with HTTPServer(('127.0.0.1', 0), Callback) as server:
+            server.timeout = 20
+            print('https://vendor.example/oauth/authorize?port=' + str(server.server_port), flush=True)
+            server.handle_request()
+        return
     if '--device' in sys.argv:
         print('Open https://vendor.example/login/device and enter this one-time code:')
         print('    WDJB-MJHT')
@@ -21,7 +33,7 @@ def main():
     print()
     sys.stdout.flush(); time.sleep(0.3)
     code = input('Paste code here if prompted > ')
-    print(f'Login successful ({len(code)} characters)'); sys.stdout.flush(); time.sleep(0.5)
+    print(f'Login successful ({len(code)} characters)'); sys.stdout.flush(); time.sleep(30 if '--stay' in sys.argv else 0.5)
 
 
 if __name__ == '__main__': main()

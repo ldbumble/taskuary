@@ -2,7 +2,7 @@
 // what opens is the CLI running its own onboarding, and the pane is the session the Board shows.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { canSetup, setupTitle } from "../src/cliSetup.js";
+import { canSetup, setupTitle, watchLogin } from "../src/cliSetup.js";
 
 test("the button is drawn only for an installed CLI Taskuary knows how to set up", () => {
   assert.equal(canSetup({ installed: true, setup: "claude" }), true);
@@ -23,3 +23,58 @@ test("the title says what will happen, and names the CLI", () => {
 // page (AgentsPanel.jsx) is the only place that sequence runs now, and "the agents page offers it
 // on a row Taskuary can set up" below already covers it.
 
+
+
+function fixture(read) {
+  const updates = [], verified = [];
+  const w = watchLogin(read, x => updates.push(x), () => verified.push(true), () => 0, () => {});
+  return { w, updates, verified };
+}
+const settle = () => new Promise(resolve => setImmediate(resolve));
+
+test("a socket close while login is alive does not verify, exit plus focus verifies once", async () => {
+  let alive = true;
+  const { w, updates, verified } = fixture(async () => ({ alive }));
+  await settle();
+  await w.poll();
+  assert.equal(updates.length, 2);
+  assert.equal(verified.length, 0);
+  alive = false;
+  await Promise.all([w.poll(), w.poll()]);
+  w.finish();
+  assert.equal(verified.length, 1);
+});
+
+test("status success can precede terminal exit and a missing session gets the real setup check", async () => {
+  for (const read of [async () => ({ alive: true, ready: true }), async () => { throw { response: { status: 404 } }; }]) {
+    const { verified } = fixture(read);
+    await settle();
+    assert.equal(verified.length, 1);
+  }
+});
+
+test("cancel and manual verification ignore late replies, including after a switch of AI", async () => {
+  for (const manual of [true, false]) {
+    let resolve;
+    const { w, verified } = fixture(() => new Promise(r => { resolve = r; }));
+    if (manual) w.finish();
+    w.stop();
+    resolve({ alive: false });
+    await settle();
+    assert.equal(verified.length, Number(manual));
+  }
+});
+
+test("temporary disconnect is shown then recovers without a second sign-in", async () => {
+  let n = 0;
+  const { w, updates, verified } = fixture(async () => {
+    if (++n <= 3) throw new Error("offline");
+    return { alive: false };
+  });
+  await settle();
+  await w.poll();
+  await w.poll();
+  assert.deepEqual(updates, [{ lost: true }]);
+  await w.poll();
+  assert.equal(verified.length, 1);
+});

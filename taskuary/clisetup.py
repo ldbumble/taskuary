@@ -1,31 +1,9 @@
-"""Setting a coding CLI up: its own first run, in a pane Taskuary hosts.
+"""CLI setup for first run, the Agents page and the walkthrough.
 
-The Install button removed the first dead end and landed on the next one. A CLI installed sixty
-seconds ago has never been run - no theme, no trusted folder, no account - so the wizard's
-Add & test failed, and `agents.signed_out_msg` told the owner to "open a terminal", about an app
-that has had a real interactive pty all along.
-
-WHAT OPENS IS THE CLI, PLAIN. Every one of these ships an onboarding that asks for what it needs -
-recommended settings, then the sign-in - and it asks better than we could ask on its behalf. An
-earlier draft of this drove one slice of that from outside, typing `/login` into the box off a
-per-CLI table of login recipes. Letting the CLI run itself deleted the table: `codex login` and a
-typed `/login` were two shapes of the same thing, and the thing is "just start it".
-
-So the only per-CLI knowledge left is WHICH NAMES may be started, and that stays closed for the
-reason cliinstall.RECIPES is closed: this runs a program on the owner's machine.
-
-A set-up IS a setup task, for the reasons aisetup already argues: the owner types secrets into it,
-so nothing is filed on the task; Done is a plain close (wrapup.wrap routes Kind='setup' to
-aisetup.finish); and it belongs on the Board, because an agent working is an agent working
-wherever it started.
-
-THE ONE DIVERGENCE from aisetup: it needs a configured agent profile, and the CLI this exists for
-has none - the profile is what Add & test writes, one step later. So the binary comes from
-cliinstall.find (which looks past this process's stale PATH), and the pane is a Term built here
-rather than terminal.open_session. open_session resolves profiles, guesses checkouts, installs
-hooks, tells the peer blackboard - and PRE-TRUSTS the folder, which exists to stop a headless
-agent parking on the trust dialog. Here the owner is sitting in front of it, and that dialog is
-part of the setup they came to do. agent=None keeps the pane off the blackboard and off the roster.
+Run the vendor's login command where available, otherwise its interactive onboarding.
+The terminal accepts the owner's input directly and has no saved transcript. Only known
+recipes may start. A completion message, process exit or native status can trigger a
+check. A CLI must answer the test prompt before setup reports a working connection.
 """
 import os, re, threading, time, webbrowser
 from . import aisetup, cliinstall
@@ -40,8 +18,7 @@ open_task = aisetup.open_task         # ...and so is reusing the task a dead pan
 # on this tab at all - a key is the connectors' door, not this one (aider, removed 2026-09-11).
 # muse belongs here for the usual reason: its first run opens a browser sign-in against a Meta
 # developer account and mints the CLI's own key, and that is exactly the conversation this pane
-# exists to let the owner have. argv() still refuses it when the binary is absent, which on
-# Windows it always will be.
+# exists to let the owner have. argv() still refuses it when the binary is absent, including when this machine has no supported installer.
 # devin belongs here twice over: its installer already tried to run `devin setup` and could not
 # (no terminal), and its sign-in is a browser round trip that falls back to pasting a token back
 # into the CLI - a conversation that needs the pane, not a spawn nobody can see.
@@ -50,7 +27,8 @@ SETUP = frozenset({'claude', 'codex', 'gemini', 'qwen', 'opencode', 'kimi', 'cop
 
 # ...except the sign-in itself, where the CLI has a command for exactly that: plain Codex led with its own "Update available"
 # menu and the sign-in came somewhere after it (the owner, 2026-10-15). Gemini has none, so it opens plain.
-LOGIN = {'codex': ['login'], 'claude': ['auth', 'login']}
+LOGIN = {'codex': ['login'], 'claude': ['auth', 'login'], 'copilot': ['login'],
+         'devin': ['auth', 'login'], 'opencode': ['auth', 'login'], 'kimi': ['login'], 'cursor': ['login']}
 
 
 def tag(name: str) -> str: return f'cli:{name}'
@@ -63,6 +41,15 @@ def command(name: str, login: bool = False) -> list: return argv(name) + (LOGIN.
 # said "needs you to sign in", so a sign-in that had just said "Successfully logged in" was sent straight back to sign in
 # again (the owner, 2026-10-15). Never read off an error's words.
 STATUS = {'codex': ['login', 'status'], 'claude': ['auth', 'status']}
+
+
+def answers(profile):
+    """A process can exit successfully after printing only instructions to sign in."""
+    from . import agents
+    ask = 'Reply with exactly: ok'
+    result, _, _ = agents.run_cli(profile, ask, lambda *a: None)
+    # ...the word, wherever it stands: an AI that says "OK!" or puts a usage line under it has answered, and is not sent to sign in again
+    return bool(re.search(r'\bok\b', str(result or '').replace(ask, ''), re.I))        # ...never the question echoed back
 
 
 def signed_in(name: str):
@@ -99,18 +86,30 @@ def argv(name: str) -> list:
     return [found]
 
 
+_starts = {name: threading.Lock() for name in SETUP}
+
+
 def live_for(store, name: str):
     """The open set-up for this CLI, if there is one - a second press reattaches rather than
     starting a second one beside it."""
     from . import terminal as term
     for t in list(term.SESSIONS.values()):
-        if t.alive and getattr(t, 'setup', '') == name: return {**t.info(), 'taskId': None}
+        if t.alive and getattr(t, 'setup', '') == name and t.signin.alive():
+            if t.signin.verified:
+                term.close(t.sid, behind=True)
+                continue
+            t.signin.watch()
+            return {**t.info(), 'taskId': None}
     return None
 
 
 def start(store, name: str, actor: str = 'owner', label: str = '', login: bool = False) -> dict:
-    """Open the CLI on a setup task and get out of the way. It asks for what it needs; the owner
-    answers it in the pane, where they can see what they are typing and to whom."""
+    """Serialize presses for one CLI so concurrent setup pages share its login process."""
+    with _starts.get(name, threading.Lock()):
+        return _start(store, name, actor, label, login)
+
+
+def _start(store, name, actor, label, login):
     from . import terminal as term
     live = live_for(store, name)
     if live: return {**live, 'existing': True}
@@ -130,6 +129,9 @@ def start(store, name: str, actor: str = 'owner', label: str = '', login: bool =
     t.keep_transcript = False                         # the owner types an account and a token into this one
     t.signin = Signin(t, what); t.tap(t.signin.saw)
     term.SESSIONS[t.sid] = t
+    # Term starts reading in its constructor. A fast CLI can already be waiting for the browser.
+    if getattr(t, 'writes', 0): t.signin.saw(None)
+    t.signin.watch()
     store.audit('terminal', 0, 'cli_setup', actor, detail={'name': name, 'sid': t.sid})
     # ...and its agent connector beside it, while the owner answers the CLI's own questions: the card's line says it is installing
     # (acpadapter.start - nothing, with no npm or one already here)
@@ -147,7 +149,10 @@ WIDE = 400
 _OSC8 = re.compile(r'\x1b\]8;[^;\x07\x1b]*;([^\x07\x1b]+)(?:\x07|\x1b\\)')
 _URL = re.compile(r'https://[^\s"\'<>\x1b]+')
 _TOKEN = re.compile(r'[^\s"\'<>]+')
+_SPINNER = re.compile(r'(?:waiting|loading|connecting|authenticating)(?:[.]{2,}|\u2026)|[\u2800-\u28ff]+', re.I)
 _AUTH = re.compile(r'oauth|authori[sz]e|log-?in|sign-?in|device|/auth\b|consent', re.I)    # the link's own path: a sign-in, not a docs page
+# A completion line only wakes up the connection test. It can never establish success.
+_COMPLETE = re.compile(r'^(?:[\u2713\u2714\u221a\u25cf*+ -]*)(?:(?:successfully )?(?:logged|signed) in|(?:authentication|authorization|login|sign[- ]in) (?:was )?(?:successful|complete|succeeded)|successfully authenticated)\b', re.I)
 _ASK = re.compile(r'\b(paste|enter|type)\b.*\b(code|token)\b', re.I)
 _DEVICE = re.compile(r'\b[A-Z0-9]{4,}-[A-Z0-9]{4,}\b')
 
@@ -163,7 +168,7 @@ def links(raw: str) -> list:
             u, j, w = m.group(0), i, len(row.rstrip())
             # ...a row the link fills to its end goes on in the next, while each row is as full: a wrap, not two lines
             while m.end() == w >= 10 and j + 1 < len(rows) and len(rows[j].rstrip()) >= w and _TOKEN.fullmatch(nxt := rows[j + 1].strip()) \
-                    and not nxt.startswith('https://'):
+                    and not nxt.startswith('https://') and not _SPINNER.fullmatch(nxt):
                 j += 1; u += nxt
             # ...still arriving: its row not ended yet, or a wrapped one whose last row is full with nothing printed after it
             more = rows[j + 1:]
@@ -175,22 +180,124 @@ class Signin:
     """One set-up pane's sign-in: its link (opened in HIS browser once, the moment it is whole), a code it shows him, whether it waits on a
     code from him, and the code he gave (typed into its prompt with Enter)."""
 
-    def __init__(self, t, title=''): self.t, self.title, self.url, self.opened, self.sent, self.due, self.busy = t, title, '', set(), '', 0., False
+    def __init__(self, t, title=''):
+        self.t, self.title, self.url, self.opened, self.sent = t, title, '', set(), ''
+        self.due, self.busy, self.lock = 0., False, threading.Lock()
+        self.watching = self.ready = self.open_failed = self.probing = False
+        self.check_lock = threading.Lock()
+        self.verified = False
+
+    def watch(self):
+        # The browser can cover or suspend the webview. Return the desktop window independently
+        # of the terminal socket, including when login failed and the owner needs the retry button.
+        with self.lock:
+            if self.watching: return
+            self.watching = True
+        threading.Thread(target=self._watch, daemon=True).start()
+
+    def _current(self):
+        from . import terminal
+        return terminal.SESSIONS.get(self.t.sid) is self.t and not getattr(self.t, 'on_purpose', False)
+
+    def verify(self):
+        with self.check_lock:
+            if not self.verified: self.verified = self._verify()
+            return self.verified
+
+    def _verify(self):
+        """One functional test, never polling a model. Use the installed recipe, never shell text or a saved custom command."""
+        import tempfile
+        from . import agents, clis
+        name = self.t.setup
+        if name not in SETUP: return False
+        row = next(k for k in clis.KNOWN if k['name'] == name)
+        args = [a for a in row['args'] if a not in ('--allow-all-tools', '--force', '--auto',
+                                                     '--dangerously-bypass-hook-trust', '--respect-workspace-trust=false')]
+        if name in clis.READONLY: args = clis.readonly_args(row['cmd'], args)
+        with tempfile.TemporaryDirectory(dir=agents._ahead_cwd(), ignore_cleanup_errors=True) as folder:
+            profile = dict(cmd=self.t.argv[0], args=args, timeout=60, cwd=folder, user_settings=False)
+            return answers(profile)
+
+    def _probe(self):
+        try:
+            if signed_in(self.t.setup) is True and self._current(): self.ready = True
+        finally:
+            self.probing = False
+
+    def _watch(self):
+        from . import workerstate, spawn
+        start = time.monotonic()
+        probe = start + 10
+        try:
+            while self._current() and not spawn.closing():
+                if not self.alive() or self.ready: break
+                now = time.monotonic()
+                if now - start > 900: return
+                # A Windows relay can outlive the login process. Use the CLI's own status,
+                # never a success phrase from terminal output. Only the normal setup test selects an AI.
+                if self.url and now >= probe and not self.probing and self.t.setup in STATUS:
+                    self.probing = True
+                    threading.Thread(target=self._probe, daemon=True).start()
+                    probe = now + 20
+                time.sleep(0.4)
+            show = workerstate.SHOW[0]
+            if show and self._current() and not spawn.closing(): show()
+        finally:
+            with self.lock: self.watching = False
+
+    def progress(self):
+        return dict(alive=self.alive(), ready=self.ready, link=bool(self.url), failed=self.open_failed)
+
+    def reopen(self):
+        if not self.url or not self.alive(): raise ValueError('Start a new sign-in to get a fresh link.')
+        self._launch(self.url)
+
+    def _launch(self, url):
+        def run():
+            try: ok = webbrowser.open(url)
+            except Exception: ok = False
+            if url == self.url: self.open_failed = not ok
+        threading.Thread(target=run, daemon=True).start()
 
     def saw(self, _data):
         "A tap on the pane's output: read once a burst is over, so a link that arrives in two pieces is read whole."
-        self.due = time.time() + 0.4
-        if not self.busy: self.busy = True; threading.Thread(target=self._wait, daemon=True).start()
+        with self.lock:
+            self.due = time.monotonic() + 0.4
+            if self.busy: return
+            self.busy = True
+        threading.Thread(target=self._wait, daemon=True).start()
 
     def _wait(self):
-        while (d := self.due - time.time()) > 0: time.sleep(d)
-        self.busy = False; self.read()
+        # A CLI can animate its waiting prompt indefinitely. Check for completed links
+        # even during continuous output. Don't hold the tap lock while reading the PTY.
+        deadline = time.monotonic() + 1.5
+        while True:
+            with self.lock:
+                observed = self.due
+                delay = min(observed, deadline) - time.monotonic()
+            if delay > 0:
+                time.sleep(delay)
+                continue
+            try:
+                if self._current() and self.alive(): self.read()
+            except RuntimeError:
+                pass  # the terminal buffer changed during the snapshot
+            with self.lock:
+                if self.due == observed:
+                    self.busy = False
+                    return
+            deadline = time.monotonic() + 1.5
 
     def read(self) -> str:
-        url = next((u for u in reversed(links(self.t.tail_chars(30000))) if _AUTH.search(u.split('://', 1)[1])), '')
+        from .terminal import plain
+        raw = self.t.tail_chars(30000)
+        if any(_COMPLETE.match(line.strip()) for line in plain(raw).splitlines()[-12:]):
+            self.ready = True
+            return self.url
+        url = next((u for u in reversed(links(raw)) if u.startswith('https://') and _AUTH.search(u.split('://', 1)[1])), '')
         if url and url not in self.opened:
             self.opened.add(url); self.url = url
-            threading.Thread(target=webbrowser.open, args=(url,), daemon=True).start()
+            self._launch(url)
         return self.url
 
     def state(self) -> dict:

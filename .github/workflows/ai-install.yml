@@ -8,7 +8,8 @@ on:
   push:
     branches: [master]
     paths: ['taskuary/cliinstall.py', 'taskuary/clis.py', 'taskuary/spawn.py', 'taskuary/__init__.py', 'taskuary/acpadapter.py',
-            'tools/ai_install_proof.py', '.github/workflows/ai-install.yml']
+            'tools/ai_install_proof.py', '.github/workflows/ai-install.yml', 'taskuary/clisetup.py', 'taskuary/ptyrelay.py',
+            'tests/test_cli_setup.py', 'tests/fake_login_cli.py', 'website/src/cliSetup.*', 'website/src/FirstRun.jsx']
 
 permissions: { contents: read }
 
@@ -17,6 +18,22 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  sign-in:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    env: { PYTHONUTF8: '1' }
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with: { python-version: '3.12' }
+      - run: pip install -e .[dev]
+      - run: python -m pytest -q tests/test_cli_setup.py tests/test_cli_install_terminal.py
+      - run: node --test website/test/cliSetup.test.mjs website/test/firstRunSignIn.test.mjs
+
   install:
     strategy:
       fail-fast: false

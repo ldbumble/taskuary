@@ -48,7 +48,7 @@ import { Attachments, mentionsPicture } from "./Attachments.jsx";
 import { openIn, remotePicture } from "./mailLinks.js";
 import FyiMail from "./FyiMail.jsx";
 import { WholeMail, wholeOf } from "./MailText.jsx";
-import { useCliSetup, SetupButton, CliPane, canSetup } from "./cliSetup.jsx";
+import { useCliSetup, SetupButton, CliLogin, canSetup } from "./cliSetup.jsx";
 import OwnerForm from "./OwnerForm.jsx";
 import { FirstSync } from "./SetupWizard.jsx";
 import { gistOf, refOf, summarize, stateOf, whoOf } from "./walkSummary.js";
@@ -1508,7 +1508,7 @@ function TabWindow({ stop, go }) {
 
 export function WalkCard({ card, at, total, onNavigate, onNext, onBack, onRestart, onFinish, onSaved }) {
   const outer = React.useContext(CardNav);   // the walk's own foot rides in the row too, whatever its words are
-  const { openSetup, opening, pane, note } = useCliSetup();
+  const { openSetup, opening, pane, setPane, note, setNote } = useCliSetup();
   const [cli, setCli] = useState(null);
   useEffect(() => {
     if (card?.key !== "ai") return;
@@ -1593,7 +1593,8 @@ export function WalkCard({ card, at, total, onNavigate, onNext, onBack, onRestar
         <div style={{ marginTop: 8 }}>
           <SetupButton cli={cli} opening={opening} onOpen={openSetup} />
           {note && <div className="tq-card-note">{note.text}</div>}
-          {pane && <CliPane pane={pane} height="38vh" />}
+          {pane && <CliLogin key={pane.sid} pane={pane} height="38vh" onCancel={() => setPane(null)}
+            onVerified={() => { setNote({ text: `${pane.name} answered the test.` }); setPane(null); onSaved?.(); }} />}
         </div>
       )}
       {/* THE SAME FOOT AS EVERY OTHER CARD (the owner, 2026-09-23: "match the walk through cards to the

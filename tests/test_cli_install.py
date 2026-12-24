@@ -50,7 +50,7 @@ class PlanTests(unittest.TestCase):
 class InstallerLaunchTests(unittest.TestCase):
     def test_launch_denial_names_the_executable_and_does_not_claim_install_ran(self):
         with mock.patch.object(cliinstall, 'WINDOWS', True), \
-                mock.patch.object(cliinstall.spawn, 'run', side_effect=PermissionError('Access is denied')):
+                mock.patch.object(cliinstall.spawn, 'output', side_effect=PermissionError('Access is denied')):
             with self.assertRaisesRegex(RuntimeError, 'denied starting blocked-installer.*Protection history'):
                 cliinstall._run(['blocked-installer'])
 
@@ -196,17 +196,30 @@ class BrokenInstallTests(unittest.TestCase):
 
     def test_the_probe_reads_the_vendors_sentence_not_the_stack(self):
         done = mock.Mock(returncode=1, stdout='', stderr='file:///C:/x/codex.js:107\n  throw new Error(\n' + MISSING)
-        with mock.patch('taskuary.spawn.run', return_value=done) as run:
+        with mock.patch('taskuary.spawn.output', return_value=(done.returncode, done.stderr)) as run:
             why = cliinstall.broken('codex', r'C:\x\codex.cmd')
         self.assertEqual(run.call_args[0][0], [r'C:\x\codex.cmd', '--version'])
         self.assertIn('Missing optional dependency @openai/codex-win32-x64', why)
-        with mock.patch('taskuary.spawn.run', return_value=mock.Mock(returncode=0, stdout='codex-cli 0.150.0', stderr='')):
+        with mock.patch('taskuary.spawn.output', return_value=(0, 'codex-cli 0.150.0')):
             self.assertEqual(cliinstall.broken('codex', r'C:\x\codex.cmd'), '')
 
-    def test_a_cli_with_no_probe_is_not_asked(self):
-        """devin's --version is unverified: a probe that fails on a healthy CLI would fail every install of it."""
-        with mock.patch('taskuary.spawn.run', side_effect=AssertionError('must not run')):
-            self.assertEqual(cliinstall.broken('devin', '/x/devin'), '')
+    def test_each_install_probes_the_actual_executable_with_a_deadline(self):
+        for name in cliinstall.RECIPES:
+            with mock.patch('taskuary.spawn.output', return_value=(0, 'version')) as run:
+                self.assertEqual(cliinstall.broken(name, '/x/tool'), '')
+                run.assert_called_once_with(['/x/tool', '--version'], timeout=60, end_tree=True)
+
+    def test_headless_installer_timeout_ends_its_own_tree_without_draining_a_pipe(self):
+        import subprocess
+        process = mock.Mock()
+        process.wait.side_effect = subprocess.TimeoutExpired('installer', 7)
+        with mock.patch.object(cliinstall.spawn, 'popen', return_value=process) as start, \
+                mock.patch.object(cliinstall.spawn, 'end') as end:
+            with self.assertRaises(subprocess.TimeoutExpired):
+                cliinstall._run(['installer'], timeout=7)
+        end.assert_called_once_with(process)
+        assert start.call_args.kwargs['stdout'] != subprocess.PIPE
+        process.communicate.assert_not_called()
 
     def test_an_npm_install_that_does_not_start_falls_through_to_the_release_binary(self):
         with mock.patch.object(cliinstall, '_run', return_value=(0, 'added 2 packages')), \

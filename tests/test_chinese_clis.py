@@ -54,7 +54,7 @@ def test_setup_finds_native_install_outside_stale_path(tmp_path, name, folder):
     binary.parent.mkdir(parents=True)
     binary.write_bytes(b'fixture')
     with mock.patch.object(cliinstall, 'WINDOWS', True), mock.patch.object(clis, 'which', return_value=''), \
-         mock.patch('pathlib.Path.home', return_value=tmp_path):
+         mock.patch('pathlib.Path.home', return_value=tmp_path), mock.patch.object(cliinstall, 'broken', return_value=''):
         assert clisetup.argv(name) == [str(binary)]
 
 

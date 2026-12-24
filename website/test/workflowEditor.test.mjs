@@ -6,6 +6,15 @@ import test from "node:test";
 const read = (name) => fs.readFileSync(new URL(`../src/${name}`, import.meta.url), "utf8");
 // the schedule helpers are plain functions; import them without React by slicing them out of the module
 const src = read("WorkflowEditor.jsx");
+test("write approval ignores only the step name and object key order", () => {
+  const code = read("ApproveWrite.jsx");
+  const sameStep = new Function(code.slice(code.indexOf("const stable"), code.indexOf("export function useWrites"))
+    .replace("export const", "const") + "; return sameStep;")();
+  const saved = { label: "Original", params: [{ label: "A", id: 1 }] };
+  assert.equal(sameStep(saved, { params: [{ id: 1, label: "A" }], label: "Rename" }), true);
+  assert.equal(sameStep(saved, { ...saved, params: [{ label: "B", id: 1 }] }), false);
+  assert.equal(sameStep({ params: { a: 1, b: 2 } }, { params: { "a:1,b": 2 } }), false);
+});
 const helpers = src.slice(src.indexOf("const DAYS"), src.indexOf("const Field"));
 const { scheduleOf, withSchedule } = new Function(`${helpers.replace(/export /g, "")}; return { scheduleOf, withSchedule };`)();
 

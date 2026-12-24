@@ -127,21 +127,20 @@ CMD2NAME = {v: k for k, v in BINARY.items()}       # cursor-agent -> cursor: the
 # resolves on PATH, passes find(), and throws "Missing optional dependency" the moment it runs -
 # which it first did inside the set-up pane, in front of someone we had just told it was installed
 # (TQ-0726). So these are asked for their version before anything calls them installed.
-# Only CLIs verified to answer `--version` and exit: a probe that hangs or errors on a healthy CLI
-# would turn every install of it into a failure.
-PROBE = {'codex': ['--version'], 'claude': ['--version'], 'gemini': ['--version'], 'copilot': ['--version']}
+# Use the same bounded startup test for each installer and before opening its pane.
+PROBE = {name: ['--version'] for name in BINARY}
 
 
 def broken(name: str, path: str) -> str:
     """Why the CLI at `path` does not start, or '' when it does (or has no probe to ask)."""
     if name not in PROBE: return ''
-    try: r = spawn.run([path, *PROBE[name]], capture_output=True, text=True, encoding='utf-8', errors='replace', timeout=60)
+    try: rc, output = spawn.output([path, *PROBE[name]], timeout=60, end_tree=True)
     except subprocess.TimeoutExpired: return f'{Path(path).name} did not answer {" ".join(PROBE[name])} within a minute'
     except OSError as e: return f'{Path(path).name} could not be started: {e}'
-    if r.returncode == 0: return ''
-    lines = [l.strip() for l in f"{r.stderr or ''}\n{r.stdout or ''}".splitlines() if l.strip()]
+    if rc == 0: return ''
+    lines = [l.strip() for l in output.splitlines() if l.strip()]
     # the vendor's own sentence ("Error: Missing optional dependency ... Reinstall Codex: ..."), not the stack under it
-    return next((l for l in lines if 'error:' in l.lower() and not l.startswith('at ')), lines[-1] if lines else f'exited {r.returncode}')
+    return next((l for l in lines if 'error:' in l.lower() and not l.startswith('at ')), lines[-1] if lines else f'exited {rc}')
 
 
 def local(name: str) -> str:
@@ -413,14 +412,16 @@ def find(name: str) -> str:
 def _run(cmd: list, timeout: int = 900) -> tuple:
     """(returncode, output). One place, so a test can stand in front of every installer at once."""
     try:
-        r = spawn.run(cmd, capture_output=True, text=True, encoding='utf-8', errors='replace', timeout=timeout)
+        # Windows installers sometimes leave an interactive grandchild holding stdout.
+        # Wait on the process with a file for output so timeout cannot hang draining pipes.
+        rc, output = spawn.output(cmd, timeout=timeout, end_tree=True)
     except PermissionError as e:
         # Defender can reject CreateProcess itself (WinError 5), before there is stderr.
         # Do not mistake this for an installer that needs administrator permissions.
         raise RuntimeError(f'Permission denied starting {Path(cmd[0]).name}; the installer did not start. '
                            'Check Windows Security > Protection history or your organization\'s app restrictions '
                            'for the reason.' if WINDOWS else f'Permission denied starting {cmd[0]}; the installer did not start.') from e
-    return int(r.returncode or 0), ((r.stdout or '') + (r.stderr or '')).strip()
+    return rc, output.strip()
 
 
 def _triple() -> str:

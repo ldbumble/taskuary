@@ -266,7 +266,7 @@ class TheServer(unittest.TestCase):
         (d / 'note.txt').write_text('The uplift is capped at 4%.')
         aid = self.s.add_attachment({'MessageId': self.mid, 'ExternalId': 'r1:n', 'Name': 'note.txt', 'ContentType': 'text/plain', 'Size': 27,
                                      'Path': str(d / 'note.txt')})
-        for spelt in (f'attachment {aid}', f'#{aid}', str(aid)):
+        for spelt in (f'attachment {aid}', f'#{aid}', str(aid), 'attachment #' + '0' * 5000 + str(aid)):
             text, err = tool(self.tid, 'read_attachment', id=spelt)
             self.assertFalse(err, text); self.assertIn('capped at 4%', text)
         text, err = tool(self.tid, 'read_attachment', id='the pdf')
@@ -1096,6 +1096,9 @@ class NewTaskTool(unittest.TestCase):
             said, err = tool(self.tid, 'read_attachment', id=v)
             self.assertTrue(err); self.assertIn('too big to be one', said); self.assertTrue(said.split('\n')[-1].startswith(agenttools.NEXT_STEP), said)
         self.assertEqual(agenttools.fit('read_attachment', {'id': ' -0000000000000000000001 '})['id'], -1)
+        zeros = '0' * 5000
+        for value, expected in ((zeros + '7', 7), (' -' + zeros + '7 ', -7), (zeros, 0), ('attachment #' + zeros + '7', 7)):
+            self.assertEqual(agenttools.fit('read_attachment', {'id': value})['id'], expected)
 
     # WHAT SHARE CAN NAME (the same round): share said "a dashboard or report you made". What a task's agent can make is a routine - save_routine,
     # kept on the owner's Approve as a report source with a number - and that one it can share, found by the number search_tasks gives

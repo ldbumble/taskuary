@@ -710,6 +710,21 @@ def wait_for_exit(server, poll: float = 1.0):
     except KeyboardInterrupt: pass
 
 
+def bring_forward(window, minimized):
+    """Show a tray-hidden window, restoring only if it was minimized before show()."""
+    try: window.show()
+    except Exception as e: logger.debug(f'front: could not show the window - {e}')
+    if minimized:
+        try: window.restore()
+        except Exception as e: logger.debug(f'front: could not restore the window - {e}')
+    try:
+        window.on_top = True
+    except Exception as e: logger.debug(f'front: could not raise the window - {e}')
+    finally:
+        try: window.on_top = False
+        except Exception as e: logger.debug(f'front: could not release the window - {e}')
+
+
 def main():
     splash('Starting Taskuary...')
     from taskuary import __version__, config
@@ -788,11 +803,7 @@ def main():
     def front():
         """Taskuary started again (POST /api/window): this window to the front as it was - maximized stays maximized, a minimized
         or tray-hidden one comes back."""
-        try:
-            window.show()
-            if shell['min']: window.restore()
-            window.on_top = True; window.on_top = False
-        except Exception as e: logger.debug(f'front: the window did not come forward - {e}')
+        if not shell['quit'] and not shell['gone']: bring_forward(window, shell['min'])
     _ws.SHOW[0] = front
     def quit_():
         shell['quit'] = True; show()      # in view: a Quit with work running asks in the window first

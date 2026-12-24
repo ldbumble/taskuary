@@ -1,19 +1,11 @@
-// Setting a coding CLI up, shared by the setup wizard and the AI CLI agents page.
-//
-// The Install button ended on a CLI that had never been run, and the app's own answer to that was
-// a sentence telling the owner to open a terminal. Taskuary has had an interactive pty all along:
-// this opens the CLI in it, as an ordinary setup task, so the pane is on the Board and Done closes
-// it the way it closes any other setup session.
-//
-// What opens is the CLI, plain. It has an onboarding of its own - recommended settings, then the
-// sign-in - and it asks better than we could ask on its behalf. Nothing is typed for the owner,
-// and nothing here reads what they type back.
+// First run, the walkthrough and the Agents page share the same interactive login.
+// Installer terminals use CliPane directly and manage their own completion.
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { Button } from "@mui/material";
+import { Box, Button, Typography } from "@mui/material";
 import TerminalIcon from "@mui/icons-material/Terminal";
 import api from "./api";
 import { SessionPane, ThemeHint } from "./TerminalView.jsx";
-import { canSetup, setupTitle } from "./cliSetup.js";
+import { canSetup, setupTitle, watchLogin } from "./cliSetup.js";
 
 export { canSetup, setupTitle };
 
@@ -22,7 +14,7 @@ export const useCliSetup = () => {
   const [pane, setPane] = useState(null);              // { sid, taskId, name }
   const [note, setNote] = useState(null);              // { bad, text }
   const alive = useRef(true);
-  useEffect(() => () => { alive.current = false; }, []);
+  useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
 
   const openSetup = useCallback(async (cli) => {
     const name = typeof cli === "string" ? cli : cli?.setup || "", login = !!cli?.login;    // login: its sign-in alone (clisetup.LOGIN)
@@ -32,10 +24,7 @@ export const useCliSetup = () => {
     try {
       const { data } = await api.post("/api/cli/setup", { name, login });
       put(setPane, { sid: data.sid, taskId: data.taskId, name });
-      // a second press reattaches: say so, or the owner waits for a pane that is already theirs
-      put(setNote, { text: data.existing ? "that set-up is already open — it is the pane below"
-                                         : "answer it in the pane below — it will ask for its settings, then the sign-in"
-                                           + (data.connector ? ". Its agent connector is installing beside it, for a faster agent start" : "") });
+      if (!login) put(setNote, { text: "Follow the setup instructions in the terminal below." });
       put(setOpening, ""); return data;
     } catch (e) {
       put(setNote, { bad: true, text: e?.response?.data?.detail || e?.message || "that did not work" });
@@ -49,7 +38,7 @@ export const useCliSetup = () => {
 export const SetupButton = ({ cli, opening, onOpen, sx = {} }) => {
   if (!canSetup(cli)) return null;
   return (
-    <Button size="small" variant="outlined" disabled={!!opening} onClick={() => onOpen(cli)}
+    <Button size="small" variant="outlined" disabled={!!opening} onClick={() => onOpen({ ...cli, login: true })}
       startIcon={<TerminalIcon sx={{ fontSize: 14 }} />} title={setupTitle(cli)}
       sx={{ fontSize: 11.5, whiteSpace: "nowrap", ...sx }}>
       {opening === cli.setup ? "opening…" : "Set it up"}
@@ -57,7 +46,7 @@ export const SetupButton = ({ cli, opening, onOpen, sx = {} }) => {
   );
 };
 
-// The pane itself, wherever the caller puts it. One session id - the Board is showing the same one.
+// The terminal stays available for vendor prompts and one-time codes.
 //
 // The theme note rides WITH the pane: the CLI's own onboarding asks for its theme in here, and the
 // two knobs that restyle the pane itself are deliberately faint. Explaining them anywhere else is
@@ -71,3 +60,86 @@ export const CliPane = ({ pane, height = "46vh", hint = true, onExit }) => (pane
   {hint && <ThemeHint cli={pane.name} />}
 </>) : null);
 
+
+
+// Keep the CLI's own terminal for code entry and device authorization. No provider URL,
+// code or terminal text is needed by the progress check.
+export function CliLogin({ pane, onVerify, onVerified, onCancel, height = "46vh" }) {
+  const [state, setState] = useState({});
+  const [closed, setClosed] = useState(false);
+  const [generation, reconnect] = useState(0);
+  const [message, setMessage] = useState("");
+  const [canceling, setCanceling] = useState(false);
+  const [checking, setChecking] = useState(false);
+  const watcher = useRef(null), verify = useRef(null);
+  const live = useRef(true), checkingRef = useRef(false);
+  useEffect(() => { live.current = true; return () => { live.current = false; }; }, []);
+  const path = `/api/cli/setup/${pane.sid}`;
+  // First run already checks the selected AI. The other entry points only verify the
+  // installed CLI and never adopt it as the default or save a connection implicitly.
+  verify.current = async () => {
+    if (checkingRef.current || !live.current) return;
+    if (onVerify) return onVerify();
+    checkingRef.current = true;
+    setChecking(true);
+    setMessage("");
+    try {
+      const { data } = await api.post(`${path}/verify`, {}, { timeout: 75000 });
+      if (!live.current) return;
+      if (data.ok) onVerified();
+      else setMessage("The CLI didn't answer the test. Finish signing in or choosing a model, then check again. If the terminal stopped, cancel and start again.");
+    } catch {
+      if (live.current) setMessage("Taskuary couldn't check the CLI. Try again or cancel and start a new sign-in.");
+    } finally {
+      checkingRef.current = false;
+      if (live.current) setChecking(false);
+    }
+  };
+  useEffect(() => {
+    if (canceling) return;
+    const w = watchLogin(async () => (await api.get(`${path}/progress`, { timeout: 5000 })).data,
+      setState, () => verify.current());
+    watcher.current = w;
+    window.addEventListener("focus", w.poll);
+    document.addEventListener("visibilitychange", w.poll);
+    return () => {
+      w.stop();
+      window.removeEventListener("focus", w.poll);
+      document.removeEventListener("visibilitychange", w.poll);
+    };
+  }, [path, canceling]);
+  const cancel = async () => {
+    watcher.current?.stop();
+    setCanceling(true);
+    try { await api.delete(`/api/terminals/${pane.sid}`, { timeout: 15000 }); }
+    catch (e) {
+      if (e?.response?.status !== 404) {
+        setMessage("Could not close this sign-in. Try again.");
+        setCanceling(false);
+        return;
+      }
+    }
+    onCancel();
+  };
+  const reopen = async () => {
+    setMessage("");
+    try { await api.post(`${path}/reopen`, {}, { timeout: 5000 }); }
+    catch { setMessage("Could not reopen the browser. Use the link in the terminal or cancel and start again."); }
+  };
+  return <Box sx={{ width: "100%" }}>
+    <Typography role="status" sx={{ fontSize: 13 }}>
+      {canceling ? "Closing sign-in..." : checking ? "Checking that the CLI answers..." : message || (state.lost ? "Reconnecting to Taskuary. You can still check your sign-in."
+        : state.failed ? "The browser didn't open. Try again or use the link in the terminal."
+        : closed ? "The terminal disconnected. Taskuary is still checking your sign-in."
+        : "Follow the terminal instructions. If the browser says you're done and this screen stays open, choose Check sign-in.")}
+    </Typography>
+    <Box sx={{ display: "flex", gap: 1, flexWrap: "wrap", my: 1 }}>
+      <Button size="small" variant="outlined" disabled={canceling || checking} onClick={() => { watcher.current?.stop(); verify.current(); }}>Check sign-in</Button>
+      {state.link && <Button size="small" disabled={canceling} onClick={reopen}>Reopen browser</Button>}
+      {closed && <Button size="small" disabled={canceling} onClick={() => { setClosed(false); reconnect(n => n + 1); }}>Reconnect terminal</Button>}
+      <Button size="small" disabled={canceling || checking} onClick={cancel}>Cancel sign-in</Button>
+    </Box>
+    <CliPane key={generation} pane={pane} height={height} hint={false}
+      onExit={() => { setClosed(true); watcher.current?.poll(); }} />
+  </Box>;
+}

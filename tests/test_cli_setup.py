@@ -4,6 +4,8 @@ what the session is allowed to keep.
 Nothing here starts a real CLI. `Term` is faked in every test that reaches one - a suite that
 spawns claude is a suite that runs an onboarding on whoever's machine it runs on.
 """
+import threading
+import pytest
 import unittest
 from unittest import mock
 
@@ -202,6 +204,36 @@ class SigninFlowTests(unittest.TestCase):
             time.sleep(0.2)
         self.fail(f'never got there: {st}')
 
+    def test_login_exit_brings_back_the_desktop_without_any_websocket(self):
+        from taskuary import workerstate
+        shown = threading.Event()
+        with mock.patch.object(workerstate, 'SHOW', [shown.set]), mock.patch('webbrowser.open', return_value=True):
+            sid = self.start()
+            self.state(sid, lambda s: s['asks'] and s['url'])
+            self.assertFalse(shown.is_set())
+            self.assertEqual(c.post(f'/api/cli/setup/{sid}/code', json={'code':'test-only'}).status_code, 200)
+            self.assertTrue(shown.wait(12))
+            # ...the window comes forward as the sign-in is done, a moment before its program has gone
+            from tests.waiting import until
+            self.assertTrue(until(lambda: not c.get(f'/api/cli/setup/{sid}/progress').json()['alive']))
+
+    def test_failed_browser_launch_can_be_retried_without_a_second_login(self):
+        from taskuary import workerstate
+        from tests.waiting import until
+        shown = mock.Mock()
+        with mock.patch.object(workerstate, 'SHOW', [shown]), mock.patch('webbrowser.open', side_effect=[False, True]) as launch:
+            sid = self.start('--device')
+            path = f'/api/cli/setup/{sid}'
+            def progress(): return c.get(path + '/progress').json()
+            assert until(lambda: progress()['failed'])
+            assert progress() == dict(alive=True, ready=False, link=True, failed=True)
+            assert c.post(path + '/reopen').status_code == 200
+            assert until(lambda: launch.call_count == 2 and not progress()['failed'])
+            assert c.delete(f'/api/terminals/{sid}').status_code == 200
+            assert c.get(path + '/progress').status_code == 404
+            shown.assert_not_called()
+            assert guard.denied('POST', path + '/reopen')
+
     def test_the_link_is_read_whole_opened_once_and_the_code_goes_into_the_prompt(self):
         import fake_login_cli as fake
         with mock.patch('webbrowser.open') as opened:
@@ -249,3 +281,174 @@ def test_its_box_is_offered_whenever_it_asks_for_a_code_and_a_links_characters_a
     t = SimpleNamespace(sid='s1', cols=200, rows=12, alive=True, tail_chars=lambda n: out, pty=SimpleNamespace(alive=lambda: True))
     st = clisetup.Signin(t).state()
     assert (st['code'], st['asks']) == ('', True)
+
+
+def test_early_output_before_tap_and_duplicate_presses(monkeypatch):
+    from taskuary import terminal, acpadapter
+    from tests.waiting import until
+    from concurrent.futures import ThreadPoolExecutor
+    class Fast(FakeTerm):
+        writes = 1
+        def tail_chars(self, n): return 'https://vendor.example/oauth/login?state=fixture\r\n'
+    launch = mock.Mock(return_value=True)
+    monkeypatch.setattr(clisetup, 'command', lambda *a: ['fake'])
+    monkeypatch.setattr(clisetup, 'agent_env', lambda: {})
+    monkeypatch.setattr(acpadapter, 'start', lambda name: False)
+    monkeypatch.setattr(terminal, 'Term', Fast)
+    monkeypatch.setattr(terminal, 'SESSIONS', {})
+    monkeypatch.setattr(clisetup.webbrowser, 'open', launch)
+    with ThreadPoolExecutor(4) as pool:
+        results = list(pool.map(lambda _: clisetup.start(mock.Mock(), 'codex', login=True), range(4)))
+    assert sum(not r['existing'] for r in results) == 1
+    assert until(lambda: launch.called)
+    launch.assert_called_once_with('https://vendor.example/oauth/login?state=fixture')
+    terminal.SESSIONS.clear()
+
+
+def test_status_probe_only_accepts_a_positive_cli_answer_for_the_current_session(monkeypatch):
+    from taskuary import terminal
+    t = FakeTerm([], '', 'test')
+    t.setup = 'claude'
+    signin = clisetup.Signin(t)
+    monkeypatch.setattr(terminal, 'SESSIONS', {t.sid: t})
+    for answer in (False, None, True):
+        monkeypatch.setattr(clisetup, 'signed_in', lambda name: answer)
+        signin._probe()
+        assert signin.progress()['ready'] is (answer is True)
+    terminal.SESSIONS.clear()
+    signin.ready = False
+    signin._probe()
+    assert not signin.ready
+
+
+def test_wrapped_sign_in_url_matrix():
+    import fake_login_cli as fake
+    for width in (10, 15, 20, 24, 32, 48, 72, 80, 100, 120, 160, 400):
+        for newline in ('\r\n', '\n'):
+            for link in (fake.URL, fake.URL + '&extra=' + 'x' * 420):
+                parts = [link[i:i+width] for i in range(0, len(link), width)]
+                assert clisetup.links(newline.join([*parts, '', 'Paste code >'])) == [link]
+
+
+def test_loopback_browser_callback_without_a_terminal_socket(monkeypatch, allow_test_port):
+    from http.client import HTTPConnection
+    from pathlib import Path
+    import sys
+    from taskuary import acpadapter, terminal, workerstate
+    from tests.waiting import until
+    shown = threading.Event()
+    monkeypatch.setattr(workerstate, 'SHOW', [shown.set])
+    monkeypatch.setattr(clisetup, 'command', lambda *_: [sys.executable, str(Path(__file__).with_name('fake_login_cli.py')), '--callback'])
+    monkeypatch.setattr(clisetup, 'agent_env', lambda: {})
+    monkeypatch.setattr(clisetup, 'signed_in', lambda name: False)
+    monkeypatch.setattr(acpadapter, 'start', lambda name: False)
+    opened = mock.Mock(return_value=True)
+    monkeypatch.setattr(clisetup.webbrowser, 'open', opened)
+    sid = c.post('/api/cli/setup', json={'name':'codex', 'login':True}).json()['sid']
+    try:
+        assert until(lambda: opened.called)
+        url = opened.call_args.args[0]
+        assert url.startswith('https://vendor.example/oauth/authorize?port=')
+        conn = HTTPConnection('127.0.0.1', allow_test_port(int(url.split('=')[-1])), timeout=5)
+        try:
+            conn.request('GET', '/callback')
+            assert conn.getresponse().status == 204
+        finally:
+            conn.close()
+        assert shown.wait(10)
+        assert c.get(f'/api/cli/setup/{sid}/progress').json()['alive'] is False
+        opened.assert_called_once()
+    finally:
+        terminal.close(sid)
+
+
+def test_busy_prompt_does_not_postpone_browser_launch_forever(monkeypatch):
+    from taskuary import terminal
+    t = FakeTerm([], '', 'test')
+    t.setup = 'gemini'
+    t.tail_chars = lambda n: 'https://vendor.example/oauth/login?state=fixture\r\nWaiting...'
+    signin = clisetup.Signin(t)
+    monkeypatch.setattr(terminal, 'SESSIONS', {t.sid: t})
+    opened = threading.Event()
+    def launched(url):
+        if url == 'https://vendor.example/oauth/login?state=fixture': opened.set()
+    monkeypatch.setattr(signin, '_launch', launched)
+    try:
+        for _ in range(40):
+            signin.saw('spinner')
+            if opened.wait(.1): break
+        assert opened.is_set()
+    finally:
+        terminal.SESSIONS.clear()
+
+
+@pytest.mark.parametrize('name', sorted(clisetup.SETUP))
+def test_every_cli_login_with_a_persistent_windows_terminal(name, monkeypatch, tmp_path):
+    from pathlib import Path
+    import sys
+    from taskuary import agents, acpadapter, terminal, workerstate, cliinstall
+    from tests.waiting import until
+    fake = str(Path(__file__).with_name('fake_login_cli.py'))
+    shown = threading.Event()
+    opened = mock.Mock(return_value=True)
+    check = mock.Mock(return_value=('OK', None, None))
+    monkeypatch.setattr(workerstate, 'SHOW', [shown.set])
+    monkeypatch.setattr(clisetup.webbrowser, 'open', opened)
+    monkeypatch.setattr(clisetup, 'agent_env', lambda: {})
+    monkeypatch.setattr(agents, '_ahead_cwd', lambda: str(tmp_path))
+    monkeypatch.setattr(agents, 'run_cli', check)
+    monkeypatch.setattr(clisetup, 'signed_in', lambda _: None)
+    monkeypatch.setattr(cliinstall, 'find', lambda _: sys.executable)
+    monkeypatch.setattr(cliinstall, 'broken', lambda *_: '')
+    monkeypatch.setattr(acpadapter, 'start', lambda _: False)
+    # Exercise the real recipe selection, then substitute only the vendor executable.
+    real = clisetup.command
+    def command(requested, login):
+        assert requested == name and login
+        assert real(requested, login) == [sys.executable, *clisetup.LOGIN.get(name, [])]
+        return [sys.executable, fake, '--stay']
+    monkeypatch.setattr(clisetup, 'command', command)
+    response = c.post('/api/cli/setup', json={'name':name, 'login':True})
+    assert response.status_code == 200
+    sid = response.json()['sid']
+    path = f'/api/cli/setup/{sid}'
+    try:
+        assert until(lambda: opened.called)
+        assert not shown.is_set()
+        assert not c.get(path + '/progress').json()['ready']
+        assert c.post(path + '/code', json={'code':'synthetic'}).status_code == 200
+        assert shown.wait(10)
+        progress = c.get(path + '/progress').json()
+        assert progress['alive'] and progress['ready']
+        check.assert_not_called()
+        for _ in range(2):
+            assert c.post(path + '/verify').json() == {'ok':True}
+        check.assert_called_once()
+        profile, prompt, _ = check.call_args.args
+        assert prompt == 'Reply with exactly: ok'
+        assert not set(profile['args']).intersection({'--force','--auto','--allow-all-tools','--yolo','dangerous','--dangerously-skip-permissions'})
+        assert not Path(profile['cwd']).exists()
+        assert guard.denied('POST', path + '/verify')
+    finally:
+        terminal.close(sid)
+
+
+def test_cli_verification_never_trusts_a_success_line_or_echoes_failure_details(monkeypatch, tmp_path):
+    from taskuary import agents, terminal
+    t = FakeTerm(['gemini'], '', 'test')
+    t.setup = 'gemini'
+    t.tail_chars = lambda n: 'Authentication successful'
+    t.signin = clisetup.Signin(t)
+    monkeypatch.setattr(terminal, 'SESSIONS', {t.sid:t})
+    monkeypatch.setattr(agents, '_ahead_cwd', lambda: str(tmp_path))
+    run = mock.Mock(side_effect=[('Login successful', None, None), RuntimeError('private-token'), ('ok', None, None)])
+    monkeypatch.setattr(agents, 'run_cli', run)
+    t.signin.read()
+    assert t.signin.ready
+    for expected in (False, False, True):
+        assert c.post(f'/api/cli/setup/{t.sid}/verify').json() == {'ok':expected}
+
+
+def test_a_cli_that_answers_in_its_own_way_is_signed_in_and_one_that_only_asks_for_a_sign_in_is_not():
+    for said, works in (('ok', True), ('OK!', True), ('Ok.\n\nTokens used: 12', True), ('Please sign in', False), ('> Reply with exactly: ok\nPlease sign in', False), ('Invalid token', False), ('', False), (None, False)):
+        with mock.patch('taskuary.agents.run_cli', return_value=(said, None, None)): assert clisetup.answers({}) is works, said

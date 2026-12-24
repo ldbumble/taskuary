@@ -4177,17 +4177,18 @@ def forward_item(store, item: dict, who: str, text: str, actor: str = 'owner') -
 
 
 CLOSED_TASK = 'the owner closed the task'      # the note on a draft the task's close put down: the close's own doing, never a verdict on the draft (episodes.py)
-def close_task(store, tid: int, actor: str = 'owner', save: bool = True, status: str = 'done', note: str = '', press: bool = None) -> bool:
+def close_task(store, tid: int, actor: str = 'owner', save: bool = True, status: str = 'done', note: str = '', press: bool = None, read: bool = True) -> bool:
     """THE ONE CLOSE, from every door: the pending draft on it is dismissed first (a closed task must not
     leave a reply waiting for a yes), its live agent stopped, then the task itself - `status` done, or dropped for a put-down
     (Let it go, a batch folded away); `note` is the door's own line on the task. False when already closed with no draft.
+    `read`: off for a close nobody has looked behind - a routine's run with something to read (workflows.close_run) stays unread till his Next.
     `save`: kept for its callers - nothing is written up at a close any more."""
     # Every caller must persist the close and its owed stop together, including outside a press.
     with store.one_write():
-        return _close_task(store, tid, actor, status, note, press)
+        return _close_task(store, tid, actor, status, note, press, read)
 
 
-def _close_task(store, tid, actor, status, note, press):
+def _close_task(store, tid, actor, status, note, press, read):
     # THE ROW IS CLOSED FIRST, THE AGENT'S STOP BEHIND IT (the owner, 2026-12-10: "hitting done should be instant as well, basically like
     # hitting next.."): every write of the close is made here, and what takes seconds - a write-up still running, the agent's process let go
     # of (2-7 s), a kept server ended - runs on a thread of its own (_stop_behind). Done inside the press, under the walk's one lock, a 3 s
@@ -4233,7 +4234,8 @@ def _close_task(store, tid, actor, status, note, press):
     # timeline"). Closing is the decision, wherever it was made; only the CHAT's close used to post the
     # read receipt, so a close on the Tasks page left the mail behind it sitting in the pipe as an fyi.
     # A reply that arrives afterwards is a new unit and comes back unread, and All keeps the whole thread.
-    try: funnel.settle(store, f'task:{tid}', 'done', actor, note='the task was closed')
+    try:
+        if read: funnel.settle(store, f'task:{tid}', 'done', actor, note='the task was closed')
     except Exception as e: logger.debug(f'the closed task did not settle its item: {e}')
     funnel.invalidate()
     return True

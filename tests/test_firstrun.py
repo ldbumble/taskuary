@@ -104,6 +104,12 @@ class ChooseAiTests(unittest.TestCase):
             firstrun.choose_cli(self.s, self.cfg, 'codex')
         self.assertEqual(self.s.get_task(tid)['Status'], 'done')
 
+    def test_normal_exit_with_a_sign_in_prompt_does_not_select_a_brain(self):
+        with detect(), mock.patch.object(agents, 'run_cli', return_value=('Please sign in', None, None)):
+            out = firstrun.choose_cli(self.s, self.cfg, 'codex')
+        self.assertFalse(out['ok'])
+        self.assertEqual(out['fix'], 'signin')
+
     def test_a_working_cli_is_connected_and_becomes_the_brain_in_one_click(self):
         with detect(), mock.patch.object(agents, 'run_cli', return_value=('ok', None, None)) as ran:
             out = firstrun.choose_cli(self.s, self.cfg, 'codex')

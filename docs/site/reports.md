@@ -258,6 +258,9 @@ portal - rather than a check that reads. **Every run of a routine is a task**, w
 it: its schedule, **Run now**, the assistant, or you from your phone. The run never becomes a row
 under Reports and never goes through triage; its agent works it like any other task.
 
+- A run that did its job closes its own task. With something for you to read - a table, a file, a finding - it stays under
+  Tasks until you press Next; with nothing new it leaves your list. One that waits on you, was only partly done, or that you
+  wrote on stays open. The next run opens the same task again.
 - A routine runs on the assistant, or on the coding agent when it has a folder to work in.
 - A routine with a **folder** (`cwd`) runs in that folder. If the folder is gone, the task says so
   and nothing starts.

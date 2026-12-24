@@ -611,7 +611,7 @@ function Field({ f, onView, stub = false, title = false, plain = false }) {
   if (f.type === "picks") return <Box data-tq-picks={f.key} sx={{ mb: 1 }}>
     {f.key === "version" && <Box sx={{ display: "flex", alignItems: "baseline", flexWrap: "wrap", columnGap: 1, mb: 0.75, fontSize: 12.5 }}>
       <strong>{f.label}</strong>
-      <Box component="span" sx={{ color: DIM }}>{f.hint}</Box>
+      <Box component="span" sx={{ color: DIM, visibility: f.over ? "hidden" : undefined }}>{f.hint}</Box>
     </Box>}
     <Picks label={f.label} choices={f.choices} value={f.value} onPick={f.onChange}
       disabled={!f.editable} attr="data-tq-pick-choice" />

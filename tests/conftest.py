@@ -713,9 +713,11 @@ def no_stop_left_over():
 
 @pytest.fixture(autouse=True)
 def not_closing():
-    "Quit and an update's exit make the app final - nothing new starts (spawn.CLOSING): one test's quit is never the next test's app."
-    from taskuary import spawn
-    spawn.CLOSING.clear(); yield; spawn.CLOSING.clear()
+    """Quit and an update's exit make the app final - nothing new starts (spawn.CLOSING): one test's quit is never the next test's app.
+    ...nor one test's app closing (terminal.CLOSING, set by shutdown_sessions and cleared only by the next start): left set, a two-agent
+    task's exchange stopped after its first answer, two tests later in the same Windows part (nightly, 2026-12-19 to 2026-12-23)."""
+    from taskuary import spawn, terminal
+    spawn.CLOSING.clear(); terminal.CLOSING.clear(); yield; spawn.CLOSING.clear(); terminal.CLOSING.clear()
 
 
 @pytest.fixture(autouse=True)

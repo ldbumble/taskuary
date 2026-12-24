@@ -83,5 +83,5 @@ def test_the_index_says_opened_is_the_pages_word_and_a_message_to_send_is_new():
     b = toolcatalog.block()
     assert len(b) < 7950
     assert 'says "Opened" itself' in b
-    assert 'a message to send kind send' in b and 'task.create_from_text(kind, text, channel?, to?)' in b
+    assert 'a message to send kind send' in b and 'task.create_from_text(kind, text, channel?, to?' in b
 

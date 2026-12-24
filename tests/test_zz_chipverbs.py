@@ -123,13 +123,13 @@ class SenderRoadsTests(unittest.TestCase):
 
     def test_not_ours_asks_how_far_and_both_sender_roads_are_its_answers(self):
         """One button since 2026-09-25: Not ours, and its card asks just this once / from now on / a rule. An FYI's row draws Send to agent since
-        2026-11-25 (and his own Reply where a person wrote it, 2026-11-27) - Not ours is what his words over it reach (concierge.WORDS_DO), and
-        its card still asks how far."""
+        2026-11-25 (and his own Reply where a person wrote it, 2026-11-27), and Make it a task again on every FYI since 2026-12-23 - Not ours
+        is what his words over it reach (concierge.WORDS_DO), and its card still asks how far."""
         s, item = self._fyi()
         with mock.patch.object(terminal, 'live_sessions', return_value=[]):
             chips = concierge.surface(s, item['key'], llm=None)['chips']
         verbs = [c['verb'] for c in chips]
-        self.assertEqual(verbs, ['reply', 'regular_agent', 'next'])          # ...triage named no machine behind it here
+        self.assertEqual(verbs, ['reply', 'mine', 'regular_agent', 'next'])          # ...triage named no machine behind it here
         p = concierge.propose_direct(s, 'not_ours', item['key'], table=True)
         self.assertEqual([a['verb'] for a in p['alts']], ['not_ours', 'not_ours_sender', 'block_sender'])
         self.assertIn('never comes in', p['alts'][2]['label'])

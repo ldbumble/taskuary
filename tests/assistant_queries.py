@@ -130,7 +130,7 @@ CASES = [
     # ...and the row's own id, which the canvas lists it by: forward was no tool, and the turn dropped it with nothing said
     Q('item', 'hand it to gail@vendor.example', 'todo', c('forward', who='gail@vendor.example'), 'hand:gail@vendor.example', freq=2),
     Q('item', 'ask Marcus which account it is', 'todo', c('task.clarify', text='Which account is short?'), 'light:reply', freq=3),
-    Q('item', 'put it on my list', 'fyi', c('mine'), 'proposal:task.create_from_message', freq=3, note='an FYI draws one move, Send to agent (2026-11-25): his words still ask for it, as its card for his press'),
+    Q('item', 'put it on my list', 'fyi', c('mine'), 'light:mine', freq=3, note='every FYI draws Make it a task again (2026-12-23): his words light it'),
     Q('item', 'next', 'todo', c('next'), 'next', freq=5),
     Q('item', 'skip this one', 'todo', c('next'), 'next', freq=4),
     # ...and with nothing on the table the walk words bring the first row up as its card - never a task read out in words, and a later
@@ -452,7 +452,7 @@ POWERS = [
     Q('row', 'can we do thursday instead', 'invite', c('propose_time', text='thursday'), 'light:propose_time', freq=3),
     Q('row', 'triage this again', 'fyi', [c('message.retriage'), 'Triage already sorted this one as an FYI - Should be a task makes it one.'], 'words', freq=1,
       note="Sort it again is for a message triage could not sort; an FYI's row has none"),
-    Q('row', 'make this a task', 'fyi', c('task.create_from_message', kind='task'), 'proposal:task.create_from_message', freq=3, note='an FYI draws one move, Send to agent (2026-11-25): his words still ask for it, as its card for his press'),
+    Q('row', 'make this a task', 'fyi', c('task.create_from_message', kind='task'), 'light:mine', freq=3, note='every FYI draws Make it a task again (2026-12-23): his words light it'),
     Q('row', 'put it in northwind/importers', 'coding', c('task.set_repo', repo='northwind/importers'), 'light', freq=1),
     Q('row', 'email what it found to gail@northwind.example', 'agent', c('task.share', who='gail@northwind.example'), 'light:share_result', freq=2,
       note="Email a summary is one of Share's ways now - Share comes up lit"),

@@ -1996,16 +1996,11 @@ def _run_kind(op: dict, background: BackgroundTasks):
         return {'title': title, 'deleted': out.get('deleted') or True}
     if kind == 'setting.set':
         from . import settings_schema
-        key, meta = str(p.get('setting') or '').strip(), settings_schema.knobs().get(str(p.get('setting') or '').strip())
+        key = str(p.get('setting') or '').strip()
+        meta = settings_schema.knobs().get(key)
         if not meta: raise HTTPException(422, f'{key or "that"} is not a setting the schema knows')
-        raw, t = p.get('value'), meta.get('type')
-        v = str(raw if raw is not None else '').strip()
-        if t == 'switch': v = '1' if v.lower() in ('1', 'true', 'on', 'yes') else '0' if v.lower() in ('0', 'false', 'off', 'no') else None
-        elif t == 'number':
-            if settings_schema.refuse(key, v): v = None         # '--5', 'nan', 'inf', -5 get the same sentence as 'often'
-            elif v: n = float(v); v = str(int(n)) if n.is_integer() else str(n)   # 0.6 stays 0.6; blank is the default
-        elif t == 'select': v = v if v in [str(o) for o in (meta.get('options') or [])] else None
-        if v is None: raise HTTPException(422, f"{meta['label']} takes {'on or off' if t == 'switch' else 'a number, 0 or more' if t == 'number' else 'one of ' + ', '.join(str(o) for o in meta.get('options') or [])} - not {raw!r}")
+        raw = p.get('value')
+        v = _normalize_setting(key, str(raw if raw is not None else '').strip())
         prev = store.get_setting(key)
         store.set_setting(key, v, ACTOR)
         store.audit('setting', 0, 'set', 'assistant', detail={'key': key, 'from': prev, 'to': v})
@@ -13484,6 +13479,21 @@ def audit_assistant(limit: int = 60):
     return {'data': out}
 
 
+def _settings_notes(key: str | None = None) -> dict:
+    from . import remote_assistant, suggest
+    notes = {}
+    for name, read in ((suggest.BY, suggest.knob_notes), (remote_assistant.WALK_KEY, remote_assistant.walk_options)):
+        if key is None or key == name: notes.update(read(store))
+    return notes
+
+
+def _normalize_setting(key: str, value: str) -> str:
+    from . import settings_schema
+    options = _settings_notes(key).get(key, {}).get('Options')
+    try: return settings_schema.normalize(key, value, options)
+    except ValueError as e: raise HTTPException(422, str(e)) from e
+
+
 @app.get('/api/settings')
 def settings():
     """Every knob, with the value it SHIPS with beside the value it has.
@@ -13503,25 +13513,24 @@ def settings():
     shipped = lambda k: '\n'.join(default_folders()) if k == FOLDERS_KEY else DEFAULT_SETTINGS.get(k)
     # ...and what holds for a knob on this install now (suggest.knob_notes: the decision-model cards Suggestions by offers, or none)
     from . import suggest
-    from . import remote_assistant
-    notes = suggest.knob_notes(store) | remote_assistant.walk_options(store)
+    notes = _settings_notes()
     if notes[suggest.BY]['Options'] == [suggest.OFF]:
         rows = [r for r in rows if r['Name'] != suggest.BY]
     return {'data': [{**r, 'Default': shipped(r['Name']), **notes.get(r['Name'], {})} for r in rows]}
 
 @app.patch('/api/settings')
 def set_setting(body: SettingBody):
-    from . import aidefaults, settings_schema, suggest
-    if why := settings_schema.refuse(body.name, body.value): raise HTTPException(422, why)
+    from . import aidefaults, suggest
+    value = _normalize_setting(body.name, body.value)
     prev = store.get_setting(body.name)
     # the owner's name and address go through the one door that also turns them into {{owner}} tokens in the docs - set here
     # plainly, triage and every agent went on reading the template's John Smith beside the new name (the email walk, 2026-10-29)
-    if body.name == 'owner_name' and str(body.value or '').strip(): store_mod.set_owner(store, str(body.value).strip(), None, ACTOR)
-    elif body.name == 'owner_email': store_mod.set_owner(store, (store.get_setting('owner_name') or '').strip(), str(body.value or ''), ACTOR)
-    elif body.name in aidefaults.MODEL_OF: aidefaults.keep_model(store, body.name, body.value, ACTOR)   # a model, with the brain it is for
-    else: store.set_setting(body.name, body.value, ACTOR)
+    if body.name == 'owner_name' and str(value or '').strip(): store_mod.set_owner(store, str(value).strip(), None, ACTOR)
+    elif body.name == 'owner_email': store_mod.set_owner(store, (store.get_setting('owner_name') or '').strip(), str(value or ''), ACTOR)
+    elif body.name in aidefaults.MODEL_OF: aidefaults.keep_model(store, body.name, value, ACTOR)   # a model, with the brain it is for
+    else: store.set_setting(body.name, value, ACTOR)
     if body.name == suggest.BY: suggest.forget()
-    store.audit('setting', 0, 'set', ACTOR, detail={'key': body.name, 'from': prev, 'to': body.value})   # as the chat's setting.set does
+    store.audit('setting', 0, 'set', ACTOR, detail={'key': body.name, 'from': prev, 'to': value})   # as the chat's setting.set does
     if body.name == hub_agents.DEV_MODE: live_bus.emit(live_bus.FEED)
     # the share-only listener follows its switch and its port at once (sharing.sync_listener)
     if body.name in ('share_links_lan', 'share_port'):

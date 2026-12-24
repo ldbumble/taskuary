@@ -618,6 +618,55 @@ class ApiTests(unittest.TestCase):
         vals = {s['Name']: s['Value'] for s in c.get('/api/settings').json()['data']}
         self.assertEqual(vals['feed_days'], '7')
 
+    def test_settings_patch_holds_each_knob_to_its_type_and_range(self):
+        from contextlib import closing
+        from taskuary import ingest
+        from taskuary.store import DEFAULT_SETTINGS, MemoryStore
+        with closing(MemoryStore()) as s, mock.patch.object(server, 'store', s):
+            before = s.get_settings()
+            for name, value in (('sign_replies', 'maybe'), ('sign_replies', ' '), ('git_flow', 'yolo'), ('git_flow', ''),
+                                ('suggest_by', 'connector:999'), ('auto_sessions', '40'), ('auto_sessions', '0'),
+                                ('auto_sessions', '6.5'), ('auto_sessions', 'sNaN'), ('auto_sessions', '6.00000000000000001'),
+                                ('auto_sessions_light', '2.5'), ('fyi_batch', '11'), ('fyi_batch', '4.2'),
+                                ('kb_semantic_min', '1.5'), ('feed_days', '-5'), ('auto_sessions', None),
+                                ('sign_replies', None), ('git_flow', None)):
+                r = c.patch('/api/settings', json={'name': name, 'value': value})
+                self.assertEqual(r.status_code, 422, f'{name}={value!r}: {r.text}')
+            self.assertEqual(s.get_settings(), before)
+            for name, value, stored in (('sign_replies', ' 1 ', '1'), ('git_flow', 'pr', 'pr'),
+                                        ('suggest_by', 'off', 'off'), ('auto_sessions', ' 6.0 ', '6'),
+                                        ('kb_semantic_min', '0.5', '0.5'), ('feed_days', '', DEFAULT_SETTINGS['feed_days'])):
+                r = c.patch('/api/settings', json={'name': name, 'value': value})
+                self.assertEqual(r.status_code, 200, r.text)
+                self.assertEqual(s.get_setting(name), stored)
+            self.assertEqual(ingest.auto_sessions(s), 6)
+            self.assertEqual(next(row['Value'] for row in s.list_settings() if row['Name'] == 'feed_days'), '')
+
+    def test_settings_patch_uses_the_installations_phone_walk_options(self):
+        from contextlib import closing
+        from taskuary import remote_assistant
+        from taskuary.store import MemoryStore
+        name = remote_assistant.WALK_KEY
+        with closing(MemoryStore()) as s, mock.patch.object(server, 'store', s), \
+                mock.patch.object(remote_assistant, 'doorway_state', return_value=[]) as doorways:
+            s.set_setting(name, 'both', server.ACTOR)
+
+            def options():
+                rows = c.get('/api/settings').json()['data']
+                return next(row['Options'] for row in rows if row['Name'] == name)
+
+            payload = {'name': name, 'value': 'slack_bot'}
+            self.assertNotIn('slack_bot', options())
+            self.assertEqual(c.patch('/api/settings', json=payload).status_code, 422)
+            self.assertEqual(s.get_setting(name), 'both')
+            doorways.return_value = [{'channel': 'slack_bot'}]
+            self.assertIn('slack_bot', options())
+            self.assertEqual(c.patch('/api/settings', json=payload).status_code, 200)
+            self.assertEqual(s.get_setting(name), 'slack_bot')
+            doorways.return_value = []
+            self.assertIn('slack_bot', options())
+            self.assertEqual(c.patch('/api/settings', json=payload).status_code, 200)
+
     def test_only_installed_brains_are_offered_and_a_missing_one_still_says_so(self):
         """A CLI that is not on this machine cannot run anything, so it is not a choice.
 

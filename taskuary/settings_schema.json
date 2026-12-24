@@ -88,7 +88,7 @@
     "kb_semantic_min": {
       "group": "Assistant",
       "label": "Least similarity (0-1)",
-      "type": "number",
+      "type": "number", "min": 0, "max": 1,
       "desc": "How close a passage must be in meaning to count as a hit.",
       "help": "A nearest-neighbour search always has a nearest neighbour, even when nothing is related, so passages below this cosine similarity are dropped. Raise it if unrelated passages turn up; lower it if related ones are missed. Scales differ between models, and the default 0.5 is a starting point, not a measurement for yours."
     },
@@ -419,7 +419,7 @@
     "auto_sessions": {
       "group": "Agents",
       "label": "Agents at once",
-      "type": "number",
+      "type": "number", "integer": true, "min": 1, "max": 16,
       "desc": "How many unattended agent sessions may run together. The rest queue.",
       "help": "The one number that decides how much work this machine takes on at once. Four is the default because four live CLI sessions in four checkouts is about what a laptop stays responsive under — each one is a real process with a real model behind it.\n\nPast the limit nothing is dropped: a dispatched task joins the queue and starts the moment a session ends, and the Board shows it waiting with the reason. The Board's floor view is drawn to this number, so raising it widens the room instead of crowding it.\n\nRaise it if the machine has headroom and your tasks rarely touch the same files; lower it to one if you would rather watch a single agent at a time. Sessions you start yourself are never blocked by this."
     },
@@ -447,7 +447,7 @@
     "auto_sessions_light": {
       "group": "Coding agent",
       "label": "Quick answers and subagents per agent",
-      "type": "number",
+      "type": "number", "integer": true, "min": 1, "max": 20,
       "desc": "Quick answers and an agent's own subagents count as a fraction of an agent: this many make one.",
       "help": "Agents at once is the whole width of the machine, and lighter work shares it. A quick answer is one call to a model, and a subagent is one an agent started for itself - each is real work, but far less than a session, so this many of them count as one agent.\n\nAt the defaults (four agents, five here) four sessions fill the room; three sessions leave room for five quick answers at once; with nothing else running, twenty quick answers can run together. A new session or quick answer waits for room, then starts by itself.\n\nAn agent's subagents are never stopped - they belong to its session - so they only make new work wait. Raise this if quick answers queue behind agents too often; lower it to count light work more heavily. 1 counts each one as a whole agent."
     },
@@ -601,9 +601,9 @@
     "fyi_batch": {
       "group": "Assistant",
       "label": "FYI read together",
-      "type": "number",
+      "type": "number", "integer": true, "min": 1, "max": 10,
       "desc": "How many fyi Taskuary puts in front of you at once. 1 to 10. Until you set it, it follows the screen: six on a large one, four on a laptop or a phone.",
-      "help": "An fyi needs no action, so they come in a batch rather than one at a time. Left alone, the batch is sized to the screen that asks - six where they fit without scrolling, four on a screen under 800 pixels tall or a phone. A number you set here is used on every screen. At 1 they arrive singly, which is the slow read-everything walk; at 10 you clear the noise in one card. Anything outside 1-10 is clamped - a 0 would take the fyi lane out of the walk entirely."
+      "help": "An fyi needs no action, so they come in a batch rather than one at a time. Left alone, the batch is sized to the screen that asks - six where they fit without scrolling, four on a screen under 800 pixels tall or a phone. A number you set here is used on every screen. At 1 they arrive singly, which is the slow read-everything walk; at 10 you clear the noise in one card. Enter a whole number from 1 to 10. Older saved values outside that range are clamped when read."
     },
     "chat_keep_days": {
       "group": "Assistant",

@@ -227,6 +227,11 @@ class ActsTests(unittest.TestCase):
         concierge.run_proposal(self.s, self._turn('setting.set', setting='poll_minutes', value='15.0')['proposal'])
         self.assertEqual(self.s.get_settings()['poll_minutes'], '15')
 
+    def test_a_setting_outside_its_range_or_options_is_refused(self):
+        for name, value in (('auto_sessions', '40'), ('auto_sessions', '6.5'), ('kb_semantic_min', '2'), ('git_flow', 'yolo')):
+            bad = concierge.run_proposal(self.s, self._turn('setting.set', setting=name, value=value)['proposal'])
+            self.assertEqual(bad['status'], 'error', f'{name}={value!r}')
+
     def test_connections_pause_resume_and_test(self):
         cid = next(c['connector_id'] for c in __import__('taskuary.appfacts', fromlist=['x']).connections(self.s) if c['name'] == 'Alex mailbox')
         concierge.run_proposal(self.s, self._turn('connection.pause', name='alex mailbox')['proposal'])

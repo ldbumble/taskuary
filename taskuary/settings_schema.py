@@ -3,6 +3,7 @@ the setting look-ups) read the same taskuary/settings_schema.json, so a knob can
 on the page and another in the chat - the rule lanes.json already keeps for the lanes. The schema used
 to live only in the JSX, which is why the assistant knew the pile and not one of the 52 knobs."""
 import json, math
+from decimal import Decimal, InvalidOperation
 from functools import lru_cache
 from pathlib import Path
 
@@ -44,13 +45,35 @@ def describe(key: str, value) -> str:
     return f"{meta['label']} ({meta['group']}): {_word(meta, value)}"
 
 
-def refuse(key: str, value) -> str:
-    """'' when `value` may be stored under `key`, else the sentence why not. A number knob takes 0 or more, or blank for its
-    default: -5 days of Timeline said Saved and emptied the Timeline (the 2026-10-07 click-through)."""
-    meta = knobs().get(key)
-    if not meta or meta.get('type') != 'number': return ''
-    v = str('' if value is None else value).strip()
-    if not v: return ''
-    try: n = float(v)
-    except ValueError: n = None
-    return '' if n is not None and math.isfinite(n) and n >= 0 else f"{meta['label']} takes a number, 0 or more - not {v!r}"
+_SWITCH_VALUES = {'true': '1', 'on': '1', 'yes': '1', 'false': '0', 'off': '0', 'no': '0'}
+
+
+def normalize(key: str, value: str, options: list | None = None) -> str:
+    """Return the value to store, or raise ValueError with the setting's accepted values."""
+    meta = knobs().get(key, {})
+    kind = meta.get('type')
+    if kind not in ('number', 'switch', 'select'): return value
+    v = value.strip()
+    if kind == 'number':
+        if not v: return ''
+        lo, hi = meta.get('min', 0), meta.get('max')
+        whole = meta.get('integer', False)
+        try:
+            n = float(v)
+            if whole and math.isfinite(n): n = Decimal(v)
+        except (InvalidOperation, ValueError): n = math.nan
+        if math.isfinite(n) and n >= lo and (hi is None or n <= hi):
+            integer = int(n)
+            if n == integer: return str(integer)
+            if not whole: return str(n)
+        number = 'a whole number' if whole else 'a number'
+        takes = f'{number}, {lo} or more' if hi is None else f'{number}, {lo} to {hi}'
+    elif kind == 'switch':
+        stored = _SWITCH_VALUES.get(v.lower(), v)
+        if stored in ('0', '1'): return stored
+        takes = 'on or off'
+    else:
+        choices = [str(o) for o in (meta.get('options', []) if options is None else options)]
+        if v in choices: return v
+        takes = 'one of ' + ', '.join(choices)
+    raise ValueError(f"{meta['label']} takes {takes} - not {v!r}")

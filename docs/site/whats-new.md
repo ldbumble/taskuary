@@ -2,6 +2,14 @@
 
 What each release changed, newest first. Ask the Assistant "what changed in the last update?" and it reads this page.
 
+## 0.5.0.84 - 2026-12-24
+
+- fix: check settings type, options and range in one place
+- Validate and normalize settings on both write paths
+- A settled reply no longer says what will be sent
+- A routine whose job is to bring him something to choose from has done it
+- An agent tidies its own task's files with no card, and names what it deletes
+
 ## 0.5.0.83 - 2026-12-24
 
 - A routine is a task like any other: its goal is the job, and what he approved stands

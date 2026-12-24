@@ -267,12 +267,17 @@ class SameApproval(unittest.TestCase):
                 self.assertEqual(card.view(self.s, rv)['auto'], 'Your earlier yes to this same command on this task')
                 self.assertIsNone(cardrow.waiting(self.s, self.tid))
 
-    def test_a_changed_script_is_asked_again_and_says_so_unless_the_task_runs_without_asking(self):
+    def test_a_changed_script_is_looked_at_again_in_both_modes(self):
+        "His yes was to the script as it stood: changed since, it is his card - or, on a task that runs without asking, the second look's to judge."
+        from taskuary import llm
         self.press(self.ask()); self.write('helper.py', 'N = 2')          # ...a file it imports, not the one the line names
         rv = self.ask(); self.assertEqual((rv['Status'], len(self.ran)), ('pending', 1))
         self.assertIn('changed since', json.loads(rv['DraftText'])['why'])
         yolo.turn(self.s, self.tid, True); Yolo.settle(self)
-        self.assertNotEqual(self.s.get_review(rv['ReviewId'])['Status'], 'pending'); self.assertEqual(len(self.ran), 2)
+        self.assertEqual((self.s.get_review(rv['ReviewId'])['Status'], len(self.ran)), ('pending', 1), 'the look said no: his press')
+        self.press(self.s.get_review(rv['ReviewId'])); self.write('helper.py', 'N = 3')
+        llm.ask_json.return_value = SimpleNamespace(data={'approve': True, 'why': 'It only reads.'})
+        self.assertNotEqual(self.ask()['Status'], 'pending'); self.assertEqual(len(self.ran), 3, 'the look said yes: it runs')
 
     def test_his_yes_covers_that_command_only(self):
         self.press(self.ask())

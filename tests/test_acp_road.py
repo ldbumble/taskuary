@@ -906,6 +906,19 @@ def test_a_coding_session_opens_on_the_kept_connector_as_a_chat_agent_s_does():
     assert agents.clis_mod.ADAPTERS['claude']['session_env'] == SESSION_ENV and 'session_env' not in agents.clis_mod.ADAPTERS['codex']
 
 
+def test_a_coding_session_keeps_the_gate_s_launchers_first_on_its_path_past_its_connector_s_own():
+    """His live task, 2026-12-24: a coding agent's `git` and `gh` were the real ones, with no sign-in - a push to a repo he trusts and a look at a
+    test log each became his card. Its connector's PATH (its Node first) stood in place of the session's, as a chat agent's once did (_over)."""
+    import os
+    from taskuary import acpcoding, gate
+    sess = acpcoding.ACPCoding.__new__(acpcoding.ACPCoding)
+    sess.profile, sess.args, sess.model, sess.agent, sess.label, sess.task_id, sess.cwd, sess.sid = {'cmd': 'codex'}, [], None, 'coding', 'coding', 7, '.', 's7'
+    for sess.mode in ('full', 'stranger'):
+        with mock.patch.object(agents, 'acp_launch', return_value={'cmd': ['adapter'], 'env': {'PATH': os.pathsep.join(['/its/node', os.environ['PATH']])}}):
+            path = sess._launch()[2]['PATH'].split(os.pathsep)
+        assert path[0] == gate.folder() and '/its/node' in path, (sess.mode, path[:3])
+
+
 def test_the_owner_s_own_codex_starts_with_openai_s_apps_and_plugins_off_as_an_ai_card_s_does(has_node):
     """The owner, 2026-11-22: a Codex CLI agent, run on his own ~/.codex, called ChatGPT's Wallet app - "yes turn off". One table closes them
     for every Codex Taskuary starts - in the config.toml its process starts on (sandboxsetup.codex_config), since a session's own config

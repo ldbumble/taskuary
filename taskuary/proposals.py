@@ -1409,6 +1409,9 @@ def closing(store, tid: int, p: dict) -> dict:
     a merge or a tracker's close with none is a ValueError saying so."""
     if p.get('action') not in CLOSEOUT: return p
     due = closeout_due(store, tid)
+    # ...a merge card names the very commit it merges: with none read, his press would have merged whatever the head had become by then
+    if due and due['action'] == 'merge_pr' and not due.get('sha'):
+        raise ValueError(f"pull request #{due['number']} could not be read on {due['repo']}, so no card was raised for a commit nobody has seen. Next: ask again in a moment")
     if due and due['action'] == p['action']: return {**due, 'text': str(p.get('text') or '').strip(), **({'why': p['why']} if p.get('why') else {})}
     if p['action'] == 'close_issue': return p
     raise ValueError(f"this task has no {'open pull request' if p['action'] == 'merge_pr' else 'tracker item'} to close out - nothing was raised")

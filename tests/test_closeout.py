@@ -585,6 +585,12 @@ class ContributorPullRequestTests(unittest.TestCase):
         self.assertEqual((merge.call_args[0][2], merge.call_args[0][4]), (84, None))    # GitHub titles the squash
         self.assertIsNone(ci.pr_of(s, tid))                                               # no "we opened it" mark invented
 
+    def test_a_merge_is_never_his_card_while_its_commit_cannot_be_read(self):
+        "GitHub down as the card was raised: it named no commit, and his press merged whatever the branch held by then."
+        s = armed(MemoryStore()); tid = self._reviewed(s)
+        with mock.patch.object(proposals.logger, 'warning'): said, bad = tool(s, tid, 'propose', pr={}, kind='git', how='merge')
+        self.assertTrue(bad); self.assertIn('could not be read', said); self.assertIsNone(card.pending(s, tid, 'closeout'))
+
     def test_a_task_finished_before_its_agent_asked_the_merge_is_told_it_never_raised_it_by_a_sync(self):
         """A sync offered the close-out of a task finished without one - a card no agent asked. The pull request it came from is a fact its
         agent is told the next time it works the task; the sync raises nothing."""

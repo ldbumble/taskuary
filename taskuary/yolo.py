@@ -65,14 +65,13 @@ def goes(store, rv: dict) -> bool:
 
 
 def approved_before(store, rv: dict) -> bool:
-    """Is card `rv` a command he already approved on this task? Its scripts unchanged since - or, where the task runs without asking, the agent's
-    correction of them. Never one that speaks for him or pays (goes), opens a folder, or comes from a stranger's task."""
+    """Is card `rv` a command he already approved on this task, its scripts unchanged since? (Changed, it is looked at again: his press, or the second
+    look's.) Never one that speaks for him or pays (goes), opens a folder, or comes from a stranger's task."""
     from . import gate, presspolicy
     if not goes(store, rv): return False
     p, tid = json.loads(rv['DraftText']), rv.get('TaskId')
     ks = set(p.get('keys') or [])
     if p.get('action') != 'shell_act' or p.get('reads') or not any(k.startswith(gate.AS_HIM) for k in ks) or gate.theirs(store, tid): return False
-    if on(store, tid): ks = {k for k in ks if not k.startswith(gate.AS_HIM_FILES)}
     return ks <= presspolicy._yes(store, tid)
 
 

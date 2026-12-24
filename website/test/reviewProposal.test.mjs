@@ -377,3 +377,10 @@ test("a click the routine allows says it was approved automatically, never that 
   assert.equal(says({ routine_allows: true }, "approved"), "Approved automatically - the routine explicitly allows it.");
   assert.match(says({}, "approved"), /^Held before it ran/);
 });
+
+test("a sign-in card carries its saved login for another address, and only a sign-in's", () => {
+  const card = (more) => proposalPresentation({ Kind: "action", DraftText: JSON.stringify({ action: "page_step", ...more }) });
+  const m = { account: "alex@northwind.example", source: "https://portal.bank.example", destination: "https://login.bank.example" };
+  assert.deepEqual(card({ request: "signin:bank.example~2", logins: [m] }).logins, [m]);
+  assert.deepEqual(card({ request: "signin:bank.example" }).logins, []);
+});

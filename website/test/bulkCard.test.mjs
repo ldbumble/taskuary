@@ -240,6 +240,30 @@ test("a pending Stop takes one press and unlocks on failure", async () => {
   R.reset();
 });
 
+test("a failed launch belongs to the stopped press, even when its reply arrives late", async () => {
+  globalThis.__R = R; R.reset();
+  const rows = [mail(1, "a@example.org")], run = { key: "b1", state: "stopped", total: 1 };
+  let fail;
+  globalThis.__api = { post: () => new Promise((_, reject) => {
+    fail = id => reject({ response: { status: 409, data: { detail: "It did not start - try again", run_id: id } } });
+  }) };
+  const BulkCard = await build();
+  const page = run => R.render(BulkCard, { rows, run, tid: 7 });
+  page(null);
+  for (const id of ["A", "B", "C"]) {
+    const pending = R.root().props.children.props.press.find(p => p.id === "run").run();
+    await new Promise(resolve => setImmediate(resolve));
+    globalThis.__live({ batch: { ...run, id } });
+    const current = id === "C" ? { ...run, id: "D", state: "running" } : { ...run, id };
+    if (id === "C") globalThis.__live({ batch: current });
+    fail(id); await pending;
+    page(current);
+    assert.equal(R.text().includes("It did not start"), id !== "C");
+  }
+  assert.match(R.text(), /Stop the rest/);
+  R.reset();
+});
+
 test("a lost approval reply never asks for another send once the run is known", async () => {
   globalThis.__R = R; R.reset();
   const rows = [mail(1, "a@example.org")], run = { key: "b1", id: "A", state: "running", total: 1 };

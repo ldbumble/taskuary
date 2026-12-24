@@ -25,11 +25,13 @@ const cardsIn = (x) => (x.kind === "card" ? [x] : x.kind === "turn" ? x.cards ||
 // Compare the actual row revisions so that a newer edit can still shorten the message.
 const behind = (a, b) => a?.wordRev != null && b?.wordRev != null && a.wordRev < b.wordRev;
 const mergeSteps = (steps, updates) => {
-  const out = [...steps];
+  let out = steps;
   for (const s of updates) {
     const i = out.findIndex((y) => y.id === s.id);
+    if (i >= 0 && behind(s, out[i])) continue;
+    if (out === steps) out = [...steps];
     if (i < 0) out.push(s);
-    else if (!behind(s, out[i])) out[i] = s;
+    else out[i] = s;
   }
   return out;
 };
@@ -39,6 +41,7 @@ const into = (list, by) => {
     const ss = x.kind === "turn" && by.get(x.id);
     if (!ss) return x;
     const steps = mergeSteps(x.steps || [], ss);
+    if (steps === x.steps) return x;
     hit = true;
     return { ...x, steps };
   });
@@ -57,7 +60,10 @@ const caughtUp = (id, d, delta) => {
 };
 export const stream = (tid, pushed) => {
   const id = idOf(tid), cur = HELD.get(id), by = new Map(), ahead = AHEAD.get(id) || new Map();
-  for (const p of pushed || []) if (p?.step?.id && String(p.tid) === String(tid)) by.set(p.turn, [...(by.get(p.turn) || []), p.step]);
+  for (const p of pushed || []) if (p?.step?.id && String(p.tid) === String(tid)) {
+    if (!by.has(p.turn)) by.set(p.turn, []);
+    by.get(p.turn).push(p.step);
+  }
   if (!cur?.items || !by.size) return false;
   for (const [turn, ss] of by) ahead.set(turn, mergeSteps(ahead.get(turn) || [], ss));
   AHEAD.set(id, ahead);

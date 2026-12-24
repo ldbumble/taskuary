@@ -870,6 +870,69 @@ class Removing(unittest.TestCase):
         self.assertEqual(json.loads((d / 'sessions' / 'someone-else.json').read_text(encoding='utf-8')), kept)   # not Taskuary's: untouched
 
 
+class RedirectLogins(unittest.TestCase):
+    def setUp(self):
+        self.s = MemoryStore()
+        self.tid = Factory(self.s).task('Open the clock')
+        self.source = 'https://portal.bank.example'
+        self.dest = 'https://login.bank.example'
+        self.site = 'bank.example'
+        self.form = dict(top=True, href=self.dest + '/signin', usernameFirst=True, named=True, user=True)
+        signin.save(self.s, self.source, USER, PW)
+        for patcher in (mock.patch.object(server, 'store', self.s), on_page(self.dest),
+                        mock.patch.object(signin, 'fields_of', return_value=self.form)):
+            patcher.start()
+            self.addCleanup(patcher.stop)
+        signin._TRIED.clear()
+        self.assertFalse(signin.needs(self.s, self.tid, 'test', watch=None)['auto'])
+        self.rid = signin.pending(self.s, self.tid)['request_id']
+        self.url = f'/api/signins/matches/{self.tid}'
+
+    def choices(self):
+        return [{**m, 'request_id': self.rid} for m in signin.matches(self.s, self.tid, self.rid)]
+
+    def test_owner_can_allow_one_origin_and_reuse_then_revoke_it(self):
+        [choice] = self.choices()
+        self.assertEqual((choice['source'], choice['destination']), (self.source, self.dest))
+        self.assertNotIn(PW, json.dumps(choice))
+        # ...on the card as it is raised: put in after it was drawn, the card grew under him
+        from taskuary import pagestep
+        pagestep.sync(self.s, self.tid)
+        [card] = self.s._rows("SELECT DraftText FROM review WHERE TaskId=? AND Kind='action'", (self.tid,))
+        self.assertEqual([{**m, 'request_id': self.rid} for m in json.loads(card['DraftText'])['logins']], [choice])
+        self.assertEqual(c.post(self.url, json=choice, headers=AGENT).status_code, 403)
+        self.assertIsNone(signin.usable(self.s, self.site, self.dest))
+        with mock.patch.object(signin, 'type_in', return_value={}) as typed, mock.patch.object(signin, '_continue') as done:
+            self.assertEqual(c.post(self.url, json=choice).status_code, 200)
+            self.assertTrue(until(lambda: done.called, 5))
+            typed.assert_called_once_with('test', self.site, USER, PW, origin=self.dest)
+            self.assertEqual(c.post(self.url, json=choice).status_code, 409)
+        self.assertTrue(signin.usable(self.s, self.site, self.source))
+        self.assertFalse(signin.usable(self.s, self.site, 'https://other.bank.example'))
+        visits = []
+        with on_page(self.source):
+            out = signin.needs(self.s, Factory(self.s).task('Visit again'), 'again', watch=None,
+                               fill=lambda *a, **k: visits.append(k['origin']))
+            out['typed'].wait(5)
+        self.assertEqual(visits, [self.dest])
+        self.assertEqual(signin.listing(self.s)[0]['allowed'], [self.dest])
+        self.assertEqual(c.post('/api/signins/bank.example/forget-address', json=choice).status_code, 200)
+        self.assertIsNone(signin.usable(self.s, self.site, self.dest))
+
+    def test_wrong_form_changed_request_and_changed_credential_never_authorize(self):
+        [choice] = self.choices()
+        for patch in (dict(href='https://bank.example.evil.example'), dict(top=False), dict(fresh=True),
+                      dict(otp=True), dict(href=self.dest + ':444'), dict(href='http://login.bank.example')):
+            with mock.patch.object(signin, 'fields_of', return_value={**self.form, **patch}):
+                self.assertEqual(self.choices(), [])
+                self.assertEqual(c.post(self.url, json=choice).status_code, 409)
+        for patch in (dict(request_id='old'), dict(destination=self.source), dict(account='other')):
+            self.assertEqual(c.post(self.url, json={**choice, **patch}).status_code, 409)
+        signin.save(self.s, self.source, USER, 'replacement')
+        self.assertEqual(c.post(self.url, json=choice).status_code, 409)
+        self.assertIsNone(signin.usable(self.s, self.site, self.dest))
+
+
 class Routes(unittest.TestCase):
     def setUp(self):
         self.s = server.store; self.tid = Factory(self.s).task('Pay the toll'); signin._TRIED.clear()

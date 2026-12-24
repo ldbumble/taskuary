@@ -61,7 +61,7 @@ export default function BulkReview({ rows = [], run: served = null, tid, onChang
     catch (e) {
       // The server can publish the run before its HTTP reply reaches this card.
       const detail = [MOVED_ERROR, SAVE_ERROR].includes(e?.message) ? e.message : e?.response?.data?.detail;
-      setErr({ id: run?.id, message: detail || "Start was not confirmed. Check the batch before trying again." });
+      setErr({ id: e?.response?.data?.run_id ?? run?.id, message: detail || "Start was not confirmed. Check the batch before trying again." });
     }
     finally { setBusy(false); onChanged?.(); }
   };

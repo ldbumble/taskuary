@@ -1000,6 +1000,34 @@ def signin_use(task_id: int, body: SigninUseBody, request: Request):
     except LookupError as e: raise HTTPException(404, str(e))
 
 
+class LoginAddress(BaseModel):
+    account: str
+    saved: float
+    destination: str
+
+
+class LoginMatch(LoginAddress):
+    source: str
+    request_id: str
+
+
+@app.post('/api/signins/matches/{task_id}')
+def login_match_use(task_id: int, body: LoginMatch, request: Request):
+    from . import signin
+    _owner_only(request, "Only the owner can authorize a login address")
+    try: return signin.allow_and_use(store, task_id, body.request_id, body.account, body.saved, body.source, body.destination)
+    except LookupError as e: raise HTTPException(409, str(e))
+
+
+@app.post('/api/signins/{site}/forget-address')
+def login_address_remove(site: str, body: LoginAddress, request: Request):
+    from . import signin
+    _owner_only(request, "Only the owner can remove a login address")
+    try: signin.set_origin(store, site, body.account, body.saved, body.destination, False)
+    except LookupError as e: raise HTTPException(409, str(e))
+    return {'ok': True}
+
+
 @app.get('/api/signins')
 def signins(request: Request):
     from . import signin
@@ -6125,6 +6153,7 @@ def batch_run(key: str, body: BatchRunBody):
     from . import bulkcard
     if body.approve_system and (not body.shown or demo.enabled()): raise HTTPException(409, 'Show the selected commands first')
     try: return bulkcard.run(store, key, body.skip, ACTOR, drawn=body.shown, approve_system=body.approve_system)
+    except bulkcard.StartFailed as e: return JSONResponse({'detail': str(e), 'run_id': e.run_id}, status_code=409)
     except ValueError as e: raise HTTPException(409, str(e))
 
 @app.get('/api/reviews/systems/{tid}')

@@ -671,6 +671,7 @@ function Decision({ review: r, original, closeout, onChanged, onOpenTask, onSent
         {proposal?.kind === "closeout" ? <Typography variant="caption" sx={{ ...LEAD_LINE, mb: 0.5 }}>{proposal.context}</Typography>
           : proposal?.kind === "questions" ? null : proposal?.lead ? <Typography data-tq-held-lead="" variant="caption" sx={{ ...LEAD_LINE, mb: 0.75 }}>
             {proposal.page ? <><PageLine fill={proposal.fill} tid={r.TaskId} still={past || r.Status !== "pending"} />
+              {!!proposal.logins?.length && <LoginMatch logins={proposal.logins} request={proposal.request} tid={r.TaskId} still={past || r.Status !== "pending"} />}
               {proposal.accounts?.length > 1 && <AccountPick accounts={proposal.accounts} tid={r.TaskId} still={past || r.Status !== "pending"} />}</> : proposal.leadWhy}</Typography>
           : r.Reason && !failure && (r.DraftText || !/draft/i.test(r.Reason)) && <Typography data-tq-review-reason="" variant="caption" sx={{ ...LEAD_LINE, mb: 0.5 }}>{r.Reason}</Typography>}
         {/* ...a letter's why, as its agent gave it (agenttools._review): what he needs to know to press - an act's is its lead */}
@@ -788,6 +789,22 @@ export function FillLink({ tid }) {
   return <>or <a href="#" onClick={go} data-tq-signin-link="" style={{ color: "var(--tq-link, #41525f)", textDecoration: "underline", textUnderlineOffset: 2 }}
     title="A one-time page to type the sign-in - Taskuary types it into the browser and the agent never sees it">fill it in securely</a>
     {err && <span role="alert" style={{ color: "var(--tq-danger, #8a2f2f)" }}> - {err}</span>}</>;
+}
+
+// A SAVED LOGIN FOR ANOTHER ADDRESS OF THE SAME SITE (pagestep `logins`): his press allows that exact address and types it (signin.allow_and_use).
+// On the card from its first draw, and in the same room pressed and settled
+function LoginMatch({ logins, tid, request, still }) {
+  const [going, setGoing] = useState(""), [err, setErr] = useState("");
+  const go = async (m) => {
+    setGoing(m.account || "one"); setErr("");
+    try { await api.post(`/api/signins/matches/${tid}`, { account: m.account, saved: m.saved, source: m.source, destination: m.destination, request_id: request }); }
+    catch (x) { setGoing(""); setErr(x?.response?.data?.detail || "Could not use the saved login - try again"); }
+  };
+  return <span data-tq-login-match="" style={{ display: "block" }}>{logins.map((m) => <Box key={m.account} component="span" sx={{ display: "block", my: 1, overflowWrap: "anywhere" }}>
+    Saved for <strong>{m.source}</strong>. Allow <strong>{m.destination}</strong> to use this login{m.code ? " and authenticator codes" : ""}{m.extra ? " and saved fields" : ""} now and on future visits?
+    <Button size="small" variant="outlined" disabled={still || !!going} onClick={() => go(m)} sx={{ display: "block", mt: 0.75 }}>
+      {going === (m.account || "one") && !still ? "Signing in…" : `Allow and sign in${m.account ? ` as ${m.account}` : ""}`}</Button></Box>)}
+    {err && <span role="alert" style={{ color: "var(--tq-danger, #8a2f2f)" }}>{err}</span>}</span>;
 }
 
 // HIS PICK AMONG A SITE'S SAVED ACCOUNTS, ON THE SIGN-IN'S OWN CARD (pagestep `accounts`; the owner, 2026-12-17: every sign-in is kept, each

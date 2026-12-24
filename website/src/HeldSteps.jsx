@@ -180,7 +180,8 @@ export function CommandRun({ tid, run, at }) {
     {processBar(commandBar(st, more))}
     {live && <Button size="small" data-tq-run-stop="" disabled={stopping} onClick={async () => {
       setStopping(true);
-      try { await stop(); } catch { setStopping(false); }
+      // A successful response can still report a live run. Leave Stop available for retry.
+      try { await stop(); } catch { /* keep the last known state */ } finally { setStopping(false); }
     }}>{stopping ? "Stopping..." : "Stop run"}</Button>}
     {offline && <div role="status">Status unavailable. Retrying...</div>}
     {live && links && createPortal(<Button size="small" title={st.command} onClick={() =>

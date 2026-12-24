@@ -21,7 +21,7 @@ export function emailThread(review, original) {
   const sender = source?.FromName || review.FromName || source?.FromEmail || review.FromEmail;
   const mode = m.mode === "reply_all" ? "Reply all" : label("reply");
   const link = source?.SourceLink || review.OriginalLink || "";
-  return { label: sender ? `${mode} to ${sender}` : mode, sentAt: source?.SentAt || review.OriginalSentAt,
+  return { label: sender ? `${mode} · Original from ${sender}` : mode, sentAt: source?.SentAt || review.OriginalSentAt,
     subject: source?.Subject ?? review.Subject ?? "", href: /^https?:\/\//i.test(link) ? link : "" };
 }
 // THE ENVELOPE AS THIS CARD DREW IT, sent with its press (proposals.unlike_shown): who it goes to and who is copied, its subject, the mailbox

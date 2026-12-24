@@ -315,7 +315,7 @@ const present = (review) => {
     // ...a sign-in the fill page can type says that way too, on this card alone (`fill`: ReviewDecision's FillLink)
     lead: upFirst(String(proposal.what || "A step on the page only you can do")), fill: !!proposal.fill, accounts: Array.isArray(proposal.accounts) ? proposal.accounts.map(String) : [],
     // ...said as the page stands, on the card (ReviewDecision.PageLine): never "open beside this card" over no page
-    page: true,
+    page: true, request: proposal.request || "", logins: Array.isArray(proposal.logins) ? proposal.logins : [],
     destinationLabel: "On",
     destination: proposal.site || "",
     approveLabel: "I'm done",

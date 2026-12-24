@@ -98,6 +98,15 @@ export default function SavedSignins() {
   };
   if (err && !rows) return <Typography variant="body2" role="alert" sx={{ color: "var(--tq-danger, #a33b3b)", py: 1.5 }}>{err}</Typography>;
   // ...and with none, one quiet line: an owner checking nothing is kept found no trace of the feature at all (2026-10-25)
+  const forgetAddress = async (r, destination) => {
+    setBusy(r.id);
+    setRowErr({ site: "", text: "" });
+    try {
+      await api.post(`/api/signins/${encodeURIComponent(r.site)}/forget-address`, { account: r.user, saved: r.saved, destination });
+      await load();
+    } catch (e) { setRowErr({ site: r.id, text: e.response?.data?.detail || "Could not remove this address." }); }
+    finally { setBusy(""); }
+  };
   const undo = <UndoLine kinds={["signin"]} onRestored={load} sx={{ mt: 1, mb: 0.5 }} />;
   if (!rows?.length) return <Box data-tq-saved-signins="" sx={{ py: 1.5 }}>
     {undo}
@@ -118,6 +127,10 @@ export default function SavedSignins() {
                 {r.ref ? `made by the agent on ${r.ref}` : r.by === "agent" ? "made by an agent" : "saved"} {ago(r.saved * 1000)} · {r.confirmed
                   ? (r.used ? `last used ${ago(r.used * 1000)}` : "not used yet") : "not signed in with yet"}
                 {r.code ? " · authenticator code" : ""}</Typography>
+              {r.origin && <Typography variant="caption" sx={{ display: "block", overflowWrap: "anywhere" }}>Saved for {r.origin}</Typography>}
+              {r.allowed?.map(dest => <Box key={dest} sx={{ fontSize: 12, overflowWrap: "anywhere" }}>
+                Also allowed on {dest} <Button size="small" disabled={busy === r.id} onClick={() => forgetAddress(r, dest)}>Forget address</Button>
+              </Box>)}
               {shown[r.id] && <Typography data-tq-signin-password="" sx={{ fontSize: 12.5, color: INK, fontFamily: "monospace", userSelect: "all" }}>
                 {shown[r.id]}</Typography>}
             </Box>

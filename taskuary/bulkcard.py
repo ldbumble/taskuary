@@ -78,6 +78,12 @@ def unlike_drawn(store, r: dict, drawn: dict) -> bool:
     return r.get('Kind') != 'action' and 'text' in drawn and str(r.get('DraftText') or '') != str(drawn['text'] or '')
 
 
+class StartFailed(ValueError):
+    def __init__(self, run_id):
+        super().__init__('It did not start - try again')
+        self.run_id = run_id
+
+
 def run(store, key: str, skip=(), actor: str = 'owner', wait: bool = False, drawn: dict = None, approve_system=False) -> dict:
     """His one press: every waiting row of bulk card `key` done by its own road, in order, in the background (`wait`: here, for a test);
     the rows in `skip` closed as left out. `drawn`: {row id: what his card drew of it} - a row unlike it waits as changed (red team round 7:
@@ -192,7 +198,7 @@ def run(store, key: str, skip=(), actor: str = 'owner', wait: bool = False, draw
             with _CLAIM:
                 if tid and cardrow.run_set(store, tid, first, cardrow.STOPPED, mine):
                     _push(store, state(store, key))
-            raise ValueError('It did not start - try again') from exc
+            raise StartFailed(mine) from exc
     return st
 
 

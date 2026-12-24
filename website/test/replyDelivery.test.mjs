@@ -9,9 +9,19 @@ test("email thread uses the answered message even when a newer one exists", () =
   const r = { MessageId: 8, AnswersMid: 4, FromName: "Alex", OriginalLink: "https://mail.example/4",
     OriginalSentAt: "2026-12-23 14:11:00", Subject: "Reports", ...deliver({ kind: "reply", mode: "reply_all", subject: "Revised" }) };
   assert.deepEqual(emailThread(r, { MessageId: 8, FromName: "Sam", SourceLink: "https://mail.example/8" }),
-    { label: "Reply all to Alex", subject: "Reports", sentAt: r.OriginalSentAt, href: r.OriginalLink });
+    { label: "Reply all · Original from Alex", subject: "Reports", sentAt: r.OriginalSentAt, href: r.OriginalLink });
   assert.equal(emailThread({ ...r, ...deliver({ attachments: [{}] }) }, { MessageId: 4, SourceLink: "javascript:void(0)" }).href, "");
-  assert.equal(emailThread({ ...r, ...deliver({ kind: "reply", mode: "reply_to" }) }).label, "Reply to Alex");
+  assert.equal(emailThread({ ...r, ...deliver({ kind: "reply", mode: "reply_to" }) }).label, "Reply · Original from Alex");
+});
+
+test("original author stays separate from Reply-To and an edited To on reread", () => {
+  for (const to of ["desk@example.org", "team@example.org"]) {
+    const review = { MessageId: 4, FromName: "Alex", FromEmail: "alex@example.org",
+      ...deliver({ kind: "reply", mode: "reply_to", to: [to] }) };
+    assert.equal(deliveryTo(review), to);
+    assert.deepEqual(drawnEnvelope(review).to, [to]);
+    assert.equal(emailThread(review).label, "Reply · Original from Alex");
+  }
 });
 
 test("new and moved mail never advertise a thread, even with Re: and a source message", () => {

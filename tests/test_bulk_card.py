@@ -524,6 +524,8 @@ def test_failed_bulk_start_leaves_the_card_ready_for_another_press(start_error):
             for _ in range(2):
                 reply = c.post(f'/api/reviews/batch/{key}/run', json={'skip': []})
                 assert reply.status_code == 409 and 'try again' in reply.json()['detail']
+                pushed = [p.kwargs['batch'] for p in poke.call_args_list if p.kwargs.get('batch')][-1]
+                assert reply.json()['run_id'] == pushed['id'] == bulkcard.state(s, key)['id']
                 assert not bulkcard.at_work(s, tid) and bulkcard.state(s, key)['state'] == 'stopped'
                 assert [r['Status'] for r in bulkcard.rows(s, key)] == ['pending', 'pending']
                 assert [p.kwargs['batch']['state'] for p in poke.call_args_list if p.kwargs.get('batch')][-1] == 'stopped'

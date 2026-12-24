@@ -1805,7 +1805,7 @@ def _no(store, tid: int, text: str) -> None:
 # received the payment request" - a mail that went is sent, not read, and nobody had answered
 
 
-def _tell(store, tid: int, text: str, wait: bool = False, wake: bool = False, news: bool = False) -> None:
+def _tell(store, tid: int, text: str, wait: bool = False, wake: bool = False, news: bool = False) -> bool | None:
     """Words to the agent working the task, by THE ONE ROAD every input to an agent takes (general.to_agent): a live chat hears them as its
     next turn at once, a coding session or an agent asking by the waiting room. A task with none running gets the comment only - unless the
     words are a yes that RAN (`wake`): an agent that answered and rests is started on them, as any approval starts it. It was left asleep,
@@ -1813,7 +1813,8 @@ def _tell(store, tid: int, text: str, wait: bool = False, wake: bool = False, ne
     A live full-tools session on a task a stranger now writes on is told nothing (terminal.stranger_now says why). `wait`: tests.
     `news`: what its own work on the page brought about (a human check handed to him, a hand-over its own move closed) - nothing new from
     anyone, so it goes INTO the turn at work (steer) or nowhere: walk 7, 2026-11-23, an agent at rest was woken up to four times after a turn
-    with no new input, each wake one more paragraph. Its next turn's facts carry what still waits on him, and the chat says what closed."""
+    with no new input, each wake one more paragraph. Its next turn's facts carry what still waits on him, and the chat says what closed. -> False
+    where no turn took it."""
     from . import cardqueue, events, general, presswait, terminal as term, workerstate as ws
     # ...A CALL HELD AT ITS CARD HEARS IT AS ITS ANSWER (agenttools.held): said, never a wake into a session busy inside that call
     if presswait.holding(at=(store, tid)): events.note(store, tid, text); return None
@@ -1823,10 +1824,10 @@ def _tell(store, tid: int, text: str, wait: bool = False, wake: bool = False, ne
     sess = ws._live(tid)
     if sess is not None and term.stranger_now(store, tid, sess): return None
     if news:
-        try:
-            if sess is not None and callable(getattr(sess, 'steer', None)): sess.steer(text)
+        # ...a coding session's turn takes it as a prompt of Taskuary's (acpcoding.prompt), where its adapter steers
+        try: return bool(sess.steer(text) if callable(getattr(sess, 'steer', None)) else getattr(sess, 'steerable', lambda: False)() and sess.prompt(text, brief=True))
         except Exception as e: logger.debug(f'browsergate: task {tid} - the turn at work did not take the news - {e}')
-        return None
+        return False
     try: how = general.to_agent(store, tid, text, pressed=wake, **({'wait': True} if wait else {})) if sess is not None or wake else ''
     except Exception as e: how = logger.warning(f'browsergate: task {tid} - its agent was not told - {e}')
     if not how: store.add_comment(tid, 'taskuary', 'agent', f'{text} (No agent is running on this task to tell.)')

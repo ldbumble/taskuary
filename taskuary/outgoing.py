@@ -5,14 +5,22 @@ an agent may be fooled, and what it can then hand out is what is held. Reading a
 FILE going to a site the owner did not name in his own words on the task (named) is his one card - asked for by a page or a mail, it still waits.
 
 Two places see it, one rule (free) decides:
-  - acts(): the line itself, by each HTTP client's grammar (curl, wget, httpie, PowerShell), before it runs;
+  - acts(): the line itself, by each program's grammar (curl, wget, httpie, PowerShell and its WebClient, scp, sftp, rsync), before it runs;
   - the door (Door): a proxy on this computer every session's tools are pointed at (env), for a script that opens its own connection. It carries
     TLS as it is and never opens it, so it sees where and how much: a site sent more than FREE bytes its answers have not matched is an upload. It is
-    stopped, and the same command asked again is his card (_CUT), whose press runs it.
+    stopped, its agent told why in the turn at work (stop), and the same command asked again is his card (_CUT), whose press runs it. Git's own
+    push goes by: shellgate judged it (_pushing).
 
-What it does not stop: a site and a script working together, a little at a time; a program that ignores the proxy settings it is given (only a firewall rule on the agents' user closes that), a file under
-FREE bytes sent by a script, and words typed into a request. One switch (SETTING), beside This computer, on unless he turned it off."""
-import base64, functools, ipaddress, os, re, socket, socketserver, threading
+What it does not stop:
+  - a file under FREE bytes sent by a script (and FREE // 2 more after each stop), a site and a script working together, a little at a time, and
+    words typed into a request;
+  - a program that ignores the proxy settings it is given: a script's own socket or ssh, nc, ftp, Windows PowerShell 5's web calls (only a firewall
+    rule on the agents' user closes that). Of these acts() reads the ones named above where the line spells them, never inside a script;
+  - another command of the task sending to a site he pressed yes for while the approved command is at work there: the door is told the task and the site,
+    never which command. One left running in the background keeps its site open to that task, for its end is not seen;
+  - a program that says it is git, to the host of a push at work.
+One switch (SETTING), beside This computer, on unless he turned it off."""
+import base64, functools, ipaddress, os, re, socket, socketserver, threading, time
 from urllib.parse import urlsplit
 from loguru import logger
 
@@ -84,6 +92,59 @@ _FILLED = re.compile(r'(?:(\w+)=["\']?(?:\$\(|`)|\$(\w+)\s*=[^;\n]*?' + _READS +
 _ADDRESS = re.compile(r'https?://|((?:[\w-]+\.)+[a-z]{2,}|localhost|\d+(?:\.\d+){3})(:\d+)?(/|$)', re.I)
 
 
+def _text(f: str, env: dict, cwd: str, raw: str) -> str | None:
+    "What the file a line hands a program says - None where that cannot be known now: stdin, one not there, one the line itself names twice (it may write it) or moves to."
+    from .shellgate import MOVES, _path
+    f = sp.expand(str(f), env) or ''
+    if f in ('', '-') or len(re.findall(rf'(?<![\w.-]){re.escape(os.path.basename(f))}(?![\w.-])', raw)) > 1 or any(c and sp.name(c[0]) in MOVES for c in sp.walk(raw)): return None
+    try:
+        with open(os.path.join(cwd or '', _path(f)), encoding='utf-8', errors='replace') as h: return h.read(1_000_000)
+    except (OSError, ValueError): return None
+
+
+def _config(argv: list, env: dict, cwd: str, raw: str) -> list:
+    "curl's words with those its -K file holds - what one of them sends comes out of a file, so it reads as one (`@`), and a file unread as an upload."
+    out = list(argv)
+    for k, t in enumerate(map(str, argv)):
+        if not (m := re.fullmatch(r'(?:-[fgikLnsSv]*K|--config(?:=|$))(.*)', t)): continue
+        if (said := _text(m[1] or next(iter(argv[k + 1:k + 2]), ''), env, cwd, raw)) is None: out += ['--upload-file', '?']; continue
+        for o, v in re.findall(r'^[ \t]*-{0,2}([A-Za-z][\w-]*)[ \t]*[=: \t][ \t]*"?(.*?)"?[ \t]*\r?$', said, re.M):
+            if o == 'url': out.append(v if '://' in v else 'http://' + v)
+            elif o in ('K', 'config'): out += ['--upload-file', '?']
+            elif _CARRIES.match(f := ('-' if len(o) == 1 else '--') + o): out += ['--data', '@' + v]
+            else: out += [f, v]
+    return out
+
+
+def _webclient(c) -> list:
+    "PowerShell's `(New-Object Net.WebClient).UploadFile(site, file)`, said as the web request it is - [] for any other command."
+    k, m = next(((k, m) for k, t in enumerate(c) if (m := re.search(r'\.Upload(File|Data|String|Values)(Task)?(Async)?$', str(t), re.I)) and str(next(iter(c[k + 1:]), ''))[:1] == '('), (0, None))
+    if not m: return []
+    url, *rest = [w for t in c[k + 1:] for x in str(t).split(',') if (w := re.sub(r'^\[[\w.]+\]', '', x.strip())) and w != '('] or ['']
+    reads = re.search(_READS, re.sub(r"'[^']*'|\"[^\"]*\"", '', c.raw), re.I)           # ...a command there, never a word of the text it sends
+    return ['invoke-webrequest', url, *(['-infile', '?'] if m[1].lower() == 'file' else ['-body', *(['('] if reads else []), ' '.join(rest)])]
+
+
+# THE COPIES OVER SSH ask no proxy, so their line is the only place they are seen. A remote end is `[user@]host:path`, a host of one letter a drive
+_COPIES = {'scp', 'pscp', 'sftp', 'psftp', 'rsync'}
+_FAR = re.compile(r'(?:scp|sftp|rsync)://(?:[^@/]*@)?(?P<url>\[[^\]]+\]|[^:/]+)|(?:[^@/\\:]*@)?(?P<host>\[[^\]]+\]|[^:/\\@]{2,}):')
+_RSYNC_VALUED = re.compile(r'-[A-Za-z]*[efBMT]|--(rsh|rsync-path|exclude|include|filter|files-from|(ex|in)clude-from|port|password-file|log-file|bwlimit|timeout|temp-dir|chmod|chown|out-format)')
+_PUTS = re.compile(r'^\W*(re|m)?put\b|[\'"|;]\s*(re|m)?put\b|\becho\s+(re|m)?put\b', re.I | re.M)
+def _copied_to(argv: list, c, cwd: str, raw: str) -> list:
+    "The host an scp, sftp or rsync call copies a file TO - [] for one that only fetches, '' where the line does not spell it."
+    tool, a = sp.name(argv[0]), [str(t) for t in argv[1:]]
+    w = [x for i, x in enumerate(a) if not x.startswith('-') and not (tool == 'rsync' and i and _RSYNC_VALUED.fullmatch(a[i - 1]))]
+    if not w: return []
+    to = sp.expand(w[-1], c.env)
+    if 'sftp' in tool:
+        # ...what it does is in the commands it is fed: its -b file's, or its input's
+        fed = [a[i + 1] for i, x in enumerate(a[:-1]) if x == '-b'] + [t for op, t in c.redirs if op == '<']
+        if not (_PUTS.search(raw) or any(_PUTS.search(s) if (s := _text(f, c.env, cwd, raw)) is not None else f != '-' for f in fed)): return []
+        to = to and (to if _FAR.match(to) else to + ':')
+    if to is None or re.search(r'\b(hostname|proxycommand|proxyjump)\s*[= ]', ' '.join(a), re.I): return ['']      # ...ssh told on the line to go elsewhere
+    return [(m['url'] or m['host']).strip('[]').lower().rstrip('.')] if (m := _FAR.match(to)) else []
+
+
 def _file_in(argv: list, raw: str) -> bool:
     "Do this HTTP client's words send what a file or another command holds - not only what the line itself spells?"
     tool, a, filled = sp.name(argv[0]), [str(t) for t in argv[1:]], {(x or y).lower() for x, y in _FILLED.findall(raw)}
@@ -94,37 +155,74 @@ def _file_in(argv: list, raw: str) -> bool:
         if tool in _UPLOAD.get(flag.lower(), ()) and (flag != '-t' or tool != 'curl'): return True      # curl's -t is telnet's; its -T uploads
         if _CARRIES.match(flag) and (re.search(r'(^|[=:])[@<]', nxt) and flag != '--data-raw' or ran(nxt) or nxt[:1] == '(' and re.search(_READS, nxt, re.I)): return True
         if tool == 'curl' and (re.match(r'-[fgikLnsSv]*T(?!imeoutSec)', t) or re.match(r'-[fgikLnsSv]*[dF][^-\s]*@', t) or re.fullmatch(r'-[fgikLnsSv]+[dF]', t) and re.search(r'(^|=)[@<]', nxt)): return True
+        if tool == 'curl' and (re.match(r'-[fgikLnsSv]*H@[^{]', t) or re.fullmatch(r'-[fgikLnsSv]*H|--(proxy-)?header', flag) and re.match('@[^{]', nxt)): return True
         if tool in ('http', 'https', 'xh', 'xhs') and re.match(r'[\w.-]+(=|:=)?@.', t): return True
         if re.match(r'https?://', t, re.I) and ran(t): return True
     return False
 
 
 def acts(store, tid, cmd: str, cwd: str = '') -> list:
-    "The steps of a line that hand a file to a site he did not name - his one card, before it runs. Notes the line for the door (_LAST)."
+    "The steps of a line that hand a file to a site he did not name - his one card, before it runs. Notes the line for the door (_begun)."
     raw = str(cmd or '')
     if store is None or not str(tid or '').isdigit() or not on(store): return []
-    from .shellgate import _API_HOSTS, _HTTP, shell_text
-    t = int(tid); _LAST[t] = (raw, cwd)
+    from .shellgate import _HTTP, shell_text
+    t = int(tid); _begun(t, raw, cwd)
     if (h := _CUT.get(t, {}).get(raw)) and not free(store, t, h): return [_act(h, raw)]
-    if not any(w in raw.lower() for w in ('http', 'curl', 'wget', 'irm', 'iwr', 'xh')): return []
+    if not any(w in raw.lower() for w in ('http', 'curl', 'wget', 'irm', 'iwr', 'xh', 'scp', 'sftp', 'rsync', '.upload')): return []
     out = {}
     for c in sp.walk(shell_text(raw)):
-        argv = sp.launched(c, lambda x: sp.name(x) in _HTTP)
-        if not argv or sp.name(argv[0]) not in _HTTP or not _file_in(argv, raw): continue
-        urls = [u if '://' in u else 'http://' + u for i, x in enumerate(argv[1:]) if _ADDRESS.match(u := sp.expand(str(x), c.env) or str(x))
-                and ('://' in u or not str(argv[i]).startswith('-') and re.search(r'[/:]|^localhost$', u))]
-        if urls and not (urls := [u for u in urls if not _API_HOSTS.match(u)]): continue             # the code host's API is its own act (shellgate._http)
-        try: hs = [(urlsplit(u).hostname or '').rstrip('.') for u in urls] or ['']
-        except ValueError: hs = ['']
+        argv = (web := _webclient(c)) or sp.launched(c, lambda x: sp.name(x) in _HTTP | _COPIES)
+        tool = sp.name(argv[0]) if argv else ''
+        if tool == 'curl': argv = _config(argv, c.env, cwd, raw)
+        if tool in _COPIES: hs = _copied_to(argv, c, cwd, raw)
+        elif tool in _HTTP and _file_in(argv, raw): hs = _sites(argv, c, web)
+        else: continue
         for h in hs:
             if '$' in h or not free(store, t, h) or not h: out[h] = _act('' if '$' in h else h, raw)
     return list(out.values())
 
 
+def _sites(argv: list, c, web) -> list:
+    "The hosts an HTTP client's words name - '' for none it spells, [] where the call is another gate's."
+    from .shellgate import _API_HOSTS
+    urls = [u if '://' in u else 'http://' + u for i, x in enumerate(argv[1:]) if _ADDRESS.match(u := sp.expand(str(x), c.env) or str(x))
+            and ('://' in u or not str(argv[i]).startswith('-') and re.search(r'[/:]|^localhost$', u))]
+    if urls and not web and not (urls := [u for u in urls if not _API_HOSTS.match(u)]): return []             # the code host's API is its own act (shellgate._http)
+    try: return [(urlsplit(u).hostname or '').rstrip('.') for u in urls] or ['']
+    except ValueError: return ['']
+
+
 # ── THE DOOR ─────────────────────────────────────────────────────────────────────────────────────────────────────────────
-_LAST: dict = {}                # task -> (the line judged last, its folder): what a stopped upload is asked again as
+_LAST: dict = {}                # task -> {line: {cwd, ids, over}}: the lines at work, newest last - what a stopped upload is asked again as, and whose yes holds
 _CUT: dict = {}                 # task -> {line: the site its upload was stopped at}
 _DOOR = None
+
+
+def _begun(tid: int, line: str, cwd: str) -> dict:
+    "Line `line` is judged, about to run: the newest of its task's, and those whose call has ended are let go."
+    mine = _LAST.setdefault(tid, {})
+    for l in [l for l, r in list(mine.items()) if r['over'] and l != line]: mine.pop(l, None)
+    mine[line] = r = {'ids': set(), **(mine.pop(line, None) or {}), 'cwd': cwd, 'over': False}
+    return r
+
+
+def called(tid, line: str, cwd: str, iid: str, stays: bool = False) -> None:
+    "The CLI's own id of the call that runs `line`, by which its end is told (ended) - none for one left at work after its call (`stays`): its end is not seen."
+    if not line or not iid or not str(tid or '').isdigit(): return
+    r = _LAST.get(int(tid), {}).get(line) or _begun(int(tid), line, cwd)
+    if not stays and not re.search(r'(?<!&)&\s*$', line): r['ids'].add(iid)
+
+
+def ended(tid, *iids) -> None:
+    "A call of task `tid` ended (chatlog.step): the line it ran is over once no other call runs it."
+    for r in list(_LAST.get(int(tid), {}).values()):
+        if r['ids'] & set(iids): r['ids'] -= set(iids); r['over'] = not r['ids']
+
+
+def _line(tid: int) -> str:
+    "The line a stopped upload is taken to be: the newest still at work, else the newest."
+    rows = list(_LAST.get(tid, {}).items())[::-1]
+    return next((l for l, r in rows if not r['over']), rows[0][0] if rows else '')
 
 
 def env(tok: str) -> dict:
@@ -135,11 +233,21 @@ def env(tok: str) -> dict:
 
 
 def _approved(store, tid: int, host: str) -> bool:
-    "Did he press this very line's card: the line at work now, run again on his yes?"
+    "Is a line whose card for this site he pressed (or for a site it did not spell) at work - whatever else the task runs beside it?"
     from . import gate
-    line, cwd = _LAST.get(tid, ('', ''))
-    if not line or _CUT.get(tid, {}).get(line) != host: return False
-    return gate.key(_act(host, line), cwd, line) in pp._yes(store, tid)
+    return not pp._yes(store, tid).isdisjoint(gate.key(_act(h, l), r['cwd'], l) for l, r in list(_LAST.get(tid, {}).items()) for h in (host, ''))
+
+
+def _pushing(tid: int, host: str) -> bool:
+    "Is a `git push` at work that may reach this host? Its own rule judged it (shellgate) - a remote the line does not spell may be any."
+    from .shellgate import _outward, _remote, folder
+    for line, r in list(_LAST.get(tid, {}).items()):
+        for a in _outward(line):
+            if a.get('refs') is None: continue
+            to = str(a.get('to') or '')
+            at = {h for h, _ in _remote(folder(r['cwd'], to), push=True)} if to[:1] in ('', '@') and not a.get('moved') else ()
+            if not at or host in at: return True
+    return False
 
 
 def reach(host: str, port: int): return socket.create_connection((host, port), timeout=30)
@@ -173,8 +281,6 @@ class _Carry(socketserver.BaseRequestHandler):
         if not host: return self._say('400', 'Bad Request')
         store = self.server.store
         guarded = on(store) and not _within(host, _ai()) and not free(store, tid, host)
-        if guarded and host in _CUT.get(tid, {}).values() and not _approved(store, tid, host):
-            stop(store, tid, host); return self._say('403', stopped(host))
         try: up = reach(host, port)
         except OSError as e: return self._say('502', f'{host} was not reached ({type(e).__name__})')
         with up:
@@ -183,29 +289,45 @@ class _Carry(socketserver.BaseRequestHandler):
                 # ...one request a connection, so the next one, to another site, comes back through here
                 keep = [l for l in lines if not l.lower().startswith(('proxy-', 'connection:'))]
                 first_up = '\r\n'.join([f"{verb} {(u.path or '/') + ('?' + u.query if u.query else '')} HTTP/1.1", *keep, 'Connection: close', '', '']).encode('latin-1') + rest
-            self._pump(up, first_up, store, tid, host, guarded)
+            git = any(l.lower().startswith('user-agent: git/') for l in lines)           # ...git names itself on the tunnel it asks for too
+            if self._pump(up, first_up, store, tid, host, guarded, git) and verb != 'CONNECT': self._refuse(stopped(host))
 
-    def _pump(self, up, first_up: bytes, store, tid: int, host: str, guarded: bool):
+    def _refuse(self, why: str):
+        "Say why to a program still sending: what it has left is read to its end, for a line closed on it takes the answer with it."
+        self.request.settimeout(5); self._say('403', why); self.request.shutdown(socket.SHUT_WR)
+        end = time.monotonic() + 30
+        while time.monotonic() < end and self.request.recv(65536): pass
+
+    def _pump(self, up, first_up: bytes, store, tid: int, host: str, guarded: bool, git: bool) -> bool:
+        "Carry both ways until either ends -> was it stopped, with nothing answered yet?"
+        cut = answered = False
         for s in (self.request, up): s.settimeout(600)
         def sent(b: bytes) -> bool:
-            if guarded and self.server.over(tid, host, len(b)) and not _approved(store, tid, host): stop(store, tid, host); return False
+            nonlocal guarded, cut
+            if guarded and self.server.over(tid, host, len(b)):
+                # ...let by once, a line is let by to its end: the command that opened it is the one it was let by for
+                if _approved(store, tid, host) or git and _pushing(tid, host): guarded = False
+                else: cut = True; stop(store, tid, host); return False
             up.sendall(b); return True
-        if first_up and not sent(first_up): return
+        if first_up and not sent(first_up): return True
         # ...each way on its own thread: a program that sends while the site is still answering never waits on itself
         def there():
             try:
                 while (b := self.request.recv(65536)):
-                    if not sent(b): return [s.shutdown(socket.SHUT_RDWR) for s in (up, self.request)]
+                    if not sent(b): return up.shutdown(socket.SHUT_RDWR)
                 up.shutdown(socket.SHUT_WR)
             except OSError: pass
         (t := threading.Thread(target=there, daemon=True, name='outgoing-up')).start()
         try:
-            while (b := up.recv(65536)): self.server.over(tid, host, -len(b)); self.request.sendall(b)
-        finally:
-            for s in (up, self.request):
-                try: s.shutdown(socket.SHUT_RDWR)
-                except OSError: pass
-            t.join(5)
+            while (b := up.recv(65536)):
+                answered = answered or not b.startswith(b'HTTP/1.1 100 ')             # ...a bare "go on" answers nothing
+                self.server.over(tid, host, -len(b)); self.request.sendall(b)
+        except OSError: pass
+        if cut and not answered: return True
+        for s in (up, self.request):
+            try: s.shutdown(socket.SHUT_RDWR)
+            except OSError: pass
+        t.join(5); return False
 
 
 class Door(socketserver.ThreadingTCPServer):
@@ -216,8 +338,10 @@ class Door(socketserver.ThreadingTCPServer):
 
     def over(self, tid: int, host: str, n: int) -> bool:
         """Bytes sent (n > 0) or answered (n < 0) on this task and site: is more than FREE now sent and unanswered? An answer cancels what was sent before
-        it and is never credit for later (a page read first let an upload of its size through); nor do sent bytes only add up (that cut npm install)."""
-        with self.lock: self.sums[tid, host] = s = max(0, self.sums.get((tid, host), 0) + n)
+        it and is never credit for later (a page read first let an upload of its size through); nor do sent bytes only add up (that cut npm install).
+        What went over is not left standing: the requests after it have half of FREE to be answered in, so a stop never shuts a site to reading."""
+        with self.lock:
+            s = max(0, self.sums.get((tid, host), 0) + n); self.sums[tid, host] = FREE // 2 if s > FREE else s
         return s > FREE
 
 
@@ -226,11 +350,22 @@ def stopped(host: str) -> str:
 
 
 def stop(store, tid: int, host: str) -> None:
-    line, _ = _LAST.get(tid, ('', ''))
-    _CUT.setdefault(tid, {})[line] = host
+    line, cuts = _line(tid), _CUT.setdefault(tid, {})
+    told, cuts[line] = cuts.get(line) == host, host
     logger.info(f'outgoing: task {tid} - an upload to {host} was stopped')
     try: store.audit('task', tid, 'outgoing_stopped', 'taskuary', 'system', {'site': host, 'command': line[:400]})
     except Exception as e: logger.warning(f'outgoing: task {tid} - the stop was not written down - {e}')
+    # ...and its agent is told in the turn at work, once a line - off this thread, which the program waits on
+    if not told: threading.Thread(target=_say_why, args=(store, tid, host), daemon=True, name='outgoing-told').start()
+
+
+def _say_why(store, tid: int, host: str) -> None:
+    "A program cut inside TLS sees only a closed line: why, and the way on, by the road that takes news into a turn (browsergate._tell), else its next turn's."
+    from . import events
+    from .browsergate import _tell
+    try:
+        if _tell(store, tid, stopped(host), news=True) is False: events.note(store, tid, stopped(host))
+    except Exception as e: logger.warning(f'outgoing: task {tid} - its agent was not told of the stop - {e}')
 
 
 def start(store) -> None:

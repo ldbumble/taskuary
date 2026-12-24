@@ -234,6 +234,9 @@ def step(store, tid: int, sid: str, ref: str, step: dict, state=None, turns: boo
     `turns`: the row is the turn's that last updated it (a plan) - updated after his line, it is drawn anew below it, the old one left as it stood."""
     key = f's:{sid}:{ref}'
     step = with_stat(step)
+    if step.get('k') == 'tool' and {state, step.get('status')} & {'completed', 'failed'}:
+        from . import outgoing
+        outgoing.ended(tid, str(step.get('id') or ref), ref.partition('.')[2])
     # ...A CALL TASKUARY ANSWERED ITSELF (gate._no: his press did it, or its own refusal) reads that answer, never its CLI's bare "failed"
     if step.get('k') == 'tool' and step.get('status') == 'failed' and (w := answer_of(step.get('id') or ref) or answer_of(ref.partition('.')[2])):
         from .gate import press_state

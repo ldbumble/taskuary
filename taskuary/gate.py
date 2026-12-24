@@ -694,6 +694,9 @@ def decided(tc: dict, ctx: dict, judge=None) -> tuple:
     try: answer, why = (judge or tool_call)(tc, ctx)
     finally: presswait.RAISED.reset(tok)
     if answer == ALLOWED: wrote(tc, ctx)
+    from . import outgoing
+    raw = _raw(tc)
+    outgoing.called(ctx.get('task_id'), tool_of(tc)['command'], str(raw.get('cwd') or ctx.get('cwd') or ''), str(tc.get('toolCallId') or ''), bool(raw.get('run_in_background')))
     return answer, why, raised
 
 

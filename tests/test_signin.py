@@ -919,6 +919,38 @@ class RedirectLogins(unittest.TestCase):
         self.assertEqual(c.post('/api/signins/bank.example/forget-address', json=choice).status_code, 200)
         self.assertIsNone(signin.usable(self.s, self.site, self.dest))
 
+    def test_its_agent_picks_from_the_saved_addresses_and_only_his_press_types_it(self):
+        """The owner, 2026-12-23: "why don't we tell ai this is list of saved url's which ones' should it try?" - "first check exact match of course"."""
+        from taskuary import pagestep
+        signin.save(self.s, 'https://portal.payworth.example', BILLING, 'other-pw')
+        idp = 'https://login.vendor.example'; form = {**self.form, 'href': idp + '/signin'}
+        ask = lambda tid, **k: browserview.hand_over(self.s, tid, 'sign in', 'vendor.example', 'pick', watch=None, **k)
+        with on_page(idp), mock.patch.object(signin, 'fields_of', return_value=form), mock.patch.object(signin, 'shows_signin', return_value=True), \
+             mock.patch('taskuary.browsergate.page_error', return_value=''), mock.patch.object(signin, 'type_in', return_value={}) as typed, mock.patch.object(signin, '_continue'):
+            tid = Factory(self.s).task('Read the vendor invoice')
+            got = ask(tid)
+            self.assertFalse(got['ok'])
+            for w in (self.source, 'https://portal.payworth.example', USER, BILLING, '`login`'): self.assertIn(w, got['why'])
+            for w in (PW, 'other-pw'): self.assertNotIn(w, got['why'])
+            self.assertIsNone(signin.pending(self.s, tid), 'nothing is put to him yet')
+            self.assertIn('no login is saved', ask(tid, login='https://nowhere.example')['why'])
+            self.assertTrue(ask(tid, login='https://portal.payworth.example')['ok']); pagestep.sync(self.s, tid)
+            card = lambda t: json.loads(self.s._rows("SELECT DraftText FROM review WHERE TaskId=? AND Kind='action'", (t,))[-1]['DraftText'])
+            [m] = card(tid)['logins']
+            self.assertEqual((m['source'], m['destination'], m['other']), ('https://portal.payworth.example', idp, True)); typed.assert_not_called()
+            rid = signin.pending(self.s, tid)['request_id']
+            self.assertEqual(c.post(f'/api/signins/matches/{tid}', json={**m, 'request_id': rid}).status_code, 200)
+            self.assertTrue(until(lambda: typed.called, 5)); typed.assert_called_once_with('pick', 'vendor.example', BILLING, 'other-pw', origin=idp)
+            # ...allowed once, it is the exact match from then on: typed with no list and no card
+            typed.reset_mock(); signin._TRIED.clear(); nxt = Factory(self.s).task('Read it again')
+            got = ask(nxt); self.assertTrue(got.get('auto'), got); typed.assert_called_once()
+        # ...and "none" is his own sign-in, with no saved login on its card; a stranger's task is told no address
+        with on_page('https://login.other.example'), mock.patch.object(signin, 'fields_of', return_value={**self.form, 'href': 'https://login.other.example/x'}), \
+             mock.patch.object(signin, 'shows_signin', return_value=True), mock.patch('taskuary.browsergate.page_error', return_value=''):
+            t3 = Factory(self.s).task('Sign in'); self.assertTrue(ask(t3, login='none')['ok']); pagestep.sync(self.s, t3)
+            self.assertFalse(card(t3).get('logins'))
+            with mock.patch('taskuary.gate.theirs', return_value=True): self.assertNotIn('portal', json.dumps(ask(Factory(self.s).task('Theirs'))))
+
     def test_wrong_form_changed_request_and_changed_credential_never_authorize(self):
         [choice] = self.choices()
         for patch in (dict(href='https://bank.example.evil.example'), dict(top=False), dict(fresh=True),

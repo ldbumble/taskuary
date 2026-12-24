@@ -1196,7 +1196,7 @@ def signin_url(sid) -> tuple:
     return url, (w if _site(w := page_url(sid)) == _site(url) else url) if shared_signin(url) else url
 
 
-def hand_over(store, tid: int, what: str = '', site: str = '', sid: str = None, watch=..., sign_in: bool = False, ended: bool = False, account: str = '', browser_reason: str = '') -> dict:
+def hand_over(store, tid: int, what: str = '', site: str = '', sid: str = None, watch=..., sign_in: bool = False, ended: bool = False, account: str = '', browser_reason: str = '', login: str = '') -> dict:
     """Hand task `tid`'s owner the step `what` on its browser's page - done by Taskuary itself where it can (a saved sign-in), else one card.
     `site`: the domain the agent names for a sign-in. `sign_in`: a sign-in that names no
     site - a turn that ended on a login form - read off the page (signin.needs). `ended`: the agent's turn ended on it,
@@ -1237,7 +1237,13 @@ def hand_over(store, tid: int, what: str = '', site: str = '', sid: str = None, 
     # ...A SITE NAMED IS A SIGN-IN ONLY ON A PAGE THAT ASKS ONE (walk 10: "Enter your date of birth" on signup.live.com, named with its site,
     # took the saved sign-in's road and answered "Taskuary is signing in" while the step went to him): a page read with no box a sign-in
     # fills is his turn
-    got = signin.needs(store, tid, sid, site, what=what, watch=watch, account=account) if signing else your_turn(store, tid, sid, what, watch=watch, ended=ended)
+    from . import gate
+    got = signin.needs(store, tid, sid, site, what=what, watch=watch, account=account, login=login, pick=not (ended or sign_in or gate.theirs(store, tid))) if signing else your_turn(store, tid, sid, what, watch=watch, ended=ended)
+    # ...none is saved for this very address: the saved ones, for its agent to say which this page takes (signin.matching)
+    if isinstance(got, dict) and (got.get('choose') or got.get('nologin')):
+        said = f'no saved login is for {got["origin"]}; saved: {"; ".join(got["choose"])}' if got.get('choose') else f'no login is saved for "{got["nologin"]}"'
+        return {'ok': False, 'why': f'nothing was handed to him - {said}. Next: hand_over again with `login` the saved address this page belongs to, '
+                                    'which he allows on its card, or "none" for him to sign in himself'}
     # ...SEVERAL ACCOUNTS ON ONE SITE (the owner, 2026-12-17: "then agent can look up logins and choose the right one"): a name the site keeps none
     # under raised nothing, and is answered with the names it keeps; with none named the pick is his, on the card, and the answer says which there are
     kept = isinstance(got, dict) and got.get('accounts') or []

@@ -287,7 +287,8 @@ TOOLS = {
     'hand_over': ('own', "Browser step only the owner can do (login, code, CAPTCHA, payment). Tries saved logins first.",
                   _S({'what': {**_STR, 'description': 'Step shown on page'}, 'site': {**_STR, 'description': 'Login domain'},
                       'browser_reason': {**_STR, 'description': 'Why the connected tool cannot do this step'},
-                      'account': {**_STR, 'description': 'Username if multiple logins are saved'}},
+                      'account': {**_STR, 'description': 'Username if multiple logins are saved'},
+                      'login': {**_STR, 'description': 'Saved address to use here, or none'}},
                      ('what',)), ('POST', '/api/agent/hand-over')),
     # THE FORM A MAIL BRINGS (the owner, 2026-11-04: a permission slip to sign for their kid - "the agent should sign it and say 'do you
     # want me to send it out'"): signed with the picture the owner saved, which the agent never sees (handsign)
@@ -2161,7 +2162,7 @@ def _call(store, tid: int, name: str, args: dict, doors: dict, skip=()) -> str:
         from . import browserview
         if browserview.disabled(store.get_task(tid)): raise ValueError(browserview.OFF_MESSAGE)
         was = set(_waiting(store, tid))
-        out = browserview.hand_over(store, tid, str(a.get('what') or ''), str(a.get('site') or ''), account=str(a.get('account') or ''),
+        out = browserview.hand_over(store, tid, str(a.get('what') or ''), str(a.get('site') or ''), account=str(a.get('account') or ''), login=str(a.get('login') or ''),
                                     browser_reason=str(a.get('browser_reason') or ''))
         return raised_says(store, out, [r for r in _waiting(store, tid) if r not in was])
     if name == 'sign_form':

@@ -792,19 +792,18 @@ export function FillLink({ tid }) {
 }
 
 // A SAVED LOGIN FOR ANOTHER ADDRESS OF THE SAME SITE (pagestep `logins`): his press allows that exact address and types it (signin.allow_and_use).
-// On the card from its first draw, and in the same room pressed and settled
+// On the card from its first draw, and in the same room pressed, refused (its button says so, the reason on its hover) and settled
 function LoginMatch({ logins, tid, request, still }) {
-  const [going, setGoing] = useState(""), [err, setErr] = useState("");
+  const [going, setGoing] = useState(""), [err, setErr] = useState({});
   const go = async (m) => {
-    setGoing(m.account || "one"); setErr("");
+    setGoing(m.account || "one"); setErr({});
     try { await api.post(`/api/signins/matches/${tid}`, { account: m.account, saved: m.saved, source: m.source, destination: m.destination, request_id: request }); }
-    catch (x) { setGoing(""); setErr(x?.response?.data?.detail || "Could not use the saved login - try again"); }
+    catch (x) { setGoing(""); setErr({ [m.account]: x?.response?.data?.detail || "The saved login was not used" }); }
   };
   return <span data-tq-login-match="" style={{ display: "block" }}>{logins.map((m) => <Box key={m.account} component="span" sx={{ display: "block", my: 1, overflowWrap: "anywhere" }}>
-    Saved for <strong>{m.source}</strong>. Allow <strong>{m.destination}</strong> to use this login{m.code ? " and authenticator codes" : ""}{m.extra ? " and saved fields" : ""} now and on future visits?
-    <Button size="small" variant="outlined" disabled={still || !!going} onClick={() => go(m)} sx={{ display: "block", mt: 0.75 }}>
-      {going === (m.account || "one") && !still ? "Signing in…" : `Allow and sign in${m.account ? ` as ${m.account}` : ""}`}</Button></Box>)}
-    {err && <span role="alert" style={{ color: "var(--tq-danger, #8a2f2f)" }}>{err}</span>}</span>;
+    Saved for <strong>{m.source}</strong>{m.other ? ", a different site" : ""}. Allow <strong>{m.destination}</strong> to use this login{m.code ? " and authenticator codes" : ""}{m.extra ? " and saved fields" : ""} now and on future visits?
+    <Button size="small" variant="outlined" disabled={still || !!going} onClick={() => go(m)} title={err[m.account] || ""} aria-live="polite" color={err[m.account] ? "error" : "primary"} sx={{ display: "block", mt: 0.75 }}>
+      {going === (m.account || "one") && !still ? "Signing in…" : err[m.account] ? "Not signed in - try again" : `Allow and sign in${m.account ? ` as ${m.account}` : ""}`}</Button></Box>)}</span>;
 }
 
 // HIS PICK AMONG A SITE'S SAVED ACCOUNTS, ON THE SIGN-IN'S OWN CARD (pagestep `accounts`; the owner, 2026-12-17: every sign-in is kept, each

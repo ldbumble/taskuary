@@ -43,11 +43,14 @@
   [data-tq-lands] > .tq-aui-user-head { animation: tqLandSeen .3s ease-out .4s both; }
   [data-tq-land]:not([data-tq-in-air])::after { content: ""; position: absolute; inset: -1px; border-radius: inherit; pointer-events: none;
     box-shadow: 0 14px 30px -10px rgb(38 37 33 / .34), 0 3px 8px -3px rgb(38 37 33 / .16); animation: tqLandLift var(--tq-land-time) ease-in both; }
+  /* ...its shadow comes up as it clears the box: from the first frame, it showed down the box's side, cut off square at its foot */
+  .tq-land-air [data-tq-land]:not([data-tq-in-air])::after { animation-name: tqLandClears; }
   .tq-conv-pending-row[data-tq-just-sent] { animation: tqWaitIn .5s cubic-bezier(.3, .1, .1, 1) both; }
   @keyframes tqWaitIn { from { opacity: 0; translate: 0 16px; } to { opacity: 1; translate: 0 0; } }
   @keyframes tqLand { from, 12% { scale: var(--tq-land-from); } to { scale: 1; } }
   @keyframes tqLandRise { from { translate: 0 var(--tq-land-rise, 0px); } to { translate: 0 0; } }
   @keyframes tqLandSeen { from { opacity: var(--tq-land-seen, 0); } to { opacity: 1; } }
+  @keyframes tqLandClears { from, 18% { opacity: 0; } 50% { opacity: 1; } to { opacity: 0; } }
   @keyframes tqLandLift { from, 35% { opacity: 1; } to { opacity: 0; } }
 }
 /* WHOSE WORDS THEY ARE, SEEN BY THE BOX ALONE (the owner, 2026-12-25, of the round marks beside each box: "I don't love the logo on the right side of

@@ -90,6 +90,9 @@ def test_all_raw_projection_tables_have_atomic_dirty_triggers_and_rollback_is_cl
         store.cx.execute('''INSERT INTO task_artifact (TaskId,Name,Path,CreatedAt)
             VALUES (?,?,?,?)''', (task, 'owner.txt', '/synthetic/owner.txt', NOW))
         store.cx.commit()
+    # ...the chat log's worker has judged the new task (origin.judge writes its row) before a write is counted: landing mid-count it was a second one
+    from taskuary import chatlog
+    assert chatlog.settled()
     store.reconcile_processing_membership(fixed_now=NOW)
     complete = store.processing_reconcile_status()
 

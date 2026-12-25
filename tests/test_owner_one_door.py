@@ -38,7 +38,7 @@ class OwnerOneDoorTests(unittest.TestCase):
         s = MemoryStore()
         s.set_setting('owner_name', 'Alex Doyle', 'owner')            # an older install: the name saved beside the docs
         self.assertTrue(docs_hold_template_owner(s))
-        firstrun._who(s, {'name': 'Alex Doyle'})                     # same name typed again - still converts
+        firstrun._answer(s, {'name': 'Alex Doyle'})                     # same name typed again - still converts
         self.assertFalse(docs_hold_template_owner(s))
         _clean(s, self)
 

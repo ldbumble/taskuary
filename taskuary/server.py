@@ -11213,22 +11213,24 @@ class FirstRunConnBody(BaseModel): cid: int
 
 
 class FirstRunAboutBody(BaseModel):
-    name: str = ''; org: str = ''; role: str = ''; systems: list = []; job: str = ''; signature: str | None = None
-    docs: list[str] = []            # learn: which drafts to write (job, style, soul) - all three when none is named
+    # ...None is a box he never touched, and '' one he emptied
+    name: str | None = None; org: str | None = None; role: str | None = None; systems: list | None = None; job: str | None = None; signature: str | None = None
+    docs: list[str] = []            # learn: which drafts to write (firstrun.DRAFTS) - all of them when none is named
 
-class FirstRunDraftBody(BaseModel): doc: str; text: str = ''
+class FirstRunDraftBody(BaseModel): doc: str; text: str | None = None
 
-# ABOUT YOUR WORK: one question a screen - name, organisation, title, systems, suggested from the mail - then the job description
-# written from the mail with those in hand, for the owner to correct (firstrun.about / suggest_about / learn / job_state / save_about)
+# IS THIS YOU?: one page of what the mail says about him - name, organisation, title, signature, systems, then his job, what he works on, how he
+# writes and how he likes to work - his to correct, kept by one press (firstrun.about / read_me / learn / accept / save_about)
 @app.get('/api/setup/first-run/about')
 def first_run_about():
     from . import firstrun
     return firstrun.about(store)
 
-@app.post('/api/setup/first-run/about/suggest')
-def first_run_about_suggest():
+@app.post('/api/setup/first-run/about/read')
+def first_run_about_read(body: FirstRunAboutBody):
+    """The page opened, or left for his tasks with something typed: that is kept, and the read of his mail goes on behind it."""
     from . import firstrun
-    return firstrun.suggest_about(store)
+    return firstrun.read_me(store, body.model_dump(exclude={'docs', 'job'}, exclude_none=True))
 
 @app.get('/api/capabilities')
 def capabilities():
@@ -11267,27 +11269,15 @@ def signature_mailbox(body: MailboxSignatureBody):
 
 @app.post('/api/setup/first-run/about/learn')
 def first_run_about_learn(body: FirstRunAboutBody):
-    """The title answered or the mailboxes in: who they are saved, and the drafts named - JOB.md, STYLE.md, SOUL.md - written from the
-    mail with it in the background (Write it again, too)."""
+    """Write it again: what he typed so far kept, and the drafts named written from the mail with it in the background."""
     from . import firstrun
     docs = [d for d in body.docs if d in firstrun.DRAFTS] or list(firstrun.DRAFTS)
-    firstrun.learn(store, body.model_dump(exclude={'docs'}), docs=docs)
-    return {**firstrun.job_state(store), 'drafts': firstrun.drafts(store)}
-
-@app.get('/api/setup/first-run/about/job')
-def first_run_about_job():
-    from . import firstrun
-    return firstrun.job_state(store)
-
-@app.get('/api/setup/first-run/about/drafts')
-def first_run_about_drafts():
-    """Each setup draft's state - {job, style, soul}: none, running, ready (with its text) or failed (with why)."""
-    from . import firstrun
+    firstrun.learn(store, body.model_dump(exclude={'docs', 'job'}), docs=docs)
     return firstrun.drafts(store)
 
 @app.post('/api/setup/first-run/about/accept')
 def first_run_about_accept(body: FirstRunDraftBody):
-    """A draft's Looks right: the text as the owner left it, kept in its doc."""
+    """A draft as the owner left it, kept in its doc."""
     from . import firstrun
     try: return firstrun.accept(store, body.doc, body.text)
     except ValueError as e: raise HTTPException(404, str(e))
@@ -11296,12 +11286,6 @@ def first_run_about_accept(body: FirstRunDraftBody):
 def first_run_about_save(body: FirstRunAboutBody):
     from . import firstrun
     firstrun.save_about(store, body.model_dump(exclude_none=True))
-    return firstrun.state(store)
-
-@app.post('/api/setup/first-run/about/skip')
-def first_run_about_skip():
-    from . import firstrun
-    firstrun.skip_about(store)
     return firstrun.state(store)
 
 @app.post('/api/setup/first-run/finish')

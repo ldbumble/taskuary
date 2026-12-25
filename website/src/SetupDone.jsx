@@ -40,7 +40,9 @@ function Confetti() {
 
 // `aiError`: the AI failing on the real mail. Then it is not complete: "reading and sorting your mail" with a big Go to my day stood over
 // a line saying the AI was not sorting anything (the non-coder audit, 2026-10-17) - the problem, and Change AI as the one big button
-export default function SetupDone({ onDay, onMore, aiError = "", onChangeAi }) {
+// `more`: [step, label] of what is optional, a quiet press each (setupSteps.EXTRAS) - they were steps of their own in the strip, and read as more to do.
+// `again`: setup reopened and done already - the same way on, without the celebration
+export default function SetupDone({ onDay, onMore, more = [], again = false, aiError = "", onChangeAi }) {
   if (aiError) return (
     <Box data-tq-setup-done="ai-error" sx={{ minHeight: "56vh", display: "flex", flexDirection: "column", alignItems: "center",
       justifyContent: "center", gap: 2, textAlign: "center", px: 2 }}>
@@ -54,13 +56,14 @@ export default function SetupDone({ onDay, onMore, aiError = "", onChangeAi }) {
   return (
     <Box data-tq-setup-done="" sx={{ position: "relative", minHeight: "56vh", display: "flex", flexDirection: "column", alignItems: "center",
       justifyContent: "center", gap: 2, textAlign: "center", px: 2 }}>
-      <Confetti />
-      <Typography component="h2" sx={{ fontSize: 34, fontWeight: 700, letterSpacing: -0.5, position: "relative", zIndex: 1 }}>Setup complete</Typography>
+      {!again && <Confetti />}
+      <Typography component="h2" sx={{ fontSize: 34, fontWeight: 700, letterSpacing: -0.5, position: "relative", zIndex: 1 }}>{again ? "You're all set" : "Setup complete"}</Typography>
       <Typography sx={{ color: DIM, fontSize: 15.5, maxWidth: 520, position: "relative", zIndex: 1 }}>
-        Taskuary is reading and sorting what came in. Your day is ready - everything waiting, most important first.</Typography>
+        {again ? "Your AI, your main source and your answers are in." : "Taskuary is reading and sorting what came in. Your day is ready - everything waiting, most important first."}</Typography>
       <Button variant="contained" disableElevation size="large" onClick={onDay}
         sx={{ fontSize: 18, px: 5, py: 1.5, borderRadius: 2.5, mt: 1, position: "relative", zIndex: 1 }}>Go to my day</Button>
-      <Button size="small" onClick={onMore} sx={{ color: DIM, position: "relative", zIndex: 1 }}>Connect more apps first</Button>
+      <Box sx={{ display: "flex", flexWrap: "wrap", justifyContent: "center", gap: 0.5, position: "relative", zIndex: 1 }}>
+        {more.map(([step, words]) => <Button key={step} size="small" data-tq-setup-more={step} onClick={() => onMore(step)} sx={{ color: DIM }}>{words}</Button>)}</Box>
     </Box>
   );
 }

@@ -25,8 +25,8 @@ test("whatever comes in on the right while he has the task open lands the same w
 
 test("his own floats up from the box and never a long way, what came from elsewhere settles where it stands", () => {
   const view = { bottom: 700 };
-  assert.equal(riseOf({ bottom: 660 }, view), 40, "from the box's top edge"); assert.equal(riseOf({ bottom: 200 }, view), 72, "a chat with little in it: a short way still");
-  assert.equal(riseOf({ bottom: 740 }, view), 0, "under the edge: it settles in place");
+  assert.equal(riseOf({ bottom: 680 }, view), 64, "out from behind the box's top edge"); assert.equal(riseOf({ bottom: 200 }, view, false), 64, "a chat with little in it: a short way still");
+  assert.equal(riseOf({ bottom: 680 }, view, false), 20, "a chat that does not scroll yet gets no scrollbar for it"); assert.equal(riseOf({ bottom: 740 }, view, false), 0);
 });
 
 test("painted only, one slow float with no bounce, and nothing moves where motion is turned down", () => {

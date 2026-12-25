@@ -18,19 +18,21 @@
    where it stands. Painted only - nothing round it moves - and from its right edge, so it never reaches past the chat's (evals/screenrules truth.on_screen).
    Its shadow is a layer of its own that fades, so each frame is the compositor's alone and a busy page drops none */
 @media (prefers-reduced-motion: no-preference) {
-  [data-tq-land] { --tq-land-from: 1.1; --tq-land-time: 1.1s; --tq-land-seen: 0; position: relative; z-index: 2; transform-origin: 100% 100%;
-    animation: tqLand var(--tq-land-time) cubic-bezier(.45, 0, .15, 1) both, tqLandSeen .24s ease-out both; }
+  [data-tq-land] { --tq-land-from: 1.1; --tq-land-time: .95s; --tq-land-seen: 0; position: relative; z-index: 2; transform-origin: 100% 100%;
+    animation: tqLand var(--tq-land-time) cubic-bezier(.45, 0, .15, 1) both, tqLandSeen .2s ease-out both; }
   [data-tq-land~="long"] { --tq-land-from: 1.05; }
   [data-tq-land~="heard"] { --tq-land-seen: .55; }
-  [data-tq-land~="typed"] { animation-name: tqLand, tqLandSeen, tqLandRise; animation-duration: var(--tq-land-time), .24s, var(--tq-land-time);
-    animation-timing-function: cubic-bezier(.45, 0, .15, 1), ease-out, cubic-bezier(.3, .1, .1, 1); }
+  [data-tq-land~="typed"] { animation-name: tqLand, tqLandSeen, tqLandRise; animation-duration: var(--tq-land-time), .2s, var(--tq-land-time);
+    animation-timing-function: cubic-bezier(.45, 0, .15, 1), ease-out, cubic-bezier(.25, .6, .2, 1); }
+  /* ...and its time comes up as it settles: standing there first, over nothing, it gave the place away */
+  [data-tq-lands] > .tq-aui-user-head { animation: tqLandSeen .35s ease-out .45s both; }
   [data-tq-land]::after { content: ""; position: absolute; inset: -1px; border-radius: inherit; pointer-events: none; box-shadow: 0 14px 30px -10px rgb(38 37 33 / .34), 0 3px 8px -3px rgb(38 37 33 / .16);
     animation: tqLandLift var(--tq-land-time) ease-in both; }
   .tq-conv-pending-row[data-tq-just-sent] { animation: tqWaitIn .5s cubic-bezier(.3, .1, .1, 1) both; }
   @keyframes tqWaitIn { from { opacity: 0; translate: 0 16px; } to { opacity: 1; translate: 0 0; } }
   @keyframes tqLand { from, 12% { scale: var(--tq-land-from); } to { scale: 1; } }
   @keyframes tqLandRise { from { translate: 0 var(--tq-land-rise, 0px); } to { translate: 0 0; } }
-  @keyframes tqLandSeen { from { opacity: var(--tq-land-seen); } to { opacity: 1; } }
+  @keyframes tqLandSeen { from { opacity: var(--tq-land-seen, 0); } to { opacity: 1; } }
   @keyframes tqLandLift { from, 35% { opacity: 1; } to { opacity: 0; } }
 }
 /* WHOSE WORDS THEY ARE, SEEN BY THE BOX ALONE (the owner, 2026-12-25, of the round marks beside each box: "I don't love the logo on the right side of

@@ -362,7 +362,7 @@ TOOLS = {
                     'title': _STR, 'skill': {**_STR, 'description': 'routine: link an existing skill by name or supply a SKILL.md path'},
                     'routine': {**_STR, 'description': 'routine: its title'},
                     'skill_text': {**_STR, 'description': 'routine: a new SKILL.md (name and description frontmatter), saved with the routine at his press'},
-                    'daily_at': _STR, 'cron': _STR, 'every_minutes': {'type': 'integer', 'description': 'routine: repeat every N minutes'}, 'browser': {'type': 'boolean', 'description': 'routine: it works a website in the browser'},
+                    'daily_at': _STR, 'cron': _STR, 'every_minutes': {'type': 'integer', 'description': 'routine: repeat every N minutes'}, 'browser': {'type': 'boolean', 'description': 'routine: works a website'},
                     'auto_email_to': {'type': 'string', 'description': 'routine: opt-in auto-send addresses (comma-separated, include copies), empty disables'},
                     'presses': {'type': 'array', 'items': {'type': 'object'}, 'description': 'routine: [{site, button}] its runs click without waiting'},
                     'goal': {'type': 'string', 'description': 'Requested end result, including any action requiring approval'},

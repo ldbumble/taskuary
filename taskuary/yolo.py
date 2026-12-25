@@ -132,10 +132,11 @@ def routine_allows(store, rv: dict) -> bool:
 def deploys(store, rv: dict) -> str:
     "'repo_work' - card `rv` gets a deploy ready (a commit, a branch, a pull request); 'same_deploy' - a step of the deploy he said yes to; else ''."
     from . import gate, presspolicy
-    if not rv or rv.get('Kind') != 'action' or rv.get('Status') != 'pending' or gate.theirs(store, rv.get('TaskId')): return ''
+    if not rv or rv.get('Kind') != 'action' or rv.get('Status') != 'pending': return ''
     try: ours, k = gate.deploy(store, rv['TaskId'], json.loads(rv.get('DraftText') or '{}'))
     except Exception as e: logger.debug(f'yolo: whether card {rv.get("ReviewId")} is a deploy step was not read - {e}'); return ''
-    return '' if not ours else 'repo_work' if not k else 'same_deploy' if k in presspolicy._yes(store, rv['TaskId']) else ''
+    # ...whose task it is, asked only of a card that is one: every press reads this, and a letter's reads no row for it (the locked count)
+    return '' if not ours or gate.theirs(store, rv['TaskId']) else 'repo_work' if not k else 'same_deploy' if k in presspolicy._yes(store, rv['TaskId']) else ''
 
 
 def given(store, rvs: list) -> str:

@@ -657,9 +657,11 @@ class OneReadPerRequestTests(unittest.TestCase):
     def test_a_look_while_a_write_is_landing_keeps_no_row_from_before_it(self):
         """sqlite reads out of its transaction as the commit begins, the rows still the old ones to every reader: a look in that beat kept them
         under the new count, and what the write had settled read unsettled (a call held at a pressed card slept on, macOS CI 2026-12-25)."""
-        import threading
+        import sys, threading
+        # ...the two threads change places often, so a look falls inside each commit: at the usual 5 ms a macOS runner took over a minute
+        self.addCleanup(sys.setswitchinterval, sys.getswitchinterval()); sys.setswitchinterval(1e-5)
         tid = Factory(self.s).task('Rota'); q = 'SELECT Title FROM task WHERE TaskId=?'
-        go, landed, seen, n = threading.Barrier(2), threading.Event(), [], 600
+        go, landed, seen, n = threading.Barrier(2), threading.Event(), [], 100
         def look():
             for i in range(n):
                 with self.req():

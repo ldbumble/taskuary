@@ -1,8 +1,4 @@
-<<<<<<<< HEAD:taskuary/web/assets/GameScene-Cs0fjLW-.js
-import{r as Xe,j as be,B as Ke,a0 as $s,a1 as Dh,a3 as _c,a5 as Zr,T as ci,$ as jr,v as vc,eV as xc}from"./index-RrOMZede.js";/**
-========
 import{r as Xe,j as be,B as Ke,a0 as $s,a1 as Dh,a3 as _c,a5 as Zr,T as ci,$ as jr,v as vc,eU as xc}from"./index-6H5sepIQ.js";/**
->>>>>>>> clean-prompt:taskuary/web/assets/GameScene-Ci2YTt2E.js
  * @license
  * Copyright 2010-2025 Three.js Authors
  * SPDX-License-Identifier: MIT

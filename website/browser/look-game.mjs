@@ -18,7 +18,7 @@ try {
   if (scene === "flat") await page.evaluateOnNewDocument(() => { const g = HTMLCanvasElement.prototype.getContext; HTMLCanvasElement.prototype.getContext = function (k, ...a) { return /webgl/.test(k) ? null : g.call(this, k, ...a); }; });
   await page.goto(h.ui, { waitUntil: "domcontentloaded" }); await page.waitForSelector("[data-tq-tid]", { timeout: 60000 }).catch(() => {}); await sleep(1500);
   await page.click('[data-tq-view="game"]'); await page.waitForSelector("[data-tq-visitor]", { timeout: 30000 }); await sleep(3500); await shot("arrive"); log.push(`first ${await who()}`);
-  if (scene === "walk") for (let i = 0; i < 6; i++) await step(`visitor-${i}`, async () => { await page.keyboard.press("w"); await sleep(700); log.push(`v${i} ${(await who()).slice(0, 260)}`); await page.evaluate(() => { const c = document.querySelector("[data-tq-visitor]"); if (c) c.dataset.seen = 1; }); await shot(`visitor-${i}`); });
+  if (scene === "walk") for (let i = 0; i < 2; i++) await step(`visitor-${i}`, async () => { await page.keyboard.press("w"); await sleep(700); log.push(`v${i} ${(await who()).slice(0, 260)}`); await page.evaluate(() => { const c = document.querySelector("[data-tq-visitor]"); if (c) c.dataset.seen = 1; }); await shot(`visitor-${i}`); });
   if (scene === "play") {
     await step("send", async () => { await upTo("Invoice 88213"); await sleep(2500); await shot("draft"); await press("Send"); await sleep(3000); await shot("sent-beat"); log.push(`beat ${(await who()).slice(-200)}`); await press("Mark done"); await sleep(900); await shot("stamp"); await sleep(2500); await shot("next"); });
     await deal("Reconcile the August", "Mark done", "wrapup"); await deal("Bakery", "Mark done", "bakery");

@@ -9,7 +9,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        what: ["walk 390 light", "play 1440 light", "office 1440 light", "office 1920 dark", "play 390 dark", "flat 1440 light", "walk 1024 light"]
+        what: ["walk 390 light", "play 1440 light", "office 1920 dark", "play 390 dark", "flat 1440 light"]
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6

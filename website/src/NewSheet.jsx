@@ -18,7 +18,7 @@ import { ButtonBar } from "./ButtonBar.jsx";
 import CloseIcon from "@mui/icons-material/Close";
 import api from "./api";
 import { prefetchTask } from "./taskDetail.js";
-import { ACCENT, ACCENT2, BORDER, DIM, FAINT, INK, PANEL, ROLES, mono } from "./theme.jsx";
+import { ACCENT, BORDER, DIM, FAINT, INK, PANEL, ROLES, label as smallLabel, mono } from "./theme.jsx";
 import { ChannelIcon, MicButton, useAgents, usePeopleSearch } from "./ui.jsx";
 import { withFound } from "./peopleSearch.js";
 import { outcomeOf } from "./dispatchOutcome.js";
@@ -56,8 +56,7 @@ const TITLE = { chat: "What do you need?", agent: "An agent's job", workflow: "A
   skill: "A skill", send: "A message", meeting: "A meeting", goal: "A goal", note: "A note" };
 
 const Label = ({ children }) => (
-  <Typography sx={{ ...mono, fontSize: 9.5, fontWeight: 600, letterSpacing: ".11em",
-    textTransform: "uppercase", color: ACCENT2, mb: 0.75 }}>{children}</Typography>
+  <Typography sx={{ ...smallLabel, mb: 0.75 }}>{children}</Typography>
 );
 
 const Fork = ({ on, title, hint, onClick }) => (

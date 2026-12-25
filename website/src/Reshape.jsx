@@ -187,8 +187,8 @@ const FoldIntoAnother = ({ taskId, taskRef, onDone, onLeave, onStay }) => {
             renderOption={(props, o) => (
               <li {...props} style={{ display: "block", fontSize: 12.5 }}>
                 <span style={{ ...mono, color: "var(--tq-link, #55697a)", fontWeight: 600 }}>{o.ref}</span> {o.title}
-                {o.closed && <span style={{ color: "var(--tq-warning, #867f74)", fontSize: 10.5 }}> · closed</span>}
-                <div style={{ color: "var(--tq-warning, #867f74)", fontSize: 10.5 }}>{o.why} · match {o.score.toFixed(2)}</div>
+                {o.closed && <span style={{ color: "var(--tq-muted, #6e685f)", fontSize: 10.5 }}> · closed</span>}
+                <div style={{ color: "var(--tq-muted, #6e685f)", fontSize: 10.5 }}>{o.why} · match {o.score.toFixed(2)}</div>
               </li>
             )}
             renderInput={(params) => <TextField {...params} placeholder="the task this is really the same as — or its number" />} />

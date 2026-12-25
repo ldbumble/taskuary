@@ -34,7 +34,7 @@ export default function CloseNote({ anchor, onClose, onSubmit, inline = false, t
         <Button size="small" variant="contained" disableElevation disabled={busy || !note.trim()} onClick={go} title={hint("close_note")}>
           {busy ? "Closing…" : label("close_note")}</Button>
         <Button size="small" disabled={busy} onClick={onClose}>Cancel</Button>
-        <Typography variant="caption" sx={{ color: "var(--tq-muted, #8b857b)", ml: "auto" }}>Kept on the task. Nothing is sent.</Typography>
+        <Typography variant="caption" sx={{ color: "var(--tq-muted, #6e685f)", ml: "auto" }}>Kept on the task. Nothing is sent.</Typography>
       </Box>
       {err && <Typography sx={{ fontSize: 11.5, color: "var(--tq-danger, #7a2f3c)" }}>{err}</Typography>}
     </Box>

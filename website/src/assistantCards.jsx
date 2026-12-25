@@ -71,7 +71,7 @@ const errText = (e) => e?.response?.data?.detail || e?.message || "That did not 
 const edge = (lane) => { const r = laneMeta(lane).role; return r ? ROLES[r].solid : "#d3ccc1"; };
 const primary = { color: "#fff", background: ASSISTANT.gradient, "&:hover": { background: "linear-gradient(90deg, #465866, #698368)" } };
 const quiet = { color: "var(--tq-secondary, #4d4a43)", borderColor: "var(--tq-border, #d6cec1)", bgcolor: "var(--tq-panel, #fffdfb)" };
-const faint = { color: "var(--tq-warning, #867f74)" };
+const faint = { color: "var(--tq-muted, #6e685f)" };
 
 // where a thing came from: the channel's own logo, a calendar for a meeting, a terminal for an
 // agent, the mark for the assistant's own line
@@ -1535,7 +1535,7 @@ export function WalkCard({ card, at, total, onNavigate, onNext, onBack, onRestar
             it's done. Make the walk through accurate to what was completed"). */}
         {"done" in card && (
           <span aria-hidden="true" title={card.done ? "already done" : "not done yet"}
-            style={{ marginRight: 7, fontSize: 13, fontWeight: 600, color: card.done ? "var(--tq-success, #47654a)" : "var(--tq-warning, #b3aa9c)" }}>
+            style={{ marginRight: 7, fontSize: 13, fontWeight: 600, color: card.done ? "var(--tq-success, #47654a)" : "var(--tq-muted, #b3aa9c)" }}>
             {card.done ? "☑" : "☐"}</span>
         )}
         {card.title}

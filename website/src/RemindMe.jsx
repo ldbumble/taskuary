@@ -66,7 +66,7 @@ export function RemindPicker({ task, anchor, onClose, onDone, path, act = null, 
                 <Button size="small" variant="contained" disabled={busy} onClick={() => set(usual.on, usualLabel(usual))} disableElevation
                   sx={{ fontSize: 11, minHeight: 26, py: 0, px: 1, color: "#fff", bgcolor: "#55697a", "&:hover": { bgcolor: "#46586a" } }}>{usualLabel(usual)}</Button>
                 {/* ...the line it is read from on hover: the owner corrects the day in LEARNED.md, How you work (2026-10-25) */}
-                <Typography component="span" sx={{ fontSize: 11, color: "var(--tq-warning, #6b6459)" }} title={usualLine(usual)}>{usualWhy(usual)}</Typography>
+                <Typography component="span" sx={{ fontSize: 11, color: "var(--tq-muted, #6b6459)" }} title={usualLine(usual)}>{usualWhy(usual)}</Typography>
               </>}
             </Box>)}
           <Box sx={{ display: "flex", flexWrap: "wrap", gap: 0.5 }}>
@@ -76,13 +76,13 @@ export function RemindPicker({ task, anchor, onClose, onDone, path, act = null, 
             ))}
           </Box>
           {/* later TODAY, at a time (2026-10-06: only tomorrow could be picked); the server refuses a time already gone */}
-          <Box component="label" sx={{ display: "grid", gap: 0.4, fontSize: 11.5, color: "var(--tq-warning, #6b6459)" }}>
+          <Box component="label" sx={{ display: "grid", gap: 0.4, fontSize: 11.5, color: "var(--tq-muted, #6b6459)" }}>
             Later today
             <input type="time" id={`remind-time-${task.TaskId}`} disabled={busy}
               onBlur={(e) => e.target.value && set(`today ${e.target.value}`, `today at ${e.target.value}`)}
               style={{ font: "inherit", fontSize: 13, padding: "4px 6px", borderRadius: 6, border: "1px solid var(--tq-border, #d8d1c5)" }} />
           </Box>
-          <Box component="label" sx={{ display: "grid", gap: 0.4, fontSize: 11.5, color: "var(--tq-warning, #6b6459)" }}>
+          <Box component="label" sx={{ display: "grid", gap: 0.4, fontSize: 11.5, color: "var(--tq-muted, #6b6459)" }}>
             Or pick a day
             <input type="date" id={`remind-${task.TaskId}`} min={iso(tomorrow)} disabled={busy}
               onChange={(e) => e.target.value && set(e.target.value)}

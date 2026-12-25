@@ -2894,7 +2894,7 @@ function RemoveConnection({ conn, reload, onBack, channel = "" }) {
   return (
     <Box sx={{ mt: 3, pt: 1.5, borderTop: `1px solid ${BORDER}`, maxWidth: 720 }}>
       <Box sx={{ display: "flex", gap: 1, alignItems: "center", flexWrap: "wrap" }}>
-        <Button size="small" startIcon={<DeleteOutlineIcon sx={{ fontSize: 15 }} />} sx={{ color: "var(--tq-warning, #867f74)" }}
+        <Button size="small" startIcon={<DeleteOutlineIcon sx={{ fontSize: 15 }} />} sx={{ color: "var(--tq-muted, #6e685f)" }}
           title="Asks once, then wipes its saved sign-in and settings and switches its sources off - Undo puts them back"
           onClick={() => setAsking(true)}>Remove connection</Button>
         {line && <Typography data-tq-used-by="" variant="caption" sx={{ color: DIM, lineHeight: 1.5 }}>{line}</Typography>}
@@ -3309,7 +3309,7 @@ export function ChannelDetail({ conn: savedConn, sources: savedSources, reload, 
             {s.LastPolledAt && <Typography variant="caption" sx={{ color: FAINT }}>polled {timeAgo(s.LastPolledAt)}</Typography>}
             <Switch checked={!!s.Active} onChange={() => toggleSource(s)} />
             <IconButton size="small" title="Remove it (off keeps it listed) - Undo puts it back" aria-label={`Remove ${s.Address}`} onClick={() => removeSrc(s)}>
-              <DeleteOutlineIcon sx={{ fontSize: 16, color: "var(--tq-warning, #867f74)" }} />
+              <DeleteOutlineIcon sx={{ fontSize: 16, color: "var(--tq-muted, #6e685f)" }} />
             </IconButton>
           </Box>
         ))}

@@ -25,7 +25,7 @@
 .tq-aui-step summary::after { content: "▸"; margin-left: auto; padding-left: 8px; color: var(--tq-muted, #aaa59b); font-size: 11px; }
 .tq-aui-step[open] summary::after { content: "▾"; }
 .tq-aui-step summary:hover { background: var(--tq-inset, #f4f1ea); }
-.tq-aui-step summary:hover::after { color: var(--tq-muted, #858078); }
+.tq-aui-step summary:hover::after { color: var(--tq-muted, #6e685f); }
 /* ...ONE LINE, LEFT, NEVER WRAPPED AND CENTRED (the judge's walk, 2026-11-19: a raw search query wrapped across three centred lines): the row says
    its few words and stops at the edge - the whole of it is behind the row */
 .tq-aui-step summary span:not(.tq-aui-tool-dot), .tq-aui-step-line span:not(.tq-aui-tool-dot) { min-width: 0; overflow: hidden; text-overflow: ellipsis;
@@ -35,18 +35,18 @@
 .tq-aui-step em { color: var(--tq-warning, #8a6d1f); font-size: 11px; font-style: normal; white-space: nowrap; }
 .tq-aui-step.tq-aui-tool-error em { color: var(--tq-danger, #9a4e53); }
 /* ...a step the agent retried and got through (agentSteps `recovered`): a quiet note, never the failure's red */
-.tq-aui-step.tq-aui-tool-recovered em, .tq-aui-step.tq-aui-tool-refused em, .tq-aui-step.tq-aui-tool-none em { color: var(--tq-muted, #858078); }
-.tq-aui-step-thought summary, .tq-aui-step-thought .tq-aui-step-line { font-style: italic; color: var(--tq-muted, #858078); }
+.tq-aui-step.tq-aui-tool-recovered em, .tq-aui-step.tq-aui-tool-refused em, .tq-aui-step.tq-aui-tool-none em { color: var(--tq-muted, #6e685f); }
+.tq-aui-step-thought summary, .tq-aui-step-thought .tq-aui-step-line { font-style: italic; color: var(--tq-muted, #6e685f); }
 .tq-aui-step pre { margin: 2px 0 6px 21px; padding: 8px 10px; max-height: 220px; overflow-x: hidden; overflow-y: auto; border-radius: 7px;
   background: var(--tq-inset, #f1ede5); color: var(--tq-text, #3f423c); font: 10.5px/1.45 'Cascadia Mono', Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; word-break: break-word; }
-.tq-aui-note { margin: 0 0 4px; padding: 2px 6px; color: var(--tq-muted, #858078); font-size: 11.5px; }
+.tq-aui-note { margin: 0 0 4px; padding: 2px 6px; color: var(--tq-muted, #6e685f); font-size: 11.5px; }
 .tq-aui-note-error { color: var(--tq-danger, #9a4e53); }
 @keyframes tqAuiPulse { 50% { opacity: .3; } }
 /* a helper's own steps, under its row (agentSteps kids) */
 .tq-aui-helper-steps { margin: 2px 0 4px 18px; padding-left: 8px; border-left: 2px solid var(--tq-border, #e6e0d4); }
 [data-tq-step-alongside] { margin-right: 6px; }
 /* a file the agent named for a call that its title does not say (agentSteps.agentWords) */
-.tq-aui-step-chip { margin-left: 6px; padding: 0 5px; border-radius: 4px; background: var(--tq-inset, #f1ede5); color: var(--tq-muted, #858078); font-size: 11px; }
+.tq-aui-step-chip { margin-left: 6px; padding: 0 5px; border-radius: 4px; background: var(--tq-inset, #f1ede5); color: var(--tq-muted, #6e685f); font-size: 11px; }
 /* ...his skill's name on its row, a link that opens it (AgentStepRows Label), in the chat's own link colour */
 .tq-aui-step-link { color: var(--tq-link, #55697a); font-weight: 600; text-decoration: none; }
 .tq-aui-step-link:hover { text-decoration: underline; }

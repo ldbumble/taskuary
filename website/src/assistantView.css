@@ -43,7 +43,7 @@
 .tq-pile-head span.lvl-task, .tq-sum-head span.lvl-task { color: #fff; background: #5f7a5f; border: 1px solid #5f7a5f; }
 .tq-pile-head span.lvl-reports, .tq-pile-head span.lvl-ideas, .tq-sum-head span.lvl-reports, .tq-sum-head span.lvl-ideas { color: #fff; background: #827356; border: 1px solid #827356; }
 .tq-pile-head span.lvl-fyi, .tq-sum-head span.lvl-fyi { color: #fff; background: #7b7366; border: 1px solid #7b7366; }
-.tq-pile-head span.lvl-later, .tq-sum-head span.lvl-later, .tq-pile-head span.lvl-watching, .tq-sum-head span.lvl-watching { color: var(--tq-warning, #7b7366); background: transparent; border: 1px dashed #7b7366; }   /* put off: the oat, as an outline */
+.tq-pile-head span.lvl-later, .tq-sum-head span.lvl-later, .tq-pile-head span.lvl-watching, .tq-sum-head span.lvl-watching { color: var(--tq-muted, #6e685f); background: transparent; border: 1px dashed #7b7366; }   /* put off: the oat, as an outline */
 .tq-pile-head hr { flex: 1 1 auto; border: 0; border-top: 1px solid var(--tq-border, #ece7e0); margin: 0; }
 .tq-pile-danger { flex-shrink: 0; font: 600 13px/1 'IBM Plex Sans', system-ui, sans-serif; }
 .tq-pile-head em { font: 400 11.5px 'IBM Plex Sans', system-ui, sans-serif; font-style: normal; color: var(--tq-secondary, #746e64); font-variant-numeric: tabular-nums; }
@@ -224,7 +224,7 @@
 .tq-msg.you { grid-template-columns: minmax(0, 1fr); }
 .tq-msg.you .body { justify-self: end; max-width: 78%; background: var(--tq-inset, #f1eee8); border: 1px solid var(--tq-border, #dfdbd3); border-radius: 13px 13px 4px 13px; padding: 8px 12px; white-space: pre-wrap; }
 .tq-msg.receipt .body { color: var(--tq-success, #4c6450); font-size: 12px; }
-.tq-msg .at { font: 500 9.5px 'IBM Plex Mono', Consolas, monospace; color: var(--tq-muted, #a09b92); margin-top: 3px; }
+.tq-msg .at { font: 500 9.5px 'IBM Plex Mono', Consolas, monospace; color: var(--tq-muted, #6e685f); margin-top: 3px; }
 .tq-work { margin: 2px 0 6px; padding: 6px 9px; border-left: 2px solid var(--tq-border, #dde1d6); font: 10.5px/1.5 'IBM Plex Mono', Consolas, monospace; color: var(--tq-secondary, #6e685f); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tq-work div { overflow: hidden; text-overflow: ellipsis; }
 /* beside its working words, on their line; tabular digits so the count does not jitter as it ticks */
@@ -444,7 +444,7 @@
 .tq-fyi-line { display: flex; align-items: baseline; gap: 7px; width: 100%; min-width: 0; padding: 7px 8px 2px; border: 0; background: none;
   font: inherit; text-align: left; cursor: pointer; border-radius: 6px; }
 .tq-fyi-line:hover { background: var(--tq-panel, #f7f3ec); }
-.tq-fyi-line .at { flex: 0 0 auto; font-size: 10.5px; color: var(--tq-warning, #8a8378); white-space: nowrap; }
+.tq-fyi-line .at { flex: 0 0 auto; font-size: 10.5px; color: var(--tq-muted, #6e685f); white-space: nowrap; }
 .tq-fyi-line b { flex: 0 0 auto; font-size: 12.5px; color: var(--tq-text, #262521); }
 .tq-fyi-line .t { flex: 1 1 auto; min-width: 0; font-size: 12.5px; line-height: 1.45; color: var(--tq-text, #262521);
   overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
@@ -465,7 +465,7 @@
 .tq-item-msg-h.press { cursor: pointer; border-radius: 6px; }
 .tq-item-msg-h.press:hover b { text-decoration: underline; }
 .tq-item-msg-h b { font-size: 12.5px; color: var(--tq-text, #262521); font-weight: 600; white-space: nowrap; }
-.tq-item-msg-h .at { margin-left: auto; font-size: 10.5px; color: var(--tq-warning, #8a8378); white-space: nowrap; }
+.tq-item-msg-h .at { margin-left: auto; font-size: 10.5px; color: var(--tq-muted, #6e685f); white-space: nowrap; }
 .tq-item-msg-h .chev { color: var(--tq-secondary, #746e64); font-size: 10px; }
 .tq-item-msg-t { margin-top: 3px; font-size: 13.5px; font-weight: 600; line-height: 1.4; color: var(--tq-text, #2f2d29); overflow-wrap: anywhere; }
 /* Folded FYIs keep the subject on one line and preview up to three lines below. */
@@ -513,21 +513,21 @@
   box-shadow: 0 2px 8px rgba(63,89,67,.08); color: var(--tq-text, #252923); }
 .tq-task-focus-label { display: flex; align-items: center; gap: 8px; color: var(--tq-success, #58705c);
   font: 600 11px/1.2 'IBM Plex Sans', system-ui, sans-serif; letter-spacing: .06em; text-transform: uppercase; }
-.tq-task-focus-label em { margin-left: auto; color: var(--tq-muted, #747b73); font-style: normal; font-weight: 600; letter-spacing: 0; text-transform: none; }
+.tq-task-focus-label em { margin-left: auto; color: var(--tq-muted, #6e685f); font-style: normal; font-weight: 600; letter-spacing: 0; text-transform: none; }
 .tq-task-box { width: 17px; height: 17px; flex: 0 0 17px; display: inline-grid; place-items: center; border: 2px solid var(--tq-border-strong, #718b75);
   border-radius: 4px; color: #fff; background: var(--tq-panel, #fff); font: 600 12px/1 'IBM Plex Sans', system-ui, sans-serif; }
 .tq-task-focus-text { margin: 8px 0 0 0; font-size: 16px; line-height: 1.42; font-weight: 600; color: var(--tq-text, #20231f); overflow-wrap: anywhere; }
 .tq-task-focus-list { margin: 11px 0 0 0; padding-top: 9px; border-top: 1px solid var(--tq-border, #e0e7e1); display: grid; gap: 7px; }
 .tq-task-focus-item { display: flex; align-items: flex-start; gap: 9px; font-size: 13px; line-height: 1.4; color: var(--tq-text, #30332e); }
 .tq-task-focus-item .tq-task-box { margin-top: 1px; width: 16px; height: 16px; flex-basis: 16px; }
-.tq-task-focus-item.done { color: var(--tq-muted, #777c74); text-decoration: line-through; }
+.tq-task-focus-item.done { color: var(--tq-muted, #6e685f); text-decoration: line-through; }
 .tq-task-focus-item.done .tq-task-box { background: #718b75; }
 .tq-card-context { margin-top: 8px; }
-.tq-card-kicker em { margin-left: auto; font-style: normal; letter-spacing: .04em; text-transform: none; color: var(--tq-muted, #989188); }
+.tq-card-kicker em { margin-left: auto; font-style: normal; letter-spacing: .04em; text-transform: none; color: var(--tq-muted, #6e685f); }
 .tq-card-title { margin-top: 5px; font-size: 13px; font-weight: 600; color: var(--tq-text, #262521); line-height: 1.35; overflow-wrap: anywhere; }
 .tq-card-chip { margin-left: 4px; padding: 1px 7px; border: 1px solid var(--tq-border, #d9d2c6); border-radius: 9px; font: 500 10px/1.5 'IBM Plex Sans', sans-serif; letter-spacing: 0; text-transform: none; color: var(--tq-secondary, #5d574f); }
 .tq-card-facts { margin-top: 9px; display: grid; grid-template-columns: 86px minmax(0, 1fr); row-gap: 5px; column-gap: 10px; font-size: 12.5px; line-height: 1.45; color: var(--tq-text, #3a3833); overflow-wrap: anywhere; }
-.tq-card-facts > :nth-child(odd) { color: var(--tq-muted, #8a837a); font-size: 11px; padding-top: 1px; }
+.tq-card-facts > :nth-child(odd) { color: var(--tq-muted, #6e685f); font-size: 11px; padding-top: 1px; }
 .tq-card-link { color: var(--tq-link, #3d5a80); text-decoration: underline; text-decoration-color: #b8c4d4; }
 .tq-card-sub { font-size: 11px; color: var(--tq-secondary, #6e685f); margin-top: 2px; overflow-wrap: anywhere; }
 .tq-card-excerpt { margin-top: 7px; padding: 8px 10px; border-radius: 8px; background: var(--tq-canvas, #f6f4f1); border: 1px solid var(--tq-border, #ebe6de); font-size: 12px; line-height: 1.5; color: var(--tq-secondary, #4d4a43); white-space: pre-wrap; overflow-wrap: anywhere; max-height: 150px; overflow: auto; }
@@ -667,7 +667,7 @@
 .tq-dock .tq-compose-box { width: 100%; min-height: 40px; align-items: center; border: 0; border-radius: 0; box-shadow: none; padding: 3px 8px; }
 .tq-compose-box { width: min(980px, 100%); margin: 0 auto; display: flex; align-items: flex-end; gap: 5px; padding: 6px 7px; border: 1px solid var(--tq-border, #d5d0c7); background: var(--tq-panel, #fff); border-radius: 13px; box-shadow: 0 2px 8px #39352d0b; }
 .tq-compose-box textarea { flex: 1; min-width: 0; min-height: 34px; box-sizing: border-box; resize: none; border: 0; outline: 0; background: transparent; color: var(--tq-text, #292824); font: inherit; font-size: 13px; line-height: 1.45; padding: 7px 5px; }   /* ...its cap and scroll the one box's (growBox.css) */
-.tq-compose-box textarea::placeholder { color: var(--tq-muted, #8f8b84); }
+.tq-compose-box textarea::placeholder { color: var(--tq-muted, #767168); }
 /* the mic arrives wrapped in a Tooltip <span>; inline descender space under it lifted the
    icon above the emoji next door. Both controls are flex items of the same height now. */
 .tq-compose-box > span { width: 34px; height: 34px; flex: 0 0 34px; display: flex; align-items: center; justify-content: center; }
@@ -772,7 +772,7 @@
 .tq-chat-pop-body > .tq-msg { margin-bottom: 10px; max-width: none; }
 .tq-chat-pop-body > .tq-msg:first-child > .avatar { visibility: visible; }
 .tq-chat-pop-body > .tq-msg.receipt { margin-bottom: 8px; font-size: 11.5px; color: var(--tq-secondary, #6e685f); }
-.tq-chat-pop-empty { margin: 4px 0 10px; color: var(--tq-muted, #8f8b84); font-size: 12.5px; }
+.tq-chat-pop-empty { margin: 4px 0 10px; color: var(--tq-muted, #6e685f); font-size: 12.5px; }
 /* ...MINIMIZED, the pill says it can be continued ("Continue chat…") and counts the answers that came while it was put away */
 .tq-compose-box:not([data-tq-open]) { position: relative; }
 .tq-chat-unseen { position: absolute; top: -5px; right: -4px; min-width: 16px; height: 16px; padding: 0 4px; box-sizing: border-box; border-radius: 8px;
@@ -792,7 +792,7 @@
 .tq-handed { margin: 0 20px 10px; padding: 10px 12px; border: 1px solid var(--tq-border, #d5d0c7); border-top-width: 1px; border-radius: 12px; background: var(--tq-panel, #fffdfb); display: flex; align-items: center; gap: 10px; color: var(--tq-success, #4a5d4f); }
 .tq-handed .txt { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .tq-handed .txt b { font-size: 12.5px; color: var(--tq-text, #262521); }
-.tq-handed .txt span { font-size: 11px; color: var(--tq-muted, #77726a); }
+.tq-handed .txt span { font-size: 11px; color: var(--tq-muted, #6e685f); }
 /* the set-up walk fills the pane the conversation would have: GeneralWorkspace lays its own
    thread and browser out inside, and needs a flex parent that can actually shrink. */
 .tq-walk { flex: 1; min-height: 0; display: flex; flex-direction: column; margin: 0 20px 12px; border: 1px solid var(--tq-border, #d5d0c7); border-radius: 12px; overflow: hidden; background: var(--tq-panel, #fff); }
@@ -935,7 +935,7 @@
 /* ONE TYPE (canvas J3): its own soft section, the label inside on the left of its one-word pills - one line, so the row is a
    band as tall as the suggestion and the box (the owner, 2026-10-13). The label names the noun. */
 .tq-cl { display: flex; align-items: center; gap: 5px; padding: 3px; border-radius: 16px; background: var(--tq-inset, #f3f1ec); max-width: 100%; box-sizing: border-box; min-width: 0; }
-.tq-cl-h { width: 44px; padding-left: 9px; font: 500 9.5px/1 'IBM Plex Mono', Consolas, monospace; letter-spacing: .1em; text-transform: uppercase; color: var(--tq-muted, #8a857c); }
+.tq-cl-h { width: 44px; padding-left: 9px; font: 500 9.5px/1 'IBM Plex Mono', Consolas, monospace; letter-spacing: .1em; text-transform: uppercase; color: var(--tq-muted, #6e685f); }
 /* ...and its pills stay on ITS line too (2026-10-23): the walk's end "Open TQ-... · <title>" chips that ran past a phone's edge (2026-10-22)
    fold into the ▾ now, and a centred line that overflowed both sides is `safe center` above - a start is never cut off */
 .tq-cl-b { display: flex; flex-wrap: nowrap; justify-content: center; gap: 5px; min-width: 0; }
@@ -1067,7 +1067,7 @@
 .tq-chat-unit > .tq-compose-box[data-tq-open] > .tq-compose-field { border-radius: 0 0 16px 16px; border-top-color: var(--tq-border, #ece7de); }
 .tq-chat-unit > .tq-compose-box textarea { grid-area: words; width: 100%; min-height: 32px; padding: 6px 6px 2px; line-height: 20px; }
 .tq-chat-unit > .tq-compose-box:not([data-tq-open]) textarea { overflow: hidden; cursor: text; }
-.tq-chat-unit > .tq-compose-box textarea::placeholder { color: var(--tq-muted, #8f8b84); white-space: nowrap; }
+.tq-chat-unit > .tq-compose-box textarea::placeholder { color: var(--tq-muted, #767168); white-space: nowrap; }
 .tq-chat-unit > .tq-compose-box .tq-compose-tools { grid-area: tools; display: flex; align-items: center; gap: 0; min-width: 0; }
 .tq-chat-unit > .tq-compose-box .tq-compose-tools > * { flex: 0 0 auto; }
 .tq-chat-unit > .tq-compose-box .tq-compose-tools .MuiIconButton-root { width: 28px !important; height: 28px !important; }

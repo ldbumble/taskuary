@@ -63,7 +63,7 @@ function Part({ head, items, render = (x) => x }) {
   if (!items?.length) return null;
   return (
     <Box sx={{ mt: 1 }}>
-      <Typography variant="caption" sx={{ fontWeight: 600, color: "var(--tq-warning, #6b5f45)" }}>{head} · {items.length}</Typography>
+      <Typography variant="caption" sx={{ fontWeight: 600, color: "var(--tq-secondary, #6b5f45)" }}>{head} · {items.length}</Typography>
       {items.map((x, i) => (
         <Typography key={i} variant="caption" sx={{ display: "block", color: DIM, pl: 1, borderLeft: `2px solid ${BORDER}`, mt: 0.3, whiteSpace: "pre-wrap" }}>{render(x)}</Typography>
       ))}

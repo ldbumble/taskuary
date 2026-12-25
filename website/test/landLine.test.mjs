@@ -27,7 +27,7 @@ test("whatever comes in on the right while he has the task open lands the same w
 test("his own comes up from behind the box he typed it in, and never a long way", () => {
   assert.deepEqual(riseOf({ top: 630, bottom: 670 }, 690), { by: 70, far: false, over: 0 }, "hidden behind the box at first, whole: a lift larger, and still under its edge");
   assert.deepEqual(riseOf({ top: 700, bottom: 740 }, 690), { by: 0, far: false, over: 0 }, "the chat itself brings it from under there");
-  assert.equal(riseOf({ top: 870, bottom: 910 }, 690).over, 170, "and from far up the chat no deeper than that, so it is seen at once");
+  assert.equal(riseOf({ top: 870, bottom: 910 }, 690).over, 170, "and from far up the chat no deeper than that, so it is seen at once"); assert.equal(riseOf({ top: 760, bottom: 800 }, 690).over, 0, "...a little deeper is let be: the chat never steps for it");
   assert.deepEqual(riseOf({ top: 100, bottom: 140 }, 690), { by: 40, far: true, over: 0 }, "a chat with little in it: a short way still, coming into sight");
   assert.deepEqual(riseOf({ top: 560, bottom: 600 }, 690, true), { by: 80, far: false, over: 0 }, "one that waited over the box starts where it waited");
 });

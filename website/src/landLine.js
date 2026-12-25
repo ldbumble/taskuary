@@ -44,12 +44,19 @@ export const floatUp = (el, done) => {
   seat.append(copy); air.append(seat); chat.append(air);
   let by = 0, over = false, frame = 0;
   // ...its landing comes off with it: left on for the draw that ends it, his line began to land all over again, gone for a frame (on video, 2026-12-25)
-  const down = () => { cancelAnimationFrame(frame); clearTimeout(late); air.remove(); el.removeAttribute("data-tq-land"); el.removeAttribute("data-tq-in-air"); };
+  const down = () => {
+    cancelAnimationFrame(frame); clearTimeout(late); air.remove();
+    el.removeEventListener("focusin", finish);
+    el.removeAttribute("data-tq-land"); el.removeAttribute("data-tq-in-air");
+  };
+  const finish = () => { down(); done(); };
   const step = () => { const to = el.isConnected ? at().top - from.top : by, left = to - by;
     by = Math.abs(left) < .5 ? to : by + left * .22; seat.style.transform = by ? `translateY(${by}px)` : "";
-    if (over && by === to) { down(); done(); } else frame = requestAnimationFrame(step); };
+    if (over && by === to) finish(); else frame = requestAnimationFrame(step); };
   copy.addEventListener("animationend", (e) => { if (e.target === copy && e.animationName === "tqLand") over = true; });
-  const late = setTimeout(() => { down(); done(); }, 2500);      // ...a tab put behind another draws no frame: its line is there when he comes back
+  const late = setTimeout(finish, 2500);      // ...a tab put behind another draws no frame: its line is there when he comes back
+  // Show the real controls as soon as focus enters the prompt.
+  el.addEventListener("focusin", finish);
   frame = requestAnimationFrame(step);
   return down;
 };

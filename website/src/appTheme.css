@@ -27,6 +27,14 @@ html[data-theme="dark"] ::selection { background: #526779; color: #eeeae3; }
 :root { --v-body: clamp(150px, calc((100svh - 360px) * .4), 300px); }
 /* ...in the dark a step lighter than the chat it stands on - the same colour as the chat, it did not stand at all */
 html[data-theme="dark"] { --tq-frame-bg: color-mix(in srgb, var(--tq-panel, #2a2925) 90%, #fff); --tq-frame-shadow: 0 1px 3px rgb(0 0 0 / .45), 0 1px 2px -1px rgb(0 0 0 / .45); }
+/* WHAT OPENS OVER THE PAGE (theme.jsx LIFT): a menu, a pop-over, a dialog, a drawer, a note - one edge, one shadow, one scrim. In the dark a shadow alone does not
+   show, so the edge is lighter there and the shadow deeper */
+:root { --tq-lift-edge: #dcd6cd; --tq-lift: 0 1px 2px rgb(38 37 33 / .06), 0 8px 24px rgb(38 37 33 / .14); --tq-lift-high: 0 2px 6px rgb(38 37 33 / .06), 0 24px 60px rgb(38 37 33 / .22);
+  --tq-lift-side: -12px 0 40px rgb(38 37 33 / .14); --tq-scrim: rgb(38 37 33 / .32); }
+html[data-theme="dark"] { --tq-lift-edge: #5a564f; --tq-lift: 0 1px 2px rgb(0 0 0 / .4), 0 10px 28px rgb(0 0 0 / .5); --tq-lift-high: 0 2px 6px rgb(0 0 0 / .4), 0 24px 64px rgb(0 0 0 / .6);
+  --tq-lift-side: -12px 0 40px rgb(0 0 0 / .5); --tq-scrim: rgb(0 0 0 / .42); }
+@keyframes tq-lift-in { from { transform: translateY(6px); } }
+@media (prefers-reduced-motion: reduce) { .MuiDialog-paper { animation: none !important; } .MuiPopover-paper, .MuiSnackbarContent-root { transform: none !important; } }
 .tq-turn-frame .tq-turn-frame { box-shadow: none; background: transparent; margin: 6px 0; }   /* ...one raised surface: a card inside a card (a bulk row opened) lies flat in it */
 .tq-turn-frame.tq-turn-frame { max-width: var(--tq-turn-item); }   /* ...over any `* { max-width: 100% }` of the surface it is on */
 /* A TABLE KEEPS ITS COLUMNS AND SCROLLS IN ITS CARD (the owner, 2026-11-24: "I hate wrapped text"; 2026-12-05: "this should never go off the

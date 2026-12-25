@@ -2,6 +2,7 @@ import React, { useState } from "react";
 import api from "./api.js";
 import { describe, isLive, liveProposal, pickingRepo } from "./proposalCard.js";
 import { RepoPicker } from "./RepoPicker.jsx";
+import { label } from "./theme.jsx";
 import { safeHref } from "./shownPages.js";
 
 // The confirmation box (PW-123): what will happen, on what, with which parameters - and one specifically
@@ -58,7 +59,7 @@ export default function ProposalCard({ p: given, onConfirm, onCancel, onPreview 
       {d.target && <div style={{ fontSize: 12, color: "var(--tq-link, #55697a)", marginTop: 2 }}>{d.target}</div>}
       {d.detail && (d.detailHead
         ? <div className="tq-proposal-section" style={{ marginTop: 8, padding: "6px 9px", borderRadius: 8, background: "var(--tq-panel, #f6f2ec)" }}>
-            <div style={{ fontSize: 10, letterSpacing: 1.2, textTransform: "uppercase", color: "var(--tq-warning, #8a8276)", fontWeight: 600 }}>{d.detailHead}</div>
+            <div style={{ ...label, color: "var(--tq-secondary, #6e685f)" }}>{d.detailHead}</div>
             <div style={{ fontSize: 12, color: "var(--tq-link, #3d4a55)", marginTop: 2, lineHeight: 1.5, whiteSpace: "pre-wrap" }}>{d.detail}</div>
           </div>
         : <div style={{ fontSize: 12, color: "var(--tq-link, #3d4a55)", marginTop: 4, lineHeight: 1.5, whiteSpace: "pre-wrap" }}>{d.detail}</div>)}

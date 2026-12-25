@@ -18,7 +18,7 @@ const kb = (n) => (n < 1024 ? `${n} B` : `${Math.round(n / 1024)} KB`);
 
 export function ImportCard({ view, busy, error, onSave, onClose }) {
   return <Dialog open onClose={busy ? undefined : onClose} fullWidth maxWidth="md" aria-labelledby="import-skill-title" PaperProps={{ sx: { maxHeight: "90vh" } }}>
-    <DialogTitle id="import-skill-title" sx={{ pb: 0.5 }}>Import skill · {view.title}</DialogTitle>
+    <DialogTitle id="import-skill-title">Import skill · {view.title}</DialogTitle>
     <DialogContent data-tq-skill-import={view.slug}>
       <Typography sx={{ color: DIM, fontSize: 13.5, mb: 1.5 }}>{view.description}</Typography>
       <Box component="pre" data-tq-skill-import-text="" sx={{ ...mono, m: 0, p: 1.5, fontSize: 12, lineHeight: 1.6, color: INK, bgcolor: PANEL2,

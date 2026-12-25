@@ -415,8 +415,8 @@ export default function NewSheet({ open, active = true, onClose, onDone, onOpenT
   if (inline && !open) return null;
   return (
     <Shell {...shell}>
-      {/* ...in the page, its words stand on the same left edge and at the same size as the other tabs' heads (CanvasBrowse BrowseFrame) */}
-      <DialogTitle sx={{ display: "flex", alignItems: "center", gap: 1, ...(inline ? { px: 2, pt: 1.75, fontSize: 14 } : {}) }}>
+      {/* ...in the page, its words stand on the same left edge as the other tabs' heads (CanvasBrowse BrowseFrame) */}
+      <DialogTitle sx={{ display: "flex", alignItems: "center", gap: 1, ...(inline ? { px: 2, pt: 1.75 } : {}) }}>
         <Box sx={{ flex: 1 }}>{TITLE[kind] || "What are we starting?"}</Box>
         {!inline && <IconButton aria-label="Close new task" size="small" onClick={close}><CloseIcon sx={{ fontSize: 17 }} /></IconButton>}
       </DialogTitle>

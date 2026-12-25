@@ -1,0 +1,43 @@
+name: proof-look
+on: { push: { branches: [proof-look] } }
+permissions: { contents: read }
+concurrency: { group: proof-look, cancel-in-progress: true }
+jobs:
+  look:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        what:
+          - cards:sql,view,notrun,ids,onequestion,blocks,charts,pdf
+          - cards:markdown,widemd,pptx,xlsx,csv,diff,log,text,image
+          - cards:images,video,mix,separate,email,names,reply,signneeded
+          - cards:replyversions,chatreply,post,postversions,postbrowser,postset,reddit
+          - cards:push,delete,pushdeploy,pr,prbare,comment,issue,jira
+          - cards:qbobill,syswrite,form,meeting,bulk,bulkposts,line,shell
+          - cards:handover,signin,twoemails,question,freeq,mixedq,choice
+          - cards:failed,mailfails,settings,skill,skilluse,longcsv,sqlopen
+          - app:1440:light
+          - app:1440:dark
+          - app:1000:light
+          - app:430:light
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with: { python-version: "3.12" }
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with: { node-version: "22" }
+      - run: pip install -e .[dev]
+      - run: npm ci
+        working-directory: website
+      - working-directory: website
+        env: { WHAT: "${{ matrix.what }}" }
+        run: |
+          case "$WHAT" in
+            cards:*) ONLY="${WHAT#cards:}" node browser/card-gallery.mjs "$RUNNER_TEMP/look" ;;
+            app:*) node browser/look-app.mjs "$RUNNER_TEMP/look" "${WHAT#app:}" ;;
+          esac
+      - if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with: { name: "look-${{ strategy.job-index }}", path: "${{ runner.temp }}/look", retention-days: 5 }

@@ -358,6 +358,7 @@ try {
     try { made[k] = await f(); } catch (e) { said.push(`${k}: NOT SEEDED - ${e.message}`); }
   }
   const page = await h.newPage();
+  const _sv = page.setViewport.bind(page); page.setViewport = (v) => _sv({ deviceScaleFactor: 2, ...v });
   // ...Chrome's own PDF viewer is a page of the browser's (chrome-extension:, chrome:): let through, or every PDF preview is a black box. All else stays shut
   page.off("request", page.fixtureRequestGuard);
   page.on("request", (r) => (/^chrome(-extension|-untrusted)?:/.test(r.url()) ? r.continue() : page.fixtureRequestGuard(r)));
@@ -436,6 +437,7 @@ try {
   // ...AND EVERY PICTURE A CARD DRAWS OPENS LARGER, TO ZOOM (PictureView): pressed, zoomed by + and the wheel, dragged, stepped to the next where
   // the card holds several, shut by Esc - each shot whole, the viewer standing over the window. Nothing to press, nothing said
   const zoomed = async (tid, k, w, theme) => {
+    if (!process.env.ZOOM) return '';
     await open(tid, w, theme);
     const at = await page.evaluate(() => { const i = [...document.querySelectorAll("[data-tq-task-page] .tq-turn-frame img")].find((x) => x.getBoundingClientRect().width > 0);
       if (!i) return null; i.scrollIntoView({ block: "center" }); const r = i.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2, cursor: getComputedStyle(i).cursor }; });

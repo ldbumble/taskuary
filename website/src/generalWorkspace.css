@@ -128,9 +128,9 @@
 /* ...its height, cap and scroll are the one box's for every door (growBox.jsx, growBox.css) */
 .tq-aui-send { width: 34px; height: 34px; flex: 0 0 34px; border: 0; border-radius: 9px; display: grid; place-items: center; cursor: pointer; color: white; background: #738275; }
 .tq-aui-send:disabled { cursor: default; opacity: .4; }
-/* ...the faint 9px line under the box. A turn or a line that FAILED is not one: it is the failed step's own note (agentStepRows.css
+/* ...the faint line under the box, in the app's own type. A turn or a line that FAILED is not one: it is the failed step's own note (agentStepRows.css
    .tq-aui-note-error), where it happened - drawn here, "It stopped without saying why" was a grey 9px centred whisper (the visual pass, 2026-11-18) */
-.tq-aui-hint { margin: 5px auto 0; text-align: center; color: var(--tq-muted, #6e685f); font: 9px/1.2 'Cascadia Mono', Consolas, monospace; }
+.tq-aui-hint { margin: 5px auto 0; text-align: center; color: var(--tq-muted, #6e685f); font-size: 11px; line-height: 1.3; }
 .tq-aui-attachments { box-sizing: border-box; }
 /* ...but the line over a card in a row is words he reads, in the chat's own type (design round 4, 2026-11-19: "2 of 4 · next: the email to ..."
    in 9px grey monospace, missed by every walk) */
@@ -139,7 +139,7 @@
 .tq-aui-hint[data-tq-card-queue] { margin: 12px 0 6px; text-align: left; font-family: inherit; font-size: 12.5px; font-weight: 500; line-height: 1.45; color: var(--tq-secondary, #5f5a50); }
 /* on the assistant canvas the room is the agent's answer, not the keyboard help (the owner, 2026-10-18); a closed chat's notice keeps its line */
 [data-tq-canvas-item] .tq-aui-footer { padding: 8px 14px 7px; }
-[data-tq-canvas-item] .tq-aui-viewport { --tq-vp-top: 14px; }
+[data-tq-canvas-item] .tq-aui-viewport { --tq-vp-top: 14px; padding-left: 14px; padding-right: 14px; }      /* ...what the box under it keeps, so both share their edges */
 [data-tq-canvas-item] .tq-aui-message { margin-bottom: 14px; }
 [data-tq-canvas-item] .tq-aui-hint:not([role]) { display: none; }
 @media (max-width: 700px) {
@@ -199,7 +199,7 @@
 .tq-aui-chat .tq-aui-agent-body:empty { display: none; }
 /* THE OWNER'S SIDES RULE (2026-11-11): "right side triggers agent, left side does not" - what came in, which the agent hears, stands on the
    right with his lines; his own reply from outside (his phone, his mailbox), which starts nothing, on the left */
-.tq-aui-chat .tq-aui-arrived { justify-self: end; max-width: 75%; border-top: 0; margin: 0; padding: 9px 13px; border: 1px solid transparent; border-radius: 13px; }
+.tq-aui-chat .tq-aui-arrived { justify-self: end; max-width: 75%; border-top: 0; margin: 0; padding: 9px 13px; border: 1px solid; border-radius: 13px; }
 .tq-aui-chat .tq-aui-brief { justify-items: end; }
 .tq-aui-chat .tq-aui-arrived-own { justify-self: start; }
 .tq-aui-chat .tq-aui-arrived-head { color: var(--tq-muted, #6b6559); font-weight: 600; font-size: 11.5px; }
@@ -210,12 +210,15 @@
 .tq-aui-arrived-earlier { display: flex; flex-direction: column; align-items: stretch; }
 .tq-aui-arrived-earlier .tq-aui-arrived, .tq-aui-chat .tq-aui-arrived-earlier .tq-aui-arrived { max-width: none; width: auto; margin: 6px 0 0; padding: 0 0 0 8px; border: 0;
   border-left: 2px solid var(--tq-border, #d8d3c8); border-radius: 0; background: none; align-self: stretch; }
-.tq-aui-chat .tq-aui-arrived-more .tq-aui-arrived-head { font-weight: 500; color: var(--tq-muted, #6e685f); }
+.tq-aui-chat .tq-aui-arrived-more .tq-aui-arrived-head { font-weight: 400; color: var(--tq-muted, #6e685f); }
 .tq-aui-user-head { justify-self: end; }
-.tq-aui-chat .tq-aui-user-head { color: var(--tq-muted, #6b6559); font-weight: 600; font-size: 11.5px; margin-bottom: 3px; }
+.tq-aui-chat .tq-aui-user-head { color: var(--tq-muted, #6b6559); font-weight: 400; font-size: 11.5px; margin-bottom: 3px; }
+/* ...a name is what a head says, its time beside it is lighter - the same for his line, a mail, and the agent's turn */
+.tq-aui-when { font-weight: 400; white-space: nowrap; }
+.tq-aui-role [data-tq-ran] { margin-left: 8px; font-weight: 400; }
+.tq-aui-role .tq-aui-pill + [data-tq-ran] { margin-left: 2px; }
 /* ...the owner's next line in a row sits close under the one before, a new minute's time alone over it (GeneralWorkspace UserMessage) */
 .tq-aui-chat .tq-aui-message.tq-aui-before-more { margin-bottom: 8px; }
-.tq-aui-chat .tq-aui-user-more .tq-aui-user-head { font-weight: 500; color: var(--tq-muted, #6e685f); }
 /* ...THE CHAT TAKES THE ROOM (the owner, 2026-11-05: "let's make the ui components as minimal as possible to leave space for that chat"): its box
    sits on the card's foot, and inside it the draft is the message and its Send - no Redraft bar or button (the chat redrafts it when asked),
    no line explaining the two Sends */
@@ -239,7 +242,7 @@
 
 /* THE CONVERSATION'S PENDING STRIP (Conversation.PendingStrip): what was accepted and waits for the agent, by the box - never in the chat until heard */
 /* the waiting room over the box (GeneralWorkspace PendingStrip): his queued lines on his side, slim, no box - as a chat app queues a message */
-.tq-conv-pending { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; margin: 0 0 10px; padding: 0 2px; }
+.tq-conv-pending { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; margin: 0 0 10px; }
 /* ...A ROW FAR OFF SCREEN IS NOT LAID OUT (the owner, 2026-12-15: "opening a task must be just a read and a draw"): it stands at the height it last
    had (GeneralWorkspace.keepRows, --tq-row-kept) until it comes near the view. The last rows - the foot, its working line drawn outside its row - always are */
 .tq-conv > [data-tq-item]:nth-last-child(n+6) { content-visibility: auto; contain-intrinsic-block-size: auto var(--tq-row-kept, 120px); overflow-clip-margin: 44px; }

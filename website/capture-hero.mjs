@@ -18,7 +18,7 @@ const encode = () => {
   const ffmpeg = process.env.FFMPEG_PATH || execFileSync('python', ['-c', 'import imageio_ffmpeg; print(imageio_ffmpeg.get_ffmpeg_exe())'], { encoding: 'utf8' }).trim();
   const run = (...out) => execFileSync(ffmpeg, ['-y', '-v', 'error', '-framerate', String(FPS), '-i', path.join(scratch, '%05d.png'), ...out]);
   run('-vf', 'scale=1120:-1:flags=lanczos', '-c:v', 'libwebp_anim', '-quality', '74', '-compression_level', '6', '-loop', '0', path.join(root, 'docs/hero.webp'));
-  if (video) run('-c:v', 'libx264', '-crf', '18', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', video);
+  if (video) run('-vf', 'crop=trunc(iw/2)*2:trunc(ih/2)*2', '-c:v', 'libx264', '-crf', '18', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', video);
 };
 if (args.includes('--encode')) { encode(); process.exit(0); }
 

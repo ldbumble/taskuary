@@ -216,7 +216,7 @@ export default function VisitorCard({ visitor, next, waiting, pile, onLeave, onW
       </Box>
       <Box sx={{ px: 3, py: 1.75, borderTop: `1px solid ${BORDER}`, display: "flex", alignItems: "center", gap: 1, flexWrap: "wrap" }}>
         {went ? <>
-          <Typography sx={{ fontSize: 14, fontWeight: 600, color: INK, mr: 0.5 }}>{went === "sent" ? "Sent. Is that everything?" : "Approved. Is that everything?"}</Typography>
+          <Typography sx={{ fontSize: 14, fontWeight: 600, color: INK, mr: 0.5, flexBasis: { xs: "100%", sm: "auto" } }}>{went === "sent" ? "Sent. Is that everything?" : "Approved. Is that everything?"}</Typography>
           <Button variant="contained" disableElevation disabled={busy} title={btnHint("close")} onClick={async () => { const p = await run(null, () => propose({ verb: "close" })); if (p?.id) run(went, async () => { await api.post(`/api/operations/${p.id}/execute`, { version: p.version }); onLeave(went); }); else if (p) onLeave(went); }}>{btn("close")}</Button>
           <Button variant="outlined" disabled={busy} title="The task stays on your list" onClick={() => onLeave(went)}>Keep it open</Button>
         </> : <>

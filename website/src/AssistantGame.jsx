@@ -106,7 +106,7 @@ export default function AssistantGame({ onOpenTask, onExit, onNavigate, active =
             <Box key={n} sx={{ width: 26, height: 5, borderRadius: "3px", bgcolor: n < done ? "var(--tq-success, #5f7a5f)" : "var(--tq-border-strong, #cfc8bb)", opacity: n < done ? 1 : 0.55, transition: "background-color .25s" }} />))}</Box></>}
       </Box>
       <Box sx={{ position: "absolute", top: 12, right: wide ? 16 : 10, zIndex: 3, display: "flex" }}>
-        <Tooltip title="Your office"><IconButton size="small" sx={icon} aria-label="Your office" onClick={(e) => setOffice(e.currentTarget)}><WeekendOutlinedIcon sx={{ fontSize: 20 }} /></IconButton></Tooltip>
+        {office3D && <Tooltip title="Your office"><IconButton size="small" sx={icon} aria-label="Your office" onClick={(e) => setOffice(e.currentTarget)}><WeekendOutlinedIcon sx={{ fontSize: 20 }} /></IconButton></Tooltip>}
         <Tooltip title={sound.on ? "Sound on" : "Sound off"}><IconButton size="small" sx={icon} aria-label={sound.on ? "Turn sound off" : "Turn sound on"} onClick={sound.toggle}>{sound.on ? <VolumeUpOutlinedIcon sx={{ fontSize: 20 }} /> : <VolumeOffOutlinedIcon sx={{ fontSize: 20 }} />}</IconButton></Tooltip>
         <Tooltip title="Back to chat"><IconButton size="small" sx={icon} aria-label="Back to chat" onClick={onExit}><CloseIcon sx={{ fontSize: 20 }} /></IconButton></Tooltip>
       </Box>
@@ -115,7 +115,7 @@ export default function AssistantGame({ onOpenTask, onExit, onNavigate, active =
         : { position: "relative", zIndex: 2, p: 1.25, pt: 0, display: "flex", flexDirection: "column", gap: 1.25 }}>
         {note && !over && <Typography role="status" sx={{ ...rise, alignSelf: "flex-start", fontSize: 13, color: DIM, px: 0.5 }}>{note}</Typography>}
         {!items ? (failed ? <Sheet><Box sx={{ p: 3 }}><Typography sx={{ fontSize: 15, color: INK }}>The line could not be read.</Typography><Button sx={{ mt: 1.5 }} variant="contained" disableElevation onClick={readPile}>{btn("try_again")}</Button></Box></Sheet> : <CircularProgress size={22} sx={{ alignSelf: "center" }} />)
-          : over ? <RoundOver run={run} today={today} earned={earned} coming={coming} left={line.length} copied={copied} onCopy={copy} onNext={() => { setNote(""); setRun((r) => nextRound(r)); }} onExit={onExit} />
+          : over ? <RoundOver run={run} today={today} earned={office3D ? earned : null} coming={office3D ? coming : null} left={line.length} copied={copied} onCopy={copy} onNext={() => { setNote(""); setRun((r) => nextRound(r)); }} onExit={onExit} />
           : visitor ? <Sheet key={visitor.key} going={!!stamp} onBegin={() => { begun.current = true; }}>
             <VisitorCard visitor={visitor} next={next} waiting={line.length - 1} pile={stillHere} onLeave={dealt} onWait={wait} onOpenTask={onOpenTask} onNavigate={onNavigate} />
             {stamp?.word && <Stamp word={stamp.word} />}</Sheet>
@@ -157,7 +157,7 @@ function RoundOver({ run, today, earned, coming, left, copied, onCopy, onNext, o
       <Box key={`${r.key}${i}`} sx={{ display: "flex", gap: 2, py: 1.05, borderBottom: `1px solid ${BORDER}`, fontSize: 13.5 }}>
         <Box component="span" sx={{ color: INK, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{r.title}</Box>
         <Box component="span" sx={{ ml: "auto", color: "var(--tq-success, #4c6e50)", fontWeight: 600, whiteSpace: "nowrap" }}>{MOVES[r.move].stamp}</Box></Box>))}</Box>
-    <Typography sx={{ fontSize: 14, color: earned ? INK : DIM, fontWeight: earned ? 600 : 400, mt: 2 }}>{earned ? `${earned.name} is new in your office.` : coming ? `${coming.name} for your office after ${plural(coming.at - today.cleared, "more", "more")}.` : ""}</Typography>
+    {(earned || coming) && <Typography sx={{ fontSize: 14, color: earned ? INK : DIM, fontWeight: earned ? 600 : 400, mt: 2 }}>{earned ? `${earned.name} is new in your office.` : `${coming.name} for your office after ${coming.at - today.cleared} more.`}</Typography>}
     <Box sx={{ display: "flex", gap: 1, mt: 2.5, flexWrap: "wrap" }}>
       {left > 0 && <Button variant="contained" disableElevation onClick={onNext}>{left >= ROUND ? `Next ${ROUND}` : `Last ${left}`}</Button>}
       <Button variant={left ? "outlined" : "contained"} disableElevation onClick={onExit}>{left ? "Stop here" : "Back to chat"}</Button>

@@ -63,7 +63,7 @@ raised in one call is one card with a tab each (Artifact `CardLine`): the tab ro
 
 ## A question (C, Bold)
 
-No stub. White, 18px corners, a soft shadow, 28px inside.
+No stub. White, 18px corners, a soft shadow, 28px inside - and 12px over and under its presses, whose own 44px box is the rest.
 
 - A pill chip: **"Your call"** while it waits (#8A4B00 on #FBEEDC), **"✓ Answered"** once answered (green), the reason once set aside.
 - The question at **16px / 600** (15px where a card asks several; the owner found 24px far too big), then the agent's lean in 15px muted.

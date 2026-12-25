@@ -95,11 +95,11 @@
 .tq-published-table.tq-sheet-grid td.n { white-space: nowrap; max-width: none; }
 .tq-sheet-grid tbody tr:nth-child(even) { background: color-mix(in srgb, currentColor 3%, transparent); }
 .tq-sheet-grid tbody tr:hover { background: color-mix(in srgb, var(--tq-link, #456981) 10%, transparent); }
-/* MORE BELOW, SAID BY THE EDGE: a preview taller than its room ends on a soft shade while there is more to scroll to, and on nothing at its end - a
+/* MORE BELOW, SAID BY THE EDGE: a file's preview in the chat, or a workbook's anywhere, taller than its room ends on a soft shade while there is more to scroll to, and on nothing at its end - a
    page of words was cut mid-line at the card's foot as if that were all of it. Drawn by the box's own background, so it takes no script and no paint
    as it scrolls: the card's ground rides with the words and covers the shade once the last line is up */
-.tq-published[data-tq-turn-files] .tq-published-page > :is(.tq-published-md, .tq-published-table, .tq-published-text),
-[data-tq-sheet-preview] > .tq-published-table {
+.tq-published[data-tq-turn-files] .tq-published-page > :is(.tq-published-md, .tq-published-table),
+.tq-published[data-tq-turn-files] .tq-published-textview > .tq-published-text, [data-tq-sheet-preview] > .tq-published-table {
   background: linear-gradient(to top, var(--tq-frame-bg, #fff) 45%, transparent) bottom / 100% 28px no-repeat local,
     linear-gradient(to top, var(--tq-more, rgb(38 37 33 / .13)), transparent) bottom / 100% 12px no-repeat scroll, var(--tq-frame-bg, #fff); }
 html[data-theme="dark"] { --tq-more: rgb(0 0 0 / .38); }

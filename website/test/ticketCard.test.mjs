@@ -175,11 +175,14 @@ test("a name and an address are each one line on the stub: cut where too long, t
 
 // THE CARDS' FINISH (2026-12-25): what the pictures of every card showed crooked, held by the values that drew it
 const cssOf = (f) => readFileSync(new URL(`../src/${f}`, import.meta.url), "utf8");
-test("a stamp never cuts the kind it stands beside: COMMENT is stamped DONE, not COMMENTED over COMM...", async () => {
+test("a stamp never cuts the kind it stands beside: COMMENT holds a second line for COMMENTED, not COMM... beside it", async () => {
   const act = { action: "comment_issue", repo: "northwind/ledger", number: 12, body: "Fixed in the totals branch." };
   const d = dom((await P).card(action(50, act, { Status: "approved", DecidedAt: "2026-12-12 10:44:00", FinalText: JSON.stringify({ ...act, result: { said: "commented" } }) })));
-  const kind = stubOf(d).querySelector("[data-tq-kind]").textContent, stamp = stubOf(d).querySelector("[data-tq-stamp]").textContent;
-  assert.ok(kind.length > 7 || kind.length + stamp.length <= 15, `"${kind}" and "${stamp}" stand on one line of a 162px stub`);
+  const head = stubOf(d).querySelector(".tq-tk-kind"), kind = head.querySelector("[data-tq-kind]").textContent, stamp = head.querySelector("[data-tq-stamp]").textContent;
+  assert.equal(stamp, "Commented", "the stamp is the result's own word");
+  assert.ok(head.hasAttribute("data-long"), `"${kind}" and "${stamp}" are wider than a 190px stub's 159px, so the kind holds a second line`);
+  // ...from its first frame, waiting: the card is the same height before and after
+  assert.ok(stubOf(dom((await P).card(action(51, act)))).querySelector(".tq-tk-kind").hasAttribute("data-long"), "waiting too");
 });
 
 test("the small-caps labels read at 4.5:1 on every tint a stub takes, light and dark", () => {

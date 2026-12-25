@@ -116,6 +116,13 @@
     "Default": "0"
    },
    {
+    "Name": "agents_spend_limit",
+    "Value": "",
+    "Description": null,
+    "UpdatedBy": null,
+    "Default": ""
+   },
+   {
     "Name": "ai_route_brain_by_level",
     "Value": "",
     "Description": null,
@@ -352,6 +359,20 @@
     "Description": null,
     "UpdatedBy": "migration",
     "Default": null
+   },
+   {
+    "Name": "disk_cap_gb",
+    "Value": "20",
+    "Description": null,
+    "UpdatedBy": null,
+    "Default": "20"
+   },
+   {
+    "Name": "disk_keep_days",
+    "Value": "60",
+    "Description": null,
+    "UpdatedBy": null,
+    "Default": "60"
    },
    {
     "Name": "email_signature",
@@ -13668,6 +13689,209 @@
     "default": ""
    }
   }
+ },
+ "/api/ai/defaults": {
+  "slots": [
+   {
+    "key": "triage_ai",
+    "label": "Sorting new mail",
+    "desc": "Reads each new message and decides: a task to do, a question to answer, or something to file. It also writes what Taskuary remembers, and rewrites a reply when you press Redraft.",
+    "why": "One message in, one short answer out - a quick, cheap model does this well.",
+    "value": "cli:claude",
+    "model": "",
+    "effort": "",
+    "choices": [
+     "opus",
+     "sonnet",
+     "haiku"
+    ],
+    "efforts": [],
+    "default_hint": "the claude default",
+    "owner": "the claude connection's quick model",
+    "owner_link": "ai_apps",
+    "ready": true,
+    "note": "",
+    "settings": [
+     "triage_ai"
+    ],
+    "default": true,
+    "resolved": "",
+    "cli": "claude",
+    "runs": {
+     "brain": "Claude Code",
+     "model": "its default model, low effort",
+     "why": ""
+    },
+    "chosen": false,
+    "set_by": "not chosen by you: it follows the Coding agent card",
+    "sensitive_ok": false
+   },
+   {
+    "key": "assistant_ai",
+    "label": "Task agents",
+    "desc": "Work every task that is not coding - research, planning, a job in one of your systems - and write the replies you approve. The Advisor thinks on this AI too.",
+    "why": "An AI on this computer can run tools and drive a browser; an AI card with no agent of its own can only read and write.",
+    "value": "cli:claude",
+    "model": "",
+    "effort": "",
+    "choices": [
+     "opus",
+     "sonnet",
+     "haiku"
+    ],
+    "efforts": [],
+    "default_hint": "its default model",
+    "owner": "this page",
+    "owner_link": "",
+    "ready": true,
+    "note": "",
+    "settings": [
+     "assistant_ai",
+     "assistant_model"
+    ],
+    "default": true,
+    "resolved": "",
+    "cli": "claude",
+    "runs": {
+     "brain": "Claude Code",
+     "model": "its default model",
+     "why": ""
+    },
+    "chosen": false,
+    "set_by": "not chosen by you: it follows the Coding agent card",
+    "sensitive_ok": false
+   },
+   {
+    "key": "default_brain",
+    "label": "Coding agent",
+    "desc": "Works the coding tasks - an AI on this computer, or an AI card.",
+    "why": "It reads your repository and writes code, so it wants your most capable model.",
+    "value": "cli:claude",
+    "model": "",
+    "effort": "",
+    "choices": [
+     "opus",
+     "sonnet",
+     "haiku"
+    ],
+    "efforts": [],
+    "default_hint": "",
+    "owner": "the claude connection",
+    "owner_link": "ai_apps",
+    "ready": true,
+    "note": "",
+    "settings": [
+     "default_brain"
+    ],
+    "resolved": "",
+    "cli": "claude",
+    "display": "claude",
+    "default": false,
+    "runs": {
+     "brain": "Claude Code",
+     "model": "its default model",
+     "why": ""
+    },
+    "chosen": false,
+    "set_by": "not chosen by you: an update saved it - choose in the list above to make it yours",
+    "sensitive_ok": false
+   },
+   {
+    "key": "concierge_ai",
+    "label": "Taskuary",
+    "desc": "Speaks in the chat here and on your phone (WhatsApp, Telegram), and walks you through what is waiting.",
+    "why": "Short turns of conversation, so a quick model is enough.",
+    "value": "cli:claude",
+    "model": "",
+    "effort": "low",
+    "choices": [
+     "opus",
+     "sonnet",
+     "haiku"
+    ],
+    "efforts": [],
+    "default_hint": "the claude default",
+    "owner": "this page",
+    "owner_link": "",
+    "ready": true,
+    "note": "",
+    "settings": [
+     "concierge_ai",
+     "concierge_model"
+    ],
+    "default": true,
+    "resolved": "",
+    "cli": "claude",
+    "runs": {
+     "brain": "Claude Code",
+     "model": "the claude default",
+     "why": ""
+    },
+    "chosen": false,
+    "set_by": "not chosen by you: it follows the Coding agent card",
+    "sensitive_ok": false
+   },
+   {
+    "key": "judge_ai",
+    "label": "Where reports go",
+    "desc": "Decides whether a finished report shows under Reports, lands on your work rail, reaches you right away, or goes out - against the sentences you wrote on its card.",
+    "why": "Four yes/nos about a result somebody else wrote. It does not need to write, so a model that only decides can do it.",
+    "value": "",
+    "model": "",
+    "effort": "",
+    "choices": [],
+    "efforts": [],
+    "default_hint": "",
+    "owner": "",
+    "owner_link": "",
+    "ready": true,
+    "note": "the report's own brain judges it, which is how this worked before there was a setting",
+    "settings": [
+     "judge_ai"
+    ],
+    "decides": [
+     {
+      "line": "timeline",
+      "says": "Decide whether to show it under Reports on the owner's work rail as news to read."
+     },
+     {
+      "line": "alert",
+      "says": "Decide whether to reach the owner right away, on whichever channel they chose."
+     },
+     {
+      "line": "send",
+      "says": "Decide whether to send the report out to the people it is addressed to."
+     },
+     {
+      "line": "triage",
+      "says": "Decide whether to let triage judge the run - it decides whether it needs a task, and makes none for what an open task already covers."
+     }
+    ],
+    "evidence": "Judge only what the run actually came back with. If it does not say a thing, that thing did not happen.",
+    "display": "the report's own brain",
+    "kind": "brain"
+   }
+  ],
+  "agents": [
+   "coding"
+  ],
+  "judge_options": [
+   {
+    "value": "",
+    "label": "the report's own brain",
+    "kind": "auto",
+    "ready": true
+   }
+  ],
+  "agent_options": [
+   {
+    "value": "cli:claude",
+    "key": "claude",
+    "kind": "cli",
+    "ready": true,
+    "label": "Claude Code"
+   }
+  ]
  },
  "/api/brains": {
   "data": [

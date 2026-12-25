@@ -10,6 +10,9 @@ jobs:
       fail-fast: false
       matrix:
         what:
+          - dm:light
+          - st:old:light
+          - st:old:dark
           - st:new:light
           - st:new:dark
     steps:
@@ -56,6 +59,7 @@ jobs:
             rm:*) node browser/look-rest-marks.mjs "$RUNNER_TEMP/look" new "${WHAT##*:}" ;;
             st:old:*) git fetch -q --depth 1 origin master && git checkout -q FETCH_HEAD -- src && node browser/look-settings.mjs "$RUNNER_TEMP/look" old "${WHAT##*:}" ;;
             st:new:*) node browser/look-settings.mjs "$RUNNER_TEMP/look" new "${WHAT##*:}" ;;
+            dm:*) npm run build:demo && node browser/look-demo.mjs "$RUNNER_TEMP/look" "${WHAT##*:}" ;;
             glyph:old) git fetch -q --depth 1 origin clean-prompt && git checkout -q FETCH_HEAD -- src && node browser/look-glyph.mjs "$RUNNER_TEMP/look" old ;;
             glyph:new) node browser/look-glyph.mjs "$RUNNER_TEMP/look" new ;;
             sheet:old) git fetch -q --depth 1 origin line-icons && git checkout -q FETCH_HEAD -- src && node browser/look-sheet.mjs "$RUNNER_TEMP/look" old ;;

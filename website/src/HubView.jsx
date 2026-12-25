@@ -10,7 +10,6 @@
 // a forum has a reader who can argue with it, which is the only thing that keeps a handbook
 // honest once nobody is being paid to maintain it.
 import React, { useCallback, useEffect, useState } from "react";
-import { BrowseSearch } from "./BrowseSearch.jsx";
 import {
   Alert, Box, Button, Chip, CircularProgress, Dialog, DialogContent, DialogTitle,
   IconButton, MenuItem, Select, TextField, Typography,
@@ -434,12 +433,11 @@ export default function HubView({ onOpenTask, browse = null, browseState = {}, o
       sections: [{ key: "", label: "Everything", n: d?.count?.posts || 0 }, ...topics.map((t) => ({ key: t.Topic, label: t.Topic, n: t.n }))],
       section: browseState.section ?? "",
       onSection: (key) => onBrowseState?.({ section: key, open: null }),
-      search: <BrowseSearch name="Search Hub" value={typed} onChange={setTyped} />,
       cards: [...(grouped ? [{ key: "about", node: <About /> }, ...bySystem(posts, topics, (t) => onBrowseState?.({ section: t, open: null }), card)]
         : posts.map((x) => ({ key: String(x.LoreId), node: card(x) }))), ...(posts.length ? [{ key: "recently-deleted", node: shelf }] : [])],
       detail: one ? <Post key={`open-${one.LoreId}`} p={one} onChanged={changed} onOpenTask={onOpenTask} onRemoved={onRemoved} onEdit={setEditing} defaultOpen /> : null,
       openLabel: one ? `the Hub post "${one.Title}" (${one.Topic || "Hub"})` : "",
-      query: q, searched: "the Hub", empty: removed ? "Nothing has been voted off." : "Nothing posted yet.",
+      empty: removed ? "Nothing has been voted off." : "Nothing posted yet.",
       // the tab's own controls: which order, which tag, the shelf the vote took things off, and writing one
       // ...each menu NAMED (the assistant audit, 2026-11-02): an unnamed menu is no field to pageView.js, so "sort by newest" asked
       // with the Hub up had nothing on the page to set

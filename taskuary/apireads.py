@@ -290,11 +290,22 @@ def _posts(s: dict, bare: str) -> bool:
     return any(p == bare or re.fullmatch(p, bare) for p in s.get('post') or ())
 
 
+def storage_path(uri: str) -> str:
+    """Turn a literal gs:// object name into a Google Cloud card read path."""
+    bucket, _, name = uri.removeprefix('gs://').partition('/')
+    if (not uri.startswith('gs://') or not re.fullmatch(r'[a-z0-9][a-z0-9._-]{1,220}[a-z0-9]', bucket)
+            or not name or name in ('.', '..') or '..' in bucket or any(c in name for c in '\r\n')):
+        raise ValueError('Use gs://bucket/object with a file name')
+    return f'/storage/storage/v1/b/{bucket}/o/{quote(name, safe="")}?alt=media'
+
+
 def call(t: str, cfg: dict, key: str, path: str, params: dict | None = None, body=None, store=None, raw: bool = False):
     """One read. A body goes only to a path the row lists as a read (`post`) - every other call is a GET; nothing else is ever sent.
     `raw`: a file's own bytes (the knowledge base indexing his Drive) - where the vendor hands the download to an address of its own
     (Graph's and Box's /content answer 302), that one address is fetched with no key on it."""
     s = table()[t]; a = auth_of(s, cfg)
+    if t == 'gcp' and str(path).startswith('gs://'):
+        path = storage_path(path)
     base, h, q, f = request_parts(t, cfg, key, store)
     path = _path(_names(_path(path), f))
     url, params = url_of(t, cfg, path, base), {**(params or {}), **q}
@@ -385,10 +396,23 @@ def runner(t: str):
         body = (cfg.get('body') if isinstance(cfg.get('body'), (dict, list)) else None) if not probe else s.get('probe_body')
         from .reports import json_body
         j = call(t, cfg, cfg.get('api_key') or '', p, cfg.get('params') if isinstance(cfg.get('params'), dict) else None, body, cfg.get('store'))
+        if t == 'gcp' and cfg.get('timestamp_field'):
+            from datetime import datetime
+            try:
+                stamp = datetime.fromisoformat(str(j[cfg['timestamp_field']]).replace('Z', '+00:00'))
+                limit = int(cfg['max_age_minutes'])
+                if stamp.tzinfo is None or limit <= 0: raise ValueError
+            except (TypeError, ValueError, KeyError):
+                raise RuntimeError('Expected a timestamp with a time zone and a positive max_age_minutes.') from None
+            if not 0 <= time.time() - stamp.timestamp() <= limit * 60:
+                raise RuntimeError(f'Google Cloud report cutoff {stamp.isoformat()} is outside the last {limit} minutes. Check the publisher.')
         n = len(j) if isinstance(j, list) else next((len(v) for v in (j.values() if isinstance(j, dict) else ()) if isinstance(v, list)), None)
         return (f"{s['title']}: {n} items" if n is not None else f"{s['title']} answered"), json_body(j)
     verb = f" (POST {', '.join(s['post'])} with \"body\")" if s.get('post') else ''
     run.__doc__ = f'{{"path": "{s.get("example") or s["probe"]}", "params": {{}}}} - a read under {s["title"]}\'s API with the card\'s key{verb}. Reads only.'
+    if t == 'gcp':
+        run.__doc__ += (' Read a Cloud Storage JSON or text file with {"path":"gs://bucket/folder/report.json"}.'
+                        ' Optionally require fresh JSON using timestamp_field (ISO timestamp with zone) and max_age_minutes.')
     if t == 'gohighlevel':
         run.__doc__ = ('{"path":"/opportunities/pipelines","params":{}} - Use the saved API token. No browser or email codes. '
                        'GET pipelines, /workflows, /opportunities/search or POST /contacts/search with "body".')
@@ -404,4 +428,6 @@ def test(store, c) -> str:
         request_parts(t, cfg, cfg.get('api_key') or '', store)
         return f"{s['title']} signed you in - the key works (a read names its path, e.g. {s['example']})"
     head, _ = runner(t)(cfg)
+    if t == 'gcp' and cfg.get('path'):
+        return f'{head} - the key can read the configured path'
     return f'{head} - the key works ({table()[t]["probe"]})'

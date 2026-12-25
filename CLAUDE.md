@@ -309,11 +309,12 @@ product: fix the code, never the test.
    this? a second pair of eyes no?" ... "and we keep track of who clicked it."); or his own press of the same
    action earlier in that chat (the owner, 2026-12-24, "one per action"). An unchanged eligible command,
    skill edit or connector call on the same connection can reuse that approval without a model. SQL,
-   GraphQL and WinRM calls are excluded from connector approval reuse. Sends to
-   people and payments still need separate approval. For a similar kind of thing earlier in that chat - a script run as him, a change to one skill, a look at one other computer - (the owner,
-   2026-12-24: "all approvals for this chat should be once and that's it"): the next one is still its card, pressed for him only
-   where the decision model says it is more of what he approved - its no, or no model, holds it for his press; never what sends, pays or
-   destroys, writes through a connection, changes another computer or reads a secret, and never on a stranger's task; nothing else runs before his press.
+   GraphQL and WinRM calls are excluded from that reuse without a model. Sends to
+   people and payments still need separate approval. For a similar kind of thing earlier in that chat - a script run as him, a change to one skill, a look at one other computer,
+   the same kind of write through one connection - (the owner, 2026-12-24: "all approvals for this chat should be once and that's it"; 2026-12-25: "don't just check github.
+   all approvals should work this way"): the next one is still its card, pressed for him only
+   where the decision model says it is more of what he approved, a doubt being a yes - its no, or no model, holds it for his press; never what sends, pays or
+   destroys, changes another computer or reads a secret, and never on a stranger's task; nothing else runs before his press.
    A deploy is one card (the owner, 2026-12-24: "even in asks first. It should just be once per deploy or anything. 15 approvals is useless"): on a repo he
    connected, a commit, a branch and a pull request are pressed for him; the first step that ships (a merge, a push to a branch that is live) is his press,
    and that one yes is every such step on that repo until his next line - never a force-push, a delete, a comment or anything else a line runs. What is a

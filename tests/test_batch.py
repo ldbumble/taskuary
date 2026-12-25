@@ -197,6 +197,12 @@ class ItemEndingTests(unittest.TestCase):
         self.end(1); self.end(2)
         self.assertEqual(self.s.get_task(self.tid)['Status'], 'done')
 
+    def test_a_batch_that_closed_itself_is_a_result_to_read_until_next(self):
+        "The owner, 2026-12-25: he clicked another row and the merged pull requests left the list - \"i thought only next does that\"."
+        from taskuary import processing_unread as pu
+        self.end(1); self.end(2)
+        self.assertTrue(pu.finish_evidence(self.s, self.tid)); self.assertTrue(pu._agent_finished(self.s, self.tid, False, None, None, None)['unread'])
+
     def test_a_comment_on_an_item_opens_its_line_and_makes_no_task(self):
         batch.set_item(self.s, self.tid, 'gh:northwind/portal#2', State='needs_you', Result='Looks right; ready to merge.')
         before = len(self.s.list_tasks(active_only=False))

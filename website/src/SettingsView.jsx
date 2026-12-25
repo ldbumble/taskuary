@@ -4,6 +4,7 @@
 // Search reaches EVERYTHING (knobs, rules, help text, the section names themselves)
 // and lands you on the same anchor, under the same path the rail shows.
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { BrowseSearch } from "./BrowseSearch.jsx";
 import { sectionOr } from "./browseSection.js";
 import { refreshCapabilities, useCapabilities } from "./capabilities.js";
 import { nothingMatches } from "./searchHits.js";
@@ -1265,12 +1266,7 @@ export default function SettingsView({ onNavigate, browse = null, browseState = 
           onBrowseState?.({ ...browseState, section: c.section || section, open: c.key, knob: c.knob || "", at: c.knob ? Date.now() : browseState.at });
         } })),
       query: about ? "" : q,
-      search: about ? null : (
-        <TextField fullWidth size="small" placeholder="Search settings…" value={q} onChange={(e) => setQ(e.target.value)}
-          inputProps={{ "aria-label": "Search settings", "data-tq-browse-search": "" }}
-          InputProps={{ startAdornment: <InputAdornment position="start"><SearchIcon sx={{ fontSize: 17, color: FAINT }} /></InputAdornment> }}
-          sx={{ mt: 1.5, bgcolor: "var(--tq-panel, #fff)", borderRadius: 2 }} />
-      ),
+      search: about ? null : <BrowseSearch name="Search settings" value={q} onChange={setQ} />,
       // what the assistant changed here - the tab drew it over Configuration
       tools: <>{hidden && <Typography data-tq-settings-hidden="" variant="body2" sx={{ mt: 1.5, color: DIM }}>{hidden}</Typography>}
         {section === "config" && !open && !needle ? <Box sx={{ mt: 1.5 }}><AssistantChanges /></Box>
@@ -1464,7 +1460,7 @@ const AuditHistory = () => {
             {r.EntityType}{r.EntityId ? ` ${r.EntityType === "task" ? `TQ-${String(r.EntityId).padStart(4, "0")}` : `#${r.EntityId}`}` : ""}
             {r.Detail ? ` — ${typeof r.Detail === "string" ? r.Detail : JSON.stringify(r.Detail)}` : ""}
           </Typography>
-          <Typography variant="caption" sx={{ ...mono, color: "var(--tq-muted, #cfc9bf)", fontSize: 9.5 }} title={`row hash ${r.RowHash || ""}`}>{String(r.RowHash || "").slice(0, 8)}</Typography>
+          <Typography variant="caption" sx={{ ...mono, color: "var(--tq-muted, #6e685f)", fontSize: 9.5 }} title={`row hash ${r.RowHash || ""}`}>{String(r.RowHash || "").slice(0, 8)}</Typography>
         </Box>
       ))}
     </Box>

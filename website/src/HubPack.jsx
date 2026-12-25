@@ -71,9 +71,9 @@ export default function HubPack({ onDone }) {
   const Err = !!error && <Typography sx={{ fontSize: 12.5, fontWeight: 600, color: "var(--tq-danger, #6b2733)", mt: 1 }}>✗ {error}</Typography>;
   return <>
     <Button size="small" data-tq-hub-pack-out="" onClick={() => setMode("out")} sx={{ fontSize: 11.5, color: FAINT, minWidth: 0 }}
-      title="the Hub and the skills you pick, as one zip for another Taskuary - it opens as a folder in Obsidian too">export</Button>
+      title="the Hub and the skills you pick, as one zip for another Taskuary - it opens as a folder in Obsidian too">Export</Button>
     <Button size="small" data-tq-hub-pack-in="" onClick={() => pick.current?.click()} sx={{ fontSize: 11.5, color: FAINT, minWidth: 0 }}
-      title="a pack from another Taskuary - shown first, saved by your press">import</Button>
+      title="a pack from another Taskuary - shown first, saved by your press">Import</Button>
     <input ref={pick} type="file" hidden accept=".zip" onChange={read} />
     {said && <Typography variant="caption" data-tq-hub-pack-said="" sx={{ color: DIM, flexBasis: "100%" }}>{said}</Typography>}
     <Dialog open={mode === "out"} onClose={busy ? undefined : close} fullWidth maxWidth="sm" data-tq-view="hub_pack_out" data-tq-view-label="Export the Hub as a pack">

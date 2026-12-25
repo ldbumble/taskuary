@@ -100,13 +100,13 @@ export default function DigestText({ text, sourceId = null, metrics }) {
       <Typography sx={{ fontSize: 13, fontWeight: 600, mb: 0.35 }}>{digest.plain}</Typography>
       {digest.sections.length > 0 && <Typography sx={{ fontSize: 12.25, lineHeight: 1.5 }}>What it would have read is folded below, not yet summarised.</Typography>}
       {/* the AI's own words are the detail, never the headline */}
-      <Box component="details" sx={{ mt: 0.4, "& summary": { cursor: "pointer", fontSize: 12, color: "var(--tq-muted, #817b72)" } }}>
+      <Box component="details" sx={{ mt: 0.4, "& summary": { cursor: "pointer", fontSize: 12, color: "var(--tq-muted, #6e685f)" } }}>
         <summary>What the AI said</summary>
-        <Typography sx={{ fontSize: 12, color: "var(--tq-muted, #817b72)", whiteSpace: "pre-wrap" }}>{digest.error}</Typography>
+        <Typography sx={{ fontSize: 12, color: "var(--tq-muted, #6e685f)", whiteSpace: "pre-wrap" }}>{digest.error}</Typography>
       </Box>
       <DigestWayOn sourceId={sourceId} noAi={/^No active AI connector/.test(digest.error)} />
     </Alert>}
-    {digest.error && digest.meta && <Typography variant="caption" sx={{ display: "block", color: "var(--tq-muted, #817b72)", mb: 1 }}>
+    {digest.error && digest.meta && <Typography variant="caption" sx={{ display: "block", color: "var(--tq-muted, #6e685f)", mb: 1 }}>
       {digest.meta}
     </Typography>}
     {!digest.error && <BriefDashboard morning groups={digest.sections} period={digest.meta} metrics={metrics}
@@ -115,7 +115,7 @@ export default function DigestText({ text, sourceId = null, metrics }) {
       "& summary": { cursor: "pointer", color: "var(--tq-secondary, #65766a)", fontSize: 12, fontWeight: 600, py: 0.5 },
       "&[open] summary": { mb: 0.75 } }}>
       <summary>Show unreviewed source data</summary>
-      <Typography variant="caption" sx={{ display: "block", color: "var(--tq-muted, #817b72)", mb: 0.8 }}>
+      <Typography variant="caption" sx={{ display: "block", color: "var(--tq-muted, #6e685f)", mb: 0.8 }}>
         The AI did not judge or summarize these items. They are grouped only to make the source readable.
       </Typography>
       <Sections sections={digest.sections} />

@@ -427,7 +427,8 @@ export default function NewSheet({ open, active = true, onClose, onDone, onOpenT
   if (inline && !open) return null;
   return (
     <Shell {...shell}>
-      <DialogTitle sx={{ display: "flex", alignItems: "center", gap: 1 }}>
+      {/* ...in the page, its words stand on the same left edge as the other tabs' heads (CanvasBrowse BrowseFrame) */}
+      <DialogTitle sx={{ display: "flex", alignItems: "center", gap: 1, ...(inline ? { px: 2, pt: 1.75 } : {}) }}>
         <Box sx={{ flex: 1 }}>{TITLE[kind] || "What are we starting?"}</Box>
         {!inline && <IconButton aria-label="Close new task" size="small" onClick={close}><CloseIcon sx={{ fontSize: 17 }} /></IconButton>}
       </DialogTitle>
@@ -435,7 +436,7 @@ export default function NewSheet({ open, active = true, onClose, onDone, onOpenT
       {/* NEW IS ONE BOX (the owner, TQ-1397: "we could have new as you just ask ... you ask the agent what you need and it should do it"): no
           tabs. The words go to the Assistant, which makes them what they are - an agent's job it starts, a routine, a report, a dashboard,
           a skill, a message, a meeting, a goal or a note (concierge._new) - and that card comes up in the chat with only its own fields */}
-      <DialogContent sx={{ display: "flex", flexDirection: "column", gap: 2, pt: 2.5 }}>
+      <DialogContent sx={{ display: "flex", flexDirection: "column", gap: 2, pt: 2.5, ...(inline ? { px: 2 } : {}) }}>
         {kind === "send" && (
           <>
             <Box>

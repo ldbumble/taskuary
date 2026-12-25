@@ -600,3 +600,8 @@ export const foldRow = (items, drop) => { const loose = items.filter((x) => !pin
   return { shown: items.filter((x) => !out.has(x)), out: items.filter((x) => out.has(x)), loose: loose.length }; };
 // the items in view cut into their sections, consecutive runs of one group: a hairline between two runs, none beside a group with nothing in it
 export const sectionsOf = (items) => items.reduce((a, x) => { const g = x.grp || "more", l = a.at(-1); if (l?.grp === g) l.items.push(x); else a.push({ grp: g, items: [x] }); return a; }, []);
+
+// A PHONE'S BAR WITH NOTHING TO PRESS: only a Back, and it greyed - the bar gives its line to the box (2026-12-25). Never while a press is under
+// way (`hold`): the buttons are greyed then for a moment only, and the row must not leave and come back
+export const deadBar = ({ decide, agent, more, next, back }, { phone, inline, hold } = {}) =>
+  !!(phone && !inline && !hold && back?.disabled && !next && !decide.length && !agent.length && !more.length);

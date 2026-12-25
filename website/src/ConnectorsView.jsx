@@ -5,6 +5,7 @@
 // OpenAI - wired into intent triage), AI CLI agents, and scheduled report connections.
 import ConnectionTabs from "./ConnectionTabs.jsx";
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
+import { BrowseSearch } from "./BrowseSearch.jsx";
 import { sectionOr } from "./browseSection.js";
 import BuiltinVoice from "./BuiltinVoice.jsx";
 import ThisComputer, { readThisComputer, thisComputerDesc } from "./ThisComputer.jsx";
@@ -2707,12 +2708,7 @@ export default function ConnectorsView({ onNavigate, browse = null, browseState 
           connector: c.key === "agents" ? "cli-agents" : /^[cds](\d+)$/.exec(c.key)?.[1] || "" }); }) }} /> })),
       detail, openKey: browseState.open || (conn ? `c${conn.ConnectorId}` : ""),
       openLabel: openCard ? `the ${openCard.title} connector card (Connections), ${openCard.desc}` : conn ? `the ${conn.Name} connector card (Connections)` : "",
-      search: (
-        <Box component="input" type="search" value={q} onChange={(e) => search(e.target.value)} placeholder="Search connectors…"
-          aria-label="Search connectors" data-tq-browse-search=""
-          sx={{ mt: 1.5, width: "100%", boxSizing: "border-box", height: 34, px: 1.25, border: `1px solid ${BORDER}`, borderRadius: "8px",
-            fontFamily: "inherit", fontSize: 12.5, color: INK, bgcolor: "var(--tq-panel, #fff)", outline: "none", "&:focus": { borderColor: "#55697a" } }} />
-      ),
+      search: <BrowseSearch name="Search connectors" value={q} onChange={search} />,
       query: q, empty: "Nothing in this section yet.", noneAction: <NoCard q={q} onSignins={toSignins} />,
       // a card removed is gone, and the page back on the list: its Undo stands here (RemoveConnection)
       tools: <UndoLine kinds={["connection"]} onRestored={load} sx={{ mt: 1.25, mb: 0 }} />,
@@ -2894,7 +2890,7 @@ function RemoveConnection({ conn, reload, onBack, channel = "" }) {
   return (
     <Box sx={{ mt: 3, pt: 1.5, borderTop: `1px solid ${BORDER}`, maxWidth: 720 }}>
       <Box sx={{ display: "flex", gap: 1, alignItems: "center", flexWrap: "wrap" }}>
-        <Button size="small" startIcon={<DeleteOutlineIcon sx={{ fontSize: 15 }} />} sx={{ color: "var(--tq-warning, #867f74)" }}
+        <Button size="small" startIcon={<DeleteOutlineIcon sx={{ fontSize: 15 }} />} sx={{ color: "var(--tq-muted, #6e685f)" }}
           title="Asks once, then wipes its saved sign-in and settings and switches its sources off - Undo puts them back"
           onClick={() => setAsking(true)}>Remove connection</Button>
         {line && <Typography data-tq-used-by="" variant="caption" sx={{ color: DIM, lineHeight: 1.5 }}>{line}</Typography>}
@@ -3309,7 +3305,7 @@ export function ChannelDetail({ conn: savedConn, sources: savedSources, reload, 
             {s.LastPolledAt && <Typography variant="caption" sx={{ color: FAINT }}>polled {timeAgo(s.LastPolledAt)}</Typography>}
             <Switch checked={!!s.Active} onChange={() => toggleSource(s)} />
             <IconButton size="small" title="Remove it (off keeps it listed) - Undo puts it back" aria-label={`Remove ${s.Address}`} onClick={() => removeSrc(s)}>
-              <DeleteOutlineIcon sx={{ fontSize: 16, color: "var(--tq-warning, #867f74)" }} />
+              <DeleteOutlineIcon sx={{ fontSize: 16, color: "var(--tq-muted, #6e685f)" }} />
             </IconButton>
           </Box>
         ))}

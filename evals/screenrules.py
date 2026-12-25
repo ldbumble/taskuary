@@ -16,7 +16,7 @@ MOVE = 2                    # px a thing already drawn may not move or resize by
 VIEW_GAP = 24               # px of margin a view stands in, inside its turn: what its turn loses with it, beyond its own height, when it moves on
 EDGE = 1.5                  # px, a rounding's worth, where a box is held to the chat's edge or to a width
 GUTTER = 8                  # px a card may stand inside its turn's own gutter: "the card's width" within this, never over
-CARD_SHARE, CARD_FLOOR, BUBBLE_SHARE = 0.7, 420, 0.7        # website/src/chatLayout.js is the product (CARD, BUBBLE): tests hold the two together
+CARD_SHARE, CARD_FLOOR, BUBBLE_SHARE, BUBBLE_NARROW, BUBBLE_FLOOR = 0.7, 420, 0.5, 0.7, 300        # website/src/chatLayout.js is the product (CARD, BUBBLE): tests hold the two together
 ANSWERS_IN_PAGE = 0.3       # s from his own press or Enter, timed in the page, to the screen answering it
 ANSWERS_OUTSIDE = 1.0       # s where his act was made outside the page (the scripted owner over the API) and timed on the runner's clock
 OPENS_IN = 1000             # ms from his click on a rail row to the task's chat drawn
@@ -33,7 +33,7 @@ HIS = ('press', 'line', 'trust', 'page', 'answer', 'send_to_agent')
 SIZED = ('card', 'frame', 'dashboard')
 
 def card_px(chat): return min(chat, max(min(chat, CARD_FLOOR), CARD_SHARE * chat))
-def bubble_px(chat): return BUBBLE_SHARE * chat
+def bubble_px(chat): return max(BUBBLE_SHARE * chat, min(BUBBLE_NARROW * chat, BUBBLE_FLOOR))
 
 Box = namedtuple('Box', 'key kind x y w h state inside hid', defaults=(0,))
 def _far(a, b, by=MOVE): return a is not None and b is not None and abs(a - b) > by

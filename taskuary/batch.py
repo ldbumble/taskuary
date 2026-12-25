@@ -573,6 +573,11 @@ def _close(store, tid, actor, waited=False):
     if not wrapped:
         from . import concierge
         concierge.close_task(store, tid, actor, save=False)
+    # ...A RESULT NOBODY HAS READ, by the words the rail reads one by (processing_unread.finish_evidence): it stays under Tasks until Next. Nothing
+    # wrote them here, and three merged pull requests left the list as he clicked another row (the owner, 2026-12-25: "i thought only next does that")
+    if (store.get_task(tid) or {}).get('Status') == 'done':
+        said = next((str(c['Body'])[len('AGENT REPORT'):] for c in reversed(store.list_comments(tid)) if str(c.get('Body') or '').startswith('AGENT REPORT')), '')
+        store.add_comment(tid, 'agent', 'agent', f"The agent closed this itself: {' '.join(said.split())[:300] or 'every item of it is settled.'}")
     store.tag_task(tid, TAG, False, actor)          # after the close: an app gone mid-wrap tries again at its next start
 
 

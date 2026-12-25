@@ -609,11 +609,15 @@ def _computer(tool: str, a: list) -> tuple:
     return host.lower() + (f':{port}' if port else ''), user or getpass.getuser()
 def elsewhere(cmd: str) -> list:
     "[(tool, computer[:port], account)] for each command of a line that runs on another computer (_runs_elsewhere), in the order they run."
+    # ...a name the line gives one plain value (`$server='web01'`) is that value: the computer is spelled out, only one line higher
+    named = {}
+    for k, v in re.findall(r"\$(\w+)\s*=\s*([^\n;]*)", str(cmd or '')): named.setdefault(k.lower(), []).append(v.strip())
+    known = {'$' + k: vs[0].strip('\'"') for k, vs in named.items() if len(vs) == 1 and re.fullmatch(r"'[\w.-]+'|\"[\w.-]+\"", vs[0])}
     out = []
     for c in sp.walk(shell_text(str(cmd or ''))):
         argv = launched(_unalias(c), lambda t: _name(t) in _LOCAL)
         tool = _name(argv[0]) if argv else ''
-        if tool and _runs_elsewhere(tool, argv, _words(argv)[1]): out.append((tool, *_computer(tool, [str(t) for t in argv[1:]])))
+        if tool and _runs_elsewhere(tool, argv, _words(argv)[1]): out.append((tool, *_computer(tool, [known.get(str(t).lower(), str(t)) for t in argv[1:]])))
     return out
 
 

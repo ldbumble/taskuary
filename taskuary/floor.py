@@ -74,7 +74,9 @@ def signin(path) -> bool:
 # variable of it or all), and the programs that hand over the clipboard or a stored sign-in.
 _KEY_FILE = re.compile(r'(?:^|/)(?:[^/]*\.env(?:\.[\w-]+)*|id_(?:rsa|dsa|ecdsa|ed25519)[\w.-]*|[^/]*\.(?:pem|key|pfx|p12|ppk|kdbx|jks|keystore|ovpn|tfvars)'
                        r'|\.?(?:git-)?credentials?(?:\.\w+)?|\.pgpass|\.htpasswd|shadow|sudoers)$')
-_ENV_READ = re.compile(r'(?<![\w$])env:|\$\{?env:|\[(?:system\.)?environment\]::|\bos\.(?:environ|getenv)|\bprocess\.env\b|/proc/[^/\s]+/environ', re.I)
+# ...but for the names Windows itself sets, which hold where and who, never a sign-in (a look at a server printing $env:COMPUTERNAME read as a secret)
+_PLAIN_ENV = r'env:(?!(?:computername|username|userdomain|userprofile|homepath|homedrive|temp|tmp|path|os|windir|systemroot|programfiles|appdata|localappdata|processor_architecture)\b(?!\())'
+_ENV_READ = re.compile(r'(?<![\w$])' + _PLAIN_ENV + r'|\$\{?' + _PLAIN_ENV + r'|\[(?:system\.)?environment\]::|\bos\.(?:environ|getenv)|\bprocess\.env\b|/proc/[^/\s]+/environ', re.I)
 _SHELL_VAR = re.compile(r'\$\{?[A-Za-z_]')
 _ENV_ALL = frozenset('env set export declare typeset'.split())          # ...with no program after them they print all of it
 _HANDS = frozenset('printenv get-clipboard gcb pbpaste xclip xsel wl-paste cmdkey vaultcmd secret-tool security keyring get-storedcredential get-secret'.split())

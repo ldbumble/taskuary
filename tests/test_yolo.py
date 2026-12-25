@@ -441,6 +441,29 @@ class SameApproval(unittest.TestCase):
         self.assertEqual(look, ['like|remote_run|web01']); self.assertNotEqual(look, k('schtasks.exe /Query /S web02', ['remote_run']))
         for line in ('schtasks.exe /Delete /S web01 /TN Nightly /F', 'schtasks.exe /Run /S web01 /TN Nightly', 'sc.exe \\\\web01 stop Portal', 'wmic /node:web01 process call create get'): self.assertEqual(k(line, ['remote_run']), [], line)
 
+    def test_one_yes_covers_the_same_kind_of_write_in_any_connected_service(self):
+        """"don't just check github. all approvals should work this way" (the owner, 2026-12-25): ten records updated in one service were ten cards."""
+        from taskuary import gate
+        cid = self.s.get_connector_by_type('gohighlevel')['ConnectorId']; self.s.save_connector({'ConnectorId': cid, 'Active': 1}, 'owner')
+        k = lambda **p: gate.like_key(self.s, self.tid, {'action': 'run_tool', 'type': 'gohighlevel_write', 'connector_id': cid, 'method': 'PUT', **p})
+        self.assertEqual(k(path='/opportunities/1'), [f'like|tool|{cid}|gohighlevel_write']); self.assertEqual(k(path='/opportunities/1'), k(path='/opportunities/2'))
+        for p in ({'method': 'DELETE'}, {'flow_run': 7}, {'connector_id': 0}, {'type': 'winrm'}, {'type': 'mssql', 'query': 'DELETE FROM x WHERE id=1'}, {'type': 'textline_write'}, {'type': 'jira_comment'}):
+            self.assertEqual(k(**p), [], p)
+        self.look(); card = lambda n: self.s.get_review(self.s.add_review({'TaskId': self.tid, 'Kind': 'action', 'Status': 'pending', 'DraftText': json.dumps(
+            {'action': 'run_tool', 'type': 'gohighlevel_write', 'connector_id': cid, 'method': 'PUT', 'path': f'/opportunities/{n}'})}, 'agent'))
+        first = card(1); self.assertFalse(yolo.like_before(self.s, first), 'the first is his press')
+        gate.remember(self.s, self.tid, gate.like_yes(self.s, self.tid, json.loads(first['DraftText']), first['ReviewId']))
+        self.assertTrue(yolo.like_before(self.s, card(2)))
+
+    def test_one_yes_to_look_at_a_computer_covers_the_next_look_however_its_name_is_written(self):
+        from taskuary import gate
+        k = lambda cmd: gate.like_key(self.s, self.tid, {'action': 'shell_act', 'command': cmd, 'cwd': str(self.dir), 'shell': 'PowerShell', 'kinds': ['remote_run']})
+        look = k("$server='web01'; Invoke-Command -ComputerName $server -ScriptBlock { $env:COMPUTERNAME; Get-ScheduledTask -TaskName 'Nightly' }")
+        self.assertEqual(look, ['like|remote_run|web01']); self.assertEqual(look, k('Invoke-Command -ComputerName web01 -ScriptBlock { Get-Service }'))
+        for line in ('Invoke-Command -ComputerName web01 -ScriptBlock { Restart-Service Portal }', 'Invoke-Command -ComputerName web01 -ScriptBlock { $env:API_KEY }',
+                     "$server='web01'; $server='web02'; Invoke-Command -ComputerName $server -ScriptBlock { Get-Service }",
+                     'Invoke-Command -ComputerName web01 -ScriptBlock { Remove-Item C:/data -Recurse }', 'Invoke-Command -ComputerName web01 -ScriptBlock { ${env:DB_PASSWORD} }'): self.assertEqual(k(line), [], line)
+
     def test_a_card_pressed_for_him_covers_nothing_more_once_he_turns_the_switch_off(self):
         from taskuary import gate, presspolicy as pp
         self.look(); yolo.turn(self.s, self.tid, True); self.assertNotEqual(self.ask()['Status'], 'pending')
@@ -544,13 +567,29 @@ class OneYesADeploy(unittest.TestCase):
         self.yes(self.card(self.MERGE)); self.assertEqual(self.by(self.PROMOTE, ['ship'], tid=Factory(self.s).task('Another')), '')
         with mock.patch.object(gate, 'theirs', return_value=True): self.assertEqual((self.by(self.PROMOTE, ['ship']), self.by(self.COMMIT, ['branch'])), ('', ''))
 
+    def test_a_deploy_that_checks_itself_first_is_still_one_deploy(self):
+        """The owner's live task, 2026-12-25: a two-line fix asked for its commit, its merge and its promotion each on its own again, because each
+        line looked at its branch or its checks before it acted ("still 4/5 to merge in code. can't have that")."""
+        commit = ("$repo = 'C:/work/portal'\nif ((git -C $repo branch --show-current) -ne 'fix/tabs') { throw 'Unexpected branch.' }\n"
+                  "if ((git -C $repo status --porcelain) -ne ' M a.js') { throw 'Unexpected changes.' }\n"
+                  "git -C $repo add -- a.js\ngit -C $repo commit -m 'Size the tabs'\ngit -C $repo push -u origin fix/tabs\nexit $LASTEXITCODE")
+        merge = ("$run = gh run view 518 --repo northwind/portal --json status,conclusion,headSha | ConvertFrom-Json\n"
+                 "if ($LASTEXITCODE -ne 0 -or $run.status -ne 'completed' -or $run.headSha -ne '0e5b') { throw 'Expected its checks to pass.' }\n"
+                 "gh pr merge 13 --repo northwind/portal --squash --match-head-commit '0e5b'\nexit $LASTEXITCODE")
+        self.assertEqual(self.by(commit, ['branch']), 'repo_work')
+        first = self.card(merge); self.assertEqual(yolo.given(self.s, [first]), '', 'the deploy is his one press'); self.yes(first)
+        self.assertEqual((self.by(merge), self.by(self.PROMOTE, ['ship'])), ('same_deploy', 'same_deploy'))
+
     def test_what_destroys_speaks_or_runs_anything_else_is_never_part_of_a_deploy(self):
         self.yes(self.card(self.MERGE))
         for line in ('git push --force origin master', 'git push origin --delete fix/tabs', 'git reset --hard', 'gh pr merge 13 --repo northwind/portal --admin',
                      "gh pr comment 13 --repo northwind/portal --body 'Live'", 'gh api -X DELETE /repos/northwind/portal', 'gh release create v1', 'npm publish',
                      'git push origin master; python x.py', 'git commit -m "$(python x.py)"', 'git commit -m "$(echo x > C:/y)"', 'git -c core.hooksPath=x push origin master',
                      '$env:GIT_DIR = 1; git push origin master', 'git push origin master > C:/x.txt', 'echo x > C:/y; git push origin master',
-                     'git push --receive-pack=x origin master', 'if ($f.Delete()) { exit }; git push origin master', 'git add .env; git push origin master', 'git commit -F C:/Users/alex/.ssh/id_rsa; git push origin master'):
+                     'git push --receive-pack=x origin master', 'if ($f.Delete()) { exit }; git push origin master',
+                     "if ((x.exe) -ne 1) { exit }; git push origin master", "if ((git push --force origin master) -ne 'a') { exit }; git push origin master",
+                     "if ((git status | x.exe) -ne 'a') { exit }; git push origin master", "if ((git branch -D fix/tabs) -ne 'a') { exit }; git push origin master",
+                     "if ((git -c alias.st=!x status) -ne 'a') { exit }; git push origin master", "if ((git log (x.exe)) -ne 'a') { exit }; git push origin master", 'git add .env; git push origin master', 'git commit -F C:/Users/alex/.ssh/id_rsa; git push origin master'):
             self.assertEqual(self.by(line), '', line)
 
     def test_a_press_runs_no_git_to_learn_what_it_is_a_press_of(self):

@@ -955,8 +955,8 @@ def test_a_probe_that_could_not_look_leaves_its_row_unjudged_with_why():
 def test_the_tables_widths_are_the_products():
     "website/src/chatLayout.js is the product (CARD, BUBBLE); the table judges by the same numbers."
     src = (ROOT.parent / 'website' / 'src' / 'chatLayout.js').read_text(encoding='utf-8')
-    m = re.search(r'CARD = \{ share: ([\d.]+), floor: (\d+) \}, BUBBLE = \{ share: ([\d.]+) \}', src)
-    assert (float(m.group(1)), int(m.group(2)), float(m.group(3))) == (sr.CARD_SHARE, sr.CARD_FLOOR, sr.BUBBLE_SHARE)
+    m = re.search(r'CARD = \{ share: ([\d.]+), floor: (\d+) \}, BUBBLE = \{ share: ([\d.]+), narrow: ([\d.]+), floor: (\d+) \}', src)
+    assert tuple(map(float, m.groups())) == (sr.CARD_SHARE, sr.CARD_FLOOR, sr.BUBBLE_SHARE, sr.BUBBLE_NARROW, sr.BUBBLE_FLOOR)
     assert [round(sr.card_px(w)) for w in (300, 500, 1000)] == [300, 420, 700]
 
 

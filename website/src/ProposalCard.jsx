@@ -64,7 +64,7 @@ export default function ProposalCard({ p: given, onConfirm, onCancel, onPreview 
           </div>
         : <div style={{ fontSize: 12, color: "var(--tq-link, #3d4a55)", marginTop: 4, lineHeight: 1.5, whiteSpace: "pre-wrap" }}>{d.detail}</div>)}
       {!!rows.length && (
-        <div style={{ fontSize: 11.5, color: "var(--tq-warning, #6b6459)", marginTop: 4 }}>
+        <div style={{ fontSize: 11.5, color: "var(--tq-muted, #6b6459)", marginTop: 4 }}>
           {rows.map(([k, v]) => <div key={k}><span style={{ fontWeight: 600 }}>{k}:</span> {String(v)}</div>)}
         </div>
       )}
@@ -78,7 +78,7 @@ export default function ProposalCard({ p: given, onConfirm, onCancel, onPreview 
         </div>
       )}
       {picking && open && (
-        <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 11.5, color: "var(--tq-warning, #6b6459)", marginTop: 6 }}>
+        <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 11.5, color: "var(--tq-muted, #6b6459)", marginTop: 6 }}>
           <span style={{ fontWeight: 600 }}>repository:</span>
           <select className="tq-repo-pick" value={repo} onChange={(e) => setRepo(e.target.value)}
             style={{ fontSize: 12, padding: "3px 6px", borderRadius: 6, border: "1px solid var(--tq-border, #d8d1c5)", background: "var(--tq-panel, #fff)", color: "var(--tq-link, #3d4a55)" }}>
@@ -105,7 +105,7 @@ export default function ProposalCard({ p: given, onConfirm, onCancel, onPreview 
           {d.preview && <button type="button" className="tq-chip" disabled={!!peek?.busy} onClick={preview}>{peek?.busy ? "Running…" : "Preview"}</button>}
           <button type="button" className="tq-chip" onClick={() => onCancel?.(up(p))}>{d.cancel}</button>
         </div>
-      ) : (state ? <div style={{ fontSize: 11.5, color: "var(--tq-warning, #8a8276)", marginTop: 6 }}>{state}</div> : null)}
+      ) : (state ? <div style={{ fontSize: 11.5, color: "var(--tq-muted, #6e685f)", marginTop: 6 }}>{state}</div> : null)}
     </div>
   );
 }

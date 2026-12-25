@@ -2,7 +2,7 @@
 import threading
 import time
 from unittest.mock import patch
-from taskuary import agenttools, bulkcard, serve
+from taskuary import agenttools, bulkcard, chatlog, serve
 from test_bulk_card import world
 
 
@@ -119,6 +119,7 @@ def test_restart_watcher_failure_does_not_skip_other_cards(tmp_path):
         with patch.object(serve, 'state', return_value={'running': False, 'exit': 0}) as state:
             terminal.recover_after_restart(s)
             assert s.get_review(first['ReviewId'])['Went'] == 'ok'
+            assert chatlog.settled()             # ...the chat log's worker has drawn the settled cards, reading their runs, before the calls are counted
             state.reset_mock()
             terminal.recover_after_restart(s)
             state.assert_not_called()

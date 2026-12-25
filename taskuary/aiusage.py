@@ -63,7 +63,7 @@ def gateway_feature():
     return job if job in _WHO_JOB or job in ('memory', 'report') else 'other'
 
 
-def gateway_headers(headers, feature=None):
+def gateway_headers(headers, feature=None, *, adapted=False):
     """LiteLLM already records the user agent beside spend. Use fixed labels only.
     One counter per logical operation, shared by transport and response-shape retries.
     The prefix separates automated testing from normal usage even on a shared key.
@@ -84,7 +84,7 @@ def gateway_headers(headers, feature=None):
         if reason not in ('connect', 'transient', 'empty', 'length', 'compatibility'): reason = 'other'
         why = reason if attempt > 1 else 'initial'
         return {**base, 'User-Agent': f'Taskuary/1 ({feature}; {mode})', 'x-litellm-trace-id': trace,
-                'x-litellm-tags': f'tq.feature.{feature},tq.attempt.{attempt},tq.reason.{why}'}
+                'x-litellm-tags': f'tq.feature.{feature},tq.attempt.{attempt},tq.reason.{why}' + (',tq.room.adapted' if adapted else '')}
     return send
 
 

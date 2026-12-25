@@ -42,7 +42,7 @@ def world(tmp_path, monkeypatch):
         if Path(str(cmd)).name in w['installed']: return [str(cmd)]
         raise FileNotFoundError(f'{cmd} not found on PATH')
     def run_cli(prof, prompt, trace, resume=None, cancel=None, extra_env=None):
-        w['ran'].append({'cmd': prof.get('cmd'), 'args': list(prof.get('args') or []), 'held': bool(agents._acp_road(prof)), **({'card': prof['card']} if prof.get('card') else {})})
+        w['ran'].append({'prompt': prompt, 'resume': resume, 'cmd': prof.get('cmd'), 'args': list(prof.get('args') or []), 'held': bool(agents._acp_road(prof)), **({'card': prof['card']} if prof.get('card') else {})})
         if prof.get('cmd') in w['signed_out']: raise RuntimeError(agents.signed_out_msg('assistant', 'Not logged in', prof['cmd']))
         return 'Here is what I found.', 'sid-1', ''
     def make_llm(typ, conf, secret):
@@ -196,33 +196,18 @@ def test_startup_clears_a_saved_claude_that_is_not_signed_in_and_the_researcher_
     assert [r['cmd'] for r in world['ran']] == ['codex']
 
 
-def test_a_launch_that_finds_a_saved_claude_signed_out_moves_to_codex_for_the_next_try(world):
-    """No probe at startup (it could not tell): the first start fails on claude, says so - and Try again runs on codex."""
+@pytest.mark.parametrize("writer", ["owner", "migration"])
+def test_retry_after_sign_out_stays_on_the_subscription(world, writer):
     world['installed'] |= {'codex', 'claude'}; world['signed_out'] |= {'claude'}
-    s, cfg = _pinned()
-    tid = _researcher(s)
-    first = _run(s, cfg, tid)
-    assert "claude isn't signed in" in first
-    with mock.patch.object(config, 'load', lambda: cfg): again = _again(s, tid)
-    assert not again.startswith('error') and [r['cmd'] for r in world['ran']] == ['claude', 'codex']
-    assert not s.get_setting('default_brain') and not s.get_setting('assistant_ai')
-
-
-def test_a_claude_the_person_picked_says_it_is_not_signed_in_and_the_next_try_runs_on_what_else_is_connected(world):
-    """His pick stays his - the setting is never rewritten - but an AI signed out takes no work while another is connected (the owner,
-    2026-11-24: "It should switch back to whatever else is connected"), and the route says why: never quietly another AI."""
-    world['installed'] |= {'codex', 'claude'}; world['signed_out'] |= {'claude'}
-    s, cfg = _pinned('owner')
-    with mock.patch.object(config, 'load', lambda: cfg), mock.patch('taskuary.clisetup.signed_in', return_value=False) as probe:
-        assert agents.heal_brains(s) == [] and not probe.called
+    s, cfg = _pinned(writer)
     tid = _researcher(s)
     said = _run(s, cfg, tid)
     assert "claude isn't signed in" in said and 'Set it up' in said, said
-    with mock.patch.object(config, 'load', lambda: cfg): again = _again(s, tid)
-    assert not again.startswith('error') and [r['cmd'] for r in world['ran']] == ['claude', 'codex']
-    said = [c['Body'] for c in s.list_comments(tid, internal=True)]
-    assert said.count('Running on OpenAI Codex CLI - Claude Code failed its last test.') == 1, said      # ...said once, in the chat
+    with mock.patch.object(config, 'load', lambda: cfg), pytest.raises(RuntimeError, match="claude isn't signed in"):
+        _again(s, tid)
+    assert [r['cmd'] for r in world['ran']] == ['claude', 'claude']
     assert s.get_setting('assistant_ai') == 'cli:claude'
+    assert s.get_setting('default_brain') == 'claude'
 
 
 # ── One resolver behind every launch road that names no CLI ──────────────────────────────────────────────────────
@@ -245,6 +230,52 @@ def _roads(s, world):
         terminal.open_session(s, 'researcher', cwd=str(Path.cwd()))
         out['open_session'] = Path(str(term.call_args[0][0][0])).name
     return out
+
+
+def test_a_subscription_at_its_limit_goes_on_with_the_backup_he_named_and_comes_back(world, monkeypatch):
+    "Naming a backup is his permission (the owner, 2026-12-25): the task goes on with it, says so once, and returns to his own AI once that is on."
+    from datetime import datetime, timedelta
+    from taskuary import brainroute
+    from backups_fixture import set_backups
+    world['installed'] |= {'codex', 'claude'}
+    limited, run = [True], agents.run_cli
+    def run_cli(prof, *a, **k):
+        got = run(prof, *a, **k)
+        if limited[0] and prof.get('cmd') == 'claude':
+            brainroute.cool(s, 'cli:claude', datetime.now() + timedelta(hours=2))          # ...the reset time its own line gives
+            raise RuntimeError("You've hit your session limit")
+        return got
+    monkeypatch.setattr(agents, 'run_cli', run_cli)
+    s, cfg = _pinned('owner'); set_backups(s, 'cli:codex')
+    tid = _researcher(s)
+    assert not _run(s, cfg, tid).startswith('error') and [r['cmd'] for r in world['ran']] == ['claude', 'codex']
+    with mock.patch.object(config, 'load', lambda: cfg):
+        _again(s, tid)
+        assert [r['cmd'] for r in world['ran']] == ['claude', 'codex', 'codex']
+        said = [c['Body'] for c in s.list_comments(tid, internal=True)]
+        assert sum(x.startswith('Running on OpenAI Codex CLI - Claude Code is limited') for x in said) == 1, said
+        limited[0] = False; s.set_setting(brainroute.COOL_KEY, '', 'router')
+        _again(s, tid)
+    assert world['ran'][-1]['cmd'] == 'claude'
+
+
+def test_a_swarm_hears_its_skill_once_and_a_first_try_that_never_ran_is_started_not_continued(world, monkeypatch):
+    """A first try that failed before its agent did anything marked the swarm begun: the retry was told to continue work nobody had started. And its
+    skill is said to a conversation that does not hold it, never again to the one that does."""
+    from taskuary import swarm
+    monkeypatch.setattr(swarm, 'verified', lambda *a: ('codex', [], {}))
+    world['installed'] |= {'codex'}; world['signed_out'] |= {'codex'}
+    s, cfg = _home(('codex',), tests={'codex': True}, settings={'assistant_ai': 'cli:codex', 'default_brain': 'codex'})
+    tid = s.create_task({'Title': 'Compare payroll vendors', 'Kind': 'general', 'Status': 'open', 'OriginBase': 'owner'}, 'owner',
+                        swarm={'pick': 'cli:codex', 'skill': swarm.skill('A ranked table')})
+    s.save_session(tid, 'cli:codex', 'gpt-5.5', '', '')
+    assert "isn't signed in" in _run(s, cfg, tid) and not s.get_task(tid)['SwarmStarted']
+    world['signed_out'].clear(); agents.record_cli_test(s, 'codex', True)
+    with mock.patch.object(config, 'load', lambda: cfg):
+        _again(s, tid); begun = world['ran'][-1]
+        assert 'Start with the skill below.' in begun['prompt'] and 'A ranked table' in begun['prompt'] and s.get_task(tid)['SwarmStarted']
+        _run.sess.send_prompt('Add prices too.', echo=False); on = world['ran'][-1]
+    assert on['resume'] == 'sid-1' and 'Add prices too.' in on['prompt'] and 'A ranked table' not in on['prompt'], on['prompt'][-600:]
 
 
 def test_a_codex_only_home_resolves_every_launch_road_to_codex(world):
@@ -383,8 +414,7 @@ def test_a_brain_an_update_saved_that_no_longer_starts_is_set_aside_by_every_roa
 
 
 def test_the_task_header_names_the_ai_its_session_opens_on(world):
-    """The header (server: defaultPick) kept a saved conversation on a CLI whose test failed since; the session set it aside and opened on
-    the card's AI. One answer (general.opening) for both."""
+    """The header and session both keep the saved subscription after a failed sign-in test."""
     world['installed'] |= {'claude', 'codex'}
     s, cfg = _home(('claude', 'codex'), tests={'claude': False, 'codex': True})
     tid = _researcher(s)
@@ -393,7 +423,7 @@ def test_the_task_header_names_the_ai_its_session_opens_on(world):
         clic.sync(cfg, s)
         shown = general.default_pick(s, s.get_task(tid))         # before the session saves its own pick over the old one
         sess = general.GeneralSession(s, tid)
-        try: assert shown == sess.pick == 'cli:codex'
+        try: assert shown == sess.pick == 'cli:claude'
         finally: sess.close(learn=False, report=False); general.drop_session(tid)
 
 

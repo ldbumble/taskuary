@@ -7,8 +7,23 @@ export function debateChoices(brains) {
 }
 
 export const same = (a, b) => a?.pick === b?.pick && a?.model === b?.model;
+export function swarmChoice(brains, primary) {
+  const selected = brains.find(b => b.pick === primary?.pick && b.type === "cli" &&
+    ["claude", "codex"].includes(b.cmd) && b.pick?.startsWith("cli:") && !b.pick.startsWith("cli:card-") &&
+    !b.signed_out && b.ready !== false);
+  if (!selected) return null;
+  const models = debateChoices([selected]);
+  const model = models.find(m => same(m, primary)) || models.find(m => m.model === selected.model);
+  return { swarm: true, pick: selected.pick, model: model?.model || "" };
+}
 export function debateBody(choices, pair) {
   const first = choices.find(c => same(c, pair?.first)), partner = choices.find(c => same(c, pair?.partner));
   if (!first || !partner || same(first, partner)) return null;
   return { pick: first.pick, model: first.model, partner: { pick: partner.pick, model: partner.model } };
+}
+
+export function swarmBody(candidate, choice) {
+  if (!candidate || !choice?.swarm || candidate.pick !== choice.pick) return null;
+  return { ...candidate, vision: (choice.vision || "").trim(), interview: !!choice.interview,
+    perspectives: choice.perspectives || [], saveSwarmSkill: !!choice.saveSwarmSkill };
 }

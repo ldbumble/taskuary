@@ -11,6 +11,7 @@ Answer JSON only in one of four shapes:
   {"report": {<a report config: type, title, the type's keys, ai_prompt, schedule>}, "explain": "<why this is a report>"} - when what the owner wants is only to READ data and be told about it (pull it, summarize it, flag what stands out) and nothing is written, moved, opened or sent. That is a report, not a workflow: every workflow run is a task, and a summary is not work to close. Judge it from what they ask for, not from any one word.
 
 RULES
+- Set "show_result" on every agent routine. Choose true if the owner wants to read findings, analysis, or a summary, even when the routine also takes action. Choose false when completing the action is the goal and success needs no reading. Follow explicit preferences. Explain whether successful results stay unread until opened or clear automatically. Failures and approvals still surface.
 - Use only connector ids and customer ids present in WORKFLOW OPTIONS. Never invent one.
 - A Zoho workflow needs type, title, connector_id, customers, and a schedule. Customers may be a list of exact customer ids; the server replaces them with its trusted customer records. If the owner did not identify which customers, ask. Nothing ever sends automatically.
 - An agent workflow must change data or state, and needs type, title, and prompt and/or skill.

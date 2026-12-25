@@ -1,5 +1,22 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+test("an approved request is not proof that the routine ran", async () => {
+  const { outcomeOf } = await import("../src/reviewProposal.js");
+  const outcome = (result) => outcomeOf({ Kind: "action", Status: "approved",
+    FinalText: JSON.stringify({ action: "rerun_report", result }) });
+  assert.equal(outcome({ busy: true, queued: true }).label, "Run did not start");
+  assert.equal(outcome({ queued: true }).label, "Queued");
+  assert.equal(outcome({ run_id: 44, result: "Several retries" }).label, "✓ Run completed");
+});
+test("the routine approval shows the AI's choice for successful results", async () => {
+  const { proposalPresentation } = await import("../src/reviewProposal.js");
+  for (const script of ["", "print(1)"]) for (const show_result of [true, false]) {
+    const draft = { action: "save_routine", title: "Daily totals", prompt: "Check totals", script, show_result };
+    const card = proposalPresentation({ Kind: "action", DraftText: JSON.stringify(draft) });
+    assert.equal(card.rows.find((row) => row.label === "After success").now,
+      show_result ? "Keep the result until I read it" : "Clear the task when the work is done");
+  }
+});
 // The card gallery, 2026-11-25: a pull request's card showed its body alone under "On this task" - which title, repository and branch it opens
 // are the server's reading for the press (ci.pr_plan), drawn as the card's own rows
 test("a pull request card says its title, its repository and its branch", async () => {

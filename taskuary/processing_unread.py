@@ -122,6 +122,9 @@ def finish_evidence(store, tid):
         from . import general, workflows
         rows = store.list_comments(tid, internal=True) or []
         if not next((c for c in reversed(rows) if c.get('Actor') == 'workflow'), {}).get('Body', '').startswith(workflows.TO_READ): return None
+        run = store.report_run_of_task(tid)
+        if run and run['type'] == 'flow' and not any(s.get('kind') == 'agent' for s in run.get('steps') or []):
+            return {'who': 'The routine', 'summary': ' '.join((run.get('summary') or '').split())[:300]}
         said = next((str(c.get('Body') or '') for c in reversed(rows) if c.get('ActorType') == general.ASSISTANT_TYPE), '')
         return {'who': 'The agent', 'summary': ' '.join(said.split())[:300]}
     for c in reversed(store.list_comments(tid) or []):

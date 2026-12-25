@@ -10,7 +10,7 @@ import CheckBackChip from "./CheckBackChip.jsx";
 import SwitchAi from "./SwitchAi.jsx";
 import YoloSwitch from "./YoloSwitch.jsx";
 import { DualPill } from "./DebatePicker.jsx";
-import { switchChoices } from "./brainOptions.js";
+import { switchChoices, confirmProviderSwitch } from "./brainOptions.js";
 import QueuedStart from "./QueuedStart.jsx";
 import { dangerAimOf, dangerLine, dangerOf, strangerLine, trustInBox } from "./strangerLine.js";
 import { TRUST_PRESS, trustTask } from "./trustTask.js";
@@ -2104,6 +2104,7 @@ export default function TaskPage({ taskId: asked, made = null, listRow = null, o
   const aiOpener = useRef(null), openAiMenu = useCallback(() => aiOpener.current?.(), []);
   const switchAi = async (o) => {
     const id = selected;
+    if (!confirmProviderSwitch(generalBrains, aiNow, o)) return;
     if (!beginStart(id, "switch")) return;
     setErr(""); setStartFail(null);
     try { await api.post(`/api/tasks/${id}/continue-work`, { pick: o.pick, model: o.model || null }); if (!stale(id)) setTerm(null); continued(); }
@@ -2525,7 +2526,7 @@ export default function TaskPage({ taskId: asked, made = null, listRow = null, o
                     logo={<ChannelIcon channel={rail?.channel || t.Source || "email"} sx={{ fontSize: 13 }} />} />
                   {/* ...and the AI that works it, a press away from another (SwitchAi) - on every open task, at work or at rest */}
                   {/* ...named, or not drawn until an AI is known (the owner, 2026-11-23: a bare "AI" chip said nothing) */}
-                  {notDone && (t.AgentPair ? <DualPill pair={t.AgentPair} />
+                  {notDone && (t.SwarmPick ? <Chip size="small" label="Agent Swarms" /> : t.AgentPair ? <DualPill pair={t.AgentPair} />
                     : aiChoices.said && <SwitchAi ask={aiAsk} off={detail?.aiOff || ""} busy={startingAgent === "switch"} onPick={switchAi} opener={aiOpener} under={tightHead ? headMore : null} />)}
                   {/* ...and whether its cards are pressed for him (YoloSwitch) - his alone to turn */}
                   {notDone && <YoloSwitch slim={slimHead} on={!!t.Yolo} onChange={async (on) => { try { await api.post(`/api/tasks/${t.TaskId}/yolo`, { on }); } finally { loadDetail(t.TaskId); onChanged?.(); } }} />}
@@ -2535,7 +2536,7 @@ export default function TaskPage({ taskId: asked, made = null, listRow = null, o
                   {/* ...and its code changes ONLY WHERE THERE IS CODE (the owner, 2026-11-06: "diff shows up if there is branch or checkout stuff available"):
                       a task working in a checkout, whatever its kind (landing.has_checkout) */}
                   <HeadPops slim={slimHead} btn={headMore} said={tightHead ? detail.ref : ""}
-                    acts={tightHead && notDone && !t.AgentPair && aiChoices.said ? [{ id: "ai", title: startingAgent === "switch" ? "Handing over…" : `Change AI · ${aiChoices.said}`,
+                    acts={tightHead && notDone && !t.AgentPair && !t.SwarmPick && aiChoices.said ? [{ id: "ai", title: startingAgent === "switch" ? "Handing over…" : `Change AI · ${aiChoices.said}`,
                       off: !!aiChoices.why || startingAgent === "switch", icon: <SwapHorizIcon sx={{ fontSize: 16 }} />, press: openAiMenu }] : []} pops={[
                     { id: "ai-used", title: "AI used", icon: <TokenOutlinedIcon sx={{ fontSize: 16 }} />, body: <AiUsed taskId={t.TaskId} pop /> },
                     { id: "chat-detail", title: "Chat detail", icon: <TuneOutlinedIcon sx={{ fontSize: 16 }} />, body: <ChatDetail taskId={t.TaskId} source={chatSource(t, term)} /> },

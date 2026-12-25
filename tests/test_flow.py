@@ -80,6 +80,112 @@ def test_a_lone_saved_agent_step_reads_its_words_from_the_step():
 
 
 # ── the deterministic runner ────────────────────────────────────────────────────────────────────────────────────────────
+@pytest.mark.parametrize('choice', [True, False, None])
+def test_successful_result_stays_until_read_only_when_requested(choice, tmp_path):
+    from datetime import datetime
+    from taskuary import processing_unread, funnel
+    from taskuary.store import SQLiteStore
+    s = SQLiteStore(str(tmp_path / 'routine.db'))
+    now = datetime.now().isoformat(sep=' ', timespec='seconds')
+    s.reconcile_processing_membership(fixed_now=now)
+    s.activate_processing_reads(fixed_now=now, live_state=[])
+    funnel.invalidate()
+    funnel.forget_states()
+    def unread():
+        s.reconcile_processing_membership(fixed_now=now)
+        funnel.invalidate()
+        return [i for i in funnel.build(s, live_state=[])['items'] if i.get('tid') == tid]
+    step = dict(id='s1', kind='ai', label='Findings', prompt='What happened?')
+    src = source(s, [step], **({} if choice is None else {'show_result': choice}))
+    tid = run_task(s, src)
+    answer = 'Two retries.\n' + 'Details for the owner. ' * 20
+    result = flow.execute(s, src, tid, llm=answering(answer))
+    assert not result['failed'] and s.get_task(tid)['Status'] == 'done'
+    evidence = processing_unread.finish_evidence(s, tid)
+    if not choice:
+        assert evidence is None and not unread()
+        s.close()
+        return
+    assert evidence['summary'].startswith('Two retries.')
+    assert flow.turn(s, tid, False)['text'] == answer.strip()
+    [item] = unread()
+    funnel.settle(s, item['key'], 'surfaced', 'owner', read=True)
+    assert not unread()
+    s.close()
+
+
+def test_read_only_routine_in_own_chat_answers_once_per_owner_request_without_approval(db):
+    from taskuary import general, yolo
+    s = MemoryStore()
+    src = source(s, [read_dupes(db), dict(id='s2', kind='ai', label='Report', prompt='Summarize {{s1}}')])
+    tid = run_task(s, src)
+    with mock.patch.object(yolo, 'soon'):
+        yolo.turn(s, tid, True)
+    s.add_comment(tid, 'owner', general.USER_TYPE, 'can you run')
+    seen = []
+    with mock.patch.object(flow, '_llm', return_value=answering('Check INV-1', 'Another result', seen=seen)), \
+         mock.patch.object(workflows, 'rerun_card', side_effect=AssertionError('unexpected approval')), \
+         mock.patch.object(workflows, 'running', side_effect=AssertionError('chat should not block its own read')):
+        first = workflows.read_now(s, tid, str(src['SourceId']))
+        assert 'Check INV-1' in first and 'Payworth' in seen[0]['user']
+        assert workflows.run_now(s, tid, src)['says'] == first
+        assert len(seen) == 1
+        s.add_comment(tid, 'owner', general.USER_TYPE, 'again please')
+        assert 'Another result' in workflows.run_now(s, tid, src)['says']
+    assert len(s.report_runs(src['SourceId'])) == 2
+    assert not s._rows('SELECT * FROM review')
+
+
+def test_a_run_asked_for_in_its_own_busy_chat_starts_once_as_that_turn_ends(db):
+    """The owner, 2026-12-25: "i need routines to never get stuck again". A routine that writes, asked for in its own chat, found its own agent at
+    work: "still working", and nothing ever ran."""
+    from taskuary import verdicts
+    s = MemoryStore()
+    src = source(s, [read_dupes(db), dict(id='s2', kind='agent', label='Post it', prompt='Post the totals.')])
+    tid = run_task(s, src); rv = s.get_review(workflows.rerun_card(s, tid, src)['review'])
+    held = {'busy': True, 'queued': False, 'task_id': tid, 'ref': 'TQ-1', 'sourceId': src['SourceId']}
+    with mock.patch.object(server, '_rerun_report', return_value=held): proposals.execute(s, rv, 'owner')
+    assert s.get_setting(f'{workflows.OWED}{tid}') == str(src['SourceId'])
+    assert verdicts.in_words(workflows.after_turn(s, tid, src['SourceId'], held)).startswith('It starts by itself')
+    with mock.patch.object(workflows, 'run') as run, mock.patch.object(workflows, 'running', return_value=None):
+        assert workflows.start_owed(s, tid) and not workflows.start_owed(s, tid)
+        run.assert_called_once()
+        with mock.patch.object(workflows, '_spawn', lambda f: f()):
+            workflows.after_turn(s, tid, src['SourceId'], held); workflows.resume_owed(s); workflows.resume_owed(s)
+        assert run.call_count == 2                              # ...a restart in between: once
+    with mock.patch.object(workflows, 'run') as run, mock.patch.object(workflows, 'running', return_value={'TaskId': tid}), mock.patch.object(workflows.time, 'sleep'):
+        workflows.after_turn(s, tid, src['SourceId'], held); assert not workflows.start_owed(s, tid); run.assert_not_called()
+        assert s.get_setting(f'{workflows.OWED}{tid}')          # ...kept for the turn's real end
+
+
+def test_approved_read_in_own_chat_uses_saved_steps_and_returns_actual_answer(db):
+    s = MemoryStore()
+    src = source(s, [read_dupes(db), dict(id='s2', kind='ai', label='Report', prompt='Summarize {{s1}}')])
+    tid = run_task(s, src)
+    rv = s.get_review(workflows.rerun_card(s, tid, src)['review'])
+    seen = []
+    with mock.patch.object(flow, '_llm', return_value=answering('Check INV-1', seen=seen)), \
+         mock.patch.object(server, '_rerun_report', side_effect=AssertionError('restarted its own chat')):
+        receipt = proposals.execute(s, rv, 'owner')
+    assert 'Payworth' in seen[0]['user']
+    assert receipt['result'] == 'Check INV-1' and not receipt['queued']
+    assert receipt['run_id'] == s.report_run_of_task(tid)['runId']
+    assert s.get_task(tid)['Status'] == 'open' and not workflows.at_work(tid)
+    assert flow.turn(s, tid, False)['text'] == 'Check INV-1'
+    assert s._one("SELECT State FROM chatlog WHERE TaskId=? AND Kind='turn' ORDER BY Id DESC LIMIT 1", (tid,))['State'] == 'done'
+
+
+def test_rerun_does_not_bypass_writes_or_report_busy_as_success():
+    s = MemoryStore()
+    src = source(s, [dict(id='s1', kind='task', title='Open work')])
+    tid = run_task(s, src)
+    rv = s.get_review(workflows.rerun_card(s, tid, src)['review'])
+    with mock.patch.object(server, '_rerun_report', return_value={'busy': True, 'ref': 'TQ-1234'}):
+        with pytest.raises(RuntimeError, match='did not start'):
+            proposals.execute(s, rv, 'owner')
+    assert not s.report_run_of_task(tid)
+
+
 def test_steps_with_no_ai_run_without_any_model_and_every_step_is_recorded(db):
     s = MemoryStore()
     src = source(s, [read_dupes(db),
@@ -477,8 +583,9 @@ def test_the_composer_drafts_a_valid_flow_and_refuses_one_that_does_not_hold():
     seen = []
     def llm(system, user, **_):
         seen.append(json.loads(user))
-        return json.dumps({'config': {'type': 'agent', 'title': 'Stuck work check', 'agent': 'assistant', 'flow': steps, 'repair': 'propose'}})
+        return json.dumps({'config': {'type': 'agent', 'title': 'Stuck work check', 'agent': 'assistant', 'flow': steps, 'repair': 'propose', 'show_result': True}})
     out = compose.compose_workflow(s, 'every morning, open a task if work is stuck', llm)
+    assert out['config']['show_result'] is True and 'show_result' in compose.WORKFLOW_SYSTEM
     assert out['config']['flow'] == steps and out['config']['repair'] == 'propose' and 'prompt' not in out['config']
     assert any(c['type'] == 'taskuary' for c in seen[0]['catalog']) and 'FLOW RULES' in compose.WORKFLOW_SYSTEM
     bad = compose.compose_workflow(s, 'x', lambda *a, **k: json.dumps({'config': {'type': 'agent', 'title': 'X', 'agent': 'assistant',
@@ -642,3 +749,27 @@ def test_a_run_whose_task_the_owner_closes_stops_there_and_asks_no_repair(db):
     assert out['summary'] == 'Stopped before step 2 of 3: the task was closed while the run worked, so nothing after it ran.'
     assert [t['TaskId'] for t in s.list_tasks()] == [tid] and s.get_task(tid)['Status'] == 'dropped'
     assert s._rows("SELECT * FROM operation") == []
+
+
+def test_read_then_agent_in_own_chat_returns_work_to_current_turn(db):
+    from taskuary import general, ingest, yolo
+    s = MemoryStore()
+    src = source(s, [read_dupes(db), dict(id='s2', kind='agent', prompt='Investigate {{s1}}')])
+    tid = run_task(s, src)
+    with mock.patch.object(yolo, 'soon'):
+        yolo.turn(s, tid, True)
+    s.add_comment(tid, 'owner', general.USER_TYPE, 'can you run')
+    with mock.patch.object(ingest, '_auto_general') as start:
+        brief = workflows.read_now(s, tid, str(src['SourceId']))
+        assert 'Investigate' in brief and 'Payworth' in brief
+        start.assert_not_called()
+    assert len(s.report_runs(src['SourceId'])) == 1
+    assert not s._rows('SELECT * FROM review')
+
+
+def test_wait_rechecks_external_settlement_without_local_notification(monkeypatch):
+    from taskuary import presswait
+    monkeypatch.setattr(presswait, 'RECHECK_SECONDS', .02)
+    monkeypatch.setattr(presswait, 'SETTLE_EVERY', .005)
+    checks = iter([False, False, True])
+    assert presswait.hold([], lambda: next(checks), timeout=.5, at=(object(), 1688))

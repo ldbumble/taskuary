@@ -4418,7 +4418,7 @@ def his_words(kind: str, params: dict) -> dict:
 
 
 def setup_task(store, text: str, actor: str = 'owner', title: str = '', kind: str = SETUP_KIND,
-               agent_job: bool = False, repo: str = None, said: str = None, door: str = 'the Assistant chat', files=None, debate=None, yolo=False) -> dict:
+               agent_job: bool = False, repo: str = None, said: str = None, door: str = 'the Assistant chat', files=None, debate=None, yolo=False, swarm=None) -> dict:
     """'Set up a report that...': a task with the owner's words in it, opened for the agent that can
     walk them through it. `kind` is 'general' for a walk-through and 'coding' for a hand-off the owner
     asked for (concierge's `coding_agent` verb), which is the only path that starts an agent in a checkout.
@@ -4448,7 +4448,7 @@ def setup_task(store, text: str, actor: str = 'owner', title: str = '', kind: st
                              # keeps the ordinary task controls instead.
                              # the checkout the owner confirmed on the card is the override (terminal.repo_tag)
                              'Tags': browserview.WANTS if kind == SETUP_KIND and not agent_job else (f'repo:{repo}' if repo else '')}, actor,
-                            **({'debate': json.dumps(debate)} if debate else {}), **({'yolo': True} if yolo else {}))
+                            **({'swarm': swarm} if swarm else {}), **({'debate': json.dumps(debate)} if debate else {}), **({'yolo': True} if yolo else {}))
     # ...and a file he attached is the task's own, in its folder, named there (outputs.take_in_ask - New's own road too)
     from . import outputs
     files = outputs.take_in_ask(store, tid, actor)
@@ -4744,7 +4744,7 @@ def no_brain() -> str:
 
 
 def handoff_task(store, text: str, kind: str = 'coding', actor: str = 'owner', title: str = None, dock_tid: int = None, repo: str = None,
-                 said: str = None, door: str = '', files=None, pick: str = None, model: str = None, debate=None, yolo=False) -> dict:
+                 said: str = None, door: str = '', files=None, pick: str = None, model: str = None, debate=None, yolo=False, swarm=None) -> dict:
     """THE ONE START FROM THE OWNER'S WORDS (F1, the walks 2026-11-18): New's box (server /api/start), the Assistant's hand-off (the confirmed
     `task.create_from_text`), a phone's - each hands his words and files here, and the task is made and its agent started only then (PW-124).
     What the work is - a code fix, a routine, a report, research - is the agent's to do with its tools; nothing here picks a form. A start
@@ -4769,7 +4769,7 @@ def handoff_task(store, text: str, kind: str = 'coding', actor: str = 'owner', t
     # ...TITLED BY WHAT IT IS: the job as written (his words at New; the model's at the Assistant), never his sentence around it - 'Start a
     # new task "find a dentist ..."' was the title of the dentist task (walk 9, 44)
     made = setup_task(store, job if kind == 'general' else brief, actor, title=title or _handoff_title(store, tid, general.his_line(job)['text']), kind=kind, agent_job=kind == 'general',
-                      repo=repo, said=said, door=door or 'the Assistant chat', files=files, **({'debate': debate} if debate else {}), **({'yolo': True} if yolo else {}))
+                      repo=repo, said=said, door=door or 'the Assistant chat', files=files, **({'swarm': swarm} if swarm else {}), **({'debate': debate} if debate else {}), **({'yolo': True} if yolo else {}))
     if kind == 'general':
         # ...AT WORK FROM THE MOMENT IT IS MADE (the bug hunt, 2026-11-12: New opened the task at once, and for the seconds its outputs were
         # read before the first turn it said "agent done" with Mark done lit, over an agent that had not begun): a start in flight, as

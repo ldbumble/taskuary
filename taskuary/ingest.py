@@ -1139,6 +1139,11 @@ def _ingest(store, msg: dict, actor: str, llm, file_only: bool) -> dict:
             r = {'decision': 'create', 'task_id': None, 'score': 0.0, 'candidates': [],
                  'reason': f"a separate ask from {_asker(msg)} on the thread of {task_ref(tid)} - a different job: "
                            f"{follow['new_job']}"}
+        # ...and NEW WORK ON AN ITEM OF A CLOSED BATCH IS AN ITEM OF THE OPEN ONE (batch.let_in): joined below as "the same job", it was a loose
+        # message there, and the row went on counting one pull request with three in its chat (the owner, 2026-12-25)
+        elif read and r.get('reopen') and owes_owner(follow) and batch.takes(store, msg) and batch.is_batch(store, tid) and batch.open_for(store, msg):
+            verdict, r = (follow, _fail), {'decision': 'create', 'task_id': None, 'score': 0.0, 'candidates': [],
+                                           'reason': f'new work on an item of {task_ref(tid)}, which is closed - it joins the open batch'}
         # ...and new work on a CLOSED task's thread may be an OPEN task's job (the owner, 2026-10-27: a reply on a finished "explain
         # these figures" thread asked for the change the owner's own reconciliation task was making, and reopened the old task).
         # Triage was shown the open work about it (context.open_same_job) and named one: the reply goes there, the thread's task stays

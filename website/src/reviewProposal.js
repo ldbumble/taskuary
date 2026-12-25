@@ -419,6 +419,9 @@ const present = (review) => {
   // ...and a routine or report built from its instructions (no script): what it will do, and the skill or template it was built from, cited
   const adds = proposal?.adds_skill;
   const automaticEmail = proposal?.auto_email_to ? [{ label: "Automatic email recipients", now: String(proposal.auto_email_to) }] : [];
+  const resultRows = proposal?.kind !== "report" && typeof proposal?.show_result === "boolean"
+    ? [{ label: "After success", now: proposal.show_result ? "Keep the result until I read it" : "Clear the task when the work is done" }]
+    : [];
   // ...a routine or report built from its instructions (no script): what it will do, and the skill or template it was built from, cited -
   // and the skill it uses, where its press adds it to his skills, in its own box on this one card (adds_skill)
   if (proposal?.action === "save_routine" && !proposal.script) return {
@@ -427,7 +430,7 @@ const present = (review) => {
     context: review.Reason || "Proposed · nothing is saved until you approve",
     lead: upFirst(String(proposal.why || proposal.title || "A routine")),
     leadWhy: `Runs ${proposal.runs || "when you run it"}${adds ? ` · uses the skill ${adds.slug}, ${adds.into ? "changed" : "added to your skills"} by this press` : proposal.skill ? ` · uses your skill ${proposal.skill}` : ""}${proposal.based_on ? ` · built from ${proposal.based_on}` : ""}.`,
-    rows: [...automaticEmail, ...(proposal.clicks ? [{ label: "Clicks without asking", now: String(proposal.clicks) }] : []), ...(adds ? skillRows(adds) : [])], ...skillBox(proposal),
+    rows: [...resultRows, ...automaticEmail, ...(proposal.clicks ? [{ label: "Clicks without asking", now: String(proposal.clicks) }] : []), ...(adds ? skillRows(adds) : [])], ...skillBox(proposal),
     destinationLabel: "Done when",
     destination: proposal.done_when && proposal.done_when !== proposal.prompt ? String(proposal.done_when) : "",
     approveLabel: APPROVE,
@@ -438,7 +441,7 @@ const present = (review) => {
   if (proposal?.action === "save_routine") return {
     kind: "action",
     title: "Save this as a routine",
-    rows: automaticEmail,
+    rows: [...resultRows, ...automaticEmail],
     context: review.Reason || "Proposed · nothing is saved or run until you approve",
     lead: upFirst(String(proposal.why || proposal.title || "A routine")),
     leadWhy: `Runs ${proposal.runs || "when you run it"}, on this computer${Array.isArray(proposal.steps) && proposal.steps.length
@@ -557,6 +560,9 @@ export const resultOf = (review) => {
   // ...a link read off what it said keeps none of the quote or bracket around it (the Claude walk, 2026-11-19: "...ledger.git/'")
   const r = p.result || {}, url = r.url || (/https?:\/\/[^\s'"<>()\]]+/.exec(String(r.said || "")) || [""])[0].replace(/[.,)]+$/, "");
   const execution = !review.view && r.execution;
+  if (p.action === "rerun_report" && r.busy) return { mark: "failed", said: "Run did not start", what: "The task was busy. No new result was produced.", url: "" };
+  if (r.queued === true && !r.refused && !execution) return { mark: "handed", said: "Queued", what: "Completion has not been confirmed.", url: "" };
+  if (p.action === "rerun_report" && r.run_id && r.result) return { said: "Run completed", what: `Run #${r.run_id}`, url: "" };
   if (Object.hasOwn(EXECUTION, execution)) return { ...EXECUTION[execution], execution, url: "", command: String(p.command || "") };
   // ...a yes the page refused (browsergate._perform's `refused`) is over, and did nothing: it never reads "ran on the page"
   if (r.refused) return { said: "Approved · not done", what: String(r.refused), url: "", command: String(p.command || "") };
@@ -582,6 +588,7 @@ export const outcomeOf = (review) => {
   // ...an act of the agent's that put a post up reads as the post it was (cardqueue.went_result: walk 5, its own Post click read "Ran on the page")
   if (v.post === "posted" && v.mark === "approved") return { mark: "approved", label: `✓ ${v.words.replace(/ - https?:\/\/\S+?(?=\.?$|\. )/, "").replace(/\.$/, "")}`, url: v.url, line: "" };
   const done = resultOf(review), p = done && proposalPresentation(review), title = p?.lead || p?.title || "";
+  if (done?.mark) return { mark: done.mark, label: done.said, line: done.what, url: "" };
   if (done?.execution) return { mark: "handed", label: done.said, line: done.what, url: "" };
   const same = (a, b) => String(a || "").trim().toLowerCase() === String(b || "").trim().toLowerCase();
   // ...what it did where that is more than its title; else where, for a step held on a page or in a folder - a tool run's sentence names its place

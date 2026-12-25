@@ -112,7 +112,7 @@ def holding(rid=None, at=None, row=...) -> bool:
 # A HELD CALL IS WOKEN BY WHAT SETTLES ITS CARD, NEVER LOOKS FOR IT (the owner, 2026-12-10: "no duplicate code or dumb design looping, calling
 # things not needed"; a call can wait at its card for hours, twenty at once, and each read its task's whole card line twice a second): his
 # press, his no, his line, a card set aside or taken back and its turn's end each say the task changed where they are written (store._poke
-# 'task-changed', the page's own wake-up) - that is `moved`, and a call looks again only then. Between them a waiting call reads nothing:
+# 'task-changed', the page's own wake-up) - that is `moved`. A slower fallback checks for changes from other processes. Between checks
 # each beat (SETTLE_EVERY) it asks only whether its own turn is still on, which is its session's to know and written nowhere.
 _MOVE, _MOVES = threading.Condition(), {}                 # (store id, task id) -> how often it moved; '*': no task named
 def moved(store=None, tid=None, landed: bool = True) -> None:
@@ -130,10 +130,14 @@ def _until_moved(at, was, gone=None, end=None, also=None) -> bool:
     "Wait until the task `at` has moved past mark `was`, or `also()` says so: True - False once the wait is over (its turn gone, shutdown, `end` past)."
     from .workerstate import STOP
     on = lambda: _mark(at) != was or bool(also and also())
+    # Another process can settle a review in the same SQLite file without notifying
+    # this process's condition. Recheck the actual row periodically, never assume approval.
+    recheck = time.monotonic() + RECHECK_SECONDS
     while True:
         with _MOVE:
             if on() or _MOVE.wait(SETTLE_EVERY) and on(): return True
         if STOP.is_set() or (gone and gone()) or (end is not None and time.time() > end): return False
+        if at and time.monotonic() >= recheck: return True
 
 
 def approved_row(store, tid, rid, token):
@@ -229,6 +233,7 @@ def land(store, tid) -> str:
     p = landing.record(store, tid).get('proposal') or {}
     return f"land:{p.get('first') or p.get('at') or ''}"
 SETTLE_EVERY = 0.5               # seconds between a held call's looks at whether its own turn is still on - all it does while it waits
+RECHECK_SECONDS = 30
 HOLD_MAX = None                  # seconds a card call is held at most - none: his press may come days later (the tests cap it, conftest)
 def capped(timeout):
     "Every wait for his press, a held call's or a tool's: as asked, no longer than HOLD_MAX where one is set (the tests' safety net only)."

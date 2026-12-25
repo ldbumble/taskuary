@@ -231,10 +231,22 @@ LIKE = 'like|'
 # runs anything but these is judged as before, and git as him runs no hook or program of the agent's (shellgate.his_git)
 _GIT_WORK = frozenset('add commit push fetch pull merge merge-tree commit-tree cherry-pick'.split())
 _GH_WORK = {'pr': frozenset('create view ready checks status list diff merge'.split()), 'run': frozenset('view list watch'.split())}
-_AROUND = frozenset('if else exit throw echo write-output write-host'.split())
+_AROUND = frozenset('if else exit throw echo write-output write-host convertfrom-json out-null out-string'.split())
 # ...an option that writes a file or runs a program, a name set for git to read, and a merge past the repo's own checks are none of that work
 _NOT_WORK = re.compile(r'(-c|--(config-env|exec-path|exec|output|upload-pack|receive-pack|ext-diff|textconv|open-files-in-pager|admin)(=.*)?|-O.*|.*[<>].*)$')
 _SETS = re.compile(r'\$\{?env:|(?:^|[;&|({]\s*|\s)(?:export\s+)?[A-Za-z_]\w*=(?!=)', re.M)
+_LOOKS = {'pr': frozenset('view checks status list diff'.split()), 'run': frozenset('view list'.split())}
+def _looks(argv: list, i: int) -> bool:
+    "Does the bracket at `i` hold one read of the repo and nothing else - `if ((git branch --show-current) -ne 'fix/tabs')`, a deploy checking itself?"
+    from . import shellgate as sg
+    said = argv[i + 1:]; n = next((j for j, a in enumerate(said) if a and not a.strip(')')), None)
+    if n is None or any(a in ('|', ';', '&', '&&', '||') or not a.strip('(') or ' ' not in a and _NOT_WORK.match(a) for a in said[:n]): return False
+    tool, ws = sg._words(said[:n])
+    if tool == 'gh': return len(ws) > 1 and ws[1] in _LOOKS.get(ws[0], ())
+    forms = sg.GIT_READS.get(ws[0], ()) if tool == 'git' and ws else ()
+    return forms is None or (ws[1] if len(ws) > 1 else '') in forms
+
+
 def _code_host_line(cmd: str) -> bool:
     "Does a line run git's and gh's own work on a repo, and nothing else?"
     from . import shellgate as sg, shellparse as sp
@@ -245,7 +257,8 @@ def _code_host_line(cmd: str) -> bool:
     for c in sp.walk(sg.shell_text(cmd)):
         argv = [str(x) for x in c]; tool, ws = sg._words(argv)
         # ...a bracket holds a comparison of what git printed, never a program (`if (x.exe)`) nor a call (`$f.Delete()`)
-        if any(a and not a.strip('(') and not re.match(r'(\$\w+|-not|\d+|\(+)$', (argv[i + 1:] or [''])[0]) for i, a in enumerate(argv)): return False
+        if any(a and not a.strip('(') and not re.match(r'(\$\w+|-not|\d+|\(+)$', (argv[i + 1:] or [''])[0])
+               and not _looks(argv, i) for i, a in enumerate(argv)): return False
         if tool in _AROUND: continue
         if any(' ' not in a and _NOT_WORK.match(a) for a in argv[1:]): return False
         if tool == 'git' and ws and (ws[0] in _GIT_WORK or sg.GIT_READS.get(ws[0], '') is None): got = True
@@ -289,12 +302,14 @@ def deploy(store, tid, p: dict) -> tuple:
 _ALIKE = frozenset({'remote_run', 'unknown', 'overwrite_outside', 'outside_sandbox', 'outside_folders'})
 def like_key(store, tid, p: dict) -> list:
     """[the KIND of thing card `p` is] - what his one yes covers for the rest of a chat (the owner, 2026-12-24: "all approvals for this chat should be
-    once and that's it"): a line run as him or out of its sandbox, a look at one other computer, a change to one skill, one deploy. [] for what is his
-    press each time: what sends, pays or destroys, changes another computer, reads a secret, opens a folder or writes through a connection."""
-    from . import floor, shellgate, systemaccess
+    once and that's it"; 2026-12-25: "don't just check github. all approvals should work this way"): a line run as him or out of its sandbox, a look at
+    one other computer, a change to one skill, one kind of write through one connection, one deploy. [] for what is his press each time: what sends,
+    pays or destroys, changes another computer, reads a secret or opens a folder."""
+    from . import floor, shellgate, systemaccess, yolo
     from .proposals import ADDS, SKILL_CHANGE
     if p.get('action') == SKILL_CHANGE: return [f"{LIKE}skill|{(p.get(ADDS) or {}).get('slug')}"]
     if (k := deploy(store, tid, p)[1]): return [k]
+    if p.get('action') == 'run_tool': return [f"{LIKE}tool|{p['connector_id']}|{p['type']}"] if yolo.may_repeat(store, tid, p) and not yolo.destroys(p) else []
     cmd, cwd, ks = str(p.get('command') or ''), str(p.get('cwd') or ''), sorted(k for k in p.get('kinds') or [] if pp.outcome(k) != pp.RUN)
     if p.get('action') != 'shell_act' or not cmd or p.get('reads') or 'kinds' not in p or not set(ks) <= _ALIKE or floor.secret(cmd, cwd, p.get('shell') or ''): return []
     if p.get('system_offer'): return []           # ...its card asks him which: this once, or reading that whole system until he ends it (systemaccess)

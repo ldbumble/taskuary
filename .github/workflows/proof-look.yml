@@ -13,6 +13,8 @@ jobs:
           - land:b
           - land:dark
           - land:phone
+          - rules
+          - glyph:new
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
@@ -61,6 +63,7 @@ jobs:
             fonts) node browser/font-scan.mjs "$RUNNER_TEMP/look" ;;
             gray:old) git fetch -q --depth 1 origin master && git checkout -q FETCH_HEAD -- src && node browser/look-gray.mjs "$RUNNER_TEMP/look" old ;;
             gray:*) node browser/look-gray.mjs "$RUNNER_TEMP/look" new ;;
+            rules) mkdir -p "$RUNNER_TEMP/look" && node browser/rule-checks.mjs --out "$RUNNER_TEMP/rules.json" ;;
             app:*) node browser/look-app.mjs "$RUNNER_TEMP/look" "${WHAT#app:}" ;;
           esac
       - if: always()

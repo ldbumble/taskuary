@@ -20,7 +20,7 @@ import { availablePickerChannels, channelsForCategory, filterPanel } from "./fee
 import { splitTimelineMeetings } from "./timelineMeetings.js";
 import { onLive } from "./live.js";
 import { feedHeaders, feedOk, takeFeed } from "./feedLoad.js";
-import { ALERT_INK, PILL_COLORS, PANEL, PANEL2, BORDER, DIM, FAINT, INK, ACCENT, label as smallLabel } from "./theme.jsx";
+import { ALERT_INK, PILL_COLORS, PANEL, PANEL2, BORDER, DIM, FAINT, INK, ACCENT, breathe, label as smallLabel } from "./theme.jsx";
 import SyncIcon from "@mui/icons-material/Sync";
 import ArrowBackIcon from "@mui/icons-material/ArrowBack";
 import { SIDE_NAV } from "./sideNav.js";
@@ -601,15 +601,11 @@ export default function FeedView({ onOpenTask, active = true, top = null, walkHo
               startIcon={<SyncIcon data-tq-sync-icon sx={{ fontSize: 12,
                 color: busy ? ACCENT : "inherit",
                 ...(!syncUnknown && (syncing && !bgSync || bgSync && (!syncPhase || syncPhase === "fetching"))
-                  ? { animation: "tqSyncSpin .8s linear infinite" } : {}) }} />}
+                  ? breathe : {}) }} />}
               sx={{ minWidth: 0, justifySelf: "end", minHeight: { xs: 30, md: 20 }, py: 0, px: { xs: 1, md: 0.6 }, mr: { xs: -1, md: -0.6 },   // ...the same room either side of its words, which still end at the row's edge
                 whiteSpace: "nowrap", color: DIM,
-                // paint containment keeps the spin's compositor layer inside the button: without it Chrome
-                // assumes the rotating icon may overlap everything painted after it, promotes the rail to
-                // layers and re-renders every row's text (LCD -> greyscale) as each sync starts and stops -
-                // the whole list visibly flickered every 10-30 s with nothing changed (the owner, 2026-09-23)
+                // Keep the animated icon in the button's paint layer so sync does not flicker the rail text.
                 contain: "paint",
-                "@keyframes tqSyncSpin": { to: { transform: "rotate(360deg)" } },
                 "&.Mui-disabled": { color: DIM, opacity: 1 },
                 "& .MuiButton-startIcon": { ml: 0, mr: 0.35 }, "&:hover": { bgcolor: PANEL2 } }}>
               {syncUnknown ? bLabel("sync_now", "unknown") : busy ? "Syncing…" : bLabel("sync_now")}

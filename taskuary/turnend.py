@@ -35,7 +35,7 @@ def file(store, tid: int, sid: str, road: str, reply: str, trace=None, *,
     # ...a routine's run says in its own record whether its job was done (workflows.settle_run) - off this thread, and no part of this turn
     if not (handed or cards) and (store.get_task(tid) or {}).get('Source') == 'workflow':
         from . import workflows
-        workflows._spawn(lambda: workflows.settle_run(store, tid, reply))
+        workflows._spawn(lambda: workflows.start_owed(store, tid) or workflows.settle_run(store, tid, reply))
     return {'end': 'needs_him' if handed or cards else 'done', 'filed': rid, 'cards': cards, 'reply': reply}
 
 

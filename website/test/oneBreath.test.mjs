@@ -24,3 +24,10 @@ test("the breath stops for prefers-reduced-motion", () => {
   assert.match(files.find(([f]) => f === "theme.jsx")[1], /export const breathe = \{ animation: "tq-breathe [^}]*prefers-reduced-motion: reduce\)": \{ animation: "none" \} \}/);
   assert.match(files.find(([f]) => f === "agentStepRows.css")[1], /prefers-reduced-motion: reduce\) \{ \.tq-aui-tool-running \.tq-aui-tool-dot \{ animation: none; \} \}/);
 });
+
+test("the feed's Sync icon uses the shared motion while fetching", () => {
+  const feed = files.find(([f]) => f === "FeedView.jsx")[1];
+  const icon = feed.match(/<SyncIcon data-tq-sync-icon[\s\S]*?\/>/)?.[0] || "";
+  assert.match(icon, /\? breathe : \{\}/);
+  assert.doesNotMatch(feed, /tqSyncSpin/);
+});

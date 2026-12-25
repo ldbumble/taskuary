@@ -124,7 +124,7 @@ try {
     if (r.chat >= 900) assert.ok(r.emailH <= 512 && r.commandH <= 320);
     assert.ok(r.detail > 0 && r.detail <= r.card);
     assert.ok(r.prose <= r.card && r.code <= r.card);
-    assert.ok(Math.abs(r.bubble - r.chat * 0.7) < 1);
+    assert.ok(Math.abs(r.bubble - Math.max(r.chat * 0.5, Math.min(r.chat * 0.7, 300))) < 1);
     assert.equal(r.dashboard, r.body);
     assert.equal(r.rows, 12);
   }

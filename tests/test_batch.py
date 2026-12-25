@@ -13,8 +13,8 @@ def ranked(s, ctype='github'):
     s.save_connector({'ConnectorId': c['ConnectorId'], 'Active': 1, 'ConfigJson': json.dumps({'bulk': 'rank'})}, 't')
 
 
-def pr(s, repo, n, value, title=None):
-    mid = s.add_message({'ExternalId': f'gh:{repo}#{n}@r1', 'ConversationId': f'gh:{repo}#{n}', 'Channel': 'github',
+def pr(s, repo, n, value, title=None, rev=1):
+    mid = s.add_message({'ExternalId': f'gh:{repo}#{n}@r{rev}', 'ConversationId': f'gh:{repo}#{n}', 'Channel': 'github',
                          'SourceName': repo, 'Subject': f'{repo}#{n} {title or f"change {n}"}', 'FromName': 'dev',
                          'FromEmail': 'dev@users.noreply.github.com', 'SentAt': '2026-10-12 07:00:00',
                          'BodyText': f'[pull request by dev - association: CONTRIBUTOR]\nfixes {n}',
@@ -129,6 +129,19 @@ class BatchTests(unittest.TestCase):
         self.assertEqual([i['ConversationId'] for i in batch.items(self.s, first)], ['gh:northwind/portal#1', 'gh:northwind/portal#9'])
         batch.start.assert_called_with(self.s, first)
 
+    def test_an_update_on_one_reviewed_before_is_an_item_of_the_open_batch_never_a_loose_message_on_it(self):
+        """Two pull requests of a closed task were edited and triage named the open batch as the same work: they joined it as messages, and its
+        row went on saying "1 pull request" and "0/1" with three in its chat (the owner, 2026-12-25)."""
+        for n in (1, 2): pr(self.s, 'org/app', n, 5)
+        self.drain(); was = self.batch_of('org/app')
+        self.s.update_task(was, {'Status': 'done'}, 'owner')
+        pr(self.s, 'org/app', 3, 5); self.drain(); tid = self.batch_of('org/app')
+        self.assertNotEqual(tid, was)
+        for n in (1, 2): pr(self.s, 'org/app', n, 1, rev=2)
+        self.says = {'fixes': {'same_as': tid}}; self.drain()
+        self.assertEqual(self.batch_of('org/app'), tid)
+        self.assertEqual(len(self.s.batch_items(tid)), 3); self.assertTrue(self.s.get_task(tid)['Title'].startswith('3 pull requests'))
+
     def test_a_strangers_item_gets_a_batch_of_its_own(self):
         """One stranger's item makes its whole task a stranger's (origin.of_task): in one batch it held our own people's too."""
         team = pr(self.s, 'northwind/portal', 1, 0.9)
@@ -183,6 +196,12 @@ class ItemEndingTests(unittest.TestCase):
     def test_the_last_one_closes_the_batch(self):
         self.end(1); self.end(2)
         self.assertEqual(self.s.get_task(self.tid)['Status'], 'done')
+
+    def test_a_batch_that_closed_itself_is_a_result_to_read_until_next(self):
+        "The owner, 2026-12-25: he clicked another row and the merged pull requests left the list - \"i thought only next does that\"."
+        from taskuary import processing_unread as pu
+        self.end(1); self.end(2)
+        self.assertTrue(pu.finish_evidence(self.s, self.tid)); self.assertTrue(pu._agent_finished(self.s, self.tid, False, None, None, None)['unread'])
 
     def test_a_comment_on_an_item_opens_its_line_and_makes_no_task(self):
         batch.set_item(self.s, self.tid, 'gh:northwind/portal#2', State='needs_you', Result='Looks right; ready to merge.')
@@ -502,7 +521,7 @@ class RailTests(unittest.TestCase):
         batch.report(s, tid, 1, 'Fine.', settled=True); batch.report(s, tid, 3, 'Duplicate of 1.')
         other = s.create_task({'Title': 'mail', 'Kind': 'task', 'Status': 'open'}, 't')
         got = batch.rail(s, [{'key': 'b', 'tid': tid}, {'key': 'o', 'tid': other}, {'key': 'x'}])
-        self.assertEqual(got, {'b': {'line': '1 of 4 done · ③ needs you', 'states': ['done', 'waiting', 'needs_you', 'waiting']}})
+        self.assertEqual(got, {'b': {'line': '2 of 4 reviewed', 'states': ['done', 'waiting', 'needs_you', 'waiting']}})
 
 
 class FollowTests(unittest.TestCase):

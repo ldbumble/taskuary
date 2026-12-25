@@ -142,6 +142,16 @@ class SignInOnePress(unittest.TestCase):
 
 class TheTableIsTheCatalogue(unittest.TestCase):
     "Every server is a working catalogue card with a title, an https URL and the vendor's own page it was read off, and each CLI is told it right."
+    def test_openseo_uses_workspace_sign_in_for_both_agent_clis(self):
+        from taskuary import oauth
+        url = 'https://app.openseo.so/mcp'
+        self.assertEqual(rm.MCPS['openseo'], ('OpenSEO', url))
+        self.assertEqual(set(rm.clis_for('openseo')), {'claude', 'codex'})
+        spec = oauth.spec('openseo')
+        self.assertEqual(spec['discover'], url)
+        self.assertTrue(spec['pkce'])
+        self.assertEqual(spec['token_params']['resource'], url)
+
     def test_every_row_is_a_working_card_with_an_https_url(self):
         self.assertGreaterEqual(len(rm.MCPS), 40)
         for t, (title, url) in rm.MCPS.items():

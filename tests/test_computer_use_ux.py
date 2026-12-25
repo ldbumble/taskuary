@@ -157,7 +157,9 @@ class SignedOutClisAreSignIns(unittest.TestCase):
 class BrowserWorkStaysOnAShell(unittest.TestCase):
     """The router kept coding on CLIs; browser work needs hands as much, and an API backup took over a portal job with no shell."""
     def test_a_browser_tasks_chain_holds_only_clis(self):
+        from backups_fixture import set_backups
         s = MemoryStore(); tid = browser_task(s); plain = Factory(s).task('Summarise the thread')
+        set_backups(s, 'connector:7, cli:codex')            # ...named: a subscription's work goes to nothing else (brainroute.handed)
         route = lambda t: brainroute.choose(s, 'general', t)
         with mock.patch.object(brainroute, '_fixed', return_value=('cli:claude', '', 'main', ['connector:7', 'cli:codex'])):
             self.assertEqual(route(tid).chain, ['cli:codex'])

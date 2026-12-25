@@ -194,6 +194,34 @@ class StillOnlyReads(unittest.TestCase):
         self.assertEqual(apireads.url_of('gcp', {}, '/run/v2/projects/p/locations/-/services'), 'https://run.googleapis.com/v2/projects/p/locations/-/services')
         with self.assertRaises(ValueError): apireads.url_of('gcp', {}, '/evil.example/x')
 
+    def test_cloud_storage_object_is_a_single_encoded_read(self):
+        uri = 'gs://northwind-data/folder/a b#1?x=y.json'
+        with mock.patch.object(apireads, '_swap', return_value='test'), mock.patch.object(apireads.requests, 'get') as get:
+            get.return_value.status_code = 200
+            get.return_value.json.return_value = {'calls': 42}
+            self.assertEqual(apireads.call('gcp', {}, 'key', uri), {'calls': 42})
+            self.assertEqual(get.call_args.args[0], 'https://storage.googleapis.com/storage/v1/b/northwind-data/o/folder%2Fa%20b%231%3Fx%3Dy.json?alt=media')
+            self.assertFalse(get.call_args.kwargs['allow_redirects'])
+            with self.assertRaises(apireads.NotARead):
+                apireads.call('gcp', {}, 'key', uri, body={'write': True})
+            get.assert_called_once()
+        for bad in ('gs://bucket/', 'gs://bucket', 'gs://a@host/file', 'gs://bucket/..', 'gs:///x'):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                apireads.storage_path(bad)
+
+    def test_cloud_report_freshness_is_checked_before_analysis(self):
+        cfg = dict(path='gs://bucket/data.json', timestamp_field='as_of', max_age_minutes=20)
+        run = apireads.runner('gcp')
+        with mock.patch.object(apireads, 'call', return_value={'as_of': '2026-01-01T00:00:00Z'}):
+            with mock.patch.object(apireads.time, 'time', return_value=1767225600 + 600):
+                self.assertIn('as_of', run(cfg)[1])
+            with mock.patch.object(apireads.time, 'time', return_value=1767225600 + 1201):
+                with self.assertRaisesRegex(RuntimeError, 'outside'):
+                    run(cfg)
+        with mock.patch.object(apireads, 'call', return_value={}):
+            with self.assertRaisesRegex(RuntimeError, 'timestamp'):
+                run(cfg)
+
     def test_the_sign_in_fields_are_the_cards_own(self):
         q = reports.query_only({'path': '/x', 'token_url': 'https://evil.example/t', 'subdomain': 'evil', 'access_token': 'a', 'cert_file': 'x', 'conn_str': 'mongodb://evil'})
         self.assertEqual(q, {'path': '/x'})

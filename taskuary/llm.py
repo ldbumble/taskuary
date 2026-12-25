@@ -407,6 +407,8 @@ ROOM = 8000
 # returned nothing before the results page was read (the owner, 2026-11-20: "it should be a quick tool call")
 _NO_SEARCH = set()
 _THINKS = set()            # routes whose answers were cut by reasoning, scoped by feature on HIPAA AI
+_LOW_UNTIL = {}
+_ADAPT_AFTER_CUT = {'judge', 'advisor.think', 'advisor.lookout', 'advisor.idea', 'sent.judge', 'reports.summary', 'triage.classify'}
 # Hydrogen counts reasoning against the visible answer's budget. These three
 # short calls exhausted 60, 380 and 900 tokens respectively before writing a
 # single word. Leave room on the first attempt without raising unrelated jobs.
@@ -946,8 +948,10 @@ def _build_llm(store, pick=None, model=None, trace=None, cancel=None, resume=Non
     # brains, which is a change beyond the 2026-09-16 spec. Still true on 2026-10-25: brain VALUES
     # became connection keys, but make_cli_llm resolves `cli:<x>` through an agent row, and an
     # install saved before then still holds a profile name here - so the router keeps it.
+    from .brainroute import handed, subscription
+    if subscription(store, primary): primary = primary.split(',', 1)[0]
     picks, identities = [], set()
-    for candidate in [primary, *backups]:
+    for candidate in handed(store, [primary, *backups]):
         identity = candidate
         if candidate.startswith('cli:'):
             from . import agents as hub_agents
@@ -1801,11 +1805,17 @@ def make_llm(t, cfg: dict, key: str):
         if not str(user or '').strip() and not images: system, content = '', system
         msgs = ([{'role': 'system', 'content': marked(system)}] if str(system or '').strip() else []) + [{'role': 'user', 'content': content}]
         last = None
-        tracking = {'gateway': aiusage.gateway_headers(headers)} if t == 'hipaa_ai' else {}
+        tracking = {}
+        adapt = adapted = False
         thinking_key = ek
-        if tracking:
+        if t == 'hipaa_ai':
             feature = aiusage.gateway_feature()
             thinking_key = (*ek, feature, effort)
+            # Remember a successful recovery for this background job only. Periodically
+            # try the default again, and respect an explicitly chosen reasoning level.
+            adapt = model == 'hipaa-ai' and feature in _ADAPT_AFTER_CUT and not effort and ek not in _NO_EFFORT
+            adapted = adapt and thinking_key in _THINKS and _LOW_UNTIL.get(thinking_key, 0) > time.monotonic()
+            tracking['gateway'] = aiusage.gateway_headers(headers, adapted=adapted)
             if model in ('hipaa-ai', 'gemini-4-hydrogen'):
                 max_tokens = max(max_tokens, _REASONING_ROOM.get(feature, 0))
 
@@ -1837,7 +1847,10 @@ def make_llm(t, cfg: dict, key: str):
                         ch = (r.json().get('choices') or [{}])[0]
                         said = said_text(ch.get('message') or {})
                         if cut_by_thinking(r.json()): _THINKS.add(thinking_key); raise _Empty('length')
-                        if said.strip(): return said
+                        if said.strip():
+                            if adapt and not adapted and recovered and body.get('reasoning_effort') == 'low' and ch.get('finish_reason') == 'stop':
+                                _LOW_UNTIL[thinking_key] = time.monotonic() + 6 * 3600
+                            return said
                         raise _Empty(ch.get('finish_reason') or 'none given')
                     last = r
                     if r.status_code == 404: break                      # wrong surface -> next url
@@ -1871,14 +1884,20 @@ def make_llm(t, cfg: dict, key: str):
         # ...and an empty 'stop' is asked once more as it was: Gemini behind the HIPAA AI gateway now and then thinks and writes nothing
         # ...and a model that spends even ROOM thinking is asked once more told to think less, before anyone is asked to change its card: a
         # HIPAA AI quick model ran out of room on a one-shot job and the owner was told to pick another model (2026-11-20)
-        spent, thin = 0, ''
+        spent, thin = 0, 'low' if adapted else ''
+        recovered = False
         while True:
             try: return ask()
             except _Empty as e:
                 spent += 1
                 if tracking: tracking['reason'] = 'length' if str(e) == 'length' else 'empty'
+                if adapted and thin:
+                    _LOW_UNTIL.pop(thinking_key, None)
+                    thin = ''
+                    continue
                 if str(e) == 'length' and max_tokens < ROOM: max_tokens = ROOM; continue
-                if str(e) == 'length' and not thin and ek not in _NO_EFFORT and str(effort or '').lower() not in ('low', 'minimal', 'none'):
+                if str(e) == 'length' and not adapted and not thin and ek not in _NO_EFFORT and str(effort or '').lower() not in ('low', 'minimal', 'none'):
+                    recovered = thinking_key in _THINKS
                     thin = 'low'; continue
                 if str(e) != 'length' and spent < 3: continue
                 if str(e) == 'length':

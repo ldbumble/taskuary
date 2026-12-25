@@ -48,8 +48,8 @@ const LINES = { "👋": BackHandOutlinedIcon, "🙋": HelpOutlineIcon, "⏱": Sc
   copy: ContentCopyOutlinedIcon, "🔍": SearchIcon, "✓": CheckIcon, "→": ArrowForwardIcon, "🎤": MicNoneIcon };
 const FILLED = { "👋": BackHandIcon, "🏁": FlagIcon };
 export const lineOf = (mark, small = false) => { const m = String(mark || "").replace(/\uFE0F/g, ""); return (small && FILLED[m]) || LINES[m] || null; };
-export default function StateGlyph({ mark, size = 14, small = false }) {
+export default function StateGlyph({ mark, size = 14, small = false, className }) {
   if (!mark) return null;
   const Icon = lineOf(mark, small);
-  return Icon ? <Icon aria-hidden data-tq-glyph={mark} sx={{ fontSize: size, display: "block", flexShrink: 0 }} /> : <span aria-hidden>{mark}</span>;
+  return Icon ? <Icon className={className} aria-hidden data-tq-glyph={mark} sx={{ fontSize: size, display: "block", flexShrink: 0 }} /> : <span className={className} aria-hidden>{mark}</span>;
 }

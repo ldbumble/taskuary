@@ -1,3 +1,4 @@
+import { confirmProviderSwitch } from "./brainOptions.js";
 import { currentActivity, watchActivity } from "./taskActivity.js";
 // The Assistant page IS the Timeline now. The RAIL on the left is the Timeline's own rail (FeedView),
 // with the PIPE at its top: what has not been looked at yet, ranked (funnel.py), next-out FIRST -
@@ -3040,6 +3041,7 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
   const chatAi = async (pick) => {
     setModelEl(null);
     const p = (state?.providers || []).find((x) => x.pick === (pick || state?.defaultPick));
+    if (!confirmProviderSwitch(state?.providers, state?.pick, p || { pick: pick || state?.defaultPick })) return;
     // ...the pick named on the composer at his press (the owner, 2026-12-14: "all buttons instant"), what the server keeps laid over it after
     const was = state;
     if (p) setState((s) => ({ ...s, pick: p.pick, provider: p.label || p.pick, model: p.model || "", chatPick: !!pick }));

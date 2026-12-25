@@ -8,9 +8,9 @@ export const circled = (n) => CIRCLED[n - 1] || String(n);
 const OPEN = ["waiting", "working", "needs_you"];
 export const isOpen = (i) => OPEN.includes(i?.State);
 
-// the state, in words - "needs you" is the only one that shouts
+// the state, in words - one reviewed waits for the one card at the end, not for a press of its own
 const again = (i) => i.State === "waiting" && !!i.Result;       // reviewed once, and something came on it since (batch.arrived)
-export const stateWord = (i) => ({ waiting: again(i || {}) ? "to look at again" : "not yet read", working: "being fixed", needs_you: "needs you", done: "done",
+export const stateWord = (i) => ({ waiting: again(i || {}) ? "changed since" : "not yet read", working: "being fixed", needs_you: "reviewed", done: "done",
   ended: (i?.EndedWhy || "").toLowerCase().includes("merged") ? "merged" : "closed" })[i?.State] || i?.State || "";
 
 const isPull = (i) => /github\.com\/[^/]+\/[^/]+\/pull\/\d+/.test(i?.Link || "");
@@ -42,15 +42,16 @@ export function actions(i) {
   return [...all.filter((a) => a.primary), ...all.filter((a) => !a.primary)];
 }
 
-// "2 of 4 done · ③ needs you" - the rail's second line and the block's heading
+// "3 of 5 reviewed · 1 changed since" - the rail's second line and the block's heading. REVIEWED, never merged or sent: those all go together on
+// the one card at the end, so a count of them read 0 until the last press (the owner, 2026-12-25; batch.progress says the same)
+const read = (state) => state === "needs_you" || !OPEN.includes(state);
 export function progress(items) {
-  const its = items || [];
-  if (!its.length) return "";
-  const settled = its.filter((i) => !isOpen(i)).length;
-  const of = (on) => its.filter(on).map((i) => circled(i.Place)), you = of((i) => i.State === "needs_you"), back = of(again);
-  return [`${settled} of ${its.length} done`, you.length ? `${you.join("")} need${you.length === 1 ? "s" : ""} you` : "",
-    back.length ? `${back.join("")} to look at again` : ""].filter(Boolean).join(" · ");
+  const its = items || [], n = its.length, seen = its.filter((i) => read(i.State)).length, back = its.filter(again).length;
+  if (!n) return "";
+  if (its.every((i) => !isOpen(i))) return n > 1 ? `All ${n} done` : "Done";
+  if (seen === n) return `${n > 1 ? `All ${n} reviewed` : "Reviewed"} · ready for your OK`;
+  return `${seen} of ${n} reviewed${back ? ` · ${back} changed since` : ""}`;
 }
 
-// the rail row's own height has room for a count, not a sentence: "1/4" (settled of all)
-export const railShort = (states) => `${(states || []).filter((st) => !OPEN.includes(st)).length}/${(states || []).length}`;
+// the rail row's own height has room for a count, not a sentence: "3/5" (reviewed of all)
+export const railShort = (states) => `${(states || []).filter(read).length}/${(states || []).length}`;

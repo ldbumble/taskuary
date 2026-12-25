@@ -219,8 +219,7 @@ TOOLS = {
                          "and the skill it uses; with a `routine` (its title or number), that one whole: its goal, when it runs, whether it is "
                          "driven in the browser, its connections, the skill it uses, and its instructions. A routine holds what to do, when "
                          "and with which connections; a skill it uses holds how the job is done well, and find_tools reads it by its name. "
-                         "`run`: true reads a report's or dashboard's rows now, from its own sources; a routine, or a report that writes, is "
-                         "his Run now as a card.",
+                         "`run`: true reads its rows now, from its own sources, and answers with them; one that writes is his Run now as a card.",
                  _S({'routine': _STR, 'run': {'type': 'boolean'}}), ('GET', '/api/tasks/1')),
     # ...and a wake of its own later on this task (checkback.py, the owner 2026-11-05) - for what only time settles
     'check_back': ('own', "Wake once on this task (for recurring checks use propose kind=routine with every_minutes): at `when` (\"tomorrow 9am\", \"in 2 days\", \"2026-11-12\") with `what` as your "
@@ -363,11 +362,12 @@ TOOLS = {
                     'title': _STR, 'skill': {**_STR, 'description': 'routine: link an existing skill by name or supply a SKILL.md path'},
                     'routine': {**_STR, 'description': 'routine: its title'},
                     'skill_text': {**_STR, 'description': 'routine: a new SKILL.md (name and description frontmatter), saved with the routine at his press'},
-                    'daily_at': _STR, 'cron': _STR, 'every_minutes': {'type': 'integer', 'description': 'routine: repeat every N minutes'}, 'browser': {'type': 'boolean', 'description': 'routine: it works a website in the browser'},
+                    'daily_at': _STR, 'cron': _STR, 'every_minutes': {'type': 'integer', 'description': 'routine: repeat every N minutes'}, 'browser': {'type': 'boolean', 'description': 'routine: works a website'},
                     'auto_email_to': {'type': 'string', 'description': 'routine: opt-in auto-send addresses (comma-separated, include copies), empty disables'},
                     'presses': {'type': 'array', 'items': {'type': 'object'}, 'description': 'routine: [{site, button}] its runs click without waiting'},
                     'goal': {'type': 'string', 'description': 'Requested end result, including any action requiring approval'},
                     'done_when': {'type': 'string', 'description': 'Evidence that the requested end result was achieved'},
+                    'show_result': {'type': 'boolean'},
                     'how': {'type': 'string', 'enum': list(GIT_HOW)},
                     'attach': _ATTACH, 'why': {'type': 'string', 'description': 'note shown above the draft'}, 'replaces': {'type': 'string', 'description': 'an unsent card: its id, or who it was to'}},
                  'additionalProperties': True}, ('POST', '/api/agent/propose')),
@@ -2219,7 +2219,7 @@ def _call(store, tid: int, name: str, args: dict, doors: dict, skip=()) -> str:
         from . import workflows
         if a.get('run') is True:
             try: return _out(workflows.read_now(store, tid, str(a.get('routine') or '')), fence_it=True)
-            except ValueError as e: raise ValueError(refusal(f'nothing was run - {e}', 'call routines with no name for the list')) from e
+            except ValueError as e: raise ValueError(refusal(str(e), 'Check the saved routine and report the specific error.')) from e
         return _out(workflows.lookup(store, str(a.get('routine') or '')))
     if name == 'remember': return doors['remember'](tid, str(a.get('note') or ''), str(a.get('subject') or ''), str(a.get('about') or ''), bool(a.get('signature')))['says']
     if name == 'request_review':
@@ -2450,7 +2450,7 @@ def git_act(store, tid: int, a: dict) -> dict:
 
 # A ROUTINE IS NAMED BY ONE FIELD, AND ONE CALL MAKES OR CHANGES IT (walk 26: five calls to change one routine - "save_routine" with its name,
 # "change_routine" refused for `routine`, a `title` that renamed it): one he has by that title or number is changed, a new title is a new one
-ROUTINE = ('prompt', 'script', 'reads', 'flow', 'skill', 'browser', 'presses', 'auto_email_to', 'daily_at', 'cron', 'every_minutes', 'goal', 'done_when', 'rename', 'why')
+ROUTINE = ('prompt', 'script', 'reads', 'flow', 'skill', 'browser', 'presses', 'auto_email_to', 'daily_at', 'cron', 'every_minutes', 'goal', 'done_when', 'show_result', 'rename', 'why')
 def routine_act(store, a: dict, tid=None) -> dict:
     from . import skills, workflows
     from .proposals import ADDS

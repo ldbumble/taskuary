@@ -133,7 +133,8 @@ export default function WorkflowEditor({ sourceId, sources, connectors, types, d
     try {
       const { data } = await api.post("/api/workflows/compose", { ask: askFor(cfg, names) });
       if (data.config?.flow?.length) {
-        setCfg((c) => ({ ...c, flow: data.config.flow, ...(data.config.repair ? { repair: data.config.repair } : {}) }));
+        setCfg((c) => ({ ...c, flow: data.config.flow, ...(data.config.repair ? { repair: data.config.repair } : {}),
+          ...(c.show_result === undefined && typeof data.config.show_result === "boolean" ? { show_result: data.config.show_result } : {}) }));
         setMsg({ ok: true, text: `${data.explain || "Drafted as steps."} Test each step, then Save - nothing is saved yet.` });
       } else if (data.questions?.length) setMsg({ ok: false, text: `It needs to know: ${data.questions.join(" ")}` });
       else if (data.config) setMsg({ ok: true, text: "It reads as work for an agent's hands throughout, so it stays one prompt." });
@@ -358,6 +359,15 @@ export default function WorkflowEditor({ sourceId, sources, connectors, types, d
               inputProps={{ "aria-label": "Each run replaces the last one", "data-tq-replace-runs": "" }} />
             <Typography variant="caption" sx={{ color: DIM }}>{replacesRuns(cfg) ? "each run replaces the last one, in one task" : "each run is a task of its own"}</Typography>
           </Box>
+        </Field>
+        <Field label="After a successful run" hint="Failures and requests for approval still appear.">
+          <Select size="small" value={typeof cfg.show_result === "boolean" ? String(cfg.show_result) : "auto"}
+            onChange={(e) => set("show_result", e.target.value === "auto" ? null : e.target.value === "true")}
+            inputProps={{ "aria-label": "After a successful run" }} fullWidth>
+            <MenuItem value="true">Keep the result until I read it</MenuItem>
+            <MenuItem value="false">Clear the task when the work is done</MenuItem>
+            <MenuItem value="auto">Automatic (let the agent decide, clear step-only runs)</MenuItem>
+          </Select>
         </Field>
         <Box component="details" sx={{ mt: 1, borderTop: `1px solid ${BORDER}`, pt: 1.5 }}>
           <Box component="summary" sx={{ cursor: "pointer", color: DIM, fontSize: 12.5, fontWeight: 600 }}>More</Box>

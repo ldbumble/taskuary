@@ -222,7 +222,7 @@
 .tq-msg .body p { margin: 0 0 6px; }
 .tq-msg .body p:last-child { margin-bottom: 0; }
 .tq-msg.you { grid-template-columns: minmax(0, 1fr); }
-.tq-msg.you .body { justify-self: end; max-width: 78%; background: var(--tq-inset, #f1eee8); border: 1px solid var(--tq-border, #dfdbd3); border-radius: 13px 13px 4px 13px; padding: 8px 12px; white-space: pre-wrap; }
+.tq-msg.you .body { justify-self: end; max-width: var(--tq-bubble-w); background: var(--tq-inset, #f1eee8); border: 1px solid var(--tq-border, #dfdbd3); border-radius: 13px 13px 4px 13px; padding: 8px 12px; white-space: pre-wrap; }
 .tq-msg.receipt .body { color: var(--tq-success, #4c6450); font-size: 12px; }
 .tq-msg .at { font: 500 9.5px 'IBM Plex Mono', Consolas, monospace; color: var(--tq-muted, #6e685f); margin-top: 3px; }
 .tq-work { margin: 2px 0 6px; padding: 6px 9px; border-left: 2px solid var(--tq-border, #dde1d6); font: 10.5px/1.5 'IBM Plex Mono', Consolas, monospace; color: var(--tq-secondary, #6e685f); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

@@ -140,6 +140,12 @@ def let_in(store, mid: int, kind: str, actor: str = 'router', said: str = '', ve
     return tid
 
 
+def open_for(store, msg: dict):
+    "The open batch of this arrival's input, trusted or strangers', or None."
+    src = msg.get('source_name') or msg.get('channel')
+    return next((t for st in (False, True) if (t := store.open_batch(source_ref(msg.get('channel'), src, st)))), None)
+
+
 def items(store, tid) -> list: return store.batch_items(tid)
 
 
@@ -567,6 +573,11 @@ def _close(store, tid, actor, waited=False):
     if not wrapped:
         from . import concierge
         concierge.close_task(store, tid, actor, save=False)
+    # ...A RESULT NOBODY HAS READ, by the words the rail reads one by (processing_unread.finish_evidence): it stays under Tasks until Next. Nothing
+    # wrote them here, and three merged pull requests left the list as he clicked another row (the owner, 2026-12-25: "i thought only next does that")
+    if (store.get_task(tid) or {}).get('Status') == 'done':
+        said = next((str(c['Body'])[len('AGENT REPORT'):] for c in reversed(store.list_comments(tid)) if str(c.get('Body') or '').startswith('AGENT REPORT')), '')
+        store.add_comment(tid, 'agent', 'agent', f"The agent closed this itself: {' '.join(said.split())[:300] or 'every item of it is settled.'}")
     store.tag_task(tid, TAG, False, actor)          # after the close: an app gone mid-wrap tries again at its next start
 
 
@@ -730,17 +741,16 @@ def fix(store, tid, it, actor='owner') -> dict:
     return {'ok': True, 'state': 'working'}
 
 
-CIRCLED = '①②③④⑤⑥⑦⑧⑨⑩⑪⑫⑬⑭⑮⑯⑰⑱⑲⑳'
-
-
 def progress(its: list) -> str:
-    """"2 of 4 done · ③ needs you" - the rail row's second line (batchItems.progress says it the same way on the page)."""
+    """"3 of 5 reviewed · 1 changed since" - the rail row's second line (batchItems.progress says it the same way on the page). REVIEWED, never merged
+    or sent: those all go together on the one card at the end, so a count of them read 0 until the last press (the owner, 2026-12-25: "it says 0 of 5
+    done which is not really true ... bulk card closes all of them")."""
     if not its: return ''
-    of = lambda on: ''.join(CIRCLED[i['Place'] - 1] if 0 < i['Place'] <= 20 else str(i['Place']) for i in its if on(i))
-    you, again = of(lambda i: i['State'] == 'needs_you'), of(lambda i: i['State'] == 'waiting' and i.get('Result'))
-    return ' · '.join(x for x in (f"{sum(i['State'] in SETTLED for i in its)} of {len(its)} done",
-                                  f"{you} need{'s' if len(you) == 1 else ''} you" if you else '',
-                                  f'{again} to look at again' if again else '') if x)
+    n, read = len(its), sum(i['State'] == 'needs_you' or i['State'] in SETTLED for i in its)
+    if all(i['State'] in SETTLED for i in its): return f'All {n} done' if n > 1 else 'Done'
+    if read == n: return f"{f'All {n} reviewed' if n > 1 else 'Reviewed'} · ready for your OK"
+    again = sum(i['State'] == 'waiting' and bool(i.get('Result')) for i in its)
+    return f'{read} of {n} reviewed' + (f' · {again} changed since' if again else '')
 
 
 def rail(store, rows: list) -> dict:

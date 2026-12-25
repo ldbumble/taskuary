@@ -31,7 +31,7 @@ test("Share stands in a band of its own at the row's end, never hidden in anothe
 });
 
 test("the five ways, in order, each greyed with the server's sentence", () => {
-  assert.deepEqual(WAYS.map((w) => [w.key, w.word]), [["email", "Email the result"], ["summary", "Email a summary"], ["link", "Shared link"], ["onedrive", "OneDrive"], ["gdrive", "Google Drive"]]);
+  assert.deepEqual(WAYS.map((w) => [w.key, w.word]), [["email", "Email the result"], ["summary", "Email a summary"], ["link", "Shared link"], ["onedrive", "OneDrive"], ["gdrive", "Google Drive"], ["replay", "Replay video"]]);
   const ways = { email: { ok: true, why: "" }, link: { ok: false, why: "share links are off" }, onedrive: { ok: false, why: "needs Files.ReadWrite" }, gdrive: { ok: true, why: "" }, setting: false };
   const rows = waysOf(ways);
   assert.deepEqual(rows.map((r) => [r.key, r.ok]), [["email", true], ["summary", false], ["link", false], ["onedrive", false], ["gdrive", true]]);
@@ -44,6 +44,13 @@ test("the five ways, in order, each greyed with the server's sentence", () => {
   assert.equal(bare[4].why, "no result yet");
   assert.ok(waysOf(null, false, { summary: true }).every((r) => !r.ok && r.why === "Checking…"));
   assert.ok(waysOf(null, true, { summary: true }).every((r) => !r.ok && /did not answer/.test(r.why)));
+});
+
+test("a task's work plays back as a video: made on the page, so no way out greys it - and a report has no such row", () => {
+  const row = (o, ways = null) => waysOf(ways, false, o).find((r) => r.key === "replay");
+  assert.equal(row({ replay: true }).ok, true);
+  assert.match(row({ replay: false }).why, /no agent has finished/);
+  assert.equal(row({}), undefined);
 });
 
 test("a greyed link because the switch is off points at the switch - and only then", () => {

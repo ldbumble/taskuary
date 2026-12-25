@@ -563,6 +563,37 @@ def gdrive(store, snap: dict, actor: str = 'owner') -> dict:
     return {'ok': True, 'how': 'gdrive', 'url': url}
 
 
+# A TASK PLAYED BACK (the owner, 2026-12-25): the page draws the film (website/src/replayFilm.js) from kinds and numbers, never a word of the
+# task, and hands it here to be the MP4 every network takes - by the one converter a post's video uses. It goes nowhere from here: he saves it
+# or shares it himself. Kept under a name nobody can guess, for a day.
+REPLAY_MAX, REPLAY_KEPT = 100_000_000, 86400
+def replay_folder():
+    from . import config
+    return config.home() / 'scratch' / 'replays'
+
+
+def replay_video(store, tid: int, film: bytes, actor: str = 'owner') -> dict:
+    """{name, url} of the film as an MP4. ValueError where what came is no film; RuntimeError with the converter's own words."""
+    from . import linkedin
+    if film[:4] != b'DKIF': raise ValueError('that is not a replay')
+    d = replay_folder(); d.mkdir(parents=True, exist_ok=True)
+    for old in d.iterdir():
+        if time.time() - old.stat().st_mtime > REPLAY_KEPT: old.unlink(missing_ok=True)
+    raw = d / f'{secrets.token_urlsafe(18)}.ivf'; raw.write_bytes(film)
+    try: out = linkedin.as_mp4(raw)
+    finally: raw.unlink(missing_ok=True)
+    _audit(store, tid, 'video', actor, {'kind': 'replay', 'title': 'Replay', 'tid': int(tid)})
+    return {'name': REPLAY_NAME, 'url': f'/api/task-outputs/replays/{out.stem}'}
+
+
+REPLAY_NAME = 'Taskuary replay.mp4'
+def replay_file(key: str):
+    "The MP4 behind a replay's address, or None."
+    if not re.fullmatch(r'[A-Za-z0-9_-]{16,64}', str(key or '')): return None
+    p = replay_folder() / f'{key}.mp4'
+    return p if p.is_file() else None
+
+
 def share(store, server: dict, req: dict, actor: str = 'owner') -> dict:
     """One press of one way. ValueError/LookupError/PermissionError say why it did not go; nothing half-happens."""
     how = str((req or {}).get('how') or '')

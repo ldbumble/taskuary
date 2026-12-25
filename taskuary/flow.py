@@ -353,6 +353,9 @@ def _source(store, step, ctx, llm, tid, dry, warns, title):
     # caps it as it must - an AI prompt saying where it was cut (render), the run's record at BODY_CAP - and a script takes it whole
     cfg = {**render(raw, ctx, warns, reports.WIDE_CHARS if code_keys(raw) else None), **{k: raw[k] for k in (*fixed_keys(), *code_keys(raw)) if k in raw}}
     t, w, run = cfg.get('type'), writes(cfg.get('type'), cfg), ctx['run']
+    if run.get('in_chat'):
+        if w: raise RuntimeError('This step would write after its inputs were filled in. The read stopped.')
+        if t == 'calendar': cfg['_task'] = tid
     from . import apiwrites
     try:
         if t in map(apiwrites.rtype, apiwrites.types()): reports.gate(store, cfg, routine_step=True)
@@ -755,7 +758,14 @@ def _keep_last(store, sid, rec):
     store.set_setting(f'{LAST_RUN}{sid}', json.dumps(rec, default=str), 'report')
 
 
-def execute(store, src, tid, trigger='manual', llm=None, mail: dict = None) -> dict:
+def result_text(recs, fallback):
+    """Show the last analysis, keeping intermediate source data in run history."""
+    ok = [r for r in recs if r.get('status') == 'ok']
+    result = next((r for r in reversed(ok) if r.get('kind') == 'ai'), ok[-1] if ok else {})
+    return result.get('body') or result.get('head') or fallback
+
+
+def execute(store, src, tid, trigger='manual', llm=None, mail: dict = None, *, in_chat=False) -> dict:
     """Walk the steps on the run task `tid`: each recorded on a report_run row as it lands and said on the task in one line, a stop
     at the first failed or waiting step, then the agent step's hand-off - or, with none, the task closed when nothing waits.
     A failed step is repaired toward the workflow's goal (repair_mode): kept at once and the run goes on from it when the goal
@@ -773,10 +783,11 @@ def execute(store, src, tid, trigger='manual', llm=None, mail: dict = None) -> d
     rid = store.add_report_run(sid, rec); rec['run_id'] = rid
     _keep_last(store, sid, rec)
     ctx['run']['run_id'] = rid
-    return _walk(store, src, tid, trigger, llm, ctx, recs, repairs, rec, 0, t0)
+    if in_chat: ctx['run']['in_chat'] = True
+    return _walk(store, src, tid, trigger, llm, ctx, recs, repairs, rec, 0, t0, in_chat=in_chat)
 
 
-def _walk(store, src, tid, trigger, llm, ctx, recs, repairs, rec, start, t0) -> dict:
+def _walk(store, src, tid, trigger, llm, ctx, recs, repairs, rec, start, t0, *, in_chat=False) -> dict:
     """The steps from `start` on, recorded on the run row `rec` - a run from its top (execute), or one going on after the owner's
     yes (resume). The repair loop, the stop, the failure's record and the agent hand-off are here, once."""
     from . import buttons, chatlog, ingest, workflows
@@ -799,7 +810,7 @@ def _walk(store, src, tid, trigger, llm, ctx, recs, repairs, rec, start, t0) -> 
         if stop is None or recs[-1]['status'] != 'failed': break
         # THE APP'S FAULT IS NOT THE STEPS' TO FIX: an expired sign-in stops here, with no repair call, and says where it is fixed
         app = recs[-1].get('app')
-        if app or repair_mode(cfg) == 'off': break
+        if in_chat or app or repair_mode(cfg) == 'off': break
         if len(repairs) >= MAX_REPAIRS:
             store.add_comment(tid, 'workflow', 'agent', f"Stopped after {MAX_REPAIRS} repairs in one run - {buttons.label('fix')} on the workflow, "
                                                        f"or change step {stop + 1} by hand."); break
@@ -829,6 +840,8 @@ def _walk(store, src, tid, trigger, llm, ctx, recs, repairs, rec, start, t0) -> 
              + ('; the agent takes it from here.' if agent else '.')
              # ...and an email that did not go is what the run left the owner: the outcome says it, not only its step's line
              + (f" {plural(len(held), 'email')} {'waits' if len(held) == 1 else 'wait'} for your Send." if (held := [r for r in recs if r.get('kind') == 'draft' and r.get('review_id')]) else ''))
+    if (in_chat or cfg.get('show_result') is True) and stop is None and closed is None and not agent:
+        words = result_text(recs, words)
     store.set_report_run_steps(rid, recs, failed, error, ms, words); chatlog.ran(store, tid)
     # ...A RUN THAT STOPS KEEPS WHAT ITS STEPS READ, WHOLE (the stress round, 2026-11-18): the record holds BODY_CAP of each, and the run that
     # went on after his yes rebuilt its steps from that - a script after the approved write summed 23 of the 150 bills read before it
@@ -846,11 +859,14 @@ def _walk(store, src, tid, trigger, llm, ctx, recs, repairs, rec, start, t0) -> 
     # ...done when nothing waits HERE. A draft step's review sits on a task of its own (outbox.compose) and is answered there: counting
     # it kept every run that drafts a mail open as "not started yet", offering Send to agent after every step had run (walk 2026-10-21)
     # ...and nothing else on it still working: the run is not the only hand on its task (workerstate.live_work, 2026-11-01)
-    elif stop is None and closed is None and not any(r.get('review_id') and r.get('task_id') in (None, tid) for r in recs) \
+    elif not in_chat and stop is None and closed is None and not any(r.get('review_id') and r.get('task_id') in (None, tid) for r in recs) \
             and not workerstate.live_work(store, tid, skip=('routine',)):
         from . import concierge
-        concierge.close_task(store, tid, 'workflow', save=False)
-    return {'run_id': rid, 'steps': recs, 'failed': failed, 'error': error, 'waiting': stop is not None and not failed, 'summary': words,
+        show = cfg.get('show_result') is True
+        if show:
+            store.add_comment(tid, 'workflow', 'agent', workflows.TO_READ + '.')
+        concierge.close_task(store, tid, 'workflow', save=False, read=not show)
+    return {'run_id': rid, 'steps': recs, 'failed': failed, 'error': error, 'waiting': (stop is not None and not failed) or (in_chat and closed is not None), 'summary': words,
             'repairs': repairs, **({'cause': 'taskuary' if app else 'step'} if failed else {})}
 
 

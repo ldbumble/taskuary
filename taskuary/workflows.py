@@ -361,6 +361,7 @@ def script_routine(store, p: dict) -> tuple:
         except ValueError as e: return {}, str(e)
         outcome['auto_email_to'] = p['auto_email_to']
     if done := str(p.get('done_when') or '').strip(): outcome['done_when'] = done
+    if isinstance(p.get('show_result'), bool): outcome['show_result'] = p['show_result']
     based = ' '.join(str(p.get('based_on') or '').split())[:300]
     # ...A SETUP FOR A GENERAL JOB IS ITS INSTRUCTIONS (the owner, 2026-11-20: a routine for posting, a report on a market): with no script, a
     # routine an agent works by them, or a report (`kind`) that reads and answers them - built from the best-regarded skill or template found
@@ -523,6 +524,8 @@ def change_of(store, tid: int, p: dict) -> tuple:
     was, new = flow.held(cfg), p.get('flow')
     # ...and its clock and its name, beside or without its steps: one card, one save (save - the editor's own)
     patch = {k: p[k] for k in (*CLOCK, 'title', 'goal', 'done_when') if p.get(k) not in (None, '')}
+    if isinstance(p.get('show_result'), bool) and p['show_result'] != cfg.get('show_result'):
+        patch['show_result'] = p['show_result']
     # ...AND WHAT ELSE IT IS SAVED WITH (the owner, 2026-11-26: a routine rewritten for his press still said "browser on" and a goal "for manual
     # posting" - nothing an agent could change): whether it is driven in the browser, and the skill of his it uses - a link, never a copy
     if isinstance(p.get('browser'), bool) and p['browser'] != bool(cfg.get('browser')):
@@ -562,9 +565,11 @@ def change_of(store, tid: int, p: dict) -> tuple:
     rows = ([{'label': 'Runs', 'was': runs_words(cfg), 'now': runs_words({**cfg, **clock})}] if clock and runs_words({**cfg, **clock}) != runs_words(cfg) else []) + (
         [{'label': 'Name', 'was': cfg.get('title') or src.get('Address') or '', 'now': patch['title']}] if patch.get('title') and patch['title'] != cfg.get('title') else []) + (
         [{'label': 'Browser', 'was': ON[not patch['browser']], 'now': ON[patch['browser']]}] if 'browser' in patch else [])
+    if 'show_result' in patch:
+        rows.append({'label': 'After success', 'was': result_words(cfg), 'now': result_words(patch)})
     words = {k: patch[k] for k in ('goal', 'done_when') if patch.get(k) and patch[k] != cfg.get(k)}
     carried = {'adds_skill': p['adds_skill']} if uses and p.get('adds_skill') and skills.key(uses) == p['adds_skill'].get('slug') else {}
-    saves = {**clock, **{k: patch[k] for k in ('title', 'browser', *words) if patch.get(k) not in (None, '')}} if rows or words else {}
+    saves = {**clock, **{k: patch[k] for k in ('title', 'browser', 'show_result', *words) if patch.get(k) not in (None, '')}} if rows or words else {}
     if 'auto_email_to' in patch: saves['auto_email_to'] = patch['auto_email_to']
     # ...ONE OBJECT: what the card shows after the press is read (facts) off the very config its press saves (flow.change) - a replay's card
     # named a skill the press never stored
@@ -581,6 +586,12 @@ def change_of(store, tid: int, p: dict) -> tuple:
 # connections it names and the skill it uses. One reading for the change card (after: these with the change laid over) and the agent's
 # own look at a routine (lookup).
 ON, CLICKS = {True: 'on', False: 'off'}, 'Clicks without asking'
+def result_words(cfg):
+    if cfg.get('show_result') is True: return 'Keep the result until I read it'
+    if cfg.get('show_result') is False: return 'Clear the task when the work is done'
+    return 'Automatic'
+
+
 def facts(store, src, cfg: dict = None, presses: list = None) -> dict:
     from . import flow
     cfg = cfg_of(src) if cfg is None else cfg
@@ -588,6 +599,7 @@ def facts(store, src, cfg: dict = None, presses: list = None) -> dict:
     d = definition(store, {**src, 'ConfigJson': json.dumps(cfg)})
     return {'Goal': str(cfg.get('goal') or '').strip(), 'Runs': runs_words(cfg), 'Browser': ON[d['browser']], 'Connections': ', '.join(d['connection_names']),
             'Automatic email recipients': kept_recipients(store, src, cfg) or 'none',
+            **({'After success': result_words(cfg)} if isinstance(cfg.get('show_result'), bool) else {}),
             'Skill': d['skill'], **({CLICKS: said} if (said := flow.clicks_said(presses)) else {}), 'Done when': d['done_when']}
 
 
@@ -652,6 +664,59 @@ def rerun_card(store, tid: int, src: dict) -> dict:
     return {'review': q['reviewId'], 'says': f'Not run yet: running "{title}" again: {CARD_TAIL}'}
 
 
+def read_in_chat(store, tid, sid, *, direct=False):
+    """Read saved steps in their own chat without restarting the agent asking for the result."""
+    from . import flow, chatlog, gate, yolo
+    if not tid: return None
+    with _CLAIM:
+        task = store.get_task(tid) or {}
+        src = source_of(store, task)
+        if not src or src['SourceId'] != sid or not is_workflow(src): return None
+        cfg = cfg_of(src)
+        if not flow.only_reads(cfg.get('flow')): return None
+        if direct:
+            if (not src.get('Active') or ask_of(cfg) or trigger_of(task) == 'mail'
+                    or not yolo.on(store, tid) or gate.theirs(store, tid)): return None
+            line = gate._his_last(store, tid)
+            if not line: return None
+            sources = [s for s in cfg['flow'] if s['kind'] == 'source']
+            if any(flow.code_keys(s) or s.get('type') in ('assistant', 'agent', 'dashboard') for s in sources):
+                return None
+            _check_read_cards(store, tid, sources)
+            # The agent can request the answer again on the same turn. Never run it twice.
+            key = f'routine_chat_read:{tid}'
+            previous = store.report_run_of_task(tid)
+            if previous and store.get_setting(key) == f"{line}:{previous['runId']}":
+                if previous.get('failed'): raise RuntimeError(previous.get('error') or previous['summary'])
+                return {'run_id': previous['runId'], 'result': previous['summary']}
+        if task.get('Status') in ('done', 'dropped'):
+            raise RuntimeError('The chat was closed. Run the routine from its page.')
+        if at_work(tid) or any(at_work(t['TaskId']) for t in store.dock_tasks(f'workflow:{sid}', limit=3)):
+            raise RuntimeError('This routine is already running. No second run started.')
+        with _LOCK: _STARTING.add(tid)
+    try:
+        # Never launch another agent, reset the conversation, or repair a read into a write.
+        result = flow.execute(store, src, tid, trigger='manual', in_chat=True)
+        if direct: store.set_setting(key, f"{line}:{result['run_id']}", 'workflow')
+        if result['failed'] or result['waiting']:
+            raise RuntimeError(result.get('error') or result['summary'])
+        return {'sourceId': sid, 'task_id': tid, 'ref': task_ref(tid), 'run_id': result['run_id'],
+                'workflow': True, 'queued': False, 'busy': False, 'result': result['summary']}
+    finally:
+        with _LOCK: _STARTING.discard(tid)
+        chatlog.ran(store, tid)
+
+
+def _check_read_cards(store, tid, sources):
+    from . import reports
+    from .store import roles_of
+    from .workstreams import may_use
+    for s in sources:
+        c = reports._connector(store, reports.card_of(s['type']), s.get('connector_id'))
+        if c and not may_use(store, tid, c['ConnectorId']): raise ValueError(f"it reads {c.get('Name') or c['Type']}, an account of another profile")
+        if c and 'tool' not in roles_of(c): raise ValueError(f"it reads {c.get('Name') or c['Type']}, which the owner switched off for agents")
+
+
 def read_now(store, tid: int, name: str) -> str:
     """A saved report's or dashboard's rows NOW, as its own run reads them (reports.run_source_parts) - a read, so it runs on an agent's call
     (locked rule 9), lands nowhere and sends nothing. A routine, or a report that writes, is his Run now: its card. Each source's card is
@@ -666,22 +731,23 @@ def run_now(store, tid: int, src: dict) -> dict:
     permission audit, 2026-12-06: the second was always a card, for a report the first read free): {'says'} with its rows where it only reads,
     {'review', 'says'} where it is his Run now - a routine, an agent's report, one that writes."""
     from . import reports, scopes
-    from .store import roles_of
-    from .workstreams import may_use
     cfg = cfg_of(src)
     name = cfg.get('title') or src.get('Address')
+    if is_workflow(src):
+        try: result = read_in_chat(store, tid, src['SourceId'], direct=True)
+        except RuntimeError as e: raise ValueError(str(e)) from e
+        if result:
+            return {'run_id': result['run_id'], 'says': f"{name} (run #{result['run_id']})\n\n{result['result']}"}
+        return rerun_card(store, tid, src)
     # ...each source as this task's agent reads it: the calendar its own profile's (calendar.agenda's `tid`), at any depth
     def mine(subs): return [{**s, **({'_task': tid} if s.get('type') == 'calendar' else {}), **({'sources': mine(s['sources'])} if s.get('type') == 'dashboard'
                              and isinstance(s.get('sources'), list) else {})} for s in subs if isinstance(s, dict) and s.get('type')]
     def every(subs): return [x for s in subs for x in [s, *(every(s['sources']) if s.get('type') == 'dashboard' and isinstance(s.get('sources'), list) else [])]]
     subs = mine(cfg.get('sources') or []) or mine([cfg])
     if not subs: raise ValueError(f'{name!r} reads no source - open it on its page')
-    if is_workflow(src) or any(s['type'] in ('assistant', 'agent') or scopes.kind_of(s['type'], s) != 'read' for s in every(subs)):
+    if any(s['type'] in ('assistant', 'agent') or scopes.kind_of(s['type'], s) != 'read' for s in every(subs)):
         return rerun_card(store, tid, src)
-    for s in every(subs):
-        c = reports._connector(store, reports.card_of(s['type']), s.get('connector_id'))
-        if c and not may_use(store, tid, c['ConnectorId']): raise ValueError(f"it reads {c.get('Name') or c['Type']}, an account of another profile")
-        if c and 'tool' not in roles_of(c): raise ValueError(f"it reads {c.get('Name') or c['Type']}, which the owner switched off for agents")
+    _check_read_cards(store, tid, every(subs))
     head, body = reports.stack(reports.run_source_parts(store, subs))
     return {'says': f"{name} (#{src['SourceId']}), read now: {head}\n\n{body}"}
 
@@ -798,10 +864,13 @@ def running(store, sid) -> dict | None:
     from . import presswait, terminal
     from .agents import LIVE_STATUSES
     for t in store.dock_tasks(f'workflow:{sid}', limit=3):
-        if t.get('Status') not in LIVE_STATUSES or presswait.holding(at=(store, t['TaskId'])): continue
+        if t.get('Status') not in LIVE_STATUSES: continue
+        # A chat can be waiting on its approval while that very press runs the saved steps.
+        if at_work(t['TaskId']): return t
+        if presswait.holding(at=(store, t['TaskId'])): continue
         q, tid = store.get_dispatch(t['TaskId']), t['TaskId']
         turn = any(x.task_id == tid and x.alive and getattr(x, 'busy', True) for x in list(terminal.SESSIONS.values()))  # ...a terminal's is its work
-        if at_work(tid) or turn or (q and q.get('State') != 'failed'): return t
+        if turn or (q and q.get('State') != 'failed'): return t
     return None
 
 
@@ -885,7 +954,9 @@ def close_run(store, tid: int, run: dict, show: bool) -> bool:
     for _ in range(20):
         if not taskstate.at_work(store, tid): break
         time.sleep(0.5)
-    show = show or any(a.get('Kind') in ('shown', 'view') and str(a.get('CreatedAt') or '') >= str(run['at']) for a in store.list_task_artifacts(tid))
+    choice = cfg_of(store.get_source(run['sourceId'])).get('show_result')
+    show = choice if isinstance(choice, bool) else show or any(
+        a.get('Kind') in ('shown', 'view') and str(a.get('CreatedAt') or '') >= str(run['at']) for a in store.list_task_artifacts(tid))
     with store.one_write():
         t = store.get_task(tid) or {}
         if t.get('Status') in (None, 'done', 'dropped') or selfclose.stays_open(store, tid) or his_words(store, tid, run['at']): return False
@@ -893,6 +964,35 @@ def close_run(store, tid: int, run: dict, show: bool) -> bool:
         if taskstate.task_state(store, tid=tid).key != 'agentdone' or taskstate.standing(store, tid).get('check'): return False
         store.add_comment(tid, 'workflow', 'agent', f'{TO_READ if show else NOTHING_NEW}.')
         return concierge.close_task(store, tid, 'workflow', save=False, read=not show)
+
+
+OWED = 'routine_next:'       # ...+ its task: the routine whose run waits for that task's turn to end
+def after_turn(store, tid, sid, out: dict) -> dict:
+    """A RUN ASKED FOR IN THE ROUTINE'S OWN CHAT WAITS FOR THE TURN THAT ASKED, never refused (the owner, 2026-12-25: "i need routines to never get stuck
+    again"): its agent's turn holds the task, so the run could not start, and the agent looked for a result nobody was making."""
+    store.set_setting(f'{OWED}{tid}', sid, 'workflow')
+    return {**out, 'busy': False, 'queued': True, 'after_turn': True}
+
+
+def start_owed(store, tid) -> bool:
+    "The run that waited for this task's turn, now it has ended - once. False where none waits, or the task is closed or still at work (its next end asks again)."
+    if not (sid := str(store.get_setting(f'{OWED}{tid}') or '')).isdigit(): return False
+    for _ in range(20):                                     # ...the turn that ended may still be letting go of its session (close_run)
+        if not running(store, int(sid)): break
+        time.sleep(0.5)
+    else: return False
+    with _CLAIM:
+        if not store.get_setting(f'{OWED}{tid}'): return True
+        store.set_setting(f'{OWED}{tid}', '', 'workflow')
+    src = store.get_source(int(sid))
+    if not src or (store.get_task(tid) or {}).get('Status') in ('done', 'dropped'): return False
+    run(store, src, actor='owner', trigger='manual')
+    return True
+
+
+def resume_owed(store) -> None:
+    "A restart ends the turn a run waited for: it starts now."
+    for r in store._rows('SELECT Name FROM setting WHERE Name LIKE ? AND Value<>?', (OWED + '%', '')): _spawn(lambda t=int(r['Name'][len(OWED):]): start_owed(store, t))
 
 
 def settle_run(store, tid: int, said: str) -> None:
@@ -905,16 +1005,19 @@ def settle_run(store, tid: int, said: str) -> None:
     try:
         src = source_of(store, store.get_task(tid) or {})
         run = (store.report_runs(src['SourceId'], 1) or [None])[0] if src else None
-        if not run or run['type'] != 'agent' or run['steps']: return
+        if not run or run.get('taskId') not in (None, tid): return
+        cfg = cfg_of(src)
+        handoff = (run['type'] == 'flow' and isinstance(cfg.get('show_result'), bool) and run['steps']
+                   and run['steps'][-1].get('kind') == 'agent' and run['steps'][-1].get('status') == 'ok')
+        if not handoff and (run['type'] != 'agent' or run['steps']): return
         # ...his own talk on the task after a run that went well is no run of it
         if not run['failed'] and his_words(store, tid, run['at']): return
         if not (b := build_llm(store, job='judge')): return
-        cfg = cfg_of(src)
         v = ask_json(b, NOT_DONE, f"GOAL: {fence(str(cfg.get('goal') or cfg.get('title') or ''))}\nDONE WHEN: {fence(str(cfg.get('done_when') or ''))}\nINSTRUCTIONS: {fence(str(cfg.get('prompt') or '')[:4000])}\nWHAT IT SAID: {fence(str(said or '')[:4000])}",
                      want={'type': 'object', 'properties': {'done': {'type': 'boolean'}, 'why': {'type': 'string'}, 'show': {'type': 'boolean'}}, 'required': ['done', 'why', 'show']}, need=('done',)).data
         if not isinstance(v, dict) or not isinstance(v.get('done'), bool): return
         failed, why = not v['done'], None if v['done'] else ' '.join(str(v.get('why') or said or '').split())[:600]
-        store.set_report_run_steps(run['runId'], None, failed, why)
+        store.set_report_run_steps(run['runId'], run['steps'], failed, why)
         last = reports.last_runs(store).get(src['SourceId'])
         if last: store.set_setting(f"{reports.LAST_RUN}{src['SourceId']}", json.dumps({**last, 'failed': failed, 'error': why}, default=str), 'report')
         if not failed: close_run(store, tid, run, v.get('show') is not False)

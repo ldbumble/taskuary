@@ -521,7 +521,7 @@ class RailTests(unittest.TestCase):
         batch.report(s, tid, 1, 'Fine.', settled=True); batch.report(s, tid, 3, 'Duplicate of 1.')
         other = s.create_task({'Title': 'mail', 'Kind': 'task', 'Status': 'open'}, 't')
         got = batch.rail(s, [{'key': 'b', 'tid': tid}, {'key': 'o', 'tid': other}, {'key': 'x'}])
-        self.assertEqual(got, {'b': {'line': '1 of 4 done · ③ needs you', 'states': ['done', 'waiting', 'needs_you', 'waiting']}})
+        self.assertEqual(got, {'b': {'line': '2 of 4 reviewed', 'states': ['done', 'waiting', 'needs_you', 'waiting']}})
 
 
 class FollowTests(unittest.TestCase):

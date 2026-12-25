@@ -965,6 +965,11 @@ def in_words(got, n: int = 300) -> str:
     each plain value by its name, a file by its name alone, anything nested left out."""
     from pathlib import PurePosixPath, PureWindowsPath
     if not isinstance(got, dict): return ' '.join(str(got or '').split())[:n]
+    if got.get('sourceId') and got.get('busy'):
+        return 'Run did not start. The task was busy. No new result was produced.'[:n]
+    if got.get('after_turn'): return 'It starts by itself as this turn ends. Nothing has run yet.'[:n]
+    if got.get('sourceId') and got.get('queued'):
+        return 'Run requested. Completion has not been confirmed.'[:n]
     name = lambda v: next((P(v).name for P in (PureWindowsPath, PurePosixPath) if isinstance(v, str) and P(v).is_absolute()), v)
     # ...AND A TOOL'S ROWS AS THE LINKS IN THEM, never the rows (the owner's live post, 2026-11-18): a connector's output came as a JSON string,
     # and the agent was handed its ids and account names whole - a note its provider's safety check then refused, and every turn after it

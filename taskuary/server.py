@@ -308,6 +308,8 @@ async def _lifespan(_app):
     hub_term.recover_after_restart(store)
     try: from . import verdicts as _verdicts; _verdicts.resume_queued(store)      # ...and a press queued behind a turn the restart ended runs now (locked rule 7)
     except Exception as e: logger.warning(f'queued presses not resumed: {e}')
+    try: from . import workflows as _workflows; _workflows.resume_owed(store)      # ...and a routine's run that waited for one
+    except Exception as e: logger.warning(f'a routine run that waited for a turn was not started - {e}')
     # ...and a command his press started that ran on through the restart is followed again to its end - or settled, ended meanwhile (serve.resume)
     from . import serve as _serve
     try: _serve.resume(store)
@@ -8445,7 +8447,7 @@ def _rerun_report(sid: int, asked: dict | None = None, by: str = 'manual') -> di
     from . import workflows
     if workflows.is_workflow(src) and workflows.definition(store, src)['type'] == 'agent':
         out = workflows.run(store, src, actor=ACTOR, trigger='phone' if asked else by, background=True)
-        return {'queued': True, 'sourceId': sid, 'title': title, 'workflow': True, 'task_id': out['task_id'], 'ref': out['ref'],
+        return {'queued': not out.get('busy'), 'sourceId': sid, 'title': title, 'workflow': True, 'task_id': out['task_id'], 'ref': out['ref'],
                 'busy': bool(out.get('busy')), 'link': f"#task={out['task_id']}"}
     def work():
         # the one road (reports.run_one): a manual run is extra - it never uses up the report's schedule

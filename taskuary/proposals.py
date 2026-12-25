@@ -1708,7 +1708,12 @@ def _run(store, rv: dict, p: dict, tid, a: str, actor: str, edited, skip_checks:
         out = repochoice.use(store, int(tid), str(p['path']), str(p.get('why') or ''), actor, mine=True)
     elif a == 'rerun_report':
         from .server import _rerun_report                    # ...his Run now, on his press
-        out = _rerun_report(int(p['source_id']), by=actor)
+        from . import workflows
+        sid = int(p['source_id'])
+        out = workflows.read_in_chat(store, tid, sid) or _rerun_report(sid, by=actor)
+        if out.get('busy') and out.get('task_id') == tid: out = workflows.after_turn(store, tid, sid, out)      # ...its own agent's turn is what holds it
+        elif out.get('busy'):
+            raise RuntimeError(f"Run did not start. {out['ref']} is still working. No new result was produced.")
     elif a == 'switch_ai':
         from .server import ContinueBody, continue_work      # ...the task head's own hand-over (SwitchAi), on his press
         out = {'ai': p.get('ai') or p['pick'], **{k: v for k, v in continue_work(int(tid), ContinueBody(pick=p['pick'])).items() if k in ('continued', 'kind')}}

@@ -11,8 +11,10 @@ const items = [
   { Place: 4, State: "waiting", Link: PR + "4" },
 ];
 
-test("the progress line counts settled lines and names the ones waiting on you", () => {
-  assert.equal(progress(items), "2 of 4 done · ③ needs you");
+test("the progress line counts what the agent reviewed: all of it goes together on one card at the end", () => {
+  assert.equal(progress(items), "3 of 4 reviewed");
+  const all = (State) => [1, 2, 3].map((Place) => ({ Place, State, Result: "Right." }));
+  assert.equal(progress(all("needs_you")), "All 3 reviewed · ready for your OK"); assert.equal(progress(all("done")), "All 3 done");
   assert.equal(progress([]), "");
 });
 
@@ -36,11 +38,11 @@ test("merge is offered only on a reviewed pull request; a settled line can only 
 test("an ended item says how it ended", () => {
   assert.equal(stateWord(items[0]), "merged");
   assert.equal(stateWord({ State: "ended", EndedWhy: "You closed it on GitHub without merging." }), "closed");
-  assert.equal(stateWord(items[2]), "needs you");
+  assert.equal(stateWord(items[2]), "reviewed");
 });
 
-test("the rail row counts settled items of all", () => {
-  assert.equal(railShort(["done", "waiting", "needs_you", "ended"]), "2/4");
+test("the rail row counts reviewed items of all", () => {
+  assert.equal(railShort(["done", "waiting", "needs_you", "ended"]), "3/4");
 });
 
 test("Fix it where the review asked for changes; while it runs nothing else; when done Merge merges the fix", () => {
@@ -61,6 +63,6 @@ test("Fix it where the review asked for changes; while it runs nothing else; whe
 
 test("a reviewed item something came on since says so, on its line and over the list", () => {
   const back = { ...items[3], Result: "dev wrote on it since - before that: Right." };
-  assert.equal(stateWord(back), "to look at again"); assert.equal(stateWord(items[3]), "not yet read");
-  assert.equal(progress([...items.slice(0, 3), back]), "2 of 4 done · ③ needs you · ④ to look at again");
+  assert.equal(stateWord(back), "changed since"); assert.equal(stateWord(items[3]), "not yet read");
+  assert.equal(progress([...items.slice(0, 3), back]), "3 of 4 reviewed · 1 changed since");
 });

@@ -381,6 +381,16 @@ class SameApproval(unittest.TestCase):
             self.s.audit('task', self.tid, presspolicy.DECIDED, 'owner', 'human', {'answer': 'ended'})
             self.assertFalse(any(k.startswith('like|card|') for k in presspolicy._yes(self.s, self.tid)))
 
+    def test_a_routine_he_asks_for_runs_with_no_card_once_a_line_on_a_task_that_runs_without_asking(self):
+        """The owner, 2026-12-25, of "can you run" answered by a card on a routine's own task: "why is thsi routine asking for permission"."""
+        from taskuary.general import USER_TYPE
+        card = lambda **k: self.s.get_review(self.s.add_review({'TaskId': self.tid, 'Kind': 'action', 'Status': 'pending', 'DraftText': json.dumps({'action': 'rerun_report', 'source_id': 9}), **k}, 'agent'))
+        self.assertFalse(yolo.goes(self.s, card()), 'nobody asked for it')
+        self.s.add_comment(self.tid, 'owner', USER_TYPE, 'can you run'); rv = card(); self.assertTrue(yolo.goes(self.s, rv))
+        self.s.cx.execute("UPDATE review SET Status='approved' WHERE ReviewId=?", (rv['ReviewId'],)); self.s.cx.commit()
+        self.assertFalse(yolo.goes(self.s, card()), 'its own agent never runs it round and round')
+        self.s.add_comment(self.tid, 'owner', USER_TYPE, 'again please'); self.assertTrue(yolo.goes(self.s, card()))
+
     def test_a_retry_of_what_he_approved_runs_with_no_second_press_in_both_modes(self):
         from taskuary import card
         for yolo_on in (False, True):

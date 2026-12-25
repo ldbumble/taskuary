@@ -14,8 +14,11 @@ export default function HeldStart({ taskId, hold, onChanged, onRow = false, quie
   const trust = async () => {
     setBusy(true); setErr("");
     try { await trustTask(taskId); onChanged?.(); }
-    catch (e) { setErr(e?.response?.data?.detail || "It was not trusted - try again."); setBusy(false); }
+    catch (e) { setErr(e?.response?.data?.detail || "It was not trusted - try again."); }
+    finally { setBusy(false); }
   };
+  // The optimistic turn hides the note while Trust is pending. Keep this component mounted so a refusal survives.
+  if (!hold) return null;
   return (
     <Box data-tq-held-start="" className="tq-aui-summary" sx={{ flex: "0 1 auto", minHeight: 0, overflowY: "auto", px: 2.25, py: 1.25, borderBottom: "1px solid var(--tq-border, #e4e0d9)" }}>
       <Box sx={{ display: "flex", alignItems: "center", columnGap: 1.5, rowGap: 0.75, flexWrap: "wrap" }}>
@@ -25,6 +28,6 @@ export default function HeldStart({ taskId, hold, onChanged, onRow = false, quie
           {busy ? "Starting…" : hold.person || "Trust them"}</Button>}
       </Box>
       {hold.after && <Typography variant="caption" sx={{ display: "block", color: "var(--tq-faint, #8a857b)", mt: 0.5 }} data-tq-trust-after="">{hold.after}</Typography>}
-      {err && <Typography variant="caption" sx={{ display: "block", color: "var(--tq-danger, #8a3646)", mt: 0.5 }}>{err}</Typography>}
+      {err && <Typography role="alert" variant="caption" sx={{ display: "block", color: "var(--tq-danger, #8a3646)", mt: 0.5 }}>{err}</Typography>}
     </Box>);
 }

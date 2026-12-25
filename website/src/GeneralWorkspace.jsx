@@ -961,7 +961,7 @@ function AssistantThread({ task, onAsked, onStop, selectionRef, attachmentsRef, 
         {/* AN UNTRUSTED SENDER'S TASK: one plain line why no agent works on it, its Trust beside it, at the top where he reads first (the owner, 2026-12-24;
             the list's `hold`, origin.hold) - a state, so it stands over the chat and never in the transcript, where a row that lands after it would go
             in above it (cards-stay A8) */}
-        {hold && <HeldStart taskId={task.TaskId} hold={hold} onChanged={onTrusted} onRow={trustOnRow} quiet={trustQuiet} />}
+        <HeldStart key={task.TaskId} taskId={task.TaskId} hold={hold} onChanged={onTrusted} onRow={trustOnRow} quiet={trustQuiet} />
         <div ref={viewport} className="tq-aui-viewport" data-tq-follows-end="">
           <div ref={inner} className="tq-conv" data-tq-conv={list ? "loaded" : ""} onClickCapture={(e) => { if (e.target?.closest?.("[data-tq-review-card]")) pressAt.current = performance.now(); }}>
             {!list && <Box data-tq-chat-reading="" sx={{ py: 6, display: "grid", placeItems: "center" }}><CircularProgress size={22} /></Box>}

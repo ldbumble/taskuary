@@ -25,3 +25,6 @@ test("a prompt box's own tools are its words' gray, not the warning's color", ()
   for (const f of ["AgentSummary.jsx", "ui.jsx"]) for (const l of files.find(([n]) => n === f)[1].split("\n").filter((x) => /<MicButton/.test(x)))
     assert.doesNotMatch(l, /--tq-warning/, `${f}: ${l.trim().slice(0, 80)}`);
 });
+
+test("a plain button or field speaks in the app's own face, never the browser's", () =>
+  assert.match(files.find(([n]) => n === "appTheme.css")[1], /:where\(button, input, select, textarea\) \{ font-family: inherit; \}/));

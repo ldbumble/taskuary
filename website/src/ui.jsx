@@ -59,7 +59,7 @@ import { FOCUS_RING, pressable } from "./pressable.js";
 import { readContacts } from "./contacts.js";
 import { personLine, runSearch, withFound } from "./peopleSearch.js";
 export { agentAssignee, assignedAgent, assigneeLabel } from "./agentIdentity.js";
-import { ROLES, ACTION_COLORS, TAGS, ASSISTANT, ALERT, BORDER, CATPPUCCIN, TASK_STATUS_COLORS, mono, DIM, FAINT, INK, PANEL, ACCENT2, PANEL2, label } from "./theme.jsx";
+import { ROLES, ACTION_COLORS, TAGS, ASSISTANT, ALERT, BORDER, CATPPUCCIN, TASK_STATUS_COLORS, mono, DIM, FAINT, INK, PANEL, ACCENT2, PANEL2, breathe, label } from "./theme.jsx";
 import StateGlyph from "./StateGlyph.jsx";
 import { MESSAGE, shownAgent } from "./kinds.js";
 import { codingChoice, codingChoices } from "./brainOptions.js";
@@ -233,7 +233,7 @@ export const ActionChip = ({ action, reviewStatus, taskStatus, needsYou, categor
   // read. Only 'ignored' means a policy actually rejected something.
   if (action === "triaging") {                     // decided in seconds: the pill breathes until then
     return <Chip size="small" label="triaging…" sx={{ bgcolor: "var(--tq-inset, #e6e0d5)", color: "var(--tq-secondary, #6f6960)", height: 19, fontSize: 10.5, fontWeight: 600,
-      "@keyframes tqBreathe": { "50%": { opacity: 0.45 } }, animation: "tqBreathe 1.4s ease-in-out infinite" }} />;
+      ...breathe }} />;
   }
   const key = ["report", "feed", "filed"].includes(action) ? action
     : reviewStatus === "auto" ? "auto"
@@ -294,7 +294,7 @@ export const RunTrace = ({ traceJson, running }) => {
         ))}
         {running && tail && (
           <Typography variant="caption" sx={{ ...mono, color: CATPPUCCIN.cyan, fontSize: 10.5,
-            "@keyframes tqBlink": { "50%": { opacity: 0.25 } }, animation: "tqBlink 1.1s step-end infinite" }}>
+            ...breathe }}>
             ▮ agent working…
           </Typography>
         )}
@@ -1258,7 +1258,7 @@ export const WorkPane = ({ run, onOpen }) => {
     <Box onClick={onOpen} sx={{ mt: 0.6, bgcolor: CATPPUCCIN.bg, border: `1px solid ${CATPPUCCIN.surface}`, borderRadius: 1.25, px: 0.85, py: 0.55,
       ...mono, fontSize: 9.5, lineHeight: 1.6, color: CATPPUCCIN.dim, cursor: onOpen ? "pointer" : "default" }}>
       <Box sx={{ display: "flex", alignItems: "center", gap: 0.6, whiteSpace: "nowrap", overflow: "hidden", color: h.tone, fontWeight: 600 }}>
-        <Box component="span" sx={h.blink && !waiting ? { "@keyframes tqBlink": { "50%": { opacity: 0.25 } }, animation: "tqBlink 1.1s step-end infinite" } : {}}>{h.mark}</Box>
+        <Box component="span" sx={h.blink && !waiting ? breathe : {}}>{h.mark}</Box>
         <span>{h.text}</span>
         {h.tool && <Box component="span" noWrap sx={{ color: h.muted ? CATPPUCCIN.faint : CATPPUCCIN.blue, fontWeight: 500, overflow: "hidden", textOverflow: "ellipsis", minWidth: 0 }}>{h.tool}</Box>}
         <Box sx={{ flex: 1 }} />
@@ -1291,7 +1291,7 @@ export const WorkPane = ({ run, onOpen }) => {
             <Tooltip key={f.path} title={f.path} arrow>
               <Box component="span" sx={{ display: "inline-flex", alignItems: "center", gap: 0.5, px: 0.6, borderRadius: 0.75, lineHeight: 1.5,
                 bgcolor: isHot(f.last) ? "#2a2f4a" : CATPPUCCIN.surface, color: f.late ? CATPPUCCIN.peach : isHot(f.last) ? CATPPUCCIN.blue : CATPPUCCIN.dim }}>
-                {isHot(f.last) && <Box component="span" sx={{ width: 5, height: 5, borderRadius: "50%", bgcolor: CATPPUCCIN.blue, "@keyframes tqPulse": { "50%": { opacity: 0.25 } }, animation: "tqPulse 1.4s ease-in-out infinite" }} />}
+                {isHot(f.last) && <Box component="span" sx={{ width: 5, height: 5, borderRadius: "50%", bgcolor: CATPPUCCIN.blue, ...breathe }} />}
                 {fileName(f.path)}{f.n > 0 && <Box component="span" sx={{ color: CATPPUCCIN.faint }}>×{f.n}</Box>}
               </Box>
             </Tooltip>
@@ -1311,7 +1311,7 @@ export const WorkLine = ({ work, who = "agent", waiting = false, asking = false,
   return (
     <Box sx={{ display: "inline-flex", alignItems: "center", gap: 0.6, minWidth: 0, maxWidth: "100%", ...mono, fontSize: 10.5 }}>
       <Box component="span" sx={{ width: 6, height: 6, borderRadius: "50%", flexShrink: 0, bgcolor: waiting ? ROLES.you.solid : ROLES.working.solid,
-        ...(waiting ? {} : { "@keyframes tqPulse2": { "50%": { opacity: 0.25 } }, animation: "tqPulse2 1.4s ease-in-out infinite" }) }} />
+        ...(waiting ? {} : breathe) }} />
       <Box component="span" sx={{ fontWeight: 600, color: waiting ? ROLES.you.ink : INK, whiteSpace: "nowrap" }}>{waiting ? h.text : who}</Box>
       {h.tool && <Box component="span" noWrap sx={{ px: 0.6, borderRadius: 0.75, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", minWidth: 0,
         bgcolor: h.muted ? ROLES.muted.tint : ROLES.working.tint, color: h.muted ? ROLES.muted.ink : ROLES.working.ink }}>{h.tool}</Box>}

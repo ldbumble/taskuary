@@ -8,8 +8,8 @@ const css = src("assistantView.css"), view = src("AssistantView.jsx");
 const px = (rule, prop) => Number(css.match(new RegExp(`\\n${rule.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")} \\{[^}]*?\\b${prop}: ([\\d.]+)px`))?.[1]);
 
 // the first load draws a row, then a batch a frame; the band's height glided .55 s to where its rows already stood, and Tasks was drawn over Reports
-test("while the rail first fills nothing glides, so no band's rows are drawn over the next", () => {
-  assert.match(css, /\.tq-pile\.filling :is\(\.tq-pile-stack, \.tq-pile-row\) \{ transition: none; \}/);
+test("while the rail first fills rows and batch highlights stay still, so no band's rows are drawn over the next", () => {
+  assert.match(css, /\.tq-pile\.filling :is\(\.tq-pile-stack, \.tq-pile-row, \.tq-pile-batch\) \{ transition: none; \}/);
   assert.match(view, /className=\{`tq-pile\$\{filled \? "" : " filling"\}`\}/);
   assert.match(view, /drew = !!pile && revealed === Infinity;/, "it is filled once every row is drawn");
   assert.match(view, /if \(!drew \|\| filled\) return undefined;\s+const frame = requestAnimationFrame\(\(\) => setFilled\(true\)\)/, "a frame after them, so the last batch does not glide either");
@@ -30,6 +30,8 @@ test("a mark's badge stands on its row's own ground in either theme", () => {
   }
 });
 
-test("less motion asked for: no row of the rail glides", () => {
-  assert.match(css, /@media \(prefers-reduced-motion: reduce\) \{ \.tq-pile-stack, \.tq-pile-row \{ transition: none; \} \.tq-pile-row\.entering \{ animation: none; \} \}/);
+test("reduced motion stops transitions for rows and batch highlights", () => {
+  assert.ok(css.indexOf("@media (prefers-reduced-motion: reduce)") > css.indexOf(".tq-pile-batch {"),
+    "the reduced-motion rules win over the batch highlight transition");
+  assert.match(css, /@media \(prefers-reduced-motion: reduce\) \{ \.tq-pile-stack, \.tq-pile-row, \.tq-pile-batch \{ transition: none; \} \.tq-pile-row\.entering \{ animation: none; \} \}/);
 });

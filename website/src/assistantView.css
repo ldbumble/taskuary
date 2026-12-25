@@ -78,8 +78,7 @@
 @keyframes tq-row-in { from { opacity: 0; } }
 .tq-pile-row.entering { animation: tq-row-in .2s ease .42s backwards; }
 /* ...and nothing glides while the rail first fills (AssistantView `filled`), nor for an owner who asked their system for less motion */
-.tq-pile.filling :is(.tq-pile-stack, .tq-pile-row) { transition: none; }
-@media (prefers-reduced-motion: reduce) { .tq-pile-stack, .tq-pile-row { transition: none; } .tq-pile-row.entering { animation: none; } }
+.tq-pile.filling :is(.tq-pile-stack, .tq-pile-row, .tq-pile-batch) { transition: none; }
 /* HOW LONG IT HAS WAITED, not what o'clock it arrived: the rail is ranked, not dated. No mono -
    at 10px its figures were the hardest thing on the rail to read (the owner, 2026-09-16). */
 .tq-pile-row .when { font: 400 11.5px 'IBM Plex Sans', system-ui, sans-serif; color: var(--tq-secondary, #6e685f); text-align: right; padding: 8px 6px 0 0; white-space: nowrap; font-variant-numeric: tabular-nums; }
@@ -127,6 +126,7 @@
    the table in blue and the row after it in green (the owner, 2026-10-01: "the current 4 should be surrounded by green") */
 .tq-pile-batch { position: absolute; left: 66px; right: 0; z-index: 0; border-radius: 10px; background: var(--tint, #e5ece2);
   transition: top .55s cubic-bezier(.2,.8,.2,1), height .55s cubic-bezier(.2,.8,.2,1); }
+@media (prefers-reduced-motion: reduce) { .tq-pile-stack, .tq-pile-row, .tq-pile-batch { transition: none; } .tq-pile-row.entering { animation: none; } }
 .tq-pile-stack .tq-pile-batch b { color: var(--band, #5f7a5f); background: var(--tint, #e5ece2); }               /* the single item's pill says it in the same green */
 .tq-pile-batch b { position: absolute; top: -8px; right: 10px; background: var(--tq-panel, #fffdfb); padding: 0 6px; border-radius: 99px;
   font: 600 10px 'IBM Plex Sans', system-ui, sans-serif; letter-spacing: .06em; text-transform: uppercase; color: var(--tq-link, #41525f); white-space: nowrap; }

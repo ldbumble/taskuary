@@ -197,9 +197,10 @@ def _tasks(store, q: str, words, f: dict, within=None, n: int = None) -> tuple:
     ids, asked = within, _ids(words) | named(q)
     if words: ids = store.search_ids([q], True)[0]; ids = ids if within is None else ids & within
     if not f: ids |= asked
-    if not ids: return [], 0
-    ts = store._rows("SELECT TaskId, Title, Status, UpdatedAt, CreatedAt, ClosedAt FROM task WHERE IFNULL(SourceRef,'') <> 'assistant:dock' "
-                     f"AND TaskId IN ({','.join(str(int(i)) for i in ids)})")
+    # None means the filters did not restrict task IDs. An empty set means they matched none.
+    if ids is not None and not ids: return [], 0
+    by_id = f" AND TaskId IN ({','.join(str(int(i)) for i in ids)})" if ids is not None else ''
+    ts = store._rows("SELECT TaskId, Title, Status, UpdatedAt, CreatedAt, ClosedAt FROM task WHERE IFNULL(SourceRef,'') <> 'assistant:dock'" + by_id)
     # the id typed first, then open before closed, a title naming every word before one matched only through its mail, newest first
     shut_only = f.get('state') == ['closed']
     ts.sort(key=lambda t: str((shut_only and t.get('ClosedAt')) or t.get('UpdatedAt') or t.get('CreatedAt') or ''), reverse=True)

@@ -46,6 +46,12 @@ def test_what_kind_with_words_or_without(s):
     assert {h['type'] for h in search.everything(s, 'is:connection mail')['hits']} == {'connector'}
 
 
+def test_task_kind_without_search_text(s):
+    got = search.box(s, 'is:task')
+    assert {h['tid'] for h in got['hits']} == set(s.ids.values())
+    assert got['totals']['task'] == len(s.ids)
+
+
 def test_who_from_and_on_which_channel(s):
     assert titles(s, 'from:"Erin Blake" is:email') == ['Budget from Erin', 'Old budget']
     assert titles(s, 'from:ray') == ['Budget from Ray', 'Closed budget'], 'and the task that holds it'

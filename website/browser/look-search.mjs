@@ -24,11 +24,19 @@ try {
       while (performance.now() - t0 < 5000) { if (document.querySelector("[data-tq-search-settled=true]")) break; await new Promise((r) => requestAnimationFrame(r)); } return performance.now() - t0; }, t.slice(-1)); log.push(`settled ${t} ${Math.round(ms)} ms`); }
   await page.keyboard.press("Escape"); await sleep(400);
   await page.evaluate(() => fetch("/api/hub", { method: "POST", headers: { "Content-Type": "application/json", "X-Taskuary-Token": localStorage.getItem("taskuary_token") || "" }, body: "{}" }).catch(() => {}));
-  for (const [k, words] of [["settings", ["", "mail", "notif"]], ["connections", ["", "sql", "weaveworth"]], ["hub", ["", "import"]], ["report=reports", ["", "weekly"]], ["report=skills", ["", "month", "is:skill "]]]) {
-    await page.evaluate((x) => { location.hash = x; }, k); await sleep(2200); const n = k.replace("report=", ""); await shot(`page-${n}`);
-    await step(`on-${n}`, async () => { await page.evaluate(() => document.activeElement?.blur()); await page.keyboard.press("/"); await page.waitForSelector(box, { timeout: 4000 }); await sleep(700); });
-    for (const t of words.filter(Boolean)) await step(`on-${n}-${t.replace(/\W/g, "")}`, () => type(t));
-    await page.keyboard.press("Escape"); await sleep(500); }
+  log.push("dev " + await page.evaluate(() => fetch("/api/settings", { method: "PATCH", headers: { "Content-Type": "application/json", "X-Taskuary-Token": localStorage.getItem("taskuary_token") || "" }, body: JSON.stringify({ name: "developer_mode", value: "1" }) }).then((r) => String(r.status))));
+  const own = "[data-tq-browse-search]", tops = [];
+  for (const [k, words] of [["settings", ["mail", "is:", "is:changed ", "zzqxv"]], ["connections", ["goo", "conn", "is:connected ", "weaveworth"]], ["hub", ["import", "is:gotcha "]], ["report=reports", ["weekly", "is:dashboard "]], ["report=skills", ["quarter", "zzqxv"]], ["settings=audit", ["is:"]]]) {
+    await page.evaluate((x) => { location.hash = x; }, k); await sleep(2200); const n = k.replace(/^(report|settings)=/, ""); await shot(`page-${n}`);
+    tops.push(`${n} ${await page.evaluate((q) => [...document.querySelectorAll(q)].map((e) => { const r = e.parentElement.parentElement.getBoundingClientRect(); return `${Math.round(r.left)},${Math.round(r.top)} ${Math.round(r.width)}x${Math.round(r.height)}`; }).join(" | "), own)}`);
+    await step(`own-${n}-focus`, async () => { await page.focus(own); await sleep(500); });
+    for (const t of words) await step(`own-${n}-${t.replace(/\W/g, "")}`, () => type(t, own));
+    if (["settings", "skills"].includes(n)) await step(`own-${n}-onward`, async () => { await page.focus(own); await type("invoice", own); await page.evaluate(() => document.querySelector("[data-tq-search-on]")?.click()); await sleep(1200); await page.keyboard.press("Escape"); });
+    await clear(own).catch(() => {}); await page.evaluate(() => document.activeElement?.blur()); await sleep(300);
+    if (n !== "audit") for (const t of [n === "connections" ? "sql" : n === "hub" ? "import" : "mail"]) { await step(`on-${n}-${t}`, async () => { await page.keyboard.press("/"); await page.waitForSelector(box, { timeout: 4000 }); await type(t); }); await page.keyboard.press("Escape"); await sleep(500); } }
+  log.push(...tops);
+  // ...plain words and Enter: the first thing found, not the filter
+  for (const t of ["mail", "tod"]) await step(`fast-${t}`, async () => { await page.evaluate(() => { location.hash = "settings"; }); await sleep(1500); await page.keyboard.press("/"); await page.waitForSelector(box, { timeout: 4000 }); await page.keyboard.type(t, { delay: 20 }); await page.keyboard.press("Enter"); await sleep(2500); log.push(`fast ${t} -> ${await page.evaluate(() => location.hash)}`); });
   // ...and Enter lands on the thing itself
   for (const [n, t, want] of [["setting", "is:setting signature", "settings="], ["skill", "is:skill", "skill="], ["hubpost", "is:hub pyodbc", "hub"], ["connection", "is:connection github", "connector="], ["report", "is:report ageing", ""], ["pagename", "is:page phone", "settings=phone"]])
     await step(`enter-${n}`, async () => { await page.evaluate(() => document.activeElement?.blur()); await page.keyboard.press("/"); await page.waitForSelector(box, { timeout: 4000 }); await type(t); await page.keyboard.press("ArrowDown"); await page.keyboard.press("ArrowUp"); await page.keyboard.press("Enter"); await sleep(2200);

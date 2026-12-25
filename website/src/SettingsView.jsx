@@ -4,6 +4,10 @@
 // Search reaches EVERYTHING (knobs, rules, help text, the section names themselves)
 // and lands you on the same anchor, under the same path the rail shows.
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { BrowseSearch } from "./BrowseSearch.jsx";
+import { logWords, settingsWords } from "./pageWords.js";
+import { nameRank, terms } from "./searchHits.js";
+import { passes, readWords } from "./searchWords.js";
 import { sectionOr } from "./browseSection.js";
 import { refreshCapabilities, useCapabilities } from "./capabilities.js";
 import { nothingMatches } from "./searchHits.js";
@@ -1202,6 +1206,11 @@ export default function SettingsView({ onNavigate, browse = null, browseState = 
     setDocSel({ group: "documents", doc, ...(view ? { view } : {}) });
   }, [linked]);
 
+  // how each knob stands, for the box's `is:` words - read when the box is opened, not with the page
+  const [saved, setSaved] = useState([]);
+  const readSaved = useCallback(() => api.get("/api/settings").then(({ data }) => setSaved(data?.data || [])).catch(() => {}), []);
+  const filterWords = useMemo(() => settingsWords(GROUPS.filter((g) => Object.values(schema.knobs || {}).some((k) => k.group === g) && (g !== "Coding agent" || canCode))), [canCode]);
+
   if (browse) {
     // a page or a group this install does not have (an old link) opens the list, and says why - never a crash or a blank card
     // ABOUT YOU is its own page now (the owner, 2026-11-06): You, Docs, Memory - Settings keeps the rest, the Activity
@@ -1214,7 +1223,19 @@ export default function SettingsView({ onNavigate, browse = null, browseState = 
     const page = SHELF[section] ? "docs" : section === "you" ? "about" : section;
     const gone = section === "config" && browseState.open && !GROUPS.includes(browseState.open);
     const knobsIn = (g) => Object.values(schema.knobs || {}).filter((k) => k.group === g).length;
+    // SEARCH, as the tab had it: a setting you half remember is found by its words, and opens the group it lives in
+    // ...and THE PLACES lead: a section by its name, a page by its title, a panel by what it holds (settingsSearch.js) - "agent
+    // permissions" found nothing here, nor did "password" the saved sign-ins under it (the owner, 2026-11-10)
     const cfgShown = GROUPS.filter((g) => g !== PHONE_GROUP && knobsIn(g) && (g !== "Coding agent" || canCode));
+    // ...and by its filter words (pageWords.js): how a knob stands, and its section. A place has no such state: with a filter on, knobs alone
+    const said = about ? { on: [], plain: "" } : readWords(q, filterWords), needle = said.plain.toLowerCase(), asking = !!needle || said.on.length > 0;
+    const stands = (k, m) => { const s = saved.find((x) => x.Name === k); return { m, value: s?.Value ?? s?.Default, changed: !!s && !!defaultNote(s, m) }; };
+    const hits = asking ? Object.entries(schema.knobs || {}).filter(([k, m]) => (m.group !== "Coding agent" || canCode) && (!needle || matches(needle, k, m.label || "", m.desc || "")) && passes(said.on, stands(k, m)))
+      .sort(([, a], [, b]) => nameRank({ title: a.label }, terms(needle)) - nameRank({ title: b.label }, terms(needle))) : [];
+    const places = needle && !said.on.length ? placeHits(needle, { schema, sections: { config: cfgShown, [PHONE_PAGE]: [PHONE_GROUP], audit: AUDIT_SECTIONS },
+      pages: Object.fromEntries(mine.filter((k) => PAGES[k]).map((k) => [k, PAGES[k]])) })
+      .map((h) => (h.page === "config" ? { key: h.section, title: h.label, sub: h.crumb, section: "config", knob: h.knob || "" }
+        : { key: h.page, title: h.label, sub: h.crumb, section: h.page })) : [];
     // DOCS IS A SHELF OF FILES, not one page (the owner, 2026-09-29: "I don't see the rest of the docs ... we need sub
     // settings to see all the files soul.md/counsel"): the same tree the tab's rail drew - the operator documents, the people
     // pages, How it works - each a card that opens that document
@@ -1228,8 +1249,12 @@ export default function SettingsView({ onNavigate, browse = null, browseState = 
       if (e.head && e.key !== "g:how") return [];
       return [{ key: e.key, shelf, title: e.label, sub: String(what[e.key] || "").split(/(?<=\.)\s/)[0], sel: e.sel }];
     }).filter((c) => (SHELF[section] || []).includes(c.shelf));
-    // ...a group the schema puts nothing in is not a card: "Other" said "its own panel" over an empty page once strays stopped drawing
-    const cards = section === "config" ? cfgShown.map((g) => ({ key: g, title: g, sub: `${knobsIn(g)} settings` }))
+    // ...a hit keeps the knob it found: it opened its group at the top, the setting itself somewhere below (the 2026-10-19 UI walk)
+    // ...a phone knob opens Phone & chats, where its group is drawn now
+    const cards = asking ? [...places, ...hits.map(([k, m]) => (m.group === PHONE_GROUP ? { key: PHONE_PAGE, title: m.label || k, sub: `${PAGES[PHONE_PAGE].title} · ${m.desc || ""}`, section: PHONE_PAGE, knob: k }
+      : { key: m.group, title: m.label || k, sub: `${m.group} · ${m.desc || ""}`, section: "config", knob: k }))]
+      // ...a group the schema puts nothing in is not a card: "Other" said "its own panel" over an empty page once strays stopped drawing
+      : section === "config" ? cfgShown.map((g) => ({ key: g, title: g, sub: `${knobsIn(g)} settings` }))
       : SHELF[section] ? docCards.filter((c) => c.key !== "d:learned")
       : section === "memory" ? [{ key: "memory", node: <MemoryLines /> }]
       : section ? [{ key: section, title: PAGES[page].title, sub: PAGES[page].desc }] : [];
@@ -1241,18 +1266,21 @@ export default function SettingsView({ onNavigate, browse = null, browseState = 
       title: where, wide: about && section === "memory", onePage: onePage(section, SHELF), lands: !!(open && browseState.knob),
       summary: about ? "how you sound, how you do your job, and what Taskuary has learned" : "how Taskuary works for you",
       sections: mine.map((k) => ({ key: k, label: label(k) })),
-      section,
+      section: asking ? "" : section,
       // a section that is one page opens from its chip, with no card to press first (settingsMap.onePage)
-      onSection: (key) => onBrowseState?.({ section: key, open: onePage(key, SHELF) ? key : null }),
-      cards: cards.map((c) => ({ ...c,
+      onSection: (key) => { setQ(""); onBrowseState?.({ section: key, open: onePage(key, SHELF) ? key : null }); },
+      cards: cards.map((c, i) => ({ ...c, key: asking ? `${c.key}-${i}` : c.key,
         onOpen: c.node ? undefined : () => {
+          setQ("");
           // a document is picked the way the rail picked it; an action entry is a one-shot, so it carries a nonce
           if (c.sel) { const e = c; setDocSel(e.sel.action ? { ...e.sel, n: Date.now() } : e.sel); }
-          onBrowseState?.({ ...browseState, section, open: c.key, knob: "" });
+          onBrowseState?.({ ...browseState, section: c.section || section, open: c.key, knob: c.knob || "", at: c.knob ? Date.now() : browseState.at });
         } })),
+      query: asking ? q : "", plain: said.plain,
+      search: about ? null : <BrowseSearch name="Search settings" value={q} onChange={setQ} words={filterWords} onOpen={readSaved} />,
       // what the assistant changed here - the tab drew it over Configuration
       tools: <>{hidden && <Typography data-tq-settings-hidden="" variant="body2" sx={{ mt: 1.5, color: DIM }}>{hidden}</Typography>}
-        {section === "config" && !open ? <Box sx={{ mt: 1.5 }}><AssistantChanges /></Box>
+        {section === "config" && !open && !asking ? <Box sx={{ mt: 1.5 }}><AssistantChanges /></Box>
         // the shelf's people pages come from DocsView's own reads - mounted unseen, as the tab's rail had it
         : SHELF[section] && !open ? <Box sx={{ display: "none" }}><DocsView onCatalog={onCatalog} catalogOnly /></Box> : null}</>,
       detail: open && section !== "memory" ? <SettingsPages only={{ page, group: section === "config" ? open : null, knob: browseState.knob || "", at: browseState.at }} q="" setQ={() => {}} onNavigate={onNavigate}
@@ -1417,21 +1445,21 @@ const WorkingNumbers = () => {
   );
 };
 
+const auditWho = (r) => ACTOR_LABEL[r.Actor] || r.Actor || r.ActorType || "?";
 const AuditHistory = () => {
   const [rows, setRows] = useState(null);
   const [q, setQ] = useState("");
   useEffect(() => { api.get("/api/audit/recent", { params: { limit: 300 } }).then(({ data }) => setRows(data.data || [])).catch(() => setRows([])); }, []);
+  const words = useMemo(() => logWords(rows || [], auditWho), [rows]);
   if (rows === null) return <CircularProgress size={16} sx={{ display: "block", mt: 3 }} />;
-  const hit = (r) => !q || `${r.Actor} ${r.Action} ${r.EntityType} ${r.EntityId} ${r.Detail || ""}`.toLowerCase().includes(q.toLowerCase());
-  const shown = rows.filter(hit);
-  const who = (r) => ACTOR_LABEL[r.Actor] || r.Actor || r.ActorType || "?";
+  const said = readWords(q, words), who = auditWho;
+  const shown = rows.filter((r) => passes(said.on, r) && (!said.plain || matches(said.plain, r.Actor, r.Action, r.EntityType, r.EntityId, r.Detail || "")));
   return (
     <Box sx={{ mt: 3 }}>
-      <Box sx={{ display: "flex", alignItems: "baseline", gap: 1.5, mb: 1 }}>
+      <Box sx={{ display: "flex", alignItems: "center", gap: 1.5, mb: 1 }}>
         <Typography sx={{ ...label }}>Last {rows.length} actions</Typography>
         <Box sx={{ flex: 1 }} />
-        <TextField size="small" placeholder="filter — a task id, an action, a word" value={q} onChange={(e) => setQ(e.target.value)}
-          sx={{ width: 280, bgcolor: "var(--tq-panel, #fff)" }} inputProps={{ style: { fontSize: 12, padding: "5px 9px" } }} />
+        <BrowseSearch small name="Search the log" value={q} onChange={setQ} words={words} sx={{ mt: 0, width: 300 }} />
       </Box>
       {!shown.length && <Empty>Nothing matches.</Empty>}
       {shown.map((r) => (

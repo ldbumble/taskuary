@@ -193,13 +193,15 @@ export default function SearchEverything({ open, onClose, onOpenTask, onOpenMess
   const hits = res?.hits || [];
   // ...one kind asked for by name is shown whole; everything at once, a few of each
   const whole = parts(q).some((p) => p.key === "is" && !["open", "closed"].includes(p.value));
-  const shown = useMemo(() => arrange(hits, whole ? 0 : 6, here), [hits, whole, here]);
-  const book = late?.length ? late : [], rows = [...offered, ...shown.flat, ...book];
   const words = useMemo(() => terms(res?.q), [res]);
+  const shown = useMemo(() => arrange(hits, whole ? 0 : 6, words, here), [hits, whole, words, here]);
+  const book = late?.length ? late : [], rows = [...offered, ...shown.flat, ...book];
   // ...no card for the system he looked for, over Connections or asked for as one: what works today, and a card asked for (NoCard.jsx)
   const noCard = settled && words.length > 0 && !hits.some((h) => h.type === "connector") && (here.includes("Connections") || parts(q).some((p) => p.key === "is" && /^connect/.test(p.value)));
-  // WHAT ENTER MEANS: the first thing found - but a word alone that names a filter is that filter (useWords), and nothing typed is nothing
-  const first = isStart(q) ? -1 : box.alone ? 0 : offered.length, now = at ?? first;
+  // WHAT ENTER MEANS: the first thing found, always, for plain words - someone typing "mail" and Enter wants what it found, and a filter that stepped in
+  // ahead of it (2026-12-25) was a surprise. The filter is Tab, a click or one arrow up; Enter takes it where a key is being finished (is:op) or
+  // where nothing was found
+  const first = isStart(q) ? -1 : box.keyed || (settled && !shown.flat.length && offered.length) ? 0 : offered.length, now = at ?? first;
   // the highlighted hit's task is read while it is highlighted, so Enter opens it whole - not an empty frame first (taskDetail.js, G8)
   const aheadTid = settled && now >= offered.length ? rows[now]?.tid || 0 : 0;
   useEffect(() => { if (aheadTid) prefetchTask(api, aheadTid, true); }, [aheadTid]);
@@ -227,7 +229,7 @@ export default function SearchEverything({ open, onClose, onOpenTask, onOpenMess
   // the held Enter, spent when its words' answer lands - on nothing, when they found nothing (the empty line says so)
   useEffect(() => {
     if (!held.current || !settled || held.current !== res.q) return;
-    held.current = ""; pick(shown.flat[0]);
+    held.current = ""; if (shown.flat.length) pick(shown.flat[0]); else if (offered.length) box.pick(offered[0]);
   });
   const key = (e) => {
     if (e.nativeEvent?.isComposing) return;
@@ -274,7 +276,7 @@ export default function SearchEverything({ open, onClose, onOpenTask, onOpenMess
       </Box>
       {/* ONE HEIGHT, whatever is in it: the box grew and shrank under the words at every key. Rows that still answer the words before are drawn
           faint only when their answer is slow in coming - they are not what Enter opens */}
-      <Box id="tq-search-list" role="listbox" aria-label="Suggestions and results" data-tq-search-settled={settled ? "true" : "false"} sx={{ height: { xs: "min(60dvh, 460px)", sm: "min(54vh, 404px)" }, overflowY: "auto", py: 0.75 }}>
+      <Box id="tq-search-list" role="listbox" aria-label="Suggestions and results" data-tq-search-settled={settled ? "true" : "false"} sx={{ height: { xs: "min(66dvh, 432px)", sm: "min(54vh, 404px)" }, overflowY: "auto", py: 0.75 }}>
         <WordRows rows={offered} at={now} id="tq-search" onPick={box.pick} onHover={setAt} />
         <Box sx={{ opacity: res && !settled ? 0.5 : 1, transition: res && !settled ? "opacity .15s .35s" : "none" }}>
           {settled && !rows.length && !noCard && <Box data-tq-search-none="" sx={{ px: 3, pt: 8, textAlign: "center", fontSize: 13, color: DIM }}>

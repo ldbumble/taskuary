@@ -348,6 +348,11 @@ def _words_in(text: str, words) -> bool:
     return all(re.search(r'(?<![^\W_])' + re.escape(_fold(w)), t) for w in words)
 
 
+def _named(title, words) -> int:
+    """How well a NAME answers the words: 0 it is or starts with them, 1 it has them all, 2 only its text does (searchHits.nameRank, the same)."""
+    return 2 if not _words_in(title, words) else int(not _fold(title).startswith(_fold(' '.join(words))))
+
+
 def _panel_text(p: dict) -> str: return f"{p['title']} {p['group']} {p['words']}"
 
 
@@ -369,7 +374,7 @@ def _settings(words) -> list:
     for k, m in settings_schema.knobs().items():
         if k in _UNSHOWN or not _words_in(f"{m['label']} {m['group']} {m.get('desc') or ''} {m.get('help') or ''}", words): continue
         out.append({'type': 'setting', 'id': f'set:{k}', 'title': m['label'], 'where': f"Settings · {m['group']}",
-                    'snippet': snippet(m.get('desc') or m.get('help'), words, 120), 'rank': not _words_in(m['label'], words),
+                    'snippet': snippet(m.get('desc') or m.get('help'), words, 120), 'rank': _named(m['label'], words),
                     'href': settings_schema.href(k)})
     # ...and what a section draws as a PANEL, by the words the schema keeps for it: "password" found no saved sign-ins (2026-11-10)
     found = {h['id'] for h in out}
@@ -378,7 +383,7 @@ def _settings(words) -> list:
     for k, p, behind in _panels_beyond(knobs, words, _words_in):
         if not _words_in(_panel_text(p), words): continue
         out.append({'type': 'setting', 'id': f'set:{k}', 'title': p['title'], 'where': f"Settings · {p['group']}", 'snippet': '',
-                    'rank': 2 if behind else not _words_in(p['title'], words), 'href': settings_schema.href(k, p['group'])})
+                    'rank': 2 if behind else _named(p['title'], words), 'href': settings_schema.href(k, p['group'])})
     return sorted(out, key=lambda h: h.pop('rank'))
 
 
@@ -391,7 +396,7 @@ def _connectors(store, words) -> list:
         out.append({'type': 'connector', 'id': f"con:{c['type']}", 'title': title, 'where': ' · '.join(x for x in ('Connections', c.get('group')) if x),
                     'sub': 'connected' if c['type'] in on else 'planned' if c.get('planned') else 'not connected',
                     'snippet': snippet(c.get('desc'), words, 120), 'href': f"#connector={quote(c['type'], safe='')}",
-                    'rank': (not _words_in(f"{title} {c['type']}", words), c['type'] not in on, bool(c.get('planned')))})
+                    'rank': (min(_named(title, words), _named(c['type'], words)), c['type'] not in on, bool(c.get('planned')))})
     return sorted(out, key=lambda h: h.pop('rank'))
 
 

@@ -28,13 +28,13 @@ export const landing = (id, text = "") => { const how = lines.get(String(id)); r
 // he typed it in, whole and solid from its first frame - half seen through over the box, its words stood on the mic and on "Message the agent…". And
 // never a long way: in a chat with little in it that place is far over the box, and a line that crossed the page was turned down ("I don't want it
 // to move on the canvas", 2026-12-24) - there it comes up the last stretch, seen as it does
-const RISE = 40, REACH = 160, EDGE = 6;                  // px: ...the last stretch; the most it comes from behind the box; what of a lift shows over it
+const RISE = 40, REACH = 160, EDGE = 6, FAR_UP = 120;                  // px: ...the last stretch; the most it comes from behind the box; what of a lift shows over it
 // -> how far under its place it starts, and whether it is hidden there. `place`: where its row is drawn as the chat begins to make room for it;
 // `top`: the top of the box as he sent it, `heard`: it waited over the box, and starts where it waited. `over`: how much deeper than that the chat's
 // own glide would start it - sent from far up the chat it was a third of a second on its way before it was seen
 export const riseOf = (place, top, heard = false) => { const tall = place.bottom - place.top;
   const by = Math.round(heard ? top - tall - 10 - place.top : top + tall * .1 + EDGE - place.top);
-  return by > REACH ? { by: RISE, far: true, over: 0 } : { by: Math.max(0, by), far: false, over: Math.max(0, -by) }; };
+  return by > REACH ? { by: RISE, far: true, over: 0 } : { by: Math.max(0, by), far: false, over: -by > FAR_UP ? -by : 0 }; };
 // ...IT FLIES AS A COPY OVER THE CHAT AND UNDER THE BOX, its own place kept for it, empty: moved inside the scroller it made the chat longer for as
 // long as it was under its end. The copy sits on that place and goes with the chat's own glide (chatGlide `riders`). `done` once it has landed.
 // Returns what takes it out of the air

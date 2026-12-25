@@ -1570,7 +1570,13 @@ def tasks(status: str = None, active: bool = False, q: str = None):
 @app.get('/api/search')
 def search_everything(q: str = ''):
     """Tasks, mail, chats, pull requests, Advisor posts and sources for the words typed - each with its pill (search.py)."""
-    return search.everything(store, q)
+    return search.box(store, q)
+
+
+@app.get('/api/search/words')
+def search_words():
+    """The channels and people the box's filter words can name (search.suggestable)."""
+    return search.suggestable(store)
 
 
 def _rail_tids() -> set:

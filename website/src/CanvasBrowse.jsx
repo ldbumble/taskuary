@@ -12,6 +12,7 @@ import BarChartIcon from "@mui/icons-material/BarChart";
 import PowerOutlinedIcon from "@mui/icons-material/PowerOutlined";
 import TravelExploreIcon from "@mui/icons-material/TravelExplore";
 import TuneIcon from "@mui/icons-material/Tune";
+import { openAppLink } from "./appLinks.js";
 import { SIDE_NAV } from "./sideNav.js";
 import { Box, CircularProgress, Typography, Tabs, Tab, IconButton } from "@mui/material";
 import { BORDER, DIM, FAINT, INK, PANEL, ROLES } from "./theme.jsx";
@@ -32,7 +33,7 @@ const chipSx = (on) => ({ height: 30, px: 1.6, borderRadius: 99, border: `1px so
 // detail: the view's own element for the one open card, or null. `openLabel` names the open card for the assistant. `lands`: the detail brings
 // a place inside it into view itself (a search hit's setting, appLinks.focusPlace) - the frame moves nothing, so the press is one move
 export function BrowseFrame({ title, area = "", summary, sections = [], section, onSection, note, cards = [], detail = null,
-  openLabel = "", openKey = null, search = null, tools = null, onOpenCard, live = true, empty = null, query = "", searched = "", onReopen = null, wide = false, noneAction = null,
+  openLabel = "", openKey = null, search = null, tools = null, onOpenCard, live = true, empty = null, query = "", plain = "", searched = "", onReopen = null, wide = false, noneAction = null,
   onePage = false, lands = false }) {
   // ONE WAY TO SAY A PAGE'S BOX FOUND NOTHING (verify, 2026-10-20): a page that forgot to pass its own line said "Nothing here." under
   // the words typed - Settings did. `query` is the box's words; while there are any, the frame says it, the way the search does
@@ -120,6 +121,9 @@ export function BrowseFrame({ title, area = "", summary, sections = [], section,
             {!cards.length && <Typography data-tq-browse-empty="" sx={{ fontSize: 12.5, color: FAINT, p: 1, gridColumn: "1 / -1" }}>{none}</Typography>}
             {/* ...and what the page offers when the words typed found nothing (Connections: Request <name>) */}
             {!cards.length && String(query || "").trim() && noneAction && <Box sx={{ px: 1, pb: 1, gridColumn: "1 / -1" }}>{noneAction}</Box>}
+            {/* ...and the way on from a page that has nothing: the same words, asked of the whole app */}
+            {!cards.length && !!plain && <Box component="button" type="button" data-tq-search-on="" onClick={() => openAppLink(`#search=${encodeURIComponent(plain)}`)}
+              sx={{ gridColumn: "1 / -1", justifySelf: "start", mx: 1, p: 0, border: 0, bgcolor: "transparent", font: "inherit", fontSize: 12.5, color: "var(--tq-link, #55697a)", cursor: "pointer", "&:hover": { textDecoration: "underline" } }}>Search everything for “{plain}”</Box>}
           </Box>
         </>
       )}

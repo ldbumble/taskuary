@@ -39,5 +39,4 @@ jobs:
             app:*) node browser/look-app.mjs "$RUNNER_TEMP/look" "${WHAT#app:}" ;;
           esac
       - if: always()
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        with: { name: "look-${{ strategy.job-index }}", path: "${{ runner.temp }}/look", retention-days: 5 }
+        run: pip install -q pillow && python website/browser/look-print.py "$RUNNER_TEMP/look"

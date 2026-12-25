@@ -140,7 +140,7 @@
 .tq-pile-row .logo { display: flex; flex-shrink: 0; }
 /* AN AGENT AT WORK is a thin ring spinning round the row's icon, a hand or a flag badge on it where the move is yours - the row's
    border is the table's alone, so the state is the icon's (statusMark.css, drawn by StatusMark.jsx's StatusLogo) */
-.tq-pile-row .logo .goal { width: 15px; font-size: 13px; line-height: 15px; text-align: center; }
+.tq-pile-row .logo .goal { display: inline-flex; color: var(--tq-link, #41525f); }
 /* a goal's count beside its title - "· 2 of 5 steps" - in the age column's quiet ink */
 .tq-pile-steps { flex: 0 0 auto; font: 400 11.5px 'IBM Plex Sans', system-ui, sans-serif; color: var(--tq-secondary, #746e64); font-variant-numeric: tabular-nums; white-space: nowrap; }
 /* ...and its due date after it - both give way to the title on a narrow rail (.goal-t, below) */
@@ -161,7 +161,7 @@
    column you can read down, not a pill - a pill on every row is what made the old rail a wall. */
 .tq-pile-word { flex: 0 0 auto; font: 400 11.5px 'IBM Plex Sans', system-ui, sans-serif; color: var(--tq-secondary, #6e685f); white-space: nowrap; }
 /* the lane's own mark, at the size it is READ at rather than the size the loud pill shouts at */
-.tq-pile-word i { font-style: normal; font-size: 11px; line-height: 1; margin-right: 4px; filter: saturate(.9); }
+.tq-pile-word i { display: inline-flex; vertical-align: -2px; margin-right: 4px; }
 /* an FYI Should be a task made a task (movedFyi.js): its row stays in FYI, quieter, saying where it went - the ref the way to the task */
 .tq-moved .tq-ref-link { font: inherit; font-weight: 600; padding: 0; background: none; border: 0; border-bottom: 1px solid var(--tq-border, #c9d2d9); }
 .tq-pile-tag { flex: 0 0 auto; display: inline-block; padding: 0 6px; border-radius: 99px; border: 1px solid var(--tq-border, #ddd6cb); background: var(--tq-inset, #eee9e1); color: var(--tq-secondary, #6f6960); font: 600 9px/15px 'IBM Plex Sans', system-ui, sans-serif; letter-spacing: .01em; white-space: nowrap; }

@@ -4,6 +4,7 @@
 // Readable without colour or motion: the state's words are the icon's label, and with reduced motion the ring holds still and no badge moves.
 import React from "react";
 import { statusLabel } from "./railStatus.js";
+import StateGlyph from "./StateGlyph.jsx";
 import "./statusMark.css";
 
 // the logo with its state: `status` from railStatus/taskStatus, `children` the source's logo
@@ -14,7 +15,7 @@ export function StatusLogo({ status, agent = "", className = "", children }) {
       data-tq-status={st?.key || undefined} role={st ? "img" : undefined} aria-label={st ? statusLabel(st, agent) : undefined}
       title={st ? statusLabel(st, agent) : undefined}>
       {children}
-      {badge && <i className={`badge${st.anim ? ` ${st.anim}` : ""}`} aria-hidden="true">{badge}</i>}
+      {badge && <i className={`badge${st.anim ? ` ${st.anim}` : ""}`} aria-hidden="true"><StateGlyph mark={badge} size={11} small /></i>}
     </span>
   );
 }
@@ -30,7 +31,7 @@ export function StatusPill({ status, logo = null, agent = "", note = "" }) {
       title={title || status.word || undefined}>
       {status.spins
         ? <StatusLogo status={status} agent={agent}>{logo}</StatusLogo>
-        : <i className="mark" aria-hidden="true">{mark}</i>}
+        : !!mark && <i className="mark" aria-hidden="true"><StateGlyph mark={status.key === "unsendable" ? "copy" : mark} size={15} /></i>}
       <span className="word">{status.word}</span>
     </span>
   );

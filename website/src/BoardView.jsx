@@ -30,6 +30,7 @@ import { label } from "./buttons.js";
 import { LANE_META, KIND_META } from "./funnelPile.js";
 import { remindWaiting } from "./taskFilter.js";
 import { AGENT_SHOWN, shownAgent } from "./kinds.js";
+import StateGlyph from "./StateGlyph.jsx";
 
 // Not every ask is about a codebase - "what does this policy mean", "draft me a note", "prepare
 // me for this meeting". The task carries `repo:none`, which is the one answer the picker could
@@ -188,7 +189,7 @@ const NoteDialog = ({ open, task, onClose }) => {
             border: `1px solid ${SECTION[k].bd}`, borderRadius: 2 }}>
             <Typography variant="caption" sx={{ color: SECTION[k].fg, fontWeight: 600, fontSize: 9.5,
               letterSpacing: ".08em", display: "block", mb: 0.35 }}>
-              {SECTION[k].icon} {SECTION[k].title}
+              <Box component="span" sx={{ display: "inline-flex", verticalAlign: "-2px", mr: 0.5 }}><StateGlyph mark={SECTION[k].icon} size={13} /></Box>{SECTION[k].title}
             </Typography>
             <Typography variant="body2" sx={{ color: INK, whiteSpace: "pre-wrap", fontSize: 12.5, lineHeight: 1.55 }}>{v}</Typography>
           </Box>
@@ -243,19 +244,19 @@ const localToday = () => {
 // a run's status in the agent vocabulary the rest of the app speaks (taskLifecycle.AGENT)
 const RUN_WORD = { running: AGENT.working, stopped: AGENT.stopped, failed: AGENT.stopped, error: AGENT.stopped };
 const COLS = [
-  { key: "queued", title: `${LANE_META.queued.mark} ${LANE_META.queued.word}`, dot: "#867f74" },
-  { key: "working", title: `${LANE_META.working.mark} ${LANE_META.working.word}`, dot: "#6f8a6e" },
-  { key: "blocked", title: `${LANE_META.blocked.mark} ${LANE_META.blocked.word}`, dot: ALERT },
+  { key: "queued", title: LANE_META.queued.word, dot: "#867f74" },
+  { key: "working", title: LANE_META.working.word, dot: "#6f8a6e" },
+  { key: "blocked", title: LANE_META.blocked.word, dot: ALERT },
   // ...one name for both lanes it holds (the owner, 2026-10-28): "stopped and saved · agent stopped" wrapped to two lines at 1366px - a
   // session ended by you is an agent stopped too
-  { key: "left", title: `${LANE_META.stopped.mark} ${LANE_META.stopped.word}`, dot: "#a09787" },
-  { key: "agentdone", title: `${KIND_META.agentdone.mark} ${KIND_META.agentdone.word}`, dot: "#47654a" },
+  { key: "left", title: LANE_META.stopped.word, dot: "#a09787" },
+  { key: "agentdone", title: KIND_META.agentdone.word, dot: "#47654a" },
 ];
 
 // ...and the column of agents waiting on the owner says "agent ready for you" for chat tasks (the owner, 2026-11-05: their next move can be any
 // action - railStatus.chatReady): its own words come back only while a coding task is in it, which keeps them
 const titleOf = (col, cards) => (col.key === "blocked" && !cards.some((t) => !isGeneralKind(t.Kind))
-  ? `${KIND_META.chat_ready.mark} ${KIND_META.chat_ready.word}` : col.title);
+  ? KIND_META.chat_ready.word : col.title);
 
 export default function BoardView({ onOpenTask, active = true }) {
   const [tasks, setTasks] = useState(null);

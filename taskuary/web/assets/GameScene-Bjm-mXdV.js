@@ -1,8 +1,4 @@
-<<<<<<<< HEAD:site/demo/assets/GameScene-xSpf2jOD.js
-import{r as Xe,j as be,B as Ke,a0 as $s,a1 as Dh,a3 as _c,a5 as Zr,T as ci,$ as jr,v as vc,e$ as xc}from"./index-DMoG13Re.js";/**
-========
-import{r as Xe,j as be,B as Ke,a0 as $s,a1 as Dh,a3 as _c,a5 as Zr,T as ci,$ as jr,v as vc,eU as xc}from"./index-BSwQ3JQB.js";/**
->>>>>>>> pr/317:taskuary/web/assets/GameScene-BfE8BRq6.js
+import{r as Xe,j as be,B as Ke,a0 as $s,a1 as Dh,a3 as _c,a5 as Zr,T as ci,$ as jr,v as vc,eW as xc}from"./index-CHfErRZl.js";/**
  * @license
  * Copyright 2010-2025 Three.js Authors
  * SPDX-License-Identifier: MIT

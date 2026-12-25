@@ -17,21 +17,21 @@ const PILL = { fontSize: 11.5, fontWeight: 600, height: 26, minHeight: 26, py: 0
 // `ask`: what switchChoices reads - the AIs, the one at work - with each AI card's own models read here (ModelPick.useCardModels)
 // `off`: the AI at work stands in for one that is off (brainroute.stands_in) - "Running on Claude Code - HIPAA AI is off", said first
 // `title`: what the pill is for where it is not a task's hand-over (New's box: the AI the job starts on)
-// `slim`: its mark alone, the AI's name on it for a reader and in its menu - a phone's task head
+// `under`: no pill of its own - its menu opens under this ref's button (a phone's task head keeps it in More, TaskHeadPops)
 // `opener`: a ref given the press that opens this menu - a failed line's "Use another AI" opens this one picker, never one of its own
-export default function SwitchAi({ ask = {}, off = "", busy = false, onPick, title: what = "", opener = null, slim = false }) {
+export default function SwitchAi({ ask = {}, off = "", busy = false, onPick, title: what = "", opener = null, under = null }) {
   const [at, setAt] = useState(null), [open, setOpen] = useState({}), pill = useRef(null);
-  if (opener) opener.current = () => pill.current && setAt(pill.current);
+  if (opener) opener.current = () => { const el = (under || pill).current; if (el) setAt(el); };
   const live = useCardModels(cardsOf(ask));
   const { rows, said, why } = switchChoices({ ...ask, live });
   const title = why || what || (off ? `${off} - hand this task to another AI` : said ? `Working on ${said} - hand this task to another AI` : "Hand this task to an AI");
   return <>
-    <Tooltip title={title}><span style={{ display: "inline-flex", minWidth: 0, flexShrink: slim ? 0 : 1 }}>
-      <Button ref={pill} size="small" variant="outlined" sx={slim ? { ...PILL, width: 26, minWidth: 26, px: 0, flexShrink: 0, "& .MuiButton-startIcon": { m: 0 } } : PILL} data-tq-switch-ai="" disabled={!!why || busy} aria-haspopup="menu" aria-label={title}
+    {!under && <Tooltip title={title}><span style={{ display: "inline-flex", minWidth: 0, flexShrink: 1 }}>
+      <Button ref={pill} size="small" variant="outlined" sx={PILL} data-tq-switch-ai="" disabled={!!why || busy} aria-haspopup="menu" aria-label={title}
         startIcon={busy ? <CircularProgress size={11} /> : <SwapHorizIcon sx={{ fontSize: 14, color: "var(--tq-link, #55697a)" }} />}
         onClick={(e) => setAt(e.currentTarget)}>
-        {!slim && <Box component="span" sx={{ overflow: "hidden", textOverflow: "ellipsis" }}>{busy ? "Handing over…" : said || "AI"}</Box>}
-      </Button></span></Tooltip>
+        <Box component="span" sx={{ overflow: "hidden", textOverflow: "ellipsis" }}>{busy ? "Handing over…" : said || "AI"}</Box>
+      </Button></span></Tooltip>}
     <Menu anchorEl={at} open={!!at} onClose={() => { setAt(null); setOpen({}); }} slotProps={{ paper: { sx: { maxHeight: "60vh" } } }}>
       {rows.filter((r) => !r.more || open[r.pick]).map((r) => [<MenuItem key={`${r.pick}/${r.model}`} data-tq-switch-option={`${r.pick}/${r.model}`} selected={r.now} disabled={r.now}
         onClick={() => { setAt(null); onPick?.({ pick: r.pick, model: r.model, label: r.model ? `${r.ai} (${r.model})` : r.label }); }}

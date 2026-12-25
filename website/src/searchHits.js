@@ -2,6 +2,7 @@
 // the order the kinds are listed in, their counts and the matched words picked out of a line.
 import { railStatus, rowWhy } from "./railStatus.js";
 import { age, band } from "./timeWords.js";
+import { canvasRequestFromHash } from "./canvasLinks.js";
 
 export const KINDS = {
   task:    { label: "Task",    group: "Tasks" },
@@ -20,8 +21,17 @@ export const KINDS = {
   // the app's own places (search.py's registry): a hit opens the page at it
   setting:   { label: "Setting", group: "Settings" },
   connector: { label: "Connection", group: "Connections" },
+  skill:     { label: "Skill",   group: "Skills" },
+  hub:       { label: "Hub post", group: "Hub" },
+  page:      { label: "Page",    group: "Pages" },
 };
-export const GROUPS = ["Tasks", "People", "Email", "Chats", "Code", "Advisor", "Reports", "Other", "Sources", "Connections", "Settings"];
+export const GROUPS = ["Tasks", "People", "Email", "Chats", "Code", "Advisor", "Reports", "Skills", "Hub", "Pages", "Connections", "Settings", "Sources", "Other"];
+// THE PAGE HE IS ON COMES FIRST (the owner, 2026-12-25: "one unified search that you can find it directly from there too"): the groups that page is
+// made of lead the answer, everything else follows as it always does
+export function groupsHere(hash) {
+  const r = canvasRequestFromHash(hash) || {};
+  return r.area === "reports" ? (r.state?.section === "skills" ? ["Skills", "Reports"] : ["Reports", "Skills"]) : { connections: ["Connections"], hub: ["Hub"], settings: ["Settings", "Pages"], about: ["Pages"] }[r.area] || [];
+}
 export const kindOf = (h) => KINDS[h?.type] || KINDS.item;
 // the kinds a group holds, for the filter that shows all of it (searchWords.KIND_WORDS)
 export const kindsIn = (group) => Object.keys(KINDS).filter((k) => KINDS[k].group === group);
@@ -33,11 +43,11 @@ export const personHits = (rows, seen = new Set()) => (rows || []).filter((r) =>
 // The hits in list order - grouped by kind, each group in the server's own order (best match first). `flat` is what the arrow keys walk.
 // A MIXED LIST SHOWS A FEW OF EACH KIND (2026-12-25): thirty mails stood between the tasks and everything after them. `few` cuts each group;
 // its header says how many there are and shows them all (`is:email`), where nothing is cut
-const FEW = { People: 4, Connections: 3, Settings: 4 };
-export function arrange(hits, few = 0) {
+const FEW = { People: 4, Skills: 4, Hub: 4, Pages: 4, Connections: 3, Settings: 4 };
+export function arrange(hits, few = 0, here = []) {
   const by = {};
   for (const h of hits || []) (by[kindOf(h).group] ||= []).push(h);
-  const groups = GROUPS.filter((g) => by[g]?.length).map((g) => ({ group: g, hits: few ? by[g].slice(0, FEW[g] || few) : by[g] }));
+  const groups = [...new Set([...here, ...GROUPS])].filter((g) => by[g]?.length).map((g) => ({ group: g, hits: few ? by[g].slice(0, here.includes(g) ? few : FEW[g] || few) : by[g] }));
   return { groups, flat: groups.flatMap((g) => g.hits) };
 }
 
@@ -48,7 +58,7 @@ export function totalOf(res, group = "") {
   const t = res?.totals || {}, hits = res?.hits || [];
   const types = new Set([...Object.keys(t), ...hits.map((h) => h.type)].filter((k) => !group || kindOf({ type: k }).group === group));
   const n = [...types].reduce((a, k) => a + Math.max(t[k] || 0, hits.filter((h) => h.type === k).length), 0);
-  const mail = [...types].some((k) => !["task", "person", "source", "setting", "connector"].includes(k));
+  const mail = [...types].some((k) => !["task", "person", "source", "setting", "connector", "skill", "hub", "page"].includes(k));
   return { n, more: !!res?.capped && mail };
 }
 export const countWords = ({ n, more }) => `${n}${more ? "+" : ""}`;

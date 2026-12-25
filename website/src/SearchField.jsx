@@ -16,13 +16,15 @@ import BarChartIcon from "@mui/icons-material/BarChart";
 import DescriptionOutlinedIcon from "@mui/icons-material/DescriptionOutlined";
 import PowerOutlinedIcon from "@mui/icons-material/PowerOutlined";
 import TuneIcon from "@mui/icons-material/Tune";
+import MenuBookIcon from "@mui/icons-material/MenuBookOutlined";
+import HubIcon from "@mui/icons-material/TravelExplore";
 import PersonOutlineIcon from "@mui/icons-material/PersonOutline";
 import { complete, parts, suggest, wordOf } from "./searchWords.js";
 import { FAINT, INK } from "./theme.jsx";
 import { ChannelIcon } from "./ui.jsx";
 
 const MARKS = { day: TodayIcon, open: OpenIcon, closed: DoneIcon, task: TaskAltIcon, email: MailOutlineIcon, chat: ChatBubbleOutlineIcon, pr: CallMergeIcon, issue: AdjustIcon, advisor: PsychologyOutlinedIcon,
-  report: BarChartIcon, source: PowerOutlinedIcon, connector: PowerOutlinedIcon, setting: TuneIcon, person: PersonOutlineIcon };
+  report: BarChartIcon, source: PowerOutlinedIcon, connector: PowerOutlinedIcon, setting: TuneIcon, person: PersonOutlineIcon, skill: MenuBookIcon, hub: HubIcon };
 export const SearchMark = ({ name, channel = "", sx }) => (channel ? <ChannelIcon channel={channel} sx={{ width: 16, height: 16, fontSize: 16, ...sx }} />
   : React.createElement(MARKS[name] || DescriptionOutlinedIcon, { "aria-hidden": true, sx: { fontSize: 17, color: FAINT, ...sx } }));
 

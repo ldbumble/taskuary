@@ -17,11 +17,16 @@ test("the words he named come up as they are typed", () => {
 });
 
 test("nothing typed offers the few to start with; a key offers its values, a person by name or address", () => {
-  assert.deepEqual(says(""), ["Today", "Open", "Closed", "Email", "Chats", "Reports", "Settings", "From someone"]);
+  assert.deepEqual(says(""), ["Today", "Open", "Closed", "Email", "Chats", "Reports", "Skills", "Hub", "Connections", "Settings", "From someone"]);
   assert.deepEqual(says("when:"), ["Today", "Yesterday", "Past 7 days", "Past 30 days"]);
   assert.deepEqual(says("from:"), ["Erin Blake", "Ray Colton"]); assert.deepEqual(says("from:bl"), ["Erin Blake"]); assert.deepEqual(says("from:ray@"), ["Ray Colton"]);
   assert.deepEqual(says("is:op"), ["Open"]); assert.deepEqual(says("is:open"), [], "finished: nothing left to offer");
   assert.ok(!says("is:open is:").includes("Open"), "one already on is not offered twice");
+});
+
+test("on a page, what the page is made of is offered first", () => {
+  assert.deepEqual(suggest("", 0, everythingWords(null, {}, ["skill", "report"])).map((w) => w.label).slice(0, 3), ["Skills", "Reports", "Today"]);
+  assert.equal(suggest("", 0, everythingWords(null, {}, ["skill", "report"])).filter((w) => w.label === "Skills").length, 1, "and not twice");
 });
 
 test("no pull requests where nothing ever came from a code host", () => {

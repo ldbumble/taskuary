@@ -11,11 +11,12 @@ import CloseIcon from "@mui/icons-material/Close";
 import api from "./api";
 import { OPEN_SEARCH, focusPlace, openAppLink } from "./appLinks.js";
 import { prefetchTask } from "./taskDetail.js";
-import { aloneAs, arrange, asks, channelsFor, countWords, hitAge, kindOf, kindsIn, lineOf, marks, messageLink, meta, nothingMatches, nothingYet, personHits, terms, totalOf } from "./searchHits.js";
+import { aloneAs, arrange, asks, channelsFor, countWords, groupsHere, hitAge, kindOf, kindsIn, lineOf, marks, messageLink, meta, nothingMatches, nothingYet, personHits, terms, totalOf } from "./searchHits.js";
 import { KIND_WORDS, added, everythingWords, parts } from "./searchWords.js";
 import { SearchLine, SearchMark, WordRows, useWords } from "./SearchField.jsx";
 import { BORDER, DIM, FAINT, INK, PANEL } from "./theme.jsx";
 import { useOverlay } from "./overlays.js";
+import { NoCard } from "./NoCard.jsx";
 
 // the matched words, heavier and in full ink - no wash behind them: on a list of a dozen the highlighter was all one saw (2026-12-25)
 const Marked = ({ text, words }) => marks(text, words).map((p, i) => (p.hit
@@ -54,7 +55,7 @@ export function SearchBar({ onOpen }) {
         "&:hover": { borderColor: "var(--tq-border, #cfc7bb)", boxShadow: "0 1px 3px rgba(30,50,38,.06)" } }}>
       <SearchIcon sx={{ fontSize: 16, color: FAINT }} />
       <Box component="span" sx={{ flex: 1, fontSize: 12.5, color: FAINT, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis",
-        display: { xs: "none", sm: "block" } }}>Search tasks, mail, chats…</Box>
+        display: { xs: "none", sm: "block" } }}>Search everything</Box>
       <Box component="span" sx={{ display: { xs: "none", sm: "inline-flex" } }}><Kbd>/</Kbd></Box>
     </Box>
   );
@@ -158,7 +159,9 @@ export default function SearchEverything({ open, onClose, onOpenTask, onOpenMess
   useOverlay(open, onClose);              // ...one overlay at a time, shut when the page under it moves (overlays.js)
   const [at, setAt] = useState(null);     // the row he moved to; null, the one Enter means by itself (`first`)
   const kept = useRef(new Map());
-  const filterWords = useMemo(() => everythingWords(known, CHANNEL_WORDS), [known]);
+  // the page under it, read as it opens: its own things lead, in what is offered and in what is found
+  const here = useMemo(() => (open ? groupsHere(window.location.hash) : []), [open]);
+  const filterWords = useMemo(() => everythingWords(known, CHANNEL_WORDS, here.flatMap(kindsIn)), [known, here]);
   const change = (v) => { typed.current = v; if (held.current !== v.trim()) held.current = ""; setQ(v); setAt(null); };
   // ENTER OPENS WHAT WAS TYPED (the 2026-10-19 UI walk, G9): Enter straight after typing opened the LAST query's top hit - the rows
   // on screen were still the old words' - or, before any answer, did nothing. The rows count only when they answer the words in
@@ -190,9 +193,11 @@ export default function SearchEverything({ open, onClose, onOpenTask, onOpenMess
   const hits = res?.hits || [];
   // ...one kind asked for by name is shown whole; everything at once, a few of each
   const whole = parts(q).some((p) => p.key === "is" && !["open", "closed"].includes(p.value));
-  const shown = useMemo(() => arrange(hits, whole ? 0 : 6), [hits, whole]);
+  const shown = useMemo(() => arrange(hits, whole ? 0 : 6, here), [hits, whole, here]);
   const book = late?.length ? late : [], rows = [...offered, ...shown.flat, ...book];
   const words = useMemo(() => terms(res?.q), [res]);
+  // ...no card for the system he looked for, over Connections or asked for as one: what works today, and a card asked for (NoCard.jsx)
+  const noCard = settled && words.length > 0 && !hits.some((h) => h.type === "connector") && (here.includes("Connections") || parts(q).some((p) => p.key === "is" && /^connect/.test(p.value)));
   // WHAT ENTER MEANS: the first thing found - but a word alone that names a filter is that filter (useWords), and nothing typed is nothing
   const first = isStart(q) ? -1 : box.alone ? 0 : offered.length, now = at ?? first;
   // the highlighted hit's task is read while it is highlighted, so Enter opens it whole - not an empty frame first (taskDetail.js, G8)
@@ -272,10 +277,11 @@ export default function SearchEverything({ open, onClose, onOpenTask, onOpenMess
       <Box id="tq-search-list" role="listbox" aria-label="Suggestions and results" data-tq-search-settled={settled ? "true" : "false"} sx={{ height: { xs: "min(60dvh, 460px)", sm: "min(54vh, 404px)" }, overflowY: "auto", py: 0.75 }}>
         <WordRows rows={offered} at={now} id="tq-search" onPick={box.pick} onHover={setAt} />
         <Box sx={{ opacity: res && !settled ? 0.5 : 1, transition: res && !settled ? "opacity .15s .35s" : "none" }}>
-          {settled && !rows.length && <Box data-tq-search-none="" sx={{ px: 3, pt: 8, textAlign: "center", fontSize: 13, color: DIM }}>
+          {settled && !rows.length && !noCard && <Box data-tq-search-none="" sx={{ px: 3, pt: 8, textAlign: "center", fontSize: 13, color: DIM }}>
             {res.failed ? "Search didn't answer - try again in a moment." : words.length ? nothingMatches(res.q) : "Nothing here fits that."}</Box>}
           {shown.groups.map((g) => { const t = totalOf(res, g.group), cut = t.n > g.hits.length || t.more, by = kindsIn(g.group).map((k) => KIND_WORDS[k]).filter(Boolean);
             return <Box key={g.group}>{head(g.group, cut ? `${g.hits.length} of ${countWords(t)}` : g.hits.length, cut && !whole && by.length ? () => box.set(added(q, ...by)) : null)}{g.hits.map(line)}</Box>; })}
+          {noCard && <Box sx={{ px: 2, pt: 2, pb: 1 }}><NoCard q={words.join(" ")} onSignins={() => { onClose(); searchPicked(); openAppLink("#connections=Sign-ins"); }} onDone={onClose} /></Box>}
           {settled && !!book.length && <Box data-tq-search-late="">{head("From your address book", book.length)}{book.map(line)}</Box>}
         </Box>
         {settled && aloneAs(res) && <Box data-tq-search-alone="" sx={{ px: 2.5, py: 1.25, fontSize: 12.5, color: DIM }}>{nothingYet(aloneAs(res))}

@@ -23,6 +23,11 @@ test("a mixed list shows a few of each kind, and a group knows the kinds that sh
   assert.deepEqual(kindsIn("Code"), ["pr", "issue"]);
 });
 
+test("the page he is on leads the answer, with more of its own; the rest follows in its usual order", () => {
+  const cards = Array.from({ length: 9 }, (_, i) => ({ type: "connector", id: `con:${i}` })), { groups } = arrange([{ type: "email", id: "msg:1" }, { type: "task", id: "task:7" }, ...cards], 6, ["Connections"]);
+  assert.deepEqual(groups.map((g) => [g.group, g.hits.length]), [["Connections", 6], ["Tasks", 1], ["Email", 1]]);
+});
+
 test("a match is marked from the start of a word, as the index matched it", () => {
   const w = terms("cert exp");
   assert.deepEqual(marks("Your certificate expires; concert", w).filter((p) => p.hit).map((p) => p.t), ["cert", "exp"]);

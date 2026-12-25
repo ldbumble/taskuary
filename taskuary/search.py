@@ -132,7 +132,7 @@ _CODE, _PULL = "m.Channel IN ('github','gitlab')", "(IFNULL(m.SourceLink,'') LIK
 _in_list = lambda col, vs: f"{col} IN ({','.join(repr(v) for v in sorted(vs))})"
 MSG_KINDS = {'email': "m.Channel='email'", 'chat': _in_list('m.Channel', CHAT), 'pr': f'{_CODE} AND {_PULL}', 'issue': f'{_CODE} AND NOT {_PULL}',
              'advisor': "m.Channel='assistant'", 'report': "m.Channel='report'", 'note': "m.Channel='own'", 'ticket': _in_list('m.Channel', TICKET)}
-PLACE_KINDS = ('source', 'setting', 'connector', 'person')
+PLACE_KINDS = ('source', 'setting', 'connector', 'skill', 'hub', 'page', 'person')
 DAYS = {'today': (0, None), 'yesterday': (1, 0), 'week': (6, None), 'month': (29, None)}
 STATE_SQL = {'open': "Status NOT IN ('done','dropped')", 'closed': "Status='done'"}
 
@@ -435,6 +435,11 @@ def _app_rows(store) -> list:
     rows += [{'type': 'connector', 'title': str(c.get('Name') or c.get('Type')), 'where': f"Connections · your {c.get('Type')} card", 'boost': True,
               'sub': st[c.get('ConnectorId')]['line'].lower(), 'rest': f"{c.get('Type')} {c.get('Account') or ''} {c.get('Scope') or ''}",
               'href': f"#connector={quote(str(c.get('Type') or ''), safe='')}"} for c in mine if c.get('Name')]
+    return rows + _report_rows(store) + _doc_rows(store)
+
+
+def _report_rows(store) -> list:
+    rows = []
     # A REPORT OPENS AS SEARCH OPENS IT (the owner, 2026-11-03: "open the report should open the report like search"): its newest run, the
     # report itself (#msg=, the card a Search pick puts on the table - read or not, on the rail or off it), its page only when it never ran.
     # The run's own words are part of what finds it, so "the report about overdue invoices" finds the one that says so
@@ -449,13 +454,17 @@ def _app_rows(store) -> list:
         rows.append({'type': 'report', 'title': cfg.get('title') or s.get('Address') or 'report', 'where': 'Reports',
                      'rest': f"report workflow {cfg.get('type') or ''} {(run or {}).get('Subject') or ''} {str((run or {}).get('BodyText') or '')[:400]}",
                      'href': f"#msg={run['MessageId']}" if run else f"#report={s['SourceId']}", 'page': f"#report={s['SourceId']}",
-                     **({'sub': f"last run {str(run.get('SentAt') or '')[:16]}"} if run else {})})
+                     **({'sub': f"last run {str(run.get('SentAt') or '')[:16]}", 'at': run.get('SentAt')} if run else {})})
+    return rows
+
+
+def _doc_rows(store) -> list:
+    from . import words as places
     try: docs = store.doc_names()
     except Exception: docs = []
-    rows += [{'type': 'document', 'title': d.upper() + '.md' if re.fullmatch(r'[a-z]+', d) else d, 'where': places.name('docs'), 'rest': f'{d} document doc', 'key': d,
+    return [{'type': 'document', 'title': d.upper() + '.md' if re.fullmatch(r'[a-z]+', d) else d, 'where': places.name('docs'), 'rest': f'{d} document doc', 'key': d,
               # ...LEARNED.md is About you's Memory, read as sentences (2026-11-06)
               'href': places.href('memory') if d == 'learned' else places.href('docs') + (f'&doc={d}' if re.fullmatch(r'\w+', d) else '')} for d in docs]
-    return rows
 
 
 def places(store, q: str, n: int = 8) -> list:
@@ -580,9 +589,62 @@ def _everything(store, q: str, n: int = None) -> dict:
 N_PEOPLE = 4
 
 
+# ...AND ALL OF THE APP (the owner, 2026-12-25: "there's no search on skills ... reports do not have a search ... we gotta make one unified one"):
+# a page's own box found what was on that page and Skills and Reports had none. What only the owner's box shows is found here and never in
+# `everything`, which an agent asks too: a skill and a Hub entry are its profile's to read, by their own roads (knowledge.search)
+def _skills(words) -> list:
+    from . import skills
+    out = [{'type': 'skill', 'id': f"skill:{b['slug']}", 'title': b['title'], 'sub': '' if b.get('enabled', True) else 'off', 'snippet': snippet(b.get('description') or b['text'], words, 120),
+            'href': f"#skill={b['slug']}", 'rank': not _words_in(b['title'], words)}
+           for b in skills.list_all() if _words_in(f"{b['title']} {b['slug']} {b.get('description') or ''} {b['text']}", words)]
+    return sorted(out, key=lambda h: h.pop('rank'))
+
+
+def _hub(store, words) -> list:
+    """The Hub's live entries that carry every word - found as they are written, never by meaning: that is an embedding for every key."""
+    rows = store._rows("SELECT LoreId, Topic, Title, Body, Score, UpdatedAt FROM lore WHERE Status='live' ORDER BY Score DESC, UpdatedAt DESC")
+    out = [{'type': 'hub', 'id': f"hub:{r['LoreId']}", 'title': r['Title'] or '', 'sub': r['Topic'] or '', 'snippet': snippet(r['Body'], words, 120), 'when': r['UpdatedAt'],
+            'href': f"#hub&post={r['LoreId']}", 'rank': not _words_in(r['Title'], words)} for r in rows if _words_in(f"{r['Title']} {r['Topic']} {r['Body']}", words)]
+    return sorted(out, key=lambda h: h.pop('rank'))
+
+
+def _reports(store, words) -> list:
+    return [{'type': 'report', 'id': f"report:{r['page']}", 'title': r['title'], 'sub': 'last run' if r.get('at') else 'has not run yet', 'when': r.get('at'), 'href': r['page']}
+            for r in _report_rows(store) if _words_in(r['title'], words)]
+
+
+def _own_cards(store, words) -> list:
+    """His own connections by the name and account he gave them - "my work Outlook" is on no catalogue card. One still called what its card is
+    called is that card's hit already (_connectors)."""
+    srcs, card = store.list_sources(), {c['type']: c.get('title') or c['type'] for c in connectorcatalog.cards()}
+    mine = [c for c in store.list_connectors() if _fold(c.get('Name')) not in (_fold(c.get('Type')), _fold(card.get(c.get('Type'))))]
+    return [{'type': 'connector', 'id': f"con:{c['ConnectorId']}", 'title': c['Name'], 'where': f"Connections · your {card.get(c.get('Type')) or c.get('Type')} card", 'sub': connectorcatalog.state(c, srcs)['line'].lower(),
+             'href': f"#connector={c['ConnectorId']}"} for c in mine if c.get('Name') and _words_in(f"{c['Name']} {c.get('Account') or ''}", words)]
+
+
+def _pages(store, words) -> list:
+    """The app's own pages and sections by name - Settings, Phone & chats, Mail rules - and his documents."""
+    from . import words as places
+    at = {}
+    for name, href in [(p['name'], p.get('href')) for p in places.PLACES.values()] + [(t, h) for t, h, _ in PAGES] + \
+            [(f"{places.name('settings')} → {g}", settings_schema.href('', g).split('&key=')[0]) for g in settings_schema.GROUPS] + \
+            [(f"{r['where']} → {r['title']}", r['href']) for r in _doc_rows(store)]:
+        *where, title = name.split(' → ')
+        if href and _words_in(title, words): at.setdefault(href, {'type': 'page', 'id': f'page:{href}', 'title': title[:1].upper() + title[1:], 'sub': ' → '.join(where), 'href': href})
+    return list(at.values())
+
+
 def box(store, q: str) -> dict:
     got, (rest, f) = everything(store, q), read(q)
     kinds = f.get('kind') or []
+    if (rest or kinds) and not set(f) - {'kind'}:
+        # ...a report is itself and its runs, never a source of the rail's beside them
+        words, hits, totals = re.findall(r'[\w@.\-]+', rest), [h for h in got['hits'] if h.get('channel') != 'report' or h['type'] != 'source'], dict(got['totals'])
+        for k, few, find in (('page', 4, lambda: _pages(store, words)), ('report', N_PLACES, lambda: _reports(store, words)), ('skill', N_PLACES, lambda: _skills(words)), ('hub', N_PLACES, lambda: _hub(store, words)),
+                             ('connector', N_PLACES, lambda: _own_cards(store, words) if words else [])):
+            if k in kinds if kinds else rest: more = find(); hits = more[:N_KIND if kinds else few] + hits; totals[k] = totals.get(k, 0) + len(more)
+        if 'source' in totals: totals['source'] = sum(h['type'] == 'source' for h in hits)
+        got = {**got, 'hits': hits, 'totals': {k: n for k, n in totals.items() if n}}
     if len(rest) < 2 or ('person' not in kinds if kinds else f): return got
     from . import peoplesearch
     found = peoplesearch.plain(list(peoplesearch.index(store)[0].values()), rest, None)

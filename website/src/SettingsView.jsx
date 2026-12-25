@@ -4,7 +4,6 @@
 // Search reaches EVERYTHING (knobs, rules, help text, the section names themselves)
 // and lands you on the same anchor, under the same path the rail shows.
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { BrowseSearch } from "./BrowseSearch.jsx";
 import { sectionOr } from "./browseSection.js";
 import { refreshCapabilities, useCapabilities } from "./capabilities.js";
 import { nothingMatches } from "./searchHits.js";
@@ -1215,16 +1214,7 @@ export default function SettingsView({ onNavigate, browse = null, browseState = 
     const page = SHELF[section] ? "docs" : section === "you" ? "about" : section;
     const gone = section === "config" && browseState.open && !GROUPS.includes(browseState.open);
     const knobsIn = (g) => Object.values(schema.knobs || {}).filter((k) => k.group === g).length;
-    // SEARCH, as the tab had it: a setting you half remember is found by its words, and opens the group it lives in
-    const needle = about ? "" : q.trim().toLowerCase();
-    const hits = needle ? Object.entries(schema.knobs || {}).filter(([k, m]) => matches(needle, k, m.label || "", m.desc || "")) : [];
-    // ...and THE PLACES lead: a section by its name, a page by its title, a panel by what it holds (settingsSearch.js) - "agent
-    // permissions" found nothing here, nor did "password" the saved sign-ins under it (the owner, 2026-11-10)
     const cfgShown = GROUPS.filter((g) => g !== PHONE_GROUP && knobsIn(g) && (g !== "Coding agent" || canCode));
-    const places = needle ? placeHits(needle, { schema, sections: { config: cfgShown, [PHONE_PAGE]: [PHONE_GROUP], audit: AUDIT_SECTIONS },
-      pages: Object.fromEntries(mine.filter((k) => PAGES[k]).map((k) => [k, PAGES[k]])) })
-      .map((h) => (h.page === "config" ? { key: h.section, title: h.label, sub: h.crumb, section: "config", knob: h.knob || "" }
-        : { key: h.page, title: h.label, sub: h.crumb, section: h.page })) : [];
     // DOCS IS A SHELF OF FILES, not one page (the owner, 2026-09-29: "I don't see the rest of the docs ... we need sub
     // settings to see all the files soul.md/counsel"): the same tree the tab's rail drew - the operator documents, the people
     // pages, How it works - each a card that opens that document
@@ -1238,12 +1228,8 @@ export default function SettingsView({ onNavigate, browse = null, browseState = 
       if (e.head && e.key !== "g:how") return [];
       return [{ key: e.key, shelf, title: e.label, sub: String(what[e.key] || "").split(/(?<=\.)\s/)[0], sel: e.sel }];
     }).filter((c) => (SHELF[section] || []).includes(c.shelf));
-    // ...a hit keeps the knob it found: it opened its group at the top, the setting itself somewhere below (the 2026-10-19 UI walk)
-    // ...a phone knob opens Phone & chats, where its group is drawn now
-    const cards = needle ? [...places, ...hits.map(([k, m]) => (m.group === PHONE_GROUP ? { key: PHONE_PAGE, title: m.label || k, sub: `${PAGES[PHONE_PAGE].title} · ${m.desc || ""}`, section: PHONE_PAGE, knob: k }
-      : { key: m.group, title: m.label || k, sub: `${m.group} · ${m.desc || ""}`, section: "config", knob: k }))]
-      // ...a group the schema puts nothing in is not a card: "Other" said "its own panel" over an empty page once strays stopped drawing
-      : section === "config" ? cfgShown.map((g) => ({ key: g, title: g, sub: `${knobsIn(g)} settings` }))
+    // ...a group the schema puts nothing in is not a card: "Other" said "its own panel" over an empty page once strays stopped drawing
+    const cards = section === "config" ? cfgShown.map((g) => ({ key: g, title: g, sub: `${knobsIn(g)} settings` }))
       : SHELF[section] ? docCards.filter((c) => c.key !== "d:learned")
       : section === "memory" ? [{ key: "memory", node: <MemoryLines /> }]
       : section ? [{ key: section, title: PAGES[page].title, sub: PAGES[page].desc }] : [];
@@ -1255,21 +1241,18 @@ export default function SettingsView({ onNavigate, browse = null, browseState = 
       title: where, wide: about && section === "memory", onePage: onePage(section, SHELF), lands: !!(open && browseState.knob),
       summary: about ? "how you sound, how you do your job, and what Taskuary has learned" : "how Taskuary works for you",
       sections: mine.map((k) => ({ key: k, label: label(k) })),
-      section: needle ? "" : section,
+      section,
       // a section that is one page opens from its chip, with no card to press first (settingsMap.onePage)
-      onSection: (key) => { setQ(""); onBrowseState?.({ section: key, open: onePage(key, SHELF) ? key : null }); },
-      cards: cards.map((c, i) => ({ ...c, key: needle ? `${c.key}-${i}` : c.key,
+      onSection: (key) => onBrowseState?.({ section: key, open: onePage(key, SHELF) ? key : null }),
+      cards: cards.map((c) => ({ ...c,
         onOpen: c.node ? undefined : () => {
-          setQ("");
           // a document is picked the way the rail picked it; an action entry is a one-shot, so it carries a nonce
           if (c.sel) { const e = c; setDocSel(e.sel.action ? { ...e.sel, n: Date.now() } : e.sel); }
-          onBrowseState?.({ ...browseState, section: c.section || section, open: c.key, knob: c.knob || "", at: c.knob ? Date.now() : browseState.at });
+          onBrowseState?.({ ...browseState, section, open: c.key, knob: "" });
         } })),
-      query: about ? "" : q,
-      search: about ? null : <BrowseSearch name="Search settings" value={q} onChange={setQ} />,
       // what the assistant changed here - the tab drew it over Configuration
       tools: <>{hidden && <Typography data-tq-settings-hidden="" variant="body2" sx={{ mt: 1.5, color: DIM }}>{hidden}</Typography>}
-        {section === "config" && !open && !needle ? <Box sx={{ mt: 1.5 }}><AssistantChanges /></Box>
+        {section === "config" && !open ? <Box sx={{ mt: 1.5 }}><AssistantChanges /></Box>
         // the shelf's people pages come from DocsView's own reads - mounted unseen, as the tab's rail had it
         : SHELF[section] && !open ? <Box sx={{ display: "none" }}><DocsView onCatalog={onCatalog} catalogOnly /></Box> : null}</>,
       detail: open && section !== "memory" ? <SettingsPages only={{ page, group: section === "config" ? open : null, knob: browseState.knob || "", at: browseState.at }} q="" setQ={() => {}} onNavigate={onNavigate}

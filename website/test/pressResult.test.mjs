@@ -115,3 +115,13 @@ test("the folded group is named - never a bare ▾ - on the task's strip and on 
   assert.match(row, /class="tq-ab s tq-cl-more"[^>]*>(More|Change) ▾<\/button>/);
   for (const html of [strip, row]) assert.doesNotMatch(html, />▾<\/(button|span)>/, "no bare ▾");
 });
+
+// THREE MOVES AND MORE ▾ (2026-12-24): most moves are pressed in the menu now, and it is gone once pressed
+test("a move pressed in More says what it did on More", async () => {
+  const m = await P, verbs = m.taskMoves({ repo: {} }, run, words), more = () => m.strip(verbs).match(/data-tq-more="task"[^>]*>(.*?)<\/button>/)[1];
+  assert.equal(more(), m.strip(verbs).includes("More ▾") ? "More ▾" : "", "at rest, its own name");
+  m.pressedOn("nat"); m.pressSaid("nat");
+  try { assert.match(more(), /data-tq-press-result="" role="status">Not for you - filed</); } finally { m.pressOver(); }
+  m.pressedOn("remind"); m.pressSaid("remind", { day: "tomorrow" });
+  try { assert.equal(more(), "More ▾", "a move with its own button says it there"); } finally { m.pressOver(); }
+});

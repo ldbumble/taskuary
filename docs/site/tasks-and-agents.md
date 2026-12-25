@@ -21,8 +21,8 @@ small buttons in the task's top-right corner.
 | **Came from** | The message, how Taskuary read it and why, the ask, and who owns it | **Remind me**, **Watch it**, **Not for me**, **Change ▾** (split or merge, who does it, priority, where the code is) | Changing the task does not start or stop an agent. Who works it is decided in the **Agent** section - **Send to agent** or **Start** |
 | **Agent** | The one chat: the agent's turns, and the cards it set up - the reply to whoever asked with **Send and close**, **Send** and **Redraft**, the emails it owes, an invite's answers, the hand-off, and the last act where the task lives (merge its pull request, close its issue: **Approve and close**, **Approve**, **Decline**) | The box under the chat; **Mark done**, **Hand it to a person**, **Close with a note**, **Attach a file**, **Share** on its strip | Ending a session does not mark the task done or send a reply; **Send** and **Approve** never close it - the task stays open until you **Mark done** (or press a **... and close**) |
 
-**Mark done** always comes first on the task's row of moves, and is never folded away. When a strip runs out of
-room, the rest of its moves fold into a **▾** at its end. The task's title bar holds only its status,
+**Mark done** always comes first on the task's row of moves, and is never folded away. The row shows it and the moves
+you need next, three or four in all; the rest wait in **More ▾** at its end. The task's title bar holds only its status,
 **Expand** and **×**.
 
 Under the task is one small bar, **Nav**: **Back** and **Next**, each greyed where there is nowhere to

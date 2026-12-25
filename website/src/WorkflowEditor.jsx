@@ -214,8 +214,8 @@ export default function WorkflowEditor({ sourceId, sources, connectors, types, d
       <Typography sx={{ color: INK, fontWeight: 600, fontSize: 20, lineHeight: 1.2, mb: 1.5 }}>{cur ? (cfg.title || "Routine") : "New routine"}</Typography>
       {/* the actions, together: what it is doing now, and the three things you can do about it */}
       <Box sx={{ display: "flex", alignItems: "center", gap: 1, flexWrap: "wrap", mb: 2, mt: -1 }}>
-        <Typography variant="body2" sx={{ color: DIM, flex: 1, minWidth: 200 }}>
-          {cur ? `${active ? "On" : "Off"} · runs ${runs}` : `Not saved yet · will run ${runs}`}
+        <Typography variant="body2" sx={{ color: DIM, flex: { xs: "1 0 100%", sm: 1 }, minWidth: 200 }}>
+          {cur ? `${active ? "On" : "Off"} · runs ${runs}` : ["Not saved yet", runs && `will run ${runs}`].filter(Boolean).join(" · ")}
         </Typography>
         {cur && <Box sx={{ display: "flex", alignItems: "center" }}>
           {/* named, so the Assistant can find it (the everyday-asks audit, 2026-11-02): a switch with no label never reached its view */}

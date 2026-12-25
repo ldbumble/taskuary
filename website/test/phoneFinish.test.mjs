@@ -27,4 +27,6 @@ test("every press wears one ring on keyboard focus, and any rule of its own stil
   assert.match(css, /\n:where\(button, a, summary,/, "as light as a rule can be, so a press's own ring is kept");
   assert.ok(css.includes(`html .MuiButtonBase-root:where(.Mui-focusVisible) { ${ring} }`));
   assert.ok(css.includes("html .MuiButtonBase-root:where(.Mui-focusVisible) .MuiTouchRipple-root { display: none; }"), "and the pulse is gone");
+  assert.doesNotMatch(css, /\.tq-turn-frame \.MuiButtonBase-root\.Mui-focusVisible/, "no second rule for a card: it outranked a switch's inside ring, and the switch cut it off");
+  assert.match(css, /html \.MuiLink-root\.Mui-focusVisible \{ outline: 2px solid/, "Material's link asks for the browser's own ring");
 });

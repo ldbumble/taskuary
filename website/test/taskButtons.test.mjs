@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { TASK_GROUPS, foldRow, groupOf, sectionsOf, taskButtons } from "../src/actionRow.js";
+import { ROW_MOST, TASK_GROUPS, capRow, foldRow, groupOf, sectionsOf, taskButtons } from "../src/actionRow.js";
 
 const v = (id, extra = {}) => ({ id, label: id, ...extra });
 const ids = (list) => list.map((x) => (x.change ? "change" : x.v.id));
@@ -51,6 +51,16 @@ test("the fold goes from the right - More, then Agent, then Pass on - and never 
   assert.equal(fold(0).loose, 6);
   assert.deepEqual(ids(fold(99).shown), ["done", "run-another"], "Mark done and the lit move never fold");
   assert.deepEqual(ids(foldRow(taskButtons({ head: [v("reopen")], share: [v("share")] }), 9).shown), ["reopen"], "nor Reopen in Mark done's place");
+});
+
+test("three moves and More at any width: what never folds, then the ones pressed most, in the row's own order", () => {
+  const by = { head: [v("close-note"), v("done")], from: [v("nat"), v("remind"), v("watch")], agent: [v("hand"), v("reply"), v("run-another")], share: [v("share")], change: [v("kind"), v("priority")] };
+  const { up, tucked } = capRow(taskButtons(by));
+  assert.deepEqual(ids(up), ["done", "remind", "reply"]);
+  assert.deepEqual(tucked.map((x) => x.id), ["close-note", "hand", "nat", "watch", "run-another", "share", "kind", "priority"], "nothing is lost: the rest are in More");
+  assert.deepEqual(ids(capRow(taskButtons({ ...by, from: [v("nat", { tone: "p" }), v("remind")] })).up), ["done", "nat", "reply"], "the lit move is always in view");
+  const four = taskButtons({ head: [v("done")], from: [v("remind")], agent: [v("reply")], share: [v("share")] });
+  assert.equal(capRow(four).up.length, ROW_MOST + 1, "one left over stands where More would"); assert.equal(capRow(four, [v("hand")]).up.length, ROW_MOST);
 });
 
 // A HELD TASK'S ONE WAY ON IS THE ROW'S FIRST MOVE, FILLED (walk 15 H2): Trust went through the row as an unlisted verb, lost its fill and

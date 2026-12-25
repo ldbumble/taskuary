@@ -1667,7 +1667,9 @@ export default function TaskPage({ taskId: asked, made = null, listRow = null, o
   // ...a chat's strip carries the task's buttons (TaskButtons), live or not
   // ...and THE TASK'S BUTTONS ARE DRAWN ONCE (TaskButtons, BUTTONS_AT): on the Agent's strip when it is open, else the open pane's
   const buttonsHere = (k) => BUTTONS_AT === "strip" && k === (isOpen("agent") ? "agent" : slots.find((x) => isOpen(x.key))?.key);
-  const stripSkip = (v) => (v.id === "reply" && !!pendingReview);
+  // ...and a held sender's Trust stands in its own line at the top of the open chat (HeldStart), so the row over it draws no second one
+  const trustInChat = () => inRow && isOpen("agent") && !watching;
+  const stripSkip = (v) => (v.id === "reply" && !!pendingReview) || (v.id === "trust" && trustInChat());
   const foldTo = (k) => (to) => (hereSec && hereSec !== k && k !== "agent" ? hereSec : to);
   const slot = (k, body) => (!twoUp ? body
     : <Box data-tq-slot={k} data-tq-open={isOpen(k) ? "" : undefined} sx={{ ...SLOT(isOpen(k), closedW(k), fades),
@@ -2736,7 +2738,7 @@ export default function TaskPage({ taskId: asked, made = null, listRow = null, o
                       {/* ONE CHAT FOR EVERY KIND (the owner, 2026-11-06: "one shared chat object for coding and regular"): the component reads its own
                           source (chatStream.chatSource) - a coding task's sessions, or the general agent's conversation - and the branch's landing
                           card joins it wherever the task works in a checkout */}
-                      <GeneralWorkspace key={t.TaskId} task={t} compact onSession={generalSession} reread={chatRead} trustOnRow={!watching} switchAi={openAi}
+                      <GeneralWorkspace key={t.TaskId} task={t} compact onSession={generalSession} reread={chatRead} trustOnRow={!watching && !trustInChat()} switchAi={openAi}
                         queued={!liveSession && queuedRow ? <QueuedStart taskId={t.TaskId} queued={queuedRow} line onChanged={() => { loadTasks(); loadDetail(t.TaskId); }} /> : null}
                         liveSid={term?.alive && term.mode === "assistant" ? term.sid : ""}
                         mails={storedMessages} reviews={detail?.reviews || []} checklist={detail?.checklist || null} next={chatCards}

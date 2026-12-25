@@ -956,6 +956,10 @@ function AssistantThread({ task, onAsked, onStop, selectionRef, attachmentsRef, 
             A plain scroller, never assistant-ui's Viewport: that watched every change in the chat (a MutationObserver on its whole tree) and read its
             height at each, a layout of the whole chat per key he typed in a card (his live app, 2026-12-15: each key lagged in a long chat) */}
         <div data-tq-running-links="" />
+        {/* AN UNTRUSTED SENDER'S TASK: one plain line why no agent works on it, its Trust beside it, at the top where he reads first (the owner, 2026-12-24;
+            the list's `hold`, origin.hold) - a state, so it stands over the chat and never in the transcript, where a row that lands after it would go
+            in above it (cards-stay A8) */}
+        {hold && <HeldStart taskId={task.TaskId} hold={hold} onChanged={onTrusted} onRow={trustOnRow} />}
         <div ref={viewport} className="tq-aui-viewport" data-tq-follows-end="">
           <div ref={inner} className="tq-conv" data-tq-conv={list ? "loaded" : ""} onClickCapture={(e) => { if (e.target?.closest?.("[data-tq-review-card]")) pressAt.current = performance.now(); }}>
             {!list && <Box data-tq-chat-reading="" sx={{ py: 6, display: "grid", placeItems: "center" }}><CircularProgress size={22} /></Box>}
@@ -993,9 +997,6 @@ function AssistantThread({ task, onAsked, onStop, selectionRef, attachmentsRef, 
                 and his waiting lines scroll in their own room once the chat is short, and the box under them keeps its whole height (generalWorkspace.css) */}
             <div className="tq-aui-over-box">
               <PendingStrip items={merged.pending} now={!!list?.now} later={list?.later || ""} onRetry={retry} onDrop={dropLine} onNow={sendNow} />
-              {/* AN UNTRUSTED SENDER'S TASK: one plain line why no agent works on it, and its one action (the list's `hold`, origin.hold) - a state, so it
-                  stands by the box with what it keeps waiting, never in the transcript where a row that lands after it would go in above it (cards-stay A8) */}
-              {hold && <HeldStart taskId={task.TaskId} hold={hold} onChanged={onTrusted} onRow={trustOnRow} />}
               {/* NO AI: one small line over the box, its Connect an AI beside it (the owner, 2026-11-06) - the box stays the box */}
               {noAi}
             </div>

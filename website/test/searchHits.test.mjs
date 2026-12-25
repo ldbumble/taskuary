@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { aloneAs, arrange, asks, filters, marks, meta, nothingYet, personHits, terms, kindOf, nothingMatches, totalOf } from "../src/searchHits.js";
+import { aloneAs, arrange, asks, kindsIn, marks, meta, nothingYet, personHits, terms, kindOf, nothingMatches, totalOf } from "../src/searchHits.js";
 
 const hits = [
   { type: "email", id: "msg:1", title: "Your certificate expires" },
@@ -16,9 +16,11 @@ test("hits are grouped by kind, tasks first, the server's order kept inside a gr
   assert.deepEqual(flat.map((h) => h.id), ["task:7", "msg:1", "msg:3", "msg:2", "src:email:alex@northwind.example"]);
 });
 
-test("a filter narrows to one kind, and the strip counts only kinds that have something", () => {
-  assert.deepEqual(arrange(hits, "Email").flat.map((h) => h.id), ["msg:1", "msg:3"]);
-  assert.deepEqual(filters(hits).map((f) => [f.label, f.n]), [["All", 5], ["Tasks", 1], ["Email", 2], ["Pull requests", 1], ["Sources", 1]]);
+test("a mixed list shows a few of each kind, and a group knows the kinds that show all of it", () => {
+  const many = Array.from({ length: 9 }, (_, i) => ({ type: "email", id: `msg:${i}` }));
+  assert.equal(arrange([...many, hits[1]], 6).flat.length, 7); assert.equal(arrange(many).flat.length, 9);
+  assert.equal(arrange(Array.from({ length: 9 }, (_, i) => ({ type: "connector", id: `con:${i}` })), 6).flat.length, 3, "the app's own places take less room");
+  assert.deepEqual(kindsIn("Code"), ["pr", "issue"]);
 });
 
 test("a match is marked from the start of a word, as the index matched it", () => {
@@ -36,7 +38,6 @@ test("the count is the server's whole count, past the cap, and '+' where the mai
   const res = { q: "certificate", hits, totals: { task: 23, email: 2, pr: 1, source: 1 }, capped: false };
   assert.deepEqual(totalOf(res), { n: 27, more: false });
   assert.deepEqual(totalOf(res, "Tasks"), { n: 23, more: false });
-  assert.deepEqual(filters(hits, res).map((f) => [f.label, f.n]), [["All", "27"], ["Tasks", "23"], ["Email", "2"], ["Pull requests", "1"], ["Sources", "1"]]);
   assert.deepEqual(totalOf({ ...res, capped: true }, "Email"), { n: 2, more: true });
   assert.deepEqual(totalOf({ ...res, capped: true }, "Tasks"), { n: 23, more: false });       // the task count is exact
   assert.deepEqual(totalOf({ q: "x", hits }), { n: 5, more: false });                          // an older server: what came back
@@ -45,6 +46,8 @@ test("the count is the server's whole count, past the cap, and '+' where the mai
 test("a status is asked for by name, and is no word to mark", () => {
   assert.deepEqual(terms("invoice status:open"), ["invoice"]);
   assert.ok(asks("status:done")); assert.ok(!asks("status:")); assert.ok(!asks(" a "));
+  assert.deepEqual(terms('is:email from:"Erin Blake" budget'), ["budget"]);
+  assert.ok(asks("is:open")); assert.ok(!asks("from:")); assert.ok(!asks('from:"'));
 });
 
 test("settings and connections are kinds of their own", () => {

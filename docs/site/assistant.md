@@ -10,8 +10,8 @@ and whatever part of the app is in use opens inside it.
 | Where | What is there |
 |---|---|
 | Top of the sidebar | **New** (a task, a report or a routine), then **Reports**, **Connections**, **Hub** and **Settings** |
-| Under the buttons | **Search** (or Ctrl+K anywhere), then the **filter** - the row's one control, saying what the rail is narrowed to (*All items*, *Email*, one mailbox) - then the day's count and **Sync now** |
-| Search | One box over everything, open or closed: tasks, mail, chats, pull requests and issues, Advisor posts, reports and your sources. Each result wears a pill saying what it is; the strip above them narrows to one kind (**Tab** steps through it). **Enter** opens the result - a task on the canvas, a message in full, a source as the rail's filter - and the task number on a message opens the task it is on |
+| Under the buttons | **Search** (or **/** anywhere, or Ctrl+K), then the **filter** - the row's one control, saying what the rail is narrowed to (*All items*, *Email*, one mailbox) - then the day's count and **Sync now** |
+| Search | One box over everything, open or closed: tasks, mail, chats, pull requests and issues, Advisor posts, reports and your sources. Type plain words, or a filter - it offers **Today**, **Open**, **Closed**, **Email** and the rest as you type, and **Tab** takes one: `is:open from:erin when:week`. **Enter** opens the result - a task on the canvas, a message in full, a source as the rail's filter - and the task number on a message opens the task it is on |
 | The rail | **Tasks** (every open task; a ring spins round the icon of one an agent is working), **For later**, **Reports**, **Advisor**, **FYI** - click a heading to walk that section |
 | The canvas | The item on the table: a task opens as its full task view - Came from and Agent, the agent's one chat - with **Next** under it |
 | The top bar | **Chat** - the Assistant and the rail - and **Game**, the same items as an office you walk around; in Developer mode also **Board**, every agent and its session, full screen |

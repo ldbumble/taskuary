@@ -11,7 +11,7 @@ import FilterAltIcon from "@mui/icons-material/FilterAlt";
 import api from "./api";
 import { label as bLabel, hint as bHint } from "./buttons.js";
 import { plainError } from "./apiError.js";
-import SearchEverything, { OPEN_SEARCH, searchPicked } from "./SearchEverything.jsx";
+import SearchEverything, { OPEN_SEARCH, isSearchKey, searchPicked } from "./SearchEverything.jsx";
 import { fadeBand } from "./timelineFade.js";
 import { afterFetch, syncRowStatus } from "./syncTiming.js";
 import { observeSync } from "./syncObserver.js";
@@ -306,11 +306,11 @@ export default function FeedView({ onOpenTask, active = true, top = null, walkHo
   }, []);
   const pendingPick = useRef("");
   useEffect(() => { loadRequest.current += 1; setPick(pendingPick.current); pendingPick.current = ""; }, [cat]); // switching category clears the narrower pick
-  // SEARCH OVER EVERYTHING (SearchEverything.jsx): the bar on the rail, or Ctrl+K while this view is on screen
+  // SEARCH OVER EVERYTHING (SearchEverything.jsx): the bar on the top line, or / or Ctrl+K while this view is on screen
   const [searchOpen, setSearchOpen] = useState(false), [searchQ, setSearchQ] = useState("");
   useEffect(() => {
     if (!active) return undefined;
-    const k = (e) => { if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === "k") { e.preventDefault(); setSearchOpen(true); } };
+    const k = (e) => { if (isSearchKey(e)) { e.preventDefault(); setSearchOpen(true); } };
     window.addEventListener("keydown", k);
     return () => window.removeEventListener("keydown", k);
   }, [active]);

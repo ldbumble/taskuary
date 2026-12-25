@@ -1,66 +1,40 @@
 // ONE SEARCH OVER EVERYTHING (the owner, 2026-10-13: "i want to be able to search for anything so search would bring up
 // tasks/emails/chats/pr etc etc with little pill on it for channel/task/email"). The rail's filter found a task by its
 // words and a source by its name, and a mail no task held was findable from nowhere. This is the one box: the bar at
-// the top of the rail (or Ctrl+K anywhere) opens it, and every hit wears a pill saying what it is (searchHits.js).
+// the top of the rail (or Ctrl+K anywhere) opens it, and every hit wears its kind's or its channel's mark, under its kind's name (searchHits.js).
+// ...AND IT KNOWS ITS FILTER WORDS (the owner, 2026-12-25, of GitHub's: "I love that search as well"): typed or picked in the one box, nothing
+// beside it - the row of chips, Done today among them, is `is:closed when:today` now (searchWords.js).
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { Box, Dialog, IconButton, InputBase, LinearProgress, Tooltip } from "@mui/material";
+import { Box, Dialog, IconButton, Tooltip } from "@mui/material";
 import SearchIcon from "@mui/icons-material/Search";
-import TaskAltIcon from "@mui/icons-material/TaskAlt";
-import MailOutlineIcon from "@mui/icons-material/MailOutline";
-import ChatBubbleOutlineIcon from "@mui/icons-material/ChatBubbleOutline";
-import CallMergeIcon from "@mui/icons-material/CallMerge";
-import AdjustIcon from "@mui/icons-material/Adjust";
-import PsychologyOutlinedIcon from "@mui/icons-material/PsychologyOutlined";
-import BarChartIcon from "@mui/icons-material/BarChart";
-import DescriptionOutlinedIcon from "@mui/icons-material/DescriptionOutlined";
-import PowerOutlinedIcon from "@mui/icons-material/PowerOutlined";
-import TuneIcon from "@mui/icons-material/Tune";
-import PersonOutlineIcon from "@mui/icons-material/PersonOutline";
+import CloseIcon from "@mui/icons-material/Close";
 import api from "./api";
 import { OPEN_SEARCH, focusPlace, openAppLink } from "./appLinks.js";
 import { prefetchTask } from "./taskDetail.js";
-import { ago } from "./timeWords.js";
-import { aloneAs, arrange, asks, channelsFor, countWords, filters, hitAge, kindOf, lineOf, marks, messageLink, meta, nothingMatches, nothingYet, personHits, terms, totalOf } from "./searchHits.js";
-import { ASSISTANT, BORDER, DIM, FAINT, INK, PANEL, PANEL2, PALETTE, PILL_COLORS, ACCENT, mono } from "./theme.jsx";
-import { useAgents } from "./ui.jsx";
+import { aloneAs, arrange, asks, channelsFor, countWords, hitAge, kindOf, kindsIn, lineOf, marks, messageLink, meta, nothingMatches, nothingYet, personHits, terms, totalOf } from "./searchHits.js";
+import { KIND_WORDS, added, everythingWords, parts } from "./searchWords.js";
+import { SearchLine, SearchMark, WordRows, useWords } from "./SearchField.jsx";
+import { BORDER, DIM, FAINT, INK, PANEL } from "./theme.jsx";
 import { useOverlay } from "./overlays.js";
-import CloseIcon from "@mui/icons-material/Close";
-const DONE_TODAY = "done:today";      // search.DONE_TODAY
 
-// colour identifies, it never shouts: each pill is a pale tint with its own ink, from the five colours - never the
-// oxblood, which means "this is on you" and nothing else
-const TONES = { slate: ["var(--tq-link, #55697a)", "var(--tq-tint-slate, #e6ebef)"], sage: ["var(--tq-success, #5f7a5f)", "var(--tq-tint-sage, #e5ece2)"], brass: ["var(--tq-warning, #827356)", "var(--tq-tint-brass, #ede7da)"],
-  oat: ["var(--tq-muted, #6e685f)", "var(--tq-tint-neutral, #ece8e1)"], advisor: [ASSISTANT.ink, "var(--tq-tint-sage, #e8eee4)"], pick: [PILL_COLORS.pick.fg, PILL_COLORS.pick.bg] };
-const ICONS = { task: TaskAltIcon, email: MailOutlineIcon, chat: ChatBubbleOutlineIcon, pr: CallMergeIcon, issue: AdjustIcon,
-  advisor: PsychologyOutlinedIcon, report: BarChartIcon, source: PowerOutlinedIcon, setting: TuneIcon, connector: PowerOutlinedIcon,
-  person: PersonOutlineIcon };
-// ...and its own token (appPalette `mark`, the audit 2026-11-15): on the night palette tint-brass is within a shade of the panel, and the wash vanished
-const MARK = "var(--tq-mark, #efe3bf)";                  // the matched words: a highlighter's wash, not a colour that means anything
-
-export function Pill({ hit, sx }) {
-  const k = kindOf(hit), [fg, bg] = TONES[k.tone] || TONES.oat;
-  const Icon = ICONS[hit.type] || DescriptionOutlinedIcon;
-  return (
-    <Box component="span" data-tq-search-pill={hit.type} sx={{ display: "inline-flex", alignItems: "center", gap: 0.4, flexShrink: 0,
-      height: 20, px: 0.85, borderRadius: 99, bgcolor: bg, color: fg, fontSize: 10.5, fontWeight: 650, letterSpacing: ".01em", ...sx }}>
-      <Icon sx={{ fontSize: 12 }} />{k.label}
-    </Box>
-  );
-}
-
+// the matched words, heavier and in full ink - no wash behind them: on a list of a dozen the highlighter was all one saw (2026-12-25)
 const Marked = ({ text, words }) => marks(text, words).map((p, i) => (p.hit
-  ? <Box key={i} component="mark" sx={{ bgcolor: MARK, color: "inherit", borderRadius: "3px", px: "1px" }}>{p.t}</Box>
+  ? <Box key={i} component="mark" sx={{ bgcolor: "transparent", color: INK, fontWeight: 700 }}>{p.t}</Box>
   : <React.Fragment key={i}>{p.t}</React.Fragment>));
 
 const Kbd = ({ children }) => (
-  <Box component="kbd" sx={{ ...mono, fontSize: 10, color: FAINT, px: 0.6, py: "1px", borderRadius: "5px",
-    border: `1px solid ${BORDER}`, borderBottomWidth: 2, bgcolor: PANEL, lineHeight: 1.4, whiteSpace: "nowrap" }}>{children}</Box>
+  <Box component="kbd" sx={{ fontFamily: "inherit", fontSize: 11, color: FAINT, minWidth: 18, height: 18, px: 0.5, display: "inline-flex", alignItems: "center", justifyContent: "center", boxSizing: "border-box",
+    borderRadius: "5px", border: `1px solid ${BORDER}`, whiteSpace: "nowrap" }}>{children}</Box>
 );
 
 // The bar on the TOP LINE of the app (the owner, 2026-10-14: "it should be on top line not on top of the work rail"): it looks
 // like a box and opens the real one, wherever the dialog is mounted (FeedView listens for OPEN_SEARCH).
 export { OPEN_SEARCH };
 export const openSearch = () => window.dispatchEvent(new Event(OPEN_SEARCH));
+// THE KEY THAT OPENS IT, everywhere: "/" as on GitHub, pressed where nothing is being typed - in a box, a terminal or a dialog it is a slash - and
+// Ctrl+K from anywhere, as before
+export const isSearchKey = (e) => (e.key === "/" && !e.ctrlKey && !e.metaKey && !e.altKey ? !e.target?.closest?.("input, textarea, select, [contenteditable=true], .MuiModal-root")
+  : (e.ctrlKey || e.metaKey) && !e.altKey && String(e.key).toLowerCase() === "k");
 // a hit was picked: the page around the search (TaskHubPage) brings Chat up, which is where a pick is drawn
 export const SEARCH_PICKED = "tq-search-picked";
 export const searchPicked = () => window.dispatchEvent(new Event(SEARCH_PICKED));
@@ -71,9 +45,8 @@ export const PICK = { back: true };
 // ...and AT A PHONE'S WIDTH THE SAME BUTTON, as its icon (the 2026-10-19 UI walk, G13): the bar was display:none there, so a
 // phone had no search at all
 export function SearchBar({ onOpen }) {
-  const { devMode } = useAgents();       // pull requests are a developer's word (audit, 2026-11-05)
   return (
-    <Box component="button" type="button" onClick={onOpen} data-tq-search-open="true" aria-label="Search everything (Ctrl+K)"
+    <Box component="button" type="button" onClick={onOpen} data-tq-search-open="true" aria-label="Search everything (/)" aria-keyshortcuts="/ Control+K"
       sx={{ display: "flex", alignItems: "center", justifyContent: { xs: "center", sm: "flex-start" }, gap: 0.9,
         width: { xs: 32, sm: "100%" }, height: 32, px: { xs: 0, sm: 1.1 }, cursor: "text",
         border: `1px solid ${BORDER}`, borderRadius: "9px", bgcolor: PANEL, fontFamily: "inherit", textAlign: "left",
@@ -81,8 +54,8 @@ export function SearchBar({ onOpen }) {
         "&:hover": { borderColor: "var(--tq-border, #cfc7bb)", boxShadow: "0 1px 3px rgba(30,50,38,.06)" } }}>
       <SearchIcon sx={{ fontSize: 16, color: FAINT }} />
       <Box component="span" sx={{ flex: 1, fontSize: 12.5, color: FAINT, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis",
-        display: { xs: "none", sm: "block" } }}>{devMode ? "Search tasks, mail, chats, PRs…" : "Search tasks, mail, chats…"}</Box>
-      <Box component="span" sx={{ display: { xs: "none", sm: "inline-flex" } }}><Kbd>Ctrl K</Kbd></Box>
+        display: { xs: "none", sm: "block" } }}>Search tasks, mail, chats…</Box>
+      <Box component="span" sx={{ display: { xs: "none", sm: "inline-flex" } }}><Kbd>/</Kbd></Box>
     </Box>
   );
 }
@@ -93,8 +66,7 @@ const CHANNEL_WORDS = { email: "Email", teams: "Teams", whatsapp: "WhatsApp", te
 function MessageThem({ person, onGo, sx }) {
   const [ways, setWays] = useState(null);
   const ask = () => api.get("/api/send-targets").then(({ data }) => setWays(channelsFor(person, data?.data))).catch(() => setWays([]));
-  const btn = { fontFamily: "inherit", fontSize: 11.5, fontWeight: 600, color: "var(--tq-link, #55697a)", bgcolor: "transparent", border: `1px solid ${BORDER}`,
-    borderRadius: "6px", px: 0.8, py: "2px", cursor: "pointer", "&:hover": { borderColor: "var(--tq-border, #cbd4dc)", bgcolor: "var(--tq-inset, #e6ebef)" } };
+  const btn = { font: "inherit", fontSize: 12, color: "var(--tq-link, #55697a)", bgcolor: "transparent", border: 0, p: 0, cursor: "pointer", "&:hover": { textDecoration: "underline" } };
   return (
     <Box data-tq-message-them={person.to} onMouseDown={(e) => e.preventDefault()} onClick={(e) => e.stopPropagation()}
       sx={{ display: "flex", alignItems: "center", gap: 0.6, flexWrap: "wrap", flexShrink: 0, ...sx }}>
@@ -107,46 +79,36 @@ function MessageThem({ person, onGo, sx }) {
   );
 }
 
-function Row({ hit, words, on, onPick, onTask, onHover, onMessage }) {
-  const closed = ["done", "dropped"].includes(hit.status), m = meta(hit);
-  const ref = useRef(null);
+// ONE LINE OF WHAT IT IS, ONE OF WHY (2026-12-25): the mark it came by, its title, then who, where and the words around the match on one line;
+// its task and its age stand quiet at the right. A task's mark says whether it is closed
+function Row({ hit, words, on, id, onPick, onTask, onHover, onMessage }) {
+  const closed = ["done", "dropped"].includes(hit.status), task = hit.type === "task", m = meta(hit).filter((x) => !(task && closed && x === "closed"));
+  const ref = useRef(null), age = hitAge(hit);
   useEffect(() => { if (on) ref.current?.scrollIntoView({ block: "nearest" }); }, [on]);
+  const under = [...m, hit.why, hit.snippet].filter(Boolean).join(" · ");
   return (
     // ...named by its title and kind, and a press to the Assistant (pageView data-tq-view-press): "open the first hit" clicks it here
-    <Box ref={ref} role="option" aria-selected={on} data-tq-search-hit={hit.id} data-tq-view-press="" aria-label={`${hit.title || "untitled"} (${kindOf(hit).label})`}
-      onClick={() => onPick(hit)} onMouseMove={onHover}
-      onMouseDown={(e) => e.preventDefault()}
-      sx={{ position: "relative", display: "flex", gap: 1.25, alignItems: "flex-start", px: 1.5, py: 1, mx: 0.75, borderRadius: "9px",
-        cursor: "pointer", bgcolor: on ? "var(--tq-inset, #f0ebe3)" : "transparent", transition: "background-color .08s" }}>
-      {/* one column of pills, so every title starts at the same x: "Connection" outgrew 62px and its title stood 24px right of the rest */}
-      {/* ...on a desk; a phone keeps the titles' room */}
-      <Pill hit={hit} sx={{ mt: "1px", minWidth: 62, width: { xs: "auto", sm: 88 }, justifyContent: "center" }} />
+    <Box ref={ref} id={id} role="option" aria-selected={on} data-tq-search-hit={hit.id} data-tq-view-press="" aria-label={`${hit.title || "untitled"} (${kindOf(hit).label}${closed ? ", closed" : ""})`}
+      onClick={() => onPick(hit)} onMouseMove={onHover} onMouseDown={(e) => e.preventDefault()}
+      sx={{ display: "flex", gap: 1.25, alignItems: "center", px: 1.25, py: 0.85, mx: 0.75, borderRadius: "8px", cursor: "pointer", bgcolor: on ? "var(--tq-inset, #f0ebe3)" : "transparent" }}>
+      <Box sx={{ width: 20, display: "flex", justifyContent: "center", flexShrink: 0 }}>
+        <SearchMark name={task ? (closed ? "closed" : "open") : hit.type} channel={!task && hit.mid && !["advisor", "report"].includes(hit.type) ? hit.channel : ""} sx={task && closed ? { color: "var(--tq-success, #5f7a5f)" } : undefined} /></Box>
       <Box sx={{ flex: 1, minWidth: 0 }}>
         <Box sx={{ display: "flex", alignItems: "baseline", gap: 0.75, minWidth: 0 }}>
-          <Box sx={{ fontSize: 13, fontWeight: 600, color: closed ? DIM : INK, lineHeight: 1.35, minWidth: 0,
-            overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}><Marked text={hit.title} words={words} /></Box>
-          {hit.more > 0 && <Box component="span" sx={{ fontSize: 10.5, color: FAINT, flexShrink: 0 }}>+{hit.more} in thread</Box>}
+          <Box sx={{ fontSize: 13.5, fontWeight: 500, color: INK, lineHeight: 1.4, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}><Marked text={hit.title} words={words} /></Box>
+          {hit.more > 0 && <Box component="span" sx={{ fontSize: 11.5, color: FAINT, flexShrink: 0 }}>+{hit.more}</Box>}
         </Box>
         {/* the sender and the place are marked too, and a match nothing on the row shows is said (search.py `why`) */}
-        {(m.length > 0 || hit.when || hit.why) && (
-          <Box sx={{ fontSize: 11.5, color: FAINT, mt: 0.15, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
-            <Marked text={[...m, hitAge(hit), hit.why || ""].filter(Boolean).join(" · ")} words={words} /></Box>
-        )}
-        {hit.snippet && (
-          <Box sx={{ fontSize: 11.5, color: DIM, mt: 0.35, lineHeight: 1.45, display: "-webkit-box", WebkitLineClamp: 2,
-            WebkitBoxOrient: "vertical", overflow: "hidden" }}><Marked text={hit.snippet} words={words} /></Box>
-        )}
+        {!!under && <Box sx={{ fontSize: 12, color: DIM, lineHeight: 1.45, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}><Marked text={under} words={words} /></Box>}
       </Box>
       {hit.type === "person" && onMessage && <MessageThem person={hit} onGo={(w) => onMessage(w)} />}
       {hit.ref && (
-        <Tooltip title={hit.type === "task" ? (closed ? "Closed - open it to read or reopen it" : "Open the task") : "Open the task it is on"}>
-          <Box component="button" type="button" data-tq-search-task={hit.tid}
-            onMouseDown={(e) => e.preventDefault()} onClick={(e) => { e.stopPropagation(); onTask(hit.tid); }}
-            sx={{ ...mono, flexShrink: 0, fontSize: 10.5, color: closed ? FAINT : "var(--tq-link, #55697a)" /* the theme's link ink: the brand's fixed slate was dark on dark */, bgcolor: "transparent", border: `1px solid ${BORDER}`,
-              borderRadius: "6px", px: 0.6, py: "1px", cursor: "pointer", textDecoration: closed ? "line-through" : "none",
-              "&:hover": { borderColor: "var(--tq-border, #cbd4dc)", bgcolor: "var(--tq-inset, #e6ebef)" } }}>{hit.ref}</Box>
+        <Tooltip title={task ? (closed ? "Closed - open it to read or reopen it" : "Open the task") : "Open the task it is on"}>
+          <Box component="button" type="button" data-tq-search-task={hit.tid} onMouseDown={(e) => e.preventDefault()} onClick={(e) => { e.stopPropagation(); onTask(hit.tid); }}
+            sx={{ display: { xs: "none", sm: "block" }, flexShrink: 0, font: "inherit", fontSize: 11.5, color: FAINT, bgcolor: "transparent", border: 0, p: 0, cursor: "pointer", "&:hover": { color: "var(--tq-link, #55697a)", textDecoration: "underline" } }}>{hit.ref}</Box>
         </Tooltip>
       )}
+      {!!age && <Box component="span" sx={{ flexShrink: 0, minWidth: 28, textAlign: "right", fontSize: 11.5, color: FAINT, fontVariantNumeric: "tabular-nums" }}>{age}</Box>}
     </Box>
   );
 }
@@ -186,43 +148,55 @@ const opened = (h) => {
   return () => fresh(ITEM, before);
 };
 
+// AN ANSWER AS SOON AS THERE IS ONE (measured 2026-12-25: 180 ms of waiting for a pause, then the hits held back until Microsoft's and Google's
+// directories had answered too): asked 60 ms after a key, the ask before it dropped, and words already answered are drawn at once
+const ASK_MS = 60, LATE_MS = 400;
+const isStart = (text) => !String(text || "").trim();
+
 export default function SearchEverything({ open, onClose, onOpenTask, onOpenMessage, onPickSource, query = "" }) {
-  const [q, setQ] = useState(""), [res, setRes] = useState(null), [busy, setBusy] = useState(false);
+  const [q, setQ] = useState(""), [res, setRes] = useState(null), [late, setLate] = useState(null), [known, setKnown] = useState(null);
   useOverlay(open, onClose);              // ...one overlay at a time, shut when the page under it moves (overlays.js)
-  const { devMode } = useAgents();       // "pull requests" only where there are any to find (Developer mode)
-  const [only, setOnly] = useState(""), [at, setAt] = useState(0);
-  // DONE TODAY (the owner, 2026-11-06): the tasks closed today, as a filter of this box - never on the rail. Pressed, the box asks the
-  // server for `done:today` beside whatever words are typed (search.DONE_TODAY), and one opens at a press like any task hit
-  const [today, setToday] = useState(false);
-  const askOf = (s) => `${today ? `${DONE_TODAY} ` : ""}${String(s || "").trim()}`.trim();
+  const [at, setAt] = useState(null);     // the row he moved to; null, the one Enter means by itself (`first`)
+  const kept = useRef(new Map());
+  const filterWords = useMemo(() => everythingWords(known, CHANNEL_WORDS), [known]);
+  const change = (v) => { typed.current = v; if (held.current !== v.trim()) held.current = ""; setQ(v); setAt(null); };
   // ENTER OPENS WHAT WAS TYPED (the 2026-10-19 UI walk, G9): Enter straight after typing opened the LAST query's top hit - the rows
   // on screen were still the old words' - or, before any answer, did nothing. The rows count only when they answer the words in
   // the box (`settled`); an Enter before that is held for these words and spent on their answer's first row
   const typed = useRef(""), held = useRef("");
-  const settled = !!res && res.q === askOf(q) && !busy;
-  useEffect(() => { if (!open) { setQ(""); setRes(null); setOnly(""); setAt(0); setToday(false); typed.current = held.current = ""; } }, [open]);
+  const box = useWords(q, change, filterWords, isStart(q) ? 99 : 5), offered = box.rows;
+  const settled = !!res && res.q === q.trim();
+  useEffect(() => { if (!open) { setQ(""); setRes(null); setLate(null); setAt(null); kept.current.clear(); typed.current = held.current = ""; }
+    else api.get("/api/search/words").then(({ data }) => setKnown(data)).catch(() => {}); }, [open]);
   // ...and opened by the chat's link with words (appLinks #search=): they stand in the box, searched as if typed
-  useEffect(() => { if (open && query) { typed.current = query; setQ(query); } }, [open, query]);
+  useEffect(() => { if (open && query) { typed.current = query; box.set(query); } }, [open, query]);
   useEffect(() => {
-    const t = q.trim(), k = askOf(t);
-    if (!today && !asks(t)) { setRes(null); setBusy(false); held.current = ""; return undefined; }
-    let alive = true; setBusy(true);
-    // ...and the people the To/Cc pickers would offer for the same words, read beside it: a directory that does not answer leaves the rest
-    const people = () => (today || t.length < 2 ? Promise.resolve([]) : api.get("/api/people/search", { params: { q: t } }).then(({ data }) => personHits(data?.data)).catch(() => []));
-    const h = setTimeout(() => Promise.all([api.get("/api/search", { params: { q: k } }), people()])
-      .then(([{ data }, ps]) => { if (alive) { setRes({ ...data, hits: [...(data?.hits || []), ...ps], q: k }); setAt(0); } })
-      .catch(() => { if (alive) setRes({ q: k, hits: [], failed: true }); })
-      .finally(() => { if (alive) setBusy(false); }), 180);
-    return () => { alive = false; clearTimeout(h); };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [q, today]);
+    const t = q.trim();
+    setLate(null);
+    if (!asks(t)) { setRes(null); held.current = ""; return undefined; }
+    // ...a directory is asked only for a name nobody here has, and what it finds stands under the rest: rows on screen never move for it
+    let alive = true, wait = 0;
+    const stop = new AbortController();
+    const show = (r) => { if (!alive) return; setRes(r); setAt(null);
+      if (!r.failed && t.length > 2 && terms(t).join(" ") === t && !r.hits.some((h) => h.type === "person")) wait = setTimeout(() => api.get("/api/people/search", { params: { q: t }, signal: stop.signal })
+        .then(({ data }) => { if (alive) setLate(personHits(data?.data).slice(0, 4)); }).catch(() => {}), LATE_MS); };
+    const had = kept.current.get(t);
+    if (had) show(had);
+    else wait = setTimeout(() => api.get("/api/search", { params: { q: t }, signal: stop.signal })
+      .then(({ data }) => { const r = { ...data, hits: data?.hits || [], q: t }; kept.current.set(t, r); show(r); })
+      .catch(() => show({ q: t, hits: [], failed: true })), ASK_MS);
+    return () => { alive = false; stop.abort(); clearTimeout(wait); };
+  }, [q]);
   const hits = res?.hits || [];
-  const strip = useMemo(() => filters(hits, res), [hits, res]);
-  const shown = useMemo(() => arrange(hits, only), [hits, only]);
-  const words = useMemo(() => terms(String(res?.q || "").replace(DONE_TODAY, "")), [res]);
-  useEffect(() => { if (only && !strip.some((f) => f.key === only)) setOnly(""); }, [strip, only]);
+  // ...one kind asked for by name is shown whole; everything at once, a few of each
+  const whole = parts(q).some((p) => p.key === "is" && !["open", "closed"].includes(p.value));
+  const shown = useMemo(() => arrange(hits, whole ? 0 : 6), [hits, whole]);
+  const book = late?.length ? late : [], rows = [...offered, ...shown.flat, ...book];
+  const words = useMemo(() => terms(res?.q), [res]);
+  // WHAT ENTER MEANS: the first thing found - but a word alone that names a filter is that filter (useWords), and nothing typed is nothing
+  const first = isStart(q) ? -1 : box.alone ? 0 : offered.length, now = at ?? first;
   // the highlighted hit's task is read while it is highlighted, so Enter opens it whole - not an empty frame first (taskDetail.js, G8)
-  const aheadTid = settled ? shown.flat[at]?.tid || 0 : 0;
+  const aheadTid = settled && now >= offered.length ? rows[now]?.tid || 0 : 0;
   useEffect(() => { if (aheadTid) prefetchTask(api, aheadTid, true); }, [aheadTid]);
 
   // ...Message them: the search goes, and New's Send something opens on the canvas, addressed (CanvasBrowse -> NewSheet)
@@ -230,7 +204,7 @@ export default function SearchEverything({ open, onClose, onOpenTask, onOpenMess
   const pick = (h) => {
     if (!h) return;
     // ...a person stays in the box: their address becomes the words, and what they sent and the tasks they are on come up
-    if (h.type === "person") { typed.current = h.to; setQ(h.to); setOnly(""); setAt(0); return; }
+    if (h.type === "person") { box.set(h.to); return; }
     const find = h.type === "source" ? null : opened(h);
     onClose();
     // ...a report's run (its link names the message) opens as a message hit does, so its open is the pick's own
@@ -251,25 +225,32 @@ export default function SearchEverything({ open, onClose, onOpenTask, onOpenMess
     held.current = ""; pick(shown.flat[0]);
   });
   const key = (e) => {
-    const n = shown.flat.length;
-    if (e.key === "ArrowDown") { e.preventDefault(); setAt((i) => (n ? (i + 1) % n : 0)); }
-    else if (e.key === "ArrowUp") { e.preventDefault(); setAt((i) => (n ? (i - 1 + n) % n : 0)); }
+    if (e.nativeEvent?.isComposing) return;
+    const n = rows.length;
+    if (e.key === "ArrowDown") { e.preventDefault(); setAt(n ? (now + 1) % n : null); }
+    else if (e.key === "ArrowUp") { e.preventDefault(); setAt(n ? (now < 1 ? n - 1 : now - 1) : null); }
+    else if (e.key === "Tab" && !e.shiftKey && offered.length) { e.preventDefault(); box.pick(offered[now >= 0 && now < offered.length ? now : 0]); }
     else if (e.key === "Enter") {
       e.preventDefault();
-      const t = askOf(typed.current);
-      if (settled && res.q === t) pick(shown.flat[at]);
-      else if (today || asks(t)) held.current = t;
-    }
-    else if (e.key === "Tab" && strip.length > 1) {
-      e.preventDefault();
-      const i = strip.findIndex((f) => f.key === only), next = strip[(i + (e.shiftKey ? -1 : 1) + strip.length) % strip.length];
-      setOnly(next.key); setAt(0);
+      const t = typed.current.trim();
+      if (now >= 0 && now < offered.length) box.pick(offered[now]);
+      else if (settled && res.q === t) pick(rows[now]);
+      else if (asks(t)) held.current = t;
     }
   };
-  // "8 of 23" where the list is cut, and the way to see the rest: more words
-  const all = totalOf(res, only), groupCount = (g) => { const t = totalOf(res, g.group); return t.n > g.hits.length || t.more ? `${g.hits.length} of ${countWords(t)}` : g.hits.length; };
-  const footer = all.n > shown.flat.length || all.more ? `${shown.flat.length} of ${countWords(all)} · add a word to narrow` : `${shown.flat.length} of ${all.n}`;
-  let i = -1;
+  // "8 of 23" where a group is cut, and the press that shows them all
+  const all = totalOf(res), count = !hits.length ? "" : all.n > shown.flat.length || all.more ? `${shown.flat.length} of ${countWords(all)}` : `${all.n} found`;
+  let i = offered.length - 1;
+  const line = (h) => { i += 1; const n = i; return (
+    <Row key={h.id} id={`tq-search-${n}`} hit={h} words={words} on={n === now} onPick={pick} onHover={() => n !== now && setAt(n)} onMessage={aloneAs(res) ? null : message}
+      onTask={(tid) => { const find = opened({ tid }); onClose(); onOpenTask?.(tid, null, PICK); focusOpened(find); }} />); };
+  const head = (name, n, more) => (
+    <Box sx={{ display: "flex", alignItems: "baseline", gap: 0.75, px: 2, pt: 1.5, pb: 0.5, fontSize: 12, color: FAINT }}>
+      <Box component="span" sx={{ fontWeight: 600 }}>{name}</Box>{n}
+      {more && <Box component="button" type="button" data-tq-search-all={name} onMouseDown={(e) => e.preventDefault()} onClick={more}
+        sx={{ ml: "auto", p: 0, border: 0, bgcolor: "transparent", cursor: "pointer", font: "inherit", color: "var(--tq-link, #55697a)", "&:hover": { textDecoration: "underline" } }}>Show all</Box>}
+    </Box>
+  );
   return (
     // no disableRestoreFocus (verify, 2026-10-20): Esc left focus on the page, and words typed next went nowhere - a cancel gives it
     // back to where it was (the chat's composer); a pick moves it on from there, to what it opened (focusOpened)
@@ -277,76 +258,38 @@ export default function SearchEverything({ open, onClose, onOpenTask, onOpenMess
     // ...and a pick puts it away in the frame that draws what it opened: fading out, it stood over the task already drawn under it (2026-11-18)
     <Dialog open={open} onClose={onClose} data-tq-search="true" data-tq-view="search" data-tq-view-label={q.trim() ? `Search everything, for “${q.trim()}”` : "Search everything"}
       sx={{ "& .MuiDialog-container": { alignItems: "flex-start" }, ...(open ? {} : { visibility: "hidden" }) }}
-      PaperProps={{ sx: { mt: "9vh", width: 680, maxWidth: "calc(100vw - 32px)", bgcolor: PANEL, overflow: "hidden", m: 2 } }}>
-      <Box sx={{ display: "flex", alignItems: "center", gap: 1.25, px: 2, height: 56, borderBottom: `1px solid ${BORDER}` }}>
-        <SearchIcon sx={{ fontSize: 21, color: q ? INK : FAINT }} />
-        <InputBase autoFocus fullWidth value={q} onKeyDown={key}
-          onChange={(e) => { typed.current = e.target.value; if (held.current !== askOf(e.target.value)) held.current = ""; setQ(e.target.value); }}
-          placeholder={devMode ? "Search tasks, mail, chats, pull requests, the Advisor…" : "Search tasks, mail, chats, the Advisor…"} inputProps={{ "aria-label": "Search everything", "data-tq-search-input": "true" }}
-          sx={{ fontSize: 16, color: INK, "& input::placeholder": { color: FAINT, opacity: 1 } }} />
+      PaperProps={{ sx: { mt: { xs: "8px", sm: "9vh" }, width: 640, maxWidth: { xs: "calc(100vw - 16px)", sm: "calc(100vw - 32px)" }, bgcolor: PANEL, overflow: "hidden", m: { xs: 1, sm: 2 } } }}>
+      <Box sx={{ display: "flex", alignItems: "center", gap: 1.25, pl: 2, pr: 1, height: 52, borderBottom: `1px solid ${BORDER}`, fontSize: 16 }}>
+        <SearchIcon aria-hidden sx={{ fontSize: 20, color: FAINT, flexShrink: 0 }} />
+        <SearchLine {...box.line} autoFocus onKeyDown={key} placeholder="Search or type a filter" aria-label="Search everything" data-tq-search-input="true" sx={{ height: 28 }}
+          role="combobox" aria-expanded={rows.length > 0} aria-controls="tq-search-list" aria-autocomplete="list" aria-activedescendant={now >= 0 && rows[now] ? `tq-search-${now}` : undefined} />
+        {!isStart(q) && <Box component="button" type="button" data-tq-search-clear="" onMouseDown={(e) => e.preventDefault()} onClick={() => box.set("")}
+          sx={{ border: 0, bgcolor: "transparent", font: "inherit", fontSize: 12, color: FAINT, cursor: "pointer", px: 0.75, py: 0.5, borderRadius: "6px", "&:hover": { color: INK } }}>Clear</Box>}
         <Tooltip title="Close (Esc)"><IconButton size="small" aria-label="Close search" data-tq-search-close="" onClick={onClose}><CloseIcon sx={{ fontSize: 18, color: FAINT }} /></IconButton></Tooltip>
       </Box>
-      <Box sx={{ height: 2 }}>{busy && <LinearProgress sx={{ height: 2, bgcolor: "transparent", "& .MuiLinearProgress-bar": { bgcolor: ACCENT } }} />}</Box>
-      <Box role="tablist" sx={{ display: "flex", gap: 0.6, px: 2, pt: 1, pb: 0.5, flexWrap: "wrap" }}>
-          <Box component="button" type="button" aria-pressed={today} data-tq-search-today={today ? "on" : "off"}
-            onMouseDown={(e) => e.preventDefault()} onClick={() => { setToday((v) => !v); setOnly(""); setAt(0); held.current = ""; }}
-            title="The tasks you closed today"
-            sx={{ display: "inline-flex", alignItems: "center", gap: 0.5, height: 26, px: 1.1, borderRadius: 99, cursor: "pointer",
-              fontFamily: "inherit", fontSize: 11.5, fontWeight: 600, border: `1px solid ${today ? "var(--tq-border, #cbd4dc)" : BORDER}`,
-              bgcolor: today ? "var(--tq-inset, #e4e9ee)" : "transparent", color: today ? "var(--tq-link, #41525f)" : DIM, "&:hover": { bgcolor: today ? "var(--tq-inset, #e4e9ee)" : PANEL2 } }}>
-            <TaskAltIcon sx={{ fontSize: 13 }} />Done today
-          </Box>
-          {strip.length > 1 && strip.map((f) => (
-            <Box key={f.key || "all"} component="button" type="button" role="tab" aria-selected={only === f.key} data-tq-search-filter={f.key || "all"}
-              onMouseDown={(e) => e.preventDefault()} onClick={() => { setOnly(f.key); setAt(0); }}
-              sx={{ display: "inline-flex", alignItems: "center", gap: 0.6, height: 26, px: 1.1, borderRadius: 99, cursor: "pointer",
-                fontFamily: "inherit", fontSize: 11.5, fontWeight: 600, border: `1px solid ${only === f.key ? "var(--tq-border, #cbd4dc)" : BORDER}`,
-                bgcolor: only === f.key ? "var(--tq-inset, #e4e9ee)" : "transparent", color: only === f.key ? "var(--tq-link, #41525f)" : DIM,
-                "&:hover": { bgcolor: only === f.key ? "var(--tq-inset, #e4e9ee)" : PANEL2 } }}>
-              {f.label}<Box component="span" sx={{ fontSize: 10.5, color: FAINT, fontWeight: 600 }}>{f.n}</Box>
-            </Box>
-          ))}
-      </Box>
-      {/* rows that answer earlier words are drawn faint until the answer for these lands: they are not what Enter opens */}
-      <Box role="listbox" data-tq-search-settled={settled ? "true" : "false"}
-        sx={{ maxHeight: "min(60vh, 560px)", overflowY: "auto", py: 0.75, opacity: res && !settled ? 0.5 : 1, transition: "opacity .12s" }}>
-        {!res && (
-          <Box sx={{ px: 2.5, py: 3, textAlign: "center" }}>
-            <Box sx={{ display: "flex", justifyContent: "center", gap: 0.6, flexWrap: "wrap", mb: 1.25 }}>
-              {["task", "email", "chat", "pr", "advisor", "report", "source"].map((t) => <Pill key={t} hit={{ type: t }} />)}
-            </Box>
-            <Box sx={{ fontSize: 12.5, color: DIM }}>Every task, mail, chat line, pull request, Advisor post and source - open or closed.</Box>
-          </Box>
-        )}
-        {res && !hits.length && !busy && (
-          <Box sx={{ px: 2.5, py: 3, textAlign: "center", fontSize: 12.5, color: DIM }}>
-            {res.failed ? "Search didn't answer - try again in a moment." : today && !q.trim() ? "Nothing closed today yet."
-              : nothingMatches(String(res.q).replace(DONE_TODAY, "").trim())}</Box>
-        )}
-        {shown.groups.map((g) => (
-          <Box key={g.group} sx={{ mb: 0.5 }}>
-            <Box sx={{ px: 2.25, pt: 1, pb: 0.4, fontSize: 11.5, fontWeight: 600, color: FAINT, display: "flex", gap: 0.6 }}>
-              {g.group}<Box component="span" sx={{ fontWeight: 500 }}>{groupCount(g)}</Box></Box>
-            {g.hits.map((h) => { i += 1; const n = i; return (
-              <Row key={h.id} hit={h} words={words} on={n === at} onPick={pick} onHover={() => n !== at && setAt(n)} onMessage={aloneAs(res) ? null : message}
-                onTask={(tid) => { const find = opened({ tid }); onClose(); onOpenTask?.(tid, null, PICK); focusOpened(find); }} />); })}
-          </Box>
-        ))}
+      {/* ONE HEIGHT, whatever is in it: the box grew and shrank under the words at every key. Rows that still answer the words before are drawn
+          faint only when their answer is slow in coming - they are not what Enter opens */}
+      <Box id="tq-search-list" role="listbox" aria-label="Suggestions and results" data-tq-search-settled={settled ? "true" : "false"} sx={{ height: { xs: "min(60dvh, 460px)", sm: "min(54vh, 404px)" }, overflowY: "auto", py: 0.75 }}>
+        <WordRows rows={offered} at={now} id="tq-search" onPick={box.pick} onHover={setAt} />
+        <Box sx={{ opacity: res && !settled ? 0.5 : 1, transition: res && !settled ? "opacity .15s .35s" : "none" }}>
+          {settled && !rows.length && <Box data-tq-search-none="" sx={{ px: 3, pt: 8, textAlign: "center", fontSize: 13, color: DIM }}>
+            {res.failed ? "Search didn't answer - try again in a moment." : words.length ? nothingMatches(res.q) : "Nothing here fits that."}</Box>}
+          {shown.groups.map((g) => { const t = totalOf(res, g.group), cut = t.n > g.hits.length || t.more, by = kindsIn(g.group).map((k) => KIND_WORDS[k]).filter(Boolean);
+            return <Box key={g.group}>{head(g.group, cut ? `${g.hits.length} of ${countWords(t)}` : g.hits.length, cut && !whole && by.length ? () => box.set(added(q, ...by)) : null)}{g.hits.map(line)}</Box>; })}
+          {settled && !!book.length && <Box data-tq-search-late="">{head("From your address book", book.length)}{book.map(line)}</Box>}
+        </Box>
         {settled && aloneAs(res) && <Box data-tq-search-alone="" sx={{ px: 2.5, py: 1.25, fontSize: 12.5, color: DIM }}>{nothingYet(aloneAs(res))}
           <MessageThem person={hits[0]} onGo={message} sx={{ mt: 0.9 }} /></Box>}
       </Box>
-      {/* ...and with nothing to count, a phone draws no foot at all: it was an empty band (2026-12-25) */}
-      <Box sx={{ display: { xs: res && hits.length > 0 ? "flex" : "none", sm: "flex" }, alignItems: "center", gap: 1.5, px: 2, height: 36, borderTop: `1px solid ${BORDER}`, bgcolor: "var(--tq-panel, #faf8f5)",
-        fontSize: 11, color: FAINT }}>
-        {/* ONE LINE ON A PHONE TOO (the audit, 2026-11-15: at 390px the count wrapped to three lines and spilled under the footer): the
-            key hints are a keyboard's and are not drawn there; the count never wraps */}
-        <Box data-tq-search-keys="" sx={{ display: { xs: "none", sm: "flex" }, alignItems: "center", gap: 1.5, flexShrink: 0 }}>
-          <Box sx={{ display: "flex", alignItems: "center", gap: 0.5 }}><Kbd>↑</Kbd><Kbd>↓</Kbd>move</Box>
-          <Box sx={{ display: "flex", alignItems: "center", gap: 0.5 }}><Kbd>Enter</Kbd>open</Box>
-          <Box sx={{ display: "flex", alignItems: "center", gap: 0.5 }}><Kbd>Tab</Kbd>kind</Box>
+      {/* the keys are a keyboard's, and each group says its own count: a phone keeps the room */}
+      <Box sx={{ display: { xs: "none", sm: "flex" }, alignItems: "center", gap: 2, px: 2, height: 36, borderTop: `1px solid ${BORDER}`, fontSize: 11.5, color: FAINT }}>
+        <Box data-tq-search-keys="" sx={{ display: "flex", alignItems: "center", gap: 2, flexShrink: 0 }}>
+          <Box sx={{ display: "flex", alignItems: "center", gap: 0.5 }}><Kbd>↑</Kbd><Kbd>↓</Kbd>Move</Box>
+          <Box sx={{ display: "flex", alignItems: "center", gap: 0.5 }}><Kbd>↵</Kbd>Open</Box>
+          {offered.length > 0 && <Box sx={{ display: "flex", alignItems: "center", gap: 0.5 }}><Kbd>Tab</Kbd>Add filter</Box>}
         </Box>
         <Box sx={{ flex: 1 }} />
-        {res && hits.length > 0 && <Box data-tq-search-count="" sx={{ minWidth: 0, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{footer}</Box>}
+        {!!count && <Box data-tq-search-count="" sx={{ whiteSpace: "nowrap" }}>{count}</Box>}
       </Box>
     </Dialog>
   );

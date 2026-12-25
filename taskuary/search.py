@@ -15,7 +15,7 @@ Each answer says how much there was (`totals` by type, past the caps; `capped` w
 footer said "15 of 15" over a list cut at eight tasks - and a hit says WHY it matched (`why`) when nothing it shows does:
 "Ruth Bennett" listed six tasks with no Ruth anywhere on them."""
 import json, re
-from datetime import datetime
+from datetime import datetime, timedelta
 from urllib.parse import quote
 from . import connectorcatalog, settings_schema, wanames
 from .store import _fold, SQLiteStore, task_ref, TQ_REF, TYPED_REF
@@ -51,7 +51,8 @@ def _title(m: dict) -> str:
 
 def snippet(text: str, words, width: int = 150) -> str:
     """The passage around the first word that matched, on one line - or the start, when none is in the body."""
-    t = re.sub(r'\s+', ' ', str(text or '')).strip()
+    # ...a report carries its rows under its words as JSON (reports.py), which is nothing to read: the passage is from the words
+    t = re.sub(r'\s+', ' ', re.sub(r'\{"[^{}]*\}', ' ', str(text or ''))).strip()
     if not t: return ''
     low = t.lower()
     at = min((i for i in (low.find(w.lower()) for w in words) if i >= 0), default=-1)
@@ -121,23 +122,91 @@ def _task_why(t: dict, words, mail: list) -> str:
     return '; '.join(out)
 
 
-# DONE TODAY (the owner, 2026-11-06): the tasks closed today, a filter of the search box only - never on the rail. Asked as `done:today`
-# (the box's chip types it), with words or without; newest closed first, more of them than a word search shows
-DONE_TODAY, N_DONE = 'done:today', 40
+# THE FILTER WORDS (the owner, 2026-12-25: "if you search for today, it should say today or open or closed or like email"): `is:open`,
+# `from:erin`, `in:teams`, `when:today`, typed among the words or picked from what the box suggests (searchWords.js). They are a command's
+# grammar, never a meaning read into plain words: "today" typed alone is still a word to find. Two of one key are either, two keys are both.
+# A key with nothing after it yet, or a value it does not have, is left out. `status:` and `done:today` came first and still answer
+DONE_TODAY, N_KIND = 'done:today', 40            # ...a kind asked for by name shows more of itself than the mixed list has room for
+_TOKEN = re.compile(r'(?<!\S)(is|in|from|when|status|done):(?:"([^"]*)"?|(\S*))', re.I)
+_CODE, _PULL = "m.Channel IN ('github','gitlab')", "(IFNULL(m.SourceLink,'') LIKE '%/pull/%' OR IFNULL(m.SourceLink,'') LIKE '%/merge_requests/%')"
+_in_list = lambda col, vs: f"{col} IN ({','.join(repr(v) for v in sorted(vs))})"
+MSG_KINDS = {'email': "m.Channel='email'", 'chat': _in_list('m.Channel', CHAT), 'pr': f'{_CODE} AND {_PULL}', 'issue': f'{_CODE} AND NOT {_PULL}',
+             'advisor': "m.Channel='assistant'", 'report': "m.Channel='report'", 'note': "m.Channel='own'", 'ticket': _in_list('m.Channel', TICKET)}
+PLACE_KINDS = ('source', 'setting', 'connector', 'person')
+DAYS = {'today': (0, None), 'yesterday': (1, 0), 'week': (6, None), 'month': (29, None)}
+STATE_SQL = {'open': "Status NOT IN ('done','dropped')", 'closed': "Status='done'"}
 
 
-def _tasks(store, q: str, words, status: str = '', today: bool = False, n: int = None) -> tuple:
-    ts = store.list_tasks('done' if today else None, q=q, shown=True)
-    if status: ts = [t for t in ts if _fold(t.get('Status')).startswith(status)]
-    if today:
-        d = datetime.now().strftime('%Y-%m-%d')
-        ts = sorted((t for t in ts if str(t.get('ClosedAt') or '')[:10] == d), key=lambda t: str(t.get('ClosedAt')), reverse=True)
-    ids = _ids(words) | named(q)
-    if not status and not today: ts += [t for i in named(q) - {t['TaskId'] for t in ts} if (t := store.get_task(i))]
+def read(q: str) -> tuple:
+    """(the plain words, {key: [values]}) of what was typed."""
+    f = {}
+    def take(m):
+        k, v = m[1].lower(), _fold(m[2] if m[2] is not None else m[3]).strip()
+        if k == 'done': k, v = ('today', 'done') if v == 'today' else ('', '')
+        elif k == 'is': v = 'connector' if v == 'connection' else v; k = 'state' if v in STATE_SQL else 'kind' if v in MSG_KINDS or v in ('task', *PLACE_KINDS) else ''
+        elif k == 'when' and v not in DAYS: k = ''
+        if k == 'today': f.setdefault('state', []).append('closed'); f.setdefault('when', []).append('today')
+        elif k and v: f.setdefault(k, []).append(v)
+        return ' '
+    return ' '.join(_TOKEN.sub(take, str(q or '')).split()), f
+
+
+def _span(col: str, days) -> tuple:
+    """`col` inside any of the days asked for, as SQL and its values - the stamps are local 'YYYY-MM-DD HH:MM:SS' text."""
+    day, out, p = lambda n: (datetime.now() - timedelta(days=n)).strftime('%Y-%m-%d'), [], []
+    for lo, hi in (DAYS[d] for d in days):
+        out.append(f'({col} >= ?' + (f' AND {col} < ?)' if hi is not None else ')')); p += [day(lo)] + ([day(hi)] if hi is not None else [])
+    return f"({' OR '.join(out)})", p
+
+
+def _mail_where(store, f: dict, task=False) -> tuple:
+    """The filters as conditions on a message `m` - who from, on which channel, and (not where a task asks for its own mail) its day, its kind
+    and how its task stands."""
+    w, p = [], []
+    if f.get('in'): w.append(f"m.Channel IN ({','.join('?' * len(f['in']))})"); p += f['in']
+    if f.get('from'):
+        one = lambda who: ' AND '.join("tq_fold(IFNULL(m.FromName,'') || ' ' || IFNULL(m.FromEmail,'')) LIKE ? ESCAPE '\\'" for _ in who.split())
+        w.append(' OR '.join(f'({one(who)})' for who in f['from'])); p += [store._like_pat(x) for who in f['from'] for x in who.split()]
+    if not task:
+        if f.get('when'): sql, d = _span('IFNULL(m.SentAt, m.CreatedAt)', f['when']); w.append(sql); p += d
+        if ks := [MSG_KINDS[k] for k in f.get('kind', ()) if k in MSG_KINDS]: w.append(' OR '.join(f'({k})' for k in ks))
+        if f.get('state'): w.append(f"m.TaskId IN (SELECT TaskId FROM task WHERE {' OR '.join(STATE_SQL[x] for x in f['state'])})")
+    return [f'({x})' for x in w], p
+
+
+def task_ids(store, f: dict):
+    """The tasks the filters leave - None where they narrow nothing."""
+    w, p = [], []
+    if f.get('state'): w.append(f"({' OR '.join('t.' + STATE_SQL[x] for x in f['state'])})")
+    if f.get('status'): w.append('tq_fold(t.Status) LIKE ?'); p.append(f['status'][-1] + '%')
+    if f.get('in') or f.get('from'):
+        mw, mp = _mail_where(store, f, task=True); w.append(f"t.TaskId IN (SELECT m.TaskId FROM message m WHERE {' AND '.join(mw)})"); p += mp
+    if f.get('when'):
+        # a closed task's day is the day it was closed; any other's, the day it began, was closed or was last written to
+        cols = ['t.ClosedAt'] if f.get('state') == ['closed'] else ['t.CreatedAt', 't.ClosedAt']
+        spans = [_span(c, f['when']) for c in cols]
+        if len(cols) > 1:
+            sql, d = _span('IFNULL(m.SentAt, m.CreatedAt)', f['when']); spans.append((f't.TaskId IN (SELECT m.TaskId FROM message m WHERE {sql})', d))
+        w.append(f"({' OR '.join(x for x, _ in spans)})"); p += [v for _, d in spans for v in d]
+    return {r['TaskId'] for r in store._rows(f"SELECT t.TaskId FROM task t WHERE {' AND '.join(w)}", p)} if w else None
+
+
+def _tasks(store, q: str, words, f: dict, within=None, n: int = None) -> tuple:
+    # EVERY MATCH IS ORDERED ON A LIGHT READ, and only the few drawn are read whole (2026-12-25): each match's review, run, note and sources were
+    # gathered to be counted and thrown away
+    ids, asked = within, _ids(words) | named(q)
+    if words: ids = store.search_ids([q], True)[0]; ids = ids if within is None else ids & within
+    if not f: ids |= asked
+    if not ids: return [], 0
+    ts = store._rows("SELECT TaskId, Title, Status, UpdatedAt, CreatedAt, ClosedAt FROM task WHERE IFNULL(SourceRef,'') <> 'assistant:dock' "
+                     f"AND TaskId IN ({','.join(str(int(i)) for i in ids)})")
     # the id typed first, then open before closed, a title naming every word before one matched only through its mail, newest first
-    ts.sort(key=lambda t: str(t.get('UpdatedAt') or t.get('CreatedAt') or ''), reverse=True)
-    ts.sort(key=lambda t: (t['TaskId'] not in ids, t.get('Status') in CLOSED, not all(_in(t.get('Title'), w) for w in words)))
-    top, mail = ts[:n or (N_DONE if today else N_TASKS)], {}
+    shut_only = f.get('state') == ['closed']
+    ts.sort(key=lambda t: str((shut_only and t.get('ClosedAt')) or t.get('UpdatedAt') or t.get('CreatedAt') or ''), reverse=True)
+    ts.sort(key=lambda t: (t['TaskId'] not in asked, t.get('Status') in CLOSED, not all(_in(t.get('Title'), w) for w in words)))
+    order = [t['TaskId'] for t in ts[:n or (N_KIND if f else N_TASKS)]]
+    whole = {t['TaskId']: t for t in store.list_tasks(ids=order)}
+    top, mail = [whole[i] for i in order if i in whole], {}
     for r in store._rows(f"SELECT TaskId, Channel, SourceName, Subject, FromName, FromEmail, ExternalId, SourceLink, Direction, SentAt, CreatedAt FROM message WHERE TaskId IN "
                          f"({','.join('?' * len(top))})", [t['TaskId'] for t in top]) if top else []:
         mail.setdefault(r['TaskId'], []).append(r)
@@ -195,27 +264,31 @@ def _wa_ids(store, q: str) -> list:
 
 
 TITLE, HEAD = "IFNULL(TriageTitle,'')", "IFNULL(Subject,'') || ' ' || IFNULL(FromName,'') || ' ' || IFNULL(FromEmail,'')"
-def _message_ids(store, words) -> list:
+def _message_ids(store, words, only=((), ())) -> list:
+    where, p = list(only[0]), list(only[1])
+    # ...no word typed: the newest of what the filters leave - never a thread's earlier mail read in only as its context
+    if not words: return [r['MessageId'] for r in store._rows(f"SELECT m.MessageId FROM message m WHERE {' AND '.join([*where, 'm.Status IS NOT ?'])} "
+                                                              'ORDER BY m.SentAt DESC LIMIT ?', (*p, 'context', N_MSGS * 6))]
     pat = [f'%{w.lower()}%' for w in words]
     like = lambda cols: ' AND '.join(f"lower({cols}) LIKE ?" for _ in pat)
     # ...BY THE TITLE ITS ROW WEARS FIRST (the walk, 2026-11-18: "Nothing matches" for an FYI row's own words, with the row behind the dialog):
     # the rail names a message by triage's title (funnel.says), which the full-text index never held
-    titled = [r['MessageId'] for r in store._rows(f"SELECT MessageId FROM message WHERE TriageTitle IS NOT NULL AND {like(TITLE)} "
-                                                  'ORDER BY SentAt DESC LIMIT ?', (*pat, N_MSGS * 6))]
-    ids = store.message_search(words, limit=N_MSGS * 6, prefix=True)
+    titled = [r['MessageId'] for r in store._rows(f"SELECT m.MessageId FROM message m WHERE {' AND '.join(['m.TriageTitle IS NOT NULL', like(TITLE), *where])} "
+                                                  'ORDER BY m.SentAt DESC LIMIT ?', (*pat, *p, N_MSGS * 6))]
+    ids = store.message_search(words, limit=N_MSGS * 6, prefix=True, only=(where, p))
     # no full-text index on this SQLite: the subject and the sender, scanned - slower, never nothing
     if ids is None:
-        ids = [r['MessageId'] for r in store._rows(f"SELECT MessageId FROM message WHERE {like(HEAD)} "
-                                                   'ORDER BY SentAt DESC LIMIT ?', (*pat, N_MSGS * 6))]
+        ids = [r['MessageId'] for r in store._rows(f"SELECT m.MessageId FROM message m WHERE {' AND '.join([like(HEAD), *where])} "
+                                                   'ORDER BY m.SentAt DESC LIMIT ?', (*pat, *p, N_MSGS * 6))]
     from .reports import superseded
     ids = list(dict.fromkeys([*titled, *ids]))
     gone = superseded(store, ids)
     return [i for i in ids if i not in gone]
 
 
-def _messages(store, words, first=()) -> tuple:
+def _messages(store, words, first=(), only=((), ()), n: int = N_MSGS) -> tuple:
     had = set(first)
-    ids = [*first, *(i for i in _message_ids(store, words) if i not in had)]
+    ids = [*first, *(i for i in _message_ids(store, words, only) if i not in had)]
     # every match is counted, by thread and kind, from one light read - only the rows shown are read whole
     rows = {r['MessageId']: r for r in store._rows(
         f"SELECT MessageId, ConversationId, Channel, SourceLink FROM message WHERE MessageId IN ({','.join('?' * len(ids))})", ids)} if ids else {}
@@ -229,7 +302,7 @@ def _messages(store, words, first=()) -> tuple:
             if seen[conv]: seen[conv]['more'] += 1
             continue
         seen[conv] = None
-        m = store.get_message(mid) if len(out) < N_MSGS else None
+        m = store.get_message(mid) if len(out) < n else None
         k = kind_of(m or r); totals[k] = totals.get(k, 0) + 1
         if not m: continue
         t = store.get_task(m['TaskId']) if m.get('TaskId') else None
@@ -426,7 +499,7 @@ def places(store, q: str, n: int = 8) -> list:
 CHAT_TAG, DRAFTS = 'in agent chat', ('draft_reply', 'draft', 'clarification', 'slot')
 
 
-def _chat(store, words, skip) -> tuple:
+def _chat(store, words, skip, within=None) -> tuple:
     from .general import ASSISTANT_TYPE, DOCK_TAG, USER_TYPE, line_words
     from .selfclose import report_of
     from .store import is_internal
@@ -444,7 +517,7 @@ def _chat(store, words, skip) -> tuple:
                          (*DRAFTS, *pat))
     best = {}
     for c in sorted([*said, *({**d, 'ActorType': 'draft'} for d in drafts)], key=lambda c: str(c.get('CreatedAt') or ''), reverse=True):
-        if c['TaskId'] not in skip and c['TaskId'] not in best and all(_in(c['Body'], w) for w in words): best[c['TaskId']] = c
+        if c['TaskId'] not in skip and c['TaskId'] not in best and (within is None or c['TaskId'] in within) and all(_in(c['Body'], w) for w in words): best[c['TaskId']] = c
     out = []
     for tid, c in list(best.items())[:N_TASKS]:
         t = store.get_task(tid)
@@ -474,22 +547,56 @@ def everything(store, q: str, reader=None, n: int = None) -> dict:
 
 
 def _everything(store, q: str, n: int = None) -> dict:
-    toks = str(q or '').split()
-    # a task's status is asked for by name - `status:open` - and never matched as a word (store._search_where `shown`)
-    status = next((_fold(t[7:]) for t in toks if _fold(t).startswith('status:') and len(t) > 7), '')
-    today = any(_fold(t) == DONE_TODAY for t in toks)
-    rest = ' '.join(t for t in toks if not _fold(t).startswith('status:') and _fold(t) != DONE_TODAY)
+    # a filter word is asked for by name - `is:open` - and "open" typed plain is a word to find, never a task's status (store.search_ids `shown`)
+    rest, f = read(q)
     words = [w for w in re.findall(r'[\w@.\-]+', rest) if len(w) > 1 or w.isdigit()]
-    if not words and not status and not today: return {'q': q, 'hits': [], 'totals': {}, 'capped': False}
+    if not words and not f: return {'q': q, 'hits': [], 'totals': {}, 'capped': False}
     # +1 (555) 010-0123 is one phone number, not four words to find in a body
     if wanames.is_phone_query(rest): words = [wanames.digits(rest)]
-    tasks, n_tasks = _tasks(store, rest, words, status, today, n)
-    if status or today: return {'q': q, 'hits': tasks, 'totals': {'task': n_tasks}, 'capped': False}
-    chat, n_chat = _chat(store, words, {t['tid'] for t in tasks})
-    msgs, totals, capped = _messages(store, words, _wa_ids(store, rest))
-    srcs, sets, cons = _sources(store, words, rest), _settings(words), _connectors(store, words)
-    totals.update(task=n_tasks + n_chat, source=len(srcs), setting=len(sets), connector=len(cons))
-    return {'q': q, 'hits': tasks + chat + msgs + srcs[:N_SRCS] + sets[:N_PLACES] + cons[:N_PLACES], 'totals': totals, 'capped': capped}
+    kinds, narrowed = f.get('kind') or [], any(f.get(k) for k in ('state', 'status', 'in', 'from', 'when'))
+    # how a task stands asks for tasks, unless a kind is named beside it: `is:open` is his open tasks, `is:open is:email` the mail on them
+    want = lambda k: k in kinds if kinds else k == 'task' or not (f.get('state') or f.get('status'))
+    hits, totals, capped = [], {}, False
+    if want('task'):
+        within = task_ids(store, f)
+        tasks, n_tasks = _tasks(store, rest, words, f, within, n)
+        chat, n_chat = _chat(store, words, {t['tid'] for t in tasks}, within) if words else ([], 0)
+        hits += tasks + chat; totals['task'] = n_tasks + n_chat
+    if any(want(k) for k in MSG_KINDS):
+        only = _mail_where(store, f)
+        msgs, by, capped = _messages(store, words, _wa_ids(store, rest) if not f else (), only, N_KIND if kinds else N_MSGS)
+        hits += msgs; totals.update(by)
+    if not narrowed:
+        cap = lambda k, few: N_KIND if k in kinds else few
+        for k, few, find in (('source', N_SRCS, lambda: _sources(store, words, rest)), ('setting', N_PLACES, lambda: _settings(words)),
+                             ('connector', N_PLACES, lambda: _connectors(store, words))):
+            if want(k): got = find(); hits += got[:cap(k, few)]; totals[k] = len(got)
+    return {'q': q, 'hits': hits, 'totals': totals, 'capped': capped}
+
+
+# THE BOX'S OWN ANSWER, IN ONE READ (2026-12-25): the page asked for the hits and for the people beside them and drew neither until both were in,
+# and the people wait on Microsoft's and Google's directories - so every word typed waited on the internet. Everyone Taskuary already knows is
+# answered here, off the kept index (peoplesearch.index); a directory is asked on its own, after, and only for a name nobody here has
+N_PEOPLE = 4
+
+
+def box(store, q: str) -> dict:
+    got, (rest, f) = everything(store, q), read(q)
+    kinds = f.get('kind') or []
+    if len(rest) < 2 or ('person' not in kinds if kinds else f): return got
+    from . import peoplesearch
+    found = peoplesearch.plain(list(peoplesearch.index(store)[0].values()), rest, None)
+    people = [{'type': 'person', 'id': f"person:{r['to'].lower()}", 'title': r.get('name') or r['to'], 'to': r['to'],
+               'company': r.get('company') or peoplesearch.org_of(r['to'])} for r in found[:N_KIND if kinds else N_PEOPLE]]
+    return {**got, 'hits': got['hits'] + people, 'totals': {**got['totals'], **({'person': len(found)} if found else {})}}
+
+
+def suggestable(store) -> dict:
+    """What the filter words can name here: the channels something came in on, and the people he writes with most."""
+    from . import peoplesearch
+    people = sorted(peoplesearch.index(store)[0].values(), key=lambda r: (peoplesearch._rank(r), r['last']), reverse=True)[:200]
+    return {'channels': [r['Channel'] for r in store._rows('SELECT Channel, COUNT(*) n FROM message GROUP BY Channel ORDER BY n DESC') if r['Channel']],
+            'people': [{'name': r['name'], 'to': r['to']} for r in people if r.get('name')]}
 
 
 # ── WHAT EARLIER TASKS SETTLED (the owner, 2026-11-05, from Hermes' session_search: search before asking) ─────────────────────────────

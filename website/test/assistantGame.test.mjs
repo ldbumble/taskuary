@@ -73,6 +73,7 @@ test("a finished agent's card says what it found: every line since yours, not th
 
 test("every word the server offers ends in a stamp the game has", () => {
   for (const [verb, move] of Object.entries(VERB_MOVE)) assert.ok(MOVES[move], `${verb} ends in ${move}, which has no stamp`);
+  assert.equal(VERB_MOVE.mine, "kept", "an idea made into a task is on your list, not done");
 });
 
 test("the button that leads: answer who asked, hand over a task, close what is finished - the rest under More", () => {

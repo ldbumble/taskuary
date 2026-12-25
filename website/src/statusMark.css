@@ -5,11 +5,11 @@
 .tq-mark.spins::after { content: ""; position: absolute; inset: -3px; border-radius: 50%; border: 1.5px solid rgba(85, 105, 122, 0.22);
   border-top-color: #55697a; animation: tq-agent-ring 1s linear infinite; pointer-events: none; }
 @keyframes tq-agent-ring { to { transform: rotate(360deg); } }
-/* every other state: the lane's own mark, small, on the logo's corner, on what it stands on - the paper, or the row's own tint under the
-   pointer and on the table (--tq-mark-on) - so it reads over the logo: the hand in brass, the flag in green (StateGlyph.jsx) */
-.tq-mark .badge { position: absolute; right: -6px; bottom: -6px; display: grid; place-items: center; width: 12px; height: 12px; border-radius: 50%; color: var(--tq-success, #3f5943);
-  background: var(--tq-mark-on, var(--tq-panel, #fffdfb)); box-shadow: 0 0 0 1px var(--tq-mark-on, var(--tq-panel, #fffdfb)); pointer-events: none; }
-.tq-mark .badge.wave { color: var(--tq-warning, #8a641c); }
+/* every other state: the lane's own mark, small, tucked into the logo's lower corner. The logo is cut only along the mark's own shape, by what it stands on - the paper,
+   or the row's own tint under the pointer and on the table (--tq-mark-on, StateGlyph.jsx `edge`) - never by a disc behind it. Whole pixels off the logo, so it is sharp at 100%.
+   The hand in amber, the flag in green: light enough to be a colour on white, not another dark mark (the owner, 2026-12-25: "you made it too dark") */
+.tq-mark .badge { position: absolute; left: 9px; top: 6px; width: 12px; height: 12px; color: var(--tq-success, #3b8a52); pointer-events: none; }
+.tq-mark .badge.wave { color: var(--tq-warning, #c07f12); }
 /* on the rail the logo keeps a little room for its badge, so the badge never touches the title */
 .tq-pile-row .tq-mark { margin-right: 4px; }
 /* somebody waiting on you waves; the flag holds still */
@@ -25,6 +25,8 @@
   border-radius: 11px; border: 1px solid var(--tq-border, #d8d0c3); background: var(--tq-inset, #ebe6de); color: var(--tq-secondary, #5e574c); font: 600 11.5px 'IBM Plex Sans', system-ui, sans-serif;
   white-space: nowrap; }
 .tq-status-pill .mark { display: inline-flex; }
+.tq-status-pill .mark [data-tq-drawn="hand"] { color: var(--tq-warning, #b0730d); }        /* the rail's own colours, a shade deeper on the pill's tint */
+.tq-status-pill .mark [data-tq-drawn="flag"] { color: var(--tq-success, #3b8a52); }
 .tq-status-pill .tq-mark { margin: 0 2px; }
 .tq-status-pill.role-you { background: var(--tq-inset, #e3eadf); border-color: var(--tq-border, #c4d2c0); color: var(--tq-success, #3f5943); }
 .tq-status-pill.role-working { background: var(--tq-inset, #e4e9ee); border-color: var(--tq-border, #cbd4dc); color: var(--tq-link, #41525f); }

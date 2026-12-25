@@ -27,7 +27,7 @@ are in [CARD-DESIGN-OWNER.md](CARD-DESIGN-OWNER.md).
 ```
 
 1. **Two columns.** On the left a **210px stub**, tinted by kind, its right edge dashed. It says what the card is - its **kind** in Space
-   Grotesk 13/600 small caps (0.08em) - then every fact the card goes by, each a small-caps label (11px, 600, #7A867C) over its value
+   Grotesk 13/600 small caps (0.08em) - then every fact the card goes by, each a small-caps label (11px, 600, #5F6B61 - the mock-up's #7A867C read 3.3:1 on its own tint) over its value
    (13px, 600):
    - **To, Cc, Bcc: one person a line** - the name, then the address under it in 12px muted, **each on one line** - cut with an ellipsis where too long, the whole of it on hover, never wrapped or broken after its @ (the owner, 2026-12-14). An address alone stands as the value;
      a name the address book knows is drawn over it. Change and the Cc/Bcc/Add presses sit at the label's far end.

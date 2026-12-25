@@ -30,7 +30,8 @@
 /* ...its head as every table a card draws sets it (docs/CARD-DESIGN.md rule 3; the design judge, 2026-12-12: a sheet's head stood semibold ink on a
    tint, a view's muted on the card): the muted ink at 500 on the card's own surface, a rule under it */
 .tq-published-table th { position: sticky; top: 0; background: var(--tq-frame-bg, #fff); color: var(--tq-muted, #6e685f); font-weight: 500; box-shadow: inset 0 -1px 0 var(--tq-border, #e3ddd2); }
-.tq-aui-agent-body .tq-published { margin: 8px 0 2px; }
+/* ...the room under every card a turn sets down (ticket.css: 16px) - at 2px the agent's next words touched the file's card */
+.tq-aui-agent-body .tq-published { margin: 8px 0 16px; }
 /* a file the agent made for the task (taskOutputs.js): a workbook's sheets as tabs over the table, plain text as itself */
 .tq-published-file { cursor: default; }
 .tq-published-tabs { display: flex; gap: 2px; padding: 6px 12px 0; border-top: 1px solid var(--tq-border, #e3ddd2); overflow-x: auto; background: var(--tq-panel, #faf8f4); }
@@ -84,12 +85,21 @@
 /* One scroll container for both axes, including inside a chat turn. */
 .tq-sheet-grid { min-width: 0; max-width: 100%; overscroll-behavior: contain; }
 .tq-sheet-grid:focus-visible { outline: 2px solid var(--tq-link, #456981); outline-offset: -2px; }
-.tq-published-table.tq-sheet-grid table { table-layout: auto; width: max-content; border-collapse: separate; border-spacing: 0; }
+/* ...as wide as its columns, the one box scrolling: the chat's `* { max-width: 100% }` squeezed it to a phone's width and broke every word in two */
+.tq-published-table.tq-sheet-grid table { table-layout: auto; width: max-content; max-width: none; border-collapse: separate; border-spacing: 0; }
 .tq-published-table.tq-sheet-grid :is(th, td) { min-width: 5em; max-width: 260px; padding-block: 7px;
-  overflow-wrap: anywhere; vertical-align: middle; line-height: 1.35; }
+  overflow-wrap: break-word; word-break: normal; vertical-align: middle; line-height: 1.35; }
 .tq-sheet-grid th { z-index: 1; }
 .tq-sheet-grid :is(th, td) + :is(th, td) { border-left: 1px solid var(--tq-border, #eee9df); }
 .tq-published-table.tq-sheet-grid .n { text-align: right; }
 .tq-published-table.tq-sheet-grid td.n { white-space: nowrap; max-width: none; }
 .tq-sheet-grid tbody tr:nth-child(even) { background: color-mix(in srgb, currentColor 3%, transparent); }
 .tq-sheet-grid tbody tr:hover { background: color-mix(in srgb, var(--tq-link, #456981) 10%, transparent); }
+/* MORE BELOW, SAID BY THE EDGE: a preview taller than its room ends on a soft shade while there is more to scroll to, and on nothing at its end - a
+   page of words was cut mid-line at the card's foot as if that were all of it. Drawn by the box's own background, so it takes no script and no paint
+   as it scrolls: the card's ground rides with the words and covers the shade once the last line is up */
+.tq-published[data-tq-turn-files] .tq-published-page > :is(.tq-published-md, .tq-published-table, .tq-published-text),
+[data-tq-sheet-preview] > .tq-published-table {
+  background: linear-gradient(to top, var(--tq-frame-bg, #fff) 45%, transparent) bottom / 100% 28px no-repeat local,
+    linear-gradient(to top, var(--tq-more, rgb(38 37 33 / .13)), transparent) bottom / 100% 12px no-repeat scroll, var(--tq-frame-bg, #fff); }
+html[data-theme="dark"] { --tq-more: rgb(0 0 0 / .38); }

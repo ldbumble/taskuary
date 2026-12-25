@@ -172,3 +172,30 @@ test("a name and an address are each one line on the stub: cut where too long, t
   assert.ok(cc.querySelector(".tq-tk-name > button[aria-label^='Remove'], .tq-tk-addr > button[aria-label^='Remove']"), "the Remove is on the address's own line");
   assert.match(rule(".tq-tk-name, .tq-tk-addr"), /align-items: center/);
 });
+
+// THE CARDS' FINISH (2026-12-25): what the pictures of every card showed crooked, held by the values that drew it
+const cssOf = (f) => readFileSync(new URL(`../src/${f}`, import.meta.url), "utf8");
+test("a stamp never cuts the kind it stands beside: COMMENT is stamped DONE, not COMMENTED over COMM...", async () => {
+  const act = { action: "comment_issue", repo: "northwind/ledger", number: 12, body: "Fixed in the totals branch." };
+  const d = dom((await P).card(action(50, act, { Status: "approved", DecidedAt: "2026-12-12 10:44:00", FinalText: JSON.stringify({ ...act, result: { said: "commented" } }) })));
+  const kind = stubOf(d).querySelector("[data-tq-kind]").textContent, stamp = stubOf(d).querySelector("[data-tq-stamp]").textContent;
+  assert.ok(kind.length > 7 || kind.length + stamp.length <= 15, `"${kind}" and "${stamp}" stand on one line of a 162px stub`);
+});
+
+test("the small-caps labels read at 4.5:1 on every tint a stub takes, light and dark", () => {
+  const css = cssOf("ticket.css"), [light, dark] = [css.match(/:root \{([\s\S]*?)\n\}/)[1], css.match(/html\[data-theme="dark"\] \{([\s\S]*?)\n\}/)[1]];
+  const lum = (h) => { const [r, g, b] = [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255).map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+  for (const [name, vars] of [["light", light], ["dark", dark]]) {
+    const v = (k) => vars.match(new RegExp(`--${k}: (#[0-9A-Fa-f]{6})`))[1];
+    for (const k of ["tk-label", "tk-muted", "tk-kind"]) for (const bg of ["tk-mail", "tk-post", "tk-ask", "tk-ok-bg", "tk-fail-bg", "tk-no-bg"]) {
+      const [a, b] = [lum(v(k)), lum(v(bg))], ratio = (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+      assert.ok(ratio >= 4.5, `${name}: ${k} on ${bg} is ${ratio.toFixed(2)}:1`);
+    }
+  }
+});
+
+test("a sheet on a narrow card scrolls sideways and breaks no word", () => {
+  const css = cssOf("publishedPages.css");
+  assert.match(css.match(/\.tq-published-table\.tq-sheet-grid table \{([^}]*)\}/)[1], /max-width: none/, "as wide as its columns, past the chat's 100%");
+  assert.doesNotMatch(css.match(/\.tq-published-table\.tq-sheet-grid :is\(th, td\) \{([^}]*)\}/)[1], /overflow-wrap: anywhere/, "never inside a word");
+});

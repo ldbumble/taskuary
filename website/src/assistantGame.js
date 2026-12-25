@@ -4,24 +4,28 @@
 //
 // ONLY A THING DEALT WITH COUNTS. The first game counted what you had looked at, so a reply sent left its bar where it was. And no clock runs:
 // a game that pays for speed pays for sending a reply unread.
-import { levelOf, onYou, toRead } from "./lanes.js";
+import { isAgentKind, levelOf, onYou, toRead, waitsOnYou } from "./lanes.js";
 import { localDay, tsMs } from "./dates.js";
 import { plural } from "./timeWords.js";
 
 export const ROUND = 5;         // how many make a round: small enough to finish between two meetings
 const BUNDLE = 6;               // how many FYIs come up together, read with one press
 
-// Who is in the line, in the rail's own order: what is on you, then the reports, then the FYIs in bundles. An agent at work, a task waiting on
+// ...the header's "on you", and with it two the rail leaves to its rows: a draft still waiting for your press on a chat that is over, and an
+// agent's finished work, there to be closed. Both are one press from done, and a line that skipped them was never empty when it said so
+const forYou = (i) => onYou(i) || (!i.settling && levelOf(i) === "task" && (waitsOnYou(i) || (isAgentKind(i.kind) && i.kind !== "agent")));
+
+// Who is in the line, in the rail's own order: what is for you, then the reports, then the FYIs in bundles. An agent at work, a task waiting on
 // somebody else and one put away for later wait on nobody here.
 export function visitorsOf(items = []) {
   const one = (item) => ({ key: item.key, item });
-  const read = items.filter((i) => !onYou(i) && toRead(i) && !i.surfaced), fyi = read.filter((i) => levelOf(i) === "fyi" && i.kind !== "fyis");
+  const read = items.filter((i) => !forYou(i) && toRead(i) && !i.surfaced), fyi = read.filter((i) => levelOf(i) === "fyi" && i.kind !== "fyis");
   const bundles = [];
   for (let n = 0; n < fyi.length; n += BUNDLE) {
     const part = fyi.slice(n, n + BUNDLE);
     bundles.push(part.length === 1 ? one(part[0]) : { key: `fyis:${part[0].key}`, item: { key: `fyis:${part[0].key}`, kind: "fyis", lane: "fyi", items: part } });
   }
-  return [...items.filter((i) => onYou(i)).map(one), ...read.filter((i) => !fyi.includes(i)).map(one), ...bundles];
+  return [...items.filter(forYou).map(one), ...read.filter((i) => !fyi.includes(i)).map(one), ...bundles];
 }
 
 // ── a visit: what you did in the line since you opened it ───────────────────────────────────────────
@@ -53,7 +57,7 @@ export const MOVES = {
   done: { stamp: "Done", says: (n) => `${n} done` },
   read: { stamp: "Read", says: (n) => `${n} read` },
   later: { stamp: "For later", says: (n) => `${n} put off` },
-  passed: { stamp: "Not for me", says: (n) => `${n} passed on` },
+  passed: { stamp: "Passed on", says: (n) => `${n} passed on` },
 };
 export const roundSays = (round) => Object.entries(MOVES).map(([k, m]) => [round.filter((r) => r.move === k).length, m]).filter(([n]) => n).map(([n, m]) => m.says(n)).join(", ");
 // the server's own words for an item (concierge chips), as the move each one is here

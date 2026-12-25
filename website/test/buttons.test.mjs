@@ -77,6 +77,7 @@ const NOT_BUTTONS = {
   "TaskPage.jsx": ["Reply"],                                   // an untitled message's subject
   "assistantCards.jsx": ["New task"],                          // the channel name of a task you started
   "demoApi.js": ["New task"],                                  // a new demo task's default title
+  "assistantGame.js": ["Sent", "Read"],                        // the stamp on a card in the game: what the press came to
   "TasksView.jsx": ["New task"],                               // the new-task dialog's title
   // a setup wizard's own step forward - not the walk's Next, which puts an item down
   // ...and the skill import's Read, which reads a link or a path - not Next's badge on a report it read (2026-10-23)

@@ -20,6 +20,7 @@ import { AGENT_VERBS, rowMeta } from "./funnelPile.js";
 import { VERB_MOVE, movesFor, titleOf, whoOf } from "./assistantGame.js";
 import { afterExecute, proposalOf } from "./proposalCard.js";
 import { askReply } from "./replyDraft.js";
+import { proposalPresentation } from "./reviewProposal.js";
 import { press, sure } from "./press.js";
 import { openAppLink } from "./appLinks.js";
 import { restartBridge } from "./waBridge.js";
@@ -105,7 +106,7 @@ export default function VisitorCard({ visitor, next, waiting, pile, onLeave, onW
 
   // WHAT A PRESS LEAVES BEHIND: a reply that went closes nothing (sending and closing are two steps, the owner 2026-10-18), and the first game let the
   // same person come straight back for it. So where the task is still theirs to close it is asked here, once - and one that moved on leaves at once
-  const settled = async (move) => { const left = await pile(item); if (!live.current) return; if (left && item.tid && move !== "handed" && move !== "answered") setWent(move); else onLeave(move); };
+  const settled = async (move) => { const t = item.tid ? (await api.get(`/api/tasks/${item.tid}`).catch(() => null))?.data?.task : null; if (!live.current) return; if (t && !["done", "dropped"].includes(t.Status)) setWent(move); else onLeave(move); };
   const run = async (move, f) => {
     setBusy(true); setErr("");
     try { const out = await f(); if (move) await (["sent", "approved"].includes(move) ? settled(move) : onLeave(move)); return out ?? true; }
@@ -164,15 +165,15 @@ export default function VisitorCard({ visitor, next, waiting, pile, onLeave, onW
   });
 
   const report = closing && task ? readReport(reportOf(task)?.Body || "") : null, who = isOwn(item) ? "Your own task" : personName(whoOf(visitor)), meta = bundle ? null : rowMeta(item);
-  const words = item.mid && !closing;
+  const words = item.mid && !closing, quoted = review && !!review.Preview && !proposalPresentation(review);     // a draft's own card shows what they wrote, above the answer
   return (
     <Box data-tq-visitor={item.key} sx={{ display: "flex", flexDirection: "column", minHeight: 0, maxHeight: "100%" }}>
       <Box sx={{ px: 3, pt: 2.5, pb: 1.5 }}>
         <Box sx={{ display: "flex", alignItems: "center", gap: 0.9, color: DIM, fontSize: 13, minHeight: 20 }}>
-          {asking ? <TaskuaryMark size={17} /> : <SourceMark item={bundle ? { kind: "fyis" } : item} size={17} />}
-          <Box component="span" sx={{ fontWeight: 600, color: INK }}>{asking ? "An agent" : who}</Box>
-          {!bundle && !asking && item.channel && item.channel !== "own" && <span>{channelWord(item.channel)}</span>}
-          {meta && <Box component="span" sx={{ color: FAINT, whiteSpace: "nowrap" }}>{meta.word}</Box>}
+          {asking || closing ? <TaskuaryMark size={17} /> : <SourceMark item={bundle ? { kind: "fyis" } : item} size={17} />}
+          <Box component="span" sx={{ fontWeight: 600, color: INK, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{asking || closing ? "An agent" : who}</Box>
+          {!bundle && !asking && !closing && item.channel && item.channel !== "own" && <span>{channelWord(item.channel)}</span>}
+          {meta && meta.word.toLowerCase() !== channelWord(item.channel)?.toLowerCase() && <Box component="span" sx={{ color: FAINT, whiteSpace: "nowrap" }}>{meta.word}</Box>}
           <Box component="span" sx={{ ml: "auto", color: FAINT, whiteSpace: "nowrap" }}>{ago(item.since || item.when)}</Box>
         </Box>
         <Typography component="h2" sx={{ fontSize: 20, lineHeight: 1.3, fontWeight: 600, color: INK, mt: 0.9, textWrap: "balance", overflowWrap: "anywhere" }}>{titleOf(visitor)}</Typography>
@@ -193,7 +194,7 @@ export default function VisitorCard({ visitor, next, waiting, pile, onLeave, onW
             {report?.summary ? <><Box sx={label}>What the agent found</Box><Md text={report.summary} />{report.actions && <><Box sx={{ ...label, mt: 1.5 }}>What it did</Box><Md text={report.actions} /></>}</>
               : task ? <Md text={report?.text || item.summary || item.preview || "The agent finished. Its work is on the task."} /> : null}</Box>
           : <>
-            {words ? <FullText mid={item.mid} /> : <Typography sx={{ fontSize: 14, lineHeight: 1.6, color: INK }}>{task?.task?.Summary || item.preview || item.why}</Typography>}
+            {quoted ? null : words ? <FullText mid={item.mid} /> : <Typography sx={{ fontSize: 14, lineHeight: 1.6, color: INK }}>{task?.task?.Summary || item.preview || item.why}</Typography>}
           </>}
         {!bundle && !closing && !review && steps?.length > 0 && <Steps tid={item.tid} list={steps} onTick={setSteps} />}
         {review && !went && <Box sx={{ mt: 2 }} data-tq-game-decision=""><ReviewDecision review={review} onChanged={decided} onSent={() => settled("sent")} onOpenTask={onOpenTask} /></Box>}
@@ -214,11 +215,12 @@ export default function VisitorCard({ visitor, next, waiting, pile, onLeave, onW
         </> : <>
           {showLead && toRead && <Tooltip title="Read. It leaves the list, and search still finds it (1)"><Button variant="contained" disableElevation disabled={busy} onClick={gotIt}>Got it</Button></Tooltip>}
           {showLead && lead.map((c, n) => <Button key={c.verb} variant={n || toRead ? "outlined" : "contained"} disableElevation disabled={busy} title={c.hint} onClick={() => doVerb(c.verb)}>{c.label}</Button>)}
+          {review && more.some((c) => c.verb === "close") && <Button variant="outlined" disabled={busy} title={btnHint("close")} onClick={() => doVerb("close")}>{btn("close")}</Button>}
           {(more.length > 0 || item.tid) && <Button sx={quiet} disabled={busy} onClick={(e) => setMenu(e.currentTarget)} endIcon={<KeyboardArrowDownIcon sx={{ fontSize: "16px !important", ml: -0.75 }} />} aria-haspopup="menu">More</Button>}
           {waiting > 0 && <Button sx={{ ...quiet, ml: "auto" }} disabled={busy} onClick={onWait} endIcon={<EastIcon sx={{ fontSize: "15px !important" }} />} title={`To the back of the line${next ? `. ${next} is next` : ""} (W)`}>Let them wait</Button>}
         </>}
         <Menu open={!!menu} anchorEl={menu} onClose={() => setMenu(null)}>
-          {more.map((c) => <MenuItem key={c.verb} title={c.hint} onClick={() => doVerb(c.verb)}>{c.label}</MenuItem>)}
+          {more.filter((c) => !review || c.verb !== "close").map((c) => <MenuItem key={c.verb} title={c.hint} onClick={() => doVerb(c.verb)}>{c.label}</MenuItem>)}
           {item.tid && <MenuItem onClick={() => { setMenu(null); onOpenTask?.(item.tid, { start: false }); }}>Open the task</MenuItem>}
         </Menu>
         {remind && <RemindPicker task={{ TaskId: item.tid || `idea-${item.idea}`, RemindAt: "" }} anchor={remind} onClose={() => setRemind(null)} path={item.kind === "idea" && item.idea ? `/api/assistant/ideas/${item.idea}/snooze` : undefined}

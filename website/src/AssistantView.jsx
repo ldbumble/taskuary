@@ -244,7 +244,7 @@ function TodayActivity({ onReading }) {
     {failure} {data && `Showing figures from ${data.received.toLocaleTimeString()}. `}
     Retrying automatically. <button type="button" onClick={() => retry.current?.()}>Retry now</button>
   </div>;
-  if (failure && !data) return <div className="tq-day-pane">{warning}</div>;
+  if (failure && !data) return <DayRoom name="activity" settled={false}><div className="tq-day-pane">{warning}</div></DayRoom>;
   const { api: apiCost, hipaa } = todaySpend(data || {});
   const { counts, models, modelCount, groups, total } = dailyUsage(data || {});
   const num = n => n.toLocaleString("en-US");

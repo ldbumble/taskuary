@@ -1464,7 +1464,7 @@ const AuditHistory = () => {
             {r.EntityType}{r.EntityId ? ` ${r.EntityType === "task" ? `TQ-${String(r.EntityId).padStart(4, "0")}` : `#${r.EntityId}`}` : ""}
             {r.Detail ? ` — ${typeof r.Detail === "string" ? r.Detail : JSON.stringify(r.Detail)}` : ""}
           </Typography>
-          <Typography variant="caption" sx={{ ...mono, color: "var(--tq-muted, #cfc9bf)", fontSize: 9.5 }} title={`row hash ${r.RowHash || ""}`}>{String(r.RowHash || "").slice(0, 8)}</Typography>
+          <Typography variant="caption" sx={{ ...mono, color: "var(--tq-muted, #6e685f)", fontSize: 9.5 }} title={`row hash ${r.RowHash || ""}`}>{String(r.RowHash || "").slice(0, 8)}</Typography>
         </Box>
       ))}
     </Box>

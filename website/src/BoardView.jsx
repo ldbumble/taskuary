@@ -54,7 +54,7 @@ const agentBadge = (name, runStatus, isLive) => {
   const cmd = cliName(name);
   const hit = Object.entries(AGENT_HUES).find(([k]) => cmd.includes(k));
   if (!name) return null;
-  return { word: String(name), cli: cmd, color: hit?.[1] || "var(--tq-warning, #867f74)" };
+  return { word: String(name), cli: cmd, color: hit?.[1] || "var(--tq-muted, #6e685f)" };
 };
 
 // A card's peephole into the running agent: the last couple of console lines, live - and the

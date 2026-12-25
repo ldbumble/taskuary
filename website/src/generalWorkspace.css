@@ -2,10 +2,10 @@
 .tq-aui-viewport { width: 100%; max-width: 100%; flex: 1 1 auto; min-width: 0; min-height: 0; overflow-x: hidden; overflow-y: auto; display: flex; flex-direction: column; --tq-vp-top: 18px; --tq-src: 28px; --tq-src-room: 36px; padding: var(--tq-vp-top) calc(var(--tq-src-room) + 10px) calc(var(--tq-working-row) + var(--tq-step-gap)) 18px; box-sizing: border-box; scrollbar-width: thin; container-type: inline-size; }
 .tq-aui-welcome { margin: auto 0 18px; max-width: none; display: flex; align-items: flex-start; gap: 10px; color: var(--tq-secondary, #667164); }
 .tq-aui-welcome-title { color: var(--tq-text, #343832); font-weight: 600; font-size: 15px; }
-.tq-aui-welcome-copy { color: var(--tq-muted, #77766f); font-size: 12.5px; margin-top: 3px; line-height: 1.45; }
+.tq-aui-welcome-copy { color: var(--tq-muted, #6e685f); font-size: 12.5px; margin-top: 3px; line-height: 1.45; }
 .tq-aui-message { width: 100%; max-width: 100%; min-width: 0; margin: 0 auto 18px; display: grid; grid-template-columns: 66px minmax(0, 1fr); gap: 10px; align-items: start; box-sizing: border-box; }
 /* THE TURN'S HEAD IN THE CHAT'S OWN TYPE, as his "You · 11:18 PM" is (the owner, again 2026-11-18): it was 9px monospace capitals */
-.tq-aui-role { padding-top: 8px; color: var(--tq-warning, #6b6559); font-weight: 600; font-size: 11.5px; line-height: 1.3; }
+.tq-aui-role { padding-top: 8px; color: var(--tq-muted, #6b6559); font-weight: 600; font-size: 11.5px; line-height: 1.3; }
 .tq-aui-brief > * { grid-column: 1 / -1; }
 /* HIS LINE IS ONE RIGHT-SIDE BUBBLE, WHEREVER IT IS DRAWN (the owner, 2026-12-05: "inputs are right side, outputs left side"): typed, a routine's
    or a report's prompt, the item a task started from, an item's own box (PressedLine) - one rule, never scoped to a surface: scoped to the chat,
@@ -69,7 +69,7 @@
 .tq-aui-working-fold { margin: 0 0 8px; }
 .tq-aui-working-fold > summary { cursor: pointer; display: flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--tq-secondary, #6e685f); list-style: none; }
 .tq-aui-working-fold > summary::-webkit-details-marker { display: none; }
-.tq-aui-working-fold > summary::after { content: "▸"; font-size: 10px; color: var(--tq-warning, #a9a294); }
+.tq-aui-working-fold > summary::after { content: "▸"; font-size: 10px; color: var(--tq-muted, #a9a294); }
 .tq-aui-working-fold[open] > summary::after { content: "▾"; }
 .tq-aui-working-fold > summary:hover { color: var(--tq-text, #292824); }
 .tq-aui-working-fold > .tq-aui-steps { margin-top: 6px; }
@@ -97,7 +97,7 @@
    0px between): a block of its words keeps a paragraph's room under it whatever comes next - more words, its steps, its answer - at work
    and at rest, in a fold too. The room is a paragraph's own inside one message (md.jsx `& p`) */
 .tq-aui-agent-body > .tq-md:not(:last-child), .tq-aui-working-fold > .tq-md:not(:last-child) { margin-bottom: 6px; }
-.tq-aui-thinking span { color: var(--tq-muted, #8b877e); font-size: 12.5px; line-height: 1.3; }
+.tq-aui-thinking span { color: var(--tq-muted, #6e685f); font-size: 12.5px; line-height: 1.3; }
 /* WORK UNDER WAY IS ITS WORDS, A LIGHT PASSING OVER THEM (the owner, 2026-12-14: "i hate the 3 dots" - the shimmer open-source chats use, Vercel's
    AI chatbot and Open WebUI): what it is doing, said, never a row of bouncing dots beside it. Still where motion is turned down */
 .tq-shimmer { color: var(--tq-muted, #8b877e); background: linear-gradient(90deg, var(--tq-muted, #8b877e) 0%, var(--tq-muted, #8b877e) 38%,
@@ -129,13 +129,13 @@
 .tq-aui-footer > .tq-aui-over-box { flex: 0 1 auto; min-height: 0; overflow-y: auto; scrollbar-width: thin; }
 .tq-aui-composer { width: 100%; margin: 0 auto; min-height: 40px; display: flex; flex-wrap: nowrap; align-items: center; gap: 5px; padding: 6px 7px; border: 1px solid var(--tq-border, #d5d0c7); background: var(--tq-panel, #fff); border-radius: 13px; box-shadow: 0 2px 8px #39352d0b; }
 .tq-aui-input { flex: 1; min-width: 0; resize: none; border: 0; outline: 0; background: transparent; color: var(--tq-text, #292824); font: inherit; font-size: 13px; line-height: 1.45; padding: 5px 5px; overflow-x: hidden; white-space: pre-wrap; overflow-wrap: anywhere; }
-.tq-aui-input::placeholder { color: var(--tq-muted, #8f8b84); }
+.tq-aui-input::placeholder { color: var(--tq-muted, #767168); }
 /* ...its height, cap and scroll are the one box's for every door (growBox.jsx, growBox.css) */
 .tq-aui-send { width: 34px; height: 34px; flex: 0 0 34px; border: 0; border-radius: 9px; display: grid; place-items: center; cursor: pointer; color: white; background: #738275; }
 .tq-aui-send:disabled { cursor: default; opacity: .4; }
 /* ...the faint 9px line under the box. A turn or a line that FAILED is not one: it is the failed step's own note (agentStepRows.css
    .tq-aui-note-error), where it happened - drawn here, "It stopped without saying why" was a grey 9px centred whisper (the visual pass, 2026-11-18) */
-.tq-aui-hint { margin: 5px auto 0; text-align: center; color: var(--tq-muted, #a09b92); font: 9px/1.2 'Cascadia Mono', Consolas, monospace; }
+.tq-aui-hint { margin: 5px auto 0; text-align: center; color: var(--tq-muted, #6e685f); font: 9px/1.2 'Cascadia Mono', Consolas, monospace; }
 .tq-aui-attachments { box-sizing: border-box; }
 /* ...but the line over a card in a row is words he reads, in the chat's own type (design round 4, 2026-11-19: "2 of 4 · next: the email to ..."
    in 9px grey monospace, missed by every walk) */
@@ -208,7 +208,7 @@
 .tq-aui-chat .tq-aui-arrived { justify-self: end; max-width: 75%; border-top: 0; margin: 0; padding: 8px 12px; background: var(--tq-panel, #fff); border: 1px solid var(--tq-border, #dfdbd3); border-radius: 13px; }
 .tq-aui-chat .tq-aui-brief { justify-items: end; }
 .tq-aui-chat .tq-aui-arrived-own { justify-self: start; background: var(--tq-panel, #f7f4ee); }
-.tq-aui-chat .tq-aui-arrived-head { color: var(--tq-warning, #6b6559); font-weight: 600; font-size: 11.5px; }
+.tq-aui-chat .tq-aui-arrived-head { color: var(--tq-muted, #6b6559); font-weight: 600; font-size: 11.5px; }
 /* ...the next of a burst from the same sender sits close under the first, its time alone over it (GeneralWorkspace Arrived) */
 .tq-aui-chat .tq-aui-arrived-more { margin-top: -8px; }
 .tq-aui-arrived-files > div { margin-top: 2px; }
@@ -216,12 +216,12 @@
 .tq-aui-arrived-earlier { display: flex; flex-direction: column; align-items: stretch; }
 .tq-aui-arrived-earlier .tq-aui-arrived, .tq-aui-chat .tq-aui-arrived-earlier .tq-aui-arrived { max-width: none; width: auto; margin: 6px 0 0; padding: 0 0 0 8px; border: 0;
   border-left: 2px solid var(--tq-border, #d8d3c8); border-radius: 0; background: none; align-self: stretch; }
-.tq-aui-chat .tq-aui-arrived-more .tq-aui-arrived-head { font-weight: 500; color: var(--tq-muted, #8b877e); }
+.tq-aui-chat .tq-aui-arrived-more .tq-aui-arrived-head { font-weight: 500; color: var(--tq-muted, #6e685f); }
 .tq-aui-user-head { justify-self: end; }
-.tq-aui-chat .tq-aui-user-head { color: var(--tq-warning, #6b6559); font-weight: 600; font-size: 11.5px; margin-bottom: 3px; }
+.tq-aui-chat .tq-aui-user-head { color: var(--tq-muted, #6b6559); font-weight: 600; font-size: 11.5px; margin-bottom: 3px; }
 /* ...the owner's next line in a row sits close under the one before, a new minute's time alone over it (GeneralWorkspace UserMessage) */
 .tq-aui-chat .tq-aui-message.tq-aui-before-more { margin-bottom: 8px; }
-.tq-aui-chat .tq-aui-user-more .tq-aui-user-head { font-weight: 500; color: var(--tq-muted, #8b877e); }
+.tq-aui-chat .tq-aui-user-more .tq-aui-user-head { font-weight: 500; color: var(--tq-muted, #6e685f); }
 /* ...THE CHAT TAKES THE ROOM (the owner, 2026-11-05: "let's make the ui components as minimal as possible to leave space for that chat"): its box
    sits on the card's foot, and inside it the draft is the message and its Send - no Redraft bar or button (the chat redrafts it when asked),
    no line explaining the two Sends */
@@ -232,14 +232,14 @@
 .tq-aui-chat [data-tq-review-reason], [data-tq-no-agent-chat] [data-tq-review-reason] { display: none !important; }
 /* a failed step opened: why first, in plain words; the raw tool output folded under it (AgentStepRows, 2026-11-05) */
 .tq-aui-step-why { font-size: 12.5px; color: var(--tq-secondary, #5f5a50); padding: 4px 0 2px 16px; overflow-wrap: anywhere; }
-.tq-aui-step-raw > summary { font-size: 11.5px; color: var(--tq-muted, #8b877e); cursor: pointer; padding-left: 16px; }
+.tq-aui-step-raw > summary { font-size: 11.5px; color: var(--tq-muted, #6e685f); cursor: pointer; padding-left: 16px; }
 
 /* a chat task's quiet lines (the owner, 2026-11-06): no AI over the box, and how a closed task closed at the stream's foot */
-.tq-aui-noai { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; padding: 0 4px 4px; color: var(--tq-warning, #7a7468); font-size: 12px; }
+.tq-aui-noai { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; padding: 0 4px 4px; color: var(--tq-muted, #6e685f); font-size: 12px; }
 .tq-aui-closed { margin: 10px 16px 4px; color: var(--tq-success, #6f8a6e); font-size: 12.5px; }
 /* an owner's press on the task (Remind me, Change, a hand-off): an event in the stream, never a bubble that reads as typed */
 .tq-aui-press > * { grid-column: 1 / -1; }
-.tq-aui-press-line { margin: 2px 16px 10px; color: var(--tq-muted, #858078); font-size: 12px; }
+.tq-aui-press-line { margin: 2px 16px 10px; color: var(--tq-muted, #6e685f); font-size: 12px; }
 /* ...the turn a press let go on drawn under the same head (chatStream.continues) */
 .tq-aui-chat .tq-aui-agent-more { margin-top: -8px; }
 
@@ -252,19 +252,19 @@
 /* ...and a row of a long chat not drawn yet (lateRows.js) is that room alone, until it is drawn - before it can be in sight */
 .tq-conv > [data-tq-late] { display: block; height: var(--tq-row-kept, 120px); }
 .tq-aui-viewport:has(> .tq-conv) { overflow-anchor: none; }      /* the chat pins its own end (GeneralWorkspace): the browser's anchoring moved it back as a turn's steps folded */
-.tq-conv-pending-more { font-size: 11.5px; color: var(--tq-muted, #8b877e); }
+.tq-conv-pending-more { font-size: 11.5px; color: var(--tq-muted, #6e685f); }
 .tq-conv-pending-row { display: flex; align-items: center; gap: 6px; max-width: min(80%, 600px); padding: 4px 5px 4px 13px; border: 1px solid var(--tq-border, #e4e0d9); border-radius: 14px; background: var(--tq-inset, #f4f1ea); font-size: 14px; line-height: 1.5; color: var(--tq-muted, #8b877e); }      /* ...larger and grey while it waits; it fills in and sinks to size where it is heard (data-tq-land) */
-.tq-conv-pending-act { flex: 0 0 auto; display: inline-flex; align-items: center; padding: 1px 6px; border: 0; border-radius: 10px; background: none; color: var(--tq-muted, #8b877e); font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; }
+.tq-conv-pending-act { flex: 0 0 auto; display: inline-flex; align-items: center; padding: 1px 6px; border: 0; border-radius: 10px; background: none; color: var(--tq-muted, #6e685f); font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; }
 .tq-conv-pending-act:hover { color: var(--tq-text, #292824); background: var(--tq-panel, #fff); }
 .tq-conv-pending-words { flex: 1 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tq-conv-pending-row > .tq-attach-chip { flex: 0 0 auto; max-width: 200px; }
 /* ...and on his sent line a pill is never wider than its bubble: in a narrow one a long file name ran out of the bubble's side */
 [data-tq-line-came] > .tq-attach-chip { max-width: min(240px, 100%); box-shadow: inset 0 0 0 1px var(--tq-border, #dfdbd3); }      /* ...edged: at night its tint is the bubble's own */
 .tq-aui-arrived-words.tq-aui-arrived-open, .tq-aui-arrived-reply.tq-aui-arrived-open { display: block; -webkit-line-clamp: unset; overflow: visible; }
-.tq-aui-arrived-more-btn { align-self: flex-start; margin-top: 2px; padding: 0; border: 0; background: none; color: var(--tq-muted, #8b877e); font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; }
+.tq-aui-arrived-more-btn { align-self: flex-start; margin-top: 2px; padding: 0; border: 0; background: none; color: var(--tq-muted, #6e685f); font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; }
 .tq-aui-arrived-more-btn:hover { color: var(--tq-text, #292824); text-decoration: underline; }
 /* the working line beside a turn's dots (GeneralWorkspace ConvTurn): the newest step's words, one quiet line, only its words change */
-.tq-aui-working-line { margin-left: 8px; min-width: 0; max-width: 60ch; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 12.5px; color: var(--tq-muted, #8b877e); }
+.tq-aui-working-line { margin-left: 8px; min-width: 0; max-width: 60ch; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 12.5px; color: var(--tq-muted, #6e685f); }
 /* the fold's count is a button inside its summary (GeneralWorkspace Fold): drawn as the quiet line it was */
 .tq-aui-fold-btn {
   display: flex; align-items: center; gap: 9px; min-width: 0; padding: 2px 0; border: 0;
@@ -281,12 +281,12 @@
 .tq-suggest { position: fixed; z-index: 1400; display: flex; flex-direction: column; max-height: min(320px, 45vh); overflow-y: auto; padding: 4px; border: 1px solid var(--tq-border, #d5d0c7); border-radius: 10px; background: var(--tq-panel, #fff); box-shadow: 0 8px 24px #39352d24; }
 .tq-suggest-row { display: flex; align-items: baseline; gap: 8px; min-width: 0; padding: 6px 8px; border: 0; border-radius: 7px; background: transparent; color: var(--tq-text, #292824); font: inherit; font-size: 13px; line-height: 1.35; text-align: left; cursor: pointer; }
 .tq-suggest-row.on { background: var(--tq-hover, #f1eee8); }
-.tq-suggest-kind { flex: 0 0 auto; min-width: 52px; font-size: 10.5px; font-weight: 600; letter-spacing: .02em; text-transform: uppercase; color: var(--tq-muted, #8f8b84); }
+.tq-suggest-kind { flex: 0 0 auto; min-width: 52px; font-size: 10.5px; font-weight: 600; letter-spacing: .02em; text-transform: uppercase; color: var(--tq-muted, #6e685f); }
 .tq-suggest-row[data-tq-kind=action] .tq-suggest-kind { color: #5f7a63; }
 .tq-suggest-row[data-tq-kind=person] .tq-suggest-kind { color: #5a6f86; }
 .tq-suggest-label { flex: 0 1 auto; min-width: 0; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.tq-suggest-sub { flex: 1 1 auto; min-width: 0; color: var(--tq-muted, #8f8b84); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.tq-suggest-row kbd { flex: 0 0 auto; margin-left: auto; font: 10px/1 'Cascadia Mono', Consolas, monospace; padding: 2px 4px; border-radius: 4px; background: var(--tq-panel, #fff); color: var(--tq-muted, #8f8b84); border: 1px solid var(--tq-border, #d5d0c7); }
+.tq-suggest-sub { flex: 1 1 auto; min-width: 0; color: var(--tq-muted, #6e685f); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tq-suggest-row kbd { flex: 0 0 auto; margin-left: auto; font: 10px/1 'Cascadia Mono', Consolas, monospace; padding: 2px 4px; border-radius: 4px; background: var(--tq-panel, #fff); color: var(--tq-muted, #6e685f); border: 1px solid var(--tq-border, #d5d0c7); }
 /* ...and a token: the words of a thing he picked, drawn as a chip on a layer behind the box's own text (TokenLayer) - the text is the box's */
 .tq-aui-input { position: relative; z-index: 1; }
 .tq-tok-layer { position: absolute; z-index: 0; box-sizing: border-box; margin: 0; border: 0; overflow: hidden; pointer-events: none; color: transparent; white-space: pre-wrap; overflow-wrap: anywhere; }

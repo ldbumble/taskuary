@@ -27,7 +27,8 @@ export function landingWords(s) {
     // ...the second button: the next likeliest land
     first: firstHow(s, p), second: secondHow(s, p),
     done: s.landed ? `✓ ${DONE[s.landed.how] || HOW[s.landed.how] || s.landed.how}` : "",
-    doneLine: s.landed ? String(s.landed.sha || "").slice(0, 7) : "",
+    // ...opened with no press of his (landing._draft_pr): who did it, said where his press would have been
+    doneLine: s.landed?.unasked ? "Opened by itself, as a draft" : s.landed ? String(s.landed.sha || "").slice(0, 7) : "",
   };
 }
 

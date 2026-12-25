@@ -296,6 +296,58 @@ class LandingTests(unittest.TestCase):
         self.assertTrue(git(remote, 'rev-parse', 'fix-rounding'))
 
 
+    def connected(self, repo='northwind/ledger'):
+        "His repo as Connections holds it, its origin a bare copy here; -> (that copy, GitHub's answer to a pull request)."
+        cid = self.s.save_connector({'Type': 'github', 'Name': 'GitHub', 'Active': 1, 'ConfigJson': '{}'}, 'owner')
+        self.s.save_source({'Channel': 'github', 'Address': 'northwind/ledger', 'Owner': 'o', 'Active': 1, 'ConnectorId': cid, 'ConfigJson': '{}'}, 'o')
+        remote = tempfile.mkdtemp(); git(remote, 'init', '-q', '--bare'); git(self.cwd, 'remote', 'add', 'origin', remote)
+        for p in (mock.patch('taskuary.shellgate.repo_of', return_value=repo), mock.patch('taskuary.ci._conn', return_value={'Secret': 'tok'})):
+            p.start(); self.addCleanup(p.stop)
+        return remote, {'number': 12, 'url': f'https://github.com/{repo}/pull/12', 'head': 'fix-rounding', 'base': 'master', 'state': 'open'}
+
+    def test_a_pull_request_on_his_repo_is_opened_as_a_draft_with_no_press(self):
+        """The same work asked twice: `gh pr create` in its shell ran by itself on a repo he connected (locked rule 9), and the agent's own tool for
+        it raised a card. One rule on both roads - and the merge, the step that ships, is still his."""
+        self.branch(ask=False); remote, pr = self.connected(); before = self.sha('master')
+        with mock.patch('taskuary.github.open_pr', return_value=pr) as op, mock.patch('taskuary.waitroom.add') as told:
+            out = landing.propose(self.s, self.tid, 'pr', 'the fix is ready')
+        self.assertEqual((out['pr'], op.call_count), (12, 1)); self.assertIn('pull/12', out['says'])
+        self.assertTrue(git(remote, 'rev-parse', 'fix-rounding')); self.assertEqual(self.sha('master'), before, 'nothing landed')
+        s = landing.state(self.s, self.tid)
+        self.assertFalse(s['ask']); self.assertTrue(s['landed']['unasked'], 'its card says it opened by itself')
+        told.assert_not_called()                                    # ...the call's own answer tells its agent, never "the owner pressed"
+        from taskuary import general
+        self.assertEqual(general.presses(self.s, self.tid), [], 'nothing is said in his name')
+
+    def test_another_repo_a_strangers_task_and_every_other_way_to_land_wait_for_his_press(self):
+        from taskuary import gate
+        self.branch(ask=False); self.connected()
+        with mock.patch('taskuary.github.open_pr') as op:
+            for how in ('rebase', 'merge', ''): landing.propose(self.s, self.tid, how); self.assertTrue(landing.state(self.s, self.tid)['ask'], how)
+            with mock.patch.object(gate, 'theirs', return_value=True): landing.propose(self.s, self.tid, 'pr')
+            self.assertTrue(landing.state(self.s, self.tid)['ask'], "a stranger's words started it")
+            with mock.patch('taskuary.shellgate.repo_of', return_value='vendor/widgets'): landing.propose(self.s, self.tid, 'pr')
+            self.assertTrue(landing.state(self.s, self.tid)['ask'], 'a repo he never connected')
+        op.assert_not_called()
+
+    def test_a_branch_whose_push_ships_waits_for_his_press_however_it_is_asked(self):
+        """The agent on a branch called `deploy` asked for a pull request, and its push - which deploys - went with no press: its own `git push` of that
+        branch is held, so the same branch pushed for it is too."""
+        self.branch(ask=False); remote, pr = self.connected()
+        with mock.patch('taskuary.github.open_pr', return_value=pr) as op:
+            for name in ('deploy', 'release', 'production', 'gh-pages'):
+                git(self.cwd, 'branch', '-m', name); landing.seen(self.s, self.tid)
+                with self.subTest(name): landing.propose(self.s, self.tid, 'pr'); self.assertTrue(landing.state(self.s, self.tid)['ask'])
+        op.assert_not_called(); self.assertEqual(git(remote, 'branch', '--list'), '', 'nothing was pushed')
+
+    def test_a_pull_request_github_refuses_is_the_calls_answer_and_leaves_no_card(self):
+        from taskuary import github
+        self.branch(ask=False); self.connected()
+        no = github.Refused('the GitHub token may not open a pull request - it needs Pull requests: write for this repository', 403, 'Pull requests: write')
+        with mock.patch('taskuary.github.open_pr', side_effect=no), self.assertRaisesRegex(ValueError, 'Pull requests: write'): landing.propose(self.s, self.tid, 'pr')
+        s = landing.state(self.s, self.tid)
+        self.assertFalse(s['ask']); self.assertTrue(s['owed'], 'the work still waits to land'); self.assertIsNone(s['landed'])
+
     def test_a_pull_request_github_will_not_open_is_kept_and_its_agent_told(self):
         """The branch went out, then GitHub refused the pull request (a token without Pull requests: write). That refusal is GitHub's own
         error, not the landing's: it passed the land's handler - no line kept, the agent never told, the press's toast the only trace."""

@@ -13,9 +13,10 @@
 .tq-aui-message.tq-aui-user { grid-template-columns: minmax(0, 1fr); justify-items: end; }
 .tq-aui-user .tq-aui-user-bubble { justify-self: end; max-width: var(--tq-bubble-w); }
 .tq-aui-user-bubble { box-sizing: border-box; min-width: 0; border: 1px solid var(--tq-border, #dfdbd3); background: var(--tq-inset, #f1eee8); border-radius: 13px; padding: 9px 13px; font-size: 13px; line-height: 1.48; overflow-wrap: anywhere; word-break: break-word; white-space: pre-wrap; }
-/* HIS LINE LANDS (landLine.js; the owner, 2026-12-24): a little larger in its own place, it sinks to its size - painted only, nothing round it moves */
+/* HIS LINE LANDS (landLine.js; the owner, 2026-12-24): a little larger in its own place, it sinks to its size - painted only, nothing round it moves, and
+   from its right edge, so it never reaches past the chat's (evals/screenrules truth.on_screen) */
 @media (prefers-reduced-motion: no-preference) {
-  [data-tq-land] { --tq-land-from: 1.07; animation: tqLand .6s cubic-bezier(.3, .7, .3, 1) both; }
+  [data-tq-land] { --tq-land-from: 1.07; transform-origin: 100% 50%; animation: tqLand .6s cubic-bezier(.3, .7, .3, 1) both; }
   [data-tq-land~="long"] { --tq-land-from: 1.025; }
   [data-tq-land~="heard"] { animation-name: tqLand, tqLandFill; }
   @keyframes tqLand { from { transform: scale(var(--tq-land-from)); } 68% { transform: scale(.988); } to { transform: none; } }

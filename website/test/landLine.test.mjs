@@ -16,6 +16,7 @@ test("his line lands once, where it stands: sent at rest, or heard after its wai
 test("only its paint is scaled, and nothing moves where motion is turned down", () => {
   const css = readFileSync(new URL("../src/generalWorkspace.css", import.meta.url), "utf8"), i = css.indexOf("[data-tq-land]");
   assert.ok(css.slice(0, i).trimEnd().endsWith("@media (prefers-reduced-motion: no-preference) {"));
+  assert.match(css.slice(i, css.indexOf("}", i)), /transform-origin: 100% 50%/, "its right edge stands still: never past the chat's");
   const frames = css.slice(css.indexOf("@keyframes tqLand "), css.indexOf("/* THE AGENT'S NEWEST WORDS"));
   assert.deepEqual([...new Set([...frames.matchAll(/[{;]\s*([a-z-]+):/g)].map((m) => m[1]))].sort(), ["opacity", "transform"]);
 });

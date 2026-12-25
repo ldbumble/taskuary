@@ -42,6 +42,14 @@ class SearchTests(unittest.TestCase):
         self.assertEqual([x['mid'] for x in self.hits('glance') if x.get('mid')], [new])
         self.assertEqual([x['mid'] for x in self.hits('came in 39') if x.get('mid')], [], 'its old numbers find nothing')
 
+    def test_pr_finds_every_task_of_pull_requests_closed_today_or_not(self):
+        "The owner, 2026-12-25: \"pr\" beside Done today showed one of three closed tasks of pull requests - the one whose mail happened to hold the letters."
+        two, ten = (self.s.create_task({'Title': t, 'Kind': 'general', 'Status': 'done'}, 't') for t in ('2 pull requests on northwind/ledger', '10 pull requests on northwind/ledger'))
+        for t in (two, ten): self.s.update_task(t, {'Status': 'done'}, 't')
+        for q in ('pr', 'PRs', 'done:today pr', 'pr ledger'):
+            got = {x['tid']: x['why'] for x in self.hits(q) if x['type'] == 'task'}
+            self.assertLessEqual({two, ten}, set(got), q); self.assertNotIn(self.old, got, q); self.assertEqual(got[two], '', 'its title says why')
+
     def test_a_mail_no_task_holds_is_found_by_the_start_of_a_word(self):
         h = [x for x in self.hits('certif still') if x['type'] == 'email']
         self.assertEqual([x['mid'] for x in h], [self.fw])

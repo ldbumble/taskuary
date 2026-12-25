@@ -21,6 +21,12 @@
   @keyframes tqLand { from { transform: scale(var(--tq-land-from)); } 68% { transform: scale(.988); } to { transform: none; } }
   @keyframes tqLandFill { from { opacity: .5; } 68%, to { opacity: 1; } }
 }
+/* THE AGENT'S NEWEST WORDS GO FROM GREY TO FULL WHERE THEY STAND (Words.jsx): painted over the text, no element of their own */
+::highlight(tq-fresh-0) { color: color-mix(in srgb, var(--tq-text, #292824) 25%, var(--tq-panel, #fbfaf7)); }
+::highlight(tq-fresh-1) { color: color-mix(in srgb, var(--tq-text, #292824) 42%, var(--tq-panel, #fbfaf7)); }
+::highlight(tq-fresh-2) { color: color-mix(in srgb, var(--tq-text, #292824) 58%, var(--tq-panel, #fbfaf7)); }
+::highlight(tq-fresh-3) { color: color-mix(in srgb, var(--tq-text, #292824) 74%, var(--tq-panel, #fbfaf7)); }
+::highlight(tq-fresh-4) { color: color-mix(in srgb, var(--tq-text, #292824) 88%, var(--tq-panel, #fbfaf7)); }
 .tq-aui-agent-body { min-width: 0; max-width: 100%; padding: 5px 3px; overflow-wrap: anywhere; word-break: break-word; }
 .tq-aui-agent-body * { max-width: 100%; min-width: 0; box-sizing: border-box; }
 /* Cap each output once, including plain Markdown, tools and folds without a card frame.

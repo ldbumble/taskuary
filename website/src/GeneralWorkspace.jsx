@@ -44,6 +44,7 @@ import { agentName, turnStamp } from "./agentWork.js";
 import { RunClock, StopCtx, turnStart, when } from "./RunClock.jsx";
 import { AGENT_TURN, MESSAGE } from "./kinds.js";
 import { LocalFiles, Md, TaskLinks } from "./md.jsx";
+import { Words } from "./Words.jsx";
 import { landing as landingOf, landed, sent as lineSent, waitedFor } from "./landLine.js";
 import { SkillNames, useSkillNames } from "./skillNames.js";
 import { skillTurn } from "./skillLinks.js";
@@ -303,7 +304,8 @@ const WorkFold = ({ k, quiet = false, parts, draw }) => { const n = folding(part
 // at each draw of its page, so handed to its turn every turn of the chat, its words and its steps, was drawn again with it, six times an open)
 export const CardsCtx = React.createContext(null);
 const CardPart = ({ p, turn }) => { const got = React.useContext(CardsCtx)?.get(turn)?.get(p.card.id); return got?.length ? <div data-tq-turn-cards="">{got}</div> : null; };
-const TurnWorkView = ({ data, now, k }) => {
+// `stood`: the words this page drew as it first drew the turn - they stand whole, and only what comes after flows in (Words.jsx)
+const TurnWorkView = ({ data, now, k, stood = null }) => {
   const at = React.useContext(InTask);
   const outs = React.useContext(OutputsCtx), key = foldKey(k), level = levelOf(data?.level, React.useContext(LevelCtx)), chat = React.useContext(ChatCtx);
   const parts = calmParts(data?.parts || (data?.steps ? [{ type: "work", id: "p0", steps: data.steps }] : []), now, chat);
@@ -311,7 +313,7 @@ const TurnWorkView = ({ data, now, k }) => {
   if (!at) return <>{runsOf(parts).map((r) => (r.parts[0].type === "card" ? <CardPart key={r.id} p={r.parts[0]} turn={k} />
     : <AgentSteps key={r.id} data={{ steps: r.parts.flatMap((p) => (p.type === "work" ? p.steps : p.type === "said" ? [{ id: p.id, kind: "said", summary: p.text }]
       : p.type === "edit" ? [{ id: p.id, kind: "edit", summary: p.summary, status: "done" }] : [])) }} />))}</>;
-  const draw = (p, i, lvl) => p.type === "said" ? <Md key={p.id} text={p.text} data-tq-words="" /> : p.type === "edit" ? <EditRow key={p.id} p={p} />
+  const draw = (p, i, lvl) => p.type === "said" ? <Words key={p.id} text={p.text} live={!!now && p === parts.at(-1)} born={!!stood && !stood.has(p.id)} /> : p.type === "edit" ? <EditRow key={p.id} p={p} />
     : p.type === "card" ? <CardPart key={p.id} p={p} turn={k} />
     : p.type === "plan" ? <PlanRow key={p.id} p={p} />
     // ...a view shown again under its name is drawn once, at its newest place; an older copy is never kept above it (chatStream.viewHomes)
@@ -489,6 +491,7 @@ const Turn = /* @__PURE__ */ React.memo(({ t, more, ran = 0, going, name, pill =
   // ...HIS SKILLS AS IT USED THEM (skillLinks.skillTurn): each one read links to it, and one its words name that it never opened says so
   const skills = React.useContext(SkillNames), parts = useMemo(() => skillTurn(base, copy, skills, live), [base, copy, skills, live]);
   const drawn = useMemo(() => foldShown(parts, "", live).parts, [parts, live]);
+  const [stood] = useState(() => new Set(drawn.map((p) => p.id)));
   // ...a turn whose only part is a view shown again since stands at that newer place: nothing of its own here, so no head over nothing
   const quiet = !live && !hasParts(parts.filter((p) => p.type !== "view" || viewAt(at?.views, t.id, p))) && !t.fail && !marks.length && !ask && !asked?.length;
   const again = React.useContext(AgainCtx);
@@ -520,7 +523,7 @@ const Turn = /* @__PURE__ */ React.memo(({ t, more, ran = 0, going, name, pill =
     {!!copy && !live && <CopyCorner text={copy} label="Copy this answer" />}
     {!more && <div className="tq-aui-role">{pill ? <span className="tq-aui-pill" data-tq-agent-pill={pill.seat} title={pill.seat ? `Agent ${pill.seat}` : undefined}>{pill.text}</span> : name}{going ?? live ? <RunClock start={turnStart(going || t)} at={turnAt(t)} /> : <TurnTime t={t} secs={ran} />}</div>}
     <div className="tq-aui-agent-body">
-      <StepCtx.Provider value={step}><TurnWorkView data={{ parts: drawn, level: t.level }} now={live} k={t.id} /></StepCtx.Provider>
+      <StepCtx.Provider value={step}><TurnWorkView data={{ parts: drawn, level: t.level }} now={live} k={t.id} stood={stood} /></StepCtx.Provider>
       {/* THE NEWEST TURN THAT FAILED carries one button (the API walk, 2026-11-18: a provider's outage left "⚠ ... 429" and nothing
           to press) - each try that failed keeps its own dated line (general.say_failure); only the newest carries the button */}
       {t.state === "failed" && !!t.fail && <div className="tq-aui-note tq-aui-note-error" role="alert" data-tq-turn-failed="">⚠ {t.fail}

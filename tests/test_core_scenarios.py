@@ -7,6 +7,7 @@ import pytest
 
 import coreworld as W
 from coreworld import ERIN, PAULA, RAY
+from taskuary import proposals
 
 pytestmark = [pytest.mark.timeout(150)]
 
@@ -196,10 +197,11 @@ def test_thirty_messages_from_all_sides_each_stand_once_in_the_order_they_were_h
 
 
 # ── WALK 7b (2026-12-03), each finding as its shape ─────────────────────────────────────────────────────────────────────────────
-def test_a_restart_while_the_agent_is_held_at_its_card_leaves_the_card_the_foot_and_his_press_wakes_it_once(tmp_path, monkeypatch):
+def test_a_restart_while_the_agent_is_held_at_its_card_leaves_the_card_the_foot_and_her_newer_mail_moves_the_chat_past_it(tmp_path, monkeypatch):
     """Locked rule 7: the app restarted while a call waited at its card - "Cut short ... type to carry on" was drawn under the waiting card,
-    and what came in meanwhile under that. The card stays the chat's foot; her newer mail waits by the box until he presses it, and his
-    press wakes the agent once, to hear her."""
+    and what came in meanwhile under that. The card stays the chat's foot; then her newer mail moves the chat past it as his own line does
+    (locked rule 3, the owner, 2026-12-23: "it should just bring in the new inputs as is"): the reply is set aside unsent, and with no call left
+    at it the agent is woken once, to hear her."""
     with W.world(tmp_path, monkeypatch) as r:
         r.arrive(REPLY, body='Are you free Tuesday at 3?')
         r.at_work()
@@ -207,31 +209,30 @@ def test_a_restart_while_the_agent_is_held_at_its_card_leaves_the_card_the_foot_
         r.crash(h)
         assert kinds(r)[-1] == 'card', kinds(r)
         n = r.wakes
-        # ...HER NEWER MAIL WAITS BY THE BOX WHILE THE REPLY WAITS FOR HIS PRESS (the owner, 2026-12-06: "WHILE CARD AWAITS APPROVAL THE AGENT
-        # SHOULD WAIT AND NOTHING SHOULD HAPPEN"; proposals.bears: only his own acts move the chat past a card) - restarted or not
         time.sleep(1.1)                                  # the sleep is the point: stamps differ - her mail a second after the reply, as it is written (a stamp is no finer)
-        r.arrive({**REPLY, 'refines': False}, body='Or Wednesday at 10, if that is easier.', label='she writes again under the card')
-        assert r.s.get_review(h.rid)['Status'] == 'pending' and kinds(r)[-1] == 'card' and r.quiet(label='nobody woken under the card'), kinds(r)
-        r.send(h.rid)
-        p = r.at_work()                                  # ...his press settles it: the agent hears her once
-        assert 'Wednesday at 10' in p and 'Tuesday at 3' in str(r.sent), (p, r.sent)
-        r.answer('Sent: Tuesday at 3. She offers Wednesday at 10 too.')
+        r.arrive({**REPLY, 'refines': False}, body='Or Wednesday at 10, if that is easier.', label='she writes again past the card')
+        p = r.at_work()
+        assert proposals.passed(r.s.get_review(h.rid)) and r.sent == [], (r.s.get_review(h.rid)['Status'], r.sent)
+        assert 'Wednesday at 10' in p, p
+        r.answer('She offers Wednesday at 10 too; a new reply is needed.')
         assert r.quiet(label='one wake for her mail') and r.wakes == n + 1, r.wakes
         assert r.bad == [], r.bad
 
 
-def test_her_newer_mail_under_her_waiting_reply_waits_by_the_box_and_nothing_is_drawn_under_a_card_that_waits(tmp_path, monkeypatch):
-    """Locked rules 3 and 10 and the owner's 2026-12-06 ruling ("WHILE CARD AWAITS APPROVAL THE AGENT SHOULD WAIT AND NOTHING SHOULD HAPPEN.
-    NOTHING SHOULD BE WRITTEN ABOVE OR BELOW"): her newer mail on the thread moves nothing - the reply stays his to press, the chat's foot, and
-    her mail waits by the box until he settles it."""
+def test_her_newer_mail_under_her_waiting_reply_sets_it_aside_and_reaches_the_agent(tmp_path, monkeypatch):
+    """Locked rules 3 and 10 (the owner, 2026-12-23: "it should not hold message back until approval or question is answered"): her newer mail
+    on the thread moves the chat past the reply that waited - greyed unsent, never pressable again - and, its turn over, the agent hears her once."""
     with W.world(tmp_path, monkeypatch, blocks=False) as r:
         r.arrive(REPLY, body='Are you free Tuesday at 3?')
         r.turn('', ('propose_reply', {'text': 'Hi Erin - Tuesday at 3 works.'}))
         old = r.card()['id']
         time.sleep(1.1)                                  # the sleep is the point: stamps differ - her mail a second after the reply, as it is written (a stamp is no finer)
-        r.arrive({**REPLY, 'refines': False}, body='Also - bring the Q3 deck please.', label='she writes again under the card')
-        assert r.s.get_review(old)['Status'] == 'pending', r.s.get_review(old)['Status']
-        assert kinds(r)[-1] == 'card' and r.bad == [], (kinds(r), r.bad)
+        r.arrive({**REPLY, 'refines': False}, body='Also - bring the Q3 deck please.', label='she writes again past the card')
+        p = r.at_work()
+        assert proposals.passed(r.s.get_review(old)), r.s.get_review(old)['Status']
+        assert 'Q3 deck' in p, p
+        r.answer('She asks for the Q3 deck too.')
+        assert r.sent == [] and r.bad == [], (r.sent, r.bad)
 
 
 def test_a_reply_answers_the_message_its_agent_named_whatever_came_after_it(tmp_path, monkeypatch):

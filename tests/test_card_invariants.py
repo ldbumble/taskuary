@@ -252,7 +252,10 @@ class Machine:
     def line(self):
         self.n += 1; self.r.type(f'Line {self.n}: hold on, one more thing.')
         for c in [x for x in [self.held, *self.behind] if x]: until(lambda: not c['t'].is_alive(), 3)
-    def arrival(self): self.n += 1; self.r.arrive({**MAIL, 'refines': False}, body=f'Mail {self.n}: and can you book the room?')
+    def arrival(self):
+        "A message on the task moves the chat past a waiting card as his line does (locked rule 3, 2026-12-23): the calls held at it are let go."
+        self.n += 1; self.r.arrive({**MAIL, 'refines': False}, body=f'Mail {self.n}: and can you book the room?')
+        for c in [x for x in [self.held, *self.behind] if x]: until(lambda: not c['t'].is_alive(), 3)
     def restart(self, press=True):
         "The process dies and starts again: every thread that waited is gone, the store stands (cardrow.reboot); then, half the time, he presses the card."
         from taskuary import acpcoding, presswait

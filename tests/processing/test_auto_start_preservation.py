@@ -3,7 +3,7 @@ import asyncio
 from contextlib import ExitStack, asynccontextmanager, contextmanager
 from unittest import mock
 
-from taskuary import asks, blackboard, processing_all, server, wabridge
+from taskuary import asks, outgoing, blackboard, processing_all, server, wabridge
 from taskuary.store import SQLiteStore
 
 
@@ -45,6 +45,7 @@ def _lifespan_boundaries(store):
         'memory': (server.memory, 'migrate', {}),
         'watch': (server.waitroom, 'watch', {}),
         'asks_watch': (asks, 'watch', {}),
+        'outgoing': (outgoing, 'start', {}),          # the outgoing door's own port (2026-12-24): never a real one here
         'threads': (server.threading, 'Thread', {}),
         'schedule_due': (blackboard, 'schedule_due', {}),
         'triage_upgrade': (store, 'upgrade_triage_failures', {'return_value': 0}),

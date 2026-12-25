@@ -84,14 +84,14 @@ export default function AssistantGame({ onOpenTask, onExit, onNavigate, active =
   const copy = () => navigator.clipboard.writeText(shareText(run.round, today)).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1800); }).catch(() => {});
 
   const next = line[1] ? figureOf(line[1]).who : "", done = run.round.length, earned = over ? THINGS.find((t) => score.cleared >= t.at && score.cleared - done < t.at) : null;
-  const cardW = "min(560px, 45%)";
+  const cardW = "min(560px, 43%)";
   const icon = { color: DIM, "&:hover": { color: INK } };
   return (
     <Box data-tq-game="" sx={{ position: "relative", height: wide ? "calc(100vh - 84px)" : "auto", minHeight: 560, borderRadius: "14px", overflow: "hidden", display: "flex", flexDirection: "column",
       background: "radial-gradient(ellipse at 34% 46%, var(--tq-panel, #fffdfb) 0%, var(--tq-canvas, #f6f4f1) 46%, var(--tq-inset, #e9e3d8) 115%)" }}>
       <Box sx={wide ? { position: "absolute", inset: 0 } : { position: "relative", height: 270, flexShrink: 0 }}>
         <React.Suspense fallback={null}>
-          {items && <GameScene people={people} seats={seats} things={things} act={act} dark={dark} active={active} right={wide ? Math.min(560, 0.45 * window.innerWidth) + 20 : 0} onPick={(key) => { if (!stamp && !over) { held.current = null; setNote(""); setRun((r) => call(r, key)); } }} />}
+          {items && <GameScene people={people} seats={seats} things={things} act={act} dark={dark} active={active} right={wide ? Math.min(560, 0.43 * window.innerWidth) + 20 : 0} onPick={(key) => { if (!stamp && !over) { held.current = null; setNote(""); setRun((r) => call(r, key)); } }} />}
         </React.Suspense>
       </Box>
 
@@ -100,13 +100,13 @@ export default function AssistantGame({ onOpenTask, onExit, onNavigate, active =
           <Box sx={{ display: "flex", gap: "5px", mt: 1.1 }} role="img" aria-label={`${done} of ${ROUND} this round`}>{Array.from({ length: ROUND }, (_, n) => (
             <Box key={n} sx={{ width: 26, height: 5, borderRadius: "3px", bgcolor: n < done ? "var(--tq-success, #5f7a5f)" : "var(--tq-border-strong, #cfc8bb)", opacity: n < done ? 1 : 0.55, transition: "background-color .25s" }} />))}</Box></>}
       </Box>
-      <Box sx={{ position: "absolute", top: 12, right: wide ? `calc(${cardW} + 34px)` : 10, zIndex: 3, display: "flex" }}>
+      <Box sx={{ position: "absolute", top: 12, right: wide ? 16 : 10, zIndex: 3, display: "flex" }}>
         <Tooltip title="Your office"><IconButton size="small" sx={icon} aria-label="Your office" onClick={(e) => setOffice(e.currentTarget)}><WeekendOutlinedIcon sx={{ fontSize: 20 }} /></IconButton></Tooltip>
         <Tooltip title={sound.on ? "Sound on" : "Sound off"}><IconButton size="small" sx={icon} aria-label={sound.on ? "Turn sound off" : "Turn sound on"} onClick={sound.toggle}>{sound.on ? <VolumeUpOutlinedIcon sx={{ fontSize: 20 }} /> : <VolumeOffOutlinedIcon sx={{ fontSize: 20 }} />}</IconButton></Tooltip>
         <Tooltip title="Back to chat"><IconButton size="small" sx={icon} aria-label="Back to chat" onClick={onExit}><CloseIcon sx={{ fontSize: 20 }} /></IconButton></Tooltip>
       </Box>
 
-      <Box sx={wide ? { position: "absolute", zIndex: 2, right: 20, top: 20, bottom: 20, width: cardW, display: "flex", flexDirection: "column", justifyContent: "center", gap: 1.25, pointerEvents: "none", "& > *": { pointerEvents: "auto" } }
+      <Box sx={wide ? { position: "absolute", zIndex: 2, right: 20, top: 58, bottom: 24, width: cardW, display: "flex", flexDirection: "column", justifyContent: "center", gap: 1.25, pointerEvents: "none", "& > *": { pointerEvents: "auto" } }
         : { position: "relative", zIndex: 2, p: 1.25, pt: 0, display: "flex", flexDirection: "column", gap: 1.25 }}>
         {note && !over && <Typography role="status" sx={{ ...rise, alignSelf: "flex-start", fontSize: 13, color: DIM, px: 0.5 }}>{note}</Typography>}
         {!items ? (failed ? <Sheet><Box sx={{ p: 3 }}><Typography sx={{ fontSize: 15, color: INK }}>The line could not be read.</Typography><Button sx={{ mt: 1.5 }} variant="contained" disableElevation onClick={readPile}>Try again</Button></Box></Sheet> : <CircularProgress size={22} sx={{ alignSelf: "center" }} />)

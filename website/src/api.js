@@ -8,19 +8,16 @@ import { record, recordAction } from "./lastError.js";
 import { answered, asked, isWrite, movesSync, noteWrite, noteSetup } from "./wrote.js";
 import { TAB, sawRead } from "./liveSeq.js";
 import { FYI_HEADER, fyiBatch } from "./fyiBatch.js";
-import { fromAhead, letGo, takeEarly } from "./readAhead.js";
+import { heardAhead, letGo, takeEarly } from "./readAhead.js";
 const api = axios.create({ baseURL: "" });
-// a read already asked for is the answer: a page's first load finds it here, before its first paint (readAhead.js)
-const send = axios.getAdapter(api.defaults.adapter);
-api.defaults.adapter = fromAhead(send, axios.getUri);
-api.ahead = (url) => api.get(url, { adapter: send, timeout: 10000 });
+api.ahead = (url) => api.get(url, { ahead: true, timeout: 10000 });     // ...asked before its page is opened (readAhead.js)
 api.interceptors.request.use((c) => {
   const t = localStorage.getItem("taskuary_token");
   if (t) c.headers["X-Taskuary-Token"] = t;
   c.headers["X-Taskuary-Tab"] = TAB;    // the wake-ups this page's own writes cause say so (liveSeq.js)
   c.headers[FYI_HEADER] = String(fyiBatch());   // how many fyi this screen reads together (fyiBatch.js)
   recordAction(c.method, c.url);         // the shape of each write, for "Report this bug" (lastError.js)
-  asked(); return c;
+  asked(); return heardAhead(c, axios);   // a read already asked for is the answer: a page's first load finds it before its first paint
 });
 // A string to render, and the structure to act on, both kept - see apiError.js for why one
 // without the other put a red banner over a refusal the app already knew how to absorb.

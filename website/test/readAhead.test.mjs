@@ -4,7 +4,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import axios from "axios";
 import { seqOf } from "../src/liveSeq.js";
-import { EARLY, HOLD, fromAhead, letGo, readAhead, takeAhead, takeEarly } from "../src/readAhead.js";
+import { EARLY, HOLD, heardAhead, letGo, readAhead, takeAhead, takeEarly } from "../src/readAhead.js";
 
 const src = (f) => readFileSync(fileURLToPath(new URL(`../src/${f}`, import.meta.url)), "utf8");
 const reader = () => { const calls = []; return { calls, read: async (u) => { calls.push(u); return { data: `${u} ${calls.length}` }; } }; };
@@ -46,7 +46,8 @@ test("the first screen's reads, begun by index.html, are taken in once and wait 
 // ...the page's own first read finds it, through all axios does to an answer
 test("the app's axios gives the answer already here, asks again for one that failed, and a write lets them go", async () => {
   const sent = [], api = axios.create();
-  api.defaults.adapter = fromAhead(async (c) => { sent.push(`${c.method} ${c.url}`); return { data: '{"n":"server"}', status: 200, headers: {}, config: c }; }, axios.getUri);
+  api.interceptors.request.use((c) => heardAhead(c, axios));
+  api.defaults.adapter = async (c) => { sent.push(`${c.method} ${c.url}`); return { data: '{"n":"server"}', status: 200, headers: {}, config: c }; };
   const early = (data) => ({ data, status: 200, statusText: "OK", headers: { "x-taskuary-seq": "7" }, config: {}, request: null });
   takeEarly({ __tqEarly: { "/api/one?fyi=50": Promise.resolve(early('{"n":1}')), "/api/two": Promise.reject(new Error("503")), "/api/three": Promise.resolve(early("3")) } }, Date.now(), () => {});
   const one = await api.get("/api/one", { params: { fyi: 50, since: undefined } });

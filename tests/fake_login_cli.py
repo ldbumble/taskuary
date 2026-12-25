@@ -13,15 +13,16 @@ def main():
     w = int(sys.argv[sys.argv.index('--width') + 1]) if '--width' in sys.argv else 30
     print('Welcome to the stand-in CLI - docs at https://docs.vendor.example/start')
     if '--callback' in sys.argv:
-        from http.server import BaseHTTPRequestHandler, HTTPServer
+        from http.server import BaseHTTPRequestHandler
+        from socketserver import TCPServer          # ...never HTTPServer: its bind asks DNS for this machine's name, half a minute on a macOS runner
         class Callback(BaseHTTPRequestHandler):
             def do_GET(self):
                 self.send_response(204 if self.path == '/callback' else 400)
                 self.end_headers()
             def log_message(self, *args): pass
-        with HTTPServer(('127.0.0.1', 0), Callback) as server:
+        with TCPServer(('127.0.0.1', 0), Callback) as server:
             server.timeout = 20
-            print('https://vendor.example/oauth/authorize?port=' + str(server.server_port), flush=True)
+            print('https://vendor.example/oauth/authorize?port=' + str(server.server_address[1]), flush=True)
             server.handle_request()
         return
     if '--device' in sys.argv:

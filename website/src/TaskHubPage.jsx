@@ -43,7 +43,7 @@ import { askAssistant, failureAsk } from "./askAssistant.js";
 import { prefetchTask } from "./taskDetail.js";
 import { TaskuaryMark, asUtc, timeAgo, useAgents } from "./ui.jsx";
 import AssistantView from "./AssistantView.jsx";
-import { SEARCH_PICKED, SearchBar, openSearch } from "./SearchEverything.jsx";
+import { SEARCH_PICKED, SearchBar, isSearchKey, openSearch } from "./SearchEverything.jsx";
 import ProfileButton from "./ProfileButton.jsx";
 import BugReportDialog from "./BugReportDialog.jsx";
 import { label as btnLabel } from "./buttons.js";
@@ -566,7 +566,7 @@ export default function TaskHubPage() {
   }, []);
   useEffect(() => {
     if (tab === "Assistant" && !asstGame) return undefined;
-    const k = (e) => { if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === "k") { e.preventDefault(); openSearch(); } };
+    const k = (e) => { if (isSearchKey(e)) { e.preventDefault(); openSearch(); } };
     window.addEventListener("keydown", k);
     return () => window.removeEventListener("keydown", k);
   }, [tab, asstGame]);

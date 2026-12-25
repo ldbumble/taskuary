@@ -64,6 +64,45 @@ class NewsBoxIsTheOneStartTests(unittest.TestCase):
         with mock.patch('taskuary.capabilities.has_ai', return_value=ai):
             return self.c.post('/api/start', json={'text': text, **kw})
 
+    def test_swarm_start_sends_a_skill_to_one_pinned_native_lead(self):
+        from taskuary import agents, swarm, browserview, llm
+        leads = []
+        options = [dict(pick='cli:claude', type='cli', cmd='claude', label='Claude Code', model='sonnet', models=['sonnet'])]
+        def call(argv, env, cwd, cancel, family):
+            return dict(loggedIn=True, authMethod='claude.ai', apiProvider='firstParty', subscriptionType='max')
+        def lead(store, **kw):
+            def answer(system, user, **args):
+                leads.append((kw, str(user)))
+                return 'Checked'
+            return answer
+        class Now:
+            def __init__(self, target, **kw): self.target = target
+            def start(self): self.target()
+        general.start_session.side_effect = lambda store, tid, **kw: general.GeneralSession(store, tid, pick=kw.get('pick'), model=kw.get('model'))
+        with contextlib.ExitStack() as stack:
+            for obj, key, value in [(general, 'brain_options', options), (general, 'provider_options', options),
+                                    (agents, 'connection_brains', [('claude', {'cmd': 'claude'})]),
+                                    (agents, '_resolve_cmd', ['claude']), (agents, 'spawn_env', {}),
+                                    (browserview, 'installed', False), (browserview, 'can_set_up', False)]:
+                stack.enter_context(mock.patch.object(obj, key, return_value=value))
+            stack.enter_context(mock.patch.object(swarm, '_call', call))
+            stack.enter_context(mock.patch.object(llm, 'build_llm', lead))
+            stack.enter_context(mock.patch('taskuary.concierge.threading', mock.Mock(Thread=Now)))
+            args = dict(pick='cli:claude', model='sonnet')
+            assert self.start('Check timer', swarm=True, **args, partner=args).status_code == 422
+            assert self.start('Check timer', swarm=True, pick='connector:3').status_code == 422
+            result = self.start('Check timer', swarm=True, vision='Signal when time expires',
+                                perspectives=['qa-engineer'], interview=True, saveSwarmSkill=True, **args)
+            assert result.status_code == 200, result.text
+            tid = result.json()['taskId']
+            assert self.s.get_task(tid)['SwarmPick'] == 'cli:claude'
+            assert len(leads) == 1 and leads[0][0]['pinned']
+            skill = self.s.get_task(tid)['SwarmSkill']
+            assert skill in leads[0][1] and 'Claude Code subagents' in leads[0][1]
+            assert 'Signal when time expires' in skill and 'ask_owner' in skill and 'add_skill' in skill
+            assert '# QA engineer' in skill and '# Architect' not in skill
+            assert not self.s.begin_swarm(tid)
+
     def test_two_agents_receive_each_others_work_on_one_task(self):
         self.run_debate()
 
@@ -601,7 +640,7 @@ def test_his_line_on_a_shared_task_goes_to_the_agent_he_started_it_with():
         assert debate.due(None, [a, b], b, {'next': b}) == b, "an answer's hand-off still wakes the other"
         assert debate.due(None, [a, b], a, pick='cli:codex', model='astra') == b, 'an AI he named takes it'
     with mock.patch.object(brainroute, 'off', side_effect=lambda s, p: p == 'cli:claude'):
-        assert debate.due(None, [a, b], b) == b, 'his agent off: the other one answers rather than nobody'
+        assert debate.due(None, [a, b], b) == a, 'his subscription being off does not authorize switching'
 
 
 class DualAndYoloInWordsTests(unittest.TestCase):

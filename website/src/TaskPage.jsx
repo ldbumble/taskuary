@@ -10,7 +10,7 @@ import CheckBackChip from "./CheckBackChip.jsx";
 import SwitchAi from "./SwitchAi.jsx";
 import YoloSwitch from "./YoloSwitch.jsx";
 import { DualPill } from "./DebatePicker.jsx";
-import { switchChoices } from "./brainOptions.js";
+import { switchChoices, confirmProviderSwitch } from "./brainOptions.js";
 import QueuedStart from "./QueuedStart.jsx";
 import { dangerAimOf, dangerLine, dangerOf, strangerLine, trustInBox } from "./strangerLine.js";
 import { TRUST_PRESS, trustTask } from "./trustTask.js";
@@ -2131,6 +2131,7 @@ export default function TaskPage({ taskId: asked, made = null, listRow = null, o
   const aiOpener = useRef(null), openAiMenu = useCallback(() => aiOpener.current?.(), []);
   const switchAi = async (o) => {
     const id = selected;
+    if (!confirmProviderSwitch(generalBrains, aiNow, o)) return;
     if (!beginStart(id, "switch")) return;
     setErr(""); setStartFail(null);
     try { await api.post(`/api/tasks/${id}/continue-work`, { pick: o.pick, model: o.model || null }); if (!stale(id)) setTerm(null); continued(); }
@@ -2553,7 +2554,7 @@ export default function TaskPage({ taskId: asked, made = null, listRow = null, o
                     logo={<ChannelIcon channel={rail?.channel || t.Source || "email"} sx={{ fontSize: 13 }} />} />
                   {/* ...and the AI that works it, a press away from another (SwitchAi) - on every open task, at work or at rest */}
                   {/* ...named, or not drawn until an AI is known (the owner, 2026-11-23: a bare "AI" chip said nothing) */}
-                  {notDone && (t.AgentPair ? <DualPill pair={t.AgentPair} />
+                  {notDone && (t.SwarmPick ? <Chip size="small" label="Agent Swarms" /> : t.AgentPair ? <DualPill pair={t.AgentPair} />
                     : aiChoices.said && <SwitchAi ask={aiAsk} off={detail?.aiOff || ""} busy={startingAgent === "switch"} onPick={switchAi} opener={aiOpener} />)}
                   {/* ...and whether its cards are pressed for him (YoloSwitch) - his alone to turn */}
                   {notDone && <YoloSwitch on={!!t.Yolo} onChange={async (on) => { try { await api.post(`/api/tasks/${t.TaskId}/yolo`, { on }); } finally { loadDetail(t.TaskId); onChanged?.(); } }} />}

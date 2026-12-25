@@ -251,7 +251,8 @@ def _ended_at(m: dict):
 
 # ── HOW FAR IT IS, AS ITS OUTPUT COUNTS IT: a counter ("batch 3/5", "3 of 5") or a percent ("42%") in its last lines - a pattern of the
 # output's structure, never what its words mean. The newest one wins; a "3/5" whose first number is past its second is no counter (a date)
-_COUNT = re.compile(r'(?:([A-Za-z][\w-]{0,30})\s+)?\b(\d{1,7})\s*(?:/|\bof\b)\s*(\d{1,7})\b', re.I)
+# Neither pair in a three-part date like 12/12/2026 is a counter.
+_COUNT = re.compile(r'(?:([A-Za-z][\w-]{0,30})\s+)?(?<!\d/)\b(\d{1,7})\s*(?:/|\bof\b)\s*(\d{1,7})\b(?!/\d)', re.I)
 _PCT = re.compile(r'(?<![\d.])(\d{1,3}(?:\.\d+)?)\s?%')
 def progress(tail: str) -> dict | None:
     "{'done', 'of', 'pct', 'text'} read off the newest counter or percent in `tail`'s last lines - None where it shows none."

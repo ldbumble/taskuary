@@ -47,6 +47,7 @@ a = Analysis(['taskuary/desktop.py'],
              # Keep this list beside
              # [tool.setuptools.package-data] in pyproject.toml: the two must say the same thing.
              datas=[('taskuary/web', 'taskuary/web'), ('taskuary/templates', 'taskuary/templates'),
+                    ('taskuary/swarm_skills', 'taskuary/swarm_skills'),
                     ('taskuary/skills', 'taskuary/skills'), ('taskuary/starter_skills', 'taskuary/starter_skills'), ('taskuary/*.json', 'taskuary'),   # lanes, triage kind rules, settings schema, connector catalogue
                     ('taskuary/whatsapp', 'taskuary/whatsapp'), ('taskuary/demo_assets', 'taskuary/demo_assets'),   # the demo's chart picture
                     # the help pages docs.search reads (lookups.SITE_DOCS): left out, an installed app's Assistant could not

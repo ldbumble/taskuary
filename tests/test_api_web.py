@@ -103,6 +103,8 @@ class ChatGptPlanTests(unittest.TestCase):
 
 
 class ChainAndAgentTests(unittest.TestCase):
+    # Exercise the fallback mechanics on simulated non-subscription providers.
+    @mock.patch("taskuary.brainroute.subscription", new=lambda store, pick: False)
     def test_the_failover_chain_hands_web_only_to_the_brains_that_take_it(self):
         got = {}
         def cli_brain(system, user, **kw): got['cli'] = kw; raise RuntimeError('usage limit reached')

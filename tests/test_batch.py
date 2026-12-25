@@ -13,8 +13,8 @@ def ranked(s, ctype='github'):
     s.save_connector({'ConnectorId': c['ConnectorId'], 'Active': 1, 'ConfigJson': json.dumps({'bulk': 'rank'})}, 't')
 
 
-def pr(s, repo, n, value, title=None):
-    mid = s.add_message({'ExternalId': f'gh:{repo}#{n}@r1', 'ConversationId': f'gh:{repo}#{n}', 'Channel': 'github',
+def pr(s, repo, n, value, title=None, rev=1):
+    mid = s.add_message({'ExternalId': f'gh:{repo}#{n}@r{rev}', 'ConversationId': f'gh:{repo}#{n}', 'Channel': 'github',
                          'SourceName': repo, 'Subject': f'{repo}#{n} {title or f"change {n}"}', 'FromName': 'dev',
                          'FromEmail': 'dev@users.noreply.github.com', 'SentAt': '2026-10-12 07:00:00',
                          'BodyText': f'[pull request by dev - association: CONTRIBUTOR]\nfixes {n}',
@@ -128,6 +128,19 @@ class BatchTests(unittest.TestCase):
         self.assertEqual(self.batch_of('northwind/portal'), first)
         self.assertEqual([i['ConversationId'] for i in batch.items(self.s, first)], ['gh:northwind/portal#1', 'gh:northwind/portal#9'])
         batch.start.assert_called_with(self.s, first)
+
+    def test_an_update_on_one_reviewed_before_is_an_item_of_the_open_batch_never_a_loose_message_on_it(self):
+        """Two pull requests of a closed task were edited and triage named the open batch as the same work: they joined it as messages, and its
+        row went on saying "1 pull request" and "0/1" with three in its chat (the owner, 2026-12-25)."""
+        for n in (1, 2): pr(self.s, 'org/app', n, 5)
+        self.drain(); was = self.batch_of('org/app')
+        self.s.update_task(was, {'Status': 'done'}, 'owner')
+        pr(self.s, 'org/app', 3, 5); self.drain(); tid = self.batch_of('org/app')
+        self.assertNotEqual(tid, was)
+        for n in (1, 2): pr(self.s, 'org/app', n, 1, rev=2)
+        self.says = {'fixes': {'same_as': tid}}; self.drain()
+        self.assertEqual(self.batch_of('org/app'), tid)
+        self.assertEqual(len(self.s.batch_items(tid)), 3); self.assertTrue(self.s.get_task(tid)['Title'].startswith('3 pull requests'))
 
     def test_a_strangers_item_gets_a_batch_of_its_own(self):
         """One stranger's item makes its whole task a stranger's (origin.of_task): in one batch it held our own people's too."""

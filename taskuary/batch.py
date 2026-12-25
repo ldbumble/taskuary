@@ -140,6 +140,12 @@ def let_in(store, mid: int, kind: str, actor: str = 'router', said: str = '', ve
     return tid
 
 
+def open_for(store, msg: dict):
+    "The open batch of this arrival's input, trusted or strangers', or None."
+    src = msg.get('source_name') or msg.get('channel')
+    return next((t for st in (False, True) if (t := store.open_batch(source_ref(msg.get('channel'), src, st)))), None)
+
+
 def items(store, tid) -> list: return store.batch_items(tid)
 
 

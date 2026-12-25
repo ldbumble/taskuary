@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { turnHeads, agentPills } from "../src/chatStream.js";
-import { debateChoices, debateBody } from "../src/debate.js";
+import { debateChoices, debateBody, swarmChoice, swarmBody } from "../src/debate.js";
 
 test("Debate sends two concrete models and never falls through to Auto", () => {
   const choices = debateChoices([
@@ -58,4 +58,42 @@ test("rows written before rows said their seat keep each agent one steady tint",
   assert.deepEqual([...agentPills(items, true).values()].map((p) => p.seat), [1, 2, 1]);
   const now = [...items, { id: 9, kind: "turn", state: "done", text: "Result", speaker: "Codex / right", seat: 1 }];
   assert.deepEqual([...agentPills(now, true).values()].map((p) => p.seat), [2, 1, 2, 1], "the seat a row records wins");
+});
+
+test("Swarm stays on the selected subscription and never chooses an API card", () => {
+  const cli = { pick: "cli:claude", type: "cli", cmd: "claude", models: ["opus", "sonnet"] };
+  assert.equal(swarmChoice([{ ...cli, signed_out: true }], cli), null);
+  for (const pick of ["connector:9", "cli:card-1", "connector:hipaa", ""]) {
+    assert.equal(swarmChoice([cli, { ...cli, pick }], { pick }), null);
+  }
+  const codex = { ...cli, pick: "cli:codex", cmd: "codex", models: ["gpt"] };
+  assert.equal(swarmChoice([cli, codex], codex).pick, codex.pick);
+  assert.deepEqual(swarmChoice([cli], {pick: cli.pick}), { swarm: true, pick: cli.pick, model: "" });
+  assert.equal(swarmChoice([cli], { pick: cli.pick, model: "opus" }).model, "opus");
+});
+
+
+test("A subscription switch needs confirmation and cancel leaves the task alone", async () => {
+  const { confirmProviderSwitch } = await import("../src/brainOptions.js");
+  let calls = 0;
+  const original = globalThis.window;
+  globalThis.window = { confirm: () => { calls++; return false; } };
+  try {
+    const api = {pick: "connector:9"};
+    assert.equal(confirmProviderSwitch([], "cli:claude", api), false);
+    assert.equal(confirmProviderSwitch([], "cli:codex", {pick: "cli:claude"}), false);
+    assert.equal(confirmProviderSwitch([{pick:"connector:2",type:"chatgpt"}], "connector:2", api), false);
+    assert.equal(confirmProviderSwitch([], "cli:codex", {pick:"cli:codex"}), true);
+    assert.equal(confirmProviderSwitch([], "connector:3", api), true);
+    assert.equal(calls, 3);
+  } finally { globalThis.window = original; }
+});
+
+test("Swarm sends the vision and only the explicitly chosen perspectives", () => {
+  const cli = { swarm: true, pick: "cli:codex", model: "gpt" };
+  assert.equal(swarmBody(null, cli), null);
+  assert.equal(swarmBody(cli, {...cli, pick: "cli:claude"}), null);
+  assert.deepEqual(swarmBody(cli, cli), {...cli, vision: "", perspectives: [], interview: false, saveSwarmSkill: false});
+  const choice = {...cli, vision: "Test timer", perspectives: ["skeptic"], interview: true, saveSwarmSkill: true};
+  assert.deepEqual(swarmBody(cli, choice), choice);
 });

@@ -1651,6 +1651,11 @@ class Partner(BaseModel):
 
 
 class StartBody(BaseModel):
+    swarm: bool = False
+    vision: str = ''
+    interview: bool = False
+    perspectives: list[str] = []
+    saveSwarmSkill: bool = False
     partner: Partner | None = None
     text: str = ''
     images: list[str] = []           # ...the files on his box: saved uploads only (prompt_images)
@@ -1658,6 +1663,15 @@ class StartBody(BaseModel):
     model: str = ''
     picked: list[dict] = []          # the things he picked in the box: facts under his words for its agent (suggest.facts)
     yolo: bool = False               # ...his "Run without asking" (yolo.py): every card of the task pressed for him but what sends or pays
+
+@app.get('/api/swarm-available')
+def swarm_available(pick: str):
+    import threading
+    from . import swarm
+    try: swarm.verified(store, pick, threading.Event())
+    except Exception: return {'available': False}
+    return {'available': True, 'perspectives': [{k: p[k] for k in ('name', 'title', 'description')} for p in swarm.perspectives()]}
+
 
 @app.post('/api/start')
 def start_from_words(body: StartBody):
@@ -1671,6 +1685,16 @@ def start_from_words(body: StartBody):
     # ...ON THE AI HE PICKED (the owner, 2026-11-24: "in New I asked for a certain model ... the agent did not start with it"): the task
     # header's chooser, checked the same way (_ready_ai), the session opened on it. His words are the agent's, never read here for a model
     debate = {}
+    if body.swarm:
+        if body.partner: raise HTTPException(422, 'Choose Dual or Agent Swarms, not both.')
+        from . import swarm
+        try: body.pick, body.model = swarm.choose(general.brain_options(store), body.pick, body.model)
+        except ValueError as exc: raise HTTPException(422, str(exc)) from exc
+        if not swarm_available(body.pick)['available']: raise HTTPException(422, swarm.NEED)
+        if len(body.vision) > 4000: raise HTTPException(422, 'Keep the success criteria under 4,001 characters.')
+        try: brief = swarm.skill(body.vision, body.interview, body.perspectives, body.saveSwarmSkill)
+        except ValueError as exc: raise HTTPException(422, str(exc)) from exc
+        debate['swarm'] = {'pick': body.pick, 'skill': brief}
     if body.partner:
         from .debate import pair
         try:
@@ -3891,6 +3915,8 @@ def _take_ai(task_id: int, pick: str, model: str | None) -> str | None:
     from . import agents as hub_agents, general
     task = store.get_task(task_id)
     if not task: raise HTTPException(404, 'task not found')
+    if task.get('SwarmPick') and task['SwarmPick'] != pick:
+        raise HTTPException(422, 'Agent Swarms requires its original subscription.')
     coding = str(task.get('Kind') or '').lower() in hub_agents.CODING_KINDS
     o = _ready_ai(pick, coding)
     from . import workerstate as ws

@@ -205,7 +205,7 @@
 .tq-aui-chat .tq-aui-user .tq-aui-user-bubble { background: var(--tq-inset, #e7efe6); border-color: var(--tq-border, #cfdccd); }
 /* THE OWNER'S SIDES RULE (2026-11-11): "right side triggers agent, left side does not" - what came in, which the agent hears, stands on the
    right with his lines; his own reply from outside (his phone, his mailbox), which starts nothing, on the left */
-.tq-aui-chat .tq-aui-arrived { justify-self: end; max-width: 75%; border-top: 0; margin: 0; padding: 8px 12px; background: var(--tq-panel, #fff); border: 1px solid var(--tq-border, #dfdbd3); border-radius: 13px; }
+.tq-aui-chat .tq-aui-arrived { justify-self: end; box-sizing: border-box; max-width: var(--tq-bubble-w); border-top: 0; margin: 0; padding: 8px 12px; background: var(--tq-panel, #fff); border: 1px solid var(--tq-border, #dfdbd3); border-radius: 13px; }
 .tq-aui-chat .tq-aui-brief { justify-items: end; }
 .tq-aui-chat .tq-aui-arrived-own { justify-self: start; background: var(--tq-panel, #f7f4ee); }
 .tq-aui-chat .tq-aui-arrived-head { color: var(--tq-warning, #6b6559); font-weight: 600; font-size: 11.5px; }

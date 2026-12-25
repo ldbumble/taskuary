@@ -90,5 +90,7 @@ def test_an_ai_that_may_not_read_the_text_is_passed_by_and_the_next_one_does_the
     monkeypatch.setattr(harness, 'ensure', lambda store, pick: None)
     monkeypatch.setattr(llm, 'make_cli_llm', lambda store, name, *a, **k: clis.readonly_args(name, ['-p']) and (lambda system, user, **kw: name))
     assert llm._build_llm(s, 'cli:claude', backups=['cli:copilot'])('sys', 'mail') == 'claude'           # ...behind the one that may
-    assert llm._build_llm(s, 'cli:copilot', backups=['cli:claude'])('sys', 'mail') == 'claude'           # ...or ahead of it
+    with pytest.raises(clis.NotForReading): llm._build_llm(s, 'cli:copilot', backups=['cli:claude'])     # ...ahead of it: only to a backup he named
+    set_backups(s, 'cli:claude')
+    assert llm._build_llm(s, 'cli:copilot', backups=['cli:claude'])('sys', 'mail') == 'claude'
     with pytest.raises(clis.NotForReading): llm._build_llm(s, 'cli:copilot', backups=[])                 # ...said when none here may

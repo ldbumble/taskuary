@@ -1108,6 +1108,7 @@ def check(store, tid: int, sid: str, cmd: str, shell: str = 'Bash', cwd: str = '
                                          # ...or the checkout a `git -C` runs in (walk 38: a force-push card read "In TQ-0001", its scratch folder)
                                          'where': next((a.get('where') or folder(cwd, a['to']) for a in todo if a.get('where') or str(a.get('to') or '').startswith('@')), ''),
                                          'keys': ks, 'kinds': sorted({str(a.get('kind')) for a in todo}),
+                                         **({'deploy': d} if (d := gate.deploy_step(store, tid, cmd, cwd, shell, steps)) else {}),
                                          **({'argv': [str(x) for x in argv]} if argv else {}),
                                          **({'reads': folders, 'write_folders': writable} if folders else {}),
                                          **({'about': ' '.join(str(about).split())[:300]} if str(about or '').strip() else {})}, 'agent', refused=(miss := [])) or {}).get('reviewId')

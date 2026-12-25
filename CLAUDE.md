@@ -312,8 +312,11 @@ product: fix the code, never the test.
    GraphQL and WinRM calls are excluded from connector approval reuse. Sends to
    people and payments still need separate approval. For a similar kind of thing earlier in that chat - a script run as him, a change to one skill, a look at one other computer - (the owner,
    2026-12-24: "all approvals for this chat should be once and that's it"): the next one is still its card, pressed for him only
-   where the decision model says it is more of what he approved - its no, or no model, holds it for his press; never what sends, pays, ships or
-   destroys, writes through a connection, changes another computer or reads a secret, and never on a stranger's task; nothing else runs before his press. What is a
+   where the decision model says it is more of what he approved - its no, or no model, holds it for his press; never what sends, pays or
+   destroys, writes through a connection, changes another computer or reads a secret, and never on a stranger's task; nothing else runs before his press.
+   A deploy is one card (the owner, 2026-12-24: "even in asks first. It should just be once per deploy or anything. 15 approvals is useless"): on a repo he
+   connected, a commit, a branch and a pull request are pressed for him; the first step that ships (a merge, a push to a branch that is live) is his press,
+   and that one yes is every such step on that repo until his next line - never a force-push, a delete, a comment or anything else a line runs. What is a
    write is the executor's line in `scopes.ACTIONS` - one not listed is a write; a read (a query, a
    search, a report pulling data) runs with no card. Only Taskuary's own store is written unpressed.
    A post card pressed for the browser is that press: the site's own Post of exactly its words goes

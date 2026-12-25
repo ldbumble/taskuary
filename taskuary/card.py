@@ -673,6 +673,8 @@ def auto(r: dict) -> str:
         return 'You already approved this action on this task'
     if a.get('by') == 'like_before':
         return f"You approved this kind of thing in this chat: {why}" if a.get('yes') else f"Not covered by what you approved in this chat: {why}"
+    if a.get('by') == 'repo_work': return 'Runs by itself: work on your repository that ships nothing yet'
+    if a.get('by') == 'same_deploy': return 'Part of the deploy you approved'
     if a.get('by') == 'routine': return 'Approved automatically: the routine explicitly allows it'
     if a.get('yes') is False: return f"Run without asking held it for you: {why}" if why else "Run without asking held it for you"
     return f"Approved by Run without asking: {why}" if why else "Approved by Run without asking"

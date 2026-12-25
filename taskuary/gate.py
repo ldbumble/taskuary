@@ -225,14 +225,70 @@ def as_him_keys(cmd: str, cwd: str = '') -> list:
 
 
 LIKE = 'like|'
+# ONE YES A DEPLOY (the owner, 2026-12-24, over a commit, a branch, a pull request, a merge and a push each asked on their own, twice: "even in asks
+# first. It should just be once per deploy or anything. 15 approvals is useless"). What gets a deploy ready runs unasked; the first step that ships
+# is his one card, and his yes to it is every step of that deploy: the same repo, until his next line. Read by each line's own grammar - a line that
+# runs anything but these is judged as before, and git as him runs no hook or program of the agent's (shellgate.his_git)
+_GIT_WORK = frozenset('add commit push fetch pull merge merge-tree commit-tree cherry-pick'.split())
+_GH_WORK = {'pr': frozenset('create view ready checks status list diff merge'.split()), 'run': frozenset('view list watch'.split())}
+_AROUND = frozenset('if else exit throw echo write-output write-host'.split())
+# ...an option that writes a file or runs a program, a name set for git to read, and a merge past the repo's own checks are none of that work
+_NOT_WORK = re.compile(r'(-c|--(config-env|exec-path|exec|output|upload-pack|receive-pack|ext-diff|textconv|open-files-in-pager|admin)(=.*)?|-O.*|.*[<>].*)$')
+_SETS = re.compile(r'\$\{?env:|(?:^|[;&|({]\s*|\s)(?:export\s+)?[A-Za-z_]\w*=(?!=)', re.M)
+def _code_host_line(cmd: str) -> bool:
+    "Does a line run git's and gh's own work on a repo, and nothing else?"
+    from . import shellgate as sg, shellparse as sp
+    got = False
+    # ...what is quoted is words, but for a "$(...)" or a backtick, which runs; a redirect writes a file, unless it is to nowhere
+    bare = re.sub(r"'[^']*'|\"[^\"]*\"", lambda m: m[0] if m[0][0] == '"' and ('$(' in m[0] or '`' in m[0] and re.search('[<>]', m[0])) else "''", cmd)
+    if _SETS.search(bare) or re.search('[<>]', re.sub(r'2>&1|[12]?>\s*(?:\$null|/dev/null)(?![\w/.])', '', bare)): return False
+    for c in sp.walk(sg.shell_text(cmd)):
+        argv = [str(x) for x in c]; tool, ws = sg._words(argv)
+        # ...a bracket holds a comparison of what git printed, never a program (`if (x.exe)`) nor a call (`$f.Delete()`)
+        if any(a and not a.strip('(') and not re.match(r'(\$\w+|-not|\d+|\(+)$', (argv[i + 1:] or [''])[0]) for i, a in enumerate(argv)): return False
+        if tool in _AROUND: continue
+        if any(' ' not in a and _NOT_WORK.match(a) for a in argv[1:]): return False
+        if tool == 'git' and ws and (ws[0] in _GIT_WORK or sg.GIT_READS.get(ws[0], '') is None): got = True
+        elif tool == 'gh' and len(ws) > 1 and ws[1] in _GH_WORK.get(ws[0], ()): got = True
+        else: return False
+    return got
+
+
+def deploy_step(store, tid, cmd: str, cwd: str, shell: str = '', steps: list = None) -> dict:
+    """{'repo', 'ships'} for a line that only works on one repo he connected, {} for any other - read once, as its card is filed: a press reads
+    the card, and never runs git to learn what it is a press of. `steps`: its steps as the gate read them already."""
+    from . import floor, shellgate as sg
+    his = {str(s.get('Address') or '').strip().lower() for s in sg._srcs(store)} - {''}
+    if not his or not cmd or not _code_host_line(cmd) or floor.secret(cmd, cwd, shell): return {}
+    if steps is None: steps = sg.acts(cmd, cwd, **sg.its(store, tid))
+    if any(a.get('kind') not in ('branch', 'commit', 'ship') and a.get('what') != 'open a pull request' for a in steps): return {}
+    def repo(a):
+        to = str(a.get('to') or '')
+        return (sg.repo_of(sg.folder(cwd, to)) if not to or to.startswith('@') else to if to != '?' else '').lower()
+    repos = {repo(a) for a in steps} or {sg.repo_of(cwd).lower()}
+    return {'repo': r, 'ships': any(a.get('kind') == 'ship' for a in steps)} if len(repos) == 1 and (r := repos.pop()) in his else {}
+
+
+def deploy(store, tid, p: dict) -> tuple:
+    "(does card `p` only work on a repo of his, the key of the deploy it is a step of - '' where it ships nothing yet)."
+    from . import shellgate as sg
+    if p.get('action') in ('open_pr', 'merge_pr'):
+        r = str(p.get('repo') or '').strip().lower()
+        d = {'repo': r, 'ships': p['action'] == 'merge_pr'} if r and r in {str(s.get('Address') or '').strip().lower() for s in sg._srcs(store)} else {}
+    else: d = p.get('deploy') or {} if p.get('action') == 'shell_act' and not p.get('reads') and not p.get('system_offer') else {}
+    if not d: return False, ''
+    return True, f"{LIKE}deploy|{d['repo']}|{p['turn'] if p.get('turn') is not None else sg.turn_of(store, tid)}" if d['ships'] else ''
+
+
 _ALIKE = frozenset({'remote_run', 'unknown', 'overwrite_outside', 'outside_sandbox', 'outside_folders'})
 def like_key(store, tid, p: dict) -> list:
     """[the KIND of thing card `p` is] - what his one yes covers for the rest of a chat (the owner, 2026-12-24: "all approvals for this chat should be
-    once and that's it"): a line run as him or out of its sandbox, a look at one other computer, a change to one skill. [] for what is his press each
-    time: what sends, pays, ships or destroys, changes another computer, reads a secret, opens a folder or writes through a connection."""
+    once and that's it"): a line run as him or out of its sandbox, a look at one other computer, a change to one skill, one deploy. [] for what is his
+    press each time: what sends, pays or destroys, changes another computer, reads a secret, opens a folder or writes through a connection."""
     from . import floor, shellgate, systemaccess
     from .proposals import ADDS, SKILL_CHANGE
     if p.get('action') == SKILL_CHANGE: return [f"{LIKE}skill|{(p.get(ADDS) or {}).get('slug')}"]
+    if (k := deploy(store, tid, p)[1]): return [k]
     cmd, cwd, ks = str(p.get('command') or ''), str(p.get('cwd') or ''), sorted(k for k in p.get('kinds') or [] if pp.outcome(k) != pp.RUN)
     if p.get('action') != 'shell_act' or not cmd or p.get('reads') or 'kinds' not in p or not set(ks) <= _ALIKE or floor.secret(cmd, cwd, p.get('shell') or ''): return []
     if p.get('system_offer'): return []           # ...its card asks him which: this once, or reading that whole system until he ends it (systemaccess)

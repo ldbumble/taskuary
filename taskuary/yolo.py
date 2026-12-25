@@ -129,9 +129,19 @@ def routine_allows(store, rv: dict) -> bool:
         and flow.may_click(store, rv.get('TaskId'), p.get('url'), (p.get('args') or [''])[0], p.get('control') or {})
 
 
+def deploys(store, rv: dict) -> str:
+    "'repo_work' - card `rv` gets a deploy ready (a commit, a branch, a pull request); 'same_deploy' - a step of the deploy he said yes to; else ''."
+    from . import gate, presspolicy
+    if not rv or rv.get('Kind') != 'action' or rv.get('Status') != 'pending' or gate.theirs(store, rv.get('TaskId')): return ''
+    try: ours, k = gate.deploy(store, rv['TaskId'], json.loads(rv.get('DraftText') or '{}'))
+    except Exception as e: logger.debug(f'yolo: whether card {rv.get("ReviewId")} is a deploy step was not read - {e}'); return ''
+    return '' if not ours else 'repo_work' if not k else 'same_deploy' if k in presspolicy._yes(store, rv['TaskId']) else ''
+
+
 def given(store, rvs: list) -> str:
-    "The yes he already gave these cards, whatever the task's switch says: 'approved_before', 'routine' - or ''."
-    return next((by for by, ok in (('approved_before', approved_before), ('routine', routine_allows)) if rvs and all(ok(store, rv) for rv in rvs)), '')
+    "The yes he already gave these cards, whatever the task's switch says: 'approved_before', 'routine', 'repo_work', 'same_deploy' - or ''."
+    return next((by for by, ok in (('approved_before', approved_before), ('routine', routine_allows), ('repo_work', lambda s, rv: deploys(s, rv) == 'repo_work'),
+                                   ('same_deploy', lambda s, rv: bool(deploys(s, rv)))) if rvs and all(ok(store, rv) for rv in rvs)), '')
 
 
 def _cards(store, w: dict) -> list:
@@ -246,7 +256,7 @@ def _press(store, tid: int) -> None:
             if not before and asks != (not on(store, tid)) or (cardrow.waiting(store, tid) or {}).get('Id') != w['Id']: return
             if asks and not before: said = {'by': 'like_before', **said}
             stamp(store, rids, said)
-            store.audit('task', tid, {'approved_before': 'pressed_again', 'routine': 'routine_pressed'}[before] if before else ('like_' if asks else 'yolo_') + ('pressed' if said['yes'] else 'held'), 'taskuary', 'system', {'reviews': rids, **said})
+            store.audit('task', tid, {'approved_before': 'pressed_again', 'routine': 'routine_pressed'}.get(before, before + '_pressed') if before else ('like_' if asks else 'yolo_') + ('pressed' if said['yes'] else 'held'), 'taskuary', 'system', {'reviews': rids, **said})
             if not said['yes']: return
             rvs = [store.get_review(r) for r in rids]
             with chatlog.filing(store, tid):

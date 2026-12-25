@@ -463,4 +463,83 @@ class SameApproval(unittest.TestCase):
         self.assertIn('print("look")', llm.ask_json.call_args.args[2])
 
 
+class OneYesADeploy(unittest.TestCase):
+    '''The owner, 2026-12-24, of a two-line fix that asked for its commit, its branch, its pull request, its merge and its promotion each on its own:
+    "even in asks first. It should just be once per deploy or anything. 15 approvals is useless".'''
+    COMMIT = "git add -- a.js\nif ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }\ngit commit -m 'Size the tabs'\nif ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }\ngit push -u origin fix/tabs"
+    MERGE = 'gh pr ready 13 --repo northwind/portal\nif ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }\ngh pr merge 13 --repo northwind/portal --merge'
+    PROMOTE = ("$master = '0f7a'\n$tree = git merge-tree --write-tree $deploy $master\nif ($LASTEXITCODE -ne 0 -or $tree -ne '4b49') { throw 'The tree did not match.' }\n"
+               '$promotion = git commit-tree $tree -p $master -m "Merge master into deploy"\ngit push origin "${promotion}:refs/heads/deploy"\nexit $LASTEXITCODE')
+    def setUp(self):
+        SameApproval.setUp(self)
+        cid = self.s.save_connector({'Type': 'github', 'Name': 'GitHub', 'Active': 1, 'ConfigJson': '{}'}, 'owner')
+        self.s.save_source({'Channel': 'github', 'Address': 'northwind/portal', 'Owner': 'o', 'Active': 1, 'ConnectorId': cid, 'ConfigJson': '{}'}, 'o')
+        self.at = 'northwind/portal'
+        p = mock.patch.object(sg, 'repo_of', lambda *a, **k: self.at); p.start(); self.addCleanup(p.stop)
+    ask, press, write = SameApproval.ask, SameApproval.press, SameApproval.write
+    def card(self, line, kinds=(), tid=None, **p):
+        'One held step, as its card is filed (shellgate.check).'
+        from taskuary import gate
+        t = tid or self.tid; d = gate.deploy_step(self.s, t, line, str(self.dir), 'PowerShell')
+        rid = self.s.add_review({'TaskId': tid or self.tid, 'Kind': 'action', 'Status': 'pending', 'DraftText': json.dumps(
+            {'action': 'shell_act', 'command': line, 'cwd': str(self.dir), 'shell': 'PowerShell', 'kinds': list(kinds), 'keys': [], 'turn': sg.turn_of(self.s, t), **({'deploy': d} if d else {}), **p})}, 'agent')
+        return self.s.get_review(rid)
+    def yes(self, rv):
+        from taskuary import gate
+        gate.remember(self.s, rv['TaskId'], gate.like_yes(self.s, rv['TaskId'], json.loads(rv['DraftText']), rv['ReviewId']))
+    def by(self, *a, **k): return yolo.given(self.s, [self.card(*a, **k)])
+
+    def test_a_commit_a_branch_and_a_pull_request_on_his_repo_ask_nothing(self):
+        self.assertEqual(self.by("git add a.js && git commit -m 'Size the tabs'"), 'repo_work')
+        self.assertEqual(self.by(self.COMMIT, ['branch']), 'repo_work')
+        self.assertEqual(self.by('', action='open_pr', repo='northwind/portal', title='Size the tabs'), 'repo_work')
+        self.at = 'vendor/widgets'
+        self.assertEqual(self.by(self.COMMIT, ['branch']), '', 'a repo he never connected asks')
+        self.assertEqual(self.by('', action='open_pr', repo='vendor/widgets'), '')
+
+    def test_the_first_step_that_ships_asks_and_his_yes_is_the_whole_deploy(self):
+        first = self.card(self.MERGE); self.assertEqual(yolo.given(self.s, [first]), '', 'the deploy is his press')
+        self.yes(first)
+        for line, kinds in ((self.MERGE, ()), (self.PROMOTE, ['ship']), (self.COMMIT, ['branch'])): self.assertTrue(self.by(line, kinds), line)
+        self.assertEqual(self.by(self.PROMOTE, ['ship']), 'same_deploy')
+        self.at = 'northwind/ledger'; self.assertEqual(self.by(self.PROMOTE, ['ship']), '', 'another repo is another deploy')
+
+    def test_his_next_line_starts_the_next_deploy(self):
+        from taskuary import general
+        self.yes(self.card(self.MERGE)); self.assertEqual(self.by(self.PROMOTE, ['ship']), 'same_deploy')
+        self.s.add_comment(self.tid, 'owner', general.USER_TYPE, 'Now make the tabs blue')
+        self.assertEqual(self.by(self.MERGE), '')
+
+    def test_another_task_a_stranger_and_a_card_pressed_for_him_give_no_yes(self):
+        from taskuary import gate
+        rv = self.card(self.MERGE); yolo.stamp(self.s, [rv['ReviewId']], {'by': 'like_before', 'yes': True, 'why': 'x'})
+        self.yes(self.s.get_review(rv['ReviewId'])); self.assertEqual(self.by(self.PROMOTE, ['ship']), '')
+        self.yes(self.card(self.MERGE)); self.assertEqual(self.by(self.PROMOTE, ['ship'], tid=Factory(self.s).task('Another')), '')
+        with mock.patch.object(gate, 'theirs', return_value=True): self.assertEqual((self.by(self.PROMOTE, ['ship']), self.by(self.COMMIT, ['branch'])), ('', ''))
+
+    def test_what_destroys_speaks_or_runs_anything_else_is_never_part_of_a_deploy(self):
+        self.yes(self.card(self.MERGE))
+        for line in ('git push --force origin master', 'git push origin --delete fix/tabs', 'git reset --hard', 'gh pr merge 13 --repo northwind/portal --admin',
+                     "gh pr comment 13 --repo northwind/portal --body 'Live'", 'gh api -X DELETE /repos/northwind/portal', 'gh release create v1', 'npm publish',
+                     'git push origin master; python x.py', 'git commit -m "$(python x.py)"', 'git commit -m "$(echo x > C:/y)"', 'git -c core.hooksPath=x push origin master',
+                     '$env:GIT_DIR = 1; git push origin master', 'git push origin master > C:/x.txt', 'echo x > C:/y; git push origin master',
+                     'git push --receive-pack=x origin master', 'if ($f.Delete()) { exit }; git push origin master', 'git add .env; git push origin master', 'git commit -F C:/Users/alex/.ssh/id_rsa; git push origin master'):
+            self.assertEqual(self.by(line), '', line)
+
+    def test_a_press_runs_no_git_to_learn_what_it_is_a_press_of(self):
+        from taskuary import gate
+        rv = self.card(self.MERGE)
+        with mock.patch.object(sg, 'repo_of', side_effect=AssertionError('read again')), mock.patch.object(sg, 'acts', side_effect=AssertionError('read again')):
+            self.assertTrue(gate.like_yes(self.s, self.tid, json.loads(rv['DraftText']), rv['ReviewId']))
+
+    def test_through_the_real_road_the_commit_is_pressed_for_him_and_says_so(self):
+        from taskuary import card
+        with mock.patch('taskuary.llm.build_llm', return_value=None):       # ...no model is asked: whose repo it is and what the line runs are facts
+            rv = self.ask("git add a.js; git commit -m 'Size the tabs'"); self.assertNotEqual(rv['Status'], 'pending')
+            self.assertIn('ships nothing yet', card.auto(rv))
+            rv = self.ask(self.MERGE); self.assertEqual(rv['Status'], 'pending', 'one card'); self.press(rv)
+            rv = self.ask('git push origin HEAD:deploy'); self.assertNotEqual(rv['Status'], 'pending')
+            self.assertEqual(card.auto(rv), 'Part of the deploy you approved')
+
+
 if __name__ == '__main__': unittest.main()

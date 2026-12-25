@@ -423,7 +423,7 @@
 .tq-sum-row .what .n { font-style: normal; color: var(--tq-secondary, #746e64); font-size: 11px; }
 .tq-sum-more { font-size: 11px; color: var(--tq-secondary, #746e64); padding: 4px 6px 0 23px; }
 @media (max-width: 520px) { .tq-sum-row { grid-template-columns: 8px minmax(0, 90px) minmax(0, 1fr); } .tq-sum-row .st, .tq-sum-row .ref { display: none; } }
-.tq-card-kicker { display: flex; align-items: center; gap: 7px; font: 600 9px/1.2 'IBM Plex Mono', Consolas, monospace; letter-spacing: .14em; text-transform: uppercase; color: var(--tq-secondary, #6e685f); }
+.tq-card-kicker { display: flex; align-items: center; gap: 7px; font: 600 11px/1.2 'IBM Plex Sans', system-ui, sans-serif; letter-spacing: .06em; text-transform: uppercase; color: var(--tq-secondary, #6e685f); }
 .tq-card-kicker .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--tq-inset, #d3ccc1); }
 .tq-card-kicker .src { display: inline-flex; align-items: center; margin-right: 2px; }
 /* the fyi handful: one box, one line per message, the line itself opens it (2026-09-23) */
@@ -505,7 +505,7 @@
 .tq-task-focus { margin-top: 9px; padding: 12px 14px 13px; border: 1px solid var(--tq-border, #b9c8bb); border-radius: 9px; background: var(--tq-panel, #fff);
   box-shadow: 0 2px 8px rgba(63,89,67,.08); color: var(--tq-text, #252923); }
 .tq-task-focus-label { display: flex; align-items: center; gap: 8px; color: var(--tq-success, #58705c);
-  font: 600 10px/1.2 'IBM Plex Mono', Consolas, monospace; letter-spacing: .13em; text-transform: uppercase; }
+  font: 600 11px/1.2 'IBM Plex Sans', system-ui, sans-serif; letter-spacing: .06em; text-transform: uppercase; }
 .tq-task-focus-label em { margin-left: auto; color: var(--tq-muted, #747b73); font-style: normal; font-weight: 600; letter-spacing: 0; text-transform: none; }
 .tq-task-box { width: 17px; height: 17px; flex: 0 0 17px; display: inline-grid; place-items: center; border: 2px solid var(--tq-border-strong, #718b75);
   border-radius: 4px; color: #fff; background: var(--tq-panel, #fff); font: 600 12px/1 'IBM Plex Sans', system-ui, sans-serif; }
@@ -638,7 +638,7 @@
   border-radius: 99px; border: 1px solid var(--tq-border, #ddd8cf); background: var(--tq-panel, #fffdf9); color: var(--tq-link, #41525f); cursor: pointer; }
 .tq-pile-retry:hover { border-color: var(--tq-border, #b9c3cb); background: var(--tq-canvas, #f6f4f1); }
 .tq-walk-can { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 8px; }
-.tq-walk-can .lbl { font: 600 9.5px/1.2 'IBM Plex Mono', Consolas, monospace; letter-spacing: .12em; text-transform: uppercase; color: var(--tq-warning, #867f74); margin-right: 2px; }
+.tq-walk-can .lbl { font: 600 11px/1.2 'IBM Plex Sans', system-ui, sans-serif; letter-spacing: .06em; text-transform: uppercase; color: var(--tq-secondary, #6e685f); margin-right: 2px; }
 .tq-walk-can button, .tq-walk-can .plain { font: 500 11.5px/1.3 'IBM Plex Sans', system-ui, sans-serif; padding: 4px 10px; border-radius: 99px;
   border: 1px solid var(--tq-border, #ddd8cf); background: var(--tq-panel, #fffdf9); color: var(--tq-link, #41525f); text-align: left; }
 .tq-walk-can button { cursor: pointer; transition: border-color .15s, background .15s; }
@@ -958,7 +958,7 @@
 .tq-next-pop { padding: 14px 16px; display: flex; flex-direction: column; gap: 8px; font: 400 13px/1.45 'IBM Plex Sans', system-ui, sans-serif; color: var(--tq-text, #262521); }
 .tq-next-pop .said { font-weight: 500; }
 .tq-next-pop .fact, .tq-next-pop .when { color: var(--tq-secondary, #6e685f); font-size: 12.5px; }
-.tq-next-pop .rests .head { font: 500 10.5px/1 'IBM Plex Mono', ui-monospace, monospace; letter-spacing: .06em; text-transform: uppercase; color: var(--tq-secondary, #6e685f); margin-bottom: 4px; }
+.tq-next-pop .rests .head { font: 500 11px/1 'IBM Plex Sans', system-ui, sans-serif; letter-spacing: .06em; text-transform: uppercase; color: var(--tq-secondary, #6e685f); margin-bottom: 4px; }
 .tq-next-pop ul { margin: 0; padding-left: 18px; }
 .tq-ab { font: 600 11.5px/1 'IBM Plex Sans', system-ui, sans-serif; min-height: 26px; border-radius: 99px; padding: 0 12px; border: 1px solid var(--tq-border, #d8d1c5); background: var(--tq-panel, #fff); color: var(--tq-text, #262521); white-space: nowrap; cursor: pointer; }
 .tq-ab:hover:not(:disabled) { border-color: #55697a; }

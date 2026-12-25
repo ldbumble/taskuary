@@ -29,7 +29,7 @@ test("a match is marked from the start of a word, as the index matched it", () =
   assert.deepEqual(marks("nothing here", w), [{ t: "nothing here", hit: false }]);
 });
 
-test("a kind the page does not know still gets a pill", () => {
+test("a kind the page does not know still gets a name", () => {
   assert.equal(kindOf({ type: "whatever" }).label, "Item");
 });
 

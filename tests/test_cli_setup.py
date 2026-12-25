@@ -249,23 +249,22 @@ class SigninFlowTests(unittest.TestCase):
         self.assertIn('Login successful (13 characters)', st['last'])
         self.assertEqual(opened.call_count, 1)
 
-    def test_a_refused_code_is_said_in_the_clis_words_and_never_the_code(self):
+    def test_a_refused_code_sets_a_flag_after_sign_in_ends(self):
         with mock.patch('webbrowser.open'):
             sid = self.start('--refuse')
             self.state(sid, lambda s: s['asks'] and s['url'])
-            self.assertEqual(clisetup.refused('claude'), '', 'nothing refused while it still asks')
+            self.assertIs(clisetup.refused('claude'), False, 'nothing refused while it still asks')
             c.post(f'/api/cli/setup/{sid}/code', json={'code': 'wrong-code#abc'})
             self.state(sid, lambda s: not s['alive'])
-        self.assertEqual(clisetup.refused('claude'), "Couldn't log in: That code wasn't accepted. It may be incomplete or already used.")
+        self.assertIs(clisetup.refused('claude'), True)
 
-    def test_his_code_is_never_in_what_a_refusal_says_even_in_a_whole_sentence(self):
-        def pane(said, sent=''):
-            return mock.patch.dict('taskuary.terminal.SESSIONS', {'x': SimpleNamespace(setup='claude', tail_chars=lambda n: 'Paste code here if prompted >\r\n' + said,
-                signin=SimpleNamespace(ready=False, alive=lambda: False, sent=sent))}, clear=True)
-        with pane('Invalid code: AbC123xyz987#st was rejected by the server\r\nThat code was not accepted.'):
-            self.assertEqual(clisetup.refused('claude'), 'That code was not accepted.')
-        with pane('The code plainword was not accepted here.', sent='plainword'): self.assertEqual(clisetup.refused('claude'), '')
-        with pane('Login successful. You can close this window now.'): self.assertEqual(clisetup.refused('claude'), '', 'signed in is no refusal')
+    def test_sign_in_result_returns_only_a_flag_and_recognizes_completion(self):
+        for output, refused in (("The short code abc123 was rejected.", True),
+                                ("Login successful. You can close this window now.", False), ('', False)):
+            pane = SimpleNamespace(setup='claude', tail_chars=lambda n: 'Paste code here if prompted >\r\n' + output,
+                                   signin=SimpleNamespace(ready=False, alive=lambda: False))
+            with mock.patch.dict('taskuary.terminal.SESSIONS', {'x': pane}, clear=True):
+                self.assertIs(clisetup.refused('claude'), refused)
 
     def test_a_code_it_shows_him_is_read_off_its_output_and_no_code_box_is_offered(self):
         with mock.patch('webbrowser.open') as opened:

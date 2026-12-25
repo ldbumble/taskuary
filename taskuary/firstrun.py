@@ -604,7 +604,7 @@ def choose_cli(store, cfg: dict, name: str) -> dict:
             test()
     except sandbox.WallError as e: return failed(_walled_off(label, e))
     except Exception as e:
-        logger.info(f'first run: {name} did not answer - {e}')
+        logger.info(f'first run: {name} did not answer the CLI test')
         agents.record_cli_test(store, key, False)          # connected, but never a brain nobody chose (agents.ready_brains)
         from . import cliinstall, say
         # ...ONE THAT DOES NOT EVEN START IS NOT ONE THAT NEEDS A SIGN-IN (a fresh install, 2026-12-21: Windows refused to start Claude, and the
@@ -620,14 +620,12 @@ def choose_cli(store, cfg: dict, name: str) -> dict:
                        + (f' What it said is below - press Update {label}, or {buttons.label("try_again")}.' if k.get('installable')
                           else f' Press {buttons.label("try_again")}, or pick another AI.'),
                 'detail': str(e)[:400]})
-        said = clisetup.refused(name)
         return failed({'ok': False, 'fix': 'signin' if k.get('setup') else '',
-                'why': (f"{label}'s sign-in didn't finish. {said}" if said else f"{label} is installed but needs you to sign in once."
+                'why': (f"{label}'s sign-in didn't finish." if clisetup.refused(name) else f"{label} is installed but needs you to sign in once."
                         # ...his terminal's own sign-in is not the agents' (clisetup.agent_env): one signed in there read this as wrong
                         + (f" Taskuary's {label} keeps its own sign-in, even if you use {label} elsewhere." if clisetup.own_sign_in(name) else ''))
                        + (f" Press Sign in to {label} - Taskuary checks it by itself when you're done." if k.get('setup') else
-                          ' Sign in to it on this computer, then pick it again.'),
-                'detail': str(e)[:200]})
+                          ' Sign in to it on this computer, then pick it again.')})
     agents.record_cli_test(store, key, True)
     worker = next((o['value'] for o in agents.cli_agent_options(store) if o['cli'] == name), '') or key
     was = _brains(store)

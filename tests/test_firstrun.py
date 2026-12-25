@@ -102,12 +102,25 @@ class ChooseAiTests(unittest.TestCase):
         self.assertEqual((row['runs'], row['install']), (False, ''), 'no Install press for a CLI that could not run')
         self.assertEqual((out['ok'], out['fix']), (False, '')); self.assertIn("can't run on Linux yet", out['why']); self.assertIn('ChatGPT', out['why'])
 
-    def test_a_sign_in_the_cli_refused_says_what_it_said(self):
-        """A mistyped or expired code ended the sign-in, and the card went back to "needs you to sign in once" as if nothing had been tried."""
-        with detect(), mock.patch.object(agents, 'run_cli', side_effect=RuntimeError('not logged in')), \
-                mock.patch('taskuary.clisetup.refused', return_value="That code wasn't accepted."):
+    def test_failed_sign_in_uses_only_app_owned_text_in_the_response_and_saved_state(self):
+        from types import SimpleNamespace
+        from taskuary import terminal
+        code = 'abc123'
+        url = 'https://vendor.example/sign-in'
+        output = f'The code {code} was rejected. See {url} for help.'
+        pane = SimpleNamespace(setup='codex', tail_chars=lambda n: 'Paste code here >\n' + output,
+                               signin=SimpleNamespace(ready=False, alive=lambda: False))
+        with detect(), mock.patch.object(agents, 'run_cli', side_effect=RuntimeError(output)), \
+                mock.patch('taskuary.clisetup.signed_in', return_value=False), \
+                mock.patch.dict(terminal.SESSIONS, {'fixture': pane}, clear=True):
             out = firstrun.choose_cli(self.s, self.cfg, 'codex')
-        self.assertEqual(out['fix'], 'signin'); self.assertIn("sign-in didn't finish. That code wasn't accepted. Press Sign in to Codex", out['why'])
+        self.assertEqual(out['fix'], 'signin')
+        self.assertIn("sign-in didn't finish. Press Sign in to Codex", out['why'])
+        fix = firstrun.state(self.s)['fix']
+        self.assertEqual(fix['why'], out['why'])
+        for value in (json.dumps(out), self.s.get_setting(firstrun.FIX), json.dumps(fix)):
+            self.assertNotIn(code, value)
+            self.assertNotIn(url, value)
 
     def test_signed_in_but_failing_never_sends_you_back_to_sign_in(self):
         """The sign-in said "Successfully logged in", the check failed for another reason, and the card asked to sign in again - a loop

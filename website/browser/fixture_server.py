@@ -886,7 +886,7 @@ async def run() -> None:
         from fastapi.responses import JSONResponse
         from taskuary import chatlog, live
         body = await request.json(); tid = int(request.url.path.split("/")[3]); print("FIXTURE line", tid, body.get("text"), flush=True)
-        if any(getattr(s, "tid", None) == tid and s.busy for s in __import__("taskuary.terminal", fromlist=["x"]).SESSIONS.values()): return await call_next(request)
+        if any(getattr(s, "task_id", None) == tid and s.busy for s in __import__("taskuary.terminal", fromlist=["x"]).SESSIONS.values()): return await call_next(request)
         lid, text = body["line_id"], body["text"]
         def run():
             try:

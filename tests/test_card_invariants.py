@@ -66,7 +66,7 @@ class Machine:
             return look(*a, **k)
         mp.setattr(cardrow, 'run', looked)
         mp.setattr(threading, 'excepthook', lambda a: None if a.exc_type is Killed else threading.__excepthook__(a))
-        r.arrive(MAIL, body='Are you free Tuesday at 3?'); self.tid = r.tid; self.sync()
+        r.arrive(MAIL, body='Are you free Tuesday at 3?'); self.tid = r.tid; until(lambda: not r.dir.turns.empty(), 15); self.sync()      # ...the mail starts its agent
 
     # ── what is read ──
     def served(self) -> dict:

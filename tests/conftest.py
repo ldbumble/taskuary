@@ -273,7 +273,9 @@ def _join_store_readers(budget=10):
               and t.name in ('taskuary-agenda', 'refresh-after', 'taskuary-new-walk', 'account-signature', 'resume-asking',
                              # ...the Assistant's after-turn swap (concierge.warm): left running it held concierge._WARMING, so the next test's
                              # own warm(wait=True) started nothing and found no process (CI, Windows, 2026-12-04: "expected 1, got 0")
-                             'concierge-warm')]
+                             'concierge-warm')
+              # ...and a card pressed for him (yolo.soon): one of an earlier file's went on in the frozen start's test (CI, Windows, 2026-12-25)
+              or t is not threading.current_thread() and t.name.startswith('yolo-')]
         if not ts: return
         for t in ts:
             while time.monotonic() < end:

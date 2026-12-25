@@ -28,7 +28,11 @@ const TABS = new Map();
 export const hostOf = (u) => { try { return new URL(u).host; } catch { return ""; } };
 
 const btn = { ...mono, fontSize: 10.5, lineHeight: 1, px: 0.9, py: 0.45, borderRadius: 1, cursor: "pointer",
-  border: `1px solid ${BORDER}`, bgcolor: "transparent", color: "var(--tq-muted, #b9b2a8)", "&:hover": { color: "var(--tq-muted, #e1dcd5)", borderColor: "#6b655c" } };
+  border: `1px solid ${BORDER}`, bgcolor: "transparent", color: DIM, "&:hover": { color: INK, borderColor: "var(--tq-border-strong, #a39b8e)" } };
+// ...the owner at the wheel, and what the pane says went wrong or right: the app's own inks, which read on its white and its dark alike (the terminal's pastels stood
+// on this toolbar from when it was black - "Give it back" was pale yellow on white, 2026-12-25)
+const WHEEL = { color: "var(--tq-warning, #7a5a1f)", borderColor: "var(--tq-warning, #b08d3e)" };
+const LIVE_DOT = "var(--tq-success, #6f8a6e)";
 
 // `open`: the parent's poll of browserview.state - the relay refuses a session with no browser, so this
 // connects only while that says open (a caller that does not poll leaves it true and always tries).
@@ -307,18 +311,18 @@ export default function BrowserPane({ sid, taskId, url: url0 = "", open = true, 
   }, []);
   return (
     <Box ref={root} sx={{ position: overlay ? "absolute" : "relative", ...(overlay ? { inset: 0, zIndex: 3 } : {}), display: "flex",
-      flexDirection: "column", minHeight: 0, minWidth: 0, border: `1px solid ${driving ? CATPPUCCIN.yellow : BORDER}`,
+      flexDirection: "column", minHeight: 0, minWidth: 0, border: `1px solid ${driving ? WHEEL.borderColor : BORDER}`,
       borderRadius: 2, overflow: "hidden", bgcolor: PANEL, transition: "border-color .15s" }}>
       {/* toolbar: what page, whether frames are flowing, who is driving */}
       {/* clearRight: the session's full-screen button floats over this corner, and it sat on the fold arrow - the one way
           to put the browser away was under it (2026-10-09) */}
       <Box sx={{ display: "flex", alignItems: "center", gap: 1, px: 1, pr: clearRight ? 5 : 1, py: 0.5, bgcolor: PANEL, borderBottom: `1px solid ${BORDER}`, flexShrink: 0 }}>
         <Box title={live ? "live - frames are flowing" : "connecting…"}
-          sx={{ width: 8, height: 8, borderRadius: 99, flexShrink: 0, bgcolor: live ? CATPPUCCIN.green : "#5a554d",
-            boxShadow: live ? `0 0 0 3px ${CATPPUCCIN.green}33` : "none", transition: "background .3s" }} />
+          sx={{ width: 8, height: 8, borderRadius: 99, flexShrink: 0, bgcolor: live ? LIVE_DOT : "var(--tq-muted, #a9a294)",
+            boxShadow: live ? `0 0 0 3px color-mix(in srgb, ${LIVE_DOT} 22%, transparent)` : "none", transition: "background .3s" }} />
         <Typography title="The agent opened this page itself - this pane is its browser, watched live.
 Take over to drive it yourself; close the session to close it."
-          sx={{ ...mono, fontSize: 10.5, color: live ? "var(--tq-muted, #c9c3b9)" : FAINT, letterSpacing: 0.3, flexShrink: 0 }}>
+          sx={{ ...mono, fontSize: 10.5, color: live ? DIM : FAINT, letterSpacing: 0.3, flexShrink: 0 }}>
           {live ? "LIVE" : "…"}
         </Typography>
         {[["back", ArrowBackIcon], ["forward", ArrowForwardIcon], ["reload", RefreshIcon]].map(([act, Icon]) => [act, Icon, btnLabel(`browser_${act}`)]).map(([act, Icon, name]) => (
@@ -331,20 +335,20 @@ Take over to drive it yourself; close the session to close it."
           onKeyDown={(e) => { if (e.key === "Enter") go(); if (e.key === "Escape") { setTyped(null); e.currentTarget.blur(); } e.stopPropagation(); }}
           placeholder="type an address to open a page"
           title={url ? `${/^file:/i.test(url) ? shortUrl(url, 200) : url}\n\ntype an address and press Enter to go somewhere else` : "type an address and press Enter to open a page"}
-          sx={{ ...mono, fontSize: 11, color: "var(--tq-muted, #c9c3b9)", flex: 1, minWidth: 0, bgcolor: "transparent",
+          sx={{ ...mono, fontSize: 11, color: INK, flex: 1, minWidth: 0, bgcolor: "transparent",
             border: "1px solid transparent", borderRadius: 1, px: 0.75, py: 0.25, outline: "none",
-            "&::placeholder": { color: "var(--tq-warning, #a8a196)", opacity: 1 },
-            "&:hover": { borderColor: BORDER }, "&:focus": { borderColor: CATPPUCCIN.yellow, bgcolor: "#1a1a1a" } }} />
+            "&::placeholder": { color: "var(--tq-muted, #767168)", opacity: 1 },
+            "&:hover": { borderColor: BORDER }, "&:focus": { borderColor: "var(--tq-link, #55697a)", bgcolor: "var(--tq-inset, #f6f4f1)" } }} />
         {going && <Typography sx={{ ...mono, fontSize: 10, color: FAINT, flexShrink: 0 }}>opening…</Typography>}
         {note && <Typography title={note.t} sx={{ ...mono, fontSize: 10, flexShrink: 1, minWidth: 0, maxWidth: "45%",
           overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap",
-          color: note.bad ? CATPPUCCIN.red : CATPPUCCIN.green }}>{note.t}</Typography>}
+          color: note.bad ? "var(--tq-danger, #7a2f3c)" : "var(--tq-success, #3f5943)" }}>{note.t}</Typography>}
         {/* ...but not while the agent has handed him the page: its card's "I'm done" is that step's one press, and this stood beside it as a
             second, greyed one (the overnight walk, 2026-11-11). THIS BUTTON ONLY EVER MEANS TAKE OVER (the Claude walk, 2026-11-19: its "I'm
             done" let go of the page and told nobody, beside the turn's real one) - driving, it gives the page back, in those words */}
         {!turn && <Box component="button" onClick={() => (driving ? setDriving(false) : takeOver())}
           title={driving ? "stop driving - the page is the agent's again" : "drive the page yourself - for a password or a code the agent must not type"}
-          sx={{ ...btn, ...sans, ...(driving ? { color: CATPPUCCIN.yellow, borderColor: CATPPUCCIN.yellow } : {}) }}>
+          sx={{ ...btn, ...sans, ...(driving ? { ...WHEEL, "&:hover": WHEEL } : {}) }}>
           {driving ? "Give it back" : "Take over"}
         </Box>}
         {/* ...Snapshot only in Developer mode (audit, 2026-11-05): a frame filed as an attachment is a developer's record */}
@@ -368,7 +372,7 @@ ${t.active ? "the tab shown - the agent works on it too" : "show this tab - the 
                 border: `1px solid ${t.active ? ACCENT : BORDER}`, bgcolor: t.active ? PANEL2 : "transparent",
                 color: t.active ? INK : FAINT, fontWeight: t.active ? 600 : 400,
                 "&:hover": t.active ? {} : { borderColor: ACCENT, color: DIM } }}>
-              {t.active && <Box component="span" aria-hidden sx={{ width: 6, height: 6, borderRadius: 99, flexShrink: 0, bgcolor: live ? CATPPUCCIN.green : "#5a554d" }} />}
+              {t.active && <Box component="span" aria-hidden sx={{ width: 6, height: 6, borderRadius: 99, flexShrink: 0, bgcolor: live ? LIVE_DOT : "var(--tq-muted, #a9a294)" }} />}
               <Box component="span" sx={{ overflow: "hidden", textOverflow: "ellipsis", minWidth: 0 }}>{t.name}</Box>
               {tabs.length > 1 && <Box component="span" role="button" aria-label={`Close ${t.name}`} data-tq-browser-tab-close={t.id}
                 onClick={(e) => { e.stopPropagation(); nav("close", t); }} sx={{ display: "flex", ml: 0.25, borderRadius: 0.5, color: FAINT, "&:hover": { color: INK } }}>
@@ -397,7 +401,7 @@ ${t.active ? "the tab shown - the agent works on it too" : "show this tab - the 
           <Box data-tq-browser-starting="" sx={{ position: "absolute", inset: 0, display: "flex", alignItems: "center", justifyContent: "center",
             pointerEvents: "none" }}>
             {/* ...and once the browser has answered, what is awaited is its page's picture - said, not an empty box */}
-            <Typography sx={{ ...mono, fontSize: 11.5, color: "var(--tq-warning, #a8a196)" }}>{noFrame ? "No picture yet. Reconnecting to the browser…" : attached ? "loading the page…" : "starting the browser…"}</Typography>
+            <Typography sx={{ ...mono, fontSize: 11.5, color: FAINT }}>{noFrame ? "No picture yet. Reconnecting to the browser…" : attached ? "loading the page…" : "starting the browser…"}</Typography>
           </Box>
         )}
         {/* Only before the first frame: once a page has painted, a momentary "not connected"
@@ -405,7 +409,7 @@ ${t.active ? "the tab shown - the agent works on it too" : "show this tab - the 
         {attached === false && !live && (
           <Box sx={{ position: "absolute", inset: 0, display: "flex", flexDirection: "column",
             alignItems: "center", justifyContent: "center", gap: 0.75, px: 3, textAlign: "center" }}>
-            <Typography sx={{ ...mono, fontSize: 11.5, color: "var(--tq-muted, #c9c3b9)" }}>the browser is running, with no page open</Typography>
+            <Typography sx={{ ...mono, fontSize: 11.5, color: DIM }}>the browser is running, with no page open</Typography>
             <Typography sx={{ ...mono, fontSize: 10.5, color: FAINT, lineHeight: 1.6 }}>
               Nothing has been navigated to yet, so there is nothing to show. Type an address up
               there to open one — then take over to drive it yourself.
@@ -420,8 +424,8 @@ ${t.active ? "the tab shown - the agent works on it too" : "show this tab - the 
         {live && (!url || url === "about:blank") && (
           <Box sx={{ position: "absolute", inset: 0, display: "flex", flexDirection: "column", pointerEvents: "none",
             alignItems: "center", justifyContent: "center", gap: 0.75, px: 3, textAlign: "center" }}>
-            <Typography sx={{ ...mono, fontSize: 11.5, color: "var(--tq-warning, #867f74)" }}>an empty tab, live</Typography>
-            <Typography sx={{ ...mono, fontSize: 10.5, color: "var(--tq-warning, #a8a196)", lineHeight: 1.6 }}>
+            <Typography sx={{ ...mono, fontSize: 11.5, color: DIM }}>an empty tab, live</Typography>
+            <Typography sx={{ ...mono, fontSize: 10.5, color: FAINT, lineHeight: 1.6 }}>
               The agent opens its pages here. Or type an address above to open one yourself.
             </Typography>
           </Box>
@@ -448,7 +452,7 @@ ${t.active ? "the tab shown - the agent works on it too" : "show this tab - the 
               {`You are watching the agent's page — Take over to type on it.`}
             </Typography>
             <Box component="button" onClick={takeOver}
-              sx={{ ...btn, color: CATPPUCCIN.yellow, borderColor: CATPPUCCIN.yellow }}>Take over</Box>
+              sx={{ ...btn, color: CATPPUCCIN.yellow, borderColor: CATPPUCCIN.yellow, "&:hover": { color: "#fff", borderColor: "#fff" } }}>Take over</Box>
           </Box>
         )}
       </Box>
@@ -468,7 +472,7 @@ ${t.active ? "the tab shown - the agent works on it too" : "show this tab - the 
 }
 
 const navBtn = { display: "flex", alignItems: "center", justifyContent: "center", flex: "0 0 auto", width: 22, height: 22, p: 0, border: 0, borderRadius: 1,
-  bgcolor: "transparent", color: "var(--tq-muted, #b9b2a8)", cursor: "pointer", "&:hover": { bgcolor: "var(--tq-hover, #0000000f)", color: INK } };
+  bgcolor: "transparent", color: DIM, cursor: "pointer", "&:hover": { bgcolor: "var(--tq-hover, #0000000f)", color: INK } };
 // dark, as the page's own frame is: the light toolbar's light text would read faint here, where the one thing to read is the ask
 const bar = { display: "flex", alignItems: "center", flexWrap: "wrap", gap: 1, px: 1.25, py: 0.75, flexShrink: 0, bgcolor: "#1c1b19",
   borderTop: `1px solid ${CATPPUCCIN.yellow}88` };
@@ -488,7 +492,7 @@ function TurnBar({ turn, short = false }) {
       <Typography sx={short ? { ...barText, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" } : barText}
         title={short ? `${turn.text || "Your turn in the browser"} - do it on the page, then press I'm done on its card` : undefined}>
         <Box component="span" sx={{ color: CATPPUCCIN.yellow, fontWeight: 600 }}>{turn.text || "Your turn in the browser"}</Box>
-        {!short && <Box component="span" sx={{ color: "var(--tq-warning, #a8a196)" }}> · do it on the page, then press I'm done on its card</Box>}
+        {!short && <Box component="span" sx={{ color: "var(--tq-muted, #a8a196)" }}> · do it on the page, then press I'm done on its card</Box>}
       </Typography>
     </Box>
   );

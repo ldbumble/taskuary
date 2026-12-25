@@ -129,7 +129,7 @@ export const ChannelIcon = ({ channel, sx }) => {
   if (channel === "assistant") return <TaskuaryMark size={15} sx={sx} />;
   if (hasLogo(channel)) return <Logo name={channel} sx={sx} />;
   const Icon = CHANNEL_ICONS[channel] || TerminalIcon;
-  return <Icon sx={{ fontSize: 15, color: CHANNEL_COLORS[channel] || "var(--tq-warning, #a9a294)", ...sx }} />;
+  return <Icon sx={{ fontSize: 15, color: CHANNEL_COLORS[channel] || "var(--tq-muted, #a9a294)", ...sx }} />;
 };
 
 /* One dialog for everything that destroys something.
@@ -243,7 +243,7 @@ export const ActionChip = ({ action, reviewStatus, taskStatus, needsYou, categor
   const label = !decided ? c.label : reviewStatus === "no_reply" ? "no reply needed" : `reviewed · ${reviewStatus}`;
   return <Chip size="small" label={label}
     sx={{ bgcolor: decided ? (reviewStatus === "no_reply" ? "var(--tq-inset, #e9e3d8)" : "var(--tq-inset, #dfeade)") : c.bg,
-      color: decided ? (reviewStatus === "no_reply" ? "var(--tq-warning, #867f74)" : "var(--tq-success, #47654a)") : c.fg, height: 19, fontSize: 10.5 }} />;
+      color: decided ? (reviewStatus === "no_reply" ? "var(--tq-muted, #6e685f)" : "var(--tq-success, #47654a)") : c.fg, height: 19, fontSize: 10.5 }} />;
 };
 
 export const StatusDot = ({ ok, warn }) => (
@@ -771,7 +771,7 @@ export const TASK_STATES = [
   { key: "working", label: WORD.working, solid: "#6f8a6e", c: { bg: "var(--tq-inset, #e3e6e1)", fg: "var(--tq-success, #6f8a6e)", bd: "var(--tq-border, #d2d6cf)" } },
   { key: "queued", label: WORD.queued, solid: "#a09787", c: { bg: "var(--tq-inset, #eae4d8)", fg: "var(--tq-link, #55697a)", bd: "var(--tq-border, #d8cfbe)" } },
   { key: "done", label: WORD.closed, solid: "#47654a", c: { bg: "var(--tq-inset, #dfeade)", fg: "var(--tq-success, #47654a)", bd: "var(--tq-border, #c8d9c7)" } },
-  { key: "dropped", label: WORD.dropped, solid: "#a09787", c: { bg: "var(--tq-inset, #e9e3d8)", fg: "var(--tq-warning, #867f74)", bd: "var(--tq-border, #e1dcd5)" } },
+  { key: "dropped", label: WORD.dropped, solid: "#a09787", c: { bg: "var(--tq-inset, #e9e3d8)", fg: "var(--tq-muted, #6e685f)", bd: "var(--tq-border, #e1dcd5)" } },
 ];
 const ST = Object.fromEntries(TASK_STATES.map((x) => [x.key, x]));
 // A CLI that has printed nothing for this long is parked at its own prompt - the next move
@@ -805,7 +805,7 @@ export const StateChip = ({ task }) => {
 
 export const TaskStatusChip = ({ status }) => (
   <Chip size="small" label={String(status || "").replace(/_/g, " ")} sx={{ bgcolor: "transparent", border: `1px solid ${TASK_STATUS_COLORS[status] || "var(--tq-border-strong, #a9a294)"}55`,
-    color: TASK_STATUS_COLORS[status] || "var(--tq-warning, #a9a294)", height: 19, fontSize: 10.5 }} />
+    color: TASK_STATUS_COLORS[status] || "var(--tq-muted, #a9a294)", height: 19, fontSize: 10.5 }} />
 );
 
 const LC = {
@@ -1345,7 +1345,7 @@ export const FilterPills = ({ options, value, onChange }) => (
           {o.n != null && (
             <Box component="span" sx={{ px: 0.55, py: 0.05, borderRadius: 99, fontSize: 10, fontWeight: 600,
               fontVariantNumeric: "tabular-nums", lineHeight: 1.5,
-              bgcolor: on ? "rgb(var(--tq-panel-rgb, 255 255 255) / .7)" : "var(--tq-inset, #e6e2da)", color: on ? c.fg : "var(--tq-warning, #867f74)" }}>{o.n}</Box>
+              bgcolor: on ? "rgb(var(--tq-panel-rgb, 255 255 255) / .7)" : "var(--tq-inset, #e6e2da)", color: on ? c.fg : "var(--tq-muted, #6e685f)" }}>{o.n}</Box>
           )}
         </Box>
       );

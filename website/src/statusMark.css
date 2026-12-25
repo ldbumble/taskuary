@@ -21,7 +21,7 @@
 
 /* THE TASK HEADER'S STATUS PILL: the rail's mark and word, in the role's own colours (theme.jsx ROLES) */
 .tq-status-pill { display: inline-flex; align-items: center; gap: 6px; flex-shrink: 0; height: 22px; box-sizing: border-box; padding: 0 9px 0 7px;
-  border-radius: 11px; border: 1px solid var(--tq-border, #d8d0c3); background: var(--tq-inset, #ebe6de); color: var(--tq-warning, #5e574c); font: 600 11.5px 'IBM Plex Sans', system-ui, sans-serif;
+  border-radius: 11px; border: 1px solid var(--tq-border, #d8d0c3); background: var(--tq-inset, #ebe6de); color: var(--tq-secondary, #5e574c); font: 600 11.5px 'IBM Plex Sans', system-ui, sans-serif;
   white-space: nowrap; }
 .tq-status-pill .mark { font-style: normal; font-size: 11.5px; line-height: 1; }
 .tq-status-pill .tq-mark { margin: 0 2px; }

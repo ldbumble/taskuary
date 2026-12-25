@@ -30,7 +30,7 @@ const DONE_TODAY = "done:today";      // search.DONE_TODAY
 // colour identifies, it never shouts: each pill is a pale tint with its own ink, from the five colours - never the
 // oxblood, which means "this is on you" and nothing else
 const TONES = { slate: ["var(--tq-link, #55697a)", "var(--tq-tint-slate, #e6ebef)"], sage: ["var(--tq-success, #5f7a5f)", "var(--tq-tint-sage, #e5ece2)"], brass: ["var(--tq-warning, #827356)", "var(--tq-tint-brass, #ede7da)"],
-  oat: ["var(--tq-muted, #7b7366)", "var(--tq-tint-neutral, #ece8e1)"], advisor: [ASSISTANT.ink, "var(--tq-tint-sage, #e8eee4)"], pick: [PILL_COLORS.pick.fg, PILL_COLORS.pick.bg] };
+  oat: ["var(--tq-muted, #6e685f)", "var(--tq-tint-neutral, #ece8e1)"], advisor: [ASSISTANT.ink, "var(--tq-tint-sage, #e8eee4)"], pick: [PILL_COLORS.pick.fg, PILL_COLORS.pick.bg] };
 const ICONS = { task: TaskAltIcon, email: MailOutlineIcon, chat: ChatBubbleOutlineIcon, pr: CallMergeIcon, issue: AdjustIcon,
   advisor: PsychologyOutlinedIcon, report: BarChartIcon, source: PowerOutlinedIcon, setting: TuneIcon, connector: PowerOutlinedIcon,
   person: PersonOutlineIcon };

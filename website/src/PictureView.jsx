@@ -66,9 +66,9 @@ export function PictureDialog({ file, files = null, onClose }) {
         display: "flex", flexDirection: "column", overflow: "hidden" } }}>
       <Box sx={{ display: "flex", alignItems: "center", gap: 0.5, px: 1.5, py: 0.75, borderBottom: "1px solid var(--tq-border, #e3ddd2)", minWidth: 0 }}>
         <Typography component="b" sx={{ flex: 1, minWidth: 0, fontSize: 14, fontWeight: 700, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{f.name}</Typography>
-        {list.length > 1 && <Typography data-tq-picture-at="" sx={{ fontSize: 12, color: "var(--tq-muted, #858078)", flexShrink: 0, px: 0.5 }}>{`${i + 1} of ${list.length}`}</Typography>}
+        {list.length > 1 && <Typography data-tq-picture-at="" sx={{ fontSize: 12, color: "var(--tq-muted, #6e685f)", flexShrink: 0, px: 0.5 }}>{`${i + 1} of ${list.length}`}</Typography>}
         <IconButton size="small" aria-label="Zoom out" data-tq-zoom-out="" disabled={!big} onClick={() => zoom(1 / STEP)}><RemoveIcon fontSize="small" /></IconButton>
-        <Typography data-tq-zoom-at="" sx={{ fontSize: 12, color: "var(--tq-muted, #858078)", width: 40, textAlign: "center", flexShrink: 0 }}>{`${Math.round(v.s * 100)}%`}</Typography>
+        <Typography data-tq-zoom-at="" sx={{ fontSize: 12, color: "var(--tq-muted, #6e685f)", width: 40, textAlign: "center", flexShrink: 0 }}>{`${Math.round(v.s * 100)}%`}</Typography>
         <IconButton size="small" aria-label="Zoom in" data-tq-zoom-in="" disabled={v.s >= MAX} onClick={() => zoom(STEP)}><AddIcon fontSize="small" /></IconButton>
         {!f.missing && <ExportMenu file={f} save={save} data-tq-download="" />}
         <IconButton size="small" aria-label="Close" onClick={onClose}><CloseIcon fontSize="small" /></IconButton>

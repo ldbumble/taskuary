@@ -438,6 +438,7 @@ class Replay(unittest.TestCase):
         import os, time
         old = sharing.replay_file(c.post(self.url, content=_film(4)).json()['url'].rsplit('/', 1)[-1])
         os.utime(old, (time.time() - 90000,) * 2)
+        self.assertIsNone(sharing.replay_file(old.stem))
         c.post(self.url, content=_film(4))
         self.assertFalse(old.exists())
 

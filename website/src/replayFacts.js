@@ -22,9 +22,20 @@ const cardSteps = (c) => {
   return [WRITTEN.includes(c?.what) ? "wrote" : "ask", ...(his ? ["press"] : [])];
 };
 
+// ...agentSteps calls a draft, a form or a meeting set up an `edit` too: only one that changed a file is a file changed, counted once however
+// often it was changed. A draft is said by its card, never twice
+const fileOf = (raw) => raw.file || raw.args?.file_path || raw.args?.path || raw.args?.filePath || "";
+function workStep(s, raw, files) {
+  const k = kindOf(s.kind), said = String(s.summary || ""); if (k !== "edit") return k && { k };
+  if (s.own || !/^(Changed|Wrote|Edited) /.test(said)) return /^Drafted /.test(said) ? null : { k: "tool" };
+  const many = +(/^Changed (\d+) files$/.exec(said)?.[1] || 1);
+  if (many > 1) for (let i = 0; i < many; i += 1) files.add(`${s.id}:${i}`); else files.add(String(fileOf(raw) || s.id));
+  return { k };
+}
+
 // the turn's parts, as its chat draws them (chatStream.turnParts), as kinds and numbers - `files` counts names and keeps none
-function partSteps(p, files) {
-  if (p.type === "work") return p.steps.filter((s) => !["error", "refused", "notdone", "never"].includes(s.status)).map((s) => { const k = kindOf(s.kind); if (k === "edit") files.add(String(s.file || s.id)); return k && { k }; }).filter(Boolean);
+function partSteps(p, raw, files) {
+  if (p.type === "work") return p.steps.filter((s) => !["error", "refused", "notdone", "never"].includes(s.status)).map((s) => workStep(s, raw, files)).filter(Boolean);
   if (p.type === "edit") { files.add(String(p.file || p.path || p.id)); return [{ k: "edit", add: whole(p.plus), del: whole(p.minus) }]; }
   if (p.type === "view" || p.type === "files") return [{ k: "make" }];
   if (p.type === "plan") return [{ k: "plan" }];
@@ -40,7 +51,7 @@ const cameAs = (items) => { const x = (items || []).find((i) => ["arrival", "lin
 function worked(x) {
   const from = secs(x.started), end = from + (Number(x.ran) || 0); let wait = 0, seen = from;
   if (!from) return 0;
-  for (const [a, b] of (x.cards || []).map((c) => [secs(c.at), secs(c.decided)]).filter(([p, q]) => p && q > p).sort((p, q) => p[0] - q[0])) {
+  for (const [a, b] of (x.cards || []).map((c) => [secs(c.at), secs(c.row?.DecidedAt || c.decided)]).filter(([p, q]) => p && q > p).sort((p, q) => p[0] - q[0])) {
     const since = Math.max(a, seen), till = Math.min(b, end); if (till > since) { wait += till - since; seen = till; }
   }
   return Math.max(0, end - from - wait);
@@ -59,7 +70,7 @@ export function replayFacts(items) {
     if (x.kind !== "turn") continue;
     const from = steps.length, left = [...(x.cards || [])]; let planned = false;
     for (const s of turnSteps(x)) {
-      for (const p of turnParts(eventsOf([s], false))) for (const step of partSteps(p, files)) {
+      for (const p of turnParts(eventsOf([s], false))) for (const step of partSteps(p, s, files)) {
         if (step.k === "plan" && planned) continue;                                       // ...one plan a turn, however often it was ticked
         planned ||= step.k === "plan"; steps.push(step);
       }

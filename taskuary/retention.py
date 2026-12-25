@@ -71,7 +71,8 @@ def tick(store, now: datetime = None, wait: bool = False) -> dict | None:
 # ── DISK (the owner, 2026-12-11: "We can't have just never ending size of the data.."): the same daily clock keeps both homes - his
 # (config.home(), ~/.taskuary) and the walled agents' (sandbox.agent_home(), ~/.taskuary-agent) - from growing for ever. Plain code, never a
 # model. It surveys every top-level folder, then removes only what can be rebuilt or is a finished task's working leftovers, oldest first:
-#   cache      - the home's cache/ (attachment text, tool versions): rebuilt on the next read, gone once idle CACHE_IDLE_DAYS
+#   cache      - the home's cache/ (attachment text, tool versions): rebuilt on the next read, gone once idle CACHE_IDLE_DAYS; and a task's
+#                replay video (scratch/replays), after its day
 #   browser    - a browser profile's caches (Cache, Code Cache, GPUCache, Service Worker's CacheStorage...): never its Cookies, Login Data or
 #                Local Storage, where his sign-ins live; gone once idle CACHE_IDLE_DAYS
 #   task       - a CLOSED task's scratch/work folder and its agents' session logs (the agent home's claude/projects and codex/sessions, an AI
@@ -182,7 +183,7 @@ def _session_index(h: Path) -> dict:
 def candidates(store, now: datetime) -> list:
     """Everything this cleanup MAY remove, oldest first: {path, base, kind, at (epoch), bytes, tid, due}. `due` is the plain rule's: a cache
     idle CACHE_IDLE_DAYS, a task closed disk_keep_days. The rest are only for the cap."""
-    from . import outputs
+    from . import outputs, sharing
     from .readgate import _slug
     h, out, t = homes(), [], now.timestamp()
     idle, keep = t - CACHE_IDLE_DAYS * 86400, t - disk_keep_days(store) * 86400
@@ -193,6 +194,8 @@ def candidates(store, now: datetime) -> list:
         out.append({'path': Path(p), 'base': base, 'kind': kind, 'at': at, 'bytes': b, 'tid': tid, 'due': at < due_at})
     cache = h['home'] / 'cache'
     for f in (cache.iterdir() if cache.is_dir() else ()): add(f, h['home'], 'cache', idle)
+    replays = h['home'] / 'scratch' / 'replays'
+    for f in (replays.iterdir() if replays.is_dir() else ()): add(f, h['home'], 'cache', t - sharing.REPLAY_KEPT)
     for base, root in ((h['home'], h['home'] / 'browser-profiles'), (h['agent'], h['agent'] / 'agent-browser')):
         for r, dirs, _ in os.walk(root, onerror=lambda e: None):
             for d in [d for d in dirs if d in BROWSER_CACHES]:

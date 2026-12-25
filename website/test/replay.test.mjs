@@ -59,11 +59,22 @@ test("the steps are the agent's own, in order, each by its kind; a retry that fa
 test("the clock is the agent's work: the hours a card waited for his press are not in it", () => {
   const at = (n) => new Date((T0 + n) * 1000).toLocaleString("sv");            // ...DecidedAt, in the clock's own words
   const steps = [tool("a", "Read", { file_path: "x" }), tool("p", "mcp__taskuary__propose_reply", { text: "" }), tool("z", "Read", { file_path: "y" }), { k: "said", id: "s", text: "Done." }];
-  const f = replayFacts([mail, turn(steps, { ended: T0 + 7290, ran: 7290, cards: [{ ...press("owner"), after: "p", at: T0 + 60, decided: at(7260) }, { ...press("owner"), id: "r:10", after: "p", at: T0 + 70, decided: at(7000) }] })]);
+  const card = (id, from, to) => ({ ...press("owner"), id, after: "p", at: at(from), row: { DecidedBy: "owner", DecidedAt: at(to) } });      // ...as chatlog._serve hands one over
+  const f = replayFacts([mail, turn(steps, { ended: T0 + 7290, ran: 7290, cards: [card("r:9", 60, 7260), card("r:10", 70, 7000)] })]);
   assert.deepEqual([f.secs, f.timed, f.presses], [90, true, 2]);
   assert.equal(f.steps.at(-1).at, 90); assert.ok(f.steps.every((s, i) => !i || s.at >= f.steps[i - 1].at));
   // ...two turns add up, and a turn that never said how long it ran adds nothing
   assert.equal(replayFacts([mail, turn(steps, { ran: 40 }), turn(steps, { id: "t:2", ran: 50 }), turn(steps, { id: "t:3", ran: undefined })]).secs, 90);
+});
+
+test("only a file is a file changed: a reply drafted, a meeting or a form set up is none", () => {
+  const drafted = replayFacts([mail, turn([tool("p", "mcp__taskuary__propose_reply", { text: "" })], { cards: [{ ...press("owner"), after: "p" }] })]);
+  assert.deepEqual([drafted.files, drafted.end, headlineOf(drafted), drafted.steps.map((s) => s.k)], [0, "sent", "Answered an email", ["wrote", "press"]]);
+  const set = replayFacts([mail, turn([tool("m", "mcp__taskuary__setup_meeting", {}), tool("s", "mcp__taskuary__share", {}), tool("c", "Bash", { command: 'taskuary --reply "hi"' })])]);
+  assert.deepEqual([set.files, set.end, set.steps.map((s) => s.k)], [0, "done", ["tool", "tool", "answer"]]);
+  const wrote = replayFacts([mail, turn([tool("w", "Write", { file_path: "/w/a.md" }), tool("e", "Edit", { file_path: "/w/a.md" }), tool("f", "Edit", { file_path: "/w/b.md" })])]);
+  assert.deepEqual([wrote.files, wrote.end], [2, "edit"]);
+  assert.equal(replayFacts([mail, turn([tool("p", "apply_patch", { changes: [{}, {}, {}] })])]).files, 3);
 });
 
 test("a yes is his only where he pressed it", () => {

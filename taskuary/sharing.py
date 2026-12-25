@@ -572,13 +572,19 @@ def replay_folder():
     return config.home() / 'scratch' / 'replays'
 
 
+def _replay_old(p) -> bool:
+    "Past its day - and one another save has just cleared away is no fault."
+    try: return time.time() - p.stat().st_mtime > REPLAY_KEPT
+    except FileNotFoundError: return False
+
+
 def replay_video(store, tid: int, film: bytes, actor: str = 'owner') -> dict:
     """{name, url} of the film as an MP4. ValueError where what came is no film; RuntimeError with the converter's own words."""
     from . import linkedin
     if film[:4] != b'DKIF': raise ValueError('that is not a replay')
     d = replay_folder(); d.mkdir(parents=True, exist_ok=True)
     for old in d.iterdir():
-        if time.time() - old.stat().st_mtime > REPLAY_KEPT: old.unlink(missing_ok=True)
+        if _replay_old(old): old.unlink(missing_ok=True)
     raw = d / f'{secrets.token_urlsafe(18)}.ivf'; raw.write_bytes(film)
     try: out = linkedin.as_mp4(raw)
     finally: raw.unlink(missing_ok=True)
@@ -591,7 +597,7 @@ def replay_file(key: str):
     "The MP4 behind a replay's address, or None."
     if not re.fullmatch(r'[A-Za-z0-9_-]{16,64}', str(key or '')): return None
     p = replay_folder() / f'{key}.mp4'
-    return p if p.is_file() else None
+    return p if p.is_file() and not _replay_old(p) else None
 
 
 def share(store, server: dict, req: dict, actor: str = 'owner') -> dict:

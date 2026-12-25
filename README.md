@@ -112,7 +112,7 @@ taskuary
 3. Open **Connections** and add one inbox. Gmail with an app password is the quickest. Outlook and Teams need a [one-time Microsoft app registration](https://taskuary.com/docs/connections#how-microsoft-sign-in-works).
 4. Agents start by themselves on work from people you know. To start each one yourself, turn off auto-start in **Settings**. You can also set a daily limit on AI calls there. No limit is set at first.
 
-Replies stay drafts until you press **Send**. A permission you save, or a task, report or routine you set to run without asking, can skip that press.
+Replies stay drafts until you press **Send**. You can let other steps skip their press: save a permission, set a task to run without asking, or let a report send itself. A task that runs without asking still waits before it messages people or pays.
 
 On a GitHub or GitLab repository you connect, a coding agent can push, comment, and open and merge pull requests without asking. Set that connection to **read** in **Settings → Agent permissions** to approve each one. You can revoke saved permissions there too.
 

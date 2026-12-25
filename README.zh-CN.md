@@ -84,7 +84,7 @@ taskuary --demo
 
 运行 `taskuary` 连接自己的收件箱。使用应用专用密码连接 Gmail 最快。Outlook 和 Teams 需要先完成一次 Microsoft 应用注册。可以使用 **Claude Code、Codex、Gemini**、其他 API 服务或本地模型。Windows 和 macOS 支持运行智能体，Linux 支持收件箱和报表。AI 服务商可能收费。
 
-连接工作账号前，请了解[哪些数据会发给 AI 服务商](https://github.com/ldbumble/taskuary/blob/master/docs/PRIVACY.md)以及[审批和授权机制](https://taskuary.com/docs/security)。回复在你点 **Send** 之前都是草稿。你保存的授权，以及你设为无需确认的任务、报表或例行工作，可以跳过这一步。在你连接的 GitHub 或 GitLab 仓库中，编程智能体可以直接推送、评论、创建和合并拉取请求；如需逐项审批，请在 **Settings → Agent permissions** 中把该连接设为 **read**。你还可以在设置中限制每天的 AI 调用次数，默认不限。已保存的授权可以在 **Settings → Agent permissions** 中撤销。
+连接工作账号前，请了解[哪些数据会发给 AI 服务商](https://github.com/ldbumble/taskuary/blob/master/docs/PRIVACY.md)以及[审批和授权机制](https://taskuary.com/docs/security)。回复在你点 **Send** 之前都是草稿。其他步骤可以免去确认：你可以保存授权、把任务设为无需确认，或让报表自动发送。即使任务设为无需确认，给他人发消息或付款前仍会等你确认。在你连接的 GitHub 或 GitLab 仓库中，编程智能体可以直接推送、评论、创建和合并拉取请求；如需逐项审批，请在 **Settings → Agent permissions** 中把该连接设为 **read**。你还可以在设置中限制每天的 AI 调用次数，默认不限。已保存的授权可以在 **Settings → Agent permissions** 中撤销。
 
 ## 参与开发
 

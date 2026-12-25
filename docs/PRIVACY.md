@@ -66,8 +66,9 @@ Where it runs: what Taskuary sends to a hosted model, a background agent run, an
 ## Permissions and approvals
 
 - **Replies and messages stay drafts until you press Send.** A post, an order or a tracker change an agent prepares
-  waits on the task with a button too. A permission you saved, or a task, report or routine you set to run without
-  asking, can skip that press. A payment always waits for you.
+  waits on the task with a button too. You can let those other steps skip their press: save a
+  permission, set a task to run without asking, or let a report send itself. A task that runs without asking still
+  waits before it messages people. A payment always waits for you.
 - **Each connection has a ceiling** - read, write or admin - under **Settings → Agent permissions**. Set a connection
   an agent should only read to *read*.
 - **A stranger does not start an agent.** On work from people you know, agents start by themselves by default. You can

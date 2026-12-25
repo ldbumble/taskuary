@@ -562,7 +562,7 @@ const SlowCtx = React.createContext("");
 const ConvLine = /* @__PURE__ */ React.memo(({ x, more, before = false }) => {
   const stamp = x.at ? when(x.at instanceof Date ? x.at : String(x.at)) : "", retry = React.useContext(RetryCtx);
   const land = useLand(x.id, x.text, !x.auto), bubble = !x.auto || !!x.text, autoHead = !!x.auto && <><HeadMark channel="auto" />{x.auto}</>;
-  return <div className={`tq-aui-message tq-aui-user${more ? " tq-aui-user-more" : ""}${before ? " tq-aui-before-more" : ""}`} data-tq-item={x.id} data-tq-chat-line={x.id} data-tq-auto-line={x.auto ? "" : undefined}
+  return <div className={`tq-aui-message tq-aui-user${more ? " tq-aui-user-more" : ""}${before ? " tq-aui-before-more" : ""}`} data-tq-item={x.id} data-tq-chat-line={x.id} data-tq-auto-line={x.auto ? "" : undefined} data-tq-lands={land.ref && !x.auto ? "" : undefined}
     {...(x.auto ? {} : { role: "group", "aria-label": "You" })}>
     {!more && !!(x.auto ? !bubble : stamp) && <div className="tq-aui-user-head">{x.auto ? autoHead : stamp}</div>}
     {bubble && <div className="tq-aui-user-bubble" {...land} dir="auto">{!more && bubble && !!x.auto && <div className="tq-aui-arrived-head">{autoHead}</div>}{(!!x.came || !!x.files?.length) && <div data-tq-line-came="" style={{ marginBottom: 6, display: "flex", flexWrap: "wrap", gap: 4 }}>

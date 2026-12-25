@@ -22,11 +22,11 @@ export const cameIn = (look, task, ids) => {
   look.came = task; look.has = new Set(now);
 };
 export const landing = (id, text = "") => { const how = lines.get(String(id)); return how ? `${how === "waited" ? "heard" : "sent"}${String(text).length > LONG ? " long" : ""}` : ""; };
-// HOW FAR HIS OWN LINE FLOATS UP (the owner, 2026-12-25: "it should almost like float from what you text into"): from the box's top edge to its place,
-// and never a long way - in a chat with little in it its place is far over the box, and a line that crossed the page was turned down ("I don't want it
-// to move on the canvas", 2026-12-24). Read off its row, which stands still while the bubble in it is painted on its way
-const RISE = 72;                  // px
-export const riseOf = (row, view) => Math.round(Math.max(0, Math.min(RISE, view.bottom - row.bottom)));
+// HOW FAR HIS OWN LINE FLOATS UP (the owner, 2026-12-25: "it should almost like float from what you text into"): it comes out from behind the box's top
+// edge, a short way, and never across the page ("I don't want it to move on the canvas", 2026-12-24). Read off its row, which stands still while the
+// bubble in it is painted on its way. A chat that does not scroll yet is kept from it: painted under its end, a line would bring in a scrollbar
+const RISE = 64;                  // px
+export const riseOf = (row, view, scrolls = true) => Math.round(Math.max(0, scrolls ? RISE : Math.min(RISE, view.bottom - row.bottom)));
 export const riseFrom = (el) => { const row = el?.closest("[data-tq-item]"), view = el?.closest(".tq-aui-viewport");
-  if (row && view) el.style.setProperty("--tq-land-rise", `${riseOf(row.getBoundingClientRect(), view.getBoundingClientRect())}px`); };
+  if (row && view) el.style.setProperty("--tq-land-rise", `${riseOf(row.getBoundingClientRect(), view.getBoundingClientRect(), view.scrollHeight > view.clientHeight + 1)}px`); };
 export const landed = (id) => { lines.delete(String(id)); };

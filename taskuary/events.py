@@ -265,6 +265,7 @@ def arrived(store, mid: int, tid: int = None) -> None:
     from .general import went_from_here
     ours = lambda t: own and went_from_here(store, t)(m)
     files = [a.get('Path') or a.get('Name') for a in store.list_attachments(mid) or [] if a.get('Path') or a.get('Name')]
+    from .batch import CHANNELS as ITEMS
     from .outbox import asked
     from .wrapup import from_owner
     mine = not own and from_owner(store, m)              # ...his ask, filed as the task's own row (New, the phone): his words, never fenced
@@ -272,7 +273,7 @@ def arrived(store, mid: int, tid: int = None) -> None:
     r = _mail_shown(store, m)
     words = both_ends(r['words'], 3000)
     body = dict(mid=mid, who=asked(m) or m.get('FromName') or '', addr='' if asked(m) else m.get('FromEmail') or '', channel=m.get('Channel') or '', own=own, mine=mine,
-                subject=str(m.get('Subject') or '').strip() if str(m.get('Channel') or 'email').lower() == 'email' else '',
+                subject=str(m.get('Subject') or '').strip() if str(m.get('Channel') or 'email').lower() in {'email', *ITEMS} else '',
                 text=words, files=files[:8], **({'excerpt': True} if words != r['words'] else {}), **({'parent': r['reply']} if r.get('reply') else {}))
     if tid and not ours(tid): add(store, tid, 'message', f'message:{mid}', **body)
     if own and m.get('ConversationId'):

@@ -53,5 +53,7 @@ test("the rise and the glide are one motion, and the sheet adds nothing to the c
   const css = readFileSync(new URL("../src/generalWorkspace.css", import.meta.url), "utf8");
   assert.equal(+css.match(/--tq-land-time: ([\d.]+)s/)[1] * 1000, LAND); assert.ok(css.match(/\.tq-land-air \[data-tq-land\] \{[^}]*\}/)[0].includes(EASE));
   const sheet = css.match(/\.tq-sheet \{[^}]*\}/)[0]; assert.match(sheet, /overflow-y: clip/);
-  assert.equal(sheet.match(/padding-bottom: calc\((.*?)\);/)[1], sheet.match(/margin-bottom: calc\(-1 \* \((.*?)\)\);/)[1], "it reaches into the foot room, and takes none");
+const room = sheet.match(/margin-bottom: calc\(-1 \* \((.*?)\)\);/)[1];
+  assert.equal(sheet.match(/padding-bottom: calc\((.*?)\);/)[1], `${room} + var(--tq-foot-gap)`, "it reaches into the foot room, and takes none but what the box gives it");
+  assert.match(css, /\.tq-aui-thread > \.tq-aui-footer \{[^}]*margin-top: calc\(-1 \* var\(--tq-foot-gap\)\)/, "and that room the box's strip gives back");
 });

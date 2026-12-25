@@ -3,6 +3,7 @@ import { Box, Typography } from "@mui/material";
 import { useCalendarToday } from "./calendarToday.js";
 import { fmtTime12 } from "./ui.jsx";
 import { DIM, FAINT, INK, label, mono } from "./theme.jsx";
+import StateGlyph from "./StateGlyph.jsx";
 
 // The day's meetings as one strip above today's Morning digest: a track from 7 to 7, each
 // meeting at its hour, plus the compact numbered list that still works for short meetings.
@@ -32,7 +33,7 @@ export default function TodayMeetingsStrip() {
       "@keyframes tqSlide": { from: { opacity: 0, transform: "translateY(6px) scaleX(.6)" }, to: { opacity: 1, transform: "none" } },
       "@keyframes tqNow": { "0%": { boxShadow: "0 0 0 0 rgba(138,54,70,.45)" }, "100%": { boxShadow: "0 0 0 8px rgba(138,54,70,0)" } } }}>
       <Box sx={{ display: "flex", alignItems: "baseline", gap: 1, mb: 0.75 }}>
-        <Typography sx={{ ...label, color: "var(--tq-warning, #6b5f45)" }}>📅 Today’s meetings · {today.events.length}</Typography>
+        <Typography sx={{ ...label, color: "var(--tq-warning, #6b5f45)", display: "inline-flex", alignItems: "center", gap: 0.75 }}><StateGlyph mark="📅" size={15} />Today’s meetings · {today.events.length}</Typography>
         {allDay.map((event) => <Typography key={event.subject} variant="caption" sx={{ color: FAINT }}>· all day: {event.subject}</Typography>)}
       </Box>
       <Box sx={{ position: "relative", height: 44, borderTop: "1px solid var(--tq-edge-brass, #ddd2b9)", borderBottom: "1px solid var(--tq-edge-brass, #ddd2b9)" }}>

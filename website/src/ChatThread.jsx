@@ -12,6 +12,7 @@ import { cleanText, tsMs } from "./ui.jsx";
 import { clock, dayLabel } from "./dates.js";
 import { firstName as personFirst } from "./personName.js";
 import { BORDER, FAINT, INK } from "./theme.jsx";
+import StateGlyph from "./StateGlyph.jsx";
 
 // the channels whose messages are a conversation, not letters
 export const CHAT_CHANNELS = new Set(["whatsapp", "teams", "slack", "telegram", "imessage", "discord", "mattermost",
@@ -76,7 +77,7 @@ export default function ChatThread({ messages = [], maxHeight = 460 }) {
                   {words}</Box>
                 {/* the time at the line's end, on the line: a one-line message stays one line */}
                 <Box component="span" sx={{ display: "inline-block", color: FAINT, fontSize: 11, ml: 1.25, whiteSpace: "nowrap" }}>
-                  {voice ? "🎤 transcribed · " : ""}{timeOf(m.SentAt)}</Box>
+                  {voice && <><Box component="span" sx={{ display: "inline-flex", verticalAlign: "-2px", mr: 0.25 }}><StateGlyph mark="🎤" size={12} /></Box>transcribed · </>}{timeOf(m.SentAt)}</Box>
                 {/* full reading size, as wide as the bubble - the small one was a thumbnail you had to click to read
                     (the owner, 2026-10-15: "images do look small in the chat") */}
                 {hasFiles && <Attachments messageId={m.MessageId} />}

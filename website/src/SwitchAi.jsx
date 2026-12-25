@@ -26,7 +26,7 @@ export default function SwitchAi({ ask = {}, off = "", busy = false, onPick, tit
   const { rows, said, why } = switchChoices({ ...ask, live });
   const title = why || what || (off ? `${off} - hand this task to another AI` : said ? `Working on ${said} - hand this task to another AI` : "Hand this task to an AI");
   return <>
-    <Tooltip title={title}><span style={{ display: "inline-flex", minWidth: 0 }}>
+    <Tooltip title={title}><span style={{ display: "inline-flex", minWidth: 0, flexShrink: slim ? 0 : 1 }}>
       <Button ref={pill} size="small" variant="outlined" sx={slim ? { ...PILL, width: 26, minWidth: 26, px: 0, flexShrink: 0, "& .MuiButton-startIcon": { m: 0 } } : PILL} data-tq-switch-ai="" disabled={!!why || busy} aria-haspopup="menu" aria-label={title}
         startIcon={busy ? <CircularProgress size={11} /> : <SwapHorizIcon sx={{ fontSize: 14, color: "var(--tq-link, #55697a)" }} />}
         onClick={(e) => setAt(e.currentTarget)}>

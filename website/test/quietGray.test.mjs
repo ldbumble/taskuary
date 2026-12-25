@@ -28,3 +28,6 @@ test("a prompt box's own tools are its words' gray, not the warning's color", ()
 
 test("a plain button or field speaks in the app's own face, never the browser's", () =>
   assert.match(files.find(([n]) => n === "appTheme.css")[1], /:where\(button, input, select, textarea\) \{ font-family: inherit; \}/));
+
+test("a to-do's tick box takes its color from the look, never black in both", () =>
+  assert.doesNotMatch(files.find(([n]) => n === "TaskPage.jsx")[1], /color: "rgba\(0,0,0/));

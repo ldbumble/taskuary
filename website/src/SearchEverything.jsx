@@ -197,7 +197,7 @@ export default function SearchEverything({ open, onClose, onOpenTask, onOpenMess
   const shown = useMemo(() => arrange(hits, whole ? 0 : 6, words, here), [hits, whole, words, here]);
   const book = late?.length ? late : [], rows = [...offered, ...shown.flat, ...book];
   // ...no card for the system he looked for, over Connections or asked for as one: what works today, and a card asked for (NoCard.jsx)
-  const noCard = settled && words.length > 0 && !hits.some((h) => h.type === "connector") && (here.includes("Connections") || parts(q).some((p) => p.key === "is" && /^connect/.test(p.value)));
+  const noCard = settled && !res.failed && words.length > 0 && !hits.some((h) => h.type === "connector") && (here.includes("Connections") || parts(q).some((p) => p.key === "is" && /^connect/.test(p.value)));
   // WHAT ENTER MEANS: the first thing found, always, for plain words - someone typing "mail" and Enter wants what it found, and a filter that stepped in
   // ahead of it (2026-12-25) was a surprise. The filter is Tab, a click or one arrow up; Enter takes it where a key is being finished (is:op) or
   // where nothing was found

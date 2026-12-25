@@ -34,6 +34,21 @@ def test_each_kind_is_found_with_the_link_that_opens_it(store):
     assert not [h for h in got if h[0] == 'source' and h[1] == 'Ledger by week'], 'the report itself, and not a second time as a source'
 
 
+def test_report_sources_do_not_use_the_source_limit(store):
+    for i in range(8):
+        store._exec("INSERT INTO source (SourceId, Channel, Address, Active) VALUES (?,'report',?,1)", (10 + i, f'Ledger report {i}'))
+        store._exec("INSERT INTO source (SourceId, Channel, Address, Active) VALUES (?,'email',?,1)", (30 + i, f'ledger-{i}@example.test'))
+
+    mixed = search.box(store, 'ledger')
+    sources = links(mixed, 'source')
+    assert len(sources) == search.N_SRCS
+    assert all(title.endswith('@example.test') for _, title, _ in sources)
+    assert mixed['totals']['source'] == 8
+    expanded = search.box(store, 'is:source ledger')
+    assert len(links(expanded, 'source')) == expanded['totals']['source'] == 8
+    assert search.everything(store, 'ledger')['totals']['source'] == 17
+
+
 def test_a_page_a_section_and_a_document_by_name(store):
     assert ('page', 'Phone & chats', '#settings=phone') in links(search.box(store, 'phone'))
     assert ('page', 'Skills', '#report=skills') in links(search.box(store, 'skills'))

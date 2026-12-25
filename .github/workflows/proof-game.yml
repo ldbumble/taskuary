@@ -21,3 +21,16 @@ jobs:
         run: node browser/look-game.mjs "$RUNNER_TEMP/look" ${{ matrix.what }}
       - if: always()
         run: python website/browser/look-print.py "$RUNNER_TEMP/look"
+  hero:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with: { python-version: "3.12" }
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with: { node-version: "22", cache: npm, cache-dependency-path: website/package-lock.json }
+      - run: pip install -q pillow & (cd website && npm ci --no-audit --no-fund) & (sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg) & wait
+      - run: mkdir -p "$RUNNER_TEMP/look" && FFMPEG_PATH=ffmpeg node website/capture-hero.mjs --video "$RUNNER_TEMP/look/hero.mp4" && cp docs/hero.webp "$RUNNER_TEMP/look/hero-anim.bin"
+      - if: always()
+        run: python website/browser/look-print.py "$RUNNER_TEMP/look"

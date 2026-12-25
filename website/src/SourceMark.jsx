@@ -1,6 +1,7 @@
 // WHERE A LINE ON THE RIGHT CAME FROM, SEEN BEFORE IT IS READ (the owner, 2026-12-24: "maybe we should have a logo also on it, on the right side, like
 // if it's from you or it's from like a system"): one round mark at the bubble's right, the app's own logo of the place it came in by (logos.jsx), his
-// own lines "You", what ran by itself the bolt. One a run - the first of a burst wears it - and named for a screen reader. The one table of what a
+// own lines "You", what ran by itself the bolt. One a run - the first of a burst wears it - and named for a screen reader where no
+// head beside it says it already (`said`). The one table of what a
 // channel looks like in the chat: a line that stands on the left, or inside another, wears the same picture small in its head (HeadMark)
 import React from "react";
 import MailOutlineIcon from "@mui/icons-material/MailOutline";
@@ -23,6 +24,6 @@ const Picture = ({ kind, size }) => {
   const Icon = GLYPH[kind] || (kind === "email" ? MailOutlineIcon : ChatBubbleOutlineIcon);
   return <Icon aria-hidden sx={{ fontSize: size + 1 }} />;
 };
-export const SourceMark = ({ channel }) => { const kind = kindOf(channel), you = kind === "you" || kind === "press";
-  return <span className="tq-aui-mark" role="img" aria-label={sourceName(kind)} title={sourceName(kind)} data-tq-mark={you ? "you" : kind}>{!you && <Picture kind={kind} size={16} />}</span>; };
+export const SourceMark = ({ channel, said = false }) => { const kind = kindOf(channel), you = kind === "you" || kind === "press";
+  return <span className="tq-aui-mark" {...(said ? { "aria-hidden": true } : { role: "img", "aria-label": sourceName(kind) })} title={sourceName(kind)} data-tq-mark={you ? "you" : kind}>{!you && <Picture kind={kind} size={16} />}</span>; };
 export const HeadMark = ({ channel }) => <span className="tq-aui-head-mark" aria-hidden><Picture kind={kindOf(channel)} size={13} /></span>;

@@ -6,19 +6,19 @@
 const lines = new Map();          // id -> "sent" | "waited"
 const LONG = 60;                  // characters: a wide bubble grown as much as a short one would reach past the chat's edge
 export const sent = (id) => { lines.set(String(id), "sent"); };
-// ...what waits by the box on this page now (`ids`, of the one task in view): a wait seen here and heard here lands here, any other is forgotten
-let waits = { task: null, ids: new Set() };
-export const waitedFor = (task, ids) => {
-  if (waits.task === task) waits.ids.forEach((id) => { if (!ids.includes(id)) lines.set(id, "waited"); });
-  waits = { task, ids: new Set(ids.map(String)) };
+// ...`look`: what one open chat has seen, kept by that chat (GeneralWorkspace) - several stand side by side on the wall, and none tells another's rows.
+// What waits by the box now (`ids`): a wait seen here and heard here lands here, any other is forgotten
+export const waitedFor = (look, task, ids) => {
+  const now = new Set(ids.map(String));
+  if (look.waited === task) look.waits.forEach((id) => { if (!now.has(id)) lines.set(id, "waited"); });
+  look.waited = task; look.waits = now;
 };
-// ...what stands on the right of the chat of task `task` now (`ids`, oldest first): what is new since the last look, and stands under all he had, came in
-// before his eyes. The first look is the chat as he opened it, and an older line drawn above what he has is no arrival
-let had = { task: null, ids: new Set() };
-export const cameIn = (task, ids) => {
-  const now = ids.map(String);
-  if (had.task === task) now.slice(now.findLastIndex((id) => had.ids.has(id)) + 1).forEach((id) => { if (!had.ids.has(id) && !lines.has(id)) lines.set(id, "sent"); });
-  had = { task, ids: new Set(now) };
+// ...what stands on the right of the chat now (`ids`, oldest first): what is new since the last look, and stands under all he had, came in before his
+// eyes. The first look is the chat as he opened it, and an older line drawn above what he has is no arrival
+export const cameIn = (look, task, ids) => {
+  const now = ids.map(String), had = look.has;
+  if (look.came === task) now.slice(now.findLastIndex((id) => had.has(id)) + 1).forEach((id) => { if (!had.has(id) && !lines.has(id)) lines.set(id, "sent"); });
+  look.came = task; look.has = new Set(now);
 };
 export const landing = (id, text = "") => { const how = lines.get(String(id)); return how ? `${how === "waited" ? "heard" : "sent"}${String(text).length > LONG ? " long" : ""}` : ""; };
 export const landed = (id) => { lines.delete(String(id)); };

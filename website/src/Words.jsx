@@ -5,7 +5,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { Md } from "./md.jsx";
-import { FADE, LAST, REST, SHADES, flowTo, greys, paceOf, settled } from "./wordFlow.js";
+import { CATCH_UP, FADE, LAST, REST, SHADES, flowTo, greys, paceOf, settled } from "./wordFlow.js";
 
 const still = () => typeof document === "undefined" || document.hidden || !!window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
 
@@ -25,29 +25,31 @@ const rangesOf = (box, total, spans) => {
   return out;
 };
 
-export const Words = /* @__PURE__ */ React.memo(({ text, live = false, born = false }) => {
+// `stood`: the ids of the words this turn has drawn (GeneralWorkspace Turn). What is not among them flows in from nothing; drawn once, it stands whole
+// wherever it is drawn again - another level of detail is another place in the page, and never types his answer over again
+export const Words = /* @__PURE__ */ React.memo(({ text, live = false, id = "", stood = null }) => {
   const at = useRef(null), box = useRef(null), painted = useRef([]);
-  if (!at.current) at.current = { shown: born && live ? 0 : text.length, marks: [], costs: [0, 0], last: -Infinity };
+  if (!at.current) at.current = { shown: live && stood && !stood.has(id) ? 0 : text.length, marks: [], costs: [0, 0], last: -Infinity, rested: 0 };
+  useEffect(() => { stood?.add(id); }, []);
   const [, draw] = useState(0), [rested, setRested] = useState(null);
   const clear = () => { painted.current.forEach(([i, r]) => paints?.[i]?.delete(r)); painted.current = []; };
   useEffect(() => {
     const s = at.current;
     if (!live) { clear(); s.shown = text.length; s.marks = []; return undefined; }
-    let raf = 0; const timers = [];
-    // ...nothing came after: its last word stands, then the marks nothing closed, as they are
-    const rest = () => timers.push(setTimeout(() => { s.shown = text.length; draw((n) => n + 1); }, LAST), setTimeout(() => { s.shown = text.length; setRested(text); }, REST));
-    if (still()) { s.shown = text.length; draw((n) => n + 1); rest(); return () => timers.forEach(clearTimeout); }
-    const from = s.shown, t0 = performance.now();
-    let waits = false;
-    const chars = () => box.current?.textContent.length || 0;
-    if (!s.marks.length) s.marks = [[chars(), -Infinity]];      // ...what stood before is read already
+    let raf = 0;
+    // ...nothing came after: the marks nothing closed stand as they are - and what stood so is never taken back by the words that come next
+    const rest = setTimeout(() => { s.shown = s.rested = text.length; setRested(text); }, REST);
+    if (still()) { clear(); s.shown = text.length; s.marks = []; draw((n) => n + 1); return () => clearTimeout(rest); }
+    const from = s.shown, t0 = performance.now(), chars = () => box.current?.textContent.length || 0, n0 = chars();
+    // ...what stands now is read: only what is drawn from here on arrives in grey, however what stands came to stand (behind another tab, at rest)
+    s.marks = [...s.marks.map(([c, when]) => [Math.min(c, n0), when]), [n0, -Infinity]];
     const paint = (now) => { if (!shades() || !box.current) return false;
       clear();
       const total = chars(), spans = greys(s.marks, now);
       painted.current = rangesOf(box.current, total, spans); painted.current.forEach(([i, r]) => paints[i].add(r));
       return spans.length > 0; };
     const tick = () => {
-      const now = performance.now(), { gap, whole } = paceOf(s.costs), end = flowTo(text, from, Infinity), to = whole ? end : flowTo(text, from, now - t0), all = to >= end;
+      const now = performance.now(), { gap, whole } = paceOf(s.costs), end = flowTo(text, from, Infinity, now - t0 >= CATCH_UP + LAST), all = whole || now - t0 >= CATCH_UP, to = Math.max(s.shown, all ? end : flowTo(text, from, now - t0));
       let grey = true;
       if (now - s.last >= gap) {
         if (to !== s.shown) { s.shown = to; flushSync(() => draw((n) => n + 1)); s.costs = [s.costs[1], performance.now() - now];
@@ -55,12 +57,11 @@ export const Words = /* @__PURE__ */ React.memo(({ text, live = false, born = fa
           while (s.marks.length > 2 && now - s.marks[1][1] > FADE) s.marks.shift(); }
         grey = paint(now); s.last = now;
       }
-      if (all && s.shown === to && !waits) { waits = true; rest(); }
-      if (!all || s.shown !== to || grey) raf = requestAnimationFrame(tick);
+      if (s.shown < text.length || grey) raf = requestAnimationFrame(tick);
     };
     raf = requestAnimationFrame(tick);
-    return () => { cancelAnimationFrame(raf); timers.forEach(clearTimeout); };
+    return () => { cancelAnimationFrame(raf); clearTimeout(rest); };
   }, [text, live]);
   useEffect(() => clear, []);
-  return <Md boxRef={box} text={!live || rested === text ? text : settled(text.slice(0, at.current.shown))} data-tq-words="" />;
+  return <Md boxRef={box} text={!live || rested === text ? text : settled(text.slice(0, at.current.shown), at.current.rested)} data-tq-words="" />;
 });

@@ -156,12 +156,15 @@ const keepRows = (el, tid) => {
     const k = `${tid}:${id}`; if (rowOf.get(r) === k) continue;
     rowOf.set(r, k); const h = rowHigh.get(k); if (h) r.style.setProperty("--tq-row-kept", `${h}px`); if (!r.hasAttribute("data-tq-late")) rowRo.observe(r); }
 };
+const BLANKS = /\n\s*\n/g;
+// ...and while it is cut its few lines are words, never the blank ones between its paragraphs ("Hi Alex," and nothing under it)
 export const ArrivedWords = ({ words, head = null, className = "tq-aui-arrived-words", ...rest }) => {
   const el = useRef(null), [open, setOpen] = useState(false), [cut, setCut] = useState(false);
   // ...read again whenever its box changes size: read once, a card first drawn before its width settled read "not cut" for good, and
   // its words stood clipped with no way to read them (the owner, 2026-12-07: "where is read more on email input prompt???")
-  React.useLayoutEffect(() => { const e = el.current; return !e || open ? undefined : watchCut(e, setCut); }, [words, head, open]);
-  return <><span ref={el} className={`${className}${open ? " tq-aui-arrived-open" : ""}`} dir="auto" {...rest}>{head && <span className="tq-aui-arrived-reply-head">{head}</span>}{head && " "}{words}</span>
+  // ...and cut once, it stays cut with its blank lines out: that fits more, and asked again it would say "not cut" and grow back
+  React.useLayoutEffect(() => { const e = el.current; return !e || open ? undefined : watchCut(e, (on) => setCut((was) => on || (was && String(words || "").search(BLANKS) >= 0))); }, [words, head, open]);
+  return <><span ref={el} className={`${className}${open ? " tq-aui-arrived-open" : ""}`} dir="auto" {...rest}>{head && <span className="tq-aui-arrived-reply-head">{head}</span>}{head && " "}{cut && !open ? String(words || "").replace(BLANKS, "\n") : words}</span>
     {(cut || open) && <button type="button" className="tq-aui-arrived-more-btn" data-tq-arrived-expand="" aria-expanded={open} onClick={() => setOpen((o) => !o)}>{open ? "Show less" : "Show all"}</button>}</>;
 };
 // ...AND A LINE KEPT FROM THE AGENT CARRIES ITS WAY ON (walk 8, 2026-12-03: "Not passed to the agent - sender not verified" with nothing to
@@ -178,7 +181,7 @@ const Arrived = ({ mail, prev = null, tid = null, onChanged = null, row = null }
   const all = prev ? [prev, ...list] : list, i = i0 + (prev ? 1 : 0);
   const more = sameAs(all[i - 1], x), stamp = x.at ? when(x.at) : "", again = more && stamp === (all[i - 1].at ? when(all[i - 1].at) : "");
   return <div key={x.id ?? i0} className={`tq-aui-arrived${more ? " tq-aui-arrived-more" : ""}${x.own ? " tq-aui-arrived-own" : ""}`} data-tq-chat-arrived={x.own ? "own" : ""} {...(row || {})}>
-    {!!row && !x.own && !more && <SourceMark channel={x.channel} />}
+    {!!row && !x.own && !more && <SourceMark channel={x.channel} said />}
     {!again && <span className="tq-aui-arrived-head">{more ? stamp : <>{(!row || x.own) && <HeadMark channel={x.channel} />}
       {[...headOf(x), stamp].filter(Boolean).join(" · ")}</>}</span>}
     {/* ...a mail's subject over its words, once a run (the owner, 2026-11-09: "you can't see anything about the email") - the words are the
@@ -297,7 +300,7 @@ const WorkFold = ({ k, quiet = false, parts, draw }) => { const n = folding(part
 // at each draw of its page, so handed to its turn every turn of the chat, its words and its steps, was drawn again with it, six times an open)
 export const CardsCtx = React.createContext(null);
 const CardPart = ({ p, turn }) => { const got = React.useContext(CardsCtx)?.get(turn)?.get(p.card.id); return got?.length ? <div data-tq-turn-cards="">{got}</div> : null; };
-// `stood`: the words this page drew as it first drew the turn - they stand whole, and only what comes after flows in (Words.jsx)
+// `stood`: the words this page has drawn, those it first drew the turn with among them - they stand whole, and only what comes after flows in (Words.jsx)
 const TurnWorkView = ({ data, now, k, stood = null }) => {
   const at = React.useContext(InTask);
   const outs = React.useContext(OutputsCtx), key = foldKey(k), level = levelOf(data?.level, React.useContext(LevelCtx)), chat = React.useContext(ChatCtx);
@@ -306,7 +309,7 @@ const TurnWorkView = ({ data, now, k, stood = null }) => {
   if (!at) return <>{runsOf(parts).map((r) => (r.parts[0].type === "card" ? <CardPart key={r.id} p={r.parts[0]} turn={k} />
     : <AgentSteps key={r.id} data={{ steps: r.parts.flatMap((p) => (p.type === "work" ? p.steps : p.type === "said" ? [{ id: p.id, kind: "said", summary: p.text }]
       : p.type === "edit" ? [{ id: p.id, kind: "edit", summary: p.summary, status: "done" }] : [])) }} />))}</>;
-  const draw = (p, i, lvl) => p.type === "said" ? <Words key={p.id} text={p.text} live={!!now && p === parts.at(-1)} born={!!stood && !stood.has(p.id)} /> : p.type === "edit" ? <EditRow key={p.id} p={p} />
+  const draw = (p, i, lvl) => p.type === "said" ? <Words key={p.id} id={p.id} text={p.text} live={!!now && p === parts.at(-1)} stood={stood} /> : p.type === "edit" ? <EditRow key={p.id} p={p} />
     : p.type === "card" ? <CardPart key={p.id} p={p} turn={k} />
     : p.type === "plan" ? <PlanRow key={p.id} p={p} />
     // ...a view shown again under its name is drawn once, at its newest place; an older copy is never kept above it (chatStream.viewHomes)
@@ -555,7 +558,7 @@ const SlowCtx = React.createContext("");
 // `before`: his next line in a row comes under it (the row says so itself: a sibling rule restyled every row of a long chat at each key, 2026-12-15)
 const ConvLine = /* @__PURE__ */ React.memo(({ x, more, before = false }) => {
   const stamp = x.at ? when(x.at instanceof Date ? x.at : String(x.at)) : "", retry = React.useContext(RetryCtx);
-  const land = useLand(x.id, x.text), bubble = !x.auto || !!x.text, mark = !more && <SourceMark channel={x.auto ? "auto" : "you"} />;
+  const land = useLand(x.id, x.text), bubble = !x.auto || !!x.text, mark = !more && <SourceMark channel={x.auto ? "auto" : "you"} said={!!x.auto} />;
   return <div className={`tq-aui-message tq-aui-user${more ? " tq-aui-user-more" : ""}${before ? " tq-aui-before-more" : ""}`} data-tq-item={x.id} data-tq-chat-line={x.id} data-tq-auto-line={x.auto ? "" : undefined}>
     {!more && !!(x.auto || stamp) && <div className="tq-aui-user-head">{x.auto || stamp}{!bubble && mark}</div>}
     {bubble && <div className="tq-aui-user-bubble" {...land} dir="auto">{mark}{(!!x.came || !!x.files?.length) && <div data-tq-line-came="" style={{ marginBottom: 6, display: "flex", flexWrap: "wrap", gap: 4 }}>
@@ -718,9 +721,9 @@ function AssistantThread({ task, onAsked, onStop, selectionRef, attachmentsRef, 
   useEffect(() => { if (trustAt && startSeen(list, trustAt)) trustStarted(task.TaskId); }, [trustAt, list, task.TaskId]);
   const pressed = useMemo(() => withPressedStart(list, trustAt), [list, trustAt]), hold = heldShown(pressed);      // ...the hold, never under a turn at work
   const [mine, setMine] = useState([]), merged = useMemo(() => withMine(pressed, mine), [pressed, mine]);
-  useMemo(() => waitedFor(task.TaskId, (merged.pending || []).filter((x) => x.kind === "line").map((x) => x.id)), [merged, task.TaskId]);      // ...before its rows are drawn: which of his lines land
-  useMemo(() => list && cameIn(task.TaskId, merged.items.filter((x) => ["line", "arrival"].includes(x.kind) || x.woke).map((x) => x.id)), [merged, task.TaskId]);      // ...and what came in while he has it open
-  useEffect(() => () => { waitedFor(null, []); cameIn(null, []); }, []);
+  const [look] = useState(() => ({}));
+  useMemo(() => waitedFor(look, task.TaskId, (merged.pending || []).filter((x) => x.kind === "line").map((x) => x.id)), [merged, task.TaskId]);      // ...before its rows are drawn: which of his lines land
+  useMemo(() => list && cameIn(look, task.TaskId, merged.items.filter((x) => !x.own && (["line", "arrival"].includes(x.kind) || x.woke)).map((x) => x.id)), [merged, task.TaskId]);      // ...and what came in while he has it open
   useEffect(() => { if (list?.items) noteChat(task?.TaskId, list.items); }, [list, task?.TaskId]);      // ...its cards' reviews, for the task (chatRows)
   // ...let go of a line he sent only once the server's copy carries its words (chatStream.withMine `said`): placed before it is filed, it has none
   useEffect(() => { if (!list) return; const known = new Set([...list.items, ...list.pending].filter((x) => x.kind !== "line" || String(x.text || "").trim() || (x.files || []).length).map((x) => x.id));

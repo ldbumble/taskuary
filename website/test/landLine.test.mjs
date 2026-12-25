@@ -6,20 +6,21 @@ import { readFileSync } from "node:fs";
 import { cameIn, landed, landing, sent, waitedFor } from "../src/landLine.js";
 
 test("his line lands once, where it stands: sent at rest, or heard after its wait here", () => {
-  sent("l1"); assert.equal(landing("l1", "Hi"), "sent"); landed("l1"); assert.equal(landing("l1", "Hi"), "", "never again");
-  waitedFor(7, ["l2", "l3"]); assert.equal(landing("l2"), "", "still waiting by the box");
-  waitedFor(7, ["l3"]); assert.equal(landing("l2", "x".repeat(200)), "heard long"); landed("l2");
-  waitedFor(8, []); assert.equal(landing("l3"), "", "heard while he was on another task: drawn as it stands");
+  const look = {}; sent("l1"); assert.equal(landing("l1", "Hi"), "sent"); landed("l1"); assert.equal(landing("l1", "Hi"), "", "never again");
+  waitedFor(look, 7, ["l2", "l3"]); assert.equal(landing("l2"), "", "still waiting by the box");
+  waitedFor(look, 7, ["l3"]); assert.equal(landing("l2", "x".repeat(200)), "heard long"); landed("l2");
+  waitedFor(look, 8, []); assert.equal(landing("l3"), "", "heard while he was on another task: drawn as it stands");
   assert.equal(landing("old"), "", "a line of a chat he opens");
 });
 
 test("whatever comes in on the right while he has the task open lands the same way, and nothing he opened does", () => {
-  cameIn(7, ["m:1", "l9"]); assert.equal(landing("m:1"), "", "there as he opened it");
-  cameIn(7, ["m:1", "l9", "m:2", "w:3"]); assert.equal(landing("m:2", "Ok"), "sent"); assert.equal(landing("w:3", "x".repeat(300)), "sent long"); landed("m:2"); landed("w:3");
-  cameIn(7, ["m:1", "l9", "m:2", "w:3"]); assert.equal(landing("m:2"), "", "once");
-  cameIn(7, ["m:0", "m:1", "l9", "m:2", "w:3"]); assert.equal(landing("m:0"), "", "an older one, read later, came in before");
-  cameIn(8, ["m:5"]); cameIn(7, ["m:1", "m:6"]); assert.equal(landing("m:6"), "", "came in while he was on another task: drawn as it stands");
-  waitedFor(9, ["l4"]); cameIn(9, ["m:7"]); waitedFor(9, []); cameIn(9, ["m:7", "l4"]); assert.equal(landing("l4"), "heard", "his own that waited is heard, not new"); landed("l4");
+  const look = {}, wall = {}; cameIn(look, 7, ["m:1", "l9"]); assert.equal(landing("m:1"), "", "there as he opened it");
+  cameIn(look, 7, ["m:1", "l9", "m:2", "w:3"]); assert.equal(landing("m:2", "Ok"), "sent"); assert.equal(landing("w:3", "x".repeat(300)), "sent long"); landed("m:2"); landed("w:3");
+  cameIn(look, 7, ["m:1", "l9", "m:2", "w:3"]); assert.equal(landing("m:2"), "", "once");
+  cameIn(wall, 5, ["m:8"]); cameIn(look, 7, ["m:1", "l9", "m:2", "w:3", "m:9"]); assert.equal(landing("m:9"), "sent", "another chat drawn beside it takes nothing from it"); landed("m:9");
+  cameIn(look, 7, ["m:0", "m:1", "l9", "m:2", "w:3", "m:9"]); assert.equal(landing("m:0"), "", "an older one, read later, came in before");
+  cameIn(look, 8, ["m:5"]); cameIn(look, 7, ["m:1", "m:6"]); assert.equal(landing("m:6"), "", "came in while he was on another task: drawn as it stands");
+  waitedFor(look, 9, ["l4"]); cameIn(look, 9, ["m:7"]); waitedFor(look, 9, []); cameIn(look, 9, ["m:7", "l4"]); assert.equal(landing("l4"), "heard", "his own that waited is heard, not new"); landed("l4");
 });
 
 test("only its paint is scaled, and nothing moves where motion is turned down", () => {

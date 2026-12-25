@@ -12,7 +12,9 @@ const ANSWER = "Erin asked for **three things** by *Tuesday*:\n\n1. The `ledger`
 test("half-written marks never show: what is open is closed, what is bare waits", () => {
   for (const [half, reads] of [["This is **bo", "This is **bo**"], ["x **", "x "], ["A `co", "A `co`"], ["see [the report](http://a", "see "], ["see [the report](http://a.b) now", "see [the report](http://a.b) now"],
     ["Hi\n\n| a | b |\n| --", "Hi\n"], ["Hi\n\n| a | b |\n| --- | --- |\n| 1 | 2", "Hi\n\n| a | b |\n| --- | --- |"], ["text\n-", "text"], ["```", ""], ["```py\nx = a ** b", "```py\nx = a ** b"],
-    ["**two\nlines", "**two\nlines**"], ["5 * 3 = 15", "5 * 3 = 15"], ["snake_case_name", "snake_case_name"]]) assert.equal(settled(half), reads, JSON.stringify(half));
+    ["**two\nlines", "**two\nlines**"], ["5 * 3 = 15", "5 * 3 = 15"], ["snake_case_name", "snake_case_name"], ["5*3 is", "5*3 is"], ["the *.csv files", "the *.csv files"],
+    ["1. Run it:\n\n    ```sh\n    ls *", "1. Run it:\n\n    ```sh\n    ls *"], ["> ```\n> a ** b", "> ```\n> a ** b"], ["see [the rep", "see "], [`[0, 1) ${"holds ".repeat(20)}`, `[0, 1) ${"holds ".repeat(20)}`]]) assert.equal(settled(half), reads, JSON.stringify(half));
+  assert.equal(settled("The list [first one is", 22), "The list [first one is", "what he has read is never taken back");
   assert.equal(settled(ANSWER), ANSWER, "written whole, it reads as itself");
   // ...at every length of a real answer: outside its code, never a mark the reader would see as one
   for (let n = 1; n < ANSWER.length; n += 1) { const s = settled(ANSWER.slice(0, n)).replace(/```[\s\S]*?(```|$)/g, "");
@@ -61,21 +63,36 @@ const page = () => (P_ ||= (async () => {
 const beat = (ms) => new Promise((r) => setTimeout(r, ms));
 
 test("on the page: words flow in, what stands is not drawn anew, and the turn's end shows all of it", async () => {
-  const { mount } = await page(), m = mount(), words = () => m.box.textContent;
+  const { mount } = await page(), m = mount(), words = () => m.box.textContent, stood = new Set();
   const first = "Paula asked for the totals by Tuesday, so I read the ledger first.\n\n";
-  m.draw({ text: first, live: true, born: true }); assert.equal(words(), "", "nothing before its first frame");
+  m.draw({ text: first, live: true, id: "s1", stood }); assert.equal(words(), "", "nothing before its first frame");
   const seen = new Set(); for (let i = 0; i < 40; i += 1) { await beat(12); seen.add(words().length); }
   assert.ok(seen.size >= 4, `an even flow, not one clump: ${[...seen]}`); assert.equal(words(), first.trim());
   const p = m.box.querySelector("p");
-  m.draw({ text: `${first}The **grand tot`, live: true, born: true }); await beat(CATCH_UP + 150);
+  m.draw({ text: `${first}The **grand tot`, live: true, id: "s1", stood }); await beat(CATCH_UP + 150);
   assert.ok(!words().includes("*")); assert.equal(m.box.querySelector("p"), p, "the paragraph he read is the same element");
   await beat(REST + 100); assert.ok(words().includes("**grand tot"), "at rest it is no longer half written: the words as they are");
-  m.draw({ text: `${first}The **grand total** is $1,204.`, live: false, born: true }); assert.ok(words().endsWith("The grand total is $1,204."), "over: whole at once");
+  m.draw({ text: `${first}The **grand total** is $1,204.`, live: false, id: "s1", stood }); assert.ok(words().endsWith("The grand total is $1,204."), "over: whole at once");
   assert.equal(m.box.querySelector("p"), p); m.end();
 });
 
 test("opened mid-turn, with motion turned down, or behind another tab: the words stand at once", async () => {
   const { mount } = await page(), text = "Gail Moreno approved it. ";
-  const a = mount(); a.draw({ text, live: true, born: false }); assert.equal(a.box.textContent.trim(), text.trim()); a.end();
-  for (const k of ["STILL", "HIDDEN"]) { globalThis[k] = true; const b = mount(); b.draw({ text, live: true, born: true }); await beat(30); assert.equal(b.box.textContent.trim(), text.trim(), k); b.end(); globalThis[k] = false; }
+  const a = mount(); a.draw({ text, live: true, id: "s1", stood: new Set(["s1"]) }); assert.equal(a.box.textContent.trim(), text.trim()); a.end();
+  for (const k of ["STILL", "HIDDEN"]) { globalThis[k] = true; const b = mount(); b.draw({ text, live: true, id: "s1", stood: new Set() }); await beat(30); assert.equal(b.box.textContent.trim(), text.trim(), k); b.end(); globalThis[k] = false; }
+});
+
+test("a word that stands stays: nothing drawn is taken back at a pause, and what he has read is never greyed or typed again", async () => {
+  const { mount } = await page(), painted = [];
+  // ...what is painted grey, by its own words: jsdom has no highlights of its own
+  globalThis.window.Highlight = class { add(r) { painted.push(r.toString()); } delete() {} }; globalThis.CSS = { highlights: new Map() }; globalThis.window.Range = globalThis.window.document.createRange().constructor;
+  const m = mount(), words = () => m.box.textContent, stood = new Set(), run = async (ms) => { let last = words().length; for (let t = 0; t < ms; t += 12) { await beat(12); const n = words().length; assert.ok(n >= last, `${last} -> ${n}: ${words()}`); last = n; } };
+  m.draw({ text: "I checked the totals match.", live: true, id: "s1", stood }); await run(900); assert.equal(words(), "I checked the totals match.", "its last word too");
+  painted.length = 0; m.draw({ text: "I checked the totals match. Next, the ledger.", live: true, id: "s1", stood }); await run(900);
+  assert.ok(painted.length); assert.ok(!painted.some((w) => /match/.test(w)), painted.join("|"));
+  globalThis.HIDDEN = true; m.draw({ text: "I checked the totals match. Next, the ledger. Gail has it now.", live: true, id: "s1", stood }); await beat(30); globalThis.HIDDEN = false;
+  painted.length = 0; m.draw({ text: "I checked the totals match. Next, the ledger. Gail has it now. And Paula too.", live: true, id: "s1", stood }); await run(700);
+  assert.ok(painted.some((w) => /Paula/.test(w))); assert.ok(!painted.some((w) => /Gail/.test(w)), "written behind another tab, read since");
+  // ...the level of detail changed as it writes: the same words in another place in the page
+  const n = mount(); n.draw({ text: "I checked the totals match.", live: true, id: "s1", stood }); assert.equal(n.box.textContent, "I checked the totals match."); n.end(); m.end();
 });

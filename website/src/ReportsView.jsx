@@ -24,7 +24,7 @@ import AutoAwesomeIcon from "@mui/icons-material/AutoAwesome";
 import api from "./api";
 import { nothingMatches } from "./searchHits.js";
 import { NL, SOURCE_KEYS, WORKFLOW_TYPES, addField, firstConnected, isWorkflowConfig, showValue, toShape, toSources } from "./sourceShape.js";
-import { ASSISTANT, GRADIENT, PANEL2, BORDER, DIM, FAINT, INK, ACCENT2, card, mono, PILL_COLORS, ALERT, ALERT_INK } from "./theme.jsx";
+import { ASSISTANT, GRADIENT, PANEL2, BORDER, DIM, FAINT, INK, ACCENT2, card, label, mono, PILL_COLORS, ALERT, ALERT_INK } from "./theme.jsx";
 import { recipientLabel, recipientOptions } from "./recipientOptions.js";
 import { TASKUARY_CARDS, cardLabel, cardsLine, cardsOf, costLine, promptSources, sourceKey, tokenOf } from "./assistantBlocks.js";
 import { ChannelIcon, StatusDot, timeAgo, Crumb, Empty, FilterPills, SideRail } from "./ui.jsx";
@@ -2058,8 +2058,7 @@ export function SourceCard({ src, index, count, typeOptions, connectors, draggin
           const spoken = new Set(grouped.flatMap(([, ts]) => ts));
           const rest = [...have].filter((t) => !spoken.has(t));
           return [...grouped, ...(rest.length ? [["Other", rest]] : [])].flatMap(([g, ts]) => [
-            <ListSubheader key={`h-${g}`} sx={{ fontSize: 10, lineHeight: 2.2, letterSpacing: 0.8,
-              textTransform: "uppercase", color: FAINT, bgcolor: "var(--tq-panel, #fff)" }}>{g}</ListSubheader>,
+            <ListSubheader key={`h-${g}`} sx={{ ...label, lineHeight: 2.2, bgcolor: "var(--tq-panel, #fff)" }}>{g}</ListSubheader>,
             ...ts.map((t) => (
               <MenuItem key={t} value={t} sx={{ fontSize: 12.5, pl: 2.5 }}>{TYPE_LABELS[t] || t}</MenuItem>
             )),

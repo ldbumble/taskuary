@@ -1179,8 +1179,8 @@ export const TellAgent = ({ taskId, taskRef, compact = false, onQueued }) => {
   return (
     <Box sx={{ bgcolor: "var(--tq-tint-brass, #f1ead9)", border: "1px solid var(--tq-edge-brass, #ddd2b9)", borderRadius: 2, p: 1.25 }}>
       <Box sx={{ display: "flex", alignItems: "center", gap: 0.75, mb: 0.5 }}>
-        <Typography sx={{ ...mono, fontSize: 9.5, letterSpacing: 1, color: "var(--tq-warning, #6b5f45)", fontWeight: 600 }}>
-          ✎ TELL THE AGENT{taskRef ? ` · ${taskRef}` : ""}{pending.length ? ` · ${pending.length} waiting to go in` : ""}
+        <Typography sx={{ ...label, color: "var(--tq-warning, #6b5f45)" }}>
+          ✎ Tell the agent{taskRef ? ` · ${taskRef}` : ""}{pending.length ? ` · ${pending.length} waiting to go in` : ""}
         </Typography>
         <Box sx={{ flex: 1 }} />
         {stateLine && <Typography variant="caption" sx={{ color: "var(--tq-warning, #6b5f45)", fontSize: 10.5 }}>{stateLine}</Typography>}

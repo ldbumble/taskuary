@@ -9,7 +9,7 @@ def test_a_review_keeps_its_target_and_why_apart_from_its_freshness():
     s.update_review_message(rid, 12); s.set_review_answers(rid, 11); s.set_review_why(rid, 'Erin asked for the export. ' + 'x' * 600)
     r = s.get_review(rid)
     assert (r['MessageId'], r['AnswersMid']) == (12, 11) and r['DraftWhy'].startswith('Erin asked') and len(r['DraftWhy']) <= 400
-    s.cx.execute("UPDATE review SET DeliveryState='sent' WHERE ReviewId=?", (rid,)); s.cx.commit()     # ...sent is a committed state: left open, a reader saw it unsent
+    with s.lock: s.cx.execute("UPDATE review SET DeliveryState='sent' WHERE ReviewId=?", (rid,)); s.cx.commit()     # ...sent is a committed state: left open, a reader saw it unsent
     s.set_review_answers(rid, 10); s.set_review_why(rid, 'later')
     r = s.get_review(rid)
     assert r['AnswersMid'] == 11 and r['DraftWhy'].startswith('Erin asked')
@@ -29,7 +29,7 @@ def thread(asks=(), aside=()):
                           'Subject': 'Export', 'FromName': n, 'FromEmail': a, 'SentAt': f'2026-11-04 09:0{i}:00', 'BodyText': b, 'Status': 'routed',
                           'RecipientsJson': json.dumps(r)}) for i, (a, n, b, r) in enumerate(rows)]
     th = {'asks': [{'mid': ids[i], 'about': 'the export'} for i in asks], 'aside': [{'mid': ids[i], 'why': 'thanks'} for i in aside]}
-    s.cx.execute('UPDATE task SET ThreadJson=? WHERE TaskId=?', (json.dumps(th), tid))
+    with s.lock: s.cx.execute('UPDATE task SET ThreadJson=? WHERE TaskId=?', (json.dumps(th), tid))
     return s, tid, ids
 
 
@@ -101,7 +101,7 @@ def test_a_reply_to_everyone_on_the_thread_answers_the_one_it_names_first_and_co
                           'Subject': 'Product ideas session', 'FromName': n, 'FromEmail': a, 'SentAt': f'2026-11-29 04:4{5 + i}:00', 'BodyText': b, 'Status': 'routed',
                           'RecipientsJson': json.dumps({'to': ['alex@northwind.example'], 'cc': [x for x, *_ in people if x != a]})})
            for i, (a, n, b) in enumerate(people)]
-    s.cx.execute('UPDATE task SET ThreadJson=? WHERE TaskId=?', (json.dumps({'asks': [{'mid': ids[0], 'about': 'a time'}]}), tid))
+    with s.lock: s.cx.execute('UPDATE task SET ThreadJson=? WHERE TaskId=?', (json.dumps({'asks': [{'mid': ids[0], 'about': 'a time'}]}), tid))
     doors = {'reply': lambda t, text, to='', files=(), **who: wrapup.agent_reply(s, t, text, files=files, to=to, **{k: who[k] for k in ('answers', 'only', 'cc') if k in who})}
     with mock.patch('taskuary.wrapup.reads_replies', return_value=True):
         for first in (1, 0):

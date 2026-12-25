@@ -93,7 +93,7 @@ export const eventsOf = (steps, running, tail = true, last = steps.findLastIndex
   if (s.k === "plan") return [{ type: "tool_call", name: "TodoWrite", detail: { tool_call_id: id, args: { todos: s.items || [] } } },
     { type: "tool_result", name: id, detail: { tool_call_id: id, result: "" } }];
   if (s.k === "said") return [{ type: "progress", name: "text", detail: s.text, ...(s.id ? { id: s.id } : {}) }];
-  if (s.k === "thought") return [];                    // ...a model's private reasoning is never a step (conversation._said)
+  if (s.k === "thought") return [];                    // ...a bare heading: its sentences come as said (conversation.spoken)
   if (s.k === "card") return [{ type: "card", id: s.id, card: s.card }];
   if (s.k === "error") return [{ type: "error", ...(s.name ? { name: s.name } : {}), detail: { result: s.text } }];      // ...by the call it came from
   return s.text ? [{ type: "progress", name: "note", detail: s.text }] : [];

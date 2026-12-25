@@ -2083,16 +2083,17 @@ def _gh_comments(store, src: dict, tok: str, repo: str, item: dict, base: str, l
     for 'replies' mode, where no task holds the item, so the comment is all triage reads and switching it on must not
     replay a year of old threads."""
     from . import github
-    try:
-        comments = github.issue_comments(tok, repo, item['number'])
-        if 'pull_request' in item:
-            comments += [{'id': r['id'], 'body': f"{r['who']} {r['verb']} this pull request.\n\n{r['body']}", 'user': {'login': r['who']}, 'review': True,
-                          'author_association': r['assoc'], 'html_url': r['url'], 'created_at': r['at']}
-                         for r in github.pr_review_comments(tok, repo, item['number'])
-                         if r['kind'] == 'review' and r['id'] and (r['body'] or r['verb'] != 'approved')]
+    try: comments = github.issue_comments(tok, repo, item['number'])
     except Exception as e:
         logger.warning(f"github: comments on {base} could not be read ({e})")
         return 0
+    if 'pull_request' in item:          # ...read apart: reviews that cannot be read never cost the conversation
+        try:
+            comments = comments + [{'id': r['id'], 'body': f"{r['who']} {r['verb']} this pull request.\n\n{r['body']}", 'user': {'login': r['who']}, 'review': True,
+                          'author_association': r['assoc'], 'html_url': r['url'], 'created_at': r['at']}
+                         for r in github.pr_review_comments(tok, repo, item['number'])
+                         if r['kind'] == 'review' and r['id'] and (r['body'] or r['verb'] != 'approved')]
+        except Exception as e: logger.warning(f"github: reviews of {base} could not be read ({e})")
     me, n = gh_login(store, tok), 0
     for c in comments:
         u = c.get('user') or {}

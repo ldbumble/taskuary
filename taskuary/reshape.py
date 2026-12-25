@@ -128,21 +128,24 @@ def undo_split(store, tid: int, key: str) -> dict:
     the task made for it closes where nothing else is on it. Refused once either task has moved on - work there would be lost with it, and joining
     two tasks is Merge's. Once; the line says what came of it. {'ok': True} or {'ok': False, 'why': ...}."""
     from . import chatlog, concierge, general, ingest
-    x = chatlog.get(store, int(tid), str(key))
-    if not x or x.get('kind') != 'note' or not x.get('split'): return {'ok': False, 'why': 'there is no move on this line'}
-    if x.get('undone'): return {'ok': True, 'already': True}
-    new, back, shut = int(x['split']), task_ref(tid), ('done', 'dropped')
-    if not (t := store.get_task(new)): return {'ok': False, 'why': f'{task_ref(new)} is gone - nothing was moved'}
-    if store.get_task(tid)['Status'] in shut: return {'ok': False, 'why': f'{back} is closed - reopen it first, then undo'}
-    if t['Status'] in shut: return {'ok': False, 'why': f'{task_ref(new)} is closed already - nothing was moved'}
-    if ingest.live_agent(store, new) or any(c['CommentId'] > int(x.get('since') or 0) for c in store.list_comments(new)):
-        return {'ok': False, 'why': f'{task_ref(new)} has been worked on since - to join the two, merge it into {back}'}
-    moved, going = move_part(store, new, tid, x.get('messages'), x.get('items'), 'owner', why=f'put back on {back} - your Undo')
-    alone = not store.list_messages(new) and not store.task_checklist(new)
-    if alone: concierge.close_task(store, new, 'owner', save=False, status='dropped', press=False)
-    said = ' and '.join([plural(len(moved), 'message')] * bool(moved) + [plural(len(going), 'to-do')] * bool(going)) or 'nothing was left there to move'
-    chatlog.update(store, int(tid), str(key), undone=True, text=f"Undone: {said}{' back from ' + task_ref(new) if moved or going else ''}" + (f', {task_ref(new)} closed' if alone else ''))
-    store.audit('task', int(tid), 'split_undone', 'owner', detail={'task': new, 'messages': moved, 'items': [i['id'] for i in going], 'closed': alone})
+    with store.one_write():
+        x = chatlog.get(store, int(tid), str(key))
+        if not x or x.get('kind') != 'note' or not x.get('split'): return {'ok': False, 'why': 'there is no move on this line'}
+        if x.get('undone'): return {'ok': True, 'already': True}
+        new, back, shut = int(x['split']), task_ref(tid), ('done', 'dropped')
+        if not (t := store.get_task(new)): return {'ok': False, 'why': f'{task_ref(new)} is gone - nothing was moved'}
+        if store.get_task(tid)['Status'] in shut: return {'ok': False, 'why': f'{back} is closed - reopen it first, then undo'}
+        if t['Status'] in shut: return {'ok': False, 'why': f'{task_ref(new)} is closed already - nothing was moved'}
+        if ingest.live_agent(store, new) or any(c['CommentId'] > int(x.get('since') or 0) for c in store.list_comments(new)):
+            return {'ok': False, 'why': f'{task_ref(new)} has been worked on since - to join the two, merge it into {back}'}
+        if store._one("SELECT ReviewId FROM review WHERE TaskId=? AND (Status='held' OR Status='pending' AND Kind<>'slot')", (new,)):
+            return {'ok': False, 'why': f'{task_ref(new)} has an action or draft waiting - deal with it before undoing the split'}
+        moved, going = move_part(store, new, tid, x.get('messages'), x.get('items'), 'owner', why=f'put back on {back} - your Undo')
+        alone = not store.list_messages(new) and not store.task_checklist(new)
+        if alone: concierge.close_task(store, new, 'owner', save=False, status='dropped', press=False)
+        said = ' and '.join([plural(len(moved), 'message')] * bool(moved) + [plural(len(going), 'to-do')] * bool(going)) or 'nothing was left there to move'
+        chatlog.update(store, int(tid), str(key), undone=True, text=f"Undone: {said}{' back from ' + task_ref(new) if moved or going else ''}" + (f', {task_ref(new)} closed' if alone else ''))
+        store.audit('task', int(tid), 'split_undone', 'owner', detail={'task': new, 'messages': moved, 'items': [i['id'] for i in going], 'closed': alone})
     general.to_agent(store, tid, f"The owner undid moving part of {back} to {task_ref(new)}: it is {back}'s work again.", 'router', wake=False)
     return {'ok': True}
 

@@ -418,6 +418,24 @@ class APartThatIsAnotherJob(Acts):
         self.assertTrue(reshape.undo_split(self.s, self.tid, x['id'])['ok'])
         self.assertNotIn(self.s.get_task(x['split'])['Status'], ('done', 'dropped')); self.assertEqual(len(self.s.list_messages(x['split'])), 1)
 
+    def test_undo_preserves_pending_and_held_drafts(self):
+        from taskuary import reshape
+        self.split()
+        x = self.line()
+        new = x['split']
+        rid = self.s.add_review({'TaskId': new, 'MessageId': self.other, 'Kind': 'reply',
+                                 'DraftText': 'The permits are ready.', 'Status': 'pending'})
+        for status in ('pending', 'held'):
+            with self.subTest(status=status):
+                self.s._exec('UPDATE review SET Status=? WHERE ReviewId=?', (status, rid))
+                out = reshape.undo_split(self.s, self.tid, x['id'])
+                self.assertFalse(out['ok'])
+                self.assertIn('draft waiting', out['why'])
+                self.assertEqual(self.s.get_review(rid)['Status'], status)
+                self.assertEqual(self.s.get_task(new)['Status'], 'open')
+                self.assertEqual([m['MessageId'] for m in self.s.list_messages(new)], [self.other])
+                self.assertFalse(self.line().get('undone'))
+
     def test_undo_is_refused_once_either_task_has_moved_on(self):
         """Undo dropped the new task with the owner's line and its agent's answer on it, and put the part back on a task already closed: nothing was open."""
         from taskuary import ingest, reshape

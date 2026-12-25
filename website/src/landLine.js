@@ -30,10 +30,11 @@ export const landing = (id, text = "") => { const how = lines.get(String(id)); r
 // to move on the canvas", 2026-12-24) - there it comes up the last stretch, seen as it does
 const RISE = 40, REACH = 160, EDGE = 6;                  // px: ...the last stretch; the most it comes from behind the box; what of a lift shows over it
 // -> how far under its place it starts, and whether it is hidden there. `place`: where its row is drawn as the chat begins to make room for it;
-// `top`: the top of the box as he sent it, `heard`: it waited over the box, and starts where it waited
+// `top`: the top of the box as he sent it, `heard`: it waited over the box, and starts where it waited. `over`: how much deeper than that the chat's
+// own glide would start it - sent from far up the chat it was a third of a second on its way before it was seen
 export const riseOf = (place, top, heard = false) => { const tall = place.bottom - place.top;
   const by = Math.round(heard ? top - tall - 10 - place.top : top + tall * .1 + EDGE - place.top);
-  return by > REACH ? { by: RISE, far: true } : { by: Math.max(0, by), far: false }; };
+  return by > REACH ? { by: RISE, far: true, over: 0 } : { by: Math.max(0, by), far: false, over: Math.max(0, -by) }; };
 // ...IT FLIES AS A COPY OVER THE CHAT AND UNDER THE BOX, its own place kept for it, empty: moved inside the scroller it made the chat longer for as
 // long as it was under its end. The copy sits on that place and goes with the chat's own glide (chatGlide `riders`). `done` once it has landed.
 // Returns what takes it out of the air
@@ -45,7 +46,7 @@ export const floatUp = (el, done, top = null) => {
   const c = chat.getBoundingClientRect(), v = view.getBoundingClientRect(), b = box.getBoundingClientRect(), heard = el.matches('[data-tq-land~="heard"]');
   el.setAttribute("data-tq-in-air", ""); const under = g?.left() || 0, at = () => el.getBoundingClientRect(), to = el.offsetWidth && (g ? g.bare(at) : at());
   if (!to) { el.removeAttribute("data-tq-in-air"); return null; }      // ...not drawn at all: it settles where it stands
-  const { by, far } = riseOf({ top: to.top + under, bottom: to.bottom + under }, top ?? b.top, heard);
+  const { by, far, over } = riseOf({ top: to.top + under, bottom: to.bottom + under }, top ?? b.top, heard);
   const air = document.createElement("div"), seat = document.createElement("div"), copy = el.cloneNode(true);
   air.className = "tq-land-air tq-aui-user"; air.setAttribute("aria-hidden", "true"); air.inert = true;
   Object.assign(air.style, { top: `${v.top - c.top}px`, bottom: `${Math.max(0, c.bottom - b.bottom + EDGE)}px` });
@@ -53,9 +54,7 @@ export const floatUp = (el, done, top = null) => {
   copy.removeAttribute("data-tq-in-air"); copy.style.setProperty("--tq-land-rise", `${by}px`); copy.style.setProperty("--tq-land-seen", far ? "0" : heard ? ".55" : "1");
   Object.assign(copy.style, { width: "100%", maxWidth: "none" });      // ...the seat is the width his bubble was just measured at
   seat.append(copy); air.append(seat); chat.append(air);
-  if (globalThis.__landTyped && !heard) { const ta = box.querySelector("textarea")?.getBoundingClientRect() || b; air.style.zIndex = 4; air.style.bottom = "0"; copy.style.setProperty("--tq-land-rise", "0px");
-    seat.append(copy); copy.animate([{ translate: `${ta.left - 9 - to.left}px ${(top ?? b.top) - to.top - under}px` }, { translate: "0 0" }], { duration: 850, easing: EASE }); }
-  if (!aloft.has(chat)) aloft.set(chat, new Map()); aloft.get(chat).set(seat, el); g?.lands(); g?.go(0);
+  if (!aloft.has(chat)) aloft.set(chat, new Map()); aloft.get(chat).set(seat, el); g?.lands(); g?.go(-over);
   // ...its landing comes off with it: left on for the draw that ends it, his line began to land all over again, gone for a frame (on video, 2026-12-25)
   const down = () => {
     clearTimeout(late); aloft.get(chat)?.delete(seat); air.remove();

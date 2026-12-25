@@ -20,11 +20,13 @@
 .tq-aui-thread { position: relative; }
 .tq-land-air { position: absolute; left: 0; right: 0; bottom: 0; z-index: 2; overflow: hidden; pointer-events: none; }
 .tq-land-air > div { position: absolute; }
-/* ...the box stands over what comes up from behind it, on the chat's own ground */
-.tq-aui-thread > .tq-aui-footer { position: relative; z-index: 3; background: none; }
+/* ...the box stands over what comes up from behind it, on the chat's own ground - and the chat runs to its very edge: cut off a little over it, the
+   answer's first words came up through a line that is not there */
+.tq-aui-thread { --tq-foot-gap: 0px; } .tq-aui-chat { --tq-foot-gap: 10px; } [data-tq-canvas-item] .tq-aui-chat { --tq-foot-gap: 8px; }      /* ...the room over the box, the footer's own */
+.tq-aui-thread > .tq-aui-footer { position: relative; z-index: 3; margin-top: calc(-1 * var(--tq-foot-gap)); background: none; }
 /* THE CHAT'S ROWS ON ONE SHEET (chatGlide.js), cut at the scroller's end: moved as it glides, they make the chat no longer. It reaches into the
-   scroller's foot room, so a row coming up is seen from the box's edge */
-.tq-sheet { display: flex; flex-direction: column; flex: none; min-width: 0; overflow-y: clip; padding-bottom: calc(var(--tq-working-row) + var(--tq-step-gap)); margin-bottom: calc(-1 * (var(--tq-working-row) + var(--tq-step-gap))); }
+   scroller's foot room, and on under the room over the box, so a row coming up is seen from the box's edge */
+.tq-sheet { display: flex; flex-direction: column; flex: none; min-width: 0; overflow-y: clip; padding-bottom: calc(var(--tq-working-row) + var(--tq-step-gap) + var(--tq-foot-gap)); margin-bottom: calc(-1 * (var(--tq-working-row) + var(--tq-step-gap))); }
 /* ...the box as it was, drawing in to one line (landLine.boxDrawsIn) */
 .tq-box-shell { position: absolute; box-sizing: border-box; border: 1px solid var(--tq-border, #d5d0c7); background: var(--tq-panel, #fff); border-radius: 13px; box-shadow: 0 2px 8px #39352d0b; pointer-events: none; }
 .tq-aui-composer[data-tq-draws-in] { position: relative; border-color: transparent; background: none; box-shadow: none; }

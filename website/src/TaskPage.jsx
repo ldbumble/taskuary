@@ -645,7 +645,7 @@ function GoalSteps({ task, onOpenTask, onChanged }) {
         <Box sx={{ display: "flex", alignItems: "center", gap: 0.8, py: 0.35 }}>
           <Typography variant="caption" sx={{ color: FAINT, width: 16, fontVariantNumeric: "tabular-nums" }}>{k + 1}</Typography>
           <Checkbox size="small" checked={!!s.done} onChange={() => tick(s)} disabled={!!s.ref} inputProps={{ "aria-label": `Step ${k + 1} done` }}
-            sx={{ p: 0.25, color: "rgba(0,0,0,.54)", "&.Mui-checked": { color: "var(--tq-success, #6f8a6e)" } }} />
+            sx={{ p: 0.25, color: "var(--tq-muted, #6e685f)", "&.Mui-checked": { color: "var(--tq-success, #6f8a6e)" } }} />
           <Typography variant="body2" sx={{ flex: 1, color: s.done ? FAINT : INK, textDecoration: s.done ? "line-through" : "none" }}>{s.text}</Typography>
           {s.who && <Typography variant="caption" sx={{ color: FAINT }}>{s.who}</Typography>}
           {s.ref

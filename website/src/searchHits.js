@@ -1,41 +1,72 @@
-// What the search box's answers look like (SearchEverything.jsx; the server's search.py): the pill each kind of hit wears,
-// the order the kinds are listed in, the filter strip's counts and the matched words picked out of a line.
+// What the search box's answers look like (SearchEverything.jsx; the server's search.py): what each kind of hit is called,
+// the order the kinds are listed in, their counts and the matched words picked out of a line.
 import { railStatus, rowWhy } from "./railStatus.js";
-import { ago, band } from "./timeWords.js";
+import { age, band } from "./timeWords.js";
+import { canvasRequestFromHash } from "./canvasLinks.js";
 
-// `tone` names the colour SearchEverything.jsx draws the pill in (TONES there)
 export const KINDS = {
-  task:    { label: "Task",    group: "Tasks", tone: "slate" },
+  task:    { label: "Task",    group: "Tasks" },
   // ...and the people the To and Cc pickers know (/api/people/search, the same directory - the owner, 2026-10-28): a pick searches their mail
-  person:  { label: "Person",  group: "People", tone: "sage" },
-  email:   { label: "Email",   group: "Email", tone: "oat" },
-  chat:    { label: "Chat",    group: "Chats", tone: "sage" },
-  pr:      { label: "PR",      group: "Code", tone: "brass" },
-  issue:   { label: "Issue",   group: "Code", tone: "brass" },
-  advisor: { label: "Advisor", group: "Advisor", tone: "advisor" },
-  report:  { label: "Report",  group: "Reports", tone: "brass" },
-  ticket:  { label: "Ticket",  group: "Other", tone: "oat" },
-  note:    { label: "Note",    group: "Other", tone: "oat" },
-  item:    { label: "Item",    group: "Other", tone: "oat" },
-  source:  { label: "Source",  group: "Sources", tone: "pick" },
+  person:  { label: "Person",  group: "People" },
+  email:   { label: "Email",   group: "Email" },
+  chat:    { label: "Chat",    group: "Chats" },
+  pr:      { label: "PR",      group: "Code" },
+  issue:   { label: "Issue",   group: "Code" },
+  advisor: { label: "Advisor", group: "Advisor" },
+  report:  { label: "Report",  group: "Reports" },
+  ticket:  { label: "Ticket",  group: "Other" },
+  note:    { label: "Note",    group: "Other" },
+  item:    { label: "Item",    group: "Other" },
+  source:  { label: "Source",  group: "Sources" },
   // the app's own places (search.py's registry): a hit opens the page at it
-  setting:   { label: "Setting", group: "Settings", tone: "oat" },
-  connector: { label: "Connection", group: "Connections", tone: "pick" },
+  setting:   { label: "Setting", group: "Settings" },
+  connector: { label: "Connection", group: "Connections" },
+  skill:     { label: "Skill",   group: "Skills" },
+  hub:       { label: "Hub post", group: "Hub" },
+  page:      { label: "Page",    group: "Pages" },
 };
-export const GROUPS = ["Tasks", "People", "Email", "Chats", "Code", "Advisor", "Reports", "Other", "Sources", "Connections", "Settings"];
-const FILTER_LABEL = { Code: "Pull requests", Chats: "Chats", Email: "Email" };
+const low = (s) => String(s || "").toLowerCase();
+const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+export const GROUPS = ["Tasks", "People", "Email", "Chats", "Code", "Advisor", "Reports", "Skills", "Hub", "Pages", "Connections", "Settings", "Sources", "Other"];
+// THE PAGE HE IS ON BREAKS THE TIE (the owner, 2026-12-25: "one unified search that you can find it directly from there too"): of two groups whose
+// names answer as well, the ones that page is made of stand first
+export function groupsHere(hash) {
+  const r = canvasRequestFromHash(hash) || {};
+  return r.area === "reports" ? (r.state?.section === "skills" ? ["Skills", "Reports"] : ["Reports", "Skills"]) : { connections: ["Connections"], hub: ["Hub"], settings: ["Settings", "Pages"], about: ["Pages"] }[r.area] || [];
+}
 export const kindOf = (h) => KINDS[h?.type] || KINDS.item;
+// the kinds a group holds, for the filter that shows all of it (searchWords.KIND_WORDS)
+export const kindsIn = (group) => Object.keys(KINDS).filter((k) => KINDS[k].group === group);
 
 // the directory's people for the words typed, as hits (peoplesearch.py's rows: {to, name, company, org}) - an address once
 export const personHits = (rows, seen = new Set()) => (rows || []).filter((r) => r?.to && !seen.has(String(r.to).toLowerCase()) && seen.add(String(r.to).toLowerCase()))
   .map((r) => ({ type: "person", id: `person:${String(r.to).toLowerCase()}`, title: r.name || r.to, to: r.to, company: r.company || r.org || "" }));
 
-// The hits in list order - grouped by kind, each group in the server's own order (best match first) - narrowed to one
-// group when a filter is on. `flat` is what the arrow keys walk.
-export function arrange(hits, only = "") {
-  const by = {};
+// The hits in list order - grouped by kind, each group in the server's own order (best match first). `flat` is what the arrow keys walk.
+// A MIXED LIST SHOWS A FEW OF EACH KIND (2026-12-25): thirty mails stood between the tasks and everything after them. `few` cuts each group;
+// its header says how many there are and shows them all (`is:email`), where nothing is cut
+const FEW = { People: 4, Skills: 4, Hub: 4, Pages: 4, Connections: 3, Settings: 4 };
+// A NAME BEATS A MENTION (2026-12-25: "mail" on Settings listed six settings whose description says mail, and Mail rules under them): how well a hit's
+// own name answers the words - 0 is or starts with them, 1 has them all, 2 only its text does. The groups stand in that order, then in GROUPS'. A
+// mail's subject is not its name: starting with the word lifts it no higher than having it
+const NAMELESS = new Set(["email", "chat", "pr", "issue", "advisor", "ticket", "note", "item"]);
+export function nameRank(h, words) {
+  if (!words?.length) return 0;
+  const t = low(h.title), all = words.every((w) => new RegExp(`(?<![\\p{L}\\p{N}])${esc(low(w))}`, "u").test(t));
+  return !all ? 2 : t.startsWith(low(words.join(" "))) && !NAMELESS.has(h.type) ? 0 : 1;
+}
+export function arrange(hits, few = 0, words = [], here = []) {
+  const by = {}, rank = (h) => nameRank(h, words);
   for (const h of hits || []) (by[kindOf(h).group] ||= []).push(h);
-  const groups = GROUPS.filter((g) => by[g]?.length && (!only || only === g)).map((g) => ({ group: g, hits: by[g] }));
+  // inside a group too, but for tasks and mail, whose own order says more: what is open first, the newest first
+  for (const g of Object.keys(by)) if (!by[g].some((h) => h.mid || h.type === "task")) by[g].sort((a, b) => rank(a) - rank(b));
+  const groups = [...new Set([...here, ...GROUPS])].filter((group) => by[group]?.length).map((group) => ({
+    group,
+    hits: few ? by[group].slice(0, here.includes(group) ? few : FEW[group] || few) : by[group],
+  }));
+  // A result below the display limit cannot promote its group.
+  const best = ({ hits }) => Math.min(...hits.map(rank));
+  groups.sort((a, b) => best(a) - best(b));
   return { groups, flat: groups.flatMap((g) => g.hits) };
 }
 
@@ -46,19 +77,10 @@ export function totalOf(res, group = "") {
   const t = res?.totals || {}, hits = res?.hits || [];
   const types = new Set([...Object.keys(t), ...hits.map((h) => h.type)].filter((k) => !group || kindOf({ type: k }).group === group));
   const n = [...types].reduce((a, k) => a + Math.max(t[k] || 0, hits.filter((h) => h.type === k).length), 0);
-  const mail = [...types].some((k) => !["task", "person", "source", "setting", "connector"].includes(k));
+  const mail = [...types].some((k) => !["task", "person", "source", "setting", "connector", "skill", "hub", "page"].includes(k));
   return { n, more: !!res?.capped && mail };
 }
 export const countWords = ({ n, more }) => `${n}${more ? "+" : ""}`;
-
-// the filter strip: "All" and each kind that has something, with its count - the whole count, past the cap (totalOf)
-export function filters(hits, res = null) {
-  const n = {};
-  for (const h of hits || []) { const g = kindOf(h).group; n[g] = (n[g] || 0) + 1; }
-  const all = res ? countWords(totalOf(res)) : (hits || []).length;
-  return [{ key: "", label: "All", n: all },
-    ...GROUPS.filter((g) => n[g]).map((g) => ({ key: g, label: FILTER_LABEL[g] || g, n: res ? countWords(totalOf(res, g)) : n[g] }))];
-}
 
 // A PERSON OPENED WITH NOTHING ON RECORD (the 2026-10-28 flow walk): Enter on a person puts their address in the box, and for someone who
 // never wrote in the list came back as that one person - Enter on them again did the same, a press that led nowhere. Their name, so the
@@ -83,19 +105,17 @@ export const messageLink = ({ channel, to, name }) => `#new-task&${new URLSearch
 export const nothingYet = (name) => `Nothing from or about ${name} yet - what they send, and the tasks they are on, come up here.`;
 
 // ONE WAY TO SAY NOTHING WAS FOUND, on every page with a box (the 2026-10-19 UI walk: each said it its own way, and none said where
-// else to look). A page's own box says what it searched, and that the box at the top searches everything
+// else to look). A page names what it searched, and offers the same words to the search for everything (CanvasBrowse)
 export const nothingMatches = (q, where = "") =>
-  `Nothing matches “${String(q || "").trim()}”${where ? ` in ${where}. The search at the top looks through everything` : ""}.`;
+  `Nothing matches “${String(q || "").trim()}”${where ? ` in ${where}` : ""}.`;
 
 // The words typed, as the server reads them, for marking matches. A word is matched as a prefix of a word in the line,
 // the way the index matched it - "digic" marks the start of "DigiCert", not every "ic".
-// ...without `status:open`, which asks for a task's status by name and is no word of any line (search.py)
-const STATUS = /^status:\S/i;
-export const terms = (q) => (String(q || "").split(/\s+/).filter((t) => !/^status:/i.test(t)).join(" ").match(/[\w@.\-]+/g) || [])
-  .filter((w) => w.length > 1 || /\d/.test(w));
-// is there anything to ask the server for: a word, or a status
-export const asks = (q) => terms(q).length > 0 || String(q || "").split(/\s+/).some((t) => STATUS.test(t));
-const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+// ...without the filters among them - `is:open`, `from:erin` - which are no word of any line (searchWords.js; search.read)
+const FILTER = /(?<!\S)(?:is|in|from|when|status|done):(?:"[^"]*"?|\S*)/gi;
+export const terms = (q) => (String(q || "").replace(FILTER, " ").match(/[\w@.\-]+/g) || []).filter((w) => w.length > 1 || /\d/.test(w));
+// is there anything to ask the server for: a word, or a filter with something after it
+export const asks = (q) => terms(q).length > 0 || (String(q || "").match(FILTER) || []).some((f) => /:"?[^"\s]/.test(f));
 export function marks(text, words) {
   const s = String(text || "");
   if (!s || !words?.length) return [{ t: s, hit: false }];
@@ -119,10 +139,11 @@ export function meta(h) {
   // a WhatsApp source is titled by its name or number; its JID is the small line (search.py `sub`)
   if (h.type === "source") return [h.channel, h.sub].filter(Boolean);
   if (h.type === "person") return [h.to, h.company].filter(Boolean);
-  if (h.href) return [h.where, h.sub].filter(Boolean);
+  // ...the page it is on stands over its group already: "Settings · Agents" is "Agents"
+  if (h.href) return [String(h.where || "").replace(/^(Settings|Connections)( · |$)/, ""), h.sub].filter(Boolean);
   return [h.who, h.where && h.where !== h.who ? h.where : ""].filter(Boolean);
 }
 // ...and its age is the rail's: when it arrived, in the gutter's own short form (timeWords.band) - any other hit, when it was sent or closed
-export const hitAge = (h, now) => (h?.row ? band(h.row.arrived_at, now) : h?.when ? ago(h.when, now) : "");
+export const hitAge = (h, now) => (h?.row ? band(h.row.arrived_at, now) : h?.when ? age(h.when, now) : "");
 // the chat line a hit was found in (GeneralWorkspace data-tq-chat-line): the task opens scrolled to it - "" for any other hit
 export const lineOf = (h) => (/^comment-\d+$/.test(String(h?.line || "")) ? `[data-tq-chat-line="${h.line}"]` : "");

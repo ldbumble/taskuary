@@ -22,7 +22,11 @@ import PlayArrowIcon from "@mui/icons-material/PlayArrow";
 import DeleteOutlineIcon from "@mui/icons-material/DeleteOutline";
 import AutoAwesomeIcon from "@mui/icons-material/AutoAwesome";
 import api from "./api";
-import { nothingMatches } from "./searchHits.js";
+import { nameRank, nothingMatches, terms } from "./searchHits.js";
+import { BrowseSearch } from "./BrowseSearch.jsx";
+import { reportWords } from "./pageWords.js";
+import { passes, readWords } from "./searchWords.js";
+import { matches } from "./settingsSearch.js";
 import { NL, SOURCE_KEYS, WORKFLOW_TYPES, addField, firstConnected, isWorkflowConfig, showValue, toShape, toSources } from "./sourceShape.js";
 import { ASSISTANT, GRADIENT, PANEL2, BORDER, DIM, FAINT, INK, ACCENT2, card, label, mono, PILL_COLORS, ALERT, ALERT_INK } from "./theme.jsx";
 import { recipientLabel, recipientOptions } from "./recipientOptions.js";
@@ -525,7 +529,7 @@ export default function ReportsView({ onOpenTask = null, browse = null, browseSt
         const sched = c.on_startup || c.cron || c.every_minutes || c.daily_at ? s.ScheduleWords || "" : "";   // in the server's words
         // NO CLOCK IS A REPORT THAT STOPPED (D2, the owner 2026-09-28): it said "daily" and ran only by hand, so
         // it wears a red border and says so - a workflow is started by hand on purpose and is left alone
-        const unscheduled = !sched && !workflowOverview;
+        const unscheduled = !sched && !isWorkflowConfig(c);
         // ...and every row takes that frame's inset, so Run now, Edit and the switch stand in one column down the list
         // ...ON A PHONE the name takes the first line and the buttons the next (the phone audit, 2026-11-13): in one line at 390px the
         // name's box got 0px and "Advisor - its notes for you" stood one word to a line, a column of mono down the left edge
@@ -618,13 +622,23 @@ export default function ReportsView({ onOpenTask = null, browse = null, browseSt
     const back = () => { setDraft(null); load(); pbs.load(); onBrowseState?.({ ...browseState, section, open: null }); };
     const pbSlug = pbOpen(browseState.open), pbBook = pbs.books.find((b) => b.slug === pbSlug);
     const sectionRows = section === "workflows" ? workflowSources : section === "reports" ? reportSources : section === "dashboards" ? dashboardSources : [];
+    // THE PAGE'S BOX (the owner, 2026-12-25: "there's no search on skills ... reports do not have a search"): all four shelves, narrowed where they stand
+    const kindOf = (x) => (isWorkflowSource(x) ? "routine" : isDashboardSource(x) ? "dashboard" : "report");
+    const all = [...[...reportSources, ...dashboardSources, ...workflowSources].map((x) => ({ kind: kindOf(x), title: titleOf(x), text: x.ScheduleWords || "", on: !!x.Active, failed: !!lastRuns[x.SourceId]?.failed, x })),
+      ...pbs.books.map((b) => ({ kind: "skill", title: b.title, text: `${b.slug} ${b.description || ""} ${(b.uses || []).join(" ")}`, on: b.enabled !== false, failed: false, b }))];
+    const pageWords = reportWords(all), said = readWords(q, pageWords), asking = !!said.plain || said.on.length > 0, here = { workflows: "routine", dashboards: "dashboard", skills: "skill" }[section] || "report";
+    const found = asking ? all.filter((i) => passes(said.on, i) && (!said.plain || matches(said.plain, i.title, i.kind, i.text)))
+      .sort((a, b) => nameRank(a, terms(said.plain)) - nameRank(b, terms(said.plain)) || (b.kind === here) - (a.kind === here)) : [];
+    const skillRow = (b) => ({ key: `pb-${b.slug}`, node: <SkillRow b={b}
+      onOpen={() => { setQ(""); onBrowseState?.({ section: "skills", open: `${PB_OPEN}${b.slug}` }); }} onToggle={(on) => pbs.setOn(b.slug, on)} reload={pbs.load} /> });
     // what Remove kept for this shelf: Restore puts it back for 30 days (recentlydeleted.py)
     const binKinds = section === "workflows" ? ["workflow"] : section === "reports" ? ["report"] : section === "dashboards" ? ["dashboard"] : null;
     // a link to a report that has since been removed: the list, and why - never an empty editor saving to a missing id
     const missing = typeof browseState.open === "number" && !sources.some((x) => x.SourceId === browseState.open);
     return browse({
       title: "Reports", wide: true,
-      summary: `${plural(reportSources.length, "report")} · ${plural(dashboardSources.length, "dashboard")} · ${plural(workflowSources.length, "routine")} · ${plural(pbs.books.length, "skill")} · reports read and summarise, dashboards show the numbers, routines act, skills say how a kind of job is done`,
+      // ...in one short line, as every page: how many there are is on the chips under it, and a longer one pushed the box down a line
+      summary: "what runs for you, and your skills",
       // DASHBOARDS BESIDE REPORTS (the owner, 2026-10-23): Reports, Dashboards, Workflows, Skills - and the + New chips in that order
       sections: [{ key: "reports", label: "Reports", n: reportSources.length },
         { key: "dashboards", label: placeName("dashboards").split(" → ").pop(), n: dashboardSources.length },
@@ -635,8 +649,11 @@ export default function ReportsView({ onOpenTask = null, browse = null, browseSt
         // ...and the third (the owner, 2026-10-22: "no new skill ui either??"): New skill's own dialog, opened on its shelf
         { key: "new-report", label: "+ New report" }, { key: "new-dashboard", label: DASH.new }, { key: "new-agent", label: "+ New routine" },
         { key: NEW_PB, label: "+ New skill" }],
-      section,
+      section: asking ? "" : section,
+      search: <BrowseSearch name={section === "skills" ? "Search skills" : "Search reports"} value={q} onChange={setQ} words={pageWords} />,
+      query: asking ? q : "", plain: said.plain,
       onSection: (key) => {
+        setQ("");
         setDraft(null); setDashDraft(null);
         if (key === NEW_PB) takeSkillAsk();      // a blank one: words New handed and never landed are not this press's
         onBrowseState?.(key === "new-report" ? { section: "reports", open: "new-report" }
@@ -669,8 +686,7 @@ export default function ReportsView({ onOpenTask = null, browse = null, browseSt
           {note && <Typography variant="body2" sx={{ fontWeight: 600, color: note.ok ? "var(--tq-success, #47654a)" : "var(--tq-danger, #6b2733)" }}>{note.ok ? "✓" : "✗"} {note.detail}</Typography>}
         </Box>
       ) : null,
-      cards: section === "skills" ? [...pbs.books.map((b) => ({ key: `pb-${b.slug}`, node: <SkillRow b={b}
-          onOpen={() => onBrowseState?.({ section: "skills", open: `${PB_OPEN}${b.slug}` })} onToggle={(on) => pbs.setOn(b.slug, on)} reload={pbs.load} /> })),
+      cards: asking ? found.map((i) => (i.b ? skillRow(i.b) : { key: String(i.x.SourceId), node: row(i.x) })) : section === "skills" ? [...pbs.books.map(skillRow),
           // ...and under them, Recently deleted - with nothing on the shelf the shelf's own empty line still leads
           ...(pbs.deleted.length ? [
             ...(pbs.books.length ? [] : [{ key: "pb-none", node: <Typography sx={{ fontSize: 12.5, color: FAINT, p: 1 }}>{pbs.err || PB_EMPTY}</Typography> }]),

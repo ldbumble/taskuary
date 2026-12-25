@@ -55,6 +55,65 @@
     "Display",
     "Other"
   ],
+  "_glance": "What a section's card on the Settings page says it is SET to, in the order it says it - never how many settings it holds. `label` is the knob's name in a card's width and `words` its values in the owner's words; `say` puts a number in words ({n}, and `one` for 1), `blank` and `zero` stand for an empty and a 0, `unset` for a value nobody chose. A `slot` is a job of Which AI does what, answered by the server's own reading of what runs. A knob whose value is the owner's own text says only that it is there (`set`), and no key or password is a knob at all.",
+  "glance": {
+    "Which AI does what": [
+      {"slot": "triage_ai", "label": "New mail"},
+      {"slot": "concierge_ai", "label": "Taskuary"},
+      {"slot": "assistant_ai", "label": "Task agents"}
+    ],
+    "Replies": [
+      {"knob": "reply_channels", "label": "Drafts replies on", "all": "every channel", "none": "nowhere", "some": "{n} of {of} channels"},
+      {"knob": "email_signature", "label": "Email signature", "set": "saved", "blank": "not saved"},
+      {"knob": "calendar_enabled", "label": "Checks your calendar"}
+    ],
+    "Sharing": [
+      {"knob": "share_links_lan", "label": "Shared links"},
+      {"knob": "share_port", "label": "Share port"}
+    ],
+    "Assistant": [
+      {"knob": "fyi_batch", "label": "FYIs read together", "unset": "as many as fit", "say": "{n} at a time"},
+      {"knob": "kb_semantic", "label": "Semantic search"},
+      {"knob": "chat_keep_days", "label": "Keeps past chats", "say": "{n} days", "one": "1 day"}
+    ],
+    "Advisor": [
+      {"knob": "assistant_followup_hours", "label": "Follows up after", "say": "{n} hours", "one": "1 hour"},
+      {"knob": "assistant_cold_days", "label": "Gone quiet after", "say": "{n} days", "one": "1 day"},
+      {"knob": "assistant_producers", "label": "Looks for", "all": "everything", "none": "nothing", "some": "{n} of {of} things"}
+    ],
+    "Agents": [
+      {"knob": "auto_sessions", "label": "Agents at once"},
+      {"knob": "general_auto_enabled", "label": "Start by themselves"},
+      {"knob": "playbooks_enabled", "label": "Use skills"}
+    ],
+    "Coding agent": [
+      {"knob": "coding_auto_enabled", "label": "Starts by itself"},
+      {"knob": "git_flow", "label": "Finished work", "words": {"pr": "draft pull request", "direct": "straight to main"}},
+      {"knob": "ci_watch", "label": "Watches CI", "words": {"feedback": "on, and fixes it", "watch": "on"}}
+    ],
+    "Agent permissions": [
+      {"knob": "general_agent_hands", "label": "Agents can", "words": {"cli": "do what your CLI can", "look": "only look things up"}},
+      {"knob": "agents_spend_limit", "label": "Asks before spending", "say": "over ${n} a task", "zero": "always", "blank": "never"},
+      {"knob": "developer_mode", "label": "Developer mode"}
+    ],
+    "Notifications": [
+      {"knob": "hand_sound", "label": "Sound"},
+      {"knob": "hand_desktop", "label": "On the desktop"}
+    ],
+    "Attachments & images": [
+      {"knob": "vision_enabled", "label": "AI reads images"},
+      {"knob": "report_images_enabled", "label": "Charts on reports"}
+    ],
+    "Sync & startup": [
+      {"knob": "poll_minutes", "label": "Checks for new mail", "say": "every {n} min", "one": "every minute", "zero": "off"},
+      {"knob": "startup_sync_days", "label": "Catches up", "say": "{n} days back", "one": "1 day back"},
+      {"knob": "disk_cap_gb", "label": "Disk cap", "say": "{n} GB", "zero": "no cap"}
+    ],
+    "Display": [
+      {"knob": "timezone", "label": "Timezone", "blank": "this computer's"},
+      {"knob": "feed_days", "label": "Work rail", "say": "{n} days back", "one": "1 day back"}
+    ]
+  },
   "knobs": {
     "suggest_by": {"group": "Which AI does what", "label": "Suggestions by", "type": "select", "options": ["off"], "optionLabels": {"off": "Off"}, "desc": "Choose how Taskuary orders prompt suggestions. Type @ for people or / for actions. Off hides suggestions.", "help": "HIPAA AI can use Gemini Decision 2 scores stored on this device to break ties after an action such as Email. No typing or suggestion data goes to the model. With other engines, optional TypeSafe Jev and SubQ Snap receive your draft, connection and suggestion names, task title, latest subject and sender after secret filtering. HIPAA AI blocks these external rankers."},
     "kb_semantic": {

@@ -52,6 +52,7 @@ import { normalizeBrainOptions } from "./brainOptions.js";
 import { recordRow, workingTable } from "./workingNumbers.js";
 import { mailboxChoices, mailboxValue } from "./ruleMailbox.js";
 import { ABOUT_SECTIONS, AUDIT_SECTIONS, onePage, secId, pageId, scrollToSection, sectionOffset, SCROLL_TOP } from "./settingsMap.js";
+import { glance } from "./settingsGlance.js";
 import MenuBookIcon from "@mui/icons-material/MenuBook";
 import DocsView, { OPERATOR_DOCS } from "./DocsView.jsx";
 import LinesSetting from "./LinesSetting.jsx";
@@ -538,7 +539,7 @@ const PageHead = ({ page, first }) => (
 // ReferenceError waiting for a click. The scope test only tracks set* setters, so eslint's
 // no-undef is what caught it before it shipped.
 // `only` (the assistant canvas): draw ONE page - and on Configuration, one group of it - instead of the whole document
-function SettingsPages({ q, setQ, onNavigate, onJump, onSections, docSel, setDocSel, onCatalog, only = null }) {
+function SettingsPages({ q, setQ, onNavigate, onJump, onSections, docSel, setDocSel, onCatalog, onRows = null, onSlots = null, only = null }) {
   const canCode = useCapabilities().coding;                   // no coding tool connected: coding is not offered (capabilities.js)
   const { devMode, models: agentModels } = useAgents();       // Phone & chats' Agent channels are a developer's; each agent's models, off the page's one read
   const [policies, setPolicies] = useState(null);
@@ -572,12 +573,12 @@ function SettingsPages({ q, setQ, onNavigate, onJump, onSections, docSel, setDoc
   const load = useCallback(async () => {
     try {
       const [p, s] = await Promise.all([api.get("/api/policies"), api.get("/api/settings")]);
-      setPolicies(p.data.data || []); setSettings(s.data.data || []);
+      setPolicies(p.data.data || []); setSettings(s.data.data || []); onRows?.(s.data.data || []);
       api.get("/api/brains").then(({ data }) => setBrains(data.data || [])).catch(() => {});
       api.get("/api/mailboxes").then(({ data }) => setMailboxes(data.data || [])).catch(() => setMailboxes([]));
       api.get("/api/connectors").then(({ data }) => setConnectors(data.data || [])).catch(() => {});
     } catch (e) { setErr(e?.response?.data?.detail || "Failed to load settings"); }
-  }, []);
+  }, [onRows]);
 
   const selectedBrains = useMemo(() => {
     const value = (name) => settings.find((s) => s.Name === name)?.Value || "";
@@ -764,7 +765,7 @@ function SettingsPages({ q, setQ, onNavigate, onJump, onSections, docSel, setDoc
   // (settingsSearch.js) - the id is its anchor and, as a knob, what #settings=config&group=..&key=<id> scrolls to
   const panel = (k, el) => <Box key={k} id={secId("config", k)} data-tq-knob={k} sx={{ scrollMarginTop: `${SCROLL_TOP}px` }}>{el}</Box>;
   const panels = {
-    "Which AI does what": panel("panel:aidefaults", <AiDefaults brains={brainOptions} onGo={goFromPanel} />),
+    "Which AI does what": panel("panel:aidefaults", <AiDefaults brains={brainOptions} onGo={goFromPanel} onSlots={onSlots} />),
     "Agent permissions": panel("panel:agentperms", <AgentPermissions />),
   };
   // ...and what a section lists UNDER its knobs: the share links still open sit below the switch that allows them
@@ -1206,18 +1207,28 @@ export default function SettingsView({ onNavigate, browse = null, browseState = 
     setDocSel({ group: "documents", doc, ...(view ? { view } : {}) });
   }, [linked]);
 
-  // how each knob stands, for the box's `is:` words - read when the box is opened, not with the page
+  // how each knob stands: for the box's `is:` words, read when the box is opened
   const [saved, setSaved] = useState([]);
   const readSaved = useCallback(() => api.get("/api/settings").then(({ data }) => setSaved(data?.data || [])).catch(() => {}), []);
+  // ABOUT YOU is its own page now (the owner, 2026-11-06): You, Docs, Memory - Settings keeps the rest, the Activity
+  // log only in Developer mode
+  const mine = about ? ["you", "docs", "memory"] : ["config", "policies", PHONE_PAGE, ...(devMode ? ["audit"] : []), "updates"];
+  const asked = mine.includes(browseState?.section) ? browseState?.section : null, section = sectionOr(asked, mine);
+  // ...and for what each section's card says is set (settingsGlance.js): read whenever that list is what stands on the page - by the section drawn,
+  // which is Configuration when none was asked for. A change made on a section comes back with its own save (onRows, onSlots), so the card
+  // stands at the new value from the first frame
+  const [slots, setSlots] = useState([]);
+  const listed = !!browse && section === "config" && !GROUPS.includes(browseState.open);
+  useEffect(() => {
+    if (!listed) return;
+    readSaved();
+    api.get("/api/ai/defaults").then(({ data }) => setSlots(data?.slots || [])).catch(() => {});
+  }, [listed, readSaved]);
   const filterWords = useMemo(() => settingsWords(GROUPS.filter((g) => Object.values(schema.knobs || {}).some((k) => k.group === g) && (g !== "Coding agent" || canCode))), [canCode]);
 
   if (browse) {
     // a page or a group this install does not have (an old link) opens the list, and says why - never a crash or a blank card
-    // ABOUT YOU is its own page now (the owner, 2026-11-06): You, Docs, Memory - Settings keeps the rest, the Activity
-    // log only in Developer mode
     const SHELF = { docs: ["g:documents", "g:how"] };
-    const mine = about ? ["you", "docs", "memory"] : ["config", "policies", PHONE_PAGE, ...(devMode ? ["audit"] : []), "updates"];
-    const asked = mine.includes(browseState.section) ? browseState.section : null, section = sectionOr(asked, mine);
     // ...and SAYS WHY (the product audit, 2026-11-08: #settings=audit with Developer mode off drew the list with no pill and no word)
     const hidden = !about && browseState.section === "audit" && !section ? "The Activity log shows only in Developer mode." : "";
     const page = SHELF[section] ? "docs" : section === "you" ? "about" : section;
@@ -1255,7 +1266,7 @@ export default function SettingsView({ onNavigate, browse = null, browseState = 
       : { key: m.group, title: m.label || k, sub: `${m.group} · ${m.desc || ""}`, section: "config", knob: k }))]
         .filter((c, i, cs) => cs.findIndex((x) => x.title === c.title) === i).map((c) => (c.sub === c.title ? { ...c, sub: "" } : c)).sort((a, b) => nameRank(a, terms(needle)) - nameRank(b, terms(needle)))
       // ...a group the schema puts nothing in is not a card: "Other" said "its own panel" over an empty page once strays stopped drawing
-      : section === "config" ? cfgShown.map((g) => ({ key: g, title: g, sub: `${knobsIn(g)} settings` }))
+      : section === "config" ? cfgShown.map((g) => ({ key: g, title: g, facts: glance(g, saved, slots) }))
       : SHELF[section] ? docCards.filter((c) => c.key !== "d:learned")
       : section === "memory" ? [{ key: "memory", node: <MemoryLines /> }]
       : section ? [{ key: section, title: PAGES[page].title, sub: PAGES[page].desc }] : [];
@@ -1285,7 +1296,7 @@ export default function SettingsView({ onNavigate, browse = null, browseState = 
         // the shelf's people pages come from DocsView's own reads - mounted unseen, as the tab's rail had it
         : SHELF[section] && !open ? <Box sx={{ display: "none" }}><DocsView onCatalog={onCatalog} catalogOnly /></Box> : null}</>,
       detail: open && section !== "memory" ? <SettingsPages only={{ page, group: section === "config" ? open : null, knob: browseState.knob || "", at: browseState.at }} q="" setQ={() => {}} onNavigate={onNavigate}
-        onJump={() => {}} onSections={setCfgSecs} docSel={docSel} setDocSel={setDocSel} onCatalog={onCatalog} /> : null,
+        onJump={() => {}} onSections={setCfgSecs} docSel={docSel} setDocSel={setDocSel} onCatalog={onCatalog} onRows={setSaved} onSlots={setSlots} /> : null,
       openLabel: !open ? "" : SHELF[section] ? `the document "${docCards.find((c) => c.key === open)?.title || (open === "d:learned" ? "LEARNED.md" : "Docs")}" (${where} - Docs)`
         : section === "you" ? "who you are - your name, your identity on each channel, what the agents are told (About you)"
         : section === PHONE_PAGE ? `Phone & chats (Settings) - your Taskuary chat on WhatsApp or Telegram${devMode ? ", and the chats bound to coding agents" : ""}`

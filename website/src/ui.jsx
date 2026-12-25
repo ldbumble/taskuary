@@ -1031,7 +1031,7 @@ export const PromptThumbs = ({ imgs, onDrop, h = 40, note = true }) => !imgs.len
           bgcolor: "#6b5f45", color: "#fff", fontSize: 9, lineHeight: "14px", textAlign: "center", cursor: "pointer", border: 0, p: 0 }}>×</Box>
       </Box>
     ))}
-    {note && <Typography variant="caption" sx={{ color: "var(--tq-warning, #6b5f45)", fontSize: 10 }}>
+    {note && <Typography variant="caption" sx={{ color: "var(--tq-secondary, #6b5f45)", fontSize: 10 }}>
       {imgs.length === 1 ? "goes with the prompt, as a file the agent opens" : `${imgs.length} images go with the prompt`}
     </Typography>}
   </Box>
@@ -1104,7 +1104,7 @@ export const TellAgent = ({ taskId, taskRef, compact = false, onQueued }) => {
   const thumbs = <PromptThumbs imgs={imgs} onDrop={dropImg} h={compact ? 28 : 40} />;
   const queueRows = pending.map((w, i) => (
         <Box key={w.WId} sx={{ display: "flex", gap: 0.75, alignItems: "baseline" }}>
-          <Typography variant="caption" sx={{ ...mono, color: "var(--tq-warning, #6b5f45)", fontSize: 9.5, flexShrink: 0 }}>{i + 1}.</Typography>
+          <Typography variant="caption" sx={{ ...mono, color: "var(--tq-secondary, #6b5f45)", fontSize: 9.5, flexShrink: 0 }}>{i + 1}.</Typography>
           {/* the owner's own words, never the Assistant's version kept beside them (waitroom.parts, the owner 2026-11-04) */}
           <Typography variant="body2" noWrap={compact} title={ownWords(w.Note)}
             sx={{ fontSize: compact ? 11 : 11.5, flex: 1, minWidth: 0, whiteSpace: compact ? "nowrap" : "pre-wrap", color: INK }}>{ownWords(w.Note)}</Typography>
@@ -1146,7 +1146,7 @@ export const TellAgent = ({ taskId, taskRef, compact = false, onQueued }) => {
           <Box title={pending.length ? `${plural(pending.length, "prompt")} waiting to go in — click to peek for 3 seconds; open the full task to withdraw them` : stateLine}
             onClick={peekQueue}
             sx={{ position: "relative", display: "flex", alignItems: "center", justifyContent: "center",
-              width: 20, height: 24, color: "var(--tq-warning, #6b5f45)", flexShrink: 0, userSelect: "none",
+              width: 20, height: 24, color: "var(--tq-secondary, #6b5f45)", flexShrink: 0, userSelect: "none",
               cursor: pending.length ? "pointer" : "default" }}>
             <Typography sx={{ ...mono, fontSize: 11, fontWeight: 600, color: "inherit" }}>✎</Typography>
             {pending.length > 0 && (
@@ -1163,12 +1163,12 @@ export const TellAgent = ({ taskId, taskRef, compact = false, onQueued }) => {
             <Tooltip title={`${plural(imgs.length, "image")} attached — click to remove`}>
               <Box component="button" onClick={dropImgs}
                 sx={{ ...mono, height: 24, px: 0.6, borderRadius: 1, border: "1px solid var(--tq-edge-brass, #ddd2b9)",
-                  bgcolor: "var(--tq-panel, #fffdfb)", color: "var(--tq-warning, #6b5f45)", cursor: "pointer", fontSize: 9.5, whiteSpace: "nowrap" }}>
+                  bgcolor: "var(--tq-panel, #fffdfb)", color: "var(--tq-secondary, #6b5f45)", cursor: "pointer", fontSize: 9.5, whiteSpace: "nowrap" }}>
                 ▧ {imgs.length} ×
               </Box>
             </Tooltip>
           )}
-          <MicButton size={15} sx={{ color: "var(--tq-warning, #6b5f45)", p: 0.25 }} onText={(t) => setText((s) => (s.trim() ? `${s.trimEnd()} ${t}` : t))} />
+          <MicButton size={15} sx={{ color: "var(--tq-secondary, #6b5f45)", p: 0.25 }} onText={(t) => setText((s) => (s.trim() ? `${s.trimEnd()} ${t}` : t))} />
           <Button size="small" variant="contained" disableElevation onClick={queue} disabled={!text.trim() && !imgs.length}
             sx={{ color: "#fff", bgcolor: "#8a7a5c", "&:hover": { bgcolor: "#6b5f45" }, minWidth: 0, px: 1, py: 0.2, fontSize: 11, lineHeight: 1.4, whiteSpace: "nowrap" }}>{verb}</Button>
           </Box>
@@ -1179,19 +1179,19 @@ export const TellAgent = ({ taskId, taskRef, compact = false, onQueued }) => {
   return (
     <Box sx={{ bgcolor: "var(--tq-tint-brass, #f1ead9)", border: "1px solid var(--tq-edge-brass, #ddd2b9)", borderRadius: 2, p: 1.25 }}>
       <Box sx={{ display: "flex", alignItems: "center", gap: 0.75, mb: 0.5 }}>
-        <Typography sx={{ ...label, color: "var(--tq-warning, #6b5f45)" }}>
+        <Typography sx={{ ...label, color: "var(--tq-secondary, #6b5f45)" }}>
           ✎ Tell the agent{taskRef ? ` · ${taskRef}` : ""}{pending.length ? ` · ${pending.length} waiting to go in` : ""}
         </Typography>
         <Box sx={{ flex: 1 }} />
-        {stateLine && <Typography variant="caption" sx={{ color: "var(--tq-warning, #6b5f45)", fontSize: 10.5 }}>{stateLine}</Typography>}
+        {stateLine && <Typography variant="caption" sx={{ color: "var(--tq-secondary, #6b5f45)", fontSize: 10.5 }}>{stateLine}</Typography>}
         <Typography variant="caption" onClick={() => setMany((m) => !m)}
-          sx={{ color: "var(--tq-warning, #6b5f45)", fontSize: 10.5, cursor: "pointer", textDecoration: "underline", ml: 1 }}>
+          sx={{ color: "var(--tq-secondary, #6b5f45)", fontSize: 10.5, cursor: "pointer", textDecoration: "underline", ml: 1 }}>
           {many ? "one note" : "paste a list"}
         </Typography>
       </Box>
       <Box sx={{ display: "flex", gap: 1 }}>
         {input}
-        <MicButton sx={{ alignSelf: "flex-end", color: "var(--tq-warning, #6b5f45)" }} onText={(t) => setText((s) => (s.trim() ? `${s.trimEnd()} ${t}` : t))} />
+        <MicButton sx={{ alignSelf: "flex-end", color: "var(--tq-secondary, #6b5f45)" }} onText={(t) => setText((s) => (s.trim() ? `${s.trimEnd()} ${t}` : t))} />
         <Button size="small" variant="contained" disableElevation onClick={queue} disabled={!text.trim() && !imgs.length}
           sx={{ alignSelf: "flex-end", color: "#fff", bgcolor: "#8a7a5c", "&:hover": { bgcolor: "#6b5f45" }, whiteSpace: "nowrap" }}>
           {many ? `Queue ${lines || ""} prompt${lines === 1 ? "" : "s"}` : verb}</Button>

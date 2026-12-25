@@ -2280,18 +2280,18 @@ function LastRun({ r, sid, embedded, flush, onFix, fixing, onChanged }) {
         <Box onClick={(e) => e.stopPropagation()} sx={{ mt: 0.5, p: 1.25, borderRadius: 1.5, border: `1px dashed ${BORDER}`, bgcolor: "var(--tq-panel, #faf8f4)" }}>
           {rv && (
             <Typography variant="caption" sx={{ color: DIM, display: "block", lineHeight: 1.5 }}>
-              <Box component="span" sx={{ fontWeight: 600, color: "var(--tq-warning, #6b5f45)" }}>what it reviewed · </Box>{read.join(" · ")}
+              <Box component="span" sx={{ fontWeight: 600, color: "var(--tq-secondary, #6b5f45)" }}>what it reviewed · </Box>{read.join(" · ")}
               {rv.model === false ? " · no model — the facts in the hub's own words" : ""}
             </Typography>
           )}
           {rv?.notes && (
             <Typography variant="caption" sx={{ color: DIM, display: "block", lineHeight: 1.5, mt: 0.4 }}>
-              <Box component="span" sx={{ fontWeight: 600, color: "var(--tq-warning, #6b5f45)" }}>note to its next check · </Box>{rv.notes}
+              <Box component="span" sx={{ fontWeight: 600, color: "var(--tq-secondary, #6b5f45)" }}>note to its next check · </Box>{rv.notes}
             </Typography>
           )}
           {!!rv?.skipped?.length && (
             <Box sx={{ mt: 0.4 }}>
-              <Typography variant="caption" sx={{ fontWeight: 600, color: "var(--tq-warning, #6b5f45)" }}>looked at and let go · {rv.skipped.length}</Typography>
+              <Typography variant="caption" sx={{ fontWeight: 600, color: "var(--tq-secondary, #6b5f45)" }}>looked at and let go · {rv.skipped.length}</Typography>
               {rv.skipped.map((c) => (
                 <Typography key={c.key} variant="caption" sx={{ display: "block", color: FAINT, pl: 1, borderLeft: `2px solid ${BORDER}`, mt: 0.3, whiteSpace: "pre-wrap" }}>
                   <Box component="span" sx={{ fontWeight: 600 }}>{ideaCounted(c.kind)} · </Box>{c.facts}
@@ -2301,7 +2301,7 @@ function LastRun({ r, sid, embedded, flush, onFix, fixing, onChanged }) {
           )}
           {r.summary && r.type !== "assistant" && (
             <Typography variant="caption" sx={{ color: DIM, display: "block", whiteSpace: "pre-wrap", mt: 0.4, maxHeight: 220, overflowY: "auto" }}>
-              <Box component="span" sx={{ fontWeight: 600, color: "var(--tq-warning, #6b5f45)" }}>what it filed · </Box>{r.summary}
+              <Box component="span" sx={{ fontWeight: 600, color: "var(--tq-secondary, #6b5f45)" }}>what it filed · </Box>{r.summary}
             </Typography>
           )}
           {r.inputs && (

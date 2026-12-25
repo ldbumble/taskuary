@@ -35,7 +35,7 @@ export function OneBox({ root = "form", rootProps = {}, onFiles, accept, attachB
     {/* ...what goes with the words, in one line inside the box, left of them: the item it came from first, then the files (AttachRow) */}
     {chips && <AttachRow className="tq-aui-attachments" sx={INLINE_CHIPS}>{chips}</AttachRow>}
     {input}
-    <MicButton size={18} sx={{ color: "var(--tq-warning, #6b5f45)", p: 0.5 }} onText={onMic} />
+    <MicButton size={18} sx={{ color: "var(--tq-secondary, #6b5f45)", p: 0.5 }} onText={onMic} />
     {extra}
     {send}
   </Root>;

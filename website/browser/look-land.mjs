@@ -2,9 +2,10 @@
 import { mkdir, writeFile, copyFile, rm } from "node:fs/promises"; import path from "node:path";
 const { startHarness } = await import("./harness.mjs"); const { record } = await import("./recorder.mjs");
 const [, , O, NAME, V = "", theme = "light", W = "1000", SC = "short,long,two,waits,up,teams"] = process.argv, OUT = path.resolve(O), sleep = (ms) => new Promise((r) => setTimeout(r, ms)); await mkdir(OUT, { recursive: true });
-const h = await startHarness(), log = [], [secs, from, long] = V.split(":");
+const h = await startHarness({ fresh: true }), log = [], [secs, from, long] = V.split(":");
 const api = (p, body) => fetch(`${h.fixtureApi}${p}`, { method: "POST", headers: { "Content-Type": "application/json", "X-Taskuary-Token": h.token }, body: JSON.stringify(body) }).then((r) => r.json());
 const F = "/api/fixture/proof", put = (taskId, kind, key, body, state) => api(F, { taskId, kind, key, body, state }), say = (taskId, ref, said, state) => api(F, { taskId, ref, said, state }), at = "2026-12-24 09:";
+await api("/api/setup/first-run/ai", { name: "claude" }); await api("/api/setup/dismiss", { dismissed: true });
 const make = async (title, full = true) => { const tid = (await api(F, { make: title })).taskId;
   if (full) { await put(tid, "arrival", "m:1" + tid, { who: "Paula Vance", channel: "email", own: false, at: at + "02:00", files: 0, subject: "February price for the bakery order", words: "Morning both. The February price is ready, and I can hold it until the 20th if you tell me by Friday." });
     await put(tid, "line", "l-a" + tid, { text: "What does Paula's price change for us?", at: at + "03:00" }); await put(tid, "turn", "t:1", { started: 1, ended: 1 }, "done"); await say(tid, "a", "It is 4% under January's, and it saves **$310** on the usual order.\n\nPaula holds it until the 20th, so there is time to ask Gail about fridge space first.", "completed"); }
@@ -12,6 +13,7 @@ const make = async (title, full = true) => { const tid = (await api(F, { make: t
 const page = await h.newPage(); page.on("pageerror", (e) => log.push(`pageerror ${e.message}`));
 await page.setViewport({ width: +W, height: 780, deviceScaleFactor: 1 }); await page.emulateMediaFeatures([{ name: "prefers-color-scheme", value: theme }]);
 await page.goto(h.ui, { waitUntil: "domcontentloaded" }); await sleep(4000);
+await page.evaluate(() => document.head.append(Object.assign(document.createElement('style'), { textContent: '.tq-aui-noai{display:none!important}' })));
 if (V) await page.evaluate((s) => document.head.append(Object.assign(document.createElement("style"), { textContent: s })), `[data-tq-land]{--tq-land-time:${secs}s !important;--tq-land-from:${from} !important}[data-tq-land~="long"]{--tq-land-from:${long} !important}`);
 const open = async (tid, n) => { await page.evaluate((t) => { location.hash = `#task=${t}`; }, tid); await page.waitForFunction((t, n) => document.querySelectorAll(`[data-tq-task-page="${t}"] .tq-aui-viewport [data-tq-item]`).length >= n, { timeout: 25000 }, tid, n); await sleep(1500); };
 const box = (tid) => `[data-tq-task-page="${tid}"] textarea.tq-aui-input`, send = async (tid, words) => { await page.type(box(tid), words, { delay: 12 }); await sleep(350); await page.keyboard.press("Enter"); };

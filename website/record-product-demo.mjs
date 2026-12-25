@@ -106,24 +106,22 @@ try {
     const recorder = dry || reuse ? null : await page.screencast({ path: raw, ffmpegPath: ffmpeg, fps: 25, format: 'webm' });
     activeRecorder = recorder;
     const started = performance.now();
-    // ...by the one search, over Connections, so its cards lead: typed, seen, and the first of them opened
     const searchConnections = async query => {
-      const bar = await frame.waitForSelector('[data-tq-search-open]'); await point(bar); await bar.click();
-      await (await frame.waitForSelector('[data-tq-search-input]')).type(query,{delay:dry?1:75}); await frame.waitForSelector('[data-tq-search-settled="true"] [data-tq-search-hit^="con:"]'); await delay(550);
-      await (await frame.waitForSelector('[data-tq-search-hit^="con:"]')).click(); await delay(400);
+      const search = await frame.waitForSelector('input[placeholder^="Search connectors"]'); await point(search); await search.click({clickCount:3});
+      await page.keyboard.down('Control'); await page.keyboard.press('A'); await page.keyboard.up('Control'); await search.type(query,{delay:dry?1:75}); await delay(550);
     };
     if (i === 0) {
       await delay(dry ? 50 : 200);
       await click('Walk me through my tasks');
       await frame.waitForFunction(()=>document.body.innerText.includes('Open TQ-0018'));
     }
-    if (i === 1) { await nav('Connections'); await searchConnections('Outlook'); }
-    if (i === 2) { await nav('Connections'); await searchConnections('SQL Server'); }
+    if (i === 1) { await nav('Connections'); await searchConnections('Outlook'); await click('Outlook mail','p'); }
+    if (i === 2) { await nav('Connections'); await searchConnections('SQL Server'); await click('Microsoft SQL Server','p'); }
     if (i === 3) {
-      await nav('Connections'); await frame.evaluate(() => { location.hash = 'cli-agents'; });
+      await nav('Connections'); await searchConnections('AI CLI agents'); await click('AI CLI agents','p');
       await frame.waitForSelector('[data-connection="claude"]'); assert.match(await text(), /Codex/);
       await delay(dry?100:4500);
-      await nav('Connections'); await searchConnections('Ollama');
+      await nav('Connections'); await searchConnections('Ollama'); await click('Local models (Ollama)','p');
     }
     if (i === 4) {
       await task('TQ-0018'); await frame.waitForFunction(() => document.body.innerText.includes('latest August vendor spend'));

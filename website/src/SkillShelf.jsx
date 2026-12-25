@@ -55,10 +55,11 @@ export function SkillRow({ b, onOpen, onToggle, reload }) {
   const on = b.enabled !== false, [err, save] = useSave();
   return (
     <Box data-tq-skill={b.slug} onClick={onOpen}
-      sx={{ display: "flex", alignItems: "center", gap: 1.5, py: 1.25, px: 0.5, cursor: "pointer", borderBottom: `1px solid ${BORDER}`,
+      sx={{ display: "flex", flexWrap: { xs: "wrap", sm: "nowrap" }, alignItems: "center", gap: 1.5, py: 1.25, px: 0.5, cursor: "pointer", borderBottom: `1px solid ${BORDER}`,
         opacity: on ? 1 : 0.7, "&:hover": { bgcolor: "var(--tq-panel, #faf8f4)" } }}>
       <MenuBookIcon sx={{ fontSize: 18, color: "var(--tq-link, #55697a)", flexShrink: 0 }} />
-      <Box sx={{ flex: 1, minWidth: 0 }}>
+      {/* on a phone the name takes the first line and the buttons the next, as a report's row does: beside them it was one word to a line */}
+      <Box sx={{ flex: { xs: "1 1 calc(100% - 40px)", sm: 1 }, minWidth: 0 }}>
         <Typography sx={{ color: INK, fontWeight: 600, fontSize: 13.5 }} noWrap>{b.title}
           {b.origin === "imported" && <Box component="span" data-tq-skill-imported="" sx={{ ml: 1, fontWeight: 500, fontSize: 11.5, color: FAINT }}>imported</Box>}
         </Typography>

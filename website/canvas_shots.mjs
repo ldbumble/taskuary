@@ -73,7 +73,7 @@ const SCENES = [
   ["connections-list", async (p) => click(p, '[data-tq-browse-chip="Email"]'), "client"],
   ["connections-one", async (p) => click(p, "[data-tq-browse-card] > div"), "client"],
   ["connections-back", async (p) => click(p, "[data-tq-browse-back]"), "client"],
-  ["connections-search", async (p) => { const ok = await click(p, "[data-tq-search-open]"); if (ok) await p.keyboard.type("sql"); return ok; }, "client"],
+  ["connections-search", async (p) => { const ok = await click(p, "[data-tq-browse-search]"); if (ok) await p.keyboard.type("sql"); return ok; }, "client"],
   ["nav-settings", async (p) => first(() => click(p, '[data-tq-nav="settings"]'), () => tab(p, "Settings"))],
   ["settings-list", async (p) => click(p, '[data-tq-browse-chip="config"]'), "client"],
   ["settings-one", async (p) => click(p, "[data-tq-browse-card]", 1), "client"],

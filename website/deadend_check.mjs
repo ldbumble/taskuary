@@ -991,16 +991,16 @@ async function links() {
     }
     await page.goto(`${srv.base}/#settings=config&group=${g}&key=${k}`, { waitUntil: "load" }); await wait(7000);
     if (!(await knobAt(k))?.inView) note("PLACE", `${page.step} fresh`, `a link to ${k} on a fresh page left it off the screen`);
-    // ...and found by the search, opened over Settings: the hit opens its group AT the setting - on a fresh page, so the group's loads come after
+    // ...and found by Settings' own search: the hit opens its group AT the setting - on a fresh page, so the group's loads come after
     page.step = `links search ${grp}`;
     const label = await page.evaluate((k) => document.querySelector(`[data-tq-knob="${k}"] p`)?.innerText || "", k);
     await page.goto(`${srv.base}/#settings=config`, { waitUntil: "load" }); await wait(5000);
+    const box = await page.$("[data-tq-browse='settings'] [data-tq-browse-search]");
+    if (!box || !label.trim()) { note("PLACE", page.step, `Settings' search was not reached (box: ${!!box}, label of ${k}: "${label}")`); continue; }
     await page.evaluate(() => window.scrollTo(0, 0));
-    await page.keyboard.press("/"); await wait(500);
-    if (!(await page.$("[data-tq-search-input]")) || !label.trim()) { note("PLACE", page.step, `the search did not open over Settings, or ${k} has no label ("${label}")`); continue; }
-    await page.keyboard.type(label.trim()); await wait(1200);
-    const hit = await page.$(`[data-tq-search-hit="set:${k}"]`);
-    if (!hit) note("PLACE", page.step, `searching "${label.trim()}" did not find ${k}`);
+    await box.type(label.trim()); await wait(1200);
+    const hit = await page.$("[data-tq-browse='settings'] [data-tq-browse-card]");
+    if (!hit) note("PLACE", page.step, `searching "${label.trim()}" found nothing`);
     else { await hit.click(); await wait(3500); if (!(await knobAt(k))?.inView) note("PLACE", page.step, `the search hit for "${label.trim()}" opened its group with ${k} off the screen`); }
     walked.push(`links: a ${grp} setting by link, fresh and over Settings, and by search`);
   }
@@ -1309,15 +1309,17 @@ async function searchPass() {
     if (why) note("SEARCH", page.step, `the ${set} hit opened: ${why}`);
     walked.push("search: a setting found and focused");
   }
-  // over a page, that page's things lead (2026-12-25: one search, and no page keeps a box of its own)
-  page.step = "search over settings";
+  // a page's own box, nothing found: the one line the search says, naming the page (verify, 2026-10-20: Settings said "Nothing here.")
+  page.step = "search empty settings";
   await page.evaluate(() => { window.location.hash = "settings"; }); await wait(2500);
-  if (await page.$("[data-tq-browse='settings'] input[type=text]")) note("SEARCH", page.step, "Settings draws a box of its own again");
-  await box(); await page.type("[data-tq-search-input]", "mail"); await settledOn();
-  const lead = await page.$eval("[data-tq-search-hit]", (e) => e.getAttribute("data-tq-search-hit")).catch(() => "");
-  if (!/^(set|page):/.test(lead)) note("SEARCH", page.step, `"mail" over Settings led with ${lead || "nothing"}`);
-  await page.keyboard.press("Escape"); await wait(400);
-  walked.push("search: the page under it leads");
+  const sb = (await page.$$("[data-tq-browse-search][aria-label='Search settings']")).pop();
+  if (!sb) note("SEARCH", page.step, "#settings drew no Settings box");
+  else {
+    await sb.type("zzqxv"); await wait(800);
+    const line = await page.$$eval("[data-tq-browse-empty]", (es) => es.map((e) => e.innerText).pop() || "");
+    if (!line.startsWith("Nothing matches “zzqxv” in Settings")) note("SEARCH", page.step, `the Settings box found nothing and said "${line}"`);
+    walked.push("search: a page's box says nothing matched the one way");
+  }
   // a phone: the box is there, as its icon, and opens
   page.step = "search phone";
   await page.setViewport({ width: 390, height: 844 }); await wait(1500);

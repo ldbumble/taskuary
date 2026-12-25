@@ -12,9 +12,11 @@ import BarChartIcon from "@mui/icons-material/BarChart";
 import PowerOutlinedIcon from "@mui/icons-material/PowerOutlined";
 import TravelExploreIcon from "@mui/icons-material/TravelExplore";
 import TuneIcon from "@mui/icons-material/Tune";
+import { openAppLink } from "./appLinks.js";
 import { SIDE_NAV } from "./sideNav.js";
 import { Box, CircularProgress, Typography, Tabs, Tab, IconButton } from "@mui/material";
 import { BORDER, DIM, FAINT, INK, PANEL, ROLES } from "./theme.jsx";
+import { nothingMatches } from "./searchHits.js";
 import { lazyView } from "./lazyView.jsx";
 // each area is its own chunk, all asked for as soon as this one runs (lazyView): a deep link lands without a second wait
 const ConnectorsView = lazyView(() => import("./ConnectorsView.jsx"));
@@ -31,8 +33,11 @@ const chipSx = (on) => ({ height: 30, px: 1.6, borderRadius: 99, border: `1px so
 // detail: the view's own element for the one open card, or null. `openLabel` names the open card for the assistant. `lands`: the detail brings
 // a place inside it into view itself (a search hit's setting, appLinks.focusPlace) - the frame moves nothing, so the press is one move
 export function BrowseFrame({ title, area = "", summary, sections = [], section, onSection, note, cards = [], detail = null,
-  openLabel = "", openKey = null, tools = null, onOpenCard, live = true, empty = null, onReopen = null, wide = false,
+  openLabel = "", openKey = null, search = null, tools = null, onOpenCard, live = true, empty = null, query = "", plain = "", searched = "", onReopen = null, wide = false, noneAction = null,
   onePage = false, lands = false }) {
+  // ONE WAY TO SAY A PAGE'S BOX FOUND NOTHING (verify, 2026-10-20): a page that forgot to pass its own line said "Nothing here." under
+  // the words typed - Settings did. `query` is the box's words; while there are any, the frame says it, the way the search does
+  const none = String(query || "").trim() ? nothingMatches(query, searched || title) : empty || "Nothing here.";
   // ...and a page with nothing opened on it still says WHERE the owner is: a question typed over the Connections wall went to the
   // assistant with no context at all, and "which AI agent tool do I need for this thing to work" was answered about the app in
   // general (the owner, 2026-10-01: "the open field should be the top of query ... that is current context")
@@ -60,6 +65,7 @@ export function BrowseFrame({ title, area = "", summary, sections = [], section,
         </Box>
         {/* ...A CARD OPEN COLLAPSES THE PICKER (the design walk, 2026-11-20: an open connection card sat under all 21 chips): the box, the page's
             own tools and the other sections step aside, and the lit chip alone stays - pressed, it is the list again */}
+        {!folded && search}
         {/* what the tab offered beside its list - Run due now, Write one, the filters: the tab is gone, so it is here */}
         {!folded && tools}
         {/* a note with no list under it yet (a link to something that is gone) is said here, where it is seen */}
@@ -112,7 +118,12 @@ export function BrowseFrame({ title, area = "", summary, sections = [], section,
                 {!!c.badge && <Box component="span" sx={{ flexShrink: 0, fontSize: 10.5, fontWeight: 600, color: c.badgeInk || FAINT }}>{c.badge}</Box>}
               </Box>
             ))}
-            {!cards.length && <Typography data-tq-browse-empty="" sx={{ fontSize: 12.5, color: FAINT, p: 1, gridColumn: "1 / -1" }}>{empty || "Nothing here."}</Typography>}
+            {!cards.length && <Typography data-tq-browse-empty="" sx={{ fontSize: 12.5, color: FAINT, p: 1, gridColumn: "1 / -1" }}>{none}</Typography>}
+            {/* ...and what the page offers when the words typed found nothing (Connections: Request <name>) */}
+            {!cards.length && String(query || "").trim() && noneAction && <Box sx={{ px: 1, pb: 1, gridColumn: "1 / -1" }}>{noneAction}</Box>}
+            {/* ...and the way on from a page that has nothing: the same words, asked of the whole app */}
+            {!cards.length && !!plain && <Box component="button" type="button" data-tq-search-on="" onClick={() => openAppLink(`#search=${encodeURIComponent(plain)}`)}
+              sx={{ gridColumn: "1 / -1", justifySelf: "start", mx: 1, p: 0, border: 0, bgcolor: "transparent", font: "inherit", fontSize: 12.5, color: "var(--tq-link, #55697a)", cursor: "pointer", "&:hover": { textDecoration: "underline" } }}>Search everything for “{plain}”</Box>}
           </Box>
         </>
       )}

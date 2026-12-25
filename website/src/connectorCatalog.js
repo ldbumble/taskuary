@@ -35,7 +35,8 @@ export const connectorNamed = (text, cards = CATALOGUE) => {
 export const matchCards = (groups, q) => {
   const terms = String(q || "").split(",").map((x) => x.trim().toLowerCase()).filter(Boolean);
   if (!terms.length) return [];
-  const rank = (c) => terms.some((x) => String(c.title || "").toLowerCase().includes(x)) ? 0
+  // ...a card whose name starts with it ahead of one that has it inside
+  const name = (c) => String(c.title || "").toLowerCase(), rank = (c) => terms.some((x) => name(c).startsWith(x)) ? 0 : terms.some((x) => name(c).includes(x)) ? 0.5
     : terms.some((x) => String(c.channel || "").replace(/_/g, " ").includes(x)) ? 1 : 2;
   const hits = groups.flatMap((g) => g.cards.map((c) => ({ ...c, crumb: g.title })).filter((c) => rank(c) < 2
     || terms.some((x) => String(c.haystack || "").toLowerCase().includes(x))));

@@ -624,12 +624,12 @@ CASES += AREA_RAIL
 # THE CONNECTIONS PAGE, asked about while it is up (the audit, 2026-11-02): the catalogue's grid, a card being set up, a card connected -
 # its boxes filled and its Test pressed on the page, a key never typed by the Assistant, a system with no card a request for one, a data
 # card a report's (never the rail's), the AI and voice cards brought up, and the work that needs this computer an agent's
-CONNGRID = {'area': 'connections', 'title': 'Connections', 'fields': [],
+CONNGRID = {'area': 'connections', 'title': 'Connections', 'fields': [{'key': 'search_connectors', 'label': 'Search connectors', 'value': ''}],
             'buttons': [{'id': 'email', 'label': 'Email'}, {'id': 'messaging', 'label': 'Messaging'}, {'id': 'ai_agents_models', 'label': 'AI · agents & models'},
                         {'id': 'ai_voice', 'label': 'AI · voice'}, {'id': 'corporate_systems', 'label': 'Corporate systems'}, {'id': 'sync_now', 'label': 'Sync now'},
                         {'id': 'slack', 'label': 'Slack - channels and DMs through triage'}, {'id': 'gmail', 'label': 'Gmail - your Google mailbox'}]}
-NOHIT = {'area': 'search', 'title': 'Search everything, for “Quuxzig”', 'fields': [{'key': 'search_everything', 'label': 'Search everything', 'value': 'Quuxzig'}],
-         'buttons': [{'id': 'add_a_sign_in', 'label': 'Add a sign-in'}, {'id': 'request_quuxzig', 'label': 'Request Quuxzig'}], 'text': 'There is no card for Quuxzig yet.'}
+NOHIT = {**CONNGRID, 'fields': [{'key': 'search_connectors', 'label': 'Search connectors', 'value': 'Quuxzig'}],
+         'buttons': CONNGRID['buttons'][:6] + [{'id': 'request_quuxzig', 'label': 'Request Quuxzig'}], 'text': 'Nothing matches Quuxzig in Connections.'}
 SLACKCARD = {'area': 'connections', 'title': 'the Slack card (Connections)', 'item': {'kind': 'connector', 'id': 'slack', 'title': 'Slack'},
              'fields': [{'key': 'name', 'label': 'Name', 'value': 'Slack'}, {'key': 'Secret', 'label': 'Bot token (xoxb-…)', 'value': '', 'secret': True, 'state': 'empty'}],
              'buttons': [{'id': 'messaging', 'label': 'Messaging'}, {'id': 'save', 'label': 'Save'}, {'id': 'test', 'label': 'Test'}]}
@@ -645,7 +645,7 @@ AREA_CONNECTIONS = [
     Q('connections', 'what can I connect here?', None, ['Mail, chat, trackers, data for reports, and the AI and voice cards - pick a section above.'],
       'words', tools=('words',), view=CONNGRID, freq=3),
     Q('connections', 'which of these are connected?', None, [c('connections.list'), 'Work mail (Outlook) is on.'], 'read:connections.list', view=CONNGRID, freq=4),
-    Q('connections', 'find zoho', None, [v(op='open', area='search', query='zoho')], 'view:open:search', tools=('words',), view=CONNGRID, freq=3),
+    Q('connections', 'find zoho', None, [v(op='point', target='search_connectors')], 'view:point:search_connectors', tools=('words',), view=CONNGRID, freq=3),
     Q('connections', 'show me just the AI ones', None, [v(op='point', target='AI · agents & models')], 'view:point:ai_agents_models', tools=('words',),
       view=CONNGRID, freq=2),
     Q('connections', 'open the slack card', None, c('connection.create', type='slack'), 'open:#connector=slack&step=1', view=CONNGRID, freq=4),
@@ -688,7 +688,7 @@ AREA_CONNECTIONS = [
       c('issue.draft', kind='feature', trying='connect Quuxzig', happened='a card under Connections for Quuxzig'), 'There is no Quuxzig card - a request for one is drafted below for your Submit.'],
       'read:issue.draft', freq=2, note='the miss says a card the catalogue lacks is a feature request (concierge.call_turn, 2026-11-02)'),
     Q('connections', 'nothing for quuxzig - can you ask for it?', None, [v(op='point', target='Request Quuxzig')], 'view:point:request_quuxzig',
-      tools=('words',), view=NOHIT, freq=2, note="the search's own Request button, pressed: it opens the drafted request, nothing is filed"),
+      tools=('words',), view=NOHIT, freq=2, note="the grid's own Request button, pressed: it opens the drafted request, nothing is filed"),
     # ── data cards feed reports, never the rail ──
     Q('connections', 'will quickbooks put bills on my task list?', None, [c('docs.search', section='help/connections > Data and report sources'),
       'No - a data card feeds reports, dashboards and agent look-ups; it never puts work on your list.'], 'read:docs.search', freq=2),
@@ -993,7 +993,8 @@ CASES += AREA_NEW
 # are their titles), and the tools that reach them from anywhere. The demo world's Hub: #1 the dry-run idea, #2 retries by elapsed time,
 # #3 the pyodbc gotcha, #4 the bank feed, #5 the census VPN, #6 finance closes on the first Wednesday
 HUB = {'area': 'hub', 'title': 'Hub',
-       'fields': [{'key': 'order', 'label': 'Order', 'kind': 'choice', 'value': 'top'}, {'key': 'tag', 'label': 'Tag', 'kind': 'choice', 'value': ''}],
+       'fields': [{'key': 'search_hub', 'label': 'Search Hub', 'value': ''},
+                  {'key': 'order', 'label': 'Order', 'kind': 'choice', 'value': 'top'}, {'key': 'tag', 'label': 'Tag', 'kind': 'choice', 'value': ''}],
        'buttons': [{'id': 'everything_6', 'label': 'everything · 6'}, {'id': 'importers_2', 'label': 'importers · 2'},
                    {'id': 'payroll_1', 'label': 'payroll · 1'}, {'id': 'removed', 'label': 'removed'}, {'id': 'write_one', 'label': 'Write one'}]}
 # ...each post's buttons named by the post (HubView.jsx `named`, 2026-11-02): ten "remove"s on the list were one name to the Assistant
@@ -1001,7 +1002,8 @@ def _named(t): return f"“{t[:48]}{'…' if len(t) > 48 else ''}”"
 def _btn(label): return {'id': _slug(label)[:60], 'label': label}
 PYODBC = _named('The AP importer needs pyodbc on the box before its tests mean anything')
 HUBPOST = {'area': 'hub', 'title': 'the Hub post "The AP importer needs pyodbc on the box before its tests mean anything" (importers)',
-           'fields': [{'key': 'correct_it_add_to_it_or_say_where_it_bit_you', 'label': 'correct it, add to it, or say where it bit you', 'value': ''}],
+           'fields': [{'key': 'search_hub', 'label': 'Search Hub', 'value': ''},
+                      {'key': 'correct_it_add_to_it_or_say_where_it_bit_you', 'label': 'correct it, add to it, or say where it bit you', 'value': ''}],
            'buttons': [{'id': 'importers', 'label': 'importers'}, _btn(f'Vote up {PYODBC}'), _btn(f'Vote down {PYODBC}'), _btn(f'1 comment on {PYODBC}'),
                        _btn(f'Remove {PYODBC}'), {'id': 'post', 'label': 'Post', 'enabled': False}]}
 # THE DIALOGS OVER A PAGE (the owner, 2026-11-02): each is the page while it is open (pageView.currentRoot) - the Hub's Write one, Search
@@ -1034,10 +1036,10 @@ BOARD = {'area': 'board', 'title': 'Agent board', 'fields': [],
          'buttons': [{'id': 'columns', 'label': 'Columns'}, {'id': 'wall', 'label': 'Wall'}, {'id': 'live_handoffs', 'label': 'Live handoffs'},
                      {'id': 'feed_the_agent', 'label': '✎ Feed the agent'}, {'id': 'new_task', 'label': 'New task'}]}
 AREA_HUB_BOARD_SEARCH = [
-    # ── the Hub, on screen: the one search, its chips, its shelves - pressed as the owner would ──
-    Q('hub-board-search', 'search the hub for retries', None, ['Searched for retries.\n' + v(op='open', area='search', query='retries')],
-      'view:open:search', tools=('words',), view=HUB, freq=4),
-    Q('hub-board-search', 'serch the hub for census', None, [v(op='open', area='search', query='census')], 'view:open:search', tools=('words',), view=HUB,
+    # ── the Hub, on screen: its own box, its chips, its shelves - pressed as the owner would ──
+    Q('hub-board-search', 'search the hub for retries', None, ['Searched the Hub for retries.\n' + v(op='point', target='search_hub')],
+      'view:point:search_hub', tools=('words',), view=HUB, freq=4),
+    Q('hub-board-search', 'serch the hub for census', None, [v(op='point', target='Search Hub')], 'view:point:search_hub', tools=('words',), view=HUB,
       freq=2, note='a misspelling: the model reads it'),
     Q('hub-board-search', 'show me just the importers posts', None, [v(op='point', target='importers')], 'view:point:importers_2', tools=('words',), view=HUB, freq=3),
     Q('hub-board-search', 'sort by newest', None, [v(op='point', target='order')], 'view:point:order', tools=('words',), view=HUB, freq=2,

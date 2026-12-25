@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { aloneAs, arrange, asks, kindsIn, marks, meta, nothingYet, personHits, terms, kindOf, nothingMatches, totalOf } from "../src/searchHits.js";
+import { aloneAs, arrange, asks, kindsIn, marks, meta, nothingYet, personHits, terms, kindOf, nothingMatches, totalOf, nameRank } from "../src/searchHits.js";
 
 const hits = [
   { type: "email", id: "msg:1", title: "Your certificate expires" },
@@ -23,9 +23,18 @@ test("a mixed list shows a few of each kind, and a group knows the kinds that sh
   assert.deepEqual(kindsIn("Code"), ["pr", "issue"]);
 });
 
-test("the page he is on leads the answer, with more of its own; the rest follows in its usual order", () => {
-  const cards = Array.from({ length: 9 }, (_, i) => ({ type: "connector", id: `con:${i}` })), { groups } = arrange([{ type: "email", id: "msg:1" }, { type: "task", id: "task:7" }, ...cards], 6, ["Connections"]);
+test("the page he is on breaks a tie, with more of its own; a better name elsewhere still leads", () => {
+  const cards = Array.from({ length: 9 }, (_, i) => ({ type: "connector", id: `con:${i}` })), { groups } = arrange([{ type: "email", id: "msg:1" }, { type: "task", id: "task:7" }, ...cards], 6, [], ["Connections"]);
   assert.deepEqual(groups.map((g) => [g.group, g.hits.length]), [["Connections", 6], ["Tasks", 1], ["Email", 1]]);
+  assert.deepEqual(arrange([{ type: "connector", id: "a", title: "Reads mail" }, { type: "page", id: "b", title: "Mail rules" }], 6, ["mail"], ["Connections"]).flat.map((h) => h.id), ["b", "a"]);
+});
+
+test("a name beats a mention, across the kinds and inside one; tasks and mail keep the order they came in", () => {
+  const h = (type, title, id = title) => ({ type, title, id: `${type}:${id}`, ...(type === "email" ? { mid: 1 } : {}) });
+  const got = arrange([h("task", "Close the books"), h("email", "Re: the bill"), h("setting", "Use skills"), h("setting", "AI that sorts your mail"), h("connector", "Mail for work")], 6, ["mail"]);
+  assert.deepEqual(got.flat.map((x) => x.title), ["Mail for work", "AI that sorts your mail", "Use skills", "Close the books", "Re: the bill"]);
+  assert.deepEqual([nameRank(h("setting", "Mail rules"), ["mail"]), nameRank(h("setting", "Email signature"), ["mail"]), nameRank(h("setting", "Rules for mail"), ["mail", "rul"]), nameRank(h("email", "Mail rules"), ["mail"])], [0, 2, 1, 1]);
+  assert.deepEqual(arrange([h("task", "b invoice"), h("task", "Invoice a")], 6, ["invoice"]).flat.map((x) => x.title), ["b invoice", "Invoice a"]);
 });
 
 test("a match is marked from the start of a word, as the index matched it", () => {

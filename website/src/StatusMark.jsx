@@ -15,7 +15,7 @@ export function StatusLogo({ status, agent = "", className = "", children }) {
       data-tq-status={st?.key || undefined} role={st ? "img" : undefined} aria-label={st ? statusLabel(st, agent) : undefined}
       title={st ? statusLabel(st, agent) : undefined}>
       {children}
-      {badge && <i className={`badge${st.anim ? ` ${st.anim}` : ""}`} aria-hidden="true"><StateGlyph mark={badge} size={12} edge /></i>}
+      {badge && <i className={`badge${st.anim ? ` ${st.anim}` : ""}`} aria-hidden="true"><StateGlyph mark={badge} size={14} edge /></i>}
     </span>
   );
 }

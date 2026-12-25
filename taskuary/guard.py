@@ -180,6 +180,7 @@ OWNER_ONLY = (
     (r'POST', r'^/api/hub/pack$', "A Hub pack brought in from another Taskuary (hubpack.py) - shown to him, saved by his press, never an agent's"),
     (r'POST', r'^/api/owed/\d+/not-owed$', "Not owed on the opening page (owed.not_owed) - his word that nobody is owed, never an agent's"),
     (r'POST', r'^/api/tasks/\d+/skill-learned/undo$', "Undo on a skill the work taught (skill_learn.undo) - his press, never an agent's"),
+    (r'POST', r'^/api/tasks/\d+/split/undo$', "Undo on a part its agent moved to a task of its own (reshape.undo_split) - his press, never an agent's"),
     (r'POST', r'^/api/tasks/\d+/page/open$', "Open the page on a page step's card - his press brings back the step's run and browser, never an agent's"),
     # the browser view's own bar and a chat link (2026-12-01): his Back/Forward/Reload/tabs, and a link he pressed - the agent drives its tab itself
     (r'POST', r'^/api/terminals/[^/]+/browser/nav$', "Back, Forward, Reload and the tabs on the browser view's bar - his press, never an agent's"),

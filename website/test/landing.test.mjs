@@ -14,6 +14,12 @@ test("the landing card says the branch's stat and the agent's pick", () => {
   assert.match(shared.shared, /^master is shared with other agents and releases - this counts only this task's own commits and edits/);
 });
 
+test("a pull request opened with no press of his says so on its card", () => {
+  const on = (landed) => landingWords({ own: true, branch: "fix-rounding", base: "master", landed: { how: "pr", sha: "abc1234def", ...landed } });
+  assert.deepEqual([on({ unasked: true }).done, on({ unasked: true }).doneLine], ["✓ PR opened", "Opened by itself, as a draft"]);
+  assert.equal(on({}).doneLine, "abc1234", "his own press: the commit, as before");
+});
+
 // THE WORK'S CARD IS PART OF THE AGENT TURN THAT DID IT, OR NOT THERE (the owner, 2026-11-13: "stop putting worked on master at the bottom.
 // i told you this 20 times.. it's part of the agent turn or doesn't belong at all. we have diff thing in the logo on top")
 

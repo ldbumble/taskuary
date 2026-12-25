@@ -588,16 +588,17 @@ const POSTS = new WeakMap(), postOf = (c) => { const was = POSTS.get(c.post); re
 const wasCard = (c, rv) => <ReviewDecision key={c.id} past review={wasOf(c, rv)} />;
 /* A SKILL THE WORK TAUGHT (skill_learn.py; the owner, 2026-12-03: "Can have [a] skill update [note] on bottom if user wants to see it"): one quiet
    line at the chat's foot, never a card - the change a press away, drawn by the review card's own `change` field (its old words against its new,
-   all of it new for a new skill), and Undo: the old words back, or the new skill removed. Its result is said on the line itself */
-function SkillLine({ x, tid, onChanged, more }) {
+   all of it new for a new skill), and Undo: the old words back, or the new skill removed. Its result is said on the line itself.
+   ...AND A PART ITS AGENT MOVED TO A TASK OF ITS OWN (proposals.unasked): the same line, its Undo bringing back what moved */
+export function SkillLine({ x, tid, onChanged, more }) {
   const [open, setOpen] = useState(false), [busy, setBusy] = useState(false), [why, setWhy] = useState("");
-  const undo = () => { setBusy(true); setWhy(""); api.post(`/api/tasks/${tid}/skill-learned/undo`, { key: x.id })
+  const undo = () => { setBusy(true); setWhy(""); api.post(`/api/tasks/${tid}/${x.split ? "split" : "skill-learned"}/undo`, { key: x.id })
     .then((r) => { if (!r.data?.ok) setWhy(r.data?.why || "It could not be undone."); onChanged?.(); })
     .catch(() => setWhy("It could not be undone.")).finally(() => setBusy(false)); };
-  return <div className={`tq-aui-message tq-aui-press${more ? " tq-aui-press-more" : ""}`} data-tq-item={x.id} data-tq-skill-learned={x.skill}>
+  return <div className={`tq-aui-message tq-aui-press${more ? " tq-aui-press-more" : ""}`} data-tq-item={x.id} data-tq-skill-learned={x.skill} data-tq-split={x.split}>
     <div className="tq-aui-press-line">{pressLine(x.text, x.at ? when(String(x.at)) : "")}
-      {" · "}<button type="button" className="tq-aui-arrived-more-btn" data-tq-skill-see="" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
-        {open ? "Hide" : x.was == null ? "See it" : "See the change"}</button>
+      {!!x.skill && <>{" · "}<button type="button" className="tq-aui-arrived-more-btn" data-tq-skill-see="" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
+        {open ? "Hide" : x.was == null ? "See it" : "See the change"}</button></>}
       {!x.undone && <>{" · "}<button type="button" className="tq-aui-arrived-more-btn" data-tq-skill-undo="" disabled={busy} onClick={undo}>Undo</button></>}</div>
     {!!why && <div className="tq-aui-note tq-aui-note-error" role="alert">{why}</div>}
     {open && <ReviewCard id={x.id} kind="skill" state="done" label={x.skill} why={x.why || ""}
@@ -663,7 +664,7 @@ export function Conversation({ items: list, drawCard = null, next = null, landin
     if (x.kind === "arrival") return <ArrivalRow key={x.id} x={x} prev={prev?.kind === "arrival" ? prev : null} tid={tid} onChanged={onChanged} />;
     // ...and his press that began a turn (`woke`, chatlog.read) is that turn's input, where every input stands
     if (x.woke) return <ArrivalRow key={x.id} x={wokeBy(x)} prev={null} tid={tid} onChanged={onChanged} />;
-    if (x.skill) return <SkillLine key={x.id} x={x} tid={tid} onChanged={onChanged} more={prev?.kind === "press" || prev?.kind === "note"} />;
+    if (x.skill || x.split) return <SkillLine key={x.id} x={x} tid={tid} onChanged={onChanged} more={prev?.kind === "press" || prev?.kind === "note"} />;
     if (x.kind === "card") { const got = draw([x]); return got.length ? <div key={x.id} className="tq-aui-message tq-aui-agent" data-tq-item={x.id} data-tq-row-cards=""><div className="tq-aui-agent-body">{got}</div></div> : null; }
     return <div key={x.id} className={`tq-aui-message tq-aui-press${prev && (prev.kind === "press" || prev.kind === "note") ? " tq-aui-press-more" : ""}`} data-tq-item={x.id} data-tq-chat-press="">
       <div className="tq-aui-press-line">{pressLine(x.text, x.at ? when(String(x.at)) : "")}</div></div>;

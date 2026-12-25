@@ -22,6 +22,7 @@
   "git": {
    "said": "a git push, PR or merge",
    "step": "Asked for your yes",
+   "steps": { "pr": "Asked for a pull request" },
    "guide": "`how` push, pr, land, rebase, discard, comment, or merge / close the PR, issue or item this task opened or came from (`text`). `cwd`, `repo`: its checkout and its origin by default; `deploy`: the branch it deploys."
   },
   "system": {
@@ -41,7 +42,7 @@
   },
   "break_out": {
    "said": "a part of this task broken out",
-   "step": "Asked for your yes",
+   "step": "Asked to move a part to its own task",
    "guide": "`title`, `summary`, `messages` [m-ids], `todos` [to-do ids] - a part of this task that is another job."
   },
   "forget": {

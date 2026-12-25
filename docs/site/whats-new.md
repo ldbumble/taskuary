@@ -2,6 +2,61 @@
 
 What each release changed, newest first. Ask the Assistant "what changed in the last update?" and it reads this page.
 
+## 0.5.1.0 - 2026-12-25
+
+- Say where agents run, finish the Docker steps, and match the README to the demo
+- Run without asking holds words to people and paid calls, on any card
+- The sent-mail check has room for a full batch, and halves one it cannot read
+- Mails that land together are asked one short question, not triaged twice
+- Say the same thing on every page: agents starting, approvals, repositories, sensitive data
+- A draft pull request on a connected repo opens with no press
+- Setup's Claude card: the sandbox first, then the sign-in, and the CLI it installed is the one it finds
+- Moving one part of a task to its own task runs at once, with Undo
+- A sandbox that has only begun is waited for, and a refused sign-in code is said in the CLI's own words
+- Claude's Windows installer runs when Taskuary was started from PowerShell 7
+- A sent line sinks into the chat where it stands
+- The agent's words come in evenly, with no raw marks, from grey to full
+- Trust stands with its note at the top of the chat, and a task shows three moves and More
+- A line lands from its right edge, so it never reaches past the chat's
+- One slow draw no longer turns the agent's words back into a clump
+- Say which presses can be skipped: never the Send on a reply
+- Routines can email the people they list, so the pages say so
+- Setup's Claude card, reviewed: the sandbox opens the CLI it starts, and what the card says is true
+- Hold a branch that ships, a close that speaks, and an Undo that would lose work
+- A message on one pull request of a batch reaches its agent like any other
+- Every line on the right lands the same way, with one mark for where it came from
+- What stands in the chat stays: no word taken back, greyed or typed twice
+- One Trust is always on the page, and the three moves are the ones he needs
+- A reviewed batch of pull requests ends in one card that merges them all
+- Cards line up: one left edge, one label column, labels you can read
+- Second look: a stamp keeps its own word, a text file's preview shades too
+- Finish Docker sign-in steps and clarify approval scope
+- Bound empty sent-mail verdict retries and preserve split drafts
+- The task list fills without rows drawn over each other, and its dots line up
+- Keep terminal output out of first-run sign-in errors
+- Keep streamed Markdown stable during pauses and motion changes
+- Keep Trust refusal visible after the optimistic start
+- Keep batch highlights still during rail fill and reduced motion
+- The home page opens in its place: each pane holds its last height until it is in
+- On a phone the New box has room for your words, the open tab shows whole, and the keyboard's place is one clear ring
+- Keep the home activity panel steady through a timeout
+- Keep the focused workspace tab visible on narrow screens
+- Setup is three steps, and the third is one page: "Is this you?"
+- Second look: an emptied pane keeps nothing, and a failed first read holds its room
+- Second look: the ring inside a card's switch, on Material's links and on a tight radio
+- One small label: the tiny spaced-out capitals are words you can read
+- Preserve deliberately cleared setup drafts
+- Menus, dialogs and pop-ups look one way: one edge, one shadow, one title
+- A menu's greyed lines are the size of the rest
+- A repository two connections list has one answer to who may start an agent
+- A robot's comment on a repository is left on the repository
+- A sent message leaves its follow-up to the task's own agent; a copied Teams draft says copied
+- A reviewed batch's own pull requests go in as one: one branch, one test run, one merge card
+- Any input worked in bulk is one task per input, ending on one card
+- outputs.py keeps its line endings
+- A model asked once is not told of a follow-up it cannot set; the app's screens rebuilt
+- "pr" finds the tasks of pull requests; an upgrade of a HIPAA AI card runs again
+
 ## 0.5.0.89 - 2026-12-24
 
 - A deploy is one card, on a task that asks first too

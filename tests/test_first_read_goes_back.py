@@ -116,7 +116,7 @@ class FirstReadTests(unittest.TestCase):
             seen.clear()                                                                  # an ordinary sync that finds nothing new
             self.press()
             self.assertFalse([s for s in seen if s['state'] == 'running' and (s.get('back') or s.get('landed'))])
-            self.assertEqual(self.client.get('/api/ingest/status').json()['brought']['n'], 3)     # the last one's, not a "0"
+            self.assertIsNone(self.client.get('/api/ingest/status').json()['brought'])     # an empty sync retires the last one's "brought in 3" (2026-12-23)
             self.assertEqual(json.loads(self.s.get_connector(cid)['ConfigJson'])['first_read'], first)
             self.assertEqual(read()['n'], 3, 'a read that found nothing keeps the last one that did')
 

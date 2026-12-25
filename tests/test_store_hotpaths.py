@@ -654,6 +654,26 @@ class OneReadPerRequestTests(unittest.TestCase):
             self.assertEqual(self.s.get_task(self.tid)['Title'], 'Erin: October close')
 
 
+    def test_a_look_while_a_write_is_landing_keeps_no_row_from_before_it(self):
+        """sqlite reads out of its transaction as the commit begins, the rows still the old ones to every reader: a look in that beat kept them
+        under the new count, and what the write had settled read unsettled (a call held at a pressed card slept on, macOS CI 2026-12-25)."""
+        import threading
+        tid = Factory(self.s).task('Rota'); q = 'SELECT Title FROM task WHERE TaskId=?'
+        go, landed, seen, n = threading.Barrier(2), threading.Event(), [], 600
+        def look():
+            for i in range(n):
+                with self.req():
+                    go.wait(10)
+                    while not landed.is_set(): self.s._one(q, (tid,))
+                    seen.append(self.s._one(q, (tid,))['Title'])
+                go.wait(10)
+        th = threading.Thread(target=look, daemon=True); th.start()
+        for i in range(n):
+            landed.clear(); go.wait(10); self.s._exec('UPDATE task SET Title=? WHERE TaskId=?', (f'Rota {i}', tid)); landed.set(); go.wait(10)
+        th.join(10)
+        self.assertEqual([x for i, x in enumerate(seen) if x != f'Rota {i}'], []); self.assertEqual(len(seen), n)
+
+
 class ArrivalSearchTests(unittest.TestCase):
     """Triage puts a search per word of an arrival to the owner's own search (context.found_tasks). Each was a read of every task and
     every message of its own, and loaded every hit whole - seconds of a pushed mail's request on a full store. They are one read now."""

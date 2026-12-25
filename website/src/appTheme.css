@@ -10,6 +10,9 @@ html[data-theme="dark"] ::selection { background: #526779; color: #eeeae3; }
    Material button already answers with its ripple, and a row is not shaded for the press of a button inside it.) */
 :is(button, [role=button]):active:not(:disabled, [aria-disabled=true], .MuiButtonBase-root, :has(:is(button, [role=button]):active)) { filter: brightness(.9); transition-duration: 0s; }
 
+/* a plain button or field speaks in the app's own face: the browser gives them Arial unless told, and a thread's "From …" and the browser pane's tabs had it (2026-12-25) */
+:where(button, input, select, textarea) { font-family: inherit; }
+
 /* ONE FRAME FOR WHAT AN AGENT SETS DOWN (the owner, 2026-11-23: "action cards and artifacts should have white border raised like it does after
    you click send. make it pop"; "all action and artifacts should be in line with chat, look part of it"): every action card (an email, a post,
    a bulk run, a held step - waiting, pressed and sent alike), every file it made or showed, and every block of a view it drew stand on the same

@@ -37,6 +37,9 @@ export function lineOf(visitors, run) {
   const here = visitors.filter((v) => isBack(run, v)), rank = (v) => (v.key === run.at ? -1 : run.back.indexOf(v.key) + 1);
   return here.map((v, n) => [rank(v), n, v]).sort((a, b) => a[0] - b[0] || a[1] - b[1]).map(([, , v]) => v);
 }
+// ...and one whose card you have begun on is not taken away because the list moved on without it: a reply that has just gone takes its row off the
+// list while the card is still asking whether that was everything
+export const withHeld = (line, held, begun) => (held && begun && !line.some((v) => v.key === held.key) ? [held, ...line] : line);
 export const call = (run, key) => ({ ...run, at: key, back: run.back.filter((k) => k !== key) });
 export const letWait = (run, key) => ({ ...run, at: null, back: [...run.back.filter((k) => k !== key), key] });
 // `move` null: they left without being dealt with (an agent is drafting their reply, or it was settled somewhere else) - no mark in the round
@@ -44,6 +47,12 @@ export const leave = (run, v, move, now = Date.now()) => ({ ...run, at: null, ba
   gone: { ...run.gone, [v.key]: now }, round: move ? [...run.round, { key: v.key, title: titleOf(v), move }] : run.round });
 export const roundOver = (run, left) => run.round.length >= ROUND || (!left && run.round.length > 0);
 export const nextRound = (run) => ({ ...run, round: [], rounds: run.rounds + 1 });
+
+// ...what a finished agent said last: every line since yours, off the task's own conversation - the ask alone gives nothing to close it on
+export function agentSaid(items = []) {
+  const from = items.findLastIndex((i) => i.kind === "line") + 1;
+  return items.slice(from).filter((i) => i.kind === "turn").flatMap((i) => i.steps || []).filter((s) => s.k === "said" && s.text).map((s) => s.text).join("\n\n");
+}
 
 export const titleOf = (v) => (v.item.kind === "fyis" ? `${v.item.items.length} things to know` : v.item.title || "");
 export const whoOf = (v) => (v.item.kind === "fyis" ? "The mail" : v.item.who || "");

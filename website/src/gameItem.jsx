@@ -17,7 +17,7 @@ import { Md } from "./md.jsx";
 import { TaskuaryMark } from "./ui.jsx";
 import { BORDER, DIM, FAINT, INK } from "./theme.jsx";
 import { AGENT_VERBS, rowMeta } from "./funnelPile.js";
-import { VERB_MOVE, movesFor, titleOf, whoOf } from "./assistantGame.js";
+import { VERB_MOVE, agentSaid, movesFor, titleOf, whoOf } from "./assistantGame.js";
 import { afterExecute, proposalOf } from "./proposalCard.js";
 import { askReply } from "./replyDraft.js";
 import { proposalPresentation } from "./reviewProposal.js";
@@ -51,9 +51,18 @@ const Steps = ({ tid, list, onTick }) => {
       <Checkbox size="small" checked={!!c.done} disabled={busy === c.id} onChange={() => tick(c)} sx={{ p: 0, mt: "1px" }} />{c.text}</Box>))}</Box>;
 };
 
+// your words to the agent, typed here
+function Tell({ busy, onSay, hint = "Your answer", focus = false }) {
+  const [text, setText] = useState(""), box = useRef(null);
+  useEffect(() => { if (focus) box.current?.focus(); }, [focus]);
+  return <Box sx={{ display: "flex", gap: 1, mt: 1.5, alignItems: "flex-end" }}>
+    <TextField fullWidth multiline maxRows={5} size="small" inputRef={box} value={text} onChange={(e) => setText(e.target.value)} placeholder={hint} inputProps={{ "aria-label": "Your answer" }} />
+    <Button variant="contained" disableElevation disabled={busy || !text.trim()} onClick={() => onSay(text.trim())} sx={{ whiteSpace: "nowrap", flexShrink: 0 }}>{btn("answer_agent")}</Button></Box>;
+}
+
 // an agent stopped for you: its question, its choices where it gave some, and your own words
 function Answer({ item, busy, run }) {
-  const [text, setText] = useState(""), said = useGet(item.tid && !item.paused ? `/api/tasks/${item.tid}/worker` : null);
+  const said = useGet(item.tid && !item.paused ? `/api/tasks/${item.tid}/worker` : null);
   const words = String(said?.said || (item.tail || []).join("\n") || item.why || "").trim();
   const answer = (t) => run("answered", () => (item.request_id ? api.post(`/api/tasks/${item.tid}/worker/answer`, { request_id: item.request_id, text: t }) : api.post(`/api/tasks/${item.tid}/waitroom`, { text: t })));
   if (item.paused) return <>
@@ -63,10 +72,7 @@ function Answer({ item, busy, run }) {
     <Box sx={{ fontSize: 14.5, lineHeight: 1.6, color: INK, "& p": { my: 0.5 } }}><Md text={words} /></Box>
     {(item.choices || []).length > 0 && <Box sx={{ display: "grid", gap: 0.75, mt: 1.5 }}>{item.choices.map((c) => (
       <Button key={c} variant="outlined" disabled={busy} onClick={() => answer(c)} sx={{ justifyContent: "flex-start", textAlign: "left" }}>{c}</Button>))}</Box>}
-    <Box sx={{ display: "flex", gap: 1, mt: 1.5, alignItems: "flex-end" }}>
-      <TextField fullWidth multiline maxRows={5} size="small" value={text} onChange={(e) => setText(e.target.value)} placeholder={(item.choices || []).length ? "Or say it in your own words" : "Your answer"} inputProps={{ "aria-label": "Your answer" }} />
-      <Button variant="contained" disableElevation disabled={busy || !text.trim()} onClick={() => answer(text.trim())}>{btn("answer_agent")}</Button>
-    </Box></>;
+    <Tell busy={busy} onSay={answer} hint={(item.choices || []).length ? "Or say it in your own words" : undefined} /></>;
 }
 
 // a reply without a draft: say it here and send it, or have the agent write it - then they come back with the draft
@@ -91,7 +97,7 @@ export default function VisitorCard({ visitor, next, waiting, pile, onLeave, onW
   const [review, setReview] = useState(undefined);           // undefined: not read yet; null: nothing to approve
   const [chips, setChips] = useState(null), [mode, setMode] = useState(""), [prop, setProp] = useState(null), [repo, setRepo] = useState(null), [asked, setAsked] = useState(null);
   const [menu, setMenu] = useState(null), [remind, setRemind] = useState(null), [open, setOpen] = useState(null), [went, setWent] = useState("");
-  const task = useGet(item.tid ? `/api/tasks/${item.tid}` : null, again), [steps, setSteps] = useState(null), live = useRef(true);
+  const task = useGet(item.tid ? `/api/tasks/${item.tid}` : null, again), talk = useGet(closing && item.tid ? `/api/tasks/${item.tid}/conversation` : null, again), [steps, setSteps] = useState(null), live = useRef(true);
   useEffect(() => { live.current = true; return () => { live.current = false; }; }, []);
   useEffect(() => { try { const a = JSON.parse(task?.task?.Checklist || "[]"); setSteps(Array.isArray(a) ? a.filter((c) => c?.text && !c.out) : []); } catch { setSteps([]); } }, [task]);
 
@@ -192,12 +198,13 @@ export default function VisitorCard({ visitor, next, waiting, pile, onLeave, onW
           : toRead && item.lane === "report" && item.mid ? <MadeRun run={{ kind: item.dashboard ? "dashboard" : "report", mid: item.mid, source_id: item.source_id, name: item.who }} />
           : closing ? <Box sx={{ fontSize: 14, lineHeight: 1.6, color: INK, "& p": { my: 0.5 } }}>
             {report?.summary ? <><Box sx={label}>What the agent found</Box><Md text={report.summary} />{report.actions && <><Box sx={{ ...label, mt: 1.5 }}>What it did</Box><Md text={report.actions} /></>}</>
-              : task ? <Md text={report?.text || item.summary || item.preview || "The agent finished. Its work is on the task."} /> : null}</Box>
+              : task && talk ? <><Box sx={label}>What the agent found</Box><Md text={report?.text || agentSaid(talk.items) || item.summary || "The agent finished. Its work is on the task."} /></> : null}
+            {mode === "tell" && <Tell focus busy={busy} onSay={(t) => run("answered", () => api.post(`/api/tasks/${item.tid}/waitroom`, { text: t }))} />}</Box>
           : <>
             {quoted ? null : words ? <FullText mid={item.mid} /> : <Typography sx={{ fontSize: 14, lineHeight: 1.6, color: INK }}>{task?.task?.Summary || item.preview || item.why}</Typography>}
           </>}
         {!bundle && !closing && !review && steps?.length > 0 && <Steps tid={item.tid} list={steps} onTick={setSteps} />}
-        {review && !went && <Box sx={{ mt: 2 }} data-tq-game-decision=""><ReviewDecision review={review} onChanged={decided} onSent={() => settled("sent")} onOpenTask={onOpenTask} /></Box>}
+        {review && !went && <Box sx={{ mt: quoted ? 0.5 : 2 }} data-tq-game-decision=""><ReviewDecision review={review} onChanged={decided} onSent={() => settled("sent")} onOpenTask={onOpenTask} /></Box>}
         {mode === "reply" && <Reply item={item} busy={busy} run={run} onClose={() => setMode("")} onDraft={draft} />}
         {AGENT_VERBS.includes(mode) && <Box sx={{ mt: 2 }}><AgentAsk inline coding={mode !== "regular_agent"} what={item.mid ? "It gets the message and its attachments." : "It gets this task."} onClose={() => setMode("")} onStart={handOver} /></Box>}
         {repo && <Box sx={{ mt: 2 }}><Box sx={label}>Which repository should it work in?</Box><RepoPicker taskId={repo.taskId} agent={repo.agent} onDone={(d) => { if (d?.repo) { setRepo(null); handOver({ ...(asked || {}), verb: "coding_agent" }); } }} /></Box>}
@@ -215,6 +222,7 @@ export default function VisitorCard({ visitor, next, waiting, pile, onLeave, onW
         </> : <>
           {showLead && toRead && <Tooltip title="Read. It leaves the list, and search still finds it (1)"><Button variant="contained" disableElevation disabled={busy} onClick={gotIt}>Got it</Button></Tooltip>}
           {showLead && lead.map((c, n) => <Button key={c.verb} variant={n || toRead ? "outlined" : "contained"} disableElevation disabled={busy} title={c.hint} onClick={() => doVerb(c.verb)}>{c.label}</Button>)}
+          {showLead && closing && item.tid && <Button variant="outlined" disabled={busy} title="Tell the agent what comes next. It picks up where it stopped" onClick={() => setMode("tell")}>{btn("answer_agent")}</Button>}
           {review && more.some((c) => c.verb === "close") && <Button variant="outlined" disabled={busy} title={btnHint("close")} onClick={() => doVerb("close")}>{btn("close")}</Button>}
           {(more.length > 0 || item.tid) && <Button sx={quiet} disabled={busy} onClick={(e) => setMenu(e.currentTarget)} endIcon={<KeyboardArrowDownIcon sx={{ fontSize: "16px !important", ml: -0.75 }} />} aria-haspopup="menu">More</Button>}
           {waiting > 0 && <Button sx={{ ...quiet, ml: "auto" }} disabled={busy} onClick={onWait} endIcon={<EastIcon sx={{ fontSize: "15px !important" }} />} title={`To the back of the line${next ? `. ${next} is next` : ""} (W)`}>Let them wait</Button>}

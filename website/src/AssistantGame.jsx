@@ -15,16 +15,17 @@ import VisitorCard from "./gameItem.jsx";
 import { onLive } from "./live.js";
 import { byTask, watchRuns } from "./liveRuns.js";
 import { isAgentKind } from "./autostart.js";
-import { onYou } from "./lanes.js";
 import { BORDER, DIM, FAINT, INK, PANEL } from "./theme.jsx";
 import { studioSeats, studioTaskWaits } from "./studioModel.js";
-import { MOVES, ROUND, THINGS, call, count, freshRun, leave, letWait, lineOf, loadScore, nextRound, nextThing, roundOver, roundSays, saveScore, scoreNow, shareText, thingsAt, visitorsOf, whoOf } from "./assistantGame.js";
+import { MOVES, ROUND, THINGS, call, count, freshRun, leave, letWait, lineOf, loadScore, nextRound, nextThing, roundOver, roundSays, withHeld, saveScore, scoreNow, shareText, thingsAt, visitorsOf, whoOf } from "./assistantGame.js";
 import { firstName, personName } from "./personName.js";
 import { isOwn } from "./assistantCards.jsx";
 import { plural } from "./timeWords.js";
 import { label as btn } from "./buttons.js";
 
 const GameScene = React.lazy(() => import("./GameScene.jsx"));
+// ...a browser without 3D plays with the card alone, in the middle: no empty half where an office should be, and none of its code loaded
+const has3D = () => { try { return !!document.createElement("canvas").getContext("webgl2"); } catch { return false; } };
 const SOUND = "taskuary.line.sound", STAMP_MS = 620;
 
 // two small sounds, made here, nothing to download - and off until you turn them on: a game in an office starts quiet
@@ -47,7 +48,7 @@ export default function AssistantGame({ onOpenTask, onExit, onNavigate, active =
   const [items, setItems] = useState(null), [failed, setFailed] = useState(false), [tasks, setTasks] = useState([]), [live, setLive] = useState({});
   const [run, setRun] = useState(freshRun), [score, setScore] = useState(loadScore), [act, setAct] = useState(null);
   const [stamp, setStamp] = useState(null), [note, setNote] = useState(""), [office, setOffice] = useState(null), [copied, setCopied] = useState(false);
-  const sound = useSound(), wide = useMediaQuery("(min-width:900px)"), dark = useTheme().palette.mode === "dark", acts = useRef(0), runNow = useRef(run), scoreRef = useRef(score);
+  const [office3D] = useState(has3D), sound = useSound(), wide = useMediaQuery("(min-width:900px)"), dark = useTheme().palette.mode === "dark", acts = useRef(0), runNow = useRef(run), scoreRef = useRef(score);
   runNow.current = run; scoreRef.current = score;
 
   const readPile = useCallback(async () => {
@@ -62,11 +63,11 @@ export default function AssistantGame({ onOpenTask, onExit, onNavigate, active =
     return () => { off?.(); stop?.(); };
   }, [active, readPile, readTasks]);
 
-  const line = useMemo(() => lineOf(visitorsOf(items || []), run), [items, run]);
   // whoever steps up is held as they stood: a list read again behind the card never swaps the thing in your hands
-  const held = useRef(null), front = line[0] || null;
-  if (!stamp && (held.current?.key !== front?.key)) held.current = front;
-  const visitor = held.current, over = !stamp && roundOver(run, line.length) ;
+  const held = useRef(null), begun = useRef(false), out = useRef(""), hold = (v) => { held.current = v; begun.current = false; };
+  const listed = useMemo(() => lineOf(visitorsOf(items || []), run), [items, run]), line = withHeld(listed, held.current, begun.current), front = line[0] || null;
+  if (!stamp && held.current?.key !== front?.key) hold(front);
+  const visitor = held.current, over = !stamp && roundOver(run, line.length);
   useEffect(() => { if (front && run.at !== front.key && !over) setRun((r) => (r.at === front.key ? r : call(r, front.key))); }, [front, run.at, over]);
 
   const people = useMemo(() => (over ? line.map(figureOf) : (stamp ? line.filter((v) => v.key !== stamp.key) : line).map(figureOf)), [line, stamp, over]);
@@ -77,14 +78,14 @@ export default function AssistantGame({ onOpenTask, onExit, onNavigate, active =
   const today = scoreNow(score), things = useMemo(() => thingsAt(score.cleared).map((t) => t.key), [score.cleared]), coming = nextThing(score.cleared);
 
   const dealt = (move, why = "") => {
-    const v = visitor; if (!v || stamp) return;
-    setNote(why); setAct({ id: ++acts.current, move, key: v.key });
+    const v = visitor; if (!v || stamp || out.current === v.key) return;      // a send reports itself twice (decided, then sent): one person leaves once
+    out.current = v.key; setNote(why); setAct({ id: ++acts.current, move, key: v.key });
     if (move) { const s = count(scoreRef.current); setScore(s); saveScore(s); sound.stamp(); }
     setStamp({ key: v.key, move, word: move ? MOVES[move].stamp : "" });
-    setTimeout(() => { const r = leave(runNow.current, v, move); held.current = null; setRun(r); setStamp(null); if (roundOver(r, line.length - 1)) sound.round(); readPile(); }, move ? STAMP_MS : 260);
+    setTimeout(() => { const r = leave(runNow.current, v, move); hold(null); out.current = ""; setRun(r); setStamp(null); if (roundOver(r, line.length - 1)) sound.round(); readPile(); }, move ? STAMP_MS : 260);
   };
-  const wait = () => { if (!visitor || stamp) return; setNote(""); held.current = null; setRun((r) => letWait(r, visitor.key)); };
-  const stillHere = async (item) => { const rows = await readPile(); return rows ? rows.find((i) => (i.key === item.key || (item.tid && i.tid === item.tid)) && onYou(i)) || null : null; };
+  const wait = () => { if (!visitor || stamp) return; setNote(""); hold(null); setRun((r) => letWait(r, visitor.key)); };
+  const stillHere = async (item) => { const rows = await readPile(); return rows?.find((i) => i.key === item.key || (item.tid && i.tid === item.tid)) || null; };
   const copy = () => navigator.clipboard.writeText(shareText(run.round, today)).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1800); }).catch(() => {});
 
   const next = line[1] ? figureOf(line[1]).who : "", done = run.round.length, earned = over ? THINGS.find((t) => score.cleared >= t.at && score.cleared - done < t.at) : null;
@@ -93,9 +94,9 @@ export default function AssistantGame({ onOpenTask, onExit, onNavigate, active =
   return (
     <Box data-tq-game="" ref={top} sx={{ position: "relative", scrollMarginTop: "72px", height: wide ? "calc(100vh - 84px)" : "auto", minHeight: 560, borderRadius: "14px", overflow: "hidden", display: "flex", flexDirection: "column",
       background: "radial-gradient(ellipse at 34% 46%, var(--tq-panel, #fffdfb) 0%, var(--tq-canvas, #f6f4f1) 46%, var(--tq-inset, #e9e3d8) 115%)" }}>
-      <Box sx={wide ? { position: "absolute", inset: 0 } : { position: "relative", mt: "52px", height: 226, flexShrink: 0 }}>
+      <Box sx={wide ? { position: "absolute", inset: 0 } : { position: "relative", mt: "52px", height: office3D ? 226 : 12, flexShrink: 0 }}>
         <React.Suspense fallback={null}>
-          {items && <GameScene people={people} seats={seats} things={things} act={act} dark={dark} active={active} right={wide ? Math.min(560, 0.43 * window.innerWidth) + 20 : 0} onPick={(key) => { if (!stamp && !over) { held.current = null; setNote(""); setRun((r) => call(r, key)); } }} />}
+          {items && office3D && <GameScene people={people} seats={seats} things={things} act={act} dark={dark} active={active} right={wide ? Math.min(560, 0.43 * window.innerWidth) + 20 : 0} onPick={(key) => { if (!stamp && !over) { hold(null); setNote(""); setRun((r) => call(r, key)); } }} />}
         </React.Suspense>
       </Box>
 
@@ -110,12 +111,12 @@ export default function AssistantGame({ onOpenTask, onExit, onNavigate, active =
         <Tooltip title="Back to chat"><IconButton size="small" sx={icon} aria-label="Back to chat" onClick={onExit}><CloseIcon sx={{ fontSize: 20 }} /></IconButton></Tooltip>
       </Box>
 
-      <Box sx={wide ? { position: "absolute", zIndex: 2, right: 20, top: 58, bottom: 24, width: cardW, display: "flex", flexDirection: "column", justifyContent: "center", gap: 1.25, pointerEvents: "none", "& > *": { pointerEvents: "auto" } }
+      <Box sx={wide ? { position: "absolute", zIndex: 2, right: 20, top: 58, bottom: 24, width: cardW, ...(office3D ? {} : { left: 0, right: 0, mx: "auto", width: "min(640px, 90%)" }), display: "flex", flexDirection: "column", justifyContent: "center", gap: 1.25, pointerEvents: "none", "& > *": { pointerEvents: "auto" } }
         : { position: "relative", zIndex: 2, p: 1.25, pt: 0, display: "flex", flexDirection: "column", gap: 1.25 }}>
         {note && !over && <Typography role="status" sx={{ ...rise, alignSelf: "flex-start", fontSize: 13, color: DIM, px: 0.5 }}>{note}</Typography>}
         {!items ? (failed ? <Sheet><Box sx={{ p: 3 }}><Typography sx={{ fontSize: 15, color: INK }}>The line could not be read.</Typography><Button sx={{ mt: 1.5 }} variant="contained" disableElevation onClick={readPile}>{btn("try_again")}</Button></Box></Sheet> : <CircularProgress size={22} sx={{ alignSelf: "center" }} />)
           : over ? <RoundOver run={run} today={today} earned={earned} coming={coming} left={line.length} copied={copied} onCopy={copy} onNext={() => { setNote(""); setRun((r) => nextRound(r)); }} onExit={onExit} />
-          : visitor ? <Sheet key={visitor.key} going={!!stamp}>
+          : visitor ? <Sheet key={visitor.key} going={!!stamp} onBegin={() => { begun.current = true; }}>
             <VisitorCard visitor={visitor} next={next} waiting={line.length - 1} pile={stillHere} onLeave={dealt} onWait={wait} onOpenTask={onOpenTask} onNavigate={onNavigate} />
             {stamp?.word && <Stamp word={stamp.word} />}</Sheet>
           : <Sheet><Box sx={{ p: 3.5 }}>
@@ -137,8 +138,8 @@ export default function AssistantGame({ onOpenTask, onExit, onNavigate, active =
   );
 }
 
-function Sheet({ children, going = false }) {
-  return <Box sx={{ ...rise, position: "relative", display: "flex", flexDirection: "column", minHeight: 0, maxHeight: "100%", bgcolor: PANEL, border: `1px solid ${BORDER}`, borderRadius: "16px", overflow: "hidden", boxShadow: "var(--tq-lift, 0 8px 24px rgba(38,37,33,.14))",
+function Sheet({ children, going = false, onBegin }) {
+  return <Box onPointerDownCapture={onBegin} onKeyDownCapture={onBegin} sx={{ ...rise, position: "relative", display: "flex", flexDirection: "column", minHeight: 0, maxHeight: "100%", bgcolor: PANEL, border: `1px solid ${BORDER}`, borderRadius: "16px", overflow: "hidden", boxShadow: "var(--tq-lift, 0 8px 24px rgba(38,37,33,.14))",
     pointerEvents: going ? "none !important" : undefined, transition: "opacity .18s ease-in .43s, transform .19s ease-in .43s", ...(going ? { opacity: 0, transform: "translateX(-34px)" } : {}) }}>{children}</Box>;
 }
 

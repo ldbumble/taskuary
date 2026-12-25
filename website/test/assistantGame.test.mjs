@@ -2,8 +2,8 @@
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import assert from "node:assert/strict";
-import { MOVES, ROUND, THINGS, VERB_MOVE, call, count, freshRun, freshScore, leave, letWait, lineOf, loadScore, movesFor, nextRound, nextThing, roundOver, roundSays, saveScore, scoreNow,
-  shareText, thingsAt, visitorsOf } from "../src/assistantGame.js";
+import { MOVES, ROUND, THINGS, VERB_MOVE, agentSaid, call, count, freshRun, freshScore, leave, letWait, lineOf, loadScore, movesFor, nextRound, nextThing, roundOver, roundSays, saveScore, scoreNow,
+  shareText, thingsAt, visitorsOf, withHeld } from "../src/assistantGame.js";
 import { localDay } from "../src/dates.js";
 
 const src = (f) => readFileSync(new URL(`../src/${f}`, import.meta.url), "utf8");
@@ -45,6 +45,13 @@ test("let them wait: to the back, in the order you sent them; the one in front s
   assert.equal(run.round.length, 0, "letting one wait deals with nothing");
 });
 
+test("a reply sent takes its row off the list, and the card still asking whether that was everything stays until you say", () => {
+  const [a, b] = visitorsOf([on("a"), on("b")]);
+  assert.deepEqual(keys(withHeld([b], a, true)), ["a", "b"], "the next person stepped up over the question");
+  assert.deepEqual(keys(withHeld([b], a, false)), ["b"], "one settled elsewhere before you touched it just leaves");
+  assert.deepEqual(keys(withHeld([a, b], a, true)), ["a", "b"]);
+});
+
 test("a round is five dealt with, or the end of the line - and only what was dealt with marks it", () => {
   let run = freshRun();
   const v = visitorsOf(["a", "b", "c", "d", "e", "f"].map((k) => on(k)));
@@ -56,6 +63,12 @@ test("a round is five dealt with, or the end of the line - and only what was dea
   assert.ok(roundOver(leave(freshRun(), v[0], "done", now), 0), "the last one out ends the round");
   assert.equal(roundOver(freshRun(), 0), false, "an empty line is not a round won");
   assert.equal(nextRound(run).round.length, 0);
+});
+
+test("a finished agent's card says what it found: every line since yours, not the ask again", () => {
+  const said = (text) => ({ kind: "turn", steps: [{ k: "said", text }, { k: "tool", text: "read a file" }] });
+  assert.equal(agentSaid([said("an old answer"), { kind: "line", text: "and the winter?" }, said("Butter goes up."), said("Order early."), { kind: "arrival", words: "the ask" }]), "Butter goes up.\n\nOrder early.");
+  assert.equal(agentSaid([]), "");
 });
 
 test("every word the server offers ends in a stamp the game has", () => {

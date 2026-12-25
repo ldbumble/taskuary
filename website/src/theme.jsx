@@ -227,11 +227,12 @@ export const createAppTheme = (mode = "light") => createTheme({
     MuiPopover: { defaultProps: { transitionDuration: { enter: 140, exit: 90 } },
       styleOverrides: { paper: { borderRadius: 10, border: `1px solid ${LIFT_EDGE}`, boxShadow: LIFT } } },
     // ...a menu's lines: one size, an even row, the pointed-at one a soft inset band, the chosen one the brand's tint. "&&": a line sized where it is drawn
-    // (12, 12.5, 13 and 14.3px stood in one app) still reads as every other; its headings, which are disabled lines, keep theirs
+    // (12, 12.5, 13 and 14.3px stood in one app) still reads as every other, greyed ones too; a heading or a count (data-tq-menu-note) keeps its own
     MuiMenu: { defaultProps: { transitionDuration: { enter: 140, exit: 90 } }, styleOverrides: { list: { padding: 4 } } },
     MuiAutocomplete: { styleOverrides: { paper: { borderRadius: 10, border: `1px solid ${LIFT_EDGE}`, boxShadow: LIFT, fontSize: 12.5 }, listbox: { padding: 4 }, option: { borderRadius: 6 } } },
-    MuiMenuItem: { styleOverrides: { root: { borderRadius: 6, paddingLeft: 10, paddingRight: 10, "&&:not(.Mui-disabled)": { fontSize: 12.5 },
-      "&.Mui-selected, &.Mui-selected.Mui-focusVisible": { backgroundColor: BRAND.tint }, "&.Mui-selected:hover": { backgroundColor: BRAND.tint } } } },
+    MuiMenuItem: { styleOverrides: { root: { borderRadius: 6, paddingLeft: 10, paddingRight: 10, "&&:not([data-tq-menu-note])": { fontSize: 12.5 },
+      "&.Mui-selected, &.Mui-selected:hover": { backgroundColor: BRAND.tint },
+      "&.Mui-selected.Mui-focusVisible": { backgroundColor: `color-mix(in srgb, ${BRAND.tint} 88%, ${INK})` } } } },
     MuiSwitch: { defaultProps: { size: "small" } },
     // the hand-raise toast: MUI's default is a black bar, the one thing on the screen not from
     // this palette. Paper, ink, a hairline and a soft shadow - a note left on the desk, not a siren

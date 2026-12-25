@@ -181,8 +181,8 @@ def _resolve_cmd(name: str) -> list:
         base = ntpath.basename(path)
         # An ordinary install beats either stub: the alias itself answers "Access is denied." when
         # the package is not registered for this account, and cmd only forwards that refusal.
-        real = _programs_copy(base)
-        if real: return [real]
+        real = clis_mod.ordinary(ntpath.splitext(base)[0])
+        if real: return _shim_target(real) or ['cmd', '/c', real] if real.lower().endswith(('.cmd', '.bat')) else [real]
         if '\\microsoft\\windowsapps\\' in path.lower(): return [path]     # the alias, and nothing better
         alias = os.path.join(os.environ.get('LOCALAPPDATA', ''), 'Microsoft', 'WindowsApps', base)
         return [alias] if os.path.exists(alias) else ['cmd', '/c', name]

@@ -54,6 +54,74 @@ class ChooseAiTests(unittest.TestCase):
         self.assertNotIn('sign in', out['why'].lower()); self.assertIn("doesn't start", out['why']); self.assertIn('untrusted mount point', out['why'])
         self.assertNotIn('WinError', out['why'])
 
+    def test_with_no_sandbox_yet_the_card_offers_the_sandbox_and_never_a_sign_in(self):
+        """A clean machine whose sandbox was not set up (the installer's admin prompt declined, or no installer): the test was refused by the
+        wall, the card read "installed but needs you to sign in once", and Sign in was refused the same way - nobody could get past it."""
+        from taskuary import sandbox, spawn
+        why = 'the wall agents run in is not set up on this computer yet'
+        with detect(), mock.patch.object(spawn, 'agent_ready', side_effect=sandbox.WallError(why)), \
+                mock.patch.object(agents, 'run_cli', side_effect=sandbox.WallError(why)) as ran:
+            out = firstrun.choose_cli(self.s, self.cfg, 'codex')
+        self.assertEqual((out['ok'], out['fix']), (False, 'wall')); ran.assert_not_called()
+        self.assertNotIn('sign in', out['why'].lower()); self.assertIn(f'Press {firstrun.WALL_PRESS}', out['why'])
+        self.assertEqual(firstrun.state(self.s)['fix']['fix'], 'wall', 'a reload keeps the button')
+        # ...set up since, on its own step: the card asks for the check
+        with mock.patch.object(firstrun, 'wall', return_value={'walled': True, 'line': 'agents are walled in', 'press': ''}):
+            self.assertEqual(firstrun.state(self.s)['fix']['fix'], 'check', 'never tested yet: not "Signed in, not answering"')
+        # ...and one that has only begun is not asked for a second time
+        with mock.patch.object(firstrun, 'wall', return_value={'walled': False, 'line': 'x', 'press': '', 'building': True}):
+            self.assertEqual(firstrun.state(self.s)['fix']['fix'], 'check')
+
+    def test_a_wall_that_refuses_the_test_itself_is_the_sandbox_too(self):
+        from taskuary import sandbox
+        with detect(), mock.patch.object(agents, 'run_cli', side_effect=sandbox.WallError('the wall could not be checked')):
+            out = firstrun.choose_cli(self.s, self.cfg, 'codex')
+        self.assertEqual((out['fix'], out['detail']), ('wall', 'the wall could not be checked'))
+
+    def test_a_set_up_that_has_only_begun_is_waited_for_not_said_as_a_failure(self):
+        """On a real Windows machine the check right after Set up met "the wall is still going on your folders (9 of 14 done)"."""
+        from taskuary import sandbox
+        with detect(), mock.patch.object(agents, 'run_cli', side_effect=[sandbox.WallError('still going on'), ('ok', None, None)]) as ran:
+            out = firstrun.choose_cli(self.s, self.cfg, 'codex')
+        self.assertTrue(out['ok'], out); self.assertEqual(ran.call_count, 2)
+
+    def test_a_wall_still_going_on_his_folders_says_how_far_and_to_try_again(self):
+        from taskuary import sandbox
+        sandbox.BUILD.update(left=21, of=24)
+        try:
+            with detect(), mock.patch.object(sandbox, 'on', return_value=True), mock.patch.object(firstrun, 'WALL_WAIT', 0):
+                out = firstrun.choose_cli(self.s, self.cfg, 'codex')
+        finally: sandbox.BUILD.update(left=0, of=0)
+        self.assertEqual(out['fix'], 'check'); self.assertIn('3 of 24 done', out['why']); self.assertNotIn('sign in', out['why'])
+
+    def test_on_linux_no_cli_is_installed_or_signed_in_to_only_to_be_refused(self):
+        from taskuary import sandbox, spawn
+        with mock.patch.object(spawn, 'agent_ready', side_effect=sandbox.NoWall(sandbox.NO_WALL)):
+            with detect(installed=False): row = next(a for a in firstrun.state(self.s)['ais'] if a['name'] == 'codex')
+            with detect(): out = firstrun.choose_cli(self.s, self.cfg, 'codex')
+        self.assertEqual((row['runs'], row['install']), (False, ''), 'no Install press for a CLI that could not run')
+        self.assertEqual((out['ok'], out['fix']), (False, '')); self.assertIn("can't run on Linux yet", out['why']); self.assertIn('ChatGPT', out['why'])
+
+    def test_failed_sign_in_uses_only_app_owned_text_in_the_response_and_saved_state(self):
+        from types import SimpleNamespace
+        from taskuary import terminal
+        code = 'abc123'
+        url = 'https://vendor.example/sign-in'
+        output = f'The code {code} was rejected. See {url} for help.'
+        pane = SimpleNamespace(setup='codex', tail_chars=lambda n: 'Paste code here >\n' + output,
+                               signin=SimpleNamespace(ready=False, alive=lambda: False))
+        with detect(), mock.patch.object(agents, 'run_cli', side_effect=RuntimeError(output)), \
+                mock.patch('taskuary.clisetup.signed_in', return_value=False), \
+                mock.patch.dict(terminal.SESSIONS, {'fixture': pane}, clear=True):
+            out = firstrun.choose_cli(self.s, self.cfg, 'codex')
+        self.assertEqual(out['fix'], 'signin')
+        self.assertIn("sign-in didn't finish. Press Sign in to Codex", out['why'])
+        fix = firstrun.state(self.s)['fix']
+        self.assertEqual(fix['why'], out['why'])
+        for value in (json.dumps(out), self.s.get_setting(firstrun.FIX), json.dumps(fix)):
+            self.assertNotIn(code, value)
+            self.assertNotIn(url, value)
+
     def test_signed_in_but_failing_never_sends_you_back_to_sign_in(self):
         """The sign-in said "Successfully logged in", the check failed for another reason, and the card asked to sign in again - a loop
         with no way out (the owner, 2026-10-15). The CLI says whether it is signed in; when it is, the real error is said and the moves
@@ -265,12 +333,12 @@ class StateTests(unittest.TestCase):
         self.assertEqual(at(False, [], [])['todo'], 'pick your AI')
         done = at(True, ['Work mail'], [{'MessageId': 1}])
         self.assertIn('optional', done['next']); self.assertNotIn('Walk me through my tasks', done['next'])   # a button setup does not offer is not named (Advisor audit, 2026-10-15)
-        # the mail read and About your work unanswered: that is the step left, not "reading your mail" (2026-10-17)
-        self.assertEqual(done['todo'], 'about your work')
+        # the mail read and Is this you? unanswered: that is the step left, not "reading your mail" (2026-10-17)
+        self.assertEqual(done['todo'], 'is this you?')
         s.set_setting('triage_ai', 'cli:codex', 'owner')
         self.assertEqual(at(True, [], [])['todo'], 'connect your main source')
-        self.assertEqual(at(True, ['Work mail'], [])['todo'], 'about your work')
-        firstrun.skip_about(s)
+        self.assertEqual(at(True, ['Work mail'], [])['todo'], 'is this you?')
+        firstrun.save_about(s, {})
         self.assertEqual(at(True, ['Work mail'], [])['todo'], 'reading what came in')
         self.assertEqual(at(True, ['Work mail'], [{'MessageId': 1}])['todo'], '')
 
@@ -279,14 +347,14 @@ class StateTests(unittest.TestCase):
         def chip(inbound, items):
             with mock.patch.object(server, 'store', s), mock.patch('taskuary.setup._ai', return_value={'ready': True, 'Name': 'x', 'pick': ''}),                     mock.patch('taskuary.setup._inbound', return_value=inbound), mock.patch('taskuary.setup._first_items', return_value=items),                     mock.patch('taskuary.clis.detect', return_value=[]):
                 return TestClient(server.app).get('/api/setup').json()
-        s.set_setting('triage_ai', 'cli:codex', 'owner'); firstrun.skip_about(s)
+        s.set_setting('triage_ai', 'cli:codex', 'owner'); firstrun.save_about(s, {})
         out = chip([], [])
         self.assertEqual((out['step'], out['todo'], out['left']), ('email', 'connect your main source', 1))
-        # About your work unanswered is a step left too: the chip read plain "Setup" over a survey never seen (2026-10-16)
+        # Is this you? unanswered is a step left too: the chip read plain "Setup" over a survey never seen (2026-10-16)
         s.set_setting(firstrun.ABOUT_KEY, '', 't')
         out = chip(['Work mail'], [{'MessageId': 1}])
-        self.assertEqual((out['left'], out['todo']), (1, 'about your work'))
-        firstrun.skip_about(s)
+        self.assertEqual((out['left'], out['todo']), (1, 'is this you?'))
+        firstrun.save_about(s, {})
         self.assertEqual(chip(['Work mail'], [{'MessageId': 1}])['left'], 0)
 
     def test_no_report_asks_an_ai_nobody_picked_yet(self):
@@ -523,7 +591,7 @@ class NonCoderAuditTests(unittest.TestCase):
         self.assertNotIn('npm', out['why']); self.assertIn('npm', firstrun._fix(self.s)['detail'])
 
     def test_an_empty_mailbox_says_nothing_new_rather_than_reading_for_good(self):
-        self.s.set_setting('triage_ai', 'cli:codex', 'owner'); firstrun.skip_about(self.s)
+        self.s.set_setting('triage_ai', 'cli:codex', 'owner'); firstrun.save_about(self.s, {})
         g = self.s.get_connector_by_type('gmail')
         self.s.save_connector({'ConnectorId': g['ConnectorId'], 'Active': 1}, 'owner')
         self.s._exec('UPDATE connector SET LastSyncAt=? WHERE ConnectorId=?', ('2026-10-17 09:00:00', g['ConnectorId']))
@@ -565,7 +633,7 @@ class MainSourceTests(unittest.TestCase):
     def passes(self, st):
         rail = {r['key']: r for r in st['rail']}
         self.assertEqual(st['step'], 'reading'); self.assertTrue(rail['mail']['done']); self.assertTrue(rail['about']['open'])
-        self.assertEqual(st['todo'], 'about your work'); self.assertTrue(st['sources'], 'About your work counts it as connected')
+        self.assertEqual(st['todo'], 'is this you?'); self.assertTrue(st['sources'], 'Is this you? counts it as connected')
 
     def test_a_task_system_alone_passes(self):
         c = self.on('monday', 'monday', 'Alex Doyle')
@@ -578,7 +646,7 @@ class MainSourceTests(unittest.TestCase):
         with mock.patch.object(server, 'store', self.s), mock.patch.object(firstrun, 'first_digest'):
             r = client.post('/api/setup/first-run/finish')
             self.assertEqual(r.status_code, 409); self.assertIn('Connect your main source', r.json()['detail'])
-            self.on('monday', 'monday', 'Alex Doyle'); firstrun.skip_about(self.s)
+            self.on('monday', 'monday', 'Alex Doyle'); firstrun.save_about(self.s, {})
             self.assertEqual(firstrun.unfinished(self.s), '')
             self.assertEqual(client.post('/api/setup/first-run/finish').status_code, 200)
         self.assertEqual(self.s.get_setting(firstrun.DISMISSED), '1')

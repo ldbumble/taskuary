@@ -31,6 +31,34 @@ class NamingTheStoreCopyTests(unittest.TestCase):
             self.assertEqual(clis.runnable('codex'), ('', False))
 
 
+class TheDesktopAppIsNotTheCliTests(unittest.TestCase):
+    """An older Claude Desktop puts its own Claude.exe in WindowsApps, ahead of ~/.local/bin on PATH: setup asked the desktop app for a CLI's
+    version, waited a minute, installed the CLI, and found the desktop app again."""
+    ALIAS = r'C:\Users\alex\AppData\Local\Microsoft\WindowsApps\Claude.exe'
+    CLI = r'C:\Users\alex\.local\bin\claude.exe'
+
+    def looks(self, cli=''):
+        "PATH answers with the alias; asked without WindowsApps, with `cli`."
+        dirs = os.pathsep.join([r'C:\Users\alex\AppData\Local\Microsoft\WindowsApps', 'elsewhere'])
+        def which(cmd, path=None, **kw): return self.ALIAS if path is None or 'WindowsApps' in path else cli
+        return [mock.patch('taskuary.pathcache.which', side_effect=which), mock.patch.object(agents, '_fresh_path', return_value=dirs),
+                mock.patch.object(agents, '_programs_copy', return_value='')]
+
+    def test_the_cli_beside_it_is_the_one_found(self):
+        from taskuary import cliinstall
+        ps = self.looks(self.CLI)
+        for p in ps: p.start(); self.addCleanup(p.stop)
+        self.assertEqual((clis.which('claude'), cliinstall.find('claude')), (self.CLI, self.CLI))
+
+    def test_the_app_alone_is_no_cli_so_install_is_offered(self):
+        from taskuary import cliinstall
+        ps = self.looks() + [mock.patch.object(cliinstall.Path, 'exists', return_value=False)]
+        for p in ps: p.start(); self.addCleanup(p.stop)
+        self.assertEqual(cliinstall.find('claude'), '')
+        row = next(k for k in clis.detect() if k['name'] == 'claude')
+        self.assertFalse(row['installed'], 'the card offers Install, not a check of the desktop app')
+
+
 class SayingWhatHappenedTests(unittest.TestCase):
     def test_the_message_names_the_cause_and_the_command_that_shows_it(self):
         said = agents.denied_msg('codex', r'C:\Program Files\WindowsApps\x\codex.EXE', 'Access is denied.')

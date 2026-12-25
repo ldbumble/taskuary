@@ -18,7 +18,7 @@ import { ButtonBar } from "./ButtonBar.jsx";
 import CloseIcon from "@mui/icons-material/Close";
 import api from "./api";
 import { prefetchTask } from "./taskDetail.js";
-import { ACCENT, ACCENT2, BORDER, DIM, FAINT, INK, PANEL, ROLES, mono } from "./theme.jsx";
+import { ACCENT, BORDER, DIM, FAINT, INK, PANEL, ROLES, label as smallLabel, mono } from "./theme.jsx";
 import { ChannelIcon, MicButton, useAgents, usePeopleSearch } from "./ui.jsx";
 import { withFound } from "./peopleSearch.js";
 import { outcomeOf } from "./dispatchOutcome.js";
@@ -56,8 +56,7 @@ const TITLE = { chat: "What do you need?", agent: "An agent's job", workflow: "A
   skill: "A skill", send: "A message", meeting: "A meeting", goal: "A goal", note: "A note" };
 
 const Label = ({ children }) => (
-  <Typography sx={{ ...mono, fontSize: 9.5, fontWeight: 600, letterSpacing: ".11em",
-    textTransform: "uppercase", color: ACCENT2, mb: 0.75 }}>{children}</Typography>
+  <Typography sx={{ ...smallLabel, mb: 0.75 }}>{children}</Typography>
 );
 
 const Fork = ({ on, title, hint, onClick }) => (
@@ -491,7 +490,11 @@ export default function NewSheet({ open, active = true, onClose, onDone, onOpenT
             onPicked={(d) => { setOk(`${d.ref} — the invite is drafted in its chat, waiting for your ${btn("approve")}. Nothing went out.`); onDone?.(); onOpenTask?.(d.taskId); }} />
         )}
 
-        {agentBox ? <Box data-tq-new-agent-box="">
+        {agentBox ? <Box data-tq-new-agent-box="" sx={{
+          // ...ON A PHONE ITS WORDS HAVE THE BOX'S WHOLE WIDTH, its tools on the line under them: beside the paperclip, the mic, the AI and Send
+          // they had one letter's width, and the box asked for what you need in a column a letter wide
+          "@media (max-width: 599.95px)": { "& .tq-aui-composer": { flexWrap: "wrap" }, "& .tq-aui-input": { order: -1, flex: "1 0 100%" }, "& .tq-aui-send": { ml: "auto" },
+            "& .tq-aui-composer > [data-tq-switch-ai], & .tq-aui-composer > :has(> [data-tq-switch-ai])": { flex: "1 1 0", minWidth: 0, display: "flex" } } }}>
           {kind !== "chat" && <Label>{aboutLabel}</Label>}{/* ...New's own box: its title already asks it */}
           {/* ...THE CHAT'S OWN BOX (AgentSummary.PromptBox): paperclip, words, mic, Send - typing and Send make the task, start its agent and open
               its chat. With no AI connected it says so, with the way to connect one */}

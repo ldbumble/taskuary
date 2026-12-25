@@ -405,9 +405,26 @@ def which(cmd: str) -> str:
     from .agents import _fresh_path
     from .pathcache import which as w
     found = w(cmd)
-    if found: return found
-    try: return w(cmd, path=_fresh_path()) or ''
-    except OSError: return ''            # a registry we cannot read is not an error worth raising
+    if not found:
+        try: found = w(cmd, path=_fresh_path()) or ''
+        except OSError: return ''        # a registry we cannot read is not an error worth raising
+    return (ordinary(cmd) or found) if store_app(found) else found
+
+
+def ordinary(cmd: str) -> str:
+    """The copy of `cmd` that is not a Store package's, or ''. An older Claude Desktop puts a `Claude.exe` of its own in WindowsApps, ahead of
+    ~/.local/bin on PATH: setup asked the desktop app for a CLI's version, waited out the minute, installed the CLI, and then found the
+    desktop app again (code.claude.com/docs, "Claude Desktop overrides the `claude` command on Windows")."""
+    import os
+    from .agents import _fresh_path, _programs_copy
+    from .pathcache import which as w
+    base = cmd if cmd.lower().endswith('.exe') else f'{cmd}.exe'
+    if (p := _programs_copy(base)): return p
+    try: dirs = _fresh_path().split(os.pathsep)
+    except (OSError, ImportError): dirs = os.environ.get('PATH', '').split(os.pathsep)
+    dirs = [d for d in dirs if d and not store_app(d.rstrip('\\/') + '\\')] + [os.path.join(os.path.expanduser('~'), '.local', 'bin')]
+    found = w(cmd, path=os.pathsep.join(dirs)) or ''
+    return '' if store_app(found) else found
 
 
 def runnable(cmd: str) -> tuple:
@@ -437,7 +454,8 @@ def detect(store=None) -> list:
     have = {a['Name'] for a in rows} | {cmd_of(a) for a in rows}
     out = []
     for k in KNOWN:
-        found = which(k['cmd'])
+        # ...a Store package's stub alone is not one the agents can start (ordinary): not installed, so Install is offered
+        found = '' if store_app(p := which(k['cmd'])) else p
         # a CLI nobody has installed is exactly who the Install button is for, so it gets a row.
         # Dropping it is what left the wizard saying "no AI CLI found" with nothing to press.
         # `install` is the RECIPE the row is an install of - what the button posts. It is not the

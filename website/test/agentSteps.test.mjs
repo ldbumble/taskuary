@@ -329,13 +329,16 @@ test("a step says what it did: a seeded file by what is in it, a view by its tit
 // itself, and only a card that asks his yes to an act says "yes"
 test("every kind propose takes reads as its own step line; only an act asking his yes says yes", () => {
   const reg = JSON.parse(fs.readFileSync(new URL("../../taskuary/proposekinds.json", import.meta.url), "utf8")).kinds;
-  const drafts = ["reply", "email", "post"];
+  const drafts = ["reply", "email", "post"], mayRun = ["break_out"];      // ...mayRun: may go with no press, so its line promises none
   for (const [k, v] of Object.entries(reg)) {
     const s = describeCall("mcp__taskuary__propose", { kind: k, text: "Hi" }).summary;
     assert.equal(s, v.step, `${k} reads its own line`);
     if (drafts.includes(k)) { assert.doesNotMatch(s, /yes/i, `${k} is no approval: ${s}`); assert.match(s, new RegExp(`^Drafted an? ${k}$`), `${k} says what it drafted`); }
+    else if (mayRun.includes(k)) assert.doesNotMatch(s, /yes/i, `${k} may have run with no press: ${s}`);
     else assert.equal(s, "Asked for your yes", `${k} asks his yes to an act`);
   }
+  assert.equal(describeCall("mcp__taskuary__propose", { kind: "git", how: "pr" }).summary, "Asked for a pull request");
+  assert.equal(describeCall("mcp__taskuary__propose", { kind: "git", how: "push" }).summary, "Asked for your yes");
   assert.equal(describeCall("mcp__taskuary__propose", { kind: "reply", text: "Thanks, Erin" }).summary, "Drafted a reply");
   assert.equal(describeCall("mcp__taskuary__ask_owner", { question: "Which day?" }).summary, "Asked you a question");
 });

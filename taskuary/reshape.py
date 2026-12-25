@@ -85,10 +85,11 @@ def split_task(store, tid: int, second: dict, first: dict = None, move_message_i
                              'Tags': t.get('Tags'), **({'Assignee': own} if own else {})}, actor)
     moved, going = move_part(store, tid, new, move_message_ids, (second or {}).get('items'), actor)
     said = [plural(len(moved), 'message')] * bool(moved) + [plural(len(going), 'to-do')] * bool(going)
-    store.add_comment(tid, actor, 'human',
+    kind = 'agent' if actor == 'agent' else 'human'
+    store.add_comment(tid, actor, kind,
                       f'Broke this in two: "{title[:120]}" is now {task_ref(new)}'
                       + (f' ({" and ".join(said)} moved with it).' if said else '.'))
-    store.add_comment(new, actor, 'human', f'Broken out of {task_ref(tid)} - triage filed two jobs as one.')
+    store.add_comment(new, actor, kind, f'Broken out of {task_ref(tid)} - triage filed two jobs as one.')
     store.audit('task', new, 'split_from_task', actor, detail={'from_task': tid, 'messages': moved, 'items': [i['id'] for i in going]})
     store.audit('task', tid, 'split_into_task', actor, detail={'new_task': new, 'title': title[:120]})
     return new
@@ -102,14 +103,14 @@ def bring(store, tid: int, mids, why: str, actor: str) -> list:
     return put
 
 
-def move_part(store, tid: int, dst: int, message_ids, items, actor: str = 'owner') -> tuple:
+def move_part(store, tid: int, dst: int, message_ids, items, actor: str = 'owner', why: str = '') -> tuple:
     """(the messages moved, the to-dos moved) from `tid` to `dst`: only the messages named, and the to-dos by id - a break-out's part, to a
     new task (split_task) or to the open task that is already that work (proposals break_out, ingest.same_work)."""
     mine = {m['MessageId'] for m in store.list_messages(tid)}
     moved = [int(m) for m in (message_ids or []) if int(m) in mine]
     for mid in moved:
         store.arrive(mid, dst, 'routed', decided=True)
-        store.add_route(mid, dst, 'split', None, f'{task_ref(tid)} was two jobs - this one is {task_ref(dst)}', [], actor)
+        store.add_route(mid, dst, 'split', None, why or f'{task_ref(tid)} was two jobs - this one is {task_ref(dst)}', [], actor)
     # THE TO-DOS GO WITH THEIR JOB (B13, the email walk 2026-10-29): a split left every box on the first task - the second job's
     # own to-do stayed under the first and the new task had none. The boxes keep their ids, ticks and notes
     want = {str(x) for x in (items or [])}
@@ -117,8 +118,36 @@ def move_part(store, tid: int, dst: int, message_ids, items, actor: str = 'owner
     going = [i for i in todo if i.get('id') in want]
     if going:
         store._write_checklist(tid, [i for i in todo if i.get('id') not in want], actor)
-        store._write_checklist(dst, [*store.task_checklist(dst), *going], actor)
+        have = store.task_checklist(dst); there = {i.get('id') for i in have}
+        store._write_checklist(dst, [*have, *(i for i in going if i.get('id') not in there)], actor)
     return moved, going
+
+
+def undo_split(store, tid: int, key: str) -> dict:
+    """His Undo on the line a part its agent moved out left in task `tid`'s chat (proposals.unasked): what moved and is still there comes back, and
+    the task made for it closes where nothing else is on it. Refused once either task has moved on - work there would be lost with it, and joining
+    two tasks is Merge's. Once; the line says what came of it. {'ok': True} or {'ok': False, 'why': ...}."""
+    from . import chatlog, concierge, general, ingest
+    with store.one_write():
+        x = chatlog.get(store, int(tid), str(key))
+        if not x or x.get('kind') != 'note' or not x.get('split'): return {'ok': False, 'why': 'there is no move on this line'}
+        if x.get('undone'): return {'ok': True, 'already': True}
+        new, back, shut = int(x['split']), task_ref(tid), ('done', 'dropped')
+        if not (t := store.get_task(new)): return {'ok': False, 'why': f'{task_ref(new)} is gone - nothing was moved'}
+        if store.get_task(tid)['Status'] in shut: return {'ok': False, 'why': f'{back} is closed - reopen it first, then undo'}
+        if t['Status'] in shut: return {'ok': False, 'why': f'{task_ref(new)} is closed already - nothing was moved'}
+        if ingest.live_agent(store, new) or any(c['CommentId'] > int(x.get('since') or 0) for c in store.list_comments(new)):
+            return {'ok': False, 'why': f'{task_ref(new)} has been worked on since - to join the two, merge it into {back}'}
+        if store._one("SELECT ReviewId FROM review WHERE TaskId=? AND (Status='held' OR Status='pending' AND Kind<>'slot')", (new,)):
+            return {'ok': False, 'why': f'{task_ref(new)} has an action or draft waiting - deal with it before undoing the split'}
+        moved, going = move_part(store, new, tid, x.get('messages'), x.get('items'), 'owner', why=f'put back on {back} - your Undo')
+        alone = not store.list_messages(new) and not store.task_checklist(new)
+        if alone: concierge.close_task(store, new, 'owner', save=False, status='dropped', press=False)
+        said = ' and '.join([plural(len(moved), 'message')] * bool(moved) + [plural(len(going), 'to-do')] * bool(going)) or 'nothing was left there to move'
+        chatlog.update(store, int(tid), str(key), undone=True, text=f"Undone: {said}{' back from ' + task_ref(new) if moved or going else ''}" + (f', {task_ref(new)} closed' if alone else ''))
+        store.audit('task', int(tid), 'split_undone', 'owner', detail={'task': new, 'messages': moved, 'items': [i['id'] for i in going], 'closed': alone})
+    general.to_agent(store, tid, f"The owner undid moving part of {back} to {task_ref(new)}: it is {back}'s work again.", 'router', wake=False)
+    return {'ok': True}
 
 
 def _why(sig: dict) -> str:

@@ -32,7 +32,7 @@ import { connectTool, signState, toolGuide } from "./videoSignIn.js";
 import { removeWords, usedBy } from "./connectorUses.js";
 import { nothingMatches } from "./searchHits.js";
 import { connectName, connectionWish, openBugReport } from "./bugReportOpen.js";
-import { PANEL, PANEL2, BORDER, DIM, FAINT, INK, mono } from "./theme.jsx";
+import { PANEL, PANEL2, BORDER, DIM, FAINT, INK, label, mono } from "./theme.jsx";
 import { ChannelIcon, StatusDot, timeAgo, Crumb, UnderTabs, Empty, FilterPills, SideRail, Confirm, ConfirmDelete } from "./ui.jsx";
 import { UndoLine, removeNow } from "./Removed.jsx";
 import { AllowFiles, GoogleFiles, MS_FILES_HINT } from "./FileAccess.jsx";
@@ -2844,7 +2844,7 @@ function CardSkills({ type }) {
   const go = (slug) => { openAppLink(`skill=${slug}`); };
   return (
     <Box sx={{ mt: 3, p: 1.5, border: `1px solid ${BORDER}`, borderRadius: 2, bgcolor: PANEL }}>
-      <Typography variant="caption" sx={{ color: "var(--tq-success, #6f8a6e)", fontWeight: 600, letterSpacing: 1, display: "block", mb: 0.75 }}>
+      <Typography variant="caption" sx={{ ...label, display: "block", mb: 0.75 }}>
         Skills - what this connection does for you
       </Typography>
       {books.length === 0 && (
@@ -5329,8 +5329,8 @@ const ProcessingStep = ({ conn, reload, n }) => {
   return (
     <Box sx={{ mt: 2 }}>
       <Box sx={{ display: "flex", alignItems: "center", gap: 0.5 }}>
-        <Typography variant="caption" sx={{ ...mono, color: FAINT, letterSpacing: 1, fontSize: 10 }}>
-          {n} · PROCESSING — ONE BY ONE, OR RANKED TOGETHER
+        <Typography variant="caption" sx={{ ...label }}>
+          {n} · Processing - one by one, or ranked together
         </Typography>
         <IconButton size="small" onClick={(e) => setAnchor(e.currentTarget)} title="How the two modes work" sx={{ p: 0.25 }}>
           <InfoOutlinedIcon sx={{ fontSize: 14, color: FAINT }} />
@@ -5350,7 +5350,7 @@ const ProcessingStep = ({ conn, reload, n }) => {
               border: `${mode === v ? 1.5 : 1}px solid ${mode === v ? "var(--tq-border-strong, #6f8a6e)" : BORDER}`,
               "&:hover": { borderColor: "var(--tq-border-strong, #6f8a6e)" } }}>
             <Box sx={{ display: "flex", alignItems: "center", gap: 0.75 }}>
-              <Radio size="small" checked={mode === v} sx={{ p: 0 }} />
+              <Radio size="small" checked={mode === v} sx={{ p: 0, "&.Mui-focusVisible": { outlineOffset: "2px" } }} />
               <Typography sx={{ color: INK, fontWeight: 600, fontSize: 13 }}>{title}</Typography>
               {v === "clear" && <Typography variant="caption" sx={{ color: FAINT }}>default</Typography>}
             </Box>
@@ -5391,8 +5391,8 @@ const CombineStep = ({ conn, n }) => {
   };
   return (
     <Box sx={{ mt: 2 }} data-testid="combine-level">
-      <Typography variant="caption" sx={{ ...mono, color: FAINT, letterSpacing: 1, fontSize: 10 }}>
-        {n} · COMBINE — HOW READILY MESSAGES FROM HERE JOIN A TASK
+      <Typography variant="caption" sx={{ ...label }}>
+        {n} · Combine - how readily messages from here join a task
       </Typography>
       <Box sx={{ px: 1.5, mt: 0.5, maxWidth: 420 }}>
         <Slider size="small" min={LO} max={HI} step={1} marks={MARKS} value={level} aria-label="Combine level"
@@ -5422,8 +5422,8 @@ const InboundStep = ({ conn, m, mine, reload }) => {
   return (
     <Box sx={{ mt: 1, maxWidth: 640 }}>
       {/* 1 — the switch: does this connection create work at all */}
-      <Typography variant="caption" sx={{ ...mono, color: FAINT, letterSpacing: 1, fontSize: 10 }}>
-        1 · DOES IT CREATE WORK
+      <Typography variant="caption" sx={{ ...label }}>
+        1 · Does it create work
       </Typography>
       {["trigger", "feed"].map((key) => (
         <RoleRow key={key} on={roles.has(key)} onToggle={() => toggle(key)}
@@ -5433,8 +5433,8 @@ const InboundStep = ({ conn, m, mine, reload }) => {
       {/* 2 — github only: what each repo's items do, overriding the switch per repo */}
       {gh && (
         <Box sx={{ mt: 2 }}>
-          <Typography variant="caption" sx={{ ...mono, color: FAINT, letterSpacing: 1, fontSize: 10 }}>
-            2 · PER REPO — WHAT ISSUES AND PRS DO
+          <Typography variant="caption" sx={{ ...label }}>
+            2 · Per repo - what issues and pull requests do
           </Typography>
           <Typography variant="caption" sx={{ color: FAINT, display: "block", mt: 0.5, mb: 0.5 }}>
             <b>tasks</b> = sorted like everything else that comes in, <b>feed</b> = shown to read only, <b>replies</b> (issues) = the issues
@@ -5488,8 +5488,8 @@ const InboundStep = ({ conn, m, mine, reload }) => {
       {/* the standing prompt, right where inbound is decided */}
       {prompts.length > 0 && (
         <Box sx={{ mt: 2, opacity: on ? 1 : 0.5 }}>
-          <Typography variant="caption" sx={{ ...mono, color: FAINT, letterSpacing: 1, fontSize: 10 }}>
-            {(gh || combines(conn.Type)) ? "4" : "3"} · WHAT THE AGENT IS TOLD ABOUT WORK FROM HERE
+          <Typography variant="caption" sx={{ ...label }}>
+            {(gh || combines(conn.Type)) ? "4" : "3"} · What the agent is told about work from here
             {on ? "" : " — turn inbound on above first"}
           </Typography>
           {prompts.map(([key, label, hint]) => (

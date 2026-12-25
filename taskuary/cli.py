@@ -253,7 +253,7 @@ def _sign_form(args, agent):
 
 def main():
     ap = argparse.ArgumentParser(prog='taskuary', description='Your AI work partner. Mail, chats and tickets become one list in the right order; '
-                                 'your agents do the work, and nothing goes out until you approve. Free, open source, runs on your computer.')
+                                 'your agents do the work, and replies stay drafts until you press Send. Free, open source, runs on your computer.')
     ap.add_argument('--host', help='override [server].host (0.0.0.0 to listen on all interfaces)')
     ap.add_argument('--port', type=_port, help='override [server].port')
     ap.add_argument('--no-browser', action='store_true', help="don't open a browser tab when the server starts")
@@ -484,7 +484,8 @@ def main():
                                         'agent': os.environ.get('TASKUARY_AGENT') or 'agent'}, agent)
         if not got: return
         r, out = got
-        print(f"item {args.item}: {'settled' if out.get('state') == 'done' else 'waiting on the owner'}" if out.get('ok')
+        print(f"item {args.item}: { {'done': 'settled', 'working': 'yours to change now'}.get(out.get('state'), 'waiting on the owner')}"
+              + (f"\nnext: {out['next']}" if out.get('next') else '') if out.get('ok')
               else f"not saved: {out.get('why') or out.get('detail') or r.text[:200]}")
         return
     if args.reply_not_needed:

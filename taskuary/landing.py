@@ -16,7 +16,7 @@ card here - the agent pushes from its shell, and where the rulebook holds it (th
 command for his press (shellgate). Asked as a card (propose kind git, how push), it is told so and pushes there.
 """
 from .timewords import plural
-import bisect, json, os, re, time
+import bisect, json, os, re, shlex, time
 from pathlib import Path
 from loguru import logger
 
@@ -39,7 +39,6 @@ def _run(cwd, *args, timeout=60) -> tuple:
 def _push_as_agent(store, tid, cwd, *args, timeout=180) -> tuple:
     """A push his press makes, run as the agent's own `git push` would run (shellgate.run_: its shell, its git, its credentials) - never
     Taskuary's own git, which on his machine is not always the one that can push. -> (exit code, what git said, '')."""
-    import shlex
     from .shellgate import as_him, run_
     line = 'git ' + ' '.join(shlex.quote(str(a)) for a in args)
     # ...WALLED, BY THE ONE ROAD EVERY PUSH RUN AS HIM GOES (as_him): no hook, no program of the repo's own - the agent wrote that repo - and
@@ -483,7 +482,8 @@ def _repo(cwd) -> str:
 
 NO_GITHUB = "this checkout's origin is not a GitHub repository"          # ...one sentence for the raise (propose) and the press (_pr)
 def propose(store, tid: int, how: str, why: str = '', actor: str = 'agent') -> dict:
-    """The agent's own read of how its branch should land: the close-out's question shows it marked. It lands nothing. A push is never
+    """The agent's own read of how its branch should land: the close-out's question shows it marked. It lands nothing - a draft pull request on a
+    repo he connected is opened at once (_draft_pr), and is still his to merge. A push is never
     asked here - it is the agent's own `git push` (PUSHED_BY_SHELL). `how` '': it asked to land with no pick of its own, and none is marked."""
     how = str(how or '').strip().lower()
     if how in ('push', 'deploy'): raise ValueError(PUSHED_BY_SHELL)
@@ -518,6 +518,7 @@ def propose(store, tid: int, how: str, why: str = '', actor: str = 'agent') -> d
                      'raised': prev.get('raised') if stands and prev.get('raised') else time.time(),       # ...its place among its turn's steps (chatlog._land)
                      **({'first': prev.get('first') or prev['at']} if stands else {})}
     _save(store, tid, r)
+    if how == 'pr' and (out := _draft_pr(store, tid, state(store, tid))): return out
     store.add_comment(tid, actor, 'agent', f"Proposes to land {s['branch']}" + (f": {named}" if how else '') + (f" - {r['proposal']['why']}" if r['proposal']['why'] else '') + '.')
     store.audit('task', tid, 'land_proposed', actor, detail={'how': how})
     try:                                          # ...and asked on a chat bound to the task (agentchannels.py): answered there by the owner alone
@@ -531,6 +532,22 @@ def propose(store, tid: int, how: str, why: str = '', actor: str = 'agent') -> d
     from .cardqueue import LAND
     if presswait.raised(LAND): cardrow.raised(store, tid, presswait.land(store, tid))    # ...the call that raised it holds at it (agenttools.held), as at any card
     return {'ok': True, 'says': f"The owner sees the {named} card now - nothing lands until they press it." + again}
+
+
+def _draft_pr(store, tid: int, s: dict) -> dict | None:
+    """A pull request asked for by name on a repo he connected opens now, a draft, as the agent's own `gh pr create` there does (locked rule 9: a commit,
+    a branch and a pull request are pressed for him; gate.deploy decides both roads). None where it is his press: another repo, a stranger's task, a
+    branch whose push ships (`deploy`, `release`: read by the one rule that holds the agent's own `git push` of it, shellgate).
+    Nothing lands: the merge is the step that ships, and stays his. GitHub's no is the call's answer, and no card is left whose press meets it again."""
+    from . import gate, shellgate
+    if not (s and s['ask'] and s['repo']) or gate.theirs(store, tid) or not gate.deploy(store, tid, {'action': 'open_pr', 'repo': s['repo']})[0]: return None
+    if any(a.get('kind') != 'branch' for a in shellgate.acts(shlex.join(['git', 'push', '-u', 'origin', s['branch']]), s['cwd'], **shellgate.its(store, tid))): return None
+    try: return _pr(store, tid, s, 'agent')
+    except Refused as e:
+        r = record(store, tid); r.pop('proposal', None); _save(store, tid, r)
+        store.audit('task', tid, 'land_refused', 'agent', detail={'how': 'pr', 'why': str(e)[:300]})
+        from .agenttools import refusal
+        raise ValueError(refusal(str(e), 'do what that needs and ask again; where only he can (a token, its permissions), tell him in one line')) from e
 
 
 # A GIT ACT PROPOSED ANY WAY IS THE CARD'S BUTTONS (the owner, 2026-11-09: "actions should be cards/buttons"): `land` or `open_pr` on a task
@@ -754,20 +771,20 @@ def revert(store, tid: int, picks: list, actor: str = 'owner') -> dict:
 
 
 def _landed(store, tid, how, said_, actor, at_sha='', **extra) -> dict:
-    r = record(store, tid)
-    r['landed'] = {'how': how, 'at': time.strftime('%Y-%m-%d %H:%M:%S'), 'sha': at_sha, **extra}
+    r, own = record(store, tid), actor == 'agent'          # ...opened with no press of his (_draft_pr): its card says so, and the call is answered here
+    r['landed'] = {'how': how, 'at': time.strftime('%Y-%m-%d %H:%M:%S'), 'sha': at_sha, **({'unasked': True} if own else {}), **extra}
     _save(store, tid, r)
-    store.add_comment(tid, actor, 'human', said_)
+    store.add_comment(tid, actor, 'agent' if own else 'human', said_)
     store.audit('task', tid, 'landed', actor, detail={'how': how, 'sha': at_sha[:12], **extra})
     # ...AND THE AGENT GOES ON: a branch landed or a pull request opened was the press its turn waited on (the owner, 2026-11-09: "when you hit
     # approve the agent continues and says what it did and what the next steps are")
-    _hand_back(store, tid, f"{said_} The owner pressed {HOW[how]} on your branch.")
+    if not own: _hand_back(store, tid, f"{said_} The owner pressed {HOW[how]} on your branch.")
     return {'ok': True, 'how': how, 'says': said_, **extra}
 
 
 def _pr(store, tid, s, actor) -> dict:
-    """Open a PR: the branch pushed and a draft pull request opened through the GitHub card. Reached only by the owner's answer - their
-    press is the push's press (an agent's propose_land only marks the question)."""
+    """Open a PR: the branch pushed and a draft pull request opened through the GitHub card. Reached by the owner's answer - their press is the
+    push's press - and, on a repo he connected, by its agent's asking for one (_draft_pr)."""
     from . import ci
     cwd, base, br, repo = s['cwd'], s['base'], s['branch'], s['repo']
     if not repo: raise Refused(f'{NO_GITHUB} - push it and open the pull request by hand')

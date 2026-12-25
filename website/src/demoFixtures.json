@@ -813,7 +813,7 @@
  },
  "/api/setup": {
   "step": "done",
-  "todo": "about your work",
+  "todo": "is this you?",
   "brain": {
    "ready": true,
    "name": "Claude",
@@ -1023,11 +1023,11 @@
    },
    {
     "key": "about",
-    "label": "About your work",
+    "label": "Is this you?",
     "done": false,
     "open": true,
     "optional": false,
-    "need": "save or skip the answers first",
+    "need": "say it is you first",
     "sub": ""
    },
    {
@@ -1055,7 +1055,7 @@
     "open": false,
     "optional": false,
     "need": "",
-    "sub": "after AI, your main source and About your work"
+    "sub": "after AI, your main source and your answers"
    }
   ],
   "ready": false,

@@ -2361,6 +2361,10 @@ def _review(store, tid: int, a: dict, doors: dict) -> str:
                                  "anywhere else, put it up in your browser - its final Post waits for his press"))
     # ...A MERGE OR A CLOSE OF WHAT THIS TASK CLOSES OUT - its pull request, the issue or tracker item it came from - is that close-out's card
     # (proposals.closing marks it); anywhere else a merge is the landing card's
+    from . import batch
+    if k == 'git' and str(a.get('how') or '').strip().lower() == 'merge' and batch.is_batch(store, tid):      # ...one of a batch's, by its number
+        was, p = verdicts.unsent(store, tid), {'action': 'merge_pr', **{x: str(a[x]) for x in ('number', 'text', 'why') if a.get(x)}}
+        return _j(replaced(store, doors, tid, was, doors['propose'](tid, p), a.get('replaces'), 'a new proposal takes its place'))
     if k == 'git' and (how := str(a.get('how') or '').strip().lower()) in ('merge', 'close') and (o := proposals.owed_closeout(store, tid)) and o['how'] == how:
         was, p = verdicts.unsent(store, tid), {'action': o['action'], **{x: str(a[x]) for x in ('text', 'why') if a.get(x)}}
         return _j(replaced(store, doors, tid, was, doors['propose'](tid, p), a.get('replaces'), 'a new proposal takes its place'))

@@ -439,14 +439,14 @@ def asked(t: dict) -> str:
     return (th.get('asking') if isinstance(th, dict) else '') or t.get('Items') or t.get('Summary') or ''
 
 
-def open_items(store, skip=(), limit: int = OPEN_ITEMS) -> list:
+def open_items(store, skip=(), limit: int = OPEN_ITEMS, after: int = 0) -> list:
     """The owner's open tasks and Watching items as one line each - ref and tid, title, what it asks, where it came from, age - so an
     arrival about the same matter from anyone, on any channel, can be named as that task (same_as). `skip` is what triage was already
-    shown. Evidence, never a rule: the model says whether one of them is this."""
+    shown; `after`, only the ones opened after that task. Evidence, never a rule: the model says whether one of them is this."""
     from .senders import channel_name
     out = []
     for t in store.tasks_open_brief(limit + len(skip)):
-        if t['TaskId'] in skip: continue
+        if t['TaskId'] in skip or t['TaskId'] <= after: continue
         src = 'yours' if _own(t) else ', '.join(x for x in (channel_name(t.get('Channel') or t.get('Source')), _short(t.get('FromName'), 30)) if x)
         out.append(_item(t, src, 'watching' if t.get('WatchedAt') else '', waits=' · '.join(x for x in (_agent(store, t), _stands(store, t)) if x)))
         if len(out) >= limit: break

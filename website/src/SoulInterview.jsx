@@ -9,7 +9,7 @@ import {
 import { ButtonBar } from "./ButtonBar.jsx";
 import AutoAwesomeIcon from "@mui/icons-material/AutoAwesome";
 import api from "./api";
-import { BORDER, DIM, FAINT, INK, PANEL2 } from "./theme.jsx";
+import { BORDER, DIM, FAINT, INK, PANEL2, label } from "./theme.jsx";
 import { plural } from "./timeWords.js";
 
 export default function SoulInterview({ open, onClose, onWritten }) {
@@ -75,8 +75,8 @@ export default function SoulInterview({ open, onClose, onWritten }) {
           </Box>
         ) : question && (
           <>
-            <Typography variant="caption" sx={{ color: FAINT, fontWeight: 600, letterSpacing: ".06em" }}>
-              QUESTION {number} OF {total}
+            <Typography variant="caption" sx={{ ...label }}>
+              Question {number} of {total}
             </Typography>
             <Typography sx={{ fontSize: 19, lineHeight: 1.35, fontWeight: 600, color: INK, mt: 0.75, mb: 1 }}>
               {question.q}

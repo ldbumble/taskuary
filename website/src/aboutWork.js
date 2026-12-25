@@ -1,19 +1,17 @@
-// About your work's questions, in order, and what its one Next sends - plain, so a test reads them without drawing the screen.
-// THE JOB AND WHAT YOU WORK ON ARE ONE STEP (the owner, 2026-11-06): the job description on top, the workstreams the mail was grouped
-// into below it, and one Next for both - nine questions, no longer ten.
-export const STEPS = ["name", "org", "role", "signature", "systems", "mailboxes", "job", "style", "soul"];
-export const MAIL_AT = STEPS.indexOf("mailboxes");
-// Skip before the mailbox step lands on it; on it there is no Skip; past it, Skip leaves the rest (null)
-export const skipTo = (at) => (at < MAIL_AT ? MAIL_AT : null);
-export const canSkip = (step) => step !== "mailboxes";
-// the drafts written from the mail - the server's own list (firstrun.DRAFTS); workstreams has no step of its own, it is drawn under the job
+// IS THIS YOU?, what is decided from its state alone - plain, so a test reads it without drawing the page (FirstRunAbout.jsx).
+// the drafts written from the mail - the server's own list (firstrun.DRAFTS)
 export const DRAFTS = ["job", "workstreams", "style", "soul"];
-export const counter = (at) => `${at + 1} of ${STEPS.length}`;
-// NEXT NEVER WAITS ON THE GROUPING: still running, an empty answer asks the server to keep the defaults once it lands
-// (firstrun.keep_when_ready); ready, the list as the owner left it; nothing to say (failed, none), no call at all
-export const wsAnswer = (d, text = "", edited = false) => d?.state === "running" ? { doc: "workstreams", text: "" }
-  : (d?.state === "ready" || edited) && String(text || "").trim() ? { doc: "workstreams", text } : null;
-export const WS_LATER = "What you work on is still being read from your mail - it fills in on its own; you can change it later on About you.";
+export const FIELDS = ["name", "role", "org", "signature", "systems"];
+// what the server has, under what he typed: a box or a draft he touched is his, whatever the mail says since
+export const under = (mine, data, touched) => ({ ...mine, ...Object.fromEntries(FIELDS.filter((k) => !touched.has(k) && data[k] !== undefined).map((k) => [k, data[k]])) });
+export const textsUnder = (mine, drafts, edited) => ({ ...mine, ...Object.fromEntries(DRAFTS.filter((k) => !edited[k]).map((k) => [k, drafts?.[k]?.text || ""])) });
+// ONE BUTTON, BY WHERE THE READ IS (the owner, 2026-12-24: "one page ... press one button"): while anything is still being written his tasks are the way
+// on, and the page waits for him; written, it is Looks right
+export const writing = (a) => a?.reading?.state === "running" || DRAFTS.some((k) => a?.drafts?.[k]?.state === "running");
+// ...what is his alone, sent on: only the boxes he touched, so what the mail guessed is never kept as his word
+export const typed = (mine, touched) => Object.fromEntries(FIELDS.filter((k) => touched.has(k)).map((k) => [k, mine[k]]));
+// the list as he left it; nothing to say (failed, none, still being read), no call at all
+export const wsAnswer = (d, text = "", edited = false) => ((d?.state === "ready" || edited) && String(text || "").trim() ? { doc: "workstreams", text } : null);
 // the rows About you sends: only the ones the owner changed - an unanswered proposal left alone stays a proposal
 export const changedRows = (was, now) => {
   const old = Object.fromEntries(was.map((r) => [r.slug, JSON.stringify([r.name, !!r.personal, r.keep !== false])]));

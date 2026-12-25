@@ -1,11 +1,11 @@
 """One task per batch (batch.py): a ranked repository's head comes in as ONE task whose items an agent works top-down
 (the owner, 2026-10-12: "they should all come in as one task and the agent will process them one by one picking the
 most valuable one first"). Invented repositories only; no model, no pty."""
-import json, unittest
+import json, os, tempfile, unittest
 from unittest import mock
 
 from taskuary import batch, channels, ingest, rank
-from taskuary.store import MemoryStore
+from taskuary.store import MemoryStore, SQLiteStore
 
 
 def ranked(s, ctype='github'):
@@ -227,12 +227,20 @@ class ItemEndingTests(unittest.TestCase):
         self.assertEqual(general.mail_row(self.s, m)['subject'], 'northwind/portal#2 change 2')
         self.assertEqual(general.mail_row(self.s, {**m, 'Channel': 'slack'})['subject'], '', 'a chat line has no subject')
 
-    def test_a_robots_comment_is_never_the_owners_own_line(self):
-        channels.file_as_context(self.s, {'external_id': 'gh:northwind/portal#2:bot', 'channel': 'github', 'conversation_id': 'gh:northwind/portal#2',
-                                          'subject': 'change 2', 'from_name': 'deploys[bot]', 'body': 'Deployed.'}, 'a robot')
-        m = next(x for x in self.s.list_messages(self.tid) if x['FromName'] == 'deploys[bot]')
-        self.assertFalse(ingest.is_ours(m))
-        self.assertFalse([e for e in self.s._rows("SELECT Body FROM event WHERE TaskId=?", (self.tid,)) if 'Deployed' in e['Body']])
+    def test_a_robots_comment_kept_before_leaves_its_task_once(self):
+        """A deploy bot's comment, stored on the task as the owner's line and then as a stranger's, held the owner's own batch for its Trust."""
+        from taskuary import origin
+        ids = [self.s.add_message({'TaskId': self.tid, 'ExternalId': f'gh:northwind/portal#2:c{st}', 'ConversationId': 'gh:northwind/portal#2', 'Channel': 'github',
+                                   'SourceName': 'northwind/portal', 'FromName': 'deploys[bot]', 'FromEmail': 'deploys[bot]@users.noreply.github.com',
+                                   'BodyText': '[comment by deploys[bot] - association: NONE]\nDeployed.', 'Status': st}) for st in ('context', 'history')]
+        with mock.patch.object(batch, 'repo_public', return_value=True): self.assertIn('deploys[bot]', origin.hold(self.s, self.tid)['line'])
+        self.s._exec("DELETE FROM setting WHERE Name='github_bots_left_out'")
+        path = os.path.join(tempfile.mkdtemp(), 'bots.db'); self.s.cx.execute('VACUUM INTO ?', (path,))
+        s = SQLiteStore(path); self.addCleanup(s.close)                      # ...an older install's data, opened by this version
+        with mock.patch.object(batch, 'repo_public', return_value=True): self.assertNotIn('deploys[bot]', str(origin.hold(s, self.tid)))
+        left = {m['MessageId'] for m in s.list_messages(self.tid)}
+        self.assertTrue(left); self.assertFalse(left & set(ids))
+        self.assertFalse([e for e in s._rows('SELECT Body FROM event WHERE TaskId=?', (self.tid,)) if 'Deployed' in e['Body']])
 
     def test_changes_it_asks_for_on_our_own_pull_request_it_makes_once(self):
         with mock.patch.object(batch, 'outside_row', return_value=False), mock.patch('taskuary.waitroom.add') as told:
@@ -335,6 +343,55 @@ class OwnerActionTests(unittest.TestCase):
         it = self.s.batch_item(self.tid, 'gh:northwind/portal#1')
         self.assertEqual((it['State'], it['EndedWhy']), ('ended', 'You merged it on GitHub.'))
         self.assertEqual(self.s.get_task(self.tid)['Status'], 'open', 'item 2 is still open')
+
+    def reviewed(self):
+        "Both items reviewed, the agent says merge; what `taskuary --item` answered last."
+        for n in (1, 2): self.s.update_batch_item(self.tid, f'gh:northwind/portal#{n}', {'Sha': f'reviewed{n}'})
+        return [batch.report(self.s, self.tid, i, 'Right fix; merge it.', propose='merge') for i in (1, 2)]
+
+    def ask(self, items):
+        "The agent's own call, through the tool server it speaks to."
+        from fastapi.testclient import TestClient
+        from taskuary import server
+        from test_agent_toolbox import hdr
+        with mock.patch.object(server, 'store', self.s):
+            r = TestClient(server.app).post(f'/api/mcp?task={self.tid}', headers=hdr(self.tid),
+                json={'jsonrpc': '2.0', 'id': 1, 'method': 'tools/call', 'params': {'name': 'propose', 'arguments': {'kind': 'git', 'how': 'merge', 'items': items}}}).json()['result']
+        if r['isError']: raise ValueError(r['content'][0]['text'])
+        got = json.loads(r['content'][0]['text'])
+        return {**got, 'batch': (self.s.get_review(got['review']) or {}).get('Batch')}
+
+    def test_a_reviewed_batch_ends_in_one_card_whose_press_merges_all(self):
+        from taskuary import bulkcard, ci, general, ghcloseout, github
+        first, last = self.reviewed()
+        self.assertNotIn('next', first, 'one is still to be reviewed')
+        self.assertIn('"items": [{"number": 1}, {"number": 2}]', last['next'])
+        out = self.ask([{'number': 1}, {'number': 2}])
+        rows = bulkcard.rows(self.s, out['batch'])
+        self.assertEqual([(json.loads(r['DraftText'])['number'], json.loads(r['DraftText'])['sha']) for r in rows], [(1, 'reviewed1'), (2, 'reviewed2')])
+        seen = {'state': 'clean', 'ok': True, 'reason': '', 'note': '', 'offers': [], 'method': 'squash', 'pr': {'sha': 'newer', 'url': 'u'}}
+        with mock.patch.object(ci, '_conn', return_value={'Secret': 'tok'}), mock.patch.object(ghcloseout, 'assess', return_value=seen), \
+             mock.patch.object(github, 'merge_pr', return_value='abcdef123') as merge, mock.patch.object(general, 'to_agent', return_value='woke'):
+            st = bulkcard.run(self.s, out['batch'], wait=True)
+        self.assertEqual((st['state'], st['done'], st['failed']), ('finished', 2, 0), st)
+        self.assertEqual([c.args[2:4] for c in merge.call_args_list], [(1, 'reviewed1'), (2, 'reviewed2')], 'the head that was reviewed, never a newer one')
+        self.assertEqual({i['State'] for i in self.s.batch_items(self.tid)}, {'ended'})
+        self.assertEqual(self.s.get_task(self.tid)['Status'], 'done')
+
+    def test_a_merge_card_takes_only_a_reviewed_pull_request_of_its_own_batch(self):
+        self.reviewed(); self.s.update_batch_item(self.tid, 'gh:northwind/portal#2', {'State': 'waiting'})
+        for n in (2, 99):
+            with self.assertRaises(ValueError): self.ask([{'number': 1}, {'number': n}])
+        self.assertFalse(self.s._rows("SELECT 1 FROM review WHERE TaskId=? AND Status='pending'", (self.tid,)), 'raised whole or not at all')
+
+    def test_a_batchs_merge_waits_for_his_press_on_a_task_that_runs_without_asking(self):
+        from taskuary import bulkcard, gate, presspolicy, yolo
+        self.reviewed(); out = self.ask([{'number': 1}, {'number': 2}]); rows = bulkcard.rows(self.s, out['batch'])
+        self.s._exec('UPDATE task SET Yolo=1 WHERE TaskId=?', (self.tid,))
+        self.assertFalse(any(yolo.goes(self.s, r) for r in rows))
+        with mock.patch.object(gate, 'deploy', return_value=(True, 'k')), mock.patch.object(presspolicy, '_yes', return_value={'k'}), \
+             mock.patch.object(gate, 'theirs', return_value=False):
+            self.assertEqual(yolo.given(self.s, rows), '', 'nor does an earlier merge he pressed answer for this one')
 
     def test_nothing_reviewed_is_not_merged(self):
         from taskuary import github

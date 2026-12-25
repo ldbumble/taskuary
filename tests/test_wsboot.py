@@ -7,7 +7,6 @@ import pytest
 from taskuary import assistant, firstrun, workstreams as W, wsboot
 from taskuary.store import MemoryStore
 from taskuary.testing import Factory
-from tests.waiting import until
 
 ERIN, PAULA, OMAR, MARCUS, MOM = ('erin@northwind.example', 'paula@northwind.example', 'omar@ledger.example', 'marcus@ledger.example',
                                   'mom@family.example')
@@ -86,12 +85,7 @@ def test_the_setup_screen_is_a_draft_the_owner_answers(monkeypatch):
     assert sorted(w['slug'] for w in W.streams(s)) == ['ledger-app', 'northwind-finance-systems']
 
 
-def _settled(s, timeout=10):
-    assert until(lambda: firstrun.drafts(s)['workstreams']['state'] != 'running', timeout), 'the grouping never settled'
-
-
-def test_one_next_with_the_grouping_done_keeps_the_list_as_left_and_the_job(monkeypatch):
-    """ABOUT YOUR WORK IS ONE STEP (the owner, 2026-11-06): the job and the workstreams under it, one Next for both."""
+def test_the_list_as_he_left_it_is_what_is_kept(monkeypatch):
     s = world()
     monkeypatch.setattr('taskuary.llm.build_llm', lambda *a, **k: namer())
     firstrun.learn(s, {}, wait=True, docs=('workstreams',))
@@ -99,41 +93,9 @@ def test_one_next_with_the_grouping_done_keeps_the_list_as_left_and_the_job(monk
     firstrun.accept(s, 'workstreams', json.dumps([{**r, 'name': 'Ledger migration'} if r['slug'] == 'ledger-app' else r for r in rows]))
     got = {w['slug']: w for w in W.streams(s)}
     assert set(got) == {'northwind-finance-systems', 'ledger-app', 'personal'} and got['ledger-app']['name'] == 'Ledger migration'
-    assert got['personal']['personal'] and not firstrun._drafts(s)['workstreams'].get('keep')
+    assert got['personal']['personal']
     # ...the answers came back on the step when setup is opened again: not grouped from the mail a second time
-    assert json.loads(firstrun.about(s)['workstreams'])[0]['kept'] is True
-
-
-def test_one_next_while_the_grouping_runs_keeps_the_defaults_once_it_lands(monkeypatch):
-    """Next never waits on the grouping: pressed while it runs, every workstream is kept once it lands - all ticked, none personal."""
-    import threading
-    s, go = world(), threading.Event()
-    def slow(system, user, **k): go.wait(10); return namer()(system, user, **k)
-    monkeypatch.setattr('taskuary.llm.build_llm', lambda *a, **k: slow)
-    firstrun.learn(s, {}, docs=('workstreams',))
-    assert firstrun.drafts(s)['workstreams']['state'] == 'running'
-    assert firstrun.accept(s, 'workstreams', '')['state'] == 'running'        # the screen's Next, with nothing to answer yet
-    assert W.streams(s) == []
-    go.set(); _settled(s)
-    got = {w['slug']: w for w in W.streams(s)}
-    assert set(got) == {'northwind-finance-systems', 'ledger-app', 'personal'} and not any(w['personal'] for w in got.values())
-    assert 'Q4 budget due 2026-11-15' in W.section(s, 'northwind-finance-systems')
-    assert wsboot.proposals(s) == [] and firstrun.drafts(s)['workstreams']['state'] == 'ready'
-    # ...and nothing running, an empty answer keeps nothing
-    s2 = world(); monkeypatch.setattr('taskuary.llm.build_llm', lambda *a, **k: namer())
-    firstrun.learn(s2, {}, wait=True, docs=('workstreams',)); firstrun.accept(s2, 'workstreams', '')
-    assert W.streams(s2) == [] and len(wsboot.proposals(s2)) == 3
-
-
-def test_a_grouping_that_fails_after_next_keeps_nothing_and_says_why(monkeypatch):
-    import threading
-    s, go = world(), threading.Event()
-    def broken(system, user, **k): go.wait(10); raise RuntimeError('the AI is down')
-    monkeypatch.setattr('taskuary.llm.build_llm', lambda *a, **k: broken)
-    firstrun.learn(s, {}, docs=('workstreams',)); firstrun.accept(s, 'workstreams', '')
-    go.set(); _settled(s)
-    d = firstrun._drafts(s)['workstreams']
-    assert d['state'] == 'failed' and not d['keep'] and W.streams(s) == []
+    assert json.loads(firstrun.drafts(s)['workstreams']['text'])[0]['kept'] is True
 
 
 def test_about_you_changes_what_you_work_on_later_and_a_left_out_one_comes_back(monkeypatch):

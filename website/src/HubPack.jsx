@@ -4,7 +4,7 @@
 // new, the same as his, or differing from his; saved only by his press on exactly that (taskuary/hubpack.py: `shown` is its hash). A page
 // he has is kept unless he ticks theirs; nothing comes in verified; its skills come in switched off.
 import React, { useEffect, useRef, useState } from "react";
-import { Box, Button, Checkbox, Dialog, DialogContent, DialogTitle, Select, Typography } from "@mui/material";
+import { Box, Button, Checkbox, Dialog, DialogContent, DialogTitle, MenuItem, Select, Typography } from "@mui/material";
 import { ButtonBar } from "./ButtonBar.jsx";
 import api from "./api.js";
 import { DIM, FAINT, INK, mono } from "./theme.jsx";
@@ -84,8 +84,8 @@ export default function HubPack({ onDone }) {
             Choose the entries to share. Expand a preview to check the exact text, including comments and evidence.
           </Typography>
           <Head>Workstream</Head>
-          <Select native inputProps={{ "aria-label": "Export workstream" }} value={scope} sx={{ fontSize: 12.5 }} onChange={(e) => { setScope(e.target.value); setPages({}); setSkills({}); }}>
-            {[...new Set(["", ...plan.pages.map((p) => p.workstream), ...plan.skills.map((s) => s.workstream || "")])].map((w) => <option key={w} value={w}>{w || "Unassigned"}</option>)}
+          <Select displayEmpty SelectDisplayProps={{ "aria-label": "Export workstream" }} value={scope} sx={{ fontSize: 12.5, maxWidth: "100%" }} onChange={(e) => { setScope(e.target.value); setPages({}); setSkills({}); }}>
+            {[...new Set(["", ...plan.pages.map((p) => p.workstream), ...plan.skills.map((s) => s.workstream || "")])].map((w) => <MenuItem key={w} value={w}>{w || "Unassigned"}</MenuItem>)}
           </Select>
           <Head>{selected.length} entries selected</Head>
           <Box sx={{ maxHeight: "34vh", overflowY: "auto" }}>
@@ -120,10 +120,10 @@ export default function HubPack({ onDone }) {
             Nothing is saved until you press Import. What comes in reads as observed, not verified, and gives an agent no permission.
           </Typography>
           <Head>Import into</Head>
-          <Select native inputProps={{ "aria-label": "Import workstream" }} value={scope} sx={{ fontSize: 12.5 }} onChange={(e) => { setScope(e.target.value); setTake({}); }}>
-            <option value="__choose__" disabled>Choose a workstream</option>
-            <option value="">Unassigned (shared across workstreams)</option>
-            {Object.entries(seen.destinations || {}).map(([id, name]) => <option key={id} value={id}>{name}</option>)}
+          <Select displayEmpty SelectDisplayProps={{ "aria-label": "Import workstream" }} value={scope} sx={{ fontSize: 12.5, maxWidth: "100%" }} onChange={(e) => { setScope(e.target.value); setTake({}); }}>
+            <MenuItem value="__choose__" disabled>Choose a workstream</MenuItem>
+            <MenuItem value="">Unassigned (shared across workstreams)</MenuItem>
+            {Object.entries(seen.destinations || {}).map(([id, name]) => <MenuItem key={id} value={id}>{name}</MenuItem>)}
           </Select>
           <Head>{plural(seen.pages.length, "entry", "entries")}</Head>
           <Box sx={{ maxHeight: "34vh", overflowY: "auto" }}>

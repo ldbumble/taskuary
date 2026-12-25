@@ -5,14 +5,14 @@
 import React, { useEffect, useState } from "react";
 import { Alert, Box, Button, CircularProgress, TextField, Typography } from "@mui/material";
 import api from "./api";
-import { ACCENT, ACCENT2, BORDER, DIM, FAINT, GRADIENT, INK, mono } from "./theme.jsx";
+import { ACCENT, BORDER, DIM, FAINT, GRADIENT, INK, label } from "./theme.jsx";
 import { label as btn } from "./buttons.js";
 import { openAppLink } from "./appLinks.js";
 import { FOCUS_RING, pressable } from "./pressable.js";
 import { LENGTHS, WITHIN, canFind, formFrom, seenLine, slotsUrl, typedSlot } from "./meetingForm.js";
 
 const Label = ({ children }) => (
-  <Typography sx={{ ...mono, fontSize: 9.5, fontWeight: 600, letterSpacing: ".11em", textTransform: "uppercase", color: ACCENT2, mb: 0.75 }}>{children}</Typography>
+  <Typography sx={{ ...label, mb: 0.75 }}>{children}</Typography>
 );
 const FIELD = { "& .MuiInputBase-root": { fontSize: 13, bgcolor: "var(--tq-panel, #fcfaf7)" } };
 const Pick = ({ on, children, onPress, ...rest }) => (

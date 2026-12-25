@@ -23,7 +23,7 @@ import FirstRunAbout from "./FirstRunAbout.jsx";
 import SetupDone from "./SetupDone.jsx";
 import CanvasBrowse from "./CanvasBrowse.jsx";
 import { useVerbs } from "./actionRow.js";
-import { buttonOf, cardOf, doneOf, frontierOf, landOn, navMoves, nextOf, openAt, prevOf, reachable, requiredDone, takeSetupAsk, viewOf } from "./setupSteps.js";
+import { EXTRAS, buttonOf, cardOf, doneOf, frontierOf, landOn, navMoves, nextOf, openAt, prevOf, reachable, requiredDone, takeSetupAsk } from "./setupSteps.js";
 import { openBugReport } from "./bugReportOpen.js";
 import { AI_SHELF, AI_WHY, SETUP_AI } from "./aiShelf.js";
 import { label as btnLabel } from "./buttons.js";
@@ -138,7 +138,7 @@ function Shelf({ cards, more, opened, detail, onAll, allLabel = "Show all", grou
 
 // `revisit`: opened from Set up Taskuary on an install that may be set up already - every question stays open, so the AI or
 // the mailbox can be changed from the same cards
-export default function FirstRun({ onWalk, onFinish, onChanged, revisit = false, hidden = false }) {
+export default function FirstRun({ onFinish, onChanged, revisit = false, hidden = false }) {
   const [st, setSt] = useState(null), [err, setErr] = useState("");
   const [loadErr, setLoadErr] = useState(""), [fails, setFails] = useState(0);   // the FIRST load failing: said, retried, Try again
   const [conns, setConns] = useState([]), [sources, setSources] = useState([]);
@@ -148,17 +148,15 @@ export default function FirstRun({ onWalk, onFinish, onChanged, revisit = false,
   const [signing, setSigning] = useState(null);                             // {cid, flow, url}: ChatGPT's browser sign-in under way
   const [signFail, setSignFail] = useState(null);                           // {cid}: the last ChatGPT sign-in ENDED without signing in
   const [instFail, setInstFail] = useState(null);                           // {name, focus}: the last install of a coding tool failed
-  const [aboutStep, setAboutStep] = useState("");                           // ...and which question: its mailbox step draws the email cards
-  const onAboutStep = useCallback((s) => { setAboutStep(s); setOpen(null); }, []);
   // THE ONE LIT MOVE (Light, below): the row verb it is, as state so the row has it in the pass the shelf is drawn; and the words of
   // the canvas button it lit, read off that button so the line can only name what the screen shows
   const [rowLit, setRowLit] = useState(""), [shown, setShown] = useState({ label: "", off: false });
   const onShown = useCallback((x) => setShown((s) => (s.label === x.label && s.off === x.off ? s : x)), []), rootRef = useRef(null);
-  // ONE STEP ON THE CANVAS (setupSteps.ORDER: ai, mail, about, other), Back and Next in the row, and A STEP THAT COMPLETES MOVES ON
+  // ONE STEP ON THE CANVAS (setupSteps.ORDER), Back and Next in the row, and A STEP THAT COMPLETES MOVES ON
   // (the owner, 2026-10-15: "always have next/back button if possible and move to next step once one is complete"). Going back to
   // change the AI used to leave no way forward but the rail.
   const [view, setView] = useState(null);
-  // a step on the rail opens only once the steps before it are done (SetupSteps disables the rest): About your work pressed from Your
+  // a step on the rail opens only once the steps before it are done (SetupSteps disables the rest): the last step pressed from Your
   // AI, then saved, put Setup complete over a day with no AI and no mail (the non-coder audit, 2026-10-17). go() lands every move -
   // Back, Next, a fix's link - on an open step (setupSteps.landOn), so the guard is not the rail's alone
   const stRef = useRef(null);
@@ -170,7 +168,7 @@ export default function FirstRun({ onWalk, onFinish, onChanged, revisit = false,
     const on = (e) => {
       if (e.detail && e.detail === window.__tqSetupAsk) takeSetupAsk();          // ...a step asked from elsewhere (openSetup), landed on here
       if (hiddenRef.current && e.detail === window.__tqSetupShown) return;
-      if (!stRef.current || reachable(stRef.current, e.detail)) go(viewOf(e.detail));
+      if (!stRef.current || reachable(stRef.current, e.detail)) go(e.detail);
     };
     window.addEventListener("tq-setup-go", on);
     return () => window.removeEventListener("tq-setup-go", on);
@@ -188,6 +186,7 @@ export default function FirstRun({ onWalk, onFinish, onChanged, revisit = false,
     const newAi = st.step !== "ai" && (was.step === "ai" || (was.brain?.name && st.brain?.name && was.brain.name !== st.brain.name));
     if (view === "ai" && newAi) go("mail");
     else if (view === "mail" && !doneOf(was, "mail") && doneOf(st, "mail")) go("about");
+    else if (view === "wall" && !doneOf(was, "wall") && doneOf(st, "wall")) onward();
   }, [st]);   // eslint-disable-line react-hooks/exhaustive-deps
   const { openSetup, opening, pane, setPane, note } = useCliSetup();
   const was = useRef("");
@@ -206,9 +205,13 @@ export default function FirstRun({ onWalk, onFinish, onChanged, revisit = false,
     try { await api.post("/api/setup/dismiss", { dismissed: true }); } catch (e) { setErr(errText(e)); return; }
     window.dispatchEvent(new Event("tq-setup-changed")); onFinish?.();
   };
-  const reopened = revisit || !!st?.dismissed;
-  const firstPass = useRef(false);            // About your work just saved the first time: Developer mode, then Setup complete
-  useEffect(() => { if (view === "done") firstPass.current = false; }, [view]);
+  const wasReady = useRef(null);               // ...all of it done as setup opened: Setup complete is not news then
+  // PAST THE LAST THING ASKED: Setup complete - or his day, with "Is this you?" still to answer: it waits under the top bar's Setup
+  const onward = (s = stRef.current) => {
+    if (!s || requiredDone(s)) return go("done");
+    const at = frontierOf(s);
+    return at === "about" ? finishThen(onFinish)() : go(at);
+  };
   // DEVELOPER MODE (the owner, 2026-11-02): off, every job goes to a general agent; on, a coding agent - and Connect GitHub joins the steps
   const [devBusy, setDevBusy] = useState(false);
   const setDev = async (on) => {
@@ -220,25 +223,27 @@ export default function FirstRun({ onWalk, onFinish, onChanged, revisit = false,
   // THE AGENT SANDBOX (the owner, 2026-12-07: "Sandbox should be part of setup and nothing should work until setup no?"): its one press builds
   // the wall every agent runs in - on Windows behind the one admin prompt - and every start that waited for it goes (sandboxsetup.set_up)
   const [walling, setWalling] = useState(false);
+  const held = !!busy || walling;                          // ...no other AI is picked meanwhile: the check after it would undo that pick
   const setUpWall = async () => {
+    let up = false;
     setWalling(true); setErr("");
-    try { const { data } = await api.post("/api/cli/setup/wall"); if (data?.error) setErr(`The sandbox was not set up - ${data.error}. Press Set up to try again.`); }
-    catch (e) { setErr(errText(e)); }
+    try {
+      const { data } = await api.post("/api/cli/setup/wall");
+      up = !data?.error;
+      if (!up) setErr(`The sandbox was not set up - ${data.error}. Press Set up to try again${view === "ai" ? ", or pick ChatGPT or an API key" : ""}.`);
+    } catch (e) { setErr(errText(e)); }
     await reload(); setWalling(false);
+    return up;
   };
   const shutCard = () => { setOpen(null); reload(); };   // an opened card back to the list it was picked from: its own Back, and the row's
   const fix = st?.fix;
   const fixed = fix && (st.ais.find((a) => a.name === fix.name) || { name: fix.name, title: fix.title, installed: true });
-  const nav = navMoves(st, view, reopened);
+  const nav = navMoves(st, view);
   const VERB = {
     // ...WITH A CARD OPEN, BACK IS THE LIST IT CAME FROM (the audit, 2026-11-15: Back on an opened source card went to step 1 - the AI - and
     // the sources she was choosing from were two presses away): the card's own way back (shutCard), then the step before
     back: { label: "Back", tone: "s", run: () => (open ? shutCard() : go(prevOf(view, st))), title: open ? "Back to the list" : "The step before" },
-    // ...past the optional steps, a first run lands on Setup complete before More connections (afterAbout)
-    next: { label: "Next", tone: "p", run: () => { const n = nextOf(view, st); go(firstPass.current && n === "other" ? "done" : n); }, title: "The next step" },
-    walk: { label: btnLabel("walk"), tone: "p", run: finishThen(onWalk), title: "Everything waiting, most important first" },
-    finish: { label: "All ready", tone: "p", run: finishThen(onFinish),
-      title: "Setup is done - the canvas shows your day. Setup on the top bar opens this again." },
+    next: { label: "Next", tone: "p", run: () => (view === "wall" ? onward() : go(nextOf(view, st))), title: "The next step" },
   };
   // THE ADVISOR LIGHTS THE REAL CONTROL (the owner, 2026-10-19): every setup step has one obvious move, and the control that IS that move is
   // tinted where it already stands - a shelf card, the open card's own Connect or Sign in, Setup complete's big button, or the row's Next.
@@ -255,24 +260,22 @@ export default function FirstRun({ onWalk, onFinish, onChanged, revisit = false,
   ];
   // ONE filled move, and only when the lit move is on the row (rowLit): a card or the open setup's button lit leaves the row outlined
   const toneOf = (id) => (id === rowLit ? "p" : "s");
-  // ABOUT YOUR WORK MOVES ITS OWN QUESTIONS (FirstRunAbout's Back and Next, one question a screen), and SETUP COMPLETE has its one big
-  // button on the canvas (SetupDone): nothing of setup's in the row there
+  // IS THIS YOU? HAS ITS OWN TWO (FirstRunAbout), and SETUP COMPLETE its one big button on the canvas (SetupDone): only Back is in the row there
   // ...and BACK AND NEXT ARE THE WALK'S NAV PILL, in the bar's corner (the owner, 2026-11-03: "back, all ready, next in corner like in actual
-  // app"): Back in its Back slot, Next - All ready on the last step - in Next's
-  const navShown = ["done", "about"].includes(view) ? [] : nav;
+  // app"): Back in its Back slot, Next in Next's
+  const navShown = view === "about" ? [] : nav;
   // ...and NEXT WAITS FOR A STEP AT WORK (2026-11-20): pressed while the AI was being checked, it left a check still running behind it
-  const running = !!busy || !!signing;
+  const running = !!busy || !!signing || walling;
   useVerbs("setup", [...navShown.map((m) => ({ id: `setup:${m.id}`, group: m.id === "back" ? "back" : "next",
     disabled: !!m.disabled || (m.id !== "back" && running), why: m.why || (m.id !== "back" && running ? "still checking - Next once it answers" : ""),
     ...VERB[m.id], tone: toneOf(`setup:${m.id}`) }))], !hidden && navShown.length > 0);
   // an error is about the step it happened on: it followed the owner to the next one (the Advisor audit, 2026-10-15)
   useEffect(() => { setErr(""); }, [view]);
-  // THE RAIL MARKS WHAT IS ON THE CANVAS (SetupSteps): it said About your work while the owner was back on the email step
+  // THE RAIL MARKS WHAT IS ON THE CANVAS (SetupSteps), never the next step while he is back on an earlier one
   useEffect(() => {
     if (!view) return;
-    const at = view === "done" ? "finish" : view;            // the rail's last row is where Setup complete stands
-    window.__tqSetupShown = at;
-    window.dispatchEvent(new CustomEvent("tq-setup-shown", { detail: at }));
+    window.__tqSetupShown = view;
+    window.dispatchEvent(new CustomEvent("tq-setup-shown", { detail: view }));
   }, [view]);
   // A BACKGROUND READ NEVER CLEARS AN ERROR (the non-coder audit, 2026-10-17): the 3-5s poll wiped the Change AI road's error before
   // it could be read. `err` goes on a user's own press or a step change; the first load's failure is its own (loadErr).
@@ -282,6 +285,8 @@ export default function FirstRun({ onWalk, onFinish, onChanged, revisit = false,
     const fresh = firstRead.current ? 3000 : 0; firstRead.current = false;
     try {
       const [f, c, s] = await Promise.all([readFirstRun(fresh, { timeout: 30_000 }).then((data) => ({ data })), api.get("/api/connectors"), api.get("/api/sources")]);
+      stRef.current = f.data;                    // ...here, not at the next drawing: a press that waits on this read moves on what it said
+      wasReady.current ??= requiredDone(f.data);
       setSt(f.data); setConns(c.data.data || []); setSources(s.data.data || []); setLoadErr("");
       return f.data;
     } catch (e) { setLoadErr(errText(e)); setFails((n) => n + 1); return null; }
@@ -293,14 +298,14 @@ export default function FirstRun({ onWalk, onFinish, onChanged, revisit = false,
     const id = setTimeout(reload, 3000);
     return () => clearTimeout(id);
   }, [st, fails, reload]);
-  // while mail is being read - or a Microsoft sign-in may finish in another tab, or a key is being tried on an AI card - read again
+  // while mail is being read, the sandbox is going up, a Microsoft sign-in may finish in another tab or a key is being tried on an AI card - read again
   useEffect(() => {
-    if (!st || (st.step === "done" && aboutStep !== "mailboxes") || (st.step === "ai" && !open)) return undefined;
+    if (!st || (st.step === "done" && (!st.wall || !("walled" in st.wall) || st.wall.walled)) || (st.step === "ai" && !open)) return undefined;
     const id = setTimeout(reload, st.step === "reading" ? 3000 : 5000);
     return () => clearTimeout(id);
-  }, [st, reload, open, aboutStep]);
+  }, [st, reload, open]);
   // a step moved: the rail reloads and says what is next, and so does the top bar's chip (TaskHubPage listens) - it went stale
-  // ...and About your work saved is a step too: keyed on the step alone, the chip said "about your work" after it (2026-10-16)
+  // ...and his answers saved are a step too: keyed on the step alone, the chip still asked for them after (2026-10-16)
   useEffect(() => {
     const at = st && `${st.step}|${!!st.about_done}|${!!st.wall?.walled}`;
     if (!st || at === was.current) return;
@@ -397,7 +402,6 @@ export default function FirstRun({ onWalk, onFinish, onChanged, revisit = false,
   };
 
   // while setup loads the page says so, or what went wrong - and the failure is tried again, by itself or by Try again
-  stRef.current = st;
   const loadLine = loadErr && `${loadErr} Trying again in a moment.`;
   if (!st) return <Box sx={{ p: 2, display: "flex", gap: 1, alignItems: "center" }}><CircularProgress size={16} />
     <Typography sx={{ color: DIM }}>{loadLine || "Getting set up…"}</Typography>
@@ -411,8 +415,11 @@ export default function FirstRun({ onWalk, onFinish, onChanged, revisit = false,
   // the CLIs read as cards the catalogue would draw: the AI's name, its maker's logo, and its state in the same plain words
   // ...in words that say what to do: one that can't install here says what to pick instead, one installed needs its sign-in
   const noInstall = "Can't install on this computer - pick ChatGPT or a key instead";
+  const noRun = "Doesn't run on Linux yet - pick ChatGPT or a key instead";
   const stateOf = (ai) => (busy === ai.name ? ["on", "Checking it works…"]
+    : ai.runs === false ? ["off", noRun]
     : fix?.name === ai.name ? ["failing", fix.fix === "signin" ? "Needs sign-in" : fix.fix === "install" ? "Not installed - press Install"
+      : fix.fix === "wall" ? "Needs its sandbox - press Set up" : fix.fix === "check" ? "On this computer - not checked yet"
       : ["update", "retry"].includes(fix.fix) ? "Signed in · not answering" : !ai.installed ? noInstall : "Not answering"]
     : instFail?.name === ai.name && !ai.installed ? ["failing", "Didn't install - pick it to try again"]
     : st.step !== "ai" && st.brain.name === ai.title ? ["on", "Your AI - it sorts what comes in"]
@@ -423,7 +430,7 @@ export default function FirstRun({ onWalk, onFinish, onChanged, revisit = false,
     : ["off", ai.installed ? "On this computer - pick it to check it works" : ai.install ? "Not installed - pick it to install" : noInstall]);
   const cliCards = st.ais.map((ai) => {
     const [state, words] = stateOf(ai);
-    return { key: `cli-${ai.name}`, title: ai.title, channel: CLI_LOGO[ai.name] || "cli", go: busy ? undefined : () => pick(ai),
+    return { key: `cli-${ai.name}`, title: ai.title, channel: CLI_LOGO[ai.name] || "cli", go: held ? undefined : () => pick(ai),
       state, plain: true, desc: `${words} · ${ai.sub}` };
   });
   // ChatGPT: the plan, signed in through the browser (planSignin) - not the Codex CLI's terminal
@@ -440,7 +447,7 @@ export default function FirstRun({ onWalk, onFinish, onChanged, revisit = false,
     desc: `${signing ? "Signing in…" : planBusy ? "Checking it works…" : planFailed ? "Sign-in didn't finish - pick it to try again" : fix?.key === planKey ? "Signed in · not answering"
       : planOn ? "Your AI - it sorts what comes in" : "Not set up"}` + " · sign in with your ChatGPT account",
     // ...and pressable while a sign-in waits: pressing it again starts a fresh one - it did nothing, and the old one never ended
-    go: busy || planOn ? undefined : () => planSignin(plan) };
+    go: held || planOn ? undefined : () => planSignin(plan) };
   const keyCards = byType(SETUP_AI).map((c) => {
     const k = card(c, true);
     return { ...k, desc: AI_WHY[c.Type] ? `${k.desc} · ${AI_WHY[c.Type]}` : k.desc, type: c.Type, pick: `connector:${c.ConnectorId}` };
@@ -472,7 +479,6 @@ export default function FirstRun({ onWalk, onFinish, onChanged, revisit = false,
     </Box>
   );
   const q = view || frontierOf(st);
-  const aboutDue = q === "about";
   // the mail is sorted in the background: setup never waits on it, and says so (the owner, 2026-10-15: "it never says emails 45 are
   // processed, moving on or doing it in background as no need to wait") - and a mailbox read with nothing in it says that (st.empty)
   const sortingLine = st.step === "reading" ? (st.sorting ? ` What came in is being sorted in the background - ${plural(st.sorting, "item")} to go; no need to wait.`
@@ -493,10 +499,13 @@ export default function FirstRun({ onWalk, onFinish, onChanged, revisit = false,
   const signin = q === "ai" && fix?.fix === "signin" && fix.setup;
   // SIGNED IN AND STILL FAILING (firstrun: the CLI's own status said so): the sign-in is not the fix, so it is never offered -
   // a "Successfully logged in" was sent straight back to Sign in (the owner, 2026-10-15). What it said, and the moves that can fix it.
-  const stuck = q === "ai" && ["update", "retry"].includes(fix?.fix);
+  const stuck = q === "ai" && ["update", "retry", "check"].includes(fix?.fix);
   const said_ = fix?.detail && <Typography sx={{ fontSize: 12.5, color: DIM, fontFamily: "monospace", whiteSpace: "pre-wrap", maxWidth: 760 }}>
     What it said: {fix.detail}</Typography>;
+  // THE SANDBOX IT RUNS IN IS NOT SET UP (firstrun._held): its one press here, where the AI is picked, and the check goes on by itself after
+  const wallFix = q === "ai" && fix?.fix === "wall";
   const cli = signin && { name: fix.name, setup: fix.setup, installed: true };
+  const cliPane = !!cli && !!pane?.sid && pane.name === cli.setup;
   const cliDetail = busy ? (
     <Box sx={{ display: "flex", gap: 1, alignItems: "center" }}><CircularProgress size={14} />
       <Typography sx={{ color: DIM, fontSize: 13.5 }}>{said || "Checking it works by sorting one test email - up to two minutes."}</Typography></Box>
@@ -514,7 +523,7 @@ export default function FirstRun({ onWalk, onFinish, onChanged, revisit = false,
     </Box>
   ) : signin ? (
     <Box sx={{ display: "flex", flexDirection: "column", gap: 1, alignItems: "flex-start" }}>
-      {!pane?.sid || pane.name !== cli.setup ? <>
+      {!cliPane ? <>
         {/* the why is the line at the head of the page; under the card is only the thing to press */}
         <Button variant="contained" disableElevation disabled={!!opening}
           onClick={() => openSetup({ ...cli, login: true })}>{opening ? "Opening…" : `Sign in to ${fix.title}`}</Button>
@@ -524,6 +533,12 @@ export default function FirstRun({ onWalk, onFinish, onChanged, revisit = false,
       </> : <CliLogin key={pane.sid} pane={pane} onVerify={ended} onCancel={() => setPane(null)} />}
       {note?.bad && <Typography sx={{ fontSize: 13, color: "var(--tq-danger, #9b2c2c)" }}>{note.text} - try again, or pick a different AI.</Typography>}
     </Box>
+  ) : wallFix ? (
+    <Box data-tq-setup-ai-wall="" sx={{ display: "flex", flexDirection: "column", gap: 1, alignItems: "flex-start" }}>
+      {walling ? <Box sx={{ display: "flex", gap: 1, alignItems: "center" }}><CircularProgress size={14} />
+        <Typography role="status" sx={{ color: DIM, fontSize: 13.5 }}>Setting up the sandbox - if Windows asks, choose Yes. {fix.title} is checked right after.</Typography></Box>
+        : <>{said_}<Button variant="contained" disableElevation onClick={async () => { if (await setUpWall()) check(); }}>Set up the agent sandbox</Button></>}
+    </Box>
   ) : stuck ? (
     <Box sx={{ display: "flex", flexDirection: "column", gap: 1, alignItems: "flex-start" }}>
       {said_}
@@ -532,18 +547,17 @@ export default function FirstRun({ onWalk, onFinish, onChanged, revisit = false,
         {fix.fix === "update" && fix.install && <Button variant="contained" disableElevation
           onClick={() => install({ ...fixed, install: fix.install }, "Updating")}>Update {fix.title}</Button>}
         <Button variant={fix.fix === "update" || fix.key ? "outlined" : "contained"} disableElevation onClick={check}>{btnLabel("try_again")}</Button>
-        <Button onClick={() => openBugReport({ message: `${fix.title} didn't answer the setup test
+        {fix.fix !== "check" && <Button onClick={() => openBugReport({ message: `${fix.title} didn't answer the setup test
 ${fix.detail || ""}`, screen: "Setup",
-          route: `first-run ${fix.name}` })}>{btnLabel("report_bug")}</Button>
+          route: `first-run ${fix.name}` })}>{btnLabel("report_bug")}</Button>}
       </Box>
     </Box>
   ) : null;
   // THE ONE LIT MOVE, in this order: the open setup's own button (a card's Connect, Sign in with Microsoft, Sign in to Claude, Update,
   // Try again - Light finds it) or Setup complete's; the row's fix (Install, Change AI); the step's card (setupSteps.cardOf); the row's
-  // Next, or Finish setup on the last step. About your work lights its own (FirstRunAbout).
+  // Next. Is this you? lights its own (FirstRunAbout).
   const opened = (open && conn) || (focus && cliDetail);
-  const mailAbout = q === "about" && aboutStep === "mailboxes";
-  const canvas = q === "done" || ((q === "ai" || q === "mail" || mailAbout) && !!opened);
+  const canvas = q === "done" || ((q === "ai" || q === "mail") && !!opened);
   // ...Pick a different AI pressed over a failing one: the owner asked for another, so the failing card is not the move, nor its fix the line
   const fixKey = fix && (fix.key || `cli-${fix.name}`);
   const shelfShown = q === "mail" ? mail.slice(0, FIRST) : q === "ai" ? [...ai.slice(0, FIRST), ...coding].filter((c) => !browse || c.key !== fixKey) : [];
@@ -551,16 +565,16 @@ ${fix.detail || ""}`, screen: "Setup",
   const alone = focus && !cliDetail ? [...ai, ...coding].find((c) => c.key === focus && c.go) : null;
   const litCard = canvas || fixRow.length ? null : alone || cardOf(st, q, shelfShown, !!busy || !!signing || !!open || !!focus);
   const oneSignIn = !!litCard && conns.some((c) => `c${c.ConnectorId}` === litCard.key && c.Type === "outlook");
-  const onward = nav.find((m) => !m.disabled && m.id === (q === "other" ? "finish" : "next"));
-  const litId = canvas || litCard || fixRow.length || ["about", "done"].includes(q) ? "" : onward ? `setup:${onward.id}` : "";
+  const ahead = nav.find((m) => !m.disabled && m.id === "next");
+  const litId = canvas || litCard || fixRow.length || ["about", "done"].includes(q) ? "" : ahead ? `setup:${ahead.id}` : "";
   if (litId !== rowLit) setRowLit(litId);
   // what detection PROVED is on this machine - the only CLI the line may name when nothing is lit, and then as one choice of many
-  const found = st.ais.filter((a) => a.installed);
+  const found = st.ais.filter((a) => a.installed && a.runs !== false);
   // ...and THE LINE NAMES IT by the words the screen draws: the card's title, the button's own label, the row verb's
   // ...a pick in flight or a sign-in under way says so under its card (cliDetail), never a second time here
   let line = busy || signing ? "" : err || {
     // ...a sign-in running says its own line: the last card's failure stood over it and read as if ChatGPT had failed (the UI audit, 2026-10-21)
-    ai: (!browse && fix?.why) || (aiErr ? `${aiErr} Pick another AI - it is checked on a test email first.` : st.step === "ai" ? `${!litCard
+    ai: (!browse && cliPane ? `Finish signing in to ${fix.title} in your browser.` : !browse && fix?.why) || (aiErr ? `${aiErr} Pick another AI - it is checked on a test email first.` : st.step === "ai" ? `${!litCard
       ? (found.length === 1 ? `${found[0].title} is on this computer - pick it if that is the one you use, or pick any other` : "Pick the one you use")
       : litCard.state === "on" ? `${litCard.title} is connected here - pick ${litCard.title} to make it your AI`
       : litCard.state === "failing" ? `${litCard.title} didn't work last time - pick ${litCard.title} to try again, or pick another`
@@ -578,10 +592,9 @@ ${fix.detail || ""}`, screen: "Setup",
         // ...in the row's one line: the sentence is cut with an ellipsis past ~140 characters
         ? `${litCard.title} takes a one-time Microsoft set-up, then one sign-in`
         : `email is the usual one: start with ${litCard.title} if that is yours`}.`,
-    // ...About your work, Setup complete and Developer mode say their own on the page: here only a failing AI
+    // ...Is this you?, Setup complete and Developer mode say their own on the page: here only a failing AI
     about: aiErr ? `${aiErr} Change AI picks one that does.` : "", done: "",
-    other: aiErr ? `${aiErr} Change AI picks one that does.` : requiredDone(st) ? "Nothing more is needed. Pick a section to connect another app - or later, any time, from Connections."
-      : `Still to do: ${st.todo}. Another app can be connected here meanwhile - or later, any time, from Connections.`,
+    other: aiErr ? `${aiErr} Change AI picks one that does.` : "Pick a section to connect another app - or later, any time, from Connections.",
     dev: aiErr ? `${aiErr} Change AI picks one that does.` : "",
     github: st.github ? "GitHub is connected - coding agents can work in your repositories."
       : "Connect GitHub if your code is there. It is optional: a coding agent also works without it, in a scratch folder.",
@@ -591,25 +604,22 @@ ${fix.detail || ""}`, screen: "Setup",
   if (!busy && !err && !fix && !st.mail_error && !aiErr && canvas && open && conn && shown.label)
     line = shown.off ? `Fill in ${conn.Name} below, then press ${shown.label}.` : `Press ${shown.label} on ${conn.Name} below.`;
   else if (line && named && !line.includes(named))
-    line = `${line} ${litCard ? `Pick ${named}.` : q === "other" ? `Press ${named} when you're done.` : `Press ${named}.`}`;
+    line = `${line} ${litCard ? `Pick ${named}.` : `Press ${named}.`}`;
   // ...a failed sign-in is said once, on the open card itself
   if (open && conn && st.mail_error && !err) line = "";
   // ONE WAY OUT, and only while there is something to put off (the owner, 2026-11-20: "Skip these questions" and "Set up later" stood
-  // together while the email was being read): About your work has its own Skip, and nothing is offered while a step runs
-  const canLater = onFinish && !["done", "about"].includes(q) && !st.ready && !busy && !signing;
+  // together while the email was being read): Is this you? has its own Do this later, and nothing is offered while a step runs
+  const canLater = onFinish && !["done", "about"].includes(q) && !st.ready && !held && !signing;
   const shelf = (k, cards, more, group = null) => q === k && (
     <Box sx={{ display: "flex", flexDirection: "column", gap: 1 }}>
       <Shelf cards={cards} more={more} opened={(open && `c${open.id}`) || (k === "ai" && focus) || null} group={group}
         detail={<Box data-tq-setup-scope="">{open ? detail : cliDetail}</Box>} allLabel={k === "ai" ? "Pick a different AI" : "Show all"}
-        onAll={k !== "ai" || busy ? null : () => { setOpen(null); if (signing) cancelSignin(); setBrowse(true); }} />
+        onAll={k !== "ai" || held ? null : () => { setOpen(null); if (signing) cancelSignin(); setBrowse(true); }} />
     </Box>
   );
-  // About your work saved: Setup complete only once the AI and the mail work too - else the first step still undone
-  const afterAbout = async () => {
-    const first = !reopened && !st.about_done, s = await reload();
-    firstPass.current = !!s && requiredDone(s) && first;
-    go(!s ? "other" : !requiredDone(s) ? frontierOf(s) : first ? "dev" : "other");
-  };
+  const afterAbout = async () => onward(await reload());
+  // ...left for his tasks: on to the sandbox where it is still to set up - no agent starts before it - else into his day
+  const leaveAbout = async () => (nextOf("about", st) === "wall" ? go("wall") : finishThen(onFinish)());
   return (
     <Box ref={rootRef} data-tq-firstrun={st.step} sx={{ display: "flex", flexDirection: "column", gap: 1.75, maxWidth: 980, width: "100%", mx: "auto", boxSizing: "border-box" }}>
       <Light root={rootRef} card={litCard?.key || ""} canvas={canvas} onShown={onShown} />
@@ -655,12 +665,11 @@ ${fix.detail || ""}`, screen: "Setup",
           </Box>}
       </Box>}
       {shelf("github", byType(["github"]).map((c) => card(c, false)), "More")}
-      {aboutDue && <FirstRunAbout again={!!st.about_done} onBack={() => go("mail")} onSaved={afterAbout} hidden={hidden}
-        onStep={onAboutStep} mailboxes={st.sources || []} mailShelf={mailAbout && <Shelf cards={mail} more="More chat and task"
-          opened={open ? `c${open.id}` : null} detail={<Box data-tq-setup-scope="">{detail}</Box>} onAll={() => setOpen(null)} />} />}
+      {q === "about" && <FirstRunAbout onBack={() => go("mail")} onSource={() => go("mail")} onSaved={afterAbout} onLeave={leaveAbout} hidden={hidden} sources={st.sources || []} />}
       {/* the first time the required steps are done: confetti and the way into the day (the owner, 2026-10-16) - or, with the AI
           failing on the mail, that problem and Change AI as its one big button */}
-      {q === "done" && <Box data-tq-setup-scope=""><SetupDone onDay={finishThen(onFinish)} onMore={() => go("other")}
+      {q === "done" && <Box data-tq-setup-scope=""><SetupDone onDay={finishThen(onFinish)} again={wasReady.current} more={[["other", "Connect more apps"], ["dev", st.developer_mode ? "Developer mode is on" : "I write code"],
+        ...(st.developer_mode && !st.github ? [["github", "Connect GitHub"]] : [])]} onMore={go}
         aiError={aiErr} onChangeAi={() => go("ai")} /></Box>}
       {q === "other" && <CanvasBrowse area="connections" state={browseSt} onState={setBrowseSt} live onOpenCard={() => {}} />}
       {canLater && <Typography component="button" type="button" data-tq-setup-later="" onClick={later}

@@ -239,13 +239,13 @@ const remarkLinked = (opts) => (tree) => {
 };
 const COMPONENTS = { a: A, img: Img, td: Td, th: Th, pre: Pre, code: Code, table: MdTable };
 // ...`rest`: what the box says of itself (data-tq-words: the agent's own words in its turn, as the screen's rules read them)
-export const Md = /* @__PURE__ */ React.memo(({ text: said, onTask = null, outside = false, ...rest }) => {
+export const Md = /* @__PURE__ */ React.memo(({ text: said, onTask = null, outside = false, boxRef = null, ...rest }) => {
   const at = React.useContext(LocalFiles), within = React.useContext(Outside), skills = React.useContext(SkillNames);
   // ...his skills, paths on his computer and a file of the task, in an agent's words - never in someone else's (Outside)
   const own = !outside && !within;
   const linked = [remarkLinked, { tid: at?.tid, paths: !!at && own, skills: own ? skills : null, refs: !!onTask }];
   return (
-  <Outside.Provider value={outside || within}><OnTask.Provider value={onTask}><Box sx={sx} className="tq-md" {...rest}>
+  <Outside.Provider value={outside || within}><OnTask.Provider value={onTask}><Box ref={boxRef} sx={sx} className="tq-md" {...rest}>
     <ReactMarkdown remarkPlugins={[...PLUGINS, linked]} urlTransform={(u) => (at && (localFile(u, at.tid) || pathOf(u) != null) ? u : defaultUrlTransform(u))}
       components={COMPONENTS}>
       {/* a Codex citation marker reads as the file's name wherever an answer is shown (taskOutputs.js) */}

@@ -89,10 +89,10 @@ and answer it.
 prompt that cannot be answered. The connector presets set the flag; a custom CLI needs it added.
 The card's **Test** action reproduces it in ten seconds.
 
-**Agents stopped starting by themselves.** Past a set number of AI calls in a day, agents stop
+**Agents stopped starting by themselves.** If you set a daily limit on AI calls, past it agents stop
 starting and waking on their own until tomorrow, and the bell says so; what you ask for still runs.
 **Settings → Which AI does what** shows the day's calls and tokens under **TODAY**, with the limit
-beside them: 1500 by default, 0 for none.
+beside them. None is set at first, and 0 means none.
 
 **It hit a limit.** The saved result says so. **Start new coding session** picks a different
 harness and keeps the checkout and the history.

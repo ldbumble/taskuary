@@ -34,7 +34,8 @@ export const pressNow = () => now;
 const current = () => now;
 export const resultOf = (r, v) => (r && v && r.id === String(v.id) && r.of === (v.of || "") && r.at === (v.at || "") ? r.word : "");
 // THE PRESS-RESULT COMPONENT: a row button's words - its result while one is up for it, else its own label
-export function PressLabel({ v, children }) {
-  const word = resultOf(useSyncExternalStore(sub, current, current), v);
+// ...`among`: the moves folded behind this button - a press made in its menu says its result here, the menu gone
+export function PressLabel({ v, among = null, children }) {
+  const r = useSyncExternalStore(sub, current, current), word = among ? among.map((x) => resultOf(r, x)).find(Boolean) : resultOf(r, v);
   return word ? React.createElement("span", { "data-tq-press-result": "", role: "status" }, word) : children ?? v?.label ?? null;
 }

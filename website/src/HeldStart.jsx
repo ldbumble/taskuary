@@ -2,29 +2,32 @@
 // one plain line why nothing is working on it (origin.hold, the list's `hold`), and one lit action - Trust <sender>. The press records the
 // trust and starts the agent as any task's (server.task_trust); what waited by the box is handed over with it. No "Run anyway": an agent
 // either works a sender's words or it does not.
-// ...ON THE TASK PAGE THE PRESS IS THE ROW'S (`onRow`, taskMoves.js trust): lit where he looks first, never only in a pane that may be folded
-// (walk 14, 2026-11-24) - the chat keeps the line why, one Trust on the page. A chat with no row of its own (the walk, the wall) keeps it here.
-// ...BY THE BOX, NEVER IN THE TRANSCRIPT (cards-stay A8): it is the task's state, not a row - in the chat, her next mail landed above it.
+// ...THE LINE AND ITS TRUST STAND TOGETHER AT THE TOP OF THE CHAT (the owner, 2026-12-24), so the task's row draws it only while
+// this line does not: a turn at work, the chat not read yet, its pane folded (trustStart rowTrust). On a phone the row, always on screen, keeps it (`onRow`,
+// taskMoves.js trust; walk 14, 2026-11-24) and the line names it. A watched task is nobody's work for him: its Trust stands here unlit (`quiet`). ...NEVER IN THE TRANSCRIPT (cards-stay A8): it is the task's state, not a row
 import React, { useState } from "react";
 import { Box, Button, CircularProgress, Typography } from "@mui/material";
 import { TRUST_PRESS, trustTask } from "./trustTask.js";
 import { heldPointer } from "./strangerLine.js";
-export default function HeldStart({ taskId, hold, onChanged, onRow = false }) {
+export default function HeldStart({ taskId, hold, onChanged, onRow = false, quiet = false }) {
   const [busy, setBusy] = useState(false), [err, setErr] = useState("");
   const trust = async () => {
     setBusy(true); setErr("");
     try { await trustTask(taskId); onChanged?.(); }
-    catch (e) { setErr(e?.response?.data?.detail || "It was not trusted - try again."); setBusy(false); }
+    catch (e) { setErr(e?.response?.data?.detail || "It was not trusted - try again."); }
+    finally { setBusy(false); }
   };
+  // The optimistic turn hides the note while Trust is pending. Keep this component mounted so a refusal survives.
+  if (!hold) return null;
   return (
-    <Box data-tq-held-start="" className="tq-aui-summary" sx={{ mx: 0.5, mb: 0.75 }}>
-      <Typography sx={{ fontSize: 13.5, color: "var(--tq-text, #292824)" }}>{hold.line}{onRow ? ` ${heldPointer(hold)}` : ""}</Typography>
-      {!onRow && <Box sx={{ display: "flex", gap: 1, mt: 0.75, flexWrap: "wrap" }}>
-        <Button size="small" variant="contained" disableElevation disabled={busy} onClick={trust} data-tq-trust-sender="" {...TRUST_PRESS}
-          startIcon={busy ? <CircularProgress size={12} color="inherit" /> : null} sx={{ fontSize: 12.5, minHeight: 30, textTransform: "none" }}>
-          {busy ? "Starting…" : hold.person || "Trust them"}</Button>
-      </Box>}
+    <Box data-tq-held-start="" className="tq-aui-summary" sx={{ flex: "0 1 auto", minHeight: 0, overflowY: "auto", px: 2.25, py: 1.25, borderBottom: "1px solid var(--tq-border, #e4e0d9)" }}>
+      <Box sx={{ display: "flex", alignItems: "center", columnGap: 1.5, rowGap: 0.75, flexWrap: "wrap" }}>
+        <Typography sx={{ flex: "1 1 260px", minWidth: 0, fontSize: 13.5, color: "var(--tq-text, #292824)" }}>{hold.line}{onRow ? ` ${heldPointer(hold)}` : ""}</Typography>
+        {!onRow && <Button size="small" variant={quiet ? "outlined" : "contained"} disableElevation disabled={busy} onClick={trust} data-tq-trust-sender="" {...TRUST_PRESS}
+          startIcon={busy ? <CircularProgress size={12} color="inherit" /> : null} sx={{ flexShrink: 0, fontSize: 12.5, minHeight: 30, textTransform: "none" }}>
+          {busy ? "Starting…" : hold.person || "Trust them"}</Button>}
+      </Box>
       {hold.after && <Typography variant="caption" sx={{ display: "block", color: "var(--tq-faint, #8a857b)", mt: 0.5 }} data-tq-trust-after="">{hold.after}</Typography>}
-      {err && <Typography variant="caption" sx={{ display: "block", color: "var(--tq-danger, #8a3646)", mt: 0.5 }}>{err}</Typography>}
+      {err && <Typography role="alert" variant="caption" sx={{ display: "block", color: "var(--tq-danger, #8a3646)", mt: 0.5 }}>{err}</Typography>}
     </Box>);
 }

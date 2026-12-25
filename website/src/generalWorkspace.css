@@ -13,6 +13,14 @@
 .tq-aui-message.tq-aui-user { grid-template-columns: minmax(0, 1fr); justify-items: end; }
 .tq-aui-user .tq-aui-user-bubble { justify-self: end; max-width: var(--tq-bubble-w); }
 .tq-aui-user-bubble { box-sizing: border-box; min-width: 0; border: 1px solid var(--tq-border, #dfdbd3); background: var(--tq-inset, #f1eee8); border-radius: 13px; padding: 9px 13px; font-size: 13px; line-height: 1.48; overflow-wrap: anywhere; word-break: break-word; white-space: pre-wrap; }
+/* HIS LINE LANDS (landLine.js; the owner, 2026-12-24): a little larger in its own place, it sinks to its size - painted only, nothing round it moves */
+@media (prefers-reduced-motion: no-preference) {
+  [data-tq-land] { --tq-land-from: 1.07; animation: tqLand .6s cubic-bezier(.3, .7, .3, 1) both; }
+  [data-tq-land~="long"] { --tq-land-from: 1.025; }
+  [data-tq-land~="heard"] { animation-name: tqLand, tqLandFill; }
+  @keyframes tqLand { from { transform: scale(var(--tq-land-from)); } 68% { transform: scale(.988); } to { transform: none; } }
+  @keyframes tqLandFill { from { opacity: .5; } 68%, to { opacity: 1; } }
+}
 .tq-aui-agent-body { min-width: 0; max-width: 100%; padding: 5px 3px; overflow-wrap: anywhere; word-break: break-word; }
 .tq-aui-agent-body * { max-width: 100%; min-width: 0; box-sizing: border-box; }
 /* Cap each output once, including plain Markdown, tools and folds without a card frame.
@@ -217,7 +225,7 @@
 .tq-conv > [data-tq-late] { display: block; height: var(--tq-row-kept, 120px); }
 .tq-aui-viewport:has(> .tq-conv) { overflow-anchor: none; }      /* the chat pins its own end (GeneralWorkspace): the browser's anchoring moved it back as a turn's steps folded */
 .tq-conv-pending-more { font-size: 11.5px; color: var(--tq-muted, #8b877e); }
-.tq-conv-pending-row { display: flex; align-items: center; gap: 6px; max-width: min(78%, 560px); padding: 3px 4px 3px 12px; border: 1px solid var(--tq-border, #e4e0d9); border-radius: 14px; background: var(--tq-inset, #f4f1ea); font-size: 13px; line-height: 1.5; color: var(--tq-text, #292824); }
+.tq-conv-pending-row { display: flex; align-items: center; gap: 6px; max-width: min(80%, 600px); padding: 4px 5px 4px 13px; border: 1px solid var(--tq-border, #e4e0d9); border-radius: 14px; background: var(--tq-inset, #f4f1ea); font-size: 14px; line-height: 1.5; color: var(--tq-muted, #8b877e); }      /* ...larger and grey while it waits; it fills in and sinks to size where it is heard (data-tq-land) */
 .tq-conv-pending-act { flex: 0 0 auto; display: inline-flex; align-items: center; padding: 1px 6px; border: 0; border-radius: 10px; background: none; color: var(--tq-muted, #8b877e); font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; }
 .tq-conv-pending-act:hover { color: var(--tq-text, #292824); background: var(--tq-panel, #fff); }
 .tq-conv-pending-words { flex: 1 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

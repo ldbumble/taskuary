@@ -44,6 +44,7 @@ import { agentName, turnStamp } from "./agentWork.js";
 import { RunClock, StopCtx, turnStart, when } from "./RunClock.jsx";
 import { AGENT_TURN, MESSAGE } from "./kinds.js";
 import { LocalFiles, Md, TaskLinks } from "./md.jsx";
+import { landing as landingOf, landed, sent as lineSent, waitedFor } from "./landLine.js";
 import { SkillNames, useSkillNames } from "./skillNames.js";
 import { skillTurn } from "./skillLinks.js";
 import PublishedPages from "./PublishedPages.jsx";
@@ -557,10 +558,11 @@ const SlowCtx = React.createContext("");
 // `before`: his next line in a row comes under it (the row says so itself: a sibling rule restyled every row of a long chat at each key, 2026-12-15)
 const ConvLine = /* @__PURE__ */ React.memo(({ x, more, before = false }) => {
   const stamp = x.at ? when(x.at instanceof Date ? x.at : String(x.at)) : "", retry = React.useContext(RetryCtx);
+  const [land, setLand] = useState(() => landingOf(x.id, x.text)); useEffect(() => { if (land) landed(x.id); }, []);
   return <div className={`tq-aui-message tq-aui-user${more ? " tq-aui-user-more" : ""}${before ? " tq-aui-before-more" : ""}`} data-tq-item={x.id} data-tq-chat-line={x.id} data-tq-auto-line={x.auto ? "" : undefined}>
     {!more && <div className="tq-aui-user-head">{x.auto ? <><BoltIcon aria-hidden sx={{ fontSize: 13, verticalAlign: "-2px", mr: 0.4 }} />{x.auto}</>
       : <><PersonOutlineIcon aria-hidden sx={{ fontSize: 14, verticalAlign: "-2px", mr: 0.5 }} />You{stamp ? ` · ${stamp}` : ""}</>}</div>}
-    {(!x.auto || !!x.text) && <div className="tq-aui-user-bubble" dir="auto">{(!!x.came || !!x.files?.length) && <div data-tq-line-came="" style={{ marginBottom: 6, display: "flex", flexWrap: "wrap", gap: 4 }}>
+    {(!x.auto || !!x.text) && <div className="tq-aui-user-bubble" data-tq-land={land || undefined} onAnimationEnd={land ? (e) => e.target === e.currentTarget && setLand("") : undefined} dir="auto">{(!!x.came || !!x.files?.length) && <div data-tq-line-came="" style={{ marginBottom: 6, display: "flex", flexWrap: "wrap", gap: 4 }}>
       {!!x.came && <AttachChip name={x.came} title={`Sent with ${x.came}`} />}
       {/* ...AND EVERY FILE HE SENT WITH IT (the owner, 2026-11-17: "the prompt box should show attachment of whatever goes into prompt"): a pill each,
           as on the box he typed it in - from the press (his own line, drawn at once) to the heard line (conversation's `files`) */}
@@ -573,6 +575,7 @@ const ConvLine = /* @__PURE__ */ React.memo(({ x, more, before = false }) => {
    made (the owner's rule, ~10x: after he sends a line the working indicator shows under it at once, no gap through a slow start). The chat's own
    rows, so the task that takes over draws the same two in the same place. `line`: { id, text, files, at, came } */
 export const PressedLine = ({ line, name = "Agent" }) => { const [slot, host] = useDotsHost(true);
+  useState(() => { if (Date.now() - line.at < 1500) lineSent(line.id); });      // ...his press just now, never the item opened again
   return <><div className="tq-aui-thread" data-tq-pressed-line={line.id}>
     <ConvLine x={line} />
     <DotsSlot.Provider value={slot}><ConvTurn t={{ id: `t:${line.id}:0`, kind: "turn", state: "starting", mine: true, steps: [], text: "", cards: [], started: +line.at / 1000 }} name={name} newest /></DotsSlot.Provider>
@@ -719,6 +722,8 @@ function AssistantThread({ task, onAsked, onStop, selectionRef, attachmentsRef, 
   useEffect(() => { if (trustAt && startSeen(list, trustAt)) trustStarted(task.TaskId); }, [trustAt, list, task.TaskId]);
   const pressed = useMemo(() => withPressedStart(list, trustAt), [list, trustAt]), hold = heldShown(pressed);      // ...the hold, never under a turn at work
   const [mine, setMine] = useState([]), merged = useMemo(() => withMine(pressed, mine), [pressed, mine]);
+  useMemo(() => waitedFor(task.TaskId, (merged.pending || []).filter((x) => x.kind === "line").map((x) => x.id)), [merged, task.TaskId]);      // ...before its rows are drawn: which of his lines land
+  useEffect(() => () => waitedFor(null, []), []);
   useEffect(() => { if (list?.items) noteChat(task?.TaskId, list.items); }, [list, task?.TaskId]);      // ...its cards' reviews, for the task (chatRows)
   // ...let go of a line he sent only once the server's copy carries its words (chatStream.withMine `said`): placed before it is filed, it has none
   useEffect(() => { if (!list) return; const known = new Set([...list.items, ...list.pending].filter((x) => x.kind !== "line" || String(x.text || "").trim() || (x.files || []).length).map((x) => x.id));
@@ -784,7 +789,8 @@ function AssistantThread({ task, onAsked, onStop, selectionRef, attachmentsRef, 
     if (given == null) c.setText("");
     if (files.length) onClearAttachments(null);
     const id = `l${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`, sel = selectionRef.current || {};
-    setMine((m) => [...m, { id, kind: "line", text: w, files: files.map((a) => a.path), at: new Date(), rest: !listNow.current?.working && !listNow.current?.hold }]);      // ...on an untrusted sender's task it waits by the box at once (the list's `hold`)
+    const rest = !listNow.current?.working && !listNow.current?.hold; if (rest) lineSent(id);
+    setMine((m) => [...m, { id, kind: "line", text: w, files: files.map((a) => a.path), at: new Date(), rest }]);      // ...on an untrusted sender's task it waits by the box at once (the list's `hold`)
     stick.current = true;
     // ...on an item Taskuary made (`start`, madeTask) the line starts its agent: the item its Came from, his words the ask (AssistantView.startOnItem)
     // ...under the name it was drawn by (`line`): the task it starts holds this very line, never a second one beside it

@@ -8,7 +8,7 @@ an answer to everyone on it, and a promise lived as a line nothing acted on. Her
   OPENS   'ask'      a person's message that triage, reading it as it arrived, called an ask of him (no new model call; a system, a list, a
                      no-reply address opens nothing - the stored sender class)
           'promise'  his own sent words read once as a promise (sentjudge, the one reading of what he sent)
-          'card'     a card's sent words read once as a promise as they left (asks.watch_reply) - the agent's "pending X", said to the person
+          'card'     a legacy promise recorded when a card was sent - the agent's "pending X", said to the person
   CLOSES  'ask'      evidence tied to THAT request (design rule 1, identity never a match - a reply to Erin on one task closed her ask on
                      another): a message of his whose source is its message (a card's review, a quote, its In-Reply-To); naming none, on
                      its own thread the one open ask of each person it went to (a chat line with no addresses: of its chat) - two open
@@ -216,7 +216,7 @@ def delivered(store, mid, by) -> int:
 
 
 def delivered_by(store, oids, ref) -> int:
-    "A letter that went delivered these promises (asks.watch_reply: the reading of its words as it left said so)."
+    "Keep the evidence linking delivered promises to the sent letter."
     oids = [int(o) for o in oids or []]
     return _close(store, f"OpenedBy<>'ask' AND OwedId IN ({','.join('?' * len(oids))})", tuple(oids), ref) if oids else 0
 

@@ -453,6 +453,35 @@ class SteerGeneralTests(unittest.TestCase):
 
 
 class DripTests(unittest.TestCase):
+    def test_failed_second_insert_leaves_the_whole_list_safe_to_retry(self):
+        s = MemoryStore(); tid = task(s)
+        text = 'first edit\nsecond edit'
+        with mock.patch.object(waitroom, 'deliver', return_value={'delivered': 0, 'state': 'working'}) as handoff:
+            with mock.patch.object(s, 'add_waiting', side_effect=[mock.DEFAULT, RuntimeError('write failed')], wraps=s.add_waiting):
+                with self.assertRaises(RuntimeError):
+                    waitroom.add_many(s, tid, text, 'owner')
+            handoff.assert_not_called()
+            self.assertEqual(s.waiting_notes(tid), [])
+            waitroom.add_many(s, tid, text, 'owner')
+            handoff.assert_called_once()
+            self.assertEqual([w['Note'] for w in s.waiting_notes(tid)], text.splitlines())
+
+    def test_saved_list_survives_a_failed_handoff_without_resubmitting(self):
+        s = MemoryStore(); tid = task(s)
+        with mock.patch.object(waitroom, 'deliver', side_effect=RuntimeError('start failed')):
+            out = waitroom.add_many(s, tid, 'first edit\nsecond edit', 'owner')
+        self.assertEqual((out['queued'], out['delivered'], out['state']), (2, 0, 'held'))
+        self.assertEqual([w['Note'] for w in s.waiting_notes(tid)], ['first edit', 'second edit'])
+        t = FakeTerm(tid, idle=terminal.IDLE_WAITING + 5, tail=['Done.'])
+        with mock.patch.dict(terminal.SESSIONS, {'a': t}, clear=True):
+            for note in ('first edit', 'second edit'):
+                self.assertEqual(waitroom.deliver(s, tid)['delivered'], 1)
+                until(lambda: note in t.typed() and not t.typing, 5)
+            self.assertEqual(waitroom.deliver(s, tid)['delivered'], 0)
+        self.assertEqual(s.waiting_notes(tid), [])
+        for note in ('first edit', 'second edit'):
+            self.assertEqual(t.typed().count(note), 1)
+
     def test_a_pasted_list_becomes_notes_in_order_and_drips_one_per_stop(self):
         s = MemoryStore(); tid = task(s)
         t = FakeTerm(tid, idle=terminal.IDLE_WAITING + 5, tail=['Done.'])

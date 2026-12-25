@@ -5906,7 +5906,6 @@ class SQLiteStore:
         would let an unranked arrival jump the queue it was never measured against."""
         order = 'RankValue IS NULL, RankValue DESC, MessageId' if ranked else 'MessageId'
         return self._rows(f"SELECT * FROM message WHERE Status='triaging' ORDER BY {order} LIMIT ?", (limit,))
-    def ranked_held(self, channel) -> int: return len(self.ranked_head(channel))
     # ── batches (batch.py) ──────────────────────────────────────────────────────────────────
     BATCH_ITEM_COLS = ('State', 'Result', 'Overlap', 'EndedWhy', 'Title', 'Link', 'MessageId', 'Place', 'Sha', 'Propose', 'Fix', 'FixAt', 'FixLink', 'Trusted', 'Screen', 'Warn')
     def batch_items_fixing(self) -> list:
@@ -5934,35 +5933,11 @@ class SQLiteStore:
         self._bump_snapshots(); self._poke('task-changed', task_id=tid)
         return True
     def open_batch(self, source_ref):
-        """The newest open batch of this input - the one an arrival may join (batch.admit). An older one can still be open
+        """The newest open batch of this input - the one an arrival may join (batch.let_in). An older one can still be open
         on items that wait for the owner."""
         r = self._one("SELECT TaskId FROM task WHERE SourceRef=? AND Status NOT IN ('done','dropped') ORDER BY TaskId DESC LIMIT 1",
                       (source_ref,))
         return r['TaskId'] if r else None
-    def ranked_head(self, channel) -> list:
-        """How many of this input's RANKED arrivals were judged into a task that still waits on the owner - not
-        read (Next, Done), not put away (Later, Remind me), not closed. They hold the head: a drain judges only
-        head_size minus these, so a sync cannot empty the queue behind them in waves (the owner, 2026-09-28: all
-        eight pull requests were triaged, four at a time, where four were meant to wait)."""
-        # ONE PLACE PER TASK: a pull request GitHub notified about twice had two ranked messages on one task - it held two
-        # places in the head (one fewer arrival judged) and the rail's circled number read ② with no ① anywhere (the owner,
-        # 2026-09-29: "i also only see number 2 why?"). The task's first ranked message stands for it.
-        seen = set()
-        return [r for r in self._ranked_rows(channel) if not (r['TaskId'] in seen or seen.add(r['TaskId']))]
-    def _ranked_rows(self, channel) -> list:
-        return self._rows("""SELECT m.MessageId, m.TaskId, m.RankValue FROM message m JOIN task t ON t.TaskId=m.TaskId
-            WHERE m.Channel=? AND m.RankValue IS NOT NULL AND m.Status!='triaging'
-              AND t.Status IN ('open','waiting','in_progress')
-              -- ...a read or a put-away SINCE this task: a receipt from the message's earlier life (it was Next'd on an
-              -- older task) freed a place it never held, and a fifth pull request was judged (2026-09-28)
-              AND NOT EXISTS (SELECT 1 FROM processing_read_receipt r WHERE r.ReadAt >= t.CreatedAt
-                                AND ((r.EntityKind='message' AND r.LocalId=CAST(m.MessageId AS TEXT))
-                                     OR (r.EntityKind='task' AND r.LocalId=CAST(t.TaskId AS TEXT))))
-              AND NOT EXISTS (SELECT 1 FROM processing_read_defer d WHERE d.At >= t.CreatedAt
-                                AND d.TargetLocalId IN (CAST(m.MessageId AS TEXT), CAST(t.TaskId AS TEXT)))
-            -- IN THE ORDER THEY WERE LET IN: each ranking call scales its own pool from 1.0, so a later arrival's value
-            -- is not comparable with the head's - the order of admission is the batch's real order
-            ORDER BY t.CreatedAt, t.TaskId""", (channel,))
     def set_message_danger(self, mid, text, aim=None):
         """What this message's text tries to make an AI or the owner do (one sentence), or nothing: the newest reading's word stands -
         and `aim`, whom: 'owner' for a scam on them, 'agent' (the default) for text written to steer the AI."""

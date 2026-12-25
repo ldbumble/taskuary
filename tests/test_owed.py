@@ -5,9 +5,8 @@ one task, a promise and then silence, a deploy after "pending", a report that re
 import json
 from datetime import datetime, timedelta
 
-from taskuary import asks, context, memory, owed, sentjudge
+from taskuary import context, memory, owed
 from taskuary.store import MemoryStore, SQLiteStore
-from tests.sentjudge_fixture import brain
 
 ME, ERIN, RAY = 'alex@northwind.example', 'erin@northwind.example', 'ray@northwind.example'
 def _ago(**kw): return (datetime.now() - timedelta(**kw)).strftime('%Y-%m-%d %H:%M:%S')
@@ -117,15 +116,14 @@ def test_pending_said_to_the_reporter_is_owed_until_a_letter_says_it_went_live()
     bug = _ask(s, tid, ERIN, 'Erin Blake', 'The export button fails with an error.', 30, conv='bug', intent='reply_only')
     # ...a real card answering her report: its send answers the ask of the mail it answers (owed.sent_to), never every ask of hers
     rv = {'TaskId': tid, 'MessageId': bug, 'ReviewId': s.add_review({'TaskId': tid, 'MessageId': bug, 'DraftText': 'Found it.', 'Status': 'sent'})}
-    said = {'pending deployment': {'promise': True, 'what': 'confirm once the fix is live', 'due': None}}
-    asks.watch_reply(s, rv, "Found it - the fix is pending deployment, I'll confirm once it's live.", llm=brain(said), bg=False)
+    # Existing card promises stay on the ledger after removal of post-send model calls.
+    owed.promised(s, 'card', ERIN, 'Erin Blake', 'confirm once the fix is live', f"rv{rv['ReviewId']}", tid, thread='bug')
     owed.sent_to(s, [ERIN], _ago(hours=1), f"rv{rv['ReviewId']}")                              # ...its receipt reached her: her ask is answered
     rows = owed.rows(s, open_=False)
     assert [(r['OpenedBy'], bool(r['ClosedAt'])) for r in rows] == [('ask', True), ('card', False)]
     assert 'Promised Erin Blake to confirm once the fix is live' in memory.of_task(s, tid)  # ...what the agent reads when the deploy lands
     card = next(r for r in rows if r['OpenedBy'] == 'card')
-    live = {"It's live": lambda item: {'delivers': [f"o{card['OwedId']}"]} if f"[o{card['OwedId']}]" in item else {}}
-    asks.watch_reply(s, {**rv, 'ReviewId': 88}, "It's live now - the export works again.", llm=brain(live), bg=False)
+    owed.delivered_by(s, [card['OwedId']], 'rv88')
     assert owed.rows(s, tid) == [] and owed.get(s, card['OwedId'])['ClosedBy'] == 'rv88'
     assert 'Owed on this task' not in memory.of_task(s, tid)
 
@@ -133,8 +131,7 @@ def test_pending_said_to_the_reporter_is_owed_until_a_letter_says_it_went_live()
 def test_the_card_read_again_from_sent_is_one_promise():
     s = _store(); tid = _task(s, 'Export button fails')
     bug = _ask(s, tid, ERIN, 'Erin Blake', 'The export button fails.', 30, conv='bug')
-    asks.watch_reply(s, {'TaskId': tid, 'MessageId': bug, 'ReviewId': 7}, 'Pending deployment - I will confirm.',
-                     llm=brain({'Pending': {'promise': True, 'what': 'confirm the deploy'}}), bg=False)
+    owed.promised(s, 'card', ERIN, 'Erin Blake', 'confirm the deploy', 'rv7', tid, thread='bug')
     copy = _mine(s, tid, [ERIN], 'Pending deployment - I will confirm.', 0, conv='bug', review=7)    # ...the card's own send (channels.record_sent)
     s.put_sent_verdict(copy, 'bug', False, True, 'confirm the deploy', None, 'test')
     assert [(r['OpenedBy'], r['Mid']) for r in owed.rows(s, kind=('promise', 'card'))] == [('card', copy)]
@@ -277,8 +274,7 @@ def test_two_different_promises_to_one_person_on_one_day_are_two():
     "A card's promise and another letter of his the same day: the copy of the card's send is the card's (its review), any other is its own."
     s = _store(); tid = _task(s, 'Export button fails')
     bug = _ask(s, tid, ERIN, 'Erin Blake', 'The export button fails.', 30, conv='bug')
-    asks.watch_reply(s, {'TaskId': tid, 'MessageId': bug, 'ReviewId': 7}, 'Pending deployment - I will confirm.',
-                     llm=brain({'Pending': {'promise': True, 'what': 'confirm the deploy'}}), bg=False)
+    owed.promised(s, 'card', ERIN, 'Erin Blake', 'confirm the deploy', 'rv7', tid, thread='bug')
     other = _mine(s, tid, [ERIN], "I'll also send you the invoice copy.", 0, conv='bug')
     s.put_sent_verdict(other, 'bug', False, True, 'send the invoice copy', None, 'test')
     assert sorted((r['OpenedBy'], r['What']) for r in owed.rows(s, kind=('promise', 'card'))) == [('card', 'confirm the deploy'), ('promise', 'send the invoice copy')]

@@ -26,6 +26,44 @@ def test_criteria_reach_fresh_resumed_and_terminal_tasks(task):
     assert general.on_goal(s, tid, first).count(expected) == 1
 
 
+def test_promised_follow_up_is_part_of_the_goal_across_sessions(task):
+    from taskuary import checkback, shipped
+    s, _ = task
+    goal = 'Email Erin the quote'
+    tid = s.create_task(dict(Title=goal, Kind='general', Status='open', OriginBase='owner'), 'owner')
+    check = checkback.set_check(s, tid, 'in 2 days', 'Did Erin confirm the price?')
+    rule = shipped.prompt('task-follow-up')
+    assert 'promised' in rule and 'check_back' in rule and 'copy alone' in rule
+    for text in (general.prompt_parts(s, tid)[2], general.on_goal(s, tid, 'Message sent.'),
+                 terminal.seed_text(s, tid, instruction='Continue')):
+        assert goal in text and text.count(rule) == 1
+        assert check['at'] in text and check['what'] in text
+        again = general.on_goal(s, tid, text)
+        assert again.count(rule) == again.count('Next scheduled check (') == 1
+    assert s.get_task(tid)['Goal'] == goal
+    assert checkback.of_task(s.get_task(tid)) == {k: check[k] for k in ('at', 'what')}
+    snapshot = agenttools.call(s, tid, 'my_task', {}, {})
+    assert check['at'] in snapshot and check['what'] in snapshot
+
+
+@pytest.mark.parametrize('dock', [True, False])
+def test_follow_up_goal_stays_out_of_guide_and_untrusted_tasks(task, monkeypatch, dock):
+    from taskuary import origin, shipped
+    s, tid = task
+    monkeypatch.setattr(general, 'is_dock', lambda t: dock)
+    monkeypatch.setattr(origin, 'stranger', lambda *args, **kwargs: not dock)
+    for text in (general.prompt_parts(s, tid)[2], general.on_goal(s, tid, 'Continue'),
+                 terminal.seed_text(s, tid)):
+        assert shipped.prompt('task-follow-up') not in text
+
+
+def test_goal_guidance_cannot_replace_short_owner_words(task):
+    s, _ = task
+    tid = s.create_task(dict(Title='reply', Kind='general', Status='open', OriginBase='owner'), 'owner')
+    s.add_comment(tid, 'owner', general.USER_TYPE, 'verify')
+    assert general.on_goal(s, tid, 'Message sent.').startswith('First asked: reply\nHis latest line: verify\n')
+
+
 def test_workflow_goal_survives_step_prompt_and_long_skill(task):
     s, _ = task
     cfg = dict(type='agent', title='Audit', goal='Confirm every location received its parts',

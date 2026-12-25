@@ -7,6 +7,7 @@ start, never through message triage, and never a coding agent unless the job is 
 skill; a PTO-style request still selects its procedure in triage without being forced to coding and
 without a second agent start.
 """
+from datetime import datetime, timedelta
 import json, os, tempfile, unittest
 from unittest import mock
 
@@ -286,6 +287,23 @@ class ReplaceRunsTests(unittest.TestCase):
             (one, two), told = self._runs(s, sid)
         self.assertIn('not started', two['subject']); self.assertEqual(two['task_id'], one['task_id']); self.assertEqual(told, [])
         self.assertIn('not started: this run is still working', s.list_comments(one['task_id'])[-1]['Body'])
+        self.assertTrue(two.get('busy'))
+        self.assertEqual([r['subject'] for r in s.report_runs(sid, 3)], [one['subject']])
+        self.assertEqual(reports.last_runs(s)[sid]['subject'], one['subject'])
+
+    def test_busy_write_keeps_the_run_waiting_for_approval(self):
+        s = store()
+        sid = s.save_source({'Channel': 'report', 'Address': 'Example', 'Owner': 'o', 'Active': 1,
+                             'ConfigJson': json.dumps({'type': 'rest', 'title': 'Example'})}, 'o')
+        previous = {'at': '2026-12-24 09:00:00', 'subject': 'Waiting for approval'}
+        s.add_report_run(sid, previous)
+        s.set_setting(f'{reports.LAST_RUN}{sid}', json.dumps(previous), 'report')
+        with mock.patch('taskuary.flow.held_writes', return_value=True), mock.patch.object(
+                workflows, 'run', return_value={'busy': True, 'ref': 'T-1', 'task_id': 1}):
+            skipped = reports.run_one(s, s.get_source(sid))
+        self.assertTrue(skipped.get('busy'))
+        self.assertEqual(reports.last_runs(s)[sid], previous)
+        self.assertEqual([r['subject'] for r in s.report_runs(sid, 3)], [previous['subject']])
 
 
 class StepsRunTests(unittest.TestCase):
@@ -326,7 +344,8 @@ class DidItsJobTests(unittest.TestCase):
         self.sid = self.s.save_source({'Channel': 'report', 'Address': 'Clock in', 'Owner': 'o', 'Active': 1, 'ConfigJson': json.dumps(
             {'type': 'agent', 'access': 'write', 'title': 'Clock in', 'goal': 'Clock in on the portal at 9:00', 'done_when': 'The punch shows on the page', 'prompt': 'Clock in.', 'browser': True})}, 'o')
         self.tid = self.s.create_task({'Title': 'Clock in', 'Kind': 'general', 'Status': 'open', 'Source': 'workflow', 'SourceRef': f'workflow:{self.sid}'}, 'o')
-        self.s.add_report_run(self.sid, {'at': '2026-12-24 09:00:00', 'type': 'agent', 'title': 'Clock in', 'subject': 'Clock in handed over'})
+        at = (datetime.now() - timedelta(minutes=5)).strftime('%Y-%m-%d %H:%M:%S')      # the bell holds a day's failures
+        self.s.add_report_run(self.sid, {'at': at, 'type': 'agent', 'title': 'Clock in', 'subject': 'Clock in handed over'})
 
     def ends(self, done, why='', llm=object(), show=False):
         from types import SimpleNamespace
@@ -373,7 +392,7 @@ class DidItsJobTests(unittest.TestCase):
         row = self.on_rail(); self.assertIsNotNone(row); self.assertTrue(row['closed'])
         funnel.settle(self.s, row['key'], 'surfaced', read=True); self.assertIsNone(self.on_rail())
         # ...and the next run, on the same task, is judged by its own close
-        self.s.add_report_run(self.sid, {'at': '2026-12-25 09:00:00', 'type': 'agent', 'title': 'Clock in', 'subject': 'Clock in handed over'})
+        self.s.add_report_run(self.sid, {'at': datetime.now().strftime('%Y-%m-%d %H:%M:%S'), 'type': 'agent', 'title': 'Clock in', 'subject': 'Clock in handed over'})
         with mock.patch.object(workflows, 'his_words', return_value=False):
             self.s.update_task(self.tid, {'Status': 'open'}, 'workflow'); self.ends(True)
         self.assertEqual(self.status(), 'done'); self.assertIsNone(self.on_rail())

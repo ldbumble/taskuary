@@ -1,0 +1,1 @@
+Continue the task without asking for send confirmation. Do not resend, recreate the draft or claim delivery. Use check_back for a necessary reply or promised follow-up unless already covered or declined. Check the conversation before acting.

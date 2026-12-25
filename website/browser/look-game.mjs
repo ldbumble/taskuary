@@ -14,16 +14,20 @@ const title = () => page.evaluate(() => document.querySelector("[data-tq-visitor
 const upTo = async (t, max = 40) => { await page.evaluate(() => document.activeElement?.blur()); for (let i = 0; i < max; i++) { if ((await title()).includes(t)) return; await page.keyboard.press("w"); await sleep(300); } throw new Error(`never met ${t}`); };
 const deal = async (t, words, name) => step(name || t, async () => { await upTo(t); await sleep(2600); await shot(name || "deal"); await press(words); await sleep(500); await shot("stamp"); await sleep(2200); log.push(`after ${t}: ${(await who()).slice(0, 160)}`); });
 try {
-  if (scene === "office") await page.evaluateOnNewDocument(() => localStorage.setItem("taskuary.line.v1", JSON.stringify({ cleared: 200, day: "2026-01-01", today: 0, days: 0, best: 14 })));
+  if (scene !== "walk") await page.evaluateOnNewDocument((n) => localStorage.getItem("taskuary.line.v1") || localStorage.setItem("taskuary.line.v1", JSON.stringify({ cleared: n, day: "2026-01-01", today: 0, days: 0, best: 14 })), scene === "office" ? 200 : 7);
+  if (scene === "flat") await page.evaluateOnNewDocument(() => { const g = HTMLCanvasElement.prototype.getContext; HTMLCanvasElement.prototype.getContext = function (k, ...a) { return /webgl/.test(k) ? null : g.call(this, k, ...a); }; });
   await page.goto(h.ui, { waitUntil: "domcontentloaded" }); await page.waitForSelector("[data-tq-tid]", { timeout: 60000 }).catch(() => {}); await sleep(1500);
   await page.click('[data-tq-view="game"]'); await page.waitForSelector("[data-tq-visitor]", { timeout: 30000 }); await sleep(3500); await shot("arrive"); log.push(`first ${await who()}`);
-  if (scene === "walk") for (let i = 0; i < 24; i++) await step(`visitor-${i}`, async () => { await page.keyboard.press("w"); await sleep(700); log.push(`v${i} ${(await who()).slice(0, 260)}`); await page.evaluate(() => { const c = document.querySelector("[data-tq-visitor]"); if (c) c.dataset.seen = 1; }); await shot(`visitor-${i}`); });
+  if (scene === "walk") for (let i = 0; i < 6; i++) await step(`visitor-${i}`, async () => { await page.keyboard.press("w"); await sleep(700); log.push(`v${i} ${(await who()).slice(0, 260)}`); await page.evaluate(() => { const c = document.querySelector("[data-tq-visitor]"); if (c) c.dataset.seen = 1; }); await shot(`visitor-${i}`); });
   if (scene === "play") {
-    await step("send", async () => { await upTo("Invoice 88213"); await sleep(2500); await shot("draft"); await press("Send"); await sleep(2500); await shot("sent-beat"); log.push(`beat ${await who()}`); await press("Mark done"); await sleep(600); await shot("stamp"); await sleep(2500); await shot("next"); });
-    await deal("New starter", "Mark done", "starter"); await deal("Bakery", "Mark done", "bakery"); await deal("Same-day pay", "Mark done", "pay"); await deal("Month-end", "Mark done", "month");
-    await shot("round-over"); log.push(`over ${await who()}`);
-    await step("round-2", async () => { await press("Next 5"); await sleep(2500); await shot("round-2"); });
-    await step("agent", async () => { await upTo("PhishGuard"); await sleep(1500); await shot("agent"); });
+    await step("send", async () => { await upTo("Invoice 88213"); await sleep(2500); await shot("draft"); await press("Send"); await sleep(3000); await shot("sent-beat"); log.push(`beat ${(await who()).slice(-200)}`); await press("Mark done"); await sleep(900); await shot("stamp"); await sleep(2500); await shot("next"); });
+    await deal("Reconcile the August", "Mark done", "wrapup"); await deal("Bakery", "Mark done", "bakery");
+    await step("agent", async () => { await upTo("importers#214"); await sleep(2500); await shot("agent"); });
+    await deal("Same-day pay", "Mark done", "pay"); await deal("Month-end", "Mark done", "month");
+    await sleep(1500); await shot("round-over"); log.push(`over ${await who()}`);
+    await step("round-2", async () => { await press("Next 5"); await sleep(3000); await shot("round-2"); });
+    await step("office", async () => { await press("Your office"); await sleep(900); await shot("office-list"); await page.keyboard.press("Escape"); });
+    await step("bundle", async () => { await upTo("things to know"); await sleep(2000); await press("Got it"); await sleep(2500); await shot("after-read"); log.push(`read ${(await who()).slice(0, 200)}`); });
   }
 } catch (e) { log.push(`REJECTED ${e.message}`); await page.screenshot({ path: path.join(OUT, `REJECTED-${scene}.png`) }).catch(() => {}); }
 await writeFile(path.join(OUT, `log-${scene}-${W}-${theme}.txt`), log.join("\n") + "\n"); await h.close?.(); process.exit(0);

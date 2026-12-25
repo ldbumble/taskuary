@@ -73,6 +73,11 @@ test("the list draws them, reads them whenever it is what stands there, and a ch
   assert.match(view, /facts: glance\(g, saved, slots\)/);
   assert.doesNotMatch(view, /\} settings`/, "a count says nothing");
   assert.match(view, /if \(!listed\) return;\s+readSaved\(\);/);
+  // Settings opened from its tab names no section: what is read goes by the section drawn, or every card stood empty (the review of 322)
+  assert.match(view, /const listed = !!browse && section === "config" && !GROUPS\.includes\(browseState\.open\);/);
+  assert.match(view, /section = sectionOr\(asked, mine\);[\s\S]*const listed =/);
+  assert.match(view, /<AiDefaults [^>]*onSlots=\{onSlots\}/); assert.match(view, /onSlots=\{setSlots\}/);
+  assert.match(src("AiDefaults.jsx"), /onSlots\?\.\(data\?\.slots \|\| \[\]\)/);
   assert.match(view, /onRows\?\.\(s\.data\.data \|\| \[\]\)/); assert.match(view, /onRows=\{setSaved\}/);
   assert.match(src("CanvasBrowse.jsx"), /data-tq-browse-facts=""/);
 });

@@ -11,6 +11,8 @@ jobs:
       matrix:
         what:
           - chips
+          - marks:new:light
+          - marks:new:dark
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6

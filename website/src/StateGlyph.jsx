@@ -43,12 +43,13 @@ import WarningAmberIcon from "@mui/icons-material/WarningAmber";
 const FINGERS = "M5 8V3M8 8V2M11 8V3M4.8 10.4 2 7.4", PALM = "M4 7h8v2.1A3.9 3.9 0 0 1 8.1 13c-1.9 0-3-.9-3.9-2.4L4 9.6z";
 const POLE = "M3.75 2.75v8.5", CLOTH = "M3.75 2.75c1.5-.7 2.8-.55 4.1 0s2.3.6 3.6.1c.2-.1.3 0 .3.2v4.4c0 .2-.1.35-.3.45-1.2.55-2.3.4-3.6-.1s-2.6-.6-4.1.1z";
 const EDGE = 3;                                    // the row's own ground round the mark: a pixel and a half on every side
-const drawn = (name, line, wide, fill, soft) => function Drawn({ size, edge, className, mark }) {
+const drawn = (name, ink, line, wide, fill, soft) => function Drawn({ size, edge, className, mark }) {
   const at = (more, color) => <g stroke={color} strokeLinecap="round" strokeLinejoin="round"><path d={line} fill="none" strokeWidth={wide + more} /><path d={fill} fill={color} strokeWidth={soft + more} /></g>;
   return <svg className={className} viewBox="0 0 14 14" width={size} height={size} aria-hidden data-tq-glyph={mark} data-tq-drawn={name} style={{ display: "block", flexShrink: 0, overflow: "visible" }}>
-    {edge && at(EDGE, "var(--tq-mark-on, var(--tq-panel, #fffdfb))")}{at(0, "currentColor")}</svg>;
+    {edge && at(EDGE, "var(--tq-mark-on, var(--tq-panel, #fffdfb))")}{at(0, ink)}</svg>;
 };
-const OWN = { "👋": drawn("hand", FINGERS, 2, PALM, 0), "🏁": drawn("flag", POLE, 1.5, CLOTH, 0.5) };
+// ...and each in its own colour wherever it stands - the logo's corner, a pill, a chip: amber and green, light enough to be a colour on white (the owner, 2026-12-25: "you made it too dark")
+const OWN = { "👋": drawn("hand", "var(--tq-warning, #b8780f)", FINGERS, 2, PALM, 0), "🏁": drawn("flag", "var(--tq-success, #3b8a52)", POLE, 1.5, CLOTH, 0.5) };
 
 const LINES = { "🙋": HelpOutlineIcon, "⏱": ScheduleOutlinedIcon, "📋": AssignmentOutlinedIcon, "📤": OutboxOutlinedIcon, "👀": VisibilityOutlinedIcon,
   "⏳": HourglassEmptyIcon, "⏹": StopCircleOutlinedIcon, "💾": SaveOutlinedIcon, "🛠": BuildOutlinedIcon, "⚠": WarningAmberIcon, "🧵": UpdateIcon, "📄": DescriptionOutlinedIcon, "⚙": SettingsOutlinedIcon,

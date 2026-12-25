@@ -6,10 +6,8 @@
   border-top-color: #55697a; animation: tq-agent-ring 1s linear infinite; pointer-events: none; }
 @keyframes tq-agent-ring { to { transform: rotate(360deg); } }
 /* every other state: the lane's own mark, small, tucked into the logo's lower corner. The logo is cut only along the mark's own shape, by what it stands on - the paper,
-   or the row's own tint under the pointer and on the table (--tq-mark-on, StateGlyph.jsx `edge`) - never by a disc behind it. Whole pixels off the logo, so it is sharp at 100%.
-   The hand in amber, the flag in green: light enough to be a colour on white, not another dark mark (the owner, 2026-12-25: "you made it too dark") */
-.tq-mark .badge { position: absolute; left: 9px; top: 5px; width: 14px; height: 14px; color: var(--tq-success, #3b8a52); pointer-events: none; }
-.tq-mark .badge.wave { color: var(--tq-warning, #c07f12); }
+   or the row's own tint under the pointer and on the table (--tq-mark-on, StateGlyph.jsx `edge`) - never by a disc behind it. Whole pixels off the logo, so it is sharp at 100%. */
+.tq-mark .badge { position: absolute; left: 9px; top: 5px; width: 14px; height: 14px; pointer-events: none; }
 /* on the rail the logo keeps a little room for its badge, so the badge never touches the title */
 .tq-pile-row .tq-mark { margin-right: 4px; }
 /* somebody waiting on you waves; the flag holds still */
@@ -32,16 +30,6 @@
 .tq-status-pill.role-done { background: var(--tq-inset, #e2ebe0); border-color: var(--tq-border, #c9dcc8); color: var(--tq-success, #3c5740); }
 .tq-status-pill.role-info { background: var(--tq-tint-brass, #ece5d6); border-color: var(--tq-edge-brass, #d8ccb4); color: var(--tq-warning, #5f5440); }
 .tq-status-pill.role-bad { background: var(--tq-inset, #f4e7e5); border-color: var(--tq-edge-red, #e2c6c2); color: var(--tq-danger, #7e2d2d); }
-/* its mark a step lighter than its word (theme.jsx ROLES.mark): a thin line in the word's own ink read as black. The hand and the flag keep the rail's colours */
-.tq-status-pill.role-you .mark { color: var(--tq-success, #4a875b); }
-.tq-status-pill.role-working .mark { color: var(--tq-link, #557a99); }
-.tq-status-pill.role-handled .mark { color: var(--tq-success, #4a875b); }
-.tq-status-pill.role-done .mark { color: var(--tq-success, #4a875b); }
-.tq-status-pill.role-info .mark { color: var(--tq-warning, #94742f); }
-.tq-status-pill.role-bad .mark { color: var(--tq-danger, #b54a4a); }
-.tq-status-pill.role-muted .mark, .tq-status-pill.role-none .mark { color: var(--tq-secondary, #7f776a); }
-.tq-status-pill .mark [data-tq-drawn="hand"] { color: var(--tq-warning, #b8780f); }
-.tq-status-pill .mark [data-tq-drawn="flag"] { color: var(--tq-success, #3b8a52); }
 @media (max-width: 599.95px) {
   .tq-status-pill .word { max-width: 96px; overflow: hidden; text-overflow: ellipsis; }
   /* ...and a pill with a mark is the mark alone, bare, in its state's colour: its word took the title's room ("Invoice …", the 2026-10-27 overnight walk),

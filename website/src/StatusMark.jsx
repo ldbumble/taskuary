@@ -5,6 +5,7 @@
 import React from "react";
 import { statusLabel } from "./railStatus.js";
 import StateGlyph from "./StateGlyph.jsx";
+import { ROLES } from "./theme.jsx";
 import "./statusMark.css";
 
 // the logo with its state: `status` from railStatus/taskStatus, `children` the source's logo
@@ -31,7 +32,7 @@ export function StatusPill({ status, logo = null, agent = "", note = "" }) {
       title={title || status.word || undefined}>
       {status.spins
         ? <StatusLogo status={status} agent={agent}>{logo}</StatusLogo>
-        : !!mark && <i className="mark" aria-hidden="true"><StateGlyph mark={status.key === "unsendable" ? "copy" : mark} size={15} /></i>}
+        : !!mark && <i className="mark" aria-hidden="true" style={{ color: (ROLES[status.role] || ROLES.muted).mark }}><StateGlyph mark={status.key === "unsendable" ? "copy" : mark} size={15} /></i>}
       <span className="word">{status.word}</span>
     </span>
   );

@@ -484,7 +484,8 @@ def main():
                                         'agent': os.environ.get('TASKUARY_AGENT') or 'agent'}, agent)
         if not got: return
         r, out = got
-        print(f"item {args.item}: {'settled' if out.get('state') == 'done' else 'waiting on the owner'}" if out.get('ok')
+        print(f"item {args.item}: { {'done': 'settled', 'working': 'yours to change now'}.get(out.get('state'), 'waiting on the owner')}"
+              + (f"\nnext: {out['next']}" if out.get('next') else '') if out.get('ok')
               else f"not saved: {out.get('why') or out.get('detail') or r.text[:200]}")
         return
     if args.reply_not_needed:

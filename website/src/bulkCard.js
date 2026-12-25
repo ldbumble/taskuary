@@ -32,6 +32,7 @@ export const drawnRow = (r) => (r.Kind === "action" ? { card: proposalFrom(r) } 
 export const pressOf = (rows, n) => {
   const r = rows[0] || {};
   if (r.Kind !== "action") return `Send ${plural(n, "email")}`;
+  if (proposalFrom(r)?.action === "merge_pr") return n > 1 ? `Merge all ${n}` : "Merge";
   const press = actionFor(proposalFrom(r)?.type)?.press || "", [verb, ...rest] = press.split(" ");
   return rest.length === 1 ? `${verb} ${plural(n, rest[0])}` : press ? `${press} - all ${n}` : `Approve all ${n}`;
 };
@@ -40,6 +41,7 @@ export const pressOf = (rows, n) => {
 export const countOf = (rows) => {
   const r = rows[0] || {}, n = rows.length;
   if (r.Kind !== "action") return plural(n, "email");
+  if (proposalFrom(r)?.action === "merge_pr") return plural(n, "pull request");
   const act = actionFor(proposalFrom(r)?.type), rest = (act?.press || "").split(" ").slice(1);
   return plural(n, rest.length === 1 ? rest[0] : act?.kind === "post" ? "post" : "step");
 };

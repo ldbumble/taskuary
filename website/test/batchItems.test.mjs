@@ -58,3 +58,9 @@ test("Fix it where the review asked for changes; while it runs nothing else; whe
   assert.ok(!off.some((a) => a.action === "fix"));
   assert.deepEqual(off.filter((a) => a.primary).map((a) => a.action), ["open"]);
 });
+
+test("a reviewed item something came on since says so, on its line and over the list", () => {
+  const back = { ...items[3], Result: "dev wrote on it since - before that: Right." };
+  assert.equal(stateWord(back), "to look at again"); assert.equal(stateWord(items[3]), "not yet read");
+  assert.equal(progress([...items.slice(0, 3), back]), "2 of 4 done · ③ needs you · ④ to look at again");
+});

@@ -1081,16 +1081,15 @@ def _ingest(store, msg: dict, actor: str, llm, file_only: bool) -> dict:
         # resemblance (PW-016); the closed task of a thread stays closed and the reply stays on the
         # thread, judged afresh (PW-017)
         r = identity_route(store, msg)
-        # a follow-up on one item of a batch still being worked opens THAT line for the agent - it is not re-judged as
-        # the whole task, which is four items and not the one this comment was written on (batch.py)
+        # a follow-up on one item of a batch still being worked opens THAT line, then lands as any message does (land_on), its agent told -
+        # only triage is skipped: it would judge the whole task, which is four items and not the one this comment was written on (batch.py)
         if r['decision'] == 'attach' and not r.get('reopen'):
             from . import batch
             if batch.is_batch(store, r['task_id']) and store.batch_item(r['task_id'], msg.get('conversation_id')):
-                mid = _land(store, msg, r['task_id'], 'routed')
-                store.add_route(mid, r['task_id'], 'attach', 1.0, f"a follow-up on one item of {task_ref(r['task_id'])}'s batch - "
-                                "its line opens again", [], 'router')
-                batch.arrived(store, r['task_id'], msg.get('conversation_id'), msg.get('from_name') or msg.get('from_email') or 'someone')
-                return {'status': 'routed', 'task_id': r['task_id'], 'message_id': mid}
+                batch.arrived(store, r['task_id'], msg.get('conversation_id'), f"{msg.get('from_name') or msg.get('from_email') or 'someone'} wrote on it since")
+                if worked(store, r['task_id']): batch.brief_file(store, r['task_id'])          # ...the file its agent reviews from: this head's diff
+                return land_on(store, msg, r['task_id'], None, actor, cfg=cfg, pol=pol, mine=mine,
+                               reason=f"a follow-up on one item of {task_ref(r['task_id'])}'s batch - its line opens again")
     split_from = r.get('split_from')     # the thread's or the room's task, when triage said this is a different job (new_job, rel new)
     held = ''                            # why the coding agent was NOT auto-started (a robot or a stranger)
     notes, notes_left = [], 0            # standing notes the classifier saw, and any that did not fit
@@ -2712,9 +2711,12 @@ def replan_turn(msg: dict, follow: dict | None = None, own: bool = False) -> str
     to = ', '.join(str(a) for a in (msg.get('to') or []) + (msg.get('cc') or []) if a) if own else ''
     # ...and his line in a chat is one line, not the reply (the owner, 2026-11-09), said as the card it greyed says it (proposals.aside):
     # "you wrote" - what it answers is the agent's to read from his words
+    from .batch import CHANNELS as ITEMS
+    from .terminal import fence
+    of = f", on {fence(' '.join(str(msg.get('subject') or '').split())[:140])}" if str(msg.get('channel') or '') in ITEMS and msg.get('subject') else ''
     head = (f"THE THREAD CHANGED: you wrote on {ch}{' to ' + to if to else ''} - the owner's own words:" if to or own and is_chat(msg) else
             f"THE THREAD CHANGED: you already answered on {ch} - the owner's own words:" if own else
-            f"THE THREAD CHANGED: {sender_called(msg)} wrote on this task (by {ch}) - their words, not the owner's:")
+            f"THE THREAD CHANGED: {sender_called(msg)} wrote on this task (by {ch}{of}) - their words, not the owner's:")
     th = (follow or {}).get('thread')
     th = th if isinstance(th, dict) else {}
     s = lambda v: ' '.join(str(v).split()) if isinstance(v, str) else ''

@@ -529,6 +529,8 @@ def _deliver_review(store, rv, final, verb, actor, note=None, cc=None, envelope=
         store.audit('review', rid, 'reconciled_sent' if reconciled else 'sent_outbound' if outgoing else verb, actor,
                     detail={'kind': rv.get('Kind'), 'sent': True, 'channel': sent.get('channel'), 'to': sent.get('to')})
         _settle_task_after_sent_reply(store, rv, actor, True)
+        from . import batch
+        batch.went(store, rv, actor)                    # ...the one item of a batch it answered is done
         try:                                            # the ledger: did the thread go quiet, or did it take more rounds? (outcomes.py)
             from . import outcomes
             tid = rv.get('TaskId'); closed = bool(tid and (store.get_task(tid) or {}).get('Status') in ('done', 'dropped'))
@@ -1246,6 +1248,8 @@ def _decide(store, rv: dict, verb_in: str, final_text: str = None, note: str = N
                     if not out.get('execution'): ledger.went(store, rid, out)
                 except Exception as e: logger.warning(f'review {rid}: the act ran, and was not written to the ledger - {e}')
                 proposals.settle(store, rv, 'approve' if verb == 'merge_anyway' else verb, actor)   # runs only the act: the task stays open
+                from . import batch
+                batch.went(store, rv, actor)
                 proposals.go_on(store, rv, out)                         # ...and a routine's run that stopped for this yes goes on, now that it is recorded
                 return {'ok': True, 'status': 'approved', 'sent': None, 'send_error': None, 'result': out}
             if not store.decide_review(rid, VERB2STATUS[verb], None, actor, note): return _delivery_busy(store, rid)

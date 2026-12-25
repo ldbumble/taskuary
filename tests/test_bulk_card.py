@@ -1256,3 +1256,31 @@ def test_a_meeting_he_asked_to_set_up_is_named_the_invite_and_an_answer_stays_an
         return cardqueue.what(s, {'rids': [rid], 'rows': [s.get_review(rid)]})
     assert named('schedule').startswith('the invite to ') and 'calendar answer' not in named('schedule')
     assert [named(a) for a in ('accept', 'decline', 'propose')] == ['the calendar answer'] * 3
+
+
+def test_a_ranked_mailbox_s_items_end_on_one_card_each_reply_to_its_own_sender_and_close_their_lines():
+    """The owner, 2026-12-25: "any bulk processing like emails should be the same thing. process them as one". Two people's mails on one task,
+    answered in one call and one press: each reply is on its own thread, and the task is done once both lines are."""
+    from taskuary import batch, ingest, rank
+    s = MemoryStore(); s.set_setting('owner_email', 'alex@northwind.example', 't')
+    s.save_source({'Channel': 'email', 'Address': 'alex@northwind.example', 'Owner': 'alex', 'Active': 1}, 't')
+    o = s.get_connector_by_type('outlook'); s.save_connector({'ConnectorId': o['ConnectorId'], 'Active': 1, 'ConfigJson': json.dumps({'bulk': 'rank'})}, 't')
+    for n, who in enumerate(('erin', 'gail'), 1):
+        m = s.add_message({'ExternalId': f'e{n}', 'ConversationId': f'c{n}', 'Channel': 'email', 'SourceName': 'alex@northwind.example', 'Subject': f'Question {n}',
+                           'FromName': who.title(), 'FromEmail': f'{who}@northwind.example', 'SentAt': '2026-12-25 08:00:00', 'BodyText': f'Is the {who} total right?',
+                           'Status': 'triaging', 'RecipientsJson': json.dumps({'to': ['alex@northwind.example'], 'cc': []})})
+        s.set_message_rank(m, 1 - n / 10, 'to you', 'rank')
+    says = json.dumps({'why': 'asks', 'asks_owner': True, 'sender_class': 'person', 'kind': 'general', 'intent': 'task', 'title': 'A question'})
+    with mock.patch.object(batch, 'start'), mock.patch.object(rank, 'rank_pending', return_value=0): ingest.drain(s, llm=lambda *a, **k: says)
+    t, = s.list_tasks(active_only=False); tid = t['TaskId']
+    sent = []
+    with mock.patch.object(server, 'store', s), mock.patch.object(outbound, 'send_block', lambda *a, **k: ''), \
+         mock.patch.object(outbound, 'reply_to_message', lambda st, m, text, *a, **k: sent.append((m['FromEmail'], text)) or {'channel': 'email', 'to': [m['FromEmail']]}):
+        out = call(tid, 'propose', kind='reply', items=[{'batch_item': 1, 'text': 'Hi Erin, it is right.'}, {'batch_item': 2, 'text': 'Hi Gail, it is 40 short.'}])
+        assert out['on_the_card'] == 2, out
+        rows = bulkcard.rows(s, out['batch'])
+        assert [batch.item_of(s, r)['Place'] for r in rows] == [1, 2]
+        st, _ = press(s, out['batch'])
+    assert st['done'] == 2, st
+    assert [i['State'] for i in batch.items(s, tid)] == ['done', 'done'] and s.get_task(tid)['Status'] == 'done'
+    assert sorted(sent) == [('erin@northwind.example', 'Hi Erin, it is right.'), ('gail@northwind.example', 'Hi Gail, it is 40 short.')], sent

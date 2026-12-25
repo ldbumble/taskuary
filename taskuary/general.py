@@ -1388,6 +1388,14 @@ def own_replies(store, tid: int, since: str = None) -> list:
     return [x for x in rows if not ours(x)]
 
 
+def subject_of(m: dict) -> str:
+    "The line a message's bubble is headed by: a mail's or an item's subject - a chat line and what no person sent have none."
+    from .ingest import CHAT_CHANNELS
+    from .wrapup import no_one_behind
+    ch = str(m.get('Channel') or 'email').lower()
+    return '' if ch in CHAT_CHANNELS or no_one_behind(ch) else str(m.get('Subject') or '').strip()
+
+
 def mail_row(store, x: dict, n: int | None = 3000) -> dict:
     """One message that came in (a JOINED row), as the chat draws it - every chat alike, a coding task's too: who,
     channel, when, their own words, and `mid` with how many `files` rode on it, which the bubble draws under the words (the owner,
@@ -1396,8 +1404,7 @@ def mail_row(store, x: dict, n: int | None = 3000) -> dict:
     `words` is what the owner READS of it (triage.read_text: the mailbox's own cut or the words above the quoted chain, the trailing contact
     lines and the wrapper triage named gone), then any lead paragraph the mail system stamps over everyone's mail (lead_wrapper). The bubble
     shows its first lines, so they have to be the sender's NEW words: it showed only the external-sender banner on every outside mail (the
-    owner, 2026-11-09: "preview of the email is the bottom of the email?? ... you can't see anything about the email"). `subject`, for a mail."""
-    from .batch import CHANNELS as ITEMS        # ...and a tracker item's: two pull requests on one task read as one thread without it
+    owner, 2026-11-09: "preview of the email is the bottom of the email?? ... you can't see anything about the email"). `subject`, where it has one."""
     from .triage import read_text, wrapper_of
     own, body = str(x.get('OwnText') or '').strip(), str(x.get('BodyText') or '')
     try: wrap = wrapper_of(store.message_verdict(x['MessageId']))
@@ -1406,7 +1413,7 @@ def mail_row(store, x: dict, n: int | None = 3000) -> dict:
     return {'who': 'You' if x.get('Own') else x.get('FromName') or x.get('FromEmail') or '', 'own': bool(x.get('Own')),
             'channel': x.get('Channel') or '', 'at': x.get('SentAt') or x.get('CreatedAt'), 'mid': x['MessageId'],
             'files': len(store.list_attachments(x['MessageId']) or []),
-            'subject': str(x.get('Subject') or '').strip() if str(x.get('Channel') or 'email').lower() in {'email', *ITEMS} else '',
+            'subject': subject_of(x),
             **({'reply': p} if (p := replied(store, x)) else {}), 'words': words[:n] or x.get('Subject') or ''}
 
 

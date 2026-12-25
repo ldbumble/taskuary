@@ -53,9 +53,9 @@ def test_a_stranger_batch_keeps_its_titles_out_of_the_seed():
                              'BodyText': '[pull request by dev - association: CONTRIBUTOR]\nfixes', 'SourceLink': f'https://github.com/northwind/portal/pull/{n}', 'Status': 'triaging'})
         s.set_message_rank(mid, 0.5, 'floor', 'rank')
     from taskuary import ingest, rank
-    with mock.patch.object(ingest, 'ingest_message', side_effect=lambda st, m, **k: st.place_message(m['_mid'], None, 'filed')), \
-         mock.patch.object(batch, '_next'), mock.patch.object(rank, 'rank_pending', return_value=0): ingest.drain(s)
-    t = s.open_batch(batch.source_ref('github', 'northwind/portal')); assert batch.outside(s, t)
+    said = json.dumps({'why': 'w', 'asks_owner': True, 'sender_class': 'person', 'kind': 'coding', 'intent': 'task'})
+    with mock.patch.object(batch, 'start'), mock.patch.object(rank, 'rank_pending', return_value=0): ingest.drain(s, llm=lambda *a, **k: said)
+    t = s.open_batch(batch.source_ref('github', 'northwind/portal', True)); assert batch.outside(s, t)
     with mock.patch.object(batch, '_diff', return_value=('', '')):
         seed = terminal.seed_text(s, t)
     assert 'install.sh' not in seed and '.stranger.md' in seed and 'ITEMS: 2' in seed

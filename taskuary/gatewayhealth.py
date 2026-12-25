@@ -95,7 +95,10 @@ def tool(tid, name, bad, connector=False):
 
 def attach(headers, tid, store=None, enabled=True):
     """Thresholds count distinct observed task windows, not requests repeatedly seeing the same cards."""
-    if not tid: return
+    if not tid:
+        # Said, or a call we failed to match reads at the gateway as a client too old to report.
+        if enabled: headers['x-litellm-tags'] += ',tq.health.unmatched'
+        return
     now = time.monotonic()
     with _LOCK:
         while _ACTIVE and now - next(iter(_ACTIVE.values())).at > _TTL:

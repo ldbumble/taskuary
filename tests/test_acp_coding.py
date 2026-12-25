@@ -820,6 +820,20 @@ def test_a_conversation_gone_at_the_prompt_not_the_open_starts_afresh_and_takes_
     assert agents.GONE_LINE in notes and not any('thread not found' in n or 'stopped in the middle' in n for n in notes), notes
 
 
+def test_a_coding_sessions_ai_calls_are_its_tasks_by_the_conversation_its_cli_names(world, monkeypatch):
+    """Gateway health, 2026-12-25: a card's CLI names ITS conversation on each request; the coding road registered Taskuary's own session id
+    instead, so no coding call was ever matched to its task. A fresh conversation in the gone one's place is matched too."""
+    from taskuary import relay
+    s, tid, repo = world
+    monkeypatch.setattr(relay, '_TASKS', {})
+    t = open_(s, tid, repo); assert idle(t)
+    first = t.client.session_id
+    assert first != t.sid and relay.task_of({'session-id': first}, b'') == tid
+    relay._TASKS.clear()
+    t._afresh('go on')
+    assert relay.task_of({}, json.dumps({'prompt_cache_key': t.client.session_id}).encode()) == tid
+
+
 def test_a_session_that_cannot_start_ends_his_turn_in_the_chat_saying_why_and_what_to_press(world, monkeypatch):
     """The owner's live app, 2026-12-07: his line started a turn on Claude, whose adapter answered "session/new: Internal error" - the agents' own
     Claude had no sign-in inside the wall. The failure was a comment the chat never draws: his line stood under "waiting to start", nothing said.

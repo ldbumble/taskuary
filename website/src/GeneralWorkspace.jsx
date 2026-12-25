@@ -46,8 +46,7 @@ import { AGENT_TURN, MESSAGE } from "./kinds.js";
 import { LocalFiles, Md, TaskLinks } from "./md.jsx";
 import { Words } from "./Words.jsx";
 import { HeadMark } from "./SourceMark.jsx";
-import { glider, gliderOf } from "./chatGlide.js";
-import { boxDrawsIn, cameIn, floatUp, landing as landingOf, landed, seats, sent as lineSent, waitedFor } from "./landLine.js";
+import { cameIn, floatUp, landing as landingOf, landed, sent as lineSent, waitedFor } from "./landLine.js";
 import { SkillNames, useSkillNames } from "./skillNames.js";
 import { skillTurn } from "./skillLinks.js";
 import PublishedPages from "./PublishedPages.jsx";
@@ -207,7 +206,7 @@ const ArrivalRow = /* @__PURE__ */ React.memo(({ x, prev, tid, onChanged }) => {
 // ...`typed`: his own, floating up out of the box he typed it in (landLine.floatUp) - from the frame that first paints it, the chat at its end by then
 const useLand = (id, words, typed = false) => { const [land, setLand] = useState(() => landingOf(id, words)), at = useRef(null);
   useEffect(() => { if (land) landed(id); }, []);
-  React.useLayoutEffect(() => { if (!land || !typed) return undefined; let down = null; const f = requestAnimationFrame(() => { down = floatUp(at.current, () => setLand(""), ((g) => (g?.landing() ? g.box : null))(gliderOf(at.current?.closest(".tq-aui-viewport")))); }); return () => { cancelAnimationFrame(f); down?.(); }; }, []);
+  React.useLayoutEffect(() => { if (!land || !typed) return undefined; let down = null; const f = requestAnimationFrame(() => { down = floatUp(at.current, () => setLand("")); }); return () => { cancelAnimationFrame(f); down?.(); }; }, []);
   return land ? { ref: at, "data-tq-land": typed ? `${land} typed` : land, onAnimationEnd: (e) => e.target === e.currentTarget && e.animationName === "tqLand" && setLand("") } : {}; };
 // ...AND A THREAD'S OLDER MESSAGES RIDE ON IT AS A MAIL'S CHAIN DOES (the owner, 2026-12-02: a thread that joins arrives like every other input,
 // chatlog._chain): one toggle under its words opens them where it stands, each drawn as every arrival is
@@ -738,7 +737,7 @@ function AssistantThread({ task, onAsked, onStop, selectionRef, attachmentsRef, 
   // ...let go of a line he sent only once the server's copy carries its words (chatStream.withMine `said`): placed before it is filed, it has none
   useEffect(() => { if (!list) return; const known = new Set([...list.items, ...list.pending].filter((x) => x.kind !== "line" || String(x.text || "").trim() || (x.files || []).length).map((x) => x.id));
     setMine((m) => (m.some((l) => known.has(l.id) && !l.err) ? m.filter((l) => !known.has(l.id) || l.err) : m)); }, [list]);
-  const stick = useRef(true), pinned = useRef(null), foot = useRef(Infinity), last = useRef(null), inner = useRef(null), viewport = useRef(null), listNow = useRef(list); listNow.current = list;
+  const stick = useRef(true), foot = useRef(Infinity), last = useRef(null), inner = useRef(null), viewport = useRef(null), listNow = useRef(list); listNow.current = list;
   const [dotsAt, dotsHost] = useDotsHost(true);
   // A LONG CHAT DRAWS WHAT HE CAN SEE AS IT OPENS, THE REST IN THE MOMENTS AFTER (lateRows.js): which rows wait is read once, as its rows are
   // first drawn; each is drawn the moment it comes near the view - as the chat is placed, at his scroll and at a change of size, each before a
@@ -796,9 +795,6 @@ function AssistantThread({ task, onAsked, onStop, selectionRef, attachmentsRef, 
     const w = typed && given == null ? withPicks(Object.values(listNow.current?.asked || {}).flat(), typed) : typed;
     const things = given == null ? boxPicks.list : [];
     if (!w && !files.length) return;
-    // ...the box as he sent it: his line comes up from behind it, and it draws in to one line (landLine)
-    const g = gliderOf(viewport.current), box = viewport.current?.closest(".tq-aui-thread")?.querySelector(".tq-aui-composer"), boxAt = box?.getBoundingClientRect();
-    if (g && boxAt) { g.lands(); g.box = boxAt.top; requestAnimationFrame(() => boxDrawsIn(box, boxAt)); }
     if (given == null) c.setText("");
     if (files.length) onClearAttachments(null);
     const id = `l${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`, sel = selectionRef.current || {};
@@ -850,18 +846,12 @@ function AssistantThread({ task, onAsked, onStop, selectionRef, attachmentsRef, 
     if (!v || !el) return undefined;
     // ...HIS scroll, not the chat's own growth (chatStream.heldAtEnd): a wheel, a finger, a key, or a press still down (the scrollbar's drag)
     let was = v.scrollTop, used = -Infinity, mark = null, opened = null, held = v.scrollTop;
-    // ...what is placed at once is drawn as one glide (chatGlide): only what comes in at the end he is held at - never his typing, a change of width,
-    // or a chat still measuring itself as it opens
-    const g = glider(v, el, { find: (r) => rowNow(el, r), riders: () => seats(v.parentElement) }), openedAt = performance.now(); let long = el.offsetHeight;
-    const glides = (at) => { const moves = stick.current && performance.now() - openedAt > 700 && (at || g.landing()), by = g.look(moves); if (moves && Math.abs(by) > 1) g.go(by); };
-    pinned.current = () => glides(true);
     const mine = () => { used = performance.now(); opened = null; }, down = () => { used = Infinity; opened = null; };
     // ...the row it opened on, else held at the end its last row, else the row he was reading (chatStream.anchorOf): kept where it stood through a change of size
     const at = (r) => (r ? { el: r, off: r.getBoundingClientRect().top - v.getBoundingClientRect().top } : null);
     const hold = () => { mark = opened || (stick.current ? at(lastRow(el)) : anchorOf(v, el)); held = v.scrollTop; };
     // ...his wheel up lets go of the bottom at once (chatStream.wheelLetsGo)
-    const wheel = (e) => { mine(); if (g.yield()) was = v.scrollTop; if (wheelLetsGo(v, e)) stick.current = false; };
-    const touch = () => { mine(); if (g.yield()) was = v.scrollTop; };
+    const wheel = (e) => { mine(); if (wheelLetsGo(v, e)) stick.current = false; };
     const place = () => { v.scrollTop = openAt(v, el, key); stick.current = atChatBottom(v); was = v.scrollTop; foot.current = footOf(v, Infinity); last.current = lastRow(el);
       const r = openRow(el, key); opened = r ? at(r) : null; };
     const on = () => { const by = v.scrollTop - held; stick.current = heldAtEnd(stick.current, { view: v, was, own: performance.now() - used < 1500 }); was = v.scrollTop; foot.current = footOf(v, foot.current);
@@ -880,8 +870,7 @@ function AssistantThread({ task, onAsked, onStop, selectionRef, attachmentsRef, 
       // the view is shown from its top, and he reads on from there by himself. What it opened on stays the row held while only rows above it change
       else if (stick.current && !(opened && !followsNew(el, last.current) && v.clientWidth === wide)) { opened = null; v.scrollTop = followAt(v, el, true, { last: last.current, foot: foot.current, wide }); stick.current = atChatBottom(v); }
       else { if (mark) mark.el = rowNow(el, mark.el); const d = anchorShift(v, mark); if (Math.abs(d) > 1) { v.scrollTop += d; held = v.scrollTop; } stick.current = (stick.current && atChatBottom(v)) || foldHolds(v, folding === "shut"); }
-      const same = v.clientWidth === wide, grew = el.offsetHeight !== long; long = el.offsetHeight;
-      foot.current = footOf(v, foot.current); last.current = lastRow(el); wide = v.clientWidth; folding = false; hold(); glides(same && grew);
+      foot.current = footOf(v, foot.current); last.current = lastRow(el); wide = v.clientWidth; folding = false; hold();
     };
     // ...and the rows that brings near the view are drawn in the same beat, what he reads held through that too
     // Leave room for the network tabs, author and video controls. Measure only
@@ -890,7 +879,7 @@ function AssistantThread({ task, onAsked, onStop, selectionRef, attachmentsRef, 
     fitMedia();
     const ro = new ResizeObserver((entries) => {
       if (entries.some(({ target }) => target === v)) fitMedia();
-      g.bare(settle); near(true);
+      settle(); near(true);
     });
     // ...and when the VIEW itself gets shorter - the box under it grew a line as he typed - as when the chat gets longer (the recorded walks,
     // 2026-11-11: 14 px behind its end for a beat each time)
@@ -905,28 +894,27 @@ function AssistantThread({ task, onAsked, onStop, selectionRef, attachmentsRef, 
     const fold = (e) => { const b = e.target?.closest?.("[data-tq-arrived-expand], [data-tq-opens-under]"); if (!b) return;
       const at = b.getAttribute("aria-expanded") === "true" ? b : b.closest("[data-tq-item], .tq-aui-arrived") || b;
       mine(); stick.current = false; folding = b.getAttribute("aria-expanded") === "true" ? "shut" : "open"; mark = { el: at, off: at.getBoundingClientRect().top - v.getBoundingClientRect().top }; };
-    const scrolled = () => { g.bare(() => { if (folding) was = v.scrollTop; else on(); seats(v.parentElement); glides(performance.now() - used > 1500); }); if (!opened && last.current) leaveAt(key, v.scrollTop); near(true); };   // ...his spot, or where new rows carried it - never the open's own
+    const scrolled = () => { if (folding) was = v.scrollTop; else on(); if (!opened && last.current) leaveAt(key, v.scrollTop); near(true); };   // ...his spot, or where new rows carried it - never the open's own
     const placed = () => { opened = null; stick.current = atChatBottom(v); was = v.scrollTop; foot.current = footOf(v, foot.current); hold(); };
     el.addEventListener("click", fold, true); v.addEventListener(VIEW_PLACED, placed);
     v.addEventListener("scroll", scrolled, { passive: true }); ro.observe(el); ro.observe(v);
-    const off = [[v, "wheel", wheel], [v, "touchmove", touch], [v, "pointerdown", down], [window, "pointerup", mine], [window, "pointercancel", mine], [document, "keydown", mine]];
+    const off = [[v, "wheel", wheel], [v, "touchmove", mine], [v, "pointerdown", down], [window, "pointerup", mine], [window, "pointercancel", mine], [document, "keydown", mine]];
     off.forEach(([t, n, f]) => t.addEventListener(n, f, { passive: true, capture: true }));
-    place(); hold(); near(); g.look();
-    return () => { g.end(); v.removeEventListener("scroll", scrolled); v.removeEventListener(VIEW_PLACED, placed); el.removeEventListener("click", fold, true); ro.disconnect(); off.forEach(([t, n, f]) => t.removeEventListener(n, f, { capture: true })); };
+    place(); hold(); near();
+    return () => { v.removeEventListener("scroll", scrolled); v.removeEventListener(VIEW_PLACED, placed); el.removeEventListener("click", fold, true); ro.disconnect(); off.forEach(([t, n, f]) => t.removeEventListener(n, f, { capture: true })); };
   }, [!!list]);   // eslint-disable-line react-hooks/exhaustive-deps
   // ...after EVERY draw, not only the list's: a card's own words (the page's node) grow the chat too - and once more when the draw is whole
   // (a microtask: after the rows that measured themselves in this same draw have grown), still before anything is painted
   // ...to its end, or where that would carry the top of what came since he stood there out of the view, to that top (chatStream.endAt)
   // ...AND THE CARD HIS PRESS BROUGHT FORWARD, INTO THE VIEW (chatStream.comeForward): the next in line, as the one he pressed settles
   const seen = useRef(new Set()), pressAt = useRef(-Infinity), signed = useRef(false);
-  React.useLayoutEffect(() => { const pin = () => { const v = viewport.current; if (v && stick.current && followsNew(inner.current, last.current) && v.scrollTop + v.clientHeight < v.scrollHeight) { v.scrollTop = endAt(v, inner.current, foot.current); stick.current = atChatBottom(v); foot.current = footOf(v, foot.current); pinned.current?.(); } };
-    const bare = (f) => { const g = gliderOf(viewport.current); return g ? g.bare(f) : f(); };
+  React.useLayoutEffect(() => { const pin = () => { const v = viewport.current; if (v && stick.current && followsNew(inner.current, last.current) && v.scrollTop + v.clientHeight < v.scrollHeight) { v.scrollTop = endAt(v, inner.current, foot.current); stick.current = atChatBottom(v); foot.current = footOf(v, foot.current); } };
     const reveal = () => { const v = viewport.current, c = comeForward(inner.current, seen.current);
       const pressed = performance.now() - pressAt.current < PRESSED_FOR, sign = !!v?.querySelector("[data-tq-dots-host] > .tq-aui-thinking");
       if (v && c && pressed) v.scrollTop = revealAt(v, c);
       else if (v && sign && !signed.current && pressed) v.scrollTop = signAt(v);
       signed.current = sign; };
-    bare(pin); queueMicrotask(() => { bare(pin); bare(reveal); }); });
+    pin(); queueMicrotask(() => { pin(); reveal(); }); });
   // ...EACH ROW'S HEIGHT KEPT FOR ITS NEXT OPEN (keepRows): a row far off screen is not laid out, and stands at the height it last had
   React.useLayoutEffect(() => keepRows(inner.current, task.TaskId));
   // WORDS ANOTHER DOOR HANDS THIS CHAT (`prompt`: an answer picked on the question's card): his next line, once
@@ -988,7 +976,7 @@ function AssistantThread({ task, onAsked, onStop, selectionRef, attachmentsRef, 
             in above it (cards-stay A8) */}
         <HeldStart key={task.TaskId} taskId={task.TaskId} hold={hold} onChanged={onTrusted} onRow={trustOnRow} quiet={trustQuiet} />
         <div ref={viewport} className="tq-aui-viewport" data-tq-follows-end="">
-          <div className="tq-sheet"><div ref={inner} className="tq-conv" data-tq-conv={list ? "loaded" : ""} onClickCapture={(e) => { if (e.target?.closest?.("[data-tq-review-card]")) pressAt.current = performance.now(); }}>
+          <div ref={inner} className="tq-conv" data-tq-conv={list ? "loaded" : ""} onClickCapture={(e) => { if (e.target?.closest?.("[data-tq-review-card]")) pressAt.current = performance.now(); }}>
             {!list && <Box data-tq-chat-reading="" sx={{ py: 6, display: "grid", placeItems: "center" }}><CircularProgress size={22} /></Box>}
             {chat && !!list && !merged.items.length && reading}
             {!!list && !merged.items.length && !!empty && <div className="tq-aui-hint" style={{ margin: "8px 0 16px" }}>{empty}</div>}
@@ -1014,7 +1002,7 @@ function AssistantThread({ task, onAsked, onStop, selectionRef, attachmentsRef, 
           </div>
           {/* ...THE WORKING ROW HANGS UNDER THE NEWEST LINE, as its next step (the owner, 2026-12-09: "i told you to fix this 10 times ... extra
               space"): its host stands at the transcript's end, in the scroller - never over the box, a band of room under the steps */}
-          {dotsHost}</div>
+          {dotsHost}
         </div>
           <div className="tq-aui-footer">
             {/* HIS LINE THAT WAITS IS PINNED JUST OVER THE BOX until the agent takes it, then it lands in the chat where it was heard (the owner,

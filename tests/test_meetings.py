@@ -192,7 +192,7 @@ class TrustTests(Teams):
         with mock.patch.object(server, 'store', self.s), mock.patch.object(server, 'dispatch_task', return_value={'started': True}):
             server.new_task_from(tid, 'Send Gail the Q3 ledger', 'By Friday.')
         new = max(self.s.list_tasks(), key=lambda t: t['TaskId'])
-        self.assertIn('By Friday.', new['Summary']); self.assertIn('Q3 planning https://outlook.example/EV1', new['Summary'])
+        self.assertIn('By Friday.', new['Summary']); self.assertIn('https://outlook.example/EV1', new['Summary']); self.assertNotIn('Q3 planning', new['Summary'])
 
 
 class TheOtherCards(Case):

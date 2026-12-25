@@ -43,7 +43,7 @@ const watcher = (tok) => {
   let prev = 0;
   const see = (now) => { const w = W.want; if (w) { W.frames++;
     const root = at(w.root || "body"), spin = root && [...root.querySelectorAll(".MuiCircularProgress-indeterminate")].some(seen);
-    if (spin && prev) W.spin += now - prev;
+    if (spin && prev && [...root.querySelectorAll(".MuiCircularProgress-indeterminate")].some((e) => seen(e) && +getComputedStyle(e.querySelector("svg") || e).opacity > 0.1)) W.spin += now - prev;
     const there = root && w.has.every((s) => at(s)) && !(w.not || []).some((s) => at(s)) && !(w.words && root.innerText.includes(w.words)) && !spin;
     if (there && !W.shown) W.shown = performance.now(); if (!there && W.shown && !W.lost) W.lost = performance.now(); }
     prev = now; requestAnimationFrame(see); };

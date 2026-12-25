@@ -10,6 +10,7 @@
 // a forum has a reader who can argue with it, which is the only thing that keeps a handbook
 // honest once nobody is being paid to maintain it.
 import React, { useCallback, useEffect, useState } from "react";
+import { BrowseSearch } from "./BrowseSearch.jsx";
 import {
   Alert, Box, Button, Chip, CircularProgress, Dialog, DialogContent, DialogTitle,
   IconButton, MenuItem, Select, TextField, Typography,
@@ -183,12 +184,12 @@ const Post = ({ p, onChanged, onOpenTask, onRemoved, onEdit = null, onOpen = nul
               <Button size="small" onClick={restore} aria-label={`Restore ${named}`} startIcon={<RestoreIcon sx={{ fontSize: 14 }} />}
                 sx={{ fontSize: 11, color: DIM, minWidth: 0 }}
                 title={p.Status === "downvoted" ? "the vote took it off; put it back on the Hub" : "put it back on the Hub"}>
-                {p.Status === "downvoted" ? "voted off — restore" : "removed — restore"}
+                {p.Status === "downvoted" ? "Voted off, restore" : "Restore"}
               </Button>
             ) : (
               <Button size="small" onClick={retire} aria-label={`Remove ${named}`} sx={{ fontSize: 11, color: FAINT, minWidth: 0 }}
                 title="take it off the Hub now — kept under Removed and Recently deleted, never deleted">
-                remove
+                Remove
               </Button>
             )}
           </Box>
@@ -213,7 +214,7 @@ const Post = ({ p, onChanged, onOpenTask, onRemoved, onEdit = null, onOpen = nul
                 <Button key={r.Rev} size="small" onClick={() => setWas(was === r.Rev ? null : r.Rev)} aria-label={`Read revision ${r.Rev} of ${named}`}
                   sx={{ fontSize: 11, minWidth: 0, color: was === r.Rev ? INK : DIM }}>rev {r.Rev} · {ago(r.At)}</Button>))}
               <Box sx={{ flex: 1 }} />
-              {onEdit && p.Kind === "page" && <Button size="small" onClick={() => onEdit(at)} aria-label={`Edit ${named}`} sx={{ fontSize: 11, minWidth: 0, color: DIM }}>edit</Button>}
+              {onEdit && p.Kind === "page" && <Button size="small" onClick={() => onEdit(at)} aria-label={`Edit ${named}`} sx={{ fontSize: 11, minWidth: 0, color: DIM }}>Edit</Button>}
             </Box>)}
           {was != null && revisions.filter((r) => r.Rev === was).map((r) => (
             <Box key={r.Rev} data-tq-hub-revision={r.Rev} sx={{ mb: 1, p: 1, border: `1px dashed ${BORDER}`, borderRadius: 1.5, fontSize: 12.5, color: DIM, maxHeight: "40vh", overflowY: "auto" }}>
@@ -257,7 +258,7 @@ const AboutCard = ({ title, where, empty, children, has }) => {
           {children}
         </Box>
         <Button size="small" onClick={() => setAll((v) => !v)} sx={{ fontSize: 11, color: DIM, minWidth: 0, mt: 0.25, px: 0 }}>
-          {all ? "show less" : "show all"}
+          {all ? "Show less" : "Show all"}
         </Button>
       </>)}
     </Box>
@@ -430,15 +431,10 @@ export default function HubView({ onOpenTask, browse = null, browseState = {}, o
     return browse({
       title: "Hub", wide: true,
       summary: !d ? (loadErr ? "couldn't load" : "loading…") : `${d.count.posts} posts · ${d.count.topics} topics · ${d.count.comments} comments`,
-      sections: [{ key: "", label: "everything", n: d?.count?.posts || 0 }, ...topics.map((t) => ({ key: t.Topic, label: t.Topic, n: t.n }))],
+      sections: [{ key: "", label: "Everything", n: d?.count?.posts || 0 }, ...topics.map((t) => ({ key: t.Topic, label: t.Topic, n: t.n }))],
       section: browseState.section ?? "",
       onSection: (key) => onBrowseState?.({ section: key, open: null }),
-      search: (
-        <TextField size="small" fullWidth value={typed} onChange={(e) => setTyped(e.target.value)} placeholder="search Hub…"
-          inputProps={{ "aria-label": "Search Hub", "data-tq-browse-search": "" }}
-          InputProps={{ startAdornment: <SearchIcon sx={{ fontSize: 16, color: FAINT, mr: 0.75 }} /> }}
-          sx={{ mt: 1.5, "& .MuiInputBase-root": { fontSize: 12.5, bgcolor: "var(--tq-panel, #fff)" } }} />
-      ),
+      search: <BrowseSearch name="Search Hub" value={typed} onChange={setTyped} />,
       cards: [...(grouped ? [{ key: "about", node: <About /> }, ...bySystem(posts, topics, (t) => onBrowseState?.({ section: t, open: null }), card)]
         : posts.map((x) => ({ key: String(x.LoreId), node: card(x) }))), ...(posts.length ? [{ key: "recently-deleted", node: shelf }] : [])],
       detail: one ? <Post key={`open-${one.LoreId}`} p={one} onChanged={changed} onOpenTask={onOpenTask} onRemoved={onRemoved} onEdit={setEditing} defaultOpen /> : null,
@@ -453,15 +449,15 @@ export default function HubView({ onOpenTask, browse = null, browseState = {}, o
           {failed && <Box sx={{ flexBasis: "100%" }}>{failed}</Box>}
           {!posts.length && <Box sx={{ flexBasis: "100%" }}>{shelf}</Box>}
           <Select size="small" value={sort} onChange={(e) => setSort(e.target.value)} SelectDisplayProps={{ "aria-label": "Order" }} sx={{ fontSize: 12, bgcolor: PANEL, height: 32 }}>
-            <MenuItem value="top" sx={{ fontSize: 12.5 }}>most valuable</MenuItem>
-            <MenuItem value="new" sx={{ fontSize: 12.5 }}>newest</MenuItem>
+            <MenuItem value="top" sx={{ fontSize: 12.5 }}>Most valuable</MenuItem>
+            <MenuItem value="new" sx={{ fontSize: 12.5 }}>Newest</MenuItem>
           </Select>
           <Select size="small" value={kind} onChange={(e) => setKind(e.target.value)} displayEmpty SelectDisplayProps={{ "aria-label": "Tag" }} sx={{ fontSize: 12, bgcolor: PANEL, height: 32, minWidth: 120 }}>
-            <MenuItem value="" sx={{ fontSize: 12.5 }}>all tags</MenuItem>
+            <MenuItem value="" sx={{ fontSize: 12.5 }}>All tags</MenuItem>
             {Object.entries(KINDS).map(([key, value]) => <MenuItem key={key} value={key} sx={{ fontSize: 12.5 }}>{value.mark} {value.label}</MenuItem>)}
           </Select>
           <Button size="small" onClick={() => setRemoved((v) => !v)} sx={{ fontSize: 11.5, color: removed ? INK : FAINT, minWidth: 0 }}
-            title="what the vote took off, or you did - never deleted">{removed ? "back to Hub" : "removed"}</Button>
+            title="what the vote took off, or you did - never deleted">{removed ? "Back to Hub" : "Removed"}</Button>
           <HubPack onDone={load} />
           <Box sx={{ flex: 1 }} />
           <Button size="small" variant="contained" disableElevation startIcon={<AddIcon sx={{ fontSize: 16 }} />}
@@ -515,23 +511,23 @@ export default function HubView({ onOpenTask, browse = null, browseState = {}, o
           </Box>
           <Box sx={{ flex: 1 }} />
           <TextField size="small" value={typed} onChange={(e) => setTyped(e.target.value)}
-            placeholder="search Hub…"
+            placeholder="Search Hub…"
             InputProps={{ startAdornment: <SearchIcon sx={{ fontSize: 16, color: FAINT, mr: 0.75 }} /> }}
             sx={{ width: { xs: "100%", sm: 260 }, "& .MuiInputBase-root": { fontSize: 12.5, bgcolor: PANEL } }} />
           <Select size="small" value={sort} onChange={(e) => setSort(e.target.value)} SelectDisplayProps={{ "aria-label": "Order" }}
             sx={{ fontSize: 12, bgcolor: PANEL, height: 34 }}>
-            <MenuItem value="top" sx={{ fontSize: 12.5 }}>most valuable</MenuItem>
-            <MenuItem value="new" sx={{ fontSize: 12.5 }}>newest</MenuItem>
+            <MenuItem value="top" sx={{ fontSize: 12.5 }}>Most valuable</MenuItem>
+            <MenuItem value="new" sx={{ fontSize: 12.5 }}>Newest</MenuItem>
           </Select>
           <Select size="small" value={kind} onChange={(e) => setKind(e.target.value)} displayEmpty SelectDisplayProps={{ "aria-label": "Tag" }}
             sx={{ fontSize: 12, bgcolor: PANEL, height: 34, minWidth: 128 }}>
-            <MenuItem value="" sx={{ fontSize: 12.5 }}>all tags</MenuItem>
+            <MenuItem value="" sx={{ fontSize: 12.5 }}>All tags</MenuItem>
             {Object.entries(KINDS).map(([key, value]) => (
               <MenuItem key={key} value={key} sx={{ fontSize: 12.5 }}>{value.mark} {value.label}</MenuItem>
             ))}
           </Select>
           <Button size="small" onClick={() => setRemoved((v) => !v)} sx={{ fontSize: 11.5, color: removed ? INK : FAINT, minWidth: 0 }}
-            title="what the vote took off, or you did - never deleted">{removed ? "back to Hub" : "removed"}</Button>
+            title="what the vote took off, or you did - never deleted">{removed ? "Back to Hub" : "Removed"}</Button>
           <HubPack onDone={load} />
           <Button size="small" variant="contained" disableElevation startIcon={<AddIcon sx={{ fontSize: 16 }} />}
             onClick={() => setNewOpen(true)} sx={{ color: "#fff", background: GRADIENT, fontSize: 12.5 }}>Write one</Button>

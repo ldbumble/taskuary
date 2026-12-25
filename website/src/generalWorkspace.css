@@ -18,8 +18,16 @@
    over the chat (.tq-land-air) while its place waits for it. Painted only - nothing round it moves - and from its right edge, so it never reaches past the
    chat's (evals/screenrules truth.on_screen). Its shadow is a layer of its own that fades, so each frame is the compositor's alone and a busy page drops none */
 .tq-aui-thread { position: relative; }
-.tq-land-air { position: absolute; left: 0; right: 0; bottom: 0; z-index: 4; overflow: hidden; pointer-events: none; }
+.tq-land-air { position: absolute; left: 0; right: 0; bottom: 0; z-index: 2; overflow: hidden; pointer-events: none; }
 .tq-land-air > div { position: absolute; }
+/* ...the box stands over what comes up from behind it, on the chat's own ground */
+.tq-aui-thread > .tq-aui-footer { position: relative; z-index: 3; background: none; }
+/* THE CHAT'S ROWS ON ONE SHEET (chatGlide.js), cut at the scroller's end: moved as it glides, they make the chat no longer. It reaches into the
+   scroller's foot room, so a row coming up is seen from the box's edge */
+.tq-sheet { display: flex; flex-direction: column; flex: none; min-width: 0; overflow-y: clip; padding-bottom: calc(var(--tq-working-row) + var(--tq-step-gap)); margin-bottom: calc(-1 * (var(--tq-working-row) + var(--tq-step-gap))); }
+/* ...the box as it was, drawing in to one line (landLine.boxDrawsIn) */
+.tq-box-shell { position: absolute; box-sizing: border-box; border: 1px solid var(--tq-border, #d5d0c7); background: var(--tq-panel, #fff); border-radius: 13px; box-shadow: 0 2px 8px #39352d0b; pointer-events: none; }
+.tq-aui-composer[data-tq-draws-in] { position: relative; border-color: transparent; background: none; box-shadow: none; }
 /* Keep the real bubble in the accessibility tree while its copy is visible. */
 [data-tq-in-air] { opacity: 0; animation: none !important; }
 @media (prefers-reduced-motion: no-preference) {
@@ -28,7 +36,7 @@
   [data-tq-land~="long"] { --tq-land-from: 1.05; }
   [data-tq-land~="heard"] { --tq-land-seen: .55; }
   .tq-land-air [data-tq-land] { animation-name: tqLand, tqLandSeen, tqLandRise; animation-duration: var(--tq-land-time), .14s, var(--tq-land-time);
-    animation-timing-function: cubic-bezier(.45, 0, .15, 1), ease-out, cubic-bezier(.3, .3, .15, 1); }
+    animation-timing-function: cubic-bezier(.45, 0, .15, 1), ease-out, cubic-bezier(.3, .3, .15, 1); }      /* ...tqLandRise in step with the chat: chatGlide EASE, LAND */
   /* ...and its time comes up as it settles: standing there first, over nothing, it gave the place away */
   [data-tq-lands] > .tq-aui-user-head { animation: tqLandSeen .3s ease-out .4s both; }
   [data-tq-land]:not([data-tq-in-air])::after { content: ""; position: absolute; inset: -1px; border-radius: inherit; pointer-events: none;
@@ -127,6 +135,9 @@
   @keyframes tqAfterB { from { opacity: 0; } }
 }
 /* Keep the pending response in the same row as the first named step. */
+/* ...and it waits a moment: an answer that comes at once is not announced first, and his line lands before a word is said (2026-12-25) */
+.tq-aui-viewport [data-tq-pending-reply] { animation: tqPendingIn .35s ease-out .9s both; }
+@keyframes tqPendingIn { from { opacity: 0; } to { opacity: 1; } }
 .tq-aui-thinking .tq-pending-reply { display: inline-flex; align-items: center; gap: 7px; color: var(--tq-link, #55697a); }
 @media (prefers-reduced-motion: no-preference) {
   .tq-pending-reply svg { animation: tqSpark 1.8s ease-in-out infinite; }
@@ -266,7 +277,7 @@
 .tq-conv > [data-tq-item]:nth-last-child(n+6) { content-visibility: auto; contain-intrinsic-block-size: auto var(--tq-row-kept, 120px); overflow-clip-margin: 44px; }
 /* ...and a row of a long chat not drawn yet (lateRows.js) is that room alone, until it is drawn - before it can be in sight */
 .tq-conv > [data-tq-late] { display: block; height: var(--tq-row-kept, 120px); }
-.tq-aui-viewport:has(> .tq-conv) { overflow-anchor: none; }      /* the chat pins its own end (GeneralWorkspace): the browser's anchoring moved it back as a turn's steps folded */
+.tq-aui-viewport:has(> .tq-sheet) { overflow-anchor: none; }      /* the chat pins its own end (GeneralWorkspace): the browser's anchoring moved it back as a turn's steps folded */
 .tq-conv-pending-more { font-size: 11.5px; color: var(--tq-muted, #6e685f); }
 .tq-conv-pending-row { display: flex; align-items: center; gap: 6px; max-width: min(80%, 600px); padding: 4px 5px 4px 13px; border: 1px solid var(--tq-border, #e4e0d9); border-radius: 13px; background: var(--tq-inset, #f4f1ea); font-size: 14px; line-height: 1.5; color: var(--tq-muted, #6e685f); }      /* ...larger and grey while it waits; it fills in and sinks to size where it is heard (data-tq-land) */
 .tq-conv-pending-act { flex: 0 0 auto; display: inline-flex; align-items: center; padding: 1px 6px; border: 0; border-radius: 10px; background: none; color: var(--tq-muted, #6e685f); font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; }

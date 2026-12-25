@@ -20,3 +20,8 @@ test("the gray most labels use clears WCAG AA on the light panel, its page and i
   for (const surface of ["#ffffff", "#f6f4f1", "#f1ede5"])
     assert.ok((lum(surface) + .05) / (lum("#6e685f") + .05) >= 4.5, surface);
 });
+
+test("a prompt box's own tools are its words' gray, not the warning's color", () => {
+  for (const f of ["AgentSummary.jsx", "ui.jsx"]) for (const l of files.find(([n]) => n === f)[1].split("\n").filter((x) => /<MicButton/.test(x)))
+    assert.doesNotMatch(l, /--tq-warning/, `${f}: ${l.trim().slice(0, 80)}`);
+});

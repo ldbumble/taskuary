@@ -2,7 +2,7 @@
 // me.. we need button on top of every task to change the backend of this both model, and provider of whatever is available in app"): one pill
 // naming the AI at work, its menu every AI ready here and each of its models (brainOptions.switchChoices), the current one ticked. A pick is
 // handed to `onPick({pick, model, label})` - Continue's own road on the server (_take_ai): what works it stops, the new AI takes the conversation.
-import React, { useRef, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { Box, Button, CircularProgress, Menu, MenuItem, Tooltip } from "@mui/material";
 import CheckIcon from "@mui/icons-material/Check";
 import SwapHorizIcon from "@mui/icons-material/SwapHoriz";
@@ -22,6 +22,7 @@ const PILL = { fontSize: 11.5, fontWeight: 600, height: 26, minHeight: 26, py: 0
 export default function SwitchAi({ ask = {}, off = "", busy = false, onPick, title: what = "", opener = null, under = null }) {
   const [at, setAt] = useState(null), [open, setOpen] = useState({}), pill = useRef(null);
   if (opener) opener.current = () => { const el = (under || pill).current; if (el) setAt(el); };
+  useEffect(() => setAt(null), [!!under]);      // ...its button goes with the layout, and the menu with it   // eslint-disable-line react-hooks/exhaustive-deps
   const live = useCardModels(cardsOf(ask));
   const { rows, said, why } = switchChoices({ ...ask, live });
   const title = why || what || (off ? `${off} - hand this task to another AI` : said ? `Working on ${said} - hand this task to another AI` : "Hand this task to an AI");

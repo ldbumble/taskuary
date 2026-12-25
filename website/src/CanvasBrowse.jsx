@@ -111,7 +111,7 @@ export function BrowseFrame({ title, area = "", summary, sections = [], section,
                   "&:hover": c.onOpen ? { borderColor: "var(--tq-border, #b9c3cb)" } : {} }}>
                 {c.icon}
                 <Box sx={{ minWidth: 0, flex: 1 }}>
-                  <Typography sx={{ fontSize: 13, fontWeight: 600, color: INK }} noWrap>{c.title}</Typography>
+                  <Typography sx={{ fontSize: 13, fontWeight: 600, color: INK, lineHeight: "20px" }} noWrap>{c.title}</Typography>
                   {!!c.sub && <Typography sx={{ fontSize: 11.5, color: DIM, lineHeight: 1.45, display: "-webkit-box", WebkitLineClamp: 2,
                     WebkitBoxOrient: "vertical", overflow: "hidden" }}>{c.sub}</Typography>}
                   {/* what it stands at, a line each: the name on the left, the value on the right edge - every card's values in one column to run an eye down */}

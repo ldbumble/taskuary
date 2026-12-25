@@ -42,6 +42,8 @@ test("a value is said in his words", () => {
   assert.equal(said("Coding agent", "ci_watch", { Value: "off" }), "off");
   assert.equal(said("Agent permissions", "agents_spend_limit", { Value: "" }), "never");
   assert.equal(said("Agent permissions", "agents_spend_limit", { Value: "5" }), "over $5 a task");
+  assert.equal(said("Agent permissions", "agents_spend_limit", { Value: "0" }), "always");
+  assert.equal(said("Agents", "auto_sessions", { Value: "", Default: "4" }), "4", "an emptied box runs on the default");
   assert.equal(said("Display", "timezone", { Value: "America/New_York" }), "America/New York");
   assert.equal(said("Display", "timezone", { Value: "" }), "this computer's");
   assert.equal(said("Assistant", "fyi_batch", { Value: "4" }), "as many as fit", "nobody chose it: the screen does");
@@ -56,6 +58,7 @@ test("a value is said in his words", () => {
 test("which AI does a job is the server's own answer, by name", () => {
   const slots = [{ key: "triage_ai", runs: { brain: "Claude Code", model: "haiku" } }];
   assert.deepEqual(glance("Which AI does what", [], slots).map((f) => f.value), ["Claude Code", "", ""]);
+  assert.equal(glance("Which AI does what", [], [{ key: "triage_ai", runs: { brain: "" } }])[0].value, "not set up", "no AI is said, never left empty");
 });
 
 test("a card has its lines before its values are read, and says nothing it was not told", () => {

@@ -2,7 +2,7 @@
 // shot should be of the game in the assistant"). Real UI, the demo's fictional data; nothing is connected and nothing leaves the page.
 // npm exec --yes --package=node@22 -- node website/capture-hero.mjs [--probe | --encode] [--video out.mp4]   (FFMPEG_PATH, or python with imageio_ffmpeg)
 //   --encode re-encodes the frames already in .codex-tmp/hero without opening a browser; --video writes the same frames as an mp4 too
-import { createServer } from 'vite';
+import { build, preview } from 'vite';
 import { mkdir, writeFile, rm } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -23,12 +23,14 @@ const encode = () => {
 if (args.includes('--encode')) { encode(); process.exit(0); }
 
 await rm(scratch, { recursive: true, force: true }); await mkdir(scratch, { recursive: true });
-const server = await createServer({ root: path.join(root, 'website'), mode: 'demo', logLevel: 'error', server: { host: '127.0.0.1', port: 0 } });
-await server.listen();
-const origin = `http://127.0.0.1:${server.httpServer.address().port}`;
+// the demo as it ships, built once: the dev server meets the game's own libraries late and reloads the page under the camera
+const demo = { root: path.join(root, 'website'), mode: 'demo', base: './', logLevel: 'error', build: { outDir: path.join(scratch, '../hero-site'), emptyOutDir: true } };
+await build(demo);
+const server = await preview({ ...demo, preview: { host: '127.0.0.1', port: 4179 } });
+const origin = server.resolvedUrls.local[0].replace(/\/$/, '');
 const browser = await launch({ args: ['--no-sandbox', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
 const page = await browser.newPage(), errors = [];
-page.on('pageerror', (e) => errors.push(e.message));
+page.on('pageerror', (e) => errors.push(e.stack || e.message));
 const delay = (ms) => new Promise((r) => setTimeout(r, ms));
 await page.setViewport({ width: W, height: H, deviceScaleFactor: 1.5 });
 // THE CLOCK IS OURS (2026-10-09, the owner: "the movement looks stilted"): frames taken whenever a screenshot finished lurched. The page's time -
@@ -51,9 +53,8 @@ await page.evaluateOnNewDocument(() => {
 });
 try {
   await page.goto(origin + '/?demo=explore', { waitUntil: 'networkidle0', timeout: 120000 });
-  // ...pressed again where Vite reloaded the page under it (a dependency it met late, on a cold cache)
-  for (let i = 0; i < 8 && !(await page.$('[data-tq-visitor] h2')); i++) { await page.click('[data-tq-view="game"]').catch(() => {}); await page.waitForSelector('[data-tq-visitor] h2', { timeout: 12000 }).catch(() => {}); }
-  await page.waitForSelector('[data-tq-office] canvas', { timeout: 60000 });     // a blank page is no hero (two captures at once share Vite's cache)
+  await page.click('[data-tq-view="game"]'); await page.waitForSelector('[data-tq-visitor] h2', { timeout: 60000 });
+  await page.waitForSelector('[data-tq-office] canvas', { timeout: 60000 });     // a blank page is no hero
   await page.evaluate(() => document.activeElement?.blur());
   // the story opens on a reply ready to send: whoever stands before it is let wait
   const front = () => page.evaluate(() => document.querySelector('[data-tq-visitor] h2')?.innerText || '');
@@ -92,4 +93,4 @@ try {
     encode();
     console.log(`hero: ${n} frames at ${FPS} fps`);
   }
-} catch (e) { await page.screenshot({ path: path.join(scratch, 'failed.png') }).catch(() => {}); console.error(errors.join('\n')); throw e; } finally { await browser.close(); await server.close(); }
+} catch (e) { await page.screenshot({ path: path.join(scratch, 'failed.png') }).catch(() => {}); console.error(e, errors.join('\n')); process.exitCode = 1; } finally { await browser.close(); await server.close(); process.exit(process.exitCode); }

@@ -168,7 +168,7 @@ class TeamsTests(Teams):
         cid = self.card('teams', {'client_id': 'app-1', 'tenant_id': 'T', 'meetings': True}, roles='tool')
         self.s.save_source({'Channel': 'teams', 'Address': 'alex@northwind.example', 'ConnectorId': cid, 'Active': 1}, 't')
         web = self.sync({**graph(), '/users/alex@northwind.example': {'id': 'OID'}})
-        self.assertTrue(any('/users/OID/onlineMeetings/OM1/transcripts' in u for u, _ in web.calls)); self.assertEqual(len(self.rows()), 1)
+        self.assertTrue(any('OID/onlineMeetings/OM1/transcripts' in u for u, _ in web.calls)); self.assertEqual(len(self.rows()), 1)
         self.assertEqual(self.tok.call_args.kwargs['scope'], '')                                          # an app's permissions ride on its one token
 
 

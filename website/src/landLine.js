@@ -42,7 +42,8 @@ export const floatUp = (el, done) => {
   copy.removeAttribute("data-tq-in-air"); copy.style.setProperty("--tq-land-rise", `${rise}px`);
   seat.append(copy); air.append(seat); chat.append(air);
   let by = 0, over = false, frame = 0;
-  const down = () => { cancelAnimationFrame(frame); clearTimeout(late); air.remove(); el.removeAttribute("data-tq-in-air"); };
+  // ...its landing comes off with it: left on for the draw that ends it, his line began to land all over again, gone for a frame (on video, 2026-12-25)
+  const down = () => { cancelAnimationFrame(frame); clearTimeout(late); air.remove(); el.removeAttribute("data-tq-land"); el.removeAttribute("data-tq-in-air"); };
   const step = () => { const to = el.isConnected ? at().top - from.top : by, left = to - by;
     by = Math.abs(left) < .5 ? to : by + left * .22; seat.style.transform = by ? `translateY(${by}px)` : "";
     if (over && by === to) { down(); done(); } else frame = requestAnimationFrame(step); };

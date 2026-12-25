@@ -14,13 +14,13 @@ const failure = (e) => e?.response?.data?.detail || e?.message || "That did not 
 const dataOf = (f) => new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(String(r.result || "")); r.onerror = () => no(r.error); r.readAsDataURL(f); });
 const Line = ({ on, onChange, children, note, disabled }) => (
   <Box component="label" sx={{ display: "flex", alignItems: "center", gap: 0.5, cursor: disabled ? "default" : "pointer", minWidth: 0 }}>
-    <Checkbox size="small" checked={!!on} disabled={disabled} onChange={(e) => onChange?.(e.target.checked)} sx={{ p: 0.4 }} />
+    <Checkbox size="small" checked={!!on} disabled={disabled} onChange={(e) => onChange?.(e.target.checked)} sx={{ p: 0.4, ml: "-3px" }} />
     <Typography sx={{ fontSize: 12.5, color: INK, minWidth: 0 }} noWrap>{children}</Typography>
     {note && <Typography sx={{ fontSize: 11.5, color: FAINT, flexShrink: 0 }}>{note}</Typography>}
   </Box>
 );
 // ...its text folded under it, on the words' own edge and smaller than them: it stood at the box's edge, larger than the entry it belongs to (2026-12-25)
-const LOOK = { "& details": { ml: "26px", mb: 0.5, fontSize: 12, color: DIM }, "& summary": { width: "fit-content", cursor: "pointer", color: "var(--tq-link, #41525f)" },
+const LOOK = { "& details": { ml: "23px", mb: 0.5, fontSize: 12, color: DIM }, "& summary": { width: "fit-content", cursor: "pointer", color: "var(--tq-link, #41525f)" },
   "& pre": { ...mono, fontSize: 11.5, lineHeight: 1.5, m: 0, mt: 0.5, mb: 1, p: 1, borderRadius: "8px", bgcolor: "var(--tq-inset, #f1ede5)", color: INK } };
 const Head = ({ children }) => <Typography sx={{ fontSize: 12, fontWeight: 600, color: DIM, mt: 1.5, mb: 0.5 }}>{children}</Typography>;
 const STATE = { new: "new", same: "the same as yours", differs: "differs from yours", "removed here": "you removed it - left out" };

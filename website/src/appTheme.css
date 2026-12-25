@@ -32,7 +32,7 @@ html[data-theme="dark"] { --tq-frame-bg: color-mix(in srgb, var(--tq-panel, #2a2
 :root { --tq-lift-edge: #dcd6cd; --tq-lift: 0 1px 2px rgb(38 37 33 / .06), 0 8px 24px rgb(38 37 33 / .14); --tq-lift-high: 0 2px 6px rgb(38 37 33 / .06), 0 24px 60px rgb(38 37 33 / .22);
   --tq-lift-side: -12px 0 40px rgb(38 37 33 / .14); --tq-scrim: rgb(38 37 33 / .32); }
 html[data-theme="dark"] { --tq-lift-edge: #5a564f; --tq-lift: 0 1px 2px rgb(0 0 0 / .4), 0 10px 28px rgb(0 0 0 / .5); --tq-lift-high: 0 2px 6px rgb(0 0 0 / .4), 0 24px 64px rgb(0 0 0 / .6);
-  --tq-lift-side: -12px 0 40px rgb(0 0 0 / .5); --tq-scrim: rgb(0 0 0 / .5); }
+  --tq-lift-side: -12px 0 40px rgb(0 0 0 / .5); --tq-scrim: rgb(0 0 0 / .42); }
 @keyframes tq-lift-in { from { transform: translateY(6px); } }
 @media (prefers-reduced-motion: reduce) { .MuiDialog-paper { animation: none !important; } .MuiPopover-paper, .MuiSnackbarContent-root { transform: none !important; } }
 .tq-turn-frame .tq-turn-frame { box-shadow: none; background: transparent; margin: 6px 0; }   /* ...one raised surface: a card inside a card (a bulk row opened) lies flat in it */

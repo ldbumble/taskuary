@@ -335,7 +335,8 @@ export default function SearchEverything({ open, onClose, onOpenTask, onOpenMess
         {settled && aloneAs(res) && <Box data-tq-search-alone="" sx={{ px: 2.5, py: 1.25, fontSize: 12.5, color: DIM }}>{nothingYet(aloneAs(res))}
           <MessageThem person={hits[0]} onGo={message} sx={{ mt: 0.9 }} /></Box>}
       </Box>
-      <Box sx={{ display: "flex", alignItems: "center", gap: 1.5, px: 2, height: 36, borderTop: `1px solid ${BORDER}`, bgcolor: "var(--tq-panel, #faf8f5)",
+      {/* ...and with nothing to count, a phone draws no foot at all: it was an empty band (2026-12-25) */}
+      <Box sx={{ display: { xs: res && hits.length > 0 ? "flex" : "none", sm: "flex" }, alignItems: "center", gap: 1.5, px: 2, height: 36, borderTop: `1px solid ${BORDER}`, bgcolor: "var(--tq-panel, #faf8f5)",
         fontSize: 11, color: FAINT }}>
         {/* ONE LINE ON A PHONE TOO (the audit, 2026-11-15: at 390px the count wrapped to three lines and spilled under the footer): the
             key hints are a keyboard's and are not drawn there; the count never wraps */}

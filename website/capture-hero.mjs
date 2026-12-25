@@ -51,10 +51,15 @@ await page.evaluateOnNewDocument(() => {
 });
 try {
   await page.goto(origin + '/?demo=explore', { waitUntil: 'networkidle0', timeout: 120000 });
-  await page.click('[data-tq-view="game"]');
-  await page.waitForSelector('[data-tq-visitor] h2', { timeout: 60000 }); await page.waitForSelector('[data-tq-office] canvas', { timeout: 60000 });     // a blank page is no hero (two captures at once share Vite's cache)
-  await delay(5000);
-  await page.evaluate(() => { document.activeElement?.blur(); const c = document.createElement('div'); c.id = 'hero-cursor';
+  // ...pressed again where Vite reloaded the page under it (a dependency it met late, on a cold cache)
+  for (let i = 0; i < 8 && !(await page.$('[data-tq-visitor] h2')); i++) { await page.click('[data-tq-view="game"]').catch(() => {}); await page.waitForSelector('[data-tq-visitor] h2', { timeout: 12000 }).catch(() => {}); }
+  await page.waitForSelector('[data-tq-office] canvas', { timeout: 60000 });     // a blank page is no hero (two captures at once share Vite's cache)
+  await page.evaluate(() => document.activeElement?.blur());
+  // the story opens on a reply ready to send: whoever stands before it is let wait
+  const front = () => page.evaluate(() => document.querySelector('[data-tq-visitor] h2')?.innerText || '');
+  for (let i = 0; i < 12 && !/^AP cutover/.test(await front()); i++) { await page.keyboard.press('w'); await delay(400); }
+  await delay(6000);
+  await page.evaluate(() => { const c = document.createElement('div'); c.id = 'hero-cursor';
     c.innerHTML = '<svg width="26" height="26" viewBox="0 0 24 24"><path d="M5 2.5v17l4.6-4.3 2.9 6.6 3.1-1.4-2.9-6.4h6.2z" fill="#1d2124" stroke="#fff" stroke-width="1.5" stroke-linejoin="round"/></svg>';
     c.style.cssText = 'position:fixed;left:0;top:0;z-index:99999;pointer-events:none;filter:drop-shadow(0 1px 2px rgba(0,0,0,.3))'; document.body.append(c); });
   if (args.includes('--probe')) {
@@ -76,10 +81,15 @@ try {
     };
     await page.evaluate(() => window.__hold()); await at(cursor); await stay(1500);
     await press('Send', 700); await stay(900); await press('Mark done'); await stay(2100);        // a reply goes out of the window, and the task with it
-    for (const rest of [900, 700, 700]) { await press('Mark done', rest); await stay(1900); }
-    await press('Mark done', 600); await stay(3800);                                             // five: the round is over, and the cat is in
+    await press('Send', 500); await stay(700); await press('Mark done', 200); await stay(2000);
+    await press('Let them wait', 500); await stay(1700);                                         // not now: to the back of the line
+    await press('Make it a task', 500); await stay(1900);
+    await press('Mark done', 1300); await stay(2000);                                            // what an agent found, read and closed
+    await press('Reply', 500); await stay(300);
+    for (const c of 'Signed off. Post it.') { await page.keyboard.type(c); await frame(); }
+    await press('Send', 300); await stay(4200);                                                  // five: the round is over, and the cat is in
     if (errors.length) throw new Error(errors.join('\n'));
     encode();
     console.log(`hero: ${n} frames at ${FPS} fps`);
   }
-} finally { await browser.close(); await server.close(); }
+} catch (e) { await page.screenshot({ path: path.join(scratch, 'failed.png') }).catch(() => {}); console.error(errors.join('\n')); throw e; } finally { await browser.close(); await server.close(); }

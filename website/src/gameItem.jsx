@@ -164,7 +164,7 @@ export default function VisitorCard({ visitor, next, waiting, pile, onLeave, onW
   keys.current = showLead ? (toRead ? [{ verb: "" }, ...lead] : lead) : [];
   useEffect(() => {
     // 1, 2, 3 press the buttons in their order; W lets them wait. No key ever sends: Send is its own button
-    const f = (e) => { if (e.target?.closest?.("input, textarea, [contenteditable=true], [role=menu], [role=dialog]") || e.metaKey || e.ctrlKey || e.altKey || e.repeat || busy) return;
+    const f = (e) => { if (e.target?.closest?.("input, textarea, [contenteditable=true], [role=menu], [role=dialog], [role=presentation]") || e.metaKey || e.ctrlKey || e.altKey || e.repeat || busy) return;
       const m = keys.current[Number(e.key) - 1];
       if (m) { e.preventDefault(); if (m.verb) doVerb(m.verb); else gotIt(); } else if (e.key === "w" || e.key === "W") { e.preventDefault(); onWait(); } };
     window.addEventListener("keydown", f); return () => window.removeEventListener("keydown", f);

@@ -5,6 +5,7 @@
 // OpenAI - wired into intent triage), AI CLI agents, and scheduled report connections.
 import ConnectionTabs from "./ConnectionTabs.jsx";
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
+import { BrowseSearch } from "./BrowseSearch.jsx";
 import { sectionOr } from "./browseSection.js";
 import BuiltinVoice from "./BuiltinVoice.jsx";
 import ThisComputer, { readThisComputer, thisComputerDesc } from "./ThisComputer.jsx";
@@ -2707,12 +2708,7 @@ export default function ConnectorsView({ onNavigate, browse = null, browseState 
           connector: c.key === "agents" ? "cli-agents" : /^[cds](\d+)$/.exec(c.key)?.[1] || "" }); }) }} /> })),
       detail, openKey: browseState.open || (conn ? `c${conn.ConnectorId}` : ""),
       openLabel: openCard ? `the ${openCard.title} connector card (Connections), ${openCard.desc}` : conn ? `the ${conn.Name} connector card (Connections)` : "",
-      search: (
-        <Box component="input" type="search" value={q} onChange={(e) => search(e.target.value)} placeholder="Search connectors…"
-          aria-label="Search connectors" data-tq-browse-search=""
-          sx={{ mt: 1.5, width: "100%", boxSizing: "border-box", height: 34, px: 1.25, border: `1px solid ${BORDER}`, borderRadius: "8px",
-            fontFamily: "inherit", fontSize: 12.5, color: INK, bgcolor: "var(--tq-panel, #fff)", outline: "none", "&:focus": { borderColor: "#55697a" } }} />
-      ),
+      search: <BrowseSearch name="Search connectors" value={q} onChange={search} />,
       query: q, empty: "Nothing in this section yet.", noneAction: <NoCard q={q} onSignins={toSignins} />,
       // a card removed is gone, and the page back on the list: its Undo stands here (RemoveConnection)
       tools: <UndoLine kinds={["connection"]} onRestored={load} sx={{ mt: 1.25, mb: 0 }} />,

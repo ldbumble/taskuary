@@ -23,8 +23,10 @@ try {
       await new Promise((r) => setTimeout(r, 0));
       while (performance.now() - t0 < 5000) { if (document.querySelector("[data-tq-search-settled=true]")) break; await new Promise((r) => requestAnimationFrame(r)); } return performance.now() - t0; }, t.slice(-1)); log.push(`settled ${t} ${Math.round(ms)} ms`); }
   await page.keyboard.press("Escape"); await sleep(400);
-  const pageBox = "[data-tq-browse-search]";
-  for (const [k, words] of [["settings", ["", "mail", "is:", "is:on ", "is:changed ", "zzqxv"]], ["connector=github", ["", "goo", "is:connected "]], ["hub", ["", "ledger", "is:gotcha "]], ["settings=audit", ["", "is:task "]]]) { if (k === "settings=audit") log.push("dev " + await page.evaluate(() => fetch("/api/settings", { method: "PATCH", headers: { "Content-Type": "application/json", "X-Taskuary-Token": localStorage.getItem("taskuary_token") || "" }, body: JSON.stringify({ name: "developer_mode", value: "1" }) }).then((r) => r.status + "")) ); await page.evaluate((x) => { location.hash = x; }, k); await sleep(2200);
-    if (k.startsWith("conn")) { await page.evaluate(() => document.querySelector('[data-tq-nav="connections"]')?.click()); await sleep(600); await page.evaluate(() => document.querySelector("[data-tq-browse-chip]")?.click()); await sleep(1200); }
-    for (const t of words) await step(`${k.replace(/=.*/, "")}-${t.replace(/\W/g, "") || "focus"}`, async () => { await page.focus(pageBox); if (t) await type(t, pageBox); else await sleep(400); }); }
+  await page.evaluate(() => fetch("/api/hub", { method: "POST", headers: { "Content-Type": "application/json", "X-Taskuary-Token": localStorage.getItem("taskuary_token") || "" }, body: "{}" }).catch(() => {}));
+  for (const [k, words] of [["settings", ["", "mail", "notif"]], ["connections", ["", "sql", "weaveworth"]], ["hub", ["", "import"]], ["report=reports", ["", "weekly"]], ["report=skills", ["", "month", "is:skill "]]]) {
+    await page.evaluate((x) => { location.hash = x; }, k); await sleep(2200); const n = k.replace("report=", ""); await shot(`page-${n}`);
+    await step(`on-${n}`, async () => { await page.evaluate(() => document.activeElement?.blur()); await page.keyboard.press("/"); await page.waitForSelector(box, { timeout: 4000 }); await sleep(700); });
+    for (const t of words.filter(Boolean)) await step(`on-${n}-${t.replace(/\W/g, "")}`, () => type(t));
+    await page.keyboard.press("Escape"); await sleep(500); }
 } catch (e) { log.push(`FAILED ${e.message}`); } finally { await writeFile(path.join(OUT, `log-${NAME}-${w}-${theme}.txt`), log.join("\n") + "\n"); console.log(log.join("\n")); await h.close(); }

@@ -13,14 +13,25 @@
 .tq-aui-message.tq-aui-user { grid-template-columns: minmax(0, 1fr); justify-items: end; }
 .tq-aui-user .tq-aui-user-bubble { justify-self: end; max-width: var(--tq-bubble-w); }
 .tq-aui-user-bubble { box-sizing: border-box; min-width: 0; border: 1px solid var(--tq-border, #dfdbd3); background: var(--tq-inset, #f1eee8); border-radius: 13px; padding: 9px 13px; font-size: 13px; line-height: 1.48; overflow-wrap: anywhere; word-break: break-word; white-space: pre-wrap; }
-/* A LINE ON THE RIGHT LANDS (landLine.js; the owner, 2026-12-24) - his own, a mail, a Teams line, a routine's: a little larger in its own place, it sinks to
-   its size - painted only, nothing round it moves, and from its right edge, so it never reaches past the chat's (evals/screenrules truth.on_screen) */
+/* A LINE ON THE RIGHT LANDS (landLine.js; the owner, 2026-12-24 and 25) - his own, a mail, a Teams line, a routine's: larger and lifted off the page, it settles
+   to its size in one slow float, no bounce. His own floats up from the box he typed it in (--tq-land-rise, measured once); what came from elsewhere settles
+   where it stands. Painted only - nothing round it moves - and from its right edge, so it never reaches past the chat's (evals/screenrules truth.on_screen).
+   Its shadow is a layer of its own that fades, so each frame is the compositor's alone and a busy page drops none */
 @media (prefers-reduced-motion: no-preference) {
-  [data-tq-land] { --tq-land-from: 1.06; transform-origin: 100% 50%; animation: tqLand .62s cubic-bezier(.3, .7, .3, 1) both; }
-  [data-tq-land~="long"] { --tq-land-from: 1.03; }
-  [data-tq-land~="heard"] { animation-name: tqLand, tqLandFill; }
-  @keyframes tqLand { from { transform: scale(var(--tq-land-from)); } 68% { transform: scale(.988); } to { transform: none; } }
-  @keyframes tqLandFill { from { opacity: .5; } 68%, to { opacity: 1; } }
+  [data-tq-land] { --tq-land-from: 1.1; --tq-land-time: 1.1s; --tq-land-seen: 0; position: relative; z-index: 2; transform-origin: 100% 100%;
+    animation: tqLand var(--tq-land-time) cubic-bezier(.45, 0, .15, 1) both, tqLandSeen .24s ease-out both; }
+  [data-tq-land~="long"] { --tq-land-from: 1.05; }
+  [data-tq-land~="heard"] { --tq-land-seen: .55; }
+  [data-tq-land~="typed"] { animation-name: tqLand, tqLandSeen, tqLandRise; animation-duration: var(--tq-land-time), .24s, var(--tq-land-time);
+    animation-timing-function: cubic-bezier(.45, 0, .15, 1), ease-out, cubic-bezier(.3, .1, .1, 1); }
+  [data-tq-land]::after { content: ""; position: absolute; inset: -1px; border-radius: inherit; pointer-events: none; box-shadow: 0 14px 30px -10px rgb(38 37 33 / .34), 0 3px 8px -3px rgb(38 37 33 / .16);
+    animation: tqLandLift var(--tq-land-time) ease-in both; }
+  .tq-conv-pending-row[data-tq-just-sent] { animation: tqWaitIn .5s cubic-bezier(.3, .1, .1, 1) both; }
+  @keyframes tqWaitIn { from { opacity: 0; translate: 0 16px; } to { opacity: 1; translate: 0 0; } }
+  @keyframes tqLand { from, 12% { scale: var(--tq-land-from); } to { scale: 1; } }
+  @keyframes tqLandRise { from { translate: 0 var(--tq-land-rise, 0px); } to { translate: 0 0; } }
+  @keyframes tqLandSeen { from { opacity: var(--tq-land-seen); } to { opacity: 1; } }
+  @keyframes tqLandLift { from, 35% { opacity: 1; } to { opacity: 0; } }
 }
 /* WHOSE WORDS THEY ARE, SEEN BY THE BOX ALONE (the owner, 2026-12-25, of the round marks beside each box: "I don't love the logo on the right side of
    the box ... maybe it should just be the outline of the actual input"): his own words stand in the outline of the box he typed them in, with nothing
@@ -128,9 +139,9 @@
 /* ...its height, cap and scroll are the one box's for every door (growBox.jsx, growBox.css) */
 .tq-aui-send { width: 34px; height: 34px; flex: 0 0 34px; border: 0; border-radius: 9px; display: grid; place-items: center; cursor: pointer; color: white; background: #738275; }
 .tq-aui-send:disabled { cursor: default; opacity: .4; }
-/* ...the faint 9px line under the box. A turn or a line that FAILED is not one: it is the failed step's own note (agentStepRows.css
+/* ...the faint line under the box, in the app's own type. A turn or a line that FAILED is not one: it is the failed step's own note (agentStepRows.css
    .tq-aui-note-error), where it happened - drawn here, "It stopped without saying why" was a grey 9px centred whisper (the visual pass, 2026-11-18) */
-.tq-aui-hint { margin: 5px auto 0; text-align: center; color: var(--tq-muted, #6e685f); font: 9px/1.2 'Cascadia Mono', Consolas, monospace; }
+.tq-aui-hint { margin: 5px auto 0; text-align: center; color: var(--tq-muted, #6e685f); font-size: 11px; line-height: 1.3; }
 .tq-aui-attachments { box-sizing: border-box; }
 /* ...but the line over a card in a row is words he reads, in the chat's own type (design round 4, 2026-11-19: "2 of 4 · next: the email to ..."
    in 9px grey monospace, missed by every walk) */
@@ -139,7 +150,7 @@
 .tq-aui-hint[data-tq-card-queue] { margin: 12px 0 6px; text-align: left; font-family: inherit; font-size: 12.5px; font-weight: 500; line-height: 1.45; color: var(--tq-secondary, #5f5a50); }
 /* on the assistant canvas the room is the agent's answer, not the keyboard help (the owner, 2026-10-18); a closed chat's notice keeps its line */
 [data-tq-canvas-item] .tq-aui-footer { padding: 8px 14px 7px; }
-[data-tq-canvas-item] .tq-aui-viewport { --tq-vp-top: 14px; }
+[data-tq-canvas-item] .tq-aui-viewport { --tq-vp-top: 14px; padding-left: 14px; padding-right: 14px; }      /* ...what the box under it keeps, so both share their edges */
 [data-tq-canvas-item] .tq-aui-message { margin-bottom: 14px; }
 [data-tq-canvas-item] .tq-aui-hint:not([role]) { display: none; }
 @media (max-width: 700px) {
@@ -199,7 +210,7 @@
 .tq-aui-chat .tq-aui-agent-body:empty { display: none; }
 /* THE OWNER'S SIDES RULE (2026-11-11): "right side triggers agent, left side does not" - what came in, which the agent hears, stands on the
    right with his lines; his own reply from outside (his phone, his mailbox), which starts nothing, on the left */
-.tq-aui-chat .tq-aui-arrived { justify-self: end; max-width: 75%; border-top: 0; margin: 0; padding: 9px 13px; border: 1px solid transparent; border-radius: 13px; }
+.tq-aui-chat .tq-aui-arrived { justify-self: end; max-width: 75%; border-top: 0; margin: 0; padding: 9px 13px; border: 1px solid; border-radius: 13px; }
 .tq-aui-chat .tq-aui-brief { justify-items: end; }
 .tq-aui-chat .tq-aui-arrived-own { justify-self: start; }
 .tq-aui-chat .tq-aui-arrived-head { color: var(--tq-muted, #6b6559); font-weight: 600; font-size: 11.5px; }
@@ -210,12 +221,15 @@
 .tq-aui-arrived-earlier { display: flex; flex-direction: column; align-items: stretch; }
 .tq-aui-arrived-earlier .tq-aui-arrived, .tq-aui-chat .tq-aui-arrived-earlier .tq-aui-arrived { max-width: none; width: auto; margin: 6px 0 0; padding: 0 0 0 8px; border: 0;
   border-left: 2px solid var(--tq-border, #d8d3c8); border-radius: 0; background: none; align-self: stretch; }
-.tq-aui-chat .tq-aui-arrived-more .tq-aui-arrived-head { font-weight: 500; color: var(--tq-muted, #6e685f); }
+.tq-aui-chat .tq-aui-arrived-more .tq-aui-arrived-head { font-weight: 400; color: var(--tq-muted, #6e685f); }
 .tq-aui-user-head { justify-self: end; }
-.tq-aui-chat .tq-aui-user-head { color: var(--tq-muted, #6b6559); font-weight: 600; font-size: 11.5px; margin-bottom: 3px; }
+.tq-aui-chat .tq-aui-user-head { color: var(--tq-muted, #6b6559); font-weight: 400; font-size: 11.5px; margin-bottom: 3px; }
+/* ...a name is what a head says, its time beside it is lighter - the same for his line, a mail, and the agent's turn */
+.tq-aui-when { font-weight: 400; white-space: nowrap; }
+.tq-aui-role [data-tq-ran] { margin-left: 8px; font-weight: 400; }
+.tq-aui-role .tq-aui-pill + [data-tq-ran] { margin-left: 2px; }
 /* ...the owner's next line in a row sits close under the one before, a new minute's time alone over it (GeneralWorkspace UserMessage) */
 .tq-aui-chat .tq-aui-message.tq-aui-before-more { margin-bottom: 8px; }
-.tq-aui-chat .tq-aui-user-more .tq-aui-user-head { font-weight: 500; color: var(--tq-muted, #6e685f); }
 /* ...THE CHAT TAKES THE ROOM (the owner, 2026-11-05: "let's make the ui components as minimal as possible to leave space for that chat"): its box
    sits on the card's foot, and inside it the draft is the message and its Send - no Redraft bar or button (the chat redrafts it when asked),
    no line explaining the two Sends */
@@ -239,7 +253,7 @@
 
 /* THE CONVERSATION'S PENDING STRIP (Conversation.PendingStrip): what was accepted and waits for the agent, by the box - never in the chat until heard */
 /* the waiting room over the box (GeneralWorkspace PendingStrip): his queued lines on his side, slim, no box - as a chat app queues a message */
-.tq-conv-pending { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; margin: 0 0 10px; padding: 0 2px; }
+.tq-conv-pending { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; margin: 0 0 10px; }
 /* ...A ROW FAR OFF SCREEN IS NOT LAID OUT (the owner, 2026-12-15: "opening a task must be just a read and a draw"): it stands at the height it last
    had (GeneralWorkspace.keepRows, --tq-row-kept) until it comes near the view. The last rows - the foot, its working line drawn outside its row - always are */
 .tq-conv > [data-tq-item]:nth-last-child(n+6) { content-visibility: auto; contain-intrinsic-block-size: auto var(--tq-row-kept, 120px); overflow-clip-margin: 44px; }

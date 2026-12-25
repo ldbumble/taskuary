@@ -46,7 +46,7 @@ import { AGENT_TURN, MESSAGE } from "./kinds.js";
 import { LocalFiles, Md, TaskLinks } from "./md.jsx";
 import { Words } from "./Words.jsx";
 import { HeadMark } from "./SourceMark.jsx";
-import { cameIn, landing as landingOf, landed, sent as lineSent, waitedFor } from "./landLine.js";
+import { cameIn, landing as landingOf, landed, riseFrom, sent as lineSent, waitedFor } from "./landLine.js";
 import { SkillNames, useSkillNames } from "./skillNames.js";
 import { skillTurn } from "./skillLinks.js";
 import PublishedPages from "./PublishedPages.jsx";
@@ -118,6 +118,8 @@ const sameAs = (a, b) => !!a && !!b && a.who === b.who && String(a.channel || ""
 // prompt to the agent (channels.ingest_own_message wakes no turn; the next one hears it)
 const ON_WORD = { email: "by email", whatsapp: "on WhatsApp", teams: "on Teams", slack: "on Slack", telegram: "on Telegram", sms: "by text" };
 // ...and a start nobody typed - a routine's run, a report's - names itself: "From the routine Weekly post drafts" (conversation.started_by)
+// ...its time beside it, lighter, and never broken over two lines
+const When = ({ children }) => <span className="tq-aui-when">{children}</span>;
 const headOf = (x) => x.head ? [x.head] : x.own ? ["You", ON_WORD[String(x.channel || "").toLowerCase()] || "outside Taskuary"]
   : [`${CHANNEL_WORD[String(x.channel || "").toLowerCase()] || "Message"} from ${x.who || "someone"}`];
 // the subject when it says something the words do not: not over a chat line (none), not the same as the line before's, not the words themselves
@@ -181,7 +183,7 @@ const Arrived = ({ mail, prev = null, tid = null, onChanged = null, row = null }
   const more = sameAs(all[i - 1], x), stamp = x.at ? when(x.at) : "", again = more && stamp === (all[i - 1].at ? when(all[i - 1].at) : "");
   return <div key={x.id ?? i0} className={`tq-aui-arrived${more ? " tq-aui-arrived-more" : ""}${x.own ? " tq-aui-arrived-own" : ""}`} data-tq-chat-arrived={x.own ? "own" : ""} {...(row || {})}>
     {!again && <span className="tq-aui-arrived-head">{more ? stamp : <><HeadMark channel={x.channel} />
-      {[...headOf(x), stamp].filter(Boolean).join(" · ")}</>}</span>}
+      {headOf(x).filter(Boolean).join(" · ")}{!!stamp && <>{" · "}<When>{stamp}</When></>}</>}</span>}
     {/* ...a mail's subject over its words, once a run (the owner, 2026-11-09: "you can't see anything about the email") - the words are the
         sender's NEW ones, the stamp and the quoted chain left out on the server (general.mail_row) */}
     {!!subjectOf(x, all[i - 1]) && <span className="tq-aui-arrived-subject" dir="auto">{x.subject}</span>}
@@ -201,8 +203,11 @@ const Arrived = ({ mail, prev = null, tid = null, onChanged = null, row = null }
 const ArrivalRow = /* @__PURE__ */ React.memo(({ x, prev, tid, onChanged }) => { const row = useLand(x.id, x.words || x.head);
   return <div className="tq-aui-message tq-aui-brief" data-tq-item={x.id}><Arrived mail={[x]} prev={prev} tid={tid} onChanged={onChanged} row={row} /></div>; });
 // HOW A LINE ON THE RIGHT LANDS, whoever it is from (landLine.js): the attributes its bubble wears for the moment it takes, once
-const useLand = (id, words) => { const [land, setLand] = useState(() => landingOf(id, words)); useEffect(() => { if (land) landed(id); }, []);
-  return land ? { "data-tq-land": land, onAnimationEnd: (e) => e.target === e.currentTarget && setLand("") } : {}; };
+// ...`typed`: his own, floating up from the box he typed it in (landLine.riseFrom) - measured once the draw has put the chat at its end, before it is painted
+const useLand = (id, words, typed = false) => { const [land, setLand] = useState(() => landingOf(id, words)), at = useRef(null);
+  useEffect(() => { if (land) landed(id); }, []);
+  React.useLayoutEffect(() => { if (!land || !typed) return undefined; const f = requestAnimationFrame(() => riseFrom(at.current)); return () => cancelAnimationFrame(f); }, []);
+  return land ? { ref: at, "data-tq-land": typed ? `${land} typed` : land, onAnimationEnd: (e) => e.target === e.currentTarget && e.animationName === "tqLand" && setLand("") } : {}; };
 // ...AND A THREAD'S OLDER MESSAGES RIDE ON IT AS A MAIL'S CHAIN DOES (the owner, 2026-12-02: a thread that joins arrives like every other input,
 // chatlog._chain): one toggle under its words opens them where it stands, each drawn as every arrival is
 const Earlier = ({ mail }) => {
@@ -462,7 +467,7 @@ const TurnTime = ({ t, secs }) => {
   const at = turnAt(t);
   if (!at) return null;
   const ran = secs > 0 ? turnStamp({ start: at, end: +at + secs * 1000 }) : "";
-  return <span data-tq-ran="" style={{ textTransform: "none", letterSpacing: 0, fontWeight: 500, marginLeft: 8 }}>· {when(at)}{ran ? ` · ${ran}` : ""}</span>;
+  return <span data-tq-ran="">{when(at)}{ran ? ` · ${ran}` : ""}</span>;
 };
 const NONE = new Set();
 const useWaitClock = (on) => {
@@ -556,11 +561,11 @@ const SlowCtx = React.createContext("");
 // `before`: his next line in a row comes under it (the row says so itself: a sibling rule restyled every row of a long chat at each key, 2026-12-15)
 const ConvLine = /* @__PURE__ */ React.memo(({ x, more, before = false }) => {
   const stamp = x.at ? when(x.at instanceof Date ? x.at : String(x.at)) : "", retry = React.useContext(RetryCtx);
-  const land = useLand(x.id, x.text), bubble = !x.auto || !!x.text;
+  const land = useLand(x.id, x.text, !x.auto), bubble = !x.auto || !!x.text, autoHead = !!x.auto && <><HeadMark channel="auto" />{x.auto}</>;
   return <div className={`tq-aui-message tq-aui-user${more ? " tq-aui-user-more" : ""}${before ? " tq-aui-before-more" : ""}`} data-tq-item={x.id} data-tq-chat-line={x.id} data-tq-auto-line={x.auto ? "" : undefined}
     {...(x.auto ? {} : { role: "group", "aria-label": "You" })}>
-    {!more && !!(x.auto || stamp) && <div className="tq-aui-user-head">{!!x.auto && <HeadMark channel="auto" />}{x.auto || stamp}</div>}
-    {bubble && <div className="tq-aui-user-bubble" {...land} dir="auto">{(!!x.came || !!x.files?.length) && <div data-tq-line-came="" style={{ marginBottom: 6, display: "flex", flexWrap: "wrap", gap: 4 }}>
+    {!more && !!(x.auto ? !bubble : stamp) && <div className="tq-aui-user-head">{x.auto ? autoHead : stamp}</div>}
+    {bubble && <div className="tq-aui-user-bubble" {...land} dir="auto">{!more && bubble && !!x.auto && <div className="tq-aui-arrived-head">{autoHead}</div>}{(!!x.came || !!x.files?.length) && <div data-tq-line-came="" style={{ marginBottom: 6, display: "flex", flexWrap: "wrap", gap: 4 }}>
       {!!x.came && <AttachChip name={x.came} title={`Sent with ${x.came}`} />}
       {/* ...AND EVERY FILE HE SENT WITH IT (the owner, 2026-11-17: "the prompt box should show attachment of whatever goes into prompt"): a pill each,
           as on the box he typed it in - from the press (his own line, drawn at once) to the heard line (conversation's `files`) */}
@@ -687,12 +692,14 @@ export function Conversation({ items: list, drawCard = null, next = null, landin
 const PendingStrip = ({ items, now = false, later = "", onRetry = null, onDrop = null, onNow = null }) => {
   const rows = items.filter((x) => x.kind !== "arrival"), shown = waitingShown(rows, 2), more = rows.length - shown.length;
   const [going, setGoing] = useState(""), [why, setWhy] = useState("");
+  // ...one he sent just now (its time still the page's own) rises out of the box into its place here; one that waited as he opened the task stands
+  const mine = useRef(new Set()); rows.forEach((x) => { if (x.at instanceof Date) mine.current.add(x.id); });
   return !rows.length ? null : <div className="tq-conv-pending" data-tq-pending="" role="status" aria-label="Waiting for the agent">
   {!!why && <div className="tq-conv-pending-more" data-tq-send-now-why="">{why}</div>}
   {/* ...and where this agent's road takes no words mid-turn, it says so once, over his lines (the list's `later`, conversation.LATER) */}
   {!!later && <div className="tq-conv-pending-more" data-tq-pending-later="">{later}</div>}
   {more > 0 && <div className="tq-conv-pending-more" data-tq-pending-more="" data-tq-pending-ids={rows.filter((x) => !shown.includes(x)).map((x) => x.id).join(" ")}>+{more} more</div>}
-  {shown.map((x) => <div key={x.id} className="tq-conv-pending-row" data-tq-pending-item={x.id} dir="auto" title={[x.text || x.words, ...(x.files || []).map(fileName)].filter(Boolean).join(" · ")}>
+  {shown.map((x) => <div key={x.id} className="tq-conv-pending-row" data-tq-pending-item={x.id} data-tq-just-sent={mine.current.has(x.id) ? "" : undefined} dir="auto" title={[x.text || x.words, ...(x.files || []).map(fileName)].filter(Boolean).join(" · ")}>
     {/* ...WITH A PILL FOR EACH FILE HE SENT WITH IT, as his heard line has (the attach stress round, 2026-11-18): waiting here it drew its words
         alone, and a picture sent alone was an empty row with a trash can */}
     {(x.files || []).map((f) => <AttachChip key={f} name={fileName(f)} title={`Sent with ${fileName(f)}`} data-tq-line-file="" />)}

@@ -467,7 +467,7 @@ def forget_guessed(store) -> list:
 # its defaults (llm.HIPAA_AI_LEVELS). Setup saved that ranking's pick through aidefaults.apply as his, so a job's model cannot be told from
 # one he chose there; only a box he saved on the card itself (its own config_keys audit) or a Hard row he set stays.
 HIPAA_CLAUDE_DONE = 'hipaa_claude_cleared'
-def _his(store, cid: int, box: str) -> bool:
+def _set_by_him(store, cid: int, box: str) -> bool:
     "Did he save `box` on the card himself last - not a fill, a move or a job's pick setup wrote there?"
     for a in store.list_audit('connector', cid, 200):
         try: d = json.loads(a.get('Detail') or '{}')
@@ -487,7 +487,7 @@ def hipaa_off_claude(store) -> list:
     for cid in cards:
         conf = _boxes(store, cid)[1]
         for k in ('model', 'light_model'):
-            if claude(was := conf.get(k)) and not _his(store, cid, k):
+            if claude(was := conf.get(k)) and not _set_by_him(store, cid, k):
                 store.merge_connector_config(cid, {k: None}); store.audit('connector', cid, 'hipaa_claude_cleared', 'migration', detail={k: '', 'was': was})
                 out.append((f'connector:{cid}.{k}', was))
     on = lambda p: str(p or '').startswith('connector:') and str(p)[10:].isdigit() and int(str(p)[10:]) in cards

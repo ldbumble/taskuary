@@ -1,6 +1,7 @@
 // A LINE ON THE RIGHT LANDS WHERE IT STANDS (the owner, 2026-12-24: "it gets bigger, and then it gets smaller as it lands ... don't move it, don't jump it"):
 // drawn in its own place a little larger, it settles to its size - and one that waited for the agent, grey over the box until it was heard, fills in as
-// it does. EVERY LINE ON THAT SIDE LANDS THE SAME WAY (the owner, 2026-12-24: "what about emails ... any right side landing thing"): a mail, a Teams
+// it does. HE HAS TO SEE IT (the owner, 2026-12-25: "it's still a little too quick, and like no one even would see it"): one slow float, larger and
+// lifted off the page, that settles without a bounce. EVERY LINE ON THAT SIDE LANDS THE SAME WAY (the owner, 2026-12-24: "what about emails ... any right side landing thing"): a mail, a Teams
 // line, a routine's, a check-back that came in while he has the task open. Only its paint is scaled (generalWorkspace.css data-tq-land), so nothing round it moves. ONCE A LINE: kept here by its id from his send, from
 // its wait on this page or from its coming in, and taken as its row is first drawn - so a reload, or the task opened again, draws it as it stands
 const lines = new Map();          // id -> "sent" | "waited"
@@ -21,4 +22,11 @@ export const cameIn = (look, task, ids) => {
   look.came = task; look.has = new Set(now);
 };
 export const landing = (id, text = "") => { const how = lines.get(String(id)); return how ? `${how === "waited" ? "heard" : "sent"}${String(text).length > LONG ? " long" : ""}` : ""; };
+// HOW FAR HIS OWN LINE FLOATS UP (the owner, 2026-12-25: "it should almost like float from what you text into"): from the box's top edge to its place,
+// and never a long way - in a chat with little in it its place is far over the box, and a line that crossed the page was turned down ("I don't want it
+// to move on the canvas", 2026-12-24). Read off its row, which stands still while the bubble in it is painted on its way
+const RISE = 72;                  // px
+export const riseOf = (row, view) => Math.round(Math.max(0, Math.min(RISE, view.bottom - row.bottom)));
+export const riseFrom = (el) => { const row = el?.closest("[data-tq-item]"), view = el?.closest(".tq-aui-viewport");
+  if (row && view) el.style.setProperty("--tq-land-rise", `${riseOf(row.getBoundingClientRect(), view.getBoundingClientRect())}px`); };
 export const landed = (id) => { lines.delete(String(id)); };

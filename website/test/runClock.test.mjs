@@ -34,7 +34,7 @@ test("a turn with no start claims no time, however often it is drawn and however
   assert.deepEqual(seen, ["", "", "", ""], "no start, no time claimed - never a draw's moment, never 0s");
   // ...and the turn's start, once the list gives one: its own time, and the count from it
   const began = Date.now() / 1000 - 7;
-  assert.equal(draw(began), "· 9:30 AM · 7s");
+  assert.equal(draw(began), "9:30 AM · 7s");
   t.mock.timers.tick(4000);
-  assert.equal(draw(began), "· 9:30 AM · 11s");
+  assert.equal(draw(began), "9:30 AM · 11s");
 });

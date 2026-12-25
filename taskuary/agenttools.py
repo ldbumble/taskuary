@@ -367,7 +367,7 @@ TOOLS = {
                     'presses': {'type': 'array', 'items': {'type': 'object'}, 'description': 'routine: [{site, button}] its runs click without waiting'},
                     'goal': {'type': 'string', 'description': 'Requested end result, including any action requiring approval'},
                     'done_when': {'type': 'string', 'description': 'Evidence that the requested end result was achieved'},
-                    'show_result': {'type': 'boolean', 'description': 'keep its result until read'},
+                    'show_result': {'type': 'boolean'},
                     'how': {'type': 'string', 'enum': list(GIT_HOW)},
                     'attach': _ATTACH, 'why': {'type': 'string', 'description': 'note shown above the draft'}, 'replaces': {'type': 'string', 'description': 'an unsent card: its id, or who it was to'}},
                  'additionalProperties': True}, ('POST', '/api/agent/propose')),

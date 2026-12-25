@@ -10,10 +10,10 @@ jobs:
       fail-fast: false
       matrix:
         what:
-          - pops:old:light
-          - pops:old:dark
-          - pops:new:light
-          - pops:new:dark
+          - app:1440:light
+          - app:1440:dark
+          - app:430:light
+          - app:430:dark
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6

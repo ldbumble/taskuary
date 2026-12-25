@@ -22,7 +22,7 @@ import { agentName, saidOf } from "./agentWork.js";
 import { isAgentKind, isGeneralKind } from "./autostart.js";
 import { onLive } from "./live.js";
 import { byTask, watchRuns } from "./liveRuns.js";
-import { ALERT, GRADIENT, PANEL, PANEL2, BORDER, CATPPUCCIN, DIM, FAINT, INK, ROLES, card, hoverable, mono } from "./theme.jsx";
+import { ALERT, GRADIENT, PANEL, PANEL2, BORDER, CATPPUCCIN, DIM, FAINT, INK, ROLES, breathe, card, hoverable, mono } from "./theme.jsx";
 import { ChannelIcon, ActionChip, useAgents, codingAgent, timeAgo, Empty, IDLE_WAITING, isWaiting, TellAgent, WorkPane, TaskuaryMark, assignedAgent } from "./ui.jsx";
 import { AGENT } from "./taskLifecycle.js";
 import QueuedStart from "./QueuedStart.jsx";
@@ -117,7 +117,7 @@ const LiveTail = ({ run, chat, name }) => {
       </Typography>
     ))}
     <Typography variant="caption" sx={{ ...mono, fontSize: 9.5, color: waiting ? CATPPUCCIN.yellow : CATPPUCCIN.cyan,
-      ...(waiting ? {} : { "@keyframes tqBlink": { "50%": { opacity: 0.25 } }, animation: "tqBlink 1.1s step-end infinite" }) }}>
+      ...(waiting ? {} : breathe) }}>
       {waiting ? `⏸ ${run.line || says(subState(run), shownAgent(run))}`
         : `▮ ${shownAgent(run)} working ${elapsed(run.StartedAt)}`}
     </Typography>

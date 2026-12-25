@@ -664,7 +664,6 @@
 .tq-walk-can button:hover { border-color: var(--tq-border, #b9c3cb); background: var(--tq-canvas, #f6f4f1); }
 .tq-walk-can .plain { color: var(--tq-secondary, #6e685f); border-style: dashed; }
 
-@keyframes tqPulse { 50% { opacity: .35; } }   /* the day strip's now-dot */
 
 /* the composer */
 .tq-compose { padding: 2px 20px 8px; background: var(--tq-panel, #fffdfb); box-shadow: 0 -14px 14px -6px var(--tq-panel, #fffdfb); position: relative;

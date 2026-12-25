@@ -12,6 +12,9 @@ try {
   await page.goto(h.ui, { waitUntil: "domcontentloaded" }); await page.waitForSelector("[data-tq-search-open]", { timeout: 60000 }); await sleep(2500); await shot("home");
   await step("empty", async () => { await page.click("[data-tq-search-open]"); await page.waitForSelector(box); await page.mouse.move(1, 1); await sleep(700); });
   for (const [n, t] of [["today", "tod"], ["word", "budget"], ["person", "erin"], ["common", "invoice"], ["open", "is:open "], ["mail", "is:email invoice"], ["value", "from:"], ["none", "zebra quartz"]]) await step(n, () => type(t));
+  await step("picked", async () => { await type("tod"); await page.keyboard.press("Tab"); await sleep(900); });
+  await step("showall", async () => { await type("a"); await page.evaluate(() => document.querySelector("[data-tq-search-all=Email]")?.click()); await sleep(900); });
+  await step("slash", async () => { await page.keyboard.press("Escape"); await sleep(400); await page.evaluate(() => document.activeElement?.blur()); await page.keyboard.press("/"); await sleep(600); });
   // ...how long from the last key to the rows for it
   for (const t of ["invoice", "budget", "erin"]) { await clear(box); await page.keyboard.type(t.slice(0, -1), { delay: 40 }); await sleep(900);
     const ms = await page.evaluate(async (k) => { const i = document.querySelector("[data-tq-search-input]"), el = i.matches("input") ? i : i.querySelector("input"), t0 = performance.now();

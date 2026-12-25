@@ -8,7 +8,7 @@ jobs:
     timeout-minutes: 25
     strategy:
       fail-fast: false
-      matrix: { what: ["new demo 1 1", "new big 1 1", "new big 4 1", "new big 1 0", "newprof"] }
+      matrix: { what: ["new big 1 1", "film", "newprof", "film demo", "new demo 1 1", "new big 4 1"] }
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
@@ -22,9 +22,10 @@ jobs:
         env: { WHAT: "${{ matrix.what }}" }
         run: |
           set -- $WHAT
-          { [ "$1" = new ] || [ "$1" = newprof ]; } && { git fetch -q --depth 1 origin instant-open; (cd .. && git checkout -q FETCH_HEAD -- website/src website/index.html taskuary); }
+          { [ "$1" = new ] || [ "$1" = newprof ] || [ "$1" = film ]; } && { git fetch -q --depth 1 origin instant-open; (cd .. && git checkout -q FETCH_HEAD -- website/src website/index.html taskuary); }
           [ "$2" = demo ] || { python browser/open-home.py "$RUNNER_TEMP/big"; export OPEN_HOME="$RUNNER_TEMP/big"; }
           if [ "$1" = prof ] || [ "$1" = newprof ]; then node browser/open-profile.mjs; exit 0; fi
+          if [ "$1" = film ]; then FILM="$RUNNER_TEMP/film" node browser/open-film.mjs; python browser/film-sheet.py "$RUNNER_TEMP/film" "$RUNNER_TEMP/look"; exit 0; fi
           CPU="$3" HAND="$4" TAG="$1" SHOTS="$RUNNER_TEMP/look" REPEATS=5 node browser/open-times.mjs
       - if: always()
         run: mkdir -p "$RUNNER_TEMP/look" && python website/browser/look-print.py "$RUNNER_TEMP/look" 45

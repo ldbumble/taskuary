@@ -12,7 +12,7 @@ const SKIN = ["#c79674", "#e3b692", "#8f6248", "#d9a47e", "#edc7a5", "#a9775a"],
   SHIRT = ["#6f8a6e", "#5e788c", "#a4605a", "#c08a4a", "#766c93", "#4f8078", "#8a7356", "#b4766f"], LEGS = ["#4b555c", "#5b5348", "#3f4a53", "#6a6157"];
 // the same person always looks the same - from the letters of their name, and nothing about them is read from it
 const hash = (s) => [...String(s || "")].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7);
-const lookOf = (who) => { const h = hash(who); return { skin: SKIN[h % 6], hair: HAIR[(h >> 3) % 6], shirt: SHIRT[(h >> 6) % 8], legs: LEGS[(h >> 9) % 4], long: (h >> 11) % 3 === 0 }; };
+const lookOf = (who) => { const h = hash(who); return { skin: SKIN[h % 6], hair: HAIR[(h >>> 3) % 6], shirt: SHIRT[(h >>> 6) % 8], legs: LEGS[(h >>> 9) % 4], long: (h >>> 11) % 3 === 0 }; };
 
 const AT_DESK = [-0.95, 1.15];
 // the line, from the desk back to the door in the left wall
@@ -45,7 +45,7 @@ export default function GameScene({ people = [], seats = [], things = [], act = 
     renderer.domElement.setAttribute("aria-hidden", "true");
 
     const scene = new THREE.Scene(), camera = new THREE.OrthographicCamera(-7, 7, 5, -5, 0.1, 80);
-    const target = new THREE.Vector3(-0.55, 0.9, -0.15);
+    const target = new THREE.Vector3(-0.4, 0.9, -0.2);
     camera.position.copy(target).add(new THREE.Vector3(11, 9.4, 13));
     camera.lookAt(target);
 
@@ -122,7 +122,7 @@ export default function GameScene({ people = [], seats = [], things = [], act = 
       for (const x of [-0.095, 0.095]) ball(head, 0.034, 0.052, 0.015, eye, x, 0, 0.232).castShadow = false;
       rod(head, 0.014, 0.014, 0.15, C.metal, 0, 0.28, 0); ball(head, 0.05, 0.05, 0.05, light, 0, 0.38, 0);
       const arms = [-1, 1].map((s) => { const a = group(body, s * 0.29, 0.26, 0); pill(a, 0.055, 0.24, C.bot, 0, -0.16, 0); return a; });
-      rod(root, 0.17, 0.21, 0.2, C.botDark, 0, 0.16, 0); rod(root, 0.23, 0.23, 0.05, C.metal, 0, 0.05, 0);
+      rod(root, 0.1, 0.2, 0.4, C.botDark, 0, 0.26, 0); rod(root, 0.23, 0.23, 0.05, C.metal, 0, 0.05, 0);
       return { root, body, head, arms, legs: [], light, eye, y: 0.6 };
     }
     // what they carry says what they came with: a letter, a phone, a list, a stack of mail
@@ -264,7 +264,7 @@ export default function GameScene({ people = [], seats = [], things = [], act = 
       const w = Math.max(1, host.clientWidth), h = Math.max(1, host.clientHeight), free = Math.max(200, w - props.current.right);
       renderer.setSize(w, h, false);
       // the whole room fits in what the card leaves free, and stands in the middle of it
-      const span = Math.max(13.9 / free, 9.9 / h), shift = ((w - free) / 2) * span;
+      const span = Math.max(15.1 / free, 10.2 / h), shift = ((w - free) / 2) * span;
       Object.assign(camera, { left: (-w * span) / 2 + shift, right: (w * span) / 2 + shift, top: (h * span) / 2, bottom: (-h * span) / 2 });
       camera.updateProjectionMatrix(); wake();
     };

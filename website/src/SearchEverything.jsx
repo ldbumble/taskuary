@@ -17,10 +17,9 @@ import { SearchLine, SearchMark, WordRows, useWords } from "./SearchField.jsx";
 import { BORDER, DIM, FAINT, INK, PANEL } from "./theme.jsx";
 import { useOverlay } from "./overlays.js";
 
-// ...the matched words: a highlighter's wash, not a colour that means anything - its own token (appPalette `mark`, the audit 2026-11-15)
-const MARK = "var(--tq-mark, #f1e8cd)";
+// the matched words, heavier and in full ink - no wash behind them: on a list of a dozen the highlighter was all one saw (2026-12-25)
 const Marked = ({ text, words }) => marks(text, words).map((p, i) => (p.hit
-  ? <Box key={i} component="mark" sx={{ bgcolor: MARK, color: "inherit", borderRadius: "2px" }}>{p.t}</Box>
+  ? <Box key={i} component="mark" sx={{ bgcolor: "transparent", color: INK, fontWeight: 700 }}>{p.t}</Box>
   : <React.Fragment key={i}>{p.t}</React.Fragment>));
 
 const Kbd = ({ children }) => (
@@ -67,8 +66,7 @@ const CHANNEL_WORDS = { email: "Email", teams: "Teams", whatsapp: "WhatsApp", te
 function MessageThem({ person, onGo, sx }) {
   const [ways, setWays] = useState(null);
   const ask = () => api.get("/api/send-targets").then(({ data }) => setWays(channelsFor(person, data?.data))).catch(() => setWays([]));
-  const btn = { fontFamily: "inherit", fontSize: 11.5, fontWeight: 600, color: "var(--tq-link, #55697a)", bgcolor: "transparent", border: `1px solid ${BORDER}`,
-    borderRadius: "6px", px: 0.8, py: "2px", cursor: "pointer", "&:hover": { borderColor: "var(--tq-border, #cbd4dc)", bgcolor: "var(--tq-inset, #e6ebef)" } };
+  const btn = { font: "inherit", fontSize: 12, color: "var(--tq-link, #55697a)", bgcolor: "transparent", border: 0, p: 0, cursor: "pointer", "&:hover": { textDecoration: "underline" } };
   return (
     <Box data-tq-message-them={person.to} onMouseDown={(e) => e.preventDefault()} onClick={(e) => e.stopPropagation()}
       sx={{ display: "flex", alignItems: "center", gap: 0.6, flexWrap: "wrap", flexShrink: 0, ...sx }}>
@@ -272,7 +270,7 @@ export default function SearchEverything({ open, onClose, onOpenTask, onOpenMess
       </Box>
       {/* ONE HEIGHT, whatever is in it: the box grew and shrank under the words at every key. Rows that still answer the words before are drawn
           faint only when their answer is slow in coming - they are not what Enter opens */}
-      <Box id="tq-search-list" role="listbox" aria-label="Suggestions and results" data-tq-search-settled={settled ? "true" : "false"} sx={{ height: { xs: "min(60dvh, 460px)", sm: "min(56vh, 430px)" }, overflowY: "auto", py: 0.75 }}>
+      <Box id="tq-search-list" role="listbox" aria-label="Suggestions and results" data-tq-search-settled={settled ? "true" : "false"} sx={{ height: { xs: "min(60dvh, 460px)", sm: "min(54vh, 404px)" }, overflowY: "auto", py: 0.75 }}>
         <WordRows rows={offered} at={now} id="tq-search" onPick={box.pick} onHover={setAt} />
         <Box sx={{ opacity: res && !settled ? 0.5 : 1, transition: res && !settled ? "opacity .15s .35s" : "none" }}>
           {settled && !rows.length && <Box data-tq-search-none="" sx={{ px: 3, pt: 8, textAlign: "center", fontSize: 13, color: DIM }}>
@@ -284,9 +282,9 @@ export default function SearchEverything({ open, onClose, onOpenTask, onOpenMess
         {settled && aloneAs(res) && <Box data-tq-search-alone="" sx={{ px: 2.5, py: 1.25, fontSize: 12.5, color: DIM }}>{nothingYet(aloneAs(res))}
           <MessageThem person={hits[0]} onGo={message} sx={{ mt: 0.9 }} /></Box>}
       </Box>
-      {/* the keys are a keyboard's and are not drawn on a phone, where the foot is its count alone (the audit, 2026-11-15) */}
-      <Box sx={{ display: { xs: count ? "flex" : "none", sm: "flex" }, alignItems: "center", gap: 2, px: 2, height: 36, borderTop: `1px solid ${BORDER}`, fontSize: 11.5, color: FAINT }}>
-        <Box data-tq-search-keys="" sx={{ display: { xs: "none", sm: "flex" }, alignItems: "center", gap: 2, flexShrink: 0 }}>
+      {/* the keys are a keyboard's, and each group says its own count: a phone keeps the room */}
+      <Box sx={{ display: { xs: "none", sm: "flex" }, alignItems: "center", gap: 2, px: 2, height: 36, borderTop: `1px solid ${BORDER}`, fontSize: 11.5, color: FAINT }}>
+        <Box data-tq-search-keys="" sx={{ display: "flex", alignItems: "center", gap: 2, flexShrink: 0 }}>
           <Box sx={{ display: "flex", alignItems: "center", gap: 0.5 }}><Kbd>↑</Kbd><Kbd>↓</Kbd>Move</Box>
           <Box sx={{ display: "flex", alignItems: "center", gap: 0.5 }}><Kbd>↵</Kbd>Open</Box>
           {offered.length > 0 && <Box sx={{ display: "flex", alignItems: "center", gap: 0.5 }}><Kbd>Tab</Kbd>Add filter</Box>}

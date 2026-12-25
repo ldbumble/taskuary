@@ -56,7 +56,7 @@ export const added = (text, ...ws) => { const have = new Set(parts(text).map((p)
 // ── Search everything's own words ── what a task or a message is, how it stands, when, on which channel, from whom
 const KIND = [word("is", "task", "Tasks", { icon: "task" }), word("is", "email", "Email", { icon: "email", first: true, also: ["mail"] }), word("is", "chat", "Chats", { icon: "chat", first: true, also: ["messages"] }),
   word("is", "report", "Reports", { icon: "report", first: true }), word("is", "advisor", "Advisor", { icon: "advisor", also: ["ideas"] }), word("is", "person", "People", { icon: "person" }),
-  word("is", "source", "Sources", { icon: "source" }), word("is", "connection", "Connections", { icon: "connector" }), word("is", "setting", "Settings", { icon: "setting" })];
+  word("is", "source", "Sources", { icon: "source" }), word("is", "connection", "Connections", { icon: "connector" }), word("is", "setting", "Settings", { icon: "setting", first: true })];
 const CODE = [word("is", "pr", "Pull requests", { icon: "pr", also: ["pr"] }), word("is", "issue", "Issues", { icon: "issue" })];
 const STANDS = [word("is", "open", "Open", { icon: "open", first: true, also: ["in progress"] }), word("is", "closed", "Closed", { icon: "closed", first: true, also: ["done", "finished"] })];
 const DAY = [word("when", "today", "Today", { icon: "day", first: true }), word("when", "yesterday", "Yesterday", { icon: "day" }), word("when", "week", "Past 7 days", { icon: "day", also: ["week"] }),

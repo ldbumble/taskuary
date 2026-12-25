@@ -10,12 +10,12 @@ jobs:
       fail-fast: false
       matrix:
         what:
-          - land:old
           - land:a
           - land:b
           - land:c
+          - land:dark
+          - land:phone
           - chat:new
-          - phome:new
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
@@ -26,7 +26,7 @@ jobs:
       - run: npm ci
         working-directory: website
       - if: startsWith(matrix.what, 'land')
-        run: sudo apt-get update -q >/dev/null && sudo apt-get install -y -q ffmpeg >/dev/null
+        run: sudo apt-get update -q >/dev/null && sudo apt-get install -y -q ffmpeg >/dev/null && printf '#!/bin/sh\necho "2.1.90 (Claude Code)"\n' | sudo tee /usr/local/bin/claude >/dev/null && sudo chmod +x /usr/local/bin/claude
       - working-directory: website
         env: { WHAT: "${{ matrix.what }}" }
         run: |
@@ -48,10 +48,11 @@ jobs:
             pulse:*) node browser/look-pulse.mjs "$RUNNER_TEMP/look" new ;;
             rest:old) git fetch -q --depth 1 origin one-page-head && git checkout -q FETCH_HEAD -- src && node browser/look-rest.mjs "$RUNNER_TEMP/look" old ;;
             rest:*) node browser/look-rest.mjs "$RUNNER_TEMP/look" new ;;
-            land:old) git fetch -q --depth 1 origin one-page-head && git checkout -q FETCH_HEAD -- src && node browser/look-land.mjs "$RUNNER_TEMP/look" old "" light 1000 short,long ;;
-            land:a) node browser/look-land.mjs "$RUNNER_TEMP/look" a 0.85:1.08:1.04 light 1000 short,long,teams ;;
-            land:b) node browser/look-land.mjs "$RUNNER_TEMP/look" b "" light 1000 short,long,two,empty,waits,up,teams ;;
-            land:c) node browser/look-land.mjs "$RUNNER_TEMP/look" c 1.5:1.14:1.07 light 1000 short,long,waits,teams ;;
+            land:a) node browser/look-land.mjs "$RUNNER_TEMP/look" a 0.8:1.08:1.04 light 1000 short,long,teams ;;
+            land:b) node browser/look-land.mjs "$RUNNER_TEMP/look" b "" light 1000 short,long,two,empty,up,teams,waits ;;
+            land:c) node browser/look-land.mjs "$RUNNER_TEMP/look" c 1.15:1.12:1.06 light 1000 short,long,teams ;;
+            land:dark) node browser/look-land.mjs "$RUNNER_TEMP/look" d "" dark 1000 short,long,teams ;;
+            land:phone) node browser/look-land.mjs "$RUNNER_TEMP/look" p "" light 390 short,long,two,teams ;;
             chat:old) git fetch -q --depth 1 origin one-page-head && git checkout -q FETCH_HEAD -- src && node browser/look-chat.mjs "$RUNNER_TEMP/look" old A ;;
             chat:new) node browser/look-chat.mjs "$RUNNER_TEMP/look" new A ;;
             chat:try) node browser/look-chat.mjs "$RUNNER_TEMP/look" try B,C,D ;;

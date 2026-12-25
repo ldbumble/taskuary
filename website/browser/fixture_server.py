@@ -878,6 +878,31 @@ async def run() -> None:
     if FRESH and os.environ.get("TASKUARY_FIXTURE_LOAD") == "1":
         from fixture_load import install as install_load
         install_load(app, store)
+    # ...a line sent is heard at once and answered by a stand-in agent, a second on, a few words at a time (the landings' recordings)
+    @app.middleware("http")
+    async def fixture_answers(request, call_next):
+        if request.method != "POST" or not request.url.path.endswith("/assistant/messages"): return await call_next(request)
+        import threading, time
+        from fastapi.responses import JSONResponse
+        from taskuary import chatlog, live
+        body = await request.json(); tid = int(request.url.path.split("/")[3]); print("FIXTURE line", tid, body.get("text"), flush=True)
+        if any(getattr(s, "tid", None) == tid and s.busy for s in __import__("taskuary.terminal", fromlist=["x"]).SESSIONS.values()): return await call_next(request)
+        lid, text = body["line_id"], body["text"]
+        def run():
+            try:
+                key = "t:" + lid + ":0"
+                chatlog.put(store, tid, "line", lid, {"text": text, "at": time.strftime("%Y-%m-%d %H:%M:%S")})
+                chatlog.put(store, tid, "turn", key, {"started": time.time()}, state="working"); store._poke("task-changed", task_id=tid)
+                time.sleep(1.1); got = ""
+                for w in "Done. I took the February price and told Paula it is a yes until the 20th.".split(" "):
+                    got += ("" if not got else " ") + w; n = chatlog.step(store, tid, "fx-say", "x" + lid, {"k": "said", "text": got}, state="running")
+                    if (p := chatlog.pushed(store, tid, n)): live.emit(live.RUN, task_id=tid, steps=[p])
+                    time.sleep(.08)
+                chatlog.put(store, tid, "turn", key, {"started": time.time() - 2, "ended": time.time()}, state="done"); store._poke("task-changed", task_id=tid)
+            except Exception: import traceback; traceback.print_exc()
+        threading.Thread(target=run, daemon=True).start()
+        return JSONResponse({"ok": True})
+
     @app.post("/api/fixture/proof")
     def fixture_proof(body: dict):
         import time

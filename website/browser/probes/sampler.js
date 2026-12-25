@@ -109,7 +109,7 @@
         if (at >= 0) { if (!question) for (let i = at - 1; i >= 0 && isSaid(blocks[i]); i--) words += len(blocks[i]); for (const e of blocks.slice(at + 1)) words += len(e); }
         f.cards.push({ k: key, s: c.getAttribute("data-tq-act-state") || "", w: R(b.width), h: R(b.height), y: R(b.top - y0), item: it ? String(it.getAttribute("data-tq-item")) : "",
                        inert: c.closest("[inert]") ? 1 : 0, tab: tab ? (tab.textContent || "").trim().slice(0, 40) : "", question, words,
-                       vis: b.bottom > vr.top && b.top < vr.bottom ? 1 : 0, hd: hd ? R(hd.getBoundingClientRect().top - vr.top) : null, tall: b.height > vr.height ? 1 : 0 });
+                       vis: b.bottom > vr.top && b.top < vr.bottom ? 1 : 0, hd: hd ? R(hd.getBoundingClientRect().top - vr.top - by) : null, tall: b.height > vr.height ? 1 : 0 });
       }
       f.work = page.querySelector('[data-tq-working], [data-tq-working-line], [data-tq-turn="working"], [data-tq-turn="starting"]') ? 1 : 0;
       // ...wherever it stands: in the chat, or over its foot (Transient.jsx - `wo`: 1, laid over the chat, so it stands in no place in it)

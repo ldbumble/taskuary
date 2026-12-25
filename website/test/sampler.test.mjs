@@ -77,3 +77,21 @@ test("a chat that glides has moved no row; a row that moves by itself while it g
   assert.deepEqual(await tops(77.4), still, "all of it 77 px on its way: nothing moved in the chat");
   assert.deepEqual(await tops(77.4, 26), [100, 176], "one row 26 px off its place as it glides: seen");
 });
+
+test("a card's head is read from where it stands once the glide is over, as its card's top is", async () => {
+  const head = async (glide) => {
+    const { window } = new JSDOM(`<!doctype html><body><div data-tq-task-page="7"><div class="tq-aui-viewport"><div class="tq-conv">${turn("t:1", card.replace("<button", '<b data-tq-card-head="">Reply</b><button'))}</div></div></div></body>`,
+      { runScripts: "outside-only", pretendToBeVisual: true, url: "http://localhost/#task=7" });
+    const $ = (q) => window.document.querySelector(q), vp = $(".tq-aui-viewport"), hd = $("[data-tq-card-head]");
+    if (glide) $(".tq-conv").style.transform = `matrix(1, 0, 0, 1, 0, ${glide})`;
+    const box = (top, height) => ({ top, bottom: top + height, left: 10, right: 400, width: 390, height });
+    window.Element.prototype.getBoundingClientRect = function () { return this === vp ? box(0, 600) : this === hd ? box(37 + glide, 20) : box(glide, 900); };
+    window.MessageChannel = class { port1 = {}; port2 = { postMessage() {} }; };
+    window.eval(SAMPLER);
+    await new Promise((ok) => setTimeout(ok, 400));
+    const c = window.__tqFrames.at(-1).cards[0]; window.close();
+    return [c.y, c.hd];
+  };
+  assert.deepEqual(await head(0), [0, 37]);
+  assert.deepEqual(await head(40), [0, 37]);
+});

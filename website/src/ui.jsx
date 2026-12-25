@@ -60,6 +60,8 @@ import { readContacts } from "./contacts.js";
 import { personLine, runSearch, withFound } from "./peopleSearch.js";
 export { agentAssignee, assignedAgent, assigneeLabel } from "./agentIdentity.js";
 import { ROLES, ACTION_COLORS, TAGS, ASSISTANT, ALERT, BORDER, CATPPUCCIN, TASK_STATUS_COLORS, mono, DIM, FAINT, INK, PANEL, ACCENT2, PANEL2, breathe, label } from "./theme.jsx";
+import { ROLES, ACTION_COLORS, TAGS, ASSISTANT, ALERT, BORDER, CATPPUCCIN, TASK_STATUS_COLORS, mono, DIM, FAINT, INK, PANEL, ACCENT2, PANEL2, label } from "./theme.jsx";
+import StateGlyph from "./StateGlyph.jsx";
 import { MESSAGE, shownAgent } from "./kinds.js";
 import { codingChoice, codingChoices } from "./brainOptions.js";
 import { devSeen, rememberDev } from "./devSeen.js";
@@ -798,9 +800,9 @@ export const stateOf = (t) => {
 };
 export const StateChip = ({ task }) => {
   const st = stateOf(task);
-  // the rail's mark leads the word, as it does on the rail (⏳ waiting to start, 👋 agent waiting on you)
-  return <Chip size="small" label={st.mark && st.mark !== "spinner" ? `${st.mark} ${st.label}` : st.label}
-    sx={{ bgcolor: st.c.bg, color: st.c.fg, border: `1px solid ${st.c.bd}`, height: 19, fontSize: 10.5, fontWeight: 600 }} />;
+  // the rail's mark leads the word, as it does on the rail (an hourglass waiting to start, a hand waiting on you)
+  return <Chip size="small" label={st.label} icon={st.mark && st.mark !== "spinner" ? <StateGlyph mark={st.mark} size={12} /> : undefined}
+    sx={{ "& .MuiChip-icon": { color: "inherit", ml: 0.6, mr: -0.5 }, bgcolor: st.c.bg, color: st.c.fg, border: `1px solid ${st.c.bd}`, height: 19, fontSize: 10.5, fontWeight: 600 }} />;
 };
 
 export const TaskStatusChip = ({ status }) => (

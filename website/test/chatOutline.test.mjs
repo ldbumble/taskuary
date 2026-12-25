@@ -13,6 +13,7 @@ test("his line has the box's own ground and corner, with a line round it that sh
   assert.match(his, /border-color: var\(--tq-border-strong, #[0-9a-f]{6}\)/);
   assert.match(rule(".tq-aui-user-bubble"), /border-radius: 13px/); assert.match(box, /border-radius: 13px/);
   assert.match(rule(".tq-aui-chat .tq-aui-arrived:not(.tq-aui-arrived-own)"), /background: var\(--tq-inset, #[0-9a-f]{6}\); border-color: transparent/);
+  assert.match(rule(".tq-aui-chat .tq-aui-arrived.tq-aui-arrived-own"), /border-color: var\(--tq-border-strong/, "his own words sent from elsewhere wear the same line, over the plain border every arrived one starts with");
   assert.doesNotMatch(rule(".tq-aui-chat .tq-aui-arrived"), /transparent|background/, "...and the one rule all of them share says neither");
 });
 

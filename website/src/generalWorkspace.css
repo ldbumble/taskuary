@@ -20,7 +20,6 @@
 .tq-aui-thread { position: relative; }
 .tq-land-air { position: absolute; left: 0; right: 0; bottom: 0; z-index: 4; overflow: hidden; pointer-events: none; }
 .tq-land-air > div { position: absolute; }
-.tq-aui-chat .tq-land-air .tq-aui-user-bubble { max-width: none; width: 100%; }
 [data-tq-in-air] { visibility: hidden; animation: none !important; }
 @media (prefers-reduced-motion: no-preference) {
   [data-tq-land] { --tq-land-from: 1.1; --tq-land-time: .85s; --tq-land-seen: 0; position: relative; z-index: 2; transform-origin: 100% 100%;
@@ -43,7 +42,7 @@
 /* WHOSE WORDS THEY ARE, SEEN BY THE BOX ALONE (the owner, 2026-12-25, of the round marks beside each box: "I don't love the logo on the right side of
    the box ... maybe it should just be the outline of the actual input"): his own words stand in the outline of the box he typed them in, with nothing
    beside it; what came from anywhere else is a soft fill with no line round it, its place's bare logo before the name in its head (SourceMark.jsx) */
-.tq-aui-chat .tq-aui-user .tq-aui-user-bubble, .tq-aui-chat .tq-aui-arrived-own { background: var(--tq-panel, #fff); border-color: var(--tq-border-strong, #c9c2b5); }
+.tq-aui-chat .tq-aui-user .tq-aui-user-bubble, .tq-aui-chat .tq-aui-arrived.tq-aui-arrived-own { background: var(--tq-panel, #fff); border-color: var(--tq-border-strong, #c9c2b5); }
 .tq-aui-chat .tq-aui-arrived:not(.tq-aui-arrived-own), .tq-aui-chat [data-tq-auto-line] .tq-aui-user-bubble { background: var(--tq-inset, #f1eee7); border-color: transparent; }
 .tq-aui-head-mark { display: inline-grid; place-items: center; width: 14px; height: 14px; margin-right: 6px; vertical-align: -2.5px; }
 /* ...a chat drawn in a narrow pane keeps less room at its sides */

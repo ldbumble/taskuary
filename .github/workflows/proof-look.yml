@@ -10,12 +10,10 @@ jobs:
       fail-fast: false
       matrix:
         what:
-          - land:a
-          - land:b
-          - land:c
-          - land:dark
-          - land:phone
+          - glyph:old
+          - glyph:new
           - chat:new
+          - land:dark
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
@@ -53,6 +51,8 @@ jobs:
             land:c) node browser/look-land.mjs "$RUNNER_TEMP/look" c 0.95:1.12:1.06 light 1000 short ;;
             land:dark) node browser/look-land.mjs "$RUNNER_TEMP/look" d "" dark 1000 short,long,teams ;;
             land:phone) node browser/look-land.mjs "$RUNNER_TEMP/look" p "" light 390 short,long,two,teams ;;
+            glyph:old) git fetch -q --depth 1 origin clean-prompt && git checkout -q FETCH_HEAD -- src && node browser/look-glyph.mjs "$RUNNER_TEMP/look" old ;;
+            glyph:new) node browser/look-glyph.mjs "$RUNNER_TEMP/look" new ;;
             chat:old) git fetch -q --depth 1 origin one-page-head && git checkout -q FETCH_HEAD -- src && node browser/look-chat.mjs "$RUNNER_TEMP/look" old A ;;
             chat:new) node browser/look-chat.mjs "$RUNNER_TEMP/look" new A ;;
             chat:try) node browser/look-chat.mjs "$RUNNER_TEMP/look" try B,C,D ;;

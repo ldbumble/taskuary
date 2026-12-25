@@ -38,6 +38,7 @@ import HubPack from "./HubPack.jsx";
 import {
   ACCENT, ACCENT2, ALERT_INK, BORDER, DIM, FAINT, GRADIENT, INK, PANEL, PANEL2, ROLES, label, mono,
 } from "./theme.jsx";
+import StateGlyph from "./StateGlyph.jsx";
 
 // what KIND of thing an entry is. Not decoration: "a trap" and "a decision" are read
 // differently, and an agent scanning a topic wants to know which it is before the title.
@@ -52,6 +53,7 @@ const KINDS = {
   // how one system, process, vendor or decision works, whole (handbook.PAGE): Markdown under headings, its revisions kept
   page:     { mark: "📄", label: "page",         role: "done" },
 };
+const KindName = ({ kind }) => <Box component="span" sx={{ display: "inline-flex", alignItems: "center", gap: 1 }}><StateGlyph mark={kind.mark} size={15} />{kind.label}</Box>;
 const NOTE_MAX = 700, PAGE_MAX = 20000;
 const bodyMax = (kind) => (kind === "page" ? PAGE_MAX : NOTE_MAX);
 const kindOf = (k) => KINDS[k] || KINDS.howto;
@@ -118,7 +120,7 @@ const Post = ({ p, onChanged, onOpenTask, onRemoved, onEdit = null, onOpen = nul
       <Box sx={{ display: "flex", gap: 1.25, p: 1.5 }}>
         <Box sx={{ flex: 1, minWidth: 0 }}>
           <Box sx={{ display: "flex", alignItems: "center", gap: 0.85, mb: 0.4, flexWrap: "wrap" }}>
-            <Box component="span" aria-hidden sx={{ fontSize: 13, lineHeight: 1 }}>{k.mark}</Box>
+            <Box component="span" sx={{ display: "inline-flex", color: "var(--tq-secondary, #5f5a50)" }}><StateGlyph mark={k.mark} size={16} /></Box>
             <Typography sx={{ fontSize: 14, fontWeight: 600, color: INK, letterSpacing: "-.15px", flex: 1, minWidth: 140 }}>
               {p.Title}
             </Typography>
@@ -356,7 +358,7 @@ const NewEntry = ({ open, onClose, onDone, topics, edit = null }) => {
             <Label>Kind</Label>
             <Select size="small" fullWidth value={kind} disabled={!!edit} onChange={(e) => setKind(e.target.value)} SelectDisplayProps={{ "aria-label": "Kind", "data-tq-field": "kind" }} sx={{ fontSize: 13 }}>
               {Object.entries(KINDS).map(([k, v]) => (
-                <MenuItem key={k} value={k} sx={{ fontSize: 12.5 }}>{v.mark} {v.label}</MenuItem>
+                <MenuItem key={k} value={k} sx={{ fontSize: 12.5 }}><KindName kind={v} /></MenuItem>
               ))}
             </Select>
           </Box>
@@ -454,7 +456,7 @@ export default function HubView({ onOpenTask, browse = null, browseState = {}, o
           </Select>
           <Select size="small" value={kind} onChange={(e) => setKind(e.target.value)} displayEmpty SelectDisplayProps={{ "aria-label": "Tag" }} sx={{ fontSize: 12, bgcolor: PANEL, height: 32, minWidth: 120 }}>
             <MenuItem value="" sx={{ fontSize: 12.5 }}>All tags</MenuItem>
-            {Object.entries(KINDS).map(([key, value]) => <MenuItem key={key} value={key} sx={{ fontSize: 12.5 }}>{value.mark} {value.label}</MenuItem>)}
+            {Object.entries(KINDS).map(([key, value]) => <MenuItem key={key} value={key} sx={{ fontSize: 12.5 }}><KindName kind={value} /></MenuItem>)}
           </Select>
           <Button size="small" onClick={() => setRemoved((v) => !v)} sx={{ fontSize: 11.5, color: removed ? INK : FAINT, minWidth: 0 }}
             title="what the vote took off, or you did - never deleted">{removed ? "Back to Hub" : "Removed"}</Button>
@@ -523,7 +525,7 @@ export default function HubView({ onOpenTask, browse = null, browseState = {}, o
             sx={{ fontSize: 12, bgcolor: PANEL, height: 34, minWidth: 128 }}>
             <MenuItem value="" sx={{ fontSize: 12.5 }}>All tags</MenuItem>
             {Object.entries(KINDS).map(([key, value]) => (
-              <MenuItem key={key} value={key} sx={{ fontSize: 12.5 }}>{value.mark} {value.label}</MenuItem>
+              <MenuItem key={key} value={key} sx={{ fontSize: 12.5 }}><KindName kind={value} /></MenuItem>
             ))}
           </Select>
           <Button size="small" onClick={() => setRemoved((v) => !v)} sx={{ fontSize: 11.5, color: removed ? INK : FAINT, minWidth: 0 }}

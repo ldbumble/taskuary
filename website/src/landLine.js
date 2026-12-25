@@ -40,6 +40,7 @@ export const floatUp = (el, done) => {
   air.className = "tq-land-air tq-aui-user"; air.setAttribute("aria-hidden", "true"); air.inert = true; air.style.top = `${v.top - c.top}px`;
   Object.assign(seat.style, { left: `${from.left - c.left}px`, top: `${from.top - v.top}px`, width: `${from.width}px` });
   copy.removeAttribute("data-tq-in-air"); copy.style.setProperty("--tq-land-rise", `${rise}px`);
+  Object.assign(copy.style, { width: "100%", maxWidth: "none" });      // ...the seat is the width his bubble was just measured at
   seat.append(copy); air.append(seat); chat.append(air);
   let by = 0, over = false, frame = 0;
   // ...its landing comes off with it: left on for the draw that ends it, his line began to land all over again, gone for a frame (on video, 2026-12-25)

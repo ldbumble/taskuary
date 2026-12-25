@@ -956,7 +956,7 @@ def build(store, *, now=None, live_state=None, include_read=False, only=None,
     # ...and a task put away with Remind me stays on the rail, in For later, saying its day - it is still open work, and
     # the rail is where open work lives (2026-09-29). It is never actionable, so the walk does not offer it early.
     # ...a goal's child told by the goal's row is not a row, read or unread (on_rail)
-    cards = [card for card in cards if not card.get('ranked_wait') and not card.get('folded')]
+    cards = [card for card in cards if not card.get('folded')]
     if not include_read: cards = rail_of(cards)
     cards += [c for c in filed_news(store, now, include_read=include_read, keys=None if keys is None else set(keys), days=query['days'])
               if processing_all._matches(c.get('channel') or '', c.get('source') or '', query)]

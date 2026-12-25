@@ -93,8 +93,15 @@ function Bell({ onGo, onAsk }) {
   const [busy, setBusy] = useState(null);
   // news: something that ENDED on its own - "Back on. 14 came in, 2 need you." (problems.news). A quiet dot, never the red count.
   const [news, setNews] = useState([]);
+  const readId = useRef(0);
   const load = useCallback(async () => {
-    try { const { data } = await api.get("/api/problems"); setItems(data.data || []); setNews(data.news || []); } catch { /* the bell is optional */ }
+    const id = ++readId.current;
+    try {
+      const { data } = await api.get("/api/problems");
+      if (id !== readId.current) return; // a read from before Dismiss can finish after its refresh
+      setItems(data.data || []);
+      setNews(data.news || []);
+    } catch { /* the bell is optional */ }
   }, []);
   // a connection that failed on a sync is said HERE, not on the rail's clock line (the owner, 2026-10-23), so the bell reads
   // again when a sync's status lands - and drops the entry as soon as the connection works

@@ -30,7 +30,7 @@ export default function TodayMeetingsStrip() {
   return (
     <Box data-tick={tick} sx={{ mb: 1.5, p: 1.25, bgcolor: "var(--tq-inset, #f5f0e4)", border: "1px solid var(--tq-edge-brass, #e3d9c2)", borderRadius: 2,
       "@keyframes tqSlide": { from: { opacity: 0, transform: "translateY(6px) scaleX(.6)" }, to: { opacity: 1, transform: "none" } },
-      "@keyframes tqPulse": { "0%": { boxShadow: "0 0 0 0 rgba(138,54,70,.45)" }, "100%": { boxShadow: "0 0 0 8px rgba(138,54,70,0)" } } }}>
+      "@keyframes tqNow": { "0%": { boxShadow: "0 0 0 0 rgba(138,54,70,.45)" }, "100%": { boxShadow: "0 0 0 8px rgba(138,54,70,0)" } } }}>
       <Box sx={{ display: "flex", alignItems: "baseline", gap: 1, mb: 0.75 }}>
         <Typography sx={{ ...label, color: "var(--tq-warning, #6b5f45)" }}>📅 Today’s meetings · {today.events.length}</Typography>
         {allDay.map((event) => <Typography key={event.subject} variant="caption" sx={{ color: FAINT }}>· all day: {event.subject}</Typography>)}
@@ -51,21 +51,21 @@ export default function TodayMeetingsStrip() {
                 bgcolor: live ? "#8a3646" : past ? "var(--tq-tint-brass, #d9cfb6)" : "#8a7a5c", color: live || !past ? "#fffdfb" : "var(--tq-warning, #6b5f45)",
                 px: wide ? 0.75 : 0, display: "flex", alignItems: "center", justifyContent: "center", overflow: "hidden",
                 fontSize: 11, fontWeight: 600, whiteSpace: "nowrap", textOverflow: "ellipsis",
-                transformOrigin: "left center", animation: `tqSlide .5s ease ${index * 0.08}s both`, cursor: "default" }}>
+                transformOrigin: "left center", animation: `tqSlide .5s ease ${index * 0.08}s both`, "@media (prefers-reduced-motion: reduce)": { animation: "none" }, cursor: "default" }}>
               <Box component="span" sx={{ overflow: "hidden", textOverflow: "ellipsis", minWidth: 0 }}>{wide ? event.subject : index + 1}</Box>
             </Box>
           );
         })}
         {nowHour >= H0 && nowHour <= H1 && (
           <Box sx={{ position: "absolute", left: pct(nowHour), top: -4, bottom: -4, width: 2, bgcolor: "#8a3646", borderRadius: 1 }}>
-            <Box sx={{ position: "absolute", top: -5, left: -4, width: 10, height: 10, borderRadius: "50%", bgcolor: "#8a3646", animation: "tqPulse 1.6s ease-out infinite",
+            <Box sx={{ position: "absolute", top: -5, left: -4, width: 10, height: 10, borderRadius: "50%", bgcolor: "#8a3646", animation: "tqNow 1.6s ease-out infinite",
               "@media (prefers-reduced-motion: reduce)": { animation: "none" } }} />
           </Box>
         )}
       </Box>
       <Box sx={{ mt: 2.25, display: "flex", flexDirection: "column", gap: 0.35 }}>
         {events.map((event, index) => (
-          <Typography key={`${event.start}-l${index}`} variant="caption" sx={{ color: INK, display: "flex", gap: 0.75, alignItems: "baseline", flexWrap: "wrap", animation: `tqSlide .4s ease ${0.3 + index * 0.06}s both` }}>
+          <Typography key={`${event.start}-l${index}`} variant="caption" sx={{ color: INK, display: "flex", gap: 0.75, alignItems: "baseline", flexWrap: "wrap", animation: `tqSlide .4s ease ${0.3 + index * 0.06}s both`, "@media (prefers-reduced-motion: reduce)": { animation: "none" } }}>
             <Box component="span" sx={{ ...mono, color: "var(--tq-warning, #6b5f45)", fontSize: 10, minWidth: 16, textAlign: "right" }}>{index + 1}.</Box>
             <Box component="span" sx={{ ...mono, color: "var(--tq-warning, #6b5f45)", fontSize: 10.5, minWidth: 62 }}>{fmtTime12(event.start)}</Box>
             <Box component="span" sx={{ fontWeight: 600, overflowWrap: "anywhere" }}>{event.subject}</Box>

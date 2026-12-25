@@ -271,8 +271,10 @@ export const hoverable = {
 // Feed entrance: quiet slide-up fade, staggered per row by animationDelay at the call site.
 export const fadeIn = {
   "@keyframes thubFadeIn": { from: { opacity: 0, transform: "translateY(6px)" }, to: { opacity: 1, transform: "none" } },
-  animation: "thubFadeIn .35s ease both",
+  animation: "thubFadeIn .35s ease both", "@media (prefers-reduced-motion: reduce)": { animation: "none" },
 };
+// Something at work: the one slow breath (tq-breathe, appTheme.css), still for anyone who asked for less motion
+export const breathe = { animation: "tq-breathe 1.6s ease-in-out infinite", "@media (prefers-reduced-motion: reduce)": { animation: "none" } };
 
 // Muted segmented-pill color pairs - the Timeline filter treatment, shared by every tab.
 // the old names (amber/teal/green/gray/red/purple) said what a pill LOOKED like, which is how

@@ -20,6 +20,12 @@ WHAT_CHARS = 300
 TURN = "TASKUARY: the check-back you set on this task is due - {what}."
 
 
+# Part of the agent's delivery receipt. No model call, extra turn or timer from the send path.
+def after_send() -> str:
+    from .shipped import prompt
+    return prompt('sent-follow-up')
+
+
 AGENT = 'agent'                                     # the reason of the check its agent set itself; a promise's is 'o<OwedId>'
 BOOT = f'{os.getpid()}.{time.time_ns()}'            # this run of the app: a claim of another run is one a stop left, its outcome unknown
 

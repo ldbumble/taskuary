@@ -19,9 +19,8 @@ Value is two layers, and the split is the point:
              the floor is what answers when no brain is configured.
 
 Two queues are ranked, by the same rule and by two functions:
-  rank_pending() - the arrivals waiting to be TRIAGED. Only the head of it is judged, and a
-                   slot opens as the owner settles one, so 300 pull requests cost a handful
-                   of calls instead of 300. It reads the raw arrival: there is no task yet.
+  rank_pending() - the arrivals waiting to be TRIAGED, each input on its own: triage reads them in that order, and what
+                   it calls work is let into the input's batch in it (batch.py). It reads the raw arrival: there is no task yet.
   rerank()       - the tasks waiting for an AGENT, ordered by the same rule.
 """
 import json, re, threading, time
@@ -39,33 +38,19 @@ RERANK_EVERY = 60         # seconds between rerank calls - arrivals in between r
 PIN, LATER = 1.0, 0.05    # what the owner's two buttons set
 _TEAM = ('OWNER', 'MEMBER', 'COLLABORATOR')
 _TYPES = {'email': ('outlook', 'gmail', 'imap')}   # channel -> the connector types behind it
-HEAD_JUDGED = 4           # how many of the ranked pool are TRIAGED at once - the rest wait, in order
+PER_TASK = 10             # how many of one input's items go in ONE task, where its connection says nothing (batch.cap)
 HEAD_RANGE = (1, 20)
 RANK_BATCH = 40           # arrivals per listwise ranking call
 
 
-def head_size(store, channel: str = None, default: int = None) -> int:
-    """How many of THIS input's ranked arrivals are judged at once.
-
-    It belongs to the connector, beside the switch that turned ranking on: a repo firehose and a
-    mailbox are not the same appetite (the owner, 2026-09-18: "per connector input you can choose
-    how many you want in each batch"). Clamped either way - a 0 would judge nothing and a 500 would
-    spend the whole saving this exists to make. A batched input passes its own `default` (batch.cap): the shared
-    setting is a mailbox's appetite, not how many pull requests go in one task."""
+def head_size(store, channel: str = None) -> int:
+    """How many of THIS input's items go in one task. It belongs to the connector, beside the switch that turned ranking on: a repo firehose
+    and a mailbox are not the same appetite (the owner, 2026-09-18: "per connector input you can choose how many you want in each batch").
+    Clamped either way."""
     lo, hi = HEAD_RANGE
-    raw = None
-    if channel:
-        for c in _rank_connectors(store):
-            if channel in _channels_of(c):
-                raw = _cfg(c).get('bulk_head')
-                break
-    if raw in (None, '') and default is None:
-        try: raw = store.get_setting('bulk_head')
-        except AttributeError: raw = None
-    default = HEAD_JUDGED if default is None else default
-    try: n = int(str(raw if raw not in (None, '') else default).strip())
-    except (TypeError, ValueError): return default
-    return max(lo, min(hi, n))
+    raw = next((_cfg(c).get('bulk_head') for c in _rank_connectors(store) if channel in _channels_of(c)), None) if channel else None
+    try: return max(lo, min(hi, int(str(raw).strip())))
+    except (TypeError, ValueError): return PER_TASK
 
 
 def _cfg(c: dict) -> dict:
@@ -234,14 +219,13 @@ def rank_pending(store, force: bool = False, arrivals=None) -> int:
     items that deserve it, which means something has to order them first, cheaply."""
     from . import batch
     cooling = not force and time.time() - _last['at'] < RERANK_EVERY
-    # New tracker items skip ordinary triage, even beyond the first page. Comments
-    # on existing tasks still go through triage and need no separate screening call.
-    def skips_triage(r):
-        return batch.batches(r.get('Channel')) and not store.task_for_conversation(r.get('ConversationId'))
+    # A new arrival is ranked as it comes, alone too: this call also reads its text for words that steer an agent. One on a thread that has a
+    # task goes to that task, and needs no place.
+    def new(r): return mode_for(store, r) == 'rank' and not store.task_for_conversation(r.get('ConversationId'))
 
-    incoming = [r for r in arrivals or () if r.get('RankValue') is None and skips_triage(r)]
+    incoming = [r for r in arrivals or () if r.get('RankValue') is None and new(r)]
     if cooling and not incoming: return 0
-    # An unrelated dispatch rerank may be running. New tracker rows are admitted
+    # An unrelated dispatch rerank may be running. New arrivals are judged
     # immediately after this call, so skipping a busy lock would lose their check.
     if not _lock.acquire(blocking=bool(incoming)): return 0
     try:
@@ -262,23 +246,24 @@ def rank_pending(store, force: bool = False, arrivals=None) -> int:
             store.set_message_rank(r['MessageId'], v, why, 'rank')
         llm = build_rank_llm(store)
         if not llm: return len(rows)
-        # A BATCHED input is ranked on its own: a batch is one repository's best, so a value is only ever compared with
-        # its own repository's (batch.py). Everything else shares one pool, as before.
-        pools = {}
-        for r in rows:
-            pools.setdefault((r.get('Channel'), r.get('SourceName')) if batch.batches(r.get('Channel')) else None, []).append(r)
-        for pool in pools.values():
-            # Each new tracker item needs the excerpt check, even alone.
+        # EACH INPUT IS RANKED ON ITS OWN, WITH WHAT STILL WAITS ON ITS OPEN BATCHES: a value says something only next to its own input's, and a
+        # better one that comes later goes ahead of those nobody has started (batch.order)
+        pools, fresh = {}, {r['MessageId'] for r in rows}
+        for r in rows: pools.setdefault((r.get('Channel'), r.get('SourceName')), []).append(r)
+        for (ch, source), pool in pools.items():
+            waiting = [m for ref in (batch.source_ref(ch, source), batch.source_ref(ch, source, True)) if (tid := store.open_batch(ref))
+                       for it in store.batch_items(tid) if it['State'] == 'waiting' and it.get('MessageId') and (m := store.get_message(it['MessageId']))]
+            pool = pool + [m for m in waiting if m['MessageId'] not in fresh]
             for i in range(0, len(pool), RANK_BATCH):
                 group = pool[i:i + RANK_BATCH]
-                if len(group) >= 2 or skips_triage(group[0]): _order(store, llm, group)
+                if len(group) >= 2 or new(group[0]): _order(store, llm, group, fresh)
         return len(rows)
     finally:
         _lock.release()
 
 
-def _order(store, llm, rows: list):
-    """One listwise call over these arrivals; its order IS their rank."""
+def _order(store, llm, rows: list, fresh=None):
+    """One listwise call over these arrivals; its order IS their rank. `fresh`: those not judged yet - triage's reading of the others stands."""
     try:
         out = llm(RANK_SYSTEM, 'Arrivals:\n' + '\n'.join(_arrival_line(r) for r in rows), max_tokens=max(900, 36 * len(rows)))
         j = json_of(out)
@@ -292,7 +277,7 @@ def _order(store, llm, rows: list):
         for r in rows:
             ref = f"m{r['MessageId']}"
             if ref not in order: continue
-            store.set_message_danger(r['MessageId'], bad.get(ref), 'agent')     # ranking reads only text that steers the agent
+            if fresh is None or r['MessageId'] in fresh: store.set_message_danger(r['MessageId'], bad.get(ref), 'agent')     # ranking reads only text that steers the agent
             if ref in checked:
                 store.note_message_meta(r['MessageId'], rank_danger_read=True)
             # judged dangerous: last, with the warning as its reason - a warning, not a gate (the owner, 2026-10-15)
@@ -304,85 +289,6 @@ def _order(store, llm, rows: list):
                                    whys.get(ref) or (store.get_message(r['MessageId']) or {}).get('RankWhy') or '', 'rank')
     except Exception as e:
         logger.debug(f'the ranking call did not answer, the floor stands: {e}')
-
-
-def waiting(store) -> dict:
-    """What is ranked and still waiting to be judged - the rail's "296 up next". A count and the
-    subjects, straight off the arrivals: looking at them costs no model call."""
-    rows = [r for r in store.pending_triage(500, ranked=True) if mode_for(store, r) == 'rank']
-    return {'count': len(rows),
-            'items': [{'mid': r['MessageId'], 'subject': r.get('Subject') or '(no subject)',
-                       'who': r.get('FromName') or r.get('FromEmail') or '', 'channel': r.get('Channel') or '',
-                       'value': r.get('RankValue'), 'why': r.get('RankWhy') or '', 'when': r.get('SentAt')}
-                      for r in rows]}
-
-
-def rank_channels(store) -> set:
-    """The channels whose connector is in rank mode - worked out once, so marking a rail of sixty
-    rows does not resolve the same connector sixty times."""
-    out = set()
-    for c in _rank_connectors(store): out |= _channels_of(c)
-    return {c for c in out if c}
-
-
-def more_markers(store, rows: list) -> list:
-    """Which rows wear a "250 more" pill, and what each says. Empty when there is nothing to say.
-
-    One per ranked INPUT, because each has its own queue and its own batch size - and each hangs off
-    that input's LAST row on screen, which is where reading stopped. (The fyi pill sits under a whole
-    band, which is a different fact about a different thing.)
-
-    Empty for an owner who ranks nothing, which is most of them: no rank-mode connector, no waiting
-    arrivals, or no ranked row drawn means no pill anywhere.
-    """
-    if not rows: return []
-    chans = rank_channels(store)
-    if not chans: return []
-    counts = {}
-    for w in waiting(store)['items']:
-        ch = str(w.get('channel') or '')
-        counts[ch] = counts.get(ch, 0) + 1
-    # ...on the LAST ONE THAT MADE IT: the lowest-ranked of the head that was judged, wherever its row sits - the queue
-    # carries on after it (the owner, 2026-09-28: "on the fourth and final one that made it"). It had hung off whichever
-    # row of the input came last on the rail, which put it in Agents working under an unrelated task. With no head row
-    # on screen, the input's last row is where reading stopped.
-    out = []
-    for ch in sorted(chans):
-        if not counts.get(ch): continue
-        head = store.ranked_head(ch)
-        last = head[-1] if head else None
-        row = next((r for r in rows if last and ((r or {}).get('tid') == last['TaskId'] or (r or {}).get('mid') == last['MessageId'])), None)
-        row = row or next((r for r in reversed(rows) if str((r or {}).get('channel') or '') == ch), None)
-        if row: out.append({'key': row.get('key'), 'channel': ch, 'count': counts[ch]})
-    return out
-
-
-def rank_numbers(store, rows: list) -> dict:
-    """{row key: its place in its input's batch} - the circled 1, 2, 3, 4 a ranked row wears on the rail, in the order
-    the batch let them in (the owner, 2026-09-28: "if they are processed in bulk we should write numbers on it like
-    circle 1 rank"). Empty on an install that ranks nothing."""
-    from . import batch
-    out = {}
-    # a batched input's order is its batch's own (batch_item.Place), on the task page - one row, nothing to number
-    for ch in rank_channels(store) - batch.CHANNELS:
-        for n, h in enumerate(store.ranked_head(ch), 1):
-            row = next((r for r in rows if (r or {}).get('tid') == h['TaskId'] or (r or {}).get('mid') == h['MessageId']), None)
-            if row: out[row['key']] = n
-    return out
-
-
-def top_up(store, n: int = 1) -> int:
-    """A slot opened - judge the next most valuable arrivals. Every settling verb opens one, `later`
-    included: it holds the ITEM, it does not hold the queue behind it (the owner, 2026-09-18)."""
-    from . import ingest
-    from .llm import build_llm
-    # ...WITH the brain. This drained with none, and triage without a model can only say "awaiting AI triage": each
-    # arrival a settle let in was marked failed, freed its place again, and the next one followed it down (the owner,
-    # 2026-09-28: four waiting pull requests all read "triage failed"). No brain, the place stays open for the next one.
-    try: llm = build_llm(store, job='rank')
-    except Exception: llm = None
-    if llm is None: return 0
-    return ingest.drain(store, llm=llm, limit=max(0, int(n)), wait=False)
 
 
 def enqueue(store, tid: int, agent: str) -> dict:

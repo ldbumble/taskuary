@@ -12,7 +12,7 @@ from loguru import logger
 
 from . import buttons
 
-VERB2STATUS = {'approve': 'approved', 'edit': 'edited', 'reject': 'rejected', 'no_reply': 'no_reply',
+VERB2STATUS = {'copy': 'copied', 'approve': 'approved', 'edit': 'edited', 'reject': 'rejected', 'no_reply': 'no_reply',
                'close_unsent': 'closed_unsent',   # the owner's explicit close when sending is unavailable (PW-145) - never 'sent'
                'close_pr': 'rejected',            # a merge close-out answered "close it unmerged": the merge was turned down
                'merge_anyway': 'approved'}        # a merge refused for red checks, overruled by the owner
@@ -345,7 +345,7 @@ def _act_busy(store, rid):
 
 # A PRESS THAT LOST TO AN ANSWER says what that answer was in words, one sentence on every road (the stress round, 2026-11-18: a phone pick
 # of an email its agent had taken back read "already closed_unsent" - the store's own word)
-STATUS_WORDS = {'approved': 'approved', 'edited': 'approved with changes', 'rejected': 'turned down', 'no_reply': 'marked as needing no reply',
+STATUS_WORDS = {'copied': 'copied for manual sending', 'approved': 'approved', 'edited': 'approved with changes', 'rejected': 'turned down', 'no_reply': 'marked as needing no reply',
                 'closed_unsent': 'taken back unsent', 'superseded': 'replaced'}
 def already(rv: dict) -> str:
     "'already turned down by you' - what became of a review no longer waiting, and whose answer it was."
@@ -529,6 +529,8 @@ def _deliver_review(store, rv, final, verb, actor, note=None, cc=None, envelope=
         store.audit('review', rid, 'reconciled_sent' if reconciled else 'sent_outbound' if outgoing else verb, actor,
                     detail={'kind': rv.get('Kind'), 'sent': True, 'channel': sent.get('channel'), 'to': sent.get('to')})
         _settle_task_after_sent_reply(store, rv, actor, True)
+        from . import batch
+        batch.went(store, rv, actor)                    # ...the one item of a batch it answered is done
         try:                                            # the ledger: did the thread go quiet, or did it take more rounds? (outcomes.py)
             from . import outcomes
             tid = rv.get('TaskId'); closed = bool(tid and (store.get_task(tid) or {}).get('Status') in ('done', 'dropped'))
@@ -538,17 +540,7 @@ def _deliver_review(store, rv, final, verb, actor, note=None, cc=None, envelope=
                                    'who': str((msg or {}).get('FromEmail') or '').lower(), 'cc': [str(a).lower() for a in (sent.get('cc') or [])],
                                    'chase': rv.get('Origin') == 'chase'})      # task.chase's own mark (review.Origin)
         except Exception as e: logger.warning(f'review {rid}: the outcome row was not written - {e}')
-        # A reply that ASKED them something keeps watching for the answer, even once the task is marked done (asks.py) - and a new mail that
-        # did waits for their input - whether it asked is the model's to read, off this thread: the button never waits on it
-        # ...a bulk card's set is watched ONCE, by its run (bulkcard.run): a watch per row was judged 8 times, and the last one written won
-        if rv.get('Kind') != 'action' and not rv.get('Batch'):
-            from . import asks
-            new = outgoing or anew or rv.get('Kind') == 'slot'
-            to = (_went_to(store, rv, attempted, sent) or list(sent.get('to') or [])) if new else None
-            def watch():
-                try: asks.watch_reply(store, rv, attempted['body'], to=to)
-                except Exception as e: logger.warning(f'the reply watch did not start on review {rid}: {e}')
-            store.after_write(watch)                    # ...its thread reads what this press wrote: started once it is in
+        # The existing agent turn receives the confirmed delivery and final text via events._card.
         return {'ok': True, 'status': attempted['status'], 'sent': sent, 'send_error': None,
                 'delivery': 'reconciled' if reconciled else 'sent'}
 
@@ -925,7 +917,7 @@ def _pressed(store, rv: dict, verb_in: str, *a, closes: bool = False, always: bo
     # ...a press that RAN AND FAILED - an act's error, a send that did not go or may have - never a refusal before it ran (stale, a blank,
     # already answered); his no is on its card and wakes nobody (the owner, 2026-11-26), told as his with its agent's next turn
     ran = went or (yes or verb_in == 'close_pr') and (out.get('act_failed') or out.get('delivery') in ('failed', 'unknown'))
-    done = ran or verb_in in ('reject', 'no_reply', 'close_pr') and out.get('ok')
+    done = ran or verb_in in ('copy', 'reject', 'no_reply', 'close_pr') and out.get('ok')
     # ...a held step's own road tells its agent (shellgate.perform, browsergate.perform), a held turn's steps once for all (approve_steps)
     if not done or demo.enabled() or shellgate._batch.get() is not None or went and proposals._action(rv) in proposals.HELD_ACTS: return out
     try:
@@ -953,7 +945,7 @@ def told(store, rv: dict, actor: str = 'owner', held: bool = False) -> str:
     new = sorted({int(e['rid']) for e in events.pending(store, tid) if e['kind'] == 'card' and e.get('rid')})
     rs = store._rows(f"SELECT * FROM review WHERE TaskId=? AND ReviewId IN ({','.join('?' * len(new))}) ORDER BY ReviewId", (tid, *new)) if new else []
     woke = lambda r: store._one("SELECT 1 AS x FROM audit WHERE EntityType='review' AND EntityId=? AND Action=? AND CreatedAt>=?", (r['ReviewId'], general.TOLD, r.get('DecidedAt') or ''))
-    owed = [r for r in rs if (r.get('Status') in YES or card.failed(r) or card.press_failed(r)) and cardqueue.own(r)
+    owed = [r for r in rs if (r.get('Status') in YES or r.get('Status') == 'copied' or card.failed(r) or card.press_failed(r)) and cardqueue.own(r)
             and (r['ReviewId'] == rid or r.get('Kind') != 'action' or proposals._action(r) not in proposals.HELD_ACTS) and not woke(r)]
     if not owed: return general.to_agent(store, tid, '', actor, pressed=True) if events.came_under(store, tid) else ''
     def heard(how):
@@ -1066,7 +1058,7 @@ def _decide(store, rv: dict, verb_in: str, final_text: str = None, note: str = N
     if unpressed(actor) and verb_in in ('approve', 'edit', 'merge_anyway', 'close_pr') and (
             cc is not None or bcc is not None or not saved_for(store, rv)):
         return {'ok': False, 'status': rv.get('Status'), 'sent': None, 'held': True, 'send_error': HELD}
-    if rv.get('Status') == 'pending' and verb_in in ('approve', 'edit'):
+    if rv.get('Status') == 'pending' and verb_in in ('approve', 'edit', 'copy'):
         if (any(reviewed.get(k) != rv.get(k) for k in ('DraftText', 'ContextRevision', 'Stale', 'TaskId', 'MessageId', 'AnswersMid', 'Kind'))
                 or content_envelope(reviewed) != content_envelope(rv)):
             return _delivery_busy(store, rv['ReviewId'])
@@ -1096,6 +1088,16 @@ def _decide(store, rv: dict, verb_in: str, final_text: str = None, note: str = N
     if str(rv.get('Status') or 'pending') != 'pending':
         return {'ok': False, 'status': rv.get('Status'), 'sent': None, 'already': True,
                 'send_error': f"this one was {already(rv)}"}
+    if verb_in == 'copy':
+        from . import capabilities, card
+        # Only the desk's primary Copy on a Teams draft can settle it. No delivery or task close.
+        if (actor != 'owner' or rv.get('Kind') == 'action' or rv.get('Batch') or card.doubt(rv)
+                or not (final_text or '').strip() or capabilities.draft_channel(store, rv).lower() != 'teams'
+                or 'copy' not in card.presses(store, rv)):
+            return {'ok': False, 'status': 'pending', 'send_error': 'This card is no longer available for a Teams copy. Refresh the task.'}
+        if not store.decide_review(rid, 'copied', final_text, actor, was=('pending',)): return _delivery_busy(store, rid)
+        store.audit('review', rid, 'copy', actor)
+        return {'ok': True, 'status': 'copied', 'sent': None, 'send_error': None}
     # ...and approving an EMPTY draft sent nothing, marked the review approved and closed the task
     # anyway: the person never got an answer and nothing was left in the pipe to say so.
     # ...and an email to a name nobody has resolved to an address goes nowhere: the provider is never handed a bare name
@@ -1246,6 +1248,8 @@ def _decide(store, rv: dict, verb_in: str, final_text: str = None, note: str = N
                     if not out.get('execution'): ledger.went(store, rid, out)
                 except Exception as e: logger.warning(f'review {rid}: the act ran, and was not written to the ledger - {e}')
                 proposals.settle(store, rv, 'approve' if verb == 'merge_anyway' else verb, actor)   # runs only the act: the task stays open
+                from . import batch
+                batch.went(store, rv, actor)
                 proposals.go_on(store, rv, out)                         # ...and a routine's run that stopped for this yes goes on, now that it is recorded
                 return {'ok': True, 'status': 'approved', 'sent': None, 'send_error': None, 'result': out}
             if not store.decide_review(rid, VERB2STATUS[verb], None, actor, note): return _delivery_busy(store, rid)

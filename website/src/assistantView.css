@@ -46,7 +46,6 @@
 .tq-pile-head span.lvl-later, .tq-sum-head span.lvl-later, .tq-pile-head span.lvl-watching, .tq-sum-head span.lvl-watching { color: var(--tq-muted, #6e685f); background: transparent; border: 1px dashed #7b7366; }   /* put off: the oat, as an outline */
 .tq-pile-head hr { flex: 1 1 auto; border: 0; border-top: 1px solid var(--tq-border, #ece7e0); margin: 0; }
 .tq-pile-danger { flex-shrink: 0; font: 600 13px/1 'IBM Plex Sans', system-ui, sans-serif; }
-.tq-pile-rank { flex-shrink: 0; font: 600 13px/1 'IBM Plex Sans', system-ui, sans-serif; color: var(--tq-link, #41525f); margin-left: -2px; }
 .tq-pile-head em { font: 400 11.5px 'IBM Plex Sans', system-ui, sans-serif; font-style: normal; color: var(--tq-secondary, #746e64); font-variant-numeric: tabular-nums; }
 /* what a capped band leaves behind. Only reports and fyi can ever show one (funnelPile.CAPPED) */
 /* A BUTTON IS ONE LINE. Every pill-shaped button in the rail and on a card - none of them said so,
@@ -60,11 +59,6 @@
 .tq-pile-more:hover { border-color: var(--tq-border, #b9c3cb); background: var(--tq-panel, #f5f8f9); }
 /* what the ranked pill opens. Thin on purpose: none of it has been triaged, so a card's worth of
    furniture would promise fields that do not exist. */
-.tq-pile-waiting { margin: 2px 0 6px 70px; border-left: 1px solid var(--tq-border, #e0dbcf); padding-left: 10px; }
-.tq-pile-waitrow { display: flex; gap: 8px; align-items: baseline; padding: 3px 0; min-width: 0; }
-.tq-pile-waitrow .subj { flex: 1 1 auto; min-width: 0; font-size: 12px; color: var(--tq-text, #3b4440);
-  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.tq-pile-waitrow .why { flex: 0 0 auto; font-size: 10.5px; color: var(--tq-muted, #6e685f); }
 
 /* ROWS NEVER OVERLAP ON THE WAY (the 2026-10-19 UI walk, G8): only `top` glided, so the row taking the ring grew to 54px at once
    while the rows under it were still gliding down - 10-30 frames of rows drawn over each other on every Next and rail click. Its
@@ -664,7 +658,6 @@
 .tq-walk-can button:hover { border-color: var(--tq-border, #b9c3cb); background: var(--tq-canvas, #f6f4f1); }
 .tq-walk-can .plain { color: var(--tq-secondary, #6e685f); border-style: dashed; }
 
-@keyframes tqPulse { 50% { opacity: .35; } }   /* the day strip's now-dot */
 
 /* the composer */
 .tq-compose { padding: 2px 20px 8px; background: var(--tq-panel, #fffdfb); box-shadow: 0 -14px 14px -6px var(--tq-panel, #fffdfb); position: relative;

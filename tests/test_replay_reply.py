@@ -6,7 +6,7 @@ from unittest.mock import Mock
 
 import pytest
 
-from taskuary import asks, card, events, general, ingest, operations, outbound, server, verdicts, waitroom, workerstate
+from taskuary import card, events, general, ingest, operations, outbound, server, verdicts, waitroom, workerstate
 from taskuary.store import MemoryStore
 
 
@@ -28,7 +28,6 @@ def mail(store, tid, key, body):
 @pytest.fixture
 def scenario(monkeypatch):
     monkeypatch.setattr(outbound, 'send_block', lambda *_: '')
-    monkeypatch.setattr(asks, 'watch_reply', Mock())
     with closing(MemoryStore()) as store:
         store.set_setting('owner_email', 'alex@northwind.example', 'owner')
         tid = store.create_task({

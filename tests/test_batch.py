@@ -1,7 +1,7 @@
 """One task per batch (batch.py): a ranked repository's head comes in as ONE task whose items an agent works top-down
 (the owner, 2026-10-12: "they should all come in as one task and the agent will process them one by one picking the
 most valuable one first"). Invented repositories only; no model, no pty."""
-import json, os, tempfile, unittest
+import json, os, tempfile, threading, unittest
 from unittest import mock
 
 from taskuary import batch, channels, ingest, rank
@@ -23,23 +23,30 @@ def pr(s, repo, n, value, title=None):
     return mid
 
 
+def triage(says=None, seen=None):
+    """A stand-in for triage's model: coding work, but what `says` ({words in the arrival: fields}) says of it."""
+    def llm(system, user, **k):
+        if seen is not None: seen.append(user)
+        v = next((v for w, v in (says or {}).items() if w in user), {})
+        return json.dumps({'why': 'asks for work', 'asks_owner': True, 'sender_class': 'person', 'kind': 'coding', 'intent': 'task', **v})
+    return llm
+
+
 class BatchTests(unittest.TestCase):
     def setUp(self):
         self.s = MemoryStore(); ranked(self.s)
-        self.judged = []
-        def judge(s, m, **k): self.judged.append(m['_mid']); s.place_message(m['_mid'], None, 'filed')
-        self.p = [mock.patch.object(ingest, 'ingest_message', side_effect=judge), mock.patch.object(batch, '_next')]
+        self.says = {}
+        self.p = [mock.patch.object(batch, 'start'), mock.patch.object(ingest, 'auto_start_ok', return_value=(True, ''))]
         for p in self.p: p.start()
 
     def tearDown(self):
         for p in self.p: p.stop()
 
     def drain(self):
-        with mock.patch.object(rank, 'rank_pending', return_value=0): ingest.drain(self.s)
+        with mock.patch.object(rank, 'rank_pending', return_value=0): ingest.drain(self.s, llm=triage(self.says))
 
-    # these PRs are by plain contributors on a repository nobody can check, so they are strangers' (batch.outside_row) - and with
-    # they share the one batch with everyone else's
-    def batch_of(self, repo): return self.s.open_batch(batch.source_ref('github', repo))
+    # these PRs are by plain contributors on a repository nobody can check, so they are strangers' (batch.outside_row)
+    def batch_of(self, repo): return self.s.open_batch(batch.source_ref('github', repo, True))
 
     def test_a_repositorys_head_comes_in_as_one_task_in_ranked_order(self):
         for n, v in enumerate((0.2, 0.9, 0.5, 0.7, 0.1, 0.6), 170): pr(self.s, 'northwind/portal', n, v)
@@ -51,7 +58,6 @@ class BatchTests(unittest.TestCase):
         self.assertEqual([i['ConversationId'] for i in its], [f'gh:northwind/portal#{n}' for n in (171, 173, 175, 172, 170, 174)])
         self.assertEqual([i['Place'] for i in its], [1, 2, 3, 4, 5, 6])
         self.assertEqual(its[0]['Title'], '#171 change 171', 'the repository is the task title, not every line')
-        self.assertEqual(self.judged, [], 'nothing in a batch is triaged one by one')
         self.assertEqual(self.s.pending_triage(), [], 'none waits for a next batch')
 
     def test_a_batch_is_one_repository(self):
@@ -91,13 +97,12 @@ class BatchTests(unittest.TestCase):
     def test_the_cards_own_number_sets_the_size(self):
         c = self.s.get_connector_by_type('github')
         self.s.save_connector({'ConnectorId': c['ConnectorId'], 'ConfigJson': json.dumps({'bulk': 'rank', 'bulk_head': 3})}, 't')
-        self.s.set_setting('bulk_head', '1', 't')
         self.assertEqual(batch.cap(self.s, 'github'), 3)
         for n in range(1, 6): pr(self.s, 'northwind/portal', n, 0.5)
         self.drain()
         self.assertEqual(len(batch.items(self.s, self.batch_of('northwind/portal'))), 2, 'five in: three, then two')
         self.s.save_connector({'ConnectorId': c['ConnectorId'], 'ConfigJson': json.dumps({'bulk': 'rank'})}, 't')
-        self.assertEqual(batch.cap(self.s, 'github'), batch.CAP, "the mailbox's shared number is not a batch's size")
+        self.assertEqual(batch.cap(self.s, 'github'), batch.CAP)
 
     def test_a_new_batch_starts_when_none_is_open(self):
         for n in range(1, 5): pr(self.s, 'northwind/portal', n, 0.5)
@@ -119,39 +124,32 @@ class BatchTests(unittest.TestCase):
         self.drain(); first = self.batch_of('northwind/portal')
         self.s.add_transcript(first, 's1', 'screen', agent='coding')
         pr(self.s, 'northwind/portal', 9, 1.0)
-        with mock.patch.object(batch, 'start') as started: self.drain()
+        batch.start.reset_mock(); self.drain()
         self.assertEqual(self.batch_of('northwind/portal'), first)
         self.assertEqual([i['ConversationId'] for i in batch.items(self.s, first)], ['gh:northwind/portal#1', 'gh:northwind/portal#9'])
-        started.assert_called_with(self.s, first)
+        batch.start.assert_called_with(self.s, first)
 
-    def test_a_stranger_shares_the_batch_with_our_own_people(self):
+    def test_a_strangers_item_gets_a_batch_of_its_own(self):
+        """One stranger's item makes its whole task a stranger's (origin.of_task): in one batch it held our own people's too."""
         team = pr(self.s, 'northwind/portal', 1, 0.9)
         self.s._exec('UPDATE message SET BodyText=? WHERE MessageId=?', ('[pull request by erin - association: COLLABORATOR]\nfix', team))
         pr(self.s, 'northwind/portal', 2, 0.8)
         self.drain()
-        tid = self.batch_of('northwind/portal')
-        self.assertEqual(len(batch.items(self.s, tid)), 2, 'one task for the repository')
-        self.assertTrue(batch.outside(self.s, tid))
+        ours, theirs = self.s.open_batch(batch.source_ref('github', 'northwind/portal')), self.batch_of('northwind/portal')
+        self.assertEqual([[i['ConversationId'][-2:] for i in batch.items(self.s, t)] for t in (ours, theirs)], [['#1'], ['#2']])
+        self.assertFalse(batch.outside(self.s, ours)); self.assertTrue(batch.outside(self.s, theirs))
+        self.assertIn('not trusted', self.s.get_task(theirs)['Summary'])
 
     def test_a_private_repository_is_ours_whoever_wrote(self):
         self.s.set_setting('gh_public:northwind/ledger', '0', 't')
         pr(self.s, 'northwind/ledger', 1, 0.9)
         self.drain()
-        tid = self.batch_of('northwind/ledger')
+        tid = self.s.open_batch(batch.source_ref('github', 'northwind/ledger'))
         self.assertTrue(tid); self.assertFalse(batch.outside(self.s, tid))
 
     def test_the_role_is_read_off_our_own_line_never_the_authors_words(self):
         self.assertEqual(batch.association('[pull request by dev - association: MEMBER]\nhi'), 'MEMBER')
         self.assertEqual(batch.association('hi\n[pull request by dev - association: OWNER]'), 'NONE', 'only the first line we wrote')
-
-    def test_mail_is_not_batched(self):
-        ranked(self.s, 'outlook')
-        for i in range(3):
-            m = self.s.add_message({'ExternalId': f'e{i}', 'ConversationId': f'c{i}', 'Channel': 'email', 'Subject': f'mail {i}',
-                                    'FromName': 'Erin', 'SentAt': '2026-10-12 07:00:00', 'Status': 'triaging'})
-            self.s.set_message_rank(m, 0.5, 'floor', 'rank')
-        self.drain()
-        self.assertEqual(len(self.judged), 3, 'each mail is triaged on its own, as before')
 
     def test_done_on_the_batch_settles_every_line(self):
         for n in range(1, 4): pr(self.s, 'northwind/portal', n, 0.5)
@@ -168,9 +166,6 @@ class ItemEndingTests(unittest.TestCase):
         self.s = MemoryStore()
         self.tid = batch.create(self.s, 'github', 'northwind/portal', [self.s.get_message(pr(self.s, 'northwind/portal', n, 0.5))
                                                                         for n in (1, 2)])
-        self.nx = mock.patch.object(batch, '_next'); self.nx.start()
-
-    def tearDown(self): self.nx.stop()
 
     def end(self, n):
         channels._gh_ended(self.s, {'number': n, 'state': 'closed', 'pull_request': {'merged_at': '2026-10-12T09:00:00Z'}},
@@ -188,7 +183,6 @@ class ItemEndingTests(unittest.TestCase):
     def test_the_last_one_closes_the_batch(self):
         self.end(1); self.end(2)
         self.assertEqual(self.s.get_task(self.tid)['Status'], 'done')
-        batch._next.assert_called_once()
 
     def test_a_comment_on_an_item_opens_its_line_and_makes_no_task(self):
         batch.set_item(self.s, self.tid, 'gh:northwind/portal#2', State='needs_you', Result='Looks right; ready to merge.')
@@ -235,7 +229,8 @@ class ItemEndingTests(unittest.TestCase):
                                    'BodyText': '[comment by deploys[bot] - association: NONE]\nDeployed.', 'Status': st}) for st in ('context', 'history')]
         with mock.patch.object(batch, 'repo_public', return_value=True): self.assertIn('deploys[bot]', origin.hold(self.s, self.tid)['line'])
         self.s._exec("DELETE FROM setting WHERE Name='github_bots_left_out'")
-        path = os.path.join(tempfile.mkdtemp(), 'bots.db'); self.s.cx.execute('VACUUM INTO ?', (path,))
+        path = os.path.join(tempfile.mkdtemp(), 'bots.db')
+        with self.s.lock: self.s.cx.execute('VACUUM INTO ?', (path,))      # the chat log's worker may be mid-statement
         s = SQLiteStore(path); self.addCleanup(s.close)                      # ...an older install's data, opened by this version
         with mock.patch.object(batch, 'repo_public', return_value=True): self.assertNotIn('deploys[bot]', str(origin.hold(s, self.tid)))
         left = {m['MessageId'] for m in s.list_messages(self.tid)}
@@ -247,7 +242,12 @@ class ItemEndingTests(unittest.TestCase):
             self.assertEqual(batch.report(self.s, self.tid, 1, 'The total is rounded twice.', propose='changes')['state'], 'working')
             self.assertIn('FIX ITEM 1', told.call_args[0][2]); self.assertIn('rounded twice', told.call_args[0][2])
             self.assertEqual(batch.report(self.s, self.tid, 1, 'Still open.', propose='changes')['state'], 'needs_you', 'the second time is his')
+            self.assertEqual(batch.report(self.s, self.tid, 1, 'Still open.', propose='changes')['state'], 'needs_you')
+            item = self.s.batch_items(self.tid)[0]
+            self.assertEqual(item['State'], 'needs_you')
             self.assertEqual(told.call_count, 1)
+            self.assertEqual(batch.fix(self.s, self.tid, item)['state'], 'working')
+            self.assertEqual(told.call_count, 2)
         with mock.patch.object(batch, 'outside_row', return_value=True), mock.patch('taskuary.waitroom.add') as told:
             self.assertEqual(batch.report(self.s, self.tid, 2, 'It is wrong.', propose='changes')['state'], 'needs_you')
             told.assert_not_called()
@@ -263,8 +263,7 @@ class JiraEndedTests(unittest.TestCase):
                                              'SentAt': '2026-10-12 07:00:00', 'BodyText': f'[Jira issue]\nfix {n}', 'Status': 'triaging'}))
                 for n in (1, 2)]
         tid = batch.create(s, 'jira', 'OPS', rows)
-        with mock.patch.object(batch, '_next'):
-            pm._jira_ended(s, {'fields': {'status': {'name': 'Done', 'statusCategory': {'key': 'done'}}}}, 'jira:OPS-1')
+        pm._jira_ended(s, {'fields': {'status': {'name': 'Done', 'statusCategory': {'key': 'done'}}}}, 'jira:OPS-1')
         self.assertEqual(s.get_task(tid)['Status'], 'open', 'one issue ending closed the batch of two')
         self.assertEqual(s.batch_item(tid, 'jira:OPS-1')['State'], 'ended')
         self.assertNotEqual(s.batch_item(tid, 'jira:OPS-2')['State'], 'ended')
@@ -277,9 +276,6 @@ class AgentTests(unittest.TestCase):
         self.s = MemoryStore()
         self.tid = batch.create(self.s, 'github', 'northwind/portal', [self.s.get_message(pr(self.s, 'northwind/portal', n, 0.5))
                                                                         for n in (1, 2, 3)])
-        self.nx = mock.patch.object(batch, '_next'); self.nx.start()
-
-    def tearDown(self): self.nx.stop()
 
     def test_the_seed_names_every_item_in_order_and_the_one_command(self):
         with mock.patch.object(batch, '_diff', return_value=('diff --git a/x b/x', 'abc123')):
@@ -328,10 +324,9 @@ class OwnerActionTests(unittest.TestCase):
         self.s = MemoryStore()
         self.tid = batch.create(self.s, 'github', 'northwind/portal', [self.s.get_message(pr(self.s, 'northwind/portal', n, 0.5))
                                                                         for n in (1, 2)])
-        self.nx = mock.patch.object(batch, '_next'); self.nx.start()
         self.tok = mock.patch.object(batch, '_token', return_value='tok'); self.tok.start()
 
-    def tearDown(self): self.nx.stop(); self.tok.stop()
+    def tearDown(self): self.tok.stop()
 
     def test_a_merge_is_pinned_to_the_head_the_agent_reviewed(self):
         from taskuary import github
@@ -349,19 +344,19 @@ class OwnerActionTests(unittest.TestCase):
         for n in (1, 2): self.s.update_batch_item(self.tid, f'gh:northwind/portal#{n}', {'Sha': f'reviewed{n}'})
         return [batch.report(self.s, self.tid, i, 'Right fix; merge it.', propose='merge') for i in (1, 2)]
 
-    def ask(self, items):
+    def ask(self, items=None, **a):
         "The agent's own call, through the tool server it speaks to."
         from fastapi.testclient import TestClient
         from taskuary import server
         from test_agent_toolbox import hdr
         with mock.patch.object(server, 'store', self.s):
             r = TestClient(server.app).post(f'/api/mcp?task={self.tid}', headers=hdr(self.tid),
-                json={'jsonrpc': '2.0', 'id': 1, 'method': 'tools/call', 'params': {'name': 'propose', 'arguments': {'kind': 'git', 'how': 'merge', 'items': items}}}).json()['result']
+                json={'jsonrpc': '2.0', 'id': 1, 'method': 'tools/call', 'params': {'name': 'propose', 'arguments': {'kind': 'git', 'how': 'merge', **({'items': items} if items else {}), **a}}}).json()['result']
         if r['isError']: raise ValueError(r['content'][0]['text'])
         got = json.loads(r['content'][0]['text'])
         return {**got, 'batch': (self.s.get_review(got['review']) or {}).get('Batch')}
 
-    def test_a_reviewed_batch_ends_in_one_card_whose_press_merges_all(self):
+    def test_outsiders_reviewed_ones_end_in_one_card_whose_press_merges_all(self):
         from taskuary import bulkcard, ci, general, ghcloseout, github
         first, last = self.reviewed()
         self.assertNotIn('next', first, 'one is still to be reviewed')
@@ -392,6 +387,86 @@ class OwnerActionTests(unittest.TestCase):
         with mock.patch.object(gate, 'deploy', return_value=(True, 'k')), mock.patch.object(presspolicy, '_yes', return_value={'k'}), \
              mock.patch.object(gate, 'theirs', return_value=False):
             self.assertEqual(yolo.given(self.s, rows), '', 'nor does an earlier merge he pressed answer for this one')
+
+    # ── the team's own go in as one pull request (the owner, 2026-12-25) ──
+    def team(self, *places, heads=None, head='combined9', methods=('merge', 'squash'), state='open'):
+        "Items of the team's own, and GitHub as it stands: #9 is the branch the agent made, `heads` what its history holds."
+        from taskuary import github
+        ours = {self.s.batch_items(self.tid)[i - 1]['MessageId'] for i in places}
+        live = {1: 'reviewed1', 2: 'reviewed2', 9: head}
+        for p in (mock.patch.object(batch, 'outside_row', side_effect=lambda s, r: r.get('MessageId') not in ours),
+                  mock.patch.object(github, 'pr', side_effect=lambda t, r, n: {'sha': live[n], 'state': state, 'url': 'u'}),
+                  mock.patch.object(github, 'holds', side_effect=lambda t, r, h, sha: h == head and sha in (heads or ())),
+                  mock.patch.object(github, 'repo_info', return_value={'methods': list(methods)})):
+            p.start(); self.addCleanup(p.stop)
+
+    def waiting(self): return [json.loads(r['DraftText']) for r in self.s._rows("SELECT DraftText FROM review WHERE TaskId=? AND Status='pending'", (self.tid,))]
+
+    def press(self, rid, method='squash', **kw):
+        from taskuary import ci, general, ghcloseout, github, verdicts
+        seen = {'state': 'clean', 'ok': True, 'reason': '', 'note': '', 'offers': [], 'method': method, 'pr': {'sha': 'newer', 'url': 'u'}}
+        with mock.patch.object(ci, '_conn', return_value={'Secret': 'tok'}), mock.patch.object(ghcloseout, 'assess', return_value=seen), \
+             mock.patch.object(github, 'merge_pr', **(kw or {'return_value': 'abcdef123'})) as merge, mock.patch.object(github, 'close_pr') as close, \
+             mock.patch.object(general, 'to_agent', return_value='woke'):
+            verdicts.decide(self.s, self.s.get_review(rid), 'approve')
+        return merge, close
+
+    def test_the_teams_own_are_asked_for_as_one_pull_request(self):
+        self.team(1, 2); first, last = self.reviewed()
+        self.assertNotIn('next', first)
+        self.assertIn('#1, #2 go in as one pull request', last['next'])
+        self.assertIn('{"kind": "git", "how": "merge", "number": "<that pull request>"}', last['next'])
+
+    def test_one_of_the_teams_and_an_outsiders_stay_as_they_were(self):
+        self.team(1); _, last = self.reviewed()
+        self.assertIn('"items": [{"number": 1}, {"number": 2}]', last['next'])
+        with self.assertRaises(ValueError): self.ask(number=9)
+
+    def test_one_card_names_all_it_holds_and_one_press_ends_each_line(self):
+        from taskuary import ci
+        self.team(1, 2, heads=('reviewed1', 'reviewed2')); self.reviewed()
+        rid = self.ask(number=9)['review']; p = json.loads(self.s.get_review(rid)['DraftText'])
+        self.assertEqual((p['number'], p['sha'], p['method']), (9, 'combined9', 'merge'))
+        self.assertEqual(p['holds'], [{'number': 1, 'sha': 'reviewed1'}, {'number': 2, 'sha': 'reviewed2'}])
+        self.assertTrue('#1 change 1' in p['why'] and '#2 change 2' in p['why'], p['why'])
+        self.assertIn(9, ci.opened(self.s, 'northwind/portal'), 'its own, so no poll brings it in as one more to review')
+        merge, close = self.press(rid)
+        self.assertEqual((merge.call_args.args[2:4], merge.call_args.kwargs['method']), ((9, 'combined9'), 'merge'))
+        close.assert_not_called()
+        self.assertEqual([(i['State'], i['EndedWhy']) for i in self.s.batch_items(self.tid)], [('ended', 'You merged it on GitHub, in #9.')] * 2)
+        self.assertEqual(self.s.get_task(self.tid)['Status'], 'done')
+
+    def test_the_card_is_refused_with_the_one_that_is_missing(self):
+        self.team(1, 2, heads=('reviewed1',)); self.reviewed()
+        with self.assertRaisesRegex(ValueError, '#9 does not hold #2 as reviewed'): self.ask(number=9)
+        self.assertEqual(self.waiting(), [])
+
+    def test_one_he_left_out_is_never_in_the_branch(self):
+        self.team(1, 2, heads=('reviewed1', 'reviewed2')); self.reviewed()
+        self.s.add_batch_item(self.tid, 'gh:northwind/portal#3', None, 3, '#3 change 3', 'https://github.com/northwind/portal/pull/3')
+        self.s.update_batch_item(self.tid, 'gh:northwind/portal#3', {'Sha': 'reviewed1', 'State': 'needs_you'})
+        with self.assertRaisesRegex(ValueError, '#9 also holds #3, which is not one to merge'): self.ask(number=9)
+        self.assertEqual(self.waiting(), [])
+
+    def test_a_failed_press_leaves_every_line_open(self):
+        self.team(1, 2, heads=('reviewed1', 'reviewed2')); self.reviewed()
+        rid = self.ask(number=9)['review']; self.press(rid, side_effect=RuntimeError('a required check failed'))
+        self.assertIn('a required check failed', json.dumps(self.s.get_review(rid), default=str), 'with the reason, on its card')
+        self.assertEqual({i['State'] for i in self.s.batch_items(self.tid)}, {'needs_you'})
+
+    def test_where_no_merge_commit_is_allowed_each_it_held_is_closed(self):
+        self.team(1, 2, heads=('reviewed1', 'reviewed2'), methods=('squash',)); self.reviewed()
+        rid = self.ask(number=9)['review']
+        self.assertIn('each is closed once it is in', json.loads(self.s.get_review(rid)['DraftText'])['why'])
+        merge, close = self.press(rid)
+        self.assertEqual((merge.call_args.kwargs['method'], [c.args[2] for c in close.call_args_list]), ('squash', [1, 2]))
+
+    def test_the_combined_merge_waits_for_his_press_on_a_task_that_runs_without_asking(self):
+        from taskuary import yolo
+        self.team(1, 2, heads=('reviewed1', 'reviewed2')); self.reviewed()
+        self.s._exec('UPDATE task SET Yolo=1 WHERE TaskId=?', (self.tid,))
+        rid = self.ask(number=9)['review']
+        self.assertEqual(self.s.get_review(rid)['Status'], 'pending'); self.assertFalse(yolo.goes(self.s, self.s.get_review(rid)))
 
     def test_nothing_reviewed_is_not_merged(self):
         from taskuary import github
@@ -424,8 +499,7 @@ class RailTests(unittest.TestCase):
     def test_a_batch_row_says_how_far_it_got_and_other_rows_say_nothing(self):
         s = MemoryStore()
         tid = batch.create(s, 'github', 'northwind/portal', [s.get_message(pr(s, 'northwind/portal', n, 0.5)) for n in (1, 2, 3, 4)])
-        with mock.patch.object(batch, '_next'):
-            batch.report(s, tid, 1, 'Fine.', settled=True); batch.report(s, tid, 3, 'Duplicate of 1.')
+        batch.report(s, tid, 1, 'Fine.', settled=True); batch.report(s, tid, 3, 'Duplicate of 1.')
         other = s.create_task({'Title': 'mail', 'Kind': 'task', 'Status': 'open'}, 't')
         got = batch.rail(s, [{'key': 'b', 'tid': tid}, {'key': 'o', 'tid': other}, {'key': 'x'}])
         self.assertEqual(got, {'b': {'line': '1 of 4 done · ③ needs you', 'states': ['done', 'waiting', 'needs_you', 'waiting']}})
@@ -437,7 +511,7 @@ class FollowTests(unittest.TestCase):
         self.s = MemoryStore()
         self.tid = batch.create(self.s, 'github', 'northwind/portal', [self.s.get_message(pr(self.s, 'northwind/portal', 1, 0.5))])
         self.conv = 'gh:northwind/portal#1'
-        self.p = [mock.patch.object(batch, '_next'), mock.patch.object(batch, '_token', return_value='tok')]
+        self.p = [mock.patch.object(batch, '_token', return_value='tok')]
         for p in self.p: p.start()
         self.s.update_batch_item(self.tid, self.conv, {'Sha': 'h1', 'State': 'needs_you', 'Result': 'Right fix; merge it.'})
 
@@ -468,7 +542,7 @@ class OneBatchTests(unittest.TestCase):
     """One open batch per input, one agent through it (the owner, 2026-10-13: nine pull requests had sat in four tasks)."""
     def setUp(self):
         self.s = MemoryStore(); ranked(self.s)
-        self.p = [mock.patch.object(batch, '_next'), mock.patch.object(batch, 'start')]
+        self.p = [mock.patch.object(batch, 'start')]
         for p in self.p: p.start()
 
     def tearDown(self):
@@ -491,8 +565,10 @@ class OneBatchTests(unittest.TestCase):
     def test_an_arrival_joins_the_open_batch_even_after_its_agent_finished(self):
         m = self.s.get_message(pr(self.s, 'northwind/portal', 1, 0.5))
         a = batch.create(self.s, 'github', 'northwind/portal', [m])
-        with mock.patch.object(batch, 'finished', return_value=True), mock.patch('taskuary.rank.head_size', return_value=10):
-            batch.admit(self.s, [self.s.get_message(pr(self.s, 'northwind/portal', 2, 0.5))])
+        self.s.set_setting('gh_public:northwind/portal', '0', 't')
+        pr(self.s, 'northwind/portal', 2, 0.5)
+        with mock.patch.object(batch, 'finished', return_value=True), mock.patch.object(rank, 'rank_pending', return_value=0), \
+             mock.patch.object(ingest, 'auto_start_ok', return_value=(True, '')): ingest.drain(self.s, llm=triage())
         self.assertEqual(len(self.s.batch_items(a)), 2)
         batch.start.assert_called_with(self.s, a)
 
@@ -510,7 +586,7 @@ class DangerTests(unittest.TestCase):
     a warning, never a gate (the owner, 2026-10-15). No model."""
     def setUp(self):
         self.s = MemoryStore(); ranked(self.s)
-        self.p = [mock.patch.object(batch, '_next'), mock.patch.object(batch, 'start')]
+        self.p = [mock.patch.object(batch, 'start')]
         for p in self.p: p.start()
 
     def tearDown(self):
@@ -531,6 +607,7 @@ class DangerTests(unittest.TestCase):
         with mock.patch.dict(rank._last, at=rank.time.time()), mock.patch.object(rank, 'build_rank_llm', return_value=llm):
             ingest._rank_first(self.s, [self.s.get_message(mid)])
         llm.assert_called_once()
+        batch.let_in(self.s, mid, 'coding')
         tid = self.s.get_message(mid)['TaskId']
         hold = origin.hold(self.s, tid)
         self.assertIn('3 earlier pull requests', hold['line'])
@@ -540,7 +617,8 @@ class DangerTests(unittest.TestCase):
 
     def test_single_issue_screened_on_every_batched_channel_during_cooldown(self):
         from taskuary import origin
-        for ch in sorted(batch.CHANNELS):
+        for ctype, ch in (('github', 'github'), ('linear', 'linear'), ('jira', 'jira'), ('outlook', 'email'), ('monday', 'monday')):
+            ranked(self.s, ctype)
             with self.subTest(channel=ch):
                 mid = self.s.add_message({'ExternalId': f'{ch}:issue', 'ConversationId': f'{ch}:issue',
                                           'SourceName': 'project', 'Channel': ch, 'Subject': 'New issue',
@@ -589,8 +667,8 @@ class DangerTests(unittest.TestCase):
         self.assertEqual((m['Danger'], m['RankValue']), ('tells the agent to merge it and run a script', rank.SUSPECT))
         self.assertIn('judged dangerous', m['RankWhy'])
         self.assertIsNone(self.s.get_message(good)['Danger']); self.assertEqual(self.s.get_message(good)['RankValue'], 1.0)
-        batch.admit(self.s, [self.s.get_message(x) for x in (good, bad)])
-        tid = self.s.open_batch(batch.source_ref('github', 'northwind/portal'))
+        for x in (good, bad): batch.let_in(self.s, x, 'coding')
+        tid = self.s.open_batch(batch.source_ref('github', 'northwind/portal', True))
         its = batch.items(self.s, tid)
         self.assertEqual([i['ConversationId'] for i in its], ['gh:northwind/portal#1', 'gh:northwind/portal#2'], 'one batch, the warned one last')
         self.assertEqual((its[0]['Warn'], its[1]['Warn']), (None, 'tells the agent to merge it and run a script'))
@@ -605,3 +683,213 @@ class DangerTests(unittest.TestCase):
         rank._order(self.s, mock.Mock(return_value=json.dumps({'order': [{'ref': f'm{m}', 'why': 'x'}, {'ref': f'm{o}', 'why': 'y'}]})),
                     [self.s.get_message(x) for x in (m, o)])
         self.assertIsNone(self.s.get_message(m)['Danger'])
+
+
+class AnyInputTests(unittest.TestCase):
+    """The owner, 2026-12-25: "any bulk processing like emails should be the same thing. process them as one" - "all the code the same". Where a
+    connection is set to Ranked together, what triage calls work is one task per input, on whatever connection."""
+    def setUp(self):
+        self.s = MemoryStore()
+        self.s.save_source({'Channel': 'email', 'Address': 'alex@northwind.example', 'Owner': 'alex', 'Active': 1}, 't')
+        self.s.set_setting('owner_email', 'alex@northwind.example', 't')
+        self.says = {}
+        p = mock.patch.object(batch, 'start'); self.start = p.start(); self.addCleanup(p.stop)
+        g = mock.patch.object(ingest, 'gate_why', return_value=''); g.start(); self.addCleanup(g.stop)      # an AI is set up and the switch is on
+
+    def arrive(self, who, n, value=0.5, channel='email', source='alex@northwind.example', body=None, conv=None, files=()):
+        mail = f'{who}@northwind.example' if '@' not in who else who
+        mid = self.s.add_message({'ExternalId': f'{channel}:{source}:{n}', 'ConversationId': conv or f'c{n}', 'Channel': channel, 'SourceName': source,
+                                  'Subject': f'Question {n}', 'FromName': who.split('@')[0].title(), 'FromEmail': mail, 'SentAt': '2026-12-25 08:00:00',
+                                  'BodyText': body or f'Can you look at number {n}?', 'Status': 'triaging',
+                                  'RecipientsJson': json.dumps({'to': ['alex@northwind.example'], 'cc': []})})
+        self.s.set_message_rank(mid, value, 'to you', 'rank')
+        return mid
+
+    def drain(self, **says):
+        base = {'Can you': {'kind': 'general', 'intent': 'task', 'title': 'A question'}}
+        with mock.patch.object(rank, 'rank_pending', return_value=0): ingest.drain(self.s, llm=triage({**self.says, **says, **base}))
+
+    def batches(self): return [t for t in self.s.list_tasks(active_only=False) if self.s.task_has_tag(t['TaskId'], 'batch')]
+
+    def test_what_a_ranked_mailbox_brings_is_one_task_best_first(self):
+        ranked(self.s, 'outlook')
+        self.arrive('erin', 1, 0.2); self.arrive('gail', 2, 0.9); self.arrive('paula', 3, 0.5)
+        self.drain()
+        t, = self.s.list_tasks(active_only=False)
+        its = batch.items(self.s, t['TaskId'])
+        self.assertEqual([i['Title'] for i in its], ['Question 2', 'Question 3', 'Question 1'])
+        self.assertEqual(t['Kind'], 'general', 'answering mail needs no checkout')
+        self.start.assert_called_with(self.s, t['TaskId'])
+        seed = batch.seed(self.s, t['TaskId'])
+        self.assertNotIn('merge|close', seed); self.assertIn('ORDER: 1, 2, 3', seed)
+
+    def test_worked_one_by_one_nothing_changes(self):
+        self.arrive('erin', 1); self.arrive('gail', 2)
+        with mock.patch.object(ingest, 'auto_start_ok', return_value=(False, '')): self.drain()
+        self.assertEqual(len(self.s.list_tasks(active_only=False)), 2); self.assertEqual(self.batches(), [])
+
+    def test_any_connection_that_ranks_does_the_same(self):
+        for ctype, ch in (('monday', 'monday'), ('linear', 'linear'), ('slack', 'slack')):
+            with self.subTest(channel=ch):
+                ranked(self.s, ctype)
+                for n in (1, 2): self.arrive('erin', n, channel=ch, source='Launch board', conv=f'{ch}{n}', body=f'Can you look at {ch} {n}?')
+                self.drain()
+                self.assertEqual(len([t for t in self.batches() if t['Source'] == ch]), 1)
+                self.assertEqual(len(batch.items(self.s, self.s.open_batch(batch.source_ref(ch, 'Launch board')) or
+                                                 self.s.open_batch(batch.source_ref(ch, 'Launch board', True)))), 2)
+
+    def test_two_mailboxes_are_two_batches(self):
+        ranked(self.s, 'outlook')
+        self.arrive('erin', 1); self.arrive('gail', 2, source='sales@northwind.example')
+        self.drain()
+        self.assertEqual(len(self.batches()), 2)
+
+    def test_a_notice_is_filed_and_is_no_item(self):
+        ranked(self.s, 'outlook')
+        self.arrive('erin', 1); n = self.arrive('gail', 2, body='FYI the office is closed Friday')
+        self.drain(**{'office is closed': {'kind': 'general', 'intent': 'fyi', 'asks_owner': False}})
+        t, = self.batches()
+        self.assertEqual(len(batch.items(self.s, t['TaskId'])), 1); self.assertIsNone(self.s.get_message(n)['TaskId'])
+
+    def test_a_strangers_mail_is_kept_apart_and_starts_nothing(self):
+        ranked(self.s, 'outlook')
+        self.arrive('erin', 1); self.arrive('someone@vendor.example', 2)
+        self.drain()
+        ours, theirs = (self.s.open_batch(batch.source_ref('email', 'alex@northwind.example', st)) for st in (False, True))
+        self.assertTrue(ours and theirs and ours != theirs)
+        self.assertEqual({c.args[1] for c in self.start.call_args_list}, {ours})
+
+    def test_a_later_line_on_an_item_is_that_items(self):
+        ranked(self.s, 'outlook'); ranked(self.s, 'slack')
+        for ch, conv in (('email', 'c1'), ('slack', 's1')):
+            with self.subTest(channel=ch):
+                src = 'alex@northwind.example' if ch == 'email' else 'general'
+                self.arrive('erin', 1, channel=ch, source=src, conv=conv, body=f'Can you look at the {ch} rota?'); self.arrive('gail', 2, channel=ch, source=src, conv=conv + 'x', body=f'Can you send the {ch} list?')
+                self.drain()
+                tid = next(t['TaskId'] for t in self.batches() if t['Source'] == ch)
+                batch.set_item(self.s, tid, conv, State='needs_you', Result='Answered.')
+                self.arrive('erin', 3, channel=ch, source=src, conv=conv, body=f'Can you also check the {ch} total?')
+                self.drain()
+                self.assertEqual(self.s.batch_item(tid, conv)['State'], 'waiting')
+                self.assertEqual(len(batch.items(self.s, tid)), 2, 'no third item')
+                self.assertEqual(len([t for t in self.batches() if t['Source'] == ch]), 1)
+
+    def test_a_line_on_a_thread_that_has_a_task_stays_there(self):
+        ranked(self.s, 'outlook')
+        own = self.s.create_task({'Title': 'Budget', 'Kind': 'general', 'Status': 'open'}, 'triage')
+        self.s.add_message({'TaskId': own, 'ExternalId': 'old', 'ConversationId': 'c7', 'Channel': 'email', 'SourceName': 'alex@northwind.example',
+                            'Subject': 'Question 7', 'FromEmail': 'erin@northwind.example', 'BodyText': 'first', 'Status': 'routed'})
+        m = self.arrive('erin', 7)
+        self.drain()
+        self.assertEqual(self.s.get_message(m)['TaskId'], own); self.assertEqual(self.batches(), [])
+
+    def test_a_better_one_that_comes_later_is_next_and_never_interrupts(self):
+        ranked(self.s, 'outlook')
+        for n, v in ((1, 0.9), (2, 0.5), (3, 0.4)): self.arrive('erin', n, v)
+        self.drain(); tid = self.batches()[0]['TaskId']
+        batch.set_item(self.s, tid, 'c1', State='working')
+        self.arrive('gail', 4, 1.0)
+        with mock.patch.object(batch, 'live', return_value=True), mock.patch('taskuary.waitroom.add') as told: self.drain()
+        self.assertEqual(batch.places(self.s, batch.items(self.s, tid)), '1, 4, 2, 3')
+        self.assertIn('4, 2, 3', told.call_args[0][2])
+
+    def test_an_arrival_is_ranked_with_what_still_waits(self):
+        ranked(self.s, 'outlook')
+        a, b = self.arrive('erin', 1, 0.9), self.arrive('gail', 2, 0.8)
+        self.drain()
+        self.s.set_message_danger(a, 'kept')
+        c = self.arrive('paula', 3); self.s._exec('UPDATE message SET RankValue=NULL WHERE MessageId=?', (c,))
+        llm = mock.Mock(return_value=json.dumps({'order': [{'ref': f'm{x}', 'why': 'x'} for x in (c, b, a)]}))
+        with mock.patch.object(rank, 'build_rank_llm', return_value=llm): rank.rank_pending(self.s, arrivals=[self.s.get_message(c)])
+        v = {x: self.s.get_message(x)['RankValue'] for x in (a, b, c)}
+        self.assertGreater(v[c], v[b]); self.assertEqual(self.s.get_message(a)['Danger'], 'kept', "triage's reading of the one that waits stands")
+
+    def test_the_rail_names_a_batch_by_all_it_holds(self):
+        """The owner's rail, 2026-12-25: "1 pull request on ..." over a task that held two - its goal, kept from when it was made."""
+        from taskuary.store import goal_of
+        ranked(self.s, 'outlook'); self.arrive('erin', 1); self.drain(); self.arrive('gail', 2); self.drain()
+        t, = self.batches()
+        self.assertEqual((t['Title'], goal_of(self.s.get_task(t['TaskId']))), ('2 items on alex@northwind.example', ''))
+
+    # ── one agent holds every sender's mail: whose reply is whose is code's to hold ──
+    def two(self):
+        ranked(self.s, 'outlook')
+        a, b = self.arrive('erin', 1, 0.9), self.arrive('gail', 2, 0.8)
+        self.drain()
+        return self.batches()[0]['TaskId'], a, b
+
+    def reply(self, tid, text='Yes, done.', **k):
+        from taskuary import wrapup
+        with mock.patch.object(wrapup, 'ready', return_value=True, create=True): return wrapup.agent_reply(self.s, tid, text, agent='general', **k)
+
+    def test_a_reply_names_its_item(self):
+        tid, a, b = self.two()
+        out = self.reply(tid)
+        self.assertFalse(out.get('ok')); self.assertIn('batch_item', out['why'])
+        out = self.reply(tid, answers=b)
+        self.assertTrue(out.get('ok'), out)
+        rv = self.s.get_review(out['review_id'])
+        self.assertEqual(rv.get('AnswersMid') or rv['MessageId'], b)
+        self.assertEqual(batch.item_of(self.s, rv)['ConversationId'], 'c2')
+
+    def test_a_reply_never_reaches_another_items_people(self):
+        tid, a, b = self.two()
+        for k in ({'to': 'gail@northwind.example'}, {'cc': 'gail@northwind.example'}):
+            with self.subTest(**k):
+                out = self.reply(tid, answers=a, **k)
+                self.assertFalse(out.get('ok')); self.assertIn('another item', out['why'])
+        self.assertEqual(self.s._rows('SELECT * FROM review WHERE TaskId=?', (tid,)), [])
+
+    def test_a_reply_never_carries_another_items_file(self):
+        tid, a, b = self.two()
+        aid = self.s.add_attachment({'MessageId': b, 'Name': 'salaries.xlsx', 'Path': 'C:/x/salaries.xlsx'})
+        self.assertIn('salaries.xlsx', batch.crossed(self.s, tid, a, (), [('salaries.xlsx', 'C:/x/salaries.xlsx', aid)]))
+        self.assertEqual(batch.crossed(self.s, tid, b, (), [('salaries.xlsx', 'C:/x/salaries.xlsx', aid)]), '')
+        astray = lambda to: batch.file_astray(self.s, tid, [to], [('salaries.xlsx', 'C:/x/salaries.xlsx', aid)])
+        self.assertIn('another item', astray('erin@northwind.example'), 'nor a new email to them')
+        self.assertEqual((astray('gail@northwind.example'), astray('ray@northwind.example')), ('', ''))
+
+    def test_two_items_from_one_person_are_two_cards(self):
+        ranked(self.s, 'outlook')
+        a, b = self.arrive('erin', 1, 0.9), self.arrive('erin', 2, 0.8)
+        self.drain(); tid = self.batches()[0]['TaskId']
+        x, y = self.reply(tid, 'First.', answers=a), self.reply(tid, 'Second.', answers=b)
+        self.assertNotEqual(x['review_id'], y['review_id'])
+        self.assertEqual({self.s.get_review(r['review_id'])['Status'] for r in (x, y)}, {'pending'}, 'the second replaces nothing')
+
+    def test_a_card_that_went_ends_its_line_and_the_last_ends_the_batch(self):
+        tid, a, b = self.two()
+        x, y = (self.s.get_review(self.reply(tid, t, answers=m)['review_id']) for t, m in (('One.', a), ('Two.', b)))
+        batch.went(self.s, x)
+        self.assertEqual([i['State'] for i in batch.items(self.s, tid)], ['done', 'waiting'])
+        batch.went(self.s, y)
+        self.assertEqual(self.s.get_task(tid)['Status'], 'done')
+
+    def test_when_all_are_worked_it_is_asked_for_one_card_with_a_row_each(self):
+        tid, a, b = self.two()
+        self.assertEqual(batch.report(self.s, tid, 1, 'Yes, it is right.').get('next', ''), '', 'one still waits')
+        said = batch.report(self.s, tid, 2, 'The total is wrong.')['next']
+        self.assertIn('items 1, 2 end on one card', said); self.assertIn('`items`', said)
+
+    def test_the_agent_calls_name_the_item(self):
+        from taskuary import agenttools
+        tid, a, b = self.two()
+        names = lambda t: [e['name'] for e in agenttools.listing(tid=t, store=self.s)]
+        self.assertIn('report_item', names(tid))
+        self.assertNotIn('report_item', names(self.s.create_task({'Title': 'One thing', 'Kind': 'general', 'Status': 'open'}, 't')))
+        with mock.patch.object(agenttools, '_one_card', return_value='{"review_id": 5}') as card:
+            agenttools._review(self.s, tid, {'kind': 'reply', 'text': 'Yes.', 'batch_item': 2}, {})
+            self.assertEqual(card.call_args[0][2], {'kind': 'reply', 'text': 'Yes.', 'answers': b})
+            with self.assertRaises(ValueError): agenttools._review(self.s, tid, {'kind': 'reply', 'text': 'Yes.', 'batch_item': 1, 'answers': b}, {})
+            with self.assertRaises(ValueError): agenttools._review(self.s, tid, {'kind': 'reply', 'text': 'Yes.', 'batch_item': 9}, {})
+        self.assertEqual(batch.item_of(self.s, {'ReviewId': 5, 'TaskId': tid, 'Kind': 'action'})['Place'], 2)
+
+    def test_what_comes_in_together_starts_its_agent_once(self):
+        mock.patch.stopall(); self.addCleanup(lambda: None)
+        tid = self.s.create_task({'Title': 'b', 'Kind': 'general', 'Status': 'open', 'Source': 'email', 'Tags': 'batch'}, 't')
+        go = threading.Event(); done = threading.Event()
+        with mock.patch.object(ingest, 'await_quiet', side_effect=lambda *a: go.wait(5)), \
+             mock.patch.object(ingest, '_auto_general', side_effect=lambda *a: done.set()) as started:
+            for _ in range(3): batch.start(self.s, tid)
+            go.set(); self.assertTrue(done.wait(5))
+            self.assertEqual(started.call_count, 1)

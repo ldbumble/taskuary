@@ -507,8 +507,17 @@ Each inbound connector chooses how the tasks it creates reach agents:
 
 - **One by one** dispatches in arrival order; when every slot is busy, tasks wait first in, first
   out.
-- **Ranked together** orders a shared queue by value and runs only the top tasks. New work
-  reranks the queue rather than joining the end of it.
+- **Ranked together** puts what needs work from that connection into one task, up to its **Per task**
+  number (10 unless you change it), and one agent works through it, most valuable first. The next
+  ones start another task. It works the same on every inbound connection.
+
+A ranked task ends on one card with a row for each item: edit a row, leave it out, or press once for
+all. Each mailbox, board and repository has its own task. Notices are still filed as FYIs, a message on
+a thread that already has a task goes to that task, and people you have not trusted get a task of their
+own, held until you trust it. A reply goes only to the people on its own thread, with only that
+thread's files. Your own pull requests are combined into one branch, tested together and merged with
+one press. Something more valuable that arrives later goes ahead of what still waits, but not ahead of
+what the agent has started.
 
 Ranked value starts from deterministic evidence — were you addressed directly, how many people
 were on it, has someone already answered, urgency, who wrote it — and the triage brain adds a

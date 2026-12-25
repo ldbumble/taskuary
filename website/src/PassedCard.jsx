@@ -58,6 +58,7 @@ const last = (id) => String(id ?? "").split(":").pop();
 export const tookOf = (press, mark) => {
   // ...a press that is not the card's act (a questions card's Send: his picks were its press) is never the one marked - its result mark says it
   const rows = (press || []).filter((v) => v && !v.hidden && v.marks !== false);
+  if (mark === "copied") return rows.find((v) => last(v.id) === "copy")?.id ?? null;
   if (["dismissed", "discard"].includes(mark)) return rows.find((v) => DROPS.includes(last(v.id)))?.id ?? null;
   if (!mark || mark === "moved" || mark === "aside") return null;
   return (rows.find((v) => v.tone === "p" && !DROPS.includes(last(v.id))) || rows.find((v) => !DROPS.includes(last(v.id))))?.id ?? null;

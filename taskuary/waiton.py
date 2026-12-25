@@ -87,7 +87,7 @@ def word(waits_on: str, who: str = '') -> str:
 
 def on_them(store, t: dict) -> list:
     """Whose answer an open task waits for, as stored: [{who, what, since}] - the person an agent said only they can answer, or a mail he sent
-    asked something (WaitingOn: declare, asks.watch_reply), and the answer a reply he sent asked for (asks.py's watch, nothing from them on its
+    asked something (WaitingOn: declare), and the answer a reply he sent asked for (asks.py's watch, nothing from them on its
     thread since). [] when nobody's. What taskstate.standing reads for 'them'. `answered`: the line they wrote since, which its agent has
     not yet read through to a turn's end (settle) - a holding "still working on it" is no end of the wait (walk 17, K2)."""
     from . import asks

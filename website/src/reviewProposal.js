@@ -233,7 +233,8 @@ const present = (review) => {
     return {
       kind: "closeout",
       title: review.Title || review.Subject || (pr ? "Merge the pull request" : "Close the issue"),
-      context: pr ? `The agent finished · the task closes when pull request #${proposal.number || ""} merges, or you close it`
+      // ...one of a batch's (batch.merging names it): what its agent found, never "the task closes" - it holds the others too
+      context: pr && proposal.title ? proposal.why || "" : pr ? `The agent finished · the task closes when pull request #${proposal.number || ""} merges, or you close it`
         : "The agent finished · the task closes with the issue",
       destinationLabel: pr ? "Merge" : "Close",
       destination: pr ? `${proposal.repo || ""}#${proposal.number || ""}` : "the GitHub issue this task came from",

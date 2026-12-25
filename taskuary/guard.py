@@ -424,7 +424,8 @@ _OWN_READS = ((re.compile(r'^/api/tasks/(\d+)(/.*)?$'), 'task'), (re.compile(r'^
 AGENT_SCOPE_WHY = "a session reads its own task - its messages, files and agents' screens - never another task's or your own panes"
 # ...AND THE OWNER'S VIEWS OF ALL HIS WORK ARE HIS (red team round 7: the Timeline, the search box, the rail and the skills' examples handed any
 # session every profile's mail): a session searches with its own tools, walled to its profile (search_tasks, taskuary --search)
-_OWNER_VIEWS = re.compile(r'^/api/(?:feed|search|funnel/pile|skills/examples)/?$')
+# ...and setup's last page, which shows a task's mail and the reply written on it (firsttask.py)
+_OWNER_VIEWS = re.compile(r'^/api/(?:feed|search|funnel/pile|skills/examples|setup/first-run/task)/?$')
 OWNER_VIEW_WHY = ("this is the owner's own view of all his work - search with your tools instead (search_tasks, read_message, "
                   "`taskuary --search`), which read this task's own profile")
 

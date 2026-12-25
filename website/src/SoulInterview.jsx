@@ -59,7 +59,7 @@ export default function SoulInterview({ open, onClose, onWritten }) {
   const number = question?.number || answers.length + 1;
   return (
     <Dialog open={open} onClose={busy ? undefined : onClose} maxWidth="sm" fullWidth>
-      <DialogTitle sx={{ pb: 0.5 }}>
+      <DialogTitle>
         Shape SOUL.md with Taskuary
         <Typography variant="caption" sx={{ color: FAINT, display: "block", fontWeight: 400, mt: 0.25 }}>
           Seven questions, one at a time. Each new question follows what you have already said.

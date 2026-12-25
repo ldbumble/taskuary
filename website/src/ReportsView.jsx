@@ -1921,7 +1921,7 @@ function IntacctFields({ object, connectorId, onPick }) {
         {obj ? "What fields does " + obj + " have?" : "Name an object to see its fields"}
       </Button>
       <Dialog open={open} onClose={() => setOpen(false)} maxWidth="sm" fullWidth>
-        <DialogTitle sx={{ fontSize: 15, fontWeight: 600 }}>
+        <DialogTitle>
           {obj}{rows ? " — " + rows.length + " fields in this company" : ""}
         </DialogTitle>
         <DialogContent>
@@ -1974,7 +1974,7 @@ export function SourceTest({ src }) {
       <Button size="small" onClick={run} disabled={busy} startIcon={busy ? <CircularProgress size={12} /> : <PlayArrowIcon sx={{ fontSize: 14 }} />}
         sx={{ fontSize: 11.5, alignSelf: "flex-start" }}>{busy ? "calling…" : "Test — show me the data"}</Button>
       <Dialog open={!!out} onClose={() => setOut(null)} maxWidth="md" fullWidth>
-        <DialogTitle sx={{ fontSize: 15, fontWeight: 600 }}>
+        <DialogTitle>
           {out?.ok ? out.headline || "it returned nothing" : "that call did not work"}
         </DialogTitle>
         <DialogContent>
@@ -2348,7 +2348,7 @@ function RunHistory({ sid, title, onClose, onFix }) {
   const cur = pick != null ? (full[pick] || runs?.find((r) => r.runId === pick)) : null;
   return (
     <Dialog open onClose={onClose} maxWidth="lg" fullWidth onClick={(e) => e.stopPropagation()}>
-      <DialogTitle sx={{ display: "flex", alignItems: "center", gap: 1, fontSize: 15 }}>
+      <DialogTitle sx={{ display: "flex", alignItems: "center", gap: 1 }}>
         {title || "Report"} — run history
         <Typography variant="caption" sx={{ color: FAINT }}>{runs ? `${plural(runs.length, "run")} kept` : lost ? "" : "loading…"}</Typography>
         <Box sx={{ flex: 1 }} />

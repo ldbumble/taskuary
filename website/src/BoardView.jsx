@@ -170,8 +170,8 @@ const NoteDialog = ({ open, task, onClose }) => {
   const files = proof?.files || [];
   return (
     <Dialog open={!!open} onClose={onClose} maxWidth="sm" fullWidth
-      PaperProps={{ sx: { borderRadius: 3 } }}>
-      <DialogTitle sx={{ fontSize: 14.5, pb: 0.5 }}>
+     >
+      <DialogTitle>
         <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
           <Typography sx={{ ...mono, color: "var(--tq-link, #55697a)", fontWeight: 600, fontSize: 12 }}>{task?.ref}</Typography>
           <Typography sx={{ color: INK, fontWeight: 600, fontSize: 14 }}>the handover note</Typography>
@@ -337,8 +337,8 @@ export default function BoardView({ onOpenTask, active = true }) {
         <Button size="small" variant="contained" disableElevation startIcon={<AddIcon sx={{ fontSize: 15 }} />}
           onClick={() => setNewOpen(true)} sx={{ color: "#fff", background: GRADIENT }}>{label("new_task")}</Button>
       </Box>
-      <Dialog open={feedOpen} onClose={() => setFeedOpen(false)} maxWidth="md" fullWidth PaperProps={{ sx: { borderRadius: 3 } }}>
-        <DialogTitle sx={{ pb: 0.5 }}>Feed the agent
+      <Dialog open={feedOpen} onClose={() => setFeedOpen(false)} maxWidth="md" fullWidth>
+        <DialogTitle>Feed the agent
           <Typography variant="caption" sx={{ color: FAINT, display: "block", fontWeight: 400, mt: 0.25 }}>
             Queue prompts for an agent - one, or a whole list. They land one per stop, in order, never mid-turn.
           </Typography>

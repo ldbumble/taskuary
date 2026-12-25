@@ -66,7 +66,7 @@ export function useShareParts(owner, result, on = true, { onShared, summary = nu
     <>
       {err && !mailOpen && <Typography variant="caption" role="alert" sx={{ color: "var(--tq-danger, #a33b3b)", display: "block" }}>{err}</Typography>}
       <Menu open={!!at} anchorEl={at} onClose={() => setAt(null)} anchorOrigin={{ vertical: "top", horizontal: "center" }}
-        transformOrigin={{ vertical: "bottom", horizontal: "center" }} slotProps={{ paper: { sx: { minWidth: 220, borderRadius: 2 } } }}>
+        transformOrigin={{ vertical: "bottom", horizontal: "center" }} slotProps={{ paper: { sx: { minWidth: 220 } } }}>
         {rows.map((w) => (
           // greyed, its hover still says why: MUI's disabled item swallows the pointer, so this one only looks and reads disabled
           <MenuItem key={w.key} dense aria-disabled={!w.ok} title={w.why || undefined} data-tq-share={w.key} onClick={() => pick(w)}
@@ -77,7 +77,7 @@ export function useShareParts(owner, result, on = true, { onShared, summary = nu
           <MenuItem dense data-tq-share="setting" onClick={() => { setAt(null); openAppLink(SETTING_HREF); }} sx={{ fontSize: 12, color: DIM }}>
             Share links on your network…</MenuItem>)}
       </Menu>
-      <Dialog open={mailOpen} onClose={() => busy !== "email" && setMailOpen(false)} fullWidth maxWidth="sm" PaperProps={{ sx: { borderRadius: 3 } }}>
+      <Dialog open={mailOpen} onClose={() => busy !== "email" && setMailOpen(false)} fullWidth maxWidth="sm">
         <DialogTitle>{rows[0]?.word} · {result.title || ""}</DialogTitle>
         <DialogContent sx={{ pt: "8px !important", display: "flex", flexDirection: "column", gap: 1.4 }}>
           <Typography variant="body2" sx={{ color: DIM }}>

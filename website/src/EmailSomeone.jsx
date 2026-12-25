@@ -72,7 +72,7 @@ export default function EmailSomeone({ open, task, detail, onClose, onDrafted })
     finally { setBusy(false); }
   };
   return (
-    <Dialog open={open} onClose={() => !busy && onClose?.()} fullWidth maxWidth="sm" PaperProps={{ sx: { borderRadius: 3 } }}>
+    <Dialog open={open} onClose={() => !busy && onClose?.()} fullWidth maxWidth="sm">
       <DialogTitle>{label("share")} · {detail?.ref || ""}</DialogTitle>
       <DialogContent sx={{ pt: "8px !important", display: "flex", flexDirection: "column", gap: 1.6 }}>
         <Typography variant="body2" sx={{ color: DIM }}>

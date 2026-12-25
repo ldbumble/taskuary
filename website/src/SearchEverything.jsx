@@ -276,10 +276,8 @@ export default function SearchEverything({ open, onClose, onOpenTask, onOpenMess
     // ...a view of its own to the Assistant (pageView.js: a dialog over the page is the page): its box to type in, its hits to press
     // ...and a pick puts it away in the frame that draws what it opened: fading out, it stood over the task already drawn under it (2026-11-18)
     <Dialog open={open} onClose={onClose} data-tq-search="true" data-tq-view="search" data-tq-view-label={q.trim() ? `Search everything, for “${q.trim()}”` : "Search everything"}
-      slotProps={{ backdrop: { sx: { bgcolor: "rgba(38,37,33,.28)", backdropFilter: "blur(2px)" } } }}
       sx={{ "& .MuiDialog-container": { alignItems: "flex-start" }, ...(open ? {} : { visibility: "hidden" }) }}
-      PaperProps={{ sx: { mt: "9vh", width: 680, maxWidth: "calc(100vw - 32px)", borderRadius: "14px", bgcolor: PANEL,
-        border: `1px solid var(--tq-border, #dad4cb)`, boxShadow: "0 24px 64px rgba(30,50,38,.22)", overflow: "hidden", m: 2 } }}>
+      PaperProps={{ sx: { mt: "9vh", width: 680, maxWidth: "calc(100vw - 32px)", bgcolor: PANEL, overflow: "hidden", m: 2 } }}>
       <Box sx={{ display: "flex", alignItems: "center", gap: 1.25, px: 2, height: 56, borderBottom: `1px solid ${BORDER}` }}>
         <SearchIcon sx={{ fontSize: 21, color: q ? INK : FAINT }} />
         <InputBase autoFocus fullWidth value={q} onKeyDown={key}
@@ -337,7 +335,8 @@ export default function SearchEverything({ open, onClose, onOpenTask, onOpenMess
         {settled && aloneAs(res) && <Box data-tq-search-alone="" sx={{ px: 2.5, py: 1.25, fontSize: 12.5, color: DIM }}>{nothingYet(aloneAs(res))}
           <MessageThem person={hits[0]} onGo={message} sx={{ mt: 0.9 }} /></Box>}
       </Box>
-      <Box sx={{ display: "flex", alignItems: "center", gap: 1.5, px: 2, height: 36, borderTop: `1px solid ${BORDER}`, bgcolor: "var(--tq-panel, #faf8f5)",
+      {/* ...and with nothing to count, a phone draws no foot at all: it was an empty band (2026-12-25) */}
+      <Box sx={{ display: { xs: res && hits.length > 0 ? "flex" : "none", sm: "flex" }, alignItems: "center", gap: 1.5, px: 2, height: 36, borderTop: `1px solid ${BORDER}`, bgcolor: "var(--tq-panel, #faf8f5)",
         fontSize: 11, color: FAINT }}>
         {/* ONE LINE ON A PHONE TOO (the audit, 2026-11-15: at 390px the count wrapped to three lines and spilled under the footer): the
             key hints are a keyboard's and are not drawn there; the count never wraps */}

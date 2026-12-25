@@ -2,8 +2,9 @@
 // content underneath. The Assistant (the Timeline's rail + Taskuary's chat) in the middle,
 // Board, Tasks and Reports to its left, Hub, Connections and Settings to its right.
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { Badge, Box, Button, CircularProgress, Dialog, DialogActions, DialogContent, DialogTitle, IconButton, ListItemIcon, ListItemText, Menu, MenuItem, Popover, Select, Snackbar, Tooltip, Typography,
+import { Badge, Box, Button, CircularProgress, Dialog, DialogContent, DialogTitle, IconButton, ListItemIcon, ListItemText, Menu, MenuItem, Popover, Select, Snackbar, Tooltip, Typography,
   useMediaQuery } from "@mui/material";
+import { ButtonBar } from "./ButtonBar.jsx";
 import NotificationsNoneIcon from "@mui/icons-material/NotificationsNone";
 import NotificationsActiveIcon from "@mui/icons-material/NotificationsActive";
 import UpdatePopup from "./UpdatePopup.jsx";
@@ -335,13 +336,13 @@ function QuitButton({ onStopped }) {
       </span>
     </Tooltip>
     <Dialog open={open} onClose={() => setOpen(false)} maxWidth="xs" fullWidth data-tq-quit-ask="">
-      <DialogTitle sx={{ fontSize: 17, fontWeight: 600, pb: 0.5 }}>Quit Taskuary?</DialogTitle>
-      <DialogContent><Typography sx={{ fontSize: 13.5, color: DIM }}>{q.err || quitTitle(q.running)}.</Typography></DialogContent>
-      <DialogActions sx={{ px: 3, pb: 2 }}>
+      <DialogTitle>Quit Taskuary?</DialogTitle>
+      <DialogContent><Typography sx={{ fontSize: 13, color: DIM }}>{q.err || quitTitle(q.running)}.</Typography></DialogContent>
+      <ButtonBar>
         <Button onClick={() => setOpen(false)} autoFocus>Cancel</Button>
         <Button variant="contained" color="error" disabled={q.busy} data-tq-quit="" onClick={() => { setOpen(false); q.quit(); }}
           startIcon={<PowerSettingsNewIcon sx={{ fontSize: 18 }} />}>Quit</Button>
-      </DialogActions>
+      </ButtonBar>
     </Dialog>
   </>);
 }

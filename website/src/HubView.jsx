@@ -330,7 +330,7 @@ const NewEntry = ({ open, onClose, onDone, topics, edit = null }) => {
     // ...a view of its own to the Assistant (pageView.js: a dialog over the page is the page): after Write one it fills the boxes;
     // others read the Hub, so Post it is the owner's press - lit, never pressed (data-tq-send, as concierge's hub.publish says)
     <Dialog open={!!open} onClose={onClose} fullWidth maxWidth="sm" data-tq-view="hub_write" data-tq-view-label="Write one - a new Hub post">
-      <DialogTitle sx={{ display: "flex", alignItems: "center", gap: 1, pb: 0.5 }}>
+      <DialogTitle sx={{ display: "flex", alignItems: "center", gap: 1 }}>
         <Box sx={{ flex: 1 }}>{edit ? "Edit the page" : "Write it down"}</Box>
         <IconButton aria-label="Close Hub entry" size="small" onClick={onClose}><CloseIcon sx={{ fontSize: 17 }} /></IconButton>
       </DialogTitle>

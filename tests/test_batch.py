@@ -336,6 +336,55 @@ class OwnerActionTests(unittest.TestCase):
         self.assertEqual((it['State'], it['EndedWhy']), ('ended', 'You merged it on GitHub.'))
         self.assertEqual(self.s.get_task(self.tid)['Status'], 'open', 'item 2 is still open')
 
+    def reviewed(self):
+        "Both items reviewed, the agent says merge; what `taskuary --item` answered last."
+        for n in (1, 2): self.s.update_batch_item(self.tid, f'gh:northwind/portal#{n}', {'Sha': f'reviewed{n}'})
+        return [batch.report(self.s, self.tid, i, 'Right fix; merge it.', propose='merge') for i in (1, 2)]
+
+    def ask(self, items):
+        "The agent's own call, through the tool server it speaks to."
+        from fastapi.testclient import TestClient
+        from taskuary import server
+        from test_agent_toolbox import hdr
+        with mock.patch.object(server, 'store', self.s):
+            r = TestClient(server.app).post(f'/api/mcp?task={self.tid}', headers=hdr(self.tid),
+                json={'jsonrpc': '2.0', 'id': 1, 'method': 'tools/call', 'params': {'name': 'propose', 'arguments': {'kind': 'git', 'how': 'merge', 'items': items}}}).json()['result']
+        if r['isError']: raise ValueError(r['content'][0]['text'])
+        got = json.loads(r['content'][0]['text'])
+        return {**got, 'batch': (self.s.get_review(got['review']) or {}).get('Batch')}
+
+    def test_a_reviewed_batch_ends_in_one_card_whose_press_merges_all(self):
+        from taskuary import bulkcard, ci, general, ghcloseout, github
+        first, last = self.reviewed()
+        self.assertNotIn('next', first, 'one is still to be reviewed')
+        self.assertIn('"items": [{"number": 1}, {"number": 2}]', last['next'])
+        out = self.ask([{'number': 1}, {'number': 2}])
+        rows = bulkcard.rows(self.s, out['batch'])
+        self.assertEqual([(json.loads(r['DraftText'])['number'], json.loads(r['DraftText'])['sha']) for r in rows], [(1, 'reviewed1'), (2, 'reviewed2')])
+        seen = {'state': 'clean', 'ok': True, 'reason': '', 'note': '', 'offers': [], 'method': 'squash', 'pr': {'sha': 'newer', 'url': 'u'}}
+        with mock.patch.object(ci, '_conn', return_value={'Secret': 'tok'}), mock.patch.object(ghcloseout, 'assess', return_value=seen), \
+             mock.patch.object(github, 'merge_pr', return_value='abcdef123') as merge, mock.patch.object(general, 'to_agent', return_value='woke'):
+            st = bulkcard.run(self.s, out['batch'], wait=True)
+        self.assertEqual((st['state'], st['done'], st['failed']), ('finished', 2, 0), st)
+        self.assertEqual([c.args[2:4] for c in merge.call_args_list], [(1, 'reviewed1'), (2, 'reviewed2')], 'the head that was reviewed, never a newer one')
+        self.assertEqual({i['State'] for i in self.s.batch_items(self.tid)}, {'ended'})
+        self.assertEqual(self.s.get_task(self.tid)['Status'], 'done')
+
+    def test_a_merge_card_takes_only_a_reviewed_pull_request_of_its_own_batch(self):
+        self.reviewed(); self.s.update_batch_item(self.tid, 'gh:northwind/portal#2', {'State': 'waiting'})
+        for n in (2, 99):
+            with self.assertRaises(ValueError): self.ask([{'number': 1}, {'number': n}])
+        self.assertFalse(self.s._rows("SELECT 1 FROM review WHERE TaskId=? AND Status='pending'", (self.tid,)), 'raised whole or not at all')
+
+    def test_a_batchs_merge_waits_for_his_press_on_a_task_that_runs_without_asking(self):
+        from taskuary import bulkcard, gate, presspolicy, yolo
+        self.reviewed(); out = self.ask([{'number': 1}, {'number': 2}]); rows = bulkcard.rows(self.s, out['batch'])
+        self.s._exec('UPDATE task SET Yolo=1 WHERE TaskId=?', (self.tid,))
+        self.assertFalse(any(yolo.goes(self.s, r) for r in rows))
+        with mock.patch.object(gate, 'deploy', return_value=(True, 'k')), mock.patch.object(presspolicy, '_yes', return_value={'k'}), \
+             mock.patch.object(gate, 'theirs', return_value=False):
+            self.assertEqual(yolo.given(self.s, rows), '', 'nor does an earlier merge he pressed answer for this one')
+
     def test_nothing_reviewed_is_not_merged(self):
         from taskuary import github
         with mock.patch.object(github, 'merge_pr') as merge:

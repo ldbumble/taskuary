@@ -14,20 +14,25 @@
 .tq-aui-user .tq-aui-user-bubble { justify-self: end; max-width: var(--tq-bubble-w); }
 .tq-aui-user-bubble { box-sizing: border-box; min-width: 0; border: 1px solid var(--tq-border, #dfdbd3); background: var(--tq-inset, #f1eee8); border-radius: 13px; padding: 9px 13px; font-size: 13px; line-height: 1.48; overflow-wrap: anywhere; word-break: break-word; white-space: pre-wrap; }
 /* A LINE ON THE RIGHT LANDS (landLine.js; the owner, 2026-12-24 and 25) - his own, a mail, a Teams line, a routine's: larger and lifted off the page, it settles
-   to its size in one slow float, no bounce. His own floats up from the box he typed it in (--tq-land-rise, measured once); what came from elsewhere settles
-   where it stands. Painted only - nothing round it moves - and from its right edge, so it never reaches past the chat's (evals/screenrules truth.on_screen).
-   Its shadow is a layer of its own that fades, so each frame is the compositor's alone and a busy page drops none */
+   to its size in one slow float, no bounce. What came from elsewhere settles where it stands; his own floats up out of the box he typed it in, a copy of it
+   over the chat (.tq-land-air) while its place waits for it. Painted only - nothing round it moves - and from its right edge, so it never reaches past the
+   chat's (evals/screenrules truth.on_screen). Its shadow is a layer of its own that fades, so each frame is the compositor's alone and a busy page drops none */
+.tq-aui-thread { position: relative; }
+.tq-land-air { position: absolute; left: 0; right: 0; bottom: 0; z-index: 4; overflow: hidden; pointer-events: none; }
+.tq-land-air > div { position: absolute; }
+.tq-aui-chat .tq-land-air .tq-aui-user-bubble { max-width: none; width: 100%; }
+[data-tq-in-air] { visibility: hidden; animation: none !important; }
 @media (prefers-reduced-motion: no-preference) {
   [data-tq-land] { --tq-land-from: 1.1; --tq-land-time: .95s; --tq-land-seen: 0; position: relative; z-index: 2; transform-origin: 100% 100%;
     animation: tqLand var(--tq-land-time) cubic-bezier(.45, 0, .15, 1) both, tqLandSeen .2s ease-out both; }
   [data-tq-land~="long"] { --tq-land-from: 1.05; }
   [data-tq-land~="heard"] { --tq-land-seen: .55; }
-  [data-tq-land~="typed"] { animation-name: tqLand, tqLandSeen, tqLandRise; animation-duration: var(--tq-land-time), .2s, var(--tq-land-time);
-    animation-timing-function: cubic-bezier(.45, 0, .15, 1), ease-out, cubic-bezier(.25, .6, .2, 1); }
+  .tq-land-air [data-tq-land] { animation-name: tqLand, tqLandSeen, tqLandRise; animation-duration: var(--tq-land-time), .2s, var(--tq-land-time);
+    animation-timing-function: cubic-bezier(.45, 0, .15, 1), ease-out, cubic-bezier(.3, .3, .15, 1); }
   /* ...and its time comes up as it settles: standing there first, over nothing, it gave the place away */
   [data-tq-lands] > .tq-aui-user-head { animation: tqLandSeen .35s ease-out .45s both; }
-  [data-tq-land]::after { content: ""; position: absolute; inset: -1px; border-radius: inherit; pointer-events: none; box-shadow: 0 14px 30px -10px rgb(38 37 33 / .34), 0 3px 8px -3px rgb(38 37 33 / .16);
-    animation: tqLandLift var(--tq-land-time) ease-in both; }
+  [data-tq-land]:not([data-tq-in-air])::after { content: ""; position: absolute; inset: -1px; border-radius: inherit; pointer-events: none;
+    box-shadow: 0 14px 30px -10px rgb(38 37 33 / .34), 0 3px 8px -3px rgb(38 37 33 / .16); animation: tqLandLift var(--tq-land-time) ease-in both; }
   .tq-conv-pending-row[data-tq-just-sent] { animation: tqWaitIn .5s cubic-bezier(.3, .1, .1, 1) both; }
   @keyframes tqWaitIn { from { opacity: 0; translate: 0 16px; } to { opacity: 1; translate: 0 0; } }
   @keyframes tqLand { from, 12% { scale: var(--tq-land-from); } to { scale: 1; } }

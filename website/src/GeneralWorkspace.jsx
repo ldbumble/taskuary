@@ -46,7 +46,7 @@ import { AGENT_TURN, MESSAGE } from "./kinds.js";
 import { LocalFiles, Md, TaskLinks } from "./md.jsx";
 import { Words } from "./Words.jsx";
 import { HeadMark } from "./SourceMark.jsx";
-import { cameIn, landing as landingOf, landed, riseFrom, sent as lineSent, waitedFor } from "./landLine.js";
+import { cameIn, floatUp, landing as landingOf, landed, sent as lineSent, waitedFor } from "./landLine.js";
 import { SkillNames, useSkillNames } from "./skillNames.js";
 import { skillTurn } from "./skillLinks.js";
 import PublishedPages from "./PublishedPages.jsx";
@@ -203,10 +203,10 @@ const Arrived = ({ mail, prev = null, tid = null, onChanged = null, row = null }
 const ArrivalRow = /* @__PURE__ */ React.memo(({ x, prev, tid, onChanged }) => { const row = useLand(x.id, x.words || x.head);
   return <div className="tq-aui-message tq-aui-brief" data-tq-item={x.id}><Arrived mail={[x]} prev={prev} tid={tid} onChanged={onChanged} row={row} /></div>; });
 // HOW A LINE ON THE RIGHT LANDS, whoever it is from (landLine.js): the attributes its bubble wears for the moment it takes, once
-// ...`typed`: his own, floating up from the box he typed it in (landLine.riseFrom) - measured once the draw has put the chat at its end, before it is painted
+// ...`typed`: his own, floating up out of the box he typed it in (landLine.floatUp) - from the frame that first paints it, the chat at its end by then
 const useLand = (id, words, typed = false) => { const [land, setLand] = useState(() => landingOf(id, words)), at = useRef(null);
   useEffect(() => { if (land) landed(id); }, []);
-  React.useLayoutEffect(() => { if (!land || !typed) return undefined; const f = requestAnimationFrame(() => riseFrom(at.current)); return () => cancelAnimationFrame(f); }, []);
+  React.useLayoutEffect(() => { if (!land || !typed) return undefined; let down = null; const f = requestAnimationFrame(() => { down = floatUp(at.current, () => setLand("")); }); return () => { cancelAnimationFrame(f); down?.(); }; }, []);
   return land ? { ref: at, "data-tq-land": typed ? `${land} typed` : land, onAnimationEnd: (e) => e.target === e.currentTarget && e.animationName === "tqLand" && setLand("") } : {}; };
 // ...AND A THREAD'S OLDER MESSAGES RIDE ON IT AS A MAIL'S CHAIN DOES (the owner, 2026-12-02: a thread that joins arrives like every other input,
 // chatlog._chain): one toggle under its words opens them where it stands, each drawn as every arrival is

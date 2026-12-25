@@ -9,7 +9,8 @@ const OPEN = ["waiting", "working", "needs_you"];
 export const isOpen = (i) => OPEN.includes(i?.State);
 
 // the state, in words - "needs you" is the only one that shouts
-export const stateWord = (i) => ({ waiting: "not yet read", working: "reading", needs_you: "needs you", done: "done",
+const again = (i) => i.State === "waiting" && !!i.Result;       // reviewed once, and something came on it since (batch.arrived)
+export const stateWord = (i) => ({ waiting: again(i || {}) ? "to look at again" : "not yet read", working: "being fixed", needs_you: "needs you", done: "done",
   ended: (i?.EndedWhy || "").toLowerCase().includes("merged") ? "merged" : "closed" })[i?.State] || i?.State || "";
 
 const isPull = (i) => /github\.com\/[^/]+\/[^/]+\/pull\/\d+/.test(i?.Link || "");
@@ -46,8 +47,9 @@ export function progress(items) {
   const its = items || [];
   if (!its.length) return "";
   const settled = its.filter((i) => !isOpen(i)).length;
-  const you = its.filter((i) => i.State === "needs_you").map((i) => circled(i.Place));
-  return [`${settled} of ${its.length} done`, you.length ? `${you.join("")} need${you.length === 1 ? "s" : ""} you` : ""].filter(Boolean).join(" · ");
+  const of = (on) => its.filter(on).map((i) => circled(i.Place)), you = of((i) => i.State === "needs_you"), back = of(again);
+  return [`${settled} of ${its.length} done`, you.length ? `${you.join("")} need${you.length === 1 ? "s" : ""} you` : "",
+    back.length ? `${back.join("")} to look at again` : ""].filter(Boolean).join(" · ");
 }
 
 // the rail row's own height has room for a count, not a sentence: "1/4" (settled of all)

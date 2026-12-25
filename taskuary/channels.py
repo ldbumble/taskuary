@@ -1934,7 +1934,8 @@ def file_as_context(store, msg: dict, why: str) -> int:
     """A tracker line nobody has to act on, kept as thread history under its OWN name.
 
     ingest_own_message is for what YOU sent and stamps the row 'You' - which would put the
-    owner's name on a coverage bot's comment. A robot is not the owner; it is just not work."""
+    owner's name on a coverage bot's comment. A robot is not the owner; it is just not work - and never 'context', which every
+    reader takes for the owner's own line (a deploy bot's comment was drawn as "You", and told to the agent as his)."""
     if store.message_exists(msg['external_id']): return 0
     conv = msg.get('conversation_id')
     tid = store.task_for_conversation(conv, msg.get('subject'))
@@ -1943,7 +1944,7 @@ def file_as_context(store, msg: dict, why: str) -> int:
                              'Subject': msg.get('subject'), 'FromName': msg.get('from_name'),
                              'FromEmail': msg.get('from_email'), 'SentAt': msg.get('sent_at'),
                              'BodyText': msg.get('body'), 'SourceLink': msg.get('source_link'),
-                             'Status': 'context'})
+                             'Status': 'history'})
     if tid: store.add_route(mid, tid, 'attach', None, why, [], 'router')
     return 1
 

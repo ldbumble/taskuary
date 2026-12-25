@@ -141,7 +141,7 @@ class PendingCloseTests(SessionTest):
 
     def test_a_restart_with_an_item_reopened_since_keeps_the_batch_open(self):
         self.settle_mid_turn()
-        batch.arrived(self.s, self.tid, self.s.batch_items(self.tid)[0]['ConversationId'], 'gail-moreno')
+        batch.arrived(self.s, self.tid, self.s.batch_items(self.tid)[0]['ConversationId'], 'gail-moreno wrote on it since')
         self.assertEqual(self.restart(), 0)
         self.assertEqual(self.wraps, [])
         self.assertNotIn(self.s.get_task(self.tid)['Status'], ('done', 'dropped'))

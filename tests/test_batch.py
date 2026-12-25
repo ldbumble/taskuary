@@ -204,6 +204,47 @@ class ItemEndingTests(unittest.TestCase):
         self.assertIn('dev wrote on it since', it['Result'])
         self.assertIn('ready to merge', it['Result'], 'what the agent said before is kept')
 
+    def comment(self, n=2, who='dev', body='pushed a fix for the review note'):
+        return ingest.ingest_message(self.s, {'external_id': f'gh:northwind/portal#{n}:{body[:9]}', 'channel': 'github',
+            'conversation_id': f'gh:northwind/portal#{n}', 'subject': f'northwind/portal#{n} change {n}', 'body': body, 'from_name': who,
+            'from_email': f'{who}@users.noreply.github.com', 'source_name': 'northwind/portal'})
+
+    def test_a_comment_on_an_item_reaches_the_agent_by_the_road_any_message_takes(self):
+        """The owner, 2026-12-24: three edits stood in the chat with no answer - "any right side prompt should do that. It should not be
+        separate code"."""
+        batch.set_item(self.s, self.tid, 'gh:northwind/portal#2', State='needs_you', Result='Looks right.')
+        with mock.patch.object(ingest, 'worked', return_value='coding'), mock.patch.object(ingest, '_reach', return_value=True), \
+             mock.patch('taskuary.general.event_in', return_value=True) as told:
+            self.comment(); self.comment(body='and a second note')
+        self.assertEqual(told.call_count, 2)
+        self.assertIn('northwind/portal#2 change 2', told.call_args[0][2], 'the agent is told which pull request')
+        self.assertEqual(self.s.batch_item(self.tid, 'gh:northwind/portal#2')['Result'], 'dev wrote on it since - before that: Looks right.', 'said once')
+        self.assertEqual(self.s.get_task(self.tid)['Title'], '2 pull requests on northwind/portal')
+
+    def test_the_chat_names_the_item_a_message_is_about(self):
+        from taskuary import general
+        m = self.s.get_message(self.comment()['message_id'])
+        self.assertEqual(general.mail_row(self.s, m)['subject'], 'northwind/portal#2 change 2')
+        self.assertEqual(general.mail_row(self.s, {**m, 'Channel': 'slack'})['subject'], '', 'a chat line has no subject')
+
+    def test_a_robots_comment_is_never_the_owners_own_line(self):
+        channels.file_as_context(self.s, {'external_id': 'gh:northwind/portal#2:bot', 'channel': 'github', 'conversation_id': 'gh:northwind/portal#2',
+                                          'subject': 'change 2', 'from_name': 'deploys[bot]', 'body': 'Deployed.'}, 'a robot')
+        m = next(x for x in self.s.list_messages(self.tid) if x['FromName'] == 'deploys[bot]')
+        self.assertFalse(ingest.is_ours(m))
+        self.assertFalse([e for e in self.s._rows("SELECT Body FROM event WHERE TaskId=?", (self.tid,)) if 'Deployed' in e['Body']])
+
+    def test_changes_it_asks_for_on_our_own_pull_request_it_makes_once(self):
+        with mock.patch.object(batch, 'outside_row', return_value=False), mock.patch('taskuary.waitroom.add') as told:
+            self.assertEqual(batch.report(self.s, self.tid, 1, 'The total is rounded twice.', propose='changes')['state'], 'working')
+            self.assertIn('FIX ITEM 1', told.call_args[0][2]); self.assertIn('rounded twice', told.call_args[0][2])
+            self.assertEqual(batch.report(self.s, self.tid, 1, 'Still open.', propose='changes')['state'], 'needs_you', 'the second time is his')
+            self.assertEqual(told.call_count, 1)
+        with mock.patch.object(batch, 'outside_row', return_value=True), mock.patch('taskuary.waitroom.add') as told:
+            self.assertEqual(batch.report(self.s, self.tid, 2, 'It is wrong.', propose='changes')['state'], 'needs_you')
+            told.assert_not_called()
+
+
 
 class JiraEndedTests(unittest.TestCase):
     def test_a_resolved_jira_issue_settles_its_line_not_the_whole_batch(self):

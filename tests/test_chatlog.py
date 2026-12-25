@@ -201,6 +201,22 @@ def test_nothing_the_agent_does_while_a_card_waits_is_drawn_under_it_and_nothing
     assert steps() == ['s:sid1:call-1', 's:sid1:call-2', 's:sid1:m-1'], 'what was kept and what came after his press, under the card in their order'
 
 
+def test_a_call_reported_in_the_beat_before_the_card_is_not_drawn_under_it_either():
+    """The owner's live app, 2026-12-25 ("we had rule never ever put text under a waiting card???"): an agent made two calls at once; the second was
+    in the log 0.05 s before the first one's card, so it read as work done before it - and was drawn under it, "Awaiting approval"."""
+    s, tid = world()
+    chatlog.put(s, tid, 'turn', 't:1', {'started': 1.0}, state='working')
+    for c in ('call-1', 'call-2'): chatlog.step(s, tid, 'sid1', c, {'k': 'tool', 'name': 'shell', 'what': f'Run {c}'}, state='in_progress')
+    rid = s.add_review({'TaskId': tid, 'Status': 'pending', 'Kind': 'action', 'DraftText': json.dumps({'action': 'shell_act', 'sid': 'sid1', 'command': 'python -m pytest', 'what': 'Run the tests'})})
+    chatlog.advance(s, tid); chatlog.update(s, tid, f'r:{rid}', call='s:sid1:call-1', after='s:sid1:call-1')
+    steps = lambda: [x['id'] for i in chatlog.read(s, tid, 'everything')['items'] if i['kind'] == 'turn' for x in i['steps']]
+    assert steps() == ['s:sid1:call-1'], 'nothing of the agent stands under the card that waits'
+    n = lambda c: s._one('SELECT Id FROM chatlog WHERE TaskId=? AND Key=?', (tid, f's:sid1:{c}'))['Id']
+    assert chatlog.pushed(s, tid, n('call-2')) == {} and chatlog.pushed(s, tid, n('call-1')), 'nor is it pushed to the open chat'
+    s.decide_review(rid, 'approved', None, 'owner'); chatlog.advance(s, tid)
+    assert steps() == ['s:sid1:call-1', 's:sid1:call-2'], 'it stands under the card once he settled it'
+
+
 def _screen(s, tid) -> list:
     """The chat top to bottom as the page draws it (chatStream.runsOf): every top row; in a turn each word, view and card its own thing, each
     run of work one fold named by its first step - and what was said under a card that waits, from the step it was raised after, in that fold."""

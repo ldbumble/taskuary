@@ -23,14 +23,14 @@
 .tq-aui-chat .tq-land-air .tq-aui-user-bubble { max-width: none; width: 100%; }
 [data-tq-in-air] { visibility: hidden; animation: none !important; }
 @media (prefers-reduced-motion: no-preference) {
-  [data-tq-land] { --tq-land-from: 1.1; --tq-land-time: .95s; --tq-land-seen: 0; position: relative; z-index: 2; transform-origin: 100% 100%;
-    animation: tqLand var(--tq-land-time) cubic-bezier(.45, 0, .15, 1) both, tqLandSeen .2s ease-out both; }
+  [data-tq-land] { --tq-land-from: 1.1; --tq-land-time: .85s; --tq-land-seen: 0; position: relative; z-index: 2; transform-origin: 100% 100%;
+    animation: tqLand var(--tq-land-time) cubic-bezier(.45, 0, .15, 1) both, tqLandSeen .14s ease-out both; }
   [data-tq-land~="long"] { --tq-land-from: 1.05; }
   [data-tq-land~="heard"] { --tq-land-seen: .55; }
-  .tq-land-air [data-tq-land] { animation-name: tqLand, tqLandSeen, tqLandRise; animation-duration: var(--tq-land-time), .2s, var(--tq-land-time);
+  .tq-land-air [data-tq-land] { animation-name: tqLand, tqLandSeen, tqLandRise; animation-duration: var(--tq-land-time), .14s, var(--tq-land-time);
     animation-timing-function: cubic-bezier(.45, 0, .15, 1), ease-out, cubic-bezier(.3, .3, .15, 1); }
   /* ...and its time comes up as it settles: standing there first, over nothing, it gave the place away */
-  [data-tq-lands] > .tq-aui-user-head { animation: tqLandSeen .35s ease-out .45s both; }
+  [data-tq-lands] > .tq-aui-user-head { animation: tqLandSeen .3s ease-out .4s both; }
   [data-tq-land]:not([data-tq-in-air])::after { content: ""; position: absolute; inset: -1px; border-radius: inherit; pointer-events: none;
     box-shadow: 0 14px 30px -10px rgb(38 37 33 / .34), 0 3px 8px -3px rgb(38 37 33 / .16); animation: tqLandLift var(--tq-land-time) ease-in both; }
   .tq-conv-pending-row[data-tq-just-sent] { animation: tqWaitIn .5s cubic-bezier(.3, .1, .1, 1) both; }

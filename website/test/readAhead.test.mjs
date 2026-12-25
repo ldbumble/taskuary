@@ -71,5 +71,5 @@ test("each page's reads are the ones its view opens on, and index.html's the fir
   const urls = JSON.parse(/for \(const url of (\[[^\]]+\])\)/.exec(html)[1]);
   assert.ok(urls[0] === "/api/funnel/pile?fyi=50" && src("funnelPile.js").includes("FYI_PAGE = 50"));
   const all = ["AssistantView.jsx", "firstRunState.js", "calendarToday.js", "capabilities.js", "ui.jsx", "FeedView.jsx", "SetupWizard.jsx", "ProfileButton.jsx"].map(src).join("\n");
-  for (const u of urls) assert.ok(all.includes(`api.get("${u.split("?")[0]}"`), u);
+  for (const u of urls) assert.ok([u, u.split("?")[0]].some((x) => all.includes(`api.get("${x}"`)), u);
 });

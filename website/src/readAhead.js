@@ -30,5 +30,8 @@ export const heardAhead = (c, axios) => {
 // index.html's own reads, { url: promise of an axios-shaped answer }, taken in as the bundle starts; `at` is when the page began
 export const takeEarly = (w, at, seen) => {
   for (const [url, p] of Object.entries(w.__tqEarly || {})) { p.catch(() => {}); held.set(url, { at, hold: EARLY, p }); seen(p); }
+  early = Promise.allSettled(Object.values(w.__tqEarly || {}));
   delete w.__tqEarly;
 };
+let early = Promise.resolve();
+export const earlyIn = () => early;            // ...told once every one of them has come, or failed

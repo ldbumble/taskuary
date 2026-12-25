@@ -309,6 +309,7 @@ export async function startHarness({ fresh = false, bin = "", tour = false, clau
         "--metrics-recording-only",
         "--no-first-run",
         "--no-default-browser-check",
+        "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist",
         // ...root (a cloud container) cannot start Chrome sandboxed
         ...(process.getuid?.() === 0 ? ["--no-sandbox"] : []),
       ],

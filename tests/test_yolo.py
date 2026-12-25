@@ -310,8 +310,6 @@ class SameApproval(unittest.TestCase):
         self.line, self.ran, self.rc = 'python look.py', [], 1
         def run(argv, *a, **k): self.ran.append(argv[-1]); return SimpleNamespace(returncode=self.rc, stdout=b'timed out', stderr=b'')
         for p in (mock.patch.object(sg.subprocess, 'run', run), ran_by(run), mock.patch.object(sg, '_tell', lambda *a, **k: None),
-                  # ...the presses under way are kept by card number, and each test's store numbers from 1: one an earlier test left refused this one's (macOS)
-                  mock.patch('taskuary.verdicts._RUNNING', set()),
                   # A failed command normally starts a follow-up agent. Its new turn can supersede the next test card.
                   mock.patch('taskuary.general.follow_up', return_value=True),
                   mock.patch('taskuary.llm.build_llm', return_value=object()),
@@ -545,7 +543,9 @@ class OneYesADeploy(unittest.TestCase):
         with mock.patch('taskuary.llm.build_llm', return_value=None):       # ...no model is asked: whose repo it is and what the line runs are facts
             rv = self.ask("git add a.js; git commit -m 'Size the tabs'"); self.assertNotEqual(rv['Status'], 'pending')
             self.assertIn('ships nothing yet', card.auto(rv))
-            rv = self.ask(self.MERGE); self.assertEqual(rv['Status'], 'pending', 'one card'); self.press(rv)
+            # ...a line both shells read alike: asked on macOS it is Bash's, where PowerShell's own $LASTEXITCODE is a value nobody can see, so it asks
+            rv = self.ask('gh pr ready 13 --repo northwind/portal && gh pr merge 13 --repo northwind/portal --merge')
+            self.assertEqual(rv['Status'], 'pending', 'one card'); self.press(rv)
             self.assertNotEqual(self.s.get_review(rv['ReviewId'])['Status'], 'pending', 'his press was taken')
             rv = self.ask('git push origin HEAD:deploy'); self.assertNotEqual(rv['Status'], 'pending')
             self.assertEqual(card.auto(rv), 'Part of the deploy you approved')

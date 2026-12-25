@@ -337,7 +337,7 @@ Take over to drive it yourself; close the session to close it."
           title={url ? `${/^file:/i.test(url) ? shortUrl(url, 200) : url}\n\ntype an address and press Enter to go somewhere else` : "type an address and press Enter to open a page"}
           sx={{ ...mono, fontSize: 11, color: INK, flex: 1, minWidth: 0, bgcolor: "transparent",
             border: "1px solid transparent", borderRadius: 1, px: 0.75, py: 0.25, outline: "none",
-            "&::placeholder": { color: "var(--tq-muted, #767168)", opacity: 1 },
+            "&::placeholder": { color: FAINT, opacity: 1 },
             "&:hover": { borderColor: BORDER }, "&:focus": { borderColor: "var(--tq-link, #55697a)", bgcolor: "var(--tq-inset, #f6f4f1)" } }} />
         {going && <Typography sx={{ ...mono, fontSize: 10, color: FAINT, flexShrink: 0 }}>opening…</Typography>}
         {note && <Typography title={note.t} sx={{ ...mono, fontSize: 10, flexShrink: 1, minWidth: 0, maxWidth: "45%",

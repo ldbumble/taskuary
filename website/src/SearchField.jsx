@@ -16,6 +16,8 @@ import BarChartIcon from "@mui/icons-material/BarChart";
 import DescriptionOutlinedIcon from "@mui/icons-material/DescriptionOutlined";
 import PowerOutlinedIcon from "@mui/icons-material/PowerOutlined";
 import TuneIcon from "@mui/icons-material/Tune";
+import EditIcon from "@mui/icons-material/EditOutlined";
+import ErrorIcon from "@mui/icons-material/ErrorOutline";
 import FolderIcon from "@mui/icons-material/FolderOutlined";
 import PersonOutlineIcon from "@mui/icons-material/PersonOutline";
 import { complete, parts, suggest, wordOf } from "./searchWords.js";
@@ -23,7 +25,7 @@ import { FAINT, INK } from "./theme.jsx";
 import { ChannelIcon } from "./ui.jsx";
 
 const MARKS = { day: TodayIcon, open: OpenIcon, closed: DoneIcon, task: TaskAltIcon, email: MailOutlineIcon, chat: ChatBubbleOutlineIcon, pr: CallMergeIcon, issue: AdjustIcon, advisor: PsychologyOutlinedIcon,
-  report: BarChartIcon, source: PowerOutlinedIcon, connector: PowerOutlinedIcon, setting: TuneIcon, person: PersonOutlineIcon, group: FolderIcon };
+  report: BarChartIcon, source: PowerOutlinedIcon, connector: PowerOutlinedIcon, setting: TuneIcon, person: PersonOutlineIcon, group: FolderIcon, changed: EditIcon, attention: ErrorIcon };
 export const SearchMark = ({ name, channel = "", sx }) => (channel ? <ChannelIcon channel={channel} sx={{ width: 16, height: 16, fontSize: 16, ...sx }} />
   : React.createElement(MARKS[name] || DescriptionOutlinedIcon, { "aria-hidden": true, sx: { fontSize: 17, color: FAINT, ...sx } }));
 
@@ -75,5 +77,7 @@ export function useWords(value, onChange, words, max) {
   const rows = useMemo(() => suggest(value, Math.min(caret, value.length), words, max), [value, caret, words, max]);
   const pick = (w) => { const next = complete(value, Math.min(caret, value.length), w); onChange(next.text); setCaret(next.caret); setPut({ at: next.caret }); };
   const set = (text) => { onChange(text); setCaret(text.length); setPut({ at: text.length }); };
-  return { rows, pick, set, line: { value, onChange, words, put, onCaret: setCaret } };
+  // a word that is all he typed and names a filter ("today") is that filter to Enter; among other words it is one more word, and Tab takes it
+  const alone = rows.length > 0 && !!value.trim() && parts(value).filter((p) => !p.key).length <= 1;
+  return { rows, alone, pick, set, line: { value, onChange, words, put, onCaret: setCaret } };
 }

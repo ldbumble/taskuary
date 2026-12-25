@@ -51,7 +51,8 @@ def _title(m: dict) -> str:
 
 def snippet(text: str, words, width: int = 150) -> str:
     """The passage around the first word that matched, on one line - or the start, when none is in the body."""
-    t = re.sub(r'\s+', ' ', str(text or '')).strip()
+    # ...a report carries its rows under its words as JSON (reports.py), which is nothing to read: the passage is from the words
+    t = re.sub(r'\s+', ' ', re.sub(r'\{"[^{}]*\}', ' ', str(text or ''))).strip()
     if not t: return ''
     low = t.lower()
     at = min((i for i in (low.find(w.lower()) for w in words) if i >= 0), default=-1)

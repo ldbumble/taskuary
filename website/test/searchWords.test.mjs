@@ -17,7 +17,7 @@ test("the words he named come up as they are typed", () => {
 });
 
 test("nothing typed offers the few to start with; a key offers its values, a person by name or address", () => {
-  assert.deepEqual(says(""), ["Today", "Open", "Closed", "Email", "Chats", "Reports", "From someone"]);
+  assert.deepEqual(says(""), ["Today", "Open", "Closed", "Email", "Chats", "Reports", "Settings", "From someone"]);
   assert.deepEqual(says("when:"), ["Today", "Yesterday", "Past 7 days", "Past 30 days"]);
   assert.deepEqual(says("from:"), ["Erin Blake", "Ray Colton"]); assert.deepEqual(says("from:bl"), ["Erin Blake"]); assert.deepEqual(says("from:ray@"), ["Ray Colton"]);
   assert.deepEqual(says("is:op"), ["Open"]); assert.deepEqual(says("is:open"), [], "finished: nothing left to offer");

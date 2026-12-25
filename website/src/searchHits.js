@@ -111,7 +111,8 @@ export function meta(h) {
   // a WhatsApp source is titled by its name or number; its JID is the small line (search.py `sub`)
   if (h.type === "source") return [h.channel, h.sub].filter(Boolean);
   if (h.type === "person") return [h.to, h.company].filter(Boolean);
-  if (h.href) return [h.where, h.sub].filter(Boolean);
+  // ...the page it is on stands over its group already: "Settings · Agents" is "Agents"
+  if (h.href) return [String(h.where || "").replace(/^(Settings|Connections)( · |$)/, ""), h.sub].filter(Boolean);
   return [h.who, h.where && h.where !== h.who ? h.where : ""].filter(Boolean);
 }
 // ...and its age is the rail's: when it arrived, in the gutter's own short form (timeWords.band) - any other hit, when it was sent or closed

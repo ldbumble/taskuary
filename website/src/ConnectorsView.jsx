@@ -6,6 +6,8 @@
 import ConnectionTabs from "./ConnectionTabs.jsx";
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import { BrowseSearch } from "./BrowseSearch.jsx";
+import { connectionWords } from "./pageWords.js";
+import { passes, readWords } from "./searchWords.js";
 import { sectionOr } from "./browseSection.js";
 import BuiltinVoice from "./BuiltinVoice.jsx";
 import ThisComputer, { readThisComputer, thisComputerDesc } from "./ThisComputer.jsx";
@@ -2678,7 +2680,8 @@ export default function ConnectorsView({ onNavigate, browse = null, browseState 
       ...catalogCards("Files & sheets")] },
     { title: "Everything else", cards: [...channelCards(["calendly", "shopify", "woocommerce", "bigcommerce", "shipstation", "square", "paypal", "twilio"]), ...catalogCards("Everything else"), ...plannedCards(KNOWN_PLANNED, true)] },
  ])));
-  const hits = matchCards(groups, q);
+  const pageWords = connectionWords(groups), said = readWords(q, pageWords), asking = !!said.plain || said.on.length > 0;
+  const hits = (said.plain ? matchCards(groups, said.plain) : asking ? groups.flatMap((g) => g.cards.map((c) => ({ ...c, crumb: g.title }))) : []).filter((c) => passes(said.on, c));
   // WORDS TYPED PUT THE OPEN CARD DOWN (the owner, 2026-10-21: "link" typed over the open LinkedIn card, and the page went on
   // showing that card and the section chips - the matches are only ever drawn with no card open, so none showed)
   const search = (v) => { setQ(v); if (v.trim() && open) back(); };
@@ -2694,22 +2697,22 @@ export default function ConnectorsView({ onNavigate, browse = null, browseState 
     const connected = nOn ?? connectors.filter((c) => connStateOf(c) === "connected").length;
     const openCard = all.find((c) => c.key === browseState.open);
     const sec = sectionOr(browseState.section, groups.map((g) => g.title));
-    const inSection = q ? hits : (groups.find((g) => g.title === sec)?.cards || []);
+    const inSection = asking ? hits : (groups.find((g) => g.title === sec)?.cards || []);
     return browse({
       title: "Connections",
       summary: browseSummary(connected, all),
       sections: groups.map((g) => ({ key: g.title, label: sectionName(g.title), n: g.cards.length || null })),
-      section: q ? "" : sec,
+      section: asking ? "" : sec,
       onSection: (key) => { setQ(""); setOpen(null); onBrowseState?.({ section: key, open: null }); },
-      note: err || (q ? "" : groups.find((g) => g.title === sec)?.note || ""),
+      note: err || (asking ? "" : groups.find((g) => g.title === sec)?.note || ""),
       // ...the card opened names its connector, so the address can (canvasLinks.hashFor) - a guide card has none and is its section's
       cards: inSection.map((c) => ({ key: c.key, node: <ConnCard c={{ ...c, go: c.go && (() => { c.go();
-        onBrowseState?.({ ...browseState, section: q ? c.crumb || sec : sec, open: c.key,
+        onBrowseState?.({ ...browseState, section: asking ? c.crumb || sec : sec, open: c.key,
           connector: c.key === "agents" ? "cli-agents" : /^[cds](\d+)$/.exec(c.key)?.[1] || "" }); }) }} /> })),
       detail, openKey: browseState.open || (conn ? `c${conn.ConnectorId}` : ""),
       openLabel: openCard ? `the ${openCard.title} connector card (Connections), ${openCard.desc}` : conn ? `the ${conn.Name} connector card (Connections)` : "",
-      search: <BrowseSearch name="Search connectors" value={q} onChange={search} />,
-      query: q, empty: "Nothing in this section yet.", noneAction: <NoCard q={q} onSignins={toSignins} />,
+      search: <BrowseSearch name="Search connectors" value={q} onChange={search} words={pageWords} />,
+      query: asking ? q : "", empty: "Nothing in this section yet.", noneAction: said.plain ? <NoCard q={said.plain} onSignins={toSignins} /> : null,
       // a card removed is gone, and the page back on the list: its Undo stands here (RemoveConnection)
       tools: <UndoLine kinds={["connection"]} onRestored={load} sx={{ mt: 1.25, mb: 0 }} />,
     });

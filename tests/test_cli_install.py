@@ -171,7 +171,7 @@ class InstallTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             at = Path(d) if cliinstall.WINDOWS else Path(d) / 'bin'
             at.mkdir(exist_ok=True); cli = at / ('gemini.cmd' if cliinstall.WINDOWS else 'gemini'); cli.write_text('x')
-            run = lambda cmd, **kw: (0, d if 'prefix' in cmd else 'added 2 packages in 7s')
+            run = lambda cmd, **kw: (0, f'{d}\nnpm notice New minor version of npm available!' if 'prefix' in cmd else 'added 2 packages in 7s')
             with mock.patch.object(cliinstall, '_run', side_effect=run), mock.patch.object(cliinstall, 'find', return_value=''), \
                     mock.patch.object(cliinstall, 'npm', return_value='npm'), mock.patch.object(cliinstall, 'broken', return_value=''), \
                     mock.patch.object(cliinstall, 'ensure_on_path') as path, mock.patch.object(cliinstall, '_connector', return_value=''), \

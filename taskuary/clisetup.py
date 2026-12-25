@@ -69,15 +69,16 @@ def own_sign_in(name: str) -> bool:
 
 def refused(name: str) -> str:
     """What the CLI said when its last sign-in ended without signing in ("Couldn't log in: That code wasn't accepted.") - '' where none did. The
-    card went back to "needs you to sign in once" as if nothing had been tried. Only whole sentences under its prompt: a code he typed, or a
-    piece of one a narrow pane broke over rows, is a single word and never among them, nor is a link."""
+    card went back to "needs you to sign in once" as if nothing had been tried. Only whole sentences under its prompt, and NEVER HIS CODE: a row with
+    a link, with what he sent, or with any word shaped like a code (_CODEISH) is left out whole - this line is kept and shown."""
     from . import terminal as term
     t = next((t for t in reversed(list(term.SESSIONS.values())) if getattr(t, 'setup', '') == name), None)
     if not t or t.signin.ready or t.signin.alive(): return ''
     rows = [r.strip() for r in term.plain(t.tail_chars(30000)).splitlines()]
     asked = max((i for i, r in enumerate(rows) if _ASK.search(r)), default=-1)
-    if asked < 0: return ''
-    said = ' '.join(r for r in rows[asked + 1:] if len(r.split()) >= 4 and '://' not in r)
+    if asked < 0 or any(_COMPLETE.match(r) for r in rows[asked + 1:]): return ''
+    sent = t.signin.sent
+    said = ' '.join(r for r in rows[asked + 1:] if len(r.split()) >= 4 and '://' not in r and not (sent and sent in r) and not _CODEISH.search(r))
     return ' '.join(re.split(r'(?<=[.!?])\s+', said)[:2])[:300]
 
 
@@ -173,6 +174,7 @@ _SPINNER = re.compile(r'(?:waiting|loading|connecting|authenticating)(?:[.]{2,}|
 _AUTH = re.compile(r'oauth|authori[sz]e|log-?in|sign-?in|device|/auth\b|consent', re.I)    # the link's own path: a sign-in, not a docs page
 # A completion line only wakes up the connection test. It can never establish success.
 _COMPLETE = re.compile(r'^(?:[\u2713\u2714\u221a\u25cf*+ -]*)(?:(?:successfully )?(?:logged|signed) in|(?:authentication|authorization|login|sign[- ]in) (?:was )?(?:successful|complete|succeeded)|successfully authenticated)\b', re.I)
+_CODEISH = re.compile(r'(?=\S*[\d#_])\S{8,}|\S{20,}')             # a word long enough and odd enough to be a code, or a piece of one
 _ASK = re.compile(r'\b(paste|enter|type)\b.*\b(code|token)\b', re.I)
 _DEVICE = re.compile(r'\b[A-Z0-9]{4,}-[A-Z0-9]{4,}\b')
 

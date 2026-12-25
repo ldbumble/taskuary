@@ -351,8 +351,9 @@ def npm_copy(name: str) -> str:
     if not npm(): return ''
     try: rc, out = _run([npm(), 'prefix', '-g'], timeout=30)
     except (OSError, RuntimeError, subprocess.TimeoutExpired): return ''
-    root = Path((str(out).strip().splitlines() or [''])[-1].strip() or '.')
-    if rc or not root.is_absolute(): return ''
+    # ...the folder it names, wherever npm put its own notices around it
+    root = next((p for ln in reversed(str(out).splitlines()) if ln.strip() and (p := Path(ln.strip())).is_absolute() and p.is_dir()), None)
+    if rc or not root: return ''
     cmd, d = BINARY.get(name, name), root if WINDOWS else root / 'bin'
     return next((str(d / f'{cmd}{x}') for x in (('.exe', '.cmd') if WINDOWS else ('',)) if (d / f'{cmd}{x}').exists()), '')
 

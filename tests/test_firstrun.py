@@ -67,7 +67,10 @@ class ChooseAiTests(unittest.TestCase):
         self.assertEqual(firstrun.state(self.s)['fix']['fix'], 'wall', 'a reload keeps the button')
         # ...set up since, on its own step: the card asks for the check
         with mock.patch.object(firstrun, 'wall', return_value={'walled': True, 'line': 'agents are walled in', 'press': ''}):
-            self.assertEqual(firstrun.state(self.s)['fix']['fix'], 'retry')
+            self.assertEqual(firstrun.state(self.s)['fix']['fix'], 'check', 'never tested yet: not "Signed in, not answering"')
+        # ...and one that has only begun is not asked for a second time
+        with mock.patch.object(firstrun, 'wall', return_value={'walled': False, 'line': 'x', 'press': '', 'building': True}):
+            self.assertEqual(firstrun.state(self.s)['fix']['fix'], 'check')
 
     def test_a_wall_that_refuses_the_test_itself_is_the_sandbox_too(self):
         from taskuary import sandbox
@@ -89,7 +92,7 @@ class ChooseAiTests(unittest.TestCase):
             with detect(), mock.patch.object(sandbox, 'on', return_value=True), mock.patch.object(firstrun, 'WALL_WAIT', 0):
                 out = firstrun.choose_cli(self.s, self.cfg, 'codex')
         finally: sandbox.BUILD.update(left=0, of=0)
-        self.assertEqual(out['fix'], 'retry'); self.assertIn('3 of 24 done', out['why']); self.assertNotIn('sign in', out['why'])
+        self.assertEqual(out['fix'], 'check'); self.assertIn('3 of 24 done', out['why']); self.assertNotIn('sign in', out['why'])
 
     def test_on_linux_no_cli_is_installed_or_signed_in_to_only_to_be_refused(self):
         from taskuary import sandbox, spawn

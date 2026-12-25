@@ -220,6 +220,7 @@ export default function FirstRun({ onWalk, onFinish, onChanged, revisit = false,
   // THE AGENT SANDBOX (the owner, 2026-12-07: "Sandbox should be part of setup and nothing should work until setup no?"): its one press builds
   // the wall every agent runs in - on Windows behind the one admin prompt - and every start that waited for it goes (sandboxsetup.set_up)
   const [walling, setWalling] = useState(false);
+  const held = !!busy || walling;                          // ...no other AI is picked meanwhile: the check after it would undo that pick
   const setUpWall = async () => {
     let up = false;
     setWalling(true); setErr("");
@@ -420,7 +421,7 @@ export default function FirstRun({ onWalk, onFinish, onChanged, revisit = false,
   const stateOf = (ai) => (busy === ai.name ? ["on", "Checking it works…"]
     : ai.runs === false ? ["off", noRun]
     : fix?.name === ai.name ? ["failing", fix.fix === "signin" ? "Needs sign-in" : fix.fix === "install" ? "Not installed - press Install"
-      : fix.fix === "wall" ? "Needs its sandbox - press Set up"
+      : fix.fix === "wall" ? "Needs its sandbox - press Set up" : fix.fix === "check" ? "On this computer - not checked yet"
       : ["update", "retry"].includes(fix.fix) ? "Signed in · not answering" : !ai.installed ? noInstall : "Not answering"]
     : instFail?.name === ai.name && !ai.installed ? ["failing", "Didn't install - pick it to try again"]
     : st.step !== "ai" && st.brain.name === ai.title ? ["on", "Your AI - it sorts what comes in"]
@@ -431,7 +432,7 @@ export default function FirstRun({ onWalk, onFinish, onChanged, revisit = false,
     : ["off", ai.installed ? "On this computer - pick it to check it works" : ai.install ? "Not installed - pick it to install" : noInstall]);
   const cliCards = st.ais.map((ai) => {
     const [state, words] = stateOf(ai);
-    return { key: `cli-${ai.name}`, title: ai.title, channel: CLI_LOGO[ai.name] || "cli", go: busy ? undefined : () => pick(ai),
+    return { key: `cli-${ai.name}`, title: ai.title, channel: CLI_LOGO[ai.name] || "cli", go: held ? undefined : () => pick(ai),
       state, plain: true, desc: `${words} · ${ai.sub}` };
   });
   // ChatGPT: the plan, signed in through the browser (planSignin) - not the Codex CLI's terminal
@@ -448,7 +449,7 @@ export default function FirstRun({ onWalk, onFinish, onChanged, revisit = false,
     desc: `${signing ? "Signing in…" : planBusy ? "Checking it works…" : planFailed ? "Sign-in didn't finish - pick it to try again" : fix?.key === planKey ? "Signed in · not answering"
       : planOn ? "Your AI - it sorts what comes in" : "Not set up"}` + " · sign in with your ChatGPT account",
     // ...and pressable while a sign-in waits: pressing it again starts a fresh one - it did nothing, and the old one never ended
-    go: busy || planOn ? undefined : () => planSignin(plan) };
+    go: held || planOn ? undefined : () => planSignin(plan) };
   const keyCards = byType(SETUP_AI).map((c) => {
     const k = card(c, true);
     return { ...k, desc: AI_WHY[c.Type] ? `${k.desc} · ${AI_WHY[c.Type]}` : k.desc, type: c.Type, pick: `connector:${c.ConnectorId}` };
@@ -501,12 +502,13 @@ export default function FirstRun({ onWalk, onFinish, onChanged, revisit = false,
   const signin = q === "ai" && fix?.fix === "signin" && fix.setup;
   // SIGNED IN AND STILL FAILING (firstrun: the CLI's own status said so): the sign-in is not the fix, so it is never offered -
   // a "Successfully logged in" was sent straight back to Sign in (the owner, 2026-10-15). What it said, and the moves that can fix it.
-  const stuck = q === "ai" && ["update", "retry"].includes(fix?.fix);
+  const stuck = q === "ai" && ["update", "retry", "check"].includes(fix?.fix);
   const said_ = fix?.detail && <Typography sx={{ fontSize: 12.5, color: DIM, fontFamily: "monospace", whiteSpace: "pre-wrap", maxWidth: 760 }}>
     What it said: {fix.detail}</Typography>;
   // THE SANDBOX IT RUNS IN IS NOT SET UP (firstrun._held): its one press here, where the AI is picked, and the check goes on by itself after
   const wallFix = q === "ai" && fix?.fix === "wall";
   const cli = signin && { name: fix.name, setup: fix.setup, installed: true };
+  const cliPane = !!cli && !!pane?.sid && pane.name === cli.setup;
   const cliDetail = busy ? (
     <Box sx={{ display: "flex", gap: 1, alignItems: "center" }}><CircularProgress size={14} />
       <Typography sx={{ color: DIM, fontSize: 13.5 }}>{said || "Checking it works by sorting one test email - up to two minutes."}</Typography></Box>
@@ -524,7 +526,7 @@ export default function FirstRun({ onWalk, onFinish, onChanged, revisit = false,
     </Box>
   ) : signin ? (
     <Box sx={{ display: "flex", flexDirection: "column", gap: 1, alignItems: "flex-start" }}>
-      {!pane?.sid || pane.name !== cli.setup ? <>
+      {!cliPane ? <>
         {/* the why is the line at the head of the page; under the card is only the thing to press */}
         <Button variant="contained" disableElevation disabled={!!opening}
           onClick={() => openSetup({ ...cli, login: true })}>{opening ? "Opening…" : `Sign in to ${fix.title}`}</Button>
@@ -548,9 +550,9 @@ export default function FirstRun({ onWalk, onFinish, onChanged, revisit = false,
         {fix.fix === "update" && fix.install && <Button variant="contained" disableElevation
           onClick={() => install({ ...fixed, install: fix.install }, "Updating")}>Update {fix.title}</Button>}
         <Button variant={fix.fix === "update" || fix.key ? "outlined" : "contained"} disableElevation onClick={check}>{btnLabel("try_again")}</Button>
-        <Button onClick={() => openBugReport({ message: `${fix.title} didn't answer the setup test
+        {fix.fix !== "check" && <Button onClick={() => openBugReport({ message: `${fix.title} didn't answer the setup test
 ${fix.detail || ""}`, screen: "Setup",
-          route: `first-run ${fix.name}` })}>{btnLabel("report_bug")}</Button>
+          route: `first-run ${fix.name}` })}>{btnLabel("report_bug")}</Button>}
       </Box>
     </Box>
   ) : null;
@@ -571,12 +573,12 @@ ${fix.detail || ""}`, screen: "Setup",
   const litId = canvas || litCard || fixRow.length || ["about", "done"].includes(q) ? "" : onward ? `setup:${onward.id}` : "";
   if (litId !== rowLit) setRowLit(litId);
   // what detection PROVED is on this machine - the only CLI the line may name when nothing is lit, and then as one choice of many
-  const found = st.ais.filter((a) => a.installed);
+  const found = st.ais.filter((a) => a.installed && a.runs !== false);
   // ...and THE LINE NAMES IT by the words the screen draws: the card's title, the button's own label, the row verb's
   // ...a pick in flight or a sign-in under way says so under its card (cliDetail), never a second time here
   let line = busy || signing ? "" : err || {
     // ...a sign-in running says its own line: the last card's failure stood over it and read as if ChatGPT had failed (the UI audit, 2026-10-21)
-    ai: (!browse && fix?.why) || (aiErr ? `${aiErr} Pick another AI - it is checked on a test email first.` : st.step === "ai" ? `${!litCard
+    ai: (!browse && cliPane ? `Finish signing in to ${fix.title} in your browser.` : !browse && fix?.why) || (aiErr ? `${aiErr} Pick another AI - it is checked on a test email first.` : st.step === "ai" ? `${!litCard
       ? (found.length === 1 ? `${found[0].title} is on this computer - pick it if that is the one you use, or pick any other` : "Pick the one you use")
       : litCard.state === "on" ? `${litCard.title} is connected here - pick ${litCard.title} to make it your AI`
       : litCard.state === "failing" ? `${litCard.title} didn't work last time - pick ${litCard.title} to try again, or pick another`
@@ -612,12 +614,12 @@ ${fix.detail || ""}`, screen: "Setup",
   if (open && conn && st.mail_error && !err) line = "";
   // ONE WAY OUT, and only while there is something to put off (the owner, 2026-11-20: "Skip these questions" and "Set up later" stood
   // together while the email was being read): About your work has its own Skip, and nothing is offered while a step runs
-  const canLater = onFinish && !["done", "about"].includes(q) && !st.ready && !busy && !signing;
+  const canLater = onFinish && !["done", "about"].includes(q) && !st.ready && !held && !signing;
   const shelf = (k, cards, more, group = null) => q === k && (
     <Box sx={{ display: "flex", flexDirection: "column", gap: 1 }}>
       <Shelf cards={cards} more={more} opened={(open && `c${open.id}`) || (k === "ai" && focus) || null} group={group}
         detail={<Box data-tq-setup-scope="">{open ? detail : cliDetail}</Box>} allLabel={k === "ai" ? "Pick a different AI" : "Show all"}
-        onAll={k !== "ai" || busy ? null : () => { setOpen(null); if (signing) cancelSignin(); setBrowse(true); }} />
+        onAll={k !== "ai" || held ? null : () => { setOpen(null); if (signing) cancelSignin(); setBrowse(true); }} />
     </Box>
   );
   // About your work saved: Setup complete only once the AI and the mail work too - else the first step still undone

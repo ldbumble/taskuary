@@ -177,8 +177,9 @@ def state(store) -> dict:
     # ...kept past step 1 too: Change brings the AI cards back, and a pick that fails there must still say why (2026-10-15)
     fix = _fix(store)
     # ...the sandbox set up since, on its own step: the card asks for the check, not for the sandbox again
-    if fix and fix.get('fix') == 'wall' and wall().get('walled'):
-        fix = {**fix, 'fix': 'retry', 'detail': '', 'why': f"The agent sandbox is set up. Press {buttons.label('try_again')} to check {fix['title']}."}
+    if fix and fix.get('fix') == 'wall' and ((w := wall()).get('walled') or w.get('building')):
+        fix = {**fix, 'fix': 'check', 'detail': '', 'why': f"The agent sandbox is {'set up' if w.get('walled') else 'being set up'}. "
+                                                           f"Press {buttons.label('try_again')} to check {fix['title']}."}
     ask = "What AI do you have? Pick it - Taskuary checks it works and uses it to sort what comes in."
     # a brain that fails on the mail itself: said, with the way out, instead of "Sorting 18 emails" for good (2026-10-15)
     ai_error = _ai_error(store) if step in ('reading', 'done') else ''
@@ -554,7 +555,7 @@ def _walled_off(label: str, e) -> dict:
     "...and the same of a start the wall refused (sandbox.WallError): what is in the way, and the one press past it."
     from . import sandbox
     if (going := sandbox.building()):
-        return {'ok': False, 'fix': 'retry', 'detail': '', 'why': f"{label} is on this computer, but {going}. Press {buttons.label('try_again')} in a minute."}
+        return {'ok': False, 'fix': 'check', 'detail': '', 'why': f"{label} is on this computer, but {going}. Press {buttons.label('try_again')} in a minute."}
     ask = " - Windows asks once for an administrator's yes" if sandbox.platform() == 'win' else ''
     return {'ok': False, 'fix': 'wall', 'detail': '' if str(e) == sandbox.NOT_YET else str(e),
             'why': f"{label} is on this computer. Taskuary runs it in a sandbox, away from your passwords, and that sandbox isn't ready. "
@@ -563,7 +564,7 @@ def _walled_off(label: str, e) -> dict:
 
 def choose_cli(store, cfg: dict, name: str) -> dict:
     """The owner clicked a CLI card: connect it, test it, make it the brain. {ok, why, fix} - `fix` is the ONE thing to press
-    when it did not work: 'install', 'wall', 'signin', 'update' or 'retry'."""
+    when it did not work: 'install', 'wall', 'check' (never tested yet), 'signin', 'update' or 'retry'."""
     from . import agents, cli_connections, clis, config
     k = next((k for k in clis.detect(store) if k['name'] == name), None)
     if not k: return {'ok': False, 'why': f"Taskuary doesn't know an AI called {name} - pick another one.", 'fix': ''}

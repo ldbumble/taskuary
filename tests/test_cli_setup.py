@@ -7,6 +7,7 @@ spawns claude is a suite that runs an onboarding on whoever's machine it runs on
 import threading
 import pytest
 import unittest
+from types import SimpleNamespace
 from unittest import mock
 
 from fastapi.testclient import TestClient
@@ -256,6 +257,15 @@ class SigninFlowTests(unittest.TestCase):
             c.post(f'/api/cli/setup/{sid}/code', json={'code': 'wrong-code#abc'})
             self.state(sid, lambda s: not s['alive'])
         self.assertEqual(clisetup.refused('claude'), "Couldn't log in: That code wasn't accepted. It may be incomplete or already used.")
+
+    def test_his_code_is_never_in_what_a_refusal_says_even_in_a_whole_sentence(self):
+        def pane(said, sent=''):
+            return mock.patch.dict('taskuary.terminal.SESSIONS', {'x': SimpleNamespace(setup='claude', tail_chars=lambda n: 'Paste code here if prompted >\r\n' + said,
+                signin=SimpleNamespace(ready=False, alive=lambda: False, sent=sent))}, clear=True)
+        with pane('Invalid code: AbC123xyz987#st was rejected by the server\r\nThat code was not accepted.'):
+            self.assertEqual(clisetup.refused('claude'), 'That code was not accepted.')
+        with pane('The code plainword was not accepted here.', sent='plainword'): self.assertEqual(clisetup.refused('claude'), '')
+        with pane('Login successful. You can close this window now.'): self.assertEqual(clisetup.refused('claude'), '', 'signed in is no refusal')
 
     def test_a_code_it_shows_him_is_read_off_its_output_and_no_code_box_is_offered(self):
         with mock.patch('webbrowser.open') as opened:

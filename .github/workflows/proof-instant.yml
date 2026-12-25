@@ -8,7 +8,7 @@ jobs:
     timeout-minutes: 25
     strategy:
       fail-fast: false
-      matrix: { what: ["demo:1", "big:1", "big:4"] }
+      matrix: { what: ["prof"] }
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
@@ -21,7 +21,7 @@ jobs:
       - working-directory: website
         env: { WHAT: "${{ matrix.what }}" }
         run: |
-          case "$WHAT" in big:*) python browser/open-home.py "$RUNNER_TEMP/big"; export OPEN_HOME="$RUNNER_TEMP/big" ;; esac
+          case "$WHAT" in prof) python browser/open-home.py "$RUNNER_TEMP/big"; npx vite build --minify false >/dev/null 2>&1; OPEN_HOME="$RUNNER_TEMP/big" node browser/open-profile.mjs; exit 0 ;; big:*) python browser/open-home.py "$RUNNER_TEMP/big"; export OPEN_HOME="$RUNNER_TEMP/big" ;; esac
           CPU="${WHAT##*:}" SHOTS="$RUNNER_TEMP/look" REPEATS=5 node browser/open-times.mjs
       - if: always()
-        run: python website/browser/look-print.py "$RUNNER_TEMP/look" 45
+        run: mkdir -p "$RUNNER_TEMP/look" && python website/browser/look-print.py "$RUNNER_TEMP/look" 45

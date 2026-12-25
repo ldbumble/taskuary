@@ -8,7 +8,7 @@
 
 **消息散落在六个应用里。哪些事真的需要你亲自处理？**
 
-Taskuary 把邮件、聊天和工单整理成一份工作清单。相关消息归入同一任务，普通通知放进 FYI，你授权的工作由 AI 智能体先做起来。
+Taskuary 把邮件、聊天和工单整理成一份工作清单。相关消息归入同一任务，普通通知放进 FYI。你认识的人发来的工作，AI 智能体可以先做起来，这项功能可以关闭。
 
 [![供应商通知黄油涨价 9%。Taskuary 算出整个冬季将多花 540 美元，并起草一封请求锁定价格的邮件，由你决定是否发送。](https://raw.githubusercontent.com/ldbumble/taskuary/master/docs/readme/taskuary-in-motion.webp)](https://raw.githubusercontent.com/ldbumble/taskuary/master/docs/readme/Taskuary.mp4)
 
@@ -20,7 +20,7 @@ Taskuary 把邮件、聊天和工单整理成一份工作清单。相关消息�
 
 ## 哪些事交给智能体？
 
-你可以分别设置普通任务和编程任务是否自动启动。Taskuary 会结合对话上下文、相关任务和你设定的规则判断每条消息的去向。在 **Came from** 里可以查看原因。
+对于你认识的人发来的工作，智能体默认可以自动启动。你可以分别关闭普通任务和编程任务的自动启动。Taskuary 会结合对话上下文、相关任务和你设定的规则判断每条消息的去向。在 **Came from** 里可以查看原因。
 
 | 收到的消息 | Taskuary 如何处理 |
 | --- | --- |
@@ -33,7 +33,7 @@ Taskuary 把邮件、聊天和工单整理成一份工作清单。相关消息�
 <details>
 <summary>六条消息，三次审批</summary>
 
-在这个例子中，三项任务都已启用自动启动。智能体整理文件、核对差额并起草回复。发送前，你可以逐项审核、修改或取消。
+在这个例子中，三项任务都自动启动。智能体整理文件、核对差额并起草回复。发送前，你可以逐项审核、修改或取消。
 
 <picture>
   <source media="(max-width: 600px)" srcset="https://raw.githubusercontent.com/ldbumble/taskuary/master/docs/readme/triage-mobile.png">
@@ -82,9 +82,9 @@ pip install taskuary
 taskuary --demo
 ```
 
-运行 `taskuary` 连接自己的收件箱。可以使用 **Claude Code、Codex、Gemini**、其他 API 服务或本地模型。Windows 和 macOS 支持运行智能体，Linux 支持收件箱和报表。AI 服务商可能收费。
+运行 `taskuary` 连接自己的收件箱。使用应用专用密码连接 Gmail 最快。Outlook 和 Teams 需要先完成一次 Microsoft 应用注册。可以使用 **Claude Code、Codex、Gemini**、其他 API 服务或本地模型。Windows 和 macOS 支持运行智能体，Linux 支持收件箱和报表。AI 服务商可能收费。
 
-连接工作账号前，请了解[哪些数据会发给 AI 服务商](https://github.com/ldbumble/taskuary/blob/master/docs/PRIVACY.md)以及[审批和授权机制](https://taskuary.com/docs/security)。已保存的授权可以在 **Settings → Agent permissions** 中撤销。
+连接工作账号前，请了解[哪些数据会发给 AI 服务商](https://github.com/ldbumble/taskuary/blob/master/docs/PRIVACY.md)以及[审批和授权机制](https://taskuary.com/docs/security)。回复在你点 **Send** 之前都是草稿。其他步骤可以免去确认：你可以保存授权、把任务设为无需确认，或让报表和例行工作自动发给你指定的收件人。无需确认可自动批准符合条件的任务操作。对已连接仓库的直接操作和定时发送各自遵循相应的权限设置。在你连接的 GitHub 或 GitLab 仓库中，编程智能体可以直接推送、评论、创建和合并拉取请求；如需逐项审批，请在 **Settings → Agent permissions** 中把该连接设为 **read**。你还可以在设置中限制每天的 AI 调用次数，默认不限。已保存的授权可以在 **Settings → Agent permissions** 中撤销。
 
 ## 参与开发
 

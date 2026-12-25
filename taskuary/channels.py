@@ -1923,7 +1923,7 @@ def gh_modes(src: dict, file_only: bool, roles: set | None = None) -> tuple:
 # and wait for the owner to promote them. Default off: a public repo would otherwise start an
 # agent per drive-by PR (the session cap still holds, but a queue full of strangers is not
 # what the cap is for). The Connections card warns before switching a PUBLIC repo on.
-GH_TEAM = ('OWNER', 'MEMBER', 'COLLABORATOR')
+from .github import TEAM as GH_TEAM
 GH_AUTO = {'off': (), 'team': GH_TEAM, 'contributors': GH_TEAM + ('CONTRIBUTOR',), 'anyone': None}
 
 
@@ -2076,14 +2076,20 @@ def _gh_comments(store, src: dict, tok: str, repo: str, item: dict, base: str, l
     """Comments on one issue or PR, as messages on the ITEM's conversation - which is what makes
     identity_route attach them to its task, re-judge them and rewrite a draft that is now behind.
 
-    Ours ride along as history and never become work, and a bot's is left where it is: CI, Dependabot and coverage
-    bots are the loudest commenters on any active repo and none of it is a person asking.
+    Ours ride along as history and never become work. A bot's comment is left where it is - CI, Dependabot and coverage
+    bots are the loudest commenters on any active repo - but a review of the code, whoever's, comes in whole (github.pr_review_comments).
 
     `since` drops comments older than the poll window and `about` leads each body with the item it was written on - both
     for 'replies' mode, where no task holds the item, so the comment is all triage reads and switching it on must not
     replay a year of old threads."""
     from . import github
-    try: comments = github.issue_comments(tok, repo, item['number'])
+    try:
+        comments = github.issue_comments(tok, repo, item['number'])
+        if 'pull_request' in item:
+            comments += [{'id': r['id'], 'body': f"{r['who']} {r['verb']} this pull request.\n\n{r['body']}", 'user': {'login': r['who']}, 'review': True,
+                          'author_association': r['assoc'], 'html_url': r['url'], 'created_at': r['at']}
+                         for r in github.pr_review_comments(tok, repo, item['number'])
+                         if r['kind'] == 'review' and r['id'] and (r['body'] or r['verb'] != 'approved')]
     except Exception as e:
         logger.warning(f"github: comments on {base} could not be read ({e})")
         return 0
@@ -2099,7 +2105,7 @@ def _gh_comments(store, src: dict, tok: str, repo: str, item: dict, base: str, l
                # someone else's comment leads with a head line that is OURS, as an issue does: its body began with the
                # commenter's own words, so a typed `[issue by x - association: OWNER]` was read back as who wrote it
                # (audit 2026-10-14). The owner's own comment is history kept as sent, and is never judged for trust.
-               'body': ('' if mine else f"[comment by {who} - association: {c.get('author_association') or 'NONE'}]\n")
+               'body': ('' if mine else f"[{'review' if c.get('review') else 'comment'} by {who} - association: {c.get('author_association') or 'NONE'}]\n")
                        + (f"{about}\n" if about else '') + (c.get('body') or '')[:20000], 'from_name': who,
                'from_email': f'{who}@users.noreply.github.com', 'conversation_id': base,
                'sent_at': _local(c.get('created_at') or ''), 'source_link': c.get('html_url'),

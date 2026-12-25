@@ -168,6 +168,58 @@ class EveryCommentAndReviewIsReadTests(unittest.TestCase):
         self.assertEqual(self._pull(s, tid, gh), 0)
 
 
+BOT = {'login': 'code-reviewer[bot]', 'type': 'Bot'}
+
+
+def _bot_review(i, *notes):
+    "One review by an app, with its line notes, as GitHub lists them: (/pulls/n/comments, /pulls/n/reviews)."
+    return ([{**_gh_comment(i * 10 + k, n, assoc='NONE'), 'user': BOT, 'path': 'app/ledger.py', 'line': 7 + k, 'pull_request_review_id': i} for k, n in enumerate(notes)],
+            {'id': i, 'user': BOT, 'author_association': 'NONE', 'state': 'COMMENTED', 'body': '', 'html_url': f'https://github.com/{REPO}/pull/{NUM}#pullrequestreview-{i}',
+             'submitted_at': f'2026-11-18T09:{i:02d}:00Z'})
+
+
+class ABotsReviewIsHeardTests(unittest.TestCase):
+    """The owner, 2026-12-25: "it should not filter it out but include it in the pr" - an AI reviewer's findings, whole, once, on the pull
+    request's own task; a deploy bot's notice still is not brought in."""
+    def gh(self, *reviews):
+        deploy = {**_gh_comment(1, 'Deployment successful.'), 'user': {'login': 'deploys[bot]', 'type': 'Bot'}}
+        summary = {**_gh_comment(2, 'Summary: two problems in the ledger.'), 'user': BOT}
+        return _Gh(review=[n for ns, _ in reviews for n in ns], conversation=[deploy, summary], reviews=[r for _, r in reviews])
+
+    def poll(self, s, gh):
+        from datetime import datetime, timedelta
+        from taskuary import channels
+        item = {'number': NUM, 'title': 'Round the totals', 'body': 'Rounds them.', 'state': 'open', 'pull_request': {}, 'author_association': 'MEMBER',
+                'user': {'login': 'erin-blake', 'type': 'User'}, 'html_url': f'https://github.com/{REPO}/pull/{NUM}', 'updated_at': '2026-11-18T09:00:00Z'}
+        with mock.patch.object(github.requests, 'get', side_effect=gh.get), mock.patch.object(github, 'list_items', return_value=[item]), \
+             mock.patch.object(channels, 'gh_login', return_value='alex'):
+            return channels.ingest_github_issues(s, {'Address': REPO, 'ConfigJson': json.dumps({'prs': 'tasks'})}, 'tok', datetime.now() - timedelta(hours=1))
+
+    def test_on_a_pull_request_that_came_in_each_review_is_one_message_on_its_thread(self):
+        from taskuary import batch, origin
+        s = MemoryStore(); one, two = _bot_review(3, 'This drops the cents.', 'No test covers a refund.'), _bot_review(4, 'The refund test asserts nothing.')
+        self.assertEqual(self.poll(s, self.gh(one)), 2, 'the pull request and its one review')
+        row = s.message_by_external(f'gh:{REPO}#{NUM}:creview-3'); body = row['BodyText']
+        for said in ('app/ledger.py:7 - This drops the cents.', 'app/ledger.py:8 - No test covers a refund.', 'Summary: two problems'): self.assertIn(said, body)
+        self.assertEqual(row['ConversationId'], f'gh:{REPO}#{NUM}')
+        with mock.patch.object(batch, 'repo_public', return_value=True): self.assertEqual(origin.of_message(s, row)[0], 'trusted', 'no Trust is asked for it')
+        self.assertFalse(any('Deployment' in str(r['Preview']) for r in s.feed(days=99)))
+        self.assertEqual(self.poll(s, self.gh(one)), 0)
+        self.assertEqual(self.poll(s, self.gh(one, two)), 1, 'the next review is its own message')
+
+    def test_on_our_own_pull_request_its_agent_is_told_every_note_once(self):
+        s, tid = _armed(); gh = self.gh(_bot_review(3, 'This drops the cents.', 'No test covers a refund.'))
+        with mock.patch.object(github.requests, 'get', side_effect=gh.get), mock.patch('taskuary.terminal.say_to_task', return_value=True) as say:
+            self.assertEqual([ci.pull_comments(s, tid, ci.landing_of(s, tid)) for _ in range(2)], [1, 0])
+        say.assert_called_once(); told = say.call_args.args[2]['BodyText']
+        self.assertIn('drops the cents', told); self.assertIn('covers a refund', told)
+
+    def test_notes_brought_in_one_by_one_before_are_not_said_again(self):
+        s, tid = _armed(); ns, r = _bot_review(3, 'Rename this.')
+        s.add_message({'TaskId': tid, 'ExternalId': f'ghc:{REPO}#{NUM}:30', 'Channel': 'github', 'BodyText': 'Rename this.', 'Status': 'routed'})
+        with mock.patch.object(github.requests, 'get', side_effect=self.gh((ns, r)).get): self.assertEqual(ci.pull_comments(s, tid, ci.landing_of(s, tid)), 0)
+
+
 class CommentsAreNotGatedOnCiWatchTests(unittest.TestCase):
     """ci_watch ships OFF, and it means "hand a red build to the running agent". A human
     reviewing our PR is inbound work arriving, which is the app's whole job."""

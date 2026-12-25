@@ -438,33 +438,45 @@ def _pages(tok, path, params=None, cap: int = 20) -> list:
     return out
 
 
-# A REVIEW'S OWN VERDICT (stress round, 2026-11-18): "Request changes" with its summary, or an approval, is neither a line note nor a
-# conversation comment - it lives on /reviews, and nothing read it. An empty COMMENTED review is only the wrapper of its line notes.
+# A REVIEW IS ONE MESSAGE: its verdict, its words and every line note left with it, however many (the owner, 2026-12-25: "is it its own message or
+# combined as one?"). An empty COMMENTED one with no notes says nothing.
+# A BOT IS HEARD WHERE IT REVIEWED THE CODE - Greptile, CodeRabbit, Copilot, any (the owner, the same day: "it should not filter it out but include
+# it"): told from a deploy or coverage notice by the review GitHub holds, never by a name. What it also wrote in the conversation (its summary,
+# rewritten in place at each review) goes with its review. APP: GitHub lets only an app the repository installed with write access review as a bot.
 VERDICT = {'CHANGES_REQUESTED': 'requested changes on', 'APPROVED': 'approved', 'COMMENTED': 'reviewed'}
+TEAM = ('OWNER', 'MEMBER', 'COLLABORATOR', 'APP')     # author_association for people with write access, and our own word for such an app
+SAID = 18000                                          # characters of one comment or review handed on
 
 
 def pr_review_comments(tok, repo, number, since=None):
-    """Human comments on a pull request - all three kinds: line notes on the diff, the conversation on the PR itself, and each review's own
-    verdict (`verb`: 'approved', 'requested changes on'...). `id` and `url` come back too, because a comment that lands on the timeline needs
-    to be de-duplicated across polls (a review's id is 'review-<n>': its own numbering) and to link to where it was said."""
-    out = []
-    for kind, path in (('review', f'/repos/{repo}/pulls/{number}/comments'),
-                       ('conversation', f'/repos/{repo}/issues/{number}/comments'),
-                       ('verdict', f'/repos/{repo}/pulls/{number}/reviews')):
-        try: rows = _pages(tok, path, {'since': since} if since and kind != 'verdict' else None)
-        except requests.RequestException:
-            continue
-        for c in rows:
-            u = (c.get('user') or {})
-            if u.get('type') == 'Bot': continue
-            if kind == 'verdict':
-                st = str(c.get('state') or '').upper()
-                if st not in VERDICT or (st == 'COMMENTED' and not str(c.get('body') or '').strip()): continue
-            out.append({'id': f"review-{c.get('id')}" if kind == 'verdict' and c.get('id') else c.get('id'), 'kind': kind,
-                        'verb': VERDICT[st] if kind == 'verdict' else 'commented', 'who': u.get('login'),
-                        'assoc': c.get('author_association') or '', 'body': (c.get('body') or '')[:2000], 'path': c.get('path'),
-                        'url': c.get('html_url'), 'at': c.get('submitted_at') if kind == 'verdict' else c.get('created_at')})
+    """What was said on a pull request, oldest first: each comment in its conversation, and each review whole (`verb`: 'approved', 'requested
+    changes on'...). `id` de-duplicates across polls (a review's is 'review-<n>': its own numbering), `notes` the ids of a review's line notes."""
+    got = {}
+    for kind, path in (('notes', f'/repos/{repo}/pulls/{number}/comments'), ('conversation', f'/repos/{repo}/issues/{number}/comments'),
+                       ('reviews', f'/repos/{repo}/pulls/{number}/reviews')):
+        try: got[kind] = _pages(tok, path, {'since': since} if since and kind == 'conversation' else None)
+        except requests.RequestException: got[kind] = []
+    bot = lambda c: (c.get('user') or {}).get('type') == 'Bot'
+    who = lambda c: re.sub(r'\[bot\]$', '', (c.get('user') or {}).get('login') or 'github')
+    said = lambda c: str(c.get('body') or '').strip()
+    row = lambda c, **kw: {'who': who(c), 'assoc': 'APP' if bot(c) else c.get('author_association') or '', 'url': c.get('html_url'), 'path': None, **kw}
+    notes, talk, out = {}, {}, []
+    for c in got['notes']: notes.setdefault(c.get('pull_request_review_id') or f"note-{c.get('id')}", []).append(c)
+    for c in got['conversation']:
+        if bot(c): talk.setdefault(who(c), []).append(said(c))
+        else: out.append(row(c, id=c.get('id'), kind='conversation', verb='commented', body=said(c)[:SAID], at=c.get('created_at')))
+    for r in got['reviews']:
+        st, ns = str(r.get('state') or '').upper(), notes.pop(r.get('id'), [])
+        if st not in VERDICT or (st == 'COMMENTED' and not said(r) and not ns): continue
+        out.append(row(r, id=f"review-{r['id']}" if r.get('id') else None, kind='review', verb=VERDICT[st], at=r.get('submitted_at'), notes=[n.get('id') for n in ns],
+                       path=ns[0].get('path') if len(ns) == 1 else None,
+                       body='\n\n'.join(filter(None, [said(r), *map(_note, ns), *(talk.get(who(r), []) if bot(r) else [])]))[:SAID]))
+    # a line note whose review could not be read stands alone
+    out += [row(n, id=n.get('id'), kind='review', verb='commented', path=n.get('path'), body=said(n)[:SAID], at=n.get('created_at')) for ns in notes.values() for n in ns]
     return sorted(out, key=lambda c: str(c.get('at') or ''))
+
+
+def _note(n) -> str: return f"{n.get('path')}{f':{l}' if (l := n.get('line') or n.get('original_line')) else ''} - {str(n.get('body') or '').strip()}"
 
 
 def list_accessible_repos(tok):

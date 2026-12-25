@@ -1,11 +1,11 @@
 // A STATE'S MARK, DRAWN IN THE APP'S OWN LINES (the owner, 2026-12-25, of the round logos in the chat: "it's not clean ... not crazy cool modern"; a task's
 // head wore a clipboard emoji in a disc). What a state is marked with stays one table's (taskuary/lanes.json, the hub's kinds) - an emoji, since a phone's
 // message can hold nothing else - and a screen draws that mark here: one line icon each, in the colour of the words beside it. A mark with no
-// line of its own is drawn as it came. (`copy`: a draft to copy, whose table mark is the clipboard of "on you".) `small`: on a logo's corner, where a line that thin is lost, the hand and the flag are filled
+// line of its own is drawn as it came. (`copy`: a draft to copy, whose table mark is the clipboard of "on you".) `small`: on a logo's corner, where a line that thin is lost, the flag is filled
+// and the hand is the 👋 itself (the owner, 2026-12-25: "update the hand back to what it was" - "the bottom of the hand is cutoff")
 import React from "react";
 import ArrowForwardIcon from "@mui/icons-material/ArrowForward";
 import AssignmentOutlinedIcon from "@mui/icons-material/AssignmentOutlined";
-import BackHandIcon from "@mui/icons-material/BackHand";
 import BackHandOutlinedIcon from "@mui/icons-material/BackHandOutlined";
 import BalanceOutlinedIcon from "@mui/icons-material/BalanceOutlined";
 import BlockIcon from "@mui/icons-material/Block";
@@ -46,8 +46,8 @@ const LINES = { "👋": BackHandOutlinedIcon, "🙋": HelpOutlineIcon, "⏱": Sc
   "✅": CheckCircleOutlineIcon, "🗂": Inventory2OutlinedIcon, "⛔": BlockIcon, "🚫": BlockIcon, "✍": EditOutlinedIcon, "🎯": TrackChangesIcon, "🔒": LockOutlinedIcon, "💡": LightbulbOutlinedIcon,
   "↩": ReplyOutlinedIcon, "🗑": DeleteOutlineIcon, "🧩": ExtensionOutlinedIcon, "🧭": ExploreOutlinedIcon, "⚖": BalanceOutlinedIcon, "🗄": StorageOutlinedIcon, "👤": PersonOutlineIcon, "📅": EventOutlinedIcon,
   copy: ContentCopyOutlinedIcon, "🔍": SearchIcon, "✓": CheckIcon, "→": ArrowForwardIcon, "🎤": MicNoneIcon };
-const FILLED = { "👋": BackHandIcon, "🏁": FlagIcon };
-export const lineOf = (mark, small = false) => { const m = String(mark || "").replace(/\uFE0F/g, ""); return (small && FILLED[m]) || LINES[m] || null; };
+const FILLED = { "🏁": FlagIcon };
+export const lineOf = (mark, small = false) => { const m = String(mark || "").replace(/\uFE0F/g, ""); return (small ? FILLED : LINES)[m] || null; };
 export default function StateGlyph({ mark, size = 14, small = false, className }) {
   if (!mark) return null;
   const Icon = lineOf(mark, small);

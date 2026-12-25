@@ -1275,6 +1275,8 @@ PILE_BLIND_SETTINGS = (
                                  # learning reads it, and each count moved every open chat's name (chatlog.stamp; design-gaps 3)
     'assistant_dock_task_id',    # general.dock_task - which task is the Assistant's chat, written once as the first screen asks for it; no rail
                                  # card reads it (the dock task's own write is funnel._chat_only's), and it dropped the whole rail cold
+    'assistant_seen_at', 'assistant_closed_at', 'assistant_away_from', 'assistant_greeted_on',   # welcome - when he was last here, written as
+                                 # each page opens and each window comes back: the rail that page then drew was built again first (2026-12-25)
 )
 
 # Settings whose key changed: (old, new), moved once as the store opens (Store.__init__) so an install keeps its value.

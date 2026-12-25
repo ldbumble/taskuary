@@ -1386,7 +1386,10 @@ def pile(store, force: bool = False, quiet: bool = False, observed=_OBSERVE, see
     `wait` False - A READ THAT ONLY DRAWS THE RAIL NEVER WAITS BEHIND A BUILD (the walk of 2026-12-10: every rail, Assistant and phone read
     stood on _LOCK holding a thread while one build ran, each then checking the rail again in turn): while one runs it is answered with
     the rail last built, at once, wearing that build's own stamps (`stood`: when it began) - and the build, done, wakes the page (FEED),
-    which reads the new one. A read that must hold a write (a press, its selection, force) waits as ever, and is never told this."""
+    which reads the new one. A read that must hold a write (a press, its selection, force) waits as ever, and is never told this.
+    ...AND IT STARTS THE BUILD ITSELF WHERE NOTHING IS WAITED FOR (2026-12-25: the first rail of an app opened after half a minute away stood
+    on a build, 0.5-1 s on a big home, for rows nobody had written to): one past its time (PILE_EVERY) with no write and no worker moved
+    since is drawn as it stands, and built again behind it. One written to is never drawn: that read waits for the build that has the write."""
     from . import live
     seen_generation, asked = _CACHE.get('generation', 0), time.perf_counter()
     # the newest write stamp a build begun now has seen (live.seq: the page's reload check) - taken before the workers are, whose
@@ -1428,6 +1431,10 @@ def pile(store, force: bool = False, quiet: bool = False, observed=_OBSERVE, see
         # (a write after the ask that emptied _CACHE since is the next read's, not this one's)
         if (_CACHE.get('generation', 0) != seen_generation and _KNOWN.get('store') is store and _KNOWN['pile']
                 and _KNOWN.get('began', 0.0) > asked): return _fresh_tails(_KNOWN['pile'], observed)
+        if not (wait or force) and same_store and _CACHE['pile'] and time.time() - _CACHE['at'] >= PILE_EVERY:
+            _KNOWN['stood'] = True
+            threading.Thread(target=pile, args=(store,), daemon=True, name='taskuary-aged-rail').start()
+            return {**_fresh_tails(_CACHE['pile'], observed), 'stood': _KNOWN['wall']}
         if same_store and _CACHE['pile'] and (refreshed_while_waiting or (not force and time.time() - _CACHE['at'] < PILE_EVERY)):
             return _fresh_tails(_CACHE['pile'], observed)
         # ...the stamp and the workers as the BUILD begins, not as the wait for the lock did: a read that waited out another build

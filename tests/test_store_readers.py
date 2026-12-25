@@ -209,6 +209,8 @@ def test_a_press_waits_for_one_turn_of_the_census_not_the_whole_pass(s):
 
 def test_a_census_that_moves_nothing_reads_nothing_under_the_lock(s):
     tid = s.create_task({'Title': 'T', 'Kind': 'reply', 'Status': 'open'}, 'fixture'); mid = mail(s, 1, tid=tid)
+    from taskuary import chatlog
+    assert chatlog.settled()             # ...the worker has judged the new task: its write landing mid-census is one that moves something
     s.reconcile_processing_membership()
     s._exec("UPDATE message SET Status='fyi' WHERE MessageId=?", (mid,))
     under, real = [], pm.census_inputs

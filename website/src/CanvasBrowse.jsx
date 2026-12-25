@@ -6,7 +6,7 @@
 // Each view keeps its own data and its own controls - it is handed a `browse` render prop and draws its groups, cards and
 // detail through BrowseFrame instead of its tab's rail. Every step is client state: nothing above it in the scroll
 // changes, and nothing asks the server for the rail. The open card is the conversation's subject (onOpenCard, in words).
-import React, { Suspense, useEffect, useRef } from "react";
+import React, { useEffect, useRef } from "react";
 import AddIcon from "@mui/icons-material/Add";
 import BarChartIcon from "@mui/icons-material/BarChart";
 import PowerOutlinedIcon from "@mui/icons-material/PowerOutlined";
@@ -14,7 +14,7 @@ import TravelExploreIcon from "@mui/icons-material/TravelExplore";
 import TuneIcon from "@mui/icons-material/Tune";
 import { openAppLink } from "./appLinks.js";
 import { SIDE_NAV } from "./sideNav.js";
-import { Box, CircularProgress, Typography, Tabs, Tab, IconButton } from "@mui/material";
+import { Box, Typography, Tabs, Tab, IconButton } from "@mui/material";
 import { BORDER, DIM, FAINT, INK, PANEL, ROLES } from "./theme.jsx";
 import { nothingMatches } from "./searchHits.js";
 import { lazyView } from "./lazyView.jsx";
@@ -22,8 +22,8 @@ import { lazyView } from "./lazyView.jsx";
 const ConnectorsView = lazyView(() => import("./ConnectorsView.jsx"));
 const ReportsView = lazyView(() => import("./ReportsView.jsx"));
 const SettingsView = lazyView(() => import("./SettingsView.jsx"));
+const HubView = lazyView(() => import("./HubView.jsx"));
 import NewSheet from "./NewSheet.jsx";
-const HubView = React.lazy(() => import("./HubView.jsx"));
 
 const tabIcons = { new: AddIcon, reports: BarChartIcon, connections: PowerOutlinedIcon, hub: TravelExploreIcon, settings: TuneIcon };
 const chipSx = (on) => ({ height: 30, px: 1.6, borderRadius: 99, border: `1px solid ${on ? "#55697a" : BORDER}`, cursor: "pointer",
@@ -198,7 +198,7 @@ export default function CanvasBrowse({ area, savedNew, onTab, state, onState, li
       {area === "settings" && <SettingsView onNavigate={onNavigate} {...common} />}
       {/* ...and About you - docs, skills, memory - the same view on its own page (the owner, 2026-11-06) */}
       {area === "about" && <SettingsView key="about" area="about" onNavigate={onNavigate} {...common} />}
-      {area === "hub" && <Suspense fallback={<CircularProgress size={20} />}><HubView onOpenTask={onOpenTask} {...common} /></Suspense>}
+      {area === "hub" && <HubView onOpenTask={onOpenTask} {...common} />}
       </div>}
     </Box>
   );

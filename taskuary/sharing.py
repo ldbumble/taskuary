@@ -594,10 +594,8 @@ def replay_video(store, tid: int, film: bytes, actor: str = 'owner') -> dict:
 
 REPLAY_NAME = 'Taskuary replay.mp4'
 def replay_file(key: str):
-    "The MP4 behind a replay's address, or None."
-    if not re.fullmatch(r'[A-Za-z0-9_-]{16,64}', str(key or '')): return None
-    p = replay_folder() / f'{key}.mp4'
-    return p if p.is_file() and not _replay_old(p) else None
+    "The MP4 behind a replay's address, or None: one of those kept, never a path made of what was asked."
+    return next((p for p in replay_folder().glob('*.mp4') if secrets.compare_digest(p.stem.encode(), str(key).encode()) and not _replay_old(p)), None)
 
 
 def share(store, server: dict, req: dict, actor: str = 'owner') -> dict:

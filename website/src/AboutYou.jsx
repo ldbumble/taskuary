@@ -17,13 +17,14 @@ import { loadWorkstreams } from "./Workstream.jsx";
 
 // WHAT YOU WORK ON, CHANGED LATER (the owner, 2026-11-06): setup's own list, saved as it is changed (no Save button) - only the rows
 // touched, so a workstream the mail proposed and nobody answered stays unanswered; setup's grouping still running is read again
-function AboutWorkstreams() {
-  const [d, setD] = useState(null), [text, setText] = useState(""), [msg, setMsg] = useState("");
-  const was = useRef([]), timer = useRef(null);
+// `first`: read with the page (AboutYou), so its rows are there as it is drawn - null where that read failed
+function AboutWorkstreams({ first }) {
+  const [d, setD] = useState(first), [text, setText] = useState(first?.text || ""), [msg, setMsg] = useState("");
+  const was = useRef(parseWorkstreams(first?.text)), timer = useRef(null);
   const load = useCallback(() => api.get("/api/about/workstreams")
     .then(({ data }) => { setD(data); setText(data.text || ""); was.current = parseWorkstreams(data.text); })
     .catch((e) => setMsg(e?.response?.data?.detail || "could not read what you work on")), []);
-  useEffect(() => { load(); return () => clearTimeout(timer.current); }, [load]);
+  useEffect(() => { if (!first) load(); return () => clearTimeout(timer.current); }, []);   // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (d?.state !== "running") return undefined; const id = setTimeout(load, 3000); return () => clearTimeout(id); }, [d, load]);
   const save = async (v) => {
     const rows = changedRows(was.current, parseWorkstreams(v));
@@ -84,7 +85,8 @@ export default function AboutYou() {
     try { setP((await api.get("/api/whoami")).data); setErr(""); }
     catch (e) { setErr(e?.response?.data?.detail || "could not load your profile"); }
   }, []);
-  useEffect(() => { load(); }, [load]);
+  const [work, setWork] = useState(undefined);        // ...what he works on, with it: read after, it opened under the page and pushed it down
+  useEffect(() => { load(); api.get("/api/about/workstreams").then(({ data }) => setWork(data), () => setWork(null)); }, [load]);
   const save = async (fields) => { try { setP((await api.patch("/api/whoami", fields)).data); changed(); } catch (e) { setErr(e?.response?.data?.detail || "save failed"); } };
   const saveOwner = async (name, email) => {
     try { await api.put("/api/owner", { name: name || p.facts.owner_name || "the owner", email }); load(); changed(); }
@@ -96,7 +98,7 @@ export default function AboutYou() {
     setPreview(data);
   };
   const keep = async () => { if (preview) { await save({ owner_avatar_style: preview.style, owner_avatar_seed: preview.seed }); setPreview(null); } };
-  if (!p) return err ? <Typography sx={{ color: "var(--tq-danger, #6b2733)" }}>{err}</Typography> : <CircularProgress size={22} sx={{ m: 4 }} />;
+  if (!p || work === undefined) return err ? <Typography sx={{ color: "var(--tq-danger, #6b2733)" }}>{err}</Typography> : <CircularProgress size={22} sx={{ m: 4 }} />;
   const f = p.facts;
   const activeStyle = preview?.style || f.owner_avatar_style || "monogram";
   const byChannel = p.identities.reduce((acc, i) => { (acc[i.channel] = acc[i.channel] || []).push(i); return acc; }, {});
@@ -146,7 +148,7 @@ export default function AboutYou() {
         </Box>
       </Box>
 
-      <AboutWorkstreams />
+      <AboutWorkstreams first={work} />
 
       {/* who you are on each channel, with provenance */}
       <Typography id={secId("about", S_CHANNEL)} sx={{ fontSize: 11.5, color: FAINT, mb: 1 }}>Who you are, per channel</Typography>

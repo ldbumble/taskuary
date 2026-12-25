@@ -17,7 +17,11 @@ export const readAhead = (urls, read) => {
     held.set(url, e);
   }
 };
-export const takeAhead = (url) => { const e = held.get(url); held.delete(url); return fresh(e) ? e.p : null; };
+export const takeAhead = (url) => {
+  const e = held.get(url); held.delete(url);
+  if (e?.hold === EARLY && ![...held.values()].some((x) => x.hold === EARLY)) used();
+  return fresh(e) ? e.p : null;
+};
 export const letGo = () => { held.clear(); };
 // ...and the page's own first read finds it (api.js, an axios request interceptor): one that failed is asked again, and a write lets every one
 // of them go as it is sent
@@ -33,6 +37,7 @@ export const takeEarly = (w, at, seen) => {
   early = Promise.allSettled(Object.values(w.__tqEarly || {}));
   delete w.__tqEarly;
 };
-let early = Promise.resolve();
+let early = Promise.resolve(), used;
 export const earlyIn = () => early;            // ...told once every one of them has come, or failed
+export const earlyUsed = new Promise((r) => { used = r; });   // ...and once the page has asked for the last of them
 export const earlyOver = () => { for (const [url, e] of held) if (e.hold === EARLY) held.delete(url); };     // ...and once it is drawn, what it had no use for is no later page's

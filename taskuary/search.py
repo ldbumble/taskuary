@@ -317,7 +317,7 @@ def _messages(store, words, first=(), only=((), ()), n: int = N_MSGS) -> tuple:
     return out, totals, len(ids) >= N_MSGS * 6
 
 
-def _sources(store, words, q: str = '') -> list:
+def _sources(store, words, q: str = '', *, include_reports: bool = True) -> list:
     lw, known, q = [w.lower() for w in words], wanames.names(store), q or ' '.join(words)
     out = []
     for s in store.list_sources():
@@ -326,6 +326,7 @@ def _sources(store, words, q: str = '') -> list:
         try: cfg = json.loads(s.get('ConfigJson') or '{}') or {}
         except ValueError: cfg = {}
         ch = 'assistant' if s.get('Channel') == 'report' and cfg.get('type') == 'assistant' else s.get('Channel') or ''
+        if ch == 'report' and not include_reports: continue
         name = (cfg.get('title') or s.get('Address') or '') if s.get('Channel') == 'report' else s.get('Address') or ''
         if ch == 'whatsapp' and wanames.is_jid(name):
             # a WhatsApp chat by its name or number - its JID is the small line under it, never what finds it
@@ -555,7 +556,7 @@ def everything(store, q: str, reader=None, n: int = None) -> dict:
     return {**got, 'hits': [h for h in got['hits'] if ok(h) and (h.get('tid') in mine or str(h.get('tid') or '') != str(reader))]} if reader else got
 
 
-def _everything(store, q: str, n: int = None) -> dict:
+def _everything(store, q: str, n: int = None, *, include_report_sources: bool = True) -> dict:
     # a filter word is asked for by name - `is:open` - and "open" typed plain is a word to find, never a task's status (store.search_ids `shown`)
     rest, f = read(q)
     words = [w for w in re.findall(r'[\w@.\-]+', rest) if len(w) > 1 or w.isdigit()]
@@ -577,7 +578,7 @@ def _everything(store, q: str, n: int = None) -> dict:
         hits += msgs; totals.update(by)
     if not narrowed:
         cap = lambda k, few: N_KIND if k in kinds else few
-        for k, few, find in (('source', N_SRCS, lambda: _sources(store, words, rest)), ('setting', N_PLACES, lambda: _settings(words)),
+        for k, few, find in (('source', N_SRCS, lambda: _sources(store, words, rest, include_reports=include_report_sources)), ('setting', N_PLACES, lambda: _settings(words)),
                              ('connector', N_PLACES, lambda: _connectors(store, words))):
             if want(k): got = find(); hits += got[:cap(k, few)]; totals[k] = len(got)
     return {'q': q, 'hits': hits, 'totals': totals, 'capped': capped}
@@ -635,15 +636,14 @@ def _pages(store, words) -> list:
 
 
 def box(store, q: str) -> dict:
-    got, (rest, f) = everything(store, q), read(q)
+    # The box shows reports separately. Exclude their source rows before applying the source limit.
+    got, (rest, f) = _everything(store, q, include_report_sources=False), read(q)
     kinds = f.get('kind') or []
     if (rest or kinds) and not set(f) - {'kind'}:
-        # ...a report is itself and its runs, never a source of the rail's beside them
-        words, hits, totals = re.findall(r'[\w@.\-]+', rest), [h for h in got['hits'] if h.get('channel') != 'report' or h['type'] != 'source'], dict(got['totals'])
+        words, hits, totals = re.findall(r'[\w@.\-]+', rest), got['hits'], dict(got['totals'])
         for k, few, find in (('page', 4, lambda: _pages(store, words)), ('report', N_PLACES, lambda: _reports(store, words)), ('skill', N_PLACES, lambda: _skills(words)), ('hub', N_PLACES, lambda: _hub(store, words)),
                              ('connector', N_PLACES, lambda: _own_cards(store, words) if words else [])):
             if k in kinds if kinds else rest: more = find(); hits = more[:N_KIND if kinds else few] + hits; totals[k] = totals.get(k, 0) + len(more)
-        if 'source' in totals: totals['source'] = sum(h['type'] == 'source' for h in hits)
         got = {**got, 'hits': hits, 'totals': {k: n for k, n in totals.items() if n}}
     if len(rest) < 2 or ('person' not in kinds if kinds else f): return got
     from . import peoplesearch

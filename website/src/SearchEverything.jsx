@@ -197,7 +197,7 @@ export default function SearchEverything({ open, onClose, onOpenTask, onOpenMess
   const book = late?.length ? late : [], rows = [...offered, ...shown.flat, ...book];
   const words = useMemo(() => terms(res?.q), [res]);
   // ...no card for the system he looked for, over Connections or asked for as one: what works today, and a card asked for (NoCard.jsx)
-  const noCard = settled && words.length > 0 && !hits.some((h) => h.type === "connector") && (here.includes("Connections") || parts(q).some((p) => p.key === "is" && /^connect/.test(p.value)));
+  const noCard = settled && !res.failed && words.length > 0 && !hits.some((h) => h.type === "connector") && (here.includes("Connections") || parts(q).some((p) => p.key === "is" && /^connect/.test(p.value)));
   // WHAT ENTER MEANS: the first thing found - but a word alone that names a filter is that filter (useWords), and nothing typed is nothing
   const first = isStart(q) ? -1 : box.alone ? 0 : offered.length, now = at ?? first;
   // the highlighted hit's task is read while it is highlighted, so Enter opens it whole - not an empty frame first (taskDetail.js, G8)

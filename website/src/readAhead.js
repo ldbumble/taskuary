@@ -1,0 +1,25 @@
+// WHAT A PAGE OPENS WITH, READ BEFORE IT IS OPENED (the owner, 2026-12-25: "get the loading to be instant"). A page asked the server for its
+// lists once it was drawn, and stood on a spinner while they came. They are asked for as the pointer reaches what opens it (pageAhead.js),
+// and the first screen's by index.html before the bundle runs. The page asks as it always did: api.js hands it the answer already here.
+//
+// NEVER AN OLD ANSWER: one is held a few seconds, given once, and all of them are let go as anything is written - here (api.js) or
+// anywhere the live socket tells of (main.jsx). Whoever asks next reads the server.
+export const HOLD = 3000, EARLY = 15000;       // ...the first screen's wait out a bundle that is slow to come
+let held = new Map();                          // url -> { at, hold, p }
+const fresh = (e, share = 1) => !!e && Date.now() - e.at < e.hold * share;
+// `read(url)` -> the answer's promise. One over half its time held is asked again: a press must not find it just gone
+export const readAhead = (urls, read) => {
+  for (const url of urls) {
+    if (fresh(held.get(url), 0.5)) continue;
+    const e = { at: Date.now(), hold: HOLD, p: read(url) };
+    e.p.catch(() => { if (held.get(url) === e) held.delete(url); });
+    held.set(url, e);
+  }
+};
+export const takeAhead = (url) => { const e = held.get(url); held.delete(url); return fresh(e) ? e.p : null; };
+export const letGo = () => { held.clear(); };
+// index.html's own reads, { url: promise of an axios-shaped answer }, taken in as the bundle starts; `at` is when the page began
+export const takeEarly = (w, at, seen) => {
+  for (const [url, p] of Object.entries(w.__tqEarly || {})) { p.catch(() => {}); held.set(url, { at, hold: EARLY, p }); seen(p); }
+  delete w.__tqEarly;
+};

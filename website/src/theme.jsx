@@ -181,7 +181,11 @@ export const createAppTheme = (mode = "light") => createTheme({
       "*::-webkit-scrollbar-corner": { background: "transparent" },
       // NOTHING SCROLLS THE PAGE SIDEWAYS: a tooltip near the edge of a phone ran 200px off it and the whole app panned (2026-10-19 UI walk)
       "html, body": { overflowX: "clip" },
+      "@keyframes tq-late": { from: { opacity: 0 }, to: { opacity: 1 } },
     } },
+    // A SPINNER IS FOR A REAL WAIT (2026-12-25): every page's flashed for a few hundredths of a second before its rows. It holds its place at
+    // once and is seen only where the answer has not come in a quarter of one
+    MuiCircularProgress: { styleOverrides: { indeterminate: { "& .MuiCircularProgress-svg": { animation: "tq-late 120ms ease-out 250ms both" } } } },
     MuiPaper: { styleOverrides: { root: { backgroundImage: "none", border: `1px solid ${BORDER}`, boxShadow: "none" } } },
     MuiButton: {
       styleOverrides: {

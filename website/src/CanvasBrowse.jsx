@@ -105,7 +105,7 @@ export function BrowseFrame({ title, area = "", summary, sections = [], section,
             {cards.map((c) => c.node ? (
               <Box key={c.key} data-tq-browse-card={c.key} sx={{ minWidth: 0 }}>{c.node}</Box>
             ) : (
-              <Box key={c.key} component="button" type="button" data-tq-browse-card={c.key} disabled={!c.onOpen} onClick={c.onOpen}
+              <Box key={c.key} component="button" type="button" data-tq-browse-card={c.key} data-tq-ahead={area ? `${area}-card` : undefined} disabled={!c.onOpen} onClick={c.onOpen}
                 sx={{ display: "flex", alignItems: "flex-start", gap: 1.25, textAlign: "left", p: 1.5, border: `1px solid ${BORDER}`, borderRadius: "10px",
                   bgcolor: PANEL, cursor: c.onOpen ? "pointer" : "default", fontFamily: "inherit", minWidth: 0, opacity: c.onOpen ? 1 : 0.7,
                   "&:hover": c.onOpen ? { borderColor: "var(--tq-border, #b9c3cb)" } : {} }}>
@@ -137,7 +137,7 @@ const NoSubject = ({ onOpenCard }) => { useEffect(() => { onOpenCard?.(null); },
 // One browse card on the chat line: which area, and its state ({section, open}) - the view keeps the rest.
 // `live` is false once a newer browse card is posted, so only one detail is ever mounted.
 export default function CanvasBrowse({ area, savedNew, onTab, state, onState, live, onOpenCard, onNavigate, onOpenTask, onReopen, onClose }) {
-  const frame = (props) => <BrowseFrame {...props} live={live} onOpenCard={onOpenCard} onReopen={onReopen} />;
+  const frame = (props) => <BrowseFrame {...props} area={area} live={live} onOpenCard={onOpenCard} onReopen={onReopen} />;
   const common = { browse: frame, browseState: state, onBrowseState: onState };
   // THE OPEN TAB STANDS WHOLE IN ITS ROW: Material scrolls it in, then its two arrows come up and take the room - on a phone Settings was a sliver of
   // green at the edge. Once they are up, whatever is still cut comes in

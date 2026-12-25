@@ -42,7 +42,7 @@ import { loadGeneral } from "./lazyGeneral.js";
 const DemoJourney = DEMO ? lazyView(() => import("./DemoJourney.jsx")) : () => null;
 import { BACK, WALK, advisedIn, aimed, navEnd, onPressed, onPressing, press as pressRow, walkMove, leaveRow, rowNow, rowDrawable, rowReady, rowTable, useHosted, useRowHold, useRowVerbs, useVerbs } from "./actionRow.js";
 import { afterRead, aheadChat, aheadTask, feedTasks, forgetTasks, heldName, heldTask, keepOpen, lookAgain, prefetchTask, recRead, touchTask, warmTasks, watchReads, watchRecs } from "./taskDetail.js";
-import { readLists } from "./connectorLists.js";
+import { pageAhead } from "./pageAhead.js";
 import { hint as btnHint, howFar, label as btn, liveVerb, verbOfRow } from "./buttons.js";
 import { readTurn, toolTarget } from "./assistantStream.js";
 import { onLive, taskIdsOf } from "./live.js";
@@ -84,7 +84,7 @@ import { startsItems } from "./ItemSections.jsx";
 import { handToItem } from "./itemHand.js";
 import { afterCancel, afterConfirm, afterExecute, holdsProposal, notStarted, proposalSay } from "./proposalCard.js";
 import { AGENT_VERBS, LEVEL_META, LEVEL_ROLE, arrivals, isUrgent, asPressed, withOpened, filtered, stillLeaving, bandsOf, canAdvance as canWalkOn, cardFor, currentItemFromPile, madeHere, displayRevision, drawOrder, fillCaps, followsItem, foldsAs, inOrder, interactiveCardIndex, drawnKey, tableCardIndex, keysOf, liveBrowseId, pastView, lastActIndex, chipsOf, receiptChips, CAPPED, FLOOR, FOOT_PX, levelLabel, nextMarkerKey, backMarkerKey, tabStop, trimCaps, ROW_PX, railBook, refreshCurrentPresentation, refreshPilePresentation, rowMeta, itemVerbs, tableItemOf, settledHistory, sinceOpener, tableDrawn, walkOf, walkPlace } from "./funnelPile.js";
-import { FYI_PAGE, earlyRail, ageHover, subLine, answersTo, awayFromClear, closedElsewhere, coveredByReload, fyiHasRoom, fyiTail, heldSince, latestLine, pileRows, pinOf, rowKeys, sameRow } from "./funnelPile.js";
+import { FYI_PAGE, ageHover, subLine, answersTo, awayFromClear, closedElsewhere, coveredByReload, fyiHasRoom, fyiTail, heldSince, latestLine, pileRows, pinOf, rowKeys, sameRow } from "./funnelPile.js";
 import { railStatus, rowWhy } from "./railStatus.js";
 import { UndoLine } from "./Removed.jsx";
 import { StatusLogo } from "./StatusMark.jsx";
@@ -1632,8 +1632,7 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
     const askedAt = Date.now();
     const request = (async () => { try {
       // the key we are holding rides along, so the server can say whether it is still a thing
-      const early = !requestedCurrentKey && !force && fyiWant.current === FYI_PAGE ? earlyRail() : null;
-      const ask = async (since) => (!since && early && await early) || (await api.get("/api/funnel/pile", { params: {
+      const ask = async (since) => (await api.get("/api/funnel/pile", { params: {
         ...(requestedCurrentKey ? { current: requestedCurrentKey } : {}),
         fyi: fyiWant.current,
         ...(force && wait ? { force: 1 } : {}),
@@ -1790,7 +1789,7 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
       const opening = !leaving && !arrived.current; if (!leaving) arrived.current = true;
       // ...and a new opener comes up with nothing on the table (the owner, 2026-11-01): the server put the walk down (welcome._clear_walk),
       // and the row the page still held kept "on the table" on the rail under the greeting
-      api.post("/api/concierge/arrive", { leaving, keep: keepsPlace({ opening, hash: window.location.hash }) }).then(({ data }) => {
+      api.post("/api/concierge/arrive", { leaving, keep: keepsPlace({ opening, hash: window.location.hash }) }, { quiet: true }).then(({ data }) => {
         if (data?.cleared && !turnFlight.current) { putOnTable(null, "sync"); setFoldedKey(null); loadPileRef.current?.(true); }
         if (data?.said || data?.drawn) readChat().catch(() => {});
       }).catch(() => {});
@@ -3076,7 +3075,7 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
   };
   // The five pages share a single canvas entry. Keep its identity across tab changes.
   const browse = (area, state = {}, tab = false) => {
-    if (area === "connections") readLists(api);        // its lists asked for now, beside its chunk (connectorLists.js)
+    pageAhead(area);                                   // what it opens on, where no pointer came first (a key, a link)
     navHow.current = "push";
     setRailOpen(false); if (old) setOld(null); setExpanded(false);
     const id = lineId("b");

@@ -24,12 +24,12 @@ import { ACCENT, ALERT, BG, BORDER, DIM, FAINT, INK, PANEL, GRADIENT, BRAND } fr
 import { lazyView } from "./lazyView.jsx";
 const BoardView = lazyView(() => import("./BoardView.jsx"));   // the Board is a tab away from the first screen
 import { BOARD, canvasRequestFromHash } from "./canvasLinks.js";
-import { readLists } from "./connectorLists.js";
-// a link to Connections asks for its lists the moment the address is read - not once the canvas, its chunk and Connections' own
-// chunk have all come in (connectorLists.js: a cold #connector=whatsapp sent its first read ~1.4 s after the page was asked for)
+import { pageAhead } from "./pageAhead.js";
+// a link to a page asks for what it opens on the moment the address is read - not once the canvas, its chunk and the page's own chunk have
+// all come in (pageAhead.js: a cold #connector=whatsapp sent its first read ~1.4 s after the page was asked for)
 // ...and a task opened by its number is read at the press, its chat with it (taskDetail.prefetchTask): a job New or the Assistant had just
 // made opened on its title alone, then its head over an empty chat, then the chat (the bug hunt, 2026-11-12)
-const readAhead = (req) => { if (req?.kind === "browse" && req.area === "connections") readLists(api); if (req?.kind === "task" && req.tid) prefetchTask(api, req.tid); };
+const readAhead = (req) => { if (req?.kind === "browse") pageAhead(req.area); if (req?.kind === "task" && req.tid) prefetchTask(api, req.tid); };
 import { onPlace, openAppLink, recordPlace } from "./appLinks.js";
 import { restartBridge } from "./waBridge.js";
 import { SetupChip, useSetup } from "./SetupWizard.jsx";
@@ -294,7 +294,7 @@ export const ViewSwitch = ({ view, onView, dev }) => (
     {SWITCH_VIEWS.filter((v) => dev || v.k !== "board").map((v) => {
       const on = view === v.k;
       return (
-        <Box key={v.k} component="button" type="button" role="tab" aria-selected={on} data-tq-view={v.k} title={v.title}
+        <Box key={v.k} component="button" type="button" role="tab" aria-selected={on} data-tq-view={v.k} data-tq-ahead={v.k} title={v.title}
           // ...and Chat during setup is setup, as it was left: a page opened over it goes (W2; AssistantView acts on it only in setup)
           onClick={() => { onView(v.k); if (v.k === "chat") window.dispatchEvent(new Event("tq-setup-back")); }}
           sx={{ display: "flex", alignItems: "center", gap: 0.8, height: 34, px: { xs: 1.1, md: 1.8 }, borderRadius: 99, border: 0, cursor: "pointer",

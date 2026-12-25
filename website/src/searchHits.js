@@ -46,11 +46,17 @@ export function nameRank(h, words) {
   return !all ? 2 : t.startsWith(low(words.join(" "))) && !NAMELESS.has(h.type) ? 0 : 1;
 }
 export function arrange(hits, few = 0, words = []) {
-  const by = {}, rank = (h) => nameRank(h, words), best = (g) => Math.min(...by[g].map(rank));
+  const by = {}, rank = (h) => nameRank(h, words);
   for (const h of hits || []) (by[kindOf(h).group] ||= []).push(h);
   // inside a group too, but for tasks and mail, whose own order says more: what is open first, the newest first
   for (const g of Object.keys(by)) if (!by[g].some((h) => h.mid || h.type === "task")) by[g].sort((a, b) => rank(a) - rank(b));
-  const groups = GROUPS.filter((g) => by[g]?.length).sort((a, b) => best(a) - best(b)).map((g) => ({ group: g, hits: few ? by[g].slice(0, FEW[g] || few) : by[g] }));
+  const groups = GROUPS.filter((group) => by[group]?.length).map((group) => ({
+    group,
+    hits: few ? by[group].slice(0, FEW[group] || few) : by[group],
+  }));
+  // A result below the display limit cannot promote its group.
+  const best = ({ hits }) => Math.min(...hits.map(rank));
+  groups.sort((a, b) => best(a) - best(b));
   return { groups, flat: groups.flatMap((g) => g.hits) };
 }
 

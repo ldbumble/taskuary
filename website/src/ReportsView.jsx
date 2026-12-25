@@ -637,7 +637,8 @@ export default function ReportsView({ onOpenTask = null, browse = null, browseSt
     const missing = typeof browseState.open === "number" && !sources.some((x) => x.SourceId === browseState.open);
     return browse({
       title: "Reports", wide: true,
-      summary: `${plural(reportSources.length, "report")} · ${plural(dashboardSources.length, "dashboard")} · ${plural(workflowSources.length, "routine")} · ${plural(pbs.books.length, "skill")} · reports read and summarise, dashboards show the numbers, routines act, skills say how a kind of job is done`,
+      // ...in one short line, as every page: how many there are is on the chips under it, and a longer one pushed the box down a line
+      summary: "what runs for you, and your skills",
       // DASHBOARDS BESIDE REPORTS (the owner, 2026-10-23): Reports, Dashboards, Workflows, Skills - and the + New chips in that order
       sections: [{ key: "reports", label: "Reports", n: reportSources.length },
         { key: "dashboards", label: placeName("dashboards").split(" → ").pop(), n: dashboardSources.length },

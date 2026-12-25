@@ -1230,8 +1230,7 @@ export default function SettingsView({ onNavigate, browse = null, browseState = 
     // ...and by its filter words (pageWords.js): how a knob stands, and its section. A place has no such state: with a filter on, knobs alone
     const said = about ? { on: [], plain: "" } : readWords(q, filterWords), needle = said.plain.toLowerCase(), asking = !!needle || said.on.length > 0;
     const stands = (k, m) => { const s = saved.find((x) => x.Name === k); return { m, value: s?.Value ?? s?.Default, changed: !!s && !!defaultNote(s, m) }; };
-    const hits = asking ? Object.entries(schema.knobs || {}).filter(([k, m]) => (m.group !== "Coding agent" || canCode) && (!needle || matches(needle, k, m.label || "", m.desc || "")) && passes(said.on, stands(k, m)))
-      .sort(([, a], [, b]) => nameRank({ title: a.label }, terms(needle)) - nameRank({ title: b.label }, terms(needle))) : [];
+    const hits = asking ? Object.entries(schema.knobs || {}).filter(([k, m]) => (m.group !== "Coding agent" || canCode) && (!needle || matches(needle, k, m.label || "", m.desc || "")) && passes(said.on, stands(k, m))) : [];
     const places = needle && !said.on.length ? placeHits(needle, { schema, sections: { config: cfgShown, [PHONE_PAGE]: [PHONE_GROUP], audit: AUDIT_SECTIONS },
       pages: Object.fromEntries(mine.filter((k) => PAGES[k]).map((k) => [k, PAGES[k]])) })
       .map((h) => (h.page === "config" ? { key: h.section, title: h.label, sub: h.crumb, section: "config", knob: h.knob || "" }
@@ -1251,8 +1250,10 @@ export default function SettingsView({ onNavigate, browse = null, browseState = 
     }).filter((c) => (SHELF[section] || []).includes(c.shelf));
     // ...a hit keeps the knob it found: it opened its group at the top, the setting itself somewhere below (the 2026-10-19 UI walk)
     // ...a phone knob opens Phone & chats, where its group is drawn now
+    // ...one of a name (a panel and its switch share theirs), and a name that answers the words ahead of a description that mentions them
     const cards = asking ? [...places, ...hits.map(([k, m]) => (m.group === PHONE_GROUP ? { key: PHONE_PAGE, title: m.label || k, sub: `${PAGES[PHONE_PAGE].title} · ${m.desc || ""}`, section: PHONE_PAGE, knob: k }
       : { key: m.group, title: m.label || k, sub: `${m.group} · ${m.desc || ""}`, section: "config", knob: k }))]
+        .filter((c, i, cs) => cs.findIndex((x) => x.title === c.title) === i).map((c) => (c.sub === c.title ? { ...c, sub: "" } : c)).sort((a, b) => nameRank(a, terms(needle)) - nameRank(b, terms(needle)))
       // ...a group the schema puts nothing in is not a card: "Other" said "its own panel" over an empty page once strays stopped drawing
       : section === "config" ? cfgShown.map((g) => ({ key: g, title: g, sub: `${knobsIn(g)} settings` }))
       : SHELF[section] ? docCards.filter((c) => c.key !== "d:learned")

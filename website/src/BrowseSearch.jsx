@@ -35,7 +35,7 @@ export function BrowseSearch({ value, onChange, name, words = NONE, onOpen = nul
         {!!value && <Box component="button" type="button" aria-label="Clear search" data-tq-search-clear="" onMouseDown={(e) => e.preventDefault()} onClick={() => box.set("")}
           sx={{ display: "flex", p: 0.75, border: 0, bgcolor: "transparent", color: FAINT, cursor: "pointer", borderRadius: "6px", "&:hover": { color: "var(--tq-text, #262521)" } }}><CloseIcon sx={{ fontSize: 15 }} /></Box>}
       </Box>
-      {rows.length > 0 && <Box id="tq-page-words" role="listbox" aria-label="Filters" data-tq-page-words="" sx={{ position: "absolute", zIndex: 6, top: "calc(100% + 6px)", left: 0, width: "min(340px, 100%)", maxHeight: 316, overflowY: "auto", py: 0.75, bgcolor: PANEL,
+      {rows.length > 0 && <Box id="tq-page-words" role="listbox" aria-label="Filters" data-tq-page-words="" sx={{ position: "absolute", zIndex: 6, top: "calc(100% + 6px)", left: 0, width: "min(340px, 100%)", maxHeight: 336, overflowY: "auto", py: 0.75, bgcolor: PANEL,
         border: "1px solid var(--tq-lift-edge, #dcd6cd)", borderRadius: "10px", boxShadow: "var(--tq-lift, 0 8px 24px rgba(38,37,33,.14))" }}>
         <WordRows rows={rows} at={now} id="tq-page-word" onPick={box.pick} onHover={setAt} /></Box>}
     </Box>

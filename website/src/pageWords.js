@@ -17,11 +17,13 @@ export const connectionWords = (groups) => { const cards = groups.flatMap((g) =>
     .filter(([, , s]) => has(s)).map(([v, label, s, icon]) => word("is", v, label, { icon, first: true, test: (c) => cardState(c) === s }))
     .concat(groups.filter((g) => g.cards.length).map((g) => word("in", sectionName(g.title), sectionName(g.title), { test: (c) => c.crumb === g.title }))); };
 
-// Reports: which of its shelves, whether it is on its clock, and a last run that failed. An item is {kind, on, failed}
+// Reports: which of its shelves, whether it is on its clock, and a last run that failed - each only where it would leave something out. An item is
+// {kind, on, failed}
+const some = (items, t) => items.some(t) && !items.every(t);
 export const reportWords = (items) => [["report", "Reports", "report"], ["dashboard", "Dashboards", "dashboard"], ["routine", "Routines", "routine"], ["skill", "Skills", "skill"]]
-  .filter(([k]) => items.some((x) => x.kind === k)).map(([k, label, icon]) => word("is", k, label, { icon, first: true, test: (x) => x.kind === k }))
+  .filter(([k]) => some(items, (x) => x.kind === k)).map(([k, label, icon]) => word("is", k, label, { icon, first: true, test: (x) => x.kind === k }))
   .concat([["on", "Switched on", "closed", (x) => x.on], ["off", "Switched off", "open", (x) => !x.on], ["failed", "Last run failed", "attention", (x) => x.failed]]
-    .filter(([, , , t]) => items.some(t)).map(([v, label, icon, test]) => word("is", v, label, { icon, first: true, test })));
+    .filter(([, , , t]) => some(items, t)).map(([v, label, icon, test]) => word("is", v, label, { icon, first: true, test })));
 
 // the Hub: what sort of entry (its tags), and the system it is about - both the server's to answer
 const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);

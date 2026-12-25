@@ -454,7 +454,7 @@ def test_an_agents_figures_record_and_the_owners_views_read_no_other_profiles_ma
     srv = config.load()['server']
     with mock.patch.object(server, 'store', two):
         c = TestClient(server.app)
-        for path in ('/api/feed', '/api/search?q=payroll', '/api/funnel/pile', '/api/skills/examples'):
+        for path in ('/api/feed', '/api/search?q=payroll', '/api/funnel/pile', '/api/skills/examples', '/api/setup/first-run/task'):
             r = c.get(path, headers={'X-Taskuary-Token': srv['agent_token'], guard.TASK_HDR: guard.task_proof(srv, hb)})
             assert r.status_code == 403 and 'search with your tools' in r.text and 'Salaries' not in r.text, path
         assert c.get('/api/search?q=payroll', headers={'X-Taskuary-Token': srv['token']}).status_code == 200      # his own view, as ever

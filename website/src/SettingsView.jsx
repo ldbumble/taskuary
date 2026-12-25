@@ -52,6 +52,7 @@ import { normalizeBrainOptions } from "./brainOptions.js";
 import { recordRow, workingTable } from "./workingNumbers.js";
 import { mailboxChoices, mailboxValue } from "./ruleMailbox.js";
 import { ABOUT_SECTIONS, AUDIT_SECTIONS, onePage, secId, pageId, scrollToSection, sectionOffset, SCROLL_TOP } from "./settingsMap.js";
+import { glance } from "./settingsGlance.js";
 import MenuBookIcon from "@mui/icons-material/MenuBook";
 import DocsView, { OPERATOR_DOCS } from "./DocsView.jsx";
 import LinesSetting from "./LinesSetting.jsx";
@@ -538,7 +539,7 @@ const PageHead = ({ page, first }) => (
 // ReferenceError waiting for a click. The scope test only tracks set* setters, so eslint's
 // no-undef is what caught it before it shipped.
 // `only` (the assistant canvas): draw ONE page - and on Configuration, one group of it - instead of the whole document
-function SettingsPages({ q, setQ, onNavigate, onJump, onSections, docSel, setDocSel, onCatalog, only = null }) {
+function SettingsPages({ q, setQ, onNavigate, onJump, onSections, docSel, setDocSel, onCatalog, onRows = null, only = null }) {
   const canCode = useCapabilities().coding;                   // no coding tool connected: coding is not offered (capabilities.js)
   const { devMode, models: agentModels } = useAgents();       // Phone & chats' Agent channels are a developer's; each agent's models, off the page's one read
   const [policies, setPolicies] = useState(null);
@@ -572,12 +573,12 @@ function SettingsPages({ q, setQ, onNavigate, onJump, onSections, docSel, setDoc
   const load = useCallback(async () => {
     try {
       const [p, s] = await Promise.all([api.get("/api/policies"), api.get("/api/settings")]);
-      setPolicies(p.data.data || []); setSettings(s.data.data || []);
+      setPolicies(p.data.data || []); setSettings(s.data.data || []); onRows?.(s.data.data || []);
       api.get("/api/brains").then(({ data }) => setBrains(data.data || [])).catch(() => {});
       api.get("/api/mailboxes").then(({ data }) => setMailboxes(data.data || [])).catch(() => setMailboxes([]));
       api.get("/api/connectors").then(({ data }) => setConnectors(data.data || [])).catch(() => {});
     } catch (e) { setErr(e?.response?.data?.detail || "Failed to load settings"); }
-  }, []);
+  }, [onRows]);
 
   const selectedBrains = useMemo(() => {
     const value = (name) => settings.find((s) => s.Name === name)?.Value || "";
@@ -1206,9 +1207,18 @@ export default function SettingsView({ onNavigate, browse = null, browseState = 
     setDocSel({ group: "documents", doc, ...(view ? { view } : {}) });
   }, [linked]);
 
-  // how each knob stands, for the box's `is:` words - read when the box is opened, not with the page
+  // how each knob stands: for the box's `is:` words, read when the box is opened
   const [saved, setSaved] = useState([]);
   const readSaved = useCallback(() => api.get("/api/settings").then(({ data }) => setSaved(data?.data || [])).catch(() => {}), []);
+  // ...and for what each section's card says is set (settingsGlance.js): read whenever that list is what stands on the page. A change made on a section
+  // comes back with its own save (SettingsPages' onRows), so the card he returns to never shows the old value first
+  const [slots, setSlots] = useState([]);
+  const listed = !!browse && !about && browseState.section === "config" && !browseState.open;
+  useEffect(() => {
+    if (!listed) return;
+    readSaved();
+    api.get("/api/ai/defaults").then(({ data }) => setSlots(data?.slots || [])).catch(() => {});
+  }, [listed, readSaved]);
   const filterWords = useMemo(() => settingsWords(GROUPS.filter((g) => Object.values(schema.knobs || {}).some((k) => k.group === g) && (g !== "Coding agent" || canCode))), [canCode]);
 
   if (browse) {
@@ -1255,7 +1265,7 @@ export default function SettingsView({ onNavigate, browse = null, browseState = 
       : { key: m.group, title: m.label || k, sub: `${m.group} · ${m.desc || ""}`, section: "config", knob: k }))]
         .filter((c, i, cs) => cs.findIndex((x) => x.title === c.title) === i).map((c) => (c.sub === c.title ? { ...c, sub: "" } : c)).sort((a, b) => nameRank(a, terms(needle)) - nameRank(b, terms(needle)))
       // ...a group the schema puts nothing in is not a card: "Other" said "its own panel" over an empty page once strays stopped drawing
-      : section === "config" ? cfgShown.map((g) => ({ key: g, title: g, sub: `${knobsIn(g)} settings` }))
+      : section === "config" ? cfgShown.map((g) => ({ key: g, title: g, facts: glance(g, saved, slots) }))
       : SHELF[section] ? docCards.filter((c) => c.key !== "d:learned")
       : section === "memory" ? [{ key: "memory", node: <MemoryLines /> }]
       : section ? [{ key: section, title: PAGES[page].title, sub: PAGES[page].desc }] : [];
@@ -1285,7 +1295,7 @@ export default function SettingsView({ onNavigate, browse = null, browseState = 
         // the shelf's people pages come from DocsView's own reads - mounted unseen, as the tab's rail had it
         : SHELF[section] && !open ? <Box sx={{ display: "none" }}><DocsView onCatalog={onCatalog} catalogOnly /></Box> : null}</>,
       detail: open && section !== "memory" ? <SettingsPages only={{ page, group: section === "config" ? open : null, knob: browseState.knob || "", at: browseState.at }} q="" setQ={() => {}} onNavigate={onNavigate}
-        onJump={() => {}} onSections={setCfgSecs} docSel={docSel} setDocSel={setDocSel} onCatalog={onCatalog} /> : null,
+        onJump={() => {}} onSections={setCfgSecs} docSel={docSel} setDocSel={setDocSel} onCatalog={onCatalog} onRows={setSaved} /> : null,
       openLabel: !open ? "" : SHELF[section] ? `the document "${docCards.find((c) => c.key === open)?.title || (open === "d:learned" ? "LEARNED.md" : "Docs")}" (${where} - Docs)`
         : section === "you" ? "who you are - your name, your identity on each channel, what the agents are told (About you)"
         : section === PHONE_PAGE ? `Phone & chats (Settings) - your Taskuary chat on WhatsApp or Telegram${devMode ? ", and the chats bound to coding agents" : ""}`

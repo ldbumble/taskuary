@@ -114,6 +114,12 @@ export function BrowseFrame({ title, area = "", summary, sections = [], section,
                   <Typography sx={{ fontSize: 13, fontWeight: 600, color: INK }} noWrap>{c.title}</Typography>
                   {!!c.sub && <Typography sx={{ fontSize: 11.5, color: DIM, lineHeight: 1.45, display: "-webkit-box", WebkitLineClamp: 2,
                     WebkitBoxOrient: "vertical", overflow: "hidden" }}>{c.sub}</Typography>}
+                  {/* what it stands at, a line each: the name on the left, the value on the right edge - every card's values in one column to run an eye down */}
+                  {!!c.facts?.length && <Box component="span" data-tq-browse-facts="" sx={{ display: "grid", gap: "3px", mt: 0.75 }}>
+                    {c.facts.map((f) => <Box key={f.label} component="span" sx={{ display: "flex", gap: 1.5, justifyContent: "space-between", fontSize: 12, lineHeight: "18px", minWidth: 0 }}>
+                      <Box component="span" sx={{ color: DIM, flexShrink: 0 }}>{f.label}</Box>
+                      <Box component="span" title={f.value || undefined} sx={{ color: INK, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{f.value}</Box>
+                    </Box>)}</Box>}
                 </Box>
                 {!!c.badge && <Box component="span" sx={{ flexShrink: 0, fontSize: 10.5, fontWeight: 600, color: c.badgeInk || FAINT }}>{c.badge}</Box>}
               </Box>

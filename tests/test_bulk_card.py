@@ -97,19 +97,18 @@ def test_twenty_five_emails_are_one_card_and_one_press_sends_them_all():
     assert s.get_review(rows[3])['DecideNote'] == bulkcard.LEFT
 
 
-def test_a_run_that_asked_them_something_reads_at_work_until_its_wait_is_armed_never_done_first():
-    # walk 32: eight mails went, the header read "agent done", and 4 s later "waiting for their input" - the set's one wait was judged by a
-    # model in the background after the run had already read finished
+def test_bulk_send_hands_one_followup_decision_to_the_agent():
     from taskuary import sentjudge
     s, tid = world()
     with mock.patch.object(server, 'store', s): out = call(tid, 'propose_email', items=emails(3))
-    seen = []
-    def judge(*a, **k): seen.append(taskstate.state(s, s.get_task(tid))); return {'asks_them': True, 'promise': False, 'what': '', 'due': None}
     with mock.patch.object(outbound, 'send_out', lambda *a, **k: {'channel': 'email', 'to': k.get('to') or []}), \
-         mock.patch.object(outbound, 'send_block', lambda *a, **k: ''), mock.patch.object(sentjudge, 'judge_text', judge):
+         mock.patch.object(outbound, 'send_block', lambda *a, **k: ''), mock.patch.object(sentjudge, 'judge_text') as judge:
         st, _ = press(s, out['batch'])
-        assert st['state'] == 'finished' and taskstate.standing(s, tid)['waits_on'] == 'them', 'its wait is armed as the run ends'
-    assert seen == ['working'], 'judged while the run still reads at work'
+        assert st['state'] == 'finished'
+        judge.assert_not_called()
+    assert bulkcard.summary(s, out['batch'], st).count('check_back') == 1
+    rids = [r['ReviewId'] for r in bulkcard.rows(s, out['batch'])]
+    assert bulkcard.answer(s, rids)['next'].count('check_back') == 1
 
 
 def test_a_bulk_card_and_a_run_of_cards_stand_alike_on_a_coding_task_and_a_chat_task():
@@ -477,7 +476,7 @@ def test_bulk_send_errors_cannot_count_as_sent_or_left_out():
     s, tid = world()
     with mock.patch.object(server, 'store', s), mock.patch.object(outbound, 'send_block', return_value=''), \
             mock.patch.object(outbound, 'send_out', side_effect=[RuntimeError('ok'), RuntimeError('left')]) as send, \
-            mock.patch('taskuary.asks.watch_reply') as watch:
+            mock.patch('taskuary.sentjudge.judge_text') as watch:
         key = call(tid, 'propose_email', items=emails(2))['batch']
         first, _ = press(s, key)
         assert send.call_count == 2
@@ -489,7 +488,7 @@ def test_bulk_send_errors_cannot_count_as_sent_or_left_out():
         send.return_value = {'channel': 'email'}
         after, _ = press(s, key)
         assert (after['done'], after['failed'], send.call_count) == (2, 0, 4)
-        watch.assert_called_once()
+        watch.assert_not_called()
 
 
 def test_failed_bulk_retry_preserves_previous_results():
@@ -535,14 +534,17 @@ def test_failed_bulk_start_leaves_the_card_ready_for_another_press(start_error):
     assert st['done'] == send.call_count == 2 and len(told) == 1
 
 
-def test_second_press_while_reply_watch_finishes_returns_the_active_run():
+def test_second_press_while_last_result_is_published_returns_the_active_run():
     s, tid = world()
     replies = []
-    def repeat(*args, **kwargs):
-        replies.append((bulkcard.state(s, key), c.post(url, json={})))
+    push = bulkcard._push
+    def repeat(store, st):
+        push(store, st)
+        if st['state'] == 'running' and st['done'] == 2 and not replies:
+            replies.append((bulkcard.state(s, key), c.post(url, json={})))
     with mock.patch.object(server, 'store', s), mock.patch.object(outbound, 'send_block', return_value=''), \
          mock.patch.object(outbound, 'send_out', return_value={'channel': 'email'}) as send, \
-         mock.patch('taskuary.asks.watch_reply', side_effect=repeat):
+         mock.patch.object(bulkcard, '_push', side_effect=repeat):
         key = call(tid, 'propose_email', items=emails(2))['batch']
         url = f'/api/reviews/batch/{key}/run'
         final, told = press(s, key)
@@ -945,18 +947,19 @@ def test_words_given_beside_items_that_every_item_gives_again_are_answered_with_
 
 def test_eight_emails_that_ask_wait_once_for_any_of_them_and_never_on_a_name_made_from_an_address():
     """Walk 28, K1: "Send 8 emails" - a watch per row, judged 8 times in the background: the header read "waiting for Buy's input" (buy@...),
-    the rail "Kitchen's" and the store a third address. One wait for the set, judged once; whoever of them answers, the task hears it."""
-    from taskuary import asks, sentjudge, waiton
+    the rail "Kitchen's" and the store a third address. The agent declares one wait for the set; whoever of them answers, the task hears it."""
+    from taskuary import sentjudge, waiton
     s, tid = world()
     boxes = ('buy', 'kitchen', 'info', 'hello', 'orders', 'cafe', 'shop', 'desk')
     mails = [{**m, 'to': f'{w}@dockside{i}.example'} for i, (m, w) in enumerate(zip(emails(8), boxes))]
     with mock.patch.object(server, 'store', s): out = call(tid, 'propose_email', items=mails)
     judged = []
     with mock.patch.object(outbound, 'send_out', lambda *a, **k: {'channel': 'email', 'to': k.get('to') or []}), \
-         mock.patch.object(outbound, 'send_block', lambda *a, **k: ''), mock.patch.object(asks, '_background', lambda f: f()), \
+         mock.patch.object(outbound, 'send_block', lambda *a, **k: ''), \
          mock.patch.object(sentjudge, 'judge_text', lambda *a, **k: judged.append(a) or {'asks_them': True, 'promise': False, 'what': '', 'due': None}):
         st, _ = press(s, out['batch'])
-    assert st['done'] == 8 and len(judged) == 1, ('one judgement for the set', len(judged))
+    assert st['done'] == 8 and not judged
+    waiton.declare(s, tid, ','.join(m['to'] for m in mails))
     t = s.get_task(tid)
     assert sorted(t['WaitingOn'].split(',')) == sorted(m['to'] for m in mails), t['WaitingOn']
     said = taskstate.said(taskstate.standing(s, tid))
@@ -1012,7 +1015,7 @@ def test_the_second_card_of_a_turn_waits_on_him_everywhere_after_his_press_on_th
     """The visual check, 2026-12-01: his press on a turn's first card sent a mail that asked Paula something - the task went waiting on her - and
     the card the same turn raised next read "agent working" on the header and "waiting for their input" on the rail for its whole wait.
     Every card a call waits at, at any place in the turn, is his move: on the header, the rail and the turn, with no clock."""
-    from taskuary import asks, chatlog, presswait, processing_unread, sentjudge, terminal as term
+    from taskuary import chatlog, presswait, processing_unread, sentjudge, terminal as term
     s, tid = world()
     sess = SimpleNamespace(sid='run1', alive=True, task_id=tid, waiting=lambda: False, busy=True, phase=lambda: 'working', store=s, started=time.time(), cli='claude')
     def raise_(text, to):
@@ -1035,12 +1038,16 @@ def test_the_second_card_of_a_turn_waits_on_him_everywhere_after_his_press_on_th
     with mock.patch.object(server, 'store', s), mock.patch.dict(term.SESSIONS, {'run1': sess}, clear=True), \
             mock.patch.object(general, 'to_agent', lambda *a, **k: 'woke'), mock.patch.object(presswait, 'HOLD_MAX', None), \
             mock.patch.object(outbound, 'send_out', lambda *a, **k: {'channel': 'email', 'to': k.get('to') or []}), \
-            mock.patch.object(outbound, 'send_block', lambda *a, **k: ''), mock.patch.object(asks, '_background', lambda f: f()), \
-            mock.patch.object(sentjudge, 'judge_text', lambda *a, **k: {'asks_them': True, 'promise': False, 'what': 'pay them', 'due': None}):
+            mock.patch.object(outbound, 'send_block', lambda *a, **k: ''), \
+            mock.patch.object(sentjudge, 'judge_text') as judge:
         t1, got1, rv1 = raise_('Hi Paula, two invoices are overdue - can you pay them this week? Alex', 'paula@vendor.example')
         assert (o := verdicts.decide(s, rv1, 'approve'))['ok'], o; t1.join(10)
         assert not t1.is_alive() and got1.get('done'), got1
-        assert s.get_task(tid)['Status'] == 'waiting', 'his press sent a mail that asked her: the task waits on her'
+        judge.assert_not_called()
+        assert 'check_back' in got1['done']
+        from taskuary import waiton
+        waiton.declare(s, tid, 'paula@vendor.example')
+        assert s.get_task(tid)['Status'] == 'waiting'
         t2, got2, rv2 = raise_('Hi Erin, the two test invoices are gone. Alex', 'erin@northwind.example')
         try: seen(rv2)
         finally: verdicts.decide(s, rv2, 'reject'); t2.join(10)
@@ -1249,3 +1256,31 @@ def test_a_meeting_he_asked_to_set_up_is_named_the_invite_and_an_answer_stays_an
         return cardqueue.what(s, {'rids': [rid], 'rows': [s.get_review(rid)]})
     assert named('schedule').startswith('the invite to ') and 'calendar answer' not in named('schedule')
     assert [named(a) for a in ('accept', 'decline', 'propose')] == ['the calendar answer'] * 3
+
+
+def test_a_ranked_mailbox_s_items_end_on_one_card_each_reply_to_its_own_sender_and_close_their_lines():
+    """The owner, 2026-12-25: "any bulk processing like emails should be the same thing. process them as one". Two people's mails on one task,
+    answered in one call and one press: each reply is on its own thread, and the task is done once both lines are."""
+    from taskuary import batch, ingest, rank
+    s = MemoryStore(); s.set_setting('owner_email', 'alex@northwind.example', 't')
+    s.save_source({'Channel': 'email', 'Address': 'alex@northwind.example', 'Owner': 'alex', 'Active': 1}, 't')
+    o = s.get_connector_by_type('outlook'); s.save_connector({'ConnectorId': o['ConnectorId'], 'Active': 1, 'ConfigJson': json.dumps({'bulk': 'rank'})}, 't')
+    for n, who in enumerate(('erin', 'gail'), 1):
+        m = s.add_message({'ExternalId': f'e{n}', 'ConversationId': f'c{n}', 'Channel': 'email', 'SourceName': 'alex@northwind.example', 'Subject': f'Question {n}',
+                           'FromName': who.title(), 'FromEmail': f'{who}@northwind.example', 'SentAt': '2026-12-25 08:00:00', 'BodyText': f'Is the {who} total right?',
+                           'Status': 'triaging', 'RecipientsJson': json.dumps({'to': ['alex@northwind.example'], 'cc': []})})
+        s.set_message_rank(m, 1 - n / 10, 'to you', 'rank')
+    says = json.dumps({'why': 'asks', 'asks_owner': True, 'sender_class': 'person', 'kind': 'general', 'intent': 'task', 'title': 'A question'})
+    with mock.patch.object(batch, 'start'), mock.patch.object(rank, 'rank_pending', return_value=0): ingest.drain(s, llm=lambda *a, **k: says)
+    t, = s.list_tasks(active_only=False); tid = t['TaskId']
+    sent = []
+    with mock.patch.object(server, 'store', s), mock.patch.object(outbound, 'send_block', lambda *a, **k: ''), \
+         mock.patch.object(outbound, 'reply_to_message', lambda st, m, text, *a, **k: sent.append((m['FromEmail'], text)) or {'channel': 'email', 'to': [m['FromEmail']]}):
+        out = call(tid, 'propose', kind='reply', items=[{'batch_item': 1, 'text': 'Hi Erin, it is right.'}, {'batch_item': 2, 'text': 'Hi Gail, it is 40 short.'}])
+        assert out['on_the_card'] == 2, out
+        rows = bulkcard.rows(s, out['batch'])
+        assert [batch.item_of(s, r)['Place'] for r in rows] == [1, 2]
+        st, _ = press(s, out['batch'])
+    assert st['done'] == 2, st
+    assert [i['State'] for i in batch.items(s, tid)] == ['done', 'done'] and s.get_task(tid)['Status'] == 'done'
+    assert sorted(sent) == [('erin@northwind.example', 'Hi Erin, it is right.'), ('gail@northwind.example', 'Hi Gail, it is 40 short.')], sent

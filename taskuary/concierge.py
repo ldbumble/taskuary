@@ -5506,8 +5506,7 @@ def _outcome_line(kind: str, p: dict, o: dict | None) -> str:
     if kind == 'review.approve' and o.get('reply_error'):
         return f" {str(o['reply_error']).replace('Done on GitHub, but the', 'But the', 1)} - it is kept as the draft."
     if kind == 'review.approve' and (o.get('sent') or {}).get('to'): return f" Sent to {', '.join(o['sent']['to'])}."
-    # Later says WHEN it comes back (funnel.later_until). A sent reply's watch is decided by the model after the send
-    # (asks.watch_reply, in the background), so the approve receipt no longer claims one
+    # Later says WHEN it comes back. Sending alone never schedules a check-back.
     if kind == 'item.settle' and o.get('says') and not o.get('closed'): return f" {o['says']}"
     # the app itself, by name (server._run_operation's handlers): the fact of what it did
     if kind in ('report.run', 'report.rerun') and o.get('ref'):

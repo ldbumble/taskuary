@@ -35,7 +35,7 @@ class SessionTest(unittest.TestCase):
         def wrap(store, tid, **k):
             self.wraps.append(k); store.update_task(tid, {'Status': 'done'}, k.get('actor') or 'x'); self.sess.alive = False
             return {'wrap': 'done'}
-        self.p = [mock.patch.object(batch, '_next'), mock.patch.object(wrapup, 'wrap', side_effect=wrap),
+        self.p = [mock.patch.object(wrapup, 'wrap', side_effect=wrap),
                   mock.patch.object(batch, '_later', side_effect=self.later.append),   # the grace after a turn: run by flush()
                   mock.patch.object(batch, '_tick', side_effect=self.ticks.append)]    # the pending close's poll: run by tick()
         for p in self.p: p.start()

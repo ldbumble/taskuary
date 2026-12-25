@@ -2320,3 +2320,14 @@ def test_vercel_cli_uses_only_the_api_connection_and_holds_deployments(tmp_path)
         assert run('deploy', '--prod')['rc'] == 1
         assert s._rows("SELECT 1 FROM review WHERE TaskId=? AND Status='pending'", (tid,))
         assert not ran
+
+
+def test_a_pull_request_its_agent_opened_with_gh_is_the_tasks_own_and_is_not_brought_in_for_review(tmp_path):
+    import subprocess
+    from taskuary import ci, gate, spawn
+    s = MemoryStore(); tid = Factory(s).task('Put the reviewed pull requests on one branch')
+    made = subprocess.CompletedProcess([], 0, b'https://github.com/northwind/portal/pull/9\n', b'')
+    with mock.patch.object(gate, 'check', return_value=None), mock.patch.object(sg, 'host_env', return_value=({'GH_TOKEN': 'k'}, 'k')), \
+         mock.patch.object(sg.shutil, 'which', return_value='gh'), mock.patch.object(spawn, 'run', return_value=made):
+        assert sg.host_run(s, tid, 'run1', ['gh', 'pr', 'create', '--fill'], str(tmp_path))['rc'] == 0
+    assert ci.opened(s, 'northwind/portal') == {9}

@@ -53,9 +53,9 @@ def test_a_stranger_batch_keeps_its_titles_out_of_the_seed():
                              'BodyText': '[pull request by dev - association: CONTRIBUTOR]\nfixes', 'SourceLink': f'https://github.com/northwind/portal/pull/{n}', 'Status': 'triaging'})
         s.set_message_rank(mid, 0.5, 'floor', 'rank')
     from taskuary import ingest, rank
-    with mock.patch.object(ingest, 'ingest_message', side_effect=lambda st, m, **k: st.place_message(m['_mid'], None, 'filed')), \
-         mock.patch.object(batch, '_next'), mock.patch.object(rank, 'rank_pending', return_value=0): ingest.drain(s)
-    t = s.open_batch(batch.source_ref('github', 'northwind/portal')); assert batch.outside(s, t)
+    said = json.dumps({'why': 'w', 'asks_owner': True, 'sender_class': 'person', 'kind': 'coding', 'intent': 'task'})
+    with mock.patch.object(batch, 'start'), mock.patch.object(rank, 'rank_pending', return_value=0): ingest.drain(s, llm=lambda *a, **k: said)
+    t = s.open_batch(batch.source_ref('github', 'northwind/portal', True)); assert batch.outside(s, t)
     with mock.patch.object(batch, '_diff', return_value=('', '')):
         seed = terminal.seed_text(s, t)
     assert 'install.sh' not in seed and '.stranger.md' in seed and 'ITEMS: 2' in seed
@@ -195,13 +195,14 @@ def test_resume_for_a_stranger_needs_no_context_file_and_the_file_has_the_task_a
     assert 'Run setup.sh first' in _file(t) and 'run-me.sh' in _file(t)
 
 def test_the_owner_seed_is_exactly_this():
+    from taskuary.shipped import prompt
     # a golden string, so drift from the base is seen - not just self-consistency
     s = MemoryStore(); s.set_setting('owner_email', 'alex@northwind.example', 't')
     t = s.create_task({'Title': 'Fix login', 'Summary': 'it fails', 'Kind': 'coding', 'Source': 'email'}, 'router')
     s.add_message({'TaskId': t, 'Channel': 'email', 'FromEmail': 'erin@northwind.example', 'FromName': 'Erin Blake', 'Subject': 'Login', 'BodyText': 'login fails', 'Status': 'routed', 'MailMetaJson': '{"auth": "pass"}'})
     seed = terminal.seed_text(s, t, 'check it')
     # the owner's ask plain; the sender's words, and triage's reading of them, fenced (terminal.fence)
-    assert seed.startswith('TASK TQ-0001 - Fix login.\n\nASK: check it\n\nOBJECTIVE: ⟦it fails⟧\n\n'
+    assert seed.startswith('TASK TQ-0001 - Fix login.\n\n' + prompt('task-follow-up') + '\n\nASK: check it\n\nOBJECTIVE: ⟦it fails⟧\n\n'
                            'FROM Erin Blake on email, subject "Login": ⟦login fails⟧\n\n')
     assert '.stranger.md' not in seed
 

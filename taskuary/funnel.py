@@ -325,12 +325,7 @@ def from_feed(store, rows: list, *, canonical=False) -> list:
                     own_reply=not no_one_behind(r.get('Channel')))
         subj = says(r)
         if r.get('MsgStatus') == 'triaging':
-            # A RANKED ARRIVAL WAITING ITS TURN IS NOT BEING TRIAGED (the owner, 2026-09-28: "they should be ranked
-            # and not triaged"): it is off the rail, counted by the "N more" pill on its input's last row
-            from .rank import mode_for
-            waits = mode_for(store, {'Channel': r.get('Channel'), 'SourceName': r.get('SourceName')}) == 'rank'
-            out.append(_item(f"msg:{r['MessageId']}", 'triaging', 'fyi', subj, why='just arrived - triage is deciding', settling=True,
-                             ranked_wait=waits, **base))
+            out.append(_item(f"msg:{r['MessageId']}", 'triaging', 'fyi', subj, why='just arrived - triage is deciding', settling=True, **base))
             if group and threads.get(group) is None: threads[group] = out[-1]
             continue
         # ...never a reply draft the thread has moved past (the owner's live task, 2026-11-13: "ready to send" over a draft he had answered
@@ -1465,17 +1460,6 @@ def pile(store, force: bool = False, quiet: bool = False, observed=_OBSERVE, see
             if id(i) not in prior or 'shows' not in i: _attach(i)
         _label_workstreams(store, p['items'])            # ...and which workstream each task row is under, for its small label
         p['alerts'] = alerts(store, p['items'])
-        # BULK PROCESSING: which row wears the "250 more" pill. None on an install that ranks
-        # nothing, which is what keeps this whole feature invisible to an owner who takes one
-        # item at a time (the owner, 2026-09-18: "i should not see it since i process each by
-        # itself and not in bulk").
-        try:
-            from . import rank
-            p['more_markers'] = rank.more_markers(store, p['items'])
-            p['rank_numbers'] = rank.rank_numbers(store, p['items'])
-        except Exception as e:
-            logger.debug(f'the ranked count did not reach the rail: {e}')
-            p['more_markers'], p['rank_numbers'] = [], {}
         # ...and a BATCH row says how far it got: "2 of 4 done · ③ needs you", with a bar of its items (batch.py)
         try:
             from . import batch
@@ -2089,16 +2073,6 @@ def settle(store, key: str, verb: str, by: str = 'owner', hours: float = None, n
         try: settle(store, k, verb, by, hours, note, read=read, thread=())
         except Exception as e: logger.debug(f'funnel: {k} under {key} not settled - {e}')
     invalidate()
-    # BULK PROCESSING: an item leaving the head is what pays for the next one to be judged - triage
-    # is spent as the owner makes room, not 300 times on arrival (rank.py). `later` counts: it holds
-    # the ITEM, never the queue behind it (the owner, 2026-09-18: "later should open the slot").
-    # A bare `surfaced` does not - it was shown, not dealt with, and the head is still full.
-    if verb in ('done', 'later', 'skip') or (verb == 'surfaced' and read):
-        try:
-            from . import rank
-            if rank.any_rank(store): rank.top_up(store, 1)
-        except Exception as e:
-            logger.debug(f'the ranked queue did not top up: {e}')
     return {'key': key, 'verb': verb, 'until': until, **({'says': says} if says else {})}
 
 

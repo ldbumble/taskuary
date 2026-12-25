@@ -15,7 +15,7 @@ const REPLACED = "superseded - a later turn's reply took its place";
 export const REPLACED_SAID = "Replaced by the agent's later reply";
 // ...one set aside with no why of its own, in the server's words (card._aside)
 export const ASIDE_SAID = "Greyed - the chat moved past it";
-const TAKERS = ["agent", "assistant", "taskuary"], VERBS = { approved: "yes", sent: "yes", edited: "edited", rejected: "no", no_reply: "no", closed_unsent: "no" };
+const TAKERS = ["agent", "assistant", "taskuary"], VERBS = { copied: "copy", approved: "yes", sent: "yes", edited: "edited", rejected: "no", no_reply: "no", closed_unsent: "no" };
 const MARKS = { failed: "failed", handed: "handed", set_aside: "aside", withdrawn: "withdrawn" };
 const parse = (v) => { try { return (typeof v === "string" ? JSON.parse(v || "{}") : v) || {}; } catch { return {}; } };
 const result = (r) => parse(r?.FinalText)?.result || {};
@@ -27,7 +27,7 @@ const stateOfRow = (r) => {
   if (s === "superseded" && PASSED.includes(n) || n === CLOSED) return "set_aside";
   if (s === "superseded" && (FAILED.includes(n) || !!r.ActError)) return "failed";
   if (["approved", "edited", "sent"].includes(s)) return "done";
-  return ["rejected", "no_reply", "closed_unsent"].includes(s) && !TAKERS.includes(r?.DecidedBy) ? "done" : "withdrawn";
+  return ["copied", "rejected", "no_reply", "closed_unsent"].includes(s) && !TAKERS.includes(r?.DecidedBy) ? "done" : "withdrawn";
 };
 const errorOf = (r) => { const d = r?.DeliveryState, why = String(r?.Reason || "").replace(/^Not sent:\s*/, "").trim();
   return String(r?.ActError || "") || (d === "failed" ? why || "the send was refused" : d === "unknown" ? why || "the provider has not confirmed it" : ""); };
@@ -36,7 +36,7 @@ export const HANDING = "Handing it over to the agent…";
 export const built = (r) => {
   if (!r) return EMPTY;
   const state = stateOfRow(r), verb = ["done", "handed"].includes(state) ? VERBS[r.Status] ?? null : null;
-  const mark = state === "done" ? (verb === "no" ? "dismissed" : "approved") : MARKS[state] || "";
+  const mark = state === "done" ? (verb === "copy" ? "copied" : verb === "no" ? "dismissed" : "approved") : MARKS[state] || "";
   const waits = state === "pending" && r.Status === "pending";
   return { id: r.ReviewId, state, verb, words: "", mark, error: errorOf(r), url: String(result(r).url || ""), presses: [],
     waits, lit: waits, aside: mark === "withdrawn" && r.DecideNote === REPLACED ? REPLACED_SAID : mark === "aside" ? asideOf(r) : "",

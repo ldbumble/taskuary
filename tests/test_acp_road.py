@@ -1666,6 +1666,18 @@ def test_the_wall_opens_taskuarys_own_folder_and_every_cli_it_installs_before_an
     assert all(os.path.normcase(p) != home_n for p, *_ in sw.places(sandbox.policy())[1:]), 'his profile is the first place only'
 
 
+def test_the_wall_opens_the_cli_behind_a_store_alias_never_the_alias(tmp_path, monkeypatch):
+    "An older Claude Desktop's alias is first on PATH: the wall opened WindowsApps, and the CLI Sign in starts was refused to the agents' user."
+    from taskuary import sandbox
+    home = tmp_path / 'home'; cli = home / '.local' / 'bin' / 'claude.exe'
+    monkeypatch.setattr(sandbox.Path, 'home', lambda: home); monkeypatch.setattr(sandbox, 'denied', lambda: [])
+    monkeypatch.setattr(agents, 'node_exe', lambda near='': ''); monkeypatch.setattr(agents, '_programs_copy', lambda b: '')
+    monkeypatch.setattr(sandbox.sys, 'executable', ''); monkeypatch.setattr(sandbox.sys, '_base_executable', '', raising=False)
+    alias = str(home) + r'\AppData\Local\Microsoft\WindowsApps\claude.exe'
+    monkeypatch.setattr(agents.pathcache, 'which', lambda c, path=None, **k: (alias if path is None else str(cli)) if c == 'claude' else None)
+    assert sandbox.runtimes() == [os.path.realpath(str(cli.parent))]
+
+
 def test_a_start_ahead_waits_for_the_wall_going_on_his_folders():
     """His live app, 2026-12-17: at launch the start ahead ran while the wall still went on his folders, and failed ("the wall is still
     going on your folders (2 of 3 done)"). It waits for the wall, then starts."""

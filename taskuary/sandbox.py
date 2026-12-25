@@ -19,6 +19,7 @@ class WallError(OSError):
     "The wall cannot be built now (not set up yet, or broken): the start waits, queued, with why in one line."
 class NoWall(OSError):
     "No wall exists on this system (Linux): an agent start is refused, said in one line."
+NOT_YET = "the wall agents run in is not set up on this computer yet"
 NO_WALL = "agents don't run on Linux yet: the sandbox Taskuary runs every agent in isn't available here"
 
 # his secrets outside floor._CREDS: what a walled agent never reads, written once here (home-relative; a missing one is skipped)
@@ -78,10 +79,10 @@ def runtimes() -> list:
     for him). Outside his profile they are Windows' own to share; a denied place is never one of them. TASKUARY'S OWN TOO (his fresh install,
     2026-12-21: Sign in opens a live pane through Taskuary.exe as the agents' user, and Taskuary installs under his profile - "starting as the
     agents' user: Access is denied" until his profile's grant, behind, reached it): the interpreter that runs us, and every AI CLI it installs."""
-    from . import agents, cliinstall, pathcache
+    from . import agents, cliinstall
     h, no = Path.home(), denied()
-    # ...each CLI where Sign in finds it (cliinstall.find: PATH, then where its installer puts it - one this process's PATH predates)
-    found = [agents.node_exe(), sys.executable, getattr(sys, '_base_executable', '')] + [pathcache.which(c) or cliinstall.find(n) for n, c in cliinstall.BINARY.items()]
+    # ...each CLI where Sign in finds it (cliinstall.find: PATH, past a Store alias of its name, then where its installer puts it)
+    found = [agents.node_exe(), sys.executable, getattr(sys, '_base_executable', '')] + [cliinstall.find(n) for n in cliinstall.BINARY]
     dirs = {os.path.dirname(os.path.realpath(f)) for f in found if f}
     return sorted(d for d in dirs if _under(d, h) and not any(_under(d, x) for x in no))
 
@@ -94,6 +95,15 @@ BUILD = {'left': 0, 'of': 0, 'at': '', 'behind': 0, 'behind_of': 0}           # 
 def building() -> str:
     "'' unless the wall is still going on his folders - then that fact in one line (a start waits for it, the card says it)."
     return f"the wall is still going on your folders ({BUILD['of'] - BUILD['left']} of {BUILD['of']} done)" if BUILD['left'] else ''
+
+def settled(most: float = None) -> bool:
+    "Wait while the wall is still going on his folders - at most `most` seconds, where given -> is it done?"
+    from . import spawn
+    end = None if most is None else time.monotonic() + most
+    while building() and not spawn.closing():
+        if end is not None and time.monotonic() > end: return False
+        time.sleep(0.5)
+    return True
 
 def opening() -> str:
     """'' unless his folders are still being opened to the agents behind the wall (sandbox_win.build's `behind`: his profile's grant, mends of an

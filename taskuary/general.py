@@ -3851,7 +3851,10 @@ def take_line(store, tid: int, text: str, files=None, actor='owner', line_id=Non
     from . import presswait
     begun, held = [False], presswait.holding(at=(store, tid))       # ...read before his line settles anything: the call it lets go is gone a beat later
     try:
-        with store.one_write(): t, line_id, wid, answers = _keep_line(store, tid, text, files, actor, line_id, built, begun)
+        with store.one_write():
+            t, line_id, wid, answers = _keep_line(store, tid, text, files, actor, line_id, built, begun)
+            # ...his words with it: taken a write later, the call the card let go looked between the two and was answered without them
+            if answers is not None and held: take_kept(store, tid, [wid], told=not any(str(x).startswith('rv') for x in answers))
     except Exception:
         if begun[0]: answered(tid, every=True, store=store)
         raise
@@ -3862,7 +3865,7 @@ def take_line(store, tid: int, text: str, files=None, actor='owner', line_id=Non
     # steer of its own besides (the hold probe, 2026-12-01: a line steered into a session held in a call cut that call on Claude, and on Codex a
     # prompt into a turn at work is a cancel and a new turn - the held call's answer lost on both)
     if answers is not None and held:
-        take_kept(store, tid, [wid], told=not any(str(x).startswith('rv') for x in answers)); answered(tid, every=True, store=store)
+        answered(tid, every=True, store=store)
         return {'kept': wid, 'answered': True}
     if not wait:
         store.after_write(threading.Thread(target=lambda: _start_behind(store, tid, t, text, files, actor, line_id, wid, kw), daemon=True, name=f'line-{tid}').start)

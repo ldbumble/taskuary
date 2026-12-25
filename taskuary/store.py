@@ -2892,7 +2892,8 @@ class SQLiteStore:
         """Mark the initial swarm turn even if a task resumes or two requests arrive together."""
         with self.lock, self._undone():
             cur = self.cx.execute("UPDATE task SET SwarmStarted=1 WHERE TaskId=? AND SwarmPick IS NOT NULL AND SwarmStarted=0", (tid,))
-            self.cx.commit(); self._writes += 1
+            self.cx.commit()
+            if cur.rowcount: self._writes += 1
             return cur.rowcount == 1
 
     def create_task(self, fields, actor, numbered=True, *, debate=None, yolo=False, swarm=None):

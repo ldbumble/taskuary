@@ -37,7 +37,7 @@ export default function DebatePicker({ choices, pair, change, busy, primary, swa
         { text: "Solo", on: !pair, press: () => change(null), title: "One agent works the task." },
         ...(second || (pair && !pair.swarm) ? [{ text: "Dual", on: !!pair && !pair.swarm, press: () => change(pair && !pair.swarm ? pair : { first, partner: second }),
           title: "Two agents review each other's work until one agrees." }] : []),
-        ...(swarm ? [{ text: "Agent Swarms", on: !!pair?.swarm, press: () => change({ swarm: true, pick: swarm.pick }),
+        ...(swarm ? [{ text: "Agent Swarms", on: !!pair?.swarm, press: () => change(pair?.swarm ? pair : { swarm: true, pick: swarm.pick }),
           title: "Your subscription AI delegates work to its own agents." }] : []),
       ]} />}
       {beside}

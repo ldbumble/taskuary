@@ -60,6 +60,18 @@ def test_followup_keeps_the_swarm_skill_and_does_not_restart(monkeypatch):
     assert 'Continue from' in again and 'Continue from' not in first
 
 
+def test_repeat_swarm_claim_preserves_display_cache_generation():
+    store = MemoryStore()
+    tid = store.create_task({"Title": "Example"}, "owner", swarm="cli:codex")
+    before = store._writes
+    assert store.begin_swarm(tid)
+    assert store._writes == before + 1
+    assert not store.begin_swarm(tid)
+    assert not store.begin_swarm(tid)
+    assert store._writes == before + 1
+    assert store.get_task(tid)["SwarmStarted"] == 1
+
+
 def test_solo_is_the_default():
     store = MemoryStore()
     tid = store.create_task({"Title": "Ordinary task"}, "owner")

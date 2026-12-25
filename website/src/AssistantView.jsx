@@ -1074,7 +1074,7 @@ function Line({ m, lastBrief = false, live, last, moves = false, actions, fresh,
       onSaved={() => actions.walkSaved(m.id)} />,
     brief: <BriefCard card={m.card} onStart={actions.start} />,
     // SET UP TASKUARY is the two cards, not the 13-stop walk (the owner, 2026-10-14: "what is this garbage ... where are the cards")
-    firstrun: <FirstRun revisit onChanged={actions.reload} onWalk={() => actions.start(null)} />,
+    firstrun: <FirstRun revisit onChanged={actions.reload} onFinish={actions.reload} />,
     fyis: <FyisCard card={c} onDone={actions.done} onTimeline={actions.timeline} onAgent={actions.agent} onMake={(i) => actions.propose("mine", i.key, true)} table={table}
       movedTo={actions.movedTo} onOpenRef={actions.openRef} />,
   }[kind] : null;
@@ -3242,9 +3242,9 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
   // (welcome.arrive) - that card drew a row list of its own, which was not the opener (the owner, 2026-10-08)
   const welcome = (m = null) => firstRun ? (
     // FIRST RUN (the owner, 2026-10-14: "first time you login the setup ... on the assistant canvas"): three questions in place of
-    // the day, until the walk starts. The popup checklist is gone; this is the one road.
+    // the day, until setup is finished or left. The popup checklist is gone; this is the one road.
     <div className="tq-msg tq-welcome-msg"><div className="avatar"><AssistantMark /></div>
-    <div className="tq-welcome"><FirstRun onChanged={() => loadPile(true)} onWalk={() => { setFirstRun(false); start(null); }}
+    <div className="tq-welcome"><FirstRun onChanged={() => loadPile(true)}
       onFinish={() => { setFirstRun(false); loadPile(true); }} hidden={setupCovered.current} /></div></div>
   ) : (
     <div className="tq-msg tq-welcome-msg"><div className="avatar"><AssistantMark /></div>
@@ -3432,7 +3432,10 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
     title: backNav.kind === "row" ? btnHint("back") : backNav.label || backNav.why, disabled: backNav.disabled || moving || (!current && !walk), why: moving ? "" : backNav.why,
     run: goBack },      // ...greyed on the day before a walk, never gone: the bar keeps its two buttons (the owner, 2026-12-18)
     // ...and its other half where no card brings a Next: the walk, greyed while nothing waits (railNavigation takes it last)
-    ...(walkHost ? [{ id: WALK, group: "decide", label: btn("walk"), title: btnHint("walk"), disabled: walkOff || (!canAdvance && !onYou), run: () => start(null) }] : [])], !browsing);
+    ...(walkHost ? [{ id: WALK, group: "decide", label: btn("walk"), title: btnHint("walk"), disabled: walkOff || (!canAdvance && !onYou), run: () => start(null) }] : [])],
+    // ...but SETUP HAS ITS OWN (the owner, 2026-10-15: "always have next/back button if possible"): the day's Back, greyed with no walk behind it, stood in its place
+    // and no step of setup could be gone back from
+    !browsing && !(firstRun && !setupCard));
   const atEnd = !!current && table.speaks && onWalk && !walkNow.below;
   useEffect(() => { navEnd(atEnd); }, [atEnd]);
   useEffect(() => () => navEnd(false), []);

@@ -265,12 +265,12 @@ class StateTests(unittest.TestCase):
         self.assertEqual(at(False, [], [])['todo'], 'pick your AI')
         done = at(True, ['Work mail'], [{'MessageId': 1}])
         self.assertIn('optional', done['next']); self.assertNotIn('Walk me through my tasks', done['next'])   # a button setup does not offer is not named (Advisor audit, 2026-10-15)
-        # the mail read and About your work unanswered: that is the step left, not "reading your mail" (2026-10-17)
-        self.assertEqual(done['todo'], 'about your work')
+        # the mail read and Is this you? unanswered: that is the step left, not "reading your mail" (2026-10-17)
+        self.assertEqual(done['todo'], 'is this you?')
         s.set_setting('triage_ai', 'cli:codex', 'owner')
         self.assertEqual(at(True, [], [])['todo'], 'connect your main source')
-        self.assertEqual(at(True, ['Work mail'], [])['todo'], 'about your work')
-        firstrun.skip_about(s)
+        self.assertEqual(at(True, ['Work mail'], [])['todo'], 'is this you?')
+        firstrun.save_about(s, {})
         self.assertEqual(at(True, ['Work mail'], [])['todo'], 'reading what came in')
         self.assertEqual(at(True, ['Work mail'], [{'MessageId': 1}])['todo'], '')
 
@@ -279,14 +279,14 @@ class StateTests(unittest.TestCase):
         def chip(inbound, items):
             with mock.patch.object(server, 'store', s), mock.patch('taskuary.setup._ai', return_value={'ready': True, 'Name': 'x', 'pick': ''}),                     mock.patch('taskuary.setup._inbound', return_value=inbound), mock.patch('taskuary.setup._first_items', return_value=items),                     mock.patch('taskuary.clis.detect', return_value=[]):
                 return TestClient(server.app).get('/api/setup').json()
-        s.set_setting('triage_ai', 'cli:codex', 'owner'); firstrun.skip_about(s)
+        s.set_setting('triage_ai', 'cli:codex', 'owner'); firstrun.save_about(s, {})
         out = chip([], [])
         self.assertEqual((out['step'], out['todo'], out['left']), ('email', 'connect your main source', 1))
-        # About your work unanswered is a step left too: the chip read plain "Setup" over a survey never seen (2026-10-16)
+        # Is this you? unanswered is a step left too: the chip read plain "Setup" over a survey never seen (2026-10-16)
         s.set_setting(firstrun.ABOUT_KEY, '', 't')
         out = chip(['Work mail'], [{'MessageId': 1}])
-        self.assertEqual((out['left'], out['todo']), (1, 'about your work'))
-        firstrun.skip_about(s)
+        self.assertEqual((out['left'], out['todo']), (1, 'is this you?'))
+        firstrun.save_about(s, {})
         self.assertEqual(chip(['Work mail'], [{'MessageId': 1}])['left'], 0)
 
     def test_no_report_asks_an_ai_nobody_picked_yet(self):
@@ -523,7 +523,7 @@ class NonCoderAuditTests(unittest.TestCase):
         self.assertNotIn('npm', out['why']); self.assertIn('npm', firstrun._fix(self.s)['detail'])
 
     def test_an_empty_mailbox_says_nothing_new_rather_than_reading_for_good(self):
-        self.s.set_setting('triage_ai', 'cli:codex', 'owner'); firstrun.skip_about(self.s)
+        self.s.set_setting('triage_ai', 'cli:codex', 'owner'); firstrun.save_about(self.s, {})
         g = self.s.get_connector_by_type('gmail')
         self.s.save_connector({'ConnectorId': g['ConnectorId'], 'Active': 1}, 'owner')
         self.s._exec('UPDATE connector SET LastSyncAt=? WHERE ConnectorId=?', ('2026-10-17 09:00:00', g['ConnectorId']))
@@ -565,7 +565,7 @@ class MainSourceTests(unittest.TestCase):
     def passes(self, st):
         rail = {r['key']: r for r in st['rail']}
         self.assertEqual(st['step'], 'reading'); self.assertTrue(rail['mail']['done']); self.assertTrue(rail['about']['open'])
-        self.assertEqual(st['todo'], 'about your work'); self.assertTrue(st['sources'], 'About your work counts it as connected')
+        self.assertEqual(st['todo'], 'is this you?'); self.assertTrue(st['sources'], 'Is this you? counts it as connected')
 
     def test_a_task_system_alone_passes(self):
         c = self.on('monday', 'monday', 'Alex Doyle')
@@ -578,7 +578,7 @@ class MainSourceTests(unittest.TestCase):
         with mock.patch.object(server, 'store', self.s), mock.patch.object(firstrun, 'first_digest'):
             r = client.post('/api/setup/first-run/finish')
             self.assertEqual(r.status_code, 409); self.assertIn('Connect your main source', r.json()['detail'])
-            self.on('monday', 'monday', 'Alex Doyle'); firstrun.skip_about(self.s)
+            self.on('monday', 'monday', 'Alex Doyle'); firstrun.save_about(self.s, {})
             self.assertEqual(firstrun.unfinished(self.s), '')
             self.assertEqual(client.post('/api/setup/first-run/finish').status_code, 200)
         self.assertEqual(self.s.get_setting(firstrun.DISMISSED), '1')

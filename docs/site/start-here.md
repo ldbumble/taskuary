@@ -49,8 +49,8 @@ agent runs in is not built yet, so an agent start there is refused in one line.
 
 ## Your first run
 
-The first time it opens, the Assistant asks three questions. Each one is answered by clicking a
-card, and the cards are the same ones the [Connections](connections) page shows. The line at the
+The first time it opens, the Assistant asks three questions. The first two are answered by clicking
+a card, and the cards are the same ones the [Connections](connections) page shows. The line at the
 top always says what to do next, and so do the Work list and the **Setup** chip in the top bar.
 
 1. **What AI do you have?** Click the one you already pay for: Claude, ChatGPT, Gemini or
@@ -67,21 +67,20 @@ top always says what to do next, and so do the Work list and the **Setup** chip 
    Verification is on; its card can sign in with Google afterwards, which adds the calendar. Any other mailbox takes its address, server and password. If your work
    arrives somewhere else, **More chat and task options** has Teams, Slack, WhatsApp, Discord,
    monday.com, Jira, GitHub, Linear, Asana and the rest. The step is done once one of them is
-   connected and passes its test. Before Taskuary writes your job description it asks you to
-   connect your other sources too.
+   connected and passes its test.
+3. **Is this you?** One page of what your mail says about you: your name, title, organisation, email
+   signature and the systems you work in, then your job with what you work on, how you write and how
+   you like to work. It fills itself in, a part at a time. Fix anything that's off, untick any work
+   that isn't yours, then press **Looks right**.
 
-   **About your work** follows, one question a screen, nine in all: your name, organisation,
-   title, email signature, the systems you work in, your other sources, then **About your work**
-   itself, then how you write and who you are. Each answer is filled in from your mail where it can
-   be. The About your work screen has your job description on top, as your mail describes it, and
-   **What you work on** below it: six months of your mail grouped into the separate bodies of work
-   you do. Rename one, tick **Personal** for life outside work (nothing there is learned from), or
-   untick one that isn't yours. One **Next** keeps both. Next does not wait for the grouping: if it
-   is still running, the list fills in on its own with every one kept and none personal, and you can
-   change it later on **About you**, under **What you work on**.
-3. **Any other connection you'd like to set up?** While what came in is read, WhatsApp, Teams,
-   Slack and Telegram are offered, and **More connections** shows the rest. This one is optional:
-   press **Walk me through my tasks** when you are ready.
+   You don't have to wait for it. While it is still being written the button is **Go to my tasks**;
+   the page carries on without you and is there under **Setup** on the top bar when you come back.
+   **Add another source** at the top takes you back to connect a second mailbox or a chat, and it is
+   read too. You can change any of it later on **About you**.
+
+On a computer where the agents' sandbox has to be set up first, that is one more press. **Setup
+complete** then offers what is optional: **Connect more apps**, and **I write code**, which turns on
+Developer mode and offers GitHub.
 
 ### Open your first task
 
@@ -91,7 +90,7 @@ what Taskuary made of it and what it has set up for you - a drafted reply waits 
 **Send**. **Next** brings the one below it; **Walk me through my tasks** takes you through all of
 them in order.
 
-**Setup** on the top bar opens the same three questions again whenever you want to
+**Setup** on the top bar opens the same three steps again whenever you want to
 change the AI or your sources. Setup does not overwrite an existing user's model or connection
 configuration.
 

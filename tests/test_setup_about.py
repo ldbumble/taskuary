@@ -8,7 +8,7 @@ from unittest import mock
 
 import pytest
 
-from taskuary import firstrun
+from taskuary import firstrun, histgen
 from taskuary.store import MemoryStore
 from tests.waiting import until, stays
 
@@ -65,7 +65,7 @@ class AboutTests(unittest.TestCase):
         job = s.get_doc('job')
         self.assertIn('I own payroll and vendor payments', job); self.assertNotIn('month-end close depends on', job)
         self.assertEqual(job.count('<!-- fromhistory:start -->'), 1)
-        self.assertEqual(firstrun.about(s)['job'], '### What my job is\n- I own payroll and vendor payments, end to end.')
+        self.assertEqual(firstrun.learned_job(s), '### What my job is\n- I own payroll and vendor payments, end to end.')
 
     def test_the_signature_checked_at_setup_is_the_one_saved(self):
         s = MemoryStore()
@@ -171,12 +171,111 @@ class AboutTests(unittest.TestCase):
         st = firstrun.job_state(s)
         self.assertEqual(st['state'], 'failed'); self.assertIn('no mail history', st['why'])
 
-    def test_only_the_name_guessed_from_the_address_is_open_to_the_mails_suggestion(self):
+    # IS THIS YOU? (the owner, 2026-12-24): one page of what the mail says, read behind it, his to correct
+    MAIL = {'name': 'Alex Doyle', 'org': 'Northwind', 'role': 'Finance systems lead', 'signature': 'Alex Doyle', 'systems': ['Workday']}
+
+    def read(self, s, ans=None, says=None, failed=()):
+        "The page opened, and its read seen through: (what it answered at once, what it says after, the drafts written)."
+        import threading
+        wrote, shown = [], threading.Event()
+        def mail(st): shown.wait(5); return dict(says or self.MAIL)
+        def write(name):
+            wrote.append(name)
+            if name in failed: raise RuntimeError('the AI is down')
+            if name != 'workstreams': histgen.put_learned(s, name, f'_generated now_\n\n- {name}', 'histgen')
+        with mock.patch.object(firstrun, 'suggest_about', side_effect=mail) as asked, \
+             mock.patch.object(firstrun, '_propose', side_effect=lambda st: write('workstreams')), mock.patch('taskuary.histgen.generate', side_effect=lambda st, name, days=90: write(name)):
+            first = firstrun.read_me(s, ans); shown.set()
+            over = lambda: firstrun._reading(s)['state'] != 'running' and firstrun._drafts(s)['_on'] == 0 and all(d['state'] != 'running' for d in firstrun.drafts(s).values())
+            self.assertTrue(until(over, 5) and stays(over, .1))
+        return first, firstrun.about(s), wrote, asked.call_count
+
+    def test_the_page_is_filled_in_from_the_mail_and_the_mail_is_never_written_down_as_his_answer(self):
         s = MemoryStore()
-        s.set_setting('owner_name', 'Alex', 'owner')                         # read off alex@... when the mail connected
-        self.assertEqual(firstrun.about(s)['guessed'], ['name'])
-        firstrun._who(s, {'name': 'Alex Doyle'})
-        self.assertEqual(firstrun.about(s)['guessed'], [])                   # answered: a reload never puts the guess back
+        first, a, wrote, asked = self.read(s)
+        self.assertEqual(first['reading']['state'], 'running', 'the page is there at once')
+        self.assertEqual({k: a[k] for k in self.MAIL}, self.MAIL); self.assertEqual(sorted(wrote), sorted(firstrun.DRAFTS))
+        self.assertEqual((s.owner()['owner'] == 'Alex Doyle', s.get_setting('owner_title'), s.get_setting('email_signature')), (False, None, ''))
+        self.assertIn('Finance systems lead', histgen.owner_block(s), 'the drafts are written knowing it')
+        self.assertFalse(firstrun.state(s)['about_done'])
+        # ...his press on Looks right is what makes it his
+        firstrun.save_about(s, {k: a[k] for k in self.MAIL})
+        self.assertEqual((s.owner()['owner'], s.get_setting('owner_title'), s.get_setting('email_signature')), ('Alex Doyle', 'Finance systems lead', 'Alex Doyle'))
+        self.assertEqual(firstrun.guess(s), {})
+
+    def test_opened_again_the_page_reads_nothing_twice(self):
+        """Left for his tasks and come back to, or the app restarted: what was read is shown, and only a draft that is missing is written."""
+        s = MemoryStore()
+        self.read(s)
+        self.assertEqual(self.read(s)[2:], ([], 0))
+        firstrun._JOB.pop(s); wrote = self.read(s)[2:]
+        self.assertEqual(wrote, (['workstreams'], 0), 'a restart: the one draft with nothing kept, and the mail not asked who he is again')
+        firstrun.save_about(s, self.MAIL); firstrun._JOB.pop(s)
+        self.assertEqual(self.read(s)[2:], ([], 0), 'answered: never read again by itself')
+
+    def test_what_he_typed_is_his_whatever_the_mail_says_after(self):
+        s = MemoryStore()
+        self.read(s, {'role': 'Payroll lead', 'signature': '', 'systems': ['ADP']})
+        a = firstrun.about(s)
+        self.assertEqual((a['role'], a['signature'], a['systems'], a['name']), ('Payroll lead', '', ['ADP'], 'Alex Doyle'))
+
+    def test_a_box_he_emptied_stays_empty(self):
+        s = MemoryStore()
+        self.read(s)
+        firstrun.read_me(s, {'org': '', 'name': '', 'systems': []}); a = firstrun.about(s)
+        self.assertEqual((a['org'], a['name'], a['systems'], a['role']), ('', '', [], 'Finance systems lead'))
+        firstrun.read_me(s, {'role': 'Payroll lead'}); a = firstrun.save_about(s, {**self.MAIL, 'role': '', 'org': ''})
+        self.assertEqual((a['role'], a['org'], s.get_setting('owner_title')), ('', '', ''))
+
+    def test_a_read_that_failed_is_asked_again_as_the_page_opens_and_one_never_looks_over_before_its_drafts_are_under_way(self):
+        s = MemoryStore()
+        self.read(s, says={'error': 'no mail read yet'}, failed=('job', 'style'))
+        _, a, wrote, asked = self.read(s)
+        self.assertEqual((a['reading']['state'], a['role'], asked, sorted(wrote)), ('ready', 'Finance systems lead', 1, ['job', 'style']))
+        t, quiet = MemoryStore(), []
+        with mock.patch.object(firstrun, 'learn', side_effect=lambda st, ans, docs=(): quiet.append(firstrun._reading(st)['state'])), mock.patch.object(firstrun, 'suggest_about', return_value=dict(self.MAIL)):
+            firstrun.read_me(t); self.assertTrue(until(lambda: firstrun._reading(t)['state'] == 'ready', 5))
+        self.assertEqual(quiet, ['running'])
+
+    def test_what_he_corrects_while_that_draft_is_on_its_way_stands(self):
+        import threading
+        s, go = MemoryStore(), threading.Event()
+        def write(st, name, days=90): go.wait(5); histgen.put_learned(st, name, '_generated now_\n\n- the mail said so', 'histgen')
+        with mock.patch('taskuary.histgen.generate', side_effect=write):
+            firstrun.learn(s, {}, docs=('style',)); firstrun.accept(s, 'style', '- my own words'); go.set()
+            self.assertTrue(until(lambda: firstrun._drafts(s)['_on'] == 0, 5))
+            self.assertEqual(firstrun.learned_job(s, 'style'), '- my own words')
+            firstrun.learn(s, {}, wait=True, docs=('style',))                    # ...Write it again is his ask for a new one
+        self.assertEqual(firstrun.learned_job(s, 'style'), '- the mail said so')
+
+    def test_his_name_confirmed_changes_no_draft_and_the_page_shows_names_not_tokens(self):
+        """The name read off alex@ is "Alex": confirmed as Alex Doyle, a sign-off "Best, Alex" turned into "Best, Alex Doyle", and a job he never touched
+        was marked corrected by him. The style guide's own {{owner_first}} stood on the page as it is written."""
+        s = MemoryStore(); s.set_setting('owner_name', 'Alex', 'owner')
+        histgen.put_learned(s, 'style', '_generated now_\n\n- I sign off "Best, {{owner_first}}" or "Alex"', 'histgen')
+        histgen.put_learned(s, 'job', '_generated now_\n\n- Alex runs the close', 'histgen')
+        d = firstrun.drafts(s)
+        self.assertEqual(d['style']['text'], '- I sign off "Best, Alex" or "Alex"')
+        firstrun.save_about(s, {**ANSWERS, 'job': d['job']['text']})
+        self.assertEqual((firstrun.learned_job(s, 'style'), firstrun.learned_job(s)), ('- I sign off "Best, Alex" or "Alex"', '- Alex runs the close'))
+        self.assertNotIn(firstrun.HIS, s.get_doc('job')); self.assertEqual(s.owner()['owner'], 'Alex Doyle')
+
+    def test_another_source_is_read_too_and_a_draft_he_corrected_stays_his(self):
+        s = MemoryStore()
+        self.read(s)
+        firstrun.accept(s, 'style', '- short, and to the point')
+        with mock.patch.object(firstrun, 'sources', return_value=[{'address': 'alex@northwind.example'}]):
+            _, a, wrote, asked = self.read(s, says={**self.MAIL, 'role': 'Finance lead'})
+            self.assertEqual((sorted(wrote), asked, a['role']), (['job', 'soul', 'workstreams'], 1, 'Finance lead'))
+            firstrun._JOB.pop(s); self.assertEqual(self.read(s)[3], 0, 'read once, a restart since or not')
+        self.assertEqual(self.read(s)[2:], ([], 0), 'a source taken away is nothing new to read')
+        self.assertIn('short, and to the point', a['drafts']['style']['text'])
+
+    def test_a_read_that_fails_says_why_and_the_page_still_takes_his_answers(self):
+        s = MemoryStore()
+        a = self.read(s, says={'error': 'no mail read yet'}, failed=('job',))[1]
+        self.assertEqual((a['reading'], a['drafts']['job']['state']), ({'state': 'failed', 'why': 'no mail read yet'}, 'failed'))
+        firstrun.save_about(s, ANSWERS); self.assertTrue(firstrun.state(s)['about_done'])
 
     def test_the_mailbox_step_lists_every_mailbox_connected_and_switched_on(self):
         """EVERY MAILBOX BEFORE THE JOB (the owner, 2026-10-20): setup's mailbox step lists what is connected so far - each Gmail and
@@ -184,7 +283,7 @@ class AboutTests(unittest.TestCase):
         s = mailboxes(MemoryStore(), ('gmail', 'alex.doyle@mail.example'), ('imap', 'alex@northwind.example'), ('imap', 'ALEX@northwind.example'))
         off = s.get_connector_by_type('outlook')['ConnectorId']
         s.save_source({'Channel': 'email', 'Address': 'shared@northwind.example', 'Active': 1, 'ConnectorId': off}, 't')   # its card is off
-        self.assertEqual(firstrun.state(s)['mailboxes'], [{'address': 'alex.doyle@mail.example', 'type': 'gmail'},
+        self.assertEqual(firstrun._mailboxes(s), [{'address': 'alex.doyle@mail.example', 'type': 'gmail'},
                                                           {'address': 'alex@northwind.example', 'type': 'imap'}])
 
     def test_the_job_is_learned_from_every_mailbox_with_a_section_per_organisation(self):
@@ -213,7 +312,7 @@ class AboutTests(unittest.TestCase):
              mock.patch('taskuary.histgen._db_window', return_value=imap_in), mock.patch('taskuary.llm.build_llm', return_value=brain):
             firstrun.learn(s, {'name': 'Alex Doyle', 'org': 'Northwind', 'role': 'Finance lead'}, wait=True)
         self.assertEqual(firstrun.job_state(s)['state'], 'ready')
-        job = firstrun.about(s)['job']
+        job = firstrun.learned_job(s)
         self.assertEqual(job.count('\n## ') + job.startswith('## '), 2, job)
         self.assertLess(job.index('## At Northwind (alex@northwind.example)'), job.index('## At riverside.example (alex@riverside.example)'))
         self.assertIn('I do the Northwind work', job); self.assertIn('I do the riverside work', job)
@@ -238,7 +337,7 @@ class AboutTests(unittest.TestCase):
         self.assertEqual((d['job']['state'], d['style']['state'], d['soul']['state']), ('none', 'failed', 'ready'))
         self.assertIn('no sent mail', d['style']['why'])
         self.assertEqual(d['soul']['text'], '### What matters to me\n- soul written')
-        self.assertEqual(firstrun.about(s)['soul'], '### What matters to me\n- soul written')
+        self.assertEqual(firstrun.learned_job(s, 'soul'), '### What matters to me\n- soul written')
 
     def test_a_mailbox_connected_but_not_yet_read_says_wait_not_connect_one(self):
         """The setup sweep, 2026-10-28: "Your job" failed with "connect a mailbox" for an owner who had just connected one - its first
@@ -286,7 +385,7 @@ class AboutTests(unittest.TestCase):
             self.assertTrue(until(lambda: 'soul' in seen and firstrun._drafts(s)['_on'] == 0, 5))
         self.assertNotEqual(seen['soul'], 'running', 'who you are reads the job: written after it')
         self.assertEqual(sorted(at), ['job', 'soul', 'style', 'workstreams'])
-        self.assertEqual({d['state'] for k, d in firstrun._drafts(s).items() if isinstance(d, dict)} - {'ready'}, set())
+        self.assertEqual({d['state'] for k, d in firstrun._drafts(s).items() if k in firstrun.DRAFTS} - {'ready'}, set())
 
     def test_a_first_read_that_goes_on_holds_the_drafts_two_minutes_at_most(self):
         s, asked = MemoryStore(), []
@@ -355,7 +454,7 @@ class AboutTests(unittest.TestCase):
         roles = asked[0][1]
         for x in ('MAILBOX alex@northwind.example', 'IT lead | Northwind', 'MAILBOX payroll@northwind.example', 'Missing overtime'):
             self.assertIn(x, roles)                                                  # read off the address, the signature, the asks
-        job = firstrun.about(s)['job']
+        job = firstrun.learned_job(s)
         self.assertEqual(job.count('## At Northwind'), 1, job)
         self.assertLess(job.index('## At Northwind'), job.index('### IT'))
         self.assertLess(job.index('### IT'), job.index('### Payroll'))
@@ -367,7 +466,7 @@ class AboutTests(unittest.TestCase):
 
     def test_one_role_across_two_mailboxes_stays_one_section(self):
         s, asked = self.roles_world([{'role': 'IT lead', 'mailboxes': ['alex@northwind.example', 'payroll@northwind.example']}])
-        job = firstrun.about(s)['job']
+        job = firstrun.learned_job(s)
         self.assertNotIn('## At', job); self.assertNotIn('#### ', job)
         self.assertTrue(job.startswith('### What my job is\n- I do the all work'), job)
         self.assertEqual([a[0] for a in asked], ['roles', 'all'])
@@ -375,7 +474,7 @@ class AboutTests(unittest.TestCase):
     def test_a_role_answer_naming_no_mailbox_of_this_organisation_is_one_role(self):
         s, _asked = self.roles_world([{'role': 'IT', 'mailboxes': ['alex@northwind.example']},
                                       {'role': 'Board', 'mailboxes': ['someone@elsewhere.example']}])
-        self.assertNotIn('### Board', firstrun.about(s)['job'])
+        self.assertNotIn('### Board', firstrun.learned_job(s))
 
     def test_one_organisation_is_one_job_as_before(self):
         s = mailboxes(MemoryStore(), ('gmail', 'alex@northwind.example'), ('imap', 'ap@northwind.example'))

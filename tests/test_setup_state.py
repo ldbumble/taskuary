@@ -1,5 +1,5 @@
 """ONE setup state (2026-10-18). There were two: setup.py's checklist (who you are, an AI, a source; `setup_dismissed`) behind the walk
-and /api/setup, and firstrun.py's canvas (AI, email, About your work; `first_run_dismissed`) behind /api/setup/first-run - and the page
+and /api/setup, and firstrun.py's canvas (AI, email, Is this you?; `first_run_dismissed`) behind /api/setup/first-run - and the page
 re-derived the canvas's rail from `step` a third time. Now firstrun.state is the state, the checklist and /api/setup are read off it,
 the rail comes over the wire, and one flag says setup is put away."""
 from contextlib import ExitStack
@@ -35,7 +35,7 @@ def test_one_state_drives_both_endpoints_the_same(s):
         page, first = c.get('/api/setup').json(), c.get('/api/setup/first-run').json()
     # /api/setup is the first run's state with the walk's checklist on it: every field the canvas reads, the same value
     assert {k: page[k] for k in first} == first
-    assert (first['step'], first['todo'], first['left']) == ('reading', 'about your work', 1)
+    assert (first['step'], first['todo'], first['left']) == ('reading', 'is this you?', 1)
     # ...Developer mode and, with it on (the suite runs in developer mode, conftest), Connect GitHub - both optional
     assert [r['key'] for r in first['rail']] == ['ai', 'mail', 'about', 'dev', 'github', 'other', 'finish']
     # ...and the checklist's rows tick by the same rows the rail does
@@ -111,7 +111,7 @@ def test_the_rail_says_what_is_done_and_what_waits():
     # ...nor open: put away over no main source, the Finish row opened while the top bar said "connect your main source" (2026-11-20)
     assert _rows(step='email', dismissed=True)['finish']['open'] is False
     assert _rows(step='done', about_done=True, dismissed=True)['finish']['done'] is True
-    assert _rows(step='reading', about_done=False)['finish']['sub'] == 'after AI, your main source and About your work'
+    assert _rows(step='reading', about_done=False)['finish']['sub'] == 'after AI, your main source and your answers'
     assert _rows(step='reading', about_done=True)['finish']['sub'].startswith('ready')
     assert (_rows(more_connected=0, step='done')['other']['done'], _rows(more_connected=3, step='done')['other']['sub']) == (False, '3 connected')
 

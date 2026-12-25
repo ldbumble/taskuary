@@ -1,20 +1,11 @@
-// ABOUT YOUR WORK, ONE QUESTION A SCREEN (the owner, 2026-10-16: "about your work is too much on one screen. ask one then hit next
-// button ... let them fill out name/org/name of role/ then what they are responsible or job description should be prefilled using ai
-// from their email and ask them if it's good description"). Name, organisation, title and systems, each filled from the mail where it
-// can (firstrun.suggest_about) and never over what was typed; the title answered, JOB.md is written from the mail with them in hand
-// (firstrun.learn) and the last screen asks whether it is right. No placeholder text: a box is either filled from the mail or empty.
-// The row's Back and Next are this component's while it is on the canvas; what each question asks is page text under its heading,
-// written here (the owner, 2026-11-20: "anything important put on page and should be hard coded. no assistant things any more").
-// EVERY SOURCE BEFORE THE JOB (the owner, 2026-10-20; any source, 2026-10-21): the job is read out of what comes in, so a step lists the
-// sources connected so far - mailboxes, chats, task systems (firstrun.sources) - and adds the rest with the main source step's own
-// cards (FirstRun hands its shelf in as `mailShelf`). It is never skipped - Skip on a question before it lands on it - and
-// Next moves on once one is connected.
-// ...AND THREE DRAFTS, each written from the mail, edited, then accepted: the job (JOB.md), how you write (STYLE.md - it was written
-// silently after the job and its failure only logged) and who you are (SOUL.md). Each says its state, and a failure is said with
-// Write it again.
-// ...AND THE JOB WITH WHAT YOU WORK ON, ONE STEP (the owner, 2026-11-06): the workstreams the mail was grouped into sit under the job
-// description, their own line in place while the grouping runs, and one Next keeps both - never waiting on the grouping (aboutWork.js).
-import React, { useEffect, useRef, useState } from "react";
+// IS THIS YOU? - ONE PAGE OF WHAT THE MAIL SAYS ABOUT HIM (the owner, 2026-12-24: "maybe we can combine all the 3 different steps in the "is this
+// you?" that I agree with"; it was nine questions, one a screen). Taskuary reads the mail as the page opens (firstrun.read_me) and fills it in as each
+// part comes back: name, title, organisation, signature, systems; then the job with what he works on, how he writes and how he likes to work. Nothing
+// here has to be typed, and a box or a draft he touched is his whatever comes back after - kept however he leaves the page. What is still being read has
+// its place already, and what he works on, as long as it turns out, comes last: nothing he is reading is pushed away.
+// ONE BUTTON, in the row's Next slot: Looks right once it is all there; while any of it is being written, his tasks - the page keeps what it finds and
+// waits for him under the top bar's Setup.
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Box, Button, Checkbox, Chip, CircularProgress, TextField, Typography } from "@mui/material";
 import api from "./api";
 import { DIM, FAINT, INK } from "./theme.jsx";
@@ -22,304 +13,208 @@ import { useVerbs } from "./actionRow.js";
 import { Md } from "./md.jsx";
 import { loadWorkstreams } from "./Workstream.jsx";
 
-import { DRAFTS, STEPS, WS_LATER, canSkip, counter, skipTo, wsAnswer } from "./aboutWork.js";
-export { DRAFTS, MAIL_AT, STEPS, canSkip, skipTo } from "./aboutWork.js";
+import { DRAFTS, textsUnder, typed, under, writing, wsAnswer } from "./aboutWork.js";
 
 const errText = (e) => e?.response?.data?.detail || e?.message || "That didn't work.";
-const KIND = { outlook: "Microsoft 365 / Outlook", gmail: "Gmail", imap: "Email (IMAP)" };
-const LABEL = { name: "Your name", org: "Your organisation", role: "Your job title", signature: "Your email signature",
-  systems: "Systems you work in", mailboxes: "Connect your sources", job: "About your work", workstreams: "What you work on", style: "How you write", soul: "Who you are" };
-const ASK = {
-  name: "What's your name?", org: "What organisation do you work for?",
-  role: "What's your job title? Next, Taskuary writes your job description from your email.",
-  // the block his agents are given to sign emails with - read off the sent mail, checked here (the owner, 2026-10-16: "pull the signature
-  // from the email and use that in emails ... have a setting so they can check it that it looks good")
-  signature: "Is this your email signature? Your agents are given it to sign the emails they write for you - fix anything that's off.",
-  systems: "Which systems do you work in? The ones ticked came up in your email - add any that are missing.",
-  // short enough that the line still names the button at 1440 px - it ran out past "Th…" (the setup sweep, 2026-10-27)
-  mailboxes: "Add any other place your work comes in with its card - your job is read from all of them.",
-};
-// each draft's line, by its state - the job's as it was, the other two in the same words
-const SAYS = {
-  job: { running: "Taskuary reads the last three months of your email to write your job description - about a minute.",
-    failed: (why) => `Taskuary couldn't write it from your email (${why}). Press Write it again, or say it in your own words.`,
-    ready: "This is your job as your email describes it, and below it what you work on. Is it right? Fix anything that's wrong, then press Next.",
-    none: "Press Write it - Taskuary reads your email and describes your job." },
-  // HERE'S WHAT I THINK YOU WORK ON (the owner, 2026-11-01): six months of mail grouped into workstreams - rename one, mark it personal,
-  // or leave it out; a personal one is never learned from. Drawn under the job since 2026-11-06, where `busy` is its line in place
-  workstreams: { running: "Taskuary reads the last six months of your mail to see what you work on - about a minute.",
-    failed: (why) => `Taskuary couldn't tell what you work on from your mail (${why}).`,
-    ready: "This is what your mail shows you work on. Rename any, untick anything that isn't your work, then press Next.",
-    none: "Press Write it - Taskuary reads six months of your mail and lists what you work on." },
-  style: { running: "Taskuary reads your sent mail to describe how you write - about a minute.",
-    failed: (why) => `Taskuary couldn't write it from your sent mail (${why}). Press Write it again, or describe it in your own words.`,
-    ready: "This is how you write, as your sent mail shows it. Edit anything that's off, then press Next.",
-    none: "Press Write it - Taskuary reads your sent mail and describes how you write." },
-  soul: { running: "Taskuary reads your mail and your answers to describe how you like to work - about a minute.",
-    failed: (why) => `Taskuary couldn't write it from your mail (${why}). Press Write it again, or say it in your own words.`,
-    ready: "This is how you like to work, from your mail and your answers. Edit anything that's off, then press Next.",
-    none: "Press Write it - Taskuary describes how you like to work from your mail and your answers." },
-};
+const LINE = "var(--tq-border, #ddd5c6)", PANEL = "var(--tq-panel, #fff)", BAD = "var(--tq-danger, #9b2c2c)";
 const NONE = { state: "none", why: "", text: "" };
-// ...A DRAFT STARTS ONCE THE FIRST READ OF THE MAIL IS IN (firstrun._await_first_read): until then it is running, and says only that
-// what the job was written from: the answers and every mailbox it read - one added since is a reason to write it again
-const who = (a, boxes = []) => JSON.stringify([...[a.name, a.org, a.role].map((x) => (x || "").trim()), ...boxes.map((b) => b.address.toLowerCase()).sort()]);
+const EMPTY = { name: "", role: "", org: "", signature: "", systems: [] };
+const quiet = { color: DIM, fontSize: 12.5, minWidth: 0, px: 1 };
+const PARTS = [
+  { key: "job", title: "Your job", running: "Reading the last three months of your mail for what you do" },
+  { key: "style", title: "How you write", running: "Reading your sent mail for how you write" },
+  { key: "soul", title: "How you like to work", running: "Reading how you work with people" },
+  { key: "workstreams", title: "What you work on", running: "Reading the last six months of your mail for what you work on" },
+];
 
-export default function FirstRunAbout({ onSaved, onBack, onStep, again = false, mailboxes = [], mailShelf = null, hidden = false }) {
-  const [a, setA] = useState(null), [offered, setOffered] = useState([]), [seen, setSeen] = useState([]), [all, setAll] = useState(false);
-  const [at, setAt] = useState(0), [reading, setReading] = useState(false), [note, setNote] = useState("");
-  const [busy, setBusy] = useState(""), [err, setErr] = useState(""), [other, setOther] = useState("");
-  // the three drafts: {state, why, text} as the server has them, the text as the owner left it, which they changed, which is open
-  const [drafts, setDrafts] = useState({ job: NONE, workstreams: NONE, style: NONE, soul: NONE }), [texts, setTexts] = useState({ job: "", workstreams: "", style: "", soul: "" });
-  const [edited, setEdited] = useState({}), [editing, setEditing] = useState("");      // read as a document; Edit opens its text
-  const touched = useRef(new Set()), learnedFor = useRef(""), editedRef = useRef({});
-  editedRef.current = edited;
-  // what came back: each draft's state, and its text wherever the owner has not typed over it
-  const took = (ds) => {
-    setDrafts((x) => ({ ...x, ...ds }));
-    setTexts((x) => ({ ...x, ...Object.fromEntries(Object.entries(ds).filter(([k, d]) => d.state === "ready" && !editedRef.current[k]).map(([k, d]) => [k, d.text])) }));
-  };
-  useEffect(() => {
-    let on = true;
-    api.get("/api/setup/first-run/about").then(async ({ data }) => {
-      if (!on) return;
-      const got = { name: data.name || "", org: data.org || "", role: data.role || "", signature: data.signature || "", systems: data.systems || [] };
-      setOffered(data.offered || []); setA(got); setSeen(got.systems);
-      // answered before and drafts already written for those answers: no need to write them again unless one of them changes
-      if (data.done && data.job) learnedFor.current = who(got, mailboxes);
-      if (data.done) took(Object.fromEntries(DRAFTS.filter((k) => data[k]).map((k) => [k, { state: "ready", why: "", text: data[k] }])));
-      if (data.done && data.org && data.role) return;
-      // what the mail says, for every box not typed in - the name guessed from the address included
-      setReading(true);
-      try {
-        const { data: s } = await api.post("/api/setup/first-run/about/suggest", {}, { timeout: 180_000 });
-        if (!on) return;
-        if (s.error) setNote(`Taskuary couldn't fill these in from your email (${s.error}) - type them in.`);
-        else {
-          // a box the owner answered - now or before - is theirs; only an empty one, or the name guessed from the address, takes the mail's
-          setA((x) => ({ ...x, ...Object.fromEntries(["name", "org", "role", "signature"].filter((k) => !touched.current.has(k) && s[k]
-            && (!x[k] || (data.guessed || []).includes(k))).map((k) => [k, s[k]])),
-            systems: touched.current.has("systems") || x.systems.length ? x.systems : s.systems || [] }));
-          setSeen((x) => [...new Set([...x, ...(s.systems || [])])]);
-        }
-      } catch (e) { if (on) setNote(`Taskuary couldn't fill these in from your email (${errText(e)}) - type them in.`); }
-      if (on) setReading(false);
-    }).catch((e) => on && setErr(errText(e)));
-    return () => { on = false; };
-  }, []);
-  // a draft being written: read again every few seconds until each is ready or says why not
-  const writing = DRAFTS.some((k) => drafts[k].state === "running");
-  useEffect(() => {
-    if (!writing) return undefined;
-    const id = setTimeout(() => api.get("/api/setup/first-run/about/drafts").then(({ data }) => took(data)).catch(() => setDrafts((d) => ({ ...d }))), 3000);
-    return () => clearTimeout(id);
-  }, [drafts, writing]);
-  const step = STEPS[at], draft = DRAFTS.includes(step) ? drafts[step] : null;
-  useEffect(() => { onStep?.(step); }, [step, onStep]);
-  useEffect(() => () => onStep?.(""), [onStep]);
-  const boxes = mailboxes.length;
-  // write these drafts from the mail (the job also from the answers, which are saved on the way)
-  const learn = async (docs = DRAFTS, x = a) => {
-    if (!docs.length) return;
-    if (docs.includes("job")) learnedFor.current = who(x, mailboxes);
-    setEdited((e) => ({ ...e, ...Object.fromEntries(docs.map((k) => [k, false])) }));
-    setDrafts((d) => ({ ...d, ...Object.fromEntries(docs.map((k) => [k, { state: "running", why: "", text: "" }])) }));
-    try { took((await api.post("/api/setup/first-run/about/learn", { ...x, docs })).data.drafts || {}); }
-    catch (e) { setDrafts((d) => ({ ...d, ...Object.fromEntries(docs.map((k) => [k, { state: "failed", why: errText(e), text: "" }])) })); }
-  };
-  // a draft as the owner left it, kept: only when it was written or they wrote it themselves
-  const accept = (k) => (drafts[k].state === "ready" || edited[k]) && texts[k].trim()
-    ? api.post("/api/setup/first-run/about/accept", { doc: k, text: texts[k] }) : Promise.resolve();
-  // ...and the workstreams under the job, sent with the same Next - still grouping, kept with the defaults once they land (wsAnswer)
-  const acceptWs = () => { const x = wsAnswer(drafts.workstreams, texts.workstreams, edited.workstreams); return x ? api.post("/api/setup/first-run/about/accept", x).then(() => { loadWorkstreams(true); }) : Promise.resolve(); };   // ...two kept here are his profiles at once: the pickers and labels read the list again
-  // ON ITS STEP THE GROUPING IS UNDER WAY (the owner, 2026-11-06): queued behind the job as the mailboxes are passed; one never started
-  // (setup reopened, a draft cleared) starts as the step opens - once, so a mail that shows nothing is not read over and over
-  const wsStarted = useRef(false);
-  useEffect(() => {
-    if (step !== "job" || !a || wsStarted.current || drafts.workstreams.state !== "none") return;
-    wsStarted.current = true; learn(["workstreams"]);
-  }, [step, a, drafts.workstreams.state]);
-  const save = async () => {
-    setBusy("save"); setErr("");
-    try { await accept("soul"); await api.post("/api/setup/first-run/about", { ...a, job: drafts.job.state === "ready" || edited.job ? texts.job : "" }); onSaved?.(); }
-    catch (e) { setErr(errText(e)); }
-    setBusy("");
-  };
-  const skip = async () => {
-    setErr("");
-    const to = skipTo(at);
-    if (to !== null) return setAt(to);              // never past the mailboxes: Skip lands on them
-    setBusy("skip");
-    try { await api.post("/api/setup/first-run/about/skip"); onSaved?.(); } catch (e) { setErr(errText(e)); }
-    setBusy("");
-  };
-  const next = async () => {
-    setErr(""); setEditing("");
-    if (step === "role" && who(a, mailboxes) !== learnedFor.current) learn(["job"]);     // written while the systems are picked
-    // ...and all three once every mailbox is in - the job again only when a mailbox (or an answer) changed since it was written
-    if (step === "mailboxes") learn(who(a, mailboxes) !== learnedFor.current ? DRAFTS : DRAFTS.filter((k) => k !== "job" && drafts[k].state === "none"));
-    if (step === "soul") return save();
-    if (draft) {
-      setBusy("save");
-      try { await accept(step); if (step === "job") await acceptWs(); } catch (e) { setBusy(""); return setErr(errText(e)); }
-      setBusy("");
-    }
-    setAt((i) => Math.min(i + 1, STEPS.length - 1));
-  };
-  const back = () => { setEditing(""); return at ? setAt(at - 1) : onBack?.(); };
-  const ready = !!a && (!draft || draft.state !== "running") && (step !== "mailboxes" || boxes > 0);
-  const last = step === "soul";
-  // THE ONE LIT MOVE (FirstRun.jsx, the owner 2026-10-19): Write it while there is no draft to look at, else the row's Next - and the
-  // line names it by its label
-  const working = draft?.state === "running";
-  const writeLit = !!draft && ["none", "failed"].includes(draft.state);
-  // ...and it says Next on every step (the owner, 2026-11-03): "Looks right", "That's all my sources" and "Save" named what each press did,
-  // and a word that changes per step is one more thing to read before the same press. What it does is said on the line and in its hover
-  const nextLabel = busy === "save" ? "Saving…" : "Next";
-  useVerbs("setup-about", a ? [
-    // ...in the walk's Nav pill, Back and Next in their own slots, as every setup step's (FirstRun, the owner 2026-11-03)
-    { id: "about:back", group: "back", tone: "s", label: "Back", title: at ? "The question before" : "Your main source", run: back },
-    { id: "about:next", group: "next", tone: writeLit ? "s" : "p", disabled: !ready || !!busy,
-      why: draft ? `${LABEL[step].toLowerCase()} is still being written` : step === "mailboxes" ? "connect a source first" : "",
-      label: nextLabel,
-      title: last ? "Saved to what Taskuary knows about you - change it any time in Settings" : step === "mailboxes" ? "Every place your work comes in is connected"
-        : draft ? "Kept as it is here - change it any time in Settings" : "The next question", run: next },
-  ] : [], !!a && !hidden);
-  // the question, under its heading; a draft being written or one that failed says so where the draft will be, once
-  const says = draft && SAYS[step];
-  const line = !a ? "" : draft ? (["ready", "none"].includes(draft.state) ? says[draft.state] : "")
-    : step === "mailboxes" ? (boxes ? `${boxes === 1 ? "One source is" : `${boxes} sources are`} connected. ${ASK.mailboxes} Then press ${nextLabel}.`
-      : "Connect your email, chat or task system with its card - your job is read from everything you connect.")
-    // ...and "the ones ticked" only when the mail ticked some: with none it pointed at nothing
-    : step === "systems" && !reading && !seen.length ? `Which systems do you work in? Type each one and press Add a system. Then press ${nextLabel}.`
-    : `${ASK[step]} Then press ${nextLabel}.`;
-  if (!a) return err ? <Typography sx={{ color: "var(--tq-danger, #9b2c2c)", fontSize: 13 }}>{err}</Typography> : <CircularProgress size={16} />;
+const Busy = ({ children, sx }) => (
+  <Box sx={{ display: "flex", gap: 1, alignItems: "center", ...sx }}><CircularProgress size={13} />
+    <Typography sx={{ color: DIM, fontSize: 13.5 }}>{children}</Typography></Box>
+);
 
-  const set = (k) => (e) => { touched.current.add(k); setA((x) => ({ ...x, [k]: e.target.value })); };
-  const has = (s) => a.systems.includes(s);
-  const toggle = (s) => { touched.current.add("systems"); setA((x) => ({ ...x, systems: has(s) ? x.systems.filter((y) => y !== s) : [...x.systems, s] })); };
-  const addOther = () => {
-    const v = other.trim();
-    if (v && !has(v)) { touched.current.add("systems"); setA((x) => ({ ...x, systems: [...x.systems, v] })); setSeen((x) => [...new Set([...x, v])]); }
-    setOther("");
-  };
-  const field = { "& .MuiInputBase-root": { fontSize: 15, bgcolor: "var(--tq-panel, #fff)" } };
-  const enter = (e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); next(); } };
-  const shown = all ? [...new Set([...seen, ...offered])] : seen;
-  const text = draft ? texts[step] : "";
-  // ONE SHAPE FOR ALL TEN (the owner, 2026-11-03: a lone card, a bare "Write it again" and no way forward on "What you work on"): the question's
-  // name with where it stands beside it, what to answer, then one quiet line of the step's own small moves - Skip at its far end. The way on
-  // is always the bar's Next in the corner
-  const quiet = { color: DIM, fontSize: 12.5, minWidth: 0, px: 1 };
-  const moves = [
-    ...(step === "systems" ? [<Button key="all" size="small" sx={quiet} onClick={() => setAll((v) => !v)}>{all ? "Show only mine" : "Show the full list"}</Button>] : []),
-    ...(draft && !working ? [
-      ...(text.trim() ? [<Button key="edit" size="small" sx={quiet} onClick={() => setEditing((v) => (v === step ? "" : step))}>
-        {editing === step ? "Done editing" : "Edit"}</Button>] : []),
-      <Button key="write" size="small" sx={quiet} onClick={() => { setEditing(""); learn([step]); }} disabled={!!busy}
-        data-tq-setup-lit={writeLit ? "about" : undefined}>{draft.state === "none" ? "Write it" : "Write it again"}</Button>] : []),
-  ];
-  const under = step === "job";          // what you work on, under the job
-  // ...and Skip only while nothing runs on this question: the email being read is not a thing to skip past (the owner, 2026-11-20)
-  const skipper = !again && canSkip(step) && !reading && !working && !(under && drafts.workstreams.state === "running");
+// a few lines of a long draft, faded where it is cut, and the rest one press away; the room it takes is there before the words are
+const FOLD = 148;
+function Fold({ children, text, open, onLong }) {
+  const ref = useRef(null), [long, setLong] = useState(false);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return undefined;
+    const f = () => { const x = el.scrollHeight > FOLD + 24; setLong(x); onLong(x); };
+    f(); if (typeof ResizeObserver === "undefined") return undefined;
+    const ro = new ResizeObserver(f); ro.observe(el);
+    return () => ro.disconnect();
+  }, [text, onLong]);
+  const cut = long && !open, fade = cut ? "linear-gradient(#000 62%, transparent)" : undefined;
   return (
-    <Box data-tq-firstrun-about={step} sx={{ display: "flex", flexDirection: "column", gap: 1.5, maxWidth: 720, width: "100%", mx: "auto" }}>
-      <Box sx={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: 2, flexWrap: "wrap" }}>
-        <Typography component="h2" sx={{ fontSize: 17, fontWeight: 600, color: INK, m: 0 }}>{LABEL[step]}</Typography>
-        <Typography sx={{ color: FAINT, fontSize: 12, whiteSpace: "nowrap" }}>About your work · {counter(at)}</Typography>
+    <Box sx={{ minHeight: FOLD, maxHeight: cut ? FOLD : undefined, overflow: "hidden", maskImage: fade, WebkitMaskImage: fade }}>
+      <Box ref={ref} data-tq-job-read="" sx={{ "& h2, & h3": { fontSize: 13.5, fontWeight: 700, color: INK, mt: 1.25, mb: 0.25 }, "& > :first-of-type h2, & > :first-of-type h3, & h2:first-of-type, & h3:first-of-type": { mt: 0 },
+        "& p": { fontSize: 14, lineHeight: 1.55, my: 0.5 }, "& ul": { pl: 2.5, my: 0.25 }, "& li": { fontSize: 14, lineHeight: 1.55, mb: 0.25 } }}>{children}</Box>
+    </Box>);
+}
+
+// a draft as he left it, kept - what he works on as the list he ticked, and then the pickers and labels read it again
+const acceptDraft = async (k, { texts, edited, drafts }) => {
+  const x = k === "workstreams" ? wsAnswer(drafts.workstreams, texts.workstreams, edited.workstreams) : { doc: k, text: texts[k] };
+  if (x) await api.post("/api/setup/first-run/about/accept", x);
+  if (x && k === "workstreams") loadWorkstreams(true);
+};
+
+// ONE DRAFT: its name, what it says and its own small moves. Read as a document, never its markdown (the owner, 2026-10-16); Edit opens the text
+function Draft({ part, d, reading, text, onText, onAgain, busy, list = null }) {
+  const [editing, setEditing] = useState(false), [open, setOpen] = useState(false), [long, setLong] = useState(false), box_ = useRef(null);
+  const working = d.state === "running" || (d.state === "none" && reading), box = editing || (!working && !text.trim());
+  // ...the press that goes with its words leaves the keyboard on this part, never at the top of the page
+  const again = () => { setEditing(false); box_.current?.focus(); onAgain(); };
+  return (
+    <Box component="section" ref={box_} tabIndex={-1} aria-label={part.title} data-tq-draft={working ? "running" : d.state} data-tq-draft-key={part.key}
+      sx={{ border: `1px solid ${LINE}`, borderRadius: 2.5, bgcolor: PANEL, px: { xs: 1.75, sm: 2.25 }, py: 1.5, display: "flex", flexDirection: "column", gap: 0.75, outline: 0 }}>
+      <Box sx={{ display: "flex", alignItems: "center", minHeight: 30, gap: 0.5, flexWrap: "wrap" }}>
+        <Typography component="h3" sx={{ fontSize: 15, fontWeight: 600, color: INK, m: 0, mr: "auto" }}>{part.title}</Typography>
+        {!working && <>
+          {!list && !box && long && <Button size="small" sx={quiet} aria-expanded={open} aria-label={`${open ? "Show less" : "Show all"}: ${part.title}`} onClick={() => setOpen((v) => !v)}>{open ? "Show less" : "Show all"}</Button>}
+          {!list && !!text.trim() && <Button size="small" sx={quiet} aria-label={`${editing ? "Done editing" : "Edit"}: ${part.title}`} onClick={() => setEditing((v) => !v)}>{editing ? "Done" : "Edit"}</Button>}
+          <Button size="small" sx={{ ...quiet, mr: -1 }} disabled={busy} aria-label={`Write it again: ${part.title}`} onClick={again}>
+            {d.state === "none" ? "Write it" : "Write it again"}</Button>
+        </>}
       </Box>
-      {line && <Typography role="status" data-tq-setup-line="" sx={{ color: DIM, fontSize: 14, mt: -0.5 }}>{line}</Typography>}
-      {["name", "org", "role"].includes(step) && <>
-        <TextField key={step} size="small" fullWidth autoFocus value={a[step]} onChange={set(step)} onKeyDown={enter} sx={field}
-          inputProps={{ "aria-label": LABEL[step] }} />
-        {reading && !a[step] && <Box sx={{ display: "flex", gap: 1, alignItems: "center" }}><CircularProgress size={13} />
-          <Typography sx={{ color: DIM, fontSize: 13 }}>Reading your email to fill this in - you can type it yourself.</Typography></Box>}
+      {working ? <Box sx={{ minHeight: FOLD }}><Busy>{part.running}</Busy></Box> : <>
+        {d.state === "failed" && <Typography data-tq-draft-failed="" sx={{ color: BAD, fontSize: 13.5 }}>{`Taskuary couldn't ${list ? "tell" : "write"} this from your mail (${d.why}).${list ? "" : " Say it in your own words, or leave it empty."}`}</Typography>}
+        {list ? (d.state === "ready" ? list : d.state === "none" && <Typography sx={{ color: DIM, fontSize: 13.5 }}>Your mail did not show separate workstreams yet.</Typography>) : box ? <TextField multiline fullWidth minRows={editing ? 8 : 4} maxRows={22} value={text} autoFocus={editing} onFocus={() => setEditing(true)} onChange={(e) => onText(e.target.value)}
+          sx={{ "& textarea": { fontSize: 14, lineHeight: 1.55 } }} inputProps={{ "aria-label": part.title }} />
+          : <Fold text={text} open={open} onLong={setLong}><Md text={text} /></Fold>}
       </>}
-      {step === "signature" && <>
-        <TextField multiline fullWidth minRows={4} value={a.signature || ""} onChange={set("signature")} sx={{ ...field, "& textarea": { fontSize: 14 } }}
-          inputProps={{ "aria-label": LABEL.signature }} />
-        {reading && !a.signature && <Box sx={{ display: "flex", gap: 1, alignItems: "center" }}><CircularProgress size={13} />
-          <Typography sx={{ color: DIM, fontSize: 13 }}>Reading your sent mail for it…</Typography></Box>}
-        <Typography sx={{ color: DIM, fontSize: 12 }}>How it sits under an email:</Typography>
-        <Box data-tq-signature-preview="" sx={{ border: "1px solid var(--tq-border, #ddd5c6)", borderRadius: 1.5, bgcolor: "var(--tq-panel, #fff)", px: 2, py: 1.25, fontSize: 13.5,
-          whiteSpace: "pre-line", color: "var(--tq-text, #2b2b2b)", maxWidth: 520 }}>
-          {"Hi Erin,\n\nThanks - that's done.\n\n"}{(a.signature || "").trim() || <span style={{ color: DIM }}>(no signature - leave it blank and drafts sign the way your writing style does)</span>}
-        </Box>
-      </>}
-      {step === "systems" && <>
-        {reading && <Box sx={{ display: "flex", gap: 1, alignItems: "center" }}><CircularProgress size={13} />
-          <Typography sx={{ color: DIM, fontSize: 13 }}>Reading your email for the systems you use…</Typography></Box>}
-        {shown.length > 0 && <Box sx={{ display: "flex", flexWrap: "wrap", gap: 0.6 }}>
-          {shown.map((s) => <Chip key={s} label={s} size="small" clickable onClick={() => toggle(s)}
-            color={has(s) ? "primary" : "default"} variant={has(s) ? "filled" : "outlined"} />)}
-        </Box>}
-        <Box sx={{ display: "flex", gap: 1, maxWidth: 460, alignItems: "center" }}>
-          <TextField size="small" fullWidth value={other} onChange={(e) => setOther(e.target.value)} sx={field}
-            inputProps={{ "aria-label": "Another system" }} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); addOther(); } }} />
-          <Button size="small" variant="outlined" onClick={addOther} disabled={!other.trim()} sx={{ whiteSpace: "nowrap", flexShrink: 0 }}>Add a system</Button>
-        </Box>
-      </>}
-      {step === "mailboxes" && <>
-        <Box data-tq-mailboxes="" sx={{ display: "flex", flexDirection: "column", gap: 0.4 }}>
-          {boxes ? mailboxes.map((m) => <Typography key={m.address} sx={{ fontSize: 14 }}>{m.address}
-            <span style={{ color: DIM, fontSize: 12.5 }}> · {KIND[m.type] || m.title || "Email"}</span></Typography>)
-            : <Typography sx={{ color: DIM, fontSize: 13.5 }}>Nothing is connected yet.</Typography>}
-        </Box>
-        {mailShelf}
-      </>}
-      {draft && <Box data-tq-draft={draft.state} sx={{ display: "flex", flexDirection: "column", gap: 1.25 }}>{working ? (
-        <Box sx={{ display: "flex", gap: 1, alignItems: "center" }}><CircularProgress size={14} />
-          <Typography sx={{ color: DIM, fontSize: 13.5 }}>{says.running}</Typography></Box>
-      ) : <>
-        {draft.state === "failed" && <Typography data-tq-draft-failed="" sx={{ color: "var(--tq-danger, #9b2c2c)", fontSize: 13.5 }}>
-          {says.failed(draft.why)}</Typography>}
-        {/* READ AS A DOCUMENT, not its markdown (the owner, 2026-10-16: the box showed "### What my job is"): Edit opens the text */}
-        {editing === step || !text.trim()
-          ? <TextField key={step} multiline fullWidth minRows={10} maxRows={22} value={text} sx={{ ...field, "& textarea": { fontSize: 14, lineHeight: 1.5 } }}
-            onChange={(e) => { const v = e.target.value; setEdited((x) => ({ ...x, [step]: true })); setTexts((x) => ({ ...x, [step]: v })); }}
-            inputProps={{ "aria-label": LABEL[step] }} autoFocus={editing === step} />
-          : <Box data-tq-job-read="" sx={{ border: "1px solid var(--tq-border, #ddd5c6)", borderRadius: 1.5, bgcolor: "var(--tq-panel, #fff)", px: 2, py: 1, maxHeight: under ? "36vh" : "52vh", overflowY: "auto",
-              "& h2": { fontSize: 15.5, fontWeight: 700, mt: 2, mb: 0.5, borderBottom: "1px solid var(--tq-border, #ece6db)" }, "& h2:first-of-type": { mt: 0.5 },
-              "& h3": { fontSize: 14.5, fontWeight: 700, mt: 1.5, mb: 0.5 }, "& h3:first-of-type": { mt: 0.5 }, "& ul": { pl: 2.5, my: 0.5 },
-              "& li": { fontSize: 14, lineHeight: 1.55, mb: 0.4 } }}><Md text={text} /></Box>}
-      </>}</Box>}
-      {/* ...the job's own Edit and Write it again stay under the job, not under the list that follows it */}
-      {under && moves.length > 0 && <Box data-tq-job-moves="" sx={{ display: "flex", alignItems: "center", gap: 0.5, ml: -1, mt: -0.75 }}>{moves}</Box>}
-      {under && <WorkstreamsSection d={drafts.workstreams} text={texts.workstreams} busy={!!busy} onAgain={() => learn(["workstreams"])}
-        onChange={(v) => { setEdited((x) => ({ ...x, workstreams: true })); setTexts((x) => ({ ...x, workstreams: v })); }} />}
-      {note && !draft && <Typography sx={{ color: DIM, fontSize: 13 }}>{note}</Typography>}
-      {err && <Typography sx={{ color: "var(--tq-danger, #9b2c2c)", fontSize: 13 }}>{err}</Typography>}
-      {((!under && moves.length > 0) || skipper) && <Box data-tq-about-moves="" sx={{ display: "flex", alignItems: "center", gap: 0.5, ml: -1, flexWrap: "wrap" }}>
-        {!under && moves}
-        {skipper && <Button size="small" disabled={!!busy} onClick={skip} sx={{ ...quiet, ml: "auto" }}>Skip these questions</Button>}
-      </Box>}
     </Box>
   );
 }
 
-// WHAT YOU WORK ON, UNDER THE JOB (the owner, 2026-11-06) - and the same list on About you: grouping, its line in place where the list
-// will be and why Next need not wait; failed, why and Write it again; else the list to answer. `d` is the draft {state, why}
-export function WorkstreamsSection({ d, text, onChange, onAgain = null, busy = false, later = WS_LATER, heading = true }) {
-  const quiet = { color: DIM, fontSize: 12.5, minWidth: 0, px: 1, ml: -1 };
+// `onSaved`: Looks right, all of it kept. `onLeave`: on to his tasks with the page still to answer. `onSource`: back to where another source is added
+export default function FirstRunAbout({ onSaved, onLeave, onBack, onSource, sources = [], hidden = false }) {
+  const [data, setData] = useState(null), [a, setA] = useState(EMPTY), [texts, setTexts] = useState({ job: "", workstreams: "", style: "", soul: "" });
+  const [edited, setEdited] = useState({}), [seen, setSeen] = useState([]), [other, setOther] = useState(""), [all, setAll] = useState(false);
+  const [busy, setBusy] = useState(""), [err, setErr] = useState(""), [fails, setFails] = useState(0);
+  const touched = useRef(new Set()), editedRef = useRef({}); editedRef.current = edited;
+  const mine = useRef(null), here = useRef(true); mine.current = { a, texts, edited, drafts: data?.drafts || {} };
+  // what the server has, under what he typed (aboutWork.js)
+  const took = useCallback((x) => {
+    setData(x); setA((m) => under(m, x, touched.current)); setTexts((m) => textsUnder(m, x.drafts, editedRef.current));
+    setSeen((s) => [...new Set([...s, ...(x.systems || [])])]);
+  }, []);
+  // ...it starts the read, or finds it under way (one read of the mail however often the page is opened); not answered, it asks again by itself
+  const read = useCallback(() => api.post("/api/setup/first-run/about/read", typed(mine.current.a, touched.current))
+    .then((r) => { if (here.current) { setErr(""); took(r.data); } }).catch((e) => { if (here.current) { setErr(errText(e)); setFails((n) => n + 1); } }), [took]);
+  useEffect(() => { here.current = true; read(); return () => { here.current = false; }; }, [read]);
+  useEffect(() => {
+    if (data || !fails) return undefined;
+    const id = setTimeout(read, 3000);
+    return () => clearTimeout(id);
+  }, [data, fails, read]);
+  const going = writing(data);
+  useEffect(() => {
+    if (!going) return undefined;
+    let on = true;
+    const id = setTimeout(() => api.get("/api/setup/first-run/about").then((r) => on && took(r.data)).catch(() => on && setData((d) => ({ ...d }))), 2500);
+    return () => { on = false; clearTimeout(id); };
+  }, [data, going, took]);
+
+  const drafts = Object.fromEntries(DRAFTS.map((k) => [k, data?.drafts?.[k] || NONE])), reading = data?.reading?.state === "running";
+  const say = (k, v) => { setEdited((x) => ({ ...x, [k]: true })); setTexts((x) => ({ ...x, [k]: v })); };
+  const again = async (k) => {
+    setErr(""); editedRef.current = { ...editedRef.current, [k]: false }; setEdited((x) => ({ ...x, [k]: false }));
+    setData((d) => ({ ...d, drafts: { ...d.drafts, [k]: { ...NONE, state: "running" } } }));
+    try { await api.post("/api/setup/first-run/about/learn", { ...typed(a, touched.current), docs: [k] }); took((await api.get("/api/setup/first-run/about")).data); }
+    catch (e) { setErr(errText(e)); }
+  };
+  // WHAT HE TYPED IS KEPT HOWEVER HE LEAVES - his tasks, Back, another source, a step on the strip, the top bar - and only that: what the mail guessed is
+  // still a guess when he comes back
+  const sent = () => { touched.current = new Set(); mine.current = { ...mine.current, edited: {} }; setEdited({}); };      // ...kept: leaving has nothing left to send
+  const keepMine = useCallback(async () => {
+    const m = mine.current, his = typed(m.a, touched.current), docs = DRAFTS.filter((k) => m.edited[k]);
+    if (Object.keys(his).length) await api.post("/api/setup/first-run/about/read", his);
+    for (const k of docs) await acceptDraft(k, m);
+    sent();
+  }, []);
+  useEffect(() => () => { keepMine().catch(() => {}); }, [keepMine]);
+  const press = (name, go, then) => async () => { setBusy(name); setErr(""); try { await go(); await then?.(); } catch (e) { setErr(errText(e)); } setBusy(""); };
+  const right = press("right", async () => {
+    const m = mine.current;
+    for (const k of ["workstreams", "style", "soul"]) if (k === "workstreams" || m.edited[k]) await acceptDraft(k, m);
+    await api.post("/api/setup/first-run/about", { ...a, job: texts.job });
+    sent();
+  }, onSaved);
+  const leave = press("leave", keepMine, onLeave);
+  useVerbs("setup-about", [
+    { id: "about:back", group: "back", tone: "s", label: "Back", title: "Your main source", run: onBack },
+    !data ? null : going ? { id: "about:next", group: "next", tone: "p", disabled: !!busy, label: "Go to my tasks", title: "This page carries on without you - Setup on the top bar brings it back", run: leave }
+      : { id: "about:next", group: "next", tone: "p", disabled: !!busy, label: busy === "right" ? "Saving…" : "Looks right", title: "Kept - change any of it later in Settings", run: right },
+  ].filter(Boolean), !hidden);
+  if (!data) return err ? <Typography role="alert" sx={{ color: BAD, fontSize: 13 }}>{err} Trying again in a moment.</Typography> : <CircularProgress size={16} aria-label="Reading what Taskuary knows about you" />;
+
+  const set = (k) => (e) => { touched.current.add(k); const v = e.target.value; setA((x) => ({ ...x, [k]: v })); };
+  const systems = (f) => { touched.current.add("systems"); setA((x) => ({ ...x, systems: f(x.systems) })); };
+  const has = (s) => a.systems.includes(s);
+  const add = () => { const v = other.trim(); if (v && !has(v)) { systems((x) => [...x, v]); setSeen((x) => [...new Set([...x, v])]); } setOther(""); };
+  const shown = all ? [...new Set([...seen, ...(data.offered || [])])] : seen;
+  const label = (k, words) => <Box sx={{ display: "flex", alignItems: "center", gap: 0.75, mb: 0.5, minHeight: 18 }}>
+    <Typography component={k === "systems" ? "span" : "label"} htmlFor={k === "systems" ? undefined : `tq-you-${k}`} sx={{ fontSize: 12.5, fontWeight: 600, color: DIM }}>{words}</Typography>
+    {reading && !(a[k] || "").length && <CircularProgress size={10} thickness={5} aria-label={`Reading your mail for ${words.toLowerCase()}`} />}</Box>;
+  const field = (k, words, extra = {}) => <Box key={k} sx={{ minWidth: 0 }}>{label(k, words)}
+    <TextField size="small" fullWidth id={`tq-you-${k}`} value={a[k]} onChange={set(k)} sx={{ "& .MuiInputBase-root": { fontSize: 14.5 } }} {...extra} /></Box>;
+  const why = data.reading?.state === "failed" ? data.reading.why : "";
+  const line = going ? "Taskuary is filling this in from your mail. No need to wait: go to your tasks, and it will be here when you come back."
+    : why ? `Taskuary couldn't read this from your mail (${why}). Type what you'd like it to know, then press Looks right.`
+      : "This is what your mail says about you. Fix anything that's wrong, then press Looks right.";
+  const names = sources.map((s) => s.address || s.title).filter(Boolean);
   return (
-    <Box data-tq-workstreams={d.state} sx={{ display: "flex", flexDirection: "column", gap: 1, mt: heading ? 1 : 0 }}>
-      {heading && <Typography component="h3" sx={{ fontSize: 15, fontWeight: 600, color: INK, m: 0 }}>What you work on</Typography>}
-      {d.state === "running" ? <>
-        <Box sx={{ display: "flex", gap: 1, alignItems: "center" }}><CircularProgress size={14} />
-          <Typography sx={{ color: DIM, fontSize: 13.5 }}>{SAYS.workstreams.running}</Typography></Box>
-        {later && <Typography data-tq-workstreams-later="" sx={{ color: FAINT, fontSize: 12.5 }}>{later}</Typography>}
-      </> : d.state === "failed" ? <>
-        <Typography data-tq-draft-failed="" sx={{ color: "var(--tq-danger, #9b2c2c)", fontSize: 13.5 }}>{SAYS.workstreams.failed(d.why)}</Typography>
-        {onAgain && <Box><Button size="small" sx={quiet} disabled={busy} onClick={onAgain}>Write it again</Button></Box>}
-      </> : <WorkstreamsConfirm text={text} onChange={onChange} />}
+    <Box data-tq-firstrun-about={going ? "writing" : "ready"} sx={{ display: "flex", flexDirection: "column", gap: 1.75, maxWidth: 720, width: "100%", mx: "auto" }}>
+      <Box>
+        <Typography component="h2" sx={{ fontSize: 22, fontWeight: 700, letterSpacing: -0.3, color: INK, m: 0 }}>Is this you?</Typography>
+        <Typography role="status" data-tq-setup-line="" sx={{ color: DIM, fontSize: 14, mt: 0.5 }}>{line}{why && !going && <Button size="small" sx={{ ...quiet, ml: 0.5, py: 0 }} onClick={read}>Read it again</Button>}</Typography>
+        <Typography sx={{ color: FAINT, fontSize: 12.5, mt: 0.5, overflowWrap: "anywhere" }}>{names.length ? `Read from ${names.join(", ")}` : "Nothing is connected yet"}{" · "}
+          <Box component="button" type="button" data-tq-about-source="" onClick={onSource} sx={{ border: 0, bgcolor: "transparent", p: 0, font: "inherit", color: DIM, cursor: "pointer", textDecoration: "underline", textUnderlineOffset: 2,
+            "&:hover": { color: INK } }}>Add another source</Box></Typography>
+      </Box>
+      {err && <Typography role="alert" sx={{ color: BAD, fontSize: 13 }}>{err}</Typography>}
+      <Box component="section" aria-label="About you" sx={{ border: `1px solid ${LINE}`, borderRadius: 2.5, bgcolor: PANEL, px: { xs: 1.75, sm: 2.25 }, py: 1.75, display: "flex", flexDirection: "column", gap: 1.5 }}>
+        <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", sm: "1fr 1fr" }, gap: 1.5 }}>
+          {field("name", "Your name")}{field("role", "Your job title")}
+          <Box sx={{ gridColumn: { sm: "1 / -1" } }}>{field("org", "Your organisation")}</Box>
+          <Box sx={{ gridColumn: { sm: "1 / -1" } }}>{field("signature", "Your email signature", { multiline: true, rows: 4,
+            helperText: "Goes under the emails your agents write for you. Leave it empty for none." })}</Box>
+        </Box>
+        <Box>
+          {label("systems", "Systems you work in")}
+          <Box data-tq-systems="" sx={{ display: "flex", flexWrap: "wrap", gap: 0.75, alignItems: "center", alignContent: "flex-start", minHeight: 58 }}>
+            {shown.map((s) => <Chip key={s} label={s} size="small" clickable aria-pressed={has(s)} onClick={() => systems((x) => (has(s) ? x.filter((y) => y !== s) : [...x, s]))}
+              color={has(s) ? "primary" : "default"} variant={has(s) ? "filled" : "outlined"} />)}
+            <TextField size="small" value={other} placeholder="Add a system" onChange={(e) => setOther(e.target.value)} onBlur={add} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); add(); } }}
+              inputProps={{ "aria-label": "Add a system" }} sx={{ width: 150, "& .MuiInputBase-root": { height: 26 }, "& .MuiInputBase-input": { fontSize: 13, p: "0 10px", height: 26 } }} />
+            {(data.offered || []).some((s) => !seen.includes(s)) && <Button size="small" sx={quiet} onClick={() => setAll((v) => !v)}>{all ? "Show only mine" : "Show the full list"}</Button>}
+          </Box>
+        </Box>
+      </Box>
+      {PARTS.map((p) => <Draft key={p.key} part={p} d={drafts[p.key]} reading={reading} text={texts[p.key]} busy={!!busy} onText={(v) => say(p.key, v)} onAgain={() => again(p.key)}
+        list={p.key === "workstreams" ? <WorkstreamsConfirm brief text={texts.workstreams} onChange={(v) => say("workstreams", v)} /> : null} />)}
+      {!going && <Typography component="button" type="button" data-tq-about-later="" disabled={!!busy} onClick={leave}
+        sx={{ alignSelf: "center", border: 0, bgcolor: "transparent", p: 0, font: "inherit", fontSize: 12.5, color: FAINT, cursor: "pointer", "&:hover": { textDecoration: "underline", color: DIM } }}>Do this later</Typography>}
     </Box>
   );
 }
+
+// WHAT YOU WORK ON on About you: grouping, its line in place where the list will be; failed, why; else the list to answer. `d` is the draft {state, why}
+export const WorkstreamsSection = ({ d, text, onChange, later = "" }) => (
+  <Box data-tq-workstreams={d.state} sx={{ display: "flex", flexDirection: "column", gap: 1 }}>
+    {d.state === "running" ? <>
+      <Busy>Taskuary reads the last six months of your mail to see what you work on - about a minute.</Busy>
+      {later && <Typography data-tq-workstreams-later="" sx={{ color: FAINT, fontSize: 12.5 }}>{later}</Typography>}
+    </> : d.state === "failed" ? <Typography data-tq-draft-failed="" sx={{ color: BAD, fontSize: 13.5 }}>{`Taskuary couldn't tell what you work on from your mail (${d.why}).`}</Typography>
+      : <WorkstreamsConfirm text={text} onChange={onChange} />}
+  </Box>
+);
 
 // THE ONE SCREEN: each workstream the mail showed - its name to change, Personal to tick (never learned from), Keep to untick - and
 // what JOB.md will say about it. The answer is the list as left: [{slug, name, personal, keep}] (firstrun.accept -> wsboot.confirm).
 export const parseWorkstreams = (text) => { try { const x = JSON.parse(text || "[]"); return Array.isArray(x) ? x : []; } catch { return []; } };
-export function WorkstreamsConfirm({ text, onChange }) {
+export function WorkstreamsConfirm({ text, onChange, brief = false }) {
   const rows = parseWorkstreams(text);
   const put = (i, patch) => onChange(JSON.stringify(rows.map((r, j) => (j === i ? { ...r, ...patch } : r))));
   if (!rows.length) return <Typography sx={{ color: DIM, fontSize: 13.5 }}>Your mail did not show separate workstreams yet.</Typography>;
@@ -341,7 +236,7 @@ export function WorkstreamsConfirm({ text, onChange }) {
             <Box sx={{ pl: 4, pt: 0.5, opacity: kept ? 1 : 0.55 }}>
               {!kept ? <Typography sx={{ fontSize: 12.5, color: DIM }}>Left out - Taskuary won't use this.</Typography> : <>
                 {r.about && <Typography sx={{ fontSize: 13, color: DIM }}>{r.about}</Typography>}
-                {r.section && <Box sx={{ mt: 0.25, "& ul": { pl: 2.5, my: 0.25 }, "& li": { fontSize: 13.5, lineHeight: 1.5 } }}><Md text={r.section} /></Box>}
+                {!brief && r.section && <Box sx={{ mt: 0.25, "& ul": { pl: 2.5, my: 0.25 }, "& li": { fontSize: 13.5, lineHeight: 1.5 } }}><Md text={r.section} /></Box>}
                 {/* ...and, once there are two profiles, what else is this one's own: its accounts and what was learned under it (2026-11-26) */}
                 {!!r.accounts?.length && <Typography data-tq-profile-accounts="" sx={{ fontSize: 12.5, color: DIM, mt: 0.5 }}>Accounts: {r.accounts.join(", ")}</Typography>}
                 {!!r.memories?.length && <Box data-tq-profile-memories="" sx={{ mt: 0.5, "& ul": { pl: 2.5, my: 0.25 }, "& li": { fontSize: 12.5, lineHeight: 1.5, color: DIM } }}>

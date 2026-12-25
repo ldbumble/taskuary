@@ -103,13 +103,13 @@ def source_types() -> tuple:
 
 
 def sources(store) -> list:
-    """Every source connected so far, [{address, type, title}] - each mailbox by its address (histgen.mailboxes), any other source
-    that brings work in by its card's name: what About your work's sources step lists and waits for. A chat or a task system
+    """Every source connected so far, [{address, type, title}] (and `id`, a card's) - each mailbox by its address (histgen.mailboxes), any other source
+    that brings work in by its card's name: what Is this you? says it was read from. A chat or a task system
     counts as much as a mailbox: a monday.com-only owner could never pass a step that counted only mailboxes (2026-10-21)."""
     from . import connectorcatalog as cat, setup as setup_mod
     try: names = set(setup_mod._inbound(store))
     except Exception as e: logger.debug(f'setup: sources not listed - {e}'); names = set()
-    others = [{'address': c.get('Name') or c['Type'], 'type': c['Type'], 'title': (cat.by_type(c['Type']) or {}).get('title') or c['Type']}
+    others = [{'id': c['ConnectorId'], 'address': c.get('Name') or c['Type'], 'type': c['Type'], 'title': (cat.by_type(c['Type']) or {}).get('title') or c['Type']}
               # ...never a vendor's MCP server, a tool for the agents that brings nothing in: named for its system now (no " MCP", 2026-11-10),
               # it took the name of that system's own card
               for c in store.list_connectors() if c['Type'] not in MAIL_TYPES and not (cat.by_type(c['Type']) or {}).get('mcp')
@@ -193,9 +193,9 @@ def state(store) -> dict:
                        if sorting else "Reading what came in now. Any other connection you'd like to set up while it reads?"),
            'done': "You're set up. Anything else you connect is optional."}[step]
     # what is next, as the rail and the top bar's chip say it - from here, so the three never disagree (2026-10-15); the mail read and
-    # About your work unanswered is the step left, not "reading your mail" (the non-coder audit, 2026-10-17)
-    done_about, wall_ = about(store)['done'], wall()
-    todo = ('about your work' if step in ('reading', 'done') and not done_about
+    # his answers still to give are the step left, not "reading your mail" (the non-coder audit, 2026-10-17)
+    done_about, wall_ = bool(_saved(store).get('done')), wall()
+    todo = ('is this you?' if step in ('reading', 'done') and not done_about
             # ..."set up" only where there is a Set up to press: a wall still going on his folders says that (the owner's live app, 2026-12-08)
             else ('set up the agent sandbox' if wall_.get('press') else wall_.get('line') or '') if step in ('reading', 'done') and wall_
                  and not wall_.get('walled')
@@ -204,7 +204,7 @@ def state(store) -> dict:
                                                  'type': brain.get('Type') or ''}, 'fix': fix,
            'ais': ais, 'keys': keys, 'mail': mail, 'connected': inbound, 'sorting': sorting, 'sorted': len(items), 'first_items': items,
            'empty': empty, 'next': nxt, 'ai_error': ai_error, 'mail_error': mail_err if step == 'email' else '', 'about_done': done_about,
-           'more_connected': more_connected(store), 'dismissed': dismissed(store), 'mailboxes': _mailboxes(store),
+           'more_connected': more_connected(store), 'dismissed': dismissed(store),
            'sources': sources(store), 'source_types': source_types(), 'wall': wall_, **developer(store)}
     return {**out, **rail(out)}
 
@@ -226,8 +226,9 @@ def developer(store) -> dict:
 
 # THE SETUP RAIL, said here once: which steps are done, which can be opened yet, and what a waiting one waits for. setupSteps.js
 # re-derived all of it from `step` on the page (2026-10-18); it now only marks the row on the canvas.
+ABOUT_STEP = 'Is this you?'          # ...the one page of what the mail says about him (FirstRunAbout)
 RAIL = (('ai', 'Your AI', 'pick an AI that works first'), ('mail', 'Your main source', 'connect your main source first'),
-        ('about', 'About your work', 'save or skip the answers first'), ('wall', sandboxsetup.STEP, 'set up the agent sandbox first'),
+        ('about', ABOUT_STEP, 'say it is you first'), ('wall', sandboxsetup.STEP, 'set up the agent sandbox first'),
         ('dev', 'Developer mode', ''), ('github', 'Connect GitHub', ''), ('other', 'More connections', ''), ('finish', 'Finish', ''))
 # OPTIONAL, like More connections: Developer mode is asked of everyone, and Connect GitHub only once it is on - a coding CLI runs with no
 # repository too, in a scratch folder (the owner, 2026-11-02: "if they have no repos connected you should still be able to run the coding CLI")
@@ -239,8 +240,8 @@ def rail(st: dict) -> dict:
     """{rail, ready, frontier, left} from a state's step, about_done, dismissed, more_connected, brain and empty.
 
     THREE STEPS ARE SETUP, the rest is optional (the owner, 2026-10-15: "it should be after email/ai/survey rest is optional"): Finish
-    opens once the AI, the main source and About your work are done. A row past what is done waits, and says for what: pressed, About your
-    work opened over no AI and no mail (2026-10-17). Finish ticks only when finished AND the three are done: a setup put away early
+    opens once the AI, the main source and his answers are done. A row past what is done waits, and says for what: pressed, his answers
+    opened over no AI and no mail (2026-10-17). The page draws the three, and the sandbox while it is not up (setupSteps.stepsOf). Finish ticks only when finished AND the three are done: a setup put away early
     read "Finish" ticked over no email (a demo walk, 2026-10-17)."""
     step, about_done, put_away, more = st.get('step'), bool(st.get('about_done')), bool(st.get('dismissed')), st.get('more_connected') or 0
     ai, mail = step != 'ai', step in ('reading', 'done')
@@ -258,8 +259,8 @@ def rail(st: dict) -> dict:
            'mail': ('connected - nothing new yet' if st.get('empty') else 'connected - sorting what came in') if step == 'reading' else 'connected' if mail else '',
            'about': 'saved' if about_done else '', 'wall': wall.get('line') or '', 'dev': 'on' if dev else 'off - every job goes to a general agent',
            'github': 'connected' if gh else 'optional - a coding agent runs without it', 'other': f'{more} connected' if more else 'optional',
-           'finish': 'ready - All ready is below' if ready else ('after AI, your main source, About your work and the agent sandbox' if wall
-                                                                       else 'after AI, your main source and About your work')}
+           'finish': 'ready' if ready else ('after AI, your main source, your answers and the agent sandbox' if wall
+                                                                       else 'after AI, your main source and your answers')}
     need = {k: n for k, _l, n in RAIL}
     rows = [{'key': k, 'label': l, 'done': done[k], 'open': opens[k], 'optional': k in OPTIONAL, 'need': n,
              'sub': sub[k] if opens[k] or done[k] or k == 'finish' else f'waits - {need[PREV[k]]}'} for k, l, n in RAIL
@@ -771,7 +772,7 @@ def _connect_mail(store, typ: str, address: str, secret: str, host: str = '', ci
 # ...ONE QUESTION A SCREEN, AND THE JOB READ OUT OF THE MAIL (the owner, 2026-10-16: "about your work is too much on one screen ... let
 # them fill out name/org/name of role/ then what they are responsible or job description should be prefilled using ai from their email
 # and ask them if it's good description"): name, organisation, title and systems, suggested from the mail; then JOB.md's learned block,
-# written with those in hand, shown for the owner to correct.
+# written with those in hand, shown for the owner to correct. All of it on one page since 2026-12-24 (read_me).
 ABOUT_KEY = 'first_run_about'
 ABOUT_GROUPS = ('Corporate systems', 'Project management', 'Files & sheets')
 # the forty newest mails of a real mailbox were alerts, and the systems came back "SFTP" and "SharePoint" (the owner, 2026-10-16)
@@ -784,7 +785,7 @@ SYS_DOMAINS, SYS_TOPICS = 40, 40        # the vendors and the returning subjects
 
 
 def _mailboxes(store) -> list:
-    """The mailboxes connected so far, for About your work's mailbox step - never a reason for the state itself to fail."""
+    """The mailboxes connected so far - never a reason for the state itself to fail."""
     from . import histgen
     try: return histgen.mailboxes(store)
     except Exception as e: logger.debug(f'setup: mailboxes not listed - {e}'); return []
@@ -823,25 +824,81 @@ def _saved(store) -> dict:
 
 
 def learned_job(store, name: str = 'job') -> str:
-    """A doc's learned block as the owner reads it - JOB.md's by default - the provenance line off the top."""
+    """A doc's learned block as the owner reads it - JOB.md's by default - the provenance line off the top, and his name where the doc has its
+    token: "Best, {{owner_first}}" stood on the page he was asked to check."""
     from .histgen import HIST_START, HIST_END
+    from .store import render_doc
     doc = store.get_doc(name) or ''
     if HIST_START not in doc or HIST_END not in doc: return ''
     # the provenance line, or the template's "not generated yet" standing alone
-    return re.sub(r'^_[^\n]*_[ \t]*(\n+|$)', '', doc.split(HIST_START, 1)[1].split(HIST_END, 1)[0].strip()).strip()
+    text = re.sub(r'^_[^\n]*_[ \t]*(\n+|$)', '', doc.split(HIST_START, 1)[1].split(HIST_END, 1)[0].strip()).strip()
+    return render_doc(text, {**store.owner(), **({'owner': n, 'owner_first': n.split()[0]} if (n := _name(store)) else {})})
+
+
+def _his(store, text: str) -> str:
+    "A draft in his words, as its doc keeps it: marked his, and his name as the token it renders from."
+    from datetime import datetime
+    from .store import retoken_doc
+    return f"_from your mail history, {HIS} {datetime.now().strftime('%Y-%m-%d %H:%M')}_\n\n{retoken_doc(text, _name(store), store.owner().get('owner_email') or '')}"
 
 
 def about(store) -> dict:
-    """The answers as saved - name from the owner setting, title and organisation from About you's - the job as JOB.md has it, and
-    the systems to pick from."""
-    a, o = _saved(store), store.owner()
-    return {'name': a.get('name') or ('' if o['owner'] in ('the owner', '') else o['owner']), 'email': o.get('owner_email') or '',
-            'org': a.get('org') or store.get_setting('owner_company') or '', 'role': a.get('role') or store.get_setting('owner_title') or '',
-            'systems': list(a.get('systems') or []), 'job': learned_job(store), 'style': learned_job(store, 'style'),
-            'soul': learned_job(store, 'soul'), 'workstreams': _ws_text(store), 'done': bool(a.get('done')), 'offered': _offered(),
-            'signature': str(store.get_setting('email_signature') or ''),
-            # the name read off the address when the mail connected is a guess the mail's own signature may correct; an answer is not
-            'guessed': [] if a.get('name') else ['name']}
+    """What the page shows: his answers, else what the mail says (read_me), and the systems to pick from - a box he emptied stays empty. `reading`:
+    {state, why} of that read; `drafts`: each draft's own."""
+    a, g, has = _saved(store), guess(store), lambda k: str(store.get_setting(k) or '').strip()
+    said = lambda k, kept: kept or ('' if k in a else str(g.get(k) or ''))
+    return {'name': _name(store), 'org': said('org', has('owner_company')), 'role': said('role', has('owner_title')),
+            'signature': said('signature', has('email_signature')), 'systems': list(a['systems'] if 'systems' in a else g.get('systems') or []),
+            'reading': _reading(store), 'drafts': drafts(store), 'done': bool(a.get('done')), 'offered': _offered()}
+
+
+def _name(store) -> str:
+    a, o = _saved(store), store.owner()['owner']
+    if a.get('name') or ('name' in a and not a.get('done')): return a['name']
+    return guess(store).get('name') or ('' if o in ('the owner', '') else o)
+
+
+def guess(store) -> dict:
+    "What the mail says of him - name, organisation, title, signature, systems - until he says it is right: kept apart, never as his answer."
+    a = _saved(store)
+    return {} if a.get('done') else a.get('guess') or {}
+
+
+def _reading(store) -> dict:
+    st = (_JOB.get(store) or {}).get('you') or {}
+    return {'state': st.get('state') or 'none', 'why': st.get('why') or ''}
+
+
+# IS THIS YOU?, READ BEHIND THE PAGE (the owner, 2026-12-24, over one question a screen: everything Taskuary worked out on one page, one press). One read
+# of the mail for who he is, then the four drafts with that in hand - begun as the page first opens and carried on whether or not he stays on it: he may
+# go to his tasks, and the page has it when he comes back. Opened again, or after a restart, only what is missing or failed is asked for - and all of it
+# but what he corrected once another source is in (`read`: the sources the guess was read from)
+def read_me(store, ans: dict = None) -> dict:
+    """`ans`: only what he typed so far - his, kept. -> about(store), with what is still being written."""
+    _answer(store, ans or {})
+    if _saved(store).get('done'): return about(store)
+    ds, here = _drafts(store), sorted(str(x.get('id') or x.get('address') or '').lower() for x in sources(store))
+    with _LOCK:
+        if ds['you']['state'] == 'running': return about(store)
+        g = guess(store); fresh = bool(g) and bool(set(here) - set(g.get('read') or [])); ask = fresh or not g
+        now = {d: job_state(store, d)['state'] for d in DRAFTS}
+        docs = [d for d in DRAFTS if ds[d]['state'] == 'none' and now[d] == 'none' or ask and now[d] == 'failed'
+                or fresh and now[d] != 'running' and HIS not in (store.get_doc(d) or '')]
+        if ask: ds['you'].update(state='running', why='')
+    def go():
+        out = {}
+        try:
+            _await_first_read(store)
+            out = suggest_about(store)
+            if not out.get('error'): _keep(store, guess={**out, 'read': here})
+            if docs: learn(store, {}, docs=docs)
+        except Exception as e: out = {'error': str(e)[:240]}
+        # ...last, once the drafts say they are being written: read before that, the page saw nothing under way and stopped looking
+        finally:
+            with _LOCK: ds['you'].update(state='failed' if out.get('error') else 'ready', why=out.get('error') or '')
+    if ask: threading.Thread(target=go, daemon=True, name='setup-read').start()
+    elif docs: learn(store, {}, docs=docs)
+    return about(store)
 
 
 def about_evidence(store) -> str:
@@ -908,16 +965,23 @@ def _block(doc: str, title: str, key: str, body: str, before: str = '') -> str:
     return doc[:i] + sec + doc[i:] if i >= 0 else doc.rstrip() + '\n\n' + sec
 
 
-def _who(store, ans: dict):
-    """Name, organisation and title, kept as each is answered: the name everywhere, the other two where About you keeps them."""
+def _keep(store, **kv):
+    with _KEPT: store.set_setting(ABOUT_KEY, json.dumps({**_saved(store), **kv}), 'owner')       # ...the mail's read and what he typed both write here
+
+
+def _answer(store, ans: dict):
+    """What he typed, kept as it is said and where each is read: the name everywhere, title and organisation where About you keeps them. Only what `ans`
+    names - None is a box he never touched - and one he emptied is his answer too: the mail's guess does not come back over it."""
     from . import store as store_mod
-    a = {k: str(ans.get(k) or '').strip() for k in ('name', 'org', 'role')}
+    a = {k: str(ans[k]).strip() for k in ('name', 'org', 'role', 'signature') if ans.get(k) is not None}
+    if ans.get('systems') is not None: a['systems'] = list(dict.fromkeys(str(x).strip() for x in ans['systems'] if str(x).strip()))
     # ...and again when the name is unchanged but the docs still name the template: a name saved some other way never reached them
-    if a['name'] and (a['name'] != store.owner()['owner'] or store_mod.docs_hold_template_owner(store)):
+    if a.get('name') and (a['name'] != store.owner()['owner'] or store_mod.docs_hold_template_owner(store)):
         store_mod.set_owner(store, a['name'], None, 'owner')
-    if a['org']: store.set_setting('owner_company', a['org'], 'owner')
-    if a['role']: store.set_setting('owner_title', a['role'], 'owner')
-    store.set_setting(ABOUT_KEY, json.dumps({**_saved(store), **{k: v for k, v in a.items() if v}}), 'owner')
+    # ...the signature as he checked it: the one block under every email (responder.signed)
+    for k, name in (('org', 'owner_company'), ('role', 'owner_title'), ('signature', 'email_signature')):
+        if k in a and a[k] != (store.get_setting(name) or ''): store.set_setting(name, a[k], 'owner')
+    if a: _keep(store, **a)
 
 
 # THE DRAFTS BEING WRITTEN, per store (a test's store is not the app's): JOB.md, STYLE.md and SOUL.md, each its own setup screen that
@@ -926,26 +990,24 @@ def _who(store, ans: dict):
 DRAFTS = ('job', 'workstreams', 'style', 'soul')
 # ...and WHAT YOU WORK ON (the owner, 2026-11-01: a one-screen "Here's what I think you work on" at first setup): six months of the mail
 # grouped into workstreams (wsboot.propose), its text the proposals as JSON - the screen renames, marks personal, or leaves one out.
-# Since 2026-11-06 it shares the job's screen, About your work, under the job description: one Next for both (keep_when_ready)
+# It sits under the job description, on the one page he answers (read_me)
 # ...kept by the store ITSELF, and gone with it: keyed by id(store), a store made where a dead one had been read that one's drafts - a new
 # home's job "failed" before anything had asked for it
-_JOB, _LOCK = weakref.WeakKeyDictionary(), threading.Lock()
+_JOB, _LOCK, _KEPT = weakref.WeakKeyDictionary(), threading.Lock(), threading.Lock()
 
 
 def _drafts(store) -> dict:
-    return _JOB.setdefault(store, {**{d: {'state': 'none', 'why': '', 'again': False} for d in DRAFTS}, '_q': [], '_on': 0})
+    return _JOB.setdefault(store, {**{d: {'state': 'none', 'why': '', 'again': False} for d in DRAFTS}, 'you': {'state': 'none', 'why': ''}, '_q': [], '_on': 0})
 
 
 def learn(store, ans: dict, wait: bool = False, docs=DRAFTS):
     """Who they are saved, then each of `docs` written from the mail with that in hand - a minute or two each, off the request. Asked
     again while one is written (Back, a new title, a mailbox added), it is written once more when it ends, with the newest answers."""
-    _who(store, ans)
-    # the systems answered so far, for who you are - saved for good with the rest at the end (save_about)
-    if ans.get('systems'):
-        store.set_setting(ABOUT_KEY, json.dumps({**_saved(store), 'systems': [str(x).strip() for x in ans['systems'] if str(x).strip()]}), 'owner')
+    _answer(store, ans)
     ds = _drafts(store)
     with _LOCK:
         for d in (d for d in DRAFTS if d in docs):
+            ds[d].pop('his', None)                                       # asked for over what he had typed: this one replaces it
             if d in ds['_q']: continue                                   # waiting its turn: it reads the newest answers anyway
             if ds[d]['state'] == 'running': ds[d]['again'] = True
             else: ds[d].update(state='running', why='', again=False); ds['_q'].append(d)
@@ -964,16 +1026,13 @@ def learn(store, ans: dict, wait: bool = False, docs=DRAFTS):
             try:
                 if d == 'workstreams': _propose(store)
                 else: histgen.generate(store, d)
-                # Next pressed on About your work while this was still grouping (keep_when_ready): kept as the screen had them by default
-                with _LOCK:              # ...under the lock: a Next landing between the check and "ready" would be lost
-                    keep = d == 'workstreams' and st.get('keep') and not st['again']
-                    if keep: st['keep'] = False
-                    else: st.update(state='ready', why='')
-                if keep: _keep_all(store); st.update(state='ready', why='')
+                st.update(state='ready', why='')
             except Exception as e:
-                logger.info(f'setup: {d} not learned from the mail - {e}'); st.update(state='failed', why=_unread(store, e), keep=False)
+                logger.info(f'setup: {d} not learned from the mail - {e}'); st.update(state='failed', why=_unread(store, e))
             with _LOCK:
                 if st['again']: st.update(state='running', again=False); ds['_q'].append(d)
+                his = st.pop('his', None)
+            if his: accept(store, d, his)                                # he corrected it while this was on its way: his words stand
     if wait and n: go()
     elif not wait:
         for _ in range(n): threading.Thread(target=go, daemon=True, name='setup-learn').start()
@@ -1020,22 +1079,6 @@ def _propose(store):
         raise RuntimeError(f"no active AI connector - set one up under {words.name('ai')}")
     if not wsboot.propose(store, llm) and not wsboot.proposals(store):
         raise RuntimeError('your mail did not show separate workstreams yet')
-
-
-def _keep_all(store):
-    """The screen's defaults, kept for an owner who moved on before the list was there: every one ticked, none personal."""
-    from . import wsboot
-    wsboot.confirm(store, [{'slug': p['slug'], 'keep': True, 'personal': False} for p in wsboot.proposals(store)], 'owner')
-
-
-def keep_when_ready(store) -> bool:
-    """ONE NEXT FOR ABOUT YOUR WORK (the owner, 2026-11-06): the job and what you work on are one step, and Next never waits on the
-    grouping - pressed while it runs, the workstreams are kept with the defaults once it lands. False when nothing is running."""
-    st = _drafts(store)['workstreams']
-    with _LOCK:
-        if st['state'] != 'running': return False
-        st['keep'] = True
-    return True
 
 
 def workstreams_page(store) -> dict:
@@ -1086,60 +1129,47 @@ def job_state(store, name: str = 'job') -> dict:
 
 
 def drafts(store) -> dict:
-    """Every draft's state: {job, style, soul}."""
+    """Every draft's state: {job, workstreams, style, soul}."""
     return {d: job_state(store, d) for d in DRAFTS}
 
 
+HIS = 'corrected by you at setup'        # ...on a draft he changed: another source connected writes the others again, never this one
 def accept(store, name: str, text: str) -> dict:
     """A draft as the owner left it at setup, into its doc's learned block - only when they changed it: the one written stays as it is."""
     from . import histgen
-    from datetime import datetime
     if name not in DRAFTS: raise ValueError(f'no setup draft called {name}')
     if name == 'workstreams':           # the screen's answer: [{slug, name, personal, keep}] - kept ones go live, their sections into JOB.md
         from . import wsboot
-        if not str(text or '').strip() and keep_when_ready(store): return job_state(store, name)    # Next while it still groups
         try: items = json.loads(text or '[]') or []
         except ValueError: raise ValueError('the workstreams answer is not a list')
         wsboot.confirm(store, [i for i in items if isinstance(i, dict)], 'owner')
         return job_state(store, name)
     said = str(text or '').strip()
-    if said and said != learned_job(store, name):
-        histgen.put_learned(store, name, f"_from your mail history, corrected by you at setup {datetime.now().strftime('%Y-%m-%d %H:%M')}_\n\n{said}", 'owner')
+    with _LOCK:
+        if (st := _drafts(store)[name])['state'] == 'running' and said: st['his'] = said       # ...one on its way would have written over it (learn)
+    if said and said != learned_job(store, name): histgen.put_learned(store, name, _his(store, said), 'owner')
     return job_state(store, name)
 
 
 def save_about(store, ans: dict) -> dict:
-    """The systems into SOUL.md; title and organisation into JOB.md; the job description as the owner left it into JOB.md's learned
-    block; the name everywhere."""
+    """LOOKS RIGHT: every answer his from now on - the systems into SOUL.md; title and organisation into JOB.md; the job description as he left it into
+    JOB.md's learned block; the name everywhere."""
     from . import histgen
-    from datetime import datetime
-    a = {k: str(ans.get(k) or '').strip() for k in ('name', 'org', 'role')}
-    a['systems'] = list(dict.fromkeys(str(x).strip() for x in (ans.get('systems') or []) if str(x).strip()))
-    _who(store, a)
-    # the signature as the owner checked it: the one block under every email (responder.signed); one left blank stays blank
-    if 'signature' in ans: store.set_setting('email_signature', str(ans.get('signature') or '').strip(), 'owner')
+    said = str(ans.get('job') or '').strip()
+    his = said if said != learned_job(store) else ''            # ...asked before the name moves, which rewrites the docs it is in
+    _answer(store, ans)
+    a = about(store)
     soul = store.get_doc('soul') or ''
     systems = '\n'.join(f'- {x}' for x in a['systems']) or '_(none named yet)_'
     store.save_doc('soul', _block(soul, 'Systems I work in', 'systems', systems + '\n\nThe software the work happens in - a mail about '
                                   'one of these is about real work, even when Taskuary has no connection to it.', '## Connected systems'), 'owner')
-    job = store.get_doc('job') or '## The job\n'
     lines = [f'- **My role:** {a["role"]}' if a['role'] else '', f'- **My organisation:** {a["org"]}' if a['org'] else '']
-    job = _block(job, 'The job', 'about', '\n'.join(l for l in lines if l) or '_(skipped at setup)_')
-    said = str(ans.get('job') or '').strip()
-    if said and said != learned_job(store):
-        job = histgen._splice(job, f"_from your mail history, corrected by you at setup {datetime.now().strftime('%Y-%m-%d %H:%M')}_\n\n{said}",
-                              histgen.TITLES['job'])
-    store.save_doc('job', job, 'owner')
+    job = _block(store.get_doc('job') or '## The job\n', 'The job', 'about', '\n'.join(l for l in lines if l) or '_(skipped at setup)_')
+    store.save_doc('job', histgen._splice(job, _his(store, his), histgen.TITLES['job']) if his else job, 'owner')
     for d in ('style', 'soul'):
         if str(ans.get(d) or '').strip(): accept(store, d, ans[d])
-    store.set_setting(ABOUT_KEY, json.dumps({**a, 'done': True}), 'owner')
-    return about(store)
-
-
-def skip_about(store):
-    """Skipped: asked once, never again - Settings has the documents."""
-    a = about(store)
     store.set_setting(ABOUT_KEY, json.dumps({**{k: a[k] for k in ('name', 'org', 'role', 'systems')}, 'done': True}), 'owner')
+    return about(store)
 
 
 def unfinished(store) -> str:
@@ -1169,8 +1199,8 @@ ABOUT_OFFERED = 'first_run_about_offered'
 
 def offer_about(store):
     """Once, at start: an install settled as finished before About your work existed never saw the questions - setup reopens on
-    them once (the owner, 2026-10-16: "on startup i still don't see ... the survey questions"). Finish or Skip closes it for good."""
-    if store.get_setting(ABOUT_OFFERED) is not None or about(store)['done']: return
+    them once (the owner, 2026-10-16: "on startup i still don't see ... the survey questions")."""
+    if store.get_setting(ABOUT_OFFERED) is not None or _saved(store).get('done'): return
     store.set_setting(ABOUT_OFFERED, '1', 'system')
     if dismissed(store): set_dismissed(store, False, 'system')
 

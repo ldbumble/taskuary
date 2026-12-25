@@ -201,10 +201,11 @@ def gen_soul(store, llm, days):
     """Sent mail and the setup answers -> who the owner is at work, SOUL.md's learned block. The systems block setup writes into
     SOUL.md stays the owner's; this sits beside it."""
     picked, src, ev = _sent_samples(store, days)          # nothing they wrote is nothing to say: a draft off the answers alone is a guess
-    from .firstrun import _saved, learned_job
-    systems, job = [str(x) for x in (_saved(store).get('systems') or []) if str(x).strip()], learned_job(store)
+    from .firstrun import _saved, guess, learned_job
+    his, job = _saved(store).get('systems'), learned_job(store)
+    systems = [str(x) for x in (guess(store).get('systems') or [] if his is None else his) if str(x).strip()]
     _status('running', f'reading {len(picked)} of your replies for how you like to work…')
-    user = owner_block(store) + (f"SYSTEMS THEY WORK IN (their answer): {', '.join(systems)}\n\n" if systems else '')
+    user = owner_block(store) + (f"SYSTEMS THEY WORK IN ({'their answer' if his else 'read from their mail'}): {', '.join(systems)}\n\n" if systems else '')
     user += (f'JOB.md (their job, already written):\n{job[:3000]}\n\n' if job else '') + 'SENT MAIL:\n\n' + '\n\n'.join(picked[:SOUL_SAMPLES])
     return llm(SOUL_SYSTEM, user, max_tokens=GUIDE_TOKENS), f'{src}, and your setup answers', ev
 
@@ -477,7 +478,9 @@ def owner_block(store, part: str = '', boxes=None, role: str = '') -> str:
         return (f"THE OWNER: {name}{f', {title}' if title else ''} - this is their work{f' as {role}' if role else ''} at {part}, "
                 f"read through {', '.join(boxes or ())}; "
                 f"people at {', '.join(doms)} are their colleagues there, never a partner\n\n")
-    title, org = (store.get_setting('owner_title') or '').strip(), (store.get_setting('owner_company') or '').strip()
+    from .firstrun import guess          # ...what his mail says he is, until he has said it himself
+    g = guess(store)
+    title, org = (store.get_setting('owner_title') or g.get('role') or '').strip(), (store.get_setting('owner_company') or g.get('org') or '').strip()
     who = ', '.join(x for x in (o['owner'] if o['owner'] != 'the owner' else '', ' at '.join(x for x in (title, org) if x)) if x)
     dom = o['owner_email'].rsplit('@', 1)[-1].lower() if '@' in (o.get('owner_email') or '') else ''
     if not who and not dom: return ''

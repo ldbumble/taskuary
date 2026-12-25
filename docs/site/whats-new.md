@@ -2,6 +2,60 @@
 
 What each release changed, newest first. Ask the Assistant "what changed in the last update?" and it reads this page.
 
+## 0.5.1.1 - 2026-12-25
+
+- Offer opt-in subscription swarms and keep subscription tasks on their selected provider
+- Define swarms with ten perspective skills, a success brief and optional interview using native CLI delegation
+- Swarms: keep the display cache when a swarm is claimed twice, and read no counter out of a date
+- Keep quiet gray text gray in dark mode, and readable in light
+- Give the prompt box's tools its words' gray in dark mode
+- Draw the browser pane's empty tab on the app's own surface, its tabs in the app's face
+- Give the phone's home its full width and a whole Ask box
+- Give plain buttons the app's own face
+- Keep a phone's task head on one line, with its title, AI and X in view
+- Give the task head's title its room on a narrower window, and a to-do's tick box its color in dark mode
+- Color a goal step's tick box the same way
+- Improve focused browser address placeholder contrast
+- Fit the task head on the narrowest phones too
+- Give the pages behind the tabs one head
+- Let a page's title be a dialog title's size
+- Give the search box an edge you can see
+- Close compact task header controls when the layout changes
+- Let everything at work breathe at one calm pace
+- Shade a wide sheet's right edge, and set out a routine's head on a phone
+- Take the round marks off the right of the chat: his words are an outline, a place's logo stands bare in its head
+- Close compact approvals when the task header changes layout
+- On a phone the task's top line holds the title, how it runs and the X; the ref and the AI are in More
+- The browser pane speaks in the app's own type, in fewer words
+- Changing the AI closes its menu when the head changes layout
+- His words in the box's own outline, what ran by itself headed inside its box, and times lighter than names
+- His prompt floats up from the box and settles, slowly enough to see
+- It comes out from behind the box, and its time with it
+- It floats over the chat, so nothing under it moves
+- Search suggests its filter words, and answers about twice as fast
+- It lands once, and is solid as soon as it lifts
+- One search for the whole app; the pages' own boxes are gone
+- Rebuild; the copy in the air is sized where it is made, not by a rule on his bubble
+- Marks are drawn in the app's own lines, where they were emoji
+- Preserve source results and search error feedback
+- Return tasks for the task filter without search text
+- An open hand that reads at 11px, a goal's mark drawn too, and a test that no screen prints one
+- A name beats a mention in the search, and Enter opens what was found
+- Keep animated prompts accessible to keyboard and assistive technology
+- A routine he asks for runs without a card where the task runs without asking
+- Rank search groups by their visible results
+- Keep Material UI icon spacing on task state chips
+- Use the shared reduced-motion fade for feed sync
+- It comes up solid from behind the box, and the chat makes room in the same glide
+- A routine asked for in its own chat answers there or runs next, never refused; a batch counts what was reviewed
+- The glide goes by a row that is drawn, and by one measure of the box drawing in
+- The chat runs to the box's edge, and a line sent from far up is seen at once
+- The chat stays still while a long prompt is typed
+- A read routine that ends with its agent hands the brief to the turn that asked; a held call looks again by itself
+- A prompt casts its shadow once it has cleared the box
+- The routine tool says what it does in the room it has; OpenSEO is a card
+- The card tool fits its room on every road
+
 ## 0.5.1.0 - 2026-12-25
 
 - Say where agents run, finish the Docker steps, and match the README to the demo

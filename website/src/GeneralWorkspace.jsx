@@ -119,7 +119,8 @@ const sameAs = (a, b) => !!a && !!b && a.who === b.who && String(a.channel || ""
 // prompt to the agent (channels.ingest_own_message wakes no turn; the next one hears it)
 const ON_WORD = { email: "by email", whatsapp: "on WhatsApp", teams: "on Teams", slack: "on Slack", telegram: "on Telegram", sms: "by text" };
 // ...and a start nobody typed - a routine's run, a report's - names itself: "From the routine Weekly post drafts" (conversation.started_by)
-// ...its time beside it, lighter, and never broken over two lines
+// ...its time beside it, lighter, set off by room as the agent's own is, and never broken over two lines: a dot before it was left hanging at the
+// line's end where a long name put the time under it
 const When = ({ children }) => <span className="tq-aui-when">{children}</span>;
 const headOf = (x) => x.head ? [x.head] : x.own ? ["You", ON_WORD[String(x.channel || "").toLowerCase()] || "outside Taskuary"]
   : [`${CHANNEL_WORD[String(x.channel || "").toLowerCase()] || "Message"} from ${x.who || "someone"}`];
@@ -184,7 +185,7 @@ const Arrived = ({ mail, prev = null, tid = null, onChanged = null, row = null }
   const more = sameAs(all[i - 1], x), stamp = x.at ? when(x.at) : "", again = more && stamp === (all[i - 1].at ? when(all[i - 1].at) : "");
   return <div key={x.id ?? i0} className={`tq-aui-arrived${more ? " tq-aui-arrived-more" : ""}${x.own ? " tq-aui-arrived-own" : ""}`} data-tq-chat-arrived={x.own ? "own" : ""} {...(row || {})}>
     {!again && <span className="tq-aui-arrived-head">{more ? stamp : <><HeadMark channel={x.channel} />
-      {headOf(x).filter(Boolean).join(" · ")}{!!stamp && <>{" · "}<When>{stamp}</When></>}</>}</span>}
+      {headOf(x).filter(Boolean).join(" · ")}{!!stamp && <>{"\u2002"}<When>{stamp}</When></>}</>}</span>}
     {/* ...a mail's subject over its words, once a run (the owner, 2026-11-09: "you can't see anything about the email") - the words are the
         sender's NEW ones, the stamp and the quoted chain left out on the server (general.mail_row) */}
     {!!subjectOf(x, all[i - 1]) && <span className="tq-aui-arrived-subject" dir="auto">{x.subject}</span>}

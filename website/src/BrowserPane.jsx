@@ -367,7 +367,7 @@ ${t.url}
 
 ${t.active ? "the tab shown - the agent works on it too" : "show this tab - the agent works on the tab shown"}`}
               // ...each tab keeps a name's room and the strip scrolls (design round 4, 2026-11-19: at ~756px thirteen tabs read one letter each)
-              sx={{ fontSize: 11.5, lineHeight: 1.2, display: "flex", alignItems: "center", gap: 0.6, flex: "0 0 auto", minWidth: 64, maxWidth: 180,
+              sx={{ ...sans, fontSize: 11.5, lineHeight: 1.2, display: "flex", alignItems: "center", gap: 0.6, flex: "0 0 auto", minWidth: 64, maxWidth: 180,
                 px: 0.9, py: 0.4, borderRadius: 1, cursor: t.active ? "default" : "pointer", whiteSpace: "nowrap",
                 border: `1px solid ${t.active ? ACCENT : BORDER}`, bgcolor: t.active ? PANEL2 : "transparent",
                 color: t.active ? INK : FAINT, fontWeight: t.active ? 600 : 400,
@@ -422,7 +422,7 @@ ${t.active ? "the tab shown - the agent works on it too" : "show this tab - the 
             flowing; it is a blank tab, and here is what fills it. Gone the moment a page has an
             address. */}
         {live && (!url || url === "about:blank") && (
-          <Box sx={{ position: "absolute", inset: 0, display: "flex", flexDirection: "column", pointerEvents: "none",
+          <Box sx={{ position: "absolute", inset: 0, bgcolor: PANEL, display: "flex", flexDirection: "column", pointerEvents: "none",
             alignItems: "center", justifyContent: "center", gap: 0.75, px: 3, textAlign: "center" }}>
             <Typography sx={{ ...mono, fontSize: 11.5, color: DIM }}>an empty tab, live</Typography>
             <Typography sx={{ ...mono, fontSize: 10.5, color: FAINT, lineHeight: 1.6 }}>

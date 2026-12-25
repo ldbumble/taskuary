@@ -12,7 +12,7 @@ import json, threading, time
 from loguru import logger
 
 ASKS = frozenset({'post', 'pay', 'spend', 'outside_tool_send'})                 # presspolicy kinds that still wait: it speaks, pays or spends
-ACTS = frozenset({'shell_act', 'run_tool', 'land', 'open_pr', 'merge_pr', 'close_issue', 'change_skill'})   # ...a skill: his own files, nobody reached
+ACTS = frozenset({'shell_act', 'run_tool', 'land', 'open_pr', 'merge_pr', 'close_issue', 'change_skill', 'rerun_report'})   # ...a skill: his own files; a routine: its own steps keep their own rules
 SPEAKS = frozenset({'Messaging', 'Email', 'Social', 'Markets & finance'})       # connection groups whose writes reach people or money
 _BUSY, _AGAIN, _LOCK = set(), set(), threading.Lock()
 NOT_CHECKED = 'not checked - no decision model answered'
@@ -63,6 +63,7 @@ def goes(store, rv: dict) -> bool:
     a = p.get('action')
     if a not in ACTS: return False
     if a == 'close_issue' and _says(p): return False          # ...closed with a comment: words to everyone on it
+    if a == 'rerun_report': return _asked_once(store, rv, p)
     from . import mergeset
     ks = _shell_kinds(store, rv.get('TaskId'), p) if a == 'shell_act' else set()
     if mergeset.his_merge(store, rv.get('TaskId'), p, ks): return False
@@ -70,6 +71,14 @@ def goes(store, rv: dict) -> bool:
     if a != 'run_tool': return True                    # a code host's own acts on the task's repo: a pull request, its merge, its issue closed
     if p.get('flow_run'): return False  # The saved step already checked its approved scope and found a mismatch.
     return not (review_tool(p) or tells_or_pays(p))
+
+
+def _asked_once(store, rv, p) -> bool:
+    "A routine run for him goes once per line of his: its own agent, ending each run by asking for the next, would run for ever."
+    from . import gate, proposals
+    last, tid = gate._his_last(store, rv.get('TaskId')), rv.get('TaskId')
+    return bool(last) and not any(proposals._draft(r).get('source_id') == p.get('source_id') and proposals._draft(r).get('action') == 'rerun_report'
+        for r in store._rows("SELECT * FROM review WHERE TaskId=? AND Kind='action' AND Status IN ('approved','sent') AND ReviewId<>? AND After>=?", (tid, rv.get('ReviewId') or 0, last)))
 
 
 def _says(p) -> bool: return any(str(p.get(k) or '').strip() for k in ('comment', 'body', 'text'))      # ...the words a close carries, by each road's own name

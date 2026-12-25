@@ -441,6 +441,16 @@ class SameApproval(unittest.TestCase):
         self.assertEqual(look, ['like|remote_run|web01']); self.assertNotEqual(look, k('schtasks.exe /Query /S web02', ['remote_run']))
         for line in ('schtasks.exe /Delete /S web01 /TN Nightly /F', 'schtasks.exe /Run /S web01 /TN Nightly', 'sc.exe \\\\web01 stop Portal', 'wmic /node:web01 process call create get'): self.assertEqual(k(line, ['remote_run']), [], line)
 
+    def test_a_routine_he_asks_for_runs_with_no_card_once_a_line_on_a_task_that_runs_without_asking(self):
+        """The owner, 2026-12-25, of "can you run" answered by a card on a routine's own task: "why is thsi routine asking for permission"."""
+        from taskuary.general import USER_TYPE
+        card = lambda **k: self.s.get_review(self.s.add_review({'TaskId': self.tid, 'Kind': 'action', 'Status': 'pending', 'DraftText': json.dumps({'action': 'rerun_report', 'source_id': 9}), **k}, 'agent'))
+        self.assertFalse(yolo.goes(self.s, card()), 'nobody asked for it')
+        self.s.add_comment(self.tid, 'owner', USER_TYPE, 'can you run'); rv = card(); self.assertTrue(yolo.goes(self.s, rv))
+        self.s.cx.execute("UPDATE review SET Status='approved' WHERE ReviewId=?", (rv['ReviewId'],)); self.s.cx.commit()
+        self.assertFalse(yolo.goes(self.s, card()), 'its own agent never runs it round and round')
+        self.s.add_comment(self.tid, 'owner', USER_TYPE, 'again please'); self.assertTrue(yolo.goes(self.s, card()))
+
     def test_one_yes_covers_the_same_kind_of_write_in_any_connected_service(self):
         """"don't just check github. all approvals should work this way" (the owner, 2026-12-25): ten records updated in one service were ten cards."""
         from taskuary import gate

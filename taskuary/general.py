@@ -404,6 +404,7 @@ def run_kept(store, tid: int) -> bool:
     if kept and origin.keeps_him(store, tid): return False         # a task a stranger's mail started: his lines wait behind its Trust (origin.his_own)
     if not kept or not handles(t) or t.get('Status') not in ('open', 'in_progress', 'waiting') or not provider_options(store): return False
     w = kept[0]
+    if under_card(store, tid, w['id']): return False
     turnend.start(store, tid)
     def go():
         try: _start_line(store, tid, t, w['text'], w['files'], 'owner', w.get('line'), w['id'], {})
@@ -436,6 +437,10 @@ def waiting_lines(store, tid: int) -> list:
     "The owner's lines no turn has taken yet, oldest first: [{id, text, files, at}]."
     return [{'id': r['CommentId'], 'at': r['CreatedAt'], **line_said(r), **({'line': r['LineId']} if r.get('LineId') else {})}
             for r in store.list_comments(tid, internal=True) if r.get('ActorType') == WAITING_TYPE]
+def under_card(store, tid: int, wid: int) -> bool:
+    """NO TURN STARTS ON HIS KEPT LINE `wid` WHILE A CARD RAISED AFTER IT WAITS FOR HIS PRESS (locked rule 3) - the turn it was typed under raised
+    the card and ended, or its session did: the line stays by the box until the card is settled. One he typed over a card settled it already."""
+    return bool((c := waiting_row(store, int(tid))) and (c.get('After') or 0) >= wid)
 def title_of(words: str, n: int = 120) -> str:
     "THE ONE TITLE MADE FROM HIS WORDS - New's, the Assistant's set-up, a hand-off's: one line, cut at a word, its first letter a capital."
     from .concierge import _title_cut
@@ -2993,6 +2998,7 @@ class GeneralSession(Session):
             raise RuntimeError('the assistant was still answering the previous question when this one was cancelled - send it again.')
         started = False
         try:
+            if mine and under_card(self.store, self.task_id, waiting): turnend.unstart(self.store, self.task_id); return ''
             # ...it idled out while this waited for the lock (idle_out), or the turn ahead failed and its session is closing: the caller's road
             # starts it again
             if not self.alive or getattr(self, 'ending', False): raise Ended(waiting)
@@ -4017,10 +4023,7 @@ def say_line(store, tid: int, text: str, attachments=None, connector_id=None, mo
         except RuntimeError as e:
             if again or 'has ended' not in str(e) or (cancel is not None and cancel.is_set()): raise
             waiting = getattr(e, 'waiting', None) or waiting
-            # ...NEVER WHILE A CARD WAITS FOR HIS PRESS (locked 3: no turn starts while a card of that task waits; a restart mid-turn ended the
-            # session under a line kept behind it, and a fresh one took the line under the waiting card): it stays kept by the box, and the
-            # press that leaves none waiting starts the one turn that takes it
-            if waiting is not None and waiting_row(store, int(tid)): return ses, ''
+            if waiting is not None and under_card(store, tid, waiting): return ses, ''
             end = time.time() + 3                  # ...a session still closing (_end_soon) is let go first
             while ses.alive and time.time() < end: time.sleep(0.05)
             drop_session(tid)

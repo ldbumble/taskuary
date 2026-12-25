@@ -398,6 +398,24 @@ def test_the_live_shape_a_reply_raised_after_a_line_and_a_read_stands_after_its_
         assert m.press(c['rid']).get('ok') and len(m.execs) == k + 1 and norm(m.execs[-1]) == norm(m.cards[c['rid']]['went']), 'his Send sends exactly what was shown, once'
 
 
+@pytest.mark.parametrize('how', ('approve', 'dismiss'))
+def test_a_line_typed_before_a_card_starts_no_turn_under_it_and_is_taken_once_it_is_settled(how, tmp_path, monkeypatch):
+    """I2, seed 28 on macOS (2026-12-25): his line waited behind the turn at work, that turn raised a card and ended with it still waiting, and the
+    line began the next turn at once - the agent's words drawn under the lit card (locked rules 3 and 10). The order set by hand: the line, the
+    card, the turn's end. The line waits by the box till the card is settled, then one turn takes it - the press's, or the waiting room's clock."""
+    from taskuary import waitroom
+    with W.world(tmp_path, monkeypatch) as r:
+        m = Machine(r, monkeypatch); n, line = r.dir.n, 'One more thing: copy Gail on it.'
+        r.type(line); m.letter(); rid = m.held['rid']; m.ends(); m.sync(); waitroom.hand(m.s, m.tid); m.check()
+        assert not m.bad, m.bad
+        assert m.lit() == rid and r.dir.n == n, 'a turn began under the card that waits'
+        assert [x['text'] for x in general.waiting_lines(m.s, m.tid)] == [line] and not general.starting(m.s, m.tid), 'his line waits by the box, nothing said to start'
+        assert m.press(rid, how).get('ok')
+        if how == 'dismiss': waitroom.hand(m.s, m.tid)
+        assert until(lambda: r.dir.n > n, 5) and line in r.at_work(), 'the turn after the card is settled takes his line'
+        m.check(); assert not m.bad and r.dir.n == n + 1 and not general.waiting_lines(m.s, m.tid), m.bad
+
+
 def test_a_card_no_call_raised_has_its_row_and_the_header_its_card_with_the_worker_dead(monkeypatch):
     """plan-check F1 / design-gaps gap 4: a mail's reply draft lived only as a review until the worker wrote its chat row - with the worker late
     or dead the header said "approve" over a chat that drew no card. Its row is written by the write that raises it; a second one is kept

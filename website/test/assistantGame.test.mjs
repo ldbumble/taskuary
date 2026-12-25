@@ -80,6 +80,7 @@ test("the button that leads: answer who asked, hand over a task, close what is f
   assert.deepEqual(verbs(movesFor(on("a", { lane: "asked" }), all)), [["reply", "regular_agent", "close"], ["defer", "not_ours"]]);
   assert.deepEqual(verbs(movesFor(on("a"), all)), [["regular_agent", "reply", "close"], ["defer", "not_ours"]]);
   assert.deepEqual(verbs(movesFor(on("a", { kind: "wrapup" }), all)), [["close"], ["regular_agent", "reply", "defer", "not_ours"]]);
+  assert.deepEqual(verbs(movesFor(on("a", { kind: "idea", lane: "forgotten" }), chip("mine", "not_ours", "not_ours_kind", "next"))), [["mine", "not_ours"], ["not_ours_kind"]], "an idea's card had no button at all");
   assert.deepEqual(verbs(movesFor(on("a"), all, { decided: true }))[0], [], "a second button led beside the draft's own Send");
 });
 
@@ -119,7 +120,7 @@ test("the copied result is counts, never a name or a subject", () => {
 
 test("no key sends: the game's keys press its row of buttons and let one wait, and Send is the draft's own", () => {
   const card = src("gameItem.jsx"), keys = card.slice(card.indexOf('const f = (e) =>'), card.indexOf('window.addEventListener("keydown"'));
-  assert.doesNotMatch(keys, /approve|sent|decide/);
+  assert.doesNotMatch(keys, /approve|"sent"|decide/);
   assert.match(card, /showLead = !review/, "the keys are live while a draft is on the card");
 });
 

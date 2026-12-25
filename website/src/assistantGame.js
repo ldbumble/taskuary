@@ -79,7 +79,9 @@ export function movesFor(item, chips = [], { decided = false } = {}) {
   const has = chips.filter((c) => c.verb !== "next" && c.verb !== "redraft"), of = (v) => has.find((c) => c.verb === v);
   const closing = ["wrapup", "agentdone"].includes(item.kind) || !has.some((c) => c.verb.endsWith("_agent"));
   // ...a card that already holds its own Send leads by itself: the row under it only offers the ways round it
-  const lead = decided ? [] : LEADS[closing ? "closing" : item.lane === "asked" ? "asked" : "other"].map(of).filter(Boolean).slice(0, 3);
+  const known = LEADS[closing ? "closing" : item.lane === "asked" ? "asked" : "other"].map(of).filter(Boolean).slice(0, 3);
+  // ...an item with none of those (the Advisor's idea) leads with the first two it has: a card is never only a menu
+  const lead = decided ? [] : known.length ? known : has.slice(0, 2);
   return { lead, more: has.filter((c) => !lead.includes(c)) };
 }
 

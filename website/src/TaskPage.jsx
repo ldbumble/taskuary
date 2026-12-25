@@ -117,6 +117,7 @@ import { chatSource } from "./chatStream.js";
 import TuneOutlinedIcon from "@mui/icons-material/TuneOutlined";
 import DifferenceOutlinedIcon from "@mui/icons-material/DifferenceOutlined";
 import AgentChannels from "./AgentChannels.jsx";
+import MoreHorizIcon from "@mui/icons-material/MoreHoriz";
 import TokenOutlinedIcon from "@mui/icons-material/TokenOutlined";
 import ForumOutlinedIcon from "@mui/icons-material/ForumOutlined";
 import { draftAnswers } from "./pendingDrafts.js";
@@ -488,18 +489,40 @@ const heldScrolls = (btn) => {
   ["wheel", "touchmove", "keydown"].forEach((k) => window.addEventListener(k, mine, { capture: true, passive: true }));
   return () => { els.forEach((e) => e.removeEventListener("scroll", keep)); ["wheel", "touchmove", "keydown"].forEach((k) => window.removeEventListener(k, mine, { capture: true })); };
 };
-function HeadPop({ id, icon, title, children, wide = false }) {
+// ...held from the press itself, before anything opens, until it is shut
+const useHeadPop = () => {
   const [at, setAt] = useState(null), held = useRef(null);
-  const shut = () => { held.current?.(); held.current = null; setAt(null); };
   useEffect(() => () => held.current?.(), []);
+  const drop = () => { held.current?.(); held.current = null; };
+  return { at, open: (btn) => { drop(); held.current = heldScrolls(btn); setAt(btn); }, shut: () => { drop(); setAt(null); } };
+};
+function HeadPop({ id, icon, title, children, wide = false }) {
+  const { at, open, shut } = useHeadPop();
   return <>
     <Tooltip title={title}><IconButton size="small" data-tq-head-pop={id} aria-label={title} aria-haspopup="dialog" aria-expanded={!!at}
-      onClick={(e) => { held.current?.(); held.current = heldScrolls(e.currentTarget); setAt(e.currentTarget); }} sx={{ color: "var(--tq-link, #41525f)", flexShrink: 0 }}>{icon}</IconButton></Tooltip>
-    {/* ...and opening it moves nothing under it (walk 2, 2026-11-19: Chat detail threw the canvas down half a screen): no scroll lock - it
-        turned the page's body into a scroller of its own (overflow hidden over the app's clip) - and the focus kept where it was */}
-    <Popover open={!!at} anchorEl={at} onClose={shut} disableScrollLock disableAutoFocus disableRestoreFocus anchorOrigin={{ vertical: "bottom", horizontal: "right" }}
-      transformOrigin={{ vertical: "top", horizontal: "right" }} slotProps={{ paper: { "data-tq-head-pop-body": id, sx: { p: 1.5, width: wide ? 760 : 380, maxWidth: "92vw", maxHeight: wide ? "75vh" : "60vh", overflowY: "auto" } } }}>
-      {at && children}</Popover>
+      onClick={(e) => open(e.currentTarget)} sx={{ color: "var(--tq-link, #41525f)", flexShrink: 0 }}>{icon}</IconButton></Tooltip>
+    <HeadPopBody id={id} at={at} wide={wide} onShut={shut}>{children}</HeadPopBody>
+  </>;
+}
+// ...and opening it moves nothing under it (walk 2, 2026-11-19: Chat detail threw the canvas down half a screen): no scroll lock - it
+// turned the page's body into a scroller of its own (overflow hidden over the app's clip) - and the focus kept where it was
+function HeadPopBody({ id, at, wide = false, onShut, children }) {
+  return <Popover open={!!at} anchorEl={at} onClose={onShut} disableScrollLock disableAutoFocus disableRestoreFocus anchorOrigin={{ vertical: "bottom", horizontal: "right" }}
+    transformOrigin={{ vertical: "top", horizontal: "right" }} slotProps={{ paper: { "data-tq-head-pop-body": id, sx: { p: 1.5, width: wide ? 760 : 380, maxWidth: "92vw", maxHeight: wide ? "75vh" : "60vh", overflowY: "auto" } } }}>
+    {at && children}</Popover>;
+}
+// THE HEAD'S CORNER BUTTONS, each its popover - and where the head is a phone's (`slim`) one "More" that lists them by name: side by side
+// they ran off its right edge with the X (2026-12-25)
+function HeadPops({ slim, pops }) {
+  const [menu, setMenu] = useState(null), [id, setId] = useState(null), { at, open, shut } = useHeadPop(), more = useRef(null);
+  if (!slim) return pops.map(({ body, ...p }) => <HeadPop key={p.id} {...p}>{body}</HeadPop>);
+  const shown = pops.find((p) => p.id === id);
+  return <>
+    <IconButton ref={more} size="small" aria-label="More about this task" aria-haspopup="menu" aria-expanded={!!menu} data-tq-head-more="" onClick={(e) => setMenu(e.currentTarget)}
+      sx={{ color: "var(--tq-link, #41525f)", flexShrink: 0 }}><MoreHorizIcon sx={{ fontSize: 16 }} /></IconButton>
+    <Menu anchorEl={menu} open={!!menu} onClose={() => setMenu(null)} disableScrollLock>
+      {pops.map((p) => <MenuItem key={p.id} data-tq-head-pop={p.id} onClick={() => { setMenu(null); setId(p.id); open(more.current); }} sx={{ gap: 1 }}>{p.icon}{p.title}</MenuItem>)}</Menu>
+    <HeadPopBody id={shown?.id} at={shown ? at : null} wide={shown?.wide} onShut={shut}>{shown?.body}</HeadPopBody>
   </>;
 }
 // ...an icon's own words, there for a reader and a test, never drawn
@@ -1613,6 +1636,8 @@ export default function TaskPage({ taskId: asked, made = null, listRow = null, o
   // THE MAIN VIEW: a phone's narrow body stays one stacked page (a live session there the work, Came from its left drawer); on the desk the
   // sections in a row (`twoUp`), opening on the one the task is up to - Came from and the chat, the closed one its tab
   const stackBelow = useStackBelow(canvas), narrow = bodyW > 0 && bodyW < stackBelow;
+  // ...and a head too narrow for all it carries folds its controls, so the title and the X keep their place on its one line
+  const smallScreen = useMediaQuery("(max-width:600px)", { noSsr: true }), slimHead = smallScreen || (bodyW > 0 && bodyW < 560);
   const stacked = !sessionView && narrow;
   const twoUp = !narrow;
   const slots = secs, slotKeys = slots.map((s) => s.key);
@@ -1947,7 +1972,7 @@ export default function TaskPage({ taskId: asked, made = null, listRow = null, o
           .concat(doneOpen ? [...todo].reverse().filter((i) => i.done) : []).map((i) => (
           <Box key={i.id}>
             <Box onClick={() => tickItem(i)}
-              sx={{ display: "flex", alignItems: "center", gap: 0.6, px: 0.75, ml: -0.75, py: 0.15,
+              sx={{ display: "flex", alignItems: "flex-start", gap: 0.6, px: 0.75, ml: -0.75, py: 0.15,
                 borderRadius: 1, cursor: "pointer", "&:hover": { bgcolor: "var(--tq-panel, #faf8f4)" }, "&:hover [data-tq-todo-note-add]": { opacity: 1 } }}>
               <Checkbox size="small" checked={!!i.done} onChange={() => {}} tabIndex={-1}
                 sx={{ p: 0.25, pointerEvents: "none", color: "rgba(0,0,0,.54)", "&.Mui-checked": { color: "var(--tq-success, #6f8a6e)" } }} />
@@ -1957,7 +1982,7 @@ export default function TaskPage({ taskId: asked, made = null, listRow = null, o
               {/* THE TO-DO'S NOTE (the owner, 2026-10-20): a quiet word on the row opens the field under it - the row itself still ticks */}
               {noting !== i.id && !noteOf(i) && !i.adding && <Link component="button" type="button" underline="hover" data-tq-todo-note-add=""
                 onClick={(e) => { e.stopPropagation(); setNoting(i.id); setNoteText(""); }}
-                sx={{ ml: "auto", fontSize: 11.5, color: FAINT, opacity: 0, "&:focus-visible": { opacity: 1 } }}>note</Link>}
+                sx={{ ml: "auto", flexShrink: 0, lineHeight: "22px", fontSize: 11.5, color: FAINT, opacity: 0, "&:focus-visible": { opacity: 1 } }}>note</Link>}
             </Box>
             {noting === i.id
               ? <TextField autoFocus fullWidth size="small" placeholder="A note on this to-do" value={noteText} data-tq-todo-note-field=""
@@ -2554,20 +2579,19 @@ export default function TaskPage({ taskId: asked, made = null, listRow = null, o
                   {/* ...and the AI that works it, a press away from another (SwitchAi) - on every open task, at work or at rest */}
                   {/* ...named, or not drawn until an AI is known (the owner, 2026-11-23: a bare "AI" chip said nothing) */}
                   {notDone && (t.AgentPair ? <DualPill pair={t.AgentPair} />
-                    : aiChoices.said && <SwitchAi ask={aiAsk} off={detail?.aiOff || ""} busy={startingAgent === "switch"} onPick={switchAi} opener={aiOpener} />)}
+                    : aiChoices.said && <SwitchAi ask={aiAsk} off={detail?.aiOff || ""} busy={startingAgent === "switch"} onPick={switchAi} opener={aiOpener} slim={slimHead} />)}
                   {/* ...and whether its cards are pressed for him (YoloSwitch) - his alone to turn */}
-                  {notDone && <YoloSwitch on={!!t.Yolo} onChange={async (on) => { try { await api.post(`/api/tasks/${t.TaskId}/yolo`, { on }); } finally { loadDetail(t.TaskId); onChanged?.(); } }} />}
+                  {notDone && <YoloSwitch slim={slimHead} on={!!t.Yolo} onChange={async (on) => { try { await api.post(`/api/tasks/${t.TaskId}/yolo`, { on }); } finally { loadDetail(t.TaskId); onChanged?.(); } }} />}
                   {/* ...what AI the task used, and - a coding task in Developer mode - the chats its agent can be talked to from: quiet corner
                       buttons, each its popover (the owner, 2026-11-06: never at the bottom of the chat) */}
-                  <HeadPop id="ai-used" title="AI used" icon={<TokenOutlinedIcon sx={{ fontSize: 16 }} />}><AiUsed taskId={t.TaskId} pop /></HeadPop>
                   {/* ...how much of its agent's work the chat shows (chatDetail.js): this task's own, else its kind's default */}
-                  <HeadPop id="chat-detail" title="Chat detail" icon={<TuneOutlinedIcon sx={{ fontSize: 16 }} />}><ChatDetail taskId={t.TaskId} source={chatSource(t, term)} /></HeadPop>
                   {/* ...and its code changes ONLY WHERE THERE IS CODE (the owner, 2026-11-06: "diff shows up if there is branch or checkout stuff available"):
                       a task working in a checkout, whatever its kind (landing.has_checkout) */}
-                  {detail?.checkout && <HeadPop id="changes" title="Changes" wide icon={<DifferenceOutlinedIcon sx={{ fontSize: 16 }} />}>
-                    <CodeChanges taskId={t.TaskId} /></HeadPop>}
-                  {canCode && t.Kind === "coding" && <HeadPop id="agent-channels" title="Talk to this agent from…" icon={<ForumOutlinedIcon sx={{ fontSize: 16 }} />}>
-                    <AgentChannels taskId={t.TaskId} pop /></HeadPop>}</>}
+                  <HeadPops slim={slimHead} pops={[
+                    { id: "ai-used", title: "AI used", icon: <TokenOutlinedIcon sx={{ fontSize: 16 }} />, body: <AiUsed taskId={t.TaskId} pop /> },
+                    { id: "chat-detail", title: "Chat detail", icon: <TuneOutlinedIcon sx={{ fontSize: 16 }} />, body: <ChatDetail taskId={t.TaskId} source={chatSource(t, term)} /> },
+                    ...(detail?.checkout ? [{ id: "changes", title: "Changes", wide: true, icon: <DifferenceOutlinedIcon sx={{ fontSize: 16 }} />, body: <CodeChanges taskId={t.TaskId} /> }] : []),
+                    ...(canCode && t.Kind === "coding" ? [{ id: "agent-channels", title: "Talk to this agent from…", icon: <ForumOutlinedIcon sx={{ fontSize: 16 }} />, body: <AgentChannels taskId={t.TaskId} pop /> }] : [])]} /></>}
                   {/* ON THE ASSISTANT CANVAS Expand gives the view the whole canvas - the pane keeps its size either way.
                       Next is NOT up here: it sits under the view, where the walk has always put it (CanvasItem) */}
                   {onExpand && (

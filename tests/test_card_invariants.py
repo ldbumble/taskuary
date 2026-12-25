@@ -88,7 +88,10 @@ class Machine:
         while self.r.cur is None and time.time() < min(end, quiet) and self.r.dir.turns.empty():
             if self.header().get('working'): quiet = time.time() + .05
             time.sleep(.02)
-        if self.r.cur is None and not self.r.dir.turns.empty(): self.r.at_work()
+        # ...a prompt that reached the stand-in from a process a restart ended (its session gone) begins no turn here: the call made in it was held by nobody
+        if self.r.cur is None and not self.r.dir.turns.empty():
+            if general._live_of(self.tid) is not None: self.r.at_work()
+            else: self.r.dir.turns.get()
         for c in [self.held, *self.behind]:
             if c and not c['t'].is_alive(): self.over(c)
     def over(self, c):

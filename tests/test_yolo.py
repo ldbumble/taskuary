@@ -478,7 +478,8 @@ class SameApproval(unittest.TestCase):
     def test_one_yes_to_look_at_a_computer_covers_the_next_look_however_its_name_is_written(self):
         from taskuary import gate
         k = lambda cmd: gate.like_key(self.s, self.tid, {'action': 'shell_act', 'command': cmd, 'cwd': str(self.dir), 'shell': 'PowerShell', 'kinds': ['remote_run']})
-        look = k("$server='web01'; Invoke-Command -ComputerName $server -ScriptBlock { $env:COMPUTERNAME; Get-ScheduledTask -TaskName 'Nightly' }")
+        # ...a Windows computer's own variable, which this one may not set: unread, the line is his press each time
+        with mock.patch.dict('os.environ', {'COMPUTERNAME': 'DESK-1'}): look = k("$server='web01'; Invoke-Command -ComputerName $server -ScriptBlock { $env:COMPUTERNAME; Get-ScheduledTask -TaskName 'Nightly' }")
         self.assertEqual(look, ['like|remote_run|web01']); self.assertEqual(look, k('Invoke-Command -ComputerName web01 -ScriptBlock { Get-Service }'))
         for line in ('Invoke-Command -ComputerName web01 -ScriptBlock { Restart-Service Portal }', 'Invoke-Command -ComputerName web01 -ScriptBlock { $env:API_KEY }',
                      "$server='web01'; $server='web02'; Invoke-Command -ComputerName $server -ScriptBlock { Get-Service }",

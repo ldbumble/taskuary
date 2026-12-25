@@ -64,13 +64,14 @@ export const MOVES = {
   handed: { stamp: "Handed over", says: (n) => `${n} handed to an agent` },
   answered: { stamp: "Answered", says: (n) => `${plural(n, "agent")} answered` },
   done: { stamp: "Done", says: (n) => `${n} done` },
+  kept: { stamp: "On your list", says: (n) => `${n} put on your list` },
   read: { stamp: "Read", says: (n) => `${n} read` },
   later: { stamp: "For later", says: (n) => `${n} put off` },
   passed: { stamp: "Passed on", says: (n) => `${n} passed on` },
 };
 export const roundSays = (round) => Object.entries(MOVES).map(([k, m]) => [round.filter((r) => r.move === k).length, m]).filter(([n]) => n).map(([n, m]) => m.says(n)).join(", ");
 // the server's own words for an item (concierge chips), as the move each one is here
-export const VERB_MOVE = { close: "done", defer: "later", watch: "later", not_ours: "passed", not_ours_sender: "passed", block_sender: "passed", mine: "done",
+export const VERB_MOVE = { close: "done", defer: "later", watch: "later", not_ours: "passed", not_ours_sender: "passed", block_sender: "passed", mine: "kept",
   report_off: "passed", regular_agent: "handed", coding_agent: "handed", continue: "handed" };
 
 // ── which button leads: one, two beside it, the rest behind More ───────────────────────────────────

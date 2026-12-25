@@ -193,9 +193,8 @@ export default function SearchEverything({ open, onClose, onOpenTask, onOpenMess
   const shown = useMemo(() => arrange(hits, whole ? 0 : 6), [hits, whole]);
   const book = late?.length ? late : [], rows = [...offered, ...shown.flat, ...book];
   const words = useMemo(() => terms(res?.q), [res]);
-  // WHAT ENTER MEANS: the first thing found - but a word that is all he typed and names a filter ("today") is that filter, and nothing typed is nothing
-  const alone = parts(q).filter((p) => !p.key).length <= 1 && offered.length > 0;
-  const first = isStart(q) ? -1 : alone ? 0 : offered.length, now = at ?? first;
+  // WHAT ENTER MEANS: the first thing found - but a word alone that names a filter is that filter (useWords), and nothing typed is nothing
+  const first = isStart(q) ? -1 : box.alone ? 0 : offered.length, now = at ?? first;
   // the highlighted hit's task is read while it is highlighted, so Enter opens it whole - not an empty frame first (taskDetail.js, G8)
   const aheadTid = settled && now >= offered.length ? rows[now]?.tid || 0 : 0;
   useEffect(() => { if (aheadTid) prefetchTask(api, aheadTid, true); }, [aheadTid]);

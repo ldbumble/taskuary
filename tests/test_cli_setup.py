@@ -248,6 +248,15 @@ class SigninFlowTests(unittest.TestCase):
         self.assertIn('Login successful (13 characters)', st['last'])
         self.assertEqual(opened.call_count, 1)
 
+    def test_a_refused_code_is_said_in_the_clis_words_and_never_the_code(self):
+        with mock.patch('webbrowser.open'):
+            sid = self.start('--refuse')
+            self.state(sid, lambda s: s['asks'] and s['url'])
+            self.assertEqual(clisetup.refused('claude'), '', 'nothing refused while it still asks')
+            c.post(f'/api/cli/setup/{sid}/code', json={'code': 'wrong-code#abc'})
+            self.state(sid, lambda s: not s['alive'])
+        self.assertEqual(clisetup.refused('claude'), "Couldn't log in: That code wasn't accepted. It may be incomplete or already used.")
+
     def test_a_code_it_shows_him_is_read_off_its_output_and_no_code_box_is_offered(self):
         with mock.patch('webbrowser.open') as opened:
             sid = self.start('--device')

@@ -537,7 +537,7 @@ def no_cli_here() -> str:
     except sandbox.WallError: return ''
 
 
-WALL_WAIT = 90             # a wall still going on his folders is given this long before the card says to try again
+WALL_WAIT = 45             # a wall still going on his folders is given this long before the card says to try again
 WALL_PRESS = 'Set up the agent sandbox'        # ...the words on its button (FirstRun.jsx)
 def _held(label: str) -> dict | None:
     """What the card says where the wall cannot take a CLI's test now, None where it can. EVERY CLI RUNS BEHIND THE WALL, its test and its
@@ -556,7 +556,7 @@ def _walled_off(label: str, e) -> dict:
     if (going := sandbox.building()):
         return {'ok': False, 'fix': 'retry', 'detail': '', 'why': f"{label} is on this computer, but {going}. Press {buttons.label('try_again')} in a minute."}
     ask = " - Windows asks once for an administrator's yes" if sandbox.platform() == 'win' else ''
-    return {'ok': False, 'fix': 'wall', 'detail': str(e),
+    return {'ok': False, 'fix': 'wall', 'detail': '' if str(e) == sandbox.NOT_YET else str(e),
             'why': f"{label} is on this computer. Taskuary runs it in a sandbox, away from your passwords, and that sandbox isn't ready. "
                    f"Press {WALL_PRESS}{ask}. If you can't, pick ChatGPT or an API key."}
 
@@ -593,9 +593,14 @@ def choose_cli(store, cfg: dict, name: str) -> dict:
         conns[key] = cli_connections.with_defaults({f: k[f] for f in cli_connections.COMMAND_FIELDS if f in k})
         config.save(cfg); cli_connections.sync(cfg, store)
     from . import clisetup, sandbox
+    def test():
+        if not clisetup.answers({**conns[key], 'timeout': TEST_SECONDS}): raise RuntimeError('The CLI did not return the expected test answer.')
     try:
-        if not clisetup.answers({**conns[key], 'timeout': TEST_SECONDS}):
-            raise RuntimeError('The CLI did not return the expected test answer.')
+        # ...a Set up pressed a moment ago has only begun going on his folders: the start it refuses waits for it once
+        try: test()
+        except sandbox.WallError:
+            if not sandbox.settled(WALL_WAIT): raise
+            test()
     except sandbox.WallError as e: return failed(_walled_off(label, e))
     except Exception as e:
         logger.info(f'first run: {name} did not answer - {e}')
@@ -616,7 +621,7 @@ def choose_cli(store, cfg: dict, name: str) -> dict:
                 'detail': str(e)[:400]})
         said = clisetup.refused(name)
         return failed({'ok': False, 'fix': 'signin' if k.get('setup') else '',
-                'why': (f"{label}'s sign-in didn't finish: {said.rstrip('.')}." if said else f"{label} is installed but needs you to sign in once."
+                'why': (f"{label}'s sign-in didn't finish. {said}" if said else f"{label} is installed but needs you to sign in once."
                         # ...his terminal's own sign-in is not the agents' (clisetup.agent_env): one signed in there read this as wrong
                         + (f" Taskuary's {label} keeps its own sign-in, even if you use {label} elsewhere." if clisetup.own_sign_in(name) else ''))
                        + (f" Press Sign in to {label} - Taskuary checks it by itself when you're done." if k.get('setup') else

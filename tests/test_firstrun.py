@@ -75,6 +75,13 @@ class ChooseAiTests(unittest.TestCase):
             out = firstrun.choose_cli(self.s, self.cfg, 'codex')
         self.assertEqual((out['fix'], out['detail']), ('wall', 'the wall could not be checked'))
 
+    def test_a_set_up_that_has_only_begun_is_waited_for_not_said_as_a_failure(self):
+        """On a real Windows machine the check right after Set up met "the wall is still going on your folders (9 of 14 done)"."""
+        from taskuary import sandbox
+        with detect(), mock.patch.object(agents, 'run_cli', side_effect=[sandbox.WallError('still going on'), ('ok', None, None)]) as ran:
+            out = firstrun.choose_cli(self.s, self.cfg, 'codex')
+        self.assertTrue(out['ok'], out); self.assertEqual(ran.call_count, 2)
+
     def test_a_wall_still_going_on_his_folders_says_how_far_and_to_try_again(self):
         from taskuary import sandbox
         sandbox.BUILD.update(left=21, of=24)
@@ -97,7 +104,7 @@ class ChooseAiTests(unittest.TestCase):
         with detect(), mock.patch.object(agents, 'run_cli', side_effect=RuntimeError('not logged in')), \
                 mock.patch('taskuary.clisetup.refused', return_value="That code wasn't accepted."):
             out = firstrun.choose_cli(self.s, self.cfg, 'codex')
-        self.assertEqual(out['fix'], 'signin'); self.assertIn("sign-in didn't finish: That code wasn't accepted. Press Sign in to Codex", out['why'])
+        self.assertEqual(out['fix'], 'signin'); self.assertIn("sign-in didn't finish. That code wasn't accepted. Press Sign in to Codex", out['why'])
 
     def test_signed_in_but_failing_never_sends_you_back_to_sign_in(self):
         """The sign-in said "Successfully logged in", the check failed for another reason, and the card asked to sign in again - a loop

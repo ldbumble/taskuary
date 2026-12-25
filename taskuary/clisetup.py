@@ -68,14 +68,17 @@ def own_sign_in(name: str) -> bool:
 
 
 def refused(name: str) -> str:
-    """The last sign-in to this CLI that ended without signing in, by the CLI's own last line ("That code wasn't accepted...") - '' where none
-    did. The card sent him back to "needs you to sign in once" with that line gone. Never a link, nor the code he gave."""
+    """What the CLI said when its last sign-in ended without signing in ("Couldn't log in: That code wasn't accepted.") - '' where none did. The
+    card went back to "needs you to sign in once" as if nothing had been tried. Only whole sentences under its prompt: a code he typed, or a
+    piece of one a narrow pane broke over rows, is a single word and never among them, nor is a link."""
     from . import terminal as term
     t = next((t for t in reversed(list(term.SESSIONS.values())) if getattr(t, 'setup', '') == name), None)
     if not t or t.signin.ready or t.signin.alive(): return ''
-    st = t.signin.state()
-    said = ' '.join(re.sub(r'\S+://\S+', '', st['last']).split())
-    return '' if not said or st['asks'] or _ASK.search(said) or (t.signin.sent and t.signin.sent[:12] in said) else said[:200]
+    rows = [r.strip() for r in term.plain(t.tail_chars(30000)).splitlines()]
+    asked = max((i for i, r in enumerate(rows) if _ASK.search(r)), default=-1)
+    if asked < 0: return ''
+    said = ' '.join(r for r in rows[asked + 1:] if len(r.split()) >= 4 and '://' not in r)
+    return ' '.join(re.split(r'(?<=[.!?])\s+', said)[:2])[:300]
 
 
 def agent_env() -> dict:

@@ -926,7 +926,7 @@ async def run() -> None:
         if body.get("live"):
             s = general.GeneralSession(store, tid); s.alive, s.busy = True, True; terminal.SESSIONS[s.sid] = s
             store._poke("task-changed", task_id=tid); return {"sid": s.sid}
-        if body.get("hear"): chatlog.heard(store, tid, [("line", body["hear"])], time.time()); return {"ok": True}
+        if body.get("hear"): general.take_kept(store, tid); store._poke("task-changed", task_id=tid); return {"ok": True}
         if body.get("said") is not None:
             from taskuary import live
             n = chatlog.step(store, tid, "fx-say", body["ref"], {"k": "said", "text": body["said"]}, state=body.get("state") or "running")

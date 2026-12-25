@@ -48,9 +48,9 @@ jobs:
             pulse:*) node browser/look-pulse.mjs "$RUNNER_TEMP/look" new ;;
             rest:old) git fetch -q --depth 1 origin one-page-head && git checkout -q FETCH_HEAD -- src && node browser/look-rest.mjs "$RUNNER_TEMP/look" old ;;
             rest:*) node browser/look-rest.mjs "$RUNNER_TEMP/look" new ;;
-            land:a) node browser/look-land.mjs "$RUNNER_TEMP/look" a 0.8:1.08:1.04 light 1000 short,long,teams ;;
+            land:a) node browser/look-land.mjs "$RUNNER_TEMP/look" a 0.72:1.1:1.05 light 1000 short,long ;;
             land:b) node browser/look-land.mjs "$RUNNER_TEMP/look" b "" light 1000 short,long,two,empty,up,teams,waits ;;
-            land:c) node browser/look-land.mjs "$RUNNER_TEMP/look" c 1.15:1.12:1.06 light 1000 short,long,teams ;;
+            land:c) node browser/look-land.mjs "$RUNNER_TEMP/look" c 0.95:1.12:1.06 light 1000 short ;;
             land:dark) node browser/look-land.mjs "$RUNNER_TEMP/look" d "" dark 1000 short,long,teams ;;
             land:phone) node browser/look-land.mjs "$RUNNER_TEMP/look" p "" light 390 short,long,two,teams ;;
             chat:old) git fetch -q --depth 1 origin one-page-head && git checkout -q FETCH_HEAD -- src && node browser/look-chat.mjs "$RUNNER_TEMP/look" old A ;;

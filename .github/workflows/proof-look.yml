@@ -15,15 +15,18 @@ jobs:
           - land:b
           - land:c
           - chat:new
+          - phome:new
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with: { python-version: "3.12" }
       - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
         with: { node-version: "22" }
-      - run: pip install -e .[dev] pillow reportlab python-pptx && sudo apt-get install -y -q ffmpeg >/dev/null
+      - run: pip install -e .[dev] pillow reportlab python-pptx
       - run: npm ci
         working-directory: website
+      - if: startsWith(matrix.what, 'land')
+        run: sudo apt-get update -q >/dev/null && sudo apt-get install -y -q ffmpeg >/dev/null
       - working-directory: website
         env: { WHAT: "${{ matrix.what }}" }
         run: |

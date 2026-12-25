@@ -10,7 +10,8 @@ jobs:
       fail-fast: false
       matrix:
         what:
-          - phome:new
+          - heads:old
+          - heads:new
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
@@ -35,6 +36,8 @@ jobs:
             pops:new:*) node browser/look-pops.mjs "$RUNNER_TEMP/look" new "${WHAT##*:}" 1440 9 && node browser/look-pops.mjs "$RUNNER_TEMP/look" new "${WHAT##*:}" 430 9 ;;
             phome:old) git fetch -q --depth 1 origin master && git checkout -q FETCH_HEAD -- src && node browser/look-phone-home.mjs "$RUNNER_TEMP/look" old ;;
             phome:*) node browser/look-phone-home.mjs "$RUNNER_TEMP/look" new ;;
+            heads:old) git fetch -q --depth 1 origin phone-home && git checkout -q FETCH_HEAD -- src && node browser/look-heads.mjs "$RUNNER_TEMP/look" old ;;
+            heads:*) node browser/look-heads.mjs "$RUNNER_TEMP/look" new ;;
             fonts) node browser/font-scan.mjs "$RUNNER_TEMP/look" ;;
             gray:old) git fetch -q --depth 1 origin master && git checkout -q FETCH_HEAD -- src && node browser/look-gray.mjs "$RUNNER_TEMP/look" old ;;
             gray:*) node browser/look-gray.mjs "$RUNNER_TEMP/look" new ;;

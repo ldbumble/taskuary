@@ -45,7 +45,7 @@ import { RunClock, StopCtx, turnStart, when } from "./RunClock.jsx";
 import { AGENT_TURN, MESSAGE } from "./kinds.js";
 import { LocalFiles, Md, TaskLinks } from "./md.jsx";
 import { Words } from "./Words.jsx";
-import { HeadMark, SourceMark } from "./SourceMark.jsx";
+import { HeadMark } from "./SourceMark.jsx";
 import { cameIn, landing as landingOf, landed, sent as lineSent, waitedFor } from "./landLine.js";
 import { SkillNames, useSkillNames } from "./skillNames.js";
 import { skillTurn } from "./skillLinks.js";
@@ -110,7 +110,7 @@ const ChatCtx = React.createContext(false);
 const CHANNEL_WORD = { email: "Email", whatsapp: "WhatsApp message", teams: "Teams message", slack: "Slack message", telegram: "Telegram message", sms: "Text" };
 // ...and a burst from one sender reads as one: the next message of the same person on the same channel carries its time alone (the owner's
 // four WhatsApp messages in a minute, 2026-11-05: the same "WhatsApp message from … · sent to Taskuary" over each)
-// ...who and when, its mark at its right (SourceMark) - no "sent to Taskuary" (the owner, 2026-11-05: every input goes to it; the words said nothing)
+// ...who and when, after its place's logo (SourceMark) - no "sent to Taskuary" (the owner, 2026-11-05: every input goes to it; the words said nothing)
 const sameAs = (a, b) => !!a && !!b && a.who === b.who && String(a.channel || "") === String(b.channel || "");
 // ...and in the same minute as the one before, no head at all: "6:22 PM" over three lines in a row said nothing (the scenario run, 2026-11-06)
 // ...THE OWNER'S OWN REPLY, sent from their phone between the other side's lines, stands among them in time order (the owner, 2026-11-08: "it
@@ -175,14 +175,12 @@ const KeptTrust = ({ tid, label, onChanged }) => {
   return <><button type="button" className="tq-aui-arrived-more-btn" data-tq-trust-sender="" {...TRUST_PRESS} disabled={busy} onClick={trust}>{busy ? "Starting…" : label}</button>
     {!!err && <span className="tq-aui-arrived-kept">{err}</span>}</>;
 };
-// ...`row`: it is a row of the chat - its mark stands at its right, and it lands as his own lines do (useLand); a line inside another, or on the
-// left, keeps its mark small in its head
+// ...`row`: it is a row of the chat, and lands as his own lines do (useLand)
 const Arrived = ({ mail, prev = null, tid = null, onChanged = null, row = null }) => mail.map((x, i0, list) => {
   const all = prev ? [prev, ...list] : list, i = i0 + (prev ? 1 : 0);
   const more = sameAs(all[i - 1], x), stamp = x.at ? when(x.at) : "", again = more && stamp === (all[i - 1].at ? when(all[i - 1].at) : "");
   return <div key={x.id ?? i0} className={`tq-aui-arrived${more ? " tq-aui-arrived-more" : ""}${x.own ? " tq-aui-arrived-own" : ""}`} data-tq-chat-arrived={x.own ? "own" : ""} {...(row || {})}>
-    {!!row && !x.own && !more && <SourceMark channel={x.channel} said />}
-    {!again && <span className="tq-aui-arrived-head">{more ? stamp : <>{(!row || x.own) && <HeadMark channel={x.channel} />}
+    {!again && <span className="tq-aui-arrived-head">{more ? stamp : <><HeadMark channel={x.channel} />
       {[...headOf(x), stamp].filter(Boolean).join(" · ")}</>}</span>}
     {/* ...a mail's subject over its words, once a run (the owner, 2026-11-09: "you can't see anything about the email") - the words are the
         sender's NEW ones, the stamp and the quoted chain left out on the server (general.mail_row) */}
@@ -558,10 +556,11 @@ const SlowCtx = React.createContext("");
 // `before`: his next line in a row comes under it (the row says so itself: a sibling rule restyled every row of a long chat at each key, 2026-12-15)
 const ConvLine = /* @__PURE__ */ React.memo(({ x, more, before = false }) => {
   const stamp = x.at ? when(x.at instanceof Date ? x.at : String(x.at)) : "", retry = React.useContext(RetryCtx);
-  const land = useLand(x.id, x.text), bubble = !x.auto || !!x.text, mark = !more && <SourceMark channel={x.auto ? "auto" : "you"} said={!!x.auto} />;
-  return <div className={`tq-aui-message tq-aui-user${more ? " tq-aui-user-more" : ""}${before ? " tq-aui-before-more" : ""}`} data-tq-item={x.id} data-tq-chat-line={x.id} data-tq-auto-line={x.auto ? "" : undefined}>
-    {!more && !!(x.auto || stamp) && <div className="tq-aui-user-head">{x.auto || stamp}{!bubble && mark}</div>}
-    {bubble && <div className="tq-aui-user-bubble" {...land} dir="auto">{mark}{(!!x.came || !!x.files?.length) && <div data-tq-line-came="" style={{ marginBottom: 6, display: "flex", flexWrap: "wrap", gap: 4 }}>
+  const land = useLand(x.id, x.text), bubble = !x.auto || !!x.text;
+  return <div className={`tq-aui-message tq-aui-user${more ? " tq-aui-user-more" : ""}${before ? " tq-aui-before-more" : ""}`} data-tq-item={x.id} data-tq-chat-line={x.id} data-tq-auto-line={x.auto ? "" : undefined}
+    {...(x.auto ? {} : { role: "group", "aria-label": "You" })}>
+    {!more && !!(x.auto || stamp) && <div className="tq-aui-user-head">{!!x.auto && <HeadMark channel="auto" />}{x.auto || stamp}</div>}
+    {bubble && <div className="tq-aui-user-bubble" {...land} dir="auto">{(!!x.came || !!x.files?.length) && <div data-tq-line-came="" style={{ marginBottom: 6, display: "flex", flexWrap: "wrap", gap: 4 }}>
       {!!x.came && <AttachChip name={x.came} title={`Sent with ${x.came}`} />}
       {/* ...AND EVERY FILE HE SENT WITH IT (the owner, 2026-11-17: "the prompt box should show attachment of whatever goes into prompt"): a pill each,
           as on the box he typed it in - from the press (his own line, drawn at once) to the heard line (conversation's `files`) */}

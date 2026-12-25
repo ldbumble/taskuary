@@ -1,5 +1,5 @@
 .tq-aui-thread { container: tq-chat / inline-size; width: 100%; max-width: 100%; height: 100%; min-width: 0; min-height: 0; overflow: hidden; display: flex; flex-direction: column; background: var(--tq-panel, #fbfaf7); color: var(--tq-text, #292824); }
-.tq-aui-viewport { width: 100%; max-width: 100%; flex: 1 1 auto; min-width: 0; min-height: 0; overflow-x: hidden; overflow-y: auto; display: flex; flex-direction: column; --tq-vp-top: 18px; --tq-src: 28px; --tq-src-room: 36px; padding: var(--tq-vp-top) calc(var(--tq-src-room) + 10px) calc(var(--tq-working-row) + var(--tq-step-gap)) 18px; box-sizing: border-box; scrollbar-width: thin; container-type: inline-size; }
+.tq-aui-viewport { width: 100%; max-width: 100%; flex: 1 1 auto; min-width: 0; min-height: 0; overflow-x: hidden; overflow-y: auto; display: flex; flex-direction: column; --tq-vp-top: 18px; padding: var(--tq-vp-top) 18px calc(var(--tq-working-row) + var(--tq-step-gap)); box-sizing: border-box; scrollbar-width: thin; container-type: inline-size; }
 .tq-aui-welcome { margin: auto 0 18px; max-width: none; display: flex; align-items: flex-start; gap: 10px; color: var(--tq-secondary, #667164); }
 .tq-aui-welcome-title { color: var(--tq-text, #343832); font-weight: 600; font-size: 15px; }
 .tq-aui-welcome-copy { color: var(--tq-muted, #6e685f); font-size: 12.5px; margin-top: 3px; line-height: 1.45; }
@@ -22,19 +22,14 @@
   @keyframes tqLand { from { transform: scale(var(--tq-land-from)); } 68% { transform: scale(.988); } to { transform: none; } }
   @keyframes tqLandFill { from { opacity: .5; } 68%, to { opacity: 1; } }
 }
-/* ITS MARK STANDS AT ITS RIGHT, in the room the chat keeps there (--tq-src-room, the viewport's own side padding): level with the bubble's first line, one
-   a run (SourceMark.jsx) */
-.tq-aui-user-bubble, .tq-aui-chat .tq-aui-arrived, .tq-aui-user-head { position: relative; }
-.tq-aui-mark { position: absolute; left: calc(100% + 1px + var(--tq-src-room) - var(--tq-src)); top: calc(18px - var(--tq-src) / 2); box-sizing: border-box; width: var(--tq-src); height: var(--tq-src);
-  display: grid; place-items: center; border: 1px solid var(--tq-border, #dfdbd3); border-radius: 50%; background: var(--tq-panel, #fff); color: var(--tq-secondary, #5f5a50); user-select: none; }
-.tq-aui-user-head > .tq-aui-mark { top: calc(50% - var(--tq-src) / 2); }
-.tq-aui-mark[data-tq-mark="you"] { border-color: var(--tq-edge-slate, #cbd4dc); background: var(--tq-tint-slate, #e4e9ee); color: var(--tq-link, #41525f); }
-.tq-aui-mark[data-tq-mark="you"]::before { content: "You"; font-size: calc(var(--tq-src) * .35); font-weight: 600; line-height: 1; white-space: nowrap; }
-.tq-aui-mark:is([data-tq-mark="auto"], [data-tq-mark="routine"]) { border-color: var(--tq-edge-brass, #d8ccb4); background: var(--tq-tint-brass, #ece5d6); color: var(--tq-warning, #5f5440); }
-.tq-aui-head-mark { display: inline-grid; place-items: center; width: 14px; height: 14px; margin-right: 5px; vertical-align: -2px; }
-/* ...a chat drawn in a narrow pane keeps less room for its marks; one line pressed in an item's own box keeps the chat's */
-@container tq-chat (max-width: 520px) { .tq-aui-viewport { --tq-src: 24px; --tq-src-room: 30px; padding-left: 12px; padding-right: calc(var(--tq-src-room) + 6px); } }
-[data-tq-pressed-line] { --tq-src: 28px; --tq-src-room: 36px; padding-right: var(--tq-src-room); }
+/* WHOSE WORDS THEY ARE, SEEN BY THE BOX ALONE (the owner, 2026-12-25, of the round marks beside each box: "I don't love the logo on the right side of
+   the box ... maybe it should just be the outline of the actual input"): his own words stand in the outline of the box he typed them in, with nothing
+   beside it; what came from anywhere else is a soft fill with no line round it, its place's bare logo before the name in its head (SourceMark.jsx) */
+.tq-aui-chat .tq-aui-user .tq-aui-user-bubble, .tq-aui-chat .tq-aui-arrived-own { background: var(--tq-panel, #fff); border-color: var(--tq-border-strong, #c9c2b5); }
+.tq-aui-chat .tq-aui-arrived:not(.tq-aui-arrived-own), .tq-aui-chat [data-tq-auto-line] .tq-aui-user-bubble { background: var(--tq-inset, #f1eee7); border-color: transparent; }
+.tq-aui-head-mark { display: inline-grid; place-items: center; width: 14px; height: 14px; margin-right: 6px; vertical-align: -2.5px; }
+/* ...a chat drawn in a narrow pane keeps less room at its sides */
+@container tq-chat (max-width: 520px) { .tq-aui-viewport { padding-left: 12px; padding-right: 12px; } }
 /* THE AGENT'S NEWEST WORDS GO FROM GREY TO FULL WHERE THEY STAND (Words.jsx): painted over the text, no element of their own */
 ::highlight(tq-fresh-0) { color: color-mix(in srgb, var(--tq-text, #292824) 25%, var(--tq-panel, #fbfaf7)); }
 ::highlight(tq-fresh-1) { color: color-mix(in srgb, var(--tq-text, #292824) 42%, var(--tq-panel, #fbfaf7)); }
@@ -148,7 +143,7 @@
 [data-tq-canvas-item] .tq-aui-message { margin-bottom: 14px; }
 [data-tq-canvas-item] .tq-aui-hint:not([role]) { display: none; }
 @media (max-width: 700px) {
-  .tq-aui-viewport { --tq-src: 24px; --tq-src-room: 30px; padding-left: 10px; padding-right: calc(var(--tq-src-room) + 6px); }
+  .tq-aui-viewport { padding-left: 10px; padding-right: 10px; }
   .tq-aui-message { width: 100%; grid-template-columns: 1fr; gap: 3px; }
   .tq-aui-role { padding-top: 0; }
   .tq-aui-footer { padding-left: 10px; padding-right: 10px; }
@@ -202,12 +197,11 @@
    turn's 18px foot were a band between them, and the spin dropped by it as the thread took the turn over (the owner, 2026-11-10: "remove this space
    between agent and working on this"). 7px puts it where the turn drawn from the press (PendingTurn) has it */
 .tq-aui-chat .tq-aui-agent-body:empty { display: none; }
-.tq-aui-chat .tq-aui-user .tq-aui-user-bubble { background: var(--tq-inset, #e7efe6); border-color: var(--tq-border, #cfdccd); }
 /* THE OWNER'S SIDES RULE (2026-11-11): "right side triggers agent, left side does not" - what came in, which the agent hears, stands on the
    right with his lines; his own reply from outside (his phone, his mailbox), which starts nothing, on the left */
-.tq-aui-chat .tq-aui-arrived { justify-self: end; max-width: 75%; border-top: 0; margin: 0; padding: 8px 12px; background: var(--tq-panel, #fff); border: 1px solid var(--tq-border, #dfdbd3); border-radius: 13px; }
+.tq-aui-chat .tq-aui-arrived { justify-self: end; max-width: 75%; border-top: 0; margin: 0; padding: 9px 13px; border: 1px solid transparent; border-radius: 13px; }
 .tq-aui-chat .tq-aui-brief { justify-items: end; }
-.tq-aui-chat .tq-aui-arrived-own { justify-self: start; background: var(--tq-panel, #f7f4ee); }
+.tq-aui-chat .tq-aui-arrived-own { justify-self: start; }
 .tq-aui-chat .tq-aui-arrived-head { color: var(--tq-muted, #6b6559); font-weight: 600; font-size: 11.5px; }
 /* ...the next of a burst from the same sender sits close under the first, its time alone over it (GeneralWorkspace Arrived) */
 .tq-aui-chat .tq-aui-arrived-more { margin-top: -8px; }
@@ -253,7 +247,7 @@
 .tq-conv > [data-tq-late] { display: block; height: var(--tq-row-kept, 120px); }
 .tq-aui-viewport:has(> .tq-conv) { overflow-anchor: none; }      /* the chat pins its own end (GeneralWorkspace): the browser's anchoring moved it back as a turn's steps folded */
 .tq-conv-pending-more { font-size: 11.5px; color: var(--tq-muted, #6e685f); }
-.tq-conv-pending-row { display: flex; align-items: center; gap: 6px; max-width: min(80%, 600px); padding: 4px 5px 4px 13px; border: 1px solid var(--tq-border, #e4e0d9); border-radius: 14px; background: var(--tq-inset, #f4f1ea); font-size: 14px; line-height: 1.5; color: var(--tq-muted, #8b877e); }      /* ...larger and grey while it waits; it fills in and sinks to size where it is heard (data-tq-land) */
+.tq-conv-pending-row { display: flex; align-items: center; gap: 6px; max-width: min(80%, 600px); padding: 4px 5px 4px 13px; border: 1px solid var(--tq-border, #e4e0d9); border-radius: 13px; background: var(--tq-inset, #f4f1ea); font-size: 14px; line-height: 1.5; color: var(--tq-muted, #6e685f); }      /* ...larger and grey while it waits; it fills in and sinks to size where it is heard (data-tq-land) */
 .tq-conv-pending-act { flex: 0 0 auto; display: inline-flex; align-items: center; padding: 1px 6px; border: 0; border-radius: 10px; background: none; color: var(--tq-muted, #6e685f); font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; }
 .tq-conv-pending-act:hover { color: var(--tq-text, #292824); background: var(--tq-panel, #fff); }
 .tq-conv-pending-words { flex: 1 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

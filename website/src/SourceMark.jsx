@@ -1,8 +1,7 @@
-// WHERE A LINE ON THE RIGHT CAME FROM, SEEN BEFORE IT IS READ (the owner, 2026-12-24: "maybe we should have a logo also on it, on the right side, like
-// if it's from you or it's from like a system"): one round mark at the bubble's right, the app's own logo of the place it came in by (logos.jsx), his
-// own lines "You", what ran by itself the bolt. One a run - the first of a burst wears it - and named for a screen reader where no
-// head beside it says it already (`said`). The one table of what a
-// channel looks like in the chat: a line that stands on the left, or inside another, wears the same picture small in its head (HeadMark)
+// WHERE A LINE CAME FROM, SEEN BEFORE IT IS READ (the owner, 2026-12-24: "maybe we should have a logo also on it"; and of the round marks that stood beside
+// each box, 2026-12-25: "it's not clean ... maybe it should just be the outline of the actual input"): the app's own logo of the place it came in by
+// (logos.jsx), small and bare in its head, before the name - his own lines wear none, and their outline says whose they are (generalWorkspace.css).
+// The one table of what a channel looks like in the chat
 import React from "react";
 import MailOutlineIcon from "@mui/icons-material/MailOutline";
 import ChatBubbleOutlineIcon from "@mui/icons-material/ChatBubbleOutline";
@@ -13,17 +12,14 @@ import MergeTypeIcon from "@mui/icons-material/MergeType";
 import { Logo, hasLogo } from "./logos.jsx";
 import { TaskuaryMark } from "./ui.jsx";
 
-const NAME = { email: "Email", whatsapp: "WhatsApp", teams: "Teams", slack: "Slack", telegram: "Telegram", sms: "Text message", you: "You", press: "You", auto: "Automatic",
-  routine: "Routine", report: "Report", dashboard: "Dashboard", checkback: "Check-back", fold: "Folded in", agent: "Another agent", assistant: "Taskuary", taskuary: "Taskuary" };
 const GLYPH = { auto: BoltIcon, routine: BoltIcon, report: AssessmentOutlinedIcon, dashboard: AssessmentOutlinedIcon, checkback: AccessTimeIcon, fold: MergeTypeIcon };
 const kindOf = (channel) => String(channel || "").toLowerCase() || "email";
-export const sourceName = (channel) => { const c = kindOf(channel); return NAME[c] || c.charAt(0).toUpperCase() + c.slice(1).replace(/_/g, " "); };
 const Picture = ({ kind, size }) => {
   if (kind === "assistant" || kind === "taskuary") return <TaskuaryMark size={size} />;
   if (hasLogo(kind)) return <Logo name={kind} sx={{ fontSize: size }} />;
   const Icon = GLYPH[kind] || (kind === "email" ? MailOutlineIcon : ChatBubbleOutlineIcon);
   return <Icon aria-hidden sx={{ fontSize: size + 1 }} />;
 };
-export const SourceMark = ({ channel, said = false }) => { const kind = kindOf(channel), you = kind === "you" || kind === "press";
-  return <span className="tq-aui-mark" {...(said ? { "aria-hidden": true } : { role: "img", "aria-label": sourceName(kind) })} title={sourceName(kind)} data-tq-mark={you ? "you" : kind}>{!you && <Picture kind={kind} size={16} />}</span>; };
-export const HeadMark = ({ channel }) => <span className="tq-aui-head-mark" aria-hidden><Picture kind={kindOf(channel)} size={13} /></span>;
+// ...a press of his that let a turn go on is his own act: its head says so, and no place's logo stands before it
+export const HeadMark = ({ channel }) => { const kind = kindOf(channel);
+  return kind === "press" || kind === "you" ? null : <span className="tq-aui-head-mark" aria-hidden data-tq-mark={kind}><Picture kind={kind} size={14} /></span>; };

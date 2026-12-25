@@ -888,9 +888,9 @@ def v_attachments(r: Run):
 @on('cli', 'acp', 'api')            # ...a mail's reply owed: a coding task's chat is not that road (OPEN_PARITY j)
 def w_owed_answer(r: Run):
     """(w) A sender asks for three options, then writes "did you hear back?" before the reply went (the walk, 2026-11-19: the agent called the
-    options "no longer needed" and drafted only "Not yet") -> while the reply waits for his press nothing happens (the owner, 2026-12-06:
-    "WHILE CARD AWAITS APPROVAL THE AGENT SHOULD WAIT AND NOTHING SHOULD HAPPEN"): her mail waits by the box, nobody is woken, the reply stays
-    his to press. His Send sends the options as shown; then the agent hears her once and answers the new question."""
+    options "no longer needed" and drafted only "Not yet") -> her mail moves the chat past the reply that waited, as his own line does (locked
+    rule 3, the owner, 2026-12-23: "it should just bring in the new inputs as is"): the reply is greyed unsent, the agent hears her once, and
+    what still applies - the options and the answer to her new question - is its new card, sent as shown."""
     r.arrive({'intent': 'reply_only', 'kind': 'task', 'title': 'Gail asks for three caterers'}, from_name='Gail Moreno', from_email='gail@northwind.example',
              body='Can you find catering for the 40 of us? Three options with prices.')
     r.at_work(('propose_reply', {'text': 'Hi Gail - three options for 40: Harbor Kitchen $780, Elm Street Catering $1,050, Bluebird from $1,200.'}),
@@ -899,16 +899,17 @@ def w_owed_answer(r: Run):
     time.sleep(1.1)                                  # ...her mail a second after the reply, as it is written (a stamp is no finer)   # the sleep is the point: two stamps a second apart
     r.arrive({'intent': 'reply_only', 'kind': 'task', 'refines': False}, from_name='Gail Moreno', from_email='gail@northwind.example',
              body='Quick one - did you hear back from any caterers?', label='arrive again: Gail asks before the reply went')
-    assert r.quiet(label='her mail waits by the box while the reply waits'), f'{r.backend}: nothing wakes the agent while its card waits'
-    assert r.s.get_review(old)['Status'] == 'pending', f"{r.backend}: her mail moves nothing past the reply: {r.s.get_review(old)['Status']}"
-    r.send(old)
-    r.answer('Three caterers with prices went to Gail.')     # ...and her mail, kept by the box while the card waited, is its next turn
-    prompt = r.at_work(('propose_reply', {'text': 'Hi Gail - none of the caterers has written back yet.'}), label='her second mail heard: one more reply waits')
-    assert 'did you hear back' in prompt, f'{r.backend}: the turn after his Send hears her second mail: {prompt[-1500:]!r}'
+    from taskuary import proposals
+    assert proposals.passed(r.s.get_review(old)), f"{r.backend}: her mail moves the chat past the reply: {r.s.get_review(old)['Status']}"
+    said = ' '.join(map(str, r.heard()))                   # ...the call held at the reply is answered with her mail: the same turn goes on
+    assert 'did you hear back' in said, f'{r.backend}: the call held at the reply hears her second mail: {said[-1500:]!r}'
+    r.call(('propose_reply', {'text': 'Hi Gail - none of the caterers has written back yet. The three options for 40: Harbor Kitchen $780, '
+                                      'Elm Street Catering $1,050, Bluebird from $1,200.'}))
+    r.snap('her second mail heard: one new reply waits')
     r.send()
-    r.answer('One more reply went to Gail: no caterer has answered yet.')
+    r.answer('One reply went to Gail: the three caterers, and that none has answered yet.')
     assert r.quiet(label='sent: its card says it went'), WENT
-    assert any('Harbor Kitchen' in x['body'] for x in r.sent) and any('written back' in x['body'] for x in r.sent), r.sent
+    assert len(r.sent) == 1 and 'Harbor Kitchen' in r.sent[0]['body'] and 'written back' in r.sent[0]['body'], r.sent
 
 
 def his_checkout(r: Run, remote: bool) -> Path:

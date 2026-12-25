@@ -148,12 +148,13 @@ function backdrop(c, L, film, t, drift) {
   const look = L === LOOKS.dark ? "dark" : "light", col = (i) => tone(film.facts.steps[film.pick[clamp(i, 0, film.pick.length - 1)]]?.k, look), i = Math.floor(drift.p);
   if (drift.p < 0) glow(c, L, tone(film.facts.came, look), col(0), clamp(drift.p + 1), span(t, 0.1, 0.9)); else if (t < film.wall + 0.6) glow(c, L, col(i), col(i + 1), drift.p - i, (1 - span(t, film.wall, 0.6)) * (1 - 0.85 * drift.rush));      // ...which would flicker in the rush, so there it pales
   glow(c, L, L.green, L.green, 0, 0.75 * out3(span(t, film.made, 0.4)) * (1 - 0.45 * span(t, film.end, 1)));
-  // ...dust in the air: what tells the eye the camera is moving, and how fast
-  for (let i = 0; i < 90; i += 1) {
+  // ...dust in the air: what tells the eye the camera is moving, and how fast. It is gone once the flight is over: at rest it is specks
+  const air = 1 - span(t, film.wall, 0.5);
+  for (let i = 0; air > 0 && i < 90; i += 1) {
     const z = ((rand(i) * 9 - drift.z * 1.15) % 9 + 9) % 9 + 0.12, k = 1.5 / z, x = W / 2 + (rand(i + 200) - 0.5) * W * 1.5 * k, y = H / 2 + (rand(i + 400) - 0.5) * H * 1.7 * k;
     if (x < -40 || x > W + 40 || y < -40 || y > H + 40) continue;
     const long = Math.min(150, drift.v * 17 * k), a = Math.atan2(y - H / 2, x - W / 2);
-    c.strokeStyle = `rgba(${L.dust},${(clamp(1 - z / 9) * 0.34).toFixed(3)})`; c.lineWidth = clamp(2.4 * k, 0.8, 5); c.lineCap = "round"; c.beginPath(); c.moveTo(x, y); c.lineTo(x + Math.cos(a) * (long + 0.1), y + Math.sin(a) * (long + 0.1)); c.stroke();
+    c.strokeStyle = `rgba(${L.dust},${(clamp(1 - z / 9) * 0.34 * air).toFixed(3)})`; c.lineWidth = clamp(2.4 * k, 0.8, 5); c.lineCap = "round"; c.beginPath(); c.moveTo(x, y); c.lineTo(x + Math.cos(a) * (long + 0.1), y + Math.sin(a) * (long + 0.1)); c.stroke();
   }
 }
 

@@ -69,8 +69,24 @@ test("read: every answer on the one page, and one press keeps it all", async () 
   assert.equal(p.next().label, "Looks right"); assert.equal(row.filter((v) => v.tone === "p").length, 1);
   await p.type(p.box.querySelector("#tq-you-role"), "Payroll lead"); await p.press();
   const last = p.sent.find(([u]) => u === "about")[1];
-  assert.deepEqual([last.role, last.name, last.job], ["Payroll lead", "Alex Doyle", "- Runs the finance systems"]);
+  assert.deepEqual([last.role, last.name], ["Payroll lead", "Alex Doyle"]);
+  assert.ok(!Object.hasOwn(last, "job"), "an unchanged draft is omitted");
   assert.equal(p.sent.at(-1), "saved");
+});
+
+test("leaving and confirming both send a deliberately emptied draft", async () => {
+  const p = await open(DONE);
+  await Page.act(async () => p.box.querySelector('[aria-label="Edit: How you write"]').click());
+  await p.type(p.box.querySelector('textarea[aria-label="How you write"]'), "");
+  p.gone(); await beat();
+  assert.deepEqual(p.sent.slice(1), [["about/accept", { doc: "style", text: "" }]]);
+
+  const q = await open(DONE);
+  const job = q.box.querySelector('[data-tq-draft-key="job"]');
+  await Page.act(async () => job.querySelector('button[aria-label^="Edit:"]').click());
+  await q.type(job.querySelector("textarea"), "");
+  await q.press();
+  assert.equal(q.sent.find(([url]) => url === "about")[1].job, "");
 });
 
 test("still being written: his tasks are the button, only what he typed goes, and nothing is said to be his", async () => {

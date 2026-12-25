@@ -11209,10 +11209,10 @@ class FirstRunConnBody(BaseModel): cid: int
 
 class FirstRunAboutBody(BaseModel):
     # ...None is a box he never touched, and '' one he emptied
-    name: str | None = None; org: str | None = None; role: str | None = None; systems: list | None = None; job: str = ''; signature: str | None = None
+    name: str | None = None; org: str | None = None; role: str | None = None; systems: list | None = None; job: str | None = None; signature: str | None = None
     docs: list[str] = []            # learn: which drafts to write (firstrun.DRAFTS) - all of them when none is named
 
-class FirstRunDraftBody(BaseModel): doc: str; text: str = ''
+class FirstRunDraftBody(BaseModel): doc: str; text: str | None = None
 
 # IS THIS YOU?: one page of what the mail says about him - name, organisation, title, signature, systems, then his job, what he works on, how he
 # writes and how he likes to work - his to correct, kept by one press (firstrun.about / read_me / learn / accept / save_about)

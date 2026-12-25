@@ -579,10 +579,11 @@ def put_learned(store, name: str, body: str, actor: str):
     store.save_doc(name, _splice(store.get_doc(name) or '', body, TITLES[name], BEFORE.get(name, ())), actor)
 
 
-def generate(store, name: str, days: int = DAYS) -> str:
+def generate(store, name: str, days: int = DAYS, *, write=None) -> str:
     """Run one doc's generator and splice the result into its marked block. Returns the
     one-line provenance shown in the UI; raises with a plain reason when it cannot.
-    Progress and receipts ride STATUS the whole way (GET /api/doc/generate/status)."""
+    Progress and receipts ride STATUS the whole way (GET /api/doc/generate/status).
+    Setup can supply a writer that checks whether its draft is still wanted."""
     gen = GENERATORS.get(name)
     if not gen: raise ValueError(f"no history generator for doc '{name}'")
     _status('running', 'connecting…', doc=name, evidence=[])
@@ -602,7 +603,7 @@ def generate(store, name: str, days: int = DAYS) -> str:
                                                                                   len(re.findall(r'^#{3,4} What my job is', body, re.M))):
                 raise RuntimeError('the model returned nothing usable - try again, or a different triage brain')
             stamp = datetime.now().strftime('%Y-%m-%d %H:%M')
-            put_learned(store, name, f'_generated {stamp} — {src}_\n\n{body}', 'histgen')
+            (write or put_learned)(store, name, f'_generated {stamp} — {src}_\n\n{body}', 'histgen')
         logger.info(f'{name} generated from history: {src}')
         _status('done', src, evidence=ev)
         return src

@@ -138,7 +138,7 @@ export default function FirstRunAbout({ onSaved, onLeave, onBack, onSource, sour
   const right = press("right", async () => {
     const m = mine.current;
     for (const k of ["workstreams", "style", "soul"]) if (k === "workstreams" || m.edited[k]) await acceptDraft(k, m);
-    await api.post("/api/setup/first-run/about", { ...a, job: texts.job });
+    await api.post("/api/setup/first-run/about", { ...m.a, ...(m.edited.job ? { job: m.texts.job } : {}) });
     sent();
   }, onSaved);
   const leave = press("leave", keepMine, onLeave);

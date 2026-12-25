@@ -891,13 +891,13 @@ def read_me(store, ans: dict = None) -> dict:
             _await_first_read(store)
             out = suggest_about(store)
             if not out.get('error'): _keep(store, guess={**out, 'read': here})
-            if docs: learn(store, {}, docs=docs)
+            if docs: learn(store, {}, docs=docs, replace_edits=False)
         except Exception as e: out = {'error': str(e)[:240]}
         # ...last, once the drafts say they are being written: read before that, the page saw nothing under way and stopped looking
         finally:
             with _LOCK: ds['you'].update(state='failed' if out.get('error') else 'ready', why=out.get('error') or '')
     if ask: threading.Thread(target=go, daemon=True, name='setup-read').start()
-    elif docs: learn(store, {}, docs=docs)
+    elif docs: learn(store, {}, docs=docs, replace_edits=False)
     return about(store)
 
 
@@ -1000,14 +1000,15 @@ def _drafts(store) -> dict:
     return _JOB.setdefault(store, {**{d: {'state': 'none', 'why': '', 'again': False} for d in DRAFTS}, 'you': {'state': 'none', 'why': ''}, '_q': [], '_on': 0})
 
 
-def learn(store, ans: dict, wait: bool = False, docs=DRAFTS):
+def learn(store, ans: dict, wait: bool = False, docs=DRAFTS, *, replace_edits=True):
     """Who they are saved, then each of `docs` written from the mail with that in hand - a minute or two each, off the request. Asked
     again while one is written (Back, a new title, a mailbox added), it is written once more when it ends, with the newest answers."""
     _answer(store, ans)
     ds = _drafts(store)
     with _LOCK:
         for d in (d for d in DRAFTS if d in docs):
-            ds[d].pop('his', None)                                       # asked for over what he had typed: this one replaces it
+            if not replace_edits and d != 'workstreams' and HIS in (store.get_doc(d) or ''): continue
+            ds[d].pop('edited', None)                                    # Write it again permits a new draft
             if d in ds['_q']: continue                                   # waiting its turn: it reads the newest answers anyway
             if ds[d]['state'] == 'running': ds[d]['again'] = True
             else: ds[d].update(state='running', why='', again=False); ds['_q'].append(d)
@@ -1023,16 +1024,24 @@ def learn(store, ans: dict, wait: bool = False, docs=DRAFTS):
                 if d is None: ds['_on'] -= 1; return
                 ds['_q'].remove(d)
             st = ds[d]
+
+            def write(st_store, name, body, actor):
+                with _LOCK:
+                    if not st.get('edited'):
+                        histgen.put_learned(st_store, name, body, actor)
+
+            why = ''
             try:
                 if d == 'workstreams': _propose(store)
-                else: histgen.generate(store, d)
-                st.update(state='ready', why='')
+                else: histgen.generate(store, d, write=write)
             except Exception as e:
-                logger.info(f'setup: {d} not learned from the mail - {e}'); st.update(state='failed', why=_unread(store, e))
+                logger.info(f'setup: {d} not learned from the mail - {e}'); why = _unread(store, e)
             with _LOCK:
-                if st['again']: st.update(state='running', again=False); ds['_q'].append(d)
-                his = st.pop('his', None)
-            if his: accept(store, d, his)                                # he corrected it while this was on its way: his words stand
+                if st.pop('edited', False): why = ''
+                if st['again']:
+                    st.update(state='running', again=False); ds['_q'].append(d)
+                else:
+                    st.update(state='failed' if why else 'ready', why=why)
     if wait and n: go()
     elif not wait:
         for _ in range(n): threading.Thread(target=go, daemon=True, name='setup-learn').start()
@@ -1125,7 +1134,8 @@ def job_state(store, name: str = 'job') -> dict:
     st = (_JOB.get(store) or {}).get(name) or {}
     if st.get('state') in ('running', 'failed'): return {'state': st['state'], 'why': st.get('why') or '', 'text': ''}
     text = _ws_text(store) if name == 'workstreams' else learned_job(store, name)
-    return {'state': 'ready' if text else 'none', 'why': '', 'text': text}
+    answered = name != 'workstreams' and HIS in (store.get_doc(name) or '')
+    return {'state': 'ready' if text or answered else 'none', 'why': '', 'text': text}
 
 
 def drafts(store) -> dict:
@@ -1134,7 +1144,7 @@ def drafts(store) -> dict:
 
 
 HIS = 'corrected by you at setup'        # ...on a draft he changed: another source connected writes the others again, never this one
-def accept(store, name: str, text: str) -> dict:
+def accept(store, name: str, text: str | None) -> dict:
     """A draft as the owner left it at setup, into its doc's learned block - only when they changed it: the one written stays as it is."""
     from . import histgen
     if name not in DRAFTS: raise ValueError(f'no setup draft called {name}')
@@ -1144,19 +1154,24 @@ def accept(store, name: str, text: str) -> dict:
         except ValueError: raise ValueError('the workstreams answer is not a list')
         wsboot.confirm(store, [i for i in items if isinstance(i, dict)], 'owner')
         return job_state(store, name)
-    said = str(text or '').strip()
+    if text is None: return job_state(store, name)
+    said = text.strip()
     with _LOCK:
-        if (st := _drafts(store)[name])['state'] == 'running' and said: st['his'] = said       # ...one on its way would have written over it (learn)
-    if said and said != learned_job(store, name): histgen.put_learned(store, name, _his(store, said), 'owner')
+        st = _drafts(store)[name]
+        if st['state'] == 'running': st.update(edited=True, again=False)
+        elif st['state'] == 'failed': st.update(state='ready', why='')
+        doc = store.get_doc(name) or ''
+        if said != learned_job(store, name) or (not said and HIS not in doc):
+            histgen.put_learned(store, name, _his(store, said), 'owner')
     return job_state(store, name)
 
 
 def save_about(store, ans: dict) -> dict:
     """LOOKS RIGHT: every answer his from now on - the systems into SOUL.md; title and organisation into JOB.md; the job description as he left it into
     JOB.md's learned block; the name everywhere."""
-    from . import histgen
-    said = str(ans.get('job') or '').strip()
-    his = said if said != learned_job(store) else ''            # ...asked before the name moves, which rewrites the docs it is in
+    said = ans.get('job')
+    # Compare before the name moves, which can rewrite names in the draft.
+    changed_job = said is not None and (not said.strip() or said.strip() != learned_job(store))
     _answer(store, ans)
     a = about(store)
     soul = store.get_doc('soul') or ''
@@ -1164,10 +1179,12 @@ def save_about(store, ans: dict) -> dict:
     store.save_doc('soul', _block(soul, 'Systems I work in', 'systems', systems + '\n\nThe software the work happens in - a mail about '
                                   'one of these is about real work, even when Taskuary has no connection to it.', '## Connected systems'), 'owner')
     lines = [f'- **My role:** {a["role"]}' if a['role'] else '', f'- **My organisation:** {a["org"]}' if a['org'] else '']
-    job = _block(store.get_doc('job') or '## The job\n', 'The job', 'about', '\n'.join(l for l in lines if l) or '_(skipped at setup)_')
-    store.save_doc('job', histgen._splice(job, _his(store, his), histgen.TITLES['job']) if his else job, 'owner')
+    with _LOCK:
+        job = _block(store.get_doc('job') or '## The job\n', 'The job', 'about', '\n'.join(l for l in lines if l) or '_(skipped at setup)_')
+        store.save_doc('job', job, 'owner')
+    if changed_job: accept(store, 'job', said)
     for d in ('style', 'soul'):
-        if str(ans.get(d) or '').strip(): accept(store, d, ans[d])
+        if ans.get(d) is not None: accept(store, d, ans[d])
     store.set_setting(ABOUT_KEY, json.dumps({**{k: a[k] for k in ('name', 'org', 'role', 'systems')}, 'done': True}), 'owner')
     return about(store)
 

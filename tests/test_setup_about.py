@@ -154,7 +154,7 @@ class AboutTests(unittest.TestCase):
         s = MemoryStore()
         self.assertEqual(firstrun.job_state(s)['state'], 'none')
         names = []
-        def gen(store, name, days=90):
+        def gen(store, name, days=90, **kw):
             names.append(name)
             if name == 'job': learned(store)
         with mock.patch('taskuary.histgen.generate', side_effect=gen):
@@ -184,7 +184,7 @@ class AboutTests(unittest.TestCase):
             if name in failed: raise RuntimeError('the AI is down')
             if name != 'workstreams': histgen.put_learned(s, name, f'_generated now_\n\n- {name}', 'histgen')
         with mock.patch.object(firstrun, 'suggest_about', side_effect=mail) as asked, \
-             mock.patch.object(firstrun, '_propose', side_effect=lambda st: write('workstreams')), mock.patch('taskuary.histgen.generate', side_effect=lambda st, name, days=90: write(name)):
+             mock.patch.object(firstrun, '_propose', side_effect=lambda st: write('workstreams')), mock.patch('taskuary.histgen.generate', side_effect=lambda st, name, days=90, **kw: write(name)):
             first = firstrun.read_me(s, ans); shown.set()
             over = lambda: firstrun._reading(s)['state'] != 'running' and firstrun._drafts(s)['_on'] == 0 and all(d['state'] != 'running' for d in firstrun.drafts(s).values())
             self.assertTrue(until(over, 5) and stays(over, .1))
@@ -233,20 +233,52 @@ class AboutTests(unittest.TestCase):
         _, a, wrote, asked = self.read(s)
         self.assertEqual((a['reading']['state'], a['role'], asked, sorted(wrote)), ('ready', 'Finance systems lead', 1, ['job', 'style']))
         t, quiet = MemoryStore(), []
-        with mock.patch.object(firstrun, 'learn', side_effect=lambda st, ans, docs=(): quiet.append(firstrun._reading(st)['state'])), mock.patch.object(firstrun, 'suggest_about', return_value=dict(self.MAIL)):
+        with mock.patch.object(firstrun, 'learn', side_effect=lambda st, ans, docs=(), **kw: quiet.append(firstrun._reading(st)['state'])), mock.patch.object(firstrun, 'suggest_about', return_value=dict(self.MAIL)):
             firstrun.read_me(t); self.assertTrue(until(lambda: firstrun._reading(t)['state'] == 'ready', 5))
         self.assertEqual(quiet, ['running'])
 
-    def test_what_he_corrects_while_that_draft_is_on_its_way_stands(self):
+    def test_generated_drafts_can_be_cleared_on_leaving_setup_and_on_confirmation(self):
+        s = MemoryStore()
+        self.read(s)
+        for name in ('style', 'soul'):
+            with self.subTest(name=name):
+                firstrun.accept(s, name, '')
+                self.assertEqual(firstrun.job_state(s, name), {'state': 'ready', 'why': '', 'text': ''})
+                self.assertIn(firstrun.HIS, s.get_doc(name))
+        firstrun._JOB.pop(s)
+        self.assertFalse({'style', 'soul'}.intersection(self.read(s)[2]), 'empty answers survive a reopen')
+        original = firstrun.learned_job(s)
+        self.assertTrue(original)
+        firstrun.save_about(s, ANSWERS)
+        self.assertEqual(firstrun.learned_job(s), original, 'omitting a draft preserves it')
+        firstrun.save_about(s, {**ANSWERS, 'job': ''})
+        self.assertEqual(firstrun.job_state(s), {'state': 'ready', 'why': '', 'text': ''})
+        self.assertIn(firstrun.HIS, s.get_doc('job'))
+
+    def test_in_flight_generation_cannot_write_over_owner_edits_including_a_clear(self):
         import threading
-        s, go = MemoryStore(), threading.Event()
-        def write(st, name, days=90): go.wait(5); histgen.put_learned(st, name, '_generated now_\n\n- the mail said so', 'histgen')
-        with mock.patch('taskuary.histgen.generate', side_effect=write):
-            firstrun.learn(s, {}, docs=('style',)); firstrun.accept(s, 'style', '- my own words'); go.set()
-            self.assertTrue(until(lambda: firstrun._drafts(s)['_on'] == 0, 5))
-            self.assertEqual(firstrun.learned_job(s, 'style'), '- my own words')
-            firstrun.learn(s, {}, wait=True, docs=('style',))                    # ...Write it again is his ask for a new one
-        self.assertEqual(firstrun.learned_job(s, 'style'), '- the mail said so')
+        generated = '- The mail suggested a detailed writing style. ' * 4
+        for answer in ('- my own words', ''):
+            with self.subTest(answer=answer):
+                s, started, go = MemoryStore(), threading.Event(), threading.Event()
+                histgen.put_learned(s, 'style', '_generated earlier_\n\n- Old text', 'histgen')
+                def generate(*args):
+                    started.set()
+                    if not go.wait(5): raise RuntimeError('fixture did not release the generator')
+                    return generated, 'fixture mail', []
+                with mock.patch.dict(histgen.GENERATORS, {'style': generate}), mock.patch('taskuary.llm.build_llm', return_value=object()), \
+                     mock.patch.object(histgen, 'put_learned', wraps=histgen.put_learned) as put:
+                    firstrun.learn(s, {}, docs=('style',))
+                    self.assertTrue(started.wait(5))
+                    firstrun.accept(s, 'style', answer)
+                    go.set()
+                    self.assertTrue(until(lambda: firstrun._drafts(s)['_on'] == 0, 5))
+                    put.assert_called_once()
+                    self.assertEqual(firstrun.learned_job(s, 'style'), answer)
+                    firstrun.learn(s, {}, wait=True, docs=('style',), replace_edits=False)
+                    put.assert_called_once()
+                    firstrun.learn(s, {}, wait=True, docs=('style',))
+                    self.assertEqual(firstrun.learned_job(s, 'style'), generated.strip())
 
     def test_his_name_confirmed_changes_no_draft_and_the_page_shows_names_not_tokens(self):
         """The name read off alex@ is "Alex": confirmed as Alex Doyle, a sign-off "Best, Alex" turned into "Best, Alex Doyle", and a job he never touched
@@ -327,7 +359,7 @@ class AboutTests(unittest.TestCase):
         """Two drafts after the job (the owner, 2026-10-20): STYLE.md was written silently behind the job and its failure only logged -
         now each draft says running, ready or failed with why, and only the docs asked for are written."""
         s = MemoryStore()
-        def gen(store, name, days=90):
+        def gen(store, name, days=90, **kw):
             if name == 'style': raise RuntimeError('no sent mail to learn from - connect a mailbox')
             from taskuary import histgen
             histgen.put_learned(store, name, f'_generated now_\n\n### What matters to me\n- {name} written', 'histgen')
@@ -343,7 +375,7 @@ class AboutTests(unittest.TestCase):
         """The setup sweep, 2026-10-28: "Your job" failed with "connect a mailbox" for an owner who had just connected one - its first
         read had not landed yet."""
         s = MemoryStore()
-        def gen(store, name, days=90): raise RuntimeError('no mail history to learn the job from - connect a mailbox (Outlook, Gmail or IMAP)')
+        def gen(store, name, days=90, **kw): raise RuntimeError('no mail history to learn the job from - connect a mailbox (Outlook, Gmail or IMAP)')
         with mock.patch('taskuary.histgen.generate', side_effect=gen):
             with mock.patch.object(firstrun, 'sources', return_value=[]):
                 firstrun.learn(s, {'name': 'Alex Doyle'}, wait=True, docs=('job',))
@@ -357,7 +389,7 @@ class AboutTests(unittest.TestCase):
         while that read was still running (2026-11-20). Until the read is in each draft is running and nothing is asked of the mail;
         the moment it is in, they are written."""
         s, asked, read = MemoryStore(), [], {'done': False}
-        def gen(store, name, days=90): asked.append(name); histgen.put_learned(store, name, f'_generated now_\n\n- {name}', 'histgen')
+        def gen(store, name, days=90, **kw): asked.append(name); histgen.put_learned(store, name, f'_generated now_\n\n- {name}', 'histgen')
         from taskuary import histgen
         with mock.patch('taskuary.histgen.generate', side_effect=gen), mock.patch.object(firstrun, 'FIRST_TICK', 0.02), \
              mock.patch.object(firstrun, 'first_read_done', side_effect=lambda st: read['done']):
@@ -376,7 +408,7 @@ class AboutTests(unittest.TestCase):
         def write(name):
             at.append(name); seen[name] = firstrun.drafts(s)['job']['state']
             if name != 'soul': go.wait(10)
-        with mock.patch('taskuary.histgen.generate', side_effect=lambda store, name, days=90: write(name)), \
+        with mock.patch('taskuary.histgen.generate', side_effect=lambda store, name, days=90, **kw: write(name)), \
              mock.patch.object(firstrun, '_propose', side_effect=lambda st: write('workstreams')):
             firstrun.learn(s, {'name': 'Alex Doyle'})
             self.assertTrue(until(lambda: len(at) == 3, 5), at)
@@ -390,7 +422,7 @@ class AboutTests(unittest.TestCase):
     def test_a_first_read_that_goes_on_holds_the_drafts_two_minutes_at_most(self):
         s, asked = MemoryStore(), []
         self.assertLessEqual(firstrun.FIRST_WAIT, 120)
-        with mock.patch('taskuary.histgen.generate', side_effect=lambda store, name, days=90: asked.append(name)), mock.patch.object(firstrun, 'FIRST_TICK', .01), \
+        with mock.patch('taskuary.histgen.generate', side_effect=lambda store, name, days=90, **kw: asked.append(name)), mock.patch.object(firstrun, 'FIRST_TICK', .01), \
              mock.patch.object(firstrun, 'FIRST_WAIT', .1), mock.patch.object(firstrun, 'first_read_done', return_value=False):
             firstrun.learn(s, {'name': 'Alex Doyle'}, docs=('style',))
             self.assertTrue(until(lambda: asked == ['style'], 5))

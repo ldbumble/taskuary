@@ -1,7 +1,7 @@
 // THE OFFICE the line stands in (AssistantGame): you at your desk, the people waiting on you in a line that bends back to the door, the agents at
 // theirs along the wall. It draws what it is handed and decides nothing: `people` in their order, `seats` the agents really at work, `things` what
-// this player has earned, `act` the last press ({ id, move, key }) - whoever it was about leaves with it. No 3D here (no WebGL): it draws nothing,
-// and the card beside it is the whole game still.
+// this player has earned, `act` the last press ({ id, move, key }) - whoever it was about leaves with it. Where 3D cannot run
+// AssistantGame draws the card alone, and that is the whole game still.
 import React, { useEffect, useRef } from "react";
 import * as THREE from "three";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
@@ -265,8 +265,8 @@ export default function GameScene({ people = [], seats = [], things = [], act = 
       const w = Math.max(1, host.clientWidth), h = Math.max(1, host.clientHeight), free = Math.max(200, w - props.current.right);
       renderer.setSize(w, h, false);
       // the whole room fits in what the card leaves free, and stands in the middle of it
-      const span = Math.max(15.1 / free, 10.2 / h), shift = ((w - free) / 2) * span;
-      Object.assign(camera, { left: (-w * span) / 2 + shift, right: (w * span) / 2 + shift, top: (h * span) / 2, bottom: (-h * span) / 2 });
+      const span = Math.max(15.1 / free, 10.5 / h), shift = ((w - free) / 2) * span, up = 0.6;
+      Object.assign(camera, { left: (-w * span) / 2 + shift, right: (w * span) / 2 + shift, top: (h * span) / 2 + up, bottom: (-h * span) / 2 + up });
       camera.updateProjectionMatrix(); wake();
     };
     const watch = new ResizeObserver(size); watch.observe(host);
@@ -331,7 +331,7 @@ export default function GameScene({ people = [], seats = [], things = [], act = 
 
   return (
     <div ref={hostRef} data-tq-office="" style={{ position: "absolute", inset: 0, overflow: "hidden" }}>
-      <style>{"[data-tq-office] canvas{display:block;width:100%;height:100%}[data-tq-office] span{position:absolute;left:0;top:0;pointer-events:none;white-space:nowrap;font:600 12.5px/1 'IBM Plex Sans',sans-serif;color:var(--tq-text,#262521);opacity:0;transition:opacity .15s;padding:6px 9px;border-radius:8px;background:var(--tq-panel,#fffdfb);border:1px solid var(--tq-border,#e1dcd5)}"}</style>
+      <style>{"[data-tq-office] canvas{display:block;width:100%;height:100%}[data-tq-office] span{position:absolute;left:0;top:0;pointer-events:none;white-space:nowrap;font:600 12.5px/1 'IBM Plex Sans',sans-serif;color:var(--tq-text,#262521);opacity:0;transition:opacity .15s;padding:6px 9px;border-radius:8px;background:var(--tq-panel,#fffdfb);border:1px solid var(--tq-border,#e1dcd5)}@media (max-width:899px){[data-tq-office] span{display:none}}"}</style>
       {people.slice(0, SHOWN).map((p) => <span key={p.key} ref={(n) => { if (n) tags.current.set(p.key, n); else tags.current.delete(p.key); }}>{p.who}</span>)}
     </div>
   );

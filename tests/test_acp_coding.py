@@ -9,12 +9,16 @@ from unittest import mock
 import pytest
 
 from taskuary import acpcoding, agents, blackboard, chatlog, codingchat, devphone, general, peers, session_artifacts, shellgate, terminal, turnend, waitroom
+from taskuary.shipped import prompt
 from taskuary.store import MemoryStore
 from taskuary import cardqueue, llm, origin
 from tests.waiting import until as wait_until
 
 pytestmark = pytest.mark.acp
 FAKE = [sys.executable, str(Path(__file__).parent / 'fake_acp_server.py')]
+
+
+ASKED = 'heard: First asked: Comment the ledger totals\n\n' + prompt('task-follow-up')          # ...what a task's agent hears before the words of a later turn
 
 
 def until(cond, secs=20): return wait_until(cond, secs)          # ...this file's budget: an adapter process starts behind most of its waits
@@ -133,7 +137,7 @@ def test_the_box_while_it_works_waits_and_goes_in_as_one_prompt_and_stop_cancels
     assert t.cancel() and until(lambda: t.stop_reason == 'cancelled' or sum(k == 'said' for k, _ in t.history) >= 1)
     assert idle(t, 2)
     said = [x for k, x in t.history if k == 'said'][-1]
-    assert 'heard: First asked: Comment the ledger totals also the tax line and keep it short' in ' '.join(said.split()) and 'turn=2' in said
+    assert ' '.join(f'{ASKED} also the tax line and keep it short'.split()) in ' '.join(said.split()) and 'turn=2' in said
 
 
 def test_a_line_typed_while_it_works_is_kept_shown_and_taken_by_the_next_turn(world, monkeypatch):
@@ -178,7 +182,7 @@ def test_a_turn_that_fails_says_so_in_the_chat_and_typing_carries_on(world, monk
     [e] = [u for u in codingchat.acp_updates(tid, t.sid) if u['sessionUpdate'] == 'error']
     assert '529 Overloaded' in e['content']['text'] and general.CARRY_ON in e['content']['text'] and e['_meta'] == {'taskuary': 'error'}
     t.prompt('try again'); assert idle(t, 2)
-    assert 'heard: First asked: Comment the ledger totals\n\ntry again' in [x for k, x in t.history if k == 'said'][-1]
+    assert f'{ASKED}\n\ntry again' in [x for k, x in t.history if k == 'said'][-1]
 
 
 def test_quota_failure_leaves_one_notice_and_no_stale_request(world, monkeypatch):
@@ -314,7 +318,7 @@ def test_words_typed_while_it_works_go_into_the_turn_where_the_adapter_steers(wo
     # ...and at rest nothing steers: the next words are a turn of their own
     assert not t.steerable()
     t.prompt('and keep it short'); assert idle(t, 2)
-    assert 'heard: First asked: Comment the ledger totals\n\nand keep it short' in [x for k, x in t.history if k == 'said'][-1]
+    assert f'{ASKED}\n\nand keep it short' in [x for k, x in t.history if k == 'said'][-1]
 
 
 @pytest.mark.parametrize('road', ['steering', 'joins'])

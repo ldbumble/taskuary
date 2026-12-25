@@ -10,10 +10,8 @@ jobs:
       fail-fast: false
       matrix:
         what:
-          - marks:old:light
-          - marks:old:dark
-          - marks:new:light
-          - marks:new:dark
+          - rm:new:light
+          - rm:new:dark
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
@@ -54,6 +52,7 @@ jobs:
             land:phone) node browser/look-land.mjs "$RUNNER_TEMP/look" p "" light 390 short,long,two,teams ;;
             marks:old:*) git fetch -q --depth 1 origin master && git checkout -q FETCH_HEAD -- src && node browser/look-marks.mjs "$RUNNER_TEMP/look" old "${WHAT##*:}" ;;
             marks:new:*) node browser/look-marks.mjs "$RUNNER_TEMP/look" new "${WHAT##*:}" ;;
+            rm:*) node browser/look-rest-marks.mjs "$RUNNER_TEMP/look" new "${WHAT##*:}" ;;
             glyph:old) git fetch -q --depth 1 origin clean-prompt && git checkout -q FETCH_HEAD -- src && node browser/look-glyph.mjs "$RUNNER_TEMP/look" old ;;
             glyph:new) node browser/look-glyph.mjs "$RUNNER_TEMP/look" new ;;
             sheet:old) git fetch -q --depth 1 origin line-icons && git checkout -q FETCH_HEAD -- src && node browser/look-sheet.mjs "$RUNNER_TEMP/look" old ;;

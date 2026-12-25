@@ -41,4 +41,8 @@ test("a state's mark is one colour in its pill and in its chip, a step lighter t
     assert.equal(ink.split(",")[0], mark.split(",")[0], `${role}: the same colour at night`);
     if (role !== "passed") assert.ok(css.includes(`.role-${role} .mark { color: ${mark}; }`) || css.includes(`.role-${role} .mark, .tq-status-pill.role-none .mark { color: ${mark}; }`), role);
   }
+  const chip = read("../src/ui.jsx").split("export const StateChip")[1].split("export const")[0];
+  assert.match(chip, /"& \.MuiChip-icon": \{ color: st\.c\.mark \|\| "inherit", fontSize: 13,/, "the library's 18px fills a chip of 19");
+  const hand = css.match(/\.mark \[data-tq-drawn="hand"\] \{ color: ([^;]+);/)[1];
+  assert.ok(chip.includes(`[data-tq-drawn="hand"]': { color: "${hand}" }`), "the hand is one amber in both");
 });

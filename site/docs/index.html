@@ -126,10 +126,10 @@
 <li><strong>Fairhaven safety milestone</strong> needs a decision from you. Check the draft, chart and audience before publishing.</li>
 </ol>
 <p><a href="tour">See more examples in the tour</a>, including reports and coding work.</p>
-<div class="callout rule"><p class="eyebrow">Before connecting real accounts</p><p>A hosted model receives context for the work it does. Start with one inbox and only the tools you need. Review <a href="security">security and permissions</a> before enabling automatic actions or saving approvals across tasks.</p>
+<div class="callout rule"><p class="eyebrow">Before connecting real accounts</p><p>A hosted model receives context for the work it does. Start with one inbox and only the tools you need. Agents start by themselves on work from people you know. You can turn that off in Settings, and set a daily limit on AI calls. Review <a href="security">security and permissions</a> before saving approvals across tasks.</p>
 </div><h2 id="install-on-windows">Install on Windows<a class="anchor" href="#install-on-windows" aria-label="Link to this section">#</a></h2>
 <p><a href="https://github.com/ldbumble/taskuary/releases/latest/download/TaskuarySetup.exe">Download Taskuary for Windows</a> - the installer - and run it. It installs for you alone, with
-no admin rights and no Python, and adds Taskuary to the Start menu. At its end it asks Windows for one admin
+no Python, and adds Taskuary to the Start menu. At its end it asks Windows for one admin
 yes, to set up the wall every agent runs in; say no and the app asks again at the first agent start.</p>
 <p>The first run creates <code>%USERPROFILE%\.taskuary\</code> and opens the interface.</p>
 <h2 id="install-with-python">Install with Python<a class="anchor" href="#install-with-python" aria-label="Link to this section">#</a></h2>
@@ -159,7 +159,8 @@ AI on this computer and every API provider, for when you would rather paste a ke
 <li><p><strong>Where does your work come in?</strong> Connect your main source: your email, a chat or a task
 system. Email is the usual one and comes first. Microsoft 365 or Outlook signs in through your
 own Microsoft app: at a company your IT registers it once; with an Outlook.com or Hotmail
-account you register one yourself, free, in about five minutes (the card shows the steps). You
+account you register one yourself. That first needs a free Azure account, and Microsoft asks for a credit
+or debit card when you sign up. Setup shows the steps. You
 paste its Application (client) ID and sign in. Gmail starts with an App Password, which Google makes at
 <a href="https://myaccount.google.com/apppasswords">myaccount.google.com/apppasswords</a> once 2-Step
 Verification is on; its card can sign in with Google afterwards, which adds the calendar. Any other mailbox takes its address, server and password. If your work
@@ -335,12 +336,13 @@ finds it your mail, your repositories and an agent that can run commands.</p>
 <p>Runs Taskuary without putting Python on the host:</p>
 <pre><code class="language-bash">git clone https://github.com/ldbumble/taskuary
 cd taskuary
-docker compose up
+docker compose up -d
 </code></pre>
-<p>The container opens no browser, and the page signs in only from a link Taskuary hands out. Ask it
-for one, then open the address it prints (it works once, within two minutes):</p>
+<p>Wait for Taskuary to start, then request a sign-in link.</p>
 <pre><code class="language-bash">docker compose exec taskuary taskuary --link
 </code></pre>
+<p>If the app is still starting, wait a few seconds and run the link command again. By default the link
+uses <code>127.0.0.1:7787</code>. Open it in a browser on the Docker host within two minutes. It works once.</p>
 <p>Data lives in the <code>taskuary-data</code> volume. The container gives you
 the Assistant, its rail, Reports and Connections; coding CLIs and the optional WhatsApp bridge stay
 host programs, because both need a machine of their own. No agent runs in the container: it is Linux,

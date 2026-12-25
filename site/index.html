@@ -5,11 +5,11 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Taskuary — Local AI work partner for email, chats and tickets</title>
 <link rel="canonical" href="https://taskuary.com/">
-<meta name="description" content="Taskuary connects to the tools you already use, sorts incoming work, and can start tasks you choose to automate. Review the agent's work and approve replies in one workspace. Runs on your computer.">
+<meta name="description" content="Taskuary connects to the tools you already use, sorts incoming work, and can start agents on work from people you know. Review the agent's work and approve replies in one workspace. Runs on your computer.">
 <link rel="icon" href="/favicon.ico">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <meta property="og:title" content="Taskuary — Local AI work partner for email, chats and tickets">
-<meta property="og:description" content="Taskuary connects to the tools you already use, sorts incoming work, and can start tasks you choose to automate. Review the agent's work and approve replies in one workspace. Runs on your computer.">
+<meta property="og:description" content="Taskuary connects to the tools you already use, sorts incoming work, and can start agents on work from people you know. Review the agent's work and approve replies in one workspace. Runs on your computer.">
 <meta property="og:image" content="https://taskuary.com/og.png">
 <meta property="og:url" content="https://taskuary.com/">
 <meta property="og:type" content="website">
@@ -310,6 +310,7 @@
       <span><svg viewBox="0 0 24 24" width="1em" height="1em" aria-hidden="true" style="font-size:25px;display:block;flex-shrink:0"><path fill="#2684FF" d="M12 1.8l8.6 8.6a1.2 1.2 0 0 1 0 1.7L12 20.7l-3.1-3.1L14.4 12 8.9 6.5z"></path><path fill="#0052CC" d="M12 8.9l3.1 3.1L12 15.1 8.9 12z"></path><path fill="#2684FF" opacity=".7" d="M8.9 6.5L5.8 3.4 2 7.2l3.1 3.1zm0 11L5.8 20.6 2 16.8l3.1-3.1z"></path></svg>Jira</span>
       <span><svg viewBox="0 0 24 24" width="1em" height="1em" aria-hidden="true" style="font-size:25px;display:block;flex-shrink:0"><rect x="2.6" y="2.6" width="18.8" height="18.8" rx="3" fill="#fff" stroke="#37352F" stroke-width="1.4"></rect><path fill="#37352F" d="M8.2 7.4v9.2h1.85v-5.75l4.05 5.75h1.7V7.4h-1.85v5.55L9.95 7.4z"></path></svg>Notion</span>
     </div>
+    <div class="fine">Quickest start: Gmail with an app password. Outlook and Teams need a one-time Microsoft app registration.</div>
   </div>
 </div>
 </header>
@@ -318,8 +319,8 @@
     <div class="eyebrow">How it works</div>
     <h2>Built around the work already coming in</h2>
     <div class="flow">
-      <div><div class="n">01 · INFLOW</div><h3>Start with one connection</h3><p>Connect an inbox like Outlook or Gmail. Taskuary sorts the messages that need action and files the rest as FYI when appropriate.</p></div>
-      <div><div class="n">02 · TASKUARY</div><h3>Work can start as it arrives</h3><p>With auto-start enabled, eligible tasks from trusted senders can start without a prompt. Taskuary can also surface work for you to act on.</p></div>
+      <div><div class="n">01 · INFLOW</div><h3>Start with one connection</h3><p>Connect an inbox like Gmail or Outlook. Taskuary sorts the messages that need action and files the rest as FYI when appropriate.</p></div>
+      <div><div class="n">02 · TASKUARY</div><h3>Work can start as it arrives</h3><p>Agents can start by themselves on work from people you know. You can turn that off in Settings, and set a daily limit on AI calls. Work from strangers waits for you.</p></div>
       <div><div class="n">03 · YOU</div><h3>Review the work in context</h3><p>Open a task to see the original conversation, what the agent did, and any draft or proposed action waiting for your approval.</p></div>
     </div>
     <div class="showcase">
@@ -337,10 +338,10 @@
     <h2>Runs on your computer</h2>
     <p class="lead">Taskuary stores your workspace locally. A hosted model receives context for the work it does. You can choose a local model, and connected services still exchange data when you use them. <a href="https://github.com/ldbumble/taskuary/blob/master/docs/PRIVACY.md">Privacy</a></p>
     <div class="faq">
-      <details><summary>Approve replies and proposed changes</summary><p>Review the draft or proposed change on its card. You can edit a reply before sending it, or dismiss a proposal.</p></details>
+      <details><summary>Approve replies and proposed changes</summary><p>Replies stay drafts until you press Send. You can edit a reply before sending it, or dismiss a proposed change. You can let other steps skip their press: save a permission, set a task to run without asking, or let a report or routine send to people you list. Run without asking can approve eligible task actions. Direct actions on connected repositories and scheduled deliveries use their own permissions. On a GitHub repository you connect, a coding agent can push, comment and merge by itself until you set that connection to read.</p></details>
       <details><summary>All your tools</summary><p>Every inflow, one workspace. Connects to the tools you already use — Outlook, Gmail, Slack, Teams, WhatsApp, SMS, calendars, spreadsheets, CRMs and local files — without changing how your team works.</p></details>
       <details><summary>Let incoming work start the task</summary><p>A vendor asking for an invoice can become a task with a draft reply. A receipt you only need to read can stay FYI.</p></details>
-      <details><summary>Built for healthcare, legal and finance</summary><p>For work where privacy is non-negotiable: run it on your organisation's HIPAA AI, or on a local model. Or use Claude Code, Codex or Gemini on your own plan.</p></details>
+      <details><summary>Working with sensitive data?</summary><p>You can use a local model, or your organisation’s own AI account. Taskuary isn’t HIPAA certified and hasn’t had a compliance audit, so check with your compliance team first.</p></details>
     </div>
   </section>
 <section id="faq">
@@ -351,12 +352,12 @@
     </div>
     <div class="faq">
       <details><summary>How is Taskuary different from Hermes Agent, Grok and other assistants?</summary><p>Most assistants start when you type to them. Taskuary starts with the work coming in: your mail, chats and systems sorted onto one rail, an agent per task, and review cards for drafts and proposed changes. It runs on your computer. <a href="/docs/faq#how-is-taskuary-different-from-hermes-agent-grok-and-other-assistants">See the comparison</a> with Hermes Agent, OpenClaw, Grok, ChatGPT, Claude, Microsoft 365 Copilot, Gemini and Lindy.</p></details>
-      <details><summary>Do I need to write a prompt for every task?</summary><p>Taskuary can sort new items as they arrive. Enable auto-start for eligible tasks from trusted senders, or start an agent yourself when you review the task.</p></details>
-      <details><summary>What do I approve?</summary><p>Draft replies and proposed changes wait on review cards. You can also configure scheduled reports and routines. <a href="/docs/faq#what-do-i-approve">Read how approvals work</a>.</p></details>
+      <details><summary>Do I need to write a prompt for every task?</summary><p>No. Taskuary sorts new items as they arrive, and agents can start by themselves on work from people you know. Turn auto-start off in Settings to start each one yourself.</p></details>
+      <details><summary>What do I approve?</summary><p>Draft replies and proposed changes wait on review cards. Beyond replies, you can save a permission, set a task to run without asking, or let a report or routine send to people you list. Coding agents can push and merge on a GitHub repository you connect, until you set that connection to read. <a href="/docs/faq#what-do-i-approve">Read how approvals work</a>.</p></details>
       <details><summary>Can I use Taskuary on my phone?</summary><p>Install Taskuary on your computer first. While it’s running, you can talk to your Assistant from your phone through WhatsApp or Telegram. <a href="/docs/faq#can-i-install-taskuary-on-my-phone">See how phone access works</a>.</p></details>
       <details><summary>Do I have to connect WhatsApp?</summary><p>You can start with email alone. The optional WhatsApp connection uses Baileys, and WhatsApp can restrict a linked account. <a href="/docs/faq#is-the-whatsapp-connection-official-could-my-account-be-restricted">Read about the account risk</a>.</p></details>
       <details><summary>What should I check before connecting sensitive data?</summary><p>Start with the fictional demo. Review <a href="/docs/security">permissions</a>, your AI provider and the services you connect with your organisation before using real records.</p></details>
-      <details><summary>Is this just another vibe-coded wrapper?</summary><p>No. Taskuary was engineered over months of real-world beta testing by developers with decades of experience — simple on the surface, deep underneath.</p></details>
+      <details><summary>Is Taskuary built with AI?</summary><p>Yes. It’s built with Claude Code, and the commit history shows it. Tests run on Windows, macOS and Linux, more than 25 other people have had changes merged, and the code is open for you to check.</p></details>
     </div>
     <p><a href="/docs/faq">Read the full FAQ</a> for setup, phone access, WhatsApp account risk, and how Taskuary compares with Hermes Agent, Grok and other assistants.</p>
   </div>
@@ -373,7 +374,7 @@
       <div class="card">
         <div class="os">Windows 10 / 11</div>
         <h3>The installer</h3>
-        <p>Installs for you alone — no admin rights, no Python. Start menu entry, and it opens.</p>
+        <p>Installs for you alone, with no Python. At the end, Windows asks once for permission to set up the agent sandbox.</p>
         <a class="btn primary" href="https://github.com/ldbumble/taskuary/releases/latest/download/TaskuarySetup.exe">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg>
           Download Taskuary for Windows</a>
@@ -383,7 +384,7 @@
       <div class="card">
         <div class="os">macOS · Linux · Windows</div>
         <h3>pip</h3>
-        <p>Python 3.10 or newer. Add the desktop extra for a native window.</p>
+        <p>Python 3.10 or newer. Agents run on Windows and macOS. On Linux you get the inbox and reports.</p>
         <div class="code"><button type="button" class="cp" onclick="copyCode(this)">copy</button>pip install taskuary
 taskuary
 <span class="c"># or a desktop window:</span>
@@ -392,10 +393,13 @@ pip install "taskuary[desktop]"</div>
       <div class="card">
         <div class="os">Any box</div>
         <h3>Docker</h3>
-        <p>For a home server. Keeps running across restarts.</p>
+        <p>For a home server. Gives you the inbox and reports. Agents don’t run in Docker yet.</p>
         <div class="code"><button type="button" class="cp" onclick="copyCode(this)">copy</button>git clone https://github.com/ldbumble/taskuary
 cd taskuary
 docker compose up -d</div>
+        <p>Wait for Taskuary to start, then request a sign-in link.</p>
+        <div class="code"><button type="button" class="cp" onclick="copyCode(this)">copy</button>docker compose exec taskuary taskuary --link</div>
+        <p>If the app is still starting, wait a few seconds and run the link command again. By default the link uses <code>127.0.0.1:7787</code>. Open it in a browser on the Docker host within two minutes. It works once.</p>
       </div>
     </div>
   </div>

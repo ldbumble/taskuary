@@ -4329,6 +4329,23 @@
       ]
     },
     {
+      "type": "openseo",
+      "title": "OpenSEO",
+      "group": "Everything else",
+      "planned": false,
+      "desc": "Use OpenSEO to research keywords, compare competitors, inspect backlinks and track search rankings. Sign in to your workspace at openseo.so.",
+      "match": [
+        "openseo",
+        "open seo",
+        "openseo mcp",
+        "openseo.so"
+      ],
+      "mcp": {
+        "url": "https://app.openseo.so/mcp",
+        "docs": "https://www.openseo.so/docs/mcp"
+      }
+    },
+    {
       "type": "search_console",
       "title": "Google Search Console",
       "group": "Everything else",

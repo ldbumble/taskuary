@@ -673,7 +673,13 @@ def read_in_chat(store, tid, sid, *, direct=False):
         src = source_of(store, task)
         if not src or src['SourceId'] != sid or not is_workflow(src): return None
         cfg = cfg_of(src)
-        if not flow.only_reads(cfg.get('flow')): return None
+        steps = cfg.get('flow') or []
+        # The requesting general agent can finish its own brief. Only the read
+        # prefix runs here, under the same card and owner checks as any chat read.
+        if (direct and steps and isinstance(steps[-1], dict) and steps[-1].get('kind') == 'agent'
+                and runs_on(cfg) == 'general' and not steps[-1].get('skill') and not cfg.get('skill')):
+            steps = steps[:-1]
+        if not flow.only_reads(steps): return None
         if direct:
             if (not src.get('Active') or ask_of(cfg) or trigger_of(task) == 'mail'
                     or not yolo.on(store, tid) or gate.theirs(store, tid)): return None
@@ -701,7 +707,7 @@ def read_in_chat(store, tid, sid, *, direct=False):
         if result['failed'] or result['waiting']:
             raise RuntimeError(result.get('error') or result['summary'])
         return {'sourceId': sid, 'task_id': tid, 'ref': task_ref(tid), 'run_id': result['run_id'],
-                'workflow': True, 'queued': False, 'busy': False, 'result': result['summary']}
+                'workflow': True, 'queued': False, 'busy': False, 'result': result.get('brief') or result['summary']}
     finally:
         with _LOCK: _STARTING.discard(tid)
         chatlog.ran(store, tid)

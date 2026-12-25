@@ -749,3 +749,27 @@ def test_a_run_whose_task_the_owner_closes_stops_there_and_asks_no_repair(db):
     assert out['summary'] == 'Stopped before step 2 of 3: the task was closed while the run worked, so nothing after it ran.'
     assert [t['TaskId'] for t in s.list_tasks()] == [tid] and s.get_task(tid)['Status'] == 'dropped'
     assert s._rows("SELECT * FROM operation") == []
+
+
+def test_read_then_agent_in_own_chat_returns_work_to_current_turn(db):
+    from taskuary import general, ingest, yolo
+    s = MemoryStore()
+    src = source(s, [read_dupes(db), dict(id='s2', kind='agent', prompt='Investigate {{s1}}')])
+    tid = run_task(s, src)
+    with mock.patch.object(yolo, 'soon'):
+        yolo.turn(s, tid, True)
+    s.add_comment(tid, 'owner', general.USER_TYPE, 'can you run')
+    with mock.patch.object(ingest, '_auto_general') as start:
+        brief = workflows.read_now(s, tid, str(src['SourceId']))
+        assert 'Investigate' in brief and 'Payworth' in brief
+        start.assert_not_called()
+    assert len(s.report_runs(src['SourceId'])) == 1
+    assert not s._rows('SELECT * FROM review')
+
+
+def test_wait_rechecks_external_settlement_without_local_notification(monkeypatch):
+    from taskuary import presswait
+    monkeypatch.setattr(presswait, 'RECHECK_SECONDS', .02)
+    monkeypatch.setattr(presswait, 'SETTLE_EVERY', .005)
+    checks = iter([False, False, True])
+    assert presswait.hold([], lambda: next(checks), timeout=.5, at=(object(), 1688))

@@ -187,3 +187,23 @@ def test_his_stop_ends_a_turn_whose_card_is_still_out():
         with pytest.raises(concierge.Stopped): concierge.say(s, ASK, llm=f, cancel=cancel)
         assert not late.is_set(), 'ended at his press, its card still out'
     finally: never.set()
+
+
+def test_gateway_reuses_successful_low_effort_only_for_same_background_job(monkeypatch):
+    from taskuary import aiusage
+    monkeypatch.setattr(L, '_THINKS', set())
+    monkeypatch.setattr(L, '_LOW_UNTIL', {})
+    cfg = {'base_url': 'https://gateway.example/v1', 'model': 'hipaa-ai'}
+    f = L.make_llm('hipaa_ai', cfg, 'code')
+    seen = []
+    def post(url, headers, body, *a, **kw):
+        seen.append((body.get('reasoning_effort'), kw['gateway']()['x-litellm-tags']))
+        return answer('', 'length', L.ROOM, L.ROOM) if len(seen) == 1 else answer('ok')
+    monkeypatch.setattr(L, 'post_retrying', post)
+    with aiusage.asking('advisor.think'):
+        for _ in range(2): assert f('sys', 'ask', max_tokens=L.ROOM) == 'ok'
+        L.make_llm('hipaa_ai', dict(cfg, model='hipaa-ai@high'), 'code')('sys', 'ask')
+    with aiusage.asking('reports.summary'): f('sys', 'ask')
+    assert [e for e, tags in seen] == [None, 'low', 'low', 'high', None]
+    assert [i for i, (_, tags) in enumerate(seen) if 'tq.room.adapted' in tags] == [2]
+    assert 'tq.attempt.1' in seen[2][1]

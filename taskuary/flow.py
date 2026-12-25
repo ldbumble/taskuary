@@ -852,7 +852,7 @@ def _walk(store, src, tid, trigger, llm, ctx, recs, repairs, rec, start, t0, *, 
     store.add_comment(tid, 'workflow', 'agent', words)
     if failed: _failed_op(store, tid, sid, rid, title, stop, recs[-1], app)
     logger.info(f'workflow {title!r} ({trigger}) on {ref}: {words}')
-    if agent and stop is None:
+    if agent and stop is None and not in_chat:
         if workflows.runs_on(cfg) == 'coding':
             store.update_task(tid, {'Summary': brief}, 'workflow'); ingest._auto_code(store, tid)
         else: ingest._auto_general(store, tid, brief)
@@ -867,6 +867,7 @@ def _walk(store, src, tid, trigger, llm, ctx, recs, repairs, rec, start, t0, *, 
             store.add_comment(tid, 'workflow', 'agent', workflows.TO_READ + '.')
         concierge.close_task(store, tid, 'workflow', save=False, read=not show)
     return {'run_id': rid, 'steps': recs, 'failed': failed, 'error': error, 'waiting': (stop is not None and not failed) or (in_chat and closed is not None), 'summary': words,
+            **({'brief': brief} if in_chat and agent and stop is None else {}),
             'repairs': repairs, **({'cause': 'taskuary' if app else 'step'} if failed else {})}
 
 

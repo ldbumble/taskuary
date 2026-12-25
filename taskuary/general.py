@@ -1397,6 +1397,7 @@ def mail_row(store, x: dict, n: int | None = 3000) -> dict:
     lines and the wrapper triage named gone), then any lead paragraph the mail system stamps over everyone's mail (lead_wrapper). The bubble
     shows its first lines, so they have to be the sender's NEW words: it showed only the external-sender banner on every outside mail (the
     owner, 2026-11-09: "preview of the email is the bottom of the email?? ... you can't see anything about the email"). `subject`, for a mail."""
+    from .batch import CHANNELS as ITEMS        # ...and a tracker item's: two pull requests on one task read as one thread without it
     from .triage import read_text, wrapper_of
     own, body = str(x.get('OwnText') or '').strip(), str(x.get('BodyText') or '')
     try: wrap = wrapper_of(store.message_verdict(x['MessageId']))
@@ -1405,7 +1406,7 @@ def mail_row(store, x: dict, n: int | None = 3000) -> dict:
     return {'who': 'You' if x.get('Own') else x.get('FromName') or x.get('FromEmail') or '', 'own': bool(x.get('Own')),
             'channel': x.get('Channel') or '', 'at': x.get('SentAt') or x.get('CreatedAt'), 'mid': x['MessageId'],
             'files': len(store.list_attachments(x['MessageId']) or []),
-            'subject': str(x.get('Subject') or '').strip() if str(x.get('Channel') or 'email').lower() == 'email' else '',
+            'subject': str(x.get('Subject') or '').strip() if str(x.get('Channel') or 'email').lower() in {'email', *ITEMS} else '',
             **({'reply': p} if (p := replied(store, x)) else {}), 'words': words[:n] or x.get('Subject') or ''}
 
 

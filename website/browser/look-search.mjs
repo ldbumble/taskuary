@@ -29,4 +29,8 @@ try {
     await step(`on-${n}`, async () => { await page.evaluate(() => document.activeElement?.blur()); await page.keyboard.press("/"); await page.waitForSelector(box, { timeout: 4000 }); await sleep(700); });
     for (const t of words.filter(Boolean)) await step(`on-${n}-${t.replace(/\W/g, "")}`, () => type(t));
     await page.keyboard.press("Escape"); await sleep(500); }
+  // ...and Enter lands on the thing itself
+  for (const [n, t, want] of [["setting", "is:setting signature", "settings="], ["skill", "is:skill", "skill="], ["hubpost", "is:hub pyodbc", "hub"], ["connection", "is:connection github", "connector="], ["report", "is:report ageing", ""], ["pagename", "is:page phone", "settings=phone"]])
+    await step(`enter-${n}`, async () => { await page.evaluate(() => document.activeElement?.blur()); await page.keyboard.press("/"); await page.waitForSelector(box, { timeout: 4000 }); await type(t); await page.keyboard.press("ArrowDown"); await page.keyboard.press("ArrowUp"); await page.keyboard.press("Enter"); await sleep(2200);
+      const at = await page.evaluate(() => location.hash); log.push(`enter ${t} -> ${at}${at.includes(want) ? "" : " WRONG"}`); });
 } catch (e) { log.push(`FAILED ${e.message}`); } finally { await writeFile(path.join(OUT, `log-${NAME}-${w}-${theme}.txt`), log.join("\n") + "\n"); console.log(log.join("\n")); await h.close(); }

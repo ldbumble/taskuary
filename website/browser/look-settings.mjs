@@ -2,7 +2,7 @@
 import { mkdir, writeFile } from "node:fs/promises"; import path from "node:path"; const { startHarness } = await import("./harness.mjs");
 const OUT = path.resolve(process.argv[2]), NAME = process.argv[3], theme = process.argv[4], sleep = (ms) => new Promise((r) => setTimeout(r, ms)); await mkdir(OUT, { recursive: true });
 const h = await startHarness(), log = [];
-try { for (const [w, H, d] of [[1440, 900, 2], [1440, 900, 1], [1024, 800, 2], [390, 844, 3]]) { const page = await h.newPage(); page.on("pageerror", (e) => log.push(`pageerror ${e.message}`)); await page.setViewport({ width: w, height: H, deviceScaleFactor: d }); await page.emulateMediaFeatures([{ name: "prefers-color-scheme", value: theme }]);
+try { for (const [w, H, d] of [[1440, 900, 2]]) { const page = await h.newPage(); page.on("pageerror", (e) => log.push(`pageerror ${e.message}`)); await page.setViewport({ width: w, height: H, deviceScaleFactor: d }); await page.emulateMediaFeatures([{ name: "prefers-color-scheme", value: theme }]);
   const shot = (n) => page.screenshot({ path: path.join(OUT, `st-${n}-${w}-${theme}-${d}-${NAME}.png`), captureBeyondViewport: false });
   // the way a person gets there: home, then the Settings tab
   await page.goto(h.ui, { waitUntil: "domcontentloaded" }); await page.waitForSelector(".tq-welcome-head", { timeout: 60000 }); await sleep(2000);
@@ -21,8 +21,9 @@ try { for (const [w, H, d] of [[1440, 900, 2], [1440, 900, 1], [1024, 800, 2], [
     log.push(`after a change ${seen}`); await shot("changed");
     // an AI changed on its page (the server's answer is played here), then back
     let brain = "Claude Code"; page.removeAllListeners("request"); page.on("request", (q) => { if (/\/api\/ai\/defaults/.test(q.url())) { if (q.method() === "POST") { brain = "Codex"; return q.respond({ status: 200, contentType: "application/json", body: "{}" }); } return setTimeout(() => q.respond({ status: 200, contentType: "application/json", body: JSON.stringify({ slots: [{ key: "triage_ai", label: "Sorting new mail", desc: "x", why: "x", value: "cli:claude", model: "", choices: [], efforts: [], settings: ["triage_ai"], ready: true, runs: { brain, model: "", why: "" } }], agents: [], judge_options: [], agent_options: [] }) }), 300); } page.fixtureRequestGuard(q); });
+    await sleep(500); log.push(`card before ${await page.evaluate(() => document.querySelector('[data-tq-browse-card="Which AI does what"]')?.textContent)}`); brain = "Codex";
     await page.evaluate(() => { location.hash = "#settings=config&group=Which%20AI%20does%20what"; }); await sleep(2500);
-    log.push(`box ${await page.evaluate(() => { const c = [...document.querySelectorAll("label")].find((e) => /may read sensitive data/.test(e.textContent)); c?.click(); return !!c; })}`); await sleep(1500);
+    log.push(`page ${await page.evaluate(() => document.body.innerText.match(/Sorting new mail[\s\S]{0,160}/)?.[0].replace(/\n/g, " / "))}`);
     const ai = await page.evaluate(() => new Promise((done) => { const out = [], t = performance.now(); location.hash = "#settings"; const f = () => { const v = document.querySelector('[data-tq-browse-card="Which AI does what"] [data-tq-browse-facts]')?.textContent || "-"; if (out.at(-1)?.[1] !== v) out.push([Math.round(performance.now() - t), v]); performance.now() - t < 1500 ? requestAnimationFrame(f) : done(JSON.stringify(out)); }; f(); }));
     log.push(`after an AI change (server now says ${brain}) ${ai}`);
     // with the coding agent's card, whatever this install can do

@@ -1449,6 +1449,8 @@ def closing(store, tid: int, p: dict) -> dict:
     the summary a merge is squashed with, or the comment an issue is closed with. A close_issue with none due is the plain act it always was;
     a merge or a tracker's close with none is a ValueError saying so."""
     if p.get('action') not in CLOSEOUT: return p
+    from . import batch
+    if p['action'] == 'merge_pr' and batch.is_batch(store, tid): return batch.merging(store, tid, p)
     due = closeout_due(store, tid)
     # ...a merge card names the very commit it merges: with none read, his press would have merged whatever the head had become by then
     if due and due['action'] == 'merge_pr' and not due.get('sha'):
@@ -1489,7 +1491,10 @@ def settle(store, rv: dict, verb: str, actor='owner') -> None:
         # was, the task read done, and every card behind it waited for good): the card he pressed ends as dismissed, where it stands
         from .cardqueue import handed
         if str(p.get('card') or '').isdigit() and handed(c := store.get_review(int(p['card'])) or {}): store.review_unhanded(c['ReviewId'], 'rejected', None, STEP_NO)
-    if _action(rv) not in CLOSEOUT:
+    from . import batch
+    of_batch = _action(rv) == 'merge_pr' and batch.is_batch(store, tid)          # ...one line of many: the batch goes on, or closes on its last
+    if of_batch and verb in ('approve', 'edit'): batch.merged(store, tid, _draft(rv), actor)
+    if _action(rv) not in CLOSEOUT or of_batch:
         # a proposal a finished agent left waiting (wrapup.finish): once the last one is answered, yes or no, the task is
         # back on the owner - open, nobody else's turn - for their Mark done. It used to close here.
         if (store.get_task(tid) or {}).get('Status') == 'waiting' and not holds_close(store, tid) and \

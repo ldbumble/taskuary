@@ -63,7 +63,10 @@ def goes(store, rv: dict) -> bool:
     a = p.get('action')
     if a not in ACTS: return False
     if a == 'close_issue' and _says(p): return False          # ...closed with a comment: words to everyone on it
-    if a == 'shell_act': return not (_shell_kinds(store, rv.get('TaskId'), p) & ASKS)
+    from . import batch
+    ks = _shell_kinds(store, rv.get('TaskId'), p) if a == 'shell_act' else set()
+    if batch.his_merge(store, rv.get('TaskId'), p, ks): return False
+    if a == 'shell_act': return not (ks & ASKS)
     if a != 'run_tool': return True                    # a code host's own acts on the task's repo: a pull request, its merge, its issue closed
     if p.get('flow_run'): return False  # The saved step already checked its approved scope and found a mismatch.
     return not (review_tool(p) or tells_or_pays(p))
@@ -143,9 +146,11 @@ def routine_allows(store, rv: dict) -> bool:
 
 def deploys(store, rv: dict) -> str:
     "'repo_work' - card `rv` gets a deploy ready (a commit, a branch, a pull request); 'same_deploy' - a step of the deploy he said yes to; else ''."
-    from . import gate, presspolicy
+    from . import batch, gate, presspolicy
     if not rv or rv.get('Kind') != 'action' or rv.get('Status') != 'pending': return ''
-    try: ours, k = gate.deploy(store, rv['TaskId'], json.loads(rv.get('DraftText') or '{}'))
+    try:
+        ours, k = gate.deploy(store, rv['TaskId'], p := json.loads(rv.get('DraftText') or '{}'))
+        if k and batch.his_merge(store, rv['TaskId'], p, ('ship',)): return ''
     except Exception as e: logger.debug(f'yolo: whether card {rv.get("ReviewId")} is a deploy step was not read - {e}'); return ''
     # ...whose task it is, asked only of a card that is one: every press reads this, and a letter's reads no row for it (the locked count)
     return '' if not ours or gate.theirs(store, rv['TaskId']) else 'repo_work' if not k else 'same_deploy' if k in presspolicy._yes(store, rv['TaskId']) else ''

@@ -136,6 +136,10 @@ export const TASK_STATUS_COLORS = {
   done: ROLES.done.solid, dropped: ROLES.muted.solid,
 };
 
+// WHAT STANDS OVER THE PAGE (appTheme.css --tq-lift*): one edge, one shadow by height, one scrim - warm ink, not the old green
+const LIFT_EDGE = "var(--tq-lift-edge, #dcd6cd)", LIFT = "var(--tq-lift, 0 8px 24px rgba(38,37,33,.14))", LIFT_HIGH = "var(--tq-lift-high, 0 24px 60px rgba(38,37,33,.22))",
+  LIFT_SIDE = "var(--tq-lift-side, -12px 0 40px rgba(38,37,33,.14))", SCRIM = "var(--tq-scrim, rgba(38,37,33,.32))";
+
 export const createAppTheme = (mode = "light") => createTheme({
   palette: {
     mode,
@@ -207,21 +211,32 @@ export const createAppTheme = (mode = "light") => createTheme({
       styleOverrides: { tooltip: { backgroundColor: INK, color: BG, fontSize: 11.5, borderRadius: 6, padding: "6px 10px" } } },
     MuiDialog: {
       styleOverrides: {
-        paper: { borderRadius: 16, border: `1px solid ${BORDER}`, boxShadow: "0 24px 60px rgba(30,50,38,.18)", padding: 4 },
+        // ...its edge is its own: 4px of padding kept a head's rule and a foot's band from reaching the side (the search box, 2026-12-25)
+        paper: { borderRadius: 16, border: `1px solid ${LIFT_EDGE}`, boxShadow: LIFT_HIGH, animation: "tq-lift-in .18s cubic-bezier(.2,.7,.2,1)" },
       },
-      defaultProps: { slotProps: { backdrop: { sx: { backgroundColor: "rgba(30,50,38,.35)", backdropFilter: "blur(3px)" } } } },
+      defaultProps: { transitionDuration: { enter: 160, exit: 110 }, slotProps: { backdrop: { sx: { backgroundColor: SCRIM, backdropFilter: "blur(2px)" } } } },
     },
-    MuiDialogTitle: { styleOverrides: { root: { fontSize: 15, fontWeight: 600, paddingBottom: 4 } } },
+    // ONE TITLE FOR EVERY DIALOG: 15px, on the same line, above the same gap - never sized where it is drawn (14.5, 15, 15.5 and 17 were, 2026-12-25)
+    MuiDialogTitle: { styleOverrides: { root: { fontSize: 15, fontWeight: 600, lineHeight: 1.4, padding: "18px 24px 6px" } } },
     MuiDrawer: {
-      styleOverrides: { paper: { boxShadow: "-12px 0 40px rgba(30,50,38,.12)", borderTopLeftRadius: 16, borderBottomLeftRadius: 16 } },
-      defaultProps: { slotProps: { backdrop: { sx: { backgroundColor: "rgba(30,50,38,.25)", backdropFilter: "blur(2px)" } } } },
+      styleOverrides: { paper: { boxShadow: LIFT_SIDE, borderTopLeftRadius: 16, borderBottomLeftRadius: 16 } },
+      defaultProps: { slotProps: { backdrop: { sx: { backgroundColor: SCRIM, backdropFilter: "blur(2px)" } } } },
     },
-    MuiMenu: { styleOverrides: { paper: { borderRadius: 10, border: `1px solid ${BORDER}`, boxShadow: "0 8px 24px rgba(30,50,38,.12)" } } },
+    // WHAT OPENS OVER THE PAGE STANDS OVER IT, one way: a menu and a pop-over alike get one corner, one edge and one shadow (a pop-over had none, and in the
+    // dark its fill is the page's own - it read as part of what it covered, 2026-12-25), and are there in a blink
+    MuiPopover: { defaultProps: { transitionDuration: { enter: 140, exit: 90 } },
+      styleOverrides: { paper: { borderRadius: 10, border: `1px solid ${LIFT_EDGE}`, boxShadow: LIFT } } },
+    // ...a menu's lines: one size, an even row, the pointed-at one a soft inset band, the chosen one the brand's tint. "&&": a line sized where it is drawn
+    // (12, 12.5, 13 and 14.3px stood in one app) still reads as every other; its headings, which are disabled lines, keep theirs
+    MuiMenu: { defaultProps: { transitionDuration: { enter: 140, exit: 90 } }, styleOverrides: { list: { padding: 4 } } },
+    MuiAutocomplete: { styleOverrides: { paper: { borderRadius: 10, border: `1px solid ${LIFT_EDGE}`, boxShadow: LIFT, fontSize: 12.5 }, listbox: { padding: 4 }, option: { borderRadius: 6 } } },
+    MuiMenuItem: { styleOverrides: { root: { borderRadius: 6, paddingLeft: 10, paddingRight: 10, "&&:not(.Mui-disabled)": { fontSize: 12.5 },
+      "&.Mui-selected, &.Mui-selected.Mui-focusVisible": { backgroundColor: BRAND.tint }, "&.Mui-selected:hover": { backgroundColor: BRAND.tint } } } },
     MuiSwitch: { defaultProps: { size: "small" } },
     // the hand-raise toast: MUI's default is a black bar, the one thing on the screen not from
     // this palette. Paper, ink, a hairline and a soft shadow - a note left on the desk, not a siren
-    MuiSnackbarContent: { styleOverrides: { root: { backgroundColor: PANEL, color: INK, border: `1px solid ${BORDER}`,
-      boxShadow: "0 10px 28px rgba(30,50,38,.14)", borderRadius: 10, fontSize: 12.5, fontWeight: 500, maxWidth: 520 } } },
+    MuiSnackbarContent: { styleOverrides: { root: { backgroundColor: PANEL, color: INK, border: `1px solid ${LIFT_EDGE}`,
+      boxShadow: LIFT, borderRadius: 10, fontSize: 12.5, fontWeight: 500, maxWidth: 520 } } },
   },
 });
 

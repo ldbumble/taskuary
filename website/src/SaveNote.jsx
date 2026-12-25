@@ -18,7 +18,7 @@ export function useSaveNote() {
     <Snackbar key={note?.n || "none"} open={!!note} onClose={(_e, why) => why !== "clickaway" && setNote(null)}
       autoHideDuration={note?.bad ? 9000 : note?.undo ? 7000 : 2200} anchorOrigin={{ vertical: "bottom", horizontal: "left" }}
       message={note?.text}
-      ContentProps={{ sx: note?.bad ? { borderLeft: "4px solid #6b2733" } : {} }}
+      ContentProps={{ sx: note?.bad ? { borderLeft: "4px solid var(--tq-danger, #6b2733)" } : {} }}
       action={note?.undo ? <Button size="small" onClick={() => { const u = note.undo; setNote(null); u(); }}>Undo</Button> : null} />
   );
   return { run, say, note: el };

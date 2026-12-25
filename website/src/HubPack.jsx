@@ -4,7 +4,7 @@
 // new, the same as his, or differing from his; saved only by his press on exactly that (taskuary/hubpack.py: `shown` is its hash). A page
 // he has is kept unless he ticks theirs; nothing comes in verified; its skills come in switched off.
 import React, { useEffect, useRef, useState } from "react";
-import { Box, Button, Checkbox, Dialog, DialogContent, DialogTitle, Typography } from "@mui/material";
+import { Box, Button, Checkbox, Dialog, DialogContent, DialogTitle, Select, Typography } from "@mui/material";
 import { ButtonBar } from "./ButtonBar.jsx";
 import api from "./api.js";
 import { DIM, FAINT, INK, mono } from "./theme.jsx";
@@ -19,6 +19,9 @@ const Line = ({ on, onChange, children, note, disabled }) => (
     {note && <Typography sx={{ fontSize: 11.5, color: FAINT, flexShrink: 0 }}>{note}</Typography>}
   </Box>
 );
+// ...its text folded under it, on the words' own edge and smaller than them: it stood at the box's edge, larger than the entry it belongs to (2026-12-25)
+const LOOK = { "& details": { ml: "26px", mb: 0.5, fontSize: 12, color: DIM }, "& summary": { width: "fit-content", cursor: "pointer", color: "var(--tq-link, #41525f)" },
+  "& pre": { ...mono, fontSize: 11.5, lineHeight: 1.5, m: 0, mt: 0.5, mb: 1, p: 1, borderRadius: "8px", bgcolor: "var(--tq-inset, #f1ede5)", color: INK } };
 const Head = ({ children }) => <Typography sx={{ fontSize: 12, fontWeight: 600, color: DIM, mt: 1.5, mb: 0.5 }}>{children}</Typography>;
 const STATE = { new: "new", same: "the same as yours", differs: "differs from yours", "removed here": "you removed it - left out" };
 
@@ -74,19 +77,19 @@ export default function HubPack({ onDone }) {
     <input ref={pick} type="file" hidden accept=".zip" onChange={read} />
     {said && <Typography variant="caption" data-tq-hub-pack-said="" sx={{ color: DIM, flexBasis: "100%" }}>{said}</Typography>}
     <Dialog open={mode === "out"} onClose={busy ? undefined : close} fullWidth maxWidth="sm" data-tq-view="hub_pack_out" data-tq-view-label="Export the Hub as a pack">
-      <DialogTitle sx={{ pb: 0.5 }}>Export the Hub</DialogTitle>
+      <DialogTitle>Export the Hub</DialogTitle>
       <DialogContent>
         {!plan ? <Typography sx={{ fontSize: 13, color: DIM }}>{error ? "" : "reading what it would hold…"}</Typography> : <>
           <Typography sx={{ fontSize: 13, color: DIM }}>
             Choose the entries to share. Expand a preview to check the exact text, including comments and evidence.
           </Typography>
           <Head>Workstream</Head>
-          <select aria-label="Export workstream" value={scope} onChange={(e) => { setScope(e.target.value); setPages({}); setSkills({}); }}>
+          <Select native inputProps={{ "aria-label": "Export workstream" }} value={scope} sx={{ fontSize: 12.5 }} onChange={(e) => { setScope(e.target.value); setPages({}); setSkills({}); }}>
             {[...new Set(["", ...plan.pages.map((p) => p.workstream), ...plan.skills.map((s) => s.workstream || "")])].map((w) => <option key={w} value={w}>{w || "Unassigned"}</option>)}
-          </select>
+          </Select>
           <Head>{selected.length} entries selected</Head>
           <Box sx={{ maxHeight: "34vh", overflowY: "auto" }}>
-            {plan.pages.filter((p) => p.workstream === scope).map((p) => <Box key={p.id}>
+            {plan.pages.filter((p) => p.workstream === scope).map((p) => <Box key={p.id} sx={LOOK}>
               <Line on={pages[p.id]} onChange={(v) => setPages((m) => ({ ...m, [p.id]: v }))} note={p.topic}>{p.title}</Line>
               <details><summary>Preview</summary><pre style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{p.preview}</pre></details>
             </Box>)}
@@ -110,21 +113,21 @@ export default function HubPack({ onDone }) {
       </ButtonBar>
     </Dialog>
     <Dialog open={mode === "in"} onClose={busy ? undefined : close} fullWidth maxWidth="sm" data-tq-view="hub_pack_in" data-tq-view-label="Import a Hub pack">
-      <DialogTitle sx={{ pb: 0.5 }}>Import a Hub pack</DialogTitle>
+      <DialogTitle>Import a Hub pack</DialogTitle>
       <DialogContent>
         {seen && <>
           <Typography sx={{ fontSize: 13, color: DIM }}>
             Nothing is saved until you press Import. What comes in reads as observed, not verified, and gives an agent no permission.
           </Typography>
           <Head>Import into</Head>
-          <select aria-label="Import workstream" value={scope} onChange={(e) => { setScope(e.target.value); setTake({}); }}>
+          <Select native inputProps={{ "aria-label": "Import workstream" }} value={scope} sx={{ fontSize: 12.5 }} onChange={(e) => { setScope(e.target.value); setTake({}); }}>
             <option value="__choose__" disabled>Choose a workstream</option>
             <option value="">Unassigned (shared across workstreams)</option>
             {Object.entries(seen.destinations || {}).map(([id, name]) => <option key={id} value={id}>{name}</option>)}
-          </select>
+          </Select>
           <Head>{plural(seen.pages.length, "entry", "entries")}</Head>
           <Box sx={{ maxHeight: "34vh", overflowY: "auto" }}>
-            {seen.pages.map((p) => <Box key={p.id}>{p.state === "differs"
+            {seen.pages.map((p) => <Box key={p.id} sx={LOOK}>{p.state === "differs"
               ? <Line key={p.id} disabled={scope !== p.localScope} on={take[p.id]} onChange={(v) => setTake((m) => ({ ...m, [p.id]: v }))} note={scope !== p.localScope ? "Different workstream, keeping yours" : "Select to replace your version"}>{p.title}</Line>
               : <Line key={p.id} on={p.state === "new"} disabled note={STATE[p.state]}>{p.title}</Line>}
               <details><summary>Review text</summary>

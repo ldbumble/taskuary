@@ -20,7 +20,7 @@ import { availablePickerChannels, channelsForCategory, filterPanel } from "./fee
 import { splitTimelineMeetings } from "./timelineMeetings.js";
 import { onLive } from "./live.js";
 import { feedHeaders, feedOk, takeFeed } from "./feedLoad.js";
-import { ALERT_INK, PILL_COLORS, PANEL, PANEL2, BORDER, DIM, FAINT, INK, ACCENT, label as smallLabel } from "./theme.jsx";
+import { ALERT_INK, PILL_COLORS, PANEL, PANEL2, BORDER, DIM, FAINT, INK, ACCENT } from "./theme.jsx";
 import SyncIcon from "@mui/icons-material/Sync";
 import ArrowBackIcon from "@mui/icons-material/ArrowBack";
 import { SIDE_NAV } from "./sideNav.js";
@@ -109,7 +109,7 @@ function FilterButton({ cat, pick, channels, srcByChannel, srcQ, setSrcQ, onChan
         anchorOrigin={{ vertical: "bottom", horizontal: "right" }}
         transformOrigin={{ vertical: "top", horizontal: "right" }}
         slotProps={{ paper: { sx: { width: 320, maxHeight: 560, p: 1.25 } } }}>
-        <Typography sx={{ ...smallLabel, mb: 0.75 }}>Kind</Typography>
+        <Typography sx={{ fontSize: 9.5, fontWeight: 600, letterSpacing: ".1em", textTransform: "uppercase", color: FAINT, mb: 0.75 }}>Kind</Typography>
         <Box sx={{ display: "flex", flexWrap: "wrap", gap: 0.6, mb: 1.25 }}>
           {CATEGORIES.map((o) => (
             <Chip key={o.key} size="small" label={o.label} data-tq-kind={o.key || "all"}
@@ -119,7 +119,7 @@ function FilterButton({ cat, pick, channels, srcByChannel, srcQ, setSrcQ, onChan
                 border: `1px solid ${cat === o.key ? "var(--tq-border, #cbd4dc)" : BORDER}` }} />
           ))}
         </Box>
-        <Typography sx={{ ...smallLabel, mb: 0.75 }}>Source</Typography>
+        <Typography sx={{ fontSize: 9.5, fontWeight: 600, letterSpacing: ".1em", textTransform: "uppercase", color: FAINT, mb: 0.75 }}>Source</Typography>
         <TextField fullWidth placeholder="search sources…" value={srcQ} onChange={(e) => setSrcQ(e.target.value)}
           sx={{ bgcolor: "var(--tq-panel, #fff)", mb: 0.5 }} inputProps={{ style: { fontSize: 12, padding: "5px 8px" } }} />
         <Box sx={{ maxHeight: 220, overflowY: "auto", mx: -0.5 }}>
@@ -132,7 +132,8 @@ function FilterButton({ cat, pick, channels, srcByChannel, srcQ, setSrcQ, onChan
             if (q && !all.length && !label.toLowerCase().includes(q)) return [];
             const shown = q ? all.slice(0, 12) : all.slice(0, 6);
             return [
-              <ListSubheader key={`h${ch}`} sx={{ ...smallLabel, lineHeight: 2, bgcolor: PANEL, px: 1 }}>
+              <ListSubheader key={`h${ch}`} sx={{ fontSize: 9.5, lineHeight: 1.9, color: FAINT, letterSpacing: 1,
+                textTransform: "uppercase", bgcolor: PANEL, px: 1 }}>
                 {label}{all.length > shown.length ? ` \u00b7 ${all.length}` : ""}
               </ListSubheader>,
               <MenuItem key={`c${ch}`} selected={pick === `channel:${ch}`} onClick={() => onChange(cat, `channel:${ch}`)}

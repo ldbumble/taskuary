@@ -16,7 +16,7 @@ import SendIcon from "@mui/icons-material/ArrowUpward";
 import PersonOutlineIcon from "@mui/icons-material/PersonOutline";
 import api from "./api";
 import { isOwnerAuthor } from "./agentIdentity.js";
-import { BORDER, DIM, FAINT, INK, PANEL, PANEL2, card, label, mono } from "./theme.jsx";
+import { BORDER, DIM, FAINT, INK, PANEL, PANEL2, card, mono } from "./theme.jsx";
 import { Empty, timeAgo, TaskuaryMark } from "./ui.jsx";
 
 // what a note IS, in the agents' own vocabulary. The colour is a dot beside the word, never a
@@ -182,7 +182,7 @@ export default function AgentWall({ onOpenTask, refresh, active = true }) {
         </Empty>
       ) : days.map(([day, notes]) => (
         <Box key={day} sx={{ mb: 1 }}>
-          <Typography sx={{ ...label, mb: 0.25 }}>
+          <Typography sx={{ ...mono, fontSize: 10.5, color: FAINT, letterSpacing: 1, textTransform: "uppercase", mb: 0.25 }}>
             {day}
           </Typography>
           <Box sx={{ ...card, py: 0, px: 1.5 }}>

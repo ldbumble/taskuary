@@ -10,10 +10,10 @@ jobs:
       fail-fast: false
       matrix:
         what:
-          - pops:0
-          - pops:1
-          - pops:2
-          - pops:3
+          - pops:old:light
+          - pops:old:dark
+          - pops:new:light
+          - pops:new:dark
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
@@ -34,7 +34,8 @@ jobs:
             words:*) node browser/look-words.mjs "$RUNNER_TEMP/look" new light && node browser/look-words.mjs "$RUNNER_TEMP/look" new dark ;;
             rail:old) git fetch -q --depth 1 origin master && git checkout -q FETCH_HEAD -- src && node browser/rail-load.mjs "$RUNNER_TEMP/look" old ;;
             rail:*) node browser/rail-load.mjs "$RUNNER_TEMP/look" new ;;
-            pops:*) git fetch -q --depth 1 origin master && git checkout -q FETCH_HEAD -- src && node browser/look-pops.mjs "$RUNNER_TEMP/look" old light 1440 "${WHAT#pops:}" ;;
+            pops:old:*) git fetch -q --depth 1 origin master && git checkout -q FETCH_HEAD -- src && node browser/look-pops.mjs "$RUNNER_TEMP/look" old "${WHAT##*:}" 1440 9 ;;
+            pops:new:*) node browser/look-pops.mjs "$RUNNER_TEMP/look" new "${WHAT##*:}" 1440 9 && node browser/look-pops.mjs "$RUNNER_TEMP/look" new "${WHAT##*:}" 430 9 ;;
             app:*) node browser/look-app.mjs "$RUNNER_TEMP/look" "${WHAT#app:}" ;;
           esac
       - if: always()

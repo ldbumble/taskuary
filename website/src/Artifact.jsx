@@ -119,8 +119,6 @@ const stampOf = (a, undone) => { if (!a) return null; if (a.working) return null
   const tone = a.mark === "failed" ? "fail" : NO.has(a.mark) ? "no" : "ok", w = a.mark === "aside" ? "Set aside" : a.mark === "failed" ? undone : wordOf(a) || (tone === "no" ? "Dismissed" : "Done");
   // ...a stamp is a word or two: a longer result stamps its plain DONE / NOT DONE, so it stands beside the kind
   return { tone, word: w.length > 13 ? tone === "ok" ? "Done" : "Not done" : w }; };
-// ...a kind past this many letters holds a second line for its stamp (ticket.css [data-long]): COMMENT stood "COMM..." beside COMMENTED in the narrowest stub
-const LONG_KIND = 6;
 const UNDONE = { post: "Not posted", email: "Not sent", reply: "Not sent", calendar: "Not sent", questions: "Not sent" };
 // ...the facts a ticket's stub holds: who and where it goes, what rides with it, the picks that say how - and, where the card has words of its
 // own to read, its short labelled lines; with no words, those lines are its content and stay on the right
@@ -163,13 +161,13 @@ export function ReviewCard({ id = "", kind = "", state = "waiting", label: title
   const dont = given?.mark === "dismissed" && /^Don.t (\S+)/.exec(String(keptPress.find((v) => v.id === tookOf(keptPress, "dismissed"))?.label || ""));
   // ...and any other no reads its one word, Dismissed - never "Not posted · dismissed" on one card and "Dismissed" on the next
   if (dont) after = { ...after, label: notWord(dont[1]) }; else if (given?.mark === "dismissed") after = { ...after, label: "Dismissed" };
+  const stamp = stampOf(after, no) || (failText && !info && !over ? { tone: "fail", word: no } : null);
   const shown = fields.filter((f) => !f.hide), body = shown.some((f) => BODY.has(f.type)) || !!children || !!items;
   const q = kind === "questions";
   const subject = q ? null : shown.find((f) => f.key === "subject" && f.type === "line");
   const stubF = q ? [] : shown.filter((f) => f !== subject && stubbed(f, body)), mainF = shown.filter((f) => f !== subject && !stubF.includes(f));
   const head = subject ? <Field f={{ ...subject, label: "" }} onView={onView} title /> : title;
   const kindWord = word || KIND_WORD[kind] || (kind ? kind[0].toUpperCase() + kind.slice(1) : "Card");
-  const stamp = stampOf(after, no) || (failText && !info && !over ? { tone: "fail", word: no } : null);
   // ...THE BAR: its presses on the right, the primary last and filled; settled, the pressed button is the result, the time where the rest stood -
   // over an unseen copy of the row it waited with, so the bar is the height it was (the owner, 2026-12-03: a card never changes size)
   const mark = after ? after.mark === "aside" ? { ...after, line: after.label } : markOf(after) : null;
@@ -222,7 +220,7 @@ export function ReviewCard({ id = "", kind = "", state = "waiting", label: title
       <Box className="tq-tk-cols">
         <Box className="tq-tk-stub" data-tq-stub="" data-tone={TONE[kind] || "mail"} data-result={stamp?.tone || ""}>
           {/* ...a long kind keeps a second line for its stamp from the first frame: the kind whole, the card one height */}
-          <Box className="tq-tk-kind" {...(kindWord.length > LONG_KIND ? { "data-long": "" } : {})}><b data-tq-kind="" title={kindWord}>{kindWord}</b>{stamp && <span className="tq-tk-stamp" data-tq-stamp={stamp.tone} data-result={stamp.tone}>{stamp.word}</span>}</Box>
+          <Box className="tq-tk-kind" {...(kindWord.length > 7 ? { "data-long": "" } : {})}><b data-tq-kind="" title={kindWord}>{kindWord}</b>{stamp && <span className="tq-tk-stamp" data-tq-stamp={stamp.tone} data-result={stamp.tone}>{stamp.word}</span>}</Box>
           {(facts || []).filter((x) => !x.last).map((x) => <Box key={x.label} className="tq-tk-fact" data-tq-fact-of={x.label}><StubLabel>{x.label}</StubLabel>
             {x.node || <span className="tq-tk-val">{x.value}</span>}</Box>)}
           {stubF.map((f) => <Field key={f.key} f={f} onView={onView} stub />)}
@@ -428,7 +426,7 @@ export function FoldPress({ open, set, log = false, label }) {
     {...(label ? { "data-tq-show-command": "" } : {})}
     onClick={(event) => { event.stopPropagation(); set(!open); }}
     sx={{ ...FOCUS_RING, display: "flex", alignItems: "center", gap: 0.75, width: "fit-content", minHeight: 26,
-      mt: log ? 0 : 0.75, ml: -0.75, px: 0.75, py: 0, border: 0, borderRadius: 1, background: "transparent", fontFamily: "inherit",
+      mt: log ? 0 : 0.75, px: 0.75, py: 0, border: 0, borderRadius: 1, background: "transparent", fontFamily: "inherit",
       fontSize: 12, color: "var(--tq-link, #55697a)", cursor: "pointer", fontWeight: 600, "&:hover": { bgcolor: "var(--tq-inset, #f6f4f1)" } }}>
     <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.6">
       <path d={open ? "M2 8l4-4 4 4" : "M2 4l4 4 4-4"} />
@@ -597,8 +595,7 @@ export function CodePreview({ f, children }) {
   };
   return <>{shown ? <Box component="pre" data-tq-act-text="" data-tq-code="" data-tq-code-pretty="" tabIndex={0} style={CODE_WRAP}
       sx={{ m: 0, px: 1.5, py: 1, bgcolor: "var(--tq-inset, #f6f4f1)", borderRadius: 1.5, fontSize: 13, lineHeight: 1.55, color: f.over ? DIM : INK, tabSize: 4 }}>{mine.as}</Box> : children}
-    <Button size="small" data-tq-opens-under="" data-tq-code-format="" aria-pressed={shown} disabled={f.over === true || mine?.as === src} onClick={press}
-      sx={{ alignSelf: "flex-start", ml: "-5px" }}>
+    <Button size="small" data-tq-opens-under="" data-tq-code-format="" aria-pressed={shown} disabled={f.over === true || mine?.as === src} onClick={press}>
       {shown ? "Original" : mine?.failed ? "Formatter did not load - try again" : mine?.as === src ? "No other layout" : "Formatted"}</Button></>;
 }
 

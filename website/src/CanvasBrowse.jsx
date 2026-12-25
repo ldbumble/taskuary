@@ -134,18 +134,6 @@ const NoSubject = ({ onOpenCard }) => { useEffect(() => { onOpenCard?.(null); },
 export default function CanvasBrowse({ area, savedNew, onTab, state, onState, live, onOpenCard, onNavigate, onOpenTask, onReopen, onClose }) {
   const frame = (props) => <BrowseFrame {...props} live={live} onOpenCard={onOpenCard} onReopen={onReopen} />;
   const common = { browse: frame, browseState: state, onBrowseState: onState };
-  // THE OPEN TAB STANDS WHOLE IN ITS ROW: Material scrolls it in, then its two arrows come up and take the room - on a phone Settings was a sliver of
-  // green at the edge. Once they are up, whatever is still cut comes in
-  const row = useRef(null);
-  useEffect(() => {
-    const t = setTimeout(() => {
-      const box = row.current?.querySelector(".MuiTabs-scroller"), on = box?.querySelector('[aria-selected="true"]');
-      if (!on) return;
-      const a = box.getBoundingClientRect(), b = on.getBoundingClientRect(), off = b.right > a.right + 1 ? b.right - a.right : b.left < a.left - 1 ? b.left - a.left : 0;
-      if (off) box.scrollBy({ left: off, behavior: window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
-    }, 360);
-    return () => clearTimeout(t);
-  }, [area, live]);
   if (!live) return null;                // ...a page put down is not drawn: the one that replaced it is the view (funnelPile.pastView)
   // NEW is the one area that starts something: the card is the sheet's own form, in the conversation, and closing it
   // takes the line away (an earlier browse card folds to its title; this one has nothing left to read once it is closed)
@@ -158,7 +146,7 @@ export default function CanvasBrowse({ area, savedNew, onTab, state, onState, li
         e.stopPropagation(); onClose?.();
       }
     }}>
-      {tabs && <Box ref={row} sx={{ position: "sticky", top: 0, zIndex: 3, display: "flex", alignItems: "center", gap: 1,
+      {tabs && <Box sx={{ position: "sticky", top: 0, zIndex: 3, display: "flex", alignItems: "center", gap: 1,
         bgcolor: PANEL, borderBottom: `1px solid ${BORDER}`, mb: 1.25, pt: 0.5 }}>
         <Tabs value={area} aria-label="Workspace" variant="scrollable" scrollButtons="auto" allowScrollButtonsMobile
           onChange={(_, next) => onTab(next)} sx={{ flex: 1, minWidth: 0, minHeight: 38,

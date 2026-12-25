@@ -256,7 +256,7 @@ function FileBox({ file, onClose }) {
   if (!file) return null;
   return (
     <Dialog open onClose={onClose} maxWidth="lg" fullWidth data-tq-file-dialog={file.path || file.name}>
-      <DialogTitle sx={{ display: "flex", alignItems: "center", gap: 1, py: 1, fontSize: 15 }}>
+      <DialogTitle sx={{ display: "flex", alignItems: "center", gap: 1, py: 1 }}>
         <b style={{ flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{file.name}</b>
         {!file.missing && <ExportMenu file={file} save={save} data-tq-download="" />}
         <IconButton size="small" aria-label="Close" onClick={onClose}><CloseIcon fontSize="small" /></IconButton>

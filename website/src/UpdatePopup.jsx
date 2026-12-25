@@ -1,6 +1,7 @@
 // BEHIND AT THE START: a small box that offers the update once (appQuit.askOf), its press the one Settings -> Updates has
 import React, { useEffect, useState } from "react";
-import { Alert, Box, Button, CircularProgress, Dialog, DialogActions, DialogContent, DialogTitle, Typography } from "@mui/material";
+import { ButtonBar } from "./ButtonBar.jsx";
+import { Alert, Box, Button, CircularProgress, Dialog, DialogContent, DialogTitle, Typography } from "@mui/material";
 import api from "./api";
 import { askOf } from "./appQuit.js";
 import { label } from "./buttons.js";
@@ -18,9 +19,9 @@ export default function UpdatePopup() {
   if (!ask) return null;
   return (
     <Dialog open={going || away !== ask} onClose={close} maxWidth="xs" fullWidth data-tq-update-ask="">
-      <DialogTitle sx={{ fontSize: 17, fontWeight: 600, pb: 0.5 }}>A new version of Taskuary is out</DialogTitle>
+      <DialogTitle>A new version of Taskuary is out</DialogTitle>
       <DialogContent>
-        <Typography sx={{ fontSize: 13.5, color: DIM, lineHeight: 1.6 }}>
+        <Typography sx={{ fontSize: 13, color: DIM, lineHeight: 1.6 }}>
           You have v{info.current}. The latest is v{info.latest}. Taskuary closes and reopens by itself, and your settings and tasks stay as they are.
           Agents that are working stop, and their tasks stay open.
         </Typography>
@@ -29,12 +30,12 @@ export default function UpdatePopup() {
         {!!note && !err && <Alert severity="info" sx={{ mt: 1.25, fontSize: 12.5 }}>{note}</Alert>}
         {!!err && <Alert severity="error" sx={{ mt: 1.25, fontSize: 12.5 }}>{err}</Alert>}
       </DialogContent>
-      <DialogActions sx={{ px: 3, pb: 2 }}>
-        <Button size="small" onClick={close} disabled={going} data-tq-press="later">Later</Button>
-        <Button size="small" variant="contained" disableElevation onClick={apply} disabled={going} data-tq-press="update"
+      <ButtonBar>
+        <Button variant="contained" disableElevation onClick={apply} disabled={going} data-tq-press="update"
           startIcon={going ? <CircularProgress size={12} sx={{ color: "#fff" }} /> : null}>
           {busy === "restarting" ? "Reopening…" : busy === "apply" ? "Updating…" : err ? label("try_again") : "Update now"}</Button>
-      </DialogActions>
+        <Button onClick={close} disabled={going} data-tq-press="later">Later</Button>
+      </ButtonBar>
     </Dialog>
   );
 }

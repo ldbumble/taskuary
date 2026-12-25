@@ -27,6 +27,14 @@ html[data-theme="dark"] ::selection { background: #526779; color: #eeeae3; }
 :root { --v-body: clamp(150px, calc((100svh - 360px) * .4), 300px); }
 /* ...in the dark a step lighter than the chat it stands on - the same colour as the chat, it did not stand at all */
 html[data-theme="dark"] { --tq-frame-bg: color-mix(in srgb, var(--tq-panel, #2a2925) 90%, #fff); --tq-frame-shadow: 0 1px 3px rgb(0 0 0 / .45), 0 1px 2px -1px rgb(0 0 0 / .45); }
+/* WHAT OPENS OVER THE PAGE (theme.jsx LIFT): a menu, a pop-over, a dialog, a drawer, a note - one edge, one shadow, one scrim. In the dark a shadow alone does not
+   show, so the edge is lighter there and the shadow deeper */
+:root { --tq-lift-edge: #dcd6cd; --tq-lift: 0 1px 2px rgb(38 37 33 / .06), 0 8px 24px rgb(38 37 33 / .14); --tq-lift-high: 0 2px 6px rgb(38 37 33 / .06), 0 24px 60px rgb(38 37 33 / .22);
+  --tq-lift-side: -12px 0 40px rgb(38 37 33 / .14); --tq-scrim: rgb(38 37 33 / .32); }
+html[data-theme="dark"] { --tq-lift-edge: #5a564f; --tq-lift: 0 1px 2px rgb(0 0 0 / .4), 0 10px 28px rgb(0 0 0 / .5); --tq-lift-high: 0 2px 6px rgb(0 0 0 / .4), 0 24px 64px rgb(0 0 0 / .6);
+  --tq-lift-side: -12px 0 40px rgb(0 0 0 / .5); --tq-scrim: rgb(0 0 0 / .5); }
+@keyframes tq-lift-in { from { transform: translateY(6px); } }
+@media (prefers-reduced-motion: reduce) { .MuiDialog-paper { animation: none !important; } .MuiPopover-paper, .MuiSnackbarContent-root { transform: none !important; } }
 .tq-turn-frame .tq-turn-frame { box-shadow: none; background: transparent; margin: 6px 0; }   /* ...one raised surface: a card inside a card (a bulk row opened) lies flat in it */
 .tq-turn-frame.tq-turn-frame { max-width: var(--tq-turn-item); }   /* ...over any `* { max-width: 100% }` of the surface it is on */
 /* A TABLE KEEPS ITS COLUMNS AND SCROLLS IN ITS CARD (the owner, 2026-11-24: "I hate wrapped text"; 2026-12-05: "this should never go off the
@@ -103,16 +111,6 @@ html[data-theme="dark"] .tq-dash.tq-view.tq-turn-frame { --d-muted: #bdb7aa; }
    ripple's faint pulse - the card's 2px accent ring instead, outside the button, on keyboard focus only */
 .tq-turn-frame .MuiButtonBase-root.Mui-focusVisible { outline: 2px solid var(--tq-link, #55697a); outline-offset: 2px; }
 .tq-turn-frame .MuiButtonBase-root.Mui-focusVisible .MuiTouchRipple-root { display: none; }
-/* ...AND EVERY PRESS IN THE APP, THE SAME RING (2026-12-25): off a card, Tab lit a Material button with a pulsing gray disc and drew the browser's own
-   ring, black or blue, round the app's plain ones. One ring, in the app's own slate, on keyboard focus only. A press's own rule still wins: this one is
-   as light as a rule can be (:where) */
-:where(button, a, summary, [role="button"], [role="tab"], [role="option"], [tabindex="0"]):focus-visible { outline: 2px solid var(--tq-link, #55697a); outline-offset: 2px; }
-html .MuiButtonBase-root:where(.Mui-focusVisible) { outline: 2px solid var(--tq-link, #55697a); outline-offset: 2px; }
-html .MuiButtonBase-root:where(.Mui-focusVisible) .MuiTouchRipple-root { display: none; }
-/* ...inside, where the row fills a box that would cut a ring round it */
-html :is(.MuiMenuItem-root, .MuiTab-root, .MuiListItemButton-root, .MuiAccordionSummary-root):where(.Mui-focusVisible) { outline-offset: -2px; }
-/* ...a tick or a switch wears it close, round its own mark's room */
-html :is(.MuiCheckbox-root, .MuiRadio-root, .MuiSwitch-switchBase):where(.Mui-focusVisible) { outline-offset: -3px; }
 /* ...A TABLE IN A FILE'S WORDS LIES ON ITS PAGE (the design judge, 2026-12-12: a markdown file's table stood in a rounded, bordered box of its own
    inside the file's card - a second frame): no edge, no corner, its first and last columns on the page's own margin */
 .tq-turn-frame .tq-turn-frame.tq-words-table { max-width: 100%; border: 0; border-radius: 0; box-shadow: none; padding: 0; --v-pad: 0px; }

@@ -24,7 +24,7 @@ export default function AdvisorRuns({ onClose }) {
   const said = (r) => r.raised?.length ? `raised ${r.raised.length}` : "raised nothing";
   return (
     <Dialog open onClose={onClose} maxWidth="lg" fullWidth onClick={(e) => e.stopPropagation()}>
-      <DialogTitle sx={{ display: "flex", alignItems: "center", gap: 1, fontSize: 15 }}>
+      <DialogTitle sx={{ display: "flex", alignItems: "center", gap: 1 }}>
         Advisor — its looks for ideas about your job
         <Typography variant="caption" sx={{ color: FAINT }}>{got ? `${plural(runs.length, "run")} kept` : lost ? "" : "loading…"}</Typography>
         <Box sx={{ flex: 1 }} />

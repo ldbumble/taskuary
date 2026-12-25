@@ -9,7 +9,7 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { Box, Button, Chip, Typography } from "@mui/material";
 import api from "./api";
-import { PANEL, PANEL2, BORDER, DIM, FAINT, INK, ROLES, label, mono } from "./theme.jsx";
+import { PANEL, PANEL2, BORDER, DIM, FAINT, INK, ROLES, mono } from "./theme.jsx";
 import { plural } from "./timeWords.js";
 import { MARKS, MARK_HINT, groupLines, marksFor, personDoc } from "./learnedGroups.js";
 import ConnectAi from "./ConnectAi.jsx";
@@ -71,7 +71,7 @@ const Ledger = ({ line, promoteAt }) => {
 const Evidence = ({ e, contra, innerRef }) => (
   <Box ref={innerRef} sx={{ p: 0.8, borderRadius: 1.5, bgcolor: contra ? RED_TINT : PANEL, border: `1px solid ${contra ? RED_BD : BORDER}`,
     fontSize: 11, lineHeight: 1.35, minWidth: 0 }} title={e.label}>
-    <Typography variant="caption" sx={{ ...mono, fontSize: 11, color: contra ? RED_INK : FAINT, display: "block" }}>
+    <Typography variant="caption" sx={{ ...mono, fontSize: 9.5, color: contra ? RED_INK : FAINT, display: "block" }}>
       {contra ? "−1 · " : ""}{e.id} · {day(e.date)}{e.kind === "review" ? " · review" : e.kind === "task" ? " · task" : ""}
     </Typography>
     <Box sx={{ color: contra ? RED_INK : INK, overflow: "hidden", display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical" }}>{short(e.label, 110)}</Box>
@@ -86,10 +86,10 @@ const Fan = ({ line, promoteAt }) => {
   const evs = [...(line.evidence || [])].sort((a, b) => String(a.date || "").localeCompare(String(b.date || "")));
   return (
     <Box sx={{ mt: 1.25, pt: 1, borderTop: `1px dashed ${BORDER}` }}>
-      <Typography sx={{ ...label, mb: 0.5 }}>The ledger · every point gained or lost</Typography>
+      <Typography sx={{ ...mono, fontSize: 9.5, letterSpacing: 1, color: FAINT, fontWeight: 600, mb: 0.5 }}>THE LEDGER · every point gained or lost</Typography>
       <Ledger line={line} promoteAt={promoteAt} />
-      <Typography sx={{ ...label, mt: 1.25, mb: 0.75 }}>
-        What fed it · {plural(evs.length, "verdict")}, oldest first{contraIds.size ? ` · ${contraIds.size} against` : ""}
+      <Typography sx={{ ...mono, fontSize: 9.5, letterSpacing: 1, color: FAINT, fontWeight: 600, mt: 1.25, mb: 0.75 }}>
+        WHAT FED IT · {plural(evs.length, "verdict")}, oldest first{contraIds.size ? ` · ${contraIds.size} against` : ""}
       </Typography>
       <Box sx={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(230px, 1fr))", gap: 0.75 }}>
         {evs.map((e) => <Evidence key={e.id} e={e} contra={contraIds.has(e.id)} innerRef={() => {}} />)}
@@ -174,13 +174,13 @@ export default function LearnedView({ onChanged, onPerson, people = [] }) {
         </Box>
       )}
       <Typography variant="caption" sx={{ color: DIM, lineHeight: 1.5 }}>
-        <b style={{ color: INK }}>What drives what · </b>
+        <b style={{ ...mono, fontSize: 10, letterSpacing: 1, color: FAINT }}>WHAT DRIVES WHAT · </b>
         every learned line shows how many of your own acts fed it. A line goes into use once your own acts bear it out; Wrong takes it out for good, Forget for now. Point at one and they fan out underneath — red where one contradicted — with the line's ledger: every point it gained or lost, on one clock. Click to keep it open.
         {g.history_since ? "" : " History records from now; today's ledgers are reconstructed from the evidence dates."}
       </Typography>
       <Box sx={{ display: "grid", gridTemplateColumns: "200px minmax(0, 1fr)", gap: 3, alignItems: "start" }}>
         <Box sx={{ display: "flex", flexDirection: "column", gap: 1 }}>
-          <Typography sx={{ ...label }}>SOUL.md · outranks</Typography>
+          <Typography sx={{ ...mono, fontSize: 9.5, letterSpacing: 1, color: FAINT, fontWeight: 600 }}>SOUL.md · OUTRANKS</Typography>
           {(g.soul || []).map((r, i) => (
             <Box key={i} sx={{ p: 1, borderRadius: 2, bgcolor: PANEL2, border: `1px solid ${BORDER}`, fontSize: 11, color: DIM, lineHeight: 1.4 }}>{r.text}</Box>
           ))}
@@ -189,8 +189,8 @@ export default function LearnedView({ onChanged, onPerson, people = [] }) {
         <Box sx={{ display: "flex", flexDirection: "column", gap: 2, minWidth: 0 }}>
           {groups.map((sec) => (
             <Box key={sec.slug} sx={{ display: "flex", flexDirection: "column", gap: 1 }} data-tq-learned-section={sec.slug}>
-              <Typography sx={{ ...label, color: sec.slug === "proposed" ? RED : FAINT }}>
-                <b style={{ color: sec.slug === "proposed" ? RED : INK }}>{sec.title}</b> · <span style={{ fontWeight: 400 }}>{sec.reads}</span></Typography>
+              <Typography sx={{ ...mono, fontSize: 9.5, letterSpacing: 1, color: sec.slug === "proposed" ? RED : FAINT, fontWeight: 600 }}>
+                {sec.title.toUpperCase()} · <span style={{ fontWeight: 400, letterSpacing: 0, textTransform: "none" }}>{sec.reads}</span></Typography>
               {sec.lines.length === 0 && <Typography variant="caption" sx={{ color: FAINT }}>nothing here yet</Typography>}
               {/* YOUR PEOPLE under the person each line is about, with their page in the Docs tree where the ledger keeps one */}
               {sec.people ? sec.people.map(({ subject, lines: ls }) => {
@@ -208,7 +208,7 @@ export default function LearnedView({ onChanged, onPerson, people = [] }) {
           ))}
           {(g.deleted || []).length > 0 && (
             <Box sx={{ display: "flex", flexDirection: "column", gap: 1 }}>
-              <Typography sx={{ ...label, color: RED }}>Died · contradicted until s:0</Typography>
+              <Typography sx={{ ...mono, fontSize: 9.5, letterSpacing: 1, color: RED, fontWeight: 600 }}>DIED · contradicted until s:0</Typography>
               {g.deleted.map((l) => (
                 <Box key={l.key} sx={{ p: 1.1, borderRadius: 2, bgcolor: RED_TINT, border: `1px dashed ${RED_BD}`, color: RED_INK, opacity: .85 }}>
                   <Typography variant="caption" sx={{ ...mono, fontSize: 10 }}>
@@ -223,9 +223,9 @@ export default function LearnedView({ onChanged, onPerson, people = [] }) {
           {loose.length > 0 && (
             <Box>
               <Typography component="button" type="button" aria-expanded={looseOpen} onClick={() => setLooseOpen((o) => !o)}
-                sx={{ ...label, cursor: "pointer", fontFamily: "inherit",
+                sx={{ ...mono, fontSize: 9.5, letterSpacing: 1, color: FAINT, fontWeight: 600, cursor: "pointer",
                   appearance: "none", border: 0, bgcolor: "transparent", p: 0, textAlign: "left", display: "block" }}>
-                {looseOpen ? "▾" : "▸"} Verdicts not yet in any line · {loose.length}
+                {looseOpen ? "▾" : "▸"} VERDICTS NOT YET IN ANY LINE · {loose.length}
               </Typography>
               {looseOpen && (
                 <Box sx={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(210px, 1fr))", gap: 0.75, mt: 0.75 }}>

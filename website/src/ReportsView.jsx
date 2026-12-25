@@ -24,7 +24,7 @@ import AutoAwesomeIcon from "@mui/icons-material/AutoAwesome";
 import api from "./api";
 import { nothingMatches } from "./searchHits.js";
 import { NL, SOURCE_KEYS, WORKFLOW_TYPES, addField, firstConnected, isWorkflowConfig, showValue, toShape, toSources } from "./sourceShape.js";
-import { ASSISTANT, GRADIENT, PANEL2, BORDER, DIM, FAINT, INK, ACCENT2, card, label, mono, PILL_COLORS, ALERT, ALERT_INK } from "./theme.jsx";
+import { ASSISTANT, GRADIENT, PANEL2, BORDER, DIM, FAINT, INK, ACCENT2, card, mono, PILL_COLORS, ALERT, ALERT_INK } from "./theme.jsx";
 import { recipientLabel, recipientOptions } from "./recipientOptions.js";
 import { TASKUARY_CARDS, cardLabel, cardsLine, cardsOf, costLine, promptSources, sourceKey, tokenOf } from "./assistantBlocks.js";
 import { ChannelIcon, StatusDot, timeAgo, Crumb, Empty, FilterPills, SideRail } from "./ui.jsx";
@@ -1921,7 +1921,7 @@ function IntacctFields({ object, connectorId, onPick }) {
         {obj ? "What fields does " + obj + " have?" : "Name an object to see its fields"}
       </Button>
       <Dialog open={open} onClose={() => setOpen(false)} maxWidth="sm" fullWidth>
-        <DialogTitle sx={{ fontSize: 15, fontWeight: 600 }}>
+        <DialogTitle>
           {obj}{rows ? " — " + rows.length + " fields in this company" : ""}
         </DialogTitle>
         <DialogContent>
@@ -1974,7 +1974,7 @@ export function SourceTest({ src }) {
       <Button size="small" onClick={run} disabled={busy} startIcon={busy ? <CircularProgress size={12} /> : <PlayArrowIcon sx={{ fontSize: 14 }} />}
         sx={{ fontSize: 11.5, alignSelf: "flex-start" }}>{busy ? "calling…" : "Test — show me the data"}</Button>
       <Dialog open={!!out} onClose={() => setOut(null)} maxWidth="md" fullWidth>
-        <DialogTitle sx={{ fontSize: 15, fontWeight: 600 }}>
+        <DialogTitle>
           {out?.ok ? out.headline || "it returned nothing" : "that call did not work"}
         </DialogTitle>
         <DialogContent>
@@ -2058,7 +2058,8 @@ export function SourceCard({ src, index, count, typeOptions, connectors, draggin
           const spoken = new Set(grouped.flatMap(([, ts]) => ts));
           const rest = [...have].filter((t) => !spoken.has(t));
           return [...grouped, ...(rest.length ? [["Other", rest]] : [])].flatMap(([g, ts]) => [
-            <ListSubheader key={`h-${g}`} sx={{ ...label, lineHeight: 2.2, bgcolor: "var(--tq-panel, #fff)" }}>{g}</ListSubheader>,
+            <ListSubheader key={`h-${g}`} sx={{ fontSize: 10, lineHeight: 2.2, letterSpacing: 0.8,
+              textTransform: "uppercase", color: FAINT, bgcolor: "var(--tq-panel, #fff)" }}>{g}</ListSubheader>,
             ...ts.map((t) => (
               <MenuItem key={t} value={t} sx={{ fontSize: 12.5, pl: 2.5 }}>{TYPE_LABELS[t] || t}</MenuItem>
             )),
@@ -2347,7 +2348,7 @@ function RunHistory({ sid, title, onClose, onFix }) {
   const cur = pick != null ? (full[pick] || runs?.find((r) => r.runId === pick)) : null;
   return (
     <Dialog open onClose={onClose} maxWidth="lg" fullWidth onClick={(e) => e.stopPropagation()}>
-      <DialogTitle sx={{ display: "flex", alignItems: "center", gap: 1, fontSize: 15 }}>
+      <DialogTitle sx={{ display: "flex", alignItems: "center", gap: 1 }}>
         {title || "Report"} — run history
         <Typography variant="caption" sx={{ color: FAINT }}>{runs ? `${plural(runs.length, "run")} kept` : lost ? "" : "loading…"}</Typography>
         <Box sx={{ flex: 1 }} />

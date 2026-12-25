@@ -35,7 +35,7 @@ import { label as btnLabel } from "./buttons.js";
 import { RecentlyDeleted } from "./Removed.jsx";
 import HubPack from "./HubPack.jsx";
 import {
-  ACCENT, ACCENT2, ALERT_INK, BORDER, DIM, FAINT, GRADIENT, INK, PANEL, PANEL2, ROLES, label, mono,
+  ACCENT, ACCENT2, ALERT_INK, BORDER, DIM, FAINT, GRADIENT, INK, PANEL, PANEL2, ROLES, mono,
 } from "./theme.jsx";
 
 // what KIND of thing an entry is. Not decoration: "a trap" and "a decision" are read
@@ -56,7 +56,8 @@ const bodyMax = (kind) => (kind === "page" ? PAGE_MAX : NOTE_MAX);
 const kindOf = (k) => KINDS[k] || KINDS.howto;
 
 const Label = ({ children }) => (
-  <Typography sx={{ ...label, mb: 0.75 }}>{children}</Typography>
+  <Typography sx={{ ...mono, fontSize: 9.5, fontWeight: 600, letterSpacing: ".11em",
+    textTransform: "uppercase", color: ACCENT2, mb: 0.75 }}>{children}</Typography>
 );
 
 /* ── one entry, with its thread ─────────────────────────────────────────────── */
@@ -329,7 +330,7 @@ const NewEntry = ({ open, onClose, onDone, topics, edit = null }) => {
     // ...a view of its own to the Assistant (pageView.js: a dialog over the page is the page): after Write one it fills the boxes;
     // others read the Hub, so Post it is the owner's press - lit, never pressed (data-tq-send, as concierge's hub.publish says)
     <Dialog open={!!open} onClose={onClose} fullWidth maxWidth="sm" data-tq-view="hub_write" data-tq-view-label="Write one - a new Hub post">
-      <DialogTitle sx={{ display: "flex", alignItems: "center", gap: 1, pb: 0.5 }}>
+      <DialogTitle sx={{ display: "flex", alignItems: "center", gap: 1 }}>
         <Box sx={{ flex: 1 }}>{edit ? "Edit the page" : "Write it down"}</Box>
         <IconButton aria-label="Close Hub entry" size="small" onClick={onClose}><CloseIcon sx={{ fontSize: 17 }} /></IconButton>
       </DialogTitle>

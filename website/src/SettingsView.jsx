@@ -40,7 +40,7 @@ import UpdateCard from "./UpdateCard.jsx";
 import SystemUpdateAltIcon from "@mui/icons-material/SystemUpdateAlt";
 import api from "./api";
 import { useSaveNote } from "./SaveNote.jsx";
-import { PANEL2, BORDER, DIM, FAINT, INK, ACCENT2, card, label, mono, ACTION_COLORS } from "./theme.jsx";
+import { PANEL2, BORDER, DIM, FAINT, INK, ACCENT2, card, mono, ACTION_COLORS } from "./theme.jsx";
 import { ChannelIcon, Empty, useAgents } from "./ui.jsx";
 import MemoryLines from "./MemoryLines.jsx";
 import { RecentlyDeleted, UndoLine, removeNow } from "./Removed.jsx";
@@ -1395,7 +1395,7 @@ const AssistantChanges = () => {
   return (
     <Box sx={{ ...card, mb: 2, px: 1.5, py: 1.1, borderLeft: "4px solid var(--tq-border-strong, #6f8a6e)" }}>
       <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
-        <Typography sx={{ fontSize: 13, fontWeight: 600, color: INK, flex: 1 }}>What Taskuary changed</Typography>
+        <Typography sx={{ ...mono, fontSize: 10, fontWeight: 600, letterSpacing: 1.2, color: ACCENT2, flex: 1, textTransform: "uppercase" }}>What Taskuary changed</Typography>
       </Box>
       {rows.map((r, i) => (
         <Typography key={i} variant="body2" sx={{ fontSize: 12, color: INK, mt: 0.4 }}>
@@ -1416,7 +1416,7 @@ const WorkingNumbers = () => {
   return (
     <Box sx={{ mt: 1 }}>
       <Box sx={{ display: "grid", gridTemplateColumns: cols, gap: 1.5, pb: 0.5, borderBottom: `1px solid ${BORDER}` }}>
-        <span />{wins.map((w) => <Typography key={w.days} sx={{ ...label }}>Last {w.days} days</Typography>)}
+        <span />{wins.map((w) => <Typography key={w.days} sx={{ ...mono, fontSize: 10, letterSpacing: 1, color: FAINT }}>LAST {w.days} DAYS</Typography>)}
       </Box>
       {workingTable(wins).map((r) => (
         <Box key={r.label} sx={{ display: "grid", gridTemplateColumns: cols, gap: 1.5, alignItems: "baseline", py: 0.75, borderBottom: `1px solid ${BORDER}` }}>
@@ -1425,8 +1425,8 @@ const WorkingNumbers = () => {
         </Box>
       ))}
       {/* THE TRACK RECORD (2026-10-25): each draft pattern's last 30 days - read-only, and nothing is ever sent on it */}
-      <Typography sx={{ ...label, mt: 2, pb: 0.5, borderBottom: `1px solid ${BORDER}` }}
-        data-tq-track-record>Track record · last 30 days · nothing is sent without your press</Typography>
+      <Typography sx={{ ...mono, fontSize: 10, letterSpacing: 1, color: FAINT, mt: 2, pb: 0.5, borderBottom: `1px solid ${BORDER}` }}
+        data-tq-track-record>TRACK RECORD · LAST 30 DAYS · NOTHING IS SENT WITHOUT YOUR PRESS</Typography>
       {!record.length && <Typography variant="caption" sx={{ color: FAINT, display: "block", py: 0.75 }}>No drafts in the last 30 days.</Typography>}
       {record.map(recordRow).map((r) => (
         <Box key={r.label} sx={{ display: "grid", gridTemplateColumns: "minmax(0, 260px) minmax(0, 1fr)", gap: 1.5, alignItems: "baseline", py: 0.75, borderBottom: `1px solid ${BORDER}` }}>
@@ -1449,7 +1449,7 @@ const AuditHistory = () => {
   return (
     <Box sx={{ mt: 3 }}>
       <Box sx={{ display: "flex", alignItems: "baseline", gap: 1.5, mb: 1 }}>
-        <Typography sx={{ ...label }}>Last {rows.length} actions</Typography>
+        <Typography sx={{ ...mono, fontSize: 10, letterSpacing: 1, color: FAINT }}>LAST {rows.length} ACTIONS</Typography>
         <Box sx={{ flex: 1 }} />
         <TextField size="small" placeholder="filter — a task id, an action, a word" value={q} onChange={(e) => setQ(e.target.value)}
           sx={{ width: 280, bgcolor: "var(--tq-panel, #fff)" }} inputProps={{ style: { fontSize: 12, padding: "5px 9px" } }} />

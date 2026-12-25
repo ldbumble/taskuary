@@ -12,11 +12,13 @@ test('slim, the approvals switch is one pill naming how the task runs, both choi
     import React, { useState } from 'react'; import { createRoot } from 'react-dom/client'; import { flushSync } from 'react-dom';
     import YoloSwitch from './src/YoloSwitch.jsx';
     export const seen = [];
-    function Head() { const [on, set] = useState(false); return <YoloSwitch slim on={on} onChange={(v) => { seen.push(v); set(v); }} />; }
-    const root = createRoot(document.querySelector('#app')); flushSync(() => root.render(<Head />));
+    function Head({ slim }) { const [on, set] = useState(false); return <YoloSwitch slim={slim} on={on} onChange={(v) => { seen.push(v); set(v); }} />; }
+    const root = createRoot(document.querySelector('#app'));
+    export const render = (slim) => flushSync(() => root.render(<Head slim={slim} />));
+    render(true);
     export const close = () => root.unmount();` },
     bundle: true, write: false, format: 'esm', platform: 'browser', jsx: 'automatic', define: { 'process.env.NODE_ENV': '"production"' }, loader: { '.css': 'empty' } });
-  const { close, seen } = await import('data:text/javascript;base64,' + Buffer.from(bundle.outputFiles[0].contents).toString('base64'));
+  const { close, render, seen } = await import('data:text/javascript;base64,' + Buffer.from(bundle.outputFiles[0].contents).toString('base64'));
   const until = async (f) => { for (let i = 0; i < 100 && !f(); i++) await new Promise((r) => setTimeout(r, 10)); return f(); };
   const pill = () => document.querySelector('[data-tq-yolo] button'), lines = () => [...document.querySelectorAll('[role="menuitem"]')];
   try {
@@ -24,6 +26,11 @@ test('slim, the approvals switch is one pill naming how the task runs, both choi
     assert.equal(pill().getAttribute('aria-label'), 'Approvals: Asks first');
     pill().click(); await until(() => lines().length === 2);
     assert.deepEqual(seen, [], 'opening it changes nothing');
+    render(false);
+    render(true);
+    assert.equal(pill().getAttribute('aria-expanded'), 'false', 'changing layouts closes the compact menu');
+    assert.equal(lines().length, 0);
+    pill().click(); await until(() => lines().length === 2);
     assert.match(lines()[1].textContent, /^Runs without asking.*paying still wait for your press/);
     lines()[1].click(); await until(() => seen.length);
     assert.deepEqual(seen, [true]);

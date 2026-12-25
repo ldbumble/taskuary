@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { fileURLToPath } from "node:url";
 import { bulkBar, countOf, drawnRow, newest, pressOf, progress, rowOf, rowOpens, rowState, running, tabsOf } from "../src/bulkCard.js";
+import { proposalPresentation } from "../src/reviewProposal.js";
 
 // ONE CARD FOR A BULK JOB (taskuary/bulkcard.py; the owner, 2026-11-16). Invented people and a stand-in repository.
 const mail = (id, to, extra = {}) => ({ ReviewId: id, Kind: "slot", Status: "pending", Batch: "b1", DraftText: "Hello - about Market St.",
@@ -25,6 +26,11 @@ test("the one press carries each row as the card drew it, as one card's press ca
 test("the press says what it does, by the act's own words", () => {
   assert.equal(pressOf([mail(1, "a@cedar.example")], 24), "Send 24 emails");
   assert.equal(pressOf([close(1)], 37), "Close 37 issues");
+  // ...a batch's reviewed pull requests merge from one card (taskuary/batch.py merging)
+  const pull = (id) => ({ ReviewId: id, Kind: "action", Status: "pending", Batch: "b4", DraftText: JSON.stringify({ action: "merge_pr", repo: "northwind/portal", number: id, title: `#${id} Faster rail`, why: "Right and tested." }) });
+  assert.equal(pressOf([pull(1), pull(2)], 2), "Merge all 2"); assert.equal(countOf([pull(1), pull(2)]), "2 pull requests");
+  assert.equal(proposalPresentation(pull(1)).context, "Right and tested.");      // ...never "the task closes when it merges": the batch goes on
+  assert.deepEqual(rowOf(pull(1)), { id: 1, target: "northwind/portal#1", line: "#1 Faster rail", flags: [] });
   assert.equal(countOf([close(1), close(2)]), "2 issues"); assert.equal(countOf([mail(1, "a@cedar.example")]), "1 email");
   // ...and posts are posts to their network, by its name (the card gallery, 2026-11-25: six LinkedIn posts read "6 steps", each row "linkedin_post")
   const post = (id) => ({ ReviewId: id, Kind: "action", Status: "pending", Batch: "b3", Reason: "the post", DraftText: JSON.stringify({ action: "run_tool", type: "linkedin_post", text: `Tip ${id}: invoices in one place.` }) });

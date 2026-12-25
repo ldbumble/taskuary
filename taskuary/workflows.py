@@ -202,13 +202,15 @@ def source_of(store, task):
 
 def outcome_of(store, task) -> dict:
     """A routine's purpose, completion evidence and approval boundary are separate facts."""
+    from . import checkback
     from .store import goal_of
     cfg = cfg_of(source_of(store, task))
     goal = str(cfg.get('goal') or '').strip() or goal_of(task)
     ask = ask_of(cfg)
     return {**({'goal': goal} if goal and goal != task.get('Title') else {}),
             'done_when': task.get('DoneWhen') or cfg.get('done_when'),
-            **({'ask_first': ask} if ask else {})}
+            **({'ask_first': ask} if ask else {}),
+            **({'next_check': check} if (check := checkback.of_task(task)) else {})}
 
 
 def outcome_context(store, task, carried='') -> str:
@@ -224,6 +226,15 @@ def outcome_context(store, task, carried='') -> str:
         if label == 'DONE WHEN' and value == goal_of(task): continue
         line = f'{label}: {value}'
         if flat(line) not in given: lines.append(line)
+    # Keep the owner's stored goal intact. The same completion rule travels with it across harnesses.
+    if goal_of(task) or cfg.get('goal'):
+        from . import shipped
+        rule = shipped.prompt('task-follow-up')
+        if flat(rule) not in given: lines.append(rule)
+        if check := cfg.get('next_check'):
+            from .terminal import fence
+            pending = f"Next scheduled check ({check['at']}): {fence(check['what'])}"
+            if flat(pending) not in given: lines.append(pending)
     return '\n'.join(lines)
 
 

@@ -1887,6 +1887,9 @@ def on_goal(store, tid: int, told: str) -> str:
     t, flat = store.get_task(tid) or {}, lambda x: ' '.join(str(x).split())
     mine = told and not is_dock(t) and not origin.stranger(store, tid)
     g = goal_of(t) if mine else ''
+    # Completion guidance can itself contain a short goal or update such as "verify".
+    # Only the incoming turn counts as already carrying the owner's words.
+    carried = flat(told) if g else ''
     if mine and (criterion := outcome_context(store, t, told)):
         told = f'{criterion}\n\n{told}'
     # ...AND WHAT THE TASK HAS MADE, EVERY TURN (the blank-slate review, 2026-12-13): said only after a failure, an ordinary turn's agent said there
@@ -1896,8 +1899,8 @@ def on_goal(store, tid: int, told: str) -> str:
     # ...ONCE: words that carry the goal already - a session's seed as its first turn, his own line that is the goal - are not headed with it again
     if not g: return told
     his = next((w for _, w in reversed(workerstate.his_lines(store, tid))), '')
-    late = '\n' + latest_line(his) if his and flat(his) != flat(g) and flat(his) not in flat(told) else ''
-    if flat(g) in flat(told): return f'{told}{late}'
+    late = '\n' + latest_line(his) if his and flat(his) != flat(g) and flat(his) not in carried else ''
+    if flat(g) in carried: return f'{told}{late}'
     return f'First asked: {g}{late}\n\n{told}'
 
 
@@ -2303,7 +2306,7 @@ def prompt_parts(store, tid: int, turn: bool = False, upto: int = None) -> tuple
     more = summed and flat(task.get('Summary')) not in ('', flat(goal_of(task)))
     head = (ours(f"{with_files(goal, tf) if summed and not more else goal}\n" if goal else '') + f"{detail.get('ref') or tid} - "
             + f"STATUS: {task.get('Status') or ''}\n" + (ours(f"SUMMARY: {with_files(task.get('Summary') or '', tf)}\n") if more else '')
-            + (ours(criterion + '\n') if not stranger and (criterion := outcome_context(store, task, task.get('Summary') if more else '')) else '') + ours(chk) + "\n"
+            + (ours(criterion + '\n') if not dock and not stranger and (criterion := outcome_context(store, task, task.get('Summary') if more else '')) else '') + ours(chk) + "\n"
             + (with_files('', tf).lstrip('\n') + '\n\n' if tf and not summed else '')
             + (f'{code}\n\n' if code else '')
             + (dock_snapshot(store) + '\n\n' if dock else '')

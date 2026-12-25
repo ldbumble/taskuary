@@ -247,7 +247,13 @@ class ItemEndingTests(unittest.TestCase):
             self.assertEqual(batch.report(self.s, self.tid, 1, 'The total is rounded twice.', propose='changes')['state'], 'working')
             self.assertIn('FIX ITEM 1', told.call_args[0][2]); self.assertIn('rounded twice', told.call_args[0][2])
             self.assertEqual(batch.report(self.s, self.tid, 1, 'Still open.', propose='changes')['state'], 'needs_you', 'the second time is his')
+            self.assertEqual(batch.report(self.s, self.tid, 1, 'Still open.', propose='changes')['state'], 'needs_you')
+            item = self.s.batch_items(self.tid)[0]
+            self.assertEqual(item['State'], 'needs_you')
             self.assertEqual(told.call_count, 1)
+            self.assertEqual(batch.fix(self.s, self.tid, item)['state'], 'working')
+            self.assertEqual(told.call_count, 2)
+            batch._next.assert_not_called()
         with mock.patch.object(batch, 'outside_row', return_value=True), mock.patch('taskuary.waitroom.add') as told:
             self.assertEqual(batch.report(self.s, self.tid, 2, 'It is wrong.', propose='changes')['state'], 'needs_you')
             told.assert_not_called()

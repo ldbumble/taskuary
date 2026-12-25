@@ -2196,7 +2196,8 @@ def run_report_source(store, src: dict, llm=None, trigger: str = 'schedule') -> 
         rec.update({'ms': int((time.time() - t0) * 1000), 'failed': True, 'error': str(e)[:600]})
         keep(); raise
     # a workflow run as steps keeps its own run row and last run, step by step as it works (flow.execute)
-    if out.get('flow'): return out
+    # A busy task started no new run. Its eventual result still belongs to the existing row.
+    if out.get('flow') or out.get('busy'): return out
     rec.update({'ms': int((time.time() - t0) * 1000), 'subject': out.get('subject'), 'message_id': out.get('message_id'),
                 'failed': bool(out.get('failed', run_failed(out.get('subject')))), 'files': out.get('files'),
                 'said': out.get('said'), 'reviewed': out.get('reviewed'), 'inputs': str(out.get('inputs') or '')[:INPUTS_KEPT],
@@ -2220,6 +2221,9 @@ def _run_report_source(store, src: dict, cfg: dict, llm=None, trigger: str = 'sc
     """Execute one due report (executor + optional AI pass) and file it on the timeline.
     Errors file visibly too."""
     title = cfg.get('title') or src['Address']
+    def busy(out):
+        return {'busy': True, 'message_id': None, 'subject': f"{title} - not started: {out['ref']} is still working", 'files': 0, 'said': 0,
+                'summary': f"the last run, {out['ref']}, is still working - one run at a time", 'task_id': out['task_id']}
     # A WORKFLOW is not run here and not filed as a report: it is handed to its worker as a task with the definition and this
     # run's context, through the usual start gates (workflows.run, PW-204) - a coding one with its checkout too. That one used to
     # stay here, a one-shot CLI filed under Reports, while its Run now made a task (the owner, 2026-10-16: "if it runs on schedule
@@ -2228,9 +2232,7 @@ def _run_report_source(store, src: dict, cfg: dict, llm=None, trigger: str = 'sc
     if workflows.is_workflow(cfg) and cfg.get('type') == 'agent':
         out = workflows.run(store, src, actor='schedule' if trigger == 'schedule' else 'owner', trigger=trigger)
         who = 'coding' if out['kind'] == 'coding' else 'regular'
-        if out.get('busy'):
-            return {'message_id': None, 'subject': f"{title} - not started: {out['ref']} is still working", 'files': 0, 'said': 0,
-                    'summary': f"the last run, {out['ref']}, is still working - one run at a time", 'task_id': out['task_id']}
+        if out.get('busy'): return busy(out)
         if out.get('steps'):
             return {'message_id': None, 'subject': f"{title} → {out['ref']} (steps)", 'files': 0, 'said': 0, 'flow': True,
                     'summary': f"running its steps as {out['ref']} ({trigger})", 'task_id': out['task_id']}
@@ -2248,9 +2250,7 @@ def _run_report_source(store, src: dict, cfg: dict, llm=None, trigger: str = 'sc
     from . import flow
     if flow.held_writes(store, src.get('SourceId'), cfg):
         out = workflows.run(store, src, actor='schedule' if trigger == 'schedule' else 'owner', trigger=trigger)
-        if out.get('busy'):
-            return {'message_id': None, 'subject': f"{title} - not started: {out['ref']} is still working", 'files': 0, 'said': 0,
-                    'summary': f"the last run, {out['ref']}, is still working - one run at a time", 'task_id': out['task_id']}
+        if out.get('busy'): return busy(out)
         return {'message_id': None, 'subject': f"{title} → {out['ref']} (its write waits for your yes)", 'files': 0, 'said': 0, 'flow': True,
                 'summary': f"its write waits for your yes on {out['ref']} ({trigger})", 'task_id': out['task_id']}
     if cfg.get('type') == 'zoho_monthly_invoices':

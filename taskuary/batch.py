@@ -403,7 +403,9 @@ def report(store, tid, place: int, result: str, overlap: str = '', settled: bool
              Propose=propose if propose in PROPOSALS else None)
     # WHAT IT SAYS TO CHANGE ON OUR OWN PULL REQUEST IT CHANGES (the owner, 2026-12-24: "agent says request changes but doesn't do that ...
     # it should do it"): Fix it, pressed for him - once: an item reported while being fixed is his. A stranger's branch waits for his press
-    if propose == 'changes' and not settled and it['State'] != 'working' and not it.get('Warn') and pull(it.get('Link')) \
+    # Replaying that follow-up must leave it with the owner. A new arrival resets the line to waiting.
+    owner_turn = it['State'] == 'working' or (it['State'] == 'needs_you' and it.get('Propose') == 'changes')
+    if propose == 'changes' and not settled and not owner_turn and not it.get('Warn') and pull(it.get('Link')) \
             and not outside_row(store, store.get_message(it.get('MessageId')) or {}):
         fix(store, tid, it | {'Result': ' '.join(str(result or '').split())[:1200]})
         return {'ok': True, 'item': place, 'state': 'working'}

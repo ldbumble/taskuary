@@ -1,6 +1,4 @@
-""""I'll keep an eye out" that keeps it (2026-10-06): a sent reply that asks something watches for the answer, though
-the send closed the task. Their answer ends it; the watch counts its own 30 days. The silence is the Advisor's to raise
-(assistant.followups), never kept off it by the watch (2026-11-24)."""
+"""Confirmed sends hand follow-up to the existing agent. Explicit reply watches keep their own lifetime."""
 import json
 from datetime import datetime, timedelta
 from unittest import mock
@@ -9,7 +7,7 @@ import pytest
 
 from taskuary import asks, general, outbound, remote_assistant, verdicts
 from taskuary.store import MemoryStore
-from tests.sentjudge_fixture import brain
+from taskuary import checkback, events
 
 
 @pytest.fixture
@@ -35,19 +33,23 @@ def asked(s, draft='Which day suits you for the walkthrough?'):
     return tid, rid
 
 
-# whether a sent reply ASKED something is the model's reading (sentjudge.judge_text), never a word list (2026-10-11)
-SAID = {'Which day suits you': {'asks_them': True}, 'Thanks, all done': {'asks_them': False}}
-
-
 def sending(): return (mock.patch('taskuary.outbound.reply_to_message', return_value={'channel': 'email', 'to': ['erin@vendor.example'], 'cc': []}),
                        mock.patch.object(outbound, 'send_block', return_value=''), mock.patch('taskuary.learning.learn_from'))
 
 
-def send(s, rid, said=SAID):
-    """Approve and send - the watch is judged off the button's thread; here that thread runs inline, on a stub model."""
+def send(s, rid):
     a, b, c = sending()
-    with a, b, c, mock.patch.object(asks, '_background', side_effect=lambda f: f()), mock.patch('taskuary.llm.build_llm', return_value=brain(said)):
-        return verdicts.decide(s, s.get_review(rid), 'approve')
+    with a, b, c, mock.patch('taskuary.sentjudge.judge_text') as judge:
+        out = verdicts.decide(s, s.get_review(rid), 'approve')
+        judge.assert_not_called()
+        return out
+
+
+def watched(s):
+    tid, rid = asked(s)
+    send(s, rid)
+    asks._start_watch(s, tid, s.get_message(s.get_review(rid)['MessageId']))
+    return tid, rid
 
 
 def dock_lines(s):
@@ -57,35 +59,92 @@ def dock_lines(s):
 def rail(): return mock.patch('taskuary.asks._rail', return_value=[])
 
 
-def test_a_reply_that_asks_starts_the_watch_and_leaves_the_task_open(s):
+def test_confirmed_send_gives_the_agent_the_final_words_and_no_automatic_watch(s):
     tid, rid = asked(s)
-    out = send(s, rid)
+    assert send(s, rid)['ok']
     t = s.get_task(tid)
-    assert out['ok'] and t['Status'] != 'done' and 'watching' not in out       # the button never waited on the model
-    assert t['AskedWatch'] == 'reply' and t['AskedWatchAt'] and t['AskedVia'] == 'desktop'
-    assert s.list_comments(tid)[-1]['Body'] == "Sent. I'll watch for Erin's answer."
+    assert not t['AskedWatch'] and not t['CheckBackAt']
+    receipt = events.stands(s, [rid])
+    assert 'Which day suits you' in receipt and 'check_back' in receipt
+    checkback.set_check(s, tid, 'in 2 days', 'Verify Erin answered the invite')
+    assert s.get_task(tid)['CheckBackWhat'] == 'Verify Erin answered the invite'
 
 
-def test_an_imperative_ask_starts_the_watch_when_the_model_reads_it_as_one(s):
-    tid, rid = asked(s, draft='Send me the signed form before the audit.')      # no question mark, no "can you"
-    send(s, rid, {'signed form': {'asks_them': True}})
-    assert s.get_task(tid)['AskedWatch'] == 'reply'
-
-
-def test_the_watch_is_judged_off_the_buttons_thread(s):
+def test_agent_receives_edited_words_for_its_decision(s):
     tid, rid = asked(s)
     a, b, c = sending()
-    with a, b, c, mock.patch.object(asks, '_background') as bg, mock.patch('taskuary.sentjudge.judge_text') as judge:
-        out = verdicts.decide(s, s.get_review(rid), 'approve')
-    assert out['ok'] and bg.called and not judge.called and not s.get_task(tid)['AskedWatch']
+    with a, b, c, mock.patch('taskuary.sentjudge.judge_text') as judge:
+        out = verdicts.decide(s, s.get_review(rid), 'edit', final_text='Please confirm by Friday.')
+    assert out['ok']
+    judge.assert_not_called()
+    receipt = events.stands(s, [rid])
+    assert 'Please confirm by Friday.' in receipt and 'Which day suits you' not in receipt
+    assert receipt.count('check_back') == 1
 
 
-def test_no_model_starts_no_watch_and_guesses_nothing(s):
+def teams_draft(s):
+    tid = s.create_task(dict(Title='Get the report', Kind='general', Status='open', OriginBase='owner'), 'owner')
+    mid = s.add_message(dict(TaskId=tid, Channel='teams', ExternalId='tm1', ConversationId='teams:c1',
+                             SentAt=ago(), FromName='Erin', BodyText='When?', Status='routed'))
+    rid = s.add_review(dict(TaskId=tid, MessageId=mid, Kind='draft', Status='pending',
+                            DraftText='Send the report Thursday.'))
+    s.update_review_draft(rid, 'Send the report Thursday.', None, by='agent:1')
+    return tid, rid
+
+
+def test_teams_copy_resumes_once_with_edit_without_sending(s):
+    from taskuary import card, server
+    tid, rid = teams_draft(s)
+    text = 'Please send the report Friday.'
+    body = server.DecideBody(verb='copy', final_text=text)
+    with mock.patch.object(general, 'to_agent', return_value='started') as wake, mock.patch.object(outbound, 'reply_to_message') as send:
+        result = server.press_review(s, rid, body)
+        assert result['ok'] and result['status'] == 'copied' and not result['sent'], result
+        assert not server.press_review(s, rid, body)['ok']
+        wake.assert_called_once()
+        send.assert_not_called()
+    row = s.get_review(rid)
+    assert not card.sent(row) and not card.view(s, row)['waits']
+    assert card.view(s, row)['mark'] == 'copied' and row['FinalText'] == text
+    assert s.get_task(tid)['Status'] == 'open'
+    receipt = events.stands(s, [rid])
+    assert text in receipt and 'check_back' in receipt and 'Delivery unconfirmed' in receipt, receipt
+    assert 'went' not in receipt and 'turned it down' not in receipt
+
+
+def test_teams_copy_answers_a_waiting_call_without_a_second_wake(s):
+    from taskuary import agenttools, presswait
+    tid, rid = teams_draft(s)
+    def press(rids, settled, **kwargs):
+        assert not settled()
+        with mock.patch.object(presswait, 'holding', return_value=True):
+            assert verdicts.decide(s, s.get_review(rid), 'copy', 'Report on Friday?')['ok']
+        return settled()
+    with mock.patch.object(presswait, 'hold', side_effect=press), mock.patch.object(general, 'to_agent') as wake:
+        answer = agenttools.wait_for(s, tid, [rid])
+        wake.assert_not_called()
+    assert answer.count('Report on Friday?') == 1 and 'check_back' in answer
+
+
+def test_copy_cannot_settle_other_channels_sendable_or_unconfirmed_cards(s):
+    _, email = asked(s)
+    _, rid = teams_draft(s)
+    def copy(i, text='Test'):
+        assert not verdicts.decide(s, s.get_review(i), 'copy', text)['ok']
+        assert s.get_review(i)['Status'] == 'pending'
+    copy(email)
+    copy(rid, ' ')
+    with mock.patch('taskuary.capabilities.can_send_draft', return_value=True):
+        copy(rid)
+    s._exec("UPDATE review SET DeliveryState='unknown' WHERE ReviewId=?", (rid,))
+    copy(rid)
+
+
+def test_unsent_copy_or_unconfirmed_delivery_does_not_prompt_a_check(s):
     tid, rid = asked(s)
-    a, b, c = sending()
-    with a, b, c, mock.patch.object(asks, '_background', side_effect=lambda f: f()), mock.patch('taskuary.llm.build_llm', return_value=None):
-        assert verdicts.decide(s, s.get_review(rid), 'approve')['ok']
-    assert not s.get_task(tid)['AskedWatch']
+    for status in ('not_required', 'unknown', 'failed', 'sending'):
+        s._exec('UPDATE review SET DeliveryState=? WHERE ReviewId=?', (status, rid))
+        assert 'check_back' not in (events.stands(s, [rid]) or '')
 
 
 def test_a_reply_that_asks_nothing_starts_no_watch(s):
@@ -95,7 +154,7 @@ def test_a_reply_that_asks_nothing_starts_no_watch(s):
 
 
 def test_their_answer_is_said_once_and_ends_the_watch_even_when_it_was_filed_on_no_task(s):
-    tid, rid = asked(s); send(s, rid)
+    tid, rid = watched(s)
     with rail(): assert asks.check(s, tid) is None                              # what was there before is not news
     mail(s, tid, 'Thursday at 2 works.', status='filed', n=5, at=ago(), task=False)   # triage filed it: a round trip
     with rail(): line = asks.check(s, tid)
@@ -105,7 +164,7 @@ def test_their_answer_is_said_once_and_ends_the_watch_even_when_it_was_filed_on_
 
 
 def test_an_auto_reply_is_not_an_answer(s):
-    tid, rid = asked(s); send(s, rid)
+    tid, rid = watched(s)
     mail(s, tid, 'I am out of the office until Monday.', status='autoreply', n=5, at=ago(), task=False)
     with rail(): assert asks.check(s, tid) is None
     assert s.get_task(tid)['AskedWatch'] == 'reply'
@@ -113,7 +172,7 @@ def test_an_auto_reply_is_not_an_answer(s):
 
 def test_the_sweep_reaches_a_watch_on_a_closed_task(s):
     from taskuary import concierge
-    tid, rid = asked(s); send(s, rid); concierge.close_task(s, tid, 'owner')    # sent, then Mark done (two steps, 2026-10-18)
+    tid, rid = watched(s); concierge.close_task(s, tid, 'owner')    # sent, then Mark done (two steps, 2026-10-18)
     with rail(): asks.check(s, tid)                                             # its close is told (quietly) - still watched
     assert s.get_task(tid)['AskedTold'] == 'finished'
     with mock.patch.object(asks, 'check') as check: asks.sweep(s)
@@ -125,14 +184,14 @@ def started(s, tid, days):
 
 
 def test_thirty_days_count_from_the_watch_not_the_task(s):
-    tid, rid = asked(s); send(s, rid)
+    tid, rid = watched(s)
     s._exec('UPDATE task SET CreatedAt=? WHERE TaskId=?', (ago(days=60), tid)); started(s, tid, 5)
     with mock.patch.object(asks, 'check') as check: asks.sweep(s)
     assert [c[0][1] for c in check.call_args_list] == [tid] and s.get_task(tid)['AskedWatch'] == 'reply'
 
 
 def test_at_thirty_days_the_watch_ends_and_says_so(s):
-    tid, rid = asked(s); send(s, rid); started(s, tid, 31)
+    tid, rid = watched(s); started(s, tid, 31)
     with rail(): asks.sweep(s)
     assert not s.get_task(tid)['AskedWatch']
     assert not any("I've stopped watching" in l for l in dock_lines(s))
@@ -141,7 +200,7 @@ def test_at_thirty_days_the_watch_ends_and_says_so(s):
 
 
 def test_an_old_watch_with_no_start_of_its_own_ends_quietly(s):
-    tid, rid = asked(s); send(s, rid)
+    tid, rid = watched(s)
     s._exec('UPDATE task SET AskedWatchAt=NULL, CreatedAt=? WHERE TaskId=?', (ago(days=40), tid))
     before = len(dock_lines(s))
     asks.sweep(s)
@@ -153,19 +212,18 @@ def test_a_reply_watch_never_keeps_the_advisors_chase_off_a_closed_task(s):
     anywhere - a vendor's silence sat a week. The watch waits for the answer; the chase is the Advisor's candidate, and reaches its model."""
     from taskuary import assistant, concierge, sentjudge
     from taskuary.store import task_ref
-    tid, rid = asked(s); send(s, rid); concierge.close_task(s, tid, 'owner')
+    tid, rid = watched(s); concierge.close_task(s, tid, 'owner')
     s._exec('UPDATE task SET ClosedAt=?, AskedToldAt=? WHERE TaskId=?', (ago(days=7), ago(days=7), tid))
     s._exec('UPDATE message SET SentAt=? WHERE TaskId=?', (ago(days=7), tid))       # a week since the send, nothing back
     s._exec("UPDATE message SET SentAt=? WHERE TaskId=? AND Direction='in'", (ago(days=8), tid))
-    sentjudge.judge(s, brain(SAID))                                                   # the sent words, read as an ask
+    from tests.sentjudge_fixture import brain
+    sentjudge.judge(s, brain({"Which day suits you": {"asks_them": True}}))                                                   # the sent words, read as an ask
     out = assistant.candidates(s, {'producers': ('followup',), 'cold_d': 3, 'followup_h': 24})
     [c] = [c for c in out if c['key'] == f'followup:rw-thread-{tid}']
     assert s.get_task(tid)['AskedWatch'] == 'reply' and c['action']['tid'] == tid and f'On {task_ref(tid)}, done.' in c['facts']
 
 
-def test_a_whatsapp_reply_that_asks_waits_on_them_by_name(s):
-    """Walk 20: a WhatsApp reply asking Gail to confirm set no wait - the task read "agent done" and nothing named her. A reply that asks waits
-    for the answer on every channel it leaves by, and the wait names the person, never the chat's id."""
+def test_a_whatsapp_reply_can_still_be_watched_explicitly(s):
     from taskuary import waiton
     tid = s.create_task({'Title': 'Confirm the rota with Gail', 'Kind': 'general', 'Status': 'open', 'Source': 'whatsapp'}, 'triage')
     mid = s.add_message({'TaskId': tid, 'ExternalId': 'wa-1', 'ConversationId': 'whatsapp:15550100142@s.whatsapp.net', 'Channel': 'whatsapp',
@@ -174,7 +232,10 @@ def test_a_whatsapp_reply_that_asks_waits_on_them_by_name(s):
     rid = s.add_review({'TaskId': tid, 'MessageId': mid, 'Kind': 'draft_reply', 'Status': 'pending', 'DraftText': 'Which day suits you for the swap?'})
     with mock.patch('taskuary.outbound.reply_to_message', return_value={'channel': 'whatsapp', 'to': ['15550100142@s.whatsapp.net'], 'cc': []}), \
          mock.patch.object(outbound, 'send_block', return_value=''), mock.patch('taskuary.learning.learn_from'), \
-         mock.patch.object(asks, '_background', side_effect=lambda f: f()), mock.patch('taskuary.llm.build_llm', return_value=brain(SAID)):
+         mock.patch('taskuary.sentjudge.judge_text') as judge:
         assert verdicts.decide(s, s.get_review(rid), 'approve')['ok']
+        judge.assert_not_called()
+    assert 'check_back' in events.stands(s, [rid])
+    asks._start_watch(s, tid, s.get_message(mid))
     [w] = waiton.on_them(s, s.get_task(tid))
     assert w['who'] == 'Gail Moreno' and waiton.word('them', w['who']) == "waiting for Gail's input", w

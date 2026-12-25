@@ -675,7 +675,7 @@ def unlike_shown(rv: dict, shown, verb: str, store=None) -> dict | None:
     field changed after it was shown never runs under the words he read (red team F1), and a letter never goes to someone the card did not
     name (round 4: an agent's second save in its turn rewrote the To of the card on his screen). None to go on: no card shown (a phone's
     typed yes), or the same one."""
-    if not isinstance(shown, dict) or verb not in ('approve', 'edit', 'merge_anyway'): return None
+    if not isinstance(shown, dict) or verb not in ('approve', 'edit', 'merge_anyway', 'copy'): return None
     if (rv or {}).get('Kind') == 'action': same = _draft(rv) == shown
     else:
         try: env = json.loads(rv.get('Deliver') or '{}') or {}

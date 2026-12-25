@@ -1476,11 +1476,6 @@ def _card_call(store, tid: int, name: str, args: dict, doors: dict, skip=()) -> 
     if TOOLS[name][0] == 'propose' and isinstance((args or {}).get('items'), list) and len(args['items']) == 1 and isinstance(args['items'][0], dict):
         args = {**{k: v for k, v in args.items() if k != 'items'}, **args['items'][0]}
     from . import card
-    # ...AND A TICK BESIDE A CARD THAT WAITS WAITS WITH IT (card.tie): it ticks as his press goes, never on his no
-    if name == 'tick' and (args or {}).get('done', True) is not False and any(i['id'] == (it := str(args.get('item') or '').strip().strip('[]'))
-                                                                             for i in store.task_checklist(int(tid))) \
-            and (tied := card.tie(store, tid, it, _turn_began(store, tid))):
-        return answer(not_done=f'[{it}] is not ticked: it ticks as his press on the card {_named_cards(store, tid, tied)} goes', next='nothing to do for it until then')
     raises = TOOLS[name][0] == 'propose'
     then, todo, args = ((args or {}).get('after_press') or (args or {}).get('then'), (args or {}).get('todo'),
                         {k: v for k, v in (args or {}).items() if k not in ('after_press', 'then', 'todo')}) if raises else (None, None, args)
@@ -1499,8 +1494,6 @@ def _card_call(store, tid: int, name: str, args: dict, doors: dict, skip=()) -> 
     except ValueError:
         if TOOLS[name][0] == 'propose': _failed(store, tid, name)
         raise
-    if name == 'tick' and (args or {}).get('done', True) is not False and (bad := _failed_now(store, tid)) and isinstance(got := json.loads(out), dict):
-        out = _j({**got, 'failed_this_turn': bad})
     # ...and WHAT WENT IN FRONT OF HIM AFTER IT MAKES GOOD THE ACT THAT FAILED BEFORE IT IN THIS TURN - a card raised, a question asked, a view
     # or a file shown (the design loop, 2026-12-06: a post refused for naming no network; the post handed to him as a file on one walk, and
     # on another he was asked where and said "just write it here" - and the tick after it was refused "propose failed in this turn", with
@@ -2157,7 +2150,18 @@ def _call(store, tid: int, name: str, args: dict, doors: dict, skip=()) -> str:
         # its cards - stood in the chat as a file of its own): a card that carries it draws it; `show` hands it to him where it is the answer
         return (f"Drew {out['name']} with {out['label']} - a file of this task, {out['file']}. Not in his chat: a card you name it on as its "
                 "`media` draws it there, and `show` puts it in the chat where the picture itself is what he asked for.")
-    if name == 'tick': return _j(doors['tick'](tid, str(a['item']), a.get('done', True) is not False))
+    if name == 'tick':
+        # Use the same validated item and boolean for both the waiting card and the checklist.
+        from . import card
+        it = str(a['item']).strip().strip('[]')
+        done = str(a.get('done', True)).lower() != 'false'
+        if done and any(i['id'] == it for i in store.task_checklist(int(tid))) \
+                and (tied := card.tie(store, tid, it, _turn_began(store, tid))):
+            return answer(not_done=f'[{it}] is not ticked: it ticks as his press on the card {_named_cards(store, tid, tied)} goes', next='nothing to do for it until then')
+        got = doors['tick'](tid, str(a['item']), done)
+        if done and (bad := _failed_now(store, tid)) and isinstance(got, dict):
+            got = {**got, 'failed_this_turn': bad}
+        return _j(got)
     if name == 'set_level':
         if (want := str(a.get('level') or '').strip().lower()) not in ('quick', 'standard', 'hard'): raise ValueError(wrong(name, '`level` is quick, standard or hard', a, 'level'))
         if (now := store.judge_task(int(tid), {'difficulty': want}, 'agent').get('Difficulty')) != want:

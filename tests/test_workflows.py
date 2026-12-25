@@ -286,6 +286,23 @@ class ReplaceRunsTests(unittest.TestCase):
             (one, two), told = self._runs(s, sid)
         self.assertIn('not started', two['subject']); self.assertEqual(two['task_id'], one['task_id']); self.assertEqual(told, [])
         self.assertIn('not started: this run is still working', s.list_comments(one['task_id'])[-1]['Body'])
+        self.assertTrue(two.get('busy'))
+        self.assertEqual([r['subject'] for r in s.report_runs(sid, 3)], [one['subject']])
+        self.assertEqual(reports.last_runs(s)[sid]['subject'], one['subject'])
+
+    def test_busy_write_keeps_the_run_waiting_for_approval(self):
+        s = store()
+        sid = s.save_source({'Channel': 'report', 'Address': 'Example', 'Owner': 'o', 'Active': 1,
+                             'ConfigJson': json.dumps({'type': 'rest', 'title': 'Example'})}, 'o')
+        previous = {'at': '2026-12-24 09:00:00', 'subject': 'Waiting for approval'}
+        s.add_report_run(sid, previous)
+        s.set_setting(f'{reports.LAST_RUN}{sid}', json.dumps(previous), 'report')
+        with mock.patch('taskuary.flow.held_writes', return_value=True), mock.patch.object(
+                workflows, 'run', return_value={'busy': True, 'ref': 'T-1', 'task_id': 1}):
+            skipped = reports.run_one(s, s.get_source(sid))
+        self.assertTrue(skipped.get('busy'))
+        self.assertEqual(reports.last_runs(s)[sid], previous)
+        self.assertEqual([r['subject'] for r in s.report_runs(sid, 3)], [previous['subject']])
 
 
 class StepsRunTests(unittest.TestCase):

@@ -21,6 +21,19 @@ test("the gray most labels use clears WCAG AA on the light panel, its page and i
     assert.ok((lum(surface) + .05) / (lum("#6e685f") + .05) >= 4.5, surface);
 });
 
+test("the focused browser address placeholder clears WCAG AA in light mode", () => {
+  const pane = files.find(([name]) => name === "BrowserPane.jsx")[1];
+  const theme = files.find(([name]) => name === "theme.jsx")[1];
+  const address = pane.match(/placeholder="type an address to open a page"[\s\S]*? \/>/)?.[0];
+  assert.ok(address);
+  assert.match(address, /"&::placeholder": \{ color: FAINT, opacity: 1 \}/);
+  const foreground = theme.match(/export const FAINT = "var\(--tq-muted, (#[0-9a-f]{6})\)"/i)?.[1];
+  const surface = address.match(/"&:focus": \{[^}]*bgcolor: "var\(--tq-inset, (#[0-9a-f]{6})\)"/i)?.[1];
+  assert.ok(foreground && surface);
+  const contrast = (lum(surface) + .05) / (lum(foreground) + .05);
+  assert.ok(contrast >= 4.5, `focused address placeholder contrast is ${contrast.toFixed(2)}:1`);
+});
+
 test("a prompt box's own tools are its words' gray, not the warning's color", () => {
   for (const f of ["AgentSummary.jsx", "ui.jsx"]) for (const l of files.find(([n]) => n === f)[1].split("\n").filter((x) => /<MicButton/.test(x)))
     assert.doesNotMatch(l, /--tq-warning/, `${f}: ${l.trim().slice(0, 80)}`);

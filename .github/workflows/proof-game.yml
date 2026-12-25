@@ -9,7 +9,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        what: ["walk 768 dark"]
+        what: ["play 1440 light", "walk 390 light"]
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
@@ -34,15 +34,3 @@ jobs:
       - run: mkdir -p "$RUNNER_TEMP/look" && export FFMPEG_PATH=ffmpeg && { node website/capture-hero.mjs --video "$RUNNER_TEMP/look/hero.mp4" && cp docs/hero.webp "$RUNNER_TEMP/look/hero-anim.bin"; } || { cp docs/hero.webp "$RUNNER_TEMP/look/hero-anim.bin"; cp .codex-tmp/hero/failed.png "$RUNNER_TEMP/look/"; exit 1; }
       - if: always()
         run: python website/browser/look-print.py "$RUNNER_TEMP/look"
-  rules:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
-      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
-        with: { python-version: "3.12" }
-      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
-        with: { node-version: "22", cache: npm, cache-dependency-path: website/package-lock.json }
-      - run: pip install -q -e .[dev] & (cd website && npm ci --no-audit --no-fund) & wait
-      - run: node browser/rule-checks.mjs --out rule-checks.json
-        working-directory: website

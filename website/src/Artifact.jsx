@@ -115,13 +115,12 @@ const TONE = { post: "post", questions: "ask" };
 // ...the stamp is the result's word: "✓ Sent - not yet seen on the site" stamps SENT; a sentence too long for a stamp, its kind's plain word
 const NO = new Set(["dismissed", "discard", "aside", "handed"]);
 export const wordOf = (a) => String(a?.label || "").replace(/^[✓✗!]\s*/, "").split(/ - | · |; /)[0].trim();
-const stampOf = (a, undone, beside = "") => { if (!a) return null; if (a.working) return null;
+const stampOf = (a, undone) => { if (!a) return null; if (a.working) return null;
   const tone = a.mark === "failed" ? "fail" : NO.has(a.mark) ? "no" : "ok", w = a.mark === "aside" ? "Set aside" : a.mark === "failed" ? undone : wordOf(a) || (tone === "no" ? "Dismissed" : "Done");
   // ...a stamp is a word or two: a longer result stamps its plain DONE / NOT DONE, so it stands beside the kind
-  // ...and beside a kind on one line, only what stands there with it whole: COMMENT stood "COMM…" beside COMMENTED
-  return { tone, word: w.length > 13 || (beside.length <= LONG_KIND && beside.length + w.length > 15) ? tone === "ok" ? "Done" : "Not done" : w }; };
-// ...a kind past this many letters holds a second line for its stamp (ticket.css [data-long])
-const LONG_KIND = 7;
+  return { tone, word: w.length > 13 ? tone === "ok" ? "Done" : "Not done" : w }; };
+// ...a kind past this many letters holds a second line for its stamp (ticket.css [data-long]): COMMENT stood "COMM..." beside COMMENTED in the narrowest stub
+const LONG_KIND = 6;
 const UNDONE = { post: "Not posted", email: "Not sent", reply: "Not sent", calendar: "Not sent", questions: "Not sent" };
 // ...the facts a ticket's stub holds: who and where it goes, what rides with it, the picks that say how - and, where the card has words of its
 // own to read, its short labelled lines; with no words, those lines are its content and stay on the right
@@ -170,7 +169,7 @@ export function ReviewCard({ id = "", kind = "", state = "waiting", label: title
   const stubF = q ? [] : shown.filter((f) => f !== subject && stubbed(f, body)), mainF = shown.filter((f) => f !== subject && !stubF.includes(f));
   const head = subject ? <Field f={{ ...subject, label: "" }} onView={onView} title /> : title;
   const kindWord = word || KIND_WORD[kind] || (kind ? kind[0].toUpperCase() + kind.slice(1) : "Card");
-  const stamp = stampOf(after, no, q ? "" : kindWord) || (failText && !info && !over ? { tone: "fail", word: no } : null);
+  const stamp = stampOf(after, no) || (failText && !info && !over ? { tone: "fail", word: no } : null);
   // ...THE BAR: its presses on the right, the primary last and filled; settled, the pressed button is the result, the time where the rest stood -
   // over an unseen copy of the row it waited with, so the bar is the height it was (the owner, 2026-12-03: a card never changes size)
   const mark = after ? after.mark === "aside" ? { ...after, line: after.label } : markOf(after) : null;

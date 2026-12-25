@@ -10,18 +10,13 @@ jobs:
       fail-fast: false
       matrix:
         what:
-          - cards:sql,view,notrun,ids,onequestion,blocks,charts,pdf
-          - cards:markdown,widemd,pptx,xlsx,csv,diff,log,text,image
-          - cards:images,video,mix,separate,email,names,reply,signneeded
-          - cards:replyversions,chatreply,post,postversions,postbrowser,postset,reddit
-          - cards:push,delete,pushdeploy,pr,prbare,comment,issue,jira
-          - cards:qbobill,syswrite,form,meeting,bulk,bulkposts,line,shell
-          - cards:handover,signin,twoemails,question,freeq,mixedq,choice
-          - cards:failed,mailfails,settings,skill,skilluse,longcsv,sqlopen
+          - cards:comment,issue,jira,text,log,longcsv,bulk,twoemails
           - app:1440:light
           - app:1440:dark
           - app:1000:light
           - app:430:light
+          - rail:old
+          - rail:new
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
@@ -36,6 +31,8 @@ jobs:
         run: |
           case "$WHAT" in
             cards:*) ONLY="${WHAT#cards:}" node browser/card-gallery.mjs "$RUNNER_TEMP/look" ;;
+            rail:old) git fetch -q --depth 1 origin master && git checkout -q FETCH_HEAD -- src && node browser/rail-load.mjs "$RUNNER_TEMP/look" old ;;
+            rail:*) node browser/rail-load.mjs "$RUNNER_TEMP/look" new ;;
             app:*) node browser/look-app.mjs "$RUNNER_TEMP/look" "${WHAT#app:}" ;;
           esac
       - if: always()

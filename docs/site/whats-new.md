@@ -2,6 +2,17 @@
 
 What each release changed, newest first. Ask the Assistant "what changed in the last update?" and it reads this page.
 
+## 0.5.1.2 - 2026-12-25
+
+- No dot is left hanging after a sender's name
+- Meetings that finished come in like mail
+- A task made from another names where it came from, never its sender's words
+- The chat's glide is back: the rule that failed it was reading it wrong
+- Greptile reads and asks for reviews; a parallel call waits behind the card; the waiting hand is yellow again
+- A review of a pull request comes in whole, an AI reviewer's too
+- What an agent wrote is never left out of the chat; reviews that cannot be read never cost the conversation
+- The hand on a waiting row is the waving emoji again, whole
+
 ## 0.5.1.1 - 2026-12-25
 
 - Offer opt-in subscription swarms and keep subscription tasks on their selected provider

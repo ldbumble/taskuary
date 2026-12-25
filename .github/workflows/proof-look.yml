@@ -11,6 +11,8 @@ jobs:
       matrix:
         what:
           - chips
+          - marks:old:light
+          - marks:old:dark
           - marks:new:light
           - marks:new:dark
     steps:

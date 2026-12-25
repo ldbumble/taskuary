@@ -45,9 +45,9 @@ export async function record(page, dir, { fps = LIMIT.fps, secs = LIMIT.secs, mb
     await writeFile(path.join(dir, "frames.json"), JSON.stringify(frames));
     if (ffmpeg && frames.length > 1) {
       // ...each frame held until the next one painted: the concat list gives every frame its own real duration
-      const list = frames.map((f, i) => `file '${f.file}'\noption framerate 1000\nduration ${(((frames[i + 1]?.ms ?? f.ms + 1000) - f.ms) / 1000).toFixed(3)}`).join("\n");
+      const list = frames.map((f, i) => `file '${f.file}'\nduration ${(((frames[i + 1]?.ms ?? f.ms + 1000) - f.ms) / 1000).toFixed(3)}`).join("\n");
       await writeFile(path.join(dir, "frames.txt"), `${list}\nfile '${frames.at(-1).file}'\n`);
-      try { execFileSync("ffmpeg", ["-y", "-loglevel", "error", "-f", "concat", "-safe", "0", "-i", "frames.txt", "-vsync", "vfr", "-pix_fmt", "yuv420p", "-crf", "20", "-video_track_timescale", "90000", "video.mp4"], { cwd: dir }); } catch {}
+      try { execFileSync("ffmpeg", ["-y", "-loglevel", "error", "-f", "concat", "-safe", "0", "-i", "frames.txt", "-vsync", "vfr", "-pix_fmt", "yuv420p", "video.mp4"], { cwd: dir }); } catch {}
     }
     if (sheet && frames.length) await contactSheet(page.browser(), dir, frames, sheet);
     return frames;

@@ -878,65 +878,6 @@ async def run() -> None:
     if FRESH and os.environ.get("TASKUARY_FIXTURE_LOAD") == "1":
         from fixture_load import install as install_load
         install_load(app, store)
-    # ...a line sent is heard at once and answered by a stand-in agent, a second on, a few words at a time (the landings' recordings)
-    @app.middleware("http")
-    async def fixture_answers(request, call_next):
-        if request.method != "POST" or not request.url.path.endswith("/assistant/messages"): return await call_next(request)
-        import threading, time
-        from fastapi.responses import JSONResponse
-        from taskuary import chatlog, live
-        body = await request.json(); tid = int(request.url.path.split("/")[3]); print("FIXTURE line", tid, body.get("text"), flush=True)
-        if any(getattr(s, "task_id", None) == tid and s.busy for s in __import__("taskuary.terminal", fromlist=["x"]).SESSIONS.values()):
-            from taskuary import general as g; import json as js
-            store.add_comment(tid, "owner", g.WAITING_TYPE, js.dumps({"text": body["text"], "after": 0}), line_id=body["line_id"]); store._poke("task-changed", task_id=tid)
-            return JSONResponse({"ok": True, "kept": True})
-        lid, text = body["line_id"], body["text"]
-        def run():
-            try:
-                key = "t:" + lid + ":0"
-                chatlog.put(store, tid, "line", lid, {"text": text, "at": time.strftime("%Y-%m-%d %H:%M:%S")})
-                chatlog.put(store, tid, "turn", key, {"started": time.time()}, state="working"); store._poke("task-changed", task_id=tid)
-                time.sleep(1.1); got = ""
-                for w in "Done. I took the February price and told Paula it is a yes until the 20th.".split(" "):
-                    got += ("" if not got else " ") + w; n = chatlog.step(store, tid, "fx-say", "x" + lid, {"k": "said", "text": got}, state="running")
-                    if (p := chatlog.pushed(store, tid, n)): live.emit(live.RUN, task_id=tid, steps=[p])
-                    time.sleep(.08)
-                chatlog.put(store, tid, "turn", key, {"started": time.time() - 2, "ended": time.time()}, state="done"); store._poke("task-changed", task_id=tid)
-            except Exception: import traceback; traceback.print_exc()
-        threading.Thread(target=run, daemon=True).start()
-        return JSONResponse({"ok": True})
-
-    @app.post("/api/fixture/proof")
-    def fixture_proof(body: dict):
-        import time
-        from taskuary import chatlog, general
-        from taskuary import origin
-        if body.get("begin"):
-            from taskuary import terminal
-            tid = store.create_task({"Title": body["begin"], "Kind": "general", "Status": "open"}, "owner")
-            store.add_comment(tid, "owner", general.USER_TYPE, body["line"])
-            chatlog.put(store, tid, "turn", "t:1", {"started": time.time()}, state="working")
-            s = general.GeneralSession(store, tid); s.alive, s.busy = True, True; terminal.SESSIONS[s.sid] = s
-            return {"taskId": tid}
-        if body.get("make"):
-            tid = store.create_task({"Title": body["make"], "Kind": "general", "Status": "open"}, "owner"); origin.raise_to(store, tid, "trusted", "owner")
-            return {"taskId": tid}
-        tid = int(body["taskId"])
-        from taskuary import terminal
-        if body.get("live"):
-            s = general.GeneralSession(store, tid); s.alive, s.busy = True, True; terminal.SESSIONS[s.sid] = s
-            store._poke("task-changed", task_id=tid); return {"sid": s.sid}
-        if body.get("hear"): general.take_kept(store, tid); store._poke("task-changed", task_id=tid); return {"ok": True}
-        if body.get("said") is not None:
-            from taskuary import live
-            n = chatlog.step(store, tid, "fx-say", body["ref"], {"k": "said", "text": body["said"]}, state=body.get("state") or "running")
-            if (p := chatlog.pushed(store, tid, n)): live.emit(live.RUN, task_id=tid, steps=[p])
-        else:
-            b = dict(body.get("body") or {})
-            if body["kind"] == "turn": b.update({k: time.time() for k in ("started", "ended") if b.get(k)})
-            chatlog.put(store, tid, body["kind"], body["key"], b, state=body.get("state"))
-        return {"ok": True}
-
     # ...the card gallery (card-gallery.mjs): a stand-in agent's task, files and far ends, never set in CI
     if FRESH and os.environ.get("TASKUARY_FIXTURE_GALLERY") == "1":
         from fixture_gallery import install as install_gallery

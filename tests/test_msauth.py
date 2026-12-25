@@ -5,7 +5,7 @@ from unittest import mock
 from urllib.parse import parse_qs, urlsplit
 
 from fastapi.testclient import TestClient
-from taskuary import msauth, server, channels
+from taskuary import msauth, server, channels, store as store_mod
 
 c = TestClient(server.app)
 
@@ -138,6 +138,34 @@ class DeviceFlowTests(unittest.TestCase):
             self.assertEqual(p.call_count, 1); self.assertEqual(saved, [(7, 'RT2')])
         finally: msauth.on_rotate = None; msauth._CACHE.clear()
 
+    def test_meetings_ask_with_a_token_of_their_own_and_mail_and_chats_ask_exactly_as_before(self):
+        """What a poll of an Outlook and a Teams card sends Microsoft is the same bytes with meetings off and on: the transcript scopes ride on
+        one more request, so nobody already signed in has to consent again. A refusal of them is an admin's to lift, never a lapsed sign-in."""
+        from taskuary import meetings
+        s = store_mod.MemoryStore(); ids = {t: s.get_connector_by_type(t)['ConnectorId'] for t in ('outlook', 'teams')}
+        base = {'auth': 'user', 'client_id': 'app-1', 'account': 'alex@northwind.example'}
+        for t, i in ids.items(): s.save_connector({'ConnectorId': i, 'Secret': f'RT-{t}', 'Active': 1, 'ConfigJson': json.dumps({**base, 'granted_scope': msauth.scopes_for(t)})}, 't')
+        def poll(refuse=False):
+            msauth._CACHE.clear(); sent = []
+            def post(url, **kw):
+                sent.append((url, kw['data']))
+                if refuse and 'Transcript' in kw['data']['scope']: return R(400, {'error': 'invalid_grant', 'error_description': 'AADSTS65001: The user or administrator has not consented'})
+                return R(200, {'access_token': 'A', 'refresh_token': 'RT2', 'expires_in': 3600})
+            with mock.patch('requests.post', side_effect=post), mock.patch.object(meetings, 'found_teams', None), \
+                 mock.patch.dict(meetings.FOUND, teams=lambda st, card, a, b: [] if meetings.teams_token(st, card) else []):
+                meetings._LOOKED.clear()
+                for i in ids.values(): channels._poll_one(s, s.get_connector(i), False, 0, None)
+            return sent
+        ask = lambda t: {'client_id': 'app-1', 'refresh_token': f'RT-{t}', 'grant_type': 'refresh_token', 'scope': msauth.scopes_for(t)}
+        url = 'https://login.microsoftonline.com/common/oauth2/v2.0/token'
+        self.assertEqual(poll(), [(url, ask('outlook')), (url, ask('teams'))])                          # as it always was
+        s.merge_connector_config(ids['teams'], {'meetings': True}); on = poll()
+        self.assertEqual([x for x in on if 'Transcript' not in x[1]['scope']], [(url, ask('outlook')), (url, ask('teams'))])      # ...and is still, byte for byte
+        self.assertEqual([x for x in on if 'Transcript' in x[1]['scope']], [(url, {**ask('teams'), 'scope': f'offline_access {meetings.SCOPES}'})])
+        poll(refuse=True); err = s.get_connector(ids['teams'])['LastError']
+        self.assertIn('approval link under Inbound', err); self.assertFalse(msauth.lapsed(err))
+        for sc in ('Transcript', 'OnlineMeetings'): self.assertNotIn(sc, msauth.SCOPES + msauth.TEAMS_SCOPES + msauth.TEAMS_CHAT + msauth.BASE_SCOPES)
+
     def test_two_polls_sharing_a_refresh_token_mint_once(self):
         """Outlook and Teams can borrow the same card. A parallel poll that minted twice
         would rotate the first token out from under the second."""
@@ -204,6 +232,8 @@ class EndpointTests(unittest.TestCase):
         self.assertEqual(r['status'], 'error'); self.assertIn('authorize?client_id=app-1', r['admin_consent_url'])
         with mock.patch.object(msauth, 'PUBLIC_CLIENT_ID', 'app-1'):                       # and on request, before anyone fails
             self.assertIn('prompt=admin_consent', c.get(f'/api/connectors/{cid}/ms/adminlink').json()['url'])
+            asks = lambda q: parse_qs(urlsplit(c.get(f'/api/connectors/{cid}/ms/adminlink{q}').json()['url']).query)['scope'][0]
+            self.assertNotIn('Transcript', asks('')); self.assertEqual(asks('?meetings=1'), f'{asks("")} Calendars.Read OnlineMeetings.Read OnlineMeetingTranscript.Read.All')
         with mock.patch.object(msauth, 'PUBLIC_CLIENT_ID', ''):
             self.assertEqual(c.get(f'/api/connectors/{cid}/ms/adminlink').status_code, 409)   # no app id yet: said, not a 500
 

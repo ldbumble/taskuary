@@ -24,10 +24,11 @@ const cardsIn = (x) => (x.kind === "card" ? [x] : x.kind === "turn" ? x.cards ||
 // A poll can be newer than the previous poll but older than a push already drawn.
 // Compare the actual row revisions so that a newer edit can still shorten the message.
 const behind = (a, b) => a?.wordRev != null && b?.wordRev != null && a.wordRev < b.wordRev;
-const mergeSteps = (steps, updates) => {
+const mergeSteps = (steps, updates, allowNew = true) => {
   let out = steps;
   for (const s of updates) {
     const i = out.findIndex((y) => y.id === s.id);
+    if (i < 0 && !allowNew) continue;
     if (i >= 0 && behind(s, out[i])) continue;
     if (i >= 0 && s.wordRev != null && s.wordRev === out[i].wordRev && stood(out[i], s) === out[i]) continue;
     if (out === steps) out = [...steps];
@@ -41,7 +42,8 @@ const into = (list, by) => {
   const items = (list.items || []).map((x) => {
     const ss = x.kind === "turn" && by.get(x.id);
     if (!ss) return x;
-    const steps = mergeSteps(x.steps || [], ss);
+    // A parallel call can stream before the waiting card hides it. Keep it in AHEAD until the card settles.
+    const steps = mergeSteps(x.steps || [], ss, !x.cards?.some((c) => c.waits));
     if (steps === x.steps) return x;
     hit = true;
     return { ...x, steps };

@@ -370,6 +370,14 @@ class TheAdaptersOwnLinesTests(unittest.TestCase):
                         _chunk('on another drive?', 'item_2')])
         self.assertEqual(c.prompt('q'), ('end_turn', 'Not found. Is it on another drive?'))
 
+    def test_a_turn_that_ends_on_a_note_is_answered_by_it(self):
+        """Claude can write its last words as a note, a thinking block (the owner, 2026-12-25: "we should never have cut off agent words"): the
+        answer filed was the line from before its last call. A bare heading is no answer, and words said after a note are the answer alone."""
+        think, call = lambda t: {'sessionUpdate': 'agent_thought_chunk', 'content': {'type': 'text', 'text': t}}, {'sessionUpdate': 'tool_call', 'toolCallId': 'c1'}
+        for last, want in (([think('It is live. '), think('Press Ctrl+F5.')], 'It is live. Press Ctrl+F5.'), ([think('**Checking the page**')], 'Looking.'),
+                           ([think('It is live.'), _chunk('Press Ctrl+F5.', 'm2')], 'Press Ctrl+F5.')):
+            self.assertEqual(_stub_turn([think('Which page?'), _chunk('Looking.', 'm1'), call, *last]).prompt('q'), ('end_turn', want))
+
     def test_a_turn_that_only_failed_raises_and_reads_as_one_plain_line(self):
         from taskuary import say
         c = _stub_turn([_chunk(RAW_400)])

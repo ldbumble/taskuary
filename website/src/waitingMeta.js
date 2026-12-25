@@ -11,6 +11,14 @@ const form = (v, where, also = []) => ({
     reads(v)],
 });
 
+const met = (v, where, also) => ({
+  group: "Everything else", channel: "", srcLabel: null, fields: [], secretLabel: "API key",
+  desc: `Each ${v} meeting that finishes comes in once, its notes on it and its transcript as a file, and opens one task: its agent writes the summary and makes your tasks.`,
+  howto: [where, "Paste the key (write-only) and press Test: it reads your meetings of the last day.",
+    "Switch on Inbound. Meetings that finish from then on come in; earlier ones never do.",
+    ...(also ? [also] : []), `A transcript is other people's words: a meeting with somebody you do not know waits for your Trust. ${reads(v)}`],
+});
+
 const M = {
   typeform: { ...form("Typeform", "Typeform: your account, then Personal tokens - generate one with forms:read and responses:read."), secretLabel: "personal access token" },
   jotform: { ...form("Jotform", "Jotform: your avatar, then API - Create new key (read access).", [["EU data centre (yes if your account is on eu.jotform.com)", "eu"]]), secretLabel: "API key" },
@@ -56,6 +64,12 @@ const M = {
       "Enter your email and paste the key (write-only). Test finds you.",
       "Every sync brings in inbound calls to you that were missed or left a voicemail. A caller is a stranger's words until you trust the source.", reads("Dialpad")] },
   tally: { ...form("Tally", "Tally: your settings, then API keys - Create API key."), secretLabel: "API key" },
+  // meetings that finished (taskuary/meetings.py): cards that do only that. Teams, Zoom and Fathom bring theirs in from the cards they have
+  granola_notes: { ...met("Granola", "Granola: Settings, then API - create a key. Granola gives keys on its Business and Enterprise plans.",
+    "Granola lists a note once its summary is written.") },
+  fireflies_notes: { ...met("Fireflies", "Fireflies: Settings, then Developer settings - copy your API key.") },
+  meetily: { ...met("Meetily", "Meetily PRO: Settings, then PRO - Integrations - Automation API. Turn it on, make a key with read, and allow it. Meetily has to be running on this computer.",
+    "Meetily does not say who was in a meeting, so its first one waits for your Trust."), fields: [["address (only if you changed Meetily's port)", "base_url", "http://127.0.0.1:8420"]] },
   lever: { group: "Corporate systems", channel: "", srcLabel: "Account", srcPh: "added by Test",
     fields: [["your Lever email", "email"]], secretLabel: "API key",
     desc: "Lever candidates YOU OWN come in when they change stage, and are sorted like everything else that comes in.",

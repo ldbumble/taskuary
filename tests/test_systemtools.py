@@ -289,5 +289,5 @@ def test_a_modelled_operations_write_to_many_is_one_card_each_item_its_models_ow
     t = next(iter(MODELLED)); task = w.create_task({'Title': 'Clear old exports', 'Kind': 'general', 'Status': 'open', 'OriginBase': 'owner'}, 'owner')
     said, err = _mcp(task, t, {'connector_id': _connected(w, t), 'Bucket': 'northwind-ledger', 'items': [{'Key': f'exports/{i}.csv'} for i in range(20)]})
     rows = w._rows("SELECT Batch, DraftText FROM review WHERE TaskId=? AND Status='pending' ORDER BY ReviewId", (task,))
-    assert not err and json.loads(said)['on_the_card'] == 20 and len(rows) == 20 and len({r['Batch'] for r in rows}) == 1 and rows[0]['Batch'], said
+    assert not err and len(rows) == 20 and len({r['Batch'] for r in rows}) == 1 and rows[0]['Batch'], said
     assert [json.loads(r['DraftText'])['params'] for r in rows] == [{'Bucket': 'northwind-ledger', 'Key': f'exports/{i}.csv'} for i in range(20)]

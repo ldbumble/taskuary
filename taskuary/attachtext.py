@@ -35,7 +35,7 @@ FILE_CHARS, MESSAGE_CHARS = 3000, 6000          # per file, per message - what a
 KEEP_CHARS = 20000                               # what the cache keeps of one file, so a roomier caller can ask for more
 READ_BYTES, UNZIP_BYTES = 10 * 1024 * 1024, 40 * 1024 * 1024
 PDF_PAGES, XLSX_SHEETS, XLSX_ROWS = 8, 3, 40
-_TEXT_EXTS = ('txt', 'md', 'csv', 'tsv', 'json', 'html', 'htm', 'log', 'xml', 'ics')
+_TEXT_EXTS = ('txt', 'md', 'csv', 'tsv', 'json', 'html', 'htm', 'log', 'xml', 'ics', 'vtt', 'srt')
 _SKIP = ('image/', 'audio/', 'video/')            # the vision and voice roads
 _mem, _lock, _conn = {}, threading.RLock(), None
 

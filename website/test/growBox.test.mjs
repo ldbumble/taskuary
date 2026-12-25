@@ -66,3 +66,12 @@ test("the cap is one CSS rule in lines, scrolling inside - and no other copy gro
   assert.doesNotMatch(src("generalWorkspace.css"), /field-sizing|\.tq-aui-input \{[^}]*max-height/, "PromptBox and the chat's box grow by the one box");
   assert.match(src("GeneralWorkspace.jsx"), /ComposerPrimitive\.Input asChild[^>]*><GrowBox/, "a task's chat is the one box, not assistant-ui's autosize");
 });
+
+test("while the box is measured, the room it stands in keeps its height, so the chat over it never hops at a key", async () => {
+  const P = await page(), box = P.draw(), room = box.parentElement, held = [];
+  Object.defineProperty(room, "offsetHeight", { configurable: true, get: () => 90 });
+  Object.defineProperty(box, "scrollHeight", { configurable: true, get() { held.push([box.style.height, room.style.minHeight]); return 2 * LINE + PAD; } });
+  P.put(box, lines(2));
+  assert.ok(held.some(([h, m]) => h === "auto" && m === "90px"), "held while the box is empty for a beat");
+  assert.equal(room.style.minHeight, "", "and let go of straight after");
+});

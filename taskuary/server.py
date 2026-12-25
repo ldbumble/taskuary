@@ -7112,6 +7112,7 @@ def new_task_from(from_tid: int, title: str, ask: str, kind: str = 'general', mo
             # ...the owner's ask, made at the door they asked from - the task they spoke on's ("agent" is no door: the Assistant named it one)
             from . import asks
             via = asks.of(store.get_task(from_tid)) or 'desktop'
+            ask += _came_from(from_tid)
             new = store.create_task({'Title': title, 'Summary': ask, 'Kind': kind, 'AskedVia': via, 'OriginBase': 'owner'}, agent)
             from . import selfclose
             selfclose.claim(store, new, ACTOR)           # the owner's own work
@@ -7127,6 +7128,12 @@ def new_task_from(from_tid: int, title: str, ask: str, kind: str = 'general', mo
     if res['started']: store.add_comment(from_tid, agent, 'agent', f'Started {task_ref(new)}: {title}')
     elif made: store.add_comment(from_tid, agent, 'agent', f"Made {task_ref(new)}: {title} - its agent did not start: {res['why']}")
     return {**out, **res}
+
+def _came_from(tid: int) -> str:
+    """Where a task made from task `tid` came from, for the end of its brief: that task and the link to what opened it (a mail, a meeting) - '' for
+    the owner's own. Never its subject: that is the sender's words, and this brief is read as the owner's."""
+    m = next((x for x in store.list_messages(tid) if str(x.get('SourceLink') or '').startswith('http') or x.get('Channel') == 'meeting'), None)
+    return f"\n\nFrom {task_ref(tid)} {m.get('SourceLink') or ''}".rstrip() if m else ''
 
 def _start_new_task(new: int, kind: str, ask: str, model: str) -> dict:
     "The new_task tool's start of task `new` by the task page's own dispatch door: {started, why?, next}."
@@ -10169,12 +10176,14 @@ def google_calendar_callback(code: str = None, state: str = '', error: str = Non
 
 
 @app.get('/api/connectors/{cid}/ms/adminlink')
-def ms_adminlink(cid: int):
-    """The admin-approval link on demand - for the person who knows in advance that IT has to say yes."""
-    from . import msauth
+def ms_adminlink(cid: int, meetings: bool = False):
+    """The admin-approval link on demand - for the person who knows in advance that IT has to say yes.
+    `meetings`: with the transcripts' scopes as well, on the sign-in this Teams card reads with (its own, or the Outlook card's)."""
+    from . import channels, meetings as mt, msauth
     c = _ms_card(cid)
-    ccfg = json.loads(c.get('ConfigJson') or '{}')
-    try: return {'url': msauth.admin_consent_url(ccfg, msauth.scopes_for(c['Type'], bool(ccfg.get('allow_files'))))}
+    ccfg = channels.graph_creds(store, store.get_connector(cid, with_secret=True))[0] if meetings else json.loads(c.get('ConfigJson') or '{}')
+    want = msauth.scopes_for(ccfg.get('_kind') or c['Type'], bool(ccfg.get('allow_files'))) + (f' {mt.SCOPES}' if meetings else '')
+    try: return {'url': msauth.admin_consent_url(ccfg, want)}
     except RuntimeError as e: raise HTTPException(409, str(e))
 
 @app.get('/api/connectors/{cid}/ms/access')

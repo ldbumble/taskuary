@@ -456,6 +456,9 @@ LOGOS.euka = (p) => <T p={p} bg="#111" text="eu" size={10} />;
 LOGOS.merchant_center = (p) => <T p={p} bg="#1a73e8" text="MC" size={9} />;
 LOGOS.bing_webmaster = (p) => <T p={p} bg="#008373" text="b" size={13} />;
 LOGOS.fathom = (p) => <T p={p} bg="#2b2a33" text="F" />;
+LOGOS.granola_notes = (p) => <T p={p} bg="#5b6b3a" text="G" />;
+LOGOS.fireflies_notes = (p) => <T p={p} bg="#7a3fb0" text="Ff" />;
+LOGOS.meetily = (p) => <T p={p} bg="#2f5f8a" text="M" />;
 LOGOS.textline = (p) => <T p={p} bg="#2563eb" text="T" />;
 LOGOS.sweepwidget = (p) => <T p={p} bg="#f2545b" text="SW" size={9} />;
 // Agent Desktop: Vercel's black, with a monogram - a tool the owner installs, as Reason Network is

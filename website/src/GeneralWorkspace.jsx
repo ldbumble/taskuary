@@ -708,7 +708,7 @@ const PendingStrip = ({ items, now = false, later = "", onRetry = null, onDrop =
 
 function AssistantThread({ task, onAsked, onStop, selectionRef, attachmentsRef, onClearAttachments, onAttach, onAttachBack, pics = null,
   prompt, onPromptUsed, name = "Taskuary", asking, onAnswer, acts = [], onDraftDecided,
-  chat = false, reading = null, came = null, noAi = null, closedLine = "", road = null, cards = null, landing = null, drawCard = null, queued = null,  trustOnRow = false, idle = "", onTrusted, hint = "", placeholder = "",
+  chat = false, reading = null, came = null, noAi = null, closedLine = "", road = null, cards = null, landing = null, drawCard = null, queued = null,  trustOnRow = false, trustQuiet = false, onHold = null, idle = "", onTrusted, hint = "", placeholder = "",
   empty = "", seed = null, list = null, reloadList = null, start = null, switchAi = null }) {
   // A TASK'S CHAT DRAWS THE SERVER'S LIST (Conversation) - whatever agent works it; this holds the box, what it sent, and the view's end
   const turnName = React.useContext(AgentNameCtx);
@@ -718,6 +718,8 @@ function AssistantThread({ task, onAsked, onStop, selectionRef, attachmentsRef, 
     window.addEventListener(TRUST_CHANGED, on); return () => window.removeEventListener(TRUST_CHANGED, on); }, [task.TaskId]);
   useEffect(() => { if (trustAt && startSeen(list, trustAt)) trustStarted(task.TaskId); }, [trustAt, list, task.TaskId]);
   const pressed = useMemo(() => withPressedStart(list, trustAt), [list, trustAt]), hold = heldShown(pressed);      // ...the hold, never under a turn at work
+  // ...told to the page before it is painted: its row draws the Trust whenever this line does not (trustStart rowTrust)
+  React.useLayoutEffect(() => { if (!hold || !onHold) return undefined; onHold(true); return () => onHold(false); }, [!!hold, onHold]);
   const [mine, setMine] = useState([]), merged = useMemo(() => withMine(pressed, mine), [pressed, mine]);
   useEffect(() => { if (list?.items) noteChat(task?.TaskId, list.items); }, [list, task?.TaskId]);      // ...its cards' reviews, for the task (chatRows)
   // ...let go of a line he sent only once the server's copy carries its words (chatStream.withMine `said`): placed before it is filed, it has none
@@ -959,7 +961,7 @@ function AssistantThread({ task, onAsked, onStop, selectionRef, attachmentsRef, 
         {/* AN UNTRUSTED SENDER'S TASK: one plain line why no agent works on it, its Trust beside it, at the top where he reads first (the owner, 2026-12-24;
             the list's `hold`, origin.hold) - a state, so it stands over the chat and never in the transcript, where a row that lands after it would go
             in above it (cards-stay A8) */}
-        {hold && <HeldStart taskId={task.TaskId} hold={hold} onChanged={onTrusted} onRow={trustOnRow} />}
+        {hold && <HeldStart taskId={task.TaskId} hold={hold} onChanged={onTrusted} onRow={trustOnRow} quiet={trustQuiet} />}
         <div ref={viewport} className="tq-aui-viewport" data-tq-follows-end="">
           <div ref={inner} className="tq-conv" data-tq-conv={list ? "loaded" : ""} onClickCapture={(e) => { if (e.target?.closest?.("[data-tq-review-card]")) pressAt.current = performance.now(); }}>
             {!list && <Box data-tq-chat-reading="" sx={{ py: 6, display: "grid", placeItems: "center" }}><CircularProgress size={22} /></Box>}
@@ -1055,7 +1057,7 @@ const HOMES = new WeakMap(), NO_ROWS = [];
 const homesOf = (items = NO_ROWS) => HOMES.get(items) || HOMES.set(items, viewHomes(items.filter((x) => x.kind === "turn"))).get(items);
 export function GeneralWorkspace({ task, onSession, onAnswered, compact = false,
   prompt, onPromptUsed, noAiSaid = false, noTools = false, liveSid = "", reread = 0, mails = [], reviews = [],
-  checklist = null, opening = false, next = null, chat = false, came = null, closedLine = "", term = null, landing = null, drawCard = null, queued = null,  onChanged, seed = null, trustOnRow = false,
+  checklist = null, opening = false, next = null, chat = false, came = null, closedLine = "", term = null, landing = null, drawCard = null, queued = null,  onChanged, seed = null, trustOnRow = false, trustQuiet = false, onHold = null,
   made = null, switchAi = null }) {
   // `made`: { list, start } - an item Taskuary made (madeTask): its chat is its own list, nothing on the server to read or poll yet, and its box
   // starts the agent on it. The same chat, rows, cards and box as every task's
@@ -1249,7 +1251,7 @@ export function GeneralWorkspace({ task, onSession, onAnswered, compact = false,
         acts={actsHere} onDraftDecided={refresh} seed={seed} switchAi={switchAi}
         chat={chat} reading={chat && readingOf(data?.thread || task?.ThreadJson)?.asking
           ? <div className="tq-aui-ask" data-tq-chat-ask="">{readingOf(data?.thread || task?.ThreadJson).asking}</div> : null}
-        came={chat ? came : null} closedLine={chat ? closedLine : ""} queued={chat ? queued : null} trustOnRow={trustOnRow} idle={conv.list?.idle || ""} onTrusted={() => { conv.load(); onAnswered?.(); onChanged?.(); }}
+        came={chat ? came : null} closedLine={chat ? closedLine : ""} queued={chat ? queued : null} trustOnRow={trustOnRow} trustQuiet={trustQuiet} onHold={onHold} idle={conv.list?.idle || ""} onTrusted={() => { conv.load(); onAnswered?.(); onChanged?.(); }}
         road={road} cards={liveCards} landing={chat ? landing : null} drawCard={chat ? drawCard : null} start={made?.start || null}
         // ...THE BOX SAYS WHAT THE HEADER SAYS (the owner's live task, 2026-11-12: "Write to pick the session back up" under a turn at work - its
         // session was being opened again for his line): "working" is the list's one fact, whatever process is up yet

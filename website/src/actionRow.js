@@ -582,13 +582,16 @@ export const taskButtons = (by, skip = () => false) => {
 // what never folds: Mark done (a closed task's Reopen in its place, and the result of the press that closed it beside it) and the lit move
 export const pinnedMove = (v) => !!v && (isDone(v) || ["reopen", "closed-result"].includes(verbKey(v)) || v.tone === "p");
 // THREE MOVES AND MORE ▾ (the owner, 2026-12-24: "there shouldn't be 8 ... there should be like 3 or 4", over 2026-10-28's as many as fit): what never
-// folds, then the ones pressed most, in the row's own order; the rest wait in the ▾ at any width. One left over takes the ▾'s place
+// folds, then the ones pressed most, in the row's own order; the rest wait in the ▾ at any width. One left over takes the ▾'s place.
+// ...`decide`: what this task alone asks of him - a failed send's fix, a time to find, Stop watching - stands before any everyday move; and a move he
+// cannot take now gives its place up, unless it is only held for a beat (`inert`: heldRow) - the row would reshuffle under his hand
 export const ROW_MOST = 3;
-const KEPT_FIRST = ["approve", "send_close", "reply", "send-general", "start-agent", "continue", "find_time", "remind", "run-another", "diff", "watch", "close-note"];
+const KEPT_FIRST = ["reply", "diff", "remind", "watch", "close-note"];
+const keptRank = ({ v, change }) => { const i = KEPT_FIRST.indexOf(verbKey(v)), off = (x) => x.disabled && !x.inert;
+  return pinnedMove(v) ? -1 : v?.group === "decide" ? 0 : (change || [v]).every(off) ? 99 : i < 0 ? KEPT_FIRST.length + 1 : i + 1; };
 export const capRow = (items, tucked = [], most = ROW_MOST) => {
   if (items.length <= most + (tucked.length ? 0 : 1)) return { up: items, tucked };
-  const rank = (x) => (pinnedMove(x.v) ? -1 : ((i) => (i < 0 ? KEPT_FIRST.length : i))(KEPT_FIRST.indexOf(verbKey(x.v))));
-  const kept = new Set(items.map((x, i) => [rank(x), i, x]).sort((a, b) => a[0] - b[0] || a[1] - b[1]).filter(([r], n) => r < 0 || n < most).map(([, , x]) => x));
+  const kept = new Set(items.map((x, i) => [keptRank(x), i, x]).sort((a, b) => a[0] - b[0] || a[1] - b[1]).filter(([r], n) => r < 0 || (n < most && r < 99)).map(([, , x]) => x));
   return { up: items.filter((x) => kept.has(x)), tucked: [...items.filter((x) => !kept.has(x)).flatMap((x) => x.change || [x.v]), ...tucked] };
 };
 // THE FOLD (the row is ONE line): `drop` moves go into the ▾ from the right - More first, then Agent, then Pass on, Finish last - never a pinned

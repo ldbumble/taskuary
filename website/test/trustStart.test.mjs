@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { heldShown, listAtWork, pressStarts, startSeen, trustPressedAt, trustStarted, withPressedStart } from "../src/trustStart.js";
+import { heldShown, listAtWork, pressStarts, rowTrust, startSeen, trustPressedAt, trustStarted, withPressedStart } from "../src/trustStart.js";
 
 test("a duplicate Trust does not uncover the old hold while a start is on its way", async () => {
   const list = { items: [], hold: { line: "Held" } };
@@ -55,4 +55,15 @@ test("a hold is never drawn under a turn at work: his press takes it off in the 
   assert.ok(listAtWork(drawn)); assert.equal(heldShown(drawn), null, "the turn his press started, never the hold under it");
   assert.equal(heldShown({ ...before, working: true, items: [...before.items, { id: "t:9", kind: "turn", state: "working" }] }), null, "nor under a read's own turn at work");
   assert.equal(heldShown({ ...before, items: [...before.items, { id: "t:9", kind: "turn", state: "done" }] }), hold, "said again once a turn has ended and it still stands");
+});
+
+// THE OWNER, 2026-12-24: the Trust beside the note that asks for it. The page once left it off the row wherever the chat was open - and mid-turn, when
+// the chat draws no hold, a stranger's mail stood with no Trust anywhere
+test("one Trust on the page and always one: the row has it whenever the chat's own line does not", () => {
+  const hold = { line: "Held", person: "Trust Omar" }, verbs = [{ id: "trust" }, { id: "done" }, { id: "remind" }];
+  for (const list of [{ items: [], hold, working: false }, { items: [], hold: null, working: true }, null]) {
+    const inChat = !!heldShown(list), onRow = rowTrust(verbs, inChat).some((v) => v.id === "trust");
+    assert.equal(Number(inChat) + Number(onRow), 1, JSON.stringify(list));
+  }
+  assert.deepEqual(rowTrust(verbs, true).map((v) => v.id), ["done", "remind"], "nothing else leaves with it");
 });

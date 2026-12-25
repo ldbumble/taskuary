@@ -2,14 +2,14 @@
 // one plain line why nothing is working on it (origin.hold, the list's `hold`), and one lit action - Trust <sender>. The press records the
 // trust and starts the agent as any task's (server.task_trust); what waited by the box is handed over with it. No "Run anyway": an agent
 // either works a sender's words or it does not.
-// ...THE LINE AND ITS TRUST STAND TOGETHER AT THE TOP OF THE CHAT (the owner, 2026-12-24), so the task's row over an open chat draws no second one.
-// Where the chat may be out of sight - its pane folded, off the canvas - the press is the row's (`onRow`, taskMoves.js trust; walk 14, 2026-11-24)
-// and the line says where it stands. ...NEVER IN THE TRANSCRIPT (cards-stay A8): it is the task's state, not a row
+// ...THE LINE AND ITS TRUST STAND TOGETHER AT THE TOP OF THE CHAT (the owner, 2026-12-24), so the task's row draws it only while
+// this line does not: a turn at work, the chat not read yet, its pane folded (trustStart rowTrust). On a phone the row, always on screen, keeps it (`onRow`,
+// taskMoves.js trust; walk 14, 2026-11-24) and the line names it. A watched task is nobody's work for him: its Trust stands here unlit (`quiet`). ...NEVER IN THE TRANSCRIPT (cards-stay A8): it is the task's state, not a row
 import React, { useState } from "react";
 import { Box, Button, CircularProgress, Typography } from "@mui/material";
 import { TRUST_PRESS, trustTask } from "./trustTask.js";
 import { heldPointer } from "./strangerLine.js";
-export default function HeldStart({ taskId, hold, onChanged, onRow = false }) {
+export default function HeldStart({ taskId, hold, onChanged, onRow = false, quiet = false }) {
   const [busy, setBusy] = useState(false), [err, setErr] = useState("");
   const trust = async () => {
     setBusy(true); setErr("");
@@ -20,7 +20,7 @@ export default function HeldStart({ taskId, hold, onChanged, onRow = false }) {
     <Box data-tq-held-start="" className="tq-aui-summary" sx={{ flex: "0 1 auto", minHeight: 0, overflowY: "auto", px: 2.25, py: 1.25, borderBottom: "1px solid var(--tq-border, #e4e0d9)" }}>
       <Box sx={{ display: "flex", alignItems: "center", columnGap: 1.5, rowGap: 0.75, flexWrap: "wrap" }}>
         <Typography sx={{ flex: "1 1 260px", minWidth: 0, fontSize: 13.5, color: "var(--tq-text, #292824)" }}>{hold.line}{onRow ? ` ${heldPointer(hold)}` : ""}</Typography>
-        {!onRow && <Button size="small" variant="contained" disableElevation disabled={busy} onClick={trust} data-tq-trust-sender="" {...TRUST_PRESS}
+        {!onRow && <Button size="small" variant={quiet ? "outlined" : "contained"} disableElevation disabled={busy} onClick={trust} data-tq-trust-sender="" {...TRUST_PRESS}
           startIcon={busy ? <CircularProgress size={12} color="inherit" /> : null} sx={{ flexShrink: 0, fontSize: 12.5, minHeight: 30, textTransform: "none" }}>
           {busy ? "Starting…" : hold.person || "Trust them"}</Button>}
       </Box>

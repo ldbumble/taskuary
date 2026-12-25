@@ -6,8 +6,8 @@ import { dangerLine, dangerOf, heldPointer, strangerLine, trustInBox } from "../
 // walk 28 J7: "Press Trust Vendor, first on the task's row." - a system's name read as a person's, in words nobody says (senders.trust_offer
 // names a system by nothing: "Trust this sender")
 test("the held line points at its Trust button the way a person would say it", () => {
-  assert.equal(heldPointer({ person: "Trust this sender" }), "Press “Trust this sender” at the top of this task to start it.");
-  assert.equal(heldPointer({}), "Press “Trust them” at the top of this task to start it.");
+  assert.equal(heldPointer({ person: "Trust this sender" }), "Press “Trust this sender” to start it.");
+  assert.equal(heldPointer({}), "Press “Trust them” to start it.");
 });
 
 // B3 (the email walk, 2026-10-29): a phishing mail triage caught was filed FYI under its own subject with no warning - the danger line is

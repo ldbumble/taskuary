@@ -59,6 +59,11 @@ test("three moves and More at any width: what never folds, then the ones pressed
   assert.deepEqual(ids(up), ["done", "remind", "reply"]);
   assert.deepEqual(tucked.map((x) => x.id), ["close-note", "hand", "nat", "watch", "run-another", "share", "kind", "priority"], "nothing is lost: the rest are in More");
   assert.deepEqual(ids(capRow(taskButtons({ ...by, from: [v("nat", { tone: "p" }), v("remind")] })).up), ["done", "nat", "reply"], "the lit move is always in view");
+  // ...what this task alone asks of him comes before any everyday move, and one he cannot take now gives up its place
+  assert.deepEqual(ids(capRow(taskButtons({ ...by, agent: [v("reply"), v("diff"), v("7:fix", { group: "decide" })] })).up), ["done", "reply", "7:fix"], "a failed send's fix is a button, not a line in a menu");
+  const shut = { disabled: true, why: "it is closed" }, closed = { head: [v("reopen")], from: [v("remind", shut), v("watch", shut)], share: [v("share")], change: [v("kind", shut)] };
+  assert.deepEqual(ids(capRow(taskButtons(closed)).up), ["reopen", "share"]);
+  assert.deepEqual(ids(capRow(taskButtons({ ...closed, from: [v("remind", { ...shut, inert: true }), v("watch", { ...shut, inert: true })] })).up), ["reopen", "remind", "watch"], "a row held for a beat keeps its places");
   const four = taskButtons({ head: [v("done")], from: [v("remind")], agent: [v("reply")], share: [v("share")] });
   assert.equal(capRow(four).up.length, ROW_MOST + 1, "one left over stands where More would"); assert.equal(capRow(four, [v("hand")]).up.length, ROW_MOST);
 });
@@ -85,7 +90,7 @@ test("held for a sender: Trust stands first on the row, filled, and never folds 
 // A WATCHED TASK IS SOMEBODY ELSE'S TO HANDLE (the owner, 2026-11-25: "Trust <name>" stood lit on a thread a colleague is answering): its Trust
 // is no move owed - it waits unlit, and the watch's own move stands on the row
 test("watched, though held for a sender: nothing filled, Stop watching on the row, Trust unlit", async () => {
-  const { taskMoves } = await import("../src/taskMoves.js"), { rowOf, splitRow, pillsOf } = await import("../src/actionRow.js");
+  const { calMoves, taskMoves } = await import("../src/taskMoves.js"), { rowOf, splitRow, pillsOf } = await import("../src/actionRow.js");
   const w = { label: (k, s) => (k === "watch" && s === "on" ? "Stop watching" : k), hint: () => "", doneHint: "", natTitle: "", repo: "", repoHint: "" };
   const run = new Proxy({}, { get: () => () => {} });
   const verbs = taskMoves({ trust: { label: "Trust Gail" }, watching: true, repo: {} }, run, w);
@@ -93,6 +98,9 @@ test("watched, though held for a sender: nothing filled, Stop watching on the ro
   assert.ok(!row.some((x) => x.v?.tone === "p"), "nothing lit as owed");
   assert.ok(!row.some((x) => x.v?.unblocks), "Trust unblocks no work of his");
   const phone = rowOf({ list: verbs, ref: "" });
+  // ...as a coding task at work asks for a time too: the desk's three moves still hold it
+  const live = [...calMoves({ invite: false }, run, w), { id: "diff", group: "agent", label: "Review changes" }, ...verbs];
+  assert.deepEqual(ids(capRow(taskButtons(splitRow(rowOf({ list: live, ref: "" }), { open: "agent" }).by)).up), ["done", "watch", "find_time"]);
   assert.ok(phone.decide.some((x) => x.label === "Stop watching"), "the watch's move stands on the row, out of More");
   assert.ok(phone.more.some((x) => x.id === "trust"), "Trust waits in More");
   assert.notEqual(pillsOf(phone).lead?.id, "trust", "nor leads the phone's row");

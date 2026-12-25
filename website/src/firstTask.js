@@ -29,10 +29,10 @@ export function noneSaid(n) {
 }
 
 // asked again while it can still change by itself; one that waits for him stands as it is
-export const moving = (t) => !!t && (["working", "next"].includes(t.state) || (t.state === "none" && !!(t.sorting || t.reading)));
-// what the page shows after a read: a read that failed (null) leaves it as it stood, and a task gone for two reads running - its agent stopped, or was
+export const moving = (t) => !!t && (["working", "next"].includes(t.state) || (t.state === "none" && !!(t.sorting || t.reading || t.missed)));
+// what the page shows after a read: a read that failed (null) leaves it as it stood and is tried again, and a task gone for two reads running - its agent stopped, or was
 // stopped - gives way to what came in. Once is the moment between an agent's last step and its card
-export const stillShown = (shown, got) => (!shown?.tid ? got || { state: "none" } : got?.tid ? got : got && shown.gone ? got : { ...shown, gone: !!got });
+export const stillShown = (shown, got) => (!shown?.tid ? got || { state: "none", missed: true } : got?.tid ? got : got && shown.gone ? got : { ...shown, gone: !!got });
 // worth stopping him for on his way into his day
 export const worked = (t) => ["ready", "done", "asks", "working"].includes(t?.state);
 

@@ -81,12 +81,15 @@ test("setup's last page says where the first task stands, with one press each", 
 });
 
 test("a failed read leaves the task shown, and one whose agent stopped gives way at the second read", async () => {
-  const { stillShown } = await import("../src/firstTask.js");
+  const { moving, stillShown } = await import("../src/firstTask.js");
   const at = { state: "working", tid: 4 }, none = { state: "none", came: 2 };
   assert.equal(stillShown(at, null).tid, 4); assert.equal(stillShown(stillShown(at, null), none).tid, 4);
   assert.equal(stillShown(stillShown(at, none), none), none);
   assert.equal(stillShown(stillShown(at, none), { state: "ready", tid: 4 }).state, "ready");
-  assert.deepEqual([stillShown(null, null), stillShown(undefined, at)], [{ state: "none" }, at]);
+  assert.equal(stillShown(undefined, at), at);
+  const missed = stillShown(undefined, null);
+  assert.ok(missed.state === "none" && moving(missed), "a first read that failed is tried again, never taken for an empty inbox");
+  assert.ok(!moving(stillShown(missed, none)) && stillShown(missed, at) === at);
 });
 
 test("with no task to show it says what came in, and why no agent starts here", async () => {

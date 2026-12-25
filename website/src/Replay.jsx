@@ -22,20 +22,20 @@ const failOf = (e, or) => (typeof e?.response?.data?.detail === "string" ? e.res
 
 function Player({ film, look, run, paused, onEnd }) {
   const ref = useRef(null), held = useRef({ film, look }), end = useRef(onEnd); held.current = { film, look }; end.current = onEnd;
+  const at = useRef(0), fine = useRef(1);
   const draw = useCallback((t) => {
     const el = ref.current; if (!el) return;
-    const w = Math.max(1, Math.round(el.clientWidth * Math.min(2, window.devicePixelRatio || 1))), h = Math.round((w * H) / W);
+    const w = Math.max(1, Math.round(el.clientWidth * Math.min(2, window.devicePixelRatio || 1) * fine.current)), h = Math.round((w * H) / W);
     if (el.width !== w || el.height !== h) { el.width = w; el.height = h; }
     frameAt(el.getContext("2d", { alpha: false }), held.current.film, t, held.current.look, w / W);
   }, []);
-  const at = useRef(0);
   useEffect(() => { at.current = run ? 0 : posterAt(held.current.film); draw(at.current); }, [run, draw]);
   useEffect(() => {
     if (!run || paused) return undefined;
-    let id = 0, was = performance.now();
-    // ...a beat the machine missed is a beat late, never a jump
-    const step = (now) => { const { length } = held.current.film; at.current = Math.min(length, at.current + Math.min(0.05, (now - was) / 1000)); was = now; draw(at.current);
-      if (at.current < length) id = requestAnimationFrame(step); else end.current?.(); };
+    let id = 0, was = performance.now(), late = 0;
+    // ...a beat the machine missed is a beat late, never a jump; one that keeps missing them plays it less finely, and rests on it whole
+    const step = (now) => { const { length } = held.current.film; late = now - was > 28 ? late + 1 : 0; if (late > 8 && fine.current > 0.4) { fine.current *= 0.7; late = 0; } at.current = Math.min(length, at.current + Math.min(0.05, (now - was) / 1000)); was = now; draw(at.current);
+      if (at.current < length) id = requestAnimationFrame(step); else { fine.current = 1; draw(length); end.current?.(); } };
     id = requestAnimationFrame(step); return () => cancelAnimationFrame(id);
   }, [run, paused, draw]);
   // ...his words, the theme and the window's size are drawn where it stands

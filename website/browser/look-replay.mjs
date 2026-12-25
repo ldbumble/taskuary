@@ -8,6 +8,7 @@ const b = await puppeteer.launch({ executablePath: "/usr/bin/google-chrome", arg
 const page = await b.newPage(), log = []; let n = 0;
 page.on("pageerror", (e) => log.push(`pageerror ${e.message}`)); page.on("console", (m) => m.type() === "error" && log.push(`console ${m.text().slice(0, 300)}`));
 page.on("response", (r) => r.status() >= 400 && log.push(`${r.status()} ${r.url()}`)); page.on("request", (r) => r.method() !== "GET" && /replay|share|bug/.test(r.url()) && log.push(`SENT ${r.method()} ${r.url()}`));
+await page.evaluateOnNewDocument(() => { try { if (window === window.top) localStorage.setItem("taskuary_token", "proof"); } catch { /* */ } });
 await page.setViewport({ width: W, height: H, deviceScaleFactor: W < 600 ? 2 : 1.5, isMobile: W < 600, hasTouch: W < 600 });
 await page.emulateMediaFeatures([{ name: "prefers-color-scheme", value: theme }]);
 const cdp = await page.createCDPSession(); await cdp.send("Browser.setDownloadBehavior", { behavior: "allow", downloadPath: DL, eventsEnabled: true });

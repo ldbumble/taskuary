@@ -16,7 +16,7 @@ jobs:
       - run: pip install -e . pillow
       - run: npm ci && npm run build
         working-directory: website
-      - env: { WHAT: "${{ matrix.what }}", TASKUARY_HOME: "${{ runner.temp }}/home" }
+      - env: { WHAT: "${{ matrix.what }}", TASKUARY_HOME: "${{ runner.temp }}/home", TASKUARY_TOKEN: proof }
         run: |
           (taskuary --demo --port 7802 --no-browser > "$RUNNER_TEMP/server.log" 2>&1 &)
           for i in $(seq 60); do curl -s -o /dev/null localhost:7802/ && break; sleep 1; done; sleep 5

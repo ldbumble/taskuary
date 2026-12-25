@@ -1,400 +1,229 @@
-// The Assistant Game's item inspector: one thing from the pile, opened in the room it stands in, with
-// the same depth the chat's cards give it - the whole message or report, the agent's last words and
-// a way to answer them, the draft with a redraft instruction, meeting prep, the fix for a broken
-// connection - in the game's own look. Every button is the chat's own road (the same endpoint, the
-// same proposal-then-confirm for anything consequential), and the extra words come from the server's
-// chips_for via /api/concierge/chips, so an item offers here exactly what it offers in the chat.
-import React, { useEffect, useState } from "react";
-import { Box, Typography } from "@mui/material";
+// WHOEVER IS AT YOUR DESK, on one card (AssistantGame): who they are, what they brought, and the one decision - drawn by the app's own parts, so the
+// game can do whatever the chat can: a draft or an act is the review's own card (ReviewDecision - every field, file and refusal it knows), the words are
+// FullText, the buttons the server's own for that item (concierge chips) down the chat's own road (propose, then execute). Nothing is sent, run or closed
+// but by the press that says so. What came of it is told to the game: onLeave(move) - they are dealt with; onLeave(null, why) - they left without it.
+import React, { useCallback, useEffect, useRef, useState } from "react";
+import { Box, Button, Checkbox, Menu, MenuItem, TextField, Tooltip, Typography } from "@mui/material";
+import KeyboardArrowDownIcon from "@mui/icons-material/KeyboardArrowDown";
+import EastIcon from "@mui/icons-material/East";
 
 import api from "./api";
-import { press, sure } from "./press.js";
-import { hisText } from "./heldEdits.js";
-import { askReply } from "./replyDraft.js";
-import { mono } from "./theme.jsx";
-import { cleanText } from "./ui.jsx";
-import { WholeMail, wholeOf } from "./MailText.jsx";
-import { openIn } from "./mailLinks.js";
-import { Md, looksMd } from "./md.jsx";
-import { RepoPicker } from "./RepoPicker.jsx";
+import { FyiMessage, FullText, MadeRun, SourceMark, channelWord, isOwn, readReport, reportOf, sendsBy } from "./assistantCards.jsx";
+import ReviewDecision from "./ReviewDecision.jsx";
 import { AgentAsk } from "./RunForm.jsx";
 import { RemindPicker } from "./RemindMe.jsx";
-import { agentRuns } from "./taskFilter.js";
-import { AGENT_VERBS, cardFor, laneMeta } from "./funnelPile.js";
+import { RepoPicker } from "./RepoPicker.jsx";
+import { Md } from "./md.jsx";
+import { TaskuaryMark } from "./ui.jsx";
+import { BORDER, DIM, FAINT, INK } from "./theme.jsx";
+import { AGENT_VERBS, rowMeta } from "./funnelPile.js";
+import { VERB_MOVE, movesFor, titleOf, whoOf } from "./assistantGame.js";
 import { afterExecute, proposalOf } from "./proposalCard.js";
-import { closeoutOf } from "./reviewProposal.js";
-import { needsYou, matchFor, CHIP_MOVE } from "./assistantGame.js";
-import { label as btn } from "./buttons.js";
+import { askReply } from "./replyDraft.js";
+import { press, sure } from "./press.js";
 import { openAppLink } from "./appLinks.js";
 import { restartBridge } from "./waBridge.js";
+import { label as btn, hint as btnHint } from "./buttons.js";
+import { firstName, personName } from "./personName.js";
+import { ago } from "./timeWords.js";
 
-export const G = { bg: "rgba(20,24,30,.9)", line: "rgba(255,255,255,.1)", ink: "#f3f1ec", dim: "#aeb6bf", faint: "#7c8590",
-  gold: "#f0c05a", mint: "#7fd1c6", red: "#e0697d", green: "#8fcf8f", card: "rgba(255,255,255,.05)" };
-export const glass = { bgcolor: G.bg, color: G.ink, border: `1px solid ${G.line}`, borderRadius: "14px",
-  boxShadow: "0 18px 50px rgba(10,14,20,.35)", backdropFilter: "blur(10px)" };
-export const errText = (e) => e?.response?.data?.detail || e?.message || "that did not go through";
-const field = { width: "100%", boxSizing: "border-box", bgcolor: "rgba(0,0,0,.25)", color: G.ink, border: `1px solid ${G.line}`,
-  borderRadius: "8px", p: 0.9, fontSize: 12.5, fontFamily: "inherit", resize: "vertical" };
+export const errText = (e) => e?.response?.data?.detail || e?.message || "That did not go through. Try again.";
+const label = { fontSize: 12, fontWeight: 600, color: DIM, mb: 0.5 };
+const quiet = { color: DIM, minWidth: 0, px: 1 };
 
-export function Btn({ children, onClick, disabled, kind = "ghost", title }) {
-  const bg = { gold: G.gold, mint: G.mint, ghost: G.card, red: "rgba(224,105,125,.15)" }[kind];
-  return (
-    <Box component="button" type="button" onClick={(e) => { e.stopPropagation(); onClick?.(e); }} disabled={disabled} title={title}
-      sx={{ border: `1px solid ${kind === "ghost" ? G.line : "transparent"}`, bgcolor: bg, color: kind === "gold" || kind === "mint" ? "#1c1f24" : G.ink,
-        borderRadius: "9px", px: 1.1, py: 0.55, fontSize: 11.5, fontWeight: 600, cursor: disabled ? "default" : "pointer", opacity: disabled ? 0.5 : 1,
-        "&:hover": { filter: disabled ? "none" : "brightness(1.12)" } }}>{children}</Box>
-  );
-}
-const Row = ({ children }) => <Box sx={{ display: "flex", gap: 0.5, mt: 0.8, flexWrap: "wrap" }} onClick={(e) => e.stopPropagation()}>{children}</Box>;
-const Label = ({ children }) => <Typography sx={{ fontSize: 9.5, fontWeight: 600, letterSpacing: 1.1, color: G.faint, mt: 1, mb: 0.4 }}>{children}</Typography>;
-
-// something to read, in a box that caps its height: markdown when it is markdown, text when not
-function Reading({ text, cap = 150 }) {
-  const [all, setAll] = useState(false);
-  if (!text) return null;
-  const long = text.length > 420;
-  return (
-    <Box onClick={(e) => e.stopPropagation()} sx={{ mt: 0.7 }}>
-      <Box sx={{ maxHeight: all ? 380 : cap, overflowY: all ? "auto" : "hidden", position: "relative", px: 1, py: 0.8, borderRadius: "8px",
-        bgcolor: "rgba(0,0,0,.22)", fontSize: 12.5, lineHeight: 1.55, color: G.ink, whiteSpace: looksMd(text) ? "normal" : "pre-wrap",
-        "& a": { color: G.mint }, "& p": { my: 0.5 }, "& table": { fontSize: 11.5 }, "& h1,& h2,& h3": { fontSize: 13.5, my: 0.6 },
-        ...(!all && long ? { maskImage: "linear-gradient(#000 70%, transparent)" } : {}) }}>
-        {looksMd(text) ? <Md text={text} /> : text}
-      </Box>
-      {long && <Box component="button" type="button" onClick={() => setAll((v) => !v)}
-        sx={{ border: 0, bgcolor: "transparent", color: G.mint, fontSize: 11.5, fontWeight: 600, cursor: "pointer", p: 0, mt: 0.4 }}>
-        {all ? "Less" : "Read it all"}</Box>}
-    </Box>
-  );
-}
-
-// what they wrote (ReadText: no chain, signature or banner), the whole email one press away
-function MessageText({ mid }) {
-  const [doc, setDoc] = useState(null);
-  const [whole, setWhole] = useState(false);
-  useEffect(() => {
-    let live = true;
-    if (mid == null || mid === "") { setDoc({}); return () => { live = false; }; }
-    api.get(`/api/messages/${mid}`).then(({ data }) => live && setDoc(data || {})).catch((e) => live && setDoc({ error: errText(e) }));
-    return () => { live = false; };
-  }, [mid]);
-  if (!doc) return <Typography sx={{ fontSize: 11.5, color: G.faint, mt: 0.6 }}>opening it…</Typography>;
-  if (doc.error) return <Typography sx={{ fontSize: 11.5, color: G.red, mt: 0.6 }}>{doc.error}</Typography>;
-  const raw = cleanText(doc.BodyText || ""), read = doc.ReadText != null ? cleanText(doc.ReadText) : raw;
-  // ...the whole email is the note over its earlier mails, each its own (MailText.WholeMail) - never the chain as one plain text
-  const chained = whole && !!wholeOf(doc), body = whole && !chained ? raw : read, cut = body.indexOf("\n--- raw data ---");
-  return <>
-    {chained ? <Box onClick={(e) => e.stopPropagation()} sx={{ mt: 0.7, px: 1, py: 0.8, borderRadius: "8px", bgcolor: "rgba(0,0,0,.22)", fontSize: 12.5,
-      lineHeight: 1.55, color: G.ink, maxHeight: 380, overflowY: "auto", "& a": { color: G.mint },
-      // ...in the office's own ink, whatever the app's theme
-      "--tq-text": G.ink, "--tq-secondary": G.dim, "--tq-muted": G.faint, "--tq-border": G.line }}><WholeMail doc={doc} note={read} /></Box>
-      : <Reading text={(cut >= 0 ? body.slice(0, cut) : body).trim() || "(empty)"} />}
-    {read !== raw && <Box component="button" type="button" onClick={(e) => { e.stopPropagation(); setWhole((v) => !v); }}
-      sx={{ border: 0, bgcolor: "transparent", color: G.faint, fontSize: 11, cursor: "pointer", p: 0, mt: 0.3 }}>
-      {whole ? "Just what they wrote" : "Show the whole email"}</Box>}
-    {doc.SourceLink && <Box component="a" href={doc.SourceLink} target="_blank" rel="noreferrer" onClick={(e) => e.stopPropagation()}
-      sx={{ display: "block", fontSize: 11, color: G.mint, mt: 0.3 }}>{openIn(doc)} ↗</Box>}
-  </>;
-}
-
-// the agent's own last words (the question it is parked on lives there), fetched from the worker
-function AgentSaid({ tid }) {
-  const [said, setSaid] = useState(null);
-  useEffect(() => {
-    let live = true;
-    api.get(`/api/tasks/${tid}/worker`).then(({ data }) => live && setSaid(String(data?.said || "").trim())).catch(() => live && setSaid(""));
-    return () => { live = false; };
-  }, [tid]);
-  return said ? <><Label>What it said last</Label><Reading text={said} cap={120} /></> : null;
-}
-
-// an agent's filed report, from the task's comments - what it found, in its own words
-function FinalReport({ tid }) {
-  const [text, setText] = useState(null);
-  useEffect(() => {
-    let live = true;
-    api.get(`/api/tasks/${tid}`).then(({ data }) => {
-      const rep = (data?.comments || []).slice().reverse().find((c) => /^((?:AGENT|CODER) REPORT|HANDOVER NOTE)/.test(String(c.Body || "")));
-      if (live) setText(rep ? rep.Body.replace(/^((?:AGENT|CODER) REPORT|HANDOVER NOTE)\s*/, "") : "No report was filed on this task.");
-    }).catch((e) => live && setText(errText(e)));
-    return () => { live = false; };
-  }, [tid]);
-  return text == null ? null : <><Label>Its final report</Label><Reading text={text} /></>;
-}
-
-// the draft behind "ready to send": edit it, send it, or tell the assistant how to rewrite it
-function Draft({ item, busy, play }) {
-  const [rv, setRv] = useState(null);
-  const [text, setText] = useState(null);
-  const [how, setHow] = useState("");
-  const [err, setErr] = useState("");
-  const load = () => api.get("/api/reviews", { params: { status: "pending" } })
-    .then(({ data }) => setRv((data.data || []).find((x) => x.ReviewId === item.rid) || { gone: true })).catch((e) => setErr(errText(e)));
-  useEffect(() => { load(); }, [item.rid]);
-  if (!rv) return <Typography sx={{ fontSize: 11.5, color: G.faint, mt: 0.6 }}>fetching the draft…</Typography>;
-  if (rv.gone) return <Typography sx={{ fontSize: 11.5, color: G.faint, mt: 0.6 }}>Already handled - nothing is waiting here.</Typography>;
-  const action = rv.Kind === "action";
-  const co = closeoutOf(rv);
-  const parsed = () => { try { const p = JSON.parse(rv.DraftText || ""); return p.text || `${p.action}${p.why ? ` — ${p.why}` : ""}`; } catch { return rv.DraftText || ""; } };
-  // ...his own words where he typed any on this card elsewhere (heldEdits.js): never the draft under them
-  const value = text ?? hisText(rv) ?? (action ? parsed() : rv.DraftText || "");
-  const who = rv.FromName || rv.FromEmail || "them";
-  const send = () => play("approve", item.key, async () => {
-    return sure(await press(api, item.rid, { verb: "approve", final_text: action ? null : value }, action ? 2 : 1), "sent");      // the one press (press.js)
-  });
-  // other words for it are his ask to the task's agent, which raises its new card (replyDraft.askReply, the owner 2026-11-27)
-  const redraft = async () => {
-    const out = await play("draft", null, () => askReply(api, item.mid, how.trim() || null, "redraft"));
-    if (out) setHow("");
-  };
-  return (
-    <Box onClick={(e) => e.stopPropagation()}>
-      <Label>{co ? "THE AGENT FINISHED - WHAT CLOSES IT" : action ? "WHAT THE AGENT WANTS TO DO" : `THE DRAFT TO ${who.toUpperCase()} - EDIT, THEN SEND`}</Label>
-      <Box component="textarea" rows={5} value={value} readOnly={action} onChange={(e) => setText(e.target.value)}
-        placeholder="No draft yet - ask its agent below, or type your own" sx={field} />
-      {!!(rv.Stale ?? item.stale) && <Typography sx={{ fontSize: 11.5, color: G.gold, mt: 0.4 }}>New messages came in after this draft - read them before sending.</Typography>}
-      <Row>
-        <Btn kind="gold" disabled={!!busy || (!action && !value.trim())} onClick={send} title={co ? `${co.label} - ${co.then}` : action ? "Runs what the agent proposed" : `Sends it to ${who}`}>
-          {co || action ? `✔ ${btn("approve", "action")} · +40` : `✔ ${btn("approve")} · +40`}</Btn>
-        {/* scored as answering the card - the game has one move for "you decided it" */}
-        {co?.alt && <Btn disabled={!!busy} title={`${co.alt.label} - ${co.alt.then}`} onClick={() => play("approve", item.key, async () => {
-          return sure(await press(api, item.rid, { verb: co.alt.verb }, 2));
-        })}>✖ {co.alt.label}</Btn>}
-      </Row>
-      {!action && item.mid && <>
-        <Box sx={{ display: "flex", gap: 0.5, mt: 0.8 }}>
-          <Box component="input" value={how} onChange={(e) => setHow(e.target.value)} placeholder="Rewrite it… (shorter, warmer, say no)"
-            onKeyDown={(e) => { if (e.key === "Enter") redraft(); }} sx={{ ...field, py: 0.6 }} />
-          <Btn disabled={!!busy} onClick={redraft} title="Asks the task's agent to write it again - nothing is sent">✍ {btn("redraft")}</Btn>
-        </Box>
-      </>}
-      {err && <Typography sx={{ fontSize: 11.5, color: G.red, mt: 0.5 }}>{err}</Typography>}
-    </Box>
-  );
-}
-
-// the extra words: the chat's own vocabulary for this item, each run the chat's way (a proposal you confirm).
-// `given` is a set the Core's answer already carried; `initial` a proposal it already made.
-// THE AGENT BOX'S START, on the game's item: the hand-off's own proposal carrying the owner's words and the agent chosen
-// (concierge.propose_direct), run at once - the box was the confirmation. A repository still to choose comes back as the picker.
-export const handOver = async (item, o, onRepo) => {
-  const { data: p } = await api.post("/api/concierge/propose", { verb: o.verb, key: item.key, table: true, exact: true, text: o.text || null, files: o.files || [],
-    agent: o.agent || null, brain: o.brain || null, pick: o.pick || null, model: o.model || null });
-  if (!p?.id) throw new Error(p?.say || "it did not start");
-  let res;
-  try { res = (await api.post(`/api/operations/${p.id}/execute`, { version: p.version })).data; }
-  catch (e) { res = { status: e?.response?.status === 409 ? "stale" : "error", error: errText(e) }; }
-  const done = afterExecute(p, res);
-  if (done.repo) onRepo?.(done.repo);
-  if (done.status !== "done") throw new Error(done.receipt);
-  return done;
+const useGet = (url, again = 0) => {
+  const [got, setGot] = useState(null);
+  useEffect(() => { let on = true; if (!url) { setGot(null); return undefined; }
+    api.get(url).then(({ data }) => on && setGot(data)).catch((e) => on && setGot({ error: errText(e) })); return () => { on = false; }; }, [url, again]);
+  return got;
 };
 
-export function Moves({ item, covers = [], busy, play, onRepo, onAgent, given = null, initial = null }) {
-  const [chips, setChips] = useState(given);
-  const [prop, setProp] = useState(initial);
-  const [remindAt, setRemindAt] = useState(null);     // Remind me asks for the day first
-  useEffect(() => {
-    if (given) return undefined;
-    let live = true;
-    api.get("/api/concierge/chips", { params: { key: item.key } }).then(({ data }) => live && setChips(data.chips || [])).catch(() => live && setChips([]));
-    return () => { live = false; };
-  }, [item.key, given]);
-  const run = async (p) => {
-    const out = await play(CHIP_MOVE[p.verb] || "done", item.key, async () => {
-      let res;
-      try { res = (await api.post(`/api/operations/${p.id}/execute`, { version: p.version })).data; }
-      catch (e) { res = { status: e?.response?.status === 409 ? "stale" : "error", error: errText(e) }; }
-      const done = afterExecute(p, res);
-      if (done.repo) onRepo?.(done.repo);
-      if (done.status !== "done") throw new Error(done.receipt);
-      return done;
-    });
-    setProp(null);
-    return out;
-  };
-  const pick = async (c, anchor) => {
-    // the words that are the page's own actions rather than proposals - exactly as the chat runs them
-    if (c.ask) return null;
-    if (c.verb === "defer") { if (item.tid || item.idea) setRemindAt(anchor || document.body); return null; }
-    if (c.verb === "continue" && item.tid) return play("dispatch", item.key, () => api.post(`/api/tasks/${item.tid}/continue-work`, { note: null }));
-    // ...and a hand-off opens the agent box first: what to do, which agent - nothing starts at the press (the owner, 2026-10-23)
-    if (AGENT_VERBS.includes(c.verb) && onAgent) { onAgent(c.verb); return null; }
-    // a reply or a rewrite is his ask to the task's agent (replyDraft.askReply, the owner 2026-11-27)
-    if ((c.verb === "reply" || c.verb === "redraft") && item.mid) return play("draft", null, () => askReply(api, item.mid, null, c.verb));
-    const p = await play(null, null, async () => (await api.post("/api/concierge/propose", { verb: c.verb, key: item.key, table: true })).data);
-    if (!p) return null;
-    const got = proposalOf({ proposal: p }) || p;
-    if (got.auto) return run({ ...got, verb: c.verb });
-    setProp({ ...got, verb: c.verb });
-    return null;
-  };
-  const shown = (chips || []).filter((c) => c.verb !== "next" && !covers.includes(c.verb));
-  if (!shown.length && !prop) return null;
-  return (
-    <Box onClick={(e) => e.stopPropagation()}>
-      <Label>MORE MOVES</Label>
-      <Box sx={{ display: "flex", gap: 0.5, flexWrap: "wrap" }}>
-        {shown.map((c) => <Btn key={c.verb} disabled={!!busy || !!prop} onClick={(e) => pick(c, e?.currentTarget)} title={c.hint}>{c.label}</Btn>)}
-      </Box>
-      {remindAt && <RemindPicker task={{ TaskId: item.tid || `idea-${item.idea}`, RemindAt: "" }} anchor={remindAt} onClose={() => setRemindAt(null)}
-        path={item.kind === "idea" && item.idea ? `/api/assistant/ideas/${item.idea}/snooze` : undefined}
-        onDone={(out) => out?.remindAt && play("later", item.key, async () => out)} />}
-      {prop && (
-        <Box sx={{ mt: 0.8, p: 1, borderRadius: "9px", border: `1px dashed ${G.gold}`, bgcolor: "rgba(240,192,90,.07)" }}>
-          <Typography sx={{ fontSize: 12, color: G.ink }}>{prop.say || prop.label}</Typography>
-          <Row>
-            <Btn kind="gold" disabled={!!busy} onClick={() => run(prop)}>Confirm - {prop.label}</Btn>
-            <Btn onClick={() => { api.delete(`/api/operations/${prop.id}`).catch(() => {}); setProp(null); }}>Cancel</Btn>
-          </Row>
-        </Box>
-      )}
-    </Box>
-  );
+// the review this item waits on: the one its row names, else the one its task holds (an agent's post to approve rides on the task, not the row)
+const reviewOf = (item, rows) => rows.find((r) => r.ReviewId === item.rid) || rows.find((r) => (item.aliases || []).includes(`review:${r.ReviewId}`))
+  || (item.lane === "blocked" || item.lane === "approve" ? rows.find((r) => item.tid && r.TaskId === item.tid) : null) || null;
+
+const Steps = ({ tid, list, onTick }) => {
+  const [busy, setBusy] = useState("");
+  const tick = async (c) => { setBusy(c.id); try { const { data } = await api.patch(`/api/tasks/${tid}/checklist/${c.id}`, { done: !c.done }); onTick(data.checklist); } finally { setBusy(""); } };
+  return <Box sx={{ mt: 1.5, display: "grid", gap: 0.25 }}>{list.map((c) => (
+    <Box key={c.id} component="label" sx={{ display: "flex", alignItems: "flex-start", gap: 1, py: 0.35, cursor: "pointer", fontSize: 13.5, lineHeight: 1.5, color: c.done ? FAINT : INK, textDecoration: c.done ? "line-through" : "none" }}>
+      <Checkbox size="small" checked={!!c.done} disabled={busy === c.id} onChange={() => tick(c)} sx={{ p: 0, mt: "1px" }} />{c.text}</Box>))}</Box>;
+};
+
+// an agent stopped for you: its question, its choices where it gave some, and your own words
+function Answer({ item, busy, run }) {
+  const [text, setText] = useState(""), said = useGet(item.tid && !item.paused ? `/api/tasks/${item.tid}/worker` : null);
+  const words = String(said?.said || (item.tail || []).join("\n") || item.why || "").trim();
+  const answer = (t) => run("answered", () => (item.request_id ? api.post(`/api/tasks/${item.tid}/worker/answer`, { request_id: item.request_id, text: t }) : api.post(`/api/tasks/${item.tid}/waitroom`, { text: t })));
+  if (item.paused) return <>
+    <Typography sx={{ fontSize: 14, color: INK }}>It was saved when Taskuary stopped, and can pick up where it was.</Typography>
+    <Button variant="contained" disableElevation disabled={busy} sx={{ mt: 1.5 }} onClick={() => run("handed", () => api.post(`/api/tasks/${item.tid}/resume`))}>{btn("continue")}</Button></>;
+  return <>
+    <Box sx={{ fontSize: 14.5, lineHeight: 1.6, color: INK, "& p": { my: 0.5 } }}><Md text={words} /></Box>
+    {(item.choices || []).length > 0 && <Box sx={{ display: "grid", gap: 0.75, mt: 1.5 }}>{item.choices.map((c) => (
+      <Button key={c} variant="outlined" disabled={busy} onClick={() => answer(c)} sx={{ justifyContent: "flex-start", textAlign: "left" }}>{c}</Button>))}</Box>}
+    <Box sx={{ display: "flex", gap: 1, mt: 1.5, alignItems: "flex-end" }}>
+      <TextField fullWidth multiline maxRows={5} size="small" value={text} onChange={(e) => setText(e.target.value)} placeholder={(item.choices || []).length ? "Or say it in your own words" : "Your answer"} inputProps={{ "aria-label": "Your answer" }} />
+      <Button variant="contained" disableElevation disabled={busy || !text.trim()} onClick={() => answer(text.trim())}>{btn("answer_agent")}</Button>
+    </Box></>;
 }
 
-export function Who({ item }) {
-  return (
-    <Box sx={{ display: "flex", alignItems: "center", gap: 0.7 }}>
-      <Typography noWrap sx={{ fontSize: 11, fontWeight: 600, color: G.dim }}>{item.who || "—"}</Typography>
-      {item.channel && <Typography sx={{ fontSize: 10, color: G.faint }}>· {item.channel}</Typography>}
-      {item.ref && <Typography sx={{ ...mono, fontSize: 10, color: G.faint }}>{item.ref}</Typography>}
-      <Typography sx={{ fontSize: 10, fontWeight: 600, color: needsYou(item) ? G.red : G.faint, ml: "auto", letterSpacing: 0.5, whiteSpace: "nowrap" }}>{laneMeta(item.lane).word}</Typography>
-    </Box>
-  );
+// a reply without a draft: say it here and send it, or have the agent write it - then they come back with the draft
+function Reply({ item, busy, run, onClose, onDraft }) {
+  const [text, setText] = useState(""), box = useRef(null);
+  useEffect(() => { box.current?.focus(); }, []);
+  return <Box sx={{ mt: 2 }}>
+    <TextField fullWidth multiline minRows={3} maxRows={10} size="small" inputRef={box} value={text} onChange={(e) => setText(e.target.value)} placeholder={`Your reply to ${firstName(item.who)}`} inputProps={{ "aria-label": "Your reply" }} />
+    <Box sx={{ display: "flex", gap: 1, mt: 1, alignItems: "center", flexWrap: "wrap" }}>
+      <Button variant="contained" disableElevation disabled={busy || !text.trim()} title={`Send ${sendsBy(item.channel, personName(item.who))}, as you wrote it`}
+        onClick={() => run("sent", async () => { const { data } = await api.post(`/api/messages/${item.mid}/reply`, { write: true });
+          if (!data?.reviewId) throw new Error("There is nobody to send this to. Open the task to answer there.");
+          return sure(await press(api, data.reviewId, { verb: "approve", final_text: text }), "sent"); })}>{btn("approve")}</Button>
+      <Button variant="outlined" disabled={busy} onClick={() => onDraft(text.trim())} title="The task's agent writes it. Nothing is sent until you press Send">Have it drafted</Button>
+      <Button sx={quiet} disabled={busy} onClick={onClose}>Cancel</Button>
+    </Box></Box>;
 }
 
-// ONE item, opened: what it is, what to read, and every move it carries
-export function ItemInspector({ item, agents, busy, play, onOpenTask, onNavigate, onNext }) {
-  const [answer, setAnswer] = useState("");
-  const [mine, setMine] = useState(null);           // "write it myself": the text you will send instead of a draft
-  const [repo, setRepo] = useState(null);
-  const card = cardFor(item) || "message", m = matchFor(item, agents);
-  const coding = item.coding || item.kind === "coding" || m.kind === "coding";
-  // SEND TO AGENT OPENS THE AGENT BOX (RunForm.AgentAsk): `ask` is the kind it opened on, `last` what its Start said - kept for a
-  // start that comes back asking which repository, so the pick resumes it with the same words
-  const [ask, setAsk] = useState(null), [last, setLast] = useState(null);
-  const dispatch = (o) => { setAsk(null); setLast(o); return play("dispatch", item.key, () => handOver(item, o, setRepo)); };
-  // the owner's own words are what goes: the box is opened without a draft the model would only write to be thrown away
-  const sendMine = () => play("approve", item.key, async () => {
-    const { data } = await api.post(`/api/messages/${item.mid}/reply`, { write: true });
-    if (!data?.reviewId) throw new Error("no draft slot came back - try Draft a reply");
-    return sure(await press(api, data.reviewId, { verb: "approve", final_text: mine }), "sent");
+export default function VisitorCard({ visitor, next, waiting, pile, onLeave, onWait, onOpenTask, onNavigate }) {
+  const item = visitor.item, bundle = item.kind === "fyis", closing = ["wrapup", "agentdone"].includes(item.kind), toRead = bundle || ["fyi", "report"].includes(item.lane) || item.kind === "report";
+  const [again, setAgain] = useState(0), [busy, setBusy] = useState(false), [err, setErr] = useState("");
+  const [review, setReview] = useState(undefined);           // undefined: not read yet; null: nothing to approve
+  const [chips, setChips] = useState(null), [mode, setMode] = useState(""), [prop, setProp] = useState(null), [repo, setRepo] = useState(null), [asked, setAsked] = useState(null);
+  const [menu, setMenu] = useState(null), [remind, setRemind] = useState(null), [open, setOpen] = useState(null), [went, setWent] = useState("");
+  const task = useGet(item.tid ? `/api/tasks/${item.tid}` : null, again), [steps, setSteps] = useState(null), live = useRef(true);
+  useEffect(() => { live.current = true; return () => { live.current = false; }; }, []);
+  useEffect(() => { try { const a = JSON.parse(task?.task?.Checklist || "[]"); setSteps(Array.isArray(a) ? a.filter((c) => c?.text && !c.out) : []); } catch { setSteps([]); } }, [task]);
+
+  const read = useCallback(async () => {
+    if (bundle) { setReview(null); setChips([]); return null; }
+    const [r, c] = await Promise.all([api.get("/api/reviews", { params: { status: "pending" } }).catch(() => null), api.get("/api/concierge/chips", { params: { key: item.key } }).catch(() => null)]);
+    const now = reviewOf(item, r?.data?.data || []);
+    if (live.current) { setReview(now); setChips(c?.data?.chips || []); }
+    return now;
+  }, [item, bundle]);
+  useEffect(() => { read(); }, [read]);
+
+  // WHAT A PRESS LEAVES BEHIND: a reply that went closes nothing (sending and closing are two steps, the owner 2026-10-18), and the first game let the
+  // same person come straight back for it. So where the task is still theirs to close it is asked here, once - and one that moved on leaves at once
+  const settled = async (move) => { const left = await pile(item); if (!live.current) return; if (left && item.tid && move !== "handed" && move !== "answered") setWent(move); else onLeave(move); };
+  const run = async (move, f) => {
+    setBusy(true); setErr("");
+    try { const out = await f(); if (move) await (["sent", "approved"].includes(move) ? settled(move) : onLeave(move)); return out ?? true; }
+    catch (e) { if (live.current) { setErr(errText(e)); if (move === "sent") { setMode(""); read(); } } return null; }     // a letter that did not go is on its own card now, with why
+    finally { if (live.current) setBusy(false); }
+  };
+  const decided = async () => {
+    const was = review, { data } = await api.get("/api/reviews").catch(() => ({ data: null })), r = (data?.data || []).find((x) => x.ReviewId === was?.ReviewId);
+    if (!live.current) return;
+    if (r?.Status === "pending") setReview(r);
+    else if (r && /reject|dismiss|withdraw/.test(r.Status)) { setErr(""); read(); }
+    else settled(was?.Kind === "action" ? "approved" : "sent");
+  };
+
+  const execute = (p) => run(VERB_MOVE[p.verb] || "done", async () => {
+    let res; try { res = (await api.post(`/api/operations/${p.id}/execute`, { version: p.version })).data; } catch (e) { res = { status: e?.response?.status === 409 ? "stale" : "error", error: errText(e) }; }
+    const done = afterExecute(p, res); setProp(null);
+    if (done.repo) setRepo(done.repo);
+    if (done.status !== "done") throw new Error(done.receipt);
   });
-  const tell = () => play("answer", item.key, () => api.post(`/api/tasks/${item.tid}/waitroom`, { text: answer })).then((ok) => ok && setAnswer(""));
-  const open = (tid) => onOpenTask?.(tid, { start: false });
+  const propose = async (body) => { const { data } = await api.post("/api/concierge/propose", { key: item.key, table: true, ...body }); return data; };
+  const doVerb = async (verb) => {
+    setMenu(null); setErr("");
+    if (verb === "defer") { setRemind(menu || document.body); return; }
+    if (verb === "reply") { setMode("reply"); return; }
+    if (AGENT_VERBS.includes(verb)) { setMode(verb); return; }
+    if (verb === "continue") { run("handed", () => api.post(`/api/tasks/${item.tid}/continue-work`, { note: null })); return; }
+    const p = await run(null, () => propose({ verb }));
+    if (!p) return;
+    // ...an answer with nothing to run (a verb refused, the demo's own page): its line, and they leave only if the row did
+    if (!p.id) { if (await pile(item)) setErr(p.say || ""); else onLeave(VERB_MOVE[verb] || "done"); return; }
+    const got = { ...(proposalOf({ proposal: p }) || p), verb };
+    if (got.auto || verb === "close") execute(got); else setProp(got);
+  };
+  const handOver = (o) => { setAsked(o); return run("handed", async () => {
+    const p = await propose({ verb: o.verb, exact: true, text: o.text || null, files: o.files || [], agent: o.agent || null, brain: o.brain || null, pick: o.pick || null, model: o.model || null });
+    if (!p?.id) throw new Error(p?.say || "It did not start.");
+    let res; try { res = (await api.post(`/api/operations/${p.id}/execute`, { version: p.version })).data; } catch (e) { res = { status: e?.response?.status === 409 ? "stale" : "error", error: errText(e) }; }
+    const done = afterExecute(p, res);
+    if (done.repo) { setMode(""); setRepo(done.repo); }
+    if (done.status !== "done") throw new Error(done.receipt);
+  }); };
+  const gotIt = () => run("read", () => Promise.all((bundle ? item.items : [item]).map((i) => api.post("/api/funnel/settle", { key: i.key, verb: "surfaced", read: true }))));
+  const draft = (words) => run(null, async () => { await askReply(api, item.mid, words || null, "reply"); onLeave(null, `An agent is writing the reply. ${firstName(item.who) || "They"} will be back with it.`); });
 
-  let body = null, covers = [];
-  if (item.kind === "connection") {
-    body = <>
-      {item.why && <Reading text={item.why} cap={80} />}
-      <Row>
-        {/* a bridge this machine runs (funnel.broken_connections `restart`) is started again here - one press from the error */}
-        {item.restart && <Btn kind="gold" disabled={!!busy} onClick={() => play(null, null, () => restartBridge(String(item.key).split(":")[1]))}>↻ Restart bridge</Btn>}
-        <Btn kind={item.restart ? "ghost" : "gold"} onClick={() => { openAppLink(`connector=${item.channel}`); onNavigate?.("Connections"); }}>🔌 Open the connection</Btn>
-      </Row>
-      <Typography sx={{ fontSize: 11, color: G.faint, mt: 0.5 }}>Once it answers again this clears by itself.</Typography>
-    </>;
-  } else if (card === "reply") {
-    covers = ["approve"];
-    body = <>{item.mid && <MessageText mid={item.mid} />}<Draft item={item} busy={busy} play={play} /></>;
-  } else if (card === "agent") {
-    covers = ["answer_agent"];
-    const working = item.lane === "working";
-    body = <>
-      <Typography sx={{ fontSize: 12, color: G.dim, mt: 0.5 }}>{item.paused ? "Saved when Taskuary stopped - ready to pick up where it was."
-        : working ? "Back at it - nothing for you until it stops." : item.why}</Typography>
-      {item.tid && !working && <AgentSaid tid={item.tid} />}
-      {!item.paused && !!item.request_id && (item.choices || []).length > 0 && <>
-        <Label>Its question - pick one</Label>
-        <Box sx={{ display: "flex", flexDirection: "column", gap: 0.5 }} onClick={(e) => e.stopPropagation()}>
-          {item.choices.map((c) => <Btn key={c} kind="mint" disabled={!!busy}
-            onClick={() => play("answer", item.key, () => api.post(`/api/tasks/${item.tid}/worker/answer`, { request_id: item.request_id, text: c }))}>{c} · +60</Btn>)}
-        </Box>
-      </>}
-      {!item.paused && !working && item.tid && <Box sx={{ display: "flex", gap: 0.5, mt: 0.8 }} onClick={(e) => e.stopPropagation()}>
-        <Box component="input" value={answer} onChange={(e) => setAnswer(e.target.value)} placeholder={item.asking ? "Or answer in your own words…" : "Tell it what to do next…"}
-          onKeyDown={(e) => { if (e.key === "Enter" && answer.trim()) tell(); }} sx={{ ...field, py: 0.6 }} />
-        <Btn kind="gold" disabled={!!busy || !answer.trim()} onClick={tell}>{btn("answer_agent")} · +60</Btn>
-      </Box>}
-      <Row>
-        {item.paused && <Btn kind="gold" disabled={!!busy} onClick={() => play("resume", item.key, () => api.post(`/api/tasks/${item.tid}/resume`)).then((ok) => ok && open(item.tid))}>▶ {btn("continue")} · +15</Btn>}
-        {item.tid && <Btn onClick={() => open(item.tid)}>⌨ Jump into the code space</Btn>}
-      </Row>
-    </>;
-  } else if (card === "meeting") {
-    const e = item.event || {};
-    // Prep me is gone (buttons.json `removed`): a meeting card shows the meeting and its link
-    covers = [];
-    body = <>
-      <Typography sx={{ fontSize: 12, color: G.dim, mt: 0.5 }}>{[e.start && `starts ${String(e.start).slice(11, 16)}`, e.who?.length && `with ${e.who.slice(0, 6).join(", ")}`, e.where].filter(Boolean).join(" · ")}</Typography>
-      {e.about && <Reading text={e.about} cap={90} />}
-      <Row>
-        {e.join && <Box component="a" href={e.join} target="_blank" rel="noreferrer" onClick={(ev) => ev.stopPropagation()}
-          sx={{ px: 1.1, py: 0.55, borderRadius: "9px", bgcolor: G.mint, color: "#1c1f24", fontSize: 11.5, fontWeight: 600, textDecoration: "none" }}>Join ↗</Box>}
-      </Row>
-    </>;
-  } else if (card === "report") {
-    body = <>{item.bad && <Typography sx={{ fontSize: 12, color: G.red, mt: 0.5 }}>The run failed - the cause is in the report.</Typography>}{item.mid && <MessageText mid={item.mid} />}</>;
-  } else if (card === "agentdone" || card === "wrapup") {
-    covers = card === "agentdone" && item.mid ? ["reply"] : [];
-    body = <>
-      {item.sent && <Reading text={`You sent: ${item.sent}`} cap={80} />}
-      {item.summary && <Reading text={item.summary} cap={100} />}
-      {item.tid && <FinalReport tid={item.tid} />}
-      <Row>
-        {card === "agentdone" && item.mid && item.replies && <Btn kind="gold" disabled={!!busy} onClick={() => play("draft", item.key, () => askReply(api, item.mid))}
-          title="Asks the agent to answer the sender from what it found - nothing is sent">✍ {btn("reply")} · +20</Btn>}
-        {item.tid && <Btn onClick={() => open(item.tid)}>Open {item.ref}</Btn>}
-      </Row>
-    </>;
-  } else if (card === "fyis") {
-    covers = ["close"];
-    body = <>
-      {(item.items || []).map((x) => <Typography key={x.key} sx={{ fontSize: 12, color: G.dim, mt: 0.4 }}>• <b style={{ color: G.ink }}>{x.who}</b> - {x.title}{x.summary ? ` - ${x.summary}` : ""}</Typography>)}
-      <Row><Btn kind="mint" disabled={!!busy} onClick={() => play("read", item.key, () => api.post("/api/funnel/settle", { key: item.key, verb: "done" }))}>☕ All read · +8</Btn></Row>
-    </>;
-  } else if (card === "idea") {
-    covers = [];
-    body = <>{item.why && <Reading text={item.why} cap={90} />}{item.mid && <MessageText mid={item.mid} />}</>;
-  } else {
-    // a person wrote something (asked / on your list / fyi / triage failed), or a task on you
-    const asks = item.kind !== "fyi" && item.lane !== "fyi";
-    covers = ["reply", "coding_agent", "coder", "regular_agent"];   // coder: coding_agent's old name
-    body = <>
-      {item.mid ? <MessageText mid={item.mid} /> : item.preview && <Reading text={item.preview} cap={90} />}
-      {item.lane === "unjudged" && <Row><Btn kind="gold" disabled={!!busy} onClick={() => play("sort", item.key, () => api.post(`/api/messages/${item.mid}/retriage`, {}))}>🔁 {btn("retriage")} · +10</Btn></Row>}
-      {asks && item.mid && <Row>
-        {/* ...a reply only where somebody reads one (the server's `replies`, 2026-11-10) */}
-        {item.replies && <Btn kind={m.verb === "draft" ? "gold" : "ghost"} disabled={!!busy} onClick={() => play("draft", item.key, () => askReply(api, item.mid))}>✍ {btn("reply")} · +20</Btn>}
-        {/* not while an agent runs on it - its session is the way in (2026-10-01) */}
-        {!agentRuns(item) && <Btn kind={m.verb === "dispatch" ? "gold" : "ghost"} disabled={!!busy} onClick={() => setAsk(coding)}>🤖 {btn(coding ? "coding_agent" : "regular_agent")} · +45</Btn>}
-        <Btn disabled={!!busy} onClick={() => setMine((v) => v == null ? "" : null)}>✎ Write it myself</Btn>
-      </Row>}
-      {mine != null && <Box onClick={(e) => e.stopPropagation()}>
-        <Box component="textarea" rows={4} value={mine} onChange={(e) => setMine(e.target.value)} placeholder="Your reply, sent as you write it" sx={{ ...field, mt: 0.8 }} />
-        <Row><Btn kind="gold" disabled={!!busy || !mine.trim()} onClick={sendMine}>📨 Send mine · +40</Btn></Row>
-      </Box>}
-      {!item.mid && item.tid && <Row><Btn onClick={() => open(item.tid)}>Open {item.ref}</Btn></Row>}
-    </>;
-  }
+  const { lead, more } = movesFor(item, chips || [], { decided: !!review }), keys = useRef([]);
+  const asking = item.kind === "agent" || (item.lane === "blocked" && !!item.request_id);
+  const showLead = !review && !mode && !asking && !repo && !went && review !== undefined && chips !== null;
+  keys.current = showLead ? (toRead ? [{ verb: "" }, ...lead] : lead) : [];
+  useEffect(() => {
+    // 1, 2, 3 press the buttons in their order; W lets them wait. No key ever sends: Send is its own button
+    const f = (e) => { if (e.target?.closest?.("input, textarea, [contenteditable=true], [role=menu], [role=dialog]") || e.metaKey || e.ctrlKey || e.altKey || e.repeat || busy) return;
+      const m = keys.current[Number(e.key) - 1];
+      if (m) { e.preventDefault(); if (m.verb) doVerb(m.verb); else gotIt(); } else if (e.key === "w" || e.key === "W") { e.preventDefault(); onWait(); } };
+    window.addEventListener("keydown", f); return () => window.removeEventListener("keydown", f);
+  });
+
+  const report = closing && task ? readReport(reportOf(task)?.Body || "") : null, who = isOwn(item) ? "Your own task" : personName(whoOf(visitor)), meta = bundle ? null : rowMeta(item);
+  const words = item.mid && !closing;
   return (
-    <Box>
-      {body}
-      {repo && <Box onClick={(e) => e.stopPropagation()} sx={{ mt: 1, p: 1, borderRadius: "9px", bgcolor: "var(--tq-panel, #f6f2ea)", color: "var(--tq-text, #262521)" }}>
-        <Typography sx={{ fontSize: 12, fontWeight: 600, mb: 0.5 }}>Which repository should the coding agent use?</Typography>
-        <RepoPicker taskId={repo.taskId} agent={repo.agent} onDone={(d) => { if (d?.repo) { setRepo(null); dispatch({ ...(last || {}), verb: "coding_agent", kind: "coding" }); } }} />
-      </Box>}
-      {ask !== null && <Box onClick={(e) => e.stopPropagation()} sx={{ mt: 1, color: "var(--tq-text, #262521)" }}>
-        <AgentAsk inline coding={ask} what={item.mid ? "It gets the message and its attachments." : "It gets this item."}
-          onClose={() => setAsk(null)} onStart={dispatch} /></Box>}
-      <Moves item={item} covers={covers} busy={busy} play={play} onRepo={setRepo} onAgent={(v) => setAsk(v !== "regular_agent")} />
-      <Row>
-        {/* Next, as in the chat: it is read, and the next thing comes up - reading what only wanted knowing scores */}
-        {onNext && <Btn kind="mint" disabled={!!busy} onClick={() => onNext(item)} title="Read - on to the next thing (N)">
-          Next ▶ · +{(item.lane === "fyi" || item.lane === "report" || item.kind === "fyis" || item.kind === "agentdone") && !item.bad ? 8 : 2}</Btn>}
-        {item.tid && card !== "agent" && card !== "agentdone" && card !== "wrapup" && item.mid && <Btn onClick={() => open(item.tid)}>Open {item.ref}</Btn>}
-      </Row>
+    <Box data-tq-visitor={item.key} sx={{ display: "flex", flexDirection: "column", minHeight: 0, maxHeight: "100%" }}>
+      <Box sx={{ px: 3, pt: 2.5, pb: 1.5 }}>
+        <Box sx={{ display: "flex", alignItems: "center", gap: 0.9, color: DIM, fontSize: 13, minHeight: 20 }}>
+          {asking ? <TaskuaryMark size={17} /> : <SourceMark item={bundle ? { kind: "fyis" } : item} size={17} />}
+          <Box component="span" sx={{ fontWeight: 600, color: INK }}>{asking ? "An agent" : who}</Box>
+          {!bundle && !asking && item.channel && item.channel !== "own" && <span>{channelWord(item.channel)}</span>}
+          {meta && <Box component="span" sx={{ color: FAINT, whiteSpace: "nowrap" }}>{meta.word}</Box>}
+          <Box component="span" sx={{ ml: "auto", color: FAINT, whiteSpace: "nowrap" }}>{ago(item.since || item.when)}</Box>
+        </Box>
+        <Typography component="h2" sx={{ fontSize: 20, lineHeight: 1.3, fontWeight: 600, color: INK, mt: 0.9, textWrap: "balance", overflowWrap: "anywhere" }}>{titleOf(visitor)}</Typography>
+      </Box>
+      <Box sx={{ px: 3, pb: 2, overflowY: "auto", minHeight: 0, "& .tq-card-full": { maxHeight: "none", border: 0, background: "none", p: 0, fontSize: 14, lineHeight: 1.6 } }}>
+        {bundle ? <div className="tq-item-msgs">{item.items.map((i) => <FyiMessage key={i.key} item={i} open={open === i.key} onHead={() => setOpen((o) => (o === i.key ? null : i.key))}>{i.mid && <FullText mid={i.mid} fyi />}</FyiMessage>)}</div>
+          : asking && !review ? <Answer item={item} busy={busy} run={run} />
+          : item.kind === "connection" ? <>
+            <Typography sx={{ fontSize: 14, color: INK }}>{item.why}</Typography>
+            <Box sx={{ display: "flex", gap: 1, mt: 1.5 }}>
+              {item.restart && <Button variant="contained" disableElevation disabled={busy} onClick={() => run("done", () => restartBridge(String(item.key).split(":")[1]))}>Restart it</Button>}
+              <Button variant={item.restart ? "outlined" : "contained"} disableElevation onClick={() => { openAppLink(`connector=${item.channel}`); onNavigate?.("Connections"); }}>Open the connection</Button></Box></>
+          : item.kind === "meeting" ? <>
+            <Typography sx={{ fontSize: 14, color: INK, whiteSpace: "pre-wrap" }}>{[item.why, item.event?.who?.length && `With ${item.event.who.slice(0, 6).join(", ")}`, item.event?.where, item.event?.about].filter(Boolean).join("\n")}</Typography>
+            {item.event?.join && <Button variant="contained" disableElevation component="a" href={item.event.join} target="_blank" rel="noreferrer" sx={{ mt: 1.5 }}>Join</Button>}</>
+          : toRead && item.lane === "report" && item.mid ? <MadeRun run={{ kind: item.dashboard ? "dashboard" : "report", mid: item.mid, source_id: item.source_id, name: item.who }} />
+          : closing ? <Box sx={{ fontSize: 14, lineHeight: 1.6, color: INK, "& p": { my: 0.5 } }}>
+            {report?.summary ? <><Box sx={label}>What the agent found</Box><Md text={report.summary} />{report.actions && <><Box sx={{ ...label, mt: 1.5 }}>What it did</Box><Md text={report.actions} /></>}</>
+              : task ? <Md text={report?.text || item.summary || item.preview || "The agent finished. Its work is on the task."} /> : null}</Box>
+          : <>
+            {words ? <FullText mid={item.mid} /> : <Typography sx={{ fontSize: 14, lineHeight: 1.6, color: INK }}>{task?.task?.Summary || item.preview || item.why}</Typography>}
+          </>}
+        {!bundle && !closing && !review && steps?.length > 0 && <Steps tid={item.tid} list={steps} onTick={setSteps} />}
+        {review && !went && <Box sx={{ mt: 2 }} data-tq-game-decision=""><ReviewDecision review={review} onChanged={decided} onSent={() => settled("sent")} onOpenTask={onOpenTask} /></Box>}
+        {mode === "reply" && <Reply item={item} busy={busy} run={run} onClose={() => setMode("")} onDraft={draft} />}
+        {AGENT_VERBS.includes(mode) && <Box sx={{ mt: 2 }}><AgentAsk inline coding={mode !== "regular_agent"} what={item.mid ? "It gets the message and its attachments." : "It gets this task."} onClose={() => setMode("")} onStart={handOver} /></Box>}
+        {repo && <Box sx={{ mt: 2 }}><Box sx={label}>Which repository should it work in?</Box><RepoPicker taskId={repo.taskId} agent={repo.agent} onDone={(d) => { if (d?.repo) { setRepo(null); handOver({ ...(asked || {}), verb: "coding_agent" }); } }} /></Box>}
+        {prop && <Box sx={{ mt: 2, pt: 1.5, borderTop: `1px solid ${BORDER}` }}>
+          <Typography sx={{ fontSize: 13.5, color: INK, mb: 1 }}>{prop.say || prop.label}</Typography>
+          <Button variant="contained" disableElevation disabled={busy} onClick={() => execute(prop)}>{prop.label || "Yes"}</Button>
+          <Button sx={{ ...quiet, ml: 1 }} onClick={() => { api.delete(`/api/operations/${prop.id}`).catch(() => {}); setProp(null); }}>Cancel</Button></Box>}
+        {err && <Typography role="alert" sx={{ fontSize: 13, color: "var(--tq-danger, #7a2f3c)", mt: 1.5 }}>{err}</Typography>}
+      </Box>
+      <Box sx={{ px: 3, py: 1.75, borderTop: `1px solid ${BORDER}`, display: "flex", alignItems: "center", gap: 1, flexWrap: "wrap" }}>
+        {went ? <>
+          <Typography sx={{ fontSize: 14, fontWeight: 600, color: INK, mr: 0.5 }}>{went === "sent" ? "Sent. Is that everything?" : "Approved. Is that everything?"}</Typography>
+          <Button variant="contained" disableElevation disabled={busy} title={btnHint("close")} onClick={async () => { const p = await run(null, () => propose({ verb: "close" })); if (p?.id) run(went, async () => { await api.post(`/api/operations/${p.id}/execute`, { version: p.version }); onLeave(went); }); else if (p) onLeave(went); }}>{btn("close")}</Button>
+          <Button variant="outlined" disabled={busy} title="The task stays on your list" onClick={() => onLeave(went)}>Keep it open</Button>
+        </> : <>
+          {showLead && toRead && <Tooltip title="Read. It leaves the list, and search still finds it (1)"><Button variant="contained" disableElevation disabled={busy} onClick={gotIt}>Got it</Button></Tooltip>}
+          {showLead && lead.map((c, n) => <Button key={c.verb} variant={n || toRead ? "outlined" : "contained"} disableElevation disabled={busy} title={c.hint} onClick={() => doVerb(c.verb)}>{c.label}</Button>)}
+          {(more.length > 0 || item.tid) && <Button sx={quiet} disabled={busy} onClick={(e) => setMenu(e.currentTarget)} endIcon={<KeyboardArrowDownIcon sx={{ fontSize: "16px !important", ml: -0.75 }} />} aria-haspopup="menu">More</Button>}
+          {waiting > 0 && <Button sx={{ ...quiet, ml: "auto" }} disabled={busy} onClick={onWait} endIcon={<EastIcon sx={{ fontSize: "15px !important" }} />} title={`To the back of the line${next ? `. ${next} is next` : ""} (W)`}>Let them wait</Button>}
+        </>}
+        <Menu open={!!menu} anchorEl={menu} onClose={() => setMenu(null)}>
+          {more.map((c) => <MenuItem key={c.verb} title={c.hint} onClick={() => doVerb(c.verb)}>{c.label}</MenuItem>)}
+          {item.tid && <MenuItem onClick={() => { setMenu(null); onOpenTask?.(item.tid, { start: false }); }}>Open the task</MenuItem>}
+        </Menu>
+        {remind && <RemindPicker task={{ TaskId: item.tid || `idea-${item.idea}`, RemindAt: "" }} anchor={remind} onClose={() => setRemind(null)} path={item.kind === "idea" && item.idea ? `/api/assistant/ideas/${item.idea}/snooze` : undefined}
+          onDone={(out) => (out?.remindAt || out?.until) && onLeave("later")} />}
+      </Box>
     </Box>
   );
 }

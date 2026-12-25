@@ -1,189 +1,104 @@
-// The Assistant, played as a game: the office is the assistant, every real item has a place in it,
-// and every real move you make earns points. Pure and dependency-free (test/assistantGame.test.mjs) -
-// GameScene draws it, AssistantGame calls the real endpoints, this file only decides WHERE a thing
-// lives, WHO should take it, and WHAT the move was worth.
+// THE LINE - Taskuary's game. Everything that waits on you stands in a line at your desk, one real item each; you deal with whoever is in
+// front, they leave, the next steps up. This file is the rules and nothing else: who stands in the line and in what order, what a round is,
+// what is remembered. GameScene draws the office, gameItem the card, AssistantGame presses the real endpoints. Pure: test/assistantGame.test.mjs
 //
-// Nothing here reads words. A zone comes from the lane triage already judged, a match from the
-// kind it already chose (no-hardcoded-words: the model reads intent, code only routes on it).
-import { isAgentKind, isMail, onYou } from "./lanes.js";
+// ONLY A THING DEALT WITH COUNTS. The first game counted what you had looked at, so a reply sent left its bar where it was. And no clock runs:
+// a game that pays for speed pays for sending a reply unread.
+import { levelOf, onYou, toRead } from "./lanes.js";
+import { localDay, tsMs } from "./dates.js";
 import { plural } from "./timeWords.js";
-import { AGENT_SHOWN, agentWord } from "./kinds.js";
 
-export const ZONES = [
-  { key: "floor", name: "Agent Floor", hotkey: "1", blurb: "agents at their desks - jump into a code space" },
-  { key: "gym", name: "The Gym", hotkey: "2", blurb: "your own tasks - every checklist tick is a rep" },
-  { key: "meeting", name: "Meeting Room", hotkey: "3", blurb: "people waiting on you - email at the table, chat in the huddle" },
-  { key: "coffee", name: "Coffee Room", hotkey: "4", blurb: "fyi's and reports - catch up over a cup" },
-  { key: "archive", name: "Memory Archive", hotkey: "5", blurb: "filing cabinets of what the team knows - and the ghosts of threads that slipped" },
-  { key: "hq", name: "Taskuary Core", hotkey: "6", blurb: "ask who should take what" },
-];
-export const zoneMeta = (key) => ZONES.find((z) => z.key === key) || null;
+export const ROUND = 5;         // how many make a round: small enough to finish between two meetings
+const BUNDLE = 6;               // how many FYIs come up together, read with one press
 
-// which room a spot on the office floor belongs to (GameScene's world units): walking across a line
-// takes you into that room
-export function zoneAt(x, z) {
-  if (x < -5.15) return z < 2.5 ? "archive" : "gym";
-  if (x > 5.15) return z < 1.9 ? "coffee" : "hq";
-  return z < 4.2 ? "floor" : "meeting";
+// Who is in the line, in the rail's own order: what is on you, then the reports, then the FYIs in bundles. An agent at work, a task waiting on
+// somebody else and one put away for later wait on nobody here.
+export function visitorsOf(items = []) {
+  const one = (item) => ({ key: item.key, item });
+  const read = items.filter((i) => !onYou(i) && toRead(i) && !i.surfaced), fyi = read.filter((i) => levelOf(i) === "fyi" && i.kind !== "fyis");
+  const bundles = [];
+  for (let n = 0; n < fyi.length; n += BUNDLE) {
+    const part = fyi.slice(n, n + BUNDLE);
+    bundles.push(part.length === 1 ? one(part[0]) : { key: `fyis:${part[0].key}`, item: { key: `fyis:${part[0].key}`, kind: "fyis", lane: "fyi", items: part } });
+  }
+  return [...items.filter((i) => onYou(i)).map(one), ...read.filter((i) => !fyi.includes(i)).map(one), ...bundles];
 }
 
-// how a person reached you: mail sits at the meeting table, a chat message huddles by the window, and
-// a tool (GitHub, Jira, a monitor) is neither - it is a notice, standing with the chat
-const MAIL = new Set(["email", "outlook", "gmail", "imap", "exchange"]);
-const CHAT = new Set(["teams", "slack", "whatsapp", "telegram", "imessage", "discord", "mattermost", "rocketchat", "matrix", "google_chat", "sms"]);
-export const channelKind = (item) => MAIL.has(item?.channel) ? "email" : CHAT.has(item?.channel) ? "chat" : "tool";
+// ── a visit: what you did in the line since you opened it ───────────────────────────────────────────
+export const freshRun = () => ({ at: null, gone: {}, back: [], round: [], rounds: 0 });
+// somebody you dealt with stands in line again only for something newer than your press - the task you left open does not come straight back
+const isBack = (run, v) => { const t = run.gone[v.key]; return !t || tsMs(v.item.since || v.item.when) > t; };
+// ...the one in front stays in front while the line moves behind them; whoever you let wait is at the back, in the order you sent them there
+export function lineOf(visitors, run) {
+  const here = visitors.filter((v) => isBack(run, v)), rank = (v) => (v.key === run.at ? -1 : run.back.indexOf(v.key) + 1);
+  return here.map((v, n) => [rank(v), n, v]).sort((a, b) => a[0] - b[0] || a[1] - b[1]).map(([, , v]) => v);
+}
+export const call = (run, key) => ({ ...run, at: key, back: run.back.filter((k) => k !== key) });
+export const letWait = (run, key) => ({ ...run, at: null, back: [...run.back.filter((k) => k !== key), key] });
+// `move` null: they left without being dealt with (an agent is drafting their reply, or it was settled somewhere else) - no mark in the round
+export const leave = (run, v, move, now = Date.now()) => ({ ...run, at: null, back: run.back.filter((k) => k !== v.key),
+  gone: { ...run.gone, [v.key]: now }, round: move ? [...run.round, { key: v.key, title: titleOf(v), move }] : run.round });
+export const roundOver = (run, left) => run.round.length >= ROUND || (!left && run.round.length > 0);
+export const nextRound = (run) => ({ ...run, round: [], rounds: run.rounds + 1 });
 
-const LANE_ZONE = {
-  blocked: "floor", working: "floor", queued: "floor", stopped: "floor", saved: "floor",
-  approve: "meeting", asked: "meeting", time: "meeting", unjudged: "meeting", yours: "gym",
-  fyi: "coffee", report: "coffee", broken: "coffee",
-  forgotten: "archive",
+export const titleOf = (v) => (v.item.kind === "fyis" ? `${v.item.items.length} things to know` : v.item.title || "");
+export const whoOf = (v) => (v.item.kind === "fyis" ? "The mail" : v.item.who || "");
+
+// ── what a press came to: the stamp on the card, and how a round counts it ──────────────────────────
+export const MOVES = {
+  sent: { stamp: "Sent", says: (n) => `${plural(n, "reply", "replies")} sent` },
+  approved: { stamp: "Approved", says: (n) => `${n} approved` },
+  handed: { stamp: "Handed over", says: (n) => `${n} handed to an agent` },
+  answered: { stamp: "Answered", says: (n) => `${plural(n, "agent")} answered` },
+  done: { stamp: "Done", says: (n) => `${n} done` },
+  read: { stamp: "Read", says: (n) => `${n} read` },
+  later: { stamp: "For later", says: (n) => `${n} put off` },
+  passed: { stamp: "Not for me", says: (n) => `${n} passed on` },
 };
-// your own task (Kind "task", the Tasks tab's "your task") trains in the gym, whatever lane it rides in - and so does
-// a task an agent FINISHED: the floor draws desks only for agents at work, so it stood nowhere (the owner, 2026-09-24:
-// "in the game tasks that are done are no where"), and the rail puts it in Your task.
-// ...an agent's own news - waving, wrapped up (lanes.json `item_kinds`) - stands at its desk, whatever lane it rides in; mail an
-// agent drafted for your yes is still mail, at the meeting table
-const atDesk = (kind) => isAgentKind(kind) && !isMail({ kind });
-export const zoneOf = (item) => ["task", "agentdone"].includes(item?.kind) ? "gym" : atDesk(item?.kind) ? "floor" : LANE_ZONE[item?.lane] || "coffee";
+export const roundSays = (round) => Object.entries(MOVES).map(([k, m]) => [round.filter((r) => r.move === k).length, m]).filter(([n]) => n).map(([n, m]) => m.says(n)).join(", ");
+// the server's own words for an item (concierge chips), as the move each one is here
+export const VERB_MOVE = { close: "done", defer: "later", watch: "later", not_ours: "passed", not_ours_sender: "passed", block_sender: "passed", mine: "done",
+  report_off: "passed", regular_agent: "handed", coding_agent: "handed", continue: "handed" };
 
-export function zoneItems(items = []) {
-  const out = { floor: [], gym: [], meeting: [], coffee: [], archive: [], hq: [] };
-  for (const i of items) out[zoneOf(i)].push(i);
-  return out;
+// ── which button leads: one, two beside it, the rest behind More ───────────────────────────────────
+const LEADS = { asked: ["reply", "regular_agent", "coding_agent", "close"], other: ["regular_agent", "coding_agent", "reply", "close"], closing: ["close"] };
+export function movesFor(item, chips = [], { decided = false } = {}) {
+  const has = chips.filter((c) => c.verb !== "next" && c.verb !== "redraft"), of = (v) => has.find((c) => c.verb === v);
+  const closing = ["wrapup", "agentdone"].includes(item.kind) || !has.some((c) => c.verb.endsWith("_agent"));
+  // ...a card that already holds its own Send leads by itself: the row under it only offers the ways round it
+  const lead = decided ? [] : LEADS[closing ? "closing" : item.lane === "asked" ? "asked" : "other"].map(of).filter(Boolean).slice(0, 3);
+  return { lead, more: has.filter((c) => !lead.includes(c)) };
 }
 
-// what waits on YOU: a room's red count - the rail's own on you (lanes.onYou). fyi, reports and a working agent do not.
-export const needsYou = (item) => onYou(item);
-// THE INBOX BOSS is the walk to the bottom: its health is everything you have not seen yet. Seen is the chat's
-// own mark (`surfaced` - read in the chat, or with Next here) or handled outright (gone from the pile). An agent
-// at work waits on nobody, so it never stands between you and the bottom. Zero is the bottom - the boss is down.
-const unseen = (i, passed) => i.lane !== "working" && !i.surfaced && !passed.has(i.key);
-export const bossHp = (items = [], passed = new Set()) => items.filter((i) => unseen(i, passed)).length;
-export const atBottom = (items = [], passed = new Set()) => bossHp(items, passed) === 0;
-
-// The matchmaker: who is right for this, and the one move that gets it there. It routes on the
-// judged lane/kind and on the agents actually configured - never on the subject line.
-export function matchFor(item, agents = []) {
-  // who works it, never the profile it would run under (the owner, 2026-10-28): Taskuary, or the coding agent for code
-  const coding = agentWord("coding"), general = AGENT_SHOWN;
-  const lane = item?.lane, kind = item?.kind;
-  if (kind === "agent" && lane === "blocked") return { who: item.working || item.agent || coding, verb: "answer", why: "an agent stopped for your call" };
-  if (kind === "agent" && item.paused) return { who: "you", verb: "resume", why: "its session was saved - pick it up where it stopped" };
-  if (kind === "agent") return { who: item.working || item.agent || coding, verb: "watch", why: "already with an agent" };
-  if (kind === "agentdone" || kind === "wrapup") return { who: "you", verb: "close", why: "the agent finished - read what it found, then close it" };
-  if (kind === "meeting") return { who: "you", verb: "read", why: "coming up - it is on your calendar" };   // Prep me is gone (buttons.json)
-  if (lane === "approve") return { who: "you", verb: "approve", why: "a draft is written - it only needs your yes" };
-  if (lane === "forgotten") return { who: "you", verb: "followup", why: "gone quiet - a nudge keeps it alive" };
-  if (lane === "fyi" || lane === "report") return { who: "nobody", verb: "read", why: "nothing to do but know it" };
-  if (lane === "broken") return { who: "you", verb: "open", why: "a connection stopped - only you can sign it back in" };
-  if (item?.coding || kind === "coding") return { who: coding, verb: "dispatch", kind: "coding", why: "code work - hand it to a coding agent" };
-  if (kind === "todo" || kind === "task" || lane === "yours") return { who: general, verb: "dispatch", kind: "general", why: "real work, not a sentence - an agent can start it" };
-  return { who: "you", verb: "draft", why: "a question a reply settles - let Taskuary draft it" };
-}
-
-// ── points ────────────────────────────────────────────────────────────────────────────────────
-export const XP = {
-  answer: 60, dispatch: 45, approve: 40, followup: 35, file: 25, draft: 20, resume: 15, wrap: 15, vote: 10,
-  sort: 10, rerun: 10, done: 12, read: 8, open: 5, ask: 5, pull: 3, later: 0, rest: 6, set: 30, rep: 5, next: 2, bottom: 50, gymclear: 30,
-};
-export const MOVE_WORDS = {
-  answer: "Unblocked an agent", dispatch: "Handed off", approve: "Reply sent", followup: "Ghost busted",
-  file: "Filed to memory", draft: "Draft summoned", vote: "Upvoted a file", done: "Cleared", read: "Caught up",
-  open: "Jumped in", ask: "Asked the core", pull: "Pulled a file", later: "Dodged", rest: "Laid to rest",
-  bottom: "Inbox Boss defeated", gymclear: "Gym cleared - every set done", set: "Set complete - task done", rep: "Rep", next: "Moved on", resume: "Agent back on its feet", wrap: "Session saved", sort: "Sorted away", rerun: "Report rerun",
-};
-
-// the chat's action words (concierge.CHIP_WORDS) scored as the move they are - a word the server adds
-// later still runs, it just scores as a plain "done" - `coder` is `coding_agent`'s old name, still sent by an older server
-export const CHIP_MOVE = { approve: "approve", redraft: "draft", reply: "draft", coding_agent: "dispatch", coder: "dispatch", regular_agent: "dispatch",
-  mine: "done", not_ours: "sort", not_ours_sender: "sort", block_sender: "sort", close: "done",
-  defer: "later", continue: "dispatch", answer_agent: "answer", stop_agent: "wrap", rerun: "rerun", split: "done", followup: "followup" };
-
-export const TITLES = ["Intern", "Inbox Rookie", "Reply Ranger", "Agent Wrangler", "Combo Clerk",
-  "Thread Slayer", "Ghostbuster", "Chief of Vibes", "Office Legend", "Inbox Zero Deity"];
-// level n starts at 50*n*(n+1) - quick early levels, a longer climb later
-export const levelStart = (n) => 50 * n * (n + 1);
-export function levelOf(xp = 0) {
-  let n = 0;
-  while (xp >= levelStart(n + 1)) n += 1;
-  const lo = levelStart(n), hi = levelStart(n + 1);
-  return { level: n + 1, title: TITLES[Math.min(n, TITLES.length - 1)], into: xp - lo, span: hi - lo, pct: (xp - lo) / (hi - lo) };
-}
-
-export const COMBO_WINDOW = 45000;   // ms between moves that keeps a streak alive
-export const comboMult = (combo) => 1 + Math.min(4, Math.max(0, combo - 1)) * 0.25;
-
-export const ACHIEVEMENTS = [
-  { key: "first", name: "First Blood", says: "your first move in the office", test: (s) => s.moves >= 1 },
-  { key: "unblock", name: "Unblocker", says: "answered an agent that was stuck", test: (s) => (s.by.answer || 0) >= 1 },
-  { key: "handoff3", name: "Matchmaker", says: "handed 3 things to the right agent", test: (s) => (s.by.dispatch || 0) >= 3 },
-  { key: "ghost3", name: "Ghostbuster", says: "busted 3 ghost threads", test: (s) => (s.by.followup || 0) + (s.by.rest || 0) >= 3 },
-  { key: "coffee", name: "Coffee Break", says: "emptied the coffee room", test: (s, w) => w?.coffee === 0 && (s.by.read || 0) >= 1 },
-  { key: "meeting", name: "Room Cleared", says: "nobody left waiting in the meeting room", test: (s, w) => w?.meeting === 0 && s.moves >= 1 },
-  { key: "gymrat", name: "Gym Rat", says: "finished 3 of your own tasks", test: (s) => (s.by.set || 0) >= 3 },
-  { key: "combo5", name: "On Fire", says: "a 5-move combo", test: (s) => s.best >= 5 },
-  { key: "librarian", name: "Librarian", says: "filed a lesson to memory", test: (s) => (s.by.file || 0) >= 1 },
-  { key: "sender", name: "Send It", says: "sent 5 replies", test: (s) => (s.by.approve || 0) >= 5 },
-  { key: "bottom", name: "Boss Slayer", says: "beat the Inbox Boss - walked to the bottom of the pile", test: (s) => (s.by.bottom || 0) >= 1 },
-  { key: "gymclear", name: "Rest Day Earned", says: "finished every one of your own tasks", test: (s) => (s.by.gymclear || 0) >= 1 },
-  { key: "century", name: "Triple Digits", says: "100 XP in one day", test: (s) => s.today >= 100 },
+// ── what is remembered: how many, today and in all. The day is the player's own - it turned at midnight UTC, 7 PM in New York ─────
+export const THINGS = [
+  { key: "plant", at: 5, name: "A plant" }, { key: "lamp", at: 12, name: "A reading lamp" }, { key: "coffee", at: 25, name: "A coffee machine" },
+  { key: "shelf", at: 40, name: "A bookshelf" }, { key: "cat", at: 60, name: "The office cat" }, { key: "records", at: 90, name: "A record player" },
+  { key: "fish", at: 130, name: "A fish tank" }, { key: "arcade", at: 180, name: "An arcade machine" },
 ];
+export const thingsAt = (cleared) => THINGS.filter((t) => cleared >= t.at);
+export const nextThing = (cleared) => THINGS.find((t) => cleared < t.at) || null;
 
-const day = (now) => new Date(now).toISOString().slice(0, 10);
-export const fresh = (now = Date.now()) => ({ xp: 0, moves: 0, by: {}, dayBy: {}, quests: [], combo: 0, best: 0, lastAt: 0, day: day(now), today: 0, got: [], runStart: now });
-
-// One move: the new state, what it was worth, and anything it unlocked. `world` is the live zone
-// counts AFTER the move, so "empty the coffee room" is judged on the room, not on a guess.
-export function award(state, move, now = Date.now(), world = null) {
-  const s = { ...fresh(now), ...state, by: { ...(state?.by || {}) }, dayBy: { ...(state?.dayBy || {}) },
-    quests: [...(state?.quests || [])], got: [...(state?.got || [])] };
-  if (s.day !== day(now)) Object.assign(s, { day: day(now), today: 0, runStart: now, dayBy: {}, quests: [] });
-  s.combo = now - s.lastAt <= COMBO_WINDOW ? s.combo + 1 : 1;
-  const mult = comboMult(s.combo), gained = Math.round((XP[move] ?? 0) * mult);
-  const before = levelOf(s.xp).level;
-  Object.assign(s, { xp: s.xp + gained, today: s.today + gained, moves: s.moves + 1, lastAt: now, best: Math.max(s.best, s.combo) });
-  s.by[move] = (s.by[move] || 0) + 1;
-  s.dayBy[move] = (s.dayBy[move] || 0) + 1;
-  const quests = (world?.quests || QUESTS).filter((q) => q.n > 0 && !s.quests.includes(q.key) && s.dayBy[q.move] >= q.n);
-  for (const q of quests) { s.quests.push(q.key); s.xp += q.xp; s.today += q.xp; }
-  const unlocked = ACHIEVEMENTS.filter((a) => !s.got.includes(a.key) && a.test(s, world));
-  s.got.push(...unlocked.map((a) => a.key));
-  return { state: s, gained, mult, unlocked, quests, levelUp: levelOf(s.xp).level > before ? levelOf(s.xp) : null };
+const dayOf = (now) => localDay(new Date(now).toISOString());
+export const freshScore = (now = Date.now()) => ({ cleared: 0, day: dayOf(now), today: 0, days: 0, best: 0 });
+const yesterday = (now) => { const d = new Date(now); d.setDate(d.getDate() - 1); return dayOf(d); };
+// the score as it reads today: a new day starts at nothing, and the days in a row hold only if yesterday had one
+export const scoreNow = (s, now = Date.now()) => (s.day === dayOf(now) ? s : { ...s, today: 0, day: dayOf(now), days: s.today && s.day === yesterday(now) ? s.days : 0 });
+export function count(score, now = Date.now()) {
+  const s = scoreNow(score, now), today = s.today + 1;
+  return { ...s, cleared: s.cleared + 1, today, days: s.today ? s.days : s.days + 1, best: Math.max(s.best, today) };
 }
 
-// daily quests read the day's tally - they reset with it
-export const QUESTS = [
-  { key: "q-reply", says: (n) => `Send ${plural(n, "reply", "replies")}`, move: "approve", n: 3, xp: 50 },
-  { key: "q-hand", says: (n) => `Hand ${plural(n, "thing", "things")} to agents`, move: "dispatch", n: 2, xp: 50 },
-  { key: "q-coffee", says: (n) => `Catch up on ${plural(n, "fyi", "fyi's")}`, move: "read", n: 4, xp: 30 },
-  { key: "q-gym", says: (n) => `Do ${plural(n, "rep", "reps")}`, move: "rep", n: 5, xp: 40 },
-];
-// TODAY'S QUESTS, sized to what you actually have: the goal, or what is possible today if that is less - what
-// you already did plus what is still waiting. The sum does not move as you work (a sent reply leaves the pile
-// and joins the tally), so a target never shrinks under you. Nothing to do and nothing done: no quest today.
-export function questsFor(state, avail = {}) {
-  return QUESTS.map((q) => {
-    const done = state?.dayBy?.[q.move] || 0, n = Math.min(q.n, done + (avail[q.move] || 0));
-    return { ...q, n, label: q.says(Math.max(n, 1)) };
-  }).filter((q) => q.n > 0 || state?.quests?.includes(q.key));
+const KEY = "taskuary.line.v1", OLD = "taskuary.assistantGame.v1";
+// ...what the first game's moves really dealt with comes along: a player keeps the office they earned
+const FINISHED = ["approve", "answer", "dispatch", "followup", "done", "set", "read", "file", "rest", "sort", "wrap"];
+export function loadScore(store = globalThis.localStorage, now = Date.now()) {
+  try {
+    const s = JSON.parse(store?.getItem(KEY) || "null"), old = s ? null : JSON.parse(store?.getItem(OLD) || "null");
+    return { ...freshScore(now), ...(typeof s?.cleared === "number" ? s : {}), ...(old?.by ? { cleared: FINISHED.reduce((n, k) => n + (Number(old.by[k]) || 0), 0) } : {}) };
+  } catch { return freshScore(now); }
 }
-export const questProgress = (s, q) => Math.min(q.n, s?.dayBy?.[q.move] || 0);
+export const saveScore = (s, store = globalThis.localStorage) => { try { store?.setItem(KEY, JSON.stringify(s)); } catch { /* a private window still plays */ } };
 
-const KEY = "taskuary.assistantGame.v1";
-export function loadGame(store = globalThis.localStorage, now = Date.now()) {
-  try { const s = JSON.parse(store?.getItem(KEY) || "null"); return s && typeof s.xp === "number" ? { ...fresh(now), ...s } : fresh(now); }
-  catch { return fresh(now); }
-}
-export function saveGame(s, store = globalThis.localStorage) { try { store?.setItem(KEY, JSON.stringify(s)); } catch { /* private window: the run still plays */ } }
-
-// The share card is the viral part, and it is public the moment it is pasted: counts only, never a
-// name, a subject or a sender.
-export function shareCard(s, now = Date.now()) {
-  const lv = levelOf(s.xp), secs = Math.max(0, Math.round((now - (s.runStart || now)) / 1000));
-  const t = `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, "0")}`;
-  const b = (k) => s.by?.[k] || 0;
-  return [`🏢 Taskuary · Game`, `Lv ${lv.level} ${lv.title} · ${s.xp} XP · best combo x${s.best}`,
-    `📨 ${b("approve")} sent  🤖 ${b("dispatch")} handed off  🔓 ${b("answer")} unblocked  👻 ${b("followup") + b("rest")} ghosts  ☕ ${b("read")} fyi`,
-    `⏱ today's run ${t} · 🏆 ${s.got.length}/${ACHIEVEMENTS.length}`].join("\n");
-}
+// what Copy result copies: counts only - never a name, a subject or a sender
+export const shareText = (round, score) => `Cleared ${plural(round.length, "thing")} in Taskuary: ${roundSays(round)}. ${score.today} today.`;

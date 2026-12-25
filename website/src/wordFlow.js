@@ -4,7 +4,6 @@
 
 export const CATCH_UP = 280;      // ms: what is behind is drawn over this long, just past one push - however much came, so a long answer never trails
 export const LAST = 120;          // ms past CATCH_UP with nothing new: the last word was whole, though no space followed it
-export const REST = 2000;         // ms with nothing new: a mark still open is no longer half-written, and the words stand as they are - an agent that stops to think mid-table is not done with it
 export const FADE = 420;          // ms from grey to full
 
 // ...where the last whole word at or before `at` ends: a word is never seen half typed (a script written without spaces ends one at each character)
@@ -67,9 +66,7 @@ const close = (line, open, code = "") => {
 };
 
 // THE WORDS AS THEY READ WHILE HALF WRITTEN: no stray asterisk, no table before its columns are known. `text` whole reads as itself.
-// `stood`: how much of it he has seen as it was written (Words.jsx, at rest) - never fewer words than those
-export const settled = (text, stood = 0) => { const s = calm(text); return stood && s.length < stood ? text : s; };
-const calm = (text) => {
+export const settled = (text) => {
   const lines = String(text).split("\n"), last = lines.length - 1;
   let fence = "";
   for (let i = 0; i < last; i += 1) { const m = FENCE.exec(lines[i])?.[1]; if (m) { if (!fence) fence = m; else if (m[0] === fence[0] && m.length >= fence.length) fence = ""; } }

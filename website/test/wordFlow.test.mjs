@@ -5,7 +5,7 @@ import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { CATCH_UP, FADE, LEAST, REST, flowTo, greys, paceOf, settled } from "../src/wordFlow.js";
+import { CATCH_UP, FADE, LEAST, flowTo, greys, paceOf, settled } from "../src/wordFlow.js";
 
 const ANSWER = "Erin asked for **three things** by *Tuesday*:\n\n1. The `ledger` totals\n2. A [short note](https://vendor.example/note) for Paula\n\n| Vendor | Cost |\n| --- | --- |\n| Payworth | $1,204 |\n\n```py\ntotal = a ** b\n```\n\nDone.";
 
@@ -14,7 +14,6 @@ test("half-written marks never show: what is open is closed, what is bare waits"
     ["Hi\n\n| a | b |\n| --", "Hi\n"], ["Hi\n\n| a | b |\n| --- | --- |\n| 1 | 2", "Hi\n\n| a | b |\n| --- | --- |"], ["text\n-", "text"], ["```", ""], ["```py\nx = a ** b", "```py\nx = a ** b"],
     ["**two\nlines", "**two\nlines**"], ["5 * 3 = 15", "5 * 3 = 15"], ["snake_case_name", "snake_case_name"], ["5*3 is", "5*3 is"], ["the *.csv files", "the *.csv files"],
     ["1. Run it:\n\n    ```sh\n    ls *", "1. Run it:\n\n    ```sh\n    ls *"], ["> ```\n> a ** b", "> ```\n> a ** b"], ["see [the rep", "see "], [`[0, 1) ${"holds ".repeat(20)}`, `[0, 1) ${"holds ".repeat(20)}`]]) assert.equal(settled(half), reads, JSON.stringify(half));
-  assert.equal(settled("The list [first one is", 22), "The list [first one is", "what he has read is never taken back");
   assert.equal(settled(ANSWER), ANSWER, "written whole, it reads as itself");
   // ...at every length of a real answer: outside its code, never a mark the reader would see as one
   for (let n = 1; n < ANSWER.length; n += 1) { const s = settled(ANSWER.slice(0, n)).replace(/```[\s\S]*?(```|$)/g, "");
@@ -71,7 +70,7 @@ test("on the page: words flow in, what stands is not drawn anew, and the turn's 
   const p = m.box.querySelector("p");
   m.draw({ text: `${first}The **grand tot`, live: true, id: "s1", stood }); await beat(CATCH_UP + 150);
   assert.ok(!words().includes("*")); assert.equal(m.box.querySelector("p"), p, "the paragraph he read is the same element");
-  await beat(REST + 100); assert.ok(words().includes("**grand tot"), "at rest it is no longer half written: the words as they are");
+  await beat(2100); assert.ok(words().endsWith("The grand tot"), "a pause keeps the partial bold text rendered without raw marks");
   m.draw({ text: `${first}The **grand total** is $1,204.`, live: false, id: "s1", stood }); assert.ok(words().endsWith("The grand total is $1,204."), "over: whole at once");
   assert.equal(m.box.querySelector("p"), p); m.end();
 });

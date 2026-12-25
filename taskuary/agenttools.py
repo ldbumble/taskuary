@@ -178,6 +178,11 @@ TOOLS = {
     # ...and, where two agents share a task, the one fact that ends their exchange (the owner, 2026-12-18: "they stop when the agent says i agree")
     'agree': ('own', "Records that you agree with the other agent's work as it stands and have nothing to change: the other agent is not woken by this turn's answer.",
               _S({}), ('GET', '/api/tasks/1')),
+    # ...and, on a task that holds several items worked as one (batch.py), what each came to: `taskuary --item`, for an agent with no shell
+    'report_item': ('own', "Puts what you found or did on one item of this task on its line. `settled`: nothing is left on it for the owner. Answers with what comes next.",
+                    _S({'item': {'type': 'integer', 'description': 'its number'}, 'result': _STR, 'overlap': {**_STR, 'description': 'another item it duplicates, conflicts with or needs'},
+                        'settled': {'type': 'boolean'}, 'propose': {'type': 'string', 'enum': ['merge', 'close', 'changes'], 'description': 'a pull request: what should happen to it'}},
+                       ('item', 'result')), ('POST', '/api/agent/item')),
     # ...and the list itself (the owner, 2026-11-09: "no new table - triage's to-do list IS the issue list")
     'todos': ('own', "Change this task's to-do list: `add` to-dos (their words), `reword` {id: new words}, `merge` [{ids: [one"
                      " thing said twice], text?}] folds duplicates into the first. Returns the list with ids. Only its"
@@ -347,6 +352,7 @@ TOOLS = {
                     'subject': _STR, 'cc': {'type': 'array', 'items': _STR, 'description': 'email reply: with only=true, its only copies; with only=false, added to Reply all'},
                     'bcc': {'type': 'array', 'items': _STR},
                     'answers': {'type': 'integer', 'description': 'reply: the message it answers'},
+                    'batch_item': {'type': 'integer'},
                     'only': {'type': 'boolean', 'description': 'email reply to a group: true - the reply target and any `cc` only; false - everyone on it (Reply all). A group reply names one.'},
                     'from': {'type': 'string', 'description': 'email: a connected mailbox'},
                     'guessed': {'type': 'array', 'items': _STR, 'description': 'addresses you guessed'},
@@ -754,8 +760,10 @@ def listing(skip=(), tid=None, store=None) -> list:
     from . import systemtools
     # ...and on a task he started with two agents, the one stop of their exchange is in hand from the start (TQ-1633: it was behind find_tools,
     # never found, and the two said "done" to each other 27 times)
+    from . import batch
     from .debate import shared
-    have = ({*CORE, *found_on(tid), *(BROWSING if browsing(store, tid) else ()), *(('agree',) if store is not None and shared(store, tid) else ())}
+    have = ({*CORE, *found_on(tid), *(BROWSING if browsing(store, tid) else ()), *(('agree',) if store is not None and shared(store, tid) else ()),
+             *(('report_item',) if store is not None and str(tid or '').isdigit() and batch.is_batch(store, int(tid)) else ())}
             - {'run_system'} if 'find_tools' not in skip else set(TOOLS))
     if store is not None and 'find_tools' not in skip and 'search_messages' not in skip:
         from . import chatread
@@ -1476,11 +1484,6 @@ def _card_call(store, tid: int, name: str, args: dict, doors: dict, skip=()) -> 
     if TOOLS[name][0] == 'propose' and isinstance((args or {}).get('items'), list) and len(args['items']) == 1 and isinstance(args['items'][0], dict):
         args = {**{k: v for k, v in args.items() if k != 'items'}, **args['items'][0]}
     from . import card
-    # ...AND A TICK BESIDE A CARD THAT WAITS WAITS WITH IT (card.tie): it ticks as his press goes, never on his no
-    if name == 'tick' and (args or {}).get('done', True) is not False and any(i['id'] == (it := str(args.get('item') or '').strip().strip('[]'))
-                                                                             for i in store.task_checklist(int(tid))) \
-            and (tied := card.tie(store, tid, it, _turn_began(store, tid))):
-        return answer(not_done=f'[{it}] is not ticked: it ticks as his press on the card {_named_cards(store, tid, tied)} goes', next='nothing to do for it until then')
     raises = TOOLS[name][0] == 'propose'
     then, todo, args = ((args or {}).get('after_press') or (args or {}).get('then'), (args or {}).get('todo'),
                         {k: v for k, v in (args or {}).items() if k not in ('after_press', 'then', 'todo')}) if raises else (None, None, args)
@@ -1499,8 +1502,6 @@ def _card_call(store, tid: int, name: str, args: dict, doors: dict, skip=()) -> 
     except ValueError:
         if TOOLS[name][0] == 'propose': _failed(store, tid, name)
         raise
-    if name == 'tick' and (args or {}).get('done', True) is not False and (bad := _failed_now(store, tid)) and isinstance(got := json.loads(out), dict):
-        out = _j({**got, 'failed_this_turn': bad})
     # ...and WHAT WENT IN FRONT OF HIM AFTER IT MAKES GOOD THE ACT THAT FAILED BEFORE IT IN THIS TURN - a card raised, a question asked, a view
     # or a file shown (the design loop, 2026-12-06: a post refused for naming no network; the post handed to him as a file on one walk, and
     # on another he was asked where and said "just write it here" - and the tick after it was refused "propose failed in this turn", with
@@ -2157,12 +2158,27 @@ def _call(store, tid: int, name: str, args: dict, doors: dict, skip=()) -> str:
         # its cards - stood in the chat as a file of its own): a card that carries it draws it; `show` hands it to him where it is the answer
         return (f"Drew {out['name']} with {out['label']} - a file of this task, {out['file']}. Not in his chat: a card you name it on as its "
                 "`media` draws it there, and `show` puts it in the chat where the picture itself is what he asked for.")
-    if name == 'tick': return _j(doors['tick'](tid, str(a['item']), a.get('done', True) is not False))
+    if name == 'tick':
+        # Use the same validated item and boolean for both the waiting card and the checklist.
+        from . import card
+        it = str(a['item']).strip().strip('[]')
+        done = str(a.get('done', True)).lower() != 'false'
+        if done and any(i['id'] == it for i in store.task_checklist(int(tid))) \
+                and (tied := card.tie(store, tid, it, _turn_began(store, tid))):
+            return answer(not_done=f'[{it}] is not ticked: it ticks as his press on the card {_named_cards(store, tid, tied)} goes', next='nothing to do for it until then')
+        got = doors['tick'](tid, str(a['item']), done)
+        if done and (bad := _failed_now(store, tid)) and isinstance(got, dict):
+            got = {**got, 'failed_this_turn': bad}
+        return _j(got)
     if name == 'set_level':
         if (want := str(a.get('level') or '').strip().lower()) not in ('quick', 'standard', 'hard'): raise ValueError(wrong(name, '`level` is quick, standard or hard', a, 'level'))
         if (now := store.judge_task(int(tid), {'difficulty': want}, 'agent').get('Difficulty')) != want:
             return answer(not_done=f'the level stays {now} - the owner set it himself', next='go on at this level')
         return answer(done=f'This task is {want} work from its next turn on.')
+    if name == 'report_item':
+        from . import batch
+        if not batch.is_batch(store, tid): return answer(not_done='this task is one piece of work, not several items', next='go on')
+        return _j(batch.report(store, tid, a['item'], str(a.get('result') or ''), str(a.get('overlap') or ''), a.get('settled') is True, 'agent', str(a.get('propose') or '')))
     if name == 'agree':
         from . import events, general
         if not (store.get_task(int(tid)) or {}).get('AgentPair'): return answer(not_done='this task has one agent, so there is nobody to wake', next='go on')
@@ -2301,6 +2317,23 @@ def _at(x): return str(x or '').replace('T', ' ')[:19]
 
 
 def _review(store, tid: int, a: dict, doors: dict) -> str:
+    "One propose call's card - on a task of several items (batch.py), the card of the one it names: a reply answers that item's own newest message."
+    from . import batch
+    n, a = a.get(batch.NAMED), {k: v for k, v in a.items() if k != batch.NAMED}
+    if n in (None, '') or not batch.is_batch(store, tid): return _one_card(store, tid, a, doors)
+    if not (it := batch.at(store, tid, n)): raise ValueError(refusal(f'there is no item {echo(n)} on this task', f'its items are numbered 1 to {len(store.batch_items(tid))}'))
+    if str(a.get('kind') or '').strip().lower() == 'reply':
+        if a.get('answers') and (batch.of_mail(store, tid, a['answers']) or {}).get('ItemId') != it['ItemId']:
+            raise ValueError(refusal(f"message {echo(a['answers'])} is not on item {n}", f'leave `answers` out and it answers the newest on item {n}'))
+        a = {**a, 'answers': a.get('answers') or batch.newest(store, tid, it)}
+    out = _one_card(store, tid, a, doors)
+    try: got = json.loads(out)
+    except (TypeError, ValueError): return out
+    if isinstance(got, dict) and isinstance(rid := got.get('review_id', got.get('review')), int): batch.name(store, rid, n)
+    return out
+
+
+def _one_card(store, tid: int, a: dict, doors: dict) -> str:
     from . import proposals, verdicts
     from .proposals import post_of, post_type
     from .wrapup import joined, no_correspondent

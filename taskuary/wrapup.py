@@ -512,6 +512,22 @@ def _agent_reply(store, task_id: int, text: str, agent: str = 'agent', run_id: i
         except Walled as e: return {'ok': False, 'why': str(e)}
         if (why := not_answered_here(store, task_id, answers)): return {'ok': False, 'why': why}
         facts.append(theirs(store, task_id, store.get_message(answers)))
+    # ONE ITEM OF A BATCH IS ANSWERED ON ITS OWN THREAD (batch.crossed): one agent holds every sender's mail here, so which one, its people and
+    # its files are checked - and `to` is then only who on it hears
+    from . import batch
+    of_item = batch.is_batch(store, task_id) and agent != 'owner'
+    if of_item:
+        if not answers and str(to or '').strip(): answers = (addressee(store, task_id, to)[0] or {}).get('MessageId')
+        if not answers and len(its := store.batch_items(task_id)) == 1: answers = batch.newest(store, task_id, its[0])
+        if not answers: return {'ok': False, 'why': 'this task holds several items - name the one this answers by its number (`batch_item`), or its message (`answers`); nothing was saved'}
+        # ...a `to` beside it names who on that thread it answers: their own message there, and nobody who is only on another item
+        if (why := batch.crossed(store, task_id, answers, [to, *(_addrs(cc) or [])], files or ())): return {'ok': False, 'why': why}
+        if str(to or '').strip() and _person(store, answers) != _person(store, (hit := addressee(store, task_id, to)[0] or {}).get('MessageId')):
+            if batch.of_mail(store, task_id, hit.get('MessageId')) != batch.of_mail(store, task_id, answers):
+                return {'ok': False, 'why': f'{to} did not write on that item - nothing was saved. Leave `to` out to answer who did, and name others in `cc`; a letter to somebody else is kind email'}
+            answers = hit['MessageId']
+        to = ''
+    same_thread = lambda mid, on: not of_item or batch.of_mail(store, task_id, mid) == batch.of_mail(store, task_id, on)
     held = store.held_review(task_id) or {}
     # A LETTER TO SOMEONE NAMED, WITH NOBODY ON THE TASK TO ANSWER, IS A NEW EMAIL TO THEM (walk 34: "draft the email to Grainco" on an idea's
     # task - no thread - was kept as a hidden result under "agent done"): one email card for his press, its To found or left for him to fill
@@ -530,7 +546,7 @@ def _agent_reply(store, task_id: int, text: str, agent: str = 'agent', run_id: i
             hit, why = addressee(store, task_id, to)
             if not hit: return {'ok': False, 'why': why}
         mid = answers if answers and not str(to or '').strip() else hit['MessageId']
-        if held and _person(store, held.get('MessageId')) != _person(store, mid): held = {}
+        if held and (_person(store, held.get('MessageId')) != _person(store, mid) or not same_thread(held.get('AnswersMid') or held.get('MessageId'), mid)): held = {}
     else:
         # ...TWO PEOPLE WAITING ON TWO CONVERSATIONS, THE REPLY SAYS WHICH (walk 6, CLI F9: with no `to`, the reply written for Gail's mail
         # went "To Paula", whose chat line was the newest row) - the people of one thread are one reply to all of it
@@ -603,7 +619,7 @@ def _agent_reply(store, task_id: int, text: str, agent: str = 'agent', run_id: i
     # left two "3pm works for me" drafts to Ray because Omar's "3?" had moved the first one's pin
     live = None if held else next((r for r in store._rows("SELECT * FROM review WHERE TaskId=? AND Status='pending' AND Kind IN ('draft_reply','draft') "
                                                           'ORDER BY Kind DESC, ReviewId DESC', (task_id,))
-                                   if not (to_mid := r.get('AnswersMid') or r.get('MessageId')) or _person(store, to_mid) == _person(store, mid)), None)
+                                   if not (to_mid := r.get('AnswersMid') or r.get('MessageId')) or _person(store, to_mid) == _person(store, mid) and same_thread(to_mid, mid)), None)
     if sid and live and stale_draft(store, live, sid): supersede(store, live, agent); live = None
     # ...and one an EARLIER TURN left is that turn's answer: a different letter now is this turn's own draft, the old one superseded
     # ...and so is one no turn of the agent's wrote (triage's, the quick drafter's): rewritten in place, the new letter's card stood at that old

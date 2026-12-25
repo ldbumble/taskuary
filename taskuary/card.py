@@ -62,7 +62,7 @@ def state_of(r: dict) -> str:
     if cq.handed(r): return 'pressed' if cq.posting(r) else 'handed'       # ...his press under way on the card (sitepost), else the agent's
     if passed(r) or closed_with(r): return 'set_aside'       # ...his close put it down: he pressed nothing on it (the live app, 2026-12-08)
     if failed(r): return 'failed'
-    if s in ('approved', 'edited', 'sent'): return 'done'
+    if s in ('approved', 'edited', 'sent', 'copied'): return 'done'
     return 'done' if s in ('rejected', 'no_reply', 'closed_unsent') and r.get('DecidedBy') not in TAKERS else 'withdrawn'
 
 
@@ -127,7 +127,7 @@ def told_failed(store, rows) -> None:
         if x.get('ActError') and not x.get('ActTold'): store.review_told(x['ReviewId'])
 
 
-VERBS = {'approved': 'yes', 'sent': 'yes', 'edited': 'edited', 'rejected': 'no', 'no_reply': 'no', 'closed_unsent': 'no'}
+VERBS = {'copied': 'copy', 'approved': 'yes', 'sent': 'yes', 'edited': 'edited', 'rejected': 'no', 'no_reply': 'no', 'closed_unsent': 'no'}
 # ...A CARD HIS CLOSE PUT DOWN IS NO ANSWER TO IT (the real-AI walk, 2026-12-08: told "he turned it down" of a reply his Mark done had closed
 # unsent, both roads told him he had marked it "not needed"; on screen it read "No reply needed" beside a Dismiss marked as his press): set aside
 def closed_with(r: dict) -> bool:
@@ -410,6 +410,7 @@ def did(store, c: dict, verb: str = None) -> str:
         return f"{'Not sent' if letter else 'Not done'} - {err}. It waits for a press again."
     if st == 'pending' and not verb: return f'Waiting for his press: {what}.'
     if v == 'no': return f"{'Not sent' if letter else 'Dismissed'}: {what} - nothing {'went' if letter else 'ran'}."
+    if v == 'copy': return 'Copied for manual sending in Teams. Delivery unconfirmed.'
     if v == 'edited': return f'Sent {what}, as edited.'
     if st == 'done' and (g := cq.posted(r)): return went_said(store, r, g)
     if st == 'done' and cq.post_state(r) == cq.NOT_SEEN: return NOT_CONFIRMED
@@ -453,13 +454,13 @@ def unbacked(r: dict) -> dict:
 
 def view(store, r: dict, off=None) -> dict:
     """{id, state, verb, words, mark, error, url, presses, waits, lit, aside, post} of review row `r`. state: STATES; words: what became of it (did);
-    mark: approved | dismissed | failed | handed | aside | withdrawn | '' (not pressed yet); waits: his to press now (pending, not moved
+    mark: approved | copied | dismissed | failed | handed | aside | withdrawn | '' (not pressed yet); waits: his to press now (pending, not moved
     past, not queued behind another); lit: a press of his drawn lit on it; aside: why it stands greyed. `off`: the task's rows that do not
     stand for his press (store.off_table), read once for many rows; doubt: a Send that may have gone (doubt); send: its delivery (delivery)."""
     c = of_review(store, r); st = c['state']
     waits = st == 'pending' and r.get('Status') == 'pending' and not execution(r) and r['ReviewId'] not in (
         off if off is not None else store.off_table(r['TaskId']) if r.get('TaskId') and hasattr(store, 'off_table') else ())
-    mark = ('dismissed' if c['verb'] == 'no' else 'approved') if st == 'done' else MARKS.get(st, '')
+    mark = ('copied' if c['verb'] == 'copy' else 'dismissed' if c['verb'] == 'no' else 'approved') if st == 'done' else MARKS.get(st, '')
     return {'id': c['id'], 'state': st, 'verb': c['verb'], 'words': did(store, c), 'mark': mark, 'error': c['error'], 'url': _url(r),
             **({'execution': phase} if (phase := execution(r)) else {}),
             'presses': list(c['presses']), 'waits': waits, 'lit': waits and any(p != 'copy' for p in c['presses']), 'aside': _aside(store, r, mark), 'auto': auto(r),

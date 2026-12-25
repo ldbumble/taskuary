@@ -53,6 +53,8 @@ export const floatUp = (el, done, top = null) => {
   copy.removeAttribute("data-tq-in-air"); copy.style.setProperty("--tq-land-rise", `${by}px`); copy.style.setProperty("--tq-land-seen", far ? "0" : heard ? ".55" : "1");
   Object.assign(copy.style, { width: "100%", maxWidth: "none" });      // ...the seat is the width his bubble was just measured at
   seat.append(copy); air.append(seat); chat.append(air);
+  if (globalThis.__landTyped && !heard) { const ta = box.querySelector("textarea")?.getBoundingClientRect() || b; air.style.zIndex = 4; air.style.bottom = "0"; copy.style.setProperty("--tq-land-rise", "0px");
+    seat.append(copy); copy.animate([{ translate: `${ta.left - 9 - to.left}px ${(top ?? b.top) - to.top - under}px` }, { translate: "0 0" }], { duration: 850, easing: EASE }); }
   if (!aloft.has(chat)) aloft.set(chat, new Map()); aloft.get(chat).set(seat, el); g?.lands(); g?.go(0);
   // ...its landing comes off with it: left on for the draw that ends it, his line began to land all over again, gone for a frame (on video, 2026-12-25)
   const down = () => {

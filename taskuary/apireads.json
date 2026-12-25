@@ -1,6 +1,13 @@
 {
   "_": "A vendor's REST API, read with a key (apireads.py): each row is the base (or the card's own address for a self-hosted one), how the key rides (bearer / header+format / query / basic, or google / graph: the app's own sign-ins), the cheap GET the card's Test makes, and the vendor's page it was read off (2026-11-08). The Connections page reads the same rows.",
   "services": {
+    "greptile": {"title": "Greptile", "base": "https://api.greptile.com/v1", "auth": "bearer", "probe": "/repositories",
+      "get": ["/repositories", "/repositories/<id>", "/code-reviews", "/code-reviews/<id>", "/findings"],
+      "docs": "https://www.greptile.com/docs/api-reference/v1/code-reviews/create-a-code-review", "key": "organization API key", "key_page": "Greptile organization settings",
+      "scope_hint": "Member or Admin access to start a review. Connect the repository in Greptile first",
+      "desc": "Find a repository with GET /repositories, check existing PR reviews with GET /code-reviews and read findings with GET /code-reviews/<id>. Request an API review without posting comments on the PR.",
+      "writes": [["POST", "/code-reviews"]], "write_scope": "a Greptile Member or Admin role",
+      "write_says": "asks Greptile to review this open PR using your organization's quota, without posting to the PR"},
     "vercel_api": {"get": ["/v6/deployments"], "title": "Vercel", "base": "https://api.vercel.com", "auth": "bearer", "probe": "/v9/projects",
       "docs": "https://vercel.com/docs/rest-api", "key": "access token", "key_page": "Vercel account settings, Tokens (https://vercel.com/account/tokens)",
       "desc": "Read projects and deployments with GET /v9/projects and GET /v6/deployments. The Vercel CLI uses the same token."},

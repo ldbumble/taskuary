@@ -15,6 +15,25 @@ const waiting = (tid) => chatOf(tid).items.flatMap((x) => (x.kind === "card" ? [
 const turn = (cards) => ({ id: "t:1", kind: "turn", state: "done", steps: [], cards });
 const read = (n, items, more = {}) => ({ rev: `r${n[0]}.${n[1]}`, n, items, pending: [], ...more });
 
+test("a waiting card holds an early or delayed parallel call until the server releases it", () => {
+  const tid = 193, a = { id: "a", k: "tool" }, b = { id: "b", k: "tool" };
+  const poll = (n, steps, c) => land(tid, read([n, n], [{ ...turn(c ? [c] : []), state: "working", steps }]));
+  const push = () => stream(tid, [{ tid, turn: "t:1", step: b }]);
+  const ids = () => chatOf(tid).items[0].steps.map((s) => s.id);
+  poll(1, [a]);
+  push();
+  assert.deepEqual(ids(), ["a", "b"]);
+  poll(2, [a], card({ after: "a" }));
+  assert.deepEqual(ids(), ["a"]);
+  push();
+  assert.deepEqual(ids(), ["a"]);
+  poll(3, [a], card({ after: "a" }));
+  assert.deepEqual(ids(), ["a"]);
+  poll(4, [a, b], card({ after: "a", status: "approved", waits: false }));
+  assert.deepEqual(ids(), ["a", "b"]);
+  forget(tid);
+});
+
 test("a delayed poll or push cannot rewind text, but a real correction can shorten it", () => {
   const tid = 91, said = (wordRev, text) => ({ id: "s:1", k: "said", wordRev, text });
   const poll = (n, step) => land(tid, read([n, n], [{ ...turn([]), state: "working", steps: [step] }]));

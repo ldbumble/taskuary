@@ -2330,6 +2330,39 @@
       }
     },
     {
+      "type": "greptile",
+      "title": "Greptile",
+      "group": "Developer",
+      "planned": false,
+      "desc": "Request a review of an open pull request and read findings for the reviewed commit. API reviews stay in Greptile without posting to the PR.",
+      "hosts": ["greptile.com"],
+      "match": ["greptile", "greploop", "pull request review", "pr review"],
+      "capabilities": ["PR review", "pull request review", "code review", "review findings", "Greploop"],
+      "operations": {
+        "greptile_read": [
+          ["Find a connected repository by remote URL", {"path":"/repositories","params":{"remoteUrl":"https://github.com/owner/repo"}}],
+          ["Check for an existing review of this PR before requesting another", {"path":"/code-reviews","params":{"repositoryId":"104829","mergeRequestKey":"42"}}],
+          ["Read status and findings by review ID. Compare headCommitKey with the current PR head", {"path":"/code-reviews/<id>"}]
+        ],
+        "greptile_write": [
+          ["Request a private PR review using Greptile's repository ID and the PR number", {"method":"POST","path":"/code-reviews","body":{"repositoryId":"104829","changeType":"MERGE_REQUEST","mergeRequestKey":"42","post":false}}]
+        ]
+      }
+    },
+    {
+      "type": "greptile_mcp",
+      "system": "greptile",
+      "title": "Greptile",
+      "group": "Developer",
+      "planned": false,
+      "desc": "Sign in to Greptile to inspect pull requests, review scores, findings and unresolved comments from your agent.",
+      "match": ["greptile mcp", "greploop"],
+      "mcp": {
+        "url": "https://api.greptile.com/mcp",
+        "docs": "https://www.greptile.com/docs/mcp/setup"
+      }
+    },
+    {
       "type": "github_mcp",
       "system": "github",
       "title": "GitHub",

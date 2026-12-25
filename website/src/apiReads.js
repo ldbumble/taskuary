@@ -43,7 +43,7 @@ const keyed = (t, r) => ({
   push: t === "line" || t === "sendgrid",
   howto: [...(borrowed[r.auth] ? [`${r.key ? "It" : "Nothing to paste: it"} reads with ${borrowed[r.auth]} - set that card up first.`] : []),
     ...(r.keyless ? [r.local_tls ? `Nothing to paste: start it on this computer and sign in there - ${r.host_hint}.` : `Nothing to paste: give the address of your ${r.title}: ${r.host_hint}.`]
-      : r.key ? [`Get the ${r.key} from ${r.key_page}. A read-only one is enough.`] : []),
+      : r.key ? [`Get the ${r.key} from ${r.key_page}.${r.writes ? "" : " A read-only one is enough."}`] : []),
     ...(r.scope_hint ? [`That sign-in needs ${r.scope_hint}.`] : []),
     ...(ownHost(r) && !r.keyless ? [`Give the address of your ${r.title}: ${r.host_hint}.`] : []),
     ...(t === "line" || t === "sendgrid" ? [`${r.title} pushes to Taskuary, so it needs a public https address that reaches this computer - your own tunnel (cloudflared, ngrok) pointed at Taskuary's port. Point the vendor at your tunnel's address followed by {push_path} - only that path answers there, never the app.`] : []),

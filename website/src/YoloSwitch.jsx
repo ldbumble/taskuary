@@ -14,11 +14,16 @@ export const YOLO_TIP = "Run without asking: this task's approvals are pressed f
 const ASKS_TIP = "Every approval waits for your press.";
 
 export default function YoloSwitch({ on, onChange, busy = false, slim = false }) {
-  const [at, setAt] = useState(null);
   const items = [
     { text: "Asks first", on: !on, press: () => on && onChange(false), title: ASKS_TIP },
     { text: "Runs without asking", on: !!on, press: () => !on && onChange(true), title: YOLO_TIP }];
-  if (!slim) return <span data-tq-yolo={on ? "on" : "off"} style={{ display: "inline-flex" }}><Toggle label="Approvals" busy={busy} testid="yolo" items={items} /></span>;
+  if (slim) return <CompactYoloSwitch on={on} items={items} busy={busy} />;
+  return <span data-tq-yolo={on ? "on" : "off"} style={{ display: "inline-flex" }}><Toggle label="Approvals" busy={busy} testid="yolo" items={items} /></span>;
+}
+
+// Switching to the full controls unmounts the compact menu along with its anchor.
+function CompactYoloSwitch({ on, items, busy }) {
+  const [at, setAt] = useState(null);
   const now = items.find((i) => i.on);
   return <span data-tq-yolo={on ? "on" : "off"} style={{ display: "inline-flex", flexShrink: 0 }}>
     <Button type="button" disabled={busy} aria-haspopup="menu" aria-expanded={!!at} aria-label={`Approvals: ${now.text}`} title={now.title} onClick={(e) => setAt(e.currentTarget)}

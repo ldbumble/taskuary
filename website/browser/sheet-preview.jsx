@@ -1,0 +1,6 @@
+// Throwaway: a sheet wider and longer than its card
+import "../src/fonts.css"; import "../src/appTheme.css"; import "../src/publishedPages.css";
+import React from "react"; import { createRoot } from "react-dom/client"; import { AppThemeProvider } from "../src/AppThemeProvider.jsx";
+const H = ["Site", "January", "February", "March", "April", "May", "June", "Total"], S = ["Oak Ridge", "Lakeview", "Riverside", "Millbrook", "Fairhaven", "Harbor", "Elm Court", "Northgate", "Westbrook", "Pine Hill"];
+createRoot(document.getElementById("root")).render(<AppThemeProvider><div style={{ padding: 14, background: "var(--tq-bg,#f7f5f0)" }}><div data-tq-sheet-preview="" data-tq-box="" style={{ display: "flex", flexDirection: "column", height: 260, border: "1px solid var(--tq-border,#ddd)", borderRadius: 12, overflow: "hidden", background: "var(--tq-frame-bg,#fff)" }}>
+  <div className="tq-published-table tq-sheet-grid"><table style={{ whiteSpace: "nowrap" }}><thead><tr>{H.map((h) => <th key={h}>{h}</th>)}</tr></thead><tbody>{S.map((s, i) => <tr key={s}><td>{s}</td>{H.slice(1).map((h, j) => <td key={h}>{(12480 + i * 731 + j * 417).toLocaleString()}</td>)}</tr>)}</tbody></table></div></div></div></AppThemeProvider>);

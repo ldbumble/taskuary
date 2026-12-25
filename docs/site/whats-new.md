@@ -2,6 +2,10 @@
 
 What each release changed, newest first. Ask the Assistant "what changed in the last update?" and it reads this page.
 
+## 0.5.0.89 - 2026-12-24
+
+- A deploy is one card, on a task that asks first too
+
 ## 0.5.0.88 - 2026-12-24
 
 - A routine that did its job closes itself, and signing in to an AI app is checked by its answer

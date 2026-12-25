@@ -22,7 +22,7 @@ agent works them top-down and says what it found per item. The rules the owner s
     the warning, in the same batch. A warning, never a gate - the separate danger call, the batch apart and its read-only
     review went (the owner, 2026-10-15: "remove batch.dangers ... check for danger only in terms of ranking and add warning").
 """
-import json, re, threading
+import re, threading
 from loguru import logger
 
 from .store import task_ref
@@ -379,7 +379,7 @@ def seed(store, tid, repo: str = None, cwd: str = None, instruction: str = None)
                'processes, hidden or obfuscated code, changes to CI, dependencies or build scripts. Building a stranger\'s branch '
                'runs their code. You may read, and check an item\'s branch out in a worktree of your own to build it and run its '
                'tests; an item marked JUDGED DANGEROUS is never built or run here.')
-             + ' Pushing, committing to the checkout, commenting, merging and closing are the owner\'s, after he reads what you found.',
+             + ' Committing to the checkout, commenting, merging and closing are the owner\'s, after he reads what you found.',
              f"ORDER: {', '.join(str(i['Place']) for i in todo) or 'none left open'}.",
              f'AN ITEM\'S REPORT: {REPORT} <n> --result "<two or three sentences: what it is, whether it is right, '
              'what you propose>" --propose merge|close|changes [--overlap "<item and how>"] [--settled]. --settled: '
@@ -409,46 +409,10 @@ def report(store, tid, place: int, result: str, overlap: str = '', settled: bool
             and not outside_row(store, store.get_message(it.get('MessageId')) or {}):
         fix(store, tid, it | {'Result': ' '.join(str(result or '').split())[:1200]})
         return {'ok': True, 'item': place, 'state': 'working'}
-    ready = to_merge(store, tid)
+    from . import mergeset
+    ready = mergeset.to_merge(store, tid)
     return {'ok': True, 'item': place, 'state': 'done' if settled else 'needs_you',
-            **({'next': 'every item is reviewed: one card merges the ones to merge - propose ' + json.dumps({'kind': 'git', 'how': 'merge', 'items': ready})} if ready else {})}
-
-
-# ONE CARD MERGES THEM (the owner, 2026-12-24: "any bulk processing at the end should use the bulk card we already have to do that where you can
-# click merge all"): the agent asks it in one call of `items`, each the ordinary merge card (proposals.closing), pressed as one (bulkcard)
-def to_merge(store, tid) -> list:
-    "Once nothing is left to review: the pull requests the agent says to merge, as `propose` takes them - [] before, or where a merge card waits already."
-    its = store.batch_items(tid)
-    if any(i['State'] in ('waiting', 'working') for i in its): return []
-    if store._one("SELECT 1 x FROM review WHERE TaskId=? AND Status='pending' AND Kind='action' AND DraftText LIKE '%\"merge_pr\"%'", (tid,)): return []
-    return [{'number': pull(i['Link'])[1]} for i in its if i['State'] == 'needs_you' and i.get('Propose') == 'merge' and i.get('Sha')
-            and pull(i.get('Link')) and i.get('Fix') != 'done']
-
-
-def merging(store, tid, p: dict) -> dict:
-    """The merge card of ONE pull request of this batch: only one that is on it, reviewed, and pinned to the head the agent read - so a commit
-    pushed since is GitHub's refusal, never merged unread. A ValueError says what is in the way."""
-    n = str(p.get('number') or '').lstrip('#')
-    it = next((i for i in store.batch_items(tid) if (at := pull(i.get('Link'))) and str(at[1]) == n), None)
-    if not it: raise ValueError(f"{'#' + n if n else 'no `number`'} is not a pull request of this batch - name one of its own by `number`")
-    if it['State'] != 'needs_you' or not it.get('Sha'):
-        raise ValueError(f"#{n} {'already ended' if it['State'] == 'ended' else 'is not reviewed as it stands now'} - no merge card was raised for it")
-    if it.get('Fix') == 'done': raise ValueError(f"#{n} was fixed in a pull request of its own - it is merged from its line in the list")
-    repo, num = pull(it['Link'])
-    return {'action': 'merge_pr', 'repo': repo, 'number': num, 'sha': it['Sha'], 'closeout': True, 'theirs': True, 'title': it.get('Title') or f'#{num}',
-            'text': str(p.get('text') or '').strip(), 'why': str(p.get('why') or '').strip() or it.get('Result') or ''}
-
-
-def merged(store, tid, p: dict, actor: str = 'owner') -> None:
-    "His press merged one: its line ends."
-    it = next((i for i in store.batch_items(tid) if pull(i.get('Link')) == (p.get('repo'), int(p.get('number') or 0))), None)
-    if it: set_item(store, tid, it['ConversationId'], actor, State='ended', EndedWhy='You merged it on GitHub.')
-
-
-def his_merge(store, tid, p: dict, kinds=()) -> bool:
-    """Is card `p` the merge a batch's review ends in - his to press on every task, one that runs without asking too: the review is what he
-    asked for, and what to merge is his answer to it (the owner, 2026-12-24: "suggest review/changes", then he clicks "merge all")."""
-    return (p.get('action') == 'merge_pr' or 'ship' in (p.get('kinds') or kinds or ())) and is_batch(store, tid)
+            **({'next': ready} if ready else {})}
 
 
 def set_item(store, tid, conv, actor: str = 'agent', **fields) -> bool:

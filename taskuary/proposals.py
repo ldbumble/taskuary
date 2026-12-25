@@ -1449,8 +1449,8 @@ def closing(store, tid: int, p: dict) -> dict:
     the summary a merge is squashed with, or the comment an issue is closed with. A close_issue with none due is the plain act it always was;
     a merge or a tracker's close with none is a ValueError saying so."""
     if p.get('action') not in CLOSEOUT: return p
-    from . import batch
-    if p['action'] == 'merge_pr' and batch.is_batch(store, tid): return batch.merging(store, tid, p)
+    from . import batch, mergeset
+    if p['action'] == 'merge_pr' and batch.is_batch(store, tid): return mergeset.merging(store, tid, p)
     due = closeout_due(store, tid)
     # ...a merge card names the very commit it merges: with none read, his press would have merged whatever the head had become by then
     if due and due['action'] == 'merge_pr' and not due.get('sha'):
@@ -1491,9 +1491,9 @@ def settle(store, rv: dict, verb: str, actor='owner') -> None:
         # was, the task read done, and every card behind it waited for good): the card he pressed ends as dismissed, where it stands
         from .cardqueue import handed
         if str(p.get('card') or '').isdigit() and handed(c := store.get_review(int(p['card'])) or {}): store.review_unhanded(c['ReviewId'], 'rejected', None, STEP_NO)
-    from . import batch
+    from . import batch, mergeset
     of_batch = _action(rv) == 'merge_pr' and batch.is_batch(store, tid)          # ...one line of many: the batch goes on, or closes on its last
-    if of_batch and verb in ('approve', 'edit'): batch.merged(store, tid, _draft(rv), actor)
+    if of_batch and verb in ('approve', 'edit'): mergeset.merged(store, tid, _draft(rv), actor)
     if _action(rv) not in CLOSEOUT or of_batch:
         # a proposal a finished agent left waiting (wrapup.finish): once the last one is answered, yes or no, the task is
         # back on the owner - open, nobody else's turn - for their Mark done. It used to close here.
@@ -1629,7 +1629,7 @@ def _run(store, rv: dict, p: dict, tid, a: str, actor: str, edited, skip_checks:
         # GITHUB'S STATE DECIDES, the same reading that drew the card (ghcloseout.assess): what this repo's rules say about
         # this pull request, never our guess at them. "Close out anyway" passes only what the card offered it for.
         seen = ghcloseout.assess(store, repo, num, reads=ghcloseout.READS)
-        cur = seen['pr']
+        cur, method = seen['pr'], p.get('method') or seen['method']
         if seen['state'] == 'merged': out = {'merged': f'{repo}#{num}', 'already': True}
         elif seen['state'] == 'closed': raise RuntimeError(f'#{num} was closed on GitHub without merging - nothing to merge')
         else:
@@ -1638,12 +1638,16 @@ def _run(store, rv: dict, p: dict, tid, a: str, actor: str, edited, skip_checks:
             # the PR's own title leads the squash (GitHub's default); the summary, when there is one, is its body
             try:
                 sha = github.merge_pr(c['Secret'], repo, num, p.get('sha') or cur['sha'], None, p.get('text') or None,
-                                      method=seen['method'], p=cur)
+                                      method=method, p=cur)
             except github.Refused as e:
                 github.learn(c['Secret'], repo, e)          # the next card reads the grant GitHub just named as missing
                 raise
-            out = {'merged': f'{repo}#{num}', 'sha': sha[:7], 'url': cur.get('url'), 'method': seen['method'],
+            out = {'merged': f'{repo}#{num}', 'sha': sha[:7], 'url': cur.get('url'), 'method': method,
                    **({'note': seen['note']} if seen['note'] else {})}
+            # ...those it held (mergeset._holding) are in with it: a squash keeps none of their commits, so GitHub leaves each open - closed here
+            for h in (p.get('holds') or []) if method != 'merge' else []:
+                try: github.close_pr(c['Secret'], repo, h['number'])
+                except Exception as e: logger.warning(f"#{h['number']} went in with #{num} and could not be closed ({e})")
         if ci.pr_of(store, tid): ci._save_pr(store, tid, {**ci.pr_of(store, tid), 'state': 'closed', 'merged': True}, actor)
         if not out.get('already'):                   # the ledger: still merged in two weeks? (an already-merged PR was not our act)
             from . import outcomes

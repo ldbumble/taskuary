@@ -355,19 +355,19 @@ class OwnerActionTests(unittest.TestCase):
         for n in (1, 2): self.s.update_batch_item(self.tid, f'gh:northwind/portal#{n}', {'Sha': f'reviewed{n}'})
         return [batch.report(self.s, self.tid, i, 'Right fix; merge it.', propose='merge') for i in (1, 2)]
 
-    def ask(self, items):
+    def ask(self, items=None, **a):
         "The agent's own call, through the tool server it speaks to."
         from fastapi.testclient import TestClient
         from taskuary import server
         from test_agent_toolbox import hdr
         with mock.patch.object(server, 'store', self.s):
             r = TestClient(server.app).post(f'/api/mcp?task={self.tid}', headers=hdr(self.tid),
-                json={'jsonrpc': '2.0', 'id': 1, 'method': 'tools/call', 'params': {'name': 'propose', 'arguments': {'kind': 'git', 'how': 'merge', 'items': items}}}).json()['result']
+                json={'jsonrpc': '2.0', 'id': 1, 'method': 'tools/call', 'params': {'name': 'propose', 'arguments': {'kind': 'git', 'how': 'merge', **({'items': items} if items else {}), **a}}}).json()['result']
         if r['isError']: raise ValueError(r['content'][0]['text'])
         got = json.loads(r['content'][0]['text'])
         return {**got, 'batch': (self.s.get_review(got['review']) or {}).get('Batch')}
 
-    def test_a_reviewed_batch_ends_in_one_card_whose_press_merges_all(self):
+    def test_outsiders_reviewed_ones_end_in_one_card_whose_press_merges_all(self):
         from taskuary import bulkcard, ci, general, ghcloseout, github
         first, last = self.reviewed()
         self.assertNotIn('next', first, 'one is still to be reviewed')
@@ -398,6 +398,86 @@ class OwnerActionTests(unittest.TestCase):
         with mock.patch.object(gate, 'deploy', return_value=(True, 'k')), mock.patch.object(presspolicy, '_yes', return_value={'k'}), \
              mock.patch.object(gate, 'theirs', return_value=False):
             self.assertEqual(yolo.given(self.s, rows), '', 'nor does an earlier merge he pressed answer for this one')
+
+    # ── the team's own go in as one pull request (the owner, 2026-12-25) ──
+    def team(self, *places, heads=None, head='combined9', methods=('merge', 'squash'), state='open'):
+        "Items of the team's own, and GitHub as it stands: #9 is the branch the agent made, `heads` what its history holds."
+        from taskuary import github
+        ours = {self.s.batch_items(self.tid)[i - 1]['MessageId'] for i in places}
+        live = {1: 'reviewed1', 2: 'reviewed2', 9: head}
+        for p in (mock.patch.object(batch, 'outside_row', side_effect=lambda s, r: r.get('MessageId') not in ours),
+                  mock.patch.object(github, 'pr', side_effect=lambda t, r, n: {'sha': live[n], 'state': state, 'url': 'u'}),
+                  mock.patch.object(github, 'holds', side_effect=lambda t, r, h, sha: h == head and sha in (heads or ())),
+                  mock.patch.object(github, 'repo_info', return_value={'methods': list(methods)})):
+            p.start(); self.addCleanup(p.stop)
+
+    def waiting(self): return [json.loads(r['DraftText']) for r in self.s._rows("SELECT DraftText FROM review WHERE TaskId=? AND Status='pending'", (self.tid,))]
+
+    def press(self, rid, method='squash', **kw):
+        from taskuary import ci, general, ghcloseout, github, verdicts
+        seen = {'state': 'clean', 'ok': True, 'reason': '', 'note': '', 'offers': [], 'method': method, 'pr': {'sha': 'newer', 'url': 'u'}}
+        with mock.patch.object(ci, '_conn', return_value={'Secret': 'tok'}), mock.patch.object(ghcloseout, 'assess', return_value=seen), \
+             mock.patch.object(github, 'merge_pr', **(kw or {'return_value': 'abcdef123'})) as merge, mock.patch.object(github, 'close_pr') as close, \
+             mock.patch.object(general, 'to_agent', return_value='woke'):
+            verdicts.decide(self.s, self.s.get_review(rid), 'approve')
+        return merge, close
+
+    def test_the_teams_own_are_asked_for_as_one_pull_request(self):
+        self.team(1, 2); first, last = self.reviewed()
+        self.assertNotIn('next', first)
+        self.assertIn('#1, #2 go in as one pull request', last['next'])
+        self.assertIn('{"kind": "git", "how": "merge", "number": "<that pull request>"}', last['next'])
+
+    def test_one_of_the_teams_and_an_outsiders_stay_as_they_were(self):
+        self.team(1); _, last = self.reviewed()
+        self.assertIn('"items": [{"number": 1}, {"number": 2}]', last['next'])
+        with self.assertRaises(ValueError): self.ask(number=9)
+
+    def test_one_card_names_all_it_holds_and_one_press_ends_each_line(self):
+        from taskuary import ci
+        self.team(1, 2, heads=('reviewed1', 'reviewed2')); self.reviewed()
+        rid = self.ask(number=9)['review']; p = json.loads(self.s.get_review(rid)['DraftText'])
+        self.assertEqual((p['number'], p['sha'], p['method']), (9, 'combined9', 'merge'))
+        self.assertEqual(p['holds'], [{'number': 1, 'sha': 'reviewed1'}, {'number': 2, 'sha': 'reviewed2'}])
+        self.assertTrue('#1 change 1' in p['why'] and '#2 change 2' in p['why'], p['why'])
+        self.assertIn(9, ci.opened(self.s, 'northwind/portal'), 'its own, so no poll brings it in as one more to review')
+        merge, close = self.press(rid)
+        self.assertEqual((merge.call_args.args[2:4], merge.call_args.kwargs['method']), ((9, 'combined9'), 'merge'))
+        close.assert_not_called()
+        self.assertEqual([(i['State'], i['EndedWhy']) for i in self.s.batch_items(self.tid)], [('ended', 'You merged it on GitHub, in #9.')] * 2)
+        self.assertEqual(self.s.get_task(self.tid)['Status'], 'done')
+
+    def test_the_card_is_refused_with_the_one_that_is_missing(self):
+        self.team(1, 2, heads=('reviewed1',)); self.reviewed()
+        with self.assertRaisesRegex(ValueError, '#9 does not hold #2 as reviewed'): self.ask(number=9)
+        self.assertEqual(self.waiting(), [])
+
+    def test_one_he_left_out_is_never_in_the_branch(self):
+        self.team(1, 2, heads=('reviewed1', 'reviewed2')); self.reviewed()
+        self.s.add_batch_item(self.tid, 'gh:northwind/portal#3', None, 3, '#3 change 3', 'https://github.com/northwind/portal/pull/3')
+        self.s.update_batch_item(self.tid, 'gh:northwind/portal#3', {'Sha': 'reviewed1', 'State': 'needs_you'})
+        with self.assertRaisesRegex(ValueError, '#9 also holds #3, which is not one to merge'): self.ask(number=9)
+        self.assertEqual(self.waiting(), [])
+
+    def test_a_failed_press_leaves_every_line_open(self):
+        self.team(1, 2, heads=('reviewed1', 'reviewed2')); self.reviewed()
+        rid = self.ask(number=9)['review']; self.press(rid, side_effect=RuntimeError('a required check failed'))
+        self.assertIn('a required check failed', json.dumps(self.s.get_review(rid), default=str), 'with the reason, on its card')
+        self.assertEqual({i['State'] for i in self.s.batch_items(self.tid)}, {'needs_you'})
+
+    def test_where_no_merge_commit_is_allowed_each_it_held_is_closed(self):
+        self.team(1, 2, heads=('reviewed1', 'reviewed2'), methods=('squash',)); self.reviewed()
+        rid = self.ask(number=9)['review']
+        self.assertIn('each is closed once it is in', json.loads(self.s.get_review(rid)['DraftText'])['why'])
+        merge, close = self.press(rid)
+        self.assertEqual((merge.call_args.kwargs['method'], [c.args[2] for c in close.call_args_list]), ('squash', [1, 2]))
+
+    def test_the_combined_merge_waits_for_his_press_on_a_task_that_runs_without_asking(self):
+        from taskuary import yolo
+        self.team(1, 2, heads=('reviewed1', 'reviewed2')); self.reviewed()
+        self.s._exec('UPDATE task SET Yolo=1 WHERE TaskId=?', (self.tid,))
+        rid = self.ask(number=9)['review']
+        self.assertEqual(self.s.get_review(rid)['Status'], 'pending'); self.assertFalse(yolo.goes(self.s, self.s.get_review(rid)))
 
     def test_nothing_reviewed_is_not_merged(self):
         from taskuary import github

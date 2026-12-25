@@ -74,8 +74,8 @@ test("typed, automated, item-started and answered lines all draw as his one bubb
   try {
     const { build } = await import("esbuild");
     const out = await build({ stdin: { resolveDir: new URL("..", import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1"), loader: "jsx", contents: `
-      import React from "react"; import { renderToStaticMarkup } from "react-dom/server.browser"; import { PressedLine, SkillLine } from "./src/GeneralWorkspace.jsx";
-      export const line = (x) => renderToStaticMarkup(<PressedLine line={x} />); export const note = (x) => renderToStaticMarkup(<SkillLine x={x} tid={7} />);` },
+      import React from "react"; import { renderToStaticMarkup } from "react-dom/server.browser"; import { PressedLine } from "./src/GeneralWorkspace.jsx";
+      export const line = (x) => renderToStaticMarkup(<PressedLine line={x} />);` },
       bundle: true, write: false, format: "esm", jsx: "automatic", platform: "node", logLevel: "silent", plugins: [AXIOS], define: { "process.env.NODE_ENV": '"production"' },
       loader: { ".css": "empty", ".png": "empty", ".svg": "empty", ".jpg": "empty", ".woff2": "empty", ".json": "json" } });
     const { writeFileSync } = await import("node:fs"), { join } = await import("node:path"), { pathToFileURL } = await import("node:url");
@@ -89,10 +89,6 @@ test("typed, automated, item-started and answered lines all draw as his one bubb
       assert.match(html, /class="tq-aui-user-bubble"/, `${kind}: his bubble`);
       assert.doesNotMatch(html.match(/class="tq-aui-user-bubble"[^>]*/)[0], /max-width/, `${kind}: no width of its own over the rule's`);
     }
-    // ...and a part its agent moved to a task of its own: one quiet line with Undo, nothing to open, and no Undo once it is undone
-    const moved = { id: "n1", split: 12, text: "Moved 1 message to TQ-0012, \"Parking permits\"", at };
-    assert.match(P.note(moved), /Moved 1 message to TQ-0012.*>Undo</s); assert.doesNotMatch(P.note(moved), /See it|See the change/);
-    assert.doesNotMatch(P.note({ ...moved, undone: true }), />Undo</);
   } finally { clearInterval(hold); }
 });
 

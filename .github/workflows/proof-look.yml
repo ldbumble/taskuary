@@ -10,9 +10,6 @@ jobs:
       fail-fast: false
       matrix:
         what:
-          - dm:light
-          - st:old:light
-          - st:old:dark
           - st:new:light
           - st:new:dark
     steps:

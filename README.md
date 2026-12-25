@@ -9,17 +9,17 @@
 
 **Taskuary brings email, chats and tickets into one task list.** AI agents can investigate requests, gather files and draft replies. You review the work and decide what to send.
 
-**[Try the guided demo](https://taskuary.com/demo/?demo=guided)** · [Run locally](#run-locally) · [Documentation](https://taskuary.com/docs/) · [简体中文](https://github.com/ldbumble/taskuary/blob/master/README.zh-CN.md)
+**[Try the demo](https://taskuary.com/demo/)** · [Run locally](#run-locally) · [Documentation](https://taskuary.com/docs/) · [简体中文](https://github.com/ldbumble/taskuary/blob/master/README.zh-CN.md)
 
 [![Taskuary turns a supplier email into a cost analysis and a draft reply. Play the 18-second demo with sound.](https://raw.githubusercontent.com/ldbumble/taskuary/master/docs/readme/taskuary-in-motion.webp)](https://raw.githubusercontent.com/ldbumble/taskuary/master/docs/readme/Taskuary.mp4 "Watch with sound (18 seconds)")
 
 ## Try the demo
 
-Your bakery’s supplier is raising butter prices by 9%. In the guided demo, an agent calculates that the increase will cost you $180 a month, or $540 over the winter. It drafts a request for a fixed price. You can edit the reply and simulate sending it.
+Your bakery’s supplier is raising butter prices by 9%. In the demo’s first task, an agent calculates that the increase will cost you $180 a month, or $540 over the winter. It drafts a request for a fixed price. You can edit the reply and simulate sending it.
 
 The demo uses fictional data and simulated agent sessions. You don’t need an account or an AI key.
 
-To explore on your own, open the [sample inbox](https://taskuary.com/demo/) or [follow the tour](https://taskuary.com/docs/tour).
+To try a different example step by step, open the [guided request](https://taskuary.com/demo/?demo=guided) or [follow the tour](https://taskuary.com/docs/tour).
 
 - Open **Bakery - how did the autumn quarter go?** to review the supplier’s email alongside the bakery’s quarterly results.
 - Open **Reconcile the August GL export** to see why the bank feed and general ledger differ by 4,180. The agent traced the difference to four transfers.

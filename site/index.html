@@ -373,7 +373,7 @@
       <div class="card">
         <div class="os">Windows 10 / 11</div>
         <h3>The installer</h3>
-        <p>Installs for you alone — no admin rights, no Python. Start menu entry, and it opens.</p>
+        <p>Installs for you alone, with no Python. At the end, Windows asks once for permission to set up the agent sandbox.</p>
         <a class="btn primary" href="https://github.com/ldbumble/taskuary/releases/latest/download/TaskuarySetup.exe">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg>
           Download Taskuary for Windows</a>
@@ -383,7 +383,7 @@
       <div class="card">
         <div class="os">macOS · Linux · Windows</div>
         <h3>pip</h3>
-        <p>Python 3.10 or newer. Add the desktop extra for a native window.</p>
+        <p>Python 3.10 or newer. Agents run on Windows and macOS. On Linux you get the inbox and reports.</p>
         <div class="code"><button type="button" class="cp" onclick="copyCode(this)">copy</button>pip install taskuary
 taskuary
 <span class="c"># or a desktop window:</span>
@@ -392,10 +392,12 @@ pip install "taskuary[desktop]"</div>
       <div class="card">
         <div class="os">Any box</div>
         <h3>Docker</h3>
-        <p>For a home server. Keeps running across restarts.</p>
+        <p>For a home server. Gives you the inbox and reports. Agents don’t run in Docker yet.</p>
         <div class="code"><button type="button" class="cp" onclick="copyCode(this)">copy</button>git clone https://github.com/ldbumble/taskuary
 cd taskuary
-docker compose up -d</div>
+docker compose up -d
+<span class="c"># prints your sign-in link. It works once, within two minutes:</span>
+docker compose exec taskuary taskuary --link</div>
       </div>
     </div>
   </div>

@@ -70,9 +70,10 @@ Where it runs: what Taskuary sends to a hosted model, a background agent run, an
 - **Each connection has a ceiling** - read, write or admin - under **Settings → Agent permissions**. Set a connection
   an agent should only read to *read*.
 - **A stranger does not start an agent.** Work from someone outside the circle you set waits for your Start.
-- **Your own agents run as you.** A coding agent on your task runs with its CLI's permissions bypassed, as your user,
-  with a shell: it can read what your account can read, including this data folder. What it does inside your
-  repository is that CLI's own work. See [Security](https://taskuary.com/docs/security) for the full list of limits.
+- **Agents run inside a sandbox.** On Windows an agent runs as a separate Windows user, and on macOS inside a Seatbelt
+  profile. It can't read Taskuary's own data folder, your browser profiles or your saved keys. Inside that sandbox a
+  coding agent on your own task has a shell and its CLI's permission prompts are off, so it can read and change your
+  other files as you can. Agents don't run on Linux yet. See [Security](https://taskuary.com/docs/security) for the full list of limits.
 - **A push waits for your press.** A coding agent's `git push` (and anything that deploys) is held until you approve it - unless you set that repository's GitHub connection to act on its own, in which case it goes straight through.
 - **Link sharing** is off by default. Turned on, a second listener on your network serves only the shared links; the
   app and its API stay on `127.0.0.1`.

@@ -310,6 +310,8 @@ class SameApproval(unittest.TestCase):
         self.line, self.ran, self.rc = 'python look.py', [], 1
         def run(argv, *a, **k): self.ran.append(argv[-1]); return SimpleNamespace(returncode=self.rc, stdout=b'timed out', stderr=b'')
         for p in (mock.patch.object(sg.subprocess, 'run', run), ran_by(run), mock.patch.object(sg, '_tell', lambda *a, **k: None),
+                  # ...the presses under way are kept by card number, and each test's store numbers from 1: one an earlier test left refused this one's (macOS)
+                  mock.patch('taskuary.verdicts._RUNNING', set()),
                   # A failed command normally starts a follow-up agent. Its new turn can supersede the next test card.
                   mock.patch('taskuary.general.follow_up', return_value=True),
                   mock.patch('taskuary.llm.build_llm', return_value=object()),
@@ -510,6 +512,12 @@ class OneYesADeploy(unittest.TestCase):
         self.s.add_comment(self.tid, 'owner', general.USER_TYPE, 'Now make the tabs blue')
         self.assertEqual(self.by(self.MERGE), '')
 
+    def test_what_taskuary_tells_the_agent_mid_deploy_is_not_his_next_line(self):
+        "Waiting for its checks to pass, the agent is woken by a check-back or a mail: that turn opens on Taskuary's words, not the owner's."
+        from taskuary import general
+        self.yes(self.card(self.MERGE)); self.s.add_comment(self.tid, general.BRIEF_ACTOR, general.USER_TYPE, 'Your check-back is due: the checks on the pull request')
+        self.assertEqual(self.by(self.PROMOTE, ['ship']), 'same_deploy')
+
     def test_another_task_a_stranger_and_a_card_pressed_for_him_give_no_yes(self):
         from taskuary import gate
         rv = self.card(self.MERGE); yolo.stamp(self.s, [rv['ReviewId']], {'by': 'like_before', 'yes': True, 'why': 'x'})
@@ -538,6 +546,7 @@ class OneYesADeploy(unittest.TestCase):
             rv = self.ask("git add a.js; git commit -m 'Size the tabs'"); self.assertNotEqual(rv['Status'], 'pending')
             self.assertIn('ships nothing yet', card.auto(rv))
             rv = self.ask(self.MERGE); self.assertEqual(rv['Status'], 'pending', 'one card'); self.press(rv)
+            self.assertNotEqual(self.s.get_review(rv['ReviewId'])['Status'], 'pending', 'his press was taken')
             rv = self.ask('git push origin HEAD:deploy'); self.assertNotEqual(rv['Status'], 'pending')
             self.assertEqual(card.auto(rv), 'Part of the deploy you approved')
 

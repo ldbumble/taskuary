@@ -254,8 +254,14 @@ def _code_host_line(cmd: str) -> bool:
     return got
 
 
+def _his_last(store, tid) -> int:
+    "His last line on the task, in his own words: a check-back or a mail Taskuary opens a turn with is not him moving on."
+    from .general import BRIEF_ACTOR, USER_TYPE
+    return max((c['CommentId'] for c in store.list_comments(tid, internal=True) if c.get('ActorType') == USER_TYPE and c.get('Actor') != BRIEF_ACTOR), default=0)
+
+
 def deploy_step(store, tid, cmd: str, cwd: str, shell: str = '', steps: list = None) -> dict:
-    """{'repo', 'ships'} for a line that only works on one repo he connected, {} for any other - read once, as its card is filed: a press reads
+    """{'repo', 'line', 'ships'} for a line that only works on one repo he connected, {} for any other - read once, as its card is filed: a press reads
     the card, and never runs git to learn what it is a press of. `steps`: its steps as the gate read them already."""
     from . import floor, shellgate as sg
     his = {str(s.get('Address') or '').strip().lower() for s in sg._srcs(store)} - {''}
@@ -266,7 +272,7 @@ def deploy_step(store, tid, cmd: str, cwd: str, shell: str = '', steps: list = N
         to = str(a.get('to') or '')
         return (sg.repo_of(sg.folder(cwd, to)) if not to or to.startswith('@') else to if to != '?' else '').lower()
     repos = {repo(a) for a in steps} or {sg.repo_of(cwd).lower()}
-    return {'repo': r, 'ships': any(a.get('kind') == 'ship' for a in steps)} if len(repos) == 1 and (r := repos.pop()) in his else {}
+    return {'repo': r, 'line': _his_last(store, tid), 'ships': any(a.get('kind') == 'ship' for a in steps)} if len(repos) == 1 and (r := repos.pop()) in his else {}
 
 
 def deploy(store, tid, p: dict) -> tuple:
@@ -277,7 +283,7 @@ def deploy(store, tid, p: dict) -> tuple:
         d = {'repo': r, 'ships': p['action'] == 'merge_pr'} if r and r in {str(s.get('Address') or '').strip().lower() for s in sg._srcs(store)} else {}
     else: d = p.get('deploy') or {} if p.get('action') == 'shell_act' and not p.get('reads') and not p.get('system_offer') else {}
     if not d: return False, ''
-    return True, f"{LIKE}deploy|{d['repo']}|{p['turn'] if p.get('turn') is not None else sg.turn_of(store, tid)}" if d['ships'] else ''
+    return True, f"{LIKE}deploy|{d['repo']}|{d['line'] if 'line' in d else _his_last(store, tid)}" if d['ships'] else ''
 
 
 _ALIKE = frozenset({'remote_run', 'unknown', 'overwrite_outside', 'outside_sandbox', 'outside_folders'})

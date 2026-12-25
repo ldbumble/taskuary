@@ -26,6 +26,9 @@ test("a loading pane stands at its last height, a settled one at its own, and an
     assert.equal(await draw({ name: "activity", settled: true }), "", "settled, its own height");
     assert.equal(await draw({ name: "activity", settled: false }), "180.4px", "the next load holds the last one");
     assert.equal(await draw({ name: "agenda", settled: false }), "", "each pane its own");
+    tall = 0;
+    await draw({ name: "tasks", settled: true }, null);
+    assert.equal(await draw({ name: "tasks", settled: false }), "", "an empty pane holds nothing the next time");
     tall = 900;
     await draw({ name: "activity", settled: true }, React.createElement("details", { open: true }));
     assert.equal(await draw({ name: "activity", settled: false }), "180.4px", "opened to read, it is not the next load's height");
@@ -34,6 +37,7 @@ test("a loading pane stands at its last height, a settled one at its own, and an
 
 test("each pane of the day that lands late is in its own room", () => {
   assert.match(read("AssistantView.jsx"), /<DayRoom name="activity" settled=\{!!data\}>/);
-  assert.match(read("assistantCards.jsx"), /<DayRoom name="agenda" settled=\{cal !== "loading"\}>/);
-  assert.match(read("assistantCards.jsx"), /<DayRoom name="tasks" settled=\{!loading\}>/);
+  // ...and the room outlives its pane, or a pane gone for good is held at its old height for ever
+  assert.match(read("assistantCards.jsx"), /\n +<DayRoom name="agenda" settled=\{cal !== "loading"\}>\{cal && /);
+  assert.match(read("assistantCards.jsx"), /\n +<DayRoom name="tasks" settled=\{!loading\}>\{waits && /);
 });

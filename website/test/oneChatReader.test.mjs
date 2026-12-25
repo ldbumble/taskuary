@@ -99,6 +99,8 @@ test("each wake is one read of the one route, and the chat drawn only grows in i
     const step = (n, t = "t:l:1:0") => push({ type: "run-tail", task_id: 7, steps: [{ tid: 7, turn: t, step: said(n) }] });
     let n0 = reads().length;
     for (let n = 1; n <= 10; n += 1) step(n);
+    // ...drawn when the page gets to it, not by a clock: a busy machine drew the tenth after 700 ms
+    for (const end = Date.now() + 10000; Date.now() < end && !drawn(v.el).includes("s10");) await wait(50);
     await wait(700);
     assert.deepEqual(reads().slice(n0), [], "a streamed step on a turn the chat holds is drawn as it was pushed - never read again");
     for (let n = 1; n <= 10; n += 1) assert.ok(drawn(v.el).includes(`s${n}`), `streamed step ${n} drawn - ${drawn(v.el).join(" ")}`);

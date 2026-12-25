@@ -18,7 +18,7 @@ import json, re
 from datetime import datetime, timedelta
 from urllib.parse import quote
 from . import connectorcatalog, settings_schema, wanames
-from .store import _fold, task_ref, TQ_REF, TYPED_REF
+from .store import _fold, SQLiteStore, task_ref, TQ_REF, TYPED_REF
 from .inboxes import TYPES as INBOXES
 
 from .routing import CHAT_CHANNELS as CHAT        # the one list of chat channels (routing.py)
@@ -75,7 +75,10 @@ def _where(m: dict, store=None) -> str:
     return m.get('SourceName') or ch
 
 
-def _in(text, w) -> bool: return _fold(w) in _fold(text)          # the store's own match: a LIKE %word%, folded
+def _in(text, w) -> bool:
+    "The store's own match: a LIKE %word%, folded - or what the word is short for (SQLiteStore.SHORT_FOR)."
+    t, w = _fold(text), _fold(w)
+    return w in t or SQLiteStore.SHORT_FOR.get(w, w) in t
 
 
 def _ids(words) -> set:
@@ -198,9 +201,9 @@ def _tasks(store, q: str, words, f: dict, within=None, n: int = None) -> tuple:
     ts = store._rows("SELECT TaskId, Title, Status, UpdatedAt, CreatedAt, ClosedAt FROM task WHERE IFNULL(SourceRef,'') <> 'assistant:dock' "
                      f"AND TaskId IN ({','.join(str(int(i)) for i in ids)})")
     # the id typed first, then open before closed, a title naming every word before one matched only through its mail, newest first
-    lw, shut_only = [w.lower() for w in words], f.get('state') == ['closed']
+    shut_only = f.get('state') == ['closed']
     ts.sort(key=lambda t: str((shut_only and t.get('ClosedAt')) or t.get('UpdatedAt') or t.get('CreatedAt') or ''), reverse=True)
-    ts.sort(key=lambda t: (t['TaskId'] not in asked, t.get('Status') in CLOSED, not all(w in (t.get('Title') or '').lower() for w in lw)))
+    ts.sort(key=lambda t: (t['TaskId'] not in asked, t.get('Status') in CLOSED, not all(_in(t.get('Title'), w) for w in words)))
     order = [t['TaskId'] for t in ts[:n or (N_KIND if f else N_TASKS)]]
     whole = {t['TaskId']: t for t in store.list_tasks(ids=order)}
     top, mail = [whole[i] for i in order if i in whole], {}
@@ -451,7 +454,7 @@ def _report_rows(store) -> list:
         rows.append({'type': 'report', 'title': cfg.get('title') or s.get('Address') or 'report', 'where': 'Reports',
                      'rest': f"report workflow {cfg.get('type') or ''} {(run or {}).get('Subject') or ''} {str((run or {}).get('BodyText') or '')[:400]}",
                      'href': f"#msg={run['MessageId']}" if run else f"#report={s['SourceId']}", 'page': f"#report={s['SourceId']}",
-                     **({'sub': f"last run {str(run.get('SentAt') or '')[:16]}"} if run else {})})
+                     **({'sub': f"last run {str(run.get('SentAt') or '')[:16]}", 'at': run.get('SentAt')} if run else {})})
     return rows
 
 
@@ -600,22 +603,22 @@ def _skills(words) -> list:
 def _hub(store, words) -> list:
     """The Hub's live entries that carry every word - found as they are written, never by meaning: that is an embedding for every key."""
     rows = store._rows("SELECT LoreId, Topic, Title, Body, Score, UpdatedAt FROM lore WHERE Status='live' ORDER BY Score DESC, UpdatedAt DESC")
-    out = [{'type': 'hub', 'id': f"hub:{r['LoreId']}", 'title': r['Title'] or '', 'sub': r['Topic'] or '', 'snippet': snippet(r['Body'], words, 120), 'at': r['UpdatedAt'],
+    out = [{'type': 'hub', 'id': f"hub:{r['LoreId']}", 'title': r['Title'] or '', 'sub': r['Topic'] or '', 'snippet': snippet(r['Body'], words, 120), 'when': r['UpdatedAt'],
             'href': f"#hub&post={r['LoreId']}", 'rank': not _words_in(r['Title'], words)} for r in rows if _words_in(f"{r['Title']} {r['Topic']} {r['Body']}", words)]
     return sorted(out, key=lambda h: h.pop('rank'))
 
 
 def _reports(store, words) -> list:
-    return [{'type': 'report', 'id': f"report:{r['page']}", 'title': r['title'], 'sub': r.get('sub') or 'has not run yet', 'href': r['page']}
+    return [{'type': 'report', 'id': f"report:{r['page']}", 'title': r['title'], 'sub': 'last run' if r.get('at') else 'has not run yet', 'when': r.get('at'), 'href': r['page']}
             for r in _report_rows(store) if _words_in(r['title'], words)]
 
 
 def _own_cards(store, words) -> list:
     """His own connections by the name and account he gave them - "my work Outlook" is on no catalogue card. One still called what its card is
     called is that card's hit already (_connectors)."""
-    srcs, card = store.list_sources(), {c['type']: _fold(c.get('title') or c['type']) for c in connectorcatalog.cards()}
-    mine = [c for c in store.list_connectors() if _fold(c.get('Name')) not in (_fold(c.get('Type')), card.get(c.get('Type')))]
-    return [{'type': 'connector', 'id': f"con:{c['ConnectorId']}", 'title': c['Name'], 'where': f"Connections · your {c.get('Type')} card", 'sub': connectorcatalog.state(c, srcs)['line'].lower(),
+    srcs, card = store.list_sources(), {c['type']: c.get('title') or c['type'] for c in connectorcatalog.cards()}
+    mine = [c for c in store.list_connectors() if _fold(c.get('Name')) not in (_fold(c.get('Type')), _fold(card.get(c.get('Type'))))]
+    return [{'type': 'connector', 'id': f"con:{c['ConnectorId']}", 'title': c['Name'], 'where': f"Connections · your {card.get(c.get('Type')) or c.get('Type')} card", 'sub': connectorcatalog.state(c, srcs)['line'].lower(),
              'href': f"#connector={c['ConnectorId']}"} for c in mine if c.get('Name') and _words_in(f"{c['Name']} {c.get('Account') or ''}", words)]
 
 

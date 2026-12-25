@@ -3213,6 +3213,8 @@ class SQLiteStore:
         t = _fold(term).replace('\\', '\\\\').replace('%', '\\%').replace('_', '\\_')
         return f'%{t}%'
 
+    # what is typed short and titled in full: "pr" found none of the tasks named "2 pull requests on ..." (the owner, 2026-12-25)
+    SHORT_FOR = {'pr': 'pull request', 'prs': 'pull request'}
     def search_ids(self, qs, shown=False) -> list:
         """For each search in `qs`, the ids of the tasks it finds: AND of its typed words; each word may match the task OR any of its
         messages.
@@ -3239,7 +3241,8 @@ class SQLiteStore:
         mcols = ['m.Channel', 'm.SourceName', 'm.Subject', 'm.FromName', 'm.FromEmail', 'm.ExternalId', 'm.SourceLink']
         join = lambda cs: "tq_fold(" + "||char(31)||".join(f"IFNULL({c},'')" for c in cs) + ")"
         qs = [str(q or '').split() for q in qs]
-        terms = list(dict.fromkeys(w for q in qs for w in q))
+        full = {w: self.SHORT_FOR[_fold(w)] for q in qs for w in q if shown and _fold(w) in self.SHORT_FOR}
+        terms = list(dict.fromkeys([*(w for q in qs for w in q), *full.values()]))
         if not terms: return [set() for _ in qs]
         # "TQ-796" finds TQ-0796: the ref is matched with its padding zeros read as none
         ref = lambda w: self._like_pat(re.sub(r'^tq-?0*(?=\d)', 'tq-', _fold(w)))
@@ -3260,7 +3263,7 @@ class SQLiteStore:
                 for k, v in enumerate(on):
                     if v: found[k].add(tid)
         at = {w: found[i] & tasks for i, w in enumerate(terms)}      # a message's task is one that stands
-        return [set.intersection(*(at[w] for w in q)) if q else set() for q in qs]
+        return [set.intersection(*(at[w] | at.get(full.get(w), set()) for w in q)) if q else set() for q in qs]
 
     def worked_today_task_ids(self) -> set:
         """Tasks the owner handled on the work rail today - put on the table, passed or settled there. Read from the

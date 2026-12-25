@@ -554,7 +554,7 @@ class NavigateTests(unittest.TestCase):
     def test_a_page_that_never_loads_kills_the_cli_and_says_so(self):
         killed = mock.Mock()
         def popen(argv, **kw):
-            return mock.Mock(wait=mock.Mock(side_effect=bv.subprocess.TimeoutExpired(argv, 1)), kill=killed)
+            return mock.Mock(wait=mock.Mock(side_effect=bv.subprocess.TimeoutExpired(argv, 1)), poll=mock.Mock(return_value=None), kill=killed)
         with mock.patch.object(bv.spawn, 'popen', side_effect=popen):
             with self.assertRaises(ValueError) as e: bv.navigate('s', 'slow.test')
         self.assertTrue(killed.called)

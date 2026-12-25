@@ -11,8 +11,8 @@ function rows(state, knobs) {
   const data = (k) => state[k]?.data || [], tasks = new Map(data("/api/tasks").map((t) => [t.TaskId, t])), cfg = (s) => { try { return JSON.parse(s.ConfigJson || "{}"); } catch { return {}; } };
   const kind = (m) => (m.Channel === "github" ? (/\/pull\//.test(m.SourceLink || "") ? "pr" : "issue") : CHAT.includes(m.Channel) ? "chat" : ["email", "report"].includes(m.Channel) ? m.Channel : "note");
   return [
-    ...[...tasks.values()].map((t) => ({ type: "task", id: `task:${t.TaskId}`, tid: t.TaskId, ref: `TQ-${String(t.TaskId).padStart(4, "0")}`, title: t.Title, snippet: short(t.Summary), status: t.Status, at: t.UpdatedAt })),
-    ...data("/api/feed").map((m) => ({ type: kind(m), id: `msg:${m.MessageId}`, mid: m.MessageId, tid: m.TaskId || undefined, title: m.Subject || short(m.Preview), who: m.FromName, channel: m.Channel, snippet: short(m.Preview), at: m.SentAt, status: tasks.get(m.TaskId)?.Status })),
+    ...[...tasks.values()].map((t) => ({ type: "task", id: `task:${t.TaskId}`, tid: t.TaskId, ref: `TQ-${String(t.TaskId).padStart(4, "0")}`, title: t.Title, snippet: short(t.Summary), status: t.Status, at: t.UpdatedAt, when: t.UpdatedAt })),
+    ...data("/api/feed").map((m) => ({ type: kind(m), id: `msg:${m.MessageId}`, mid: m.MessageId, tid: m.TaskId || undefined, title: m.Subject || short(m.Preview), who: m.FromName, channel: m.Channel, snippet: short(m.Preview), at: m.SentAt, when: m.SentAt, status: tasks.get(m.TaskId)?.Status })),
     ...data("/api/sources").filter((s) => s.Channel === "report").map((s) => ({ type: "report", id: `report:${s.SourceId}`, title: cfg(s).title || s.Address, href: `#report=${s.SourceId}` })),
     ...data("/api/hub").map((p) => ({ type: "hub", id: `hub:${p.LoreId}`, title: p.Title, sub: p.Topic, snippet: short(p.Body), href: `#hub&post=${p.LoreId}` })),
     ...data("/api/connectors").map((c) => ({ type: "connector", id: `con:${c.ConnectorId}`, title: c.Name || c.Type, sub: c.Active ? "connected" : "not connected", href: `#connector=${c.ConnectorId}`, more_words: c.Type })),

@@ -42,19 +42,22 @@ function HeadPopBody({ id, at, wide = false, onShut, children }) {
     {at && children}</Popover>;
 }
 // THE HEAD'S CORNER BUTTONS, each its popover - and where the head is a phone's (`slim`) one "More" that lists them by name: side by side
-// they ran off its right edge with the X (2026-12-25)
-export default function HeadPops({ slim, pops }) {
-  return slim ? <CompactHeadPops pops={pops} /> : pops.map(({ body, ...p }) => <HeadPop key={p.id} {...p}>{body}</HeadPop>);
+// they ran off its right edge with the X (2026-12-25). `said`: what the row had no room for, said at the list's top; `acts`: a control of the head's
+// that stands in the list there ({ id, title, icon, off, press }); `btn`: the More button, for a menu of theirs to open under
+export default function HeadPops({ slim, pops, said = "", acts = [], btn = null }) {
+  return slim ? <CompactHeadPops pops={pops} said={said} acts={acts} btn={btn} /> : pops.map(({ body, ...p }) => <HeadPop key={p.id} {...p}>{body}</HeadPop>);
 }
 
 // Crossing the width threshold unmounts this menu and releases any held scroll positions.
-function CompactHeadPops({ pops }) {
-  const [menu, setMenu] = useState(null), [id, setId] = useState(null), { at, open, shut } = useHeadPop(), more = useRef(null);
+function CompactHeadPops({ pops, said, acts, btn }) {
+  const [menu, setMenu] = useState(null), [id, setId] = useState(null), { at, open, shut } = useHeadPop(), own = useRef(null), more = btn || own;
   const shown = pops.find((p) => p.id === id);
   return <>
     <IconButton ref={more} size="small" aria-label="More about this task" aria-haspopup="menu" aria-expanded={!!menu} data-tq-head-more="" onClick={(e) => setMenu(e.currentTarget)}
       sx={{ color: "var(--tq-link, #41525f)", flexShrink: 0 }}><MoreHorizIcon sx={{ fontSize: 16 }} /></IconButton>
     <Menu anchorEl={menu} open={!!menu} onClose={() => setMenu(null)} disableScrollLock>
+      {!!said && <MenuItem disabled data-tq-menu-note="" data-tq-head-said="" sx={{ fontSize: 11.5, fontWeight: 600, "&.Mui-disabled": { opacity: 1, color: "var(--tq-muted, #6e685f)" } }}>{said}</MenuItem>}
+      {acts.map((a) => <MenuItem key={a.id} data-tq-head-act={a.id} disabled={!!a.off} onClick={() => { setMenu(null); a.press(); }} sx={{ gap: 1 }}>{a.icon}{a.title}</MenuItem>)}
       {pops.map((p) => <MenuItem key={p.id} data-tq-head-pop={p.id} onClick={() => { setMenu(null); setId(p.id); open(more.current); }} sx={{ gap: 1 }}>{p.icon}{p.title}</MenuItem>)}</Menu>
     <HeadPopBody id={shown?.id} at={shown ? at : null} wide={shown?.wide} onShut={shut}>{shown?.body}</HeadPopBody>
   </>;

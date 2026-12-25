@@ -68,13 +68,15 @@ try {
     await writeFile(path.join(scratch, 'probe.txt'), await page.evaluate(() => document.body.innerText));
     console.log('probe', errors);
   } else {
+    // ...and an animation that starts while a picture is being taken waits for its first tick too: the browser's own rate is nothing
+    const cdp = await page.createCDPSession(); await cdp.send('Animation.enable'); await cdp.send('Animation.setPlaybackRate', { playbackRate: 0 });
     let n = 0, cursor = [860, 760];
     const at = async ([x, y]) => { cursor = [x, y]; await page.evaluate((x, y) => { document.getElementById('hero-cursor').style.transform = `translate(${x - 5}px, ${y - 2}px)`; }, x, y); };
     const frame = async () => { await page.evaluate((ms) => window.__tick(ms), STEP); await delay(8); await page.screenshot({ path: path.join(scratch, `${String(n++).padStart(5, '0')}.png`) }); };
     const stay = async (ms) => { for (let t = 0; t < ms; t += STEP) await frame(); };
     // a button by its words: the cursor goes to it, rests a moment, presses
     const press = async (words, rest = 350) => {
-      const to = await page.evaluate((w) => { const b = [...document.querySelectorAll('[data-tq-game] button')].find((e) => e.innerText.trim() === w && !e.disabled); if (!b) return null; b.scrollIntoView({ block: 'nearest' }); const r = b.getBoundingClientRect(); return [r.x + r.width * 0.55, r.y + r.height * 0.6]; }, words);
+      const to = await page.evaluate((w) => { const b = [...document.querySelectorAll('[data-tq-game] button')].find((e) => e.innerText.trim() === w && !e.disabled && e.checkVisibility({ visibilityProperty: true })); if (!b) return null; b.scrollIntoView({ block: 'nearest' }); const r = b.getBoundingClientRect(); return [r.x + r.width * 0.55, r.y + r.height * 0.6]; }, words);
       if (!to) throw new Error(`no "${words}" on: ${await page.evaluate(() => document.querySelector('[data-tq-game]').innerText)}`);
       const from = cursor, steps = 11;
       for (let i = 1; i <= steps; i++) { const k = i / steps, e = k * k * (3 - 2 * k); await at([from[0] + (to[0] - from[0]) * e, from[1] + (to[1] - from[1]) * e]); await frame(); }

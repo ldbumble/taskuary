@@ -116,9 +116,10 @@ export default function AssistantGame({ onOpenTask, onExit, onNavigate, active =
         {note && !over && <Typography role="status" sx={{ ...rise, alignSelf: "flex-start", fontSize: 13, color: DIM, px: 0.5 }}>{note}</Typography>}
         {!items ? (failed ? <Sheet><Box sx={{ p: 3 }}><Typography sx={{ fontSize: 15, color: INK }}>The line could not be read.</Typography><Button sx={{ mt: 1.5 }} variant="contained" disableElevation onClick={readPile}>{btn("try_again")}</Button></Box></Sheet> : <CircularProgress size={22} sx={{ alignSelf: "center" }} />)
           : over ? <RoundOver run={run} today={today} earned={office3D ? earned : null} coming={office3D ? coming : null} left={line.length} copied={copied} onCopy={copy} onNext={() => { setNote(""); setRun((r) => nextRound(r)); }} onExit={onExit} />
-          : visitor ? <Sheet key={visitor.key} going={!!stamp} onBegin={() => { begun.current = true; }}>
-            <VisitorCard visitor={visitor} next={next} waiting={line.length - 1} pile={stillHere} onLeave={dealt} onWait={wait} onOpenTask={onOpenTask} onNavigate={onNavigate} />
-            {stamp?.word && <Stamp word={stamp.word} />}</Sheet>
+          // ...whoever is next has their card laid out behind the one you are on, out of sight: they step up with everything on it, never a card that grows
+          : visitor ? [visitor, line.find((v) => v.key !== visitor.key)].filter(Boolean).map((v, n) => <Sheet key={v.key} asleep={n > 0} going={!n && !!stamp} onBegin={n ? undefined : () => { begun.current = true; }}>
+            <VisitorCard asleep={n > 0} visitor={v} next={next} waiting={line.length - 1} pile={stillHere} onLeave={dealt} onWait={wait} onOpenTask={onOpenTask} onNavigate={onNavigate} />
+            {!n && stamp?.word && <Stamp word={stamp.word} />}</Sheet>)
           : <Sheet><Box sx={{ p: 3.5 }}>
             <Typography component="h2" sx={{ fontSize: 22, fontWeight: 600, color: INK }}>Nobody is waiting on you.</Typography>
             <Typography sx={{ fontSize: 14.5, color: DIM, mt: 0.75 }}>{today.today ? `You dealt with ${plural(today.today, "thing")} today. ` : ""}Whoever comes next walks in by themselves.</Typography>
@@ -138,9 +139,9 @@ export default function AssistantGame({ onOpenTask, onExit, onNavigate, active =
   );
 }
 
-function Sheet({ children, going = false, onBegin }) {
-  return <Box onPointerDownCapture={onBegin} onKeyDownCapture={onBegin} sx={{ ...rise, position: "relative", display: "flex", flexDirection: "column", minHeight: 0, maxHeight: "100%", bgcolor: PANEL, border: `1px solid ${BORDER}`, borderRadius: "16px", overflow: "hidden", boxShadow: "var(--tq-lift, 0 8px 24px rgba(38,37,33,.14))",
-    pointerEvents: going ? "none !important" : undefined, transition: "opacity .18s ease-in .43s, transform .19s ease-in .43s", ...(going ? { opacity: 0, transform: "translateX(-34px)" } : {}) }}>{children}</Box>;
+function Sheet({ children, going = false, asleep = false, onBegin }) {
+  return <Box aria-hidden={asleep || undefined} onPointerDownCapture={onBegin} onKeyDownCapture={onBegin} sx={{ ...(asleep ? { visibility: "hidden" } : rise), position: asleep ? "absolute" : "relative", left: 0, right: 0, display: "flex", flexDirection: "column", minHeight: 0, maxHeight: "100%", bgcolor: PANEL, border: `1px solid ${BORDER}`, borderRadius: "16px", overflow: "hidden", boxShadow: "var(--tq-lift, 0 8px 24px rgba(38,37,33,.14))",
+    pointerEvents: going || asleep ? "none !important" : undefined, transition: "opacity .18s ease-in .43s, transform .19s ease-in .43s", ...(going ? { opacity: 0, transform: "translateX(-34px)" } : {}) }}>{children}</Box>;
 }
 
 const Stamp = ({ word }) => <Box aria-hidden="true" data-tq-stamp="" sx={{ position: "absolute", inset: 0, display: "grid", placeItems: "center", bgcolor: "rgb(var(--tq-panel-rgb, 255 253 251) / .55)" }}>

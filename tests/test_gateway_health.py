@@ -143,6 +143,20 @@ def test_opt_out_drops_pending_signals_and_broken_diagnostics_cannot_break_relay
             assert 33 not in gatewayhealth._ACTIVE
 
 
+@pytest.mark.parametrize('on', [True, False])
+def test_a_call_no_task_is_found_for_says_so_and_opens_no_window(on):
+    "Without it, a broken match and a client too old to report read the same at the gateway: zero."
+    s = MemoryStore()
+    cfg = {'base_url': 'https://test.example/v1', 'model': 'hipaa-ai', 'gateway_health': on}
+    cid = s.save_connector({'Type': 'hipaa_ai', 'Name': 'example', 'ConfigJson': json.dumps(cfg), 'Secret': 'fixture', 'Active': 1}, 'test')
+    with mock.patch('requests.request') as post:
+        post.return_value.status_code, post.return_value.headers = 200, {}
+        assert relay.send(s, cid, 'POST', 'responses', '', {'session-id': 'nobody'}, b'{"model":"m"}')[0] == 200
+    got = post.call_args.kwargs['headers']['x-litellm-tags'].split(',')
+    assert got == ['tq.feature.agent', 'tq.attempt.1', 'tq.reason.initial'] + ['tq.health.unmatched'] * on
+    assert not gatewayhealth._ACTIVE
+
+
 def test_base_tagging_failure_still_sends_one_unmodified_request():
     s = MemoryStore()
     cid = s.save_connector({'Type':'hipaa_ai','Name':'fixture','Secret':'fixture','Active':1,

@@ -885,7 +885,11 @@ def _codex_browser_tui(argv: list) -> list:
 def bind_ext(t, ext_id: str) -> None:
     """The CLI has named its own conversation (a claude hook, a codex rollout). File it AT ONCE:
     keep() runs only on a clean exit, so a killed Taskuary must still leave yesterday resumable."""
-    if not ext_id or getattr(t, 'ext_id', '') == ext_id: return
+    if not ext_id: return
+    # ...and its AI calls are its task's: a card's CLI names THIS conversation on each request, never our own session id (relay.task_of)
+    from . import relay
+    relay.runs(ext_id, getattr(t, 'task_id', None))
+    if getattr(t, 'ext_id', '') == ext_id: return
     t.ext_id = ext_id
     store = getattr(t, 'store', None)
     if not (store and getattr(t, 'task_id', None)): return

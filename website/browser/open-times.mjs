@@ -10,7 +10,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import puppeteer from "puppeteer-core";
 const here = path.dirname(fileURLToPath(import.meta.url)), repo = path.resolve(here, "..", ".."), sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const REPEATS = +(process.env.REPEATS || 5), CPU = +(process.env.CPU || 1), SHOTS = process.env.SHOTS || "", BIG = process.env.OPEN_HOME || "", ONLY = process.env.ONLY || "";
+const REPEATS = +(process.env.REPEATS || 5), CPU = +(process.env.CPU || 1), SHOTS = process.env.SHOTS || "", BIG = process.env.OPEN_HOME || "", ONLY = process.env.ONLY || "", HAND = process.env.HAND !== "0";
 if (SHOTS) mkdirSync(SHOTS, { recursive: true });
 const tmp = path.join(os.tmpdir(), `tq-open-${process.pid}`), home = path.join(tmp, "home"), user = path.join(tmp, "user"), bin = path.join(tmp, "bin");
 for (const d of [home, user, bin]) mkdirSync(d, { recursive: true });
@@ -20,10 +20,14 @@ writeFileSync(path.join(bin, "claude"), `#!/bin/sh\nexec "${py}" "${path.join(re
 const port = await new Promise((r) => { const s = net.createServer(); s.listen(0, "127.0.0.1", () => { const p = s.address().port; s.close(() => r(p)); }); });
 const token = "open-times-token", base = `http://127.0.0.1:${port}`;
 const env = { ...process.env, PATH: `${bin}:${process.env.PATH}`, HOME: user, TASKUARY_HOME: home, TASKUARY_PORT: String(port), TASKUARY_TOKEN: token, PYTHONUNBUFFERED: "1", ...(BIG ? { TASKUARY_FIXTURE_FRESH: "1" } : { TASKUARY_DEMO: "1", TASKUARY_DEMO_OPENS_TOUR: "0" }) };
-let log = ""; const server = spawn(py, [path.join(here, "fixture_server.py")], { cwd: repo, env }); server.stdout.on("data", (d) => { log += d; }); server.stderr.on("data", (d) => { log += d; });
+let log = "", server; const start = () => { server = spawn(py, [path.join(here, "fixture_server.py")], { cwd: repo, env }); server.stdout.on("data", (d) => { log += d; }); server.stderr.on("data", (d) => { log += d; }); };
+const stop = () => new Promise((r) => { server.once("exit", r); server.kill("SIGKILL"); }); start();
 const api = (p, body, method = body ? "POST" : "GET") => fetch(base + p, { method, headers: { "Content-Type": "application/json", "X-Taskuary-Token": token }, body: body && JSON.stringify(body) });
-for (let i = 0; i < 300; i++) { try { if ((await api("/api/health")).ok) break; } catch { /* not up yet */ } await sleep(100); }
-if (BIG) { await api("/api/setup/first-run/ai", { name: "claude" }); await api("/api/setup/dismiss", { dismissed: true }); }
+const isUp = async () => { for (let i = 0; i < 3000; i++) { try { if ((await api("/api/health")).ok) return; } catch { /* not up yet */ } await sleep(10); } };
+await isUp();
+if (BIG) { await api("/api/setup/first-run/ai", { name: "claude" }); await api("/api/setup/dismiss", { dismissed: true }); await (await api("/api/funnel/pile?fyi=50")).text(); await sleep(1500); }
+const launches = [];
+for (let i = 0; i < 3; i++) { await stop(); const t = Date.now(); start(); await isUp(); const up = Date.now() - t; await (await api("/api/funnel/pile?fyi=50")).text(); launches.push([up, Date.now() - t]); }
 const chrome = [process.env.TASKUARY_BROWSER_EXECUTABLE, "/usr/bin/google-chrome", "/usr/bin/chromium"].find((p) => p && existsSync(p));
 const browser = await puppeteer.launch({ executablePath: chrome, headless: true, userDataDir: path.join(tmp, "chrome"), args: ["--no-first-run", "--disable-background-networking", "--no-sandbox", "--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
 
@@ -48,7 +52,7 @@ const watcher = (tok) => {
     if (ms.some((m) => root.contains(m.target) && !m.target.closest?.("[data-tq-sync-row]"))) W.last = performance.now(); }).observe(document, { subtree: true, childList: true, characterData: true });
   go();
   window.__want = (w) => { Object.assign(W, { t0: performance.now(), last: 0, shown: 0, lost: 0, spin: 0, shift: 0, frames: 0, long: 0, want: w }); };
-  for (const k of ["pointerdown"]) addEventListener(k, () => { if (W.want && !W.pressed) { W.pressed = true; W.t0 = performance.now(); } }, true);
+  for (const k of ["click"]) addEventListener(k, () => { if (W.want && !W.pressed) { W.pressed = true; W.t0 = performance.now(); } }, true);
 };
 const out = new Map();
 const keep = (name, r) => { if (!out.has(name)) out.set(name, []); out.get(name).push(r); };
@@ -62,7 +66,8 @@ const read = async (page, name, { max = 15000, rest = 900 } = {}) => {
 const fresh = async (cache = true) => { const page = await browser.newPage(); await page.setViewport({ width: 1440, height: 900 }); await page.setCacheEnabled(cache); await page.evaluateOnNewDocument(watcher, token);
   page.on("pageerror", (e) => console.log("pageerror", e.message.slice(0, 200))); if (CPU > 1) await page.emulateCPUThrottling(CPU); return page; };
 const click = async (page, sel, n = 0) => { const p = await page.evaluate((s, k) => { const e = [...document.querySelectorAll(s)].filter((x) => { const r = x.getBoundingClientRect(); return r.width > 0 && r.height > 0; })[k]; if (!e) return null; e.scrollIntoView({ block: "nearest" }); const r = e.getBoundingClientRect(); return [r.x + Math.min(r.width / 2, 120), r.y + r.height / 2]; }, sel, n);
-  if (!p) throw new Error(`nothing to press: ${sel}`); await page.mouse.move(p[0], p[1]); await page.mouse.down(); await page.mouse.up(); };
+  if (!p) throw new Error(`nothing to press: ${sel}`); if (!HAND) { await page.evaluate((s, k) => { window.__w.pressed = false; [...document.querySelectorAll(s)].filter((x) => { const r = x.getBoundingClientRect(); return r.width > 0 && r.height > 0; })[k].focus(); }, sel, n); await page.keyboard.press("Enter"); return; }
+  await page.mouse.move(p[0], p[1]); await sleep(50); await page.mouse.down(); await sleep(60); await page.mouse.up(); };
 const press = async (page, name, want, sel, n = 0) => { if (ONLY && !name.match(ONLY)) return; try { await page.evaluate((w) => { window.__w.pressed = false; window.__want(w); }, want); await click(page, sel, n); await read(page, name); if (SHOTS) await page.screenshot({ path: path.join(SHOTS, `${name.replace(/\W+/g, "-")}.png`) }); } catch (e) { keep(name, { fail: 1 }); console.log(name, e.message.slice(0, 160)); } };
 const HOME = { has: [".tq-pile-row"], root: "[data-tq-rail]" };
 const load = async (name, { cache, hash = "", want = HOME }) => { const page = await fresh(cache); await page.evaluateOnNewDocument((w) => { if (window === window.top) window.__want({ ...w }); window.__w.t0 = 0; }, want);
@@ -98,6 +103,7 @@ try {
 } catch (e) { console.log("STOPPED", e.stack); console.log(log.slice(-3000)); }
 const med = (xs) => { const s = [...xs].sort((a, b) => a - b); return s.length ? s[Math.floor(s.length / 2)] : 0; };
 console.log(`TIMES ${process.env.TAG || ""} ${BIG ? "big home" : "demo"} cpu ${CPU}x, ${REPEATS} runs`);
+const l = launches.sort((a, b) => a[0] - b[0])[1]; console.log(`Taskuary launched -> answering ${l[0]}, -> its list ready ${l[1]}`);
 console.log(`${"open".padEnd(34)} shown  still   spin  moved   busy  worst`);
 for (const [name, rs] of out) { const ok = rs.filter((r) => !r.fail), f = (k) => med(ok.map((r) => r[k]));
   console.log(`${name.padEnd(34)} ${f("shown").toFixed(0).padStart(5)} ${f("still").toFixed(0).padStart(6)} ${f("spin").toFixed(0).padStart(6)} ${f("moved").toFixed(3).padStart(6)} ${f("long").toFixed(0).padStart(6)} ${Math.max(0, ...ok.map((r) => r.shown)).toFixed(0).padStart(6)}${ok.length < rs.length ? `  FAILED ${rs.length - ok.length}` : ""}`); }

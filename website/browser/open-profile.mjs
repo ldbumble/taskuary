@@ -22,7 +22,13 @@ const prof = async (page, title, act, ms) => { const c = await page.createCDPSes
   profile.samples.forEach((id, i) => { const dt = (profile.timeDeltas[i + 1] ?? 0) / 1000, n = byId.get(id); self.set(nm(n), (self.get(nm(n)) || 0) + dt); const seen = new Set(); for (let k = id; k; k = parent.get(k)) { const x = nm(byId.get(k)); if (!seen.has(x)) { seen.add(x); total.set(x, (total.get(x) || 0) + dt); } } });
   const top = (m, n) => [...m].filter(([k]) => !/^\((idle|root)/.test(k)).sort((a, b) => b[1] - a[1]).slice(0, n).map(([k, v]) => `PROF   ${v.toFixed(0).padStart(6)} ${k}`).join("\n");
   console.log(`PROF == ${title} SELF\n${top(self, 28)}\nPROF == ${title} TOTAL\n${top(total, 60)}`); };
+const trace = async (page, title, act, ms) => { const f = path.join(tmp, "trace.json"); await page.tracing.start({ path: f, categories: ["devtools.timeline", "v8", "disabled-by-default-v8.compile", "loading", "blink.user_timing"] }); await act(); await sleep(ms); await page.tracing.stop();
+  const { traceEvents: E } = JSON.parse((await import("node:fs")).readFileSync(f, "utf8")); const main = E.filter((e) => e.name === "EvaluateScript" && e.ph === "X").sort((a, b) => b.dur - a.dur)[0]; const pid = main?.pid, tid = main?.tid;
+  const nav = E.filter((e) => e.name === "navigationStart" && e.pid === pid).pop()?.ts || E.find((e) => e.ts)?.ts; console.log(`PROF == ${title} TRACE`);
+  for (const e of E.filter((e) => e.ph === "X" && e.pid === pid && e.dur > 6000 && !/^(RunTask|ThreadControllerImpl|Scheduler)/.test(e.name)).sort((a, b) => a.ts - b.ts)) console.log(`PROF   ${((e.ts - nav) / 1000).toFixed(0).padStart(5)} +${(e.dur / 1000).toFixed(0).padStart(4)} ${e.tid === tid ? "main" : "off "} ${e.name} ${JSON.stringify(e.args?.data?.url || e.args?.data?.functionName || e.args?.data?.cacheConsumeOptions || e.args?.fileName || "").slice(0, 90)} ${e.args?.data?.cacheRejected ?? ""}`); };
 try {
+  for (let i = 0; i < 3; i++) { const p = await mk(); await p.goto(base, { waitUntil: "domcontentloaded" }); await sleep(2500); await p.close(); }
+  { const p = await mk(); await p.goto("about:blank"); await trace(p, "start", () => p.goto(base, { waitUntil: "domcontentloaded" }), 2000); await p.close(); }
   for (const t of ["very first start", "second", "third"]) { const p = await mk(); await p.goto(base, { waitUntil: "domcontentloaded" }); await sleep(t === "very first start" ? 7000 : 3500); await waterfall(p, t); await p.close(); }
   { const p = await mk(); await p.goto("about:blank"); await prof(p, "start", () => p.goto(base, { waitUntil: "domcontentloaded" }), 2500);
     const press = (s) => p.evaluate((x) => { const e = [...document.querySelectorAll(x)].find((y) => y.getBoundingClientRect().width > 0); e?.click(); return !!e; }, s);

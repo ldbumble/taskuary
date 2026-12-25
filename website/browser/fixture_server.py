@@ -33,7 +33,7 @@ if CAPTURE and (FRESH or FROZEN or os.environ.get("TASKUARY_DEMO") or Path(os.en
 if FRESH and os.environ.get("TASKUARY_DEMO"):
     raise RuntimeError("a fresh fixture is not the demo")
 
-listener = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+listener = socket.socket(socket.AF_INET, socket.SOCK_STREAM, socket.IPPROTO_TCP)
 listener.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
 listener.bind((HOST, PORT))
 listener.listen(128)

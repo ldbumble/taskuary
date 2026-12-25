@@ -210,6 +210,9 @@ REACHES = {
     **{f'{t}_assign': f'assigns a {n} item to somebody - {n} tells them' for t, n in _TRACKERS.items()},
     **{f'{t}_close': f'moves a {n} item to done - {n} tells the people following it' for t, n in _TRACKERS.items()},
 }
+# ...AND THE ONES WHOSE CALL IS WORDS TO PEOPLE, or may be with nothing to tell it by (a GraphQL mutation): Run without asking never presses these
+# (yolo.goes, locked rule 9) - a move, an assignment or an entry in his books says nothing for him and goes as the rest of its task does
+SAYS = frozenset({'github_issue', 'graphql', *(f'{t}_comment' for t in _TRACKERS)})
 # ...and a cloud card's any-call executor is what its call is, by its own module's one rule (aws.is_read: SES sends, EC2 terminates, S3
 # takes an upload; azure.is_read: an ARM PUT, PATCH, POST or DELETE) - what his press would do, in words for his card
 BY_CALL = {'aws': 'runs an AWS operation that is not a read - it may send, change or delete',

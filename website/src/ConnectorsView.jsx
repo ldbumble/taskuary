@@ -5350,7 +5350,7 @@ const ProcessingStep = ({ conn, reload, n }) => {
               border: `${mode === v ? 1.5 : 1}px solid ${mode === v ? "var(--tq-border-strong, #6f8a6e)" : BORDER}`,
               "&:hover": { borderColor: "var(--tq-border-strong, #6f8a6e)" } }}>
             <Box sx={{ display: "flex", alignItems: "center", gap: 0.75 }}>
-              <Radio size="small" checked={mode === v} sx={{ p: 0 }} />
+              <Radio size="small" checked={mode === v} sx={{ p: 0, "&.Mui-focusVisible": { outlineOffset: "2px" } }} />
               <Typography sx={{ color: INK, fontWeight: 600, fontSize: 13 }}>{title}</Typography>
               {v === "clear" && <Typography variant="caption" sx={{ color: FAINT }}>default</Typography>}
             </Box>

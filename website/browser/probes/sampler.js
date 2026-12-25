@@ -73,7 +73,9 @@
         const item = e.closest("[data-tq-item]"), id = String(item ? item.getAttribute("data-tq-item") : ""), own = e === item;
         if (own && e.parentElement && e.parentElement.closest("[data-tq-item]")) continue;
         const kind = own ? (e.classList.contains("tq-aui-user") ? "line" : "item") : e.matches(".tq-aui-user-bubble") ? "bubble" : e.matches("table") ? "table" : e.matches(".tq-dash-canvas.tq-turn-wide") ? "dashboard" : "frame";
-        const b = ((kind === "table" && e.closest("[data-tq-fit]")) || e).getBoundingClientRect();
+        let b = ((kind === "table" && e.closest("[data-tq-fit]")) || e).getBoundingClientRect();
+        // ...a line of his landing is painted a little larger for .6 s (the owner, 2026-12-24) and laid out at its own size: that size is its box
+        if (kind === "bubble" && e.hasAttribute("data-tq-land")) b = { left: b.right - e.offsetWidth, right: b.right, top: b.top + (b.height - e.offsetHeight) / 2, width: e.offsetWidth, height: e.offsetHeight };
         if (!b.width && !b.height) continue;
         if (own) f.items.push([id, kind === "line" ? "line" : e.hasAttribute("data-tq-turn") ? "turn" : e.classList.contains("tq-aui-press") ? "press" : "item", R(b.top - y0), R(b.height)]);
         const fr = e.closest(".tq-turn-frame"), outer = fr === e ? e.parentElement && e.parentElement.closest(".tq-turn-frame") : fr;

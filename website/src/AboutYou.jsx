@@ -51,7 +51,7 @@ function AboutWorkstreams() {
     <Box data-tq-about-workstreams="" sx={{ mb: 3 }}>
       {/* ...with two kept they are his PROFILES, each with its own accounts, job section and what was learned under it (2026-11-26) */}
       <Typography sx={{ fontSize: 11.5, color: FAINT, mb: 1 }}>{parseWorkstreams(text).filter((r) => r.kept && r.keep !== false).length > 1 ? "Your profiles" : "What you work on"}</Typography>
-      {!d ? <CircularProgress size={16} /> : <WorkstreamsSection d={d} text={text} onChange={change} heading={false}
+      {!d ? <CircularProgress size={16} /> : <WorkstreamsSection d={d} text={text} onChange={change}
         later="What you work on is still being read from your mail - it fills in on its own." />}
       {d && d.state !== "running" && (adding === null
         ? <Box component="button" type="button" data-tq-add-profile="" onClick={() => { setMsg(""); setAdding(""); }}

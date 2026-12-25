@@ -14,6 +14,7 @@ import { switchChoices } from "./brainOptions.js";
 import QueuedStart from "./QueuedStart.jsx";
 import { dangerAimOf, dangerLine, dangerOf, strangerLine, trustInBox } from "./strangerLine.js";
 import { TRUST_PRESS, trustTask } from "./trustTask.js";
+import { rowTrust, trustPressedAt } from "./trustStart.js";
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { canSend, cannotStart, draftCanSend, useCapabilities } from "./capabilities.js";
@@ -749,6 +750,7 @@ export default function TaskPage({ taskId: asked, made = null, listRow = null, o
   // "this one is mine" - the verdict that used to be a silent dropdown (TQ-0501)
   const [openingReply, setOpeningReply] = useState(false);
   const [reopening, setReopening] = useState(null);   // the task id whose Reopen is on its way
+  const [chatHolds, setChatHolds] = useState(false), trustedOn = useRef(null);      // the chat draws its hold line now (GeneralWorkspace onHold)
   const [openStage, setOpenStage] = useState(null);   // a stage you opened by hand, overriding the computed focus
   const [diff, setDiff] = useState(null);
   const [diffScope, setDiffScope] = useState("task");   // this task's footprint, or the whole checkout
@@ -1649,6 +1651,7 @@ export default function TaskPage({ taskId: asked, made = null, listRow = null, o
   const picked = secPick.key === pickKey ? secPick.sec : mainHeld.current.sec;
   const section = twoUp ? (slotKeys.includes(picked) ? picked : slotKeys.at(-1)) : null, hereSec = solo ? "from" : homeSection(t?.Kind, taskStage, anyChat);
   const isOpen = (k) => section === k;
+  const chatInSight = twoUp && isOpen("agent");
   const fadeMemo = useRef(null); fadeMemo.current = sectionFade(fadeMemo.current, section, selected, hereSec);
   const fades = fadeMemo.current.moved;
   const openSection = (s) => setSecPick({ key: pickKey, sec: s });
@@ -2247,7 +2250,10 @@ export default function TaskPage({ taskId: asked, made = null, listRow = null, o
     hand: () => setHandoff(true), reshape: () => setReshape(true), kind: (e, a) => setPick({ what: "kind", at: steady(a || e?.currentTarget) }),
     priority: (e, a) => setPick({ what: "priority", at: steady(a || e?.currentTarget) }), repo: pickRepo },
   { label: labelOfRow, hint: hintOfRow, doneHint: markDoneHint, natTitle: NAT_TITLE, repo: btn("pick_repo", repoOf(t) ? "set" : null), repoHint: heldRepo ? heldWhy : btnHint("pick_repo") });
-  const rowVerbs = !t ? [] : closedNow || made ? ownMoves : [
+  // ...pressed there, the row never draws it for the beat until the task is read again, trusted
+  if (trustPressedAt(selected)) trustedOn.current = detail;
+  const own = rowTrust(ownMoves, chatInSight && (chatHolds || (!trusting && !!detail && trustedOn.current === detail)));
+  const rowVerbs = !t ? [] : closedNow || made ? own : [
       ...calVerbs,
       // ...an invite is answered by the calendar, not by an email back (calwrite.py)
       // NO REPLY OR HAND OFF ON THE BAR (the owner, 2026-11-08): the agent does them from the chat ("reply saying...", "hand this to Erin") and
@@ -2265,7 +2271,7 @@ export default function TaskPage({ taskId: asked, made = null, listRow = null, o
         // setup the whole thing doesn't work"): the Result's line says why and points at Connections
         ...(runFix && !(inRow && runFix.href === place("ai").href) ? [{ id: "fix", group: "decide", tone: "p", label: runFix.label, run: () => openAppLink(runFix.href), title: btnHint("fix") }] : [])]
       : []),
-      ...ownMoves,
+      ...own,
     ];
   // ...off the canvas the same row's presses run here, on these verbs (TaskButtons `act`), and say what they did on their button (pressedOn)
   const actHere = (id, e, a) => { const v = rowVerbs.find((x) => x.id === id); if (!v || v.disabled) return undefined; pressedOn(id); return v.run?.(e, a); };
@@ -2736,7 +2742,7 @@ export default function TaskPage({ taskId: asked, made = null, listRow = null, o
                       {/* ONE CHAT FOR EVERY KIND (the owner, 2026-11-06: "one shared chat object for coding and regular"): the component reads its own
                           source (chatStream.chatSource) - a coding task's sessions, or the general agent's conversation - and the branch's landing
                           card joins it wherever the task works in a checkout */}
-                      <GeneralWorkspace key={t.TaskId} task={t} compact onSession={generalSession} reread={chatRead} trustOnRow={!watching} switchAi={openAi}
+                      <GeneralWorkspace key={t.TaskId} task={t} compact onSession={generalSession} reread={chatRead} trustOnRow={!chatInSight} trustQuiet={!!watching} onHold={setChatHolds} switchAi={openAi}
                         queued={!liveSession && queuedRow ? <QueuedStart taskId={t.TaskId} queued={queuedRow} line onChanged={() => { loadTasks(); loadDetail(t.TaskId); }} /> : null}
                         liveSid={term?.alive && term.mode === "assistant" ? term.sid : ""}
                         mails={storedMessages} reviews={detail?.reviews || []} checklist={detail?.checklist || null} next={chatCards}

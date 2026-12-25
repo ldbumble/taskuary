@@ -77,18 +77,23 @@
 /* ...and a row that joins a band (AssistantView `entering`) shows once the rows around it have glided clear of its slot */
 @keyframes tq-row-in { from { opacity: 0; } }
 .tq-pile-row.entering { animation: tq-row-in .2s ease .42s backwards; }
+/* ...and nothing glides while the rail first fills (AssistantView `filled`), nor for an owner who asked their system for less motion */
+.tq-pile.filling :is(.tq-pile-stack, .tq-pile-row, .tq-pile-batch) { transition: none; }
 /* HOW LONG IT HAS WAITED, not what o'clock it arrived: the rail is ranked, not dated. No mono -
    at 10px its figures were the hardest thing on the rail to read (the owner, 2026-09-16). */
 .tq-pile-row .when { font: 400 11.5px 'IBM Plex Sans', system-ui, sans-serif; color: var(--tq-secondary, #6e685f); text-align: right; padding: 8px 6px 0 0; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .tq-pile-row .rail { position: relative; }
 .tq-pile-row .rail::before { content: ""; position: absolute; left: 6px; top: -5px; bottom: -5px; width: 1px; background: var(--tq-inset, #e1dcd5); }
+/* ...from the band's first dot to its last: it hung a stub over the one and under the other */
+.tq-pile-row.first .rail::before { top: 16px; }
+.tq-pile-row.last .rail::before { bottom: calc(100% - 16px); }
 /* the dot is the SOURCE (assistantCards.sourceColor) - one size for every row, because importance
    is not a per-row fact in this product */
-.tq-pile-row .rail i { position: absolute; left: 2.5px; top: 10px; width: 8px; height: 8px; border-radius: 50%; background: var(--tq-inset, #d3ccc1); box-shadow: 0 0 0 3px var(--tq-panel, #fffdfb); }
+.tq-pile-row .rail i { position: absolute; left: 2.5px; top: 12px; width: 8px; height: 8px; border-radius: 50%; background: var(--tq-inset, #d3ccc1); box-shadow: 0 0 0 3px var(--tq-panel, #fffdfb); }
 /* NO BOX PER ROW (the cleanup, 2026-10-06): a flat row on the rail's paper, a neutral tint under the pointer; the line and
    the dots beside it still run down the band */
 .tq-pile-row .card { margin-left: 8px; min-width: 0; overflow: hidden; border: 1px solid transparent; border-radius: 8px; padding: 4px 10px 5px; background: transparent; cursor: pointer; transition: background .15s; }
-.tq-pile-row .card:hover { background: var(--tq-inset, #efebe4); }
+.tq-pile-row .card:hover { background: var(--tq-inset, #efebe4); --tq-mark-on: var(--tq-inset, #efebe4); }
 /* the keyboard's ring (the rail is one tab stop, Up/Down move it - AssistantView Pile): a focus outline and nothing else */
 .tq-pile-row .card:focus { outline: none; }
 .tq-pile-row .card:focus-visible { outline: 2px solid var(--tq-link, #55697a); outline-offset: -2px; }
@@ -111,7 +116,7 @@
 /* ON THE TABLE in Taskuary's sage (the owner, 2026-09-28: "on the table circle color should be the more green color") */
 /* ...and the row ON THE TABLE takes its BAND's tint - green in On you, brass in Reports (the owner, 2026-10-06); --band and
    --tint are set on .tq-pile-band from theme.jsx LEVEL_COLOR / LEVEL_TINT */
-.tq-pile-row.current .card { background: var(--tint, #e5ece2); cursor: default; }
+.tq-pile-row.current .card { background: var(--tint, #e5ece2); --tq-mark-on: var(--tint, #e5ece2); cursor: default; }
 .tq-pile-row.current .t b { font-weight: 500; }
 .tq-pile-row.current .rail i { background: var(--band, #5f7a5f) !important; }
 /* ONE BRACKET for a batch on the table. It is drawn behind its rows and spans them where they
@@ -121,6 +126,7 @@
    the table in blue and the row after it in green (the owner, 2026-10-01: "the current 4 should be surrounded by green") */
 .tq-pile-batch { position: absolute; left: 66px; right: 0; z-index: 0; border-radius: 10px; background: var(--tint, #e5ece2);
   transition: top .55s cubic-bezier(.2,.8,.2,1), height .55s cubic-bezier(.2,.8,.2,1); }
+@media (prefers-reduced-motion: reduce) { .tq-pile-stack, .tq-pile-row, .tq-pile-batch { transition: none; } .tq-pile-row.entering { animation: none; } }
 .tq-pile-stack .tq-pile-batch b { color: var(--band, #5f7a5f); background: var(--tint, #e5ece2); }               /* the single item's pill says it in the same green */
 .tq-pile-batch b { position: absolute; top: -8px; right: 10px; background: var(--tq-panel, #fffdfb); padding: 0 6px; border-radius: 99px;
   font: 600 10px 'IBM Plex Sans', system-ui, sans-serif; letter-spacing: .06em; text-transform: uppercase; color: var(--tq-link, #41525f); white-space: nowrap; }
@@ -130,7 +136,7 @@
    the blue circle or the word current"). */
 .tq-pile-batch b { top: auto; bottom: -7px; right: 10px; z-index: 2; pointer-events: none; }
 .tq-pile-row.inbatch { z-index: 1; }
-.tq-pile-row.inbatch .card { border-color: transparent; background: transparent; box-shadow: none; }
+.tq-pile-row.inbatch .card { border-color: transparent; background: transparent; box-shadow: none; --tq-mark-on: var(--tint, #e5ece2); }
 .tq-pile-row.inbatch .rail i { box-shadow: 0 0 0 3px var(--tq-panel, #f5f8f9); }
 .tq-pile-row.inbatch .card:hover { background: rgb(var(--tq-panel-rgb, 255 253 251) / .6); }
 /* ONE LINE: where it came from, and what it is. The sender, the ref, the lane word, the road word
@@ -167,7 +173,7 @@
 .tq-pile-tag { flex: 0 0 auto; display: inline-block; padding: 0 6px; border-radius: 99px; border: 1px solid var(--tq-border, #ddd6cb); background: var(--tq-inset, #eee9e1); color: var(--tq-secondary, #6f6960); font: 600 9px/15px 'IBM Plex Sans', system-ui, sans-serif; letter-spacing: .01em; white-space: nowrap; }
 /* the current one opens up: the second line says why it is here */
 .tq-pile-row [data-tq-activity]:hover { text-decoration: underline; text-underline-offset: 2px; }
-.tq-pile-row .sub { font-size: 11.5px; line-height: 1.5; padding: 2px 0 0 25px; color: var(--tq-secondary, #6e685f); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tq-pile-row .sub { font-size: 11.5px; line-height: 1.5; padding: 2px 0 0 28px; color: var(--tq-secondary, #6e685f); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tq-pile-empty { padding: 56px 24px 24px; text-align: center; color: var(--tq-secondary, #6e685f); font-size: 11.5px; line-height: 1.5; }
 .tq-pile-empty .mark { display: block; font-size: 30px; line-height: 1; color: var(--tq-success, #3c5740); }
 .tq-pile-empty b { display: block; color: var(--tq-success, #3c5740); font-size: 15px; margin: 6px 0 4px; }
@@ -252,6 +258,13 @@
 .tq-day-box { display: flex; flex-direction: column; gap: 8px; text-align: left; }
 .tq-day-pane { min-width: 0; background: var(--tq-panel, #fffdfb); border: 1px solid var(--tq-border, #e6e0d6); border-radius: 10px; padding: 9px 14px 10px; }
 .tq-day-pane { display: flex; flex-direction: column; }
+/* a pane still loading stands in the room it had last time (dayRoom.jsx): its edge is where it will be, so what lands fills it and moves nothing */
+.tq-day-room { display: grid; grid-template-columns: minmax(0, 1fr); }
+.tq-day-room:empty { margin-top: -8px; }   /* ...nothing in it, no gap of the column's for it */
+/* ...and today's tokens come up in it, where they stand */
+.tq-token-detail { animation: tq-day-land .24s ease-out; }
+@keyframes tq-day-land { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .tq-token-detail { animation: none; } }
 .tq-activity {
   container-type: inline-size;
   gap: 12px;

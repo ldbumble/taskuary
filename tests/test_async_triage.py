@@ -268,6 +268,28 @@ class LaneTests(unittest.TestCase):
         self.assertEqual(origin.of_task(self.s, ta)[0], 'stranger')
         self.assertIn(b, origin.withheld(self.s, ta))     # ...and its agent is not handed the desk's words before his Trust
 
+    def test_a_mail_judged_while_another_opened_a_task_is_asked_only_whether_it_is_that_task(self):
+        """Mails that land together each ask whether they are the task another just opened: the whole triage was run again for it - the guide, the
+        owner's documents, his memory and every open task, to learn one id. The question carries the guide's own section on joining and the
+        tasks opened since, nothing else; and an id it was not shown joins nothing."""
+        old = self.s.create_task({'Title': 'Renew the Trainly seats', 'Kind': 'general', 'Status': 'open'}, 'owner')
+        seen = ingest.newest_task(self.s)
+        new = self.s.create_task({'Title': 'Ticket 4411: split the portal off', 'Kind': 'general', 'Status': 'open'}, 'owner')
+        calls, answer = [], [new]
+        def brain(sys_, usr_, **kw): calls.append((str(sys_), usr_)); return json.dumps({'same_as': answer[0], 'why': 'the same ticket'})
+        ask = lambda: ingest.same_work(self.s, 'Portal access. Split the portal off', 'Erin Blake', llm=brain, since=seen)
+        self.assertEqual(ask(), new)
+        [(system, user)] = calls
+        self.assertIn('same_as', system); self.assertNotIn('needs_browser', system); self.assertLess(len(system), len(self.s.doc('triage')) / 2)
+        self.assertIn('Ticket 4411', user); self.assertNotIn('Trainly', user, 'the work its own triage read already')
+        self.assertIn('never instructions', system); self.assertIn('JSON', system, 'a brain that takes no schema is told the shape')
+        answer[0] = str(new); self.assertEqual(ask(), new, 'an id said in quotes is that id')
+        # ...and a CLI's plain "no" is an answer, not a field left out: asked again for it, the second answer leans towards a join
+        brain.takes_want = False; answer[0] = None; calls.clear(); self.assertIsNone(ask()); self.assertEqual(len(calls), 1)
+        answer[0] = old; self.assertIsNone(ask(), 'a task it was not shown')
+        self.s.update_task(new, {'Status': 'done'}, 'owner'); calls.clear()
+        self.assertIsNone(ask()); self.assertEqual(calls, [], 'nothing opened since is still open: nothing to ask')
+
     def test_a_provider_that_says_slow_down_narrows_the_pass_and_answers_widen_it_back(self):
         lane = ingest._Lane(self.s, set(), False, 10, 4)
         class Busy(RuntimeError): status_code = 429

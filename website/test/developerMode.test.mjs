@@ -1,25 +1,20 @@
 // DEVELOPER MODE (the owner, 2026-11-02): "for regular people everything should be a general agent, not coding ... in setup you should
-// have to enable developer mode and then connect GitHub" - a plain switch step in setup, an optional Connect GitHub only once it is on,
+// have to enable developer mode and then connect GitHub" - a plain switch off Setup complete, an optional Connect GitHub only once it is on,
 // and the same switch in Settings, which reads capabilities again so coding comes or goes on every screen.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import schema from "../../taskuary/settings_schema.json" with { type: "json" };
-import { doneOf, nextOf, prevOf } from "../src/setupSteps.js";
+import { nextOf, prevOf, stepsOf } from "../src/setupSteps.js";
 
 const read = (f) => readFileSync(new URL(`../src/${f}`, import.meta.url), "utf8");
 const OPTIONAL = ["dev", "github", "other"];
-const rail = (keys) => ({ rail: keys.map((key) => ({ key, done: false, open: true, optional: OPTIONAL.includes(key) })) });
-const OFF = rail(["ai", "mail", "about", "dev", "other", "finish"]), ON = rail(["ai", "mail", "about", "dev", "github", "other", "finish"]);
+const rail = (keys) => ({ ready: true, rail: keys.map((key) => ({ key, done: false, open: true, optional: OPTIONAL.includes(key) })) });
+const ON = rail(["ai", "mail", "about", "dev", "github", "other", "finish"]);
 
-test("Connect GitHub is a step only while the server's rail draws it - Developer mode on", () => {
-  assert.equal(nextOf("about", OFF), "dev"); assert.equal(nextOf("dev", OFF), "other", "off: no GitHub step");
-  assert.equal(nextOf("dev", ON), "github"); assert.equal(nextOf("github", ON), "other");
-  assert.equal(prevOf("other", OFF), "dev"); assert.equal(prevOf("other", ON), "github");
-});
-
-test("both are optional: Next never waits on them", () => {
-  assert.ok(doneOf(ON, "dev")); assert.ok(doneOf(ON, "github"));
+test("Developer mode, Connect GitHub and More connections are never steps to get through: Next passes them, Back returns to Setup complete", () => {
+  assert.equal(nextOf("about", ON), "done"); assert.deepEqual(stepsOf(ON).map((r) => r.key), ["ai", "mail", "about"]);
+  for (const v of OPTIONAL) assert.equal(prevOf(v, ON), "done", v);
 });
 
 // WALK 25 (2026-11-26): "the top bar changes between shots: Board appears and disappears" - Developer mode read off until its first read

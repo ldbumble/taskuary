@@ -37,6 +37,7 @@ import { laneMeta } from "./funnelPile.js";
 import { age, ago, plural } from "./timeWords.js";
 import { agendaState } from "./dayTimeline.js";
 import DayAgenda from "./DayAgenda.jsx";
+import DayRoom from "./dayRoom.jsx";
 import { SECTION, WORD, ideaWord, isUrgent } from "./lanes.js";
 import { kindLabel, AGENT_SHOWN } from "./kinds.js";
 import { askReply, OWN_REPLY, openOwnReply, ownReply } from "./replyDraft.js";
@@ -1231,8 +1232,10 @@ export function DayOpener({ groups = [], onSection, onOpen, top = null, loading 
       <div className="tq-welcome-head"><b>{hour < 12 ? "Good morning" : hour < 18 ? "Good afternoon" : "Good evening"}</b>
         <span>{fmtDate(date, "en-US", { weekday: "short", day: "numeric", month: "short" })} · {fmtTime(date, "en-US", { hour: "numeric", minute: "2-digit" })}</span></div>
       {top}
-      {cal && <DayAgenda today={today} cal={cal} now={date.getTime()} />}
-      {waits && <div className="tq-day-pane tq-day-wait">
+      {/* ...each room stays when its pane has nothing to draw, so it keeps that too: gone with it, a list since cleared or a calendar since put away
+          held last week's height at every load, and let it go under the pointer */}
+      <DayRoom name="agenda" settled={cal !== "loading"}>{cal && <DayAgenda today={today} cal={cal} now={date.getTime()} />}</DayRoom>
+      <DayRoom name="tasks" settled={!loading}>{waits && <div className="tq-day-pane tq-day-wait">
         {loading ? <div className="tq-day-h" role="status">Counting…</div>
           : !act.length ? <div className="tq-day-h">Nothing on you</div>
           : act.map(g => g.key === "task"
@@ -1240,7 +1243,7 @@ export function DayOpener({ groups = [], onSection, onOpen, top = null, loading 
             : <button type="button" className="tq-open-band" key={g.key} onClick={() => onSection?.(g.key)}>
                 <b>{g.word}</b><span>{g.urgent ? `${g.urgent} urgent · ` : ""}{gistOf(g)}</span><b>{g.n ?? g.rows.length}</b>
               </button>)}
-      </div>}
+      </div>}</DayRoom>
     </div>
   );
 }

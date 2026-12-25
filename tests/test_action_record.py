@@ -389,6 +389,78 @@ class APartThatIsAnotherJob(Acts):
         self.assertEqual((out['ok'], out['status']), (False, 'superseded')); self.assertIn('not on this task', out['send_error'])
         self.assertEqual([i['id'] for i in self.s.task_checklist(self.tid)], ['a1', 'b2'])
 
+    def split(self, **kw):
+        self.s._exec("UPDATE task SET OriginBase='owner' WHERE TaskId=?", (self.tid,))          # ...his own task: a stranger's keeps the card
+        return proposals.unasked(self.s, self.tid, agenttools.proposal_of({**self.ask, **kw, 'task_id': self.tid}))
+    def line(self):
+        from taskuary import chatlog
+        return next((x for x in (chatlog.get(self.s, self.tid, r['Key']) for r in self.s._rows("SELECT Key FROM chatlog WHERE TaskId=? AND Kind='note'", (self.tid,))) if x.get('split')), None)
+
+    def test_one_part_moves_at_once_with_an_undo_that_puts_it_back(self):
+        """A card for sorting Taskuary's own list: nothing leaves this computer and it can be put back whole, so it runs as it is asked and the chat
+        keeps one line of it, with Undo in place of the press."""
+        from taskuary import reshape
+        out = self.split()
+        self.assertTrue(out['ok']); self.assertEqual(self.s._rows('SELECT * FROM review WHERE TaskId=?', (self.tid,)), [], 'no card')
+        x = self.line(); new = x['split']
+        self.assertEqual(([m['MessageId'] for m in self.s.list_messages(new)], [i['id'] for i in self.s.task_checklist(new)]), ([self.other], ['b2']))
+        self.assertEqual(x['text'], f'Moved 1 message and 1 to-do to {task_ref(new)}, "Renew the parking permits"')
+        self.assertEqual(general.press_lines(self.s, self.tid), [], 'nothing is said in his name')
+        self.assertTrue(reshape.undo_split(self.s, self.tid, x['id'])['ok'])
+        self.assertEqual({m['MessageId'] for m in self.s.list_messages(self.tid)}, {self.fix, self.other})
+        self.assertEqual({i['id'] for i in self.s.task_checklist(self.tid)}, {'a1', 'b2'})
+        self.assertEqual(self.s.get_task(new)['Status'], 'dropped'); self.assertIn('Undone: 1 message and 1 to-do back', self.line()['text'])
+        self.assertTrue(reshape.undo_split(self.s, self.tid, x['id'])['already'], 'once')
+
+    def test_undo_never_closes_a_task_with_work_of_its_own(self):
+        from taskuary import reshape
+        self.split(); x = self.line(); Factory(self.s).message(x['split'], from_name='Gail Moreno', body='And the visitor permit?')
+        self.assertTrue(reshape.undo_split(self.s, self.tid, x['id'])['ok'])
+        self.assertNotIn(self.s.get_task(x['split'])['Status'], ('done', 'dropped')); self.assertEqual(len(self.s.list_messages(x['split'])), 1)
+
+    def test_undo_preserves_pending_and_held_drafts(self):
+        from taskuary import reshape
+        self.split()
+        x = self.line()
+        new = x['split']
+        rid = self.s.add_review({'TaskId': new, 'MessageId': self.other, 'Kind': 'reply',
+                                 'DraftText': 'The permits are ready.', 'Status': 'pending'})
+        for status in ('pending', 'held'):
+            with self.subTest(status=status):
+                self.s._exec('UPDATE review SET Status=? WHERE ReviewId=?', (status, rid))
+                out = reshape.undo_split(self.s, self.tid, x['id'])
+                self.assertFalse(out['ok'])
+                self.assertIn('draft waiting', out['why'])
+                self.assertEqual(self.s.get_review(rid)['Status'], status)
+                self.assertEqual(self.s.get_task(new)['Status'], 'open')
+                self.assertEqual([m['MessageId'] for m in self.s.list_messages(new)], [self.other])
+                self.assertFalse(self.line().get('undone'))
+
+    def test_undo_is_refused_once_either_task_has_moved_on(self):
+        """Undo dropped the new task with the owner's line and its agent's answer on it, and put the part back on a task already closed: nothing was open."""
+        from taskuary import ingest, reshape
+        self.split(); x = self.line(); new = x['split']; undo = lambda: reshape.undo_split(self.s, self.tid, x['id'])
+        self.s.update_task(self.tid, {'Status': 'done'}, 'owner'); self.assertIn('reopen it first', undo()['why'])
+        self.s.update_task(self.tid, {'Status': 'open'}, 'owner')
+        with mock.patch.object(ingest, 'live_agent', return_value='general'): self.assertIn('worked on since', undo()['why'])
+        self.s.add_comment(new, 'owner', 'human', 'Ask for a visitor permit too.'); self.assertIn('worked on since', undo()['why'])
+        self.assertEqual((len(self.s.list_messages(new)), self.s.get_task(new)['Status']), (1, 'open')); self.assertFalse(self.line().get('undone'))
+
+    def test_a_part_that_is_an_open_tasks_work_already_keeps_the_card(self):
+        "It would move onto that task and set its agent on it, whoever's task it is - more than a row of his own list put in order."
+        from taskuary import ingest
+        with mock.patch.object(ingest, 'same_work', return_value=Factory(self.s).task('Parking permits')): self.assertIsNone(self.split())
+        self.assertEqual(len(self.s.list_messages(self.tid)), 2)
+
+    def test_a_strangers_task_a_wrong_id_and_several_at_once_keep_the_card(self):
+        from taskuary import gate, systemaccess
+        with mock.patch.object(gate, 'theirs', return_value=True): self.assertIsNone(self.split())
+        self.assertIsNone(self.split(messages=['m99999']), 'the one gate refuses it, with its reason')
+        t = systemaccess.FILING.set(True)
+        try: self.assertIsNone(self.split(), 'several in one call are one card (locked rule 8)')
+        finally: systemaccess.FILING.reset(t)
+        self.assertEqual(len(self.s.list_messages(self.tid)), 2)
+
     def test_the_same_break_out_asked_twice_is_one_card(self):
         """The same break_out proposed twice (a retried call) stood as two cards: the second, pressed after the first, failed with "not on this
         task - name its own messages (their m-ids)", words for the agent shown to the owner. A repeat is the card already waiting; another

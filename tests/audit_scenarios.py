@@ -810,16 +810,17 @@ def o_silent_turn(r: Run):
 
 
 def p_break_out(r: Run):
-    "(p) A second matter on the task -> the break-out card -> Approve, the answer of the call that waited -> its own task, said by the card; no turn after it."
+    "(p) A second matter on the task -> its agent moves it to a task of its own, with no card -> one line in the chat, with Undo; no turn after it."
     r.arrive({'intent': 'task', 'kind': 'general', 'title': 'Erin: budget numbers'}, body='Can you check the budget numbers?')
     r.turn('The budget numbers check out.')
     r.arrive({'intent': 'task', 'kind': 'general', 'refines': False}, body='Also - the parking permits expire Friday, can you renew them?', label='a second matter joins')
     r.at_work(lambda: r.tool('propose', action='break_out', why='parking permits are their own matter', title='Renew the parking permits',
                              summary='The parking permits expire Friday.', messages=[f"m{r.s._rows('SELECT MAX(MessageId) AS m FROM message')[0]['m']}"]),
-              label='the break-out card waits for his press')
-    r.send(label='Approve the break-out')
+              label='moved at once, the turn goes on')
+    assert 'is the new task' in r.snaps[-1]['results'][-1], r.snaps[-1]['results']
+    assert not r.s._rows("SELECT 1 FROM review WHERE Kind='action'"), 'no card'
     r.answer('The parking permits are another matter - they are their own task now.')
-    assert r.quiet(label='approved: its card says it went'), WENT
+    assert r.quiet(label='moved: its line says so'), WENT
 
 
 def q_save_routine(r: Run):

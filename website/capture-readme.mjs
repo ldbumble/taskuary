@@ -255,9 +255,7 @@ const captureLearned = async () => {
   await page.setViewport({width:1200,height:1000,deviceScaleFactor:2});
 };
 const captureCli = async () => {
-  await nav('Connections');
-  const search = await page.waitForSelector('input[placeholder^="Search connectors"]');
-  await search.type('AI CLI agents'); await click('AI CLI agents', 'p');
+  await page.evaluate(() => { location.hash = 'cli-agents'; });
   await page.waitForSelector('[data-connection="qwen"]');
   await card('cli', ['AI CLI agents', 'Add CLI connection', 'Kimi Code']);
 };

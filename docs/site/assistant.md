@@ -10,8 +10,8 @@ and whatever part of the app is in use opens inside it.
 | Where | What is there |
 |---|---|
 | Top of the sidebar | **New** (a task, a report or a routine), then **Reports**, **Connections**, **Hub** and **Settings** |
-| Under the buttons | **Search** (or Ctrl+K anywhere), then the **filter** - the row's one control, saying what the rail is narrowed to (*All items*, *Email*, one mailbox) - then the day's count and **Sync now** |
-| Search | One box over everything, open or closed: tasks, mail, chats, pull requests and issues, Advisor posts, reports and your sources. Each result wears a pill saying what it is; the strip above them narrows to one kind (**Tab** steps through it). **Enter** opens the result - a task on the canvas, a message in full, a source as the rail's filter - and the task number on a message opens the task it is on |
+| Under the buttons | **Search** (or **/** anywhere, or Ctrl+K), then the **filter** - the row's one control, saying what the rail is narrowed to (*All items*, *Email*, one mailbox) - then the day's count and **Sync now** |
+| Search | One box for the whole app: tasks, mail, chats, people, pull requests and issues, reports, skills, Hub posts, connections, settings and pages, open or closed. On a page such as Settings or Skills, that page's things come first. Type plain words, or a filter - it offers **Today**, **Open**, **Closed**, **Email** and the rest as you type, and **Tab** takes one: `is:open from:erin when:week`. **Enter** opens the result where it lives: a task on the canvas, a message in full, a setting on its page |
 | The rail | **Tasks** (every open task; a ring spins round the icon of one an agent is working), **For later**, **Reports**, **Advisor**, **FYI** - click a heading to walk that section |
 | The canvas | The item on the table: a task opens as its full task view - Came from and Agent, the agent's one chat - with **Next** under it |
 | The top bar | **Chat** - the Assistant and the rail - and **Game**, the same items as an office you walk around; in Developer mode also **Board**, every agent and its session, full screen |
@@ -145,7 +145,7 @@ step under its answer in the chat:
 
 - **It fills boxes and presses buttons** - a task's title, a reply draft's words, a card's fields; Save,
   Test, Sync, Mark done, Remind me, a setting's switch. "Turn off sign every email" over Settings opens the
-  setting's group and turns its switch off. On the Hub it searches, picks a topic, sorts, opens a post by its
+  setting's group and turns its switch off. On the Hub it picks a topic, sorts, opens a post by its
   number, votes and removes; a comment it writes in is yours to **Post**, and "put this on the Hub" brings the
   Hub up with the words for its **Write one**. On the Board it switches Columns, Wall and Live handoffs.
 - **It never sends.** A press that would send something out of the app - **Send**, **Approve**, an email, a

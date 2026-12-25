@@ -9,10 +9,7 @@
 // best-voted in the middle, a thread under each post. A document has an author and goes stale;
 // a forum has a reader who can argue with it, which is the only thing that keeps a handbook
 // honest once nobody is being paid to maintain it.
-import React, { useCallback, useEffect, useMemo, useState } from "react";
-import { BrowseSearch } from "./BrowseSearch.jsx";
-import { hubWords } from "./pageWords.js";
-import { readWords } from "./searchWords.js";
+import React, { useCallback, useEffect, useState } from "react";
 import {
   Alert, Box, Button, Chip, CircularProgress, Dialog, DialogContent, DialogTitle,
   IconButton, MenuItem, Select, TextField, Typography,
@@ -398,19 +395,16 @@ export default function HubView({ onOpenTask, browse = null, browseState = {}, o
   // A HUB THAT DID NOT LOAD IS NOT AN EMPTY HUB. Catching into an empty list told the owner nothing
   // had ever been posted; what is already on screen stays, and the failure is said above it.
   const [loadErr, setLoadErr] = useState("");
-  // the box's own words (pageWords.js): a kind or a topic said there is the one the menus would set, and wins over them
-  const topics = useMemo(() => d?.topics || [], [d]), pageWords = useMemo(() => hubWords(KINDS, topics), [topics]);
-  const said = readWords(q, pageWords), words = said.plain, askKind = said.on.findLast((w) => w.kind)?.kind || kind, askTopic = said.on.findLast((w) => w.topic)?.topic || topic;
   // the front of the Hub: the company and its people, then the systems - only before a filter narrows it
-  const grouped = !askTopic && !words && !askKind && !removed;
+  const grouped = !topic && !q && !kind && !removed;
   const load = useCallback(async () => {
     try {
       // ...the whole Hub when it is read by system, so no system loses its best entries to a newer one elsewhere
-      const { data } = await api.get("/api/hub", { params: { topic: askTopic || undefined, q: words || undefined,
-        kind: askKind || undefined, sort, status: removed ? "removed" : "live", limit: grouped ? 200 : undefined } });
+      const { data } = await api.get("/api/hub", { params: { topic: topic || undefined, q: q || undefined,
+        kind: kind || undefined, sort, status: removed ? "removed" : "live", limit: grouped ? 200 : undefined } });
       setD(data); setLoadErr("");
     } catch (e) { setLoadErr(plainError(e, "The Hub didn't load just now.")); }
-  }, [askTopic, words, askKind, sort, removed, grouped, browse]);
+  }, [topic, q, kind, sort, removed, grouped, browse]);
   const { say, note } = useSaveNote();
   // a receipt, never an Undo (the owner, 2026-10-19: "no take it back button"): Removed keeps it, and its own button puts it back
   // ...and under Recently deleted (the owner, 2026-11-02), whose list is read again after any press on a post (`bin`)
@@ -423,8 +417,9 @@ export default function HubView({ onOpenTask, browse = null, browseState = {}, o
       action={<Button size="small" color="inherit" onClick={load}>{btnLabel("try_again")}</Button>}>{loadErr}</Alert>
   );
   useEffect(() => { load(); return pollWhileVisible(load, 30000); }, [load]);
-  useEffect(() => { const t = setTimeout(() => setQ(typed.trim()), 120); return () => clearTimeout(t); }, [typed]);
+  useEffect(() => { const t = setTimeout(() => setQ(typed.trim()), 300); return () => clearTimeout(t); }, [typed]);
 
+  const topics = d?.topics || [];
   const posts = d?.data || [];
   // the canvas holds the topic on its line; the load reads this page's own state, so follow it
   useEffect(() => { if (browse) setTopic(browseState.section ?? ""); }, [browse, browseState.section]);
@@ -438,12 +433,11 @@ export default function HubView({ onOpenTask, browse = null, browseState = {}, o
       sections: [{ key: "", label: "Everything", n: d?.count?.posts || 0 }, ...topics.map((t) => ({ key: t.Topic, label: t.Topic, n: t.n }))],
       section: browseState.section ?? "",
       onSection: (key) => onBrowseState?.({ section: key, open: null }),
-      search: <BrowseSearch name="Search Hub" value={typed} onChange={setTyped} words={pageWords} />,
       cards: [...(grouped ? [{ key: "about", node: <About /> }, ...bySystem(posts, topics, (t) => onBrowseState?.({ section: t, open: null }), card)]
         : posts.map((x) => ({ key: String(x.LoreId), node: card(x) }))), ...(posts.length ? [{ key: "recently-deleted", node: shelf }] : [])],
       detail: one ? <Post key={`open-${one.LoreId}`} p={one} onChanged={changed} onOpenTask={onOpenTask} onRemoved={onRemoved} onEdit={setEditing} defaultOpen /> : null,
       openLabel: one ? `the Hub post "${one.Title}" (${one.Topic || "Hub"})` : "",
-      query: q, searched: "the Hub", empty: removed ? "Nothing has been voted off." : "Nothing posted yet.",
+      empty: removed ? "Nothing has been voted off." : "Nothing posted yet.",
       // the tab's own controls: which order, which tag, the shelf the vote took things off, and writing one
       // ...each menu NAMED (the assistant audit, 2026-11-02): an unnamed menu is no field to pageView.js, so "sort by newest" asked
       // with the Hub up had nothing on the page to set

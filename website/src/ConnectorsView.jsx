@@ -5,9 +5,7 @@
 // OpenAI - wired into intent triage), AI CLI agents, and scheduled report connections.
 import ConnectionTabs from "./ConnectionTabs.jsx";
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
-import { BrowseSearch } from "./BrowseSearch.jsx";
-import { connectionWords } from "./pageWords.js";
-import { passes, readWords } from "./searchWords.js";
+import { NoCard } from "./NoCard.jsx";
 import { sectionOr } from "./browseSection.js";
 import BuiltinVoice from "./BuiltinVoice.jsx";
 import ThisComputer, { readThisComputer, thisComputerDesc } from "./ThisComputer.jsx";
@@ -34,7 +32,6 @@ import { takeLists } from "./connectorLists.js";
 import { connectTool, signState, toolGuide } from "./videoSignIn.js";
 import { removeWords, usedBy } from "./connectorUses.js";
 import { nothingMatches } from "./searchHits.js";
-import { connectName, connectionWish, openBugReport } from "./bugReportOpen.js";
 import { PANEL, PANEL2, BORDER, DIM, FAINT, INK, label, mono } from "./theme.jsx";
 import { ChannelIcon, StatusDot, timeAgo, Crumb, UnderTabs, Empty, FilterPills, SideRail, Confirm, ConfirmDelete } from "./ui.jsx";
 import { UndoLine, removeNow } from "./Removed.jsx";
@@ -62,7 +59,7 @@ import { AI_SHELF, needsGateway } from "./aiShelf.js";
 import { cliCardOf, toolUpdateLine } from "./cliCard.js";
 import { HarnessPress } from "./cliInstall.jsx";
 import SavedSignins from "./SavedSignins.jsx";
-import { hint as btnHint, label as btnLabel } from "./buttons.js";
+import { label as btnLabel } from "./buttons.js";
 import { noun, place, placeName } from "./words.js";
 import { plural } from "./timeWords.js";
 import { backChoices, broughtLine, readSaid, syncAsk } from "./syncTiming.js";
@@ -2348,26 +2345,6 @@ function AlchemyWalletGuide({ onBack, onData }) {
   </Box>;
 }
 
-// A SEARCH THAT MATCHES NO CARD, planned ones included (the owner, 2026-11-01): one button asks for one through the one report popup -
-// the wish concierge.no_card files, drafted through the scrub, filed only by the owner's Submit on GitHub
-const RequestConnection = ({ q }) => (
-  <Button size="small" variant="outlined" data-tq-request-connection="" title={btnHint("report_bug", "connect")} onClick={() => openBugReport(connectionWish(q))}>
-    {connectName(q) ? btnLabel("report_bug", "connect").replace("this connection", connectName(q)) : btnLabel("report_bug", "connect")}
-  </Button>);
-
-// ...AND NO CARD IS NOT NO WAY (the first-run walk, 2026-11-15: an office manager searched her billing system, read "Nothing matches", and was
-// offered only a request on GitHub): an agent works in a system with no card through that system's own website, signed in with a sign-in she
-// saves - the road that works today is said first, beside the request for a card
-export const NO_CARD_LINE = (q) => `There is no card for ${connectName(q) || "it"} yet. An agent can still work in it through its own website: save its sign-in here, and Taskuary types it for the agent.`;
-const NoCard = ({ q, onSignins }) => (
-  <Box data-tq-no-card="">
-    <Typography variant="body2" sx={{ color: DIM, maxWidth: 620, mb: 1 }}>{NO_CARD_LINE(q)}</Typography>
-    <Box sx={{ display: "flex", gap: 1, flexWrap: "wrap" }}>
-      <Button size="small" variant="contained" disableElevation data-tq-no-card-signin="" onClick={onSignins}>Add a sign-in</Button>
-      <RequestConnection q={q} />
-    </Box>
-  </Box>);
-
 // `browse` (the assistant canvas, CanvasBrowse.jsx): draw the catalogue's groups, cards and one connector's detail through
 // the canvas's frame instead of this tab's rail - same data, same cards, same detail, same controls.
 export default function ConnectorsView({ onNavigate, browse = null, browseState = {}, onBrowseState = null }) {
@@ -2680,8 +2657,7 @@ export default function ConnectorsView({ onNavigate, browse = null, browseState 
       ...catalogCards("Files & sheets")] },
     { title: "Everything else", cards: [...channelCards(["calendly", "shopify", "woocommerce", "bigcommerce", "shipstation", "square", "paypal", "twilio"]), ...catalogCards("Everything else"), ...plannedCards(KNOWN_PLANNED, true)] },
  ])));
-  const pageWords = connectionWords(groups), said = readWords(q, pageWords), asking = !!said.plain || said.on.length > 0;
-  const hits = (said.plain ? matchCards(groups, said.plain) : asking ? groups.flatMap((g) => g.cards.map((c) => ({ ...c, crumb: g.title }))) : []).filter((c) => passes(said.on, c));
+  const hits = matchCards(groups, q);
   // WORDS TYPED PUT THE OPEN CARD DOWN (the owner, 2026-10-21: "link" typed over the open LinkedIn card, and the page went on
   // showing that card and the section chips - the matches are only ever drawn with no card open, so none showed)
   const search = (v) => { setQ(v); if (v.trim() && open) back(); };
@@ -2697,22 +2673,21 @@ export default function ConnectorsView({ onNavigate, browse = null, browseState 
     const connected = nOn ?? connectors.filter((c) => connStateOf(c) === "connected").length;
     const openCard = all.find((c) => c.key === browseState.open);
     const sec = sectionOr(browseState.section, groups.map((g) => g.title));
-    const inSection = asking ? hits : (groups.find((g) => g.title === sec)?.cards || []);
+    const inSection = groups.find((g) => g.title === sec)?.cards || [];
     return browse({
       title: "Connections",
       summary: browseSummary(connected, all),
       sections: groups.map((g) => ({ key: g.title, label: sectionName(g.title), n: g.cards.length || null })),
-      section: asking ? "" : sec,
+      section: sec,
       onSection: (key) => { setQ(""); setOpen(null); onBrowseState?.({ section: key, open: null }); },
-      note: err || (asking ? "" : groups.find((g) => g.title === sec)?.note || ""),
+      note: err || groups.find((g) => g.title === sec)?.note || "",
       // ...the card opened names its connector, so the address can (canvasLinks.hashFor) - a guide card has none and is its section's
       cards: inSection.map((c) => ({ key: c.key, node: <ConnCard c={{ ...c, go: c.go && (() => { c.go();
-        onBrowseState?.({ ...browseState, section: asking ? c.crumb || sec : sec, open: c.key,
+        onBrowseState?.({ ...browseState, section: sec, open: c.key,
           connector: c.key === "agents" ? "cli-agents" : /^[cds](\d+)$/.exec(c.key)?.[1] || "" }); }) }} /> })),
       detail, openKey: browseState.open || (conn ? `c${conn.ConnectorId}` : ""),
       openLabel: openCard ? `the ${openCard.title} connector card (Connections), ${openCard.desc}` : conn ? `the ${conn.Name} connector card (Connections)` : "",
-      search: <BrowseSearch name="Search connectors" value={q} onChange={search} words={pageWords} />,
-      query: asking ? q : "", empty: "Nothing in this section yet.", noneAction: said.plain ? <NoCard q={said.plain} onSignins={toSignins} /> : null,
+      empty: "Nothing in this section yet.",
       // a card removed is gone, and the page back on the list: its Undo stands here (RemoveConnection)
       tools: <UndoLine kinds={["connection"]} onRestored={load} sx={{ mt: 1.25, mb: 0 }} />,
     });

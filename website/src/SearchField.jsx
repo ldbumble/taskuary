@@ -16,15 +16,15 @@ import BarChartIcon from "@mui/icons-material/BarChart";
 import DescriptionOutlinedIcon from "@mui/icons-material/DescriptionOutlined";
 import PowerOutlinedIcon from "@mui/icons-material/PowerOutlined";
 import TuneIcon from "@mui/icons-material/Tune";
-import EditIcon from "@mui/icons-material/EditOutlined";
-import ErrorIcon from "@mui/icons-material/ErrorOutline";
+import MenuBookIcon from "@mui/icons-material/MenuBookOutlined";
+import HubIcon from "@mui/icons-material/TravelExplore";
 import PersonOutlineIcon from "@mui/icons-material/PersonOutline";
 import { complete, parts, suggest, wordOf } from "./searchWords.js";
 import { FAINT, INK } from "./theme.jsx";
 import { ChannelIcon } from "./ui.jsx";
 
 const MARKS = { day: TodayIcon, open: OpenIcon, closed: DoneIcon, task: TaskAltIcon, email: MailOutlineIcon, chat: ChatBubbleOutlineIcon, pr: CallMergeIcon, issue: AdjustIcon, advisor: PsychologyOutlinedIcon,
-  report: BarChartIcon, source: PowerOutlinedIcon, connector: PowerOutlinedIcon, setting: TuneIcon, person: PersonOutlineIcon, changed: EditIcon, attention: ErrorIcon };
+  report: BarChartIcon, source: PowerOutlinedIcon, connector: PowerOutlinedIcon, setting: TuneIcon, person: PersonOutlineIcon, skill: MenuBookIcon, hub: HubIcon };
 export const SearchMark = ({ name, channel = "", sx }) => (channel ? <ChannelIcon channel={channel} sx={{ width: 16, height: 16, fontSize: 16, ...sx }} />
   : React.createElement(MARKS[name] || DescriptionOutlinedIcon, { "aria-hidden": true, sx: { fontSize: 17, color: FAINT, ...sx } }));
 
@@ -58,14 +58,12 @@ export const SearchLine = React.forwardRef(function SearchLine({ value, onChange
   );
 });
 
-// the suggestions, one a line: its mark, its plain name, and faint at the right the word it writes - which is how anyone comes to type it. A list
-// none of whose words has a mark of its own is drawn without that column: one icon eight times over says nothing
+// the suggestions, one a line: its mark, its plain name, and faint at the right the word it writes - which is how anyone comes to type it.
 export function WordRows({ rows, at, onPick, onHover, id }) {
-  const marks = rows.some((w) => w.icon || w.channel);
   return rows.map((w, i) => (
     <Box key={w.text + w.label} id={`${id}-${i}`} role="option" aria-selected={i === at} data-tq-search-word={w.text} data-tq-view-press="" onMouseDown={(e) => e.preventDefault()} onClick={() => onPick(w)} onMouseMove={() => i !== at && onHover?.(i)}
       sx={{ display: "flex", alignItems: "center", gap: 1.25, height: 36, "@media (max-width: 599.95px)": { height: 42 }, px: 1.25, mx: 0.75, borderRadius: "8px", cursor: "pointer", bgcolor: i === at ? "var(--tq-inset, #f0ebe3)" : "transparent" }}>
-      {marks && <Box sx={{ width: 20, display: "flex", justifyContent: "center", flexShrink: 0 }}>{(w.icon || w.channel) && <SearchMark name={w.icon} channel={w.channel} />}</Box>}
+      <Box sx={{ width: 20, display: "flex", justifyContent: "center", flexShrink: 0 }}><SearchMark name={w.icon} channel={w.channel} /></Box>
       <Box component="span" sx={{ fontSize: 13, color: INK, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{w.label}</Box>
       <Box component="span" sx={{ ml: "auto", pl: 2, flexShrink: 99, minWidth: 0, fontSize: 12, color: FAINT, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{w.note || (w.open ? `${w.key}:` : w.text)}</Box>
     </Box>

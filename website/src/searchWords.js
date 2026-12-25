@@ -55,18 +55,24 @@ export const added = (text, ...ws) => { const have = new Set(parts(text).map((p)
 
 // ── Search everything's own words ── what a task or a message is, how it stands, when, on which channel, from whom
 const KIND = [word("is", "task", "Tasks", { icon: "task" }), word("is", "email", "Email", { icon: "email", first: true, also: ["mail"] }), word("is", "chat", "Chats", { icon: "chat", first: true, also: ["messages"] }),
-  word("is", "report", "Reports", { icon: "report", first: true }), word("is", "advisor", "Advisor", { icon: "advisor", also: ["ideas"] }), word("is", "person", "People", { icon: "person" }),
-  word("is", "source", "Sources", { icon: "source" }), word("is", "connection", "Connections", { icon: "connector" }), word("is", "setting", "Settings", { icon: "setting", first: true })];
+  word("is", "report", "Reports", { icon: "report", first: true, also: ["dashboards", "routines"] }), word("is", "skill", "Skills", { icon: "skill", first: true }), word("is", "hub", "Hub", { icon: "hub", first: true, also: ["knowledge"] }),
+  word("is", "connection", "Connections", { icon: "connector", first: true, also: ["connectors"] }), word("is", "setting", "Settings", { icon: "setting", first: true }), word("is", "page", "Pages", { icon: "page" }),
+  word("is", "advisor", "Advisor", { icon: "advisor", also: ["ideas"] }), word("is", "person", "People", { icon: "person" }), word("is", "source", "Sources", { icon: "source" })];
 const CODE = [word("is", "pr", "Pull requests", { icon: "pr", also: ["pr"] }), word("is", "issue", "Issues", { icon: "issue" })];
 const STANDS = [word("is", "open", "Open", { icon: "open", first: true, also: ["in progress"] }), word("is", "closed", "Closed", { icon: "closed", first: true, also: ["done", "finished"] })];
 const DAY = [word("when", "today", "Today", { icon: "day", first: true }), word("when", "yesterday", "Yesterday", { icon: "day" }), word("when", "week", "Past 7 days", { icon: "day", also: ["week"] }),
   word("when", "month", "Past 30 days", { icon: "day", also: ["month"] })];
+// the same days as search.py DAYS, for a list a page holds itself (the demo's): does this day, "2026-12-25", fall in it
+const daysAgo = (n) => { const d = new Date(); d.setDate(d.getDate() - n); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
+export const DAY_FILTERS = { today: (d) => d >= daysAgo(0), yesterday: (d) => d === daysAgo(1), week: (d) => d >= daysAgo(6), month: (d) => d >= daysAgo(29) };
 const FROM = word("from", "", "From someone", { icon: "person", first: true, open: true, also: ["sender", "by"] });
 export const KIND_WORDS = Object.fromEntries([...KIND, ...CODE].map((w) => [w.icon, w]));
+// `here`: the kinds of the page he is on (searchHits.groupsHere), offered first
 // `known`: what this install has to name (GET /api/search/words) - a channel nothing ever came in on is not offered, nor code to someone with none
-export function everythingWords(known, labels = {}) {
+export function everythingWords(known, labels = {}, here = []) {
   const chans = known?.channels || [], code = chans.some((c) => c === "github" || c === "gitlab") ? CODE : [];
   const own = new Set(["email", "report", "assistant", "own", "github", "gitlab"]);
-  return [DAY[0], ...STANDS, ...KIND, ...code, FROM, ...DAY.slice(1), ...chans.filter((c) => !own.has(c)).map((c) => word("in", c, labels[c] || c, { channel: c })),
+  const near = here.map((k) => KIND_WORDS[k]).filter(Boolean).map((w) => ({ ...w, first: true })), rest = KIND.filter((w) => !here.includes(w.icon));
+  return [...near, DAY[0], ...STANDS, ...rest, ...code, FROM, ...DAY.slice(1), ...chans.filter((c) => !own.has(c)).map((c) => word("in", c, labels[c] || c, { channel: c })),
     ...(known?.people || []).map((p) => word("from", p.name, p.name, { icon: "person", quiet: true, note: p.to, also: [p.to] }))];
 }

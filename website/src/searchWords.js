@@ -54,14 +54,14 @@ export const added = (text, ...ws) => { const have = new Set(parts(text).map((p)
   return more.length ? `${[String(text || "").trim(), ...more.map((w) => w.text)].filter(Boolean).join(" ")} ` : text; };
 
 // ── Search everything's own words ── what a task or a message is, how it stands, when, on which channel, from whom
-const KIND = [word("is", "task", "Tasks", { icon: "task" }), word("is", "email", "Email", { icon: "email", first: true, also: ["mail"] }), word("is", "chat", "Chats", { icon: "chat", first: true, also: ["messages"] }),
+const KIND = [word("is", "task", "Tasks", { icon: "task", first: true }), word("is", "email", "Email", { icon: "email", first: true, also: ["mail"] }), word("is", "chat", "Chats", { icon: "chat", first: true, also: ["messages"] }),
   word("is", "report", "Reports", { icon: "report", first: true }), word("is", "advisor", "Advisor", { icon: "advisor", also: ["ideas"] }), word("is", "person", "People", { icon: "person" }),
   word("is", "source", "Sources", { icon: "source" }), word("is", "connection", "Connections", { icon: "connector" }), word("is", "setting", "Settings", { icon: "setting", first: true })];
 const CODE = [word("is", "pr", "Pull requests", { icon: "pr", also: ["pr"] }), word("is", "issue", "Issues", { icon: "issue" })];
 const STANDS = [word("is", "open", "Open", { icon: "open", first: true, also: ["in progress"] }), word("is", "closed", "Closed", { icon: "closed", first: true, also: ["done", "finished"] })];
 const DAY = [word("when", "today", "Today", { icon: "day", first: true }), word("when", "yesterday", "Yesterday", { icon: "day" }), word("when", "week", "Past 7 days", { icon: "day", also: ["week"] }),
   word("when", "month", "Past 30 days", { icon: "day", also: ["month"] })];
-const FROM = word("from", "", "From someone", { icon: "person", first: true, open: true, also: ["sender", "by"] });
+const FROM = word("from", "", "From someone", { icon: "person", open: true, also: ["sender", "by"] });
 export const KIND_WORDS = Object.fromEntries([...KIND, ...CODE].map((w) => [w.icon, w]));
 // `known`: what this install has to name (GET /api/search/words) - a channel nothing ever came in on is not offered, nor code to someone with none
 export function everythingWords(known, labels = {}) {

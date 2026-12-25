@@ -88,3 +88,9 @@ def test_more_matches_than_are_drawn_are_counted_and_an_agents_wall_still_holds(
     r = search.everything(s, 'shelf')
     assert (len(r['hits']), r['totals']['task']) == (search.N_TASKS, 12)
     assert len(search.everything(s, 'shelf is:open')['hits']) == 12, 'asked for by a filter, all of them'
+
+
+def test_a_setting_whose_name_starts_with_the_word_leads_the_ones_that_only_mention_it():
+    ranks = [search._named(h['title'], ['sync']) for h in search._settings(['sync'])]
+    assert ranks and ranks == sorted(ranks)
+    assert [search._named(t, ['mail']) for t in ('Mail rules', 'AI that sorts your mail', 'Email signature')] == [0, 1, 2]

@@ -22,6 +22,8 @@ export const KINDS = {
   connector: { label: "Connection", group: "Connections" },
 };
 export const GROUPS = ["Tasks", "People", "Email", "Chats", "Code", "Advisor", "Reports", "Other", "Sources", "Connections", "Settings"];
+const low = (s) => String(s || "").toLowerCase();
+const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 export const kindOf = (h) => KINDS[h?.type] || KINDS.item;
 // the kinds a group holds, for the filter that shows all of it (searchWords.KIND_WORDS)
 export const kindsIn = (group) => Object.keys(KINDS).filter((k) => KINDS[k].group === group);
@@ -34,10 +36,21 @@ export const personHits = (rows, seen = new Set()) => (rows || []).filter((r) =>
 // A MIXED LIST SHOWS A FEW OF EACH KIND (2026-12-25): thirty mails stood between the tasks and everything after them. `few` cuts each group;
 // its header says how many there are and shows them all (`is:email`), where nothing is cut
 const FEW = { People: 4, Connections: 3, Settings: 4 };
-export function arrange(hits, few = 0) {
-  const by = {};
+// A NAME BEATS A MENTION (2026-12-25: "mail" on Settings listed six settings whose description says mail, and Mail rules under them): how well a hit's
+// own name answers the words - 0 is or starts with them, 1 has them all, 2 only its text does. The groups stand in that order, then in GROUPS'. A
+// mail's subject is not its name: starting with the word lifts it no higher than having it
+const NAMELESS = new Set(["email", "chat", "pr", "issue", "advisor", "ticket", "note", "item"]);
+export function nameRank(h, words) {
+  if (!words?.length) return 0;
+  const t = low(h.title), all = words.every((w) => new RegExp(`(?<![\\p{L}\\p{N}])${esc(low(w))}`, "u").test(t));
+  return !all ? 2 : t.startsWith(low(words.join(" "))) && !NAMELESS.has(h.type) ? 0 : 1;
+}
+export function arrange(hits, few = 0, words = []) {
+  const by = {}, rank = (h) => nameRank(h, words), best = (g) => Math.min(...by[g].map(rank));
   for (const h of hits || []) (by[kindOf(h).group] ||= []).push(h);
-  const groups = GROUPS.filter((g) => by[g]?.length).map((g) => ({ group: g, hits: few ? by[g].slice(0, FEW[g] || few) : by[g] }));
+  // inside a group too, but for tasks and mail, whose own order says more: what is open first, the newest first
+  for (const g of Object.keys(by)) if (!by[g].some((h) => h.mid || h.type === "task")) by[g].sort((a, b) => rank(a) - rank(b));
+  const groups = GROUPS.filter((g) => by[g]?.length).sort((a, b) => best(a) - best(b)).map((g) => ({ group: g, hits: few ? by[g].slice(0, FEW[g] || few) : by[g] }));
   return { groups, flat: groups.flatMap((g) => g.hits) };
 }
 
@@ -87,7 +100,6 @@ const FILTER = /(?<!\S)(?:is|in|from|when|status|done):(?:"[^"]*"?|\S*)/gi;
 export const terms = (q) => (String(q || "").replace(FILTER, " ").match(/[\w@.\-]+/g) || []).filter((w) => w.length > 1 || /\d/.test(w));
 // is there anything to ask the server for: a word, or a filter with something after it
 export const asks = (q) => terms(q).length > 0 || (String(q || "").match(FILTER) || []).some((f) => /:"?[^"\s]/.test(f));
-const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 export function marks(text, words) {
   const s = String(text || "");
   if (!s || !words?.length) return [{ t: s, hit: false }];

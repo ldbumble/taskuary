@@ -60,7 +60,7 @@ export const SearchLine = React.forwardRef(function SearchLine({ value, onChange
 export function WordRows({ rows, at, onPick, onHover, id }) {
   return rows.map((w, i) => (
     <Box key={w.text + w.label} id={`${id}-${i}`} role="option" aria-selected={i === at} data-tq-search-word={w.text} data-tq-view-press="" onMouseDown={(e) => e.preventDefault()} onClick={() => onPick(w)} onMouseMove={() => i !== at && onHover?.(i)}
-      sx={{ display: "flex", alignItems: "center", gap: 1.25, height: 36, "@media (max-width: 599.95px)": { height: 42 }, px: 1.25, mx: 0.75, borderRadius: "8px", cursor: "pointer", bgcolor: i === at ? "var(--tq-inset, #f0ebe3)" : "transparent" }}>
+      sx={{ display: "flex", alignItems: "center", gap: 1.25, height: 36, "@media (max-width: 599.95px)": { height: 40 }, px: 1.25, mx: 0.75, borderRadius: "8px", cursor: "pointer", bgcolor: i === at ? "var(--tq-inset, #f0ebe3)" : "transparent" }}>
       <Box sx={{ width: 20, display: "flex", justifyContent: "center", flexShrink: 0 }}><SearchMark name={w.icon} channel={w.channel} /></Box>
       <Box component="span" sx={{ fontSize: 13, color: INK, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{w.label}</Box>
       <Box component="span" sx={{ ml: "auto", pl: 2, flexShrink: 99, minWidth: 0, fontSize: 12, color: FAINT, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{w.note || (w.open ? `${w.key}:` : w.text)}</Box>
@@ -74,7 +74,7 @@ export function useWords(value, onChange, words, max) {
   const rows = useMemo(() => suggest(value, Math.min(caret, value.length), words, max), [value, caret, words, max]);
   const pick = (w) => { const next = complete(value, Math.min(caret, value.length), w); onChange(next.text); setCaret(next.caret); setPut({ at: next.caret }); };
   const set = (text) => { onChange(text); setCaret(text.length); setPut({ at: text.length }); };
-  // a word that is all he typed and names a filter ("today") is that filter to Enter; among other words it is one more word, and Tab takes it
-  const alone = rows.length > 0 && !!value.trim() && parts(value).filter((p) => !p.key).length <= 1;
-  return { rows, alone, pick, set, line: { value, onChange, words, put, onCaret: setCaret } };
+  // `keyed`: a filter is being finished - is:op - so what is offered is what Enter means
+  const keyed = rows.length > 0 && words.some((w) => w.key === parts(value).find((p) => p.at < caret && caret <= p.end)?.key);
+  return { rows, keyed, pick, set, line: { value, onChange, words, put, onCaret: setCaret } };
 }

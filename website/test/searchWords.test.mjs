@@ -17,7 +17,7 @@ test("the words he named come up as they are typed", () => {
 });
 
 test("nothing typed offers the few to start with; a key offers its values, a person by name or address", () => {
-  assert.deepEqual(says(""), ["Today", "Open", "Closed", "Email", "Chats", "Reports", "Settings", "From someone"]);
+  assert.deepEqual(says(""), ["Today", "Open", "Closed", "Tasks", "Email", "Chats", "Reports", "Settings"]);
   assert.deepEqual(says("when:"), ["Today", "Yesterday", "Past 7 days", "Past 30 days"]);
   assert.deepEqual(says("from:"), ["Erin Blake", "Ray Colton"]); assert.deepEqual(says("from:bl"), ["Erin Blake"]); assert.deepEqual(says("from:ray@"), ["Ray Colton"]);
   assert.deepEqual(says("is:op"), ["Open"]); assert.deepEqual(says("is:open"), [], "finished: nothing left to offer");
@@ -35,7 +35,7 @@ test("a pick is written in place of what was typed, the caret after it", () => {
   assert.deepEqual(pick("tod", "Today"), { text: "when:today ", caret: 11 });
   assert.deepEqual(pick("budget ema", "Email"), { text: "budget is:email ", caret: 16 });
   assert.deepEqual(pick("ope budget", "Open", 3), { text: "is:open budget", caret: 8 });
-  assert.deepEqual(pick("", "From someone"), { text: "from:", caret: 5 }, "it still wants its who, so no space - and the people come up");
+  assert.deepEqual(pick("from", "From someone"), { text: "from:", caret: 5 }, "it still wants its who, so no space - and the people come up");
   assert.deepEqual(pick("from:eri", "Erin Blake"), { text: 'from:"Erin Blake" ', caret: 18 });
 });
 

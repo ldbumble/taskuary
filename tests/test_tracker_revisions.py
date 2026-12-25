@@ -235,7 +235,7 @@ class GithubRevisionTests(unittest.TestCase):
         self.poll(s, [gh_item()], comments=[gh_comment(902, 'Coverage dropped 0.1%', login='codecov', typ='Bot')])
         row = s.message_by_external('gh:o/r#42:c902')
         self.assertIsNotNone(row)
-        self.assertEqual(row['Status'], 'context', 'a coverage bot is not a person asking')
+        self.assertEqual(row['Status'], 'history', 'a coverage bot is not a person asking')
         self.assertNotIn('Coverage', ' '.join(str(r.get('Preview')) for r in s.feed(days=99)))
 
     def test_a_bot_comment_keeps_the_bot_s_name(self):
@@ -370,7 +370,7 @@ class UpstreamEndingTests(unittest.TestCase):
         self.poll(s, [gh_item(number=46, user='github-actions[bot]', typ='Bot',
                               body='Refresh the PyPI download history.')])
         row = s.message_by_external('gh:o/r#46')
-        self.assertEqual(row['Status'], 'context',
+        self.assertEqual(row['Status'], 'history',
                          'a robot filing its own chore is not somebody asking you for something')
         self.assertEqual(row['FromName'], 'github-actions[bot]', 'under its own name, not yours')
         self.assertEqual([r for r in s.feed(days=99) if r['ConversationId'] == 'gh:o/r#46'], [],
@@ -416,4 +416,4 @@ class GithubRepliesOnlyTests(unittest.TestCase):
     def test_a_bot_on_it_is_still_history(self):
         s = MemoryStore()
         self.poll(s, [gh_item()], comments=[self.fresh(912, 'Coverage dropped', login='codecov', typ='Bot')])
-        self.assertEqual(s.message_by_external('gh:o/r#42:c912')['Status'], 'context')
+        self.assertEqual(s.message_by_external('gh:o/r#42:c912')['Status'], 'history')

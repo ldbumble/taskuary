@@ -1930,6 +1930,17 @@ def gh_auto_ok(src: dict, association: str) -> bool:
     return allowed is None or (association or 'NONE').upper() in allowed
 
 
+def gh_source(store, repo: str) -> dict | None:
+    """The row that says whom `repo` lets start an agent. A repository two connections list has two rows, and whichever polled first decided:
+    the one nobody set read as "nobody", and the owner's own follow-up reached no agent. A row still polled and set speaks for the repository -
+    the strictest, where two are set."""
+    def rank(s):
+        try: mode = json.loads(s.get('ConfigJson') or '{}').get('auto')
+        except ValueError: mode = 'off'
+        return not s.get('Active'), len(GH_AUTO) if not mode else list(GH_AUTO).index(mode) if mode in GH_AUTO else 0
+    return min((s for s in store.list_sources(active_only=False) if s['Channel'] == 'github' and s['Address'] == repo), key=rank, default=None)
+
+
 def file_as_context(store, msg: dict, why: str) -> int:
     """A tracker line nobody has to act on, kept as thread history under its OWN name.
 
@@ -2106,7 +2117,7 @@ def _gh_comments(store, src: dict, tok: str, repo: str, item: dict, base: str, l
                        + (f"{about}\n" if about else '') + (c.get('body') or '')[:20000], 'from_name': who,
                'from_email': f'{who}@users.noreply.github.com', 'conversation_id': base,
                'sent_at': _local(c.get('created_at') or ''), 'source_link': c.get('html_url'),
-               'source_name': repo, 'no_auto': not gh_auto_ok(src, c.get('author_association'))}
+               'source_name': repo, 'no_auto': not gh_auto_ok(gh_source(store, repo) or src, c.get('author_association'))}
         if mine:
             n += ingest_own_message(store, msg, f'our own comment on {base} - history, not work')
             continue
@@ -2193,7 +2204,7 @@ def ingest_github_issues(store, src: dict, tok: str, since, llm=None, file_only=
             # judges an issue template whose headings are empty (see images_for_triage above)
             'images': (body_images(tok, i.get('body') or '')
                        if str(store.get_setting('vision_enabled') or '1') == '1' else []),
-            'no_auto': not gh_auto_ok(src, i.get('author_association'))},
+            'no_auto': not gh_auto_ok(gh_source(store, repo) or src, i.get('author_association'))},
             llm=llm, file_only=mode == 'feed')
         n += out['status'] != 'duplicate'
     return n

@@ -164,10 +164,9 @@ def _gh_no_auto(store, r: dict) -> bool:
     """A GitHub row's dispatch right, re-derived from its own head line and its repo's picker
     (the in-process pending dict carries it directly; a drain in a later process has to look)."""
     if r.get('Channel') != 'github': return False
-    from .channels import gh_auto_ok
-    src = next((s for s in store.list_sources(active_only=False) if s['Channel'] == 'github' and s['Address'] == r.get('SourceName')), None)
+    from .channels import gh_auto_ok, gh_source
     from .batch import association
-    return not gh_auto_ok(src, association(r.get('BodyText')))
+    return not gh_auto_ok(gh_source(store, r.get('SourceName')), association(r.get('BodyText')))
 
 
 _GH_WHO = {'FIRST_TIME_CONTRIBUTOR': 'a first-time contributor', 'FIRST_TIMER': 'someone new to GitHub',
@@ -188,10 +187,9 @@ def gh_hold_why(store, msg: dict) -> str:
     """Why a GitHub item did not start by itself, in words the card can show: WHO wrote it and whom the repo lets
     start an agent. "github items queue for you to promote" read as a queue that clears when a slot frees - and it
     never does (the owner, 2026-09-27: "when slots become available i don't see another PR being sent")."""
-    from .channels import GH_AUTO
+    from .channels import GH_AUTO, gh_source
     repo = msg.get('source_name') or 'the repository'
-    src = next((s for s in store.list_sources(active_only=False) if s['Channel'] == 'github' and s['Address'] == msg.get('source_name')), None)
-    try: mode = json.loads((src or {}).get('ConfigJson') or '{}').get('auto') or 'off'
+    try: mode = json.loads((gh_source(store, msg.get('source_name')) or {}).get('ConfigJson') or '{}').get('auto') or 'off'
     except ValueError: mode = 'off'
     from .batch import association
     assoc = association(msg.get('body'))

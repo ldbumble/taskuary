@@ -24,7 +24,7 @@ test("the gray most labels use clears WCAG AA on the light panel, its page and i
 test("the focused browser address placeholder clears WCAG AA in light mode", () => {
   const pane = files.find(([name]) => name === "BrowserPane.jsx")[1];
   const theme = files.find(([name]) => name === "theme.jsx")[1];
-  const address = pane.match(/placeholder="type an address to open a page"[\s\S]*? \/>/)?.[0];
+  const address = pane.match(/placeholder="Type an address to open a page"[\s\S]*? \/>/)?.[0];
   assert.ok(address);
   assert.match(address, /"&::placeholder": \{ color: FAINT, opacity: 1 \}/);
   const foreground = theme.match(/export const FAINT = "var\(--tq-muted, (#[0-9a-f]{6})\)"/i)?.[1];

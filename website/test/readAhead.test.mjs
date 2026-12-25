@@ -4,7 +4,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import axios from "axios";
 import { seqOf } from "../src/liveSeq.js";
-import { EARLY, HOLD, heardAhead, letGo, readAhead, takeAhead, takeEarly } from "../src/readAhead.js";
+import { EARLY, HOLD, earlyIn, earlyOver, heardAhead, letGo, readAhead, takeAhead, takeEarly } from "../src/readAhead.js";
 
 const src = (f) => readFileSync(fileURLToPath(new URL(`../src/${f}`, import.meta.url)), "utf8");
 const reader = () => { const calls = []; return { calls, read: async (u) => { calls.push(u); return { data: `${u} ${calls.length}` }; } }; };
@@ -39,6 +39,9 @@ test("the first screen's reads, begun by index.html, are taken in once and wait 
   takeEarly(w, Date.now() - HOLD * 2, (p) => seen.push(p));
   assert.ok(!("__tqEarly" in w)); assert.equal(seen.length, 1, "each is counted among the page's reads");
   assert.equal((await takeAhead("/api/x")).data, "x");
+  takeEarly({ __tqEarly: { "/api/x": Promise.resolve({}) } }, Date.now(), () => {});
+  readAhead(["/api/y"], async () => ({ data: "y" })); await earlyIn(); earlyOver();
+  assert.equal(takeAhead("/api/x"), null, "one the first screen had no use for is no later page's"); assert.ok(takeAhead("/api/y"));
   takeEarly({ __tqEarly: { "/api/x": Promise.resolve({}) } }, Date.now() - EARLY - 1, () => {});
   assert.equal(takeAhead("/api/x"), null);
 });

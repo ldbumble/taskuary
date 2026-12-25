@@ -15,7 +15,7 @@ export const PAGE_READS = {
 };
 export const pageAhead = (page) => { if (!DEMO) readAhead(PAGE_READS[page] || [], api.ahead); };
 
-const pageOf = (el) => { const b = el?.closest?.("[data-tq-nav], [data-tq-ahead]"); return b && (b.dataset.tqAhead || b.dataset.tqNav); };
+const pageOf = (el) => { const b = el?.closest?.("[data-tq-nav], [data-tq-ahead]"); return b?.getAttribute("aria-selected") !== "true" && (b?.dataset.tqAhead || b?.dataset.tqNav); };   // ...not the page already open
 export const installPageAhead = (doc = document) => {
   const on = (e) => pageAhead(pageOf(e.target));
   for (const type of ["pointerover", "pointerdown", "focusin"]) doc.addEventListener(type, on, { passive: true });

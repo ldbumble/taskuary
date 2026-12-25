@@ -35,3 +35,4 @@ export const takeEarly = (w, at, seen) => {
 };
 let early = Promise.resolve();
 export const earlyIn = () => early;            // ...told once every one of them has come, or failed
+export const earlyOver = () => { for (const [url, e] of held) if (e.hold === EARLY) held.delete(url); };     // ...and once it is drawn, what it had no use for is no later page's

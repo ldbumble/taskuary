@@ -20,7 +20,7 @@ installTextMenu();
 import { installPageAhead } from "./pageAhead.js";
 installPageAhead();
 import { holdLive, onLive } from "./live.js";
-import { earlyIn, letGo } from "./readAhead.js";
+import { earlyIn, earlyOver, letGo } from "./readAhead.js";
 
 // a crash that draws no Assistant line still leaves its report ready behind the Help icon
 window.addEventListener("error", (e) => record(e.error || e.message));
@@ -91,7 +91,7 @@ root.render(<AppThemeProvider>{unlinked ? <Unlinked /> : <Boundary><TaskHubPage 
 // THE FIRST SCREEN COMES UP WHOLE (2026-12-25: its frame stood first, then its rows, then the day, each moving what stood there). index.html
 // holds it unseen; its reads are in before the bundle is (readAhead.js), and it is shown once React has drawn all it has - React's own queue
 // says so, a task under everything it draws by. A read that is slow to come holds it a moment, never longer
-Promise.race([earlyIn(), new Promise((r) => setTimeout(r, 300))]).then(() => whenDrawn(LOW, () => { place.style.animation = "none"; }));
+Promise.race([earlyIn(), new Promise((r) => setTimeout(r, 300))]).then(() => whenDrawn(LOW, () => { place.style.animation = "none"; earlyOver(); }));
 // the token went stale under an open page (unlinked.staleToken): every call would meet 401 from here on
 window.addEventListener(UNLINKED_EVENT, () => root.render(<AppThemeProvider><Unlinked /></AppThemeProvider>), { once: true });
 

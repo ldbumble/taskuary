@@ -8,16 +8,11 @@ import { record, recordAction } from "./lastError.js";
 import { answered, asked, isWrite, movesSync, noteWrite, noteSetup } from "./wrote.js";
 import { TAB, sawRead } from "./liveSeq.js";
 import { FYI_HEADER, fyiBatch } from "./fyiBatch.js";
-import { letGo, takeAhead, takeEarly } from "./readAhead.js";
+import { fromAhead, letGo, takeEarly } from "./readAhead.js";
 const api = axios.create({ baseURL: "" });
-// A READ ALREADY ASKED FOR IS THE ANSWER (readAhead.js): a page's first load finds it here, before its first paint. One that failed is
-// asked again, and a write lets every one of them go - as it is sent, and again once it has landed (wrote, below)
+// a read already asked for is the answer: a page's first load finds it here, before its first paint (readAhead.js)
 const send = axios.getAdapter(api.defaults.adapter);
-api.defaults.adapter = (c) => {
-  if (isWrite(c)) letGo();
-  const p = c.method === "get" && !c.responseType ? takeAhead(axios.getUri(c)) : null;
-  return p ? p.catch(() => send(c)) : send(c);
-};
+api.defaults.adapter = fromAhead(send, axios.getUri);
 api.ahead = (url) => api.get(url, { adapter: send, timeout: 10000 });
 api.interceptors.request.use((c) => {
   const t = localStorage.getItem("taskuary_token");

@@ -4,6 +4,7 @@
 //
 // NEVER AN OLD ANSWER: one is held a few seconds, given once, and all of them are let go as anything is written - here (api.js) or
 // anywhere the live socket tells of (main.jsx). Whoever asks next reads the server.
+import { isWrite } from "./wrote.js";
 export const HOLD = 3000, EARLY = 15000;       // ...the first screen's wait out a bundle that is slow to come
 let held = new Map();                          // url -> { at, hold, p }
 const fresh = (e, share = 1) => !!e && Date.now() - e.at < e.hold * share;
@@ -18,6 +19,12 @@ export const readAhead = (urls, read) => {
 };
 export const takeAhead = (url) => { const e = held.get(url); held.delete(url); return fresh(e) ? e.p : null; };
 export const letGo = () => { held.clear(); };
+// ...and the page's own first read finds it (api.js): one that failed is asked again, and a write lets every one of them go as it is sent
+export const fromAhead = (send, uri) => (c) => {
+  if (isWrite(c)) letGo();
+  const p = isWrite(c) || c.responseType ? null : takeAhead(uri(c));
+  return p ? p.catch(() => send(c)) : send(c);
+};
 // index.html's own reads, { url: promise of an axios-shaped answer }, taken in as the bundle starts; `at` is when the page began
 export const takeEarly = (w, at, seen) => {
   for (const [url, p] of Object.entries(w.__tqEarly || {})) { p.catch(() => {}); held.set(url, { at, hold: EARLY, p }); seen(p); }

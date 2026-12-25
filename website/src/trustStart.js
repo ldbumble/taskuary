@@ -37,6 +37,9 @@ export const startSeen = (list, at) => listAtWork(list) || (list?.items || []).s
 // ...AND NO HOLD IS DRAWN UNDER A TURN AT WORK (the owner's live task, 2026-12-08: "working" and its dots, and under them still "You have not
 // trusted ... until you do"): the turn his press started - or a read's own at work - is the chat's foot; a hold that still stands is said once it ends
 export const heldShown = (list) => (listAtWork(list) ? null : list?.hold || null);
+// ONE TRUST ON THE PAGE, AND ALWAYS ONE (the owner, 2026-12-24: beside its note): the open chat draws it with the line that says why (HeldStart), told by
+// the chat itself (`chatHas`) - so while an agent is mid-turn, the chat is still being read or its pane is folded, the task's row has it: never neither
+export const rowTrust = (verbs, chatHas) => (chatHas ? verbs.filter((v) => v.id !== "trust") : verbs);
 // the chat's list with the turn his press started standing under it, while the list has none at work - the list's own takes its place
 export const withPressedStart = (list, at) => {
   if (!at || !list || startSeen(list, at)) return list;

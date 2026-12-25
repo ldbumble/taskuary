@@ -157,6 +157,34 @@ class InstallTests(unittest.TestCase):
         self.assertEqual(out['phase'], 'failed')
         self.assertIn('could not', out['detail'].lower())
 
+    def test_every_windows_script_runs_on_windows_powershells_own_modules(self):
+        """Taskuary started from PowerShell 7: Claude's installer failed at Get-FileHash, which 5.1 looks for in the folders it was handed."""
+        scripts = [r['cmd'][-1] for rs in cliinstall.RECIPES.values() for r in rs if r.get('os') == 'nt']
+        self.assertGreater(len(scripts), 3)
+        for s in scripts: self.assertTrue(s.startswith(cliinstall.OWN_MODULES), s[:80])
+
+    def test_npm_with_a_folder_of_its_own_is_an_install_not_a_failure(self):
+        """`npm config set prefix ~/.npm-global` puts the CLI in a folder no PATH names: npm said "added 2 packages in 7s" and the page read
+        "could not install claude: added 2 packages in 7s". npm is asked where it puts them, and that folder goes on PATH."""
+        import tempfile
+        from pathlib import Path
+        with tempfile.TemporaryDirectory() as d:
+            at = Path(d) if cliinstall.WINDOWS else Path(d) / 'bin'
+            at.mkdir(exist_ok=True); cli = at / ('gemini.cmd' if cliinstall.WINDOWS else 'gemini'); cli.write_text('x')
+            run = lambda cmd, **kw: (0, f'{d}\nnpm notice New minor version of npm available!' if 'prefix' in cmd else 'added 2 packages in 7s')
+            with mock.patch.object(cliinstall, '_run', side_effect=run), mock.patch.object(cliinstall, 'find', return_value=''), \
+                    mock.patch.object(cliinstall, 'npm', return_value='npm'), mock.patch.object(cliinstall, 'broken', return_value=''), \
+                    mock.patch.object(cliinstall, 'ensure_on_path') as path, mock.patch.object(cliinstall, '_connector', return_value=''), \
+                    mock.patch('taskuary.hooks.install_user'):
+                out = cliinstall.install('gemini', has_npm=True)
+        self.assertEqual((out['phase'], out['path']), ('done', str(cli))); path.assert_called_once_with(at)
+
+    def test_a_long_failure_is_said_from_the_start_of_a_line(self):
+        said = '\n'.join(['npm error code EACCES'] + [f'npm error line {i} of what npm printed about the folder' for i in range(30)])
+        with mock.patch.object(cliinstall, '_run', return_value=(1, said)), mock.patch.object(cliinstall, 'npm', return_value='npm'):
+            out = cliinstall.install('gemini', has_npm=True)
+        self.assertTrue(out['detail'].startswith('could not install gemini: npm error line'), out['detail'])
+
     def test_nothing_installable_here_says_so_without_running_anything(self):
         with mock.patch.object(cliinstall, '_run', side_effect=AssertionError('must not run')):
             out = cliinstall.install('cursor', has_npm=True, system='Windows')

@@ -7,6 +7,7 @@ spawns claude is a suite that runs an onboarding on whoever's machine it runs on
 import threading
 import pytest
 import unittest
+from types import SimpleNamespace
 from unittest import mock
 
 from fastapi.testclient import TestClient
@@ -247,6 +248,23 @@ class SigninFlowTests(unittest.TestCase):
             st = self.state(sid, lambda s: not s['alive'])
         self.assertIn('Login successful (13 characters)', st['last'])
         self.assertEqual(opened.call_count, 1)
+
+    def test_a_refused_code_sets_a_flag_after_sign_in_ends(self):
+        with mock.patch('webbrowser.open'):
+            sid = self.start('--refuse')
+            self.state(sid, lambda s: s['asks'] and s['url'])
+            self.assertIs(clisetup.refused('claude'), False, 'nothing refused while it still asks')
+            c.post(f'/api/cli/setup/{sid}/code', json={'code': 'wrong-code#abc'})
+            self.state(sid, lambda s: not s['alive'])
+        self.assertIs(clisetup.refused('claude'), True)
+
+    def test_sign_in_result_returns_only_a_flag_and_recognizes_completion(self):
+        for output, refused in (("The short code abc123 was rejected.", True),
+                                ("Login successful. You can close this window now.", False), ('', False)):
+            pane = SimpleNamespace(setup='claude', tail_chars=lambda n: 'Paste code here if prompted >\r\n' + output,
+                                   signin=SimpleNamespace(ready=False, alive=lambda: False))
+            with mock.patch.dict('taskuary.terminal.SESSIONS', {'x': pane}, clear=True):
+                self.assertIs(clisetup.refused('claude'), refused)
 
     def test_a_code_it_shows_him_is_read_off_its_output_and_no_code_box_is_offered(self):
         with mock.patch('webbrowser.open') as opened:

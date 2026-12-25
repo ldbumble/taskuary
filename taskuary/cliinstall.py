@@ -38,10 +38,15 @@ WINDOWS = os.name == 'nt'
 MARK = '# added by Taskuary'                       # the rc line's fingerprint, so we append once
 
 
+# A TASKUARY STARTED FROM POWERSHELL 7 HANDS ITS MODULE FOLDERS DOWN, and Windows PowerShell 5.1 then cannot load its own: Claude's installer
+# stopped at "Get-FileHash: CommandNotFoundException" (a clean Windows runner, 2026-12-25). Every script starts on this Windows' own
+OWN_MODULES = "$env:PSModulePath = [Environment]::GetEnvironmentVariable('PSModulePath', 'Machine'); "
+
+
 def powershell_installer(url):
     """Read and parse the complete vendor script before executing any of it."""
     quoted = "'" + url.replace("'", "''") + "'"
-    return ("$ErrorActionPreference = 'Stop'; "
+    return (OWN_MODULES + "$ErrorActionPreference = 'Stop'; "
             "$taskuaryInstallerText = (Invoke-WebRequest -UseBasicParsing -Uri " + quoted + ").Content; "
             # ...a host that serves the script as octet-stream hands back bytes, which parsed as numbers ("Unexpected token '101'" - qwen's
             # installer on a clean runner, 2026-12-21): read as the UTF-8 text it is
@@ -59,7 +64,7 @@ def powershell_installer(url):
 RECIPES = {
     'claude': [
         {'how': 'script', 'os': 'nt', 'cmd': ['powershell', '-NoProfile', '-ExecutionPolicy', 'Bypass',
-                                              '-Command', 'irm https://claude.ai/install.ps1 | iex']},
+                                              '-Command', OWN_MODULES + 'irm https://claude.ai/install.ps1 | iex']},
         {'how': 'script', 'os': 'posix', 'cmd': ['bash', '-lc', 'curl -fsSL https://claude.ai/install.sh | bash']},
         {'how': 'npm', 'pkg': '@anthropic-ai/claude-code'},
     ],
@@ -340,6 +345,27 @@ def npm() -> str:
     return pathcache.which('npm') or (pathcache.which('npm.cmd') if WINDOWS else '') or ''
 
 
+def npm_copy(name: str) -> str:
+    """The CLI where `npm install -g` just put it, or '' - asked of npm. A prefix of his own (`npm config set prefix ~/.npm-global`, a version
+    manager) is on no PATH this process has, and the install that had gone through read "could not install claude: added 2 packages"."""
+    if not npm(): return ''
+    try: rc, out = _run([npm(), 'prefix', '-g'], timeout=30)
+    except (OSError, RuntimeError, subprocess.TimeoutExpired): return ''
+    # ...the folder it names, wherever npm put its own notices around it
+    root = next((p for ln in reversed(str(out).splitlines()) if ln.strip() and (p := Path(ln.strip())).is_absolute() and p.is_dir()), None)
+    if rc or not root: return ''
+    cmd, d = BINARY.get(name, name), root if WINDOWS else root / 'bin'
+    return next((str(d / f'{cmd}{x}') for x in (('.exe', '.cmd') if WINDOWS else ('',)) if (d / f'{cmd}{x}').exists()), '')
+
+
+def _end(said: str, n: int = 300) -> str:
+    "The last `n` characters of what an installer said, from the start of a line - never half a word."
+    said = str(said).strip()
+    if len(said) <= n: return said
+    cut = said[-n:]
+    return (cut.split('\n', 1)[1] if '\n' in cut else cut.split(' ', 1)[-1]).strip()
+
+
 def bin_dir() -> Path:
     """Where a downloaded binary lands: beside the owner's data, never inside a frozen exe's
     temp unpack directory, which lasts exactly one run."""
@@ -389,8 +415,10 @@ def find(name: str) -> str:
     # process never sees it, so `update` refused with "not on this machine" for a CLI that was
     # running agent sessions at the time (the owner, 2026-09-11).
     from .clis import which
+    from .clis import store_app
     found = which(cmd)
-    if found: return found
+    # ...a Store package's stub alone is no CLI here: the agents' user cannot start one, and for claude it is the desktop app (clis.ordinary)
+    if found and not store_app(found): return found
     home = Path.home()
     roots = [bin_dir(), home / '.local' / 'bin', home / 'bin',
              home / '.opencode' / 'bin', home / '.kimi-code' / 'bin']
@@ -554,7 +582,7 @@ def install(name: str, has_npm: bool = None, system: str = None, runner=None) ->
         pathcache.forget()              # the installer just ran: find() below must see what it left, not what was there
         # rc 0 proves the installer ran, not that anything is runnable: only a binary that starts does
         # that. The archive road names its own file - PATH's first copy may be the broken one it replaces.
-        found = got or find(name)
+        found = got or find(name) or (npm_copy(name) if r['how'] == 'npm' else '')
         why = broken(name, found) if found else ''
         if why:
             last = f'{found} is there but does not start: {why}'
@@ -576,7 +604,7 @@ def install(name: str, has_npm: bool = None, system: str = None, runner=None) ->
             logger.info(f'installed {name} at {found}')
             return state()
         last = last or 'the installer reported success but left nothing to run'
-    _set('failed', name, f'could not install {name}: {last}')
+    _set('failed', name, f'could not install {name}: {_end(last)}')
     return state()
 
 

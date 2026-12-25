@@ -21,9 +21,8 @@ uncached per-mail part (`ingest.py:844`, `context.py:358`); the exchange, cap 12
 - Guide, SOUL and memory go as cached blocks, but the marks go out only where the model's name reads as Claude and the
   key only to OpenAI (`llm.py:1479`, `:1537`): on a gateway alias the floor may be read whole per arrival. Check
   `cached_tokens` on the walk's aiusage rows first.
-- A second whole triage call runs under one lock (`_OPENING`, `ingest.py:1303`) when another task opened while a verdict
-  was made (`same_work`, `ingest.py:1666`) - most arrivals of a burst. It is the 2026-12-08 two-tasks fix; a smaller
-  question would keep it at half the cost.
+- A mail judged while another task opened is asked only whether it is that task (`_joins`): the guide's section on joining and
+  the tasks opened since. It was a second whole triage call under the lock (`_OPENING`), most arrivals of a burst.
 - 3-5 s is more likely the answer than the prompt: the schema requires `thread`, `why` and `priority_why` on every mail.
 
 ## 2. Dead end: a task whose agent never started

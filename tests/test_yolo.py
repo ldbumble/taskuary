@@ -256,6 +256,27 @@ class Yolo(unittest.TestCase):
         self.assertFalse(yolo.goes(self.s, {'Kind': 'action', 'Status': 'pending', 'DraftText': json.dumps({'action': 'questions'})}))
         self.assertFalse(yolo.goes(self.s, {'Kind': 'reply', 'Status': 'pending', 'DraftText': 'Dear Erin'}))
 
+    def test_words_to_people_and_paid_calls_wait_whatever_card_they_ride_on(self):
+        """"Run without asking" pressed a Jira comment, a new GitHub issue, a mail through AWS and a priced Agent tools call: each is of a card group that
+        is not mail, chat, social or money, and the group was all that was read. Locked rule 9: "except what sends to people or pays"."""
+        def goes(t, **p): return yolo.goes(self.s, {'Kind': 'action', 'Status': 'pending', 'TaskId': self.tid, 'DraftText': json.dumps({'action': 'run_tool', 'type': t, **p})})
+        for t, p in (('jira_comment', {'item': 'OPS-1', 'text': 'Shipped'}), ('linear_comment', {'text': 'Shipped'}), ('monday_comment', {'text': 'Shipped'}),
+                     ('github_issue', {'repo': 'org/app', 'title': 'Rounding'}), ('treg_call', {'endpoint': 'x'}), ('monid_call', {'endpoint': 'x'}),
+                     ('aws', {'service': 'sesv2', 'operation': 'SendEmail'}), ('aws', {'service': 'sns', 'operation': 'Publish'}),
+                     ('graphql', {'query': 'mutation { commentCreate(body: "Shipped") { id } }'}), ('notion_write', {'path': '/v1/comments'}),
+                     # ...a close that carries words says them to everyone on the item, by whichever name its road has for them
+                     ('github_close', {'repo': 'org/app', 'number': 4, 'comment': 'Fixed in 2.1'}), ('jira_close', {'item': 'OPS-1', 'body': 'Shipped'}),
+                     ('linear_close', {'item': 'OPS-1', 'text': 'Shipped'}), ('aws', {'service': 'connect', 'operation': 'start_outbound_voice_contact'}),
+                     ('aws', {'service': 'cognito-idp', 'operation': 'admin_create_user'}), ('aws', {'service': 'route53domains', 'operation': 'register_domain'}),
+                     ('aws', {'service': 'savingsplans', 'operation': 'create_savings_plan'}), ('aws', {'service': 'ec2', 'operation': 'purchase_reserved_instances_offering'})):
+            with self.subTest(t=t, **p): self.assertFalse(goes(t, **p))
+        # ...and its ordinary work still goes: nobody is spoken to and nothing is paid
+        for t, p in (('mssql', {'query': 'UPDATE t SET a=1 WHERE id=2'}), ('jira_move', {'item': 'OPS-1'}), ('aws', {'service': 's3', 'operation': 'PutObject'}),
+                     ('notion_write', {'path': '/v1/pages'}), ('github_close', {'repo': 'org/app', 'number': 4}), ('jira_close', {'item': 'OPS-1'})):
+            with self.subTest(t=t, **p): self.assertTrue(goes(t, **p))
+        linked = lambda **p: yolo.goes(self.s, {'Kind': 'action', 'Status': 'pending', 'TaskId': self.tid, 'DraftText': json.dumps({'action': 'close_issue', **p})})
+        self.assertTrue(linked()); self.assertFalse(linked(body='Fixed in 2.1')); self.assertFalse(linked(text='Fixed in 2.1'))
+
     def judged(self, approve, why):
         return mock.patch('taskuary.llm.build_llm', return_value=object()), \
             mock.patch('taskuary.llm.ask_json', return_value=SimpleNamespace(data={'approve': approve, 'why': why}))

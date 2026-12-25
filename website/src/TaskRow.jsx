@@ -3,7 +3,7 @@
 // the canvas (the Tasks tab) the same TaskButtons from the page's own verbs. What a press did shows on its button (PressLabel, pressResult).
 import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Box, Menu, MenuItem } from "@mui/material";
-import { foldRow, heldOff, press, rowOf, sectionsOf, splitRow, taskButtons, useSpineAll, useSpineVerbs } from "./actionRow.js";
+import { capRow, foldRow, heldOff, press, rowOf, sectionsOf, splitRow, taskButtons, useSpineAll, useSpineVerbs } from "./actionRow.js";
 import { PressLabel } from "./pressResult.js";
 import { ROW_LOOK } from "./ButtonBar.jsx";
 import { ACCENT, DIM, FAINT, INK } from "./theme.jsx";
@@ -89,7 +89,8 @@ export function TaskButtons({ skip = () => false, spine = false, verbs = null, a
   const items = up.map((x) => (x.change ? { key: "change", change: x.change, grp: x.grp } : { key: x.v.id, v: x.v, head: x.head, grp: x.grp }));
   if (spine) return items.length ? <Box data-tq-spine-moves="task" role="group" aria-label="Task moves" sx={SPINE_MOVES} onClick={(e) => e.stopPropagation()}>
     {items.map((x) => (x.change ? <ChangeMoves key="change" change={x.change} /> : stageBtn(x.v, x.v.spine || x.v.label, !!x.head)))}</Box> : null;
-  return <MovesLine items={items} tucked={tucked} sec="task" name="Task" even act={act} />;
+  const row = capRow(items, tucked);
+  return <MovesLine items={row.up} tucked={row.tucked} sec="task" name="Task" even act={act} />;
 }
 // ...one line: what does not fit folds into its ▾ from the end - never Mark done nor what is lit
 export function PaneMoves({ sec, skip = () => false, name = SEC_NAME[sec] }) {
@@ -125,7 +126,7 @@ function MovesLine({ items, tucked, sec, name, even = false, act = press }) {
   const btn = (x) => (x.change ? <ChangeMoves key="change" change={x.change} even={even} act={act} /> : even ? rowBtn(x.v, x.v.label, act) : stageBtn(x.v, x.v.label, !!x.head));
   // ...the fold is NAMED (the owner, 2026-11-23: a bare ▾ beside the moves read as nothing): "More ▾", as Change wears its own name
   const fold = rest.length > 0 && <button key="fold" type="button" className={even ? "tq-ab row" : "tq-ab s task"} aria-haspopup="menu" data-tq-more={sec}
-    disabled={heldOff(rest)} aria-disabled={heldOff(rest) || undefined} onClick={(e) => setAt(e.currentTarget)}>{MORE}</button>;
+    disabled={heldOff(rest)} aria-disabled={heldOff(rest) || undefined} aria-expanded={!!at} onClick={(e) => setAt(e.currentTarget)}><PressLabel among={rest}>{MORE}</PressLabel></button>;
   const secs = even ? sectionsOf([...shown, ...(fold ? [{ key: "fold", grp: "more", fold }] : [])]) : [];
   return <Box ref={box} data-tq-pane-moves={sec} role="group" aria-label={`${name} moves`} sx={even ? EVEN_ROW : { ...MOVE_LOOK, display: "flex", gap: 0.75, flexWrap: "nowrap", minWidth: 0, overflow: "hidden",
     "& .tq-ab": { flexShrink: 0 } }}>
@@ -133,8 +134,10 @@ function MovesLine({ items, tucked, sec, name, even = false, act = press }) {
       <Box key={g.grp} component="span" data-tq-row-group={g.grp} sx={{ display: "flex", gap: 0.75, flexShrink: 0 }}>{g.items.map((x) => x.fold || btn(x))}</Box>])
       : <>{shown.map(btn)}{fold}</>}
     <Menu open={!!at} anchorEl={at} onClose={() => setAt(null)}>
-      {rest.map((v) => <MenuItem key={v.id} dense disabled={v.disabled} data-tq-verb={v.id} title={(v.disabled && v.why) || undefined} sx={{ fontSize: 12.5 }}
-        onClick={(e) => { const a = at; setAt(null); act(v.id, e, a, v.of); }}>{v.label}</MenuItem>)}</Menu></Box>;
+      {rest.map((v) => <MenuItem key={v.id} dense disabled={v.disabled} data-tq-verb={v.id} title={v.title || undefined} sx={{ fontSize: 12.5 }}
+        onClick={(e) => { const a = at; setAt(null); act(v.id, e, a, v.of); }}>{v.label}
+        {/* ...greyed, it says why beside it: a menu's greyed item takes no pointer, so its hover never came */}
+        {v.disabled && !!v.why && <Box component="span" sx={{ ml: 1, color: DIM, fontSize: 11.5 }}>· {v.why}</Box>}</MenuItem>)}</Menu></Box>;
 }
 const isDoneMove = (v) => v.id === "done" || /:done$/.test(String(v.id));
 // THE TASK ROW'S ONE BUTTON: one height, padding, font and radius for every move, outlined; the lit one (the Advisor's pick) alone filled

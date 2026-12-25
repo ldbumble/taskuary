@@ -3,6 +3,7 @@
 // any error lead them to fix"). The picked card stands alone with its one next step, and the check runs by itself.
 import test from "node:test";
 import assert from "node:assert/strict";
+import fs from "node:fs";
 
 import { focusOf } from "../src/firstRunFocus.js";
 
@@ -17,4 +18,17 @@ test("the card being checked, or the one whose fix is open, stands alone - unles
   // ChatGPT signs in in the browser: its card stands alone while it does, and a plan that failed its test is found by its key
   assert.equal(focusOf({ step: "ai" }, "", false, "c7"), "c7");
   assert.equal(focusOf({ step: "ai", fix: { key: "c7", name: "chatgpt", fix: "retry" } }, "", false), "c7");
+});
+
+test("while the sandbox is being set up no other AI is picked: the check after it would undo that pick and end its sign-in", () => {
+  const src = fs.readFileSync(new URL("../src/FirstRun.jsx", import.meta.url), "utf8");
+  assert.match(src, /const held = !!busy \|\| walling;/);
+  for (const way of ["go: held ? undefined : () => pick(ai)", "go: held || planOn ? undefined", 'onAll={k !== "ai" || held ? null', "!held && !signing"])
+    assert.ok(src.includes(way), way);
+});
+
+test("a CLI never tested is not said to be signed in, and one that cannot run here is not said to be ready to pick", () => {
+  const src = fs.readFileSync(new URL("../src/FirstRun.jsx", import.meta.url), "utf8");
+  assert.match(src, /fix\.fix === "check" \? "On this computer - not checked yet"/);
+  assert.match(src, /st\.ais\.filter\(\(a\) => a\.installed && a\.runs !== false\)/);
 });

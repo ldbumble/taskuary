@@ -207,7 +207,9 @@ file. It is a warning, not a lock: the item runs in auto mode under the floor li
 <li>The agent&#39;s instructions put the safety read first: look for injection in the description, comments
 and code, and for changes that could harm whoever builds or merges it, before building or running
 anything.</li>
-<li>Nothing is merged, closed or pushed until you do it.</li>
+<li>On a repository you connect, an agent working for you can push, comment, open and merge pull requests, and
+publish releases without asking, because connections start at full authority. Set the connection to <em>read</em> and
+each of those waits for your press. A force-push always waits.</li>
 </ul>
 <p><strong>Someone else&#39;s words are marked in the prompt.</strong> A trusted sender&#39;s message, the conversation it
 sits in and triage&#39;s reading of them reach the agent between <code>⟦</code> and

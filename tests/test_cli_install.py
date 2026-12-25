@@ -157,6 +157,28 @@ class InstallTests(unittest.TestCase):
         self.assertEqual(out['phase'], 'failed')
         self.assertIn('could not', out['detail'].lower())
 
+    def test_npm_with_a_folder_of_its_own_is_an_install_not_a_failure(self):
+        """`npm config set prefix ~/.npm-global` puts the CLI in a folder no PATH names: npm said "added 2 packages in 7s" and the page read
+        "could not install claude: added 2 packages in 7s". npm is asked where it puts them, and that folder goes on PATH."""
+        import tempfile
+        from pathlib import Path
+        with tempfile.TemporaryDirectory() as d:
+            at = Path(d) if cliinstall.WINDOWS else Path(d) / 'bin'
+            at.mkdir(exist_ok=True); cli = at / ('gemini.cmd' if cliinstall.WINDOWS else 'gemini'); cli.write_text('x')
+            run = lambda cmd, **kw: (0, d if 'prefix' in cmd else 'added 2 packages in 7s')
+            with mock.patch.object(cliinstall, '_run', side_effect=run), mock.patch.object(cliinstall, 'find', return_value=''), \
+                    mock.patch.object(cliinstall, 'npm', return_value='npm'), mock.patch.object(cliinstall, 'broken', return_value=''), \
+                    mock.patch.object(cliinstall, 'ensure_on_path') as path, mock.patch.object(cliinstall, '_connector', return_value=''), \
+                    mock.patch('taskuary.hooks.install_user'):
+                out = cliinstall.install('gemini', has_npm=True)
+        self.assertEqual((out['phase'], out['path']), ('done', str(cli))); path.assert_called_once_with(at)
+
+    def test_a_long_failure_is_said_from_the_start_of_a_line(self):
+        said = '\n'.join(['npm error code EACCES'] + [f'npm error line {i} of what npm printed about the folder' for i in range(30)])
+        with mock.patch.object(cliinstall, '_run', return_value=(1, said)), mock.patch.object(cliinstall, 'npm', return_value='npm'):
+            out = cliinstall.install('gemini', has_npm=True)
+        self.assertTrue(out['detail'].startswith('could not install gemini: npm error line'), out['detail'])
+
     def test_nothing_installable_here_says_so_without_running_anything(self):
         with mock.patch.object(cliinstall, '_run', side_effect=AssertionError('must not run')):
             out = cliinstall.install('cursor', has_npm=True, system='Windows')

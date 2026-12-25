@@ -340,6 +340,26 @@ def npm() -> str:
     return pathcache.which('npm') or (pathcache.which('npm.cmd') if WINDOWS else '') or ''
 
 
+def npm_copy(name: str) -> str:
+    """The CLI where `npm install -g` just put it, or '' - asked of npm. A prefix of his own (`npm config set prefix ~/.npm-global`, a version
+    manager) is on no PATH this process has, and the install that had gone through read "could not install claude: added 2 packages"."""
+    if not npm(): return ''
+    try: rc, out = _run([npm(), 'prefix', '-g'], timeout=30)
+    except (OSError, RuntimeError, subprocess.TimeoutExpired): return ''
+    root = Path((str(out).strip().splitlines() or [''])[-1].strip() or '.')
+    if rc or not root.is_absolute(): return ''
+    cmd, d = BINARY.get(name, name), root if WINDOWS else root / 'bin'
+    return next((str(d / f'{cmd}{x}') for x in (('.exe', '.cmd') if WINDOWS else ('',)) if (d / f'{cmd}{x}').exists()), '')
+
+
+def _end(said: str, n: int = 300) -> str:
+    "The last `n` characters of what an installer said, from the start of a line - never half a word."
+    said = str(said).strip()
+    if len(said) <= n: return said
+    cut = said[-n:]
+    return (cut.split('\n', 1)[1] if '\n' in cut else cut.split(' ', 1)[-1]).strip()
+
+
 def bin_dir() -> Path:
     """Where a downloaded binary lands: beside the owner's data, never inside a frozen exe's
     temp unpack directory, which lasts exactly one run."""
@@ -389,8 +409,10 @@ def find(name: str) -> str:
     # process never sees it, so `update` refused with "not on this machine" for a CLI that was
     # running agent sessions at the time (the owner, 2026-09-11).
     from .clis import which
+    from .clis import store_app
     found = which(cmd)
-    if found: return found
+    # ...a Store package's stub alone is no CLI here: the agents' user cannot start one, and for claude it is the desktop app (clis.ordinary)
+    if found and not store_app(found): return found
     home = Path.home()
     roots = [bin_dir(), home / '.local' / 'bin', home / 'bin',
              home / '.opencode' / 'bin', home / '.kimi-code' / 'bin']
@@ -554,7 +576,7 @@ def install(name: str, has_npm: bool = None, system: str = None, runner=None) ->
         pathcache.forget()              # the installer just ran: find() below must see what it left, not what was there
         # rc 0 proves the installer ran, not that anything is runnable: only a binary that starts does
         # that. The archive road names its own file - PATH's first copy may be the broken one it replaces.
-        found = got or find(name)
+        found = got or find(name) or (npm_copy(name) if r['how'] == 'npm' else '')
         why = broken(name, found) if found else ''
         if why:
             last = f'{found} is there but does not start: {why}'
@@ -576,7 +598,7 @@ def install(name: str, has_npm: bool = None, system: str = None, runner=None) ->
             logger.info(f'installed {name} at {found}')
             return state()
         last = last or 'the installer reported success but left nothing to run'
-    _set('failed', name, f'could not install {name}: {last}')
+    _set('failed', name, f'could not install {name}: {_end(last)}')
     return state()
 
 

@@ -221,10 +221,15 @@ export default function FirstRun({ onWalk, onFinish, onChanged, revisit = false,
   // the wall every agent runs in - on Windows behind the one admin prompt - and every start that waited for it goes (sandboxsetup.set_up)
   const [walling, setWalling] = useState(false);
   const setUpWall = async () => {
+    let up = false;
     setWalling(true); setErr("");
-    try { const { data } = await api.post("/api/cli/setup/wall"); if (data?.error) setErr(`The sandbox was not set up - ${data.error}. Press Set up to try again.`); }
-    catch (e) { setErr(errText(e)); }
+    try {
+      const { data } = await api.post("/api/cli/setup/wall");
+      up = !data?.error;
+      if (!up) setErr(`The sandbox was not set up - ${data.error}. Press Set up to try again${view === "ai" ? ", or pick ChatGPT or an API key" : ""}.`);
+    } catch (e) { setErr(errText(e)); }
     await reload(); setWalling(false);
+    return up;
   };
   const shutCard = () => { setOpen(null); reload(); };   // an opened card back to the list it was picked from: its own Back, and the row's
   const fix = st?.fix;
@@ -261,7 +266,7 @@ export default function FirstRun({ onWalk, onFinish, onChanged, revisit = false,
   // app"): Back in its Back slot, Next - All ready on the last step - in Next's
   const navShown = ["done", "about"].includes(view) ? [] : nav;
   // ...and NEXT WAITS FOR A STEP AT WORK (2026-11-20): pressed while the AI was being checked, it left a check still running behind it
-  const running = !!busy || !!signing;
+  const running = !!busy || !!signing || walling;
   useVerbs("setup", [...navShown.map((m) => ({ id: `setup:${m.id}`, group: m.id === "back" ? "back" : "next",
     disabled: !!m.disabled || (m.id !== "back" && running), why: m.why || (m.id !== "back" && running ? "still checking - Next once it answers" : ""),
     ...VERB[m.id], tone: toneOf(`setup:${m.id}`) }))], !hidden && navShown.length > 0);
@@ -411,8 +416,11 @@ export default function FirstRun({ onWalk, onFinish, onChanged, revisit = false,
   // the CLIs read as cards the catalogue would draw: the AI's name, its maker's logo, and its state in the same plain words
   // ...in words that say what to do: one that can't install here says what to pick instead, one installed needs its sign-in
   const noInstall = "Can't install on this computer - pick ChatGPT or a key instead";
+  const noRun = "Doesn't run on Linux yet - pick ChatGPT or a key instead";
   const stateOf = (ai) => (busy === ai.name ? ["on", "Checking it works…"]
+    : ai.runs === false ? ["off", noRun]
     : fix?.name === ai.name ? ["failing", fix.fix === "signin" ? "Needs sign-in" : fix.fix === "install" ? "Not installed - press Install"
+      : fix.fix === "wall" ? "Needs its sandbox - press Set up"
       : ["update", "retry"].includes(fix.fix) ? "Signed in · not answering" : !ai.installed ? noInstall : "Not answering"]
     : instFail?.name === ai.name && !ai.installed ? ["failing", "Didn't install - pick it to try again"]
     : st.step !== "ai" && st.brain.name === ai.title ? ["on", "Your AI - it sorts what comes in"]
@@ -496,6 +504,8 @@ export default function FirstRun({ onWalk, onFinish, onChanged, revisit = false,
   const stuck = q === "ai" && ["update", "retry"].includes(fix?.fix);
   const said_ = fix?.detail && <Typography sx={{ fontSize: 12.5, color: DIM, fontFamily: "monospace", whiteSpace: "pre-wrap", maxWidth: 760 }}>
     What it said: {fix.detail}</Typography>;
+  // THE SANDBOX IT RUNS IN IS NOT SET UP (firstrun._held): its one press here, where the AI is picked, and the check goes on by itself after
+  const wallFix = q === "ai" && fix?.fix === "wall";
   const cli = signin && { name: fix.name, setup: fix.setup, installed: true };
   const cliDetail = busy ? (
     <Box sx={{ display: "flex", gap: 1, alignItems: "center" }}><CircularProgress size={14} />
@@ -523,6 +533,12 @@ export default function FirstRun({ onWalk, onFinish, onChanged, revisit = false,
           ready - {st.wall.line}.</Typography>}
       </> : <CliLogin key={pane.sid} pane={pane} onVerify={ended} onCancel={() => setPane(null)} />}
       {note?.bad && <Typography sx={{ fontSize: 13, color: "var(--tq-danger, #9b2c2c)" }}>{note.text} - try again, or pick a different AI.</Typography>}
+    </Box>
+  ) : wallFix ? (
+    <Box data-tq-setup-ai-wall="" sx={{ display: "flex", flexDirection: "column", gap: 1, alignItems: "flex-start" }}>
+      {walling ? <Box sx={{ display: "flex", gap: 1, alignItems: "center" }}><CircularProgress size={14} />
+        <Typography role="status" sx={{ color: DIM, fontSize: 13.5 }}>Setting up the sandbox - if Windows asks, choose Yes. {fix.title} is checked right after.</Typography></Box>
+        : <>{said_}<Button variant="contained" disableElevation onClick={async () => { if (await setUpWall()) check(); }}>Set up the agent sandbox</Button></>}
     </Box>
   ) : stuck ? (
     <Box sx={{ display: "flex", flexDirection: "column", gap: 1, alignItems: "flex-start" }}>

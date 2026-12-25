@@ -54,6 +54,51 @@ class ChooseAiTests(unittest.TestCase):
         self.assertNotIn('sign in', out['why'].lower()); self.assertIn("doesn't start", out['why']); self.assertIn('untrusted mount point', out['why'])
         self.assertNotIn('WinError', out['why'])
 
+    def test_with_no_sandbox_yet_the_card_offers_the_sandbox_and_never_a_sign_in(self):
+        """A clean machine whose sandbox was not set up (the installer's admin prompt declined, or no installer): the test was refused by the
+        wall, the card read "installed but needs you to sign in once", and Sign in was refused the same way - nobody could get past it."""
+        from taskuary import sandbox, spawn
+        why = 'the wall agents run in is not set up on this computer yet'
+        with detect(), mock.patch.object(spawn, 'agent_ready', side_effect=sandbox.WallError(why)), \
+                mock.patch.object(agents, 'run_cli', side_effect=sandbox.WallError(why)) as ran:
+            out = firstrun.choose_cli(self.s, self.cfg, 'codex')
+        self.assertEqual((out['ok'], out['fix']), (False, 'wall')); ran.assert_not_called()
+        self.assertNotIn('sign in', out['why'].lower()); self.assertIn(f'Press {firstrun.WALL_PRESS}', out['why'])
+        self.assertEqual(firstrun.state(self.s)['fix']['fix'], 'wall', 'a reload keeps the button')
+        # ...set up since, on its own step: the card asks for the check
+        with mock.patch.object(firstrun, 'wall', return_value={'walled': True, 'line': 'agents are walled in', 'press': ''}):
+            self.assertEqual(firstrun.state(self.s)['fix']['fix'], 'retry')
+
+    def test_a_wall_that_refuses_the_test_itself_is_the_sandbox_too(self):
+        from taskuary import sandbox
+        with detect(), mock.patch.object(agents, 'run_cli', side_effect=sandbox.WallError('the wall could not be checked')):
+            out = firstrun.choose_cli(self.s, self.cfg, 'codex')
+        self.assertEqual((out['fix'], out['detail']), ('wall', 'the wall could not be checked'))
+
+    def test_a_wall_still_going_on_his_folders_says_how_far_and_to_try_again(self):
+        from taskuary import sandbox
+        sandbox.BUILD.update(left=21, of=24)
+        try:
+            with detect(), mock.patch.object(sandbox, 'on', return_value=True), mock.patch.object(firstrun, 'WALL_WAIT', 0):
+                out = firstrun.choose_cli(self.s, self.cfg, 'codex')
+        finally: sandbox.BUILD.update(left=0, of=0)
+        self.assertEqual(out['fix'], 'retry'); self.assertIn('3 of 24 done', out['why']); self.assertNotIn('sign in', out['why'])
+
+    def test_on_linux_no_cli_is_installed_or_signed_in_to_only_to_be_refused(self):
+        from taskuary import sandbox, spawn
+        with mock.patch.object(spawn, 'agent_ready', side_effect=sandbox.NoWall(sandbox.NO_WALL)):
+            with detect(installed=False): row = next(a for a in firstrun.state(self.s)['ais'] if a['name'] == 'codex')
+            with detect(): out = firstrun.choose_cli(self.s, self.cfg, 'codex')
+        self.assertEqual((row['runs'], row['install']), (False, ''), 'no Install press for a CLI that could not run')
+        self.assertEqual((out['ok'], out['fix']), (False, '')); self.assertIn("can't run on Linux yet", out['why']); self.assertIn('ChatGPT', out['why'])
+
+    def test_a_sign_in_the_cli_refused_says_what_it_said(self):
+        """A mistyped or expired code ended the sign-in, and the card went back to "needs you to sign in once" as if nothing had been tried."""
+        with detect(), mock.patch.object(agents, 'run_cli', side_effect=RuntimeError('not logged in')), \
+                mock.patch('taskuary.clisetup.refused', return_value="That code wasn't accepted."):
+            out = firstrun.choose_cli(self.s, self.cfg, 'codex')
+        self.assertEqual(out['fix'], 'signin'); self.assertIn("sign-in didn't finish: That code wasn't accepted. Press Sign in to Codex", out['why'])
+
     def test_signed_in_but_failing_never_sends_you_back_to_sign_in(self):
         """The sign-in said "Successfully logged in", the check failed for another reason, and the card asked to sign in again - a loop
         with no way out (the owner, 2026-10-15). The CLI says whether it is signed in; when it is, the real error is said and the moves

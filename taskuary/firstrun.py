@@ -150,8 +150,9 @@ def state(store) -> dict:
     linked, failed = set((config_mod.load() or {}).get('cli_connections') or {}), _failed(store)
     # ...and only one that is ON THIS MACHINE: a saved connection to a CLI nobody installed read "Connected - pick it to make it your
     # AI" and was lit, on a fresh install with no Claude Code (the owner, 2026-10-20: "stop assuming that")
+    none = no_cli_here()                      # ...where no CLI can run, none is offered to install
     ais = [{'name': k['name'], 'title': PLAIN.get(k['name'], (k['label'], ''))[0], 'sub': PLAIN.get(k['name'], ('', 'Already on this computer'))[1],
-            'installed': k['installed'], 'install': k['install'] if k.get('installable') else '', 'setup': k.get('setup') or '',
+            'runs': not none, 'installed': k['installed'], 'install': k['install'] if k.get('installable') and not none else '', 'setup': k.get('setup') or '',
             'why_not': k.get('why_not') or '', 'more': k['name'] not in OFFERED,
             'connected': k['name'] in linked and bool(k['installed']) and k['name'] not in failed,
             'failed': k['name'] in failed} for k in ais]
@@ -175,6 +176,9 @@ def state(store) -> dict:
     if pick.startswith('connector:') and pick[10:].isdigit() and (store.get_connector(int(pick[10:])) or {}).get('Type') == 'chatgpt': name = 'ChatGPT'
     # ...kept past step 1 too: Change brings the AI cards back, and a pick that fails there must still say why (2026-10-15)
     fix = _fix(store)
+    # ...the sandbox set up since, on its own step: the card asks for the check, not for the sandbox again
+    if fix and fix.get('fix') == 'wall' and wall().get('walled'):
+        fix = {**fix, 'fix': 'retry', 'detail': '', 'why': f"The agent sandbox is set up. Press {buttons.label('try_again')} to check {fix['title']}."}
     ask = "What AI do you have? Pick it - Taskuary checks it works and uses it to sort what comes in."
     # a brain that fails on the mail itself: said, with the way out, instead of "Sorting 18 emails" for good (2026-10-15)
     ai_error = _ai_error(store) if step in ('reading', 'done') else ''
@@ -524,9 +528,42 @@ def strong_to_hard(store, cfg=None) -> dict:
     return moved
 
 
+def no_cli_here() -> str:
+    "Why no AI CLI can run on this computer at all (Linux: sandbox.NoWall), '' where one can."
+    from . import sandbox, spawn
+    if sandbox.on(): return ''
+    try: spawn.agent_ready(); return ''
+    except sandbox.NoWall as e: return str(e)
+    except sandbox.WallError: return ''
+
+
+WALL_WAIT = 90             # a wall still going on his folders is given this long before the card says to try again
+WALL_PRESS = 'Set up the agent sandbox'        # ...the words on its button (FirstRun.jsx)
+def _held(label: str) -> dict | None:
+    """What the card says where the wall cannot take a CLI's test now, None where it can. EVERY CLI RUNS BEHIND THE WALL, its test and its
+    sign-in too, and setup asks for the AI first: with no wall (the installer's admin prompt declined, Taskuary.exe or pip with no installer)
+    the refused test read "installed but needs you to sign in once", and Sign in was refused the same way - for good."""
+    from . import sandbox, spawn
+    try:
+        if sandbox.on() and not sandbox.settled(WALL_WAIT): raise sandbox.WallError(sandbox.building())
+        spawn.agent_ready()
+    except sandbox.WallError as e: return _walled_off(label, e)
+
+
+def _walled_off(label: str, e) -> dict:
+    "...and the same of a start the wall refused (sandbox.WallError): what is in the way, and the one press past it."
+    from . import sandbox
+    if (going := sandbox.building()):
+        return {'ok': False, 'fix': 'retry', 'detail': '', 'why': f"{label} is on this computer, but {going}. Press {buttons.label('try_again')} in a minute."}
+    ask = " - Windows asks once for an administrator's yes" if sandbox.platform() == 'win' else ''
+    return {'ok': False, 'fix': 'wall', 'detail': str(e),
+            'why': f"{label} is on this computer. Taskuary runs it in a sandbox, away from your passwords, and that sandbox isn't ready. "
+                   f"Press {WALL_PRESS}{ask}. If you can't, pick ChatGPT or an API key."}
+
+
 def choose_cli(store, cfg: dict, name: str) -> dict:
     """The owner clicked a CLI card: connect it, test it, make it the brain. {ok, why, fix} - `fix` is the ONE thing to press
-    when it did not work: 'install' or 'signin'."""
+    when it did not work: 'install', 'wall', 'signin', 'update' or 'retry'."""
     from . import agents, cli_connections, clis, config
     k = next((k for k in clis.detect(store) if k['name'] == name), None)
     if not k: return {'ok': False, 'why': f"Taskuary doesn't know an AI called {name} - pick another one.", 'fix': ''}
@@ -538,6 +575,8 @@ def choose_cli(store, cfg: dict, name: str) -> dict:
         store.set_setting(FIX, json.dumps({'name': name, 'title': label, 'fix': out['fix'], 'setup': k.get('setup') or '', 'why': out['why'],
                                            'detail': out.get('detail') or '', 'install': k['install'] if k.get('installable') else ''}), 'owner')
         return out
+    if (none := no_cli_here()):
+        return failed({'ok': False, 'fix': '', 'detail': none, 'why': f"{label} can't run on Linux yet - pick ChatGPT or an API key instead."})
     if not k['installed']:
         # one that cannot install here says what to pick instead: the installer's own words (npm, WSL2) are the detail, not the line
         if not k.get('installable'):
@@ -546,16 +585,18 @@ def choose_cli(store, cfg: dict, name: str) -> dict:
         # every button the line names, by the label the setup screen draws on it (FirstRun.jsx: `Install ${title}`, `Sign in to
         # ${title}`, `Update ${title}`, buttons.json's Try again) - "Press Sign in" stood over a button reading "Sign in to Claude" (2026-10-19)
         return failed({'ok': False, 'fix': 'install', 'why': f"{label} isn't on this computer yet. Press Install {label} - it takes about a minute."})
+    if (held := _held(label)): return failed(held)
     conns = cfg.setdefault('cli_connections', {})
     key = next((n for n, c in conns.items() if cli_connections.cli_key(c.get('cmd')) == name), None)
     if not key:
         key = name
         conns[key] = cli_connections.with_defaults({f: k[f] for f in cli_connections.COMMAND_FIELDS if f in k})
         config.save(cfg); cli_connections.sync(cfg, store)
-    from . import clisetup
+    from . import clisetup, sandbox
     try:
         if not clisetup.answers({**conns[key], 'timeout': TEST_SECONDS}):
             raise RuntimeError('The CLI did not return the expected test answer.')
+    except sandbox.WallError as e: return failed(_walled_off(label, e))
     except Exception as e:
         logger.info(f'first run: {name} did not answer - {e}')
         agents.record_cli_test(store, key, False)          # connected, but never a brain nobody chose (agents.ready_brains)
@@ -573,8 +614,11 @@ def choose_cli(store, cfg: dict, name: str) -> dict:
                        + (f' What it said is below - press Update {label}, or {buttons.label("try_again")}.' if k.get('installable')
                           else f' Press {buttons.label("try_again")}, or pick another AI.'),
                 'detail': str(e)[:400]})
+        said = clisetup.refused(name)
         return failed({'ok': False, 'fix': 'signin' if k.get('setup') else '',
-                'why': f"{label} is installed but needs you to sign in once."
+                'why': (f"{label}'s sign-in didn't finish: {said.rstrip('.')}." if said else f"{label} is installed but needs you to sign in once."
+                        # ...his terminal's own sign-in is not the agents' (clisetup.agent_env): one signed in there read this as wrong
+                        + (f" Taskuary's {label} keeps its own sign-in, even if you use {label} elsewhere." if clisetup.own_sign_in(name) else ''))
                        + (f" Press Sign in to {label} - Taskuary checks it by itself when you're done." if k.get('setup') else
                           ' Sign in to it on this computer, then pick it again.'),
                 'detail': str(e)[:200]})

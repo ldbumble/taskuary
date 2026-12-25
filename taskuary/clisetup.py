@@ -61,6 +61,23 @@ def signed_in(name: str):
     except Exception: return None
 
 
+def own_sign_in(name: str) -> bool:
+    "Do the agents keep a sign-in of their own for this CLI, apart from his terminal's (agent_env)?"
+    from . import sandbox
+    return sandbox.on() and name in STATUS
+
+
+def refused(name: str) -> str:
+    """The last sign-in to this CLI that ended without signing in, by the CLI's own last line ("That code wasn't accepted...") - '' where none
+    did. The card sent him back to "needs you to sign in once" with that line gone. Never a link, nor the code he gave."""
+    from . import terminal as term
+    t = next((t for t in reversed(list(term.SESSIONS.values())) if getattr(t, 'setup', '') == name), None)
+    if not t or t.signin.ready or t.signin.alive(): return ''
+    st = t.signin.state()
+    said = ' '.join(re.sub(r'\S+://\S+', '', st['last']).split())
+    return '' if not said or st['asks'] or _ASK.search(said) or (t.signin.sent and t.signin.sent[:12] in said) else said[:200]
+
+
 def agent_env() -> dict:
     """WHERE THERE IS A WALL, THE SET-UP AND SIGN-IN HERE ARE THE AGENTS' OWN (docs/plans/agent-sandbox.md; the owner, 2026-12-05: one extra
     sign-in is OK): Claude and Codex run with their config in the agent home, so the sign-in lands there as files the walled agent reads - never a
@@ -116,8 +133,8 @@ def _start(store, name, actor, label, login):
     cmd, what = command(name, login), label or name
     # ...HIS SIGN-IN WAITS FOR THE WALL GOING ON HIS FOLDERS, never refused by it (a fresh install, 2026-12-21: Sign in to Claude answered "the
     # wall is still going on your folders (0 of 24 done)" - a press that did nothing); the page says how far it is meanwhile (card: building)
-    from . import sandbox, spawn
-    while sandbox.building() and not spawn.closing(): time.sleep(0.5)
+    from . import sandbox
+    sandbox.settled()
     # ...A PANE ON ITS CARD, NO TASK (the owner, 2026-12-07: "this is useless task anyway - remove this that setup becomes task"): the set-up
     # stood in his Tasks as "Set up Claude Code", on him, after it was done
     # no checkout: the pane sits in Taskuary's own folder (inside the wall, which shuts that off, the agents' home), and agent=None keeps

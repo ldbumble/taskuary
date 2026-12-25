@@ -95,6 +95,15 @@ def building() -> str:
     "'' unless the wall is still going on his folders - then that fact in one line (a start waits for it, the card says it)."
     return f"the wall is still going on your folders ({BUILD['of'] - BUILD['left']} of {BUILD['of']} done)" if BUILD['left'] else ''
 
+def settled(most: float = None) -> bool:
+    "Wait while the wall is still going on his folders - at most `most` seconds, where given -> is it done?"
+    from . import spawn
+    end = None if most is None else time.monotonic() + most
+    while building() and not spawn.closing():
+        if end is not None and time.monotonic() > end: return False
+        time.sleep(0.5)
+    return True
+
 def opening() -> str:
     """'' unless his folders are still being opened to the agents behind the wall (sandbox_win.build's `behind`: his profile's grant, mends of an
     older shape) - then that, with how far it is, in one line. Nothing waits on it (the owner, 2026-12-21: "tell the user we will keep working

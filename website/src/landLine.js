@@ -22,11 +22,33 @@ export const cameIn = (look, task, ids) => {
   look.came = task; look.has = new Set(now);
 };
 export const landing = (id, text = "") => { const how = lines.get(String(id)); return how ? `${how === "waited" ? "heard" : "sent"}${String(text).length > LONG ? " long" : ""}` : ""; };
-// HOW FAR HIS OWN LINE FLOATS UP (the owner, 2026-12-25: "it should almost like float from what you text into"): it comes out from behind the box's top
-// edge, a short way, and never across the page ("I don't want it to move on the canvas", 2026-12-24). Read off its row, which stands still while the
-// bubble in it is painted on its way. A chat that does not scroll yet is kept from it: painted under its end, a line would bring in a scrollbar
-const RISE = 64;                  // px
-export const riseOf = (row, view, scrolls = true) => Math.round(Math.max(0, scrolls ? RISE : Math.min(RISE, view.bottom - row.bottom)));
-export const riseFrom = (el) => { const row = el?.closest("[data-tq-item]"), view = el?.closest(".tq-aui-viewport");
-  if (row && view) el.style.setProperty("--tq-land-rise", `${riseOf(row.getBoundingClientRect(), view.getBoundingClientRect(), view.scrollHeight > view.clientHeight + 1)}px`); };
+// HIS OWN LINE FLOATS UP OUT OF THE BOX (the owner, 2026-12-25: "it should almost like float from what you text into"): from the box's own line to its
+// place, and never a long way - in a chat with little in it that place is far over the box, and a line that crossed the page was turned down ("I don't
+// want it to move on the canvas", 2026-12-24)
+const RISE = 96;                  // px
+export const riseOf = (place, box) => Math.round(Math.max(0, Math.min(RISE, (box.top + box.bottom - place.top - place.bottom) / 2)));
+// ...IT FLIES AS A COPY OVER THE CHAT, its own place kept for it, empty: moved inside the scroller it made the chat longer for as long as it was under its
+// end, and everything he was reading slid down as it rose (watched on video, 2026-12-25). The copy keeps to that place: where the agent's first row
+// comes in under it, the chat steps up at once and the copy glides there. `done` once it stands on it. Returns what takes it out of the air
+export const floatUp = (el, done) => {
+  const chat = el?.closest(".tq-aui-thread"), view = el?.closest(".tq-aui-viewport"), box = chat?.querySelector(".tq-aui-composer");
+  if (!view || !box || matchMedia("(prefers-reduced-motion: reduce)").matches) return null;
+  const c = chat.getBoundingClientRect(), v = view.getBoundingClientRect(), at = () => el.offsetWidth && el.getBoundingClientRect();
+  el.setAttribute("data-tq-in-air", ""); const from = at(), rise = from && riseOf(from, box.getBoundingClientRect());
+  if (!rise) { el.removeAttribute("data-tq-in-air"); return null; }      // ...drawn over by nothing, or not drawn at all: it settles where it stands
+  const air = document.createElement("div"), seat = document.createElement("div"), copy = el.cloneNode(true);
+  air.className = "tq-land-air tq-aui-user"; air.setAttribute("aria-hidden", "true"); air.inert = true; air.style.top = `${v.top - c.top}px`;
+  Object.assign(seat.style, { left: `${from.left - c.left}px`, top: `${from.top - v.top}px`, width: `${from.width}px` });
+  copy.removeAttribute("data-tq-in-air"); copy.style.setProperty("--tq-land-rise", `${rise}px`);
+  seat.append(copy); air.append(seat); chat.append(air);
+  let by = 0, over = false, frame = 0;
+  const down = () => { cancelAnimationFrame(frame); clearTimeout(late); air.remove(); el.removeAttribute("data-tq-in-air"); };
+  const step = () => { const to = el.isConnected ? at().top - from.top : by, left = to - by;
+    by = Math.abs(left) < .5 ? to : by + left * .22; seat.style.transform = by ? `translateY(${by}px)` : "";
+    if (over && by === to) { down(); done(); } else frame = requestAnimationFrame(step); };
+  copy.addEventListener("animationend", (e) => { if (e.target === copy && e.animationName === "tqLand") over = true; });
+  const late = setTimeout(() => { down(); done(); }, 2500);      // ...a tab put behind another draws no frame: its line is there when he comes back
+  frame = requestAnimationFrame(step);
+  return down;
+};
 export const landed = (id) => { lines.delete(String(id)); };

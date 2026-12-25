@@ -3,7 +3,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { cameIn, landed, landing, riseOf, sent, waitedFor } from "../src/landLine.js";
+import { JSDOM } from "jsdom";
+import { cameIn, floatUp, landed, landing, riseOf, sent, waitedFor } from "../src/landLine.js";
 
 test("his line lands once, where it stands: sent at rest, or heard after its wait here", () => {
   const look = {}; sent("l1"); assert.equal(landing("l1", "Hi"), "sent"); landed("l1"); assert.equal(landing("l1", "Hi"), "", "never again");
@@ -23,10 +24,29 @@ test("whatever comes in on the right while he has the task open lands the same w
   waitedFor(look, 9, ["l4"]); cameIn(look, 9, ["m:7"]); waitedFor(look, 9, []); cameIn(look, 9, ["m:7", "l4"]); assert.equal(landing("l4"), "heard", "his own that waited is heard, not new"); landed("l4");
 });
 
-test("his own floats up from the box and never a long way, what came from elsewhere settles where it stands", () => {
-  const view = { bottom: 700 };
-  assert.equal(riseOf({ bottom: 680 }, view), 64, "out from behind the box's top edge"); assert.equal(riseOf({ bottom: 200 }, view, false), 64, "a chat with little in it: a short way still");
-  assert.equal(riseOf({ bottom: 680 }, view, false), 20, "a chat that does not scroll yet gets no scrollbar for it"); assert.equal(riseOf({ bottom: 740 }, view, false), 0);
+test("his own floats up out of the box and never a long way", () => {
+  const box = { top: 700, bottom: 740 };
+  assert.equal(riseOf({ top: 630, bottom: 670 }, box), 70, "from the box's own line"); assert.equal(riseOf({ top: 100, bottom: 140 }, box), 96, "a chat with little in it: a short way still");
+  assert.equal(riseOf({ top: 710, bottom: 750 }, box), 0);
+});
+
+test("it flies over the chat, never in it: its place is kept, follows the chat as it steps up, and is his line again once it stands on it", async () => {
+  const { window } = new JSDOM(`<main class="tq-aui-thread"><div class="tq-aui-viewport"><div data-tq-item="l1"><p data-tq-land="sent typed">Order 6 cases</p></div></div><div class="tq-aui-composer"></div></main>`, { pretendToBeVisual: true });
+  const { document } = window, el = document.querySelector("p"), frames = []; let top = 600, still = false, done = 0;
+  const was = Object.fromEntries(["document", "matchMedia", "requestAnimationFrame", "cancelAnimationFrame"].map((k) => [k, globalThis[k]]));
+  Object.assign(globalThis, { document, matchMedia: () => ({ matches: still }), requestAnimationFrame: (f) => frames.push(f), cancelAnimationFrame: () => { frames.length = 0; } });
+  window.HTMLElement.prototype.getBoundingClientRect = function () { return this === el ? { left: 700, top, bottom: top + 40, width: 90 } : this.matches(".tq-aui-composer") ? { top: 690, bottom: 730 } : { left: 0, top: 0, bottom: 680, width: 800 }; };
+  Object.defineProperty(el, "offsetWidth", { get: () => 90 });
+  const tick = (n) => { for (let i = 0; i < n; i++) frames.shift()?.(); }, air = () => document.querySelector(".tq-land-air");
+  try {
+    still = true; assert.equal(floatUp(el, () => done++), null); assert.equal(air(), null, "still where motion is turned down"); still = false;
+    floatUp(el, () => done++);
+    assert.equal(air().parentElement.className, "tq-aui-thread", "over the chat"); assert.equal(document.querySelectorAll(".tq-aui-viewport .tq-land-air").length, 0, "nothing added to what scrolls");
+    assert.ok(el.hasAttribute("data-tq-in-air"), "its place is kept, empty"); assert.equal(air().getAttribute("aria-hidden"), "true"); assert.equal(air().querySelector("p").style.getPropertyValue("--tq-land-rise"), "90px");
+    top = 540; tick(1); const seat = air().firstChild, by = () => +seat.style.transform.match(/-?[\d.]+/)[0]; assert.ok(by() < 0 && by() > -30, "the chat stepped up: it glides there"); tick(40); assert.equal(by(), -60);
+    assert.equal(done, 0); air().querySelector("p").dispatchEvent(Object.assign(new window.Event("animationend"), { animationName: "tqLand" })); tick(2);
+    assert.equal(done, 1); assert.equal(air(), null); assert.equal(el.hasAttribute("data-tq-in-air"), false, "his line, on the spot");
+  } finally { Object.assign(globalThis, was); window.close(); }
 });
 
 test("painted only, one slow float with no bounce, and nothing moves where motion is turned down", () => {

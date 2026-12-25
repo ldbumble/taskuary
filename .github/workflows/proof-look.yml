@@ -28,7 +28,7 @@ jobs:
         with: { python-version: "3.12" }
       - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
         with: { node-version: "22" }
-      - run: pip install -e .[dev]
+      - run: pip install -e .[dev] pillow reportlab python-pptx
       - run: npm ci
         working-directory: website
       - working-directory: website

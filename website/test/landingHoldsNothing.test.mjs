@@ -54,7 +54,7 @@ test("the prompt goes at the press, the box is ready at once, and the answer doe
   const { mount, push } = await page();
   let rev = 1, items = [mail]; globalThis.__LIST = () => ({ rev: String(rev), n: [rev, rev], items, pending: [], working: false, chat: STATE });
   forget(7); const v = mount({ TaskId: 7, Kind: "general", Status: "open", Title: "October close" });
-  const box = () => v.el.querySelector("textarea.tq-aui-input"), on = () => [...v.el.querySelectorAll("[data-tq-land~=typed]")].map((e) => e.textContent);
+  const box = () => v.el.querySelector("textarea.tq-aui-input"), on = () => [...v.el.querySelectorAll(".tq-aui-viewport [data-tq-land~=typed]")].map((e) => e.textContent);
   const write = async (words) => { Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, "value").set.call(box(), words); box().dispatchEvent(new window.Event("input", { bubbles: true })); await wait(20); assert.equal(box().value, words); };
   const enter = () => box().dispatchEvent(new window.KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
   try {

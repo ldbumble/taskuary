@@ -14,29 +14,35 @@
 .tq-aui-user .tq-aui-user-bubble { justify-self: end; max-width: var(--tq-bubble-w); }
 .tq-aui-user-bubble { box-sizing: border-box; min-width: 0; border: 1px solid var(--tq-border, #dfdbd3); background: var(--tq-inset, #f1eee8); border-radius: 13px; padding: 9px 13px; font-size: 13px; line-height: 1.48; overflow-wrap: anywhere; word-break: break-word; white-space: pre-wrap; }
 /* A LINE ON THE RIGHT LANDS (landLine.js; the owner, 2026-12-24 and 25) - his own, a mail, a Teams line, a routine's: larger and lifted off the page, it settles
-   to its size in one slow float, no bounce. His own floats up from the box he typed it in (--tq-land-rise, measured once); what came from elsewhere settles
-   where it stands. Painted only - nothing round it moves - and from its right edge, so it never reaches past the chat's (evals/screenrules truth.on_screen).
-   Its shadow is a layer of its own that fades, so each frame is the compositor's alone and a busy page drops none */
+   to its size in one slow float, no bounce. What came from elsewhere settles where it stands; his own floats up out of the box he typed it in, a copy of it
+   over the chat (.tq-land-air) while its place waits for it. Painted only - nothing round it moves - and from its right edge, so it never reaches past the
+   chat's (evals/screenrules truth.on_screen). Its shadow is a layer of its own that fades, so each frame is the compositor's alone and a busy page drops none */
+.tq-aui-thread { position: relative; }
+.tq-land-air { position: absolute; left: 0; right: 0; bottom: 0; z-index: 4; overflow: hidden; pointer-events: none; }
+.tq-land-air > div { position: absolute; }
+[data-tq-in-air] { visibility: hidden; animation: none !important; }
 @media (prefers-reduced-motion: no-preference) {
-  [data-tq-land] { --tq-land-from: 1.1; --tq-land-time: 1.1s; --tq-land-seen: 0; position: relative; z-index: 2; transform-origin: 100% 100%;
-    animation: tqLand var(--tq-land-time) cubic-bezier(.45, 0, .15, 1) both, tqLandSeen .24s ease-out both; }
+  [data-tq-land] { --tq-land-from: 1.1; --tq-land-time: .85s; --tq-land-seen: 0; position: relative; z-index: 2; transform-origin: 100% 100%;
+    animation: tqLand var(--tq-land-time) cubic-bezier(.45, 0, .15, 1) both, tqLandSeen .14s ease-out both; }
   [data-tq-land~="long"] { --tq-land-from: 1.05; }
   [data-tq-land~="heard"] { --tq-land-seen: .55; }
-  [data-tq-land~="typed"] { animation-name: tqLand, tqLandSeen, tqLandRise; animation-duration: var(--tq-land-time), .24s, var(--tq-land-time);
-    animation-timing-function: cubic-bezier(.45, 0, .15, 1), ease-out, cubic-bezier(.3, .1, .1, 1); }
-  [data-tq-land]::after { content: ""; position: absolute; inset: -1px; border-radius: inherit; pointer-events: none; box-shadow: 0 14px 30px -10px rgb(38 37 33 / .34), 0 3px 8px -3px rgb(38 37 33 / .16);
-    animation: tqLandLift var(--tq-land-time) ease-in both; }
+  .tq-land-air [data-tq-land] { animation-name: tqLand, tqLandSeen, tqLandRise; animation-duration: var(--tq-land-time), .14s, var(--tq-land-time);
+    animation-timing-function: cubic-bezier(.45, 0, .15, 1), ease-out, cubic-bezier(.3, .3, .15, 1); }
+  /* ...and its time comes up as it settles: standing there first, over nothing, it gave the place away */
+  [data-tq-lands] > .tq-aui-user-head { animation: tqLandSeen .3s ease-out .4s both; }
+  [data-tq-land]:not([data-tq-in-air])::after { content: ""; position: absolute; inset: -1px; border-radius: inherit; pointer-events: none;
+    box-shadow: 0 14px 30px -10px rgb(38 37 33 / .34), 0 3px 8px -3px rgb(38 37 33 / .16); animation: tqLandLift var(--tq-land-time) ease-in both; }
   .tq-conv-pending-row[data-tq-just-sent] { animation: tqWaitIn .5s cubic-bezier(.3, .1, .1, 1) both; }
   @keyframes tqWaitIn { from { opacity: 0; translate: 0 16px; } to { opacity: 1; translate: 0 0; } }
   @keyframes tqLand { from, 12% { scale: var(--tq-land-from); } to { scale: 1; } }
   @keyframes tqLandRise { from { translate: 0 var(--tq-land-rise, 0px); } to { translate: 0 0; } }
-  @keyframes tqLandSeen { from { opacity: var(--tq-land-seen); } to { opacity: 1; } }
+  @keyframes tqLandSeen { from { opacity: var(--tq-land-seen, 0); } to { opacity: 1; } }
   @keyframes tqLandLift { from, 35% { opacity: 1; } to { opacity: 0; } }
 }
 /* WHOSE WORDS THEY ARE, SEEN BY THE BOX ALONE (the owner, 2026-12-25, of the round marks beside each box: "I don't love the logo on the right side of
    the box ... maybe it should just be the outline of the actual input"): his own words stand in the outline of the box he typed them in, with nothing
    beside it; what came from anywhere else is a soft fill with no line round it, its place's bare logo before the name in its head (SourceMark.jsx) */
-.tq-aui-chat .tq-aui-user .tq-aui-user-bubble, .tq-aui-chat .tq-aui-arrived-own { background: var(--tq-panel, #fff); border-color: var(--tq-border-strong, #c9c2b5); }
+.tq-aui-chat .tq-aui-user .tq-aui-user-bubble, .tq-aui-chat .tq-aui-arrived.tq-aui-arrived-own { background: var(--tq-panel, #fff); border-color: var(--tq-border-strong, #c9c2b5); }
 .tq-aui-chat .tq-aui-arrived:not(.tq-aui-arrived-own), .tq-aui-chat [data-tq-auto-line] .tq-aui-user-bubble { background: var(--tq-inset, #f1eee7); border-color: transparent; }
 .tq-aui-head-mark { display: inline-grid; place-items: center; width: 14px; height: 14px; margin-right: 6px; vertical-align: -2.5px; }
 /* ...a chat drawn in a narrow pane keeps less room at its sides */

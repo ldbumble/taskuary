@@ -8,7 +8,7 @@ jobs:
     timeout-minutes: 25
     strategy:
       fail-fast: false
-      matrix: { what: ["new big 1 1", "film", "newprof", "film demo", "new demo 1 1", "new big 4 1"] }
+      matrix: { what: ["old big 1 1", "new big 1 1", "film", "film demo", "old demo 1 1", "new demo 1 1", "old big 4 1", "new big 4 1", "newprof"] }
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6

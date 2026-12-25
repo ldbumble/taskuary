@@ -27,7 +27,7 @@ const isUp = async () => { for (let i = 0; i < 3000; i++) { try { if ((await api
 await isUp();
 if (BIG) { await api("/api/setup/first-run/ai", { name: "claude" }); await api("/api/setup/dismiss", { dismissed: true }); await (await api("/api/funnel/pile?fyi=50")).text(); await sleep(1500); }
 const launches = [];
-for (let i = 0; i < 3; i++) { await stop(); const t = Date.now(); start(); await isUp(); const up = Date.now() - t; await (await api("/api/funnel/pile?fyi=50")).text(); launches.push([up, Date.now() - t]); }
+await sleep(7000); for (let i = 0; i < 3; i++) { await stop(); const t = Date.now(); start(); await isUp(); const up = Date.now() - t; await (await api("/api/funnel/pile?fyi=50")).text(); launches.push([up, Date.now() - t]); await sleep(7000); }   // ...the rail it sent is kept beside the database five seconds on, as a day's use leaves it
 const chrome = [process.env.TASKUARY_BROWSER_EXECUTABLE, "/usr/bin/google-chrome", "/usr/bin/chromium"].find((p) => p && existsSync(p));
 const browser = await puppeteer.launch({ executablePath: chrome, headless: true, userDataDir: path.join(tmp, "chrome"), args: ["--no-first-run", "--disable-background-networking", "--no-sandbox", "--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
 

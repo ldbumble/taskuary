@@ -2325,6 +2325,16 @@ class SQLiteStore:
                 n = self.cx.execute(f"DELETE FROM brainroute WHERE {UNCALLED_ROUTES}", (_now(),)).rowcount
                 if n: logger.info(f'removed {n} AI route rows of brains that were built and never called')
                 self.cx.execute("INSERT INTO setting (Name, Value, UpdatedBy) VALUES ('brainroute_uncalled_swept', ?, 'migration')", (str(n),))
+            # ...and A ROBOT'S COMMENT ON A REPOSITORY, brought in before they were left where they are (channels._gh_comments), leaves its task,
+            # once: a deploy bot's was drawn as the owner's own line, and held the task for its Trust. On its thread it would be put back
+            if not self.cx.execute("SELECT 1 FROM setting WHERE Name='github_bots_left_out'").fetchone():
+                bots = [r['MessageId'] for r in self.cx.execute("SELECT MessageId FROM message WHERE Channel='github' AND Status IN ('context','history') "
+                                                                "AND FromEmail LIKE '%[bot]@users.noreply.github.com'")]
+                for m in bots:
+                    self.cx.execute("UPDATE message SET TaskId=NULL, ConversationId=NULL, Status='skipped' WHERE MessageId=?", (m,))
+                    self.cx.execute("DELETE FROM event WHERE Key=?", (f'message:{m}',))
+                    self.cx.execute("DELETE FROM chatlog WHERE Src=?", (f'message:{m}',))
+                self.cx.execute("INSERT INTO setting (Name, Value, UpdatedBy) VALUES ('github_bots_left_out', ?, 'migration')", (str(len(bots)),))
             # ...and THE GUIDE REPLACES THE PATCHWORK (the owner, 2026-10-09: "make it clear how to triage things, what to
             # look for, signs that would suggest things"). The sentence swaps above each fixed one rule; the template is now
             # one guide written as questions and signs, and the judgement code used to append lives in it. A document only

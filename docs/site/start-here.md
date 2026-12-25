@@ -13,13 +13,13 @@ The [guided demo](https://taskuary.com/demo/?demo=guided) simulates one request,
 [See more examples in the tour](tour), including reports and coding work.
 
 :::rule Before connecting real accounts
-A hosted model receives context for the work it does. Start with one inbox and only the tools you need. Review [security and permissions](security) before enabling automatic actions or saving approvals across tasks.
+A hosted model receives context for the work it does. Start with one inbox and only the tools you need. Agents start by themselves on work from people you know. You can turn that off in Settings, and set a daily limit on AI calls. Review [security and permissions](security) before saving approvals across tasks.
 :::
 
 ## Install on Windows
 
 [Download Taskuary for Windows](https://github.com/ldbumble/taskuary/releases/latest/download/TaskuarySetup.exe) - the installer - and run it. It installs for you alone, with
-no admin rights and no Python, and adds Taskuary to the Start menu. At its end it asks Windows for one admin
+no Python, and adds Taskuary to the Start menu. At its end it asks Windows for one admin
 yes, to set up the wall every agent runs in; say no and the app asks again at the first agent start.
 
 The first run creates `%USERPROFILE%\.taskuary\` and opens the interface.
@@ -61,7 +61,8 @@ top always says what to do next, and so do the Work list and the **Setup** chip 
 2. **Where does your work come in?** Connect your main source: your email, a chat or a task
    system. Email is the usual one and comes first. Microsoft 365 or Outlook signs in through your
    own Microsoft app: at a company your IT registers it once; with an Outlook.com or Hotmail
-   account you register one yourself, free, in about five minutes (the card shows the steps). You
+   account you register one yourself. That first needs a free Azure account, and Microsoft asks for a credit
+   or debit card when you sign up. Setup shows the steps. You
    paste its Application (client) ID and sign in. Gmail starts with an App Password, which Google makes at
    [myaccount.google.com/apppasswords](https://myaccount.google.com/apppasswords) once 2-Step
    Verification is on; its card can sign in with Google afterwards, which adds the calendar. Any other mailbox takes its address, server and password. If your work
@@ -203,15 +204,17 @@ Runs Taskuary without putting Python on the host:
 ```bash
 git clone https://github.com/ldbumble/taskuary
 cd taskuary
-docker compose up
+docker compose up -d
 ```
 
-The container opens no browser, and the page signs in only from a link Taskuary hands out. Ask it
-for one, then open the address it prints (it works once, within two minutes):
+Wait for Taskuary to start, then request a sign-in link.
 
 ```bash
 docker compose exec taskuary taskuary --link
 ```
+
+If the app is still starting, wait a few seconds and run the link command again. By default the link
+uses `127.0.0.1:7787`. Open it in a browser on the Docker host within two minutes. It works once.
 
 Data lives in the `taskuary-data` volume. The container gives you
 the Assistant, its rail, Reports and Connections; coding CLIs and the optional WhatsApp bridge stay

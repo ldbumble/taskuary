@@ -9,17 +9,17 @@
 
 **Taskuary brings email, chats and tickets into one task list.** AI agents can investigate requests, gather files and draft replies. You review the work and decide what to send.
 
-**[Try the guided demo](https://taskuary.com/demo/?demo=guided)** · [Run locally](#run-locally) · [Documentation](https://taskuary.com/docs/) · [简体中文](https://github.com/ldbumble/taskuary/blob/master/README.zh-CN.md)
+**[Try the demo](https://taskuary.com/demo/)** · [Run locally](#run-locally) · [Documentation](https://taskuary.com/docs/) · [简体中文](https://github.com/ldbumble/taskuary/blob/master/README.zh-CN.md)
 
 [![Taskuary turns a supplier email into a cost analysis and a draft reply. Play the 18-second demo with sound.](https://raw.githubusercontent.com/ldbumble/taskuary/master/docs/readme/taskuary-in-motion.webp)](https://raw.githubusercontent.com/ldbumble/taskuary/master/docs/readme/Taskuary.mp4 "Watch with sound (18 seconds)")
 
 ## Try the demo
 
-Your bakery’s supplier is raising butter prices by 9%. In the guided demo, an agent calculates that the increase will cost you $180 a month, or $540 over the winter. It drafts a request for a fixed price. You can edit the reply and simulate sending it.
+Your bakery’s supplier is raising butter prices by 9%. In the demo’s first task, an agent calculates that the increase will cost you $180 a month, or $540 over the winter. It drafts a request for a fixed price. You can edit the reply and simulate sending it.
 
 The demo uses fictional data and simulated agent sessions. You don’t need an account or an AI key.
 
-To explore on your own, open the [sample inbox](https://taskuary.com/demo/) or [follow the tour](https://taskuary.com/docs/tour).
+To try a different example step by step, open the [guided request](https://taskuary.com/demo/?demo=guided) or [follow the tour](https://taskuary.com/docs/tour).
 
 - Open **Bakery - how did the autumn quarter go?** to review the supplier’s email alongside the bakery’s quarterly results.
 - Open **Reconcile the August GL export** to see why the bank feed and general ledger differ by 4,180. The agent traced the difference to four transfers.
@@ -54,14 +54,14 @@ Taskuary checks where a message came from, who sent it, what’s already in the 
 | When a message arrives | What happens |
 | --- | --- |
 | A follow-up adds details to a request | Taskuary can add it to the original task alongside the files, decisions and checklist. |
-| An agent can handle the request | Choose **Send to agent** or let eligible tasks start automatically. You can set this separately for general and coding agents. |
+| An agent can handle the request | On work from people you know, an agent can start by itself. You can turn that off, separately for general and coding agents, and choose **Send to agent** yourself. |
 | You need to act | The task stays on your list. If a colleague takes it over, choose **Watch it** to follow the conversation. |
 | It’s a newsletter, a thank-you or a routine update | The message can go to **FYI** without creating a task. |
 | The sender is unknown or the message contains suspicious instructions for the agent | Taskuary waits for your review before starting an agent. |
 
 ### Six messages, three decisions
 
-In the example below, three audit emails become one task. With automatic starts enabled, agents gather the audit files, investigate a discrepancy in the accounts and draft a WhatsApp reply. You can review, edit or dismiss each proposed message. A thank-you on Teams goes to **FYI**.
+In the example below, three audit emails become one task. Agents gather the audit files, investigate a discrepancy in the accounts and draft a WhatsApp reply. You can review, edit or dismiss each proposed message. A thank-you on Teams goes to **FYI**.
 
 <picture>
   <source media="(max-width: 600px)" srcset="https://raw.githubusercontent.com/ldbumble/taskuary/master/docs/readme/triage-mobile.png">
@@ -109,9 +109,12 @@ taskuary
 
 1. Choose **Claude Code**, **Codex**, **Gemini**, an API provider or a local model. Your provider may charge for usage.
 2. Before connecting a work account, review [what your AI provider receives](https://github.com/ldbumble/taskuary/blob/master/docs/PRIVACY.md) and [how approvals and saved permissions work](https://taskuary.com/docs/security).
-3. Open **Connections** and add one inbox. Check how Taskuary handles a familiar request before enabling automatic starts.
+3. Open **Connections** and add one inbox. Gmail with an app password is the quickest. Outlook and Teams need a [one-time Microsoft app registration](https://taskuary.com/docs/connections#how-microsoft-sign-in-works).
+4. Agents start by themselves on work from people you know. To start each one yourself, turn off auto-start in **Settings**. You can also set a daily limit on AI calls there. No limit is set at first.
 
-You can revoke saved permissions in **Settings → Agent permissions**.
+Replies stay drafts until you press **Send**. You can let other steps skip their press: save a permission, set a task to run without asking, or let a report or routine send to people you list. Run without asking can approve eligible task actions. Direct actions on connected repositories and scheduled deliveries use their own permissions.
+
+On a GitHub or GitLab repository you connect, a coding agent can push, comment, and open and merge pull requests without asking. Set that connection to **read** in **Settings → Agent permissions** to approve each one. You can revoke saved permissions there too.
 
 ## Get help or contribute
 

@@ -359,7 +359,9 @@ const OWN = {
   propose: (a) => { const k = PROPOSED[a.kind || (a.network ? "post" : "")], w = String(a.network || "").trim(),
       card = CATALOGUE.find((c) => c.type === w.toLowerCase()), n = card ? card.title.replace(/\s*\(.*\)\s*$/, "") : clip(w, 30);
     if (!k) return { kind: "plan", summary: "Set up a card for you" };
-    return { kind: k.step.startsWith("Drafted") ? "edit" : "plan", summary: k === PROPOSED.post && n ? `${k.step} for ${n}` : k.step }; },
+    // ...one that may run with no press (`steps`, by its `how`: a draft pull request on a repo he connected) never says it asked his yes
+    const line = k.steps?.[a.how] || k.step;
+    return { kind: line.startsWith("Drafted") ? "edit" : "plan", summary: k === PROPOSED.post && n ? `${line} for ${n}` : line }; },
   // ...a view by what it shows - its own title, the file it put up, its kind - never "a view" (the walk, 2026-11-17: "Showing you a view")
   requestreview: () => ({ kind: "plan", summary: "Asked for an independent review" }),
   show: (a) => { const el = a.elements?.[a.root] || {}, t = a.title || el.props?.title, fs = [a.files || []].flat().filter(Boolean);

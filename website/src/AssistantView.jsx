@@ -102,6 +102,7 @@ import SetupSteps from "./SetupSteps.jsx";
 import { BriefCard, CardNav, DashboardCard, DayOpener, onYouCount, FyisCard, IdeaCard, MeetingCard, MessageCard, ReplyCard, ReportCard, SetupCard, SourceMark, WalkCard, sourceColor } from "./assistantCards.jsx";
 import { summarize } from "./walkSummary.js";
 import { refreshToday, useCalendarToday } from "./calendarToday.js";
+import DayRoom from "./dayRoom.jsx";
 import { onFirstRun, readFirstRun } from "./firstRunState.js";
 import FeedView from "./FeedView.jsx";
 import { takeMove, watchMove } from "./moveTiming.js";
@@ -192,28 +193,10 @@ const speak = (text) => {
 export const keyForRow = (r) => r.ReviewStatus === "pending" && r.ReviewId ? `review:${r.ReviewId}`
   : r.AgentWaiting && r.TaskId ? `agent:${r.TaskId}` : r.Channel === "report" ? `report:${r.MessageId}` : `msg:${r.MessageId}`;
 
-// THE DAY'S ROOM, HELD (2026-10-20): the meetings, the counts and the since-line land moments after the Walk row draws, and
-// each pushed it down under a reaching pointer. While any of them is still loading, the region above the row keeps the height
-// it settled at last time at this width - this browser's memory, so a first load has none and draws as before. Settled, the
-// region is its own height again, and the page looks exactly as it did.
-const DAY_H = "taskuary_day_height_live";
-const dayHeights = () => { try { return JSON.parse(window.localStorage.getItem(DAY_H) || "{}") || {}; } catch { return {}; } };
+// the day's whole, its height held while any of it loads (dayRoom.jsx)
 function DayHold({ loading, children }) {
-  const ref = useRef(null), today = useCalendarToday(), settled = !loading && !!today && !today.pending;
-  useLayoutEffect(() => {
-    const el = ref.current, w = () => String(Math.round(el.clientWidth / 10) * 10);
-    if (!el) return undefined;
-    if (!settled) { const h = dayHeights()[w()]; el.style.minHeight = h ? `${h}px` : ""; return undefined; }
-    el.style.minHeight = "";
-    const save = () => {
-      const { [w()]: _, ...rest } = dayHeights();   // newest last, a handful of widths kept
-      try { window.localStorage.setItem(DAY_H, JSON.stringify(Object.fromEntries([...Object.entries(rest).slice(-7), [w(), el.offsetHeight]]))); } catch { /* memory only */ }
-    };
-    save();
-    const ro = new ResizeObserver(save); ro.observe(el);
-    return () => ro.disconnect();
-  }, [settled]);
-  return <div ref={ref} className="tq-day-hold">{children}</div>;
+  const today = useCalendarToday();
+  return <DayRoom settled={!loading && !!today && !today.pending}>{children}</DayRoom>;
 }
 
 // ── the pipe: the top of the rail ────────────────────────────────────────────────────────────
@@ -261,14 +244,14 @@ function TodayActivity({ onReading }) {
     {failure} {data && `Showing figures from ${data.received.toLocaleTimeString()}. `}
     Retrying automatically. <button type="button" onClick={() => retry.current?.()}>Retry now</button>
   </div>;
-  if (failure && !data) return <div className="tq-day-pane">{warning}</div>;
+  if (failure && !data) return <DayRoom name="activity" settled={false}><div className="tq-day-pane">{warning}</div></DayRoom>;
   const { api: apiCost, hipaa } = todaySpend(data || {});
   const { counts, models, modelCount, groups, total } = dailyUsage(data || {});
   const num = n => n.toLocaleString("en-US");
   const hours = data?.tokens_by_start_hour || [];
   const peak = Math.max(1, ...hours);
   const icons = [MailOutlineRounded, TaskAltRounded, AssessmentOutlined, DataUsageRounded];
-  return <section className="tq-day-pane tq-activity" aria-label="Today's activity" data-tq-activity="">
+  return <DayRoom name="activity" settled={!!data}><section className="tq-day-pane tq-activity" aria-label="Today's activity" data-tq-activity="">
     <div className="tq-day-h">Today so far</div>
     {warning}
     <div className="tq-totals">
@@ -325,7 +308,7 @@ function TodayActivity({ onReading }) {
       {counts.missing > 0 && `Missing token counts for ${num(counts.missing)} ${counts.missing === 1 ? "record" : "records"}. `}
       {apiCost.missing > 0 && `${num(apiCost.missing)} API ${apiCost.missing === 1 ? "record" : "records"} excluded from cost.`}
     </small>}
-  </section>;
+  </section></DayRoom>;
 }
 
 // The one hook React runs BEFORE it changes the page (getSnapshotBeforeUpdate, class components only): Pile reads where its rows are
@@ -377,6 +360,14 @@ function Pile({ pile, current, onPull, error, onRetry, onSection, onCurrent, onM
     frame = requestAnimationFrame(addBatch);
     return () => cancelAnimationFrame(frame);
   }, [displayRevision(pile)]);                                     // eslint-disable-line react-hooks/exhaustive-deps
+  // ...AND WHILE IT FILLS NOTHING GLIDES: each batch's rows stand in their slots at once, but the band's own height took .55 s to reach them, so for
+  // half a second at every start the rows of Tasks were drawn over Reports and FYI. Gliding is for a rail that is already there
+  const [filled, setFilled] = useState(false), drew = !!pile && revealed === Infinity;
+  useEffect(() => {
+    if (!drew || filled) return undefined;
+    const frame = requestAnimationFrame(() => setFilled(true));
+    return () => cancelAnimationFrame(frame);
+  }, [drew, filled]);
   // AN FYI MADE A TASK (movedFyi.js) is a plain row of Tasks: no longer one of the batch it was pressed in, nor put back beside it
   const movedKeys = new Set(Object.keys(moved || {}));
   const visibleItems = items.slice(0, revealed);
@@ -595,6 +586,7 @@ function Pile({ pile, current, onPull, error, onRetry, onSection, onCurrent, onM
   useLayoutEffect(() => {
     const now = placedNow.current, was = placedBefore.current, inPile = prev.current;
     placedBefore.current = new Set(now);
+    if (!filled) return;
     const fresh = was ? now.filter((lk) => !was.has(lk)).map((lk) => lk.slice(lk.indexOf(" ") + 1)).filter((k) => k !== curKey && (inPile?.has(k) || ever.current.has(k) || falls(k))) : [];
     if (!fresh.length) return;
     setEntering(new Set(fresh));
@@ -634,6 +626,7 @@ function Pile({ pile, current, onPull, error, onRetry, onSection, onCurrent, onM
       now.set(k, { el, top: parseFloat(el.style.top) || 0, h: (el.classList.contains("current") ? CUR_H : ROW_H) - 3 });   // its rest: less the 3px gap
     }
     rested.current = new Map([...now].map(([k, { top, h }]) => [k, { top, h }]));
+    if (!filled) return;
     const moved = [...now].some(([k, n]) => !was.has(k) || was.get(k).top !== n.top || was.get(k).h !== n.h) || was.size !== now.size;
     if (!moved || !was.size) return;
     // read every row first, then write: one frame's values for all of them - as drawn before the change, or, new here, where it lands
@@ -672,7 +665,7 @@ function Pile({ pile, current, onPull, error, onRetry, onSection, onCurrent, onM
   useEffect(() => { if (pile) lastN.current = drawn.length; }, [pile, drawn.length]);
 
   return (
-    <div className="tq-pile" data-tq-keep ref={wrapRef} role="listbox" aria-label="Your list" onKeyDown={railKey} data-tq-left={left}
+    <div className={`tq-pile${filled ? "" : " filling"}`} data-tq-keep ref={wrapRef} role="listbox" aria-label="Your list" onKeyDown={railKey} data-tq-left={left}
       onFocus={(e) => { if (!wrapRef.current?.contains(e.relatedTarget)) kbdBack.current = e.relatedTarget || null; }}>
       <BeforeCommit take={takeDrawn} />
       {!pile ? (error ? (
@@ -773,7 +766,7 @@ function Pile({ pile, current, onPull, error, onRetry, onSection, onCurrent, onM
                   <b>{mem.length} fyi</b>
                 </div>
               )}
-              {positioned.map(({ item: i, top }) => {
+              {positioned.map(({ item: i, top }, n) => {
                 const meta = rowMeta(i);
                 const isCur = ringed(i);
                 const inBatch = batched(i);
@@ -796,7 +789,7 @@ function Pile({ pile, current, onPull, error, onRetry, onSection, onCurrent, onM
                 // in its row's place"); urgent outranks it, so an urgent row wears urgent's shade alone
                 const imp = isImportant(i, hot);
                 const cls = ["tq-pile-row", falls(i.key) ? "landing entering" : entering.has(i.key) ? "entering" : "", i.settling ? "settling" : "", urgentDot ? "urgent" : imp ? "important" : "",
-                  isCur ? "current" : inBatch ? "inbatch" : i.key === nextKey ? "next" : ""].filter(Boolean).join(" ");
+                  isCur ? "current" : inBatch ? "inbatch" : i.key === nextKey ? "next" : "", n ? "" : "first", n === positioned.length - 1 ? "last" : ""].filter(Boolean).join(" ");
                 // NO PILLS ON A ROW (the owner, 2026-09-28: "nothing else has pill"): a row's state is its mark and word, the same
                 // for every lane - "ready to send" and "agent waiting on you" included
                 // ...and every other row says its lane - mark and word - unless that is the very

@@ -87,6 +87,32 @@ class ForgedHeadLineTests(unittest.TestCase):
         self.assertFalse(ingest._gh_no_auto(s, {'Channel': 'github', 'SourceName': 'org/repo', 'BodyText': body}))
 
 
+class OneRepoTwoConnectionsTests(unittest.TestCase):
+    """A repository listed by two GitHub connections has two rows, one with its picker set and one nobody ever set. Whichever polled first
+    decided, so the owner's own edit of a pull request came in by the unset one and never reached the agent on it."""
+
+    def _no_auto(self, *rows, assoc='OWNER') -> list:
+        "What a comment is stamped by each connection's own poll, then what a later process works out for it."
+        from unittest import mock
+        s, got = MemoryStore(), []
+        for r in rows: s.save_source({'Active': 1, **r, 'Owner': 'me'}, 't')
+        c = {'id': 7, 'user': {'login': 'erin', 'type': 'User'}, 'author_association': assoc, 'body': 'pushed the fix', 'created_at': '2026-12-20T08:00:00Z'}
+        with mock.patch('taskuary.github.issue_comments', return_value=[c]), mock.patch.object(channels, 'gh_login', return_value='owner'), \
+             mock.patch.object(channels, 'ingest_message', side_effect=lambda st, m, **k: got.append(m) or {'status': 'routed'}):
+            for r in rows: channels._gh_comments(s, r, 'tok', 'org/repo', {'number': 5}, 'gh:org/repo#5', None, False)
+        return [m['no_auto'] for m in got] + [ingest._gh_no_auto(s, {'Channel': 'github', 'SourceName': 'org/repo', 'BodyText': got[0]['body']})]
+
+    def test_the_row_that_is_set_speaks_whichever_connection_polled(self):
+        for rows in ((src('team'), src()), (src(), src('team'))): self.assertEqual(self._no_auto(*rows), [False] * 3)
+        self.assertEqual(self._no_auto(src(), src('team'), assoc='NONE'), [True] * 3)          # ...and still holds a stranger
+
+    def test_the_strictest_wins_and_a_switched_off_row_opens_nothing(self):
+        self.assertEqual(self._no_auto(src('anyone'), src('team'), assoc='NONE'), [True] * 3)
+        self.assertEqual(self._no_auto(src('anyone'), src('off')), [True] * 3)
+        self.assertEqual(self._no_auto(src(), {**src('team'), 'Active': 0}), [True] * 3)
+        self.assertEqual(self._no_auto(src(), src()), [True] * 3)
+
+
 if __name__ == '__main__': unittest.main()
 
 

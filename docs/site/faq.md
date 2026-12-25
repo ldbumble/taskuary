@@ -18,7 +18,7 @@ Features vary by plan, permissions and connected apps. Scroll across to compare 
 | Feature | Taskuary | Hermes Agent | OpenClaw | Grok Bot | ChatGPT | Claude | Microsoft 365 Copilot | Gemini with Workspace | Lindy |
 |---|---|---|---|---|---|---|---|---|---|
 | **Inbox triage** | Automatic sorting and drafts | Built-in triage skill | Set up a workflow | Set up a routine | Set up a task | Run or schedule a task | Outlook can prioritize mail | AI Inbox surfaces to-dos | Automatic sorting and drafts |
-| **From message to agent** | Automatic task and prompt. Optional auto-start. | Run or schedule the skill | Set a trigger and instructions | Set a trigger and instructions | Set a trigger and instructions | Run or schedule a task | Set a trigger and instructions | Hand off a to-do or set up an agent | Automatic drafts. Set up other routines. |
+| **From message to agent** | Automatic task and prompt. Auto-start you can turn off. | Run or schedule the skill | Set a trigger and instructions | Set a trigger and instructions | Set a trigger and instructions | Run or schedule a task | Set a trigger and instructions | Hand off a to-do or set up an agent | Automatic drafts. Set up other routines. |
 | **Model options** | Multiple providers and local models | Multiple providers and local models | Multiple providers and local models | Multiple providers | OpenAI models | Claude models | Multiple providers | Gemini models | Multiple providers |
 | **Model picker** | Yes | Yes | Yes | No | Yes | Yes | Yes | Yes | Yes |
 | **Example sources** | Gmail, Slack | Gmail, Slack | Gmail, Slack | Gmail, Slack | Gmail, Slack | Gmail, Slack | Outlook, Teams | Gmail, Chat | Gmail, Slack |

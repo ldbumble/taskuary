@@ -4570,6 +4570,12 @@ def split_task_api(task_id: int, body: TaskSplitBody):
         raise HTTPException(404 if 'no task' in str(e) else 422, str(e))
     return {'taskId': new, 'ref': task_ref(new)}
 
+@app.post('/api/tasks/{task_id}/split/undo')
+def split_undo(task_id: int, body: SkillUndoBody):
+    "Undo on the line a part its agent moved out left in the task's chat (reshape.undo_split): what moved comes back - once; the line says it."
+    if not store.get_task(task_id): raise HTTPException(404, 'task not found')
+    return reshape.undo_split(store, task_id, body.key)
+
 @app.get('/api/tasks/{task_id}/merge-candidates')
 def merge_candidates_api(task_id: int, q: str = ''):
     if not store.get_task(task_id): raise HTTPException(404, 'task not found')
@@ -7368,10 +7374,9 @@ def agent_propose(body: AgentProposeBody, request: Request):
     if not store.get_task(body.task_id): raise HTTPException(404, 'no such task')
     try: p = agenttools.proposal_of(body.model_dump())
     except ValueError as e: raise HTTPException(403, str(e))
-    # ...a push, a deploy, a land or a pull request on a task with work in a checkout: the landing card's buttons (landing.from_proposal)
-    from . import landing
+    # ...a push, a deploy, a land or a pull request on a task with work in a checkout: the landing card's buttons - and what runs with no card
     try:
-        if (out := landing.from_proposal(store, body.task_id, p)): return {'queued': True, **out}
+        if (out := proposals.unasked(store, body.task_id, p)): return {'queued': not {'done', 'pr'} & out.keys(), **out}
     except ValueError as e: raise HTTPException(422, str(e))
     q = proposals.queue(store, body.task_id, p, 'agent', refused=(miss := []))
     if not q: raise HTTPException(422, proposals.refusal_line(miss[0] if miss else ''))

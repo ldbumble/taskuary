@@ -33,6 +33,9 @@ def main():
     print()
     sys.stdout.flush(); time.sleep(0.3)
     code = input('Paste code here if prompted > ')
+    if '--refuse' in sys.argv:
+        print(f"{code[-6:]}\nFinishing sign-in...\nCouldn't log in: That code wasn't accepted. It may be incomplete or already used. Sign in again to get a new code.")
+        sys.exit(1)
     print(f'Login successful ({len(code)} characters)'); sys.stdout.flush(); time.sleep(30 if '--stay' in sys.argv else 0.5)
 
 

@@ -229,22 +229,12 @@ class GithubRevisionTests(unittest.TestCase):
         self.assertEqual(row['Status'], 'context', 'kept as history, never as a new ask')
         self.assertNotIn('opened a PR', ' '.join(str(r.get('Preview')) for r in s.feed(days=99)))
 
-    def test_a_bot_comment_is_history_not_work(self):
+    def test_a_bot_comment_is_left_where_it_is(self):
+        """Kept on the thread it was drawn as the owner's line, then held the task for the bot's Trust (his live task, 2026-12-25)."""
         s = MemoryStore()
         self.poll(s, [gh_item()])
-        self.poll(s, [gh_item()], comments=[gh_comment(902, 'Coverage dropped 0.1%', login='codecov', typ='Bot')])
-        row = s.message_by_external('gh:o/r#42:c902')
-        self.assertIsNotNone(row)
-        self.assertEqual(row['Status'], 'context', 'a coverage bot is not a person asking')
-        self.assertNotIn('Coverage', ' '.join(str(r.get('Preview')) for r in s.feed(days=99)))
-
-    def test_a_bot_comment_keeps_the_bot_s_name(self):
-        """It is filed as history, not as something YOU said - ingest_own_message stamps
-        FromName 'You', which would put the owner's name on a coverage bot's line."""
-        s = MemoryStore()
-        self.poll(s, [gh_item()])
-        self.poll(s, [gh_item()], comments=[gh_comment(903, 'Coverage dropped 0.1%', login='codecov', typ='Bot')])
-        self.assertEqual(s.message_by_external('gh:o/r#42:c903')['FromName'], 'codecov')
+        self.assertEqual(self.poll(s, [gh_item()], comments=[gh_comment(902, 'Coverage dropped 0.1%', login='codecov', typ='Bot')]), 0)
+        self.assertIsNone(s.message_by_external('gh:o/r#42:c902'))
 
 
 class UpstreamEndingTests(unittest.TestCase):
@@ -364,17 +354,12 @@ class UpstreamEndingTests(unittest.TestCase):
         finally: pm._jira_get = real
         self.assertEqual([r for r in s.feed(days=99) if r['ConversationId'] == 'jira:OPS-99'], [])
 
-    def test_a_bot_s_own_pull_request_is_history_not_work(self):
+    def test_a_bot_s_own_pull_request_is_not_work(self):
         """TQ-0550: github-actions[bot] refreshing the download chart opened a task and waited."""
         s = MemoryStore()
         self.poll(s, [gh_item(number=46, user='github-actions[bot]', typ='Bot',
                               body='Refresh the PyPI download history.')])
-        row = s.message_by_external('gh:o/r#46')
-        self.assertEqual(row['Status'], 'context',
-                         'a robot filing its own chore is not somebody asking you for something')
-        self.assertEqual(row['FromName'], 'github-actions[bot]', 'under its own name, not yours')
-        self.assertEqual([r for r in s.feed(days=99) if r['ConversationId'] == 'gh:o/r#46'], [],
-                         'and it never reaches the timeline as work')
+        self.assertIsNone(s.message_by_external('gh:o/r#46'), 'a robot filing its own chore is not somebody asking you for something')
         self.assertIsNone(s.task_for_conversation('gh:o/r#46'), 'nor opens a task to sit in the work list')
 
 
@@ -413,7 +398,7 @@ class GithubRepliesOnlyTests(unittest.TestCase):
         s = MemoryStore()
         self.assertEqual(self.poll(s, [gh_item()], comments=[gh_comment(911, 'from last month')]), 0)
 
-    def test_a_bot_on_it_is_still_history(self):
+    def test_a_bot_on_it_is_left_out(self):
         s = MemoryStore()
         self.poll(s, [gh_item()], comments=[self.fresh(912, 'Coverage dropped', login='codecov', typ='Bot')])
-        self.assertEqual(s.message_by_external('gh:o/r#42:c912')['Status'], 'context')
+        self.assertIsNone(s.message_by_external('gh:o/r#42:c912'))

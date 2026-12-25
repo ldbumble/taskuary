@@ -475,8 +475,8 @@ for your press are described under
 
 **Social** — **LinkedIn**, **Bluesky** and **Mastodon**. Nothing from these reaches the rail as
 work: a public timeline is not an inbox, so they are report sources and tools rather than triggers.
-Like every connection they start at full authority, so an agent can post. A public post cannot be
-recalled: set the card to `read` and a post an agent drafts becomes a proposal you approve on the task.
+A public post cannot be recalled, so a post an agent drafts waits on its task for your press, whatever the
+card's authority.
 
 LinkedIn signs in with an app of your own, made at `linkedin.com/developers/apps` and tied to a
 LinkedIn Page you admin. On its **Products** tab request **Share on LinkedIn** and **Sign In with

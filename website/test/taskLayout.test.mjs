@@ -196,9 +196,12 @@ test("in a short chat what stands over the box scrolls in its own room, and the 
     .split(";").map((d) => d.split(":").map((x) => x.trim())).filter((d) => d[0]));
   assert.match(rule(".tq-aui-footer").flex, /^0 1 /, "the footer may give way"); assert.equal(rule(".tq-aui-footer")["min-height"], "0");
   assert.equal(rule(".tq-aui-footer > *").flex, "none", "the box and its hint keep their height");
-  assert.equal(rule(".tq-aui-footer > .tq-aui-over-box")["overflow-y"], "auto", "a stranger's line, the no-AI line, his waiting lines: scrolled");
+  assert.equal(rule(".tq-aui-footer > .tq-aui-over-box")["overflow-y"], "auto", "the no-AI line, his waiting lines: scrolled");
   assert.ok(Number(rule(".tq-aui-thread > .tq-aui-viewport")["flex-shrink"]) >= 100, "the chat over it shrinks first");
   const ws = fs.readFileSync(new URL("../src/GeneralWorkspace.jsx", import.meta.url), "utf-8");
   const over = ws.slice(ws.indexOf('className="tq-aui-over-box"'), ws.indexOf("<OneBox root="));
-  for (const k of ["<PendingStrip", "<HeldStart", "{noAi}"]) assert.ok(over.indexOf(k) > 0 && over.indexOf(k) < over.indexOf("</div>\n"), `${k} stands in the room over the box`);
+  for (const k of ["<PendingStrip", "{noAi}"]) assert.ok(over.indexOf(k) > 0 && over.indexOf(k) < over.indexOf("</div>\n"), `${k} stands in the room over the box`);
+  // ...a stranger's line and its Trust stand together at the top, over the chat and out of the transcript, giving way in a short one (2026-12-24)
+  assert.ok(ws.indexOf("<HeldStart") > 0 && ws.indexOf("<HeldStart") < ws.indexOf('className="tq-aui-viewport"'));
+  assert.match(fs.readFileSync(new URL("../src/HeldStart.jsx", import.meta.url), "utf-8"), /data-tq-held-start=""[^>]*flex: "0 1 auto"[^>]*overflowY: "auto"/);
 });

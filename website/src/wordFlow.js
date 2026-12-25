@@ -16,6 +16,11 @@ export const flowTo = (text, from, since) => {
   return at >= end ? end : Math.max(from, wordEnd(text, Math.ceil(at)));
 };
 
+// ...how long to leave between two draws, by what the last two took: the quicker of them, so one slow draw - a chat's first, before the browser has
+// warmed to it - never turns the flow into a clump. An answer so long that every draw is slow is drawn as far as it goes each time: never behind
+export const LEAST = 33;
+export const paceOf = (costs) => { const gap = Math.max(LEAST, 6 * Math.min(...costs)); return { gap, whole: gap > CATCH_UP / 3 }; };
+
 const FENCE = /^ {0,3}(`{3,}|~{3,})/;
 const RULE = /^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$/;
 // ...a line of nothing but marks says nothing yet: "##", "-", "1.", "**", "``", a dash that would make the line over it a heading

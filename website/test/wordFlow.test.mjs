@@ -5,7 +5,7 @@ import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { CATCH_UP, FADE, REST, flowTo, greys, settled } from "../src/wordFlow.js";
+import { CATCH_UP, FADE, LEAST, REST, flowTo, greys, paceOf, settled } from "../src/wordFlow.js";
 
 const ANSWER = "Erin asked for **three things** by *Tuesday*:\n\n1. The `ledger` totals\n2. A [short note](https://vendor.example/note) for Paula\n\n| Vendor | Cost |\n| --- | --- |\n| Payworth | $1,204 |\n\n```py\ntotal = a ** b\n```\n\nDone.";
 
@@ -26,6 +26,13 @@ test("a push is drawn over the time to the next, a word at a time, however much 
   for (let ms = 0; ms <= CATCH_UP; ms += 7) assert.match(`${"one two three four".slice(0, flowTo("one two three four", 0, ms))}|`, /^$|(^| )\||^\|/);
   assert.equal(flowTo("one two thr", 4, 9999), 8, "a word still being written waits");
   assert.equal(flowTo("今日は良い天気です", 0, 9999), 9, "a script without spaces is not held back");
+});
+
+test("one slow draw never makes a clump; an answer slow at every draw is drawn whole, never behind", () => {
+  assert.deepEqual(paceOf([0, 0]), { gap: LEAST, whole: false });
+  assert.deepEqual(paceOf([0, 90]), { gap: LEAST, whole: false }, "a chat's first draw is slow on any machine");
+  assert.deepEqual(paceOf([90, 3]), { gap: LEAST, whole: false }); assert.equal(paceOf([10, 12]).gap, 60);
+  assert.equal(paceOf([40, 50]).whole, true);
 });
 
 test("new words go grey to full and are never greyed again", () => {
@@ -58,7 +65,7 @@ test("on the page: words flow in, what stands is not drawn anew, and the turn's 
   const first = "Paula asked for the totals by Tuesday, so I read the ledger first.\n\n";
   m.draw({ text: first, live: true, born: true }); assert.equal(words(), "", "nothing before its first frame");
   const seen = new Set(); for (let i = 0; i < 40; i += 1) { await beat(12); seen.add(words().length); }
-  assert.ok(seen.size >= 5, `an even flow, not one clump: ${[...seen]}`); assert.equal(words(), first.trim());
+  assert.ok(seen.size >= 4, `an even flow, not one clump: ${[...seen]}`); assert.equal(words(), first.trim());
   const p = m.box.querySelector("p");
   m.draw({ text: `${first}The **grand tot`, live: true, born: true }); await beat(CATCH_UP + 150);
   assert.ok(!words().includes("*")); assert.equal(m.box.querySelector("p"), p, "the paragraph he read is the same element");

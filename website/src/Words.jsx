@@ -5,9 +5,8 @@
 import React, { useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { Md } from "./md.jsx";
-import { CATCH_UP, FADE, LAST, REST, SHADES, flowTo, greys, settled } from "./wordFlow.js";
+import { FADE, LAST, REST, SHADES, flowTo, greys, paceOf, settled } from "./wordFlow.js";
 
-const LEAST = 33;                 // ms between two draws; a long answer's take longer, and are spaced by what the last one took
 const still = () => typeof document === "undefined" || document.hidden || !!window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
 
 let paints = null;
@@ -28,7 +27,7 @@ const rangesOf = (box, total, spans) => {
 
 export const Words = /* @__PURE__ */ React.memo(({ text, live = false, born = false }) => {
   const at = useRef(null), box = useRef(null), painted = useRef([]);
-  if (!at.current) at.current = { shown: born && live ? 0 : text.length, marks: [], gap: LEAST, last: -Infinity };
+  if (!at.current) at.current = { shown: born && live ? 0 : text.length, marks: [], costs: [0, 0], last: -Infinity };
   const [, draw] = useState(0), [rested, setRested] = useState(null);
   const clear = () => { painted.current.forEach(([i, r]) => paints?.[i]?.delete(r)); painted.current = []; };
   useEffect(() => {
@@ -48,11 +47,10 @@ export const Words = /* @__PURE__ */ React.memo(({ text, live = false, born = fa
       painted.current = rangesOf(box.current, total, spans); painted.current.forEach(([i, r]) => paints[i].add(r));
       return spans.length > 0; };
     const tick = () => {
-      // ...an answer so long that a draw takes much of the time to the next push is drawn as far as it goes each time: never behind
-      const now = performance.now(), end = flowTo(text, from, Infinity), to = s.gap > CATCH_UP / 3 ? end : flowTo(text, from, now - t0), all = to >= end;
+      const now = performance.now(), { gap, whole } = paceOf(s.costs), end = flowTo(text, from, Infinity), to = whole ? end : flowTo(text, from, now - t0), all = to >= end;
       let grey = true;
-      if (now - s.last >= s.gap) {
-        if (to !== s.shown) { s.shown = to; flushSync(() => draw((n) => n + 1)); s.gap = Math.max(LEAST, 6 * (performance.now() - now));
+      if (now - s.last >= gap) {
+        if (to !== s.shown) { s.shown = to; flushSync(() => draw((n) => n + 1)); s.costs = [s.costs[1], performance.now() - now];
           const n = chars(); s.marks = [...s.marks.map(([c, when]) => [Math.min(c, n), when]), [n, now]];
           while (s.marks.length > 2 && now - s.marks[1][1] > FADE) s.marks.shift(); }
         grey = paint(now); s.last = now;

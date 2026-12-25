@@ -7,7 +7,7 @@ import { build } from 'esbuild';
 // A PHONE'S TASK HEAD KEEPS ITS ONE LINE (2026-12-25): the two approvals choices side by side pushed the title, the AI and the X off its edge.
 test('slim, the approvals switch is one pill naming how the task runs, both choices behind it, and a choice pressed once', async () => {
   const { window } = new JSDOM('<body><div id="app"></div></body>', { url: 'http://localhost/', pretendToBeVisual: true });
-  for (const k of ['window', 'document', 'HTMLElement', 'Node', 'Element', 'Event', 'MutationObserver', 'getComputedStyle']) globalThis[k] = window[k];
+  for (const k of ['window', 'document', 'HTMLElement', 'Node', 'Element', 'Event', 'MutationObserver', 'getComputedStyle', 'DocumentFragment', 'ShadowRoot', 'HTMLInputElement', 'requestAnimationFrame', 'cancelAnimationFrame'].filter((k) => window[k])) globalThis[k] = window[k];
   const bundle = await build({ stdin: { resolveDir: fileURLToPath(new URL('..', import.meta.url)), loader: 'jsx', contents: `
     import React, { useState } from 'react'; import { createRoot } from 'react-dom/client'; import { flushSync } from 'react-dom';
     import YoloSwitch from './src/YoloSwitch.jsx';

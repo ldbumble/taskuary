@@ -1637,7 +1637,7 @@ export default function TaskPage({ taskId: asked, made = null, listRow = null, o
   // sections in a row (`twoUp`), opening on the one the task is up to - Came from and the chat, the closed one its tab
   const stackBelow = useStackBelow(canvas), narrow = bodyW > 0 && bodyW < stackBelow;
   // ...and a head too narrow for all it carries folds its controls, so the title and the X keep their place on its one line
-  const smallScreen = useMediaQuery("(max-width:600px)", { noSsr: true }), slimHead = smallScreen || (bodyW > 0 && bodyW < 560);
+  const smallScreen = useMediaQuery("(max-width:600px)", { noSsr: true }), headUnder = (w) => smallScreen || (bodyW > 0 && bodyW < w), slimHead = headUnder(760);
   const stacked = !sessionView && narrow;
   const twoUp = !narrow;
   const slots = secs, slotKeys = slots.map((s) => s.key);
@@ -1975,7 +1975,7 @@ export default function TaskPage({ taskId: asked, made = null, listRow = null, o
               sx={{ display: "flex", alignItems: "flex-start", gap: 0.6, px: 0.75, ml: -0.75, py: 0.15,
                 borderRadius: 1, cursor: "pointer", "&:hover": { bgcolor: "var(--tq-panel, #faf8f4)" }, "&:hover [data-tq-todo-note-add]": { opacity: 1 } }}>
               <Checkbox size="small" checked={!!i.done} onChange={() => {}} tabIndex={-1}
-                sx={{ p: 0.25, pointerEvents: "none", color: "rgba(0,0,0,.54)", "&.Mui-checked": { color: "var(--tq-success, #6f8a6e)" } }} />
+                sx={{ p: 0.25, pointerEvents: "none", color: "var(--tq-muted, #6e685f)", "&.Mui-checked": { color: "var(--tq-success, #6f8a6e)" } }} />
               <Typography variant="body2" sx={{ color: i.done ? FAINT : INK, textDecoration: i.done ? "line-through" : "none", lineHeight: 1.6 }}>
                 {i.text}
               </Typography>
@@ -2545,14 +2545,14 @@ export default function TaskPage({ taskId: asked, made = null, listRow = null, o
                   - sitting directly above a second heading that said "Task · the job itself". The
                   provenance line moved into the card (Came from, under its messages), where you go
                   and look at it rather than read it every time. */}
-              <Box data-tq-task-head="" sx={{ px: liveSession ? 1.5 : 1.75, py: 0.7,
+              <Box data-tq-task-head="" sx={{ px: smallScreen ? 1.25 : liveSession ? 1.5 : 1.75, py: 0.7,
                 bgcolor: "var(--tq-panel, #fff)", borderBottom: `1px solid ${BORDER}`, flexShrink: 0 }}>
                 {/* on a phone the strip WRAPS: ref and title keep the first line, the controls take the next - one line
                     pushed Next, Expand and the X off the right edge (the canvas redesign's phone pass, 2026-09-29) */}
                 {/* ...only while there ARE controls to wrap. On the assistant's canvas there are none up here, and the strip still
                     wrapped: Expand and the X took a row of their own under a cut title (the 2026-10-07 design pass) */}
-                <Box sx={{ display: "flex", gap: 0.9, rowGap: 0.5, alignItems: "center",
-                  flexWrap: "nowrap" }}>
+                <Box sx={{ display: "flex", gap: smallScreen ? 0.6 : 0.9, alignItems: "center",
+                  flexWrap: "nowrap", minHeight: 28, ...(smallScreen ? { "& > .MuiIconButton-root": { p: 0.5 } } : {}) }}>
                   <Typography sx={{ color: "var(--tq-link, #41525f)", fontVariantNumeric: "tabular-nums", flexShrink: 0,
                     letterSpacing: ".015em", fontWeight: 600, fontSize: 11.5 }}>{detail.ref}</Typography>
                   {/* NO CHIPS BESIDE THE TITLE (the redesign, owner-approved 2026-10-21): what triage made of it is the last line of From,
@@ -2579,7 +2579,7 @@ export default function TaskPage({ taskId: asked, made = null, listRow = null, o
                   {/* ...and the AI that works it, a press away from another (SwitchAi) - on every open task, at work or at rest */}
                   {/* ...named, or not drawn until an AI is known (the owner, 2026-11-23: a bare "AI" chip said nothing) */}
                   {notDone && (t.AgentPair ? <DualPill pair={t.AgentPair} />
-                    : aiChoices.said && <SwitchAi ask={aiAsk} off={detail?.aiOff || ""} busy={startingAgent === "switch"} onPick={switchAi} opener={aiOpener} slim={slimHead} />)}
+                    : aiChoices.said && <SwitchAi ask={aiAsk} off={detail?.aiOff || ""} busy={startingAgent === "switch"} onPick={switchAi} opener={aiOpener} slim={headUnder(560)} />)}
                   {/* ...and whether its cards are pressed for him (YoloSwitch) - his alone to turn */}
                   {notDone && <YoloSwitch slim={slimHead} on={!!t.Yolo} onChange={async (on) => { try { await api.post(`/api/tasks/${t.TaskId}/yolo`, { on }); } finally { loadDetail(t.TaskId); onChanged?.(); } }} />}
                   {/* ...what AI the task used, and - a coding task in Developer mode - the chats its agent can be talked to from: quiet corner

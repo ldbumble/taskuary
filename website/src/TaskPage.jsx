@@ -118,6 +118,7 @@ import TuneOutlinedIcon from "@mui/icons-material/TuneOutlined";
 import DifferenceOutlinedIcon from "@mui/icons-material/DifferenceOutlined";
 import AgentChannels from "./AgentChannels.jsx";
 import HeadPops from "./TaskHeadPops.jsx";
+import SwapHorizIcon from "@mui/icons-material/SwapHoriz";
 import TokenOutlinedIcon from "@mui/icons-material/TokenOutlined";
 import ForumOutlinedIcon from "@mui/icons-material/ForumOutlined";
 import { draftAnswers } from "./pendingDrafts.js";
@@ -1584,7 +1585,7 @@ export default function TaskPage({ taskId: asked, made = null, listRow = null, o
   // sections in a row (`twoUp`), opening on the one the task is up to - Came from and the chat, the closed one its tab
   const stackBelow = useStackBelow(canvas), narrow = bodyW > 0 && bodyW < stackBelow;
   // ...and a head too narrow for all it carries folds its controls, so the title and the X keep their place on its one line
-  const smallScreen = useMediaQuery("(max-width:600px)", { noSsr: true }), headUnder = (w) => smallScreen || (bodyW > 0 && bodyW < w), slimHead = headUnder(760);
+  const smallScreen = useMediaQuery("(max-width:600px)", { noSsr: true }), headUnder = (w) => smallScreen || (bodyW > 0 && bodyW < w), slimHead = headUnder(760), tightHead = headUnder(560), headMore = useRef(null);
   const stacked = !sessionView && narrow;
   const twoUp = !narrow;
   const slots = secs, slotKeys = slots.map((s) => s.key);
@@ -2494,13 +2495,13 @@ export default function TaskPage({ taskId: asked, made = null, listRow = null, o
                   and look at it rather than read it every time. */}
               <Box data-tq-task-head="" sx={{ px: smallScreen ? 1.25 : liveSession ? 1.5 : 1.75, py: 0.7,
                 bgcolor: "var(--tq-panel, #fff)", borderBottom: `1px solid ${BORDER}`, flexShrink: 0 }}>
-                {/* ONE LINE AT EVERY WIDTH (2026-12-25): where it is short of room the approvals pair is one pill (YoloSwitch slim), the AI its mark and
-                    the corner buttons one More (HeadPops), so the title keeps some room and the X never leaves the edge - on a phone the pair alone
-                    had pushed five controls off it, and at 1000px the title had none */}
+                {/* ONE LINE AT EVERY WIDTH (2026-12-25): where it is short of room the approvals pair is one pill (YoloSwitch slim) and the corner
+                    buttons one More (HeadPops) - on a phone the ref and the AI are in More too, so what the row holds is the title, how it runs, and the
+                    X at the edge. The pair alone had pushed five controls off it, and at 1000px the title had none */}
                 <Box sx={{ display: "flex", gap: smallScreen ? 0.6 : 0.9, alignItems: "center",
                   flexWrap: "nowrap", minHeight: 28, ...(smallScreen ? { "& > .MuiIconButton-root": { p: 0.5 } } : {}) }}>
-                  <Typography sx={{ color: "var(--tq-link, #41525f)", fontVariantNumeric: "tabular-nums", flexShrink: 0,
-                    letterSpacing: ".015em", fontWeight: 600, fontSize: 11.5, "@media (max-width: 359.95px)": { display: "none" } }}>{detail.ref}</Typography>
+                  {(!tightHead || !!made) && <Typography sx={{ color: "var(--tq-link, #41525f)", fontVariantNumeric: "tabular-nums", flexShrink: 0,
+                    letterSpacing: ".015em", fontWeight: 600, fontSize: 11.5 }}>{detail.ref}</Typography>}
                   {/* NO CHIPS BESIDE THE TITLE (the redesign, owner-approved 2026-10-21): what triage made of it is the last line of From,
                       and the state is the one pill at the right - the title has the row */}
                   {/* ...what the row has LEFT (basis 0): sized by its words, a long title shared the squeeze with the AI pill beside it and
@@ -2525,7 +2526,7 @@ export default function TaskPage({ taskId: asked, made = null, listRow = null, o
                   {/* ...and the AI that works it, a press away from another (SwitchAi) - on every open task, at work or at rest */}
                   {/* ...named, or not drawn until an AI is known (the owner, 2026-11-23: a bare "AI" chip said nothing) */}
                   {notDone && (t.AgentPair ? <DualPill pair={t.AgentPair} />
-                    : aiChoices.said && <SwitchAi ask={aiAsk} off={detail?.aiOff || ""} busy={startingAgent === "switch"} onPick={switchAi} opener={aiOpener} slim={headUnder(560)} />)}
+                    : aiChoices.said && <SwitchAi ask={aiAsk} off={detail?.aiOff || ""} busy={startingAgent === "switch"} onPick={switchAi} opener={aiOpener} under={tightHead ? headMore : null} />)}
                   {/* ...and whether its cards are pressed for him (YoloSwitch) - his alone to turn */}
                   {notDone && <YoloSwitch slim={slimHead} on={!!t.Yolo} onChange={async (on) => { try { await api.post(`/api/tasks/${t.TaskId}/yolo`, { on }); } finally { loadDetail(t.TaskId); onChanged?.(); } }} />}
                   {/* ...what AI the task used, and - a coding task in Developer mode - the chats its agent can be talked to from: quiet corner
@@ -2533,7 +2534,9 @@ export default function TaskPage({ taskId: asked, made = null, listRow = null, o
                   {/* ...how much of its agent's work the chat shows (chatDetail.js): this task's own, else its kind's default */}
                   {/* ...and its code changes ONLY WHERE THERE IS CODE (the owner, 2026-11-06: "diff shows up if there is branch or checkout stuff available"):
                       a task working in a checkout, whatever its kind (landing.has_checkout) */}
-                  <HeadPops slim={slimHead} pops={[
+                  <HeadPops slim={slimHead} btn={headMore} said={tightHead ? detail.ref : ""}
+                    acts={tightHead && notDone && !t.AgentPair && aiChoices.said ? [{ id: "ai", title: startingAgent === "switch" ? "Handing over…" : `Change AI · ${aiChoices.said}`,
+                      off: !!aiChoices.why || startingAgent === "switch", icon: <SwapHorizIcon sx={{ fontSize: 16 }} />, press: openAiMenu }] : []} pops={[
                     { id: "ai-used", title: "AI used", icon: <TokenOutlinedIcon sx={{ fontSize: 16 }} />, body: <AiUsed taskId={t.TaskId} pop /> },
                     { id: "chat-detail", title: "Chat detail", icon: <TuneOutlinedIcon sx={{ fontSize: 16 }} />, body: <ChatDetail taskId={t.TaskId} source={chatSource(t, term)} /> },
                     ...(detail?.checkout ? [{ id: "changes", title: "Changes", wide: true, icon: <DifferenceOutlinedIcon sx={{ fontSize: 16 }} />, body: <CodeChanges taskId={t.TaskId} /> }] : []),

@@ -23,9 +23,3 @@ test("the chat's sides are the box's sides, on the canvas too", () => {
   assert.deepEqual(sides(rule("[data-tq-canvas-item] .tq-aui-viewport")), ["14px", "14px"]); assert.match(rule("[data-tq-canvas-item] .tq-aui-footer"), /padding: 8px 14px/);
   assert.doesNotMatch(css, /--tq-src/, "no column kept for a mark");
 });
-
-test("a sender's line has no dot before its time: wrapped, it was left hanging at the line's end", () => {
-  const src = readFileSync(new URL("../src/GeneralWorkspace.jsx", import.meta.url), "utf8");
-  assert.match(src, /\{!!stamp && <>\{"\\u2002"\}<When>\{stamp\}<\/When><\/>\}/, "room, then the time");
-  assert.doesNotMatch(src, /" · "\}<When>/);
-});

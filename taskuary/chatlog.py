@@ -543,9 +543,12 @@ def _read(store, tid: int, level: str = None, ending: bool = False, also=None, c
     w = waits_from(rows)[0]
     wb = next((json.loads(r['Body'] or '{}') for r in rows if r['Id'] == w), {})
     by, wp = wb.get('after'), next((r['Parent'] for r in rows if r['Id'] == w), None)    # ...the call it was raised by stands above it: never kept
+    # ...and a call reported in the beat BEFORE the card's own row (two at once: the owner's live app, 2026-12-25) is drawn after that call, so
+    # under the card: it is kept too
+    foot = min(w, next((r['Id'] for r in rows if by and r['Key'] == by), w))
     for r in rows:
         if r['Parent'] is None: continue
-        (kept if r['Id'] > w and r['Kind'] == 'step' and r['Key'] != by else kids).setdefault(r['Parent'], []).append(r)
+        (kept if r['Id'] > (foot if r['Parent'] == wp else w) and r['Kind'] == 'step' and r['Key'] != by else kids).setdefault(r['Parent'], []).append(r)
     for r in rows:
         if r['Parent'] is not None or not _drawn(r): continue
         if r['Kind'] == 'turn' and r['Id'] > w: continue                   # ...a turn begun under a card that waits: kept (waits_from)
@@ -1325,7 +1328,8 @@ def pushed(store, tid: int, n: int) -> dict:
                      f"({','.join('?' * len(HIS))})) ORDER BY Id", (int(tid), *HIS))
     w = waits_from(rs)[0]          # ...written under a card that waits: kept, drawn once it is settled - but the call it was raised by (_read)
     wc = next((c for c in rs if c['Id'] == w), None); wb = json.loads(wc['Body'] or '{}') if wc else {}
-    if r['Id'] > w and r['Key'] != wb.get('after'): return {}
+    by = wc and wb.get('after') and wc['Parent'] == r['Parent'] and store._one('SELECT Id FROM chatlog WHERE TaskId=? AND Key=?', (int(tid), wb['after']))
+    if r['Id'] > (min(w, by['Id']) if by else w) and r['Key'] != wb.get('after'): return {}
     x = _held(_item(dict(r)), wb) if wc and wc['Parent'] == r['Parent'] else _item(dict(r))
     if x.get('k') == 'tool': x = tool_row(x)
     else:

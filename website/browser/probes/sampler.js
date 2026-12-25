@@ -49,10 +49,7 @@
     const r = document.querySelector(`[data-tq-tid="${tid}"] [data-tq-status]`); f.rail = r ? r.getAttribute("data-tq-status") : null;
     const h = page && page.querySelector("[data-tq-task-head] [data-tq-status-pill]"); f.head = h ? h.getAttribute("data-tq-status-pill") : null;
     if (vp) {
-      // ...the chat glides to where it is scrolled (chatGlide.js): all of it is painted `by` px off for a beat, and its first line with it. A row that
-      // moves by itself while it does still changes its top
-      const conv = vp.querySelector(".tq-conv"), by = +(/^matrix\((?:[^,]+,){5}([^)]+)\)$/.exec((conv && getComputedStyle(conv).transform) || "") || [])[1] || 0;
-      const vr = vp.getBoundingClientRect(), cs = getComputedStyle(vp), y0 = vr.top - vp.scrollTop + by, n = {}, clips = new Map();
+      const vr = vp.getBoundingClientRect(), cs = getComputedStyle(vp), y0 = vr.top - vp.scrollTop, n = {}, clips = new Map();
       // ...what clips its insides, and where (read once a frame)
       const clip = (p) => { if (!clips.has(p)) { const o = getComputedStyle(p); clips.set(p, o.overflowX !== "visible" || o.overflowY !== "visible" ? p.getBoundingClientRect() : null); } return clips.get(p); };
       const hid = (e, b) => { const d = e.parentElement && e.parentElement.closest("details:not([open])"); if (d && vp.contains(d) && !e.closest("summary")) return true;

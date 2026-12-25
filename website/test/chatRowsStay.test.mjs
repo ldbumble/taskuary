@@ -76,13 +76,13 @@ test("what woke the agent stands before its turn as an input, and the turn's hea
     assert.deepEqual(rows.map((r) => r.getAttribute("data-tq-item")), ["l:1", "t:1", "w:9", "t:2", "p:4", "p:5", "t:3"], "in the order it happened: the input, then the turn it began");
     assert.match(woke.className, /tq-aui-brief/, "on the side every input that came in stands on");
     assert.equal(woke.querySelector("[data-tq-chat-arrived]").getAttribute("data-tq-chat-arrived"), "", "never as a note of his own outside the app");
-    assert.match(woke.querySelector(".tq-aui-arrived-head").textContent, /^Check-back\u2002\S/, "it says what came due, and when");
+    assert.match(woke.querySelector(".tq-aui-arrived-head").textContent, /^Check-back · /, "it says what came due, and when");
     assert.match(woke.textContent, /whether Erin's export landed\./, "and what the agent was handed");
     assert.ok(woke.querySelector('.tq-aui-arrived-head > [data-tq-mark="checkback"] [data-testid="AccessTimeIcon"]'), "under its own mark, by its kind - never a letter's");
     assert.deepEqual(rows.map((r) => r.querySelector("[data-tq-mark]")?.dataset.tqMark || ""), ["", "", "checkback", "", "", "", ""], "his own words and his press wear none, nor what comes back");
     assert.match(rows[4].className, /tq-aui-press/, "a press that began no turn is the quiet line it was");
     assert.match(rows[5].className, /tq-aui-brief/, "and his press that began one is that turn's input, on the same side");
-    assert.match(rows[5].querySelector(".tq-aui-arrived-head").textContent, /^You pressed Try again on the turn that stopped part-way\u2002\S/);
+    assert.match(rows[5].querySelector(".tq-aui-arrived-head").textContent, /^You pressed Try again on the turn that stopped part-way · /);
     const pill = turn.querySelector(".tq-aui-role [data-tq-agent-pill]");
     assert.ok(pill, "the turn it began has its own head, under the input");
     assert.equal(pill.getAttribute("data-tq-agent-pill"), "0", "one agent: the quiet tint");

@@ -2547,14 +2547,13 @@ export default function TaskPage({ taskId: asked, made = null, listRow = null, o
                   and look at it rather than read it every time. */}
               <Box data-tq-task-head="" sx={{ px: smallScreen ? 1.25 : liveSession ? 1.5 : 1.75, py: 0.7,
                 bgcolor: "var(--tq-panel, #fff)", borderBottom: `1px solid ${BORDER}`, flexShrink: 0 }}>
-                {/* on a phone the strip WRAPS: ref and title keep the first line, the controls take the next - one line
-                    pushed Next, Expand and the X off the right edge (the canvas redesign's phone pass, 2026-09-29) */}
-                {/* ...only while there ARE controls to wrap. On the assistant's canvas there are none up here, and the strip still
-                    wrapped: Expand and the X took a row of their own under a cut title (the 2026-10-07 design pass) */}
+                {/* ONE LINE AT EVERY WIDTH (2026-12-25): where it is short of room the approvals pair is one pill (YoloSwitch slim), the AI its mark and
+                    the corner buttons one More (HeadPops), so the title keeps some room and the X never leaves the edge - on a phone the pair alone
+                    had pushed five controls off it, and at 1000px the title had none */}
                 <Box sx={{ display: "flex", gap: smallScreen ? 0.6 : 0.9, alignItems: "center",
                   flexWrap: "nowrap", minHeight: 28, ...(smallScreen ? { "& > .MuiIconButton-root": { p: 0.5 } } : {}) }}>
                   <Typography sx={{ color: "var(--tq-link, #41525f)", fontVariantNumeric: "tabular-nums", flexShrink: 0,
-                    letterSpacing: ".015em", fontWeight: 600, fontSize: 11.5 }}>{detail.ref}</Typography>
+                    letterSpacing: ".015em", fontWeight: 600, fontSize: 11.5, "@media (max-width: 359.95px)": { display: "none" } }}>{detail.ref}</Typography>
                   {/* NO CHIPS BESIDE THE TITLE (the redesign, owner-approved 2026-10-21): what triage made of it is the last line of From,
                       and the state is the one pill at the right - the title has the row */}
                   {/* ...what the row has LEFT (basis 0): sized by its words, a long title shared the squeeze with the AI pill beside it and

@@ -112,7 +112,7 @@ class TeamsTests(Teams):
     def test_a_transcript_that_comes_later_is_waited_for_and_filed_once(self):
         cid = self.teams(); self.sync(graph(transcripts=[]))
         self.assertEqual(self.rows(), []); self.assertIn('Q3 planning', self.note(cid)); self.assertIn('start transcription', self.note(cid)); self.assertEqual(self.error(cid), '')
-        self.sync(graph(transcripts=[spoken(at=NOW - timedelta(minutes=40), mins=40)])); self.assertEqual(self.rows(), [])       # still being said
+        self.sync(graph(transcripts=[spoken(at=datetime.now() - timedelta(minutes=40), mins=40)])); self.assertEqual(self.rows(), [])       # still being said
         self.sync(graph()); self.sync(graph())
         self.assertEqual(len(self.rows()), 1); self.assertEqual(self.note(cid), '')
 

@@ -139,10 +139,14 @@ export default function CanvasBrowse({ area, savedNew, onTab, state, onState, li
   const row = useRef(null);
   useEffect(() => {
     const t = setTimeout(() => {
-      const box = row.current?.querySelector(".MuiTabs-scroller"), on = box?.querySelector('[aria-selected="true"]');
-      if (!on) return;
-      const a = box.getBoundingClientRect(), b = on.getBoundingClientRect(), off = b.right > a.right + 1 ? b.right - a.right : b.left < a.left - 1 ? b.left - a.left : 0;
-      if (off) box.scrollBy({ left: off, behavior: window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+      const box = row.current?.querySelector(".MuiTabs-scroller");
+      // Arrow keys move focus before Enter selects a tab. Keep that focus visible while the arrows settle.
+      const focused = box?.querySelector('[role="tab"]:focus');
+      const tab = focused || box?.querySelector('[aria-selected="true"]');
+      if (!tab) return;
+      const a = box.getBoundingClientRect(), b = tab.getBoundingClientRect(), off = b.right > a.right + 1 ? b.right - a.right : b.left < a.left - 1 ? b.left - a.left : 0;
+      const still = focused || window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+      if (off) box.scrollBy({ left: off, behavior: still ? "auto" : "smooth" });
     }, 360);
     return () => clearTimeout(t);
   }, [area, live]);

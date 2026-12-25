@@ -132,6 +132,8 @@ _LOCK = threading.Lock()
 _KNOWN = {'store': None, 'pile': None, 'full': None, 'began': 0.0, 'wall': 0.0, 'stood': False}   # wall: began, on the clock; stood: a read took it while a build ran
 
 
+_AGED, AGED_AFTER = [None], 1.0       # the build behind a rail drawn though it had grown old (pile), and how long after that draw it starts
+
 MUTES_KEY = 'funnel_mutes'            # the owner's standing "never show me these again" rules
 MUTED_LANES = ('fyi', 'report')     # only what has nothing to do: a real ask still reaches them; slipped is the owner's move (2026-10-12)
 
@@ -1433,7 +1435,9 @@ def pile(store, force: bool = False, quiet: bool = False, observed=_OBSERVE, see
                 and _KNOWN.get('began', 0.0) > asked): return _fresh_tails(_KNOWN['pile'], observed)
         if not (wait or force) and same_store and _CACHE['pile'] and time.time() - _CACHE['at'] >= PILE_EVERY:
             _KNOWN['stood'] = True
-            threading.Thread(target=pile, args=(store,), daemon=True, name='taskuary-aged-rail').start()
+            # ...a moment later: the app opening asks nine other things in the same breath, and each waited on this build for its turn
+            if not (_AGED[0] and _AGED[0].is_alive()):
+                _AGED[0] = threading.Timer(AGED_AFTER, pile, (store,)); _AGED[0].daemon = True; _AGED[0].start()
             return {**_fresh_tails(_CACHE['pile'], observed), 'stood': _KNOWN['wall']}
         if same_store and _CACHE['pile'] and (refreshed_while_waiting or (not force and time.time() - _CACHE['at'] < PILE_EVERY)):
             return _fresh_tails(_CACHE['pile'], observed)

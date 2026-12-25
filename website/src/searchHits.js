@@ -1,41 +1,43 @@
-// What the search box's answers look like (SearchEverything.jsx; the server's search.py): the pill each kind of hit wears,
-// the order the kinds are listed in, the filter strip's counts and the matched words picked out of a line.
+// What the search box's answers look like (SearchEverything.jsx; the server's search.py): what each kind of hit is called,
+// the order the kinds are listed in, their counts and the matched words picked out of a line.
 import { railStatus, rowWhy } from "./railStatus.js";
-import { ago, band } from "./timeWords.js";
+import { age, band } from "./timeWords.js";
 
-// `tone` names the colour SearchEverything.jsx draws the pill in (TONES there)
 export const KINDS = {
-  task:    { label: "Task",    group: "Tasks", tone: "slate" },
+  task:    { label: "Task",    group: "Tasks" },
   // ...and the people the To and Cc pickers know (/api/people/search, the same directory - the owner, 2026-10-28): a pick searches their mail
-  person:  { label: "Person",  group: "People", tone: "sage" },
-  email:   { label: "Email",   group: "Email", tone: "oat" },
-  chat:    { label: "Chat",    group: "Chats", tone: "sage" },
-  pr:      { label: "PR",      group: "Code", tone: "brass" },
-  issue:   { label: "Issue",   group: "Code", tone: "brass" },
-  advisor: { label: "Advisor", group: "Advisor", tone: "advisor" },
-  report:  { label: "Report",  group: "Reports", tone: "brass" },
-  ticket:  { label: "Ticket",  group: "Other", tone: "oat" },
-  note:    { label: "Note",    group: "Other", tone: "oat" },
-  item:    { label: "Item",    group: "Other", tone: "oat" },
-  source:  { label: "Source",  group: "Sources", tone: "pick" },
+  person:  { label: "Person",  group: "People" },
+  email:   { label: "Email",   group: "Email" },
+  chat:    { label: "Chat",    group: "Chats" },
+  pr:      { label: "PR",      group: "Code" },
+  issue:   { label: "Issue",   group: "Code" },
+  advisor: { label: "Advisor", group: "Advisor" },
+  report:  { label: "Report",  group: "Reports" },
+  ticket:  { label: "Ticket",  group: "Other" },
+  note:    { label: "Note",    group: "Other" },
+  item:    { label: "Item",    group: "Other" },
+  source:  { label: "Source",  group: "Sources" },
   // the app's own places (search.py's registry): a hit opens the page at it
-  setting:   { label: "Setting", group: "Settings", tone: "oat" },
-  connector: { label: "Connection", group: "Connections", tone: "pick" },
+  setting:   { label: "Setting", group: "Settings" },
+  connector: { label: "Connection", group: "Connections" },
 };
 export const GROUPS = ["Tasks", "People", "Email", "Chats", "Code", "Advisor", "Reports", "Other", "Sources", "Connections", "Settings"];
-const FILTER_LABEL = { Code: "Pull requests", Chats: "Chats", Email: "Email" };
 export const kindOf = (h) => KINDS[h?.type] || KINDS.item;
+// the kinds a group holds, for the filter that shows all of it (searchWords.KIND_WORDS)
+export const kindsIn = (group) => Object.keys(KINDS).filter((k) => KINDS[k].group === group);
 
 // the directory's people for the words typed, as hits (peoplesearch.py's rows: {to, name, company, org}) - an address once
 export const personHits = (rows, seen = new Set()) => (rows || []).filter((r) => r?.to && !seen.has(String(r.to).toLowerCase()) && seen.add(String(r.to).toLowerCase()))
   .map((r) => ({ type: "person", id: `person:${String(r.to).toLowerCase()}`, title: r.name || r.to, to: r.to, company: r.company || r.org || "" }));
 
-// The hits in list order - grouped by kind, each group in the server's own order (best match first) - narrowed to one
-// group when a filter is on. `flat` is what the arrow keys walk.
-export function arrange(hits, only = "") {
+// The hits in list order - grouped by kind, each group in the server's own order (best match first). `flat` is what the arrow keys walk.
+// A MIXED LIST SHOWS A FEW OF EACH KIND (2026-12-25): thirty mails stood between the tasks and everything after them. `few` cuts each group;
+// its header says how many there are and shows them all (`is:email`), where nothing is cut
+const FEW = { People: 4, Connections: 3, Settings: 4 };
+export function arrange(hits, few = 0) {
   const by = {};
   for (const h of hits || []) (by[kindOf(h).group] ||= []).push(h);
-  const groups = GROUPS.filter((g) => by[g]?.length && (!only || only === g)).map((g) => ({ group: g, hits: by[g] }));
+  const groups = GROUPS.filter((g) => by[g]?.length).map((g) => ({ group: g, hits: few ? by[g].slice(0, FEW[g] || few) : by[g] }));
   return { groups, flat: groups.flatMap((g) => g.hits) };
 }
 
@@ -50,15 +52,6 @@ export function totalOf(res, group = "") {
   return { n, more: !!res?.capped && mail };
 }
 export const countWords = ({ n, more }) => `${n}${more ? "+" : ""}`;
-
-// the filter strip: "All" and each kind that has something, with its count - the whole count, past the cap (totalOf)
-export function filters(hits, res = null) {
-  const n = {};
-  for (const h of hits || []) { const g = kindOf(h).group; n[g] = (n[g] || 0) + 1; }
-  const all = res ? countWords(totalOf(res)) : (hits || []).length;
-  return [{ key: "", label: "All", n: all },
-    ...GROUPS.filter((g) => n[g]).map((g) => ({ key: g, label: FILTER_LABEL[g] || g, n: res ? countWords(totalOf(res, g)) : n[g] }))];
-}
 
 // A PERSON OPENED WITH NOTHING ON RECORD (the 2026-10-28 flow walk): Enter on a person puts their address in the box, and for someone who
 // never wrote in the list came back as that one person - Enter on them again did the same, a press that led nowhere. Their name, so the
@@ -89,12 +82,11 @@ export const nothingMatches = (q, where = "") =>
 
 // The words typed, as the server reads them, for marking matches. A word is matched as a prefix of a word in the line,
 // the way the index matched it - "digic" marks the start of "DigiCert", not every "ic".
-// ...without `status:open`, which asks for a task's status by name and is no word of any line (search.py)
-const STATUS = /^status:\S/i;
-export const terms = (q) => (String(q || "").split(/\s+/).filter((t) => !/^status:/i.test(t)).join(" ").match(/[\w@.\-]+/g) || [])
-  .filter((w) => w.length > 1 || /\d/.test(w));
-// is there anything to ask the server for: a word, or a status
-export const asks = (q) => terms(q).length > 0 || String(q || "").split(/\s+/).some((t) => STATUS.test(t));
+// ...without the filters among them - `is:open`, `from:erin` - which are no word of any line (searchWords.js; search.read)
+const FILTER = /(?<!\S)(?:is|in|from|when|status|done):(?:"[^"]*"?|\S*)/gi;
+export const terms = (q) => (String(q || "").replace(FILTER, " ").match(/[\w@.\-]+/g) || []).filter((w) => w.length > 1 || /\d/.test(w));
+// is there anything to ask the server for: a word, or a filter with something after it
+export const asks = (q) => terms(q).length > 0 || (String(q || "").match(FILTER) || []).some((f) => /:"?[^"\s]/.test(f));
 const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 export function marks(text, words) {
   const s = String(text || "");
@@ -123,6 +115,6 @@ export function meta(h) {
   return [h.who, h.where && h.where !== h.who ? h.where : ""].filter(Boolean);
 }
 // ...and its age is the rail's: when it arrived, in the gutter's own short form (timeWords.band) - any other hit, when it was sent or closed
-export const hitAge = (h, now) => (h?.row ? band(h.row.arrived_at, now) : h?.when ? ago(h.when, now) : "");
+export const hitAge = (h, now) => (h?.row ? band(h.row.arrived_at, now) : h?.when ? age(h.when, now) : "");
 // the chat line a hit was found in (GeneralWorkspace data-tq-chat-line): the task opens scrolled to it - "" for any other hit
 export const lineOf = (h) => (/^comment-\d+$/.test(String(h?.line || "")) ? `[data-tq-chat-line="${h.line}"]` : "");

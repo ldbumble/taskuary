@@ -8297,13 +8297,15 @@ class SQLiteStore:
             return True
         except sqlite3.OperationalError as e:
             logger.warning(f'message search index unavailable - the timeline search scans instead: {e}'); return False
-    def message_search(self, words, sender='', days=3650, limit=400, prefix=False) -> list:
+    def message_search(self, words, sender='', days=3650, limit=400, prefix=False, only=((), ())) -> list:
         """MessageIds, best match first: every word somewhere in the subject, the sender or the body,
         over the whole history. None when there is no index - the caller scans the feed instead.
-        `prefix`: every word, each as a prefix - the search box, which matches while a word is still being typed."""
+        `prefix`: every word, each as a prefix - the search box, which matches while a word is still being typed.
+        `only`: conditions on the message `m` and their values (search._mail_where)."""
         if not getattr(self, 'msg_fts', False): return None
         terms = ' '.join('"' + w.replace('"', '') + '"' + ('*' if prefix else '') for w in words if w.replace('"', ''))
         where, p = ["m.CreatedAt >= datetime('now', 'localtime', ?)"], [f'-{int(days)} days']
+        where += only[0]; p += only[1]
         if sender:
             where.append("lower(IFNULL(m.FromName,'') || ' ' || IFNULL(m.FromEmail,'')) LIKE ?"); p.append(f'%{sender.lower()}%')
         if terms:

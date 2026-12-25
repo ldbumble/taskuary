@@ -71,8 +71,9 @@ export default function GameScene({ people = [], seats = [], things = [], act = 
     box(room, W - 0.16, 0.04, D - 0.16, C.floor, cx, 0, cz, 0.02);
     for (let i = 1; i < 15; i += 1) box(room, W - 0.2, 0.004, 0.02, C.board, cx, 0.021, B + (D / 15) * i, 0.001).castShadow = false;
     const wall = own("wall", new THREE.MeshStandardMaterial({ color: C.wall, roughness: 0.95 })), H = 3.5, T = 0.16;
-    const back = (x0, x1, y0, y1) => box(room, x1 - x0, y1 - y0, T, wall, (x0 + x1) / 2, (y0 + y1) / 2, B, 0.01);
-    const left = (z0, z1, y0, y1) => box(room, T, y1 - y0, z1 - z0, wall, L, (y0 + y1) / 2, (z0 + z1) / 2, 0.01);
+    const slab = (w, h, d, x, y, z) => put(room, geo(`s${w},${h},${d}`, () => new THREE.BoxGeometry(w, h, d)), wall, x, y, z);     // square edges: a rounded one draws a seam where two meet
+    const back = (x0, x1, y0, y1) => slab(x1 - x0, y1 - y0, T, (x0 + x1) / 2, (y0 + y1) / 2, B);
+    const left = (z0, z1, y0, y1) => slab(T, y1 - y0, z1 - z0, L, (y0 + y1) / 2, (z0 + z1) / 2);
     const win = [-2.4, 3.5, 1.72, 3.02], R = cx + W / 2, F = cz + D / 2;
     back(L, win[0], 0, H); back(win[1], R, 0, H); back(win[0], win[1], 0, win[2]); back(win[0], win[1], win[3], H);
     const doors = [[-2.95, -1.75], [2.25, 3.45]];

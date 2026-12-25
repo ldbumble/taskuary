@@ -22,6 +22,7 @@ import { MOVES, ROUND, THINGS, call, count, freshRun, leave, letWait, lineOf, lo
 import { firstName, personName } from "./personName.js";
 import { isOwn } from "./assistantCards.jsx";
 import { plural } from "./timeWords.js";
+import { label as btn } from "./buttons.js";
 
 const GameScene = React.lazy(() => import("./GameScene.jsx"));
 const SOUND = "taskuary.line.sound", STAMP_MS = 620;
@@ -39,7 +40,7 @@ function useSound() {
 }
 
 const holdsOf = (i) => (i.kind === "fyis" || i.lane === "report" ? "mail" : i.kind?.startsWith("goal") || isOwn(i) ? "list" : ["email", "outlook", "gmail", "imap", "exchange"].includes(i.channel) ? "letter" : "phone");
-const figureOf = (v) => { const agent = v.item.kind === "agent"; return { key: v.key, who: agent ? "An agent" : isOwn(v.item) ? "Your own task" : personName(whoOf(v)), agent, holds: holdsOf(v.item) }; };
+const figureOf = (v) => { const agent = ["agent", "wrapup", "agentdone"].includes(v.item.kind); return { key: v.key, who: agent ? "An agent" : v.item.lane === "report" ? "A report" : isOwn(v.item) ? "Your own task" : personName(whoOf(v)), agent, holds: holdsOf(v.item) }; };
 const rise = { "@keyframes tqRise": { from: { opacity: 0, transform: "translateY(14px)" }, to: { opacity: 1, transform: "none" } }, animation: "tqRise .3s cubic-bezier(.2,.8,.3,1)", "@media (prefers-reduced-motion: reduce)": { animation: "none" } };
 
 export default function AssistantGame({ onOpenTask, onExit, onNavigate, active = true }) {
@@ -70,6 +71,9 @@ export default function AssistantGame({ onOpenTask, onExit, onNavigate, active =
 
   const people = useMemo(() => (over ? line.map(figureOf) : (stamp ? line.filter((v) => v.key !== stamp.key) : line).map(figureOf)), [line, stamp, over]);
   const seats = useMemo(() => studioSeats(tasks, 4).map((t) => (t ? { state: studioTaskWaits(t, live[t.TaskId]) ? "waiting" : "working" } : null)), [tasks, live]);
+  // on a phone the card is below the office: the next one is read from its top, not from where the last one was left
+  const top = useRef(null);
+  useEffect(() => { if (!wide && run.at) top.current?.scrollIntoView({ block: "start" }); }, [run.at, over, wide]);
   const today = scoreNow(score), things = useMemo(() => thingsAt(score.cleared).map((t) => t.key), [score.cleared]), coming = nextThing(score.cleared);
 
   const dealt = (move, why = "") => {
@@ -87,16 +91,16 @@ export default function AssistantGame({ onOpenTask, onExit, onNavigate, active =
   const cardW = "min(560px, 43%)";
   const icon = { color: DIM, "&:hover": { color: INK } };
   return (
-    <Box data-tq-game="" sx={{ position: "relative", height: wide ? "calc(100vh - 84px)" : "auto", minHeight: 560, borderRadius: "14px", overflow: "hidden", display: "flex", flexDirection: "column",
+    <Box data-tq-game="" ref={top} sx={{ position: "relative", scrollMarginTop: "72px", height: wide ? "calc(100vh - 84px)" : "auto", minHeight: 560, borderRadius: "14px", overflow: "hidden", display: "flex", flexDirection: "column",
       background: "radial-gradient(ellipse at 34% 46%, var(--tq-panel, #fffdfb) 0%, var(--tq-canvas, #f6f4f1) 46%, var(--tq-inset, #e9e3d8) 115%)" }}>
-      <Box sx={wide ? { position: "absolute", inset: 0 } : { position: "relative", height: 270, flexShrink: 0 }}>
+      <Box sx={wide ? { position: "absolute", inset: 0 } : { position: "relative", mt: "52px", height: 226, flexShrink: 0 }}>
         <React.Suspense fallback={null}>
           {items && <GameScene people={people} seats={seats} things={things} act={act} dark={dark} active={active} right={wide ? Math.min(560, 0.43 * window.innerWidth) + 20 : 0} onPick={(key) => { if (!stamp && !over) { held.current = null; setNote(""); setRun((r) => call(r, key)); } }} />}
         </React.Suspense>
       </Box>
 
-      <Box sx={{ position: "absolute", top: 18, left: 22, zIndex: 2, pointerEvents: "none" }} aria-live="polite">
-        {items && <><Typography sx={{ fontSize: 26, lineHeight: 1.1, fontWeight: 600, color: INK }}>{line.length ? `${line.length} in line` : "Nobody in line"}</Typography>
+      <Box sx={{ position: "absolute", top: wide ? 18 : 12, left: wide ? 22 : 16, zIndex: 2, pointerEvents: "none" }} aria-live="polite">
+        {items && <><Typography sx={{ fontSize: wide ? 26 : 21, lineHeight: 1.1, fontWeight: 600, color: INK }}>{line.length ? `${line.length} in line` : "Nobody in line"}</Typography>
           <Box sx={{ display: "flex", gap: "5px", mt: 1.1 }} role="img" aria-label={`${done} of ${ROUND} this round`}>{Array.from({ length: ROUND }, (_, n) => (
             <Box key={n} sx={{ width: 26, height: 5, borderRadius: "3px", bgcolor: n < done ? "var(--tq-success, #5f7a5f)" : "var(--tq-border-strong, #cfc8bb)", opacity: n < done ? 1 : 0.55, transition: "background-color .25s" }} />))}</Box></>}
       </Box>
@@ -109,7 +113,7 @@ export default function AssistantGame({ onOpenTask, onExit, onNavigate, active =
       <Box sx={wide ? { position: "absolute", zIndex: 2, right: 20, top: 58, bottom: 24, width: cardW, display: "flex", flexDirection: "column", justifyContent: "center", gap: 1.25, pointerEvents: "none", "& > *": { pointerEvents: "auto" } }
         : { position: "relative", zIndex: 2, p: 1.25, pt: 0, display: "flex", flexDirection: "column", gap: 1.25 }}>
         {note && !over && <Typography role="status" sx={{ ...rise, alignSelf: "flex-start", fontSize: 13, color: DIM, px: 0.5 }}>{note}</Typography>}
-        {!items ? (failed ? <Sheet><Box sx={{ p: 3 }}><Typography sx={{ fontSize: 15, color: INK }}>The line could not be read.</Typography><Button sx={{ mt: 1.5 }} variant="contained" disableElevation onClick={readPile}>Try again</Button></Box></Sheet> : <CircularProgress size={22} sx={{ alignSelf: "center" }} />)
+        {!items ? (failed ? <Sheet><Box sx={{ p: 3 }}><Typography sx={{ fontSize: 15, color: INK }}>The line could not be read.</Typography><Button sx={{ mt: 1.5 }} variant="contained" disableElevation onClick={readPile}>{btn("try_again")}</Button></Box></Sheet> : <CircularProgress size={22} sx={{ alignSelf: "center" }} />)
           : over ? <RoundOver run={run} today={today} earned={earned} coming={coming} left={line.length} copied={copied} onCopy={copy} onNext={() => { setNote(""); setRun((r) => nextRound(r)); }} onExit={onExit} />
           : visitor ? <Sheet key={visitor.key} going={!!stamp}>
             <VisitorCard visitor={visitor} next={next} waiting={line.length - 1} pile={stillHere} onLeave={dealt} onWait={wait} onOpenTask={onOpenTask} onNavigate={onNavigate} />
@@ -155,6 +159,6 @@ function RoundOver({ run, today, earned, coming, left, copied, onCopy, onNext, o
     <Box sx={{ display: "flex", gap: 1, mt: 2.5, flexWrap: "wrap" }}>
       {left > 0 && <Button variant="contained" disableElevation onClick={onNext}>{left >= ROUND ? `Next ${ROUND}` : `Last ${left}`}</Button>}
       <Button variant={left ? "outlined" : "contained"} disableElevation onClick={onExit}>{left ? "Stop here" : "Back to chat"}</Button>
-      <Button sx={{ color: DIM, ml: "auto" }} title="Counts only. No names or subjects" onClick={onCopy}>{copied ? "Copied" : "Copy result"}</Button>
+      <Button sx={{ color: DIM, ml: "auto" }} title="Counts only. No names or subjects" onClick={onCopy}>{copied ? "Copied it" : "Copy result"}</Button>
     </Box></Box></Sheet>;
 }

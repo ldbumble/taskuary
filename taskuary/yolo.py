@@ -65,7 +65,15 @@ def goes(store, rv: dict) -> bool:
     if a == 'shell_act': return not (_shell_kinds(store, rv.get('TaskId'), p) & ASKS)
     if a != 'run_tool': return True                    # a code host's own acts on the task's repo: a pull request, its merge, its issue closed
     if p.get('flow_run'): return False  # The saved step already checked its approved scope and found a mismatch.
-    return not review_tool(p)
+    return not (review_tool(p) or tells_or_pays(p))
+
+
+def tells_or_pays(p) -> bool:
+    """A connection's call that speaks to people or spends his money though its card is of no group that does (SPEAKS): a Jira comment, an issue
+    opened, a mail through AWS, a priced Agent tools call. Pressed for him, it broke the switch's own word: "except what sends to people or pays"."""
+    from . import agentmarket, aws, scopes
+    t = str(p.get('type') or '').strip().lower()
+    return t in scopes.SAYS or t in agentmarket.CALLS or t == 'aws' and aws.tells(p) or t == 'notion_write' and '/comments' in str(p.get('path') or '')
 
 
 def review_tool(p):

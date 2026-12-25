@@ -256,6 +256,20 @@ class Yolo(unittest.TestCase):
         self.assertFalse(yolo.goes(self.s, {'Kind': 'action', 'Status': 'pending', 'DraftText': json.dumps({'action': 'questions'})}))
         self.assertFalse(yolo.goes(self.s, {'Kind': 'reply', 'Status': 'pending', 'DraftText': 'Dear Erin'}))
 
+    def test_words_to_people_and_paid_calls_wait_whatever_card_they_ride_on(self):
+        """"Run without asking" pressed a Jira comment, a new GitHub issue, a mail through AWS and a priced Agent tools call: each is of a card group that
+        is not mail, chat, social or money, and the group was all that was read. Locked rule 9: "except what sends to people or pays"."""
+        def goes(t, **p): return yolo.goes(self.s, {'Kind': 'action', 'Status': 'pending', 'TaskId': self.tid, 'DraftText': json.dumps({'action': 'run_tool', 'type': t, **p})})
+        for t, p in (('jira_comment', {'item': 'OPS-1', 'text': 'Shipped'}), ('linear_comment', {'text': 'Shipped'}), ('monday_comment', {'text': 'Shipped'}),
+                     ('github_issue', {'repo': 'org/app', 'title': 'Rounding'}), ('treg_call', {'endpoint': 'x'}), ('monid_call', {'endpoint': 'x'}),
+                     ('aws', {'service': 'sesv2', 'operation': 'SendEmail'}), ('aws', {'service': 'sns', 'operation': 'Publish'}),
+                     ('graphql', {'query': 'mutation { commentCreate(body: "Shipped") { id } }'}), ('notion_write', {'path': '/v1/comments'})):
+            with self.subTest(t=t, **p): self.assertFalse(goes(t, **p))
+        # ...and its ordinary work still goes: nobody is spoken to and nothing is paid
+        for t, p in (('mssql', {'query': 'UPDATE t SET a=1 WHERE id=2'}), ('jira_move', {'item': 'OPS-1'}), ('aws', {'service': 's3', 'operation': 'PutObject'}),
+                     ('notion_write', {'path': '/v1/pages'})):
+            with self.subTest(t=t, **p): self.assertTrue(goes(t, **p))
+
     def judged(self, approve, why):
         return mock.patch('taskuary.llm.build_llm', return_value=object()), \
             mock.patch('taskuary.llm.ask_json', return_value=SimpleNamespace(data={'approve': approve, 'why': why}))

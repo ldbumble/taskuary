@@ -241,6 +241,12 @@
    took 38px of a phone's width (2026-11-03) */
 .tq-welcome-msg:has([data-tq-firstrun]) { grid-template-columns: minmax(0, 1fr); }
 .tq-welcome-msg:has([data-tq-firstrun]) > .avatar { display: none; }
+/* ...and on a phone the mark stands on the greeting's own line: its column took 38px off the left of every card under it (2026-12-25) */
+@media (max-width: 600px) {
+  .tq-welcome-msg:not(:has([data-tq-firstrun])) { grid-template-columns: minmax(0, 1fr); }
+  .tq-welcome-msg:not(:has([data-tq-firstrun])) > * { grid-area: 1 / 1; }
+  .tq-welcome-msg:not(:has([data-tq-firstrun])) .tq-welcome-head { padding-left: 36px; }
+}
 .tq-welcome > span, .tq-welcome > .tq-day-hold > span { display: block; }
 .tq-welcome { color: var(--tq-secondary, #6e685f); padding-top: 2px; }
 .tq-welcome > b { display: block; font-size: 20px; font-weight: 600; color: var(--tq-text, #262521); margin: 0 0 4px; line-height: 1.3; }

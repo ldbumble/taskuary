@@ -80,7 +80,7 @@
     "gcp": {"title": "Google Cloud", "service_host": "googleapis.com", "auth": "gcp_sa", "scope": "https://www.googleapis.com/auth/cloud-platform.read-only",
       "probe": "/cloudresourcemanager/v1/projects", "post": ["/logging/v2/entries:list"], "docs": "https://cloud.google.com/iam/docs/service-account-creds",
       "key": "service-account key (the whole JSON file)", "key_page": "Google Cloud console, IAM, Service accounts, Keys, Add key (JSON). Grant only the permissions needed. Reading a Cloud Storage file requires storage.objects.get on that object.",
-      "desc": "Read Cloud Storage JSON or text files using gs://bucket/folder/report.json. Read projects, Cloud Run services, Cloud Functions and logs using API paths such as /run/v2/projects/<p>/locations/-/services or POST /logging/v2/entries:list."},
+      "desc": "Cloud Storage files (gs://bucket/folder/report.json), projects, Cloud Run services, Cloud Functions and logs as reports and an agent tool - the path names the service: /run/v2/projects/<p>/locations/-/services, POST /logging/v2/entries:list."},
     "browserbase": {"title": "Browserbase", "base": "https://api.browserbase.com/v1", "auth": "header", "header": "X-BB-API-Key", "format": "{key}",
       "probe": "/projects", "post": ["/sessions"], "docs": "https://docs.browserbase.com/reference/api/create-a-session", "key": "API key",
       "key_page": "browserbase.com, Settings in your dashboard", "desc": "Cloud browsers for agents: list projects and sessions, and start a session (POST /sessions) whose connect URL an agent drives. Nothing else is sent."},

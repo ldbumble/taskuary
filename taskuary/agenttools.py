@@ -219,8 +219,7 @@ TOOLS = {
                          "and the skill it uses; with a `routine` (its title or number), that one whole: its goal, when it runs, whether it is "
                          "driven in the browser, its connections, the skill it uses, and its instructions. A routine holds what to do, when "
                          "and with which connections; a skill it uses holds how the job is done well, and find_tools reads it by its name. "
-                         "`run`: true reads reports and dashboards from their saved sources. In a read-only routine's own chat with Runs without asking, "
-                         "use it once per owner request and report the returned result. Other runs use the task's approval rules. A queued run is not a result.",
+                         "`run`: true reads its rows now, from its own sources, and answers with them; one that writes is his Run now as a card.",
                  _S({'routine': _STR, 'run': {'type': 'boolean'}}), ('GET', '/api/tasks/1')),
     # ...and a wake of its own later on this task (checkback.py, the owner 2026-11-05) - for what only time settles
     'check_back': ('own', "Wake once on this task (for recurring checks use propose kind=routine with every_minutes): at `when` (\"tomorrow 9am\", \"in 2 days\", \"2026-11-12\") with `what` as your "
@@ -368,7 +367,7 @@ TOOLS = {
                     'presses': {'type': 'array', 'items': {'type': 'object'}, 'description': 'routine: [{site, button}] its runs click without waiting'},
                     'goal': {'type': 'string', 'description': 'Requested end result, including any action requiring approval'},
                     'done_when': {'type': 'string', 'description': 'Evidence that the requested end result was achieved'},
-                    'show_result': {'type': 'boolean', 'description': 'Choose on routine creation. True keeps findings or a requested summary unread until opened. False clears successful action-only runs. On edits preserve the existing choice unless asked to change it.'},
+                    'show_result': {'type': 'boolean', 'description': 'keep its result until read'},
                     'how': {'type': 'string', 'enum': list(GIT_HOW)},
                     'attach': _ATTACH, 'why': {'type': 'string', 'description': 'note shown above the draft'}, 'replaces': {'type': 'string', 'description': 'an unsent card: its id, or who it was to'}},
                  'additionalProperties': True}, ('POST', '/api/agent/propose')),

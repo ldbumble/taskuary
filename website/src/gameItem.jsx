@@ -179,7 +179,7 @@ export default function VisitorCard({ visitor, next, waiting, pile, onLeave, onW
           {asking || closing ? <TaskuaryMark size={17} /> : <SourceMark item={bundle ? { kind: "fyis" } : item} size={17} />}
           <Box component="span" sx={{ fontWeight: 600, color: INK, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{asking || closing ? "An agent" : who}</Box>
           {!bundle && !asking && !closing && item.channel && item.channel !== "own" && <span>{channelWord(item.channel)}</span>}
-          {meta && meta.word.toLowerCase() !== channelWord(item.channel)?.toLowerCase() && <Box component="span" sx={{ color: FAINT, whiteSpace: "nowrap" }}>{meta.word}</Box>}
+          {meta && !went && meta.word.toLowerCase() !== channelWord(item.channel)?.toLowerCase() && <Box component="span" sx={{ color: FAINT, whiteSpace: "nowrap" }}>{meta.word}</Box>}
           <Box component="span" sx={{ ml: "auto", color: FAINT, whiteSpace: "nowrap" }}>{ago(item.since || item.when)}</Box>
         </Box>
         <Typography component="h2" sx={{ fontSize: 20, lineHeight: 1.3, fontWeight: 600, color: INK, mt: 0.9, textWrap: "balance", overflowWrap: "anywhere" }}>{titleOf(visitor)}</Typography>

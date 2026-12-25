@@ -852,7 +852,7 @@ function AssistantThread({ task, onAsked, onStop, selectionRef, attachmentsRef, 
     let was = v.scrollTop, used = -Infinity, mark = null, opened = null, held = v.scrollTop;
     // ...what is placed at once is drawn as one glide (chatGlide): only what comes in at the end he is held at - never his typing, a change of width,
     // or a chat still measuring itself as it opens
-    const g = glider(v, el, { find: (r) => rowNow(el, r), riders: () => seats(v.parentElement) }), openedAt = performance.now(); let long = v.scrollHeight;
+    const g = glider(v, el, { find: (r) => rowNow(el, r), riders: () => seats(v.parentElement) }), openedAt = performance.now(); let long = el.offsetHeight;
     const glides = (at) => { const moves = stick.current && performance.now() - openedAt > 700 && (at || g.landing()), by = g.look(moves); if (moves && Math.abs(by) > 1) g.go(by); };
     pinned.current = () => glides(true);
     const mine = () => { used = performance.now(); opened = null; }, down = () => { used = Infinity; opened = null; };
@@ -880,7 +880,7 @@ function AssistantThread({ task, onAsked, onStop, selectionRef, attachmentsRef, 
       // the view is shown from its top, and he reads on from there by himself. What it opened on stays the row held while only rows above it change
       else if (stick.current && !(opened && !followsNew(el, last.current) && v.clientWidth === wide)) { opened = null; v.scrollTop = followAt(v, el, true, { last: last.current, foot: foot.current, wide }); stick.current = atChatBottom(v); }
       else { if (mark) mark.el = rowNow(el, mark.el); const d = anchorShift(v, mark); if (Math.abs(d) > 1) { v.scrollTop += d; held = v.scrollTop; } stick.current = (stick.current && atChatBottom(v)) || foldHolds(v, folding === "shut"); }
-      const same = v.clientWidth === wide, grew = Math.abs(v.scrollHeight - long) > 1; long = v.scrollHeight;
+      const same = v.clientWidth === wide, grew = el.offsetHeight !== long; long = el.offsetHeight;
       foot.current = footOf(v, foot.current); last.current = lastRow(el); wide = v.clientWidth; folding = false; hold(); glides(same && grew);
     };
     // ...and the rows that brings near the view are drawn in the same beat, what he reads held through that too
@@ -905,7 +905,7 @@ function AssistantThread({ task, onAsked, onStop, selectionRef, attachmentsRef, 
     const fold = (e) => { const b = e.target?.closest?.("[data-tq-arrived-expand], [data-tq-opens-under]"); if (!b) return;
       const at = b.getAttribute("aria-expanded") === "true" ? b : b.closest("[data-tq-item], .tq-aui-arrived") || b;
       mine(); stick.current = false; folding = b.getAttribute("aria-expanded") === "true" ? "shut" : "open"; mark = { el: at, off: at.getBoundingClientRect().top - v.getBoundingClientRect().top }; };
-    const scrolled = () => { g.bare(() => { if (folding) was = v.scrollTop; else on(); seats(v.parentElement); g.look(); }); if (!opened && last.current) leaveAt(key, v.scrollTop); near(true); };   // ...his spot, or where new rows carried it - never the open's own
+    const scrolled = () => { g.bare(() => { if (folding) was = v.scrollTop; else on(); seats(v.parentElement); glides(performance.now() - used > 1500); }); if (!opened && last.current) leaveAt(key, v.scrollTop); near(true); };   // ...his spot, or where new rows carried it - never the open's own
     const placed = () => { opened = null; stick.current = atChatBottom(v); was = v.scrollTop; foot.current = footOf(v, foot.current); hold(); };
     el.addEventListener("click", fold, true); v.addEventListener(VIEW_PLACED, placed);
     v.addEventListener("scroll", scrolled, { passive: true }); ro.observe(el); ro.observe(v);

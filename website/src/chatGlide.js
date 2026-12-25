@@ -3,8 +3,6 @@
 // still placed at once, by the rules it had (GeneralWorkspace, chatStream) - what is drawn starts where it stood and glides there, so nothing that
 // reads a place waits for it. Painted only: the rows are moved inside a sheet that is clipped at the scroller's end (.tq-sheet), so the chat is
 // never a pixel longer for it
-import { lastRow } from "./chatStream.js";
-
 export const EASE = "cubic-bezier(.3, .3, .15, 1)", LAND = 850, STEP = 360; const FAR = 260;      // ms, ms, px
 const calm = () => typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
 const gliders = new WeakMap();
@@ -13,6 +11,8 @@ export const gliderOf = (view) => gliders.get(view) || null;
 // `riders`: what flies over the chat and lands on a row of it (landLine): placed on that row, and carried by the same glide
 export const glider = (view, conv, { find = (el) => (el?.isConnected ? el : null), riders = () => [] } = {}) => {
   let runs = [], mark = null, until = -Infinity, off = null;      // `off`: how far it was from its place as the glide was put off (bare)
+  // ...the last row that is drawn: one not born yet stands in the page and has no place on it
+  const foot = () => [...conv.querySelectorAll("[data-tq-item]")].findLast((r) => r.getClientRects().length) || null;
   const top = (el) => el.getBoundingClientRect().top - view.getBoundingClientRect().top;
   // ...what is laid out, whatever is painted: every place is read with the glide off, and it goes on where it was
   const painted = () => { if (!runs.length) return 0; const m = /matrix\(([^)]*)\)/.exec(getComputedStyle(conv).transform || ""); return m ? Number(m[1].split(",")[5]) || 0 : 0; };
@@ -33,7 +33,7 @@ export const glider = (view, conv, { find = (el) => (el?.isConnected ? el : null
     lands: () => { until = performance.now() + 250; },
     landing: () => performance.now() < until,
     // ...where the last row stands now, and - `moves` - how far that carried it since the last look
-    look: (moves = false) => bare(() => { const was = mark, el = was && find(was.el); mark = ((r) => (r ? { el: r, y: top(r) } : null))(lastRow(conv)); return moves && el ? was.y - top(el) : 0; }),
+    look: (moves = false) => bare(() => { const was = mark, el = was && find(was.el); mark = ((r) => (r ? { el: r, y: top(r) } : null))(foot()); return moves && el?.getClientRects().length ? was.y - top(el) : 0; }),
     // ...HIS OWN SCROLL TAKES IT AS IT IS SEEN: what is left of the glide is given to the scroller, and nothing under his finger moves by itself
     yield: () => { const by = left(); stop(); if (by) view.scrollTop -= by; return by; },
     end: () => { stop(); gliders.delete(view); } };

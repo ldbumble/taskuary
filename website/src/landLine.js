@@ -32,7 +32,7 @@ const RISE = 40, REACH = 160, EDGE = 6;                  // px: ...the last stre
 // -> how far under its place it starts, and whether it is hidden there. `place`: where its row is drawn as the chat begins to make room for it;
 // `top`: the top of the box as he sent it, `heard`: it waited over the box, and starts where it waited
 export const riseOf = (place, top, heard = false) => { const tall = place.bottom - place.top;
-  const by = Math.round(heard ? Math.min(REACH, top - tall - 10 - place.top) : top + tall * .1 + EDGE - place.top);
+  const by = Math.round(heard ? top - tall - 10 - place.top : top + tall * .1 + EDGE - place.top);
   return by > REACH ? { by: RISE, far: true } : { by: Math.max(0, by), far: false }; };
 // ...IT FLIES AS A COPY OVER THE CHAT AND UNDER THE BOX, its own place kept for it, empty: moved inside the scroller it made the chat longer for as
 // long as it was under its end. The copy sits on that place and goes with the chat's own glide (chatGlide `riders`). `done` once it has landed.

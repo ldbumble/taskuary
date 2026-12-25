@@ -19,6 +19,18 @@ class TickTests(unittest.TestCase):
     def setUp(self):
         self.s = MemoryStore(); self.tid, self.ids = _task(self.s)
 
+    def test_text_false_unticks_without_linking_to_a_waiting_card(self):
+        from taskuary import agenttools, card
+        item = self.ids['Check the seat count']
+        doors = {'tick': lambda t, i, done: {'ok': bool(agent_tick(self.s, t, i, done)[0])}}
+        for value in ('false', 'FALSE', False):
+            agent_tick(self.s, self.tid, item, True)
+            with mock.patch.object(card, 'tie', return_value=[]) as tie:
+                for _ in range(2):
+                    agenttools.call(self.s, self.tid, 'tick', {'item': item, 'done': value}, doors)
+                    self.assertFalse(next(i for i in self.s.task_checklist(self.tid) if i['id'] == item)['done'])
+                tie.assert_not_called()
+
     def test_the_agents_checklist_carries_the_ids_it_may_tick_and_the_owners_does_not(self):
         md = self.s.checklist_markdown(self.tid, ids=True)
         self.assertIn(f"- [ ] Check the seat count [{self.ids['Check the seat count']}]", md)

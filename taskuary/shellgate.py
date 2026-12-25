@@ -1976,6 +1976,9 @@ def host_run(store, tid: int, sid: str, argv: list, cwd: str = '') -> dict:
     except subprocess.TimeoutExpired: return {'rc': 124, 'err': f'`{tool}` ran past 10 minutes and was stopped'}
     clean = lambda b: redact.secrets(text(b).replace(key, '[token]') if key else text(b))          # ...its key never reaches the agent, its log or the chat
     store.audit('task', tid, 'host_cli_ran', 'taskuary', 'system', {'command': cmd[:300], 'rc': r.returncode})
+    # ...a pull request it opened is its task's own, as one opened by a card is: never brought in as somebody's (ci.opened)
+    if tool == 'gh' and a[:2] == ['pr', 'create'] and not r.returncode and (m := re.search(r'github\.com/([^/\s]+/[^/\s]+)/pull/(\d+)', text(r.stdout))):
+        store.audit('task', tid, 'pr_opened', 'agent', 'agent', {'repo': m[1], 'number': int(m[2])})
     return {'rc': r.returncode, 'out': clean(r.stdout), 'err': clean(r.stderr)}
 
 

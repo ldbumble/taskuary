@@ -1388,6 +1388,14 @@ def own_replies(store, tid: int, since: str = None) -> list:
     return [x for x in rows if not ours(x)]
 
 
+def subject_of(m: dict) -> str:
+    "The line a message's bubble is headed by: a mail's or an item's subject - a chat line and what no person sent have none."
+    from .ingest import CHAT_CHANNELS
+    from .wrapup import no_one_behind
+    ch = str(m.get('Channel') or 'email').lower()
+    return '' if ch in CHAT_CHANNELS or no_one_behind(ch) else str(m.get('Subject') or '').strip()
+
+
 def mail_row(store, x: dict, n: int | None = 3000) -> dict:
     """One message that came in (a JOINED row), as the chat draws it - every chat alike, a coding task's too: who,
     channel, when, their own words, and `mid` with how many `files` rode on it, which the bubble draws under the words (the owner,
@@ -1396,8 +1404,7 @@ def mail_row(store, x: dict, n: int | None = 3000) -> dict:
     `words` is what the owner READS of it (triage.read_text: the mailbox's own cut or the words above the quoted chain, the trailing contact
     lines and the wrapper triage named gone), then any lead paragraph the mail system stamps over everyone's mail (lead_wrapper). The bubble
     shows its first lines, so they have to be the sender's NEW words: it showed only the external-sender banner on every outside mail (the
-    owner, 2026-11-09: "preview of the email is the bottom of the email?? ... you can't see anything about the email"). `subject`, for a mail."""
-    from .batch import CHANNELS as ITEMS        # ...and a tracker item's: two pull requests on one task read as one thread without it
+    owner, 2026-11-09: "preview of the email is the bottom of the email?? ... you can't see anything about the email"). `subject`, where it has one."""
     from .triage import read_text, wrapper_of
     own, body = str(x.get('OwnText') or '').strip(), str(x.get('BodyText') or '')
     try: wrap = wrapper_of(store.message_verdict(x['MessageId']))
@@ -1406,7 +1413,7 @@ def mail_row(store, x: dict, n: int | None = 3000) -> dict:
     return {'who': 'You' if x.get('Own') else x.get('FromName') or x.get('FromEmail') or '', 'own': bool(x.get('Own')),
             'channel': x.get('Channel') or '', 'at': x.get('SentAt') or x.get('CreatedAt'), 'mid': x['MessageId'],
             'files': len(store.list_attachments(x['MessageId']) or []),
-            'subject': str(x.get('Subject') or '').strip() if str(x.get('Channel') or 'email').lower() in {'email', *ITEMS} else '',
+            'subject': subject_of(x),
             **({'reply': p} if (p := replied(store, x)) else {}), 'words': words[:n] or x.get('Subject') or ''}
 
 
@@ -1872,7 +1879,7 @@ def latest_line(text: str) -> str:
     return f'His latest line: {text}'
 
 
-def on_goal(store, tid: int, told: str) -> str:
+def on_goal(store, tid: int, told: str, acts: bool = True) -> str:
     """WHAT A LATER TURN IS TOLD, HEADED WITH ITS TASK'S GOAL (the owner, 2026-12-10: "the original email is a Goal so the agent loop should try
     to accomplish it and its updates along the way"): the goal as stored when the task was made (store.goal_of), a fact, once - then `told`,
     what changed since, as it stands. A chat's later turn and an ACP coding session's pass here; a conversation said afresh is headed with it
@@ -1880,14 +1887,18 @@ def on_goal(store, tid: int, told: str) -> str:
     it read as part of Taskuary's sentence, and stood in the chat's brief line over his words (review 3) - that session holds its seed.
     Never on a stranger's task (its title is the stranger's words, origin.stranger_head) nor the Assistant's own chat.
     SAID AS WHAT IT IS, THE FIRST ASK, WITH HIS NEWEST LINE (adversary, 2026-12-11): "The task: draft three posts" over "post the mp4 now"
-    read as still drafting. His newest line rides with it where `told` does not carry it (a press, a mail, a check-back woke the turn)."""
+    read as still drafting. His newest line rides with it where `told` does not carry it (a press, a mail, a check-back woke the turn).
+    `acts` False: asked once and holding no tools (askstronger, independent_review), it is not told of a follow-up it could not set."""
     from .store import goal_of
     from .workflows import outcome_context
     from . import origin, workerstate
     t, flat = store.get_task(tid) or {}, lambda x: ' '.join(str(x).split())
     mine = told and not is_dock(t) and not origin.stranger(store, tid)
     g = goal_of(t) if mine else ''
-    if mine and (criterion := outcome_context(store, t, told)):
+    # Completion guidance can itself contain a short goal or update such as "verify".
+    # Only the incoming turn counts as already carrying the owner's words.
+    carried = flat(told) if g else ''
+    if mine and (criterion := outcome_context(store, t, told, acts)):
         told = f'{criterion}\n\n{told}'
     # ...AND WHAT THE TASK HAS MADE, EVERY TURN (the blank-slate review, 2026-12-13): said only after a failure, an ordinary turn's agent said there
     # was no mp4 with three in its folder. Once: a turn that carries it already is not told it again
@@ -1896,8 +1907,8 @@ def on_goal(store, tid: int, told: str) -> str:
     # ...ONCE: words that carry the goal already - a session's seed as its first turn, his own line that is the goal - are not headed with it again
     if not g: return told
     his = next((w for _, w in reversed(workerstate.his_lines(store, tid))), '')
-    late = '\n' + latest_line(his) if his and flat(his) != flat(g) and flat(his) not in flat(told) else ''
-    if flat(g) in flat(told): return f'{told}{late}'
+    late = '\n' + latest_line(his) if his and flat(his) != flat(g) and flat(his) not in carried else ''
+    if flat(g) in carried: return f'{told}{late}'
     return f'First asked: {g}{late}\n\n{told}'
 
 
@@ -2303,7 +2314,7 @@ def prompt_parts(store, tid: int, turn: bool = False, upto: int = None) -> tuple
     more = summed and flat(task.get('Summary')) not in ('', flat(goal_of(task)))
     head = (ours(f"{with_files(goal, tf) if summed and not more else goal}\n" if goal else '') + f"{detail.get('ref') or tid} - "
             + f"STATUS: {task.get('Status') or ''}\n" + (ours(f"SUMMARY: {with_files(task.get('Summary') or '', tf)}\n") if more else '')
-            + (ours(criterion + '\n') if not stranger and (criterion := outcome_context(store, task, task.get('Summary') if more else '')) else '') + ours(chk) + "\n"
+            + (ours(criterion + '\n') if not dock and not stranger and (criterion := outcome_context(store, task, task.get('Summary') if more else '')) else '') + ours(chk) + "\n"
             + (with_files('', tf).lstrip('\n') + '\n\n' if tf and not summed else '')
             + (f'{code}\n\n' if code else '')
             + (dock_snapshot(store) + '\n\n' if dock else '')

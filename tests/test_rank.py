@@ -241,16 +241,14 @@ class RankBeforeTriageTests(unittest.TestCase):
             ingest.drain(self.s)
         self.assertEqual(len(judged), 6, 'clear mode drains the lot, untouched')
 
-    def test_bulk_mode_judges_only_the_head_and_leaves_the_rest_waiting(self):
+    def test_a_ranked_input_is_judged_most_valuable_first(self):
         rank_mode(self.s)
         mids = [pending(self.s, f'b{i}') for i in range(10)]
         for i, m in enumerate(mids): self.s.set_message_rank(m, i / 10, 'floor', 'rank')
         judged = []
-        with mock.patch.object(ingest, 'ingest_message', side_effect=judging(self.s, judged)):
-            ingest.drain(self.s)
-        self.assertEqual(len(judged), rank.head_size(self.s))
-        self.assertEqual(judged, list(reversed(mids))[:rank.head_size(self.s)], 'the most valuable first')
-        self.assertEqual(len(self.s.pending_triage()), 10 - rank.head_size(self.s), 'the rest wait, ranked')
+        with mock.patch.object(ingest, 'ingest_message', side_effect=judging(self.s, judged)): ingest.drain(self.s)
+        self.assertEqual(judged, list(reversed(mids)))
+        self.assertEqual(self.s.pending_triage(), [])
 
     def test_side_by_side_lanes_still_start_the_head_in_value_order(self):
         """Parallel triage (one lane per conversation) started a ranked head 8, 7, 10, 9 - whichever thread woke first."""
@@ -261,209 +259,8 @@ class RankBeforeTriageTests(unittest.TestCase):
             started, judged = [], []
             with mock.patch.object(ingest, 'ingest_message', side_effect=judging(self.s, judged)):
                 ingest.drain(self.s, on_start=lambda r: started.append(r['MessageId']))
-            self.assertEqual(started, list(reversed(mids))[:rank.head_size(self.s)], f'{lanes} lanes: the most valuable first')
+            self.assertEqual(started, list(reversed(mids)), f'{lanes} lanes: the most valuable first')
             self.assertEqual(judged, started)
-
-    def test_judged_arrivals_hold_the_head_until_the_owner_deals_with_one(self):
-        """The owner, 2026-09-28: eight pull requests were brought in ranked, and all eight were triaged - four,
-        then the rest as each sync re-queued the channel - where four were meant to wait. A judged arrival whose
-        task still waits on the owner holds its place; reading one (Next, Done) lets exactly one more in."""
-        rank_mode(self.s)
-        mids = [pending(self.s, f'h{i}') for i in range(8)]
-        for i, m in enumerate(mids): self.s.set_message_rank(m, i / 10, 'floor', 'rank')
-        judged = []
-        def into_a_task(s, m, **k):        # a real judgement opens a task the owner has not seen yet
-            judged.append(m['_mid'])
-            tid = s.create_task({'Title': f"task {m['_mid']}", 'Kind': 'coding', 'Status': 'open'}, 'triage')
-            s.place_message(m['_mid'], tid, 'routed')
-        with mock.patch.object(ingest, 'ingest_message', side_effect=into_a_task):
-            ingest.drain(self.s)
-            ingest.drain(self.s)                                  # the next sync: nothing is free
-            self.assertEqual(len(judged), rank.head_size(self.s), 'the head, and not a row more')
-            self.assertEqual(len(self.s.pending_triage()), 8 - rank.head_size(self.s))
-            first = self.s.get_message(judged[0])['TaskId']
-            self.s.cx.execute("INSERT INTO processing_read_receipt (EntityKind,LocalId,Fingerprint,Version,ReadAt,Origin) "
-                              "VALUES ('task',?,'x','1',datetime('now','localtime'),'explicit_done')", (str(first),)); self.s.cx.commit()
-            ingest.drain(self.s)
-        self.assertEqual(len(judged), rank.head_size(self.s) + 1, 'one read opens one place')
-
-    def test_a_read_from_before_the_task_does_not_free_its_place(self):
-        """A pull request brought back in carried a receipt from when it was Next'd on its OLD task; that freed a place
-        it never held and a fifth was judged (the owner, 2026-09-28). Only a read since the task counts."""
-        rank_mode(self.s)
-        m = pending(self.s, 'old-read')
-        self.s.set_message_rank(m, 0.9, 'floor', 'rank')
-        self.s.cx.execute("INSERT INTO processing_read_receipt (EntityKind,LocalId,Fingerprint,Version,ReadAt,Origin) "
-                          "VALUES ('message',?,'old','1','2000-01-01 00:00:00','surfaced')", (str(m),)); self.s.cx.commit()
-        tid = self.s.create_task({'Title': 'judged', 'Kind': 'coding', 'Status': 'open'}, 'triage')
-        self.s.place_message(m, tid, 'routed')
-        self.assertEqual(self.s.ranked_held('email'), 1, 'still waiting on the owner')
-
-    def test_a_slot_with_no_brain_to_judge_in_stays_open(self):
-        """top_up drained with no model and every arrival it let in read "triage failed" (the owner, 2026-09-28)."""
-        rank_mode(self.s)
-        m = pending(self.s, 'nobrain'); self.s.set_message_rank(m, 0.5, 'floor', 'rank')
-        with mock.patch('taskuary.llm.build_llm', return_value=None):
-            self.assertEqual(rank.top_up(self.s, 1), 0)
-        self.assertEqual(self.s.get_message(m)['Status'], 'triaging', 'still waiting its turn, not failed')
-
-    def test_a_slot_opening_judges_exactly_one_more(self):
-        rank_mode(self.s)
-        mids = [pending(self.s, f'd{i}') for i in range(10)]
-        for i, m in enumerate(mids): self.s.set_message_rank(m, i / 10, 'floor', 'rank')
-        judged = []
-        with mock.patch('taskuary.llm.build_llm', return_value=lambda *a, **k: '{}'), \
-             mock.patch.object(ingest, 'ingest_message', side_effect=judging(self.s, judged)):
-            ingest.drain(self.s)
-            before = len(judged)
-            rank.top_up(self.s, 1)
-        self.assertEqual(len(judged), before + 1)
-        self.assertEqual(judged[-1], list(reversed(mids))[before])
-
-    def test_settling_a_head_item_judges_the_next_one_and_later_counts(self):
-        """`later` holds the ITEM, not the queue behind it - so it opens the slot like any other
-        disposal (the owner, 2026-09-18: "later should open the slot")."""
-        from taskuary import funnel
-        rank_mode(self.s)
-        mids = [pending(self.s, f'e{i}') for i in range(10)]
-        for i, m in enumerate(mids): self.s.set_message_rank(m, i / 10, 'floor', 'rank')
-        judged = []
-        with mock.patch('taskuary.llm.build_llm', return_value=lambda *a, **k: '{}'), \
-             mock.patch.object(ingest, 'ingest_message', side_effect=judging(self.s, judged)):
-            ingest.drain(self.s)
-            head = len(judged)
-            for verb in ('done', 'later', 'skip'):
-                rank._last['at'] = 0
-                funnel.settle(self.s, f'task:{9000 + len(judged)}', verb, 'owner')
-        self.assertEqual(len(judged), head + 3, 'done, later and skip each open one slot')
-
-    def test_merely_showing_an_item_does_not_open_a_slot(self):
-        """`surfaced` without read means it was put up, not dealt with - the head is still full."""
-        from taskuary import funnel
-        rank_mode(self.s)
-        mids = [pending(self.s, f'f{i}') for i in range(10)]
-        for i, m in enumerate(mids): self.s.set_message_rank(m, i / 10, 'floor', 'rank')
-        judged = []
-        with mock.patch.object(ingest, 'ingest_message', side_effect=judging(self.s, judged)):
-            ingest.drain(self.s)
-            head = len(judged)
-            rank._last['at'] = 0
-            funnel.settle(self.s, 'task:9999', 'surfaced', 'owner')
-        self.assertEqual(len(judged), head)
-
-    def test_how_many_still_wait_is_answerable_without_judging_any_of_them(self):
-        """The rail's "296 up next" - a count and a list of subjects, costing no model call."""
-        rank_mode(self.s)
-        for i in range(12): pending(self.s, f'u{i}')
-        waiting = rank.waiting(self.s)
-        self.assertEqual(waiting['count'], 12)
-        self.assertEqual(len(waiting['items']), 12)
-        self.assertIn('u0', [i['subject'] for i in waiting['items']])
-
-
-class TheMoreMarkerTests(unittest.TestCase):
-    """The rail's "250 more" - the same pill fyi already wears, hung off the LAST ranked row rather
-    than off a band, because that row is where reading stopped (the owner, 2026-09-18: "the more
-    button should be on the last github item that is triaged").
-
-    And the promise that matters most: an owner who processes one at a time never sees any of it."""
-
-    def setUp(self):
-        self.s = MemoryStore()
-        self.s.save_source({'Channel': 'email', 'Address': 'me@corp.example', 'Owner': 'me', 'Active': 1}, 't')
-
-    def _arrival(self, subject, channel='github', status='triaging'):
-        return self.s.add_message({'ExternalId': f'a-{subject}', 'ConversationId': f'c-{subject}', 'Channel': channel,
-                                   'Subject': subject, 'FromName': 'dev', 'FromEmail': 'dev@x.com',
-                                   'SentAt': '2026-09-18 07:00:00', 'Status': status})
-
-    def test_nothing_is_marked_when_no_connector_ranks(self):
-        """A normal install must be untouched by every part of this - no marker, no count, no pill."""
-        for i in range(6): self._arrival(f'pr {i}')
-        self.assertEqual(rank.waiting(self.s)['count'], 0)
-        self.assertEqual(rank.more_markers(self.s, [{'key': 'k1', 'channel': 'github'}]), [])
-
-    def test_the_count_hangs_off_the_last_ranked_row(self):
-        c = self.s.get_connector_by_type('github')
-        self.s.save_connector({'ConnectorId': c['ConnectorId'], 'Active': 1, 'ConfigJson': json.dumps({'bulk': 'rank'})}, 't')
-        for i in range(9): self._arrival(f'pr {i}')
-        rows = [{'key': 'k1', 'channel': 'github'}, {'key': 'k2', 'channel': 'email'}, {'key': 'k3', 'channel': 'github'}]
-        got = rank.more_markers(self.s, rows)
-        self.assertEqual(len(got), 1)
-        self.assertEqual(got[0]['key'], 'k3', 'the LAST ranked row, not the last row and not the first')
-        self.assertEqual(got[0]['count'], 9)
-
-    def test_a_ranked_arrival_waiting_its_turn_is_not_a_row_on_the_rail(self):
-        """They are ranked, not triaged - so the rail does not draw them as "triaging..." (the owner, 2026-09-28: "they
-        should be ranked and not triaged not just in ui but actually"); the pill counts them."""
-        from taskuary import funnel
-        c = self.s.get_connector_by_type('github')
-        self.s.save_connector({'ConnectorId': c['ConnectorId'], 'Active': 1, 'ConfigJson': json.dumps({'bulk': 'rank'})}, 't')
-        waiting = self._arrival('pr waiting')
-        email = self._arrival('a mail', channel='email')
-        items = funnel.from_feed(self.s, [{'MessageId': waiting, 'MsgStatus': 'triaging', 'Channel': 'github', 'Subject': 'pr waiting'},
-                                          {'MessageId': email, 'MsgStatus': 'triaging', 'Channel': 'email', 'Subject': 'a mail'}])
-        self.assertEqual([(i['mid'], bool(i.get('ranked_wait'))) for i in items], [(waiting, True), (email, False)])
-        self.assertEqual(rank.waiting(self.s)['count'], 1)
-
-    def test_the_pill_hangs_off_the_last_one_that_made_it(self):
-        """The owner, 2026-09-28: the pill goes "on the fourth and final one that made it" - the lowest-ranked of the
-        judged head, wherever its row sits - not off whichever row of the input came last on the rail."""
-        c = self.s.get_connector_by_type('github')
-        self.s.save_connector({'ConnectorId': c['ConnectorId'], 'Active': 1, 'ConfigJson': json.dumps({'bulk': 'rank'})}, 't')
-        judged = {}
-        for v in (0.9, 0.7, 0.5, 0.3):                       # the head of four, judged into open tasks
-            m = self._arrival(f'head {v}', status='triaging'); self.s.set_message_rank(m, v, 'floor', 'rank')
-            tid = self.s.create_task({'Title': f'task {v}', 'Kind': 'coding', 'Status': 'open'}, 'triage')
-            self.s.place_message(m, tid, 'routed'); judged[v] = tid
-        for i in range(3): self.s.set_message_rank(self._arrival(f'waits {i}'), 0.1, 'floor', 'rank')
-        rows = [{'key': f'k{v}', 'channel': 'github', 'tid': judged[v]} for v in (0.3, 0.9, 0.5, 0.7)]   # rail order is not rank order
-        got = rank.more_markers(self.s, rows)
-        self.assertEqual([(m['key'], m['count']) for m in got], [('k0.3', 3)])
-
-    def test_the_batch_is_numbered_in_the_order_it_was_let_in(self):
-        """The owner, 2026-09-28: "we should write numbers on it like circle 1 rank". Each ranking call scales its own
-        pool from 1.0, so a later arrival's value says nothing next to the head's - the batch's order is admission."""
-        c = self.s.get_connector_by_type('outlook')
-        self.s.save_connector({'ConnectorId': c['ConnectorId'], 'Active': 1, 'ConfigJson': json.dumps({'bulk': 'rank'})}, 't')
-        tids = []
-        for v in (0.9, 0.6, 1.0):                       # the third came in later, from a re-rank that rescaled it to 1.0
-            m = self._arrival(f'in {v}', 'email'); self.s.set_message_rank(m, v, 'floor', 'rank')
-            tids.append(self.s.create_task({'Title': f'task {v}', 'Kind': 'coding', 'Status': 'open'}, 'triage'))
-            self.s.place_message(m, tids[-1], 'routed')
-        rows = [{'key': f'k{t}', 'channel': 'email', 'tid': t} for t in reversed(tids)]
-        self.assertEqual(rank.rank_numbers(self.s, rows), {f'k{tids[0]}': 1, f'k{tids[1]}': 2, f'k{tids[2]}': 3})
-        self.assertEqual(rank.rank_numbers(MemoryStore(), rows), {}, 'nothing ranks, nothing is numbered')
-
-    def test_a_batched_input_wears_no_numbers(self):
-        """A repository's head comes in as ONE task (batch.py); its order is the batch's own, on the task page."""
-        c = self.s.get_connector_by_type('github')
-        self.s.save_connector({'ConnectorId': c['ConnectorId'], 'Active': 1, 'ConfigJson': json.dumps({'bulk': 'rank'})}, 't')
-        m = self._arrival('a pr'); self.s.set_message_rank(m, 0.9, 'floor', 'rank')
-        tid = self.s.create_task({'Title': 'pr', 'Kind': 'coding', 'Status': 'open'}, 'triage'); self.s.place_message(m, tid, 'routed')
-        self.assertEqual(rank.rank_numbers(self.s, [{'key': 'k', 'channel': 'github', 'tid': tid}]), {})
-
-    def test_a_task_notified_about_twice_holds_one_place_and_wears_one_number(self):
-        """The owner, 2026-09-29: "i also only see number 2 why?" - one pull request's two notifications were ranked onto
-        one task, held two places in the head, and the second number overwrote the first on its row."""
-        c = self.s.get_connector_by_type('outlook')
-        self.s.save_connector({'ConnectorId': c['ConnectorId'], 'Active': 1, 'ConfigJson': json.dumps({'bulk': 'rank'})}, 't')
-        tid = self.s.create_task({'Title': 'Review the docs PR', 'Kind': 'coding', 'Status': 'waiting'}, 'triage')
-        for v in (0.55, 0.33):
-            m = self._arrival(f'notified {v}', 'email'); self.s.set_message_rank(m, v, 'floor', 'rank'); self.s.place_message(m, tid, 'routed')
-        self.assertEqual(len(self.s.ranked_head('email')), 1)
-        self.assertEqual(rank.rank_numbers(self.s, [{'key': 'k', 'channel': 'email', 'tid': tid}]), {'k': 1})
-
-    def test_a_ranked_source_with_nothing_waiting_shows_no_pill(self):
-        c = self.s.get_connector_by_type('github')
-        self.s.save_connector({'ConnectorId': c['ConnectorId'], 'Active': 1, 'ConfigJson': json.dumps({'bulk': 'rank'})}, 't')
-        self.assertEqual(rank.more_markers(self.s, [{'key': 'k1', 'channel': 'github'}]), [])
-
-    def test_with_no_ranked_row_on_screen_there_is_nowhere_to_hang_it(self):
-        c = self.s.get_connector_by_type('github')
-        self.s.save_connector({'ConnectorId': c['ConnectorId'], 'Active': 1, 'ConfigJson': json.dumps({'bulk': 'rank'})}, 't')
-        for i in range(4): self._arrival(f'pr {i}')
-        self.assertEqual(rank.more_markers(self.s, [{'key': 'k1', 'channel': 'email'}]), [])
 
 
 class EachInputChoosesItsOwnBatchTests(unittest.TestCase):
@@ -483,7 +280,7 @@ class EachInputChoosesItsOwnBatchTests(unittest.TestCase):
 
     def test_a_connector_that_says_nothing_takes_the_default(self):
         self._rank('github')
-        self.assertEqual(rank.head_size(self.s, 'github'), rank.HEAD_JUDGED)
+        self.assertEqual(rank.head_size(self.s, 'github'), rank.PER_TASK)
 
     def test_each_input_keeps_its_own_number(self):
         self._rank('github', 10)
@@ -497,19 +294,12 @@ class EachInputChoosesItsOwnBatchTests(unittest.TestCase):
         self._rank('github', 0)
         self.assertEqual(rank.head_size(self.s, 'github'), rank.HEAD_RANGE[0])
 
-    def test_each_ranked_input_wears_its_own_pill(self):
-        """Two inputs ranking means two queues and two counts - one pill under each one's last row."""
-        self._rank('github', 2)
-        self._rank('outlook', 2)
-        for i in range(5):
-            self.s.add_message({'ExternalId': f'g{i}', 'Channel': 'github', 'Subject': f'pr {i}',
-                                'FromName': 'dev', 'SentAt': '2026-09-18 07:00:00', 'Status': 'triaging'})
-        for i in range(3):
-            self.s.add_message({'ExternalId': f'e{i}', 'Channel': 'email', 'Subject': f'mail {i}',
-                                'FromName': 'Dana', 'SentAt': '2026-09-18 07:00:00', 'Status': 'triaging'})
-        rows = [{'key': 'g1', 'channel': 'github'}, {'key': 'e1', 'channel': 'email'}, {'key': 'g2', 'channel': 'github'}]
-        marks = rank.more_markers(self.s, rows)
-        self.assertEqual({m['key']: m['count'] for m in marks}, {'g2': 5, 'e1': 3})
-
-    def test_an_owner_who_ranks_nothing_gets_no_markers_at_all(self):
-        self.assertEqual(rank.more_markers(self.s, [{'key': 'k', 'channel': 'github'}]), [])
+    def test_an_arrival_still_being_read_is_on_the_rail_as_any_other_input_s_is(self):
+        """The owner, 2026-12-25, of a "1 more" under a batch that held it already: "do we need this unless there are more not in the actual task??"
+        - nothing of a ranked input waits outside its tasks any more, so there is no count of what waits."""
+        from taskuary import funnel
+        self._rank('github')
+        for ch in ('github', 'email'):
+            mid = self.s.add_message({'ExternalId': ch, 'ConversationId': ch, 'Channel': ch, 'Subject': 'new', 'Status': 'triaging'})
+            row, = funnel.from_feed(self.s, [{'MessageId': mid, 'MsgStatus': 'triaging', 'Channel': ch, 'Subject': 'new'}])
+            self.assertTrue(row['settling']); self.assertNotIn('ranked_wait', row)

@@ -204,10 +204,16 @@ def _card(e) -> str:
     if e.get('answers'): said += f"\n{e['answers']}"
     if e.get('words'): said += f" Its words: {e['words']}"
     if e.get('file'): said += f" Its file: {e['file']} (this task's files)"
-    if e.get('final'): said += f" What {'went' if st == 'done' else 'he pressed Send on' if his else 'was to go'}{e.get('picked') or ''}: \"{_flat(e['final'])}\""
+    if s == 'copied':
+        from .shipped import prompt
+        said += ' ' + prompt('teams-copy') + f' Copied text: "{_flat(e.get("final"))}"'
+    elif e.get('final'): said += f" What {'went' if st == 'done' else 'he pressed Send on' if his else 'was to go'}{e.get('picked') or ''}: \"{_flat(e['final'])}\""
     # ...AND WHOSE PRESS IT WAS, FROM HIS DECISION ON THE ROW (the walk, 2026-12-16: told only "Sent the reply", the agent wrote him "Taskuary sent
     # the reply"): his press, said apart from whether it went
     if his: said += ' - by his press'
+    if e.get('sent_message'):
+        from .checkback import after_send
+        said += ' ' + after_send()
     return f'{head}: {said}' + (f' - by {by}' if by in ('agent', 'assistant') and s != 'pending' else '')
 
 
@@ -262,10 +268,9 @@ def arrived(store, mid: int, tid: int = None) -> None:
     m = store.get_message(mid)
     if not m or m.get('Status') in ('history', 'skipped') or str(m.get('Channel') or '') == 'report': return
     own = str(m.get('Direction') or 'in') == 'out' or m.get('Status') == 'context'
-    from .general import went_from_here
+    from .general import subject_of, went_from_here
     ours = lambda t: own and went_from_here(store, t)(m)
     files = [a.get('Path') or a.get('Name') for a in store.list_attachments(mid) or [] if a.get('Path') or a.get('Name')]
-    from .batch import CHANNELS as ITEMS
     from .outbox import asked
     from .wrapup import from_owner
     mine = not own and from_owner(store, m)              # ...his ask, filed as the task's own row (New, the phone): his words, never fenced
@@ -273,7 +278,7 @@ def arrived(store, mid: int, tid: int = None) -> None:
     r = _mail_shown(store, m)
     words = both_ends(r['words'], 3000)
     body = dict(mid=mid, who=asked(m) or m.get('FromName') or '', addr='' if asked(m) else m.get('FromEmail') or '', channel=m.get('Channel') or '', own=own, mine=mine,
-                subject=str(m.get('Subject') or '').strip() if str(m.get('Channel') or 'email').lower() in {'email', *ITEMS} else '',
+                subject=subject_of(m),
                 text=words, files=files[:8], **({'excerpt': True} if words != r['words'] else {}), **({'parent': r['reply']} if r.get('reply') else {}))
     if tid and not ours(tid): add(store, tid, 'message', f'message:{mid}', **body)
     if own and m.get('ConversationId'):
@@ -329,7 +334,8 @@ def card(store, r: dict) -> None:
     # "up for his press again" - it had never been anything else)
     came_back = bool(olds) and (olds[-1].get('state') != 'pending' or bool(olds[-1].get('error')))
     body['back'] = came_back and body['state'] == 'pending' and not body['error']
-    if olds and _card(olds[-1]) == _card(body): return
+    # A receipt recorded before the follow-up hint was added is still the same delivery.
+    if olds and _card(olds[-1]) == _card({**body, 'sent_message': olds[-1].get('sent_message')}): return
     # Older settled failures omitted the pressed edit. Enrich rereads without replaying an unchanged failure.
     if olds and body['state'] == 'failed' and body['final'] and not olds[-1].get('final'):
         if _card(olds[-1]) == _card({**body, 'final': '', 'picked': ''}): return
@@ -362,7 +368,7 @@ def _state(store, r: dict) -> dict | None:
     # Marcus", and its agent told him "whichever you chose on the card"): the words his press sent - or that he pressed Send on and that did
     # not go - on every card with words, changed by him or not; a version he picked, by its label
     pressed = v['mark'] == 'approved' or v['state'] in ('pending', 'failed') and v['error']
-    final = went(r) if pressed else ''
+    final = r.get('FinalText') if v['mark'] == 'copied' else went(r) if pressed else ''
     answers = proposals.answered(_pressed(r).get('result')) if r.get('Kind') == 'action' else ''     # ...a questions card's: each answer whole
     # ...one his own line set aside says no why: his line is told as its own, once (locked rule 4), never again inside the card's
     by_line = proposals.greyed_by_line(store, r)
@@ -374,6 +380,7 @@ def _state(store, r: dict) -> dict | None:
     return dict(**({'file': f} if isinstance(f, str) and f else {}), **_asked(store, r), rid=rid, what=label, status=r.get('Status'), state=v['state'], mark=v['mark'], said=v['words'], note='' if by_line else v['aside'], by=r.get('DecidedBy'),
                 final=final, picked=_picked(r, final), error=bool(v['error']), **({'answers': answers} if answers else {}), words=_words(r) if v['state'] == 'pending' else '',
                 back=False, **_went(store, r, v),
+                **({'sent_message': True} if card.sent(r) and r.get('Kind') != 'action' and not r.get('Batch') else {}),
                 # ...and a command his press ran that failed, as it ended: its exit code, its folder, the end of what it printed (shellgate.came_of)
                 **({'ran': x} if v['state'] == 'failed' and r.get('Kind') == 'action' and (x := __import__('taskuary.shellgate', fromlist=['x']).failed_as(store, r)) else {}))
 

@@ -31,6 +31,11 @@ const post = async (api, url, body, wait) => {
   catch (e) { return outcomeOf(null, e); } };
 // `wait`: how many times the one patience this press is given - an act that runs something takes longer than a reply handed to its provider
 // ...what he typed into the card is on the server before its press is (heldEdits.js): a press with no words of its own sends his
+export const copyDraft = async (channel, text, decide, clipboard = navigator.clipboard) => {
+  await clipboard.writeText(text);
+  if (channel === "teams") await decide("copy");
+};
+
 export const press = async (api, rid, body, wait = 1) => {
   try { await savedEdit(rid, body?.final_text); }
   catch (e) { return { kind: "error", data: null, why: e.message, thrown: e }; }

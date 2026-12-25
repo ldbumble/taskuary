@@ -4611,27 +4611,26 @@ const BULK_HELP = (
   <Box sx={{ p: 1.75, maxWidth: 380 }}>
     <Typography variant="body2" sx={{ fontWeight: 600, mb: 0.75 }}>Bulk processing</Typography>
     <Typography variant="body2" sx={{ fontSize: 12.5, lineHeight: 1.55, mb: 1 }}>
-      <b>clear</b> — every task from here is worked in arrival order until the queue is empty. Right when the
-      inbox <i>is</i> the job.
+      <b>One by one</b> — each piece of work from here is a task of its own, worked in arrival order.
     </Typography>
     <Typography variant="body2" sx={{ fontSize: 12.5, lineHeight: 1.55, mb: 1 }}>
-      <b>rank</b> — tasks from here join one value-ordered queue instead of racing for a session. The top
-      <i> K</i> are worked (<i>K</i> = <b>Agents at once</b> in Settings); when one finishes, the most valuable
-      waiting task slides in, and a new arrival re-ranks the queue rather than joining its tail. Nothing is
-      dropped — a low value waits.
+      <b>Ranked together</b> — what comes in and needs work goes into one task, up to the number you set, and one
+      agent works through it, most valuable first. It ends on one card with a row for each: edit a row, leave it out,
+      or press once for all. Each mailbox, board and repository has its own task. A notice is still filed as an FYI, a
+      reply on a thread that has a task goes there, and people you have not trusted get a task of their own.
     </Typography>
     <Typography variant="body2" sx={{ fontSize: 12.5, lineHeight: 1.55 }}>
       Value is <b>words first</b>: addressed to you or merely cc’d, how many people, whether a colleague has
-      already replied, urgency, who the author is on a code host. With two or more waiting, one call to the
-      AI that sorts what comes in orders the head of the queue and adds its own reason. You see that order on the Board’s
-      Queued column.
+      already replied, urgency, who the author is on a code host. One call to the AI that sorts what comes in puts
+      them in order. Something more valuable that comes later goes ahead of what still waits, never ahead of what the
+      agent has started.
     </Typography>
   </Box>
 );
 
 const MODES = [
   ["clear", "One by one", "Every task from here goes to an agent as it arrives, in arrival order. When all agent slots are busy, the next ones queue - first in, first out - until the inbox is clear. Right when the inbox IS the job."],
-  ["rank", "Ranked together", "Tasks from here join one queue ordered by value - addressed to you or merely cc’d, how many people, whether a colleague replied, urgency, who the author is - and only the top K are worked at once (K = Agents at once in Settings). A new arrival re-ranks the queue rather than joining its tail; nothing is dropped, lower value waits. Right when you are cc'd on most of it and a few things matter."],
+  ["rank", "Ranked together", "What needs work from here goes into one task, most valuable first, and one agent works through it. It ends on one card with a row for each, to edit, leave out, or press once for all. Each reply goes only to the people on its own thread. Right when a lot comes in at once."],
 ];
 
 /* ── Which folders a mailbox reads. Only the Inbox was ever read, and a rule that files vendor mail
@@ -5301,9 +5300,6 @@ export const MsSignIn =({ conn, cfg, setCfg, reload, onSignedIn, plain = false }
   );
 };
 
-// inputs whose ranked arrivals come in as batches - several items to one task (batch.CHANNELS)
-const BATCHED = new Set(["github", "gitlab", "azdo", "linear", "trello", "jira", "sentry", "pagerduty"]);
-
 const ProcessingStep = ({ conn, reload, n }) => {
   const saveConn = useSaveConnector(reload);
   const [cfg, setCfg] = useState(parse(conn.ConfigJson));
@@ -5314,12 +5310,10 @@ const ProcessingStep = ({ conn, reload, n }) => {
     const next = { ...cfg, bulk: v }; setCfg(next);
     await saveConn({ ConnectorId: conn.ConnectorId, ConfigJson: JSON.stringify(next) });
   };
-  // HOW MANY of this input's ranked arrivals are read at once. It belongs to the connection, not to
-  // Settings: a repo firehose and a mailbox are not the same appetite (the owner, 2026-09-18: "per
-  // connector input you can choose how many you want in each batch"). Clamped to the same 1-20 the
-  // server clamps to, so the box cannot promise a number rank.head_size would refuse.
-  // ...and for a batched input the same number is how many items go in ONE task, 10 unless set (batch.cap)
-  const batched = BATCHED.has(conn.Type), fallback = batched ? 10 : 4;
+  // HOW MANY of this input's items go in one task (batch.cap). It belongs to the connection, not to Settings: a repo firehose and a mailbox
+  // are not the same appetite (the owner, 2026-09-18: "per connector input you can choose how many you want in each batch"). Clamped to the
+  // same 1-20 the server clamps to, so the box cannot promise a number rank.head_size would refuse.
+  const fallback = 10;
   const head = Number(cfg.bulk_head) || fallback;
   const setHead = async (raw) => {
     const n = Math.max(1, Math.min(20, Number(raw) || fallback));
@@ -5358,13 +5352,12 @@ const ProcessingStep = ({ conn, reload, n }) => {
             {v === "rank" && mode === "rank" && (
               <Box onClick={(e) => e.stopPropagation()} sx={{ mt: 1.25, pt: 1.25, borderTop: `1px solid ${BORDER}`,
                 display: "flex", alignItems: "center", gap: 1 }}>
-                <TextField size="small" type="number" value={head} label={batched ? "Per task" : "Read at once"}
+                <TextField size="small" type="number" value={head} label="Per task"
                   onChange={(e) => setCfg({ ...cfg, bulk_head: e.target.value })}
                   onBlur={(e) => setHead(e.target.value)}
                   inputProps={{ min: 1, max: 20, style: { width: 52 } }} />
                 <Typography variant="caption" sx={{ color: DIM, lineHeight: 1.45 }}>
-                  {batched ? `The best ${head} go in one task, worked by one agent; the next ${head} start another (up to 20).`
-                    : "The rest wait in rank order. One more is read each time you finish one."}
+                  {`The best ${head} go in one task, worked by one agent; the next ${head} start another (up to 20).`}
                 </Typography>
               </Box>
             )}

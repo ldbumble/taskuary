@@ -89,7 +89,7 @@ def ask(store, tid, question, context='', files=None):
         exchange = dict(primary=primary, reviewer=reviewer, round=len(history)+1, question=redact.scrub(question.strip()),
                         context=redact.scrub(context.strip()), files=[s['file'] for s in snapshots])
         brief = dict(memory=memory.of_task(store, tid), previous=history, request=exchange, evidence=snapshots)
-        user = general.on_goal(store, tid, json.dumps(brief, ensure_ascii=False))
+        user = general.on_goal(store, tid, json.dumps(brief, ensure_ascii=False), acts=False)
         rid = brainroute.log(store, route, tid)
         try:
             brain = llm._build_llm(store, route.pick, route.model or None, task_id=tid, gear=route.gear, backups=[])

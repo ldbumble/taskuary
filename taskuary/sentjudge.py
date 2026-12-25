@@ -180,7 +180,7 @@ def judge(store, llm=None, days: int = DAYS) -> int:
 
 @aiusage.named('sent.judge')
 def judge_text(store, body: str, subject: str = '', to: str = '', llm=None, owed=()) -> dict | None:
-    """One message about to leave or just sent (asks.watch_reply), judged on its words alone: {'asks_them', 'promise',
+    """One sent-mail excerpt from Lookout, judged on its words alone: {'asks_them', 'promise',
     'what', 'due', 'delivers'} or None when there is no brain or it did not answer. Never on a button's thread - callers background it.
     `owed`: the promises still open to whom it goes (owed.rows) - shown as the thread's open promises, so the same one reading says which
     of them this message delivers (`delivers`: their OwedIds)."""

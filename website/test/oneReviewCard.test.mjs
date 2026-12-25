@@ -39,6 +39,15 @@ const act = (p, more = {}) => ({ ReviewId: 41, TaskId: 7, Kind: "action", Status
 const reply = (more = {}) => ({ ReviewId: 31, TaskId: 7, Kind: "reply", Status: "pending", Channel: "email", MessageId: 5, FromName: "Erin Blake", FromEmail: "erin@northwind.example",
   DraftText: "Thanks Erin - the plans are attached.", CanSend: 1, Deliver: JSON.stringify({ channel: "email", to: ["erin@northwind.example"], subject: "Re: Plans" }), ...more });
 const one = (html) => (html.match(/data-tq-review-card=/g) || []).length;
+test("a Teams handoff shows the edited copy and no delivery claim", async () => {
+  const { card } = await P;
+  const row = reply({ ReviewId: 8801, Channel: "teams", CanSend: false, Deliver: JSON.stringify({ channel: "teams" }) });
+  assert.match(card(row), /data-tq-draft-copy/);
+  const html = card({ ...row, Status: "copied", FinalText: "Edited report request" });
+  assert.match(html, /Edited report request/);
+  assert.match(html, /Delivery unconfirmed/);
+  assert.doesNotMatch(html, /✓ Sent|Dismissed/);
+});
 const press = (html) => [...html.matchAll(/<button[^>]*data-tq-press="[^"]*"[^>]*>(?:<span[^>]*>.*?<\/span>)?([^<]*)</g)].map((m) => m[1]);
 
 // A CARD'S VERSIONS ARE VISIBLE CHOICES (the owner, 2026-11-29: "show them as visible choices the same as any card where there are choices"):

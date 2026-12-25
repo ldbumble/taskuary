@@ -129,9 +129,11 @@ def add_many(store, tid: int, text: str, actor: str) -> dict:
     items, actor = split_many(text), _speaker(actor)
     if not items: raise ValueError('nothing to queue')
     if not store.get_task(tid): raise ValueError(f'no task {tid}')
-    for it in items: store.add_waiting(tid, it, actor)
-    store.audit('task', tid, 'waitroom_add_many', actor, detail={'n': len(items)})
-    return {'queued': len(items), **deliver(store, tid)}
+    # TellAgent keeps the whole list for retry if saving fails.
+    with store.one_write():
+        for it in items: store.add_waiting(tid, it, actor)
+        store.audit('task', tid, 'waitroom_add_many', actor, detail={'n': len(items)})
+    return {'queued': len(items), **_deliver_saved(store, tid)}
 
 
 def state(store, tid: int) -> tuple:
@@ -171,13 +173,17 @@ def add(store, tid: int, note: str, actor: str, owner: str = None, files=None) -
     if not store.get_task(tid): raise ValueError(f'no task {tid}')
     wid = store.add_waiting(tid, note, actor, files=files)
     store.audit('task', tid, 'waitroom_add', actor, detail={'wid': wid, 'chars': len(note)})
+    return {'wid': wid, **_deliver_saved(store, tid, new=wid)}
+
+
+def _deliver_saved(store, tid: int, new: int = None) -> dict:
     # The note is QUEUED the moment it is written; handing it over may not be possible right now
     # (no CLI on this machine, no provider, every slot taken). That is not a failure of the note -
     # it used to come back as a 422 with the note already in the room (2026-09-03).
-    try: return {'wid': wid, **deliver(store, tid, new=wid)}
+    try: return deliver(store, tid, new=new)
     except Exception as e:
-        logger.warning(f'waitroom: {task_ref(tid)} kept the note but could not hand it over - {e}')
-        return {'wid': wid, 'delivered': 0, 'state': 'held', 'why': str(e)[:200]}
+        logger.warning(f'waitroom: {task_ref(tid)} saved the queue but could not hand it over - {e}')
+        return {'delivered': 0, 'state': 'held', 'why': str(e)[:200]}
 
 
 HELD_STRANGER = ("Notes are waiting: someone you have not vouched for wrote on this task since its agent started with full tools, so nothing "

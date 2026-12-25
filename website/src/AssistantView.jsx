@@ -377,6 +377,14 @@ function Pile({ pile, current, onPull, error, onRetry, onSection, onCurrent, onM
     frame = requestAnimationFrame(addBatch);
     return () => cancelAnimationFrame(frame);
   }, [displayRevision(pile)]);                                     // eslint-disable-line react-hooks/exhaustive-deps
+  // ...AND WHILE IT FILLS NOTHING GLIDES: each batch's rows stand in their slots at once, but the band's own height took .55 s to reach them, so for
+  // half a second at every start the rows of Tasks were drawn over Reports and FYI. Gliding is for a rail that is already there
+  const [filled, setFilled] = useState(false), drew = !!pile && revealed === Infinity;
+  useEffect(() => {
+    if (!drew || filled) return undefined;
+    const frame = requestAnimationFrame(() => setFilled(true));
+    return () => cancelAnimationFrame(frame);
+  }, [drew, filled]);
   // AN FYI MADE A TASK (movedFyi.js) is a plain row of Tasks: no longer one of the batch it was pressed in, nor put back beside it
   const movedKeys = new Set(Object.keys(moved || {}));
   const visibleItems = items.slice(0, revealed);
@@ -595,6 +603,7 @@ function Pile({ pile, current, onPull, error, onRetry, onSection, onCurrent, onM
   useLayoutEffect(() => {
     const now = placedNow.current, was = placedBefore.current, inPile = prev.current;
     placedBefore.current = new Set(now);
+    if (!filled) return;
     const fresh = was ? now.filter((lk) => !was.has(lk)).map((lk) => lk.slice(lk.indexOf(" ") + 1)).filter((k) => k !== curKey && (inPile?.has(k) || ever.current.has(k) || falls(k))) : [];
     if (!fresh.length) return;
     setEntering(new Set(fresh));
@@ -634,6 +643,7 @@ function Pile({ pile, current, onPull, error, onRetry, onSection, onCurrent, onM
       now.set(k, { el, top: parseFloat(el.style.top) || 0, h: (el.classList.contains("current") ? CUR_H : ROW_H) - 3 });   // its rest: less the 3px gap
     }
     rested.current = new Map([...now].map(([k, { top, h }]) => [k, { top, h }]));
+    if (!filled) return;
     const moved = [...now].some(([k, n]) => !was.has(k) || was.get(k).top !== n.top || was.get(k).h !== n.h) || was.size !== now.size;
     if (!moved || !was.size) return;
     // read every row first, then write: one frame's values for all of them - as drawn before the change, or, new here, where it lands
@@ -672,7 +682,7 @@ function Pile({ pile, current, onPull, error, onRetry, onSection, onCurrent, onM
   useEffect(() => { if (pile) lastN.current = drawn.length; }, [pile, drawn.length]);
 
   return (
-    <div className="tq-pile" data-tq-keep ref={wrapRef} role="listbox" aria-label="Your list" onKeyDown={railKey} data-tq-left={left}
+    <div className={`tq-pile${filled ? "" : " filling"}`} data-tq-keep ref={wrapRef} role="listbox" aria-label="Your list" onKeyDown={railKey} data-tq-left={left}
       onFocus={(e) => { if (!wrapRef.current?.contains(e.relatedTarget)) kbdBack.current = e.relatedTarget || null; }}>
       <BeforeCommit take={takeDrawn} />
       {!pile ? (error ? (
@@ -773,7 +783,7 @@ function Pile({ pile, current, onPull, error, onRetry, onSection, onCurrent, onM
                   <b>{mem.length} fyi</b>
                 </div>
               )}
-              {positioned.map(({ item: i, top }) => {
+              {positioned.map(({ item: i, top }, n) => {
                 const meta = rowMeta(i);
                 const isCur = ringed(i);
                 const inBatch = batched(i);
@@ -796,7 +806,7 @@ function Pile({ pile, current, onPull, error, onRetry, onSection, onCurrent, onM
                 // in its row's place"); urgent outranks it, so an urgent row wears urgent's shade alone
                 const imp = isImportant(i, hot);
                 const cls = ["tq-pile-row", falls(i.key) ? "landing entering" : entering.has(i.key) ? "entering" : "", i.settling ? "settling" : "", urgentDot ? "urgent" : imp ? "important" : "",
-                  isCur ? "current" : inBatch ? "inbatch" : i.key === nextKey ? "next" : ""].filter(Boolean).join(" ");
+                  isCur ? "current" : inBatch ? "inbatch" : i.key === nextKey ? "next" : "", n ? "" : "first", n === positioned.length - 1 ? "last" : ""].filter(Boolean).join(" ");
                 // NO PILLS ON A ROW (the owner, 2026-09-28: "nothing else has pill"): a row's state is its mark and word, the same
                 // for every lane - "ready to send" and "agent waiting on you" included
                 // ...and every other row says its lane - mark and word - unless that is the very

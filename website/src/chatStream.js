@@ -324,7 +324,7 @@ export const agentPills = (items, shared = false) => {
 };
 // ...a helper's own steps among them (walk 5: "4 steps" stood five minutes while the helper under one of them did all the work)
 const withKids = (ss) => ss.filter(isWork).flatMap((s) => [s, ...withKids(s.kids || [])]);
-const workRows = (parts) => (parts || []).flatMap((p) => (p.type === "edit" ? [p] : p.type === "work" ? withKids(p.steps) : []));
+export const workRows = (parts) => (parts || []).flatMap((p) => (p.type === "edit" ? [p] : p.type === "work" ? withKids(p.steps) : []));
 // ...AND ITS ONE LINE SAYS THE ROWS IT OPENS ON (the real-Claude walk, 2026-11-19: "3 steps - ran 2 commands, used a tool" opened on two rows,
 // and "1 step - used a tool" named nothing): counted from those rows, in their own words - the first few, then how many more
 const FEW = 3, LEADS = "skill", NOT_RUN = "not run";

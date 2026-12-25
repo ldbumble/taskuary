@@ -210,6 +210,8 @@ def state(store) -> dict:
            'ais': ais, 'keys': keys, 'mail': mail, 'connected': inbound, 'sorting': sorting, 'sorted': len(items), 'first_items': items,
            'empty': empty, 'next': nxt, 'ai_error': ai_error, 'mail_error': mail_err if step == 'email' else '', 'about_done': done_about,
            'more_connected': more_connected(store), 'dismissed': dismissed(store),
+           # ...never finished nor put away by him yet: its last page shows the first task an agent worked on (firsttask.py)
+           'first_time': not dismissed(store) and store.setting_writer(DISMISSED) == 'system',
            'sources': sources(store), 'source_types': source_types(), 'wall': wall_, **developer(store)}
     return {**out, **rail(out)}
 
@@ -1267,7 +1269,7 @@ def offer_about(store):
     them once (the owner, 2026-10-16: "on startup i still don't see ... the survey questions")."""
     if store.get_setting(ABOUT_OFFERED) is not None or _saved(store).get('done'): return
     store.set_setting(ABOUT_OFFERED, '1', 'system')
-    if dismissed(store): set_dismissed(store, False, 'system')
+    if dismissed(store): set_dismissed(store, False, 'upgrade')
 
 
 # THE MORNING DIGEST ON THE FIRST DAY (the owner, 2026-10-15: "on first startup it should show the full card ... run morning digest -

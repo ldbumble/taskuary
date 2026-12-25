@@ -83,6 +83,11 @@ On a computer where the agents' sandbox has to be set up first, that is one more
 complete** then offers what is optional: **Connect more apps**, and **I write code**, which turns on
 Developer mode and offers GitHub.
 
+Setup ends on real work. Agents start by themselves on work from people you know, so the last page
+shows the first task one worked on: what was asked, what the agent did, and what came of it, often a
+reply ready to send. One button opens it. Nothing goes out until you send it. If an agent is still at
+work you don't have to wait, and if nothing that came in needed one, the page says so.
+
 ### Open your first task
 
 Once a source is connected, what came in lands on the rail on the left, the things that need you

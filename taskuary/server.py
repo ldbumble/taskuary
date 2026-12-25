@@ -11338,6 +11338,12 @@ def first_run_finish():
     except Exception as e: logger.warning(f'setup: no first Morning digest - {e}')
     return firstrun.state(store)
 
+@app.get('/api/setup/first-run/task')
+def first_run_task(tid: int | None = None):
+    """Setup's last page: the first task an agent worked on, where it stands and what came of it - `tid` the one shown now, kept while it stands."""
+    from . import firsttask
+    return firsttask.read(store, tid)
+
 @app.post('/api/setup/first-run/connector')
 def first_run_connector(body: FirstRunConnBody):
     """A card that signed in (ChatGPT): tested and made the brain everywhere - or the answer says what it said."""

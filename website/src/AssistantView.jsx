@@ -102,6 +102,7 @@ import SetupSteps from "./SetupSteps.jsx";
 import { BriefCard, CardNav, DashboardCard, DayOpener, onYouCount, FyisCard, IdeaCard, MeetingCard, MessageCard, ReplyCard, ReportCard, SetupCard, SourceMark, WalkCard, sourceColor } from "./assistantCards.jsx";
 import { summarize } from "./walkSummary.js";
 import { refreshToday, useCalendarToday } from "./calendarToday.js";
+import DayRoom from "./dayRoom.jsx";
 import { onFirstRun, readFirstRun } from "./firstRunState.js";
 import FeedView from "./FeedView.jsx";
 import { takeMove, watchMove } from "./moveTiming.js";
@@ -192,28 +193,10 @@ const speak = (text) => {
 export const keyForRow = (r) => r.ReviewStatus === "pending" && r.ReviewId ? `review:${r.ReviewId}`
   : r.AgentWaiting && r.TaskId ? `agent:${r.TaskId}` : r.Channel === "report" ? `report:${r.MessageId}` : `msg:${r.MessageId}`;
 
-// THE DAY'S ROOM, HELD (2026-10-20): the meetings, the counts and the since-line land moments after the Walk row draws, and
-// each pushed it down under a reaching pointer. While any of them is still loading, the region above the row keeps the height
-// it settled at last time at this width - this browser's memory, so a first load has none and draws as before. Settled, the
-// region is its own height again, and the page looks exactly as it did.
-const DAY_H = "taskuary_day_height_live";
-const dayHeights = () => { try { return JSON.parse(window.localStorage.getItem(DAY_H) || "{}") || {}; } catch { return {}; } };
+// the day's whole, its height held while any of it loads (dayRoom.jsx)
 function DayHold({ loading, children }) {
-  const ref = useRef(null), today = useCalendarToday(), settled = !loading && !!today && !today.pending;
-  useLayoutEffect(() => {
-    const el = ref.current, w = () => String(Math.round(el.clientWidth / 10) * 10);
-    if (!el) return undefined;
-    if (!settled) { const h = dayHeights()[w()]; el.style.minHeight = h ? `${h}px` : ""; return undefined; }
-    el.style.minHeight = "";
-    const save = () => {
-      const { [w()]: _, ...rest } = dayHeights();   // newest last, a handful of widths kept
-      try { window.localStorage.setItem(DAY_H, JSON.stringify(Object.fromEntries([...Object.entries(rest).slice(-7), [w(), el.offsetHeight]]))); } catch { /* memory only */ }
-    };
-    save();
-    const ro = new ResizeObserver(save); ro.observe(el);
-    return () => ro.disconnect();
-  }, [settled]);
-  return <div ref={ref} className="tq-day-hold">{children}</div>;
+  const today = useCalendarToday();
+  return <DayRoom settled={!loading && !!today && !today.pending}>{children}</DayRoom>;
 }
 
 // ── the pipe: the top of the rail ────────────────────────────────────────────────────────────
@@ -261,14 +244,14 @@ function TodayActivity({ onReading }) {
     {failure} {data && `Showing figures from ${data.received.toLocaleTimeString()}. `}
     Retrying automatically. <button type="button" onClick={() => retry.current?.()}>Retry now</button>
   </div>;
-  if (failure && !data) return <div className="tq-day-pane">{warning}</div>;
+  if (failure && !data) return <DayRoom name="activity" settled={false}><div className="tq-day-pane">{warning}</div></DayRoom>;
   const { api: apiCost, hipaa } = todaySpend(data || {});
   const { counts, models, modelCount, groups, total } = dailyUsage(data || {});
   const num = n => n.toLocaleString("en-US");
   const hours = data?.tokens_by_start_hour || [];
   const peak = Math.max(1, ...hours);
   const icons = [MailOutlineRounded, TaskAltRounded, AssessmentOutlined, DataUsageRounded];
-  return <section className="tq-day-pane tq-activity" aria-label="Today's activity" data-tq-activity="">
+  return <DayRoom name="activity" settled={!!data}><section className="tq-day-pane tq-activity" aria-label="Today's activity" data-tq-activity="">
     <div className="tq-day-h">Today so far</div>
     {warning}
     <div className="tq-totals">
@@ -325,7 +308,7 @@ function TodayActivity({ onReading }) {
       {counts.missing > 0 && `Missing token counts for ${num(counts.missing)} ${counts.missing === 1 ? "record" : "records"}. `}
       {apiCost.missing > 0 && `${num(apiCost.missing)} API ${apiCost.missing === 1 ? "record" : "records"} excluded from cost.`}
     </small>}
-  </section>;
+  </section></DayRoom>;
 }
 
 // The one hook React runs BEFORE it changes the page (getSnapshotBeforeUpdate, class components only): Pile reads where its rows are

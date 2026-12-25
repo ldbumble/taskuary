@@ -329,7 +329,10 @@ def hear(store, tid: int, lines=(), turn: bool = False, sid: str = '', standing:
     # ...and a letter Taskuary sent on his press, come back from his Sent folder, is no input at all (the owner, 2026-11-13: two letters
     # waited, he sent one, and its copy coming back set the other aside - "how am i supposed to send 2 messages then")
     # ...each message greying only the cards it bears on (proposals.bears: to its sender, or on its thread); his line, every card
-    joined = {str(x['MessageId']): x for x in _mail(store, tid)} if any(k == 'mail' for k, _ in new) else {}
+    # ...nor the task's own row, his ask filed as its first session opens (ownwork.ensure): one filed a beat after a card was raised set it
+    # aside as "Not sent - You wrote again after it" (macOS CI, 2026-12-25)
+    from .ownwork import is_own
+    joined = {str(x['MessageId']): x for x in _mail(store, tid) if not is_own(x)} if any(k == 'mail' for k, _ in new) else {}
     mails = [(joined[r]['T'], joined[r]) for k, r in new if k == 'mail' and r in joined]
     if (line := [r for k, r in new if k == 'line']) or mails:
         from . import proposals

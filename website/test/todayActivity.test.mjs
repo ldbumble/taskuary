@@ -23,7 +23,7 @@ test("TodayActivity fetches usage, keeps the last figures on timeout and retries
     return { data: { spend: {}, usage_models: [{ basis: "hipaa", input: 100, cached: 25, output: calls, model: "sample" }] } };
   }};
   const deps = { React, ...React, ...spend, coalesce, api, onLive: (_, read) => { refresh = read; return () => {}; },
-    MailOutlineRounded: "i", TaskAltRounded: "i", AssessmentOutlined: "i", DataUsageRounded: "i" };
+    DayRoom: "div", MailOutlineRounded: "i", TaskAltRounded: "i", AssessmentOutlined: "i", DataUsageRounded: "i" };
   const Card = new Function(...Object.keys(deps), code + ";return TodayActivity")(...Object.values(deps));
   const el = document.querySelector("main"), root = createRoot(el);
   try {

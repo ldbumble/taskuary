@@ -252,6 +252,12 @@
 .tq-day-box { display: flex; flex-direction: column; gap: 8px; text-align: left; }
 .tq-day-pane { min-width: 0; background: var(--tq-panel, #fffdfb); border: 1px solid var(--tq-border, #e6e0d6); border-radius: 10px; padding: 9px 14px 10px; }
 .tq-day-pane { display: flex; flex-direction: column; }
+/* a pane still loading stands in the room it had last time (dayRoom.jsx): its edge is where it will be, so what lands fills it and moves nothing */
+.tq-day-room { display: grid; grid-template-columns: minmax(0, 1fr); }
+/* ...and today's tokens come up in it, where they stand */
+.tq-token-detail { animation: tq-day-land .24s ease-out; }
+@keyframes tq-day-land { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .tq-token-detail { animation: none; } }
 .tq-activity {
   container-type: inline-size;
   gap: 12px;

@@ -1,0 +1,11 @@
+// Throwaway: a routine's head and a wide sheet on a phone. node browser/look-rest.mjs <out> <name>
+import { mkdir, writeFile } from "node:fs/promises"; import path from "node:path";
+const { startHarness } = await import("./harness.mjs");
+const OUT = path.resolve(process.argv[2]), NAME = process.argv[3], sleep = (ms) => new Promise((r) => setTimeout(r, ms)); await mkdir(OUT, { recursive: true });
+const h = await startHarness(), log = [];
+try { for (const [w, theme] of [[390, "light"], [390, "dark"], [1440, "light"]]) { const page = await h.newPage(); page.on("pageerror", (e) => log.push(`pageerror ${e.message}`)); await page.setViewport({ width: w, height: 844, deviceScaleFactor: 2 }); await page.emulateMediaFeatures([{ name: "prefers-color-scheme", value: theme }]);
+  const shot = async (n) => page.screenshot({ path: path.join(OUT, `rs-${n}-${w}-${theme}-${NAME}.png`), captureBeyondViewport: false }), go = async (x, ms = 2600) => { await page.evaluate((v) => { location.hash = v; }, x); await sleep(ms); };
+  await page.goto(h.ui, { waitUntil: "domcontentloaded" }); await page.waitForFunction(() => document.querySelector(".tq-welcome-head, .tq-compose-box"), { timeout: 60000 }); await sleep(2500);
+  await go("report=new-agent"); await shot("routine");
+  for (const id of [31, 5, 6, 30]) { await go(`task=${id}`, 3200); const n = await page.evaluate(() => { const t = [...document.querySelectorAll(".tq-published-table")].filter((e) => e.getBoundingClientRect().width > 0); const wide = t.find((e) => e.scrollWidth > e.clientWidth + 4) || t[0]; wide?.scrollIntoView({ block: "center" }); return t.map((e) => `${e.clientWidth}/${e.scrollWidth} ${getComputedStyle(e).backgroundImage.length}`); }); await sleep(700); log.push(`${w} ${theme} task ${id}: ${JSON.stringify(n)}`); if (n.length) { await shot(`sheet-${id}`); await page.evaluate(() => document.querySelectorAll(".tq-published-table").forEach((e) => { e.scrollLeft = 9999; })); await sleep(300); await shot(`sheet-${id}-end`); } }
+  await page.close(); } } catch (e) { log.push(`FAILED ${e.message}`); } finally { await writeFile(path.join(OUT, `log-rest-${NAME}.txt`), log.join("\n") + "\n"); console.log(log.join("\n")); await h.close(); }

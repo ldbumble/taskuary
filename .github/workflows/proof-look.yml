@@ -12,6 +12,8 @@ jobs:
         what:
           - pulse:old
           - pulse:new
+          - rest:old
+          - rest:new
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
@@ -40,6 +42,8 @@ jobs:
             heads:*) node browser/look-heads.mjs "$RUNNER_TEMP/look" new ;;
             pulse:old) git fetch -q --depth 1 origin one-page-head && git checkout -q FETCH_HEAD -- src && node browser/look-pulse.mjs "$RUNNER_TEMP/look" old ;;
             pulse:*) node browser/look-pulse.mjs "$RUNNER_TEMP/look" new ;;
+            rest:old) git fetch -q --depth 1 origin one-page-head && git checkout -q FETCH_HEAD -- src && node browser/look-rest.mjs "$RUNNER_TEMP/look" old ;;
+            rest:*) node browser/look-rest.mjs "$RUNNER_TEMP/look" new ;;
             fonts) node browser/font-scan.mjs "$RUNNER_TEMP/look" ;;
             gray:old) git fetch -q --depth 1 origin master && git checkout -q FETCH_HEAD -- src && node browser/look-gray.mjs "$RUNNER_TEMP/look" old ;;
             gray:*) node browser/look-gray.mjs "$RUNNER_TEMP/look" new ;;

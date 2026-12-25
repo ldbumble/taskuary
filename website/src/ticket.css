@@ -5,7 +5,7 @@
    itself reads the result; a failed press turns it red. In a narrow card (a phone, the chat at half width) the stub is a band over the content. */
 :root {
   --tq-display: 'Space Grotesk', 'IBM Plex Sans', system-ui, sans-serif;
-  --tk-line: #DCE0DA; --tk-ink: #172019; --tk-kind: #46514A; --tk-label: #7A867C; --tk-muted: #5E6A60;
+  --tk-line: #DCE0DA; --tk-ink: #172019; --tk-kind: #46514A; --tk-label: #5F6B61; --tk-muted: #5E6A60;
   --tk-mail: #EEF1EC; --tk-mail-edge: #C9D0C6;
   --tk-post: #E8F0F8; --tk-post-edge: #BCD0E4;
   --tk-ask: #F6EFE2; --tk-ask-edge: #DCCBA8; --tk-ask-ink: #6B5527;
@@ -18,14 +18,14 @@
   --qc-took: #1C1B18; --qc-took-ink: #FFFFFF;
 }
 html[data-theme="dark"] {
-  --tk-line: #4A4C47; --tk-ink: #ECEAE4; --tk-kind: #CBD2C8; --tk-label: #A5B0A7; --tk-muted: #B4BCB5;
+  --tk-line: #5E615A; --tk-ink: #ECEAE4; --tk-kind: #CBD2C8; --tk-label: #A5B0A7; --tk-muted: #B4BCB5;
   --tk-mail: #30342F; --tk-mail-edge: #535A51;
   --tk-post: #2B323B; --tk-post-edge: #4C5D70;
   --tk-ask: #3A3428; --tk-ask-edge: #6A5A3A; --tk-ask-ink: #E6CF9F;
   --tk-ok-bg: #233A2A; --tk-ok-edge: #3F6B4B; --tk-ok: #8FD3A0;
   --tk-fail-bg: #432624; --tk-fail-edge: #7A4039; --tk-fail: #F2A59B;
   --tk-no-bg: #363833; --tk-no-edge: #555950; --tk-no: #BDC4BB;
-  --tk-press: #2F7A55; --tk-press-hover: #368A60; --tk-press-ink: #FFFFFF; --tk-press-off: #3E4A42;
+  --tk-press: #2F7A55; --tk-press-hover: #338259; --tk-press-ink: #FFFFFF; --tk-press-off: #3E4A42;
   --tk-post-face: #444A42;
   --qc-chip-bg: #4A3A22; --qc-chip: #F3C98B; --qc-lean: #CFCBC2; --qc-row: #34332E; --qc-row-hover: #3E3D37; --qc-left: #8A887F;
   --qc-took: #EEEAE3; --qc-took-ink: #1C1B18;
@@ -40,7 +40,7 @@ html[data-theme="dark"] {
 .tq-tk-main [data-tq-held-commands] { padding: 7px 9px; font-size: 12px; line-height: 1.4; }
 
 /* THE STUB: 210px, tinted by kind, a dashed edge on its right */
-.tq-tk-stub { width: 210px; flex: none; box-sizing: border-box; padding: 12px 14px; display: flex; flex-direction: column; gap: 10px; min-width: 0;
+.tq-tk-stub { width: 210px; flex: none; box-sizing: border-box; padding: 12px 14px 12px 16px; display: flex; flex-direction: column; gap: 10px; min-width: 0;
   background: var(--tk-mail); border-right: 1px dashed var(--tk-mail-edge); transition: background-color 160ms ease, border-color 160ms ease; }
 /* Reserve most of the card for the draft. Recipient rows still wrap within the stub. */
 @container tq-tk (min-width: 600px) { .tq-tk-stub { width: clamp(190px, 25cqw, 230px); } }
@@ -73,9 +73,10 @@ html[data-theme="dark"] {
   background: var(--tk-press); color: #fff; }
 .tq-tk-on { display: flex; align-items: center; gap: 8px; }
 /* ...his lines to change, in the stub: the value's own type, a dashed rule under it while it is his */
-/* ...a line his to change and the same line once it went stand in one box: one 18px line, 2px over and under, a rule under it */
+/* ...a line his to change and the same line once it went stand in one box: one 18px line, its room under it over the rule - so its
+   words stand on the line of the facts beside it (a post's "In" and "Flair" stood 2px under its "On" and "As") */
 .tq-tk-stub [data-tq-act-line], .tq-tk-stub [data-tq-act-line-read] { display: block; box-sizing: border-box; width: 100%; min-height: 23px; font-size: 13px !important; font-weight: 600 !important;
-  line-height: 18px !important; padding: 2px 0 !important; border: 0; border-bottom: 1px solid transparent; }
+  line-height: 18px !important; padding: 0 0 4px !important; border: 0; border-bottom: 1px solid transparent; }
 .tq-tk-stub textarea[data-tq-act-line] { border-bottom: 1px dashed var(--tk-mail-edge); }
 /* ...the kind on one line, the stamp beside it: a stamp never pushes the kind onto a second line */
 .tq-tk-kind > b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -98,9 +99,9 @@ html[data-theme="dark"] {
 .tq-tk-title textarea { border-bottom: 1px dashed transparent; }
 .tq-tk-title textarea:hover, .tq-tk-title textarea:focus { border-bottom-color: var(--tk-line); }
 .tq-tk-main :is([data-tq-act-text], [data-tq-sent-text], [data-tq-draft-box] textarea) { font-size: 13px !important; line-height: 1.45 !important; }
-/* ...the box's own room lies outside the column, as at its sides: its last line the column's 22px off the bar, never MUI's 16.5px more
+/* ...the box's own room lies outside the column, as at its sides: its last line the column's 12px off the bar, never MUI's 8.5px more
    (the owner, 2026-12-14: "extra space on bottom") - its edge, shown on hover, reaches into that room and no further */
-.tq-tk-main [data-tq-draft-box] .MuiInputBase-root { margin: 0 -14px -16.5px; }
+.tq-tk-main [data-tq-draft-box] .MuiInputBase-root { margin: 0 -14px -8.5px; }
 /* Only the last editor can borrow space from the footer. Keep the full
    outline above the toggle, including inside a bulk review row. */
 .tq-tk-main [data-tq-draft-box]:has(> [data-tq-fold-press]) .MuiInputBase-root { margin-bottom: 0; }
@@ -108,6 +109,10 @@ html[data-theme="dark"] {
 .tq-tk-main [data-tq-draft-box] .MuiOutlinedInput-notchedOutline { border-color: var(--tk-line); }
 /* ...its last row shown stands its column's own room off the bar, never a row's gap more (a pull request's Branch line stood 8px lower than a title's) */
 .tq-tk-main > [data-tq-card-body] > :not(:has(~ :not([data-tq-hidden], style))) { margin-bottom: 0 !important; }
+/* ...a label's column in its own letters: the shell counts a label in plain ones (Artifact headWidth), and these are capitals spaced out, a third wider -
+   counted plain, BRANCH and EMAIL SIGNATURE ran past the column and pushed their own values off its edge */
+.tq-tk-main.tq-tk-main [data-tq-field-row] .tq-head-col.tq-head-col { min-width: 0; }
+.tq-tk-main.tq-tk-main:has([data-tq-field-row] ~ [data-tq-field-row]) [data-tq-field-row] .tq-head-col.tq-head-col { min-width: calc(var(--tq-head-w, 4em) * 1.36); }
 .tq-tk-main [data-tq-field-row] .tq-head-col { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.08em; color: var(--tk-label) !important; }
 
 /* A POST, AS ITS NETWORK WILL SHOW IT: its face, its name, when and who sees it, the words, its picture across the whole preview */
@@ -145,7 +150,7 @@ html[data-theme="dark"] {
 .tq-tk-bar .tq-tk-row > .tq-tk-result.tq-tk-result { max-width: 62%; display: inline-block; line-height: 44px; text-align: center; }
 .tq-tk-when a { color: var(--tq-link, #55697a); }
 /* ...a failed press: its reason whole, under the bar */
-.tq-tk-why { padding: 0 18px 14px; margin-top: -4px; font-size: 13px; line-height: 1.5; color: var(--tk-fail); white-space: pre-wrap; overflow-wrap: anywhere; }
+.tq-tk-why { padding: 0 16px 14px; margin-top: -4px; font-size: 13px; line-height: 1.5; color: var(--tk-fail); white-space: pre-wrap; overflow-wrap: anywhere; }
 .tq-tk-why[data-tone="info"] { color: var(--tk-muted); }
 .tq-review-group { display: flow-root; min-width: 0; }
 .tq-review-group > .tq-turn-frame { min-height: max-content; }
@@ -153,7 +158,7 @@ html[data-theme="dark"] {
 .tq-card-feedback > .tq-tk-why { margin: 0; padding: 8px 12px; color: var(--tq-danger, #913d34);
   border-inline-start: 3px solid currentColor; background: var(--tq-inset, #f6f4f1); border-radius: 4px; }
 .tq-card-feedback > .tq-tk-why[data-tone="info"] { color: var(--tq-secondary, #746e64); }
-.tq-tk-under { padding: 0 18px 14px; }
+.tq-tk-under { padding: 0 16px 14px; }
 .tq-tk-under:empty { display: none; }
 
 /* NARROW (a phone, the chat at half width) - and a band wherever the content needs the card's whole width (a file, a view, a card in a card):
@@ -171,24 +176,22 @@ html[data-theme="dark"] {
 }
 @container tq-tk (max-width: 560px) {
   .tq-tk-cols { flex-direction: column; }
-  .tq-tk-stub { width: auto; border-right: 0; border-bottom: 1px dashed var(--tk-mail-edge); flex-direction: row; flex-wrap: wrap; gap: 12px 24px; padding: 16px 18px; }
+  .tq-tk-stub { width: auto; border-right: 0; border-bottom: 1px dashed var(--tk-mail-edge); flex-direction: row; flex-wrap: wrap; gap: 12px 24px; padding: 16px; }
   .tq-tk-stub > .tq-tk-kind { flex-basis: 100%; }
   .tq-tk-stub > .tq-tk-fact { flex: 0 1 auto; max-width: 100%; }
-  .tq-tk-main { padding: 18px; }
-  .tq-tk-main.tq-tk-post { padding: 16px; }
+  .tq-tk-main, .tq-tk-main.tq-tk-post { padding: 16px; }
   .tq-tk-bar { padding: 12px 14px; }
   .tq-tk-bar .MuiButton-contained, .tq-tk-bar .tq-tk-result.tq-tk-result { min-width: 140px; }
   .tq-tk-bar .MuiButton-contained[data-tq-busy], .tq-tk-bar .tq-tk-row > .tq-tk-result.tq-tk-result {
     padding-inline: 7px; font-size: 12px;
   }
   .tq-tk-bar .tq-tk-when { padding-inline: 0; font-size: 12px; }
-  .tq-tk-why, .tq-tk-under { padding-left: 14px; padding-right: 14px; }
 }
 .tq-tk-band .tq-tk-cols { flex-direction: column; }
-.tq-tk-band .tq-tk-stub { width: auto; border-right: 0; border-bottom: 1px dashed var(--tk-mail-edge); flex-direction: row; flex-wrap: wrap; align-items: baseline; gap: 10px 24px; padding: 14px 18px; }
+.tq-tk-band .tq-tk-stub { width: auto; border-right: 0; border-bottom: 1px dashed var(--tk-mail-edge); flex-direction: row; flex-wrap: wrap; align-items: baseline; gap: 10px 24px; padding: 14px 16px; }
 /* ...its kind and stamp on a line of their own: a stamp coming beside the kind never pushes the facts onto another line (a bulk row grew 52 px) */
 .tq-tk-band .tq-tk-stub > .tq-tk-kind { flex: 0 0 100%; }
-.tq-tk-band .tq-tk-main { padding: 18px; }
+.tq-tk-band .tq-tk-main { padding: 16px; }
 /* ...a ticket inside a ticket (a tab of a set, a bulk row opened) lies flat in it: no edge of its own */
 .tq-turn-frame .tq-turn-frame.tq-tk { width: auto; max-width: none; border: 0; border-radius: 0; margin: 0; }
 
@@ -204,8 +207,11 @@ html[data-theme="dark"] .tq-turn-frame.tq-qc { box-shadow: 0 1px 2px rgba(0,0,0,
 .tq-qc [data-tq-ask] + [data-tq-ask] { margin-top: 24px; }
 .tq-qc [data-tq-ask-question] { font-size: 16px !important; font-weight: 600 !important; line-height: 1.4 !important; margin-bottom: 10px !important; color: var(--tk-ink) !important; }
 .tq-qc.tq-qc-many [data-tq-ask-question] { font-size: 15px !important; }
-/* ...its bar the same room over its presses as the card's 28px under them (the owner, 2026-12-14: the same above and below the button) */
-.tq-qc .tq-tk-bar { border-top: 0; padding: 28px 0 0; }
+/* ...its bar the same room over its presses as under them (the owner, 2026-12-14: the same above and below the button): 12px each, the press's own
+   44px box the rest - 28px each stood a lone Dismiss in a blank band a quarter of the card tall */
+.tq-qc .tq-tk-bar { border-top: 0; padding: 12px 0 0; }
+.tq-turn-frame.tq-qc:has(> .tq-tk-bar) { padding-bottom: 12px; }
+.tq-qc:has(> .tq-tk-bar) [data-tq-ask]:not(:has(~ [data-tq-ask])) { margin-bottom: 0; }
 .tq-qc .tq-tk-why { padding: 12px 0 0; margin: 0; }
 
 /* Draft options switch the text in the editor. Keep them visually distinct from approval actions. */
@@ -264,13 +270,13 @@ html[data-theme="dark"] .tq-turn-frame.tq-qc { box-shadow: 0 1px 2px rgba(0,0,0,
 .tq-tk-headband .tq-view-title.tq-view-title { font: 600 16px/1.3 var(--tq-display); color: var(--tk-ink); }
 .tq-turn-frame.tq-published-page { border-color: var(--tk-line); box-shadow: none; }
 .tq-turn-frame.tq-published-page > .tq-published-row, .tq-turn-frame.tq-published-page > .tq-published-list { background: var(--tk-mail); border-bottom: 1px dashed var(--tk-mail-edge) !important;
-  padding: 14px 14px 14px 18px; }
+  padding: 14px 12px 14px 16px; }
 .tq-turn-frame.tq-published-page > .tq-published-row + *, .tq-turn-frame.tq-published-page > .tq-published-list + * { border-top: 0; }
 .tq-turn-frame.tq-published-page .tq-published-name { flex-direction: column-reverse; gap: 4px; }
-.tq-turn-frame.tq-published-page .tq-published-name b { font: 600 17px/1.35 var(--tq-display); color: var(--tk-ink); }
-.tq-turn-frame.tq-published-page > .tq-published-list .tq-card-title { font: 600 17px/1.35 var(--tq-display); }
+.tq-turn-frame.tq-published-page .tq-published-name b { font: 600 16px/1.35 var(--tq-display); color: var(--tk-ink); }
+.tq-turn-frame.tq-published-page > .tq-published-list .tq-card-title { font: 600 16px/1.35 var(--tq-display); }
 /* ...its one filled press is Download; Copy beside it a quiet word */
-.tq-turn-frame.tq-published-page > :is(.tq-published-row, .tq-published-list) .MuiButton-root { height: 44px; padding: 0 12px; border-radius: 8px; font-size: 13.5px; font-weight: 600; color: var(--tk-ink); }
+.tq-turn-frame.tq-published-page > :is(.tq-published-row, .tq-published-list) .MuiButton-root { height: 44px; padding: 0 12px; border-radius: 8px; font-size: 13px; font-weight: 600; color: var(--tk-ink); }
 .tq-turn-frame.tq-published-page > :is(.tq-published-row, .tq-published-list) .MuiButton-root[data-tq-download], .tq-turn-frame.tq-published-page > :is(.tq-published-row, .tq-published-list) .MuiButton-root[data-tq-download-all] {
   padding: 0 18px; background: var(--tk-press); color: var(--tk-press-ink); }
 .tq-turn-frame.tq-published-page > :is(.tq-published-row, .tq-published-list) .MuiButton-root:is([data-tq-download], [data-tq-download-all]):hover { background: var(--tk-press-hover); }

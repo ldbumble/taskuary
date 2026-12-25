@@ -102,4 +102,10 @@
 .tq-published[data-tq-turn-files] .tq-published-textview > .tq-published-text, [data-tq-sheet-preview] > .tq-published-table {
   background: linear-gradient(to top, var(--tq-frame-bg, #fff) 45%, transparent) bottom / 100% 28px no-repeat local,
     linear-gradient(to top, var(--tq-more, rgb(38 37 33 / .13)), transparent) bottom / 100% 12px no-repeat scroll, var(--tq-frame-bg, #fff); }
+/* ...and a sheet wider than its card on the same shade at its right edge: a phone cut the last column mid-number, as if that were the number */
+.tq-published[data-tq-turn-files] .tq-published-page > .tq-published-table, [data-tq-sheet-preview] > .tq-published-table {
+  background: linear-gradient(to top, var(--tq-frame-bg, #fff) 45%, transparent) bottom / 100% 28px no-repeat local,
+    linear-gradient(to left, var(--tq-frame-bg, #fff) 45%, transparent) right / 28px 100% no-repeat local,
+    linear-gradient(to top, var(--tq-more, rgb(38 37 33 / .13)), transparent) bottom / 100% 12px no-repeat scroll,
+    linear-gradient(to left, var(--tq-more, rgb(38 37 33 / .13)), transparent) right / 14px 100% no-repeat scroll, var(--tq-frame-bg, #fff); }
 html[data-theme="dark"] { --tq-more: rgb(0 0 0 / .38); }

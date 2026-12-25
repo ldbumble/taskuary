@@ -20,7 +20,7 @@ export default function DayRoom({ name = "", settled, children }) {
     const save = () => {
       if (el.querySelector("details[open]")) return;              // the tokens opened to read are not the room the next load needs
       const { [w()]: _, ...rest } = heights(name);   // newest last, a handful of widths kept
-      try { window.localStorage.setItem(keyOf(name), JSON.stringify(Object.fromEntries([...Object.entries(rest).slice(-7), [w(), el.offsetHeight]]))); } catch { /* memory only */ }
+      try { window.localStorage.setItem(keyOf(name), JSON.stringify(Object.fromEntries([...Object.entries(rest).slice(-7), [w(), Math.round(100 * el.getBoundingClientRect().height) / 100]]))); } catch { /* memory only */ }
     };
     save();
     const ro = new ResizeObserver(save); ro.observe(el);

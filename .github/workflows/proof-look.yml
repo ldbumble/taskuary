@@ -10,11 +10,10 @@ jobs:
       fail-fast: false
       matrix:
         what:
+          - cards:xlsx,longcsv,markdown
           - app:1440:light
           - app:1440:dark
           - app:430:light
-          - home:old
-          - home:new
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6

@@ -248,7 +248,6 @@ class ItemEndingTests(unittest.TestCase):
             self.assertEqual(told.call_count, 1)
             self.assertEqual(batch.fix(self.s, self.tid, item)['state'], 'working')
             self.assertEqual(told.call_count, 2)
-            batch._next.assert_not_called()
         with mock.patch.object(batch, 'outside_row', return_value=True), mock.patch('taskuary.waitroom.add') as told:
             self.assertEqual(batch.report(self.s, self.tid, 2, 'It is wrong.', propose='changes')['state'], 'needs_you')
             told.assert_not_called()

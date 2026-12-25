@@ -213,7 +213,7 @@ def outcome_of(store, task) -> dict:
             **({'next_check': check} if (check := checkback.of_task(task)) else {})}
 
 
-def outcome_context(store, task, carried='') -> str:
+def outcome_context(store, task, carried='', acts=True) -> str:
     """Missing outcome facts for a fresh or resumed turn. A routine home keeps its original title as Task.Goal."""
     from .store import goal_of
     cfg = outcome_of(store, task)
@@ -227,7 +227,7 @@ def outcome_context(store, task, carried='') -> str:
         line = f'{label}: {value}'
         if flat(line) not in given: lines.append(line)
     # Keep the owner's stored goal intact. The same completion rule travels with it across harnesses.
-    if goal_of(task) or cfg.get('goal'):
+    if acts and (goal_of(task) or cfg.get('goal')):
         from . import shipped
         rule = shipped.prompt('task-follow-up')
         if flat(rule) not in given: lines.append(rule)

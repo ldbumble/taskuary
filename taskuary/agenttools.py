@@ -352,7 +352,7 @@ TOOLS = {
                     'subject': _STR, 'cc': {'type': 'array', 'items': _STR, 'description': 'email reply: with only=true, its only copies; with only=false, added to Reply all'},
                     'bcc': {'type': 'array', 'items': _STR},
                     'answers': {'type': 'integer', 'description': 'reply: the message it answers'},
-                    'batch_item': {'type': 'integer', 'description': 'a task of several items: the number of the one this card ends'},
+                    'batch_item': {'type': 'integer'},
                     'only': {'type': 'boolean', 'description': 'email reply to a group: true - the reply target and any `cc` only; false - everyone on it (Reply all). A group reply names one.'},
                     'from': {'type': 'string', 'description': 'email: a connected mailbox'},
                     'guessed': {'type': 'array', 'items': _STR, 'description': 'addresses you guessed'},

@@ -29,8 +29,8 @@ export const turnStart = (t) => ((t?.began || t?.started) ? (t.began || t.starte
 export const RunClock = ({ start, at = null }) => {
   const [now, setNow] = useState(() => Date.now()), stop = React.useContext(StopCtx), [stopping, setStopping] = useState(false);
   useEffect(() => { const t = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(t); }, []);
-  return <span data-tq-ran="" data-tq-run-clock="" style={{ textTransform: "none", letterSpacing: 0, fontWeight: 500, marginLeft: 8 }}>
-    {start == null ? null : `· ${when(at || new Date(start))} · ${elapsedText(Math.max(0, now - start))}`}
+  return <span data-tq-ran="" data-tq-run-clock="">
+    {start == null ? null : `${when(at || new Date(start))} · ${elapsedText(Math.max(0, now - start))}`}
     {stop && (stopping ? <span data-tq-stopping="" style={{ marginLeft: 6, fontStyle: "italic" }}>· Stopping…</span>
       : <IconButton size="small" data-tq-stop-run="" aria-label="Stop the agent" title="Stops this turn - the chat stays, and what you type next carries on"
         onClick={() => { setStopping(true); stop(); }} sx={{ ml: 0.5, p: 0.25, my: "-6px", verticalAlign: "-3px" }}><CloseIcon sx={{ fontSize: 13 }} /></IconButton>)}</span>;

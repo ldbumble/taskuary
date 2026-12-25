@@ -18,7 +18,7 @@ import json, re
 from datetime import datetime
 from urllib.parse import quote
 from . import connectorcatalog, settings_schema, wanames
-from .store import _fold, task_ref, TQ_REF, TYPED_REF
+from .store import _fold, SQLiteStore, task_ref, TQ_REF, TYPED_REF
 from .inboxes import TYPES as INBOXES
 
 from .routing import CHAT_CHANNELS as CHAT        # the one list of chat channels (routing.py)
@@ -74,7 +74,10 @@ def _where(m: dict, store=None) -> str:
     return m.get('SourceName') or ch
 
 
-def _in(text, w) -> bool: return _fold(w) in _fold(text)          # the store's own match: a LIKE %word%, folded
+def _in(text, w) -> bool:
+    "The store's own match: a LIKE %word%, folded - or what the word is short for (SQLiteStore.SHORT_FOR)."
+    t, w = _fold(text), _fold(w)
+    return w in t or SQLiteStore.SHORT_FOR.get(w, w) in t
 
 
 def _ids(words) -> set:
@@ -129,11 +132,11 @@ def _tasks(store, q: str, words, status: str = '', today: bool = False, n: int =
     if today:
         d = datetime.now().strftime('%Y-%m-%d')
         ts = sorted((t for t in ts if str(t.get('ClosedAt') or '')[:10] == d), key=lambda t: str(t.get('ClosedAt')), reverse=True)
-    lw, ids = [w.lower() for w in words], _ids(words) | named(q)
+    ids = _ids(words) | named(q)
     if not status and not today: ts += [t for i in named(q) - {t['TaskId'] for t in ts} if (t := store.get_task(i))]
     # the id typed first, then open before closed, a title naming every word before one matched only through its mail, newest first
     ts.sort(key=lambda t: str(t.get('UpdatedAt') or t.get('CreatedAt') or ''), reverse=True)
-    ts.sort(key=lambda t: (t['TaskId'] not in ids, t.get('Status') in CLOSED, not all(w in (t.get('Title') or '').lower() for w in lw)))
+    ts.sort(key=lambda t: (t['TaskId'] not in ids, t.get('Status') in CLOSED, not all(_in(t.get('Title'), w) for w in words)))
     top, mail = ts[:n or (N_DONE if today else N_TASKS)], {}
     for r in store._rows(f"SELECT TaskId, Channel, SourceName, Subject, FromName, FromEmail, ExternalId, SourceLink, Direction, SentAt, CreatedAt FROM message WHERE TaskId IN "
                          f"({','.join('?' * len(top))})", [t['TaskId'] for t in top]) if top else []:

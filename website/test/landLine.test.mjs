@@ -3,7 +3,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { cameIn, landed, landing, sent, waitedFor } from "../src/landLine.js";
+import { cameIn, landed, landing, riseOf, sent, waitedFor } from "../src/landLine.js";
 
 test("his line lands once, where it stands: sent at rest, or heard after its wait here", () => {
   const look = {}; sent("l1"); assert.equal(landing("l1", "Hi"), "sent"); landed("l1"); assert.equal(landing("l1", "Hi"), "", "never again");
@@ -23,10 +23,19 @@ test("whatever comes in on the right while he has the task open lands the same w
   waitedFor(look, 9, ["l4"]); cameIn(look, 9, ["m:7"]); waitedFor(look, 9, []); cameIn(look, 9, ["m:7", "l4"]); assert.equal(landing("l4"), "heard", "his own that waited is heard, not new"); landed("l4");
 });
 
-test("only its paint is scaled, and nothing moves where motion is turned down", () => {
+test("his own floats up from the box and never a long way, what came from elsewhere settles where it stands", () => {
+  const view = { bottom: 700 };
+  assert.equal(riseOf({ bottom: 660 }, view), 40, "from the box's top edge"); assert.equal(riseOf({ bottom: 200 }, view), 72, "a chat with little in it: a short way still");
+  assert.equal(riseOf({ bottom: 740 }, view), 0, "under the edge: it settles in place");
+});
+
+test("painted only, one slow float with no bounce, and nothing moves where motion is turned down", () => {
   const css = readFileSync(new URL("../src/generalWorkspace.css", import.meta.url), "utf8"), i = css.indexOf("[data-tq-land]");
   assert.ok(css.slice(0, i).trimEnd().endsWith("@media (prefers-reduced-motion: no-preference) {"));
-  assert.match(css.slice(i, css.indexOf("}", i)), /transform-origin: 100% 50%/, "its right edge stands still: never past the chat's");
-  const frames = css.slice(css.indexOf("@keyframes tqLand "), css.indexOf("/* ITS MARK STANDS"));
-  assert.deepEqual([...new Set([...frames.matchAll(/[{;]\s*([a-z-]+):/g)].map((m) => m[1]))].sort(), ["opacity", "transform"]);
+  assert.match(css.slice(i, css.indexOf("}", i)), /transform-origin: 100% 100%/, "its right edge stands still: never past the chat's");
+  const frames = css.slice(css.indexOf("@keyframes tqWaitIn"), css.indexOf("/* WHOSE WORDS THEY ARE"));
+  assert.deepEqual([...new Set([...frames.matchAll(/[{;]\s*([a-z-]+):/g)].map((m) => m[1]))].sort(), ["opacity", "scale", "translate"], "nothing that lays the page out again, or paints it");
+  assert.deepEqual([...css.match(/@keyframes tqLand \{.*\}/)[0].matchAll(/scale: ([^;]+);/g)].map((m) => m[1]), ["var(--tq-land-from)", "1"], "larger, then its size: it never dips under it");
+  // ...long enough to see, short enough never to be waited for (the owner, 2026-12-25: "still a little too quick", "not too slow")
+  const secs = +css.match(/--tq-land-time: ([\d.]+)s/)[1]; assert.ok(secs >= 0.8 && secs <= 1.2, `${secs} s`);
 });

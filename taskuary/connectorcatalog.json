@@ -3759,7 +3759,7 @@
       "title": "Zoom",
       "group": "Everything else",
       "planned": false,
-      "desc": "Your Zoom meetings and cloud recordings for the agents and reports - GET /users/me/meetings, /users/me/recordings?from=2026-11-01. Reads only.",
+      "desc": "Your Zoom meetings and cloud recordings for the agents and reports - GET /users/me/meetings, /users/me/recordings?from=2026-11-01. With Inbound on, each recorded meeting that finishes comes in with its transcript. Reads only.",
       "match": [
         "zoom"
       ],
@@ -4002,7 +4002,46 @@
       }
     },
     {
+      "type": "granola_notes",
+      "title": "Granola",
+      "group": "Everything else",
+      "planned": false,
+      "desc": "Each meeting that finishes comes in once, with its transcript as a file, as one task. Off until you switch on Inbound.",
+      "match": [
+        "granola",
+        "granola notes",
+        "meeting notes",
+        "transcript"
+      ]
+    },
+    {
+      "type": "fireflies_notes",
+      "title": "Fireflies.ai",
+      "group": "Everything else",
+      "planned": false,
+      "desc": "Each meeting that finishes comes in once, with its transcript as a file, as one task. Off until you switch on Inbound.",
+      "match": [
+        "fireflies",
+        "fireflies.ai",
+        "meeting notes",
+        "transcript"
+      ]
+    },
+    {
+      "type": "meetily",
+      "title": "Meetily",
+      "group": "Everything else",
+      "planned": false,
+      "desc": "Each meeting that finishes comes in once, with its transcript as a file, as one task. Read from Meetily PRO on this computer. Off until you switch on Inbound.",
+      "match": [
+        "meetily",
+        "meeting notes",
+        "transcript"
+      ]
+    },
+    {
       "type": "granola",
+      "system": "granola_notes",
       "title": "Granola",
       "group": "Everything else",
       "planned": false,
@@ -4017,6 +4056,7 @@
     },
     {
       "type": "fireflies",
+      "system": "fireflies_notes",
       "title": "Fireflies.ai",
       "group": "Everything else",
       "planned": false,

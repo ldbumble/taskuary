@@ -53,7 +53,7 @@
 <div class="entry on">
       <a class="page" href="./connections" aria-current="page">Connections</a>
       <button class="chev" type="button" aria-expanded="true" aria-label="Hide Connections's sections"></button>
-      <div class="secs"><a class="sec" href="#what-a-connection-is" data-sec="what-a-connection-is">What a connection is</a><a class="sec" href="#the-five-roles" data-sec="the-five-roles">The five roles</a><a class="sec" href="#mail" data-sec="mail">Mail</a><a class="sec" href="#chat" data-sec="chat">Chat</a><a class="sec" href="#repositories-and-trackers" data-sec="repositories-and-trackers">Repositories and trackers</a><a class="sec" href="#shared-inboxes-phones-forms-and-candidates" data-sec="shared-inboxes-phones-forms-and-candidates">Shared inboxes, phones, forms and candidates</a><a class="sec" href="#replies-go-back-where-the-work-came-from" data-sec="replies-go-back-where-the-work-came-from">Replies go back where the work came from</a><a class="sec" href="#data-and-report-sources" data-sec="data-and-report-sources">Data and report sources</a><a class="sec" href="#coding-clis-and-ai-providers" data-sec="coding-clis-and-ai-providers">Coding CLIs and AI providers</a><a class="sec" href="#voice-notes-and-dictation" data-sec="voice-notes-and-dictation">Voice notes and dictation</a><a class="sec" href="#a-vendors-own-mcp-server" data-sec="a-vendors-own-mcp-server">A vendor's own MCP server</a><a class="sec" href="#a-vendors-api-read-with-a-key" data-sec="a-vendors-api-read-with-a-key">A vendor's API, read with a key</a><a class="sec" href="#cards-that-sign-in-with-your-own-app" data-sec="cards-that-sign-in-with-your-own-app">Cards that sign in with your own app</a><a class="sec" href="#mail-and-messages-a-vendor-pushes" data-sec="mail-and-messages-a-vendor-pushes">Mail and messages a vendor pushes</a><a class="sec" href="#a-system-with-no-card" data-sec="a-system-with-no-card">A system with no card</a><a class="sec" href="#adding-another-of-the-same-kind" data-sec="adding-another-of-the-same-kind">Adding another of the same kind</a><a class="sec" href="#pushing-something-in-yourself" data-sec="pushing-something-in-yourself">Pushing something in yourself</a></div>
+      <div class="secs"><a class="sec" href="#what-a-connection-is" data-sec="what-a-connection-is">What a connection is</a><a class="sec" href="#the-five-roles" data-sec="the-five-roles">The five roles</a><a class="sec" href="#mail" data-sec="mail">Mail</a><a class="sec" href="#chat" data-sec="chat">Chat</a><a class="sec" href="#repositories-and-trackers" data-sec="repositories-and-trackers">Repositories and trackers</a><a class="sec" href="#shared-inboxes-phones-forms-and-candidates" data-sec="shared-inboxes-phones-forms-and-candidates">Shared inboxes, phones, forms and candidates</a><a class="sec" href="#meetings-that-finished" data-sec="meetings-that-finished">Meetings that finished</a><a class="sec" href="#replies-go-back-where-the-work-came-from" data-sec="replies-go-back-where-the-work-came-from">Replies go back where the work came from</a><a class="sec" href="#data-and-report-sources" data-sec="data-and-report-sources">Data and report sources</a><a class="sec" href="#coding-clis-and-ai-providers" data-sec="coding-clis-and-ai-providers">Coding CLIs and AI providers</a><a class="sec" href="#voice-notes-and-dictation" data-sec="voice-notes-and-dictation">Voice notes and dictation</a><a class="sec" href="#a-vendors-own-mcp-server" data-sec="a-vendors-own-mcp-server">A vendor's own MCP server</a><a class="sec" href="#a-vendors-api-read-with-a-key" data-sec="a-vendors-api-read-with-a-key">A vendor's API, read with a key</a><a class="sec" href="#cards-that-sign-in-with-your-own-app" data-sec="cards-that-sign-in-with-your-own-app">Cards that sign in with your own app</a><a class="sec" href="#mail-and-messages-a-vendor-pushes" data-sec="mail-and-messages-a-vendor-pushes">Mail and messages a vendor pushes</a><a class="sec" href="#a-system-with-no-card" data-sec="a-system-with-no-card">A system with no card</a><a class="sec" href="#adding-another-of-the-same-kind" data-sec="adding-another-of-the-same-kind">Adding another of the same kind</a><a class="sec" href="#pushing-something-in-yourself" data-sec="pushing-something-in-yourself">Pushing something in yourself</a></div>
     </div>
 <div class="entry">
       <a class="page" href="./tasks-and-agents">Tasks and agents</a>
@@ -623,6 +623,74 @@ trust the source. A Front or Help Scout message written by one of your own teamm
 Google Forms needs no key of its own - it reads with the Google Sheets card&#39;s sign-in, minted with the
 forms scopes. Nothing is approved or changed in any of them; the one thing that goes back is a reply you
 Send (below).</p>
+<h2 id="meetings-that-finished">Meetings that finished<a class="anchor" href="#meetings-that-finished" aria-label="Link to this section">#</a></h2>
+<p>A finished meeting comes in like a mail: once, with when it was, who was invited, a link back, its notes, and the
+whole transcript as a file. It opens one task. That task&#39;s agent writes the summary, makes a task for each thing
+you agreed to do (linked back to the meeting, and not where a task already has it), and checks back on what others
+owe you. It is off on every card until you switch it on, and starts from that moment - earlier meetings never come in.</p>
+<table>
+<thead>
+<tr>
+<th>Card</th>
+<th>Where the switch is</th>
+<th>What it needs</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><strong>Microsoft Teams</strong></td>
+<td>Inbound, <em>Finished meetings</em></td>
+<td>Your Microsoft 365 admin (below); transcription started in the meeting</td>
+</tr>
+<tr>
+<td><strong>Zoom</strong></td>
+<td><em>Finished meetings</em> on the card</td>
+<td>Cloud recording with audio transcripts; the app&#39;s cloud recording and meeting summary read scopes. Meetings you host</td>
+</tr>
+<tr>
+<td><strong>Fathom</strong></td>
+<td><em>Finished meetings</em> on the card</td>
+<td>An API key</td>
+</tr>
+<tr>
+<td><strong>Granola</strong></td>
+<td>Inbound</td>
+<td>An API key (Business or Enterprise plan)</td>
+</tr>
+<tr>
+<td><strong>Fireflies.ai</strong></td>
+<td>Inbound</td>
+<td>An API key</td>
+</tr>
+<tr>
+<td><strong>Meetily</strong></td>
+<td>Inbound</td>
+<td>Meetily PRO running on this computer, with its Automation API on</td>
+</tr>
+</tbody></table>
+<p>A transcript is other people&#39;s words. The agent starts by itself only where you know everyone who was invited;
+with an outsider in the meeting, or a card that does not say who was there (Zoom, Meetily), the task waits for
+<strong>Trust</strong>. That Trust covers every later meeting from the same card. Nothing said in a meeting sends, pays or
+changes anything: that is still a card you press.</p>
+<p>A meeting whose transcript is not there yet is asked for again for two days, and the card says which one it is
+waiting for and why. Notes with no transcript come in on their own after three hours.</p>
+<h3 id="teams-what-your-microsoft-365-admin-does">Teams: what your Microsoft 365 admin does<a class="anchor" href="#teams-what-your-microsoft-365-admin-does" aria-label="Link to this section">#</a></h3>
+<ol>
+<li><strong>Approve reading transcripts.</strong> On the Teams card, under Inbound, switch on <em>Finished meetings</em> and press
+<strong>Get the admin approval link</strong>. It asks for <code>OnlineMeetingTranscript.Read.All</code>
+(<a href="https://learn.microsoft.com/en-us/graph/permissions-reference">always an admin&#39;s to approve</a>),
+<code>OnlineMeetings.Read</code> and <code>Calendars.Read</code>, delegated: it reads what you may already read. Your mail and chat
+sign-in does not change, and nobody signs in again. The app registration has to list these three permissions.</li>
+<li><strong>Let apps read transcripts.</strong> Teams admin center, Meetings, Meeting settings,
+<a href="https://learn.microsoft.com/en-us/microsoftteams/meeting-transcript-api-access">Transcript API access</a>: turn on
+<em>Microsoft Graph access</em>, which is off by default, and <em>Include speaker attribution</em> so the transcript says who spoke.</li>
+<li><strong>Allow transcription</strong> in the <a href="https://learn.microsoft.com/en-us/microsoftteams/meeting-transcription-captions">meeting policy</a>
+(on by default). Somebody still has to start it in each meeting, or the meeting is set to record and transcribe by itself.</li>
+</ol>
+<p>A card that reads with a company app and a client secret instead needs the application permissions
+<code>OnlineMeetingTranscript.Read.All</code>, <code>OnlineMeetings.Read.All</code>, <code>Calendars.Read</code> and <code>User.ReadBasic.All</code>, and an
+<a href="https://learn.microsoft.com/en-us/graph/cloud-communication-online-meeting-application-access-policy">application access policy</a>
+for the people it reads. Microsoft <a href="https://learn.microsoft.com/en-us/microsoftteams/platform/graph-api/meeting-transcripts/overview-transcripts">does not charge</a>
+for reading transcripts, and no Copilot licence is needed. A personal Teams account has none to read.</p>
 <h2 id="replies-go-back-where-the-work-came-from">Replies go back where the work came from<a class="anchor" href="#replies-go-back-where-the-work-came-from" aria-label="Link to this section">#</a></h2>
 <p>A reply drafted on a task that a helpdesk, a chat, a phone line or a social account filed goes back on
 that item&#39;s own thread when you press Send - never before. Each of those cards has a <strong>Replies</strong> switch:</p>

@@ -94,6 +94,7 @@ def way_in(t: str) -> str:
     from .assistant_bots import KINDS as private_bots
     from .connectorcatalog import by_type, source_types
     from .mailboxread import KINDS, TOOL
+    from .meetings import KEYED as MEETING_CARDS
     from .outbound import MAILBOXES
     from .store import DEFAULT_ROLES
     cat = by_type(t) or {}
@@ -102,6 +103,7 @@ def way_in(t: str) -> str:
     if cat.get('preset'): return way_in(cat['preset']['type'])           # ...a mailbox preset is the card it fills in
     if t in MAILBOXES:
         return f"a mailbox: {f'its mail is read with {TOOL}; ' if t in KINDS else ''}an email from it is propose (kind email) with `from` set to its address"
+    if t in MEETING_CARDS: return 'it brings finished meetings in, each kept on its task with its transcript (search_messages)'
     if t in source_types() or 'trigger' in DEFAULT_ROLES.get(t, '') or cat.get('replies'):
         return 'it brings work in, kept on its tasks (search_messages); an answer on it is propose (kind reply)'
     if str(cat.get('group') or '').startswith(('AI', 'Agent tools')): return 'it runs for the agents, with nothing of its own to read'

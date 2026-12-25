@@ -8,6 +8,7 @@ import weakref
 from loguru import logger
 from . import vault
 from .inboxes import TYPES as INBOXES, NAMES as INBOX_NAMES     # the helpdesks and newer trackers: seeded and triggering like the rest
+from .meetings import NAMES as MEETING_NAMES, KEYED as MEETING_CARDS     # cards whose finished meetings come in (meetings.py)
 from .apireads import types as _read_types                     # a vendor's REST API read (apireads.json): each row a card
 from .connectorcatalog import map_secrets, secret_keys         # the config fields a card declares secret: sealed like the Secret column
 from . import shipped, slowwhere
@@ -1456,6 +1457,7 @@ _ROLES = {'outlook': 'trigger', 'teams': 'trigger', 'slack': 'trigger', 'telegra
           **{t: 'trigger,report' if t in _read_types() else 'trigger' for t in INBOXES},
           # ...and the cards that are only that: GitHub (its repos' pickers carry what comes in), the image and video models, and speech to
           # text, which the funnel and the prompt box ask for by being on
+          **dict.fromkeys(MEETING_CARDS, ''),           # ...a card that only brings meetings in brings nothing until he switches it on
           **dict.fromkeys(('github', 'openai_image', 'azure_openai_image', 'xai_image', 'image_server', 'gemini_image', 'stability_image',
                            'openrouter_image', 'replicate_image', 'runway_image', 'kling', 'gemini_stt', 'groq_stt', 'openai_stt', 'deepgram',
                            'elevenlabs_stt', 'stt_server', 'local_whisper', 'assemblyai', 'speechmatics', 'gladia', 'azure_speech',
@@ -2162,7 +2164,7 @@ class SQLiteStore:
                          ('trello', 'Trello'), ('notion', 'Notion'), ('discord', 'Discord'),
                          ('mattermost', 'Mattermost'), ('rocketchat', 'Rocket.Chat'),
                          ('matrix', 'Matrix'), ('google_chat', 'Google Chat'),
-                         ('sentry', 'Sentry'), ('pagerduty', 'PagerDuty'), *INBOX_NAMES.items(),
+                         ('sentry', 'Sentry'), ('pagerduty', 'PagerDuty'), *INBOX_NAMES.items(), *((t, MEETING_NAMES[t]) for t in MEETING_CARDS),
                          ('prometheus', 'Prometheus'), ('datadog', 'Datadog'),
                          ('intacct', 'Sage Intacct'), ('quickbooks', 'QuickBooks Online'), ('amazon_sp', 'Amazon (Seller Central & Business)'), ('stripe', 'Stripe'), ('teller', 'Bank & card feed (Teller)'),
                          ('simplefin', 'Bank & card feed (SimpleFIN)'),

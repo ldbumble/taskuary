@@ -59,7 +59,7 @@ const CHANNEL_LABELS = { email: "Mailboxes", teams: "Teams chats", slack: "Slack
   square: "Square disputes", paypal: "PayPal disputes", woocommerce: "WooCommerce orders", bigcommerce: "BigCommerce orders",
   front: "Front conversations", helpscout: "Help Scout conversations", gorgias: "Gorgias tickets", ringcentral: "RingCentral calls & texts",
   aircall: "Aircall calls", dialpad: "Dialpad calls", typeform: "Typeform responses", jotform: "Jotform submissions",
-  surveymonkey: "SurveyMonkey responses", tally: "Tally submissions", google_forms: "Google Forms responses", lever: "Lever candidates",
+  surveymonkey: "SurveyMonkey responses", tally: "Tally submissions", google_forms: "Google Forms responses", lever: "Lever candidates", meeting: "Meetings",
   instagram: "Instagram comments", facebook_pages: "Facebook Page comments & messages", x: "X mentions", wordpress: "WordPress comments",
   aws: "AWS buckets & log groups", azure: "Azure containers & workspaces" };
 

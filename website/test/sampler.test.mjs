@@ -56,3 +56,24 @@ test("a pane of the page laid over the chat's side is read as covering it; one b
   assert.equal((await frame(900)).cover, undefined, "the view beside the chat covers nothing of it");
 });
 
+// THE CHAT GLIDES TO WHERE IT IS SCROLLED (chatGlide.js; 2026-12-25): truth.chat_only_grows counts every top from the chat's first line, and that
+// line glides with the rest - so the whole chat gliding is no row moving, and a row that moves by itself as it glides is still caught
+test("a chat that glides has moved no row; a row that moves by itself while it glides has", async () => {
+  const tops = async (glide, slip = 0) => {
+    const { window } = new JSDOM('<!doctype html><body><div data-tq-task-page="7"><div class="tq-aui-viewport"><div class="tq-conv"><div data-tq-item="m:1">One</div><div data-tq-item="m:2">Two</div></div></div></div></body>',
+      { runScripts: "outside-only", pretendToBeVisual: true, url: "http://localhost/#task=7" });
+    const $ = (q) => window.document.querySelector(q), one = $('[data-tq-item="m:1"]'), two = $('[data-tq-item="m:2"]');
+    if (glide) $(".tq-conv").style.transform = `matrix(1, 0, 0, 1, 0, ${glide})`;
+    const box = (top, height) => ({ top, bottom: top + height, left: 10, right: 400, width: 390, height });
+    window.Element.prototype.getBoundingClientRect = function () { return this === one ? box(100 + glide, 40) : this === two ? box(150 + glide + slip, 40) : box(0, 600); };
+    window.MessageChannel = class { port1 = {}; port2 = { postMessage() {} }; };
+    window.eval(SAMPLER);
+    await new Promise((ok) => setTimeout(ok, 400));
+    const f = window.__tqFrames.at(-1); window.close();
+    return Array.from(f.items, (x) => x[2]);      // ...an array of this page, not of the one it was read in
+  };
+  const still = await tops(0);
+  assert.deepEqual(still, [100, 150]);
+  assert.deepEqual(await tops(77.4), still, "all of it 77 px on its way: nothing moved in the chat");
+  assert.deepEqual(await tops(77.4, 26), [100, 176], "one row 26 px off its place as it glides: seen");
+});

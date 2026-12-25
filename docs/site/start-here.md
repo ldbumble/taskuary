@@ -204,15 +204,17 @@ Runs Taskuary without putting Python on the host:
 ```bash
 git clone https://github.com/ldbumble/taskuary
 cd taskuary
-docker compose up
+docker compose up -d
 ```
 
-The container opens no browser, and the page signs in only from a link Taskuary hands out. Ask it
-for one, then open the address it prints (it works once, within two minutes):
+Wait for Taskuary to start, then request a sign-in link.
 
 ```bash
 docker compose exec taskuary taskuary --link
 ```
+
+If the app is still starting, wait a few seconds and run the link command again. By default the link
+uses `127.0.0.1:7787`. Open it in a browser on the Docker host within two minutes. It works once.
 
 Data lives in the `taskuary-data` volume. The container gives you
 the Assistant, its rail, Reports and Connections; coding CLIs and the optional WhatsApp bridge stay

@@ -338,7 +338,7 @@
     <h2>Runs on your computer</h2>
     <p class="lead">Taskuary stores your workspace locally. A hosted model receives context for the work it does. You can choose a local model, and connected services still exchange data when you use them. <a href="https://github.com/ldbumble/taskuary/blob/master/docs/PRIVACY.md">Privacy</a></p>
     <div class="faq">
-      <details><summary>Approve replies and proposed changes</summary><p>Replies stay drafts until you press Send. You can edit a reply before sending it, or dismiss a proposed change. You can let other steps skip their press: save a permission, set a task to run without asking, or let a report or routine send to people you list. A task that runs without asking still waits before it messages people or pays. On a GitHub repository you connect, a coding agent can push, comment and merge by itself until you set that connection to read.</p></details>
+      <details><summary>Approve replies and proposed changes</summary><p>Replies stay drafts until you press Send. You can edit a reply before sending it, or dismiss a proposed change. You can let other steps skip their press: save a permission, set a task to run without asking, or let a report or routine send to people you list. Run without asking can approve eligible task actions. Direct actions on connected repositories and scheduled deliveries use their own permissions. On a GitHub repository you connect, a coding agent can push, comment and merge by itself until you set that connection to read.</p></details>
       <details><summary>All your tools</summary><p>Every inflow, one workspace. Connects to the tools you already use — Outlook, Gmail, Slack, Teams, WhatsApp, SMS, calendars, spreadsheets, CRMs and local files — without changing how your team works.</p></details>
       <details><summary>Let incoming work start the task</summary><p>A vendor asking for an invoice can become a task with a draft reply. A receipt you only need to read can stay FYI.</p></details>
       <details><summary>Working with sensitive data?</summary><p>You can use a local model, or your organisation’s own AI account. Taskuary isn’t HIPAA certified and hasn’t had a compliance audit, so check with your compliance team first.</p></details>
@@ -396,9 +396,10 @@ pip install "taskuary[desktop]"</div>
         <p>For a home server. Gives you the inbox and reports. Agents don’t run in Docker yet.</p>
         <div class="code"><button type="button" class="cp" onclick="copyCode(this)">copy</button>git clone https://github.com/ldbumble/taskuary
 cd taskuary
-docker compose up -d
-<span class="c"># prints your sign-in link. It works once, within two minutes:</span>
-docker compose exec taskuary taskuary --link</div>
+docker compose up -d</div>
+        <p>Wait for Taskuary to start, then request a sign-in link.</p>
+        <div class="code"><button type="button" class="cp" onclick="copyCode(this)">copy</button>docker compose exec taskuary taskuary --link</div>
+        <p>If the app is still starting, wait a few seconds and run the link command again. By default the link uses <code>127.0.0.1:7787</code>. Open it in a browser on the Docker host within two minutes. It works once.</p>
       </div>
     </div>
   </div>

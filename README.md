@@ -54,14 +54,14 @@ Taskuary checks where a message came from, who sent it, what’s already in the 
 | When a message arrives | What happens |
 | --- | --- |
 | A follow-up adds details to a request | Taskuary can add it to the original task alongside the files, decisions and checklist. |
-| An agent can handle the request | Choose **Send to agent** or let eligible tasks start automatically. You can set this separately for general and coding agents. |
+| An agent can handle the request | On work from people you know, an agent can start by itself. You can turn that off, separately for general and coding agents, and choose **Send to agent** yourself. |
 | You need to act | The task stays on your list. If a colleague takes it over, choose **Watch it** to follow the conversation. |
 | It’s a newsletter, a thank-you or a routine update | The message can go to **FYI** without creating a task. |
 | The sender is unknown or the message contains suspicious instructions for the agent | Taskuary waits for your review before starting an agent. |
 
 ### Six messages, three decisions
 
-In the example below, three audit emails become one task. With automatic starts enabled, agents gather the audit files, investigate a discrepancy in the accounts and draft a WhatsApp reply. You can review, edit or dismiss each proposed message. A thank-you on Teams goes to **FYI**.
+In the example below, three audit emails become one task. Agents gather the audit files, investigate a discrepancy in the accounts and draft a WhatsApp reply. You can review, edit or dismiss each proposed message. A thank-you on Teams goes to **FYI**.
 
 <picture>
   <source media="(max-width: 600px)" srcset="https://raw.githubusercontent.com/ldbumble/taskuary/master/docs/readme/triage-mobile.png">
@@ -109,9 +109,12 @@ taskuary
 
 1. Choose **Claude Code**, **Codex**, **Gemini**, an API provider or a local model. Your provider may charge for usage.
 2. Before connecting a work account, review [what your AI provider receives](https://github.com/ldbumble/taskuary/blob/master/docs/PRIVACY.md) and [how approvals and saved permissions work](https://taskuary.com/docs/security).
-3. Open **Connections** and add one inbox. Check how Taskuary handles a familiar request before enabling automatic starts.
+3. Open **Connections** and add one inbox. Gmail with an app password is the quickest. Outlook and Teams need a [one-time Microsoft app registration](https://taskuary.com/docs/connections#how-microsoft-sign-in-works).
+4. Agents start by themselves on work from people you know. To start each one yourself, turn off auto-start in **Settings**. You can also set a daily limit on AI calls there. No limit is set at first.
 
-You can revoke saved permissions in **Settings → Agent permissions**.
+Replies stay drafts until you press **Send**. A permission you save, or a task, report or routine you set to run without asking, can skip that press.
+
+On a GitHub or GitLab repository you connect, a coding agent can push, comment, and open and merge pull requests without asking. Set that connection to **read** in **Settings → Agent permissions** to approve each one. You can revoke saved permissions there too.
 
 ## Get help or contribute
 

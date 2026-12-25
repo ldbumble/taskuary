@@ -24,7 +24,7 @@ Taskuary calls the services you connect, and nothing else:
 | Where | What is sent | When |
 |---|---|---|
 | **The AI model you choose** (a hosted provider or a coding CLI) | The text a step needs: each incoming message for triage, and the task's context - the thread, what you typed, relevant notes and documents - for drafts, the Assistant and agents | Every time a model is asked something. Triage reads each new message from the channels you connect |
-| **Your connected systems** (mail, chats, trackers, business systems, data sources) | The calls that read from them, and - after your press - what you approved to send, post or change | While a connection is on |
+| **Your connected systems** (mail, chats, trackers, business systems, data sources) | The calls that read from them, and what you approve or allow an agent to send, post or change | While a connection is on |
 | **Your phone channel** (WhatsApp, Telegram), if you set one up | The messages of a session you start from your phone, through that service | Only while you are talking to it |
 | **Web search and page readers**, if you connect one | The searches and page addresses an agent asks for | When an agent uses them |
 | **A CLI's or skill's own source**, when you install one from Taskuary | The download request for that CLI, model or skill | When you press Install or import a skill |
@@ -65,16 +65,21 @@ Where it runs: what Taskuary sends to a hosted model, a background agent run, an
 
 ## Permissions and approvals
 
-- **Nothing goes out until you approve it.** A reply, an email, a post, a payment, an order or a tracker change an
-  agent prepares waits on the task with a button; your press runs it.
+- **Replies and messages stay drafts until you press Send.** A post, an order or a tracker change an agent prepares
+  waits on the task with a button too. A permission you saved, or a task, report or routine you set to run without
+  asking, can skip that press. A payment always waits for you.
 - **Each connection has a ceiling** - read, write or admin - under **Settings → Agent permissions**. Set a connection
   an agent should only read to *read*.
-- **A stranger does not start an agent.** Work from someone outside the circle you set waits for your Start.
+- **A stranger does not start an agent.** On work from people you know, agents start by themselves by default. You can
+  turn that off in **Settings**, and set a daily limit on AI calls (none is set at first). Work from anyone else waits
+  until you press **Trust**.
 - **Agents run inside a sandbox.** On Windows an agent runs as a separate Windows user, and on macOS inside a Seatbelt
   profile. It can't read Taskuary's own data folder, your browser profiles or your saved keys. Inside that sandbox a
   coding agent on your own task has a shell and its CLI's permission prompts are off, so it can read and change your
   other files as you can. Agents don't run on Linux yet. See [Security](https://taskuary.com/docs/security) for the full list of limits.
-- **A push waits for your press.** A coding agent's `git push` (and anything that deploys) is held until you approve it - unless you set that repository's GitHub connection to act on its own, in which case it goes straight through.
+- **Code repositories work differently.** On a GitHub or GitLab repository you connect, a coding agent can push, comment,
+  open and merge pull requests, and publish releases without asking. Set that connection to *read* and each of those
+  waits for your press. A force-push always waits. On a repository you haven't connected, a push to the default branch waits too.
 - **Link sharing** is off by default. Turned on, a second listener on your network serves only the shared links; the
   app and its API stay on `127.0.0.1`.
 

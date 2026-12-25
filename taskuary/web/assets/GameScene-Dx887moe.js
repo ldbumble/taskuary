@@ -1,4 +1,8 @@
+<<<<<<<< HEAD:taskuary/web/assets/GameScene-Bw46k-0_.js
 import{r as Xe,j as be,B as Ke,a0 as $s,a1 as Dh,a3 as _c,a5 as Zr,T as ci,$ as jr,v as vc,eU as xc}from"./index-DITNqZXP.js";/**
+========
+import{r as Xe,j as be,B as Ke,a0 as $s,a1 as Dh,a3 as _c,a5 as Zr,T as ci,$ as jr,v as vc,eY as xc}from"./index-CMgHJsxv.js";/**
+>>>>>>>> pr/316:taskuary/web/assets/GameScene-Dx887moe.js
  * @license
  * Copyright 2010-2025 Three.js Authors
  * SPDX-License-Identifier: MIT

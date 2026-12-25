@@ -11,11 +11,13 @@
 // make a task and it appears, ask the assistant and it answers - and none of it survives a
 // reload, which is exactly what a visitor expects of a demo.
 import FIXTURES from "./demoFixtures.json";
+import schema from "../../taskuary/settings_schema.json";
 import { hint, label } from "./buttons.js";
 import { track } from "./demoTrack";
 import { demoTerminalRecording } from "./demoTerminal.js";
 import { BAKERY, DEMO_ASSISTANT_TIMELINE, createDemoAssistantState, installDemoAssistantTimeline } from "./demoAssistantData.js";
 import { fmtStamp, rebase, shiftDays } from "./demoClock.js";
+import { demoSearch, demoWords } from "./demoSearch.js";
 import { STATIC_OUTPUTS } from "./taskOutputs.js";
 import { demoRepair, demoSaveSource, demoStepTest, installDemoWorkflows } from "./demoWorkflows.js";
 import { installNumbersWorkflow, finishNumbersWorkflow, isGuidedDemo, NUMBERS_TASK, NUMBERS_MESSAGE, NUMBERS_REVIEW, NUMBERS_REQUEST, NUMBERS_RESULT } from "./demoNumbers.js";
@@ -255,6 +257,8 @@ const read = (url) => {
   m = p.match(/^\/api\/terminals\/([a-z0-9]+)$/);
   if (m) return clone(state["/api/terminals/scrollback"]?.[m[1]]) || clone(demoTerminalRecording(m[1], state));
   if (p.startsWith("/api/feed")) return clone(state["/api/feed"]);
+  if (p === "/api/search") return demoSearch(state, new URLSearchParams(query(url)).get("q") || "", schema.knobs);
+  if (p === "/api/search/words") return demoWords(state);
   // Hub: canonical route backed by the legacy fixture key so old recordings still load.
   if (p === "/api/hub" || p === "/api/handbook") {
     const qs = Object.fromEntries(new URLSearchParams(query(url)));

@@ -305,6 +305,29 @@ def auto_start_ok(store, msg: dict, mid: int, kind: str, own: bool = False) -> t
     return (True, '') if own else senders.known(store, msg, exclude_mid=mid, deep=True)      # `own`: the owner's own line or press - no sender to check
 
 
+def _let_in(store, msg: dict, f: dict, intent: dict, actor: str, note: str, cfg, pol, mine) -> dict:
+    "One arrival triage called work, on its input's batch (batch.let_in) - and the batch's agent started, or why it was not."
+    from . import batch
+    ref, conv = (lambda st: batch.source_ref(msg.get('channel'), msg.get('source_name') or msg.get('channel'), st)), msg.get('conversation_id')
+    if conv and (on := next((t for st in (False, True) if (t := store.open_batch(ref(st))) and store.batch_item(t, conv)), None)):
+        return batch.follow_up(store, msg, on, actor, cfg=cfg, pol=pol, mine=mine)       # a room's next line, said to be another matter: the room is one item
+    mid = _land(store, msg, None, 'routed')
+    ok, who = auto_start_ok(store, msg, mid, 'coding' if f['kind'] == 'coding' else 'general')
+    tid = batch.let_in(store, mid, f['kind'], actor, f"triage: {route_head(intent['intent'], f['kind'])}" + (f" - {intent['why']}" if intent.get('why') else '') + note,
+                       _stored_verdict(intent))
+    t = store.get_task(tid) or {}
+    # ...how pressing the task is, is its most pressing item's
+    from .triage import LEVELS
+    level = lambda p: LEVELS.index(p) if p in LEVELS else 0
+    if level(f['priority']) > level(t.get('Priority')):
+        store.update_task(tid, {'Priority': f['priority']}, actor)
+    if (due := intent.get('due')) and not str(t.get('DueAt') or '9') <= due: remind.set_due(store, tid, due, actor)
+    bring_along(store, tid, intent)
+    if not ok: not_started(store, tid, who)
+    elif not batch.live(tid): batch.start(store, tid)
+    return {'status': 'created', 'task_id': tid, 'message_id': mid}
+
+
 def _start_workflow(store, msg: dict, intent: dict, actor: str, note: str = '') -> dict | None:
     """Run the workflow triage named for this mail, and file the mail on its run task. None - the mail becomes a task of its own,
     as it would have - when the workflow is gone or off, or when it would put an AGENT on the words of a sender who may not start
@@ -513,36 +536,16 @@ def _queue(store, done: set, first: set, only_first: bool, limit: int) -> list:
 
 
 def _rank_first(store, rows: list) -> list:
-    """Bulk processing: a rank-mode arrival is judged in VALUE order, and only the head of it is
-    judged at all - the rest keep their place and are judged as slots open. A clear-mode arrival is
-    untouched by any of this, including in a store where some other connector ranks.
-
-    Triage is the expensive call. Ranking first is what makes 300 pull requests affordable; judging
-    only the head is what makes it fast."""
+    """Bulk processing: the arrivals of a connection that ranks are judged in VALUE order, so the best fill its open batch first (batch.let_in).
+    A connection worked one by one is untouched by any of this, including where some other one ranks."""
     from . import rank
     if not rows or not rank.any_rank(store): return rows
     ranked = [r for r in rows if rank.mode_for(store, r) == 'rank']
     if not ranked: return rows
     try: rank.rank_pending(store, arrivals=ranked)
     except Exception as e: logger.debug(f'ranking the pool failed, arrival order stands: {e}')
-    fresh = {r['MessageId']: r for r in store.pending_triage(_ALL, ranked=True)}
     keep = {r['MessageId'] for r in ranked}
-    # a batched input (a repository, a board) lets its head in as ONE task (batch.py); only its follow-ups - a comment on
-    # an item already let in - go on to triage; the rest join an open batch with room or wait for the next (batch.admit)
-    from . import batch
-    follow = batch.admit(store, [fresh[m] for m in fresh if m in keep and batch.batches(fresh[m].get('Channel'))])
-    # each input's OWN batch size: a repo firehose and a mailbox are not the same appetite
-    heads, in_order = {}, list(follow)
-    for mid in fresh:
-        if mid not in keep or batch.batches(fresh[mid].get('Channel')): continue
-        ch = str(fresh[mid].get('Channel') or '')
-        # the head is what is still FREE of it: judged arrivals the owner has not dealt with hold their places
-        if ch not in heads: heads[ch] = max(0, rank.head_size(store, ch) - store.ranked_held(ch))
-        if heads[ch] <= 0: continue
-        heads[ch] -= 1
-        in_order.append(fresh[mid])
-    # a ranked input is ONE line in value order (_conv_key): lanes side by side started its head in whatever order their threads woke
-    return [r for r in rows if r['MessageId'] not in keep] + [{**r, '_ranked': True} for r in in_order]
+    return [r for r in rows if r['MessageId'] not in keep] + [{**r, '_ranked': True} for r in store.pending_triage(_ALL, ranked=True) if r['MessageId'] in keep]
 
 
 def await_quiet(store, channels, timeout: float) -> bool:
@@ -594,8 +597,8 @@ class _Lane:
 
 
 def _conv_key(r) -> str:
-    "What is judged one row at a time: a conversation, and a ranked input's head (its order is its value, _rank_first)."
-    return f"r:{r.get('Channel')}" if r.get('_ranked') else f"c:{r['ConversationId']}" if r.get('ConversationId') else f"m:{r['MessageId']}"
+    "What is judged one row at a time: a conversation, and a ranked input (its order is its value, _rank_first)."
+    return f"r:{r.get('Channel')}:{r.get('SourceName')}" if r.get('_ranked') else f"c:{r['ConversationId']}" if r.get('ConversationId') else f"m:{r['MessageId']}"
 
 
 def _throttled(e) -> bool:
@@ -1079,15 +1082,10 @@ def _ingest(store, msg: dict, actor: str, llm, file_only: bool) -> dict:
         # resemblance (PW-016); the closed task of a thread stays closed and the reply stays on the
         # thread, judged afresh (PW-017)
         r = identity_route(store, msg)
-        # a follow-up on one item of a batch still being worked opens THAT line, then lands as any message does (land_on), its agent told -
-        # only triage is skipped: it would judge the whole task, which is four items and not the one this comment was written on (batch.py)
-        if r['decision'] == 'attach' and not r.get('reopen'):
-            from . import batch
-            if batch.is_batch(store, r['task_id']) and store.batch_item(r['task_id'], msg.get('conversation_id')):
-                batch.arrived(store, r['task_id'], msg.get('conversation_id'), f"{msg.get('from_name') or msg.get('from_email') or 'someone'} wrote on it since")
-                if worked(store, r['task_id']): batch.brief_file(store, r['task_id'])          # ...the file its agent reviews from: this head's diff
-                return land_on(store, msg, r['task_id'], None, actor, cfg=cfg, pol=pol, mine=mine,
-                               reason=f"a follow-up on one item of {task_ref(r['task_id'])}'s batch - its line opens again")
+    # a follow-up on one item of a batch still being worked opens THAT line - a mail, a chat line or a comment
+    from . import batch
+    if r['decision'] == 'attach' and not r.get('reopen') and batch.is_batch(store, r['task_id']) and store.batch_item(r['task_id'], msg.get('conversation_id')):
+        return batch.follow_up(store, msg, r['task_id'], actor, cfg=cfg, pol=pol, mine=mine)
     split_from = r.get('split_from')     # the thread's or the room's task, when triage said this is a different job (new_job, rel new)
     held = ''                            # why the coding agent was NOT auto-started (a robot or a stranger)
     notes, notes_left = [], 0            # standing notes the classifier saw, and any that did not fit
@@ -1256,6 +1254,9 @@ def _ingest(store, msg: dict, actor: str, llm, file_only: bool) -> dict:
         # work too, so a group line read as `new` or unsure was named "the same as" it and joined all the same - the second road onto one
         # task. Work on another channel's task still joins by same_as; the room's own takes same_problem true (chat_route, `room`).
         if same and same in (r.get('room') or ()): same = None
+        # ...nor does one of an input worked in bulk join a whole batch by it: it is an item beside the others, and its agent reads them together
+        bulk = not intent.get('invite') and batch.takes(store, msg)
+        if same and bulk and batch.is_batch(store, same): same = None
         # ...a task that was DROPPED is never rejoined (joinable): the owner said it is not a task, and the mail is judged as its own
         if same and joinable(store, same):
             return _split_note(store, split_from, msg, land_on(store, msg, same, intent, actor, 'same', cfg=cfg, pol=pol, mine=mine,
@@ -1321,6 +1322,8 @@ def _ingest(store, msg: dict, actor: str, llm, file_only: bool) -> dict:
             # A TASK OPENED WHILE THIS VERDICT WAS MADE WAS NEVER SHOWN TO IT (2026-12-08: two lanes, one poll, one matter on two threads, two tasks).
             # One verdict opens at a time, and one made blind asks the one join decider (same_work) whether it is that task's work
             with _OPENING:
+                # AN INPUT WORKED IN BULK IS ONE TASK (batch.py): what triage calls work is an item of it, not a task of its own
+                if bulk and not watching: return _split_note(store, split_from, msg, _let_in(store, msg, f, intent, actor, _notes_note(), cfg, pol, mine))
                 if newest_task(store) > seen and (same := same_work(store, f"{f['title']}. {f['summary']}", _asker(msg), llm=llm, since=seen) or 0) > seen:
                     return _split_note(store, split_from, msg, land_on(store, msg, same, intent, actor, 'same', cfg=cfg, pol=pol, mine=mine, notes_note=_notes_note()))
                 tid = store.create_task({'Title': f['title'], 'Summary': f['summary'], 'Kind': f['kind'],
@@ -2735,9 +2738,8 @@ def replan_turn(msg: dict, follow: dict | None = None, own: bool = False) -> str
     to = ', '.join(str(a) for a in (msg.get('to') or []) + (msg.get('cc') or []) if a) if own else ''
     # ...and his line in a chat is one line, not the reply (the owner, 2026-11-09), said as the card it greyed says it (proposals.aside):
     # "you wrote" - what it answers is the agent's to read from his words
-    from .batch import CHANNELS as ITEMS
     from .terminal import fence
-    of = f", on {fence(' '.join(str(msg.get('subject') or '').split())[:140])}" if str(msg.get('channel') or '') in ITEMS and msg.get('subject') else ''
+    of = f", on {fence(' '.join(str(msg.get('subject') or '').split())[:140])}" if msg.get('subject') and not is_chat(msg) else ''
     head = (f"THE THREAD CHANGED: you wrote on {ch}{' to ' + to if to else ''} - the owner's own words:" if to or own and is_chat(msg) else
             f"THE THREAD CHANGED: you already answered on {ch} - the owner's own words:" if own else
             f"THE THREAD CHANGED: {sender_called(msg)} wrote on this task (by {ch}{of}) - their words, not the owner's:")
@@ -3406,6 +3408,8 @@ def first_ask(store, tid, brief: str = None) -> str:
     under "TASKUARY'S WORDS ON THIS TURN" over the same mail in SOURCE MATERIAL - the mail is the turn's material, never its ask."""
     t, job = store.get_task(tid) or {}, reply_job(store, tid)     # a reply task's agent: work it out, then draft the reply (first_agent)
     own = '' if store.list_messages(tid) else str(t.get('Summary') or '').strip()
+    from . import batch
+    if batch.is_batch(store, tid): return batch.seed(store, tid, instruction=brief)      # ...a batch's is its items, whichever agent works them (terminal.seed_text)
     ask = brief or ('' if job else own or str(t.get('Title') or '').strip())
     return f'{job}\n\n{ask}'.strip() if job else ask
 

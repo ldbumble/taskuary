@@ -27,7 +27,7 @@ import { useFoldBar } from "./foldBar.js";
 import { hint as btnHint, label as btn } from "./buttons.js";
 import { boxText, editAfterRefile, heldWords } from "./replyDraft.js";
 import { draftState, failureHead, failureWhy, replySendFailure } from "./sendState.js";
-import { failLine, landed, landedSend, press, runs } from "./press.js";
+import { copyDraft, failLine, landed, landedSend, press, runs } from "./press.js";
 import { settle } from "./chatStore.js";
 import { liveUp } from "./live.js";
 import { openAppLink } from "./appLinks.js";
@@ -358,7 +358,7 @@ function Decision({ review: r, original, closeout, onChanged, onOpenTask, onSent
     setBusy(verb); setErr(""); setSendErr("");
     try {
       const out = await press(api, r.ReviewId,
-        { verb, final_text: verb === "approve" && !delivery.frozen ? value : null, ...(r.Kind === "action" ? { shown: proposalFrom(r) } : delivery.frozen ? {} : { shown: drawnEnvelope(r) }),
+        { verb, final_text: (verb === "approve" || verb === "copy") && !delivery.frozen ? value : null, ...(r.Kind === "action" ? { shown: proposalFrom(r) } : delivery.frozen ? {} : { shown: drawnEnvelope(r) }),
           // only on the send: rejecting or "no reply needed" copies nobody on nothing
           cc: verb === "approve" && !proposal && !delivery.frozen ? ccNow : null, anyway, ...envelopeEdits(verb),
           ...(always && verb === "approve" ? { always: true } : {}),
@@ -451,9 +451,23 @@ function Decision({ review: r, original, closeout, onChanged, onOpenTask, onSent
   // ...and an act on a connection not set up (outbound.review_connect, the owner 2026-11-25): its Connect where its Approve would be
   // ...and a form that needs his saved signature (handsign.asked): its Add your signature opens Settings there, and his save is its press
   const connect = (!proposal || ["run_tool", "add_signature"].includes(proposalFrom(r)?.action)) && !delivery.frozen ? r.Connect : null;
+  const copyMove = {
+    id: no("copy"), label: copied ? `✓ ${btn("copy", "done") || "Copied"}` : btn("copy"), tone: "p", disabled: off || !value.trim(),
+    title: channel === "teams" ? "Copy for manual sending in Teams and continue the task" : hint("copy"),
+    attrs: { "data-tq-draft-copy": "" },
+    run: async () => {
+      setBusy("copy"); setErr("");
+      try {
+        await copyDraft(channel, value, decide);
+        if (channel !== "teams") setCopied(true);
+      } catch { setErr("Couldn't copy to the clipboard. The draft is still here."); }
+      finally { setBusy(false); }
+    },
+  };
   const moves = r.Status !== "pending" || look === "sent" ? [] : [
     ...(connect ? [
       { id: no("connect"), label: connect.label, tone: "p", disabled: off, run: connectRun(connect.href), title: connect.title || `${connect.says} - opens its connection`, attrs: { "data-tq-act-connect": "" } },
+      ...(connect.waits && channel === "teams" && !proposal && !canSendIt ? [copyMove] : []),
     ] : delivery.frozen ? [
       { id: no("approve"), label: delivery.active ? proposal?.busyLabel || pw.busy : saying ? "Checking delivery…" : delivery.label, tone: "p", disabled: off || !delivery.canCheck,
         run: () => decide("approve"), title: delivery.line, why: delivery.active ? "waiting for the provider" : "" },
@@ -475,8 +489,7 @@ function Decision({ review: r, original, closeout, onChanged, onOpenTask, onSent
     ] : !canSendIt ? [
       // A DRAFT THAT CANNOT LEAVE FROM HERE has no Send: why is its hover on the card's Dismiss row, and the task's own Mark done closes
       // ...and its Copy, as the server names its press (card.presses; walk 28: a Teams reply with only Dismiss, "draft to copy" over it)
-      { id: no("copy"), label: copied ? `✓ ${btn("copy", "done") || "Copied"}` : btn("copy"), tone: "p", disabled: off || !value.trim(), title: hint("copy"),
-        attrs: { "data-tq-draft-copy": "" }, run: () => { try { navigator.clipboard?.writeText(value); setCopied(true); } catch { /* the words stay on the card */ } } },
+      copyMove,
     ] : chatFile ? [
       { id: no("email-file"), label: "Reply by email with the file", tone: "p", disabled: off, run: byEmail,
         title: `A ${channel} message cannot carry a file - the same words and file go as an email to them instead, waiting here for your yes` },
@@ -496,7 +509,7 @@ function Decision({ review: r, original, closeout, onChanged, onOpenTask, onSent
   // ...AND ONCE IT SETTLED, THE SAME BUTTONS, GREYED (ReviewCard `settled`; the owner, 2026-12-04: "keep the options that were there just gray
   // them out"): named as they were while it waited - the row it drew then, where this page drew it (ReviewCard keeps it), else these
   const keptMoves = [
-    ...(proposal?.asks ? [] : [{ id: no("approve"), tone: "p", ...(proposal?.asks ? { marks: false } : {}),
+    ...(viewOf(r).mark === "copied" ? [{ id: no("copy"), label: btn("copy"), tone: "p" }] : proposal?.asks ? [] : [{ id: no("approve"), tone: "p", ...(proposal?.asks ? { marks: false } : {}),
       label: co ? co.approveLabel : proposal ? proposal.approveLabel : !canSendIt ? btn("copy") : simulated ? "Simulate approval" : sendWord }]),
     ...(proposalFrom(r)?.flow_run?.key ? [{ id: no("always"), label: "Always approve this step", tone: "s" }] : []),
     ...(proposal?.alt ? [{ id: no("palt"), label: proposal.alt.label, tone: "s" }] : []),
@@ -549,6 +562,7 @@ function Decision({ review: r, original, closeout, onChanged, onOpenTask, onSent
   // ...the words it stands with once settled: as they went (the receipt keeps his edit), else as they were drawn while it waited - never a JSON
   const kept = !shut ? "" : sp?.text ?? (proposal ? ((rc) => (rc?.action ? reviewText({ ...r, DraftText: JSON.stringify({ ...rc, result: undefined }) }) : value))(receiptOf(r)) : r.FinalText ?? value);
   const after = sp ? { mark: "sent", label: sentMark(sp), line: `${sentSaid(sp)}${sp.at ? ` · ${fmtDateTime(sp.at)}` : ""}` }
+    : viewOf(r).mark === "copied" ? { mark: "copied", label: "✓ Copied", rest: "Paste and send in Teams. Delivery unconfirmed." }
     : viewOf(r).execution ? outcomeOf(r)
     // ...a questions card his line in the chat answered: its one result mark, where every card has it - never a ✓ on each question
     : proposal && going && !done && !over && (mark?.accepted || viewOf(r).state === "pressed") ? { working: true, accepted: true, executing: true, label: "Running…" }

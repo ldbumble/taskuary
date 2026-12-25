@@ -1719,6 +1719,18 @@ class TheCardIsNamedOneWay(unittest.TestCase):
         verdicts.decide(self.s, self.s.get_review(er), 'reject')
         self.assertFalse(self.done(b), 'his no leaves it open')
 
+    def test_tick_by_id_waits_through_retries_and_rejection(self):
+        from taskuary import verdicts
+        item = self.todo('Send the agenda')
+        rid = self.email('team@example.test', 'Here is the agenda.')
+        for _ in range(2):
+            said, err = tool(self.tid, 'tick', id=item, done=True)
+            self.assertFalse(err, said)
+            self.assertFalse(self.done(item))
+            self.assertIn('his press', said)
+        self.assertTrue(verdicts.decide(self.s, self.s.get_review(rid), 'reject')['ok'])
+        self.assertFalse(self.done(item))
+
     def test_a_tick_beside_several_cards_waits_on_the_one_it_is_tied_to(self):
         """One turn raised two letters, then ticked a to-do: the tick waited on BOTH, so his no on one and Send on the other ticked it. It is
         the card whose `todo` names it, else the newest card raised beside it - only that card's press ticks it. Invented people."""

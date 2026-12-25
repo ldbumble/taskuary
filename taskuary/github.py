@@ -317,6 +317,12 @@ def pr_commits(tok, repo, number) -> list:
     return [(c['sha'], ((c.get('author') or {}).get('login') or '')) for c in r.json()]
 
 
+def holds(tok, repo, head: str, sha: str) -> bool:
+    "Is commit `sha` in the history of `head` - what a merge of `head` brings in with it?"
+    r = _ok(requests.get(f'{GH}/repos/{repo}/compare/{sha}...{head}', headers=_h(tok), params={'per_page': 1}, timeout=20), f'compare {sha[:7]} with {head[:7]}')
+    return r.json().get('status') in ('ahead', 'identical')
+
+
 def repo_info(tok, repo) -> dict:
     """What this repository allows and what the token may do in it: the merge methods its settings permit, and the
     token's own role (`permissions`: admin / maintain / push / triage / pull)."""

@@ -106,7 +106,7 @@ import DayRoom from "./dayRoom.jsx";
 import { onFirstRun, readFirstRun } from "./firstRunState.js";
 import FeedView from "./FeedView.jsx";
 import { takeMove, watchMove } from "./moveTiming.js";
-import { MORE_PX, SECTION_WORDS, backAt, dueWord, holdsNew, levelOf, linkLets, madeRow, moveGoes, moveQueue, nextBack, placed, pressOnto, pulledRow, readRow, rowOfTask, showsTask, withWalk } from "./funnelPile.js";
+import { SECTION_WORDS, backAt, dueWord, holdsNew, levelOf, linkLets, madeRow, moveGoes, moveQueue, nextBack, placed, pressOnto, pulledRow, readRow, rowOfTask, showsTask, withWalk } from "./funnelPile.js";
 import { dropHeld, keepHeld, movedEntry } from "./movedFyi.js";
 import { isImportant, urgentMark } from "./priority.js";
 import { age, ago, band, bandUntil, plural } from "./timeWords.js";
@@ -152,7 +152,6 @@ const ITEM_CARDS = new Set(["report", "dashboard", "message", "fyis", "meeting",
 // overrides its lane's word - agentdone, wrapup - is judged on the word it actually shows.
 // An agent WORKING says so with the ring spinning round its icon, not a word (the owner, 2026-10-21), and a GOAL says its steps.
 const BAND_SAYS = { reports: "report", fyi: "fyi" };
-const CIRCLED = "①②③④⑤⑥⑦⑧⑨⑩⑪⑫⑬⑭⑮⑯⑰⑱⑲⑳";   // a ranked row's place in its batch (HEAD_RANGE tops out at 20)
 const ROW_H = 33, CUR_H = 57;   // a Timeline row (30px + its 3px gap); the current one opens up to two lines
 const BATCH_TAIL = 13;          // the gap a bracket leaves under itself for its own label
 // what sits UNDER the bands and still has to fit: the pile's own padding, the cheer line and the
@@ -438,28 +437,8 @@ function Pile({ pile, current, onPull, error, onRetry, onSection, onCurrent, onM
   useEffect(() => { warmTasks([nextTid, backTid, ...items.filter((i) => !i.settling).map((i) => i.tid)]); }, [nextTid, backTid, displayRevision(pile)]);   // eslint-disable-line react-hooks/exhaustive-deps
 
   // ── the ranked tail, when a connector is in bulk mode ───────────────────────────────────────
-  // The server says WHICH row wears the pill and how many wait behind it; on an install that ranks
-  // nothing it says null, and every line below is dead. An owner who takes one item at a time never
-  // sees any of this (the owner, 2026-09-18: "i should not see it since i process each by itself").
-  // ONE PER RANKED INPUT: each has its own queue, its own batch size and its own count, so each
-  // wears its own pill under its own last row. An install that ranks nothing gets an empty list and
-  // every line below is dead.
-  const markers = pile?.more_markers || [];
-  const byKey = useMemo(() => Object.fromEntries(markers.map((m) => [m.key, m])), [markers]);
-  // BULK PROCESSING: a ranked row's place in its batch, circled (the owner, 2026-09-28: "we should write numbers on it
-  // like circle 1 rank") - in the order the batch let them in, which is rank order (rank.rank_numbers)
-  const rankNo = pile?.rank_numbers || {};
   // a BATCH row: how far it got, in words and as one bar segment per item (batch.py / batchItems.js)
   const batchNo = pile?.batch_progress || {};
-  const [openChannel, setOpenChannel] = useState("");
-  const [waiting, setWaiting] = useState(null);
-  useEffect(() => {
-    if (!openChannel) return;
-    let alive = true;
-    api.get("/api/funnel/waiting").then(({ data }) => { if (alive) setWaiting(data); }).catch(() => {});
-    return () => { alive = false; };
-  }, [openChannel]);
-  useEffect(() => { if (!markers.length) setOpenChannel(""); }, [markers.length]);
 
   // ── how much of each band fits ──────────────────────────────────────────────────────────────
   // tasks draw in full; reports and fyi divide what is left of the
@@ -706,7 +685,6 @@ function Pile({ pile, current, onPull, error, onRetry, onSection, onCurrent, onM
         // BULK PROCESSING: the "250 more" pill hangs off the LAST ranked row, where reading stopped -
         // not off the band, which is what the fyi pill means. It takes real height, so the rows under
         // it move down by exactly that and the stack still measures true.
-        const moreTops = [];
         let wasInBatch = false;
         const positioned = shown.map((item) => {
           // ...and the ROW AFTER the bracket steps down by the height of the bracket's own label, so
@@ -722,7 +700,6 @@ function Pile({ pile, current, onPull, error, onRetry, onSection, onCurrent, onM
           wasInBatch = inBatch;
           const top = stackHeight;
           stackHeight += ringed(item) ? CUR_H : ROW_H;
-          if (byKey[item.key]) { moreTops.push({ top: stackHeight, mark: byKey[item.key] }); stackHeight += MORE_PX; }
           placedNow.current.push(`${level} ${item.key}`);
           if (!falls(item.key)) restNow.current.set(`${level} ${item.key}`, { top, h: (ringed(item) ? CUR_H : ROW_H) - 3 });
           return { item, top };
@@ -844,8 +821,6 @@ function Pile({ pile, current, onPull, error, onRetry, onSection, onCurrent, onM
                             finishes, asks, fails or is stopped; the highlighted border stays the table's alone. A goal wears its mark. */}
                         <StatusLogo status={shown} agent={i.working || i.agent} className="logo">
                           {goal ? <span className="goal">{meta.mark}</span> : <SourceMark item={i} size={15} />}</StatusLogo>
-                        {!!rankNo[i.key] && <span className="tq-pile-rank" title={`#${rankNo[i.key]} of this batch, by importance`}>
-                          {CIRCLED[rankNo[i.key] - 1] || rankNo[i.key]}</span>}
                         {/* what triage read the words as trying to make an AI do (message.Danger): its mark leads the title, its line on hover
                             and on the card (B3, 2026-10-29) - a warning in the row's own height, never a gate */}
                         {!!i.danger && <span className="tq-pile-danger" data-tq-danger="" style={{ color: "var(--tq-danger, #8a3646)" }} aria-label={dangerLine(i.danger, i.danger_aim)}>⚠</span>}
@@ -883,32 +858,7 @@ function Pile({ pile, current, onPull, error, onRetry, onSection, onCurrent, onM
                   </div>
                 );
               })}
-              {moreTops.map(({ top, mark }) => (
-                <button key={mark.key} type="button" className="tq-pile-more" style={{ position: "absolute", top }}
-                  title="Ranked and waiting to be read - one is read each time you finish one above"
-                  onClick={() => setOpenChannel((c) => (c === mark.channel ? "" : mark.channel))}>
-                  {mark.count} more
-                </button>
-              ))}
             </div>
-            {moreTops.length > 0 && openChannel && (
-              <div className="tq-pile-waiting">
-                {/* nothing below the line has been triaged, so there is no lane, no ref and no task
-                    list to draw - only what the arrival itself carried, and the rank's own reason */}
-                {(waiting?.items || []).filter((w) => w.channel === openChannel).slice(0, 20).map((w) => (
-                  <div key={w.mid} className="tq-pile-waitrow">
-                    <span className="subj">{w.subject}</span>
-                    <span className="why">{[w.who, w.why].filter(Boolean).join(" \u00b7 ")}</span>
-                  </div>
-                ))}
-                {!waiting && <div className="tq-pile-waitrow"><span className="why">Reading the list\u2026</span></div>}
-                {waiting && (waiting.items || []).filter((w) => w.channel === openChannel).length > 20 && (
-                  <div className="tq-pile-waitrow"><span className="why">
-                    {(waiting.items || []).filter((w) => w.channel === openChannel).length - 20} more below these
-                  </span></div>
-                )}
-              </div>
-            )}
             {hidden > 0 && (
               <button type="button" className="tq-pile-more" ref={open && extra ? moreRef : undefined}
                 onClick={() => { if (extra) onMoreFyi?.(); setOpened((cur) => new Set(cur).add(level)); }}>

@@ -444,22 +444,14 @@ class StandingTests(unittest.TestCase):
         row = evening.stands(s, s.get_task(tid), '2000-01-01')
         self.assertNotIn('Post the Ask HN question', row); self.assertIn('checks back', row)
 
-    def test_a_new_mail_that_asked_them_something_waits_for_their_input(self):
-        """Walks 14-16 (S2): "email Erin for the monthly spend" - the card sent, and the header read "agent done" with nothing saying it waited
-        on her. Whether it asked is the model's to read (sentjudge); the wait is the one the agent's own --waiting-on records."""
-        from unittest import mock
-        from taskuary import asks, sentjudge
+    def test_agent_declares_whose_input_is_needed_after_a_send(self):
+        from taskuary import waiton
         s = self.s
         tid = _chat(s, 'Vendor spend')
-        rv = s.add_review({'TaskId': tid, 'Kind': 'slot', 'Status': 'sent', 'Deliver': '{"to": ["Erin Blake <erin@northwind.example>"]}'})
-        with mock.patch.object(asks, '_background', lambda f: f()), \
-             mock.patch.object(sentjudge, 'judge_text', return_value={'asks_them': True, 'promise': False, 'what': '', 'due': None}):
-            asks.watch_reply(s, s.get_review(rv), 'Hi Erin, what was the monthly spend?', to=['Erin Blake <erin@northwind.example>'])
+        s.add_review({'TaskId': tid, 'Kind': 'slot', 'Status': 'sent', 'Deliver': '{"to": ["Erin Blake <erin@northwind.example>"]}'})
+        waiton.declare(s, tid, ERIN)
         self.assertEqual(self.surfaces(tid)['header'], "waiting for Erin's input")
-        with mock.patch.object(asks, '_background', lambda f: f()), \
-             mock.patch.object(sentjudge, 'judge_text', return_value={'asks_them': False, 'promise': False, 'what': '', 'due': None}):
-            other = _chat(s, 'FYI sent')
-            asks.watch_reply(s, {'TaskId': other}, 'Here is the sheet.', to=[ERIN])
+        other = _chat(s, 'FYI sent')
         self.assertEqual(taskstate.standing(s, other)['waits_on'], None, 'a mail that asked nothing awaits nothing')
 
 

@@ -6876,12 +6876,15 @@ class AgentDraftBody(BaseModel):
 @app.post('/api/agent/draft')
 def agent_draft(body: AgentDraftBody, request: Request):
     """`taskuary --draft` from inside an agent's own shell: one of the emails that closes the task (slots.draft). Nothing is sent."""
-    from . import slots
+    from . import batch, slots
     _own_task_only(request, body.task_id, body)
     if not store.get_task(body.task_id): raise HTTPException(404, 'no such task')
     from . import wrapup
     files = _agent_files(body.files, body.task_id)
     with _raising(body.task_id, body.then), store.one_poke():     # ...the card and its files wake the screen once (wrapup.agent_reply)
+        listed = lambda x: [x] if isinstance(x, str) else list(x or ())
+        if (why := batch.file_astray(store, body.task_id, [slots.split(a)[1] or a for a in (*listed(body.to), *listed(body.cc), *listed(body.bcc)) if a], files)):
+            return {'ok': False, 'why': f'a file of one item may not go to another item\'s people - {why}'}
         out = slots.draft(store, body.task_id, body.text, body.to, body.subject, body.slot, body.agent, cc=body.cc, bcc=body.bcc, mailbox=body.mailbox, guessed=body.guessed, carries=files, replaces=body.replaces)
         if out.get('ok') and files: out = {**out, **wrapup.attach_files(store, out['review_id'], files, body.agent)}
     return {**out, **wrapup.carries(store, out['review_id'])} if out.get('ok') and out.get('review_id') else out
@@ -7861,14 +7864,6 @@ def dispatch_cancel(tid: int):
     store.add_comment(tid, ACTOR, 'human', 'Cancelled the queued start - the task stays on your list.')
     store.audit('task', tid, 'dispatch_cancel', ACTOR)
     return {'ok': True}
-
-@app.get('/api/funnel/waiting')
-def funnel_waiting():
-    """What is ranked and still waiting to be judged - what the rail's "250 more" opens. Subjects
-    and senders straight off the arrivals, so looking costs no model call."""
-    from . import rank
-    return rank.waiting(store)
-
 
 @app.post('/api/funnel/rerank')
 def funnel_rerank(): return {'updated': rank.rerank(store, force=True)}

@@ -118,29 +118,32 @@ def move_part(store, tid: int, dst: int, message_ids, items, actor: str = 'owner
     going = [i for i in todo if i.get('id') in want]
     if going:
         store._write_checklist(tid, [i for i in todo if i.get('id') not in want], actor)
-        store._write_checklist(dst, [*store.task_checklist(dst), *going], actor)
+        have = store.task_checklist(dst); there = {i.get('id') for i in have}
+        store._write_checklist(dst, [*have, *(i for i in going if i.get('id') not in there)], actor)
     return moved, going
 
 
 def undo_split(store, tid: int, key: str) -> dict:
     """His Undo on the line a part its agent moved out left in task `tid`'s chat (proposals.unasked): what moved and is still there comes back, and
-    the task made for it closes where nothing else is on it. Once; the line says what came of it. {'ok': True} or {'ok': False, 'why': ...}."""
-    from . import chatlog, concierge, general
+    the task made for it closes where nothing else is on it. Refused once either task has moved on - work there would be lost with it, and joining
+    two tasks is Merge's. Once; the line says what came of it. {'ok': True} or {'ok': False, 'why': ...}."""
+    from . import chatlog, concierge, general, ingest
     x = chatlog.get(store, int(tid), str(key))
     if not x or x.get('kind') != 'note' or not x.get('split'): return {'ok': False, 'why': 'there is no move on this line'}
     if x.get('undone'): return {'ok': True, 'already': True}
-    new, back = int(x['split']), task_ref(tid)
+    new, back, shut = int(x['split']), task_ref(tid), ('done', 'dropped')
     if not (t := store.get_task(new)): return {'ok': False, 'why': f'{task_ref(new)} is gone - nothing was moved'}
-    if not x.get('joined') and any(r['Status'] == 'running' for r in store.list_runs(new)): return {'ok': False, 'why': f'An agent is working on {task_ref(new)} - stop it first, then undo'}
+    if store.get_task(tid)['Status'] in shut: return {'ok': False, 'why': f'{back} is closed - reopen it first, then undo'}
+    if t['Status'] in shut: return {'ok': False, 'why': f'{task_ref(new)} is closed already - nothing was moved'}
+    if ingest.live_agent(store, new) or any(c['CommentId'] > int(x.get('since') or 0) for c in store.list_comments(new)):
+        return {'ok': False, 'why': f'{task_ref(new)} has been worked on since - to join the two, merge it into {back}'}
     moved, going = move_part(store, new, tid, x.get('messages'), x.get('items'), 'owner', why=f'put back on {back} - your Undo')
-    alone = not x.get('joined') and t.get('Status') not in ('done', 'dropped') and not store.list_messages(new) and not store.task_checklist(new)
+    alone = not store.list_messages(new) and not store.task_checklist(new)
     if alone: concierge.close_task(store, new, 'owner', save=False, status='dropped', press=False)
     said = ' and '.join([plural(len(moved), 'message')] * bool(moved) + [plural(len(going), 'to-do')] * bool(going)) or 'nothing was left there to move'
     chatlog.update(store, int(tid), str(key), undone=True, text=f"Undone: {said}{' back from ' + task_ref(new) if moved or going else ''}" + (f', {task_ref(new)} closed' if alone else ''))
     store.audit('task', int(tid), 'split_undone', 'owner', detail={'task': new, 'messages': moved, 'items': [i['id'] for i in going], 'closed': alone})
-    words = f"The owner undid moving part of {back} to {task_ref(new)}: it is {back}'s work again."
-    general.to_agent(store, tid, words, 'router', wake=False)
-    if x.get('joined'): general.to_agent(store, new, words, 'router', wake=False)
+    general.to_agent(store, tid, f"The owner undid moving part of {back} to {task_ref(new)}: it is {back}'s work again.", 'router', wake=False)
     return {'ok': True}
 
 

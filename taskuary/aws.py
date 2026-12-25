@@ -333,10 +333,13 @@ def is_read(cfg: dict) -> bool:
     return op.startswith(READS)
 
 
-TO_PEOPLE = frozenset({'ses', 'sesv2', 'sns', 'pinpoint', 'pinpoint-email', 'pinpoint-sms-voice', 'pinpoint-sms-voice-v2', 'socialmessaging'})
+TO_PEOPLE = frozenset({'ses', 'sesv2', 'sns', 'pinpoint', 'pinpoint-email', 'pinpoint-sms-voice', 'pinpoint-sms-voice-v2', 'socialmessaging',
+                       'connect', 'connectcampaigns', 'connectcampaignsv2', 'chime', 'chime-sdk-messaging', 'chime-sdk-voice', 'cognito-idp'})
+PAID = frozenset({'route53domains', 'savingsplans'})
 def tells(cfg: dict) -> bool:
-    "Is this call on one of AWS's own mail, text and notification services, and not a read? It may reach a person's inbox or phone."
-    return str((cfg or {}).get('service') or '').strip().lower() in TO_PEOPLE and not is_read(cfg)
+    """Is this call, not a read, on a service of AWS's that reaches people - mail, texts, calls, chat, a sign-up's invitation - or one that buys: a
+    domain, a savings plan, anything it calls a purchase?"""
+    return not is_read(cfg) and (str((cfg or {}).get('service') or '').strip().lower() in TO_PEOPLE | PAID or 'purchase' in str((cfg or {}).get('operation') or '').lower())
 
 
 # WHAT AWS ITSELF MARKS SENSITIVE NEVER LEAVES THE CALL (the owner, 2026-12-06: "wall them off - read AWS's own API model's sensitive mark, never a

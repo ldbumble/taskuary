@@ -7376,7 +7376,7 @@ def agent_propose(body: AgentProposeBody, request: Request):
     except ValueError as e: raise HTTPException(403, str(e))
     # ...a push, a deploy, a land or a pull request on a task with work in a checkout: the landing card's buttons - and what runs with no card
     try:
-        if (out := proposals.unasked(store, body.task_id, p)): return {'queued': 'done' not in out, **out}
+        if (out := proposals.unasked(store, body.task_id, p)): return {'queued': not {'done', 'pr'} & out.keys(), **out}
     except ValueError as e: raise HTTPException(422, str(e))
     q = proposals.queue(store, body.task_id, p, 'agent', refused=(miss := []))
     if not q: raise HTTPException(422, proposals.refusal_line(miss[0] if miss else ''))

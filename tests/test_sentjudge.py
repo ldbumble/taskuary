@@ -168,6 +168,18 @@ class JudgeTests(unittest.TestCase):
         self.assertEqual(len(owed.rows(s)), 7); self.assertLess(len(asked), 12)
         self.assertEqual([r['JudgedBy'] for r in s._rows("SELECT JudgedBy FROM sent_verdict WHERE Promise=0")], ['unread'])
 
+    def test_a_message_the_model_never_answers_is_set_aside_and_the_ones_behind_it_are_read(self):
+        """The newest message alone met no answer at all: it was asked again, and paid for, on every pass, and nothing behind it was ever judged."""
+        from taskuary.llm import NoAnswer
+        s = _store(); asked = []; ok = brain(PROMISE)
+        for i in range(3): _theirs(s, f'Question {i}?', 5, f'c{i}'); _mine(s, 'Weird one.' if i == 2 else 'On it, by EOD.', 4 - i, f'c{i}')
+        def llm(system, user, **kw):
+            asked.append(user)
+            if 'Weird one' in user: raise NoAnswer('nothing came back')
+            return ok(system, user)
+        for _ in range(sentjudge.SILENT + 4): sentjudge.judge(s, llm)
+        self.assertEqual((s.sent_unjudged(_ago(30)), len(owed.rows(s))), ([], 2)); self.assertLess(len(asked), sentjudge.SILENT + 5)
+
     def test_a_call_that_failed_changes_no_batch_and_sets_nothing_aside(self):
         s = _store(); _theirs(s, 'Budget?', 5, 'c1'); _mine(s, 'On it, by EOD.', 4, 'c1')
         def down(*a, **k): raise RuntimeError('503')

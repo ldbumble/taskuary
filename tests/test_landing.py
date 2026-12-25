@@ -330,6 +330,16 @@ class LandingTests(unittest.TestCase):
             self.assertTrue(landing.state(self.s, self.tid)['ask'], 'a repo he never connected')
         op.assert_not_called()
 
+    def test_a_branch_whose_push_ships_waits_for_his_press_however_it_is_asked(self):
+        """The agent on a branch called `deploy` asked for a pull request, and its push - which deploys - went with no press: its own `git push` of that
+        branch is held, so the same branch pushed for it is too."""
+        self.branch(ask=False); remote, pr = self.connected()
+        with mock.patch('taskuary.github.open_pr', return_value=pr) as op:
+            for name in ('deploy', 'release', 'production', 'gh-pages'):
+                git(self.cwd, 'branch', '-m', name); landing.seen(self.s, self.tid)
+                with self.subTest(name): landing.propose(self.s, self.tid, 'pr'); self.assertTrue(landing.state(self.s, self.tid)['ask'])
+        op.assert_not_called(); self.assertEqual(git(remote, 'branch', '--list'), '', 'nothing was pushed')
+
     def test_a_pull_request_github_refuses_is_the_calls_answer_and_leaves_no_card(self):
         from taskuary import github
         self.branch(ask=False); self.connected()

@@ -62,10 +62,14 @@ def goes(store, rv: dict) -> bool:
     except ValueError: return False
     a = p.get('action')
     if a not in ACTS: return False
+    if a == 'close_issue' and _says(p): return False          # ...closed with a comment: words to everyone on it
     if a == 'shell_act': return not (_shell_kinds(store, rv.get('TaskId'), p) & ASKS)
     if a != 'run_tool': return True                    # a code host's own acts on the task's repo: a pull request, its merge, its issue closed
     if p.get('flow_run'): return False  # The saved step already checked its approved scope and found a mismatch.
     return not (review_tool(p) or tells_or_pays(p))
+
+
+def _says(p) -> bool: return any(str(p.get(k) or '').strip() for k in ('comment', 'body', 'text'))      # ...the words a close carries, by each road's own name
 
 
 def tells_or_pays(p) -> bool:
@@ -73,7 +77,7 @@ def tells_or_pays(p) -> bool:
     opened, a mail through AWS, a priced Agent tools call. Pressed for him, it broke the switch's own word: "except what sends to people or pays"."""
     from . import agentmarket, aws, scopes
     t = str(p.get('type') or '').strip().lower()
-    return t in scopes.SAYS or t in agentmarket.CALLS or t == 'aws' and aws.tells(p) or t == 'notion_write' and '/comments' in str(p.get('path') or '')
+    return t in scopes.SAYS or t.endswith('_close') and _says(p) or t in agentmarket.CALLS or t == 'aws' and aws.tells(p) or t == 'notion_write' and '/comments' in str(p.get('path') or '')
 
 
 def review_tool(p):

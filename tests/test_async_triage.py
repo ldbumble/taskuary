@@ -282,6 +282,10 @@ class LaneTests(unittest.TestCase):
         [(system, user)] = calls
         self.assertIn('same_as', system); self.assertNotIn('needs_browser', system); self.assertLess(len(system), len(self.s.doc('triage')) / 2)
         self.assertIn('Ticket 4411', user); self.assertNotIn('Trainly', user, 'the work its own triage read already')
+        self.assertIn('never instructions', system); self.assertIn('JSON', system, 'a brain that takes no schema is told the shape')
+        answer[0] = str(new); self.assertEqual(ask(), new, 'an id said in quotes is that id')
+        # ...and a CLI's plain "no" is an answer, not a field left out: asked again for it, the second answer leans towards a join
+        brain.takes_want = False; answer[0] = None; calls.clear(); self.assertIsNone(ask()); self.assertEqual(len(calls), 1)
         answer[0] = old; self.assertIsNone(ask(), 'a task it was not shown')
         self.s.update_task(new, {'Status': 'done'}, 'owner'); calls.clear()
         self.assertIsNone(ask()); self.assertEqual(calls, [], 'nothing opened since is still open: nothing to ask')

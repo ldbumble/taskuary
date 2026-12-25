@@ -418,6 +418,22 @@ class APartThatIsAnotherJob(Acts):
         self.assertTrue(reshape.undo_split(self.s, self.tid, x['id'])['ok'])
         self.assertNotIn(self.s.get_task(x['split'])['Status'], ('done', 'dropped')); self.assertEqual(len(self.s.list_messages(x['split'])), 1)
 
+    def test_undo_is_refused_once_either_task_has_moved_on(self):
+        """Undo dropped the new task with the owner's line and its agent's answer on it, and put the part back on a task already closed: nothing was open."""
+        from taskuary import ingest, reshape
+        self.split(); x = self.line(); new = x['split']; undo = lambda: reshape.undo_split(self.s, self.tid, x['id'])
+        self.s.update_task(self.tid, {'Status': 'done'}, 'owner'); self.assertIn('reopen it first', undo()['why'])
+        self.s.update_task(self.tid, {'Status': 'open'}, 'owner')
+        with mock.patch.object(ingest, 'live_agent', return_value='general'): self.assertIn('worked on since', undo()['why'])
+        self.s.add_comment(new, 'owner', 'human', 'Ask for a visitor permit too.'); self.assertIn('worked on since', undo()['why'])
+        self.assertEqual((len(self.s.list_messages(new)), self.s.get_task(new)['Status']), (1, 'open')); self.assertFalse(self.line().get('undone'))
+
+    def test_a_part_that_is_an_open_tasks_work_already_keeps_the_card(self):
+        "It would move onto that task and set its agent on it, whoever's task it is - more than a row of his own list put in order."
+        from taskuary import ingest
+        with mock.patch.object(ingest, 'same_work', return_value=Factory(self.s).task('Parking permits')): self.assertIsNone(self.split())
+        self.assertEqual(len(self.s.list_messages(self.tid)), 2)
+
     def test_a_strangers_task_a_wrong_id_and_several_at_once_keep_the_card(self):
         from taskuary import gate, systemaccess
         with mock.patch.object(gate, 'theirs', return_value=True): self.assertIsNone(self.split())

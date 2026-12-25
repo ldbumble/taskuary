@@ -783,17 +783,26 @@ def break_out(store, tid, p: dict) -> tuple:
                      + ' '.join(str(m.get('BodyText') or m.get('Subject') or '').split())[:140]
     moves = [line(msgs[m]) for m in want] + [f"to-do: {todo[i]['text']}" for i in items]
     return {**p, 'title': str(p['title']).strip()[:200], 'messages': want, 'items': items, 'moves': '\n'.join(moves)}, ''
+def _already(store, tid, p: dict) -> int | None:
+    from . import ingest
+    return ingest.same_work(store, f"{p['title']}. {p.get('summary') or ''}", 'Taskuary, breaking a part out of another task', skip={int(tid)})
 def _broken_out(store, tid, p: dict, actor: str) -> dict:
     """Break-out `p` (as break_out read it) done: {'task', 'ref', 'said'}, `joined` where an open task already is that work.
     ONE JOB IS ONE TASK (the owner's live app 2026-11-18): a part broken out that an open task already IS goes there - triage reads it
     (ingest.same_work), as it reads every message and every start - its messages and to-dos moved to it, then its agent told in Taskuary's
     words by the one road into it (general.to_agent; started where none ever worked it)."""
-    from . import general, ingest, reshape
+    from . import general, reshape
     from .store import task_ref
-    if (same := ingest.same_work(store, f"{p['title']}. {p.get('summary') or ''}", 'Taskuary, breaking a part out of another task', skip={int(tid)})):
+    if (same := _already(store, tid, p)):
         reshape.move_part(store, tid, same, p['messages'], p['items'], actor)
         general.to_agent(store, same, f"Moved here from {task_ref(tid)}: {p['title']}" + (f" - {p['summary']}" if p.get('summary') else ''), actor, start=True)
-        return {'task': same, 'ref': task_ref(same), 'joined': True, 'said': f"{task_ref(same)} is already that work - moved there, its agent told: {p['title'][:120]}"}
+        return {'task': same, 'ref': task_ref(same), 'said': f"{task_ref(same)} is already that work - moved there, its agent told: {p['title'][:120]}"}
+    return _made(store, tid, p, actor)
+
+
+def _made(store, tid, p: dict, actor: str) -> dict:
+    from . import reshape
+    from .store import task_ref
     new = reshape.split_task(store, tid, {'title': p['title'], 'summary': str(p.get('summary') or ''), 'items': p['items']}, None, p['messages'], actor)
     return {'task': new, 'ref': task_ref(new), 'said': f"{task_ref(new)} is the new task: {p['title'][:120]}"}
 
@@ -802,16 +811,17 @@ def unasked(store, tid, p: dict) -> dict | None:
     """What the agent's proposal `p` needs no card for, done now -> the call's answer; None where it is his press (both doors: agent_propose, collect).
     A git act is the landing's own question (landing.from_proposal). ONE PART MOVED TO A TASK OF ITS OWN is Taskuary's own store (locked rule 9) and
     can be put back whole: it is a line in the chat with Undo (reshape.undo_split) in place of a card. Several in one call stay one card (rule 8),
-    and so does any on a stranger's task - whose words it moves may be what asked for it."""
+    and so does any on a stranger's task - whose words it moves may be what asked for it - and one that is an open task's work already: it would
+    move onto that task and set its agent on it."""
     from . import chatlog, gate, landing, systemaccess
     if (out := landing.from_proposal(store, tid, p)): return out
     if (p or {}).get('action') != 'break_out' or systemaccess.FILING.get() or gate.theirs(store, tid): return None
     if not validate(store, p)[0]: return None           # ...refused by the one gate, with its reason (queue)
     q, miss = break_out(store, tid, p)
-    if miss: return None
-    out = _broken_out(store, tid, q, 'agent')
+    if miss or _already(store, tid, q): return None
+    out = _made(store, tid, q, 'agent')
     chatlog.put(store, tid, 'note', f"n:split:{out['task']}:{int(time.time() * 1000)}", {'at': time.time(), 'split': out['task'], 'messages': q['messages'], 'items': q['items'],
-                'joined': bool(out.get('joined')), 'text': f"Moved {break_out_words(q).removeprefix('move ').split(' to a task of its own')[0]} to {out['ref']}, \"{q['title'][:120]}\""}, src='split')
+                'since': max((c['CommentId'] for c in store.list_comments(out['task'])), default=0), 'text': f"Moved {break_out_words(q).removeprefix('move ').split(' to a task of its own')[0]} to {out['ref']}, \"{q['title'][:120]}\""}, src='split')
     return {'ok': True, 'done': out['said'], 'says': f"{out['said']}. Done - no press was needed; he can undo it from the chat."}
 
 

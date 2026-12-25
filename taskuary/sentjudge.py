@@ -21,6 +21,7 @@ from . import shipped
 
 DAYS = 30                  # the Advisor's window (assistant.DAYS): how far back sent words are read
 BATCH = 40                 # messages per call - a first run on a full Sent folder catches up over a few runs
+SILENT = 6                 # passes one message alone may go unanswered before it is set aside
 ROOM = 100                 # answer tokens one verdict may take: the default for a whole answer (llm.MAX_TOKENS) cut a batch of a dozen off mid-list
 WORDS = 600                # characters of each message's own words the model reads
 LATER = 3                  # later messages of the owner's on the thread shown beside a promise
@@ -136,8 +137,13 @@ def judge(store, llm=None, days: int = DAYS) -> int:
         try: got = _ask(llm, items)
         except (Unreadable, NoAnswer) as e:
             if size > 1: logger.warning(f'sentjudge: {e} - {plural(len(rows), "message")} asked, fewer next time'); fits(max(1, len(rows) // 2))
-            elif isinstance(e, Unreadable):            # ...and one a model said nothing at all to may be the provider's bad hour: it is read again
-                m = rows[0]; logger.warning(f"sentjudge: m{m['MessageId']} set aside - {e}")
+            else:
+                # ...one a model said nothing at all to may be the provider's bad hour: it is read again, SILENT passes long, and no more - it is the
+                # newest, so read for ever it was paid for every pass and nothing behind it was judged
+                m = rows[0]; was, _, k = str(store.get_setting('sent_judge_silent') or '').partition(':')
+                k = int(k) + 1 if was == str(m['MessageId']) else 1
+                if isinstance(e, NoAnswer) and k < SILENT: store.set_setting('sent_judge_silent', f"{m['MessageId']}:{k}", 'sentjudge'); return 0
+                logger.warning(f"sentjudge: m{m['MessageId']} set aside - {e}")
                 store.put_sent_verdict(m['MessageId'], m['ConversationId'], False, False, '', None, 'unread')
             return 0
         except Exception as e:

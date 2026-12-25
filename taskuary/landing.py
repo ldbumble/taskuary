@@ -16,7 +16,7 @@ card here - the agent pushes from its shell, and where the rulebook holds it (th
 command for his press (shellgate). Asked as a card (propose kind git, how push), it is told so and pushes there.
 """
 from .timewords import plural
-import bisect, json, os, re, time
+import bisect, json, os, re, shlex, time
 from pathlib import Path
 from loguru import logger
 
@@ -39,7 +39,6 @@ def _run(cwd, *args, timeout=60) -> tuple:
 def _push_as_agent(store, tid, cwd, *args, timeout=180) -> tuple:
     """A push his press makes, run as the agent's own `git push` would run (shellgate.run_: its shell, its git, its credentials) - never
     Taskuary's own git, which on his machine is not always the one that can push. -> (exit code, what git said, '')."""
-    import shlex
     from .shellgate import as_him, run_
     line = 'git ' + ' '.join(shlex.quote(str(a)) for a in args)
     # ...WALLED, BY THE ONE ROAD EVERY PUSH RUN AS HIM GOES (as_him): no hook, no program of the repo's own - the agent wrote that repo - and
@@ -537,10 +536,12 @@ def propose(store, tid: int, how: str, why: str = '', actor: str = 'agent') -> d
 
 def _draft_pr(store, tid: int, s: dict) -> dict | None:
     """A pull request asked for by name on a repo he connected opens now, a draft, as the agent's own `gh pr create` there does (locked rule 9: a commit,
-    a branch and a pull request are pressed for him; gate.deploy decides both roads). None where it is his press: another repo, a stranger's task.
+    a branch and a pull request are pressed for him; gate.deploy decides both roads). None where it is his press: another repo, a stranger's task, a
+    branch whose push ships (`deploy`, `release`: read by the one rule that holds the agent's own `git push` of it, shellgate).
     Nothing lands: the merge is the step that ships, and stays his. GitHub's no is the call's answer, and no card is left whose press meets it again."""
-    from . import gate
+    from . import gate, shellgate
     if not (s and s['ask'] and s['repo']) or gate.theirs(store, tid) or not gate.deploy(store, tid, {'action': 'open_pr', 'repo': s['repo']})[0]: return None
+    if any(a.get('kind') != 'branch' for a in shellgate.acts(shlex.join(['git', 'push', '-u', 'origin', s['branch']]), s['cwd'], **shellgate.its(store, tid))): return None
     try: return _pr(store, tid, s, 'agent')
     except Refused as e:
         r = record(store, tid); r.pop('proposal', None); _save(store, tid, r)

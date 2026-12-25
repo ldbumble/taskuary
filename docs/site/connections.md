@@ -350,6 +350,49 @@ Google Forms needs no key of its own - it reads with the Google Sheets card's si
 forms scopes. Nothing is approved or changed in any of them; the one thing that goes back is a reply you
 Send (below).
 
+## Meetings that finished
+
+A finished meeting comes in like a mail: once, with when it was, who was invited, a link back, its notes, and the
+whole transcript as a file. It opens one task. That task's agent writes the summary, makes a task for each thing
+you agreed to do (linked back to the meeting, and not where a task already has it), and checks back on what others
+owe you. It is off on every card until you switch it on, and starts from that moment - earlier meetings never come in.
+
+| Card | Where the switch is | What it needs |
+|---|---|---|
+| **Microsoft Teams** | Inbound, *Finished meetings* | Your Microsoft 365 admin (below); transcription started in the meeting |
+| **Zoom** | *Finished meetings* on the card | Cloud recording with audio transcripts; the app's cloud recording and meeting summary read scopes. Meetings you host |
+| **Fathom** | *Finished meetings* on the card | An API key |
+| **Granola** | Inbound | An API key (Business or Enterprise plan) |
+| **Fireflies.ai** | Inbound | An API key |
+| **Meetily** | Inbound | Meetily PRO running on this computer, with its Automation API on |
+
+A transcript is other people's words. The agent starts by itself only where you know everyone who was invited;
+with an outsider in the meeting, or a card that does not say who was there (Zoom, Meetily), the task waits for
+**Trust**. That Trust covers every later meeting from the same card. Nothing said in a meeting sends, pays or
+changes anything: that is still a card you press.
+
+A meeting whose transcript is not there yet is asked for again for two days, and the card says which one it is
+waiting for and why. Notes with no transcript come in on their own after three hours.
+
+### Teams: what your Microsoft 365 admin does
+
+1. **Approve reading transcripts.** On the Teams card, under Inbound, switch on *Finished meetings* and press
+   **Get the admin approval link**. It asks for `OnlineMeetingTranscript.Read.All`
+   ([always an admin's to approve](https://learn.microsoft.com/en-us/graph/permissions-reference)),
+   `OnlineMeetings.Read` and `Calendars.Read`, delegated: it reads what you may already read. Your mail and chat
+   sign-in does not change, and nobody signs in again. The app registration has to list these three permissions.
+2. **Let apps read transcripts.** Teams admin center, Meetings, Meeting settings,
+   [Transcript API access](https://learn.microsoft.com/en-us/microsoftteams/meeting-transcript-api-access): turn on
+   *Microsoft Graph access*, which is off by default, and *Include speaker attribution* so the transcript says who spoke.
+3. **Allow transcription** in the [meeting policy](https://learn.microsoft.com/en-us/microsoftteams/meeting-transcription-captions)
+   (on by default). Somebody still has to start it in each meeting, or the meeting is set to record and transcribe by itself.
+
+A card that reads with a company app and a client secret instead needs the application permissions
+`OnlineMeetingTranscript.Read.All`, `OnlineMeetings.Read.All`, `Calendars.Read` and `User.ReadBasic.All`, and an
+[application access policy](https://learn.microsoft.com/en-us/graph/cloud-communication-online-meeting-application-access-policy)
+for the people it reads. Microsoft [does not charge](https://learn.microsoft.com/en-us/microsoftteams/platform/graph-api/meeting-transcripts/overview-transcripts)
+for reading transcripts, and no Copilot licence is needed. A personal Teams account has none to read.
+
 ## Replies go back where the work came from
 
 A reply drafted on a task that a helpdesk, a chat, a phone line or a social account filed goes back on

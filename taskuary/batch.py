@@ -37,8 +37,8 @@ def cap(store, channel) -> int:
     return head_size(store, channel)
 def source_ref(channel, source, stranger: bool = False) -> str: return f"{PREFIX}{channel}:{source}{':strangers' if stranger else ''}"
 
-TEAM = ('OWNER', 'MEMBER', 'COLLABORATOR')                 # GitHub's author_association for people with write access
-_ASSOC = re.compile(r'^\[(?:pull request|issue|comment) by [^\]\n]* - association: ([A-Z_]+)\]')
+from .github import TEAM
+_ASSOC = re.compile(r'^\[(?:pull request|issue|comment|review) by [^\]\n]* - association: ([A-Z_]+)\]')
 
 
 def association(body) -> str:

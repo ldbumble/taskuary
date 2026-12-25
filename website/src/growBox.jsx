@@ -11,8 +11,12 @@ export function grow(el) {
   if (!el) return;
   const s = getComputedStyle(el), cap = parseFloat(s.maxHeight), border = (parseFloat(s.borderTopWidth) || 0) + (parseFloat(s.borderBottomWidth) || 0);
   const end = el.selectionEnd === el.value.length;
+  // ...measured with the room it stands in held as it is: empty for the beat it takes, the box gave its lines back to the chat over it at every key, the
+  // chat was pulled off its end, and what he was reading went up and down 50px as he typed a long prompt (recorded, 2026-12-25)
+  const room = el.parentElement, kept = room?.style.minHeight; if (room) room.style.minHeight = `${room.offsetHeight}px`;
   el.style.height = "auto";
   const want = el.scrollHeight + border;
+  if (room) room.style.minHeight = kept;
   el.style.height = `${Number.isFinite(cap) ? Math.min(want, cap) : want}px`;
   if (end) el.scrollTop = el.scrollHeight;    // ...typing or pasting at its end keeps the newest line in view once it scrolls
 }

@@ -89,17 +89,23 @@ def unsaid(text: str, steps: list) -> str:
     return text if len(ps) == len(all_) else '\n\n'.join(ps)
 
 
+# ...WHAT AN AGENT WROTE IS NEVER LEFT OUT (the owner, 2026-12-25: "we should never have cut off agent words" - his agent told him why the page
+# looked old and to press Ctrl+F5, and the chat drew only "I've also set a check-back"): Claude sends the notes it writes for the person between
+# its calls as thinking blocks, its real reasoning arriving empty. So a thought with sentences is words it said; one that is only headings
+# ("**Locating account menu**", Codex's) is a label of what it is at - the working line's (chatlog._now), never a row
+_HEADS = re.compile(r'(?:\s*\*\*[^*]+(?:\*\*|\Z))*\s*')          # ...one still streaming: to the end
+def heading(text) -> bool: return bool(_HEADS.fullmatch(str(text or '')))
+def spoken(s: dict) -> dict: return {**s, 'k': 'said'} if s.get('k') == 'thought' and not heading(s.get('text')) else s
+
+
 def _said(steps: list) -> list:
     """A turn's steps with its words as it said them, without what it wrote for the app (clean) - a step that says nothing, its machinery and
-    its private reasoning left out. Nothing it said is trimmed, deduplicated or reflowed (the owner, 2026-12-10: "never reinterpret or mess with
+    its bare headings left out. Nothing it said is trimmed, deduplicated or reflowed (the owner, 2026-12-10: "never reinterpret or mess with
     agent output"): a sentence it said twice stands twice."""
     out = []
     for s in steps:
         if machinery(s): continue
-        # ...A MODEL'S PRIVATE REASONING IS NO STEP (the owner, 2026-11-23: "it has to say what is actually going on" - "Locating account menu",
-        # "Awaiting final approval" stood in italics among what it did): the chat shows what happened and what the agent said; its own notes stay in
-        # its record (sessionrecord), and the one being written is the working line's while it is the newest thing (chatlog._now `thinking`)
-        if s.get('k') == 'thought': continue
+        if (s := spoken(s)).get('k') == 'thought': continue
         if s.get('k') != 'said': out.append(s); continue
         if (w := clean(s.get('text'))).strip(): out.append({**s, 'text': w})
     return out
@@ -533,7 +539,7 @@ def acp_steps(updates: list) -> list:
 _OWN_EDIT = {'file_write': ('', 'text'), 'file_edit': ('old', 'new')}
 def acp_of_trace(e: dict, n: int = 0) -> list:
     "A trace event (agents.py's vocabulary) as ACP session/updates; `n` numbers what has no id of its own. [] for what is no step."
-    from .sessionrecord import _FILE_TOOLS, _cut, _cut_said, _edit, _parsed, hide_draft, EDIT_N, THOUGHT_N
+    from .sessionrecord import _FILE_TOOLS, _cut, _cut_said, _edit, _parsed, hide_draft, EDIT_N
     k, name, d = e.get('type'), str(e.get('name') or ''), e.get('detail')
     d = d if isinstance(d, dict) else {}
     if k == 'tool_call':
@@ -560,7 +566,7 @@ def acp_of_trace(e: dict, n: int = 0) -> list:
     if k == 'progress' and name in ('text', 'agent_message') and t:
         return [{'sessionUpdate': 'agent_message_chunk', 'messageId': f't{n}', 'content': {'type': 'text', 'text': t}}]
     if k == 'progress' and name in ('thinking', 'reasoning') and t:
-        return [{'sessionUpdate': 'agent_thought_chunk', 'messageId': f't{n}', 'content': {'type': 'text', 'text': _cut(t, THOUGHT_N)}}]
+        return [{'sessionUpdate': 'agent_thought_chunk', 'messageId': f't{n}', 'content': {'type': 'text', 'text': t}}]
     if k == 'error':
         r = e['detail'].get('result') if isinstance(e.get('detail'), dict) else e.get('detail')
         return [{'sessionUpdate': 'error', 'content': {'type': 'text', 'text': _cut(r, 400)}, '_meta': {'taskuary': 'step_error'}}] if str(r or '').strip() else []

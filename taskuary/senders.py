@@ -480,7 +480,7 @@ def _keep(store, where: str, who: str):
 # payload: devtools/pm); no author, or one who is not a member, is a stranger's. An alert is ALWAYS a stranger's text until the owner
 # trusts that source. The owner's presses (vouch, trust_org) are remembered per channel: the author ('<ch>:<id>'), or the project /
 # alert source ('project:<name>').
-TRACKERS = ('gitlab', 'jira', 'linear', 'asana', 'monday', 'clickup', 'todoist', 'azdo', 'trello', 'notion', *INBOXES)
+TRACKERS = ('gitlab', 'jira', 'linear', 'asana', 'monday', 'clickup', 'todoist', 'azdo', 'trello', 'notion', 'meeting', *INBOXES)
 ALERTS = ('sentry', 'pagerduty')
 
 def _author(m: dict) -> str: return str(_chat_meta(m).get('author') or '').lower()
@@ -493,11 +493,25 @@ def _item_known(store, msg: dict, ch: str, on: bool, memo: dict = None) -> tuple
     if ch in ALERTS:
         return False, _said(f"{room} alerts carry text anyone can trigger (an error's message, a page's address), so they are a "
                             f"stranger's words until you trust alerts from {src}, {NOBODY}.", True)
+    if ch == 'meeting': return _room_known(store, msg, src, on, memo)
     if (a := _author(msg)) and _vouched(store, ch, a, memo): return True, _said(f'You vouched for {name}.')
     if not on: return False, _said(f'Starting an agent from {room} is switched off in Settings, {NOBODY}.')
     if _chat_meta(msg).get('member') is True: return True, _said(f'{name} is a member of {src} on {room}.')
     if not a: return False, _said(f"{room} does not say who wrote this item on {src}, so it is a stranger's until you trust {src}, {NOBODY}.", True)
     return False, _said(f'{name} is not a member of {src} on {room}, {NOBODY}.', True)
+
+
+def _room_known(store, msg: dict, src: str, on: bool, memo: dict = None) -> tuple:
+    """A MEETING IS EVERYBODY'S WORDS (meetings.py): it is trusted where each one invited (mail_meta 'people', the vendor's own list) is somebody
+    he deals with - by the mail rules, from any mailbox of his. One outsider, or a card that names nobody, waits for his Trust."""
+    if not on: return False, _said(f'Starting an agent from meetings is switched off in Settings, {NOBODY}.')
+    who = [(n, a) for n, a in _chat_meta(msg).get('people') or []]
+    if not who: return False, _said(f"{src} do not say who was there, so a transcript is a stranger's words until you trust them, {NOBODY}.", True)
+    boxes = sorted({s['Address'] for s in store.list_sources(active_only=False) if s.get('Channel') == 'email' and s.get('Address')}) or ['']
+    ok = lambda a: '@' in (a or '') and any(_known(store, {'channel': 'email', 'from_email': a, 'source_name': b, 'auth': 'pass'}, memo=memo)[0] for b in boxes)
+    if not (out := [n or a for n, a in who if not ok(a)]): return True, _said('Everyone in this meeting is somebody you work with.')
+    return False, _said(f"{', '.join(out[:3])}{f' and {len(out) - 3} more' if len(out) > 3 else ''} {'was' if len(out) == 1 else 'were'} invited to this meeting "
+                        f"and {'is' if len(out) == 1 else 'are'} not on your domain, nor anyone you have written to, {NOBODY}.", True)
 
 
 # ── WHOSE WORDS ARE IN A MAIL (H1, the owner 2026-11-08) ──────────────────────────────────────────────────────────────────────────

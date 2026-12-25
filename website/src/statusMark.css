@@ -5,9 +5,12 @@
 .tq-mark.spins::after { content: ""; position: absolute; inset: -3px; border-radius: 50%; border: 1.5px solid rgba(85, 105, 122, 0.22);
   border-top-color: #55697a; animation: tq-agent-ring 1s linear infinite; pointer-events: none; }
 @keyframes tq-agent-ring { to { transform: rotate(360deg); } }
-/* every other state: the lane's own mark, small, tucked into the logo's lower corner. The logo is cut only along the mark's own shape, by what it stands on - the paper,
-   or the row's own tint under the pointer and on the table (--tq-mark-on, StateGlyph.jsx `edge`) - never by a disc behind it. Whole pixels off the logo, so it is sharp at 100%. */
-.tq-mark .badge { position: absolute; left: 9px; top: 5px; width: 14px; height: 14px; pointer-events: none; }
+/* every other state: the lane's own mark, small, on the logo's corner, on what it stands on - the paper, or the row's own tint under the
+   pointer and on the table (--tq-mark-on) - so it reads over the logo: the hand is the emoji, the flag green (StateGlyph.jsx) */
+.tq-mark .badge { position: absolute; right: -6px; bottom: -6px; display: grid; place-items: center; width: 12px; height: 12px; border-radius: 50%; font-style: normal; font-size: 9.5px; line-height: 12px; color: var(--tq-success, #3f5943);
+  background: var(--tq-mark-on, var(--tq-panel, #fffdfb)); box-shadow: 0 0 0 1px var(--tq-mark-on, var(--tq-panel, #fffdfb)); pointer-events: none; }
+/* the flag brings its own edge (StateGlyph.jsx), so no disc stands behind it - whole pixels off the logo, sharp at 100% */
+.tq-mark .badge:not(.wave) { right: auto; bottom: auto; left: 9px; top: 5px; width: 14px; height: 14px; background: none; box-shadow: none; border-radius: 0; }
 /* on the rail the logo keeps a little room for its badge, so the badge never touches the title */
 .tq-pile-row .tq-mark { margin-right: 4px; }
 /* somebody waiting on you waves; the flag holds still */

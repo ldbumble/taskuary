@@ -506,11 +506,13 @@ def test_the_turn_at_work_says_when_its_agent_is_still_opening_and_what_it_is_wr
     ses.trace += [{'type': 'prompt', 'name': 'prompt_sent_to_agent', 'detail': 'x'}, {'type': 'live', 'name': 'writing', 'detail': 'Option one is Salem.'}]
     assert 'opening' not in turn() and 'doing' not in turn()
     ses.trace.append({'type': 'tool_call', 'name': 'WebSearch', 'detail': {'tool_call_id': 'c1', 'args': {'query': 'Salem hotels'}}})
-    # ...and the thought it is at, while that is the newest thing - the one place a thought reads (never a step: conversation._said)
+    # ...and the heading of what it is at, while that is the newest thing - the one place a heading reads (conversation.spoken)
     ses.trace.append({'type': 'live', 'name': 'thinking', 'detail': '**Comparing the two hotels**'})
     assert turn()['thinking'].strip() == 'Comparing the two hotels' and not [x for x in turn()['steps'] if x.get('k') == 'thought']
     ses.trace.append({'type': 'tool_call', 'name': 'WebSearch', 'detail': {'tool_call_id': 'c2', 'args': {'query': 'Salem parking'}}})
     assert 'thinking' not in turn(), 'a step after the thought leads'
+    ses.trace.append({'type': 'live', 'name': 'thinking', 'detail': 'Salem is cheaper, so I am checking its parking.'})
+    assert 'thinking' not in turn(), 'sentences are its words, a row of the chat - never said a second time beside the dots'
 
 
 def test_a_failed_calls_note_is_named_by_its_call():

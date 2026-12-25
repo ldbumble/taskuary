@@ -1536,11 +1536,30 @@ def test_words_held_behind_a_first_token_are_written_once_they_settle_while_the_
     say = lambda u: chatlog.feed(s, tid, 'sid1', 'acp', u)
     say({'sessionUpdate': 'agent_message_chunk', 'messageId': 'm1', 'content': {'type': 'text', 'text': 'I'}})
     say({'sessionUpdate': 'agent_message_chunk', 'messageId': 'm1', 'content': {'type': 'text', 'text': '’ll check the vendor sheet first.'}})
-    say({'sessionUpdate': 'agent_thought_chunk', 'content': {'type': 'text', 'text': 'Which sheet is newest?'}})
     said = lambda: [x.get('text') for x in chatlog.read(s, tid, 'everything')['items'][-1]['steps'] if x['k'] == 'said']
     assert said() == ['I'], 'the first token is drawn at once'
     until(lambda: said() == ['I’ll check the vendor sheet first.'], 3)
+    say({'sessionUpdate': 'agent_thought_chunk', 'content': {'type': 'text', 'text': '**Checking which sheet is newest**'}})
     assert said() == ['I’ll check the vendor sheet first.'], 'nothing else came, and the sentence is whole within a beat'
+
+
+def test_a_note_written_as_a_thought_is_drawn_whole_and_a_bare_heading_is_not():
+    """His live chat, 2026-12-25: "we should never have cut off agent words". The agent said why the page looked old and what to press, as the
+    note before its next call - Claude sends those as thinking blocks - and the chat drew only its last line, "I've also set a check-back"."""
+    from taskuary import conversation
+    s, tid = world()
+    conversation.hear(s, tid, turn=True)
+    say = lambda u: chatlog.feed(s, tid, 'sid1', 'acp', u)
+    think = lambda mid, t: say({'sessionUpdate': 'agent_thought_chunk', 'messageId': mid, 'content': {'type': 'text', 'text': t}})
+    call = lambda i: say({'sessionUpdate': 'tool_call', 'toolCallId': i, 'kind': 'read', 'title': 'Read page.html', 'status': 'completed'})
+    think('m1', ''); think('m1', 'The old page is still loading in your browser. '); think('m1', 'Press Ctrl+F5.\n\n'); call('c1')
+    think('m2', '**Locating'); think('m2', ' account menu**\n\n**Opening the home**'); call('c2')
+    think('m3', 'Now the check-back.'); say({'sessionUpdate': 'agent_message_chunk', 'messageId': 'm3', 'content': {'type': 'text', 'text': "I've also set a check-back."}})
+    chatlog.flush(s, tid)
+    steps = chatlog.read(s, tid, 'everything')['items'][-1]['steps']
+    assert [(x['k'], x.get('text')) if x['k'] == 'said' else x['k'] for x in steps] == [
+        ('said', 'The old page is still loading in your browser. Press Ctrl+F5.'), 'tool', 'tool',
+        ('said', 'Now the check-back.'), ('said', "I've also set a check-back.")]
 
 
 def test_a_row_pushed_as_it_streams_never_takes_the_writers_lock(tmp_path):

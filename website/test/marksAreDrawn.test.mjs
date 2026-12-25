@@ -13,6 +13,14 @@ test("every mark of the lanes, the states, the kinds and the hub has a line icon
   assert.deepEqual(marks.filter((m) => !drawn.includes(`"${m.replace(/\uFE0F/g, "")}": `)), []);
 });
 
+// the owner, 2026-12-25: "update the hand back to what it was" - drawn as a filled icon it was dark, and its bottom was cut off at the box's edge
+test("the hand on a logo's corner is the emoji itself; the flag there is filled", () => {
+  const src = read("../src/StateGlyph.jsx"), filled = src.match(/const FILLED = \{(.*?)\};/)[1];
+  assert.match(filled, /"🏁"/);
+  assert.doesNotMatch(filled, /"👋"/);
+  assert.match(src, /\(small \? FILLED : LINES\)\[m\]/);
+});
+
 test("no screen prints a mark as it is kept", () => {
   for (const f of ["StatusMark", "HubView", "AssistantView", "BoardView", "ui", "TodayMeetingsStrip", "QueuedStart", "ChatThread"])
     assert.doesNotMatch(read(`../src/${f}.jsx`), /<i[^>]*>\{(?:mark|badge|meta\.mark)\}|(?<!=)\{(?:k|v|value|meta|st|SECTION\[k\])\.(?:mark|icon)\} |`\$\{\w+(?:\.\w+)?\.mark\} |>[📅🎤⏳] /u, f);
@@ -37,29 +45,27 @@ const points = (d) => {
   return at;
 };
 
-test("the hand and the flag are the app's own, whole at the size they are drawn, and light enough to be a colour", () => {   // "cut off a little bit ... too dark" (2026-12-25)
-  const glyph = read("../src/StateGlyph.jsx"), badge = read("../src/statusMark.css").match(/\.tq-mark \.badge \{([^}]*)\}/)[1];
+test("the flag is the app's own, whole at the size it is drawn, and light enough to be a colour", () => {   // "too dark" (2026-12-25)
+  const glyph = read("../src/StateGlyph.jsx"), css = read("../src/statusMark.css"), path = (name) => glyph.match(new RegExp(`${name} = "([^"]+)"`))[1];
   assert.deepEqual(points("M1 2V4h3 1c1 1 2 2 3 3"), [[1, 2], [1, 4], [4, 4], [5, 4], [6, 5], [7, 6], [8, 7]]);
-  const drawn = [...glyph.matchAll(/drawn\("(\w+)", "var\([^,]+, #(\w{6})\)", (\w+), ([\d.]+), (\w+), ([\d.]+)\)/g)];
-  assert.deepEqual(drawn.map((m) => m[1]), ["hand", "flag"]);
-  const lum = (hex) => hex.match(/../g).map((s) => parseInt(s, 16) / 255).map((n) => (n <= .04045 ? n / 12.92 : ((n + .055) / 1.055) ** 2.4)).reduce((a, c, i) => a + c * [.2126, .7152, .0722][i], 0);
-  for (const [, name, hex, line, wide, fill, soft] of drawn) {
-    for (const [path, w] of [[line, wide], [fill, soft]]) for (const [x, y] of points(glyph.match(new RegExp(`${path} = "([^"]+)"`))[1]))
-      for (const v of [x, y]) assert.ok(v - w / 2 >= 0 && v + w / 2 <= 14, `${name}'s ${path} meets the edge at ${x} ${y}`);
-    const on = 1.05 / (lum(hex) + .05);
-    assert.ok(on >= 3 && on < 5, `${name}: #${hex} reads on white (${on.toFixed(1)}:1) and is not another dark mark`);
+  for (const [name, near] of [["POLE", /d=\{POLE\} fill="none" strokeWidth=\{([\d.]+) \+ more\}/], ["CLOTH", /d=\{CLOTH\} fill=\{ink\} strokeWidth=\{([\d.]+) \+ more\}/]]) {
+    const half = Number(glyph.match(near)[1]) / 2;
+    for (const [x, y] of points(path(name))) for (const v of [x, y]) assert.ok(v - half >= 0 && v + half <= 14, `${name} meets the edge at ${x} ${y}`);
   }
-  assert.doesNotMatch(glyph, /BackHand|icons-material\/(?:Outlined)?Flag/, "the icon set's hand fills its box to the edge");
+  const hex = glyph.match(/flag\("var\(--tq-success, #(\w{6})\)"\)/)[1];
+  const lum = hex.match(/../g).map((s) => parseInt(s, 16) / 255).map((n) => (n <= .04045 ? n / 12.92 : ((n + .055) / 1.055) ** 2.4)).reduce((a, c, i) => a + c * [.2126, .7152, .0722][i], 0);
+  const on = 1.05 / (lum + .05);
+  assert.ok(on >= 3 && on < 5, `#${hex} reads on white (${on.toFixed(1)}:1) and is not another dark mark`);
   assert.match(glyph, /overflow: "visible"/);
-  assert.doesNotMatch(badge, /background|border-radius|box-shadow/, "no disc bites a hole in the logo");
+  assert.match(css, /\.tq-mark \.badge:not\(\.wave\) \{[^}]*background: none; box-shadow: none;/, "no disc bites a hole in the logo behind the flag");
 });
 
-test("a mark's colour is said once: the hand's and the flag's in their drawing, a state's in ROLES, a step lighter than its word", () => {
+test("a state's mark is one colour in its pill and in its chip, said once in ROLES, a step lighter than its word", () => {
   const roles = [...read("../src/theme.jsx").matchAll(/\n  (\w+):\s+\{ solid: "[^"]+", ink: "([^"]+)", mark: "([^"]+)"/g)], css = read("../src/statusMark.css"), ui = read("../src/ui.jsx");
   assert.equal(roles.length, 8);
   for (const [, role, ink, mark] of roles) assert.equal(ink.split(",")[0], mark.split(",")[0], `${role}: the same colour at night`);
   assert.match(read("../src/StatusMark.jsx"), /className="mark" aria-hidden="true" style=\{\{ color: \(ROLES\[status\.role\] \|\| ROLES\.muted\)\.mark \}\}/);
   const chip = ui.split("export const StateChip")[1].split("export const")[0];
   assert.match(chip, /"& \.MuiChip-icon": \{ color: st\.c\.mark \|\| "inherit", fontSize: 13,/, "the library's 18px fills a chip of 19");
-  for (const [name, text] of [["statusMark.css", css.replace(/\/\*[\s\S]*?\*\//g, "")], ["the chip", chip]]) assert.doesNotMatch(text, /data-tq-drawn|\.mark \{ color|\.badge[^{]*\{[^}]*[; ]color:/, `${name} colours no mark of its own`);
+  assert.doesNotMatch(css.replace(/\/\*[\s\S]*?\*\//g, ""), /\.mark \{ color/, "the stylesheet colours none of them again");
 });

@@ -371,7 +371,7 @@ class ACPClient:
         THE ANSWER IS WHAT IT SAID LAST, after its last tool call - what claude's `result` and codex's last agent_message are on the
         argv road. Its words before are steps in the trace (agents.ACPSteps); joined into the answer they read "I'll list the
         files... There are 3 files" as one reply. All of it when it said nothing after its last call."""
-        said, cut, of, own, tail = [], [0], [None], [], []     # tail: the adapter's own lines since the model's last word or call
+        said, cut, of, own, tail, note = [], [0], [None], [], [], []     # note: what it wrote as a thought since its last call; tail: the adapter's own lines since the model's last word or call
         self.last_turn, self.refused, self.carry, n0 = {}, '', [], self.cancels
         outer = self.on_update
         t0, first = time.time(), [None]          # ...the wait before the model's first word, in the log (a slow start read, never guessed)
@@ -386,6 +386,8 @@ class ACPClient:
             if kind == 'agent_message_chunk' and self.unnamed_own and not u.get('messageId'):
                 own.append(_text_of(u.get('content'))); tail.append(own[-1]); logger.info(f'acp: the adapter said: {own[-1].strip()[:400]}'); return
             if kind in ('agent_message_chunk', 'tool_call', 'plan'): tail.clear()
+            if kind == 'agent_thought_chunk': note.append(_text_of(u.get('content')))
+            elif kind in ('tool_call', 'plan'): note.clear()
             # a message resumed after a tool call is a new paragraph: copilot and devin both stream
             # "Hello!" / tool_call / "What would you like..." and the result read "Hello!What would you"
             if kind == 'agent_message_chunk':
@@ -430,6 +432,9 @@ class ACPClient:
         if r.get('stopReason') == 'cancelled' and self.cancels == n0:
             raise CutShort(ended_early('cancelled', self.refused), self.session_id)
         last = ''.join(x for x in said[cut[0]:] if x).strip()
+        # ...a turn that ended on a note is answered by it (conversation.spoken), never by the words from before its last call
+        from .conversation import heading
+        if note and not heading(n := ''.join(note)) and (not said or said[-1] is None): last = n.strip()
         return r.get('stopReason'), last or ''.join(x for x in said if x).strip()
 
     def cancel(self):

@@ -36,7 +36,7 @@ BASE = 0.5
 HEAD = 40                 # how many of the queue the rerank call sees
 RERANK_EVERY = 60         # seconds between rerank calls - arrivals in between ride on the floor
 PIN, LATER = 1.0, 0.05    # what the owner's two buttons set
-_TEAM = ('OWNER', 'MEMBER', 'COLLABORATOR')
+from .github import TEAM as _TEAM
 _TYPES = {'email': ('outlook', 'gmail', 'imap')}   # channel -> the connector types behind it
 PER_TASK = 10             # how many of one input's items go in ONE task, where its connection says nothing (batch.cap)
 HEAD_RANGE = (1, 20)

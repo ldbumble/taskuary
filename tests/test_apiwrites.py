@@ -23,6 +23,10 @@ def agent(tid): return {'X-Taskuary-Token': SRV['agent_token'], guard.TASK_HDR: 
 # type: card fields, its key, how the key rides (header -> value, or a query param), one read (path, POST body or None, the documented answer),
 # one write (method, path, body) or None where the API takes none, and the vendor's documented refusal (code, body)
 V = {
+    'greptile': dict(cfg={}, key='gt-key', rides={'Authorization': 'Bearer gt-key'},
+                     read=('/code-reviews/review-1', None, {'status': 'COMPLETED', 'headCommitKey': 'a' * 40}),
+                     write=('POST', '/code-reviews', {'changeType': 'MERGE_REQUEST', 'repositoryId': '104829', 'mergeRequestKey': '42', 'post': False}),
+                     base='https://api.greptile.com/v1', no=(401, {'message': 'Invalid token'})),
     'gohighlevel': dict(cfg={'location_id': 'loc1'}, key='gh-key', rides={'Authorization': 'Bearer gh-key'},
                         read=('/opportunities/pipelines', None, {'pipelines': []}),
                         write=('POST', '/opportunities/pipelines', {'name': 'Intake', 'stages': [{'name': 'New', 'position': 0}]}),
@@ -96,6 +100,23 @@ def sent(m):
 
 
 class EachCardReadsWritesAndSaysNo(unittest.TestCase):
+    def test_greptile_only_requests_private_pr_reviews(self):
+        from taskuary import connectorcatalog, oauth, remotemcp
+        self.assertEqual(connectorcatalog.system_of('greptile_mcp'), 'greptile')
+        self.assertEqual(oauth.spec('greptile_mcp')['discover'], 'https://api.greptile.com/mcp')
+        self.assertEqual(set(remotemcp.clis_for('greptile_mcp')), {'claude', 'codex'})
+        body = dict(V['greptile']['write'][2])
+        del body['post']
+        with mock.patch.object(apiwrites.requests, 'request', return_value=resp({'id': 'review-1', 'status': 'PENDING'})) as send:
+            for update in ({'post': True}, {'post': 'false'}, {'diff': 'private'}, {'changeType': 'DIFF'},
+                           {'mergeRequestKey': ''}, {'repositoryId': ''}, {'instructions': 'a' * 2001}):
+                with self.assertRaises(apiwrites.NotAWrite):
+                    apiwrites.call('greptile', {}, 'secret', 'POST', '/code-reviews', {**body, **update})
+            send.assert_not_called()
+            answer = apiwrites.call('greptile', {}, 'secret', 'POST', '/code-reviews', body)
+            self.assertEqual(answer['id'], 'review-1')
+            self.assertIs(send.call_args.kwargs['json']['post'], False)
+
     def assertRides(self, t, h, q):
         for k, v in V[t]['rides'].items(): self.assertEqual(q.get(k[1:]) if k.startswith('?') else h.get(k), v, (t, k))
 

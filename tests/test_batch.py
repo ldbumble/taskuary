@@ -430,6 +430,15 @@ class OwnerActionTests(unittest.TestCase):
             verdicts.decide(self.s, self.s.get_review(rid), 'approve')
         return merge, close
 
+    def test_the_only_one_reviewed_ends_in_its_merge_card(self):
+        "The owner's live app, 2026-12-25: a task of one pull request, reviewed \"merge\", ended with no card. Its next step is the call every card takes."
+        self.s._exec('DELETE FROM batch_item WHERE TaskId=? AND Place=2', (self.tid,)); self.s.update_batch_item(self.tid, 'gh:northwind/portal#1', {'Sha': 'reviewed1'})
+        self.team(1); said = batch.report(self.s, self.tid, 1, 'The right fix.', propose='merge')['next']
+        asked = json.loads(said[said.index('{'):]); self.assertEqual((asked.pop('kind'), asked.pop('how')), ('git', 'merge'))
+        rid = self.ask(**asked)['review']; p, = self.waiting()
+        self.assertEqual((p['number'], p['sha'], p['why']), (1, 'reviewed1', 'The right fix.'))
+        merge, _ = self.press(rid); self.assertEqual(merge.call_args.args[2:4], (1, 'reviewed1')); self.assertEqual(self.s.get_task(self.tid)['Status'], 'done')
+
     def test_the_teams_own_are_asked_for_as_one_pull_request(self):
         self.team(1, 2); first, last = self.reviewed()
         self.assertNotIn('next', first)

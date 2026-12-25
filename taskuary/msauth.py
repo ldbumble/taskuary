@@ -246,6 +246,9 @@ def refresh(cfg: dict, refresh_token: str) -> dict:
         if cfg.get('_for') == 'ms_planner' and _needs_admin(_err(r)):     # ...and never Planner access: the Outlook sign-in has NOT lapsed
             raise RuntimeError(f"the Microsoft sign-in for {cfg.get('account') or 'this account'} was not given Planner access - IT adds "
                                "Tasks.Read to your company's Microsoft app, then Sign in with Microsoft again on the Outlook card")
+        if cfg.get('_for') == 'meeting' and _needs_admin(_err(r)):        # ...nor the transcripts' own scopes: an admin's to approve, the sign-in is fine
+            from .meetings import APPROVE
+            raise RuntimeError(f"Meetings: the Microsoft sign-in for {cfg.get('account') or 'this account'} may not read meeting transcripts yet - {APPROVE}")
         raise RuntimeError(f'{LAPSED} - sign in again on the {card_of(cfg)} card ({_friendly(_err(r))})')
     if r.status_code != 200: raise RuntimeError(f'Microsoft did not answer the sign-in check ({r.status_code}) - trying again next time')
     return _tokens(r.json())

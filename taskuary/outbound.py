@@ -383,7 +383,7 @@ SENDABLE = ('email', 'teams', 'slack', 'telegram', 'whatsapp', 'imessage', 'disc
 # without them here a prep task closing drafted a reply, signed it in the owner's name, and put
 # it on the task addressed to no one at all.
 NEVER = {'report', 'own', 'assistant', 'jira', 'asana', 'monday', 'clickup', 'todoist', 'gitlab',
-         'azdo', 'linear', 'trello', 'notion', 'sentry', 'pagerduty', 'aws', 'azure', *(set(INBOXES) - set(INBOX_REPLY))}
+         'azdo', 'linear', 'trello', 'notion', 'sentry', 'pagerduty', 'aws', 'azure', 'meeting', *(set(INBOXES) - set(INBOX_REPLY))}
 # THE SOURCES THAT ANSWER ON THEIR OWN THREAD (inboxes.REPLY - a ticket's comment, a chat's message, a text back): each card's own Replies
 # switch decides, never Settings → Replies - one card, one switch, the way GitHub's 'Reply to issue/PR authors' sits on its card
 def _inbox_off(store, ch) -> bool:

@@ -219,7 +219,7 @@ def _from_row(r: dict, store=None) -> dict:
             **({'cal': meta['cal']} if isinstance(meta.get('cal'), dict) else {}),     # ...and still the invite it was (calwrite)
             # ...and still a one-to-one chat (chat_route), with the marks senders.known reads: a tracker author's membership, a mail's
             # attachments and attached mails, the From's verification - judged later, it is judged on the same facts
-            **({'mail_meta': m} if (m := {k: meta[k] for k in ('dm', 'author', 'member', 'atts', 'attached', 'auth') if k in meta}) else {}),
+            **({'mail_meta': m} if (m := {k: meta[k] for k in ('dm', 'author', 'member', 'atts', 'attached', 'auth', 'people') if k in meta}) else {}),
             'external_id': r.get('ExternalId'), 'channel': r.get('Channel'), 'conversation_id': r.get('ConversationId'),
             'subject': r.get('Subject'), 'from_name': r.get('FromName'), 'from_email': r.get('FromEmail'), 'sent_at': r.get('SentAt'),
             'body': r.get('BodyText'), 'own_text': r.get('OwnText'), 'source_link': r.get('SourceLink'), 'source_name': r.get('SourceName'),
@@ -1225,6 +1225,9 @@ def _ingest(store, msg: dict, actor: str, llm, file_only: bool) -> dict:
                 logger.warning(f"ingest: unusable AI verdict - {msg.get('subject') or ''}")
                 return {'status': 'error', 'task_id': None, 'message_id': mid}
         intent = owed_reply(store, msg, intent)          # ...a reply owed only to somebody who reads one
+        if msg.get('channel') == 'meeting':              # ...and a finished meeting is a task of its own, never filed or folded away (meetings.py)
+            from .meetings import as_task
+            intent = as_task(intent)
         # ...and whatever it decided, it also said what this IS in twelve words. A task keeps that
         # on the task; an fyi or a triaged report has no task, so it is kept on the message and the
         # rail reads it instead of the mail header (funnel.says).
@@ -3415,7 +3418,8 @@ def first_ask(store, tid, brief: str = None) -> str:
     own = '' if store.list_messages(tid) else str(t.get('Summary') or '').strip()
     from . import batch
     if batch.is_batch(store, tid): return batch.seed(store, tid, instruction=brief)      # ...a batch's is its items, whichever agent works them (terminal.seed_text)
-    ask = brief or ('' if job else own or str(t.get('Title') or '').strip())
+    from . import meetings
+    ask = brief or meetings.job(store, tid) or ('' if job else own or str(t.get('Title') or '').strip())
     return f'{job}\n\n{ask}'.strip() if job else ask
 
 

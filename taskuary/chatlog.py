@@ -1058,9 +1058,8 @@ def _upsert(store, tid: int, sid: str, f: dict, u: dict) -> None:
         else: e['ups'].append({**u, '_meta': {**(u.get('_meta') or {})}} if chunky else u)
     elif kind in _MSG:
         unnamed = not u.get('messageId')
-        if kind == 'agent_thought_chunk': f['last'] = (kind, unnamed); return            # ...a model's private reasoning is never a row (the owner)
         if unnamed and f['last'] != (kind, True): f['k'] += 1
-        ref = f"m:{u.get('messageId') or f'''{f['run']}.{f['k']}'''}"
+        ref = f"{'n' if kind == 'agent_thought_chunk' else 'm'}:{u.get('messageId') or f'''{f['run']}.{f['k']}'''}"      # ...a note and the words after it can be one message's
         e = f['ents'].get(ref)
         if e is None: e = f['ents'][ref] = {'ups': [{**u, 'content': {'type': 'text', 'text': _text_of(u.get('content'))}}]}
         else: e['ups'][0]['content']['text'] += _text_of(u.get('content'))
@@ -1094,11 +1093,11 @@ def _settle(store, tid: int, sid: str, f: dict) -> None:
 
 
 def _put(store, tid: int, sid: str, f: dict, ref: str) -> None:
-    from .conversation import acp_steps
+    from .conversation import acp_steps, spoken
     with f.setdefault('lock', threading.RLock()):          # ...the clock's write and the stream's are one at a time (_settle)
         f['dirty'].discard(ref)
         if not (e := f['ents'].get(ref)) or not (got := acp_steps(e['ups'])): return
-        if (s := got[0]).get('k') in ('you', 'brief', 'thought'): return       # ...his lines and Taskuary's briefs are the hand-over's, never a step
+        if (s := spoken(got[0])).get('k') in ('you', 'brief', 'thought'): return       # ...his lines and Taskuary's briefs are the hand-over's, never a step
         x = one_step(s)
         e['at'] = time.time()
         if e.get('j') == (j := json.dumps(x, sort_keys=True, default=str)): return
@@ -2320,7 +2319,7 @@ def _now(tid: int, turn: dict) -> dict:
     - from its start where no CLI is up (general.cold), until its road hands it the prompt. The answer it is writing is its own row, streamed
     into it (feed) - never a second copy on this line."""
     from . import general
-    from .conversation import clean
+    from .conversation import clean, heading
     ses = general.session_for(tid)
     if ses is None or turn.get('state') == 'starting': return {'opening': True} if turn.get('state') == 'starting' and general.cold(tid) else {}
     trace = getattr(ses, 'trace', None) or []
@@ -2330,10 +2329,10 @@ def _now(tid: int, turn: dict) -> dict:
     # nothing here ended it): once its conversation is open the agent is at work - "Thinking..." until its first step
     opening = 'opening' in kinds and kinds[::-1].index('opening') < (kinds[::-1].index('prompt') if 'prompt' in kinds else len(kinds)) and general.cold(tid)
     e = trace[-1] if trace else {}
-    # ...and `thinking`, the thought it is at while that is the newest thing (the owner, 2026-11-16: "Thinking..." for minutes): a thought is never
-    # a step of the chat (conversation._said), so the line beside the dots is the only place it reads, and only while it is current
+    # ...and `thinking`, the heading of what it is at while that is the newest thing (the owner, 2026-11-16: "Thinking..." for minutes); its
+    # sentences are rows of the chat, never said twice (conversation.spoken)
     from .chatformat import plain_text
-    thinking = plain_text(clean(e.get('detail'))) if e.get('type') in ('live', 'progress') and e.get('name') in ('thinking', 'reasoning') else ''
+    thinking = plain_text(clean(e.get('detail'))) if heading(e.get('detail')) and e.get('type') in ('live', 'progress') and e.get('name') in ('thinking', 'reasoning') else ''
     return {**({'opening': True} if opening else {}), **({'thinking': thinking} if thinking else {})}
 
 

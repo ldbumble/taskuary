@@ -61,6 +61,17 @@ def call(t: str, cfg: dict, key: str, method: str, path: str, body=None, params:
     path = apireads._path(apireads._names(apireads._path(path), apireads.Fields(t, cfg, key)))
     if not allowed(s, m, bare := path.split('?')[0]):                     # ...before any sign-in or token swap: a refused write reaches nobody
         raise NotAWrite(f"{s['title']}: {m} {bare} is not one of the writes this card makes ({_listed(s)})")
+    if t == 'greptile':
+        # The same endpoint also accepts raw diffs and can publish a review.
+        # This card only asks Greptile to fetch an existing PR by reference.
+        if (path != bare or params or not isinstance(body, dict)
+                or set(body) - {'changeType', 'repositoryId', 'mergeRequestKey', 'instructions', 'post'}
+                or body.get('changeType') != 'MERGE_REQUEST' or body.get('post', False) is not False
+                or not isinstance(body.get('repositoryId'), str) or not body['repositoryId'].strip()
+                or not isinstance(body.get('mergeRequestKey'), str) or not re.fullmatch('[1-9][0-9]{0,254}', body['mergeRequestKey'])
+                or ('instructions' in body and (not isinstance(body['instructions'], str) or not 1 <= len(body['instructions']) <= 2000))):
+            raise NotAWrite('Greptile needs a repositoryId, changeType MERGE_REQUEST and a PR number as mergeRequestKey, all strings. Only private reviews are supported.')
+        body = {**body, 'post': False}
     base, h, q, _ = apireads.request_parts(t, cfg, key, store)
     if t == 'gohighlevel': _highlevel(cfg, key, m, path, body, params, h, q)
     kw = dict(headers={'Accept': 'application/json', **h}, params={**(params or {}), **q}, timeout=TIMEOUT, allow_redirects=False)
@@ -86,6 +97,10 @@ def runner(t: str):
     ex = s.get('write_example') or s['writes'][0][1]
     run.__doc__ = (f'{{"method": "{s["writes"][0][0]}", "path": "{ex}", "body": {{}}}} - a write under {s["title"]}\'s API with the card\'s key, '
                    f'only to: {_listed(s)}. It runs on his press.')
+    if t == 'greptile':
+        run.__doc__ = ('{"method":"POST","path":"/code-reviews","body":{"repositoryId":"104829","changeType":"MERGE_REQUEST","mergeRequestKey":"42","post":false}} '
+                       'Use greptile_read /repositories to resolve the repository and /code-reviews to avoid duplicate runs. '
+                       'Use the returned id with GET /code-reviews/<id> and verify headCommitKey before acting on findings.')
     if t == 'gohighlevel':
         run.__doc__ = ('{"method":"POST","path":"/opportunities/pipelines","body":{}} - API only. '
                        'POST /opportunities/pipelines or PUT /opportunities/pipelines/<id>. Read first. Include all stages '

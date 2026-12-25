@@ -143,7 +143,8 @@ const META = {
       "Admins - a tenant app instead: the two IDs above plus a client secret under Admin?. App-only chat reading is a Microsoft PROTECTED API: the tenant needs Microsoft-approved Chat.Read.All - until that approval is granted, Test shows the 403 telling you so - and an app cannot post into a chat, so replies need the sign-in.",
       "Add the user whose chats to ingest as a UPN under Sources. Your UPN (User Principal Name) is your Microsoft 365 sign-in address - usually just your work email. Find it in Teams: click your profile picture, it's the address under your name. Or run `whoami /upn` in a terminal on a work Windows machine, or check Azure Portal → Users → your account → User principal name.",
       "A specific chat id works too (Teams web: open the chat, the 19:...@thread.v2 part of the URL).",
-      "Test probes an actual chat read for the first Teams source, not just the token."],
+      "Test probes an actual chat read for the first Teams source, not just the token.",
+      "Finished meetings come in with their transcripts once you switch them on under Inbound. Your Microsoft 365 admin approves it with the link there, and turns on Transcript API access in the Teams admin center (Meetings, Meeting settings); somebody has to start transcription in the meeting."],
     agent: ["The usual road is the owner's own sign-in on this card through their company's own Microsoft app (Taskuary ships none): if the card's MsApp is '', ask for the app's Application (client) ID and Directory (tenant) ID and send them with POST {base}/api/connectors/{cid}/ms/signin{hdr} as on the Outlook card - or tell the owner to enter them and press Sign in with Microsoft. Only if they are a Microsoft 365 admin who wants a tenant app instead: tenant_id + client_id + secret with the Microsoft-approved Chat.Read.All application permission - do not invent a registration.",
       "Find the owner's UPN yourself when you can: on a domain-joined Windows machine run `whoami /upn`; otherwise ask - it is usually their work email. Add it with POST {base}/api/sources{hdr} and JSON {\"Channel\": \"teams\", \"Address\": \"<upn>\", \"ConnectorId\": {cid}, \"Active\": true}.",
       "Run Test (POST {base}/api/connectors/{cid}/test{hdr}). A 403 naming Chat.Read.All means the tenant has not been granted the protected API - report that as the blocker, it is not something to retry. Otherwise turn the connector on and say SETUP DONE."] },
@@ -4208,6 +4209,7 @@ function DataDetail({ conn: savedConn, meta, sources: savedSources = [], reload,
               <Tick st={draft.st} />
             </Typography>
           </Box>
+          <MeetingsRow conn={conn} reload={reload} />
           {repliesOf(conn.Type) && <RepliesSwitch conn={conn} reload={reload} />}
           {meta.search && <KbSources conn={conn} reload={reload} />}
           {meta.search && <KbVectors conn={conn} cfg={cfg} setCfg={setCfg} boxes={boxes} />}
@@ -5380,6 +5382,35 @@ const CombineStep = ({ conn, n }) => {
   );
 };
 
+// MEETINGS THAT FINISHED (taskuary/meetings.py): a card that does nothing else has the ordinary Inbound switches; Zoom's and Fathom's one
+// is here on their card, and Teams' is its own, since its Inbound says chats - with the admin's approval link. Each says what it waits for
+const MEETINGS_ONLY = ["granola_notes", "fireflies_notes", "meetily"], MEETING_CARDS = ["teams", "zoom", "fathom", ...MEETINGS_ONLY];
+const MeetingsRow = ({ conn, reload }) => {
+  const saveConn = useSaveConnector(reload), [roles, toggle] = useRoles(conn, reload), cfg = parse(conn.ConfigJson);
+  const [link, setLink] = useState(""), [err, setErr] = useState("");
+  const teams = conn.Type === "teams", on = teams ? !!cfg.meetings : roles.has("trigger");
+  if (!MEETING_CARDS.includes(conn.Type) || (teams && cfg.account_type === "personal")) return null;
+  // ...it starts from the press: the last start and note go with the switch, so on again is never the weeks between
+  const flip = () => { const { meetings, meetings_from, meetings_at, meetings_note, ...rest } = cfg;      // eslint-disable-line no-unused-vars
+    saveConn({ ConnectorId: conn.ConnectorId, ConfigJson: JSON.stringify(on ? rest : { ...rest, meetings: true }) }); };
+  const approve = async () => {
+    setErr("");
+    try { const { data } = await api.get(`/api/connectors/${conn.ConnectorId}/ms/adminlink?meetings=true`); setLink(data.url); }
+    catch (e) { setErr(e?.response?.data?.detail || "could not build the approval link"); }
+  };
+  return (
+    <Box data-tq-meetings="">
+      {!MEETINGS_ONLY.includes(conn.Type) && <RoleRow on={on} onToggle={teams ? flip : () => toggle("trigger")} label="Finished meetings"
+        desc={`Each meeting that finishes from now on comes in once, with its transcript, and opens one task.${teams ? " Your Microsoft 365 admin has to approve reading transcripts first." : ""}`} />}
+      {teams && on && (link
+        ? <Typography variant="body2" sx={{ mt: 1, color: DIM, wordBreak: "break-all" }}>Send this to your Microsoft 365 admin: <a href={link} target="_blank" rel="noreferrer">{link}</a></Typography>
+        : <Button size="small" onClick={approve} sx={{ mt: 1 }}>Get the admin approval link</Button>)}
+      {err && <Typography variant="caption" sx={{ color: "var(--tq-danger, #6b2733)", display: "block" }}>{err}</Typography>}
+      {cfg.meetings_note && <Typography variant="caption" sx={{ color: DIM, display: "block", mt: 1, lineHeight: 1.5 }}>Meetings: {cfg.meetings_note}</Typography>}
+    </Box>
+  );
+};
+
 const InboundStep = ({ conn, m, mine, reload }) => {
   const saveConn = useSaveConnector(reload), saveSrc = useSaveSource(reload);
   const [roles, toggle] = useRoles(conn, reload);
@@ -5401,6 +5432,7 @@ const InboundStep = ({ conn, m, mine, reload }) => {
         <RoleRow key={key} on={roles.has(key)} onToggle={() => toggle(key)}
           label={ROLE_META[key][0]} desc={ROLE_META[key][1]} />
       ))}
+      <MeetingsRow conn={conn} reload={reload} />
 
       {/* 2 — github only: what each repo's items do, overriding the switch per repo */}
       {gh && (
@@ -5454,7 +5486,7 @@ const InboundStep = ({ conn, m, mine, reload }) => {
       )}
       {/* processing: one by one, or ranked together - every inbound card, whether on or not */}
       {ask && <Confirm open title={ask.title} text={ask.text} confirmLabel={ask.label} onConfirm={ask.onConfirm} onClose={() => setAsk(null)} />}
-      <ProcessingStep conn={conn} reload={reload} n={gh ? "3" : "2"} />
+      {!MEETINGS_ONLY.includes(conn.Type) && <ProcessingStep conn={conn} reload={reload} n={gh ? "3" : "2"} />}
       {/* how far triage combines its messages into one task - the message connections only */}
       {combines(conn.Type) && <CombineStep conn={conn} n="3" />}
       {/* the standing prompt, right where inbound is decided */}

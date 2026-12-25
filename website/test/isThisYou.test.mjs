@@ -1,13 +1,13 @@
 // IS THIS YOU? (the owner, 2026-12-24: "maybe we can combine all the 3 different steps in the "is this you?" that I agree with"): one page of what
 // the mail says about him, with one button - Looks right, or his tasks while any of it is still being written. What he typed is his.
-import test from "node:test";
+import test, { after } from "node:test";
 import assert from "node:assert/strict";
 import { build } from "esbuild";
 import { JSDOM, VirtualConsole } from "jsdom";
-import { mkdtempSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
+import { ownTemp } from "../browser/tempdirs.mjs";
 import { textsUnder, typed, under, writing } from "../src/aboutWork.js";
 
 const READY = (text) => ({ state: "ready", why: "", text }), RUN = { state: "running", why: "", text: "" };
@@ -33,6 +33,8 @@ const load = async () => {
     Object.defineProperty(globalThis, k, { configurable: true, writable: true, value: /^[a-z]/.test(k) && typeof window[k] === "function" ? window[k].bind(window) : window[k] });
   globalThis.window.matchMedia ||= () => ({ matches: false, addEventListener() {}, removeEventListener() {} });
   globalThis.WebSocket = globalThis.EventSource = class { addEventListener() {} close() {} send() {} };
+  // ...React's act opens a message port per beat in a bundle and closes none: each one holds Node open, and `npm test` never ends
+  globalThis.MessageChannel = class { port1 = {}; port2 = { postMessage: () => setImmediate(() => this.port1.onmessage?.({})) }; };
   const out = await build({ stdin: { loader: "jsx", resolveDir: process.cwd(), contents: `
     import React from "react"; import { createRoot } from "react-dom/client"; import { act } from "react";
     import About from "./src/FirstRunAbout.jsx"; import api from "./src/api"; import { press, useRowVerbs } from "./src/actionRow.js";
@@ -40,9 +42,10 @@ const load = async () => {
     export { act, api, press }; export const draw = (el, props, seen) => { const root = createRoot(el); act(() => root.render(<><About {...props} /><Row seen={seen} /></>)); return () => act(() => root.unmount()); };` },
     bundle: true, write: false, format: "esm", platform: "node", loader: { ".css": "empty", ".svg": "dataurl", ".png": "dataurl", ".woff2": "empty" },
     define: { "process.env.NODE_ENV": '"test"', "import.meta.env": "{}" }, banner: { js: 'import { createRequire } from "node:module"; const require = createRequire(process.cwd() + "/x.js");' } });
-  const f = join(mkdtempSync(join(tmpdir(), "you-")), "page.mjs"); writeFileSync(f, out.outputFiles[0].text);
+  const f = join(ownTemp("tq-you-"), "page.mjs"); writeFileSync(f, out.outputFiles[0].text);
   globalThis.IS_REACT_ACT_ENVIRONMENT = true; Page = await import(pathToFileURL(f));
 };
+after(() => { const e = ends; ends = null; e?.(); globalThis.window?.close(); });      // ...the page's own clock holds it open too
 const beat = (ms = 20) => Page.act(() => new Promise((r) => setTimeout(r, ms)));
 const open = async (data, props = {}) => {
   await load();

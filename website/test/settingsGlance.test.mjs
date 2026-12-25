@@ -76,3 +76,10 @@ test("the list draws them, reads them whenever it is what stands there, and a ch
   assert.match(view, /onRows\?\.\(s\.data\.data \|\| \[\]\)/); assert.match(view, /onRows=\{setSaved\}/);
   assert.match(src("CanvasBrowse.jsx"), /data-tq-browse-facts=""/);
 });
+
+test("the public demo's cards are all filled in", () => {
+  const demo = JSON.parse(readFileSync(new URL("../src/demoFixtures.json", import.meta.url), "utf8"));
+  for (const g of Object.keys(schema.glance)) for (const f of glance(g, demo["/api/settings"].data, demo["/api/ai/defaults"].slots))
+    assert.ok(f.value && f.value !== "not set up", `${g}: ${f.label}`);
+  assert.match(readFileSync(new URL("../demo_fixtures.mjs", import.meta.url), "utf8"), /"\/api\/ai\/defaults"/, "the next recording keeps it");
+});

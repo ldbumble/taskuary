@@ -24,6 +24,8 @@ try {
   log.push(`rows ${JSON.stringify(rows)}`);
   await step("row-hover", async () => { const b = await firstRow(); await page.mouse.move(b.x, b.y); await sleep(700); await shot("row-hover"); });
   await step("focus", async () => { for (let i = 0; i < 6; i++) await page.keyboard.press("Tab"); await sleep(300); await shot("focus"); });
+  await step("focus-more", async () => { for (let k = 0; k < 3; k++) { for (let i = 0; i < 5; i++) await page.keyboard.press("Tab"); await sleep(250); await shot(`focus-more-${k}`); } });
+  await step("focus-new", async () => { await go("new-task"); for (let k = 0; k < 4; k++) { await page.keyboard.press("Tab"); await sleep(200); await shot(`focus-new-${k}`); } });
   await step("rail-down", async () => { await railDown(); await sleep(500); await shot("rail-down"); });
   for (const r of [...new Set(rows.map((x) => x.id))].slice(0, 9)) await step(`task-${r}`, async () => { await go(`task=${r}`, 2600); await shot(`task-${r}`); });
   await step("task-menu", async () => { for (const b of await page.$$("[data-tq-task-page] button")) {

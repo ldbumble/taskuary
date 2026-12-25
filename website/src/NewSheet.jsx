@@ -491,7 +491,10 @@ export default function NewSheet({ open, active = true, onClose, onDone, onOpenT
             onPicked={(d) => { setOk(`${d.ref} — the invite is drafted in its chat, waiting for your ${btn("approve")}. Nothing went out.`); onDone?.(); onOpenTask?.(d.taskId); }} />
         )}
 
-        {agentBox ? <Box data-tq-new-agent-box="">
+        {agentBox ? <Box data-tq-new-agent-box="" sx={{
+          // ...ON A PHONE ITS WORDS HAVE THE BOX'S WHOLE WIDTH, its tools on the line under them: beside the paperclip, the mic, the AI and Send
+          // they had one letter's width, and the box asked for what you need in a column a letter wide
+          "@media (max-width: 599.95px)": { "& .tq-aui-composer": { flexWrap: "wrap" }, "& .tq-aui-input": { order: -1, flex: "1 0 100%" }, "& .tq-aui-send": { ml: "auto" } } }}>
           {kind !== "chat" && <Label>{aboutLabel}</Label>}{/* ...New's own box: its title already asks it */}
           {/* ...THE CHAT'S OWN BOX (AgentSummary.PromptBox): paperclip, words, mic, Send - typing and Send make the task, start its agent and open
               its chat. With no AI connected it says so, with the way to connect one */}

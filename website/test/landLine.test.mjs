@@ -60,6 +60,9 @@ test("painted only, one slow float with no bounce, and nothing moves where motio
   const frames = css.slice(css.indexOf("@keyframes tqWaitIn"), css.indexOf("/* WHOSE WORDS THEY ARE"));
   assert.deepEqual([...new Set([...frames.matchAll(/[{;]\s*([a-z-]+):/g)].map((m) => m[1]))].sort(), ["opacity", "scale", "translate"], "nothing that lays the page out again, or paints it");
   assert.deepEqual([...css.match(/@keyframes tqLand \{.*\}/)[0].matchAll(/scale: ([^;]+);/g)].map((m) => m[1]), ["var(--tq-land-from)", "1"], "larger, then its size: it never dips under it");
+  // ...and coming up from behind the box it casts no shadow till it clears it: it showed down the box's side (on video, 2026-12-25)
+  assert.match(css, /\.tq-land-air \[data-tq-land\]:not\(\[data-tq-in-air\]\)::after \{ animation-name: tqLandClears; \}/);
+  assert.match(css, /@keyframes tqLandClears \{ from, 18% \{ opacity: 0; \}/);
   // ...long enough to see, short enough never to be waited for (the owner, 2026-12-25: "still a little too quick", "not too slow")
   const secs = +css.match(/--tq-land-time: ([\d.]+)s/)[1]; assert.ok(secs >= 0.8 && secs <= 1, `${secs} s`);
 });

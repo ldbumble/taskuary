@@ -93,7 +93,7 @@
     ],
     "Agent permissions": [
       {"knob": "general_agent_hands", "label": "Agents can", "words": {"cli": "do what your CLI can", "look": "only look things up"}},
-      {"knob": "agents_spend_limit", "label": "Asks before spending", "say": "over ${n} a task", "blank": "never"},
+      {"knob": "agents_spend_limit", "label": "Asks before spending", "say": "over ${n} a task", "zero": "always", "blank": "never"},
       {"knob": "developer_mode", "label": "Developer mode"}
     ],
     "Notifications": [

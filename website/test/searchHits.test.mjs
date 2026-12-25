@@ -37,6 +37,16 @@ test("a name beats a mention, across the kinds and inside one; tasks and mail ke
   assert.deepEqual(arrange([h("task", "b invoice"), h("task", "Invoice a")], 6, ["invoice"]).flat.map((x) => x.title), ["b invoice", "Invoice a"]);
 });
 
+test("a title below the group limit does not outrank a visible title match", () => {
+  const tasks = Array.from({ length: 6 }, (_, i) => ({ type: "task", id: `task:${i}`, title: `Open request ${i}` }));
+  const hidden = { type: "task", id: "task:6", title: "Mail cleanup" };
+  const setting = { type: "setting", id: "setting:1", title: "Mail rules" };
+  const hits = [...tasks, hidden, setting];
+  const mixed = arrange(hits, 6, ["mail"]);
+  assert.deepEqual(mixed.flat, [setting, ...tasks]);
+  assert.deepEqual(arrange(hits, 0, ["mail"]).flat, hits);
+});
+
 test("a match is marked from the start of a word, as the index matched it", () => {
   const w = terms("cert exp");
   assert.deepEqual(marks("Your certificate expires; concert", w).filter((p) => p.hit).map((p) => p.t), ["cert", "exp"]);

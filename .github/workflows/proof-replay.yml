@@ -1,0 +1,26 @@
+name: proof-replay
+on: { push: { branches: [proof-replay] } }
+permissions: { contents: read }
+concurrency: { group: proof-replay, cancel-in-progress: true }
+jobs:
+  look:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    strategy: { fail-fast: false, matrix: { what: ["light 1440", "dark 1440", "light 390"] } }
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with: { python-version: "3.12" }
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with: { node-version: "22" }
+      - run: pip install -e . pillow
+      - run: npm ci && npm run build
+        working-directory: website
+      - env: { WHAT: "${{ matrix.what }}", TASKUARY_HOME: "${{ runner.temp }}/home" }
+        run: |
+          (taskuary --demo --port 7802 --no-browser > "$RUNNER_TEMP/server.log" 2>&1 &)
+          for i in $(seq 60); do curl -s -o /dev/null localhost:7802/ && break; sleep 1; done; sleep 5
+          TID=$(TASKUARY_DEMO=1 python website/browser/seed_replay.py 2>/dev/null | grep -o 'TID .*' | cut -c5-); echo "task $TID"
+          cd website && node browser/look-replay.mjs "$RUNNER_TEMP/look" http://localhost:7802 "$TID" $WHAT; grep -i "replay\|error" "$RUNNER_TEMP/server.log" | tail -20
+      - if: always()
+        run: python website/browser/look-print.py "$RUNNER_TEMP/look"

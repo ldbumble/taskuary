@@ -20,7 +20,8 @@
 .tq-aui-thread { position: relative; }
 .tq-land-air { position: absolute; left: 0; right: 0; bottom: 0; z-index: 4; overflow: hidden; pointer-events: none; }
 .tq-land-air > div { position: absolute; }
-[data-tq-in-air] { visibility: hidden; animation: none !important; }
+/* Keep the real bubble in the accessibility tree while its copy is visible. */
+[data-tq-in-air] { opacity: 0; animation: none !important; }
 @media (prefers-reduced-motion: no-preference) {
   [data-tq-land] { --tq-land-from: 1.1; --tq-land-time: .85s; --tq-land-seen: 0; position: relative; z-index: 2; transform-origin: 100% 100%;
     animation: tqLand var(--tq-land-time) cubic-bezier(.45, 0, .15, 1) both, tqLandSeen .14s ease-out both; }

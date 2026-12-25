@@ -66,6 +66,7 @@ const RefLink = ({ refText, onOpen }) => (
     onClick={(e) => { e.preventDefault(); onOpen(refNumber(refText)); }}>{refText}</a>);
 const withRefs = (p, onOpen) => (onOpen ? refParts(p).map((x, i) => (i % 2 ? <RefLink key={i} refText={x} onOpen={onOpen} /> : x)) : p);
 import { ALERT, DIM, FAINT, INK, LEVEL_COLOR, LEVEL_TINT, PRIORITY_COLOR, ROLES } from "./theme.jsx";
+import StateGlyph from "./StateGlyph.jsx";
 import { dangerLine } from "./strangerLine.js";
 import { railShort } from "./batchItems.js";
 import ProposalCard from "./ProposalCard.jsx";
@@ -820,7 +821,7 @@ function Pile({ pile, current, onPull, error, onRetry, onSection, onCurrent, onM
                         {/* AN AGENT AT WORK is a ring spinning round the row's icon (the owner, 2026-10-21) - it stops when the agent
                             finishes, asks, fails or is stopped; the highlighted border stays the table's alone. A goal wears its mark. */}
                         <StatusLogo status={shown} agent={i.working || i.agent} className="logo">
-                          {goal ? <span className="goal">{meta.mark}</span> : <SourceMark item={i} size={15} />}</StatusLogo>
+                          {goal ? <span className="goal"><StateGlyph mark={meta.mark} size={15} /></span> : <SourceMark item={i} size={15} />}</StatusLogo>
                         {/* what triage read the words as trying to make an AI do (message.Danger): its mark leads the title, its line on hover
                             and on the card (B3, 2026-10-29) - a warning in the row's own height, never a gate */}
                         {!!i.danger && <span className="tq-pile-danger" data-tq-danger="" style={{ color: "var(--tq-danger, #8a3646)" }} aria-label={dangerLine(i.danger, i.danger_aim)}>⚠</span>}
@@ -847,7 +848,7 @@ function Pile({ pile, current, onPull, error, onRetry, onSection, onCurrent, onM
                         {!!word && (
                           <span className={`tq-pile-word${goal ? " keep" : ""}`}
                             style={meta.role === "bad" ? { color: ROLES.bad.ink } : undefined}>
-                            {!goal && <i>{meta.mark}</i>}<span className="w">{word}</span></span>
+                            {!goal && <i><StateGlyph mark={meta.mark} size={13} /></i>}<span className="w">{word}</span></span>
                         )}
                       </div>
                       {isCur && <div className="sub" title={activity?.text || undefined}

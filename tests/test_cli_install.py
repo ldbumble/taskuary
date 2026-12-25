@@ -157,6 +157,12 @@ class InstallTests(unittest.TestCase):
         self.assertEqual(out['phase'], 'failed')
         self.assertIn('could not', out['detail'].lower())
 
+    def test_every_windows_script_runs_on_windows_powershells_own_modules(self):
+        """Taskuary started from PowerShell 7: Claude's installer failed at Get-FileHash, which 5.1 looks for in the folders it was handed."""
+        scripts = [r['cmd'][-1] for rs in cliinstall.RECIPES.values() for r in rs if r.get('os') == 'nt']
+        self.assertGreater(len(scripts), 3)
+        for s in scripts: self.assertTrue(s.startswith(cliinstall.OWN_MODULES), s[:80])
+
     def test_npm_with_a_folder_of_its_own_is_an_install_not_a_failure(self):
         """`npm config set prefix ~/.npm-global` puts the CLI in a folder no PATH names: npm said "added 2 packages in 7s" and the page read
         "could not install claude: added 2 packages in 7s". npm is asked where it puts them, and that folder goes on PATH."""

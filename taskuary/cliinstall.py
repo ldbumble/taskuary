@@ -38,10 +38,15 @@ WINDOWS = os.name == 'nt'
 MARK = '# added by Taskuary'                       # the rc line's fingerprint, so we append once
 
 
+# A TASKUARY STARTED FROM POWERSHELL 7 HANDS ITS MODULE FOLDERS DOWN, and Windows PowerShell 5.1 then cannot load its own: Claude's installer
+# stopped at "Get-FileHash: CommandNotFoundException" (a clean Windows runner, 2026-12-25). Every script starts on this Windows' own
+OWN_MODULES = "$env:PSModulePath = [Environment]::GetEnvironmentVariable('PSModulePath', 'Machine'); "
+
+
 def powershell_installer(url):
     """Read and parse the complete vendor script before executing any of it."""
     quoted = "'" + url.replace("'", "''") + "'"
-    return ("$ErrorActionPreference = 'Stop'; "
+    return (OWN_MODULES + "$ErrorActionPreference = 'Stop'; "
             "$taskuaryInstallerText = (Invoke-WebRequest -UseBasicParsing -Uri " + quoted + ").Content; "
             # ...a host that serves the script as octet-stream hands back bytes, which parsed as numbers ("Unexpected token '101'" - qwen's
             # installer on a clean runner, 2026-12-21): read as the UTF-8 text it is
@@ -59,7 +64,7 @@ def powershell_installer(url):
 RECIPES = {
     'claude': [
         {'how': 'script', 'os': 'nt', 'cmd': ['powershell', '-NoProfile', '-ExecutionPolicy', 'Bypass',
-                                              '-Command', 'irm https://claude.ai/install.ps1 | iex']},
+                                              '-Command', OWN_MODULES + 'irm https://claude.ai/install.ps1 | iex']},
         {'how': 'script', 'os': 'posix', 'cmd': ['bash', '-lc', 'curl -fsSL https://claude.ai/install.sh | bash']},
         {'how': 'npm', 'pkg': '@anthropic-ai/claude-code'},
     ],

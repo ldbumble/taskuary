@@ -145,7 +145,7 @@ function FilterButton({ cat, pick, channels, srcByChannel, srcQ, setSrcQ, onChan
                 </MenuItem>
               )),
               ...(all.length > shown.length ? [
-                <MenuItem key={`m${ch}`} disabled sx={{ fontSize: 10.5, pl: 2.5, color: FAINT, opacity: 1 }}>
+                <MenuItem key={`m${ch}`} disabled data-tq-menu-note="" sx={{ fontSize: 10.5, pl: 2.5, color: FAINT, opacity: 1 }}>
                   +{all.length - shown.length} more — type to find one
                 </MenuItem>] : []),
             ];

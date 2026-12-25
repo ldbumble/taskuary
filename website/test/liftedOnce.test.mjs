@@ -23,3 +23,8 @@ test("every raised thing reads the one edge, shadow and scrim, light and dark, a
   for (const c of ["MuiPopover", "MuiDialog", "MuiSnackbarContent", "MuiAutocomplete"]) assert.match(theme.slice(theme.indexOf(`    ${c}: {`)).slice(0, 520), /LIFT/, c);
   assert.match(css, /prefers-reduced-motion: reduce\) \{ \.MuiDialog-paper \{ animation: none/);
 });
+
+test("a greyed line of a menu is the size of the rest; only a heading or a count keeps its own", () => {
+  assert.match(read("theme.jsx"), /"&&:not\(\[data-tq-menu-note\]\)": \{ fontSize: 12\.5 \}/);
+  for (const f of ["FeedView.jsx", "WorkflowSteps.jsx"]) assert.match(read(f), /<MenuItem [^>]*disabled data-tq-menu-note=""/, f);
+});

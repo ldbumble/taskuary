@@ -48,7 +48,7 @@ function TokenField({ flow, index, value, onChange, label, placeholder, multilin
             "&:hover": { textDecoration: "underline" } }}>Insert output of…</Typography>
         <Menu anchorEl={at} open={!!at} onClose={() => setAt(null)}>
           {groups.flatMap((g) => [
-            <MenuItem key={`h-${g.id}`} disabled sx={{ fontSize: 11, opacity: "1 !important", color: FAINT, fontWeight: 600, minHeight: 0, py: 0.5 }}>
+            <MenuItem key={`h-${g.id}`} disabled data-tq-menu-note="" sx={{ fontSize: 11, opacity: "1 !important", color: FAINT, fontWeight: 600, minHeight: 0, py: 0.5 }}>
               {g.n}. {g.label}</MenuItem>,
             ...g.tokens.map(([tok, says]) => <MenuItem key={tok} onClick={() => put(tok)} sx={{ fontSize: 12.5, pl: 3, gap: 1 }}>
               {says}<Box component="span" sx={{ ...mono, fontSize: 11, color: FAINT, ml: "auto" }}>{tok}</Box></MenuItem>),

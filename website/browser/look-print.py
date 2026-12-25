@@ -8,5 +8,8 @@ for p in sorted(pathlib.Path(sys.argv[1]).rglob('*')):
         s = base64.b64encode(out.getvalue()).decode()
         name = '_'.join(p.relative_to(sys.argv[1]).with_suffix('').parts)
         for i in range(0, len(s), 4000): print(f'PIC {name} {s[i:i + 4000]}')
+    elif p.suffix == '.mp4':
+        s = base64.b64encode(p.read_bytes()).decode()
+        for i in range(0, len(s), 4000): print(f'PIC {p.name} {s[i:i + 4000]}')
     elif p.suffix == '.txt' and p.stat().st_size < 400000:
         for line in p.read_text(encoding='utf-8', errors='replace').splitlines(): print(f'NOTE {p.stem} {line}')

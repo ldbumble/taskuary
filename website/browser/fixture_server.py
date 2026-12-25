@@ -878,6 +878,37 @@ async def run() -> None:
     if FRESH and os.environ.get("TASKUARY_FIXTURE_LOAD") == "1":
         from fixture_load import install as install_load
         install_load(app, store)
+    @app.post("/api/fixture/proof")
+    def fixture_proof(body: dict):
+        import time
+        from taskuary import chatlog
+        from taskuary import origin
+        if body.get("begin"):
+            from taskuary import terminal
+            tid = store.create_task({"Title": body["begin"], "Kind": "general", "Status": "open"}, "owner")
+            store.add_comment(tid, "owner", general.USER_TYPE, body["line"])
+            chatlog.put(store, tid, "turn", "t:1", {"started": time.time()}, state="working")
+            s = general.GeneralSession(store, tid); s.alive, s.busy = True, True; terminal.SESSIONS[s.sid] = s
+            return {"taskId": tid}
+        if body.get("make"):
+            tid = store.create_task({"Title": body["make"], "Kind": "general", "Status": "open"}, "owner"); origin.raise_to(store, tid, "trusted", "owner")
+            return {"taskId": tid}
+        tid = int(body["taskId"])
+        from taskuary import terminal
+        if body.get("live"):
+            s = general.GeneralSession(store, tid); s.alive, s.busy = True, True; terminal.SESSIONS[s.sid] = s
+            store._poke("task-changed", task_id=tid); return {"sid": s.sid}
+        if body.get("hear"): chatlog.heard(store, tid, [("line", body["hear"])], time.time()); return {"ok": True}
+        if body.get("said") is not None:
+            from taskuary import live
+            n = chatlog.step(store, tid, "fx-say", body["ref"], {"k": "said", "text": body["said"]}, state=body.get("state") or "running")
+            if (p := chatlog.pushed(store, tid, n)): live.emit(live.RUN, task_id=tid, steps=[p])
+        else:
+            b = dict(body.get("body") or {})
+            if body["kind"] == "turn": b.update({k: time.time() for k in ("started", "ended") if b.get(k)})
+            chatlog.put(store, tid, body["kind"], body["key"], b, state=body.get("state"))
+        return {"ok": True}
+
     # ...the card gallery (card-gallery.mjs): a stand-in agent's task, files and far ends, never set in CI
     if FRESH and os.environ.get("TASKUARY_FIXTURE_GALLERY") == "1":
         from fixture_gallery import install as install_gallery

@@ -10,18 +10,18 @@ jobs:
       fail-fast: false
       matrix:
         what:
-          - chat:old
+          - land:old
+          - land:a
+          - land:b
+          - land:c
           - chat:new
-          - chat:try
-          - gray:new
-          - phome:new
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with: { python-version: "3.12" }
       - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
         with: { node-version: "22" }
-      - run: pip install -e .[dev] pillow reportlab python-pptx
+      - run: pip install -e .[dev] pillow reportlab python-pptx && sudo apt-get install -y -q ffmpeg >/dev/null
       - run: npm ci
         working-directory: website
       - working-directory: website
@@ -45,6 +45,10 @@ jobs:
             pulse:*) node browser/look-pulse.mjs "$RUNNER_TEMP/look" new ;;
             rest:old) git fetch -q --depth 1 origin one-page-head && git checkout -q FETCH_HEAD -- src && node browser/look-rest.mjs "$RUNNER_TEMP/look" old ;;
             rest:*) node browser/look-rest.mjs "$RUNNER_TEMP/look" new ;;
+            land:old) git fetch -q --depth 1 origin one-page-head && git checkout -q FETCH_HEAD -- src && node browser/look-land.mjs "$RUNNER_TEMP/look" old "" light 1000 short,long ;;
+            land:a) node browser/look-land.mjs "$RUNNER_TEMP/look" a 0.85:1.08:1.04 light 1000 short,long,teams ;;
+            land:b) node browser/look-land.mjs "$RUNNER_TEMP/look" b "" light 1000 short,long,two,empty,waits,up,teams ;;
+            land:c) node browser/look-land.mjs "$RUNNER_TEMP/look" c 1.5:1.14:1.07 light 1000 short,long,waits,teams ;;
             chat:old) git fetch -q --depth 1 origin one-page-head && git checkout -q FETCH_HEAD -- src && node browser/look-chat.mjs "$RUNNER_TEMP/look" old A ;;
             chat:new) node browser/look-chat.mjs "$RUNNER_TEMP/look" new A ;;
             chat:try) node browser/look-chat.mjs "$RUNNER_TEMP/look" try B,C,D ;;

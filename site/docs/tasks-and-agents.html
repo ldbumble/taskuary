@@ -951,9 +951,17 @@ lists the people waiting on you and the promises due, each opening its task; <st
 <ul>
 <li><strong>One by one</strong> dispatches in arrival order; when every slot is busy, tasks wait first in, first
 out.</li>
-<li><strong>Ranked together</strong> orders a shared queue by value and runs only the top tasks. New work
-reranks the queue rather than joining the end of it.</li>
+<li><strong>Ranked together</strong> puts what needs work from that connection into one task, up to its <strong>Per task</strong>
+number (10 unless you change it), and one agent works through it, most valuable first. The next
+ones start another task. It works the same on every inbound connection.</li>
 </ul>
+<p>A ranked task ends on one card with a row for each item: edit a row, leave it out, or press once for
+all. Each mailbox, board and repository has its own task. Notices are still filed as FYIs, a message on
+a thread that already has a task goes to that task, and people you have not trusted get a task of their
+own, held until you trust it. A reply goes only to the people on its own thread, with only that
+thread&#39;s files. Your own pull requests are combined into one branch, tested together and merged with
+one press. Something more valuable that arrives later goes ahead of what still waits, but not ahead of
+what the agent has started.</p>
 <p>Ranked value starts from deterministic evidence — were you addressed directly, how many people
 were on it, has someone already answered, urgency, who wrote it — and the triage brain adds a
 short comparative reason when several tasks are waiting. Waiting tasks gain value over time, so

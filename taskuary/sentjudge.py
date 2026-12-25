@@ -21,6 +21,7 @@ from . import shipped
 
 DAYS = 30                  # the Advisor's window (assistant.DAYS): how far back sent words are read
 BATCH = 40                 # messages per call - a first run on a full Sent folder catches up over a few runs
+ROOM = 100                 # answer tokens one verdict may take: the default for a whole answer (llm.MAX_TOKENS) cut a batch of a dozen off mid-list
 WORDS = 600                # characters of each message's own words the model reads
 LATER = 3                  # later messages of the owner's on the thread shown beside a promise
 
@@ -98,20 +99,28 @@ def _commitment(v):
     return phrase if len(phrase) <= 120 else 'follow up on the sent message'
 
 
+class Unreadable(ValueError): "The model answered, and its answer holds no verdicts: a smaller batch may do - a call that failed is no such thing."
+
+
 def _ask(llm, items: list) -> list:
-    from .llm import ask_json
-    a = ask_json(llm, SYSTEM, f"TODAY: {datetime.now().strftime('%a %d %b %Y')}\n\n" + '\n\n'.join(items), want=WANT, need=('verdicts',))
+    from .llm import MAX_TOKENS, ask_json
+    a = ask_json(llm, SYSTEM, f"TODAY: {datetime.now().strftime('%a %d %b %Y')}\n\n" + '\n\n'.join(items), want=WANT, need=('verdicts',),
+                 max_tokens=MAX_TOKENS + ROOM * (len(items) - 1))
     got = (a.data or {}).get('verdicts') if isinstance(a.data, dict) else None
-    if not isinstance(got, list): raise ValueError(f"the judge's answer held no verdicts: {(a.error or a.raw)[:160]}")
+    if not isinstance(got, list): raise Unreadable(f"the judge's answer held no verdicts: {(a.error or a.raw)[:160]}")
     return [v for v in got if isinstance(v, dict)]
 
 
 @aiusage.named('sent.judge')
 def judge(store, llm=None, days: int = DAYS) -> int:
     """Read the owner's sent messages in the window that have no verdict yet - ONE call, at most BATCH of them, newest
-    first - and keep each answer. Nothing unjudged costs nothing (no model is even built). Returns how many were judged."""
+    first - and keep each answer. Nothing unjudged costs nothing (no model is even built). Returns how many were judged.
+    An answer that cannot be read halves the next call's batch, as the reflection's does (learning.reflect), until the one message that breaks
+    it is alone, asked once more and set aside, said in the log: asked whole again every pass, one bad batch was paid for all day and nothing was ever judged."""
     with _LOCK:
-        rows = store.sent_unjudged(_since(days), BATCH)
+        from .llm import NoAnswer
+        size = int(store.get_setting('sent_judge_batch') or BATCH)
+        rows = store.sent_unjudged(_since(days), size)
         if not rows: return 0
         llm = _brain(store, llm)
         if llm is None: return 0
@@ -123,10 +132,18 @@ def judge(store, llm=None, days: int = DAYS) -> int:
             work = open_work(store, m)
             ctx[f"m{m['MessageId']}"] = (m, {f"m{p['MessageId']}": p['MessageId'] for p in open_}, later, {w['tid'] for w in work})
             items.append(_item(store, m, open_, later, work))
+        fits = lambda n: n != size and store.set_setting('sent_judge_batch', str(n), 'sentjudge')
         try: got = _ask(llm, items)
+        except (Unreadable, NoAnswer) as e:
+            if size > 1: logger.warning(f'sentjudge: {e} - {plural(len(rows), "message")} asked, fewer next time'); fits(max(1, len(rows) // 2))
+            elif isinstance(e, Unreadable):            # ...and one a model said nothing at all to may be the provider's bad hour: it is read again
+                m = rows[0]; logger.warning(f"sentjudge: m{m['MessageId']} set aside - {e}")
+                store.put_sent_verdict(m['MessageId'], m['ConversationId'], False, False, '', None, 'unread')
+            return 0
         except Exception as e:
             logger.warning(f'sentjudge: the sent-words judge failed - {e}'); return 0
         by, n = getattr(llm, 'last_pick', None) or 'model', 0
+        fits(min(size * 2, BATCH))
         for v in got:
             hit = ctx.get(str(v.get('id') or '').strip())
             if not hit: continue                                       # an id it invented is not a verdict

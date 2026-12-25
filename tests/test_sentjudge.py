@@ -146,6 +146,34 @@ class JudgeTests(unittest.TestCase):
         self.assertEqual(sentjudge.judge(s, lambda *a, **k: 'not json'), 0)
         self.assertEqual(len(s.sent_unjudged(_ago(30))), 1)                    # tried again on the next run
 
+    def test_a_full_batch_is_given_room_for_every_verdict(self):
+        """40 verdicts were asked for in the 400 tokens a one-line answer gets: a dozen unread sent messages were cut off mid-list, nothing was
+        kept, and every pass paid for the same batch again. The provider here cuts an answer at its limit, as a real one does."""
+        s = _store(); calls = []
+        for i in range(sentjudge.BATCH): _theirs(s, f'Question {i}?', 5, f'c{i}'); _mine(s, "I'll send the budget Friday.", 4, f'c{i}')
+        full = brain(PROMISE, calls)
+        def cut(system, user, max_tokens=400, **kw): return full(system, user)[:max_tokens * 4]
+        self.assertEqual(sentjudge.judge(s, cut), sentjudge.BATCH)
+        self.assertEqual((sentjudge.judge(s, cut), len(calls)), (0, 1), 'read once, paid for once')
+
+    def test_an_unreadable_batch_is_halved_until_the_one_that_breaks_it_is_set_aside(self):
+        s = _store(); asked = []
+        for i in range(8): _theirs(s, f'Question {i}?', 5, f'c{i}'); _mine(s, 'Weird one.' if i == 3 else 'On it, by EOD.', 4, f'c{i}')
+        ok = brain(PROMISE)
+        def llm(system, user, **kw): asked.append(user.count('[m')); return 'I cannot do that' if 'Weird one' in user else ok(system, user)
+        for _ in range(20):
+            if not s.sent_unjudged(_ago(30)): break
+            sentjudge.judge(s, llm)
+        self.assertEqual(s.sent_unjudged(_ago(30)), [], 'one message no longer holds the rest back')
+        self.assertEqual(len(owed.rows(s)), 7); self.assertLess(len(asked), 12)
+        self.assertEqual([r['JudgedBy'] for r in s._rows("SELECT JudgedBy FROM sent_verdict WHERE Promise=0")], ['unread'])
+
+    def test_a_call_that_failed_changes_no_batch_and_sets_nothing_aside(self):
+        s = _store(); _theirs(s, 'Budget?', 5, 'c1'); _mine(s, 'On it, by EOD.', 4, 'c1')
+        def down(*a, **k): raise RuntimeError('503')
+        self.assertEqual(sentjudge.judge(s, down), 0)
+        self.assertEqual((s.get_setting('sent_judge_batch') or '', judged(s, PROMISE)), ('', 1))
+
     def test_no_model_guesses_nothing_and_says_so(self):
         s = _store()
         _theirs(s, 'Budget?', 3, 'c1'); _mine(s, "I'll send the budget Friday.", 2, 'c1')

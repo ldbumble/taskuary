@@ -10,11 +10,10 @@ jobs:
       fail-fast: false
       matrix:
         what:
-          - chips
-          - marks:old:light
-          - marks:old:dark
-          - marks:new:light
-          - marks:new:dark
+          - st:old:light
+          - st:old:dark
+          - st:new:light
+          - st:new:dark
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
@@ -57,6 +56,8 @@ jobs:
             marks:new:*) node browser/look-marks.mjs "$RUNNER_TEMP/look" new "${WHAT##*:}" ;;
             chips) node browser/look-chips.mjs "$RUNNER_TEMP/look" ;;
             rm:*) node browser/look-rest-marks.mjs "$RUNNER_TEMP/look" new "${WHAT##*:}" ;;
+            st:old:*) git fetch -q --depth 1 origin master && git checkout -q FETCH_HEAD -- src && node browser/look-settings.mjs "$RUNNER_TEMP/look" old "${WHAT##*:}" ;;
+            st:new:*) node browser/look-settings.mjs "$RUNNER_TEMP/look" new "${WHAT##*:}" ;;
             glyph:old) git fetch -q --depth 1 origin clean-prompt && git checkout -q FETCH_HEAD -- src && node browser/look-glyph.mjs "$RUNNER_TEMP/look" old ;;
             glyph:new) node browser/look-glyph.mjs "$RUNNER_TEMP/look" new ;;
             sheet:old) git fetch -q --depth 1 origin line-icons && git checkout -q FETCH_HEAD -- src && node browser/look-sheet.mjs "$RUNNER_TEMP/look" old ;;

@@ -9,8 +9,6 @@
    pointer and on the table (--tq-mark-on) - so it reads over the logo: the hand is the emoji, the flag green (StateGlyph.jsx) */
 .tq-mark .badge { position: absolute; right: -6px; bottom: -6px; display: grid; place-items: center; width: 12px; height: 12px; border-radius: 50%; font-style: normal; font-size: 9.5px; line-height: 12px; color: var(--tq-success, #3f5943);
   background: var(--tq-mark-on, var(--tq-panel, #fffdfb)); box-shadow: 0 0 0 1px var(--tq-mark-on, var(--tq-panel, #fffdfb)); pointer-events: none; }
-/* the flag brings its own edge (StateGlyph.jsx), so no disc stands behind it - whole pixels off the logo, sharp at 100% */
-.tq-mark .badge:not(.wave) { right: auto; bottom: auto; left: 9px; top: 5px; width: 14px; height: 14px; background: none; box-shadow: none; border-radius: 0; }
 /* on the rail the logo keeps a little room for its badge, so the badge never touches the title */
 .tq-pile-row .tq-mark { margin-right: 4px; }
 /* somebody waiting on you waves; the flag holds still */

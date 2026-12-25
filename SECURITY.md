@@ -59,7 +59,8 @@ That assumption is the whole security model — the notes below are what follows
   AI** (prompt injection). Triage runs with no tools, no agent works a stranger's task
   until you press Trust, and replies stay drafts until you press Send. You can
   let other steps skip their press: a saved permission, a task set to run without asking, or
-  a report set to send itself. An agent that is running still acts as you. See
+  a report or routine set to send to people you list. An agent that is running still acts as
+  you. See
   [Security](https://taskuary.com/docs/security) for what is and is not covered.
 - **AI triage sends message content to whichever AI you connect** (an API provider, or
   your local CLI agent). Nothing leaves the machine until you connect one.

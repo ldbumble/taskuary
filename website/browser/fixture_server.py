@@ -906,7 +906,7 @@ async def run() -> None:
     @app.post("/api/fixture/proof")
     def fixture_proof(body: dict):
         import time
-        from taskuary import chatlog
+        from taskuary import chatlog, general
         from taskuary import origin
         if body.get("begin"):
             from taskuary import terminal

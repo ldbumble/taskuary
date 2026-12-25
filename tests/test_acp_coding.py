@@ -873,8 +873,9 @@ def test_taskuarys_own_no_that_its_adapter_answers_by_cancelling_is_heard_and_th
     assert idle(t, 1)
     said = [x for k, x in t.history if k == 'said'][-1]
     assert f'heard: `{cmd}` was not run' in said and "not the owner's" in said and 'Go on with the task from what it holds.' in said, said
-    kinds = [e['Kind'] for e in ws.events(s, tid, t.sid)]
-    assert 'turn_end' in kinds and 'stopped' not in kinds, kinds
+    kinds = lambda: [e['Kind'] for e in ws.events(s, tid, t.sid)]
+    assert until(lambda: 'turn_end' in kinds()), kinds()                 # ...filed a beat after the session is free (acpcoding._idle): read at once, a slow machine had only 'working'
+    assert 'stopped' not in kinds(), kinds()
     assert not events.take(s, tid)[0], 'heard in its turn - never again at the next'
     assert not s._rows("SELECT * FROM waitroom WHERE TaskId=?", (tid,)), 'no line typed into the session after the turn'
     chat = json.dumps(chatlog.serve(s, tid))

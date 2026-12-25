@@ -7130,9 +7130,10 @@ def new_task_from(from_tid: int, title: str, ask: str, kind: str = 'general', mo
     return {**out, **res}
 
 def _came_from(tid: int) -> str:
-    "Where a task made from task `tid` came from, for the end of its brief: that task and the link to what opened it (a mail, a meeting) - '' for the owner's own."
+    """Where a task made from task `tid` came from, for the end of its brief: that task and the link to what opened it (a mail, a meeting) - '' for
+    the owner's own. Never its subject: that is the sender's words, and this brief is read as the owner's."""
     m = next((x for x in store.list_messages(tid) if str(x.get('SourceLink') or '').startswith('http') or x.get('Channel') == 'meeting'), None)
-    return f"\n\nFrom {task_ref(tid)}: {m.get('Subject') or (store.get_task(tid) or {}).get('Title') or ''} {m.get('SourceLink') or ''}".rstrip() if m else ''
+    return f"\n\nFrom {task_ref(tid)} {m.get('SourceLink') or ''}".rstrip() if m else ''
 
 def _start_new_task(new: int, kind: str, ask: str, model: str) -> dict:
     "The new_task tool's start of task `new` by the task page's own dispatch door: {started, why?, next}."

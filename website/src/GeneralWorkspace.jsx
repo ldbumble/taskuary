@@ -45,7 +45,8 @@ import { RunClock, StopCtx, turnStart, when } from "./RunClock.jsx";
 import { AGENT_TURN, MESSAGE } from "./kinds.js";
 import { LocalFiles, Md, TaskLinks } from "./md.jsx";
 import { Words } from "./Words.jsx";
-import { landing as landingOf, landed, sent as lineSent, waitedFor } from "./landLine.js";
+import { HeadMark, SourceMark } from "./SourceMark.jsx";
+import { cameIn, landing as landingOf, landed, sent as lineSent, waitedFor } from "./landLine.js";
 import { SkillNames, useSkillNames } from "./skillNames.js";
 import { skillTurn } from "./skillLinks.js";
 import PublishedPages from "./PublishedPages.jsx";
@@ -75,15 +76,6 @@ import HeldStart from "./HeldStart.jsx";
 import { TRUST_PRESS, trustTask } from "./trustTask.js";
 import { TRUST_CHANGED, heldShown, startSeen, trustPressedAt, trustStarted, withPressedStart } from "./trustStart.js";
 import { readingOf } from "./threadReading.js";
-import MailOutlineIcon from "@mui/icons-material/MailOutline";
-import WhatsAppIcon from "@mui/icons-material/WhatsApp";
-import TelegramIcon from "@mui/icons-material/Telegram";
-import ChatBubbleOutlineIcon from "@mui/icons-material/ChatBubbleOutline";
-import AssessmentOutlinedIcon from "@mui/icons-material/AssessmentOutlined";
-import PersonOutlineIcon from "@mui/icons-material/PersonOutline";
-import BoltIcon from "@mui/icons-material/Bolt";
-import AccessTimeIcon from "@mui/icons-material/AccessTime";
-import MergeTypeIcon from "@mui/icons-material/MergeType";
 import DeleteOutlineIcon from "@mui/icons-material/DeleteOutline";
 import { ReviewCard } from "./Artifact.jsx";
 import { GrowBox } from "./growBox.jsx";
@@ -116,17 +108,9 @@ const ChatCtx = React.createContext(false);
 // started or woke a turn is a prompt on the RIGHT - its channel's mark, who, when - with the answer it woke under it on the left. The owner's own
 // reply sent outside Taskuary is no prompt: it stands on the left among the lines it answers (Arrived, 2026-11-08)
 const CHANNEL_WORD = { email: "Email", whatsapp: "WhatsApp message", teams: "Teams message", slack: "Slack message", telegram: "Telegram message", sms: "Text" };
-const ChannelMark = ({ channel }) => {
-  const c = String(channel || "").toLowerCase();
-  // ...and what woke the agent by its kind (chatlog.woke: a check-back come due, a fold; his press that began a turn)
-  const Icon = c === "whatsapp" ? WhatsAppIcon : c === "telegram" ? TelegramIcon : c === "email" || !c ? MailOutlineIcon
-    : c === "checkback" ? AccessTimeIcon : c === "fold" ? MergeTypeIcon : c === "press" ? PersonOutlineIcon
-    : ["report", "dashboard", "routine"].includes(c) ? AssessmentOutlinedIcon : ChatBubbleOutlineIcon;
-  return <Icon aria-hidden sx={{ fontSize: 14, verticalAlign: "-2px", mr: 0.5 }} />;
-};
 // ...and a burst from one sender reads as one: the next message of the same person on the same channel carries its time alone (the owner's
 // four WhatsApp messages in a minute, 2026-11-05: the same "WhatsApp message from … · sent to Taskuary" over each)
-// ...icon, who and when - no "sent to Taskuary" (the owner, 2026-11-05: every input goes to it; the words said nothing)
+// ...who and when, its mark at its right (SourceMark) - no "sent to Taskuary" (the owner, 2026-11-05: every input goes to it; the words said nothing)
 const sameAs = (a, b) => !!a && !!b && a.who === b.who && String(a.channel || "") === String(b.channel || "");
 // ...and in the same minute as the one before, no head at all: "6:22 PM" over three lines in a row said nothing (the scenario run, 2026-11-06)
 // ...THE OWNER'S OWN REPLY, sent from their phone between the other side's lines, stands among them in time order (the owner, 2026-11-08: "it
@@ -188,11 +172,14 @@ const KeptTrust = ({ tid, label, onChanged }) => {
   return <><button type="button" className="tq-aui-arrived-more-btn" data-tq-trust-sender="" {...TRUST_PRESS} disabled={busy} onClick={trust}>{busy ? "Starting…" : label}</button>
     {!!err && <span className="tq-aui-arrived-kept">{err}</span>}</>;
 };
-const Arrived = ({ mail, prev = null, tid = null, onChanged = null }) => mail.map((x, i0, list) => {
+// ...`row`: it is a row of the chat - its mark stands at its right, and it lands as his own lines do (useLand); a line inside another, or on the
+// left, keeps its mark small in its head
+const Arrived = ({ mail, prev = null, tid = null, onChanged = null, row = null }) => mail.map((x, i0, list) => {
   const all = prev ? [prev, ...list] : list, i = i0 + (prev ? 1 : 0);
   const more = sameAs(all[i - 1], x), stamp = x.at ? when(x.at) : "", again = more && stamp === (all[i - 1].at ? when(all[i - 1].at) : "");
-  return <div key={x.id ?? i0} className={`tq-aui-arrived${more ? " tq-aui-arrived-more" : ""}${x.own ? " tq-aui-arrived-own" : ""}`} data-tq-chat-arrived={x.own ? "own" : ""}>
-    {!again && <span className="tq-aui-arrived-head">{more ? stamp : <><ChannelMark channel={x.channel} />
+  return <div key={x.id ?? i0} className={`tq-aui-arrived${more ? " tq-aui-arrived-more" : ""}${x.own ? " tq-aui-arrived-own" : ""}`} data-tq-chat-arrived={x.own ? "own" : ""} {...(row || {})}>
+    {!!row && !x.own && !more && <SourceMark channel={x.channel} />}
+    {!again && <span className="tq-aui-arrived-head">{more ? stamp : <>{(!row || x.own) && <HeadMark channel={x.channel} />}
       {[...headOf(x), stamp].filter(Boolean).join(" · ")}</>}</span>}
     {/* ...a mail's subject over its words, once a run (the owner, 2026-11-09: "you can't see anything about the email") - the words are the
         sender's NEW ones, the stamp and the quoted chain left out on the server (general.mail_row) */}
@@ -210,7 +197,11 @@ const Arrived = ({ mail, prev = null, tid = null, onChanged = null }) => mail.ma
   </div>;
 });
 // ...what came in as a row of the chat, drawn again only when it changed (Conversation)
-const ArrivalRow = /* @__PURE__ */ React.memo(({ x, prev, tid, onChanged }) => <div className="tq-aui-message tq-aui-brief" data-tq-item={x.id}><Arrived mail={[x]} prev={prev} tid={tid} onChanged={onChanged} /></div>);
+const ArrivalRow = /* @__PURE__ */ React.memo(({ x, prev, tid, onChanged }) => { const row = useLand(x.id, x.words || x.head);
+  return <div className="tq-aui-message tq-aui-brief" data-tq-item={x.id}><Arrived mail={[x]} prev={prev} tid={tid} onChanged={onChanged} row={row} /></div>; });
+// HOW A LINE ON THE RIGHT LANDS, whoever it is from (landLine.js): the attributes its bubble wears for the moment it takes, once
+const useLand = (id, words) => { const [land, setLand] = useState(() => landingOf(id, words)); useEffect(() => { if (land) landed(id); }, []);
+  return land ? { "data-tq-land": land, onAnimationEnd: (e) => e.target === e.currentTarget && setLand("") } : {}; };
 // ...AND A THREAD'S OLDER MESSAGES RIDE ON IT AS A MAIL'S CHAIN DOES (the owner, 2026-12-02: a thread that joins arrives like every other input,
 // chatlog._chain): one toggle under its words opens them where it stands, each drawn as every arrival is
 const Earlier = ({ mail }) => {
@@ -246,6 +237,8 @@ const StepFiles = ({ p }) => {
   const folders = files.filter((f) => f.kind === "folder");
   return <>{!!own.length && <TurnFiles files={own} />}{!!pages.length && <PublishedPages pages={pages} open />}{folders.map((f) => <FolderFiles key={f.id} folder={f} />)}</>;
 };
+// ...0 and 1 by turns, a step each time `text` grows (Turn: its working row waits for its words to rest)
+const useBeat = (text) => { const at = useRef({ text, n: 0 }); if (at.current.text !== text) at.current = { text, n: 1 - at.current.n }; return at.current.n; };
 const WorkCtx = React.createContext(null);
 // ...and that a task's page stands round the chat at all, said apart: what a row asks of it is only that, and the page's own pieces (WorkCtx: its
 // reviews, its trailing block) are made anew at each of its draws - read off them, every row was drawn again with the page
@@ -508,11 +501,12 @@ const Turn = /* @__PURE__ */ React.memo(({ t, more, ran = 0, going, name, pill =
   // ...read on every render, live or not: read only while live, a turn that ended dropped two hooks and React warned of their order
   const waitOn = React.useContext(WaitOnCtx), slow = React.useContext(SlowCtx);
   const doing = live ? workingLine(parts, activityLabel, { starting: startPending(t), later: later && !t.opening, ask: waitOn, slow, thinking: t.thinking || "", open, now }) : "";
+  const last = drawn.at(-1), said = live && !doing && last?.type === "said" ? last.text : "", beat = useBeat(said);
   if (quiet) return null;
   // ...NEVER UNDER A CARD THAT WAITS FOR HIM, and from his press on till the agent writes (the owner, 2026-12-22, on a slow AI: "it looks like
   // nothing happens after approval" - "Once you hit button show the same thinking"): hidden under any card, it stayed away until the next words
-  const last = drawn.at(-1), waitsUnder = last?.type === "card" && ["pending", "offer"].includes(last.card?.status || last.card?.state);
-  const dots = live && newest && !!slot && !waitsUnder && <Transient slot={slot}><div className="tq-aui-thinking" role="status" aria-label="The agent is at work"
+  const waitsUnder = last?.type === "card" && ["pending", "offer"].includes(last.card?.status || last.card?.state);
+  const dots = live && newest && !!slot && !waitsUnder && <Transient slot={slot}><div className="tq-aui-thinking" role="status" aria-label="The agent is at work" data-tq-after-words={said ? beat : undefined}
     data-tq-working="" {...(t.state === "starting" ? { "data-tq-starting-line": "" } : {})}>{compacting
     ? <span className="tq-shimmer" data-tq-compacting="">Compacting…</span>
     : doing ? <span className="tq-aui-working-line tq-shimmer" data-tq-working-line="" title={doing}>{doing}</span> : <PendingReply />}</div></Transient>;
@@ -561,11 +555,10 @@ const SlowCtx = React.createContext("");
 // `before`: his next line in a row comes under it (the row says so itself: a sibling rule restyled every row of a long chat at each key, 2026-12-15)
 const ConvLine = /* @__PURE__ */ React.memo(({ x, more, before = false }) => {
   const stamp = x.at ? when(x.at instanceof Date ? x.at : String(x.at)) : "", retry = React.useContext(RetryCtx);
-  const [land, setLand] = useState(() => landingOf(x.id, x.text)); useEffect(() => { if (land) landed(x.id); }, []);
+  const land = useLand(x.id, x.text), bubble = !x.auto || !!x.text, mark = !more && <SourceMark channel={x.auto ? "auto" : "you"} />;
   return <div className={`tq-aui-message tq-aui-user${more ? " tq-aui-user-more" : ""}${before ? " tq-aui-before-more" : ""}`} data-tq-item={x.id} data-tq-chat-line={x.id} data-tq-auto-line={x.auto ? "" : undefined}>
-    {!more && <div className="tq-aui-user-head">{x.auto ? <><BoltIcon aria-hidden sx={{ fontSize: 13, verticalAlign: "-2px", mr: 0.4 }} />{x.auto}</>
-      : <><PersonOutlineIcon aria-hidden sx={{ fontSize: 14, verticalAlign: "-2px", mr: 0.5 }} />You{stamp ? ` · ${stamp}` : ""}</>}</div>}
-    {(!x.auto || !!x.text) && <div className="tq-aui-user-bubble" data-tq-land={land || undefined} onAnimationEnd={land ? (e) => e.target === e.currentTarget && setLand("") : undefined} dir="auto">{(!!x.came || !!x.files?.length) && <div data-tq-line-came="" style={{ marginBottom: 6, display: "flex", flexWrap: "wrap", gap: 4 }}>
+    {!more && !!(x.auto || stamp) && <div className="tq-aui-user-head">{x.auto || stamp}{!bubble && mark}</div>}
+    {bubble && <div className="tq-aui-user-bubble" {...land} dir="auto">{mark}{(!!x.came || !!x.files?.length) && <div data-tq-line-came="" style={{ marginBottom: 6, display: "flex", flexWrap: "wrap", gap: 4 }}>
       {!!x.came && <AttachChip name={x.came} title={`Sent with ${x.came}`} />}
       {/* ...AND EVERY FILE HE SENT WITH IT (the owner, 2026-11-17: "the prompt box should show attachment of whatever goes into prompt"): a pill each,
           as on the box he typed it in - from the press (his own line, drawn at once) to the heard line (conversation's `files`) */}
@@ -664,7 +657,7 @@ export function Conversation({ items: list, drawCard = null, next = null, landin
     // ...ONE HEAD A TURN, BY ITS STORED ROWS (turnHeads): a row it went on in draws none of its own, and the head above says it works and since when
     if (x.kind === "turn") return <Turn key={x.id} slot={last <= i ? slot : null} t={x} more={heads[i].head !== i} ran={heads[i].ran} going={heads[i].live} name={x.by || name} pill={pills.get(x.id) || null} ask={x.id === askAt ? ask : null} asked={asked?.[x.id] || null}
       onAnswer={asked?.[x.id] ? onAnswer : null} skip={owned} later={first < i} newest={last <= i} />;
-    if (x.kind === "line") return <ConvLine key={x.id} x={x} more={prev?.kind === "line"}
+    if (x.kind === "line") return <ConvLine key={x.id} x={x} more={prev?.kind === "line" && (prev.auto || "") === (x.auto || "")}
       before={items[i + 1]?.kind === "line" && i + 1 !== runs?.at} />;
     if (x.kind === "arrival") return <ArrivalRow key={x.id} x={x} prev={prev?.kind === "arrival" ? prev : null} tid={tid} onChanged={onChanged} />;
     // ...and his press that began a turn (`woke`, chatlog.read) is that turn's input, where every input stands
@@ -726,7 +719,8 @@ function AssistantThread({ task, onAsked, onStop, selectionRef, attachmentsRef, 
   const pressed = useMemo(() => withPressedStart(list, trustAt), [list, trustAt]), hold = heldShown(pressed);      // ...the hold, never under a turn at work
   const [mine, setMine] = useState([]), merged = useMemo(() => withMine(pressed, mine), [pressed, mine]);
   useMemo(() => waitedFor(task.TaskId, (merged.pending || []).filter((x) => x.kind === "line").map((x) => x.id)), [merged, task.TaskId]);      // ...before its rows are drawn: which of his lines land
-  useEffect(() => () => waitedFor(null, []), []);
+  useMemo(() => list && cameIn(task.TaskId, merged.items.filter((x) => ["line", "arrival"].includes(x.kind) || x.woke).map((x) => x.id)), [merged, task.TaskId]);      // ...and what came in while he has it open
+  useEffect(() => () => { waitedFor(null, []); cameIn(null, []); }, []);
   useEffect(() => { if (list?.items) noteChat(task?.TaskId, list.items); }, [list, task?.TaskId]);      // ...its cards' reviews, for the task (chatRows)
   // ...let go of a line he sent only once the server's copy carries its words (chatStream.withMine `said`): placed before it is filed, it has none
   useEffect(() => { if (!list) return; const known = new Set([...list.items, ...list.pending].filter((x) => x.kind !== "line" || String(x.text || "").trim() || (x.files || []).length).map((x) => x.id));

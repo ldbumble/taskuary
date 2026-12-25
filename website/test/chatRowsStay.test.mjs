@@ -78,7 +78,8 @@ test("what woke the agent stands before its turn as an input, and the turn's hea
     assert.equal(woke.querySelector("[data-tq-chat-arrived]").getAttribute("data-tq-chat-arrived"), "", "never as a note of his own outside the app");
     assert.match(woke.querySelector(".tq-aui-arrived-head").textContent, /^Check-back · /, "it says what came due, and when");
     assert.match(woke.textContent, /whether Erin's export landed\./, "and what the agent was handed");
-    assert.ok(woke.querySelector('.tq-aui-arrived-head [data-testid="AccessTimeIcon"]'), "under its own mark, by its kind - never a letter's");
+    assert.ok(woke.querySelector('.tq-aui-mark[aria-label="Check-back"] [data-testid="AccessTimeIcon"]'), "under its own mark, by its kind - never a letter's");
+    assert.deepEqual(rows.map((r) => r.querySelector(".tq-aui-mark")?.getAttribute("aria-label") || ""), ["You", "", "Check-back", "", "", "You", ""], "each input wears one mark at its right, what comes back none");
     assert.match(rows[4].className, /tq-aui-press/, "a press that began no turn is the quiet line it was");
     assert.match(rows[5].className, /tq-aui-brief/, "and his press that began one is that turn's input, on the same side");
     assert.match(rows[5].querySelector(".tq-aui-arrived-head").textContent, /^You pressed Try again on the turn that stopped part-way · /);
@@ -87,6 +88,23 @@ test("what woke the agent stands before its turn as an input, and the turn's hea
     assert.equal(pill.getAttribute("data-tq-agent-pill"), "0", "one agent: the quiet tint");
     assert.equal(pill.textContent, "Claude Code \u00b7 fable");
     assert.doesNotMatch(turn.querySelector(".tq-aui-role").textContent, /^Agent/, "never the bare label");
+  } finally { chat.close(); }
+});
+
+// "maybe we should have a logo also on it, on the right side, like if it's from you or it's from like a system" (the owner, 2026-12-24)
+test("what stands on the right wears one mark at its right, by where it came from - one a run, and never a second in its head", async () => {
+  const { open } = await page(), chat = open(), at = "2026-12-14 09:00:00";
+  const from = (id, who, channel, x = {}) => ({ kind: "arrival", id, at, who, channel, own: false, files: 0, words: `Line ${id}`, ...x });
+  try {
+    chat.draw([from("m:1", "Paula Vance", "email", { subject: "Site visit" }), from("m:2", "Ray Colton", "teams", { reply: { who: "Erin Blake", at, text: "Which day?" } }), from("m:3", "Ray Colton", "teams"),
+      from("m:4", "Ray Colton", "whatsapp"), from("m:5", "You", "whatsapp", { own: true }), { kind: "line", id: "l:1", at, auto: "Automated · End of day", text: "List what is open." },
+      { kind: "line", id: "l:2", at, text: "Only this week's." }, { kind: "line", id: "l:3", at, text: "And next week's." }, from("m:6", "a task", "jira")]);
+    const rows = [...chat.conv.querySelectorAll("[data-tq-item]")], mark = (r) => r.querySelector(":is(.tq-aui-user-bubble, .tq-aui-arrived) > .tq-aui-mark");
+    assert.deepEqual(rows.map((r) => mark(r)?.getAttribute("aria-label") || ""), ["Email", "Teams", "", "WhatsApp", "", "Automatic", "You", "", "Jira"]);
+    assert.ok(rows.every((r) => r.querySelectorAll(".tq-aui-mark").length === (mark(r) ? 1 : 0)));
+    assert.ok(mark(rows[1]).querySelector("svg"), "the app's own logo");
+    assert.deepEqual(rows.map((r) => !!r.querySelector(".tq-aui-head-mark")), rows.map((r, i) => i === 4), "a reply of his from outside stands on the left, its mark in its head");
+    assert.equal(rows[6].querySelector(".tq-aui-user-bubble").textContent, "Only this week's.", "the mark is no word of his line");
   } finally { chat.close(); }
 });
 

@@ -1,5 +1,5 @@
 .tq-aui-thread { width: 100%; max-width: 100%; height: 100%; min-width: 0; min-height: 0; overflow: hidden; display: flex; flex-direction: column; background: var(--tq-panel, #fbfaf7); color: var(--tq-text, #292824); }
-.tq-aui-viewport { width: 100%; max-width: 100%; flex: 1 1 auto; min-width: 0; min-height: 0; overflow-x: hidden; overflow-y: auto; display: flex; flex-direction: column; --tq-vp-top: 18px; padding: var(--tq-vp-top) 18px calc(var(--tq-working-row) + var(--tq-step-gap)); box-sizing: border-box; scrollbar-width: thin; container-type: inline-size; }
+.tq-aui-viewport { width: 100%; max-width: 100%; flex: 1 1 auto; min-width: 0; min-height: 0; overflow-x: hidden; overflow-y: auto; display: flex; flex-direction: column; --tq-vp-top: 18px; --tq-mark: 28px; --tq-mark-room: 36px; padding: var(--tq-vp-top) calc(var(--tq-mark-room) + 10px) calc(var(--tq-working-row) + var(--tq-step-gap)) 18px; box-sizing: border-box; scrollbar-width: thin; container-type: inline-size; }
 .tq-aui-welcome { margin: auto 0 18px; max-width: none; display: flex; align-items: flex-start; gap: 10px; color: var(--tq-secondary, #667164); }
 .tq-aui-welcome-title { color: var(--tq-text, #343832); font-weight: 600; font-size: 15px; }
 .tq-aui-welcome-copy { color: var(--tq-muted, #77766f); font-size: 12.5px; margin-top: 3px; line-height: 1.45; }
@@ -13,15 +13,28 @@
 .tq-aui-message.tq-aui-user { grid-template-columns: minmax(0, 1fr); justify-items: end; }
 .tq-aui-user .tq-aui-user-bubble { justify-self: end; max-width: var(--tq-bubble-w); }
 .tq-aui-user-bubble { box-sizing: border-box; min-width: 0; border: 1px solid var(--tq-border, #dfdbd3); background: var(--tq-inset, #f1eee8); border-radius: 13px; padding: 9px 13px; font-size: 13px; line-height: 1.48; overflow-wrap: anywhere; word-break: break-word; white-space: pre-wrap; }
-/* HIS LINE LANDS (landLine.js; the owner, 2026-12-24): a little larger in its own place, it sinks to its size - painted only, nothing round it moves, and
-   from its right edge, so it never reaches past the chat's (evals/screenrules truth.on_screen) */
+/* A LINE ON THE RIGHT LANDS (landLine.js; the owner, 2026-12-24) - his own, a mail, a Teams line, a routine's: a little larger in its own place, it sinks to
+   its size - painted only, nothing round it moves, and from its right edge, so it never reaches past the chat's (evals/screenrules truth.on_screen) */
 @media (prefers-reduced-motion: no-preference) {
-  [data-tq-land] { --tq-land-from: 1.07; transform-origin: 100% 50%; animation: tqLand .6s cubic-bezier(.3, .7, .3, 1) both; }
-  [data-tq-land~="long"] { --tq-land-from: 1.025; }
+  [data-tq-land] { --tq-land-from: 1.06; transform-origin: 100% 50%; animation: tqLand .62s cubic-bezier(.3, .7, .3, 1) both; }
+  [data-tq-land~="long"] { --tq-land-from: 1.03; }
   [data-tq-land~="heard"] { animation-name: tqLand, tqLandFill; }
   @keyframes tqLand { from { transform: scale(var(--tq-land-from)); } 68% { transform: scale(.988); } to { transform: none; } }
   @keyframes tqLandFill { from { opacity: .5; } 68%, to { opacity: 1; } }
 }
+/* ITS MARK STANDS AT ITS RIGHT, in the room the chat keeps there (--tq-mark-room, the viewport's own side padding): level with the bubble's first line, one
+   a run (SourceMark.jsx) */
+.tq-aui-user-bubble, .tq-aui-chat .tq-aui-arrived, .tq-aui-user-head { position: relative; }
+.tq-aui-mark { position: absolute; left: calc(100% + 1px + var(--tq-mark-room) - var(--tq-mark)); top: calc(18px - var(--tq-mark) / 2); box-sizing: border-box; width: var(--tq-mark); height: var(--tq-mark);
+  display: grid; place-items: center; border: 1px solid var(--tq-border, #dfdbd3); border-radius: 50%; background: var(--tq-panel, #fff); color: var(--tq-secondary, #5f5a50); user-select: none; }
+.tq-aui-user-head > .tq-aui-mark { top: calc(50% - var(--tq-mark) / 2); }
+.tq-aui-mark[data-tq-mark="you"] { border-color: var(--tq-edge-slate, #cbd4dc); background: var(--tq-tint-slate, #e4e9ee); color: var(--tq-link, #41525f); }
+.tq-aui-mark[data-tq-mark="you"]::before { content: "You"; font-size: calc(var(--tq-mark) * .38); font-weight: 600; line-height: 1; white-space: nowrap; }
+.tq-aui-mark:is([data-tq-mark="auto"], [data-tq-mark="routine"]) { border-color: var(--tq-edge-brass, #d8ccb4); background: var(--tq-tint-brass, #ece5d6); color: var(--tq-warning, #5f5440); }
+.tq-aui-head-mark { display: inline-grid; place-items: center; width: 14px; height: 14px; margin-right: 5px; vertical-align: -2px; }
+/* ...a chat drawn in a narrow pane keeps less room for its marks; one line pressed in an item's own box keeps the chat's */
+@container (max-width: 520px) { .tq-aui-viewport { --tq-mark: 24px; --tq-mark-room: 30px; padding-left: 12px; padding-right: calc(var(--tq-mark-room) + 6px); } }
+[data-tq-pressed-line] { --tq-mark: 28px; --tq-mark-room: 36px; padding-right: calc(var(--tq-mark-room) - 8px); }
 /* THE AGENT'S NEWEST WORDS GO FROM GREY TO FULL WHERE THEY STAND (Words.jsx): painted over the text, no element of their own */
 ::highlight(tq-fresh-0) { color: color-mix(in srgb, var(--tq-text, #292824) 25%, var(--tq-panel, #fbfaf7)); }
 ::highlight(tq-fresh-1) { color: color-mix(in srgb, var(--tq-text, #292824) 42%, var(--tq-panel, #fbfaf7)); }
@@ -92,6 +105,14 @@
   -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; animation: tqShimmer 2.2s linear infinite; }
 @keyframes tqShimmer { from { background-position: 100% 0; } to { background-position: -150% 0; } }
 @media (prefers-reduced-motion: reduce) { .tq-shimmer { animation: none; -webkit-text-fill-color: currentColor; background: none; } }
+/* ...AND WHILE ITS WORDS COME THEY ARE THE SIGN (the owner, 2026-12-24: one quiet line, then the answer in its place): the row under them, which went down the
+   page with every line they took, comes back once they rest a moment. Two names, so each new word starts the wait again (GeneralWorkspace `beat`) */
+@media (prefers-reduced-motion: no-preference) {
+  [data-tq-after-words="0"] { animation: tqAfterA .35s 1.1s both; }
+  [data-tq-after-words="1"] { animation: tqAfterB .35s 1.1s both; }
+  @keyframes tqAfterA { from { opacity: 0; } }
+  @keyframes tqAfterB { from { opacity: 0; } }
+}
 /* Keep the pending response in the same row as the first named step. */
 .tq-aui-thinking .tq-pending-reply { display: inline-flex; align-items: center; gap: 7px; color: var(--tq-link, #55697a); }
 @media (prefers-reduced-motion: no-preference) {
@@ -127,7 +148,7 @@
 [data-tq-canvas-item] .tq-aui-message { margin-bottom: 14px; }
 [data-tq-canvas-item] .tq-aui-hint:not([role]) { display: none; }
 @media (max-width: 700px) {
-  .tq-aui-viewport { padding-left: 10px; padding-right: 10px; }
+  .tq-aui-viewport { --tq-mark: 24px; --tq-mark-room: 30px; padding-left: 10px; padding-right: calc(var(--tq-mark-room) + 6px); }
   .tq-aui-message { width: 100%; grid-template-columns: 1fr; gap: 3px; }
   .tq-aui-role { padding-top: 0; }
   .tq-aui-footer { padding-left: 10px; padding-right: 10px; }
@@ -227,7 +248,7 @@
 .tq-conv-pending { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; margin: 0 0 10px; padding: 0 2px; }
 /* ...A ROW FAR OFF SCREEN IS NOT LAID OUT (the owner, 2026-12-15: "opening a task must be just a read and a draw"): it stands at the height it last
    had (GeneralWorkspace.keepRows, --tq-row-kept) until it comes near the view. The last rows - the foot, its working line drawn outside its row - always are */
-.tq-conv > [data-tq-item]:nth-last-child(n+6) { content-visibility: auto; contain-intrinsic-block-size: auto var(--tq-row-kept, 120px); overflow-clip-margin: 24px; }
+.tq-conv > [data-tq-item]:nth-last-child(n+6) { content-visibility: auto; contain-intrinsic-block-size: auto var(--tq-row-kept, 120px); overflow-clip-margin: 44px; }
 /* ...and a row of a long chat not drawn yet (lateRows.js) is that room alone, until it is drawn - before it can be in sight */
 .tq-conv > [data-tq-late] { display: block; height: var(--tq-row-kept, 120px); }
 .tq-aui-viewport:has(> .tq-conv) { overflow-anchor: none; }      /* the chat pins its own end (GeneralWorkspace): the browser's anchoring moved it back as a turn's steps folded */

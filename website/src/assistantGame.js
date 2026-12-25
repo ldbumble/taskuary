@@ -88,7 +88,7 @@ export function movesFor(item, chips = [], { decided = false } = {}) {
 // ── what is remembered: how many, today and in all. The day is the player's own - it turned at midnight UTC, 7 PM in New York ─────
 export const THINGS = [
   { key: "plant", at: 5, name: "A plant" }, { key: "lamp", at: 12, name: "A reading lamp" }, { key: "coffee", at: 25, name: "A coffee machine" },
-  { key: "shelf", at: 40, name: "A bookshelf" }, { key: "cat", at: 60, name: "The office cat" }, { key: "records", at: 90, name: "A record player" },
+  { key: "shelf", at: 40, name: "A bookshelf" }, { key: "cat", at: 60, name: "A cat" }, { key: "records", at: 90, name: "A record player" },
   { key: "fish", at: 130, name: "A fish tank" }, { key: "arcade", at: 180, name: "An arcade machine" },
 ];
 export const thingsAt = (cleared) => THINGS.filter((t) => cleared >= t.at);

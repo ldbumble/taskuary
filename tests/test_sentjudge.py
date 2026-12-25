@@ -180,6 +180,21 @@ class JudgeTests(unittest.TestCase):
         for _ in range(sentjudge.SILENT + 4): sentjudge.judge(s, llm)
         self.assertEqual((s.sent_unjudged(_ago(30)), len(owed.rows(s))), ([], 2)); self.assertLess(len(asked), sentjudge.SILENT + 5)
 
+    def test_empty_or_unmatched_verdicts_take_the_bounded_retry_path(self):
+        for verdicts in ([], [{'id': 'm0', 'promise': True}]):
+            with self.subTest(verdicts=verdicts):
+                s = _store()
+                mid = _mine(s, 'No usable verdict.', 2, 'c1')
+                model = mock.Mock(return_value=json.dumps({'verdicts': verdicts}))
+                self.assertEqual(sentjudge.judge(s, model), 0)
+                self.assertEqual(s.get_setting('sent_judge_batch'), '1')
+                self.assertEqual(sentjudge.judge(s, model), 0)
+                self.assertEqual(s.sent_unjudged(_ago(30)), [])
+                self.assertEqual(sentjudge.judge(s, model), 0)
+                self.assertEqual(model.call_count, 2)
+                self.assertEqual(s._rows('SELECT MessageId, JudgedBy FROM sent_verdict'),
+                                 [{'MessageId': mid, 'JudgedBy': 'unread'}])
+
     def test_a_call_that_failed_changes_no_batch_and_sets_nothing_aside(self):
         s = _store(); _theirs(s, 'Budget?', 5, 'c1'); _mine(s, 'On it, by EOD.', 4, 'c1')
         def down(*a, **k): raise RuntimeError('503')

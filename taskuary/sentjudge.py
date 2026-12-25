@@ -134,7 +134,12 @@ def judge(store, llm=None, days: int = DAYS) -> int:
             ctx[f"m{m['MessageId']}"] = (m, {f"m{p['MessageId']}": p['MessageId'] for p in open_}, later, {w['tid'] for w in work})
             items.append(_item(store, m, open_, later, work))
         fits = lambda n: n != size and store.set_setting('sent_judge_batch', str(n), 'sentjudge')
-        try: got = _ask(llm, items)
+        try:
+            got = {}
+            for verdict in _ask(llm, items):
+                mid = str(verdict.get('id') or '').strip()
+                if mid in ctx: got.setdefault(mid, verdict)
+            if not got: raise Unreadable('the judge returned no verdicts for the messages it was asked about')
         except (Unreadable, NoAnswer) as e:
             if size > 1: logger.warning(f'sentjudge: {e} - {plural(len(rows), "message")} asked, fewer next time'); fits(max(1, len(rows) // 2))
             else:
@@ -150,10 +155,8 @@ def judge(store, llm=None, days: int = DAYS) -> int:
             logger.warning(f'sentjudge: the sent-words judge failed - {e}'); return 0
         by, n = getattr(llm, 'last_pick', None) or 'model', 0
         fits(min(size * 2, BATCH))
-        for v in got:
-            hit = ctx.get(str(v.get('id') or '').strip())
-            if not hit: continue                                       # an id it invented is not a verdict
-            m, opened, later, shown = hit
+        for mid, v in got.items():
+            m, opened, later, shown = ctx[mid]
             promise = v.get('promise') is True
             done = later[-1]['MessageId'] if promise and v.get('delivered') is True and later else None
             what = _commitment(v) if promise else ''

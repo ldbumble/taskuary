@@ -59,7 +59,7 @@ export function BrowseFrame({ title, area = "", summary, sections = [], section,
       {/* 1. sections */}
       <Box sx={{ border: `1px solid ${BORDER}`, borderRadius: "12px", bgcolor: PANEL, px: 2, py: 1.75 }}>
         <Box sx={{ display: "flex", alignItems: "baseline", gap: 1.25, flexWrap: "wrap" }}>
-          <Typography sx={{ fontSize: 14, fontWeight: 600, color: INK }}>{title}</Typography>
+          <Typography sx={{ fontSize: 15, fontWeight: 600, color: INK }}>{title}</Typography>
           {!!summary && <Typography sx={{ fontSize: 12, color: DIM }}>{summary}</Typography>}
         </Box>
         {/* ...A CARD OPEN COLLAPSES THE PICKER (the design walk, 2026-11-20: an open connection card sat under all 21 chips): the box, the page's

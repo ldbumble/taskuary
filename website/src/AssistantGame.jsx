@@ -41,7 +41,7 @@ function useSound() {
 }
 
 const holdsOf = (i) => (i.kind === "fyis" || i.lane === "report" ? "mail" : i.kind?.startsWith("goal") || isOwn(i) ? "list" : ["email", "outlook", "gmail", "imap", "exchange"].includes(i.channel) ? "letter" : "phone");
-const figureOf = (v) => { const agent = ["agent", "wrapup", "agentdone"].includes(v.item.kind); return { key: v.key, who: agent ? "An agent" : v.item.lane === "report" ? "A report" : isOwn(v.item) ? "Your own task" : personName(whoOf(v)), agent, holds: holdsOf(v.item) }; };
+const figureOf = (v) => { const agent = ["agent", "wrapup", "agentdone"].includes(v.item.kind); return { key: v.key, who: agent ? "An agent" : v.item.lane === "report" ? "A report" : isOwn(v.item) ? "Your own task" : personName(whoOf(v)), look: whoOf(v) || v.key, agent, holds: holdsOf(v.item) }; };
 const rise = { "@keyframes tqRise": { from: { opacity: 0, transform: "translateY(14px)" }, to: { opacity: 1, transform: "none" } }, animation: "tqRise .3s cubic-bezier(.2,.8,.3,1)", "@media (prefers-reduced-motion: reduce)": { animation: "none" } };
 
 export default function AssistantGame({ onOpenTask, onExit, onNavigate, active = true }) {
@@ -148,10 +148,11 @@ const Stamp = ({ word }) => <Box aria-hidden="true" data-tq-stamp="" sx={{ posit
     "@keyframes tqStamp": { from: { opacity: 0, transform: "rotate(-6deg) scale(1.7)" }, "70%": { opacity: 1, transform: "rotate(-6deg) scale(.96)" }, to: { transform: "rotate(-6deg)" } }, animation: "tqStamp .2s cubic-bezier(.3,0,.6,1)", "@media (prefers-reduced-motion: reduce)": { animation: "none" } }}>{word}</Box></Box>;
 
 function RoundOver({ run, today, earned, coming, left, copied, onCopy, onNext, onExit }) {
-  const n = run.round.length;
+  const n = run.round.length, kinds = new Set(run.round.map((r) => r.move)).size;
+  const says = [kinds > 1 && `${roundSays(run.round).replace(/^./, (c) => c.toUpperCase())}.`, today.today > n && `${today.today} today.`].filter(Boolean).join(" ");
   return <Sheet><Box sx={{ p: 3.5, overflowY: "auto" }}>
     <Typography component="h2" sx={{ fontSize: 24, lineHeight: 1.25, fontWeight: 600, color: INK }}>{left ? `${n} dealt with.` : "The line is empty."}</Typography>
-    <Typography sx={{ fontSize: 14.5, color: DIM, mt: 0.5 }}>{`${roundSays(run.round).replace(/^./, (c) => c.toUpperCase())}. ${today.today} today.`}</Typography>
+    {says && <Typography sx={{ fontSize: 14.5, color: DIM, mt: 0.5 }}>{says}</Typography>}
     <Box sx={{ mt: 2, borderTop: `1px solid ${BORDER}` }}>{run.round.map((r, i) => (
       <Box key={`${r.key}${i}`} sx={{ display: "flex", gap: 2, py: 1.05, borderBottom: `1px solid ${BORDER}`, fontSize: 13.5 }}>
         <Box component="span" sx={{ color: INK, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{r.title}</Box>

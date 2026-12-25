@@ -217,7 +217,7 @@ export default function GameScene({ people = [], seats = [], things = [], act = 
         let fig = figures.get(p.key);
         if (fig?.leave) { drop(p.key, fig); fig = null; }
         if (!fig) {
-          const holder = group(room, ...(first || still ? [LINE[i][0], 0.02, LINE[i][1]] : [DOOR[0], 0.02, DOOR[1]])), f = p.agent ? agent(holder) : person(holder, lookOf(p.who));
+          const holder = group(room, ...(first || still ? [LINE[i][0], 0.02, LINE[i][1]] : [DOOR[0], 0.02, DOOR[1]])), f = p.agent ? agent(holder) : person(holder, lookOf(p.look));
           if (p.agent) f.light.color.set(C.hand); else holds[p.holds]?.(f.arms[1]);
           holder.traverse((o) => { o.userData.key = p.key; });
           fig = { f, holder, at: i, seed: hash(p.key) % 97, path: [], leave: null, facing: 0 };
@@ -314,7 +314,7 @@ export default function GameScene({ people = [], seats = [], things = [], act = 
         const busy = p.state !== "waiting"; p.bot.body.position.y = p.bot.y + Math.sin(s * 2 + i) * 0.012; p.bot.arms.forEach((a, n) => { a.rotation.x = busy ? -1.25 + Math.sin(s * 9 + n * 2.4 + i) * 0.1 : n ? 0 : -2.8 + Math.sin(s * 3) * 0.12; });
         p.rows.forEach((row, n) => { row.scale.x = busy ? 0.55 + 0.45 * Math.abs(Math.sin(s * 0.7 + n * 1.3 + i)) : 1; }); });
       you.body.position.y = you.y + Math.sin(s * 1.7) * 0.007; you.head.rotation.y = Math.sin(s * 0.5) * 0.08;
-      for (const [k, b] of built) { const g = b.g, q = (t - b.at) / 520; if (q < 1.1) { g.scale.setScalar(g.userData.size * (still ? 1 : q >= 1 ? 1 : 1 + 1.7 * Math.pow(q - 1, 3) + 0.7 * Math.pow(q - 1, 2))); wake(); }
+      for (const [k, b] of built) { const g = b.g, q = (t - b.at) / 520; if (!b.in) { b.in = q >= 1; g.scale.setScalar(g.userData.size * (still ? 1 : q >= 1 ? 1 : 1 + 1.7 * Math.pow(q - 1, 3) + 0.7 * Math.pow(q - 1, 2))); wake(); }
         if (k === "fish") g.children.filter((c) => c.name === "fish").forEach((c, i) => { c.position.z = Math.sin(s * (0.4 + i * 0.13) + i * 2) * 0.36; c.rotation.y = Math.cos(s * (0.4 + i * 0.13) + i * 2) > 0 ? 0 : Math.PI; });
         if (k === "cat") g.scale.y = g.userData.size * (1 + Math.sin(s * 1.4) * 0.012); }
       renderer.render(scene, camera);

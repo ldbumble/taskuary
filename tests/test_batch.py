@@ -1,11 +1,11 @@
 """One task per batch (batch.py): a ranked repository's head comes in as ONE task whose items an agent works top-down
 (the owner, 2026-10-12: "they should all come in as one task and the agent will process them one by one picking the
 most valuable one first"). Invented repositories only; no model, no pty."""
-import json, unittest
+import json, os, tempfile, unittest
 from unittest import mock
 
 from taskuary import batch, channels, ingest, rank
-from taskuary.store import MemoryStore
+from taskuary.store import MemoryStore, SQLiteStore
 
 
 def ranked(s, ctype='github'):
@@ -227,12 +227,20 @@ class ItemEndingTests(unittest.TestCase):
         self.assertEqual(general.mail_row(self.s, m)['subject'], 'northwind/portal#2 change 2')
         self.assertEqual(general.mail_row(self.s, {**m, 'Channel': 'slack'})['subject'], '', 'a chat line has no subject')
 
-    def test_a_robots_comment_is_never_the_owners_own_line(self):
-        channels.file_as_context(self.s, {'external_id': 'gh:northwind/portal#2:bot', 'channel': 'github', 'conversation_id': 'gh:northwind/portal#2',
-                                          'subject': 'change 2', 'from_name': 'deploys[bot]', 'body': 'Deployed.'}, 'a robot')
-        m = next(x for x in self.s.list_messages(self.tid) if x['FromName'] == 'deploys[bot]')
-        self.assertFalse(ingest.is_ours(m))
-        self.assertFalse([e for e in self.s._rows("SELECT Body FROM event WHERE TaskId=?", (self.tid,)) if 'Deployed' in e['Body']])
+    def test_a_robots_comment_kept_before_leaves_its_task_once(self):
+        """A deploy bot's comment, stored on the task as the owner's line and then as a stranger's, held the owner's own batch for its Trust."""
+        from taskuary import origin
+        ids = [self.s.add_message({'TaskId': self.tid, 'ExternalId': f'gh:northwind/portal#2:c{st}', 'ConversationId': 'gh:northwind/portal#2', 'Channel': 'github',
+                                   'SourceName': 'northwind/portal', 'FromName': 'deploys[bot]', 'FromEmail': 'deploys[bot]@users.noreply.github.com',
+                                   'BodyText': '[comment by deploys[bot] - association: NONE]\nDeployed.', 'Status': st}) for st in ('context', 'history')]
+        with mock.patch.object(batch, 'repo_public', return_value=True): self.assertIn('deploys[bot]', origin.hold(self.s, self.tid)['line'])
+        self.s._exec("DELETE FROM setting WHERE Name='github_bots_left_out'")
+        path = os.path.join(tempfile.mkdtemp(), 'bots.db'); self.s.cx.execute('VACUUM INTO ?', (path,))
+        s = SQLiteStore(path); self.addCleanup(s.close)                      # ...an older install's data, opened by this version
+        with mock.patch.object(batch, 'repo_public', return_value=True): self.assertNotIn('deploys[bot]', str(origin.hold(s, self.tid)))
+        left = {m['MessageId'] for m in s.list_messages(self.tid)}
+        self.assertTrue(left); self.assertFalse(left & set(ids))
+        self.assertFalse([e for e in s._rows('SELECT Body FROM event WHERE TaskId=?', (self.tid,)) if 'Deployed' in e['Body']])
 
     def test_changes_it_asks_for_on_our_own_pull_request_it_makes_once(self):
         with mock.patch.object(batch, 'outside_row', return_value=False), mock.patch('taskuary.waitroom.add') as told:

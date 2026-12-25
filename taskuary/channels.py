@@ -1941,25 +1941,6 @@ def gh_source(store, repo: str) -> dict | None:
     return min((s for s in store.list_sources(active_only=False) if s['Channel'] == 'github' and s['Address'] == repo), key=rank, default=None)
 
 
-def file_as_context(store, msg: dict, why: str) -> int:
-    """A tracker line nobody has to act on, kept as thread history under its OWN name.
-
-    ingest_own_message is for what YOU sent and stamps the row 'You' - which would put the
-    owner's name on a coverage bot's comment. A robot is not the owner; it is just not work - and never 'context', which every
-    reader takes for the owner's own line (a deploy bot's comment was drawn as "You", and told to the agent as his)."""
-    if store.message_exists(msg['external_id']): return 0
-    conv = msg.get('conversation_id')
-    tid = store.task_for_conversation(conv, msg.get('subject'))
-    mid = store.add_message({'TaskId': tid, 'ExternalId': msg['external_id'], 'ConversationId': conv,
-                             'Channel': msg['channel'], 'SourceName': msg.get('source_name'),
-                             'Subject': msg.get('subject'), 'FromName': msg.get('from_name'),
-                             'FromEmail': msg.get('from_email'), 'SentAt': msg.get('sent_at'),
-                             'BodyText': msg.get('body'), 'SourceLink': msg.get('source_link'),
-                             'Status': 'history'})
-    if tid: store.add_route(mid, tid, 'attach', None, why, [], 'router')
-    return 1
-
-
 def gh_login(store, tok: str) -> str:
     """The login this token acts as, cached. Needed to tell Taskuary's OWN comments from a
     person's: the hub posts on issues itself (outbound.comment_issue), so without this it reads
@@ -2091,7 +2072,7 @@ def _gh_comments(store, src: dict, tok: str, repo: str, item: dict, base: str, l
     """Comments on one issue or PR, as messages on the ITEM's conversation - which is what makes
     identity_route attach them to its task, re-judge them and rewrite a draft that is now behind.
 
-    Ours and a bot's ride along as history and never become work: CI, Dependabot and coverage
+    Ours ride along as history and never become work, and a bot's is left where it is: CI, Dependabot and coverage
     bots are the loudest commenters on any active repo and none of it is a person asking.
 
     `since` drops comments older than the poll window and `about` leads each body with the item it was written on - both
@@ -2106,6 +2087,7 @@ def _gh_comments(store, src: dict, tok: str, repo: str, item: dict, base: str, l
     for c in comments:
         u = c.get('user') or {}
         who, ext = u.get('login') or 'github', f"{base}:c{c.get('id')}"
+        if (u.get('type') or '') == 'Bot' and who != me: continue
         if store.message_exists(ext) or (own_only and not (me and who == me)): continue
         if since and c.get('created_at') and datetime.fromisoformat(c['created_at'].replace('Z', '+00:00')) < since.astimezone(): continue
         mine = bool(me and who == me)
@@ -2120,9 +2102,6 @@ def _gh_comments(store, src: dict, tok: str, repo: str, item: dict, base: str, l
                'source_name': repo, 'no_auto': not gh_auto_ok(gh_source(store, repo) or src, c.get('author_association'))}
         if mine:
             n += ingest_own_message(store, msg, f'our own comment on {base} - history, not work')
-            continue
-        if (u.get('type') or '') == 'Bot':
-            n += file_as_context(store, msg, f'{who} is a bot - history, not work')
             continue
         n += ingest_message(store, msg, llm=llm, file_only=file_only)['status'] != 'duplicate'
     return n
@@ -2181,13 +2160,7 @@ def ingest_github_issues(store, src: dict, tok: str, since, llm=None, file_only=
             continue
         # a robot filing its own chore (a downloads chart, a dependency bump) is not somebody
         # asking the owner for something - the same rule its comments get
-        if ((i.get('user') or {}).get('type') or '') == 'Bot':
-            n += file_as_context(store, {
-                'external_id': base, 'channel': 'github', 'conversation_id': base, 'subject': subject,
-                'body': body, 'from_name': who, 'from_email': f'{who}@users.noreply.github.com',
-                'sent_at': _local(i.get('updated_at') or ''), 'source_link': i.get('html_url'),
-                'source_name': repo}, f'{who} is a bot - history, not work')
-            continue
+        if ((i.get('user') or {}).get('type') or '') == 'Bot': continue
         # the conversation on the item is where "what changed" usually lives; the body is only
         # what somebody meant to say the day they filed it
         n += _gh_comments(store, src, tok, repo, i, base, llm, mode == 'feed')

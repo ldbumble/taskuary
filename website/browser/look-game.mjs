@@ -19,6 +19,12 @@ try {
   await page.goto(h.ui, { waitUntil: "domcontentloaded" }); await page.waitForSelector("[data-tq-tid]", { timeout: 60000 }).catch(() => {}); await sleep(1500);
   await page.click('[data-tq-view="game"]'); await page.waitForSelector("[data-tq-visitor]", { timeout: 30000 }); await sleep(3500); await shot("arrive"); log.push(`first ${await who()}`);
   if (scene === "walk") for (let i = 0; i < 2; i++) await step(`visitor-${i}`, async () => { await page.keyboard.press("w"); await sleep(700); log.push(`v${i} ${(await who()).slice(0, 260)}`); await page.evaluate(() => { const c = document.querySelector("[data-tq-visitor]"); if (c) c.dataset.seen = 1; }); await shot(`visitor-${i}`); });
+  if (scene === "long") for (const [t, w, nm] of [["Vendor spend as a dashboard", "Send", "teams"], ["LinkedIn post", "Post", "post"], ["Invoice 88213", "Send", "short"]]) await step(nm, async () => {
+    await upTo(t); await sleep(3000); await shot(`${nm}-top`);
+    const seen = () => page.evaluate(() => { const b = document.querySelector("[data-tq-game-decision] .tq-tk-bar .MuiButton-contained"), q = b?.getBoundingClientRect(), at = q && document.elementFromPoint(q.x + q.width / 2, q.y + q.height / 2); return { word: b?.innerText, y: Math.round(q?.y || 0), bottom: innerHeight, hit: !!at && b.contains(at) }; });
+    log.push(`long ${nm} top ${JSON.stringify(await seen())}`);
+    await page.evaluate(() => { const s = [...document.querySelectorAll("[data-tq-visitor] > div")].find((e) => e.scrollHeight > e.clientHeight + 2); if (s) s.scrollTop = 1e6; }); await sleep(500); await shot(`${nm}-end`);
+    log.push(`long ${nm} end ${JSON.stringify(await seen())}`); });
   if (scene === "play") {
     await step("send", async () => { await upTo("Invoice 88213"); await sleep(2500); await shot("draft"); await press("Send"); await sleep(3000); await shot("sent-beat"); log.push(`beat ${(await who()).slice(-200)}`); await press("Mark done"); await sleep(900); await shot("stamp"); await sleep(2500); await shot("next"); });
     await deal("Reconcile the August", "Mark done", "wrapup"); await deal("Bakery", "Mark done", "bakery");

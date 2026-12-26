@@ -156,6 +156,7 @@ const ITEM_CARDS = new Set(["report", "dashboard", "message", "fyis", "meeting",
 const BAND_SAYS = { reports: "report", fyi: "fyi" };
 const ROW_H = 33, CUR_H = 57;   // a Timeline row (30px + its 3px gap); the current one opens up to two lines
 const BATCH_TAIL = 13;          // the gap a bracket leaves under itself for its own label
+const SCREENFUL = 48;     // rows of the rail drawn a frame as it first comes in - as many as a tall window shows
 // what sits UNDER the bands and still has to fit: the pile's own padding, the cheer line and the
 // two quiet notes, and the scroller's bottom padding (funnelPile.FOOT_PX)
 const PILE_FOOT = FOOT_PX;
@@ -329,16 +330,15 @@ function Pile({ pile, current, onPull, error, onRetry, onSection, onCurrent, onM
   useLayoutEffect(() => watchActivity(() => reread((n) => n + 1)), []);
   // the plain FYI the page has not asked for whole yet (funnel.page_fyi): counted with their band, drawn when it is opened
   const tail = fyiTail(pile).length;
-  // A full account can return dozens of canonical rows together. Painting that entire stack in
+  // A full account can return hundreds of canonical rows together. Painting that entire stack in
   // one React commit leaves the rail blank until the browser has laid out every card. On the
-  // first successful load, put the first row down immediately and admit a small batch per
-  // animation frame. One row per frame made a 507-row account take at least 8.5 seconds even
-  // before layout; batching keeps progressive paint without making the inventory the timer.
+  // first successful load, put a screenful down at once and admit as many again per animation
+  // frame - one row alone at first showed as a rail of one (the filmed start, 2026-12-26).
   // ...AND ONCE IN, EVERY ROW IS DRAWN (`revealed` Infinity), however many the rail holds a render later: a count held the rows the rail had
   // at its read, and the row of the task he picked in Search (withOpened: one more row, the same rail) was cut off until the next rail read
   // drew it - the task on screen at the click, its row 1.7 s after (the owner, 2026-12-11: "it takes a long time ... to show up on the rail")
   const firstLoad = useRef(null);
-  const [revealed, setRevealed] = useState(1);
+  const [revealed, setRevealed] = useState(SCREENFUL);
   useEffect(() => {
     if (!pile) return undefined;
     const revision = displayRevision(pile) || "loaded";
@@ -348,12 +348,11 @@ function Pile({ pile, current, onPull, error, onRetry, onSection, onCurrent, onM
       return undefined;
     }
     firstLoad.current = revision;
-    setRevealed(items.length <= 1 ? Infinity : 1);
-    if (items.length <= 1) return undefined;
+    if (items.length <= SCREENFUL) { setRevealed(Infinity); return undefined; }
     let frame = 0;
     const addBatch = () => {
       setRevealed((count) => {
-        const next = count + 24;
+        const next = count + SCREENFUL;
         if (next < items.length) { frame = requestAnimationFrame(addBatch); return next; }
         return Infinity;
       });
@@ -371,7 +370,7 @@ function Pile({ pile, current, onPull, error, onRetry, onSection, onCurrent, onM
   }, [drew, filled]);
   // AN FYI MADE A TASK (movedFyi.js) is a plain row of Tasks: no longer one of the batch it was pressed in, nor put back beside it
   const movedKeys = new Set(Object.keys(moved || {}));
-  const visibleItems = items.slice(0, revealed);
+  const visibleItems = items.slice(0, revealed), undrawn = items.slice(revealed);     // ...those still coming are counted from the first frame
   // WHAT IS ON THE TABLE STAYS WHERE IT IS. The current item used to be lifted out of the pile and
   // redrawn at the top of one flat stack. The rail is grouped by category now, so hoisting would
   // tear a row out of its band on every Next - and an fyi BATCH would tear out ten. Nothing is
@@ -463,9 +462,10 @@ function Pile({ pile, current, onPull, error, onRetry, onSection, onCurrent, onM
   // how close to empty, once that is worth saying (the owner asked for it at "halfway down the
   // funnel", so from fifteen: the count is the encouragement - no header, no total)
   // ...and it is THE HEADINGS ADDED UP, the table's rows with them until they are put down (funnelPile.awayFromClear)
-  const left = awayFromClear(bands, tail);
+  const left = awayFromClear([...bands, { items: undrawn }], tail);
   // ...in ONE phrase, whatever the count (the product audit, 2026-11-08: "2 to go, then you're clear" one moment, "8 away from clear" the next)
   const cheer = !left || narrowed || left > 15 ? "" : left === 1 ? "1 to go, then you're clear." : `${left} to go, then you're clear.`;
+  const stillIn = Object.fromEntries(bandsOf(undrawn).map((b) => [b.level, b.items.length]));
   const sig = bands.map((b) => `${b.level}:${b.items.length}`).join(",");
   const wrapRef = useRef(null);
   // what is on the table is ringed WHERE THE OWNER CAN SEE IT (railReveal.js): once per change, after the rows' .55s glide
@@ -737,7 +737,7 @@ function Pile({ pile, current, onPull, error, onRetry, onSection, onCurrent, onM
                   if (next.has(level)) next.delete(level); else next.add(level);
                   return next;
                 }); })}>{open ? "▾" : "▸"}</i>}
-              <hr /><em>{rows.length + extra}</em>
+              <hr /><em>{rows.length + extra + (stillIn[level] || 0)}</em>
             </div>
             <div className="tq-pile-stack" style={{ height: stackHeight }}>
               {bracket && (

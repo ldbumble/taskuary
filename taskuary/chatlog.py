@@ -1653,7 +1653,7 @@ def _advance(store, tid: int) -> None:
                     # ...over as it stands: it holds no review, so its View holds none
                     store.cx.execute("UPDATE chatlog SET Key=?, State='passed', Body=?, View='{}', Rev=Rev+1 WHERE Id=?", (f"{k}:v{r['Id']}", json.dumps(bare(b), default=str), r['Id']))
                     store.cx.commit()
-                rows.pop(k); continue
+                rows.pop(k); keys.discard(k); continue
             # ...AND ONE WRITTEN IN THE TURN THAT RAISED IT READS ITS WORDS (walk 33, 2026-11-30: an email raised blank, written a beat later in the
             # same turn - its row kept the blank for good): a card that waits carries what its review says now, his own edit included
             if st == 'pending' and b.get('what') != 'batch' and (w := _card(rv).get('was')) and _words(b) != _words(_card(rv)): update(store, tid, k, was=w)

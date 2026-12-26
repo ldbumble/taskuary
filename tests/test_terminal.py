@@ -301,7 +301,7 @@ class ReopenedSeedTests(unittest.TestCase):
         r.told = self.LINE
         with mock.patch.object(terminal, 'open_session', return_value=fresh) as opened:
             terminal.Term.seed(r, self.LINE)
-            self.assertTrue(_wait(lambda: opened.called, 60), r.typed)
+            self.assertTrue(_wait(lambda: opened.call_args, 60), r.typed)       # ...`called` reads true a beat before its arguments are there
         self.assertTrue(r.closed); self.assertEqual(r.typed, '', 'what we typed was left in its box')
         self.assertIn(self.LINE, opened.call_args.kwargs['seed_fn']('.'), 'the fresh conversation was not told his line')
         self.assertIn(terminal.AFRESH_LINE.format(cli='Codex'), [c['Body'] for c in s.list_comments(tid, internal=True)])

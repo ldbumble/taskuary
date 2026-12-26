@@ -126,6 +126,7 @@ ALLOWED_WRITES = (
     # ...and the Report popup's draft: the demo's invented world, scrubbed and shown - it writes nothing, and only the visitor's own Submit on
     # GitHub would file it. Opening the page for the desktop window (/api/open-url) stays refused: the demo opens nothing on the host
     r'^/api/bug-report/draft$',
+    r'^/api/tasks/\d+/replay$',                        # ...and a task played back, made a video in the demo's own home: sent nowhere
 )
 
 # What a confirmed proposal may run here: each writes the demo's own database and nothing else. Start (dispatch.prepare,

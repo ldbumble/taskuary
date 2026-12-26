@@ -65,10 +65,12 @@ class Disk(unittest.TestCase):
         caches = [put(self.home / 'browser-profiles' / 'tq-1' / 'Default' / 'Cache' / 'Cache_Data' / 'f_0001', 8000, 10),
                   put(self.home / 'browser-profiles' / 'tq-1' / 'Default' / 'Service Worker' / 'CacheStorage' / 'abc' / 'x', 8000, 10),
                   put(self.agent / 'agent-browser' / 'profile' / 'Default' / 'GPUCache' / 'data_0', 8000, 10),
-                  put(self.home / 'cache' / 'attachtext.sqlite', 8000, 10)]
+                  put(self.home / 'cache' / 'attachtext.sqlite', 8000, 10), put(self.home / 'scratch' / 'replays' / 'k.mp4', 8000, 2)]
+        today = put(self.home / 'scratch' / 'replays' / 'today.mp4', 8000, .5)
         out = retention.disk_cleanup(self.s, NOW)
         for k in ('work', 'proj', 'claude_ext', 'codex', 'card'): self.assertFalse(f[k].exists(), k)
         for c in caches: self.assertFalse(c.exists(), c)
+        self.assertTrue(today.exists())
         for k in ('output', 'turn', 'artifact'): self.assertTrue(f[k].exists(), k)       # what he was handed, and the chat's own record
         self.assertGreaterEqual(out['removed_bytes'], 5000 + 3000 + 2000 * 3 + 8000 * 4)
         self.assertEqual(set(out['by_kind']), {'task', 'browser', 'cache'})
@@ -104,7 +106,7 @@ class Disk(unittest.TestCase):
     def test_cap_takes_younger_kinds_by_age_and_says_when_still_over(self):
         _, old = self.task(closed_days=20, ext='0b1c2d3e-0000-4000-8000-0000000000d1')
         _, new = self.task(closed_days=5, ext='0b1c2d3e-0000-4000-8000-0000000000d2')
-        kept = self.kept(n=100)
+        kept = self.kept(n=100) + [put(self.home / 'scratch' / 'replays' / 'k.ivf', 100)]          # ...a replay being made now
         with mock.patch.object(retention, 'GB', 1):
             total = sum(v['total'] for v in retention.survey().values())
             self.s.set_setting(retention.CAP_KEY, str(total - 6000), 't')          # under it once the older task's leftovers go

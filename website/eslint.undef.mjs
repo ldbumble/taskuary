@@ -14,7 +14,7 @@ export default [
         + "SpeechSynthesisUtterance speechSynthesis matchMedia getComputedStyle CSS performance crypto atob btoa "
         + "process Buffer __dirname require module exports globalThis structuredClone queueMicrotask "
         + "HTMLElement Node Text DOMParser XMLHttpRequest EventSource Notification navigator screen "
-        + "TextDecoder TextEncoder MediaRecorder addEventListener removeEventListener dispatchEvent "
+        + "TextDecoder TextEncoder MediaRecorder Path2D VideoEncoder VideoFrame addEventListener removeEventListener dispatchEvent "
         + "React JSX").split(" ").filter(Boolean).map((k) => [k, "readonly"])) },
     rules: { "no-undef": "error" } },
 ];

@@ -394,4 +394,53 @@ class Snapshot(unittest.TestCase):
         self.assertNotIn('x()', doc)
 
 
+def _film(n=30):
+    "A small IVF, as the page wraps its frames (website/src/replayVideo.js)."
+    import subprocess, tempfile
+    from pathlib import Path
+    import imageio_ffmpeg
+    with tempfile.TemporaryDirectory() as d:
+        out = Path(d) / 'x.ivf'
+        subprocess.run([imageio_ffmpeg.get_ffmpeg_exe(), '-loglevel', 'error', '-f', 'lavfi', '-i', f'testsrc=s=320x180:r=60:d={n / 60}', '-c:v', 'libvpx', str(out)], check=True)
+        return out.read_bytes()
+
+
+class Replay(unittest.TestCase):
+    "A task played back: the page's film made an MP4 he saves or shares himself. Nothing of the task is in it or in its name."
+    def setUp(self):
+        self.tid = Factory(server.store).task(title='Payroll for Erin Blake')
+        self.url = f'/api/tasks/{self.tid}/replay'
+
+    def test_the_film_comes_back_as_an_mp4_with_no_word_of_the_task(self):
+        from taskuary import linkedin
+        r = c.post(self.url, content=_film())
+        self.assertEqual(r.status_code, 200, r.text)
+        got = c.get(r.json()['url'], params={'download': True})
+        self.assertEqual((got.status_code, got.headers['content-type'], got.content[4:8]), (200, 'video/mp4', b'ftyp'))
+        self.assertIn('Taskuary replay.mp4', got.headers['content-disposition'].replace('%20', ' '))
+        self.assertNotIn('Erin', r.text + str(got.headers)); self.assertNotIn(b'Erin', got.content)
+        f = sharing.replay_file(r.json()['url'].rsplit('/', 1)[-1])
+        self.assertAlmostEqual(linkedin.mp4_seconds(f), .5, delta=.05)
+        self.assertEqual([p.suffix for p in f.parent.iterdir() if p.stem == f.stem], ['.mp4'])        # ...the page's own file is not kept beside it
+        self.assertTrue(any(a['Action'] == 'video' for a in server.store._rows("SELECT Action FROM audit WHERE EntityType='share' AND EntityId=?", (self.tid,))))
+
+    def test_what_is_no_film_is_refused(self):
+        self.assertEqual(c.post(self.url, content=b'<script>').status_code, 422)
+        self.assertEqual(c.post(self.url, content=b'DKIF' + b'x' * 60).status_code, 502)
+        self.assertEqual(c.post('/api/tasks/999999/replay', content=_film(4)).status_code, 404)
+        with mock.patch.object(sharing, 'REPLAY_MAX', 100): self.assertEqual(c.post(self.url, content=_film(4)).status_code, 413)
+
+    def test_only_the_owner_makes_one_and_its_address_opens_nothing_else(self):
+        self.assertEqual(c.post(self.url, content=_film(4), headers=AGENT).status_code, 403)
+        for key in ('nope', 'a' * 24, '..%2F..%2Fconfig.toml'): self.assertIn(c.get(f'/api/task-outputs/replays/{key}').status_code, (404, 422), key)
+
+    def test_one_older_than_a_day_is_gone(self):
+        import os, time
+        old = sharing.replay_file(c.post(self.url, content=_film(4)).json()['url'].rsplit('/', 1)[-1])
+        os.utime(old, (time.time() - 90000,) * 2)
+        self.assertIsNone(sharing.replay_file(old.stem))
+        c.post(self.url, content=_film(4))
+        self.assertFalse(old.exists())
+
+
 if __name__ == '__main__': unittest.main()

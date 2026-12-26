@@ -151,7 +151,7 @@ if (!numbersWorkflow) {
       why: "no reply since Monday; the quote runs out Friday", idea_kind: "cold", channel: "assistant", action: { type: "followup", mid: 944 }, mid: 944 },
   );
 }
-let nextId = 9000;
+let nextId = 9000, settledItem = null;   // whose reply just went: the game's card may still close their task
 const demoBuilds = {};   // the demo's Set up with AI answers (it has no AI to build with)
 
 const journeyListeners = new Set();
@@ -612,6 +612,7 @@ const write = (method, url, body) => {
       review.FinalText = body?.final_text ?? review.DraftText;
       const row = feedRows().find((r) => Number(r.ReviewId) === Number(review.ReviewId));
       if (row) { row.ReviewStatus = review.Status; row.NeedsYou = 0; }
+      settledItem = scriptedAssistant.pile.items.find((i) => Number(i.rid) === Number(review.ReviewId)) || settledItem;
       scriptedAssistant.pile.items = scriptedAssistant.pile.items.filter((i) => Number(i.rid) !== Number(review.ReviewId));
       if (numbersWorkflow && review.TaskId === NUMBERS_TASK && body?.verb === "approve") {
         for (const key of ["/api/tasks", "/api/tasks?active=1"]) {
@@ -672,7 +673,7 @@ const write = (method, url, body) => {
   // them. They are this page's own state, so they happen here and say so in one plain line; Start and Send are the demo saying no
   // in the same voice. No id on the answer = no card to confirm, the same shape the server uses for a refused verb.
   if (method === "post" && p === "/api/concierge/propose") {
-    const verb = String(body?.verb || ""), item = scriptedAssistant.pile.items.find((i) => i.key === body?.key);
+    const verb = String(body?.verb || ""), item = scriptedAssistant.pile.items.find((i) => i.key === body?.key) || (settledItem?.key === body?.key ? settledItem : null);
     if (/^(approve|send)/.test(verb)) return { say: SENDS, chips: [] };
     if (/^(regular|coding)_agent$|^(start|dispatch|continue)/.test(verb)) return { say: STARTS, chips: [] };
     if ((verb === "reply" || verb === "redraft") && item?.mid) {
@@ -682,7 +683,7 @@ const write = (method, url, body) => {
     const said = { close: "Marked done", stop_agent: "Stopped and saved", defer: "Put away for later", not_ours: "Set aside as not yours", mine: "Kept as your task" }[verb];
     if (!said || !item) return { say: "This is the demo - that one needs a Taskuary of your own.", chips: [] };
     scriptedAssistant.pile.items = scriptedAssistant.pile.items.filter((i) => i !== item);
-    if (verb === "close" && item.tid) for (const t of taskRows()) if (t.TaskId === item.tid) Object.assign(t, { Status: "done", ClosedAt: now() });
+    if (verb === "close" && item.tid) for (const t of [...taskRows(), state["/api/tasks/detail"]?.[item.tid]?.task]) if (t?.TaskId === item.tid) Object.assign(t, { Status: "done", ClosedAt: now() });
     scriptedAssistant.pile.rev = `demo-assistant-${++nextId}`;
     return { say: `${said} - in the demo that only changes this page.`, chips: [{ verb: "next", label: label("next") }] };
   }

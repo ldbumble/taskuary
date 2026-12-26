@@ -3,16 +3,21 @@ on: { push: { branches: [proof-game] } }
 permissions: { contents: read }
 concurrency: { group: proof-game, cancel-in-progress: true }
 jobs:
-  hero:
+  look:
     runs-on: ubuntu-24.04
-    timeout-minutes: 25
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        what: ["play 1440 light"]
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
-        with: { python-version: "3.12" }
+        with: { python-version: "3.12", cache: pip }
       - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
         with: { node-version: "22", cache: npm, cache-dependency-path: website/package-lock.json }
-      - run: pip install -q pillow & (cd website && npm ci --no-audit --no-fund) & (sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg) & wait
-      - run: mkdir -p "$RUNNER_TEMP/look" && export FFMPEG_PATH=ffmpeg && { node website/capture-hero.mjs --video "$RUNNER_TEMP/look/hero.mp4" && cp docs/hero.webp "$RUNNER_TEMP/look/hero-anim.bin"; } || { cp docs/hero.webp "$RUNNER_TEMP/look/hero-anim.bin"; cp .codex-tmp/hero/failed.png "$RUNNER_TEMP/look/"; exit 1; }
+      - run: pip install -q -e . pillow & (cd website && npm ci --no-audit --no-fund) & wait
+      - working-directory: website
+        run: IFS=";" read -ra W <<< "${{ matrix.what }}"; for w in "${W[@]}"; do node browser/look-game.mjs "$RUNNER_TEMP/look" $(echo $w); done
       - if: always()
         run: python website/browser/look-print.py "$RUNNER_TEMP/look"

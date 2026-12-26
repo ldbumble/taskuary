@@ -8,7 +8,7 @@ jobs:
     timeout-minutes: 25
     strategy:
       fail-fast: false
-      matrix: { what: ["newbtn big", "newbtn demo", "oldbtn big", "oldfilm demo", "oldfilm"] }
+      matrix: { what: ["newbtn big", "starts big 1", "starts demo 1", "newbtn demo", "starts big 4", "oldfilm demo", "oldfilm"] }
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
@@ -24,6 +24,9 @@ jobs:
           set -- $WHAT
           { [ "$1" = new ] || [ "$1" = newprof ] || [ "$1" = film ] || [ "$1" = newbtn ]; } && { git fetch -q --depth 1 origin instant-open; (cd .. && git checkout -q FETCH_HEAD -- website/src website/index.html taskuary); }
           [ "$2" = demo ] || { python browser/open-home.py "$RUNNER_TEMP/big"; export OPEN_HOME="$RUNNER_TEMP/big"; }
+          if [ "$1" = starts ]; then for b in instant-open:n master:o; do git fetch -q --depth 1 origin "${b%:*}"; git worktree add -q --detach "$RUNNER_TEMP/${b#*:}" FETCH_HEAD; cp browser/fixture_server.py "$RUNNER_TEMP/${b#*:}/website/browser/"; done
+            OLD="$RUNNER_TEMP/o" NEW="$RUNNER_TEMP/n" CPU="$3" FILM="$RUNNER_TEMP/film" node browser/open-starts.mjs; python browser/film-starts.py "$RUNNER_TEMP/film"
+            for k in old new; do mkdir -p "$RUNNER_TEMP/f2"; cp -r "$RUNNER_TEMP/film/$k-03" "$RUNNER_TEMP/f2/$k"; done; python browser/film-sheet.py "$RUNNER_TEMP/f2" "$RUNNER_TEMP/look"; exit 0; fi
           if [ "$1" = prof ] || [ "$1" = newprof ]; then node browser/open-profile.mjs; exit 0; fi
           if [ "$1" = newbtn ] || [ "$1" = oldbtn ]; then python -c "
           import re; f='src/AssistantView.jsx'; s=open(f).read(); a='  const rowEarly = '

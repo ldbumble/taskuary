@@ -12,7 +12,7 @@ from unittest import mock
 
 from fastapi.testclient import TestClient
 
-from taskuary import funnel, origin, server, terminal, workerstate
+from taskuary import chatlog, funnel, origin, server, terminal, workerstate
 from taskuary.store import SQLiteStore
 from taskuary.testing import Factory
 
@@ -52,6 +52,7 @@ class FinishedAgentOneStateTests(unittest.TestCase):
             cls.w[case] = tid
         from taskuary import processing_startup
         processing_startup.initialize(cls.s)
+        assert chatlog.settled(30)          # ...the log's worker is through: a write of its between two reads gave one state two revisions
         with mock.patch.object(server, 'store', cls.s):
             c = TestClient(server.app, base_url='http://127.0.0.1')
             cls.tasks = {t['TaskId']: t for t in c.get('/api/tasks', params={'active': 1}).json()['data']}

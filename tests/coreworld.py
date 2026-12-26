@@ -32,8 +32,9 @@ class Director:
         if self.over: return 'Ok.'
         t = {'prompt': prompt, 'out': queue.Queue(), 'k': self.n}; self.n += 1
         self.all.append(t); self.turns.put(t)
-        try: return t['out'].get(timeout=60)
-        except queue.Empty: return 'Ok.'
+        # ...until the scenario answers it, or is over (close) - never by a clock: on a slow runner the turn of a process the scenario had restarted
+        # answered "Ok." a minute later, into the turn at work after it (macOS CI, 2026-12-25)
+        return 'Ok.' if self.over else t['out'].get()
     def close(self):
         "The scenario is over: every turn still open is answered, and one that begins after this answers at once - no thread outlives its world."
         self.over = True

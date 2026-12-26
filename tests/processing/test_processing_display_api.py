@@ -5,7 +5,7 @@ import copy
 import pytest
 from fastapi.testclient import TestClient
 
-from taskuary import funnel, funnel_presentation, server, terminal
+from taskuary import chatlog, funnel, funnel_presentation, server, terminal
 from taskuary.store import SQLiteStore
 
 
@@ -63,6 +63,7 @@ def test_current_same_key_gets_complete_new_display_revision(display_api, change
     else:
         db.add_attachment({'MessageId': mid, 'Name': 'synthetic-note.txt',
                            'ContentType': 'text/plain', 'Size': 42})
+    assert chatlog.settled(30)          # ...what the change queued has written too: it is a revision of its own where it lands between the two reads
     second = get_pile(client, key)
     current = second['current']
     assert (current['key'], current['lane'], current.get('settling')) == stable

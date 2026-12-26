@@ -535,6 +535,17 @@ def _sent(two, rid, verb='approve'):
     return out, [c.kwargs.get('mailbox') for c in send.call_args_list]
 
 
+def test_the_tasks_own_row_filed_after_a_card_never_sets_it_aside(two):
+    """His ask is filed as the task's own row when its first session opens (ownwork.ensure). Landing a beat after a letter was raised, it was heard
+    as a message of somebody else's and set the letter aside: "Not sent - You wrote again after it"."""
+    from taskuary import conversation, ownwork
+    tid = Factory(two).task(title='Bakery rota'); W.set_task(two, tid, 'harbor-bakery', 'owner')
+    rid = slots.draft(two, tid, 'Hi Gail,\n\nThe rota is up.', to=GAIL, subject='Rota')['review_id']
+    mid = ownwork.ensure(two, tid); assert mid
+    conversation.hear(two, tid, mails=[mid])
+    assert two.get_review(rid)['Status'] == 'pending'
+
+
 def test_a_new_email_with_no_from_leaves_from_its_tasks_own_profile_never_the_first_card(two):
     """Round 6: a new email on a task no mail came in on named no From, and left from the first Outlook card - Northwind's, on Harbor's task.
     It leaves from its task's own profile's mailbox, else one every profile shares; with neither it is refused with the fact and the place

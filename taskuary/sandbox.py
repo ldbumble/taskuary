@@ -110,7 +110,8 @@ def opening() -> str:
     older shape) - then that, with how far it is, in one line. Nothing waits on it (the owner, 2026-12-21: "tell the user we will keep working
     in the background")."""
     if BUILD['left'] or not BUILD.get('behind'): return ''
-    done, of, at = BUILD['behind_of'] - BUILD['behind'], BUILD['behind_of'], os.path.basename(str(BUILD.get('at') or '').rstrip('\\/'))
+    import ntpath                    # a Windows path, split as one wherever this runs
+    done, of, at = BUILD['behind_of'] - BUILD['behind'], BUILD['behind_of'], ntpath.basename(str(BUILD.get('at') or '').rstrip('\\/'))
     return f"opening your folders to the agents in the background ({done} of {of}{': ' + at if at else ''}) - you can carry on"
 
 SEEN = {}       # the wall's last look: it starts a process (sandbox_mac) or signs a user in (sandbox_win), so a page reads it kept

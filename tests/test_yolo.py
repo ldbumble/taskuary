@@ -28,7 +28,8 @@ class RoutineClicks(unittest.TestCase):
         flow.allow_clicks(self.s, self.sid, flow.clicks([{'site': self.URL, 'button': 'Clock In'}]), 'owner')
         self.tid = self.run_task(); self.ran = []
         for p in (mock.patch.object(bg, '_run', lambda sid, args, wait, tag: self.ran.append(args) or (0, 'Done') if args[0] == 'click' else (0, '')),
-                  mock.patch('taskuary.signin.acting', lambda *a, **k: None), mock.patch.object(bg, 'address', lambda *a, **k: self.URL)):
+                  mock.patch('taskuary.signin.acting', lambda *a, **k: None), mock.patch.object(bg, 'address', lambda *a, **k: self.URL),
+                  mock.patch.object(workflows, '_STARTING', set())):          # ...a run made here is never started: its mark goes with the test
             p.start(); self.addCleanup(p.stop)
     def run_task(self, src=None):
         return self.s.create_task({'Title': 'Time clock', 'Kind': 'general', 'Status': 'open', 'Source': 'workflow', 'SourceRef': f'workflow:{src or self.sid}'}, 'o')
@@ -478,7 +479,8 @@ class SameApproval(unittest.TestCase):
     def test_one_yes_to_look_at_a_computer_covers_the_next_look_however_its_name_is_written(self):
         from taskuary import gate
         k = lambda cmd: gate.like_key(self.s, self.tid, {'action': 'shell_act', 'command': cmd, 'cwd': str(self.dir), 'shell': 'PowerShell', 'kinds': ['remote_run']})
-        look = k("$server='web01'; Invoke-Command -ComputerName $server -ScriptBlock { $env:COMPUTERNAME; Get-ScheduledTask -TaskName 'Nightly' }")
+        # ...a Windows computer's own variable, which this one may not set: unread, the line is his press each time
+        with mock.patch.dict('os.environ', {'COMPUTERNAME': 'DESK-1'}): look = k("$server='web01'; Invoke-Command -ComputerName $server -ScriptBlock { $env:COMPUTERNAME; Get-ScheduledTask -TaskName 'Nightly' }")
         self.assertEqual(look, ['like|remote_run|web01']); self.assertEqual(look, k('Invoke-Command -ComputerName web01 -ScriptBlock { Get-Service }'))
         for line in ('Invoke-Command -ComputerName web01 -ScriptBlock { Restart-Service Portal }', 'Invoke-Command -ComputerName web01 -ScriptBlock { $env:API_KEY }',
                      "$server='web01'; $server='web02'; Invoke-Command -ComputerName $server -ScriptBlock { Get-Service }",

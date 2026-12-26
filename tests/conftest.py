@@ -33,9 +33,10 @@ sys.path.insert(0, str(_CHECKOUT_ROOT))
 # The suite's root is spawn's own temp folder: removed at exit, and the roots of earlier runs that are gone - killed, or held by a file
 # at their exit - swept on a thread (spawn.own_temp). Only spawn is imported this early: it reads nothing of a home.
 from taskuary import spawn as _spawn, turnend
-# ...and on Windows the wall's module, whose Walled subclasses subprocess.Popen as it is imported: imported first inside a test (sandbox.stamp
-# on a connector started ahead), it subclassed the suite's guard - a function - and every start ahead died "function() argument 'code'"
-if os.name == 'nt': from taskuary import sandbox_win as _sandbox_win  # noqa: F401
+# ...and the Windows wall's module, whose Walled subclasses subprocess.Popen as it is imported: imported first inside a test (sandbox.stamp
+# on a connector started ahead), it subclassed the suite's guard - a function - and every start ahead died "function() argument 'code'". On
+# every system: the wall's tests run on all of them, its Windows calls stood in
+from taskuary import sandbox_win as _sandbox_win  # noqa: F401
 # ...never under the shared /tmp: the gates read /tmp as nobody's files (readgate._open, shellgate._target), and a suite home under it made
 # the owner's ~/Documents read as the agent's scratch on Linux. An owner's home is never there; /var/tmp keeps the suite's like his. And
 # never inside the TMPDIR an xdist controller hands its workers: a worker's root nested in it made Chrome's socket path too long to start
@@ -272,7 +273,9 @@ def _join_store_readers(budget=10):
               and t.name in ('taskuary-agenda', 'refresh-after', 'taskuary-new-walk', 'account-signature', 'resume-asking',
                              # ...the Assistant's after-turn swap (concierge.warm): left running it held concierge._WARMING, so the next test's
                              # own warm(wait=True) started nothing and found no process (CI, Windows, 2026-12-04: "expected 1, got 0")
-                             'concierge-warm')]
+                             'concierge-warm')
+              # ...and a card pressed for him (yolo.soon): one of an earlier file's went on in the frozen start's test (CI, Windows, 2026-12-25)
+              or t is not threading.current_thread() and t.name.startswith('yolo-')]
         if not ts: return
         for t in ts:
             while time.monotonic() < end:
@@ -301,9 +304,6 @@ def isolated_runtime_boundaries():
     """Deny real integration side effects unless a test supplies a fake or registered port."""
     import httpx, imaplib, requests, smtplib, urllib.request
     from taskuary import asks, blackboard, browserview, general, hooks, keptlists, reasonnet, server, spawn, terminal, waitroom, wabridge
-    # ...and the wall's own process class built on the real Popen before Popen is stood in for below (Windows CI, 2026-12-10: imported first
-    # under the stand-in, `class Walled(subprocess.Popen)` could not subclass a function, and every connector started ahead failed)
-    if sys.platform == 'win32': from taskuary import sandbox_win  # noqa: F401
 
     # Auto-dispatch ships on.  In a suite, both coding and general execution stop at the process
     # boundaries below; switching this off also prevents routine ingest tests from trying at all.
@@ -524,7 +524,9 @@ def isolated_runtime_boundaries():
         from taskuary import spawn
         command = [str(x) for x in (argv if isinstance(argv, (list, tuple)) else [argv])]
         ps = command[:4] == ['ps', '-o', 'pid=,stat=,lstart=', '-p'] and len(command) == 5 and all(x.isdigit() for x in command[4].split(','))
-        return command == ['/bin/sh', '-c', spawn.WATCH_SH] or ps or command == ['ps', '-A', '-o', 'pid=,ppid=']   # ...and spawn.end's tree read
+        # ...and who holds a connection where there is no /proc (spawn.holders on macOS): refused here, no server a press started was ever verified
+        lsof = Path(command[0]).name == 'lsof' and len(command) == 6 and command[1:3] + command[4:] == ['-nP', '-a', '-sTCP:ESTABLISHED', '-Fpn'] and command[3].startswith('-iTCP:')
+        return command == ['/bin/sh', '-c', spawn.WATCH_SH] or ps or lsof or command == ['ps', '-A', '-o', 'pid=,ppid=']   # ...and spawn.end's tree read
 
     def ffmpeg_own(argv) -> bool:
         "The ffmpeg imageio-ffmpeg ships (linkedin.as_mp4: a post's video made the MP4 its network takes), on files of this run's own temp root only."

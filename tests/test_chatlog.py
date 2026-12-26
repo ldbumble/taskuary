@@ -1338,6 +1338,20 @@ def test_a_reply_raised_empty_and_written_after_his_line_stands_under_the_turn_t
     assert [x['kind'] for x in items] == ['arrival', 'turn', 'line', 'turn'] and at.get(rid) == 3, (at, [x['kind'] for x in items])
 
 
+def test_the_pass_that_greys_a_rewritten_card_puts_the_live_one_back():
+    """The pass that greyed the earlier version left the live card for the next one: with nothing written after it, no card waited in the chat
+    (the demo's rewritten reply, CI 2026-12-25). Invented people."""
+    from taskuary import turnend, wrapup
+    s, tid = world('general')
+    rid = wrapup.agent_reply(s, tid, 'Hi Marcus, the harness hands the model its tools. Alex', to='marcus@northwind.example')['review_id']
+    assert chatlog.settled()
+    turn = turnend.begin(s, tid, 't:second', {'started': 1.}, state='working')
+    s._exec('UPDATE review SET DraftText=? WHERE ReviewId=?', ('Hi Marcus, a menu of tools and skills. Alex', rid))
+    chatlog._advance(s, tid)
+    cards = s._rows("SELECT Key, Parent, State FROM chatlog WHERE TaskId=? AND Kind='card' ORDER BY Id", (tid,))
+    assert [c['State'] for c in cards] == ['passed', 'pending'] and (cards[1]['Key'], cards[1]['Parent']) == (f'r:{rid}', turn), cards
+
+
 @pytest.mark.parametrize('kind', ['general', 'coding'])
 def test_a_reply_rewritten_in_place_by_the_next_turn_stands_under_that_turn(kind):
     """THE OWNER'S LIVE APP (2026-11-25: "why is there text after the card?"): one turn wrote the reply to a sender, the next - the agent going on

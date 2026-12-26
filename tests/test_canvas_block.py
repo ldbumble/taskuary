@@ -9,13 +9,14 @@ from unittest import mock
 
 from taskuary.spawn import own_temp                                             # noqa: E402
 if not os.environ.get('TASKUARY_HOME'): os.environ['TASKUARY_HOME'] = own_temp('tq-canvas-')      # run alone: a home that goes with the run
-from taskuary import concierge, funnel, general, ingest, server, terminal     # noqa: E402
+from taskuary import chatlog, concierge, funnel, general, ingest, server, terminal     # noqa: E402
 from tests import assistant_walk as aw                                         # noqa: E402
 
 
 def world():
-    s = aw.world()
-    return s, general.dock_task(s, 'owner')[0]['TaskId']
+    s = aw.world(); dock = general.dock_task(s, 'owner')[0]['TaskId']
+    assert chatlog.settled(30)          # ...what the world filed is in the chat's log: a row put a beat later moves the rail these count reads of
+    return s, dock
 
 
 def item(s, key): return funnel.next_item(s, key, items=funnel.full_items(s)) or funnel.item_for_key(s, key)

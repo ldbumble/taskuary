@@ -28,7 +28,8 @@ class RoutineClicks(unittest.TestCase):
         flow.allow_clicks(self.s, self.sid, flow.clicks([{'site': self.URL, 'button': 'Clock In'}]), 'owner')
         self.tid = self.run_task(); self.ran = []
         for p in (mock.patch.object(bg, '_run', lambda sid, args, wait, tag: self.ran.append(args) or (0, 'Done') if args[0] == 'click' else (0, '')),
-                  mock.patch('taskuary.signin.acting', lambda *a, **k: None), mock.patch.object(bg, 'address', lambda *a, **k: self.URL)):
+                  mock.patch('taskuary.signin.acting', lambda *a, **k: None), mock.patch.object(bg, 'address', lambda *a, **k: self.URL),
+                  mock.patch.object(workflows, '_STARTING', set())):          # ...a run made here is never started: its mark goes with the test
             p.start(); self.addCleanup(p.stop)
     def run_task(self, src=None):
         return self.s.create_task({'Title': 'Time clock', 'Kind': 'general', 'Status': 'open', 'Source': 'workflow', 'SourceRef': f'workflow:{src or self.sid}'}, 'o')

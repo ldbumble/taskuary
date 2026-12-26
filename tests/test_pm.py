@@ -2,7 +2,7 @@
 (Jira/Asana/Monday/ClickUp/Todoist)."""
 import json, unittest
 from unittest import mock
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 
 from taskuary import messengers, pm
 from taskuary.ingest import source_rules, PR_RULES, ISSUE_RULES
@@ -85,20 +85,38 @@ class SourceRulesTests(unittest.TestCase):
 
 
 class PmPollTests(unittest.TestCase):
-    def test_jira_reads_past_the_server_page_limit(self):
+    def test_jira_walks_a_fixed_window_when_an_earlier_issue_moves(self):
         s = MemoryStore()
         c = conn(s, 'jira', {'base_url': 'https://tracker.example'})
         s.set_setting('jira_account_id', 'me', 'jira')
-        issues = [{'key': f'OPS-{i}', 'fields': {'summary': f'Job {i}', 'updated': '2099-01-01T00:00:00Z'}}
-                  for i in range(27)]
+        now = datetime.now(timezone.utc).replace(microsecond=0)
+        first = now - timedelta(minutes=30)
+        later = now - timedelta(minutes=10)
+        issues = [{'key': f'OPS-{i}', 'fields': {'summary': f'Job {i}', 'updated': (first if i <= 26 else later).isoformat()}}
+                  for i in range(1, 52)]
+        queries = []
         def search(card, path, **params):
             self.assertEqual(path, '/rest/api/2/search')
+            query = params['jql']
+            queries.append(query)
+            if len(queries) == 2:
+                # OPS-1 was edited after the first request and leaves the window.
+                issues.pop(0)
             start = params.get('startAt', 0)
-            return {'startAt': start, 'total': len(issues), 'issues': issues[start:start + 20]}
-        with mock.patch.object(pm, '_jira_get', side_effect=search) as get:
-            n = pm.poll_jira(s, c, datetime.now(), file_only=True)
-        self.assertEqual([call.kwargs.get('startAt', 0) for call in get.call_args_list], [0, 20])
-        self.assertEqual(n, len(issues))
+            visible = [i for i in issues if f'"{i["key"]}"' not in query]
+            if f'updated >= {int(later.timestamp() * 1000)}' in query:
+                visible = [i for i in visible if i['fields']['updated'] == later.isoformat()]
+            return {'startAt': start, 'total': len(visible), 'issues': visible[start:start + 20]}
+        with mock.patch.object(pm, '_jira_get', side_effect=search):
+            n = pm.poll_jira(s, c, datetime.now() - timedelta(hours=1), file_only=True)
+        self.assertEqual(n, 51)
+        self.assertEqual(len(queries), 3)
+        self.assertIn(f'updated >= {int(first.timestamp() * 1000)}', queries[1])
+        self.assertIn('key NOT IN', queries[1])
+        self.assertIn('"OPS-20"', queries[1])
+        self.assertNotIn('"OPS-20"', queries[2])
+        self.assertIn('updated <= ', queries[0])
+        self.assertEqual(len({q.split('updated <= ')[1].split()[0] for q in queries}), 1)
 
     def test_jira_stalled_page_does_not_finish_the_poll(self):
         s = MemoryStore()

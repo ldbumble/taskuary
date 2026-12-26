@@ -41,12 +41,16 @@ def _seed_source(store, c, address: str):
                            'Active': 1}, 'connector-test')
 
 
+def _iso(iso):
+    s = (iso or '').replace('Z', '+00:00')
+    if len(s) > 5 and (s[-5] in '+-') and ':' not in s[-5:]: s = f'{s[:-2]}:{s[-2:]}'
+    return datetime.fromisoformat(s)
+
+
 def _stamp(iso: str) -> str:
     """A vendor timestamp (2026-08-23T14:02:11.000+0000 / ...Z) as a local wall-clock stamp."""
     try:
-        s = (iso or '').replace('Z', '+00:00')
-        if len(s) > 5 and (s[-5] in '+-') and ':' not in s[-5:]: s = f'{s[:-2]}:{s[-2:]}'
-        return datetime.fromisoformat(s).astimezone().strftime('%Y-%m-%d %H:%M:%S')
+        return _iso(iso).astimezone().strftime('%Y-%m-%d %H:%M:%S')
     except ValueError:
         return datetime.now().strftime('%Y-%m-%d %H:%M:%S')
 
@@ -143,19 +147,32 @@ def _jira_issues(c, mins):
     # `comment` rides along: the conversation is where "what changed" usually lives, and asking
     # for it here costs nothing over the call the poll already makes. Jira inlines only the most
     # recent page of a long thread; what it leaves behind is older than anything a poll is for.
-    start = 0
+    # An edit can move an earlier issue out of the result set. Always read the first
+    # remaining page, excluding only keys already read at the inclusive lower bound.
+    end = int(datetime.now().timestamp() * 1000)
+    start, tied = end - mins * 60000, set()
     while True:
-        page = _jira_get(c, '/rest/api/2/search', maxResults=CAP, startAt=start,
-                         jql=f'assignee = currentUser() AND updated >= "-{mins}m" ORDER BY updated ASC, key ASC',
+        jql = f'assignee = currentUser() AND updated >= {start} AND updated <= {end}'
+        if tied: jql += ' AND key NOT IN (' + ', '.join(json.dumps(k) for k in sorted(tied)) + ')'
+        page = _jira_get(c, '/rest/api/2/search', maxResults=CAP,
+                         jql=jql + ' ORDER BY updated ASC, key ASC',
                          fields='summary,description,status,priority,reporter,updated,comment')
         issues = page['issues']
-        if page.get('startAt', start) != start or (not issues and start < page.get('total', 0)):
-            raise RuntimeError('Jira search did not advance to the next page')
+        if not issues:
+            if page.get('total'): raise RuntimeError('Jira returned an empty page before the end')
+            return
         yield from issues
-        start += len(issues)
         if 'total' in page:
-            if start >= page['total']: return
+            if len(issues) >= page['total']: return
         elif len(issues) < page.get('maxResults', CAP): return
+        for issue in issues:
+            updated = round(_iso(issue['fields']['updated']).timestamp() * 1000)
+            if updated < start or updated > end or issue['key'] in tied:
+                raise RuntimeError('Jira search did not advance within the poll window')
+            if updated > start:
+                start = updated
+                tied.clear()
+            tied.add(issue['key'])
 
 
 def poll_jira(store, c, since, llm=None, file_only=False) -> int:

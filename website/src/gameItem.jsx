@@ -91,7 +91,7 @@ function Reply({ item, busy, run, onClose, onDraft }) {
     </Box></Box>;
 }
 
-export default function VisitorCard({ visitor, asleep = false, next, waiting, pile, onLeave, onWait, onOpenTask, onNavigate }) {
+export default function VisitorCard({ visitor, asleep = false, next, waiting, pile, onBegin, onLeave, onWait, onOpenTask, onNavigate }) {
   const item = visitor.item, bundle = item.kind === "fyis", closing = ["wrapup", "agentdone"].includes(item.kind), toRead = bundle || ["fyi", "report"].includes(item.lane) || item.kind === "report";
   const [again, setAgain] = useState(0), [busy, setBusy] = useState(false), [err, setErr] = useState("");
   const [review, setReview] = useState(undefined);           // undefined: not read yet; null: nothing to approve
@@ -114,7 +114,7 @@ export default function VisitorCard({ visitor, asleep = false, next, waiting, pi
   // same person come straight back for it. So where the task is still theirs to close it is asked here, once - and one that moved on leaves at once
   const settled = async (move) => { const t = item.tid ? (await api.get(`/api/tasks/${item.tid}`).catch(() => null))?.data?.task : null; if (!live.current) return; if (t && !["done", "dropped"].includes(t.Status)) setWent(move); else onLeave(move); };
   const run = async (move, f) => {
-    setBusy(true); setErr("");
+    onBegin?.(); setBusy(true); setErr("");       // ...a key's press begins on the card as a click does
     try { const out = await f(); if (move) await (["sent", "approved"].includes(move) ? settled(move) : onLeave(move)); return out ?? true; }
     catch (e) { if (live.current) { setErr(errText(e)); if (move === "sent") { setMode(""); read(); } } return null; }     // a letter that did not go is on its own card now, with why
     finally { if (live.current) setBusy(false); }
@@ -163,7 +163,7 @@ export default function VisitorCard({ visitor, asleep = false, next, waiting, pi
   const showLead = !review && !mode && !asking && !repo && !went && review !== undefined && chips !== null;
   keys.current = showLead ? (toRead ? [{ verb: "" }, ...lead] : lead) : [];
   useEffect(() => {
-    if (asleep) return undefined;
+    if (asleep || went) return undefined;
     // 1, 2, 3 press the buttons in their order; W lets them wait. No key ever sends: Send is its own button
     const f = (e) => { if (e.target?.closest?.("input, textarea, [contenteditable=true], [role=menu], [role=dialog], [role=presentation]") || e.metaKey || e.ctrlKey || e.altKey || e.repeat || busy) return;
       const m = keys.current[Number(e.key) - 1];

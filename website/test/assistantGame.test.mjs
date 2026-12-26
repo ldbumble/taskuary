@@ -122,6 +122,7 @@ test("the copied result is counts, never a name or a subject", () => {
 test("no key sends: the game's keys press its row of buttons and let one wait, and Send is the draft's own", () => {
   const card = src("gameItem.jsx"), keys = card.slice(card.indexOf('const f = (e) =>'), card.indexOf('window.addEventListener("keydown"'));
   assert.doesNotMatch(keys, /approve|"sent"|decide/);
+  assert.match(card, /if \(asleep \|\| went\) return undefined;/, "W over 'Is that everything?' sent them to the back and the reply was never counted");
   assert.match(card, /showLead = !review/, "the keys are live while a draft is on the card");
 });
 

@@ -8390,9 +8390,17 @@ class SQLiteStore:
         self._exec('UPDATE lore SET VerifiedAt=?, VerifiedBy=?, Evidence=? WHERE LoreId=?', (_now(), str(by or 'owner'), str(evidence or ''), lid))
     def lore_by_uid(self, uid: str): return self._one('SELECT * FROM lore WHERE Uid=?', (str(uid or ''),)) if uid else None
     def lore_get(self, lid): return self._one('SELECT * FROM lore WHERE LoreId=?', (lid,))
-    def lore_topics(self) -> list:
-        return self._rows("SELECT Topic, COUNT(*) n, MAX(UpdatedAt) last FROM lore WHERE Status='live' "
-                          'AND IFNULL(Topic,"")<>"" GROUP BY Topic ORDER BY n DESC, Topic')
+    @staticmethod
+    def _lore_scope(status, workstream):
+        """The whole shelf, before search, topic, kind and page limits narrow the post list."""
+        where = "l.Status='live'" if status == 'live' else "l.Status<>'live'"
+        if workstream is None: return where, ()
+        return where + " AND (IFNULL(l.Workstream,'')='' OR l.Workstream=?)", (workstream,)
+
+    def lore_topics(self, status='live', workstream=None) -> list:
+        where, params = self._lore_scope(status, workstream)
+        return self._rows(f"SELECT Topic, COUNT(*) n, MAX(UpdatedAt) last FROM lore l WHERE {where} "
+                          "AND IFNULL(Topic,'')<>'' GROUP BY Topic ORDER BY n DESC, Topic", params)
     LORE_POOL = 500         # the posts a query is ranked among: the best-scored and newest
 
     def lore_posts(self, topic=None, q=None, limit=50, sort='new', status='live', kind=None, workstream=None, words=False) -> list:
@@ -8402,10 +8410,9 @@ class SQLiteStore:
         carry it whole - or, for an agent's own search (`words`, handbook.search), then the ones carrying its words, as a past-work read
         finds a task (routing.carrying). A long entry is read a PASSAGE at a time (handbook.passages), so a fact under its last heading
         is found as its first is, and `Passage` is the one that answered."""
-        w = ((["l.Status='live'"] if status == 'live' else ["l.Status<>'live'"])
-             + (['l.Topic=?'] if topic else []) + (['l.Kind=?'] if kind else [])
-             + (["(IFNULL(l.Workstream,'')='' OR l.Workstream=?)"] if workstream is not None else []))
-        p = ([topic] if topic else []) + ([kind] if kind else []) + ([workstream] if workstream is not None else [])
+        where, params = self._lore_scope(status, workstream)
+        w = [where] + (['l.Topic=?'] if topic else []) + (['l.Kind=?'] if kind else [])
+        p = [*params] + ([topic] if topic else []) + ([kind] if kind else [])
         # Agreement is the strongest value signal; discussion breaks ties. The same ordering
         # feeds the Hub tab and handbook.block(), so validated entries reach later agents first.
         order = 'l.Score DESC, Comments DESC, l.UpdatedAt DESC' if sort == 'top' or q else 'l.UpdatedAt DESC'
@@ -8458,10 +8465,11 @@ class SQLiteStore:
                            ('LoreId', 'Body', 'Author'), {'CreatedAt': _now()})
         self._exec('UPDATE lore SET UpdatedAt=? WHERE LoreId=?', (_now(), lid))
         return cid
-    def lore_count(self) -> dict:
-        return {'posts': self._one("SELECT COUNT(*) n FROM lore WHERE Status='live'")['n'],
-                'topics': self._one("SELECT COUNT(DISTINCT Topic) n FROM lore WHERE Status='live'")['n'],
-                'comments': self._one('SELECT COUNT(*) n FROM lore_comment')['n']}
+    def lore_count(self, status='live', workstream=None) -> dict:
+        where, params = self._lore_scope(status, workstream)
+        return self._one("SELECT COUNT(DISTINCT l.LoreId) posts, COUNT(DISTINCT NULLIF(l.Topic,'')) topics, "
+                         "COUNT(c.CommentId) comments FROM lore l LEFT JOIN lore_comment c ON c.LoreId=l.LoreId "
+                         f"WHERE {where}", params)
 
     # ── the semantic layer (semantic.py): what a business number MEANS in this company's books ──
     # A metric is a definition plus the known-good numbers it was proved against. It is only

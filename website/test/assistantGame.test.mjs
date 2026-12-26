@@ -2,7 +2,7 @@
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import assert from "node:assert/strict";
-import { MOVES, ROUND, THINGS, VERB_MOVE, agentSaid, call, count, freshRun, freshScore, leave, letWait, lineOf, loadScore, movesFor, nextRound, nextThing, roundOver, roundSays, saveScore, scoreNow,
+import { MOVES, ROUND, THINGS, VERB_MOVE, agentSaid, call, cameTo, count, freshRun, freshScore, leave, letWait, lineOf, loadScore, movesFor, nextRound, nextThing, roundOver, roundSays, saveScore, scoreNow,
   shareText, thingsAt, visitorsOf, withHeld } from "../src/assistantGame.js";
 import { localDay } from "../src/dates.js";
 
@@ -124,6 +124,22 @@ test("no key sends: the game's keys press its row of buttons and let one wait, a
   assert.doesNotMatch(keys, /approve|"sent"|decide/);
   assert.match(card, /if \(asleep \|\| went\) return undefined;/, "W over 'Is that everything?' sent them to the back and the reply was never counted");
   assert.match(card, /showLead = !review/, "the keys are live while a draft is on the card");
+});
+
+test("a press that failed is never stamped: its card stays, with its way on", () => {
+  const act = (more) => ({ ReviewId: 1, Kind: "action", ...more });
+  assert.equal(cameTo(act({ Status: "approved" })), "went");
+  assert.equal(cameTo(act({ Status: "superseded", DecideNote: "it failed - the agent was told and goes on from there", ActError: "the site said no" })), "stays", "a failed post read as Approved and counted");
+  assert.equal(cameTo(act({ Status: "pending", DeliveryState: "sending" })), "stays", "a press still running is not one that went");
+  assert.equal(cameTo({ ReviewId: 2, Kind: "draft", Status: "rejected", DecidedBy: "owner" }), "over");
+  assert.equal(cameTo(null), "over");
+  // ...and every operation goes down the one road that reads the server's answer: an error comes back as a 200
+  const card = src("gameItem.jsx");
+  assert.equal(card.match(/\/execute`/g).length, 1, "a second way to execute, which may not read what came of it");
+});
+
+test("the game kept behind another page hears no key", () => {
+  assert.match(src("AssistantGame.jsx"), /asleep=\{n > 0 \|\| !active\}/, "1 on the Board closed a task in the hidden game");
 });
 
 test("a reply that went asks once whether the task is done: sending closes nothing by itself", () => {

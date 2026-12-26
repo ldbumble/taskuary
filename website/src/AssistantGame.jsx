@@ -118,7 +118,7 @@ export default function AssistantGame({ onOpenTask, onExit, onNavigate, active =
           : over ? <RoundOver run={run} today={today} earned={office3D ? earned : null} coming={office3D ? coming : null} left={line.length} copied={copied} onCopy={copy} onNext={() => { setNote(""); setRun((r) => nextRound(r)); }} onExit={onExit} />
           // ...whoever is next has their card laid out behind the one you are on, out of sight: they step up with everything on it, never a card that grows
           : visitor ? [visitor, line.find((v) => v.key !== visitor.key)].filter(Boolean).map((v, n) => <Sheet key={v.key} asleep={n > 0} going={!n && !!stamp} onBegin={n ? undefined : () => { begun.current = true; }}>
-            <VisitorCard asleep={n > 0} onBegin={() => { begun.current = true; }} visitor={v} next={next} waiting={line.length - 1} pile={stillHere} onLeave={dealt} onWait={wait} onOpenTask={onOpenTask} onNavigate={onNavigate} />
+            <VisitorCard asleep={n > 0 || !active} onBegin={() => { begun.current = true; }} visitor={v} next={next} waiting={line.length - 1} pile={stillHere} onLeave={dealt} onWait={wait} onOpenTask={onOpenTask} onNavigate={onNavigate} />
             {!n && stamp?.word && <Stamp word={stamp.word} />}</Sheet>)
           : <Sheet><Box sx={{ p: 3.5 }}>
             <Typography component="h2" sx={{ fontSize: 22, fontWeight: 600, color: INK }}>Nobody is waiting on you.</Typography>

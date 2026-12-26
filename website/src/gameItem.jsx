@@ -17,7 +17,7 @@ import { Md } from "./md.jsx";
 import { TaskuaryMark } from "./ui.jsx";
 import { BORDER, DIM, FAINT, INK } from "./theme.jsx";
 import { AGENT_VERBS, rowMeta } from "./funnelPile.js";
-import { VERB_MOVE, agentSaid, movesFor, titleOf, whoOf } from "./assistantGame.js";
+import { VERB_MOVE, agentSaid, cameTo, movesFor, titleOf, underWay, whoOf } from "./assistantGame.js";
 import { afterExecute, proposalOf } from "./proposalCard.js";
 import { askReply } from "./replyDraft.js";
 import { proposalPresentation } from "./reviewProposal.js";
@@ -112,7 +112,8 @@ export default function VisitorCard({ visitor, asleep = false, next, waiting, pi
 
   // WHAT A PRESS LEAVES BEHIND: a reply that went closes nothing (sending and closing are two steps, the owner 2026-10-18), and the first game let the
   // same person come straight back for it. So where the task is still theirs to close it is asked here, once - and one that moved on leaves at once
-  const settled = async (move) => { const t = item.tid ? (await api.get(`/api/tasks/${item.tid}`).catch(() => null))?.data?.task : null; if (!live.current) return; if (t && !["done", "dropped"].includes(t.Status)) setWent(move); else onLeave(move); };
+  const stillOpen = async () => { const t = item.tid ? (await api.get(`/api/tasks/${item.tid}`).catch(() => null))?.data?.task : null; return !!t && !["done", "dropped"].includes(t.Status); };
+  const settled = async (move) => { const open = await stillOpen(); if (!live.current) return; if (open) setWent(move); else onLeave(move); };
   const run = async (move, f) => {
     onBegin?.(); setBusy(true); setErr("");       // ...a key's press begins on the card as a click does
     try { const out = await f(); if (move) await (["sent", "approved"].includes(move) ? settled(move) : onLeave(move)); return out ?? true; }
@@ -122,17 +123,23 @@ export default function VisitorCard({ visitor, asleep = false, next, waiting, pi
   const decided = async () => {
     const was = review, { data } = await api.get("/api/reviews").catch(() => ({ data: null })), r = (data?.data || []).find((x) => x.ReviewId === was?.ReviewId);
     if (!live.current) return;
-    if (r?.Status === "pending") setReview(r);
-    else if (r && /reject|dismiss|withdraw/.test(r.Status)) { setErr(""); read(); }
-    else settled(was?.Kind === "action" ? "approved" : "sent");
+    const came = cameTo(r);
+    if (came === "went") return settled(was?.Kind === "action" ? "approved" : "sent");
+    if (came === "stays") return setReview(r);
+    // ...put down unsent: the card goes back to its buttons, unless that closed the task with it
+    setErr(""); if (item.tid && !(await stillOpen())) onLeave("done"); else read();
   };
+  // a press still running is looked at again until it comes to something
+  useEffect(() => { if (!underWay(review)) return undefined; const t = setTimeout(decided, 2000); return () => clearTimeout(t); }, [review]);
 
-  const execute = (p) => run(VERB_MOVE[p.verb] || "done", async () => {
+  // ...one road for all of them: the server's answer is read, and anything but done is said on the card and leaves it here
+  const perform = async (p) => {
     let res; try { res = (await api.post(`/api/operations/${p.id}/execute`, { version: p.version })).data; } catch (e) { res = { status: e?.response?.status === 409 ? "stale" : "error", error: errText(e) }; }
     const done = afterExecute(p, res); setProp(null);
-    if (done.repo) setRepo(done.repo);
+    if (done.repo) { setMode(""); setRepo(done.repo); }
     if (done.status !== "done") throw new Error(done.receipt);
-  });
+  };
+  const execute = (p) => run(VERB_MOVE[p.verb] || "done", () => perform(p));
   const propose = async (body) => { const { data } = await api.post("/api/concierge/propose", { key: item.key, table: true, ...body }); return data; };
   const doVerb = async (verb) => {
     setMenu(null); setErr("");
@@ -150,11 +157,13 @@ export default function VisitorCard({ visitor, asleep = false, next, waiting, pi
   const handOver = (o) => { setAsked(o); return run("handed", async () => {
     const p = await propose({ verb: o.verb, exact: true, text: o.text || null, files: o.files || [], agent: o.agent || null, brain: o.brain || null, pick: o.pick || null, model: o.model || null });
     if (!p?.id) throw new Error(p?.say || "It did not start.");
-    let res; try { res = (await api.post(`/api/operations/${p.id}/execute`, { version: p.version })).data; } catch (e) { res = { status: e?.response?.status === 409 ? "stale" : "error", error: errText(e) }; }
-    const done = afterExecute(p, res);
-    if (done.repo) { setMode(""); setRepo(done.repo); }
-    if (done.status !== "done") throw new Error(done.receipt);
+    await perform(p);
   }); };
+  const closeAfter = () => run(null, async () => {
+    const p = await propose({ verb: "close" });
+    if (p?.id) await perform({ ...p, verb: "close" }); else if (await stillOpen()) throw new Error(p?.say || "The task was not closed. Try again.");
+    onLeave(went);
+  });
   const gotIt = () => run("read", () => Promise.all((bundle ? item.items : [item]).map((i) => api.post("/api/funnel/settle", { key: i.key, verb: "surfaced", read: true }))));
   const draft = (words) => run(null, async () => { await askReply(api, item.mid, words || null, "reply"); onLeave(null, `An agent is writing the reply. ${firstName(item.who) || "They"} will be back with it.`); });
 
@@ -205,7 +214,7 @@ export default function VisitorCard({ visitor, asleep = false, next, waiting, pi
             {quoted ? null : words ? <FullText mid={item.mid} /> : <Typography sx={{ fontSize: 14, lineHeight: 1.6, color: INK }}>{task?.task?.Summary || item.preview || item.why}</Typography>}
           </>}
         {!bundle && !closing && !review && steps?.length > 0 && <Steps tid={item.tid} list={steps} onTick={setSteps} />}
-        {review && !went && <Box sx={{ mt: quoted ? 0.5 : 2 }} data-tq-game-decision=""><ReviewDecision review={review} onChanged={decided} onSent={() => settled("sent")} onOpenTask={onOpenTask} /></Box>}
+        {review && !went && <Box sx={{ mt: quoted ? 0.5 : 2 }} data-tq-game-decision=""><ReviewDecision review={review} onChanged={decided} onSent={decided} onOpenTask={onOpenTask} /></Box>}
         {mode === "reply" && <Reply item={item} busy={busy} run={run} onClose={() => setMode("")} onDraft={draft} />}
         {AGENT_VERBS.includes(mode) && <Box sx={{ mt: 2 }}><AgentAsk inline coding={mode !== "regular_agent"} what={item.mid ? "It gets the message and its attachments." : "It gets this task."} onClose={() => setMode("")} onStart={handOver} /></Box>}
         {repo && <Box sx={{ mt: 2 }}><Box sx={label}>Which repository should it work in?</Box><RepoPicker taskId={repo.taskId} agent={repo.agent} onDone={(d) => { if (d?.repo) { setRepo(null); handOver({ ...(asked || {}), verb: "coding_agent" }); } }} /></Box>}
@@ -218,7 +227,7 @@ export default function VisitorCard({ visitor, asleep = false, next, waiting, pi
       <Box sx={{ px: 3, py: 1.75, borderTop: `1px solid ${BORDER}`, display: "flex", alignItems: "center", gap: 1, flexWrap: "wrap" }}>
         {went ? <>
           <Typography sx={{ fontSize: 14, fontWeight: 600, color: INK, mr: 0.5, flexBasis: { xs: "100%", sm: "auto" } }}>{went === "sent" ? "Sent. Is that everything?" : "Approved. Is that everything?"}</Typography>
-          <Button variant="contained" disableElevation disabled={busy} title={btnHint("close")} onClick={async () => { const p = await run(null, () => propose({ verb: "close" })); if (p?.id) run(went, async () => { await api.post(`/api/operations/${p.id}/execute`, { version: p.version }); onLeave(went); }); else if (p) onLeave(went); }}>{btn("close")}</Button>
+          <Button variant="contained" disableElevation disabled={busy} title={btnHint("close")} onClick={closeAfter}>{btn("close")}</Button>
           <Button variant="outlined" disabled={busy} title="The task stays on your list" onClick={() => onLeave(went)}>Keep it open</Button>
         </> : <>
           {showLead && toRead && <Tooltip title="Read. It leaves the list, and search still finds it (1)"><Button variant="contained" disableElevation disabled={busy} onClick={gotIt}>Got it</Button></Tooltip>}

@@ -1,6 +1,7 @@
 import "./fonts.css";
 import React from "react";
 import { createRoot } from "react-dom/client";
+import { unstable_LowPriority as IDLE, unstable_NormalPriority as DRAWING, unstable_scheduleCallback as queued } from "scheduler";
 import TaskHubPage from "./TaskHubPage.jsx";
 import { AppThemeProvider } from "./AppThemeProvider.jsx";
 import { startTracking } from "./demoTrack";
@@ -16,7 +17,10 @@ import { installSecondClick } from "./secondClick.js";
 installSecondClick();
 import { installTextMenu } from "./textMenu.js";
 installTextMenu();
-import { holdLive } from "./live.js";
+import { installPageAhead } from "./pageAhead.js";
+installPageAhead();
+import { holdLive, onLive } from "./live.js";
+import { earlyBody, earlyIn, earlyOver, earlyUsed, letGo } from "./readAhead.js";
 
 // a crash that draws no Assistant line still leaves its report ready behind the Help icon
 window.addEventListener("error", (e) => record(e.error || e.message));
@@ -81,8 +85,16 @@ class Boundary extends React.Component {
 const unlinked = needsLink(document, typeof localStorage === "undefined" ? null : localStorage);
 const Unlinked = () => <div style={{ margin: "80px auto", maxWidth: 560, fontFamily: "'IBM Plex Sans', 'Segoe UI', sans-serif", fontSize: 14, color: "var(--tq-secondary, #5e685f)" }}>{UNLINKED_LINE}</div>;
 if (!unlinked) holdLive();   // ...before anything is read: a read begun under the socket is never asked again for its hello (live.js)
-const root = createRoot(document.getElementById("root"));
+if (!unlinked) onLive(["feed-changed", "task-changed", "chat-changed"], letGo, { hidden: true });   // ...and a read held for a page not open yet is let go as anything is written (readAhead.js)
+const place = document.getElementById("root"), root = createRoot(place);
 root.render(<AppThemeProvider>{unlinked ? <Unlinked /> : <Boundary><TaskHubPage /></Boundary>}</AppThemeProvider>);
+// THE FIRST SCREEN COMES UP WHOLE (2026-12-25: its frame stood first, then its rows, then the day, each moving what stood there). index.html
+// holds it unseen; its reads are in before the bundle is (readAhead.js), and it is shown once React has drawn the last of them - its own
+// queue says so, behind the draw that answer asked for - or has nothing left to draw. A read that is slow to come holds it a moment - the rail and
+// the chat as long as index.html does: shown without them, an app opened on new mail stood empty and then filled
+const show = () => { place.style.animation = "none"; earlyOver(); };
+Promise.all([earlyIn(), earlyUsed]).then(() => setTimeout(() => queued(DRAWING, show)));
+Promise.race([earlyIn(), new Promise((r) => setTimeout(r, 300)).then(earlyBody)]).then(() => setTimeout(() => queued(IDLE, show)));
 // the token went stale under an open page (unlinked.staleToken): every call would meet 401 from here on
 window.addEventListener(UNLINKED_EVENT, () => root.render(<AppThemeProvider><Unlinked /></AppThemeProvider>), { once: true });
 

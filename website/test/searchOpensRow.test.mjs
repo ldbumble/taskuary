@@ -54,6 +54,8 @@ test("every row of the rail is drawn once it is in, however many a render later 
   const reveal = view.slice(view.indexOf("const [revealed, setRevealed]"), view.indexOf("const visibleItems ="));
   assert.doesNotMatch(reveal, /setRevealed\(items\.length\)|Math\.min\(items\.length/, "a count held at one read's length cut off the row added after it");
   assert.match(reveal, /return Infinity/); assert.match(view, /items\.slice\(0, revealed\)/);
+  // ...and the first frame is a screenful with every row counted: one row alone read "1 to go, then you're clear" as the app came up
+  assert.match(reveal, /useState\(SCREENFUL\)/); assert.match(view, /awayFromClear\(\[\.\.\.bands, \{ items: undrawn \}\], tail\)/); assert.match(view, /rows\.length \+ extra \+ \(stillIn\[level\] \|\| 0\)/);
   // ...and the click draws it from the hit, with no read awaited first: the hit's row is the press's own (pull `made`), its arrival on it
   assert.match(view, /madeRow\(n, hit\.title, \["done", "dropped"\]\.includes\(hit\.status\), hit\.arrived_at\)/);
   assert.match(view, /const coming = !row && tidOf \?/, "a row in hand asks nothing before it is drawn");

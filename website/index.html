@@ -22,19 +22,29 @@
       html { font-family: 'IBM Plex Sans', 'Segoe UI', system-ui, sans-serif; }
       body { margin: 0; background: #f6f4f1; color: #262521; }
       html[data-theme="dark"] body { background: #2a2925; color: #eeeae3; }
+      /* the first screen comes up whole (main.jsx) - or as far as it is, a second and a half in */
+      @keyframes tq-up { from { opacity: 0 } }
+      #root { animation: tq-up 1ms 1.5s backwards; }
     </style>
   </head>
   <body>
     <div id="root"></div>
-    <!-- THE RAIL ASKED FOR AT ONCE (the frozen-copy start, 2026-12-09): the first read of it waited for the bundle to load and run, a second
-         at a restart; asked here it is on its way while the bundle loads, and the rail's first read takes it (funnelPile.earlyRail) -->
+    <!-- THE FIRST SCREEN'S READS, ASKED FOR AT ONCE (the frozen-copy start, 2026-12-09, the rail; the rest of them, 2026-12-25): they waited for
+         the bundle to load and run. On their way while it loads, each is the answer the page's own first read finds (readAhead.js, api.js) -
+         so it is asked in that read's own words, and answers as axios does: the text, its status, its stamp -->
     <script>
       try {
         const t = localStorage.getItem("taskuary_token");
-        // ...and its stamp is kept: the one read of this load asked before the socket was up (liveSeq.oldestRead)
-        if (t) { window.__tqSeq = null; window.__tqRail = fetch("/api/funnel/pile?fyi=50", { headers: { "X-Taskuary-Token": t } })
-          .then((r) => { if (!r.ok) return null; const s = r.headers.get("X-Taskuary-Seq"); if (s) window.__tqSeq = +s; return r.json(); }).catch(() => null); }
-      } catch { /* storage disabled: the rail is read as ever */ }
+        if (t) {
+          window.__tqEarly = {};
+          const quiet = (p) => { p.catch(() => {}); return p; };     // ...one that fails before the bundle has it is the page's to ask again, not an error of its own
+          for (const url of ["/api/funnel/pile?fyi=50", "/api/concierge", "/api/setup/first-run", "/api/calendar/today", "/api/capabilities", "/api/agents", "/api/settings", "/api/sources", "/api/setup", "/api/whoami", "/api/ingest/status", "/api/since?live=true"])
+            window.__tqEarly[url] = quiet(fetch(url, { headers: { "X-Taskuary-Token": t }, signal: AbortSignal.timeout(15000) }).then(async (r) => {
+              if (!r.ok) throw new Error(r.status);
+              return { data: await r.text(), status: r.status, statusText: r.statusText, headers: Object.fromEntries(r.headers), config: {}, request: null };
+            }));
+        }
+      } catch { /* storage disabled: the page reads as ever */ }
     </script>
     <script type="module" src="/src/main.jsx"></script>
   </body>

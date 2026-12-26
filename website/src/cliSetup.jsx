@@ -4,7 +4,8 @@ import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Box, Button, Typography } from "@mui/material";
 import TerminalIcon from "@mui/icons-material/Terminal";
 import api from "./api";
-import { SessionPane, ThemeHint } from "./TerminalView.jsx";
+import { lazyView } from "./lazyView.jsx";
+const terminal = () => import("./TerminalView.jsx"), SessionPane = lazyView(terminal, (m) => m.SessionPane), ThemeHint = lazyView(terminal, (m) => m.ThemeHint);
 import { canSetup, setupTitle, watchLogin } from "./cliSetup.js";
 
 export { canSetup, setupTitle };

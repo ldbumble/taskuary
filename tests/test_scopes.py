@@ -93,3 +93,13 @@ def test_doors_set_apart_before_are_brought_to_the_strictest_once():
     assert s.align_system_scopes() == [('jira', 'read')]
     assert {scopes.scope_of(s.get_connector(i)) for i in (api, mcp)} == {'read'}
     assert s.align_system_scopes() == []
+
+
+def test_the_doors_are_set_straight_from_one_read_of_the_cards():
+    # every launch asked for every card again, once a card of the catalogue: 3.6 of its 4.6 seconds (2026-12-25)
+    from taskuary.store import MemoryStore
+    s, reads = MemoryStore(), []
+    rows = s._rows
+    s._rows = lambda sql, *a: reads.append(sql) or rows(sql, *a)
+    s.align_system_scopes()
+    assert len(reads) == 1

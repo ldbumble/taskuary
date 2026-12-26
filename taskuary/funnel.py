@@ -132,6 +132,8 @@ _LOCK = threading.Lock()
 _KNOWN = {'store': None, 'pile': None, 'full': None, 'began': 0.0, 'wall': 0.0, 'stood': False}   # wall: began, on the clock; stood: a read took it while a build ran
 
 
+_AGED, AGED_AFTER = [None], 1.0       # the build behind a rail drawn though it had grown old (pile), and how long after that draw it starts
+
 MUTES_KEY = 'funnel_mutes'            # the owner's standing "never show me these again" rules
 MUTED_LANES = ('fyi', 'report')     # only what has nothing to do: a real ask still reaches them; slipped is the owner's move (2026-10-12)
 
@@ -1386,7 +1388,10 @@ def pile(store, force: bool = False, quiet: bool = False, observed=_OBSERVE, see
     `wait` False - A READ THAT ONLY DRAWS THE RAIL NEVER WAITS BEHIND A BUILD (the walk of 2026-12-10: every rail, Assistant and phone read
     stood on _LOCK holding a thread while one build ran, each then checking the rail again in turn): while one runs it is answered with
     the rail last built, at once, wearing that build's own stamps (`stood`: when it began) - and the build, done, wakes the page (FEED),
-    which reads the new one. A read that must hold a write (a press, its selection, force) waits as ever, and is never told this."""
+    which reads the new one. A read that must hold a write (a press, its selection, force) waits as ever, and is never told this.
+    ...AND IT STARTS THE BUILD ITSELF WHERE NOTHING IS WAITED FOR (2026-12-25: the first rail of an app opened after half a minute away stood
+    on a build, 0.5-1 s on a big home, for rows nobody had written to): one past its time (PILE_EVERY) with no write and no worker moved
+    since is drawn as it stands, and built again behind it. One written to is never drawn: that read waits for the build that has the write."""
     from . import live
     seen_generation, asked = _CACHE.get('generation', 0), time.perf_counter()
     # the newest write stamp a build begun now has seen (live.seq: the page's reload check) - taken before the workers are, whose
@@ -1428,6 +1433,14 @@ def pile(store, force: bool = False, quiet: bool = False, observed=_OBSERVE, see
         # (a write after the ask that emptied _CACHE since is the next read's, not this one's)
         if (_CACHE.get('generation', 0) != seen_generation and _KNOWN.get('store') is store and _KNOWN['pile']
                 and _KNOWN.get('began', 0.0) > asked): return _fresh_tails(_KNOWN['pile'], observed)
+        # ...one of an earlier day is built first: its rows say today, and hold that day's brief
+        if not (wait or force) and same_store and _CACHE['pile'] and time.time() - _CACHE['at'] >= PILE_EVERY \
+                and datetime.fromtimestamp(_CACHE['at']).date() == datetime.now().date():
+            _KNOWN['stood'] = True
+            # ...a moment later: the app opening asks nine other things in the same breath, and each waited on this build for its turn
+            if not (_AGED[0] and _AGED[0].is_alive()):
+                _AGED[0] = threading.Timer(AGED_AFTER, pile, (store,)); _AGED[0].daemon = True; _AGED[0].start()
+            return {**_fresh_tails(_CACHE['pile'], observed), 'stood': _KNOWN['wall']}
         if same_store and _CACHE['pile'] and (refreshed_while_waiting or (not force and time.time() - _CACHE['at'] < PILE_EVERY)):
             return _fresh_tails(_CACHE['pile'], observed)
         # ...the stamp and the workers as the BUILD begins, not as the wait for the lock did: a read that waited out another build

@@ -1275,6 +1275,8 @@ PILE_BLIND_SETTINGS = (
                                  # learning reads it, and each count moved every open chat's name (chatlog.stamp; design-gaps 3)
     'assistant_dock_task_id',    # general.dock_task - which task is the Assistant's chat, written once as the first screen asks for it; no rail
                                  # card reads it (the dock task's own write is funnel._chat_only's), and it dropped the whole rail cold
+    'assistant_seen_at', 'assistant_closed_at', 'assistant_away_from', 'assistant_greeted_on',   # welcome - when he was last here, written as
+                                 # each page opens and each window comes back: the rail that page then drew was built again first (2026-12-25)
 )
 
 # Settings whose key changed: (old, new), moved once as the store opens (Store.__init__) so an install keeps its value.
@@ -7362,13 +7364,13 @@ class SQLiteStore:
     def align_system_scopes(self) -> list:
         "[(system, Authority)] of each system whose doors disagreed, now all at the strictest of them - startup, once per store."
         from .connectorcatalog import system_of
-        out, seen = [], set()
-        for r in self._rows('SELECT ConnectorId, Type, Scope FROM connector'):
-            if (sys_ := system_of(r['Type'])) in seen: continue
-            seen.add(sys_)
-            rows = self._system_rows(r['Type'])
-            if len({x['Scope'] or None for x in rows}) < 2: continue
-            to = self.system_scope(r['Type'])
+        from .scopes import rank
+        # ...the cards read once and grouped here: read again for each of the catalogue's 360, they took 3.6 of a launch's 4.6 s (2026-12-25)
+        out, doors = [], {}
+        for r in self._rows('SELECT ConnectorId, Type, Scope FROM connector'): doors.setdefault(system_of(r['Type']), []).append(r)
+        for sys_, rows in doors.items():
+            if not sys_ or len({x['Scope'] or None for x in rows}) < 2: continue
+            to = min((x['Scope'] for x in rows if x['Scope']), key=rank)
             self._exec(f"UPDATE connector SET Scope=? WHERE ConnectorId IN ({','.join('?' * len(rows))})", [to, *(x['ConnectorId'] for x in rows)])
             self.audit('connector', rows[0]['ConnectorId'], 'authority_aligned', 'taskuary', 'system', {'system': sys_, 'authority': to,
                        'was': {str(x['ConnectorId']): x['Scope'] for x in rows}})

@@ -113,6 +113,39 @@ class CacheTests(unittest.TestCase):
         self.assertEqual(([p['rev'] for p in after], len(calls), said), (['build 3'] * 3, 3, [live.FEED]))
         self.assertNotIn('stood', after[0])
 
+    def test_a_rail_only_grown_old_is_drawn_at_once_and_built_again_behind_it(self):
+        """The first rail of an app opened after half a minute away stood on a whole build, for rows nobody had written to (2026-12-25). Old and
+        unwritten it is answered as it stands, said as built when it was, and the build behind it wakes the page; written to, it waits."""
+        from taskuary import live
+        s, top, calls, release, woke = store(), [1], [], threading.Event(), threading.Event()
+
+        def build(_store, **_kw):
+            calls.append(1)
+            if len(calls) == 2: release.wait(5)
+            return {'rev': f'build {len(calls)}', 'items': [], 'lanes': [], 'counts': {}}
+        read = lambda: funnel.pile(s, observed=[], wait=False)
+        with mock.patch.object(funnel, 'announce', return_value=[]), mock.patch.object(funnel, 'build', side_effect=build), \
+             mock.patch.object(funnel, 'alerts', return_value=[]), mock.patch.object(funnel, '_rail_top', side_effect=lambda _s: top[0]), \
+             mock.patch.object(funnel, 'observe', return_value=[]), mock.patch.object(live, 'emit', side_effect=lambda *_, **__: woke.set()):
+            read(); funnel._CACHE['at'] -= funnel.PILE_EVERY + 1; wall = funnel._KNOWN['wall']
+            got = read()
+            self.assertEqual((got['rev'], got['stood']), ('build 1', wall))
+            release.set(); self.assertTrue(woke.wait(3), 'the build behind it wakes the page')
+            self.assertEqual((read()['rev'], len(calls)), ('build 2', 2))
+            funnel._CACHE['at'] -= 86400
+            self.assertEqual(read()['rev'], 'build 3', 'yesterday\'s rows say today: they are never drawn')
+            funnel._CACHE['at'] -= funnel.PILE_EVERY + 1; top[0] = 2                # ...an arrival since: never the rail without it
+            self.assertEqual(read()['rev'], 'build 4')
+
+    def test_when_he_was_last_here_moves_nothing_on_the_rail(self):
+        "Each page opened and each window come back to notes it, and the rail that page drew was built again first (2026-12-25)."
+        from taskuary import welcome
+        s = store()
+        with mock.patch.object(funnel, 'observe', return_value=[]):
+            funnel.pile(s)
+            for leaving in (False, True): welcome.arrive(s, leaving=leaving, keep=True)
+            self.assertIsNotNone(funnel._CACHE['pile'])
+
     def test_the_pages_plain_rail_read_is_answered_while_a_build_runs_and_a_forced_one_waits_for_it(self):
         """The route (GET /api/funnel/pile): plain, the rail last built, said as read when THAT build began - never as read now, which would
         cover writes it does not hold (funnelPile.heldSince); forced - the page after its own write - it waits for the build, as ever."""

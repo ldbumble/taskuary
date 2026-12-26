@@ -572,9 +572,9 @@ def replay_folder():
     return config.home() / 'scratch' / 'replays'
 
 
-def _replay_old(p) -> bool:
+def replay_old(p, now: float = None) -> bool:
     "Past its day - and one another save has just cleared away is no fault."
-    try: return time.time() - p.stat().st_mtime > REPLAY_KEPT
+    try: return (now or time.time()) - p.stat().st_mtime > REPLAY_KEPT
     except FileNotFoundError: return False
 
 
@@ -584,7 +584,7 @@ def replay_video(store, tid: int, film: bytes, actor: str = 'owner') -> dict:
     if film[:4] != b'DKIF': raise ValueError('that is not a replay')
     d = replay_folder(); d.mkdir(parents=True, exist_ok=True)
     for old in d.iterdir():
-        if _replay_old(old): old.unlink(missing_ok=True)
+        if replay_old(old): old.unlink(missing_ok=True)
     raw = d / f'{secrets.token_urlsafe(18)}.ivf'; raw.write_bytes(film)
     try: out = linkedin.as_mp4(raw)
     finally: raw.unlink(missing_ok=True)
@@ -595,7 +595,7 @@ def replay_video(store, tid: int, film: bytes, actor: str = 'owner') -> dict:
 REPLAY_NAME = 'Taskuary replay.mp4'
 def replay_file(key: str):
     "The MP4 behind a replay's address, or None: one of those kept, never a path made of what was asked."
-    return next((p for p in replay_folder().glob('*.mp4') if secrets.compare_digest(p.stem.encode(), str(key).encode()) and not _replay_old(p)), None)
+    return next((p for p in replay_folder().glob('*.mp4') if secrets.compare_digest(p.stem.encode(), str(key).encode()) and not replay_old(p)), None)
 
 
 def share(store, server: dict, req: dict, actor: str = 'owner') -> dict:

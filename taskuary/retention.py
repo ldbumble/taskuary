@@ -195,7 +195,8 @@ def candidates(store, now: datetime) -> list:
     cache = h['home'] / 'cache'
     for f in (cache.iterdir() if cache.is_dir() else ()): add(f, h['home'], 'cache', idle)
     replays = h['home'] / 'scratch' / 'replays'
-    for f in (replays.iterdir() if replays.is_dir() else ()): add(f, h['home'], 'cache', t - sharing.REPLAY_KEPT)
+    for f in (replays.iterdir() if replays.is_dir() else ()):
+        if sharing.replay_old(f, t): add(f, h['home'], 'cache', t)          # ...a younger one may still be being made: never the cap's either
     for base, root in ((h['home'], h['home'] / 'browser-profiles'), (h['agent'], h['agent'] / 'agent-browser')):
         for r, dirs, _ in os.walk(root, onerror=lambda e: None):
             for d in [d for d in dirs if d in BROWSER_CACHES]:

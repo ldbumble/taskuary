@@ -106,7 +106,7 @@ class Disk(unittest.TestCase):
     def test_cap_takes_younger_kinds_by_age_and_says_when_still_over(self):
         _, old = self.task(closed_days=20, ext='0b1c2d3e-0000-4000-8000-0000000000d1')
         _, new = self.task(closed_days=5, ext='0b1c2d3e-0000-4000-8000-0000000000d2')
-        kept = self.kept(n=100)
+        kept = self.kept(n=100) + [put(self.home / 'scratch' / 'replays' / 'k.ivf', 100)]          # ...a replay being made now
         with mock.patch.object(retention, 'GB', 1):
             total = sum(v['total'] for v in retention.survey().values())
             self.s.set_setting(retention.CAP_KEY, str(total - 6000), 't')          # under it once the older task's leftovers go

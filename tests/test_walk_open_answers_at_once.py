@@ -122,10 +122,10 @@ def test_the_row_on_the_table_is_still_the_chats_last_line_after_a_reload(world)
 def test_a_move_onto_a_task_the_page_holds_sends_no_open_until_a_write_moves_it(world):
     """Every Next and Back built the whole open of the task it landed on inside the press and sent it, over the read the page had drawn its
     row from. The page says the name of the open it holds (`have`); the answer brings the open only where that is no longer its name."""
-    from taskuary import server
+    from taskuary import chatlog, server
     s, src = world
     w = Walk(s, src)
-    first = w.do('start')['item']
+    first = w.do('start')['item']; assert chatlog.settled(30)          # ...a row the worker puts moves the open's name
     out = _walk('next', from_key=first['key'], press='have-1')
     tid, name = out['item']['tid'], out['open']['name']
     assert name and out['open']['task']['task']['TaskId'] == tid, 'the open rides with its name where the page holds none'
@@ -182,10 +182,10 @@ def test_the_end_page_names_the_rows_back_and_walk_me_through_bring(world):
 def test_a_move_onto_a_task_the_page_holds_builds_no_open_even_where_none_is_kept(world):
     """A long chat's open is built in the press wherever the server keeps none of it (a restart, a write since let it go): Back from the end page
     onto such a task was 1.2 s. The page holds it by name - the name alone answers."""
-    from taskuary import server
+    from taskuary import chatlog, server
     s, src = world
     w = Walk(s, src)
-    first = w.do('start')['item']
+    first = w.do('start')['item']; assert chatlog.settled(30)          # ...a row the worker puts moves the open's name
     out = _walk('next', from_key=first['key'], press='kept-1')
     tid, name = out['item']['tid'], out['open']['name']
     _walk('back', from_key=out['item']['key'], press='kept-2')

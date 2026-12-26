@@ -296,6 +296,7 @@ def test_every_payload_carries_the_identical_state_in_every_state(monkeypatch, s
                         'poll': chatlog.serve(s, tid, known='an older list')['State'], 'rail': row['State'],
                         'phone': remote_assistant.run_state(s, {'tid': tid}), 'lookup': funnel_presentation.state_of(row)}
             every()                                          # ...a first read keeps what it judged (origin.hold): a write of its own
+            assert chatlog.settled(30)                       # ...and the worker's rows are in: one put between two reads moves the revision
             got = every()
             one = got['list']
             assert all(got[k] == one for k in ('page', 'poll', 'rail', 'phone')), {k: v and (v.get('key'), v.get('word'), v.get('rev')) for k, v in got.items() if k != 'lookup'}

@@ -1433,7 +1433,9 @@ def pile(store, force: bool = False, quiet: bool = False, observed=_OBSERVE, see
         # (a write after the ask that emptied _CACHE since is the next read's, not this one's)
         if (_CACHE.get('generation', 0) != seen_generation and _KNOWN.get('store') is store and _KNOWN['pile']
                 and _KNOWN.get('began', 0.0) > asked): return _fresh_tails(_KNOWN['pile'], observed)
-        if not (wait or force) and same_store and _CACHE['pile'] and time.time() - _CACHE['at'] >= PILE_EVERY:
+        # ...one of an earlier day is built first: its rows say today, and hold that day's brief
+        if not (wait or force) and same_store and _CACHE['pile'] and time.time() - _CACHE['at'] >= PILE_EVERY \
+                and datetime.fromtimestamp(_CACHE['at']).date() == datetime.now().date():
             _KNOWN['stood'] = True
             # ...a moment later: the app opening asks nine other things in the same breath, and each waited on this build for its turn
             if not (_AGED[0] and _AGED[0].is_alive()):

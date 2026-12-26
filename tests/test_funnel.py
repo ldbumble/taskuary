@@ -132,8 +132,10 @@ class CacheTests(unittest.TestCase):
             self.assertEqual((got['rev'], got['stood']), ('build 1', wall))
             release.set(); self.assertTrue(woke.wait(3), 'the build behind it wakes the page')
             self.assertEqual((read()['rev'], len(calls)), ('build 2', 2))
+            funnel._CACHE['at'] -= 86400
+            self.assertEqual(read()['rev'], 'build 3', 'yesterday\'s rows say today: they are never drawn')
             funnel._CACHE['at'] -= funnel.PILE_EVERY + 1; top[0] = 2                # ...an arrival since: never the rail without it
-            self.assertEqual(read()['rev'], 'build 3')
+            self.assertEqual(read()['rev'], 'build 4')
 
     def test_when_he_was_last_here_moves_nothing_on_the_rail(self):
         "Each page opened and each window come back to notes it, and the rail that page drew was built again first (2026-12-25)."

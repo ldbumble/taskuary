@@ -128,7 +128,7 @@ test("no key sends: the game's keys press its row of buttons and let one wait, a
 
 test("a long letter scrolls and its Send does not", () => {
   // ...the frame it sticks in must stay a clip: a scroll box of its own would hold the row and carry Send out of view again
-  assert.match(src("gameItem.jsx"), /"& \.tq-tk-cols \+ \.tq-tk-bar": \{ position: "sticky", bottom: 0/, "a dashboard to share stood on the card with its Send under the fold");
+  assert.match(src("gameItem.jsx"), /"& \.tq-tk-cols \+ \.tq-tk-bar": \{ position: "sticky", bottom: "-16px"/, "a dashboard to share stood on the card with its Send under the fold");
   assert.match(src("appTheme.css"), /\.tq-turn-frame \{[^}]*overflow: clip/);
 });
 

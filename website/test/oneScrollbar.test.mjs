@@ -16,3 +16,13 @@ test("no box asks for a scrollbar of its own, except where the app's cannot be d
   }
   assert.deepEqual(bad, []);
 });
+
+test("the only thing on the canvas leaves its body nothing to scroll", () => {
+  const css = readFileSync(new URL("assistantView.css", dir), "utf8");
+  const only = [...css.matchAll(/^\.tq-chat-inner > (\S*\.tq-canvas-live):first-child[^{]*\{\s*([^}]*)\}/gm)].map((m) => [m[1], m[2].replace(/\s+/g, " ").trim()]);
+  // the body's height H = 100cqh + top + foot padding; an item of 100cqh + 14px pulled up by the top padding, its margin (top - 14px) under it, is H
+  assert.deepEqual(only, [[".tq-canvas-live", "margin-top: calc(-1 * var(--tq-body-top)); margin-bottom: calc(var(--tq-body-top) - 14px);"],
+    [".tq-browse-line.tq-canvas-live", "margin-bottom: 14px; min-height: calc(100cqh + var(--tq-body-top) - 14px);"]]);
+  const bodies = [...css.matchAll(/\.tq-chat-body \{ --tq-body-top: (\d+)px;[^}]*padding: var\(--tq-body-top\)/g)].map((m) => m[1]);
+  assert.deepEqual(bodies, ["18", "12"], "a canvas and a phone each say their top padding once");
+});

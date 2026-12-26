@@ -146,11 +146,12 @@ def test_every_surface_carries_the_one_status_object(monkeypatch):
             return {'list': next(t['State'] for t in server.tasks()['data'] if t['TaskId'] == tid), 'page': server._task_detail(tid)['State'],
                     'chat': chatlog.serve(s, tid, known='an older list')['State'], 'rail': row['State'], 'phone': remote_assistant.run_state(s, {'tid': tid})}
         every()                                              # ...a first read keeps what it judged (origin.hold): a write of its own
+        assert chatlog.settled(30)                           # ...and the worker's rows are in: one put between two reads moves the revision
         got = every()
         assert all(v == got['list'] for v in got.values()), got
         was = got['list']
         push_card(s, tid)                                    # ...its push held for his press while the agent works on
-        every(); got = every()
+        every(); assert chatlog.settled(30); got = every()
         assert all(v == got['list'] for v in got.values()), got
         assert was['working'] and not got['list']['working'] and got['list']['on_you'] and got['list']['rev'] > was['rev'], (was, got['list'])
 

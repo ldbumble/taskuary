@@ -10,11 +10,11 @@ Todoist is the odd one: it is a personal list, so most tasks have no assignee at
 is due instead - a filter query the owner can rewrite on the card.
 """
 import json
-from datetime import datetime
+from datetime import datetime, timezone
 import requests
 from loguru import logger
 
-CAP = 25                     # items per poll, like the other channels
+CAP = 25                     # requested page size
 
 
 def author_meta(ch: str, uid, member) -> dict:
@@ -139,17 +139,30 @@ def _jira_comments(store, c, issue, base: str, llm, file_only: bool) -> int:
     return n
 
 
-def poll_jira(store, c, since, llm=None, file_only=False) -> int:
-    from .ingest import ingest_tracker
-    mins = max(2, int((datetime.now() - since).total_seconds() // 60) + 1)
+def _jira_issues(c, mins):
     # `comment` rides along: the conversation is where "what changed" usually lives, and asking
     # for it here costs nothing over the call the poll already makes. Jira inlines only the most
     # recent page of a long thread; what it leaves behind is older than anything a poll is for.
-    j = _jira_get(c, '/rest/api/2/search', maxResults=CAP,
-                  jql=f'assignee = currentUser() AND updated >= "-{mins}m" ORDER BY updated ASC',
-                  fields='summary,description,status,priority,reporter,updated,comment')
+    start = 0
+    while True:
+        page = _jira_get(c, '/rest/api/2/search', maxResults=CAP, startAt=start,
+                         jql=f'assignee = currentUser() AND updated >= "-{mins}m" ORDER BY updated ASC, key ASC',
+                         fields='summary,description,status,priority,reporter,updated,comment')
+        issues = page['issues']
+        if page.get('startAt', start) != start or (not issues and start < page.get('total', 0)):
+            raise RuntimeError('Jira search did not advance to the next page')
+        yield from issues
+        start += len(issues)
+        if 'total' in page:
+            if start >= page['total']: return
+        elif len(issues) < page.get('maxResults', CAP): return
+
+
+def poll_jira(store, c, since, llm=None, file_only=False) -> int:
+    from .ingest import ingest_tracker
+    mins = max(2, int((datetime.now() - since).total_seconds() // 60) + 1)
     base, n = _jira_base(c), 0
-    for i in j.get('issues', []):
+    for i in _jira_issues(c, mins):
         f = i.get('fields') or {}
         rep = (f.get('reporter') or {})
         head = (f"[Jira {i['key']} - status {((f.get('status') or {}).get('name') or '?')}"
@@ -171,11 +184,20 @@ def poll_jira(store, c, since, llm=None, file_only=False) -> int:
 
 # ── Asana ────────────────────────────────────────────────────────────────────────────────
 def _asana_get(c, path, **params):
-    r = requests.get(f'https://app.asana.com/api/1.0{path}', params=params, timeout=30,
-                     headers={'Authorization': f"Bearer {c.get('Secret') or ''}"})
-    if r.status_code == 401: raise RuntimeError('Asana said 401 - check the Personal Access Token')
-    r.raise_for_status()
-    return r.json().get('data')
+    rows, seen = [], set()
+    while True:
+        r = requests.get(f'https://app.asana.com/api/1.0{path}', params=params, timeout=30,
+                         headers={'Authorization': f"Bearer {c.get('Secret') or ''}"})
+        if r.status_code == 401: raise RuntimeError('Asana said 401 - check the Personal Access Token')
+        r.raise_for_status()
+        page = r.json()
+        if path == '/users/me': return page['data']
+        rows.extend(page['data'])
+        if page.get('next_page') is None: return rows
+        offset = page['next_page'].get('offset')
+        if not offset or offset in seen: raise RuntimeError('Asana returned a missing or repeated page offset')
+        seen.add(offset)
+        params = {**params, 'offset': offset}
 
 
 def test_asana(store, c) -> str:
@@ -195,6 +217,7 @@ def poll_asana(store, c, since, llm=None, file_only=False) -> int:
     gid = _cfg(c).get('workspace_gid')
     if not gid: raise RuntimeError('no workspace known yet - run Test on the Asana card once')
     rows = _asana_get(c, '/tasks', assignee='me', workspace=gid, completed_since='now', limit=CAP,
+                      modified_since=since.astimezone(timezone.utc).isoformat(timespec='seconds'),
                       opt_fields='name,notes,modified_at,created_by.name,created_by.gid,permalink_url,memberships.project.name') or []
     n = 0
     for t in rows:
@@ -232,6 +255,23 @@ def test_monday(store, c) -> str:
     return f"authenticated as {me.get('name')} - items assigned to you flow in on the next sync"
 
 
+_MONDAY_PAGE = ('cursor items { id name updated_at url creator { id name } column_values { text type '
+                '... on PeopleValue { persons_and_teams { id kind } } } }')
+
+
+def _monday_items(c, page):
+    seen = set()
+    while page:
+        yield from page['items']
+        cursor = page.get('cursor')
+        if not cursor: return
+        if cursor in seen: raise RuntimeError('Monday returned a repeated page cursor')
+        seen.add(cursor)
+        query = '{ next_items_page (cursor: %s, limit: 50) { %s } }' % (json.dumps(cursor), _MONDAY_PAGE)
+        page = _monday(c, query)['next_items_page']
+        if not page: raise RuntimeError('Monday did not return the next item page')
+
+
 def poll_monday(store, c, since, llm=None, file_only=False) -> int:
     """Monday has no 'my items' query, so the poll walks boards (the configured ids, or the
     most recently used) and keeps items whose People column names the owner."""
@@ -241,12 +281,10 @@ def poll_monday(store, c, since, llm=None, file_only=False) -> int:
     if not me: raise RuntimeError('who you are on Monday is not known yet - run Test on the card once')
     ids = [b.strip() for b in str(cfg.get('board_ids') or '').split(',') if b.strip()]
     scope = f'ids: [{", ".join(ids)}]' if ids else 'limit: 25, order_by: used_at'
-    data = _monday(c, '{ boards (%s) { name items_page (limit: 50) { items { id name updated_at url '
-                      'creator { id name } column_values { text type ... on PeopleValue '
-                      '{ persons_and_teams { id kind } } } } } } }' % scope)
+    data = _monday(c, '{ boards (%s) { name items_page (limit: 50) { %s } } }' % (scope, _MONDAY_PAGE))
     n = 0
     for b in data.get('boards') or []:
-        for it in ((b.get('items_page') or {}).get('items') or []):
+        for it in _monday_items(c, b.get('items_page')):
             people = [str(p.get('id')) for cv in (it.get('column_values') or [])
                       for p in (cv.get('persons_and_teams') or []) if p.get('kind') != 'team']
             if me not in people: continue

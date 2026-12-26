@@ -1,6 +1,7 @@
 """Telegram chat approval, per-source agent prompts, and the PM connectors
 (Jira/Asana/Monday/ClickUp/Todoist)."""
 import json, unittest
+from unittest import mock
 from datetime import datetime, timedelta
 
 from taskuary import messengers, pm
@@ -84,6 +85,98 @@ class SourceRulesTests(unittest.TestCase):
 
 
 class PmPollTests(unittest.TestCase):
+    def test_jira_reads_past_the_server_page_limit(self):
+        s = MemoryStore()
+        c = conn(s, 'jira', {'base_url': 'https://tracker.example'})
+        s.set_setting('jira_account_id', 'me', 'jira')
+        issues = [{'key': f'OPS-{i}', 'fields': {'summary': f'Job {i}', 'updated': '2099-01-01T00:00:00Z'}}
+                  for i in range(27)]
+        def search(card, path, **params):
+            self.assertEqual(path, '/rest/api/2/search')
+            start = params.get('startAt', 0)
+            return {'startAt': start, 'total': len(issues), 'issues': issues[start:start + 20]}
+        with mock.patch.object(pm, '_jira_get', side_effect=search) as get:
+            n = pm.poll_jira(s, c, datetime.now(), file_only=True)
+        self.assertEqual([call.kwargs.get('startAt', 0) for call in get.call_args_list], [0, 20])
+        self.assertEqual(n, len(issues))
+
+    def test_jira_stalled_page_does_not_finish_the_poll(self):
+        s = MemoryStore()
+        c = conn(s, 'jira', {'base_url': 'https://tracker.example'})
+        with mock.patch.object(pm, '_jira_get', return_value={'issues': [], 'total': 1}):
+            with self.assertRaisesRegex(RuntimeError, 'Jira'):
+                pm.poll_jira(s, c, datetime.now())
+
+    def test_asana_follows_the_offset_after_a_page_of_old_tasks(self):
+        s = MemoryStore()
+        c = conn(s, 'asana', {'workspace_gid': '99'})
+        old = [{'gid': str(i), 'modified_at': '2000-01-01T00:00:00Z'} for i in range(25)]
+        new = {'gid': '26', 'name': 'Later task', 'modified_at': '2099-01-01T00:00:00Z'}
+        pages = [{'data': old, 'next_page': {'offset': 'opaque+token'}}, {'data': [new], 'next_page': None}]
+        with mock.patch.object(pm.requests, 'get') as get:
+            get.return_value.json.side_effect = pages
+            n = pm.poll_asana(s, c, datetime.now(), file_only=True)
+        self.assertEqual(n, 1)
+        self.assertEqual(s.feed()[0]['Subject'], 'Later task')
+        first, second = [call.kwargs['params'] for call in get.call_args_list]
+        self.assertEqual(second, {**first, 'offset': 'opaque+token'})
+        self.assertNotIn('offset', first)
+
+    def test_asana_repeated_offset_does_not_finish_the_poll(self):
+        with mock.patch.object(pm.requests, 'get') as get:
+            get.return_value.json.side_effect = [{'data': [], 'next_page': {'offset': 'again'}}] * 2
+            with self.assertRaisesRegex(RuntimeError, 'Asana'):
+                pm.poll_asana(MemoryStore(), {'ConfigJson': '{"workspace_gid":"99"}'}, datetime.now())
+
+    def test_monday_follows_each_board_cursor_and_keeps_the_board_name(self):
+        s = MemoryStore()
+        c = conn(s, 'monday', {'me_id': '42'})
+        def item(i, person):
+            return {'id': str(i), 'name': f'Job {i}', 'updated_at': '2099-01-01T00:00:00Z',
+                    'column_values': [{'persons_and_teams': [{'id': person, 'kind': 'person'}]}]}
+        other = [item(i, 7) for i in range(50)]
+        boards = [{'name': 'Ops', 'items_page': {'items': other, 'cursor': 'one'}},
+                  {'name': 'Support', 'items_page': {'items': [], 'cursor': 'two'}}]
+        pages = [{'boards': boards}, {'next_items_page': {'items': [item(50, 42)], 'cursor': None}},
+                 {'next_items_page': {'items': [item(51, 42), item(52, 7)], 'cursor': None}}]
+        with mock.patch.object(pm, '_monday', side_effect=pages) as query:
+            n = pm.poll_monday(s, c, datetime.now(), file_only=True)
+        self.assertEqual(n, 2)
+        self.assertEqual({r['Subject']: r['SourceName'] for r in s.feed()}, {'Job 50': 'Ops', 'Job 51': 'Support'})
+        first, second, third = [call.args[1] for call in query.call_args_list]
+        self.assertIn('cursor', first)
+        self.assertIn('next_items_page', second)
+        self.assertIn('"one"', second)
+        self.assertIn('"two"', third)
+
+    def test_monday_repeated_cursor_does_not_finish_the_poll(self):
+        s = MemoryStore()
+        c = conn(s, 'monday', {'me_id': '42'})
+        page = {'items': [], 'cursor': 'same'}
+        pages = [{'boards': [{'name': 'Ops', 'items_page': page}]}, {'next_items_page': page}]
+        with mock.patch.object(pm, '_monday', side_effect=pages):
+            with self.assertRaisesRegex(RuntimeError, 'Monday'):
+                pm.poll_monday(s, c, datetime.now())
+
+    def test_paged_tracker_advances_only_to_the_start_of_a_successful_poll(self):
+        from taskuary import channels
+        started = datetime(2026, 1, 9, 12, 5)
+        for typ in ('asana', 'monday', 'jira', 'clickup'):
+            with self.subTest(tracker=typ):
+                s = MemoryStore()
+                c = conn(s, typ)
+                pm._seed_source(s, c, 'Ops')
+                def stamp():
+                    return next(x for x in s.list_sources() if x['Channel'] == typ).get('LastPolledAt')
+                before = stamp()
+                with mock.patch.object(pm, 'poll', side_effect=RuntimeError('second page failed')):
+                    channels._poll_one(s, c, True, 0, None)
+                self.assertEqual(stamp(), before)
+                with mock.patch.object(channels, 'datetime', wraps=datetime) as clock, mock.patch.object(pm, 'poll', return_value=0):
+                    clock.now.return_value = started
+                    channels._poll_one(s, c, True, 0, None)
+                self.assertEqual(stamp(), '2026-01-09 12:05:00')
+
     def test_jira_assigned_issue_lands_once(self):
         s = MemoryStore()
         c = conn(s, 'jira', {'base_url': 'https://team.atlassian.net', 'email': 'me@x.com'})

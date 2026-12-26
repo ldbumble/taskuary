@@ -3443,7 +3443,9 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
   const rowAt = { key: table.key, leaving: flight?.from, list: rowVerbs.list,
     keyed: currentItem ? showsTask(currentItem, cardFor(currentItem)) : /^task:/.test(table.key || "") };
   const rowHold = useRowHold(`${table.key || ""}|${flight?.from || ""}|${round}`, rowReady({ ...rowAt, moving: !!flight || holding || linkRow, read: readFor, round }),
-    JSON.stringify([stripPick || setupLit, rowVerbs.list.map((v) => [v.id, v.label, v.disabled])]));
+    // ...Back and Next not among them: a held row draws them live (heldRow), and Next's coming alive as the move landed held the item's own
+    // buttons grey a further beat on every task opened (2026-12-26)
+    JSON.stringify([stripPick || setupLit, rowVerbs.list.filter((v) => v.group !== "next" && v.id !== BACK && v.id !== WALK).map((v) => [v.id, v.label, v.disabled])]));
   const rowEarly = !linkRow && rowDrawable(rowAt);
   // THE ADDRESS SAYS WHERE THE OWNER IS (the 2026-10-19 UI walk, G2): the page open on the canvas, else the task on the table, else
   // nothing - a reload lands on the server's own table. Never while a turn is landing (the table is about to move) or a link is still

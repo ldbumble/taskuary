@@ -215,7 +215,7 @@ export default function VisitorCard({ visitor, asleep = false, next, waiting, pi
           </>}
         {!bundle && !closing && !review && steps?.length > 0 && <Steps tid={item.tid} list={steps} onTick={setSteps} />}
         {/* ...a long letter scrolls and its Send does not: the draft's own row of buttons holds the bottom of the card */}
-        {review && !went && <Box sx={{ mt: quoted ? 0.5 : 2, "& .tq-tk-cols + .tq-tk-bar": { position: "sticky", bottom: 0, zIndex: 1, bgcolor: "var(--tq-frame-bg)", borderRadius: "0 0 12px 12px" } }} data-tq-game-decision=""><ReviewDecision review={review} onChanged={decided} onSent={decided} onOpenTask={onOpenTask} /></Box>}
+        {review && !went && <Box sx={{ mt: quoted ? 0.5 : 2, "& .tq-tk-cols + .tq-tk-bar": { position: "sticky", bottom: "-16px", zIndex: 1, bgcolor: "var(--tq-frame-bg)", borderRadius: "0 0 12px 12px" } }} data-tq-game-decision=""><ReviewDecision review={review} onChanged={decided} onSent={decided} onOpenTask={onOpenTask} /></Box>}
         {mode === "reply" && <Reply item={item} busy={busy} run={run} onClose={() => setMode("")} onDraft={draft} />}
         {AGENT_VERBS.includes(mode) && <Box sx={{ mt: 2 }}><AgentAsk inline coding={mode !== "regular_agent"} what={item.mid ? "It gets the message and its attachments." : "It gets this task."} onClose={() => setMode("")} onStart={handOver} /></Box>}
         {repo && <Box sx={{ mt: 2 }}><Box sx={label}>Which repository should it work in?</Box><RepoPicker taskId={repo.taskId} agent={repo.agent} onDone={(d) => { if (d?.repo) { setRepo(null); handOver({ ...(asked || {}), verb: "coding_agent" }); } }} /></Box>}

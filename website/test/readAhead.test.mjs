@@ -4,7 +4,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import axios from "axios";
 import { seqOf } from "../src/liveSeq.js";
-import { EARLY, HOLD, earlyIn, earlyOver, earlyUsed, heardAhead, letGo, readAhead, takeAhead, takeEarly } from "../src/readAhead.js";
+import { EARLY, HOLD, earlyBody, earlyIn, earlyOver, earlyUsed, heardAhead, letGo, readAhead, takeAhead, takeEarly } from "../src/readAhead.js";
 
 const src = (f) => readFileSync(fileURLToPath(new URL(`../src/${f}`, import.meta.url)), "utf8");
 const reader = () => { const calls = []; return { calls, read: async (u) => { calls.push(u); return { data: `${u} ${calls.length}` }; } }; };
@@ -76,4 +76,18 @@ test("each page's reads are the ones its view opens on, and index.html's the fir
   assert.ok(urls[0] === "/api/funnel/pile?fyi=50" && src("funnelPile.js").includes("FYI_PAGE = 50"));
   const all = ["AssistantView.jsx", "firstRunState.js", "calendarToday.js", "capabilities.js", "ui.jsx", "FeedView.jsx", "SetupWizard.jsx", "ProfileButton.jsx"].map(src).join("\n");
   for (const u of urls) assert.ok([u, u.split("?")[0]].some((x) => all.includes(`api.get("${x}"`)), u);
+});
+
+test("the first screen waits for the rail and the chat, not for a slower read beside them", async () => {
+  let rail, told = false;
+  takeEarly({ __tqEarly: { "/api/funnel/pile?fyi=50": new Promise((r) => { rail = r; }), "/api/concierge": Promise.resolve({}), "/api/agents": new Promise(() => {}) } }, Date.now(), () => {});
+  const waiting = earlyBody().then(() => { told = true; });
+  await new Promise((r) => setTimeout(r, 5));
+  assert.equal(told, false, "shown without the rail, it stood empty and then filled");
+  rail({}); await waiting; letGo();
+});
+
+test("a read index.html asked for that fails is quiet until the page asks for it again", () => {
+  const html = readFileSync(new URL("../index.html", import.meta.url), "utf8");
+  assert.match(html, /quiet = \(p\) => \{ p\.catch\(\(\) => \{\}\); return p; \}/); assert.match(html, /__tqEarly\[url\] = quiet\(fetch\(/);
 });

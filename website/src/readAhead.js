@@ -33,11 +33,13 @@ export const heardAhead = (c, axios) => {
 };
 // index.html's own reads, { url: promise of an axios-shaped answer }, taken in as the bundle starts; `at` is when the page began
 export const takeEarly = (w, at, seen) => {
-  for (const [url, p] of Object.entries(w.__tqEarly || {})) { p.catch(() => {}); held.set(url, { at, hold: EARLY, p }); seen(p); }
-  early = Promise.allSettled(Object.values(w.__tqEarly || {}));
+  for (const [url, p] of Object.entries(w.__tqEarly || {})) { held.set(url, { at, hold: EARLY, p }); seen(p); }
+  const all = Object.entries(w.__tqEarly || {}), of = (list) => Promise.allSettled(list.map(([, p]) => p));
+  early = of(all); body = of(all.filter(([url]) => /^\/api\/(funnel\/pile|concierge)\b/.test(url)));
   delete w.__tqEarly;
 };
-let early = Promise.resolve(), used;
+let early = Promise.resolve(), body = early, used;
 export const earlyIn = () => early;            // ...told once every one of them has come, or failed
+export const earlyBody = () => body;           // ...once the two that are most of the screen have, the rail and the chat
 export const earlyUsed = new Promise((r) => { used = r; });   // ...and once the page has asked for the last of them
 export const earlyOver = () => { for (const [url, e] of held) if (e.hold === EARLY) held.delete(url); };     // ...and once it is drawn, what it had no use for is no later page's

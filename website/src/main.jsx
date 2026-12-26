@@ -20,7 +20,7 @@ installTextMenu();
 import { installPageAhead } from "./pageAhead.js";
 installPageAhead();
 import { holdLive, onLive } from "./live.js";
-import { earlyIn, earlyOver, earlyUsed, letGo } from "./readAhead.js";
+import { earlyBody, earlyIn, earlyOver, earlyUsed, letGo } from "./readAhead.js";
 
 // a crash that draws no Assistant line still leaves its report ready behind the Help icon
 window.addEventListener("error", (e) => record(e.error || e.message));
@@ -90,10 +90,11 @@ const place = document.getElementById("root"), root = createRoot(place);
 root.render(<AppThemeProvider>{unlinked ? <Unlinked /> : <Boundary><TaskHubPage /></Boundary>}</AppThemeProvider>);
 // THE FIRST SCREEN COMES UP WHOLE (2026-12-25: its frame stood first, then its rows, then the day, each moving what stood there). index.html
 // holds it unseen; its reads are in before the bundle is (readAhead.js), and it is shown once React has drawn the last of them - its own
-// queue says so, behind the draw that answer asked for - or has nothing left to draw. A read that is slow to come holds it a moment, never longer
+// queue says so, behind the draw that answer asked for - or has nothing left to draw. A read that is slow to come holds it a moment - the rail and
+// the chat as long as index.html does: shown without them, an app opened on new mail stood empty and then filled
 const show = () => { place.style.animation = "none"; earlyOver(); };
 Promise.all([earlyIn(), earlyUsed]).then(() => setTimeout(() => queued(DRAWING, show)));
-Promise.race([earlyIn(), new Promise((r) => setTimeout(r, 300))]).then(() => queued(IDLE, show));
+Promise.race([earlyIn(), new Promise((r) => setTimeout(r, 300)).then(earlyBody)]).then(() => setTimeout(() => queued(IDLE, show)));
 // the token went stale under an open page (unlinked.staleToken): every call would meet 401 from here on
 window.addEventListener(UNLINKED_EVENT, () => root.render(<AppThemeProvider><Unlinked /></AppThemeProvider>), { once: true });
 

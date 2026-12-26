@@ -245,6 +245,8 @@ def transcript(tmp_path, monkeypatch):
     tid = _transcript(s)
     monkeypatch.setattr(server, 'store', s)
     monkeypatch.setattr(terminal, 'live_sessions', lambda **kw: [])
+    from taskuary import chatlog
+    assert chatlog.settled(30)          # ...the pass its writes queued is through: owed still, the first open runs it (chatlog.owed) and is counted with it
     yield s, tid
     s.close()
 
@@ -278,8 +280,9 @@ def test_opening_a_task_is_one_read_of_its_transcript_and_its_waiting_card(trans
 
 def test_opening_a_task_reads_the_store_a_bounded_number_of_times(transcript):
     """One pass for all three: the settings and connections every part asks are read once (held_settings, readonce) - not three reads' worth."""
+    from taskuary import chatlog
     s, tid = transcript
-    server.task_open(tid)
+    server.task_open(tid); chatlog.settled(5)
     n = _counted(s); server.task_open(tid)
     one = n[0]
     n[0] = 0; server.task_detail(tid); server.conversation_list(tid); server.assistant_state(tid)

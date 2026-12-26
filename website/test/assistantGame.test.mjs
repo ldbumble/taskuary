@@ -2,11 +2,7 @@
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import assert from "node:assert/strict";
-<<<<<<< HEAD
-import { MOVES, ROUND, THINGS, VERB_MOVE, agentSaid, call, count, freshRun, freshScore, leave, letWait, lineOf, loadScore, movesFor, nextRound, nextThing, roundOver, roundSays, saveScore, scoreNow,
-=======
 import { MOVES, ROUND, THINGS, VERB_MOVE, agentSaid, call, cameTo, count, freshRun, freshScore, leave, letWait, lineOf, loadScore, movesFor, nextRound, nextThing, roundOver, roundSays, saveScore, scoreNow,
->>>>>>> play-the-line
   shareText, thingsAt, visitorsOf, withHeld } from "../src/assistantGame.js";
 import { localDay } from "../src/dates.js";
 
@@ -126,11 +122,6 @@ test("the copied result is counts, never a name or a subject", () => {
 test("no key sends: the game's keys press its row of buttons and let one wait, and Send is the draft's own", () => {
   const card = src("gameItem.jsx"), keys = card.slice(card.indexOf('const f = (e) =>'), card.indexOf('window.addEventListener("keydown"'));
   assert.doesNotMatch(keys, /approve|"sent"|decide/);
-<<<<<<< HEAD
-  assert.match(card, /showLead = !review/, "the keys are live while a draft is on the card");
-});
-
-=======
   assert.match(card, /if \(asleep \|\| went\) return undefined;/, "W over 'Is that everything?' sent them to the back and the reply was never counted");
   assert.match(card, /showLead = !review/, "the keys are live while a draft is on the card");
 });
@@ -151,7 +142,6 @@ test("the game kept behind another page hears no key", () => {
   assert.match(src("AssistantGame.jsx"), /asleep=\{n > 0 \|\| !active\}/, "1 on the Board closed a task in the hidden game");
 });
 
->>>>>>> play-the-line
 test("a reply that went asks once whether the task is done: sending closes nothing by itself", () => {
   const card = src("gameItem.jsx");
   assert.match(card, /Is that everything\?/);

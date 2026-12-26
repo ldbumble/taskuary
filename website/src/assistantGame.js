@@ -5,10 +5,7 @@
 // ONLY A THING DEALT WITH COUNTS. The first game counted what you had looked at, so a reply sent left its bar where it was. And no clock runs:
 // a game that pays for speed pays for sending a reply unread.
 import { isAgentKind, levelOf, onYou, toRead, waitsOnYou } from "./lanes.js";
-<<<<<<< HEAD
-=======
 import { isFailed, isOpen, isWent, viewOf } from "./cardView.js";
->>>>>>> play-the-line
 import { localDay, tsMs } from "./dates.js";
 import { plural } from "./timeWords.js";
 
@@ -52,14 +49,11 @@ export const leave = (run, v, move, now = Date.now()) => ({ ...run, at: null, ba
 export const roundOver = (run, left) => run.round.length >= ROUND || (!left && run.round.length > 0);
 export const nextRound = (run) => ({ ...run, round: [], rounds: run.rounds + 1 });
 
-<<<<<<< HEAD
-=======
 // what a press on a review came to, off its card's own view, never its raw status: a failed act is `superseded` there, and read as anything but
 // pending it was stamped Approved. "stays": still waiting, under way, or failed - its card is where it says so and where the way on is
 export const cameTo = (r) => (r && isWent(r) ? "went" : r && (isOpen(r) || isFailed(r)) ? "stays" : "over");
 export const underWay = (r) => !!r && viewOf(r).state === "pressed";
 
->>>>>>> play-the-line
 // ...what a finished agent said last: every line since yours, off the task's own conversation - the ask alone gives nothing to close it on
 export function agentSaid(items = []) {
   const from = items.findLastIndex((i) => i.kind === "line") + 1;

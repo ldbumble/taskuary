@@ -97,10 +97,12 @@ def test_a_press_on_the_desk_keeps_no_line_and_writes_nothing_to_the_task_it_lan
     first = w.do('start')['item']
     dock = general.dock_task(s, 'owner')[0]['TaskId']
     tids = [src[x]['tid'] for x in ('T1', 'T2', 'T5')]
+    # ...the chat log's worker is through with what built this world before the stamps are read, and with what the moves left before they are again
+    assert chatlog.settled(30)
     lines, stamps, said = len(concierge.history(s, dock)), [chatlog.stamp(s, t) for t in tids], [len(s.list_comments(t)) for t in tids]
     out = _walk('next', from_key=first['key'], press='quiet-1')
     assert out['say'] and out['item']['tid'] == src['T2']['tid'], 'the answer still names the row it brought'
-    _walk('back', from_key=out['item']['key'], press='quiet-2'); _open(w.key('T5'))
+    _walk('back', from_key=out['item']['key'], press='quiet-2'); _open(w.key('T5')); assert chatlog.settled(30)
     assert len(concierge.history(s, dock)) == lines, 'a press on the desk kept a line in the Assistant\'s chat'
     assert [len(s.list_comments(t)) for t in tids] == said, 'a move copied its line onto the task it landed on'
     assert [chatlog.stamp(s, t) for t in tids] == stamps, 'a move moved the chat of the task it landed on: the read held of it was let go'

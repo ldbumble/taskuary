@@ -45,7 +45,7 @@ import { CliConnectionsPage } from "./AgentsPanel.jsx";
 import { TerminalPane } from "./TerminalView.jsx";
 import BrowserPane from "./BrowserPane.jsx";
 import { WAITING_META, waitingIn } from "./waitingMeta.js";
-import { browseSummary, CATALOGUE, NOT_SET_UP, PRESETS, cardState, cardStatus, connectedFirst, describe, neverSetUp, sectionName, matchCards, onceEach, oneCardPerSystem, oneCardPerType, oneOf, placedCard, cardNameFor, plannedFor, presetBody, presetOf, presetsLeft, repliesOf, repliesOn, waysOf } from "./connectorCatalog.js";
+import { browseSummary, CATALOGUE, NOT_SET_UP, PRESETS, cardState, cardStatus, CONNECTED, connectedFirst, describe, neverSetUp, sectionName, matchCards, onceEach, oneCardPerSystem, oneCardPerType, oneOf, placedCard, cardNameFor, plannedFor, presetBody, presetOf, presetsLeft, repliesOf, repliesOn, waysOf } from "./connectorCatalog.js";
 import { settingsOf } from "./actionCard.js";
 import { isPollField, pollSecondsField } from "./pollFields.js";
 import { githubInboundValue } from "./githubInbound.js";
@@ -2128,7 +2128,8 @@ export const ConnCard = ({ c }) => {
           <Box component="span" data-tq-conn-count={c.ids.length} sx={{ flexShrink: 0, px: 0.75, py: 0.1, borderRadius: 99, fontSize: 10, fontWeight: 600,
             lineHeight: 1.6, color: "var(--tq-link, #55697a)", bgcolor: "var(--tq-inset, #e9e3d8)" }}>{c.ids.length} connections</Box>
         )}
-        {connState(c) === "on" && !c.plain && (
+        {/* ...not under a heading that has said it already (Connected): there the name has the room */}
+        {connState(c) === "on" && !c.plain && !c.said && (
           <Box component="span" data-tq-conn-pill sx={{ flexShrink: 0, px: 0.75, py: 0.1, borderRadius: 99, fontSize: 10, fontWeight: 600,
             lineHeight: 1.6, color: "var(--tq-success, #47654a)", bgcolor: "var(--tq-inset, #e8efe6)", border: "1px solid var(--tq-border, #c9d8c5)" }}>Connected</Box>
         )}
@@ -2693,7 +2694,7 @@ export default function ConnectorsView({ onNavigate, browse = null, browseState 
       onSection: (key) => { setQ(""); setOpen(null); onBrowseState?.({ section: key, open: null }); },
       note: err || (asking ? "" : groups.find((g) => g.title === sec)?.note || ""),
       // ...the card opened names its connector, so the address can (canvasLinks.hashFor) - a guide card has none and is its section's
-      cards: inSection.map((c) => ({ key: c.key, node: <ConnCard c={{ ...c, go: c.go && (() => { c.go();
+      cards: inSection.map((c) => ({ key: c.key, node: <ConnCard c={{ ...c, said: !asking && sec === CONNECTED, go: c.go && (() => { c.go();
         onBrowseState?.({ ...browseState, section: asking ? c.crumb || sec : sec, open: c.key,
           connector: c.key === "agents" ? "cli-agents" : /^[cds](\d+)$/.exec(c.key)?.[1] || "" }); }) }} /> })),
       detail, openKey: browseState.open || (conn ? `c${conn.ConnectorId}` : ""),

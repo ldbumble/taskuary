@@ -52,7 +52,7 @@ for (const k of Object.keys(state)) if (/^\/api\/dashboards\/\d+$/.test(k)) shif
 installDemoAssistantTimeline(state, scripted(clone(DEMO_ASSISTANT_TIMELINE)));
 installDemoWorkflows(state);          // two workflows built as steps: one ran clean, one failed at its first step
 // Two tasks that are the owner's own ("your task": nothing works them) - the recording has none, and
-// the Assistant Game's gym is where they train. Invented, like everything in the demo world.
+// they stand in the game's line like everybody else. Invented, like everything in the demo world.
 // Numbered past the recording's own tasks, which grow whenever the seed does (the tour made them 30).
 const ownTop = Math.max(0, ...(state["/api/tasks"]?.data || []).map((t) => t.TaskId));
 for (const [id, title, boxes] of [[ownTop + 1, "Renew the building access badges", [["Collect the expiring list", true], ["Order new badges", false], ["Book the handover", false]]],
@@ -125,9 +125,8 @@ else {
 }
 let numbersStarted = false;
 scriptedAssistant.transcripts[scriptedAssistant.activeTaskId] = scriptedAssistant.messages;
-// The rest of the Assistant Game's office, invented like everything in the demo world: people who wrote on
-// chat (the meeting room's huddle), a meeting coming up for its screen, one more ghost, and a finished
-// agent waiting to be read. Each is a real pile item with a message behind it, so every button answers.
+// More people for the list and the game's line, invented like everything in the demo world: some who wrote on
+// chat, a meeting coming up and a thread gone quiet. Each is a real pile item with a message behind it, so every button answers.
 if (!numbersWorkflow) {
   const soon = new Date(Date.now() + 70 * 60000);
   const at = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")} ${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}:00`;
@@ -207,9 +206,9 @@ const read = (url) => {
     const key = new URLSearchParams(query(url)).get("key");
     const item = scriptedAssistant.pile.items.find((i) => i.key === key);
     // real verbs only, each in its buttons.json words - the demo offered Tomorrow, Draft a follow-up and Handled, none of them a button
-    const verbs = { review: ["not_ours", "defer"], agent: ["defer"], asked: ["mine", "not_ours", "not_ours_sender"],
-      fyi: ["mine"], idea: ["mine", "not_ours", "not_ours_kind"], report: ["rerun"] }[item?.kind] || [];
-    return { key, chips: verbs.map((verb) => ({ verb, label: label(verb), hint: hint(verb) })) };
+    const verbs = { review: ["close", "defer", "not_ours"], agent: ["defer"], asked: ["reply", "mine", "regular_agent", "defer", "not_ours", "not_ours_sender"], todo: ["reply", "close", "regular_agent", "defer", "not_ours"],
+      wrapup: ["close"], fyi: ["reply", "mine", "regular_agent"], idea: ["mine", "not_ours", "not_ours_kind"], report: ["rerun"] }[item?.kind] || [];
+    return { key, chips: verbs.filter((v) => v !== "reply" || item.mid).map((verb) => ({ verb, label: label(verb), hint: hint(verb) })) };
   }
   if (p === "/api/concierge/chats") return clone({ data: scriptedAssistant.chats });
   if (p === "/api/reviews") {

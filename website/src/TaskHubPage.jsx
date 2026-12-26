@@ -285,7 +285,7 @@ const SWITCH_VIEWS = [
     title: `${ASSISTANT_NAME} - it walks you through what is waiting, one item at a time` },
   { k: "board", label: "Board", icon: () => <GridViewIcon sx={{ fontSize: 18 }} />, title: "Every agent and its session, full screen" },
   { k: "game", label: "Game", icon: () => <SportsEsportsIcon sx={{ fontSize: 19 }} />,
-    title: "The same items as an office you walk around - people in the lobby, fyi's in the coffee room" },
+    title: "The same items as a line at your desk, one at a time. Five make a round" },
 ];
 // ...the Board only in Developer mode (the owner, 2026-11-06): its agents and sessions are a developer's view; the Game stays for everyone
 export const ViewSwitch = ({ view, onView, dev }) => (
@@ -699,7 +699,7 @@ export default function TaskHubPage() {
               and pipe animation are on-screen state worth keeping, and polling is gated on `active`. */}
           {everAssistant && (
             <Box sx={{ display: tab === "Assistant" ? "block" : "none" }}>
-              {/* Game is the same Assistant, walked: the chat stays mounted behind it so its conversation survives the switch */}
+              {/* Game is the same Assistant, played: the chat stays mounted behind it so its conversation survives the switch */}
               <Box sx={{ display: asstGame ? "none" : "block" }}>
                 <AssistantView key={`a${tick}`} onOpenTask={openTask} onNavigate={go}
                   active={tab === "Assistant" && !asstGame} request={canvasReq} onSetupVisible={setSetupVisible} />

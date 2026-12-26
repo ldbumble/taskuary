@@ -611,7 +611,7 @@ def test_the_sandbox_step_says_his_folders_open_in_the_background_and_he_can_car
     background?" - his profile's grant goes behind the wall (nothing waits on it); the step says so, with how far it is, then stops saying it."""
     with mock.patch.object(sandbox, 'platform', lambda: 'win'), mock.patch.object(sandbox, 'why_not', return_value=''), \
          mock.patch.object(sandboxsetup, 'broken', return_value=[]):
-        sandbox.BUILD.update(left=0, behind=1, behind_of=2, at='C:\\Users\\alex\\Documents')
+        sandbox.BUILD.update(left=0, behind=1, behind_of=2, at=os.path.join(os.path.expanduser('~'), 'Documents'))   # ...a folder of the OS it runs on
         try: c = sandboxsetup.card()
         finally: sandbox.BUILD.update(behind=0, behind_of=0, at='')
         assert c['walled'] and c['line'] == 'agents are walled in - opening your folders to the agents in the background (1 of 2: Documents) - you can carry on'

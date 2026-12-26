@@ -878,7 +878,7 @@ function Pile({ pile, current, onPull, error, onRetry, onSection, onCurrent, onM
   );
 }
 // the ways to use the stage - lives in the page's top bar (TaskHubPage), since it decides what the sidebar's rows do.
-// Game swaps the whole tab for the office (AssistantGame.jsx): the same pile, walked instead of talked through.
+// Game swaps the whole tab for the office (AssistantGame.jsx): the same pile, as a line at your desk.
 
 // ── one line of the conversation, with its card ───────────────────────────────────────────
 // THE WORDS LIVE IN THE ROW BY THE PROMPT, never as buttons under a chat line (the owner, 2026-10-06: "no button in line ever

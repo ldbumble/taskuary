@@ -52,7 +52,7 @@ for (const k of Object.keys(state)) if (/^\/api\/dashboards\/\d+$/.test(k)) shif
 installDemoAssistantTimeline(state, scripted(clone(DEMO_ASSISTANT_TIMELINE)));
 installDemoWorkflows(state);          // two workflows built as steps: one ran clean, one failed at its first step
 // Two tasks that are the owner's own ("your task": nothing works them) - the recording has none, and
-// the Assistant Game's gym is where they train. Invented, like everything in the demo world.
+// they stand in the game's line like everybody else. Invented, like everything in the demo world.
 // Numbered past the recording's own tasks, which grow whenever the seed does (the tour made them 30).
 const ownTop = Math.max(0, ...(state["/api/tasks"]?.data || []).map((t) => t.TaskId));
 for (const [id, title, boxes] of [[ownTop + 1, "Renew the building access badges", [["Collect the expiring list", true], ["Order new badges", false], ["Book the handover", false]]],
@@ -125,9 +125,8 @@ else {
 }
 let numbersStarted = false;
 scriptedAssistant.transcripts[scriptedAssistant.activeTaskId] = scriptedAssistant.messages;
-// The rest of the Assistant Game's office, invented like everything in the demo world: people who wrote on
-// chat (the meeting room's huddle), a meeting coming up for its screen, one more ghost, and a finished
-// agent waiting to be read. Each is a real pile item with a message behind it, so every button answers.
+// More people for the list and the game's line, invented like everything in the demo world: some who wrote on
+// chat, a meeting coming up and a thread gone quiet. Each is a real pile item with a message behind it, so every button answers.
 if (!numbersWorkflow) {
   const soon = new Date(Date.now() + 70 * 60000);
   const at = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")} ${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}:00`;
@@ -152,7 +151,7 @@ if (!numbersWorkflow) {
       why: "no reply since Monday; the quote runs out Friday", idea_kind: "cold", channel: "assistant", action: { type: "followup", mid: 944 }, mid: 944 },
   );
 }
-let nextId = 9000;
+let nextId = 9000, settledItem = null;   // whose reply just went: the game's card may still close their task
 const demoBuilds = {};   // the demo's Set up with AI answers (it has no AI to build with)
 
 const journeyListeners = new Set();
@@ -207,9 +206,9 @@ const read = (url) => {
     const key = new URLSearchParams(query(url)).get("key");
     const item = scriptedAssistant.pile.items.find((i) => i.key === key);
     // real verbs only, each in its buttons.json words - the demo offered Tomorrow, Draft a follow-up and Handled, none of them a button
-    const verbs = { review: ["not_ours", "defer"], agent: ["defer"], asked: ["mine", "not_ours", "not_ours_sender"],
-      fyi: ["mine"], idea: ["mine", "not_ours", "not_ours_kind"], report: ["rerun"] }[item?.kind] || [];
-    return { key, chips: verbs.map((verb) => ({ verb, label: label(verb), hint: hint(verb) })) };
+    const verbs = { review: ["close", "defer", "not_ours"], agent: ["defer"], asked: ["reply", "mine", "regular_agent", "defer", "not_ours", "not_ours_sender"], todo: ["reply", "close", "regular_agent", "defer", "not_ours"],
+      wrapup: ["close"], fyi: ["reply", "mine", "regular_agent"], idea: ["mine", "not_ours", "not_ours_kind"], report: ["rerun"] }[item?.kind] || [];
+    return { key, chips: verbs.filter((v) => v !== "reply" || item.mid).map((verb) => ({ verb, label: label(verb), hint: hint(verb) })) };
   }
   if (p === "/api/concierge/chats") return clone({ data: scriptedAssistant.chats });
   if (p === "/api/reviews") {
@@ -613,6 +612,7 @@ const write = (method, url, body) => {
       review.FinalText = body?.final_text ?? review.DraftText;
       const row = feedRows().find((r) => Number(r.ReviewId) === Number(review.ReviewId));
       if (row) { row.ReviewStatus = review.Status; row.NeedsYou = 0; }
+      settledItem = scriptedAssistant.pile.items.find((i) => Number(i.rid) === Number(review.ReviewId)) || settledItem;
       scriptedAssistant.pile.items = scriptedAssistant.pile.items.filter((i) => Number(i.rid) !== Number(review.ReviewId));
       if (numbersWorkflow && review.TaskId === NUMBERS_TASK && body?.verb === "approve") {
         for (const key of ["/api/tasks", "/api/tasks?active=1"]) {
@@ -673,7 +673,7 @@ const write = (method, url, body) => {
   // them. They are this page's own state, so they happen here and say so in one plain line; Start and Send are the demo saying no
   // in the same voice. No id on the answer = no card to confirm, the same shape the server uses for a refused verb.
   if (method === "post" && p === "/api/concierge/propose") {
-    const verb = String(body?.verb || ""), item = scriptedAssistant.pile.items.find((i) => i.key === body?.key);
+    const verb = String(body?.verb || ""), item = scriptedAssistant.pile.items.find((i) => i.key === body?.key) || (settledItem?.key === body?.key ? settledItem : null);
     if (/^(approve|send)/.test(verb)) return { say: SENDS, chips: [] };
     if (/^(regular|coding)_agent$|^(start|dispatch|continue)/.test(verb)) return { say: STARTS, chips: [] };
     if ((verb === "reply" || verb === "redraft") && item?.mid) {
@@ -683,7 +683,7 @@ const write = (method, url, body) => {
     const said = { close: "Marked done", stop_agent: "Stopped and saved", defer: "Put away for later", not_ours: "Set aside as not yours", mine: "Kept as your task" }[verb];
     if (!said || !item) return { say: "This is the demo - that one needs a Taskuary of your own.", chips: [] };
     scriptedAssistant.pile.items = scriptedAssistant.pile.items.filter((i) => i !== item);
-    if (verb === "close" && item.tid) for (const t of taskRows()) if (t.TaskId === item.tid) Object.assign(t, { Status: "done", ClosedAt: now() });
+    if (verb === "close" && item.tid) for (const t of [...taskRows(), state["/api/tasks/detail"]?.[item.tid]?.task]) if (t?.TaskId === item.tid) Object.assign(t, { Status: "done", ClosedAt: now() });
     scriptedAssistant.pile.rev = `demo-assistant-${++nextId}`;
     return { say: `${said} - in the demo that only changes this page.`, chips: [{ verb: "next", label: label("next") }] };
   }

@@ -21,6 +21,8 @@ import { CliLogin, useCliSetup } from "./cliSetup.jsx";
 import { focusOf } from "./firstRunFocus.js";
 import FirstRunAbout from "./FirstRunAbout.jsx";
 import SetupDone from "./SetupDone.jsx";
+import { openAppLink } from "./appLinks.js";
+import { moving, stillShown, worked } from "./firstTask.js";
 import CanvasBrowse from "./CanvasBrowse.jsx";
 import { useVerbs } from "./actionRow.js";
 import { EXTRAS, buttonOf, cardOf, doneOf, frontierOf, landOn, navMoves, nextOf, openAt, prevOf, reachable, requiredDone, takeSetupAsk } from "./setupSteps.js";
@@ -206,11 +208,26 @@ export default function FirstRun({ onFinish, onChanged, revisit = false, hidden 
     window.dispatchEvent(new Event("tq-setup-changed")); onFinish?.();
   };
   const wasReady = useRef(null);               // ...all of it done as setup opened: Setup complete is not news then
+  // THE FIRST TASK AN AGENT WORKED ON, for the last page (firsttask.py): read before it is drawn, and again while it can still change; the one shown is kept
+  const [first, setFirst] = useState();
+  const readFirst = useCallback((shown) => (!stRef.current?.first_time ? Promise.resolve({ state: "none" })
+    : api.get("/api/setup/first-run/task", { params: shown?.tid ? { tid: shown.tid } : {}, timeout: 3000 }).then(({ data }) => stillShown(shown, data), () => stillShown(shown, null))), []);
+  const again = !!wasReady.current && !st?.first_time;
+  useEffect(() => {
+    if (view !== "done" || hidden || again || (first && !moving(first))) return undefined;
+    let on = true;
+    const id = setTimeout(() => readFirst(first).then((t) => on && setFirst(t)), first ? 2000 : 0);
+    return () => { on = false; clearTimeout(id); };
+  }, [view, hidden, again, first, readFirst]);
   // PAST THE LAST THING ASKED: Setup complete - or his day, with "Is this you?" still to answer: it waits under the top bar's Setup
-  const onward = (s = stRef.current) => {
-    if (!s || requiredDone(s)) return go("done");
+  const onward = async (s = stRef.current) => {
+    if (!s || requiredDone(s)) { setFirst(await readFirst()); return go("done"); }
     const at = frontierOf(s);
-    return at === "about" ? finishThen(onFinish)() : go(at);
+    if (at !== "about") return go(at);
+    // ...by way of what an agent has done meanwhile, where one has
+    const t = await readFirst();
+    if (!worked(t)) return finishThen(onFinish)();
+    setFirst(t); setOpen(null); setView("done");
   };
   // DEVELOPER MODE (the owner, 2026-11-02): off, every job goes to a general agent; on, a coding agent - and Connect GitHub joins the steps
   const [devBusy, setDevBusy] = useState(false);
@@ -619,7 +636,7 @@ ${fix.detail || ""}`, screen: "Setup",
   );
   const afterAbout = async () => onward(await reload());
   // ...left for his tasks: on to the sandbox where it is still to set up - no agent starts before it - else into his day
-  const leaveAbout = async () => (nextOf("about", st) === "wall" ? go("wall") : finishThen(onFinish)());
+  const leaveAbout = async () => (nextOf("about", st) === "wall" ? go("wall") : onward());
   return (
     <Box ref={rootRef} data-tq-firstrun={st.step} sx={{ display: "flex", flexDirection: "column", gap: 1.75, maxWidth: 980, width: "100%", mx: "auto", boxSizing: "border-box" }}>
       <Light root={rootRef} card={litCard?.key || ""} canvas={canvas} onShown={onShown} />
@@ -668,7 +685,8 @@ ${fix.detail || ""}`, screen: "Setup",
       {q === "about" && <FirstRunAbout onBack={() => go("mail")} onSource={() => go("mail")} onSaved={afterAbout} onLeave={leaveAbout} hidden={hidden} sources={st.sources || []} />}
       {/* the first time the required steps are done: confetti and the way into the day (the owner, 2026-10-16) - or, with the AI
           failing on the mail, that problem and Change AI as its one big button */}
-      {q === "done" && <Box data-tq-setup-scope=""><SetupDone onDay={finishThen(onFinish)} again={wasReady.current} more={[["other", "Connect more apps"], ["dev", st.developer_mode ? "Developer mode is on" : "I write code"],
+      {q === "done" && <Box data-tq-setup-scope=""><SetupDone onDay={finishThen(onFinish)} again={again} task={first} complete={requiredDone(st)}
+        onTask={(tid) => finishThen(() => { onFinish?.(); openAppLink(`#task=${tid}`); })()} more={!requiredDone(st) ? [] : [["other", "Connect more apps"], ["dev", st.developer_mode ? "Developer mode is on" : "I write code"],
         ...(st.developer_mode && !st.github ? [["github", "Connect GitHub"]] : [])]} onMore={go}
         aiError={aiErr} onChangeAi={() => go("ai")} /></Box>}
       {q === "other" && <CanvasBrowse area="connections" state={browseSt} onState={setBrowseSt} live onOpenCard={() => {}} />}

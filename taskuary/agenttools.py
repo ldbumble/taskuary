@@ -1433,28 +1433,6 @@ def _networks(a: dict) -> dict:
     return {**keep, 'kind': 'post', 'items': [{**shared, **{k: v for k, v in e.items() if k != 'kind'}} for e in es]}
 
 
-# ONE LETTER TO SEVERAL OUTSIDE PARTIES IS THEIR LETTERS, ONE EACH (walk 35, D3: six customers in one To saw each other's addresses; the owner's
-# ruling: "Bcc or separate emails for outside recipients"): the same words, a letter per outside party on ONE list card with one press (`items`,
-# _many), his own people where the agent put them on each. Read off his stored addresses and organisations (senders.parties); Bcc is unseen already
-def _apart(store, a: dict) -> dict:
-    from .senders import parties
-    from .slots import split
-    ls = lambda v: [str(x) for x in (v if isinstance(v, list) else str(v or '').replace(';', ',').split(',')) if str(x).strip()]
-    to, cc = ls(a.get('to')), ls(a.get('cc'))
-    addr = {x: split(x)[1] for x in to + cc}
-    _, outs = parties(store, list(dict.fromkeys(addr.values())))
-    if len(outs) < 2: return a
-    party = {x.lower(): i for i, g in enumerate(outs) for x in g}
-    def letter(i):
-        on = lambda xs: [x for x in xs if party.get(addr[x].lower(), i) == i]
-        t, c = on(to), on(cc)
-        if not any(addr[x].lower() in party for x in t): t, c = t + [x for x in c if addr[x].lower() in party], [x for x in c if addr[x].lower() not in party]
-        return {'to': t, 'cc': c}
-    # ...and the agent's note to him, written for the one letter it raised, is no note of theirs (walk 36: each of six letters said "they will
-    # see each other's addresses"): the card shows each letter alone, and its answer says the note was left off (_card_call)
-    return {**{k: v for k, v in a.items() if k not in ('to', 'cc', 'why')}, 'items': [letter(i) for i in range(len(outs))]}
-
-
 # ONE DRAFT IS ONE DRAFT, HOWEVER ITS WORDS COME (a real-data replay, 2026-12-09: a LinkedIn post's `text` came as its five paragraphs, a list,
 # and the card stood as the list printed - five items for one draft): a card's words given as a list of parts are that one draft's paragraphs,
 # on the card itself, in an item, a network's entry or a version
@@ -1471,8 +1449,6 @@ def _card_call(store, tid: int, name: str, args: dict, doors: dict, skip=()) -> 
                                  'give the versions alone, or each person their own item'))
     networks = name == 'propose' and args.get('networks') not in (None, '', []) and str(args.get('kind') or 'post').strip().lower() == 'post'
     if networks: args = _networks(args)
-    apart = name == 'propose' and str(args.get('kind') or '').strip().lower() == 'email' and args.get('items') is None and not args.get('versions')         and (split := _apart(store, args)) is not args and len(split['items'])
-    if apart: args = split
     # ...WHAT STANDS BESIDE `items` IS SHARED BY EVERY ITEM - never one more of them (walk 23, 2026-11-25: one version beside `items`, the other
     # inside it; the one beside them went nowhere, one card stood with one version and the agent said "both")
     if TOOLS[name][0] == 'propose' and isinstance((args or {}).get('items'), list) and (its := [x for x in args['items'] if isinstance(x, dict)]) \
@@ -1517,7 +1493,7 @@ def _card_call(store, tid: int, name: str, args: dict, doors: dict, skip=()) -> 
 # then send them all out"): any card's tool takes `items` - each item that tool's own fields, over the ones given beside them - and files each
 # by its own door, as one call would; the rows share one Batch, which the line of cards and the chat hold as ONE card with one press
 ITEMS = {'type': 'array', 'items': {'type': 'object'},
-         'description': "one act for many: each item this tool's fields, those beside it shared - ONE card, one press"}
+         'description': "one act for many: each item its fields and `why`, those beside it shared - ONE card, one press"}
 # ...on the one review tool (an email, a post, a close, a SQL write, an API call) - an invite answers one meeting, the landing question is one
 # per checkout
 TOOLS['propose'][2]['properties']['items'] = ITEMS
@@ -2326,6 +2302,7 @@ def _review(store, tid: int, a: dict, doors: dict) -> str:
         if a.get('answers') and (batch.of_mail(store, tid, a['answers']) or {}).get('ItemId') != it['ItemId']:
             raise ValueError(refusal(f"message {echo(a['answers'])} is not on item {n}", f'leave `answers` out and it answers the newest on item {n}'))
         a = {**a, 'answers': a.get('answers') or batch.newest(store, tid, it)}
+    if str(a.get('kind') or '').strip().lower() == 'git' and (g := batch.on_github(it.get('Link'))): a = {**a, 'number': g[1]}
     out = _one_card(store, tid, a, doors)
     try: got = json.loads(out)
     except (TypeError, ValueError): return out
@@ -2443,6 +2420,14 @@ def git_act(store, tid: int, a: dict) -> dict:
     # ...ITS REPOSITORY BY ITS ORIGIN, AND WORDS ONLY WHERE THE ACT POSTS WORDS (the visual check, 2026-12-01: a push card read "On this task", its
     # editable box holding "git push origin fix:main (in the ledger checkout)" - prose no press would use)
     repo = str(a.get('repo') or '') or (landing._repo(cwd) if cwd else '')
+    from . import batch
+    # ...on a task of several items a comment or a close is on one of them, by its number: it names which on its card, and goes nowhere else
+    if act in ('comment_issue', 'close_issue') and batch.is_batch(store, tid):
+        if not (it := batch.numbered(store, tid, a.get('number'))):
+            raise ValueError(refusal(f"{echo(a.get('number')) or 'no `number`'} is not an item of this task", 'name one of its own by `number`'))
+        repo, num = batch.on_github(it['Link'])
+        return {'action': act, **({'why': str(a['why'])} if a.get('why') else {}), 'title': it.get('Title') or f'#{num}', 'repo': repo, 'number': num,
+                'body': str(a.get('text') or '')}
     return {'action': act, **{x: str(a[x]) for x in ('why', 'title') if a.get(x)}, **({'repo': repo} if repo else {}), **({'cwd': cwd} if cwd else {}),
             **({'body': str(a['text'])} if a.get('text') and act in ('comment_issue', 'close_issue') else {}),
             **({'text': str(a['text'])} if a.get('text') and act == 'push_direct' else {})}      # ...a push's words are its own `git push` line (push_for)

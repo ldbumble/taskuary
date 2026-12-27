@@ -5,6 +5,8 @@ import { Autocomplete, Box, Button, TextField, Typography } from "@mui/material"
 import api from "./api";
 import { copyText } from "./CopyCorner.jsx";
 import { DIM } from "./theme.jsx";
+import { ButtonBar } from "./ButtonBar.jsx";
+import { openReplay } from "./replayOpen.js";
 
 const said = (e, or) => (typeof e?.response?.data?.detail === "string" ? e.response.data.detail : or);
 
@@ -38,7 +40,7 @@ export default function AgentScript() {
         font: "12px ui-monospace, Consolas, monospace", color: "inherit", background: "transparent", border: "1px solid var(--tq-line, #8884)", borderRadius: 4 }} />
       <Typography sx={{ color: DIM, fontSize: 12.5, my: 0.75 }}>
         Passwords, mail, and the names and addresses Taskuary knows are taken out. A name only the agent came across can still be in it, so read it before you send it.</Typography>
-      <Button variant="outlined" size="small" onClick={copy}>Copy script</Button>
+      <ButtonBar sx={{ px: 0, pb: 0 }}><Button onClick={copy}>Copy script</Button><Button onClick={() => openReplay(task.TaskId)}>Play it back</Button></ButtonBar>
     </>}
     {note && <Typography role="status" sx={{ color: DIM, fontSize: 12.5, mt: 0.75 }}>{note}</Typography>}
   </Box>;

@@ -191,6 +191,15 @@ def join(store, tid, rows, source, actor='router', said='', verdict=None):
                      f"waits goes in this order: {places(store, [i for i in its if i['State'] == 'waiting'])}. {how_to_report(its)}", 'router')
 
 
+def hand_waiting(store, tid) -> bool:
+    "The items still to review, handed to a worked batch's agent as its next turn (general.event_in) - False where none is, or no agent worked it."
+    from . import general, ingest
+    its = [i for i in store.batch_items(tid) if i['State'] == 'waiting']
+    if not its or not (ingest.live_agent(store, tid) or finished(store, tid)): return False
+    named = '; '.join(f"({i['Place']}) {i.get('Title') or ''}" for i in its)
+    return bool(general.event_in(store, tid, f'STILL TO REVIEW: {named}. Everything about them is now in {brief_file(store, tid)}.'))         # ...a hand-over that failed is said on the task, Start lit
+
+
 def combine(store, tid, actor: str = 'owner') -> dict:
     """Every other open batch of this one's input folded into it, so ONE agent goes through them all (the owner, 2026-10-13).
     Items keep what was found on them - review, head, warning - and go below what is here, oldest batch first; a batch left
@@ -286,6 +295,16 @@ def pull(link: str):
     import re
     hit = re.search(r'github\.com/([^/]+/[^/]+)/pull/(\d+)', str(link or ''))
     return (hit.group(1), int(hit.group(2))) if hit else None
+
+
+def on_github(link: str):
+    """(repo, number) of the GitHub issue or pull request behind an item's link, else None."""
+    import re
+    hit = re.search(r'github\.com/([^/]+/[^/]+)/(?:pull|issues)/(\d+)', str(link or ''))
+    return (hit.group(1), int(hit.group(2))) if hit else None
+def numbered(store, tid, n):
+    "The item of batch `tid` that is GitHub's number `n`, or None."
+    return next((i for i in store.batch_items(tid) if (g := on_github(i.get('Link'))) and str(g[1]) == str(n or '').lstrip('#')), None)
 
 
 def _token(store, repo='') -> str:
@@ -426,9 +445,26 @@ def report(store, tid, place: int, result: str, overlap: str = '', settled: bool
             **({'next': ready} if ready else {})}
 
 
+LEFT = {'merge': 'ready to merge', 'close': 'to close', 'changes': 'needs a change'}
+def left(store, t: dict) -> list:
+    """WHAT THE AGENT OF TASK `t` STOPPED WITH UNFINISHED, whatever its items are and wherever they came from: [{what, on}] - `on` 'github' for one whose
+    checks still run (ci.check_task tells its agent once they are in), else his (locked rule 6; the owner, 2026-12-26: "it drops me"). [] before any
+    agent worked it: nothing is left by nobody."""
+    tid = t.get('TaskId')
+    if not str(t.get('SourceRef') or '').startswith(PREFIX) or not (live(tid) or finished(store, tid)): return []
+    from . import ci
+    runs = ci.pending(store, tid)
+    def one(i):
+        p = pull(i.get('Link')); name = f"#{p[1]}" if p else i.get('Title') or f"item {i['Place']}"
+        if i['State'] != 'needs_you': return {'what': f'{name}: not finished', 'on': 'you'}
+        if i.get('Propose') == 'merge' and p and f'{p[0]}#{p[1]}'.lower() in runs: return {'what': f"{name}: GitHub's checks still run", 'on': 'github'}
+        return {'what': f"{name}: {LEFT.get(i.get('Propose')) or 'reviewed, waiting for your decision'}", 'on': 'you'}
+    return [one(i) for i in store.batch_items(tid) if i['State'] in ('waiting', 'working', 'needs_you') and i.get('Fix') != 'running']
+
+
 def ending(store, tid) -> str:
-    """What is left once every item is worked, for the agent's one next step: the ones that end on a press, on one card with a row each - and
-    the pull requests to merge, which go in together first (mergeset). '' while an item waits, or where each has its card."""
+    """What is left once every item is worked, for the agent's one next step: the ones that end on a press, on one card with a row each - the pull
+    requests by what each one's review proposes (mergeset). '' while an item waits, or where each has its card."""
     its = store.batch_items(tid)
     if any(i['State'] in ('waiting', 'working') for i in its): return ''
     from . import mergeset
@@ -436,7 +472,7 @@ def ending(store, tid) -> str:
     left = [i for i in its if i['State'] == 'needs_you' and not pull(i.get('Link')) and i['ItemId'] not in has]
     card = (f"items {', '.join(str(i['Place']) for i in left)} end on one card: one propose with `items`, a row for each, each with its own `batch_item` "
             'number and its own kind (a reply, or the act its system takes). One with nothing to press is reported again with --settled') if left else ''
-    return '. '.join(x for x in (mergeset.to_merge(store, tid), card) if x)
+    return '. '.join(x for x in (mergeset.to_end(store, tid, has), card) if x)
 
 
 # WHOSE CARD IS WHOSE ITEM'S: an item's own reply is told by the message it answers; any other card by the number its call gave (NAMED)
@@ -445,6 +481,10 @@ def at(store, tid, place): return next((i for i in store.batch_items(tid) if str
 def of_mail(store, tid, mid):
     m = store.get_message(mid) if mid else None
     return store.batch_item(tid, conversation(m)) if m else None
+def _act(rv) -> dict:
+    try: p = json.loads(rv.get('DraftText') or '{}')
+    except (TypeError, ValueError): return {}
+    return p if isinstance(p, dict) else {}
 def item_of(store, rv: dict):
     "The item card `rv` ends, or None."
     tid = rv.get('TaskId')
@@ -452,8 +492,37 @@ def item_of(store, rv: dict):
     if (a := store._one("SELECT Detail FROM audit WHERE EntityType='review' AND EntityId=? AND Action=? ORDER BY Id DESC LIMIT 1", (rv['ReviewId'], NAMED))):
         try: return at(store, tid, json.loads(a['Detail'] or '{}').get('item'))
         except ValueError: return None
+    if rv.get('Kind') == 'action': return numbered(store, tid, n) if (n := _act(rv).get('number')) else None
     return of_mail(store, tid, rv.get('AnswersMid') or rv.get('MessageId')) if rv.get('Kind') in ('draft_reply', 'draft') else None
 def name(store, rid: int, place) -> None: store.audit('review', int(rid), NAMED, 'agent', 'agent', {'item': int(place)})
+
+
+# WHAT HE DECIDES A CARD BY IS THE RECORD OF ITS ITEM (the owner, 2026-12-26: "any review of multiple items has to show everything that allows users
+# to make decision"): the card held only its act and one note shared by all, so what was found on each, and what others wrote on it, stood elsewhere
+OPENS = ('[pull request by', '[issue by')
+def _said(m) -> dict:
+    "One message on an item as its card says it: who, and their words without the hub's own first lines and a bot's markup."
+    import re
+    t = str(m.get('BodyText') or '')
+    t = re.sub(r'^\[(?:review|comment) by [^\]]*\]\s*(?:\S+ reviewed this pull request\.)?', '', t)
+    t = re.sub(r'<!--.*?-->', '', t, flags=re.S)
+    t = re.sub(r'<img\b[^>]*?\balt="([^"]*)"[^>]*>', r'\1', t)
+    t = re.sub(r'</?(?:a|img|details|summary|sub|sup|br|p|b|i|h\d|picture|source|table|tr|td|th)\b[^>]*>', '', t)
+    t = re.sub(r'\*\*(.+?)\*\*', r'\1', t)
+    return {'who': m.get('FromName') or m.get('FromEmail') or '', 'text': re.sub(r'\n\s*\n+', '\n\n', t).strip()[:4000]}
+def about(store, tid, rows) -> dict:
+    "{review id: {title, link, found, propose, said}} - for each card of `rows` that ends one item of batch `tid`, what the review of that item came to."
+    if not rows or not tid or not is_batch(store, tid): return {}
+    out, msgs = {}, None
+    for r in rows:
+        if not (it := item_of(store, r)): continue
+        if msgs is None: msgs = store.list_messages(tid)
+        on = [m for m in msgs if conversation(m) == it['ConversationId']]
+        # ...a review can come in before the pull request it is on: what opened the item is told by its own first line, else it is the item's message
+        first = {m['MessageId'] for m in on if str(m.get('BodyText') or '').startswith(OPENS)} or {it.get('MessageId')}
+        out[r['ReviewId']] = {'title': it.get('Title') or '', 'link': it.get('Link') or '', 'found': it.get('Result') or '', 'propose': it.get('Propose') or '',
+                              'said': [s for m in on if m['MessageId'] not in first and (s := _said(m))['text']]}
+    return out
 
 
 def newest(store, tid, it) -> int:
@@ -493,6 +562,7 @@ def file_astray(store, tid, to, files) -> str:
 
 def went(store, rv: dict, actor: str = 'owner') -> None:
     "His press on card `rv` went through: the item it ends is done."
+    if _act(rv).get('action') == 'merge_pr': return      # ...a merge ends its own lines, and those it held (mergeset.merged)
     it = item_of(store, rv)
     if it and it['State'] not in SETTLED: set_item(store, it['TaskId'], it['ConversationId'], actor, State='done')
 

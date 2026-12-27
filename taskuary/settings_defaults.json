@@ -33,7 +33,6 @@
     "developer_mode": "0",
     "answer_to_agent": "ask",
     "git_flow": "pr",
-    "ci_watch": "off",
     "proposals_enabled": "1",
     "waitroom_drip": "1",
     "coding_auto_enabled": "1",

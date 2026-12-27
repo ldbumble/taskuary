@@ -141,7 +141,14 @@ class _Writer(sqlite3.Connection):
             return
         if self.in_transaction: self._flush()
         self.__dict__.pop('marks', None); self.__dict__.pop('flushed', None); self.__dict__['nw0'] = self.__dict__.get('nw', 0)
-        return super().commit()
+        self.__dict__['landing'] = True
+        try: return super().commit()
+        finally: self.__dict__['landing'] = False
+    # ...IN A TRANSACTION UNTIL ITS COMMIT HAS LANDED: sqlite says it is out of one as the commit begins, while every reader still sees the rows
+    # from before it - a look in that beat kept them under the new count (SQLiteStore._rows), and a call held at a card his press had settled
+    # slept on to its next recheck, half a minute (macOS CI, 2026-12-25)
+    @property
+    def in_transaction(self): return super().in_transaction or self.__dict__.get('landing', False)
     def _undid(self, since):
         "Writes were undone: what was read of them is no read - a new epoch for every kept read (read_gen). A read-only step undone moves nothing."
         d = self.__dict__
@@ -1275,6 +1282,8 @@ PILE_BLIND_SETTINGS = (
                                  # learning reads it, and each count moved every open chat's name (chatlog.stamp; design-gaps 3)
     'assistant_dock_task_id',    # general.dock_task - which task is the Assistant's chat, written once as the first screen asks for it; no rail
                                  # card reads it (the dock task's own write is funnel._chat_only's), and it dropped the whole rail cold
+    'assistant_seen_at', 'assistant_closed_at', 'assistant_away_from', 'assistant_greeted_on',   # welcome - when he was last here, written as
+                                 # each page opens and each window comes back: the rail that page then drew was built again first (2026-12-25)
 )
 
 # Settings whose key changed: (old, new), moved once as the store opens (Store.__init__) so an install keeps its value.
@@ -1391,9 +1400,6 @@ DEFAULT_SETTINGS = {'attach_threshold': '0.42',
                     'sign_replies': '1',
                     # how the owner signs off a post, offered to his agent as a fact (signatures.told) - blank: none
                     'post_signature': '',
-                    # watch the CI of a task's pull request and hand red builds back to the
-                    # agent that wrote the code: off | watch (status only) | feedback
-                    'ci_watch': 'off',
                     # how finished work leaves the machine: 'pr' opens a DRAFT pull request,
                     # 'direct' pushes the existing commits straight onto the default branch
                     # (your own repo, no review ceremony). Either way 'Agents may push' gates it.
@@ -2535,9 +2541,8 @@ class SQLiteStore:
                 from . import ci
                 recs = {}
                 for tid_, body in self.cx.execute("SELECT TaskId, Body FROM comment WHERE ActorType='agent' AND Actor IN ('ci','owner') AND "
-                                                  "(Body LIKE 'PULL REQUEST {%' OR Body LIKE 'PUSHED {%' OR Body LIKE 'CI FEEDBACK %') ORDER BY CommentId").fetchall():
+                                                  "(Body LIKE 'PULL REQUEST {%' OR Body LIKE 'PUSHED {%') ORDER BY CommentId").fetchall():
                     r, b = recs.setdefault(tid_, {}), str(body)
-                    if b.startswith(ci.CI_MARK): r.setdefault('fed', []).append(b.split('\n', 1)[0][len(ci.CI_MARK):].strip()); continue
                     kind, mark = ('pr', ci.PR_MARK) if b.startswith(ci.PR_MARK) else ('push', ci.PUSH_MARK)
                     try: r.update({kind: json.loads(b[len(mark):].strip()), 'kind': kind})
                     except ValueError: pass
@@ -7362,13 +7367,13 @@ class SQLiteStore:
     def align_system_scopes(self) -> list:
         "[(system, Authority)] of each system whose doors disagreed, now all at the strictest of them - startup, once per store."
         from .connectorcatalog import system_of
-        out, seen = [], set()
-        for r in self._rows('SELECT ConnectorId, Type, Scope FROM connector'):
-            if (sys_ := system_of(r['Type'])) in seen: continue
-            seen.add(sys_)
-            rows = self._system_rows(r['Type'])
-            if len({x['Scope'] or None for x in rows}) < 2: continue
-            to = self.system_scope(r['Type'])
+        from .scopes import rank
+        # ...the cards read once and grouped here: read again for each of the catalogue's 360, they took 3.6 of a launch's 4.6 s (2026-12-25)
+        out, doors = [], {}
+        for r in self._rows('SELECT ConnectorId, Type, Scope FROM connector'): doors.setdefault(system_of(r['Type']), []).append(r)
+        for sys_, rows in doors.items():
+            if not sys_ or len({x['Scope'] or None for x in rows}) < 2: continue
+            to = min((x['Scope'] for x in rows if x['Scope']), key=rank)
             self._exec(f"UPDATE connector SET Scope=? WHERE ConnectorId IN ({','.join('?' * len(rows))})", [to, *(x['ConnectorId'] for x in rows)])
             self.audit('connector', rows[0]['ConnectorId'], 'authority_aligned', 'taskuary', 'system', {'system': sys_, 'authority': to,
                        'was': {str(x['ConnectorId']): x['Scope'] for x in rows}})
@@ -8390,9 +8395,17 @@ class SQLiteStore:
         self._exec('UPDATE lore SET VerifiedAt=?, VerifiedBy=?, Evidence=? WHERE LoreId=?', (_now(), str(by or 'owner'), str(evidence or ''), lid))
     def lore_by_uid(self, uid: str): return self._one('SELECT * FROM lore WHERE Uid=?', (str(uid or ''),)) if uid else None
     def lore_get(self, lid): return self._one('SELECT * FROM lore WHERE LoreId=?', (lid,))
-    def lore_topics(self) -> list:
-        return self._rows("SELECT Topic, COUNT(*) n, MAX(UpdatedAt) last FROM lore WHERE Status='live' "
-                          'AND IFNULL(Topic,"")<>"" GROUP BY Topic ORDER BY n DESC, Topic')
+    @staticmethod
+    def _lore_scope(status, workstream):
+        """The whole shelf, before search, topic, kind and page limits narrow the post list."""
+        where = "l.Status='live'" if status == 'live' else "l.Status<>'live'"
+        if workstream is None: return where, ()
+        return where + " AND (IFNULL(l.Workstream,'')='' OR l.Workstream=?)", (workstream,)
+
+    def lore_topics(self, status='live', workstream=None) -> list:
+        where, params = self._lore_scope(status, workstream)
+        return self._rows(f"SELECT Topic, COUNT(*) n, MAX(UpdatedAt) last FROM lore l WHERE {where} "
+                          "AND IFNULL(Topic,'')<>'' GROUP BY Topic ORDER BY n DESC, Topic", params)
     LORE_POOL = 500         # the posts a query is ranked among: the best-scored and newest
 
     def lore_posts(self, topic=None, q=None, limit=50, sort='new', status='live', kind=None, workstream=None, words=False) -> list:
@@ -8402,10 +8415,9 @@ class SQLiteStore:
         carry it whole - or, for an agent's own search (`words`, handbook.search), then the ones carrying its words, as a past-work read
         finds a task (routing.carrying). A long entry is read a PASSAGE at a time (handbook.passages), so a fact under its last heading
         is found as its first is, and `Passage` is the one that answered."""
-        w = ((["l.Status='live'"] if status == 'live' else ["l.Status<>'live'"])
-             + (['l.Topic=?'] if topic else []) + (['l.Kind=?'] if kind else [])
-             + (["(IFNULL(l.Workstream,'')='' OR l.Workstream=?)"] if workstream is not None else []))
-        p = ([topic] if topic else []) + ([kind] if kind else []) + ([workstream] if workstream is not None else [])
+        where, params = self._lore_scope(status, workstream)
+        w = [where] + (['l.Topic=?'] if topic else []) + (['l.Kind=?'] if kind else [])
+        p = [*params] + ([topic] if topic else []) + ([kind] if kind else [])
         # Agreement is the strongest value signal; discussion breaks ties. The same ordering
         # feeds the Hub tab and handbook.block(), so validated entries reach later agents first.
         order = 'l.Score DESC, Comments DESC, l.UpdatedAt DESC' if sort == 'top' or q else 'l.UpdatedAt DESC'
@@ -8458,10 +8470,11 @@ class SQLiteStore:
                            ('LoreId', 'Body', 'Author'), {'CreatedAt': _now()})
         self._exec('UPDATE lore SET UpdatedAt=? WHERE LoreId=?', (_now(), lid))
         return cid
-    def lore_count(self) -> dict:
-        return {'posts': self._one("SELECT COUNT(*) n FROM lore WHERE Status='live'")['n'],
-                'topics': self._one("SELECT COUNT(DISTINCT Topic) n FROM lore WHERE Status='live'")['n'],
-                'comments': self._one('SELECT COUNT(*) n FROM lore_comment')['n']}
+    def lore_count(self, status='live', workstream=None) -> dict:
+        where, params = self._lore_scope(status, workstream)
+        return self._one("SELECT COUNT(DISTINCT l.LoreId) posts, COUNT(DISTINCT NULLIF(l.Topic,'')) topics, "
+                         "COUNT(c.CommentId) comments FROM lore l LEFT JOIN lore_comment c ON c.LoreId=l.LoreId "
+                         f"WHERE {where}", params)
 
     # ── the semantic layer (semantic.py): what a business number MEANS in this company's books ──
     # A metric is a definition plus the known-good numbers it was proved against. It is only

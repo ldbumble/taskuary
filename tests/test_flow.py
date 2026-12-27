@@ -773,3 +773,29 @@ def test_wait_rechecks_external_settlement_without_local_notification(monkeypatc
     monkeypatch.setattr(presswait, 'SETTLE_EVERY', .005)
     checks = iter([False, False, True])
     assert presswait.hold([], lambda: next(checks), timeout=.5, at=(object(), 1688))
+
+
+def test_a_run_that_went_on_to_its_agent_never_says_so_under_the_agents_answer(db):
+    "\"Ran 2 steps in 1.1s, 1 with AI; the agent takes it from here.\" stood under the agent's finished answer (the owner's live app, 2026-12-26)."
+    from unittest import mock
+    from taskuary import ingest
+    s = MemoryStore()
+    src = source(s, [read_dupes(db), {'id': 's2', 'kind': 'agent', 'label': 'Fix them', 'prompt': 'Void the second copy of each pair.'}])
+    tid = run_task(s, src)
+    with mock.patch.object(ingest, '_auto_general'), mock.patch.object(ingest, '_auto_code'): flow.execute(s, src, tid, 'schedule', llm=no_model)
+    assert flow.turn(s, tid, False)['text'] == '' and flow.turn(s, tid, False)['steps']
+    assert not [r for r in s._rows("SELECT Body FROM chatlog WHERE TaskId=? AND Kind='step'", (tid,)) if '"said"' in r['Body']]
+
+def test_a_runs_words_that_come_late_never_stand_under_its_agents_answer(monkeypatch):
+    "His live chat, 2026-12-26: the steps' turn was written done before the run had its words; they came after the agent had answered, as a new turn below it."
+    import time
+    from taskuary import chatlog, turnend
+    s = MemoryStore(); tid = s.create_task({'Title': 'Nightly export', 'Kind': 'general'}, 't'); t0 = time.time() - 100
+    ft = {'kind': 'turn', 'id': f'run:{tid}:1', 'at': '2026-12-26 20:00:05', 'state': 'done', 'steps': [{'k': 'note', 'text': 'Counts: answered'}], 'text': '', 'cards': [], 'started': t0, 'ended': t0 + 2}
+    monkeypatch.setattr(flow, 'turn', lambda *a: dict(ft)); chatlog.ran(s, tid)
+    turnend.begin(s, tid, 't:agent', {'started': t0 + 3, 'ended': t0 + 90, 'text': 'All healthy.'}, state='done', src='a')
+    ft['text'] = 'Ran 2 steps in 1.1s'; chatlog.ran(s, tid); chatlog.ran(s, tid)
+    turns = lambda: [r['Key'] for r in s._rows("SELECT Key FROM chatlog WHERE TaskId=? AND Kind='turn' ORDER BY Id", (tid,))]
+    assert turns() == [f'run:{tid}:1', 't:agent']
+    ft['steps'] = ft['steps'] + [{'k': 'note', 'text': 'Sent'}]; ft['text'] = 'Ran 3 steps'; chatlog.ran(s, tid)
+    assert len(turns()) == 3, 'a run that went on is its next part, below'

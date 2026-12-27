@@ -454,7 +454,7 @@ def test_an_agents_figures_record_and_the_owners_views_read_no_other_profiles_ma
     srv = config.load()['server']
     with mock.patch.object(server, 'store', two):
         c = TestClient(server.app)
-        for path in ('/api/feed', '/api/search?q=payroll', '/api/funnel/pile', '/api/skills/examples'):
+        for path in ('/api/feed', '/api/search?q=payroll', '/api/funnel/pile', '/api/skills/examples', '/api/setup/first-run/task'):
             r = c.get(path, headers={'X-Taskuary-Token': srv['agent_token'], guard.TASK_HDR: guard.task_proof(srv, hb)})
             assert r.status_code == 403 and 'search with your tools' in r.text and 'Salaries' not in r.text, path
         assert c.get('/api/search?q=payroll', headers={'X-Taskuary-Token': srv['token']}).status_code == 200      # his own view, as ever
@@ -533,6 +533,17 @@ def _sent(two, rid, verb='approve'):
     with mock.patch.object(outbound, 'send_out', return_value={'channel': 'email', 'to': [GAIL]}) as send:
         out = verdicts.decide(two, two.get_review(rid), verb)
     return out, [c.kwargs.get('mailbox') for c in send.call_args_list]
+
+
+def test_the_tasks_own_row_filed_after_a_card_never_sets_it_aside(two):
+    """His ask is filed as the task's own row when its first session opens (ownwork.ensure). Landing a beat after a letter was raised, it was heard
+    as a message of somebody else's and set the letter aside: "Not sent - You wrote again after it"."""
+    from taskuary import conversation, ownwork
+    tid = Factory(two).task(title='Bakery rota'); W.set_task(two, tid, 'harbor-bakery', 'owner')
+    rid = slots.draft(two, tid, 'Hi Gail,\n\nThe rota is up.', to=GAIL, subject='Rota')['review_id']
+    mid = ownwork.ensure(two, tid); assert mid
+    conversation.hear(two, tid, mails=[mid])
+    assert two.get_review(rid)['Status'] == 'pending'
 
 
 def test_a_new_email_with_no_from_leaves_from_its_tasks_own_profile_never_the_first_card(two):

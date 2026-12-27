@@ -335,10 +335,9 @@ class ChecksTests(unittest.TestCase):
             self.assertEqual(github.checks('t', 'o/r', 's')['state'], 'none')
 
 
-def armed(s, ci_watch='feedback'):
+def armed(s):
     cid = s.get_connector_by_type('github')['ConnectorId']
     s.save_connector({'ConnectorId': cid, 'Secret': 'ghp_x', 'Active': 1}, 't')
-    s.set_setting('ci_watch', ci_watch, 't')
     s.set_setting('agent_push_enabled', '1', 't')
     return s
 
@@ -349,49 +348,40 @@ class CiLoopTests(unittest.TestCase):
         ci._save_pr(s, tid, {'repo': 'o/r', 'number': 7, 'url': 'https://gh/pr/7', 'state': 'open'})
         return tid
 
+    def check(self, s, tid, how='told', **ck):
+        "One read of its checks -> (what check_task said, what the agent was handed)."
+        from taskuary import general
+        from datetime import datetime, timezone
+        ck = {'state': 'failure', 'total': 2, 'pending': 0, 'at': datetime.now(timezone.utc).isoformat(), 'failed': [{'name': 'ci / test', 'url': 'u', 'summary': '2 failed'}], **ck}
+        with mock.patch.object(github, 'pr', return_value={'number': 7, 'url': 'u', 'head': 'fix', 'sha': 'abc1234def', 'state': 'open'}), \
+             mock.patch.object(github, 'checks', return_value=ck), mock.patch.object(general, 'event_in', return_value=how) as say:
+            return ci.check_task(s, tid), say.call_args[0][2] if say.called else None
+
     def test_red_build_reaches_the_agent_once(self):
         s = armed(MemoryStore()); tid = self._task_with_pr(s)
-        fresh = {'number': 7, 'url': 'u', 'head': 'fix', 'sha': 'abc1234def', 'state': 'open'}
-        ck = {'state': 'failure', 'total': 2, 'pending': 0,
-              'failed': [{'name': 'ci / test', 'url': 'u', 'summary': '2 failed'}]}
-        with mock.patch.object(github, 'pr', return_value=fresh), mock.patch.object(github, 'checks', return_value=ck), \
-             mock.patch.object(terminal, 'say_to_task', return_value=True) as say:
-            out = ci.check_task(s, tid)
-            self.assertEqual((out['state'], out['fed'], out['handed']), ('failure', True, True))
-            self.assertIn('ci / test', say.call_args[0][2]['BodyText'])
-            again = ci.check_task(s, tid)      # same commit, same failures: told once
-        self.assertFalse(again['fed'])
+        out, said = self.check(s, tid)
+        self.assertEqual((out['state'], out['told']), ('failure', True)); self.assertIn('ci / test: 2 failed', said)
+        self.assertIsNone(self.check(s, tid)[1], 'same commit, same failures: told once')
 
-    def test_no_live_session_puts_it_back_on_the_owner(self):
+    def test_no_agent_to_tell_puts_it_back_on_the_owner(self):
         s = armed(MemoryStore()); tid = self._task_with_pr(s)
-        with mock.patch.object(github, 'pr', return_value={'number': 7, 'url': 'u', 'head': 'f', 'sha': 'z', 'state': 'open'}), \
-             mock.patch.object(github, 'checks', return_value={'state': 'failure', 'total': 1, 'pending': 0,
-                                                              'failed': [{'name': 'lint', 'url': '', 'summary': ''}]}), \
-             mock.patch.object(terminal, 'say_to_task', return_value=False):
-            ci.check_task(s, tid)
+        self.assertFalse(self.check(s, tid, how='')[0]['told'])
         self.assertEqual(s.get_task(tid)['Status'], 'open')
+        self.assertTrue([c for c in s.list_comments(tid) if 'ci / test' in c['Body']], 'said on the task')
 
-    def test_a_session_held_for_a_stranger_puts_it_back_on_the_owner_too(self):
-        "say_to_task refused (terminal.stranger_now): nothing went in, so it is the owner's, as with no session at all."
-        from taskuary import origin
+    def test_a_failure_from_long_ago_is_no_news_the_first_time_it_is_read(self):
         s = armed(MemoryStore()); tid = self._task_with_pr(s)
-        with mock.patch.object(github, 'pr', return_value={'number': 7, 'url': 'u', 'head': 'f', 'sha': 'z', 'state': 'open'}),              mock.patch.object(github, 'checks', return_value={'state': 'failure', 'total': 1, 'pending': 0,
-                                                              'failed': [{'name': 'lint', 'url': '', 'summary': ''}]}),              mock.patch.object(terminal, 'say_to_task', side_effect=origin.Refusal(terminal.STRANGER_NOW)):
-            self.assertFalse(ci.check_task(s, tid)['handed'])
-        self.assertEqual(s.get_task(tid)['Status'], 'open')
+        self.assertIsNone(self.check(s, tid, at='2026-01-02T03:04:05Z')[1])
 
-    def test_green_says_nothing(self):
+    def test_a_pull_request_its_agent_opened_from_its_own_shell_is_watched_too(self):
+        s = armed(MemoryStore()); tid = s.create_task({'Title': 'importer', 'Kind': 'coding'}, 't')
+        s.audit('task', tid, 'pr_opened', 'agent', 'agent', {'repo': 'o/r', 'number': 7})
+        self.assertIn('o/r #7', self.check(s, tid)[1])
+
+    def test_green_is_told_where_it_was_waited_for(self):
         s = armed(MemoryStore()); tid = self._task_with_pr(s)
-        with mock.patch.object(github, 'pr', return_value={'number': 7, 'url': 'u', 'head': 'f', 'sha': 'z', 'state': 'open'}), \
-             mock.patch.object(github, 'checks', return_value={'state': 'success', 'total': 3, 'pending': 0, 'failed': []}), \
-             mock.patch.object(terminal, 'say_to_task') as say:
-            out = ci.check_task(s, tid)
-        self.assertEqual(out['state'], 'success'); say.assert_not_called()
-
-    def test_poll_is_off_by_default(self):
-        s = MemoryStore()
-        self.assertEqual(s.get_settings()['ci_watch'], 'off')
-        self.assertEqual(ci.poll(s), 0)
+        self.assertIsNone(self.check(s, tid, state='pending', pending=2, failed=[])[1])
+        self.assertIn('none of the 2 failed', self.check(s, tid, state='success', failed=[])[1])
 
     def test_his_press_opens_the_pr_whatever_the_agents_switch_says(self):
         # the owner, 2026-11-25: a PR card refused because 'Agents may push / deploy' was off left him nothing to press. The switch says
@@ -442,13 +432,13 @@ class DirectPushTests(unittest.TestCase):
     def test_ci_feedback_on_a_direct_push_says_it_is_already_on_the_branch(self):
         s, tid = self._armed()
         ci._save_push(s, tid, {'repo': 'o/r', 'branch': 'main', 'sha': 'abc1234def', 'state': 'pushed'})
-        ck = {'state': 'failure', 'total': 1, 'pending': 0,
+        from datetime import datetime, timezone
+        ck = {'state': 'failure', 'total': 1, 'pending': 0, 'at': datetime.now(timezone.utc).isoformat(),
               'failed': [{'name': 'ci / test', 'url': 'u', 'summary': '1 failed'}]}
-        with mock.patch.object(github, 'checks', return_value=ck), \
-             mock.patch.object(terminal, 'say_to_task', return_value=True) as say:
-            out = ci.check_task(s, tid)
-        self.assertEqual((out['state'], out['kind']), ('failure', 'push'))
-        told = say.call_args[0][2]['BodyText']
+        from taskuary import general
+        with mock.patch.object(github, 'checks', return_value=ck), mock.patch.object(general, 'event_in', return_value='told') as say: out = ci.check_task(s, tid)
+        self.assertEqual((out['state'], out['told']), ('failure', True))
+        told = say.call_args[0][2]
         self.assertIn('ci / test', told)                # the check that failed is what the agent is told
 
 

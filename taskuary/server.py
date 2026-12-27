@@ -2726,8 +2726,13 @@ def _trusted_starts(task_id: int, lifted: bool = True) -> str:
     # Its turn stands starting from the hand-over's own start (turnend.start), and only that: a row put up here after it, for a turn that had
     # already answered, stood "starting" with nothing behind it - the chat read working for good (CI, 2026-12-09: 1 run in 3)
     if _ing.hand_unheard(store, task_id): return 'handed'
-    if _ing.live_agent(store, task_id): return 'already'
-    if not lifted or general.history(store, task_id) or store.last_transcript(task_id): return ''
+    # ...AT WORK, never only there (the owner's live app, 2026-12-26: its session open and at rest, the press answered "already", and "Preparing a
+    # reply" stood over a turn nobody began): one at rest is handed the items still to review, else the press says nothing waited
+    from . import batch, taskstate
+    live = _ing.live_agent(store, task_id)
+    if live == 'run' or live and taskstate.at_work(store, task_id): return 'already'
+    if lifted and batch.hand_waiting(store, task_id): return 'handed'
+    if live or not lifted or general.history(store, task_id) or store.last_transcript(task_id): return ''
     # ...AND A TASK NO AGENT WORKED STARTS AS AN ARRIVAL'S DOES (ingest.start_lifted: _auto_general / _auto_code), a start that cannot run said on
     # the task with its retry (blackboard.record_failure) - a coding start of its own here broke in a bare thread, and nothing said so
     _ing._spawn(_ing._auto_general if general.handles(t) else _ing._auto_code, store, task_id)
@@ -2837,6 +2842,9 @@ def _task_read(task_id: int, whole: bool = False):
     # ...and each row of a card that is a set under tabs carries its tab's name (cardqueue.sets: the one answer to "tabs or a list")
     tabs = {t['rid']: t['name'] for ts in cardqueue.sets(store, task_id).values() for t in ts}
     d['reviews'] = [{**r, 'Tab': tabs[r['ReviewId']]} if r['ReviewId'] in tabs else r for r in d['reviews']]
+    from . import batch as _batch
+    if said := _batch.about(store, task_id, d['reviews']):
+        d['reviews'] = [{**r, 'About': said[r['ReviewId']]} if r['ReviewId'] in said else r for r in d['reviews']]
     # ...and on a task a stranger's words hold, no card waits for a press until he trusts them: the hold and its Trust are the one move
     # (the judge's browser round, 2026-11-19: the reply drafted on a stranger's mail stood as the email card where the hold belonged)
     from . import origin as _origin
@@ -4940,6 +4948,31 @@ async def task_local_path(tid: int, request: Request):
     return {'found': {raw: localpaths.described(p) for raw in asked if (p := localpaths.resolve(raw, allowed))}}
 
 
+@app.post('/api/tasks/{tid}/replay')
+async def make_replay(tid: int, request: Request):
+    """The film the page drew of this task's work, made an MP4 (sharing.replay_video): bytes as the body, like a prompt's picture. Nothing is sent."""
+    from . import sharing
+    _owner_only(request, "a replay is the owner's to make")
+    if not store.get_task(tid): raise HTTPException(404, 'task not found')
+    film = bytearray()
+    async for chunk in request.stream():
+        film += chunk
+        if len(film) > sharing.REPLAY_MAX: raise HTTPException(413, 'that replay is too large')
+    try: return await run_in_threadpool(sharing.replay_video, store, tid, bytes(film), ACTOR)
+    except ValueError as e: raise HTTPException(422, str(e))
+    except RuntimeError as e:
+        logger.warning(f'replay of task {tid} not made: {e}')
+        raise HTTPException(502, 'The video could not be made on this computer. Try again.')
+
+
+# ...before the task's own files: `replays` is no task's number
+@app.api_route('/api/task-outputs/replays/{key}', methods=['GET', 'HEAD'])
+def replay_file(key: str, download: bool = False):
+    from . import sharing
+    if not (p := sharing.replay_file(key)): raise HTTPException(404, 'This video is not kept any more - save it again.')
+    return _serve_file(p, sharing.REPLAY_NAME, 'video/mp4', download, False, '', 'replay')
+
+
 @app.api_route('/api/task-outputs/{tid}/{rel:path}', methods=['GET', 'HEAD'])
 def task_output(tid: int, rel: str, request: Request, download: bool = False, preview: bool = False, sheet: str = '', turn: int = 0, to: str = ''):
     """One file from THIS task's outputs folder - a name inside it, never a path out of it (outputs.resolve). `preview` gives a
@@ -6567,14 +6600,10 @@ def hub_list(request: Request, topic: str = None, q: str = None, kind: str = Non
     status=removed lists what the vote or the owner took off - readable, restorable."""
     ws = _hub_reader(request)
     posts = store.lore_posts(topic or None, q or None, max(1, min(limit, 200)), sort,
-                             'live' if status == 'live' else 'removed', kind or None, workstream=ws, words=ws is not None)       # his own search box finds literally, as it did
+                             status, kind or None, workstream=ws, words=ws is not None)       # his own search box finds literally, as it did
     # the owner's own vote rides on each row so the arrow can show which way they leaned
     for p in posts: p['MyVote'] = next((v['Delta'] for v in store.lore_votes(p['LoreId']) if v['Actor'] == ACTOR), 0)
-    if ws is not None:
-        topics = store._rows("SELECT Topic, COUNT(*) n, MAX(UpdatedAt) last FROM lore WHERE Status='live' AND (IFNULL(Workstream,'')='' OR Workstream=?) GROUP BY Topic", (ws,))
-        return {'topics': topics, 'data': posts, 'count': {'posts': sum(t['n'] for t in topics), 'topics': len(topics),
-                                                          'comments': sum(p['Comments'] for p in posts)}}
-    return {'topics': store.lore_topics(), 'data': posts, 'count': store.lore_count()}
+    return {'topics': store.lore_topics(status, ws), 'data': posts, 'count': store.lore_count(status, ws)}
 
 # ── A JOB OUT TO ANOTHER TASKUARY, AND ONE IN (hubpack.py): the Hub's entries and the skills picked, as one zip that is also an Obsidian
 # vault. Out is his own download; in is shown first (`save` false) and saved by his press on exactly that. Never an agent's call: a pack
@@ -11338,6 +11367,12 @@ def first_run_finish():
     except Exception as e: logger.warning(f'setup: no first Morning digest - {e}')
     return firstrun.state(store)
 
+@app.get('/api/setup/first-run/task')
+def first_run_task(tid: int | None = None):
+    """Setup's last page: the first task an agent worked on, where it stands and what came of it - `tid` the one shown now, kept while it stands."""
+    from . import firsttask
+    return firsttask.read(store, tid)
+
 @app.post('/api/setup/first-run/connector')
 def first_run_connector(body: FirstRunConnBody):
     """A card that signed in (ChatGPT): tested and made the brain everywhere - or the answer says what it said."""
@@ -12404,7 +12439,7 @@ def _poll_reports(backfill_hours: float = 0, what: str = 'syncing',
             logger.warning(f'retrying stranded triage failures failed: {e}')
         _lap('judging')
         # the git loop: a task's PR is watched here, and a red build goes back to the agent
-        # that wrote the code (ci.py) - off unless the owner turned ci_watch on
+        # that wrote the code (ci.py)
         _status_progress(target_store, status, what, phase='checking')
         try:
             from . import ci

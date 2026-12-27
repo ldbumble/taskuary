@@ -21,6 +21,14 @@ const KINDS = {
     DraftText: { action: "comment_issue", repo: "northwind/ledger", number: 12, body: "Fixed in the totals branch - the export rounds to cents now. Thanks for the report.", why: "close the loop" } }], press: /^Comment$/ },
   jira: { rows: [{ Kind: "action", Reason: "the comment Erin asked for", DraftText: { action: "run_tool", type: "jira_comment", item: "NW-12", body: "Deployed this morning - the totals are right again.", why: "she asked" } }], press: /^Dismiss$/ },
   bulk: { rows: [1, 2, 3].map((i) => ({ Kind: "slot", Channel: "email", Batch: "renewals", DraftText: `Hello - your renewal ${i} is due on Friday.`, Deliver: email(`owner${i}@vendor.example`, `Renewal ${i} is due Friday`) })), press: /^Send 3 emails/ },
+  // ...several reviewed together, ended by one card of different acts: each row with what was found on it and what others wrote on it (2026-12-26)
+  reviewed: { source: "batch:github:northwind/portal", items: [
+    { repo: "northwind/portal", number: 41, title: "Counts match the view", propose: "merge", found: "The Hub and Handbook counts now match the view you are in, Live or Removed, even when the list is filtered. 7 database checks and 16 GitHub checks passed. Merge it." },
+    { repo: "northwind/portal", number: 42, title: "Freight reference pack", propose: "merge", found: "Six reference files for US freight, asked for in #25. Documentation only; every link and source was checked. Merge it.", said: [{ who: "Ray Colton", text: "Looks right to me, I use the same terms." }] },
+    { repo: "northwind/portal", number: 43, title: "Software reference pack", propose: "changes", found: "Six reference files for software support. One line says a rollout is at 10% without saying of what, so ask for that first.",
+      said: [{ who: "review-bot", text: "[review by review-bot - association: APP]\nreview-bot reviewed this pull request.\n\ndocs/software.md:18 - P2 **Percentage has no base**\n\nA reader cannot tell whether 10% means tenants, users or requests, and each leads to a different answer to the customer. Name the base, or leave the example open. The same figure is used again in the last section, where it reads as users." }] }],
+    rows: [["merge_pr", 41, "Counts match the view"], ["merge_pr", 42, "Freight reference pack"], ["comment_issue", 43, "Software reference pack"]].map(([action, number, title]) => ({ Kind: "action", Batch: "reviewed",
+      DraftText: { action, repo: "northwind/portal", number, title, why: "All three were read whole.", ...(action === "comment_issue" ? { body: "Thanks for this. Could \"rollout at 10%\" say 10% of tenants, if that is what you mean?" } : { sha: `head${number}`, closeout: true, theirs: true }) } })), press: /^Dismiss$/ },
   sent: { rows: [{ Kind: "draft_reply", Channel: "email", answers: true, Status: "approved", DecidedAt: "2026-11-24 09:05:00", DraftText: "Hi Erin, the plans are attached. Alex",
     FinalText: "Hi Erin, the plans are attached. Alex", Deliver: email("erin@northwind.example", "Re: Vendor plans") }] },
   failed: { rows: [{ Kind: "action", Status: "superseded", ActError: "LinkedIn refused the post: the token has expired - sign in again on its card.", Reason: "the post",
@@ -35,7 +43,7 @@ try {
   await api("/api/setup/first-run/ai", { name: "claude" }); await api("/api/setup/dismiss", { dismissed: true });
   await api("/api/fixture/outbox", {});
   const tasks = {};
-  for (const [k, v] of Object.entries(KINDS).filter(([k]) => !process.env.ONLY || process.env.ONLY.split(",").includes(k))) tasks[k] = (await api("/api/fixture/review-rows", { title: `One card: ${k}`, ...v, press: undefined })).taskId;
+  for (const [k, v] of Object.entries(KINDS).filter(([k]) => !process.env.ONLY || process.env.ONLY.split(",").includes(k))) tasks[k] = (await api("/api/fixture/review-rows", { title: `One card: ${k}`, own: true, ...v, press: undefined })).taskId;
   await mkdir(OUT, { recursive: true });
   const page = await h.newPage();
   const errors = []; page.on("pageerror", (e) => errors.push(e.message)); page.on("console", (m) => { if (m.type() === "error") errors.push(m.text().slice(0, 300)); });

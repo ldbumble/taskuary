@@ -726,7 +726,8 @@ def turn(store, tid: int, at_work: bool) -> dict | None:
     # ...each run its own turn (a write held for his press, then the next run on the same task): one key per task wrote the second run's start
     # and words over the first's - a finished turn, the record of what he saw
     return {'kind': 'turn', 'id': f"run:{int(tid)}:{run['runId']}", 'at': run.get('at') or '', 'state': 'working' if at_work else 'done', 'steps': steps,
-            'text': '' if at_work else str(run.get('summary') or ''), 'cards': [], 'started': t0 or None,
+            # ...a run that went on to its agent ends in the agent's words: its own count stood under them, as if the agent were about to start (2026-12-26)
+            'text': '' if at_work or any(r.get('kind') == 'agent' and r.get('status') == 'ok' for r in run.get('steps') or []) else str(run.get('summary') or ''), 'cards': [], 'started': t0 or None,
             'ended': None if at_work else t0 + (run.get('ms') or 0) / 1000}
 
 
@@ -837,7 +838,7 @@ def _walk(store, src, tid, trigger, llm, ctx, recs, repairs, rec, start, t0, *, 
              else f"Step {stop + 1} failed: {str(recs[-1].get('error') or '').rstrip(' .')}.{nxt}" if failed
              else f"Waiting for your yes on step {stop + 1} - the run goes on from there once you approve it." if stop is not None
              else tally(recs) + (f"; repaired itself {len(repairs)} time{'s' if len(repairs) > 1 else ''}" if repairs else '')
-             + ('; the agent takes it from here.' if agent else '.')
+             + '.'
              # ...and an email that did not go is what the run left the owner: the outcome says it, not only its step's line
              + (f" {plural(len(held), 'email')} {'waits' if len(held) == 1 else 'wait'} for your Send." if (held := [r for r in recs if r.get('kind') == 'draft' and r.get('review_id')]) else ''))
     if (in_chat or cfg.get('show_result') is True) and stop is None and closed is None and not agent:

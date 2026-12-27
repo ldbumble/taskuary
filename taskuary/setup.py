@@ -63,10 +63,15 @@ def _inbound(store, types=INBOUND) -> list:
     return out
 
 
+def inbound_channels() -> tuple:
+    "The channels a source of his brings work in by - never Taskuary's own reports."
+    from .channels import CH2SRC
+    return tuple(dict.fromkeys(CH2SRC[t] for t in INBOUND if t in CH2SRC))
+
+
 def _first_items(store) -> list:
     """A small review sample of real inbound results, without reports hiding them behind a cap."""
-    from .channels import CH2SRC
-    channels = tuple(dict.fromkeys(CH2SRC[t] for t in INBOUND if t in CH2SRC))
+    channels = inbound_channels()
     return store._rows(f'''SELECT MessageId, TaskId, Subject, Channel FROM message
         WHERE Channel IN ({','.join('?' for _ in channels)})
           AND IFNULL(Direction,'in') <> 'out'

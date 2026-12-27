@@ -85,7 +85,7 @@ _RULES = [
     # ...its scheme starts where a run of scheme letters starts: tried from every letter of a long run, it was quadratic and a 200k-letter
     # message hung the seed's scrub past a minute
     _rule(r'(?P<head>(?<![a-z0-9+.\-])[a-z][a-z0-9+.\-]*://[^\s:/@]+:)(?P<pw>[^\s/@]+)(?=@)', lambda m: m.group('head') + _ph('url-credentials')),
-    _rule(r'(?P<k>password|pwd)\s*=\s*(?P<v>[^;\s]+)', lambda m: f"{m.group('k')}={_ph('password')}", _W, re.I),
+    _rule(r'(?P<k>password|pwd)\s*=\s*(?P<v>(?!\[redacted:)[^;\s]+)', lambda m: f"{m.group('k')}={_ph('password')}", _W, re.I),
     # a JSON object's key that names a credential (_cred_name). The labelled-value rule below wants `client_secret: foo`, not
     # `"client_secret": "foo"`.
     _rule(r'(?P<k>"(?P<n>[A-Za-z0-9_.\-]{2,80})"\s*:\s*")(?P<v>[^"]{6,})"',
@@ -109,6 +109,70 @@ _RULES = [
 def secrets(text) -> str:
     "Every credential-shaped thing in `text`, replaced by a labelled placeholder - what is shown or kept HERE (scrub is what leaves)."
     return _run(_RULES, str(text or ''))
+
+
+# A COMMAND ON HIS SCREEN (the owner, 2026-12-26: a step's row shows what the agent ran): the same credentials, and the ones only a command's own
+# grammar names - an option's value (--password x, --token=x), a sign-in (curl -u name:x), a header (Authorization: ..., X-Api-Key: ...), a variable set
+# in front of it (PGPASSWORD=x) and an address's own field (?access_token=x). An option that takes no value there keeps the next word
+_VAL = r"""(?:"(?:\\.|`.|[^"\\`])*(?:"|\Z)|'(?:''|[^'])*(?:'|\Z)|\\.|`.|[^\s"';|&\\`])+"""
+
+
+def _curl_login(m):
+    raw = m.group('v')
+    if raw.startswith(MARK): return m.group(0)      # hidden already: its own colon is no sign-in's
+    q = raw[0] if raw[0] in ('"', "'") else ''
+    value = raw[1:] if q else raw
+    user, colon, _ = value.partition(':')
+    return m.group('k') + q + user + colon + _ph('password') + q if colon else m.group(0)
+
+
+def _quoted_header(m):
+    value = m.group('v')
+    if not value.strip() or not _cred_name(m.group('n')): return m.group(0)
+    space = ' ' if value[0].isspace() else ''
+    return m.group('q') + m.group('k') + space + _ph('secret') + m.group('end')
+
+_CMD = [
+    _rule(r'(?P<k>--?(?:[a-z]+[-_])*(?:password|passwd|passphrase|pass|token|secret|api[-_]?key|access[-_]?key|secret[-_]?key|private[-_]?key|credentials?)(?:=|\s+))(?!-)(?P<v>' + _VAL + ')',
+          lambda m: m.group('k') + _ph('secret'), r'(?<!\S)', re.I),
+    _rule(r'(?P<k>(?:curl|wget|https?)\s(?:[^|;&\n]{0,300}?\s)?(?:-u(?:=|\s*)|--(?:proxy-)?user(?:=|\s+)))(?P<v>' + _VAL + ')', _curl_login, _W),
+    # ...a program that takes its password as a plain option: a registry's sign-in, sshpass, a database's client, a secret being set
+    _rule(r'(?P<k>(?:(?:docker|podman|helm|npm)\s(?:[^|;&\n]{0,300}?\s)?login\s(?:[^|;&\n]{0,300}?\s)?-p\s+|sshpass\s+-p\s*|(?:mysql|mysqldump|mariadb)\s(?:[^|;&\n]{0,300}?\s)?-p(?=\S)|gh\s+secret\s+set\s(?:[^|;&\n]{0,300}?\s)?(?:-b|--body)(?:=|\s+)))(?P<v>' + _VAL + ')',
+          lambda m: m.group('k') + _ph('secret'), _W),
+    # Keep all whitespace after the colon in the value so a missing closing quote cannot rescan it.
+    _rule(r"""(?P<q>["'])(?P<k>(?P<n>[A-Za-z][A-Za-z0-9-]{2,40})\s*:)(?P<v>(?:\\.|`.|(?!(?P=q))[^\\`])*)(?P<end>(?P=q)|\Z)""",
+          _quoted_header),
+    _rule(r'(?P<k>(?:proxy-)?authorization\s*:\s*(?:(?:basic|bearer|token|digest)\s+)?)(?P<v>(?!(?:basic|bearer|token|digest)\s)[^\s"\'$[][^\s"\']*)', lambda m: m.group('k') + _ph('secret'), _W, re.I),
+    _rule(r'(?P<k>(?:-H|--header)(?:=|\s*)["\']?(?P<n>[A-Za-z][A-Za-z0-9-]{2,40})\s*:\s*)(?P<v>[^\s"\'$[][^\s"\']*)',
+          lambda m: m.group('k') + _ph('secret') if _cred_name(m.group('n')) and m.group('n').lower() not in ('authorization', 'proxy-authorization') else m.group(0), r'(?<!\S)'),
+    _rule(r'(?P<k>(?P<n>[A-Za-z_][A-Za-z0-9_]{2,60})=)(?!\$)(?P<v>' + _VAL + ')',
+          lambda m: m.group('k') + _ph('secret') if _cred_name(m.group('n')) or m.group('n').upper().endswith(('PASSWORD', 'PASSWD')) else m.group(0), r'(?<![A-Za-z0-9_\[])'),
+]
+
+
+@functools.lru_cache(maxsize=4096)
+def command(text: str) -> str:
+    "A command as his screen shows it: every credential in it a labelled placeholder (secrets, and an option's, a header's, a variable's own)."
+    # Match whole command values before the generic scrub can consume a quoted value's opening.
+    return secrets(_run(_CMD, text))
+
+
+def command_argv(args: list) -> list | str:
+    """command() for a list of arguments, where one argument is one value however many words it holds. A list with nothing to hide stays the list
+    it was; else its line. A script among them (bash -lc SCRIPT) is read as the command it is and never quoted again: its own quotes were taken
+    for the end of a value, and the address after a header went with it."""
+    values, out, probe = [str(a) for a in args], [], 'a:zzvaluezz'
+    for i, v in enumerate(values):
+        # ...what a value here is, asked of the rules themselves: does one standing in this place get hidden? (the program, and the words just before)
+        before = ' '.join(w if re.fullmatch(r'[\w./:@=+-]+', w) else 'x' for w in (values[:i] if i < 12 else values[:4] + values[i - 8:i]))
+        hidden = lambda word: probe not in command(f'{before} {word}')
+        head = re.match(r'(?:-H\s*|--header=)?([A-Za-z][A-Za-z0-9-]{2,40})\s*:\s*', v)
+        key = re.match(r'--?[\w-]+=|[A-Za-z_]\w*=|-p(?=.)', v)
+        if head and _cred_name(head[1]): out.append(head[0] + _ph('secret'))
+        elif i and v and not v.startswith('-') and hidden(probe): out.append(_ph('secret'))
+        elif key and hidden(key[0] + probe): out.append(key[0] + _ph('secret'))
+        else: out.append(command(v))
+    return args if out == values else ' '.join(out)
 
 
 _SSN_LABEL = r'(?:ssn|ss\#|s\.s\.n\.?|social[\s_-]*security(?:[\s_-]*(?:number|num|no\.?|\#))?|social)'

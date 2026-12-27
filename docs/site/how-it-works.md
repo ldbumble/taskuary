@@ -170,7 +170,8 @@ leaving anything you wrote outside that block alone.
 
 - **Chat** — the work rail and the Assistant, with the task on the table; what goes out waits in
   the task's chat with its own Send.
-- **Game** — the same items as an office you walk around: people in the lobby, fyi's in the coffee room.
+- **Game** — the same items as a line at your desk, one at a time in the rail's order. Each card has the buttons the chat has, and
+  nothing is sent until you press Send. What you deal with leaves, the next one steps up, and five make a round.
 - **Board** (Developer mode) — every agent and its session, full screen: **Columns** of queued,
   working, waiting and completed tasks, the **Wall** of live terminals side by side, and **Live handoffs**.
 - **Reports** — connected data on a schedule, routines and skills; see [Reports and the Advisor](reports).

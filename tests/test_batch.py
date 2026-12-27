@@ -392,6 +392,178 @@ class OwnerActionTests(unittest.TestCase):
         self.assertEqual({i['State'] for i in self.s.batch_items(self.tid)}, {'ended'})
         self.assertEqual(self.s.get_task(self.tid)['Status'], 'done')
 
+    # ── its agent follows through, and nothing it left reads done (the owner, 2026-12-26: "Sometimes it feels like it drops me") ──
+    at = '2026-01-02T03:04:05Z'                              # ...when its checks ended: long before its agent's last turn
+    heads = {}
+    def checks(self, **by):
+        "One read of GitHub: `by` number -> how its checks stand. -> what its agent was handed, or None."
+        from taskuary import ci, general, github
+        ck = lambda tok, repo, sha: {'state': (st := by[sha]), 'total': 3, 'pending': int(st == 'pending'), 'at': self.at, 'unread': '502' if st == 'unread' else '',
+                                     'failed': [{'name': 'CodeQL', 'summary': '1 new alert'}] if st == 'failure' else []}
+        with mock.patch.object(ci, '_conn', return_value={'Secret': 'tok'}), mock.patch.object(github, 'checks', side_effect=ck), \
+             mock.patch.object(github, 'pr', side_effect=lambda tok, repo, n: {'number': n, 'sha': self.heads.get(n, f'reviewed{n}'), 'state': 'open'}), \
+             mock.patch.object(general, 'event_in', return_value='told') as told:
+            ci.poll(self.s)
+        self.assertLessEqual(told.call_count, 1, 'one event for all that came in')
+        return told.call_args[0][2] if told.called else None
+
+    def test_checks_that_finish_wake_the_agent_that_waited_for_them_once_pass_or_fail(self):
+        self.reviewed()
+        self.assertIsNone(self.checks(reviewed1='pending', reviewed2='pending'))
+        said = self.checks(reviewed1='success', reviewed2='pending')
+        self.assertIn('#1', said); self.assertIn('none of the 3 failed', said); self.assertNotIn('#2', said)
+        said = self.checks(reviewed1='success', reviewed2='failure')
+        self.assertIn('#2', said); self.assertIn('CodeQL: 1 new alert', said); self.assertNotIn('#1', said)
+        self.assertIsNone(self.checks(reviewed1='success', reviewed2='failure'), 'once per commit')
+
+    def test_checks_in_while_a_card_waits_are_told_once_it_is_settled(self):
+        from taskuary import cardqueue
+        self.reviewed(); self.checks(reviewed1='pending', reviewed2='pending')
+        with mock.patch.object(cardqueue, 'row_over', return_value=False): self.assertIsNone(self.checks(reviewed1='success', reviewed2='success'))
+        said = self.checks(reviewed1='success', reviewed2='success')
+        self.assertIn('#1', said); self.assertIn('#2', said)
+
+    def test_checks_its_agent_had_already_seen_are_no_news_and_ones_after_its_turn_are(self):
+        self.reviewed()
+        self.assertIsNone(self.checks(reviewed1='success', reviewed2='failure'))
+        self.assertIsNone(self.checks(reviewed1='success', reviewed2='failure'))
+
+    def test_checks_that_began_and_ended_between_two_reads_are_told(self):
+        from datetime import datetime, timezone
+        self.reviewed(); self.at = datetime.now(timezone.utc).isoformat()
+        self.assertIn('#1', self.checks(reviewed1='success', reviewed2='success'))
+        self.assertIsNone(self.checks(reviewed1='success', reviewed2='success'))
+
+    def test_checks_on_what_its_agent_pushed_reach_it_whoever_opened_the_pull_request(self):
+        "His week, 2026-12-26: agents pushed on ten tasks and nine had no pull request on record - a fix on somebody's, a branch of its own - so none was told."
+        import json
+        self.reviewed(); self.s.update_batch_item(self.tid, self.s.batch_items(self.tid)[1]['ConversationId'], {'Propose': 'changes'})
+        went = lambda repo, line: self.s.audit('task', self.tid, 'walled_push_done', 'agent', 'agent', {'command': 'git push', 'said': f'To https://github.com/{repo}.git\n   {line}\n'})
+        went('erin/portal', '1111111..abc1234  HEAD -> fix'); went('northwind/portal', '2222222..beef123  HEAD -> own')
+        self.heads = {2: 'abc1234def'}
+        self.assertIsNone(self.checks(reviewed1='success', abc1234def='pending', abc1234='none', beef123='pending'))
+        said = self.checks(reviewed1='success', abc1234def='failure', abc1234='none', beef123='success')
+        self.assertIn('northwind/portal #2', said); self.assertIn('own', said); self.assertNotIn('#1', said); self.assertEqual(said.count('checks are in on'), 2)
+
+    def test_a_pull_request_nobody_here_pushed_to_is_not_read_as_its_work(self):
+        self.reviewed(); self.s.update_batch_item(self.tid, self.s.batch_items(self.tid)[1]['ConversationId'], {'Propose': 'changes'})
+        self.checks(reviewed1='pending'); said = self.checks(reviewed1='success'); self.assertIn('#1', said); self.assertNotIn('#2', said)
+
+    def test_a_rerun_on_the_same_commit_is_told_again(self):
+        self.reviewed(); self.checks(reviewed1='pending', reviewed2='pending')
+        self.assertIn('CodeQL', self.checks(reviewed1='failure', reviewed2='pending'))
+        self.checks(reviewed1='pending', reviewed2='pending')
+        self.assertIn('none of the 3 failed', self.checks(reviewed1='success', reviewed2='pending'))
+        self.assertIn('failed [', self.checks(reviewed1='failure', reviewed2='pending'), 'a slower check that came in red after a pass')
+
+    def test_checks_github_will_not_answer_for_are_never_a_pass_and_never_said_to_run_for_good(self):
+        from taskuary import ci
+        self.reviewed(); self.checks(reviewed1='pending', reviewed2='success')
+        for n in range(ci.UNREAD):
+            self.assertEqual(ci.pending(self.s, self.tid), {'northwind/portal#1'})
+            self.assertIsNone(self.checks(reviewed1='unread', reviewed2='success'))
+        self.assertEqual(ci.pending(self.s, self.tid), set(), 'his to look at')
+        self.assertIn('#1', self.checks(reviewed1='success', reviewed2='success'), 'and told once it answers')
+
+    def test_checks_that_come_in_never_answer_a_question_of_its_agents(self):
+        from taskuary import ingest
+        self.reviewed(); self.checks(reviewed1='pending', reviewed2='pending')
+        with mock.patch.object(ingest, 'asked', return_value='it asked you'): self.assertIsNone(self.checks(reviewed1='success', reviewed2='success'))
+        self.assertIn('#1', self.checks(reviewed1='success', reviewed2='success'))
+
+    def test_what_its_agent_stopped_with_is_never_done(self):
+        from taskuary import taskstate
+        self.reviewed(); batch.report(self.s, self.tid, 2, 'One line is wrong.', propose='changes')
+        at = lambda: ((st := taskstate._standing(self.s, self.tid, 'agentdone')), taskstate._held('agentdone', st))
+        self.assertEqual(at()[0]['left'], [], 'no agent worked it yet')
+        from taskuary import card
+        with mock.patch.object(batch, 'finished', return_value=True), mock.patch.object(card, 'waiting', return_value=[]):      # ...their senders trusted
+            st, key = at()
+            self.assertEqual((st['waits_on'], key, st['left']), ('you', 'blocked', ['#1: ready to merge', '#2: needs a change']))
+            self.assertEqual(taskstate._held('stopped', st), 'stopped', 'one he stopped says so')
+            self.checks(reviewed1='pending', reviewed2='success')
+            batch.act(self.s, self.tid, 2, 'settle')
+            st, key = at()
+            self.assertEqual((st['waits_on'], st['who'], key), ('them', 'GitHub', 'theirs'), "all that is left is GitHub's to finish")
+            batch.act(self.s, self.tid, 1, 'settle')
+            self.assertEqual(at()[0]['left'], [])
+
+    def test_what_is_left_of_a_mailbox_is_said_the_same(self):
+        from taskuary import taskstate
+        ms = [self.s.add_message({'ExternalId': f'm{n}', 'ConversationId': f'c{n}', 'Channel': 'email', 'SourceName': 'alex@northwind.example', 'Subject': f'Invoice {n}',
+                                  'FromName': 'Erin Blake', 'FromEmail': 'erin@vendor.example', 'BodyText': 'Please pay.', 'Status': 'triaging'}) for n in (1, 2)]
+        tid = batch.create(self.s, 'email', 'alex@northwind.example', [self.s.get_message(m) for m in ms], kind='general')
+        batch.report(self.s, tid, 1, 'It matches the order.')
+        from taskuary import card
+        with mock.patch.object(batch, 'finished', return_value=True), mock.patch.object(card, 'waiting', return_value=[]):
+            self.assertEqual(taskstate.standing(self.s, tid, 'agentdone')['left'], ['Invoice 1: reviewed, waiting for your decision', 'Invoice 2: not finished'])
+
+    # ── every item reviewed has its row, with what he decides it by (the owner, 2026-12-26) ──
+    def mixed(self, propose='changes'):
+        "#1 is one to merge, #2 needs a change - with a review a bot wrote on it before the pull request itself came in."
+        self.s.add_message({'Channel': 'github', 'Status': 'attached', 'FromName': 'review-bot', 'TaskId': self.tid, 'ConversationId': 'gh:northwind/portal#2', 'ExternalId': 'rb1',
+            'BodyText': '[review by review-bot - association: APP]\nreview-bot reviewed this pull request.\n\napp.py:9 - <a href=""><img alt="P1" src="x.svg"></a> **Reads past the end**'})
+        for n in (1, 2): self.s.update_batch_item(self.tid, f'gh:northwind/portal#{n}', {'Sha': f'reviewed{n}'})
+        batch.report(self.s, self.tid, 1, 'Counts match the view now. 7 checks passed.', propose='merge')
+        return batch.report(self.s, self.tid, 2, 'A freight pack. One line says 10% where it means 10% of tenants.', propose=propose)
+
+    ENDS = [{'how': 'merge', 'number': 1}, {'how': 'comment', 'number': 2, 'text': 'Could the line say 10% of tenants?'}]
+    def ends(self, items):
+        from fastapi.testclient import TestClient
+        from taskuary import server
+        from test_agent_toolbox import hdr
+        with mock.patch.object(server, 'store', self.s):
+            r = TestClient(server.app).post(f'/api/mcp?task={self.tid}', headers=hdr(self.tid), json={'jsonrpc': '2.0', 'id': 1, 'method': 'tools/call',
+                'params': {'name': 'propose', 'arguments': {'kind': 'git', 'why': 'Both were read whole.', 'items': items}}}).json()['result']
+        self.assertFalse(r['isError'], r)
+        return self.s._rows("SELECT * FROM review WHERE TaskId=? AND Status='pending' ORDER BY ReviewId", (self.tid,))
+
+    def test_one_that_needs_a_change_has_its_row_on_the_one_card(self):
+        said = self.mixed()['next']
+        self.assertIn('{"how": "merge", "number": 1}', said); self.assertIn('{"how": "comment", "number": 2', said)
+        rows = self.ends(self.ENDS)
+        self.assertEqual(len(rows), 2); self.assertEqual(len({r['Batch'] for r in rows} - {None}), 1, 'one card')
+        self.assertEqual(batch.ending(self.s, self.tid), '', 'each has its card')
+
+    def test_each_row_says_what_was_found_and_what_others_wrote_on_it(self):
+        from fastapi.testclient import TestClient
+        from taskuary import server
+        self.mixed(); rows = self.ends(self.ENDS)
+        one, two = batch.about(self.s, self.tid, rows).values()
+        self.assertEqual((one['found'], one['said']), ('Counts match the view now. 7 checks passed.', []))
+        self.assertTrue(two['found'].startswith('A freight pack.'))
+        self.assertEqual(two['said'], [{'who': 'review-bot', 'text': 'app.py:9 - P1 Reads past the end'}])
+        with mock.patch.object(server, 'store', self.s), mock.patch('taskuary.origin.keeps_him', return_value=False):      # ...once he trusted the sender
+            got = TestClient(server.app).get(f'/api/tasks/{self.tid}').json()['reviews']
+        self.assertEqual({r['ReviewId']: r['About'] for r in got}, batch.about(self.s, self.tid, rows), 'the page is sent it')
+
+    def test_one_press_merges_the_one_and_posts_his_words_on_the_other(self):
+        from taskuary import bulkcard, ci, general, ghcloseout, github
+        self.mixed(); rows = self.ends(self.ENDS)
+        seen = {'state': 'clean', 'ok': True, 'reason': '', 'note': '', 'offers': [], 'method': 'squash', 'pr': {'sha': 'newer', 'url': 'u'}}
+        with mock.patch.object(ci, '_conn', return_value={'Secret': 'tok'}), mock.patch.object(ghcloseout, 'assess', return_value=seen), \
+             mock.patch.object(github, 'merge_pr', return_value='abcdef123') as merge, mock.patch.object(github, 'comment_issue', return_value='u2') as say, \
+             mock.patch.object(general, 'to_agent', return_value='woke'):
+            st = bulkcard.run(self.s, rows[0]['Batch'], wait=True)
+        self.assertEqual((st['done'], st['failed']), (2, 0), st)
+        self.assertEqual(merge.call_args[0][2:4], (1, 'reviewed1')); say.assert_called_once_with('tok', 'northwind/portal', 2, 'Could the line say 10% of tenants?')
+        self.assertEqual({i['Place']: i['State'] for i in self.s.batch_items(self.tid)}, {1: 'ended', 2: 'done'})
+
+    def test_closing_one_leaves_the_task_open_for_the_others(self):
+        from taskuary import ci, general, github, verdicts
+        self.mixed('close'); rows = self.ends([self.ENDS[0], {'how': 'close', 'number': 2, 'text': 'Already in.'}])
+        with mock.patch.object(ci, '_conn', return_value={'Secret': 'tok'}), mock.patch.object(github, 'close_issue', return_value='u') as shut, \
+             mock.patch.object(general, 'to_agent', return_value='woke'):
+            verdicts.decide(self.s, self.s.get_review(rows[1]['ReviewId']), 'approve')
+        self.assertEqual(shut.call_args[0][1:3], ('northwind/portal', 2))
+        self.assertEqual([i['State'] for i in self.s.batch_items(self.tid)], ['needs_you', 'done'])
+        self.assertNotIn('Closed out', ' '.join(c['Body'] for c in self.s.list_comments(self.tid)))
+
+    def test_a_comment_goes_only_on_an_item_of_its_own_task(self):
+        from taskuary import agenttools
+        self.mixed()
+        with self.assertRaises(ValueError): agenttools.git_act(self.s, self.tid, {'how': 'comment', 'number': 99, 'text': 'x'})
+
     def test_a_merge_card_takes_only_a_reviewed_pull_request_of_its_own_batch(self):
         self.reviewed(); self.s.update_batch_item(self.tid, 'gh:northwind/portal#2', {'State': 'waiting'})
         for n in (2, 99):

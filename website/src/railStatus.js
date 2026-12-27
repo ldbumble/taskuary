@@ -6,8 +6,8 @@
 import { KIND_META, LANE_META, STATE_META, rowMeta, taskStateMeta } from "./funnelPile.js";
 
 // THE ONLY BADGES (the owner, 2026-10-22: too many emojis on the rail): the hand of somebody - or an agent - waiting on you, which
-// waves, and the flag of a reply ready to send. Every other state is the plain logo; its words are the icon's label and hover.
-export const BADGE = { blocked: "👋", asked: "👋", approve: "🏁" };
+// waves - a sender waiting for his Trust among them (the owner, 2026-12-26) - and the flag of a reply ready to send. Every other state is the plain logo; its words are the icon's label and hover.
+export const BADGE = { blocked: "👋", asked: "👋", held: "👋", approve: "🏁" };
 // where a badge moves: the hand waves; the flag holds still. `ring` is the agent at work.
 export const ANIM = { blocked: "wave", asked: "wave" };
 

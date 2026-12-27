@@ -25,6 +25,12 @@ small buttons in the task's top-right corner.
 you need next, three or four in all; the rest wait in **More ▾** at its end. The task's title bar holds only its status,
 **Expand** and **×**.
 
+**Share** in that row has one more way once an agent has finished: **Replay video**. It plays what the agent did as a short film,
+from the first step to the last, and ends on one line you can change. The film shows kinds of step and numbers only: no name,
+message, file or title from the task is ever in it. **Save video** makes an MP4 on this computer, and where your browser can hand
+files to other apps there is a **Share** button too. Nothing is sent until you press. **Report a problem** has the same film as
+**Play it back**, next to **Copy script**.
+
 Under the task is one small bar, **Nav**: **Back** and **Next**, each greyed where there is nowhere to
 go. The chat is a separate pill in the corner; type there and a window opens out of it, about the
 task on the table.

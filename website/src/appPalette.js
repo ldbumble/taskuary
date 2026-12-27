@@ -2,7 +2,7 @@
 // existing light value as fallback; only the dark root declares these properties.
 export const DARK = {
   canvas: "#2a2925", panel: "#33312d", inset: "#3d3b36",
-  bubble: "#474540", "bubble-muted": "#bbb6ae",   // the chat's boxes, and the small grey words in them
+  bubble: "#474540", "bubble-muted": "#bbb6ae", "bubble-line": "#66635c",   // the chat's boxes, the small grey words and the lines in them
   text: "#eeeae3", secondary: "#c6c0b7", muted: "#aaa59d",
   border: "#4a4741", "border-strong": "#606368", scrollbar: "#606368",
   link: "#a8c4d9", success: "#abc9a5", danger: "#e5a3ae", warning: "#dac18c", purple: "#c9afd8",

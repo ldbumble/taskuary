@@ -53,11 +53,11 @@
   @keyframes tqLandClears { from, 18% { opacity: 0; } 50% { opacity: 1; } to { opacity: 0; } }
   @keyframes tqLandLift { from, 35% { opacity: 1; } to { opacity: 0; } }
 }
-/* EVERY BOX IN THE CHAT IS ONE SOFT GREY, NO LINE ROUND IT (the owner, 2026-12-27, of a grey fill for what came in beside a white, outlined box for his
-   own: "something doesn't look right about that" - and of the looks drawn beside it: "all gray"): what he types, what he presses, a mail, a Teams line,
-   a check-back, an ask nobody typed. The head alone says who - its place's bare logo, then the name (SourceMark.jsx); his own words have none.
-   The small grey words inside are a step stronger than on the page, so they read as well on the fill */
-.tq-aui-user-bubble, .tq-aui-chat .tq-aui-arrived, .tq-conv-pending-row { --tq-muted: var(--tq-bubble-muted, #645e54); background: var(--tq-bubble, #efeeed); }
+/* WHOSE WORDS THEY ARE, SAID BY THE HEAD ALONE: EVERY BOX IN THE CHAT IS ONE SOFT GREY, NO LINE ROUND IT (the owner, 2026-12-27, of a grey fill for
+   what came in beside a white, outlined box for his own: "something doesn't look right about that" - and of the looks drawn side by side: "all gray").
+   What he types or presses, a mail, a Teams line, a check-back, an ask nobody typed, a line that waits: its place's bare logo and its name head it
+   (SourceMark.jsx), and his own words have no head. The small grey words and the lines drawn inside are a step stronger than on the page, to show on the fill */
+.tq-aui-user-bubble, .tq-aui-chat .tq-aui-arrived, .tq-conv-pending-row { --tq-muted: var(--tq-bubble-muted, #645e54); --tq-border: var(--tq-bubble-line, #d3d0ca); background: var(--tq-bubble, #efeeed); }
 .tq-aui-head-mark { display: inline-grid; place-items: center; width: 14px; height: 14px; margin-right: 6px; vertical-align: -2.5px; }
 /* ...a chat drawn in a narrow pane keeps less room at its sides */
 @container tq-chat (max-width: 520px) { .tq-aui-viewport { padding-left: 12px; padding-right: 12px; } }

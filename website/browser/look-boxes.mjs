@@ -6,14 +6,14 @@ const line = "background:var(--tq-panel,#fff)!important;border-color:var(--tq-bo
 const LOOKS = { real: "" };
 const h = await startHarness(), log = []; let tid = 0;
 for (const [nm, title] of [['x', /February price/], ['k', /Every kind of box/]]) { tid = 0;
-try { for (const [w, H, d] of [[1440, 1150, 2], [390, 1100, 3]]) { const page = await h.newPage(); page.on("pageerror", (e) => /localStorage/.test(e.message) || log.push(`pageerror ${e.message}`)); await page.setViewport({ width: w, height: H, deviceScaleFactor: d });
+try { for (const [w, H, d] of [[1440, 1150, 2], [390, 1100, 3], [1440, 1600, 2]]) { const page = await h.newPage(); page.on("pageerror", (e) => /localStorage/.test(e.message) || log.push(`pageerror ${e.message}`)); await page.setViewport({ width: w, height: H, deviceScaleFactor: d });
   await page.emulateMediaFeatures([{ name: "prefers-color-scheme", value: theme }, { name: "prefers-reduced-motion", value: "reduce" }]);
   await page.goto(h.ui, { waitUntil: "domcontentloaded" }); await page.waitForSelector(".tq-chat-body", { timeout: 60000 }); await sleep(2500);
   if (!tid) { await page.evaluate((t) => [...document.querySelectorAll(".tq-pile-row .card")].find((e) => new RegExp(t).test(e.textContent))?.click(), title.source); await sleep(2500); tid = await page.evaluate(() => Number((/TQ-0*(\d+)/.exec(document.querySelector(".tq-chat-body")?.textContent || "") || /task=(\d+)/.exec(location.hash) || [])[1] || 0)); log.push(`tid ${tid}`); }
   await page.evaluate((t) => { location.hash = `#task=${t}`; }, tid); await sleep(5000);
   await page.evaluate(() => document.head.append(Object.assign(document.createElement("style"), { id: "look" })));
   for (const [n, css] of Object.entries(LOOKS)) { await page.evaluate((c) => { document.getElementById("look").textContent = c; const v = document.querySelector(".tq-aui-viewport"); v.scrollTop = 0; }, css); await sleep(500);
-    await page.screenshot({ path: path.join(OUT, `${nm}-${n}-${w}-${theme}-top.png`), captureBeyondViewport: false });
-    await page.evaluate(() => { const v = document.querySelector(".tq-aui-viewport"); v.scrollTop = v.scrollHeight; }); await sleep(500); await page.screenshot({ path: path.join(OUT, `${nm}-${n}-${w}-${theme}-end.png`), captureBeyondViewport: false }); }
+    await page.screenshot({ path: path.join(OUT, `${nm}-${n}-${w}-${H}-${theme}-top.png`), captureBeyondViewport: false });
+    await page.evaluate(() => { const v = document.querySelector(".tq-aui-viewport"); v.scrollTop = v.scrollHeight; }); await sleep(500); await page.screenshot({ path: path.join(OUT, `${nm}-${n}-${w}-${H}-${theme}-end.png`), captureBeyondViewport: false }); }
   log.push(await page.evaluate(() => { const v = document.querySelector(".tq-aui-viewport").getBoundingClientRect(); return `viewport ${JSON.stringify(v)}\n` + [...document.querySelectorAll(".tq-aui-user-bubble, .tq-aui-arrived, .tq-aui-press-line")].map((e) => { const s = getComputedStyle(e); return `${e.className} | ${s.backgroundColor} | ${s.borderColor} | ${e.textContent.slice(0, 70)}`; }).join("\n"); }));
   await page.close(); } } catch (e) { log.push(`FAILED ${e.stack}`); } finally { if (nm === 'k') { await writeFile(path.join(OUT, `log-x-${theme}.txt`), log.join("\n") + "\n"); console.log(log.join("\n")); await h.close(); } } }

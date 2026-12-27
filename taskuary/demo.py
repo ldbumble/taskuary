@@ -807,7 +807,7 @@ def seed_set_ups(store, f):
 
 def seed(store) -> int:
     """Build the demo's world. Idempotent: a home that already has work in it is left alone."""
-    from . import artifacts, general
+    from . import artifacts, chatlog, general
     from .store import task_ref
     from .testing import Factory
     if store.list_tasks(): return 0
@@ -1047,6 +1047,7 @@ def seed(store) -> int:
     seed_set_ups(store, f)
     seed_scene(store, f)
     seed_ai_usage(store)          # ...and the morning's asks, for their "AI used" folds
+    chatlog.settled(30)          # ...every card in its chat first: what waits on her is counted off the chat's rows
     run_dashboards(store)
     # ...AND THE PEOPLE WHOSE LETTERS IT HAS DRAFTS FOR ARE ONES SHE TRUSTS (CI 2026-11-19: the vendor's invoice - the tour's Send - stood
     # held behind a Trust the demo refuses, its card drawn nowhere): her Trust, given before the morning, by its one road (senders.vouch)
@@ -1167,7 +1168,7 @@ def seed_scripts(store, f) -> int:
 
 def seed_agent_day(store, f) -> int:
     """The general agent's finished work on six of the morning's asks. Returns how many messages it wrote."""
-    from . import config, general, outputs, reports, verdicts
+    from . import chatlog, config, general, outputs, reports, turnend, verdicts
     made, tids = 0, {}
     # ...six more rows than the rail's old cap held (funnel_max, a retained value nothing applies now)
     store.set_setting('funnel_max', '40', 'demo')
@@ -1220,6 +1221,7 @@ def seed_agent_day(store, f) -> int:
     mail(t, 'Erin Blake', 'eblake@northwind.example', 'email', 'RE: September overtime by site',
          'Thanks - could you put August next to it so we can see what changed? The review is Thursday at 10.', 141, why='same')
     said(t, 140.5, 'brief', AGENT_BRIEF)
+    turnend.begin(store, t, f't:demo-{t}', {'started': time.time()}, state='working')       # ...a turn at work rewrites the draft, as a live one does
     dh, dc = tot(1) - tot(3), tot(2) - tot(4)
     ext, book = _sheet([('Site', 'August hours', 'September hours', 'Change', 'August cost', 'September cost', 'Change')]
                        + [(s, ah, h, h - ah, ac, c, c - ac) for s, h, c, ah, ac in SITES_OT]
@@ -1234,6 +1236,7 @@ def seed_agent_day(store, f) -> int:
         max(m['MessageId'] for m in store.list_messages(t)), rv))
     verdicts.attach(store, rv, second, (outputs.folder(t) / second).read_bytes(), 'assistant')
     stamp('review', 'ReviewId', rv, 138.8)          # ...written AFTER her second mail: a draft older than it reads as one the thread moved past
+    chatlog.advance(store, t)                       # ...so its card stands in that turn before the turn's words are filed
     c2 = said(t, 138.6, 'turn', None,
          {'did': f'Put August beside September: overtime is up **{dh} hours ({dh / tot(3):.0%})** and **${dc:,} ({dc / tot(4):.1%})**. '
                       f'Fairhaven is nearly all of it (+144 h, +$5,400); Riverside and Oak Ridge went down. Made `{second}` and redrafted the reply.'})

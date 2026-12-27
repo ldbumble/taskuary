@@ -50,7 +50,7 @@ class ReopenedArrivesNow(unittest.TestCase):
         before = self.rows[self.back]['arrived_at']
         m = mail(self.s, 'Will the connector work with the ledger?', body='Also the census?', hours=0.01, tid=self.back,
                  conv=f'chat:{self.back}', channel='teams')
-        self.s.cx.execute('UPDATE message SET CreatedAt=? WHERE MessageId=?', (ahead(1), m)); self.s.cx.commit()   # a later poll
+        self.s._exec('UPDATE message SET CreatedAt=? WHERE MessageId=?', (ahead(1), m))   # a later poll - under the store's lock, as every write: the chat log's worker shares the connection
         self.assertEqual(next(i for i in rail(self.s) if i.get('tid') == self.back)['arrived_at'], before)
 
     def test_funnel_stamps_the_same_arrival_for_a_row_without_one(self):

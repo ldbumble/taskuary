@@ -10,7 +10,7 @@ import time
 import pytest
 from fastapi.testclient import TestClient
 
-from taskuary import concierge, funnel, general, railwalk, server, terminal
+from taskuary import chatlog, concierge, funnel, general, railwalk, server, terminal
 from taskuary.store import SQLiteStore
 
 
@@ -32,6 +32,7 @@ def api(tmp_path, monkeypatch):
     monkeypatch.setattr(concierge, 'INTRO_AI', False)
     funnel.invalidate()
     for n in (1, 2, 3): task(db, n)
+    assert chatlog.settled(30)                                            # ...the worker's rows for them are in before a press is counted
     client = TestClient(server.app)
     before = set(threading.enumerate())
     try:

@@ -191,6 +191,15 @@ def join(store, tid, rows, source, actor='router', said='', verdict=None):
                      f"waits goes in this order: {places(store, [i for i in its if i['State'] == 'waiting'])}. {how_to_report(its)}", 'router')
 
 
+def hand_waiting(store, tid) -> bool:
+    "The items still to review, handed to a worked batch's agent as its next turn (general.event_in) - False where none is, or no agent worked it."
+    from . import general, ingest
+    its = [i for i in store.batch_items(tid) if i['State'] == 'waiting']
+    if not its or not (ingest.live_agent(store, tid) or finished(store, tid)): return False
+    named = '; '.join(f"({i['Place']}) {i.get('Title') or ''}" for i in its)
+    return bool(general.event_in(store, tid, f'STILL TO REVIEW: {named}. Everything about them is now in {brief_file(store, tid)}.'))         # ...a hand-over that failed is said on the task, Start lit
+
+
 def combine(store, tid, actor: str = 'owner') -> dict:
     """Every other open batch of this one's input folded into it, so ONE agent goes through them all (the owner, 2026-10-13).
     Items keep what was found on them - review, head, warning - and go below what is here, oldest batch first; a batch left

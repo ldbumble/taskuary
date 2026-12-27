@@ -104,8 +104,8 @@ def bring(store, tid: int, mids, why: str, actor: str) -> list:
 
 
 def move_part(store, tid: int, dst: int, message_ids, items, actor: str = 'owner', why: str = '') -> tuple:
-    """(the messages moved, the to-dos moved) from `tid` to `dst`: only the messages named, and the to-dos by id - a break-out's part, to a
-    new task (split_task) or to the open task that is already that work (proposals break_out, ingest.same_work)."""
+    """(the messages moved, the to-dos moved) from `tid` to `dst`: only the messages named, and the to-dos by id - a break-out's part, to its
+    new task (split_task), or back where it came from (undo_split)."""
     mine = {m['MessageId'] for m in store.list_messages(tid)}
     moved = [int(m) for m in (message_ids or []) if int(m) in mine]
     for mid in moved:

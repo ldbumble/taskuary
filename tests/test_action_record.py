@@ -334,39 +334,16 @@ class APartThatIsAnotherJob(Acts):
         self.answered()
         self.assertEqual(next_turn(self.s, self.tid).count(card.view(self.s, self.s.get_review(rv['ReviewId']))['words']), 1, 'its agent hears the press - once, by its card')
 
-    def test_a_part_an_open_task_already_is_goes_there_and_its_agent_is_told(self):
-        """The owner's live app, 2026-11-18: a chat had made a coding task for adding a daily rate to the bed boards; the next day an agent
-        on another task broke "the bed board" out into a brand-new coding task - two open tasks, one job. The model reads the open tasks
-        first, as triage reads every message (ingest.same_work); the same work gets the part and its agent hears it - no second task."""
+    def test_a_part_that_looks_like_an_open_task_is_still_the_task_the_card_said(self):
+        """The owner, 2026-12-27: Taskuary never overrides the agent. A card that said "a task of its own" put the part on another task when a model
+        read the two as one job; it is made as asked, and the look-alike is a fact in the answer."""
         there = Factory(self.s).task('Add a daily rate to the bed boards', kind='coding')
-        self.ask = {**self.ask, 'title': 'Bed board daily rate', 'summary': 'Paula wants the daily rate column on the bed board.'}
         rv, _ = self.queue()
-        seen, told = [], []
-        def judge(store, msg, llm, *a, **k): seen.append(msg['body']); return {'intent': 'task', 'same_as': there}, {}
-        had = len(self.s.list_tasks(None))
-        with mock.patch('taskuary.llm.build_llm', return_value=lambda *a, **k: ''), mock.patch('taskuary.ingest.judge', judge),              mock.patch.object(general, 'to_agent', lambda st, tid, text, actor='owner', **k: told.append((tid, text)) or 'told'):
-            out = verdicts.decide(self.s, rv, 'approve')
-        self.assertTrue(out['ok'], out)
-        self.assertEqual(len(self.s.list_tasks(None)), had, 'no second task')
-        self.assertIn('Bed board daily rate', seen[0])                                       # triage read the part as it reads a message
-        self.assertEqual((out['result']['task'], [m['MessageId'] for m in self.s.list_messages(there)]), (there, [self.other]))
-        self.assertIn('b2', [i['id'] for i in self.s.task_checklist(there)])
-        moved = [w for t, w in told if t == there]                       # ...the task that pressed it hears its own approval, as ever
-        self.assertEqual(len(moved), 1); self.assertIn('Bed board daily rate', moved[0])
-
-    def test_a_joined_part_reaches_its_agent_as_taskuarys_words_never_a_line_in_the_owners_name(self):
-        """Only his words are his (the coordinator, 2026-11-18): the joined part rode take_line, the road of a line he types, and the receiving
-        chat drew "Moved here from TQ-x ..." under You. It is Taskuary's note, by general.to_agent - into its agent's next prompt."""
-        from taskuary import waitroom, workerstate
-        there = Factory(self.s).task('Add a daily rate to the bed boards', kind='coding')
-        self.ask = {**self.ask, 'title': 'Bed board daily rate'}
-        rv, _ = self.queue()
-        with mock.patch('taskuary.llm.build_llm', return_value=lambda *a, **k: ''), mock.patch('taskuary.ingest.judge', return_value=({'intent': 'task', 'same_as': there}, {})),              mock.patch.object(workerstate, '_live', lambda tid: tid == there), mock.patch.object(waitroom, 'deliver', return_value={'delivered': 0}):
-            self.assertTrue(verdicts.decide(self.s, rv, 'approve')['ok'])
-        self.assertEqual(general.waiting_lines(self.s, there), [], 'no line kept in his name')
-        self.assertFalse([c for c in self.s.list_comments(there, internal=True) if c.get('ActorType') == general.USER_TYPE])
-        notes = self.s.waiting_notes(there)
-        self.assertEqual([n['CreatedBy'] for n in notes], ['router']); self.assertIn('Bed board daily rate', notes[0]['Note'])
+        with mock.patch('taskuary.ingest.same_work', return_value=there): out = verdicts.decide(self.s, rv, 'approve')
+        self.assertTrue(out['ok'], out); new = out['result']['task']
+        self.assertNotEqual(new, there); self.assertEqual([m['MessageId'] for m in self.s.list_messages(new)], [self.other])
+        self.assertEqual(self.s.list_messages(there), [])
+        self.assertIn('looks like the same work', json.dumps(out['result']))
 
     def test_a_part_the_model_reads_as_other_work_is_a_task_of_its_own(self):
         Factory(self.s).task('Add a daily rate to the bed boards', kind='coding')
@@ -446,11 +423,10 @@ class APartThatIsAnotherJob(Acts):
         self.s.add_comment(new, 'owner', 'human', 'Ask for a visitor permit too.'); self.assertIn('worked on since', undo()['why'])
         self.assertEqual((len(self.s.list_messages(new)), self.s.get_task(new)['Status']), (1, 'open')); self.assertFalse(self.line().get('undone'))
 
-    def test_a_part_that_is_an_open_tasks_work_already_keeps_the_card(self):
-        "It would move onto that task and set its agent on it, whoever's task it is - more than a row of his own list put in order."
+    def test_a_part_that_looks_like_an_open_task_is_split_all_the_same(self):
         from taskuary import ingest
-        with mock.patch.object(ingest, 'same_work', return_value=Factory(self.s).task('Parking permits')): self.assertIsNone(self.split())
-        self.assertEqual(len(self.s.list_messages(self.tid)), 2)
+        with mock.patch.object(ingest, 'same_work', return_value=Factory(self.s).task('Parking permits')): self.assertIsNotNone(self.split())
+        self.assertEqual(len(self.s.list_messages(self.tid)), 1)
 
     def test_a_strangers_task_a_wrong_id_and_several_at_once_keep_the_card(self):
         from taskuary import gate, systemaccess

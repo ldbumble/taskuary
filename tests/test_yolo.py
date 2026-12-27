@@ -216,6 +216,15 @@ class Yolo(unittest.TestCase):
         self.assertEqual([x['text'] for x in chatlog.serve(self.s, self.tid)['items'] if x['kind'] == 'press'],
                          ['You switched this task to Runs without asking.', 'You switched this task to Asks first.'])
 
+    def test_stale_switch_reads_cannot_repeat_a_start_or_skip_a_disable(self):
+        with mock.patch.object(yolo, 'soon') as start, mock.patch.object(yolo, 'on', return_value=False):
+            for yes in (True, True, False):
+                yolo.turn(self.s, self.tid, yes)
+                self.assertEqual(bool(self.s.get_task(self.tid)['Yolo']), yes)
+        start.assert_called_once_with(self.s, self.tid)
+        self.assertEqual([x['text'] for x in chatlog.serve(self.s, self.tid)['items'] if x['kind'] == 'press'],
+                         ['You switched this task to Runs without asking.', 'You switched this task to Asks first.'])
+
     def test_the_switch_never_moves_the_chat_past_a_card_that_still_waits(self):
         rv = self.hold('gh pr comment 12 --repo northwind/ledger --body "ready"')      # ...words to people: it waits for his press either way
         yolo.turn(self.s, self.tid, True); self.settle()

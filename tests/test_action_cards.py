@@ -292,6 +292,45 @@ class TheOwnersWords(unittest.TestCase):
             with self.assertRaises(ValueError): self.press('A short history.', bad)
 
     @pytest.mark.no_send
+    def test_browser_retry_survives_invalid_edit_and_reconnection(self):
+        from taskuary import learning, sitepost
+        saved = json.dumps({**self.P, 'text': 'Saved edit'})
+        self.s.decide_review(self.rid, 'superseded', saved, 'owner', proposals.FAILED_NOTE)
+        self.s.review_act_failed(self.rid, 'Failed', 'owner', retry=True)
+        def press(**kw):
+            return proposals.via_browser(self.s, self.rid, 'Saved edit', shown=self.P, **kw)
+        with mock.patch('taskuary.outbound.review_connect', return_value={'label': 'Connect'}) as connect, \
+             mock.patch.object(learning, 'from_card'), mock.patch.object(sitepost, 'start', return_value=False) as start, \
+             mock.patch.object(proposals, 'hand_post', return_value='told') as fallback:
+            for route, fields in [({'label': 'Connect'}, {'title': '  '}), (None, {})]:
+                connect.return_value = route
+                self.assertFalse(press(fields=fields)['ok'])
+                row = self.s.get_review(self.rid)
+                self.assertEqual(row['FinalText'], saved)
+                self.assertTrue(proposals.retryable(self.s, row))
+            start.assert_not_called()
+            connect.return_value = {'label': 'Connect'}
+            self.assertTrue(press()['ok'])
+            self.assertTrue(press()['already'])
+            start.assert_called_once()
+            fallback.assert_called_once()
+
+    @pytest.mark.no_send
+    def test_browser_post_keeps_literal_braces_on_failed_start_and_repeat(self):
+        from taskuary import cardqueue, learning, sitepost
+        words = '{"example": "edited"}'
+        def saved():
+            return cardqueue._pressed(self.s.get_review(self.rid))['text']
+        with mock.patch.object(learning, 'from_card'), mock.patch.object(sitepost, 'start', return_value=False) as start, \
+             mock.patch.object(proposals, 'hand_post', side_effect=lambda *args: saved()) as fallback:
+            out = proposals.via_browser(self.s, self.rid, words, shown=self.P)
+            self.assertEqual(out.get('told'), words)
+            self.assertTrue(proposals.via_browser(self.s, self.rid, 'Second press', shown=self.P)['already'])
+            self.assertEqual(saved(), words)
+            start.assert_called_once()
+            fallback.assert_called_once()
+
+    @pytest.mark.no_send
     def test_post_via_the_browser_hands_the_agent_the_title_he_left(self):
         from taskuary import general
         with mock.patch.object(general, 'to_agent', return_value='woke') as to:

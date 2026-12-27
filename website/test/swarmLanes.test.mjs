@@ -9,6 +9,12 @@ const DATA = { now: 160, helpers: [
   { id: "b", name: "security", state: "done", at: 100, ended: 130, said: "## Found\n**No secret** is shown.", steps: [step("3", 115, "npm run build", "failed")] },
   { id: "c", name: "product_strategy", state: "working", at: 120, ended: 0, said: "", steps: [] }] };
 
+test("older calls count toward the total without expanding the visible history", () => {
+  const { lanes: [lane] } = lanesOf({ now: DATA.now, helpers: [{ ...DATA.helpers[0], cut: 2 }] });
+  assert.equal(lane.n, 4);
+  assert.equal(lane.steps.length, 2);
+});
+
 test("each helper is a lane that says who it is, where it is and what it does now", () => {
   const { lanes, working, took } = lanesOf(DATA);
   assert.deepEqual(lanes.map((l) => [l.name, l.word, l.n, l.took]), [["QA", "Working", 2, 60], ["Security", "Finished", 1, 30], ["Product strategy", "Working", 0, 40]]);

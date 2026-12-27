@@ -26,6 +26,18 @@ test("an approval button does not reveal the rest of a clamped card", () => {
   assert.deepEqual(fit({ root: "main" }).map(x => x.kind), ["clamped"]);
   button.hidden = false;
   assert.deepEqual(fit({ root: "main" }), []);
+  span.id = "preview";
+  span.insertAdjacentHTML("afterend", '<div id="other"></div>');
+  button.setAttribute("aria-controls", "other");
+  assert.deepEqual(fit({ root: "main" }).map(x => x.kind), ["clamped"]);
+  button.setAttribute("aria-controls", "other preview");
+  assert.deepEqual(fit({ root: "main" }), []);
+  button.setAttribute("aria-expanded", "true");
+  button.innerText = "Show less";
+  assert.deepEqual(fit({ root: "main" }).map(x => x.kind), ["clamped"], "still cut after Show all");
+  button.setAttribute("aria-expanded", "false");
+  button.innerText = "Show all";
+  assert.deepEqual(fit({ root: "main" }), []);
   button.remove();
   span.parentElement.title = "You - Heading";
   assert.deepEqual(fit({ root: "main" }).map(x => x.kind), ["clamped"]);

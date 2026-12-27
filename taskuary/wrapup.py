@@ -498,12 +498,9 @@ def _agent_reply(store, task_id: int, text: str, agent: str = 'agent', run_id: i
         return {'ok': True, 'review_id': rv['ReviewId'], **_told(store, rv['ReviewId'], attach_files(store, rv['ReviewId'], files, agent))}
     if not text: return {'ok': False, 'why': "no reply text - put the letter's words in the reply and save it again"}
     facts.append(blank_why(text, store))
-    # THE SAME LETTER TWICE IS A MISTAKE, never a new draft: a resumed session saved its first session's reply again after the
-    # owner had sent it, and it went back on the table aimed at the sender's "Thanks!" (2026-10-16) - one press from a resend
-    if (sent := already_sent(store, task_id, text)):
-        store.add_comment(task_id, agent, 'agent', f'{agent} saved a reply that already went out{_at(sent)} - nothing new was put on the table.')
-        return {'ok': False, 'already_sent': True, 'review_id': sent['ReviewId'],
-                'why': f'that reply already went out{_at(sent)} - nothing new was saved. Write a new one only if there is something new to say.'}
+    # THE SAME LETTER AGAIN IS A FACT ON ITS CARD, never a refusal: whether it goes twice is his press (the owner, 2026-12-27; a resumed session
+    # that saved its old letter again, 2026-10-16, is what the line is for)
+    if again := already_sent(store, task_id, text): facts.append(f'these same words already went out{_at(again)}')
     # ...and `answers` names the mail that holds the ask when the owner means one triage did not pick: somebody's mail, on this task - one no
     # task holds joins it here, at the one door every road's reply comes through (joined)
     if answers:

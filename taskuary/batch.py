@@ -285,6 +285,19 @@ def follow(store, it) -> bool:
     return True
 
 
+def moved(store, it) -> str:
+    "The live head of item `it` where commits nobody reviewed are on it now, its line open again at that head - '' where it stands as reviewed, or GitHub could not say."
+    from . import github
+    p = pull(it.get('Link')); tok = _token(store, p) if p else None
+    if not (tok and it.get('Sha')) or follow(store, it): return ''
+    try: live = github.pr(tok, *p).get('sha') or ''
+    except Exception as e: logger.info(f'batch: the head of {it.get("Link")} could not be read ({e})'); return ''
+    if live in ('', it['Sha']): return ''
+    arrived(store, it['TaskId'], it['ConversationId'], 'The contributor pushed a new commit')
+    store.update_batch_item(it['TaskId'], it['ConversationId'], {'Sha': live})
+    return live
+
+
 def _body(store, it) -> str:
     m = store.get_message(it['MessageId']) or {} if it.get('MessageId') else {}
     return str(m.get('BodyText') or '')
@@ -572,7 +585,7 @@ def file_astray(store, tid, to, files) -> str:
 
 def went(store, rv: dict, actor: str = 'owner') -> None:
     "His press on card `rv` went through: the item it ends is done."
-    if _act(rv).get('action') == 'merge_pr': return      # ...a merge ends its own lines, and those it held (mergeset.merged)
+    if _act(rv).get('action') == 'merge_pr': return      # mergeset.settle_pr handles the affected lines
     it = item_of(store, rv)
     if it and it['State'] not in SETTLED: set_item(store, it['TaskId'], it['ConversationId'], actor, State='done')
 
@@ -800,10 +813,14 @@ def act(store, tid, place: int, action: str, actor: str = 'owner') -> dict:
         else: github.close_pr(tok, *p)
     except Exception as e:
         return {'ok': False, 'why': str(e)[:300]}
-    said = 'You merged it on GitHub.' if action == 'merge' else 'You closed it on GitHub without merging.'
+    said = pr_outcome(action == 'merge')
     store.add_comment(tid, actor, 'owner', f"{it.get('Title') or it['ConversationId']}: {said}")
     set_item(store, tid, it['ConversationId'], actor, State='ended', EndedWhy=said)
     return {'ok': True, 'state': 'ended'}
+
+
+def pr_outcome(merged: bool) -> str:
+    return 'You merged it on GitHub.' if merged else 'You closed it on GitHub without merging.'
 
 
 def fix(store, tid, it, actor='owner') -> dict:

@@ -553,18 +553,15 @@ class AFailedPressIsHandedBack(unittest.TestCase):
         self.assertEqual(len(notes), 2, 'each press reaches the agent once')
         self.assertIn(words(self.s, tid=tid), notes[-1]['Note']); self.assertIn('1 row changed', notes[-1]['Note'])
 
-    def test_a_close_out_that_failed_still_waits_and_a_no_after_it_is_still_news(self):
+    def test_a_close_out_that_failed_is_over_and_its_agents_again(self):
         tid = self.coding_ended()
         rv = self.card(tid, '', 'close_issue', closeout=True)
         with mock.patch.object(proposals, 'linked', return_value=('northwind/ledger', 7)),              mock.patch('taskuary.ci._conn', side_effect=RuntimeError('GitHub is not answering')):
             out = self.press(rv)
         self.assertFalse(out['ok']); [n] = self.s.waiting_notes(tid); self.assertIn(words(self.s, rv['ReviewId']), n['Note'])
-        self.assertEqual(self.s.get_review(rv['ReviewId'])['Status'], 'pending', "a close-out is Taskuary's own card: its buttons stay")
-        self.s._exec("UPDATE audit SET CreatedAt='2000-01-01 00:00:00' WHERE EntityType='review' AND Action=?", (general.TOLD,))
-        self.s.add_comment(tid, 'assistant', general.ASSISTANT_TYPE, 'GitHub was down - press it again later.')
-        self.s._exec("UPDATE comment SET CreatedAt='2000-01-01 00:00:01' WHERE ActorType=?", (general.ASSISTANT_TYPE,))
-        verdicts.decide(self.s, self.s.get_review(rv['ReviewId']), 'reject')
-        self.assertIn('he turned it down', told_with(self.s, tid, *[n['Note'] for n in self.s.waiting_notes(tid)]))
+        r = self.s.get_review(rv['ReviewId'])
+        self.assertEqual((r['Status'], r['DecideNote']), ('superseded', proposals.FAILED_NOTE), 'as any act that failed (the owner, 2026-12-27)')
+        self.assertIn('GitHub is not answering', r['ActError'])
 
     def test_a_resting_general_agent_is_woken_on_the_failure(self):
         tid = Factory(self.s).task('Copy the September rows'); self.s.add_comment(tid, 'assistant', general.ASSISTANT_TYPE, 'The insert is ready - press Approve.')

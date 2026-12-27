@@ -72,6 +72,27 @@ def test_claudes_helpers_are_read_from_the_calls_under_them(world):
     step('own', name='Bash', args={'command': 'ls'}, status='completed')
     h, = swarmview.read(s, tid, True)['helpers']
     assert (h['name'], h['state'], [x['id'] for x in h['steps']]) == ('Security review', 'working', ['k1'])
+    step('h1', name='Agent', status='failed', output='Could not start the review')
+    for working in (True, False):
+        h, = swarmview.read(s, tid, working)['helpers']
+        assert (h['state'], h['said']) == ('stopped', 'Could not start the review')
+
+
+def test_claude_counts_older_steps_but_only_formats_the_visible_tail(world, monkeypatch):
+    from taskuary import chatlog
+    s, tid, _, t = world
+    turn = chatlog.put(s, tid, 'turn', 't:1', {'started': t}, state='working')
+    for i in range(5):
+        chatlog.put(s, tid, 'step', f's:{i}', {'k': 'tool', 'id': str(i), 'parent': '0' if i else None,
+                    'args': {'query': str(i)}}, parent=turn)
+    monkeypatch.setattr(swarmview, 'STEPS', 2)
+    seen = []
+    monkeypatch.setattr(swarmview, '_shown', lambda args: seen.append(args['query']) or args)
+    for _ in range(2):
+        seen.clear()
+        h, = swarmview._claude(s, tid)
+        assert h.get('cut') == 2
+        assert [step['id'] for step in h['steps']] == seen == ['3', '4']
 
 
 def test_a_task_with_no_swarm_reads_nothing(world, monkeypatch):

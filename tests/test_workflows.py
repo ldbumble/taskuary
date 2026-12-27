@@ -289,6 +289,7 @@ class ReplaceRunsTests(unittest.TestCase):
         self.assertIn('not started: this run is still working', s.list_comments(one['task_id'])[-1]['Body'])
         self.assertTrue(two.get('busy'))
         self.assertEqual([r['subject'] for r in s.report_runs(sid, 3)], [one['subject']])
+        self.assertEqual(s.report_runs(sid, 1)[0]['taskId'], one['task_id'])
         self.assertEqual(reports.last_runs(s)[sid]['subject'], one['subject'])
 
     def test_busy_write_keeps_the_run_waiting_for_approval(self):
@@ -358,6 +359,18 @@ class DidItsJobTests(unittest.TestCase):
     def rung(self):
         from taskuary import problems
         return [p for p in problems.collect(self.s) if p['key'] == f'report:{self.sid}']
+
+    def test_old_turn_cannot_clear_a_new_start_failure(self):
+        src = self.s.get_source(self.sid)
+        with mock.patch.object(workflows, 'run', side_effect=RuntimeError('Worker unavailable')):
+            with self.assertRaisesRegex(RuntimeError, 'Worker unavailable'):
+                reports.run_one(self.s, src)
+        self.assertTrue(self.rung())
+        self.ends(True).assert_not_called()
+        self.assertTrue(self.s.report_runs(self.sid, 1)[0]['failed'])
+        self.assertEqual(reports.last_runs(self.s)[self.sid]['error'], 'Worker unavailable')
+        self.assertTrue(self.rung())
+        self.assertEqual(self.status(), 'open')
 
     def test_a_run_that_did_not_do_its_job_rings_the_bell_with_why_and_one_that_then_does_it_clears_it(self):
         self.assertEqual(self.rung(), [])

@@ -2726,8 +2726,13 @@ def _trusted_starts(task_id: int, lifted: bool = True) -> str:
     # Its turn stands starting from the hand-over's own start (turnend.start), and only that: a row put up here after it, for a turn that had
     # already answered, stood "starting" with nothing behind it - the chat read working for good (CI, 2026-12-09: 1 run in 3)
     if _ing.hand_unheard(store, task_id): return 'handed'
-    if _ing.live_agent(store, task_id): return 'already'
-    if not lifted or general.history(store, task_id) or store.last_transcript(task_id): return ''
+    # ...AT WORK, never only there (the owner's live app, 2026-12-26: its session open and at rest, the press answered "already", and "Preparing a
+    # reply" stood over a turn nobody began): one at rest is handed the items still to review, else the press says nothing waited
+    from . import batch, taskstate
+    live = _ing.live_agent(store, task_id)
+    if live == 'run' or live and taskstate.at_work(store, task_id): return 'already'
+    if lifted and batch.hand_waiting(store, task_id): return 'handed'
+    if live or not lifted or general.history(store, task_id) or store.last_transcript(task_id): return ''
     # ...AND A TASK NO AGENT WORKED STARTS AS AN ARRIVAL'S DOES (ingest.start_lifted: _auto_general / _auto_code), a start that cannot run said on
     # the task with its retry (blackboard.record_failure) - a coding start of its own here broke in a bare thread, and nothing said so
     _ing._spawn(_ing._auto_general if general.handles(t) else _ing._auto_code, store, task_id)

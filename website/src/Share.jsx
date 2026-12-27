@@ -14,7 +14,8 @@
 // brings its own `text` / `html` / `data` rows (the server cleans the HTML - nothing in it runs). Render the returned node where the
 // badge belongs; the menu and the Email the result dialog open from it. `on` false registers nothing. Options: `onShared(how, out)` after
 // a way went; `summary` - a function opening the task's Email a summary dialog (EmailSomeone), else `summaryWhy` says why there is none;
-// `noResult` - why the result itself cannot go yet (a task with no Result: only its summary can).
+// `noResult` - why the result itself cannot go yet (a task with no Result: only its summary can); `replay` - a function playing back the task's
+// work (replayOpen.js), null where there is none to play.
 import React, { useState } from "react";
 import { Box, Button, CircularProgress, Dialog, DialogContent, DialogTitle, Menu, MenuItem, Typography } from "@mui/material";
 import { ButtonBar } from "./ButtonBar.jsx";
@@ -30,7 +31,7 @@ const failOf = (e) => e?.response?.data?.detail || e?.message || "It did not go 
 
 // ...in two parts where the badge and the menu belong in different places (TaskPage: the badge on the Result, the menu always drawn)
 // `offWhy`: why it cannot share now - the button stands greyed with it, never gone (a task's one toolbar, the owner 2026-11-23)
-export function useShareParts(owner, result, on = true, { onShared, summary = null, summaryWhy = "", noResult = "", offWhy = "" } = {}) {
+export function useShareParts(owner, result, on = true, { onShared, summary = null, summaryWhy = "", noResult = "", offWhy = "", replay } = {}) {
   const [at, setAt] = useState(null), [ways, setWays] = useState(null), [failed, setFailed] = useState(false);
   const [busy, setBusy] = useState(""), [err, setErr] = useState(""), [done, setDone] = useState(null);
   const [mailOpen, setMailOpen] = useState(false), [people, setPeople] = useState([]), [to, setTo] = useState([]);
@@ -56,11 +57,12 @@ export function useShareParts(owner, result, on = true, { onShared, summary = nu
     setAt(null);
     if (!w.ok) return;
     if (w.key === "summary") return summary?.();
+    if (w.key === "replay") return replay();
     if (w.key !== "email") return go(w.key);
     setTo([]); setMailOpen(true);
     api.get("/api/send-targets").then(({ data }) => setPeople((data?.data || []).find((t) => t.channel === "email")?.to || [])).catch(() => setPeople([]));
   };
-  const rows = waysOf(ways, failed, { summary: !!summary, summaryWhy, noResult });
+  const rows = waysOf(ways, failed, { summary: !!summary, summaryWhy, noResult, replay: replay === undefined ? undefined : !!replay });
   const badge = done && <span className="tq-pressed" data-tq-pressed={label("share_result")} data-tq-shared={done.how} title={done.note}>✓ {label("share_result")}</span>;
   return { badge, menu: (
     <>

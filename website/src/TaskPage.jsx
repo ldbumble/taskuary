@@ -127,6 +127,9 @@ import { storyPlace, storyShown } from "./agentStory.js";
 import { isPublished } from "./PublishedPages.jsx";
 import EmailSomeone from "./EmailSomeone.jsx";
 import { useShareParts } from "./Share.jsx";
+import { chatOf } from "./chatStore.js";
+import { canReplay } from "./replayFacts.js";
+import { openReplay } from "./replayOpen.js";
 import { ago, filesLine, plural } from "./timeWords.js";
 import { AGENT_KINDS, KIND_OPTIONS, KINDS, kindLabel, shownAgent } from "./kinds.js";
 import { PICK_REPO, openAppLink, takeRepoPick } from "./appLinks.js";
@@ -2270,15 +2273,17 @@ export default function TaskPage({ taskId: asked, made = null, listRow = null, o
   // SHARE (the owner, 2026-10-23: one Share button): an agent's Result, or a workflow run's - the server reads what it says off the task
   // (sharing.py) - and "Email a summary", the AI's message about the work (EmailSomeone), wherever something can be sent from here.
   // A draft either way lands in this task's chat, its Send under it
-  const hasResult = resultShown || codeRun, canSummary = !liveSession && !cantSend && notDone;
+  const hasResult = resultShown || codeRun, canSummary = !liveSession && !cantSend && notDone, played = !liveSession && canReplay(chatOf(t?.TaskId)?.items);
   // ...an item Taskuary made shares ITS result (madeTask `share`: a report off its message, a dashboard's frozen rows), by the same road
   const { badge: shareBadge, menu: shareMenu } = useShareParts(made ? made.share?.owner || `made:${selected}` : `task:${t?.TaskId}`,
     made ? made.share?.result || {} : { kind: fromWorkflow ? "workflow" : "agent", title: t?.Title || "", task: t?.TaskId },
     inRow && !!t && (!made || !!made.share?.on), made ? made.share?.opts || {} : {
       // ...ON EVERY TASK, greyed with why where nothing can go now (taskMoves: one toolbar in every state)
-      offWhy: liveSession ? "an agent is still working" : !(hasResult || canSummary) ? "there is nothing to share from here yet" : "",
+      offWhy: liveSession ? "an agent is still working" : !(hasResult || canSummary || played) ? "there is nothing to share from here yet" : "",
       noResult: hasResult ? "" : "there is no result to share yet - an agent's Result or a routine run is what goes",
       summary: canSummary ? () => setEmailOpen(true) : null,
+      // ...and what its agent did, played back (Replay.jsx)
+      replay: played ? () => openReplay(t.TaskId) : null,
       summaryWhy: liveSession ? "an agent is still working" : !notDone ? "the task is closed - reopen it first" : "nothing can be sent from here",
       // ...a closed task's result is drafted on a task of its own (sharing.email): that one opens instead
       onShared: (how, out) => { if (how !== "email") return; if (out?.task_id && out.task_id !== t?.TaskId) { onOpenTask?.(out.task_id); return; }

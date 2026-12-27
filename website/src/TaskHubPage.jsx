@@ -24,12 +24,12 @@ import { ACCENT, ALERT, BG, BORDER, DIM, FAINT, INK, PANEL, GRADIENT, BRAND } fr
 import { lazyView } from "./lazyView.jsx";
 const BoardView = lazyView(() => import("./BoardView.jsx"));   // the Board is a tab away from the first screen
 import { BOARD, canvasRequestFromHash } from "./canvasLinks.js";
-import { readLists } from "./connectorLists.js";
-// a link to Connections asks for its lists the moment the address is read - not once the canvas, its chunk and Connections' own
-// chunk have all come in (connectorLists.js: a cold #connector=whatsapp sent its first read ~1.4 s after the page was asked for)
+import { pageAhead } from "./pageAhead.js";
+// a link to a page asks for what it opens on the moment the address is read - not once the canvas, its chunk and the page's own chunk have
+// all come in (pageAhead.js: a cold #connector=whatsapp sent its first read ~1.4 s after the page was asked for)
 // ...and a task opened by its number is read at the press, its chat with it (taskDetail.prefetchTask): a job New or the Assistant had just
 // made opened on its title alone, then its head over an empty chat, then the chat (the bug hunt, 2026-11-12)
-const readAhead = (req) => { if (req?.kind === "browse" && req.area === "connections") readLists(api); if (req?.kind === "task" && req.tid) prefetchTask(api, req.tid); };
+const readAhead = (req) => { if (req?.kind === "browse") pageAhead(req.area); if (req?.kind === "task" && req.tid) prefetchTask(api, req.tid); };
 import { onPlace, openAppLink, recordPlace } from "./appLinks.js";
 import { restartBridge } from "./waBridge.js";
 import { SetupChip, useSetup } from "./SetupWizard.jsx";
@@ -49,9 +49,11 @@ import BugReportDialog from "./BugReportDialog.jsx";
 import { label as btnLabel } from "./buttons.js";
 import CloseIcon from "@mui/icons-material/Close";
 import { REPORT_EVENT, bellError, openBugReport } from "./bugReportOpen.js";
+import { REPLAY_EVENT } from "./replayOpen.js";
 import { plural } from "./timeWords.js";
 import { ASSISTANT_NAME } from "./kinds.js";
 const AssistantGame = React.lazy(() => import("./AssistantGame.jsx"));
+const Replay = React.lazy(() => import("./Replay.jsx"));
 
 // The strip reads left to right as the day does: what arrived (Timeline), what is being worked
 // (Board, Tasks), then what has been WRITTEN DOWN - Reports and Hub, which holds hard-earned
@@ -285,7 +287,7 @@ const SWITCH_VIEWS = [
     title: `${ASSISTANT_NAME} - it walks you through what is waiting, one item at a time` },
   { k: "board", label: "Board", icon: () => <GridViewIcon sx={{ fontSize: 18 }} />, title: "Every agent and its session, full screen" },
   { k: "game", label: "Game", icon: () => <SportsEsportsIcon sx={{ fontSize: 19 }} />,
-    title: "The same items as an office you walk around - people in the lobby, fyi's in the coffee room" },
+    title: "The same items as a line at your desk, one at a time. Five make a round" },
 ];
 // ...the Board only in Developer mode (the owner, 2026-11-06): its agents and sessions are a developer's view; the Game stays for everyone
 export const ViewSwitch = ({ view, onView, dev }) => (
@@ -294,7 +296,7 @@ export const ViewSwitch = ({ view, onView, dev }) => (
     {SWITCH_VIEWS.filter((v) => dev || v.k !== "board").map((v) => {
       const on = view === v.k;
       return (
-        <Box key={v.k} component="button" type="button" role="tab" aria-selected={on} data-tq-view={v.k} title={v.title}
+        <Box key={v.k} component="button" type="button" role="tab" aria-selected={on} data-tq-view={v.k} data-tq-ahead={v.k} title={v.title}
           // ...and Chat during setup is setup, as it was left: a page opened over it goes (W2; AssistantView acts on it only in setup)
           onClick={() => { onView(v.k); if (v.k === "chat") window.dispatchEvent(new Event("tq-setup-back")); }}
           sx={{ display: "flex", alignItems: "center", gap: 0.8, height: 34, px: { xs: 1.1, md: 1.8 }, borderRadius: 99, border: 0, cursor: "pointer",
@@ -429,6 +431,9 @@ export default function TaskHubPage() {
   // the one "Report this bug" popup: any screen asks for it through REPORT_EVENT (bugReportOpen.js)
   const [bug, setBug] = useState(null);
   useEffect(() => { const f = (e) => setBug({ error: e.detail || null }); window.addEventListener(REPORT_EVENT, f); return () => window.removeEventListener(REPORT_EVENT, f); }, []);
+  // ...and the one replay of a task's work, asked for the same way (replayOpen.js)
+  const [replay, setReplay] = useState(null);
+  useEffect(() => { const f = (e) => setReplay(e.detail?.task || null); window.addEventListener(REPLAY_EVENT, f); return () => window.removeEventListener(REPLAY_EVENT, f); }, []);
   const [tick, setTick] = useState(0);
   const phone = useMediaQuery("(max-width:599.95px)");   // Refresh and Quit fold into Help there (HelpMenu)
   const [stopped, setStopped] = useState(null);   // Quit pressed: the list of what stopped with it (QuitButton)
@@ -699,7 +704,7 @@ export default function TaskHubPage() {
               and pipe animation are on-screen state worth keeping, and polling is gated on `active`. */}
           {everAssistant && (
             <Box sx={{ display: tab === "Assistant" ? "block" : "none" }}>
-              {/* Game is the same Assistant, walked: the chat stays mounted behind it so its conversation survives the switch */}
+              {/* Game is the same Assistant, played: the chat stays mounted behind it so its conversation survives the switch */}
               <Box sx={{ display: asstGame ? "none" : "block" }}>
                 <AssistantView key={`a${tick}`} onOpenTask={openTask} onNavigate={go}
                   active={tab === "Assistant" && !asstGame} request={canvasReq} onSetupVisible={setSetupVisible} />
@@ -722,6 +727,7 @@ export default function TaskHubPage() {
             it sat on top of the work - over the browser pane's own Take over button, in full screen. */}
       </Box>
       <BugReportDialog open={!!bug} onClose={() => setBug(null)} screen={tab} error={bug?.error} supportUrl={SUPPORT_URL} />
+      {replay && <React.Suspense fallback={null}><Replay task={replay} onClose={() => setReplay(null)} /></React.Suspense>}
     </>
   );
 }

@@ -14,7 +14,7 @@ and whatever part of the app is in use opens inside it.
 | Search | One box for the whole app: tasks, mail, chats, people, pull requests and issues, reports, skills, Hub posts, connections, settings and pages, open or closed. **/** opens it on every page. Settings, Connections, Hub and Reports (skills too) also have a box of their own, which narrows that page as you type. Type plain words, or a filter - it offers **Today**, **Open**, **Closed**, **Email** and the rest as you type, and **Tab** takes one: `is:open from:erin when:week`. **Enter** opens the result where it lives: a task on the canvas, a message in full, a setting on its page |
 | The rail | **Tasks** (every open task; a ring spins round the icon of one an agent is working), **For later**, **Reports**, **Advisor**, **FYI** - click a heading to walk that section |
 | The canvas | The item on the table: a task opens as its full task view - Came from and Agent, the agent's one chat - with **Next** under it |
-| The top bar | **Chat** - the Assistant and the rail - and **Game**, the same items as an office you walk around; in Developer mode also **Board**, every agent and its session, full screen |
+| The top bar | **Chat** - the Assistant and the rail - and **Game**, the same items as a line of people at your desk; in Developer mode also **Board**, every agent and its session, full screen |
 
 **Reports, Connections, Hub and Settings are browsed in the canvas**, by clicks: a button shows that part's sections, a
 section shows its cards, and a card opens with its own controls - **Back** returns to the list. Ask the Assistant about

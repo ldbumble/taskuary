@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import vocab from "../../taskuary/lanes.json" with { type: "json" };
 import { IDEA, KIND, LEVEL_META, LEVEL_ORDER, SECTION_WORDS, attentionBand, ideaCounted, ideaWord, isAgentKind, isMail, kindSays, levelOf, onYou, toRead, waitsOnYou } from "../src/lanes.js";
 import { statusLine, waitedText } from "../src/funnelPile.js";
-import { needsYou, zoneOf } from "../src/assistantGame.js";
+import { visitorsOf } from "../src/assistantGame.js";
 import { summarize } from "../src/walkSummary.js";
 
 const src = (f) => readFileSync(new URL(`../src/${f}`, import.meta.url), "utf8");
@@ -34,7 +34,7 @@ test("a row with no band lands where its lane's entry says, every lane", () => {
   assert.equal(attentionBand({ lane: "report", urgent_request: true }), 3);
 });
 
-test("on you is one answer: the header, the opener's sections, the game's red count", () => {
+test("on you is one answer: the header, the opener's sections, the game's line", () => {
   const pile = [
     { key: "a", lane: "asked", order_band: 2 }, { key: "y", lane: "yours", order_band: 2 }, { key: "b", lane: "blocked", order_band: 2 },
     { key: "t", lane: "theirs", order_band: 2 }, { key: "l", lane: "yours", order_band: 2, deferred: true },
@@ -46,7 +46,7 @@ test("on you is one answer: the header, the opener's sections, the game's red co
   assert.deepEqual(you, ["a", "y", "b", "m"], "waiting on them, For later, reading, an agent at work and a settling row are not on you");
   assert.equal(levelOf(pile[7]), "task", "an agent at work is under Tasks");
   assert.equal(statusLine(pile), `${pile.length} in the pipe · 4 on you`, "the header leaves out the lane worded 'on you'");
-  assert.deepEqual(pile.filter(needsYou).map((i) => i.key), you);
+  assert.deepEqual(visitorsOf(pile).map((v) => v.key), [...you, "r", "f"], "the game's line is who is on you, then what there is to read");
   const groups = summarize(pile).groups;
   assert.equal(groups.reduce((n, g) => n + g.you, 0), 4, "the opener's headline counts a different set");
   assert.deepEqual(pile.filter((i) => toRead(i)).map((i) => i.key), ["f", "r"]);
@@ -64,10 +64,6 @@ test("every kind of row is counted, filed as mail and placed by lanes.json's ite
   }
   assert.equal(kindSays("goal_slipped", 1), "1 goal that slipped");
   assert.equal(kindSays("nonsense", 3), "3 other things", "an internal name never reaches a sentence");
-  // the game: an agent's own news at its desk, a finished task in the gym, mail an agent drafted at the meeting table
-  assert.equal(zoneOf({ kind: "wrapup", lane: "report" }), "floor");
-  assert.equal(zoneOf({ kind: "agentdone", lane: "yours" }), "gym");
-  assert.equal(zoneOf({ kind: "action", lane: "approve" }), "meeting");
 });
 
 test("an Advisor line's kind has one word on its card, its Timeline row and its report", () => {

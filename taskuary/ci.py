@@ -233,9 +233,22 @@ def _where(store, task_id: int):
     return cwd, repo, base_of(store, cwd, repo), branch_for(store, task_id, cwd)
 
 
+WENT = re.compile(r'^\s*[+*]?\s*(?:[0-9a-f]+\.{2,3}([0-9a-f]+)|\[new branch\])\s+\S+\s+->\s+(\S+)', re.M)       # git's own line for a branch it pushed
+def pushes(store, task_id: int) -> dict:
+    "{(repo, branch): commit} this task's agent pushed within the day, the newest of each - as git answered it, kept with the push (its audit)."
+    out = {}
+    for r in store._rows("SELECT Detail FROM audit WHERE EntityType='task' AND EntityId=? AND Action LIKE '%push_done' AND CreatedAt>=? ORDER BY Id",
+                         (int(task_id), f'{datetime.fromtimestamp(time() - 86400):%Y-%m-%d %H:%M:%S}')):
+        said = str(json.loads(r['Detail'] or '{}').get('said') or '')
+        if to := re.search(r'^To \S*github\.com[/:]([^/\s]+/[^/\s]+?)(?:\.git)?/?\s*$', said, re.M):
+            out.update({(to[1], b): sha or f'heads/{b}' for sha, b in WENT.findall(said)})
+    return out
+
+
 def watched(store, task_id: int) -> list:
     """WHERE THIS TASK'S WORK WAITS ON GITHUB'S CHECKS: [{key, repo, number | sha + branch}] - where it landed, each pull request it opened by any road
-    (the audit), and each one of its batch it recommends merging. One list, so what wakes its agent never hangs on whose pull request it is."""
+    (the audit), each one of its batch it recommends merging, and each branch it pushed (a fix on somebody's pull request is on that one's checks: `fix`).
+    One list, so what wakes its agent never hangs on whose pull request it is."""
     from . import batch
     at, out = landing_of(store, task_id), {}
     if at and at.get('state') != 'closed':
@@ -246,7 +259,12 @@ def watched(store, task_id: int) -> list:
     prs += [batch.pull(i['Link']) for i in store.batch_items(task_id) if i['State'] == 'needs_you' and i.get('Propose') == 'merge' and batch.pull(i.get('Link'))]
     for repo, n in prs:
         if repo and n: out.setdefault(f'{repo}#{n}'.lower(), {'repo': repo, 'number': int(n)})
-    return [{'key': k, **v} for k, v in out.items()]
+    if went := pushes(store, task_id):
+        for repo, n in (batch.pull(i['Link']) for i in store.batch_items(task_id) if i['State'] == 'needs_you' and batch.pull(i.get('Link'))):
+            out.setdefault(f'{repo}#{n}'.lower(), {'repo': repo, 'number': int(n), 'fix': tuple(went.values())})
+        for (repo, b), sha in went.items(): out.setdefault(f'{repo}@{b}'.lower(), {'repo': repo, 'sha': sha, 'branch': b})
+    # ...pull requests first: a branch that is one's is told as that one, never twice (check_task)
+    return sorted(({'key': k, **v} for k, v in out.items()), key=lambda w: not w.get('number'))
 
 
 UNREAD = 3                        # reads of its checks that failed in a row before a pull request is no longer said to have checks running
@@ -262,13 +280,15 @@ def check_task(store, task_id: int) -> dict:
     what its agent has not seen: checks seen running that ended, a verdict that changed, or one that came after its last turn. `owed`: news not told yet
     - a card or a question of his waits, or the day's ceiling - told at a later read."""
     from . import checkback, general, github
-    seen = dict(record(store, task_id).get('checks') or {}); was, news, state = dict(seen), [], 'none'
+    seen = dict(record(store, task_id).get('checks') or {}); was, news, state, heads = dict(seen), [], 'none', []
     for w in watched(store, task_id):
         k, old = w['key'], seen.get(w['key']) or {}
         if old.get('state') == 'closed': continue
         try:
             tok = _conn(store, w['repo'])['Secret']
             pr = github.pr(tok, w['repo'], w['number']) if w.get('number') else w
+            if w.get('fix') and not pr['sha'].startswith(w['fix']) or not w.get('number') and any(h.startswith(pr['sha']) for h in heads): continue
+            heads.append(pr['sha'])
             if pr.get('state') == 'closed': seen[k] = {'sha': pr.get('sha') or '', 'state': 'closed'}; continue
             ck = github.checks(tok, w['repo'], pr['sha'])
             if ck.get('unread'): raise RuntimeError(ck['unread'])

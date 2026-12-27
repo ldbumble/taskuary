@@ -394,13 +394,14 @@ class OwnerActionTests(unittest.TestCase):
 
     # ── its agent follows through, and nothing it left reads done (the owner, 2026-12-26: "Sometimes it feels like it drops me") ──
     at = '2026-01-02T03:04:05Z'                              # ...when its checks ended: long before its agent's last turn
+    heads = {}
     def checks(self, **by):
         "One read of GitHub: `by` number -> how its checks stand. -> what its agent was handed, or None."
         from taskuary import ci, general, github
         ck = lambda tok, repo, sha: {'state': (st := by[sha]), 'total': 3, 'pending': int(st == 'pending'), 'at': self.at, 'unread': '502' if st == 'unread' else '',
                                      'failed': [{'name': 'CodeQL', 'summary': '1 new alert'}] if st == 'failure' else []}
         with mock.patch.object(ci, '_conn', return_value={'Secret': 'tok'}), mock.patch.object(github, 'checks', side_effect=ck), \
-             mock.patch.object(github, 'pr', side_effect=lambda tok, repo, n: {'number': n, 'sha': f'reviewed{n}', 'state': 'open'}), \
+             mock.patch.object(github, 'pr', side_effect=lambda tok, repo, n: {'number': n, 'sha': self.heads.get(n, f'reviewed{n}'), 'state': 'open'}), \
              mock.patch.object(general, 'event_in', return_value='told') as told:
             ci.poll(self.s)
         self.assertLessEqual(told.call_count, 1, 'one event for all that came in')
@@ -432,6 +433,21 @@ class OwnerActionTests(unittest.TestCase):
         self.reviewed(); self.at = datetime.now(timezone.utc).isoformat()
         self.assertIn('#1', self.checks(reviewed1='success', reviewed2='success'))
         self.assertIsNone(self.checks(reviewed1='success', reviewed2='success'))
+
+    def test_checks_on_what_its_agent_pushed_reach_it_whoever_opened_the_pull_request(self):
+        "His week, 2026-12-26: agents pushed on ten tasks and nine had no pull request on record - a fix on somebody's, a branch of its own - so none was told."
+        import json
+        self.reviewed(); self.s.update_batch_item(self.tid, self.s.batch_items(self.tid)[1]['ConversationId'], {'Propose': 'changes'})
+        went = lambda repo, line: self.s.audit('task', self.tid, 'walled_push_done', 'agent', 'agent', {'command': 'git push', 'said': f'To https://github.com/{repo}.git\n   {line}\n'})
+        went('erin/portal', '1111111..abc1234  HEAD -> fix'); went('northwind/portal', '2222222..beef123  HEAD -> own')
+        self.heads = {2: 'abc1234def'}
+        self.assertIsNone(self.checks(reviewed1='success', abc1234def='pending', abc1234='none', beef123='pending'))
+        said = self.checks(reviewed1='success', abc1234def='failure', abc1234='none', beef123='success')
+        self.assertIn('northwind/portal #2', said); self.assertIn('own', said); self.assertNotIn('#1', said); self.assertEqual(said.count('checks are in on'), 2)
+
+    def test_a_pull_request_nobody_here_pushed_to_is_not_read_as_its_work(self):
+        self.reviewed(); self.s.update_batch_item(self.tid, self.s.batch_items(self.tid)[1]['ConversationId'], {'Propose': 'changes'})
+        self.checks(reviewed1='pending'); said = self.checks(reviewed1='success'); self.assertIn('#1', said); self.assertNotIn('#2', said)
 
     def test_a_rerun_on_the_same_commit_is_told_again(self):
         self.reviewed(); self.checks(reviewed1='pending', reviewed2='pending')

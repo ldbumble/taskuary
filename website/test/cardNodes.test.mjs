@@ -63,3 +63,12 @@ test("a reply that went is its card, the one that did not go greyed, and the one
   const post = { ReviewId: 5, Kind: "action", Status: "pending", DraftText: JSON.stringify({ action: "run_tool", type: "linkedin_post", text: "We are hiring." }) };
   assert.deepEqual(cardNodes({ reviews: [post], asks: [] }), []);
 });
+
+test("a merge or a close he pressed stays in the chat as its card (locked rule 10)", async () => {
+  const { cardNodes } = await import("../src/cardNodes.js");
+  for (const action of ["merge_pr", "close_issue"]) for (const Status of ["approved", "rejected"]) {
+    const p = { action, repo: "northwind/portal", number: 12, title: "#12 Round the totals", closeout: true };
+    const row = { ReviewId: 5, Kind: "action", Status, DecidedBy: "owner", DraftText: JSON.stringify(p), FinalText: JSON.stringify({ ...p, result: { merged: "northwind/portal#12" } }) };
+    assert.deepEqual(cardNodes({ reviews: [row] }).map((n) => [n.key, n.past, n.waits]), [["rv:5", false, false]], `${action} ${Status}`);
+  }
+});

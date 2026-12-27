@@ -2,6 +2,16 @@
 
 What each release changed, newest first. Ask the Assistant "what changed in the last update?" and it reads this page.
 
+## 0.5.1.3 - 2026-12-26
+
+- A read while a write is landing keeps no old row, so a pressed card answers its call at once
+- A line typed before a card starts no turn under it
+- The task's own row never sets a waiting card aside
+- The wall's tests and a pressed server's check run off Windows
+- His line and the card it sets aside land in one write, so the held call always hears his words
+- A rewritten card is back in its chat in the pass that greyed the old one
+- Trust also starts a task the app stopped before judging
+
 ## 0.5.1.2 - 2026-12-25
 
 - No dot is left hanging after a sender's name

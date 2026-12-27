@@ -2,6 +2,10 @@
 
 What each release changed, newest first. Ask the Assistant "what changed in the last update?" and it reads this page.
 
+## 0.5.1.4 - 2026-12-26
+
+- A row waiting for Trust raises its hand, and Trust hands a resting agent the items still to review
+
 ## 0.5.1.3 - 2026-12-26
 
 - A read while a write is landing keeps no old row, so a pressed card answers its call at once

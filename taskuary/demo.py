@@ -1941,12 +1941,12 @@ def PROOF_BOXES(store, f):
     import uuid
     sid = uuid.uuid4().hex[:12]
     tid = f.task(title='February price for the bakery order', status='in_progress', kind='general', source='email', Assignee='agent:general', Summary='Paula can hold the February price.')
-    t0 = time.time() - 3 * 3600; at = lambda m: time.strftime('%Y-%m-%d %H:%M:%S', time.gmtime(t0 + m * 60)); n = [0]
+    t0 = time.time() - 70; at = lambda m: time.strftime('%Y-%m-%d %H:%M:%S', time.gmtime(t0 + m)); n = [0]
     def put(kind, key, body, state=None): chatlog.put(store, tid, kind, key, body, **({'state': state} if state else {}))
     def came(who, channel, words, m, **x): put('arrival', f'm:9{m}', {'who': who, 'channel': channel, 'own': False, 'at': at(m), 'files': 0, 'words': words, **x})
     def turn(words, m):
         n[0] += 1; i = n[0]
-        turnend.begin(store, tid, f't:{sid}:{i}', {'started': t0 + m * 60, 'sid': sid, 'by': 'Assistant'}, state='working', src=f'sid:{sid}')
+        turnend.begin(store, tid, f't:{sid}:{i}', {'started': time.time() - 9, 'sid': sid, 'by': 'Assistant'}, state='working', src=f'sid:{sid}')
         chatlog.step(store, tid, sid, f'said{i}', {'k': 'said', 'text': words}, state='completed')
         store.add_comment(tid, 'assistant', general.ASSISTANT_TYPE, words)
     came('Paula Vance', 'email', 'Morning both. The February price is ready, and I can hold it until the 15th. Shall I send the order form?', 0, subject='February price for the bakery order')
@@ -1958,7 +1958,7 @@ def PROOF_BOXES(store, f):
     came('Gail Moreno', 'whatsapp', 'Site 3 has room for two more cases', 38)
     turn('Finance agrees, and site 3 can take two more cases. I can put 8 cases on the order.', 38)
     put('arrival', 'w:990002', {'who': 'Check-back', 'head': 'Check-back', 'channel': 'checkback', 'own': False, 'at': at(60), 'files': 0, 'words': 'See if Paula sent the order form.'})
-    turn('The form came at 10:58. It holds the February price for 8 cases.', 60)
+    turn('The form came this morning. It holds the February price for 8 cases.', 60)
     put('line', 'l-p2', {'text': 'Good. Order 8 cases, and tell Paula we take the February price from the first week.', 'at': at(64)})
     turn('The order is written and the reply to Paula is ready for you to read.', 64)
     for kind in ('working', 'finished'): store.add_worker_event({'TaskId': tid, 'Sid': sid, 'Kind': kind, 'Source': 'demo', 'EventId': f'demo-{sid}-{kind}'})

@@ -172,6 +172,16 @@ def test_opencode_is_the_second_launcher_on_the_same_road(here):
     assert prof['env']['OPENCODE_DISABLE_AUTOUPDATE'] == '1' and prof['env']['OPENCODE_CONFIG'].endswith('opencode.json')
 
 
+def test_opencode_installs_nothing_as_it_starts_and_a_call_whose_connection_broke_is_let_go_in_minutes(here):
+    """Its plugin package, fetched into the card's fresh folder on its one thread, kept a card's first task silent for 80 s; its MCP limit was the days a
+    press may take, and a held call whose connection broke was waited for as long. It beats while it is held (server.HELD_BEAT)."""
+    from taskuary import server
+    s = MemoryStore(); cid = _card(s, harness='opencode'); harness.row(s, f'cli:card-{cid}')
+    assert 'offline=true' in (harness.folder(cid) / 'config' / 'opencode' / '.npmrc').read_text(encoding='utf-8')
+    ms = json.loads((harness.folder(cid) / 'opencode.json').read_text(encoding='utf-8'))['experimental']['mcp_timeout']
+    assert 3 * server.HELD_BEAT * 1000 <= ms <= 600_000
+
+
 def test_the_model_he_picked_is_one_the_cards_harness_offers_so_the_run_takes_it(here, monkeypatch):
     """Walk 20: on the gateway card the chooser read "HIPAA AI · claude-sonnet-5-5", "you chose it" - and every run took the card's model:
     Codex's session offers only the models of its catalogue, which held the card's two, so the pick was not one it could switch to."""

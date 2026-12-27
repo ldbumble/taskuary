@@ -32,7 +32,7 @@
 .tq-aui-step summary span:not(.tq-aui-tool-dot), .tq-aui-step-line span:not(.tq-aui-tool-dot) { min-width: 0; overflow: hidden; text-overflow: ellipsis;
   white-space: nowrap; text-align: left; }
 /* ...the command a row ran, beside its words: quiet, in the room they leave, cut at the edge - and not on a phone, where the words need the row */
-.tq-aui-step summary span.tq-aui-step-what, .tq-aui-step-line span.tq-aui-step-what { flex: 1 1 auto; min-width: 0; height: 18px; display: flex; flex-wrap: wrap; align-content: flex-start; column-gap: 10px; }
+.tq-aui-step summary span.tq-aui-step-what, .tq-aui-step-line span.tq-aui-step-what { flex: 1 1 auto; min-width: 0; height: 18px; display: flex; flex-wrap: wrap; align-content: flex-start; align-items: baseline; column-gap: 10px; }
 .tq-aui-step summary span.tq-aui-step-words, .tq-aui-step-line span.tq-aui-step-words { flex: 0 1 auto; max-width: 100%; height: 18px; display: flex; align-items: center; gap: 8px; }
 .tq-aui-step-words > :not(:first-child) { flex: 0 0 auto; }
 /* (with less room than a few words of it, it drops to a second line the row does not show) */

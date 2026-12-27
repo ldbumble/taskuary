@@ -15,6 +15,8 @@ import ownTools from "../../taskuary/owntools.json" with { type: "json" };
 import proposeKinds from "../../taskuary/proposekinds.json" with { type: "json" };
 import { forOwner, notDoneOf } from "./stepWhy.js";
 import { CATALOGUE } from "./connectorCatalog.js";
+import { FED, FETCH, GREPS, HEREDOC, HERESTRING, LEAD, LISTS, QUIET, READERS, SHELLS, SNIPPET, prog, segments, unwrap, words } from "./shellLine.js";
+import { learn, sayCommand, tense } from "./commandWords.js";
 
 const flat = (s) => String(s || "").split(/\s+/).join(" ").trim();
 const clip = (s, n = 90) => { const t = flat(s); return t.length > n ? `${t.slice(0, n - 1)}…` : t; };
@@ -59,64 +61,6 @@ export const pageOf = (u) => {
   return clip(path ? `${m[1]}/${path}` : m[1], 64);
 };
 const key = (name) => String(name || "").toLowerCase().replace(/[^a-z0-9]/g, "");
-const prog = (w) => String(w || "").split(/[\\/]/).pop().toLowerCase().replace(/\.(exe|cmd|bat|ps1)$/, "");
-// ── a shell command, read the way a person skims it ─────────────────────────────────────────────
-// Split at the operators outside quotes; a segment after a pipe only filters what came before it.
-// ...and a heredoc's body is the file being written, not commands: its lines read as "and 3 more" steps, its quotes broke the split
-const HEREDOC = /<<-?[ \t]*(['"]?)(\w+)\1([^\n]*)\n[\s\S]*?\n[ \t]*\2[ \t]*(?=\n|$)/g;
-// ...and a PowerShell here-string (@'...'@ | python -) is the script piped on, never its lines as commands ("Ran from", "Ran import")
-const HERESTRING = /@(['"])\r?\n[\s\S]*?\r?\n\1@/g, FED = "__script__";
-const segments = (cmd) => {
-  const out = []; let cur = "", q = null, piped = false;
-  const push = (nextPiped, conditionalNext = false) => {
-    if (cur.trim()) out.push({ text: cur.trim(), piped, conditionalNext });
-    cur = ""; piped = nextPiped;
-  };
-  const s = String(cmd || "").replace(HEREDOC, `$3 ${FED}`).replace(HERESTRING, FED);
-  for (let i = 0; i < s.length; i += 1) {
-    const c = s[i];
-    if (q) { if (c === q) q = null; else if (c === "\\" && q === '"') { cur += c + (s[i + 1] || ""); i += 1; continue; } cur += c; continue; }
-    if (c === '"' || c === "'") { q = c; cur += c; continue; }
-    if (c === "\\" && s[i + 1] === "\n") { i += 1; continue; }
-    if ((c === "&" || c === "|") && s[i + 1] === c) { push(false, c + c); i += 1; continue; }
-    if (c === ";" || c === "\n") { push(false); continue; }
-    if (c === "|") { push(true); continue; }
-    // ...and a block's braces (`foreach (...) { agent-browser tab $t }`, `function X { ... }`, `if (...) { ... }`): the commands inside are steps of
-    // their own, the line opening it none (design round 5, 2026-11-19: "Ran foreach (2 times)", "Running function Inspect-VendorForm") - never a
-    // `${var}` or a `{}` an argument carries
-    if (c === "{" && /^\s?$/.test(s[i + 1] || "") && /^[\s)]?$/.test(s[i - 1] || "")) { push(false); continue; }
-    if (c === "}" && /^[\s;]?$/.test(s[i - 1] || "") && /^[\s;)]?$/.test(s[i + 1] || "")) { push(false); continue; }
-    // `2>&1`, `>&2`, `&>`: a redirect, not a command running in the background - its `1` read as a step of its own ("and 1 more")
-    if (c === "&" && (s[i - 1] === ">" || s[i + 1] === ">")) { cur += c; continue; }
-    if (c === "&") { push(false); continue; }
-    cur += c;
-  }
-  push(false);
-  return out;
-};
-const words = (seg) => {
-  const out = []; let cur = "", q = null, has = false;
-  for (let i = 0; i < seg.length; i += 1) {
-    const c = seg[i];
-    if (q) { if (c === q) q = null; else cur += c; continue; }
-    if (c === '"' || c === "'") { q = c; has = true; continue; }
-    if (/\s/.test(c)) { if (cur || has) out.push(cur); cur = ""; has = false; continue; }
-    cur += c;
-  }
-  if (cur || has) out.push(cur);
-  return out;
-};
-const SHELLS = new Set(["bash", "sh", "zsh", "dash", "powershell", "pwsh", "cmd"]);
-const QUIET = new Set(["cd", "pushd", "popd", "export", "set", "echo", "printf", "true", "false", "sleep", "mkdir", "for", "while",
-  "if", "fi", "done", "local", "source", ".", "test", "[", "read", "rm", "cp", "mv", "touch", "trap", "unset", "clear", "write-host",
-  // ...and PowerShell's own words around a command, and its echo
-  "foreach", "elseif", "switch", "try", "catch", "finally", "param", "return", "write-output"]);
-const READERS = new Set(["cat", "type", "head", "tail", "sed", "less", "more", "get-content", "gc", "nl", "bat", "awk"]);
-const GREPS = new Set(["rg", "grep", "egrep", "fgrep", "findstr", "ag", "ack", "select-string", "sls"]);
-const LISTS = new Set(["ls", "dir", "find", "tree", "get-childitem", "gci", "fd"]);
-const FETCH = new Set(["curl", "wget", "iwr", "invoke-webrequest", "irm", "invoke-restmethod", "http", "https"]);
-const SNIPPET = { python: "Python", python3: "Python", py: "Python", node: "Node", deno: "Deno", ruby: "Ruby", perl: "Perl" };
-const LEAD = new Set(["do", "then", "else", "time", "sudo", "env", "!", "{", "(", "exec", "nohup", "xargs"]);
 // WHAT A FILE COMMAND DID, in words (ACP step 1, 2026-11-06: an agent's own PowerShell read "Ran remove-item notes.txt", "Ran rename-item
 // README.md"). Its targets are its words that are not options. A delete, move or copy is the least step in a line (`minor`: below even
 // a snippet - `mkdir out && cp a out && python build.py` reads as the build, as it did when cp was QUIET), but alone it says what it did
@@ -206,6 +150,9 @@ export const browserStep = (args) => {
   return step(AB_SAID[v] || (v ? `Used the browser (${v})` : "Used the browser"));
 };
 
+// ...a call that sends is no look at Taskuary's own answers: another app's address on this computer read "Looked up orders in Taskuary"
+const SENDS = (args) => args.some((a) => /^(-[a-z]*X|-[a-z]*d|--data.*|--request|--json|-method)$/i.test(a));
+const OURS = /^(search|tasks|messages|tools)\b/;
 const andList = (xs) => (xs.length < 2 ? xs.join("") : xs.length === 2 ? `${xs[0]} and ${xs[1]}` : `${xs.slice(0, 2).join(", ")} and ${plural(xs.length - 2, "more file")}`);
 const commandStep = (cmd, depth = 0) => {
   const found = [], made = new Set();
@@ -239,7 +186,7 @@ const commandStep = (cmd, depth = 0) => {
       const url = args.find((a) => /^https?:\/\//i.test(a) || a.includes("/api/"));
       if (!url) { found.push({ kind: "run", summary: `Ran ${p}` }); continue; }
       const api = url.indexOf("/api/"), host = hostOf(url);
-      if (api >= 0 && (!host || /^(localhost|127\.0\.0\.1)$/i.test(host))) found.push(taskuaryCall(url.slice(api + 5), seg.text));
+      if (api >= 0 && (OURS.test(url.slice(api + 5)) || !SENDS(args)) && (!host || /^(localhost|127\.0\.0\.1)$/i.test(host))) found.push(taskuaryCall(url.slice(api + 5), seg.text));
       else { const at = pageOf(url); found.push({ kind: "page", summary: at ? `Read ${at}` : "Read a web page", doing: at ? `Reading ${at}` : "Reading a web page", host }); }
       continue;
     }
@@ -283,15 +230,6 @@ const commandStep = (cmd, depth = 0) => {
 // detail show what it's doing? other chats do this description thing much better"): the line the shell was handed, short, in a code span
 // (`code`); a script of many lines by its language and length - the language of the program that runs it, read off the command, never its words
 const LANG = { ...SNIPPET, bash: "Bash", sh: "shell", zsh: "Zsh", powershell: "PowerShell", pwsh: "PowerShell", cmd: "batch" };
-const unq = (t) => (/^"[\s\S]*"$/.test(t) ? t.slice(1, -1).replace(/\\"/g, '"') : /^'[\s\S]*'$/.test(t) ? t.slice(1, -1) : t);
-// ...the shell it was handed to is no part of it: Codex's `powershell.exe -Command "..."`, `bash -lc '...'`, `cmd /c ...`, as a string or an array
-const unwrap = (cmd) => {
-  const xs = Array.isArray(cmd) ? cmd.map(String) : null, at = xs ? xs.findIndex((a) => /^(-l?c|-command|\/c)$/i.test(a)) : -1;
-  if (xs && at > 0 && SHELLS.has(prog(xs[0]))) return { text: xs.slice(at + 1).join(" "), shell: prog(xs[0]) };
-  const s = xs ? xs.join(" ") : String(cmd || "");
-  const m = /^\s*("[^"]+"|'[^']+'|\S+)(?:\s+-(?!l?c\b|command\b)\w+)*\s+(-l?c|-command|\/c)\s+([\s\S]+)$/i.exec(s), sh = m && prog(unq(m[1]));
-  return m && SHELLS.has(sh) ? { text: unq(m[3].trim()), shell: sh } : { text: s, shell: "" };
-};
 const ranCmd = (cmd, tool) => {
   const { text, shell } = unwrap(cmd), t = text.replace(/\r/g, "").trim(), lines = t.split("\n").filter((l) => l.trim());
   if (!t) return { kind: "run", summary: "Ran a command it did not show" };
@@ -433,6 +371,7 @@ const serverOf = (name) => /^(?:mcp__)?(.+?)__(.+)$/.exec(String(name || ""));
 // NEXT_STEP line (stepWhy.whyFailed). Never OWN: that is the labels this page has words for, and 14 tools had none (the robustness judge)
 const OWN_NAMES = new Set(ownTools.tools);
 export const ownTool = (name) => { const mcp = serverOf(name); return mcp ? key(mcp[1]) === "taskuary" : OWN_NAMES.has(String(name || "")); };
+const SHELL_KINDS = new Set(["read", "edit", "search", "list", "page", "delete", "move"]);
 export const describeCall = (name, args = {}) => {
   const mcp = serverOf(name), tool = mcp ? mcp[2] : name;
   // ...A TITLE THAT IS ONLY THE TOOL'S OWN NAME IS NO TITLE (the walk, 2026-11-21: "showed you 'show', showed you 'mcp__taskuary__show'"): an ACP
@@ -456,9 +395,13 @@ export const describeCall = (name, args = {}) => {
     const line = Array.isArray(cmd) ? cmd.join(" ") : String(cmd), s = line.endsWith("…") ? null : commandStep(line);
     // ...Claude's own words for a browser step ("Press the pay button for invoice INV-1001") say more than the verb does
     // ...and so do its words for a step whose file or folder the shell had yet to fill in ($d)
-    if (s && s.kind !== "run" && !((s.browser || s.vague) && a.description)) return s;
-    if (a.description) return { kind: s?.browser ? "page" : s?.vague ? s.kind : "run", summary: clip(a.description), ...(s?.vague && s.asked ? { asked: s.asked } : {}) };
-    return ranCmd(cmd, name);
+    // ...`sh`, the line itself, rides on what a shell ran: its row's words are read off it (activityLabel) and it stands beside them (lineOf) - and
+    // `words`, the agent's own for it, where ours would name one of several things or no pattern a person can read
+    const sh = { sh: unwrap(cmd).text };
+    if (s && s.kind !== "run" && !((s.browser || s.vague) && a.description)) return s.browser || s.own || s.link || !SHELL_KINDS.has(s.kind) ? s
+      : { ...s, ...sh, ...(a.description && (s.kind === "search" || / \d+ more$/.test(s.summary)) ? { words: clip(a.description) } : {}) };
+    if (a.description) return { kind: s?.browser ? "page" : s?.vague ? s.kind : "run", summary: clip(a.description), ...(s?.vague && s.asked ? { asked: s.asked } : {}), ...(s?.browser ? {} : { ...sh, words: clip(a.description) }) };
+    return { ...ranCmd(cmd, name), ...sh };
   }
   if (kind === "read") { const f = fileOf(a); return { kind, summary: f ? readSaid(f) : "Read a file", file: f }; }
   if (kind === "search") { const pat = a.pattern || a.query || a.regex; return { kind, summary: searched(pat), pattern: pat }; }
@@ -511,94 +454,43 @@ export const stepLabel = (s) => (s?.status === "running" ? s.doing || present(s.
 
 // ── THE AGENT'S OWN WORDS FOR A CALL (the owner, 2026-11-23: adopt the open-source model) ───────────────────────────────────────────
 
-// Shell calls often start with a working directory and environment variables.
-// Describe recognized actions only. Never lift a regex, inline script, variable
-// value or unfinished argument from a truncated command into the short label.
-const sourceName = (arg) => {
-  const file = arg?.split("::")[0];
-  if (!file || /[$%?=…\s]/.test(file) || file.startsWith("-")) return "";
-  const name = baseName(file);
-  return /^[\w.-]{1,60}\.(py|[cm]?[jt]sx?|ya?ml|toml|md|css|html|rs|go|ps1|sh)$/i.test(name) ? name : "";
+// ...where it gave none, what the command did is said by its own grammar (commandWords.js), and the command stands beside the words on its row (`line`):
+// "Ran a command", "Ran git" said nothing (the owner, 2026-12-26: "It's just too general ... It's got to say more than that"). `sh`, the line a
+// shell was handed, rides on every step one ran
+learn({ page: (u) => pageOf(u), browser: (args) => browserStep(args).summary, cli: (args) => ownCli(args).summary,
+  file: (p, plain) => fileStep(p, plain)?.summary || "",
+  // ...Taskuary's own address by what was read there; any other app on this computer is a page like another
+  own: (args, raw) => { const url = args.find((a) => /^https?:\/\//i.test(a) || a.includes("/api/")), api = url ? url.indexOf("/api/") : -1, host = hostOf(url);
+    return api >= 0 && OURS.test(url.slice(api + 5)) && (!host || /^(localhost|127\.0\.0\.1)$/i.test(host)) ? { did: taskuaryCall(url.slice(api + 5), raw).summary } : null; } });
+// ...the command as its row shows it, on one line: the shell around it, the folder it stepped into first and its own comment left behind the row. A
+// script is its length, a line of several its first with "…"
+const oneLine = (sh) => {
+  const t = unwrap(sh).text.replace(/\r/g, "").replace(/^[ \t]*#[^\n]*\n/gm, "").trim().replace(/^(?:cd|pushd|Set-Location|sl)\s+("[^"]*"|'[^']*'|[^\s&;]+)\s*(?:&&|;|\n)\s*/i, "");
+  const fed = t.match(HEREDOC) || t.match(HERESTRING), first = t.split("\n")[0], asks = /^(.*?)\s+(?:-m\s+|--body\s+)?["']?\$\(cat\s*<</.exec(first);
+  if (asks) return `${asks[1]} …`;
+  if (fed && !/^\S*(cat|tee)\b/.test(first)) return plural(fed[0].split("\n").length - 2, "line");
+  return clip(first, 400) + (t.includes("\n") ? " …" : "");
 };
-const commandActivity = (code) => {
-  const reads = new Set(), searches = new Set(), actions = new Set();
-  let searchedFiles = false;
-  const parts = segments(code);
-  for (const [index, { text, piped, conditionalNext }] of parts.entries()) {
-    // Only a final "cd folder && action" leaves no later command to mask a failed directory change.
-    if (conditionalNext && (conditionalNext !== "&&" || index !== parts.length - 2 ||
-        !/^(cd|pushd|set-location|sl)(\s|$)/i.test(text))) return [];
-    if (piped) continue;
-    const tokens = words(text);
-    while (/^[a-z_]\w*=/i.test(tokens[0])) tokens.shift();
-    const [exe, ...args] = tokens, p = prog(exe).replace(/^\(+/, "");
-    if (!p || ["set-location", "cd", "push-location", "export", "set"].includes(p) || p.startsWith("$")) continue;
-    const python = /^(python[23]?|py)$/.test(p);
-    const [task, sub] = args;
-    if (p === "pytest" || (python && task === "-m" && ["pytest", "unittest"].includes(sub))) {
-      const runner = python ? sub : p;
-      const options = args.slice(0, args.includes("--") ? args.indexOf("--") : args.length);
-      if (options.some(a => ["-h", "--help", "--version"].includes(a) ||
-          (runner === "pytest" && ["--collect-only", "--collectonly", "--co", "--fixtures", "--fixtures-per-test",
-            "--setup-plan", "--setupplan", "--setup-only", "--setuponly", "-V"].includes(a)))) {
-        actions.add("Ran " + runner);
-        continue;
-      }
-      const files = [...new Set(args.map(sourceName).filter(f => f.endsWith(".py")))];
-      if (files.length && files.every(f => /^test_\w+\.py$/.test(f))) {
-        const subjects = files.slice(0, 2).map(f => f.slice(5, -3).replaceAll("_", " "));
-        actions.add("Ran tests for " + (files.length > 2 ? subjects.join(", ") + " and more" : subjects.join(" and ")));
-      } else actions.add(files.length ? "Ran tests in " + andList(files) : "Ran Python tests");
-    } else if (READERS.has(p)) {
-      const file = sourceName(args.find(a => !a.startsWith("-") && !/^\d+$/.test(a)));
-      if (file) reads.add(file);
-      else if (!text.endsWith("…")) actions.add("Read a file");
-    } else if (GREPS.has(p)) {
-      searchedFiles = true;
-      const operands = args.filter(a => !a.startsWith("-"));
-      for (const file of operands.slice(1).map(sourceName).filter(Boolean)) searches.add(file);
-    } else if (LISTS.has(p)) actions.add("Listed files");
-    else if (p === "git") {
-      const opIndex = task === "-C" ? 2 : 0;
-      const op = args[opIndex];
-      const git = { status: "Checked repository status", log: "Read commit history", diff: "Checked code changes",
-        describe: "Checked the Git version tag", grep: "Searched repository files", archive: "Created a Git archive",
-        show: "Read Git object details", fetch: "Ran git fetch", push: "Ran git push" };
-      if (!Object.hasOwn(git, op)) actions.add("Ran Git");
-      else if (args[opIndex + 1] === "--help" ||
-          (op === "archive" && args.slice(opIndex + 1).some(a => ["--list", "-l", "--help", "-h"].includes(a)))) {
-        actions.add("Ran git " + op);
-      } else actions.add(git[op]);
-    } else if (["npm", "pnpm", "yarn"].includes(p)) {
-      // npm can report its version or skip a missing script without starting it.
-      const separator = args.indexOf("--");
-      const uncertain = p === "npm" && args.some((a, i) =>
-        a === "-h" || a === "--help" || a === "--if-present" || a === "--if-present=true" ||
-        ((separator < 0 || i < separator) && ["-v", "--version", "--versions"].includes(a)));
-      const script = uncertain ? null : task === "run" ? sub : task;
-      actions.add(script === "test" ? "Ran project tests" : script === "build" ? "Ran the project build"
-        : script === "lint" ? "Checked code style" : "Ran " + p);
-    } else if (python || p === "node") {
-      const script = sourceName(task);
-      actions.add(script ? "Ran " + script : python ? "Ran Python" : "Ran Node.js");
-    }
-  }
-  if (reads.size) actions.add("Read " + andList([...reads]));
-  if (searchedFiles) actions.add(searches.size ? "Searched " + andList([...searches]) : "Searched files");
-  return [...actions].slice(0, 2);
-};
+// ...a hidden key is three dots there, and what the words already say of it is not said again ("Ran ledgerctl reconcile" `--month 2026-11`)
+export const lineOf = (step) => { const said = /^Ran (.+)$/.exec(activityLabel(step))?.[1] || "";
+  const line = (step.shs || [step.sh]).filter(Boolean).map(oneLine).filter(Boolean).join("   ").replace(HID, "•••");
+  return line === said || line === "•••" ? "" : said && line.startsWith(`${said} `) ? line.slice(said.length + 1) : line; };
 
 // Keep the provider's full title in the disclosure.
+const HIDDEN = /^\[redacted:command\]$/;
+const HID = /\[redacted:[\w-]+\]/g;
 export function activityLabel(step) {
   const text = stepLabel(step);
   const running = step.status === "running";
   if (step.status === "refused") return text;
-  if (step.code && !step.titled) {
-    const actions = commandActivity(step.code);
-    if (!actions.length) actions.push("Ran a command");
-    if (["held", "notdone"].includes(step.status)) return actions.map(a => a.replace(/^\w+/, v =>
-      ({ Ran: "Run", Checked: "Check", Searched: "Search", Listed: "List", Fetched: "Fetch", Pushed: "Push", Created: "Create" })[v] || v)).join(" · ");
-    return actions.map(a => running ? present(a) : a).join(" · ");
+  if ((step.sh || step.code) && !step.titled) {
+    const all = step.shs || [step.sh || step.code], times = step.n > 1 && all.length === 1 ? ` (${step.n} times)` : "";
+    if (step.words) return step.words + times;
+    // ...an old row's command, hidden whole: its key could not be told from the rest (chatlog._shown)
+    if (HIDDEN.test(all.join("\n"))) return tense("Ran a command that holds a key", step.status) + times;
+    const { said, more } = sayCommand(all.join("\n"), step.status || "done");
+    // ...a line that did nothing this page has words for is short, and its row shows it
+    return (said.join(" · ").replace(HID, "•••") + (more ? ` · ${more} more` : "") || tense("Ran a short command", step.status)) + times;
   }
   const match = /^(read|reading|find|finding|search|searching|edit|editing|edited|write|writing|wrote|open|opening|opened|list|listing|listed)\s+["']?((?:[A-Za-z]:[\\/]|\\\\|\/|~\/).+?)["']?$/i.exec(text);
   if (!match) return text;
@@ -619,6 +511,13 @@ export function activityLabel(step) {
 // files it names that the title does not. Our own words only for Taskuary's own tools (the product's copy), a helper's work, and a road that
 // gives no title (describeCall): nothing of the command is read here for an agent that already said what it does
 const ACP_KIND = { read: "read", edit: "edit", delete: "edit", move: "edit", search: "search", execute: "run", fetch: "page", think: "tool", other: "tool", switch_mode: "tool" };
+// ...A TITLE THAT SAYS ONLY THAT SOMETHING RAN SAYS NOTHING ("Run command", "Shell", "Terminal", "Ran git" - the owner, 2026-12-26: "it just says ran
+// command, ran git"): the command itself says it. And where the title is all there is, the command is in it - Cursor's `git diff`, Gemini's
+// "git status [current working directory /x] (Check the state of the repo)"
+const ONLY_RAN = /^(?:(?:run|ran|running|execut(?:e|ed|ing))\s+)?(?:(?:a|the|in)\s+)?(?:shell|terminal|bash|zsh|sh|powershell|pwsh|cmd|console|command(?: line)?|script|(?:shell|terminal|bash|powershell) (?:command|script)|exec(?:ute)?|run|local shell|run_?(?:shell_?)?command|exec_?command|shell_?command)$/i;
+const RAN_ONE = /^(?:run|ran|running|execut(?:e|ed|ing))\s+[a-z][\w.-]*$/i;
+const inTitle = (raw) => { const t = String(raw || "").replace(/\s+/g, " ").trim(), g = /^`?(.+?)`?\s\[(?:in|current working directory)\s[^\]]*\](?:\s\((.+)\))?$/.exec(t) || /^`([^`]+)`(?:\s\((.+)\))?$/.exec(t) || /^([a-z][\w./-]*\s.+?)\s\(([A-Z][^()]{4,})\)$/.exec(t);
+  return g ? { command: g[1], ...(g[2] ? { description: g[2] } : {}) } : null; };
 const agentWords = (e) => {
   const d = e.detail || {}, title = String(d.title || "").replace(/`/g, "").replace(/\s+/g, " ").trim();
   if (!title || ownTool(e.name)) return null;
@@ -628,10 +527,14 @@ const agentWords = (e) => {
   if (ours.browser) return null;
   // ...and a call whose title is its own command text said nothing of what it does (walk 16, Codex: rows read "$reply = @' Hi Erin ..."): ours
   const cmd = flat([d.args?.command ?? d.args?.cmd ?? ""].flat().join(" ").replace(/`/g, "")), cut = title.replace(/(…|\.\.\.)$/, "").trim();
-  if (cmd && cut && cmd.startsWith(cut)) return null;
+  if (cmd && cut && (cmd.startsWith(cut) || title.includes(cmd) || title.includes(flat(unwrap(d.args.command ?? d.args.cmd).text)))) return null;
+  if (d.tool_kind === "execute" || cmd) {
+    if (ONLY_RAN.test(title) || (cmd && RAN_ONE.test(title))) return null;
+    const got = !cmd && inTitle(d.title); if (got) return describeCall("Bash", got);
+  }
   const kind = ACP_KIND[d.tool_kind] || ours.kind || "tool", summary = title;
   const chips = [...new Set((d.paths || []).map(baseName).filter(Boolean))].filter((b) => !summary.includes(b)).slice(0, 3);
-  return { kind, summary, doing: summary, titled: true, file: (d.paths || [])[0] || "", ...(kind === "run" ? { code: summary } : {}), ...(chips.length ? { chips } : {}) };
+  return { kind, summary, doing: summary, titled: true, ...(cmd ? { sh: unwrap(d.args.command ?? d.args.cmd).text } : {}), file: (d.paths || [])[0] || "", ...(kind === "run" ? { code: summary } : {}), ...(chips.length ? { chips } : {}) };
 };
 
 // a mail search's own answer says how many it found - read off the JSON it returned, when it is JSON
@@ -857,7 +760,7 @@ function group(steps) {
     const last = run[run.length - 1], doing = last.status === "running" ? last.doing || present(last.summary) : present(summary || "");
     // ...KEYED BY ITS FIRST CALL, whatever joins it after (the owner, 2026-11-23: Zed, Toad keep a row's key for good): keyed by every call in it,
     // the row was a new one each time the run grew - drawn again from nothing, its open output shut - `n` says how many it holds
-    if (run.length > 1 && summary) out.push({ ...s, id: s.id, n: run.length, summary: withCount(summary, run), doing, status: statusOf(run), detail: run.map(detailOf).join("\n\n"), ...cutOf(run),
+    if (run.length > 1 && summary) out.push({ ...s, ...(s.sh && run.some((x) => x.sh !== s.sh) ? { shs: [...new Set(run.map((x) => x.sh))], words: undefined } : {}), id: s.id, n: run.length, summary: withCount(summary, run), doing, status: statusOf(run), detail: run.map(detailOf).join("\n\n"), ...cutOf(run),
       // ...and the server's why of the newest try that failed rides on the merged row (say.step_why) - the page's reading is the fallback only
       ...(run.some((x) => x.why) ? { why: run.filter((x) => x.why).at(-1).why } : {}) });
     else for (const x of run) out.push({ ...x, summary: withCount(x.summary, [x]), detail: detailOf(x), ...cutOf([x]), ...(x.status === "running" && x.output ? { tail: tailOf(x.output) } : {}) });

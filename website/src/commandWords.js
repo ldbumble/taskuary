@@ -347,6 +347,8 @@ const say1 = (w, raw) => {
 // ...and its name where there are none: the program and its first plain word, where that word is one ("Ran terraform plan") - never an option's value
 // an option that has a program only say what it would do (`--dry-run`, `-check`, `-WhatIf`, `rsync -n`): nothing was changed, whatever the program
 const DRY = /^--?(?:dry-?run|check|whatif|simulate|just-print|no-act)(?:=(?!none|false)[\s\S]*)?$/i, DIFFS = new Set(["isort", "black", "ruff", "prettier", "gofmt"]);
+// ...and words that claim no change stand as they are ("Tried out a push without sending it", "Ran build.js")
+const SAW = /^(?:Checked|Tried|Previewed|Read|Ran|Listed|Looked|Compared|Searched|Counted|Measured|Started|Printed)\b/;
 const preview = (w) => { const p = prog(w[0]), a = w.slice(1);
   return a.some((x) => DRY.test(x)) || (DIFFS.has(p) && a.includes("--diff")) || (a.some((x) => /^-[a-zA-Z]*n[a-zA-Z]*$/.test(x)) && (["rsync", "make"].includes(p) || (p === "git" && a[0] === "add"))); };
 const nameOf = (w) => { const p = prog(w[0]), sub = w[1]; return [clip(p, 40), sub && /^[a-z][a-z:-]{1,24}$/.test(sub) ? sub : ""].filter(Boolean).join(" "); };
@@ -408,7 +410,7 @@ export function sayCommand(cmd, state = "done") {
     const first = real === 0 && folder && pipes.slice(0, i).every((q) => q.next === "&&" && FOLDER.test(prog(words(q.text)[0])));
     const sure = !then && up !== "||" && (up !== "&&" || (pure(i) && (went || first))), ended = went && !p.fed && !cut && pure(i);
     const found = say1(w, `${p.text}\n${text}`) || { did: `Ran ${nameOf(w)}`, bare: true };
-    const s = (found.proof || found.bare || name === "make" || (name === "git" && w[1] === "add")) && preview(w) ? did(`Checked what ${nameOf(w)} would do`) : found;
+    const s = (found.proof || found.bare || name === "make" || !SAW.test(found.did)) && preview(w) ? did(`Checked what ${nameOf(w)} would do`) : found;
     real += 1;
     const t = s.proof && !(ended && sure) && state !== "running" && state !== "held" ? s.ran || `Ran ${nameOf(w)}` : s.did;
     out.push({ t: tense(t, state), if: sure || state === "running" || state === "held" ? "" : up === "||" || then ? ", if needed" : ", if it got that far", ...(sure && s.reads ? { reads: s.reads } : {}), bare: s.bare, act: !!s.proof });

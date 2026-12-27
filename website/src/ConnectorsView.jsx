@@ -2017,7 +2017,8 @@ const NL = String.fromCharCode(10);
 // a plain card (connCardOf's `plain`) says its state outright; the catalogue's is read off its status line
 // ...and only a line that SAYS it is on is on (connectorCatalog.cardState): "not added" was not "off", so it read as connected
 const connState = cardState;
-const connDot = (c) => ({ planned: "#cfc9bf", guide: "#8b7c63", failing: "#6b2733", off: "#cfc9bf", on: "#55697a" })[connState(c)];
+// ...in dark the two that say something are the ink's lighter pair: the red one was all but gone there, and the gray of a card not set up outshone both
+const connDot = (c) => ({ planned: "var(--tq-border-strong, #cfc9bf)", guide: "#8b7c63", failing: "var(--tq-danger, #6b2733)", off: "var(--tq-border-strong, #cfc9bf)", on: "var(--tq-link, #55697a)" })[connState(c)];
 // the whole card says its state, not just the 7px dot: a live connection wears the brand
 // border on a faintly tinted ground, a failing one the alert border, an unconfigured one
 // stays paper - so a wall of nine cards reads at a glance which three are actually working

@@ -16,9 +16,9 @@ const say = (c, o) => flat(cardStatus(c, { roles: ["trigger", "tool"], checked: 
 test("on: what it does, how much it reads, when it last looked", () => {
   assert.equal(say(ok, { srcs: srcs(1), label: "Mailboxes" }), "Brings in work, agents can use it | 1 mailbox · checked 5m ago");
   assert.equal(say(ok, { srcs: srcs(3, 2), label: "Chats" }), "Brings in work, agents can use it | 3 of 5 chats on · checked 5m ago");
-  assert.equal(say(ok, { srcs: [], label: "Chats" }), "Brings in work, agents can use it | no chats yet · checked 5m ago");
+  assert.equal(say(ok, { srcs: [], label: "Chats" }), "Brings in work, agents can use it | No chats yet · checked 5m ago");
   assert.equal(say({ ...ok, LastSyncAt: null }, { roles: ["tool"], read: "brought in 4" }), "Agents can use it", "a key that is saved goes without saying");
-  assert.equal(say(ok, { roles: [], keyNote: "no key needed" }), "Connected | no key needed · checked 5m ago");
+  assert.equal(say(ok, { roles: [], keyNote: "no key needed" }), "Connected | No key needed · checked 5m ago");
 });
 
 test("the first read's count stands for what it does, and a fact never breaks in two", () => {
@@ -33,6 +33,7 @@ test("not on: why comes first, in the server's words, and nothing it would do", 
   assert.equal(say({ ...st("failing", "Not answering - open it to fix it"), LastError: "x" }, { srcs: srcs(2), label: "Channel IDs" }), "Not answering - open it to fix it | 2 channels");
   assert.equal(say({ ...ok, Active: 0, State: { state: "off" } }, { srcs: srcs(2), label: "Repositories" }), "Switched off | 2 repositories");
   assert.equal(say({ State: { state: "off" } }, { srcs: null }), "Not set up");
+  assert.equal(say(st("signed_out", "Needs sign-in"), { srcs: [], label: "Mailbox" }), "Needs sign-in", "nothing chosen yet is not the thing to fix");
   assert.equal(NOT_SET_UP, "not set up");
 });
 

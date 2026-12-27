@@ -2521,3 +2521,15 @@ def test_a_row_redacts_the_complete_command_credential():
     cmd = ['git', 'commit', '-m', 'two ordinary words']
     row = chatlog.tool_row({'k': 'tool', 'tool_kind': 'execute', 'args': {'command': cmd}})
     assert row['args']['command'] == cmd
+
+
+def test_a_script_in_a_list_keeps_all_but_its_key():
+    from taskuary import chatlog
+    shown = lambda c: chatlog.tool_row({'k': 'tool', 'tool_kind': 'execute', 'args': {'command': c}})['args']['command']
+
+    # quoted a second time, the header's end was lost, and the address or the next line with it
+    assert shown(['bash', '-lc', 'curl -H "Authorization: Bearer dummy-key" https://example.invalid/x']) == 'bash -lc curl -H "Authorization: [redacted:secret]" https://example.invalid/x'
+    assert shown(['bash', '-lc', 'export API_TOKEN=dummy-key\ncd app\nnpm test']) == 'bash -lc export API_TOKEN=[redacted:secret]\ncd app\nnpm test'
+    assert shown(['mysql', '-pdummy key', '-e', 'select 1']) == 'mysql -p[redacted:secret] -e select 1'
+    for c in (['docker', 'run', '-u', '1000:1000', '-p', '80:80', 'img'], ['mkdir', '-p', 'a:b'], ['git', 'push', '-u', 'origin', 'main']): assert shown(c) == c
+    assert shown('grep -n "password:" a.yml') == 'grep -n "password:" a.yml'      # a label with nothing after it hides nothing

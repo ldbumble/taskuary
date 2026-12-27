@@ -473,10 +473,11 @@ const oneLine = (sh) => {
 };
 // ...a hidden key is three dots there, and what the words already say of it is not said again ("Ran ledgerctl reconcile" `--month 2026-11`)
 export const lineOf = (step) => { const said = /^Ran (.+)$/.exec(activityLabel(step))?.[1] || "";
-  const line = (step.shs || [step.sh]).filter(Boolean).map(oneLine).filter(Boolean).join("   ").replace(/\[redacted:[\w-]+\]/g, "•••");
+  const line = (step.shs || [step.sh]).filter(Boolean).map(oneLine).filter(Boolean).join("   ").replace(HID, "•••");
   return line === said ? "" : said && line.startsWith(`${said} `) ? line.slice(said.length + 1) : line; };
 
 // Keep the provider's full title in the disclosure.
+const HID = /\[redacted:[\w-]+\]/g;
 export function activityLabel(step) {
   const text = stepLabel(step);
   const running = step.status === "running";
@@ -486,7 +487,7 @@ export function activityLabel(step) {
     if (step.words) return step.words + times;
     const { said, more } = sayCommand(all.join("\n"), step.status || "done");
     // ...a line that did nothing this page has words for is short, and its row shows it
-    return (said.join(" · ") + (more ? ` · ${more} more` : "") || tense("Ran a short command", step.status)) + times;
+    return (said.join(" · ").replace(HID, "•••") + (more ? ` · ${more} more` : "") || tense("Ran a short command", step.status)) + times;
   }
   const match = /^(read|reading|find|finding|search|searching|edit|editing|edited|write|writing|wrote|open|opening|opened|list|listing|listed)\s+["']?((?:[A-Za-z]:[\\/]|\\\\|\/|~\/).+?)["']?$/i.exec(text);
   if (!match) return text;

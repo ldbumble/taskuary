@@ -123,7 +123,7 @@ _CMD = [
     _rule(r'(?P<k>(?:(?:docker|podman|helm|npm)\s(?:[^|;&\n]{0,300}?\s)?login\s(?:[^|;&\n]{0,300}?\s)?-p\s+|sshpass\s+-p\s*|(?:mysql|mysqldump|mariadb)\s(?:[^|;&\n]{0,300}?\s)?-p(?=\S)|gh\s+secret\s+set\s(?:[^|;&\n]{0,300}?\s)?(?:-b|--body)(?:=|\s+)))(?P<v>' + _VAL + ')',
           lambda m: m.group('k') + _ph('secret'), _W),
     # A quoted header is one value, including every parameter of a Digest challenge response.
-    _rule(r"""(?P<q>["'])(?P<k>(?P<n>[A-Za-z][A-Za-z0-9-]{2,40})\s*:\s*)(?:\\.|`.|(?!(?P=q))[^\\`])*(?P=q)""",
+    _rule(r"""(?P<q>["'])(?P<k>(?P<n>[A-Za-z][A-Za-z0-9-]{2,40})\s*:(?!\s*(?P=q))\s*)(?:\\.|`.|(?!(?P=q))[^\\`])*(?P=q)""",
           lambda m: m.group('q') + m.group('k') + _ph('secret') + m.group('q')
           if _cred_name(m.group('n')) else m.group(0)),
     _rule(r'(?P<k>(?:proxy-)?authorization\s*:\s*(?:(?:basic|bearer|token|digest)\s+)?)(?P<v>(?!(?:basic|bearer|token|digest)\s)[^\s"\'$[][^\s"\']*)', lambda m: m.group('k') + _ph('secret'), _W, re.I),
@@ -142,23 +142,21 @@ def command(text: str) -> str:
 
 
 def command_argv(args: list) -> list | str:
-    """Give command redaction an unambiguous spelling of each argument, including multiword values."""
-    def quoted(arg):
-        if arg and not re.search(r"[\s\"';|&]", arg): return arg
-        # Keep an inline option or assignment recognizable while quoting its entire value.
-        k, sep, value = arg.partition('=')
-        if sep and re.fullmatch(r'--?[\w-]+|[A-Za-z_]\w*', k): return k + sep + json.dumps(value, ensure_ascii=False)
-        return json.dumps(arg, ensure_ascii=False)
-
-    # argv may hold a complete script (for example bash -lc SCRIPT). Scrub that text before quoting it.
-    values = [str(arg) for arg in args]
-    joined = ' '.join(map(quoted, values))
-    def standalone(arg):
-        header = re.match(r'([A-Za-z][A-Za-z0-9-]{2,40})\s*:', arg)
-        return arg if header and _cred_name(header[1]) else command(arg)
-
-    shown = command(' '.join(quoted(standalone(arg)) for arg in values))
-    return args if shown == joined else shown
+    """command() for a list of arguments, where one argument is one value however many words it holds. A list with nothing to hide stays the list
+    it was; else its line. A script among them (bash -lc SCRIPT) is read as the command it is and never quoted again: its own quotes were taken
+    for the end of a value, and the address after a header went with it."""
+    values, out, probe = [str(a) for a in args], [], 'a:zzvaluezz'
+    for i, v in enumerate(values):
+        # ...what a value here is, asked of the rules themselves: does one standing in this place get hidden? (the program, and the words just before)
+        before = ' '.join(w if re.fullmatch(r'[\w./:@=+-]+', w) else 'x' for w in (values[:i] if i < 12 else values[:4] + values[i - 8:i]))
+        hidden = lambda word: probe not in command(f'{before} {word}')
+        head = re.match(r'(?:-H\s*|--header=)?([A-Za-z][A-Za-z0-9-]{2,40})\s*:\s*', v)
+        key = re.match(r'--?[\w-]+=|[A-Za-z_]\w*=|-p(?=.)', v)
+        if head and _cred_name(head[1]): out.append(head[0] + _ph('secret'))
+        elif i and v and not v.startswith('-') and hidden(probe): out.append(_ph('secret'))
+        elif key and hidden(key[0] + probe): out.append(key[0] + _ph('secret'))
+        else: out.append(command(v))
+    return args if out == values else ' '.join(out)
 
 
 _SSN_LABEL = r'(?:ssn|ss\#|s\.s\.n\.?|social[\s_-]*security(?:[\s_-]*(?:number|num|no\.?|\#))?|social)'

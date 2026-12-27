@@ -185,6 +185,7 @@ test("the command beside the words leaves out the shell, the folder it stepped i
   assert.equal(line("git add -A\ngit status"), "git add -A …");
   assert.equal(line("ledgerctl reconcile --month 2026-11"), "--month 2026-11", "never the words said twice");
   assert.equal(line("curl -H 'Authorization: Bearer [redacted:secret]' https://x.example"), "curl -H 'Authorization: Bearer •••' https://x.example");
+  assert.equal(activityLabel({ ...describeCall("Bash", { command: 'git commit -m "token: [redacted:secret]"' }), status: "done" }), "Committed 'token: •••'");
   // ...three searches in a row are one row: what each looked for, and each command
   const call = (id, command) => ({ type: "tool_call", name: "shell", detail: { tool_call_id: id, args: { command } } });
   const [row] = stepsOf([call("a", "rg -n 'a.*b' src"), call("b", "rg -n total ledger")]);

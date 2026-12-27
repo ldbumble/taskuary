@@ -1,4 +1,4 @@
-// CONNECTIONS ON A PHONE (2026-12-27): its 21 section chips stood in thirteen lines, and what is connected started a screen further down. Past a
+// CONNECTIONS ON A PHONE (2026-12-27): its 21 section chips stood in eleven lines, and what is connected began at the foot of the screen. Past a
 // handful, a page's sections are one row there that slides, the lit chip in view; a desk, and a page with a few, wrap as they did.
 import { readFileSync } from "node:fs";
 import test from "node:test";

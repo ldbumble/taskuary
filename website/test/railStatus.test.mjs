@@ -11,6 +11,7 @@ test("a new sender's held row reads held on the rail, the header and the Tasks l
     const item = { lane, kind: "task", hold: true, tid: 7 };
     assert.equal(rowMeta(item).word, "trust required", lane);
     assert.deepEqual([railStatus(item).key, railStatus(item).word], ["held", "trust required"], lane);
+    assert.deepEqual([railStatus(item).badge, railStatus(item).anim], ["👋", "wave"], `${lane}: Trust is his press, so the hand is up`);
   }
 });
 
@@ -49,7 +50,7 @@ test("the state is readable without colour or motion: its words are the icon's l
 // TOO MANY EMOJIS (the owner, 2026-10-22): a badge only where the move is the owner's - the hand of somebody waiting on you and the flag
 // of a reply ready to send. Every other state is the plain logo, its words the icon's label; the header pill keeps every lane's mark.
 test("only waiting on you and ready to send wear a badge; every other state is the plain logo, said in words", () => {
-  assert.deepEqual(BADGE, { blocked: "👋", asked: "👋", approve: "🏁" });
+  assert.deepEqual(BADGE, { blocked: "👋", asked: "👋", held: "👋", approve: "🏁" });
   for (const [lane, badge] of Object.entries({ blocked: "👋", asked: "👋", approve: "🏁" })) assert.equal(railStatus({ lane }).badge, badge, lane);
   for (const lane of ["yours", "queued", "saved", "stopped", "time", "theirs", "broken", "unjudged", "forgotten"]) {
     const st = railStatus({ lane });

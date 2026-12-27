@@ -96,6 +96,7 @@ class PmPollTests(unittest.TestCase):
                   for i in range(1, 52)]
         queries = []
         def search(card, path, **params):
+            if path == '/rest/api/2/serverInfo': return {'deploymentType': 'Data Center'}
             self.assertEqual(path, '/rest/api/2/search')
             query = params['jql']
             queries.append(query)
@@ -121,9 +122,35 @@ class PmPollTests(unittest.TestCase):
     def test_jira_stalled_page_does_not_finish_the_poll(self):
         s = MemoryStore()
         c = conn(s, 'jira', {'base_url': 'https://tracker.example'})
-        with mock.patch.object(pm, '_jira_get', return_value={'issues': [], 'total': 1}):
+        with mock.patch.object(pm, '_jira_get', side_effect=[{'deploymentType': 'Data Center'}, {'issues': [], 'total': 1}]):
             with self.assertRaisesRegex(RuntimeError, 'Jira'):
                 pm.poll_jira(s, c, datetime.now())
+
+    def test_jira_cloud_follows_tokens_with_the_same_window(self):
+        s = MemoryStore()
+        c = conn(s, 'jira', {'base_url': 'https://tracker.example'})
+        s.set_setting('jira_account_id', 'me', 'jira')
+        pages = [{'deploymentType': 'Cloud'},
+                 {'issues': [], 'isLast': False, 'nextPageToken': 'opaque+/token'},
+                 {'issues': [{'key': 'OPS-42', 'fields': {'summary': 'Later task'}}], 'isLast': True}]
+        with mock.patch.object(pm, '_jira_get', side_effect=pages) as get:
+            self.assertEqual(pm.poll_jira(s, c, datetime.now(), file_only=True), 1)
+        info, first, second = get.call_args_list
+        self.assertEqual(info.args[1], '/rest/api/2/serverInfo')
+        self.assertEqual(first.args[1], '/rest/api/2/search/jql')
+        self.assertEqual(second.args, first.args)
+        self.assertEqual(second.kwargs, {**first.kwargs, 'nextPageToken': 'opaque+/token'})
+        self.assertIn('updated <= ', first.kwargs['jql'])
+        self.assertEqual(s.feed()[0]['Subject'], 'OPS-42 Later task')
+
+    def test_jira_cloud_rejects_missing_or_repeated_page_tokens(self):
+        c = conn(MemoryStore(), 'jira', {'base_url': 'https://team.atlassian.net'})
+        first = {'issues': [], 'isLast': False, 'nextPageToken': 'token'}
+        for token in (None, 'token'):
+            with self.subTest(token=token), mock.patch.object(pm, '_jira_get', side_effect=[first, {**first, 'nextPageToken': token}]) as get:
+                with self.assertRaisesRegex(RuntimeError, 'missing or repeated page token'):
+                    list(pm._jira_issues(c, 2))
+                self.assertEqual(get.call_args_list[0].args[1], '/rest/api/2/search/jql')
 
     def test_asana_follows_the_offset_after_a_page_of_old_tasks(self):
         s = MemoryStore()

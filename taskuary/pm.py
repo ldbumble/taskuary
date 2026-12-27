@@ -11,6 +11,7 @@ is due instead - a filter query the owner can rewrite on the card.
 """
 import json
 from datetime import datetime, timezone
+from urllib.parse import urlsplit
 import requests
 from loguru import logger
 
@@ -143,20 +144,49 @@ def _jira_comments(store, c, issue, base: str, llm, file_only: bool) -> int:
     return n
 
 
+JIRA_FIELDS = 'summary,description,status,priority,reporter,updated,comment'
+
+
+def _jira_cloud(c):
+    host = urlsplit(_jira_base(c)).hostname or ''
+    if host.endswith('.atlassian.net'): return True
+    # A Cloud site can also be configured with a custom domain.
+    info = _jira_get(c, '/rest/api/2/serverInfo')
+    return str(info.get('deploymentType') or '').lower() == 'cloud'
+
+
+def _jira_cloud_issues(c, start, end):
+    params = {'maxResults': CAP, 'fields': JIRA_FIELDS,
+              'jql': f'assignee = currentUser() AND updated >= {start} AND updated <= {end} ORDER BY updated ASC, key ASC'}
+    seen = set()
+    while True:
+        page = _jira_get(c, '/rest/api/2/search/jql', **params)
+        yield from page['issues']
+        if page.get('isLast') is True: return
+        token = page.get('nextPageToken')
+        if token is None and 'isLast' not in page: return
+        if not isinstance(token, str) or not token or token in seen:
+            raise RuntimeError('Jira returned a missing or repeated page token')
+        seen.add(token)
+        params['nextPageToken'] = token
+
+
 def _jira_issues(c, mins):
-    # `comment` rides along: the conversation is where "what changed" usually lives, and asking
-    # for it here costs nothing over the call the poll already makes. Jira inlines only the most
-    # recent page of a long thread; what it leaves behind is older than anything a poll is for.
-    # An edit can move an earlier issue out of the result set. Always read the first
-    # remaining page, excluding only keys already read at the inclusive lower bound.
+    # Inline comments keep context alongside each issue without an extra request.
     end = int(datetime.now().timestamp() * 1000)
-    start, tied = end - mins * 60000, set()
+    start = end - mins * 60000
+    if _jira_cloud(c):
+        yield from _jira_cloud_issues(c, start, end)
+        return
+    # Data Center: an edit can move an earlier issue out of the result set.
+    # Always read the first remaining page, excluding keys already read at the inclusive lower bound.
+    tied = set()
     while True:
         jql = f'assignee = currentUser() AND updated >= {start} AND updated <= {end}'
         if tied: jql += ' AND key NOT IN (' + ', '.join(json.dumps(k) for k in sorted(tied)) + ')'
         page = _jira_get(c, '/rest/api/2/search', maxResults=CAP,
                          jql=jql + ' ORDER BY updated ASC, key ASC',
-                         fields='summary,description,status,priority,reporter,updated,comment')
+                         fields=JIRA_FIELDS)
         issues = page['issues']
         if not issues:
             if page.get('total'): raise RuntimeError('Jira returned an empty page before the end')

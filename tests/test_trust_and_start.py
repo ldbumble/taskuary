@@ -36,3 +36,32 @@ def test_a_start_told_to_trust_vouches_for_the_task_before_it_runs():
         try: server._run_kind({**op, 'kind': 'task.comment', 'params': {'text': 'go', 'trust': True}}, None)
         except Exception: pass
     vouch.assert_called_once_with(s, tid, 'trusted', server.ACTOR)
+
+
+def _pressed(state, at_work=False):
+    """Trust on a batch whose agent rests with its session still open and everything on it already heard - one item gone back for another look
+    or none. -> (what the press answers, what its agent was handed)."""
+    from taskuary import batch, general, ingest, origin
+    s = store(); tid = s.create_task({'Title': '2 pull requests on northwind/portal', 'Kind': 'coding', 'Status': 'in_progress'}, 'router')
+    its = [{'Place': 1, 'Title': '#7 fix the totals', 'State': 'needs_you'}, {'Place': 2, 'Title': '#9 read later pages', 'State': state}]
+    with mock.patch.object(server, 'store', s), mock.patch.object(origin, 'of_task', return_value=('trusted', '')), \
+         mock.patch.object(ingest, 'hand_unheard', return_value=''), mock.patch.object(ingest, 'live_agent', return_value='coding'), \
+         mock.patch('taskuary.taskstate.at_work', return_value=at_work), mock.patch.object(s, 'batch_items', return_value=its), \
+         mock.patch.object(batch, 'brief_file', return_value='brief.md'), mock.patch.object(general, 'event_in', return_value='told') as told:
+        return server._trust_start(tid, True, 'Quinn Hale'), [c.args[2] for c in told.call_args_list]
+
+
+def test_trust_hands_an_agent_at_rest_the_items_still_to_review():
+    # the owner's live app, 2026-12-26: 7 of 8 reviewed, Trust pressed, "Preparing a reply" - and no turn ever began
+    (how, said), told = _pressed('waiting')
+    assert how == 'handed' and not said and len(told) == 1 and '(2) #9 read later pages' in told[0] and '#7' not in told[0]
+
+
+def test_trust_with_nothing_left_says_so_and_never_that_a_resting_agent_is_at_work():
+    (how, said), told = _pressed('needs_you')
+    assert how == '' and 'Nothing on this task was waiting' in said and not told
+
+
+def test_trust_leaves_an_agent_at_work_to_its_turn():
+    (how, said), told = _pressed('waiting', at_work=True)
+    assert how == 'already' and not said and not told

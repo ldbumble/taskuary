@@ -769,7 +769,7 @@ export const AgentPicker = ({ models, model, onModel, size = 30,
 
 export const TASK_STATES = [
   { key: "needs_you", label: WORD.blocked, solid: ALERT, c: { bg: ALERT, fg: "#fffdfb", bd: ALERT } },
-  { key: "working", label: WORD.working, solid: "#6f8a6e", c: { bg: "var(--tq-inset, #e3e6e1)", fg: "var(--tq-success, #6f8a6e)", bd: "var(--tq-border, #d2d6cf)" } },
+  { key: "working", label: WORD.working, solid: ROLES.working.solid, c: { bg: ROLES.working.tint, fg: ROLES.working.ink, bd: ROLES.working.bd } },
   { key: "queued", label: WORD.queued, solid: "#a09787", c: { bg: "var(--tq-inset, #eae4d8)", fg: "var(--tq-link, #55697a)", bd: "var(--tq-border, #d8cfbe)" } },
   { key: "done", label: WORD.closed, solid: "#47654a", c: { bg: "var(--tq-inset, #dfeade)", fg: "var(--tq-success, #47654a)", bd: "var(--tq-border, #c8d9c7)" } },
   { key: "dropped", label: WORD.dropped, solid: "#a09787", c: { bg: "var(--tq-inset, #e9e3d8)", fg: "var(--tq-muted, #6e685f)", bd: "var(--tq-border, #e1dcd5)" } },
@@ -1241,7 +1241,7 @@ const todoWindow = (todos, max = 4) => {
 const TERM_MARK = { done: "✓", now: "▸", todo: "○" };
 const TERM_TONE = { done: CATPPUCCIN.faint, now: CATPPUCCIN.yellow, todo: CATPPUCCIN.faint };
 
-// the one header line, shared by the pane and the compact WorkLine
+// the one header line of the compact WorkLine; the pane takes from it what its card has not said (paneHead)
 const workHead = (work, who, waiting, asking, startedAt, promptPending = false, state = "", detail = "") => {
   if (promptPending) return { tone: CATPPUCCIN.yellow, mark: "▮", text: who,
     tool: "prompt sent · waiting for first response", t: startedAt ? secsAgo(startedAt) : "", blink: true };
@@ -1254,29 +1254,39 @@ const workHead = (work, who, waiting, asking, startedAt, promptPending = false, 
   return { tone: CATPPUCCIN.cyan, mark: "▮", text: `${who} working`, tool: "", t: startedAt ? secsAgo(startedAt) : "", blink: true };
 };
 
+// THE PANE'S FIRST LINE: what it is doing now, or what it asks. Its card says who it is, for how long, and its column that it works or waits - so a line
+// that would only say that again is not drawn (2026-12-27)
+const paneHead = (run, who, waiting) => {
+  const work = run?.work || {}, ask = run?.request?.text, h = workHead(work, who, waiting, run?.asking, "", run?.promptPending, run?.state, ask);
+  if (run?.promptPending) return { ...h, text: "Prompt sent", tool: "waiting for first response" };
+  if (waiting) return !ask && (run?.state || (run?.asking ? "asking" : "parked")) === "parked" ? null : h;
+  return h.tool ? { ...h, text: "" } : null;
+};
+
 export const WorkPane = ({ run, onOpen }) => {
   // the CLI it runs, not the profile's nickname: a profile called codex that runs claude is claude here
   const work = run?.work || {}, who = shownAgent(run);
   const waiting = run?.kind === "session" && (run.asking || isWaiting(run));
-  const h = workHead(work, who, waiting, run?.asking, run?.StartedAt || run?.started, run?.promptPending, run?.state, run?.request?.text);
+  const h = paneHead(run, who, waiting);
   const todos = work.todos || [];
   const files = (work.files?.length ? work.files : (run?.files || []).map((p) => ({ path: p, n: 0 }))).slice(0, 4);
   const more = Math.max(0, (work.files?.length || run?.files?.length || 0) - files.length);
   const { rows, hidden, before } = todoWindow(todos);
   const flag = (work.flags || []).find((f) => f.level === "check");
   const fin = !!work.done_at && !work.tool;
+  if (!h && !todos.length && !files.length && !flag) return null;
   return (
     <Box onClick={onOpen} sx={{ mt: 0.6, bgcolor: CATPPUCCIN.bg, border: `1px solid ${CATPPUCCIN.surface}`, borderRadius: 1.25, px: 0.85, py: 0.55,
-      ...mono, fontSize: 9.5, lineHeight: 1.6, color: CATPPUCCIN.dim, cursor: onOpen ? "pointer" : "default" }}>
-      <Box sx={{ display: "flex", alignItems: "center", gap: 0.6, whiteSpace: "nowrap", overflow: "hidden", color: h.tone, fontWeight: 600 }}>
+      ...mono, fontSize: 11, lineHeight: 1.6, color: CATPPUCCIN.dim, cursor: onOpen ? "pointer" : "default" }}>
+      {h && <Box sx={{ display: "flex", alignItems: "center", gap: 0.6, whiteSpace: "nowrap", overflow: "hidden", color: h.tone, fontWeight: 600 }}>
         <Box component="span" sx={h.blink && !waiting ? breathe : {}}>{h.mark}</Box>
-        <span>{h.text}</span>
+        {h.text && <Box component="span" sx={h.tool ? { flexShrink: 0 } : { overflow: "hidden", textOverflow: "ellipsis" }}>{h.text}</Box>}
         {h.tool && <Box component="span" noWrap sx={{ color: h.muted ? CATPPUCCIN.faint : CATPPUCCIN.blue, fontWeight: 500, overflow: "hidden", textOverflow: "ellipsis", minWidth: 0 }}>{h.tool}</Box>}
         <Box sx={{ flex: 1 }} />
         {h.t && <Box component="span" sx={{ color: CATPPUCCIN.faint, fontWeight: 400 }}>{h.t}</Box>}
-      </Box>
+      </Box>}
       {!!todos.length && (
-        <Box sx={{ borderTop: `1px dashed ${CATPPUCCIN.surface}`, mt: 0.4, pt: 0.35 }}>
+        <Box sx={h ? { borderTop: `1px dashed ${CATPPUCCIN.surface}`, mt: 0.4, pt: 0.35 } : {}}>
           {fin ? (
             <Box sx={{ color: CATPPUCCIN.green }}>✓ {work.n_done} of {work.n_todos} done{work.said ? <Box component="span" sx={{ color: CATPPUCCIN.faint }}> · {work.said.slice(0, 60)}</Box> : null}</Box>
           ) : (
@@ -1287,7 +1297,7 @@ export const WorkPane = ({ run, onOpen }) => {
                   color: t.status === "now" ? CATPPUCCIN.fg : CATPPUCCIN.faint, opacity: t.status === "todo" ? 0.8 : 1 }}>
                   <Box component="span" sx={{ textAlign: "center", color: t.status === "done" ? CATPPUCCIN.green : TERM_TONE[t.status] }}>{TERM_MARK[t.status] || "○"}</Box>
                   <Box component="span" sx={{ overflow: "hidden", textOverflow: "ellipsis", color: t.status === "now" ? CATPPUCCIN.yellow : "inherit" }}>{t.text}</Box>
-                  <Box component="span" sx={{ color: CATPPUCCIN.faint, fontSize: 9 }}>{t.status === "now" ? `${work.n_done + 1}/${work.n_todos}` : ""}</Box>
+                  <Box component="span" sx={{ color: CATPPUCCIN.faint }}>{t.status === "now" ? `${work.n_done + 1}/${work.n_todos}` : ""}</Box>
                 </Box>
               ))}
               {hidden - (before || 0) > 0 && <Box sx={{ color: CATPPUCCIN.faint }}>+{hidden - (before || 0)} more</Box>}
@@ -1296,7 +1306,7 @@ export const WorkPane = ({ run, onOpen }) => {
         </Box>
       )}
       {!!files.length && (
-        <Box sx={{ borderTop: `1px dashed ${CATPPUCCIN.surface}`, mt: 0.4, pt: 0.4, display: "flex", flexWrap: "wrap", gap: "3px 4px", alignItems: "center" }}>
+        <Box sx={{ ...(h || todos.length ? { borderTop: `1px dashed ${CATPPUCCIN.surface}`, mt: 0.4, pt: 0.4 } : {}), display: "flex", flexWrap: "wrap", gap: "3px 4px", alignItems: "center" }}>
           <Box component="span" sx={{ color: CATPPUCCIN.faint, mr: 0.25 }}>{fin ? "touched" : "holding"}</Box>
           {files.map((f) => (
             <Tooltip key={f.path} title={f.path} arrow>

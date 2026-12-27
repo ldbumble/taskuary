@@ -172,6 +172,7 @@ AGENT_READS = (
 # listed so that test_guard walks app.routes and FAILS on a write route nobody classified: a new
 # door is a decision, not something that inherits whatever the table happened to say.
 OWNER_ONLY = (
+    (r'POST', r'^/api/tasks/\d+/replay$', 'a replay is a video its owner makes to share: his press, from his page (sharing.replay_video)'),
     (r'POST', r'^/api/tasks/\d+/yolo$', "Only the owner may change Run without asking for a task"),
     # his presses on a turn and a post card (2026-11-22): Try again under a turn that stopped, and a post put up through the agent's browser
     (r'POST', r'^/api/tasks/\d+/again$', "Try again under a turn - his press, never an agent's"),
@@ -424,7 +425,8 @@ _OWN_READS = ((re.compile(r'^/api/tasks/(\d+)(/.*)?$'), 'task'), (re.compile(r'^
 AGENT_SCOPE_WHY = "a session reads its own task - its messages, files and agents' screens - never another task's or your own panes"
 # ...AND THE OWNER'S VIEWS OF ALL HIS WORK ARE HIS (red team round 7: the Timeline, the search box, the rail and the skills' examples handed any
 # session every profile's mail): a session searches with its own tools, walled to its profile (search_tasks, taskuary --search)
-_OWNER_VIEWS = re.compile(r'^/api/(?:feed|search|funnel/pile|skills/examples)/?$')
+# ...and setup's last page, which shows a task's mail and the reply written on it (firsttask.py)
+_OWNER_VIEWS = re.compile(r'^/api/(?:feed|search|funnel/pile|skills/examples|setup/first-run/task)/?$')
 OWNER_VIEW_WHY = ("this is the owner's own view of all his work - search with your tools instead (search_tasks, read_message, "
                   "`taskuary --search`), which read this task's own profile")
 

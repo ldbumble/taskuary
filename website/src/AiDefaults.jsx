@@ -114,19 +114,19 @@ const Slot = ({ slot, brains, agents, judgeOptions, onSave, onGo }) => {
 // a read that failed is tried again by itself - a server still starting, a slow first answer - and says why with a button meanwhile
 export const RETRY_MS = [1500, 4000, 10000];
 
-export default function AiDefaults({ brains, onGo }) {
+export default function AiDefaults({ brains, onGo, onSlots = null }) {
   const [state, setState] = useState(null);
   const [err, setErr] = useState("");
   const tries = useRef(0);
   const load = useCallback(async () => {
-    try { setState((await api.get("/api/ai/defaults")).data); setErr(""); tries.current = 0; }
+    try { const { data } = await api.get("/api/ai/defaults"); setState(data); onSlots?.(data?.slots || []); setErr(""); tries.current = 0; }
     catch (e) {
       setErr(e?.response?.status === 404 ? "This Taskuary is older than this page - restart Taskuary and the page appears."
         : `Could not read which AI does what${e?.response?.data?.detail ? ` - ${e.response.data.detail}` : ""}.`);
       const wait = RETRY_MS[tries.current++];
       if (wait && e?.response?.status !== 404) setTimeout(load, wait);
     }
-  }, []);
+  }, [onSlots]);
   useEffect(() => { load(); }, [load]);
   // The checklist's models row: arriving here is the evidence it was looked at. A failure is ignored - this page is the point.
   useEffect(() => { api.post("/api/setup/seen", { step: "models" }).catch(() => {}); }, []);

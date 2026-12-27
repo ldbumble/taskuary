@@ -48,7 +48,7 @@
     "close_note":      {"label": "Close with a note", "hint": "Closes the task with a line saying how it ended", "row": ["close-note"]},
     "review_changes":  {"label": "Review changes", "hint": "See what the agent changed", "row": ["diff"]},
     "share":           {"label": "Email a summary", "hint": "Asks the task's agent to email a short summary of what the work found to someone you pick - its card waits for your Send. One of Share's ways now, not a button of its own", "row": []},
-    "share_result":    {"label": "Share", "hint": "Email this result or a summary of it, give people on your network a read-only link, or put it in your OneDrive or Google Drive - each way only where it can work", "row": ["share"]},
+    "share_result":    {"label": "Share", "hint": "Email this result or a summary of it, give people on your network a read-only link, put it in your OneDrive or Google Drive, or play back what the agent did as a short video - each way only where it can work", "row": ["share"]},
     "forward":         {"label": "Hand it to a person", "hint": "Pass it to a colleague", "row": ["hand"]},
     "remove":          {"label": "Not for me", "hint": "Taskuary stops making tasks from messages like this; the email itself is kept", "row": ["nat"]},
     "retriage":        {"label": "Sort it again", "hint": "Ask the AI to read this one again and decide where it goes", "row": ["retriage"]},
@@ -85,7 +85,7 @@
     "report": [["not_ours", "Just this once"], ["not_ours_sender", "From now on - findings like this from this report are filed for you"]],
     "idea": [["not_ours", "Just this one"], ["not_ours_kind", "No more ideas like this"]],
     "agent": [["coding_agent", "A coding agent"], ["regular_agent", "An agent"]],
-    "share": [["email", "Email the result"], ["summary", "Email a summary"], ["link", "Shared link"], ["onedrive", "OneDrive"], ["gdrive", "Google Drive"]]
+    "share": [["email", "Email the result"], ["summary", "Email a summary"], ["link", "Shared link"], ["onedrive", "OneDrive"], ["gdrive", "Google Drive"], ["replay", "Replay video"]]
   },
   "removed": {
     "_": "Buttons that no longer exist - an old saved card or a typed word lands on the verb named, the button is never drawn. Assign it was the header's Assigned to menu: who works a task is decided only in the Agent section, by Send to agent (the owner, 2026-11-01)",

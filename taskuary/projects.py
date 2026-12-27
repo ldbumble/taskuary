@@ -102,7 +102,7 @@ def learn_task_repository(store, task_id: int, repo: str, actor: str = 'owner') 
 def backfill(store) -> int:
     """Replay current explicit repo tags. Evidence uniqueness makes this safe on every startup."""
     changed = 0
-    for task in store.list_tasks():
+    for task in store._rows("SELECT TaskId, Tags FROM task WHERE Tags LIKE '%repo:%'"):
         match = re.search(r'(?:^|[\s,])repo:([^\s,]+)', str(task.get('Tags') or ''))
         if match and match.group(1) != 'none':
             changed += bool(learn_task_repository(store, task['TaskId'], match.group(1), 'history'))

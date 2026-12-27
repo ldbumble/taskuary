@@ -4945,6 +4945,31 @@ async def task_local_path(tid: int, request: Request):
     return {'found': {raw: localpaths.described(p) for raw in asked if (p := localpaths.resolve(raw, allowed))}}
 
 
+@app.post('/api/tasks/{tid}/replay')
+async def make_replay(tid: int, request: Request):
+    """The film the page drew of this task's work, made an MP4 (sharing.replay_video): bytes as the body, like a prompt's picture. Nothing is sent."""
+    from . import sharing
+    _owner_only(request, "a replay is the owner's to make")
+    if not store.get_task(tid): raise HTTPException(404, 'task not found')
+    film = bytearray()
+    async for chunk in request.stream():
+        film += chunk
+        if len(film) > sharing.REPLAY_MAX: raise HTTPException(413, 'that replay is too large')
+    try: return await run_in_threadpool(sharing.replay_video, store, tid, bytes(film), ACTOR)
+    except ValueError as e: raise HTTPException(422, str(e))
+    except RuntimeError as e:
+        logger.warning(f'replay of task {tid} not made: {e}')
+        raise HTTPException(502, 'The video could not be made on this computer. Try again.')
+
+
+# ...before the task's own files: `replays` is no task's number
+@app.api_route('/api/task-outputs/replays/{key}', methods=['GET', 'HEAD'])
+def replay_file(key: str, download: bool = False):
+    from . import sharing
+    if not (p := sharing.replay_file(key)): raise HTTPException(404, 'This video is not kept any more - save it again.')
+    return _serve_file(p, sharing.REPLAY_NAME, 'video/mp4', download, False, '', 'replay')
+
+
 @app.api_route('/api/task-outputs/{tid}/{rel:path}', methods=['GET', 'HEAD'])
 def task_output(tid: int, rel: str, request: Request, download: bool = False, preview: bool = False, sheet: str = '', turn: int = 0, to: str = ''):
     """One file from THIS task's outputs folder - a name inside it, never a path out of it (outputs.resolve). `preview` gives a
@@ -6572,14 +6597,10 @@ def hub_list(request: Request, topic: str = None, q: str = None, kind: str = Non
     status=removed lists what the vote or the owner took off - readable, restorable."""
     ws = _hub_reader(request)
     posts = store.lore_posts(topic or None, q or None, max(1, min(limit, 200)), sort,
-                             'live' if status == 'live' else 'removed', kind or None, workstream=ws, words=ws is not None)       # his own search box finds literally, as it did
+                             status, kind or None, workstream=ws, words=ws is not None)       # his own search box finds literally, as it did
     # the owner's own vote rides on each row so the arrow can show which way they leaned
     for p in posts: p['MyVote'] = next((v['Delta'] for v in store.lore_votes(p['LoreId']) if v['Actor'] == ACTOR), 0)
-    if ws is not None:
-        topics = store._rows("SELECT Topic, COUNT(*) n, MAX(UpdatedAt) last FROM lore WHERE Status='live' AND (IFNULL(Workstream,'')='' OR Workstream=?) GROUP BY Topic", (ws,))
-        return {'topics': topics, 'data': posts, 'count': {'posts': sum(t['n'] for t in topics), 'topics': len(topics),
-                                                          'comments': sum(p['Comments'] for p in posts)}}
-    return {'topics': store.lore_topics(), 'data': posts, 'count': store.lore_count()}
+    return {'topics': store.lore_topics(status, ws), 'data': posts, 'count': store.lore_count(status, ws)}
 
 # ── A JOB OUT TO ANOTHER TASKUARY, AND ONE IN (hubpack.py): the Hub's entries and the skills picked, as one zip that is also an Obsidian
 # vault. Out is his own download; in is shown first (`save` false) and saved by his press on exactly that. Never an agent's call: a pack
@@ -11342,6 +11363,12 @@ def first_run_finish():
     try: firstrun.first_digest(store, lambda src: reports.run_one(store, src, _llm(), trigger='manual'))
     except Exception as e: logger.warning(f'setup: no first Morning digest - {e}')
     return firstrun.state(store)
+
+@app.get('/api/setup/first-run/task')
+def first_run_task(tid: int | None = None):
+    """Setup's last page: the first task an agent worked on, where it stands and what came of it - `tid` the one shown now, kept while it stands."""
+    from . import firsttask
+    return firsttask.read(store, tid)
 
 @app.post('/api/setup/first-run/connector')
 def first_run_connector(body: FirstRunConnBody):

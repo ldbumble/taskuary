@@ -71,13 +71,23 @@ export function BrowseFrame({ title, area = "", summary, sections = [], section,
   // Only the row moves, never the page
   const chips = useRef(null), many = sections.length > MANY, lit = useRef(null);
   useLayoutEffect(() => {
-    const box = chips.current, chip = box?.querySelector('[aria-pressed="true"]');
-    const pressed = lit.current === folded && !window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    const box = chips.current;
+    const place = (behavior) => {
+      if (!many || !box) return;
+      edges(box);
+      const chip = box.querySelector('[aria-pressed="true"]');
+      if (!chip || box.scrollWidth <= box.clientWidth + 1) return;
+      const a = box.getBoundingClientRect(), b = chip.getBoundingClientRect();
+      box.scrollTo({ left: box.scrollLeft + (b.left + b.width / 2) - (a.left + a.width / 2), behavior });
+    };
+    place(lit.current === folded && !window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ? "smooth" : "auto");
     lit.current = folded;
-    if (many && box) edges(box);
-    if (!many || !chip || box.scrollWidth <= box.clientWidth + 1) return;
-    const a = box.getBoundingClientRect(), b = chip.getBoundingClientRect();
-    box.scrollTo({ left: box.scrollLeft + (b.left + b.width / 2) - (a.left + a.width / 2), behavior: pressed ? "smooth" : "auto" });
+    // ...and again when the row's own width changes: a phone turned on its side, a window drawn narrow
+    if (!many || !box || typeof ResizeObserver === "undefined") return;
+    let width = box.clientWidth;
+    const seen = new ResizeObserver(() => { if (box.clientWidth !== width) { width = box.clientWidth; place("auto"); } });
+    seen.observe(box);
+    return () => seen.disconnect();
   }, [many, section, folded, sections.length]);
   return (
     <Box ref={root} data-tq-view-label={detail ? openLabel : where} sx={{ display: "flex", flexDirection: "column", gap: 1.25, scrollMarginTop: "54px" }}>

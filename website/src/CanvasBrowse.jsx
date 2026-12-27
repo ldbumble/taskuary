@@ -6,7 +6,7 @@
 // Each view keeps its own data and its own controls - it is handed a `browse` render prop and draws its groups, cards and
 // detail through BrowseFrame instead of its tab's rail. Every step is client state: nothing above it in the scroll
 // changes, and nothing asks the server for the rail. The open card is the conversation's subject (onOpenCard, in words).
-import React, { useEffect, useRef } from "react";
+import React, { useEffect, useLayoutEffect, useRef } from "react";
 import AddIcon from "@mui/icons-material/Add";
 import BarChartIcon from "@mui/icons-material/BarChart";
 import PowerOutlinedIcon from "@mui/icons-material/PowerOutlined";
@@ -28,6 +28,18 @@ import NewSheet from "./NewSheet.jsx";
 const tabIcons = { new: AddIcon, reports: BarChartIcon, connections: PowerOutlinedIcon, hub: TravelExploreIcon, settings: TuneIcon };
 const chipSx = (on) => ({ height: 30, px: 1.6, borderRadius: 99, border: `1px solid ${on ? "#55697a" : BORDER}`, cursor: "pointer",
   bgcolor: on ? "#55697a" : PANEL, color: on ? "#fff" : "var(--tq-secondary, #4d4a43)", fontFamily: "inherit", fontSize: 12, fontWeight: 600, whiteSpace: "nowrap" });
+
+// MANY SECTIONS ARE ONE ROW ON A PHONE (2026-12-27): Connections' 21 stood in eleven lines and what is connected began at the foot of the screen. The
+// row slides under a finger, from edge to edge of its box, and fades out on the side that has more (edges, below) - wide enough that something is
+// always fading there: at 375px a narrow fade fell on the gap between two chips, and the row read as two. A mouse in a narrow window has the
+// app's bar. A handful of sections (Settings, Reports) wrap as they did, and so does every page on a desk
+const MANY = 8, slideSx = { "@media (max-width: 599.95px)": { flexWrap: "nowrap", overflowX: "auto", overscrollBehaviorX: "contain", mx: -2, mt: 1, mb: -0.5, py: 0.5, px: 2,
+  maskImage: "linear-gradient(90deg, transparent, rgb(0 0 0 / .65) calc(var(--tq-more-left, 0px) * .3), #000 var(--tq-more-left, 0px), #000 calc(100% - var(--tq-more-right, 56px)), rgb(0 0 0 / .65) calc(100% - var(--tq-more-right, 56px) * .3), transparent)",
+  "& > [data-tq-browse-group]": { flexWrap: "nowrap", flexShrink: 0, gap: 0.75 }, "& button": { flexShrink: 0 },
+  "@media (pointer: coarse)": { scrollbarWidth: "none", "&::-webkit-scrollbar": { display: "none" } } } };
+
+const FADE = 56, edges = (el) => { const left = el.scrollLeft, right = el.scrollWidth - el.clientWidth - left;
+  for (const [k, more] of [["left", left], ["right", right]]) el.style.setProperty(`--tq-more-${k}`, `${Math.max(0, Math.min(FADE, more))}px`); };
 
 // The frame every area draws through. sections: [{key, label, n}]; cards: [{key, title, sub, badge, icon, onOpen}];
 // detail: the view's own element for the one open card, or null. `openLabel` names the open card for the assistant. `lands`: the detail brings
@@ -55,6 +67,28 @@ export function BrowseFrame({ title, area = "", summary, sections = [], section,
   const landsAt = useRef(lands); landsAt.current = lands;
   useEffect(() => { if (live && opened && !landsAt.current) one.current?.scrollIntoView({ block: "start", behavior: "smooth" }); }, [live, opened, which]);
   useEffect(() => { if (live && section != null && !landsAt.current) root.current?.scrollIntoView({ block: "start", behavior: "smooth" }); }, [live, section]);
+  // ...the lit chip stands in the middle of a row that slides: at once when the page or the whole picker comes up, moved there when it is pressed.
+  // Only the row moves, never the page
+  const chips = useRef(null), many = sections.length > MANY, lit = useRef(null);
+  useLayoutEffect(() => {
+    const box = chips.current;
+    const place = (behavior) => {
+      if (!many || !box) return;
+      edges(box);
+      const chip = box.querySelector('[aria-pressed="true"]');
+      if (!chip || box.scrollWidth <= box.clientWidth + 1) return;
+      const a = box.getBoundingClientRect(), b = chip.getBoundingClientRect();
+      box.scrollTo({ left: box.scrollLeft + (b.left + b.width / 2) - (a.left + a.width / 2), behavior });
+    };
+    place(lit.current === folded && !window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ? "smooth" : "auto");
+    lit.current = folded;
+    // ...and again when the row's own width changes: a phone turned on its side, a window drawn narrow
+    if (!many || !box || typeof ResizeObserver === "undefined") return;
+    let width = box.clientWidth;
+    const seen = new ResizeObserver(() => { if (box.clientWidth !== width) { width = box.clientWidth; place("auto"); } });
+    seen.observe(box);
+    return () => seen.disconnect();
+  }, [many, section, folded, sections.length]);
   return (
     <Box ref={root} data-tq-view-label={detail ? openLabel : where} sx={{ display: "flex", flexDirection: "column", gap: 1.25, scrollMarginTop: "54px" }}>
       {/* 1. sections */}
@@ -73,7 +107,7 @@ export function BrowseFrame({ title, area = "", summary, sections = [], section,
         {!!sections.length && (
           // ...the shelves (each with its count) and the presses that make a new one (none) each a group that wraps as one: "+ New skill"
           // stood alone on a line of its own under the other three (the walk, 2026-11-21)
-          <Box sx={{ display: "flex", flexWrap: "wrap", gap: 1, mt: 1.5 }}>
+          <Box ref={chips} onScroll={many ? (e) => edges(e.currentTarget) : undefined} data-tq-browse-chips={many && !folded ? "slides" : ""} sx={{ display: "flex", flexWrap: "wrap", gap: 1, mt: 1.5, ...(many && !folded ? slideSx : {}) }}>
             {/* ...and a group with nothing in it is not drawn: empty, it still took its gap - Settings' chips stood 8px off the page's edge */}
             {[true, false].filter((shelf) => sections.some((s) => (!folded || s.key === section) && (s.n != null) === shelf)).map((shelf) => <Box key={String(shelf)} data-tq-browse-group={shelf ? "shelves" : "new"} sx={{ display: "flex", flexWrap: "wrap", gap: 1 }}>
               {sections.filter((s) => (!folded || s.key === section) && (s.n != null) === shelf).map((s) => (
@@ -149,17 +183,21 @@ export default function CanvasBrowse({ area, savedNew, onTab, state, onState, li
   // green at the edge. Once they are up, whatever is still cut comes in
   const row = useRef(null);
   useEffect(() => {
-    const t = setTimeout(() => {
+    const bring = (again) => {
       const box = row.current?.querySelector(".MuiTabs-scroller");
       // Arrow keys move focus before Enter selects a tab. Keep that focus visible while the arrows settle.
       const focused = box?.querySelector('[role="tab"]:focus');
       const tab = focused || box?.querySelector('[aria-selected="true"]');
       if (!tab) return;
       const a = box.getBoundingClientRect(), b = tab.getBoundingClientRect(), off = b.right > a.right + 1 ? b.right - a.right : b.left < a.left - 1 ? b.left - a.left : 0;
-      const still = focused || window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+      const still = again || focused || window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
       if (off) box.scrollBy({ left: off, behavior: still ? "auto" : "smooth" });
-    }, 360);
-    return () => clearTimeout(t);
+    };
+    // ...and once more, at once: a page scrolling to its top as it comes up can stop that move half way (320px: Connections stayed a sliver). Not after
+    // a press on the row, which is the owner's own
+    const t = setTimeout(() => bring(false), 360), u = setTimeout(() => bring(true), 1200), strip = row.current, his = () => clearTimeout(u);
+    strip?.addEventListener("pointerdown", his);
+    return () => { clearTimeout(t); clearTimeout(u); strip?.removeEventListener("pointerdown", his); };
   }, [area, live]);
   if (!live) return null;                // ...a page put down is not drawn: the one that replaced it is the view (funnelPile.pastView)
   // NEW is the one area that starts something: the card is the sheet's own form, in the conversation, and closing it

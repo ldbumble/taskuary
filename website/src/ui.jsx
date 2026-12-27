@@ -1062,11 +1062,20 @@ export const TellAgent = ({ taskId, taskRef, compact = false, onQueued }) => {
   React.useEffect(() => { load(); return onLive("task-changed", (ev) => { if (touches(ev, taskId)) load(); }); }, [load, taskId]);
   React.useEffect(() => () => clearTimeout(peekTimer.current), []);
   const lines = text.split("\n").map((l) => l.replace(/^\s*(?:[-*•]|\d+[.)])\s*/, "").trim()).filter(Boolean).length;
+  const sending = React.useRef(false);
+  const [busy, setBusy] = React.useState(false);
   const queue = async () => {
-    if (!text.trim() && !imgs.length) return;
+    if (sending.current || (!text.trim() && !imgs.length)) return;
+    if (many && imgs.length) {
+      failed("Switch to one note to send images with your text, or remove the images to queue a list.");
+      return;
+    }
+    sending.current = true;
+    setBusy(true);
+    setFail("");
     try {
       const ref = await uploadImgs(taskId);
-      const body = [text.trim(), ref].filter(Boolean).join(many ? "\n" : " ");
+      const body = [text.trim(), ref].filter(Boolean).join(" ");
       const { data } = many
         ? await api.post(`/api/tasks/${taskId}/waitroom/bulk`, { text: body })
         : await api.post(`/api/tasks/${taskId}/waitroom`, { text: body });
@@ -1076,6 +1085,7 @@ export const TellAgent = ({ taskId, taskRef, compact = false, onQueued }) => {
       setTimeout(() => setFlash(""), 4000);
       load(); onQueued?.(data);
     } catch (e) { failed(`Not sent - ${e?.response?.data?.detail || "Taskuary didn't answer"}. Your words are still in the box; try again.`); }
+    finally { sending.current = false; setBusy(false); }
   };
   const pending = wait.data.filter((w) => !w.DeliveredAt);
   const peekQueue = () => {
@@ -1097,7 +1107,7 @@ export const TellAgent = ({ taskId, taskRef, compact = false, onQueued }) => {
     : "Tell the agent — queued, typed in when it stops. Enter to send, paste a screenshot to attach it";
   const input = (
     <TextField fullWidth multiline minRows={many ? 6 : 1} maxRows={many ? 14 : (compact ? 1 : 5)} size="small" value={text}
-      placeholder={compact && flash ? flash : ph}
+      disabled={busy} placeholder={compact && flash ? flash : ph}
       onChange={(e) => setText(e.target.value)} onPaste={onPaste}
       onKeyDown={(e) => { if (!many && e.key === "Enter" && !e.shiftKey) { e.preventDefault(); queue(); } }}
       sx={{ bgcolor: "var(--tq-panel, #fffdfb)", "& .MuiInputBase-input": { fontSize: compact ? 11.5 : 12.5 },
@@ -1171,7 +1181,7 @@ export const TellAgent = ({ taskId, taskRef, compact = false, onQueued }) => {
             </Tooltip>
           )}
           <MicButton size={15} sx={{ color: "var(--tq-secondary, #6b5f45)", p: 0.25 }} onText={(t) => setText((s) => (s.trim() ? `${s.trimEnd()} ${t}` : t))} />
-          <Button size="small" variant="contained" disableElevation onClick={queue} disabled={!text.trim() && !imgs.length}
+          <Button size="small" variant="contained" disableElevation onClick={queue} disabled={busy || (!text.trim() && !imgs.length)}
             sx={{ color: "#fff", bgcolor: "#8a7a5c", "&:hover": { bgcolor: "#6b5f45" }, minWidth: 0, px: 1, py: 0.2, fontSize: 11, lineHeight: 1.4, whiteSpace: "nowrap" }}>{verb}</Button>
           </Box>
         </Box>
@@ -1194,7 +1204,7 @@ export const TellAgent = ({ taskId, taskRef, compact = false, onQueued }) => {
       <Box sx={{ display: "flex", gap: 1 }}>
         {input}
         <MicButton sx={{ alignSelf: "flex-end", color: "var(--tq-secondary, #6b5f45)" }} onText={(t) => setText((s) => (s.trim() ? `${s.trimEnd()} ${t}` : t))} />
-        <Button size="small" variant="contained" disableElevation onClick={queue} disabled={!text.trim() && !imgs.length}
+        <Button size="small" variant="contained" disableElevation onClick={queue} disabled={busy || (!text.trim() && !imgs.length)}
           sx={{ alignSelf: "flex-end", color: "#fff", bgcolor: "#8a7a5c", "&:hover": { bgcolor: "#6b5f45" }, whiteSpace: "nowrap" }}>
           {many ? `Queue ${lines || ""} prompt${lines === 1 ? "" : "s"}` : verb}</Button>
       </Box>

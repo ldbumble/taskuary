@@ -15,6 +15,43 @@ test("write approval ignores only the step name and object key order", () => {
   assert.equal(sameStep(saved, { ...saved, params: [{ label: "B", id: 1 }] }), false);
   assert.equal(sameStep({ params: { a: 1, b: 2 } }, { params: { "a:1,b": 2 } }), false);
 });
+test("late write reads cannot undo Take back or clear a newer approval", async () => {
+  const code = read("ApproveWrite.jsx");
+  const pending = [];
+  const api = { get: () => new Promise((resolve, reject) => pending.push({
+    finish: approved => resolve({ data: { data: [{ step: "a", approved }] } }), reject,
+  })) };
+  let state, memo, version, cleanup, changed;
+  const useWrites = new Function("api", "useState", "useEffect", "useMemo",
+    code.slice(code.indexOf("function useWrites"), code.indexOf("export default function")) + "; return useWrites;")(
+    api, initial => [state ?? initial, value => { state = value; }],
+    effect => { if (changed) { cleanup?.(); cleanup = effect(); } },
+    factory => { if (changed) memo = factory(); return memo; });
+  const render = (saved = "{}") => {
+    changed = version !== saved;
+    version = saved;
+    return useWrites("synthetic", saved);
+  };
+  const [, reload] = render();
+  const afterRevoke = reload();
+  pending[1].finish(false);
+  await afterRevoke;
+  pending[0].finish(true);
+  await Promise.resolve();
+  assert.equal(render()[0].a.approved, false);
+  const stale = reload(), current = reload();
+  pending[3].finish(true);
+  await current;
+  pending[2].reject(new Error("late"));
+  await stale;
+  assert.equal(render()[0].a.approved, true);
+  assert.deepEqual(render("edited")[0], {});
+  await reload();
+  assert.equal(pending.length, 5);
+  pending[4].finish(false);
+  await Promise.resolve();
+  assert.equal(render("edited")[0].a.approved, false);
+});
 const helpers = src.slice(src.indexOf("const DAYS"), src.indexOf("const Field"));
 const { scheduleOf, withSchedule } = new Function(`${helpers.replace(/export /g, "")}; return { scheduleOf, withSchedule };`)();
 

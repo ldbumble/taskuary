@@ -24,7 +24,7 @@ import { withFound } from "./peopleSearch.js";
 import { outcomeOf } from "./dispatchOutcome.js";
 import DebatePicker from "./DebatePicker.jsx";
 import YoloSwitch from "./YoloSwitch.jsx";
-import { debateChoices, debateBody, swarmChoice, swarmBody } from "./debate.js";
+import { debateChoices, debateBody, swarmChoice, swarmBody, swarmWait } from "./debate.js";
 import { NO_REPO, REPEATS, hasWords, planTask, withDesktop } from "./newTask.js";
 import { AttachImage, ImageTray, usePromptImages } from "./promptImages.jsx";
 import { emailRecipientOptions, normalizeEmails, recipientId, recipientLabel, recipientOptions, sendPrefill, validEmail } from "./recipientOptions.js";
@@ -199,6 +199,9 @@ export function SentLine({ text }) {
       <PendingReply /></div></Transient></Box>;
 }
 
+// WHAT EACH AI'S SIGN-IN ANSWERED, for the page's life: asked anew on every open (it runs the CLI, a second or more), the swarm button was not there
+// and then was (the owner, 2026-12-27). Asked again behind it; Start checks it on the server too
+const SWARMS = new Map();
 export default function NewSheet({ open, active = true, onClose, onDone, onOpenTask, inline = false, initialKind = "chat", initialHow = "", initialText = "", line = null,
   initialChannel = "", initialTo = "", initialMeeting = null }) {
   const [kind, setKind] = useState(initialKind);
@@ -236,16 +239,16 @@ export default function NewSheet({ open, active = true, onClose, onDone, onOpenT
   const debating = kind === "chat" && !!pair;
   const candidate = swarmChoice(generalBrains, ai.pick ? ai : generalRuns);
   const candidatePick = open && kind === "chat" ? candidate?.pick : null;
-  const [verification, setVerification] = useState(null);
+  const [verification, setVerification] = useState(null);     // {pick, ok, roles}
   useEffect(() => {
     let active = true;
-    setVerification(null);
     if (candidatePick) api.get("/api/swarm-available", { params: { pick: candidatePick } })
-      .then(({ data }) => { if (active && data?.available) setVerification({ pick: candidatePick, roles: data.perspectives || [] }); })
-      .catch(() => {});
+      .then(({ data }) => { SWARMS.set(candidatePick, { pick: candidatePick, ok: !!data?.available, roles: data?.perspectives || [] }); if (active) setVerification(SWARMS.get(candidatePick)); })
+      .catch(() => { if (active && !SWARMS.has(candidatePick)) setVerification({ pick: candidatePick, ok: false }); });
     return () => { active = false; };
   }, [candidatePick]);
-  const swarm = candidatePick && verification?.pick === candidatePick && (!pair?.swarm || pair.pick === candidatePick) ? candidate : null;
+  const known = verification?.pick === candidatePick ? verification : SWARMS.get(candidatePick);
+  const swarm = candidatePick && known?.ok && (!pair?.swarm || pair.pick === candidatePick) ? candidate : null;
   const selectedPair = debating && (pair.swarm ? swarmBody(swarm, pair) : debateBody(choices, pair));
   aiRef.current = debating ? selectedPair : ai;
   useEffect(() => { if (!open || kind !== "chat") setPair(null); }, [open, kind]);
@@ -425,10 +428,14 @@ export default function NewSheet({ open, active = true, onClose, onDone, onOpenT
         sx: { border: `1px solid ${BORDER}`, borderRadius: "12px", bgcolor: PANEL, overflow: "hidden", scrollMarginTop: "8px" } }
     : { open: !!open, onClose: close, fullWidth: true, maxWidth: "md", "data-tq-keep": true };   // md: the tabs fit on one line, and scroll sideways when they do not
   if (inline && !open) return null;
+  // HIS PRESS IS THE CHAT, AT ONCE (the owner, 2026-12-27: "why doesn't the task open right away ... things should be instant"): his line stood under
+  // New's own form - its box, its modes, a swarm's settings - until the task was made. The form is kept (a start that fails gives it back), not shown
+  const sent = !!sentLine && !err;
   return (
     <Shell {...shell}>
       {/* ...in the page, its words stand on the same left edge as the other tabs' heads (CanvasBrowse BrowseFrame) */}
-      <DialogTitle sx={{ display: "flex", alignItems: "center", gap: 1, ...(inline ? { px: 2, pt: 1.75 } : {}) }}>
+      {sent && <Box data-tq-new-starting="" sx={{ px: 2, pt: 1, pb: 4, minHeight: inline ? "min(60vh, 520px)" : 220 }}><SentLine text={sentLine} /></Box>}
+      <DialogTitle sx={{ display: sent ? "none" : "flex", alignItems: "center", gap: 1, ...(inline ? { px: 2, pt: 1.75 } : {}) }}>
         <Box sx={{ flex: 1 }}>{TITLE[kind] || "What are we starting?"}</Box>
         {!inline && <IconButton aria-label="Close new task" size="small" onClick={close}><CloseIcon sx={{ fontSize: 17 }} /></IconButton>}
       </DialogTitle>
@@ -436,7 +443,7 @@ export default function NewSheet({ open, active = true, onClose, onDone, onOpenT
       {/* NEW IS ONE BOX (the owner, TQ-1397: "we could have new as you just ask ... you ask the agent what you need and it should do it"): no
           tabs. The words go to the Assistant, which makes them what they are - an agent's job it starts, a routine, a report, a dashboard,
           a skill, a message, a meeting, a goal or a note (concierge._new) - and that card comes up in the chat with only its own fields */}
-      <DialogContent sx={{ display: "flex", flexDirection: "column", gap: 2, pt: 2.5, ...(inline ? { px: 2 } : {}) }}>
+      <DialogContent sx={{ display: sent ? "none" : "flex", flexDirection: "column", gap: 2, pt: 2.5, ...(inline ? { px: 2 } : {}) }}>
         {kind === "send" && (
           <>
             <Box>
@@ -515,9 +522,8 @@ export default function NewSheet({ open, active = true, onClose, onDone, onOpenT
             placeholder={kind === "chat" ? "build a website · an overdue-invoices report · reply to Erin" : "why did Site 3's census move four points in July?"}
             sendOff={noAi || (debating && !selectedPair)} extra={!debating && !noAi && !!generalBrains.length && <SwitchAi ask={aiAsk} title="The AI this job starts on - pick another AI or model"
               onPick={({ pick, model }) => setAi({ pick, model })} />} />
-          {kind === "chat" && !noAi && <DebatePicker swarm={swarm} roles={verification?.roles} choices={choices} pair={pair} change={setPair} busy={busy} primary={ai}
+          {kind === "chat" && !noAi && <DebatePicker swarm={swarm} swarmWait={swarmWait(candidatePick, known)} roles={known?.roles} choices={choices} pair={pair} change={setPair} busy={busy} primary={ai}
             beside={<YoloSwitch on={yolo} onChange={setYolo} busy={busy} />} />}
-          {!!sentLine && <SentLine text={sentLine} />}
           {noAi && <Typography data-tq-new-no-ai="" variant="caption" sx={{ color: DIM, display: "block", mt: 0.75 }}>
             No AI is connected, so an agent can't run this yet - <Box component="a" href={place("ai").href}
               onClick={(e) => { e.preventDefault(); onClose?.(); openAppLink(place("ai").href); }} sx={{ color: "inherit", fontWeight: 600 }}>connect one</Box>.</Typography>}

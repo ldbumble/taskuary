@@ -240,15 +240,15 @@ def via_browser(store, rid: int, text: str, actor: str = 'owner', fields: dict =
     except ValueError: p = {}
     if not is_post(p): return {'ok': False, 'why': 'Only a post goes through the browser.'}
     if unlike_shown(rv, shown, 'approve', store): return {'ok': False, 'why': CHANGED}
-    # ...his Try again on one that failed (retryable - its agent ended its turn without putting it up, cardqueue.unfinished) hands it over again
-    if retryable(store, rv) and (rid := store.review_try_again(int(rid))): rv = store.get_review(rid) or {}
+    retry = retryable(store, rv)
     # ...and only one whose network is not connected (the owner, 2026-11-25: "if you can't connect then use the browser site"): a connected
     # card's one road is its connection - the press its card shows
     from .outbound import review_connect
     poll = p.get('type') == 'linkedin_post' and 'poll_question' in p
-    if rv.get('Status') == 'pending' and not review_connect(store, rv):
+    if (rv.get('Status') == 'pending' or retry) and not review_connect(store, rv):
         return {'ok': False, 'why': f"{POSTS[p['type']]} is connected - {(cat.action_for(p['type']) or {}).get('press') or 'its press'} posts it."}
-    try: p = _edited(p, text, fields)
+    # The browser sends the displayed proposal separately in shown. Its text box is always literal.
+    try: p = _edited(p, text, fields, literal=True)
     except ValueError as e: return {'ok': False, 'why': str(e)}
     if poll and p.get('publish') == 'draft':
         return {'ok': False, 'why': 'Browser posting requires Post now. Nothing was published.'}
@@ -256,8 +256,17 @@ def via_browser(store, rid: int, text: str, actor: str = 'owner', fields: dict =
     if not words: return {'ok': False, 'why': 'The post has no words to put up.'}
     from . import cardqueue
     p = {**p, 'text': words, 'result': {}}
+    # Spending the retry clears the saved edit. Keep it until the route and all edits pass.
+    if retry:
+        rid = store.review_try_again(int(rid))
+        if not rid: return {'ok': False, 'why': CHANGED}
     if not store.decide_review(int(rid), 'approved', json.dumps(p), actor, post=cardqueue.HANDING):
         return {'ok': True, 'status': (store.get_review(int(rid)) or {}).get('Status'), 'already': True}
+    # This press bypasses verdicts.decide. A repeated press above cannot teach the same edit twice.
+    if actor == 'owner':
+        from . import learning
+        try: learning.from_card(store, int(rid))
+        except Exception as e: logger.warning(f'Post {rid} feedback skipped: {type(e).__name__}')
     from . import sitepost
     # ...AND TASKUARY PUTS IT UP ON THE CARD (sitepost; locked rule 1: his press is the site's own Post of exactly those words), its other tabs
     # waiting on that card (walk 3, F1): only where that cannot begin here does the press move on to its agent at once (hand_post)
@@ -334,14 +343,14 @@ def video_why(p: dict, f) -> str:
     return linkedin.video_why(f) if p.get('type') == 'linkedin_post' else ''
 
 
-def _edited(p: dict, final_text, fields: dict = None) -> dict:
+def _edited(p: dict, final_text, fields: dict = None, *, literal=False) -> dict:
     """An act's box IS its words: what the owner left there is what goes (an empty box is not a post, so it stays as proposed) - in the key
     its catalogue card edits (a post's `text`, a tracker comment's `body`). `fields`: the choices the owner changed on the card (who sees a
     post, post now or save as draft), only those the card declares editable (connectorcatalog.owner_edits)."""
     from . import connectorcatalog as cat
     t, act = str(final_text or '').strip(), cat.action_for((p or {}).get('type')) if (p or {}).get('action') == 'run_tool' else None
     k = cat.text_key(act) or ('text' if is_post(p) else None)
-    if k and t and not t.startswith('{'): p = {**p, k: t}
+    if k and t and (literal or not t.startswith('{')): p = {**p, k: t}
     edited = cat.owner_edits(p, fields) if fields else p
     if p.get('type') == 'linkedin_post':
         from .linkedin import poll_content
@@ -786,39 +795,27 @@ def break_out(store, tid, p: dict) -> tuple:
 def _already(store, tid, p: dict) -> int | None:
     from . import ingest
     return ingest.same_work(store, f"{p['title']}. {p.get('summary') or ''}", 'Taskuary, breaking a part out of another task', skip={int(tid)})
-def _broken_out(store, tid, p: dict, actor: str) -> dict:
-    """Break-out `p` (as break_out read it) done: {'task', 'ref', 'said'}, `joined` where an open task already is that work.
-    ONE JOB IS ONE TASK (the owner's live app 2026-11-18): a part broken out that an open task already IS goes there - triage reads it
-    (ingest.same_work), as it reads every message and every start - its messages and to-dos moved to it, then its agent told in Taskuary's
-    words by the one road into it (general.to_agent; started where none ever worked it)."""
-    from . import general, reshape
-    from .store import task_ref
-    if (same := _already(store, tid, p)):
-        reshape.move_part(store, tid, same, p['messages'], p['items'], actor)
-        general.to_agent(store, same, f"Moved here from {task_ref(tid)}: {p['title']}" + (f" - {p['summary']}" if p.get('summary') else ''), actor, start=True)
-        return {'task': same, 'ref': task_ref(same), 'said': f"{task_ref(same)} is already that work - moved there, its agent told: {p['title'][:120]}"}
-    return _made(store, tid, p, actor)
-
-
 def _made(store, tid, p: dict, actor: str) -> dict:
+    """Break-out `p` (as break_out read it) done, always as asked: {'task', 'ref', 'said'}. An open task that looks like the same work is a fact
+    in it, never where the part goes instead (the owner, 2026-12-27: Taskuary never overrides the agent) - as new_task answers."""
     from . import reshape
     from .store import task_ref
+    same = _already(store, tid, p)
     new = reshape.split_task(store, tid, {'title': p['title'], 'summary': str(p.get('summary') or ''), 'items': p['items']}, None, p['messages'], actor)
-    return {'task': new, 'ref': task_ref(new), 'said': f"{task_ref(new)} is the new task: {p['title'][:120]}"}
+    return {'task': new, 'ref': task_ref(new), 'said': f"{task_ref(new)} is the new task: {p['title'][:120]}" + (f' - {task_ref(same)} looks like the same work' if same else '')}
 
 
 def unasked(store, tid, p: dict) -> dict | None:
     """What the agent's proposal `p` needs no card for, done now -> the call's answer; None where it is his press (both doors: agent_propose, collect).
     A git act is the landing's own question (landing.from_proposal). ONE PART MOVED TO A TASK OF ITS OWN is Taskuary's own store (locked rule 9) and
     can be put back whole: it is a line in the chat with Undo (reshape.undo_split) in place of a card. Several in one call stay one card (rule 8),
-    and so does any on a stranger's task - whose words it moves may be what asked for it - and one that is an open task's work already: it would
-    move onto that task and set its agent on it."""
+    and so does any on a stranger's task - whose words it moves may be what asked for it."""
     from . import chatlog, gate, landing, systemaccess
     if (out := landing.from_proposal(store, tid, p)): return out
     if (p or {}).get('action') != 'break_out' or systemaccess.FILING.get() or gate.theirs(store, tid): return None
     if not validate(store, p)[0]: return None           # ...refused by the one gate, with its reason (queue)
     q, miss = break_out(store, tid, p)
-    if miss or _already(store, tid, q): return None
+    if miss: return None
     out = _made(store, tid, q, 'agent')
     chatlog.put(store, tid, 'note', f"n:split:{out['task']}:{int(time.time() * 1000)}", {'at': time.time(), 'split': out['task'], 'messages': q['messages'], 'items': q['items'],
                 'since': max((c['CommentId'] for c in store.list_comments(out['task'])), default=0), 'text': f"Moved {break_out_words(q).removeprefix('move ').split(' to a task of its own')[0]} to {out['ref']}, \"{q['title'][:120]}\""}, src='split')
@@ -1475,7 +1472,7 @@ def owed_closeout(store, tid: int) -> dict | None:
     elif (it := trackers.item_of(store, tid)):
         o = {'action': 'close_item', 'fact': f"This task came from {trackers.NAMES.get(it['tracker'], it['tracker'])} item {it['item']}; nothing moves it to done without his press."}
     else: return None
-    if store._one("SELECT 1 x FROM review WHERE TaskId=? AND Kind='action' AND DraftText LIKE '%\"closeout\": true%'", (int(tid),)): return None
+    if store._one("SELECT 1 x FROM review WHERE TaskId=? AND Kind='action' AND DraftText LIKE '%\"closeout\": true%' AND IFNULL(DecideNote,'')<>?", (int(tid), FAILED_NOTE)): return None
     return {**o, 'how': 'merge' if o['action'] == 'merge_pr' else 'close'}
 
 
@@ -1496,7 +1493,8 @@ def settle(store, rv: dict, verb: str, actor='owner') -> None:
         if str(p.get('card') or '').isdigit() and handed(c := store.get_review(int(p['card'])) or {}): store.review_unhanded(c['ReviewId'], 'rejected', None, STEP_NO)
     from . import batch, mergeset
     of_batch = _action(rv) in ('merge_pr', 'close_issue') and batch.is_batch(store, tid)          # ...one line of many: the batch goes on, or closes on its last
-    if of_batch and _action(rv) == 'merge_pr' and verb in ('approve', 'edit'): mergeset.merged(store, tid, _draft(rv), actor)
+    if of_batch and _action(rv) == 'merge_pr' and verb in ('approve', 'edit', 'close_pr'):
+        mergeset.settle_pr(store, tid, _draft(rv), actor, merged=verb != 'close_pr')
     if _action(rv) not in CLOSEOUT or of_batch:
         # a proposal a finished agent left waiting (wrapup.finish): once the last one is answered, yes or no, the task is
         # back on the owner - open, nobody else's turn - for their Mark done. It used to close here.
@@ -1506,7 +1504,7 @@ def settle(store, rv: dict, verb: str, actor='owner') -> None:
             general.reopen(store, tid, actor, also=('waiting',))
             closed_out(store, tid, actor, 'Every proposal is answered.')
         return
-    if verb not in ('approve', 'edit'):
+    if verb not in ('approve', 'edit', 'close_pr'):
         from . import general
         general.reopen(store, tid, actor, 'reopen', {'why': 'its close-out was turned down'}, also=('waiting', 'in_progress'))
         return
@@ -1745,7 +1743,7 @@ def _run(store, rv: dict, p: dict, tid, a: str, actor: str, edited, skip_checks:
     elif a == 'break_out':
         p, miss = break_out(store, tid, p)
         if miss: raise RuntimeError(f'{miss} - nothing was moved')
-        out = _broken_out(store, tid, p, actor)
+        out = _made(store, tid, p, actor)
     elif a == 'save_routine':
         from . import workflows
         out = workflows.save_script_routine(store, p, actor, then=lambda: _keep_skill(store, p))

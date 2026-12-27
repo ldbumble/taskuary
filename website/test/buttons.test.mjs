@@ -84,7 +84,7 @@ const NOT_BUTTONS = {
   "FirstRun.jsx": ["Next", "Back"], "FirstRunAbout.jsx": ["Back"], "SkillImport.jsx": ["Next", "Back", "Read"],
   // other sends that are not a draft's Send (2026-10-18, when approve's label became "Send"): the bug report's own, the chat
   // composer's arrow, and the answer box's Send/Queue to a waiting agent
-  "BugReportDialog.jsx": ["Send"], "GeneralWorkspace.jsx": ["Send"], "ui.jsx": ["Send"],
+  "BugReportDialog.jsx": ["Send", "Draft with AI"], "GeneralWorkspace.jsx": ["Send"], "ui.jsx": ["Send"],
   // ...the name a log gives an ACP read (chatStream.js) - a tool, not a label (2026-11-06)
   "chatStream.js": ["Read"],
   // ...and the fold's short line for that read, "Read report.csv" (agentSteps.activityLabel, 2026-12-18)

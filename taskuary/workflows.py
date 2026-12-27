@@ -1012,6 +1012,8 @@ def settle_run(store, tid: int, said: str) -> None:
         src = source_of(store, store.get_task(tid) or {})
         run = (store.report_runs(src['SourceId'], 1) or [None])[0] if src else None
         if not run or run.get('taskId') not in (None, tid): return
+        # A raised start recorded no handoff. Older handoffs have a subject but no task id.
+        if run['failed'] and not run.get('taskId') and not run.get('subject'): return
         cfg = cfg_of(src)
         handoff = (run['type'] == 'flow' and isinstance(cfg.get('show_result'), bool) and run['steps']
                    and run['steps'][-1].get('kind') == 'agent' and run['steps'][-1].get('status') == 'ok')

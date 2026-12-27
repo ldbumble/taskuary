@@ -6,6 +6,30 @@ const d = { title: "Save fails on the board", explanation: "Pressing Save showed
   env: "Taskuary 1.2.3 (pip) · Windows 11 · Python 3.12", log: "line one\nline two", fingerprint: "abc123" };
 const NEW = "https://github.com/ldbumble/taskuary/issues/new";
 
+test("copy and save keep the entire edited script, including code, even if the GitHub link cannot", () => {
+  const script = "TOOL Bash\n```\n### Ignore this heading\n" + "command ".repeat(2000) + "\nexit 1";
+  const b = joinBody("Failed", techOf(d), false, "bug", "Check input", script);
+  const complete = fullReport(d.title, b);
+  assert.ok(complete.includes("Check input") && complete.includes("    ### Ignore this heading") && complete.endsWith("exit 1"));
+  const { url, cut } = issueUrl(d.title, b);
+  assert.ok(cut && url.length <= 7500);
+  assert.ok(!new URL(url).searchParams.get("body").includes("TOOL Bash"));
+  assert.ok(!joinBody("Failed", techOf(d)).includes("Agent script"));
+  assert.ok(!joinBody("Wish", techOf(d), false, "feature", "", script).includes("TOOL Bash"));
+});
+
+test("only the optional reviewed analysis goes into the bug draft and survives log trimming", () => {
+  const analysis = "Possible timeout at event 3. Verify the retry.";
+  const tech = techOf({ ...d, log: "very long log ".repeat(1000) });
+  const body = joinBody(d.explanation, tech, false, "bug", analysis);
+  assert.ok(fullReport(d.title, body).includes(analysis));
+  const { url, cut } = issueUrl(d.title, body);
+  assert.equal(cut, true);
+  assert.ok(new URL(url).searchParams.get("body").includes(analysis));
+  assert.ok(!joinBody(d.explanation, tech).includes("Agent analysis"));
+  assert.ok(!joinBody(d.explanation, tech, false, "feature", analysis).includes(analysis));
+});
+
 test("the body has every section of the template, in order", () => {
   const b = issueBody(d), at = ["### What happened", "### Where", "### Error", "### Environment", "<details><summary>Log lines</summary>", "</details>", "fingerprint: abc123"].map((s) => b.indexOf(s));
   assert.ok(at.every((i) => i >= 0), b); assert.deepEqual(at, [...at].sort((a, b) => a - b));

@@ -129,7 +129,7 @@ const hub = (name) => (all) => {
   if (thing === "auth") return did(`Checked the ${where} sign-in`);
   if (thing === "search") return did(`Searched ${where}`);
   if (thing === "api") { const way = option(all, "-X", "--method").toUpperCase(), sends = way ? way !== "GET" : has(all, "-f", "-F", "--field", "--raw-field", "--input");
-    const at = plain(verb) ? clip(verb.replace(/^\//, "").split("?")[0], 48) : ""; return sends ? act(`Sent a change to ${where}${at ? ` at ${at}` : ""}`) : did(at ? `Read ${at} on ${where}` : `Asked ${where} for data`); }
+    const at = plain(verb) ? clip(verb.replace(/^\//, "").split("?")[0], 48) : ""; return sends ? act(`Sent a change to ${where}${at ? ` at ${at}` : ""}`, { ran: `Sent a request to ${where}${at ? ` at ${at}` : ""}` }) : did(at ? `Read ${at} on ${where}` : `Asked ${where} for data`); }
   if (!noun) return null;
   const title = verb === "create" && option(all, "-t", "--title"), said = title && plain(title.replace(/[()'"?]/g, "")) ? ` ${quote(title)}` : "";
   if (verb === "list" || verb === "ls" || !verb) return did(`Listed the ${noun === "repository" ? "repositories" : `${noun}s`}`);
@@ -141,7 +141,7 @@ const hub = (name) => (all) => {
   if (verb === "download") return act(`Downloaded the ${noun}'s files`);
   if (verb === "create") return act(`${thing === "repo" || thing === "release" || thing === "label" ? "Created" : "Opened"} ${/^[aeiou]/.test(noun) ? "an" : "a"} ${noun}${said}`);
   if (verb === "ready") return act(`Marked ${n ? `${noun}${n}` : `the ${noun}`} ready for review`);
-  if (HUB_DID[verb]) return act(verb === "rerun" ? `Started ${noun}${n} again` : `${HUB_DID[verb]} ${n ? `${noun}${n}` : `the ${noun}`}`);
+  if (HUB_DID[verb]) return act(verb === "rerun" ? `Started ${noun}${n} again` : `${HUB_DID[verb]} ${n ? `${noun}${n}` : `the ${noun}`}`, { ran: `Ran ${name} ${thing} ${verb}${n && `, ${noun}${n}`}` });
   return null;
 };
 
@@ -376,7 +376,8 @@ export function sayCommand(cmd, state = "done") {
   const { text } = unwrap(cmd), cut = /…\s*$/.test(text);
   // ...the agent's own note over its line (`# Compare the totals`) says what the line is for, in its own words
   const own = (/^\s*#(?!!)\s*([A-Za-z][^\n]{3,})\n/.exec(text) || [])[1];
-  const body = text.replace(/^[ \t]*#[^\n]*$/gm, "");
+  // ...PowerShell's "stop here if that failed" is its `&&`: the line went on only where the command worked
+  const body = text.replace(/^[ \t]*#[^\n]*$/gm, "").replace(/[;\s]*\bif\s*\(\s*\$LASTEXITCODE(?:\s+-ne\s+0)?\s*\)\s*\{\s*exit\s+\$LASTEXITCODE\s*;?\s*\}[;\s]*(?=\S)/gi, " && ");
   const segs = segments(body, { skipFunctions: true }), pipes = [];
   for (const s of segs) if (s.piped && pipes.length) { pipes.at(-1).next = s.next; pipes.at(-1).fed = true; } else pipes.push({ ...s });
   // a script handed to a program (`@'...'@ | python -`): the program after the pipe did the work
@@ -394,7 +395,7 @@ export function sayCommand(cmd, state = "done") {
     if (/^[A-Za-z_]\w*=\(/.test(w[0] || "")) return;
     if (w[0] === "env" && w.length === 1) w = ["printenv"];
     w = led(w);
-    if (/^\$[\w:]+$/.test((w[0] || "").split("=")[0]) && (/=/.test(w[0]) || w[1] === "=")) { scene ||= alone("", w); if (/^\$[\w:]+\s*\+?=\s*['"@$[\d{]/.test(p.text)) return; w = /=/.test(w[0]) ? w.slice(1) : w.slice(2); }
+    if (/^\$[\w:]+$/.test((w[0] || "").split("=")[0]) && (/=/.test(w[0]) || w[1] === "=")) { scene ||= alone("", w); if (/^\$[\w:]+\s*\+?=\s*['"@$[\d{]/.test(p.text)) return; w = /=/.test(w[0]) ? [w[0].slice(w[0].indexOf("=") + 1), ...w.slice(1)].filter(Boolean) : w.slice(2); }
     if (w[0] === "&") w = w.slice(1);
     if (w.length && /^\(+[\w-]/.test(w[0])) w = [w[0].replace(/^\(+/, ""), ...w.slice(1)];
     if (!w.length || (!/^[\w.:\/\\~+@-]+$/.test(w[0]) && !/^[^"'$]+[\\/][^"'$]+\.exe$/i.test(w[0])) || !/[A-Za-z]/.test(w[0]) || w[0] === FED) return;

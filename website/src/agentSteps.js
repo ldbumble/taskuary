@@ -471,7 +471,10 @@ const oneLine = (sh) => {
   if (fed && !/^\S*(cat|tee)\b/.test(first)) return plural(fed[0].split("\n").length - 2, "line");
   return clip(first, 400) + (t.includes("\n") ? " …" : "");
 };
-export const lineOf = (step) => (step.shs || [step.sh]).filter(Boolean).map(oneLine).filter((l) => l && l !== stepLabel(step)).join("   ");
+// ...a hidden key is three dots there, and what the words already say of it is not said again ("Ran ledgerctl reconcile" `--month 2026-11`)
+export const lineOf = (step) => { const said = /^Ran (.+)$/.exec(activityLabel(step))?.[1] || "";
+  const line = (step.shs || [step.sh]).filter(Boolean).map(oneLine).filter(Boolean).join("   ").replace(/\[redacted:[\w-]+\]/g, "•••");
+  return line === said ? "" : said && line.startsWith(`${said} `) ? line.slice(said.length + 1) : line; };
 
 // Keep the provider's full title in the disclosure.
 export function activityLabel(step) {

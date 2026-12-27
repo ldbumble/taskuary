@@ -122,7 +122,7 @@ _CMD = [
     # ...a program that takes its password as a plain option: a registry's sign-in, sshpass, a database's client, a secret being set
     _rule(r'(?P<k>(?:(?:docker|podman|helm|npm)\s(?:[^|;&\n]{0,300}?\s)?login\s(?:[^|;&\n]{0,300}?\s)?-p\s+|sshpass\s+-p\s*|(?:mysql|mysqldump|mariadb)\s(?:[^|;&\n]{0,300}?\s)?-p(?=\S)|gh\s+secret\s+set\s(?:[^|;&\n]{0,300}?\s)?(?:-b|--body)(?:=|\s+)))(?P<v>' + _VAL + ')',
           lambda m: m.group('k') + _ph('secret'), _W),
-    _rule(r'(?P<k>(?:proxy-)?authorization\s*:\s*(?:(?:basic|bearer|token|digest)\s+)?)(?P<v>[^\s"\'$[][^\s"\']*)', lambda m: m.group('k') + _ph('secret'), _W, re.I),
+    _rule(r'(?P<k>(?:proxy-)?authorization\s*:\s*(?:(?:basic|bearer|token|digest)\s+)?)(?P<v>(?!(?:basic|bearer|token|digest)\s)[^\s"\'$[][^\s"\']*)', lambda m: m.group('k') + _ph('secret'), _W, re.I),
     _rule(r'(?P<k>(?:-H|--header)(?:=|\s*)["\']?(?P<n>[A-Za-z][A-Za-z0-9-]{2,40})\s*:\s*)(?P<v>[^\s"\'$[][^\s"\']*)',
           lambda m: m.group('k') + _ph('secret') if _cred_name(m.group('n')) and m.group('n').lower() not in ('authorization', 'proxy-authorization') else m.group(0), r'(?<!\S)'),
     _rule(r'(?P<k>(?P<n>[A-Za-z_][A-Za-z0-9_]{2,60})=)(?!\$)(?P<v>' + _VAL + ')',

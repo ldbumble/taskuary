@@ -38,7 +38,8 @@ def main():
         if not ask: continue
         if ask in ('exit', 'quit'): break
         frames(400, 'Thinking')
-        print(f'\x1b[32m⏺\x1b[0m Working on: {ask[:400]}')
+        # ...the whole line it was given: cut short, a test for what was in it read the terminal's own echo, which the spinner can paint over (macOS)
+        print(f'\x1b[32m⏺\x1b[0m Working on: {ask}')
         print('I read the payroll import and the GLBATCH header - the adjustment rows carry the '
               'date of the FIRST line, not the payroll date, so they post to the wrong month.')
         print('Fixed in run_pto_intacct.py: the batch date now comes from the payroll date field.')

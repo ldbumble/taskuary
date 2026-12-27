@@ -227,7 +227,7 @@ const on = (verb, what, args) => { const f = args.filter((a) => !a.startsWith("-
 const things = (text, valued = []) => (args) => { const f = bare(args, valued).map((a) => file(a) || place(a)).filter(Boolean);
   return did(f.length ? text.replace("%", list(f)) : / in %$/.test(text) ? text.replace(" in %", "") : text.replace("%", /installed/.test(text) ? "a program" : "a file")); };
 const DOCKER = { ps: "Listed the running containers", images: "Listed the container images", logs: "Read a container's log", inspect: "Looked at a container", stats: "Checked the running containers", version: "Checked the Docker version", info: "Checked Docker" };
-const DOCKER_ACT = { build: "Built a container image", run: "Started a container", start: "Started a container", stop: "Stopped a container", restart: "Restarted a container", rm: "Deleted a container", rmi: "Deleted a container image", pull: "Pulled a container image", push: "Pushed a container image", up: "Started the containers", down: "Stopped the containers", exec: "Ran a command in a container", kill: "Stopped a container", prune: "Cleaned up Docker", cp: "Copied files with a container" };
+const DOCKER_ACT = { build: "Built a container image", run: "Started a container", start: "Started a container", stop: "Stopped a container", restart: "Restarted a container", rm: "Deleted a container", rmi: "Deleted a container image", pull: "Pulled a container image", push: "Pushed a container image", up: "Started the containers", down: "Stopped the containers", exec: "Ran a command in a container", kill: "Stopped a container", prune: "Cleaned up Docker", cp: "Copied files with a container", login: "Signed in to the container registry" };
 const docker = (args) => { const b = bare(args, ["-f", "--file", "-p", "--project-name", "-t", "--tag", "--name", "-e", "-v", "--network"]); const v = ["compose", "container", "image", "volume", "network", "system", "buildx"].includes(b[0]) ? b[1] : b[0];
   return DOCKER[v] ? did(DOCKER[v]) : DOCKER_ACT[v] ? act(DOCKER_ACT[v]) : v === "ls" ? did("Listed what Docker holds") : null; };
 const kubectl = (args) => { const b = bare(args, ["-n", "--namespace", "-o", "-f", "-l", "--context", "-c"]), [v, k] = b, of = plain(k) ? ` ${clip(k, 30)}` : "";
@@ -239,6 +239,7 @@ const NETS = (args) => { const u = args.find((a) => !a.startsWith("-") && /[.:]/
 // one program's words, by its name
 const patched = (raw) => { const f = [...raw.matchAll(/^\*\*\* (Add|Update|Delete) File: (.+)$/gm)]; return !f.length ? null : act(`${f.every((m) => m[1] === "Add") ? "Wrote" : f.every((m) => m[1] === "Delete") ? "Deleted" : "Edited"} ${list(f.map((m) => file(m[2].trim()) || "a file"), 3)}`, { ran: "Ran a patch" }); };
 const TOOLS = {
+  bundle: (a, raw) => (a[0] === "exec" ? nested(a.slice(1), raw) : a[0] === "install" ? act("Installed the project's packages") : null), composer: steps("composer", { install: ["Installed the project's packages"], update: ["Updated the project's packages"], require: ["Installed a package"] }), man: (a) => (plain(a.at(-1)) ? did(`Read the manual for ${clip(a.at(-1), 30)}`) : null),
   apply_patch: (a, raw) => patched(raw), applypatch: (a, raw) => patched(raw),
   git, gh: hub("gh"), glab: hub("glab"), pytest: (a) => pytest(a), python, node,
   npm: npm("npm"), pnpm: npm("pnpm"), yarn: npm("yarn"), bun: npm("bun"), npx: nested, bunx: nested, pnpx: nested, uv: (a, raw) => (a[0] === "pip" ? TOOLS.pip(a.slice(1)) : a[0] === "sync" ? act("Installed the project's packages") : a[0] === "add" ? TOOLS.pip(["install", ...a.slice(1)]) : runner(a, raw)), uvx: nested, poetry: (a, raw) => (a[0] === "install" ? act("Installed the project's packages") : runner(a, raw)), pipenv: runner, pipx: runner, "cross-env": nested, dotenv: nested,
@@ -301,7 +302,8 @@ const reads = (p, args) => {
   if (inplace) return act(f.length ? `Edited ${list(f)}` : "Edited a file");
   return { did: `Read ${p === "sed" && f.length === 1 ? lines(args) : ""}${f.length ? list(f) : "a file"}`, reads: f.length && !(p === "sed" && lines(args)) ? f : null };
 };
-const lists = (p, args) => {
+const lists = (p, given) => {
+  const args = p === "dir" ? given.filter((a) => !/^\/\w/.test(a)) : given;
   const b = bare(args, ["-maxdepth", "-mindepth", "-type", "-name", "-iname", "-path", "-newer", "-mtime", "-size", "-exec", "-printf", "-Filter", "-filter", "-Include", "-include", "-Depth", "-e", "-d", "-L", "-I"]);
   const pat = option(args, "-name", "-iname", "-Filter", "-filter", "-Include", "-include", "-e") || b.find((a) => /[*?]/.test(a)) || "", kind = /^(?:.*[\\/])?\*+(\.\w{1,8})$/.exec(pat), named = last(pat).replace(/[*?]+/g, " ").trim();
   const ds = b.filter((a) => !/[*?]/.test(a) && place(a)), d = ds[0], inside = d ? ` in ${list(ds.map(place))}` : "";
@@ -316,7 +318,8 @@ const fetches = (args, raw, page) => {
   const flag = (x) => args.findIndex((a) => new RegExp(`^-[a-zA-Z]*${x}$`).test(a) && !/^-(out|method|uri|head)/i.test(a)), after = (x) => (flag(x) >= 0 ? args[flag(x) + 1] || "" : "");
   const way = (after("X") || option(args, "--request") || (low.indexOf("-method") >= 0 ? args[low.indexOf("-method") + 1] : "")).toUpperCase(), sends = way ? !/^(GET|HEAD)$/.test(way) : args.some((a) => /^(-[a-zA-Z]*d|--data.*|-F|--form|--json|-T|--upload-file)(=|$)/.test(a) && a !== "--head");
   if (sends) return act(way === "DELETE" ? `Deleted something at ${where}` : `Sent data to ${where}`, { ran: `Sent a request to ${where}` });
-  const o = after("o") || option(args, "--output", "-OutFile", "-outfile"); if (file(o)) return act(`Downloaded ${file(o)}${at && !local ? ` from ${at.split("/")[0]}` : ""}`, { ran: `Asked ${where} for a file` });
+  if (raw.trimStart().startsWith("wget") && !has(args, "-qO-", "-O-", "--spider") && file((at || "").split("/").pop()) && !after("O")) return act(`Downloaded ${file(at.split("/").pop())} from ${at.split("/")[0]}`, { ran: `Asked ${where} for a file` });
+  const o = after("o") || option(args, "-O") || option(args, "--output", "-OutFile", "-outfile"); if (file(o)) return act(`Downloaded ${file(o)}${at && !local ? ` from ${at.split("/")[0]}` : ""}`, { ran: `Asked ${where} for a file` });
   return did(flag("I") >= 0 || args.includes("--head") || local ? `Checked ${where}` : `Read ${where}`);
 };
 
@@ -334,6 +337,9 @@ const say1 = (w, raw) => {
   if (/^(new-item|ni)$/.test(p) && args.some((a) => /^directory$/i.test(a))) return did(on("Created the folder", "", args.filter((a) => !/^(directory)$/i.test(a))).trim());
   const moved = help.file?.(p, args.filter((a) => !a.startsWith("-") && !/^\d*>/.test(a))); if (moved) return did(moved);
   if (Object.hasOwn(TOOLS, p)) return TOOLS[p](args, raw);
+  if (/^(--version|-version|-V)$/.test(args[0]) || (args.length === 1 && args[0] === "version")) return did(`Checked the ${clip(p, 30)} version`);
+  if (args.length === 1 && HELP(args)) return did(`Read the help for ${clip(p, 30)}`);
+  const script = args.find((a) => !a.startsWith("-")); if (/^(java|ruby|perl|php|lua|rscript|julia|swift|kotlin|scala|deno|bash)$/.test(p) && /\.\w+$/.test(script || "") && file(script)) return did(`Ran ${file(script)}`);
   if (/\.(sh|py|js|mjs|ts|rb|pl|ps1|bat|cmd)$/i.test(w[0]) && file(w[0])) return did(`Ran ${file(w[0])}`);
   return null;
 };
@@ -342,11 +348,21 @@ const nameOf = (w) => { const p = prog(w[0]), sub = w[1]; return [clip(p, 40), s
 
 // words that only set the scene: a line made of these alone did nothing to say, beside something else none is said
 const SCENE = new Set(["cd", "pushd", "popd", "set-location", "push-location", "pop-location", "sl", "export", "set", "setx", "source", ".", "unset", "trap", "true", "false", ":", "clear", "cls", "echo", "printf", "write-host", "write-output", "read", "test", "[", "[[", "for", "foreach", "while", "until", "if", "elseif", "elif", "switch", "case", "esac", "try", "catch", "finally", "param", "return", "exit", "break", "continue", "fi", "done", "local", "function", "declare", "typeset", "shopt", "ulimit", "umask", "wait", "sleep", "start-sleep", "set-strictmode", "import-module", "add-type", "chcp", "out-null", "out-string", "select-object", "where-object", "foreach-object", "format-table", "format-list", "sort-object"]);
+// ...past the words that only lead to a command (sudo, time, a variable set for it, xargs and its options)
+const led = (words_) => { let w = words_;
+  while (w.length && (LEAD.has(w[0]) || /^[A-Za-z_]\w*=/.test(w[0]))) { const x = w[0]; w = w.slice(1); if (x === "xargs") while (/^-/.test(w[0] || "")) w = w.slice(/^-[aIdLnPs]$/.test(w[0]) ? 2 : 1); }
+  return w; };
+// ...what a piped command did, where it did more than pass its lines on
+const passed = (texts, raw) => (texts || []).flatMap((t) => { const w = led(words(t)), p = prog(w[0]);
+  if (SHELLS.has(p) || /^(iex|invoke-expression)$/.test(p) || (/^(python3?|node|perl|ruby)$/.test(p) && (w.length < 2 || w[1] === "-"))) return [{ did: "Ran what it fetched as a script", shell: true }];
+  if (/^(psql|mysql|mariadb|sqlite3|sqlcmd|duckdb)$/.test(p) && !sql(t)) return [{ did: "Ran it on the database" }];
+  const s = w.length && /^[\w.:\/\\~+@-]+$/.test(w[0]) && !SCENE.has(p) ? say1(w, raw) : null; return s?.proof || (s && /^(Deleted|Moved|Copied|Renamed|Wrote|Created|Installed)\b/.test(s.did)) ? [{ ...s, did: s.did.replace(/ a file$/, words(t)[0] === "xargs" ? " files" : " a file") }] : []; });
 const FOLDER = /^(cd|pushd|set-location|push-location|sl)$/;
 // ...and what a line made of nothing else did
 const alone = (p, w) => (FOLDER.test(p) ? `Went to ${place(w[1]) ? `the folder ${place(w[1])}` : "another folder"}` : /^(echo|printf|write-host|write-output)$/.test(p) ? "Printed a line" : /^(export|set|setx|unset|local|declare)$/.test(p) || /^\$/.test(w[0]) ? "Set a value for its commands"
   : /^(sleep|start-sleep|wait)$/.test(p) ? (/^\d{1,5}$/.test(w.at(-1)) ? `Waited ${w.at(-1)} second${w.at(-1) === "1" ? "" : "s"}` : "Waited") : /^(test|\[|\[\[|if)$/.test(p) ? (file(w.find((x, i) => /^-[efds]$/.test(w[i - 1]))) ? `Checked if ${file(w.find((x, i) => /^-[efds]$/.test(w[i - 1])))} exists` : "Checked a condition") : "");
 
+const MOST = 4;
 // ── the whole line: each command it ran, in order, said once ────────────────────────────────────
 // `state`: running, held, done or error. -> {said: [..], more, note} - `said` empty where the command must show itself
 export function sayCommand(cmd, state = "done") {
@@ -357,6 +373,8 @@ export function sayCommand(cmd, state = "done") {
   const segs = segments(body), pipes = [];
   for (const s of segs) if (s.piped && pipes.length) { pipes.at(-1).next = s.next; pipes.at(-1).fed = true; } else pipes.push({ ...s });
   // a script handed to a program (`@'...'@ | python -`): the program after the pipe did the work
+  // ...and what a pipe is handed to is no filter where it acts: `curl … | bash` ran what it fetched, `… | xargs rm` deleted
+  let k = -1; for (const s of segs) { if (!s.piped || k < 0) { k += 1; continue; } (pipes[k].into ||= []).push(s.text); }
   segs.forEach((s, i) => { if (s.text === FED && segs[i + 1]?.piped) { const p = pipes.find((x) => x.text === FED); if (p) p.text = segs[i + 1].text; } });
   const pure = (i) => pipes.slice(i).every((p, k, a) => p.next === "&&" || (k === a.length - 1 && p.next !== "||")), out = [], went = state !== "error";
   let branch = false, real = 0, folder = true, scene = "";
@@ -368,15 +386,18 @@ export function sayCommand(cmd, state = "done") {
     if (/^(fi|esac)$/.test(w[0] || "") || (branch && up !== "{" && !then && !/^(if|elif|elseif)$/i.test(w[0] || ""))) branch = false;
     if (/^[A-Za-z_]\w*=\(/.test(w[0] || "")) return;
     if (w[0] === "env" && w.length === 1) w = ["printenv"];
-    while (w.length && (LEAD.has(w[0]) || /^[A-Za-z_]\w*=/.test(w[0]))) w = w.slice(1);
+    w = led(w);
     if (/^\$[\w:]+$/.test((w[0] || "").split("=")[0]) && (/=/.test(w[0]) || w[1] === "=")) { scene ||= alone("", w); if (/^\$[\w:]+\s*\+?=\s*['"@$[\d{]/.test(p.text)) return; w = /=/.test(w[0]) ? w.slice(1) : w.slice(2); }
     if (w[0] === "&") w = w.slice(1);
     if (w.length && /^\(+[\w-]/.test(w[0])) w = [w[0].replace(/^\(+/, ""), ...w.slice(1)];
-    if (!w.length || !/^[\w.:\/\\~+@-]+$/.test(w[0]) || !/[A-Za-z]/.test(w[0]) || w[0] === FED) return;
+    if (!w.length || (!/^[\w.:\/\\~+@-]+$/.test(w[0]) && !/^[^"'$]+[\\/][^"'$]+\.exe$/i.test(w[0])) || !/[A-Za-z]/.test(w[0]) || w[0] === FED) return;
     if (/\)$/.test(w.at(-1)) && !w.at(-1).includes("(")) w = [...w.slice(0, -1), w.at(-1).replace(/\)+$/, "")].filter(Boolean);
     const name = prog(w[0]);
     if (SHELLS.has(name)) { const f = w.slice(1).map(file).find(Boolean), at = w.findIndex((a) => /^(-l?c|-command|\/c)$/i.test(a)), inner = at > 0 && sayCommand(w.slice(at + 1).join(" "), state);
       if (inner) { out.push(...inner.said.map((t) => ({ t }))); real += 1; } else if (f) { out.push({ t: tense(`Ran ${f}`, state) }); real += 1; } return; }
+    const to = /^(echo|printf|write-output|write-host)$/.test(name) && /(?:^|\s)(?:>>?|\d>>?)\s*(\S+)\s*$/.exec(p.text), then_ = passed(p.into, text);
+    if (to && !/^(\/dev\/null|&\d|\$null|nul)$/i.test(to[1])) { real += 1; out.push({ t: tense(file(to[1]) ? `Wrote ${file(to[1])}` : "Wrote a file", state) }); return; }
+    if (SCENE.has(name) && then_.length) { real += 1; for (const x of then_) out.push({ t: tense(x.did, state), act: true }); return; }
     if (SCENE.has(name)) { if (!FOLDER.test(name)) folder = folder && name === "true" ? false : folder; if (up === "||") folder = false; scene ||= alone(name, w); return; }
     // did it run? The first command did, and one after a `;`. One after a `&&` did where the line ended well and nothing after it could have hidden a stop
     const first = real === 0 && folder && pipes.slice(0, i).every((q) => q.next === "&&" && FOLDER.test(prog(words(q.text)[0])));
@@ -384,7 +405,8 @@ export function sayCommand(cmd, state = "done") {
     const s = say1(w, `${p.text}\n${text}`) || { did: `Ran ${nameOf(w)}`, bare: true };
     real += 1;
     const t = s.proof && !(ended && sure) && state !== "running" && state !== "held" ? s.ran || `Ran ${nameOf(w)}` : s.did;
-    out.push({ t: tense(t, state), if: sure || state === "running" || state === "held" ? "" : up === "||" || then ? ", if needed" : ", if it got that far", ...(sure && s.reads ? { reads: s.reads } : {}), bare: s.bare, sure });
+    out.push({ t: tense(t, state), if: sure || state === "running" || state === "held" ? "" : up === "||" || then ? ", if needed" : ", if it got that far", ...(sure && s.reads ? { reads: s.reads } : {}), bare: s.bare, act: !!s.proof });
+    for (const x of then_) out.push({ t: tense(x.shell || !x.proof || state === "running" || state === "held" ? x.did : x.ran || x.did, state), act: true });
   });
   if (own && !/[$`]/.test(own)) return { said: [clip(own.replace(/^./, (c) => c.toUpperCase()), 110)], more: 0, own: true };
   // files read in one line are named together, and the same words said once
@@ -397,9 +419,12 @@ export function sayCommand(cmd, state = "done") {
     else if (!done.includes(x.t)) done.push(x.t);
   }
   if (!done.length && scene) done.push(tense(scene, state));
-  return { said: done.slice(0, 3), more: Math.max(0, done.length - 3), bare: out.length === 1 && !!out[0].bare };
+  // ...at most four things, what changed something before what only looked: a push is never the "2 more"
+  const acts = new Set(out.filter((x) => x.act).map((x) => x.t)), commits = done.some((t) => /^(Committ|Commit|Ran git commit)/.test(t)), all = done.filter((t) => !(commits && /^Stag/.test(t)));
+  const keep = new Set([...all.filter((t) => acts.has(t)), ...all.filter((t) => !acts.has(t))].slice(0, MOST));
+  return { said: all.filter((t) => keep.has(t)), more: Math.max(0, all.length - MOST) };
 }
 
 // its verb as the step stands: past, under way ("Pushing ..."), or still to come ("Push ...")
-const VERBS = Object.fromEntries(`Printed/Printing/Print Read/Reading/Read Ran/Running/Run Searched/Searching/Search Listed/Listing/List Checked/Checking/Check Compared/Comparing/Compare Staged/Staging/Stage Committed/Committing/Commit Amended/Amending/Amend Pushed/Pushing/Push Force-pushed/Force-pushing/Force-push Tried/Trying/Try Deleted/Deleting/Delete Fetched/Fetching/Fetch Pulled/Pulling/Pull Cloned/Cloning/Clone Created/Creating/Create Put/Putting/Put Switched/Switching/Switch Unstaged/Unstaging/Unstage Reset/Resetting/Reset Moved/Moving/Move Renamed/Renaming/Rename Merged/Merging/Merge Called/Calling/Call Finished/Finishing/Finish Rebased/Rebasing/Rebase Continued/Continuing/Continue Copied/Copying/Copy Undid/Undoing/Undo Brought/Bringing/Bring Dropped/Dropping/Drop Set/Setting/Set Made/Making/Make Removed/Removing/Remove Tagged/Tagging/Tag Changed/Changing/Change Found/Finding/Find Looked/Looking/Look Counted/Counting/Count Applied/Applying/Apply Started/Starting/Start Updated/Updating/Update Opened/Opening/Open Closed/Closing/Close Reopened/Reopening/Reopen Commented/Commenting/Comment Edited/Editing/Edit Reviewed/Reviewing/Review Approved/Approving/Approve Marked/Marking/Mark Stopped/Stopping/Stop Added/Adding/Add Sent/Sending/Send Asked/Asking/Ask Watched/Watching/Watch Downloaded/Downloading/Download Installed/Installing/Install Published/Publishing/Publish Packed/Packing/Pack Unpacked/Unpacking/Unpack Built/Building/Build Formatted/Formatting/Format Fixed/Fixing/Fix Sorted/Sorting/Sort Cleaned/Cleaning/Clean Timed/Timing/Time Prepared/Preparing/Prepare Restarted/Restarting/Restart Upgraded/Upgrading/Upgrade Drew/Drawing/Draw Turned/Turning/Turn Saved/Saving/Save Measured/Measuring/Measure Wrote/Writing/Write Waited/Waiting/Wait Converted/Converting/Convert Deployed/Deploying/Deploy Used/Using/Use Went/Going/Go Clicked/Clicking/Click Typed/Typing/Type Pressed/Pressing/Press Scrolled/Scrolling/Scroll Reloaded/Reloading/Reload Drafted/Drafting/Draft Said/Saying/Say Kept/Keeping/Keep Left/Leaving/Leave Posted/Posting/Post Filled/Filling/Fill Took/Taking/Take Picked/Picking/Pick Proposed/Proposing/Propose Voted/Voting/Vote Uploaded/Uploading/Upload Ticked/Ticking/Tick Unticked/Unticking/Untick Chose/Choosing/Choose`.split(" ").map((v) => v.split("/")).map(([was, now, next]) => [was, [now, next]]));
+const VERBS = Object.fromEntries(`Signed/Signing/Sign Printed/Printing/Print Read/Reading/Read Ran/Running/Run Searched/Searching/Search Listed/Listing/List Checked/Checking/Check Compared/Comparing/Compare Staged/Staging/Stage Committed/Committing/Commit Amended/Amending/Amend Pushed/Pushing/Push Force-pushed/Force-pushing/Force-push Tried/Trying/Try Deleted/Deleting/Delete Fetched/Fetching/Fetch Pulled/Pulling/Pull Cloned/Cloning/Clone Created/Creating/Create Put/Putting/Put Switched/Switching/Switch Unstaged/Unstaging/Unstage Reset/Resetting/Reset Moved/Moving/Move Renamed/Renaming/Rename Merged/Merging/Merge Called/Calling/Call Finished/Finishing/Finish Rebased/Rebasing/Rebase Continued/Continuing/Continue Copied/Copying/Copy Undid/Undoing/Undo Brought/Bringing/Bring Dropped/Dropping/Drop Set/Setting/Set Made/Making/Make Removed/Removing/Remove Tagged/Tagging/Tag Changed/Changing/Change Found/Finding/Find Looked/Looking/Look Counted/Counting/Count Applied/Applying/Apply Started/Starting/Start Updated/Updating/Update Opened/Opening/Open Closed/Closing/Close Reopened/Reopening/Reopen Commented/Commenting/Comment Edited/Editing/Edit Reviewed/Reviewing/Review Approved/Approving/Approve Marked/Marking/Mark Stopped/Stopping/Stop Added/Adding/Add Sent/Sending/Send Asked/Asking/Ask Watched/Watching/Watch Downloaded/Downloading/Download Installed/Installing/Install Published/Publishing/Publish Packed/Packing/Pack Unpacked/Unpacking/Unpack Built/Building/Build Formatted/Formatting/Format Fixed/Fixing/Fix Sorted/Sorting/Sort Cleaned/Cleaning/Clean Timed/Timing/Time Prepared/Preparing/Prepare Restarted/Restarting/Restart Upgraded/Upgrading/Upgrade Drew/Drawing/Draw Turned/Turning/Turn Saved/Saving/Save Measured/Measuring/Measure Wrote/Writing/Write Waited/Waiting/Wait Converted/Converting/Convert Deployed/Deploying/Deploy Used/Using/Use Went/Going/Go Clicked/Clicking/Click Typed/Typing/Type Pressed/Pressing/Press Scrolled/Scrolling/Scroll Reloaded/Reloading/Reload Drafted/Drafting/Draft Said/Saying/Say Kept/Keeping/Keep Left/Leaving/Leave Posted/Posting/Post Filled/Filling/Fill Took/Taking/Take Picked/Picking/Pick Proposed/Proposing/Propose Voted/Voting/Vote Uploaded/Uploading/Upload Ticked/Ticking/Tick Unticked/Unticking/Untick Chose/Choosing/Choose`.split(" ").map((v) => v.split("/")).map(([was, now, next]) => [was, [now, next]]));
 export const tense = (t, state) => { if (state !== "running" && state !== "held") return t; const m = /^([A-Z][a-z]+(?:-[a-z]+)?)\b/.exec(t), v = m && VERBS[m[1]]; return v ? v[state === "running" ? 0 : 1] + t.slice(m[1].length) : t; };

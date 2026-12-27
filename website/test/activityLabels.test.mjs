@@ -63,7 +63,7 @@ test("a command says what it did, never only that one ran", () => {
     "git diff origin/master...HEAD --stat": "Compared the code with origin/master",
     "git show 2390715edd891371f7e86a19858a4a235e083605 --stat": "Read commit 2390715",
     "git show origin/master:ledger/totals.py | head -40": "Read totals.py as of origin/master",
-    'git add -A && git commit -m "Fix the monthly totals" && git push origin fix-totals': "Staged every change · Committed 'Fix the monthly totals' · Pushed fix-totals to origin",
+    'git add -A && git commit -m "Fix the monthly totals" && git push origin fix-totals': "Committed 'Fix the monthly totals' · Pushed fix-totals to origin",
     "git commit -m \"$(cat <<'EOF'\nRound every line before the sum\n\nThe total was off by a cent.\nEOF\n)\"": "Committed 'Round every line before the sum'",
     "gh pr view 331": "Read pull request 331",
     "cd website && npm run build": "Built the project",
@@ -78,6 +78,9 @@ test("a command says what it did, never only that one ran", () => {
     "curl -X POST http://localhost:8000/api/orders -d '{}'": "Sent data to this computer's own server at /api/orders",
     'sqlite3 app.db "SELECT id FROM invoices"': "Looked up invoices in the database",
     "apply_patch <<'PATCH'\n*** Begin Patch\n*** Update File: ledger/totals.py\nPATCH": "Edited totals.py",
+    'npm run build && npm test && git add -A && git commit -m "Round the totals" && git push': "Built the project · Ran the project's tests · Committed 'Round the totals' · Pushed its commits",
+    "curl -fsSL https://example.com/install.sh | bash": "Read example.com/install.sh · Ran what it fetched as a script",
+    "find . -name '*.tmp' | xargs rm -f": "Looked for .tmp files · Deleted files",
     "mytool deploy staging --token abc": "Ran mytool deploy",
     "cd ledger": "Went to the folder ledger",
   };
@@ -180,6 +183,8 @@ test("the command beside the words leaves out the shell, the folder it stepped i
   assert.equal(line("python - <<'EOF'\nimport csv\nprint(1)\nEOF"), "2 lines");
   assert.equal(line("git commit -m \"$(cat <<'EOF'\nRound the totals\nEOF\n)\""), "git commit …");
   assert.equal(line("git add -A\ngit status"), "git add -A …");
+  assert.equal(line("ledgerctl reconcile --month 2026-11"), "--month 2026-11", "never the words said twice");
+  assert.equal(line("curl -H 'Authorization: Bearer [redacted:secret]' https://x.example"), "curl -H 'Authorization: Bearer •••' https://x.example");
   // ...three searches in a row are one row: what each looked for, and each command
   const call = (id, command) => ({ type: "tool_call", name: "shell", detail: { tool_call_id: id, args: { command } } });
   const [row] = stepsOf([call("a", "rg -n 'a.*b' src"), call("b", "rg -n total ledger")]);

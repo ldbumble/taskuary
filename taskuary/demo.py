@@ -1940,7 +1940,7 @@ def PROOF_STEPS(store, f):
     turns = [('The November total is a cent off. Find out why.', 'I will look at how the totals are added up.', [
         ('git status --short && git log --oneline -10', ' M ledger/totals.py', 'completed'), (ps("Get-Content ledger/totals.py -TotalCount 120"), 'def total(rows): ...', 'completed'),
         ('cat ledger/rounding.py', 'def cents(x): ...', 'completed'), ('cat tests/test_totals.py', 'def test_total(): ...', 'completed'),
-        ('rg -n "round_half|quantize\\\\(" ledger', 'ledger/totals.py:41', 'completed'), ("sed -n '30,60p' ledger/totals.py", '...', 'completed'),
+        ('rg -n "round_half|quantize\\(" ledger', 'ledger/totals.py:41', 'completed'), ("sed -n '30,60p' ledger/totals.py", '...', 'completed'),
         ('cd /home/dev/ledger && python -m pytest tests/test_totals.py -q 2>&1 | tail -20', '1 failed, 11 passed', 'failed'),
         ("python - <<'EOF'\nimport csv\nrows = list(csv.DictReader(open('november.csv')))\nprint(sum(float(r['total']) for r in rows))\nEOF", '4180.01', 'completed'),
         ('sqlite3 ledger.db "SELECT site, total FROM invoices WHERE month = \'2026-11\'"', 'Lakeview|1180.10', 'completed')],

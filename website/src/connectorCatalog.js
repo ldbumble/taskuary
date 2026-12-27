@@ -64,7 +64,7 @@ export const profileShown = (conn, picked) => (picked && picked.id === conn?.Con
 // together they broke wherever the card ran out ("1 / mailbox", "checked / 4m ago"), so the facts have the second line, each fact kept whole
 const ROLE_SAID = { trigger: "brings in work", feed: "shows new items", report: "feeds reports", tool: "agents can use it" };
 const cap = (t) => t.charAt(0).toUpperCase() + t.slice(1);
-const twoLines = (first, ...facts) => [cap(first), facts.filter(Boolean).map((f) => f.replaceAll(" ", "\u00a0")).join(" · ")].filter(Boolean).join("\n");
+const twoLines = (first, ...facts) => [first, facts.filter(Boolean).map((f) => f.replaceAll(" ", "\u00a0")).join(" · ")].map(cap).filter(Boolean).join("\n");
 // ...what its sources are, one and many, off the settings' own label: "Mailboxes", "Channel IDs", "Chat IDs — only chats flipped ON become work"
 export const unitOf = (label = "") => {
   const u = String(label).split(/ [—(]/)[0].toLowerCase();
@@ -82,14 +82,14 @@ const whyNot = (c, held) => { const st = c.State?.state;
 // A channel's card and an AI's. `c`: the connector's row; `srcs`: its own sources, or null where it has none; `keyNote`: a card with no sign-in says so
 export function cardStatus(c, { roles = [], srcs = null, label = "sources", keyNote = "", read = "", checked = "" } = {}) {
   const why = whyNot(c, srcs?.length), count = srcs ? countOf(srcs, label) : keyNote;
-  if (why) return twoLines(why, count);
+  if (why) return twoLines(why, srcs?.length ? count : "");
   // ...what its first read brought in stands for what it does, once there is one: the same thing, with the number
   return twoLines((c.LastSyncAt && read) || roles.map((r) => ROLE_SAID[r] || r).join(", ") || "connected", count, c.LastSyncAt && `checked ${checked}`);
 }
 // ...a data source's: the reports that read it, or while none does what it is there for (`about`, connectorLines.js). `tag`: "preview"
 export const dataStatus = (c, { uses = 0, about = "", tag = "" } = {}) => {
   const why = whyNot(c, uses), used = uses ? `${plural(uses, "report uses", "reports use")} it` : "";
-  return why ? twoLines(why, used) : used ? twoLines(used, tag) : cap([about || "connected", tag].filter(Boolean).join(" · "));
+  return why ? twoLines(why, used) : used ? twoLines(used, tag) : cap([about || "connected", tag].filter(Boolean).join("\u00a0·\u00a0"));
 };
 // A CARD NEVER SET UP SAYS WHAT IT IS FOR (2026-12-26: nearly every AI card read "not set up · agents can use it · no key yet"): its dot and its plain
 // border say it is off, so the two lines it has are its own description, and "not set up" stays in its hover and its name (`status`). Only a

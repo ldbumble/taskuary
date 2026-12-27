@@ -79,6 +79,8 @@ sleep.
 
 ## Cutting a release
 
+For releases after the MIT baseline in [NOTICE](NOTICE), use a new version and tag. Include `LICENSE`, `LICENSE-MIT` and `NOTICE` in distributions. Verify that the release links to the matching source tree, including the UI sources and build scripts. Keep the matching source available alongside binaries.
+
 ```bash
 # 1. version in ONE place - the tag must match, or you publish a number nobody can see
 $EDITOR pyproject.toml            # version = "0.3.0"

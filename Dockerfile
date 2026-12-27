@@ -5,7 +5,7 @@ FROM python:3.12-slim@sha256:78387bc3881b8273120a12ebe6c1ab22b018ccc2c9adf565ae1
 
 WORKDIR /app
 
-COPY pyproject.toml README.md LICENSE ./
+COPY pyproject.toml README.md LICENSE LICENSE-MIT NOTICE ./
 COPY taskuary ./taskuary
 # the help pages the Assistant searches about the app itself (lookups.SITE_DOCS falls back to taskuary/help in an install, 2026-11-02)
 COPY docs/site/*.md ./taskuary/help/

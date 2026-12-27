@@ -2,6 +2,11 @@
 
 What each release changed, newest first. Ask the Assistant "what changed in the last update?" and it reads this page.
 
+## 0.5.1.15 - 2026-12-27
+
+- Connections' sections are one sliding row on a phone (#338)
+- Taskuary is licensed under GNU AGPLv3 only from here on
+
 ## 0.5.1.14 - 2026-12-27
 
 - One scrollbar look, Connections opens on what is connected, and a card not set up says what it is for

@@ -1,19 +1,19 @@
 [build-system]
-requires = ["setuptools>=68"]
+requires = ["setuptools>=77.0.3"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "taskuary"
-version = "0.5.1.14"
+version = "0.5.1.15"
 description = "Taskuary is a local-first AI work partner that groups email, chats and tickets into tasks. Delegate work to agents and review their drafts on your computer."
 readme = "README.md"
-license = { text = "MIT" }
+license = "AGPL-3.0-only"
+license-files = ["LICENSE", "LICENSE-MIT", "NOTICE"]
 requires-python = ">=3.10"
 keywords = ["ai", "agents", "automation", "claude", "coding-agent", "email-triage", "workflow-automation", "local-first", "task-management"]
 classifiers = [
     "Development Status :: 4 - Beta",
     "Intended Audience :: Developers",
-    "License :: OSI Approved :: MIT License",
     "Operating System :: OS Independent",
     "Programming Language :: Python :: 3.10",
     "Programming Language :: Python :: 3.11",

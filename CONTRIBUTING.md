@@ -1,5 +1,9 @@
 # Contributing to Taskuary
 
+## License for contributions
+
+By submitting a contribution, you agree to license it under the [GNU Affero General Public License, version 3 only](LICENSE). You retain your copyright. Identify any third-party material and include its license and attribution. See [NOTICE](NOTICE) for the earlier MIT terms.
+
 ## Pick a first change
 
 - **Docs** — Follow the [guided demo](https://taskuary.com/demo/?demo=guided) and compare it with [Start here](docs/site/start-here.md). If a step is confusing, record the screen and expected action using fictional data, then edit the Markdown. Run `npm ci` in `website/` once, then `npm run build:docs` there. Include generated changes under `site/docs/` and any change to `site/sitemap.xml`.

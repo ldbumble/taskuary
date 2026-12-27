@@ -2,6 +2,22 @@
 
 What each release changed, newest first. Ask the Assistant "what changed in the last update?" and it reads this page.
 
+## 0.5.1.7 - 2026-12-26
+
+- A step says what the agent did, with its command beside the words
+- Each agent's own way of sending a command, and tests for what a row hides
+- What a pipe was handed to is said, and a push is never one of the '2 more'
+- The command keeps to its row, and gives way to the words
+- The command sits on the words' own line
+- A name goes into its words whole, whatever is in it
+- Redact complete command credentials before serving chat steps
+- A script in a list of arguments keeps its address and its lines when a key is hidden
+- Scrub saved command copies and describe previews accurately
+- A command hidden whole says so in its row, and a test compares the address itself
+- A command that only previews is said as one, and a key hidden once is not hidden again
+- A preview of a file command is said as one too
+- Checks on whatever an agent pushed reach it, not only on pull requests it opened
+
 ## 0.5.1.6 - 2026-12-26
 
 - An agent is told when the checks it waits for are in, and work left open is never "done"

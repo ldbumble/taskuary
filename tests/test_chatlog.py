@@ -2550,7 +2550,7 @@ def test_served_command_copies_and_curl_sign_ins_are_scrubbed():
         row = chatlog.tool_row({'k': 'tool', 'text': _target(a), 'detail': full, 'title': full, 'args': a})
         assert 'dummy-first' not in json.dumps(row) and 'dummy-last' not in json.dumps(row)
         if 'example.invalid' in full:
-            assert 'https://example.invalid' in row['detail']
+            assert row['detail'].split()[-1] == 'https://example.invalid'
             if isinstance(cmd, str): assert 'dana:' in row['detail']
 
     cmd = "curl -u 'dana:dummy-first dummy-last" + 'x' * 4000

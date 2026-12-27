@@ -28,7 +28,7 @@ import { useFoldBar } from "./foldBar.js";
 import { hint as btnHint, label as btn } from "./buttons.js";
 import { boxText, editAfterRefile, heldWords } from "./replyDraft.js";
 import { draftState, failureHead, failureWhy, replySendFailure } from "./sendState.js";
-import { copyDraft, copyText, failLine, landed, landedSend, press, runs } from "./press.js";
+import { copyDraft, copyText, failLine, landed, landedSend, press, runs, whyNot } from "./press.js";
 import { settle } from "./chatStore.js";
 import { liveUp } from "./live.js";
 import { openAppLink } from "./appLinks.js";
@@ -200,7 +200,9 @@ function Decision({ review: r, original, closeout, onChanged, onOpenTask, onSent
   const [answers, setAnswersNow] = useState(() => heldOf(r)?.answers ?? []);
   // ...his click on a choice is the press (questionsCard.pickSends): the one that answers the card sends it, once - the card's own decide
   const picks = useRef(null); picks.current ||= picker();
-  const answer = (i, v) => { const n = picks.current.pick(proposalFrom(r), answers, i, v, (a) => decide("approve", false, false, a)); hold(r, { answers: answeredAny(n) ? n : null }); setAnswersNow(n); };
+  const answer = (i, v) => { let send = false; const n = picks.current.pick(proposalFrom(r), answers, i, v, () => { send = true; });
+    // ...held first, then sent: held under its own press it read as a draft that changed while it was saving, and the press was refused
+    hold(r, { answers: answeredAny(n) ? n : null }); setAnswersNow(n); if (send) decide("approve", false, false, n); };
   const rNow = useRef(r); rNow.current = r;
   useEffect(() => { const f = (id) => { if (id !== rNow.current.ReviewId) return; const e = heldOf(rNow.current); setTextNow(e?.text ?? null); setCcNow(e?.cc ?? null);
     setBccNow(e?.bcc ?? null); setSubjNow(e?.subject ?? null); };
@@ -327,10 +329,10 @@ function Decision({ review: r, original, closeout, onChanged, onOpenTask, onSent
     try {
       const out = await press(api, closeout.ReviewId,
         { verb, reply_text: verb !== "reject" && sendable && value.trim() ? value : null, cc: sendable ? ccNow : null, ...(sendable ? envelopeEdits("approve") : {}) }), data = out.data;
-      // still going, or no answer in a minute: the card's own row says where it stands (press.js `working`) - never a line of ours
+      // still going: the card's own row says where it stands (press.js `working`); no answer in a minute says that
       if (out.kind === "working" || !data) {
         if (runs(out) && proposal && verb === "approve") setMark({ state: "going", pressed: verb, accepted: true });
-        if (out.kind === "working") onChanged?.(); else setErr(out.why || "That didn't go through - nothing was sent. Try the button again.");
+        if (out.kind === "working") onChanged?.(); setErr(whyNot(out, "sent"));
         setBusy(false); return;
       }
       // refused before anything happened is not "approved, but it did not send"
@@ -367,15 +369,16 @@ function Decision({ review: r, original, closeout, onChanged, onOpenTask, onSent
           ...(verb === "approve" && Object.keys(changedWords).length ? { fields: changedWords } : {}),
           // ...and his answers to the agent's questions, one a question (proposals.answers_of)
           ...(verb === "approve" && proposal?.asks ? { fields: { answers: answersFor(proposalFrom(r), asked) } } : {}) }), data = out.data;
-      // STILL GOING - the server answered with the card's row, running - or no answer in a minute, which is not "nothing was sent": the card
-      // reads its row again and draws Sending… or Check delivery from it (cardView.deliveryState); what comes of it is that row, pushed
-      if (out.kind === "working" || !data) { if (out.kind === "working") onChanged?.(); else setErr(out.why || "That didn't go through - nothing was sent. Try the button again."); setBusy(false); return; }
+      // STILL GOING - the server answered with the card's row, running - or no answer in a minute, which is not "nothing was sent" and is said as
+      // what it is: the card reads its row again and draws Sending… or Check delivery from it (cardView.deliveryState); what comes of it is that row, pushed
+      if (out.kind === "working" || !data) { if (out.kind === "working") onChanged?.(); setErr(whyNot(out, "sent")); setBusy(false); return; }
       // DECIDED ALREADY - answered in the chat itself (channels.retire_draft_answered_elsewhere), or by another window - is not a
       // delivery problem: it read "The reply was not sent ... correct the delivery problem" over a reply the owner had sent in Teams
       if (data.already) { onChanged?.(); setBusy(false); return; }
       // a close-out GitHub's state refused is "not now", with what fits instead - never "approved, but it did not send"
       if (data.refused) { setCoFail({ text: data.send_error || "", offers: data.offers || [] }); reloadGh(); }
       else if (data.send_error) setSendErr(replySendFailure(data));
+      else if (!data.ok) setErr(whyNot(out, "sent"));
       // Send / Approve is not put down at the press: it waits for the send so an error shows HERE, then the task page reads the
       // task again - still open, its Mark done the move now (the owner, 2026-10-02; 2026-10-18: a send never closes it)
       // ...and a close without sending (a chat's Mark done, which copies the draft) is a close: the task page reads it the same way,
@@ -899,7 +902,7 @@ export const ActReview = /* @__PURE__ */ React.memo(function ActReview({ row: wa
     const o = await press(api, row.ReviewId, pressOf(verb, act, p, text, vals), 2);
     // A stored claim is the acknowledgement. Rendering it as an error grew the card, scrolled
     // the controls out of view and briefly brought back a second Post button.
-    const line = landed(o) || runs(o) || o.kind === "already" ? "" : failLine(o, post ? "posted" : "sent"), status = o.data?.status;
+    const line = whyNot(o, post ? "posted" : "sent"), status = o.data?.status;
     // ...the card's view as the server answered it (card.view) - never one worked out here - his failed press said in the words it failed with
     const v = o.data?.view;
     if (runs(o)) setSettled({ Status: "pending", mine: true, view: v });

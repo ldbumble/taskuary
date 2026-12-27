@@ -64,6 +64,8 @@ export const STILL = "Still going - what comes of it shows on its card. Nothing 
 export const NO_ANSWER = "No answer yet - what came of it shows on its card. Nothing runs twice.";
 export const runs = (o) => o?.data?.view?.state === "pressed";
 export const failLine = (o, done = "done") => o.kind === "working" ? (runs(o) ? STILL : NO_ANSWER) : o.why || `It didn't go through - nothing was ${done}. Try again.`;
+// ...the line under a card whose press was answered: "" where the row says it - it landed, it runs, it was decided elsewhere
+export const whyNot = (o, done) => landed(o) || runs(o) || o.kind === "already" ? "" : failLine(o, done);
 // ...for a road that reports what is thrown itself (the game's play, the walk's card): the answer, or the line as an error. A press that
 // never arrived throws what the request threw - its reader knows the demo's refusal and a fix the server offered
 export const sure = (o, done) => { if (o.kind === "error") throw o.thrown; if (o.kind !== "ok") throw new Error(failLine(o, done)); return o.data; };

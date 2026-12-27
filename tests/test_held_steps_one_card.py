@@ -63,6 +63,18 @@ class HeldStepsOneCard(unittest.TestCase):
         again = sg.approve_steps(self.s, ids[1:], verdicts.decide)                      # a second press on the old card runs nothing
         self.assertFalse(again['ok']); self.assertEqual(len(ran), 2)
 
+    def test_a_step_refused_while_it_waits_is_never_answered_as_decided_already(self):
+        # every refusal came back `already`, which a card reads as "decided elsewhere, nothing to say": his press on a step that still waited
+        # lit Approve again with no word why. `already` is the decide door's own word now, said only of a step that was answered
+        rid = self.hold('git push origin deploy')['ReviewId']
+        self.assertTrue(verdicts._claim_act(self.s, rid))                              # ...its act is running on another press
+        try: out = sg.approve_steps(self.s, [rid], verdicts.decide)
+        finally: verdicts._RUNNING.discard(rid)
+        self.assertEqual((out['ok'], out['status'], out['left'], out['failed']), (False, 'pending', [rid], None))
+        self.assertNotIn('already', out); self.assertIn('nothing was run again', out['send_error'])
+        with mock.patch.object(sg, '_no'): self.assertTrue(sg.approve_steps(self.s, [rid], verdicts.decide, verb='reject')['ok'])
+        self.assertTrue(sg.approve_steps(self.s, [rid], verdicts.decide)['already'], 'one that was answered is')
+
     def test_the_failure_is_the_line_that_says_why_never_the_list_of_files(self):
         said = 'U site/a.js\nU site/b.js\nerror: Merging is not possible because you have unmerged files.\nhint: Fix them up\nfatal: Exiting.'
         self.assertEqual(sg.failed(said, 128), 'The held step failed: error: Merging is not possible because you have unmerged files.')

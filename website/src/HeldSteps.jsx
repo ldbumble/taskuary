@@ -15,7 +15,7 @@ import { sameRows } from "./newest.js";
 import { commandBar, runPhase } from "./bulkCard.js";
 import { useVerbs } from "./actionRow.js";
 import { label as btn } from "./buttons.js";
-import { failLine, landed, pressSteps } from "./press.js";
+import { landed, pressSteps, whyNot } from "./press.js";
 import { KeptPresses, MovedPast, tookOf } from "./PassedCard.jsx";
 import { fmtDateTime } from "./dates.js";
 import { ASIDE_SAID, asLive, cardState, hearViews, viewOf, viewsHeard } from "./cardView.js";
@@ -42,14 +42,13 @@ export default /* @__PURE__ */ React.memo(function HeldSteps({ reviews, onChange
       shown: scope.shown[c.waiting[0]], shown_steps: scope.shown, approve_system: reusable
     } : {}), data = o.data;
     if (data?.failed) setErr(`Step ${c.steps.findIndex((s) => s.id === data.failed.review) + 1} failed: ${data.failed.error}${data.left?.length ? ` - ${data.left.length === 1 ? "the step after it was" : "the steps after it were"} not run` : ""}`);
-    else if (data?.busy) setErr(data.busy);             // the agent is mid-turn in that folder: nothing ran (shellgate.mid_turn)
-    else if (data?.changed || !data) setErr(failLine(o, "run")); // A changed first step returns its reason in a normal response.
+    else setErr(whyNot(o, "run"));
     // ...A PRESS THAT LANDED STAYS PRESSED until the re-read has the steps decided (walk 9, 2026-11-23: "running…", Approve lit again 2-7 s, then ✓)
-    if (!(landed(o) && !data?.failed && !data?.busy)) setBusy("");
+    if (!landed(o)) setBusy("");
     onChanged?.();
   };
   // ...one the chat moved past is settled as set aside, its reason its one mark (ReviewCard's `passed`)
-  const pressed = past ? "aside" : c.pressed, says = (!busy && (!pressed || pressed === "failed") && c.error) || err, id = (v) => `${c.steps[0]?.id}:${v}`, live = !pressed;
+  const pressed = past ? "aside" : c.pressed, says = (!busy && (!pressed || pressed === "failed") && c.error) || (!pressed && err), id = (v) => `${c.steps[0]?.id}:${v}`, live = !pressed;
   // ...HIS PRESS IS WORKING ON THE CARD AT ONCE, WHEREVER IT WAS PRESSED (locked rule 2; a recorded walk, 2026-12-07: pressed, the card read
   // waiting until its step had run): here (`busy`) or as the server says a step's act runs (heldCard's `going`) - the one card state, as every card's
   const going = live && (!!busy || c.going), running = going && busy !== "reject";

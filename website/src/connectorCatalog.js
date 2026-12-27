@@ -83,8 +83,10 @@ const whyNot = (c, held) => { const st = c.State?.state;
 export function cardStatus(c, { roles = [], srcs = null, label = "sources", keyNote = "", read = "", checked = "" } = {}) {
   const why = whyNot(c, srcs?.length), count = srcs ? countOf(srcs, label) : keyNote;
   if (why) return twoLines(why, srcs?.length ? count : "");
-  // ...what its first read brought in stands for what it does, once there is one: the same thing, with the number
-  return twoLines((c.LastSyncAt && read) || roles.map((r) => ROLE_SAID[r] || r).join(", ") || "connected", count, c.LastSyncAt && `checked ${checked}`);
+  // ...what its first read brought in stands for what it does, once there is one: the same thing, with the number - and a card with no source of its own
+  // that brought mail in (Sentry, a mailbox since taken off) never says "no mailboxes yet" under it
+  const got = c.LastSyncAt && read;
+  return twoLines(got || roles.map((r) => ROLE_SAID[r] || r).join(", ") || "connected", got && srcs && !srcs.length ? "" : count, c.LastSyncAt && `checked ${checked}`);
 }
 // ...a data source's: the reports that read it, or while none does what it is there for (`about`, connectorLines.js). `tag`: "preview"
 export const dataStatus = (c, { uses = 0, about = "", tag = "" } = {}) => {

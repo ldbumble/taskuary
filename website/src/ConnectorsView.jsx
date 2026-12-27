@@ -2112,7 +2112,7 @@ const TestLine = ({ test, mt = 1, cid }) => {
 export const ConnCard = ({ c }) => {
   const st = CARD_STATE[connState(c)], extra = st.width - 1;
   const ring = extra > 0 ? `inset 0 0 0 ${extra}px ${st.border}` : "";
-  const [, name, tail = ""] = /^(.+?)( \([^)]*\)| transcription)?$/.exec(c.title || "") || [null, c.title];
+  const [, name, tail = ""] = /^(.+?)( \([^)]*\)| transcription| \/ Google Workspace)?$/.exec(c.title || "") || [null, c.title];
   return (
     <Box {...pressable(c.go, !c.planned)} data-tq-card={c.key} title={[tail && c.title, c.status].filter(Boolean).join(" · ").replace(/\s+/g, " ") || undefined}
       sx={{ ...FOCUS_RING, bgcolor: st.bg, border: `1px solid ${st.border}`, boxShadow: ring || "none", borderRadius: 2.5, p: 1.6, boxSizing: "border-box",

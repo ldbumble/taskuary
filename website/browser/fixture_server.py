@@ -464,7 +464,7 @@ def _install_fresh_routes(app, store):
         import json
         store.set_setting("owner_name", "Alex Doyle", "owner"); store.set_setting("owner_email", "alex@northwind.example", "owner")
         tid = store.create_task({"Title": body.get("title") or "Review the card", "Kind": body.get("kind") or "general", "Status": "open",
-                                 "SourceRef": body.get("source") or None}, "owner")
+                                 "SourceRef": body.get("source") or None, **({"OriginBase": "owner"} if body.get("own") else {})}, "owner")      # ...`own`: his own task, no card held for Trust
         mid = store.add_message({"TaskId": tid, "ExternalId": f"fx-rows-{tid}", "Channel": body.get("channel") or "email", "FromName": "Erin Blake",
                                  "FromEmail": "erin@northwind.example", "ToEmail": "alex@northwind.example", "Subject": body.get("subject") or "Vendor plans",
                                  **({"SourceName": "alex@northwind.example"} if (body.get("channel") or "email") == "email" else {}),      # ...the mailbox a poll stores it under: his Trust is kept per mailbox (senders.vouch)
@@ -505,6 +505,14 @@ def _install_fresh_routes(app, store):
         store.add_comment(tid, general.BRIEF_ACTOR, general.USER_TYPE, body.get("ask") or "Set it up for my press.")
         store.add_transcript(tid, "run1", "Set it up.", "claude", os.environ["TASKUARY_HOME"])
         store.add_comment(tid, "assistant", general.ASSISTANT_TYPE, body.get("answer") or "It is set up below and waits for your press.")
+        # ...`items` (with a `source` of "batch:..."): the reviewed items its cards end, each with what was found on it and what others wrote on it
+        for n, it in enumerate(body.get("items") or [], 1):
+            conv, say = f"gh:{it['repo']}#{it['number']}", lambda i, who, text: store.add_message({"TaskId": tid, "ExternalId": f"fx-{conv}-{i}", "Channel": "github",
+                "ConversationId": conv, "FromName": who, "Subject": it["title"], "BodyText": text, "Status": "routed", "SentAt": f"2026-11-24 08:0{i}:00"})
+            m = say(0, "dev", "[pull request by dev - association: CONTRIBUTOR]\n" + it["title"])
+            for i, s in enumerate(it.get("said") or [], 1): say(i, s["who"], s["text"])
+            store.add_batch_item(tid, conv, m, n, it["title"], f"https://github.com/{it['repo']}/pull/{it['number']}")
+            store.update_batch_item(tid, conv, {"State": "needs_you", "Result": it["found"], "Propose": it["propose"], "Sha": f"head{n}"})
         rids = [store.add_review({"TaskId": tid, "Status": "pending", "Origin": "agent", **({"MessageId": mid} if r.pop("answers", False) else {}),
                                   **{k: (json.dumps(v) if k in ("DraftText", "Deliver") and not isinstance(v, str) else v) for k, v in r.items()}})
                 for r in [dict(x) for x in body.get("rows") or []]]

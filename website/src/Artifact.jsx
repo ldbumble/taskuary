@@ -59,6 +59,23 @@ export const InBulk = React.createContext(false);
 // first lines): the agent's aside - smaller, quieter, set off by a rule at its side - over the words that go
 export const CardWhy = ({ text, sx = {} }) => (!text ? null :
   <Typography data-tq-card-why="" sx={{ fontSize: 12, lineHeight: 1.45, color: DIM, fontStyle: "italic", borderLeft: "2px solid var(--tq-border-strong, #d6cfc4)", pl: 1, mb: 1, overflowWrap: "anywhere", ...sx }}>{text}</Typography>);
+// WHAT WAS FOUND ON THE ITEM A CARD ENDS, AND WHAT OTHERS WROTE ON IT (bulkCard.aboutOf): each one's words shown from their start, the whole a press away
+const LONG_SAID = 280;
+function Said({ who, text }) {
+  const [all, setAll] = useState(false), long = text.length > LONG_SAID;
+  return <Box data-tq-card-said="" sx={{ mt: 0.5, fontSize: 12.5, lineHeight: 1.45, color: DIM, overflowWrap: "anywhere" }}>
+    <b style={{ color: INK, fontWeight: 600 }}>{who}</b>{" "}<span style={{ whiteSpace: "pre-wrap" }}>{long && !all ? `${text.slice(0, LONG_SAID).trimEnd()}…` : text}</span>
+    {long && <Button size="small" aria-expanded={all} onClick={() => setAll((x) => !x)} sx={{ minWidth: 0, p: 0, ml: 0.75, fontSize: 12, verticalAlign: "baseline" }}>{all ? "Show less" : "Show all"}</Button>}
+  </Box>;
+}
+export const CardAbout = ({ a, sx = {} }) => { if (!a) return null; const { words, sources } = whySources(a.note); return (
+  <Box data-tq-card-about="" sx={{ mb: 1, ...sx }}>
+    {a.found && <Typography data-tq-card-found="" sx={{ fontSize: 13, lineHeight: 1.5, color: INK, overflowWrap: "anywhere" }}>{a.found}</Typography>}
+    <CardWhy text={words} sx={{ mt: a.found ? 0.5 : 0, mb: 0 }} /><CardSources sources={sources} />
+    {a.said.length > 0 && <Typography component="div" sx={{ fontSize: 12, fontWeight: 600, color: DIM, mt: 0.75 }}>
+      {a.said.length === 1 ? "1 comment on it" : `${a.said.length} comments on it`}{safeHref(a.link) && <> · <a href={safeHref(a.link)} target="_blank" rel="noreferrer noopener" style={{ color: "inherit" }}>Open it</a></>}</Typography>}
+    {a.said.map((s, i) => <Said key={i} {...s} />)}
+  </Box>); };
 // ...its links, numbered as the note numbers them, at the card's foot over its presses (reviewProposal.whySources)
 export const CardSources = ({ sources }) => (!sources?.length ? null :
   <Box data-tq-card-sources="" sx={{ mt: 1, pt: 0.75, borderTop: `1px solid ${BORDER}` }}>
@@ -130,7 +147,7 @@ const stubbed = (f, body) => f.stub ?? (["to", "people", "choice"].includes(f.ty
   || (body && f.type === "read" && String(f.value ?? "").length <= 140 && !String(f.value ?? "").includes("\n")))));
 export function ReviewCard({ id = "", kind = "", state = "waiting", label: title = null, face = "", fields = [], files = null, before = null, press = [], why = "",
   lit = "", nowrap = false, tail = null, failedMark = "", after: given = null, aside = "", failed = "", under = null, items = null, barRef = null, onView = null, connect = null, settled = null,
-  word = "", facts = null, poster = null, band = false, undone = "", at = "", children, ...rest }) {
+  word = "", about = null, facts = null, poster = null, band = false, undone = "", at = "", children, ...rest }) {
   // ...SETTLED (pressed, dismissed, answered, set aside): the same card, its pressed button the result - never taken away.
   // `settled`: true, or the mark of the press it took where no `after` says it ("approved", "dismissed")
   // ...SET ASIDE (the chat moved past it, `state` passed) IS SETTLED TOO, AND SAYS WHY (the design judge, 2026-12-06: a draft his line set aside drew
@@ -152,7 +169,8 @@ export function ReviewCard({ id = "", kind = "", state = "waiting", label: title
   // ...never a row caught mid-press: a working label ("Sending…", "Checking delivery…") is not a button it waited with - kept, a sent card
   // stood "Sending…" greyed beside its "✓ Sent" (the card gallery, 2026-12-11); nor a run's own row (a bulk card's "Stop the rest" while it goes)
   if (id !== "" && id != null && !over && state !== "going" && press.length && !press.some((v) => v.spin || /…$/.test(String(v.label ?? "")))) PRESSES.set(String(id), keptRow(press));
-  const note = useMemo(() => whySources(why), [why]);
+  // ...a row of a bulk card has its note on the row (CardAbout), never again in the card opened under it
+  const note = useMemo(() => whySources(bulk ? "" : why), [why, bulk]);
   const anyLit = press.some((v) => v.id === lit && !v.hidden), working = press.some((v) => v.spin && !v.hidden);
   // ...ITS WORDS COPY FROM ITS CORNER, as an answer's and a code block's do (CopyCorner): read at the press, so his edit is what is copied
   const copy = cardCopyText(fields);
@@ -244,6 +262,7 @@ export function ReviewCard({ id = "", kind = "", state = "waiting", label: title
           {!!copy && <CopyCorner text={() => cardCopyText(fields)} label="Copy its words" />}
           <Box data-tq-card-body="" style={{ display: "contents" }}>
             {!poster && <CardWhy text={note.words} />}
+            {!bulk && <CardAbout a={about} />}
             {before}
             {mainF.map((f) => <Field key={f.key} f={f} onView={onView} />)}
             {items && <Items items={items} />}
@@ -702,6 +721,7 @@ export const Items = ({ items }) => (
         {x.onOpen && <Button size="small" data-tq-opens-under="" aria-expanded={!!x.open} onClick={x.onOpen} sx={{ minWidth: 0 }}>{x.open ? "Hide" : "Open"}</Button>}
         {x.tail}
       </Box>
+      <CardAbout a={x.about} sx={{ pl: 4, mb: 0.5 }} />
       {x.open && x.body && <Box sx={{ pl: 4, pb: 1 }}>{x.body}</Box>}
     </Box>)}
   </Box>

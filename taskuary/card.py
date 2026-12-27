@@ -553,7 +553,9 @@ def _as_drawn(store, r: dict) -> dict:
     from - read once, as it settled. Nothing only a live card asks (can it send, its Connect, its signature to add, where a press moves it):
     words that went carry their signature, and a letter that did not go is drawn from the words it stood with (`was`)."""
     out = dict(r)
+    from . import batch
     from .conversation import DRAFTS
+    if a := batch.about(store, r.get('TaskId'), [r]).get(r['ReviewId']): out['About'] = a
     if r.get('Batch') and (tabs := cq.sets(store, r['TaskId']).get(r['Batch'])): out['Tab'] = next((t['name'] for t in tabs if t['rid'] == r['ReviewId']), None)
     if r['Kind'] in (*DRAFTS, 'slot') and r.get('Status') in ('approved', 'edited', 'sent'):
         from loguru import logger

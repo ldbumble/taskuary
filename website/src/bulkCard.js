@@ -4,7 +4,7 @@
 import { handed, rowState, running } from "./cardView.js";
 export { rowState, running };
 import { actionFor } from "./actionCard.js";
-import { proposalFrom } from "./reviewProposal.js";
+import { cardWhy, proposalFrom } from "./reviewProposal.js";
 import { bareAddresses, drawnEnvelope } from "./replyDelivery.js";
 import { plural } from "./timeWords.js";
 
@@ -26,11 +26,28 @@ export const rowOf = (r) => {
   // ...an act that names nobody goes to its system, by the name its card has (a post: "LinkedIn") - never the tool's own id
   return { id: r.ReviewId, target: target || actionFor(p.type)?.title || p.type || p.action || "", line: one(p.title || p.comment || p.body || p.text || p.what || r.Reason), flags: [] };
 };
+// ...WHAT HE DECIDES A ROW BY, on the row itself, opened or not (the owner, 2026-12-26: "any review of multiple items has to show everything that
+// allows users to make decision"): what was found on that item and what others wrote on it (taskuary/batch.py about), and its own note where
+// it says more than the finding or the note shared by all (`shared`, said once on the card's face)
+const flat = (w) => String(w || "").replace(/\s+/g, " ").trim().toLowerCase();
+export const aboutOf = (r, shared = "") => {
+  const a = r?.About || {}, why = cardWhy(r), note = why && ![flat(shared), flat(a.found)].includes(flat(why)) ? why : "";
+  return a.found || note || a.said?.length ? { found: a.found || "", note, said: a.said || [], link: a.link || "" } : null;
+};
 // a row as the card drew it, sent with the one press (taskuary/bulkcard.unlike_drawn): what one card's press sends as `shown`, and its words
 export const drawnRow = (r) => (r.Kind === "action" ? { card: proposalFrom(r) } : { card: drawnEnvelope(r), text: r.DraftText ?? "" });
 // the press, by the act's own words: "Send 24 emails", "Close 37 issues" (a catalogue press of verb and noun), else "Approve all 5"
-export const pressOf = (rows, n) => {
-  const r = rows[0] || {};
+// ...AND A CARD OF DIFFERENT ACTS SAYS EACH (the owner, 2026-12-26: three reviewed, two to merge and one to answer): "Merge 2, comment on 1"
+const actOf = (r) => (r.Kind !== "action" ? "email" : proposalFrom(r)?.action === "run_tool" ? proposalFrom(r).type : proposalFrom(r)?.action) || "";
+const ACTS = { merge_pr: ["merge", "to merge"], comment_issue: ["comment on", "to comment on"], close_issue: ["close", "to close"], email: ["email", "to email"] };
+const mixed = (rows, at) => {
+  const n = new Map(); for (const r of rows) n.set(actOf(r), (n.get(actOf(r)) || 0) + 1);
+  return n.size < 2 ? null : [...n].map(([a, k]) => { const [verb, to] = ACTS[a] || ["run", "to run"]; return at ? `${verb} ${k}` : `${k} ${to}`; }).join(", ");
+};
+export const pressOf = (rows, n, picked = rows) => {
+  const each = mixed(picked, true);
+  if (each) return each[0].toUpperCase() + each.slice(1);
+  const r = picked[0] || rows[0] || {};
   if (r.Kind !== "action") return `Send ${plural(n, "email")}`;
   if (proposalFrom(r)?.action === "merge_pr") return n > 1 ? `Merge all ${n}` : "Merge";
   const press = actionFor(proposalFrom(r)?.type)?.press || "", [verb, ...rest] = press.split(" ");
@@ -39,6 +56,8 @@ export const pressOf = (rows, n) => {
 // ...and what the card holds, by the same words: "24 emails", "30 issues", "6 posts" (a post's press names its network, its kind what it is),
 // else "5 steps"
 export const countOf = (rows) => {
+  const each = mixed(rows, false);
+  if (each) return each;
   const r = rows[0] || {}, n = rows.length;
   if (r.Kind !== "action") return plural(n, "email");
   if (proposalFrom(r)?.action === "merge_pr") return plural(n, "pull request");
@@ -49,7 +68,9 @@ export const countOf = (rows) => {
 // its negative). WAITING, AT WORK OR SETTLED ALIKE (the owner, 2026-11-26: "cards or anything generated on chat never go away"): a row he
 // pressed or dismissed in its own card stays open there, saying what came of it, and the ones open stay open through the run - they folded to
 // a line the moment one settled, and all of them the moment he pressed (the card shrank under his pointer and grew back at the run's end)
-export const rowOpens = (id, i, { open, sample = 2 }) => open.has(id) || (i < sample && !open.has(-id));
+// ...and on a card of different acts the first of each: words about to be posted never stood folded under a list of merges
+export const firstOfAct = (rows, i) => rows.findIndex((r) => actOf(r) === actOf(rows[i])) === i;
+export const rowOpens = (id, i, { open, sample = 2, first = false }) => open.has(id) || ((first || i < sample) && !open.has(-id));
 // ...AND A SET UNDER TABS (taskuary/cardqueue.py sets - each of its rows carries its tab's name, `Tab`): [{key, name, done, no, front}] in the
 // order they were raised, the first that waits in front - null for the list card. `step`: the step held on one tab's browser road
 // (chatlog.advance, its `card` the tab's review) - that tab waits for his press again, however it read before. And one his press HANDED to its

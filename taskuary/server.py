@@ -2842,6 +2842,9 @@ def _task_read(task_id: int, whole: bool = False):
     # ...and each row of a card that is a set under tabs carries its tab's name (cardqueue.sets: the one answer to "tabs or a list")
     tabs = {t['rid']: t['name'] for ts in cardqueue.sets(store, task_id).values() for t in ts}
     d['reviews'] = [{**r, 'Tab': tabs[r['ReviewId']]} if r['ReviewId'] in tabs else r for r in d['reviews']]
+    from . import batch as _batch
+    if said := _batch.about(store, task_id, d['reviews']):
+        d['reviews'] = [{**r, 'About': said[r['ReviewId']]} if r['ReviewId'] in said else r for r in d['reviews']]
     # ...and on a task a stranger's words hold, no card waits for a press until he trusts them: the hold and its Trust are the one move
     # (the judge's browser round, 2026-11-19: the reply drafted on a stranger's mail stood as the email card where the hold belonged)
     from . import origin as _origin

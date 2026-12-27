@@ -20,14 +20,23 @@ def as_one(store, its) -> list:
     return own if len(own) > 1 else []
 
 
-def to_merge(store, tid) -> str:
-    "Once nothing is left to review: what merges the ones to merge - '' before, or where a merge card waits already."
-    if any(i['State'] in ('waiting', 'working') for i in store.batch_items(tid)) or not (its := _ready(store, tid)): return ''
-    if store._one("SELECT 1 x FROM review WHERE TaskId=? AND Status='pending' AND Kind='action' AND DraftText LIKE '%\"merge_pr\"%'", (tid,)): return ''
-    one, num = as_one(store, its), lambda i: batch.pull(i['Link'])[1]
+# ...and every other one reviewed has its row on that card, by what its review proposes (the owner, 2026-12-26: "this has 3 items but only 2 on the
+# bulk?"): one that needed a change was no merge, so no card held it and nothing said it waited
+ELSE = {'changes': ('comment', '<what to change, to its author>'), 'close': ('close', '<why it is closed, to its author>')}
+def to_end(store, tid, has=()) -> str:
+    "Once nothing is left to review: the one card that ends every pull request by what its review proposes - '' before, or where each has its card (`has`)."
+    if any(i['State'] in ('waiting', 'working') for i in store.batch_items(tid)): return ''
+    waits = store._one("SELECT 1 x FROM review WHERE TaskId=? AND Status='pending' AND Kind='action' AND DraftText LIKE '%\"merge_pr\"%'", (tid,))
+    its, num = [] if waits else _ready(store, tid), lambda i: batch.pull(i['Link'])[1]
+    rest = [i for i in store.batch_items(tid) if i['State'] == 'needs_you' and i.get('Propose') in ELSE and batch.pull(i.get('Link'))
+            and i['ItemId'] not in has and i.get('Fix') not in ('running', 'done')]
+    if not its and not rest: return ''
+    one = as_one(store, its)
     ask = [*([{'number': '<that pull request>'}] if one else []), *({'number': num(i)} for i in its if i not in one)]
-    ask = 'propose ' + json.dumps({'kind': 'git', 'how': 'merge', **(ask[0] if one and len(ask) == 1 else {'items': ask})})
-    if not one: return f'every item is reviewed: one card merges the ones to merge - {ask}'
+    if rest: ask = [*({'how': 'merge', **a} for a in ask), *({'how': (e := ELSE[i['Propose']])[0], 'number': num(i), 'text': e[1]} for i in rest)]
+    how = {} if rest else {'how': 'merge'}
+    ask = 'propose ' + json.dumps({'kind': 'git', **how, **(ask[0] if len(ask) == 1 and (one or rest) else {'items': ask})})
+    if not one: return f"every item is reviewed: one card {'ends each by its review' if rest else 'merges the ones to merge'} - {ask}"
     return (f"every item is reviewed: {', '.join(f'#{num(i)}' for i in one)} go in as one pull request. git merge each one's branch into one new "
             f'branch (its own commits kept, no squash), run the tests on it once, fix there what fails, push it and open its pull request - then {ask}')
 
@@ -97,4 +106,4 @@ def merged(store, tid, p: dict, actor: str = 'owner') -> None:
 def his_merge(store, tid, p: dict, kinds=()) -> bool:
     """Is card `p` the merge a batch's review ends in - his to press on every task, one that runs without asking too: the review is what he
     asked for, and what to merge is his answer to it (the owner, 2026-12-24: "suggest review/changes", then he clicks "merge all")."""
-    return (p.get('action') == 'merge_pr' or 'ship' in (p.get('kinds') or kinds or ())) and batch.is_batch(store, tid)
+    return (p.get('action') in ('merge_pr', 'close_issue') or 'ship' in (p.get('kinds') or kinds or ())) and batch.is_batch(store, tid)

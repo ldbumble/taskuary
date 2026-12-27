@@ -29,7 +29,7 @@ const tabIcons = { new: AddIcon, reports: BarChartIcon, connections: PowerOutlin
 const chipSx = (on) => ({ height: 30, px: 1.6, borderRadius: 99, border: `1px solid ${on ? "#55697a" : BORDER}`, cursor: "pointer",
   bgcolor: on ? "#55697a" : PANEL, color: on ? "#fff" : "var(--tq-secondary, #4d4a43)", fontFamily: "inherit", fontSize: 12, fontWeight: 600, whiteSpace: "nowrap" });
 
-// MANY SECTIONS ARE ONE ROW ON A PHONE (2026-12-27): Connections' 21 stood in thirteen lines and what was connected was a screen further down. The
+// MANY SECTIONS ARE ONE ROW ON A PHONE (2026-12-27): Connections' 21 stood in eleven lines and what is connected began at the foot of the screen. The
 // row slides under a finger, from edge to edge of its box, and fades out on the side that has more (edges, below) - wide enough that something is
 // always fading there: at 375px a narrow fade fell on the gap between two chips, and the row read as two. A mouse in a narrow window has the
 // app's bar. A handful of sections (Settings, Reports) wrap as they did, and so does every page on a desk
@@ -71,13 +71,23 @@ export function BrowseFrame({ title, area = "", summary, sections = [], section,
   // Only the row moves, never the page
   const chips = useRef(null), many = sections.length > MANY, lit = useRef(null);
   useLayoutEffect(() => {
-    const box = chips.current, chip = box?.querySelector('[aria-pressed="true"]');
-    const pressed = lit.current === folded && !window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    const box = chips.current;
+    const place = (behavior) => {
+      if (!many || !box) return;
+      edges(box);
+      const chip = box.querySelector('[aria-pressed="true"]');
+      if (!chip || box.scrollWidth <= box.clientWidth + 1) return;
+      const a = box.getBoundingClientRect(), b = chip.getBoundingClientRect();
+      box.scrollTo({ left: box.scrollLeft + (b.left + b.width / 2) - (a.left + a.width / 2), behavior });
+    };
+    place(lit.current === folded && !window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ? "smooth" : "auto");
     lit.current = folded;
-    if (many && box) edges(box);
-    if (!many || !chip || box.scrollWidth <= box.clientWidth + 1) return;
-    const a = box.getBoundingClientRect(), b = chip.getBoundingClientRect();
-    box.scrollTo({ left: box.scrollLeft + (b.left + b.width / 2) - (a.left + a.width / 2), behavior: pressed ? "smooth" : "auto" });
+    // ...and again when the row's own width changes: a phone turned on its side, a window drawn narrow
+    if (!many || !box || typeof ResizeObserver === "undefined") return;
+    let width = box.clientWidth;
+    const seen = new ResizeObserver(() => { if (box.clientWidth !== width) { width = box.clientWidth; place("auto"); } });
+    seen.observe(box);
+    return () => seen.disconnect();
   }, [many, section, folded, sections.length]);
   return (
     <Box ref={root} data-tq-view-label={detail ? openLabel : where} sx={{ display: "flex", flexDirection: "column", gap: 1.25, scrollMarginTop: "54px" }}>

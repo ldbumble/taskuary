@@ -66,7 +66,7 @@ test("the app's axios gives the answer already here, asks again for one that fai
 // a list in words the page does not ask in would be read twice and never found
 test("each page's reads are the ones its view opens on, and index.html's the first screen's", async () => {
   const list = /export const PAGE_READS = (\{[\s\S]*?\n\});/.exec(src("pageAhead.js"))[1], PAGE_READS = new Function(`return ${list}`)();
-  const views = { new: "NewSheet.jsx", reports: "ReportsView.jsx", connections: "ConnectorsView.jsx", hub: "HubView.jsx", about: "AboutYou.jsx", board: "BoardView.jsx", "settings-card": "SettingsView.jsx" };
+  const views = { new: "NewSheet.jsx", reports: "ReportsView.jsx", connections: "ConnectorsView.jsx", hub: "HubView.jsx", about: "AboutYou.jsx", board: "BoardView.jsx", settings: "SettingsView.jsx", "settings-card": "SettingsView.jsx" };
   assert.deepEqual(Object.keys(PAGE_READS).sort(), Object.keys(views).sort());
   for (const [page, urls] of Object.entries(PAGE_READS)) for (const u of urls)
     assert.ok(src(views[page]).includes(`api.get("${u.split("?")[0]}"`), `${page}: ${u}`);

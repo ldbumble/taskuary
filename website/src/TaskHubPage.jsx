@@ -49,9 +49,11 @@ import BugReportDialog from "./BugReportDialog.jsx";
 import { label as btnLabel } from "./buttons.js";
 import CloseIcon from "@mui/icons-material/Close";
 import { REPORT_EVENT, bellError, openBugReport } from "./bugReportOpen.js";
+import { REPLAY_EVENT } from "./replayOpen.js";
 import { plural } from "./timeWords.js";
 import { ASSISTANT_NAME } from "./kinds.js";
 const AssistantGame = React.lazy(() => import("./AssistantGame.jsx"));
+const Replay = React.lazy(() => import("./Replay.jsx"));
 
 // The strip reads left to right as the day does: what arrived (Timeline), what is being worked
 // (Board, Tasks), then what has been WRITTEN DOWN - Reports and Hub, which holds hard-earned
@@ -429,6 +431,9 @@ export default function TaskHubPage() {
   // the one "Report this bug" popup: any screen asks for it through REPORT_EVENT (bugReportOpen.js)
   const [bug, setBug] = useState(null);
   useEffect(() => { const f = (e) => setBug({ error: e.detail || null }); window.addEventListener(REPORT_EVENT, f); return () => window.removeEventListener(REPORT_EVENT, f); }, []);
+  // ...and the one replay of a task's work, asked for the same way (replayOpen.js)
+  const [replay, setReplay] = useState(null);
+  useEffect(() => { const f = (e) => setReplay(e.detail?.task || null); window.addEventListener(REPLAY_EVENT, f); return () => window.removeEventListener(REPLAY_EVENT, f); }, []);
   const [tick, setTick] = useState(0);
   const phone = useMediaQuery("(max-width:599.95px)");   // Refresh and Quit fold into Help there (HelpMenu)
   const [stopped, setStopped] = useState(null);   // Quit pressed: the list of what stopped with it (QuitButton)
@@ -722,6 +727,7 @@ export default function TaskHubPage() {
             it sat on top of the work - over the browser pane's own Take over button, in full screen. */}
       </Box>
       <BugReportDialog open={!!bug} onClose={() => setBug(null)} screen={tab} error={bug?.error} supportUrl={SUPPORT_URL} />
+      {replay && <React.Suspense fallback={null}><Replay task={replay} onClose={() => setReplay(null)} /></React.Suspense>}
     </>
   );
 }

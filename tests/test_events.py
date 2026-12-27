@@ -109,6 +109,15 @@ class Events(unittest.TestCase):
         self.assertEqual(len(self.brain.calls), 1)
         self.assertEqual(self.brain.turn.count(f'Card rv{rid}'), 1)
 
+    def test_what_woke_the_agent_is_heard_as_its_ai_is_asked_not_as_its_turn_ends(self):
+        # a post pressed for the browser read "Handing it over" until the whole turn was over
+        s = store(); tid = task(s); events.note(s, tid, 'The sign-in is done.')
+        heard, was = [], []
+        with mock.patch.object(Brain, '__call__', lambda b, system, user, **k: was.append(list(heard)) or 'Done.'):
+            general.follow_up(s, tid, heard=lambda: heard.append(1), cut=True, wait=True)
+        ses = general.session_for(tid); self.addCleanup(general.drop_session, tid); self.addCleanup(ses.close, learn=False, report=False)
+        self.assertEqual((was, heard), ([[1]], [1]))
+
     def test_a_turn_after_a_press_gets_exactly_that_event_once(self):
         s = store(); tid = task(s)
         rid = s.add_review({'TaskId': tid, 'Kind': 'draft_reply', 'Status': 'pending', 'DraftText': 'Hi Gail - the plan is attached.'})

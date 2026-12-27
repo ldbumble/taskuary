@@ -225,8 +225,8 @@ class Raised(list):
     "The cards one call raised; `over` once it returned - a thread it left behind (a call past its deadline) raises for nobody's wait."
     over, waits = False, True          # `waits`: the call has a turn at work to wait in - else its cards are ones no call waits at, from their filing
 def raised(rid) -> bool:
-    "Card `rid` raised inside a call (RAISED): kept for that call, which waits at it. -> does a call wait at it."
-    if (got := RAISED.get()) is None or not rid or getattr(got, 'over', False): return False
+    "Card `rid` raised inside a call (RAISED): kept for that call, which waits at it. -> does a call wait at it - None: no call raised it."
+    if (got := RAISED.get()) is None or not rid or getattr(got, 'over', False): return None
     got.append(rid if isinstance(rid, str) else int(rid))
     return getattr(got, 'waits', True)
 def land(store, tid) -> str:

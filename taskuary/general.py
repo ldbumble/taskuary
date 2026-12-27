@@ -1167,7 +1167,7 @@ def follow_up(store, tid, actor: str = 'owner', said: str = '', heard=None, cut:
                 while marks:
                     try: marks.pop(0)()
                     except Exception as e: logger.warning(f'task {tid}: the follow-up began, its mark was not kept - {e}')
-            ses.send_prompt('\n\n'.join(w for w, _h in got if w), as_owner=False, echo=False, began=began, **({'brief': True} if brief else {}))
+            ses.send_prompt('\n\n'.join(w for w, _h in got if w), as_owner=False, echo=False, on_ask=began, **({'brief': True} if brief else {}))
             began()                       # ...with nothing left to say, a turn had told it already
         # ...a wake that never started woke nobody: the owner's next press on that answer starts it (it was once per answer even so, and
         # every later press was silent - the spine audit, 2026-11-09)
@@ -2983,7 +2983,7 @@ class GeneralSession(Session):
     def _send_prompt(self, text: str, attachments=None, connector_id=None, model=None, echo=True,
                     pick=None, trace=None, cancel=None, as_owner=True,
                     delivery_instructions: str = None, kept: bool = False, brief: bool = False, waiting: int = None, line_id: str = None, mails=(),
-                    since: float = None, exchange=None, began=None) -> str:
+                    since: float = None, exchange=None, on_ask=None) -> str:
         """`as_owner=False` is an instruction to the assistant that the OWNER did not say - used to
         make it open a conversation (the walk, a setup). It is not written to the history and
         not echoed, because putting words in the owner's mouth in their own transcript is a lie the
@@ -3029,7 +3029,7 @@ class GeneralSession(Session):
             # ...and A WAKE WITH NO WORDS WHOSE EVENTS A TURN TOOK ALREADY has nothing to say: two presses, one turn
             from . import events
             # ...but the other agent's answer on a shared task is its to hear: its own cursor is put back with its turn (debate.select)
-            if not text and not as_owner and not exchange and not events.wakes(self.store, self.task_id) and not waiting_lines(self.store, self.task_id): return ''
+            if not text and not as_owner and not exchange and not (events.take(self.store, self.task_id)[0] and events.wakes(self.store, self.task_id)) and not waiting_lines(self.store, self.task_id): return ''
             # ONE HAND-OVER TAKES EVERYTHING THAT WAITS (the owner, 2026-11-11: "if the agent hears 40 of them at what time, it shows up there"):
             # whoever gets the turn - his line, a message passed in, Taskuary's own wake - takes every line kept for the agent with it, each with
             # the files sent with it, filed as his at the time it was typed; the turn's start hears what came in and was pressed since (hear).
@@ -3360,7 +3360,7 @@ class GeneralSession(Session):
             limit = DOCK_REPLY_TOKENS if is_dock(self.store.get_task(self.task_id)) else MAX_REPLY_TOKENS
             def ask(brain, user):
                 self.answering = False
-                if began: began()
+                if on_ask: on_ask()
                 try:
                     with llm_mod.watching(visible): return str(brain(system, user, max_tokens=limit, images=_images(paths)) or '').strip()
                 finally: self.answering = True            # ...its agent has stopped: a call left open is over, while its words are filed (turn_mark)

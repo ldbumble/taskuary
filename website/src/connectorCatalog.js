@@ -60,9 +60,11 @@ export const sectionName = (group) => SECTION_SAID[group] || group;
 export const profileShown = (conn, picked) => (picked && picked.id === conn?.ConnectorId ? picked.slug : conn?.Workstream) || "";
 // WHAT A CONNECTED CARD SAYS (2026-12-27): "on · brings in work, agents can use it · 1 of 1 users / chat ids on · checked 5m ago" and "connection ✓ ·
 // 0 reports" said again what the card's border, dot and pill already say, in the settings' own names. A card that is on says what it does, how much it
-// reads and when it last looked; one that is not says why first - and a count only where it tells him something
+// reads and when it last looked; one that is not says why first - and a count only where it tells him something. TWO LINES, EACH ONE THOUGHT: run
+// together they broke wherever the card ran out ("1 / mailbox", "checked / 4m ago"), so the facts have the second line, each fact kept whole
 const ROLE_SAID = { trigger: "brings in work", feed: "shows new items", report: "feeds reports", tool: "agents can use it" };
 const cap = (t) => t.charAt(0).toUpperCase() + t.slice(1);
+const twoLines = (first, ...facts) => [cap(first), facts.filter(Boolean).map((f) => f.replaceAll(" ", "\u00a0")).join(" · ")].filter(Boolean).join("\n");
 // ...what its sources are, one and many, off the settings' own label: "Mailboxes", "Channel IDs", "Chat IDs — only chats flipped ON become work"
 export const unitOf = (label = "") => {
   const u = String(label).split(/ [—(]/)[0].toLowerCase();
@@ -80,12 +82,14 @@ const whyNot = (c, held) => { const st = c.State?.state;
 // A channel's card and an AI's. `c`: the connector's row; `srcs`: its own sources, or null where it has none; `keyNote`: a card with no sign-in says so
 export function cardStatus(c, { roles = [], srcs = null, label = "sources", keyNote = "", read = "", checked = "" } = {}) {
   const why = whyNot(c, srcs?.length), count = srcs ? countOf(srcs, label) : keyNote;
-  return cap((why ? [why, count] : [roles.map((r) => ROLE_SAID[r] || r).join(", ") || "connected", count, c.LastSyncAt && read, c.LastSyncAt && `checked ${checked}`]).filter(Boolean).join(" · "));
+  if (why) return twoLines(why, count);
+  // ...what its first read brought in stands for what it does, once there is one: the same thing, with the number
+  return twoLines((c.LastSyncAt && read) || roles.map((r) => ROLE_SAID[r] || r).join(", ") || "connected", count, c.LastSyncAt && `checked ${checked}`);
 }
 // ...a data source's: the reports that read it, or while none does what it is there for (`about`, connectorLines.js). `tag`: "preview"
 export const dataStatus = (c, { uses = 0, about = "", tag = "" } = {}) => {
-  const why = whyNot(c, uses);
-  return cap([why, uses ? `${plural(uses, "report uses", "reports use")} it` : why ? "" : about || "connected", tag].filter(Boolean).join(" · "));
+  const why = whyNot(c, uses), used = uses ? `${plural(uses, "report uses", "reports use")} it` : "";
+  return why ? twoLines(why, used) : used ? twoLines(used, tag) : cap([about || "connected", tag].filter(Boolean).join(" · "));
 };
 // A CARD NEVER SET UP SAYS WHAT IT IS FOR (2026-12-26: nearly every AI card read "not set up · agents can use it · no key yet"): its dot and its plain
 // border say it is off, so the two lines it has are its own description, and "not set up" stays in its hover and its name (`status`). Only a

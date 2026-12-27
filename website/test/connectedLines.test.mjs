@@ -23,6 +23,7 @@ test("on: what it does, how much it reads, when it last looked", () => {
 
 test("the first read's count stands for what it does, and a fact never breaks in two", () => {
   assert.equal(say(ok, { read: "brought in 40 from the last week", srcs: srcs(1), label: "Mailbox" }), "Brought in 40 from the last week | 1 mailbox · checked 5m ago");
+  assert.equal(say(ok, { read: "brought in 40 from the last week", srcs: [], label: "Mailbox" }), "Brought in 40 from the last week | Checked 5m ago", "never none yet, under what it brought in");
   assert.match(cardStatus(ok, { roles: ["tool"], srcs: srcs(1), label: "Mailbox", checked: "5m ago" }), /\n1\u00a0mailbox · checked\u00a05m\u00a0ago$/);
   assert.match(view, /whiteSpace: "pre-line"/);
 });
@@ -57,4 +58,10 @@ test("what a card reads is named for a person, for every label the settings use"
 test("a card's state is said outright, never read off these words", () => {
   assert.doesNotMatch(view, /connection ✓|"on - /);
   assert.match(view, /state: type === "video_use" \? \(c\.Active \? "on" : "off"\) : litOf\(c\)/);
+});
+
+test("a name that does not fit beside its dot gives way to its first words, never to half of one", () => {
+  const re = new RegExp(/= \/(\^\(\.\+\?\)[^;]*)\/\.exec\(c\.title/.exec(view)[1]);
+  assert.deepEqual(re.exec("Gmail / Google Workspace").slice(1), ["Gmail", " / Google Workspace"]);
+  assert.deepEqual(re.exec("Sales / Ops mail").slice(1), ["Sales / Ops mail", undefined], "a name he gave it stands as he wrote it");
 });

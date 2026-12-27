@@ -247,3 +247,11 @@ def test_command_header_value_can_be_long_or_unterminated():
     assert command(prefix + long_space) == prefix + long_space
     assert command(prefix + long_space + 'Digest response=dummy-value') == prefix + ' [redacted:secret]'
     assert command(prefix + long_space + 'Bearer dummy-value" https://example.invalid') == prefix + ' [redacted:secret]" https://example.invalid'
+
+
+def test_a_command_hidden_once_is_not_hidden_again():
+    from taskuary.redact import command, command_argv
+
+    for c in ("curl -u 'dana:dummy one' https://example.invalid", 'tool --token dummy-key', 'mysql -pdummy-key db'): assert command(command(c)) == command(c)
+    line = command_argv(['curl', '-u', 'dana:dummy-key', 'https://example.invalid'])
+    assert command(line) == line == 'curl -u [redacted:secret] https://example.invalid'

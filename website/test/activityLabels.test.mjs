@@ -205,3 +205,12 @@ test("the command beside the words leaves out the shell, the folder it stepped i
   const [row] = stepsOf([call("a", "rg -n 'a.*b' src"), call("b", "rg -n total ledger")]);
   assert.deepEqual([row.n, activityLabel({ ...row, status: "done" }), lineOf(row)], [2, "Searched src · Searched ledger for 'total'", "rg -n 'a.*b' src   rg -n total ledger"]);
 });
+
+test("a command that only says what it would do changed nothing, whatever the program", () => {
+  const say = (command) => activityLabel({ ...describeCall("Bash", { command }), status: "done" });
+  for (const [c, words] of [["rsync -avn a b", "rsync"], ["cargo fmt --check", "cargo fmt"], ["terraform fmt -check", "terraform fmt"], ["isort --check src", "isort"], ["isort --diff src", "isort"],
+    ["helm upgrade x y --dry-run", "helm upgrade"], ["docker compose up --dry-run", "docker compose"], ["pip install --dry-run x", "pip install"], ["git add -n .", "git add"], ["make -n", "make"], ["Remove-Item x -Recurse -WhatIf", "remove-item"]])
+    assert.equal(say(c), `Checked what ${words} would do`, c);
+  assert.equal(say("rsync -av a b"), "Copied files"); assert.equal(say("helm upgrade x y --dry-run=none"), say("helm upgrade x y"));
+  assert.equal(say("git add ."), "Staged every change"); assert.equal(say("git push --dry-run"), "Tried out a push without sending it");
+});

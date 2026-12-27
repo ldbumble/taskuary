@@ -119,6 +119,7 @@ _VAL = r"""(?:"(?:\\.|`.|[^"\\`])*(?:"|\Z)|'(?:''|[^'])*(?:'|\Z)|\\.|`.|[^\s"';|
 
 def _curl_login(m):
     raw = m.group('v')
+    if raw.startswith(MARK): return m.group(0)      # hidden already: its own colon is no sign-in's
     q = raw[0] if raw[0] in ('"', "'") else ''
     value = raw[1:] if q else raw
     user, colon, _ = value.partition(':')

@@ -9245,7 +9245,9 @@ def connectors(request: Request):
         rows = [guard.without_config_secrets(c) for c in rows]
     rows = [guard.masked_config(c) for c in rows]
     from .connectorcatalog import connected_count
-    return {'data': rows, 'connected': connected_count(store, cfg.get('cli_connections'))}
+    # `clis`: how many connected CLIs start here - what the AI CLI agents card reads as on, known before the CLIs themselves are read (cliCard.js)
+    return {'data': rows, 'connected': connected_count(store, cfg.get('cli_connections')),
+            'clis': sum(hub_agents.runs_here(c) for c in (cfg.get('cli_connections') or {}).values())}
 
 @app.get('/api/scopes')
 def scope_catalog():

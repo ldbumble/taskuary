@@ -50,3 +50,15 @@ test("a native card lit by its MCP road says that road's line, with no stale sta
     { key: "s2", type: "atlassian", state: "on", desc: "on - connected to Taskuary" }] }], [{ type: "atlassian", mcp: { url: "x" }, system: "jira" }]);
   assert.equal(g.cards.length, 1); assert.equal(g.cards[0].desc, "on - connected to Taskuary"); assert.equal(g.cards[0].status, "");
 });
+
+test("a system whose MCP road fails is in Connected, first, and one that works its own way is not put out by it", () => {
+  const cat = [{ type: "atlassian", mcp: { url: "x" }, system: "jira" }], road = { key: "s2", type: "atlassian", state: "failing", desc: "signed out" };
+  const page = (jira) => connectedFirst(oneCardPerSystem([{ title: "x", cards: [card("outlook", "on"), { key: "c1", type: "jira", ...jira }, road] }], cat))[0].cards;
+  const [first] = page({ state: "off", desc: "Jira issues come in.", status: "not set up" });
+  assert.deepEqual([first.key, cardState(first), first.desc, first.status], ["c1", "failing", "signed out", ""]);
+  assert.equal(cardState(page({ state: "on", desc: "on" }).find((c) => c.key === "c1")), "on");
+});
+
+test("the AI CLI agents card is connected from the first frame only for a CLI that starts here", () => {
+  assert.match(view, /setClisOn\(c\.data\.clis \|\| 0\)/); assert.match(view, /clis \? cliCardOf\(clis\) : clisOn \? \{ state: "on" \} : \{\}/);
+});

@@ -151,3 +151,14 @@ def test_a_settings_address_is_one_road_with_the_pages_twin():
 
 
 if __name__ == '__main__': unittest.main()
+
+
+def test_the_page_is_told_which_connected_clis_start_here_with_the_cards():
+    "Connections puts its AI CLI agents card in Connected from the first frame: a CLI saved and since uninstalled is no longer one that is on."
+    from fastapi.testclient import TestClient
+    from taskuary import server
+    saved = {'claude': {'cmd': 'claude'}, 'codex': {'cmd': 'codex'}}
+    with mock.patch.object(server, 'store', MemoryStore()), mock.patch.dict(server.cfg, {'cli_connections': saved}), \
+            mock.patch.object(server.hub_agents, 'runs_here', lambda c: c.get('cmd') == 'codex'):
+        got = TestClient(server.app).get('/api/connectors').json()
+    assert got['clis'] == 1 and got['connected'] >= 2

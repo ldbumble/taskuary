@@ -101,8 +101,9 @@ export const oneCardPerSystem = (groups, cards = CATALOGUE) => {
   const one = (c) => {
     const m = native.get(key(c)) === c && folded.get(key(c));
     if (!m) return c;
-    const live = cardState(m) === "on" && cardState(c) !== "on" && cardState(c) !== "failing";
-    return { ...c, haystack: `${c.haystack || ""} ${m.haystack || ""} mcp`, ...(live ? { state: "on", desc: m.desc, status: "" } : {}) };
+    // ...and one that is set up and failing says that too, never "not set up": left out, the page's Connected had nothing to put first
+    const st = cardState(m), live = (st === "on" || st === "failing") && cardState(c) !== "on" && cardState(c) !== "failing";
+    return { ...c, haystack: `${c.haystack || ""} ${m.haystack || ""} mcp`, ...(live ? { state: st, desc: m.desc, status: "" } : {}) };
   };
   return groups.map((g) => ({ ...g, cards: g.cards.filter((c) => !(sys[key(c)] && native.has(sys[key(c)]))).map(one) }));
 };

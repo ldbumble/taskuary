@@ -93,7 +93,7 @@ test("what woke the agent stands before its turn as an input, and the turn's hea
 
 // "maybe we should have a logo also on it" (the owner, 2026-12-24), and of the round marks beside each box: "it's not clean ... maybe it should just be the
 // outline of the actual input" (2026-12-25)
-test("what came from elsewhere says its place by a bare logo before the name, one a run, and his own words stand alone in their outline", async () => {
+test("what came from elsewhere says its place by a bare logo before the name, one a run, and his own words stand alone in their box", async () => {
   const { open } = await page(), chat = open(), at = "2026-12-14 09:00:00";
   const from = (id, who, channel, x = {}) => ({ kind: "arrival", id, at, who, channel, own: false, files: 0, words: `Line ${id}`, ...x });
   try {

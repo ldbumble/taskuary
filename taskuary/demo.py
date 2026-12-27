@@ -1936,6 +1936,24 @@ BK_SKILL_MD = ('---\nname: quarter-review\ndescription: How the shop\'s quarter 
                    ('How to show it', 'Three numbers first, then one chart of the weeks, then the table of what to watch.'))) * 4)
 
 
+def PROOF_KINDS(store, f):
+    """Every kind of box, one of each."""
+    from . import chatlog
+    from pathlib import Path
+    tid = f.task(title='Every kind of box', status='in_progress', kind='general', source='email', Assignee='agent:general', Summary='One of each.')
+    t0 = time.time() - 900; at = lambda m: time.strftime('%Y-%m-%d %H:%M:%S', time.gmtime(t0 + m * 60)); put = lambda kind, key, body: chatlog.put(store, tid, kind, key, body)
+    mid = store.add_message({'TaskId': tid, 'ExternalId': 'proof-att', 'Channel': 'email', 'FromName': 'Paula Vance', 'FromEmail': 'paula@fairhaven.example', 'Subject': 'Order form', 'BodyText': 'The form is attached.', 'Status': 'routed', 'SentAt': at(0)})
+    for n, ct in (('February order form.pdf', 'application/pdf'), ('Prices by case, January to March, all five sites and the two new ones.xlsx', 'application/vnd.ms-excel')):
+        store.add_attachment({'MessageId': mid, 'ExternalId': 'pa-' + n[:4], 'Name': n, 'ContentType': ct, 'Size': 48213, 'Inline': 0, 'Path': ''})
+    put('arrival', f'm:{mid}', {'mid': mid, 'who': 'Paula Vance', 'channel': 'email', 'own': False, 'at': at(0), 'files': 2, 'subject': 'Order form', 'words': 'The form is attached, with the prices for every site. ' + 'Please check the case counts for sites 1 to 5 before you sign it, and tell me which day suits the first delivery. ' * 4})
+    put('arrival', 'm:991', {'who': 'Ray Colton', 'channel': 'teams', 'own': False, 'at': at(2), 'files': 0, 'words': 'Thursday, before nine.', 'reply': {'who': 'Erin Blake', 'at': at(1), 'text': 'Which day can the driver come to site 3?'}})
+    put('arrival', 'm:992', {'who': 'You', 'channel': 'whatsapp', 'own': True, 'at': at(3), 'files': 0, 'words': 'Thursday is fine with me'})
+    put('line', 'k-1', {'text': 'Check the case counts against this list.', 'at': at(4), 'files': ['Case counts.xlsx', 'Site 3 fridge plan, second floor, measured on Tuesday morning.pdf'], 'came': 'Order form'})
+    put('line', 'k-2', {'text': 'List what is still open on the order, with who owes it and by when.', 'at': at(5), 'auto': 'Automated \u00b7 End of day'})
+    put('line', 'k-3', {'text': 'Here is how I want it done from now on. Every order over 5 cases gets a second look at the counts before it goes out. Ask Gail about fridge space first, then Ray about the driver, and only then write to Paula.\n\nIf the price moved since the last order, say so in the first line, with the old one beside it. The form lives at https://fairhaven.example/orders/2026/february/form-with-a-very-long-name-that-never-breaks-anywhere.', 'at': at(6)})
+    put('line', 'k-4', {'text': 'And keep it short.', 'at': at(6)})
+
+
 def PROOF_BOXES(store, f):
     from . import chatlog, general, turnend
     import uuid
@@ -1982,5 +2000,6 @@ def seed_bakery(store, f) -> int:
         for v in views: chatlog.shown(store, tid, viewspec.shown(v))
         store.add_comment(tid, 'assistant', general.ASSISTANT_TYPE, last)
     for kind in ('working', 'finished'): store.add_worker_event({'TaskId': tid, 'Sid': sid, 'Kind': kind, 'Source': 'demo', 'EventId': f'demo-{sid}-{kind}'})
+    PROOF_KINDS(store, f)
     PROOF_BOXES(store, f)
     return 3

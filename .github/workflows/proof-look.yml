@@ -12,6 +12,9 @@ jobs:
         what:
           - bx:light
           - bx:dark
+          - land:b
+          - land:dark
+          - land:phone
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
@@ -48,7 +51,7 @@ jobs:
             land:b) node browser/look-land.mjs "$RUNNER_TEMP/look" b "" light 1000 short,long,two,empty,up,teams,waits ;;
             land:c) node browser/look-land.mjs "$RUNNER_TEMP/look" c 0.95:1.12:1.06 light 1000 short ;;
             land:typed) node browser/look-land.mjs "$RUNNER_TEMP/look" t "" light 1000 short,long ;;
-            land:dark) node browser/look-land.mjs "$RUNNER_TEMP/look" d "" dark 1000 short,long,two ;;
+            land:dark) node browser/look-land.mjs "$RUNNER_TEMP/look" d "" dark 1000 short,long,waits,teams ;;
             land:phone) node browser/look-land.mjs "$RUNNER_TEMP/look" p "" light 390 short,long,two,teams ;;
             marks:old:*) git fetch -q --depth 1 origin master && git checkout -q FETCH_HEAD -- src && node browser/look-marks.mjs "$RUNNER_TEMP/look" old "${WHAT##*:}" ;;
             marks:new:*) node browser/look-marks.mjs "$RUNNER_TEMP/look" new "${WHAT##*:}" ;;

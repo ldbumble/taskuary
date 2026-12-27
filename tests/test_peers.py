@@ -54,6 +54,11 @@ class PeerTests(unittest.TestCase):
         self.assertEqual(said(self.b), [f'Note from {task_ref(self.a)}: tests are red on master, not from us'])
         self.assertEqual(said(self.a), [f'Note to {task_ref(self.b)}: tests are red on master, not from us'])
 
+    def test_a_long_note_arrives_whole(self):
+        long = 'rounding() is being changed, line by line. ' * 60 + 'Keep off ledger/money.py.'
+        with self.parked(self.b): peers.send(self.s, self.a, task_ref(self.b), long)
+        self.assertIn('Keep off ledger/money.py.', self.told[0][1])
+
     def test_a_working_agent_gets_it_at_its_next_stop(self):
         with self.parked(): peers.send(self.s, self.a, task_ref(self.b), 'done with money.py')
         self.assertEqual(self.told, []); self.assertEqual(len(self.s.peer_notes(self.b)), 1)

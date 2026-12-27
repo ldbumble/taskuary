@@ -29,8 +29,9 @@ const mergeSteps = (steps, updates, allowNew = true) => {
   for (const s of updates) {
     const i = out.findIndex((y) => y.id === s.id);
     if (i < 0 && !allowNew) continue;
-    // A frame queued before the card arrived cannot undo the server's hold on an open call.
-    if (!allowNew && out[i]?.held && !s.held && s.status === "in_progress" && !s.output) continue;
+    // A queued start cannot undo a server hold or a result for the same call.
+    if (s.status === "in_progress" && !s.output && !s.held && i >= 0 &&
+        (out[i].held || out[i].status === "completed" || out[i].status === "failed")) continue;
     if (i >= 0 && behind(s, out[i])) continue;
     if (i >= 0 && s.wordRev != null && s.wordRev === out[i].wordRev && stood(out[i], s) === out[i]) continue;
     if (out === steps) out = [...steps];

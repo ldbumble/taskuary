@@ -61,19 +61,19 @@ class AgentReplyTests(NoHook):
         out = wrapup.finish(s, tid, None, 'coding')
         self.assertEqual((out['drafting'], s.list_reviews('pending')), (True, []))     # ...nor is an empty card put up for it (2026-11-27)
 
-    def test_a_reply_that_already_went_out_is_not_put_back_on_the_table(self):
+    def test_a_reply_that_already_went_out_says_so_on_its_card(self):
         # a resumed session saved its first session's reply again after the owner had sent it, and the sender's "Thanks!"
-        # got the same letter queued as a new draft (2026-10-16) - Send would have sent it twice
+        # got the same letter queued as a new draft (2026-10-16) - he sees that on its card, and whether it goes twice is his press (2026-12-27)
         s = MemoryStore(); tid, mid = task_with(s)
         rid = wrapup.agent_reply(s, tid, OWN, 'coding')['review_id']
         s._exec("UPDATE review SET Status='approved', FinalText=?, DecidedBy='owner', DecidedAt='2026-09-06 10:00:00' WHERE ReviewId=?", (OWN, rid))
         s.add_message({'TaskId': tid, 'ExternalId': 'x-2', 'ConversationId': 'AAQk-x', 'Channel': 'email', 'FromName': 'Dana',
                        'FromEmail': 'dana@vendor.example', 'SentAt': '2026-09-06 11:00:00', 'BodyText': 'Thanks!', 'Status': 'routed'})
         out = wrapup.agent_reply(s, tid, '  ' + OWN.replace(' - ', '  -  ') + chr(10), 'coding')     # the same words, spaced differently
-        self.assertFalse(out['ok']); self.assertTrue(out.get('already_sent'))
-        self.assertIn('already went out', out['why'])
-        self.assertEqual([r for r in s.list_reviews('pending') if r['TaskId'] == tid], [])
-        # ...and a different reply is still saved as usual
+        self.assertTrue(out['ok'], out)
+        import json
+        self.assertIn('already went out', json.dumps(s.get_review(out['review_id']), default=str))
+        # ...and a different reply says nothing of it
         self.assertTrue(wrapup.agent_reply(s, tid, 'Glad it helped, Dana.', 'coding')['ok'])
 
     def test_a_triage_draft_held_for_the_session_is_the_one_it_fills(self):

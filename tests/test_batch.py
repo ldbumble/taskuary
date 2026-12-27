@@ -347,6 +347,32 @@ class OwnerActionTests(unittest.TestCase):
 
     def tearDown(self): self.tok.stop()
 
+    def decline_twice(self, number, holds):
+        from taskuary import ci, github, verdicts
+        p = {'action': 'merge_pr', 'repo': 'northwind/portal', 'number': number, 'sha': 'reviewed', 'holds': holds}
+        rid = self.s.add_review({'TaskId': self.tid, 'Kind': 'action', 'Status': 'pending', 'DraftText': json.dumps(p)})
+        with mock.patch.object(ci, '_conn', return_value={'Secret': 'tok'}), mock.patch.object(github, 'pr', return_value={'state': 'open'}), \
+             mock.patch.object(github, 'close_pr') as close, mock.patch.object(github, 'merge_pr') as merge:
+            self.assertTrue(verdicts.decide(self.s, self.s.get_review(rid), 'close_pr')['ok'])
+            verdicts.decide(self.s, self.s.get_review(rid), 'close_pr')
+        close.assert_called_once_with('tok', 'northwind/portal', number)
+        merge.assert_not_called()
+        self.assertEqual(self.s.get_review(rid)['Status'], 'rejected')
+        self.assertEqual(self.s.get_task(self.tid)['Status'], 'open')
+
+    def test_declining_a_combined_pull_request_leaves_its_sources_for_review(self):
+        holds = [{'number': n, 'sha': f'reviewed{n}'} for n in (1, 2)]
+        for h in holds:
+            self.s.update_batch_item(self.tid, f"gh:northwind/portal#{h['number']}", {'State': 'needs_you', 'Sha': h['sha']})
+        self.decline_twice(9, holds)
+        self.assertEqual([i['State'] for i in self.s.batch_items(self.tid)], ['needs_you'] * 2)
+
+    def test_declining_one_pull_request_records_a_close_only_on_its_line(self):
+        self.decline_twice(1, [])
+        first, second = self.s.batch_items(self.tid)
+        self.assertEqual((first['State'], first['EndedWhy']), ('ended', 'You closed it on GitHub without merging.'))
+        self.assertEqual(second['State'], 'waiting')
+
     def test_a_merge_is_pinned_to_the_head_the_agent_reviewed(self):
         from taskuary import github
         self.s.update_batch_item(self.tid, 'gh:northwind/portal#1', {'Sha': 'reviewed1'})
@@ -668,6 +694,24 @@ class OwnerActionTests(unittest.TestCase):
         rid = self.ask(number=9)['review']; self.press(rid, side_effect=RuntimeError('a required check failed'))
         self.assertIn('a required check failed', json.dumps(self.s.get_review(rid), default=str), 'with the reason, on its card')
         self.assertEqual({i['State'] for i in self.s.batch_items(self.tid)}, {'needs_you'})
+
+    def test_a_merge_github_refused_ends_its_card_and_holds_nothing(self):
+        "His live app, 2026-12-27: \"Head branch was modified\" left the card waiting, so its agent's next call waited behind it and never ran."
+        from taskuary import agenttools, github, proposals
+        self.team(1, 2, heads=('reviewed1', 'reviewed2')); self.reviewed()
+        rid = self.ask(number=9)['review']; self.assertIsNotNone(agenttools.front(self.s, self.tid))
+        self.press(rid, side_effect=github.Refused('GitHub refused to merge #9: Head branch was modified.', 409)); r = self.s.get_review(rid)
+        self.assertEqual((r['Status'], r['DecideNote']), ('superseded', proposals.FAILED_NOTE)); self.assertIn('Head branch was modified', r['ActError'])
+        self.assertIsNone(agenttools.front(self.s, self.tid)); self.assertTrue(self.ask(number=9)['review'], 'and its agent can put up the next one')
+
+    def test_no_merge_card_names_a_commit_that_is_no_longer_the_head(self):
+        from taskuary import ci, github
+        self.reviewed()
+        with mock.patch.object(ci, '_conn', return_value={'Secret': 'tok'}), mock.patch.object(github, 'pr', return_value={'sha': 'pushed99', 'state': 'open'}), \
+             mock.patch.object(github, 'commits', return_value=[], create=True):
+            with self.assertRaisesRegex(ValueError, 'commits newer than the review'): self.ask(number=1)
+        it = self.s.batch_items(self.tid)[0]
+        self.assertEqual((it['State'], it['Sha']), ('waiting', 'pushed99'), 'open again at the head it is to be read at'); self.assertEqual(self.waiting(), [])
 
     def test_where_no_merge_commit_is_allowed_each_it_held_is_closed(self):
         self.team(1, 2, heads=('reviewed1', 'reviewed2'), methods=('squash',)); self.reviewed()

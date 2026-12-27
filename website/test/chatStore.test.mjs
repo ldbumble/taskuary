@@ -51,6 +51,24 @@ test("a pre-card push delivered late cannot turn a waiting call into an error", 
   forget(tid);
 });
 
+test("a queued start cannot rewind a tool result read after approval", async () => {
+  const { eventsOf, turnParts } = await import("../src/chatStream.js");
+  const tid = 195, step = { id: "s:call", k: "tool", name: "Read", status: "in_progress" };
+  const approved = card({ waits: false, status: "approved", view: view({ waits: false, state: "approved" }) });
+  const result = { ...step, status: "completed", output: "Ready" };
+  land(tid, read([2, 2], [{ ...turn([approved]), steps: [result] }]));
+  for (let i = 0; i < 2; i++) {
+    stream(tid, [{ tid, turn: "t:1", step }]);
+    const steps = chatOf(tid).items[0].steps;
+    const parts = turnParts(eventsOf(steps, false));
+    assert.equal(parts.find(p => p.type === "work").steps[0].status, "done");
+    assert.deepEqual(steps, [result]);
+  }
+  stream(tid, [{ tid, turn: "t:1", step: { ...step, status: "failed" } }]);
+  assert.equal(chatOf(tid).items[0].steps[0].status, "failed");
+  forget(tid);
+});
+
 test("a delayed poll or push cannot rewind text, but a real correction can shorten it", () => {
   const tid = 91, said = (wordRev, text) => ({ id: "s:1", k: "said", wordRev, text });
   const poll = (n, step) => land(tid, read([n, n], [{ ...turn([]), state: "working", steps: [step] }]));

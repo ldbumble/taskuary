@@ -3,6 +3,7 @@ kept - a helper's steps are already written down by its own CLI. Codex gives eac
 started it (session_meta.source.subagent) and the task's folder; Claude's helpers' calls stand in the chat's rows under the call that started
 them (`parent`). Both come back as one shape. A log is read on from where the last read stopped."""
 import json, re, threading, time
+from collections import deque
 from datetime import datetime, timedelta
 from pathlib import Path
 
@@ -111,13 +112,17 @@ def _claude(store, tid: int) -> list:
     for s, at in rows:
         sid = s.get('call') or s.get('id')
         if sid in kids or s.get('id') in kids:
-            a = s.get('args') or {}; done = s.get('status') in ('completed', 'failed')
+            a = s.get('args') or {}; state = {'completed': 'done', 'failed': 'stopped'}.get(s.get('status'), 'working')
             h = out[sid] = {'id': str(sid), 'name': str(a.get('description') or a.get('subagent_type') or 'helper')[:60], 'at': at, 'ended': 0.0,
-                            'state': 'done' if done else 'working', 'steps': [], 'said': str(s.get('output') or '')[:SAID] if done else ''}
+                            'state': state, 'steps': deque(maxlen=STEPS), 'said': str(s.get('output') or '')[:SAID] if state != 'working' else ''}
             hosts[sid] = hosts[s.get('id')] = h
         elif (h := hosts.get(s.get('parent'))) and s.get('k') == 'tool':
-            h['steps'] = [*h['steps'], {'id': str(sid), 'name': s.get('name') or 'tool', 'args': _shown(s.get('args') or {}), 'at': at, 'status': s.get('status') or 'completed'}][-STEPS:]
-            h['ended'] = at if h['state'] == 'done' else 0.0
+            if len(h['steps']) == STEPS: h['cut'] = h.get('cut', 0) + 1
+            h['steps'].append((sid, s, at))
+            h['ended'] = at if h['state'] != 'working' else 0.0
+    for h in out.values():
+        h['steps'] = [{'id': str(sid), 'name': s.get('name') or 'tool', 'args': _shown(s.get('args') or {}),
+                       'at': at, 'status': s.get('status') or 'completed'} for sid, s, at in h['steps']]
     return list(out.values())
 
 

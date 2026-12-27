@@ -2198,6 +2198,7 @@ def run_report_source(store, src: dict, llm=None, trigger: str = 'schedule') -> 
     # a workflow run as steps keeps its own run row and last run, step by step as it works (flow.execute)
     # A busy task started no new run. Its eventual result still belongs to the existing row.
     if out.get('flow') or out.get('busy'): return out
+    if out.get('task_id'): rec['task_id'] = out['task_id']
     rec.update({'ms': int((time.time() - t0) * 1000), 'subject': out.get('subject'), 'message_id': out.get('message_id'),
                 'failed': bool(out.get('failed', run_failed(out.get('subject')))), 'files': out.get('files'),
                 'said': out.get('said'), 'reviewed': out.get('reviewed'), 'inputs': str(out.get('inputs') or '')[:INPUTS_KEPT],

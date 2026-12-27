@@ -208,3 +208,9 @@ def test_promise_check_evidence_is_per_obligation(s):
     assert owed.scores(s)['check_backs'] == [1, 2]
     assert len(_tick(s, _at(days=2))) == 1
     assert owed.scores(s)['check_backs'] == [1, 2]
+
+
+def test_a_long_reason_is_kept_whole(s):
+    tid, why = _task(s), 'see whether the vendor answered on each open line. ' * 12 + 'Then close it.'
+    checkback.set_check(s, tid, _day(2), why)
+    assert checkback.of_task(s.get_task(tid))['what'] == why

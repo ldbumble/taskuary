@@ -17,8 +17,7 @@ const Track = ({ lane }) => <span className="tq-sw-track" aria-hidden>
   {lane.state === "working" && <b className="tq-sw-head" style={{ left: `${Math.min(100, lane.left + lane.width)}%` }} />}
 </span>;
 
-export function SwarmLanes({ data, onPick, picked = "", folded = false, onFold }) {
-  const all = useMemo(() => lanesOf(data), [data]);
+export function SwarmLanes({ data, all = lanesOf(data), onPick, picked = "", folded = false, onFold }) {
   if (!all.lanes.length) return null;
   const live = all.working > 0, shut = folded && !live;
   return <section className="tq-sw" data-tq-swarm={live ? "working" : "done"} aria-label="Agent swarm">
@@ -54,8 +53,9 @@ export default function SwarmStrip({ taskId, working }) {
     };
     read(); return () => { live = false; clearTimeout(t); };
   }, [taskId, working]);
-  const lane = useMemo(() => pick && lanesOf(data).lanes.find((l) => l.id === pick.id), [data, pick]);
-  return <><SwarmLanes data={data} picked={pick?.id} folded={folded} onFold={() => setFolded((f) => !f)} onPick={(id, at) => setPick({ id, at })} />
+  const all = useMemo(() => lanesOf(data), [data]);
+  const lane = pick && all.lanes.find((l) => l.id === pick.id);
+  return <><SwarmLanes all={all} picked={pick?.id} folded={folded} onFold={() => setFolded((f) => !f)} onPick={(id, at) => setPick({ id, at })} />
     <Popover open={!!lane} anchorEl={pick?.at} onClose={() => setPick(null)} anchorOrigin={{ vertical: "top", horizontal: "left" }} transformOrigin={{ vertical: "bottom", horizontal: "left" }}>
       {lane && <LaneDetail lane={lane} />}</Popover></>;
 }

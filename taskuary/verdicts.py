@@ -1193,9 +1193,10 @@ def _decide(store, rv: dict, verb_in: str, final_text: str = None, note: str = N
                 except Exception as e:
                     store.add_comment(rv['TaskId'], 'taskuary', 'agent', f'Closing the pull request did not go: {_said(e)}')   # Taskuary's line, never his
                     _TELLING.add(rid); store.review_act_failed(rid, str(e), actor)
-                    return {'ok': False, 'status': 'pending', 'sent': None, 'send_error': str(e)[:300], 'act_failed': True}
+                    store.decide_review(rid, 'superseded', None, actor, proposals.FAILED_NOTE)       # ...over, and its agent's again, as any act that failed
+                    return {'ok': False, 'status': (store.get_review(rid) or {}).get('Status') or 'pending', 'sent': None, 'send_error': str(e)[:300], 'act_failed': True}
                 if not store.decide_review(rid, 'rejected', None, actor, 'closed the pull request without merging'): return _delivery_busy(store, rid)
-                proposals.settle(store, rv, 'approve', actor)       # answered, like a merge - the task stays open for Mark done
+                proposals.settle(store, rv, 'close_pr', actor)
                 return {'ok': True, 'status': 'rejected', 'sent': None, 'send_error': None, 'result': out}
             if verb in ('approve', 'edit', 'merge_anyway'):
                 try:
@@ -1221,7 +1222,7 @@ def _decide(store, rv: dict, verb_in: str, final_text: str = None, note: str = N
                     # ...A FAILURE A SECOND TRY COULD GET PAST IS HIS TO TRY AGAIN, ONCE (the owner, 2026-11-26: Try again only where a retry
                     # would work - a timeout, the far side down or over its limit; what it refused is its agent's to get round): the failed
                     # card keeps his words and lights Try again (proposals.retryable). The try that fails too is over, as any other failure
-                    ran = getattr(e, 'ran', False) and not isinstance(e, proposals.ChecksRed) and proposals._action(rv) not in proposals.CLOSEOUT
+                    ran = getattr(e, 'ran', False) and not (isinstance(e, proposals.ChecksRed) and e.offers)       # ...one with a way on of its own on the card waits
                     # ...AND ONE ITS CONNECTION REFUSED (a 401: the token expired, walk 28) is past once he reconnects: its connection reads
                     # signed out (connectorcatalog.signed_out), so the card draws Connect beside its Try again (server: the cards' `connect`)
                     from .say import _status
@@ -1233,7 +1234,8 @@ def _decide(store, rv: dict, verb_in: str, final_text: str = None, note: str = N
                         typed = str(final or '').strip()
                         store.hold_review_edit(rid, {**his_edit(rv), **({'text': typed} if typed and not typed.startswith('{') else {}), **({'fields': fields} if fields else {})})
                     # ...AND IS OVER (the owner, 2026-11-16: no Try again): what the agent set up failed and is its again - the card keeps
-                    # the error, the agent is woken with it (decide) and sets up what goes next. A close-out is Taskuary's own, and a
+                    # the error, the agent is woken with it (decide) and sets up what goes next. A close-out's too: left out (2026-11-16), a
+                    # merge GitHub refused stood as a card that waits, and its agent's next step waited behind it for good (the owner, 2026-12-27). A
                     # refusal before it ran (the owner's own edit, a switch off, ChecksRed) has its own way on: those still wait
                     # ...WITH HIS WORDS ON IT (the owner, 2026-11-26: a post he had edited failed, and its card read as the agent wrote it):
                     # what he pressed is what the card keeps, and what its agent is told failed (cardqueue._words)

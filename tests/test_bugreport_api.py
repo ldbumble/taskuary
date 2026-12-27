@@ -58,7 +58,7 @@ class DraftTests(unittest.TestCase):
         import threading
         asking, answered, waited = threading.Event(), threading.Event(), []
         with mock.patch.object(bugreport, '_ask', side_effect=lambda *a: (asking.set(), waited.append(answered.wait(30)), {})[-1]):
-            t = threading.Thread(target=_post, args=('/api/bug-report/draft', CLIENT)); t.start(); self.assertTrue(asking.wait(10))
+            t = threading.Thread(target=_post, args=('/api/bug-report/draft', {**CLIENT, 'use_ai': True})); t.start(); self.assertTrue(asking.wait(10))
             h = c.get('/api/health'); drafting = t.is_alive() and not waited; answered.set(); t.join(30)
         self.assertEqual(h.status_code, 200)
         self.assertTrue(drafting, 'health answered while the draft was still asking')
@@ -113,6 +113,50 @@ class ScriptTests(unittest.TestCase):
 
     def get(self, h=None, tid=None): return c.get('/api/bug-report/script', params={'task': tid or self.tid}, headers=h or {})
 
+    def test_local_preview_and_script_never_request_ai_or_open_github(self):
+        with mock.patch('taskuary.llm.build_llm') as build, mock.patch('webbrowser.open') as opened:
+            for extra in ({}, {'use_ai': False}, {'use_ai': 'false'}):
+                self.assertEqual(_post('/api/bug-report/draft', {**CLIENT, **extra}).status_code, 200)
+            self.assertEqual(self.get().status_code, 200)
+            build.assert_not_called()
+            opened.assert_not_called()
+
+    def test_analysis_only_shares_fixed_events_and_scrubs_the_ai_answer(self):
+        path = f'/api/bug-report/analyze?task={self.tid}'
+        seen = []
+        def brain(system, user, **kwargs):
+            seen.append(user)
+            return json.dumps({'event': 3, 'hypothesis': 'A missing field may affect Gail Moreno.',
+                               'check': 'Check the schema with gail@vendor.example.'})
+        with mock.patch('taskuary.llm.build_llm', return_value=brain):
+            for h in (AGENT, STRANGER): self.assertEqual(_post(path, {}, h).status_code, 403)
+            self.assertEqual(_post('/api/bug-report/analyze?task=9999', {}).status_code, 404)
+            self.assertEqual(seen, [])
+            res = _post(path, {}).json()
+        self.assertEqual(len(seen), 1)
+        self.assertIn('3. shell failed (invalid input)', seen[0])
+        self.assertIn('AI hypothesis', res['text'])
+        self.assertIn('Check the schema', res['text'])
+        for value in ('hunter22', 'Gail', 'Omar', 'gail@', 'pay.py', 'KeyError', 'invoice', '1950'):
+            self.assertNotIn(value, seen[0] + res['text'])
+
+    def test_unavailable_or_invented_event_falls_back_to_observations(self):
+        for brain in (mock.Mock(side_effect=RuntimeError('private')), lambda *a, **kw: 'invalid',
+                      lambda *a, **kw: '{"event":9999,"hypothesis":"private","check":"private"}'):
+            out = bugreport.diagnose(self.s, self.tid, brain)
+            self.assertIn('shell failed', out['text'])
+            self.assertTrue(out['note'])
+            self.assertNotIn('private', str(out))
+
+    def test_empty_task_and_untrusted_tool_name(self):
+        task = self.s.create_task({'Title': 'Empty', 'Kind': 'task', 'Status': 'open'}, 'owner')
+        brain = mock.Mock()
+        self.assertFalse(bugreport.diagnose(self.s, task, brain)['text'])
+        brain.assert_not_called()
+        rows = [{'kind': 'turn', 'steps': [{'k': 'tool', 'name': 'Alice', 'status': 'private',
+                                             'output': 'ERROR timeout for Alice'}]}]
+        self.assertEqual(list(bugreport._signals(rows)), ['turn began', 'other tool failed (timeout)'])
+
     def test_it_says_what_the_agent_did_with_what_is_private_taken_out(self):
         x = self.get().json()['text']
         for want in ('python rows.py', 'python pay.py', 'Traceback: KeyError total', 'is owed one invoice', 'failed', 'Taskuary '): self.assertIn(want, x)
@@ -124,6 +168,17 @@ class ScriptTests(unittest.TestCase):
 
     def test_the_scripts_own_words_are_never_scrubbed(self):
         self.assertIn('TURN · done', self.get().json()['text'])                # ...though a task here is titled "Done"
+
+    def test_detailed_script_keeps_code_and_exit_status_and_scrubs_card_and_model_labels(self):
+        rows = [{'kind': 'turn', 'speaker': 'Example AI / Gail Moreno', 'state': 'done',
+                 'steps': [{'k': 'tool', 'name': 'Bash', 'args': {'command': 'python check.py'},
+                            'exit_code': 2, 'output': 'missing file for gail@vendor.example'}],
+                 'cards': [{'kind': 'card', 'what': 'Email Gail Moreno', 'status': 'pending'}]}]
+        with mock.patch.object(chatlog, 'read', return_value={'items': rows}):
+            text = self.get().json()['text']
+        for word in ('Example AI', '1. TOOL Bash', 'exit 2', 'python check.py', 'missing file', 'CARD Email'):
+            self.assertIn(word, text)
+        for word in ('Gail', 'vendor.example'): self.assertNotIn(word, text)
 
     def test_a_task_no_agent_worked_says_so(self):
         self.assertIn('No agent has worked on this task yet', self.get(tid=self.s.create_task({'Title': 'Pay the invoice', 'Kind': 'task', 'Status': 'open'}, 'owner')).json()['text'])

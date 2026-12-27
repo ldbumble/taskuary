@@ -1242,7 +1242,10 @@ async def bug_report_draft(request: Request):
         if len(raw) > MAX_BUG_BODY: raise HTTPException(413, 'that report is too large')
     try: client = json.loads(raw or b'{}')
     except ValueError: raise HTTPException(400, 'the report was not valid JSON')
-    try: return await asyncio.to_thread(bugreport.draft, store, client if isinstance(client, dict) else {})      # blocking: the loop must stay free
+    if not isinstance(client, dict): client = {}
+    # Older dialogs request a draft automatically on open. Only a deliberate AI request opts in.
+    client['local_only'] = client.pop('use_ai', False) is not True
+    try: return await asyncio.to_thread(bugreport.draft, store, client)
     except Exception as e:
         logger.warning(f'bug report draft refused: {type(e).__name__}')
         raise HTTPException(422, bugreport.SAFE_MSG)
@@ -1257,6 +1260,17 @@ def bug_report_script(request: Request, task: int):
     try: return {'text': bugreport.script(store, task)}
     except Exception as e:
         logger.warning(f'agent script refused: {type(e).__name__}')
+        raise HTTPException(422, bugreport.SAFE_MSG)
+
+
+@app.post('/api/bug-report/analyze')
+def bug_report_analyze(request: Request, task: int):
+    from . import bugreport
+    _owner_only(request, "an agent's script is the owner's")
+    if not store.get_task(task): raise HTTPException(404, 'task not found')
+    try: return bugreport.diagnose(store, task)
+    except Exception as e:
+        logger.warning(f'agent analysis refused: {type(e).__name__}')
         raise HTTPException(422, bugreport.SAFE_MSG)
 
 

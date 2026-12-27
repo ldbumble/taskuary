@@ -220,6 +220,18 @@ class GivenUp(unittest.TestCase):
         self.assertEqual(n['title'], "I couldn't make sense of 3 messages, so I put them on your list to be safe.")
         self.assertEqual(n['detail'], "Here's who they are from: Erin Blake, Payworth.")
 
+    def test_held_senders_are_read_together_in_handover_order(self):
+        a, b, c = self.spent(1), self.spent(2, 'Payworth', 'billing@vendor.example'), self.spent(3)
+        problems.held(self.s, [b, c, a])
+        reads = []
+        self.s.cx.set_trace_callback(reads.append)
+        try:
+            notice = next(n for n in problems.news(self.s) if n['key'] == 'held')
+        finally:
+            self.s.cx.set_trace_callback(None)
+        self.assertEqual(notice['detail'], "Here's who they are from: Payworth, Erin Blake.")
+        self.assertEqual(sum(' from message ' in q.lower() for q in reads), 1)
+
     def test_an_outage_is_not_a_reason_to_give_up(self):
         mid = self.spent(1)
         self.s.set_setting('triage_last_error', 'azure_openai error 500', 't')

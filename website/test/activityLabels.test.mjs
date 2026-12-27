@@ -89,6 +89,17 @@ test("a command says what it did, never only that one ran", () => {
     assert.doesNotMatch(label(command, status), /^R[au]n(ning)? (a (short )?command|git|commands?|python|npm)$/i, `${command} (${status})`);
 });
 
+// The owner's live task, 2026-12-27: a merge and a close both read "Ran gh pr", a read kept in a variable "Ran pr view"
+test("a pull request merged, closed or read in PowerShell is named", () => {
+  const stop = "if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }";
+  assert.equal(label(`gh pr merge 42 --repo northwind/portal --merge; ${stop}; gh pr view 42 --json state`), "Merged pull request 42 \u00b7 Read pull request 42");
+  assert.equal(label("gh pr close 42 --comment 'Merged in #43'; gh pr view 42"), "Ran gh pr close, pull request 42 \u00b7 Read pull request 42", "nothing there says the close worked");
+  assert.equal(label("gh pr close 42 --comment 'x", "error"), "Ran gh pr close, pull request 42");
+  assert.equal(label("$pr=gh pr view 42 --json state | ConvertFrom-Json; $pr | Select-Object state"), "Read pull request 42");
+  assert.equal(label("$top=git rev-parse HEAD"), label("git rev-parse HEAD"));
+  assert.equal(label("$n=5; git status"), "Checked which files changed");
+});
+
 test("a completed chain does not prove its conditional action ran", () => {
   for (const [command, words] of [["true || git push", "Ran git push, if needed"], ["true || npm run build", "Ran the project's build, if needed"],
     ["false && npm test || true", "Ran the project's tests, if it got that far"], ["cd . || npm run build", "Ran the project's build, if needed"],

@@ -34,6 +34,23 @@ test("a waiting card holds an early or delayed parallel call until the server re
   forget(tid);
 });
 
+test("a pre-card push delivered late cannot turn a waiting call into an error", async () => {
+  const { eventsOf, turnParts, withCards } = await import("../src/chatStream.js");
+  const tid = 194, step = { id: "s:call", k: "tool", name: "mcp__taskuary__propose", status: "in_progress" };
+  const waitingTurn = { ...turn([card({ after: step.id })]), state: "waiting", steps: [{ ...step, held: "raised" }] };
+  land(tid, read([1, 0], [waitingTurn]));
+  for (let i = 0; i < 2; i++) {
+    stream(tid, [{ tid, turn: waitingTurn.id, step }]);
+    const t = chatOf(tid).items[0];
+    const parts = turnParts(eventsOf(withCards(t.steps, t.cards), false));
+    assert.ok(!parts.some(p => p.type === "work" && p.steps.some(s => s.status === "error")));
+    assert.equal(t.steps[0].held, "raised");
+  }
+  stream(tid, [{ tid, turn: waitingTurn.id, step: { ...step, status: "failed" } }]);
+  assert.equal(chatOf(tid).items[0].steps[0].status, "failed");
+  forget(tid);
+});
+
 test("a delayed poll or push cannot rewind text, but a real correction can shorten it", () => {
   const tid = 91, said = (wordRev, text) => ({ id: "s:1", k: "said", wordRev, text });
   const poll = (n, step) => land(tid, read([n, n], [{ ...turn([]), state: "working", steps: [step] }]));

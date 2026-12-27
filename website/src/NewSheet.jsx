@@ -24,7 +24,7 @@ import { withFound } from "./peopleSearch.js";
 import { outcomeOf } from "./dispatchOutcome.js";
 import DebatePicker from "./DebatePicker.jsx";
 import YoloSwitch from "./YoloSwitch.jsx";
-import { debateChoices, debateBody, swarmChoice, swarmBody } from "./debate.js";
+import { debateChoices, debateBody, swarmChoice, swarmBody, swarmWait } from "./debate.js";
 import { NO_REPO, REPEATS, hasWords, planTask, withDesktop } from "./newTask.js";
 import { AttachImage, ImageTray, usePromptImages } from "./promptImages.jsx";
 import { emailRecipientOptions, normalizeEmails, recipientId, recipientLabel, recipientOptions, sendPrefill, validEmail } from "./recipientOptions.js";
@@ -199,6 +199,9 @@ export function SentLine({ text }) {
       <PendingReply /></div></Transient></Box>;
 }
 
+// WHAT EACH AI'S SIGN-IN ANSWERED, for the page's life: asked anew on every open (it runs the CLI, a second or more), the swarm button was not there
+// and then was (the owner, 2026-12-27). Asked again behind it; Start checks it on the server too
+const SWARMS = new Map();
 export default function NewSheet({ open, active = true, onClose, onDone, onOpenTask, inline = false, initialKind = "chat", initialHow = "", initialText = "", line = null,
   initialChannel = "", initialTo = "", initialMeeting = null }) {
   const [kind, setKind] = useState(initialKind);
@@ -236,16 +239,16 @@ export default function NewSheet({ open, active = true, onClose, onDone, onOpenT
   const debating = kind === "chat" && !!pair;
   const candidate = swarmChoice(generalBrains, ai.pick ? ai : generalRuns);
   const candidatePick = open && kind === "chat" ? candidate?.pick : null;
-  const [verification, setVerification] = useState(null);
+  const [verification, setVerification] = useState(null);     // {pick, ok, roles}
   useEffect(() => {
     let active = true;
-    setVerification(null);
     if (candidatePick) api.get("/api/swarm-available", { params: { pick: candidatePick } })
-      .then(({ data }) => { if (active && data?.available) setVerification({ pick: candidatePick, roles: data.perspectives || [] }); })
-      .catch(() => {});
+      .then(({ data }) => { SWARMS.set(candidatePick, { pick: candidatePick, ok: !!data?.available, roles: data?.perspectives || [] }); if (active) setVerification(SWARMS.get(candidatePick)); })
+      .catch(() => { if (active && !SWARMS.has(candidatePick)) setVerification({ pick: candidatePick, ok: false }); });
     return () => { active = false; };
   }, [candidatePick]);
-  const swarm = candidatePick && verification?.pick === candidatePick && (!pair?.swarm || pair.pick === candidatePick) ? candidate : null;
+  const known = verification?.pick === candidatePick ? verification : SWARMS.get(candidatePick);
+  const swarm = candidatePick && known?.ok && (!pair?.swarm || pair.pick === candidatePick) ? candidate : null;
   const selectedPair = debating && (pair.swarm ? swarmBody(swarm, pair) : debateBody(choices, pair));
   aiRef.current = debating ? selectedPair : ai;
   useEffect(() => { if (!open || kind !== "chat") setPair(null); }, [open, kind]);
@@ -515,7 +518,7 @@ export default function NewSheet({ open, active = true, onClose, onDone, onOpenT
             placeholder={kind === "chat" ? "build a website · an overdue-invoices report · reply to Erin" : "why did Site 3's census move four points in July?"}
             sendOff={noAi || (debating && !selectedPair)} extra={!debating && !noAi && !!generalBrains.length && <SwitchAi ask={aiAsk} title="The AI this job starts on - pick another AI or model"
               onPick={({ pick, model }) => setAi({ pick, model })} />} />
-          {kind === "chat" && !noAi && <DebatePicker swarm={swarm} roles={verification?.roles} choices={choices} pair={pair} change={setPair} busy={busy} primary={ai}
+          {kind === "chat" && !noAi && <DebatePicker swarm={swarm} swarmWait={swarmWait(candidatePick, known)} roles={known?.roles} choices={choices} pair={pair} change={setPair} busy={busy} primary={ai}
             beside={<YoloSwitch on={yolo} onChange={setYolo} busy={busy} />} />}
           {!!sentLine && <SentLine text={sentLine} />}
           {noAi && <Typography data-tq-new-no-ai="" variant="caption" sx={{ color: DIM, display: "block", mt: 0.75 }}>

@@ -465,7 +465,7 @@ def draft(store, client: dict, llm=None) -> dict:
     S = lambda t: scrub(t, store, known)
     kind = raw['kind']
     f = {**{k: S(v) for k, v in raw.items() if k not in ('actions', 'kind')}, 'actions': [S(a) for a in raw['actions']], 'kind': kind}
-    d = _ask(store, llm, f)
+    d = {} if client and client.get('local_only') is True else _ask(store, llm, f)
     first = next((l.strip() for l in f['error'].splitlines() if l.strip()), '') or _norm(f['happened'] or f['trying']) or NO_ERROR
     pre = PREFIX.get(kind, '')
     title = _cut(_norm(S(_norm(d.get('title')))).removeprefix(pre.strip()).strip(), 80 - len(pre)) or _cut(first, 80 - len(pre))
@@ -479,6 +479,103 @@ _REFUSED = re.compile(r'\s*(ERROR|Not done|\{\s*"(not_done|error)"|\{\s*"ok":\s*
 _CODE = ('command', 'cmd', 'script', 'code', 'query', 'sql')
 
 
+# The copyable script can contain unfamiliar names even after scrubbing. Build the
+# diagnostic input independently from fixed labels, never from the rendered script.
+_TOOLS = {
+    'shell': ('bash', 'shell', 'exec_command', 'powershell'),
+    'browser': ('browser', 'web', 'hand_over', 'computer'),
+    'file read': ('read', 'read_file', 'glob', 'grep'),
+    'file change': ('edit', 'write', 'apply_patch', 'write_file'),
+    'lookup': ('search_tasks', 'my_task', 'search_knowledge', 'find_tools', 'read_mailbox'),
+    'connector': ('run_tool', 'run_system', 'read_system'),
+    'proposal': ('propose', 'ask', 'request_review'),
+}
+_ERRORS = (
+    ('timeout', r'timed? ?out|timeout|deadline exceeded'),
+    ('rate limit', r'rate.limit|too many requests|\b429\b'),
+    ('authentication', r'unauthorized|sign.in required|invalid token|\b401\b'),
+    ('permission', r'permission denied|access denied|forbidden|\b403\b'),
+    ('missing resource', r'not found|no such file|\b404\b'),
+    ('invalid input', r'keyerror|typeerror|invalid argument|validation error'),
+    ('connection', r'connection (?:refused|reset)|network error'),
+    ('output limit', r'max.tokens|output limit|length limit'),
+)
+
+
+def _signals(items):
+    def failure(raw):
+        return next((label for label, pattern in _ERRORS if re.search(pattern, raw[:4000], re.I)), 'unspecified')
+
+    for row in items:
+        if row.get('kind') != 'turn': continue
+        yield 'turn began'
+        for s in row.get('steps') or []:
+            if s.get('k') == 'said':
+                yield 'agent message'
+                continue
+            if s.get('k') != 'tool': continue
+            name = str(s.get('name') or s.get('tool_kind')).lower().removeprefix('mcp__taskuary__')
+            tool = next((label for label, names in _TOOLS.items() if name in names), 'other tool')
+            out = str(s.get('output') or s.get('out') or '')
+            status = s.get('status')
+            code = s.get('exit_code', s.get('exitCode'))
+            if status in ('failed', 'error', 'refused') or _REFUSED.match(out) or (type(code) is int and code != 0):
+                yield f'{tool} failed ({failure(out or str(s.get("why") or ""))})'
+            else:
+                yield tool + ' ' + (status if status in ('completed', 'running', 'cancelled', 'pending') else 'status unknown')
+        for card in row.get('cards') or []:
+            if card.get('status') in ('rejected', 'pending', 'approved', 'edited'):
+                yield 'review ' + card['status']
+        if row.get('fail') or row.get('state') == 'failed':
+            yield f'turn failed ({failure(str(row.get("fail") or ""))})'
+        elif row.get('state') == 'done':
+            yield 'turn ended'
+
+
+_DIAGNOSE = """Review the numbered events of an agent run. Identify the most actionable failure,
+including a possible retry loop or recovery. A later completed call need not be the same operation.
+An agent message or ended turn does not prove success. Pending review alone is normal.
+Return JSON with event (integer identifying the strongest evidence, 0 if inconclusive),
+hypothesis (one tentative sentence), and check (one concrete verification for a maintainer).
+Use only supplied facts. Do not guess identities, inputs, intentions, or message contents."""
+_DIAGNOSIS = {'type': 'object', 'properties': {'event': {'type': 'integer'}, 'hypothesis': {'type': 'string'},
+                                              'check': {'type': 'string'}}, 'required': ['event', 'hypothesis', 'check']}
+
+
+def diagnose(store, tid, brain=None):
+    """Only called from the owner's explicit analysis request. No issue or attachment is submitted."""
+    from . import chatlog, llm
+    events = list(_signals(chatlog.read(store, tid, 'everything')['items']))
+    if not events: return {'text': '', 'note': 'No agent activity to analyze on this task.'}
+    # Keep the most recent failure in view even after a long successful recovery.
+    failures = [i for i, event in enumerate(events) if ' failed ' in event]
+    focus = failures[-1] if failures else len(events) - 1
+    indices = sorted(set(range(max(0, len(events) - 80), len(events))) |
+                     set(range(max(0, focus - 12), min(len(events), focus + 13))))
+    trace = {i + 1: events[i] for i in indices}
+    lines = [f'{i}. {v}' for i, v in trace.items()]
+    note = 'AI analysis unavailable. Only recorded events are shown.'
+    heading = ''
+    try:
+        brain = brain or llm.build_llm(store, gear='light', job='summary')
+        if brain:
+            d = llm.ask_json(brain, _DIAGNOSE, '\n'.join(lines), want=_DIAGNOSIS, max_tokens=320).data
+            if isinstance(d, dict) and type(d.get('event')) is int:
+                n = d['event']
+                if n == 0:
+                    note = 'AI could not identify a likely failure. Only recorded events are shown.'
+                elif n in trace and all(isinstance(d.get(k), str) and d[k].strip() for k in ('hypothesis', 'check')):
+                    focus = n - 1
+                    heading = (f'AI hypothesis for event {n} (unverified) — {_norm(d["hypothesis"])[:350]}\n'
+                               f'Suggested check — {_norm(d["check"])[:300]}\n\n')
+                    note = ''
+    except Exception:
+        pass  # Provider errors may echo sensitive configuration. The local timeline still works.
+    nearby = [f'- {i}. {v}' for i, v in trace.items() if abs(i - 1 - focus) <= 3]
+    facts = f'Recorded events (excerpt from {len(events)} events)\n' + '\n'.join(nearby)
+    return {'text': (scrub(heading, store) if heading else '') + facts, 'note': note}
+
+
 def _short(s, n) -> str: s = str(s or ''); return s if len(s) <= n else f'{s[:n * 2 // 3]}\n… {len(s) - n:,} characters cut …\n{s[-(n // 3):]}'
 def _size(n) -> str: return f'{n:,} characters'
 
@@ -489,8 +586,12 @@ def _step(s: dict) -> list:
     if s.get('k') != 'tool': return [('AGENT: ' if s.get('k') == 'said' else f"{str(s.get('k') or '?').upper()}: ", s.get('text'))]
     out, args = str(s.get('output') or s.get('out') or ''), s.get('args') if isinstance(s.get('args'), dict) else {}
     held = '\n'.join(f"    {k}: {_short(v, ARG_N) if k in _CODE or len(str(v)) <= ARG_N // 3 else '[' + _size(len(str(v))) + ']'}" for k, v in args.items())
-    bad, n = s.get('status') == 'failed' or _REFUSED.match(out), len(out) or s.get('cut') or 0
-    return [('TOOL ', s.get('name') or s.get('tool_kind')), (f" · {s.get('status') or 'no status'}\n", held or '    ' + _short(s.get('text') or s.get('title'), ARG_N)),
+    code = s.get('exit_code', s.get('exitCode'))
+    exit_info = f' · exit {code}' if type(code) is int else ''
+    bad = s.get('status') in ('failed', 'error', 'refused') or _REFUSED.match(out) or (exit_info and code != 0)
+    n = len(out) or s.get('cut') or 0
+    return [('TOOL ', s.get('name') or s.get('tool_kind')), (' · ', s.get('status') or 'no status'),
+            (f"{exit_info}\n", held or '    ' + _short(s.get('text') or s.get('title'), ARG_N)),
             *([('\n  why: ', _short(s['why'], ARG_N))] if s.get('why') else []), *([('\n  edited: ', s.get('file') or 'a file')] if s.get('edit') else []),
             *([('\n  answered: ', _short(out, OUT_N))] if bad and out else [(f'\n  answered: {_size(n)}, left out', '')] if n else [])]
 
@@ -500,12 +601,13 @@ def _row(x: dict) -> list:
     k, at = x.get('kind'), str(_fact(lambda: datetime.fromtimestamp(float(x['at'])).isoformat(' ', 'seconds'), x.get('at') or ''))
     head = f'\n\n[{at}] '
     if k == 'arrival': return [(f"{head}{'THE OWNER' if x.get('own') else 'A MESSAGE'} · {_size(len(str(x.get('words') or '')))}", '')]
-    if k == 'card': return [(f"{head}CARD {x.get('what') or ''} · {x.get('status') or ''} ", x.get('why'))]
+    if k == 'card': return [(f'{head}CARD ', x.get('what')), (' · ', x.get('status')), (' ', x.get('why'))]
     if k != 'turn': return [(f"{head}{'THE OWNER' if k == 'line' else str(k).upper()}: ", x.get('text') or x.get('why'))]
     out, steps, left = [(f"{head}TURN · {x.get('state') or ''}" + (f" · {x['ran']:.0f} s" if x.get('ran') else ''), '')], x.get('steps') or [], list(x.get('cards') or [])
     # ...each card at the step it was raised after, as the chat draws it (chatlog._read)
-    for s in steps:
-        out += [('\n', ''), *_step(s)]
+    if x.get('speaker'): out.append((' · ', x['speaker']))
+    for number, s in enumerate(steps, 1):
+        out += [(f'\n  {number}. ', ''), *_step(s)]
         for c in [c for c in left if s.get('id') and c.get('after') == s['id']]: left.remove(c); out += _row(c)
     return [*out, *(p for c in left for p in _row(c)), *([('\nFAILED: ', x['fail'])] if x.get('fail') else [])]
 

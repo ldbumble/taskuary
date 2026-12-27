@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { turnHeads, agentPills } from "../src/chatStream.js";
-import { debateChoices, debateBody, swarmChoice, swarmBody } from "../src/debate.js";
+import { debateChoices, debateBody, swarmChoice, swarmBody, swarmWait } from "../src/debate.js";
 
 test("Debate sends two concrete models and never falls through to Auto", () => {
   const choices = debateChoices([
@@ -96,4 +96,12 @@ test("Swarm sends the vision and only the explicitly chosen perspectives", () =>
   assert.deepEqual(swarmBody(cli, cli), {...cli, vision: "", perspectives: [], interview: false, saveSwarmSkill: false});
   const choice = {...cli, vision: "Test timer", perspectives: ["skeptic"], interview: true, saveSwarmSkill: true};
   assert.deepEqual(swarmBody(cli, choice), choice);
+});
+
+// The owner, 2026-12-27: "when i hit new the agent swarms did not show up for a second then it did why?"
+test("Agent Swarms holds its place while its AI's sign-in is asked", () => {
+  assert.match(swarmWait("cli:claude", null), /Checking/, "greyed, never missing, until the answer lands");
+  assert.match(swarmWait("cli:claude", { ok: false }), /subscription/, "and says why where it cannot be used");
+  assert.equal(swarmWait("cli:claude", { ok: true }), "");
+  assert.equal(swarmWait("", null), "", "an AI that has no swarm shows no button");
 });

@@ -2,7 +2,7 @@
 // up, with its own approval. Its press is the run card's "Always approve this step" (flow.grant, the same standing yes), so the scheduled runs
 // write without a card; Take back is Settings' own Remove (/api/trusted/remove). It is the step AS SAVED that is approved: one changed here
 // says so, and its saved change waits for a press again.
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { Box, Button, Typography } from "@mui/material";
 import api from "./api";
 import { ALERT_INK, BORDER, DIM, FAINT, INK, PANEL2 } from "./theme.jsx";
@@ -15,11 +15,25 @@ export const sameStep = (a, b) => stable(a) === stable(b);
 
 // {step id: {step, key, what, approved}} - the saved routine's or report's writes, read again whenever what is saved changes
 export function useWrites(sid, saved) {
-  const [ws, setWs] = useState({});
-  const load = () => (sid ? api.get(`/api/sources/${sid}/writes`).then(({ data }) => setWs(Object.fromEntries((data?.data || []).map((w) => [w.step, w]))))
-    .catch(() => setWs({})) : Promise.resolve(setWs({})));
-  useEffect(() => { load(); }, [sid, saved]);   // eslint-disable-line react-hooks/exhaustive-deps
-  return [ws, load];
+  const [result, setResult] = useState(null);
+  // Keep requests local to the saved version, including reloads from a late press.
+  const scope = useMemo(() => ({ sid, saved, latest: 0 }), [sid, saved]);
+  const load = async () => {
+    if (!scope.sid || !scope.active) return;
+    const request = ++scope.latest;
+    let writes;
+    try {
+      const { data } = await api.get(`/api/sources/${scope.sid}/writes`);
+      writes = Object.fromEntries((data?.data || []).map((w) => [w.step, w]));
+    } catch { writes = {}; }
+    if (scope.active && request === scope.latest) setResult({ scope, writes });
+  };
+  useEffect(() => {
+    scope.active = true;
+    load();
+    return () => { scope.active = false; };
+  }, [scope]);   // eslint-disable-line react-hooks/exhaustive-deps
+  return [result?.scope === scope ? result.writes : {}, load];
 }
 
 export default function ApproveWrite({ sid, w, changed = false, onChanged }) {

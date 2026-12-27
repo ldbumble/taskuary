@@ -258,6 +258,11 @@ def via_browser(store, rid: int, text: str, actor: str = 'owner', fields: dict =
     p = {**p, 'text': words, 'result': {}}
     if not store.decide_review(int(rid), 'approved', json.dumps(p), actor, post=cardqueue.HANDING):
         return {'ok': True, 'status': (store.get_review(int(rid)) or {}).get('Status'), 'already': True}
+    # This press bypasses verdicts.decide. A repeated press above cannot teach the same edit twice.
+    if actor == 'owner':
+        from . import learning
+        try: learning.from_card(store, int(rid))
+        except Exception as e: logger.warning(f'Post {rid} feedback skipped: {type(e).__name__}')
     from . import sitepost
     # ...AND TASKUARY PUTS IT UP ON THE CARD (sitepost; locked rule 1: his press is the site's own Post of exactly those words), its other tabs
     # waiting on that card (walk 3, F1): only where that cannot begin here does the press move on to its agent at once (hand_post)

@@ -16,6 +16,8 @@ export function swarmChoice(brains, primary) {
   const model = models.find(m => same(m, primary)) || models.find(m => m.model === selected.model);
   return { swarm: true, pick: selected.pick, model: model?.model || "" };
 }
+// Why the swarm button stands greyed - its AI's sign-in still being asked, or no subscription - "" where it can be pressed or has no place
+export const swarmWait = (pick, known) => !pick || known?.ok ? "" : known ? "Agent Swarms needs Claude Code or Codex signed in with a subscription." : "Checking your AI's sign-in…";
 export function debateBody(choices, pair) {
   const first = choices.find(c => same(c, pair?.first)), partner = choices.find(c => same(c, pair?.partner));
   if (!first || !partner || same(first, partner)) return null;

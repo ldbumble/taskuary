@@ -12,7 +12,7 @@ import pytest
 from fastapi import routing
 from fastapi.testclient import TestClient
 
-from taskuary import dashboards, funnel, peoplesearch, server
+from taskuary import chatlog, dashboards, funnel, peoplesearch, server
 from tests.processing.test_cold_rail_after_restart import _traced, _two_profiles, home, restarted  # noqa: F401 - the shared home
 
 pytestmark = pytest.mark.timeout(300)
@@ -59,6 +59,7 @@ def his_size(restarted):
                                           'rows': [{'task_id': i, 'day': ago(i % 2000)[:10], 'channel': ('email', 'teams')[i % 2], 'status': 'open',
                                                     'title': f'Row {i} of {k}'} for i in range(8000 // len(keys))]} for k in keys}}
     s.save_dashboard_result(sid, json.dumps(data))
+    assert chatlog.settled(30)          # ...the worker's rows for those cards are in, before their statements are counted
     for p in ('/api/funnel/pile?fyi=50', '/api/concierge', '/api/problems', f'/api/tasks/{tid}', f'/api/dashboards/{sid}'): c.get(p, headers=OWNER)
     yield s, tid, sid
 

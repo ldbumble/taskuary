@@ -2217,6 +2217,7 @@ def _serve(store, tid: int, level: str = None, known: str = '') -> dict:
     # ...AND EACH CARD AS IT IS (card.view - the one view every surface draws): where it stands is the log's, what it is the card's - a settled
     # one's as it settled (card.settle: its row carries it, an earlier version's is its review's kept one), only one still open worked out now
     from . import bulkcard, cardqueue
+    from .batch import about
     from .card import _kept, bare, kept_card, post, shown, view, view_of, view_set
     ks, tabs = _kept(store, tid), None
     for c in (c for x in out for c in ([x] if x['kind'] == 'card' else x.get('cards') or [] if x['kind'] == 'turn' else [])):
@@ -2240,7 +2241,9 @@ def _serve(store, tid: int, level: str = None, known: str = '') -> dict:
         else: every = store.card_reviews(f"rv.ReviewId IN ({','.join('?' * len(o))})", o) if (o := [i for i in rids if i not in ks]) else []
         # ...each said once: its own review (`row`), the others of a card of many beside it (`rows`), and a field with nothing in it (none, '', 0) not at all
         tab = lambda i: {'Tab': tabs[i]} if batch and i in tabs else {}
-        live = {r['ReviewId']: {**bare(r), **tab(r['ReviewId']), 'view': view(store, r)} for r in every if r['ReviewId'] not in ks}
+        open_ = [r for r in every if r['ReviewId'] not in ks]
+        said = about(store, tid, open_)
+        live = {r['ReviewId']: {**bare(r), **tab(r['ReviewId']), **({'About': said[r['ReviewId']]} if r['ReviewId'] in said else {}), 'view': view(store, r)} for r in open_}
         # Batch tabs render from review rows, without the standalone post payload.
         # Give each tab its own connection state so it can offer the browser route.
         if batch:

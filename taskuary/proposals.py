@@ -841,10 +841,13 @@ def break_out_words(p: dict) -> str:
 # so the agent is told while it can still ask another way, and read by the press from the same place
 _LINKED, _ITEM = re.compile(r'github\.com/([^/]+/[^/]+)/(?:issues|pull)/(\d+)'), re.compile(r'^gh:([^#\s]+)#(\d+)$')
 NO_LINK = 'this task carries no GitHub issue/PR to act on'
-def linked(store, tid) -> tuple | None:
+def linked(store, tid, p=None) -> tuple | None:
     """(repo, number) of the GitHub issue or pull request task `tid` is about: the one it came from, else the one item its mail names - a repo's
     batch of one (the conversation every row of an item shares, 'gh:<repo>#<n>') - None when it came from anywhere else, or names several."""
     if not tid: return None
+    from . import batch
+    # ...one of a batch's, by the number its card names - only ever an item of this batch
+    if (p or {}).get('number') and batch.is_batch(store, tid): return batch.on_github(i.get('Link')) if (i := batch.numbered(store, tid, p['number'])) else None
     if (m := _LINKED.search(str((store.get_task(tid) or {}).get('SourceRef') or ''))): return m.group(1), int(m.group(2))
     items = {(g.group(1), int(g.group(2))) for x in store.list_messages(tid) if (g := _ITEM.match(str(x.get('ConversationId') or '')))}
     return items.pop() if len(items) == 1 else None
@@ -1060,7 +1063,7 @@ def queue(store, task_id: int, p: dict, actor='agent', refused: list | None = No
         if miss: ok, why = False, miss
         else: p = {**p, **{k: cfg[k] for k in ('goal', 'done_when') if k in cfg}, 'title': cfg['title'], **({'clicks': flow.clicks_said(flow.clicks(p['presses']))} if p.get('presses') else {}), 'runs': workflows.runs_words(cfg), 'steps': [s['label'] for s in cfg.get('flow') or []],
                    'kind': 'routine' if workflows.is_workflow(cfg) else 'report'}
-    if ok and p.get('action') in ('comment_issue', 'close_issue') and not linked(store, task_id):
+    if ok and p.get('action') in ('comment_issue', 'close_issue') and not linked(store, task_id, p):
         ok, why = False, f"{NO_LINK} - a comment or an issue on a repository you name is a run_tool (the guide tool's `propose` topic)"
     if not ok:
         store.audit('task', task_id, 'proposal_refused', actor, detail={'action': p.get('action'), 'why': why})
@@ -1492,8 +1495,8 @@ def settle(store, rv: dict, verb: str, actor='owner') -> None:
         from .cardqueue import handed
         if str(p.get('card') or '').isdigit() and handed(c := store.get_review(int(p['card'])) or {}): store.review_unhanded(c['ReviewId'], 'rejected', None, STEP_NO)
     from . import batch, mergeset
-    of_batch = _action(rv) == 'merge_pr' and batch.is_batch(store, tid)          # ...one line of many: the batch goes on, or closes on its last
-    if of_batch and verb in ('approve', 'edit'): mergeset.merged(store, tid, _draft(rv), actor)
+    of_batch = _action(rv) in ('merge_pr', 'close_issue') and batch.is_batch(store, tid)          # ...one line of many: the batch goes on, or closes on its last
+    if of_batch and _action(rv) == 'merge_pr' and verb in ('approve', 'edit'): mergeset.merged(store, tid, _draft(rv), actor)
     if _action(rv) not in CLOSEOUT or of_batch:
         # a proposal a finished agent left waiting (wrapup.finish): once the last one is answered, yes or no, the task is
         # back on the owner - open, nobody else's turn - for their Mark done. It used to close here.
@@ -1614,7 +1617,7 @@ def _run(store, rv: dict, p: dict, tid, a: str, actor: str, edited, skip_checks:
     elif a in ('comment_issue', 'close_issue'):
         from . import github
         from .ci import _conn
-        if not (at := linked(store, tid)): raise RuntimeError(NO_LINK)
+        if not (at := linked(store, tid, p)): raise RuntimeError(NO_LINK)
         repo, num = at
         c = _conn(store, repo)
         if a == 'comment_issue':

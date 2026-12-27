@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { Box, LinearProgress, Typography } from "@mui/material";
 import ReviewDecision, { ActReview, useNewestViews } from "./ReviewDecision.jsx";
 import { cardOf, isCardReview } from "./actionCard.js";
-import { bulkBar, countOf, drawnRow, newest, pressOf, rowOf, rowOpens, running, tabsOf } from "./bulkCard.js";
+import { aboutOf, bulkBar, countOf, drawnRow, firstOfAct, newest, pressOf, rowOf, rowOpens, running, tabsOf } from "./bulkCard.js";
 import { rowState } from "./cardView.js";
 import { MovedPast } from "./PassedCard.jsx";
 import { CardLine, InBulk, ReviewCard, workWord } from "./Artifact.jsx";
@@ -93,16 +93,16 @@ export default function BulkReview({ rows = [], run: served = null, tid, onChang
   const flip = (setter, id) => setter((s) => { const x = new Set(s); if (x.has(id)) x.delete(id); else x.add(id); return x; });
   // ...an item as the card of its own act: a list row opened to review, and a set's tab
   const own = (r) => (isCardReview(r) ? <ActReview row={cardOf(r)} tid={tid} onChanged={onChanged} past={past} step={step?.card === r.ReviewId ? step : null} /> : <ReviewDecision review={r} onChanged={onChanged} past={past} />);
-  const shownRow = (r, i) => rowOpens(r.ReviewId, i, { open, sample: SAMPLE });
-  const items = states.map(([r, s], i) => { const w = rowOf(r); return { id: r.ReviewId, target: w.target, line: w.line, flags: w.flags, failed: s.failed || "",
+  const shownRow = (r, i) => rowOpens(r.ReviewId, i, { open, sample: SAMPLE, first: firstOfAct(rows, i) });
+  // ...the call's why, said once on its face where every row shares it (agenttools._many: the call's own fields ride on every item)
+  const why = rows.every((r) => cardWhy(r) === cardWhy(rows[0])) ? cardWhy(rows[0]) : "";
+  const items = states.map(([r, s], i) => { const w = rowOf(r); return { id: r.ReviewId, target: w.target, line: w.line, flags: w.flags, about: aboutOf(r, why), failed: s.failed || "",
     mark: s.done ? "✓" : s.failed ? "!" : "–", struck: r.Went === "left" || (!!s.waiting && skip.has(r.ReviewId)), ...(s.waiting ? { checked: !skip.has(r.ReviewId), locked: live, onCheck: () => flip(setSkip, r.ReviewId) } : {}),
       open: shownRow(r, i), onOpen: () => flip(setOpen, shownRow(r, i) ? -r.ReviewId : r.ReviewId),
       // ...while the run is at work an open row is looked at, never pressed: the run does it
       body: commands ? <CommandDetail row={r} /> : <div {...(live ? { inert: "" } : {})}><InBulk.Provider value>{own(r)}</InBulk.Provider></div> }; });
   const tabs = tabsOf(rows, run, step);
   if (tabs && !commands) return <MovedPast on={past}><CardLine tabs={tabs}>{rows.map((r) => <div key={r.ReviewId}>{own(r)}</div>)}</CardLine></MovedPast>;
-  // ...and the call's why, said once on its face where every row shares it (agenttools._many: the call's own fields ride on every item)
-  const why = rows.every((r) => cardWhy(r) === cardWhy(rows[0])) ? cardWhy(rows[0]) : "";
   return (<MovedPast on={past}>
     <ReviewCard id={key} kind="bulk" state={live ? "going" : waiting.length ? "waiting" : "done"} data-tq-bulk-card={key} label={`${countOf(rows)} - review a few, then do them all`}
       why={why} before={<>{processBar(bulkBar(run, { total: rows.length, waiting: waiting.length, past }))}
@@ -112,7 +112,7 @@ export default function BulkReview({ rows = [], run: served = null, tid, onChang
       // rest stands quiet where Dismiss stood - nothing comes in over the row, nothing leaves it but Stop once it ends
       press={live ? [{ id: "run", label: workWord(pressOf(rows, rows.length)), tone: "p", spin: true, disabled: true, attrs: { "data-tq-bulk-press": "" } },
           { id: "stop", label: commands ? (run.state === "cancelling" ? "Stopping..." : "Stop run") : "Stop the rest", tone: "q", keep: true, disabled: stopping === run.id || run.state === "cancelling", run: stop, attrs: { "data-tq-bulk-stop": "" } }]
-        : [{ id: "run", label: scope.label || (scope.once && n ? "Approve once" : pressOf(rows, waiting.length ? n : rows.length)), tone: "p", disabled: busy || !n, run: () => go(!!scope.label), attrs: { "data-tq-bulk-press": "" } },
+        : [{ id: "run", label: scope.label || (scope.once && n ? "Approve once" : pressOf(rows, waiting.length ? n : rows.length, n ? rows.filter((r) => included.includes(r.ReviewId)) : rows)), tone: "p", disabled: busy || !n, run: () => go(!!scope.label), attrs: { "data-tq-bulk-press": "" } },
           ...(scope.label ? [{ id: "once", label: "Run once", tone: "s", disabled: busy || !n, run: () => go(false) }] : []),
           { id: "reject", label: "Dismiss", tone: "q", disabled: busy || !waiting.length, title: "Dismisses it - nothing runs and nothing is sent", run: dismiss, attrs: { "data-tq-press": "reject" } }]}
       settled={!live && !waiting.length && (states.some(([, s]) => s.done) ? "approved" : rows.every((r) => r.Status === "rejected") ? "dismissed" : states.every(([, s]) => s.failed) ? "failed" : true)}

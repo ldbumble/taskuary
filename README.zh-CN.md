@@ -63,11 +63,11 @@ Taskuary 把邮件、聊天和工单整理成一份工作清单。相关消息�
 [演示导览](https://taskuary.com/docs/tour) · [消息分流](https://taskuary.com/docs/how-it-works) · [任务与智能体](https://taskuary.com/docs/tasks-and-agents)
 
 <details>
-<summary>探索 Taskuary 的虚拟办公室</summary>
+<summary>在 Game 视图里清空你的清单</summary>
 
-打开 **Game**，同一份工作清单就变成了一间可以走动的办公室。去智能体工作区看看哪些任务正在进行，再去会议室看看谁在等你答复。
+打开 **Game**，所有等你处理的事情会在你的办公桌前排成一队，一次一件，都是真实的任务。发送回复、交给智能体，或者标记完成，下一位就会走上前来。每五件为一轮。
 
-[![Taskuary 的办公室动画展示智能体工作区、会议室和记忆档案室。](https://raw.githubusercontent.com/ldbumble/taskuary/master/docs/hero.webp?v=smooth)](https://taskuary.com/demo/)
+[![Taskuary 的 Game 视图：人们在办公桌前排队，回复已发送，任务已完成，一轮结束。](https://raw.githubusercontent.com/ldbumble/taskuary/master/docs/hero.webp?v=line)](https://taskuary.com/demo/)
 
 </details>
 

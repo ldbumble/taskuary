@@ -39,11 +39,11 @@ Press Ctrl+C in the terminal to stop the demo.
 </details>
 
 <details>
-<summary>Explore the virtual office in Game view</summary>
+<summary>Clear your list in Game view</summary>
 
-In the [sample inbox](https://taskuary.com/demo/), switch to **Game**. Visit the Agent Floor to see work in progress, then head to the Meeting Room to see who needs an answer.
+In the [sample inbox](https://taskuary.com/demo/), switch to **Game**. Everything waiting on you stands in a line at your desk, one real task at a time. Send the reply, hand it to an agent or mark it done, and the next one steps up. Five make a round.
 
-[![Animated tour of Taskuary’s Game view, moving between the Agent Floor, Meeting Room and Memory Archive.](https://raw.githubusercontent.com/ldbumble/taskuary/master/docs/hero.webp?v=smooth)](https://taskuary.com/demo/)
+[![Taskuary’s Game view being played: a line of people at your desk, a reply sent, tasks marked done and a round finished.](https://raw.githubusercontent.com/ldbumble/taskuary/master/docs/hero.webp?v=line)](https://taskuary.com/demo/)
 
 </details>
 

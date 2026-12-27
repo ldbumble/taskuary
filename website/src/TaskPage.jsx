@@ -262,7 +262,7 @@ function ConversationRows({ rows, open, onOpen, onExpand, files = new Map(), fet
 // box on the view's foot, never under 280px; a to-do's From is the whole page, its box sticky at its foot
 const PHONE_MQ = "(max-width: 599.95px)";
 const COLUMNS = { display: "flex", flexDirection: "column", rowGap: 2, flex: "1 1 0", minHeight: 0, minWidth: 0,
-  "& > [data-tq-from]": { flex: "0 1 auto", minHeight: 0, overflowY: "auto", scrollbarWidth: "thin", overscrollBehaviorY: "contain" },
+  "& > [data-tq-from]": { flex: "0 1 auto", minHeight: 0, overflowY: "auto", overscrollBehaviorY: "contain" },
   "& > [data-tq-from]:has(> [data-tq-solo-box])": { flex: "1 1 0" },
   "& > [data-tq-work]": { flex: "1 0 auto", minHeight: 0 }, "& > [data-tq-work]:empty": { display: "none" },   // a to-do's: nothing in it to grow
   "& [data-tq-agent-room=chat]": { minHeight: 280 },
@@ -275,7 +275,7 @@ export const FOCUS = { bgcolor: "var(--tq-panel, #fff)", border: `1px solid ${FO
 // FROM AS A SIDEBAR while an agent works (item 6, the owner 2026-10-21): laid OVER the agent's left edge - absolutely placed in the steps
 // box, so nothing under it moves or resizes - from under the folded line to the foot, scrolling on its own
 // ...from the tab at the body's left edge (DRAWER_TAB) to the foot, the whole height beside it
-const FROM_SIDE = { position: "absolute", top: 0, left: 0, bottom: 0, width: "min(420px, 88%)", zIndex: 6, overflowY: "auto", scrollbarWidth: "thin",
+const FROM_SIDE = { position: "absolute", top: 0, left: 0, bottom: 0, width: "min(420px, 88%)", zIndex: 6, overflowY: "auto",
   borderRadius: 0, borderLeft: 0, borderTop: 0, boxShadow: "6px 0 18px rgba(38, 37, 33, 0.14)", bgcolor: "var(--tq-panel, #fffdfb)" };
 // ONE MAIN VIEW AND TWO DRAWERS, AT EVERY WIDTH (the owner, 2026-10-26: "if task view is where the task opens to it should only open on
 // that, and then right side arrow should pull out the agent/close out screens. If up to agent or close out open those with coming from
@@ -293,7 +293,7 @@ const TODO_SHOWN = 6;   // open to-dos shown before "Show N more"
 const REOPEN_ROW_MS = 2500, REOPEN_MAX_MS = 15000;     // the longest the row says "Reopening…" past the server's yes, waiting on the re-read to draw from
 // ...the main view the whole width, as a live agent's is (the owner, 2026-10-26: "no main view should fill the screen. why waste space?" -
 // a 900px column had been tried), scrolling on its own
-const MAIN = { width: "100%", flex: "0 1 auto", minHeight: 0, overflowY: "auto", scrollbarWidth: "thin", overflowAnchor: "none" };
+const MAIN = { width: "100%", flex: "0 1 auto", minHeight: 0, overflowY: "auto", overflowAnchor: "none" };
 // ...UNTIL THREE SECTIONS IN A ROW (the owner, 2026-10-27, from a mockup: "input -> agent/advisor -> close ... 3 sections from left to right
 // showing the flow; on the outside it shows the status of each category and opens up to the one it's up to"): with no live session the
 // desk's body is Came from | the chat, always in that order (taskLayout.SECTIONS). The open one fills the width and scrolls inside
@@ -307,7 +307,7 @@ const MAIN = { width: "100%", flex: "0 1 auto", minHeight: 0, overflowY: "auto",
 // ...and its words fade in only on a SWITCH (`fade`, taskLayout.sectionFade): the section a task is first drawn on draws at once
 export const SECTION = (open, w, live = false, keep = false, fade = true) => ({ position: "absolute", top: 0, left: 0, bottom: 0, width: w,
   display: open || keep ? "flex" : "none", flexDirection: "column", bgcolor: live ? "var(--tq-panel, #fff)" : SHADE,   // the warm ground, its cards white
-  overflowY: "auto", scrollbarWidth: "thin", overscrollBehaviorY: "contain", overflowAnchor: "none", containerType: "inline-size",
+  overflowY: "auto", overscrollBehaviorY: "contain", overflowAnchor: "none", containerType: "inline-size",
   px: live ? 1 : { xs: 1.5, md: 2.5 }, py: live ? 0.65 : 1.5, boxSizing: "border-box",
   visibility: open ? "visible" : "hidden", opacity: open ? 1 : 0, pointerEvents: open ? "auto" : "none",
   transition: open && fade ? `opacity 160ms ease ${SLOT_MS}ms, visibility 0s` : "none",

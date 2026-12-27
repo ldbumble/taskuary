@@ -2,6 +2,10 @@
 
 What each release changed, newest first. Ask the Assistant "what changed in the last update?" and it reads this page.
 
+## 0.5.1.6 - 2026-12-26
+
+- An agent is told when the checks it waits for are in, and work left open is never "done"
+
 ## 0.5.1.5 - 2026-12-26
 
 - The hand and the flag are drawn for their size: nothing cut, a lighter amber and green, the logo cut only along their own shape

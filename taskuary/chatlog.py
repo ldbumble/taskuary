@@ -1293,9 +1293,11 @@ def _shown(s: dict) -> dict:
     from . import redact
     a, hide = s.get('args') or {}, lambda v: redact.command(v) if isinstance(v, str) else v
     ks = [k for k in ('command', 'cmd') if a.get(k)]
-    if not ks: return {}
+    # ...an agent whose title is all it gives has its command there (agentSteps.inTitle)
+    named = {'title': hide(s['title'])} if s.get('title') and (ks or s.get('tool_kind') == 'execute') else {}
+    if not ks: return named
     out = {k: hide(a[k]) if isinstance(a[k], str) else a[k] if (j := ' '.join(map(str, a[k]))) == hide(j) else hide(j) for k in ks}
-    return {'args': {**a, **out}, **({'title': hide(s['title'])} if s.get('title') else {})}
+    return {'args': {**a, **out}, **named}
 
 
 def tool_row(s: dict, more: str = '') -> dict:

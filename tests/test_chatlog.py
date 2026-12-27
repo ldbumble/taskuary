@@ -2485,3 +2485,14 @@ def _drawn_order(s, tid) -> list:
         for st in x['steps']: out += [st['id'], *[c['id'] for c in cs if c.get('after') == st['id']]]
         out += [c['id'] for c in cs if c.get('after') is not None and c['after'] not in ids]
     return out
+
+
+def test_a_row_shows_its_command_without_its_keys():
+    from taskuary import chatlog
+    step = lambda **x: {'k': 'tool', 'name': 'Bash', 'tool_kind': 'execute', 'status': 'completed', 'output': 'ok', **x}
+    c = 'curl -s -H "Authorization: Bearer hunter2hunter2hunter2" https://api.northwind.example/v2/sites'
+    row = chatlog.tool_row(step(title=c, args={'command': c, 'description': 'Read the sites'}))
+    assert 'hunter2' not in json.dumps(row) and row['args']['command'].endswith('https://api.northwind.example/v2/sites') and row['args']['description'] == 'Read the sites'
+    assert 'hunter2' not in json.dumps(chatlog.tool_row(step(title='mytool --token hunter2', args={})))                       # ...an agent whose title is all it gives
+    assert chatlog.tool_row(step(args={'command': ['bash', '-lc', 'git status']}))['args']['command'] == ['bash', '-lc', 'git status']
+    assert 'hunter2' not in json.dumps(chatlog.tool_row(step(args={'command': ['mytool', '--token', 'hunter2']})))

@@ -224,3 +224,16 @@ class SsnAndDateOfBirthTests(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+def test_a_command_on_his_screen_carries_no_key_or_password():
+    """A step's row shows the command the agent ran (the owner, 2026-12-26: "It just says ran command, ran git. It's not useful") - and never what it signed in with."""
+    from taskuary.redact import command
+    for c in ("curl -u dana:hunter2 https://x.example", "mysql --password=hunter2 -u root db", "mysql -u root -phunter2 db", "mytool login --password hunter2 --dry-run",
+              "PGPASSWORD=hunter2 psql -c 'select 1'", "curl -H 'Authorization: Bearer hunter2' https://x.example", 'curl -H "X-Api-Key: hunter2" https://x.example',
+              "git push https://dana:hunter2@git.example/x.git", "$env:TOKEN='hunter2'; run", "docker login -u dana -p hunter2", "sshpass -p hunter2 ssh a",
+              "gh secret set FOO --body hunter2", "API_KEY=hunter2 node a.js", "python x.py --api-key hunter2", "tool --client-secret 'hunter2 x'"):
+        assert 'hunter2' not in command(c) and '[redacted:' in command(c), c
+    # ...and what is no secret stays as it was typed
+    for c in ("git log --author dana -u", "pytest tests/test_token.py -k password", "rg -n password: src", "npm run build", "tool --token-file a.txt", "sort -u a:b",
+              "export GITHUB_TOKEN=$(gh auth token)", "mysql -u root -p db", "git show 2390715edd891371f7e86a19858a4a235e083605"): assert command(c) == c

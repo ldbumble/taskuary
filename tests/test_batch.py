@@ -392,6 +392,21 @@ class OwnerActionTests(unittest.TestCase):
         self.assertEqual({i['State'] for i in self.s.batch_items(self.tid)}, {'ended'})
         self.assertEqual(self.s.get_task(self.tid)['Status'], 'done')
 
+    def test_a_note_on_an_item_never_reads_as_the_owner_asked(self):
+        "His live chat, 2026-12-26: report_item answered `state needs_you`, its agent said \"I've asked you to choose\" and stopped - no card, no question."
+        from fastapi.testclient import TestClient
+        from taskuary import ingest, server
+        from test_agent_toolbox import hdr
+        def report(**a):
+            with mock.patch.object(server, 'store', self.s):
+                r = TestClient(server.app).post(f'/api/mcp?task={self.tid}', headers=hdr(self.tid), json={'jsonrpc': '2.0', 'id': 1, 'method': 'tools/call',
+                    'params': {'name': 'report_item', 'arguments': {'item': 2, 'result': 'The push was refused; connect the fork, or a pull request of ours.', **a}}}).json()['result']
+            return json.loads(r['content'][0]['text'])
+        self.reviewed(); got = report(propose='changes')
+        self.assertIn('asked nothing', got['done']); self.assertNotIn('needs_you', json.dumps(got))
+        with mock.patch.object(ingest, 'asked', return_value='it asked you'): self.assertIn('A question to the owner waits', report(propose='changes')['done'])
+        self.assertNotIn('asked nothing', report(settled=True)['done'])
+
     # ── its agent follows through, and nothing it left reads done (the owner, 2026-12-26: "Sometimes it feels like it drops me") ──
     at = '2026-01-02T03:04:05Z'                              # ...when its checks ended: long before its agent's last turn
     heads = {}

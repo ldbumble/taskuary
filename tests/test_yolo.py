@@ -6,7 +6,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
 
-from taskuary import cardrow, shellgate as sg, yolo
+from taskuary import cardrow, chatlog, shellgate as sg, yolo
 from taskuary.store import MemoryStore
 from taskuary.testing import Factory, ran_by
 
@@ -210,6 +210,19 @@ class Yolo(unittest.TestCase):
         self.assertEqual(rv['Status'], 'pending')
         yolo.turn(self.s, self.tid, True); self.settle()
         self.assertEqual(self.s.get_review(rv['ReviewId'])['Status'], 'approved')
+
+    def test_the_switch_is_a_line_in_the_chat_and_the_same_choice_again_is_none(self):
+        for yes in (True, True, False, False): yolo.turn(self.s, self.tid, yes)
+        self.assertEqual([x['text'] for x in chatlog.serve(self.s, self.tid)['items'] if x['kind'] == 'press'],
+                         ['You switched this task to Runs without asking.', 'You switched this task to Asks first.'])
+
+    def test_the_switch_never_moves_the_chat_past_a_card_that_still_waits(self):
+        rv = self.hold('gh pr comment 12 --repo northwind/ledger --body "ready"')      # ...words to people: it waits for his press either way
+        yolo.turn(self.s, self.tid, True); self.settle()
+        self.assertEqual(self.s.get_review(rv['ReviewId'])['Status'], 'pending')
+        rows = self.s._rows('SELECT * FROM chatlog WHERE TaskId=? ORDER BY Id', (self.tid,))
+        self.assertEqual([r['Kind'] for r in rows], ['card', 'press'])
+        self.assertEqual(chatlog.waits_from(rows)[0], rows[0]['Id'])
 
     def test_failed_worker_start_allows_a_retry_on_the_waiting_card(self):
         rv = self.hold('git reset --hard HEAD~1')

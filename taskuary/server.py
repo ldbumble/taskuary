@@ -1712,7 +1712,8 @@ def start_from_words(body: StartBody):
         from . import swarm
         try: body.pick, body.model = swarm.choose(general.brain_options(store), body.pick, body.model)
         except ValueError as exc: raise HTTPException(422, str(exc)) from exc
-        if not swarm_available(body.pick)['available']: raise HTTPException(422, swarm.NEED)
+        # ...its sign-in is not asked here: New asked when it opened and the agent's own start asks before a word goes (swarm.prepare) - a third ask,
+        # at the press, held the task back for the seconds a CLI takes to answer (the owner, 2026-12-27: "why doesn't the task open right away")
         if len(body.vision) > 4000: raise HTTPException(422, 'Keep the success criteria under 4,001 characters.')
         try: brief = swarm.skill(body.vision, body.interview, body.perspectives, body.saveSwarmSkill)
         except ValueError as exc: raise HTTPException(422, str(exc)) from exc
@@ -6394,6 +6395,14 @@ def task_work(tid: int, diff: bool = False):
             'approved': (approved or {}).get('UpdatedAt') or (approved or {}).get('CreatedAt'), 'status': t.get('Status')}
     return {'work': work, 'files': files, 'prov': prov, 'diffstat': {'added': rev.get('added'), 'removed': rev.get('removed')},
             'session': {'sid': sess.sid, 'alive': sess.alive, 'agent': sess.agent, 'cli': hub_term.cli_of(sess.argv), 'started': sess.started, 'cwd': sess.cwd} if sess else None}
+
+@app.get('/api/tasks/{tid}/swarm')
+def task_swarm(tid: int):
+    "What each helper of this task's swarm is doing and has done (swarmview) - the strip over its box."
+    if not store.get_task(tid): raise HTTPException(404, 'task not found')
+    from . import swarmview
+    return swarmview.read(store, tid, turnend.working(store, tid))
+
 
 @app.get('/api/tasks/{tid}/record')
 def task_record(tid: int):

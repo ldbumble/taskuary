@@ -615,7 +615,8 @@ def waits_from(rows: list) -> tuple:
     """(log Id, time) of the first card drawn waiting among the log `rows` that no line or press of his came after - (inf, inf) where none
     waits. Only his own acts move the chat past it (HIS; rule 10: only his own line may come after it), and what follows his line is drawn;
     a message that came in moves nothing (proposals.bears)."""
-    last = max((r['Id'] for r in rows if r['Parent'] is None and r['Kind'] in HIS), default=0)
+    last = max((r['Id'] for r in rows if r['Parent'] is None and r['Kind'] in HIS and not (r['Kind'] == 'press' and '"stay"' in (r['Body'] or '')
+                and json.loads(r['Body']).get('stay'))), default=0)        # ...a press that settles nothing (stay) leaves the card holding
     c = next((r for r in rows if r['Kind'] == 'card' and r['State'] == 'pending' and r['Id'] > last and _drawn(r)), None)
     return (c['Id'], _when(c.get('At'))) if c else (float('inf'), float('inf'))
 
@@ -720,7 +721,7 @@ def _heard(store, tid: int, new: list, at: float) -> None:
         elif k == 'mail' and (b := mails.get(r)): put(store, tid, 'arrival', f'm:{r}', b, src=f'message:{r}', at=at)
         elif k == 'press' and (m := presses.get(r)):
             put(store, tid, 'press' if m.get('press') else 'note', f'p:{r}', {'at': m['createdAt'], 'text': m['content'][0]['text'],
-                **({'perm': m['perm']} if m.get('perm') else {})}, src=f'audit:{r}', at=at)
+                **({'perm': m['perm']} if m.get('perm') else {}), **({'stay': True} if m.get('stay') else {})}, src=f'audit:{r}', at=at)
         # ...A ROW PUT UP FOR THE TURN BEFORE ITS AGENT WAS THERE (ahead: a wake's start, his line's) NAMES ITS AGENT AS THE TURN TAKES IT OVER
         # (turnend.who_), as a row begun here does: a fresh session woken by a check-back answered under a head that named nobody
         elif k == 'turn' and ahead and o and (who := turnend.who_(store, tid)): update(store, tid, o['Key'], **who)
@@ -918,7 +919,7 @@ def pressed(store, tid: int, aid: int, action: str) -> None:
                                 "ORDER BY Id DESC LIMIT 1", (int(tid),)).fetchone()
         if live and (stops or action in ENDS): turnend.close_row(store, tid, live['Key'], 'stopped' if stops else 'done')
         put(store, tid, 'press' if m.get('press') else 'note', f'p:{aid}', {'at': m['createdAt'], 'text': m['content'][0]['text'],
-            **({'perm': m['perm']} if m.get('perm') else {}), **({'stop': True} if action == 'stopped_turn' else {})}, src=f'audit:{aid}')
+            **({'perm': m['perm']} if m.get('perm') else {}), **({'stay': True} if m.get('stay') else {}), **({'stop': True} if action == 'stopped_turn' else {})}, src=f'audit:{aid}')
 def _detail(store, aid: int) -> dict:
     try: return json.loads((store._one('SELECT Detail FROM audit WHERE Id=?', (int(aid),)) or {}).get('Detail') or '{}') or {}
     except (TypeError, ValueError): return {}

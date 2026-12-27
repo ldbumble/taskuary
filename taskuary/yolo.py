@@ -39,7 +39,8 @@ def on(store, tid) -> bool:
 
 
 def turn(store, tid: int, yes: bool, actor: str = 'owner') -> bool:
-    "His switch on task `tid`: on, the card that waits now is pressed for him too. -> it as it now stands."
+    "His switch on task `tid`: on, the card that waits now is pressed for him too. -> it as it now stands. The same choice pressed again says nothing."
+    if on(store, tid) == bool(yes): return bool(yes)
     with store.lock:
         store.cx.execute('UPDATE task SET Yolo=? WHERE TaskId=?', (1 if yes else 0, int(tid))); store.cx.commit()
     store.audit('task', int(tid), 'yolo_on' if yes else 'yolo_off', actor)

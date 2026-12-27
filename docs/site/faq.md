@@ -28,7 +28,7 @@ Features vary by plan, permissions and connected apps. Scroll across to compare 
 | **Phone access** | Messaging apps | Messaging apps | Mobile app or messaging apps | Mobile app | Mobile app | Mobile app | Mobile app | Mobile app | Messaging apps |
 | **Where it runs** | Self-hosted | Self-hosted or cloud | Self-hosted | Cloud | Cloud | Local or cloud | Cloud | Cloud | Cloud |
 | **Task history** | On your host | On your host if self-hosted | On your host | Cloud | Cloud | Cloud or local CLI history | Cloud | Cloud | Cloud |
-| **Open-source license** | MIT | MIT | MIT | None listed | None listed | None listed | None listed | None listed | None listed |
+| **Open-source license** | AGPL-3.0-only | MIT | MIT | None listed | None listed | None listed | None listed | None listed | None listed |
 | **Pricing** | Free to self-host | Free to self-host | Free to self-host | [Paid plan](https://docs.grok.com/x-subscription/pricing) | [Free and paid plans](https://chatgpt.com/pricing/) | [Free and paid plans](https://claude.com/pricing) | [Per user and usage](https://www.microsoft.com/en-us/copilot/pricing/business) | [Workspace plans](https://workspace.google.com/pricing) | [Per user and usage](https://www.lindy.ai/pricing) |
 
 </div>
@@ -121,7 +121,7 @@ a search or reader connector instead, with no browser at all. See
 
 ## Do I need to buy tokens?
 
-No Taskuary tokens or seats exist: the app is free and open source (MIT). The AI is the only thing
+No Taskuary tokens or seats exist: the app is free and open source under the [GNU AGPLv3](https://github.com/ldbumble/taskuary/blob/master/LICENSE). The AI is the only thing
 that costs, and you bring your own, in whichever of these you already pay for:
 
 | You have | Taskuary uses |

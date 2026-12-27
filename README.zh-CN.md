@@ -3,7 +3,7 @@
 [![CI](https://github.com/ldbumble/taskuary/actions/workflows/ci.yml/badge.svg)](https://github.com/ldbumble/taskuary/actions/workflows/ci.yml)
 [![PyPI](https://img.shields.io/pypi/v/taskuary.svg?cacheSeconds=300&release=0.5.1.14&asof=0.5.1.14-live)](https://pypi.org/project/taskuary/)
 [![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-3776ab.svg)](https://www.python.org/)
-[![MIT License](https://img.shields.io/badge/license-MIT-blue.svg)](https://github.com/ldbumble/taskuary/blob/master/LICENSE)
+[![AGPL-3.0-only](https://img.shields.io/badge/license-AGPL--3.0--only-blue.svg)](https://github.com/ldbumble/taskuary/blob/master/LICENSE)
 [![GitHub stars](https://img.shields.io/github/stars/ldbumble/taskuary?style=social)](https://github.com/ldbumble/taskuary)
 
 **消息散落在六个应用里。哪些事真的需要你亲自处理？**
@@ -98,3 +98,7 @@ taskuary --demo
 ![PyPI 每日安装量，不含镜像流量。](https://raw.githubusercontent.com/ldbumble/taskuary/stats/downloads.svg)
 
 </details>
+
+## 许可证
+
+Taskuary 采用 [GNU Affero 通用公共许可证第 3 版（仅限第 3 版）](https://github.com/ldbumble/taskuary/blob/master/LICENSE)。此前按 MIT 许可证发布的代码保留其[原有许可条款](https://github.com/ldbumble/taskuary/blob/master/LICENSE-MIT)。请参阅[版权声明](https://github.com/ldbumble/taskuary/blob/master/NOTICE)和[各版本的源代码](https://github.com/ldbumble/taskuary/releases)。

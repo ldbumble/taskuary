@@ -1,0 +1,18 @@
+Taskuary
+Copyright (c) 2026 ldbumble and Taskuary contributors
+
+This modified version of Taskuary as a whole is distributed under the GNU
+Affero General Public License, version 3 only (AGPL-3.0-only). See LICENSE.
+It comes without warranty to the extent permitted by law.
+
+On December 27, 2026, the project changed the license for subsequent work.
+The code previously distributed under MIT through commit
+622fd2d15909da0a227551c7bb64cfe1050f6c09
+(which includes release 0.5.1.14) remains available under the MIT
+terms in LICENSE-MIT. Those terms do not cover later AGPL-only additions.
+Third-party components retain their respective copyright and license notices.
+
+Source and build instructions for official releases are available at
+https://github.com/ldbumble/taskuary/releases
+Choose the tag matching the installed version and download the source
+archive. See RELEASING.md in that archive for build instructions.

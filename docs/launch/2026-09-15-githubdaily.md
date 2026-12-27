@@ -1,4 +1,4 @@
-- 项目名称：Taskuary（作者自荐，MIT 开源）
+- 项目名称：Taskuary（作者自荐，AGPL-3.0-only 开源）
 
 - 项目地址：https://github.com/ldbumble/taskuary
 

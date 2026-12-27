@@ -22,7 +22,7 @@ Taskuary 是一个本地运行的开源任务工作台，把邮件、工单和�
 - 最新源码已加入 Qwen Code、OpenCode 和 Kimi Code 集成。DeepSeek 等模型通过 OpenCode 配置，模型服务与 CLI 分开选择。
 - 智能体可以留下交接笔记，通过 Hub 共享资料；可编辑的 `LEARNED.md` 记录用户纠正中总结出的工作习惯。
 - 应用和任务数据保存在本机；使用云端模型或外部连接时，相关内容仍会发送给对应服务。本地运行不等于所有数据都不出机器。
-- MIT 开源，支持 Windows、macOS、Linux；界面目前主要是英文，已有[简体中文说明与安装步骤](https://github.com/ldbumble/taskuary/blob/master/README.zh-CN.md)。
+- AGPL-3.0-only 开源，支持 Windows、macOS、Linux；界面目前主要是英文，已有[简体中文说明与安装步骤](https://github.com/ldbumble/taskuary/blob/master/README.zh-CN.md)。
 
 **CLI 验证范围：**已使用真实 Qwen Code、OpenCode、Kimi Code 程序与本地模拟模型端点验证集成。尚未完成这些集成的真实云端模型调用及中国大陆网络环境验证；欢迎有现成账号的开发者反馈安装、认证和任务执行情况。OpenCode、Kimi 预设目前用于执行任务，不用于消息分拣或只读报告。详细记录见 [Qwen](https://github.com/ldbumble/taskuary/blob/master/docs/qwen-code.md#compatibility-evidence) 与 [OpenCode / Kimi](https://github.com/ldbumble/taskuary/blob/master/docs/chinese-coding-clis.md)。
 

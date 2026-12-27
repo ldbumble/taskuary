@@ -3,7 +3,7 @@
 [![CI](https://github.com/ldbumble/taskuary/actions/workflows/ci.yml/badge.svg)](https://github.com/ldbumble/taskuary/actions/workflows/ci.yml)
 [![PyPI](https://img.shields.io/pypi/v/taskuary.svg?cacheSeconds=300&release=0.5.1.14&asof=0.5.1.14-live)](https://pypi.org/project/taskuary/)
 [![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-3776ab.svg)](https://github.com/ldbumble/taskuary)
-[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](https://github.com/ldbumble/taskuary/blob/master/LICENSE)
+[![License: AGPL-3.0-only](https://img.shields.io/badge/license-AGPL--3.0--only-blue.svg)](https://github.com/ldbumble/taskuary/blob/master/LICENSE)
 [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/ldbumble/taskuary/badge)](https://scorecard.dev/viewer/?uri=github.com/ldbumble/taskuary)
 [![GitHub stars](https://img.shields.io/github/stars/ldbumble/taskuary?style=social)](https://github.com/ldbumble/taskuary)
 
@@ -130,3 +130,7 @@ Current version **v0.5.1.14**. Check the [release notes](https://github.com/ldbu
 ![Daily installs of taskuary from PyPI, mirror traffic excluded](https://raw.githubusercontent.com/ldbumble/taskuary/stats/downloads.svg)
 
 </details>
+
+## License
+
+Taskuary is distributed under the [GNU Affero General Public License, version 3 only](https://github.com/ldbumble/taskuary/blob/master/LICENSE). Earlier MIT-licensed code retains its [original terms](https://github.com/ldbumble/taskuary/blob/master/LICENSE-MIT). See [notices](https://github.com/ldbumble/taskuary/blob/master/NOTICE) and [source for each release](https://github.com/ldbumble/taskuary/releases).

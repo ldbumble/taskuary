@@ -46,7 +46,8 @@ a = Analysis(['taskuary/desktop.py'],
              # FileNotFoundError on lanes.json under the exe's own _MEI extraction directory).
              # Keep this list beside
              # [tool.setuptools.package-data] in pyproject.toml: the two must say the same thing.
-             datas=[('taskuary/web', 'taskuary/web'), ('taskuary/templates', 'taskuary/templates'),
+             datas=[('LICENSE', '.'), ('LICENSE-MIT', '.'), ('NOTICE', '.'),
+                    ('taskuary/web', 'taskuary/web'), ('taskuary/templates', 'taskuary/templates'),
                     ('taskuary/swarm_skills', 'taskuary/swarm_skills'),
                     ('taskuary/skills', 'taskuary/skills'), ('taskuary/starter_skills', 'taskuary/starter_skills'), ('taskuary/*.json', 'taskuary'),   # lanes, triage kind rules, settings schema, connector catalogue
                     ('taskuary/whatsapp', 'taskuary/whatsapp'), ('taskuary/demo_assets', 'taskuary/demo_assets'),   # the demo's chart picture

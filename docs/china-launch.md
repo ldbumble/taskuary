@@ -85,7 +85,7 @@ Taskuary 是一个本地运行的开源任务工作台。它把邮件、工单�
 - Qwen Code 可以使用用户配置的云端或本地模型；Taskuary 本身在本机运行。
 - 保留会话上下文，智能体可以留下交接留言，并通过 Hub 共享发现。
 - 学习记录是可阅读和修改的 Markdown；原始邮件不会因提示词中的凭据遮盖而被改写。
-- MIT 开源，支持 Windows、macOS 和 Linux；提供无需连接账号的演示模式。
+- AGPL-3.0-only 开源，支持 Windows、macOS 和 Linux；提供无需连接账号的演示模式。
 
 **Demo:** https://taskuary.com/demo/
 

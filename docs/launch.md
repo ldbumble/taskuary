@@ -2,7 +2,7 @@
 
 ## Copy for the GitHub About field
 
-Taskuary is a local-first AI work partner. Group email, chats and tickets into tasks, delegate work to agents and review drafts on your computer. Open source under MIT.
+Taskuary is a local-first AI work partner. Group email, chats and tickets into tasks, delegate work to agents and review drafts on your computer. Open source under GNU AGPLv3.
 
 Keep the website set to [taskuary.com](https://taskuary.com/). Replace the topic `opne-source` with `open-source`. Check the public About panel after saving. These changes require repository settings access.
 

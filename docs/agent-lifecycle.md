@@ -55,6 +55,26 @@ flowchart LR
   D4 -->|Continue| R
 ```
 
+## What stops an agent's turn, and what wakes it
+
+Taskuary starts no turn of its own accord: something happened, and its agent hears of it once. An agent's call that raises a card waits at
+that card (`presswait.py`), so there are two cases - the call is still there, and it is the one that hears; or it is gone, and the agent's
+next turn does. Whether a call still waits is on the card's row (`cardrow.py`: waits, answered, gone), and a door whose caller hung up says
+so at once (`agenttools.LEFT`).
+
+| The agent stopped because | What happens next | Who hears it |
+|---|---|---|
+| It waits at a card or a question | You approve, decline, answer, or type instead | The waiting call; the same turn goes on |
+| The same, but its call was lost (a broken connection, its app's own limit, a restart) | The same | A turn of its own, after the one at work |
+| It finished its turn | Your line, a message on the task, checks on its pull request, a check-back come due, a background job's end, another agent's answer, your press on a card | A new turn in the same conversation |
+| It is at work | Any of those | Your line goes into the turn where its CLI takes it; the rest is the next turn, as this one ends |
+| Its process died, or its AI failed | Any of those | The next turn - what the dead one had been handed included |
+| You pressed Stop | Your next line, or your press on a card it left | A new turn |
+| You dismissed the card and no call waits | Nothing: a dismiss alone wakes nobody | Its next turn hears of it |
+
+What moves the chat past a card - your line, a new message - is told; the card it set aside starts no turn by itself.
+`tests/test_road_conformance.py` runs these on each road, and plays inputs in random order around turns that begin, end and lose their calls.
+
 ## The rules
 
 | # | Rule | Decided |

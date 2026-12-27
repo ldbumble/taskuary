@@ -180,12 +180,12 @@ def _broadcast(msg):
 async def _fanout(msg):
     with _lock:
         peers = list(_clients)
-    dead = []
-    for ws in peers:
-        try:
-            await ws.send_json(msg)
-        except Exception:
-            dead.append(ws)
+    # each window on its own: one that has stopped reading is let go, never waited on by the rest
+    async def one(ws):
+        try: await asyncio.wait_for(ws.send_json(msg), 5)
+        except asyncio.TimeoutError: asyncio.ensure_future(ws.close()); return ws      # ...closed, so its page connects again
+        except Exception: return ws
+    dead = [ws for ws in await asyncio.gather(*map(one, peers)) if ws]
     if dead:
         with _lock:
             for ws in dead:

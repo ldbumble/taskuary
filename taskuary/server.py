@@ -478,7 +478,7 @@ class _EncodedRoute(APIRoute):
             if not {'GET', 'HEAD'} & set(kw.get('methods') or ['GET']):
                 @functools.wraps(f)
                 async def endpoint(**k):
-                    if _SESSION_ASKS.get(): return await asyncio.wrap_future(_PERMIT_POOL.submit(contextvars.copy_context().run, functools.partial(answer, **k)))
+                    if _SESSION_ASKS.get(): return await _attended(next((x for x in k.values() if isinstance(x, Request)), None), functools.partial(answer, **k))
                     return await run_in_threadpool(answer, **k)
         super().__init__(path, endpoint, **kw)
 
@@ -6414,7 +6414,7 @@ def task_record(tid: int):
 
 
 @app.post('/api/hooks/claude/ask')
-async def cli_hook_ask(payload: dict):
+async def cli_hook_ask(payload: dict, request: Request = None):
     """Claude's AskUserQuestion, BEFORE it draws its form (hooks.ask): his one questions card, and the call waits at it on the permits' threads
     for his answer - this hook's reply. Not a pane of ours: {}, Claude's own form."""
     from . import hooks
@@ -6425,7 +6425,7 @@ async def cli_hook_ask(payload: dict):
         try: return hooks.ask(payload)
         except Exception as e:
             logger.warning(f'ask hook failed: {e}'); return no(f'Your questions were not put to the owner ({type(e).__name__}) - ask them again.') if t else {}
-    return await _parked(int(getattr(t, 'task_id', 0) or 0), go, lambda: no(f'{PARK_MAX} asks of this task already wait for the owner - ask again once one is answered.'))
+    return await _parked(request, int(getattr(t, 'task_id', 0) or 0), go, lambda: no(f'{PARK_MAX} asks of this task already wait for the owner - ask again once one is answered.'))
 
 
 @app.post('/api/hooks/claude/reason')
@@ -6439,7 +6439,7 @@ def cli_hook_reason(payload: dict):
 
 
 @app.post('/api/hooks/claude/browser')
-async def cli_hook_browser(payload: dict, sid: str = '', task: str = '', own: str = ''):
+async def cli_hook_browser(payload: dict, sid: str = '', task: str = '', own: str = '', request: Request = None):
     """Before one of our sessions runs a shell command (hooks.browser -> browsergate.check): a browser act that can't be undone is
     refused and held on the task for the owner's press. On the gate's own threads (_GATE_POOL) - a snapshot and a model verdict take
     seconds, and on anyio's shared forty they would queue behind every other sync route. A judging that fails or does not answer in
@@ -6457,7 +6457,7 @@ async def cli_hook_browser(payload: dict, sid: str = '', task: str = '', own: st
         bare = {k: v for k, v in out.items() if k not in hooks.OURS}
         go = partial(hooks.behind, payload, sid, task, bool(own), out.get('behind') or ()) if later else partial(hooks.pressed, payload, out.get('wait'), out, sid, task)
         full = (lambda: hooks.unjudged(payload, sid, task, f'{PARK_MAX} calls of this task already wait for the owner', own=bool(own))) if later else (lambda: bare)
-        return await _parked(int(out.get('task') or 0), go, full)
+        return await _parked(request, int(out.get('task') or 0), go, full)
     return out
 
 
@@ -6516,7 +6516,20 @@ def _close_permits():
     "Shutdown: each held one lets go at STOP (presswait.hold); the count starts again (one process may start the app again - tests do)."
     with _PARKED_LOCK: _PARKED.clear()
 
-async def _parked(tid: int, go, full):
+async def _attended(request, go, left=None):
+    "go()'s answer, off the permits' threads - its caller hanging up first is written where every wait inside looks (agenttools.LEFT)."
+    from .agenttools import LEFT
+    left, ctx = left or threading.Event(), contextvars.copy_context()
+    ctx.run(LEFT.set, left)
+    work = asyncio.wrap_future(_PERMIT_POOL.submit(ctx.run, go))
+    async def gone():
+        while (await request.receive()).get('type') != 'http.disconnect': pass
+        left.set()
+    g = asyncio.ensure_future(gone()) if request is not None else None
+    try: return await asyncio.shield(work)
+    finally: g and g.cancel()
+
+async def _parked(request, tid: int, go, full):
     """go() parked on the permits' threads for task `tid`; full() at once where PARK_MAX of that task's waits already stand there. The
     place is given back when the wait itself ends - never when its caller hangs up, which would leave the thread taken and uncounted."""
     with _PARKED_LOCK:
@@ -6528,13 +6541,21 @@ async def _parked(tid: int, go, full):
             with _PARKED_LOCK:
                 if (n := _PARKED.get(tid, 0) - 1) > 0: _PARKED[tid] = n
                 else: _PARKED.pop(tid, None)
-    return await asyncio.get_running_loop().run_in_executor(_PERMIT_POOL, run)
+    return await _attended(request, run)
 
 async def _judged(go, wait: float, held):
     "go() on the gate's own threads. No answer in `wait` seconds, or a judging that failed: held(why) - what a gate that cannot answer says."
-    f = asyncio.get_running_loop().run_in_executor(_GATE_POOL, go)
-    try: return await asyncio.wait_for(f, wait)
-    except asyncio.TimeoutError: why = 'it had no answer in time'
+    f = _GATE_POOL.submit(go)
+    try: return await asyncio.wait_for(asyncio.shield(asyncio.wrap_future(f)), wait)
+    # ...a card it files after that stands for his press, no call waiting at it (presswait.wait over at once: its row says so)
+    except asyncio.TimeoutError:
+        from . import cardrow, presswait
+        def late(f):
+            r = {} if f.exception() or not isinstance(f.result(), dict) else f.result()
+            if r.get('wait'): presswait.wait(r['wait'], gone=lambda: True)
+            if r.get('hold') and r.get('task'): cardrow.gone(store, int(r['task']), r['hold'])
+        f.add_done_callback(late)
+        why = 'it had no answer in time'
     except Exception as e:
         logger.warning(f'the gate failed judging a step - {type(e).__name__}: {e}'); why = 'judging it failed'
     return held(why)
@@ -6547,7 +6568,7 @@ async def cli_hook_permit(payload: dict, task: int, request: Request):
     _own_task_only(request, task)
     full = lambda: {'hookSpecificOutput': {'hookEventName': 'PermissionRequest', 'decision': {
         'behavior': 'deny', 'message': f'{PARK_MAX} requests of this task already wait for the owner, so this one is refused. Ask again once one is answered.'}}}
-    return await _parked(task, partial(hooks.permit, payload if isinstance(payload, dict) else {}, task, store=store), full)
+    return await _parked(request, task, partial(hooks.permit, payload if isinstance(payload, dict) else {}, task, store=store), full)
 
 async def _hook_off_loop(f, *args, **kw):
     """Run f on the hook worker. Shielded: a curl that hangs up must not cancel a hook still queued - on the loop it ran
@@ -7646,20 +7667,21 @@ async def mcp_rpc(request: Request, task: int = 0, via: str = ''):
     named = lambda m: (m.get('params') or {}).get('name') if isinstance(m, dict) and m.get('method') == 'tools/call' else None
     ms = msg if isinstance(msg, list) else [msg]
     what = ', '.join(str(named(m) or m.get('method')) for m in ms if isinstance(m, dict))     # ...named on its slow line (slowwhere.here)
+    box = []                                                                                    # answers acknowledged by the transport
     def go():                                                                                   # the doors are sync
         from . import slowwhere
-        with slowwhere.here(request.scope, what): return [r for r in map(one, ms) if r is not None]
+        tok = agenttools.GIVEN.set(box)
+        try:
+            with slowwhere.here(request.scope, what): return [r for r in map(one, ms) if r is not None]
+        finally: agenttools.GIVEN.reset(tok)
     # ...A CALL THAT WAITS FOR HIS PRESS (agenttools.held) PARKS ON THE PERMITS' THREADS: it may wait days, and never on the shared pool
     # ...by the tool it runs: a find_tools call with `run` is that tool's own call (agenttools.runs)
     # ...and any call made while a card of its task waits: it waits at its own call until that card is settled (agenttools.in_line)
-    holds = await off(lambda: any(agenttools.holder(store, task, 'run_system' if via else agenttools.runs(n, (m.get('params') or {}).get('arguments')))
-                for m in ms if (n := named(m))) or any(map(named, ms)) and agenttools.busy(store, task) and agenttools.turn(store, task) is not None)
-    tok = agenttools.GIVEN.set(box := []) if holds else None        # ...each answer a held call gives, marked delivered once it goes back
-    try: work = asyncio.wrap_future(_PERMIT_POOL.submit(contextvars.copy_context().run, go)) if holds else None
-    finally:
-        if tok is not None: agenttools.GIVEN.reset(tok)
-    events = lambda xs: ''.join(f'event: message\ndata: {json.dumps(x)}\n\n' for x in xs)
+    holds = any(map(named, ms)) and await off(agenttools.turn, store, task) is not None
     streams = 'text/event-stream' in request.headers.get('accept', '')
+    left = threading.Event()
+    work = asyncio.ensure_future(_attended(None if streams else request, go, left)) if holds else None
+    events = lambda xs: ''.join(f'event: message\ndata: {json.dumps(x)}\n\n' for x in xs)
     # ...A HELD CALL SAYS IT IS ALIVE WHILE IT WAITS FOR HIS PRESS, ON THE STREAM ITS CLIENT TAKES (walk 11: Claude Code ended a call held at a
     # hand-off card at 90 s, its turn failing under the card - a silent call reads as lost to its MCP client, 300 s idle or 90 s after any
     # transport error, whatever MCP_TOOL_TIMEOUT says): a progress notification every HELD_BEAT seconds, then its answer
@@ -7673,17 +7695,22 @@ async def mcp_rpc(request: Request, task: int = 0, via: str = ''):
                     n += 1
                     yield events([{'jsonrpc': '2.0', 'method': 'notifications/progress', 'params': {'progressToken': token, 'progress': n,
                                                                                                     'message': 'waiting for the owner'}}]) if token is not None else ': waiting\n\n'
-            yield events([*told, *work.result()])
+            yield events([*told, *work.result()]); took.append(1)
+        took = []
         resp = StreamingResponse(beats(), media_type='text/event-stream', headers={'Cache-Control': 'no-cache'})
-        return _Handed(resp, lambda ok: agenttools.delivered(store, task, box, not ok))
+        def end(ok):
+            "The stream is over: whole, or its caller hung up - the call it leaves waits for nobody from here on (Turn.alive)."
+            if not (ok and took): left.set()
+            agenttools.delivered(store, task, box, left.is_set())
+        return _Handed(resp, end)
     out = await (work if work is not None else off(go))
     # ...A CALL THAT FOUND TOOLS SAYS THE LIST CHANGED, AHEAD OF ITS ANSWER, ON THE STREAM THE CLIENT TAKES (Streamable HTTP): it lists them again
     resp = Response(status_code=202) if not out else Response(events([*told, *out]), media_type='text/event-stream') \
         if told and streams else JSONResponse(out if isinstance(msg, list) else out[0])
     # ...A HELD CALL'S ANSWER IS TOLD ONCE THE TRANSPORT TOOK ITS REPLY (agenttools.delivered): one whose caller has gone - its request dropped
     # while it waited, or the reply not taken - is untold, and reaches the agent as such
-    if not (holds and box): return resp
-    gone = bool(out) and await request.is_disconnected()
+    if not box: return resp
+    gone = left.is_set() or bool(out) and await request.is_disconnected()
     return _Handed(resp, lambda ok: agenttools.delivered(store, task, box, gone or not ok))
 HELD_BEAT = 20.0             # seconds between a held call's progress notifications - well inside every MCP client's idle limit
 

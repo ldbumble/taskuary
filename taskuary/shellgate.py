@@ -2008,7 +2008,7 @@ def approve_steps(store, rids: list, decide, actor: str = 'owner', verb: str = '
         raise ValueError('only held shell steps are approved together')
     if len({r.get('TaskId') for r in rvs}) != 1: raise ValueError('held steps of one task only')
     if always and len(rvs) != 1: raise ValueError('Save one permission at a time')
-    tid, told, done, failure, refused, busy, on = rvs[0]['TaskId'], list(before or []), [], None, '', '', ''
+    tid, told, done, failure, refused, on = rvs[0]['TaskId'], list(before or []), [], None, None, ''
     tok = _batch.set(told)
     try:
         for i, rv in enumerate(rvs):
@@ -2016,8 +2016,7 @@ def approve_steps(store, rids: list, decide, actor: str = 'owner', verb: str = '
             # ...A STEP REFUSED BEFORE IT RAN DID NOT FAIL (the held-steps round, 2026-11-18): a second press of an answered card - a double
             # click, a page or phone that had not read the first - woke the agent with "step 1 failed: this one was already approved". Only a
             # step that ran and failed (its act's own error) is a failure; a refusal stops the card, leaves every step as it stands, tells nobody
-            # ...and one its agent's turn is working beside (mid_turn, said by the decide door) waits, lit, for the press it asks for
-            if not out.get('ok') and not out.get('act_failed'): refused, busy = out.get('send_error') or 'it was answered already', out.get('busy') or ''; break
+            if not out.get('ok') and not out.get('act_failed'): refused = out; break
             if not out.get('ok'): failure = {'review': rv['ReviewId'], 'step': i + 1, 'error': out.get('send_error') or 'it did not run'}; break
             done.append({'review': rv['ReviewId'], 'result': out.get('result')})
             # ...A STEP THAT RUNS ON CARRIES THE REST (the owner's one press approved them all): its end runs them, in order, or stops them
@@ -2041,7 +2040,8 @@ def approve_steps(store, rids: list, decide, actor: str = 'owner', verb: str = '
         rest = approve_steps(store, left, decide, actor, before=told)
         if rest.get('failed'): rest['failed']['step'] += len(done)
         return {**rest, 'done': done + rest['done']}
-    if refused and not done: return {'ok': False, **({'busy': busy} if busy else {'already': True}), 'send_error': refused, 'done': [], 'failed': None, 'left': left}
+    # ...answered as the decide door said it: `already` only where the step was answered, so a card still waiting says why it was refused
+    if refused and not done: return {**refused, 'done': [], 'failed': None, 'left': left}
     ran = '; '.join(told) or 'nothing ran'
     if verb != 'approve':
         if told: _no(store, tid, f"The owner dismissed {plural(len(told), 'held step')}: {ran} - NOT done. {OWNER_NO}")     # ...a call that waited heard it
@@ -2056,7 +2056,7 @@ def approve_steps(store, rids: list, decide, actor: str = 'owner', verb: str = '
                           "a step run again is held as a new card for their press.",
               wake=True)
     elif told: _tell(store, tid, f"The owner approved {plural(len(told), 'held step')} together and Taskuary ran them in order: {ran}.", wake=True)
-    return {'ok': not (failure or refused), 'done': done, 'failed': failure, 'left': left, **({'send_error': refused} if refused else {})}
+    return {'ok': not (failure or refused), 'done': done, 'failed': failure, 'left': left, **({'send_error': refused.get('send_error')} if refused else {})}
 
 
 def failed_as(store, rv: dict) -> str:

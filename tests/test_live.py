@@ -57,6 +57,19 @@ class _Clock:
         for t in due: t.fn()
 
 
+def test_a_window_that_stopped_reading_holds_up_no_other():
+    "One send the bus waited on kept every other window's news from it: a card answered, and the page beside it never moved."
+    class Stuck(_Tab):
+        async def send_json(self, msg): await asyncio.Event().wait()
+    async def go():
+        stuck, tab = Stuck(), _Tab()
+        with mock.patch.object(live, '_clients', [stuck, tab]):
+            t = asyncio.ensure_future(live._fanout({'type': 'x'})); await asyncio.sleep(0.05)
+            got = list(tab.sent); t.cancel()
+            return got
+    assert _run(go()) == [{'type': 'x'}]
+
+
 async def _turns(n=5):
     """A fired window reaches the tab through run_coroutine_threadsafe: a callback, then the fan-out task. A few turns
     of the loop land it; no wall clock is involved."""

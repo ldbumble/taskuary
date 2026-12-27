@@ -773,12 +773,13 @@ def revert(store, tid: int, picks: list, actor: str = 'owner') -> dict:
 def _landed(store, tid, how, said_, actor, at_sha='', **extra) -> dict:
     r, own = record(store, tid), actor == 'agent'          # ...opened with no press of his (_draft_pr): its card says so, and the call is answered here
     r['landed'] = {'how': how, 'at': time.strftime('%Y-%m-%d %H:%M:%S'), 'sha': at_sha, **({'unasked': True} if own else {}), **extra}
+    # ...told before the record says it landed: that write lets the call held at the question go, and told after it the agent heard it twice
+    if not own: _hand_back(store, tid, f"{said_} The owner pressed {HOW[how]} on your branch.")
     _save(store, tid, r)
     store.add_comment(tid, actor, 'agent' if own else 'human', said_)
     store.audit('task', tid, 'landed', actor, detail={'how': how, 'sha': at_sha[:12], **extra})
     # ...AND THE AGENT GOES ON: a branch landed or a pull request opened was the press its turn waited on (the owner, 2026-11-09: "when you hit
     # approve the agent continues and says what it did and what the next steps are")
-    if not own: _hand_back(store, tid, f"{said_} The owner pressed {HOW[how]} on your branch.")
     return {'ok': True, 'how': how, 'says': said_, **extra}
 
 

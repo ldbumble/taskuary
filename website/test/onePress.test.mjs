@@ -2,8 +2,11 @@
 // its own words when it failed. An act's card said "nothing was posted. Try again" over a post still going up; six presses had no timeout at
 // all. One press now (src/press.js), and no card posts a verdict any other way.
 import assert from "node:assert/strict";
-import { readFileSync, readdirSync } from "node:fs";
+import { readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import test from "node:test";
+import { pathToFileURL } from "node:url";
+import { ownTemp } from "../browser/tempdirs.mjs";
 import { NO_ANSWER, STILL, failLine, landed, outcomeOf, press, pressSteps, sure } from "../src/press.js";
 import { DECIDE_TIMEOUT } from "../src/sendState.js";
 
@@ -87,4 +90,82 @@ test("a press answered working is its card's row, running - never landed, never 
   assert.equal(outcomeOf(null, { code: "ETIMEDOUT" }).kind, "working", "no answer in time reads the card's row too");
   assert.doesNotMatch(read("press.js") + read("api.js"), /pressRoad|api\/presses|"unknown"/);
   assert.ok(!readdirSync(SRC).includes("pressRoad.js"));
+});
+
+// ── the real cards, pressed: globalThis.__POST answers the server ──
+const AXIOS = { name: "axios", setup(b) { b.onResolve({ filter: /^axios$/ }, () => ({ path: "axios", namespace: "stub" }));
+  b.onLoad({ filter: /.*/, namespace: "stub" }, () => ({ loader: "js", contents: `const read = async () => ({ data: {} }), post = async (u, b) => ({ data: await globalThis.__POST(u, b) });
+    const a = { get: read, post, put: read, delete: read, interceptors: { request: { use() {} }, response: { use() {} } }, defaults: { headers: { common: {} } }, create: () => a };
+    export default a;` })); } };
+let P_;
+const page = () => (P_ ||= (async () => {
+  const { JSDOM, VirtualConsole } = await import("jsdom");
+  const { window } = new JSDOM("<!doctype html><html><body></body></html>", { pretendToBeVisual: true, url: "http://localhost/", virtualConsole: new VirtualConsole() });
+  for (const k of ["window", "document", "navigator", "HTMLElement", "Element", "Node", "SVGElement", "MutationObserver", "getComputedStyle", "requestAnimationFrame",
+    "cancelAnimationFrame", "DOMParser", "HTMLCanvasElement", "Image", "Blob", "localStorage", "sessionStorage"]) {
+    try { globalThis[k] = typeof window[k] === "function" && /^[a-z]/.test(k) ? window[k].bind(window) : window[k]; } catch { /* a getter keeps */ }
+  }
+  globalThis.matchMedia ||= () => ({ matches: false, addEventListener() {}, removeEventListener() {} });
+  globalThis.ResizeObserver ||= class { observe() {} unobserve() {} disconnect() {} };
+  globalThis.WebSocket = class { static CONNECTING = 0; static OPEN = 1; readyState = 1; close() {} };
+  const { build } = await import("esbuild");
+  const out = await build({ stdin: { resolveDir: new URL("..", import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1"), loader: "jsx", contents: `
+    import React from "react"; import { flushSync } from "react-dom"; import { createRoot } from "react-dom/client";
+    import ReviewDecision from "./src/ReviewDecision.jsx"; import HeldSteps from "./src/HeldSteps.jsx";
+    export const mount = (r) => { const el = document.createElement("div"); document.body.append(el); const root = createRoot(el);
+      const held = JSON.parse(r.DraftText || "{}").action === "shell_act", n = { reads: 0 }, onChanged = () => { n.reads += 1; };
+      flushSync(() => root.render(held ? <HeldSteps reviews={[r]} onChanged={onChanged} /> : <ReviewDecision review={r} onChanged={onChanged} />));
+      return { el, n, press: (word) => flushSync(() => [...el.querySelectorAll("button, [role=radio]")].find((b) => b.textContent.includes(word)).click()), end: () => { root.unmount(); el.remove(); } }; };` },
+    bundle: true, write: false, format: "esm", jsx: "automatic", platform: "browser", logLevel: "silent", plugins: [AXIOS], define: { "process.env.NODE_ENV": '"production"' },
+    loader: { ".css": "empty", ".png": "empty", ".svg": "empty", ".jpg": "empty", ".woff2": "empty", ".json": "json" } });
+  const f = join(ownTemp("tq-onepress-"), "page.mjs"); writeFileSync(f, out.outputFiles[0].text);
+  return import(pathToFileURL(f).href);
+})());
+const wait = (ms) => new Promise((ok) => setTimeout(ok, ms));
+let RID = 900;
+const card = (p) => ({ ReviewId: RID++, TaskId: 7, Kind: "action", Status: "pending", CreatedAt: "2026-12-07 09:00:00", DraftText: JSON.stringify(p) });
+const ask = (...qs) => card({ action: "questions", questions: qs.map(([question, ...choices]) => ({ question, choices })) });
+const DAY = ["Which day suits you?", "Thursday", "Friday"], WHO = ["Who joins?", "Erin", "Gail"];
+
+// TWO PICKS IN A MOMENT ARE ONE PRESS: the second was held under the press it had just made, read as a draft that changed while it was
+// saving, and his answers never left the card
+test("two quick picks on a card of two questions are sent, once, both answers in them - also while the first is still being saved", async () => {
+  const { mount } = await page();
+  for (const [gap, save] of [[30, 1], [450, 60]]) {
+    const m = mount(ask(DAY, WHO)), sent = [], order = [];
+    globalThis.__POST = async (u, b) => { order.push(/held$/.test(u) ? "held" : "decide"); if (/held$/.test(u)) await wait(save); else sent.push(b.fields); return { ok: true, status: "approved" }; };
+    m.press("Thursday"); await wait(gap); m.press("Erin"); await wait(save * 2 + 100);
+    assert.deepEqual(sent, [{ answers: ["Thursday", "Erin"] }], `${gap} ms apart`);
+    assert.equal(order.at(-1), "decide", "held first, then sent"); assert.equal(m.el.querySelector('[role="alert"]'), null);
+    m.end();
+  }
+});
+
+// NO ANSWER LEAVES A CARD SILENT: no answer in a minute put the buttons back with nothing said, and a question's pick could not be pressed again
+test("a press with no answer in time says so on its card, never as a failure, and a question's next pick presses again", async () => {
+  const { mount } = await page(), slow = async (u) => { if (/decide$/.test(u)) { presses += 1; throw Object.assign(new Error("timeout"), { code: "ECONNABORTED" }); } return {}; };
+  let presses = 0; globalThis.__POST = slow;
+  const act = { action: "run_tool", type: "mssql", connector_id: 3, query: "SELECT TOP 5 name FROM vendors", why: "asked" }, post = { action: "run_tool", type: "linkedin_post", connector_id: 3, text: "Ledger export." };
+  for (const [r, word] of [[card(act), "Approve"], [card(post), "Post"], [ask(DAY), "Thursday"]]) {
+    const m = mount(r); m.press(word); await wait(40);
+    assert.ok(m.el.textContent.includes(NO_ANSWER), `${word}: ${m.el.textContent}`);
+    assert.equal(m.el.querySelector("[data-tq-review-failed], [data-tq-stamp]"), null, `${word}: it may have gone - never drawn as one that did not`); assert.equal(m.n.reads, 1, "and its row is read again");
+    if (word === "Thursday") { presses = 0; m.press("Friday"); await wait(40); assert.equal(presses, 1, "his next pick presses"); }
+    m.end();
+  }
+  // ...and a no with no reason is still a no
+  globalThis.__POST = async (u) => ({ ok: !/decide$/.test(u), status: "pending" });
+  const m = mount(ask(DAY)); m.press("Thursday"); await wait(40);
+  assert.ok(m.el.querySelector("[data-tq-review-failed]")?.textContent.includes("It didn't go through"), m.el.textContent); m.end();
+});
+
+// A HELD STEP REFUSED BEFORE IT RAN SAYS WHY: the card read only a step that failed, so any other no put Approve back as if never pressed
+test("a held step the server refused says its reason on its card, and one decided elsewhere is only read again", async () => {
+  const { mount } = await page(), step = () => card({ action: "shell_act", sid: "s", command: "git push origin fix", about: "Push the fix", why: "it leaves this computer" });
+  const no = { ok: false, status: "pending", send_error: "This is already being done; nothing was run again.", done: [], failed: null };
+  for (const [answer, says] of [[no, no.send_error], [{ ...no, passed: true, send_error: "Nothing was done - it is over." }, "Nothing was done - it is over."], [{ ...no, already: true }, undefined]]) {
+    globalThis.__POST = async () => answer;
+    const m = mount(step()); m.press("Approve"); await wait(40);
+    assert.equal(m.el.querySelector('[role="alert"]')?.textContent, says); assert.equal(m.n.reads, 1); m.end();
+  }
 });

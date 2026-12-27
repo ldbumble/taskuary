@@ -23,6 +23,7 @@ import { fmtDateTime } from "./dates.js";
 import { BOX_ATTACH } from "./questionsCard.js";
 import { whySources } from "./reviewProposal.js";
 import { openAppLink } from "./appLinks.js";
+import { NO_ANSWER, STILL } from "./press.js";
 import { CODE_WRAP, FOLDED, canPretty, folds } from "./codeBox.js";
 import { CATALOGUE } from "./connectorCatalog.js";
 
@@ -98,8 +99,8 @@ export const CardSources = ({ sources }) => (!sources?.length ? null :
 // ...EVERY KIND OF CARD THE SHELL DRAWS, each in the matrix (test/cardBox.test.mjs) in every state: one not on this list is marked, and fails it
 export const CARD_KINDS = new Set(["email", "reply", "calendar", "questions", "action", "skill", "closeout", "bulk",
   ...CATALOGUE.flatMap((c) => (c.actions || []).filter((a) => a.tool).map((a) => a.kind))]);
-// ...a press still at work when its answer was due (press.STILL, the app's own words) is a state, never a failure: said in the secondary ink
-const stillGoing = (t) => /^Still going - what comes of it shows on its card\./.test(String(t || ""));
+// ...a press still at work, or not answered yet (press.js, the app's own words), is a state, never a failure: said in the secondary ink
+const stillGoing = (t) => t === STILL || t === NO_ANSWER;
 // ...THE WORD A PRESS THAT DID NOT GO READS, from the word it was named by: "Send" -> "Not sent", "Post to LinkedIn" -> "Not posted"
 const NOT = { send: "sent", reply: "sent", post: "posted", pay: "paid", push: "pushed", merge: "merged", delete: "deleted", comment: "posted", save: "saved", enter: "entered",
   book: "booked", share: "shared", move: "moved", open: "opened", submit: "submitted", create: "created", close: "closed", run: "run", deploy: "deployed", accept: "sent", decline: "sent", update: "updated", publish: "published" };

@@ -16,7 +16,7 @@ import { chatOf, forget, put, stream } from "../src/chatStore.js";
 const AXIOS = { name: "axios", setup(b) { b.onResolve({ filter: /^axios$/ }, () => ({ path: "axios", namespace: "stub" }));
   b.onLoad({ filter: /.*/, namespace: "stub" }, () => ({ loader: "js", contents: `const empty = async () => ({ data: {} });
     const get = (u, cfg) => { globalThis.__GETS.push(u); return /^\\/api\\/tasks\\/7\\/(conversation|assistant)$/.test(u) ? globalThis.__READ(u, cfg?.params || {}) : empty(); };
-    const a = { get, post: empty, put: empty, patch: empty, delete: empty, interceptors: { request: { use() {} }, response: { use() {} } }, defaults: { headers: { common: {} } }, create: () => a };
+    const a = { get, post: (u, b) => (globalThis.__POST || empty)(u, b), put: empty, patch: empty, delete: empty, interceptors: { request: { use() {} }, response: { use() {} } }, defaults: { headers: { common: {} } }, create: () => a };
     export default a;` })); } };
 let P_;
 const page = () => (P_ ||= (async () => {
@@ -39,8 +39,8 @@ const page = () => (P_ ||= (async () => {
       import React from "react"; import { flushSync } from "react-dom"; import { createRoot } from "react-dom/client";
       import { GeneralWorkspace } from "./src/GeneralWorkspace.jsx"; export { __testFanout as push } from "./src/live.js";
       export const mount = (task) => { const el = document.createElement("div"); document.body.append(el); const root = createRoot(el);
-        flushSync(() => root.render(<GeneralWorkspace task={task} chat />));
-        return { el, end: () => { root.unmount(); el.remove(); } }; };` },
+        const draw = (t) => flushSync(() => root.render(<GeneralWorkspace key={t.TaskId} task={t} chat />)); draw(task);
+        return { el, draw, end: () => { root.unmount(); el.remove(); } }; };` },
       bundle: true, write: false, format: "esm", jsx: "automatic", platform: "browser", logLevel: "silent", plugins: [AXIOS], define: { "process.env.NODE_ENV": '"production"' },
       loader: { ".css": "empty", ".png": "empty", ".svg": "empty", ".jpg": "empty", ".woff2": "empty", ".json": "json" } });
     const f = join(ownTemp("tq-onechatreader-"), "page.mjs"); writeFileSync(f, out.outputFiles[0].text);
@@ -139,4 +139,37 @@ test("whatever order reads land in, the rows drawn only grow and keep their orde
     assert.deepEqual(chatOf(7).items.map((x) => [x.id, x.state || ""]), [["m:1", ""], ["l:1", ""], ["t:l:1:0", "done"], ["l:2", ""]], order.map((x) => x.rev).join(">"));
   }
   forget(7);
+});
+
+// HIS LINE IS NEVER LOST WITH ITS CHAT: a send that failed once he had opened another task had no row left to say so, and one left standing
+// failed went with the chat he left. His words are back in that task's own box, unless the server has them after all
+test("a line whose send failed is back in its own task's box once he has left that chat, and never where the server has it", async () => {
+  const { mount } = await page(), task = (id) => ({ TaskId: id, Kind: "general", Status: "open", Title: "Send the close" });
+  let n = 50, server, line, fail; const next = (items) => { n += 1; server = list(n, items); };
+  globalThis.__READ = async () => ({ data: server });
+  globalThis.__POST = (u, b) => (/assistant\/messages$/.test(u) ? new Promise((_, no) => { line = b; fail = () => { no(new Error("Network Error")); return wait(80); }; }) : Promise.resolve({ data: {} }));
+  const box = (v) => v.el.querySelector("textarea");
+  const type = (v, text) => { Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, "value").set.call(box(v), text); box(v).dispatchEvent(new window.Event("input", { bubbles: true })); };
+  const sent = async (text) => { localStorage.clear(); next([mail]); const v = mount(task(7)); await wait(80); type(v, text); await wait(20); v.el.querySelector("[data-tq-send]").click(); await wait(20); return v; };
+  const go = async (v, id) => { v.draw(task(id)); await wait(80); };
+  try {
+    let v = await sent("Move it to Friday"); await go(v, 8); await fail();
+    assert.equal(localStorage.getItem("tq-unsent:8"), null, "never the other task's"); await go(v, 7); assert.equal(box(v).value, "Move it to Friday"); v.end();
+    v = await sent("Move it to Friday"); await go(v, 8); await go(v, 7); type(v, "and tell Gail"); await fail();
+    assert.equal(box(v).value, "Move it to Friday\nand tell Gail", "back before it failed: over what he typed since"); v.end();
+    v = await sent("Move it to Monday"); await fail(); assert.ok(v.el.querySelector("[data-tq-try-again]"), "failed on his screen: its own row says so"); assert.equal(box(v).value, "");
+    await go(v, 8); await go(v, 7); assert.equal(box(v).value, "Move it to Monday"); v.end();
+    v = await sent("Move it to Sunday"); globalThis.__READ = async () => { await wait(150); return { data: server }; }; const failing = fail(); await wait(20); await go(v, 8);
+    await failing; await wait(200); await go(v, 7); assert.equal(box(v).value, "Move it to Sunday", "left while the read after its failure was out: once"); v.end();
+    globalThis.__READ = async () => ({ data: server });
+    v = await sent("The server received it");
+    let finishRead;
+    globalThis.__READ = () => new Promise((resolve) => { finishRead = () => resolve({ data: server }); });
+    await fail(); assert.ok(finishRead); assert.ok(v.el.querySelector("[data-tq-try-again]"));
+    await go(v, 8); next([mail, { id: line.line_id, kind: "line", text: line.text }]);
+    globalThis.__READ = async () => ({ data: server }); finishRead(); await wait(80);
+    await go(v, 7); assert.equal(box(v).value, "", "the in-flight read found the accepted line"); v.end();
+    v = await sent("Move it to Tuesday"); await go(v, 8); next([mail, { id: line.line_id, kind: "line", text: line.text }]); await fail(); await go(v, 7);
+    assert.equal(box(v).value, "", "only its answer was lost: it is in the chat, not in the box too"); assert.match(v.el.textContent, /Move it to Tuesday/); v.end();
+  } finally { globalThis.__POST = null; localStorage.clear(); }
 });

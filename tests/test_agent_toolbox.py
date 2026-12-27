@@ -75,7 +75,7 @@ class TheServer(unittest.TestCase):
                 if len(late) == 2: two.set()
                 raise
         def slow(*a, **k): two.wait(30); return json.dumps({'ok': True, 'done': 'rv1 approved'})
-        with mock.patch.object(agenttools, 'holder', return_value=object()), mock.patch.object(server, 'HELD_BEAT', .1), mock.patch.object(server.asyncio, 'wait_for', beat), \
+        with mock.patch.object(agenttools, 'turn', return_value=object()), mock.patch.object(server, 'HELD_BEAT', .1), mock.patch.object(server.asyncio, 'wait_for', beat), \
                 mock.patch.object(agenttools, 'call', side_effect=slow):
             r = c.post(f'/api/mcp?task={self.tid}', headers={**hdr(self.tid), 'Accept': 'application/json, text/event-stream'},
                        json={'jsonrpc': '2.0', 'id': 9, 'method': 'tools/call', 'params': {'name': 'hand_over', 'arguments': {'what': 'Sign in'},

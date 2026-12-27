@@ -35,7 +35,7 @@ agent opens with its harness CLI's own shell leaves through relay.py, scrubbed t
 here can reach - his own CLI plan reading a file off disk with its own Read tool, a picture of a card - needs
 the provider's own guardrail.
 """
-import functools, re
+import functools, json, re
 
 MARK = '[redacted:'
 
@@ -85,7 +85,7 @@ _RULES = [
     # ...its scheme starts where a run of scheme letters starts: tried from every letter of a long run, it was quadratic and a 200k-letter
     # message hung the seed's scrub past a minute
     _rule(r'(?P<head>(?<![a-z0-9+.\-])[a-z][a-z0-9+.\-]*://[^\s:/@]+:)(?P<pw>[^\s/@]+)(?=@)', lambda m: m.group('head') + _ph('url-credentials')),
-    _rule(r'(?P<k>password|pwd)\s*=\s*(?P<v>[^;\s]+)', lambda m: f"{m.group('k')}={_ph('password')}", _W, re.I),
+    _rule(r'(?P<k>password|pwd)\s*=\s*(?P<v>(?!\[redacted:)[^;\s]+)', lambda m: f"{m.group('k')}={_ph('password')}", _W, re.I),
     # a JSON object's key that names a credential (_cred_name). The labelled-value rule below wants `client_secret: foo`, not
     # `"client_secret": "foo"`.
     _rule(r'(?P<k>"(?P<n>[A-Za-z0-9_.\-]{2,80})"\s*:\s*")(?P<v>[^"]{6,})"',
@@ -114,7 +114,7 @@ def secrets(text) -> str:
 # A COMMAND ON HIS SCREEN (the owner, 2026-12-26: a step's row shows what the agent ran): the same credentials, and the ones only a command's own
 # grammar names - an option's value (--password x, --token=x), a sign-in (curl -u name:x), a header (Authorization: ..., X-Api-Key: ...), a variable set
 # in front of it (PGPASSWORD=x) and an address's own field (?access_token=x). An option that takes no value there keeps the next word
-_VAL = r"""(?:"[^"]*"|'[^']*'|[^\s"';|&]+)"""
+_VAL = r"""(?:"(?:\\.|`.|[^"\\`])*"|'(?:''|[^'])*'|\\.|`.|[^\s"';|&\\`])+"""
 _CMD = [
     _rule(r'(?P<k>--?(?:[a-z]+[-_])*(?:password|passwd|passphrase|pass|token|secret|api[-_]?key|access[-_]?key|secret[-_]?key|private[-_]?key|credentials?)(?:=|\s+))(?!-)(?P<v>' + _VAL + ')',
           lambda m: m.group('k') + _ph('secret'), r'(?<!\S)', re.I),
@@ -122,6 +122,10 @@ _CMD = [
     # ...a program that takes its password as a plain option: a registry's sign-in, sshpass, a database's client, a secret being set
     _rule(r'(?P<k>(?:(?:docker|podman|helm|npm)\s(?:[^|;&\n]{0,300}?\s)?login\s(?:[^|;&\n]{0,300}?\s)?-p\s+|sshpass\s+-p\s*|(?:mysql|mysqldump|mariadb)\s(?:[^|;&\n]{0,300}?\s)?-p(?=\S)|gh\s+secret\s+set\s(?:[^|;&\n]{0,300}?\s)?(?:-b|--body)(?:=|\s+)))(?P<v>' + _VAL + ')',
           lambda m: m.group('k') + _ph('secret'), _W),
+    # A quoted header is one value, including every parameter of a Digest challenge response.
+    _rule(r"""(?P<q>["'])(?P<k>(?P<n>[A-Za-z][A-Za-z0-9-]{2,40})\s*:\s*)(?:\\.|`.|(?!(?P=q))[^\\`])*(?P=q)""",
+          lambda m: m.group('q') + m.group('k') + _ph('secret') + m.group('q')
+          if _cred_name(m.group('n')) else m.group(0)),
     _rule(r'(?P<k>(?:proxy-)?authorization\s*:\s*(?:(?:basic|bearer|token|digest)\s+)?)(?P<v>(?!(?:basic|bearer|token|digest)\s)[^\s"\'$[][^\s"\']*)', lambda m: m.group('k') + _ph('secret'), _W, re.I),
     _rule(r'(?P<k>(?:-H|--header)(?:=|\s*)["\']?(?P<n>[A-Za-z][A-Za-z0-9-]{2,40})\s*:\s*)(?P<v>[^\s"\'$[][^\s"\']*)',
           lambda m: m.group('k') + _ph('secret') if _cred_name(m.group('n')) and m.group('n').lower() not in ('authorization', 'proxy-authorization') else m.group(0), r'(?<!\S)'),
@@ -133,7 +137,28 @@ _CMD = [
 @functools.lru_cache(maxsize=4096)
 def command(text: str) -> str:
     "A command as his screen shows it: every credential in it a labelled placeholder (secrets, and an option's, a header's, a variable's own)."
-    return _run(_CMD, secrets(text))
+    # Match whole command values before the generic scrub can consume a quoted value's opening.
+    return secrets(_run(_CMD, text))
+
+
+def command_argv(args: list) -> list | str:
+    """Give command redaction an unambiguous spelling of each argument, including multiword values."""
+    def quoted(arg):
+        if arg and not re.search(r"[\s\"';|&]", arg): return arg
+        # Keep an inline option or assignment recognizable while quoting its entire value.
+        k, sep, value = arg.partition('=')
+        if sep and re.fullmatch(r'--?[\w-]+|[A-Za-z_]\w*', k): return k + sep + json.dumps(value, ensure_ascii=False)
+        return json.dumps(arg, ensure_ascii=False)
+
+    # argv may hold a complete script (for example bash -lc SCRIPT). Scrub that text before quoting it.
+    values = [str(arg) for arg in args]
+    joined = ' '.join(map(quoted, values))
+    def standalone(arg):
+        header = re.match(r'([A-Za-z][A-Za-z0-9-]{2,40})\s*:', arg)
+        return arg if header and _cred_name(header[1]) else command(arg)
+
+    shown = command(' '.join(quoted(standalone(arg)) for arg in values))
+    return args if shown == joined else shown
 
 
 _SSN_LABEL = r'(?:ssn|ss\#|s\.s\.n\.?|social[\s_-]*security(?:[\s_-]*(?:number|num|no\.?|\#))?|social)'

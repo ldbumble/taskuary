@@ -2496,3 +2496,28 @@ def test_a_row_shows_its_command_without_its_keys():
     assert 'hunter2' not in json.dumps(chatlog.tool_row(step(title='mytool --token hunter2', args={})))                       # ...an agent whose title is all it gives
     assert chatlog.tool_row(step(args={'command': ['bash', '-lc', 'git status']}))['args']['command'] == ['bash', '-lc', 'git status']
     assert 'hunter2' not in json.dumps(chatlog.tool_row(step(args={'command': ['mytool', '--token', 'hunter2']})))
+
+
+def test_a_row_redacts_the_complete_command_credential():
+    from taskuary import chatlog
+
+    for cmd in (
+        "tool --password='dummy-first dummy-last' --dry-run",
+        "tool --password='dummy-first'dummy-last --dry-run",
+        'tool --password="dummy-first \\"dummy-last\\"" --dry-run',
+        ['tool', '--token', 'dummy-first dummy-last', '--dry-run'],
+        ['tool', '--token=dummy-first dummy-last', '--dry-run'],
+        ['bash', '-lc', "tool --password='dummy-first dummy-last' --dry-run"],
+        'curl -H "Authorization: Digest username=dummy-first, response=dummy-last" https://example.invalid',
+        ['curl', '-H', 'Authorization: Digest username=dummy-first, response=dummy-last', 'https://example.invalid'],
+        ['curl', '-H', 'X-Api-Key: dummy-first dummy-last', 'https://example.invalid'],
+    ):
+        row = chatlog.tool_row({'k': 'tool', 'tool_kind': 'execute', 'args': {'command': cmd}})
+        shown = row['args']['command']
+        assert '[redacted:' in shown
+        assert 'dummy-first' not in shown and 'dummy-last' not in shown
+        assert ('--dry-run' if '--dry-run' in str(cmd) else 'https://example.invalid') in shown
+
+    cmd = ['git', 'commit', '-m', 'two ordinary words']
+    row = chatlog.tool_row({'k': 'tool', 'tool_kind': 'execute', 'args': {'command': cmd}})
+    assert row['args']['command'] == cmd

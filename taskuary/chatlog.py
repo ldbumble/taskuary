@@ -1296,7 +1296,7 @@ def _shown(s: dict) -> dict:
     # ...an agent whose title is all it gives has its command there (agentSteps.inTitle)
     named = {'title': hide(s['title'])} if s.get('title') and (ks or s.get('tool_kind') == 'execute') else {}
     if not ks: return named
-    out = {k: hide(a[k]) if isinstance(a[k], str) else a[k] if (j := ' '.join(map(str, a[k]))) == hide(j) else hide(j) for k in ks}
+    out = {k: redact.command_argv(a[k]) if isinstance(a[k], list) else hide(a[k]) for k in ks}
     return {'args': {**a, **out}, **named}
 
 

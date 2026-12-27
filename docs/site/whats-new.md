@@ -2,6 +2,10 @@
 
 What each release changed, newest first. Ask the Assistant "what changed in the last update?" and it reads this page.
 
+## 0.5.1.8 - 2026-12-26
+
+- A note on an item never reads as the owner asked
+
 ## 0.5.1.7 - 2026-12-26
 
 - A step says what the agent did, with its command beside the words

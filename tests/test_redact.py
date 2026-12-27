@@ -237,3 +237,13 @@ def test_a_command_on_his_screen_carries_no_key_or_password():
     # ...and what is no secret stays as it was typed
     for c in ("git log --author dana -u", "pytest tests/test_token.py -k password", "rg -n password: src", "npm run build", "tool --token-file a.txt", "sort -u a:b",
               "export GITHUB_TOKEN=$(gh auth token)", "mysql -u root -p db", "git show 2390715edd891371f7e86a19858a4a235e083605"): assert command(c) == c
+
+
+def test_command_header_value_can_be_long_or_unterminated():
+    from taskuary.redact import command
+
+    prefix = 'curl -H "Authorization:'
+    long_space = ' ' * 20_000
+    assert command(prefix + long_space) == prefix + long_space
+    assert command(prefix + long_space + 'Digest response=dummy-value') == prefix + ' [redacted:secret]'
+    assert command(prefix + long_space + 'Bearer dummy-value" https://example.invalid') == prefix + ' [redacted:secret]" https://example.invalid'

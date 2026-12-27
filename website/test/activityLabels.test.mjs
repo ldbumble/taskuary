@@ -145,6 +145,18 @@ test("Git previews and informational calls do not claim changes", () => {
   }
 });
 
+test("function definitions and preview flags do not claim changes", () => {
+  assert.doesNotMatch(label("function deploy { git push origin main; }"), /push/i);
+  assert.equal(label("deploy() { if true; then { git push origin main; }; fi; }; git status"), "Checked which files changed");
+  assert.equal(label("function deploy()\n{git push origin main;}; git status"), "Checked which files changed");
+  assert.equal(label("deploy() (git push origin main); git status"), "Checked which files changed");
+  assert.equal(label("ruff format --check app.py"), "Checked the format of app.py");
+  assert.equal(label("ruff format --diff app.py"), "Checked the format of app.py");
+  assert.equal(label("ruff format app.py"), "Formatted app.py");
+  assert.equal(label("kubectl apply --dry-run=client -f app.yaml"), "Previewed a cluster change");
+  assert.equal(label("kubectl apply --dry-run=none -f app.yaml"), "Applied a change to the cluster");
+});
+
 test("the words leave an option's value, a variable and a key out", () => {
   assert.equal(label("git -C $repo archive -o private.zip HEAD"), "Created an archive of the code");
   assert.equal(label('python -c "print(123)"'), "Ran a short Python script");

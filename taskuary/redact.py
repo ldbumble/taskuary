@@ -35,7 +35,7 @@ agent opens with its harness CLI's own shell leaves through relay.py, scrubbed t
 here can reach - his own CLI plan reading a file off disk with its own Read tool, a picture of a card - needs
 the provider's own guardrail.
 """
-import functools, json, re
+import functools, re
 
 MARK = '[redacted:'
 
@@ -114,18 +114,33 @@ def secrets(text) -> str:
 # A COMMAND ON HIS SCREEN (the owner, 2026-12-26: a step's row shows what the agent ran): the same credentials, and the ones only a command's own
 # grammar names - an option's value (--password x, --token=x), a sign-in (curl -u name:x), a header (Authorization: ..., X-Api-Key: ...), a variable set
 # in front of it (PGPASSWORD=x) and an address's own field (?access_token=x). An option that takes no value there keeps the next word
-_VAL = r"""(?:"(?:\\.|`.|[^"\\`])*"|'(?:''|[^'])*'|\\.|`.|[^\s"';|&\\`])+"""
+_VAL = r"""(?:"(?:\\.|`.|[^"\\`])*(?:"|\Z)|'(?:''|[^'])*(?:'|\Z)|\\.|`.|[^\s"';|&\\`])+"""
+
+
+def _curl_login(m):
+    raw = m.group('v')
+    q = raw[0] if raw[0] in ('"', "'") else ''
+    value = raw[1:] if q else raw
+    user, colon, _ = value.partition(':')
+    return m.group('k') + q + user + colon + _ph('password') + q if colon else m.group(0)
+
+
+def _quoted_header(m):
+    value = m.group('v')
+    if not value.strip() or not _cred_name(m.group('n')): return m.group(0)
+    space = ' ' if value[0].isspace() else ''
+    return m.group('q') + m.group('k') + space + _ph('secret') + m.group('end')
+
 _CMD = [
     _rule(r'(?P<k>--?(?:[a-z]+[-_])*(?:password|passwd|passphrase|pass|token|secret|api[-_]?key|access[-_]?key|secret[-_]?key|private[-_]?key|credentials?)(?:=|\s+))(?!-)(?P<v>' + _VAL + ')',
           lambda m: m.group('k') + _ph('secret'), r'(?<!\S)', re.I),
-    _rule(r'(?P<k>(?:curl|wget|https?)\s(?:[^|;&\n]{0,300}?\s)?(?:-u|--user|--proxy-user)(?:=|\s*)["\']?[^\s:"\']+:)(?P<v>[^\s"\']+)', lambda m: m.group('k') + _ph('password'), _W),
+    _rule(r'(?P<k>(?:curl|wget|https?)\s(?:[^|;&\n]{0,300}?\s)?(?:-u(?:=|\s*)|--(?:proxy-)?user(?:=|\s+)))(?P<v>' + _VAL + ')', _curl_login, _W),
     # ...a program that takes its password as a plain option: a registry's sign-in, sshpass, a database's client, a secret being set
     _rule(r'(?P<k>(?:(?:docker|podman|helm|npm)\s(?:[^|;&\n]{0,300}?\s)?login\s(?:[^|;&\n]{0,300}?\s)?-p\s+|sshpass\s+-p\s*|(?:mysql|mysqldump|mariadb)\s(?:[^|;&\n]{0,300}?\s)?-p(?=\S)|gh\s+secret\s+set\s(?:[^|;&\n]{0,300}?\s)?(?:-b|--body)(?:=|\s+)))(?P<v>' + _VAL + ')',
           lambda m: m.group('k') + _ph('secret'), _W),
-    # A quoted header is one value, including every parameter of a Digest challenge response.
-    _rule(r"""(?P<q>["'])(?P<k>(?P<n>[A-Za-z][A-Za-z0-9-]{2,40})\s*:(?!\s*(?P=q))\s*)(?:\\.|`.|(?!(?P=q))[^\\`])*(?P=q)""",
-          lambda m: m.group('q') + m.group('k') + _ph('secret') + m.group('q')
-          if _cred_name(m.group('n')) else m.group(0)),
+    # Keep all whitespace after the colon in the value so a missing closing quote cannot rescan it.
+    _rule(r"""(?P<q>["'])(?P<k>(?P<n>[A-Za-z][A-Za-z0-9-]{2,40})\s*:)(?P<v>(?:\\.|`.|(?!(?P=q))[^\\`])*)(?P<end>(?P=q)|\Z)""",
+          _quoted_header),
     _rule(r'(?P<k>(?:proxy-)?authorization\s*:\s*(?:(?:basic|bearer|token|digest)\s+)?)(?P<v>(?!(?:basic|bearer|token|digest)\s)[^\s"\'$[][^\s"\']*)', lambda m: m.group('k') + _ph('secret'), _W, re.I),
     _rule(r'(?P<k>(?:-H|--header)(?:=|\s*)["\']?(?P<n>[A-Za-z][A-Za-z0-9-]{2,40})\s*:\s*)(?P<v>[^\s"\'$[][^\s"\']*)',
           lambda m: m.group('k') + _ph('secret') if _cred_name(m.group('n')) and m.group('n').lower() not in ('authorization', 'proxy-authorization') else m.group(0), r'(?<!\S)'),

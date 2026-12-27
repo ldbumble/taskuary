@@ -2533,3 +2533,45 @@ def test_a_script_in_a_list_keeps_all_but_its_key():
     assert shown(['mysql', '-pdummy key', '-e', 'select 1']) == 'mysql -p[redacted:secret] -e select 1'
     for c in (['docker', 'run', '-u', '1000:1000', '-p', '80:80', 'img'], ['mkdir', '-p', 'a:b'], ['git', 'push', '-u', 'origin', 'main']): assert shown(c) == c
     assert shown('grep -n "password:" a.yml') == 'grep -n "password:" a.yml'      # a label with nothing after it hides nothing
+
+
+def test_served_command_copies_and_curl_sign_ins_are_scrubbed():
+    from taskuary import chatlog
+    from taskuary.sessionrecord import _target
+
+    for cmd in (
+        "curl -u 'dana:dummy-first dummy-last' https://example.invalid",
+        'curl --user="dana:dummy-first dummy-last" https://example.invalid',
+        ['curl', '--proxy-user', 'dana:dummy-first dummy-last', 'https://example.invalid'],
+        ['tool', '--token', 'dummy-first dummy-last'],
+    ):
+        a = {'command': cmd}
+        full = ' '.join(cmd) if isinstance(cmd, list) else cmd
+        row = chatlog.tool_row({'k': 'tool', 'text': _target(a), 'detail': full, 'title': full, 'args': a})
+        assert 'dummy-first' not in json.dumps(row) and 'dummy-last' not in json.dumps(row)
+        if 'example.invalid' in full:
+            assert 'https://example.invalid' in row['detail']
+            if isinstance(cmd, str): assert 'dana:' in row['detail']
+
+    cmd = "curl -u 'dana:dummy-first dummy-last" + 'x' * 4000
+    row = chatlog.tool_row({'k': 'tool', 'tool_kind': 'execute', 'text': cmd[:160] + '?', 'detail': cmd[:4000] + '?'})
+    assert 'dummy-first' not in json.dumps(row) and 'dummy-last' not in json.dumps(row)
+
+
+def test_command_is_scrubbed_before_saving_argv_as_plain_text():
+    from taskuary import chatlog
+
+    for args in (
+        {'command': ['tool', '--token', 'dummy-first dummy-last', '--dry-run']},
+        {'command': ['tool', '--token', 'dummy-first dummy-last', '--dry-run'], 'description': 'Check preview'},
+        {'command': 'curl -u "dana:dummy-first dummy-last" https://example.invalid'},
+    ):
+        saved = chatlog.one_step({'k': 'tool', 'name': 'Bash', 'args': args})
+        served = chatlog.tool_row(saved)
+        for row in (saved, served):
+            text = json.dumps(row)
+            assert 'dummy-first' not in text and 'dummy-last' not in text
+            assert ('example.invalid' if isinstance(args['command'], str) else '--dry-run') in text
+
+    old = chatlog.tool_row({'k': 'tool', 'name': 'shell', 'text': 'tool --token dummy-first dummy-last'})
+    assert old['text'] == '[redacted:command]'

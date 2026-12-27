@@ -35,7 +35,7 @@ const PATHS = [
   "/api/setup", "/api/funnel", "/api/funnel/pile", "/api/concierge", "/api/concierge/chats",
   "/api/ingest/status", "/api/problems", "/api/runs/live",
   "/api/feed?limit=200", "/api/tasks?active=1", "/api/tasks",
-  "/api/reviews", "/api/terminals", "/api/agents", "/api/brains", "/api/cli/detect", "/api/cli/connections",
+  "/api/reviews", "/api/terminals", "/api/agents", "/api/ai/defaults", "/api/brains", "/api/cli/detect", "/api/cli/connections",
   "/api/connectors", "/api/sources", "/api/report-types", "/api/reports/last-runs",
   "/api/board/notes", "/api/hub", "/api/people", "/api/send-targets", "/api/memory", "/api/policies",
   "/api/calendar/today", "/api/audit/recent", "/api/semantic/metrics", "/api/soul/interview",

@@ -65,11 +65,17 @@ class TheServer(unittest.TestCase):
         and at 90 s Claude Code ended the call as lost - its turn failed under the card. Proved on the real CLI: a call that sends neither its
         answer nor progress is cut (300 s idle, or 90 s after any transport error), whatever MCP_TOOL_TIMEOUT says; a progress notification
         keeps it. So a held call streams one every HELD_BEAT seconds on the stream its client takes, then its answer."""
-        import time
-        def slow(*a, **k):
-            time.sleep(.35)                             # the sleep is the point: a held call outlasting three HELD_BEATs
-            return json.dumps({'ok': True, 'done': 'rv1 approved'})
-        with mock.patch.object(agenttools, 'holder', return_value=object()), mock.patch.object(server, 'HELD_BEAT', .1), \
+        import asyncio, threading
+        # ...held until its second beat is due, never for a time: a runner that stalled sent one beat in a fixed third of a second
+        two, late, real = threading.Event(), [], asyncio.wait_for
+        async def beat(work, secs):
+            try: return await real(work, secs)
+            except asyncio.TimeoutError:
+                if secs == server.HELD_BEAT: late.append(1)
+                if len(late) == 2: two.set()
+                raise
+        def slow(*a, **k): two.wait(30); return json.dumps({'ok': True, 'done': 'rv1 approved'})
+        with mock.patch.object(agenttools, 'holder', return_value=object()), mock.patch.object(server, 'HELD_BEAT', .1), mock.patch.object(server.asyncio, 'wait_for', beat), \
                 mock.patch.object(agenttools, 'call', side_effect=slow):
             r = c.post(f'/api/mcp?task={self.tid}', headers={**hdr(self.tid), 'Accept': 'application/json, text/event-stream'},
                        json={'jsonrpc': '2.0', 'id': 9, 'method': 'tools/call', 'params': {'name': 'hand_over', 'arguments': {'what': 'Sign in'},
@@ -189,26 +195,14 @@ class TheServer(unittest.TestCase):
         text, err = tool(self.tid, 'find_repos')
         self.assertFalse(err, text); self.assertNotIn('no tool named', text)
 
-    def test_one_letter_to_several_outside_parties_is_their_letters_one_each_on_one_card(self):
-        """Walk 35, D3: six outside customers in one letter's To, every one seeing the others' addresses. One email whose To and Cc span
-        several outside parties is raised as their letters, one each with the same words, on one list card - his own people kept on each;
-        who is inside is his stored addresses and trusted organisations. One party (two people at one company) stays one letter."""
+    def test_one_email_is_one_card_to_the_people_the_agent_named(self):
+        """The owner, 2026-12-26: "i asked it for one meail not 2" - an email to a vendor with a colleague of another domain copied was split into a letter
+        each, twice, over the agent's own To and Cc. Who shares a letter is the agent's to judge (docs/AGENT-DESIGN.md), never read off the addresses."""
         self.s.set_setting('owner_email', 'alex@northwind.example', 'owner')
-        self.s.set_setting('trusted_orgs', json.dumps([{'domain': 'vendor.example'}]), 'owner')
-        outs = ['cafe@harborcafe.example', 'orders@pierdeli.example', 'Tide Coffee <hello@tidecoffee.example>']
-        text, err = tool(self.tid, 'propose', kind='email', to=outs, cc=['erin@northwind.example', 'pat@vendor.example'],
-                         subject='Friday delivery', text='Friday it comes to the back door. Alex')
-        self.assertFalse(err, text); self.assertEqual(len(json.loads(text)['results']), 3, 'answered with each letter it stands as')
-        rows = self.s._rows("SELECT Deliver, Batch, DraftText FROM review WHERE TaskId=? AND Status='pending'", (self.tid,))
-        self.assertEqual(len(rows), 3, rows); self.assertEqual(len({r['Batch'] for r in rows}), 1, 'one list card, one press')
-        for r, o in zip(rows, ['cafe@harborcafe.example', 'orders@pierdeli.example', 'hello@tidecoffee.example']):
-            d = json.loads(r['Deliver']); seen = ' '.join(map(str, [d.get('to'), d.get('cc')]))
-            self.assertIn(o, seen); self.assertEqual(sum(x.split('@')[0] in seen for x in ('cafe', 'orders', 'hello')), 1, d)
-            self.assertIn('erin@northwind.example', seen); self.assertIn('pat@vendor.example', seen)
-            self.assertEqual(r['DraftText'], 'Friday it comes to the back door. Alex')
-        text, err = tool(self.tid, 'propose', kind='email', to=['ann@harborcafe.example', 'bo@harborcafe.example'], subject='Hi', text='Hi. Alex')
+        text, err = tool(self.tid, 'propose', kind='email', to=['support@vendor.example'], cc=['gail@harborcafe.example'], subject='Certificate', text='It expired. Alex')
         self.assertFalse(err, text)
-        self.assertEqual(len(self.s._rows("SELECT 1 FROM review WHERE TaskId=? AND Status='pending'", (self.tid,))), 4)
+        rows = self.s._rows("SELECT Deliver, Batch FROM review WHERE TaskId=? AND Status='pending'", (self.tid,))
+        self.assertEqual([(d['to'], d['cc'], r['Batch']) for r in rows for d in [json.loads(r['Deliver'])]], [(['support@vendor.example'], ['gail@harborcafe.example'], None)])
 
     def test_paying_is_found_as_his_step_handed_over(self):
         """Walk 35, D11: asked to pay an invoice, the owner's own Claude said it had "no payment access", never handed him the pay page, and drafted

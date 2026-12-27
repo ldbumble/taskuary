@@ -111,31 +111,6 @@ def secrets(text) -> str:
     return _run(_RULES, str(text or ''))
 
 
-# A COMMAND ON HIS SCREEN (the owner, 2026-12-26: a step's row shows what the agent ran): the same credentials, and the ones only a command's own
-# grammar names - an option's value (--password x, --token=x), a sign-in (curl -u name:x), a header (Authorization: ..., X-Api-Key: ...), a variable set
-# in front of it (PGPASSWORD=x) and an address's own field (?access_token=x). An option that takes no value there keeps the next word
-_VAL = r"""(?:"[^"]*"|'[^']*'|[^\s"';|&]+)"""
-_CMD = [
-    _rule(r'(?P<k>--?(?:[a-z]+[-_])*(?:password|passwd|passphrase|pass|token|secret|api[-_]?key|access[-_]?key|secret[-_]?key|private[-_]?key|credentials?)(?:=|\s+))(?!-)(?P<v>' + _VAL + ')',
-          lambda m: m.group('k') + _ph('secret'), r'(?<!\S)', re.I),
-    _rule(r'(?P<k>(?:curl|wget|https?)\s(?:[^|;&\n]{0,300}?\s)?(?:-u|--user|--proxy-user)(?:=|\s*)["\']?[^\s:"\']+:)(?P<v>[^\s"\']+)', lambda m: m.group('k') + _ph('password'), _W),
-    # ...a program that takes its password as a plain option: a registry's sign-in, sshpass, a database's client, a secret being set
-    _rule(r'(?P<k>(?:(?:docker|podman|helm|npm)\s(?:[^|;&\n]{0,300}?\s)?login\s(?:[^|;&\n]{0,300}?\s)?-p\s+|sshpass\s+-p\s*|(?:mysql|mysqldump|mariadb)\s(?:[^|;&\n]{0,300}?\s)?-p(?=\S)|gh\s+secret\s+set\s(?:[^|;&\n]{0,300}?\s)?(?:-b|--body)(?:=|\s+)))(?P<v>' + _VAL + ')',
-          lambda m: m.group('k') + _ph('secret'), _W),
-    _rule(r'(?P<k>(?:proxy-)?authorization\s*:\s*(?:(?:basic|bearer|token|digest)\s+)?)(?P<v>(?!(?:basic|bearer|token|digest)\s)[^\s"\'$[][^\s"\']*)', lambda m: m.group('k') + _ph('secret'), _W, re.I),
-    _rule(r'(?P<k>(?:-H|--header)(?:=|\s*)["\']?(?P<n>[A-Za-z][A-Za-z0-9-]{2,40})\s*:\s*)(?P<v>[^\s"\'$[][^\s"\']*)',
-          lambda m: m.group('k') + _ph('secret') if _cred_name(m.group('n')) and m.group('n').lower() not in ('authorization', 'proxy-authorization') else m.group(0), r'(?<!\S)'),
-    _rule(r'(?P<k>(?P<n>[A-Za-z_][A-Za-z0-9_]{2,60})=)(?!\$)(?P<v>' + _VAL + ')',
-          lambda m: m.group('k') + _ph('secret') if _cred_name(m.group('n')) or m.group('n').upper().endswith(('PASSWORD', 'PASSWD')) else m.group(0), r'(?<![A-Za-z0-9_\[])'),
-]
-
-
-@functools.lru_cache(maxsize=4096)
-def command(text: str) -> str:
-    "A command as his screen shows it: every credential in it a labelled placeholder (secrets, and an option's, a header's, a variable's own)."
-    return _run(_CMD, secrets(text))
-
-
 _SSN_LABEL = r'(?:ssn|ss\#|s\.s\.n\.?|social[\s_-]*security(?:[\s_-]*(?:number|num|no\.?|\#))?|social)'
 _MON = r'(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?'
 # ...a date as a form holds it too, the digits run together (010590, 01051990, 19900105): only ever read beside its label

@@ -1288,22 +1288,10 @@ def _edit_cut(s: dict, more: str) -> dict:
     return {'edit': {'cut': size, 'plus': plus, 'minus': minus, **({'wrote': True} if wrote else {})}}
 
 
-def _shown(s: dict) -> dict:
-    "What a row says of the command it ran, with no key or password in it (redact.command): the row shows the command beside its words, and whole behind it."
-    from . import redact
-    a, hide = s.get('args') or {}, lambda v: redact.command(v) if isinstance(v, str) else v
-    ks = [k for k in ('command', 'cmd') if a.get(k)]
-    # ...an agent whose title is all it gives has its command there (agentSteps.inTitle)
-    named = {'title': hide(s['title'])} if s.get('title') and (ks or s.get('tool_kind') == 'execute') else {}
-    if not ks: return named
-    out = {k: hide(a[k]) if isinstance(a[k], str) else a[k] if (j := ' '.join(map(str, a[k]))) == hide(j) else hide(j) for k in ks}
-    return {'args': {**a, **out}, **named}
-
-
 def tool_row(s: dict, more: str = '') -> dict:
     """One tool call as its row. `more`: where a finished turn's outputs are fetched (turn_outputs) - its long output is left for that (_cut),
     and its long diff (_edit_cut)."""
-    row = {**{k: v for k, v in s.items() if k not in ('output', 'out')}, **_shown(s), **({'outcome': o} if (o := outcome(s)) else {}),
+    row = {**{k: v for k, v in s.items() if k not in ('output', 'out')}, **({'outcome': o} if (o := outcome(s)) else {}),
            **_cut(s, str(s.get('output') or s.get('out') or ''), more), **(e := _edit_cut(s, more))}
     return {**row, 'cut': row.get('cut') or e['edit']['cut']} if e else row
 
@@ -2217,6 +2205,7 @@ def _serve(store, tid: int, level: str = None, known: str = '') -> dict:
     # ...AND EACH CARD AS IT IS (card.view - the one view every surface draws): where it stands is the log's, what it is the card's - a settled
     # one's as it settled (card.settle: its row carries it, an earlier version's is its review's kept one), only one still open worked out now
     from . import bulkcard, cardqueue
+    from .batch import about
     from .card import _kept, bare, kept_card, post, shown, view, view_of, view_set
     ks, tabs = _kept(store, tid), None
     for c in (c for x in out for c in ([x] if x['kind'] == 'card' else x.get('cards') or [] if x['kind'] == 'turn' else [])):
@@ -2240,7 +2229,9 @@ def _serve(store, tid: int, level: str = None, known: str = '') -> dict:
         else: every = store.card_reviews(f"rv.ReviewId IN ({','.join('?' * len(o))})", o) if (o := [i for i in rids if i not in ks]) else []
         # ...each said once: its own review (`row`), the others of a card of many beside it (`rows`), and a field with nothing in it (none, '', 0) not at all
         tab = lambda i: {'Tab': tabs[i]} if batch and i in tabs else {}
-        live = {r['ReviewId']: {**bare(r), **tab(r['ReviewId']), 'view': view(store, r)} for r in every if r['ReviewId'] not in ks}
+        open_ = [r for r in every if r['ReviewId'] not in ks]
+        said = about(store, tid, open_)
+        live = {r['ReviewId']: {**bare(r), **tab(r['ReviewId']), **({'About': said[r['ReviewId']]} if r['ReviewId'] in said else {}), 'view': view(store, r)} for r in open_}
         # Batch tabs render from review rows, without the standalone post payload.
         # Give each tab its own connection state so it can offer the browser route.
         if batch:

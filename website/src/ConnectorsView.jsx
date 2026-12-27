@@ -44,7 +44,8 @@ import { CliConnectionsPage } from "./AgentsPanel.jsx";
 import { TerminalPane } from "./TerminalView.jsx";
 import BrowserPane from "./BrowserPane.jsx";
 import { WAITING_META, waitingIn } from "./waitingMeta.js";
-import { browseSummary, CATALOGUE, NOT_SET_UP, PRESETS, cardState, cardStatus, sectionName, matchCards, onceEach, oneCardPerSystem, oneCardPerType, oneOf, placedCard, cardNameFor, plannedFor, presetBody, presetOf, presetsLeft, repliesOf, repliesOn, waysOf } from "./connectorCatalog.js";
+import { browseSummary, CATALOGUE, NOT_SET_UP, PRESETS, cardState, cardStatus, CONNECTED, connectedFirst, describe, neverSetUp, sectionName, matchCards, onceEach, oneCardPerSystem, oneCardPerType, oneOf, placedCard, cardNameFor, plannedFor, presetBody, presetOf, presetsLeft, repliesOf, repliesOn, waysOf } from "./connectorCatalog.js";
+import { lineOf } from "./connectorLines.js";
 import { settingsOf } from "./actionCard.js";
 import { isPollField, pollSecondsField } from "./pollFields.js";
 import { githubInboundValue } from "./githubInbound.js";
@@ -2110,8 +2111,9 @@ const TestLine = ({ test, mt = 1, cid }) => {
 export const ConnCard = ({ c }) => {
   const st = CARD_STATE[connState(c)], extra = st.width - 1;
   const ring = extra > 0 ? `inset 0 0 0 ${extra}px ${st.border}` : "";
+  const [, name, tail = ""] = /^(.+?)( \([^)]*\)| transcription)?$/.exec(c.title || "") || [null, c.title];
   return (
-    <Box {...pressable(c.go, !c.planned)} data-tq-card={c.key}
+    <Box {...pressable(c.go, !c.planned)} data-tq-card={c.key} title={[tail && c.title, c.status].filter(Boolean).join(" · ") || undefined}
       sx={{ ...FOCUS_RING, bgcolor: st.bg, border: `1px solid ${st.border}`, boxShadow: ring || "none", borderRadius: 2.5, p: 1.6, boxSizing: "border-box",
         opacity: c.planned ? 0.5 : connState(c) === "off" ? 0.85 : 1, cursor: c.planned ? "default" : "pointer",
         transition: "border-color .15s, box-shadow .15s",
@@ -2122,19 +2124,27 @@ export const ConnCard = ({ c }) => {
           {c.channel === "cli" ? <TerminalIcon sx={{ fontSize: 17, color: "var(--tq-link, #55697a)" }} />
             : <ChannelIcon channel={c.channel} sx={{ fontSize: 17 }} />}
         </Box>
-        <Typography noWrap data-tq-setup-label="" sx={{ color: INK, fontWeight: 600, fontSize: 13, flex: 1, minWidth: 0 }}>{c.title}</Typography>
+        {/* THE NAME STANDS WHOLE (2026-12-26: "Amazon (Seller Central &...", "North..." beside its pill): what does not fit beside it - its own brackets,
+            then the pill its border and its line already say - drops to a second row this one does not show */}
+        <Box sx={{ flex: 1, minWidth: 0, height: 20, overflow: "hidden", display: "flex", flexWrap: "wrap", alignItems: "center", alignContent: "flex-start", rowGap: 1 }}>
+        {[name, tail].map((words, i) => words && (
+          <Typography key={i} noWrap component="span" {...(i ? {} : { "data-tq-setup-label": "" })}
+            sx={{ color: INK, fontWeight: 600, fontSize: 13, lineHeight: "20px", flex: "0 1 auto", maxWidth: "100%", whiteSpace: "pre" }}>{words}</Typography>
+        ))}
         {c.ids?.length > 1 && (
-          <Box component="span" data-tq-conn-count={c.ids.length} sx={{ flexShrink: 0, px: 0.75, py: 0.1, borderRadius: 99, fontSize: 10, fontWeight: 600,
+          <Box component="span" data-tq-conn-count={c.ids.length} sx={{ flexShrink: 0, ml: "auto", px: 0.75, py: 0.1, borderRadius: 99, fontSize: 10, fontWeight: 600,
             lineHeight: 1.6, color: "var(--tq-link, #55697a)", bgcolor: "var(--tq-inset, #e9e3d8)" }}>{c.ids.length} connections</Box>
         )}
-        {connState(c) === "on" && !c.plain && (
-          <Box component="span" data-tq-conn-pill sx={{ flexShrink: 0, px: 0.75, py: 0.1, borderRadius: 99, fontSize: 10, fontWeight: 600,
+        {/* ...not under a heading that has said it already (Connected): there the name has the room */}
+        {connState(c) === "on" && !c.plain && !c.said && (
+          <Box component="span" data-tq-conn-pill sx={{ flexShrink: 0, ml: "auto", px: 0.75, py: 0.1, borderRadius: 99, fontSize: 10, fontWeight: 600,
             lineHeight: 1.6, color: "var(--tq-success, #47654a)", bgcolor: "var(--tq-inset, #e8efe6)", border: "1px solid var(--tq-border, #c9d8c5)" }}>Connected</Box>
         )}
+        </Box>
         <Box sx={{ width: 7, height: 7, borderRadius: "50%", bgcolor: connDot(c), flexShrink: 0 }} />
         {c.remove && <CardRemove {...c.remove} />}
       </Box>
-      <Typography sx={{ color: FAINT, fontSize: 11.5, lineHeight: 1.5, pt: 1, minHeight: "3em", boxSizing: "content-box",
+      <Typography sx={{ color: FAINT, fontSize: 11.5, lineHeight: 1.5, pt: 1, minHeight: "3em", boxSizing: "content-box", textWrap: "pretty",
         display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical", overflow: "hidden" }}>
         {c.desc}
       </Typography>
@@ -2151,8 +2161,9 @@ const firstRead = (c) => { try { const f = JSON.parse(c.ConfigJson || "{}").firs
 // word list over the error text that missed Gmail's "invalid_grant" and said "Not answering" over a sign-in to do (2026-11-19)
 export const connStateOf = (c) => c?.State?.state || "off";
 const PLAIN_LIT = { connected: "on", off: "off", not_signed_in: "off" };
+const litOf = (c) => PLAIN_LIT[connStateOf(c)] || "failing";
 const plainState = (c) => { const st = c.State || { state: "off", line: "Not set up" };
-  return [PLAIN_LIT[st.state] || "failing", st.state === "connected" && c.LastSyncAt ? `Connected${firstRead(c)} · checked ${timeAgo(c.LastSyncAt)}` : st.line]; };
+  return [litOf(c), st.state === "connected" && c.LastSyncAt ? `Connected${firstRead(c)} · checked ${timeAgo(c.LastSyncAt)}` : st.line]; };
 
 // A connector's card as the catalogue draws it - its status line said one way, wherever the card is shown (the first run's
 // questions show these same cards: the owner, 2026-10-15, "Don't create new ui. keep the same as we have in connections")
@@ -2165,10 +2176,10 @@ export const connCardOf = (c, sources, go, plain = false) => {
   // ...the catalogue's own line, in plain words too (connectorCatalog.cardStatus) - and its state said, not read back out of those words
   const status = cardStatus(c, { roles, srcs, label: m.srcLabel || "sources", read: firstRead(c).replace(/^ · /, ""), checked: c.LastSyncAt ? timeAgo(c.LastSyncAt) : "",
     keyNote: c.HasSecret ? "key saved" : ["ollama", "local_whisper"].includes(c.Type) ? "local — no key needed" : c.Type === "stt_server" ? "your server — key optional" : "no key yet" });
-  const [state, said] = plain ? plainState(c) : [PLAIN_LIT[connStateOf(c)] || "failing", status];
+  const [state, said] = plain ? plainState(c) : [litOf(c), status];
   // the product's own logo wins over the channel glyph: five AI cards sharing one sparkle,
   // or Jira and Linear both wearing 'boards', tells you nothing about which is which
-  return { key: `c${c.ConnectorId}`, type: c.Type, title: c.Name, desc: said, state, plain,
+  return { ...describe({ desc: said }, !plain && neverSetUp(c, srcs?.length) && lineOf(c.Type)), key: `c${c.ConnectorId}`, type: c.Type, title: c.Name, state, plain,
     channel: hasLogo(c.Type) ? c.Type : (m.channel || c.Type),
     haystack: `${c.Name} ${c.Type} ${m.desc || ""} ${(m.howto || []).join(" ")}`, go };
 };
@@ -2489,15 +2500,15 @@ export default function ConnectorsView({ onNavigate, browse = null, browseState 
     remove: removable(c) ? { conn: c, channel: META[c.Type]?.channel || "", reload: load } : null });
   // three shapes of card, said once instead of inline in five groups
   // ...the data source's connection said by the server's state (connectorcatalog.state): a failing or switched-off card read "connection ✓"
-  const connWord = (c) => ({ connected: "connection ✓", off: NOT_SET_UP })[connStateOf(c)] || `connection: ${c.State.line.toLowerCase()}`;
-  const dataDesc = (c, rtype) => connWord(c)
-    + ` · ${plural(reports.filter((s2) => (parse(s2.ConfigJson).type || "rest") === rtype).length, "report")}`;
+  const connWord = (c) => ({ connected: "connection ✓", off: neverSetUp(c) ? NOT_SET_UP : "switched off" })[connStateOf(c)] || `connection: ${c.State.line.toLowerCase()}`;
+  const usesOf = (rtype) => reports.filter((s2) => (parse(s2.ConfigJson).type || "rest") === rtype).length;
+  const dataDesc = (c, rtype) => `${connWord(c)} · ${plural(usesOf(rtype), "report")}`;
   const dataCards = (keys) => keys.flatMap((t) => allOf(t).filter(() => DATA_META[t]).map((c) => {
     const dm = DATA_META[t];
-    return { key: `d${c.ConnectorId}`, id: c.ConnectorId, sys: dm.title, title: c.Name, channel: t,
-      desc: connWord(c)
-        + (dm.types.length ? ` · ${plural(reports.filter((s2) => dm.types.includes(parse(s2.ConfigJson).type)).length, "report")}` : " · Private assistant")
-        + (dm.tag ? ` · ${dm.tag}` : ""),
+    const uses = reports.filter((s2) => dm.types.includes(parse(s2.ConfigJson).type)).length;
+    return { key: `d${c.ConnectorId}`, id: c.ConnectorId, sys: dm.title, title: c.Name, channel: t, state: litOf(c),
+      ...describe({ desc: connWord(c) + (dm.types.length ? ` · ${plural(uses, "report")}` : " · Private assistant") + (dm.tag ? ` · ${dm.tag}` : "") },
+        neverSetUp(c, uses) && lineOf(t)),
       haystack: `${dm.title} ${t} ${dm.desc} ${dm.types.join(" ")} ` + dm.howto.join(" "),
       go: () => setOpen({ kind: "connector", id: c.ConnectorId }), remove: removable(c) ? { conn: c, channel: "data", reload: load } : null };
   }));
@@ -2505,12 +2516,14 @@ export default function ConnectorsView({ onNavigate, browse = null, browseState 
   const specialCards = (type, title, rtype, haystack, desc = (c) => dataDesc(c, rtype)) => allOf(type).map((c) => ({
     // ...named for the system, never for the road to it (the owner, 2026-11-10): a card seeded as "Airtable MCP" reads "Airtable"
     key: `s${c.ConnectorId}`, id: c.ConnectorId, sys: title, title: String(c.Name || title).replace(/\s+MCP$/i, ""), channel: type,
-    desc: desc(c), haystack,
+    ...describe({ desc: desc(c), ...(litOf(c) === "failing" ? { state: "failing" } : {}) }, neverSetUp(c, rtype && usesOf(rtype)) && lineOf(type)), haystack,
     go: () => setOpen({ kind: "connector", id: c.ConnectorId }),
     // ...and these carry it too (the owner, 2026-11-06): SQL Server, remote Windows, Agent Desktop and Reason Network had Remove only on
     // their own page - the same channel the page's own Remove says (MssqlDetail, WinrmDetail: data)
     remove: removable(c) ? { conn: c, channel: type === "mssql" || type === "winrm" ? "data" : "", reload: load } : null,
   }));
+  // ...whether a coding CLI is connected, known with the count before the CLIs themselves are read: the card is in Connected from the first frame
+  const agentsOn = nOn > connectors.filter((c) => connStateOf(c) === "connected").length;
   const planned = types.filter((t) => t.status === "planned").map((t) => t.type);
   // `rest` catches whatever the server starts advertising that this file has not been taught
   // about yet, so a new planned type never silently vanishes from the catalog
@@ -2519,7 +2532,7 @@ export default function ConnectorsView({ onNavigate, browse = null, browseState 
       channel: t, haystack: `${t} planned`, planned: true }));
   // a mailbox preset not yet made into a card: one press makes an IMAP card with its servers filled in, and opens it
   const presetCards = (types) => presetsLeft(types, connectors).map((t) => ({
-    key: `preset-${t}`, title: PRESETS[t].title, desc: PRESETS[t].desc, channel: "email",
+    key: `preset-${t}`, title: PRESETS[t].title, desc: lineOf(t), channel: "email",
     haystack: `${t} ${PRESETS[t].title} ${PRESETS[t].desc} ${(PRESETS[t].match || []).join(" ")} imap email mail`,
     go: async () => {
       try { const { data } = await api.post("/api/connectors", presetBody(t)); await load(); setOpen({ kind: "connector", id: data.connectorId }); }
@@ -2540,9 +2553,9 @@ export default function ConnectorsView({ onNavigate, browse = null, browseState 
 
   const groups = oneCardPerSystem(oneCardPerType(onceEach([
     { title: "AI — agents & models", cards: [
-      { key: "agents", title: noun("cli_agents"), desc: `Claude / Codex / Qwen Code / OpenCode / Kimi / Gemini — connect a coding CLI. Choose the default and model in ${placeName("sorting")}`,
+      { key: "agents", title: noun("cli_agents"), desc: lineOf("agents"),
         channel: "cli", haystack: "ai cli agents claude codex qwen 通义千问 opencode deepseek 深度求索 kimi moonshot 月之暗面 glm 智谱 minimax gemini command args resume", go: () => setOpen({ kind: "agents" }),
-        ...cliCardOf(clis) },
+        ...(clis ? cliCardOf(clis) : agentsOn ? { state: "on" } : {}) },
       ...channelCards(AI_SHELF),
       ...catalogCards("AI — agents & models"),
     ]},
@@ -2553,11 +2566,11 @@ export default function ConnectorsView({ onNavigate, browse = null, browseState 
       cards: [
         // ...a page to set things on, not a connection: no Connected ring (it wore one, read off a line that never said "off")
         { key: "builtin-voice", title: "Windows / browser voice", channel: "ai", guide: true,
-          desc: "Choose built-in dictation and test the microphone. No API key.",
+          desc: lineOf("builtin-voice"),
           haystack: "windows browser edge chrome built in speech microphone dictation voice",
           go: () => setOpen({ kind: "builtin-voice" }) },
         { key: "voice-vocabulary", title: "Shared voice vocabulary", channel: "ai", guide: true,
-          desc: "one system-wide list used by every voice connector and mic",
+          desc: lineOf("voice-vocabulary"),
           haystack: "custom shared voice vocabulary words phrases domain names acronyms",
           go: () => setOpen({ kind: "voice-vocabulary" }) },
         ...channelCards(["gemini_stt", "groq_stt", "openai_stt", "deepgram", "elevenlabs_stt", "assemblyai", "speechmatics", "gladia", "azure_speech",
@@ -2603,12 +2616,12 @@ export default function ConnectorsView({ onNavigate, browse = null, browseState 
         (c) => (c.Active ? "on · only the people you trust reach your agents" : "off · teammates' agents and yours, peer to peer")),
       // the owner's desktop apps through their accessibility tree - Vercel's agent-desktop, off until the owner turns it on (agentdesktop.py)
       ...specialCards("agent_desktop", "Agent Desktop", "", "agent desktop agent-desktop vercel desktop apps windows computer use accessibility",
-        (c) => (c.Active ? "on · your agents can operate desktop apps; what can't be undone waits for you" : "off · your agents leave desktop apps alone")),
+        (c) => (c.Active ? "on · agents use your apps; what can't be undone waits" : "off · your agents leave desktop apps alone")),
       ...catalogCards("Agent tools")] },
     /* THE SIGN-INS A SYSTEM NEEDS, kept ahead of time (the owner, 2026-11-03): one place for every site an agent signs into in its browser -
        the vault's own list and form (SavedSignins), the same one Settings > Agent permissions shows */
     { title: "Sign-ins", note: "Sites an agent signs into in its browser. Taskuary types a saved sign-in into the site's own page; the agent never sees it.",
-      cards: [{ key: "signins", title: "Saved sign-ins", guide: true, desc: "Add or remove the sign-ins Taskuary types for your agents",
+      cards: [{ key: "signins", title: "Saved sign-ins", guide: true, desc: lineOf("signins"),
         haystack: schema.panels["panel:signins"].words,
         go: () => setOpen({ kind: "signins" }) }] },
     { title: "Developer", cards: [...channelCards(["github", "gitlab", "azdo", "bitbucket", "sentry", "pagerduty"]), ...catalogCards("Developer")] },
@@ -2647,7 +2660,7 @@ export default function ConnectorsView({ onNavigate, browse = null, browseState 
     ]},
     { title: "Wallets & onchain", cards: [
       { key: "alchemy-wallet", title: "Alchemy Agent Wallet", channel: "alchemy", guide: true,
-        desc: "Create a wallet in Alchemy and approve a CLI session for this computer",
+        desc: lineOf("alchemy-wallet"),
         haystack: "alchemy wallet agent wallet cli create connect session local evm solana",
         go: () => setOpen({ kind: "alchemy-wallet" }) },
     ]},
@@ -2675,21 +2688,22 @@ export default function ConnectorsView({ onNavigate, browse = null, browseState 
     const all = groups.flatMap((g) => g.cards);
     const connected = nOn ?? connectors.filter((c) => connStateOf(c) === "connected").length;
     const openCard = all.find((c) => c.key === browseState.open);
-    const sec = sectionOr(browseState.section, groups.map((g) => g.title));
-    const inSection = asking ? hits : (groups.find((g) => g.title === sec)?.cards || []);
+    const shelves = connectedFirst(groups);
+    const sec = sectionOr(browseState.section, shelves.map((g) => g.title));
+    const inSection = asking ? hits : (shelves.find((g) => g.title === sec)?.cards || []);
     return browse({
       title: "Connections",
       summary: browseSummary(connected, all),
-      sections: groups.map((g) => ({ key: g.title, label: sectionName(g.title), n: g.cards.length || null })),
+      sections: shelves.map((g) => ({ key: g.title, label: sectionName(g.title), n: g.cards.length || null })),
       section: asking ? "" : sec,
       onSection: (key) => { setQ(""); setOpen(null); onBrowseState?.({ section: key, open: null }); },
       note: err || (asking ? "" : groups.find((g) => g.title === sec)?.note || ""),
       // ...the card opened names its connector, so the address can (canvasLinks.hashFor) - a guide card has none and is its section's
-      cards: inSection.map((c) => ({ key: c.key, node: <ConnCard c={{ ...c, go: c.go && (() => { c.go();
+      cards: inSection.map((c) => ({ key: c.key, node: <ConnCard c={{ ...c, said: !asking && sec === CONNECTED, go: c.go && (() => { c.go();
         onBrowseState?.({ ...browseState, section: asking ? c.crumb || sec : sec, open: c.key,
           connector: c.key === "agents" ? "cli-agents" : /^[cds](\d+)$/.exec(c.key)?.[1] || "" }); }) }} /> })),
       detail, openKey: browseState.open || (conn ? `c${conn.ConnectorId}` : ""),
-      openLabel: openCard ? `the ${openCard.title} connector card (Connections), ${openCard.desc}` : conn ? `the ${conn.Name} connector card (Connections)` : "",
+      openLabel: openCard ? `the ${openCard.title} connector card (Connections), ${openCard.status || openCard.desc}` : conn ? `the ${conn.Name} connector card (Connections)` : "",
       search: <BrowseSearch name="Search connectors" value={q} onChange={search} words={pageWords} />,
       query: asking ? q : "", plain: said.plain, empty: "Nothing in this section yet.", noneAction: said.plain ? <NoCard q={said.plain} onSignins={toSignins} /> : null,
       // a card removed is gone, and the page back on the list: its Undo stands here (RemoveConnection)

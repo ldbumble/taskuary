@@ -1,6 +1,6 @@
 // WHERE A LINE CAME FROM, SEEN BEFORE IT IS READ (the owner, 2026-12-24: "maybe we should have a logo also on it"; and of the round marks that stood beside
 // each box, 2026-12-25: "it's not clean ... maybe it should just be the outline of the actual input"): the app's own logo of the place it came in by
-// (logos.jsx), small and bare in its head, before the name - his own lines wear none, and that says whose they are: every box is one grey (generalWorkspace.css).
+// (logos.jsx), small and bare in its head, before the name - his own lines wear none, and their outline says whose they are (generalWorkspace.css).
 // The one table of what a channel looks like in the chat
 import React from "react";
 import MailOutlineIcon from "@mui/icons-material/MailOutline";

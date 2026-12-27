@@ -224,8 +224,8 @@ const sql = (raw) => {
 const database = (args, raw) => sql(raw) || did(/\.(schema|tables)|\\d/.test(raw) ? "Checked the database's tables" : args.some((a) => /\.sql$/i.test(a)) ? `Ran ${file(args.find((a) => /\.sql$/i.test(a))) || "a SQL file"} on the database` : "Opened the database");
 
 const on = (verb, what, args) => { const f = args.filter((a) => !a.startsWith("-")).map((a) => file(a) || place(a)).filter(Boolean); return `${verb} ${f.length ? list(f) : what}`; };
-const things = (text, valued = []) => (args) => { const f = bare(args, valued).map((a) => file(a) || place(a)).filter(Boolean);
-  return did(f.length ? text.replace("%", list(f)) : / in %$/.test(text) ? text.replace(" in %", "") : text.replace("%", /installed/.test(text) ? "a program" : "a file")); };
+const things = (text, valued = []) => (args) => { const said = (what) => text.split("%").join(what); const f = bare(args, valued).map((a) => file(a) || place(a)).filter(Boolean);
+  return did(f.length ? said(list(f)) : / in %$/.test(text) ? text.slice(0, -5) : said(/installed/.test(text) ? "a program" : "a file")); };
 const DOCKER = { ps: "Listed the running containers", images: "Listed the container images", logs: "Read a container's log", inspect: "Looked at a container", stats: "Checked the running containers", version: "Checked the Docker version", info: "Checked Docker" };
 const DOCKER_ACT = { build: "Built a container image", run: "Started a container", start: "Started a container", stop: "Stopped a container", restart: "Restarted a container", rm: "Deleted a container", rmi: "Deleted a container image", pull: "Pulled a container image", push: "Pushed a container image", up: "Started the containers", down: "Stopped the containers", exec: "Ran a command in a container", kill: "Stopped a container", prune: "Cleaned up Docker", cp: "Copied files with a container", login: "Signed in to the container registry" };
 const docker = (args) => { const b = bare(args, ["-f", "--file", "-p", "--project-name", "-t", "--tag", "--name", "-e", "-v", "--network"]); const v = ["compose", "container", "image", "volume", "network", "system", "buildx"].includes(b[0]) ? b[1] : b[0];

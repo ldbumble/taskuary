@@ -15,7 +15,7 @@ test("an AI card offers its harness's own Install where it is missing and Update
 test("the CLI agents card is on only when a CLI is connected; installed alone is off and says so", () => {
   const clis = [{ name: "claude", label: "Claude Code", installed: true, configured: false }, { name: "codex", label: "OpenAI Codex CLI", installed: true, configured: false },
     { name: "qwen", label: "Qwen Code", installed: false, configured: false }];
-  assert.deepEqual(cliCardOf(clis), { state: "off", desc: "2 installed on this computer · none connected - open to connect one" });
+  assert.deepEqual(cliCardOf(clis), { state: "off", desc: "2 installed on this computer, none connected yet" });
   clis[0].configured = true;
   assert.deepEqual(cliCardOf(clis), { state: "on", desc: "Connected: Claude Code" });
   // a saved connection to a CLI that is not on this machine is not "Connected" (a fresh install, 2026-10-20)

@@ -172,7 +172,8 @@ export const createAppTheme = (mode = "light") => createTheme({
       // scroll, and a box that overflows by a pixel shows up as a pair of stray arrows at
       // its edge. Thin, arrowless, the app's own colour, everywhere; nothing else changes.
       // Chromium ignores the ::-webkit-scrollbar rules once scrollbar-width is set, so the
-      // standard property is for Firefox only; Edge and Chrome take the webkit rules below
+      // standard property is for Firefox only; Edge and Chrome take the webkit rules below. SO NO BOX SETS ITS OWN `thin`: the chat did, and wore
+      // the browser's gray bar with its arrows beside the app's own (2026-12-26). A box that shows no bar at all says `none`
       "@supports not selector(::-webkit-scrollbar)": { "*": { scrollbarWidth: "thin", scrollbarColor: "var(--tq-scrollbar, #d3ccc1) transparent" } },
       "b, strong": { fontWeight: 600 },
       "*::-webkit-scrollbar": { width: 8, height: 8 },

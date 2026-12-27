@@ -2726,7 +2726,7 @@ export default function TaskPage({ taskId: asked, made = null, listRow = null, o
                         liveSid={term?.alive && term.mode === "assistant" ? term.sid : ""}
                         mails={storedMessages} reviews={detail?.reviews || []} checklist={detail?.checklist || null} next={chatCards}
                         onAnswered={() => { findTerm(selected); loadTasks(); loadDetail(selected); onChanged?.(); }}
-                        noAiSaid={!notDone || (failedRun && runFix?.href === place("ai").href)} noTools={!liveSession} chat
+                        left={(notDone && taskState1?.left) || undefined} noAiSaid={!notDone || (failedRun && runFix?.href === place("ai").href)} noTools={!liveSession} chat
                         opening={agentOpening} seed={chatSeed}
                         came={{ label: detail?.madeBy?.head || cameChip(sourceMessage) || (sources.length ? cameFromLabel(sources) : fromWorkflow ? `Routine · ${fromWorkflow.title}` : made?.came || "Came from"),
                           title: "Where this came from - opens it", onOpen: twoUp ? () => openSection("from") : null }}

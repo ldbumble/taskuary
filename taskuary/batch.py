@@ -445,6 +445,23 @@ def report(store, tid, place: int, result: str, overlap: str = '', settled: bool
             **({'next': ready} if ready else {})}
 
 
+LEFT = {'merge': 'ready to merge', 'close': 'to close', 'changes': 'needs a change'}
+def left(store, t: dict) -> list:
+    """WHAT THE AGENT OF TASK `t` STOPPED WITH UNFINISHED, whatever its items are and wherever they came from: [{what, on}] - `on` 'github' for one whose
+    checks still run (ci.check_task tells its agent once they are in), else his (locked rule 6; the owner, 2026-12-26: "it drops me"). [] before any
+    agent worked it: nothing is left by nobody."""
+    tid = t.get('TaskId')
+    if not str(t.get('SourceRef') or '').startswith(PREFIX) or not (live(tid) or finished(store, tid)): return []
+    from . import ci
+    runs = ci.pending(store, tid)
+    def one(i):
+        p = pull(i.get('Link')); name = f"#{p[1]}" if p else i.get('Title') or f"item {i['Place']}"
+        if i['State'] != 'needs_you': return {'what': f'{name}: not finished', 'on': 'you'}
+        if i.get('Propose') == 'merge' and p and f'{p[0]}#{p[1]}'.lower() in runs: return {'what': f"{name}: GitHub's checks still run", 'on': 'github'}
+        return {'what': f"{name}: {LEFT.get(i.get('Propose')) or 'reviewed, waiting for your decision'}", 'on': 'you'}
+    return [one(i) for i in store.batch_items(tid) if i['State'] in ('waiting', 'working', 'needs_you') and i.get('Fix') != 'running']
+
+
 def ending(store, tid) -> str:
     """What is left once every item is worked, for the agent's one next step: the ones that end on a press, on one card with a row each - the pull
     requests by what each one's review proposes (mergeset). '' while an item waits, or where each has its card."""

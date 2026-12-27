@@ -12439,7 +12439,7 @@ def _poll_reports(backfill_hours: float = 0, what: str = 'syncing',
             logger.warning(f'retrying stranded triage failures failed: {e}')
         _lap('judging')
         # the git loop: a task's PR is watched here, and a red build goes back to the agent
-        # that wrote the code (ci.py) - off unless the owner turned ci_watch on
+        # that wrote the code (ci.py)
         _status_progress(target_store, status, what, phase='checking')
         try:
             from . import ci

@@ -1,14 +1,14 @@
 {
  "/api/version": {
-  "version": "0.5.1.5",
+  "version": "0.5.1.6",
   "started": "2026-12-05 21:55:39",
   "cli_installer_revision": 2,
   "log": "C:\\Users\\dana\\AppData\\Local\\Temp\\taskuary-demo\\taskuary.log"
  },
  "/api/build": {
   "asset": "index-u1DcBirM.js",
-  "version": "0.5.1.5",
-  "disk_version": "0.5.1.5"
+  "version": "0.5.1.6",
+  "disk_version": "0.5.1.6"
  },
  "/api/demo": {
   "demo": true,
@@ -296,13 +296,6 @@
     "Description": null,
     "UpdatedBy": "migration",
     "Default": null
-   },
-   {
-    "Name": "ci_watch",
-    "Value": "off",
-    "Description": null,
-    "UpdatedBy": null,
-    "Default": "off"
    },
    {
     "Name": "cli_tests",

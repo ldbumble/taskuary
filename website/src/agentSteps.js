@@ -340,6 +340,7 @@ const OWN = {
   skills: (a) => { const n = a.skill || a.name; return n ? { kind: "skill", summary: `Read your skill ${quoted(n)}`, skill: String(n) } : { kind: "read", summary: "Read your skills" }; },
   routines: (a) => { const n = a.routine || a.name; return { kind: "read", summary: n ? `Read your routine ${quoted(n)}` : "Read your routines" }; },
   handover: () => ({ kind: "page", summary: "Handed you a step on the page" }),
+  reportitem: (a) => ({ kind: "plan", summary: a.item ? `Noted what it found on item ${a.item}` : "Noted what it found on an item" }),
 };
 // ...AND AN AI CARD'S OWN HANDS (apiagent.py) in the words the CLI's take (design round 5, 2026-11-19: the API walk read "Used browser open on ..."):
 // its browser through the browser's own grammar, the sign-up and its tool finder by what they did

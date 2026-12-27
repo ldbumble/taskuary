@@ -743,3 +743,11 @@ test("a connection a step used is named by its card and opens from the row", () 
   assert.ok(mcp.link && mcp.summary.includes(`(${mcp.link.words})`) && mcp.link.href === "#connector=linear", JSON.stringify(mcp));
   assert.equal(describeCall("mcp__somethingelse__do_it", {}).link, undefined, "a server with no card is plain words");
 });
+
+test("an item's report is named as one, never by its words (the owner's live chat, 2026-12-27: \"Running You approved PR #12 ...\")", () => {
+  const said = { k: "tool", name: "mcp__taskuary__report_item", text: "You approved PR #12, and GitHub merged it.", status: "completed", id: "c1", tool_kind: "execute" };
+  const [row] = stepsOf([{ type: "assistant", blocks: [said] }].flatMap((m) => m.blocks));
+  assert.equal(describeCall(said.name, {}).summary, "Noted what it found on an item");
+  assert.equal(describeCall(said.name, { item: 2 }).summary, "Noted what it found on item 2");
+  assert.ok(!row || !/You approved/.test(row.summary || row.label || ""));
+});

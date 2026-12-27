@@ -6,7 +6,7 @@ on a failed card, "You signed in to" over a sign-up, "triage: ..." on a row, "th
 that shows him a fact calls `owner` and never borrows the agent's sentence. What a tool printed is the agent's to read; he gets the one
 line where the tool says why (`reason`).
 """
-import re
+import json, re
 
 # ...a tool's frame around its reason is where, never why: git's file lists and hints, PowerShell's "At line:1 char:66" and its `+ ~~~` marks
 _LISTED = re.compile(r'^([ MADRCU?!]{1,2}\s+\S+|[0-9a-f]{7,40}\s.*|[^\s:]+[/\\][^\s]+)$')
@@ -125,7 +125,9 @@ def owner(e: dict) -> str:
 
 def step_why(output) -> str:
     "A failed step's line under its row: the one line where the tool says why, in his words when it is raw."
-    r = reason(output)
+    try: j = json.loads(str(output or ''))              # ...a Taskuary tool's JSON answer says it by name: its first line is a brace ("Why: {", 2026-12-27)
+    except ValueError: j = None
+    r = reason(j['not_done'] if isinstance(j, dict) and j.get('not_done') else output)
     return f"Why: {plain(r, 'any') if raw(r) else r}" if r else 'It stopped without saying why.'
 
 

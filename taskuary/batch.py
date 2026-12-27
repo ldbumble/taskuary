@@ -441,7 +441,10 @@ def report(store, tid, place: int, result: str, overlap: str = '', settled: bool
     """`taskuary --item n --result ...` from the batch's own session: one item's finding goes on its line."""
     it = next((i for i in store.batch_items(tid) if int(i['Place']) == int(place)), None)
     if not it: return {'ok': False, 'why': f'there is no item {place} in this batch - the items are numbered 1 to {len(store.batch_items(tid))}'}
-    if it['State'] == 'ended': return {'ok': False, 'why': f"item {place} already ended upstream: {it.get('EndedWhy') or ''}"}
+    # ...one his press already ended is no refusal: it answered "not done ... go on with what does not hang on it", never naming the item that still waited,
+    # and its agent stopped there (2026-12-27)
+    if it['State'] == 'ended':
+        return {'ok': True, 'item': place, 'state': 'ended', 'done': f"item {place} is over: {it.get('EndedWhy') or 'it ended upstream'}", **({'next': n} if (n := ending(store, tid)) else {})}
     set_item(store, tid, it['ConversationId'], actor, State='done' if settled else 'needs_you',
              Result=' '.join(str(result or '').split())[:1200], Overlap=' '.join(str(overlap or '').split())[:400] or None,
              Propose=propose if propose in PROPOSALS else None)
@@ -487,9 +490,9 @@ def left(store, t: dict) -> list:
 
 def ending(store, tid) -> str:
     """What is left once every item is worked, for the agent's one next step: the ones that end on a press, on one card with a row each - the pull
-    requests by what each one's review proposes (mergeset). '' while an item waits, or where each has its card."""
+    requests by what each one's review proposes (mergeset) - or, before that, the items nobody has reviewed yet. '' where each has its card."""
     its = store.batch_items(tid)
-    if any(i['State'] in ('waiting', 'working') for i in its): return ''
+    if todo := [i for i in its if i['State'] in ('waiting', 'working')]: return f'not reviewed yet: item {places(store, todo)}'
     from . import mergeset
     has = {i['ItemId'] for r in store._rows("SELECT * FROM review WHERE TaskId=? AND Status IN ('pending','held')", (tid,)) if (i := item_of(store, r))}
     left = [i for i in its if i['State'] == 'needs_you' and not pull(i.get('Link')) and i['ItemId'] not in has]

@@ -106,6 +106,7 @@ def test_a_failed_steps_row_says_why_in_his_words():
     for r in RAWS: _clean(say.step_why(r), 'step row')
     assert say.step_why("U a.js\nerror: failed to push some refs\nhint: pull first") == 'Why: error: failed to push some refs'
     assert say.step_why('') == 'It stopped without saying why.'
+    assert say.step_why('{\n "not_done": "there is no item 9",\n "next": "go on",\n "ok": false\n}') == 'Why: there is no item 9'
 
 
 def test_one_road_for_a_failures_words():

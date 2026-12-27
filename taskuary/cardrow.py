@@ -110,8 +110,12 @@ def retry(store, tid, ask: str) -> list:
     if not got: return []
     from . import card
     detail = json.loads(got['Detail']); rids = detail['rids']
-    if not detail.get('waits') and not any((r := store.get_review(rid)) and r['Status'] in ('pending', 'held')
-                                           and not card.press_failed(r) for rid in rids): return []
+    if not any((r := store.get_review(rid)) and r['Status'] in ('pending', 'held') and not card.press_failed(r) for rid in rids):
+        # ...all settled: its answer again, but never over what he, or a message, asked since - the same call is then a new one, with its own card
+        marks = ','.join('?' * len(rids))
+        if not detail.get('waits') or store._one(
+                "SELECT Id FROM event WHERE TaskId=? AND Kind IN ('said','message') AND Id>(SELECT IFNULL(MAX(Id), 0) FROM event WHERE TaskId=? AND Kind='card' "
+                f"AND json_extract(Body, '$.rid') IN ({marks})) LIMIT 1", (int(tid), int(tid), *rids)): return []
     if store._one("SELECT Id FROM audit WHERE EntityType='review' AND EntityId=? AND Action=? AND Id>? LIMIT 1",
                   (rids[0], RECEIVED, got['Id'])): return []
     return rids

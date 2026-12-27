@@ -635,6 +635,14 @@ def test_a_lost_call_made_again_waits_at_the_card_it_raised(world, road):
     assert len(w.cards()) == 1 and len(w.sent) == 1, 'one letter, one card'
 
 
+def test_a_letter_he_asks_for_after_his_no_to_a_lost_call_is_a_new_card(world):
+    "The same call again was answered with his old no: he had asked for it since, and no card came up."
+    w = world('codex-acp', [[{**PROPOSE, 'drop': 1}, {'wait': 5}, {'say': 'Waiting.'}], [PROPOSE, {'say': 'On its card.'}], *NEXT])
+    w.line('Ask Erin to move the renewal call'); assert until(lambda: w.cards('pending'), 25); time.sleep(2)
+    w.press(w.cards()[0]['ReviewId'], verb='reject'); until(lambda: not w.page()['working'], 15)
+    w.line('Send it after all'); assert until(lambda: w.cards('pending'), 25), [e.get('answer') for e in w.events('call')]
+
+
 def test_a_lost_call_of_several_made_again_hears_the_one_he_sent_meanwhile(world):
     "Made again it waited at the one still open alone, and its answer left out the letter that had gone."
     two = {'call': 'propose', 'args': {'kind': 'email', 'items': [{'to': ERIN, 'subject': 'Renewal call', 'text': LETTER},

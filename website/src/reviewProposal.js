@@ -602,9 +602,9 @@ export const outcomeOf = (review) => {
 // why it waits said once, the folder once, the steps numbered, every command under one "Show the commands", one Approve that runs them in order
 // (the one decide door) and one Dismiss. A step held after the owner wrote again is another turn's card. Each item: { key, reviews }
 export const isHeldStep = (r) => proposalFrom(r)?.action === "shell_act";
-// ...a proposal the owner pressed, kept as its pressed card (PassedCard) - a close-out's press is its own card's (closeoutState)
+// ...a proposal the owner pressed, kept as its pressed card (PassedCard) - a merge or a close among them (locked rule 10: the owner's app, 2026-12-27: an approved merge left a blank where its card stood)
 // ...and one whose press FAILED (verdicts: settled with its error, the owner 2026-11-16 - no Try again): the error is its line, its agent sets up what goes next
-export const decidedAsk = (r) => decided(r) && !isHeldStep(r) && !closeoutOf(r);
+export const decidedAsk = (r) => decided(r) && !isHeldStep(r);
 const turnKey = (r) => { const p = proposalFrom(r); return p?.turn == null ? `rv${r.ReviewId}` : `${r.TaskId}|${p.sid || ""}|${p.turn}|${p.where || p.cwd || ""}`; };
 // ...AND A STEP HELD AFTER HIS PRESS ON THAT CARD IS A NEW CARD (walk 30: his press failed, the agent held curl.exe in its stead, and it was
 // stacked on the failed card - two steps of one name over words saying "a new action card"): a card he pressed shows its result where it

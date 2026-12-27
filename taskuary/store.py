@@ -141,7 +141,14 @@ class _Writer(sqlite3.Connection):
             return
         if self.in_transaction: self._flush()
         self.__dict__.pop('marks', None); self.__dict__.pop('flushed', None); self.__dict__['nw0'] = self.__dict__.get('nw', 0)
-        return super().commit()
+        self.__dict__['landing'] = True
+        try: return super().commit()
+        finally: self.__dict__['landing'] = False
+    # ...IN A TRANSACTION UNTIL ITS COMMIT HAS LANDED: sqlite says it is out of one as the commit begins, while every reader still sees the rows
+    # from before it - a look in that beat kept them under the new count (SQLiteStore._rows), and a call held at a card his press had settled
+    # slept on to its next recheck, half a minute (macOS CI, 2026-12-25)
+    @property
+    def in_transaction(self): return super().in_transaction or self.__dict__.get('landing', False)
     def _undid(self, since):
         "Writes were undone: what was read of them is no read - a new epoch for every kept read (read_gen). A read-only step undone moves nothing."
         d = self.__dict__

@@ -364,7 +364,7 @@ def test_loopback_browser_callback_without_a_terminal_socket(monkeypatch, allow_
     monkeypatch.setattr(clisetup.webbrowser, 'open', opened)
     sid = c.post('/api/cli/setup', json={'name':'codex', 'login':True}).json()['sid']
     try:
-        assert until(lambda: opened.called)
+        assert until(lambda: opened.call_args)
         url = opened.call_args.args[0]
         assert url.startswith('https://vendor.example/oauth/authorize?port=')
         conn = HTTPConnection('127.0.0.1', allow_test_port(int(url.split('=')[-1])), timeout=5)

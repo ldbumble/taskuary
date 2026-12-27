@@ -90,6 +90,9 @@ def test_all_raw_projection_tables_have_atomic_dirty_triggers_and_rollback_is_cl
         store.cx.execute('''INSERT INTO task_artifact (TaskId,Name,Path,CreatedAt)
             VALUES (?,?,?,?)''', (task, 'owner.txt', '/synthetic/owner.txt', NOW))
         store.cx.commit()
+    # ...the chat log's worker has judged the new task (origin.judge writes its row) before a write is counted: landing mid-count it was a second one
+    from taskuary import chatlog
+    assert chatlog.settled()
     store.reconcile_processing_membership(fixed_now=NOW)
     complete = store.processing_reconcile_status()
 
@@ -587,6 +590,7 @@ def _writes(store, rng):
 @pytest.mark.parametrize('seed', range(3))
 def test_the_census_of_what_a_write_reaches_is_the_full_census(tmp_path, monkeypatch, seed):
     import random, sqlite3
+    from taskuary import chatlog
     rng, store = random.Random(seed), SQLiteStore(str(tmp_path / 'cut.db'))
     tasks = [store.create_task({'Title': f'Thread {i}'}, 'fixture') for i in range(6)]
     for i in range(30): add_message(store, task=rng.choice(tasks + [None]), subject=f'm{i}')
@@ -601,6 +605,7 @@ def test_the_census_of_what_a_write_reaches_is_the_full_census(tmp_path, monkeyp
         what, write = rng.choice(writes)
         try: write()
         except sqlite3.IntegrityError: continue
+        assert chatlog.settled(30)      # ...what the write queued has written too: landing after the copy, it was in one census and not the other
         # ...an identity row written by hand dirties nothing a reader watches (the census's own tables never do): the copy, opened, runs one
         store._exec('UPDATE processing_reconcile_state SET DirtyGeneration=DirtyGeneration+1')
         before = {r[0] for r in store.cx.execute('SELECT ItemId FROM processing_item')}

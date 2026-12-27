@@ -10,9 +10,9 @@ jobs:
       fail-fast: false
       matrix:
         what:
-          - qt:new:light
-          - qt:new:dark
-          - rc:new
+          - sr:new:light
+          - sr:new:dark
+          - sr:old:light
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
@@ -60,6 +60,8 @@ jobs:
             dm:*) npm run build:demo && node browser/look-demo.mjs "$RUNNER_TEMP/look" "${WHAT##*:}" ;;
             qt:old:*) git fetch -q --depth 1 origin master && git checkout -q FETCH_HEAD -- src && TASKUARY_SHOW_SCROLLBARS=1 node browser/look-quiet.mjs "$RUNNER_TEMP/look" old "${WHAT##*:}" ;;
             qt:new:*) TASKUARY_SHOW_SCROLLBARS=1 node browser/look-quiet.mjs "$RUNNER_TEMP/look" new "${WHAT##*:}" ;;
+            sr:old:*) git fetch -q --depth 1 origin master && git checkout -q FETCH_HEAD -- src && node browser/look-steps.mjs "$RUNNER_TEMP/look" old "${WHAT##*:}" ;;
+            sr:new:*) node browser/look-steps.mjs "$RUNNER_TEMP/look" new "${WHAT##*:}" ;;
             rc:*) mkdir -p "$RUNNER_TEMP/look" && node browser/rule-checks.mjs --out "$RUNNER_TEMP/look/rule-checks.json" ;;
             glyph:old) git fetch -q --depth 1 origin clean-prompt && git checkout -q FETCH_HEAD -- src && node browser/look-glyph.mjs "$RUNNER_TEMP/look" old ;;
             glyph:new) node browser/look-glyph.mjs "$RUNNER_TEMP/look" new ;;

@@ -208,7 +208,7 @@
 .tq-stage-mode button { border: 0; background: transparent; padding: 4px 10px; font: 600 10.5px 'IBM Plex Sans', system-ui, sans-serif; color: var(--tq-secondary, #6e685f); cursor: pointer; white-space: nowrap; }
 .tq-stage-mode button.on { background: var(--tq-inset, #eae4d8); color: var(--tq-link, #55697a); }
 /* a SIZE container: the item on the table is as tall and as wide as this body (100cqh / 100cqw), in CSS, always current */
-.tq-chat-body { --tq-body-top: 18px; flex: 1; min-height: 0; overflow-y: auto; padding: var(--tq-body-top) 20px 8px; scroll-behavior: smooth; container-type: size; }
+.tq-chat-body { flex: 1; min-height: 0; overflow-y: auto; padding: 18px 20px 8px; scroll-behavior: smooth; container-type: size; }
 .tq-chat-inner { width: min(980px, 100%); margin: 0 auto; }
 .tq-msg { display: grid; grid-template-columns: 28px minmax(0, 1fr); column-gap: 10px; margin-bottom: 16px; }
 .tq-msg .avatar { width: 26px; height: 26px; display: grid; place-items: center; box-sizing: border-box; }   /* the logo itself, no disc */
@@ -821,7 +821,7 @@
   .tq-chat-head .who b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .tq-stage-mode button { padding: 4px 7px; }
   .tq-msg.you .body { max-width: 92%; }
-  .tq-chat-body { --tq-body-top: 12px; padding: var(--tq-body-top) 12px 6px; }
+  .tq-chat-body { padding: 12px 12px 6px; }
   .tq-compose, .tq-btw, .tq-handed { padding-left: 12px; padding-right: 12px; margin-left: 12px; margin-right: 12px; }
 }
 
@@ -862,14 +862,6 @@
 /* ...and not over an item PUT DOWN (folded to its line) while the next is on its way (the owner, 2026-10-30: "nothing shows ... until the first
    4 of the fyi come onto the canvas. add a ..."): the floor held a blank screen under the folded line and the dots under it, out of sight */
 .tq-chat-inner > .tq-canvas-live:not(:has([data-tq-folded])):not(:has(~ .tq-msg:not(.tq-pending), ~ .tq-canvas-live, ~ .tq-live-card, ~ .tq-browse-line:not(:empty))) { min-height: calc(100cqh + 14px); }   /* an empty browse line may follow */
-/* ...AND THE ONLY THING ON IT, IT STANDS AT THE TOP WITH NOTHING TO SCROLL (2026-12-26): the body held 26px more than its height, all of it its own
-   padding - so an open task and a page each had a second scrollbar, nearly as tall as the canvas, that moved nothing. With lines above it the
-   body scrolls to it as before; first and last, it takes the body's top padding itself and stands just where that scroll put it. A task fills
-   the body (its foot 12px off the edge, as it was); a page is as long as what is on it, so there the floor gives way and never the gap at its end */
-.tq-chat-inner > .tq-canvas-live:first-child:not(:has([data-tq-folded])):not(:has(~ .tq-msg:not(.tq-pending), ~ .tq-canvas-live, ~ .tq-live-card, ~ .tq-browse-line:not(:empty))) {
-  margin-top: calc(-1 * var(--tq-body-top)); margin-bottom: calc(var(--tq-body-top) - 14px); }
-.tq-chat-inner > .tq-browse-line.tq-canvas-live:first-child:not(:has([data-tq-folded])):not(:has(~ .tq-msg:not(.tq-pending), ~ .tq-canvas-live, ~ .tq-live-card, ~ .tq-browse-line:not(:empty))) {
-  margin-bottom: 14px; min-height: calc(100cqh + var(--tq-body-top) - 14px); }
 /* Expand: the view alone, the conversation around it hidden - its own box never changes size (CanvasItem) */
 .tq-chat-inner.expanded > :not(.tq-canvas-live) { display: none; }
 /* NOT a padding change: the task view is sized off this body (100cqh), so a smaller padding here grew the pane on Expand */

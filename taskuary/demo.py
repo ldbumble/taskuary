@@ -1932,6 +1932,37 @@ BK_SKILL_MD = ('---\nname: quarter-review\ndescription: How the shop\'s quarter 
                    ('How to show it', 'Three numbers first, then one chart of the weeks, then the table of what to watch.'))) * 4)
 
 
+def PROOF_STEPS(store, f):
+    from . import chatlog, general, turnend
+    import uuid
+    ps = lambda c: f'"C:\\\\WINDOWS\\\\System32\\\\WindowsPowerShell\\\\v1.0\\\\powershell.exe" -Command "{c}"'
+    tid = f.task(title='Round the monthly totals', status='in_progress', kind='coding', source='own', Assignee='agent:coding', Summary='The November total is a cent off in two sites.')
+    turns = [('The November total is a cent off. Find out why.', 'I will look at how the totals are added up.', [
+        ('git status --short && git log --oneline -10', ' M ledger/totals.py', 'completed'), (ps("Get-Content ledger/totals.py -TotalCount 120"), 'def total(rows): ...', 'completed'),
+        ('cat ledger/rounding.py', 'def cents(x): ...', 'completed'), ('cat tests/test_totals.py', 'def test_total(): ...', 'completed'),
+        ('rg -n "round_half|quantize\\\\(" ledger', 'ledger/totals.py:41', 'completed'), ("sed -n '30,60p' ledger/totals.py", '...', 'completed'),
+        ('cd /home/dev/ledger && python -m pytest tests/test_totals.py -q 2>&1 | tail -20', '1 failed, 11 passed', 'failed'),
+        ("python - <<'EOF'\nimport csv\nrows = list(csv.DictReader(open('november.csv')))\nprint(sum(float(r['total']) for r in rows))\nEOF", '4180.01', 'completed'),
+        ('sqlite3 ledger.db "SELECT site, total FROM invoices WHERE month = \'2026-11\'"', 'Lakeview|1180.10', 'completed')],
+        'Each line was rounded after the sum, not before it.'),
+       ('Fix it and send a pull request.', 'I will round every line first, then run the tests.', [
+        ('git checkout -b round-totals', "Switched to a new branch 'round-totals'", 'completed'), ("apply_patch <<'PATCH'\n*** Begin Patch\n*** Update File: ledger/totals.py\n@@\n-  a\n+  b\n*** End Patch\nPATCH", 'Done!', 'completed'),
+        ('python -m pytest tests/test_totals.py tests/test_rounding.py -q', '24 passed', 'completed'), ('npm run build && npm run lint', 'built', 'completed'),
+        ('curl -s -H "Authorization: Bearer abcdefghijklmnopqrstu" https://api.northwind.example/v2/sites/12/totals', '{}', 'completed'), ('terraform plan -out plan.tfplan', 'No changes.', 'completed'),
+        ('ledgerctl reconcile --month 2026-11', 'ok', 'completed'), ('git add -A && git commit -m "Round every line before the sum" && git push -u origin round-totals', 'pushed', 'completed'),
+        ('gh pr create --title "Round every line before the sum" --body "Totals were a cent off."', 'https://github.com/northwind/ledger/pull/31', 'completed'),
+        ('gh pr checks 31', 'all passed', 'completed')], 'The fix is in pull request 31, and its tests pass.')]
+    sid = uuid.uuid4().hex[:12]
+    for i, (ask, first, cmds, last) in enumerate(turns):
+        store.add_comment(tid, 'owner', general.USER_TYPE, ask)
+        turnend.begin(store, tid, f't:{sid}:{i}', {'started': time.time(), 'sid': sid}, state='working', src=f'sid:{sid}')
+        chatlog.step(store, tid, sid, f'said{i}', {'k': 'said', 'text': first}, state='completed')
+        for n, (c, out, st) in enumerate(cmds):
+            chatlog.step(store, tid, sid, f'c{i}.{n}', {'k': 'tool', 'id': f'c{i}.{n}', 'name': 'Bash', 'tool_kind': 'execute', 'title': c, 'args': {'command': c}, 'status': st, 'output': out}, state=st)
+        store.add_comment(tid, 'assistant', general.ASSISTANT_TYPE, last)
+    for kind in ('working', 'finished'): store.add_worker_event({'TaskId': tid, 'Sid': sid, 'Kind': kind, 'Source': 'demo', 'EventId': f'demo-{sid}-{kind}'})
+
+
 def seed_bakery(store, f) -> int:
     """The bakery chat: three of the owner's questions and the agent's turns, each a said line, its views and its last words, written by the roads a
     live turn takes (his line filed, the turn at work, its steps, `show`'s checked answer, its answer filed). Made just before the tour, which stays the last task."""
@@ -1950,4 +1981,5 @@ def seed_bakery(store, f) -> int:
         for v in views: chatlog.shown(store, tid, viewspec.shown(v))
         store.add_comment(tid, 'assistant', general.ASSISTANT_TYPE, last)
     for kind in ('working', 'finished'): store.add_worker_event({'TaskId': tid, 'Sid': sid, 'Kind': kind, 'Source': 'demo', 'EventId': f'demo-{sid}-{kind}'})
+    PROOF_STEPS(store, f)
     return 3

@@ -59,7 +59,7 @@
 
 /* the table: run to the card's edges, a quiet 40px head with no fill, 8px cells, rows that tint under the pointer, no rule under the last
    row, every number right-aligned in tabular figures */
-.tq-view-table { overflow-x: auto; overflow-y: hidden; border-top: 1px solid var(--d-grid); }
+.tq-view-table { overflow-x: auto; overflow-y: hidden; border-top: 1px solid var(--d-grid); scrollbar-width: thin; }
 .tq-view-card.flush > .tq-view-table:first-child { border-top: 0; }
 .tq-words-table .tq-view-table { max-height: none; }   /* ...a table in the words is read as the words are: every row stands (ViewSpec.WordsTable) */
 .tq-view-table table { width: 100%; border-collapse: collapse; font-size: 14px; line-height: 1.4; }

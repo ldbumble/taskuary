@@ -22,7 +22,7 @@ An annual contract can start on any date. Renewal mail can involve a notice dead
 
 | Example subject or excerpt | What it establishes | What is still open |
 |---|---|---|
-| “Release 4.2 shipped, rollout at 10%” | Some users can use the release | Whether a particular tenant is in that group |
+| “Release 4.2 shipped, rollout enabled for 10% of tenants” | Some users can use the release | Whether a particular tenant is in that group |
 | “Case 42 linked to incident 7” | Support associated one report with a wider disruption | Whether the incident accounts for every symptom in the case |
 | “Service restored, report due Thursday” | The service is back according to the sender | The cause and any follow-up work |
 | “Two more seats from May, term ends in September” | The quantity changes during the term | The price adjustment and whether the next term is agreed |

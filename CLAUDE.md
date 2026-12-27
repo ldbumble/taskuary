@@ -226,7 +226,9 @@ product: fix the code, never the test.
    it ends when the agent stops, its last words its answer; Taskuary never judges whether a turn finished and
    never starts one by itself (the owner, 2026-12-09, of a turn read "stopped, did not say it finished" and of
    Taskuary waking it: "we should never ever have that ... that's bad design. That should never happen." -
-   "yes remove all of it"). What wakes the agent is a real event only: his line, new mail on its task, a
+   "yes remove all of it"). What wakes the agent is a real event only: his line, new mail on its task, GitHub's checks
+   finishing on a pull request it works, pass or fail (the owner, 2026-12-26: "a agent job is to finish teh job ... it should follow
+   thorugh" - "Yes build it"), a
    check-back or a background job it set itself, the other agent's answer on a task he started with two agents - until one of them
    records it has nothing more (the owner, 2026-12-17: "yes on these") - and his press on a card no call waits on (a restart, the
    agent gone, a turn that ended) - that press executes and wakes the agent once, with what came of it, went
@@ -267,7 +269,8 @@ product: fix the code, never the test.
    sign-in is put to him beside a card that waits: one thing is asked at a time, and what the
    browser shows belongs to the card on his screen.
 6. **The turn's end.** Exactly one of needs-him / done / working, read from facts: a card, a question or a
-   sign-in waits; a turn is at work; else done. The turn ends when its agent stops, its last words its answer. The chat shows words, cards and
+   sign-in waits, or its agent stopped with items of its task still open - never done over those, and what is left is said over his box
+   (the owner, 2026-12-26: "Sometimes it feels like it drops me" - "Yes build it"); a turn is at work; else done. The turn ends when its agent stops, its last words its answer. The chat shows words, cards and
    files handed over on purpose; working files are kept in the task's files, not drawn; a card's
    picture is drawn on its card only.
 7. **Restart.** A restart between a card and its press keeps all of the above.

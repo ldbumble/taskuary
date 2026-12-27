@@ -877,9 +877,13 @@ def ran(store, tid: int) -> None:
     with store.lock:
         segs = [dict(r) for r in store.cx.execute("SELECT * FROM chatlog WHERE TaskId=? AND Kind='turn' AND (Key=? OR substr(Key, 1, ?)=?) ORDER BY Id",
                                                    (tid, key, len(key) + 1, f'{key}+'))]
-    if segs and (last := segs[-1])['State'] not in LIVE and (ft['state'] in LIVE or json.loads(last['Body'] or '{}').get('text') != ft['text']):
-        with store.lock: skip = store.cx.execute(f"SELECT COUNT(*) FROM chatlog WHERE Kind='step' AND Parent IN ({','.join('?' * len(segs))})",
-                                                 [s['Id'] for s in segs]).fetchone()[0]
+    n, said = 0, json.loads(segs[-1]['Body'] or '{}').get('text') if segs else ''
+    if segs:
+        with store.lock: n = store.cx.execute(f"SELECT COUNT(*) FROM chatlog WHERE Kind='step' AND Key NOT LIKE 'said:%' AND Parent IN ({','.join('?' * len(segs))})",
+                                              [s['Id'] for s in segs]).fetchone()[0]
+    # ...only a run that WENT ON is a new part: words that came late to a turn that had none are that turn's own, never a turn under its agent's answer (2026-12-26)
+    if segs and segs[-1]['State'] not in LIVE and (ft['state'] in LIVE or len(ft['steps']) > n or (said and ft['text'] and said != ft['text'])):
+        skip = n
         key, at = f'{key}+{skip}', {'at': stamp(now := time.time()), 'started': now}
     elif segs: key, skip = segs[-1]['Key'], int(segs[-1]['Key'].rsplit('+', 1)[1]) if '+' in segs[-1]['Key'] else 0
     if skip and (old := _row(store, tid, key)): at = {'at': json.loads(old['Body'] or '{}').get('at'), 'started': json.loads(old['Body'] or '{}').get('started')}

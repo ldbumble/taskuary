@@ -39,7 +39,6 @@ test("a value is said in his words", () => {
   assert.equal(said("Sync & startup", "poll_minutes", { Value: "0" }), "off");
   assert.equal(said("Sync & startup", "disk_cap_gb", { Value: "0" }), "no cap");
   assert.equal(said("Coding agent", "git_flow", { Value: "pr" }), "draft pull request");
-  assert.equal(said("Coding agent", "ci_watch", { Value: "off" }), "off");
   assert.equal(said("Agent permissions", "agents_spend_limit", { Value: "" }), "never");
   assert.equal(said("Agent permissions", "agents_spend_limit", { Value: "5" }), "over $5 a task");
   assert.equal(said("Agent permissions", "agents_spend_limit", { Value: "0" }), "always");

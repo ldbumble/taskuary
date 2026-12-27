@@ -220,27 +220,13 @@ class ABotsReviewIsHeardTests(unittest.TestCase):
         with mock.patch.object(github.requests, 'get', side_effect=self.gh((ns, r)).get): self.assertEqual(ci.pull_comments(s, tid, ci.landing_of(s, tid)), 0)
 
 
-class CommentsAreNotGatedOnCiWatchTests(unittest.TestCase):
-    """ci_watch ships OFF, and it means "hand a red build to the running agent". A human
-    reviewing our PR is inbound work arriving, which is the app's whole job."""
-    def test_comments_arrive_with_ci_watch_off_and_checks_do_not(self):
+class CommentsAndChecksAreBothReadTests(unittest.TestCase):
+    def test_one_poll_reads_what_people_wrote_and_how_its_checks_stand(self):
         s, tid = _armed()
-        self.assertEqual(s.get_settings().get('ci_watch'), 'off')
-        with mock.patch.object(github, 'pr_review_comments', return_value=_comments('Look again.')), \
-             mock.patch('taskuary.terminal.say_to_task', return_value=False), \
-             mock.patch.object(ci, 'check_task') as checks:
-            n = ci.poll(s)
-        self.assertEqual(n, 1)
-        checks.assert_not_called()
-        self.assertEqual(s.feed(limit=5)[0]['TaskId'], tid)
-
-    def test_with_it_on_both_run(self):
-        s, tid = _armed()
-        s.set_setting('ci_watch', 'on', 'test')
-        with mock.patch.object(github, 'pr_review_comments', return_value=[]), \
-             mock.patch.object(ci, 'check_task', return_value={'state': 'success'}) as checks:
-            ci.poll(s)
+        with mock.patch.object(github, 'pr_review_comments', return_value=_comments('Look again.')), mock.patch('taskuary.terminal.say_to_task', return_value=False), \
+             mock.patch.object(ci, 'check_task', return_value={'state': 'success', 'told': False}) as checks: self.assertEqual(ci.poll(s), 1)
         checks.assert_called_once()
+        self.assertEqual(s.feed(limit=5)[0]['TaskId'], tid)
 
 
 if __name__ == '__main__':

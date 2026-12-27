@@ -119,3 +119,16 @@ def test_distinguish_branch_conflict_from_access_denial():
     denied = shellgate.failed('GraphQL: Resource not accessible by personal access token (createPullRequest)', 1, 'open PR')
     assert 'non-fast-forward' in push and 'token' not in push
     assert 'createPullRequest' in denied
+
+
+def test_a_push_to_a_contributors_fork_goes_by_the_connection_of_the_repo_it_was_checked_out_of(cards):
+    "His approved push to the fork a pull request came from was refused - no connection lists a fork - and nothing showed him a way past it."
+    s, first, second = cards
+    githubroute.choose(s, REPO, second, 0)
+    fork, mine = 'https://github.com/contributor/public.git', base64.b64encode(b'x-access-token:fake-Personal').decode()
+    push = f'git -C "test" push {fork} HEAD:refs/heads/fix'
+    with patch.object(shellgate, 'repo_of', return_value=REPO), patch.object(shellgate, 'his_git', return_value=({}, '')) as run:
+        assert not shellgate.as_him(s, 1, push, '')[1]
+        assert mine in str(run.call_args)
+    with patch.object(shellgate, 'repo_of', return_value='somebody/else'):          # ...a checkout of a repo he chose nothing for still asks
+        assert 'listing this repository' in shellgate.as_him(s, 1, push, '')[1]

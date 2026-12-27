@@ -298,13 +298,6 @@
     "Default": null
    },
    {
-    "Name": "ci_watch",
-    "Value": "off",
-    "Description": null,
-    "UpdatedBy": null,
-    "Default": "off"
-   },
-   {
     "Name": "cli_tests",
     "Value": "{\"claude\": true}",
     "Description": null,

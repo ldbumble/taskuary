@@ -536,5 +536,4 @@ def ci_state(store, task_id: int):
     if not at: return None
     return {'kind': at.get('kind'), 'repo': at.get('repo'), 'number': at.get('number'),
             'branch': at.get('branch'), 'sha': (at.get('sha') or '')[:7], 'commits': at.get('commits'),
-            'url': at.get('url'), 'state': at.get('state'), 'checks': at.get('checks'),
-            'checkedAt': at.get('checked_at')}
+            'url': at.get('url'), 'state': at.get('state')}

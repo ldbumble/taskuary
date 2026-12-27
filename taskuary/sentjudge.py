@@ -90,7 +90,7 @@ def kept_done(store, mid: int):
     from . import checkback, owed
     m, v = store.get_message(mid) or {}, store.sent_verdict(mid) or {}
     t = store.get_task(m['TaskId']) if m.get('TaskId') else None
-    if (c := checkback.of_task(t)) and c['what'] == owed.check_what(store.promisee(m), v.get('What'), v.get('Due'))[:checkback.WHAT_CHARS]: checkback.cancel(store, t['TaskId'], 'promise')
+    if (c := checkback.of_task(t)) and c['what'] == owed.check_what(store.promisee(m), v.get('What'), v.get('Due')): checkback.cancel(store, t['TaskId'], 'promise')
 
 
 def _commitment(v):

@@ -24,6 +24,7 @@ import { AttachChip, fileChips, fileState, usePromptImages, useSendWhenUp } from
 import { holdUnsent } from "./unsent.js";
 import { baseName } from "./agentSteps.js";
 import { AgentSteps, turnMore, whenSeen } from "./AgentStepRows.jsx";
+import SwarmStrip from "./SwarmStrip.jsx";
 import HeldSteps from "./HeldSteps.jsx";
 import { agentPills, calmParts, chatSource, waitingShown, eventsOf, turnSteps, hasParts, isPastCard, standing, heldAtEnd, atChatBottom, VIEW_PLACED, wheelLetsGo, foldHolds, followAt, anchorOf, anchorShift, endAt, footOf, openAt, openRow, leaveAt, lastRow, followsNew, comeForward, revealAt, signAt, PRESSED_FOR, turnParts, withCards, cardWaits, turnHeads, activityHeading, withMine, waitingChips, workingLine, startPending, unborn, waitingOn, askTurn, askedFirst, runsOf, saidOf, foldShown, folding, viewHomes, viewAt, runFold, paneRuns } from "./chatStream.js";
 import { activityLabel } from "./agentSteps.js";
@@ -1023,6 +1024,8 @@ function AssistantThread({ task, onAsked, onStop, selectionRef, attachmentsRef, 
                 place whatever the turn does: a little room between it and the box, each line in its own border. Every kind of agent, one strip */}
             {/* ...WHAT STANDS OVER THE BOX GIVES WAY BEFORE THE BOX DOES (the owner, 2026-12-14: "and no input box??"): a stranger's line, the no-AI line
                 and his waiting lines scroll in their own room once the chat is short, and the box under them keeps its whole height (generalWorkspace.css) */}
+            {/* A SWARM'S HELPERS AT WORK, over the box and never in the chat (SwarmStrip): lanes that change all the time would write above newer lines */}
+            {chat && !!task.SwarmPick && <SwarmStrip taskId={task.TaskId} working={!!list?.working} />}
             <div className="tq-aui-over-box">
               <PendingStrip items={merged.pending} now={!!list?.now} later={list?.later || ""} onRetry={retry} onDrop={dropLine} onNow={sendNow} />
               {/* NO AI: one small line over the box, its Connect an AI beside it (the owner, 2026-11-06) - the box stays the box */}

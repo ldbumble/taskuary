@@ -285,6 +285,19 @@ def follow(store, it) -> bool:
     return True
 
 
+def moved(store, it) -> str:
+    "The live head of item `it` where commits nobody reviewed are on it now, its line open again at that head - '' where it stands as reviewed, or GitHub could not say."
+    from . import github
+    p = pull(it.get('Link')); tok = _token(store, p) if p else None
+    if not (tok and it.get('Sha')) or follow(store, it): return ''
+    try: live = github.pr(tok, *p).get('sha') or ''
+    except Exception as e: logger.info(f'batch: the head of {it.get("Link")} could not be read ({e})'); return ''
+    if live in ('', it['Sha']): return ''
+    arrived(store, it['TaskId'], it['ConversationId'], 'The contributor pushed a new commit')
+    store.update_batch_item(it['TaskId'], it['ConversationId'], {'Sha': live})
+    return live
+
+
 def _body(store, it) -> str:
     m = store.get_message(it['MessageId']) or {} if it.get('MessageId') else {}
     return str(m.get('BodyText') or '')
@@ -441,8 +454,18 @@ def report(store, tid, place: int, result: str, overlap: str = '', settled: bool
         fix(store, tid, it | {'Result': ' '.join(str(result or '').split())[:1200]})
         return {'ok': True, 'item': place, 'state': 'working'}
     ready = ending(store, tid)
-    return {'ok': True, 'item': place, 'state': 'done' if settled else 'needs_you',
+    return {'ok': True, 'item': place, 'state': 'done' if settled else 'needs_you', 'done': f'item {place} is settled' if settled else _noted(store, tid, place),
             **({'next': ready} if ready else {})}
+
+
+def _noted(store, tid, place) -> str:
+    """What a report on an item left open did, as it is: a note on its line. It answered "state needs_you", and an agent read that as the owner asked - it
+    told him "I've asked you to choose" and stopped, with nothing in front of him (2026-12-26)."""
+    from . import ingest
+    it = at(store, tid, place)
+    waits = any((i := item_of(store, r)) and i['ItemId'] == it['ItemId'] for r in store._rows("SELECT * FROM review WHERE TaskId=? AND Status IN ('pending','held')", (tid,)))
+    return f'a note saved on item {place}. ' + ('Its card waits for the owner' if waits else 'A question to the owner waits' if ingest.asked(store, tid) else
+                                                'The owner has been asked nothing about it: no card and no question waits')
 
 
 LEFT = {'merge': 'ready to merge', 'close': 'to close', 'changes': 'needs a change'}
@@ -562,7 +585,7 @@ def file_astray(store, tid, to, files) -> str:
 
 def went(store, rv: dict, actor: str = 'owner') -> None:
     "His press on card `rv` went through: the item it ends is done."
-    if _act(rv).get('action') == 'merge_pr': return      # ...a merge ends its own lines, and those it held (mergeset.merged)
+    if _act(rv).get('action') == 'merge_pr': return      # mergeset.settle_pr handles the affected lines
     it = item_of(store, rv)
     if it and it['State'] not in SETTLED: set_item(store, it['TaskId'], it['ConversationId'], actor, State='done')
 
@@ -790,10 +813,14 @@ def act(store, tid, place: int, action: str, actor: str = 'owner') -> dict:
         else: github.close_pr(tok, *p)
     except Exception as e:
         return {'ok': False, 'why': str(e)[:300]}
-    said = 'You merged it on GitHub.' if action == 'merge' else 'You closed it on GitHub without merging.'
+    said = pr_outcome(action == 'merge')
     store.add_comment(tid, actor, 'owner', f"{it.get('Title') or it['ConversationId']}: {said}")
     set_item(store, tid, it['ConversationId'], actor, State='ended', EndedWhy=said)
     return {'ok': True, 'state': 'ended'}
+
+
+def pr_outcome(merged: bool) -> str:
+    return 'You merged it on GitHub.' if merged else 'You closed it on GitHub without merging.'
 
 
 def fix(store, tid, it, actor='owner') -> dict:

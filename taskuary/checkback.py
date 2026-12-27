@@ -16,7 +16,6 @@ import os, time
 from datetime import datetime
 from loguru import logger
 
-WHAT_CHARS = 300
 TURN = "TASKUARY: the check-back you set on this task is due - {what}."
 
 
@@ -79,7 +78,7 @@ def set_check(store, tid: int, when, what, actor: str = 'agent', reason: str = A
     t = store.get_task(int(tid))
     if not t: raise ValueError('no such task')
     if t.get('Status') == 'dropped': raise ValueError('this task was let go - a check-back would wake nobody')
-    w = ' '.join(str(what or '').split())[:WHAT_CHARS]
+    w = ' '.join(str(what or '').split())
     if not w: raise ValueError('say what to verify - "the refund cleared on the card", "Erin Blake answered the invite"')
     if scrub(w) != w: raise ValueError('the note carries something secret - say what to check, not the login')
     at = remind.parse(when)

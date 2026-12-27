@@ -32,6 +32,7 @@ const link = (title, body, kind) => `${NEW}?${new URLSearchParams({ title, body,
 // a slice that never ends in half a surrogate pair (it would encode as U+FFFD)
 const head = (s, n) => { const t = s.slice(0, n); return /[\ud800-\udbff]$/.test(t) ? t.slice(0, -1) : t; };
 const LOG = "<details><summary>Log lines</summary>";
+const SCRIPT = "\n### Agent script\n\n";
 
 export function issueUrl(title, body, max = 7500, kind = "bug") {
   const link_ = (t, b) => link(t, b, kind), ok = (t, b) => link_(t, b).length <= max, done = (t, b) => ({ url: link_(t, b), cut: true });
@@ -39,6 +40,12 @@ export function issueUrl(title, body, max = 7500, kind = "bug") {
   const fit = (n, f) => { let lo = 0, hi = n; while (lo < hi) { const m = (lo + hi + 1) >> 1; if (f(m)) lo = m; else hi = m - 1; } return lo; };
   if (ok(title, body)) return { url: link_(title, body), cut: false };
   let b = body;
+  // Never put a partial command or a broken script into an issue. Copy keeps the entire report.
+  const script = b.lastIndexOf(SCRIPT);
+  if (script >= 0 && /^    /.test(b.slice(script + SCRIPT.length))) {
+    b = b.slice(0, script) + SCRIPT + NOTE;
+    if (ok(title, b)) return done(title, b);
+  }
   const i = b.lastIndexOf(LOG), j = i < 0 ? -1 : b.indexOf("</details>", i);     // the last one: an Error may quote the tag
   if (j >= 0) b = `${b.slice(0, i)}${LOG}\n\n${NOTE}\n${b.slice(j)}`;
   if (!ok(title, b)) b = b.replace(/### Error\n[\s\S]*?(?=\n### Environment|$)/, `### Error\n${NOTE}\n`);
@@ -64,5 +71,9 @@ export const techOf = (d) => {
   const log = d.actions?.length ? `Recent actions: ${d.actions.join(" · ")}\n\n${d.log}` : d.log, b = issueBody({ ...d, log, explanation: "" });
   return b.slice(b.indexOf("### Where"));
 };
-export const joinBody = (explanation, tech, shot = false, kind = "bug") =>
-  `### ${kind === "feature" ? "The request" : "What happened"}\n${explanation}\n\n${shot ? `### Screenshot\n${SHOT}\n\n` : ""}${tech}`;
+export const joinBody = (explanation, tech, shot = false, kind = "bug", analysis = "", script = "") => {
+  const section = kind !== "feature" && analysis.trim() ? `### Agent analysis\n${analysis.trim()}\n\n` : "";
+  // Indent every line as literal code. A command or agent message can contain arbitrary Markdown.
+  const trace = kind !== "feature" && script.trim() ? SCRIPT + script.replace(/\r\n?/g, "\n").replace(/^/gm, "    ") : "";
+  return `### ${kind === "feature" ? "The request" : "What happened"}\n${explanation}\n\n${section}${shot ? `### Screenshot\n${SHOT}\n\n` : ""}${tech}${trace}`;
+};

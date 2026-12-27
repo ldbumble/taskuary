@@ -28,7 +28,7 @@ import { useFoldBar } from "./foldBar.js";
 import { hint as btnHint, label as btn } from "./buttons.js";
 import { boxText, editAfterRefile, heldWords } from "./replyDraft.js";
 import { draftState, failureHead, failureWhy, replySendFailure } from "./sendState.js";
-import { copyDraft, failLine, landed, landedSend, press, runs } from "./press.js";
+import { copyDraft, copyText, failLine, landed, landedSend, press, runs } from "./press.js";
 import { settle } from "./chatStore.js";
 import { liveUp } from "./live.js";
 import { openAppLink } from "./appLinks.js";
@@ -192,7 +192,7 @@ function Decision({ review: r, original, closeout, onChanged, onOpenTask, onSent
   const [bcc, setBccNow] = useState(() => heldOf(r)?.bcc ?? null), [subj, setSubjNow] = useState(() => heldOf(r)?.subject ?? null);
   const setBcc = (v) => { hold(r, { bcc: v ?? null }); setBccNow(v); };
   const setSubj = (v) => { hold(r, { subject: v ?? null }); setSubjNow(v); };
-  const [ccOpen, setCcOpen] = useState(false), [bccOpen, setBccOpen] = useState(false), [cmdOpen, setCmdOpen] = useState(false), [copied, setCopied] = useState(false);
+  const [ccOpen, setCcOpen] = useState(false), [bccOpen, setBccOpen] = useState(false), [cmdOpen, setCmdOpen] = useState(false), [copied, setCopied] = useState(null);
   // ...a change's new words as he leaves them, box by box (proposals.as_left saves exactly these)
   const [words2, setWords2Now] = useState(() => heldOf(r)?.words ?? {});
   const setWords2 = (f) => { const n = f(words2); hold(r, { words: Object.keys(n).length ? n : null }); setWords2Now(n); };
@@ -453,14 +453,14 @@ function Decision({ review: r, original, closeout, onChanged, onOpenTask, onSent
   // ...and a form that needs his saved signature (handsign.asked): its Add your signature opens Settings there, and his save is its press
   const connect = (!proposal || ["run_tool", "add_signature"].includes(proposalFrom(r)?.action)) && !delivery.frozen ? r.Connect : null;
   const copyMove = {
-    id: no("copy"), label: copied ? `✓ ${btn("copy", "done") || "Copied"}` : btn("copy"), tone: "p", disabled: off || !value.trim(),
+    id: no("copy"), label: copied?.id === r.ReviewId && copied?.text === value ? `✓ ${btn("copy", "done") || "Copied"}` : btn("copy"), tone: "p", disabled: off || !value.trim(),
     title: channel === "teams" ? "Copy for manual sending in Teams and continue the task" : hint("copy"),
     attrs: { "data-tq-draft-copy": "" },
     run: async () => {
-      setBusy("copy"); setErr("");
+      setBusy("copy"); setErr(""); setCopied(null);
       try {
         await copyDraft(channel, value, decide);
-        if (channel !== "teams") setCopied(true);
+        if (channel !== "teams") setCopied({ id: r.ReviewId, text: value });
       } catch { setErr("Couldn't copy to the clipboard. The draft is still here."); }
       finally { setBusy(false); }
     },
@@ -862,8 +862,9 @@ export const ActReview = /* @__PURE__ */ React.memo(function ActReview({ row: wa
   const kept = cardEdit(row);
   // Only edits belong in local state. A replacement under the same review ID
   // must refresh the untouched copy and fields along with its attachment.
-  const [editedText, setTextNow] = useState(null), [editedVals, setValsNow] = useState(null), [copied, setCopied] = useState(false);
+  const [editedText, setTextNow] = useState(null), [editedVals, setValsNow] = useState(null), [copy, setCopy] = useState(null);
   const text = editedText ?? kept?.text ?? String(p[tk] || "");
+  const copyState = copy?.id === row?.ReviewId && copy?.text === text ? copy.state : "";
   const vals = { ...valuesOf(act, p), ...(editedVals ?? kept?.vals) };
   const setText = (v) => { if (!past) holdEdit(row.ReviewId, { text: v }); setTextNow(v); };
   // ...his picks and lines are kept as the press sends them too (`fields`: only what he moved), so a press from another screen sends them
@@ -965,8 +966,14 @@ export const ActReview = /* @__PURE__ */ React.memo(function ActReview({ row: wa
     ...(post ? [{ id: "browser", label: busy === "browser" ? "Posting…" : btn("approve", "browser"), tone: "p", spin: busy === "browser", disabled: browserDisabled, run: viaBrowser,
       attrs: { "data-tq-act-browser": "" } }] : []),
     { id: "connect", label: row.connect.label, tone: post ? "s" : "p", run: connectRun(row.connect.href), attrs: { "data-tq-act-connect": "" } },
-    { id: "copy", label: copied ? `✓ ${btn("copy", "done") || "Copied"}` : btn("copy"), tone: "s", disabled: !text.trim(), title: hint("copy"), attrs: { "data-tq-act-copy": "" },
-      run: () => { try { navigator.clipboard?.writeText(text); setCopied(true); } catch { /* the words stay on the card */ } } }, dismiss]
+    { id: "copy", label: copyState === "done" ? `✓ ${btn("copy", "done") || "Copied"}` : copyState === "failed" ? "Copy failed — retry" : btn("copy"),
+      tone: "s", disabled: !!busy || copy?.state === "writing" || !text.trim(), spin: copy?.state === "writing", title: hint("copy"), attrs: { "data-tq-act-copy": "" },
+      run: async () => {
+        const attempt = { id: row.ReviewId, text };
+        setCopy({ ...attempt, state: "writing" });
+        try { await copyText(text); setCopy({ ...attempt, state: "done" }); }
+        catch { setCopy({ ...attempt, state: "failed" }); }
+      } }, dismiss]
     : [{ id: "approve", label: busy === "approve" ? w.busy : w.press, original: w.press, tone: "p", spin: busy === "approve", disabled: !ok, run: () => decide("approve"),
       title: act.note || hint("approve", post ? "post" : "action"), attrs: { "data-tq-act-press": "" } }, dismiss];
   // ...HIS PRESS SETTLED THE CARD, AND A PAGE STEP OF PUTTING IT UP IS ITS NEXT STEP (locked rules 2, 5, 10; both engines' eval round: an X tab

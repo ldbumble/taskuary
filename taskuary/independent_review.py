@@ -86,7 +86,6 @@ def ask(store, tid, question, context='', files=None):
         if not row: raise ValueError('This turn has stopped.')
         turn = row['Id']
         history = _history(store, tid, turn)
-        if len(history) >= 2: raise ValueError('Two reviews completed this turn. Resolve outstanding disagreements in your answer.')
         _BUSY.add(key)
     try:
         exchange = dict(primary=primary, reviewer=reviewer, round=len(history)+1, question=redact.scrub(question.strip()),
@@ -109,6 +108,6 @@ def ask(store, tid, question, context='', files=None):
         exchange['answer'] = answer
         if not chatlog.shown(store, tid, json.dumps(exchange), exchange_turn=turn):
             raise ValueError('The review turn ended before the reply arrived.')
-        return dict(ok=True, reviewer=reviewer, answer=answer, rounds_left=1-len(history))
+        return dict(ok=True, reviewer=reviewer, answer=answer)
     finally:
         with store.lock: _BUSY.discard(key)

@@ -96,11 +96,13 @@ function Bell({ onGo, onAsk }) {
   // news: something that ENDED on its own - "Back on. 14 came in, 2 need you." (problems.news). A quiet dot, never the red count.
   const [news, setNews] = useState([]);
   const readId = useRef(0);
+  const acceptFrom = useRef(0);
   const load = useCallback(async () => {
     const id = ++readId.current;
     try {
       const { data } = await api.get("/api/problems");
-      if (id !== readId.current) return; // a read from before Dismiss can finish after its refresh
+      if (id < acceptFrom.current) return;
+      acceptFrom.current = id; // A newer failed read must not discard a successful refresh.
       setItems(data.data || []);
       setNews(data.news || []);
     } catch { /* the bell is optional */ }
@@ -127,6 +129,7 @@ function Bell({ onGo, onAsk }) {
   const put = async (p) => {
     setBusy(p.key);
     try { await api.post(`/api/problems/${encodeURIComponent(p.key)}/dismiss`); } catch { /* it may have cleared itself */ }
+    acceptFrom.current = readId.current + 1; // Ignore all reads started before this refresh.
     await load(); setBusy(null);
   };
   const restart = async (p) => {

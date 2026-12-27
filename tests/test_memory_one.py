@@ -78,9 +78,54 @@ def test_his_no_and_his_edit_on_words_in_his_voice_are_taught_with_the_words_the
                                            rv['ReviewId'])), learning.from_card(s, rv['ReviewId']))
         went(post('Excited to share the portal.'), 'The portal is open.')
         assert len(seen) == 2 and 'Excited to share the portal.' in seen[1] and 'The portal is open.' in seen[1], seen
-        went(rv := post('The ledger closes Friday.'), rv['DraftText'])
+        rv = post('The ledger closes Friday.')
+        s.decide_review(rv['ReviewId'], 'approved', rv['DraftText'], 'owner')
+        learning.from_card(s, rv['ReviewId'])
     assert len(seen) == 2, 'a card that went as drafted teaches nothing'
     assert {r['Source'] for r in memory.rows(s, memory.INFERRED)} == {'verdict:card_rejected', 'verdict:card_edited'}
+
+
+def test_connected_post_approval_teaches_only_the_owners_changed_copy():
+    s = _store()
+    tid = _task(s, 'general')
+    draft = {'action': 'run_tool', 'type': 'linkedin_post', 'text': 'Excited to announce our launch.'}
+    rid = s.add_review({'TaskId': tid, 'Kind': 'action', 'Status': 'pending', 'DraftText': json.dumps(draft)})
+    with mock.patch('taskuary.outbound.review_connect', return_value=None), \
+            mock.patch.object(proposals, 'execute', return_value={'url': 'private-receipt'}), \
+            mock.patch.object(learning, 'teach_soon') as teach:
+        assert verdicts.decide(s, s.get_review(rid), 'approve', 'We shipped on Friday.', None)['ok']
+        teach.assert_called_once()
+        assert teach.call_args.args[1:3] == ('card_edited', f'rv{rid}')
+        evidence = teach.call_args.args[3]
+        assert 'LinkedIn' in evidence and draft['text'] in evidence and 'We shipped on Friday.' in evidence
+        assert 'private-receipt' not in evidence
+        r = s.get_review(rid)
+        assert r['Status'] == 'approved'
+        for change in [dict(FinalText=json.dumps({**draft, 'visibility': 'public'})),
+                       dict(DecidedBy='agent'), dict(Auto='{"yes":true}'), dict(Status='pending'),
+                       dict(FinalText='{}'), dict(DraftText='{"action":"other"}')]:
+            assert not learning.card_evidence({**r, **change})
+
+
+def test_browser_post_title_edit_survives_receipt_but_not_undo():
+    from taskuary import sitepost
+    s = _store()
+    tid = _task(s, 'general')
+    draft = {'action': 'run_tool', 'type': 'reddit_post', 'subreddit': 'test', 'title': 'Big news', 'text': 'Unchanged body'}
+    rid = s.add_review({'TaskId': tid, 'Kind': 'action', 'Status': 'pending', 'DraftText': json.dumps(draft)})
+    with mock.patch.object(sitepost, 'start', return_value=True), mock.patch.object(learning, 'teach_soon') as teach:
+        for _ in range(2):
+            assert proposals.via_browser(s, rid, '', fields={'title': 'Three things we fixed'})['ok']
+        teach.assert_called_once()
+        evidence = teach.call_args.args[3]
+        assert 'Big news' in evidence and 'Three things we fixed' in evidence and 'Unchanged body' not in evidence
+        stands = teach.call_args.kwargs['stands']
+        receipt = json.loads(s.get_review(rid)['FinalText'])
+        receipt['result'] = {'url': 'added later'}
+        s._exec('UPDATE review SET FinalText=? WHERE ReviewId=?', (json.dumps(receipt), rid))
+        assert stands()
+        with mock.patch.object(s, 'get_review', return_value=None):
+            assert not stands()
 
 
 def test_a_correction_on_the_same_subject_replaces_the_old_line_and_nobody_reads_both():

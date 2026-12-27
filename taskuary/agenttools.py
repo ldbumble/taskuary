@@ -242,8 +242,8 @@ TOOLS = {
     # ...and a stronger model for one hard question (askstronger.py, the owner 2026-11-06: "if it needs it, it calls it")
     'request_review': ('read', "Get an independent adversarial review of a difficult design, plan or code change. "
                        "Give a public question and draft in context or up to 4 task text files (absolute paths, 64 KiB total). "
-                       "The reviewer reads fresh copies and cannot edit or approve. Revise or rebut, then optionally ask once more "
-                       "this turn with the revised work. The exchange appears in the task.",
+                       "The reviewer reads fresh copies and cannot edit or approve. Ask again with revised work "
+                       "as often as it helps. The exchange appears in the task.",
                        _S({'question': _STR, 'context': _STR, 'files': {'type': 'array', 'items': _STR}}, ('question',)),
                        ('POST', '/api/agent/request-review')),
     'ask_stronger': ('read', "Ask a stronger model one question - a hard judgement, a tricky calculation. `context` "
@@ -931,10 +931,13 @@ def _held_at(store, tid, n, a, holds, raised, go, tok, was) -> str:
 # call (in_line), and a card no call raised is kept behind it until it is settled (cardqueue.state). A read, a view or a file it shows raises none and never holds. A wait that ends first (its session gone) leaves the card as
 # it stands; his press then wakes the agent once, as for any card no call waits on.
 def front(store, tid):
-    "The card in front of task `tid`'s line that waits for his press - None where none does."
+    """The card in front of task `tid`'s line that waits for his press - None where none does. ONE HE PRESSED THAT DID NOT GO HOLDS NOTHING (the owner,
+    2026-12-27: "failed cards used to always trigger the agent"): it stands with its error and its way past it, and its agent, told why, goes on - a
+    merge GitHub refused and a Send that failed read as waiting, and the agent's very next call never ran."""
     if not str(tid or '').isdigit(): return None
     from . import card
-    return next((c for c in card.waiting(store, int(tid), asks=False, trust=False) if c['front'] and c['state'] == 'pending'), None)
+    over = lambda c: (rs := [r for i in c['rids'] if isinstance(i, int) and (r := store.get_review(i)) and r['Status'] == 'pending']) and all(map(card.press_failed, rs))
+    return next((c for c in card.waiting(store, int(tid), asks=False, trust=False) if c['front'] and c['state'] == 'pending' and not over(c)), None)
 
 
 # A CALL MADE WHILE A CARD OF ITS TASK WAITS WAITS AT ITS OWN CALL (the owner, 2026-12-09: "it should use whatever the existing harness uses
@@ -2154,7 +2157,8 @@ def _call(store, tid: int, name: str, args: dict, doors: dict, skip=()) -> str:
     if name == 'report_item':
         from . import batch
         if not batch.is_batch(store, tid): return answer(not_done='this task is one piece of work, not several items', next='go on')
-        return _j(batch.report(store, tid, a['item'], str(a.get('result') or ''), str(a.get('overlap') or ''), a.get('settled') is True, 'agent', str(a.get('propose') or '')))
+        got = batch.report(store, tid, a['item'], str(a.get('result') or ''), str(a.get('overlap') or ''), a.get('settled') is True, 'agent', str(a.get('propose') or ''))
+        return _j({k: v for k, v in got.items() if k != 'state' or 'done' not in got})         # ...its words say how it stands; the line's own state is the page's
     if name == 'agree':
         from . import events, general
         if not (store.get_task(int(tid)) or {}).get('AgentPair'): return answer(not_done='this task has one agent, so there is nobody to wake', next='go on')
@@ -2199,10 +2203,6 @@ def _call(store, tid: int, name: str, args: dict, doors: dict, skip=()) -> str:
         return _out(workflows.lookup(store, str(a.get('routine') or '')))
     if name == 'remember': return doors['remember'](tid, str(a.get('note') or ''), str(a.get('subject') or ''), str(a.get('about') or ''), bool(a.get('signature')))['says']
     if name == 'request_review':
-        # ...ON A TASK OF TWO AGENTS THE REVIEW IS THE OTHER AGENT'S (a real two-agent run, 2026-12-18: each asked four times for a third model's
-        # review of work the other was about to review): answered with that fact, by the task's own stored pair, and no model is called
-        if (store.get_task(int(tid)) or {}).get('AgentPair'):
-            return answer(not_done="This task's other agent reviews each of your answers; no third review is started.", next='go on')
         out = doors[name](tid, str(a.get('question') or ''), str(a.get('context') or ''), a.get('files') or [])
         if not out.get('ok'): raise ValueError(out['says'])
         return _j(out)

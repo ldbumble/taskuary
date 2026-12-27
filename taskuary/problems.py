@@ -106,12 +106,16 @@ def _needs_you(store, mids) -> tuple:
 
 
 def _who(store, mids) -> list:
-    names = []
-    for mid in mids:
-        m = store.get_message(mid) or {}
-        n = str(m.get('FromName') or m.get('FromEmail') or '').strip()
-        if n and n not in names: names.append(n)
-    return names
+    names = {}
+    for start in range(0, len(mids), 400):
+        part = mids[start:start + 400]
+        rows = store._rows(f"SELECT MessageId, FromName, FromEmail FROM message WHERE MessageId IN ({','.join('?' * len(part))})", part)
+        by_id = {r['MessageId']: r for r in rows}
+        for mid in part:  # Keep the order in which messages were handed over.
+            m = by_id.get(mid) or {}
+            n = str(m.get('FromName') or m.get('FromEmail') or '').strip()
+            if n: names[n] = None
+    return list(names)
 
 
 def _said(store, key, e) -> dict | None:

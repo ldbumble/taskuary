@@ -105,7 +105,7 @@ class JiraCommentTests(unittest.TestCase):
         real, pm._jira_get = pm._jira_get, spy
         try: pm.poll_jira(s, c, datetime.now() - timedelta(hours=1))
         finally: pm._jira_get = real
-        self.assertIn('comment', seen['/rest/api/2/search']['fields'],
+        self.assertIn('comment', seen['/rest/api/2/search/jql']['fields'],
                       'comments must ride the search - a call per issue is the expensive way')
 
     def test_a_comment_joins_its_issue(self):

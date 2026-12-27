@@ -171,23 +171,43 @@ def from_card(store, rid: int, background=None):
     if not (facts := card_evidence(r)): return
     def stands():
         current = store.get_review(int(rid)) or {}
+        if r['Status'] == 'approved':
+            # Browser posting can add a receipt while the teacher works. Only the owner's decision matters.
+            return (all(current.get(k) == r.get(k) for k in ('Status', 'DecidedAt', 'DecidedBy', 'DraftText'))
+                    and card_evidence(current) == facts)
         return all(current.get(k) == r.get(k) for k in ('Status', 'DraftText', 'FinalText', 'DecideNote', 'DecidedAt'))
-    teach_soon(store, f"card_{r['Status']}", f'rv{rid}', facts, background=background, stands=stands)
+    kind = 'edited' if r['Status'] == 'approved' else r['Status']
+    teach_soon(store, f'card_{kind}', f'rv{rid}', facts, background=background, stands=stands)
 
 
 def card_evidence(r, cap=1200):
     """Return only the correction a decided card can teach, without scheduling a model call - each side cut to `cap`."""
-    from .cardqueue import _p, went
-    if r.get('Status') not in ('edited', 'rejected'): return
+    from .cardqueue import _p, _pressed, went
+    if r.get('Status') not in ('edited', 'rejected', 'approved'): return
     one = lambda w: ' '.join(str(w or '').split())
-    drafted, sent = one(went(r, _p(r)) if r.get('Kind') == 'action' else r.get('DraftText')), one(went(r))
-    if not drafted or (r['Status'] == 'edited' and sent in ('', drafted)): return
+    if r['Status'] == 'approved':
+        # Both post delivery paths store 'approved' even when the owner rewrote the copy.
+        from .proposals import is_post, POSTS
+        from .verdicts import yolo_pressed
+        if r.get('Kind') != 'action' or r.get('DecidedBy') != 'owner' or yolo_pressed(r): return
+        before, after = _p(r), _pressed(r)
+        if not is_post(before) or after.get('type') != before['type'] or not is_post(after): return
+        fields = [k for k in ('title', 'text') if one(before.get(k)) and one(after.get(k))
+                  and one(before[k]) != one(after[k])]
+        if not fields: return
+        drafted, sent = (' '.join(f'{k}: {one(p[k])}' for k in fields) for p in (before, after))
+        network = POSTS[before['type']]
+    else:
+        drafted, sent = one(went(r, _p(r)) if r.get('Kind') == 'action' else r.get('DraftText')), one(went(r))
+    if not drafted or (r['Status'] != 'rejected' and sent in ('', drafted)): return
     # Keep the first actual correction even when both versions start with pages of identical text.
-    if r['Status'] == 'edited':
+    if r['Status'] != 'rejected':
         from os.path import commonprefix
         start = max(0, len(commonprefix([drafted, sent])) - cap // 5)
         if start: drafted, sent = ('... ' + text[start:] for text in (drafted, sent))
     drafted, sent = drafted[:cap], sent[:cap]
+    if r['Status'] == 'approved':
+        return f'{network} post draft:\n{drafted}\n\nOWNER APPROVED INSTEAD:\n{sent}'
     return f'DRAFTED IN HIS VOICE:\n{drafted}\n\n' + (f'WHAT HE SENT INSTEAD:\n{sent}' if r['Status'] == 'edited'
                                                        else 'HE TURNED IT DOWN' + (f', SAYING: {one(note(r))[:cap]}' if note(r) else ''))
 

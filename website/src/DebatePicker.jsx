@@ -20,16 +20,16 @@ export function DualPill({ pair }) {
 // Runs without asking are the same two-way control, side by side
 export function Toggle({ label, items, busy, testid }) {
   return <Box role="group" aria-label={label} data-tq-toggle={testid} sx={{ display: "inline-flex", p: "2px", borderRadius: 2, bgcolor: "var(--tq-inset, #f2efe9)" }}>
-    {items.map(({ text, title, on, press }) => <Button key={text} type="button" disabled={busy} title={title} aria-pressed={!!on} onClick={press}
+    {items.map(({ text, title, on, press, off }) => <Button key={text} type="button" disabled={busy || !!off} title={title} aria-pressed={!!on} onClick={press}
       sx={{ color: INK, textTransform: "none", fontSize: 12, minHeight: 26, py: 0, px: 1.5, borderRadius: 1.5, whiteSpace: "nowrap",
         '&[aria-pressed="true"]': { color: "var(--tq-panel, white)", bgcolor: INK } }}>{text}</Button>)}
   </Box>;
 }
 
-export default function DebatePicker({ choices, pair, change, busy, primary, swarm, roles, beside = null }) {
+export default function DebatePicker({ choices, pair, change, busy, primary, swarm, swarmWait = "", roles, beside = null }) {
   const first = choices.find(c => same(c, primary)) || choices.find(c => c.pick === primary.pick) || choices[0];
   const second = choices.find(c => c.pick !== first?.pick) || choices.find(c => !same(c, first));
-  const picks = !!(second || pair || swarm);
+  const picks = !!(second || pair || swarm || swarmWait);
   if (!picks && !beside) return null;
   return <Box data-tq-debate="" sx={{ mt: 1, fontSize: 12, color: DIM }}>
     <Box sx={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 1 }}>
@@ -37,8 +37,8 @@ export default function DebatePicker({ choices, pair, change, busy, primary, swa
         { text: "Solo", on: !pair, press: () => change(null), title: "One agent works the task." },
         ...(second || (pair && !pair.swarm) ? [{ text: "Dual", on: !!pair && !pair.swarm, press: () => change(pair && !pair.swarm ? pair : { first, partner: second }),
           title: "Two agents review each other's work until one agrees." }] : []),
-        ...(swarm ? [{ text: "Agent Swarms", on: !!pair?.swarm, press: () => change(pair?.swarm ? pair : { swarm: true, pick: swarm.pick }),
-          title: "Your subscription AI delegates work to its own agents." }] : []),
+        ...(swarm || swarmWait ? [{ text: "Agent Swarms", on: !!pair?.swarm, off: !swarm, press: () => change(pair?.swarm ? pair : { swarm: true, pick: swarm.pick }),
+          title: swarmWait || "Your subscription AI delegates work to its own agents." }] : []),
       ]} />}
       {beside}
     </Box>

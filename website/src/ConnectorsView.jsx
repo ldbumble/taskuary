@@ -2900,7 +2900,7 @@ function CardRemove({ conn, channel = "", reload }) {
   const [open, setOpen] = useState(false);
   const { asking, setAsking, words, remove } = useRemove(conn, channel, reload, null, open);
   const stop = (e) => e.stopPropagation();
-  return <Box component="span" onClick={stop} onKeyDown={stop} sx={{ display: "inline-flex", flexShrink: 0 }}>
+  return <Box component="span" onClick={stop} onKeyDown={stop} sx={{ display: "inline-flex", flexShrink: 0, ml: -0.5, mr: -0.5 }}>
     <IconButton size="small" data-tq-card-remove="" aria-label={`Remove ${conn.Name || conn.Type}`} title="Remove - asks once; Undo puts it back"
       onClick={() => { setOpen(true); setAsking(true); }} sx={{ p: 0.25, color: FAINT, "&:hover": { color: "var(--tq-danger, #6b2733)" } }}>
       <DeleteOutlineIcon sx={{ fontSize: 16 }} /></IconButton>

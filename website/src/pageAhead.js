@@ -11,6 +11,7 @@ export const PAGE_READS = {
   hub: ["/api/hub?sort=top&status=live&limit=200", "/api/hub/about"],
   about: ["/api/whoami", "/api/about/workstreams"],
   board: ["/api/tasks?active=1"],
+  settings: ["/api/settings", "/api/ai/defaults"],
   "settings-card": ["/api/policies", "/api/settings", "/api/brains", "/api/mailboxes", "/api/connectors"],
 };
 export const pageAhead = (page) => { if (!DEMO) readAhead(PAGE_READS[page] || [], api.ahead); };

@@ -13,10 +13,15 @@ Each session lists its tools ONCE, as it opens, and never again - Codex's flaw 1
 find_tools' own `run`, or by its name once a new session lists it.
 
 FAKE_ROAD_SCRIPT=<file>: [[step, ...] per turn], a step {"call": tool, "args": {...}} or {"say": words} - said where it stands in the turn,
-as a model streams its words between its calls. The turn is the count of turns
+as a model streams its words between its calls. A call step may also carry how its client treats it:
+  "drop": secs   the client gives the call up after that long - its request closed, an error in its place - and the turn goes on
+  "leave": true  the call is made and never waited for: the turn goes on, and may end, with it open
+  "beside": [step, ...]  calls made in the same breath, each on a request of its own, all waited for before the turn goes on
+...and {"wait": secs} is the model thinking, {"exit": code} the process dying where it stands. A turn may be {"when": regex, "steps": [...]}
+instead of its place in the list: the first one not yet played whose regex the prompt matches is that turn. The turn is the count of turns
 already in the log, so a resumed session (a new process) goes on with the next turn's script.
 FAKE_ROAD_LOG=<file>: one JSON line per event - {"ev": "listed", "names": [...]}, {"ev": "turn"}, {"ev": "call", "name", "answer", "error"}."""
-import json, os, re, sys, threading, urllib.request
+import json, os, re, sys, threading, time, urllib.request
 
 ARGS = sys.argv[1:]
 LOG, SCRIPT = os.environ.get('FAKE_ROAD_LOG') or '', os.environ.get('FAKE_ROAD_SCRIPT') or ''
@@ -34,11 +39,13 @@ def logged() -> list:
     except OSError: return []
 
 
-def steps_of_turn() -> list:
-    n = sum(1 for e in logged() if e['ev'] == 'turn')
+def steps_of_turn(prompt: str = '') -> list:
+    done = [e for e in logged() if e['ev'] == 'turn']; n = len(done)
     turns = json.load(open(SCRIPT, encoding='utf-8')) if SCRIPT else []
-    log(ev='turn', n=n, wire=WIRE)
-    return turns[n] if n < len(turns) else [{'say': 'Ok.'}]
+    k = next((i for i, t in enumerate(turns) if isinstance(t, dict) and i not in {e.get('k') for e in done} and re.search(t.get('when') or '', prompt, re.S)), None)
+    log(ev='turn', n=n, k=k, wire=WIRE, prompt=prompt, at=time.time())
+    if k is not None: return turns[k]['steps']
+    return turns[n] if n < len(turns) and isinstance(turns[n], list) else [{'say': 'Ok.'}]
 
 
 # ── the server, as the road handed it ──────────────────────────────────────────────────────────────────────────────────────────────
@@ -65,8 +72,9 @@ class Server:
     "Taskuary's tool server over Streamable HTTP, as an MCP client reaches it: JSON or an event stream back, a held call's beats skipped."
     def __init__(self, where): self.url, self.headers, self.n = where[0], where[1], 0
 
-    def rpc(self, method, params=None):
+    def rpc(self, method, params=None, drop=None):
         self.n += 1
+        if drop is not None: return self.dropped(method, params, drop)
         req = urllib.request.Request(self.url, json.dumps({'jsonrpc': '2.0', 'id': self.n, 'method': method, 'params': params or {}}).encode(),
                                      {**self.headers, 'Content-Type': 'application/json', 'Accept': 'application/json, text/event-stream'})
         body = urllib.request.urlopen(req, timeout=600).read().decode('utf-8')
@@ -74,33 +82,78 @@ class Server:
         got = [json.loads(l[6:]) for l in body.splitlines() if l.startswith('data: ')]
         return next((g for g in got if g.get('id') == self.n), {})
 
+    def dropped(self, method, params, secs):
+        "The request made and given up after `secs`: its socket closed under the server, as a client whose own limit ran out (or whose connection broke) does."
+        import http.client
+        from urllib.parse import urlsplit
+        u, end = urlsplit(self.url), time.time() + secs
+        c = http.client.HTTPConnection(u.hostname, u.port, timeout=secs)
+        c.request('POST', f'{u.path}?{u.query}', json.dumps({'jsonrpc': '2.0', 'id': self.n, 'method': method, 'params': params or {}}).encode(),
+                  {**self.headers, 'Content-Type': 'application/json', 'Accept': 'application/json, text/event-stream'})
+        got = b''
+        try:
+            r = c.getresponse()
+            while time.time() < end:
+                c.sock and c.sock.settimeout(max(end - time.time(), .01))
+                if not (x := r.read1(65536)): break
+                got += x
+        except OSError: pass
+        finally: c.close()
+        rows = [json.loads(l[6:]) for l in got.decode('utf-8', 'ignore').splitlines() if l.startswith('data: ')]
+        return next((g for g in rows if 'result' in g), {'error': {'message': 'The operation timed out.'}})
+
     def listed(self, resumed: bool, cwd=None) -> list:
         names = [t['name'] for t in (self.rpc('tools/list').get('result') or {}).get('tools') or []]
         log(ev='listed', names=names, resumed=resumed, wire=WIRE, cwd=cwd); return names
 
-    def call(self, name, args) -> tuple:
-        r = self.rpc('tools/call', {'name': name, 'arguments': args})
+    def call(self, name, args, drop=None) -> tuple:
+        log(ev='asked', name=name, args=args, at=time.time())
+        r = self.rpc('tools/call', {'name': name, 'arguments': args}, drop)
         if 'error' in r: text, err = f"ERROR {r['error'].get('message')}", True
         else: text, err = ''.join(c.get('text') or '' for c in (r.get('result') or {}).get('content') or []), bool((r.get('result') or {}).get('isError'))
-        log(ev='call', name=name, args=args, answer=text, error=err, wire=WIRE)
+        log(ev='call', name=name, args=args, answer=text, error=err, wire=WIRE, at=time.time())
         return text, err
+
+
+def aside_step(srv, st) -> bool:
+    "A step that is no call the turn waits for: the model thinking, its process dying, a call left open. -> was it one."
+    if 'wait' in st: time.sleep(float(st['wait'])); return True      # the sleep is the point: a stand-in model at work this long
+    if 'exit' in st: log(ev='exit'); os._exit(int(st['exit']))
+    if st.get('leave'):
+        threading.Thread(target=srv.call, args=(st['call'], st.get('args') or {}), daemon=True).start(); time.sleep(.3); return True   # the sleep is the point: the call is on its way before the turn goes on
+    return False
+def beside(srv, st, one) -> None:
+    "Calls made in one breath: each on its own thread, all waited for."
+    ts = [threading.Thread(target=one, args=(i, x), daemon=True) for i, x in enumerate(st['beside'])]
+    for t in ts: t.start(); time.sleep(.05)      # the sleep is the point: in the order the model wrote them
+    for t in ts: t.join()
 
 
 # ── claude -p, stream-json ────────────────────────────────────────────────────────────────────────────────────────────────────────
 def out(j): sys.stdout.write(json.dumps(j) + '\n'); sys.stdout.flush()
 
 
-def claude_turn(srv, n):
+def _words(line: str) -> str:
+    try: c = (json.loads(line).get('message') or {}).get('content')
+    except ValueError: return line
+    return c if isinstance(c, str) else ' '.join(str(b.get('text') or '') for b in c or [] if isinstance(b, dict))
+
+
+def claude_turn(srv, n, prompt=''):
     if n == 1: out({'type': 'system', 'subtype': 'init', 'session_id': SID, 'tools': [], 'mcp_servers': [{'name': 'taskuary', 'status': 'connected' if srv else 'failed'}]})
     said = ''
-    for i, st in enumerate(steps_of_turn()):
-        if 'say' in st:
-            said = st['say']; out({'type': 'assistant', 'session_id': SID, 'message': {'role': 'assistant', 'content': [{'type': 'text', 'text': said}]}}); continue
-        if not srv: log(ev='no_server', name=st['call']); continue
+    def one(i, st):
         tid = f'toolu_{os.getpid()}_{n}_{i}'
         out({'type': 'assistant', 'session_id': SID, 'message': {'role': 'assistant', 'content': [{'type': 'tool_use', 'id': tid, 'name': f"mcp__taskuary__{st['call']}", 'input': st.get('args') or {}}]}})
-        text, err = srv.call(st['call'], st.get('args') or {})
+        text, err = srv.call(st['call'], st.get('args') or {}, st.get('drop'))
         out({'type': 'user', 'session_id': SID, 'message': {'role': 'user', 'content': [{'type': 'tool_result', 'tool_use_id': tid, 'is_error': err, 'content': text}]}})
+    for i, st in enumerate(steps_of_turn(prompt)):
+        if 'say' in st:
+            said = st['say']; out({'type': 'assistant', 'session_id': SID, 'message': {'role': 'assistant', 'content': [{'type': 'text', 'text': said}]}}); continue
+        if not srv: log(ev='no_server', name=st.get('call')); continue
+        if aside_step(srv, st): continue
+        if 'beside' in st: beside(srv, st, lambda j, x: one(f'{i}_{j}', x)); continue
+        one(i, st)
     out({'type': 'result', 'subtype': 'success', 'is_error': False, 'result': said, 'session_id': SID, 'num_turns': n, 'queued_turn_count': 0})
 
 
@@ -123,9 +176,9 @@ def claude_cli():
     if 'stream-json' in ' '.join(ARGS[i + 1] for i, a in enumerate(ARGS) if a == '--input-format' and i + 1 < len(ARGS)):
         n = 0
         for line in sys.stdin:
-            if line.strip(): n += 1; claude_turn(srv, n)
-    else:
-        sys.stdin.read(); claude_turn(srv, 1)
+            if line.strip(): n += 1; claude_turn(srv, n, _words(line))
+        log(ev='closed', at=time.time())
+    else: claude_turn(srv, 1, sys.stdin.read())
 
 
 # ── ACP, as either adapter ────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -135,7 +188,7 @@ def update(sid, **u): send({'jsonrpc': '2.0', 'method': 'session/update', 'param
 
 
 class Acp:
-    def __init__(self): self.srv, self.sid, self.perm, self.waits = None, '', 9000, {}
+    def __init__(self): self.srv, self.sid, self.perm, self.waits, self.mid, self.cut = None, '', 9000, {}, None, False
 
     def open(self, p, resumed: bool):
         "The session's server, from what the adapter was handed - and its tools, listed once as the session opens."
@@ -163,21 +216,29 @@ class Acp:
         log(ev='permission', name=tc.get('title'), allowed=ok, wire=WIRE)
         return ok
 
-    def turn(self, mid):
-        said, n = '', sum(1 for e in logged() if e['ev'] == 'turn')
-        for i, st in enumerate(steps_of_turn()):
-            if 'say' in st:
-                said = st['say']; update(self.sid, sessionUpdate='agent_message_chunk', messageId=f'm{n}_{i}', content={'type': 'text', 'text': said}); continue
-            if not self.srv: log(ev='no_server', name=st['call']); continue
+    def turn(self, mid, prompt=''):
+        said, n, self.cut = '', sum(1 for e in logged() if e['ev'] == 'turn'), False
+        def one(i, st):
             name, a, cid = st['call'], st.get('args') or {}, f'call_{n}_{i}'
             tc = ({'toolCallId': cid, 'title': f'mcp.taskuary.{name}', 'kind': 'fetch', 'rawInput': {'server': 'taskuary', 'tool': name, 'arguments': a}}
                   if os.environ.get('CODEX_CONFIG') else
                   {'toolCallId': cid, 'title': f'mcp__taskuary__{name}', 'kind': 'other', 'rawInput': a, '_meta': {'claudeCode': {'toolName': f'mcp__taskuary__{name}'}}})
             update(self.sid, sessionUpdate='tool_call', status='pending', **tc)
-            if not self.ask(tc): update(self.sid, sessionUpdate='tool_call_update', toolCallId=cid, status='failed'); continue
-            text, err = self.srv.call(name, a)
+            if not self.ask(tc): update(self.sid, sessionUpdate='tool_call_update', toolCallId=cid, status='failed'); return
+            text, err = self.srv.call(name, a, st.get('drop'))
+            if self.cut: return
             update(self.sid, sessionUpdate='tool_call_update', toolCallId=cid, status='failed' if err else 'completed',
                    content=[{'type': 'content', 'content': {'type': 'text', 'text': text}}])
+        for i, st in enumerate(steps_of_turn(prompt)):
+            if self.cut: return
+            if 'say' in st:
+                said = st['say']; update(self.sid, sessionUpdate='agent_message_chunk', messageId=f'm{n}_{i}', content={'type': 'text', 'text': said}); continue
+            if not self.srv: log(ev='no_server', name=st.get('call')); continue
+            if aside_step(self.srv, st): continue
+            if 'beside' in st: beside(self.srv, st, lambda j, x: one(f'{i}_{j}', x)); continue
+            one(i, st)
+        if self.cut: return
+        self.mid = None
         reply(mid, {'stopReason': 'end_turn'})
 
     def run(self):
@@ -197,8 +258,10 @@ class Acp:
             elif method == 'session/prompt' and ' '.join(str(b.get('text') or '') for b in p.get('prompt') or []).startswith('/rename '):
                 log(ev='aside', args=['/rename'], wire=WIRE); reply(mid, {'stopReason': 'end_turn'})      # ...codex-acp's own command: no model, no turn
             elif method == 'session/prompt':
-                threading.Thread(target=self.turn, args=(mid,), daemon=True).start()
-            elif method == 'session/cancel': pass
+                self.mid = mid
+                threading.Thread(target=self.turn, args=(mid, ' '.join(str(b.get('text') or '') for b in p.get('prompt') or [])), daemon=True).start()
+            elif method == 'session/cancel':                     # ...his Stop: the turn ends there, whatever of it is still open
+                if self.mid is not None: self.cut = True; reply(self.mid, {'stopReason': 'cancelled'}); self.mid = None
             elif mid is not None: reply(mid, {})
 
 

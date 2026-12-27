@@ -94,6 +94,14 @@ def raised(store, tid, rid, call=None) -> bool:
     return True
 
 
+def asked(store, tid, rids, ask: str) -> None:
+    "Which call - its tool and its arguments - put the cards `rids` up: the same one made again waits at them (agenttools._again)."
+    with store.lock:
+        for i in {r['Id'] for x in rids if (r := row(store, tid, x))}:
+            store._exec("UPDATE chatlog SET Body=json_set(Body, '$.ask', ?) WHERE Id=?", (ask, i))
+    from . import presswait; presswait.moved(store, tid)
+
+
 def held(store, tid, rid, r=...) -> str | None:
     """What the row says of the call that raised card `rid`: waits (this process's), gone (an older one's, or its wait ended), answered - None:
     no call raised it. `r`: its row as a press already read it (verdicts._pressed reads it once)."""

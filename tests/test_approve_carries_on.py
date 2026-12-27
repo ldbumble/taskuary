@@ -1093,6 +1093,19 @@ def test_the_to_do_a_card_does_is_ticked_by_its_press_and_nobody_is_woken_for_it
     assert told.call_count == 1, 'no call waits at them: its agent hears what came of both once, when nothing waits'
 
 
+def test_a_step_he_approved_while_another_card_stood_is_told_when_he_dismisses_that_one():
+    "Its agent hears nothing while a card waits - and the press that left none was a dismiss, which told only of cards that were no step: the result was never heard."
+    from taskuary import shellgate
+    s = MemoryStore(); tid = Factory(s).task('Make the report')
+    proposals.queue(s, tid, {'action': 'settings', 'changes': [{'name': 'poll_minutes', 'value': '5'}]}, 'agent')
+    s.add_review({'TaskId': tid, 'Status': 'pending', 'Kind': 'action', 'DraftText': json.dumps({'action': 'shell_act', 'sid': 'sid1', 'command': 'make report', 'cwd': '/tmp', 'what': 'Run make report'})})
+    b, a = s._rows("SELECT * FROM review WHERE TaskId=? ORDER BY ReviewId", (tid,))
+    with mock.patch.object(general, 'to_agent', return_value='woke') as told, mock.patch.object(shellgate, 'launch_owner', return_value=(0, 'built ok', None)):
+        verdicts.decide(s, a, 'approve'); assert not told.call_count, 'the second card still waits'
+        verdicts.decide(s, b, 'reject')
+    assert told.call_count == 1, 'what came of the step is heard once nothing waits'
+
+
 def test_a_landing_no_call_waits_at_is_handed_to_its_agent_with_a_step_named_after_it_or_none():
     s = MemoryStore(); tid = Factory(s).task('Fix the export', kind='coding'); s.add_transcript(tid, 'run1', 'Fixed the export.', 'claude', HELD)
     for n, then in enumerate(('', 'check the deploy is live'), 1):
@@ -1100,3 +1113,41 @@ def test_a_landing_no_call_waits_at_is_handed_to_its_agent_with_a_step_named_aft
         with mock.patch('taskuary.waitroom.deliver', return_value={}), mock.patch.object(general, 'at_work', return_value=False):
             landing._landed(s, tid, 'merge', f'Merged fix-export into main ({then or "quiet"}).', 'owner')
         assert len(s.waiting_notes(tid)) == n, then
+
+
+# ── THE SAME CALL MADE AGAIN (agenttools._again): it waits at the card it raised - and only at one that still waits for his press
+def _mail(w): return lambda: w.tool('propose', kind='email', to='paula@northwind.example', subject='Launch', text='Hi Paula - the launch moved to Friday. Alex')
+def _aside(f):
+    box = {}; threading.Thread(target=lambda: box.update(out=f()), daemon=True).start(); return box
+
+
+def test_a_letter_whose_send_failed_is_proposed_again_on_a_card_of_its_own():
+    from tests.contract.test_a_second_call_waits_at_its_own_call_contract import World
+    with World(fail=True) as w:
+        a = _aside(_mail(w)); assert until(lambda: w.ids('pending')); time.sleep(.3)
+        w.press(min(w.ids())); assert until(lambda: 'out' in a)
+        _aside(_mail(w)); assert until(lambda: len(w.ids()) == 2, 8), 'the failed card was waited at, and its old failure was the answer for good'
+
+
+def test_his_no_to_one_of_two_identical_calls_is_the_others_too():
+    from tests.contract.test_a_second_call_waits_at_its_own_call_contract import World
+    with World() as w:
+        a = _aside(_mail(w)); assert until(lambda: w.ids('pending')); time.sleep(.4)
+        b = _aside(_mail(w)); time.sleep(.6)
+        w.press(min(w.ids()), 'reject')
+        assert until(lambda: 'out' in a and 'out' in b, 8) and len(w.ids()) == 1, 'the card he turned down came straight back'
+
+
+@pytest.mark.parametrize('how', ['closed', 'stopped'])
+def test_words_queued_behind_a_turn_he_ends_start_nothing(how):
+    s = MemoryStore(); tid = Factory(s).task('Move the call')
+    s.add_comment(tid, 'owner', general.USER_TYPE, 'Ask Erin'); s.add_comment(tid, 'assistant', general.ASSISTANT_TYPE, 'Asked.')
+    with mock.patch.object(general, '_selected', return_value=('cli:claude', 'Claude', '')): ses = general.GeneralSession(s, tid)
+    with mock.patch.dict(term.SESSIONS, {ses.sid: ses}, clear=True), mock.patch.object(general, 'start_session') as started:
+        ses._lock.acquire(); ses.busy, ses.last = True, time.time()            # ...a turn at work
+        general.to_agent(s, tid, 'The letter went', pressed=True, start=True); time.sleep(.3)
+        if how == 'closed': s.update_task(tid, {'Status': 'done'}, 'owner')
+        ses.close()
+        try: ses._lock.release()
+        except RuntimeError: pass
+        assert stays(lambda: not started.called, 1.5)

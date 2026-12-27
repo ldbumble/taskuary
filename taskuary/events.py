@@ -100,6 +100,13 @@ def commit(store, tid: int, upto: int = None, ids=()) -> None:
         store.cx.commit()
 
 
+def untell(store, tid: int, ids) -> None:
+    "Events handed to a turn at work (commit `ids`) that died under them: untold again, the next turn's to hear."
+    with store.lock:
+        at, told = _cursor(store, tid)
+        store.cx.execute('UPDATE event_cursor SET Told=? WHERE TaskId=?', (json.dumps(sorted(told - set(ids))), int(tid))); store.cx.commit()
+
+
 def swap(store, tid: int, to=(0, ())) -> tuple:
     "The floor of a shared task passes: its cursor becomes the next agent's own (`to`, as this gave it back) -> the one that had it, to keep."
     with store.lock:
@@ -139,6 +146,11 @@ def take(store, tid: int, fresh: bool = False, carried=(), upto: int = None, ski
             e['audience'] = '\n'.join(filter(None, (visible_recipients(m), options)))
     return render(rows[-FRESH_N:] if fresh else rows, fresh), upto
 FRESH_N = 40                    # ...a brief said afresh carries the newest of them: the task's own record holds the rest
+def wakes(store, tid: int, skip=()) -> bool:
+    """Is there news on task `tid` worth a turn of its own? No card that only waits, or that he dismissed (locked rule 3), or was set aside: what moved
+    the chat past it - his line, a message - is its own event."""
+    idle = lambda e: e.get('mark') == 'dismissed' or e.get('state') in ('pending', 'set_aside') and not e.get('error')
+    return bool(render([e for e in pending(store, tid) if e['kind'] not in skip and not (e['kind'] == 'card' and idle(e))]))
 
 
 def messages_after(store, tid: int, upto: int) -> set:
@@ -447,4 +459,6 @@ def audited(store, et: str, eid, action: str, actor: str, detail) -> None:
 
 def note(store, tid: int, text: str) -> int | None:
     "Taskuary's own word to the agent (general.to_agent): a hand-over closed, a sign-in done, a landing."
-    return add(store, tid, 'note', text=str(text or '').strip()) if str(text or '').strip() else None
+    if not (i := add(store, tid, 'note', text=str(text or '').strip()) if str(text or '').strip() else None): return None
+    from . import presswait
+    presswait.moved(store, tid); return i         # ...a call held at a card this settles hears it now (said's rule), not at its 30 s recheck

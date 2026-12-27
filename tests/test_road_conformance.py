@@ -570,3 +570,173 @@ def test_a_cli_s_own_file_carries_no_secret_and_is_left_as_it_was_found(tmp_path
     agenttools.own_file('devin', tmp_path)()
     assert not f.parent.exists()                                     # ...and a folder made for it goes with it
     assert agenttools.own_file('gemini', tmp_path) is None           # ...a CLI that reads no file of its own is handed ours in session/new
+
+
+# ── WHERE THE AGENT STOPS AND TASKUARY TAKES OVER ─────────────────────────────────────────────────────────────────────────────────────
+# Whatever happens to the agent - its call lost by its client, its process dead, a turn at work - what he does and what comes in reaches it, once:
+# never dropped, never told twice, nothing sent twice. The roads: a CLI on its own command line, and one behind an ACP adapter
+WAKES = ['claude', 'codex-acp']
+PROPOSE = {'call': 'propose', 'args': {'kind': 'email', 'to': ERIN, 'subject': 'Renewal call', 'text': LETTER}}
+ASK = {'call': 'ask_owner', 'args': {'questions': [{'question': ASKED, 'choices': ['Thursday', 'Friday']}]}}
+NEXT = [[{'say': f'Turn {i}.'}] for i in range(2, 6)]
+
+
+@pytest.fixture
+def world(tmp_path, monkeypatch):
+    "world(road, turns) -> a World on that script, its calls held for as long as his press takes, as they are for him."
+    from taskuary import presswait
+    monkeypatch.setattr(presswait, 'HOLD_MAX', None)
+    made = []
+    def make(road, turns):
+        w = World(road, tmp_path, monkeypatch); made.append(w)
+        (tmp_path / 'script.json').write_text(json.dumps(turns), encoding='utf-8'); return w
+    yield make
+    for w in made: w.close()
+
+
+def told(w, words) -> int:
+    "How many times `words` reached the agent as news: in a call's answer it read, or in a turn's prompt - past the goal each prompt opens on (his last line)."
+    from taskuary.shipped import prompt
+    news = lambda p: str(p or '').rsplit(prompt('task-follow-up'), 1)[-1]
+    return sum(words in str(e.get('answer') or '') for e in w.events('call')) + sum(words in news(e.get('prompt')) for e in w.events('turn'))
+def told_once(w, words, secs=25):
+    until(lambda: told(w, words), secs); until(lambda: not w.page()['working'], 15); time.sleep(1)
+    assert told(w, words) == 1, f'{words!r} reached the agent {told(w, words)} times: {[(e["ev"], str(e.get("answer") or e.get("prompt"))[-160:]) for e in w.events() if e["ev"] in ("call", "turn")]}'
+def mail(w, text, n=[0]):
+    from taskuary import ingest
+    n[0] += 1
+    m = {'TaskId': w.tid, 'Channel': 'email', 'FromName': 'Erin Blake', 'FromEmail': ERIN, 'Subject': 'Renewal call', 'BodyText': text, 'OwnText': text, 'Status': 'routed',
+         'ExternalId': f'x{n[0]}', 'ConversationId': 'conv-1', 'SentAt': time.strftime('%Y-%m-%d %H:%M:%S')}
+    ingest.thread_moved(w.s, w.tid, {'from_name': 'Erin Blake', 'from_email': ERIN, 'body': text, 'channel': 'email', 'subject': 'Renewal call'}, w.s.add_message(m), None, 'triage', vouched=True)
+
+
+@pytest.mark.parametrize('road', WAKES)
+@pytest.mark.parametrize('what', ['approve', 'answer', 'line', 'mail'])
+def test_what_he_does_at_a_card_whose_call_was_lost_reaches_the_agent(world, road, what):
+    """The agent's client loses the held call - its connection breaks, its own limit - and the turn goes on. His press was taken for that call's
+    answer and nobody was woken: the letter went, and the agent never heard of it."""
+    w = world(road, [[{**(ASK if what == 'answer' else PROPOSE), 'drop': 1}, {'wait': 4}, {'say': 'It is on a card.'}], *NEXT])
+    w.line('Ask Erin to move the renewal call'); assert until(lambda: w.events('call') and w.cards('pending'), 25)
+    r = w.cards()[0]
+    if what == 'approve': w.press(r['ReviewId'])
+    elif what == 'answer': w.press(r['ReviewId'], shown=json.loads(r['DraftText']), fields={'answers': ['Thursday']})
+    elif what == 'line': w.line('Make it Friday instead')
+    else: mail(w, 'The room is 4B now. Erin')
+    told_once(w, {'approve': 'Sent the email', 'answer': 'Thursday', 'line': 'Make it Friday instead', 'mail': 'The room is 4B now'}[what])
+    assert len(w.sent) == (what == 'approve')
+
+
+@pytest.mark.parametrize('road', WAKES)
+def test_a_lost_call_made_again_waits_at_the_card_it_raised(world, road):
+    w = world(road, [[{**PROPOSE, 'drop': 1}, PROPOSE, {'say': 'Erin is asked.'}], *NEXT])
+    w.line('Ask Erin to move the renewal call'); assert until(lambda: len(w.events('asked')) > 1 and w.cards('pending'), 25)
+    time.sleep(1); w.press(w.cards()[0]['ReviewId'])
+    told_once(w, 'Sent the email')
+    assert len(w.cards()) == 1 and len(w.sent) == 1, 'one letter, one card'
+
+
+@pytest.mark.parametrize('road', WAKES)
+@pytest.mark.parametrize('what', ['line', 'mail', 'check'])
+def test_what_came_in_under_a_turn_that_died_is_heard_by_the_next(world, road, what):
+    "Handed to a turn at work, or queued behind it, it died with that turn: the agent's process ended, and nobody said it again."
+    from taskuary import checkback
+    w = world(road, [[{'wait': 3}, {'exit': 1}], *NEXT])
+    w.line('Ask Erin to move the renewal call'); assert until(lambda: w.events('turn'), 25); time.sleep(1)
+    if what == 'line': w.line('And copy Gail on it')
+    elif what == 'mail': mail(w, 'The room is 4B now. Erin')
+    else: checkback.fire(w.s, w.tid, 'the refund cleared')
+    words = {'line': 'And copy Gail on it', 'mail': 'The room is 4B now', 'check': 'the refund cleared'}[what]
+    until(lambda: any(words in str(e['prompt']) for e in w.events('turn')[1:]), 25); time.sleep(1)
+    assert sum(words in str(e['prompt']) for e in w.events('turn')[1:]) == 1, [e['prompt'][-160:] for e in w.events('turn')]
+
+
+@pytest.mark.parametrize('road', WAKES)
+def test_a_line_under_a_card_of_several_is_heard(world, road):
+    "One call with `items`: its answer was the items' record alone, and what he typed in place of a press was in none of it."
+    w = world(road, [[{'call': 'propose', 'args': {'kind': 'email', 'items': [{'to': ERIN, 'subject': 'Renewal call', 'text': LETTER},
+                                                                              {'to': 'gail@northwind.example', 'subject': 'Room', 'text': 'Hi Gail - could you book the room? Alex'}]}},
+                      {'say': 'Changed.'}], *NEXT])
+    w.line('Ask them both'); assert until(lambda: len(w.cards('pending')) == 2, 25); time.sleep(.5)
+    w.line('Make it Friday instead'); told_once(w, 'Make it Friday instead')
+    assert not w.sent
+
+
+def test_nothing_is_put_into_a_turn_held_at_a_card(world, monkeypatch):
+    "claude's adapter breaks the call at work off to take words in mid-turn: a note of Taskuary's under a card waits for the turn's end."
+    from taskuary import waitroom
+    w = world('codex-acp', [[PROPOSE, {'say': 'Erin is asked.'}], *NEXT])
+    w.line('Ask Erin to move the renewal call'); assert until(lambda: w.cards('pending'), 25); time.sleep(.5)
+    ses, steered = general.session_for(w.tid), []
+    monkeypatch.setattr(type(ses), 'can_steer', lambda self: True); monkeypatch.setattr(type(ses), 'steer', lambda self, *a, **k: steered.append(a) or True)
+    monkeypatch.setattr(waitroom, '_by', lambda x: 'owner')
+    w.s.add_waiting(w.tid, 'The checks went red', 'router'); waitroom.deliver(w.s, w.tid)
+    assert not steered and w.cards('pending')
+
+
+# ...AND IN ANY ORDER: his lines, mails, checks, and Taskuary's own words at random moments around turns that begin, end and lose their calls. The seed
+# is the run: HANDOFF_SEED and HANDOFF_N play another, or a longer one
+@pytest.mark.parametrize('road', ['claude-acp', 'codex-acp'])
+def test_whatever_comes_in_at_any_moment_is_heard_once(world, road):
+    import random
+    from taskuary import checkback
+    seed, n = int(os.environ.get('HANDOFF_SEED') or 7), int(os.environ.get('HANDOFF_N') or 14)
+    rnd = random.Random(seed)
+    lose = lambda i: {'call': 'propose', 'args': {**PROPOSE['args'], 'subject': f'Renewal {i}'}, 'drop': .3}
+    w = world(road, [[*([lose(i)] if rnd.random() < .3 else []), {'wait': rnd.choice([.1, .3, .8])}, {'say': f'Turn {i}.'}] for i in range(300)])
+    w.line('Ask Erin to move the renewal call'); assert until(lambda: w.events('turn') and not w.page()['working'], 25)
+    ways = {'mail': lambda t: mail(w, f'Please note {t}'), 'check': lambda t: checkback.fire(w.s, w.tid, t),
+            'line': lambda t: w.c.post(f'/api/tasks/{w.tid}/assistant/messages', json={'text': f'Do {t}'}), 'said': lambda t: general.to_agent(w.s, w.tid, f'It is done: {t}', pressed=True, start=True)}
+    def press():
+        for r in w.cards('pending')[:1]: w.c.post(f"/api/reviews/{r['ReviewId']}/decide", headers=OWNER, json={'verb': 'approve'})
+    put = []
+    for i in range(n):
+        for j in range(rnd.choice([1, 1, 2])):
+            k = rnd.choice(sorted(ways)); put.append(f'K{i:02}{j}{k}'); threading.Thread(target=ways[k], args=(put[-1],), daemon=True).start()
+        time.sleep(rnd.uniform(0, .8))
+        if rnd.random() < .4: press()
+    end = time.time() + 40                          # ...what waits under a card goes with that card's press: pressed until none stands
+    while time.time() < end and not (all(told(w, t) for t in put) and not w.page()['working']): press(); time.sleep(.3)
+    lost, twice = [t for t in put if not told(w, t)], [t for t in put if told(w, t) > 1]
+    assert not lost and not twice, f'seed {seed}: of {len(put)}, lost {lost}, told twice {twice}'
+    assert len(w.sent) == len([r for r in w.cards() if r['Status'] in ('approved', 'edited')]), 'every letter he approved went, once'
+
+
+# ...AND THE CLI'S OWN CALLS, held at Taskuary's hook as its tools are held at the server
+def hooked(w, cmd):
+    "The CLI's PreToolUse hook on its own shell command, as its curl asks: -> (its connection, the answer it is given)."
+    import http.client
+    c, box = http.client.HTTPConnection('127.0.0.1', w.srv.servers[0].sockets[0].getsockname()[1], timeout=60), {}
+    c.request('POST', f'/api/hooks/claude/browser?task={w.tid}&own=1', json.dumps({'hook_event_name': 'PreToolUse', 'session_id': 'x', 'tool_name': 'Bash', 'tool_use_id': cmd,
+              'cwd': '/tmp', 'tool_input': {'command': cmd}}), {'Content-Type': 'application/json', **OWNER})
+    def read():
+        try: box.update(answered=True, **json.loads(c.getresponse().read().decode()))
+        except Exception as e: box['gone'] = repr(e)
+    threading.Thread(target=read, daemon=True).start()
+    return c, box
+def refused(box): return (box.get('hookSpecificOutput') or {}).get('permissionDecision') == 'deny'
+FORCED = 'git push --force origin main'
+
+
+def test_a_command_of_its_own_whose_hook_hung_up_is_run_by_his_press_and_told(world, monkeypatch):
+    "The hook's caller went (Esc, the CLI's own limit): his press let go a call nobody made any more - nothing ran, and the card said it had."
+    import socket
+    from taskuary import shellgate
+    ran = []
+    monkeypatch.setattr(shellgate, 'launch_owner', lambda tid, p, env: (ran.append(p['command']), (0, 'forced update', None))[1])
+    w = world('claude', [[{'wait': 6}, {'say': 'It is on a card.'}], *NEXT])
+    w.line('Push it'); assert until(lambda: w.events('turn'), 25)
+    c, _ = hooked(w, FORCED); assert until(lambda: w.cards('pending'), 20); time.sleep(.5)
+    c.sock.shutdown(socket.SHUT_RDWR); time.sleep(.2); w.press(w.cards()[0]['ReviewId'])
+    assert until(lambda: ran == [FORCED], 10) and until(lambda: any('forced update' in str(e['prompt']) for e in w.events('turn')[1:]), 25), (ran, w.events('turn')[1:])
+
+
+def test_a_command_of_its_own_he_approved_is_over_on_its_card_and_what_waited_beside_it_runs(world):
+    "The CLI runs it and holds its result: the card said it waited for that result for good, and a call made beside it was refused as unconfirmed."
+    from taskuary import card
+    w = world('claude', [[{'wait': 8}, {'say': 'Pushed.'}], *NEXT])
+    w.line('Push it'); assert until(lambda: w.events('turn'), 25)
+    _, one = hooked(w, FORCED); assert until(lambda: w.cards('pending'), 20); time.sleep(.4)
+    _, two = hooked(w, 'git status'); time.sleep(.6)
+    rid = w.cards()[0]['ReviewId']; w.press(rid)
+    assert until(lambda: one and two, 12) and not refused(one) and not refused(two), (one, two)
+    assert not card.execution(w.s.get_review(rid)), card.view(w.s, w.s.get_review(rid))['words']

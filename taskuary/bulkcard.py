@@ -310,5 +310,7 @@ def told(store, key: str, st: dict, actor: str = 'owner', held: bool = False) ->
     from . import cardqueue, events, presswait
     rs = rows(store, key)
     if held or any(presswait.holding(r['ReviewId'], (store, r['TaskId'])) for r in rs if r.get('TaskId')): return ''
-    if not any(cardqueue.own(r) for r in rs): events.note(store, int(st['tid']), summary(store, key, st)); return ''
+    # ...nor is it woken under a card that still waits - the rows his Stop left on this one, the next in line: the press that leaves none does (verdicts.told)
+    if not any(cardqueue.own(r) for r in rs) or not cardqueue.row_over(store, st['tid'], [r['ReviewId'] for r in rs if r.get('Went')]):
+        events.note(store, int(st['tid']), summary(store, key, st)); return ''
     return general.to_agent(store, st['tid'], summary(store, key, st), actor, heard=heard, start=True, pressed=True)

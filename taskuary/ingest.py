@@ -3435,7 +3435,10 @@ def hand_unheard(store, tid, actor: str = 'router') -> str:
         if thread_moved(store, tid, msg, m['MessageId'], None, actor, own=is_ours(m), vouched=True): return 'handed'
     # ...his kept lines go in NOW, by the road the waiting room's clock takes them (waitroom.hand) - never left to a later tick with nothing started
     worked = live_agent(store, tid) or general.history(store, tid) or store.last_transcript(tid)
-    return 'handed' if worked and general.waiting_lines(store, tid) and waitroom.hand(store, tid) else ''
+    if worked and general.waiting_lines(store, tid): return 'handed' if waitroom.hand(store, tid) else ''
+    # ...and what came of his press, or a check-back, that a start which failed was to tell it: its own turn, by the one road
+    from . import events
+    return 'handed' if worked and events.wakes(store, tid, skip=('press',)) and general.to_agent(store, tid, '', actor, event=True) else ''
 
 
 def _start_general(store, tid, brief: str = None, *, queued=None) -> bool | None:

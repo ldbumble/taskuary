@@ -129,6 +129,7 @@ class ACPCoding(Session):
         self.touched, self.calls, self.history, self.has_output, self._live_at = {}, {}, [], False, 0.
         self.held, self.steps, self.gate, self.turns = {}, None, None, 0
         self.stop_next = False                   # stop the turn as it goes
+        self.joined = []                         # what was steered into the turn at work: its own once it has ended, waiting again where it died (_gone)
         self.frozen = None                                               # the memory lines this session has been told (general.freeze), from its first turn on
 
     # ── the terminal a Wall cell and the Terminal toggle show ──────────────────────────────────────────────────────────────
@@ -369,7 +370,7 @@ class ACPCoding(Session):
             except Exception as e: got = ''; logger.debug(f'acp coding {self.sid}: the steer was not taken - {e}')
             if got != 'injected': self._echoes.pop(item[0], None); self._echoes.pop(words, None)
             if got == 'injected':
-                self._drawn.discard(id(item)); self.witness.note({'k': 'turn'})
+                self._drawn.discard(id(item)); self.witness.note({'k': 'turn'}); self.joined.append(item[0])
                 return item[3] and item[3](True)
             with self._qlock: self._q.append(item)
             self._wake.set()
@@ -473,6 +474,7 @@ class ACPCoding(Session):
             turnend.cut(self.store, self.task_id, self.sid, 'acp', quota, failed=True)
             self.client.close()
             return self._gone()
+        if ok or self.client.alive(): self.joined = []         # ...in its conversation: a living one still has them
         if ok: self._used(since, int((time.monotonic() - t0) * 1000))
         if not self.client.alive(): return self._gone()
         # ...a turn the owner STOPPED is recorded so, as a chat's stopped turn is - never as its answer (the audit, 2026-11-10)
@@ -659,7 +661,9 @@ class ACPCoding(Session):
         if self.store and self.task_id: term._ended(self.store, self.task_id)
         bv.close(self.sid, self.task_id)
         if self.store and self.task_id:
-            if not getattr(self, 'on_purpose', False): term.release_task(self.store, self.task_id)
+            if not getattr(self, 'on_purpose', False):
+                term.release_task(self.store, self.task_id)
+                for x in self.joined: self.store.add_waiting(self.task_id, x, 'router')
             blackboard.drain_later(self.store); waitroom.later(self.store)
         handraise.moved(self.task_id)
 

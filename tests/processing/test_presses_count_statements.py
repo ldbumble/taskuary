@@ -127,11 +127,16 @@ def test_a_card_press_reads_no_row_per_line(desk, monkeypatch, verb):
 
 def test_loading_the_rail_reads_no_row_per_row(desk, monkeypatch):
     s, *_ = desk
+    # ...and what was written meanwhile is said with it (macOS CI, 2026-12-26: 260, the cost of the rail patching one task a write had just
+    # touched - the same count one message on one task gives here; the writer was never named)
+    mark = s._one('SELECT COALESCE(MAX(Id),0) AS Id FROM processing_dirty_row')['Id']
     n = _count(s, monkeypatch, lambda: c.get('/api/funnel/pile', params={'fyi': 50}).raise_for_status())
     funnel.invalidate()
     rebuilt = _count(s, monkeypatch, lambda: c.get('/api/funnel/pile', params={'fyi': 50, 'force': True}).raise_for_status())
     assert n < BOUND['rail'], f'the rail as it stands ran {n} statements'
-    assert rebuilt < BOUND['rebuilt'], f'the rail rebuilt ran {rebuilt} statements'
+    written = s._rows('SELECT Kind, LocalId, Tbl FROM processing_dirty_row WHERE Id>? ORDER BY Id LIMIT 20', (mark,))
+    assert rebuilt < BOUND['rebuilt'], (f'the rail rebuilt ran {rebuilt} statements; written meanwhile: {written}, '
+                                        f'threads: {sorted(t.name for t in threading.enumerate())}')
 
 
 def test_a_search_reads_no_row_per_result(desk, monkeypatch):

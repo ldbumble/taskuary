@@ -1288,10 +1288,20 @@ def _edit_cut(s: dict, more: str) -> dict:
     return {'edit': {'cut': size, 'plus': plus, 'minus': minus, **({'wrote': True} if wrote else {})}}
 
 
+def _shown(s: dict) -> dict:
+    "What a row says of the command it ran, with no key or password in it (redact.command): the row shows the command beside its words, and whole behind it."
+    from . import redact
+    a, hide = s.get('args') or {}, lambda v: redact.command(v) if isinstance(v, str) else v
+    ks = [k for k in ('command', 'cmd') if a.get(k)]
+    if not ks: return {}
+    out = {k: hide(a[k]) if isinstance(a[k], str) else a[k] if (j := ' '.join(map(str, a[k]))) == hide(j) else hide(j) for k in ks}
+    return {'args': {**a, **out}, **({'title': hide(s['title'])} if s.get('title') else {})}
+
+
 def tool_row(s: dict, more: str = '') -> dict:
     """One tool call as its row. `more`: where a finished turn's outputs are fetched (turn_outputs) - its long output is left for that (_cut),
     and its long diff (_edit_cut)."""
-    row = {**{k: v for k, v in s.items() if k not in ('output', 'out')}, **({'outcome': o} if (o := outcome(s)) else {}),
+    row = {**{k: v for k, v in s.items() if k not in ('output', 'out')}, **_shown(s), **({'outcome': o} if (o := outcome(s)) else {}),
            **_cut(s, str(s.get('output') or s.get('out') or ''), more), **(e := _edit_cut(s, more))}
     return {**row, 'cut': row.get('cut') or e['edit']['cut']} if e else row
 

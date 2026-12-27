@@ -34,8 +34,8 @@ const chipSx = (on) => ({ height: 30, px: 1.6, borderRadius: 99, border: `1px so
 // always fading there: at 375px a narrow fade fell on the gap between two chips, and the row read as two. A mouse in a narrow window has the
 // app's bar. A handful of sections (Settings, Reports) wrap as they did, and so does every page on a desk
 const MANY = 8, slideSx = { "@media (max-width: 599.95px)": { flexWrap: "nowrap", overflowX: "auto", overscrollBehaviorX: "contain", mx: -2, mt: 1, mb: -0.5, py: 0.5, px: 2,
-  maskImage: "linear-gradient(90deg, transparent, #000 var(--tq-more-left, 0px), #000 calc(100% - var(--tq-more-right, 56px)), transparent)",
-  "& > [data-tq-browse-group]": { flexWrap: "nowrap", flexShrink: 0 }, "& button": { flexShrink: 0 },
+  maskImage: "linear-gradient(90deg, transparent, rgb(0 0 0 / .65) calc(var(--tq-more-left, 0px) * .3), #000 var(--tq-more-left, 0px), #000 calc(100% - var(--tq-more-right, 56px)), rgb(0 0 0 / .65) calc(100% - var(--tq-more-right, 56px) * .3), transparent)",
+  "& > [data-tq-browse-group]": { flexWrap: "nowrap", flexShrink: 0, gap: 0.75 }, "& button": { flexShrink: 0 },
   "@media (pointer: coarse)": { scrollbarWidth: "none", "&::-webkit-scrollbar": { display: "none" } } } };
 
 const FADE = 56, edges = (el) => { const left = el.scrollLeft, right = el.scrollWidth - el.clientWidth - left;

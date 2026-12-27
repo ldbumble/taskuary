@@ -399,26 +399,25 @@ def checks(tok, repo, sha):
     """Every check run for a commit, plus the legacy commit statuses some CIs still use.
     {state: success|failure|pending|none, failed: [...], counts} - one verdict, and the
     NAMES of what failed, because 'CI is red' is not something an agent can act on."""
-    runs, statuses = [], []
+    runs, statuses, unread = [], [], ''
     try:
         r = requests.get(f'{GH}/repos/{repo}/commits/{sha}/check-runs', headers=_h(tok),
                          params={'per_page': 100}, timeout=20)
         r.raise_for_status()
         runs = r.json().get('check_runs') or []
-    except requests.RequestException:
-        pass
+    except requests.RequestException as e: unread = str(e)[:200] or 'not read'
     try:
         r = requests.get(f'{GH}/repos/{repo}/commits/{sha}/status', headers=_h(tok), timeout=20)
         r.raise_for_status()
         statuses = r.json().get('statuses') or []
-    except requests.RequestException:
-        pass
+    except requests.RequestException as e: unread = str(e)[:200] or 'not read'
     done = [c for c in runs if c.get('status') == 'completed']
     bad = [c for c in done if c.get('conclusion') in ('failure', 'timed_out', 'cancelled', 'action_required')]
     bad += [s for s in statuses if s.get('state') in ('failure', 'error')]
     pending = [c for c in runs if c.get('status') != 'completed'] + [s for s in statuses if s.get('state') == 'pending']
     state = 'failure' if bad else 'pending' if pending else 'success' if (runs or statuses) else 'none'
-    return {'state': state, 'total': len(runs) + len(statuses), 'pending': len(pending),
+    return {'state': state, 'total': len(runs) + len(statuses), 'pending': len(pending), 'unread': unread,     # ...why part of them could not be read: a verdict over the rest is no verdict
+            'at': max([c.get('completed_at') or '' for c in done] + [s.get('updated_at') or '' for s in statuses], default=''),
             'failed': [{'name': c.get('name') or c.get('context'),
                         'url': c.get('html_url') or c.get('target_url'),
                         'summary': ((c.get('output') or {}).get('summary') or c.get('description') or '')[:300]}

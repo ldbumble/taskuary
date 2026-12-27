@@ -877,9 +877,13 @@ def ran(store, tid: int) -> None:
     with store.lock:
         segs = [dict(r) for r in store.cx.execute("SELECT * FROM chatlog WHERE TaskId=? AND Kind='turn' AND (Key=? OR substr(Key, 1, ?)=?) ORDER BY Id",
                                                    (tid, key, len(key) + 1, f'{key}+'))]
-    if segs and (last := segs[-1])['State'] not in LIVE and (ft['state'] in LIVE or json.loads(last['Body'] or '{}').get('text') != ft['text']):
-        with store.lock: skip = store.cx.execute(f"SELECT COUNT(*) FROM chatlog WHERE Kind='step' AND Parent IN ({','.join('?' * len(segs))})",
-                                                 [s['Id'] for s in segs]).fetchone()[0]
+    n, said = 0, json.loads(segs[-1]['Body'] or '{}').get('text') if segs else ''
+    if segs:
+        with store.lock: n = store.cx.execute(f"SELECT COUNT(*) FROM chatlog WHERE Kind='step' AND Key NOT LIKE 'said:%' AND Parent IN ({','.join('?' * len(segs))})",
+                                              [s['Id'] for s in segs]).fetchone()[0]
+    # ...only a run that WENT ON is a new part: words that came late to a turn that had none are that turn's own, never a turn under its agent's answer (2026-12-26)
+    if segs and segs[-1]['State'] not in LIVE and (ft['state'] in LIVE or len(ft['steps']) > n or (said and ft['text'] and said != ft['text'])):
+        skip = n
         key, at = f'{key}+{skip}', {'at': stamp(now := time.time()), 'started': now}
     elif segs: key, skip = segs[-1]['Key'], int(segs[-1]['Key'].rsplit('+', 1)[1]) if '+' in segs[-1]['Key'] else 0
     if skip and (old := _row(store, tid, key)): at = {'at': json.loads(old['Body'] or '{}').get('at'), 'started': json.loads(old['Body'] or '{}').get('started')}
@@ -964,6 +968,8 @@ def one_step(s: dict) -> dict:
         from .conversation import clean
         s = {**s, 'text': clean(s['text'])}
     if k != 'tool': return {x: s[x] for x in ('k', 'text', 'items', 'status', 'name', 'id', 'output') if s.get(x) not in (None, '')}
+    # Hide credentials before an argv value is flattened into text or cut to fit a saved row.
+    s = {**s, **_shown(s)}
     a = s.get('args') if isinstance(s.get('args'), dict) else {}
     cmd = a.get('command') or a.get('cmd')
     cmd = ' '.join(map(str, cmd)) if isinstance(cmd, list) else str(cmd or '')
@@ -1288,10 +1294,43 @@ def _edit_cut(s: dict, more: str) -> dict:
     return {'edit': {'cut': size, 'plus': plus, 'minus': minus, **({'wrote': True} if wrote else {})}}
 
 
+def _shown(s: dict) -> dict:
+    """Scrub commands and their saved display copies before handing them to the browser."""
+    from . import redact
+    from .sessionrecord import _cut, _target
+    a = s.get('args') or {}
+    out, copies = {}, {}
+    for k in ('command', 'cmd'):
+        v = a.get(k)
+        if isinstance(v, list):
+            safe = redact.command_argv(v)
+            if safe != v:
+                raw = ' '.join(map(str, v))
+                copies.update({raw: safe, _cut(raw, 4000): _cut(safe, 4000), _target({k: v}): _target({k: safe})})
+        elif isinstance(v, str):
+            safe = redact.command(v)
+        else:
+            continue
+        out[k] = safe
+
+    def hide(v, flattened=False):
+        if not isinstance(v, str): return v
+        if v in copies: return copies[v]
+        safe = redact.command(v)
+        # A legacy copy without its argv can have lost the end of a multiword value.
+        return '[redacted:command]' if flattened and not out and safe != v and redact.MARK not in v else safe
+
+    named = {k: hide(s[k], flattened=k != 'title') for k in ('title', 'text', 'detail') if s.get(k)}
+    if out:
+        out.update({k: hide(a[k]) for k in ('title', 'description') if a.get(k)})
+        named['args'] = {**a, **out}
+    return named
+
+
 def tool_row(s: dict, more: str = '') -> dict:
     """One tool call as its row. `more`: where a finished turn's outputs are fetched (turn_outputs) - its long output is left for that (_cut),
     and its long diff (_edit_cut)."""
-    row = {**{k: v for k, v in s.items() if k not in ('output', 'out')}, **({'outcome': o} if (o := outcome(s)) else {}),
+    row = {**{k: v for k, v in s.items() if k not in ('output', 'out')}, **_shown(s), **({'outcome': o} if (o := outcome(s)) else {}),
            **_cut(s, str(s.get('output') or s.get('out') or ''), more), **(e := _edit_cut(s, more))}
     return {**row, 'cut': row.get('cut') or e['edit']['cut']} if e else row
 

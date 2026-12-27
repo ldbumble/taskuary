@@ -131,12 +131,13 @@ def _standing(store, tid, key: str = None) -> dict:
     from . import checkback, waiton, watch
     t = store.get_task(int(tid)) or {}
     out = {'waits_on': None, 'who': '', 'what': [], 'since': None, 'next': None, 'closed': not t or t.get('Status') in ('done', 'dropped'),
-           'them': [], 'check': None, 'rids': [], 'watch': ''}
+           'them': [], 'check': None, 'rids': [], 'watch': '', 'left': []}
     if out['closed']: return out
     out['watch'] = watch.line(store, t)          # ...what a watch on it waits for, whoever's move it is now
     cb, w = checkback.of_task(t), waiton.on_them(store, t)
     out.update(next=cb['at'] if cb else None, them=w, check=cb)
-    if (key or TaskState(store, tid=int(tid)).base) == 'working' or retrying(store, tid): return {**out, 'waits_on': 'agent'}
+    key = key or TaskState(store, tid=int(tid)).base
+    if key == 'working' or retrying(store, tid): return {**out, 'waits_on': 'agent'}
     say = {card.ANSWER: "the agent's question: {}", card.ON_PAGE: 'a step on the page: {}', card.LAND: '{} question'}
     # ...a failed card that offers Try again is his too (walk 28: never "agent done" over it); WHETHER one of the line waits is its chat's card row
     on = card.on_row(store, tid)
@@ -159,6 +160,12 @@ def _standing(store, tid, key: str = None) -> dict:
     # ...their line came in and its agent has not read it to a turn's end: the agent's move, the wait still standing (waiton.settle)
     if (a := next((x for x in w if x['answered']), None)):
         return {**out, 'waits_on': 'agent', 'what': [f"{a['who']}'s reply to read"], 'since': a['answered'].get('CreatedAt')}
+    # ...WORK SAVED AS UNFINISHED IS NEVER DONE (locked rule 6; the owner, 2026-12-26: "Sometimes it feels like it drops me" - two of nine open, no card,
+    # nothing running, "agent done"): his, unless all that is left waits on GitHub's checks. A check-back its agent set is its own way on
+    from . import batch
+    if not cb and key != 'queued' and (left := batch.left(store, t)):
+        if his := [x['what'] for x in left if x['on'] == 'you']: return {**out, 'waits_on': 'you', 'what': his, 'left': [x['what'] for x in left]}
+        if not w: return {**out, 'waits_on': 'them', 'who': 'GitHub', 'what': [x['what'] for x in left], 'left': [x['what'] for x in left]}
     if w: return {**out, 'waits_on': 'them', 'who': w[0]['who'], 'what': [x['what'] for x in w], 'since': w[0]['since']}
     return out
 
@@ -180,6 +187,8 @@ def said(st: dict) -> str:
 def _held(k: str, st: dict) -> str:
     """The state key as where it stands says it: never "agent done" while anybody's input is awaited (walks 14-16: "agent done" right after
     the send that asked Erin something, and over the agent's own question to him)."""
+    # ...one he stopped himself, or that failed, still says so over what it left: that is why it is open
+    if st.get('left') and k == 'stopped': return k
     if st['waits_on'] == 'you' and k in ('agentdone', 'theirs', 'stopped'): return 'held' if st.get('trust') else 'blocked'     # ...a stranger's Trust is no agent's ask
     if st['waits_on'] == 'them' and k in ('agentdone', 'yours', 'answered'): return 'theirs'
     if st['waits_on'] == 'you' and k == 'answered': return 'yours'
@@ -541,6 +550,7 @@ def status(store, t: dict, session=None, queued=None, key: str = None, said_: bo
     k = key or state(store, t, session, queued)
     out = _status(store, t, k, queued)
     return {**out, 'working': out['key'] == 'working', 'on_you': lanes.key_on_you(out['key']), 'column': column(out['key']), 'state': k,
+            'left': standing(store, t['TaskId'], k)['left'] if t.get('TaskId') and str(t.get('SourceRef') or '').startswith('batch:') else [],
             'said': said(standing(store, t['TaskId'], k)) if said_ and t.get('TaskId') else ''}
 
 

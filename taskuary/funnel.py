@@ -1091,7 +1091,8 @@ def from_agents(store, live_state=_LIVE_UNSET, now: datetime = None) -> list:
         out.append(_item(f"agent:{tid}", 'agent', 'blocked', task.get('Title') or f'task {tid}', who=agent, when=t.get('started'),
                          tid=tid, agent=agent, priority=task.get('Priority'), asking=asking, tail=tail[-4:], sid=t.get('sid'), mode=t.get('mode') or 'terminal',
                          channel=src,
-                         why=(t.get('line') or agent_says(t['state'], agent)) if t.get('state') in ('asking', 'approval', 'stalled') else waits_line()))
+                         why=(t.get('line') or agent_says(t['state'], agent)) if t.get('state') in ('asking', 'approval', 'stalled')
+                         else ' · '.join(taskstate.standing(store, tid)['left']) or waits_line()))
     return out
 
 

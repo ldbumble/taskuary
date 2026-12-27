@@ -2,6 +2,11 @@
 
 What each release changed, newest first. Ask the Assistant "what changed in the last update?" and it reads this page.
 
+## 0.5.1.13 - 2026-12-27
+
+- Every box in the chat is one soft gray (#335)
+- No line over the box; a report on an ended item names the one still to do
+
 ## 0.5.1.12 - 2026-12-27
 
 - A press that failed holds its agent nowhere; Taskuary does what the agent asked

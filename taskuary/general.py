@@ -1152,7 +1152,7 @@ def follow_up(store, tid, actor: str = 'owner', said: str = '', heard=None, cut:
     if not last: return False
     with _WAKE_LOCK:
         if int(tid) in _STARTING: _STARTING[int(tid)].append((said, heard)); return True
-        _STARTING[int(tid)] = [(said or FOLLOW_UP, heard)]
+        _STARTING[int(tid)] = [(said, heard)]
     @_own_context
     def go():
         from . import origin
@@ -1160,23 +1160,24 @@ def follow_up(store, tid, actor: str = 'owner', said: str = '', heard=None, cut:
         got = None
         try:
             ses = start_session(store, int(tid), actor=actor)
-            with _WAKE_LOCK: got = _STARTING.pop(int(tid), None) or [(said or FOLLOW_UP, heard)]
+            with _WAKE_LOCK: got = _STARTING.pop(int(tid), None) or [(said, heard)]
             # ...HEARD AS ITS AI IS ASKED, once: send_prompt is the whole turn, and a post pressed for the browser read "Handing it over" until it ended
             marks = [h for _w, h in got if h]
             def began():
                 while marks:
                     try: marks.pop(0)()
                     except Exception as e: logger.warning(f'task {tid}: the follow-up began, its mark was not kept - {e}')
-            ses.send_prompt('\n\n'.join(w for w, _h in got if w), as_owner=False, echo=False, on_ask=began, **({'brief': True} if brief else {}))
+            words = [got[0][0] or FOLLOW_UP, *(w for w, _h in got[1:] if w)]
+            ses.send_prompt('\n\n'.join(words), as_owner=False, echo=False, on_ask=began, **({'brief': True} if brief else {}))
             began()                       # ...with nothing left to say, a turn had told it already
         # ...a wake that never started woke nobody: the owner's next press on that answer starts it (it was once per answer even so, and
         # every later press was silent - the spine audit, 2026-11-09)
         except Exception as e:
-            # Once collected, any queue here belongs to the next wake.
+            # Preserve every prompt joined to this start, even if it failed before taking the queue.
             if got is None:
-                with _WAKE_LOCK: _STARTING.pop(int(tid), None)
+                with _WAKE_LOCK: got = _STARTING.pop(int(tid), [(said, heard)])
             logger.warning(f'task {tid}: the follow-up after a press did not start - {e}')
-            for x in ([said] if got is None else [w_ for w_, _h in got]): untold(store, tid, x, e)
+            for words, _ in got: untold(store, tid, words, e)
             if failed and not isinstance(e, Stopped): failed(e)
             return
         finally: turnend.unstart(store, tid, handed=True)

@@ -162,6 +162,13 @@ test("a line whose send failed is back in its own task's box once he has left th
     v = await sent("Move it to Sunday"); globalThis.__READ = async () => { await wait(150); return { data: server }; }; const failing = fail(); await wait(20); await go(v, 8);
     await failing; await wait(200); await go(v, 7); assert.equal(box(v).value, "Move it to Sunday", "left while the read after its failure was out: once"); v.end();
     globalThis.__READ = async () => ({ data: server });
+    v = await sent("The server received it");
+    let finishRead;
+    globalThis.__READ = () => new Promise((resolve) => { finishRead = () => resolve({ data: server }); });
+    await fail(); assert.ok(finishRead); assert.ok(v.el.querySelector("[data-tq-try-again]"));
+    await go(v, 8); next([mail, { id: line.line_id, kind: "line", text: line.text }]);
+    globalThis.__READ = async () => ({ data: server }); finishRead(); await wait(80);
+    await go(v, 7); assert.equal(box(v).value, "", "the in-flight read found the accepted line"); v.end();
     v = await sent("Move it to Tuesday"); await go(v, 8); next([mail, { id: line.line_id, kind: "line", text: line.text }]); await fail(); await go(v, 7);
     assert.equal(box(v).value, "", "only its answer was lost: it is in the chat, not in the box too"); assert.match(v.el.textContent, /Move it to Tuesday/); v.end();
   } finally { globalThis.__POST = null; localStorage.clear(); }

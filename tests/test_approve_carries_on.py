@@ -3,6 +3,7 @@ approve it should say sent and what to do next, not a new prompt on right side")
 recorded as the owner's line, on any transport; the press itself is an event with its result; every yes that went wakes the agent."""
 from taskuary.card import waiting_row
 import json, re, threading, time, unittest
+from contextlib import closing
 from types import SimpleNamespace
 from unittest import mock
 
@@ -1151,3 +1152,106 @@ def test_words_queued_behind_a_turn_he_ends_start_nothing(how):
         try: ses._lock.release()
         except RuntimeError: pass
         assert stays(lambda: not started.called, 1.5)
+
+
+def test_all_follow_ups_waiting_on_a_failed_start_remain_unheard():
+    with closing(MemoryStore()) as store:
+        tid = Factory(store).task('Send the close')
+        started, unblock, failed = threading.Event(), threading.Event(), threading.Event()
+        def start(*args, **kwargs):
+            started.set()
+            assert unblock.wait(5)
+            raise RuntimeError('no AI is connected')
+        with mock.patch.object(general, 'start_session', side_effect=start):
+            assert general.follow_up(store, tid, said='The first letter went.', cut=True, failed=lambda error: failed.set())
+            try:
+                assert started.wait(5)
+                assert general.follow_up(store, tid, said='The second letter went.', cut=True)
+            finally:
+                unblock.set()
+            assert failed.wait(5)
+        text, _ = events.take(store, tid)
+        assert text.count('The first letter went.') == 1
+        assert text.count('The second letter went.') == 1
+        assert text.index('The first letter went.') < text.index('The second letter went.')
+
+
+def test_lost_card_reply_replays_all_tabs_without_raising_them_again():
+    from taskuary import cardrow, chatlog, presswait
+    with closing(MemoryStore()) as store:
+        tid = Factory(store).task('Publish the close')
+        args = {'kind': 'post', 'text': 'The close is ready.', 'networks': [{'network': 'linkedin'}, {'network': 'mastodon'}]}
+        with chatlog.filing(store, tid):
+            rids = [store.add_review({'TaskId': tid, 'Kind': 'action', 'Status': 'pending', 'Batch': 'test-tabs', 'Form': cardrow.TABS,
+                                     'DraftText': json.dumps({'action': 'comment_issue', 'body': text})}) for text in ('First tab', 'Second tab')]
+        cardrow.asked(store, tid, rids, agenttools._ask('propose', args))
+        store.decide_review(rids[0], 'approved', json.dumps({'result': {'commented': 'northwind/ledger#7'}}), 'owner')
+        assert agenttools._again(store, tid, 'propose', args) == rids
+
+        def finish(*args, **kwargs):
+            store.decide_review(rids[1], 'rejected', None, 'owner')
+            return True
+        token = agenttools.GIVEN.set([])
+        try:
+            with mock.patch.object(presswait, 'hold', side_effect=finish):
+                partial = json.loads(agenttools.held(store, tid, '', rids, SimpleNamespace(alive=True)))
+        finally:
+            agenttools.GIVEN.reset(token)
+        assert ['done' in x for x in partial['results']] == [True, False]
+
+        # Lose the reply, and let a wake consume its events before the call is retried.
+        assert agenttools._again(store, tid, 'propose', args) == rids
+        events.commit(store, tid, upto=events.top(store, tid))
+        box = []
+        token = agenttools.GIVEN.set(box)
+        try:
+            live = SimpleNamespace(alive=True)
+            with mock.patch.object(agenttools, 'holder', return_value=live), mock.patch.object(agenttools, 'turn', return_value=live), \
+                 mock.patch.object(agenttools, '_card_call', side_effect=AssertionError('duplicate card')):
+                replay = json.loads(agenttools.call(store, tid, 'propose', args, {}))
+        finally:
+            agenttools.GIVEN.reset(token)
+        assert replay['results'] == partial['results']
+        agenttools.delivered(store, tid, box)
+        assert agenttools._again(store, tid, 'propose', args) == []
+
+
+def test_a_non_waiting_card_call_can_be_made_again_after_the_card_settles():
+    from taskuary import cardrow
+    with closing(MemoryStore()) as store:
+        tid = Factory(store).task('Send the close')
+        args = {'kind': 'email', 'to': ['erin@northwind.example'], 'text': 'The close is ready.'}
+        rid = store.add_review({'TaskId': tid, 'Kind': 'action', 'Status': 'pending', 'DraftText': '{}'})
+        cardrow.asked(store, tid, [rid], agenttools._ask('propose', args), waits=False)
+        assert agenttools._again(store, tid, 'propose', args) == [rid]
+        store.decide_review(rid, 'approved', None, 'owner')
+        assert agenttools._again(store, tid, 'propose', args) == []
+
+
+def test_retry_waiting_for_its_own_call_replays_a_declined_card():
+    from taskuary import cardrow
+    with closing(MemoryStore()) as store:
+        tid = Factory(store).task('Send the close')
+        args = {'kind': 'email', 'to': ['erin@northwind.example'], 'text': 'The close is ready.'}
+        rid = store.add_review({'TaskId': tid, 'Kind': 'action', 'Status': 'pending', 'DraftText': '{}'})
+        cardrow.asked(store, tid, [rid], agenttools._ask('propose', args))
+        active = {'id': f'r:{rid}', 'rids': [rid], 'what': 'Send the close'}
+        lock = agenttools.line(store, tid)
+        result, looking = [], threading.Event()
+        def front(*_):
+            if store.get_review(rid)['Status'] != 'pending': return None
+            looking.set()
+            return active
+        live = SimpleNamespace(alive=True)
+        with mock.patch.object(agenttools, 'holder', return_value=live), mock.patch.object(agenttools, 'turn', return_value=live), \
+             mock.patch.object(agenttools, 'front', side_effect=front), \
+             mock.patch.object(agenttools, '_card_call', side_effect=AssertionError('duplicate card')):
+            with lock:
+                retry = threading.Thread(target=lambda: result.append(json.loads(agenttools.call(store, tid, 'propose', args, {}))))
+                retry.start()
+                assert looking.wait(5)
+                store.decide_review(rid, 'rejected', None, 'owner')
+            retry.join(5)
+        assert not retry.is_alive()
+        assert result[0]['review'] == rid
+        assert 'not_done' in result[0]

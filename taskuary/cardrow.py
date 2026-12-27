@@ -94,12 +94,32 @@ def raised(store, tid, rid, call=None) -> bool:
     return True
 
 
-def asked(store, tid, rids, ask: str) -> None:
-    "Which call - its tool and its arguments - put the cards `rids` up: the same one made again waits at them (agenttools._again)."
-    with store.lock:
-        for i in {r['Id'] for x in rids if (r := row(store, tid, x))}:
-            store._exec("UPDATE chatlog SET Body=json_set(Body, '$.ask', ?, '$.asks', json(?)) WHERE Id=?", (ask, json.dumps([r for r in rids if isinstance(r, int)]), i))
+ASKED, RECEIVED = 'card_tool_asked', 'card_tool_received'
+
+def asked(store, tid, rids, ask: str, *, waits=True) -> None:
+    "Keep a call's complete review list even if its chat rows are promoted or removed."
+    if ids := sorted({r for r in rids if isinstance(r, int)}):
+        store.audit('task', int(tid), ASKED, 'taskuary', 'system', {'ask': ask, 'rids': ids, 'waits': waits})
     from . import presswait; presswait.moved(store, tid)
+
+
+def retry(store, tid, ask: str) -> list:
+    "The latest matching call, if its complete reply has not gone back to its caller."
+    got = store._one("SELECT Id, Detail FROM audit WHERE EntityType='task' AND EntityId=? AND Action=? "
+                     "AND json_extract(Detail, '$.ask')=? ORDER BY Id DESC LIMIT 1", (int(tid), ASKED, ask))
+    if not got: return []
+    from . import card
+    detail = json.loads(got['Detail']); rids = detail['rids']
+    if not detail.get('waits') and not any((r := store.get_review(rid)) and r['Status'] in ('pending', 'held')
+                                           and not card.press_failed(r) for rid in rids): return []
+    if store._one("SELECT Id FROM audit WHERE EntityType='review' AND EntityId=? AND Action=? AND Id>? LIMIT 1",
+                  (rids[0], RECEIVED, got['Id'])): return []
+    return rids
+
+
+def received(store, rids) -> None:
+    "The held tool reply made it back to its caller."
+    store.audit('review', min(rids), RECEIVED, 'taskuary', 'system')
 
 
 def held(store, tid, rid, r=...) -> str | None:

@@ -743,11 +743,12 @@ function AssistantThread({ task, onAsked, onStop, selectionRef, attachmentsRef, 
   // ...A LINE THAT NEVER WENT IS NEVER LOST WITH THIS CHAT: he opened another task before its send failed, or left it standing failed here - his words
   // go back in this task's box (unsent.putBack), unless the server has them after all
   const mineNow = useRef(mine); mineNow.current = mine;
+  const checkingSend = useRef(new Set());  // wait for the server read before restoring a failed send
   const backIn = useRef(new Set());       // ...once each: he can leave while the read after its failure is still out
   const boxAgain = (l) => { const c = chatOf(task.TaskId);
     if (!l.text || backIn.current.has(l.id) || [...(c?.items || []), ...(c?.pending || [])].some((x) => x.id === l.id)) return;
     backIn.current.add(l.id); putBack(task.TaskId, l.text); };
-  useEffect(() => () => mineNow.current.filter((l) => l.err).forEach(boxAgain), []);   // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => () => mineNow.current.filter((l) => l.err && !checkingSend.current.has(l.id)).forEach(boxAgain), []);   // eslint-disable-line react-hooks/exhaustive-deps
   const stick = useRef(true), pinned = useRef(null), foot = useRef(Infinity), last = useRef(null), inner = useRef(null), viewport = useRef(null), listNow = useRef(list); listNow.current = list;
   const [dotsAt, dotsHost] = useDotsHost(true);
   // A LONG CHAT DRAWS WHAT HE CAN SEE AS IT OPENS, THE REST IN THE MOMENTS AFTER (lateRows.js): which rows wait is read once, as its rows are
@@ -821,8 +822,16 @@ function AssistantThread({ task, onAsked, onStop, selectionRef, attachmentsRef, 
       : api.post(`/api/tasks/${task.TaskId}/assistant/messages`, { text: w, attachments: files.map((a) => a.path), line_id: id, pick: sel.connectorId || null, model: sel.model || null,
         ...(things.length ? { picked: things } : {}) }, { timeout: 0 }))
       .then(() => (road ? road() : reloadList?.()))
-      .catch(async (x) => { setMine((m) => m.map((l) => (l.id === id ? { ...l, err: errText(x) } : l))); if (files.length) onAttachBack(files); await reloadList?.();
-        if (!viewport.current) boxAgain({ id, text: w }); });
+      .catch(async (x) => {
+        checkingSend.current.add(id);
+        setMine((m) => m.map((l) => (l.id === id ? { ...l, err: errText(x) } : l)));
+        if (files.length) onAttachBack(files);
+        try { await reloadList?.(); }
+        finally {
+          checkingSend.current.delete(id);
+          if (!viewport.current) boxAgain({ id, text: w });
+        }
+      });
   }, [runtime, attachmentsRef, selectionRef, onClearAttachments, onAttachBack, road, reloadList, task.TaskId, start, boxPicks]);
   // ...and a line whose send failed is sent again as it was typed, the failed one taken off the screen
   // ...with the files its failure put back in the box (onAttachBack)

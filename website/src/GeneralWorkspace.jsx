@@ -743,7 +743,10 @@ function AssistantThread({ task, onAsked, onStop, selectionRef, attachmentsRef, 
   // ...A LINE THAT NEVER WENT IS NEVER LOST WITH THIS CHAT: he opened another task before its send failed, or left it standing failed here - his words
   // go back in this task's box (unsent.putBack), unless the server has them after all
   const mineNow = useRef(mine); mineNow.current = mine;
-  const boxAgain = (l) => { const c = chatOf(task.TaskId); if (l.text && ![...(c?.items || []), ...(c?.pending || [])].some((x) => x.id === l.id)) putBack(task.TaskId, l.text); };
+  const backIn = useRef(new Set());       // ...once each: he can leave while the read after its failure is still out
+  const boxAgain = (l) => { const c = chatOf(task.TaskId);
+    if (!l.text || backIn.current.has(l.id) || [...(c?.items || []), ...(c?.pending || [])].some((x) => x.id === l.id)) return;
+    backIn.current.add(l.id); putBack(task.TaskId, l.text); };
   useEffect(() => () => mineNow.current.filter((l) => l.err).forEach(boxAgain), []);   // eslint-disable-line react-hooks/exhaustive-deps
   const stick = useRef(true), pinned = useRef(null), foot = useRef(Infinity), last = useRef(null), inner = useRef(null), viewport = useRef(null), listNow = useRef(list); listNow.current = list;
   const [dotsAt, dotsHost] = useDotsHost(true);

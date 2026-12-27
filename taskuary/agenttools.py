@@ -903,11 +903,14 @@ def _in_line(store, tid, n, a, doors, skip, holds) -> str:
         for r in raised: cardrow.gone(store, tid, presswait.land(store, tid) if r == 'land' else r)
 def _ask(n, a) -> str: return hashlib.sha256(json.dumps([n, a], sort_keys=True, default=str).encode()).hexdigest()[:16]
 def _again(store, tid, n, a) -> list:
-    "The waiting cards this very call raised before, its answer lost on the way (its request dropped, a restart): made again it waits at them, never raises them twice."
+    """The cards this very call raised before, one of them still waiting, its answer lost on the way (its request dropped, a restart): made again it waits
+    at them, never raises them twice - all of them, so what came of one he answered meanwhile is in its answer too."""
     from . import card
     if not carded(n, a): return []
-    return [r['ReviewId'] for r in store._rows("SELECT r.* FROM review r JOIN chatlog c ON c.TaskId=r.TaskId AND c.Kind='card' AND (c.Key='r:'||r.ReviewId OR r.ReviewId IN "
-            "(SELECT value FROM json_each(c.Body, '$.rids'))) WHERE r.TaskId=? AND r.Status='pending' AND json_extract(c.Body, '$.ask')=? ORDER BY r.ReviewId", (int(tid), _ask(n, a))) if not card.press_failed(r)]
+    for c in store._rows("SELECT Body FROM chatlog WHERE TaskId=? AND json_extract(Body, '$.ask')=? ORDER BY Id DESC", (int(tid), _ask(n, a))):
+        rs = [r for r in map(store.get_review, json.loads(c['Body'])['asks']) if r]
+        if any(r['Status'] == 'pending' and not card.press_failed(r) for r in rs): return [r['ReviewId'] for r in rs]
+    return []
 def _held_at(store, tid, n, a, holds, raised, go, tok, was) -> str:
     "_in_line's call made (`go`) and waited at the cards it raised (`raised`), answered with what came of them."
     from . import cardrow, presswait

@@ -15,7 +15,7 @@ the road handed it, lists its tools once as its session opens and never again (C
 Every count is read off Taskuary's own records - the review rows, the to-do list, what was sent, the chat transcript - never off what
 the stand-in says. A road that cannot be driven without its vendor's own binary is skipped with that reason; a road found handing its
 agent fewer tools, or doing an act twice or never, is xfail(strict) with the finding, so its fix flips it. Invented people only."""
-import json, os, sys, threading, time
+import json, os, sys, tempfile, threading, time
 from pathlib import Path
 from unittest import mock
 
@@ -635,6 +635,19 @@ def test_a_lost_call_made_again_waits_at_the_card_it_raised(world, road):
     assert len(w.cards()) == 1 and len(w.sent) == 1, 'one letter, one card'
 
 
+def test_a_lost_call_of_several_made_again_hears_the_one_he_sent_meanwhile(world):
+    "Made again it waited at the one still open alone, and its answer left out the letter that had gone."
+    two = {'call': 'propose', 'args': {'kind': 'email', 'items': [{'to': ERIN, 'subject': 'Renewal call', 'text': LETTER},
+                                                                  {'to': 'gail@northwind.example', 'subject': 'Room', 'text': 'Hi Gail - could you book the room? Alex'}]}}
+    w = world('codex-acp', [[{**two, 'drop': 1}, {'wait': 4}, two, {'say': 'Both asked.'}], *NEXT])
+    w.line('Ask them both'); assert until(lambda: len(w.cards('pending')) == 2, 25); time.sleep(1.5)
+    w.press(w.cards()[0]['ReviewId']); assert until(lambda: len(w.sent) == 1, 10)
+    assert until(lambda: len(w.events('asked')) == 2, 15); time.sleep(1.5); w.press(w.cards('pending')[0]['ReviewId'])
+    heard = lambda: [e for e in w.events('call') if not e['error']]
+    assert until(heard, 25); got = json.loads(heard()[-1]['answer'])
+    assert len(w.cards()) == len(w.sent) == 2 and [bool(r.get('done')) for r in got['results']] == [True, True], got
+
+
 @pytest.mark.parametrize('road', WAKES)
 @pytest.mark.parametrize('what', ['line', 'mail', 'check'])
 def test_what_came_in_under_a_turn_that_died_is_heard_by_the_next(world, road, what):
@@ -707,7 +720,7 @@ def hooked(w, cmd):
     import http.client
     c, box = http.client.HTTPConnection('127.0.0.1', w.srv.servers[0].sockets[0].getsockname()[1], timeout=60), {}
     c.request('POST', f'/api/hooks/claude/browser?task={w.tid}&own=1', json.dumps({'hook_event_name': 'PreToolUse', 'session_id': 'x', 'tool_name': 'Bash', 'tool_use_id': cmd,
-              'cwd': '/tmp', 'tool_input': {'command': cmd}}), {'Content-Type': 'application/json', **OWNER})
+              'cwd': tempfile.gettempdir(), 'tool_input': {'command': cmd}}), {'Content-Type': 'application/json', **OWNER})
     def read():
         try: box.update(answered=True, **json.loads(c.getresponse().read().decode()))
         except Exception as e: box['gone'] = repr(e)

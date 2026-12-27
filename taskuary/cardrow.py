@@ -98,7 +98,7 @@ def asked(store, tid, rids, ask: str) -> None:
     "Which call - its tool and its arguments - put the cards `rids` up: the same one made again waits at them (agenttools._again)."
     with store.lock:
         for i in {r['Id'] for x in rids if (r := row(store, tid, x))}:
-            store._exec("UPDATE chatlog SET Body=json_set(Body, '$.ask', ?) WHERE Id=?", (ask, i))
+            store._exec("UPDATE chatlog SET Body=json_set(Body, '$.ask', ?, '$.asks', json(?)) WHERE Id=?", (ask, json.dumps([r for r in rids if isinstance(r, int)]), i))
     from . import presswait; presswait.moved(store, tid)
 
 

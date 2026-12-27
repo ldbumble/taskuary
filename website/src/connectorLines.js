@@ -15,8 +15,8 @@ slack_bot: Talk to Taskuary in a private Slack chat
 teams_bot: Talk to Taskuary in a private Teams chat
 slack: Brings in Slack messages and sends your replies
 github: Brings in issues and pull requests from your repos
-anthropic: Claude sorts your messages and writes for you
-openai: OpenAI's models sort your messages and write for you
+anthropic: Claude sorts your messages and drafts replies
+openai: OpenAI's models sort your messages and draft replies
 azure_openai: OpenAI's models from your company's Azure account
 openrouter: Hundreds of AI models with one key
 ollama: Free AI models that run on your own computer
@@ -61,8 +61,8 @@ freshbooks: Reads your invoices, clients, expenses and payments
 quickbooks: Reads your books. A new bill waits for your yes
 amazon_sp: Your Amazon sales, orders, stock and purchases
 stripe: Your payments, payouts, refunds and subscriptions
-teller: Your bank and card balances and transactions
-simplefin: Your bank and card balances and transactions
+teller: Your bank balances and transactions, through Teller
+simplefin: Your bank balances and transactions, through SimpleFIN
 coingecko: Current crypto prices and the day's change
 frankfurter: Daily currency exchange rates, with no key
 yahoo: Stock prices and history, with no key
@@ -105,10 +105,10 @@ opusclip: Cuts a long video into short clips with captions
 video_use: Cuts and edits the video files on this computer
 xai_image: Draws pictures with the key you have from xAI
 image_server: Draws pictures on your own computer, for free
-xai: Grok models sort your messages and write for you
-gemini: Gemini models sort your messages and write for you
-mistral: Mistral's models sort your messages and write for you
-cohere: Cohere's models sort your messages and write for you
+xai: Grok models sort your messages and draft replies
+gemini: Gemini models sort your messages and draft replies
+mistral: Mistral's models sort your messages and draft replies
+cohere: Cohere's models sort your messages and draft replies
 hipaa_ai: Your organization's own AI, with the code it sent you
 groq: Very fast answers from open AI models
 together: Many open AI models with one key

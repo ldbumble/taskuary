@@ -42,7 +42,7 @@ test("a card never set up says what it is for, and keeps its state and its statu
   assert.equal(c.desc, "On your own machine, failing nobody."); assert.equal(c.status, "not set up · agents can use it · no key yet");
   assert.equal(cardState(c), "off", "its state is said, never read out of a description");
   const on = { desc: "on · checked 5 min ago" }; assert.equal(describe(on, ""), on, "a card with something on it says its status");
-  assert.match(view, /title=\{c\.status \|\| undefined\}/, "the status is in its hover");
+  assert.match(view, /title=\{\[tail && c\.title, c\.status\]/, "the status is in its hover");
 });
 
 test("a native card lit by its MCP road says that road's line, with no stale status", () => {

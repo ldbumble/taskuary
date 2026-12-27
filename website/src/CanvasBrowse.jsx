@@ -30,12 +30,15 @@ const chipSx = (on) => ({ height: 30, px: 1.6, borderRadius: 99, border: `1px so
   bgcolor: on ? "#55697a" : PANEL, color: on ? "#fff" : "var(--tq-secondary, #4d4a43)", fontFamily: "inherit", fontSize: 12, fontWeight: 600, whiteSpace: "nowrap" });
 
 // MANY SECTIONS ARE ONE ROW ON A PHONE (2026-12-27): Connections' 21 stood in thirteen lines and what was connected was a screen further down. The
-// row slides under a finger, from edge to edge of its box: a chip on its way out fades there, which is what says there is more. A mouse in a
-// narrow window has the app's own bar. A handful of sections (Settings, Reports) wrap as they did, and so does every page on a desk
-const MANY = 8, slideSx = { "@media (max-width: 599.95px)": { flexWrap: "nowrap", overflowX: "auto", overscrollBehaviorX: "contain", mx: -2, mt: 1, mb: -0.5, py: 0.5, pl: 2, pr: 3.5,
-  maskImage: "linear-gradient(90deg, transparent, #000 16px, #000 calc(100% - 28px), transparent)",
+// row slides under a finger, from edge to edge of its box, and fades out on the side that has more (edges, below) - wide enough that something is
+// always fading there: at 375px a narrow fade fell on the gap between two chips, and the row read as two. A mouse in a narrow window has the app's bar. A handful of sections (Settings, Reports) wrap as they did, and so does every page on a desk
+const MANY = 8, slideSx = { "@media (max-width: 599.95px)": { flexWrap: "nowrap", overflowX: "auto", overscrollBehaviorX: "contain", mx: -2, mt: 1, mb: -0.5, py: 0.5, px: 2,
+  maskImage: "linear-gradient(90deg, transparent, #000 var(--tq-more-left, 0px), #000 calc(100% - var(--tq-more-right, 56px)), transparent)",
   "& > [data-tq-browse-group]": { flexWrap: "nowrap", flexShrink: 0 }, "& button": { flexShrink: 0 },
   "@media (pointer: coarse)": { scrollbarWidth: "none", "&::-webkit-scrollbar": { display: "none" } } } };
+
+const FADE = 56, edges = (el) => { const left = el.scrollLeft, right = el.scrollWidth - el.clientWidth - left;
+  for (const [k, more] of [["left", left], ["right", right]]) el.style.setProperty(`--tq-more-${k}`, `${Math.max(0, Math.min(FADE, more))}px`); };
 
 // The frame every area draws through. sections: [{key, label, n}]; cards: [{key, title, sub, badge, icon, onOpen}];
 // detail: the view's own element for the one open card, or null. `openLabel` names the open card for the assistant. `lands`: the detail brings
@@ -70,6 +73,7 @@ export function BrowseFrame({ title, area = "", summary, sections = [], section,
     const box = chips.current, chip = box?.querySelector('[aria-pressed="true"]');
     const pressed = lit.current === folded && !window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
     lit.current = folded;
+    if (many && box) edges(box);
     if (!many || !chip || box.scrollWidth <= box.clientWidth + 1) return;
     const a = box.getBoundingClientRect(), b = chip.getBoundingClientRect();
     box.scrollTo({ left: box.scrollLeft + (b.left + b.width / 2) - (a.left + a.width / 2), behavior: pressed ? "smooth" : "auto" });
@@ -92,7 +96,7 @@ export function BrowseFrame({ title, area = "", summary, sections = [], section,
         {!!sections.length && (
           // ...the shelves (each with its count) and the presses that make a new one (none) each a group that wraps as one: "+ New skill"
           // stood alone on a line of its own under the other three (the walk, 2026-11-21)
-          <Box ref={chips} data-tq-browse-chips={many && !folded ? "slides" : ""} sx={{ display: "flex", flexWrap: "wrap", gap: 1, mt: 1.5, ...(many && !folded ? slideSx : {}) }}>
+          <Box ref={chips} onScroll={many ? (e) => edges(e.currentTarget) : undefined} data-tq-browse-chips={many && !folded ? "slides" : ""} sx={{ display: "flex", flexWrap: "wrap", gap: 1, mt: 1.5, ...(many && !folded ? slideSx : {}) }}>
             {/* ...and a group with nothing in it is not drawn: empty, it still took its gap - Settings' chips stood 8px off the page's edge */}
             {[true, false].filter((shelf) => sections.some((s) => (!folded || s.key === section) && (s.n != null) === shelf)).map((shelf) => <Box key={String(shelf)} data-tq-browse-group={shelf ? "shelves" : "new"} sx={{ display: "flex", flexWrap: "wrap", gap: 1 }}>
               {sections.filter((s) => (!folded || s.key === section) && (s.n != null) === shelf).map((s) => (

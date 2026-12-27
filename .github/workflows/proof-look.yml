@@ -12,6 +12,7 @@ jobs:
         what:
           - pl:light
           - pl:dark
+          - pl:old:light
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
@@ -61,7 +62,8 @@ jobs:
             qt:new:*) TASKUARY_SHOW_SCROLLBARS=1 node browser/look-quiet.mjs "$RUNNER_TEMP/look" new "${WHAT##*:}" ;;
             cl:old:*) git fetch -q --depth 1 origin master && git checkout -q FETCH_HEAD -- src && node browser/look-lines.mjs "$RUNNER_TEMP/look" old "${WHAT##*:}" ;;
             cl:new:*) node browser/look-lines.mjs "$RUNNER_TEMP/look" new "${WHAT##*:}" ;;
-            pl:*) TASKUARY_SHOW_SCROLLBARS=1 node browser/look-pills.mjs "$RUNNER_TEMP/look" "${WHAT##*:}" ;;
+            pl:old:*) git fetch -q --depth 1 origin master && git checkout -q FETCH_HEAD -- src && node browser/look-pills.mjs "$RUNNER_TEMP/look" "${WHAT##*:}" old ;;
+            pl:*) node browser/look-pills.mjs "$RUNNER_TEMP/look" "${WHAT##*:}" ;;
             bx:*) node browser/look-boxes.mjs "$RUNNER_TEMP/look" "${WHAT##*:}" ;;
             sr:old:*) git fetch -q --depth 1 origin master && git checkout -q FETCH_HEAD -- src && node browser/look-steps.mjs "$RUNNER_TEMP/look" old "${WHAT##*:}" ;;
             sr:new:*) node browser/look-steps.mjs "$RUNNER_TEMP/look" new "${WHAT##*:}" ;;

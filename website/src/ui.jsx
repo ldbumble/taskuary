@@ -795,13 +795,14 @@ export const stateOf = (t) => {
   if (k === "closed") return ST.done;
   if (k === "dropped") return ST.dropped;
   const c = ROLES[(taskStateMeta(k) || {}).role || "muted"];
-  return { key: k === "agentdone" ? "done" : k, state: k, label: s.word, mark: s.mark, solid: c.solid, c: { bg: c.tint, fg: c.ink, bd: c.bd } };
+  return { key: k === "agentdone" ? "done" : k, state: k, label: s.word, mark: s.mark, solid: c.solid, c: { bg: c.tint, fg: c.ink, bd: c.bd, mark: c.mark } };
 };
 export const StateChip = ({ task }) => {
   const st = stateOf(task);
   // the rail's mark leads the word, as it does on the rail (an hourglass waiting to start, a hand waiting on you)
-  return <Chip size="small" label={st.label} icon={st.mark && st.mark !== "spinner" ? <StateGlyph mark={st.mark} size={12} /> : undefined}
-    sx={{ "& .MuiChip-icon": { color: "inherit", ml: 0.6, mr: -0.5 }, bgcolor: st.c.bg, color: st.c.fg, border: `1px solid ${st.c.bd}`, height: 19, fontSize: 10.5, fontWeight: 600 }} />;
+  return <Chip size="small" label={st.label} icon={st.mark && st.mark !== "spinner" ? <StateGlyph mark={st.mark} size={13} /> : undefined}
+    // (a small Chip makes its icon 18px in a chip of 19: the mark keeps its own size, with room above and below)
+    sx={{ "& .MuiChip-icon": { color: st.c.mark || "inherit", fontSize: 13, ml: 0.75, mr: -0.5 }, bgcolor: st.c.bg, color: st.c.fg, border: `1px solid ${st.c.bd}`, height: 19, fontSize: 10.5, fontWeight: 600 }} />;
 };
 
 export const TaskStatusChip = ({ status }) => (

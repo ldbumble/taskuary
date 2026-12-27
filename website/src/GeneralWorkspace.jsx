@@ -21,7 +21,7 @@ import { noteRead } from "./cardView.js";
 import { aheadChat, noteState, openRead, touchTask, touched, unmoved } from "./taskDetail.js";
 import { askedAt, chatOf, hear, land, stream } from "./chatStore.js";
 import { AttachChip, fileChips, fileState, usePromptImages, useSendWhenUp } from "./promptImages.jsx";
-import { holdUnsent } from "./unsent.js";
+import { holdUnsent, putBack } from "./unsent.js";
 import { baseName } from "./agentSteps.js";
 import { AgentSteps, turnMore, whenSeen } from "./AgentStepRows.jsx";
 import SwarmStrip from "./SwarmStrip.jsx";
@@ -720,7 +720,7 @@ const PendingStrip = ({ items, now = false, later = "", onRetry = null, onDrop =
 
 function AssistantThread({ task, onAsked, onStop, selectionRef, attachmentsRef, onClearAttachments, onAttach, onAttachBack, pics = null,
   prompt, onPromptUsed, name = "Taskuary", asking, onAnswer, acts = [], onDraftDecided,
-  chat = false, reading = null, came = null, noAi = null, left = [], closedLine = "", road = null, cards = null, landing = null, drawCard = null, queued = null,  trustOnRow = false, trustQuiet = false, onHold = null, idle = "", onTrusted, hint = "", placeholder = "",
+  chat = false, reading = null, came = null, noAi = null, closedLine = "", road = null, cards = null, landing = null, drawCard = null, queued = null,  trustOnRow = false, trustQuiet = false, onHold = null, idle = "", onTrusted, hint = "", placeholder = "",
   empty = "", seed = null, list = null, reloadList = null, start = null, switchAi = null }) {
   // A TASK'S CHAT DRAWS THE SERVER'S LIST (Conversation) - whatever agent works it; this holds the box, what it sent, and the view's end
   const turnName = React.useContext(AgentNameCtx);
@@ -740,6 +740,15 @@ function AssistantThread({ task, onAsked, onStop, selectionRef, attachmentsRef, 
   // ...let go of a line he sent only once the server's copy carries its words (chatStream.withMine `said`): placed before it is filed, it has none
   useEffect(() => { if (!list) return; const known = new Set([...list.items, ...list.pending].filter((x) => x.kind !== "line" || String(x.text || "").trim() || (x.files || []).length).map((x) => x.id));
     setMine((m) => (m.some((l) => known.has(l.id) && !l.err) ? m.filter((l) => !known.has(l.id) || l.err) : m)); }, [list]);
+  // ...A LINE THAT NEVER WENT IS NEVER LOST WITH THIS CHAT: he opened another task before its send failed, or left it standing failed here - his words
+  // go back in this task's box (unsent.putBack), unless the server has them after all
+  const mineNow = useRef(mine); mineNow.current = mine;
+  const checkingSend = useRef(new Set());  // wait for the server read before restoring a failed send
+  const backIn = useRef(new Set());       // ...once each: he can leave while the read after its failure is still out
+  const boxAgain = (l) => { const c = chatOf(task.TaskId);
+    if (!l.text || backIn.current.has(l.id) || [...(c?.items || []), ...(c?.pending || [])].some((x) => x.id === l.id)) return;
+    backIn.current.add(l.id); putBack(task.TaskId, l.text); };
+  useEffect(() => () => mineNow.current.filter((l) => l.err && !checkingSend.current.has(l.id)).forEach(boxAgain), []);   // eslint-disable-line react-hooks/exhaustive-deps
   const stick = useRef(true), pinned = useRef(null), foot = useRef(Infinity), last = useRef(null), inner = useRef(null), viewport = useRef(null), listNow = useRef(list); listNow.current = list;
   const [dotsAt, dotsHost] = useDotsHost(true);
   // A LONG CHAT DRAWS WHAT HE CAN SEE AS IT OPENS, THE REST IN THE MOMENTS AFTER (lateRows.js): which rows wait is read once, as its rows are
@@ -813,7 +822,16 @@ function AssistantThread({ task, onAsked, onStop, selectionRef, attachmentsRef, 
       : api.post(`/api/tasks/${task.TaskId}/assistant/messages`, { text: w, attachments: files.map((a) => a.path), line_id: id, pick: sel.connectorId || null, model: sel.model || null,
         ...(things.length ? { picked: things } : {}) }, { timeout: 0 }))
       .then(() => (road ? road() : reloadList?.()))
-      .catch((x) => { setMine((m) => m.map((l) => (l.id === id ? { ...l, err: errText(x) } : l))); if (files.length) onAttachBack(files); reloadList?.(); });
+      .catch(async (x) => {
+        checkingSend.current.add(id);
+        setMine((m) => m.map((l) => (l.id === id ? { ...l, err: errText(x) } : l)));
+        if (files.length) onAttachBack(files);
+        try { await reloadList?.(); }
+        finally {
+          checkingSend.current.delete(id);
+          if (!viewport.current) boxAgain({ id, text: w });
+        }
+      });
   }, [runtime, attachmentsRef, selectionRef, onClearAttachments, onAttachBack, road, reloadList, task.TaskId, start, boxPicks]);
   // ...and a line whose send failed is sent again as it was typed, the failed one taken off the screen
   // ...with the files its failure put back in the box (onAttachBack)
@@ -1030,10 +1048,6 @@ function AssistantThread({ task, onAsked, onStop, selectionRef, attachmentsRef, 
               <PendingStrip items={merged.pending} now={!!list?.now} later={list?.later || ""} onRetry={retry} onDrop={dropLine} onNow={sendNow} />
               {/* NO AI: one small line over the box, its Connect an AI beside it (the owner, 2026-11-06) - the box stays the box */}
               {noAi}
-              {/* WHAT ITS AGENT STOPPED WITH STILL OPEN, and who moves next (State.left; the owner, 2026-12-26: "it drops me") - a state, so over the
-                  box and never in the transcript; not said over a card that waits, which is the way on */}
-              {left.length > 0 && !list?.working && !cardWaits(merged.items) && <div className="tq-aui-hint" role="status" data-tq-still-open="" style={{ padding: "6px 4px", textAlign: "left" }}>
-                Still open: {left.join(" · ")}</div>}
             </div>
             {/* ONE DOOR: while the conversation is open the box is how it goes on, but once a coding run has ENDED on a closed task the bar
                 offers Reopen, then Continue. A CHAT task is typed into to go on, closed or not
@@ -1089,7 +1103,7 @@ const Same = ({ of: C, value, children }) => { const was = useRef(value), ks = O
 const HOMES = new WeakMap(), NO_ROWS = [];
 const homesOf = (items = NO_ROWS) => HOMES.get(items) || HOMES.set(items, viewHomes(items.filter((x) => x.kind === "turn"))).get(items);
 export function GeneralWorkspace({ task, onSession, onAnswered, compact = false,
-  prompt, onPromptUsed, noAiSaid = false, left = [], noTools = false, liveSid = "", reread = 0, mails = [], reviews = [],
+  prompt, onPromptUsed, noAiSaid = false, noTools = false, liveSid = "", reread = 0, mails = [], reviews = [],
   checklist = null, opening = false, next = null, chat = false, came = null, closedLine = "", term = null, landing = null, drawCard = null, queued = null,  onChanged, seed = null, trustOnRow = false, trustQuiet = false, onHold = null,
   made = null, switchAi = null }) {
   // `made`: { list, start } - an item Taskuary made (madeTask): its chat is its own list, nothing on the server to read or poll yet, and its box
@@ -1293,7 +1307,7 @@ export function GeneralWorkspace({ task, onSession, onAnswered, compact = false,
           : cli ? "Enter types it into the running agent · Shift+Enter adds a line" : convWorks ? "Enter sends it when this turn ends · Shift+Enter adds a line"
           : "Enter picks the session back up with what you wrote · Shift+Enter adds a line"}
         empty={coding && conv.list ? (cli ? "The agent is starting - its turns show here as it works." : "No session has run on this task yet - write below to start one.") : ""}
-        left={left} noAi={!coding && chat && !made && !data?.providers?.length && !noAiSaid && !data?.demo
+        noAi={!coding && chat && !made && !data?.providers?.length && !noAiSaid && !data?.demo
           ? <div className="tq-aui-noai" data-tq-no-ai="">No AI is connected yet - what you type waits for one. <ConnectAi size="small" variant="text" /></div> : null} />
     </Same>
     </TaskLinks></Same>

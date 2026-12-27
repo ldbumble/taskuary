@@ -550,7 +550,6 @@ def status(store, t: dict, session=None, queued=None, key: str = None, said_: bo
     k = key or state(store, t, session, queued)
     out = _status(store, t, k, queued)
     return {**out, 'working': out['key'] == 'working', 'on_you': lanes.key_on_you(out['key']), 'column': column(out['key']), 'state': k,
-            'left': standing(store, t['TaskId'], k)['left'] if t.get('TaskId') and str(t.get('SourceRef') or '').startswith('batch:') else [],
             'said': said(standing(store, t['TaskId'], k)) if said_ and t.get('TaskId') else ''}
 
 

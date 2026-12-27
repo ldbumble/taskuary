@@ -487,10 +487,10 @@ def codex_config(cid: int, name: str, base: str, model: str, window: int = 0, ca
     return '\n'.join(out) + '\n'
 
 
+QUIET = 180             # seconds OpenCode waits on a call of ours that says nothing
 def opencode_config(name: str, base: str, model: str, strong: str, chosen: str = '', t: str = '') -> dict:
     """opencode.json for a card: the card as its one provider - in the API its kind speaks, Anthropic's Messages or chat completions - its
     models with the efforts the gears ask for, and its own roads out closed (sharing, auto-update) - the rest is closed by its environment (row)."""
-    from .agenttools import HELD_FOR
     opts = {'baseURL': base, 'apiKey': f'{{env:{KEY_ENV}}}'}
     npm, effort = ('@ai-sdk/anthropic', 'effort') if t == 'anthropic' else ('@ai-sdk/openai-compatible', 'reasoningEffort')
     # ...each model once as itself and once per effort (oc_name), so a gear is a model name - the one thing its command line takes
@@ -503,9 +503,9 @@ def opencode_config(name: str, base: str, model: str, strong: str, chosen: str =
             'enabled_providers': ['card'],     # no other provider is loaded
             'tools': {'websearch': False},     # its web search goes to Exa: Taskuary's own web tools search through the card instead
             'share': 'disabled',               # session sharing uploads to opencode.ai
-            # ...a call of Taskuary's waits at its card as long as his press may take (agenttools.HELD_FOR, as Codex's tool_timeout_sec and
-            # Claude's MCP_TOOL_TIMEOUT say it): its own MCP timeout would end the call under the card
-            'experimental': {'mcp_timeout': HELD_FOR * 1000},
+            # ...a call of Taskuary's waits at its card as long as his press may take: this is its longest SILENCE, and a held call is never silent
+            # (server.HELD_BEAT). Days of it, and a call whose connection broke was waited for days, his line and his press unheard
+            'experimental': {'mcp_timeout': QUIET * 1000},
             'autoupdate': False}               # the update check
 
 
@@ -608,6 +608,9 @@ def row(store, name: str, chosen: str = '') -> dict | None:
         strong = split_pick(strong)[0]
         f = d / 'opencode.json'
         _write(f, json.dumps(opencode_config(label, base, model, strong, chosen, t), indent=2))
+        # ...AND ITS PLUGIN PACKAGE IS NOT FETCHED EITHER: OpenCode installs @opencode-ai/plugin into its config folder as it starts, on its one thread - a
+        # card's first task stood silent for 80 s (1.19.6). npm reads this file in that folder alone: a command the agent runs keeps its network
+        (d / 'config' / 'opencode').mkdir(parents=True, exist_ok=True); _write(d / 'config' / 'opencode' / '.npmrc', 'offline=true\n')
         quick, normal, hard = (oc_name(x) for x in (quick, normal, hard))
         # its own config and data folders, so the owner's other providers and sign-ins are not loaded, and nothing is fetched for them
         env = {'OPENCODE_CONFIG': str(f), 'XDG_CONFIG_HOME': str(d / 'config'), 'XDG_DATA_HOME': str(d / 'data'),

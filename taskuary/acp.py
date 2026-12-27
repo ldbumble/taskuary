@@ -119,7 +119,7 @@ CARRY_MAX = 3                            # turns its adapter cancelled at a no o
 class ACPClient:
     """One connection to one agent process: one session, one task's. A kept conversation holds it between turns (clipool)."""
     joins, _turn = False, False          # a prompt sent mid-turn joins that turn (clis `joins`, steer); a turn is at work (prompt)
-    cancels, owed, refused = 0, (), ''   # ...read by prompt() before any request (a client built bare has them too); the step its last no refused
+    cancels, ended, owed, refused = 0, 0, (), ''   # ...read by prompt() before any request (a client built bare has them too); the step its last no refused
     carry = ()                           # the words of a no of Taskuary's own whose answer ended the turn (SAID): what its turn goes on with
 
     def __init__(self, cmd, args=None, cwd=None, env=None, timeout=1200, on_update=None, permit=None, task=None):
@@ -198,9 +198,9 @@ class ACPClient:
         if method == 'session/request_permission':
             out = self._permit(m.get('params') or {})
             if isinstance(out, Later):
-                n0 = self.cancels
+                n0 = self.cancels, self.ended
                 def answer():
-                    try: got = out.run(lambda: not self.alive() or self.cancels != n0)
+                    try: got = out.run(lambda: not self.alive() or (self.cancels, self.ended) != n0)
                     except Exception as e:
                         logger.warning(f'acp: the wait for his press raised, so the call is refused - {e}'); got = pick((m.get('params') or {}).get('options'), False)
                     if self.alive():
@@ -426,7 +426,7 @@ class ACPClient:
                 logger.info(f'acp: the turn its adapter cancelled at a no of ours goes on with that no - {words[:200]}')
                 r = turn(blocks(words, getattr(self, '_caps', None)))
         finally:
-            self._turn, self.on_update = False, outer
+            self._turn, self.on_update, self.ended = False, outer, self.ended + 1
         if own and r.get('stopReason') != 'cancelled' and (tail or not ''.join(x for x in said if x).strip()): raise ACPAgentError(''.join(tail or own).strip())
         # ...CANCELLED BY NOBODY HERE (no cancel() this turn: never his Stop) is its adapter's own end at our no - stopped part-way at that step
         if r.get('stopReason') == 'cancelled' and self.cancels == n0:

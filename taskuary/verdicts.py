@@ -936,7 +936,7 @@ def told(store, rv: dict, actor: str = 'owner', held: bool = False) -> str:
     nobody. What came in under the card (ingest.asked: kept by the box while it waited) is heard then too, as mail is - `held`, a call
     waited at the card as he pressed, it is that mail alone: the agent's next turn, behind the one his press let go on.
     -> 'told' / 'woke' / 'started' / ''."""
-    from . import card, cardqueue, events, general, presswait, proposals
+    from . import card, cardqueue, events, general, presswait
     tid, rid = int(rv['TaskId']), int(rv['ReviewId'])
     # ...a card of the task still waits (the one just pressed may stand with its failure): nothing starts under it, and nothing more is read
     if not cardqueue.row_over(store, tid, [rid]): return ''
@@ -945,8 +945,7 @@ def told(store, rv: dict, actor: str = 'owner', held: bool = False) -> str:
     new = sorted({int(e['rid']) for e in events.pending(store, tid) if e['kind'] == 'card' and e.get('rid')})
     rs = store._rows(f"SELECT * FROM review WHERE TaskId=? AND ReviewId IN ({','.join('?' * len(new))}) ORDER BY ReviewId", (tid, *new)) if new else []
     woke = lambda r: store._one("SELECT 1 AS x FROM audit WHERE EntityType='review' AND EntityId=? AND Action=? AND CreatedAt>=?", (r['ReviewId'], general.TOLD, r.get('DecidedAt') or ''))
-    owed = [r for r in rs if (r.get('Status') in YES or r.get('Status') == 'copied' or card.failed(r) or card.press_failed(r)) and cardqueue.own(r)
-            and (r['ReviewId'] == rid or r.get('Kind') != 'action' or proposals._action(r) not in proposals.HELD_ACTS) and not woke(r)]
+    owed = [r for r in rs if (r.get('Status') in YES or r.get('Status') == 'copied' or card.failed(r) or card.press_failed(r)) and cardqueue.own(r) and not woke(r)]
     if not owed: return general.to_agent(store, tid, '', actor, pressed=True) if events.came_under(store, tid) else ''
     def heard(how):
         for r in owed: store.audit('review', int(r['ReviewId']), general.TOLD, actor, 'system', {'task': tid, 'how': how})

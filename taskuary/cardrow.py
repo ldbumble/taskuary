@@ -94,6 +94,38 @@ def raised(store, tid, rid, call=None) -> bool:
     return True
 
 
+ASKED, RECEIVED = 'card_tool_asked', 'card_tool_received'
+
+def asked(store, tid, rids, ask: str, *, waits=True) -> None:
+    "Keep a call's complete review list even if its chat rows are promoted or removed."
+    if ids := sorted({r for r in rids if isinstance(r, int)}):
+        store.audit('task', int(tid), ASKED, 'taskuary', 'system', {'ask': ask, 'rids': ids, 'waits': waits})
+    from . import presswait; presswait.moved(store, tid)
+
+
+def retry(store, tid, ask: str) -> list:
+    "The latest matching call, if its complete reply has not gone back to its caller."
+    got = store._one("SELECT Id, Detail FROM audit WHERE EntityType='task' AND EntityId=? AND Action=? "
+                     "AND json_extract(Detail, '$.ask')=? ORDER BY Id DESC LIMIT 1", (int(tid), ASKED, ask))
+    if not got: return []
+    from . import card
+    detail = json.loads(got['Detail']); rids = detail['rids']
+    if not any((r := store.get_review(rid)) and r['Status'] in ('pending', 'held') and not card.press_failed(r) for rid in rids):
+        # ...all settled: its answer again, but never over what he, or a message, asked since - the same call is then a new one, with its own card
+        marks = ','.join('?' * len(rids))
+        if not detail.get('waits') or store._one(
+                "SELECT Id FROM event WHERE TaskId=? AND Kind IN ('said','message') AND Id>(SELECT IFNULL(MAX(Id), 0) FROM event WHERE TaskId=? AND Kind='card' "
+                f"AND json_extract(Body, '$.rid') IN ({marks})) LIMIT 1", (int(tid), int(tid), *rids)): return []
+    if store._one("SELECT Id FROM audit WHERE EntityType='review' AND EntityId=? AND Action=? AND Id>? LIMIT 1",
+                  (rids[0], RECEIVED, got['Id'])): return []
+    return rids
+
+
+def received(store, rids) -> None:
+    "The held tool reply made it back to its caller."
+    store.audit('review', min(rids), RECEIVED, 'taskuary', 'system')
+
+
 def held(store, tid, rid, r=...) -> str | None:
     """What the row says of the call that raised card `rid`: waits (this process's), gone (an older one's, or its wait ended), answered - None:
     no call raised it. `r`: its row as a press already read it (verdicts._pressed reads it once)."""

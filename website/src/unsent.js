@@ -1,6 +1,7 @@
 // WHAT IS TYPED AND NOT SENT STAYS IN ITS TASK'S BOX (the owner, 2026-11-10: "Back on the task, text kept"): a reload, a restart of the app
 // or the chat pane drawn afresh emptied the box under a half-written line. Kept per task, in this browser only - the words were never sent,
 // so they are nobody's but the page's. A browser that keeps nothing (private mode, storage blocked) keeps them in the box alone, as before.
+const boxes = new Map();     // the composer that stands on each task now
 const key = (id) => `tq-unsent:${id}`;
 export const unsent = (id, store = globalThis.localStorage) => { try { return (id && store?.getItem(key(id))) || ""; } catch { return ""; } };
 export const keepUnsent = (id, text, store = globalThis.localStorage) => {
@@ -12,5 +13,12 @@ export const keepUnsent = (id, text, store = globalThis.localStorage) => {
 export const holdUnsent = (c, id, was, store = globalThis.localStorage) => {
   if (was.current !== id) { was.current = id; c.setText(unsent(id, store)); }
   else if (!c.getState().text && unsent(id, store)) c.setText(unsent(id, store));     // ...put back into an empty box only
-  return c.subscribe(() => keepUnsent(id, c.getState().text, store));
+  boxes.set(id, c);
+  const off = c.subscribe(() => keepUnsent(id, c.getState().text, store));
+  return () => { off(); if (boxes.get(id) === c) boxes.delete(id); };
+};
+// ...and a line that never went comes back to its task's box, over what he has typed there since - on his screen, or kept for when he opens it
+export const putBack = (id, line, store = globalThis.localStorage) => {
+  const c = boxes.get(id), text = [line, c ? c.getState().text : unsent(id, store)].filter(Boolean).join("\n");
+  if (c) c.setText(text); else keepUnsent(id, text, store);
 };

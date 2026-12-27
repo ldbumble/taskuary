@@ -2004,7 +2004,7 @@ def run_acp(profile: dict, prompt: str, trace, resume: str = None, cancel=None, 
     profile = with_cmd(profile, store); name = profile['cmd']
     launch, cwd, keep = acp_launch(profile), _long(profile.get('cwd')), profile.get('keep_alive')
     env, base = _over(spawn_env(profile, extra_env), launch['env']), acp_base(profile, launch)
-    from . import clipool, gate as gate_
+    from . import clipool, gate as gate_, presswait
     sig = _acp_sig(launch, cwd, env)
     opener = lambda: acp_mod.Conversation(_acp_open(name, launch, cwd, env, resume, profile.get('timeout'), trace, fresh_if_gone=True, base=base), sig)
     conv = clipool.take(keep, sig, opener, resume) if keep else opener()      # ...its turn read opening from its start where none was up (general.cold)
@@ -2024,7 +2024,7 @@ def run_acp(profile: dict, prompt: str, trace, resume: str = None, cancel=None, 
     ctx_store, task_id = _RUN.get()
     gstore = store if store is not None else ctx_store
     gate = gate_.answerer({'store': gstore, 'task_id': task_id, 'cli': _cli_name(name), 'cwd': cwd, 'sid': client.session_id,
-                           'steer': lambda w: _steer_beside(client, told, w)}, trace, held, told)
+                           'steer': lambda w: '' if presswait.holding(at=(gstore, task_id)) else _steer_beside(client, told, w)}, trace, held, told)
     # ...THE AGENT'S OWN UPDATES ARE THE CHAT'S RECORD (the owner, 2026-11-23): a run for a task's chat (a trace that takes them: general's
     # `visible.acp`) hands each one in as it comes, before its trace's echo - drawn as the agent sent it, one row per call patched in place
     # ...and a permission asked is the call's own update too (its toolCall): onto its row, the agent's options with it, before the answer

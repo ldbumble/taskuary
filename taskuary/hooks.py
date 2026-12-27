@@ -752,7 +752,7 @@ def ask(payload: dict) -> dict:
     qs = _questions(payload)
     no = lambda why: {'hookSpecificOutput': {'hookEventName': 'PreToolUse', 'permissionDecision': 'deny', 'permissionDecisionReason': why}}
     # ...the same questions asked again (a call retried after a restart) wait on the card that stands (proposals.queue: one card per ask)
-    res, said, _ = agenttools.asked(st, t.task_id, [{'question': q, 'choices': c} for q, c in qs], gone=lambda: not getattr(t, 'alive', False))
+    res, said, _ = agenttools.asked(st, t.task_id, [{'question': q, 'choices': c} for q, c in qs], gone=_gone(t))
     if not (rows := res.get('answers')): return no(said or 'He has not answered; his questions card still stands.')
     ans = {q: str(a.get('answer') or '') for (q, _c), a in zip(qs, rows)}
     if res.get('files'): ans[qs[-1][0]] += f" (he attached: {', '.join(map(str, res['files']))})"
@@ -788,7 +788,11 @@ def browser(payload: dict, sid: str = '', task: str = '', own: bool = False) -> 
     try: return _browser(payload, sid, task, own)
     finally: st.close()
 OURS = ('wait', 'hold', 'task', 'behind', 'wait_behind')     # ...what an answer of browser() carries for its own road, never the CLI's to read
-def _gone(t): return lambda: getattr(t, 'alive', True) is False
+def _gone(t):
+    from .agenttools import Turn
+    from .general import UNTOLD, turn_of
+    here = Turn(t, turn_of(t) or UNTOLD) if t is not None else None
+    return lambda: here is not None and not here.alive
 def _own(payload, t):
     "in_line's `own` for this hook's call: the standing card of its same command (shellgate.same_call)."
     from .shellgate import same_call
@@ -894,7 +898,7 @@ def permit(payload: dict, tid: int, wait: float = None, store=None) -> dict:
     how, why = (gate.ALLOWED, '') if gate.own_tool((c := gate.tool_of(tc))['server']) else gate._floor(tc, c, ctx)
     if how == gate.ALLOWED: return dec()
     if not ctx.get('wait'): return dec(why or gate.NOT_RUN_SAID)
-    got, said = presswait.wait(ctx['wait'], PRESS_WAIT - 30 if wait is None else wait, gone=lambda: t is not None and not getattr(t, 'alive', False))
+    got, said = presswait.wait(ctx['wait'], PRESS_WAIT - 30 if wait is None else wait, gone=_gone(t))
     if got == presswait.APPROVED: return dec()
     return dec(said if got in (presswait.DISMISSED, presswait.RAN) and said else
                'Taskuary closed before the owner answered' if ws.STOP.is_set() else 'the session ended before the owner answered')

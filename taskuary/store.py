@@ -6476,7 +6476,7 @@ class SQLiteStore:
         fields = dict(fields)
         if (title := fields.pop('_task_title', None)) and not fields.get('TaskId'):
             fields['TaskId'] = self.create_task({'Title': str(title)[:140], 'Kind': 'task', 'Status': 'open', 'Source': 'review'}, 'system')
-        from . import chatlog, presswait, turnend
+        from . import cardrow, chatlog, presswait, turnend
         # ...A CARD AND ITS CHAT ROW ARE ONE WRITE (chatlog.raise_card; cardrow): pending at the foot, or kept behind the card that waits. One the
         # agent's call raised holds that call (agenttools.held; a CLI's own, by the token on it): its turn is opened and its row written by that
         # call - it waits at it from now on
@@ -6484,8 +6484,10 @@ class SQLiteStore:
             rid = self._insert('review', fields, tuple(fields) if activity else REVIEW_COLS, {'CreatedAt': _now(), 'After': self._one('SELECT IFNULL(MAX(CommentId), 0) AS c FROM comment')['c']})
             if activity: return rid
             if (tid := fields.get('TaskId')):
-                if (held := bool(presswait.raised(rid) or '"wait"' in str(fields.get('DraftText') or ''))): turnend.raising(self, tid)
-                chatlog.raise_card(self, tid, rid, held=held)
+                got = '"wait"' in str(fields.get('DraftText') or '') or presswait.raised(rid)
+                if got is not None: turnend.raising(self, tid)
+                chatlog.raise_card(self, tid, rid, held=got is not None)
+                if got is False: cardrow.gone(self, tid, rid)          # ...its call has no turn to wait in: no press looks for it
             self._poke_review((tid and self.get_review(rid)) or {**fields, 'ReviewId': rid})
         # Sync and triage run independently. If the owner answered in WhatsApp/Teams/mail while
         # triage was still drafting, the context row can beat this insert. Reconcile in both

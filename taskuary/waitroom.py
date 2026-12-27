@@ -100,7 +100,7 @@ def to_general(store, tid, session, notes: list, after_restart: bool = False, re
         store.add_comment(tid, 'owner' if _by(x) not in ('router', TEAMMATE) else general.BRIEF_ACTOR, general.USER_TYPE,
                           parts(x.get('Note'))[0], files=files_of(x))
     if steer and session.steer(batch(notes, after_restart, remaining, waited=waited)): return True
-    threading.Thread(target=session.send_prompt, args=(batch(notes, after_restart, remaining, waited=waited),), kwargs={'kept': True, 'brief': True},
+    threading.Thread(target=general.told_live, args=(store, tid, session, batch(notes, after_restart, remaining, waited=waited)), kwargs={'kept': True, 'brief': True},
                      daemon=True).start()
     return False
 
@@ -254,7 +254,7 @@ def _shown(notes: list) -> list:
 
 
 def _deliver(store, tid: int, new: int = None, pressed: bool = False) -> dict:
-    from . import terminal as term, peers
+    from . import peers, presswait, terminal as term
     from .ingest import has_room
     lines, waiting = _lines(store, tid), store.waiting_notes(tid)
     pending = lines + waiting
@@ -277,9 +277,10 @@ def _deliver(store, tid: int, new: int = None, pressed: bool = False) -> dict:
     # on old facts and then did the whole job again
     # ...his own words only, by whatever door they came (the owner, 2026-12-09: "it picks it up when it has a minute" - at its next step, never
     # a cancel): Taskuary's notes - a press, a message that came in - wait for the turn's end (the audit's parity, 2026-11-17: a Send pressed
-    # mid-turn was steered in, and that chat's turn read at work on through its own answer)
+    # mid-turn was steered in, and that chat's turn read at work on through its own answer). Never under a call held at a card: claude's adapter
+    # breaks that call off to take the words in, and his press then found nobody waiting
     steer = st == 'working' and t is not None and (term.is_acp(t) or all(_by(x) == 'owner' for x in notes)) and \
-        bool(getattr(t, 'steerable' if term.is_acp(t) else 'can_steer', lambda: False)())
+        bool(getattr(t, 'steerable' if term.is_acp(t) else 'can_steer', lambda: False)()) and not presswait.holding(at=(store, tid))
     # "WHILE YOU WERE WORKING" ONLY WHEN IT WAS (agent walk 2, 2026-11-10): a line typed to an agent at rest reached it as "While you were
     # working, the owner queued 1 note for you ... after finishing the step you are on". Only a note that waited behind a turn says so
     waited = steer or any(x['WId'] not in (new, None) for x in notes)

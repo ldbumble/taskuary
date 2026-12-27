@@ -2523,8 +2523,6 @@ export default function ConnectorsView({ onNavigate, browse = null, browseState 
     // their own page - the same channel the page's own Remove says (MssqlDetail, WinrmDetail: data)
     remove: removable(c) ? { conn: c, channel: type === "mssql" || type === "winrm" ? "data" : "", reload: load } : null,
   }));
-  // ...whether a coding CLI is connected, known with the count before the CLIs themselves are read: the card is in Connected from the first frame
-  const agentsOn = nOn > connectors.filter((c) => connStateOf(c) === "connected").length;
   const planned = types.filter((t) => t.status === "planned").map((t) => t.type);
   // `rest` catches whatever the server starts advertising that this file has not been taught
   // about yet, so a new planned type never silently vanishes from the catalog

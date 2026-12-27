@@ -504,6 +504,13 @@ export function activityLabel(step) {
 // files it names that the title does not. Our own words only for Taskuary's own tools (the product's copy), a helper's work, and a road that
 // gives no title (describeCall): nothing of the command is read here for an agent that already said what it does
 const ACP_KIND = { read: "read", edit: "edit", delete: "edit", move: "edit", search: "search", execute: "run", fetch: "page", think: "tool", other: "tool", switch_mode: "tool" };
+// ...A TITLE THAT SAYS ONLY THAT SOMETHING RAN SAYS NOTHING ("Run command", "Shell", "Terminal", "Ran git" - the owner, 2026-12-26: "it just says ran
+// command, ran git"): the command itself says it. And where the title is all there is, the command is in it - Cursor's `git diff`, Gemini's
+// "git status [current working directory /x] (Check the state of the repo)"
+const ONLY_RAN = /^(?:(?:run|ran|running|execut(?:e|ed|ing))\s+)?(?:(?:a|the|in)\s+)?(?:shell|terminal|bash|zsh|sh|powershell|pwsh|cmd|console|command(?: line)?|script|(?:shell|terminal|bash|powershell) (?:command|script)|exec(?:ute)?|run|local shell|run_?(?:shell_?)?command|exec_?command|shell_?command)$/i;
+const RAN_ONE = /^(?:run|ran|running|execut(?:e|ed|ing))\s+[a-z][\w.-]*$/i;
+const inTitle = (raw) => { const t = String(raw || "").replace(/\s+/g, " ").trim(), g = /^`?(.+?)`?\s\[(?:in|current working directory)\s[^\]]*\](?:\s\((.+)\))?$/.exec(t) || /^`([^`]+)`(?:\s\((.+)\))?$/.exec(t) || /^([a-z][\w./-]*\s.+?)\s\(([A-Z][^()]{4,})\)$/.exec(t);
+  return g ? { command: g[1], ...(g[2] ? { description: g[2] } : {}) } : null; };
 const agentWords = (e) => {
   const d = e.detail || {}, title = String(d.title || "").replace(/`/g, "").replace(/\s+/g, " ").trim();
   if (!title || ownTool(e.name)) return null;
@@ -513,7 +520,11 @@ const agentWords = (e) => {
   if (ours.browser) return null;
   // ...and a call whose title is its own command text said nothing of what it does (walk 16, Codex: rows read "$reply = @' Hi Erin ..."): ours
   const cmd = flat([d.args?.command ?? d.args?.cmd ?? ""].flat().join(" ").replace(/`/g, "")), cut = title.replace(/(…|\.\.\.)$/, "").trim();
-  if (cmd && cut && cmd.startsWith(cut)) return null;
+  if (cmd && cut && (cmd.startsWith(cut) || title.includes(cmd) || title.includes(flat(unwrap(d.args.command ?? d.args.cmd).text)))) return null;
+  if (d.tool_kind === "execute" || cmd) {
+    if (ONLY_RAN.test(title) || (cmd && RAN_ONE.test(title))) return null;
+    const got = !cmd && inTitle(d.title); if (got) return describeCall("Bash", got);
+  }
   const kind = ACP_KIND[d.tool_kind] || ours.kind || "tool", summary = title;
   const chips = [...new Set((d.paths || []).map(baseName).filter(Boolean))].filter((b) => !summary.includes(b)).slice(0, 3);
   return { kind, summary, doing: summary, titled: true, ...(cmd ? { sh: unwrap(d.args.command ?? d.args.cmd).text } : {}), file: (d.paths || [])[0] || "", ...(kind === "run" ? { code: summary } : {}), ...(chips.length ? { chips } : {}) };

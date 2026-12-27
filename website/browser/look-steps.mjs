@@ -6,7 +6,7 @@ try { for (const [w, H, d] of [[1440, 1000, 2], [1100, 800, 1], [390, 844, 3]]) 
   await page.emulateMediaFeatures([{ name: "prefers-color-scheme", value: theme }, { name: "prefers-reduced-motion", value: "reduce" }]);
   const shot = (n) => page.screenshot({ path: path.join(OUT, `s-${n}-${w}-${theme}-${NAME}.png`), captureBeyondViewport: false });
   await page.goto(h.ui, { waitUntil: "domcontentloaded" }); await page.waitForSelector(".tq-chat-body", { timeout: 60000 }); await sleep(2500);
-  if (!tid) tid = await page.evaluate(async () => { for (let n = 60; n > 0; n -= 1) { const r = await fetch(`/api/tasks/${n}`); if (r.ok && /Round the monthly totals/.test(await r.text())) return n; } return 0; }); log.push(`tid ${tid}`);
+  if (!tid) { await page.evaluate(() => [...document.querySelectorAll(".tq-pile-row .card")].find((e) => /Round the monthly/.test(e.textContent))?.click()); await sleep(2500); tid = await page.evaluate(() => Number((/TQ-0*(\d+)/.exec(document.querySelector(".tq-chat-body")?.textContent || "") || /task=(\d+)/.exec(location.hash) || [])[1] || 0)); } log.push(`tid ${tid}`);
   for (const lvl of w === 1440 ? ["everything", "steps", "summary"] : ["everything"]) {
     await page.evaluate((t, l) => { localStorage.setItem(`tq-chat-detail:${t}`, l); location.hash = "#new-task"; }, tid, lvl); await sleep(900);
     await page.evaluate((t) => { location.hash = `#task=${t}`; }, tid); await sleep(4500); await shot(lvl);

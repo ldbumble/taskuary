@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { activityLabel, describeCall, stepsOf } from "../src/agentSteps.js";
-import { activityHeading } from "../src/chatStream.js";
+import { activityLabel, describeCall, lineOf, stepsOf } from "../src/agentSteps.js";
+import { activityHeading, eventsOf, turnParts } from "../src/chatStream.js";
 
 const file = String.raw`C:\Users\Example\Project files\design.md`;
 const read = { kind: "read", summary: "Read " + file, status: "done", titled: true };
@@ -148,4 +148,40 @@ test("the words leave an option's value, a variable and a key out", () => {
   assert.equal(label("unrecognized --secret private"), "Ran unrecognized");
   for (const c of ["mytool login --password hunter2hunter2", "curl -u dana:hunter2 https://vendor.example/a?token=abc123", 'git push https://dana:hunter2@git.example/x.git main', "TOKEN=hunter2 ./deploy.sh", "psql postgres://dana:hunter2@db.example/x -c 'select 1'"])
     assert.doesNotMatch(label(c), /hunter2|abc123/, c);
+});
+
+// ...EVERY AGENT'S OWN WAY OF SENDING A COMMAND: an adapter's title is its command, a word for the tool ("Run command", "Shell"), its own words, or
+// all there is - as the chat stores each (conversation.acp_steps)
+test("each agent's command reads as what it did, whatever its road gives for a title", () => {
+  const rows = [
+    ["Codex", { title: "git status --short", args: { command: "git status --short" } }, "Checked which files changed", "git status --short"],
+    ["Codex, as words", { title: "bash -lc 'rg -n total ledger'", args: { command: ["bash", "-lc", "rg -n total ledger"] } }, "Searched ledger for 'total'", "rg -n total ledger"],
+    ["Claude, its own words", { title: "`git log --oneline -5`", args: { command: "git log --oneline -5", description: "Show recent commits" } }, "Show recent commits", "git log --oneline -5"],
+    ["Claude, none", { title: "`git log --oneline -5`", args: { command: "git log --oneline -5" } }, "Read the last 5 commits", "git log --oneline -5"],
+    ["Gemini, all in its title", { title: "git status [current working directory /home/dana/ledger] (Check the state of the repo)" }, "Check the state of the repo", "git status"],
+    ["Gemini, no words", { title: "npm test [current working directory /home/dana/ledger]" }, "Ran the project's tests", "npm test"],
+    ["Cursor", { title: "`git diff --stat`" }, "Checked the code changes", "git diff --stat"],
+    ["Copilot", { title: "Check repo state", args: { command: "git status" } }, "Check repo state", "git status"],
+    ["Kimi", { title: "Shell", args: { command: "git status" } }, "Checked which files changed", "git status"],
+    ["a word for the tool", { title: "Run command", args: { command: "git push origin main" } }, "Pushed main to origin", "git push origin main"],
+    ["one program's name", { title: "Ran git", args: { command: "git diff --cached" } }, "Checked the staged changes", "git diff --cached"],
+  ];
+  for (const [who, step, words, line] of rows) {
+    const [s] = turnParts(eventsOf([{ id: "s:1", k: "tool", name: "Bash", tool_kind: "execute", args: {}, status: "completed", output: "ok", ...step }], false))[0].steps;
+    assert.equal(activityLabel(s), words, who);
+    assert.equal(lineOf(s), line, `${who}: its command stands beside the words`);
+  }
+});
+
+test("the command beside the words leaves out the shell, the folder it stepped into and a script's text", () => {
+  const line = (command) => lineOf(describeCall("Bash", { command }));
+  assert.equal(line("cd /home/dana/ledger && npm test 2>&1 | tail -5"), "npm test 2>&1 | tail -5");
+  assert.equal(line(["powershell.exe", "-Command", "Get-Content notes.md"]), "Get-Content notes.md");
+  assert.equal(line("python - <<'EOF'\nimport csv\nprint(1)\nEOF"), "2 lines");
+  assert.equal(line("git commit -m \"$(cat <<'EOF'\nRound the totals\nEOF\n)\""), "git commit …");
+  assert.equal(line("git add -A\ngit status"), "git add -A …");
+  // ...three searches in a row are one row: what each looked for, and each command
+  const call = (id, command) => ({ type: "tool_call", name: "shell", detail: { tool_call_id: id, args: { command } } });
+  const [row] = stepsOf([call("a", "rg -n 'a.*b' src"), call("b", "rg -n total ledger")]);
+  assert.deepEqual([row.n, activityLabel({ ...row, status: "done" }), lineOf(row)], [2, "Searched src · Searched ledger for 'total'", "rg -n 'a.*b' src   rg -n total ledger"]);
 });

@@ -404,7 +404,7 @@ class OwnerActionTests(unittest.TestCase):
     def test_outsiders_reviewed_ones_end_in_one_card_whose_press_merges_all(self):
         from taskuary import bulkcard, ci, general, ghcloseout, github
         first, last = self.reviewed()
-        self.assertNotIn('next', first, 'one is still to be reviewed')
+        self.assertEqual(first['next'], 'not reviewed yet: item 2')
         self.assertIn('"items": [{"number": 1}, {"number": 2}]', last['next'])
         out = self.ask([{'number': 1}, {'number': 2}])
         rows = bulkcard.rows(self.s, out['batch'])
@@ -528,6 +528,12 @@ class OwnerActionTests(unittest.TestCase):
             self.assertEqual((st['waits_on'], st['who'], key), ('them', 'GitHub', 'theirs'), "all that is left is GitHub's to finish")
             batch.act(self.s, self.tid, 1, 'settle')
             self.assertEqual(at()[0]['left'], [])
+
+    def test_a_report_on_an_item_his_press_ended_names_the_one_still_to_do(self):
+        "His live chat, 2026-12-27: he merged #1, its agent reported it, was answered as refused with #2 never named, and stopped."
+        batch.set_item(self.s, self.tid, 'gh:northwind/portal#1', 'owner', State='ended', EndedWhy='You merged it on GitHub.')
+        got = batch.report(self.s, self.tid, 1, 'Merged after your approval.')
+        self.assertTrue(got['ok']); self.assertIn('You merged it on GitHub', got['done']); self.assertEqual(got['next'], 'not reviewed yet: item 2')
 
     def test_what_is_left_of_a_mailbox_is_said_the_same(self):
         from taskuary import taskstate
@@ -654,7 +660,7 @@ class OwnerActionTests(unittest.TestCase):
 
     def test_the_teams_own_are_asked_for_as_one_pull_request(self):
         self.team(1, 2); first, last = self.reviewed()
-        self.assertNotIn('next', first)
+        self.assertEqual(first['next'], 'not reviewed yet: item 2')
         self.assertIn('#1, #2 go in as one pull request', last['next'])
         self.assertIn('{"kind": "git", "how": "merge", "number": "<that pull request>"}', last['next'])
 
@@ -1126,7 +1132,7 @@ class AnyInputTests(unittest.TestCase):
 
     def test_when_all_are_worked_it_is_asked_for_one_card_with_a_row_each(self):
         tid, a, b = self.two()
-        self.assertEqual(batch.report(self.s, tid, 1, 'Yes, it is right.').get('next', ''), '', 'one still waits')
+        self.assertEqual(batch.report(self.s, tid, 1, 'Yes, it is right.')['next'], 'not reviewed yet: item 2')
         said = batch.report(self.s, tid, 2, 'The total is wrong.')['next']
         self.assertIn('items 1, 2 end on one card', said); self.assertIn('`items`', said)
 

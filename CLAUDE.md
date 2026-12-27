@@ -269,8 +269,8 @@ product: fix the code, never the test.
    sign-in is put to him beside a card that waits: one thing is asked at a time, and what the
    browser shows belongs to the card on his screen.
 6. **The turn's end.** Exactly one of needs-him / done / working, read from facts: a card, a question or a
-   sign-in waits, or its agent stopped with items of its task still open - never done over those, and what is left is said over his box
-   (the owner, 2026-12-26: "Sometimes it feels like it drops me" - "Yes build it"); a turn is at work; else done. The turn ends when its agent stops, its last words its answer. The chat shows words, cards and
+   sign-in waits, or its agent stopped with items of its task still open - never done over those, and what is left is said by its items at the
+   top, never in a line over his box (the owner, 2026-12-26: "Sometimes it feels like it drops me" - "Yes build it"; 2026-12-27: "i don't want that on the bottom like that"); a turn is at work; else done. The turn ends when its agent stops, its last words its answer. The chat shows words, cards and
    files handed over on purpose; working files are kept in the task's files, not drawn; a card's
    picture is drawn on its card only.
 7. **Restart.** A restart between a card and its press keeps all of the above.

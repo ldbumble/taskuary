@@ -20,10 +20,10 @@ The capture saves 2× screenshots to `.codex-tmp/readme/retina-*.png`. The rende
 ## Earlier walkthrough images
 
 The hero is kept separately at
-`docs/hero.webp`: the Assistant's Game view, opening on the whole office and zooming into each room.
+`docs/hero.webp`: the Game being played on the demo's own list - a reply sent, tasks marked done, a round of five finished.
 Regenerate it with `npm exec --yes --package=node@22 -- node website/capture-hero.mjs` (FFmpeg as below). It is an
-animated WebP because smooth camera flights cost 20 MB as a GIF; the capture steps the scene's clock one frame per
-screenshot, so every frame is exactly 50 ms apart. `--encode` re-encodes the last frames without a browser. These images follow the general agent's invented working day
+animated WebP because the same motion costs 20 MB as a GIF; the capture steps the page's clock one frame per
+screenshot, so every frame is exactly 50 ms apart. `--encode` re-encodes the last frames without a browser, and `--video out.mp4` writes them as a film too. These images follow the general agent's invented working day
 (taskuary/demo.py `seed_agent_day`) through the current React interface, then show a few key
 features. The calendar GIF replays the app's meeting entrance and clock pulse.
 `06-morning.png` is its static alternative. The privacy SVG is an illustrated flow.

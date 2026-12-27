@@ -30,12 +30,11 @@ def test_revision(task, tmp_path):
         return 'Check the expiry date.' if len(seen) == 1 else 'Resolved.'
     with patch('taskuary.agentchannels.cwd_of', return_value=str(tmp_path)), patch('taskuary.llm._build_llm', return_value=respond) as build:
         out = review.ask(store, tid, 'Any issues?', files=[str(draft)])
-        assert out['rounds_left'] == 1
+        assert out['ok']
         draft.write_text('Revised terms')
-        assert review.ask(store, tid, 'Fixed?', 'Changed date', [str(draft)])['rounds_left'] == 0
-        with pytest.raises(ValueError, match='Two reviews'):
-            review.ask(store, tid, 'Again?', 'draft')
-        assert build.call_count == 2 and build.call_args.kwargs['backups'] == []
+        assert review.ask(store, tid, 'Fixed?', 'Changed date', [str(draft)])['ok']
+        assert review.ask(store, tid, 'Again?', 'draft')['ok'], 'as often as the agent asks: no count of ours stops it'
+        assert build.call_count == 3 and build.call_args.kwargs['backups'] == []
     assert 'First draft' in seen[0] and 'First draft' not in seen[1]
     assert 'Check the expiry date.' in seen[1] and 'Revised terms' in seen[1]
     assert aiusage.for_task(store, tid)['rows'][0]['what'] == 'an independent review'
@@ -44,7 +43,7 @@ def test_revision(task, tmp_path):
         turn = turnend._open_(store, tid)[0]
         steps = [json.loads(r[0]) for r in store.cx.execute("SELECT Body FROM chatlog WHERE Parent=?", (turn['Id'],))]
     replay = chatlog.detailed(dict(kind='turn', steps=steps, state='completed'), 'summary', more='later')
-    assert [json.loads(s['output'])['round'] for s in replay['steps'] if s.get('name') == 'review_exchange'] == [1, 2]
+    assert [json.loads(s['output'])['round'] for s in replay['steps'] if s.get('name') == 'review_exchange'] == [1, 2, 3]
     assert 'request_review' in agenttools.find(store, tid, 'request_review')
 
 
@@ -91,13 +90,8 @@ def test_review_route(task):
         assert review._route(store, store.get_task(tid))[0].pick == 'cli:codex'
 
 
-def test_on_a_task_of_two_agents_the_review_is_the_other_agents_and_no_third_model_is_called(task):
+def test_an_agent_of_two_gets_the_review_it_asks_for(task):
     store, tid = task
-    door = {'request_review': lambda *a: pytest.fail('a third review was started')}
     store._exec('UPDATE task SET AgentPair=? WHERE TaskId=?', (json.dumps([['claude', 'opus'], ['codex', 'gpt-5']]), tid))
-    with patch('taskuary.llm._build_llm', side_effect=AssertionError('a model was called')):
-        got = agenttools.call(store, tid, 'request_review', {'question': 'Any issues?', 'context': 'the draft'}, door)
-    assert "This task's other agent reviews each of your answers; no third review is started." in got
-    store._exec('UPDATE task SET AgentPair=NULL WHERE TaskId=?', (tid,))
     door = {'request_review': lambda *a: {'ok': True, 'review': 'Check the expiry date.'}}
-    assert 'Check the expiry date.' in agenttools.call(store, tid, 'request_review', {'question': 'Any issues?'}, door), 'one agent still gets its review'
+    assert 'Check the expiry date.' in agenttools.call(store, tid, 'request_review', {'question': 'Any issues?'}, door)

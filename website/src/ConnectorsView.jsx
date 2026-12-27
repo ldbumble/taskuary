@@ -2375,13 +2375,14 @@ export default function ConnectorsView({ onNavigate, browse = null, browseState 
   const [err, setErr] = useState("");
   const [clis, setClis] = useState(null);   // the CLIs (/api/cli/connections): what the AI CLI agents card says it is (cliCard.js)
   const [nOn, setNOn] = useState(null);     // "N connected", counted once by the server - the cards and the AI CLI agents (connectorcatalog.connected_count)
+  const [clisOn, setClisOn] = useState(0);  // ...and how many of those are CLIs that start here: known with the cards, before `clis` is read
   const [local, setLocal] = useState(true); // This computer's one switch (presspolicy.THIS_COMPUTER), on by default
   useEffect(() => { readThisComputer().then(setLocal).catch(() => {}); }, []);
 
   const load = useCallback(async () => {
     try {
       const [c, s, t] = await Promise.all([api.get("/api/connectors"), api.get("/api/sources"), api.get("/api/report-types")]);
-      setConnectors(c.data.data || []); setNOn(c.data.connected ?? null); setSources(s.data.data || []); setTypes(t.data.data || []);
+      setConnectors(c.data.data || []); setNOn(c.data.connected ?? null); setClisOn(c.data.clis || 0); setSources(s.data.data || []); setTypes(t.data.data || []);
     } catch (e) { setErr(e?.response?.data?.detail || "Failed to load connectors"); }
   }, []);
   useEffect(() => { load(); }, [load]);
@@ -2555,7 +2556,7 @@ export default function ConnectorsView({ onNavigate, browse = null, browseState 
     { title: "AI — agents & models", cards: [
       { key: "agents", title: noun("cli_agents"), desc: lineOf("agents"),
         channel: "cli", haystack: "ai cli agents claude codex qwen 通义千问 opencode deepseek 深度求索 kimi moonshot 月之暗面 glm 智谱 minimax gemini command args resume", go: () => setOpen({ kind: "agents" }),
-        ...(clis ? cliCardOf(clis) : agentsOn ? { state: "on" } : {}) },
+        ...(clis ? cliCardOf(clis) : clisOn ? { state: "on" } : {}) },
       ...channelCards(AI_SHELF),
       ...catalogCards("AI — agents & models"),
     ]},

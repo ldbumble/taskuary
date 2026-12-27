@@ -219,7 +219,7 @@ An update is not a step:
 - At the end of the turn every open call ends — done at a normal end, not done at any other — so no step spins.
 - Every ACP kind reads in plain words (`tests/fixtures/agent_steps/kinds_acp.json`): read "Read store.py", edit "Edited
   budget.py", delete "Deleted notes.txt", move "Moved README.md to docs/", search "Searched files for 'approvedTotal'"
-  or "Searched the web for '…'", execute by its command ("Ran git status"), think by its title, fetch "Read
+  or "Searched the web for '…'", execute by what the command did, the command beside it ("Checked which files changed"), think by its title, fetch "Read
   docs.northwind.example/budget/review" (never the query string), other "Used <its title>". A shell `rm`, `mv`,
   `Rename-Item` or `Add-Content` now reads as what it did on every road. Claude's `ToolSearch` — loading a tool it has
   not loaded yet — is plumbing, not a step.

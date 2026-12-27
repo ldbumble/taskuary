@@ -22,7 +22,9 @@ import { BORDER, DIM, INK, frameInner } from "./theme.jsx";
 import { layTable, onPressing, useSpineAll } from "./actionRow.js";
 import { itemLines, readingOf } from "./threadReading.js";
 import { MESSAGE } from "./kinds.js";
-import { ArrivedWords, PressedLine } from "./GeneralWorkspace.jsx";
+import { lazyView } from "./lazyView.jsx";
+import { loadGeneral } from "./lazyGeneral.js";
+const PressedLine = lazyView(loadGeneral, (m) => m.PressedLine);   // ...named in a static import, the whole of a task's chat came with the first screen
 import { takeHands } from "./itemHand.js";
 
 // a section's white card on the warm ground, as a task's focus is
@@ -175,7 +177,7 @@ export default function ItemSections({ kind, label, title, aside, sections: all,
       </Box>
       <Box ref={body} data-tq-item-body="" data-tq-sections="" data-tq-main={open} data-tq-stacked={stacked ? "" : undefined}
         sx={stacked ? { flex: 1, minHeight: 0, minWidth: 0, display: "flex", flexDirection: "column", gap: 1.5, bgcolor: SHADE, overflowY: "auto",
-          scrollbarWidth: "thin", overscrollBehaviorY: "contain", px: 1.25, py: 1.25, boxSizing: "border-box" }
+          overscrollBehaviorY: "contain", px: 1.25, py: 1.25, boxSizing: "border-box" }
           : { flex: 1, minHeight: 0, minWidth: 0, display: "flex", flexDirection: "row", bgcolor: SHADE, position: "relative", overflow: "hidden" }}>
         {sections.map((s, i) => stacked ? (
           <Box key={s.key} data-tq-slot={s.key} data-tq-open="" sx={{ minWidth: 0, flexShrink: 0 }}>

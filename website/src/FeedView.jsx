@@ -611,7 +611,7 @@ export default function FeedView({ onOpenTask, active = true, top = null, walkHo
               {syncUnknown ? bLabel("sync_now", "unknown") : busy ? "Syncing…" : bLabel("sync_now")}
             </Button>
           </Box>
-          {!narrow && !setupMode && <div ref={walkHost} className="tq-rail-walk" />}
+          {!narrow && !setupMode && <div ref={walkHost} className="tq-rail-walk" data-tq-walk-room={navOn ? undefined : ""} />}
         </Box>
 
         {/* ── the scroller ── */}

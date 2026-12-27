@@ -71,6 +71,19 @@ export function cardStatus(c, { roles = [], srcs = null, label = "sources", keyN
     srcs ? (srcs.length ? `${on} of ${srcs.length} ${unit} on` : `no ${unit} yet`) : keyNote,
     c.LastError ? (st === "signed_out" ? "" : "last test failed") : c.LastSyncAt ? `${read ? `${read} · ` : ""}checked ${checked}` : ""].filter(Boolean).join(" · ");
 }
+// A CARD NEVER SET UP SAYS WHAT IT IS FOR (2026-12-26: nearly every AI card read "not set up · agents can use it · no key yet"): its dot and its plain
+// border say it is off, so the two lines it has are its own description, and "not set up" stays in its hover and its name (`status`). Only a
+// card with nothing on it - on, switched off, failing or signed out, a card says that
+export const neverSetUp = (c, uses = 0) => !(c.Active || c.HasSecret || c.LastSyncAt || c.LastError || uses);
+export const describe = (card, about) => (about ? { ...card, state: "off", status: card.desc, desc: about } : card);
+// CONNECTIONS OPENS ON WHAT IS CONNECTED (2026-12-26: it opened on 29 AI models, eight things connected): every connection that is on or needs him,
+// the ones that need him first, as a section ahead of the catalogue's own - which keep every card, so a link or a search still finds each in
+// its place, once. A switch or a guide (`plain`, `guide`) is no connection. Nothing connected: no section, and the catalogue opens as it did
+export const CONNECTED = "Connected";
+export const connectedFirst = (groups) => {
+  const live = ["failing", "on"].flatMap((st) => groups.flatMap((g) => g.cards.filter((c) => !c.plain && !c.guide && cardState(c) === st)));
+  return live.length ? [{ title: CONNECTED, cards: live }, ...groups] : groups;
+};
 // ...and the state a card that is not set up says, one wording for every kind (an MCP card said "not added", a data card "not set up")
 export const NOT_SET_UP = "not set up";
 
@@ -89,7 +102,7 @@ export const oneCardPerSystem = (groups, cards = CATALOGUE) => {
     const m = native.get(key(c)) === c && folded.get(key(c));
     if (!m) return c;
     const live = cardState(m) === "on" && cardState(c) !== "on" && cardState(c) !== "failing";
-    return { ...c, haystack: `${c.haystack || ""} ${m.haystack || ""} mcp`, ...(live ? { state: "on", desc: m.desc } : {}) };
+    return { ...c, haystack: `${c.haystack || ""} ${m.haystack || ""} mcp`, ...(live ? { state: "on", desc: m.desc, status: "" } : {}) };
   };
   return groups.map((g) => ({ ...g, cards: g.cards.filter((c) => !(sys[key(c)] && native.has(sys[key(c)]))).map(one) }));
 };
@@ -104,7 +117,7 @@ export const oneCardPerType = (groups) => {
     const cs = of.get(key(c)) || [c];
     if (cs.length < 2) return c;
     const st = cs.map(cardState), state = st.includes("failing") ? "failing" : st.includes("on") ? "on" : "off";
-    return { ...c, title: c.sys || c.title, keys: cs.map((x) => x.key), ids: cs.map((x) => x.id), remove: null, state,
+    return { ...c, title: c.sys || c.title, keys: cs.map((x) => x.key), ids: cs.map((x) => x.id), remove: null, state, status: "",
       desc: `${cs.length} connections · ${cs.map((x) => x.title).join(", ")}`, haystack: cs.map((x) => `${x.title} ${x.haystack || ""}`).join(" ") };
   };
   return groups.map((g) => ({ ...g, cards: g.cards.filter((c) => !key(c) || of.get(key(c))[0] === c).map(one) }));

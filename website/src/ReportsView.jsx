@@ -1505,8 +1505,7 @@ function ReportWizard({ sourceId, sources, types, connectors, reload, onBack, on
                   </Box>
                 )}
                 <Box ref={stripRef} sx={{ display: "flex", gap: 1.5, flexWrap: "nowrap", overflowX: "auto", alignItems: "stretch", mb: 1.25, pb: 0.75,
-                  "& > *": { flex: "0 0 auto" }, scrollbarWidth: "thin", "&::-webkit-scrollbar": { height: 8 },
-                  "&::-webkit-scrollbar-track": { bgcolor: "var(--tq-inset, #f1ece3)", borderRadius: 4 }, "&::-webkit-scrollbar-thumb": { bgcolor: "var(--tq-inset, #cfc9bf)", borderRadius: 4 } }}>
+                  "& > *": { flex: "0 0 auto" } }}>
                   {watchSrcs.map((src, i) => (
                     <SourceCard key={i} src={src} index={i} count={watchSrcs.length} removable
                       typeOptions={typeOptions.filter((t) => t.type !== "assistant")} connectors={connectors}

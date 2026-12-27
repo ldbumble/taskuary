@@ -172,7 +172,8 @@ export const createAppTheme = (mode = "light") => createTheme({
       // scroll, and a box that overflows by a pixel shows up as a pair of stray arrows at
       // its edge. Thin, arrowless, the app's own colour, everywhere; nothing else changes.
       // Chromium ignores the ::-webkit-scrollbar rules once scrollbar-width is set, so the
-      // standard property is for Firefox only; Edge and Chrome take the webkit rules below
+      // standard property is for Firefox only; Edge and Chrome take the webkit rules below. SO NO BOX SETS ITS OWN `thin`: the chat did, and wore
+      // the browser's gray bar with its arrows beside the app's own (2026-12-26). A box that shows no bar at all says `none`
       "@supports not selector(::-webkit-scrollbar)": { "*": { scrollbarWidth: "thin", scrollbarColor: "var(--tq-scrollbar, #d3ccc1) transparent" } },
       "b, strong": { fontWeight: 600 },
       "*::-webkit-scrollbar": { width: 8, height: 8 },
@@ -182,7 +183,11 @@ export const createAppTheme = (mode = "light") => createTheme({
       "*::-webkit-scrollbar-corner": { background: "transparent" },
       // NOTHING SCROLLS THE PAGE SIDEWAYS: a tooltip near the edge of a phone ran 200px off it and the whole app panned (2026-10-19 UI walk)
       "html, body": { overflowX: "clip" },
+      "@keyframes tq-late": { from: { opacity: 0 }, to: { opacity: 1 } },
     } },
+    // A SPINNER IS FOR A REAL WAIT (2026-12-25): every page's flashed for a few hundredths of a second before its rows. It holds its place at
+    // once and is seen only where the answer has not come in a quarter of one
+    MuiCircularProgress: { styleOverrides: { indeterminate: { "& .MuiCircularProgress-svg": { animation: "tq-late 120ms ease-out 250ms both" } } } },
     MuiPaper: { styleOverrides: { root: { backgroundImage: "none", border: `1px solid ${BORDER}`, boxShadow: "none" } } },
     MuiButton: {
       styleOverrides: {

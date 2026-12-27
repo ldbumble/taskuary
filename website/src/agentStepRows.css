@@ -31,14 +31,8 @@
    its few words and stops at the edge - the whole of it is behind the row */
 .tq-aui-step summary span:not(.tq-aui-tool-dot), .tq-aui-step-line span:not(.tq-aui-tool-dot) { min-width: 0; overflow: hidden; text-overflow: ellipsis;
   white-space: nowrap; text-align: left; }
-/* ...the command a row ran, beside its words: quiet, in the room they leave, cut at the edge - and not on a phone, where the words need the row */
-.tq-aui-step summary span.tq-aui-step-what, .tq-aui-step-line span.tq-aui-step-what { flex: 1 1 auto; min-width: 0; height: 18px; display: flex; flex-wrap: wrap; align-content: flex-start; align-items: baseline; column-gap: 10px; }
-.tq-aui-step summary span.tq-aui-step-words, .tq-aui-step-line span.tq-aui-step-words { flex: 0 1 auto; max-width: 100%; height: 18px; display: flex; align-items: center; gap: 8px; }
-.tq-aui-step-words > :not(:first-child) { flex: 0 0 auto; }
-/* (with less room than a few words of it, it drops to a second line the row does not show) */
-.tq-aui-step code.tq-aui-step-cmd { flex: 1 1 96px; min-width: 96px; height: 18px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; overflow-wrap: normal; word-break: normal; padding: 0; border: 0; background: none;
-  color: var(--tq-muted, #8b877e); font: 11px/18px 'Cascadia Mono', Consolas, 'SFMono-Regular', Menlo, monospace; }
-@media (max-width: 599.95px) { .tq-aui-step code.tq-aui-step-cmd { display: none; } }
+.tq-aui-step-code { padding: 0 4px; border-radius: 4px; background: var(--tq-inset, #f1ede5); color: var(--tq-text, #3f423c);
+  font: 11.5px/1.4 'Cascadia Mono', Consolas, monospace; }
 .tq-aui-step em { color: var(--tq-warning, #8a6d1f); font-size: 11px; font-style: normal; white-space: nowrap; }
 .tq-aui-step.tq-aui-tool-error em { color: var(--tq-danger, #9a4e53); }
 /* ...a step the agent retried and got through (agentSteps `recovered`): a quiet note, never the failure's red */

@@ -1,5 +1,5 @@
 .tq-aui-thread { container: tq-chat / inline-size; width: 100%; max-width: 100%; height: 100%; min-width: 0; min-height: 0; overflow: hidden; display: flex; flex-direction: column; background: var(--tq-panel, #fbfaf7); color: var(--tq-text, #292824); }
-.tq-aui-viewport { width: 100%; max-width: 100%; flex: 1 1 auto; min-width: 0; min-height: 0; overflow-x: hidden; overflow-y: auto; display: flex; flex-direction: column; --tq-vp-top: 18px; padding: var(--tq-vp-top) 18px calc(var(--tq-working-row) + var(--tq-step-gap)); box-sizing: border-box; scrollbar-width: thin; container-type: inline-size; }
+.tq-aui-viewport { width: 100%; max-width: 100%; flex: 1 1 auto; min-width: 0; min-height: 0; overflow-x: hidden; overflow-y: auto; display: flex; flex-direction: column; --tq-vp-top: 18px; padding: var(--tq-vp-top) 18px calc(var(--tq-working-row) + var(--tq-step-gap)); box-sizing: border-box; container-type: inline-size; }
 .tq-aui-welcome { margin: auto 0 18px; max-width: none; display: flex; align-items: flex-start; gap: 10px; color: var(--tq-secondary, #667164); }
 .tq-aui-welcome-title { color: var(--tq-text, #343832); font-weight: 600; font-size: 15px; }
 .tq-aui-welcome-copy { color: var(--tq-muted, #6e685f); font-size: 12.5px; margin-top: 3px; line-height: 1.45; }
@@ -155,7 +155,7 @@
 .tq-aui-footer > * { flex: none; }
 /* ...and the chat over the footer gives way first, down to its least, before the footer gives any (a shrink weighted far over the footer's) */
 .tq-aui-thread > .tq-aui-viewport { flex-shrink: 1000; }
-.tq-aui-footer > .tq-aui-over-box { flex: 0 1 auto; min-height: 0; overflow-y: auto; scrollbar-width: thin; }
+.tq-aui-footer > .tq-aui-over-box { flex: 0 1 auto; min-height: 0; overflow-y: auto; }
 .tq-aui-composer { width: 100%; margin: 0 auto; min-height: 40px; display: flex; flex-wrap: nowrap; align-items: center; gap: 5px; padding: 6px 7px; border: 1px solid var(--tq-border, #d5d0c7); background: var(--tq-panel, #fff); border-radius: 13px; box-shadow: 0 2px 8px #39352d0b; }
 .tq-aui-input { flex: 1; min-width: 0; resize: none; border: 0; outline: 0; background: transparent; color: var(--tq-text, #292824); font: inherit; font-size: 13px; line-height: 1.45; padding: 5px 5px; overflow-x: hidden; white-space: pre-wrap; overflow-wrap: anywhere; }
 .tq-aui-input::placeholder { color: var(--tq-muted, #767168); }

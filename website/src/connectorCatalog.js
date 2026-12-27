@@ -63,6 +63,8 @@ export const profileShown = (conn, picked) => (picked && picked.id === conn?.Con
 // reads and when it last looked; one that is not says why first - and a count only where it tells him something. TWO LINES, EACH ONE THOUGHT: run
 // together they broke wherever the card ran out ("1 / mailbox", "checked / 4m ago"), so the facts have the second line, each fact kept whole
 const ROLE_SAID = { trigger: "brings in work", feed: "shows new items", report: "feeds reports", tool: "agents can use it" };
+// ...all three at once ran to a third line on a narrow card (Shopify, WordPress), so the three are said as one
+const doesOf = (roles) => (["trigger", "report", "tool"].every((r) => roles.includes(r)) ? "feeds tasks, reports and agents" : roles.map((r) => ROLE_SAID[r] || r).join(", "));
 const cap = (t) => t.charAt(0).toUpperCase() + t.slice(1);
 const twoLines = (first, ...facts) => [first, facts.filter(Boolean).map((f) => f.replaceAll(" ", "\u00a0")).join(" · ")].map(cap).filter(Boolean).join("\n");
 // ...what its sources are, one and many, off the settings' own label: "Mailboxes", "Channel IDs", "Chat IDs — only chats flipped ON become work"
@@ -86,7 +88,7 @@ export function cardStatus(c, { roles = [], srcs = null, label = "sources", keyN
   // ...what its first read brought in stands for what it does, once there is one: the same thing, with the number - and a card with no source of its own
   // that brought mail in (Sentry, a mailbox since taken off) never says "no mailboxes yet" under it
   const got = c.LastSyncAt && read;
-  return twoLines(got || roles.map((r) => ROLE_SAID[r] || r).join(", ") || "connected", got && srcs && !srcs.length ? "" : count, c.LastSyncAt && `checked ${checked}`);
+  return twoLines(got || doesOf(roles) || "connected", got && srcs && !srcs.length ? "" : count, c.LastSyncAt && `checked ${checked}`);
 }
 // ...a data source's: the reports that read it, or while none does what it is there for (`about`, connectorLines.js). `tag`: "preview"
 export const dataStatus = (c, { uses = 0, about = "", tag = "" } = {}) => {

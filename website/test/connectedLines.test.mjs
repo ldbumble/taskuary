@@ -18,6 +18,7 @@ test("on: what it does, how much it reads, when it last looked", () => {
   assert.equal(say(ok, { srcs: srcs(3, 2), label: "Chats" }), "Brings in work, agents can use it | 3 of 5 chats on · checked 5m ago");
   assert.equal(say(ok, { srcs: [], label: "Chats" }), "Brings in work, agents can use it | No chats yet · checked 5m ago");
   assert.equal(say({ ...ok, LastSyncAt: null }, { roles: ["tool"], read: "brought in 4" }), "Agents can use it", "a key that is saved goes without saying");
+  assert.equal(say(ok, { roles: ["trigger", "report", "tool"], srcs: srcs(1), label: "Shops" }), "Feeds tasks, reports and agents | 1 shop · checked 5m ago", "all three fit one line");
   assert.equal(say(ok, { roles: [], keyNote: "no key needed" }), "Connected | No key needed · checked 5m ago");
 });
 

@@ -31,7 +31,8 @@ const chipSx = (on) => ({ height: 30, px: 1.6, borderRadius: 99, border: `1px so
 
 // MANY SECTIONS ARE ONE ROW ON A PHONE (2026-12-27): Connections' 21 stood in thirteen lines and what was connected was a screen further down. The
 // row slides under a finger, from edge to edge of its box, and fades out on the side that has more (edges, below) - wide enough that something is
-// always fading there: at 375px a narrow fade fell on the gap between two chips, and the row read as two. A mouse in a narrow window has the app's bar. A handful of sections (Settings, Reports) wrap as they did, and so does every page on a desk
+// always fading there: at 375px a narrow fade fell on the gap between two chips, and the row read as two. A mouse in a narrow window has the
+// app's bar. A handful of sections (Settings, Reports) wrap as they did, and so does every page on a desk
 const MANY = 8, slideSx = { "@media (max-width: 599.95px)": { flexWrap: "nowrap", overflowX: "auto", overscrollBehaviorX: "contain", mx: -2, mt: 1, mb: -0.5, py: 0.5, px: 2,
   maskImage: "linear-gradient(90deg, transparent, #000 var(--tq-more-left, 0px), #000 calc(100% - var(--tq-more-right, 56px)), transparent)",
   "& > [data-tq-browse-group]": { flexWrap: "nowrap", flexShrink: 0 }, "& button": { flexShrink: 0 },
@@ -172,17 +173,21 @@ export default function CanvasBrowse({ area, savedNew, onTab, state, onState, li
   // green at the edge. Once they are up, whatever is still cut comes in
   const row = useRef(null);
   useEffect(() => {
-    const t = setTimeout(() => {
+    const bring = (again) => {
       const box = row.current?.querySelector(".MuiTabs-scroller");
       // Arrow keys move focus before Enter selects a tab. Keep that focus visible while the arrows settle.
       const focused = box?.querySelector('[role="tab"]:focus');
       const tab = focused || box?.querySelector('[aria-selected="true"]');
       if (!tab) return;
       const a = box.getBoundingClientRect(), b = tab.getBoundingClientRect(), off = b.right > a.right + 1 ? b.right - a.right : b.left < a.left - 1 ? b.left - a.left : 0;
-      const still = focused || window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+      const still = again || focused || window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
       if (off) box.scrollBy({ left: off, behavior: still ? "auto" : "smooth" });
-    }, 360);
-    return () => clearTimeout(t);
+    };
+    // ...and once more, at once: a page scrolling to its top as it comes up can stop that move half way (320px: Connections stayed a sliver). Not after
+    // a press on the row, which is the owner's own
+    const t = setTimeout(() => bring(false), 360), u = setTimeout(() => bring(true), 1200), strip = row.current, his = () => clearTimeout(u);
+    strip?.addEventListener("pointerdown", his);
+    return () => { clearTimeout(t); clearTimeout(u); strip?.removeEventListener("pointerdown", his); };
   }, [area, live]);
   if (!live) return null;                // ...a page put down is not drawn: the one that replaced it is the view (funnelPile.pastView)
   // NEW is the one area that starts something: the card is the sheet's own form, in the conversation, and closing it

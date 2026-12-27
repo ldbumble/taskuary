@@ -24,3 +24,8 @@ test("the lit chip is brought to the middle by moving the row, never the page", 
   assert.match(move, /useLayoutEffect\(/); assert.match(move, /box\.scrollTo\(\{ left: /); assert.doesNotMatch(move, /scrollIntoView|top:/);
   assert.match(move, /prefers-reduced-motion: reduce/); assert.match(move, /\[many, section, folded, sections\.length\]/);
 });
+
+test("the open tab above it is made whole a second time, unless the row was pressed meanwhile", () => {
+  assert.match(src, /setTimeout\(\(\) => bring\(false\), 360\), u = setTimeout\(\(\) => bring\(true\), 1200\)/);
+  assert.match(src, /his = \(\) => clearTimeout\(u\);\s*strip\?\.addEventListener\("pointerdown", his\)/);
+});

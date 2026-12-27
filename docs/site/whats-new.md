@@ -2,6 +2,10 @@
 
 What each release changed, newest first. Ask the Assistant "what changed in the last update?" and it reads this page.
 
+## 0.5.1.10 - 2026-12-27
+
+- A problem report starts on this computer, a merge is named, Agent Swarms holds its place
+
 ## 0.5.1.9 - 2026-12-26
 
 - Read subsequent Jira, Asana and monday.com pages before advancing the poll window

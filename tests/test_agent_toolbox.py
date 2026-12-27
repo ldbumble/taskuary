@@ -65,11 +65,17 @@ class TheServer(unittest.TestCase):
         and at 90 s Claude Code ended the call as lost - its turn failed under the card. Proved on the real CLI: a call that sends neither its
         answer nor progress is cut (300 s idle, or 90 s after any transport error), whatever MCP_TOOL_TIMEOUT says; a progress notification
         keeps it. So a held call streams one every HELD_BEAT seconds on the stream its client takes, then its answer."""
-        import time
-        def slow(*a, **k):
-            time.sleep(.35)                             # the sleep is the point: a held call outlasting three HELD_BEATs
-            return json.dumps({'ok': True, 'done': 'rv1 approved'})
-        with mock.patch.object(agenttools, 'holder', return_value=object()), mock.patch.object(server, 'HELD_BEAT', .1), \
+        import asyncio, threading
+        # ...held until its second beat is due, never for a time: a runner that stalled sent one beat in a fixed third of a second
+        two, late, real = threading.Event(), [], asyncio.wait_for
+        async def beat(work, secs):
+            try: return await real(work, secs)
+            except asyncio.TimeoutError:
+                if secs == server.HELD_BEAT: late.append(1)
+                if len(late) == 2: two.set()
+                raise
+        def slow(*a, **k): two.wait(30); return json.dumps({'ok': True, 'done': 'rv1 approved'})
+        with mock.patch.object(agenttools, 'holder', return_value=object()), mock.patch.object(server, 'HELD_BEAT', .1), mock.patch.object(server.asyncio, 'wait_for', beat), \
                 mock.patch.object(agenttools, 'call', side_effect=slow):
             r = c.post(f'/api/mcp?task={self.tid}', headers={**hdr(self.tid), 'Accept': 'application/json, text/event-stream'},
                        json={'jsonrpc': '2.0', 'id': 9, 'method': 'tools/call', 'params': {'name': 'hand_over', 'arguments': {'what': 'Sign in'},

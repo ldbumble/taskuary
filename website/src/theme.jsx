@@ -64,17 +64,18 @@ export const ALERT_BD = "var(--tq-edge-red, #e0c6cb)";
    tabs and different meanings looked the same in one. Seven roles, each with a solid (dots,
    badges, the one loud pill), an ink (text on a tint), a tint and a border. Everything that
    carries meaning reads from here; anything not in this table does not get to be coloured. */
+// `mark`: the line icon beside a state's word, a step lighter than the word - a thin line in the word's own ink reads as black (the owner, 2026-12-25: "you made it too dark")
 export const ROLES = {
-  you:     { solid: "#5f7a5f", ink: "var(--tq-success, #3f5943)", tint: "var(--tq-tint-sage, #e3eadf)",  bd: "var(--tq-edge-sage, #c4d2c0)" },  // it is on YOU - sage, not an alarm (2026-10-06)
-  working: { solid: "#55697a", ink: "var(--tq-link, #41525f)", tint: "var(--tq-tint-slate, #e4e9ee)",  bd: "var(--tq-edge-slate, #cbd4dc)" },  // an agent has it
-  handled: { solid: "#6f8a6e", ink: "var(--tq-success, #4c6450)", tint: "var(--tq-tint-sage, #e4ebe2)",  bd: "var(--tq-edge-sage, #cdd9cb)" },  // done for you
-  done:    { solid: "#47654a", ink: "var(--tq-success, #3c5740)", tint: "var(--tq-tint-sage, #e2ebe0)",  bd: "var(--tq-edge-sage, #c9dcc8)" },  // finished
-  info:    { solid: "#827356", ink: "var(--tq-warning, #5f5440)", tint: "var(--tq-tint-brass, #ece5d6)",  bd: "var(--tq-edge-brass, #d8ccb4)" },  // a report, to read - brass
-  muted:   { solid: "#7b7366", ink: "var(--tq-secondary, #5e574c)", tint: "var(--tq-tint-neutral, #ebe6de)",  bd: "var(--tq-border, #d8d0c3)" },  // filed, ignored - oat
+  you:     { solid: "#5f7a5f", ink: "var(--tq-success, #3f5943)", mark: "var(--tq-success, #4a875b)", tint: "var(--tq-tint-sage, #e3eadf)",  bd: "var(--tq-edge-sage, #c4d2c0)" },  // it is on YOU - sage, not an alarm (2026-10-06)
+  working: { solid: "#55697a", ink: "var(--tq-link, #41525f)", mark: "var(--tq-link, #557a99)", tint: "var(--tq-tint-slate, #e4e9ee)",  bd: "var(--tq-edge-slate, #cbd4dc)" },  // an agent has it
+  handled: { solid: "#6f8a6e", ink: "var(--tq-success, #4c6450)", mark: "var(--tq-success, #4a875b)", tint: "var(--tq-tint-sage, #e4ebe2)",  bd: "var(--tq-edge-sage, #cdd9cb)" },  // done for you
+  done:    { solid: "#47654a", ink: "var(--tq-success, #3c5740)", mark: "var(--tq-success, #4a875b)", tint: "var(--tq-tint-sage, #e2ebe0)",  bd: "var(--tq-edge-sage, #c9dcc8)" },  // finished
+  info:    { solid: "#827356", ink: "var(--tq-warning, #5f5440)", mark: "var(--tq-warning, #94742f)", tint: "var(--tq-tint-brass, #ece5d6)",  bd: "var(--tq-edge-brass, #d8ccb4)" },  // a report, to read - brass
+  muted:   { solid: "#7b7366", ink: "var(--tq-secondary, #5e574c)", mark: "var(--tq-secondary, #7f776a)", tint: "var(--tq-tint-neutral, #ebe6de)",  bd: "var(--tq-border, #d8d0c3)" },  // filed, ignored - oat
   // PASSED is still yours, only put off - "your task" softened, never fyi's beige (the owner, 2026-09-28: "in rail
   // fyi/passed have same color?" - the one read as nothing to do, the other is work waiting on you)
-  passed:  { solid: "#b58790", ink: "var(--tq-danger, #86505b)", tint: "var(--tq-tint-red, #f5eaec)",  bd: "var(--tq-edge-red, #e6d2d6)" },
-  bad:     { solid: "#7e2d2d", ink: "var(--tq-danger, #7e2d2d)", tint: "var(--tq-tint-red, #f4e7e5)",  bd: "var(--tq-edge-red, #e2c6c2)" },  // failed, rejected
+  passed:  { solid: "#b58790", ink: "var(--tq-danger, #86505b)", mark: "var(--tq-danger, #a5606d)", tint: "var(--tq-tint-red, #f5eaec)",  bd: "var(--tq-edge-red, #e6d2d6)" },
+  bad:     { solid: "#7e2d2d", ink: "var(--tq-danger, #7e2d2d)", mark: "var(--tq-danger, #b54a4a)", tint: "var(--tq-tint-red, #f4e7e5)",  bd: "var(--tq-edge-red, #e2c6c2)" },  // failed, rejected
 };
 
 const role = (r, label) => ({ bg: ROLES[r].tint, fg: ROLES[r].ink, label });

@@ -493,7 +493,11 @@ class DoneIsAPress(unittest.TestCase):
         got, started = {}, []
         th = threading.Thread(target=lambda: got.update(said=agenttools.wait_for(self.s, self.tid, [rid])), daemon=True); th.start()
         until(lambda: __import__('taskuary.presswait', fromlist=['x']).holding(rid), 5)
-        with mock.patch.object(general, '_start_behind', lambda *a, **k: started.append(a)), mock.patch.object(general, '_start_line', lambda *a, **k: started.append(a)):
+        # ...the call looks the moment the card is set aside: his words land with that write, or it is answered without them
+        take = general.take_kept
+        def slow(*a, **k): time.sleep(.3); return take(*a, **k)
+        with mock.patch.object(general, '_start_behind', lambda *a, **k: started.append(a)), mock.patch.object(general, '_start_line', lambda *a, **k: started.append(a)), \
+                mock.patch.object(general, 'take_kept', slow):
             out = general.take_line(self.s, self.tid, 'Hold the post - name the finance team first.', wait=False)
         th.join(10)
         self.assertFalse(th.is_alive(), 'the held call is let go')

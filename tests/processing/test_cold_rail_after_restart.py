@@ -93,6 +93,10 @@ def restarted(home, tmp_path, monkeypatch):
     # step, and his line was counted queueing a start that a set-up home never queues)
     from taskuary import sandbox
     monkeypatch.setattr(sandbox, 'why_not', lambda: '')
+    # ...the watcher starts with the process, and what it sees stands at once: what the test before saw, or a dwell of real seconds passing
+    # mid-test, had it announce the home's working agents inside a counted read (260 statements for 35, macOS CI 2026-12-25)
+    monkeypatch.setattr(funnel, '_STATE', {}); monkeypatch.setattr(funnel, '_SEEN', {}); monkeypatch.setattr(funnel, '_WATCHED', [False])
+    monkeypatch.setattr(funnel, 'DWELL', 0)
     funnel.invalidate(); forget_stamps()
     yield s, home[1]
     funnel.invalidate(); forget_stamps()

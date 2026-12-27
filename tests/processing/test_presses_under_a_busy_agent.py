@@ -37,6 +37,19 @@ def test_trust_judges_only_the_tasks_its_person_wrote_on(restarted, monkeypatch)
     assert all(origin.hold(s, t) for t in held if t not in (pressed, *theirs)), 'a task another stranger wrote stays held'
 
 
+def test_trust_starts_a_task_the_app_stopped_before_judging(restarted, monkeypatch):
+    """A task's origin is written by the chat log's worker: the app stopped before it got there, and the task had none - Trust on its sender
+    passed it by, held for good."""
+    s, tids = restarted
+    held = [t for t in tids if s.get_task(t)['Status'] not in ('done', 'dropped') and origin.hold(s, t)]
+    sender = s.list_messages(held[0])[0]['FromEmail']
+    other = next(t for t in held[1:] if any(m['FromEmail'] == sender for m in s.list_messages(t)))
+    with s.lock: s.cx.execute('UPDATE task SET Origin=NULL WHERE TaskId=?', (other,)); s.cx.commit()
+    monkeypatch.setattr(server, '_trusted_starts', lambda tid, lifted=True: 'started')
+    r = c.post(f'/api/tasks/{held[0]}/trust', headers=OWNER)
+    assert other in (r.json().get('released') or []), r.text
+
+
 @pytest.mark.parametrize('press', ['open', 'remind'])
 def test_a_press_that_looks_its_row_up_never_waits_on_another_writers_census(restarted, monkeypatch, press):
     """A row opened (walk/open) or a task put away from the table (Remind me) reads its one row by its key (funnel.next_item's keyed build). While

@@ -317,7 +317,7 @@ function Decision({ review: r, original, closeout, onChanged, onOpenTask, onSent
   const [coFail, setCoFail] = useState(null);       // the close-out itself refused: nothing was sent ({offers} = what fits instead)
   const [said, setSaid] = useState("");              // what Update branch / Re-run checks just did
   // THE CARD READS GITHUB FIRST (closeoutState.js): Close out is live only when this repo's rules let it merge now
-  const coRid = closeout?.ReviewId || (proposal?.kind === "closeout" ? r.ReviewId : null);
+  const coRid = closeout?.ReviewId || (proposal?.kind === "closeout" && isOpen(r) ? r.ReviewId : null);        // ...one he pressed is over: nothing of GitHub's to say under it
   const { gh, reload: reloadGh, act } = useCloseoutState(past ? null : coRid);
   const blocked = !!gh && !gh.ok;
   const off = busy;

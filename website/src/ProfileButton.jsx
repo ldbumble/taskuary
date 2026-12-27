@@ -16,7 +16,7 @@ export default function ProfileButton({ onOpen }) {
   }, []);
   return (
     <Tooltip title={PROFILE_TIP}>
-      <Box component="button" type="button" onClick={onOpen} aria-label={PROFILE_TIP} data-tq-profile=""
+      <Box component="button" type="button" onClick={onOpen} aria-label={PROFILE_TIP} data-tq-profile="" data-tq-ahead="about"
         sx={{ flexShrink: 0, width: 28, height: 28, p: 0, ml: 0.25, borderRadius: "50%", overflow: "hidden", cursor: "pointer",
           border: `1px solid ${BORDER}`, bgcolor: PANEL2, color: DIM, fontFamily: "inherit", fontSize: 11, fontWeight: 700,
           letterSpacing: 0.3, display: "grid", placeItems: "center", "&:hover": { borderColor: DIM }, "&:focus-visible": { outline: `2px solid ${DIM}`, outlineOffset: 1 } }}>

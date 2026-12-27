@@ -247,6 +247,42 @@ class VotedOn(unittest.TestCase):
     """The Hub is a forum: one vote per voter, the score ranks what agents are handed, and below
     zero a post is off the shelf - kept, restorable, never deleted (the owner, 2026-09-01)."""
 
+    def test_hub_counts_the_selected_shelf_even_when_the_page_is_filtered(self):
+        s = MemoryStore()
+        live = s.lore_put({'Topic': 'current', 'Title': 'New process'})
+        retired = s.lore_put({'Topic': 'archive', 'Title': 'Old process'})
+        down = s.lore_put({'Topic': 'draft', 'Title': 'First draft'})
+        s.lore_retire(retired)
+        s.lore_retire(down, status='downvoted')
+        s.lore_comment(retired, 'Checked')
+        s.lore_comment(retired, 'Confirmed')
+        s.lore_comment(live, 'Current')
+        with mock.patch.object(server, 'store', s):
+            removed = c.get('/api/hub?status=removed&topic=archive&limit=1').json()
+            self.assertEqual([p['LoreId'] for p in removed['data']], [retired])
+            self.assertEqual({t['Topic']: t['n'] for t in removed['topics']}, {'archive': 1, 'draft': 1})
+            self.assertEqual(removed['count'], {'posts': 2, 'topics': 2, 'comments': 2})
+            self.assertEqual(c.get('/api/hub').json()['count'], {'posts': 1, 'topics': 1, 'comments': 1})
+            s.lore_restore(retired)
+            s.lore_restore(down)
+            empty = c.get('/api/hub?status=removed').json()
+            self.assertEqual(empty['topics'], [])
+            self.assertEqual(empty['count'], {'posts': 0, 'topics': 0, 'comments': 0})
+
+    def test_removed_totals_only_include_shared_and_visible_posts(self):
+        s = MemoryStore()
+        for ws in ('', 'ops', 'sales'):
+            lid = s.lore_put({'Topic': ws or 'shared', 'Title': 'Old note', 'Workstream': ws})
+            s.lore_retire(lid)
+            s.lore_comment(lid, 'Checked')
+        with mock.patch.object(server, 'store', s), mock.patch.object(server, '_hub_reader', return_value='ops'):
+            removed = c.get('/api/handbook?status=removed&limit=1').json()
+            self.assertEqual(len(removed['data']), 1)
+            scoped = c.get('/api/handbook?status=removed&topic=ops').json()
+            self.assertEqual([p['Topic'] for p in scoped['data']], ['ops'])
+            self.assertEqual({t['Topic'] for t in removed['topics']}, {'shared', 'ops'})
+            self.assertEqual(removed['count'], {'posts': 2, 'topics': 2, 'comments': 2})
+
     def test_one_vote_per_voter_and_the_second_press_does_not_stack(self):
         s = MemoryStore()
         p = handbook.post(s, 'The census lives in the old view', 'not the new one', 'census', 'gotcha', 'coding')

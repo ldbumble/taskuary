@@ -1,7 +1,7 @@
 # Taskuary
 
 [![CI](https://github.com/ldbumble/taskuary/actions/workflows/ci.yml/badge.svg)](https://github.com/ldbumble/taskuary/actions/workflows/ci.yml)
-[![PyPI](https://img.shields.io/pypi/v/taskuary.svg?cacheSeconds=300&release=0.5.1.4&asof=0.5.1.4)](https://pypi.org/project/taskuary/)
+[![PyPI](https://img.shields.io/pypi/v/taskuary.svg?cacheSeconds=300&release=0.5.1.5&asof=0.5.1.5-live)](https://pypi.org/project/taskuary/)
 [![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-3776ab.svg)](https://github.com/ldbumble/taskuary)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](https://github.com/ldbumble/taskuary/blob/master/LICENSE)
 [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/ldbumble/taskuary/badge)](https://scorecard.dev/viewer/?uri=github.com/ldbumble/taskuary)
@@ -39,11 +39,11 @@ Press Ctrl+C in the terminal to stop the demo.
 </details>
 
 <details>
-<summary>Explore the virtual office in Game view</summary>
+<summary>Clear your list in Game view</summary>
 
-In the [sample inbox](https://taskuary.com/demo/), switch to **Game**. Visit the Agent Floor to see work in progress, then head to the Meeting Room to see who needs an answer.
+In the [sample inbox](https://taskuary.com/demo/), switch to **Game**. Everything waiting on you stands in a line at your desk, one real task at a time. Send the reply, hand it to an agent or mark it done, and the next one steps up. Five make a round.
 
-[![Animated tour of Taskuary’s Game view, moving between the Agent Floor, Meeting Room and Memory Archive.](https://raw.githubusercontent.com/ldbumble/taskuary/master/docs/hero.webp?v=smooth)](https://taskuary.com/demo/)
+[![Taskuary’s Game view being played: a line of people at your desk, a reply sent, tasks marked done and a round finished.](https://raw.githubusercontent.com/ldbumble/taskuary/master/docs/hero.webp?v=line)](https://taskuary.com/demo/)
 
 </details>
 
@@ -122,7 +122,7 @@ On a GitHub or GitLab repository you connect, a coding agent can push, comment, 
 
 [Development setup](https://github.com/ldbumble/taskuary/blob/master/CONTRIBUTING.md) · [Good first issues](https://github.com/ldbumble/taskuary/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22) · [Code of conduct](https://github.com/ldbumble/taskuary/blob/master/CODE_OF_CONDUCT.md)
 
-Current version **v0.5.1.4**. Check the [release notes](https://github.com/ldbumble/taskuary/releases) before upgrading. Breaking changes are possible until 1.0.
+Current version **v0.5.1.5**. Check the [release notes](https://github.com/ldbumble/taskuary/releases) before upgrading. Breaking changes are possible until 1.0.
 
 <details>
 <summary>Daily PyPI installs</summary>

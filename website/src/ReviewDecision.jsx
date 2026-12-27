@@ -10,6 +10,7 @@ import api from "./api";
 import ReplyFiles from "./ReplyFiles.jsx";
 import { holdInView } from "./inView.js";
 import { filesPromised, filesShort } from "./replyFiles.js";
+import { aboutOf } from "./bulkCard.js";
 import { cardHead, codeBody, cardWhy, outcomeOf, proposalFrom, proposalPresentation, receiptOf, resultOf, reviewStatusLabel, reviewText } from "./reviewProposal.js";
 import { actionFor, asLeft, boxWords, cardOf, changed, choiceOf, faceOf, fieldsOf, hasBox, headOf, isPoll, lengthOf, pollError, postHead, pressable as actPressable, pressOf, shownOf, textKey, valuesOf, wordsOf } from "./actionCard.js";
 import { MovedPast } from "./PassedCard.jsx";
@@ -665,7 +666,7 @@ function Decision({ review: r, original, closeout, onChanged, onOpenTask, onSent
     // ...and one email of several can be let go: it drops that slot and closes nothing (slots.settled)
     ...(isSlot && (onDrop || past) && !delivery.frozen ? [{ id: no("drop"), label: "Don't send", tone: "q", disabled: off, run: onDrop, title: "Drop this email - it is never sent, and the task stays open" }] : [])];
   return (
-    <ReviewCard id={r.ReviewId} why={proposal ? "" : cardWhy(r)} kind={proposal ? proposal.kind : isCal ? "calendar" : email ? "email" : "reply"}
+    <ReviewCard id={r.ReviewId} about={r.About ? aboutOf(r, cardWhy(r)) : null} why={proposal ? "" : cardWhy(r)} kind={proposal ? proposal.kind : isCal ? "calendar" : email ? "email" : "reply"}
       word={proposal ? ACT_WORD[proposalFrom(r)?.action] || (post ? "Post" : "") : ""} at={r.DecidedAt || ""} state={past ? "passed" : sp ? "sent" : done ? "done" : over ? "not-done" : going ? "going" : "waiting"}
       data-tq-card-frame="" data-tq-review={r.ReviewId} {...(done ? { "data-tq-act-result": "" } : {})} {...(sp ? { "data-tq-sent-here": sp.id || "" } : {})}
       // ...a question card is C's (docs/card-design-d): its chip says what it is - a title only where its agent named the card, no count line under it
@@ -683,7 +684,7 @@ function Decision({ review: r, original, closeout, onChanged, onOpenTask, onSent
         {!shut && !past && <DraftSaveWarning id={r.ReviewId} />}
         {/* ...ITS LEAD STAYS ONCE IT SETTLED (the owner, 2026-12-04: a settled card is the same body greyed): taken away on the press, an answered
             question card stood 24 px shorter the next time the task was opened */}
-        {proposal?.kind === "closeout" ? <Typography variant="caption" sx={{ ...LEAD_LINE, mb: 0.5 }}>{proposal.context}</Typography>
+        {proposal?.kind === "closeout" && proposal.context && !inBulk ? <Typography variant="caption" sx={{ ...LEAD_LINE, mb: 0.5 }}>{proposal.context}</Typography>
           : proposal?.kind === "questions" ? null : proposal?.lead ? <Typography data-tq-held-lead="" variant="caption" sx={{ ...LEAD_LINE, mb: 0.75 }}>
             {proposal.page ? <><PageLine fill={proposal.fill} tid={r.TaskId} still={past || r.Status !== "pending"} />
               {!!proposal.logins?.length && <LoginMatch logins={proposal.logins} request={proposal.request} tid={r.TaskId} still={past || r.Status !== "pending"} />}
@@ -989,7 +990,7 @@ export const ActReview = /* @__PURE__ */ React.memo(function ActReview({ row: wa
   if (connectSaid) connectRef.current = connectSaid;
   const keptConnect = connectSaid || connectRef.current;
   return (<MovedPast on={past}>
-    <ReviewCard id={row?.ReviewId} kind={act.kind} state={cardState({ past, gone, live: !!st.live, going: !!st.going || ["approve", "browser"].includes(pressing) })} data-tq-act={row?.ReviewId} data-tq-act-kind={act.kind}
+    <ReviewCard id={row?.ReviewId} about={row?.About ? aboutOf(row, cardWhy(row)) : null} kind={act.kind} state={cardState({ past, gone, live: !!st.live, going: !!st.going || ["approve", "browser"].includes(pressing) })} data-tq-act={row?.ReviewId} data-tq-act-kind={act.kind}
       {...(stepRow ? { "data-tq-step-waits": step.review } : {})}
       label={post ? postHead(row) : headOf(act, shown) || act.title} word={post ? "Post" : String(act.title || "").replace(/\s*\(.*\)/, "").split(" ")[0]} undone={act.undone} at={done?.DecidedAt || row?.DecidedAt || ""}
       // ...A POST AS ITS NETWORK WILL SHOW IT (docs/card-design-d): on its stub where, as whom, what rides with it; on the right its face, its

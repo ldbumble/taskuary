@@ -2,6 +2,51 @@
 
 What each release changed, newest first. Ask the Assistant "what changed in the last update?" and it reads this page.
 
+## 0.5.1.5 - 2026-12-26
+
+- The hand and the flag are drawn for their size: nothing cut, a lighter amber and green, the logo cut only along their own shape
+- A taller hand that reads as one, and every state's mark a step lighter than its word
+- A chip's icon keeps its own size, and the hand is one amber everywhere
+- Each mark's colour is said once, and the test reads the whole shape
+- Each Settings card says what is set, in place of a count
+- Settings cards: a blank value is the default it runs on, and no AI is said
+- The demo's Settings cards say what is set too
+- Play back what an agent did, as a short film to save or share
+- Pages and launches open at once: reads asked ahead, and two launch steps that read the whole store
+- A slow computer plays it less finely, never slower
+- Tests for the reads asked ahead
+- Setup ends on the first task an agent worked on
+- The dust settles when the flight ends
+- The task chat and the terminal leave the first screen's script, as they were meant to
+- Settings opened from its tab fills its cards, and a changed AI is on its card at once
+- A read asked ahead is heard in the request interceptor
+- Say in the help where a replay is
+- The rail opens at once: noting he is here moves nothing on it, and one only grown old is drawn while it is built again
+- An agent session cannot read setup's last page
+- Setup's last page tries again when its first read failed
+- The build behind an old rail waits for the opening app's other reads
+- The Hub comes with the other pages
+- Replay: only a file is a file changed, waiting is not work, and a video goes after its day
+- Replay: its video is found among those kept, never by a path
+- The first screen comes up whole
+- What the first screen had no use for is let go
+- The first screen is shown as its last answer is drawn; the rail keeps the walk's room; About you opens in one step
+- A rail built on an earlier day is never drawn first
+- The game is a line at your desk: one real task at a time, dealt with, not looked at
+- Keys begin on a card as a click does, and stop while it asks whether that was everything
+- A failed press stays on its card, and the hidden game hears no key
+- Replay: the clean-up never takes a video still being made
+- A task's buttons come alive as its move lands, not a beat after Next does
+- The rail's first frame is a screenful, with every row counted
+- Send stays in view on a long letter in the game
+- A slower computer is given a moment more to bring its first screen up whole
+- The Send row sits on the card's edge, nothing showing under it
+- The first screen waits for the rail and the chat; a read that fails before the bundle has it is quiet
+- Count Hub topics, posts and comments on the selected shelf (#330)
+- Settings' cards find what they say already read
+- Add a freight reference pack for logistics and transportation teams (#329)
+- A bulk card shows what each item was found to be, and one email stays one email
+
 ## 0.5.1.4 - 2026-12-26
 
 - A row waiting for Trust raises its hand, and Trust hands a resting agent the items still to review

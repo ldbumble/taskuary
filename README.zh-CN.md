@@ -1,7 +1,7 @@
 # Taskuary
 
 [![CI](https://github.com/ldbumble/taskuary/actions/workflows/ci.yml/badge.svg)](https://github.com/ldbumble/taskuary/actions/workflows/ci.yml)
-[![PyPI](https://img.shields.io/pypi/v/taskuary.svg?cacheSeconds=300&release=0.5.1.4&asof=0.5.1.4)](https://pypi.org/project/taskuary/)
+[![PyPI](https://img.shields.io/pypi/v/taskuary.svg?cacheSeconds=300&release=0.5.1.5&asof=0.5.1.5-live)](https://pypi.org/project/taskuary/)
 [![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-3776ab.svg)](https://www.python.org/)
 [![MIT License](https://img.shields.io/badge/license-MIT-blue.svg)](https://github.com/ldbumble/taskuary/blob/master/LICENSE)
 [![GitHub stars](https://img.shields.io/github/stars/ldbumble/taskuary?style=social)](https://github.com/ldbumble/taskuary)
@@ -63,11 +63,11 @@ Taskuary 把邮件、聊天和工单整理成一份工作清单。相关消息�
 [演示导览](https://taskuary.com/docs/tour) · [消息分流](https://taskuary.com/docs/how-it-works) · [任务与智能体](https://taskuary.com/docs/tasks-and-agents)
 
 <details>
-<summary>探索 Taskuary 的虚拟办公室</summary>
+<summary>在 Game 视图里清空你的清单</summary>
 
-打开 **Game**，同一份工作清单就变成了一间可以走动的办公室。去智能体工作区看看哪些任务正在进行，再去会议室看看谁在等你答复。
+打开 **Game**，所有等你处理的事情会在你的办公桌前排成一队，一次一件，都是真实的任务。发送回复、交给智能体，或者标记完成，下一位就会走上前来。每五件为一轮。
 
-[![Taskuary 的办公室动画展示智能体工作区、会议室和记忆档案室。](https://raw.githubusercontent.com/ldbumble/taskuary/master/docs/hero.webp?v=smooth)](https://taskuary.com/demo/)
+[![Taskuary 的 Game 视图：人们在办公桌前排队，回复已发送，任务已完成，一轮结束。](https://raw.githubusercontent.com/ldbumble/taskuary/master/docs/hero.webp?v=line)](https://taskuary.com/demo/)
 
 </details>
 
@@ -90,7 +90,7 @@ taskuary --demo
 
 [开发指南](https://github.com/ldbumble/taskuary/blob/master/CONTRIBUTING.md) · [适合新手的任务](https://github.com/ldbumble/taskuary/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22) · [发行记录](https://github.com/ldbumble/taskuary/releases) · [行为准则](https://github.com/ldbumble/taskuary/blob/master/CODE_OF_CONDUCT.md) · [报告安全问题](https://github.com/ldbumble/taskuary/blob/master/SECURITY.md)
 
-当前为早期版本 **v0.5.1.4**，1.0 前可能有不兼容的变更。
+当前为早期版本 **v0.5.1.5**，1.0 前可能有不兼容的变更。
 
 <details>
 <summary>PyPI 每日安装量</summary>

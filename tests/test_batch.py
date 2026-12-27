@@ -392,6 +392,72 @@ class OwnerActionTests(unittest.TestCase):
         self.assertEqual({i['State'] for i in self.s.batch_items(self.tid)}, {'ended'})
         self.assertEqual(self.s.get_task(self.tid)['Status'], 'done')
 
+    # ── every item reviewed has its row, with what he decides it by (the owner, 2026-12-26) ──
+    def mixed(self, propose='changes'):
+        "#1 is one to merge, #2 needs a change - with a review a bot wrote on it before the pull request itself came in."
+        self.s.add_message({'Channel': 'github', 'Status': 'attached', 'FromName': 'review-bot', 'TaskId': self.tid, 'ConversationId': 'gh:northwind/portal#2', 'ExternalId': 'rb1',
+            'BodyText': '[review by review-bot - association: APP]\nreview-bot reviewed this pull request.\n\napp.py:9 - <a href=""><img alt="P1" src="x.svg"></a> **Reads past the end**'})
+        for n in (1, 2): self.s.update_batch_item(self.tid, f'gh:northwind/portal#{n}', {'Sha': f'reviewed{n}'})
+        batch.report(self.s, self.tid, 1, 'Counts match the view now. 7 checks passed.', propose='merge')
+        return batch.report(self.s, self.tid, 2, 'A freight pack. One line says 10% where it means 10% of tenants.', propose=propose)
+
+    ENDS = [{'how': 'merge', 'number': 1}, {'how': 'comment', 'number': 2, 'text': 'Could the line say 10% of tenants?'}]
+    def ends(self, items):
+        from fastapi.testclient import TestClient
+        from taskuary import server
+        from test_agent_toolbox import hdr
+        with mock.patch.object(server, 'store', self.s):
+            r = TestClient(server.app).post(f'/api/mcp?task={self.tid}', headers=hdr(self.tid), json={'jsonrpc': '2.0', 'id': 1, 'method': 'tools/call',
+                'params': {'name': 'propose', 'arguments': {'kind': 'git', 'why': 'Both were read whole.', 'items': items}}}).json()['result']
+        self.assertFalse(r['isError'], r)
+        return self.s._rows("SELECT * FROM review WHERE TaskId=? AND Status='pending' ORDER BY ReviewId", (self.tid,))
+
+    def test_one_that_needs_a_change_has_its_row_on_the_one_card(self):
+        said = self.mixed()['next']
+        self.assertIn('{"how": "merge", "number": 1}', said); self.assertIn('{"how": "comment", "number": 2', said)
+        rows = self.ends(self.ENDS)
+        self.assertEqual(len(rows), 2); self.assertEqual(len({r['Batch'] for r in rows} - {None}), 1, 'one card')
+        self.assertEqual(batch.ending(self.s, self.tid), '', 'each has its card')
+
+    def test_each_row_says_what_was_found_and_what_others_wrote_on_it(self):
+        from fastapi.testclient import TestClient
+        from taskuary import server
+        self.mixed(); rows = self.ends(self.ENDS)
+        one, two = batch.about(self.s, self.tid, rows).values()
+        self.assertEqual((one['found'], one['said']), ('Counts match the view now. 7 checks passed.', []))
+        self.assertTrue(two['found'].startswith('A freight pack.'))
+        self.assertEqual(two['said'], [{'who': 'review-bot', 'text': 'app.py:9 - P1 Reads past the end'}])
+        with mock.patch.object(server, 'store', self.s), mock.patch('taskuary.origin.keeps_him', return_value=False):      # ...once he trusted the sender
+            got = TestClient(server.app).get(f'/api/tasks/{self.tid}').json()['reviews']
+        self.assertEqual({r['ReviewId']: r['About'] for r in got}, batch.about(self.s, self.tid, rows), 'the page is sent it')
+
+    def test_one_press_merges_the_one_and_posts_his_words_on_the_other(self):
+        from taskuary import bulkcard, ci, general, ghcloseout, github
+        self.mixed(); rows = self.ends(self.ENDS)
+        seen = {'state': 'clean', 'ok': True, 'reason': '', 'note': '', 'offers': [], 'method': 'squash', 'pr': {'sha': 'newer', 'url': 'u'}}
+        with mock.patch.object(ci, '_conn', return_value={'Secret': 'tok'}), mock.patch.object(ghcloseout, 'assess', return_value=seen), \
+             mock.patch.object(github, 'merge_pr', return_value='abcdef123') as merge, mock.patch.object(github, 'comment_issue', return_value='u2') as say, \
+             mock.patch.object(general, 'to_agent', return_value='woke'):
+            st = bulkcard.run(self.s, rows[0]['Batch'], wait=True)
+        self.assertEqual((st['done'], st['failed']), (2, 0), st)
+        self.assertEqual(merge.call_args[0][2:4], (1, 'reviewed1')); say.assert_called_once_with('tok', 'northwind/portal', 2, 'Could the line say 10% of tenants?')
+        self.assertEqual({i['Place']: i['State'] for i in self.s.batch_items(self.tid)}, {1: 'ended', 2: 'done'})
+
+    def test_closing_one_leaves_the_task_open_for_the_others(self):
+        from taskuary import ci, general, github, verdicts
+        self.mixed('close'); rows = self.ends([self.ENDS[0], {'how': 'close', 'number': 2, 'text': 'Already in.'}])
+        with mock.patch.object(ci, '_conn', return_value={'Secret': 'tok'}), mock.patch.object(github, 'close_issue', return_value='u') as shut, \
+             mock.patch.object(general, 'to_agent', return_value='woke'):
+            verdicts.decide(self.s, self.s.get_review(rows[1]['ReviewId']), 'approve')
+        self.assertEqual(shut.call_args[0][1:3], ('northwind/portal', 2))
+        self.assertEqual([i['State'] for i in self.s.batch_items(self.tid)], ['needs_you', 'done'])
+        self.assertNotIn('Closed out', ' '.join(c['Body'] for c in self.s.list_comments(self.tid)))
+
+    def test_a_comment_goes_only_on_an_item_of_its_own_task(self):
+        from taskuary import agenttools
+        self.mixed()
+        with self.assertRaises(ValueError): agenttools.git_act(self.s, self.tid, {'how': 'comment', 'number': 99, 'text': 'x'})
+
     def test_a_merge_card_takes_only_a_reviewed_pull_request_of_its_own_batch(self):
         self.reviewed(); self.s.update_batch_item(self.tid, 'gh:northwind/portal#2', {'State': 'waiting'})
         for n in (2, 99):

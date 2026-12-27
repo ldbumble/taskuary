@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { fileURLToPath } from "node:url";
-import { bulkBar, countOf, drawnRow, newest, pressOf, progress, rowOf, rowOpens, rowState, running, tabsOf } from "../src/bulkCard.js";
+import { aboutOf, bulkBar, countOf, drawnRow, firstOfAct, newest, pressOf, progress, rowOf, rowOpens, rowState, running, tabsOf } from "../src/bulkCard.js";
 import { proposalPresentation } from "../src/reviewProposal.js";
 
 // ONE CARD FOR A BULK JOB (taskuary/bulkcard.py; the owner, 2026-11-16). Invented people and a stand-in repository.
@@ -489,4 +489,21 @@ test("a blind copy appears in the list and the approval snapshot", () => {
   const both = mail(2, "to@example.test", { cc: ["cc@example.test"], bcc: ["blind@example.test"] });
   assert.equal(rowOf(both).target, "to@example.test · Cc cc@example.test · Bcc blind@example.test");
   assert.deepEqual(drawnRow(r).card.bcc, ["copy@cedar.example"]);
+});
+
+test("a card of different acts says each, and each row what he decides it by", () => {
+  // the owner, 2026-12-26: three reviewed, two rows on the card, and nothing on either saying what the change was for
+  const act = (id, p, found = "", said = []) => ({ ReviewId: id, Kind: "action", Status: "pending", Batch: "b5", About: { found, said },
+    DraftText: JSON.stringify({ repo: "northwind/portal", number: id, why: "Both were read whole.", ...p }) });
+  const rows = [act(1, { action: "merge_pr" }, "Counts match the view now."), act(2, { action: "merge_pr" }), act(3, { action: "comment_issue", body: "10% of tenants?" }, "One line is unclear.", [{ who: "review-bot", text: "P1" }])];
+  assert.equal(countOf(rows), "2 to merge, 1 to comment on");
+  assert.equal(pressOf(rows, 3), "Merge 2, comment on 1");
+  assert.equal(pressOf(rows, 2, rows.slice(0, 2)), "Merge all 2", "only what is ticked");
+  assert.deepEqual(rows.map((_, i) => firstOfAct(rows, i)), [true, false, true], "the comment to post stands open, wherever it is in the list");
+  const shared = "Both were read whole.";
+  assert.deepEqual(aboutOf(rows[0], shared), { found: "Counts match the view now.", note: "", said: [], link: "" });
+  assert.equal(aboutOf(rows[1], shared), null, "the shared note is said once, on the card");
+  assert.deepEqual(aboutOf(rows[2], shared).said, [{ who: "review-bot", text: "P1" }]);
+  // ...any kind of item: an email or a close whose own note differs says it on its row
+  assert.equal(aboutOf({ ...mail(4, "owner4@cedar.example"), DraftWhy: "Asked twice; the lease ends Friday." }, "").note, "Asked twice; the lease ends Friday.");
 });

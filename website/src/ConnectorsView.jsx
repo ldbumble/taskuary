@@ -30,7 +30,6 @@ import TerminalIcon from "@mui/icons-material/Terminal";
 import OpenInNewIcon from "@mui/icons-material/OpenInNew";
 import api from "./api";
 import ModelPick from "./ModelPick.jsx";
-import { takeLists } from "./connectorLists.js";
 import { connectTool, signState, toolGuide } from "./videoSignIn.js";
 import { removeWords, usedBy } from "./connectorUses.js";
 import { nothingMatches } from "./searchHits.js";
@@ -46,6 +45,7 @@ import { TerminalPane } from "./TerminalView.jsx";
 import BrowserPane from "./BrowserPane.jsx";
 import { WAITING_META, waitingIn } from "./waitingMeta.js";
 import { browseSummary, CATALOGUE, NOT_SET_UP, PRESETS, cardState, cardStatus, CONNECTED, connectedFirst, describe, neverSetUp, sectionName, matchCards, onceEach, oneCardPerSystem, oneCardPerType, oneOf, placedCard, cardNameFor, plannedFor, presetBody, presetOf, presetsLeft, repliesOf, repliesOn, waysOf } from "./connectorCatalog.js";
+import { lineOf } from "./connectorLines.js";
 import { settingsOf } from "./actionCard.js";
 import { isPollField, pollSecondsField } from "./pollFields.js";
 import { githubInboundValue } from "./githubInbound.js";
@@ -2154,8 +2154,6 @@ const firstRead = (c) => { try { const f = JSON.parse(c.ConfigJson || "{}").firs
 export const connStateOf = (c) => c?.State?.state || "off";
 const PLAIN_LIT = { connected: "on", off: "off", not_signed_in: "off" };
 const litOf = (c) => PLAIN_LIT[connStateOf(c)] || "failing";
-// what a system is for, in one line: its page's own words, else the catalogue's
-const aboutOf = (type) => META[type]?.desc || DATA_META[type]?.desc || CATALOGUE.find((x) => x.type === type)?.desc || "";
 const plainState = (c) => { const st = c.State || { state: "off", line: "Not set up" };
   return [litOf(c), st.state === "connected" && c.LastSyncAt ? `Connected${firstRead(c)} · checked ${timeAgo(c.LastSyncAt)}` : st.line]; };
 
@@ -2173,7 +2171,7 @@ export const connCardOf = (c, sources, go, plain = false) => {
   const [state, said] = plain ? plainState(c) : [litOf(c), status];
   // the product's own logo wins over the channel glyph: five AI cards sharing one sparkle,
   // or Jira and Linear both wearing 'boards', tells you nothing about which is which
-  return { ...describe({ desc: said }, !plain && neverSetUp(c, srcs?.length) && aboutOf(c.Type)), key: `c${c.ConnectorId}`, type: c.Type, title: c.Name, state, plain,
+  return { ...describe({ desc: said }, !plain && neverSetUp(c, srcs?.length) && lineOf(c.Type)), key: `c${c.ConnectorId}`, type: c.Type, title: c.Name, state, plain,
     channel: hasLogo(c.Type) ? c.Type : (m.channel || c.Type),
     haystack: `${c.Name} ${c.Type} ${m.desc || ""} ${(m.howto || []).join(" ")}`, go };
 };
@@ -2374,8 +2372,7 @@ export default function ConnectorsView({ onNavigate, browse = null, browseState 
 
   const load = useCallback(async () => {
     try {
-      // the page's read ahead the first time (connectorLists.js); every load after it - a save, a sync - reads anew
-      const [c, s, t] = await (takeLists() || Promise.all([api.get("/api/connectors"), api.get("/api/sources"), api.get("/api/report-types")]));
+      const [c, s, t] = await Promise.all([api.get("/api/connectors"), api.get("/api/sources"), api.get("/api/report-types")]);
       setConnectors(c.data.data || []); setNOn(c.data.connected ?? null); setSources(s.data.data || []); setTypes(t.data.data || []);
     } catch (e) { setErr(e?.response?.data?.detail || "Failed to load connectors"); }
   }, []);
@@ -2503,7 +2500,7 @@ export default function ConnectorsView({ onNavigate, browse = null, browseState 
     const uses = reports.filter((s2) => dm.types.includes(parse(s2.ConfigJson).type)).length;
     return { key: `d${c.ConnectorId}`, id: c.ConnectorId, sys: dm.title, title: c.Name, channel: t, state: litOf(c),
       ...describe({ desc: connWord(c) + (dm.types.length ? ` · ${plural(uses, "report")}` : " · Private assistant") + (dm.tag ? ` · ${dm.tag}` : "") },
-        neverSetUp(c, uses) && dm.desc),
+        neverSetUp(c, uses) && lineOf(t)),
       haystack: `${dm.title} ${t} ${dm.desc} ${dm.types.join(" ")} ` + dm.howto.join(" "),
       go: () => setOpen({ kind: "connector", id: c.ConnectorId }), remove: removable(c) ? { conn: c, channel: "data", reload: load } : null };
   }));
@@ -2511,7 +2508,7 @@ export default function ConnectorsView({ onNavigate, browse = null, browseState 
   const specialCards = (type, title, rtype, haystack, desc = (c) => dataDesc(c, rtype)) => allOf(type).map((c) => ({
     // ...named for the system, never for the road to it (the owner, 2026-11-10): a card seeded as "Airtable MCP" reads "Airtable"
     key: `s${c.ConnectorId}`, id: c.ConnectorId, sys: title, title: String(c.Name || title).replace(/\s+MCP$/i, ""), channel: type,
-    ...describe({ desc: desc(c), ...(litOf(c) === "failing" ? { state: "failing" } : {}) }, neverSetUp(c, rtype && usesOf(rtype)) && aboutOf(type)), haystack,
+    ...describe({ desc: desc(c), ...(litOf(c) === "failing" ? { state: "failing" } : {}) }, neverSetUp(c, rtype && usesOf(rtype)) && lineOf(type)), haystack,
     go: () => setOpen({ kind: "connector", id: c.ConnectorId }),
     // ...and these carry it too (the owner, 2026-11-06): SQL Server, remote Windows, Agent Desktop and Reason Network had Remove only on
     // their own page - the same channel the page's own Remove says (MssqlDetail, WinrmDetail: data)
@@ -2527,7 +2524,7 @@ export default function ConnectorsView({ onNavigate, browse = null, browseState 
       channel: t, haystack: `${t} planned`, planned: true }));
   // a mailbox preset not yet made into a card: one press makes an IMAP card with its servers filled in, and opens it
   const presetCards = (types) => presetsLeft(types, connectors).map((t) => ({
-    key: `preset-${t}`, title: PRESETS[t].title, desc: PRESETS[t].desc, channel: "email",
+    key: `preset-${t}`, title: PRESETS[t].title, desc: lineOf(t), channel: "email",
     haystack: `${t} ${PRESETS[t].title} ${PRESETS[t].desc} ${(PRESETS[t].match || []).join(" ")} imap email mail`,
     go: async () => {
       try { const { data } = await api.post("/api/connectors", presetBody(t)); await load(); setOpen({ kind: "connector", id: data.connectorId }); }
@@ -2548,7 +2545,7 @@ export default function ConnectorsView({ onNavigate, browse = null, browseState 
 
   const groups = oneCardPerSystem(oneCardPerType(onceEach([
     { title: "AI — agents & models", cards: [
-      { key: "agents", title: noun("cli_agents"), desc: `Claude / Codex / Qwen Code / OpenCode / Kimi / Gemini — connect a coding CLI. Choose the default and model in ${placeName("sorting")}`,
+      { key: "agents", title: noun("cli_agents"), desc: lineOf("agents"),
         channel: "cli", haystack: "ai cli agents claude codex qwen 通义千问 opencode deepseek 深度求索 kimi moonshot 月之暗面 glm 智谱 minimax gemini command args resume", go: () => setOpen({ kind: "agents" }),
         ...(clis ? cliCardOf(clis) : agentsOn ? { state: "on" } : {}) },
       ...channelCards(AI_SHELF),
@@ -2561,11 +2558,11 @@ export default function ConnectorsView({ onNavigate, browse = null, browseState 
       cards: [
         // ...a page to set things on, not a connection: no Connected ring (it wore one, read off a line that never said "off")
         { key: "builtin-voice", title: "Windows / browser voice", channel: "ai", guide: true,
-          desc: "Choose built-in dictation and test the microphone. No API key.",
+          desc: lineOf("builtin-voice"),
           haystack: "windows browser edge chrome built in speech microphone dictation voice",
           go: () => setOpen({ kind: "builtin-voice" }) },
         { key: "voice-vocabulary", title: "Shared voice vocabulary", channel: "ai", guide: true,
-          desc: "one system-wide list used by every voice connector and mic",
+          desc: lineOf("voice-vocabulary"),
           haystack: "custom shared voice vocabulary words phrases domain names acronyms",
           go: () => setOpen({ kind: "voice-vocabulary" }) },
         ...channelCards(["gemini_stt", "groq_stt", "openai_stt", "deepgram", "elevenlabs_stt", "assemblyai", "speechmatics", "gladia", "azure_speech",
@@ -2611,12 +2608,12 @@ export default function ConnectorsView({ onNavigate, browse = null, browseState 
         (c) => (c.Active ? "on · only the people you trust reach your agents" : "off · teammates' agents and yours, peer to peer")),
       // the owner's desktop apps through their accessibility tree - Vercel's agent-desktop, off until the owner turns it on (agentdesktop.py)
       ...specialCards("agent_desktop", "Agent Desktop", "", "agent desktop agent-desktop vercel desktop apps windows computer use accessibility",
-        (c) => (c.Active ? "on · your agents can operate desktop apps; what can't be undone waits for you" : "off · your agents leave desktop apps alone")),
+        (c) => (c.Active ? "on · agents use your apps; what can't be undone waits" : "off · your agents leave desktop apps alone")),
       ...catalogCards("Agent tools")] },
     /* THE SIGN-INS A SYSTEM NEEDS, kept ahead of time (the owner, 2026-11-03): one place for every site an agent signs into in its browser -
        the vault's own list and form (SavedSignins), the same one Settings > Agent permissions shows */
     { title: "Sign-ins", note: "Sites an agent signs into in its browser. Taskuary types a saved sign-in into the site's own page; the agent never sees it.",
-      cards: [{ key: "signins", title: "Saved sign-ins", guide: true, desc: "Add or remove the sign-ins Taskuary types for your agents",
+      cards: [{ key: "signins", title: "Saved sign-ins", guide: true, desc: lineOf("signins"),
         haystack: schema.panels["panel:signins"].words,
         go: () => setOpen({ kind: "signins" }) }] },
     { title: "Developer", cards: [...channelCards(["github", "gitlab", "azdo", "bitbucket", "sentry", "pagerduty"]), ...catalogCards("Developer")] },
@@ -2655,7 +2652,7 @@ export default function ConnectorsView({ onNavigate, browse = null, browseState 
     ]},
     { title: "Wallets & onchain", cards: [
       { key: "alchemy-wallet", title: "Alchemy Agent Wallet", channel: "alchemy", guide: true,
-        desc: "Create a wallet in Alchemy and approve a CLI session for this computer",
+        desc: lineOf("alchemy-wallet"),
         haystack: "alchemy wallet agent wallet cli create connect session local evm solana",
         go: () => setOpen({ kind: "alchemy-wallet" }) },
     ]},

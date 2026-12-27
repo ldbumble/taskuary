@@ -188,6 +188,8 @@
 .tq-chat-head .grow { flex: 1; }
 /* The walk sits outside the scrolling list, above any temporary sync alerts. */
 .tq-rail-walk:empty { display: none; }
+/* ...but on his work its row is coming, and has its room: it came a beat after the first screen and pushed the whole rail down */
+.tq-rail-walk[data-tq-walk-room]:empty { display: block; height: 26px; }
 .tq-rail-walk .tq-cl-next { background: transparent; padding: 0; }
 .tq-rail-walk .tq-cl-next .tq-cl-b { width: 100%; display: grid; grid-template-columns: 40% minmax(0, 1fr); gap: 6px; }
 .tq-rail-walk .tq-cl-next .tq-ab { height: 26px; min-height: 26px; font-size: 12px; padding-inline: 6px; border-radius: 7px; }

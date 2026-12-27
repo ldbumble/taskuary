@@ -547,9 +547,10 @@ def held_tasks(store, but=None, whole: bool = False) -> set:
     from .ingest import HOLD_TAG
     from . import chatlog
     # ...ORIGIN IS WRITTEN BY THE CHAT LOG'S WORKER (judge, chatlog._job): a Trust pressed a beat after a sender's second mail landed read that
-    # task as never judged and left it held - what the writes before this read queued is written first (chatlog.settled)
+    # task as never judged and left it held - what the writes before this read queued is written first (chatlog.settled), and one the app
+    # stopped before judging has no origin yet: it is judged here like the rest
     chatlog.settled()
-    q, p = "SELECT TaskId FROM task WHERE Status NOT IN ('done', 'dropped') AND (Origin='stranger' OR Tags LIKE ?)", [f'%{HOLD_TAG}%']
+    q, p = "SELECT TaskId FROM task WHERE Status NOT IN ('done', 'dropped') AND (Origin='stranger' OR Origin IS NULL OR Tags LIKE ?)", [f'%{HOLD_TAG}%']
     from .ingest import is_ours
     # ...whoever wrote on it but him (vouch remembers none of his own): his address is on half his mail, and every task with it was judged
     ms = [m for m in store.list_messages(int(but)) if not is_ours(m)] if but is not None and not whole else []

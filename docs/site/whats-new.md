@@ -2,6 +2,14 @@
 
 What each release changed, newest first. Ask the Assistant "what changed in the last update?" and it reads this page.
 
+## 0.5.1.9 - 2026-12-26
+
+- Read subsequent Jira, Asana and monday.com pages before advancing the poll window
+- Keep Jira searches in a fixed window when earlier results move
+- Use Jira Cloud search tokens for tracker polls
+- Add a software and SaaS industry reference pack
+- Clarify what the SaaS rollout percentage measures
+
 ## 0.5.1.8 - 2026-12-26
 
 - A note on an item never reads as the owner asked

@@ -6572,14 +6572,10 @@ def hub_list(request: Request, topic: str = None, q: str = None, kind: str = Non
     status=removed lists what the vote or the owner took off - readable, restorable."""
     ws = _hub_reader(request)
     posts = store.lore_posts(topic or None, q or None, max(1, min(limit, 200)), sort,
-                             'live' if status == 'live' else 'removed', kind or None, workstream=ws, words=ws is not None)       # his own search box finds literally, as it did
+                             status, kind or None, workstream=ws, words=ws is not None)       # his own search box finds literally, as it did
     # the owner's own vote rides on each row so the arrow can show which way they leaned
     for p in posts: p['MyVote'] = next((v['Delta'] for v in store.lore_votes(p['LoreId']) if v['Actor'] == ACTOR), 0)
-    if ws is not None:
-        topics = store._rows("SELECT Topic, COUNT(*) n, MAX(UpdatedAt) last FROM lore WHERE Status='live' AND (IFNULL(Workstream,'')='' OR Workstream=?) GROUP BY Topic", (ws,))
-        return {'topics': topics, 'data': posts, 'count': {'posts': sum(t['n'] for t in topics), 'topics': len(topics),
-                                                          'comments': sum(p['Comments'] for p in posts)}}
-    return {'topics': store.lore_topics(), 'data': posts, 'count': store.lore_count()}
+    return {'topics': store.lore_topics(status, ws), 'data': posts, 'count': store.lore_count(status, ws)}
 
 # ── A JOB OUT TO ANOTHER TASKUARY, AND ONE IN (hubpack.py): the Hub's entries and the skills picked, as one zip that is also an Obsidian
 # vault. Out is his own download; in is shown first (`save` false) and saved by his press on exactly that. Never an agent's call: a pack
@@ -11342,6 +11338,12 @@ def first_run_finish():
     try: firstrun.first_digest(store, lambda src: reports.run_one(store, src, _llm(), trigger='manual'))
     except Exception as e: logger.warning(f'setup: no first Morning digest - {e}')
     return firstrun.state(store)
+
+@app.get('/api/setup/first-run/task')
+def first_run_task(tid: int | None = None):
+    """Setup's last page: the first task an agent worked on, where it stands and what came of it - `tid` the one shown now, kept while it stands."""
+    from . import firsttask
+    return firsttask.read(store, tid)
 
 @app.post('/api/setup/first-run/connector')
 def first_run_connector(body: FirstRunConnBody):

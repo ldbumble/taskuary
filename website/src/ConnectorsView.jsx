@@ -2119,7 +2119,7 @@ export const ConnCard = ({ c }) => {
         opacity: c.planned ? 0.5 : connState(c) === "off" ? 0.85 : 1, cursor: c.planned ? "default" : "pointer",
         transition: "border-color .15s, box-shadow .15s",
         ...(c.planned ? {} : { "&:hover": { boxShadow: [ring, "0 2px 8px rgba(47,107,79,.12)"].filter(Boolean).join(", ") } }) }}>
-      <Box sx={{ display: "flex", alignItems: "center", gap: 1.1 }}>
+      <Box sx={{ display: "flex", alignItems: "center", gap: 0.9 }}>
         <Box sx={{ width: 30, height: 30, borderRadius: 2, bgcolor: "var(--tq-inset, #e9e3d8)", flexShrink: 0,
           display: "flex", alignItems: "center", justifyContent: "center" }}>
           {c.channel === "cli" ? <TerminalIcon sx={{ fontSize: 17, color: "var(--tq-link, #55697a)" }} />
@@ -2900,7 +2900,7 @@ function CardRemove({ conn, channel = "", reload }) {
   const [open, setOpen] = useState(false);
   const { asking, setAsking, words, remove } = useRemove(conn, channel, reload, null, open);
   const stop = (e) => e.stopPropagation();
-  return <Box component="span" onClick={stop} onKeyDown={stop} sx={{ display: "inline-flex", flexShrink: 0, ml: -0.5, mr: -0.5 }}>
+  return <Box component="span" onClick={stop} onKeyDown={stop} sx={{ display: "inline-flex", flexShrink: 0, ml: -0.9, mr: -0.5 }}>
     <IconButton size="small" data-tq-card-remove="" aria-label={`Remove ${conn.Name || conn.Type}`} title="Remove - asks once; Undo puts it back"
       onClick={() => { setOpen(true); setAsking(true); }} sx={{ p: 0.25, color: FAINT, "&:hover": { color: "var(--tq-danger, #6b2733)" } }}>
       <DeleteOutlineIcon sx={{ fontSize: 16 }} /></IconButton>

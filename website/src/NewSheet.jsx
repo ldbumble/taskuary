@@ -428,10 +428,14 @@ export default function NewSheet({ open, active = true, onClose, onDone, onOpenT
         sx: { border: `1px solid ${BORDER}`, borderRadius: "12px", bgcolor: PANEL, overflow: "hidden", scrollMarginTop: "8px" } }
     : { open: !!open, onClose: close, fullWidth: true, maxWidth: "md", "data-tq-keep": true };   // md: the tabs fit on one line, and scroll sideways when they do not
   if (inline && !open) return null;
+  // HIS PRESS IS THE CHAT, AT ONCE (the owner, 2026-12-27: "why doesn't the task open right away ... things should be instant"): his line stood under
+  // New's own form - its box, its modes, a swarm's settings - until the task was made. The form is kept (a start that fails gives it back), not shown
+  const sent = !!sentLine && !err;
   return (
     <Shell {...shell}>
       {/* ...in the page, its words stand on the same left edge as the other tabs' heads (CanvasBrowse BrowseFrame) */}
-      <DialogTitle sx={{ display: "flex", alignItems: "center", gap: 1, ...(inline ? { px: 2, pt: 1.75 } : {}) }}>
+      {sent && <Box data-tq-new-starting="" sx={{ px: 2, pt: 1, pb: 4, minHeight: inline ? "min(60vh, 520px)" : 220 }}><SentLine text={sentLine} /></Box>}
+      <DialogTitle sx={{ display: sent ? "none" : "flex", alignItems: "center", gap: 1, ...(inline ? { px: 2, pt: 1.75 } : {}) }}>
         <Box sx={{ flex: 1 }}>{TITLE[kind] || "What are we starting?"}</Box>
         {!inline && <IconButton aria-label="Close new task" size="small" onClick={close}><CloseIcon sx={{ fontSize: 17 }} /></IconButton>}
       </DialogTitle>
@@ -439,7 +443,7 @@ export default function NewSheet({ open, active = true, onClose, onDone, onOpenT
       {/* NEW IS ONE BOX (the owner, TQ-1397: "we could have new as you just ask ... you ask the agent what you need and it should do it"): no
           tabs. The words go to the Assistant, which makes them what they are - an agent's job it starts, a routine, a report, a dashboard,
           a skill, a message, a meeting, a goal or a note (concierge._new) - and that card comes up in the chat with only its own fields */}
-      <DialogContent sx={{ display: "flex", flexDirection: "column", gap: 2, pt: 2.5, ...(inline ? { px: 2 } : {}) }}>
+      <DialogContent sx={{ display: sent ? "none" : "flex", flexDirection: "column", gap: 2, pt: 2.5, ...(inline ? { px: 2 } : {}) }}>
         {kind === "send" && (
           <>
             <Box>
@@ -520,7 +524,6 @@ export default function NewSheet({ open, active = true, onClose, onDone, onOpenT
               onPick={({ pick, model }) => setAi({ pick, model })} />} />
           {kind === "chat" && !noAi && <DebatePicker swarm={swarm} swarmWait={swarmWait(candidatePick, known)} roles={known?.roles} choices={choices} pair={pair} change={setPair} busy={busy} primary={ai}
             beside={<YoloSwitch on={yolo} onChange={setYolo} busy={busy} />} />}
-          {!!sentLine && <SentLine text={sentLine} />}
           {noAi && <Typography data-tq-new-no-ai="" variant="caption" sx={{ color: DIM, display: "block", mt: 0.75 }}>
             No AI is connected, so an agent can't run this yet - <Box component="a" href={place("ai").href}
               onClick={(e) => { e.preventDefault(); onClose?.(); openAppLink(place("ai").href); }} sx={{ color: "inherit", fontWeight: 600 }}>connect one</Box>.</Typography>}

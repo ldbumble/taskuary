@@ -2,6 +2,10 @@
 
 What each release changed, newest first. Ask the Assistant "what changed in the last update?" and it reads this page.
 
+## 0.5.1.11 - 2026-12-27
+
+- A swarm at work is seen: a lane for each helper over the box; New opens at the press; the approvals switch is a line in the chat
+
 ## 0.5.1.10 - 2026-12-27
 
 - A problem report starts on this computer, a merge is named, Agent Swarms holds its place

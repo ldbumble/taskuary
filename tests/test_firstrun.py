@@ -707,3 +707,76 @@ class ConnectorNodeTests(unittest.TestCase):
              mock.patch.object(cliinstall, 'ensure_on_path'), mock.patch('taskuary.acpadapter.install', return_value={'status': 'installed'}), mock.patch('taskuary.acpadapter.row', return_value={'pkg': 'x'}):
             out = cliinstall.connector('codex', runner=lambda cmd, timeout=900: (ran.append(cmd), (1, 'no winget'))[1])
         self.assertEqual(ran[:1], [cliinstall.NODE_WINGET], f'Node is installed first - {out}')
+
+
+class FirstTaskTests(unittest.TestCase):
+    """SETUP ENDS ON REAL WORK (firsttask.py, 2026-12-25): its last page shows the first task an agent worked on, read from what is on file - an agent's
+    own work first, never one it did not touch, and never "about to start" over a start that was refused."""
+    def setUp(self): self.s = MemoryStore(); self.s.set_setting('owner_email', 'alex@northwind.example', 'owner')
+
+    def task(self, title, who='Erin Blake', **f):
+        tid = self.s.create_task({'Title': title, 'Kind': 'general', 'Status': 'open', 'Assignee': 'agent:general', **f}, 'router')
+        self.s.add_message({'TaskId': tid, 'ExternalId': title, 'Channel': 'email', 'FromName': who, 'FromEmail': f'{who.split()[0].lower()}@northwind.example',
+                            'Subject': title, 'BodyText': f'Hi Alex,\n\nCan you look at {title}?', 'MailMetaJson': json.dumps({'auth': 'pass'}), 'Status': 'routed', 'SentAt': '2026-12-01 09:00:00'})
+        return tid
+
+    def turn(self, tid, said='Totalled it by site.'):
+        from taskuary import chatlog, workerstate
+        import time
+        chatlog.put(self.s, tid, 'turn', 't:1', {'started': time.time() - 9}, state='working')
+        for i, (k, body) in enumerate((('tool', {'name': 'Read', 'args': {'file_path': '/x/Timesheets.xlsx'}, 'id': 'c0', 'output': '9 rows', 'status': 'completed'}), ('said', {'text': said}))):
+            chatlog.step(self.s, tid, 'run1', f'c{i}', {'k': k, **body}, state='completed')
+        chatlog.put(self.s, tid, 'turn', 't:1', {'ended': time.time()}, state='done')
+        workerstate.record(self.s, tid, 'run1', 'turn_end', text='done', source='api')
+
+    def reply(self, tid, text='Hi Erin,\n\nIt came to 1,821 hours.\n\nAlex'):
+        return self.s.add_review({'TaskId': tid, 'MessageId': self.s.last_inbound_on_task(tid)['MessageId'], 'Kind': 'draft_reply', 'Status': 'pending',
+                                  'Channel': 'email', 'DraftText': text, 'Origin': 'agent'})
+
+    def read(self, tid=None):
+        from taskuary import firsttask
+        return firsttask.read(self.s, tid)
+
+    def test_a_reply_an_agent_wrote_is_shown_with_what_it_did_and_who_it_goes_to(self):
+        tid = self.task('September overtime'); self.turn(tid); self.reply(tid)
+        got = self.read()
+        self.assertEqual((got['state'], got['tid'], got['ask']['who'], got['ask']['channel']), ('ready', tid, 'Erin Blake', 'email'))
+        self.assertEqual([x['name'] for x in got['steps']], ['Read']); self.assertEqual(got['said'], 'Totalled it by site.')
+        self.assertEqual((got['card']['kind'], got['card']['to']), ('reply', 'Erin Blake')); self.assertIn('1,821 hours', got['card']['text'])
+        self.assertIn('September overtime', got['ask']['words'])
+
+    def test_work_that_waits_for_his_press_comes_before_finished_work_and_the_one_on_the_page_stays(self):
+        a = self.task('September overtime'); self.turn(a); self.reply(a)
+        b = self.task('Site list'); self.turn(b, 'Five sites.')
+        self.assertEqual((self.read()['tid'], self.read()['more']), (a, 1), 'ready first, though the finished one is newer')
+        got = self.read(b)
+        self.assertEqual((got['tid'], got['state'], got['said']), (b, 'done', 'Five sites.'), 'what he is reading is not swapped for another')
+
+    def test_a_task_no_agent_touched_is_not_shown_as_its_work(self):
+        self.task('Lunch on Friday', Kind='reply', Assignee='')
+        got = self.read()
+        self.assertEqual((got['state'], got['came'], got['waiting']), ('none', 1, 1))
+
+    def test_a_refused_start_is_never_called_about_to_start_and_a_new_senders_is_his_to_let(self):
+        from taskuary import ingest, senders
+        tid = self.task('September overtime'); ingest.not_started(self.s, tid, 'The Sent Items could not be checked')
+        self.assertEqual(self.read()['state'], 'none')
+        ingest.not_started(self.s, tid, senders._said('Paula Vance is new here, so no agent starts by itself.', True))
+        self.assertEqual((self.read()['state'], self.read()['tid']), ('held', tid))
+
+    def test_nothing_new_and_a_computer_where_no_agent_runs_say_so(self):
+        with mock.patch.object(firstrun, 'no_cli_here', return_value="agents don't run on Linux yet"): got = self.read()
+        self.assertEqual((got['state'], got['came'], got['why']), ('none', 0, "agents don't run on Linux yet"))
+
+    def test_reading_it_asks_no_ai_and_writes_nothing(self):
+        tid = self.task('September overtime'); self.turn(tid); self.reply(tid); self.read()
+        before = self.s._one('SELECT total_changes() n')['n']
+        with mock.patch('taskuary.llm.chat', side_effect=AssertionError('an AI was asked'), create=True), mock.patch.object(server, 'store', self.s):
+            got = TestClient(server.app).get(f'/api/setup/first-run/task?tid={tid}').json()
+        self.assertEqual((got['state'], got['tid']), ('ready', tid)); self.assertEqual(self.s._one('SELECT total_changes() n')['n'], before)
+
+    def test_only_the_first_time_ends_on_it(self):
+        with detect():
+            firstrun.set_dismissed(self.s, False, 'system'); self.assertTrue(firstrun.state(self.s)['first_time'])
+            firstrun.set_dismissed(self.s, True, 'owner'); self.assertFalse(firstrun.state(self.s)['first_time'])
+            firstrun.set_dismissed(self.s, False, 'owner'); self.assertFalse(firstrun.state(self.s)['first_time'], 'reopened from the top bar')

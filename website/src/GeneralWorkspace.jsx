@@ -183,7 +183,7 @@ const KeptTrust = ({ tid, label, onChanged }) => {
 const Arrived = ({ mail, prev = null, tid = null, onChanged = null, row = null }) => mail.map((x, i0, list) => {
   const all = prev ? [prev, ...list] : list, i = i0 + (prev ? 1 : 0);
   const more = sameAs(all[i - 1], x), stamp = x.at ? when(x.at) : "", again = more && stamp === (all[i - 1].at ? when(all[i - 1].at) : "");
-  return <div key={x.id ?? i0} className={`tq-aui-arrived${more ? " tq-aui-arrived-more" : ""}${x.own ? " tq-aui-arrived-own" : ""}`} data-tq-chat-arrived={x.own ? "own" : ""} {...(row || {})}>
+  return <div key={x.id ?? i0} className={`tq-aui-arrived${more ? " tq-aui-arrived-more" : ""}${x.own ? " tq-aui-arrived-own" : ""}${x.channel === "press" ? " tq-aui-arrived-press" : ""}`} data-tq-chat-arrived={x.own ? "own" : ""} {...(row || {})}>
     {!again && <span className="tq-aui-arrived-head">{more ? stamp : <><HeadMark channel={x.channel} />
       {headOf(x).filter(Boolean).join(" · ")}{!!stamp && <>{"\u2002"}<When>{stamp}</When></>}</>}</span>}
     {/* ...a mail's subject over its words, once a run (the owner, 2026-11-09: "you can't see anything about the email") - the words are the
@@ -719,7 +719,7 @@ const PendingStrip = ({ items, now = false, later = "", onRetry = null, onDrop =
 
 function AssistantThread({ task, onAsked, onStop, selectionRef, attachmentsRef, onClearAttachments, onAttach, onAttachBack, pics = null,
   prompt, onPromptUsed, name = "Taskuary", asking, onAnswer, acts = [], onDraftDecided,
-  chat = false, reading = null, came = null, noAi = null, closedLine = "", road = null, cards = null, landing = null, drawCard = null, queued = null,  trustOnRow = false, trustQuiet = false, onHold = null, idle = "", onTrusted, hint = "", placeholder = "",
+  chat = false, reading = null, came = null, noAi = null, left = [], closedLine = "", road = null, cards = null, landing = null, drawCard = null, queued = null,  trustOnRow = false, trustQuiet = false, onHold = null, idle = "", onTrusted, hint = "", placeholder = "",
   empty = "", seed = null, list = null, reloadList = null, start = null, switchAi = null }) {
   // A TASK'S CHAT DRAWS THE SERVER'S LIST (Conversation) - whatever agent works it; this holds the box, what it sent, and the view's end
   const turnName = React.useContext(AgentNameCtx);
@@ -1027,6 +1027,10 @@ function AssistantThread({ task, onAsked, onStop, selectionRef, attachmentsRef, 
               <PendingStrip items={merged.pending} now={!!list?.now} later={list?.later || ""} onRetry={retry} onDrop={dropLine} onNow={sendNow} />
               {/* NO AI: one small line over the box, its Connect an AI beside it (the owner, 2026-11-06) - the box stays the box */}
               {noAi}
+              {/* WHAT ITS AGENT STOPPED WITH STILL OPEN, and who moves next (State.left; the owner, 2026-12-26: "it drops me") - a state, so over the
+                  box and never in the transcript; not said over a card that waits, which is the way on */}
+              {left.length > 0 && !list?.working && !cardWaits(merged.items) && <div className="tq-aui-hint" role="status" data-tq-still-open="" style={{ padding: "6px 4px", textAlign: "left" }}>
+                Still open: {left.join(" · ")}</div>}
             </div>
             {/* ONE DOOR: while the conversation is open the box is how it goes on, but once a coding run has ENDED on a closed task the bar
                 offers Reopen, then Continue. A CHAT task is typed into to go on, closed or not
@@ -1082,7 +1086,7 @@ const Same = ({ of: C, value, children }) => { const was = useRef(value), ks = O
 const HOMES = new WeakMap(), NO_ROWS = [];
 const homesOf = (items = NO_ROWS) => HOMES.get(items) || HOMES.set(items, viewHomes(items.filter((x) => x.kind === "turn"))).get(items);
 export function GeneralWorkspace({ task, onSession, onAnswered, compact = false,
-  prompt, onPromptUsed, noAiSaid = false, noTools = false, liveSid = "", reread = 0, mails = [], reviews = [],
+  prompt, onPromptUsed, noAiSaid = false, left = [], noTools = false, liveSid = "", reread = 0, mails = [], reviews = [],
   checklist = null, opening = false, next = null, chat = false, came = null, closedLine = "", term = null, landing = null, drawCard = null, queued = null,  onChanged, seed = null, trustOnRow = false, trustQuiet = false, onHold = null,
   made = null, switchAi = null }) {
   // `made`: { list, start } - an item Taskuary made (madeTask): its chat is its own list, nothing on the server to read or poll yet, and its box
@@ -1286,7 +1290,7 @@ export function GeneralWorkspace({ task, onSession, onAnswered, compact = false,
           : cli ? "Enter types it into the running agent · Shift+Enter adds a line" : convWorks ? "Enter sends it when this turn ends · Shift+Enter adds a line"
           : "Enter picks the session back up with what you wrote · Shift+Enter adds a line"}
         empty={coding && conv.list ? (cli ? "The agent is starting - its turns show here as it works." : "No session has run on this task yet - write below to start one.") : ""}
-        noAi={!coding && chat && !made && !data?.providers?.length && !noAiSaid && !data?.demo
+        left={left} noAi={!coding && chat && !made && !data?.providers?.length && !noAiSaid && !data?.demo
           ? <div className="tq-aui-noai" data-tq-no-ai="">No AI is connected yet - what you type waits for one. <ConnectAi size="small" variant="text" /></div> : null} />
     </Same>
     </TaskLinks></Same>

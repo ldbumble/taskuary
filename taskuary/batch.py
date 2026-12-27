@@ -441,8 +441,35 @@ def report(store, tid, place: int, result: str, overlap: str = '', settled: bool
         fix(store, tid, it | {'Result': ' '.join(str(result or '').split())[:1200]})
         return {'ok': True, 'item': place, 'state': 'working'}
     ready = ending(store, tid)
-    return {'ok': True, 'item': place, 'state': 'done' if settled else 'needs_you',
+    return {'ok': True, 'item': place, 'state': 'done' if settled else 'needs_you', 'done': f'item {place} is settled' if settled else _noted(store, tid, place),
             **({'next': ready} if ready else {})}
+
+
+def _noted(store, tid, place) -> str:
+    """What a report on an item left open did, as it is: a note on its line. It answered "state needs_you", and an agent read that as the owner asked - it
+    told him "I've asked you to choose" and stopped, with nothing in front of him (2026-12-26)."""
+    from . import ingest
+    it = at(store, tid, place)
+    waits = any((i := item_of(store, r)) and i['ItemId'] == it['ItemId'] for r in store._rows("SELECT * FROM review WHERE TaskId=? AND Status IN ('pending','held')", (tid,)))
+    return f'a note saved on item {place}. ' + ('Its card waits for the owner' if waits else 'A question to the owner waits' if ingest.asked(store, tid) else
+                                                'The owner has been asked nothing about it: no card and no question waits')
+
+
+LEFT = {'merge': 'ready to merge', 'close': 'to close', 'changes': 'needs a change'}
+def left(store, t: dict) -> list:
+    """WHAT THE AGENT OF TASK `t` STOPPED WITH UNFINISHED, whatever its items are and wherever they came from: [{what, on}] - `on` 'github' for one whose
+    checks still run (ci.check_task tells its agent once they are in), else his (locked rule 6; the owner, 2026-12-26: "it drops me"). [] before any
+    agent worked it: nothing is left by nobody."""
+    tid = t.get('TaskId')
+    if not str(t.get('SourceRef') or '').startswith(PREFIX) or not (live(tid) or finished(store, tid)): return []
+    from . import ci
+    runs = ci.pending(store, tid)
+    def one(i):
+        p = pull(i.get('Link')); name = f"#{p[1]}" if p else i.get('Title') or f"item {i['Place']}"
+        if i['State'] != 'needs_you': return {'what': f'{name}: not finished', 'on': 'you'}
+        if i.get('Propose') == 'merge' and p and f'{p[0]}#{p[1]}'.lower() in runs: return {'what': f"{name}: GitHub's checks still run", 'on': 'github'}
+        return {'what': f"{name}: {LEFT.get(i.get('Propose')) or 'reviewed, waiting for your decision'}", 'on': 'you'}
+    return [one(i) for i in store.batch_items(tid) if i['State'] in ('waiting', 'working', 'needs_you') and i.get('Fix') != 'running']
 
 
 def ending(store, tid) -> str:

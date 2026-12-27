@@ -24,8 +24,11 @@ def multiple(store):
         bool(c.get('Active') and c.get('HasSecret')) for c in store.connectors_by_type('github')) > 1
 
 
-def write_target(store, repo):
+def write_target(store, repo, home=''):
+    """The connection a write to `repo` goes by. `home`: the repository of the checkout it is made from - a contributor's fork no connection lists goes by
+    the one the owner chose for the repository its pull request is on (2026-12-26: his approved push to a fork was refused with no way past it)."""
     route = resolve(store, repo)
+    if not route.selected and not route.reason and home: route = resolve(store, home)
     if route.reason: raise PermissionError(route.reason)
     if not route.selected and multiple(store):
         raise PermissionError('Choose a GitHub connection by listing this repository in Connections before writing.')

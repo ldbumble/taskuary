@@ -112,11 +112,18 @@ def cancel(store, tid: int, actor: str = 'owner') -> dict:
     return {'ok': True, 'cancelled': True}
 
 
+def may_speak(store, tid) -> bool:
+    """May an event Taskuary itself brings - a check-back come due, GitHub's checks in - reach the task's agent now? Not past the day's ceiling for what
+    nobody asked for, and never while a card of his or its agent's question to him waits (locked rules 3 and 4): it would be read as his answer."""
+    from . import brainroute, cardqueue, ingest
+    return not brainroute.auto_held(store) and cardqueue.row_over(store, tid) and not ingest.asked(store, tid)
+
+
 def due(store, now: datetime = None, spawn=None) -> int:
     """Each check-back come due, handed to its task's agent once - run with the reminders (remind.tick), the earliest of a task's at a tick.
     With every agent slot full its turn is queued by the road every start takes (general.to_agent), never by a rule of its own here. `spawn`
     runs the hand-off (a thread by default: the clock never waits on a model)."""
-    from . import brainroute, cardqueue, general, ingest
+    from . import general, ingest
     _table(store)
     n, seen = 0, set()
     for c in store._rows('SELECT c.*, t.Status, t.CheckBackAt Shown FROM checkback c LEFT JOIN task t ON t.TaskId=c.TaskId WHERE c.At<=? '
@@ -128,10 +135,9 @@ def due(store, now: datetime = None, spawn=None) -> int:
         # ...a task let go has none - nor one whose check was taken off it outside the schedule (Let it go, then opened again)
         if c.get('Status') in (None, 'dropped') or not c.get('Shown'):
             store._exec('DELETE FROM checkback WHERE TaskId=?', (tid,)); _sync(store, tid); continue
-        if brainroute.auto_held(store): continue           # past the day's ceiling for what nobody asked for: due again tomorrow
         # ...AND NEVER WHILE A CARD OF THE TASK WAITS FOR HIS PRESS (the owner, 2026-11-26: nothing of the agent's comes after a card until he has
         # approved or denied it): due again at the next tick, and spoken once nothing waits
-        if not cardqueue.row_over(store, tid): continue
+        if not may_speak(store, tid): continue
         # ...CLAIMED AS IT WAS READ: a reschedule since (its time, its words) is the check now, and this one is not taken
         key, what = (tid, c['Reason'], c['At'], f'{BOOT} {_stamp()}'), c.get('What') or 'what you said you would verify'
         if not _n(store, 'UPDATE checkback SET Claim=? WHERE TaskId=? AND Reason=? AND At=? AND What=? AND Claim IS ?',

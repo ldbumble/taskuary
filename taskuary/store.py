@@ -1400,9 +1400,6 @@ DEFAULT_SETTINGS = {'attach_threshold': '0.42',
                     'sign_replies': '1',
                     # how the owner signs off a post, offered to his agent as a fact (signatures.told) - blank: none
                     'post_signature': '',
-                    # watch the CI of a task's pull request and hand red builds back to the
-                    # agent that wrote the code: off | watch (status only) | feedback
-                    'ci_watch': 'off',
                     # how finished work leaves the machine: 'pr' opens a DRAFT pull request,
                     # 'direct' pushes the existing commits straight onto the default branch
                     # (your own repo, no review ceremony). Either way 'Agents may push' gates it.
@@ -2544,9 +2541,8 @@ class SQLiteStore:
                 from . import ci
                 recs = {}
                 for tid_, body in self.cx.execute("SELECT TaskId, Body FROM comment WHERE ActorType='agent' AND Actor IN ('ci','owner') AND "
-                                                  "(Body LIKE 'PULL REQUEST {%' OR Body LIKE 'PUSHED {%' OR Body LIKE 'CI FEEDBACK %') ORDER BY CommentId").fetchall():
+                                                  "(Body LIKE 'PULL REQUEST {%' OR Body LIKE 'PUSHED {%') ORDER BY CommentId").fetchall():
                     r, b = recs.setdefault(tid_, {}), str(body)
-                    if b.startswith(ci.CI_MARK): r.setdefault('fed', []).append(b.split('\n', 1)[0][len(ci.CI_MARK):].strip()); continue
                     kind, mark = ('pr', ci.PR_MARK) if b.startswith(ci.PR_MARK) else ('push', ci.PUSH_MARK)
                     try: r.update({kind: json.loads(b[len(mark):].strip()), 'kind': kind})
                     except ValueError: pass

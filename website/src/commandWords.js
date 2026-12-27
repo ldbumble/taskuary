@@ -224,13 +224,14 @@ const sql = (raw) => {
 const database = (args, raw) => sql(raw) || did(/\.(schema|tables)|\\d/.test(raw) ? "Checked the database's tables" : args.some((a) => /\.sql$/i.test(a)) ? `Ran ${file(args.find((a) => /\.sql$/i.test(a))) || "a SQL file"} on the database` : "Opened the database");
 
 const on = (verb, what, args) => { const f = args.filter((a) => !a.startsWith("-")).map((a) => file(a) || place(a)).filter(Boolean); return `${verb} ${f.length ? list(f) : what}`; };
-const things = (text, valued = []) => (args) => { const f = bare(args, valued).map((a) => file(a) || place(a)).filter(Boolean);
-  return did(f.length ? text.replace("%", list(f)) : / in %$/.test(text) ? text.replace(" in %", "") : text.replace("%", /installed/.test(text) ? "a program" : "a file")); };
+const things = (text, valued = []) => (args) => { const said = (what) => text.split("%").join(what); const f = bare(args, valued).map((a) => file(a) || place(a)).filter(Boolean);
+  return did(f.length ? said(list(f)) : / in %$/.test(text) ? text.slice(0, -5) : said(/installed/.test(text) ? "a program" : "a file")); };
 const DOCKER = { ps: "Listed the running containers", images: "Listed the container images", logs: "Read a container's log", inspect: "Looked at a container", stats: "Checked the running containers", version: "Checked the Docker version", info: "Checked Docker" };
 const DOCKER_ACT = { build: "Built a container image", run: "Started a container", start: "Started a container", stop: "Stopped a container", restart: "Restarted a container", rm: "Deleted a container", rmi: "Deleted a container image", pull: "Pulled a container image", push: "Pushed a container image", up: "Started the containers", down: "Stopped the containers", exec: "Ran a command in a container", kill: "Stopped a container", prune: "Cleaned up Docker", cp: "Copied files with a container", login: "Signed in to the container registry" };
 const docker = (args) => { const b = bare(args, ["-f", "--file", "-p", "--project-name", "-t", "--tag", "--name", "-e", "-v", "--network"]); const v = ["compose", "container", "image", "volume", "network", "system", "buildx"].includes(b[0]) ? b[1] : b[0];
   return DOCKER[v] ? did(DOCKER[v]) : DOCKER_ACT[v] ? act(DOCKER_ACT[v]) : v === "ls" ? did("Listed what Docker holds") : null; };
-const kubectl = (args) => { const b = bare(args, ["-n", "--namespace", "-o", "-f", "-l", "--context", "-c"]), [v, k] = b, of = plain(k) ? ` ${clip(k, 30)}` : "";
+const kubectl = (args) => { const b = bare(args, ["-n", "--namespace", "-o", "-f", "-l", "--context", "-c", "--dry-run"]), [v, k] = b, of = plain(k) ? ` ${clip(k, 30)}` : "";
+  if (v === "diff" || (has(args, "--dry-run") && !args.includes("--dry-run=none"))) return did("Previewed a cluster change");
   return { get: did(`Listed the cluster's${of || " resources"}`), describe: did(`Looked at the cluster's${of || " resources"}`), logs: did("Read a pod's log"), apply: act("Applied a change to the cluster"), delete: act(`Deleted the cluster's${of || " resources"}`), rollout: did("Checked a rollout"), exec: did("Ran a command in a pod") }[v] || null; };
 const steps = (name, map) => (args) => { const v = args.find((a) => !a.startsWith("-")); return HELP(args) ? did(`Read the help for ${name}`) : Object.hasOwn(map, v) ? (Array.isArray(map[v]) ? act(...map[v]) : did(map[v])) : null; };
 const fixes = (check, fix, ...flags) => (args) => { const f = args.map(file).filter(Boolean), where = f.length ? ` in ${list(f)}` : ""; return has(args, ...flags) ? act(`${fix}${where}`) : did(`${check}${where}`); };
@@ -247,7 +248,7 @@ const TOOLS = {
     return b[0] === "install" ? act(names.length ? `Installed ${list(names)}` : file(option(a, "-r", "--requirement")) ? `Installed the packages in ${file(option(a, "-r", "--requirement"))}` : "Installed the project's packages")
       : b[0] === "uninstall" ? act(`Removed ${list(names) || "a package"}`) : ["list", "show", "freeze", "check", "index"].includes(b[0]) ? did(b[0] === "show" && names.length ? `Checked which version of ${names[0]} is installed` : "Checked the installed packages") : null; },
   tsc: () => did("Checked the types"), mypy: things("Checked the types in %"), pyright: things("Checked the types in %"), eslint: fixes("Checked the code style", "Fixed the code style", "--fix"), stylelint: fixes("Checked the code style", "Fixed the code style", "--fix"),
-  ruff: (a) => (a[0] === "format" ? act(on("Formatted", "the code", a.slice(1))) : has(a, "--fix") ? act("Fixed the code style") : did(a.slice(1).map(file).some(Boolean) ? `Checked the code style in ${list(a.slice(1).map(file))}` : "Checked the code style")), flake8: things("Checked the code style in %"), pylint: things("Checked the code style in %"), black: (a) => (has(a, "--check", "--diff") ? did("Checked the code format") : act(on("Formatted", "the code", a))), isort: (a) => act(on("Sorted the imports in", "the code", a)),
+  ruff: (a) => (a[0] === "format" ? (has(a, "--check", "--diff") ? did(on("Checked the format of", "the code", a.slice(1))) : act(on("Formatted", "the code", a.slice(1)))) : has(a, "--fix") && !has(a, "--diff") ? act("Fixed the code style") : did(a.slice(1).map(file).some(Boolean) ? `Checked the code style in ${list(a.slice(1).map(file))}` : "Checked the code style")), flake8: things("Checked the code style in %"), pylint: things("Checked the code style in %"), black: (a) => (has(a, "--check", "--diff") ? did("Checked the code format") : act(on("Formatted", "the code", a))), isort: (a) => act(on("Sorted the imports in", "the code", a)),
   prettier: (a) => (has(a, "--write", "-w") ? act(on("Formatted", "the code", a)) : did("Checked the code format")),
   jest: (a) => did(`Ran tests${tested(a) || " with Jest"}`), vitest: (a) => did(`Ran tests${tested(a) || " with Vitest"}`), mocha: (a) => did(`Ran tests${tested(a) || " with Mocha"}`), playwright: (a) => (a[0] === "install" ? act("Installed the test browsers") : did(`Ran browser tests${tested(a)}`)), cypress: (a) => did(`Ran browser tests${tested(a)}`), rspec: (a) => did(`Ran tests${tested(a)}`), phpunit: (a) => did(`Ran tests${tested(a)}`), tox: () => did("Ran the project's tests"),
   vite: (a) => (a[0] === "build" ? act("Built the app") : did("Started the app")), webpack: () => act("Built the app"), rollup: () => act("Built the app"), esbuild: () => act("Built the app"), next: (a) => (a[0] === "build" ? act("Built the app") : did("Started the app")), storybook: () => did("Started Storybook"), "ts-node": node, tsx: node,
@@ -344,6 +345,12 @@ const say1 = (w, raw) => {
   return null;
 };
 // ...and its name where there are none: the program and its first plain word, where that word is one ("Ran terraform plan") - never an option's value
+// an option that has a program only say what it would do (`--dry-run`, `-check`, `-WhatIf`, `rsync -n`): nothing was changed, whatever the program
+const DRY = /^--?(?:dry-?run|check|whatif|simulate|just-print|no-act)(?:=(?!none|false)[\s\S]*)?$/i, DIFFS = new Set(["isort", "black", "ruff", "prettier", "gofmt"]);
+// ...and words that claim no change stand as they are ("Tried out a push without sending it", "Ran build.js")
+const SAW = /^(?:Checked|Tried|Previewed|Read|Ran|Listed|Looked|Compared|Searched|Counted|Measured|Started|Printed)\b/;
+const preview = (w) => { const p = prog(w[0]), a = w.slice(1);
+  return a.some((x) => DRY.test(x)) || (DIFFS.has(p) && a.includes("--diff")) || (a.some((x) => /^-[a-zA-Z]*n[a-zA-Z]*$/.test(x)) && (["rsync", "make"].includes(p) || (p === "git" && a[0] === "add"))); };
 const nameOf = (w) => { const p = prog(w[0]), sub = w[1]; return [clip(p, 40), sub && /^[a-z][a-z:-]{1,24}$/.test(sub) ? sub : ""].filter(Boolean).join(" "); };
 
 // words that only set the scene: a line made of these alone did nothing to say, beside something else none is said
@@ -370,7 +377,7 @@ export function sayCommand(cmd, state = "done") {
   // ...the agent's own note over its line (`# Compare the totals`) says what the line is for, in its own words
   const own = (/^\s*#(?!!)\s*([A-Za-z][^\n]{3,})\n/.exec(text) || [])[1];
   const body = text.replace(/^[ \t]*#[^\n]*$/gm, "");
-  const segs = segments(body), pipes = [];
+  const segs = segments(body, { skipFunctions: true }), pipes = [];
   for (const s of segs) if (s.piped && pipes.length) { pipes.at(-1).next = s.next; pipes.at(-1).fed = true; } else pipes.push({ ...s });
   // a script handed to a program (`@'...'@ | python -`): the program after the pipe did the work
   // ...and what a pipe is handed to is no filter where it acts: `curl … | bash` ran what it fetched, `… | xargs rm` deleted
@@ -402,7 +409,8 @@ export function sayCommand(cmd, state = "done") {
     // did it run? The first command did, and one after a `;`. One after a `&&` did where the line ended well and nothing after it could have hidden a stop
     const first = real === 0 && folder && pipes.slice(0, i).every((q) => q.next === "&&" && FOLDER.test(prog(words(q.text)[0])));
     const sure = !then && up !== "||" && (up !== "&&" || (pure(i) && (went || first))), ended = went && !p.fed && !cut && pure(i);
-    const s = say1(w, `${p.text}\n${text}`) || { did: `Ran ${nameOf(w)}`, bare: true };
+    const found = say1(w, `${p.text}\n${text}`) || { did: `Ran ${nameOf(w)}`, bare: true };
+    const s = (found.proof || found.bare || name === "make" || !SAW.test(found.did)) && preview(w) ? did(`Checked what ${nameOf(w)} would do`) : found;
     real += 1;
     const t = s.proof && !(ended && sure) && state !== "running" && state !== "held" ? s.ran || `Ran ${nameOf(w)}` : s.did;
     out.push({ t: tense(t, state), if: sure || state === "running" || state === "held" ? "" : up === "||" || then ? ", if needed" : ", if it got that far", ...(sure && s.reads ? { reads: s.reads } : {}), bare: s.bare, act: !!s.proof });

@@ -2154,7 +2154,8 @@ def _call(store, tid: int, name: str, args: dict, doors: dict, skip=()) -> str:
     if name == 'report_item':
         from . import batch
         if not batch.is_batch(store, tid): return answer(not_done='this task is one piece of work, not several items', next='go on')
-        return _j(batch.report(store, tid, a['item'], str(a.get('result') or ''), str(a.get('overlap') or ''), a.get('settled') is True, 'agent', str(a.get('propose') or '')))
+        got = batch.report(store, tid, a['item'], str(a.get('result') or ''), str(a.get('overlap') or ''), a.get('settled') is True, 'agent', str(a.get('propose') or ''))
+        return _j({k: v for k, v in got.items() if k != 'state' or 'done' not in got})         # ...its words say how it stands; the line's own state is the page's
     if name == 'agree':
         from . import events, general
         if not (store.get_task(int(tid)) or {}).get('AgentPair'): return answer(not_done='this task has one agent, so there is nobody to wake', next='go on')

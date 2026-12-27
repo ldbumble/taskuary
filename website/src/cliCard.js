@@ -6,8 +6,8 @@ export const cliCardOf = (clis) => {
   if (!clis) return {};
   const on = clis.filter((c) => c.configured && c.installed), here = clis.filter((c) => c.installed);
   if (on.length) return { state: "on", desc: `Connected: ${on.map((c) => c.label || c.name).join(", ")}` };
-  // ...none here: the card's own line stands, what one would do for him (connectorLines.js)
-  return { state: "off", ...(here.length ? { desc: `${here.length} installed on this computer, none connected yet` } : {}) };
+  return { state: "off", desc: here.length ? `${here.length} installed on this computer · none connected - open to connect one`
+    : "None installed - open to install a coding CLI" };
 };
 
 // AN OPTIONAL TOOL THAT IS BEHIND npm's latest (clis.tools `update`, checked once a day; the owner, 2026-11-07) - one quiet line on its card,

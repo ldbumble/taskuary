@@ -7,8 +7,9 @@ export const prog = (w) => String(w || "").split(/[\\/]/).pop().toLowerCase().re
 export const HEREDOC = /<<-?[ \t]*(['"]?)(\w+)\1([^\n]*)\n[\s\S]*?\n[ \t]*\2[ \t]*(?=\n|$)/g;
 // ...and a PowerShell here-string (@'...'@ | python -) is the script piped on, never its lines as commands ("Ran from", "Ran import")
 export const HERESTRING = /@(['"])\r?\n[\s\S]*?\r?\n\1@/g, FED = "__script__";
-export const segments = (cmd) => {
-  const out = []; let cur = "", q = null, piped = false;
+const FUNCTION = /^(?:function\s+[\w:-]+(?:\s*\(\s*\))?|[\w:-]+\s*\(\s*\))$/i;
+export const segments = (cmd, { skipFunctions = false } = {}) => {
+  const out = []; let cur = "", q = null, piped = false, depth = 0, opener = "", closer = "";
   // ...`next`: what stands after it - "&&", "||", "|", a block's brace, or ";" (a new line and the end of it too)
   const push = (nextPiped, next = ";") => {
     if (cur.trim()) out.push({ text: cur.trim(), piped, next });
@@ -17,13 +18,29 @@ export const segments = (cmd) => {
   const s = String(cmd || "").replace(HEREDOC, `$3 ${FED}`).replace(HERESTRING, FED);
   for (let i = 0; i < s.length; i += 1) {
     const c = s[i];
-    if (q) { if (c === q) q = null; else if (c === "\\" && q === '"') { cur += c + (s[i + 1] || ""); i += 1; continue; } cur += c; continue; }
-    if (c === '"' || c === "'") { q = c; cur += c; continue; }
+    if (q) { if (c === q) q = null; else if (c === "\\" && q === '"') { if (!depth) cur += c + (s[i + 1] || ""); i += 1; continue; } if (!depth) cur += c; continue; }
+    if (c === '"' || c === "'") { q = c; if (!depth) cur += c; continue; }
+    if (depth) {
+      if (c === "\\" || c === "`") i += 1;
+      else if (c === "#" && /[\s;|&]/.test(s[i - 1] || "")) { while (i + 1 < s.length && s[i + 1] !== "\n") i += 1; }
+      else if (c === opener) depth += 1;
+      else if (c === closer) depth -= 1;
+      continue;
+    }
+    if (skipFunctions && (c === "{" || c === "(")) {
+      const header = cur.trim(), previous = out.at(-1);
+      const declaration = header || (previous?.next === ";" ? previous.text : "");
+      if (FUNCTION.test(declaration) && (c === "{" || declaration.endsWith(")"))) {
+        if (!header) out.pop();
+        cur = ""; piped = false; depth = 1; opener = c; closer = c === "{" ? "}" : ")";
+        continue;
+      }
+    }
     if (c === "\\" && s[i + 1] === "\n") { i += 1; continue; }
     if ((c === "&" || c === "|") && s[i + 1] === c) { push(false, c + c); i += 1; continue; }
     if (c === ";" || c === "\n") { push(false); continue; }
     if (c === "|") { push(true, "|"); continue; }
-    // ...and a block's braces (`foreach (...) { agent-browser tab $t }`, `function X { ... }`, `if (...) { ... }`): the commands inside are steps of
+    // ...and a block's braces (`foreach (...) { agent-browser tab $t }`, `if (...) { ... }`): the commands inside are steps of
     // their own, the line opening it none (design round 5, 2026-11-19: "Ran foreach (2 times)", "Running function Inspect-VendorForm") - never a
     // `${var}` or a `{}` an argument carries
     if (c === "{" && /^\s?$/.test(s[i + 1] || "") && /^[\s)]?$/.test(s[i - 1] || "")) { push(false, "{"); continue; }

@@ -2485,3 +2485,93 @@ def _drawn_order(s, tid) -> list:
         for st in x['steps']: out += [st['id'], *[c['id'] for c in cs if c.get('after') == st['id']]]
         out += [c['id'] for c in cs if c.get('after') is not None and c['after'] not in ids]
     return out
+
+
+def test_a_row_shows_its_command_without_its_keys():
+    from taskuary import chatlog
+    step = lambda **x: {'k': 'tool', 'name': 'Bash', 'tool_kind': 'execute', 'status': 'completed', 'output': 'ok', **x}
+    c = 'curl -s -H "Authorization: Bearer hunter2hunter2hunter2" https://api.northwind.example/v2/sites'
+    row = chatlog.tool_row(step(title=c, args={'command': c, 'description': 'Read the sites'}))
+    assert 'hunter2' not in json.dumps(row) and row['args']['command'].endswith('https://api.northwind.example/v2/sites') and row['args']['description'] == 'Read the sites'
+    assert 'hunter2' not in json.dumps(chatlog.tool_row(step(title='mytool --token hunter2', args={})))                       # ...an agent whose title is all it gives
+    assert chatlog.tool_row(step(args={'command': ['bash', '-lc', 'git status']}))['args']['command'] == ['bash', '-lc', 'git status']
+    assert 'hunter2' not in json.dumps(chatlog.tool_row(step(args={'command': ['mytool', '--token', 'hunter2']})))
+
+
+def test_a_row_redacts_the_complete_command_credential():
+    from taskuary import chatlog
+
+    for cmd in (
+        "tool --password='dummy-first dummy-last' --dry-run",
+        "tool --password='dummy-first'dummy-last --dry-run",
+        'tool --password="dummy-first \\"dummy-last\\"" --dry-run',
+        ['tool', '--token', 'dummy-first dummy-last', '--dry-run'],
+        ['tool', '--token=dummy-first dummy-last', '--dry-run'],
+        ['bash', '-lc', "tool --password='dummy-first dummy-last' --dry-run"],
+        'curl -H "Authorization: Digest username=dummy-first, response=dummy-last" https://example.invalid',
+        ['curl', '-H', 'Authorization: Digest username=dummy-first, response=dummy-last', 'https://example.invalid'],
+        ['curl', '-H', 'X-Api-Key: dummy-first dummy-last', 'https://example.invalid'],
+    ):
+        row = chatlog.tool_row({'k': 'tool', 'tool_kind': 'execute', 'args': {'command': cmd}})
+        shown = row['args']['command']
+        assert '[redacted:' in shown
+        assert 'dummy-first' not in shown and 'dummy-last' not in shown
+        assert ('--dry-run' if '--dry-run' in str(cmd) else 'https://example.invalid') in shown
+
+    cmd = ['git', 'commit', '-m', 'two ordinary words']
+    row = chatlog.tool_row({'k': 'tool', 'tool_kind': 'execute', 'args': {'command': cmd}})
+    assert row['args']['command'] == cmd
+
+
+def test_a_script_in_a_list_keeps_all_but_its_key():
+    from taskuary import chatlog
+    shown = lambda c: chatlog.tool_row({'k': 'tool', 'tool_kind': 'execute', 'args': {'command': c}})['args']['command']
+
+    # quoted a second time, the header's end was lost, and the address or the next line with it
+    assert shown(['bash', '-lc', 'curl -H "Authorization: Bearer dummy-key" https://example.invalid/x']) == 'bash -lc curl -H "Authorization: [redacted:secret]" https://example.invalid/x'
+    assert shown(['bash', '-lc', 'export API_TOKEN=dummy-key\ncd app\nnpm test']) == 'bash -lc export API_TOKEN=[redacted:secret]\ncd app\nnpm test'
+    assert shown(['mysql', '-pdummy key', '-e', 'select 1']) == 'mysql -p[redacted:secret] -e select 1'
+    for c in (['docker', 'run', '-u', '1000:1000', '-p', '80:80', 'img'], ['mkdir', '-p', 'a:b'], ['git', 'push', '-u', 'origin', 'main']): assert shown(c) == c
+    assert shown('grep -n "password:" a.yml') == 'grep -n "password:" a.yml'      # a label with nothing after it hides nothing
+
+
+def test_served_command_copies_and_curl_sign_ins_are_scrubbed():
+    from taskuary import chatlog
+    from taskuary.sessionrecord import _target
+
+    for cmd in (
+        "curl -u 'dana:dummy-first dummy-last' https://example.invalid",
+        'curl --user="dana:dummy-first dummy-last" https://example.invalid',
+        ['curl', '--proxy-user', 'dana:dummy-first dummy-last', 'https://example.invalid'],
+        ['tool', '--token', 'dummy-first dummy-last'],
+    ):
+        a = {'command': cmd}
+        full = ' '.join(cmd) if isinstance(cmd, list) else cmd
+        row = chatlog.tool_row({'k': 'tool', 'text': _target(a), 'detail': full, 'title': full, 'args': a})
+        assert 'dummy-first' not in json.dumps(row) and 'dummy-last' not in json.dumps(row)
+        if 'example.invalid' in full:
+            assert row['detail'].split()[-1] == 'https://example.invalid'
+            if isinstance(cmd, str): assert 'dana:' in row['detail']
+
+    cmd = "curl -u 'dana:dummy-first dummy-last" + 'x' * 4000
+    row = chatlog.tool_row({'k': 'tool', 'tool_kind': 'execute', 'text': cmd[:160] + '?', 'detail': cmd[:4000] + '?'})
+    assert 'dummy-first' not in json.dumps(row) and 'dummy-last' not in json.dumps(row)
+
+
+def test_command_is_scrubbed_before_saving_argv_as_plain_text():
+    from taskuary import chatlog
+
+    for args in (
+        {'command': ['tool', '--token', 'dummy-first dummy-last', '--dry-run']},
+        {'command': ['tool', '--token', 'dummy-first dummy-last', '--dry-run'], 'description': 'Check preview'},
+        {'command': 'curl -u "dana:dummy-first dummy-last" https://example.invalid'},
+    ):
+        saved = chatlog.one_step({'k': 'tool', 'name': 'Bash', 'args': args})
+        served = chatlog.tool_row(saved)
+        for row in (saved, served):
+            text = json.dumps(row)
+            assert 'dummy-first' not in text and 'dummy-last' not in text
+            assert ('example.invalid' if isinstance(args['command'], str) else '--dry-run') in text
+
+    old = chatlog.tool_row({'k': 'tool', 'name': 'shell', 'text': 'tool --token dummy-first dummy-last'})
+    assert old['text'] == '[redacted:command]'

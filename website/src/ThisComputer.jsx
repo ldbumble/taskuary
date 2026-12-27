@@ -12,8 +12,8 @@ export const THIS_COMPUTER = "agents_this_computer", OUTGOING = "agents_outgoing
 export const thisComputerOn = (v) => !["0", "false", "off", "no"].includes(String(v ?? "1").trim().toLowerCase());
 export const readThisComputer = (name = THIS_COMPUTER, unset = "1") => api.get("/api/settings").then(({ data }) =>
   thisComputerOn((data?.data || []).find((r) => r.Name === name)?.Value ?? unset));
-export const thisComputerDesc = (on) => (on ? "on · agents can read the files on this computer"
-  : "off · agents ask before they leave their task's folders");
+export const thisComputerDesc = (on) => (on ? "On - agents may read anything on this computer and work in their task's folders"
+  : "Off - agents stay in their task's own folders; anything outside them asks you first");
 
 export default function ThisComputer({ onBack, onChanged }) {
   const [on, setOn] = useState(null), [guard, setGuard] = useState(null), [err, setErr] = useState(""), [rules, setRules] = useState([]);

@@ -296,20 +296,16 @@ test("a page's first hello wakes nobody where every read began under the socket;
   const src = readFileSync(new URL("../src/main.jsx", import.meta.url), "utf8");
   assert.ok(src.indexOf("holdLive();") > 0 && src.indexOf("holdLive();") < src.indexOf("root.render("), "the socket is held before anything draws or reads");
   assert.ok(!/holdLive/.test(readFileSync(new URL("../src/TaskHubPage.jsx", import.meta.url), "utf8")), "...in one place");
-  const run = (oldest, hellos, w = {}) => withSocket(() => {
-    Object.assign(globalThis, w); __testOldest(oldest);
+  const run = (oldest, hellos) => withSocket(() => {
+    __testOldest(oldest);
     const seen = [];
     onLive(["feed-changed"], (ev) => seen.push(ev.type));
     for (const h of hellos) FakeWS.instances[0].onmessage({ data: JSON.stringify(h) });
-    delete globalThis.__tqSeq;
     return seen;
   });
   assert.deepEqual(await run(44, [{ type: "hello", seq: 41 }]), [], "every read began after the socket came up: nothing is read again");
   assert.deepEqual(await run(41, [{ type: "hello", seq: 41 }]), [], "...or with nothing written between");
   assert.deepEqual(await run(40, [{ type: "hello", seq: 41 }]), ["hello"], "a read older than a write the socket never told of");
-  assert.deepEqual(await run(44, [{ type: "hello", seq: 41 }], { __tqSeq: 40 }), ["hello"], "...the rail's, asked before the bundle ran");
-  assert.deepEqual(await run(44, [{ type: "hello", seq: 41 }], { __tqSeq: null }), ["hello"], "...or not back yet: where it began is not known");
-  assert.deepEqual(await run(44, [{ type: "hello", seq: 41 }], { __tqSeq: 41 }), []);
   assert.deepEqual(await run(44, [{ type: "hello" }]), ["hello"], "an unstamped hello is never covered");
   assert.deepEqual(await run(44, [{ type: "hello", seq: 41 }, { type: "hello", seq: 41 }]), ["hello"], "a socket that came back is news: what it missed carries no stamp");
   // ...and it is judged once the reads on their way are back - one of them may be the older one

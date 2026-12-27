@@ -30,7 +30,6 @@ import TerminalIcon from "@mui/icons-material/Terminal";
 import OpenInNewIcon from "@mui/icons-material/OpenInNew";
 import api from "./api";
 import ModelPick from "./ModelPick.jsx";
-import { takeLists } from "./connectorLists.js";
 import { connectTool, signState, toolGuide } from "./videoSignIn.js";
 import { removeWords, usedBy } from "./connectorUses.js";
 import { nothingMatches } from "./searchHits.js";
@@ -2370,8 +2369,7 @@ export default function ConnectorsView({ onNavigate, browse = null, browseState 
 
   const load = useCallback(async () => {
     try {
-      // the page's read ahead the first time (connectorLists.js); every load after it - a save, a sync - reads anew
-      const [c, s, t] = await (takeLists() || Promise.all([api.get("/api/connectors"), api.get("/api/sources"), api.get("/api/report-types")]));
+      const [c, s, t] = await Promise.all([api.get("/api/connectors"), api.get("/api/sources"), api.get("/api/report-types")]);
       setConnectors(c.data.data || []); setNOn(c.data.connected ?? null); setSources(s.data.data || []); setTypes(t.data.data || []);
     } catch (e) { setErr(e?.response?.data?.detail || "Failed to load connectors"); }
   }, []);

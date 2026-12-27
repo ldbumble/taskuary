@@ -2111,8 +2111,9 @@ const TestLine = ({ test, mt = 1, cid }) => {
 export const ConnCard = ({ c }) => {
   const st = CARD_STATE[connState(c)], extra = st.width - 1;
   const ring = extra > 0 ? `inset 0 0 0 ${extra}px ${st.border}` : "";
+  const [, name, tail = ""] = /^(.+?)( \([^)]*\)| transcription)?$/.exec(c.title || "") || [null, c.title];
   return (
-    <Box {...pressable(c.go, !c.planned)} data-tq-card={c.key} title={c.status || undefined}
+    <Box {...pressable(c.go, !c.planned)} data-tq-card={c.key} title={[tail && c.title, c.status].filter(Boolean).join(" · ") || undefined}
       sx={{ ...FOCUS_RING, bgcolor: st.bg, border: `1px solid ${st.border}`, boxShadow: ring || "none", borderRadius: 2.5, p: 1.6, boxSizing: "border-box",
         opacity: c.planned ? 0.5 : connState(c) === "off" ? 0.85 : 1, cursor: c.planned ? "default" : "pointer",
         transition: "border-color .15s, box-shadow .15s",
@@ -2123,20 +2124,27 @@ export const ConnCard = ({ c }) => {
           {c.channel === "cli" ? <TerminalIcon sx={{ fontSize: 17, color: "var(--tq-link, #55697a)" }} />
             : <ChannelIcon channel={c.channel} sx={{ fontSize: 17 }} />}
         </Box>
-        <Typography noWrap data-tq-setup-label="" sx={{ color: INK, fontWeight: 600, fontSize: 13, flex: 1, minWidth: 0 }}>{c.title}</Typography>
+        {/* THE NAME STANDS WHOLE (2026-12-26: "Amazon (Seller Central &...", "North..." beside its pill): what does not fit beside it - its own brackets,
+            then the pill its border and its line already say - drops to a second row this one does not show */}
+        <Box sx={{ flex: 1, minWidth: 0, height: 20, overflow: "hidden", display: "flex", flexWrap: "wrap", alignItems: "center", alignContent: "flex-start", rowGap: 1 }}>
+        {[name, tail].map((words, i) => words && (
+          <Typography key={i} noWrap component="span" {...(i ? {} : { "data-tq-setup-label": "" })}
+            sx={{ color: INK, fontWeight: 600, fontSize: 13, lineHeight: "20px", flex: "0 1 auto", maxWidth: "100%", whiteSpace: "pre" }}>{words}</Typography>
+        ))}
         {c.ids?.length > 1 && (
-          <Box component="span" data-tq-conn-count={c.ids.length} sx={{ flexShrink: 0, px: 0.75, py: 0.1, borderRadius: 99, fontSize: 10, fontWeight: 600,
+          <Box component="span" data-tq-conn-count={c.ids.length} sx={{ flexShrink: 0, ml: "auto", px: 0.75, py: 0.1, borderRadius: 99, fontSize: 10, fontWeight: 600,
             lineHeight: 1.6, color: "var(--tq-link, #55697a)", bgcolor: "var(--tq-inset, #e9e3d8)" }}>{c.ids.length} connections</Box>
         )}
         {/* ...not under a heading that has said it already (Connected): there the name has the room */}
         {connState(c) === "on" && !c.plain && !c.said && (
-          <Box component="span" data-tq-conn-pill sx={{ flexShrink: 0, px: 0.75, py: 0.1, borderRadius: 99, fontSize: 10, fontWeight: 600,
+          <Box component="span" data-tq-conn-pill sx={{ flexShrink: 0, ml: "auto", px: 0.75, py: 0.1, borderRadius: 99, fontSize: 10, fontWeight: 600,
             lineHeight: 1.6, color: "var(--tq-success, #47654a)", bgcolor: "var(--tq-inset, #e8efe6)", border: "1px solid var(--tq-border, #c9d8c5)" }}>Connected</Box>
         )}
+        </Box>
         <Box sx={{ width: 7, height: 7, borderRadius: "50%", bgcolor: connDot(c), flexShrink: 0 }} />
         {c.remove && <CardRemove {...c.remove} />}
       </Box>
-      <Typography sx={{ color: FAINT, fontSize: 11.5, lineHeight: 1.5, pt: 1, minHeight: "3em", boxSizing: "content-box",
+      <Typography sx={{ color: FAINT, fontSize: 11.5, lineHeight: 1.5, pt: 1, minHeight: "3em", boxSizing: "content-box", textWrap: "pretty",
         display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical", overflow: "hidden" }}>
         {c.desc}
       </Typography>

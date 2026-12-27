@@ -20,7 +20,7 @@ test("more to come is seen: the row fades out on the side that has more, and on 
 });
 
 test("the lit chip is brought to the middle by moving the row, never the page", () => {
-  const at = src.indexOf("const chips = useRef(null)"), move = src.slice(at, src.indexOf("return (", at));
+  const at = src.indexOf("const chips = useRef(null)"), move = src.slice(at, src.indexOf("return (\n", at));
   assert.match(move, /useLayoutEffect\(/); assert.match(move, /box\.scrollTo\(\{ left: /); assert.doesNotMatch(move, /scrollIntoView|top:/);
   assert.match(move, /prefers-reduced-motion: reduce/); assert.match(move, /\[many, section, folded, sections\.length\]/);
   assert.match(move, /new ResizeObserver\(\(\) => \{ if \(box\.clientWidth !== width\) \{ width = box\.clientWidth; place\("auto"\); \} \}\)/, "and again when the phone is turned");

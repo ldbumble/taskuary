@@ -2,6 +2,21 @@
 
 What each release changed, newest first. Ask the Assistant "what changed in the last update?" and it reads this page.
 
+## 0.5.1.14 - 2026-12-27
+
+- One scrollbar look, Connections opens on what is connected, and a card not set up says what it is for
+- The only thing on the canvas leaves nothing to scroll; no Connected pill under Connected
+- A connection's name stands whole on its card
+- A failing MCP road is in Connected; a CLI gone from this computer is not
+- An OpenCode card's first task no longer stands silent, and a lost call is let go in minutes
+- A window that stopped reading holds up no other
+- Two quick picks are sent, a refused press says why, and a line that failed is back in its task's box
+- What he does, and what comes in, reaches the agent once: a lost call, a turn that died, a card of several
+- What woke the agent is heard as its AI is asked, and a question put with no turn at work stays his to answer
+- A call of several made again answers for all of them, and a line that failed comes back once
+- Recover interrupted card replies and queued follow-ups
+- What he asks for again after a settled card is a new card
+
 ## 0.5.1.13 - 2026-12-27
 
 - Every box in the chat is one soft gray (#335)

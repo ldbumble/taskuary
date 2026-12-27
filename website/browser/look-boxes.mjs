@@ -4,8 +4,9 @@ const OUT = path.resolve(process.argv[2]), theme = process.argv[3], sleep = (ms)
 const IN = ".tq-aui-chat .tq-aui-arrived:not(.tq-aui-arrived-own):not(.tq-aui-arrived-press), .tq-aui-chat [data-tq-auto-line] .tq-aui-user-bubble", HIS = ".tq-aui-chat .tq-aui-user:not([data-tq-auto-line]) .tq-aui-user-bubble, .tq-aui-chat .tq-aui-arrived.tq-aui-arrived-own, .tq-aui-chat .tq-aui-arrived.tq-aui-arrived-press";
 const line = "background:var(--tq-panel,#fff)!important;border-color:var(--tq-border-strong,#c9c2b5)!important";
 const LOOKS = { today: "", a: `${IN},${HIS}{${line}}`,
-b: `${IN}{${line}}${HIS}{background:color-mix(in srgb,var(--tq-tint-slate,#e4e9ee) 80%,var(--tq-panel,#fff))!important;border-color:transparent!important}`,
-  c: `${IN}{${line}}${HIS}{background:color-mix(in srgb,var(--tq-inset,#f1eee7) 100%,var(--tq-panel,#fff))!important;border-color:transparent!important}` };
+  b: `${IN}{${line}}${HIS}{background:color-mix(in srgb,var(--tq-tint-slate,#e4e9ee) 80%,var(--tq-panel,#fff))!important;border-color:transparent!important}`,
+  c: `${IN}{${line}}${HIS}{background:color-mix(in srgb,var(--tq-link,#55697a) 14%,var(--tq-panel,#fff))!important;border-color:transparent!important}`,
+  d: `${IN}{${line}}${HIS}{background:color-mix(in srgb,var(--tq-link,#55697a) 20%,var(--tq-panel,#fff))!important;border-color:transparent!important}` };
 const h = await startHarness(), log = []; let tid = 0;
 try { for (const [w, H, d] of [[1440, 1150, 2], [390, 1100, 3]]) { const page = await h.newPage(); page.on("pageerror", (e) => /localStorage/.test(e.message) || log.push(`pageerror ${e.message}`)); await page.setViewport({ width: w, height: H, deviceScaleFactor: d });
   await page.emulateMediaFeatures([{ name: "prefers-color-scheme", value: theme }, { name: "prefers-reduced-motion", value: "reduce" }]);

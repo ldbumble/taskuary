@@ -2113,7 +2113,7 @@ export const ConnCard = ({ c }) => {
   const ring = extra > 0 ? `inset 0 0 0 ${extra}px ${st.border}` : "";
   const [, name, tail = ""] = /^(.+?)( \([^)]*\)| transcription)?$/.exec(c.title || "") || [null, c.title];
   return (
-    <Box {...pressable(c.go, !c.planned)} data-tq-card={c.key} title={[tail && c.title, c.status].filter(Boolean).join(" · ") || undefined}
+    <Box {...pressable(c.go, !c.planned)} data-tq-card={c.key} title={[tail && c.title, c.status].filter(Boolean).join(" · ").replace(/\s+/g, " ") || undefined}
       sx={{ ...FOCUS_RING, bgcolor: st.bg, border: `1px solid ${st.border}`, boxShadow: ring || "none", borderRadius: 2.5, p: 1.6, boxSizing: "border-box",
         opacity: c.planned ? 0.5 : connState(c) === "off" ? 0.85 : 1, cursor: c.planned ? "default" : "pointer",
         transition: "border-color .15s, box-shadow .15s",
@@ -2144,7 +2144,7 @@ export const ConnCard = ({ c }) => {
         <Box sx={{ width: 7, height: 7, borderRadius: "50%", bgcolor: connDot(c), flexShrink: 0 }} />
         {c.remove && <CardRemove {...c.remove} />}
       </Box>
-      <Typography sx={{ color: FAINT, fontSize: 11.5, lineHeight: 1.5, pt: 1, minHeight: "3em", boxSizing: "content-box", textWrap: "pretty",
+      <Typography sx={{ color: FAINT, fontSize: 11.5, lineHeight: 1.5, pt: 1, minHeight: "3em", boxSizing: "content-box", textWrap: "pretty", whiteSpace: "pre-line",
         display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical", overflow: "hidden" }}>
         {c.desc}
       </Typography>
@@ -2699,7 +2699,7 @@ export default function ConnectorsView({ onNavigate, browse = null, browseState 
         onBrowseState?.({ ...browseState, section: asking ? c.crumb || sec : sec, open: c.key,
           connector: c.key === "agents" ? "cli-agents" : /^[cds](\d+)$/.exec(c.key)?.[1] || "" }); }) }} /> })),
       detail, openKey: browseState.open || (conn ? `c${conn.ConnectorId}` : ""),
-      openLabel: openCard ? `the ${openCard.title} connector card (Connections), ${{ on: "connected: ", failing: "needs attention: " }[cardState(openCard)] || ""}${openCard.status || openCard.desc}` : conn ? `the ${conn.Name} connector card (Connections)` : "",
+      openLabel: openCard ? `the ${openCard.title} connector card (Connections), ${{ on: "connected: ", failing: "needs attention: " }[cardState(openCard)] || ""}${(openCard.status || openCard.desc || "").replace(/\s+/g, " ")}` : conn ? `the ${conn.Name} connector card (Connections)` : "",
       search: <BrowseSearch name="Search connectors" value={q} onChange={search} words={pageWords} />,
       query: asking ? q : "", plain: said.plain, empty: "Nothing in this section yet.", noneAction: said.plain ? <NoCard q={said.plain} onSignins={toSignins} /> : null,
       // a card removed is gone, and the page back on the list: its Undo stands here (RemoveConnection)

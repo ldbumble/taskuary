@@ -12,7 +12,7 @@
    a line first drawn in an item's box stood left at 88% and kept that width in the chat (09d2c89b7). LOCKED (chatLayout.js) */
 .tq-aui-message.tq-aui-user { grid-template-columns: minmax(0, 1fr); justify-items: end; }
 .tq-aui-user .tq-aui-user-bubble { justify-self: end; max-width: var(--tq-bubble-w); }
-.tq-aui-user-bubble { box-sizing: border-box; min-width: 0; border: 1px solid var(--tq-border, #dfdbd3); background: var(--tq-inset, #f1eee8); border-radius: 13px; padding: 9px 13px; font-size: 13px; line-height: 1.48; overflow-wrap: anywhere; word-break: break-word; white-space: pre-wrap; }
+.tq-aui-user-bubble { box-sizing: border-box; min-width: 0; border: 1px solid transparent; border-radius: 13px; padding: 9px 13px; font-size: 13px; line-height: 1.48; overflow-wrap: anywhere; word-break: break-word; white-space: pre-wrap; }
 /* A LINE ON THE RIGHT LANDS (landLine.js; the owner, 2026-12-24 and 25) - his own, a mail, a Teams line, a routine's: larger and lifted off the page, it settles
    to its size in one slow float, no bounce. What came from elsewhere settles where it stands; his own floats up out of the box he typed it in, a copy of it
    over the chat (.tq-land-air) while its place waits for it. Painted only - nothing round it moves - and from its right edge, so it never reaches past the
@@ -53,11 +53,11 @@
   @keyframes tqLandClears { from, 18% { opacity: 0; } 50% { opacity: 1; } to { opacity: 0; } }
   @keyframes tqLandLift { from, 35% { opacity: 1; } to { opacity: 0; } }
 }
-/* WHOSE WORDS THEY ARE, SEEN BY THE BOX ALONE (the owner, 2026-12-25, of the round marks beside each box: "I don't love the logo on the right side of
-   the box ... maybe it should just be the outline of the actual input"): his own words stand in the outline of the box he typed them in, with nothing
-   beside it; what came from anywhere else is a soft fill with no line round it, its place's bare logo before the name in its head (SourceMark.jsx) */
-.tq-aui-chat .tq-aui-user .tq-aui-user-bubble, .tq-aui-chat .tq-aui-arrived.tq-aui-arrived-own { background: var(--tq-panel, #fff); border-color: var(--tq-border-strong, #c9c2b5); }
-.tq-aui-chat .tq-aui-arrived:not(.tq-aui-arrived-own), .tq-aui-chat [data-tq-auto-line] .tq-aui-user-bubble { background: var(--tq-inset, #f1eee7); border-color: transparent; }
+/* WHOSE WORDS THEY ARE, SAID BY THE HEAD ALONE: EVERY BOX IN THE CHAT IS ONE SOFT GREY, NO LINE ROUND IT (the owner, 2026-12-27, of a grey fill for
+   what came in beside a white, outlined box for his own: "something doesn't look right about that" - and of the looks drawn side by side: "all gray").
+   What he types or presses, a mail, a Teams line, a check-back, an ask nobody typed, a line that waits: its place's bare logo and its name head it
+   (SourceMark.jsx), and his own words have no head. The small grey words and the lines drawn inside are a step stronger than on the page, to show on the fill */
+.tq-aui-user-bubble, .tq-aui-chat .tq-aui-arrived, .tq-conv-pending-row { --tq-muted: var(--tq-bubble-muted, #645e54); --tq-border: var(--tq-bubble-line, #d3d0ca); background: var(--tq-bubble, #efeeed); }
 .tq-aui-head-mark { display: inline-grid; place-items: center; width: 14px; height: 14px; margin-right: 6px; vertical-align: -2.5px; }
 /* ...a chat drawn in a narrow pane keeps less room at its sides */
 @container tq-chat (max-width: 520px) { .tq-aui-viewport { padding-left: 12px; padding-right: 12px; } }
@@ -233,7 +233,7 @@
 .tq-aui-chat .tq-aui-agent-body:empty { display: none; }
 /* THE OWNER'S SIDES RULE (2026-11-11): "right side triggers agent, left side does not" - what came in, which the agent hears, stands on the
    right with his lines; his own reply from outside (his phone, his mailbox), which starts nothing, on the left */
-.tq-aui-chat .tq-aui-arrived { justify-self: end; box-sizing: border-box; max-width: var(--tq-bubble-w); border-top: 0; margin: 0; padding: 9px 13px; border: 1px solid; border-radius: 13px; }
+.tq-aui-chat .tq-aui-arrived { justify-self: end; box-sizing: border-box; max-width: var(--tq-bubble-w); border-top: 0; margin: 0; padding: 9px 13px; border: 1px solid transparent; border-radius: 13px; }
 .tq-aui-chat .tq-aui-brief { justify-items: end; }
 .tq-aui-chat .tq-aui-arrived-own { justify-self: start; }
 .tq-aui-chat .tq-aui-arrived-head { color: var(--tq-muted, #6b6559); font-weight: 600; font-size: 11.5px; }
@@ -284,7 +284,7 @@
 .tq-conv > [data-tq-late] { display: block; height: var(--tq-row-kept, 120px); }
 .tq-aui-viewport:has(> .tq-sheet) { overflow-anchor: none; }      /* the chat pins its own end (GeneralWorkspace): the browser's anchoring moved it back as a turn's steps folded */
 .tq-conv-pending-more { font-size: 11.5px; color: var(--tq-muted, #6e685f); }
-.tq-conv-pending-row { display: flex; align-items: center; gap: 6px; max-width: min(80%, 600px); padding: 4px 5px 4px 13px; border: 1px solid var(--tq-border, #e4e0d9); border-radius: 13px; background: var(--tq-inset, #f4f1ea); font-size: 14px; line-height: 1.5; color: var(--tq-muted, #6e685f); }      /* ...larger and grey while it waits; it fills in and sinks to size where it is heard (data-tq-land) */
+.tq-conv-pending-row { display: flex; align-items: center; gap: 6px; max-width: min(80%, 600px); padding: 4px 5px 4px 13px; border: 1px solid transparent; border-radius: 13px; font-size: 14px; line-height: 1.5; color: var(--tq-muted, #6e685f); }      /* ...larger and grey while it waits; it fills in and sinks to size where it is heard (data-tq-land) */
 .tq-conv-pending-act { flex: 0 0 auto; display: inline-flex; align-items: center; padding: 1px 6px; border: 0; border-radius: 10px; background: none; color: var(--tq-muted, #6e685f); font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; }
 .tq-conv-pending-act:hover { color: var(--tq-text, #292824); background: var(--tq-panel, #fff); }
 .tq-conv-pending-words { flex: 1 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

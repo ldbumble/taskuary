@@ -2,6 +2,10 @@
 
 What each release changed, newest first. Ask the Assistant "what changed in the last update?" and it reads this page.
 
+## 0.5.1.25 - 2026-12-28
+
+- Offer Acropora Email for Outlook and Teams while keeping custom registration the default
+
 ## 0.5.1.24 - 2026-12-28
 
 - One Prepare on a meeting, open at once; a routine can keep its task open for a decision; no empty bar over the day

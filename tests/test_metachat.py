@@ -458,6 +458,11 @@ def test_the_number_on_him_is_the_one_every_surface_says_a_reply_he_owes_in_it(w
     from taskuary import ingest, lanes, railwalk
     s, c = w; task(s, 'Answer Gail', Tags=ingest.REPLY_TAG); got = read(c)
     assert got['on_you'] == lanes.census(railwalk._known(s))['on_you'] >= 1 and got['decisions'] == []
+    # ...said in words with no AI connected, there and on the phone, over a rail that holds more than what is on him
+    task(s, 'Bank details'); s.update_task(task(s, 'Signs'), {'Status': 'waiting'}, 'owner')
+    n = read(c)['on_you']; c.post('/api/metachat/turn', json={'line_id': 'l1', 'text': 'What is left?'}); own = read(c)['talk'][-1]['text']
+    with concierge.delivering(concierge.PHONE): phone = concierge.say(s, 'What is left?')['say']
+    assert n == read(c)['on_you'] and all(x.startswith(f'{n} things need you: ') and '1 more listed: ' in x for x in (own, phone)), (n, own, phone)
 
 
 # ── what the model may do there: read and show. The rest waits for his press ───────────────────────────

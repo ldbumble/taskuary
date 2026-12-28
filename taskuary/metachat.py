@@ -59,17 +59,19 @@ def decisions(store, tasks: dict, status: dict) -> list:
     return sorted(out, key=lambda d: (d['state'] != 'pending', d['kind'] == QUESTION, d['since'] or float('inf'), d['id']))
 
 
-def _counts(store) -> dict:
-    "How many rows his inbox holds, a section at a time, off the rail this process already knows (railwalk._known)."
-    from . import lanes, railwalk
-    n = collections.Counter(lanes.level_of(r) for r in railwalk._known(store))
+def _counts(rows) -> dict:
+    "How many rows his inbox holds, a section at a time."
+    from . import lanes
+    n = collections.Counter(lanes.level_of(r) for r in rows)
     return {s['key']: {'word': s['word'], 'n': n[s['key']]} for s in lanes.SECTIONS if n[s['key']]}
 
 
 def snapshot(store) -> dict:
     "What waits on him, his conversation here, and - for the one line over it - who is at work, how much is left in his inbox, and how much of it is his move (lanes.census, as every surface counts it)."
-    from . import lanes, railwalk
+    from . import funnel, lanes
     from .readonce import once
+    # ...the rail as every surface reads it: the last one built, kept from before a write, said one number here and another in the answer under it
+    rail = funnel.pile(store, quiet=True, wait=False).get('items') or []
     with once():
         # ...the open tasks alone, however many he ever closed
         ids = [r['TaskId'] for r in store._rows("SELECT TaskId FROM task WHERE Status IN ('open','in_progress','waiting')")]
@@ -78,7 +80,7 @@ def snapshot(store) -> dict:
         waits = decisions(store, tasks, status); on = {d['tid'] for d in waits}
         return {'decisions': waits, 'working': [{'tid': i, 'ref': task_ref(i), 'title': tasks[i].get('Title') or ''} for i, st in sorted(status.items())
                                                 if (st or {}).get('working') and i not in on and tasks[i].get('SourceRef') != general.DOCK_TAG],
-                'inbox': _counts(store), 'on_you': lanes.census(railwalk._known(store))['on_you'], 'talk': talk(store), 'busy': bool(_BUSY.get(store))}
+                'inbox': _counts(rail), 'on_you': lanes.census(rail)['on_you'], 'talk': talk(store), 'busy': bool(_BUSY.get(store))}
 
 
 # WHAT HE SAYS HERE. One turn, read by the Assistant his phone has (concierge.say) in a conversation and a place of its own (railwalk.seat): what is said

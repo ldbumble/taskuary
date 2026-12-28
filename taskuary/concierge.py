@@ -2211,13 +2211,15 @@ def _finished(item: dict) -> str:
 
 
 def waiting_line(items: list) -> str:
-    """'4 waiting: 2 questions for you, 1 draft to approve, 1 report.' - the pile in words, counted by code. Each kind's counted
-    words are lanes.json `item_kinds` - never an internal name (the goal kinds printed raw, "1 goal_slipped", B14)."""
+    """'3 things need you: 2 drafts to approve, 1 agent question. 1 more listed: 1 report.' - the pile in words, by the count every surface
+    gives (lanes.on_you): "4 waiting" stood under a headline that read three. Each kind in lanes.json `item_kinds`' words, never an internal
+    name (the goal kinds printed raw, "1 goal_slipped", B14)."""
     live = [i for i in items or [] if not i.get('settling')]
     if not live: return "Nothing is waiting."
-    kinds = Counter(str(i.get('kind') or '') for i in live)
-    part = ', '.join(lanes.kind_says(k, n) for k, n in kinds.most_common())
-    return f"{len(live)} waiting: {part}."
+    says = lambda rows: ', '.join(lanes.kind_says(k, n) for k, n in Counter(str(i.get('kind') or '') for i in rows).most_common())
+    mine, rest = [i for i in live if lanes.on_you(i)], [i for i in live if not lanes.on_you(i)]
+    return ' '.join(([f"{plural(len(mine), 'thing needs', 'things need')} you: {says(mine)}."] if mine else [])
+                    + ([f"{len(rest)} {'more listed' if mine else 'listed, none of them on you'}: {says(rest)}."] if rest else []))
 
 
 def _from_you(store, item: dict, n: int = 2) -> str:

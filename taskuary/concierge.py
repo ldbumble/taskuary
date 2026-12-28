@@ -3570,7 +3570,9 @@ def call_turn(store, tid: int, call: dict, item: dict | None, text: str, actor: 
         live = kind in ('agent.answer', 'agent.tell') and (_on_task(t, store) or (store.get_task(t) or {}).get('RunStatus') == 'running' or _queued(store, t))
         # ...but words for an agent the owner stopped, or a restart cut off, ARE "carry on" (the overnight run, 2026-11-03: "carry on with the
         # vendor notes" was answered "press Try again or Run another agent"): its saved conversation picks up with them as the owner's note
-        if kind in ('agent.answer', 'agent.tell') and not live and continuable(store, t):
+        # ...but its answer to the question on the table is that question's, whether or not a run of it is up (workerstate.answer carries it there)
+        his = kind == 'agent.answer' and it.get('target') and int(it.get('tid') or 0) == int(t)
+        if kind in ('agent.answer', 'agent.tell') and not live and not his and continuable(store, t):
             kind, params = 'agent.continue', {**params, 'note': str(params.pop('text', '') or '')}
         elif (kind in ('agent.answer', 'agent.tell') and not live
                 and not (kind == 'agent.answer' and it.get('kind') == 'agent' and int(it.get('tid') or 0) == int(t))):
@@ -5774,11 +5776,11 @@ def handle_of(i: dict) -> str:
 
 
 def say(store, text: str, key: str = None, llm=None, actor: str = 'owner', trace=None, cancel=None, item: dict | None = None,
-        images: list | None = None) -> dict:
+        images: list | None = None, asked: dict | None = None) -> dict:
     from . import demo
     token = _TURN.set({})
     # ...the demo's script answers only its suggestions, and its "only those" line carries them as chips (demo.with_prompts)
-    try: return demo.with_prompts(_say(store, text, key, llm, actor, trace, cancel, item, images))
+    try: return demo.with_prompts(_say(store, text, key, llm, actor, trace, cancel, item, images, asked))
     finally: _TURN.reset(token)
 
 
@@ -5833,7 +5835,7 @@ class _Timed:
 
 
 def _say(store, text: str, key: str = None, llm=None, actor: str = 'owner', trace=None, cancel=None, item: dict | None = None,
-         images: list | None = None) -> dict:
+         images: list | None = None, asked: dict | None = None) -> dict:
     """The owner's words, answered briefly - about the item on the table when there is one. The MODEL interprets
     them (PW-121): a question is answered, a subject named is pulled in, and a decision brings its item up with the
     row's own button for it lit (routes, 2026-10-19) - on a phone, a proposal answered yes or no - except Next, which
@@ -5847,6 +5849,8 @@ def _say(store, text: str, key: str = None, llm=None, actor: str = 'owner', trac
     if item is None: item = funnel.next_item(store, key, items=funnel.full_items(store)) if key else None   # the route already built it
     # ...and a task opened by name or from the rail may not be in the pile at all: it is still what is on screen (2026-10-01)
     if item is None and key: item = funnel.item_for_key(store, key)
+    # ...and the question on it is the one the chat SHOWED him (`asked`), never one asked since
+    if item and asked is not None: item = {**item, 'target': asked.get('target') if asked.get('tid') == item.get('tid') else None}
     # "1" MEANS THE SAME THING ON BOTH SCREENS. The phone numbers its options because a chat has no
     # buttons, and the owner, having answered by number there, typed "1" on the desktop too - where it
     # was just a digit for the model to interpret, so it answered about something else entirely (the

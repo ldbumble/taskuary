@@ -2273,7 +2273,7 @@ def _run_kind(op: dict, background: BackgroundTasks):
         return out
     if kind == 'agent.answer':
         # the exact outstanding request of the run that asked (PW-138/139); nothing asked = the waiting room (PW-140)
-        from . import general
+        from . import general, workerstate
         # ...in the owner's words, never a "yes" made up for them (B12, 2026-10-11): an empty answer reached a permission
         # prompt as yes, and "which branch?" as the word yes
         said = ' '.join(str(p.get('text') or '').split())
@@ -2281,7 +2281,7 @@ def _run_kind(op: dict, background: BackgroundTasks):
         out = general.to_agent(store, tid, said, ACTOR, frm='owner', request='open', owner=p.get('owner') or None, target=p.get('target') or None,
                                files=prompt_images(p.get('files')) or None, wait=False)
         if out['state'] == 'no_request': return waitroom_add(tid, {'text': said, 'owner': p.get('owner'), 'files': p.get('files')})
-        if not out['delivered'] and not out.get('kept'): raise RuntimeError(f"{out['state']}: {out.get('why') or ''}")
+        if not workerstate.accepted(out) and not out.get('kept'): raise RuntimeError(f"{out['state']}: {out.get('why') or ''}")
         return out
     # THE OWNER'S NEXT PROMPT TO AN AGENT AT WORK (the owner, 2026-11-02: "send a new prompt into the general/coding agent"): the page's
     # Tell the agent - typed in now when it is parked at its prompt, else held in the waiting room and typed at its next stop
@@ -3368,13 +3368,13 @@ def assistant_message(task_id: int, body: AssistantMessageBody):
     # ended): it waits by the box (conversation.items `pending`) and the turn that takes it is the one that answers for it
     # ...AND ONE SENT TO AN AGENT AT REST TOO (the load run, 2026-11-24: held until its turn ended, up to 242 s behind a full house, each a
     # request thread borrowed): kept and heard, its turn begun behind the answer - the chat draws the reply as it comes, a failed start in place
-    from . import general
+    from . import general, workerstate
     try: out = _say(task_id, body, wait=False, **({'target': body.target} if body.target else {}))
     except general.Stale as e: raise HTTPException(409, str(e))
     except (ValueError, RuntimeError) as e: return _chat_failed(e)
     # ...one question's answer that went to its worker and not as a line says what became of it (workerstate.answer)
     # - and one a stranger's Trust holds back is kept only where a line of his was (`kept`): else it was refused, and his words stay in his box
-    if isinstance(out, dict) and out.get('delivered') is False and not out.get('kept'): raise HTTPException(409 if out['state'] in ('resolved', 'stale') else 422, out.get('why') or out['state'])
+    if isinstance(out, dict) and out.get('delivered') is False and not workerstate.accepted(out) and not out.get('kept'): raise HTTPException(409 if out['state'] in ('resolved', 'stale') else 422, out.get('why') or out['state'])
     return {'reply': '', 'kept': True, **({'state': out['state']} if isinstance(out, dict) and out.get('state') else {})}
 
 @app.post('/api/tasks/{task_id}/waiting/{line_id}/drop')

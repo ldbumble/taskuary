@@ -1166,7 +1166,9 @@ def respond(store, channel: str, chat: str, question: str, connector_id: int, po
         with concierge.delivering(concierge.PHONE), devphone.armed(store):
             # the item on the table is the walk's own, persisted and validated here - a phone has no
             # client state to send, and the key is all say() needs to build the item afresh
-            item = concierge.restore_current(store, tid)
+            item, asked = concierge.restore_current(store, tid), shown_asking(store, channel, chat)
+            # ...the question his words answer is the one he was SHOWN, never one its agent asked since
+            if item: item = {**item, 'target': asked.get('target') if asked.get('tid') == item.get('tid') else None}
             creating = f'phone_create:{channel}:{chat}'
             pending_task = store.get_setting(creating)
             question, picked = (question, False) if pending_task and not poll else resolve_index(store, channel, chat, question, poll=poll)   # "2" is the words we numbered
@@ -1188,7 +1190,7 @@ def respond(store, channel: str, chat: str, question: str, connector_id: int, po
             # ...spent by a PICK now; words spend it only when their answer goes out - a tap made while the model is
             # still thinking about typed words must find its list (PickJumpsTheQueueTests)
             if picked: forget_offered(store, channel, chat)
-            _ACTS.rows = None
+            _ACTS.rows = _ACTS.asked = None
             # HELP AND STOP ARE BUILT IN (A16, 2026-10-22): "/help" and "/stop" went to the model and came back "Ok." - the two words a
             # stranger to the chat reaches for first answer here, with no model, on both channels
             if pending_task:
@@ -1305,7 +1307,7 @@ def respond(store, channel: str, chat: str, question: str, connector_id: int, po
                 forget_offered(store, channel, chat)
                 send(store, channel, chat, run_act(store, land_pick, item), connector_id)
                 return
-            out = concierge.say(store, question, key=concierge.current_key(store, tid) or None, actor='owner', cancel=cancel, images=images or None)
+            out = concierge.say(store, question, key=concierge.current_key(store, tid) or None, actor='owner', cancel=cancel, images=images or None, asked=asked)
             if cancel is not None and cancel.is_set(): return          # a pick came in behind it and answers instead
             if out.get('no_brain') and not picked:
                 # NO AI TO READ THE WORDS (F10): "next" typed over a list holding Next is that choice's own label - the poll vote said
@@ -1435,11 +1437,11 @@ def _tell_answer(store, item: dict, words: str, actor: str, files=None) -> str:
     # ...to the one question his tap stood under (`target`, workerstate.ask_id): asked another since, the same word is no answer to that one
     try: out = general.to_agent(store, int(item['tid']), words, actor, frm='owner', request='open', target=item.get('target') or None, files=files or None, wait=False) if item.get('tid') else dict(workerstate.NO_REQUEST)
     except ValueError as e: return stuck(store, str(e))
-    if out.get('delivered'):
+    if workerstate.accepted(out):
         # ...never the last word: it is followed up here when the agent is done with it, and the walk goes on meanwhile
         from . import concierge
-        # ...typed and its Enter not heard from yet is on its way, never told (workerstate._put): its outcome is said on the task
-        said = f'{"On its way to" if out.get("state") == "sending" else "Told"} {who}: "{words}".' + (f' {PROMISE_LINE}' if promise(store, item['tid']) else '')
+        # ...not taken yet is on its way, never told: its outcome is said on the task
+        said = f'{"Told" if out.get("delivered") else "On its way to"} {who}: "{words}".' + (f' {PROMISE_LINE}' if promise(store, item['tid']) else '')
         return turn_text({'say': said, 'item': None}, store=store, extra=[(concierge.CHIP_WORDS['next'], {'t': 'next'})])
     return f'Could not get that to {who} ({out.get("state")}): {out.get("why") or ""}'.strip()
 
@@ -1597,6 +1599,7 @@ ALT_QUESTION = {'not_ours': 'How far?', 'agent': 'Which agent?'}
 def _pinned(store, item: dict | None, verb: str) -> dict:
     """What a pick must still find when it lands: the draft this message showed (verdicts.draft_revision). The yes is
     pressed off THIS message, and an agent's `taskuary --reply` can rewrite the draft before the owner answers."""
+    if verb == 'answer_agent': return {'target': (item or {}).get('target')}          # ...the question this message showed
     # ...either send: Send and close leads the draft's chips (the owner, 2026-11-03), and a draft rewritten under it is no more sent by it
     if verb not in ('approve', 'send_close') or store is None or not (item or {}).get('rid'): return {}
     from . import verdicts
@@ -2055,7 +2058,7 @@ def _run_act(store, act: dict, item: dict | None, actor: str = 'owner') -> str:
             return turn_text({'say': f"Remind you about {on.get('ref') or on.get('title') or 'this'} when? Or say a day.", 'item': None},
                              store=store, extra=rows + [('Cancel', {'t': 'stay', 'key': key})])
         if verb == 'answer_agent':
-            return _ask_answer(store, on)
+            return _ask_answer(store, {**on, 'target': act.get('target')})
         # SEND TO AGENT ASKS WHAT FIRST (the owner, 2026-10-23), as the desktop's agent box does: the next typed line or voice note is
         # what it should do, and its own button hands it over as it is
         if concierge.canon_verb(verb) in concierge.AGENT_STARTS[:2]:
@@ -3086,6 +3089,7 @@ def turn_text(out: dict, lead: str = '', store=None, extra: list = None, full: b
     if item.get('kind') == 'agent' and item.get('asking') and run_state(store, item)['key'] == 'failed':
         item = {**item, 'asking': False, 'choices': [], 'questions': [], 'state': 'parked'}; out = {**out, 'item': item}
     out, key = _chips_on(store, out, item, table)
+    if item: _ACTS.asked = {k: item.get(k) for k in ('tid', 'target', 'agent')} if item.get('kind') == 'agent' and item.get('asking') else {}
     if item and 'hold' not in item and stranger_held(store, item): item = {**item, 'hold': True}
     if item.get('hold') and 'held' not in item: item = {**item, 'held': hold_of(store, item)}
     if item: out = {**out, 'item': item}
@@ -3290,7 +3294,8 @@ _OFFERED = re.compile(r'^\s*(\d+) · (.+?)\s*$', re.M)
 
 
 ACTS_KEY = 'remote_acts'
-_ACTS = threading.local()                    # label -> act, gathered while a turn is written, kept when it is sent
+SHOWN_KEY = 'remote_shown'                   # the question the last card sent to a chat showed: what his next words there answer
+_ACTS = threading.local()                    # label -> act, and the question drawn (`asked`), gathered while a turn is written, kept when it is sent
 
 
 def _offer(rows):
@@ -3310,8 +3315,14 @@ def remember_offered(store, channel: str, chat: str, text: str) -> list:
         if channel in assistant_bots.KINDS: store.set_setting('bot_buttons:' + chat, '{}', 'assistant')
         store.set_setting(f'{OFFERED_KEY}:{channel}:{chat}', json.dumps(words), 'assistant')
         store.set_setting(f'{ACTS_KEY}:{channel}:{chat}', json.dumps({w: acts[w] for w in words if w in acts}), 'assistant')
-    _ACTS.rows = None
+    if (asked := getattr(_ACTS, 'asked', None)) is not None: store.set_setting(f'{SHOWN_KEY}:{channel}:{chat}', json.dumps(asked), 'assistant')
+    _ACTS.rows = _ACTS.asked = None
     return words
+
+
+def shown_asking(store, channel: str, chat: str) -> dict:
+    try: return json.loads(store.get_setting(f'{SHOWN_KEY}:{channel}:{chat}') or '{}') or {}
+    except ValueError: return {}
 
 
 def forget_offered(store, channel: str, chat: str):

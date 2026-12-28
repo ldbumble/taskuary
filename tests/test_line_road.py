@@ -215,3 +215,23 @@ def test_his_long_line_answering_a_question_card_reaches_the_call_whole_once():
     got = json.loads(agenttools.came(s, [rid], events.render(events.pending(s, tid), fresh=True)))
     told = json.dumps(got, ensure_ascii=False)
     assert line in got['done'] and told.count(line) == 1 and '…' not in told, got
+
+
+def test_a_file_in_his_answer_to_a_held_question_card_reaches_the_call_that_waits(monkeypatch):
+    # the call that waits is answered by the review's kept result; the kept line, with its file, is told to nobody besides
+    import json, threading
+    from fastapi.testclient import TestClient
+    from taskuary import agenttools, config, events, general, presswait, proposals, server
+    from taskuary.store import MemoryStore
+    s = MemoryStore(); monkeypatch.setattr(server, 'store', s)
+    tid = s.create_task({'Title': "Today's post", 'Kind': 'general', 'Status': 'in_progress', 'OriginBase': 'owner'}, 't')
+    agenttools.call(s, tid, 'ask_owner', {'questions': [{'question': 'What idea would you like to post about?'}]}, {})
+    [r] = proposals.asks_waiting(s, tid); rid = r['ReviewId']; c = TestClient(server.app)
+    d = config.home() / 'attachments'; d.mkdir(parents=True, exist_ok=True); f = d / 'review-notes.txt'; f.write_text('Too long.')
+    th = threading.Thread(target=presswait.hold, args=([rid], lambda: (s.get_review(rid) or {}).get('Status') != 'pending'), kwargs={'timeout': 10, 'at': (s, tid)})
+    th.start(); until(lambda: presswait.holding(rid), 5)
+    shown = c.get(f'/api/tasks/{tid}/conversation').json()['answers']; assert shown == f'rv{rid}', 'what his box says it answers'
+    monkeypatch.setattr(general, 'say_line', lambda *a, **k: None)
+    assert c.post(f'/api/tasks/{tid}/assistant/messages', json={'text': 'The review took too long', 'target': shown, 'attachments': [str(f)], 'line_id': 'l-f'}).status_code == 200
+    th.join(10); told = agenttools.came(s, [rid], events.render(events.pending(s, tid), fresh=True))
+    assert 'The review took too long' in told and 'review-notes' in told, told

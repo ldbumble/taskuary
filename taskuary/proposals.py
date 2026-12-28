@@ -440,7 +440,7 @@ def asks_waiting(store, tid) -> list:
 # Settled answered where it stood, each question by its number in his line (workerstate.split_answers); its agent hears his line itself, as
 # the next turn (events._asked: the card's own event is never told)
 BY_LINE = 'answered by his line'
-def by_line(store, tid, text: str, actor: str = 'owner', only: int = None) -> list:
+def by_line(store, tid, text: str, actor: str = 'owner', only: int = None, files=None) -> list:
     """Settle each questions card task `tid` waits on (or the `only` one he answered) with his line `text`: the review ids. A question he picked a choice for on the card (his
     held edit) is answered by that pick - the box answers a card with a question that has no choices, and his picks go with it."""
     from . import presswait
@@ -457,7 +457,8 @@ def by_line(store, tid, text: str, actor: str = 'owner', only: int = None) -> li
                            for i, q in enumerate(qs)], 'by_line': True,
                # ...A CALL WAITS AT THIS CARD (agenttools.held): his line is that call's answer, so it is kept whole here (`line`, an object: the
                # card's own receipt never says it twice) - the split by number cut it at a comma (the HIPAA walk, 2026-12-06)
-               **({'line': {'text': str(text or '').strip()}} if presswait.holding(r['ReviewId'], (store, tid)) else {})}
+               # ...with what he attached to it: the kept line is never told besides
+               **({'line': {'text': str(text or '').strip()}, **({'files': list(files)} if files else {})} if presswait.holding(r['ReviewId'], (store, tid)) else {})}
         store.audit('review', r['ReviewId'], TOLD, 'taskuary', 'system', {'by': BY_LINE})
         if store.decide_review(r['ReviewId'], 'approved', receipt(r, None, res), actor, note=BY_LINE): out.append(r['ReviewId'])
     return out

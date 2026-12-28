@@ -419,13 +419,14 @@ def new_line_id() -> str: return 's' + uuid.uuid4().hex[:14]
 def drop_line(store, tid: int, line_id: str) -> dict:
     """A line of his that waits, taken back before any turn heard it (the waiting room's trash): its kept row goes, and the list names it
     `dropped` so its leaving is his, never a line gone missing. One already heard is the agent's - it stays. -> {ok, why?}"""
-    from . import conversation
+    from . import conversation, workerstate
     with store.lock:
         r = next((c for c in store.list_comments(int(tid), internal=True) if c.get('ActorType') == WAITING_TYPE and (c.get('LineId') or '') == str(line_id)), None)
         if not r or conversation.heard(store, tid, 'line', [line_id]): return {'ok': False, 'why': 'the agent has it already'}
         from . import outputs
         his = outputs.sent(store, tid)
         store.drop_comment(r['CommentId'])
+        workerstate.line_over(store, tid, [line_id], False)            # ...and what it answered waits for him again
         # ...AND THE FILE IT ALONE SENT GOES WITH IT (the attach stress round, 2026-11-18): its copy stayed in the task's folder, where the agent
         # works and where the chat then listed it as the agent's own. One another line of his sent, or an agent wrote since, stays
         for gone in his - outputs.sent(store, tid):
@@ -456,14 +457,16 @@ def take_kept(store, tid: int, ids=None, told: bool = True, **how) -> list:
     """The owner's kept lines (`ids`, else all) taken as his lines of the conversation (store.take_lines) - by the turn that takes them, any
     agent's. `how`: what else this hand-over is (conversation.hear's `turn`, `sid`) - ONE hand-over is written down once, so what it took
     stands together, in the order it came. `told=False`: a line its card's answer already carries to the agent (a questions card he answered
-    in words) - taken, never told again as a line of its own (locked rule 4: his answer reaches the agent once)."""
-    from . import conversation
+    in words), or one whose start failed and whose question is his again - never told as a line of its own (locked rule 4: his answer reaches the
+    agent once)."""
+    from . import conversation, workerstate
     # ...THE HAND-OVER, written down (conversation.hear): from here each stands in the chat where the agent heard it
     # ...heard and taken in ONE step: read between the two, a line that was taken and not yet heard stood for a frame at the time it was
     # typed, above everything that came in since (the recorded flood, 2026-11-11)
     with store.lock:
         rows = [r for r in store.list_comments(tid, internal=True) if r.get('ActorType') == WAITING_TYPE and (ids is None or r['CommentId'] in ids)] if ids is None or ids else []
         conversation.hear(store, tid, rows, **how)
+        workerstate.line_over(store, tid, [r.get('LineId') for r in rows], True)          # ...and the question one answers is answered: this is its receipt
         got = store.take_lines(tid, WAITING_TYPE, USER_TYPE, line_said, ids={r['CommentId'] for r in rows}) if rows else []
     from . import events                 # ...each line one event: what the turn that took it is told (events.take)
     if told: events.said(store, tid, [{'id': r['CommentId'], **line_said(r)} for r in got])
@@ -3992,7 +3995,7 @@ def _keep_line(store, tid: int, text: str, files, actor, line_id, built: bool, b
     turnend.start(store, tid, behind=not rest); begun[0] = True
     # ...ONLY WORDS HE TYPED ANSWER WHAT THE AGENT ASKED HIM (red team round 7: "Find a time", and a follow-up line carrying the other side's
     # subject, settled his questions card as "answered by his line"): a line Taskuary built from a press (`built`) is his press, never his answer
-    answers = ws.line_answers(store, tid, text, actor, target) if text and not built else None
+    answers = ws.line_answers(store, tid, text, actor, target, files, line_id) if (text or target) and not built else None
     if target and not answers: raise Stale(NO_LONGER)
     return t, line_id, wid, answers
 
@@ -4012,6 +4015,7 @@ def _start_behind(store, tid, t, *a):
 
 def _start_line(store, tid, t, text, files, actor, line_id, wid, kw):
     "take_line's last step: the kind's own starter, the line already kept and at work."
+    from . import workerstate
     try:
         if handles(t): return say_line(store, tid, text, files, actor=actor, waiting=wid, line_id=line_id, **kw)
         from . import waitroom
@@ -4025,18 +4029,22 @@ def _start_line(store, tid, t, text, files, actor, line_id, wid, kw):
             conversation.unhear(store, tid, [line_id])        # ...nobody took it: it waits by the box again
         return out
     except Exception as e:
+        # ...A START THAT FAILED UNDER HIS ANSWER GIVES THE QUESTION BACK: his line stays said in the chat, and is not told beside the answer he gives next
+        back = not isinstance(e, Stopped) and workerstate.line_over(store, tid, [line_id], False)
         if not handles(t):
             # ...a coding start that could not happen is said where it happened, and the line is his line of the chat, never retried on
             # every tick of the waiting room's clock (a chat's failed turn keeps its line the same way: send_prompt takes it first)
             answered(tid, every=True, store=store)
-            take_kept(store, tid, {wid})
+            take_kept(store, tid, {wid}, told=not back)
             from .ingest import held_start
             if not held_start(store, tid, e): store.add_comment(tid, 'router', 'agent', f"The agent did not start: {_said(e)}")
         # ...and a chat's turn that could not begin (no AI connected, a refused start) is over from the moment it failed: its failed line said
         # it, and the header read "agent working" over it (the Neon walk, 2026-11-19) - one state, from the turn as it ended
         # ...BUT A TURN HE STOPPED ENDS ONLY ITSELF (Windows CI, 2026-11-21): the lines his stop handed over (stop_turn) start the next turn, and
         # wiped with the stopped one's, nothing was at work under them until that turn took the session - the `finally` counts what still waits
-        elif not isinstance(e, Stopped): answered(tid, every=True, store=store)
+        elif not isinstance(e, Stopped):
+            answered(tid, every=True, store=store)
+            if back: take_kept(store, tid, {wid}, told=False)
         raise
     finally:
         if handles(t): answered(tid, store=store)

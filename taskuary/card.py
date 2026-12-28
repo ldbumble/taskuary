@@ -739,11 +739,11 @@ def press(store, cid, verb: str, text: str = None, **kw) -> dict:
     if cid.isdigit() or cid.startswith('rv'): return _press_review(store, int(cid.lstrip('rv')), verb, text, **kw)
     kind, _, rest = cid.partition(':')
     if kind == 'ask':
-        from . import general
+        from . import general, workerstate
         tid, _, target = rest.partition(':')
         try: out = general.to_agent(store, int(tid), text or '', kw.get('actor') or 'owner', frm='owner', target=target, wait=False)
         except ValueError as e: return {'ok': False, 'did': f'Not answered - {e}.', 'out': {}}
-        ok = bool(out.get('delivered'))
+        ok = workerstate.accepted(out)
         return {'ok': ok, 'did': ('On its way to the agent.' if out.get('state') == 'sending' else 'Told the agent.') if ok else f"Not answered - {out.get('why') or out.get('state') or 'it did not reach the agent'}.", 'out': out}
     return {'ok': False, 'out': {}, 'did': {'land': 'The landing question is answered on the task page - its own buttons say where the work goes.',
                                             'trust': 'Nothing waits but Trust: press Trust on the task, and its agent starts.'}.get(kind, 'No card of that name.')}

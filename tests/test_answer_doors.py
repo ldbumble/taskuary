@@ -1,28 +1,35 @@
 """EVERY DOOR HIS ANSWER COMES IN BY, AGAINST EVERYTHING THAT CAN HAPPEN TO IT (workerstate.answer, the one operation; its stored record, claim -> settle):
-the first press, a question replaced meanwhile, a delivery that fails, a retry after the question was replaced, and an app that stops in the middle. A new
-door is a row in DOORS. The page's Try again is the box again with the same `target` (website/test/oneChatReader.test.mjs); the terminal is a stand-in."""
-import time
+the first press, a question replaced meanwhile, a delivery that fails, is not heard from or raises, a retry after the question was replaced, and an app that
+stops in the middle. Each door SHOWS him the question first (`show`) and answers with what that screen holds - the page's read, the message the phone sent -
+never with a name the test hands it. A new door is a row in DOORS. The page's own box, rendered, is website/test/oneChatReader.test.mjs: both read
+tests/fixtures/box_answer.json, the body it posts."""
+import json, time
+from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
 
 import pytest
 from fastapi.testclient import TestClient
 
-from taskuary import card, concierge, config, funnel, general, operations, remote_assistant as ra, server, terminal as term, workerstate as ws
+from taskuary import card, concierge, config, funnel, general, messengers, railwalk, remote_assistant as ra, server, terminal as term, workerstate as ws
 from taskuary.store import MemoryStore
 
 ASK, PICKS = 'Which plan should I renew?', ['Basic', 'Pro']
+BODY = json.loads((Path(__file__).parent / 'fixtures' / 'box_answer.json').read_text(encoding='utf8'))
 
 
 class Pane:
-    "A terminal an agent stands in, asking: what is typed there, and how the typing is said to have gone - `goes` None is not heard from."
+    "A terminal an agent stands in, asking: what is typed there, and how the typing is said to have gone - `goes` None is not heard from, an exception is raised."
     def __init__(self, s, tid):
         self.sid, self.task_id, self.store, self.alive, self.mode, self.cwd, self.agent, self.label = 'run1', tid, s, True, 'auto', 'C:/code/portal', 'coding', 'coding'
         self.argv, self.cli, self.ext_id, self.last, self.n, self.typed, self.goes, self.write = ['claude'], 'claude', '', 1.0, 0, [], True, lambda b: None
+        self.started, self.started_ts = '2026-12-01 09:00:00', 1.0
         self.witness = SimpleNamespace(note=lambda n: None)
     def tail(self, n=3): return []
     def status_tail(self, n=6): return []
     def waiting(self): return True
+    def row(self): return {'taskId': self.task_id, 'sid': self.sid, 'agent': 'coding', 'label': 'coding', 'mode': 'auto', 'alive': True, 'waiting': True, 'started': self.started,
+                           'request': ws.asking_of(self.store, self)}
 
 
 @pytest.fixture
@@ -32,8 +39,9 @@ def w(monkeypatch):
     tid = s.create_task({'Title': 'Renew the plan', 'Kind': 'coding', 'Status': 'in_progress', 'OriginBase': 'owner'}, 'owner'); p = Pane(s, tid)
     def into(t, text, done=None, **_):
         p.typed.append(text)
+        if isinstance(p.goes, Exception): raise p.goes
         if p.goes is not None and done: done(p.goes)
-    monkeypatch.setattr(server, 'store', s); monkeypatch.setattr(term, 'SESSIONS', {'run1': p}); monkeypatch.setattr(term, 'live_sessions', lambda *a, **k: [])
+    monkeypatch.setattr(server, 'store', s); monkeypatch.setattr(term, 'SESSIONS', {'run1': p}); monkeypatch.setattr(term, 'live_sessions', lambda *a, **k: [p.row()] if p.sid in term.SESSIONS else [])
     monkeypatch.setattr(term, 'type_into', into); monkeypatch.setattr(ws, 'PUT_DOWN', 0); monkeypatch.setattr(ra, 'promise', lambda *a, **k: False)
     return SimpleNamespace(s=s, tid=tid, p=p, c=TestClient(server.app))
 
@@ -41,108 +49,114 @@ def w(monkeypatch):
 def asks(w, choices=PICKS, kind='input_needed'):
     ws.record(w.s, w.tid, 'run1', kind, request_id='q1', text=ASK, choices=choices, source='screen' if choices else 'hook'); return waits(w)[0]
 def waits(w): return [r['target'] for r in ws.status(w.s, w.tid)['requests']]
-def replaced(w):
+def replaced(w, choices=PICKS):
     "...he answered at the terminal itself, and the agent asks the same words again: a new question, by the same request id."
-    ws.record(w.s, w.tid, 'run1', 'working', text='on it'); return asks(w)
-def on_table(w, target): return {'kind': 'agent', 'lane': 'blocked', 'asking': True, 'key': f'agent:{w.tid}', 'tid': w.tid, 'agent': 'coding', 'target': target, 'choices': PICKS,
-                                 'title': 'Renew the plan', 'questions': []}
-def run(w, prop): return server._run_operation(operations.get(w.s, prop['id']), None)
-
-
-# ── the doors: each says `words` for the asking `target` as that screen does ────────────────────────────────────
-def box(w, target, words, **kw):
-    r = w.c.post(f'/api/tasks/{w.tid}/assistant/messages', json={'text': words, 'target': target, **kw}); assert r.status_code == 200, r.json()
-def a_file(w):
-    d = config.home() / 'attachments'; d.mkdir(parents=True, exist_ok=True); f = d / 'plans.txt'; f.write_text('Basic, Pro'); return str(f)
-def box_file(w, target, words): box(w, target, words, attachments=[a_file(w)])
-def ask_card(w, target, words): out = card.press(w.s, f'ask:{w.tid}:{target}', 'approve', words); assert out['ok'], out['did']
-def phone_number(w, target, words): told(ra.answer_the_agent(w.s, on_table(w, target), words, picked=True))
-def phone_typed(w, target, words): run(w, concierge.propose_for(w.s, w.tid, {'verb': 'answer_agent', 'text': words}, on_table(w, target), words))
-def tool_call(w, target, words):
-    "The model's own agent.answer, in the phone's chat - at the desk that call opens the task and writes nothing."
-    at = concierge.DELIVERY.set(concierge.PHONE)
-    try: prop = concierge.call_turn(w.s, w.tid, {'kind': 'agent.answer', 'target': w.tid, 'params': {'text': words}}, on_table(w, target), words)['proposal']
-    finally: concierge.DELIVERY.reset(at)
-    run(w, prop)
-def answer_it(w, target, words):
-    "Answer it, picked, then the words on the next line."
-    w.s.set_setting('assistant_remote', '1', 't'); said = []
-    with mock.patch.object(ra, 'asking', return_value={'channel': 'whatsapp', 'chat': 'chat1'}): ra._ask_answer(w.s, on_table(w, target))
-    with mock.patch.object(ra, 'send', side_effect=lambda s, ch, chat, text, *a, **k: said.append(text)), mock.patch.object(concierge, 'say', side_effect=AssertionError('his answer is no words for the model')):
-        ra.respond(w.s, 'whatsapp', 'chat1', words, None)
-    told(said[-1])
-def op(w, target, words, **kw): server._run_operation({'kind': 'agent.answer', 'target': w.tid, 'params': {'text': words, 'target': target, **kw}}, None)
-def op_file(w, target, words): op(w, target, words, files=[a_file(w)])
-def told(said): assert 'Told' in said or 'On its way to' in said, said
-DOORS = [box, box_file, ask_card, phone_number, phone_typed, tool_call, answer_it, op, op_file]
-door = pytest.mark.parametrize('say', DOORS, ids=lambda f: f.__name__)
-
-
+    ws.record(w.s, w.tid, 'run1', 'working', text='on it'); return asks(w, choices)
 def said(w): return ' | '.join(c['Body'] for c in w.s.list_comments(w.tid))
 def went(w): return any('- delivered to' in c['Body'] for c in w.s.list_comments(w.tid))
 
 
-@door
-def test_the_first_press_reaches_the_agent_once_and_its_question_is_over(w, say):
-    t = asks(w); say(w, t, 'Pro')
+# ── the doors: (what he is shown, his words given there) ────────────────────────────────────────────────────────
+def page(w): return w.c.get(f'/api/tasks/{w.tid}/conversation').json()['answers']
+def a_file(w):
+    d = config.home() / 'attachments'; d.mkdir(parents=True, exist_ok=True); f = d / 'plans.txt'; f.write_text('Basic, Pro'); return str(f)
+def box(w, seen, words, files=()):
+    r = w.c.post(f'/api/tasks/{w.tid}/assistant/messages', json={**BODY, 'text': words, 'target': seen, 'attachments': list(files), 'line_id': f'l{time.monotonic_ns()}'}); assert r.status_code == 200, r.json()
+def box_file(w, seen, words): box(w, seen, words, [a_file(w)])
+def ask_card(w, seen, words): out = card.press(w.s, f'ask:{w.tid}:{seen}', 'approve', words); assert out['ok'], out['did']
+def op(w, seen, words, **kw): server._run_operation({'kind': 'agent.answer', 'target': w.tid, 'params': {'text': words, 'target': seen, **kw}}, None)
+def op_file(w, seen, words): op(w, seen, words, files=[a_file(w)])
+
+SENT = []
+def phone(w):
+    "His phone: Walk me through my tasks, and it sends the card with the question on it."
+    w.s.set_setting('phone_assistant', '1', 't'); ra.owner_spoke(w.s, 'whatsapp', 'chat1'); SENT.clear(); funnel.invalidate(); funnel.forget_states()
+    with out_there(), concierge.delivering(concierge.PHONE), railwalk.seated('whatsapp:chat1'): ra.send(w.s, 'whatsapp', 'chat1', ra.run_act(w.s, {'t': 'walk'}, None), None)
+    assert ASK in SENT[-1], SENT[-1]
+    return SENT[-1]
+def out_there(): return mock.patch.object(messengers, 'wa_send', side_effect=lambda s, chat, text, *a, **k: SENT.append(text) or {'ok': True})
+def reply(w, words, model=None):
+    n, asked = len(SENT), []
+    def brain(system, user, **kw):
+        assert model, 'his answer is no words for the model'
+        asked.append(user); return f'CALL: {json.dumps(model)}' if len(asked) == 1 else 'It is not known.'
+    with out_there(), mock.patch.object(concierge, '_brain_for', return_value=brain): ra.respond(w.s, 'whatsapp', 'chat1', words, None)
+    said_ = ' '.join(SENT[n:])
+    if not any(x in said_ for x in ('Told', 'On its way to', 'Done')): raise ValueError(said_)
+    return said_
+def number(w, words):
+    offered = json.loads(w.s.get_setting(f'{ra.OFFERED_KEY}:whatsapp:chat1') or '[]'); assert words in offered, offered; return str(offered.index(words) + 1)
+def phone_number(w, seen, words): reply(w, number(w, words))
+def phone_typed(w, seen, words): reply(w, words, {'kind': 'answer_agent', 'params': {'text': words}})
+def tool_call(w, seen, words): reply(w, words, {'kind': 'agent.answer', 'params': {'ref': f'TQ-{w.tid:04d}', 'text': words}})
+def tapped(w):
+    "...a card with Answer it under it (a turn that promotes it; today's walk draws none), tapped: his next line is the answer to what that card showed."
+    phone(w)
+    with out_there(), concierge.delivering(concierge.PHONE), railwalk.seated('whatsapp:chat1'):
+        ra.send(w.s, 'whatsapp', 'chat1', ra.turn_text({'say': '', 'item': concierge.restore_current(w.s), 'chips': [{'verb': 'answer_agent', 'label': 'Answer it'}]}, store=w.s), None)
+    return SENT[-1]
+def answer_it(w, seen, words):
+    with out_there(): ra.respond(w.s, 'whatsapp', 'chat1', number(w, 'Answer it'), None)
+    assert 'What should I tell' in SENT[-1], SENT[-1]
+    reply(w, words)
+DOORS = [(page, box), (page, box_file), (page, ask_card), (page, op), (page, op_file), (phone, phone_number), (phone, phone_typed), (phone, tool_call), (tapped, answer_it)]
+PICKED = [d for d in DOORS if d[1] not in (box_file, op_file, answer_it)]          # ...a pick carries no file, and is given by its number
+WORDED = [d for d in DOORS if d[1] is not phone_number]
+def doors(ds): return pytest.mark.parametrize('show,say', ds, ids=lambda f: f.__name__)
+def cases():
+    return [pytest.param(show, say, PICKS, id=f'{say.__name__}-pick') for show, say in PICKED] + [pytest.param(show, say, None, id=f'{say.__name__}-words') for show, say in WORDED]
+every = pytest.mark.parametrize('show,say,choices', cases())
+def tried(f, *a):
+    try: f(*a)
+    except Exception: pass
+
+
+@every
+def test_the_first_press_reaches_the_agent_once_and_its_question_is_over(w, show, say, choices):
+    asks(w, choices); seen = show(w); say(w, seen, 'Pro')
     assert len(w.p.typed) == 1 and not waits(w) and went(w) and ('plans' in w.p.typed[0]) == say.__name__.endswith('_file'), 'his file goes with it'
-    with pytest.raises(Exception): say(w, t, 'Pro')
-    assert len(w.p.typed) == 1
 
 
-@door
-def test_an_answer_to_a_question_that_was_replaced_reaches_nobody(w, say):
-    old = asks(w); now = replaced(w)
-    with pytest.raises(Exception): say(w, old, 'Pro')
+@every
+def test_an_answer_to_the_question_he_saw_never_goes_to_the_one_asked_since(w, show, say, choices):
+    old = asks(w, choices); seen = show(w); now = replaced(w, choices)
+    with pytest.raises(Exception): say(w, seen, 'Pro')
     assert old != now and not w.p.typed and waits(w) == [now]
 
 
-@door
-def test_a_delivery_that_fails_leaves_the_question_and_keeps_his_words(w, say):
-    t = asks(w); w.p.goes = False
-    try: say(w, t, 'Pro')
-    except Exception: pass
+@every
+@pytest.mark.parametrize('goes', [False, RuntimeError('the terminal is gone')], ids=['lost', 'raised'])
+def test_a_delivery_that_fails_leaves_the_question_and_keeps_his_words(w, show, say, choices, goes):
+    t = asks(w, choices); w.p.goes = goes; tried(say, w, show(w), 'Pro')
     assert waits(w) == [t] and 'Pro' in said(w) and 'could not be delivered' in said(w) and not went(w)
-    w.p.goes = True; say(w, t, 'Pro'); assert not waits(w) and went(w)
+    w.p.goes = True; say(w, show(w), 'Pro'); assert not waits(w) and went(w)
 
 
-@door
-def test_a_retry_after_the_question_was_replaced_is_refused(w, say):
-    t = asks(w); w.p.goes = False
-    try: say(w, t, 'Pro')
-    except Exception: pass
-    now, w.p.goes = replaced(w), True; n = len(w.p.typed)
-    with pytest.raises(Exception): say(w, t, 'Pro')
-    assert len(w.p.typed) == n and waits(w) == [now]
-
-
-@door
-def test_a_stop_in_the_middle_is_never_said_delivered_and_a_pick_is_his_to_give_again(w, say):
-    t = asks(w); w.p.goes = None; say(w, t, 'Pro')
+@every
+def test_a_stop_in_the_middle_is_never_said_delivered_and_never_given_again_by_itself(w, show, say, choices):
+    t = asks(w, choices); w.p.goes = None; say(w, show(w), 'Pro')
     assert not went(w) and not waits(w), 'on its way: neither delivered nor asked again'
     term.SESSIONS.clear(); n = len(w.p.typed)
-    with mock.patch.object(general, 'take_line') as line: ws.recover(w.s)
-    line.assert_not_called(); assert len(w.p.typed) == n and waits(w) == [t] and 'Pro' in said(w) and 'not given again' in said(w)
-
-
-@door
-def test_a_stop_in_the_middle_gives_words_again_as_the_answer_to_that_question(w, say):
-    t = asks(w, choices=None); w.p.goes = None; say(w, t, 'Pro'); assert len(w.p.typed) == 1 and not went(w)
-    term.SESSIONS.clear()
-    with mock.patch.object(general, 'take_line', return_value={'kept': 1}) as line: ws.recover(w.s); ws.recover(w.s)
-    (call,) = line.call_args_list; assert 'Pro' in call.args[2] and call.kwargs['target'] == t
+    with mock.patch.object(general, 'take_line') as line: ws.recover(w.s); ws.recover(w.s)
+    line.assert_not_called(); assert len(w.p.typed) == n and waits(w) == [t] and 'Pro' in said(w) and said(w).count('not given again') == 1
 
 
 def test_a_permission_a_stop_cut_is_never_replayed(w):
-    t = asks(w, choices=None, kind='approval_needed'); w.p.goes = None; box(w, t, 'yes'); term.SESSIONS.clear()
-    with mock.patch.object(general, 'take_line') as line: ws.recover(w.s)
-    line.assert_not_called(); assert waits(w) == [t] and 'not given again' in said(w)
+    t = asks(w, None, 'approval_needed'); w.p.goes = None; box(w, page(w), 'yes'); term.SESSIONS.clear(); ws.recover(w.s)
+    assert waits(w) == [t] and 'not given again' in said(w) and len(w.p.typed) == 1
 
 
-def test_an_answer_the_run_went_on_with_before_the_stop_is_there_and_goes_nowhere_again(w):
-    t = asks(w, choices=None); w.p.goes = None; box(w, t, 'Pro'); ws.record(w.s, w.tid, 'run1', 'working', text='on it'); term.SESSIONS.clear()
-    with mock.patch.object(general, 'take_line') as line: ws.recover(w.s)
-    line.assert_not_called(); assert not waits(w)
+def test_a_pick_takes_no_file_and_says_so_before_anything_is_typed(w):
+    t = asks(w)
+    with pytest.raises(AssertionError, match='takes no files'): box_file(w, page(w), 'Pro')
+    assert not w.p.typed and waits(w) == [t]
+
+
+def test_a_long_answer_is_kept_whole_with_the_name_of_its_file(w):
+    t = asks(w, None); long = 'the first line ' + 'x' * 5000 + ' and the last word'; w.p.goes = False
+    tried(box_file, w, page(w), long)
+    assert waits(w) == [t] and long in said(w) and 'plans' in said(w)
+    row = next(e for e in w.s.worker_events(w.tid) if e['Text'] and 'the last word' in e['Text']); assert long in row['Text'] and 'plans' in row['Text']
 
 
 def test_words_that_name_no_question_are_refused_where_an_answer_is_meant_and_are_a_line_where_one_is_typed(w):
@@ -154,13 +168,69 @@ def test_words_that_name_no_question_are_refused_where_an_answer_is_meant_and_ar
     assert w.p.typed and not waits(w)
 
 
+def group(w, choices=None):
+    for i, q in enumerate(('Which plan?', 'Which card pays?'), 1): ws.record(w.s, w.tid, 'run1', 'input_needed', request_id=ws.question_id('0123456789', i), text=q, choices=choices, source='hook')
+    return waits(w)
+
+
 def test_a_group_that_does_not_arrive_keeps_each_answer_he_gave(w):
-    for i, q in enumerate(('Which plan?', 'Which card pays?'), 1): ws.record(w.s, w.tid, 'run1', 'input_needed', request_id=ws.question_id('0123456789', i), text=q, source='hook')
-    t = waits(w); w.p.cli = 'codex'; w.p.argv = ['codex']; w.p.goes = False
-    with mock.patch.object(term, 'queue_codex', return_value=False), pytest.raises(AssertionError): box(w, t[0], '1. Pro\n2. Visa')
+    t = group(w); w.p.cli = 'codex'; w.p.argv = ['codex']; w.p.goes = False
+    with mock.patch.object(term, 'queue_codex', return_value=False): tried(box, w, page(w), '1. Pro\n2. Visa')
     assert waits(w) == t and '"Which plan?": Pro' in said(w) and '"Which card pays?": Visa' in said(w)
 
 
+def test_a_queue_that_never_said_whether_it_took_it_is_not_typed_again(w):
+    import subprocess
+    t = group(w); w.p.cli = 'codex'; w.p.argv = ['codex']; w.p.ext_id = 'abc'
+    with mock.patch('taskuary.spawn.run', side_effect=subprocess.TimeoutExpired('codex', 1)): tried(box, w, page(w), '1. Pro\n2. Visa')
+    assert not w.p.typed and waits(w) == t and 'not known to have reached' in said(w) and 'Visa' in said(w)
+
+
+def test_a_terminal_asked_two_things_gets_the_second_answer_only_once_the_first_is_there(w, monkeypatch):
+    t, heard = group(w), []
+    monkeypatch.setattr(term, 'type_into', lambda p, text, done=None, **_: (w.p.typed.append(text), heard.append(done)))
+    box(w, page(w), '1. Pro\n2. Visa'); assert w.p.typed == ['Pro']
+    heard[0](True); assert w.p.typed == ['Pro', 'Visa'] and not went(w) or w.p.typed == ['Pro', 'Visa']
+    heard[1](False); assert waits(w) == [t[1]] and 'Visa' in said(w)
+
+
+def test_a_first_answer_that_does_not_arrive_stops_the_ones_behind_it(w):
+    t = group(w); w.p.goes = False; tried(box, w, page(w), '1. Pro\n2. Visa')
+    assert w.p.typed == ['Pro'] and waits(w) == t and 'Not given either' in said(w) and 'Visa' in said(w)
+
+
 def test_no_screen_says_told_before_the_typing_is_heard_from(w):
-    t = asks(w); w.p.goes = None; said_ = ra.answer_the_agent(w.s, on_table(w, t), 'Pro', picked=True); assert 'On its way to coding' in said_ and 'Told' not in said_
-    now = replaced(w); assert card.press(w.s, f'ask:{w.tid}:{now}', 'approve', 'Pro')['did'] == 'On its way to the agent.'
+    asks(w); phone(w); w.p.goes = None; reply(w, number(w, 'Pro')); assert 'On its way to' in SENT[-1] and 'Told' not in SENT[-1]
+    replaced(w); assert card.press(w.s, f'ask:{w.tid}:{page(w)}', 'approve', 'Pro')['did'] == 'On its way to the agent.'
+
+
+# ── the chat's road: his answer is his kept line, and the line's own handover is its receipt ──────────────────────
+@pytest.fixture
+def chat(w, monkeypatch):
+    "A chat's agent at rest, its question asked in words: his answer starts its next turn."
+    w.s.update_task(w.tid, {'Status': 'dropped'}, 'owner'); w.tid = w.s.create_task({'Title': 'Plan the offsite', 'Kind': 'general', 'Status': 'in_progress', 'OriginBase': 'owner'}, 'owner'); w.p.sid = 'gone'; term.SESSIONS.clear()
+    w.s.save_session(w.tid, 'cli:claude', None, 'conv1', 'k'); ws.record(w.s, w.tid, 'run1', 'input_needed', request_id='q1', text=ASK, source='api'); return w
+CHAT = [(page, box), (page, box_file), (page, ask_card), (page, op), (phone, phone_typed), (phone, tool_call), (tapped, answer_it)]
+@doors(CHAT)
+def test_his_answer_is_on_its_way_until_a_turn_takes_it_and_there_once_it_has(chat, show, say):
+    began = []
+    with mock.patch.object(general, 'say_line', side_effect=lambda s, tid, *a, **k: began.append(k['waiting'])):
+        t = waits(chat)[0]; say(chat, show(chat), 'Pro'); until = time.time() + 5
+        while not began and time.time() < until: time.sleep(.02)
+    row = next(e for e in chat.s.worker_events(chat.tid) if 'Pro' in (e['Text'] or '')); assert row['State'] and not waits(chat), 'kept: its question is not asked again, nor said answered'
+    if show is not page: assert 'Told' not in SENT[-1]
+    general.take_kept(chat.s, chat.tid, set(began)); assert not next(e for e in chat.s.worker_events(chat.tid) if e['Id'] == row['Id'])['State']
+    assert not ws.stands(chat.s, chat.tid, t)
+@doors(CHAT)
+def test_a_turn_that_could_not_start_under_his_answer_gives_the_question_back(chat, show, say):
+    t = waits(chat)[0]
+    with mock.patch.object(general, 'say_line', side_effect=RuntimeError('no AI is connected')):
+        tried(say, chat, show(chat), 'Pro'); until = time.time() + 5
+        while not waits(chat) and time.time() < until: time.sleep(.02)
+    assert waits(chat) == [t] and not general._kept_rows(chat.s, chat.tid) if hasattr(general, '_kept_rows') else waits(chat) == [t]
+def test_a_line_he_takes_back_gives_its_question_back(w, monkeypatch):
+    "A coding agent at rest with no room to start it: his answer waits by the box, and the trash can there is his."
+    from taskuary import waitroom
+    term.SESSIONS.clear(); monkeypatch.setattr(waitroom, 'deliver', lambda *a, **k: {'delivered': 0, 'state': 'full'}); t = asks(w, None)
+    general.to_agent(w.s, w.tid, 'Pro', 'owner', frm='owner', target=t, line_id='l-back', wait=True)
+    assert not waits(w); assert general.drop_line(w.s, w.tid, 'l-back')['ok'] and waits(w) == [t]

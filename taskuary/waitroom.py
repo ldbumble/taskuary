@@ -337,9 +337,9 @@ def _deliver(store, tid: int, new: int = None, pressed: bool = False, queued: bo
         text = told(notes[0], extra or own) if len(notes) == 1 else batch(notes, remaining=left)
         who = _by(notes[0])
         out = ws.answer_open(store, tid, text, who, owner=own if extra else None)
-        # ...one that did not get there keeps its place, and his question waits (workerstate.settle)
+        # ...one that did not get there keeps its place, and his question waits (workerstate.settle); one that may have is never typed again
         if out['state'] == 'failed': return {'delivered': 0, 'state': 'failed', 'why': out['why'], 'left': len(pending)}
-        if not out.get('delivered'):
+        if not ws.accepted(out) and out['state'] != 'unknown':
             term.type_into(t, text, **ws._as(who))
             store.add_comment(tid, who, 'human', f'Answered the agent: {text[:500]}')
         _handed(store, tid, notes, 'answered')

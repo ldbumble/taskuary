@@ -117,10 +117,10 @@ def test_nothing_is_pushed_while_the_chat_is_answering_a_turn():
 
 def test_telling_the_agent_is_never_the_last_word():
     store, _c = armed_store()
-    item = {'kind': 'agent', 'tid': 7, 'key': 'agent:7', 'agent': 'coding', 'asking': True, 'choices': ['hand it off to Gail']}
+    item = {'kind': 'agent', 'tid': 7, 'key': 'agent:7', 'agent': 'coding', 'asking': True, 'target': 'q41', 'choices': ['hand it off to Gail']}
     ra._ASKING.chat = {'channel': 'whatsapp', 'chat': JID, 'connector_id': 1}
     try:
-        with mock.patch('taskuary.workerstate.answer_open', return_value={'delivered': True}), \
+        with mock.patch('taskuary.workerstate.answer', return_value={'delivered': True}), mock.patch('taskuary.workerstate.stands', return_value=True), \
              mock.patch.object(funnel, 'pile', return_value=pile({'key': 'agent:7', 'tid': 7, 'lane': 'blocked'})):
             said = ra.answer_the_agent(store, item, 'hand it off to Gail', True)        # the agent's own answer, picked
     finally: ra._ASKING.chat = None

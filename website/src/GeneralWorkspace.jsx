@@ -75,7 +75,7 @@ import { heldActsLine, proposalFrom } from "./reviewProposal.js";
 import { OneBox, micInto } from "./AgentSummary.jsx";
 import { usePicks } from "./SuggestChips.jsx";
 import HeldStart from "./HeldStart.jsx";
-import { answerAgent, lineName, sayLine } from "./answerAgent.js";
+import { lineName, sayLine } from "./answerAgent.js";
 import { TRUST_PRESS, trustTask } from "./trustTask.js";
 import { TRUST_CHANGED, heldShown, startSeen, trustPressedAt, trustStarted, withPressedStart } from "./trustStart.js";
 import { readingOf } from "./threadReading.js";
@@ -720,7 +720,7 @@ const PendingStrip = ({ items, now = false, later = "", onRetry = null, onDrop =
 </div>; };
 
 function AssistantThread({ task, onAsked, onStop, selectionRef, attachmentsRef, onClearAttachments, onAttach, onAttachBack, pics = null,
-  prompt, onPromptUsed, name = "Taskuary", asking, onAnswer, acts = [], onDraftDecided,
+  prompt, onPromptUsed, onUnanswered, name = "Taskuary", asking, onAnswer, acts = [], onDraftDecided,
   chat = false, reading = null, came = null, noAi = null, closedLine = "", road = null, cards = null, landing = null, drawCard = null, queued = null,  trustOnRow = false, trustQuiet = false, onHold = null, idle = "", onTrusted, hint = "", placeholder = "",
   empty = "", list = null, reloadList = null, start = null, switchAi = null }) {
   // A TASK'S CHAT DRAWS THE SERVER'S LIST (Conversation) - whatever agent works it; this holds the box, what it sent, and the view's end
@@ -816,7 +816,7 @@ function AssistantThread({ task, onAsked, onStop, selectionRef, attachmentsRef, 
     if (files.length) onClearAttachments(null);
     const id = lineName(), sel = selectionRef.current || {};
     const rest = !listNow.current?.working && !listNow.current?.hold; if (rest) lineSent(id);
-    setMine((m) => [...m, { id, kind: "line", text: w, said: typed, files: files.map((a) => a.path), at: new Date(), rest }]);      // ...on an untrusted sender's task it waits by the box at once (the list's `hold`)
+    setMine((m) => [...m, { id, kind: "line", text: w, said: typed, files: files.map((a) => a.path), at: new Date(), rest, target }]);      // ...on an untrusted sender's task it waits by the box at once (the list's `hold`)
     stick.current = true;
     // ...on an item Taskuary made (`start`, madeTask) the line starts its agent: the item its Came from, his words the ask (AssistantView.startOnItem)
     // ...under the name it was drawn by (`line`): the task it starts holds this very line, never a second one beside it
@@ -826,6 +826,7 @@ function AssistantThread({ task, onAsked, onStop, selectionRef, attachmentsRef, 
       .catch(async (x) => {
         checkingSend.current.add(id);
         setMine((m) => m.map((l) => (l.id === id ? { ...l, err: errText(x) } : l)));
+        if (target) onUnanswered?.(target);
         if (files.length) onAttachBack(files);
         try { await reloadList?.(); }
         finally {
@@ -833,11 +834,11 @@ function AssistantThread({ task, onAsked, onStop, selectionRef, attachmentsRef, 
           if (!viewport.current) boxAgain({ id, text: w, said: typed });
         }
       });
-  }, [runtime, attachmentsRef, selectionRef, onClearAttachments, onAttachBack, road, reloadList, task.TaskId, start, boxPicks]);
+  }, [runtime, attachmentsRef, selectionRef, onClearAttachments, onAttachBack, onUnanswered, road, reloadList, task.TaskId, start, boxPicks]);
   // ...and a line whose send failed is sent again as it was typed, the failed one taken off the screen
-  // ...with the files its failure put back in the box (onAttachBack)
+  // ...with the files its failure put back in the box (onAttachBack), and for the one question it answered (`target`): refused where that waits no more
   // ...one function for the chat's life (useNewest): every line of his reads it, and made anew with the send it was each line drawn again
-  const retry = useNewest((l) => { setMine((m) => m.filter((x) => x.id !== l.id)); sendLine(String(l.text || ""), true); });
+  const retry = useNewest((l) => { setMine((m) => m.filter((x) => x.id !== l.id)); sendLine(String(l.text || ""), true, l.target); });
   // ...TRY AGAIN IS A PRESS, never his words (the owner, 2026-11-22): the agent hears he pressed it; the button says what became of it
   const [againAt, setAgainAt] = useState(null);
   const againGo = useCallback(() => { if (againAt?.going) return; setAgainAt({ going: true });
@@ -1202,6 +1203,9 @@ export function GeneralWorkspace({ task, onSession, onAnswered, compact = false,
 
   // ...what the agent asks, by the one read both payloads carry (taskstate.asking): gone from the card the moment it is answered
   const ask = (conv.list || data)?.asking, asking = ask && ask.target !== answered ? ask : null;
+  // ...an answer hides its question until the list says so itself: one that never got there waits again, by the same name (workerstate.settle)
+  useEffect(() => { if (answered && ask?.target !== answered) setAnswered(""); }, [answered, ask?.target]);
+  const unanswered = useCallback((target) => setAnswered((a) => (a === target ? "" : a)), []);
   // ...whether he has a part on the page is the server's one answer (browserview.pane), read from the payload that carries the ask - a coding
   // task reads its chat's state once, and its agent's hand-over never drew (the design loop, 2026-11-20); an ask he has just answered here stops it at once
   // ...shown while the server says so, and no longer (the owner, 2026-11-11: "seamlessly hand off once login is in to go back to normal chat"):
@@ -1245,8 +1249,8 @@ export function GeneralWorkspace({ task, onSession, onAnswered, compact = false,
   // THE ANSWER GOES WHERE THE QUESTION CAME FROM, by the one asking he pressed it on (`target`; answerAgent.js): one that is his next line
   // (`line`, workerstate.takes_line) is drawn as his line at once, any other when its worker has taken it
   const answerAsk = async (text, target = asking?.target) => {
-    if (asking?.target === target && asking?.line) { setOwnPrompt({ id: `ask:${target}`, text, target }); setAnswered(target); return; }
-    if (await answerAgent(task.TaskId, target, text)) setAnswered(target);
+    if (asking?.target === target && asking?.line) { setOwnPrompt({ id: `ask:${target}:${lineName()}`, text, target }); setAnswered(target); return; }
+    await sayLine(task.TaskId, { text, target }); setAnswered(target);
     onAnswered?.(); road?.();
   };
   /* WHAT WAITS ON THE BROWSER IS ON THE BROWSER (the owner, 2026-10-28: "it should show up as a BROWSER inside the agent canvas ... so it
@@ -1278,7 +1282,7 @@ export function GeneralWorkspace({ task, onSession, onAnswered, compact = false,
         onAsked={dropAsk} onStop={stopRun} selectionRef={selectionRef}
         attachmentsRef={attachmentsRef} onClearAttachments={clearAttachments} onAttachBack={attachBack}
         onAttach={pics.add} pics={pics}
-        prompt={ownPrompt || prompt} onPromptUsed={promptUsed}
+        prompt={ownPrompt || prompt} onPromptUsed={promptUsed} onUnanswered={unanswered}
         asking={asking} onAnswer={answerAsk}
         name={name}
         acts={actsHere} onDraftDecided={refresh} switchAi={switchAi}

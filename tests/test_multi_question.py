@@ -13,6 +13,7 @@ from unittest import mock
 from taskuary import guard, hooks, selfclose, terminal as term, workerstate as ws
 from taskuary.store import MemoryStore
 from taskuary.testing import Factory
+from tests.test_worker_events import answer
 
 CWD = r'C:\code\repo'
 QS = {'questions': [{'question': 'Which branch?', 'options': [{'label': 'main'}, {'label': 'release'}]},
@@ -52,7 +53,7 @@ class RegularAgentTests(unittest.TestCase):
         try:
             for i, q in enumerate(['Which vendor?', 'Which quarter?'], 1):
                 ws.record(s, tid, 'api1', 'input_needed', request_id=ws.question_id('0123456789', i), text=q, source='api')
-            out = ws.answer_group(s, tid, {ws.question_id('0123456789', 1): 'Payworth', ws.question_id('0123456789', 2): 'Q3'})
+            out = ws.answer_open(s, tid, '1. Payworth\n2. Q3')
         finally:
             term.SESSIONS.clear(); term.SESSIONS.update(saved)
         self.assertTrue(out['delivered'])
@@ -70,7 +71,7 @@ class CodexTests(Base):
         for i, q in enumerate(['Which branch?', 'Backfill September?'], 1):
             ws.record(self.s, self.tid, 'run1', 'input_needed', request_id=ws.question_id('abcdef0123', i), text=q, choices=['a', 'b'], source='hook')
         with mock.patch.object(term, 'queue_codex', return_value=True) as queued:
-            out = ws.answer_group(self.s, self.tid, {ws.question_id('abcdef0123', 1): 'main', ws.question_id('abcdef0123', 2): 'Yes'})
+            out = answer(self.s, self.tid, ws.question_id('abcdef0123', 1), '1. main\n2. Yes')
         self.assertTrue(out['delivered'])
         self.assertEqual(queued.call_args[0][1], '1. Which branch? - main\n2. Backfill September? - Yes')
 
@@ -105,7 +106,7 @@ class InstallAndGuardTests(unittest.TestCase):
             self.assertNotIn('-o ', pre[0]['hooks'][0]['command'], 'its answer is printed - Claude reads it as the decision')
 
     def test_an_agent_cannot_answer_its_own_question(self):
-        for path in ('/api/tasks/7/worker/answer', '/api/tasks/7/worker/answers'):
+        for path in ('/api/tasks/7/assistant/messages', '/api/operations'):
             self.assertTrue(guard.denied('POST', path), path)
         self.assertEqual(guard.denied('POST', '/api/hooks/claude/ask'), '')
 

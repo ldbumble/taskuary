@@ -1010,7 +1010,7 @@ def install_processing_changes(app, store):
         terminal.SESSIONS[pane.sid] = pane
         ws.record(store, tid, pane.sid, 'input_needed', request_id=f'{signin.PREFIX}northwind.example',
                   text='Sign in to northwind.example to continue', source='api')
-        answer_paths.add(f'/api/tasks/{tid}/worker/answer')
+        answer_paths.add(f'/api/tasks/{tid}/assistant/messages')
         return {'taskId': tid, 'sid': pane.sid}
 
     live_panes = {}
@@ -1184,7 +1184,7 @@ def install_processing_changes(app, store):
             sess.busy = True                                      # at work: its turn opened the browser, and ends at the next step
             VIEW[sess.sid] = {'open': True, 'url': 'https://events.trainly.example/onboarding/register', 'frame': frame, 'input': [], 'ran': [],
                               'next': 'https://events.trainly.example/onboarding/registered'}
-            answer_paths.update({f'/api/tasks/{tid}/assistant/stream', f'/api/tasks/{tid}/worker/answer'})
+            answer_paths.update({f'/api/tasks/{tid}/assistant/stream', f'/api/tasks/{tid}/assistant/messages'})
             return {'taskId': tid, 'sid': sess.sid}
         tid = int(body.get('taskId') or 0)
         sess = terminal.SESSIONS.get(view_sid.get(tid) or '')

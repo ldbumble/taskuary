@@ -744,7 +744,7 @@ def press(store, cid, verb: str, text: str = None, **kw) -> dict:
         try: out = general.to_agent(store, int(tid), text or '', kw.get('actor') or 'owner', frm='owner', target=target, wait=False)
         except ValueError as e: return {'ok': False, 'did': f'Not answered - {e}.', 'out': {}}
         ok = bool(out.get('delivered'))
-        return {'ok': ok, 'did': 'Told the agent.' if ok else f"Not answered - {out.get('why') or out.get('state') or 'it did not reach the agent'}.", 'out': out}
+        return {'ok': ok, 'did': ('On its way to the agent.' if out.get('state') == 'sending' else 'Told the agent.') if ok else f"Not answered - {out.get('why') or out.get('state') or 'it did not reach the agent'}.", 'out': out}
     return {'ok': False, 'out': {}, 'did': {'land': 'The landing question is answered on the task page - its own buttons say where the work goes.',
                                             'trust': 'Nothing waits but Trust: press Trust on the task, and its agent starts.'}.get(kind, 'No card of that name.')}
 

@@ -20,7 +20,7 @@ KINDS = ('working', 'turn_end', 'background', 'input_needed', 'approval_needed',
          'floor_denied', 'idled')
 # A NOTE on the run, not a state of it: the floor refused one call of a stranger's session (floor.py) and the agent carries on,
 # so the run's state is still read off the event before it - and `idled`: its process closed quietly while it rested (idled, below)
-NOTES = ('floor_denied', 'idled')
+NOTES = ('floor_denied', 'idled', 'undelivered')
 # A `stalled` request is a turn that DIED on a wall - a rate limit, a token ceiling, an API error - with the
 # CLI alive at its prompt. On the screen that looks exactly like a question. It is not terminal (Claude can
 # auto-resume; the owner can retry), so it is a request: open until the run speaks again (hooks.py).
@@ -153,6 +153,10 @@ def record(store, tid: int, sid: str, kind: str, request_id: str = None, text: s
             from . import pagestep
             pagestep.sync(store, tid)
         except Exception as e: logger.debug(f'task {tid}: the card of its step was not settled - {e}')
+    from .terminal import INTERRUPTING
+    if kind in TERMINAL and source not in INTERRUPTING:      # ...an answer still on its way to a run that is over never got there; one a stop cut goes again (recover)
+        for rows, qs in _under_way(store, tid, sid):
+            if settle(store, tid, [e['Id'] for e in rows], False): _unsent(store, tid, rows, qs, 'it was not delivered: the agent ended first')
     if kind == 'turn_end':                       # ...and a wait whose answer this turn read is over (waiton.settle)
         try:
             from . import waiton
@@ -276,19 +280,24 @@ def stands(store, tid: int, target: str) -> bool:
 
 
 def takes_line(store, tid: int, target: str) -> bool:
-    """Is the asking `target` answered by his next line (general.take_line) - his questions card, or words its agent asked and waits for as its next
-    prompt - rather than by the worker's own answer: a permission, a sign-in, a choice on a terminal's screen?"""
+    """Is the asking `target` answered by his next line (general.take_line) - his questions card, or words an agent that takes prompts asked and waits
+    for as its next one - rather than by the worker's own answer: a permission, a sign-in, or anything a terminal's screen stands on?"""
+    from .terminal import is_acp
     if str(target).startswith('rv'): return True
     q = next((_public_request(e) for e in asked_as(store, tid, target) if ask_id(e) == target), None)
     if not q or q['kind'] == 'approval_needed' or q.get('ask', 'question') != 'question': return False
-    return not (s := _live(tid)) or own_question(q) and (hasattr(s, 'send_prompt') or (store.get_task(int(tid)) or {}).get('Kind') == 'coding')
+    return not (s := _live(tid)) or own_question(q) and (hasattr(s, 'send_prompt') or is_acp(s))
 
 
-def claim(store, tid: int, said: dict, actor: str = 'owner', target: str = None, turn: bool = False) -> list:
+# HIS ANSWER IS ONE STORED RECORD FROM HIS PRESS: the `answered` row, with his words and the asking they answer (its request, asked before it), and
+# while its delivery is under way its State - WORDS he said, or a PICK that is a keystroke on a permission or a chooser. The delivery's own word ends it
+# (settle): there, or `undelivered` - his words kept, the question waiting again. One a stop left under way is read at the next start (recover)
+WORDS, PICK = 'words', 'pick'
+def claim(store, tid: int, said: dict, actor: str = 'owner', target: str = None, turn: bool = False, state: str = None) -> list:
     """HIS ANSWER TAKES THE QUESTION BEFORE IT IS DELIVERED, in one transaction with the look that it still waits - whichever screen, line or phone it
     came from, so of two answers to one question the agent hears the first. `said`: {request id: his words}; `target`: the asking he answered.
-    `turn`: it reaches the agent as its next turn, and the others it asked still wait. -> what was written (`release` takes it back where the
-    delivery failed), [] where any no longer waits."""
+    `turn`: it reaches the agent as its next turn, and the others it asked still wait. `state`: how it goes, where its delivery is still to be heard
+    from - None for a line, whose kept row is what delivers it. -> what was written, [] where any no longer waits."""
     with store.one_write():
         top, last = 0, {}
         for e in store.worker_events(int(tid)):
@@ -298,13 +307,43 @@ def claim(store, tid: int, said: dict, actor: str = 'owner', target: str = None,
         if target and target not in map(ask_id, last.values()): return []
         for rid, words in said.items():
             store.add_worker_event({'TaskId': int(tid), 'Sid': current_sid(store, tid), 'Kind': 'answered', 'RequestId': rid, 'Text': str(words)[:4000],
-                                    'Source': said_by(actor), 'Ask': target if turn else None})
+                                    'Source': said_by(actor), 'Ask': target if turn else None, 'State': state})
         got = [e['Id'] for e in store.worker_events(int(tid)) if e['Id'] > top]
     _settled(store, int(tid))
     return got
-def release(store, tid: int, got: list):
-    "An answer that did not reach its agent answered nothing: the question waits again, by the same name."
-    store.drop_worker_events(got); _settled(store, int(tid))
+def settle(store, tid: int, got: list, ok: bool) -> bool:
+    "Say of the answer `got` that it is with its agent - or not: it answered nothing, and the question waits again by the same name. False where it was said before."
+    with store.one_write():
+        mine = [e['Id'] for e in store.worker_events(int(tid)) if e['Id'] in got and e.get('State')]
+        for i in mine: store.answer_over(i, 'answered' if ok else 'undelivered')
+    if mine: _settled(store, int(tid))
+    return bool(mine)
+def _under_way(store, tid: int, sid=None) -> list:
+    "The answers of task `tid` (to run `sid`) whose delivery is not heard from: [(their rows, their questions)] by the asking each answers."
+    out, evs = {}, store.worker_events(int(tid))
+    for i, e in enumerate(evs):
+        if not e.get('State') or sid and str(e['Sid']) != str(sid): continue
+        q = next((x for x in reversed(evs[:i]) if x['Kind'] in REQUESTS and x['RequestId'] == e['RequestId']), None)
+        if q: a = out.setdefault(e.get('Ask') or group_of(e['RequestId']) or ask_id(q), ([], [])); a[0].append(e); a[1].append(q)
+    return list(out.values())
+def _unsent(store, tid: int, rows: list, qs: list, why: str):
+    said = '; '.join(f'"{q["Text"][:160]}": {e["Text"]}' for e, q in zip(rows, qs))
+    store.add_comment(int(tid), 'taskuary', 'agent', f'Your answer to {said} - {why}. The question waits for you.')
+def recover(store) -> list:
+    """What a stop left on its way (a start of the app): the run that had it took it where a turn of its began since. Else it never got there: his WORDS go
+    again, as his answer to that one question - a PICK never does, what it chose may have been acted on, so it is his to give again. -> the tasks it told."""
+    from . import general
+    out = []
+    for tid in store.answers_on_the_way():
+        for rows, qs in _under_way(store, tid):
+            began = any(x['Kind'] == 'working' and x['Id'] > rows[-1]['Id'] and x['Sid'] == rows[-1]['Sid'] and x.get('Text') != WAKE for x in store.worker_events(tid))
+            if not settle(store, tid, [e['Id'] for e in rows], began) or began: continue
+            try:
+                if rows[0]['State'] == PICK: raise ValueError('Taskuary stopped while it was being given, so it was not given again')
+                said = rows[0]['Text'] if len(rows) == 1 else '\n'.join(f"{i}. {q['Text']} - {e['Text']}" for i, (e, q) in enumerate(zip(rows, qs), 1))
+                general.to_agent(store, tid, said, 'owner', frm='owner', target=ask_id(qs[0]), wait=False); out.append(tid)
+            except Exception as e: _unsent(store, tid, rows, qs, say.said(e))
+    return out
 def _settled(store, tid: int):
     try: store._poke('task-changed', task_id=tid)
     except Exception: pass
@@ -420,8 +459,12 @@ def line_answers(store, tid: int, text: str, actor: str = 'owner', target: str =
     """Record the owner's line as the answer to each question the task's agent itself asked and is still asking - or to the one asking he answered
     (`target`, with its group): the ids answered."""
     from .proposals import by_line                     # ...its questions card is the same answer (locked rule 4)
-    if target and target.startswith('rv'): return [f'rv{x}' for x in by_line(store, tid, text, actor, int(target[2:]))]
     sid = current_sid(store, tid)
+    if target and target.startswith('rv'):
+        got = [f'rv{x}' for x in by_line(store, tid, text, actor, int(target[2:]))]
+        # ...what else the agent asks is not answered by the turn this one begins (open_requests)
+        if got and task_requests(store, tid): store.add_worker_event({'TaskId': int(tid), 'Sid': sid, 'Kind': 'answered', 'RequestId': target, 'Ask': target, 'Text': str(text)[:4000], 'Source': said_by(actor)})
+        return got
     rs = [e['RequestId'] for e in asked_as(store, tid, target)] if target else [
         r['request_id'] for r in (status(store, tid)['requests'] if sid else []) if own_question(r) and r.get('ask') == 'question' and str(r['sid']) == str(sid)]
     words = ' '.join(str(text or '').split())[:500]
@@ -548,11 +591,11 @@ SHOW = [None]
 def ours(actor) -> bool: return actor == 'router'
 def said_by(actor) -> str: return 'taskuary' if ours(actor) else 'owner'
 def _as(actor) -> dict: return {'brief': True} if ours(actor) else {}
-def _brief(sess, text):
+def _brief(sess, text, done=lambda ok: None):
     "Taskuary's note as a chat agent's next turn, on its own thread: nobody who pressed a button waits for the turn that follows."
     def go():
-        try: sess.send_prompt(text, brief=True)
-        except Exception as e: logger.warning(f"task {getattr(sess, 'task_id', '?')}: Taskuary's note did not reach its agent - {e}")
+        try: sess.send_prompt(text, brief=True); done(True)
+        except Exception as e: logger.warning(f"task {getattr(sess, 'task_id', '?')}: Taskuary's note did not reach its agent - {e}"); done(False)
     threading.Thread(target=go, daemon=True, name='brief').start()
 
 
@@ -569,40 +612,38 @@ def _stranger_held(store, tid, rids=()) -> dict:
     return {'delivered': False, 'state': 'held_stranger', 'why': why} if why else {}
 
 
-def answer_group(store, tid: int, answers: dict, actor: str = 'owner', target: str = None) -> dict:
-    """ALL the answers to one ask, together (request_id -> words). A general agent: one message naming each question. Anything else:
-    each answer on its own road."""
-    answers = {str(k): ' '.join(str(v or '').split()) for k, v in (answers or {}).items() if str(v or '').strip()}
-    if not answers: raise ValueError('say something')
-    if (held := _stranger_held(store, tid, list(answers))): return held
-    sess = _live(tid)
-    evs = events(store, tid)
-    open_ids = {e['RequestId'] for e in open_requests(evs)}
-    reqs = [_public_request(e) for e in evs if e['Kind'] in REQUESTS and e['RequestId'] in answers and e['RequestId'] in open_ids]
-    reqs = list({r['request_id']: r for r in reqs}.values())
-    if not reqs: return {'delivered': False, 'state': 'resolved', 'why': 'those questions are no longer outstanding'}
-    if not sess: return {'delivered': False, 'state': 'disconnected', 'why': 'no live worker on this task'}
-    if any(str(sess.sid) != str(r['sid']) for r in reqs):
-        return {'delivered': False, 'state': 'stale', 'why': 'the run that asked is no longer the one on the task'}
-    if len(reqs) == 1: return answer(store, tid, reqs[0]['request_id'], answers[reqs[0]['request_id']], actor, target=target)
-    reqs.sort(key=lambda r: int(_QID.match(r['request_id']).group(2)) if _QID.match(r['request_id']) else 0)
+def _put(store, tid: int, sess, reqs: list, said: dict, send: str, how, state: str, actor: str, target: str = None, turn: bool = False, one: bool = False) -> dict:
+    """HIS ANSWER CLAIMED, PUT TO THE AGENT, AND CLOSED BY WHAT ITS DELIVERY SAYS (`how(done)`; `done(ok)` from the typing's own thread too): only then is
+    it said to be there, or his words said to be kept and the question his again. -> what is known as this answers: 'sending' until then."""
+    if not (got := claim(store, tid, said, actor, target, turn, state)): return dict(TAKEN)
+    who, out = getattr(sess, 'agent', None) or getattr(sess, 'label', None) or 'the agent', {}
+    def done(ok, why='it was typed and never sent'):
+        out.update({'delivered': True, 'state': 'delivered', 'sid': sess.sid} if ok else {'delivered': False, 'state': 'failed', 'why': why[:200]})
+        if not settle(store, tid, got, ok): return
+        words = lambda n: '; '.join(f"\"{r['text'][:160]}\": {said[r['request_id']][:n]}" for r in reqs)
+        if not ok: store.add_comment(tid, actor, 'human', f"Answer to {words(4000)} - could not be delivered to {who}: {why}"); return
+        store.add_comment(tid, actor, 'human', f'Told {who} (run {sess.sid}), which was asking {words(500)}' if ours(actor) else f'Answered {words(500)} - delivered to {who} (run {sess.sid}).')
+        store.audit('task', tid, 'worker_answer', actor, detail={**({'request_id': reqs[0]['request_id']} if one else {'request_ids': [r['request_id'] for r in reqs]}), 'sid': sess.sid})
+    try: how(done)
+    except Exception as e: done(False, say.said(e))
+    return out or {'delivered': True, 'state': 'sending', 'sid': sess.sid}
+
+
+def _group(store, tid: int, sess, reqs: list, answers: dict, actor: str, target: str = None) -> dict:
+    "Every question of one ask answered together (request id -> words): one message naming each, or - on a terminal that stands on them - each on its own."
     from . import terminal as term
-    if not hasattr(sess, 'send_prompt') and getattr(sess, 'cli', '') != 'codex':
-        return {'delivered': all(answer(store, tid, r['request_id'], answers[r['request_id']], actor).get('delivered') for r in reqs), 'state': 'delivered', 'sid': sess.sid}
-    if not (got := claim(store, tid, {r['request_id']: answers[r['request_id']] for r in reqs}, actor, target, turn=bool(target))): return dict(TAKEN)
-    try:
-        said = '\n'.join(f"{i}. {r['text']} - {answers[r['request_id']]}" for i, r in enumerate(reqs, 1))
-        if hasattr(sess, 'send_prompt'): _brief(sess, said) if ours(actor) else sess.send_prompt(said)
+    reqs = [r for r in reqs if answers.get(r['request_id'])]
+    chat = hasattr(sess, 'send_prompt')
+    if not chat and not term.is_acp(sess) and _cli(sess) != 'codex':
+        got = [_one(store, tid, sess, r, answers[r['request_id']], actor, target=r['target'] if target else None) for r in reqs]
+        return next((g for g in got if not g['delivered']), got[-1]) if got else dict(TAKEN)
+    text = '\n'.join(f"{i}. {r['text']} - {answers[r['request_id']]}" for i, r in enumerate(reqs, 1))
+    def how(done):
+        if chat: _brief(sess, text, done) if ours(actor) else (sess.send_prompt(text), done(True))
         # codex asked in words: its answers are its next turn, through its own queue (typed only if that refuses)
-        elif not term.queue_codex(sess, said): term.type_into(sess, said, **_as(actor))
-    except Exception as e:
-        release(store, tid, got)
-        store.add_comment(tid, actor, 'human', f'Answers could not be delivered to the agent: {say.said(e)}')
-        return {'delivered': False, 'state': 'failed', 'why': str(e)[:200]}
-    store.add_comment(tid, actor, 'human', 'Answered the agent: ' + '; '.join(f"{r['text'][:80]} - {answers[r['request_id']][:200]}" for r in reqs)
-                      + f' - delivered (run {sess.sid}).')
-    store.audit('task', tid, 'worker_answer', actor, detail={'request_ids': [r['request_id'] for r in reqs], 'sid': sess.sid})
-    return {'delivered': True, 'state': 'delivered', 'sid': sess.sid}
+        elif term.queue_codex(sess, text): done(True)
+        elif term.type_into(sess, text, done=done, **_as(actor)) is False: raise RuntimeError('its session has ended')
+    return _put(store, tid, sess, reqs, {r['request_id']: answers[r['request_id']] for r in reqs}, text, how, WORDS, actor, target, turn=bool(target))
 
 
 PUT_DOWN = .6            # a TUI's chooser closing on Esc, before a line is typed into the box under it
@@ -625,32 +666,47 @@ def split_answers(text: str, qs: list) -> dict:
 TAKEN = {'delivered': False, 'state': 'resolved', 'why': 'that request is no longer outstanding'}
 
 
-def answer(store, tid: int, request_id: str, text: str, actor: str = 'owner', owner: str = None, press: bool = False, target: str = None) -> dict:
-    """Deliver the owner's answer to ONE outstanding request of the run that asked it (PW-139/141): once,
-    to that run, and say what happened - delivered, resolved already, stale (the run changed),
-    disconnected (no live worker: open the workspace), or failed. `press`: the Done on the browser view for a step handed to the owner
-    on the page - their press, with no words of theirs (browsergate.done)."""
-    from . import browsergate, browserview, terminal as term
-    text, press = ' '.join(str(text or '').split()), press and str(request_id).startswith(browserview.TURN_PREFIX)
-    if not text and not press: raise ValueError('say something')
-    if (held := _stranger_held(store, tid, [request_id])): return held
-    # the request is looked up across every run of the task: one that belongs to a run that is no longer the
-    # task's is STALE, not silently forwarded to whatever worker has the task now (PW-139)
+UNNAMED = {'delivered': False, 'state': 'unnamed', 'why': 'the agent asks something, and these words name no question of its - answer it where it is asked'}
+
+
+def answer(store, tid: int, request_id: str, text: str, actor: str = 'owner', owner: str = None, press: bool = False, target: str = None, files=None, **line) -> dict:
+    """THE ONE OPERATION AN ANSWER OF HIS IS GIVEN BY, whichever screen, chat or retry it came from: to the asking `target` he saw (ask_id) and no other - refused
+    without one, so no door can lose it unseen. His questions card, and words an agent takes as its next prompt, go as his line (takes_line; `line`: take_line's own);
+    a permission, a chooser or anything on a terminal's screen by the worker's own road. `request_id` alone is a step's hand-back, no words of his: the Done
+    on the browser view (`press`, browsergate.done) or a sign-in's Signed in. -> delivered, sending (typed, its Enter not heard from yet), resolved already,
+    stale (the run changed), disconnected (no live worker), held behind a stranger's Trust, or failed."""
+    from . import browserview, general, outputs, signin
+    text, press = str(text or '').strip(), press and str(request_id).startswith(browserview.TURN_PREFIX)
+    if not text and not press and not files: raise ValueError('say something')
+    if target and takes_line(store, tid, target):
+        got = general.take_line(store, tid, text, files, actor, target=target, **line)
+        if line.get('wait', True): return got
+        return {**got, 'delivered': False, 'state': 'held_stranger', 'why': got['held']} if got.get('held') else {**got, 'delivered': True, 'state': 'delivered'}
     evs = events(store, tid)
-    # ...answered is of THIS asking: its id is its words', and the same question asked again tomorrow was refused as answered yesterday
-    last = next((e for e in reversed(evs) if e['RequestId'] == request_id and e['Kind'] in (*REQUESTS, 'answered')), None)
-    asked = _public_request(last) if last and last['Kind'] in REQUESTS else None
-    if not asked or target and target != asked['target']: return dict(TAKEN)
-    req = asked
-    sess = _live(tid)
-    from . import signin
+    if target:
+        reqs = [_public_request(e) for e in asked_as(store, tid, target)]
+        req = next((r for r in reqs if r['target'] == target), None)
+        if files: owner = owner or text; text = general.with_files(text, outputs.take_in(tid, files))
+    else:
+        if not press and not signin.said_done(request_id, text): return dict(UNNAMED)
+        # ...answered is of THIS asking: its id is its words', and the same question asked again tomorrow was refused as answered yesterday
+        last = next((e for e in reversed(evs) if e['RequestId'] == request_id and e['Kind'] in (*REQUESTS, 'answered')), None)
+        req = _public_request(last) if last and last['Kind'] in REQUESTS else None
+        reqs = [req]
+    if (held := _stranger_held(store, tid, [(req or {}).get('request_id') or request_id])): return held
+    return _to(store, tid, req, reqs, text, actor, owner, press, target) if req else dict(TAKEN)
+
+
+def _to(store, tid: int, req: dict, reqs: list, text: str, actor: str, owner: str = None, press: bool = False, target: str = None) -> dict:
+    "Words for the request `req` (with `reqs`, its group) to the run that asked it - never silently to whatever worker has the task now (PW-139)."
+    from . import browsergate, browserview, signin
+    sess, raw, text = _live(tid), text, ' '.join(str(text or '').split())
     # THE STEP'S OWN HAND-BACK - the view's Done, a sign-in's Signed in - closes it and Taskuary tells the agent: the one that asked, or none
     # running (it is started on it: walk 11, a sign-in whose CLI died under its held call answered "no live worker"). A different run on the
     # task is never handed it: stale, below
-    if (press or signin.said_done(request_id, text)) and (not sess or str(sess.sid) == str(req['sid'])):
-        if not press: return signin.signed_in(store, tid, request_id)
-        return ({'delivered': True, 'state': 'delivered'} if browsergate.done(store, tid, request_id)
-                else dict(TAKEN))
+    if (press or signin.said_done(req['request_id'], text)) and (not sess or str(sess.sid) == str(req['sid'])):
+        if not press: return signin.signed_in(store, tid, req['request_id'])
+        return {'delivered': True, 'state': 'delivered'} if browsergate.done(store, tid, req['request_id']) else dict(TAKEN)
     text = text or browserview.TURN_DONE
     if not sess:
         store.add_comment(tid, actor, 'human', f'Answer to "{req["text"][:160]}": {text[:500]} - could not be delivered: no live worker on this task. Open the workspace to continue.')
@@ -658,12 +714,18 @@ def answer(store, tid: int, request_id: str, text: str, actor: str = 'owner', ow
     if str(sess.sid) != str(req['sid']):
         store.add_comment(tid, actor, 'human', f'Answer to "{req["text"][:160]}": {text[:500]} - not delivered: the run that asked ({req["sid"]}) is gone and a different worker has the task.')
         return {'delivered': False, 'state': 'stale', 'why': 'the run that asked is no longer the one on the task'}
-    who = getattr(sess, 'agent', None) or getattr(sess, 'label', None) or 'the agent'
+    # ...and Taskuary's note is never split over a group of questions as if it answered each: it is told once, to the one that is showing
+    if len(reqs) > 1 and req['kind'] != 'approval_needed' and not ours(actor): return _group(store, tid, sess, reqs, split_answers(raw, reqs), actor, target)      # ...by its lines: squeezed into one, the second number was the first's words
+    return _one(store, tid, sess, req, text, actor, owner, target)
+
+
+def _one(store, tid: int, sess, req: dict, text: str, actor: str, owner: str = None, target: str = None) -> dict:
+    "Words for one request, as the keystroke or the prompt its session takes."
+    from . import terminal as term
     # A CHOOSER IS ANSWERED BY ITS NUMBER. A request read off the screen belongs to a list the pane
     # is standing on, where the option's own words are not an answer at all - they would land in
     # whatever "type something" field the list offers last. The owner's words stay the owner's words
     # everywhere they are READ (the comment below, the audit); only the keystroke changes.
-    send = text
     # a codex question asked in WORDS is answered through its own queue - a chooser or an approval is still a keystroke
     words = req['kind'] == 'input_needed' and req.get('source') != 'screen' and (not req.get('choices') or _cli(sess) == 'codex')
     # ...and so is a HOOK's chooser once its hold ran out and Claude drew the form (B12, the owner, 2026-10-11): its label
@@ -676,29 +738,24 @@ def answer(store, tid: int, request_id: str, text: str, actor: str = 'owner', ow
     # waiting on a pick - say one of ...", kept, and every line after them piled up behind a chooser nothing would ever answer. The chooser
     # is put down with its own Esc - never Enter, which submits whatever is highlighted (B12) - and the words are typed as any line is
     pick = pick_of(opts, text) if opts else None
-    if pick: send = str(pick)
+    send = str(pick) if pick else text
     said = ' '.join(str(owner or text).split())           # the record reads what the owner said, not the Assistant's version
-    if not (got := claim(store, tid, {request_id: said}, actor, target, turn=bool(target) and not opts)): return dict(TAKEN)
-    try:
-        if opts and not pick: sess.write(''); time.sleep(PUT_DOWN)
+    def how(done):
+        if opts and not pick: sess.write('\x1b'); time.sleep(PUT_DOWN)
         # ...a chat is handed the owner's own words, with what the Assistant added to them folded as Taskuary's (general.say_relayed)
         if hasattr(sess, 'send_prompt'):
             from . import general
-            if ours(actor): _brief(sess, send)
-            else: general.say_relayed(sess, owner or send, send) if owner else sess.send_prompt(send)
+            if ours(actor): return _brief(sess, send, done)
+            general.say_relayed(sess, owner or send, send) if owner else sess.send_prompt(send)
+            done(True)
         elif words and term.queue_codex(sess, send):
             if ours(actor):
                 from . import sessionrecord
                 sessionrecord.keep_seed(tid, send)          # its `you` step in the record reads as Taskuary's brief (mark_briefs)
-        else: term.type_into(sess, send, **_as(actor))
-    except Exception as e:
-        release(store, tid, got)
-        store.add_comment(tid, actor, 'human', f'Answer to "{req["text"][:160]}": {text[:500]} - could not be delivered to {who}: {say.said(e)}')
-        return {'delivered': False, 'state': 'failed', 'why': str(e)[:200]}
-    store.add_comment(tid, actor, 'human', f'Told {who} (run {sess.sid}), which was asking "{req["text"][:160]}": {said[:500]}' if ours(actor) else
-                      f'Answered "{req["text"][:160]}": {said[:500]} - delivered to {who} (run {sess.sid}).')
-    store.audit('task', tid, 'worker_answer', actor, detail={'request_id': request_id, 'sid': sess.sid})
-    return {'delivered': True, 'state': 'delivered', 'sid': sess.sid}
+            done(True)
+        elif term.type_into(sess, send, done=done, **_as(actor)) is False: raise RuntimeError('its session has ended')
+    return _put(store, tid, sess, [req], {req['request_id']: said}, send, how, PICK if opts or req['kind'] == 'approval_needed' else WORDS, actor, target,
+                turn=bool(target) and not opts, one=True)
 
 
 def _cli(sess) -> str:
@@ -731,17 +788,14 @@ def delivery_path(sess) -> str | None:
     return 'api' if hasattr(sess, 'send_prompt') else 'pty'
 
 
-def answer_open(store, tid: int, text: str, actor: str = 'owner', owner: str = None, target: str = None) -> dict:
-    """The chat's answer, bound to the asking he saw (`target`) - or, for words that name none, to the newest open request of the run that has the
-    task, an approval first (PW-138). No open request from a live run is `no_request`: the caller's waiting room takes the words."""
-    sess = _live(tid)
-    qs = [_public_request(e) for e in asked_as(store, tid, target)] if target else question_group(store, sess) if sess else []
-    req = next((q for q in qs if q['target'] == target), None) if target else asking_of(store, sess) if sess else None
-    if not req: return {'delivered': False, 'state': 'no_request', 'why': 'no open request from a live run'}
-    # ...and Taskuary's note is never split over a group of questions as if it answered each: it is told once, to the one that is showing
-    if len(qs) > 1 and req.get('kind') != 'approval_needed' and not ours(actor):
-        return {**answer_group(store, tid, split_answers(text, qs), actor, target), 'path': delivery_path(sess), 'request_id': qs[0]['request_id']}
-    return {**answer(store, tid, req['request_id'], text, actor, owner=owner, target=target), 'path': delivery_path(sess), 'request_id': req['request_id']}
+def answer_open(store, tid: int, text: str, actor: str = 'owner', owner: str = None) -> dict:
+    """An ordinary line, or a note, handed over while the agent asks (waitroom._deliver): it answers the newest open request of the run that has the task, an
+    approval first (PW-138). No open request from a live run is `no_request`: the caller's waiting room takes the words."""
+    sess = _live(tid); req = asking_of(store, sess) if sess else None
+    if not req: return dict(NO_REQUEST)
+    if (held := _stranger_held(store, tid, [req['request_id']])): return held
+    return {**_to(store, tid, req, question_group(store, sess), text, actor, owner), 'path': delivery_path(sess), 'request_id': req['request_id']}
+NO_REQUEST = {'delivered': False, 'state': 'no_request', 'why': 'no open request from a live run'}
 
 
 def waiting_of(store, t):

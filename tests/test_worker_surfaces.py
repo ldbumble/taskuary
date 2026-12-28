@@ -13,6 +13,7 @@ from unittest import mock
 
 from taskuary import funnel, handraise, terminal, workerstate as ws
 from taskuary.store import MemoryStore
+from tests.test_worker_events import answer, typing
 
 
 class FakeTerm:
@@ -82,9 +83,9 @@ class AskedOnScreenTests(unittest.TestCase):
         t = self._term(self.CHOOSER)
         with mock.patch.dict(terminal.SESSIONS, {'run1': t}, clear=True), \
              mock.patch.object(terminal, 'screen', lambda sid, n=32: {'lines': list(self.CHOOSER)}), \
-             mock.patch.object(terminal, 'type_into', side_effect=lambda t, text, **kw: typed.append(text)):
+             mock.patch.object(terminal, 'type_into', side_effect=typing(lambda t, text: typed.append(text))):
             ws.record(self.s, self.tid, 'run1', 'approval_needed', request_id='p1', text='Bash: rm -rf build', source='hook')
-            out = ws.answer(self.s, self.tid, 'p1', 'Upload-only for now, no form engine')
+            out = answer(self.s, self.tid, 'p1', 'Upload-only for now, no form engine')
         self.assertTrue(out['delivered'])
         self.assertEqual(typed, ['2'], 'the pane is a chooser: it takes the option, not its words')
 

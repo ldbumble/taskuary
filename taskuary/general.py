@@ -1205,8 +1205,9 @@ FROM = ('owner', 'taskuary', 'sender')
 def to_agent(store, tid: int, said: str, actor: str = 'owner', heard=None, *, frm: str = 'taskuary', files=None, wake: bool = True,
              start: bool = False, request: str = None, owner: str = None, pressed: bool = False, event: bool = False, **line):
     """THE ONE ROAD AN INPUT TAKES TO TASK `tid`'S AGENT. `frm` says who it is from:
-    - 'owner': his words. `request` - an ask's id, or 'open' for the newest one - makes them its answer (workerstate.answer); else they are his
-      line (take_line: kept, heard, its turn begun now - `line` is take_line's own: line_id, wait, a chat's pick); `wake=False` keeps them for
+    - 'owner': his words. `target`, the asking he saw (workerstate.ask_id), makes them its answer (workerstate.answer, `line` beside it) - `request` 'open'
+      says they are meant as one, and is refused where the agent asks and none is named; else they are his line
+      (take_line: kept, heard, its turn begun now - `line` is take_line's own: line_id, wait, a chat's pick); `wake=False` keeps them for
       the agent's next stop instead (the waiting room), as the phone and a bound chat do. -> what that road answers.
     - 'sender': a teammate's line from a bound chat: kept for the agent's next stop, never an answer to what it asked the owner. -> the room's.
     - 'taskuary': Taskuary's words (a press and what became of it, a hand-over closed, a sign-in done, a landing): a chat at rest or at work
@@ -1227,23 +1228,17 @@ def to_agent(store, tid: int, said: str, actor: str = 'owner', heard=None, *, fr
     if frm == 'owner':
         # ...HIS WORDS ON A CLOSED TASK OPEN IT, whichever road they take - a line, an answer to what its agent asked, words kept for its next
         # stop (the phone): the walk's answer went by the ask's road, and the task stayed off the rail for the whole turn it began
-        # ...but words for ONE question (`target`, workerstate.ask_id) open nothing until it is seen to wait, and go the road it is answered by: his next
-        # line, or the worker's own answer - told apart here, never by the screen he answered on
-        if target := line.get('target'):
-            if not ws.stands(store, tid, target): raise Stale(NO_LONGER)
-            request = '' if ws.takes_line(store, tid, target) else 'open'
-        else: reopen(store, tid, actor)
+        # ...but words for ONE question (`target`, workerstate.ask_id) open nothing until it is seen to wait
+        if not (target := line.pop('target', None)): reopen(store, tid, actor)
+        elif not ws.stands(store, tid, target): raise Stale(NO_LONGER)
         # ...and his line from a phone chat is followed up THERE when the turn it starts ends, whichever road brought it (walk 6, H2:
         # Tell the agent from the phone made no promise) - a no-op on the desk (remote_assistant.asking)
-        from . import origin, remote_assistant
+        from . import remote_assistant
         remote_assistant.promise(store, tid)
-        if request: return (ws.answer_open(store, tid, said, actor, owner=owner, target=target) if request == 'open' else
-                            ws.answer(store, tid, request, said, actor, owner=owner, press=bool(line.get('press'))))
+        if target: return ws.answer(store, tid, None, said, actor, owner=owner, target=target, files=files, **line)
+        if request: return dict(ws.UNNAMED if (s := ws._live(tid)) and ws.asking_of(store, s) else ws.NO_REQUEST)
         if not wake: return waitroom.add(store, tid, said, 'owner', owner=owner, files=files)
-        got = take_line(store, tid, said, files, actor, **line)
-        if not target or line.get('wait', True): return got
-        # ...answered as the worker's own answer is, whichever road it went: with the agent, or kept behind a stranger's Trust
-        return {**got, 'delivered': True, 'state': 'delivered'} if isinstance(got, dict) else {'delivered': False, 'state': 'held_stranger', 'why': (origin.hold(store, tid) or {}).get('line') or ''}
+        return take_line(store, tid, said, files, actor, **line)
     if frm == 'sender': return waitroom.add(store, tid, said, waitroom.TEAMMATE, files=files)
     from . import blackboard, events, origin
     t, sess = store.get_task(tid), ws._live(tid)

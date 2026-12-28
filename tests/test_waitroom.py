@@ -236,7 +236,7 @@ class DeliveryTests(unittest.TestCase):
             self.assertEqual(waitroom.state(s, tid)[0], 'asking')
             out = waitroom.add(s, tid, 'use the 8/17 file', 'owner')
             self.assertEqual((out['delivered'], out['state']), (1, 'answered'))
-            until(lambda: t.typed() == 'use the 8/17 file')
+            until(lambda: 'Answered' in ' '.join(c['Body'] for c in s.list_comments(tid)))      # ...said once it is in, never as it is typed
         self.assertEqual(t.typed(), 'use the 8/17 file')               # the answer itself, nothing wrapped round it
         self.assertEqual(s.waiting_notes(tid), [])
         self.assertIn('Answered "Which repo should I use?"', ' '.join(c['Body'] for c in s.list_comments(tid)))   # bound to the request

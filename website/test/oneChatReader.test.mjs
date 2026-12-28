@@ -173,3 +173,18 @@ test("a line whose send failed is back in its own task's box once he has left th
     assert.equal(box(v).value, "", "only its answer was lost: it is in the chat, not in the box too"); assert.match(v.el.textContent, /Move it to Tuesday/); v.end();
   } finally { globalThis.__POST = null; localStorage.clear(); }
 });
+
+test("an answer whose send failed and its Try again both name the one question it answers, which stands again meanwhile", async () => {
+  const { mount } = await page(), posts = []; let v = null;
+  const asking = { request_id: "r1", target: "q41", line: true, kind: "input_needed", text: "Which plan should I renew?", choices: ["Basic", "Pro"], open: true };
+  globalThis.__READ = async () => ({ data: list(90, [mail], { asking }) });
+  globalThis.__POST = (u, b) => { if (!/assistant\/messages$/.test(u)) return Promise.resolve({ data: {} }); posts.push(b); return posts.length > 1 ? Promise.resolve({ data: { kept: true } }) : Promise.reject(new Error("Network Error")); };
+  const pick = () => [...v.el.querySelectorAll("button, [role=radio], [role=button], label")].find((b) => /^\W*Basic$/.test(b.textContent.trim()));
+  try {
+    v = mount({ TaskId: 7, Kind: "general", Status: "open", Title: "Renew the plan" }); await wait(150);
+    pick().click(); await wait(60); if (!posts.length) [...v.el.querySelectorAll("button")].find((b) => /send|answer/i.test(b.textContent)).click();
+    await wait(250); assert.equal(posts.length, 1); assert.ok(pick(), "it did not go: the question is his to answer again");
+    v.el.querySelector("[data-tq-try-again]").click(); await wait(250);
+    assert.deepEqual(posts.map((p) => [p.text, p.target]), [["Basic", "q41"], ["Basic", "q41"]]);
+  } finally { globalThis.__POST = null; v?.end(); forget(7); }
+});

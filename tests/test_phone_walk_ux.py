@@ -246,10 +246,10 @@ class AnAgentsQuestionComesBackAnsweredTests(unittest.TestCase):
     def test_a_picked_answer_goes_to_the_run_verbatim(self):
         from taskuary import workerstate as ws
         s = MemoryStore()
-        with mock.patch.object(ws, 'answer_open', return_value={'delivered': True, 'state': 'delivered'}) as sent:
-            said = remote_assistant.answer_the_agent(s, asking_agent(), 'dev', picked=True)
-        sent.assert_called_once()
-        self.assertEqual(sent.call_args[0][2], 'dev', 'the agent must hear its own word, never "yes"')
+        with mock.patch.object(ws, 'answer', return_value={'delivered': True, 'state': 'delivered'}) as sent, mock.patch.object(ws, 'stands', return_value=True):
+            said = remote_assistant.answer_the_agent(s, {**asking_agent(), 'target': 'q41'}, 'dev', picked=True)
+        sent.assert_called_once(); self.assertEqual(sent.call_args.kwargs['target'], 'q41')
+        self.assertEqual(sent.call_args[0][3], 'dev', 'the agent must hear its own word, never "yes"')
         self.assertIn('Told codex: "dev"', said)
 
     def test_the_answers_offered_under_a_question_carry_that_question(self):
@@ -289,15 +289,11 @@ class AnAgentsQuestionComesBackAnsweredTests(unittest.TestCase):
         self.assertIn('What should I tell codex?', text)
 
     def test_a_run_that_stopped_waiting_says_so_instead_of_swallowing_it(self):
-        from taskuary import workerstate as ws
         s = MemoryStore()
         from taskuary import waitroom
-        with mock.patch.object(ws, 'answer_open', return_value={'delivered': False, 'state': 'no_request'}),              mock.patch.object(waitroom, 'add') as saved:
-            said = remote_assistant.answer_the_agent(s, asking_agent(), 'main', picked=True)
-        # A12: the answer is kept for the agent, as the desktop keeps it - never just reported as lost
-        saved.assert_called_once()
-        self.assertEqual(saved.call_args[0][2], 'main')
-        self.assertIn('is saved and reaches it when it next stops', said)
+        # ...and is not kept for whatever it asks next: a pick answers the question it stood under or nothing
+        with mock.patch.object(waitroom, 'add') as saved: said = remote_assistant.answer_the_agent(s, {**asking_agent(), 'target': 'q41'}, 'main', picked=True)
+        saved.assert_not_called(); self.assertIn('no longer waits', said)
 
 
 if __name__ == '__main__':

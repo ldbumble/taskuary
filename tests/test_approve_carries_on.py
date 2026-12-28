@@ -250,10 +250,10 @@ class OneRoadIntoTheAgent(unittest.TestCase):
 
     def test_who_it_is_from_says_the_road(self):
         with self.assertRaises(ValueError): general.to_agent(self.s, self.tid, 'hi', frm='the assistant')
-        with mock.patch.object(ws, 'answer', return_value={'delivered': True}) as ans, mock.patch.object(general, 'take_line', return_value={'kept': 1}) as line:
-            general.to_agent(self.s, self.tid, 'Yes', frm='owner', request='q1')
+        with mock.patch.object(ws, 'answer', return_value={'delivered': True}) as ans, mock.patch.object(ws, 'stands', return_value=True), mock.patch.object(general, 'take_line', return_value={'kept': 1}) as line:
+            general.to_agent(self.s, self.tid, 'Yes', frm='owner', target='q1')
             general.to_agent(self.s, self.tid, 'Also check March', frm='owner', wait=False)
-        self.assertEqual(ans.call_args.args[2:4], ('q1', 'Yes')); self.assertEqual(line.call_args.args[1:3], (self.tid, 'Also check March'))
+        self.assertEqual((ans.call_args.args[3], ans.call_args.kwargs['target']), ('Yes', 'q1')); self.assertEqual(line.call_args.args[1:3], (self.tid, 'Also check March'))
         with mock.patch.object(waitroom, 'deliver', return_value={}):
             general.to_agent(self.s, self.tid, 'Kept for its next stop', frm='owner', wake=False)
             general.to_agent(self.s, self.tid, 'Erin Blake on Teams: the file is up', frm='sender')

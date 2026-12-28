@@ -4,6 +4,8 @@ another coding tool to switch to. Now the chip is the same proposal told to vouc
 import json
 from unittest import mock
 
+import pytest
+
 from taskuary import concierge, operations, server
 from tests.test_chat_proposals import store
 
@@ -32,10 +34,11 @@ def test_a_start_refused_for_a_stranger_offers_trust_and_start_not_try_again():
 
 def test_a_start_told_to_trust_vouches_for_the_task_before_it_runs():
     s = store(); tid, op = _refused(s)
+    run = lambda **p: server._run_kind({**op, 'kind': 'task.comment', 'params': {'text': 'go', 'trust': True, **p}}, None)
     with mock.patch.object(server, 'store', s), mock.patch('taskuary.origin.raise_to') as vouch:
-        try: server._run_kind({**op, 'kind': 'task.comment', 'params': {'text': 'go', 'trust': True}}, None)
-        except Exception: pass
-    vouch.assert_called_once_with(s, tid, 'trusted', server.ACTOR, '')
+        with pytest.raises(ValueError, match='nobody was trusted'): run()            # ...a press that names nobody's words trusts nobody
+        vouch.assert_not_called(); run(trust_seen='abc')
+    vouch.assert_called_once_with(s, tid, 'trusted', server.ACTOR, 'abc')
 
 
 def _pressed(state, at_work=False):

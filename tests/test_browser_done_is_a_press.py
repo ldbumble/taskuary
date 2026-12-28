@@ -370,9 +370,6 @@ class DoneIsAPress(unittest.TestCase):
     def test_words_are_still_needed_where_nothing_was_pressed(self):
         rid = self.turn()
         with self.assertRaises(ValueError): ws.answer(self.s, self.tid, rid, '')
-        from taskuary import server
-        body = server.WorkerAnswerBody(request_id=rid, press=True)
-        self.assertEqual((body.text, body.press), ('', True)); self.assertFalse(server.WorkerAnswerBody(request_id=rid, text='ok').press)
 
     def test_a_row_filed_before_this_reads_in_plain_words_too(self):
         self.assertEqual(general.PRESSES['browser_act_pressed']({'site': SITE}), f'did the step on {SITE}')

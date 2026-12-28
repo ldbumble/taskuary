@@ -334,8 +334,9 @@ async def _lifespan(_app):
     # ...and which coding tasks run on an AI card is known again before anything reads a task (general.recall_cards)
     try: _general.recall_cards(store)
     except Exception as e: logger.warning(f'coding tasks on an AI card not recalled: {e}')
-    # ...and an agent the restart cut off while it asked the owner is back at its question (resume_asking) - off the window's path
-    if not cap: threading.Thread(target=resume_asking, daemon=True, name='resume-asking').start()
+    # ...and an answer of his it cut on the way goes again or is his to give again (workerstate.recover), then an agent it cut off while it asked
+    # is back at its question (resume_asking) - off the window's path
+    if not cap: threading.Thread(target=lambda: (answers_cut(), resume_asking()), daemon=True, name='resume-asking').start()
     # ...and the browsers this folder's last run left open are its own to close (instance.claim made it the one live run) - off the
     # window's path, each close can take seconds
     if not cap: threading.Thread(target=close_orphan_browsers, daemon=True, name='browser-orphans').start()
@@ -1897,7 +1898,9 @@ def _run_kind(op: dict, background: BackgroundTasks):
     kind, tid, mid, p = op['kind'], op['target'], op['target'], op['params'] or {}
     # TRUST AND START (the owner, 2026-10-22: "if i hit go then it should start anyway"): the owner's word on the sender first - the
     # page's Trust them - then the very start that was refused, so one press does both
-    if p.get('trust') and op.get('targetKind') == 'task' and store.get_task(tid): _vouch(tid, seen=str(p.get('trust_seen') or ''))
+    if p.get('trust') and op.get('targetKind') == 'task' and store.get_task(tid):
+        if not p.get('trust_seen'): raise ValueError('nobody was trusted: this press does not say whose words it was drawn for - open the task and trust them there')
+        _vouch(tid, seen=str(p['trust_seen']))
     if kind == 'task.create_from_message':
         k = str(p.get('kind') or 'task').lower()
         # WHAT THE OWNER SAID IN THE AGENT BOX starts it with those words (the owner, 2026-10-23): the chat road opened on the task's
@@ -2275,12 +2278,10 @@ def _run_kind(op: dict, background: BackgroundTasks):
         # prompt as yes, and "which branch?" as the word yes
         said = ' '.join(str(p.get('text') or '').split())
         if not said: raise ValueError('say what to tell the agent')
-        # ...and an answer that carries his files goes by the box, which hands them over with the words and binds them to the question
-        # it waits on (waitroom._deliver) - the ask's own road takes words only (walk 6, H3: a PDF was dropped on the way)
-        if p.get('files'): return waitroom_add(tid, {'text': said, 'owner': p.get('owner'), 'files': p['files']})
-        out = general.to_agent(store, tid, said, ACTOR, frm='owner', request='open', owner=p.get('owner') or None, target=p.get('target') or None, wait=False)
-        if out['state'] == 'no_request': return waitroom_add(tid, {'text': said, 'owner': p.get('owner')})
-        if not out['delivered']: raise RuntimeError(f"{out['state']}: {out.get('why') or ''}")
+        out = general.to_agent(store, tid, said, ACTOR, frm='owner', request='open', owner=p.get('owner') or None, target=p.get('target') or None,
+                               files=prompt_images(p.get('files')) or None, wait=False)
+        if out['state'] == 'no_request': return waitroom_add(tid, {'text': said, 'owner': p.get('owner'), 'files': p.get('files')})
+        if not out['delivered'] and not out.get('kept'): raise RuntimeError(f"{out['state']}: {out.get('why') or ''}")
         return out
     # THE OWNER'S NEXT PROMPT TO AN AGENT AT WORK (the owner, 2026-11-02: "send a new prompt into the general/coding agent"): the page's
     # Tell the agent - typed in now when it is parked at its prompt, else held in the waiting room and typed at its next stop
@@ -2486,11 +2487,6 @@ def message_discuss(mid: int, body: DiscussBody):
 
 
 # ── the worker's own word on its state (workerstate.py) ────────────────────────────────────────
-class WorkerAnswerBody(BaseModel):
-    request_id: str; text: str = ''
-    press: bool = False              # Done on the browser view - no words
-class WorkerAnswersBody(BaseModel): answers: dict
-
 @app.get('/api/tasks/{task_id}/worker')
 def worker_status(task_id: int):
     """Working, input needed (the question), approval needed (the action), finished (the result), failed,
@@ -2518,32 +2514,6 @@ def task_run_stop(task_id: int, run: str, request: Request):
     stopped = requested and current['phase'] == 'stopped'
     if stopped: store.audit('task', task_id, 'run_stopped', ACTOR, 'human', {'run': run})
     return {**current, 'stopped_now': stopped}
-
-@app.post('/api/tasks/{task_id}/worker/answer')
-def worker_answer(task_id: int, body: WorkerAnswerBody):
-    """Deliver an answer to ONE outstanding request of the run that asked it (PW-139/141): once; 409 when it is
-    resolved already or the run changed; 422 when there is no live worker or delivery failed."""
-    if not store.get_task(task_id): raise HTTPException(404, 'task not found')
-    from . import general
-    try: out = general.to_agent(store, task_id, body.text, ACTOR, frm='owner', request=body.request_id, press=body.press)
-    except ValueError as e: raise HTTPException(422, str(e))
-    if not out['delivered']:
-        raise HTTPException(409 if out['state'] in ('resolved', 'stale') else 422, f"{out['state']}: {out.get('why') or ''}")
-    return out
-
-
-@app.post('/api/tasks/{task_id}/worker/answers')
-def worker_answers(task_id: int, body: WorkerAnswersBody):
-    """ALL the answers to one ask, together (request_id -> words) - a coding agent's three questions go back as one, the
-    way its form takes them (workerstate.answer_group)."""
-    if not store.get_task(task_id): raise HTTPException(404, 'task not found')
-    from . import workerstate as ws
-    try: out = ws.answer_group(store, task_id, body.answers, ACTOR)
-    except ValueError as e: raise HTTPException(422, str(e))
-    if not out['delivered']:
-        raise HTTPException(409 if out['state'] in ('resolved', 'stale') else 422, f"{out['state']}: {out.get('why') or ''}")
-    return out
-
 
 @app.post('/api/tasks/{task_id}/trust')
 def task_trust(task_id: int, scope: str = '', seen: str = ''):
@@ -3403,7 +3373,8 @@ def assistant_message(task_id: int, body: AssistantMessageBody):
     except general.Stale as e: raise HTTPException(409, str(e))
     except (ValueError, RuntimeError) as e: return _chat_failed(e)
     # ...one question's answer that went to its worker and not as a line says what became of it (workerstate.answer)
-    if isinstance(out, dict) and out.get('delivered') is False and out['state'] != 'held_stranger': raise HTTPException(409 if out['state'] in ('resolved', 'stale') else 422, out.get('why') or out['state'])
+    # - and one a stranger's Trust holds back is kept only where a line of his was (`kept`): else it was refused, and his words stay in his box
+    if isinstance(out, dict) and out.get('delivered') is False and not out.get('kept'): raise HTTPException(409 if out['state'] in ('resolved', 'stale') else 422, out.get('why') or out['state'])
     return {'reply': '', 'kept': True, **({'state': out['state']} if isinstance(out, dict) and out.get('state') else {})}
 
 @app.post('/api/tasks/{task_id}/waiting/{line_id}/drop')
@@ -3851,6 +3822,12 @@ def close_orphan_browsers():
     "The agent browsers a killed run of this data folder left open, closed (browserview.close_orphans)."
     from . import browserview
     browserview.close_orphans()
+
+
+def answers_cut():
+    from . import workerstate
+    try: workerstate.recover(store)
+    except Exception as e: logger.warning(f'answers cut by the restart not looked at: {e}')
 
 
 def resume_asking(actor: str = 'startup') -> list:

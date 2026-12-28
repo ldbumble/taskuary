@@ -5,7 +5,7 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Box, Button, CircularProgress, TextField, Typography } from "@mui/material";
 import api from "./api";
-import { answerAgent, sayLine } from "./answerAgent.js";
+import { sayLine } from "./answerAgent.js";
 import { Conversation, useConversation } from "./GeneralWorkspace.jsx";
 import HeldStart from "./HeldStart.jsx";
 import LandingCard from "./LandingCard.jsx";
@@ -101,7 +101,7 @@ function Decision({ d, open, active, onSettled, onOpenTask, focus }) {
   useEffect(() => { if (focus) { head.current?.focus({ preventScroll: true }); bring(); } }, [focus]);
   // ...and once more as its card is in, unless he has gone elsewhere meanwhile
   useEffect(() => { if (focus && found && document.activeElement === head.current && box.current.parentElement.scrollTop === at.current) bring(); }, [found]);   // eslint-disable-line react-hooks/exhaustive-deps
-  const answer = async (text) => { try { await answerAgent(d.tid, d.target, text); } finally { load(); } };
+  const answer = async (text) => { try { await sayLine(d.tid, { text, target: d.target }); } finally { load(); } };
   const draw = (c) => chatCard(c, { tid: d.tid, onChanged: changed, letterOf: slotsOf(c), extra: (n) => (n.type === "reply" ? { closeout: (c.rows || []).find((r) => closeoutOf(r)) || null } : {}) });
   const landing = <LandingCard taskId={d.tid} inChat onChanged={changed} rev={list?.rev || ""} />;
   const said = (w) => <Typography data-tq-meta-over="" sx={{ fontSize: 13.5, color: DIM }}>{w}</Typography>;

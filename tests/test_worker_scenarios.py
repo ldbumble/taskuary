@@ -4,7 +4,7 @@ from unittest import mock
 from fastapi.testclient import TestClient
 
 from taskuary import blackboard as bb, wrapup, funnel, server, terminal as term, workerstate as ws
-from tests.test_worker_events import Base, live
+from tests.test_worker_events import Base, answer, live, typing
 
 
 # ── PW-142: question relay ─────────────────────────────────────────────────────────────────
@@ -21,14 +21,14 @@ class Relay(Base):
     def test_a_duplicate_click_delivers_once(self):
         a = live(self.tid); a.send_prompt = lambda t: a.typed.append(t); term.SESSIONS['run1'] = a
         ws.record(self.s, self.tid, 'run1', 'input_needed', request_id='q1', text='Branch?', source='hook')
-        first, second = ws.answer(self.s, self.tid, 'q1', 'main'), ws.answer(self.s, self.tid, 'q1', 'main')
+        first, second = answer(self.s, self.tid, 'q1', 'main'), answer(self.s, self.tid, 'q1', 'main')
         self.assertEqual((first['delivered'], second['delivered'], second['state'], a.typed), (True, False, 'resolved', ['main']))
 
     def test_a_stale_approval_after_a_run_change_is_refused(self):
         ws.record(self.s, self.tid, 'run1', 'approval_needed', request_id='p1', text='Run the migration?', source='hook')
         b = live(self.tid, 'run2'); b.send_prompt = lambda t: b.typed.append(t); term.SESSIONS['run2'] = b
-        out = ws.answer(self.s, self.tid, 'p1', 'yes')
-        self.assertEqual((out['delivered'], out['state'], b.typed), (False, 'stale', []))
+        out = answer(self.s, self.tid, 'p1', 'yes')
+        self.assertEqual((out['delivered'], out['state'], b.typed), (False, 'resolved', []))
 
     def test_restart_recovery_keeps_the_open_request_and_says_disconnected(self):
         term.SESSIONS['run1'] = live(self.tid)
@@ -37,13 +37,14 @@ class Relay(Base):
         st = ws.status(self.s, self.tid)
         # the question survives the restart and is still the state that shows; `live` says nobody is there to take the answer
         self.assertEqual((st['state'], st['live'], [r['request_id'] for r in st['requests']]), ('input_needed', False, ['q1']))
-        out = ws.answer(self.s, self.tid, 'q1', 'main')
-        self.assertEqual(out['state'], 'disconnected'); self.assertIn('Open the workspace', self.s.list_comments(self.tid)[-1]['Body'])
+        # ...and his answer is its agent's next line, a new run's first (general.take_line) - nothing is said undelivered while one can take it
+        with mock.patch('taskuary.general.take_line', return_value={'kept': 7}) as line: answer(self.s, self.tid, 'q1', 'main')
+        self.assertEqual(line.call_args.args[1:3], (self.tid, 'main')); self.assertEqual(line.call_args.kwargs['target'], st['requests'][0]['target'])
 
     def test_acceptance_is_visible_in_the_discussion(self):
         a = live(self.tid, agent='coding'); a.send_prompt = lambda t: a.typed.append(t); term.SESSIONS['run1'] = a
         ws.record(self.s, self.tid, 'run1', 'input_needed', request_id='q1', text='Branch?', source='hook')
-        ws.answer(self.s, self.tid, 'q1', 'main')
+        answer(self.s, self.tid, 'q1', 'main')
         body = self.s.list_comments(self.tid)[-1]['Body']
         self.assertIn('delivered to coding (run run1)', body); self.assertIn('main', body)
 
@@ -52,7 +53,7 @@ class Relay(Base):
         g = live(general, 'g', agent='assistant'); g.send_prompt = lambda t: g.typed.append(t)
         c = live(self.tid, 'c'); term.SESSIONS.update(g=g, c=c)
         ws.record(self.s, general, 'g', 'input_needed', text='Which vendor?', source='api'); ws.record(self.s, self.tid, 'c', 'input_needed', text='Which branch?', source='hook')
-        with mock.patch.object(term, 'type_into', side_effect=lambda t, text: t.typed.append(text)):
+        with mock.patch.object(term, 'type_into', side_effect=typing(lambda t, text: t.typed.append(text))):
             self.assertEqual(ws.answer_open(self.s, general, 'Acme')['path'], 'api'); self.assertEqual(ws.answer_open(self.s, self.tid, 'main')['path'], 'pty')
         self.assertEqual((g.typed, c.typed), (['Acme'], ['main']))
 
@@ -83,7 +84,7 @@ class Providers(Base):
     def test_approval_allow_and_deny_are_both_answers(self):
         a = live(self.tid); a.send_prompt = lambda t: a.typed.append(t); term.SESSIONS['run1'] = a
         ws.record(self.s, self.tid, 'run1', 'approval_needed', request_id='p1', text='Delete the branch?', source='hook')
-        self.assertTrue(ws.answer(self.s, self.tid, 'p1', 'no')['delivered'])
+        self.assertTrue(answer(self.s, self.tid, 'p1', 'no')['delivered'])
         self.assertEqual(ws.status(self.s, self.tid)['requests'], []); self.assertEqual(a.typed, ['no'])
 
     def test_an_empty_workspace_has_no_status(self):

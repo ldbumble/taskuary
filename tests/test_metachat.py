@@ -6,7 +6,7 @@ from unittest import mock
 import pytest
 from fastapi.testclient import TestClient
 
-from taskuary import cardqueue, cardrow, funnel, general, llm, metachat, outbound, pagestep, remote_assistant, server, terminal, workerstate as ws
+from taskuary import cardqueue, cardrow, concierge, funnel, general, llm, metachat, outbound, pagestep, remote_assistant, server, terminal, workerstate as ws
 from taskuary.store import MemoryStore
 
 
@@ -220,3 +220,41 @@ def test_an_agent_at_work_is_listed_with_its_status_and_a_task_with_none_is_not(
 def test_counts_are_the_rails_own_rows():
     row = lambda band, **kw: {'order_band': band, **kw}
     assert metachat.counts([row(2), row(1), row(2, watching=True), row(3), row(4), row(4), row(4, kind='idea'), row(2, settling=True)]) == {'tasks': 2, 'reports': 1, 'fyis': 2}
+
+
+def test_one_answered_card_leaves_what_else_the_agent_asks_waiting_through_the_turn_it_begins(w):
+    s, c = w
+    tid = task(s, 'Renew the plan'); asks(s, tid, 'q1', 'Which card pays for it?'); t = targets(s, tid)
+    rid = question(s, c, tid, '08:00')
+    ws.line_answers(s, tid, 'Basic', 'owner', target=f'rv{rid}')
+    ws.record(s, tid, 'run1', 'working', text='Basic it is')
+    assert s.get_review(rid)['Status'] != 'pending' and targets(s, tid) == t
+
+
+def test_an_answer_a_strangers_trust_holds_back_with_nothing_kept_is_refused_so_his_words_stay_in_his_box(w):
+    s, c = w
+    tid = task(s, 'Renew the plan'); asks(s, tid, 'q1', 'Which plan?', choices=['Basic', 'Pro'], source='screen'); t = targets(s, tid)
+    pane = mock.Mock(spec=['sid', 'alive', 'task_id', 'mode'], sid='run1', alive=True, task_id=tid, mode='full')
+    with mock.patch.dict(terminal.SESSIONS, {'run1': pane}), mock.patch.object(terminal, 'stranger_now', return_value='held for a stranger'):
+        r = c.post(f'/api/tasks/{tid}/assistant/messages', json={'text': 'Pro', 'target': t['Which plan?']})
+    assert r.status_code == 422 and 'held for a stranger' in r.json()['detail'] and targets(s, tid) == t
+
+
+@pytest.mark.parametrize('typed', [False, True], ids=['its card', 'under a typed answer'])
+def test_the_phones_trust_covers_the_words_its_warning_was_drawn_for(w, typed):
+    from taskuary import origin
+    s, _ = w; tid = task(s, 'Invoice from a new vendor'); reads = iter(range(1, 50))
+    it = {'kind': 'task', 'lane': 'new', 'key': f'task:{tid}', 'tid': tid, 'title': 'Invoice from a new vendor', 'hold': True, 'ref': 'TQ-1'}
+    chips = concierge.chips_for(s, it); assert chips
+    out = {'say': 'It is from them.', 'chips': chips, 'item': None if typed else it}
+    with mock.patch.object(origin, 'hold', side_effect=lambda *a: (lambda n: {'line': f'Held, read {n}.', 'seen': f's{n}', 'person': 'Trust Quinn'})(next(reads))), \
+         mock.patch.object(remote_assistant, '_offer') as offer:
+        text = remote_assistant.turn_text(out, store=s, table=it if typed else None)
+    (act,) = [a for call in offer.call_args_list for word, a in call.args[0] if word == remote_assistant.TRUST]
+    assert f"Held, read {act['seen'][1:]}." in text
+
+
+def test_a_trust_pick_that_names_nobodys_words_trusts_nobody(w):
+    s, _ = w; tid = task(s, 'Invoice from a new vendor')
+    with mock.patch.object(server, '_vouch') as vouch: assert 'Nobody was trusted' in remote_assistant._trust(s, tid, f'task:{tid}', 'owner', '')
+    vouch.assert_not_called()

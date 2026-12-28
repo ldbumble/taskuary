@@ -38,5 +38,7 @@ class AnswerRoute(Base):
         with mock.patch.object(server, 'store', self.s), mock.patch.object(server, 'waitroom_add', return_value={'wid': 1}) as wr:
             self.assertEqual(server._run_operation(op, None), wr.return_value)          # nothing asked: the waiting room
             ws.record(self.s, self.tid, 'run1', 'approval_needed', text='Run the migration?', source='hook')
+            with self.assertRaises(RuntimeError): server._run_operation(op, None)          # ...asked, and these words name no question: refused, never the newest one's
+            op['params']['target'] = ws.status(self.s, self.tid)['requests'][0]['target']
             out = server._run_operation(op, None)
-        self.assertEqual(wr.call_count, 1); self.assertTrue(out['delivered']); self.assertEqual(out['path'], 'api')
+        self.assertEqual(wr.call_count, 1); self.assertTrue(out['delivered'])

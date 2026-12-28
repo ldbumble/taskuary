@@ -5,5 +5,3 @@ import api from "./api.js";
 export const lineName = () => `l${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
 export const sayLine = (tid, { text, files = [], id = lineName(), target = null, ...more }) =>
   api.post(`/api/tasks/${tid}/assistant/messages`, { text, attachments: files, line_id: id, ...(target ? { target } : {}), ...more }, { timeout: 0 }).then((r) => r.data);
-// -> whether it was taken as the answer: words that are none of a request's buttons are his next line (workerstate.LINE), and the request stays lit
-export const answerAgent = async (tid, target, text) => (await sayLine(tid, { text, target }))?.state !== "line";

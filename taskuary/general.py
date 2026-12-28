@@ -3004,7 +3004,7 @@ class GeneralSession(Session):
         if not getattr(self, 'pair', None):
             return self._send_prompt(text, *args, **kw)
         from . import debate
-        exchange = {'next': None}
+        exchange = {'next': debate.handed(self, text)}
         try:
             return debate.exchange(self, exchange, text, *args, **kw)
         finally:

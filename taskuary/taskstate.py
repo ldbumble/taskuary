@@ -671,7 +671,10 @@ def _status(store, t: dict, k: str, queued) -> dict:
     if k == 'watching': out['hint'] = standing(store, t['TaskId'], k)['watch'] or out['hint']
     if handles(t) and not is_dock(t):
         if k in CHAT_READY: out = {**out, 'word': lanes.word('chat_ready'), 'hint': lanes.hint('chat_ready'), 'mark': lanes.MARK.get('chat_ready', '')}
-        elif k in CHAT_DONE: out = {**words('chat_done'), 'spins': False}
+        elif k in CHAT_DONE:
+            from . import debate
+            # ...on a task two agents share, an answer the other has not reviewed says so: never as one they agreed on
+            out = {**words('chat_done'), 'spins': False, **(debate.not_agreed(store, t if 'AgentPair' in t else store.get_task(t['TaskId'])) if t.get('Status') != 'done' else {})}
     return out
 
 

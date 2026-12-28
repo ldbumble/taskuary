@@ -10,35 +10,6 @@ from tests.assistant_queries import _world
 def _dock(s): return general.dock_task(s, 'owner')[0]['TaskId']
 
 
-def test_a_receipt_the_page_drew_comes_back_a_receipt_after_a_reload():
-    s = _world()
-    concierge.record(s, _dock(s), 'user', 'open the invoice task')
-    concierge.keep_line(s, 'Opened TQ-0004 - Payworth invoice 88213.', 'done')
-    last = concierge.history(s, _dock(s))[-1]
-    assert (last['role'], last['status'], last['text'], last['card']) == ('receipt', 'done', 'Opened TQ-0004 - Payworth invoice 88213.', None)
-    # ...and the next turn's model reads what was done
-    assert 'YOU: Opened TQ-0004 - Payworth invoice 88213.' in concierge._turns(s, _dock(s))
-
-
-def test_an_answers_steps_on_the_page_are_kept_on_its_own_line():
-    s = _world()
-    concierge.record(s, _dock(s), 'assistant', 'Run now is the one.')
-    steps = [{'id': 'view-1', 'kind': 'read', 'summary': 'Opened the Reports page', 'status': 'done'}]
-    concierge.keep_line(s, 'Run now is the one.', steps=steps)
-    last = concierge.history(s, _dock(s))[-1]
-    assert last['text'] == 'Run now is the one.' and last['card']['steps'][0]['summary'] == 'Opened the Reports page'
-    assert len([t for t in concierge.history(s, _dock(s)) if t['text'] == 'Run now is the one.']) == 1, 'one line, never a second copy'
-    # ...an answer with no words of its own gets a line of its steps
-    concierge.keep_line(s, '', steps=steps)
-    assert concierge.history(s, _dock(s))[-1]['card']['steps'] == steps
-
-
-def test_nothing_is_kept_from_nothing():
-    s = _world()
-    try: concierge.keep_line(s, '  ', 'done'); assert False, 'kept an empty line'
-    except ValueError: pass
-
-
 def test_the_conversation_the_model_reads_names_what_each_card_brought_up():
     # "Next up: a report." said nothing of WHICH report: "and the other one?" was answered off a guess (the stress run, 2026-11-03)
     s = _world()
@@ -84,4 +55,3 @@ def test_the_index_says_opened_is_the_pages_word_and_a_message_to_send_is_new():
     assert len(b) < 7950
     assert 'says "Opened" itself' in b
     assert 'a message to send kind send' in b and 'task.create_from_text(kind, text, channel?, to?' in b
-

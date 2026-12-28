@@ -57,7 +57,6 @@ await exercise(false, async (page, see, click) => {
   const collapse = await page.addStyleTag({ content: "[data-tq-run=reports], [data-tq-run=fyi] { display:none!important }" });
   assert.deepEqual(await railPosition(), position);
   await collapse.evaluate((el) => el.remove());
-  await page.waitForFunction(() => document.querySelector(".tq-compose")?.offsetHeight === 0);
   await click(entry);
   await see(back);
   const draft = "[data-tq-new] textarea";

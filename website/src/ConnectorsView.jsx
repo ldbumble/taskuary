@@ -67,14 +67,13 @@ import { noun, place, placeName } from "./words.js";
 import { plural } from "./timeWords.js";
 import { backChoices, broughtLine, readSaid, syncAsk } from "./syncTiming.js";
 import { openAppLink } from "./appLinks.js";
-import { LIT, lightField, lightStep } from "./connectorStep.js";
+import { lightField, lightStep } from "./connectorStep.js";
 import { FOCUS_RING, pressable } from "./pressable.js";
 import { validEmail } from "./recipientOptions.js";
 import { chatsError, readChats, waLabel, waMatches, waPhone, waSaid } from "./waChats.js";
 import { PEOPLE_MISSING } from "./peopleSearch.js";
 import ReasonPanel from "./ReasonNetwork.jsx";
 import { DESKTOP_HOW } from "./newTask.js";
-import { viewResult } from "./pageView.js";
 import SetupWithAi from "./SetupWithAi.jsx";
 import { CopyValue } from "./CopyCorner.jsx";
 import { guideName, stepParts } from "./guideValues.js";
@@ -2078,8 +2077,6 @@ const WA_FIX = { start: "Start bridge", restart: "Restart bridge", pair: "Pair a
 const TestLine = ({ test, mt = 1, cid }) => {
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState("");
-  // ...the card's answer is what the Assistant hears next, when it is helping with this card (pageView.viewResult) - silent otherwise
-  useEffect(() => { if (test) viewResult({ action: "test", ok: !!test.ok, detail: test.detail || "" }); }, [test]);
   if (!test) return null;
   const ins = test.install;
   return (
@@ -2412,11 +2409,11 @@ export default function ConnectorsView({ onNavigate, browse = null, browseState 
   // loaded, so a link followed with Connections already open opened nothing. `at` numbers the ask - the same link twice opens twice -
   // and the card opens in its section, so its Back returns to that section's list rather than to the bare landing.
   const want = browse ? String(browseState?.connector || "") : "", at = browseState?.at || 0;
-  // THE FIRST STEP, LIT (the owner, 2026-10-20): a card the Assistant opened lights its Sign in / Connect or the first box it needs, held in
-  // view, and tells the chat which (connectorStep.LIT) so its line says what to press
+  // THE FIRST STEP, LIT (the owner, 2026-10-20): a card opened by a link to its first step (&step=1) lights its Sign in / Connect or the first
+  // box it needs, held in view
   const [stepAsk, setStepAsk] = useState(""), [scope, setScope] = useState(null);
   const [chatsAsk, setChatsAsk] = useState(null);       // #connector=whatsapp&chats=<name>: the Chats step open, that name searched
-  useEffect(() => (stepAsk && scope ? lightStep(scope, (s) => window.dispatchEvent(new CustomEvent(LIT, { detail: s }))) : undefined), [stepAsk, scope]);
+  useEffect(() => (stepAsk && scope ? lightStep(scope) : undefined), [stepAsk, scope]);
   const groupsRef = useRef([]), took = useRef("");
   // a page or a section asked from outside puts the open card down - the list it named is what was asked for
   useEffect(() => { if (browse && browseState?.open == null && !browseState?.connector) setOpen(null); }, [browseState?.open, browseState?.section, at]);   // eslint-disable-line react-hooks/exhaustive-deps
@@ -2438,7 +2435,7 @@ export default function ConnectorsView({ onNavigate, browse = null, browseState 
     const keys = agents ? ["agents"] : ["c", "d", "s"].map((p) => `${p}${direct.ConnectorId}`);
     const has = (c) => (c.keys || [c.key]).some((k) => keys.includes(k)), g = groupsRef.current.find((x) => x.cards.some(has));
     setErr(""); setOpen(agents ? { kind: "agents" } : { kind: "connector", id: direct.ConnectorId });
-    if (!agents && browseState?.step) setStepAsk(ask);                  // the Assistant brought it up: its first step is lit (connectorStep)
+    if (!agents && browseState?.step) setStepAsk(ask);                  // its first step is lit (connectorStep)
     setChatsAsk(!agents && browseState?.chats != null ? { q: String(browseState.chats), at: ask } : null);
     onBrowseState?.({ ...browseState, section: g?.title ?? browseState.section ?? null, open: g?.cards.find(has)?.key ?? null });
     // eslint-disable-next-line react-hooks/exhaustive-deps

@@ -3,7 +3,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { adviceRead, overChat, tableOf, tableWords } from "../src/tableState.js";
+import { adviceRead, tableOf } from "../src/tableState.js";
 
 const src = readFileSync(new URL("../src/AssistantView.jsx", import.meta.url), "utf8");
 

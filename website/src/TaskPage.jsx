@@ -39,7 +39,6 @@ import AltRouteIcon from "@mui/icons-material/AltRoute";
 import DifferenceIcon from "@mui/icons-material/Difference";
 import RefreshIcon from "@mui/icons-material/Refresh";
 import api from "./api";
-import { useViewExtras } from "./pageView.js";
 import { opError, runOperation } from "./taskOps.js";
 import { sendToAgent } from "./itemHand.js";
 import { demoNo } from "./apiError.js";
@@ -630,7 +629,7 @@ const ROWS = new WeakMap(), BulkRows = /* @__PURE__ */ React.memo(BulkReview, sa
 const rowWith = (c) => { const was = ROWS.get(c.row); return was?.view === c.view ? was : ROWS.set(c.row, { ...c.row, view: c.view }).get(c.row); };
 export default function TaskPage({ taskId: asked, made = null, listRow = null, onListChanged, onSelect, onClose, onFinish, walkLeave = null, onReminded, onLeave, onStay, onOpenTask,
   onChanged, autostart, onAutostarted, active = true, openAct, onActOpened, canvas = false,
-  onNext = null, nextBusy = false, expanded = false, onExpand = null, backArrow = false, title = "", rail = null, saidDay = null, saidHand = null, litMove = "" }) {
+  onNext = null, nextBusy = false, expanded = false, onExpand = null, backArrow = false, title = "", rail = null, litMove = "" }) {
   const caps = useCapabilities(), canCode = caps.coding;     // no coding tool connected: coding is not offered (capabilities.js)
   const manual = caps.ai === false;                          // no AI: the owner replies and hands off from the bar's ▾ themselves
   // ...drawn from the task's read held ahead of it (taskDetail.js) - a view on the table opens whole, not as an empty shell (G8)
@@ -1005,13 +1004,11 @@ export default function TaskPage({ taskId: asked, made = null, listRow = null, o
   const [itemsOpen, setItemsOpen] = useState(false);
   // HAND IT TO A PERSON, ASKED FOR IN WORDS (the owner, 2026-11-03: "This should be sent to <an address>" did nothing): the Assistant's light
   // carries who and a note, and the form comes up with them in it - kept while it is open, so the light going out never empties what is typed
-  const [handSaid, setHandSaid] = useState(null);
   // WHAT WAS JUST SENT, kept where it stood (the owner, 2026-11-05, Send and close on a WhatsApp reply: "nothing happens besides the box
   // disappears"): the draft read-only, marked, and the line that says it went and the task is closing - until the task leaves the view
   const [sentHere, setSentHere] = useState(null);
   useEffect(() => { setSentHere(null); }, [selected]);
-  useEffect(() => { setHandoff(false); setHandSaid(null); setReshape(false); setRepoPick(false); setResumeAfterRepo(null); setDiffOpen(false); setDiff(null); setShowAll(false); setOpenMsg(undefined); setPick(null); setPeek(false); }, [selected]);
-  useEffect(() => { if (saidHand?.to) { setHandSaid({ to: saidHand.to, note: saidHand.note || "" }); setHandoff(true); } }, [saidHand?.to, saidHand?.note]);
+  useEffect(() => { setHandoff(false); setReshape(false); setRepoPick(false); setResumeAfterRepo(null); setDiffOpen(false); setDiff(null); setShowAll(false); setOpenMsg(undefined); setPick(null); setPeek(false); }, [selected]);
   // asked when the drawer opens, and only then: shelling out to git on every task poll would
   // spend a subprocess a second on an answer nobody is looking at
   // ...in the scope ON SCREEN: with no dependencies this kept the first render's scope, so Refresh always went back to
@@ -2066,10 +2063,8 @@ export default function TaskPage({ taskId: asked, made = null, listRow = null, o
   };
   // ...AND WHERE THE AGENT SECTION IS ONE CHAT, ITS BOX IS THE CONTINUE BOX (the owner, 2026-11-04: "the box under them - always, Continue's own
   // road"): a card above the conversation was a second box saying "Continue" over one already reading "Write to pick the session back up".
-  // The note goes into the chat's box, the cursor with it - to send or change
-  const [chatSeed, setChatSeed] = useState(null);           // { id, text }
-  const intoChat = (note) => {
-    setChatSeed({ id: Date.now(), text: note || "" });
+  // The cursor goes into the chat's box
+  const intoChat = () => {
     if (twoUp) openSection("agent");
     setTimeout(() => { const el = document.querySelector("[data-tq-agent-room] .tq-aui-input"); el?.scrollIntoView({ block: "nearest" }); el?.focus({ preventScroll: true }); }, 60);
   };
@@ -2167,16 +2162,7 @@ export default function TaskPage({ taskId: asked, made = null, listRow = null, o
     const els = [...(pageRef.current?.querySelectorAll("button, [role=button], a[href]") || [])], at = els.map(elOf);
     els[at.indexOf(keptAgain(key, selected, at))]?.click();
   }, [fromKept, selected]);   // eslint-disable-line react-hooks/exhaustive-deps
-  // WHAT THE ASSISTANT IS TOLD OF THIS TASK when the owner asks about it (pageView.js): which task it is - it reads the page, and brings up
-  // or points at what is on it; the work in it is its agent's (the owner, 2026-11-18)
-  const tref = t ? t.ref || `TQ-${String(t.TaskId).padStart(4, "0")}` : "";
-  useViewExtras(pageRef, t ? { item: { kind: "task", id: t.TaskId, ref: tref, title: t.Title || "" }, title: `${tref} - ${t.Title || ""}` } : {});
   const [remindAt, setRemindAt] = useState(null);
-  // `saidDay`: the day the owner typed for Remind me (assistantLight's light.day), kept at the press - the light goes out as it is pressed
-  // (a ref: the row's registered verbs can hold an older render's closure)
-  const [remindSaid, setRemindSaid] = useState(null), saidRef = useRef(saidDay);
-  saidRef.current = saidDay;
-  const remindHere = (at) => { setRemindSaid(saidRef.current); setRemindAt(at); };
   const notDone = !!t && !["done", "dropped"].includes(t.Status);
   const openAi = notDone && aiChoices.said && !aiChoices.why ? openAiMenu : null;
   // THE TASK'S OWN RECOMMENDED MOVE (the owner, 2026-11-09: "the agents while running should recommend actions, no assistant" - "the agent is
@@ -2223,7 +2209,7 @@ export default function TaskPage({ taskId: asked, made = null, listRow = null, o
     watching, invite: !!calOn?.invite, own: madeByHim(t), away: remindWaiting(t) ? `Back ${remindDay(t.RemindAt)}` : "", manual, repo: { held: heldRepo, can: !isGeneral && canCode },
     // ...held for a sender he has not trusted: its Trust is the row's lit move, wherever the chat that says why is folded (detail.origin.held)
     trust: detail?.origin?.held ? { label: detail.origin.trust?.person || "Trust them", busy: trusting === "person", hint: HELD_TRUST_HINT } : null },
-  { trust: () => trustPress(""), reopen, done: askFinish, note: (e, a) => setNoteAt(steady(a || e?.currentTarget)), nat: notATask, remind: (e, a) => remindHere(steady(a || e?.currentTarget)), watch: watchIt,
+  { trust: () => trustPress(""), reopen, done: askFinish, note: (e, a) => setNoteAt(steady(a || e?.currentTarget)), nat: notATask, remind: (e, a) => setRemindAt(steady(a || e?.currentTarget)), watch: watchIt,
     hand: () => setHandoff(true), reshape: () => setReshape(true), kind: (e, a) => setPick({ what: "kind", at: steady(a || e?.currentTarget) }),
     priority: (e, a) => setPick({ what: "priority", at: steady(a || e?.currentTarget) }), repo: pickRepo },
   { label: labelOfRow, hint: hintOfRow, doneHint: markDoneHint, natTitle: NAT_TITLE, repo: btn("pick_repo", repoOf(t) ? "set" : null), repoHint: heldRepo ? heldWhy : btnHint("pick_repo") });
@@ -2293,7 +2279,7 @@ export default function TaskPage({ taskId: asked, made = null, listRow = null, o
   const [chatIn, setChatIn] = useState(() => GeneralWorkspace.ready());
   useEffect(() => { if (!chatIn) GeneralWorkspace.load().then(() => setChatIn(true), () => setChatIn(true)); }, [chatIn]);
   const claimRef = useRef(null);
-  claimRef.current = canvas && active && t && !sessionView ? (d) => { if (Number(d?.tid) !== Number(selected)) return false; intoChat(d.note); return true; } : null;
+  claimRef.current = canvas && active && t && !sessionView ? (d) => { if (Number(d?.tid) !== Number(selected)) return false; intoChat(); return true; } : null;
   useEffect(() => {
     const on = (e) => { if (claimRef.current?.(e.detail)) e.detail.claim?.(); };
     window.addEventListener("tq-continue-here", on);
@@ -2727,7 +2713,7 @@ export default function TaskPage({ taskId: asked, made = null, listRow = null, o
                         mails={storedMessages} reviews={detail?.reviews || []} checklist={detail?.checklist || null} next={chatCards}
                         onAnswered={() => { findTerm(selected); loadTasks(); loadDetail(selected); onChanged?.(); }}
                         noAiSaid={!notDone || (failedRun && runFix?.href === place("ai").href)} noTools={!liveSession} chat
-                        opening={agentOpening} seed={chatSeed}
+                        opening={agentOpening}
                         came={{ label: detail?.madeBy?.head || cameChip(sourceMessage) || (sources.length ? cameFromLabel(sources) : fromWorkflow ? `Routine · ${fromWorkflow.title}` : made?.came || "Came from"),
                           title: "Where this came from - opens it", onOpen: twoUp ? () => openSection("from") : null }}
                         closedLine={closedSaid} term={term}
@@ -2848,7 +2834,7 @@ export default function TaskPage({ taskId: asked, made = null, listRow = null, o
         <Typography variant="caption" sx={{ color: FAINT, display: "block", mb: 1.5 }}>
           {detail?.ref} · {t?.Title}
         </Typography>
-        {handoff && <Handoff key={handSaid ? `${handSaid.to}|${handSaid.note}` : "h"} taskId={selected} said={handSaid} onRaised={() => setHandoff(false)} />}
+        {handoff && <Handoff taskId={selected} onRaised={() => setHandoff(false)} />}
       </Drawer>
 
       {/* ── split / merge: the same right-hand drawer, because it is one question ── */}
@@ -2873,8 +2859,7 @@ export default function TaskPage({ taskId: asked, made = null, listRow = null, o
       {t && <EmailSomeone open={emailOpen} task={t} detail={detail} onClose={() => setEmailOpen(false)}
         onDrafted={() => { setEmailOpen(false); loadDetail(selected); loadTasks(); onChanged?.(); setOpenStage("reply"); }} />}
       {t && <CloseNote anchor={noteAt} taskRef={t.ref || ""} onClose={() => setNoteAtRaw(null)} onSubmit={closeWithNote} />}
-      {t && <RemindPicker task={t} anchor={remindAt} onClose={() => setRemindAt(null)} onDone={reminded} act={remindAct} onLeave={onLeave} onStay={onStay}
-        said={remindSaid} />}
+      {t && <RemindPicker task={t} anchor={remindAt} onClose={() => setRemindAt(null)} onDone={reminded} act={remindAct} onLeave={onLeave} onStay={onStay} />}
     </>
   );
 }

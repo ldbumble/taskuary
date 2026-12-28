@@ -81,7 +81,7 @@ def slot_pick(store, setting: str) -> str:
     "The brain a model setting's slot runs on right now, as its own reader resolves it."
     from . import concierge, general
     if setting == 'assistant_model': return general._selected(store)[0]
-    if setting == 'concierge_model': return concierge.default_pick(store)
+    if setting == 'concierge_model': return concierge.pick(store)
     return str(store.get_setting(MODEL_OF[setting]) or '').strip()
 
 

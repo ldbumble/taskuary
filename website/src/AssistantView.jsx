@@ -1,4 +1,3 @@
-import { confirmProviderSwitch } from "./brainOptions.js";
 import { currentActivity, watchActivity } from "./taskActivity.js";
 // The Assistant page IS the Timeline now. The RAIL on the left is the Timeline's own rail (FeedView),
 // with the PIPE at its top: what has not been looked at yet, ranked (funnel.py), next-out FIRST -
@@ -8,26 +7,17 @@ import { currentActivity, watchActivity } from "./taskActivity.js";
 // underneath; clicking a row pulls it in, a name or a subject typed into it pulls that thing in.
 // Nothing on a task interrupts it: the Assistant speaks when it is asked (2026-11-10). Two ways to use the stage, one toggle: CHAT (the default -
 // rows go to the conversation) or TASK (rows open on the stage the way the Timeline always did:
-// hover previews, click pins). Past chats slide over; New chat starts a fresh conversation.
+// hover previews, click pins).
 // Everything durable lives on the server; this file only draws and pushes buttons.
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { PendingReply, Transient, useDotsHost } from "./Transient.jsx";
 import { workingLine } from "./agentWork.js";
 import { todaySpend, dailyUsage, activityError } from "./todaySpend.js";
-import { Box, CircularProgress, IconButton, Menu, MenuItem, Popover, Tooltip, Typography, useMediaQuery } from "@mui/material";
+import { Box, CircularProgress, IconButton, Menu, MenuItem, Tooltip, Typography, useMediaQuery } from "@mui/material";
 import MailOutlineRounded from "@mui/icons-material/MailOutlineRounded";
 import TaskAltRounded from "@mui/icons-material/TaskAltRounded";
 import AssessmentOutlined from "@mui/icons-material/AssessmentOutlined";
 import DataUsageRounded from "@mui/icons-material/DataUsageRounded";
-import HistoryIcon from "@mui/icons-material/History";
-import EditNoteIcon from "@mui/icons-material/EditNote";
-import VolumeUpIcon from "@mui/icons-material/VolumeUp";
-import VolumeOffIcon from "@mui/icons-material/VolumeOff";
-import SendIcon from "@mui/icons-material/ArrowUpward";
-import SentimentSatisfiedAltIcon from "@mui/icons-material/SentimentSatisfiedAlt";
-import CloseIcon from "@mui/icons-material/Close";
-import CloseFullscreenIcon from "@mui/icons-material/CloseFullscreen";
-import OpenInFullIcon from "@mui/icons-material/OpenInFull";
 import ViewSidebarIcon from "@mui/icons-material/ViewSidebar";
 import api from "./api.js";
 import { DEMO_SAID, demoNo } from "./apiError.js";
@@ -44,15 +34,12 @@ import { BACK, WALK, advisedIn, aimed, navEnd, onPressed, onPressing, press as p
 import { afterRead, aheadChat, aheadTask, feedTasks, forgetTasks, heldName, heldTask, keepOpen, lookAgain, prefetchTask, recRead, touchTask, warmTasks, watchReads, watchRecs } from "./taskDetail.js";
 import { pageAhead } from "./pageAhead.js";
 import { hint as btnHint, howFar, label as btn, liveVerb, verbOfRow } from "./buttons.js";
-import { readTurn, toolTarget } from "./assistantStream.js";
 import { onLive, taskIdsOf } from "./live.js";
-import { TAB, covers, mine, wroteBy } from "./liveSeq.js";
-import { fyiHeaders } from "./fyiBatch.js";
+import { covers, mine, wroteBy } from "./liveSeq.js";
 import { adviceShown, stripWord } from "./advice.js";
 import { Md, looksMd } from "./md.jsx";
 import { chatMd, refParts, refNumber } from "./mdText.js";
-import { ChannelIcon, MicButton, TaskuaryMark, fmtDateTime, fmtTime12 } from "./ui.jsx";
-import { GrowBox } from "./growBox.jsx";
+import { ChannelIcon, TaskuaryMark, fmtTime12 } from "./ui.jsx";
 import { ASSISTANT_NAME } from "./kinds.js";
 // TASKUARY'S MARK IN THE CHAT (the owner, 2026-09-28: "the taskuary logo is blue and very obvious ... you can change the
 // taskuary logo ... at least how it shows in the assistant"): its six-point star drawn in Taskuary's sage, outlined like
@@ -66,12 +53,12 @@ const RefLink = ({ refText, onOpen }) => (
   <a href={`#task=${refNumber(refText)}`} className="tq-ref-link" data-tq-task-link={refNumber(refText)}
     onClick={(e) => { e.preventDefault(); onOpen(refNumber(refText)); }}>{refText}</a>);
 const withRefs = (p, onOpen) => (onOpen ? refParts(p).map((x, i) => (i % 2 ? <RefLink key={i} refText={x} onOpen={onOpen} /> : x)) : p);
-import { ALERT, DIM, FAINT, INK, LEVEL_COLOR, LEVEL_TINT, PRIORITY_COLOR, ROLES } from "./theme.jsx";
+import { ALERT, DIM, LEVEL_COLOR, LEVEL_TINT, PRIORITY_COLOR, ROLES } from "./theme.jsx";
 import StateGlyph from "./StateGlyph.jsx";
 import { dangerLine } from "./strangerLine.js";
 import { railShort } from "./batchItems.js";
 import ProposalCard from "./ProposalCard.jsx";
-import { adviceRead, isIdea, overChat, ownPick, tableOf, tableWords } from "./tableState.js";
+import { adviceRead, isIdea, ownPick, tableOf } from "./tableState.js";
 import { ReportLink } from "./BugReportDialog.jsx";
 import { openBugReport, shownError } from "./bugReportOpen.js";
 import { AgentSteps } from "./AgentStepRows.jsx";
@@ -79,22 +66,20 @@ import { RemindPicker } from "./RemindMe.jsx";
 import ContinueBox from "./ContinueBox.jsx";
 import { AgentAsk } from "./RunForm.jsx";
 import CloseNote from "./CloseNote.jsx";
-import { AttachImage, ImageTray, usePromptImages, useSendWhenUp } from "./promptImages.jsx";
 import { startsItems } from "./ItemSections.jsx";
 import { handToItem } from "./itemHand.js";
 import { afterCancel, afterConfirm, afterExecute, holdsProposal, notStarted, proposalSay } from "./proposalCard.js";
-import { AGENT_VERBS, LEVEL_META, LEVEL_ROLE, arrivals, isUrgent, asPressed, withOpened, filtered, stillLeaving, bandsOf, canAdvance as canWalkOn, cardFor, currentItemFromPile, madeHere, displayRevision, drawOrder, fillCaps, followsItem, foldsAs, inOrder, interactiveCardIndex, drawnKey, tableCardIndex, keysOf, liveBrowseId, pastView, lastActIndex, chipsOf, receiptChips, CAPPED, FLOOR, FOOT_PX, levelLabel, nextMarkerKey, backMarkerKey, tabStop, trimCaps, ROW_PX, railBook, refreshCurrentPresentation, refreshPilePresentation, rowMeta, itemVerbs, tableItemOf, settledHistory, sinceOpener, tableDrawn, walkOf, walkPlace } from "./funnelPile.js";
+import { AGENT_VERBS, LEVEL_META, LEVEL_ROLE, arrivals, isUrgent, asPressed, withOpened, filtered, stillLeaving, bandsOf, canAdvance as canWalkOn, cardFor, currentItemFromPile, displayRevision, drawOrder, fillCaps, followsItem, foldsAs, inOrder, interactiveCardIndex, drawnKey, tableCardIndex, keysOf, liveBrowseId, pastView, lastActIndex, chipsOf, receiptChips, CAPPED, FLOOR, FOOT_PX, levelLabel, nextMarkerKey, backMarkerKey, tabStop, trimCaps, ROW_PX, railBook, refreshCurrentPresentation, refreshPilePresentation, rowMeta, itemVerbs, tableItemOf, settledHistory, sinceOpener, tableDrawn, walkOf, walkPlace } from "./funnelPile.js";
 import { FYI_PAGE, ageHover, subLine, answersTo, awayFromClear, closedElsewhere, coveredByReload, fyiHasRoom, fyiTail, heldSince, latestLine, pileRows, pinOf, rowKeys, sameRow } from "./funnelPile.js";
 import { railStatus, rowWhy } from "./railStatus.js";
 import { UndoLine } from "./Removed.jsx";
 import { StatusLogo } from "./StatusMark.jsx";
 import { isCoveragePending } from "./processingAll.js";
-import { actReceipt, lineId, lineKeys, mergeDurableTurns, nextBadge, pickLine, placeLine, pressChip, pressLine, pressedNoteOf, pressedOf, unseenAnswers } from "./assistantTurns.js";
-import { lightOf, litAfter, litOn, litPick, litPull } from "./assistantLight.js";
-import * as pageView from "./pageView.js";
-import { firstAppLink, linkName, navBack, navTarget, onStep, openAppLink, recordPlace } from "./appLinks.js";
-import { goStraight } from "./SetupWithAi.jsx";
-import { BOARD, hashFor, keepsPlace, opensTask } from "./canvasLinks.js";
+import { drawnLines, lineId, lineKeys, mergeDurableTurns, nextBadge, placeLine, pressChip, pressLine, pressedNoteOf, pressedOf, talkLine } from "./assistantTurns.js";
+import { lightOf, litAfter, litPick } from "./assistantLight.js";
+import { setLighter } from "./pageView.js";
+import { navBack, navTarget, onStep, openAppLink, recordPlace } from "./appLinks.js";
+import { hashFor, keepsPlace, opensTask } from "./canvasLinks.js";
 import { canSend, cannotStart, useCapabilities } from "./capabilities.js";
 import { place } from "./words.js";
 import { CONNECT_AI, connectAi } from "./ConnectAi.jsx";
@@ -111,7 +96,7 @@ import { takeMove, watchMove } from "./moveTiming.js";
 import { SECTION_WORDS, backAt, dueWord, holdsNew, levelOf, linkLets, madeRow, moveGoes, moveQueue, nextBack, placed, pressOnto, pulledRow, readRow, rowOfTask, showsTask, withWalk } from "./funnelPile.js";
 import { dropHeld, keepHeld, movedEntry } from "./movedFyi.js";
 import { isImportant, urgentMark } from "./priority.js";
-import { age, ago, band, bandUntil, plural } from "./timeWords.js";
+import { ago, band, bandUntil, plural } from "./timeWords.js";
 const GeneralWorkspace = lazyView(loadGeneral);
 import CanvasItem, { CANVAS_ITEM_HEIGHT, wordsCap } from "./CanvasItem.jsx";
 import { PaneMoves } from "./TaskRow.jsx";
@@ -120,13 +105,10 @@ import { floorOf, slackFor } from "./inView.js";
 const CanvasBrowse = lazyView(() => import("./CanvasBrowse.jsx"));
 import { ROADS, roadOfCard } from "./timelineState.js";
 import { walkAdvances } from "./walkStep.js";
-import { noteWrite } from "./wrote.js";
-import { LIT, STEP_SAID, finishLine } from "./connectorStep.js";
 import { revealRing } from "./railReveal.js";
 import { pressable } from "./pressable.js";
 import { coalesce } from "./coalesce.js";
-import { takeAsk } from "./askAssistant.js";
-import { atChatBottom, leaveAt, openAt } from "./chatStream.js";
+import { atChatBottom } from "./chatStream.js";
 import "./assistantView.css";
 
 // Which walk-through this tab was in. Per-browser and deliberately thin - one task id - because the
@@ -134,14 +116,10 @@ import "./assistantView.css";
 // showing anything, so a stale key restores nothing.
 const WALK_KEY = "taskuary_walk_tid";
 const BUSY = "busy";            // surface's word for "another walk move is out" - a close waits for it (leave)
-const MINI_KEY = "taskuary_chat_minimized";   // this tab's put-away chat window: {tid, last} (sessionStorage)
 const isOpenWalk = (t) => !!t && t.SourceRef === "assistant:setup" && !["done", "dropped"].includes(t.Status);
 // markers the server writes on a line that are NOT cards (concierge.SETUP_QUESTIONS): the line is its words
 // ...and a line that carries its own words (concierge: a failed act's way on, the already-seen opens): never an item card
 const NOTE_KINDS = new Set(["setup_questions", "words"]);
-// a line of the CONVERSATION - the owner's, the Assistant's words, a receipt - drawn in the chat window, never on the canvas; a card is the canvas's
-const talkLine = (m) => m?.role === "user" || m?.role === "receipt"
-  || (m?.role === "assistant" && !m.proposal && (!m.card || NOTE_KINDS.has(m.card.kind)));
 // the cards that ARE the item on the table (not the assistant talking: a proposal, setup, the walk, the brief) - drawn edge to edge like the task view
 const ITEM_CARDS = new Set(["report", "dashboard", "message", "fyis", "meeting", "idea", "reply"]);
 
@@ -160,11 +138,6 @@ const SCREENFUL = 48;     // rows of the rail drawn a frame as it first comes in
 // what sits UNDER the bands and still has to fit: the pile's own padding, the cheer line and the
 // two quiet notes, and the scroller's bottom padding (funnelPile.FOOT_PX)
 const PILE_FOOT = FOOT_PX;
-const EMOJI_REPLIES = [
-  ["👍", "Sounds good"], ["❤️", "Love it"], ["😂", "Funny"], ["🎉", "Celebrate"],
-  ["👏", "Well done"], ["🙏", "Thank you"], ["✅", "Confirmed"], ["👀", "Looking"],
-  ["🤔", "Thinking"], ["😕", "Unsure"], ["👎", "No thanks"], ["🔥", "Excellent"],
-];
 const errText = (e) => {
   const detail = e?.response?.data?.detail || e?.detail;
   if (detail?.code?.startsWith("selection_")) return detail.message || (detail.code === "selection_unavailable"
@@ -181,15 +154,9 @@ const errText = (e) => {
 // THE DEMO SAYING NO (U8, 2026-10-17): a refusal is the demo speaking, so it is posted as a plain line of its own - it came in
 // red with "Report this bug" under it, as if the app had broken. setErr below routes any sentence in this set to the chat - the set every
 // refusal lands in as it is answered (apiError.DEMO_SAID), so a card's own catch passing one on is the demo's line too.
-const picksOf = (providers) => (providers || []).map((p) => p.pick).join("|");
 // a press the server answered with a reason and no proposal fails as a refused request does: every catch that draws a row's or a card's
 // own line (errText, failOf, proposeFailed) reads its `detail`
 const refusedPress = (say) => Object.assign(new Error(say || "That did not go through."), { response: { data: { detail: say || "That did not go through." } } });
-const speakOn = () => { try { return localStorage.getItem("taskuary_speak") === "1"; } catch { return false; } };
-const speak = (text) => {
-  if (!text || typeof window === "undefined" || !window.speechSynthesis) return;
-  try { window.speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(text.replace(/[*_#`>]/g, "")); u.rate = 1.05; window.speechSynthesis.speak(u); } catch { /* no voice on this box */ }
-};
 // the pile's key for a Timeline row, so any row on the rail can be pulled into the chat - the same
 // key the pipe itself carries, so the server puts the same item on the table either way
 export const keyForRow = (r) => r.ReviewStatus === "pending" && r.ReviewId ? `review:${r.ReviewId}`
@@ -931,16 +898,7 @@ function RetryVerbs({ item, failed, onSaid, onDone }) {
   return null;
 }
 
-// WHAT THE CHAT'S ROAD CANNOT CARRY, said on the chip (the owner, 2026-11-05): the turn names a file's path - an AI on this computer opens it,
-// an API one is handed pictures only (general._images)
-const dockCannot = (i) => (i.image ? "" : "read only by an AI on this computer");
-// ...and its chips ride the box's own line, beside the paperclip, never a row over it (the owner, 2026-11-06: every box, chips left of the words)
-const DOCK_CHIPS = { flex: "0 1 auto", maxWidth: 220, minWidth: 0, pb: 0 };
 function Line({ m, lastBrief = false, live, last, moves = false, actions, fresh, tableChips = [], barHolds = false, pageOver = false, canvas = null }) {
-  if (m.role === "user") return <div className="tq-msg you"><div className="body">{m.text}
-    {!!m.shots?.length && <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 6 }}>{m.shots.map((s) => (
-      s.url ? <img key={s.path} src={s.url} alt={s.name} style={{ maxWidth: 160, maxHeight: 120, borderRadius: 6, border: "1px solid var(--tq-border, #ddd6cb)" }} />
-        : <span key={s.path} data-tq-file-sent={s.name} style={{ fontSize: 12, padding: "2px 8px", borderRadius: 11, border: "1px solid var(--tq-border, #ddd6cb)", background: "var(--tq-canvas, #f6f4f1)" }}>📎 {s.name}</span>))}</div>}</div></div>;
   // the day's opener draws the welcome, once - an earlier day's sits under it as nothing (actions.welcome)
   if (m.card?.kind === "brief") return lastBrief ? actions.welcome(m) : null;
   // BROWSING (the canvas redesign, 2026-09-29): Connections, Settings, Reports or Hub, walked by clicks on this line
@@ -951,7 +909,7 @@ function Line({ m, lastBrief = false, live, last, moves = false, actions, fresh,
   if (m.role === "browse") return (
     <div className="tq-browse-line tq-canvas-live" data-tq-browse-line={m.area}>
       <CanvasBrowse savedNew={m.saved?.new} area={m.area} state={m.state || {}} live={canvas?.browsing === m.id}
-        onState={(state) => actions.browseState(m.id, state)} onOpenCard={actions.openCard} onReopen={() => actions.browse(m.area, m.state)}
+        onState={(state) => actions.browseState(m.id, state)} onReopen={() => actions.browse(m.area, m.state)}
         onNavigate={actions.navigate} onOpenTask={actions.openTask} onClose={actions.browseClose}
         onTab={(area) => actions.browse(area, undefined, true)} />
     </div>
@@ -1221,22 +1179,15 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
   // set, so opening needs its own flag - without one the button stayed enabled, said nothing,
   // and looked broken for the whole wait.
   const [starting, setStarting] = useState(false);
-  const [resetting, setResetting] = useState(false);  // replacing a chat is housekeeping, never an AI turn
-  const [work, setWork] = useState([]);              // the turn's tool calls and progress, as they stream
-  const [words, setWords] = useState("");            // ...and the answer's words as they are written - the finished answer replaces them
-  const [steps, setSteps] = useState([]);            // ...and its own steps, looking into the app's trouble - kept on the answer after
   const [err, setErrRaw] = useState("");
   const setErr = useCallback((v) => {
-    if (typeof v === "string" && DEMO_SAID.has(v)) { setMsgs((m) => [...m, { id: lineId("d"), role: "assistant", text: v, options: [], refused: true }]); return; }
+    if (typeof v === "string" && DEMO_SAID.has(v)) { setMsgs((m) => [...m, { id: lineId("d"), role: "assistant", text: v, stays: true }]); return; }
     setErrRaw(v);
   }, []);
   const [current, setCurrent] = useState(null);       // the key on the table - the walk's item
   const [currentItem, setCurrentItem] = useState(null);   // ...and the item itself, drawn at the top of the pipe
   useEffect(() => { setMovedTo((m) => keepHeld(m, currentItem)); }, [currentItem]);   // eslint-disable-line react-hooks/exhaustive-deps
   const [cardKey, setCardKey] = useState(null);       // ...or a task opened by name (the Board's open), which is no pile item
-  const [text, setText] = useState("");
-  // what the mic is still hearing, shown after the typed words until it settles into them (MicButton's onInterim); micRef cancels it on a send
-  const [heard, setHeard] = useState(""), micRef = useRef(null);
   // the one filled button for the key on the table: the task's own recommended move (noteOwn) - on an idea row, the Advisor's decision
   const [advice, setAdvice] = useState(null);
   // the key that last read was for: a new item's row waits for it (actionRow.useRowHold), so the lit button lands with the row
@@ -1246,22 +1197,8 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
   const [round, setRound] = useState(0), roundRef = useRef(0);
   useEffect(() => onPressing((id) => { if (!walkMove(id)) setRound((roundRef.current += 1)); }), []);
   const [, setChanged] = useState(null);   // {for, reading}: a press refused as changed since the Advisor looked (B6) - said by no strip now
-  // THE BOX GROWS WITH WHAT YOU TYPE, like every chat app, to six lines, then scrolls inside: the one box's own (growBox.GrowBox)
-  const composeRef = useRef(null);
-  const phone = useMediaQuery("(max-width:600px)");     // the composer's hint is one line there
-  const deskChat = useMediaQuery("(min-width:760px)");  // ...and from 760px the chat is its own unit in the corner (composeBox)
-  const [chatsOpen, setChatsOpen] = useState(false);
-  // ...and Esc closes it, as it does every panel that opens over the work (the walk, 2026-11-15: it stood over three tasks in a row, its x the only way out)
-  useEffect(() => {
-    if (!chatsOpen) return undefined;
-    const esc = (e) => { if (e.key === "Escape") { e.stopPropagation(); setChatsOpen(false); } };
-    window.addEventListener("keydown", esc, true);
-    return () => window.removeEventListener("keydown", esc, true);
-  }, [chatsOpen]);
-  const [chats, setChats] = useState([]);
-  const [chatsLoading, setChatsLoading] = useState(false);
-  const [old, setOld] = useState(null);               // an earlier chat, read-only
-  const [modelEl, setModelEl] = useState(null);         // the composer's model picker, open (chatAi)
+  const phone = useMediaQuery("(max-width:600px)");
+  const deskChat = useMediaQuery("(min-width:760px)");  // ...from 760px the row's buttons are in the head (headRow)
   const [remindOn, setRemindOn] = useState(null);      // the walk's Remind me: { task, anchor }
   const [howOn, setHowOn] = useState(null);            // Not for me's how far: { at, c, how } - the pressed button and its answers
   // THE ASSISTANT'S LIT BUTTON (assistantLight.js): a typed act lights the row's own verb for it until a press or the table moves on
@@ -1277,13 +1214,6 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
   // ...and the store keeps itself by them, reading again what a write let go (taskDetail.feedTasks)
   useEffect(() => feedTasks(api), []);
   const [continueOn, setContinueOn] = useState(null);  // the walk's Continue: { task, anchor, ref }
-  // ...and the owner's notes the Assistant lit it with ("rerun it with these notes: ..."): its box opens holding them, for that task
-  const continueNote = useRef(null);
-  const noteFor = (tid) => (continueNote.current && Number(continueNote.current.tid) === Number(tid) ? continueNote.current.note : "");
-  // pictures sent with the chat line - and any file (the owner, 2026-11-05): the turn names its path; an API AI is handed pictures only
-  const pics = usePromptImages({ files: true });
-  // ...a line typed while his files upload waits for them, then goes with them (promptImages.useSendWhenUp) - the box every other box is
-  const { go: sendTyped, waiting: sendHeld } = useSendWhenUp(pics, () => send());
   // ...A CONTINUE IN THE AGENT PANE (the owner, 2026-10-29: "Continue box should be inside the canvas always"): a Continue for the task on
   // the table - the walk's, or the Assistant's lit with notes - is the task view's own card, in its Agent pane, when it lays its panes
   // (TaskPage claims it, tq-continue-here, at any width); only an item with no task view up leaves it to the card under the item here.
@@ -1292,8 +1222,8 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
     if (!continueOn) return;
     const tid = continueOn.task?.TaskId;
     let claimed = false;
-    window.dispatchEvent(new CustomEvent("tq-continue-here", { detail: { tid, note: noteFor(tid), claim: () => { claimed = true; } } }));
-    if (claimed) { continueNote.current = null; setContinueOn(null); }
+    window.dispatchEvent(new CustomEvent("tq-continue-here", { detail: { tid, claim: () => { claimed = true; } } }));
+    if (claimed) setContinueOn(null);
   }, [continueOn]);   // eslint-disable-line react-hooks/exhaustive-deps
   // ...and the pane's card says when it presses and if it failed, for the rail's ring (continuingTid)
   useEffect(() => {
@@ -1335,21 +1265,11 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
     if (agentOn && agentKey.current !== undefined && agentKey.current !== current) setAgentOn(null);
     agentKey.current = agentOn ? (agentKey.current ?? current) : undefined;
   }, [current, agentOn]);
-  const [emojiEl, setEmojiEl] = useState(null);
-  const [speakOnState, setSpeak] = useState(speakOn);
   const [railOpen, setRailOpen] = useState(false);      // on a phone: the rail instead of the chat
   const bodyRef = useRef(null);
-  // Polls and state loads can already be in flight when New chat is pressed. Epoching the
-  // conversation prevents an old response from painting the archived thread back over the blank one.
-  const chatEpoch = useRef(0);
-  const resettingRef = useRef(false);
   const turnFlight = useRef(false);       // React state updates after the event; this closes same-tick double submits
   const arrived = useRef(false);          // the page's first arrive is its opening: the address it opened at is kept (keepsPlace)
   const turnsBegun = useRef(0);           // every turn sent, counted: a read sent before one began is older than its answer (readChat)
-  const stopRef = useRef(null);           // the Stop beside the dots: aborts the turn being waited on
-  // ...only a turn the model is ANSWERING. Next loading the following item is a fetch, not an answer: it showed "Stop"
-  // beside the dots after every let-go (the owner, 2026-10-07: "why is there a button though it should just be ...")
-  const answering = useRef(false);
   // Pile construction is comparatively expensive. Never let a timer tick and a websocket
   // notification queue duplicate requests in this tab; remember one forced refresh instead.
   const pileFlight = useRef(null);
@@ -1360,17 +1280,14 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
   // undoes a newer one (refreshPilePresentation), and its stamp does not either
   const pileSeen = useRef({ seq: null, at: 0 });
   const seePile = (data) => { const at = Number(data?.generated_at) || 0; if (at >= pileSeen.current.at) pileSeen.current = { seq: data?.live_seq ?? null, at }; };
-  const currentRef = useRef(null); const surfaceRef = useRef(null); const speakRef = useRef(null);
+  const currentRef = useRef(null); const surfaceRef = useRef(null);
   const fyiWant = useRef(FYI_PAGE);                                // how many plain FYI the rail asks for whole (funnel.page_fyi)
   // THE CANVAS (2026-09-29): the task view takes the chat body's height, Expand hides the conversation around it, and
   // its X folds it to one line - three pieces of client state; none of them asks the server for anything
   const [bodyH, setBodyH] = useState(0);
   const [expanded, setExpanded] = useState(false);
   const [foldedKey, setFoldedKey] = useState(null);
-  // the card browsed open, in words - what "this" means to the next turn (concierge.say open_card)
-  const openCardRef = useRef(null);
   const browseRef = useRef(null), openTaskRef = useRef(null), openMsgRef = useRef(null), browseDownRef = useRef(null), browsingRef = useRef(null);
-  const openCard = useCallback((label) => { openCardRef.current = label || null; }, []);
   // the table changed: the next item opens un-expanded and unfolded - a NEW item only. A close once emptied the table on the way to
   // the next one, and resetting the fold then drew the task just closed again until the next landed (the owner, 2026-10-05:
   // "the task stayed open and popped back open before closing")
@@ -1420,9 +1337,6 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
       const item = how === "card" ? null : card || null;
       currentRef.current = item; cardRef.current = how === "card" ? card?.key || null : null;
       setCurrent(item?.key || null); setCurrentItem(item); setCardKey(cardRef.current);
-      // ...and the page the chat was answering about is put away with it: the open page's label stood after a task landed by Next,
-      // a chip or a receipt, and the chat went on answering about Settings (re-audit, 2026-10-18)
-      if (card) openCardRef.current = null;
     }
     if (how !== "sync") pin.current = true;
     // ...and a sync never takes back a step a move has yet to write (the redesign walk, 2026-11-19): Mark done's move to the next task was
@@ -1461,66 +1375,20 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
   const rails = useRef(null); rails.current ||= railBook();
   const pendingPile = useRef(null), pileLoads = useRef(0);   // the rail still riding behind the card on the table (landed)
 
-  // one turn of the assistant, streamed: tool calls show under the dots as they happen, `done` is the answer
-  const turnOnce = useCallback(async (body) => {
+  // one move of the walk, answered
+  const turn = useCallback(async (body) => {
     turnsBegun.current += 1;
-    setWork([]); setWords(""); setSteps([]);
-    // EVERY WALK MOVE IS ONE POST TO /api/walk/* (railwalk, 2026-10-30): a row opened by key, the row below, the row above, the top, a close -
-    // never the stream, which words a turn around a move instead of making it
+    // EVERY WALK MOVE IS ONE POST TO /api/walk/* (railwalk, 2026-10-30): a row opened by key, the row below, the row above, the top, a close
     const walkRoute = { next: body.key ? "open" : "next", back: "back", start: "start", leave: "leave", section: "open" }[body.mode];
     // ...the LIGHT answer (the owner, 2026-11-06: Next turns blue as soon as the move saves): the move and the walk's word, never the rail
     // rebuilt for it - that rail is read behind the answer (landed), and the press after it is free at once
-    if (walkRoute) return (await api.post(`/api/walk/${walkRoute}`, { key: body.key || null, from_key: body.from_key || null, press: body.press || null, ...(body.was ? { was: body.was } : {}),
+    return (await api.post(`/api/walk/${walkRoute}`, { key: body.key || null, from_key: body.from_key || null, press: body.press || null, ...(body.was ? { was: body.was } : {}),
       read: body.read || [], fyi: fyiWant.current, since: rails.current.since(), light: true, ...(body.have ? { have: body.have } : {}), ...(body.level ? { level: body.level } : {}), ...(body.how ? { how: body.how, note: body.note || null, until: body.until || null, pressed: body.pressed || null } : {}),
       ...(body.away ? { away: true } : {}), ...(walkRoute === "open" && body.key && body.back ? { back: true } : {}) })).data;
-    const stop = new AbortController(); stopRef.current = stop;
-    const plain = async () => {
-      const endpoint = body.mode === "open" ? "/api/concierge/open" : "/api/concierge/say";
-      return (await api.post(endpoint, body.mode === "say" ? { text: body.text, key: body.key, images: body.images || [], ...(body.view ? { view: body.view } : {}) } : {})).data;
-    };
-    // The public demo is intentionally a local script. Do not even attempt the streaming AI
-    // endpoint: its invented threads should never look like a model is working behind the page.
-    if (DEMO) return plain();
-    const token = localStorage.getItem("taskuary_token");
-    const res = await fetch("/api/concierge/stream", { method: "POST", signal: stop.signal, headers: { "Content-Type": "application/json", "X-Taskuary-Tab": TAB, ...fyiHeaders(), ...(token ? { "X-Taskuary-Token": token } : {}) }, body: JSON.stringify(body) });
-    if (!res.ok) {
-      // An old server may not have the streaming door. A selection conflict is authoritative:
-      // replaying it through the plain endpoint would submit the same navigation twice.
-      if ([404, 405, 501].includes(res.status)) return plain();
-      let payload = null;
-      try { payload = await res.json(); } catch { /* retain the HTTP status */ }
-      const error = new Error(typeof payload?.detail === "string" ? payload.detail : `${ASSISTANT_NAME} could not take that (${res.status})`);
-      error.response = { status: res.status, data: payload || {} };
-      throw error;
-    }
-    if (!res.body) return plain();                    // the static demo, or an older server: the plain door
-    const answer = await readTurn(res.body, (ev) => {
-      // the words as the model writes them (agents.spoken: never its CALL line) - drawn at once, replaced by the answer
-      if (ev.type === "words") { setWords(String(ev.detail || "")); return; }
-      // ...and the steps it takes looking into the app's own trouble (troubleshoot.py), drawn as the general agent's are
-      if (ev.type === "steps") { setSteps(Array.isArray(ev.detail?.steps) ? ev.detail.steps : []); return; }
-      if (ev.type === "error") {
-        setWords("");
-        const error = new Error(ev.error || `${ASSISTANT_NAME} could not answer.`);
-        error.code = ev.code; error.detail = ev.detail;
-        throw error;
-      }
-      // only real work shows under the dots - a command, a read, a call - never the CLI's own housekeeping
-      if (ev.type === "tool_call" && !/^(ToolSearch|TodoWrite|TaskCreate|TaskUpdate|TaskList|Skill)$/.test(ev.name || ""))
-        setWork((w) => [...w, `${ev.name || "tool"} ${toolTarget(ev.detail?.args).slice(0, 90)}`].slice(-6));
-    });
-    setWords(""); setSteps([]);
-    if (answer) { setWork([]); return answer; }
-    throw new Error(`${ASSISTANT_NAME} stopped without an answer.`);
   }, []);
-  // ...answered, refused or stopped, a turn he typed can change what the sync caption shows (wrote.js) - a walk's move (a row opened, Next,
-  // Back, a close) changes nothing it shows, and asked the sync status again at every press
-  const turn = useCallback(body => turnOnce(body).finally(() => { if (body?.mode === "say") noteWrite(); }), [turnOnce]);
 
   const loadState = useCallback(async () => {
-    const epoch = chatEpoch.current;
     const { data } = await api.get("/api/concierge");
-    if (epoch !== chatEpoch.current) return null;
     // ...keeping what the canvas opened locally meanwhile - a browse card or a task opened before the conversation came
     // back was wiped by it (a sidebar button pressed while the page loads)
     setState(data); setMsgs((cur) => [...settledHistory(data.messages, data.current?.key || null), ...cur.filter((m) => m.role === "browse" || /^t\d/.test(String(m.id)))]);
@@ -1542,7 +1410,6 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
     // same Assistant answer twice. The newest transition supersedes the older scheduled read.
     for (const pending of deferredChat.current) clearTimeout(pending);
     deferredChat.current.clear();
-    const epoch = chatEpoch.current;
     // ...and the dots stand until what it runs has answered (the owner, 2026-10-30: "nothing shows ... until the first 4 of the fyi come onto
     // the canvas. add a ..."): cleared as the timer fired, they went before the walk had even read which item comes next - seconds on a big
     // home, with nothing on the canvas
@@ -1550,7 +1417,7 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
       deferredChat.current.delete(timer);
       // ...but not where it found the walk already at work (a close's own surface in flight): that walk ends the dots itself (surface), and
       // clearing them here blinked them off and on between the put-down and the next item
-      try { if (epoch === chatEpoch.current && !resettingRef.current) await fn(); } finally { if (!turnFlight.current) setNextComing(false); setDeferring(deferredChat.current.size > 0); }
+      try { await fn(); } finally { if (!turnFlight.current) setNextComing(false); setDeferring(deferredChat.current.size > 0); }
     }, delay);
     deferredChat.current.add(timer); setDeferring(true);
     return timer;
@@ -1567,11 +1434,10 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
   // watcher event happens to accompany them.
   // The live socket carries no event for these turns (store.add_comment pokes nothing), so this read
   // runs on the 30 s tick even while the socket is up - the pile beside it does not need to.
-  const readChatOnce = useCallback(async (epoch) => {
+  const readChatOnce = useCallback(async () => {
     const turns = turnsBegun.current, moves = tableMoves.current, mid = turnFlight.current;
     const { data: st } = await api.get("/api/concierge");
     dockTid.current = Number(st.task?.TaskId) || 0;
-    if (epoch !== chatEpoch.current || resettingRef.current) return false;
     // ...but never a new line over a move: read before its answer, the server's line for it is not the line drawn at its press - pushed under
     // it, the table scrolled out of view for a moment (the stress walk's blank canvas, ~1 in 100 presses). The next read, at rest, brings them
     setMsgs((m) => mergeDurableTurns(m, st.messages || [], { append: !mid && !turnFlight.current && moves === tableMoves.current }).messages);
@@ -1580,7 +1446,6 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
     setState((s) => (s && JSON.stringify(s.handoff) !== JSON.stringify(st.handoff) ? { ...s, handoff: st.handoff || null } : s));
     // ...AND WHICH AIs THERE ARE (the first-run walk, 2026-11-15: Claude was connected in setup, and the rail went on saying "No AI is
     // connected ... Connect an AI" - the list read once, when the page opened, before there was one)
-    setState((s) => (s && picksOf(s.providers) !== picksOf(st.providers) ? { ...s, providers: st.providers || [] } : s));
     // ...AND WHAT IS ON THE TABLE, from the same answer. The walk can be driven from somewhere
     // else - a phone chat holding the handoff, another tab - and this one followed the WORDS while
     // its rail went on ringing whatever the desk itself last put up: the chat showed four fyis and
@@ -1607,22 +1472,20 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
   // - which captures the turn and the table as they stand when IT is sent, so the guards above hold as before.
   const readChatRef = useRef(readChatOnce); readChatRef.current = readChatOnce;
   const chatReads = useRef(null);
-  chatReads.current ||= coalesce((epoch) => readChatRef.current(epoch));
-  const readChat = useCallback((epoch = chatEpoch.current) => chatReads.current.run(epoch, epoch), []);
+  chatReads.current ||= coalesce(() => readChatRef.current());
+  const readChat = useCallback(() => chatReads.current.run('chat'), []);
   // `chat`: the Assistant's chat read behind the rail (the tab coming up, a reload he asked for). A RAIL READ A WRITE WOKE IS THE RAIL'S ALONE
   // (reloadFor; the walk of 2026-12-10): every agent's every write, and the read behind each task opened, read the whole chat again - its
   // history, its AIs, the walk's place - waiting out the rail's build first. The chat is read when the chat moves (chat-changed, its own lines)
   // `wait`: the read must hold a write of his own, so it waits for the build that has it (the server's `force`). A read a write of somebody
   // else woke never waits behind a build (funnel.pile `wait`): it is answered with the rail last built, and that build's end wakes it again
   const loadPile = useCallback(async (force = false, chat = true, wait = force) => {
-    if (resettingRef.current) return;
     if (pileFlight.current) {
       if (force) { pileForcePending.current = true; pileChatPending.current ||= chat; }
       else if (chat && !pileFlightChat.current) readChat().catch(() => {});      // ...the read on its way brings no chat: read beside it
       return pileFlight.current;
     }
     pileFlightChat.current = chat;
-    const epoch = chatEpoch.current;
     // The optional `current` response belongs to this exact key. A click can put B on the table
     // while the request for A is in flight; that older response may still refresh the rail, but it
     // must never replace or clear B.
@@ -1640,15 +1503,11 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
       } })).data;
       // ...said against a rail this page no longer holds, it is read whole
       const data = rails.current.take(await ask(rails.current.since())) || rails.current.take(await ask(null));
-      if (epoch !== chatEpoch.current || resettingRef.current) {
-        pileForcePending.current = pileChatPending.current = true;
-        return null;
-      }
       const captured = walkOf(data);
       seePile(data);
       pileRef.current = refreshPilePresentation(pileRef.current, data);
       setPile((p) => refreshPilePresentation(p, data)); setPileRead(true);
-      if (chat && !(await readChat(epoch))) return;
+      if (chat && !(await readChat())) return;
       // ...and the Assistant SAYS NOTHING OF A TASK UNASKED, not even aloud (the owner, 2026-11-10: "the agents don't tell the assistant
       // anything unless you ask assistant questions"): an agent that asked and a new mail on the table's thread are on its row and its task
       // ...the item on the table is live: an agent that stops and starts again changes what its row and card say
@@ -1680,7 +1539,7 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
     }
     finally {
       pileFlight.current = null;
-      if (pileForcePending.current && !resettingRef.current) {
+      if (pileForcePending.current) {
         const again = pileChatPending.current; pileForcePending.current = pileChatPending.current = false;
         queueMicrotask(() => loadPileRef.current?.(true, again));
       }
@@ -1819,10 +1678,6 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
     const t = setTimeout(() => loadPile(false), Math.min(2 ** 31 - 1, Math.max(1000, backDue - Date.now() + 1000)));
     return () => clearTimeout(t);
   }, [active, backDue, loadPile]);
-  // A TURN FROM THE PHONE shows here as it happens: the dots while WhatsApp is being answered, and the words the
-  // moment they are sent - it used to wait for the 30 s tick (the owner, 2026-09-24: "it takes 20 seconds from when
-  // message is responded to in whatsapp to show up on the assistant")
-  const [phoneBusy, setPhoneBusy] = useState(false);
   const [mailReading, setMailReading] = useState(false);
   // set up when the page opened? then the canvas IS the setup until its walk starts (FirstRun.jsx); never in the demo
   const [firstRun, setFirstRun] = useState(false), [setupTodo, setSetupTodo] = useState("");
@@ -1863,10 +1718,7 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
     window.addEventListener("tq-first-run", show); window.addEventListener("tq-setup-changed", todo);
     return () => { offRead(); window.removeEventListener("tq-first-run", show); window.removeEventListener("tq-setup-changed", todo); };
   }, []);       // the launch still reading the mail (TodayActivity): the counts wait
-  useEffect(() => onLive(["chat-changed"], (ev) => {
-    setPhoneBusy(!!ev?.thinking);
-    readChat().catch(() => { /* the tick reads again */ });
-  }), [readChat]);
+  useEffect(() => onLive(["chat-changed"], () => { readChat().catch(() => { /* the next event reads again */ }); }), [readChat]);
   // ...AND A LINE FILED ON THE ASSISTANT'S OWN CHAT BY NO TURN OF THIS PAGE (a correction after a message answered elsewhere) is pushed as every
   // chat's lines are (run-tail, store.add_comment): read then. It used to reach the page only by riding behind every rail read, whatever woke
   // that. A turn of this page's brings its own lines with its answer
@@ -1885,7 +1737,7 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
     if (!stale()) return;
     const flight = pileFlight.current;
     if (!flight) { loadPile(true, false, false); return; }
-    flight.catch(() => {}).then(() => { if (stale() && !resettingRef.current) loadPile(true, false, false); });
+    flight.catch(() => {}).then(() => { if (stale()) loadPile(true, false, false); });
   }, [loadPile]);
   useEffect(() => {
     if (!active) return undefined;
@@ -2043,8 +1895,6 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
   // counting (an owner screenshot, 2026-10-20): while it counts the card says Counting…, and a Walk press is held until it lands (walkQueued)
   const onYou = useMemo(() => onYouCount(items.length ? summarize(items).groups : []), [items]);
   const counting = pileLoading || mailReading || (!canAdvance && items.some((i) => i.settling));
-  const say = useCallback((line) => { if (speakOnState) speak(line); }, [speakOnState]);
-  useEffect(() => { speakRef.current = say; }, [say]);
   // The rail came WITH an answer - a turn's or a settle's - read on the server after that write. The
   // page holds it and captures Next from it under the scope it will press with, instead of asking for
   // the same rows again: a press of Next was two of those reloads at 1.5-2 s each, and the visible
@@ -2101,17 +1951,16 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
     // moves it says so on its own (the `advice` event, a wake)
     putOnTable(card, "pile", same);
     if (card) setFoldedKey((k) => (k === card.key ? null : k));   // the row a close kept (a Send kept open) is back on the table, open
-    say(data.say);
     // the turn brought the rail as it left it: hold that, with the new table excluded. Nothing along
     // (the walk ran out, an older server, the demo) is the page's own load, as before.
     if (data.pile) holdPile(data.pile);
     else if (data.pileLater) {
       // THE RAIL FOLLOWS THE CARD (2026-10-20): the card is drawn now and the rail it came from stays up - highlight and
       // counts included - until the turn's own rail lands on the same stream. A rail read begun since is newer and wins.
-      const epoch = chatEpoch.current, loads = pileLoads.current;
+      const loads = pileLoads.current;
       const later = pendingPile.current = data.pileLater.then((fresh) => {
         if (pendingPile.current === later) pendingPile.current = null;
-        if (epoch !== chatEpoch.current || resettingRef.current || loads !== pileLoads.current) return;
+        if (loads !== pileLoads.current) return;
         if (fresh) holdPile(fresh); else loadPile(true);
       });
     }
@@ -2122,10 +1971,8 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
     // time a row opened (the frozen-copy walk, 2026-12-08) - the one check every wake-up takes (reloadFor) says whether a read holds it
     else { const p = withWalk(pileRef.current, data.walk); if (p !== pileRef.current) { pileRef.current = p; setPile(p); }
       if (card?.tid) afterRead(card.tid).then(() => reloadFor(wroteBy(data))); else reloadFor(wroteBy(data)); }
-  }, [holdPile, loadPile, reloadFor, putOnTable, say]);
+  }, [holdPile, loadPile, reloadFor, putOnTable]);
 
-  // a line of the assistant's own that needs no turn
-  const noteLine = useCallback((text) => setMsgs((m) => [...m, { id: lineId("s"), role: "assistant", text }]), []);
   // ONE ROAD FOR EVERY WALK MOVE (railwalk, 2026-10-30): one POST to /api/walk/*, one Answer back, drawn by landed. A row named (`key`: a
   // click, a link, a name) is opened; else `how` - "next" from the row on screen (or `leaving`, the row a press names), "back", "start", or
   // "leave" with the close `left` names. WHICH row comes is the server's alone: nothing here guesses it - the row a press draws at once is
@@ -2135,29 +1982,27 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
   // answer never came held `busy`, every rail click after it was queued behind it, and for 17 minutes none reached the server): his open goes
   // `beside` whatever is out - a move, a close, the Assistant's turn - holding no interlock of its own, and every answer still out is `off`
   // the table from the moment a later move begins (rowsDrawn), so it fills its own line and never takes him back
-  const surface = useCallback(async (key = null, asUser = null, leaving = null, blind = false, how = "next", left = null, extra = null) => {
+  const surface = useCallback(async (key = null, leaving = null, how = "next", left = null, extra = null) => {
     // ...AND A PRESS MADE WHILE A WALK MOVE IS OUT IS QUEUED AND SENT AFTER IT, NEVER REFUSED (funnelPile.moveGoes, the owner 2026-12-10): it
     // waits its turn (walkQ) and runs as the move before it ends - `mine`: that turn come, the move it waited on over whatever this render's
-    // `busy` still says. A chat swapped meanwhile was the old chat's press: it moves nothing on the new one
+    // `busy` still says
     const mine = walkTurn.current; walkTurn.current = false;
-    const goes = moveGoes({ key, out: !mine && (busy || turnFlight.current), walk: walkOut.current, resetting, again: !key && walkHow.current === how }),
+    const goes = moveGoes({ key, out: !mine && (busy || turnFlight.current), walk: walkOut.current, again: !key && walkHow.current === how }),
       beside = goes === "beside";
     if (!goes || goes === "same") return BUSY;
     if (!key) walkHow.current = how;                 // ...the step out, or the last one queued behind it: the same one pressed again is it
     const pressed = mine ? queuedAt.current : performance.now();
-    if (goes === "queued") { const epoch0 = chatEpoch.current;
-      return walkQ.current.wait(() => { if (epoch0 !== chatEpoch.current) { walkEnd(); return BUSY; }
+    if (goes === "queued") {
+      return walkQ.current.wait(() => {
         walkTurn.current = true; queuedAt.current = pressed;
-        // ...one a swap of the chat turned away at its turn ends the flight it was handed, so nothing stays greyed behind it
-        return Promise.resolve(surfaceRef.current?.(key, asUser, leaving, blind, how, left, extra)).then((r) => { if (r === BUSY) walkEnd(); return r; }); }); }
+        // ...one turned away at its turn ends the flight it was handed, so nothing stays greyed behind it
+        return Promise.resolve(surfaceRef.current?.(key, leaving, how, left, extra)).then((r) => { if (r === BUSY) walkEnd(); return r; }); }); }
     const drawn0 = (rowsDrawn.current += 1);
     setErr("");
     if (!beside) { turnFlight.current = walkOut.current = true; setBusy(true); setFlight({ from: key && key === currentRef.current?.key ? null : currentRef.current?.key || null }); }
     pickedRef.current = !!key;
     navHow.current = "push";                         // every move is a step of the one list both Backs walk (appLinks.navBack), Next too
     if (!byUrl.current) { urlWant.current = ""; popped.current = false; }    // ...a move of his own: no address request waits any more
-    const optimisticId = asUser ? lineId("u") : null;
-    if (optimisticId) setMsgs((m) => pickLine(m, { id: optimisticId, role: "user", text: asUser, pick: key || undefined }));
     // the row the press moves FROM: the one on the table, or the one the press names
     // ...a row named carries one only when it takes another's place (Put it on my list: the new task, at the report's place)
     const fromKey = how === "start" ? null : key ? leaving || null : leaving || currentRef.current?.key || null;
@@ -2233,7 +2078,6 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
     const goneRows = railNow.filter((r) => goneKeys.some((k) => answersTo(r, k)));
     if (reads) setLeaving((l) => [...l.filter((x) => x.key !== putDown), { tid: null, key: putDown, keys: goneKeys, at: null,
       coming: onIt && walkNow.below?.startsWith("fyis:") ? walkNow.below : null }]);
-    const epoch = chatEpoch.current;
     let failed = null, data = null, timed = null;
     try {
       const press = `p${Date.now()}${Math.random().toString(36).slice(2, 7)}`, was = takeMove();
@@ -2247,7 +2091,6 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
         ...(pageReads.length ? { read: pageReads } : {}), ...(away ? { away: true } : {}),
         ...(drew?.tid && heldName(drew.tid) ? { have: { [drew.tid]: heldName(drew.tid) } } : {}) });
       timed.answered(data.item?.tid);
-      if (epoch !== chatEpoch.current) throw new Error("A new chat started.");
       // Back at the top moves nothing: what is on the table stays - and a row Back drew at its press comes down
       if (how === "back" && !data.item && data.top) { undraw(); if (data.pile) holdPile(data.pile); }
       else landed(data, off(), drew, extra);
@@ -2266,25 +2109,22 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
       if (how === "leave" && data?.kept) { leftKey.current = null; dropLeaving(fromKey); }
     } catch (e) {
       failed = e; timed?.failed();
-      if (optimisticId) setMsgs((m) => m.filter((message) => message.id !== optimisticId));
       if (putDown) { setFoldedKey((k) => (k === putDown ? null : k)); leftKey.current = null; dropLeaving(putDown); }
       if (worn) wear(false);
       undraw();
-      if (epoch === chatEpoch.current) setErr(errText(e));
+      setErr(errText(e));
     }
     if (!beside) walkEnd();
     return { error: failed, data };
-  }, [busy, landed, resetting, turn]);   // eslint-disable-line react-hooks/exhaustive-deps
+  }, [busy, landed, turn]);   // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { surfaceRef.current = surface; }, [surface]);
   // A CLOSE ON THE TABLE IS ONE WALK MOVE (railwalk.leave, rule 5): the act and the row that was below it, in one call - `how` as spec 3.6
   // names it, "left" when the act ran on its own road (a write-up, a hand-off, a typed put-down). A move already out is waited for, never
   // dropped: a close is the owner's word. Resolves to surface's { error, data }
   const leave = (key, how, x = {}) => new Promise((done) => {
-    const epoch = chatEpoch.current;
     setNextComing(true);
     const go = async () => {
-      if (epoch !== chatEpoch.current) { done({ error: new Error("A new chat started."), data: null }); return; }
-      const r = await surfaceRef.current?.(null, null, key, false, "leave", { how, ...x });
+      const r = await surfaceRef.current?.(null, key, "leave", { how, ...x });
       if (r === BUSY) setTimeout(go, 80); else done(r || { error: null, data: null });
     };
     go();
@@ -2295,21 +2135,19 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
   const startLast = useRef(null);   // the newest line when Walk was pressed: the "…" stands until a line lands after it
   // ONE ANSWER TO "CAN THE WALK START?" (the 2026-10-19 UI walk): the button greyed on one list and the press returned on another, so a
   // press could look taken and do nothing. Both read walkOff; the refs only close same-tick double presses the state has not caught.
-  const walkOff = busy || resetting || starting;
+  const walkOff = busy || starting;
   const start = async () => {
     // A WALK PRESSED WHILE THE WALK IS BUSY IS HELD (owner-approved, 2026-10-20), as the opener's early press is (74861f7d): a turn
     // or a Next in flight dropped it and the button looked taken. Its button says "Getting your first one..." until it runs.
     if (walkOff || turnFlight.current || startFlight.current) { if (!starting && !startFlight.current) setWalkQueued(true); return; }
     startFlight.current = true;
-    const epoch = chatEpoch.current;
     // A PRESS IS NOT A TYPED LINE (the owner, 2026-10-23: "it just hung there and we don't need the words"): no "Walk me through my
     // tasks." bubble - only the "…" (tq-pending) from the press until the first item lands, whatever the server takes
     startLast.current = msgs.length ? msgs[msgs.length - 1].id : null;
     setStarting(true); setErr("");
     try {
-      if (epoch !== chatEpoch.current || resettingRef.current) return;
       // THE WALK STARTS AT THE TOP OF THE RAIL (the owner, 2026-10-30) - the button, words asking for it, a new chat's Walk
-      await surface(null, null, null, true, "start");
+      await surface(null, null, "start");
     } catch (e) {
       // the "…" went with the press, so a failure has to be answered on screen - and the welcome block (drawn on an empty chat,
       // hidden while starting) returns with its button: the only way to try again
@@ -2335,209 +2173,29 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
   // to set something up and it ran the email walk through welcome command?"). The welcome block is the
   // door now: what is waiting, in facts, and the walk starts on a button.
 
-  // A LINE TYPED WHILE A TASK COMES UP IS HELD, NEVER DROPPED (the owner, 2026-10-26: asked while a task was loading on the canvas,
-  // "it ignored it"): opening a row holds `busy` for its whole read - 9-10 s on a live day - and Enter returned below with no line
-  // and no word, the words left sitting in the box. The line is drawn at once and goes when the table is free (the effect beside
-  // openTaskCard), about what is then on it - the task that was coming up. A picture still waits in its tray, the words with it.
-  const askLater = useRef([]), sending = useRef(null);
-  // A LINE THE PAGE SAYS ONCE THE ACT HAPPENED, KEPT (the owner, 2026-11-03: the reply lines vanished on a reload): drawn here, and kept in the
-  // conversation as the receipt it is (concierge.keep_line) - a reload draws it again, the next turn's model reads what was done, and the read
-  // after this one knows it by its words (mergeDurableTurns)
-  const receipt = (text, status = "done") => {
-    setMsgs((m) => [...m, { id: lineId("r"), role: "receipt", status, text }]);
-    api.post("/api/concierge/line", { text, status }).catch(() => {});
-  };
-  const send = async (line, held = false, how = {}) => {
-    // a picture alone is a line too: "what is this?" is what it means
-    const images = line == null ? pics.paths : [];
-    const t = String(line ?? (heard ? `${text} ${heard}` : text)).trim() || (images.length ? "What is this?" : "");
-    if (!t || pics.busy) return;
-    if (busy || resetting || turnFlight.current) {
-      // ...but never a second copy: Enter twice in one tick reaches here with the line already going (`sending`)
-      if (resetting || images.length || t === sending.current || askLater.current.includes(t)) return;
-      askLater.current = [...askLater.current, t];
-      if (line == null) setText("");
-      if (line == null) { micRef.current?.cancel(); setHeard(""); }   // ...and the dictation with it: its words went with the line
-      setMsgs((m) => [...m, { id: lineId("u"), role: "user", text: t, shots: [], heldAsk: true }]);
-      return;
-    }
-    turnFlight.current = answering.current = true; sending.current = t; const drawn0 = rowsDrawn.current, movedOn = () => rowsDrawn.current !== drawn0;
-    if (line == null) { micRef.current?.cancel(); setHeard(""); }   // a send ends the dictation: its words went with the line
-    setText(""); setLit(null);
-    setBusy(true); setErr("");
-    // THE PAGE ON SCREEN GOES WITH A LINE THE OWNER ASKED (pageView.context - the owner, 2026-10-30: "it reads the screen when the owner asks
-    // it something about what is on it"): its fields and buttons, a secret as its state only. Asking about it starts the conversation the
-    // page's own edits are heard in
-    const view = how.view !== undefined ? how.view : pageView.context();
-    // ...a TYPED line opens the window (it was typed in its box); a line sent for a press elsewhere never does - the window opens only by
-    // the owner's own hand or for an error (the owner, 2026-10-28: "when the walk-through ended, the chat reopened by itself")
-    if (winOnRef.current && line == null) setPopOpen(true);
-    const shots = line == null ? pics.imgs : [];
-    if (images.length) pics.clear();
-    // ...a held line is on screen already: it is let go, not drawn twice
-    setMsgs((m) => { const i = held ? m.findIndex((x) => x.heldAsk && x.text === t) : -1;
-      return i >= 0 ? m.map((x, j) => (j === i ? { ...x, heldAsk: false } : x)) : [...m, { id: lineId("u"), role: "user", text: t, shots }]; });
-    try {
-      // a card browsed open is what "this" means - not the item folded above it (the final review)
-      // ...and otherwise WHAT IS OPEN ON THE TABLE, whatever put it there (the owner, 2026-10-01: "the assistant has the open box in
-      // context always regardless of what it is"): a task opened by name or from the rail never became the walk's `current`, so a
-      // question about it went out about the walk's old item, or about nothing. The newest live card that is not folded leads.
-      const table = msgs[tableCardIndex(msgs, current || cardRef.current)]?.card;
-      const tableKey = table?.key && table.key !== foldedKey && !browsing ? table.key : null;
-      // ...and a page open beside it does not take it off the table: the Assistant's own "turn off background sync" opened Settings, and the
-      // next "mark this done" went out about nothing while the rail still said ON THE TABLE (verify, 2026-10-19). Both go; the words say which
-      // ...except a DOOR's ask ("Get AI to set it up"), which is about the page it was pressed on: sent with the task on the table, "Help me
-      // set up Any mailbox (IMAP)" was answered with that task's story (TQ-1251)
-      // ...and NOW NO PAGE CARRIES THE TASK UNDER IT (the owner, 2026-11-05): with Settings, Connections, Reports, the Hub or New on the canvas
-      // the question is about that page alone - its view goes, the task beneath does not
-      const subject = browsing ? null : tableKey || current || cardRef.current;
-      const ask = () => turn({ mode: "say", text: t, key: subject,
-                               open_card: openCardRef.current, images, ...(view ? { view } : {}) });
-      const data = await ask().catch(async (e) => { if (!isCoveragePending(e)) throw e; await new Promise((r) => setTimeout(r, 1200)); return ask(); });
-      if (data.item) {
-        landed(data, movedOn());      // the words pointed at something: it is on the table now (unless a row was drawn since)
-        // ...and the chat window says so: its words ride the card on the canvas, and the owner's line stood alone in the window
-        // ...said as done, once it is (the owner, 2026-11-03: "if it opens it, it should say open"), and kept (receipt)
-        const it = data.item;
-        if (winOnRef.current) receipt(`Opened ${[it.ref, it.title].filter(Boolean).join(" - ") || "it"}.`);
-      }
-      else {
-        // THE ASSISTANT ROUTES (the owner, 2026-10-19: "it should just surface the correct button"): an act comes back as the row's own button
-        // to light (`light`), the page that holds it (`open`) or a new job written into New (`new`) - never a card to confirm, and nothing runs
-        const aid = lineId("a");
-        // ...and a lit button or a press is no line at all (the owner, 2026-10-23: "what the heck is Lit"): only words get one
-        const ops = Array.isArray(data.view_ops) ? data.view_ops : [];
-        if (data.say || data.options?.length || data.chips?.length || ops.length)
-          setMsgs((m) => [...m, { id: aid, role: "assistant", text: data.say || "", options: data.options || [], chips: data.chips || [], steps: data.steps || [] }]);
-        // ...but IN THE CHAT POP-UP a turn that only acted still ends on words (actReceipt): there is no card in it to wear the badge, and the
-        // owner's line stood alone over the task (2026-10-27). A drafted reply (`decision`) writes its own receipt
-        else if (winOnRef.current && !data.decision) { const r = actReceipt(data, tableKey || current); receipt(r.text, r.status); }
-        // WHAT IT BRINGS UP ON THE PAGE (pageView.run): a page opened, a thing pointed at - each a step on this answer as it lands. Nothing is
-        // filled or pressed there (the owner, 2026-11-18: "it should just open the task, not do anything on the tasks")
-        if (ops.length) {
-          const { steps } = await pageView.run(ops, (steps) => setMsgs((m) => m.map((x) => (x.id === aid ? { ...x, steps } : x))));
-          // ...and the steps are kept on the answer's own line, so a reload draws them again (concierge.keep_line)
-          if (steps.length) api.post("/api/concierge/line", { text: data.say || "", steps }).catch(() => {});
-        }
-        // A TYPED PUT-DOWN WAS PRESSED (concierge._put_down - the owner, 2026-10-23: "it should collapse the task and write on it marked done
-        // with note"): its card wears the button's badge, and on the table it is put down as the row's own press puts it down - folded, the
-        // next item up - never a line saying so
-        const pr = data.pressed;
-        if (pr?.label) {
-          setMsgs((m) => pressLine(m, pr, pr.label, pr.note || ""));
-          const here = { key: tableKey || current, tid: currentItem?.tid };
-          if (litOn({ key: pr.key, tid: pr.tid ? Number(pr.tid) : null }, here) || pr.table) {
-            // ...folded as done() folds the card a press lands on
-            setMsgs((m) => { const i = interactiveCardIndex(m); return i < 0 ? m : m.map((x, j) => (j === i ? { ...x, done: true } : x)); });
-            canvasState.putDown(here.key || pr.key, pr.tid ?? null); leave(here.key || pr.key, "left");
-          } else loadPile();
-        }
-        // a connector card brought up lights its first step - the line is finished with what it lit ("press Sign in with LinkedIn")
-        if (String(data.say || "").includes(STEP_SAID)) {
-          const done = (e) => { window.removeEventListener(LIT, done); setMsgs((m) => m.map((x) => (x.text === data.say ? { ...x, text: finishLine(x.text, e.detail) } : x))); };
-          window.addEventListener(LIT, done); setTimeout(() => window.removeEventListener(LIT, done), 8000);
-        }
-        if (data.say) say(data.say);
-        // THE PAGE IT NAMED, OPENED (appLinks.js): "set up Intacct" puts the Sage Intacct card beside the answer, not a sentence
-        // about where to find it. Only a fresh reply opens one - a reloaded history draws its links, it does not open them.
-        // ...a reply that carries `open` has decided for itself: "" is the app's own words (no AI), whose links are to press
-        // ...but not once he has opened a row of his own while it answered: its words are its line, and nothing it would open takes him back
-        const page = movedOn() ? "" : "open" in data ? data.open : firstAppLink(data.say);
-        // ...A TASK IT OPENS IS A PRESS OF ITS RAIL ROW (the owner, 2026-10-28: "the assistant should be hitting that button like hitting a task
-        // on the work rail"), said in the chat window
-        const opens = /^#?task=(\d+)$/.exec(page || "");
-        if (opens) {
-          const n = Number(opens[1]), row = rowOfTask(pile?.items, n);
-          pressRowRef.current?.(n);
-          receipt(`Opened ${row?.ref || `TQ-${String(n).padStart(4, "0")}`}${row?.title ? ` - ${row.title}` : ""}.`);
-        } else if (page) {
-          // ...and any other page or report it opens is said the same way, once it is open - by the name the answer linked it with
-          openAppLink(page);
-          const name = linkName(data.say, page);
-          if (name && !String(data.say || "").trim().startsWith("Opened ")) receipt(`Opened ${name}.`);
-        }
-        // ...a report, dashboard or routine goes straight into its builder, the setup asked there - the same road New's box takes
-        if (data.new && !movedOn() && !goStraight(data.new)) browseRef.current?.("new", data.new);
-        const l = movedOn() ? null : lightOf(data.light);
-        if (l) {
-          setLit(l);
-          continueNote.current = data.light?.note ? { tid: data.light.tid, note: String(data.light.note) } : null;
-          // ...its item brought up the rail's road when it is not the one on the table, so the rail rings it
-          const key = litPull(l, { key: tableKey || current, tid: currentItem?.tid });
-          if (key) deferInChat(() => { browseDown(); surfaceRef.current?.(key); }, 300);
-          // ...and on the table already, a page open over it is put down: the lit button and its line stood hidden under Settings (verify,
-          // 2026-10-19 - "mark this done" asked beside the page the Assistant had opened)
-          else browseDown();
-        }
-        if (data.decision) await decide(data.decision, data);  // the two immediate exceptions: a reply drafts, Next moves (PW-126/128)
-      }
-    } catch (e) {
-      // a typed line that got no answer ended on a red "Assistant request failed (500)" and an empty composer: the line is
-      // above, so Try again sends it once more - and Next is there whatever the trouble was
-      const why = errText(e), raw = /request failed|network error|stopped without|could not answer/i.test(why);
-      if (!images.length) setText((v) => v || t);        // back in the box: a live card under it keeps the row, and its Try again with it
-      if (demoNo(e)) setErr(why);
-      else setMsgs((m) => [...m, { id: lineId("r"), role: "receipt", status: "error",
-        text: e?.name === "AbortError" ? "Stopped." : raw ? "I didn't get an answer through. Nothing was changed." : `Not answered - ${why}`,
-        chips: [{ ask: t, label: btn("try_again") }, ...((pile?.items || []).length ? [{ verb: "next", label: btn("next") }] : [])] }]);
-    }
-    turnFlight.current = answering.current = false; sending.current = null;
-    setBusy(false);
-  };
-  // ...and a line the bell hands over (askAssistant.js), sent as if typed - or left in the box while a turn is running, never dropped
-  const askRef = useRef(null);
-  askRef.current = (t, how = {}) => (busy || resetting || turnFlight.current ? setText(t) : send(t, false, how));
-  // ...the page's acts reach the canvas the way a click does: an area brought up by its sidebar's road, a task's row lit by the Advisor's fill
+  // a view's button that names a task's own verb lights it on the row (ViewSpec, pageView.point)
   const lightRef = useRef(null);
   lightRef.current = (rowId, label) => {
     const key = currentRef.current || cardRef.current;
     if (key) setLit({ ...lightOf({ verb: verbOfRow(rowId) || rowId, label, key }), landed: true });
   };
   useEffect(() => {
-    // ...Search everything is a dialog over any view, opened by its link with the words in its box (appLinks #search=)
-    pageView.setOpener((area, state) => (area === "board" ? openAppLink(BOARD) : area === "search" ? openAppLink(`#search=${encodeURIComponent(state.query || "")}`)
-      : area !== "task" ? browseRef.current?.(area, state) : null));
-    pageView.setLighter((rowId, label) => lightRef.current?.(rowId, label));
-    return () => { pageView.setOpener(null); pageView.setLighter(null); };
+    setLighter((rowId, label) => lightRef.current?.(rowId, label));
+    return () => setLighter(null);
   }, []);
-  useEffect(() => {
-    const on = () => { const t = takeAsk(); if (!t) return; setPopOpen(true); askRef.current(t); };   // ...open, as the doors do: the bell asked into a closed window
-    on(); window.addEventListener("tq-ask", on);
-    return () => window.removeEventListener("tq-ask", on);
-  }, []);
-  const sendEmoji = (emoji) => {
-    setEmojiEl(null);
-    // Do not destroy a sentence the owner was already writing. With an empty composer this is
-    // the promised one-click response; with a draft it behaves like an ordinary emoji keyboard.
-    if (text.trim()) setText((v) => `${v}${/\s$/.test(v) ? "" : " "}${emoji}`);
-    else send(emoji);
-  };
-  // the owner decided in words. Only two decisions still run without a confirmation (PW-126/128): a reply
-  // request DRAFTS (nothing is sent, nothing is marked), and Next moves the walk without marking, closing
-  // or deferring anything. Everything else arrives as a proposal card and runs from its button.
-  const decide = async (d, data) => {
-    const cur = d.target || [...msgs].reverse().find((m) => m.card && m.card.key === current)?.card || currentItem || null;
-    const elsewhere = !!d.target;
-    const mid = cur?.mid, verb = d.verb;
+  // a reply request DRAFTS (nothing is sent, nothing is marked - PW-126); every other act is a proposal, run from its button
+  const askDraft = async (verb) => {
+    const cur = [...msgs].reverse().find((m) => m.card && m.card.key === current)?.card || currentItem || null, mid = cur?.mid;
+    if (!mid) return;
     try {
-      if (verb === "next") {
-        // the capture is kept: the table did not change, so the token still names the pick the rail
-        // shows - and the server takes anything else that moved fresh (processing_navigation.reserve)
-        deferInChat(() => surfaceRef.current?.(), 300); return;
-      }
       // A REPLY OR A REWRITE IS HIS ASK TO THE TASK'S AGENT (replyDraft.askReply, the owner 2026-11-27): it writes it and raises its card -
       // the under-way line is said again in its place by the server, with its task a chip away
       // ...BUT ON AN FYI IT IS HIS OWN BOX, on the FYI (replyDraft.openOwnReply, the owner 2026-11-27, option A): no agent, no task
-      if (verb === "reply" && cur?.kind === "fyi" && mid) { openOwnReply(cur.key); return; }
-      if ((verb === "reply" || verb === "redraft") && mid) {
-        const data = await askReply(api, mid, d.text || null, verb, d.line || null);
-        if (!d.line && data?.receipt) setMsgs((m) => [...m, { id: lineId("r"), role: "receipt", tid: data.taskId, ref: data.ref, text: data.receipt.text,
-          chips: data.taskId ? [{ verb: "opentask", tid: data.taskId, label: `Open ${data.ref}` }] : [] }]);
-        loadPile(); return;
-      }
-      if (verb === "setting" || verb === "forwarded") { loadPile(); return; }   // Taskuary put these on the task itself
-      setMsgs((m) => [...m, { id: lineId("r"), role: "receipt", tid: cur?.tid, ref: cur?.ref,
-                              text: `I couldn't line that up${cur?.ref ? ` - ${cur.ref} is untouched` : ""}. Say it again, or use the buttons on the card.`, chips: [{ verb: "next", label: btn("next") }] }]);
+      if (verb === "reply" && cur.kind === "fyi") { openOwnReply(cur.key); return; }
+      const data = await askReply(api, mid, null, verb);
+      if (data?.receipt) setMsgs((m) => [...m, { id: lineId("r"), role: "receipt", tid: data.taskId, ref: data.ref, text: data.receipt.text,
+        chips: data.taskId ? [{ verb: "opentask", tid: data.taskId, label: `Open ${data.ref}` }] : [] }]);
+      loadPile();
     } catch (e) { setErr(errText(e)); }
   };
   // the confirmation button (PW-124/125): the structured proposal by id and version - never a phrase sent
@@ -2608,7 +2266,7 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
       if (step === "watch") openStarted(out.tid, p);
       else if (step === "advance") walkOn();
       // PUT IT ON MY LIST keeps the new task on the table, at the report's place: no move (the walk has one owner, 2026-10-30, W49)
-      else if (step === "keep") deferInChat(() => surfaceRef.current?.(`task:${out.tid}`, null, p.key), 120);
+      else if (step === "keep") deferInChat(() => surfaceRef.current?.(`task:${out.tid}`, p.key), 120);
       // ...not awaited: the walk's leave waits for no move to be out, and this press holds `busy` until it returns - awaited, Not ours on an FYI
       // waited on itself and the walk never went on (2026-10-31)
       else if (step === "settle") done(null);
@@ -2632,7 +2290,6 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
     if (data.auto) { await runProposal(data); return { ...data, ran: true }; }
     setMsgs((m) => [...m, { id: lineId("a"), role: "assistant", text: data.say, options: [], proposal: data,
                             card: { kind: "proposal", key: data.key, title: data.label, op: data.id, tid: data.tid, ref: data.ref } }]);
-    say(data.say);
     return data;
   };
   // THE ADVISOR'S MOVE, pressed: a 409 means the item moved since it was judged - the old button would fail the same way on every
@@ -2648,12 +2305,11 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
     // a fix is a place (advisor.for_key's href), never a proposal: with no '<rid>:fix' on the row it opens the place itself
     if (liveVerb(a.verb) === "fix" && a.href) { openAppLink(a.href); return null; }
     // MAKE A TASK TO FIX THIS (advisor.failure): a failure nothing here fixes becomes a task of its own, carrying what failed - made by
-    // the same tool the assistant uses, so it has a receipt like any act, then opened
+    // the same tool the assistant uses, then opened
     if (liveVerb(a.verb) === "new_task" && a.task) {
       try {
         const made = await runOperation(api, "task.create_from_text", 0, { text: a.task.text, title: a.task.title, kind: "task" });
         if (made?.taskId) openTaskRef.current?.({ tid: made.taskId });
-        noteLine(`Made ${made?.ref || "a task"} to fix it - what failed and why are on it.`);
       } catch (e) { if (demoNo(e)) setErr(errText(e)); else throw e; }
       return null;
     }
@@ -2728,12 +2384,11 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
   // ONE road for every action word in the chat. A word the assistant offered is a word that runs: the
   // verb goes to the same proposal endpoint a card button uses, with the target explicit. The two that
   // are not proposals keep their own immediate behaviour - a reply DRAFTS (PW-126), Next moves the walk
-  // and puts down what it left. An OPTIONS choice is not a verb at all: it goes back as the owner's words.
+  // and puts down what it left.
   // `at`: the button pressed, where a question of its own opens (Not for me's how far)
   const runChip = async (c, anchor, at = null) => {
     // ...one move at a time: a press over the Assistant's turn does nothing - but Next over a walk move that is out is queued behind it (surface)
-    if ((busy && !(c.verb === "next" && walkOut.current)) || resetting || !c || (c.verb === "next" && deferredChat.current.size)) return;
-    if (c.ask) { send(c.ask); return; }
+    if ((busy && !(c.verb === "next" && walkOut.current)) || !c || (c.verb === "next" && deferredChat.current.size)) return;
     if (c.verb === "newtask") { browseRef.current?.("new", {}); return; }
     // THE PLACE THAT FIXES IT (concierge.recover, outbound.Fixable): an app link, opened on the canvas like any other
     if (c.verb === "go" && c.href) { openAppLink(c.href); return; }
@@ -2746,7 +2401,7 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
     if (c.verb === "tour") { await setup(); return; }
     const item = currentRef.current || currentItem;
     const key = item?.key || current;
-    if (c.verb === "next") { surface(null, null, key, !item); return; }
+    if (c.verb === "next") { surface(null, key); return; }
     // MARK DONE UNDER A SEND'S RECEIPT: the task it names, closed by the one close - the item it was may be gone already (its draft
     // went), so this never asks the table for it - then the walk goes on
     // ...through the walk when it is the task on the table (railwalk.leave); one off the table is closed and the walk left alone
@@ -2771,8 +2426,8 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
     // ...an Advisor idea's own day when it has no task: the idea sleeps until then (C5, 2026-09-27)
     if (c.verb === "defer" && item?.kind === "idea" && item?.idea) { setRemindOn({ task: { TaskId: `idea-${item.idea}` }, path: `/api/assistant/ideas/${item.idea}/snooze`, anchor: anchor || null, ref: item.ref }); return; }
     // ...and with its agent still open the picker says to Stop and save first, instead of offering days (2026-10-01)
-    if (c.verb === "defer") { if (item?.tid) setRemindOn({ task: { TaskId: item.tid, RemindAt: item.remind_at || "" }, key: item.key, anchor: anchor || null, ref: item.ref, said: litDayRef.current }); return; }
-    if (c.verb === "reply" || c.verb === "redraft") { await decide({ verb: c.verb }); return; }
+    if (c.verb === "defer") { if (item?.tid) setRemindOn({ task: { TaskId: item.tid, RemindAt: item.remind_at || "" }, key: item.key, anchor: anchor || null, ref: item.ref }); return; }
+    if (c.verb === "reply" || c.verb === "redraft") { await askDraft(c.verb); return; }
     if ((c.verb === "accept_invite" || c.verb === "decline_invite") && item?.mid) { await calendarAnswer(item, c.verb === "accept_invite" ? "accept" : "decline"); return; }
     if ((c.verb === "propose_time" || c.verb === "find_time") && item?.mid) { await calendarAnswer(item, c.verb === "propose_time" ? "propose" : "schedule"); return; }
     // A FAILED ACT'S WAY ON (concierge.recover): the same confirmation once more, or the close-out's own GitHub button
@@ -2893,14 +2548,12 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
     // was the same questions with the chat box still under them
     if (!DEMO) { setFirstRun(true); return; }
     if (DEMO) {
-      // ...an `a` id: the Assistant speaking up, so the chat window it is said in opens on it (popLast) - a `w` one was said into a shut window
-      setMsgs((m) => [...m, { id: lineId("a"), role: "assistant", text:
+      setMsgs((m) => [...m, { id: lineId("a"), role: "assistant", stays: true, text:
         "## Set up Taskuary on your own machine\n\nThis browser demo uses fictional data and cannot connect an inbox. "
         + "[Download Taskuary for Windows](https://github.com/ldbumble/taskuary/releases/latest/download/TaskuarySetup.exe) or "
         + "[follow the installation guide](https://taskuary.com/docs/).\n\n"
         + "In your installed app: enter your name, choose an AI, connect one mailbox or chat, and sync your first messages. "
         + "The setup guide helps you through each step. Hosted AI receives the context needed for the task; a local model keeps those prompts on your machine." }]);
-      setPopOpen(true);                  // the visitor pressed Setup: their own press opens the window the answer is in
       return;
     }
     setWalking(true);
@@ -2966,7 +2619,6 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
   const handOff = async (text) => {
     if (!text.trim() || busy) return;
     setBusy(true); setErr("");
-    setMsgs((m) => [...m, { id: lineId("u"), role: "user", text }]);
     try {
       const { data } = await api.post("/api/concierge/setup", { text });
       // ...and we STAY here, and the walk STARTS here. Opening the task yanked the owner off the
@@ -2975,84 +2627,14 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
       // want to start" (the owner, 2026-09-10: "it's supposed to walk me through this?"). The
       // conversation binds to that task's own session instead. Its browser comes with it, and
       // leaving the walk is a button, not a navigation.
-      setMsgs((m) => [...m, { id: lineId("r"), role: "receipt", tid: data.taskId, ref: data.ref,
-                              text: `${data.ref} — "${data.title}". The walk is below; nothing changes until you say so.` }]);
       enterWalk({ tid: data.taskId, ref: data.ref, title: data.title });
     } catch (e) { setErr(errText(e)); }
     setBusy(false);
   };
-  // past chats are read, a page at a time (PW-157): listing them changes nothing on the server
-  const [chatsNext, setChatsNext] = useState(null);
-  const [chatsErr, setChatsErr] = useState("");
-  const openChats = async () => {
-    setChatsOpen(true); setChatsLoading(true); setChatsErr("");
-    // said INSIDE the list: the page's own error line sits under this overlay, which read "No earlier chats yet." instead
-    try { const { data } = await api.get("/api/concierge/chats", { params: { limit: 25 }, timeout: 10000 }); setChats(data.data || []); setChatsNext(data.next || null); }
-    catch (e) { setChatsErr(`Past chats didn't load - ${errText(e)}`); }
-    setChatsLoading(false);
-  };
-  const moreChats = async () => {
-    if (!chatsNext) return;
-    setChatsLoading(true);
-    try { const { data } = await api.get("/api/concierge/chats", { params: { limit: 25, before: chatsNext }, timeout: 10000 }); setChats((c) => [...c, ...(data.data || [])]); setChatsNext(data.next || null); }
-    catch (e) { setErr(errText(e)); }
-    setChatsLoading(false);
-  };
-  // New chat and Continue on an earlier one are the same swap: the server changes which chat is live, the page redraws it
-  const swapChat = async (path) => {
-    if (busy || resetting || turnFlight.current) return;
-    chatEpoch.current += 1;
-    resettingRef.current = true;
-    cancelDeferredChat();
-    pileForcePending.current = false;
-    setResetting(true);
-    // Clear first. Archiving is not a prompt and must never draw Taskuary's thinking animation.
-    // Keep provider and pile metadata on screen while the server swaps the hidden durable chat.
-    putOnTable(null, "sync");
-    setMsgs([]); setText(""); setWork([]); setErr("");
-    setOld(null); setChatsOpen(false);
-    setState((s) => s ? { ...s, messages: [] } : s);
-    try {
-      await api.post(path, null, { timeout: 30000 });
-      await loadState();
-      resettingRef.current = false;
-      setResetting(false);
-      // If a pre-reset request is still draining, this records one fresh read to run after it.
-      await loadPile(true);
-    } catch (e) {
-      resettingRef.current = false;
-      setResetting(false);
-      // A failed archive restores the authoritative thread; never leave a client-only blank
-      // conversation that would still carry the previous model context on its next turn.
-      try { await loadState(); } catch { /* preserve the archive error below */ }
-      setErr(errText(e));
-    }
-  };
-  const newChat = () => swapChat("/api/assistant/dock/new");
-  // an earlier chat could only be read - going back to where it left off meant making a task of it (TQ-1161)
-  const continueOld = () => old && swapChat(`/api/concierge/chats/${old.taskId}/continue`);
-  const openOld = async (c) => {
-    if (c.open) { setOld(null); setChatsOpen(false); return; }
-    try { const { data } = await api.get(`/api/concierge/chats/${c.taskId}`); setOld({ ...c, messages: data.messages || [] }); setChatsOpen(false); }
-    catch (e) { setChatsErr(`That chat didn't open - ${errText(e)}. Click it again.`); }
-  };
-  // THIS CHAT'S OWN AI (the owner, 2026-10-29: the composer's model picker - per chat, never Settings): an empty pick is the Assistant's default again
-  const chatAi = async (pick) => {
-    setModelEl(null);
-    const p = (state?.providers || []).find((x) => x.pick === (pick || state?.defaultPick));
-    if (!confirmProviderSwitch(state?.providers, state?.pick, p || { pick: pick || state?.defaultPick })) return;
-    // ...the pick named on the composer at his press (the owner, 2026-12-14: "all buttons instant"), what the server keeps laid over it after
-    const was = state;
-    if (p) setState((s) => ({ ...s, pick: p.pick, provider: p.label || p.pick, model: p.model || "", chatPick: !!pick }));
-    try { const { data } = await api.post("/api/concierge/chat-ai", { pick, model: null });
-      setState((s) => ({ ...s, pick: data.pick, provider: p?.label || data.pick, model: data.model || p?.model || "", chatPick: !!data.chatPick })); }
-    catch (e) { if (was) setState((s) => ({ ...s, pick: was.pick, provider: was.provider, model: was.model, chatPick: was.chatPick })); setErr(errText(e)); }
-  };
-  const toggleSpeak = () => { const v = !speakOnState; setSpeak(v); try { localStorage.setItem("taskuary_speak", v ? "1" : "0"); } catch { /* private mode */ } if (!v) window.speechSynthesis?.cancel(); };
   // a card's link to its message ("<name>'s message ↗", an idea's Based on): that message's own card, on the table (openMsgCard)
   const timeline = (mid) => openMsgRef.current?.(mid);
   const handOver = async (d, mode = "desktop") => {
-    if (busy || resetting) return;
+    if (busy) return;
     setBusy(true); setErr("");
     try { await api.post("/api/concierge/handoff", { channel: d.channel, mode }); await loadState(); }
     catch (e) { setErr(errText(e)); } finally { setBusy(false); }
@@ -3068,16 +2650,16 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
     // (Q6, 2026-10-30). WHICH row is first is railwalk.section's to say, as every walk move is
     // ...AND IT IS THAT ROW'S PRESS (the owner, 2026-12-14: "all buttons instant"): a heading drew only "…" until the server named the row, where
     // the rail the page holds names it - the first row drawn under it - and a row pressed is drawn at once. Only a rail not read yet asks
-    setRailOpen(false); if (old) setOld(null); browseDown();
+    setRailOpen(false); browseDown();
     const first = (pileRef.current?.items || []).find((i) => levelOf(i) === level && !i.settling);
     if (first) railPress(first.key);
-    else surface(null, null, null, false, "section", { level });
+    else surface(null, null, "section", { level });
   };
   // The five pages share a single canvas entry. Keep its identity across tab changes.
   const browse = (area, state = {}, tab = false) => {
     pageAhead(area);                                   // what it opens on, where no pointer came first (a key, a link)
     navHow.current = "push";
-    setRailOpen(false); if (old) setOld(null); setExpanded(false);
+    setRailOpen(false); setExpanded(false);
     const id = lineId("b");
     // THE SAME AREA MOVES ITS CARD: a link or a button for the area already open re-places that card, never posts a second
     // one - a second unmounted the first mid-dialog (a #skill link opening New skill), and old links posted two
@@ -3104,7 +2686,7 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
     browseDown();
     putOnTable(null, "view");
   };
-  const browseDown = () => { openCardRef.current = null; setMsgs((m) => m.filter((x) => !(x.role === "browse" && x.area === "new"))
+  const browseDown = () => { setMsgs((m) => m.filter((x) => !(x.role === "browse" && x.area === "new"))
     .map((x) => (x.role === "browse" && !x.down ? { ...x, saved: undefined, down: true } : x))); };
   // ...and it goes the rail's own road (2026-10-19 UI walk): a task opened by name was put down as a bare "task:N" card the server
   // never heard of, so the rail marked nothing, Next served it again and a reload put back the walk's last item. The server answers
@@ -3114,22 +2696,16 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
   const openTaskCard = (req) => {
     setExpanded(false); setFoldedKey(null);
     if (setupOn.current) setOverSetup(true);
-    pull(req.row?.key || `task:${req.tid}`, null, req.row, !!req.back, req.start || req.act ? { tid: req.tid, autostart: req.start || null, act: req.act || null } : null);
+    pull(req.row?.key || `task:${req.tid}`, req.row, !!req.back, req.start || req.act ? { tid: req.tid, autostart: req.start || null, act: req.act || null } : null);
   };
   browseRef.current = browse; openTaskRef.current = openTaskCard; browseDownRef.current = browseDown;
-  // ...and a line typed while it came up (askLater, at send) goes once it is up, one at a time: each is its own turn, answered before the next goes
-  useEffect(() => {
-    if (busy || resetting || turnFlight.current || !askLater.current.length) return;
-    const [t, ...rest] = askLater.current; askLater.current = rest;
-    send(t, true);
-  }, [busy, resetting]);   // eslint-disable-line react-hooks/exhaustive-deps
   // a pull lands through surface() -> landed() -> putOnTable. ONE ASKED FOR WHILE A MOVE IS IN FLIGHT IS DRAWN AT ONCE from its rail row
   // (the owner, 2026-11-03) AND ITS MOVE GOES AT ONCE, beside that one (surface `beside`, 2026-12-10) - whose answer then fills its own line and
   // leaves the table alone (landed `off`). Nothing is queued: one road, busy or not.
   const pullRef = useRef(null), pressRowRef = useRef(null);   // ...pressRowRef: a rail row pressed by number (railPress, below)
   // `made`: the row of a task New just made (funnelPile.madeRow), which no rail row holds yet - drawn at the press as a rail row is
   // `back`: a search pick's own open - an item off the rail is brought back onto it (SearchEverything PICK, railwalk.open)
-  const pull = (asked, asUser, made = null, back = false, extra = null) => {
+  const pull = (asked, made = null, back = false, extra = null) => {
     // ...ONE ROAD TO A TASK (the owner, 2026-11-20: "Back is really slow"): Back, Forward, a link and search ask for `task:N`, which no rail row
     // is keyed by - so nothing was drawn at the press and the table waited for the server's whole read (~800 ms against ~300 for the same task
     // pressed on the rail). The task's own rail row is the one asked for, drawn at once and filled in place, as a rail press does
@@ -3167,8 +2743,8 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
       // The search move returns the reopened detail. Never flash its cached closed card first.
       const restoring = back && (row?.closed || ["done", "dropped"].includes(heldTask(tidOf)?.task?.Status));
       if (!restoring && (made || seen || read) && row !== currentRef.current && (key !== currentRef.current?.key || became)) ahead();
-      setRailOpen(false); if (old) setOld(null); if (!held) browseDown();
-      const going = surface(key, asUser || null, null, false, "next", back ? { back: true } : null, extra);
+      setRailOpen(false); if (!held) browseDown();
+      const going = surface(key, null, "next", back ? { back: true } : null, extra);
       if (held) Promise.resolve(going).finally(() => browseDownRef.current?.());
     };
     const coming = !row && tidOf ? aheadTask(tidOf) || prefetchTask(api, tidOf) : null;
@@ -3198,7 +2774,7 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
           the left column, never inline with the greeting (the owner, 2026-09-23: "it should be the
           person talking"), and the whole day fits one screen without scrolling */}
       <DayHold loading={pileLoading || mailReading}>
-      <DayOpener groups={items.length ? summarize(railPile ? pileRows(railPile) : items).groups : []} onSection={walkSection} onOpen={(k) => pull(k, null)}
+      <DayOpener groups={items.length ? summarize(railPile ? pileRows(railPile) : items).groups : []} onSection={walkSection} onOpen={(k) => pull(k)}
         loading={mailReading || pileLoading} top={<TodayActivity onReading={setMailReading} />} />
       {/* no "Nothing is waiting on you - ask me anything" line when the day is empty: the card above says it and the buttons below
           are the choices (the owner, 2026-10-22: "what is this blank text?? buttons do the talking.." / "I hate free text") */}
@@ -3210,18 +2786,18 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
       <div className="tq-modes">
         {/* pressable while the day counts or the walk is busy: the press is held (walkQueued) and runs once it can */}
         {/* ...the day fills in above this row as it lands and moves it under the pointer: the press still lands (secondClick.js) */}
-        <WelcomeWalk rail={!!walkHost && chatApart} disabled={walkQueued || starting || resetting || (!counting && !canAdvance && !onYou)}
+        <WelcomeWalk rail={!!walkHost && headRow} disabled={walkQueued || starting || (!counting && !canAdvance && !onYou)}
           onClick={() => (counting || walkOff ? setWalkQueued(true) : start(null))}
           title={btnHint("walk")}>{starting || walkQueued ? "Getting your first one..." : btn("walk")}</WelcomeWalk>
         {/* NO "Set up Taskuary" HERE: setup is the Setup button on the top bar, never a choice in the chat (the owner, 2026-10-19) */}
         {/* RUN, not set up: setting things up is the top bar's Setup; this door goes where the reports and workflows ARE
             (the owner, 2026-10-08: "it should be run report/workflow which will take you to reports/workflows") */}
-        <button type="button" className="tq-chip" disabled={resetting} onClick={() => onNavigate?.("Reports")}
+        <button type="button" className="tq-chip" onClick={() => onNavigate?.("Reports")}
           title="Your reports and routines - run one now, or see what each found">Run a report or routine</button>
         {/* Only offer chats the owner has already configured. Pairing lives in Phone & chats. */}
         {(state?.doorways || []).map((d) => {
           const active = state.handoff?.channel === d.channel && state.handoff.chat === d.chat;
-          return <button key={d.channel} type="button" className="tq-chip tq-chip-chat" disabled={busy || resetting || !canAdvance}
+          return <button key={d.channel} type="button" className="tq-chip tq-chip-chat" disabled={busy || !canAdvance}
             onClick={() => handOver(d, active ? "resume" : "desktop")}
             title={active ? "Send the saved card to your phone again" : "Start in your private chat. The desktop stays available."}>
             <ChannelIcon channel={d.channel.replace(/_bot$/, "")} sx={{ fontSize: 14 }} />
@@ -3264,9 +2840,7 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
     browseState: (id, state) => { navHow.current = "push"; holdBottom.current = true; setMsgs((m) => m.map((x) => (x.id === id ? { ...x, state } : x))); },
     browse,
     browseClose: returnFromPages,
-    // ...and pressed: the line that wrote it says what it started, as the server now has it (a reload reads the same words)
-    openCard,
-    walk: walkTo, walkSaved, walkRestart, chip: runChip, busy: busy || deferring || resetting, nextOff: (busy && !flight) || deferring || resetting,
+    walk: walkTo, walkSaved, walkRestart, chip: runChip, busy: busy || deferring, nextOff: (busy && !flight) || deferring,
     confirm: confirmProposal, cancel: cancelProposal, propose: proposeDirect, preview: previewProposal, agent: startOnItem,
     surface: (key, note) => {
       if (note) setMsgs((m) => [...m, { id: lineId("r"), role: "receipt", text: note }]);
@@ -3275,7 +2849,7 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
   // THE DAY'S OPENER IS THE TOP OF THE CONVERSATION (the owner, 2026-11-01: "let's move the greeting all the way to the top always"):
   // welcome.arrive records it into the same chat, under yesterday's walk, and a folded task card stood over "Good morning". The lines
   // before the last opener are the record of an earlier day - kept on the server, never drawn above the greeting
-  const sinceDay = useMemo(() => sinceOpener(msgs), [msgs]), shown = old ? old.messages : sinceDay;
+  const shown = useMemo(() => drawnLines(sinceOpener(msgs)), [msgs]);
   const walkDots = starting && (msgs.length ? msgs[msgs.length - 1].id : null) === startLast.current;
   const lastBriefId = [...shown].reverse().find((m) => m.card?.kind === "brief")?.id;
   // the live browse card: the newest one, unless the walk has put an item on the table since
@@ -3294,24 +2868,15 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
   }, [active, firstRun, setupOver, onSetupVisible]);
   // THE TABLE, ONE RECORD (tableState.js): folded by its X or under a page opened over it, the item keeps its key - and the Advisor
   // keeps quiet, its button never acting on what nobody can see. The strip speaks only for the item on the table, at rest.
-  const drawn = old || firstRun || current || cardKey ? null : drawnKey(shown, (c) => showsTask(c, cardFor(c)));
+  const drawn = firstRun || current || cardKey ? null : drawnKey(shown, (c) => showsTask(c, cardFor(c)));
   const table = tableOf({ current, cardKey, drawn, foldedKey, browsing, setup: setupOn.current, over: !!setupCard });
   // ...and the row draws only ITS verbs from the frame it changes (actionRow.rowTable), none of the one a press is leaving: both in one
   // commit, before the paint - no frame shows the old task's buttons, and a press that fails gives them back in the frame it says so
   useLayoutEffect(() => { rowTable(table.key); leaveRow(flight?.from); }, [table.key, flight?.from]);
-  // ...and what the rail's tag and the box say of it: a page over it is not it in view (tableWords)
-  // ...ONE BOX ON A TASK (the owner, 2026-11-22: "yes" - every task page had the task's "Message the agent..." and this "Ask..." under it):
-  // while a task is in view its own box is the only one; the Assistant's comes back on the rail, or over a page opened on top
-  // ...by the item's own task, whatever row opened it ("review:5", "processing:…" - the walk, 2026-11-22: "task:N" alone missed every row)
-  // ...and what Taskuary made on its own, whose Agent tab has the box (madeHere)
-  const taskInView = !!(currentItem?.tid || drawn || /^task:\d+$/.test(table.key || "") || madeHere(currentItem)) && !table.place && !table.folded;
-  const tableSays = tableWords(table, currentItem?.ref || (/^task:(\d+)$/.test(table.key || "") ? `TQ-${table.key.slice(5).padStart(4, "0")}` : ""));
   // THE ASSISTANT'S LIGHT OUTRANKS THE ADVISOR'S while its item is on the table: the owner asked for that act in words, and the Advisor's line
   // over it would name another button (assistantLight.js); it goes out at the next press or when the table moves on
   const litTable = { key: table.key, tid: currentItem?.tid ?? Number(/^task:(\d+)$/.exec(table.key || "")?.[1] || 0) };
   const litNow = litPick(lit, litTable);
-  // the day typed with Remind me ("remind me Monday"): the walk's picker leads with it (assistantLight's light.day)
-  const litDayRef = useRef(null); litDayRef.current = litNow?.verb === "defer" ? litNow.day || null : null;
   useEffect(() => { setLit((l) => litAfter(l, litTable)); }, [litTable.key, litTable.tid, lit]);   // eslint-disable-line react-hooks/exhaustive-deps
   const shownAdvice = table.speaks && !litNow ? adviceShown(advice, { key: table.key, lane: currentItem?.lane }, busy) : null;
   // ...and the same pick for a narrow window's row, drawn at the view's foot (CanvasItem)
@@ -3343,25 +2908,25 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
   // the settle plus the walk's grace ran before surface() took `busy` - the floor's Next stood alone on the row for that second, then
   // the next batch's words replaced it (the owner, 2026-10-22: "a next button shows up for a second while the next 4 are loading why??").
   // The "…" under the table is what that second shows; a settle that fails clears nextComing and its receipt offers Next itself
-  const hanging = !!state && !old && !walk && !browsing && shown.length > 0 && !busy && !starting && !nextComing && rowEmpty && (canNext || !!err || proposing);
+  const hanging = !!state && !walk && !browsing && shown.length > 0 && !busy && !starting && !nextComing && rowEmpty && (canNext || !!err || proposing);
   useVerbs("floor", [{ id: "floor:next", group: "next", label: btn("next"), tone: "p", title: btnHint("next"),
-    run: () => { setErr(""); surface(null, null); } }], hanging);
+    run: () => { setErr(""); surface(); } }], hanging);
   // NAV: BACK BESIDE NEXT, NO NEXT ON THE LAST ONE (the owner, 2026-10-27: "on the first one no Back, like no Next on the last one"). Next goes
   // when the walk has nothing below (walk.below); what Back means is appLinks.navTarget's alone, from what the view IS (funnelPile.walkPlace)
-  const walkNow = walkOf(pile), viewIs = walkPlace({ table, item: currentItem, pile, off: firstRun || !!old || !!walk }), onWalk = viewIs.onWalk;
+  const walkNow = walkOf(pile), viewIs = walkPlace({ table, item: currentItem, pile, off: firstRun || !!walk }), onWalk = viewIs.onWalk;
   const [, setStepped] = useState(0);                 // ...a step of history moves what a page's Back returns to
   useEffect(() => onStep(() => setStepped((n) => n + 1)), []);
   const backNav = navTarget(viewIs);
   // ...lit through a walk move that is out (`flight`): Back or Next pressed then is queued and sent after it (surface; the owner, 2026-12-10:
   // "next and back buttons on tasks still takes a good 5 seconds") - greyed only for the Assistant's own turn, a chat deferred or swapped
-  const moving = (busy && !flight) || deferring || resetting;
+  const moving = (busy && !flight) || deferring;
   // ...a row's Back draws its row at its press as Next does; it reads nothing and passes nothing, the row it leaves stays exactly as it was
   const goBack = () => {
     if (backNav.disabled || moving || (turnFlight.current && !walkOut.current)) return undefined;
     if (backNav.to === "place") return navBack();
     if (deferredChat.current.size) return undefined;
     setRailOpen(false); browseDown();
-    return surface(null, null, null, false, "back");
+    return surface(null, null, "back");
   };
   const goBackRef = useRef(goBack); goBackRef.current = goBack;
   // ...Alt+Left is the same Back: the window's own history step went to the page he came from on a walk row
@@ -3385,9 +2950,6 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
   useEffect(() => { navEnd(atEnd); }, [atEnd]);
   useEffect(() => () => navEnd(false), []);
   const navOn = shown.find((x) => x.id === browsing)?.area || "";
-  // ...ONE INPUT ON A SCREEN (the design walk, 2026-11-20): New is a box of its own, and the Assistant's "Ask about this page..." stood under it -
-  // two places to type the same ask. While New is the page, its box is the one
-  const newOpen = navOn === "new";
   // WHAT THE PAGE ASKS THE CANVAS TO OPEN (TaskHubPage canvasReq): once each, and only once the chat has loaded - the
   // first load replaces the conversation, and a card posted before it would be wiped
   const doneReq = useRef(0);
@@ -3458,7 +3020,7 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
   const reqSeen = useRef(0);
   useEffect(() => {
     if (request?.n && request.n !== reqSeen.current) { if (request.n === doneReq.current) reqSeen.current = request.n; return; }
-    if (!active || !state || old || firstRun || busy) return;
+    if (!active || !state || firstRun || busy) return;
     // ...A MOVE FROM ONE TASK TO ANOTHER IS A STEP, whatever road moved the table (walk 2, 2026-11-19: Mark done moved to the next task by a road
     // that never marked its step, the closed task's place was written over, and Back went "home" with the next task drawn and no Back left).
     // Only a place the address itself asked for (Back, Forward, a link) is written in place
@@ -3471,7 +3033,7 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
     urlWant.current = "";
     const moved = (task(placeHash) && task(at) && at !== placeHash) || (!!placeHash && !!lastPlace.current && placeHash !== lastPlace.current && !urlStep.current);
     recordPlace(placeHash, moved ? "push" : navHow.current); navHow.current = "replace"; urlStep.current = false; lastPlace.current = placeHash;
-  }, [placeHash, active, state, old, firstRun, busy, request]);   // eslint-disable-line react-hooks/exhaustive-deps
+  }, [placeHash, active, state, firstRun, busy, request]);   // eslint-disable-line react-hooks/exhaustive-deps
   // BACK IN THE WINDOW ITSELF (TQ-1187): the desktop window has no browser bar, so the step behind a page or task the owner opened is
   // a press away here - the browser's own Back, the road onPlace already takes. Only over a step of ours (appLinks.canGoBack)
   const railPile = useMemo(() => withOpened((leaving.length || continuingTid || readGone) && pile?.items
@@ -3500,10 +3062,10 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
       const was = (pileRef.current?.items || []).find((i) => i.tid === tid) || null;
       if (tid) setLeaving((l) => [...l.filter((x) => x.tid !== tid), { tid, key, was, at: null }]); },
     pickUp: (key, why) => { leftKey.current = null; setFoldedKey((k) => (k === key ? null : k)); setNextComing(false); dropLeaving(key); if (why) setErr(why); } }),
-    [bodyH, expanded, foldedKey, browsing, phone, litNow?.verb, litNow?.line, litNow?.hand?.to, litNow?.hand?.note, tableAdvice?.for, tableAdvice?.state, tableAdvice?.line, tableAdvice?.verb, tableAdvice?.none, tableAdvice?.revision]);   // eslint-disable-line react-hooks/exhaustive-deps
-  const lastCardIdx = useMemo(() => { const i = tableCardIndex(shown, old ? null : current || cardKey), c = shown[i]?.card;
+    [bodyH, expanded, foldedKey, browsing, phone, litNow?.verb, litNow?.line, tableAdvice?.for, tableAdvice?.state, tableAdvice?.line, tableAdvice?.verb, tableAdvice?.none, tableAdvice?.revision]);   // eslint-disable-line react-hooks/exhaustive-deps
+  const lastCardIdx = useMemo(() => { const i = tableCardIndex(shown, current || cardKey), c = shown[i]?.card;
     // ...the canvas's own fallback (the newest card in the chat) included: a durable line about a closed task landing after Next drew it
-    return i; }, [shown, old, current, cardKey]);
+    return i; }, [shown, current, cardKey]);
   // ...AND A CARD OPENED ONTO THE TABLE FOLLOWS THE RAIL'S ROW OF IT as a walked one follows its item (recorded on the real CLI, 2026-11-15: a
   // task opened by its link - no walk item, no cardKey, the card its line drew - and Taskuary restarted under its agent's turn: the rail's row
   // came back "stopped", the card kept the "working" it was opened with, and the header read "agent working" over "Cut short when Taskuary
@@ -3519,8 +3081,8 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
   // closed still offered Close out and Redraft it. While the bar holds the item, a line borrows nothing.
   const barHolds = useMemo(() => {
     const c = shown[lastCardIdx]?.card;
-    return !old && !!c && showsTask(c, cardFor(c)) && !foldsAs(canvasState?.folded, c.key) && !canvasState?.browsing;
-  }, [shown, lastCardIdx, old, canvasState]);
+    return !!c && showsTask(c, cardFor(c)) && !foldsAs(canvasState?.folded, c.key) && !canvasState?.browsing;
+  }, [shown, lastCardIdx, canvasState]);
   const tableChips = useMemo(() => {
     const c = shown[lastCardIdx]?.card;
     return c && current && (c.key === current || (c.aliases || []).includes(current)) ? chipsOf(shown[lastCardIdx]) : [];
@@ -3530,284 +3092,39 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
   // moves on a task nobody could see
   const pageOver = useMemo(() => {
     const c = shown[lastCardIdx]?.card;
-    return !old && !!c && showsTask(c, cardFor(c)) && !!canvasState?.browsing;
-  }, [shown, lastCardIdx, old, canvasState]);
-  // THE ONE-ROW CHAT BAR (the owner, 2026-10-26: "try one row chat bar with ai pop up. let me see what it looks like"): the box is how the
-  // owner tells Taskuary what to do with the task ("reply saying Thursday works", "remind me Monday") - a pill at the row's end at rest.
-  // `popOn` is only whether a task view holds the table on a desk now - the pill's hint reads it
-  const popOn = !phone && !old && !walk && !firstRun && lastCardIdx >= 0 && barHolds;
-  // THE CHAT IS A WINDOW OF ITS OWN (the owner, 2026-10-28, 0.3.9.58: "why is it showing up in the actual canvas???? i thought we moved this
-  // to the side chat box like in support on most websites"): the pop-up held what was said only while a TASK VIEW held the table (popOn) -
-  // a report or an FYI drawn in a task's three sections, a folded view, the day's opener or a phone fell back to drawing the question and its
-  // whole answer in the canvas under the card. The conversation - the owner's lines, the answers, the receipts - is now ALWAYS the window's,
-  // whatever is on the table and at any width (a bottom sheet on a phone); the canvas keeps the cards. The same Line, mounted while it is
-  // shut (a last line's chips stay on the row); only the place changes
-  const winOn = !old && !walk && !firstRun;
+    return !!c && showsTask(c, cardFor(c)) && !!canvasState?.browsing;
+  }, [shown, lastCardIdx, canvasState]);
   // a line keyed by its item (lineKeys): an item opened again keeps the view it has on the table
   const keyOf = useMemo(() => lineKeys(shown), [shown]);
-  const winLines = useMemo(() => (winOn ? shown.map((m, i) => [m, i]).filter(([m]) => talkLine(m)).slice(-60) : []), [winOn, shown]);
-  const inWin = useMemo(() => new Set(winLines.map(([m]) => m.id)), [winLines]);
   // ...and what the canvas does not draw at all: a page or an item already left (funnelPile.pastView)
-  const gone = useMemo(() => new Set(old ? [] : shown.filter((m, i) => pastView(m, i, { browsing, live: lastCardIdx })).map((m) => m.id)), [shown, browsing, lastCardIdx, old]);
-  // ...a typed ask's dots, where its answer will land - never a walk move's (Next, a put-down, a row picked: `flight`), whose answer is the next
-  // item on the canvas (the owner, 2026-10-30: "it's still a little buggy hitting next and not a task, mark done"): moved into the window, shut or
-  // not, they left the canvas blank under the folded item for the length of the move
-  const popPending = winOn && (busy || phoneBusy) && !flight;
-  const [boxOpen, setBoxOpen] = useState(false);
-  const popRef = useRef(null), popBodyRef = useRef(null), boxRef = useRef(null), winOnRef = useRef(false);
-  const [popDots, popHost] = useDotsHost(), [tableDots, tableHost] = useDotsHost(true);
-  winOnRef.current = winOn;
-  // ...MINIMIZED, IT IS PUT AWAY, NOT ENDED (the owner, 2026-10-28: a "collapse" beside the ×, and "getting back is obvious"): the pill
-  // says the conversation can be continued and counts the answers that came while it was away; this tab remembers it over a reload
-  // (sessionStorage, the conversation's dock task) - a different conversation by then (New chat elsewhere) is not the one put away
-  const [mini, setMini] = useState(() => { try { return JSON.parse(sessionStorage.getItem(MINI_KEY) || "null"); } catch { return null; } });
-  const keepMini = (v) => { setMini(v); try { if (v) sessionStorage.setItem(MINI_KEY, JSON.stringify(v)); else sessionStorage.removeItem(MINI_KEY); } catch { /* private mode */ } };
-  const chatTid = state?.task?.TaskId ?? null;
-  const isMini = !!mini && (chatTid == null || mini.tid == null || mini.tid === chatTid);
-  useEffect(() => { if (mini && chatTid != null && mini.tid != null && mini.tid !== chatTid) keepMini(null); }, [chatTid]);   // eslint-disable-line react-hooks/exhaustive-deps
-  const openBox = () => { setBoxOpen(true); setAway(false); if (mini) keepMini(null); };
-  // ...BUT A MOVE TO ANOTHER TASK PUTS IT AWAY (the owner, 2026-11-03): open, it stood over the next task's Close out - Close with a note, Hand it
-  // to a person, Share, Draft reply. The owner's own move - Next, Back, another row on the rail - shuts it as its × would, and keeps everything
-  // it held: the lines (a question the Assistant asked among them, with its answers on the bar), what is typed, a picture added (`away`
-  // holds those shut). An answer that opens a task never shuts it (only its × and Esc, 2026-10-28): it is no press of the owner's
-  const [away, setAway] = useState(false);
-  const moveRef = useRef(null); moveRef.current = { on: onTable, aliases: currentItem?.aliases || [] };
-  useEffect(() => {
-    const MOVES = "[data-tq-next], [data-tq-walk-back], [data-tq-rail] .tq-pile-row[data-tq-key]";
-    const f = (e) => { const el = e.target?.closest?.(MOVES); if (!el || el.closest(".tq-chat-pop")) return;
-      const k = el.getAttribute("data-tq-key"), { on, aliases } = moveRef.current;
-      if (k && (k === on || aliases.includes(k))) return;    // the row already on the table: no move
-      setBoxOpen(false); setAway(true); setEmojiEl(null); if (document.activeElement === composeRef.current) composeRef.current?.blur(); };
-    document.addEventListener("click", f, true);
-    return () => document.removeEventListener("click", f, true);
-  }, []);
-  const picsN = useRef(0);
-  useEffect(() => { if (pics.imgs.length > picsN.current) setAway(false); picsN.current = pics.imgs.length; }, [pics.imgs.length]);
-  const [dictating, setDictating] = useState(false);   // the box's mic listening or transcribing: the window stays open for it (MicButton)
-  // ...and ONCE OPEN IT STAYS OPEN (the owner, 2026-10-27: "it gets smaller and bigger at random times ... when you click in, it stays open
-  // until you do X or something"): not shut by a click elsewhere, a look away or an answer coming up - only its ×, Esc or a move (`away`).
-  // The box open IS the window open: one panel, the conversation over the box
-  const boxWide = boxOpen || dictating || (!away && !!pics.imgs.length) || !!emojiEl, popOpen = winOn && boxWide;
-  const setPopOpen = (v) => { if (v) openBox(); else setBoxOpen(false); };
-  // ...ONLY ITS × AND ESC SHUT IT (the owner, 2026-10-28: "it randomly closes ... it closed when it responded. Make sure that never happens"):
-  // the box's blur and a press on the row used to shut it unless a style read at that instant said the box stood over the canvas - one
-  // read away from closing whenever an answer moved the focus (a lit button, a task opened, a page brought up). Nothing reads the focus now
-  const shutBox = () => { setBoxOpen(false); if (mini) keepMini(null); composeRef.current?.blur(); };
-  // ...MINIMIZE IS NOT × (the owner, 2026-10-28: the two did the same): it folds the window down to its head, a strip standing on the open box -
-  // the title, what came since, expand; a press on the strip brings the whole window back. × is the pill again
-  // ...HALF ITS HEIGHT, not a strip (the owner, 2026-10-29: "minimize should be half the size not a tiny bit open"): the newest lines
-  // stay readable over less of the task; × still folds it all the way down to the bar
-  const minimize = () => { keepMini({ tid: chatTid, last: winLines[winLines.length - 1]?.[0]?.id ?? null }); composeRef.current?.blur(); };
-  const expand = () => { if (mini) keepMini(null); };
-  const winFull = popOpen && !isMini;
-  // ...a compose put away by an earlier chat or the setup walk does not come back open with it: only the owner opens it
-  useEffect(() => { if (old || walk || firstRun) setBoxOpen(false); }, [old, walk, firstRun]);
-  // THE PILL'S HINT FITS THE PILL: with a row beside it and no task on the table the box is the 220px pill, and the long hint ("Ask
-  // Taskuary anything — a name or a subject pulls it in…") ran on under its own send button, cut mid-word (the overnight setup walk,
-  // 2026-10-26). Measured, because the row beside it is what makes it a pill (the CSS's :has)
-  const [boxNarrow, setBoxNarrow] = useState(false);
-  const [boxH, setBoxH] = useState(0);
-  useEffect(() => {
-    const el = boxRef.current;
-    if (!el || typeof ResizeObserver === "undefined") return undefined;
-    // ...the window's foot is the box (assistantView.css): the conversation stands flush on it (--tq-box-h) - 6px over the dock on a desk,
-    // the screen's foot on a phone
-    // ...and in the bar it is the FIELD that stands out of the box's slot (assistantView.css): its height is what the window stands on
-    const field = el.querySelector(".tq-compose-field");
-    const ro = new ResizeObserver(() => {
-      const r = el.getBoundingClientRect(), pos = getComputedStyle(el).position, open = el.hasAttribute("data-tq-open"), over = open && (pos === "absolute" || pos === "fixed");
-      // ...on a desk the card is the window's floor at rest and open alike, one size: it is measured as that floor always, since opening
-      // it changes nothing an observer would see
-      const inBar = !!field && ((open && getComputedStyle(field).position === "absolute") || !!el.closest(".tq-chat-unit"));
-      setBoxNarrow(r.width < 360); setBoxH(inBar ? Math.round(field.getBoundingClientRect().height) : over ? Math.round(r.height) : 0);
-      el.closest(".tq-compose")?.style.setProperty("--tq-box-h", over ? `${Math.round(r.height) + (pos === "fixed" ? 0 : 6)}px` : "-2px");
-    });
-    ro.observe(el); if (field) ro.observe(field);
-    return () => ro.disconnect();
-  }, [old, walk, deskChat, firstRun]);                // the box is mounted only while neither is up - and again when it moves (chatApart)
-  // ...IT OPENS ONLY BY THE OWNER'S HAND (the owner, 2026-10-28: "when the walk-through ended, the chat reopened by itself"): the pill pressed,
-  // a line typed, Continue chat - or an error to be read. A line that lands while it is shut or folded never opens it: the pill (or the strip)
-  // counts the answers that came since the owner last had it in view (`seen`; over a reload, the minimize's own mark)
-  const popLast = winLines[winLines.length - 1]?.[0];
-  const [seen, setSeen] = useState(() => mini?.last ?? null);
-  useEffect(() => { if (winFull && popLast) setSeen(popLast.id); }, [winFull, popLast?.id]);   // eslint-disable-line react-hooks/exhaustive-deps
-  // ...and only ANSWERS to what he asked count (assistantTurns.unseenAnswers): nothing a task does raises it
-  const unseen = useMemo(() => (winFull ? 0 : unseenAnswers(winLines.map(([m]) => m), seen)), [winFull, seen, winLines]);
-  // ...and IT NEVER SHUTS BY ITSELF (the owner, 2026-10-27: "it disappeared when done? not sure what happened"): every turn ends on words
-  // (actReceipt), and the window stays until its × or Esc
-  // ...and A PRESS THAT FAILED SAYS SO WHERE IT CAN BE READ (the 2026-10-28 flow walk): a Next whose request never got an answer wrote its
-  // line under the task view, behind the canvas and the dock - the press looked unheard. The failure comes up in the window
-  const popErr = winOn && !!err;
-  useEffect(() => {
-    if (!err) return undefined;
-    const id = requestAnimationFrame(() => [...document.querySelectorAll("[data-tq-err-line]")].find((e) => e.getBoundingClientRect().height > 0)?.scrollIntoView?.({ block: "nearest" }));
-    return () => cancelAnimationFrame(id);
-  }, [err, popOpen]);
-  // ...Esc shuts it while the focus is IN it (its box or its conversation) - an Esc on the task view, the rail or a menu is theirs: shutting
-  // the window from anywhere was a close the owner never aimed at it. Not the Esc that shuts a menu or a dialog over it either
-  // ...AND IT OPENS BY HIS OWN HAND ONLY - a press on it, a key typed in it - never because it was focused (the walk, 2026-11-22: the move-on after
-  // Remind me focused the box, and the empty window stood over the next page and every page after)
-  const keyIn = (e) => { if (e.key === "Escape") return escShut(e); if (!["Tab", "Shift", "Control", "Alt", "Meta"].includes(e.key)) openBox(); };
-  const escShut = (e) => { if (e.key === "Escape" && !e.defaultPrevented && !e.target?.closest?.(".MuiPopover-root, .MuiMenu-root, .MuiDialog-root")) { e.stopPropagation(); shutBox(); } };
-  // ...TALL ENOUGH TO TALK IN (the owner, 2026-10-28: "it's too small, it should get a little taller"): a fixed height, the conversation
-  // filling it - ~75% of the screen, at least 520px where there is room, never past the canvas's top (its foot stands 6px over the row's
-  // line, never over its buttons); a phone's sheet 85% of the screen
-  const vh = typeof window === "undefined" ? 800 : window.innerHeight;
-  const [room, setRoom] = useState(0);
-  useLayoutEffect(() => {
-    if (!popOpen || phone) return undefined;
-    // ...in the bar the window and its field rise from the box's foot; standing over the dock (no row), from 6px over the line
-    const fit = () => { const box = boxRef.current, line = box?.parentElement?.getBoundingClientRect(), body = bodyRef.current?.getBoundingClientRect();
-      if (!line || !body) return;
-      const foot = getComputedStyle(box).position === "relative" ? box.getBoundingClientRect().bottom : line.top - 6;
-      setRoom(Math.round(foot - body.top - 8)); };
-    fit(); window.addEventListener("resize", fit);
-    return () => window.removeEventListener("resize", fit);
-  }, [popOpen, phone, bodyH]);
-  // ...at most HALF the screen (the owner, 2026-10-28: "not go all the way up - max 50%"), never past the canvas top
-  const winH = phone ? Math.round(vh * 0.85) : Math.min(room || vh, Math.round(vh * 0.5));
-  const popH = Math.max(140, winH - boxH);
-  // ...opened as every chat (chatStream.openAt: where he left it, else its newest reply), followed only while he stands at its foot
-  const popHeld = useRef(true);
-  useLayoutEffect(() => {
-    const el = popBodyRef.current;
-    if (!el || !popOpen) return;
-    el.scrollTop = openAt(el, el, "assistant");
-    popHeld.current = atChatBottom(el);
-    const ro = new ResizeObserver(() => {
-      if (popHeld.current && !atChatBottom(el)) el.scrollTop = el.scrollHeight;
-    });
-    const watch = () => {
-      ro.disconnect();
-      ro.observe(el);
-      for (const child of el.children) ro.observe(child);
-    };
-    watch();
-    const changes = new MutationObserver(watch);
-    changes.observe(el, { childList: true });
-    return () => { ro.disconnect(); changes.disconnect(); };
-  }, [popOpen]);
-  useLayoutEffect(() => { const el = popBodyRef.current; if (el && popOpen && popHeld.current) el.scrollTop = el.scrollHeight; }, [isMini, winLines.length, popPending, words, popH]);   // eslint-disable-line react-hooks/exhaustive-deps
-  // ...and on a desk the window STANDS ON THE BOX in the bar, edge to edge (the owner, 2026-10-28: "the chat should come out of the bottom
-  // bar"): its right edge on the box's, its foot on the box's top - measured, since the two sit in different parents
-  useLayoutEffect(() => {
-    const pop = popRef.current, box = boxRef.current, field = box?.querySelector(".tq-compose-field");
-    if (!pop || !box || !popOpen || phone) { if (pop) { pop.style.right = ""; pop.style.bottom = ""; } return undefined; }
-    // ...on the FIELD: in the bar it rises out of the box's slot, as tall as what is typed
-    const fit = () => { const par = pop.offsetParent?.getBoundingClientRect(), b = box.getBoundingClientRect(), f = field?.getBoundingClientRect() || b;
-      if (!par || getComputedStyle(box).position !== "relative") { pop.style.right = ""; pop.style.bottom = ""; pop.style.width = ""; return; }
-      pop.style.right = `${Math.round(par.right - b.right)}px`; pop.style.bottom = `${Math.round(par.bottom - f.top)}px`;
-      // ...on a desk the window is the ask bar's own width, whatever room it took (the owner, 2026-10-29: opening never changes its width)
-      pop.style.width = box.closest(".tq-chat-unit") ? `${Math.round(b.width)}px` : ""; };
-    fit(); window.addEventListener("resize", fit);
-    return () => window.removeEventListener("resize", fit);
-  }, [popOpen, isMini, phone, popH, boxH]);
-  // ...the answer on its way, under the card on the table or in the pop-up over it, where the answer it waits for will be: only what will STAY is
-  // in the chat - its words as they stream, its steps, its work (tq-pending, assistantView.css). What comes and goes - the "…", how long it has
-  // been at it, its Stop - stands over the chat's foot, taking no room (Transient.jsx; walk 2, 2026-12-07: nothing transient in a chat's flow)
-  const pendingLine = <PendingAnswer on={busy || phoneBusy || nextComing || walkDots} busy={busy} words={words} steps={steps} work={work}
-    loadingTask={!answering.current && (!!flight || nextComing || walkDots)}
-    timed={busy && answering.current && !DEMO} slot={popPending ? popDots : tableDots}
-    onStop={() => { api.post("/api/concierge/stop").catch(() => {}); stopRef.current?.abort(); }} />;
-  const errLine = err && <Typography component="div" data-tq-err-line="" sx={{ color: "var(--tq-danger, #7a2f3c)", fontSize: 12, mb: 1 }}>{err}<ReportLink text={err} /></Typography>;
-  // THE CHAT IS ITS OWN UNIT ON A DESK (the owner, 2026-10-29: "it looks weird coming out of the bottom bar"): from 760px wide the box
-  // leaves the bar - the bar ends before it, a gap between them - and stands alone in the corner as a small pill, like any app's chat
-  // widget; pressed, it opens up out of its corner into the chat window, and shut it is the small pill again. Under 760px nothing moves
-  // ...not during setup, which has no chat: its bar keeps the whole width
-  const chatApart = deskChat && !firstRun;
-  // ...A TRIAL: THE PILL GROWS UNDER THE MOUSE (the owner, 2026-10-31: "try it"): taller (two lines of words, its tools under them) over
-  // its own corner, back to the pill a moment after the mouse leaves - so a pass across it does not flicker. Never wider (the owner,
-  // 2026-10-31: "size of the chat should never change"): the open window's width too, so a press on it changes no width. Only the pill:
-  // open (focus, dictation, a picture) it is the window and stays until its × or Esc; with words typed it stays grown
-  const [hover, setHover] = useState(false), hoverT = useRef(0);
-  useEffect(() => () => clearTimeout(hoverT.current), []);
-  // ...AND NEVER OVER A TASK'S VIEW (2026-11-09): grown it rises 40px out of its corner, and at 1440x900 that put it across the foot of the
-  // task's own composer - its Send under the pill. Over a task the hint is three words and the tools already sit on the pill's row, so
-  // growing showed nothing more: there it stays the pill, and a press still opens the window
-  const grow = chatApart && !boxWide && !popOn && (hover || !!text.trim());
-  const growIn = () => { clearTimeout(hoverT.current); setHover(true); };
-  const growOut = () => { clearTimeout(hoverT.current); hoverT.current = setTimeout(() => setHover(false), 350); };
-  const iconsInPill = chatApart && overChat(table);
-  const newChatIcon = (attr) => <Tooltip title="New chat — archives this one"><IconButton size="small" {...{ [attr]: "" }} onClick={newChat} disabled={busy || resetting}><EditNoteIcon sx={{ fontSize: 19, color: DIM }} /></IconButton></Tooltip>;
-  // ...ONE PENCIL ON SCREEN (the owner, 2026-11-09: "drop pencil if it's a duplicate"): while the head's corner holds New chat, the pill's goes
-  const headPencil = iconsInPill && !firstRun && !old;
-  const ownIcons = <>
-    <Tooltip title={speakOnState ? "Reading replies aloud — click to stop" : "Read replies aloud"}><IconButton size="small" className="tq-phone-hide" data-tq-speak="" onClick={toggleSpeak}>{speakOnState ? <VolumeUpIcon sx={{ fontSize: 18, color: "var(--tq-success, #526b53)" }} /> : <VolumeOffIcon sx={{ fontSize: 18, color: DIM }} />}</IconButton></Tooltip>
-    <Tooltip title="Past chats"><IconButton size="small" data-tq-past-chats="" onClick={openChats}><HistoryIcon sx={{ fontSize: 18, color: DIM }} /></IconButton></Tooltip>
-    {!headPencil && newChatIcon("data-tq-new-chat")}</>;
-  const composeBox = (
-    <div className="tq-compose-box" style={firstRun || (taskInView && !boxWide) ? { display: "none" } : undefined} ref={boxRef} data-tq-open={boxWide ? "" : undefined}
-    data-tq-continue={!boxWide && isMini && winLines.length ? "" : undefined} data-tq-grow={grow ? "" : undefined}
-    onMouseEnter={growIn} onMouseLeave={growOut} onPointerDown={openBox} onKeyDown={keyIn}>
-    {!boxWide && unseen > 0 && <i className="tq-chat-unseen" data-tq-unseen={unseen} aria-label={`${unseen} new in the chat`}>{unseen}</i>}
-    {/* THE FIELD: nothing of its own at rest (display: contents - the pill is the box); in the chat window it is the bordered
-        field the words are typed in, tools and send inside it (the owner, 2026-10-28: "it does not look like a prompt input box?") */}
-    {/* ...and A PRESS ANYWHERE ON IT OPENS IT: grown under the mouse, the words rise to the top line and where they sat at rest is the field's
-        bare middle between the tools and send - a press there, the pill's own middle, opened nothing (chat-window in CI, 2026-11-03) */}
-    <div className="tq-compose-field" onMouseDown={(e) => { if (e.target === e.currentTarget) { e.preventDefault(); composeRef.current?.focus(); } }}>
-    <div className="tq-compose-tools">
-    <AttachImage pics={pics} sx={{ color: DIM }} />
-    <ImageTray pics={pics} cannot={dockCannot} sx={DOCK_CHIPS} />
-    <MicButton size={18} sx={{ width: 34, height: 34, p: 0, color: DIM }} onActive={setDictating} ctl={micRef} onInterim={setHeard}
-      onText={(t) => setText((v) => (v.trim() ? `${v.trimEnd()} ${t}` : t))} />
-    <Tooltip title="Send an emoji response">
-      <IconButton size="small" className="tq-compose-emoji" aria-label="Choose an emoji response" disabled={busy || resetting}
-        onClick={(e) => setEmojiEl(e.currentTarget)} sx={{ width: 34, height: 34, p: 0, color: DIM }}>
-        <SentimentSatisfiedAltIcon sx={{ fontSize: 18 }} />
-      </IconButton>
-    </Tooltip>
-    {iconsInPill && <span className="tq-compose-own">{ownIcons}</span>}
-    </div>
-    {/* a phone's composer is one line tall and the long hint wrapped under its own edge, cut
-        mid-word ("name or a subject pulls it in" lost its tail, 2026-09-20): the short hint there - and the pill's at rest, and the open
-        box's over the canvas, a column as narrow as a phone's line (2026-10-27) */}
-    <GrowBox ref={composeRef} value={heard ? (text.trim() ? `${text.trimEnd()} ${heard}` : heard) : text} disabled={resetting} aria-label={tableSays.name}
-      placeholder={!boxWide && isMini && winLines.length ? (phone || deskChat ? "Continue…" : "Continue chat…")
-        : boxNarrow && !boxWide ? "Ask…" : tableSays.phone /* the chat window's words: "Talk to Taskuary…" on a task (the owner, 2026-10-28) */}
-      onChange={(e) => { const v = e.target.value; setText(heard && v.endsWith(heard) ? v.slice(0, -heard.length).trimEnd() : v); openBox(); }} onKeyDown={(e) => {
-        if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); sendTyped(); }
-        // Esc shuts the window, the box back to its pill (escShut, on the box)
-      }} />
-    <button type="button" className="tq-send" aria-label="Send" disabled={busy || resetting || sendHeld || !(text.trim() || heard || pics.imgs.length || pics.busy)} onClick={sendTyped}>
-      {sendHeld ? <CircularProgress size={14} color="inherit" /> : <SendIcon fontSize="small" />}</button>
-    {/* THE MODEL PICKER, bottom right (the owner, 2026-10-29: a modern chat composer): the brain this chat speaks on, the Assistant's default
-        until another is chosen here - for this chat only, Settings stay as they are. A press opens its list, never the chat window */}
-    {chatApart && !!state && <button type="button" className="tq-model-pick" data-tq-model-pick="" aria-haspopup="menu" aria-expanded={!!modelEl}
-      title={state?.chatPick ? "This chat's own AI - Settings stay as they are" : `${ASSISTANT_NAME}'s default AI - choose another for this chat`}
-      onMouseDown={(e) => e.preventDefault()} onFocus={(e) => e.stopPropagation()} onClick={(e) => { e.stopPropagation(); setModelEl(e.currentTarget); }}>
-      <span>{state?.providers?.length ? state?.provider || "AI" : state?.scripted ? "Scripted demo" : "No AI connected"}</span> ▾</button>}
-    </div>
-    {/* ...its focus kept to itself: a portal's focus bubbles up the React tree, and the box's own onFocus opened the chat window */}
-    {chatApart && <Menu open={!!modelEl} anchorEl={modelEl} onClose={() => setModelEl(null)} onFocus={(e) => e.stopPropagation()} anchorOrigin={{ vertical: "top", horizontal: "right" }}
-      transformOrigin={{ vertical: "bottom", horizontal: "right" }} slotProps={{ paper: { sx: { minWidth: 220, borderRadius: 2 } } }}>
-      {(state?.providers || []).map((p) => {
-        const dflt = p.pick === state?.defaultPick;
-        return <MenuItem key={p.pick} dense selected={dflt ? !state?.chatPick : !!state?.chatPick && p.pick === state?.pick} data-tq-model-option={p.pick}
-          onClick={() => chatAi(dflt ? "" : p.pick)} sx={{ fontSize: 12.5 }}>{p.label}{dflt ? " · default" : ""}</MenuItem>; })}
-      {!state?.providers?.length && <MenuItem dense disabled sx={{ fontSize: 12.5 }}>{state?.scripted ? "Scripted demo - no AI is running" : "No AI connected"}</MenuItem>}
-    </Menu>}
-  </div>
-  );
-  const actionRow = <ActionRow walkHost={chatApart ? walkHost : null} advised={stripPick || setupLit} hold={rowHold} early={rowEarly} />;
+  const gone = useMemo(() => new Set(shown.filter((m, i) => pastView(m, i, { browsing, live: lastCardIdx })).map((m) => m.id)), [shown, browsing, lastCardIdx]);
+  const [tableDots, tableHost] = useDotsHost(true);
+  // the next item on its way, under the card on the table: what comes and goes stands over the foot, taking no room (Transient.jsx)
+  const pendingLine = <PendingAnswer on={(busy && !!flight) || nextComing || walkDots} busy={busy} loadingTask slot={tableDots} />;
+  const lineAt = (m, i) => <Line key={keyOf.get(m.id)} m={m} lastBrief={m.id === lastBriefId} live={i === lastCardIdx} last={i === lastSaidIdx} moves={i === movesIdx} tableChips={tableChips} barHolds={barHolds} pageOver={pageOver} actions={actions} fresh={tableItem} canvas={canvasState} />;
+  // A PRESS THAT FAILED SAYS SO WHERE IT CAN BE READ: over the item, out of its scroll. A task fills the canvas to its foot, so a line under it
+  // was cut off below his box - and so was the one receipt he must see (assistantTurns.drawnLines)
+  const saidLines = firstRun ? [] : shown.flatMap((m, i) => (talkLine(m) ? [lineAt(m, i)] : []));
+  const saidStrip = (err || saidLines.length > 0) && <div className="tq-said" role="status" data-tq-said="">
+    {err && <Typography component="div" data-tq-err-line="" sx={{ color: "var(--tq-danger, #7a2f3c)", fontSize: 13 }}>{err}<ReportLink text={err} /></Typography>}
+    {saidLines}
+  </div>;
+  // ON A DESK THE ROW IS IN THE HEAD, from 760px wide; under that it is the page's foot, and during setup too
+  const headRow = deskChat && !firstRun;
+  const actionRow = <ActionRow walkHost={headRow ? walkHost : null} advised={stripPick || setupLit} hold={rowHold} early={rowEarly} />;
   const chat = (
     <div className="tq-asst-col" style={{ position: "relative", flex: 1, minHeight: 0 }}>
       <div className="tq-chat-head">
         {/* no mark here: the top bar already carries the logo (the owner, 2026-10-06: "don't need it on top of the assistant") */}
         {/* ONE BACK ON A SCREEN (the design walk, 2026-11-20): the head's arrow and its "Back to TQ-..." chip were two more ways back beside the
             bar's Back, which walks the same list of places (appLinks.navBack) - the bar's is the one */}
-        <div className="who" style={{ minWidth: 0 }}><b>{ASSISTANT_NAME}</b>{old && <span>An earlier chat · {fmtDateTime(old.at)}</span>}</div>
-        {chatApart && !old && !walk
+        <div className="who" style={{ minWidth: 0 }}><b>{ASSISTANT_NAME}</b></div>
+        {headRow && !walk
           ? <div className="tq-head-actions">{actionRow}</div>
           : <div className="grow" />}
         <Tooltip title="Your work"><IconButton size="small" onClick={() => setRailOpen(true)} sx={{ display: { xs: "inline-flex", md: "none" } }}><ViewSidebarIcon sx={{ fontSize: 18, color: DIM }} /></IconButton></Tooltip>
-        {/* ONE AI PICKER, THE COMPOSER'S (the owner, 2026-10-29): the header's own AI popover is gone - the model picker at the foot of
-            the box chooses this chat's AI, a new chat starts on Settings -> AI defaults, and the default is changed there */}
-        {/* ...and THE ASSISTANT'S OWN ICONS ARE IN ITS PILL on a desk while a task or page is open (the owner, 2026-11-06): over the task
-            they read as the task's. On the home screen the pane is the Assistant's chat, and they are here, top right (overChat) */}
-        {headPencil && newChatIcon("data-tq-new-chat-head")}
-        {!iconsInPill && ownIcons}
       </div>
-      {remindOn && <RemindPicker task={remindOn.task} path={remindOn.path} anchor={remindOn.anchor || document.body} said={remindOn.said} onClose={() => setRemindOn(null)}
+      {remindOn && <RemindPicker task={remindOn.task} path={remindOn.path} anchor={remindOn.anchor || document.body} onClose={() => setRemindOn(null)}
         act={remindOn.key ? async (until) => { const { error, data } = await leave(remindOn.key, "remind", { until }); if (error) throw error; return data?.left || { remindAt: until }; } : null}
         onDone={(out) => remindReceipt(out, remindOn.path ? null : remindOn.task.TaskId, remindOn.ref, remindOn.key)} />}
       {howOn && <Menu open anchorEl={howOn.at} onClose={() => setHowOn(null)} data-tq-how-far=""
@@ -3815,32 +3132,10 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
         {howOn.how.map(([verb, words]) => <MenuItem key={verb} dense data-tq-how={verb} sx={{ fontSize: 12.5 }}
           onClick={() => { const h = howOn; setHowOn(null); runChip({ ...h.c, verb, how: true }); }}>{words}</MenuItem>)}
       </Menu>}
-      {old && <div className="tq-old-banner"><span>You are reading an earlier chat.</span>
-        <button type="button" className="tq-chip" onClick={continueOld} disabled={busy || resetting}>Continue this chat</button>
-        <button type="button" className="tq-chip" onClick={() => setOld(null)}>Back to today</button></div>}
-      {chatsOpen && (
-        <div className="tq-chats">
-          <div className="tq-chats-head">Chats<span style={{ flex: 1 }} /><IconButton aria-label="Close past chats" size="small" onClick={() => setChatsOpen(false)}><CloseIcon sx={{ fontSize: 16 }} /></IconButton></div>
-          <div className="tq-chats-list">
-            {chatsLoading && <Typography sx={{ color: FAINT, fontSize: 12, p: 1.5 }}>Loading past chats…</Typography>}
-            {chatsErr && <Typography role="alert" sx={{ color: "var(--tq-danger, #7a2f3c)", fontSize: 12, p: 1.5 }}>{chatsErr}{" "}
-              <button type="button" className="tq-chip" onClick={openChats}>{btn("try_again")}</button></Typography>}
-            {!chatsLoading && !chatsErr && !chats.length && <Typography sx={{ color: FAINT, fontSize: 12, p: 1.5 }}>No earlier chats yet.</Typography>}
-            {chats.map((c) => (
-              <div key={c.taskId} className="c" onClick={() => openOld(c)} title={c.started ? `started ${c.started.slice(0, 16)}` : ""}>
-                {c.open ? <i /> : <span style={{ width: 7 }} />}<b>{c.title}</b>
-                {/* what the walk actually got through, so one transcript can be told from another */}
-                <span>{[c.mail ? `${c.mail} mail` : "", c.seen ? `${c.seen} looked at` : "", c.minutes ? `${c.minutes} min` : "", age(c.at)].filter(Boolean).join(" · ")}</span>
-              </div>
-            ))}
-            {chatsNext && !chatsLoading && <button type="button" className="tq-chip" style={{ margin: 8 }} onClick={moreChats}>Earlier chats</button>}
-          </div>
-        </div>
-      )}
       {/* the set-up walk, running in this pane: the task's own conversation, with its browser beside
           it (GeneralWorkspace/SessionPane). The chat underneath is kept, not replaced - Leave puts
           the walk down and the conversation is where it was. */}
-      {!old && walk && (
+      {walk && (
         <>
           <div className="tq-handed" role="status">
             <TaskuaryMark size={17} />
@@ -3851,6 +3146,7 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
           <div className="tq-walk"><GeneralWorkspace task={walk.task} compact /></div>
         </>
       )}
+      {!walk && !holding && saidStrip}
       {!walk && (
       <div className={`tq-chat-body${expanded ? " expanded" : ""}`} ref={bodyRef}>
         <div className={`tq-chat-inner${expanded ? " expanded" : ""}`}>
@@ -3871,14 +3167,13 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
                   actions={actions} fresh={tableItem} canvas={canvasState} />}
           </div>}
           {firstRun ? state && <div data-tq-setup-under={setupCovered.current ? "hidden" : ""} style={setupCovered.current ? { display: "none" } : undefined}>{welcome()}</div>
-            : state && !shown.some((m) => !inWin.has(m.id) && !gone.has(m.id)) && (!busy || popOpen) && !starting && welcome()}
-          {!firstRun && shown.map((m, i) => inWin.has(m.id) || gone.has(m.id) ? null : <Line key={keyOf.get(m.id)} m={m} lastBrief={m.id === lastBriefId} live={!old && i === lastCardIdx} last={!old && i === lastSaidIdx} moves={!old && i === movesIdx} tableChips={tableChips} barHolds={barHolds} pageOver={pageOver}
-                                     actions={actions} fresh={tableItem} canvas={old ? null : canvasState} />)}
+            : state && !shown.some((m) => !talkLine(m) && !gone.has(m.id)) && !busy && !starting && welcome()}
+          {!firstRun && shown.map((m, i) => (gone.has(m.id) || talkLine(m) ? null : lineAt(m, i)))}
           {/* CONTINUE, IN LINE (the owner, 2026-09-30): a card under the item, like New - the mic and pictures in it */}
-          {!old && continueOn && (
+          {continueOn && (
             <div className="tq-browse-line" ref={(el) => { if (el && !el.dataset.seen) { el.dataset.seen = "1"; el.scrollIntoView({ block: "nearest", behavior: "smooth" }); } }}>
-              <ContinueBox inline task={continueOn.task} taskRef={continueOn.ref} initial={noteFor(continueOn.task.TaskId)}
-                onClose={() => { continueNote.current = null; setContinueOn(null); }}
+              <ContinueBox inline task={continueOn.task} taskRef={continueOn.ref}
+                onClose={() => setContinueOn(null)}
                 onPress={() => setContinuingTid(continueOn.task.TaskId)} onFail={() => setContinuingTid(null)}
                 onDone={() => {
                   // ...the task view reads its conversation again at once: the note is on it by now (TaskPage hears tq-continued)
@@ -3891,17 +3186,15 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
             </div>
           )}
           {/* THE AGENT BOX, under the item it is about - what to do, the mic and pictures, which agent - and its Start is the start */}
-          {!old && agentOn && (
+          {agentOn && (
             <div className="tq-browse-line">
               <AgentAsk inline coding={agentOn.coding} title={`${btn(agentOn.coding ? "coding_agent" : "regular_agent")}${agentOn.item.ref ? ` · ${agentOn.item.ref}` : ""}`}
                 what={agentOn.item.kind === "report" ? "It gets this report and its rows." : agentOn.item.kind === "meeting" ? "It gets the meeting: when, who, where and what the invite says."
                   : agentOn.item.mid ? "It gets the message and its attachments." : "It gets this item."}
-                view={{ item: { kind: agentOn.item.kind || "item", id: agentOn.item.key, ...(agentOn.item.ref ? { ref: agentOn.item.ref } : {}), title: agentOn.item.title || "" },
-                  title: `${btn(agentOn.coding ? "coding_agent" : "regular_agent")} - ${agentOn.item.kind === "meeting" ? "the meeting " : ""}${agentOn.item.title || agentOn.item.ref || "this item"}` }}
                 onClose={() => setAgentOn(null)} onStart={(o) => startOnItem(agentOn.item, o)} />
             </div>
           )}
-          {!old && noteOn && (
+          {noteOn && (
             <div className="tq-browse-line" ref={(el) => { if (el && !el.dataset.seen) { el.dataset.seen = "1"; el.scrollIntoView({ block: "nearest", behavior: "smooth" }); } }}>
               <CloseNote inline taskRef={noteOn.ref} initial={noteOn.note} onClose={() => setNoteOn(null)}
                 onSubmit={async (note) => {
@@ -3916,9 +3209,8 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
                 }} />
             </div>
           )}
-          {!popPending && pendingLine}
+          {pendingLine}
           {tableHost}
-          {!popOpen && errLine}
           {/* the floor's Next is the filled button under the chat - no line telling the owner to press it (the owner, 2026-10-15: "Don't be
               dumb like saying click next to move on if it's obvious") */}
           </>}
@@ -3932,41 +3224,11 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
           screen"). A new message on the card you are reading refreshes that card; its draft says it is stale. */}
       {/* NO LOCK WHILE THE WALK IS ON THE PHONE (the owner, 2026-10-23: "we used to have that if we were talking on the phone it would
           lock the screen on desktop but we should probably get rid of that"): the box stays, and the table follows the phone's walk */}
-      {!old && !walk && (
-        <div className="tq-compose" data-tq-empty-foot={chatApart && (newOpen || (taskInView && !boxWide && !popOpen)) ? "" : undefined} data-tq-desk-chat={chatApart ? "" : undefined} {...pics.drop}>
-          {/* THE CHAT WINDOW (the owner, 2026-10-28: "let's make that a chat box when you click on the chat box ui to pop up"): a support-style
-              panel at the canvas's bottom right, over the dock - its head, the conversation scrolling inside, newest at the foot, and the box
-              under it as its floor (the box is the panel's last band, assistantView.css). Shut, it stays mounted: the last line's chips are
-              on the row either way, and opened again it is the same conversation */}
-          {winOn && (
-            <div className="tq-chat-pop" data-tq-chat-pop="" data-tq-chat-win="" data-tq-mini={popOpen && isMini ? "" : undefined} role={popOpen ? "dialog" : undefined} aria-label={`Chat with ${ASSISTANT_NAME}`}
-              ref={popRef} hidden={!popOpen} style={{ height: isMini ? Math.round(popH / 2) : popH }} onKeyDown={escShut}>
-              {/* ...folded, the head is all there is - and a press anywhere on it brings the window back */}
-              <div className="tq-chat-pop-head" onClick={isMini ? expand : undefined} title={isMini ? "Open the chat" : undefined}>
-                {/* ...a page over the task is what the chat is about, and the task under it is not named (the owner, 2026-11-05) */}
-                <TaskuaryMark size={16} /><b>{ASSISTANT_NAME}</b>{currentItem?.ref && !browsing && <span>{`· ${currentItem.ref}`}</span>}
-                {isMini && unseen > 0 && <i className="tq-chat-unseen in-head" data-tq-unseen={unseen} aria-label={`${unseen} new in the chat`}>{unseen}</i>}<span style={{ flex: 1 }} />
-                {!isMini && <Tooltip title="Past chats"><IconButton size="small" aria-label="Past chats" onClick={openChats}><HistoryIcon sx={{ fontSize: 16, color: DIM }} /></IconButton></Tooltip>}
-                {isMini
-                  ? <Tooltip title="Expand the chat"><IconButton size="small" aria-label="Expand the chat" data-tq-box-expand="" onClick={(e) => { e.stopPropagation(); expand(); }}><OpenInFullIcon sx={{ fontSize: 15, color: DIM }} /></IconButton></Tooltip>
-                  : <Tooltip title="Minimize - keeps this conversation"><IconButton size="small" aria-label="Minimize the chat" data-tq-box-mini="" onClick={minimize}><CloseFullscreenIcon sx={{ fontSize: 15, color: DIM }} /></IconButton></Tooltip>}
-                {/* ...its ×: the one way, with Esc, the window shuts to the pill - what is typed stays for the next time it opens */}
-                <Tooltip title="Close (Esc)"><IconButton size="small" aria-label="Close the chat" data-tq-box-close="" onClick={(e) => { e.stopPropagation(); shutBox(); }}><CloseIcon sx={{ fontSize: 16, color: DIM }} /></IconButton></Tooltip></div>
-              <div className="tq-chat-pop-body" ref={popBodyRef} onScroll={(e) => { const el = e.currentTarget; popHeld.current = atChatBottom(el); leaveAt("assistant", el.scrollTop); }}>
-                {!winLines.length && !popPending && !popErr && <p className="tq-chat-pop-empty">{browsing ? "Ask about this page, or anything on your list." : currentItem?.ref ? `Ask about ${currentItem.ref}, or anything on your list.` : "Ask about anything on your list."}</p>}
-                {winLines.map(([m, i]) => <Line key={m.id} m={m} lastBrief={m.id === lastBriefId} live={false} last={!old && i === lastSaidIdx} moves={!old && i === movesIdx} tableChips={tableChips} barHolds={barHolds} pageOver={pageOver}
-                  actions={actions} fresh={tableItem} canvas={canvasState} />)}
-                {popPending && pendingLine}
-                {popOpen && errLine}
-              </div>
-              {popHost}
-            </div>
-          )}
+      {!walk && (
+        <div className="tq-foot" hidden={headRow}>
           <RetryVerbs item={currentItem} failed={(pile?.items || []).filter((i) => i.lane === "unjudged").length}
             onSaid={(text, status) => setMsgs((m) => [...m, { id: lineId("r"), role: "receipt", status: status || "done", text }])}
             onDone={() => loadPile(true)} />
-          {/* ONE PANEL, THREE LAYERS (the owner, 2026-10-13: "i thought there will be one border around all 3"): the Advisor's
-              suggestion, the row whose filled button it picked, and the box - one border, the box its floor */}
           <div className={firstRun && !setupCard ? "tq-dock tq-setup-dock" : "tq-dock"}>
           {/* ...setup says its own on the page, never in a bar over the row (the owner, 2026-11-20: "the advisor ideas on the top of the chat in
               the setup is useless. remove it") */}
@@ -3976,35 +3238,12 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
               only a mark of what is filled, so the walks can tell a decided item from one still being read */}
           {!firstRun && table.speaks && !holding && !hostedRow && readFor?.key === table.key
             && <div hidden data-tq-recommended={shownAdvice?.verb || ""} />}
-          {/* ONE ROW: the row's groups and the box share a line (the one-row chat bar, 2026-10-26) - the box a pill at its end while at rest,
-              widened while it is used, the groups folding into their ▾ for the room (ActionRow measures what is left; Next and the lit
-              move never fold). With no row - the day's opener, a phone, whose row rides with its task view - the box is the whole line */}
-          {/* ...A PRESS ON THE ROW LANDS WHERE IT WAS AIMED (the overnight walk, 2026-10-26): a press that shut the wide box slid the lit button
-              away under the pointer. The open box stands over the canvas now and nothing on the row shuts it, so the row never moves */}
           <div className="tq-dock-line">
           {/* ...and during setup the move setup fills (FirstRun's tone) is the one lit - nothing was, so the page said "pick it" over a
               plain Back and a greyed Next (2026-10-19) */}
-          {!chatApart && actionRow}
-          {!chatApart && !newOpen && composeBox}
+          {!headRow && actionRow}
           </div>
           </div>
-          {chatApart && !newOpen && <div className="tq-chat-unit" data-tq-chat-unit="">{composeBox}</div>}
-          <Popover open={!!emojiEl} anchorEl={emojiEl} onClose={() => setEmojiEl(null)}
-            anchorOrigin={{ vertical: "top", horizontal: "left" }} transformOrigin={{ vertical: "bottom", horizontal: "left" }}
-            slotProps={{ paper: { sx: { p: 1.1, borderRadius: 2.5 } } }}>
-            <Typography sx={{ fontSize: 11.5, fontWeight: 600, color: INK, px: 0.4, pb: 0.75 }}>Send a quick response</Typography>
-            <Box sx={{ display: "grid", gridTemplateColumns: "repeat(6, 36px)", gap: 0.4 }}>
-              {EMOJI_REPLIES.map(([emoji, label]) => (
-                <Box key={emoji} component="button" type="button" aria-label={`Send ${label}`} title={label}
-                  onClick={() => sendEmoji(emoji)} sx={{ appearance: "none", border: "1px solid transparent", borderRadius: 1.5,
-                    bgcolor: "transparent", cursor: "pointer", width: 36, height: 36, p: 0, fontSize: 20, lineHeight: 1,
-                    "&:hover": { bgcolor: "var(--tq-panel, #f4f1ec)", borderColor: "var(--tq-border, #e1dcd5)", transform: "scale(1.08)" } }}>
-                  {emoji}
-                </Box>
-              ))}
-            </Box>
-            {!!text.trim() && <Typography sx={{ fontSize: 11, color: FAINT, px: 0.4, pt: 0.75 }}>Added to your draft; press send when ready.</Typography>}
-          </Popover>
         </div>
       )}
     </div>
@@ -4020,14 +3259,14 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
   const backToTable = (key = currentItem?.key) => {
     setRailOpen(false);
     if (table.folded || table.place) unfoldTable();
-    else { pin.current = true; if (!keepTable() && key) pull(key, null); }
+    else { pin.current = true; if (!keepTable() && key) pull(key); }
   };
   // A PRESS OF A RAIL ROW, by key: the rail's own click and a task named in the chat (actions.openRef, a link or the Assistant's open) take
   // the one road - the canvas shows it, the rail rings it, the walk stands on it. The row already on the table is brought back into view
   const railPress = (key, back = false) => {
-    const isCur = !!currentItem && !old && !table.folded && currentItem.key === key;
+    const isCur = !!currentItem && !table.folded && currentItem.key === key;
     if (!back && (isCur || (table.folded && key === table.key))) { backToTable(key); return; }
-    pull(key, null, null, back);
+    pull(key, null, back);
   };
   // ...a task by number: its row when the rail holds it, else the same pull with its row made at the press from the hit (madeRow, as New's) - by
   // its link it went a hash round trip, the task left standing lit until the read came (a closed one searched while on another, 2026-11-19)
@@ -4050,13 +3289,13 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
         // lost the cap's hold on its rows, and the band counted them as "10 more fyi" between the batch and the next
         // ...unless the press read them: then they are off the pile already (readGone), the ring would only put them back (onTable), and
         // the fyi batch below them takes the bracket at the press - the answer puts the same one on the table
-        current={old ? null : readGone?.keys.includes(currentItem?.key) ? (readGone.coming ? { key: readGone.coming, kind: "fyis", members: readGone.coming.slice(5).split(",") } : null)
+        current={readGone?.keys.includes(currentItem?.key) ? (readGone.coming ? { key: readGone.coming, kind: "fyis", members: readGone.coming.slice(5).split(",") } : null)
           : (table.folded && !flight?.from) || (currentItem?.tid && leaving.some((x) => x.tid === currentItem.tid)) || table.place || (opening && opening !== currentItem?.key) ? null : currentItem} coming={nextComing || busy}
         error={pile ? "" : err} onRetry={() => { setErr(""); loadPile(true); }}
-        onPull={(key, asUser) => { if (asUser) pull(key, asUser); else railPress(key); }}
+        onPull={(key) => railPress(key)}
         onSection={walkSection} onMoreFyi={moreFyi} onCurrent={() => backToTable()} moved={movedTo} presses={presses} /></>}
       stage={chat}
-      onPull={(r, o) => pull(keyForRow(r), o?.quiet ? null : `Tell me about “${r.Subject || r.Title || "this"}”`, null, !!o?.back)} onPress={pressRow}
+      onPull={(r, o) => pull(keyForRow(r), null, !!o?.back)} onPress={pressRow}
       railOnNarrow={railOpen} setupMode={firstRun} setupOver={setupOver} setupRail={firstRun ? <SetupSteps /> : null} />
     </>
   );

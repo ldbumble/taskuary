@@ -96,28 +96,17 @@ export default function ActionRow({ inline = false, walkHost = null, advised: gi
   const narrow = useMediaQuery("(max-width:1099px)");   // the row's own breakpoint (assistantView.css): pills lose their min-width
   const parts = JSON.stringify([next?.label || "", back?.label || "", [...decide, ...agent, ...more].map((v) => [v.id, v.label, v.tone])]);
   useEffect(() => { let on = true; document.fonts?.ready?.then(() => on && setFonts((n) => n + 1)); return () => { on = false; }; }, []);
-  // ...and again where the chat leaves the bar for its corner (760px, AssistantView deskChat): the pills' looks change there, and a measure
+  // ...and again where the row moves up into the head (760px, AssistantView headRow): the pills' looks change there, and a measure
   // taken at 640 kept a 1024 bar on its short Nav once the same task stayed on the table through the resize
   const cornered = useMediaQuery("(min-width:760px)");
   useLayoutEffect(() => { if (box && ghost.current) setM(measure(ghost.current, box)); }, [box, parts, narrow, phone, cornered, fonts]);
   useLayoutEffect(() => {
     if (!box) return undefined;
-    // ...ON A DESK THE BAR IS AS WIDE AS WHAT IT HOLDS (the owner, 2026-10-29: the room it frees goes to the chat): its own box then says only
-    // what it drew, so the room is the dock's lane - the composer's width, less its sides, the ask bar's own fixed width (--tq-ask-w, read
-    // off the drawn unit: it is a clamp) and the gap, and the bar's own edges - and the bar folds into ▾ against that, as it did against its own width
-    // ...read at each measure: a window grown past 760 with the same task on the table puts the chat in its corner under a bar measured without it
-    const comp = box.closest(".tq-compose");
-    const f = () => {
-      const lane = box.closest(".tq-compose[data-tq-desk-chat]");
-      if (!lane) { setAvail(box.clientWidth); return; }
-      const cs = getComputedStyle(lane), dock = box.closest(".tq-dock") || box;
-      const ask = lane.querySelector(":scope > .tq-chat-unit")?.offsetWidth || 0, gap = parseFloat(cs.columnGap) || 0;
-      setAvail(Math.floor(lane.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight) - ask - gap - (dock.offsetWidth - box.clientWidth)));
-    };
+    const f = () => setAvail(box.clientWidth);
     f();
     if (typeof ResizeObserver === "undefined") return undefined;
     const ro = new ResizeObserver(f);
-    ro.observe(box); if (comp) ro.observe(comp);
+    ro.observe(box);
     return () => ro.disconnect();
   }, [box]);
   // ...and if the drawn line still runs past its box (a width the parts did not add up to), one more group folds - until the parts are

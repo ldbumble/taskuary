@@ -184,7 +184,7 @@ export default function SemanticPanel() {
         <Box sx={{ border: `1px dashed ${BORDER}`, borderRadius: 1.5, p: 2, textAlign: "center" }}>
           <Typography variant="body2" sx={{ color: DIM }}>No number has been proved yet.</Typography>
           <Typography variant="caption" sx={{ color: FAINT, display: "block", mt: 0.5 }}>
-            Ask Taskuary for one in the chat — name a figure you already report on and the period you
+            Start a task with New and ask for one — name a figure you already report on and the period you
             want it for. It will look at the real schema, propose a definition, and ask you for a few cases
             whose numbers you already know. Once they reconcile, the metric appears here and every later
             run uses it.

@@ -340,7 +340,7 @@ class DeskRoutes(unittest.TestCase):
         self.assertIn('vendor-report.pdf', out['say'])
 
     def test_an_outward_send_in_words_still_only_lights(self):
-        # ...the line the owner kept: what leaves the app is theirs to press (pageview.is_send) - "send it" over a draft lights Send
+        # ...the line the owner kept: what leaves the app is theirs to press - "send it" over a draft lights Send
         s = store(); tid, item = on_table(s)
         mid = s.get_task(tid).get('MessageId') or item.get('mid')
         rid = s.add_review({'TaskId': tid, 'MessageId': mid, 'Kind': 'reply', 'DraftText': 'The May numbers are attached.', 'Status': 'pending'})
@@ -426,16 +426,6 @@ class DeskRoutes(unittest.TestCase):
         # ...a button it does draw, or a word at the head of a sentence, is never asked about
         self.assertEqual(concierge.unreal_buttons(s, f"{gone} is not here; press {buttons.label('regular_agent')}.", item), [])
 
-    def test_a_page_beside_the_item_keeps_the_item_on_the_table(self):
-        # the router's own Settings page, beside the item: the next ask carries both, and "this" is still the item (verify, 2026-10-19)
-        s = store(); tid, item = on_table(s)
-        seen = []
-        def llm(system, user, **kw): seen.append(user); return 'CALL: {"kind": "close", "params": {}}'
-        with mock.patch.object(terminal, 'live_sessions', return_value=[]):
-            out = concierge.say(s, 'mark this done', key=item['key'], llm=llm, open_card='Settings - Sync & startup')
-        self.assertIn('OPEN BESIDE IT: Settings - Sync & startup', seen[0])
-        self.assertEqual(out['pressed']['label'], buttons.label('close'))
-
     def test_a_task_named_to_open_comes_with_the_link_that_opens_it(self):
         # "open TQ-0004" was answered "drafted and waiting under my message" and nothing opened: the model was never told that only its
         # link brings a task up (2026-10-19 UI walk, G4) - the evidence is in the prompt, no code reads "open" out of the words
@@ -450,16 +440,6 @@ class DeskRoutes(unittest.TestCase):
         # ...and on a phone the link brings its card up under the answer (F18) - it opens no canvas there
         try: self.assertIn('brings its card and its choices up under your answer', concierge.named_now(s, f'open TQ-{tid2:04d}', item))
         finally: concierge.DELIVERY.reset(tok)
-
-    def test_the_item_under_a_page_comes_with_the_link_that_shows_it_again(self):
-        # "show me TQ-0003" over Connections answered about it and left it covered (2026-10-19 UI walk, G5)
-        s = store(); tid, item = on_table(s)
-        seen = []
-        def llm(system, user, **kw): seen.append(user); return 'It is the May close numbers.'
-        with mock.patch.object(terminal, 'live_sessions', return_value=[]):
-            concierge.say(s, f'show me TQ-{tid:04d}', key=item['key'], llm=llm, open_card='Connections')
-        self.assertIn('under that page', seen[0])
-        self.assertIn(f'to show the item again, link it as [TQ-{tid:04d}](#task={tid})', seen[0])
 
     def test_page_lines_say_the_page_never_beside_this(self):
         s = store(); _, item = on_table(s)

@@ -2,6 +2,11 @@
 
 What each release changed, newest first. Ask the Assistant "what changed in the last update?" and it reads this page.
 
+## 0.5.1.18 - 2026-12-27
+
+- A connected card says what it does, in plain words (#339)
+- Ask Taskuary is gone: the box, its window and everything behind them
+
 ## 0.5.1.17 - 2026-12-27
 
 - Cards stay with their buttons, a merge always asks, and what came of a press always reaches the agent

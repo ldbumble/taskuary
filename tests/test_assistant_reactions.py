@@ -1692,11 +1692,6 @@ class InlineVerbTests(unittest.TestCase):
         a line with no item under it offered NOTHING - and the welcome block that starts the walk is gone
         the moment the first line is written, so the walk became unreachable."""
         s = ResponseTests()._asked()[0]
-        with mock.patch.object(terminal, 'live_sessions', return_value=[]):
-            opened = concierge.open_day(s)
-        self.assertEqual([c['verb'] for c in opened['chips']], ['next'])          # the opening line starts it
-        self.assertEqual([c['verb'] for c in opened['card']['chips']], ['next'])  # ...and a reload keeps it
-
         out = say(s, 'close it', model='Ok.\nCALL: {"kind": "close", "params": {}}')                     # a verb with nothing on the table
         self.assertIn('Nothing is on the table', out['say'])
         self.assertEqual([c['verb'] for c in out['chips']], ['next'])
@@ -1704,7 +1699,6 @@ class InlineVerbTests(unittest.TestCase):
         # ...and once the pipe really is empty there is nothing to offer at all
         empty = store()
         with mock.patch.object(terminal, 'live_sessions', return_value=[]):
-            self.assertEqual(concierge.open_day(empty)['chips'], [])
             self.assertEqual(concierge.surface(empty, llm=None)['chips'], [])
 
     def test_next_on_a_waiting_draft_keeps_it_and_the_reply(self):

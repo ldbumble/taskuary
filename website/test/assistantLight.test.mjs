@@ -4,7 +4,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { lightOf, litAfter, litOn, litPick, litPull } from "../src/assistantLight.js";
+import { lightOf, litAfter, litOn, litPick } from "../src/assistantLight.js";
 import { rowOf } from "../src/actionRow.js";
 import { label } from "../src/buttons.js";
 
@@ -22,10 +22,9 @@ test("\"mark this done\" fills the row's own Mark done and adds no button", () =
 
 test("the light lands on its item - by key, or by its task - and goes out when the table moves on", () => {
   const lit = lightOf({ verb: "defer", label: label("defer"), key: "task:12", tid: 12 });
-  assert.equal(litPull(lit, { key: "msg:3", tid: 3 }), "task:12", "not on the table: brought up the rail's road");
   assert.equal(litPick(lit, { key: "msg:3", tid: 3 }), null);
   const up = { key: "msg:40", tid: 12 };                    // the task came up as its mail's row
-  assert.ok(litOn(lit, up)); assert.equal(litPull(lit, up), null);
+  assert.ok(litOn(lit, up));
   const landed = litAfter(lit, up);
   assert.equal(landed.landed, true);
   assert.deepEqual(litPick(landed, up), { verb: "defer", label: label("defer"), line: "" });

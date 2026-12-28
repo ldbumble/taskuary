@@ -2,13 +2,12 @@
 // taskuary itself"; "the assistant should be built into setup with ai without opening the bottom bar"). One strip for every builder - a
 // report, a dashboard, a routine, a skill, a connection: the owner says what it should do, the server builds it (taskuary/build.py -
 // drafts, checks, saves, tries again), and the strip shows its steps, its one question with a box to answer, and where it ended. The chat
-// is never opened; New and the chat bring the page up with the words and the strip starts there (goStraight).
+// is never opened; New brings the page up with the words and the strip starts there.
 import React, { useEffect, useRef, useState } from "react";
 import { Box, Button, CircularProgress, TextField, Typography } from "@mui/material";
 import AutoAwesomeIcon from "@mui/icons-material/AutoAwesome";
 import api from "./api";
 import { openAppLink } from "./appLinks.js";
-import { firstPressOf, goesStraight } from "./newTask.js";
 import { INK, DIM, FAINT } from "./theme.jsx";
 import ConnectAi from "./ConnectAi.jsx";
 import { label as btnLabel } from "./buttons.js";
@@ -17,7 +16,7 @@ export const NEW_HASH = { report: "report=new", dashboard: "report=new-dashboard
 const NOUN = { report: "report", dashboard: "dashboard", workflow: "routine", skill: "skill", connection: "connection" };
 const POLL_MS = 1200;
 
-// WORDS HANDED TO THE PAGE THAT OPENS NEXT: New's box or the chat said "a routine that ...", the builder comes up, and its strip takes them
+// WORDS HANDED TO THE PAGE THAT OPENS NEXT: New's box said "a routine that ...", the builder comes up, and its strip takes them
 let pending = null;
 export const handTo = (kind, words) => { pending = { kind, words: String(words || ""), at: Date.now() }; };
 export const takeFor = (kind) => {
@@ -25,13 +24,6 @@ export const takeFor = (kind) => {
   if (p) pending = null;
   return p;
 };
-// the builder brought up with the words (`onOpen`: what the door shuts first, New's card) - this press made once per line. True when it went
-export const goStraight = (made, onOpen) => {
-  if (!goesStraight(made?.kind, made?.line)) return false;
-  if (firstPressOf(made.line)) { handTo(made.kind, made.text || ""); onOpen?.(); openAppLink(NEW_HASH[made.kind]); }
-  return true;
-};
-
 // BUILT: the page that lists what was just saved reads it in, then opens it (ReportsView); with nobody listening the link opens as it is
 const BUILT = "tq-built";
 export const onBuilt = (fn) => { const h = (e) => { e.preventDefault(); fn(e.detail); }; window.addEventListener(BUILT, h); return () => window.removeEventListener(BUILT, h); };

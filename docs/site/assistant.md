@@ -1,10 +1,10 @@
 The Assistant walks you through what is waiting: one item at a time, with a few buttons under it.
-There are fourteen buttons in all. Anything without a button still works when you ask for it in your own
-words, in the app or on your phone.
+There are fourteen buttons in all. In the app you press them; on your phone you ask in your own words
+([Your phone](phone.md)). To have something done from the app, press **New** and write it, or type in the task's own chat.
 
 ## One screen: the sidebar and the canvas
 
-Taskuary is one screen. The **sidebar** on the left is your work rail; the **canvas** on the right is the conversation,
+Taskuary is one screen. The **sidebar** on the left is your work rail; the **canvas** on the right is the item you are on,
 and whatever part of the app is in use opens inside it.
 
 | Where | What is there |
@@ -14,14 +14,13 @@ and whatever part of the app is in use opens inside it.
 | Search | One box for the whole app: tasks, mail, chats, people, pull requests and issues, reports, skills, Hub posts, connections, settings and pages, open or closed. **/** opens it on every page. Settings, Connections, Hub and Reports (skills too) also have a box of their own, which narrows that page as you type. Type plain words, or a filter - it offers **Today**, **Open**, **Closed**, **Email** and the rest as you type, and **Tab** takes one: `is:open from:erin when:week`. **Enter** opens the result where it lives: a task on the canvas, a message in full, a setting on its page |
 | The rail | **Tasks** (every open task; a ring spins round the icon of one an agent is working), **For later**, **Reports**, **Advisor**, **FYI** - click a heading to walk that section |
 | The canvas | The item on the table: a task opens as its full task view - Came from and Agent, the agent's one chat - with **Next** under it |
-| The top bar | **Chat** - the Assistant and the rail - and **Game**, the same items as a line of people at your desk; in Developer mode also **Board**, every agent and its session, full screen |
+| The top bar | **Chat** - the rail and the item you are on - and **Game**, the same items as a line of people at your desk; in Developer mode also **Board**, every agent and its session, full screen |
 
 **Reports, Connections, Hub and Settings are browsed in the canvas**, by clicks: a button shows that part's sections, a
-section shows its cards, and a card opens with its own controls - **Back** returns to the list. Ask the Assistant about
-the card that is open ("why is this failing?", "turn this on") and it knows which one you mean.
+section shows its cards, and a card opens with its own controls - **Back** returns to the list.
 
 An agent's session opens inside the task view, nearly the full height of the canvas; **Expand** gives it all of it. On a
-phone the task view is the screen, and **Expand** takes the session full screen with a back arrow to the chat.
+phone the task view is the screen, and **Expand** takes the session full screen with a back arrow to the task.
 
 ## The buttons on each card
 
@@ -64,8 +63,8 @@ Send to agent starts on the agent triage would pick; the other is one click away
 
 ## Pictures, and your voice
 
-Paste a screenshot, drop an image, or use the paperclip - in the chat line, in **New**, in a task's chat box, and in **Continue**. It
-goes with your words: the Assistant looks at the picture itself, and a coding agent is handed the file to open. PNG,
+Paste a screenshot, drop an image, or use the paperclip - in **New**, in a task's chat box, and in **Continue**. It
+goes with your words: the agent on the task is handed it to look at. PNG,
 JPEG, GIF and WebP, up to eight at a time. The microphone beside each box dictates into it.
 
 On a coding task, **Continue** opens as a card under the item, not a popup: type or say what to tell the agent as it picks up,
@@ -75,7 +74,7 @@ add a picture, or continue as is. Moving on with **Next** puts the card away wit
 
 Every open task has **Remind me** on its page: tomorrow, next week, in 2 weeks, in a month, or any day
 from the calendar. Until that day the task waits under **For later** on your rail, saying when it comes back. That
-morning a note goes on the task and it is back under **Tasks**, however long ago it arrived. Ask the
+morning a note goes on the task and it is back under **Tasks**, however long ago it arrived. From your phone, ask the
 Assistant the same thing — "bring TQ-0123 back in two weeks" — and it brings TQ-0123 up with **Remind me** lit; you pick the day.
 
 Beside it, **Watch it** is for a task that is not yours to do but that you want to see through. Nothing is sent. The task stays
@@ -86,7 +85,7 @@ Triage puts a task there by itself when it reads a thread as yours to care about
 
 ## Everything the task page can do
 
-Anything you can do on a task's page, you can ask the Assistant for — about the task in front of you, or any
+From your phone, anything you can do on a task's page you can ask the Assistant for — about the task in front of you, or any
 task you name (TQ-0123). It brings that task up with the button for it lit, and says to press it: nothing changes
 on your words alone, and there is no card to confirm and nothing to take back - a wrong Mark done is put right with
 **Reopen task**. Work - research, writing, code - goes to an agent, never into the chat: "start it", "send this to an
@@ -116,7 +115,7 @@ to press. It never guesses which task you mean.
 
 ## Words that work typed
 
-These have no button. Say them, in the app or on your phone.
+These have no button. Say them on your phone.
 
 | Say | What happens | Runs |
 |---|---|---|
@@ -133,35 +132,10 @@ These have no button. Say them, in the app or on your phone.
 
 Later and Tomorrow are gone: **Next** is the "not now", and **Remind me** puts a task away until a day.
 
-## It works on the page you ask it about
-
-Ask the chat about what is on the canvas - a task, a connection's card, a report being set up, a settings
-group, the Hub, the Board - and the page goes with your words: what is open, its boxes and what they hold, and its
-buttons. Only then: a page nobody asked about is never read, and setting a card up by hand never brings the
-Assistant in.
-
-It works the page the way you would, through the page's own boxes and buttons, and each thing it does is a
-step under its answer in the chat:
-
-- **It fills boxes and presses buttons** - a task's title, a reply draft's words, a card's fields; Save,
-  Test, Sync, Mark done, Remind me, a setting's switch. "Turn off sign every email" over Settings opens the
-  setting's group and turns its switch off. On the Hub it searches, picks a topic, sorts, opens a post by its
-  number, votes and removes; a comment it writes in is yours to **Post**, and "put this on the Hub" brings the
-  Hub up with the words for its **Write one**. On the Board it switches Columns, Wall and Live handoffs.
-- **It never sends.** A press that would send something out of the app - **Send**, **Approve**, an email, a
-  chat message - is lit for you to press instead, whatever asked for it, the words on the page included.
-- **It never sees a secret.** A password, a key or a token goes as "empty", "typed" or "saved", never its
-  value, and it never types one: it tells you to paste it into its box. The server checks this again.
-- **Your hand wins.** A click or a key on the page while it is working stops the rest.
+## Set up with AI
 
 **Set up with AI** - on a report, dashboard, routine or skill, and on a connection's card - is the Assistant
-building it right there on that page, with no chat window and no task: it drafts it, checks it (a report's
+building it right there on that page, with no task: it drafts it, checks it (a report's
 preview, a connection's **Test**), fixes what failed and tries again, and saves it. Its steps show on the page,
 and so does the one question only you can answer, with a box to answer it. It never types a secret - you paste
-it into its own box - and anything that sends something out still waits for your press. **let AI fill this in**
-on a report's source card and **Fix with AI** on a routine's failed run open the chat window on that page.
-
-While you are talking to it about a page, it notices what you do there - "I see you pasted the secret -
-testing again" - once per change, and never while you are typing to it. With the window shut its answer
-waits behind the pill's count; the window does not open by itself. The chat's **×** asks before it ends
-the conversation about the page.
+it into its own box - and anything that sends something out still waits for your press.

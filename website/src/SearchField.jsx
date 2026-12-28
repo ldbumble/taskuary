@@ -68,7 +68,7 @@ export const SearchLine = React.forwardRef(function SearchLine({ value, onChange
 export function WordRows({ rows, at, onPick, onHover, id }) {
   const marks = rows.some((w) => w.icon || w.channel);
   return rows.map((w, i) => (
-    <Box key={w.text + w.label} id={`${id}-${i}`} role="option" aria-selected={i === at} data-tq-search-word={w.text} data-tq-view-press="" onMouseDown={(e) => e.preventDefault()} onClick={() => onPick(w)} onMouseMove={() => i !== at && onHover?.(i)}
+    <Box key={w.text + w.label} id={`${id}-${i}`} role="option" aria-selected={i === at} data-tq-search-word={w.text} onMouseDown={(e) => e.preventDefault()} onClick={() => onPick(w)} onMouseMove={() => i !== at && onHover?.(i)}
       sx={{ display: "flex", alignItems: "center", gap: 1.25, height: 36, "@media (max-width: 599.95px)": { height: 40 }, px: 1.25, mx: 0.75, borderRadius: "8px", cursor: "pointer", bgcolor: i === at ? "var(--tq-inset, #f0ebe3)" : "transparent" }}>
       {marks && <Box sx={{ width: 20, display: "flex", justifyContent: "center", flexShrink: 0 }}>{(w.icon || w.channel) && <SearchMark name={w.icon} channel={w.channel} />}</Box>}
       <Box component="span" sx={{ fontSize: 13, color: INK, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{w.label}</Box>

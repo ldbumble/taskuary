@@ -47,7 +47,6 @@ test("Back and Walk me through from the walk's end page draw their row at the pr
 
 test("a press made while a walk move is out is queued and sent after it, never refused - Done then Next, in the order pressed", async () => {
   assert.equal(moveGoes({ out: true, walk: true }), "queued"); assert.equal(moveGoes({ out: true, walk: true, key: "task:3" }), "beside", "a row named still waits behind nothing");
-  assert.equal(moveGoes({ out: true, walk: true, resetting: true }), null, "a chat being swapped takes none");
   // ...the page's own interlock, as surface runs it: one move out, the rest waiting their turn
   const q = moveQueue(), sent = [], answers = {}; let out = false;
   const press = (how) => { if (moveGoes({ out, walk: out }) === "queued") return q.wait(() => press(how));
@@ -62,8 +61,8 @@ test("a press made while a walk move is out is queued and sent after it, never r
   assert.deepEqual(sent, ["leave", "next", "back"]); assert.equal(q.size(), 0); assert.equal(q.next(), false);
   // ...and the buttons are lit for it: Next and Back grey for the Assistant's own turn, never for a walk move that is out
   const view = src("AssistantView.jsx");
-  assert.match(view, /const moving = \(busy && !flight\) \|\| deferring \|\| resetting;/);
-  assert.match(view, /nextOff: \(busy && !flight\) \|\| deferring \|\| resetting,/);
+  assert.match(view, /const moving = \(busy && !flight\) \|\| deferring;/);
+  assert.match(view, /nextOff: \(busy && !flight\) \|\| deferring,/);
   assert.match(src("CanvasItem.jsx"), /useVerbs\("next", \[\{ id: "next", group: "next", label: btnLabel\("next"\), disabled: !!nextOff,/);
 });
 

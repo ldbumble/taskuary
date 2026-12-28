@@ -13,10 +13,9 @@ import { label } from "./buttons.js";
 // voice note/images"): on the canvas it is a card in the conversation, with the mic and pictures; elsewhere still a popover.
 // `onPress` fires AT THE PRESS, before the server answers, so the rail can ring the row's icon at once;
 // `onFail(error)` if it could not continue
-// `initial`: words the box opens holding - the owner's notes when the Assistant lit Continue with them ("rerun it with these notes: ...")
 // `asked`: the question the run was still asking when it ended (workerstate.left_asking) - the box is its answer, and says so
-export default function ContinueBox({ task, anchor, onClose, onDone, inline = false, taskRef = "", onPress, onFail, initial = "", asked = "", signin = "" }) {
-  const note = useWords(initial || "");     // ...his words live in the box (PromptBox.words), read here at the press
+export default function ContinueBox({ task, anchor, onClose, onDone, inline = false, taskRef = "", onPress, onFail, asked = "", signin = "" }) {
+  const note = useWords("");     // ...his words live in the box (PromptBox.words), read here at the press
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   const pics = usePromptImages();

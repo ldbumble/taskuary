@@ -115,7 +115,7 @@ export default function AboutYou() {
           <Box sx={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 0.5, width: 128 }}>
             {p.styles.map((s) => (
               <Box key={s} component="button" type="button" aria-pressed={activeStyle === s} onClick={() => shuffle(s)}
-                sx={{ px: 0.9, py: 0.25, borderRadius: 99, cursor: "pointer", fontSize: 10.5, fontWeight: 600, userSelect: "none", textAlign: "center", fontFamily: "inherit",
+                sx={{ px: 0.9, py: 0.25, borderRadius: 99, cursor: "pointer", fontSize: 11, fontWeight: 600, userSelect: "none", textAlign: "center", fontFamily: "inherit",
                   bgcolor: activeStyle === s ? "var(--tq-inset, #eae4d8)" : "var(--tq-panel, #fff)",
                   border: `1px solid ${BORDER}`, color: "var(--tq-link, #55697a)" }}>{s}</Box>
             ))}

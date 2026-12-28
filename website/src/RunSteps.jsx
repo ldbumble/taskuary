@@ -62,7 +62,7 @@ export default function RunSteps({ steps, onFix, fixing, dense, repairs }) {
           </Typography>
           <Typography variant="caption" sx={{ display: "block", color: FAINT }}>what broke · {x.error}</Typography>
           {(x.diff || []).flatMap((d) => (d.keys || []).map((c) => (
-            <Typography key={`${d.id}-${c.key}`} variant="caption" sx={{ display: "block", color: DIM, ...mono, fontSize: 10.5, wordBreak: "break-word" }}>
+            <Typography key={`${d.id}-${c.key}`} variant="caption" sx={{ display: "block", color: DIM, ...mono, fontSize: 11, wordBreak: "break-word" }}>
               {d.label || d.id} · {c.key}: {shown(c.was)} → {shown(c.now)}</Typography>)))}
         </Box>
       ))}
@@ -78,7 +78,7 @@ export default function RunSteps({ steps, onFix, fixing, dense, repairs }) {
               <Box component="span" sx={{ fontWeight: 600, whiteSpace: "nowrap" }}>{r.status === "repaired" ? "↻" : `${++n}.`} {r.label}</Box>
               <Box component="span" sx={{ color: r.status === "failed" ? ALERT_INK : DIM, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", minWidth: 0 }}>
                 {recHead(r)}</Box>
-              <Box component="span" sx={{ color: FAINT, ml: "auto", whiteSpace: "nowrap", ...mono, fontSize: 10.5 }}>{r.status === "skipped" ? "skipped" : secs(r.ms)}</Box>
+              <Box component="span" sx={{ color: FAINT, ml: "auto", whiteSpace: "nowrap", ...mono, fontSize: 11 }}>{r.status === "skipped" ? "skipped" : secs(r.ms)}</Box>
             </Typography>
             {open === i && <Box onClick={(e) => e.stopPropagation()}><StepResult rec={r} compact /></Box>}
           </Box>

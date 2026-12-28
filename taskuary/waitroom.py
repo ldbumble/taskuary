@@ -311,9 +311,12 @@ def _deliver(store, tid: int, new: int = None, pressed: bool = False, queued: bo
         if ws.page_step(ws.asking_of(store, t)): st = 'parked'
     # ...a coding agent over ACP is answered as a chat is: by its next turn, his words drawn as his and the turn at work from them - typed as a
     # bare answer, his line was nobody's and the chat read "working" for the rest of the run (the audit, 2026-11-10)
+    # ...HIS WORDS FOR ONE NAMED QUESTION ANSWERED IT AS THEY WERE KEPT (workerstate.claim): what else it asks is not answered with them here
+    from . import workerstate
+    one = st == 'asking' and workerstate.answered_one(workerstate.events(store, tid))
     if st == 'asking' and term.is_acp(t):
         from . import workerstate as ws
-        if (req := ws.asking_of(store, t)):
+        if not one and (req := ws.asking_of(store, t)):
             who = 'owner' if any(_by(x) == 'owner' for x in notes) else 'router'
             ws.record(store, tid, t.sid, 'answered', request_id=req['request_id'], text=parts(notes[0]['Note'])[0][:500], source=ws.said_by(who))
         st = 'parked'
@@ -329,7 +332,7 @@ def _deliver(store, tid: int, new: int = None, pressed: bool = False, queued: bo
         own, extra = parts(notes[0]['Note']) if len(notes) == 1 else ('', '')
         text = told(notes[0], extra or own) if len(notes) == 1 else batch(notes, remaining=left)
         who = _by(notes[0])
-        out = ws.answer_open(store, tid, text, who, owner=own if extra else None)
+        out = {} if one else ws.answer_open(store, tid, text, who, owner=own if extra else None)
         if not out.get('delivered'):
             term.type_into(t, text, **ws._as(who))
             store.add_comment(tid, who, 'human', f'Answered the agent: {text[:500]}')

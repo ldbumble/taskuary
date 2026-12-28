@@ -1227,18 +1227,23 @@ def to_agent(store, tid: int, said: str, actor: str = 'owner', heard=None, *, fr
     if frm == 'owner':
         # ...HIS WORDS ON A CLOSED TASK OPEN IT, whichever road they take - a line, an answer to what its agent asked, words kept for its next
         # stop (the phone): the walk's answer went by the ask's road, and the task stayed off the rail for the whole turn it began
-        # ...but words for one question (`target`) open nothing until it is seen to wait: a line's own transaction looks (_keep_line)
-        target = line.get('target')
-        if request and target and not ws.stands(store, tid, target): raise Stale(NO_LONGER)
-        if request or not target: reopen(store, tid, actor)
+        # ...but words for ONE question (`target`, workerstate.ask_id) open nothing until it is seen to wait, and go the road it is answered by: his next
+        # line, or the worker's own answer - told apart here, never by the screen he answered on
+        if target := line.get('target'):
+            if not ws.stands(store, tid, target): raise Stale(NO_LONGER)
+            request = '' if ws.takes_line(store, tid, target) else 'open'
+        else: reopen(store, tid, actor)
         # ...and his line from a phone chat is followed up THERE when the turn it starts ends, whichever road brought it (walk 6, H2:
         # Tell the agent from the phone made no promise) - a no-op on the desk (remote_assistant.asking)
-        from . import remote_assistant
+        from . import origin, remote_assistant
         remote_assistant.promise(store, tid)
-        if request: return (ws.answer_open(store, tid, said, actor, owner=owner) if request == 'open' else
-                            ws.answer(store, tid, request, said, actor, owner=owner, press=bool(line.get('press')), target=target))
+        if request: return (ws.answer_open(store, tid, said, actor, owner=owner, target=target) if request == 'open' else
+                            ws.answer(store, tid, request, said, actor, owner=owner, press=bool(line.get('press'))))
         if not wake: return waitroom.add(store, tid, said, 'owner', owner=owner, files=files)
-        return take_line(store, tid, said, files, actor, **line)
+        got = take_line(store, tid, said, files, actor, **line)
+        if not target or line.get('wait', True): return got
+        # ...answered as the worker's own answer is, whichever road it went: with the agent, or kept behind a stranger's Trust
+        return {**got, 'delivered': True, 'state': 'delivered'} if isinstance(got, dict) else {'delivered': False, 'state': 'held_stranger', 'why': (origin.hold(store, tid) or {}).get('line') or ''}
     if frm == 'sender': return waitroom.add(store, tid, said, waitroom.TEAMMATE, files=files)
     from . import blackboard, events, origin
     t, sess = store.get_task(tid), ws._live(tid)
@@ -3910,7 +3915,7 @@ def take_line(store, tid: int, text: str, files=None, actor='owner', line_id=Non
     nothing before them is. NOTHING IS FETCHED FIRST (the owner, 2026-11-16: "tell me what to do and i will do it" drew "The newest mail could not
     be read first" over his own typed line): what he types is his, and mail that comes meanwhile reaches the agent as it arrives (waitroom).
     `wait=False`: the starter runs behind the answer (a door that answers at once) - everything before it has happened by then.
-    `target`: the one question his words answer (workerstate.target_of) - Stale where it no longer waits, before anything is written.
+    `target`: the one question his words answer (workerstate.ask_id) - Stale where it no longer waits, before anything is written.
     -> the starter's answer: (session, reply) for a chat, the waiting room's for a coding session; {'kept': row} when not waited for."""
     text = str(text or '').strip()
     from . import outputs
@@ -3952,7 +3957,6 @@ def _keep_line(store, tid: int, text: str, files, actor, line_id, built: bool, b
     """take_line's writes, inside its one transaction: the task open again and his, his line kept and heard, its turn begun (`begun`), and the
     question it answers answered. -> (task, line id, the kept row's id - or the held answer - and the answers, None where it answers nothing)."""
     from . import workerstate as ws
-    if target and not ws.stands(store, tid, target): raise Stale(NO_LONGER)
     t = reopen(store, tid, actor)
     if not t: raise ValueError(f'no task {tid}')
     # ...AND WHAT HE TYPES STARTS THE GENERAL AGENT on a task of another kind - a reply, his own list's (the owner, 2026-11-06: no separate Send
@@ -3993,7 +3997,9 @@ def _keep_line(store, tid: int, text: str, files, actor, line_id, built: bool, b
     turnend.start(store, tid, behind=not rest); begun[0] = True
     # ...ONLY WORDS HE TYPED ANSWER WHAT THE AGENT ASKED HIM (red team round 7: "Find a time", and a follow-up line carrying the other side's
     # subject, settled his questions card as "answered by his line"): a line Taskuary built from a press (`built`) is his press, never his answer
-    return t, line_id, wid, ws.line_answers(store, tid, text, actor) if text and not built else None
+    answers = ws.line_answers(store, tid, text, actor, target) if text and not built else None
+    if target and not answers: raise Stale(NO_LONGER)
+    return t, line_id, wid, answers
 
 
 def _start_behind(store, tid, t, *a):

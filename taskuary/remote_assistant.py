@@ -1410,8 +1410,10 @@ def answer_the_agent(store, item: dict | None, words: str, picked: bool, actor: 
     # answer_agent, which runs at once (concierge.AUTO), so it still goes straight in (2026-10-02); Next is Next.
     if not picked or words not in agent_answers(item): return ''
     from . import general           # ...by the one road into the agent (general.to_agent): his answer to what it asks
-    out = general.to_agent(store, int(item['tid']), words, actor, frm='owner', request='open') if item.get('tid') else {'delivered': False, 'state': 'no_request'}
     who = item.get('agent') or 'the agent'
+    # ...to the one question his tap stood under (`target`, workerstate.ask_id): asked another since, the same word is no answer to that one
+    try: out = general.to_agent(store, int(item['tid']), words, actor, frm='owner', request='open', target=item.get('target') or None, wait=False) if item.get('tid') else {'delivered': False, 'state': 'no_request'}
+    except general.Stale as e: return stuck(store, str(e))
     if out.get('delivered'):
         # ...never the last word: it is followed up here when the agent is done with it, and the walk goes on meanwhile
         from . import concierge
@@ -3123,6 +3125,7 @@ def turn_text(out: dict, lead: str = '', store=None, extra: list = None, full: b
         out = {**out, 'chips': [c for c in out.get('chips') or [] if not (isinstance(c, dict) and c.get('verb') in _HAND)],
                'options': [o for o in out.get('options') or [] if str(o) not in hand]}
     words = choices(out)
+    _offer([(w, {'t': 'answer', 'text': w, **{k: item.get(k) for k in ('tid', 'target', 'agent')}}) for w in agent_answers(item) if item.get('target')])
     prop = out.get('proposal') if (out.get('proposal') or {}).get('status', 'proposed') == 'proposed' else None
     # THE FILES AN AGENT MADE for this task, named on the card and one tap from the phone (A14) - not under a question being asked
     files = task_files(store, item) if item and not out.get('proposal') else []

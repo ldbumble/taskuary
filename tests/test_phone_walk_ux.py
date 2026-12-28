@@ -252,6 +252,12 @@ class AnAgentsQuestionComesBackAnsweredTests(unittest.TestCase):
         self.assertEqual(sent.call_args[0][2], 'dev', 'the agent must hear its own word, never "yes"')
         self.assertIn('Told codex: "dev"', said)
 
+    def test_the_answers_offered_under_a_question_carry_that_question(self):
+        s, it = MemoryStore(), {**asking_agent(), 'target': 'q41'}
+        with mock.patch.object(remote_assistant._ACTS, 'rows', {}, create=True):
+            remote_assistant.turn_text({'say': 'codex asked you something.', 'item': it}, store=s)
+            self.assertEqual({w: a['target'] for w, a in remote_assistant._ACTS.rows.items() if a.get('t') == 'answer'}, {'main': 'q41', 'dev': 'q41'})
+
     def test_words_that_are_not_one_of_its_answers_take_the_ordinary_walk(self):
         s = MemoryStore()
         self.assertEqual(remote_assistant.answer_the_agent(s, asking_agent(), 'stop it', picked=True), '')

@@ -3694,6 +3694,7 @@ def call_turn(store, tid: int, call: dict, item: dict | None, text: str, actor: 
     # verb road skips (2026-10-08; the owner's 2026-10-02 rule: an answer to an asking agent goes directly to it)
     if kind == 'agent.answer' and it.get('kind') == 'agent' and it.get('asking') and it.get('tid') and int(target or 0) == int(it['tid']):
         instant = True
+        if it.get('target'): params = {**params, 'target': it['target']}          # ...the question he answered, never one asked since
     # ...and a SCRIPT started by name: a walk or a report's set-up sends nothing and changes nothing, and the phone keeps its yes/no for
     # what goes out (2026-10-20). "walk me through my tasks" typed asked "Start a script by its name: ...?" and its yes walked nowhere
     # (the 2026-10-22 re-walk); it is the opener's own Walk me through now, at the card on the table (remote_assistant.carry_out)
@@ -4313,7 +4314,7 @@ def card_for(item: dict) -> dict:
                                        'workstream',     # the idea's workstream, for its small label (workstreams.py, 2026-11-01)
                                        # the agent's own question and the answers it offered: what a chat numbers, and
                                        # the request an answer is bound to (funnel.from_agents, workerstate PW-228)
-                                       'choices', 'request_id', 'request_kind', 'closeout', 'rides',
+                                       'choices', 'request_id', 'target', 'request_kind', 'closeout', 'rides',
                                        # a broken connection whose bridge runs on this machine: the card offers to restart it
                                        'restart',
                                        # an FYI from a list that names its own way off it: the card's Unsubscribe (unsubscribe.py)

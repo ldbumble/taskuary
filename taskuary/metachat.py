@@ -29,14 +29,12 @@ def _raised(store, c: dict, t: dict) -> float:
 
 def _decision(store, t: dict) -> dict | None:
     """What waits for him on task `t`, None for nothing. `id` is that card's own name for life (card's `key`): Show opens that card, never whatever
-    stands first by then. `target` is the one question an answer is for (workerstate.target_of); `own`: its agent raised it."""
+    stands first by then. `target` is the one question an answer is for (workerstate.ask_id); `own`: its agent raised it."""
     tid = t['TaskId']
     if not (cs := card.his(store, tid)): return None
     c = next((c for c in cs if c['front']), cs[0])
-    ask, rids, key, target = c['kind'] == card.ANSWER or card.asked(c.get('row')), [r for r in c['rids'] if isinstance(r, int)], c['key'], None
+    ask, rids, key, target = c['kind'] == card.ANSWER or card.asked(c.get('row')), [r for r in c['rids'] if isinstance(r, int)], c['key'], c.get('target')
     if ask and rids: target = f'rv{rids[0]}'
-    # ...a request's id is its question's words: asked again after its answer it is another decision
-    elif c.get('request'): target = workerstate.target_of(workerstate.events(store, tid), c['request']); key = f"{key}#{target.rsplit('#', 1)[1]}"
     return {'id': f'{tid}:{key}', 'tid': tid, 'ref': task_ref(tid), 'title': t.get('Title') or '', 'kind': QUESTION if ask else APPROVAL, 'sort': c['sort'], 'key': c['key'],
             'state': c['state'], 'what': c['what'], 'rids': rids, 'request': c.get('request'), 'target': target if ask else None,
             'coding': t.get('Kind') == 'coding', 'own': bool(c.get('request') or c['kind'] == card.LAND or c.get('row') and cardqueue.own(c['row'])), 'since': _raised(store, c, t)}

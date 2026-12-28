@@ -440,15 +440,15 @@ def asks_waiting(store, tid) -> list:
 # Settled answered where it stood, each question by its number in his line (workerstate.split_answers); its agent hears his line itself, as
 # the next turn (events._asked: the card's own event is never told)
 BY_LINE = 'answered by his line'
-def by_line(store, tid, text: str, actor: str = 'owner') -> list:
-    """Settle each questions card task `tid` waits on with his line `text`: the review ids. A question he picked a choice for on the card (his
+def by_line(store, tid, text: str, actor: str = 'owner', only: int = None) -> list:
+    """Settle each questions card task `tid` waits on (or the `only` one he answered) with his line `text`: the review ids. A question he picked a choice for on the card (his
     held edit) is answered by that pick - the box answers a card with a question that has no choices, and his picks go with it."""
     from . import presswait
     from .general import TOLD
     from .store import his_edit
     from .workerstate import split_answers
     out = []
-    for r in asks_waiting(store, tid):
+    for r in [x for x in asks_waiting(store, tid) if only in (None, x['ReviewId'])]:
         qs, held = asks_of(_draft(r)), his_edit(r).get('answers') or []
         got = split_answers(text, [{'request_id': i} for i in range(len(qs))])
         pick = lambda i, q: str(held[i]).strip() if i < len(held) and str(held[i] or '').strip() in q['choices'] else ''

@@ -1,12 +1,12 @@
 """METACHAT'S ONE READ (taskuary/metachat.py): every decision that waits on the owner across his tasks, in the order he is shown them, each named by an id
 that stays its own - read with no model, writing nothing. Pinned through the routes the page uses. The people are invented."""
-import json
+import json, threading, time
 from unittest import mock
 
 import pytest
 from fastapi.testclient import TestClient
 
-from taskuary import cardqueue, funnel, general, llm, metachat, outbound, server, terminal, workerstate as ws
+from taskuary import cardqueue, cardrow, funnel, general, llm, metachat, outbound, pagestep, remote_assistant, server, terminal, workerstate as ws
 from taskuary.store import MemoryStore
 
 
@@ -82,6 +82,49 @@ def test_an_answer_to_a_question_that_no_longer_waits_is_refused_and_opens_recor
     assert say('Visa', now).status_code == 409 and s.get_task(tid)['Status'] == 'done' and len(s.list_comments(tid)) == lines, 'a closed task stays closed'
 
 
+def asks(s, tid, rid, text, **kw): ws.record(s, tid, 'run1', 'input_needed', request_id=rid, text=text, **kw)
+def targets(s, tid): return {r['text']: r['target'] for r in ws.status(s, tid)['requests']}
+
+
+def test_an_answer_settles_the_one_question_it_names_and_an_ordinary_line_all_that_stand(w):
+    s, c = w
+    tid = task(s, 'Renew the plan'); asks(s, tid, 'q1', 'Which plan?'); asks(s, tid, 'q2', 'Which card pays for it?'); t = targets(s, tid)
+    say = lambda **kw: c.post(f'/api/tasks/{tid}/assistant/messages', json=kw).status_code
+    assert say(text='Basic', target=t['Which plan?']) == 200 and targets(s, tid) == {'Which card pays for it?': t['Which card pays for it?']}
+    asks(s, tid, 'q3', 'For how long?')
+    assert say(text='Visa, for a year') == 200 and not targets(s, tid)
+
+
+def test_a_question_carried_onto_the_next_run_keeps_its_name_and_one_asked_again_gets_a_new_one(w):
+    s, _ = w
+    tid = task(s, 'Renew the plan'); asks(s, tid, 'q1', 'Which plan?'); a = targets(s, tid)['Which plan?']
+    ws.record(s, tid, 'run2', 'input_needed', request_id='q1', text='Which plan?'); assert targets(s, tid)['Which plan?'] == a
+    ws.record(s, tid, 'run2', 'working', text='on it'); asks(s, tid, 'q1', 'Which plan?')          # ...closed by the turn that went on, no answer on it
+    assert targets(s, tid)['Which plan?'] != a and not ws.stands(s, tid, a)
+
+
+def test_an_answer_from_metachat_and_one_from_the_phone_at_once_reach_the_agent_once(w):
+    s, c = w
+    for n in range(6):
+        tid = task(s, f'Renew plan {n}'); question(s, c, tid, '08:00'); d, gate, got = read(c)['decisions'][0], threading.Barrier(2), {}
+        item = {'kind': 'agent', 'asking': True, 'tid': tid, 'agent': 'codex', 'target': d['target'], 'choices': ['Basic', 'Pro']}
+        def page(): gate.wait(); got['page'] = c.post(f'/api/tasks/{tid}/assistant/messages', json={'text': 'Basic', 'target': d['target']}).status_code == 200
+        def phone(): gate.wait(); got['phone'] = 'no longer waits' not in remote_assistant.answer_the_agent(s, item, 'Pro', picked=True)
+        ts = [threading.Thread(target=f) for f in (page, phone)]; [t.start() for t in ts]; [t.join(30) for t in ts]
+        assert sorted(got.values()) == [False, True], got
+        until = time.time() + 10
+        while not ws.his_lines(s, tid) and time.time() < until: time.sleep(.05)          # ...the phone's goes in on a thread of its own
+        time.sleep(.2); assert [x for _, x in ws.his_lines(s, tid)] == ['Basic' if got['page'] else 'Pro'] and not read(c)['decisions']
+
+
+def test_a_tap_under_a_question_that_was_replaced_answers_nothing_and_says_so(w):
+    s, c = w
+    tid = task(s, 'Renew the plan'); question(s, c, tid, '08:00'); old = read(c)['decisions'][0]
+    s.decide_review(old['rids'][0], 'rejected', None, 'owner'); question(s, c, tid, '09:00'); now = read(c)['decisions'][0]
+    item = {'kind': 'agent', 'asking': True, 'tid': tid, 'agent': 'codex', 'target': old['target'], 'choices': ['Basic', 'Pro']}
+    assert 'no longer waits' in remote_assistant.answer_the_agent(s, item, 'Pro', picked=True) and read(c)['decisions'] == [now]
+
+
 def test_the_same_question_asked_again_after_its_answer_is_another_decision(w):
     s, c = w
     tid = task(s, 'Renew the plan'); ask = lambda: ws.record(s, tid, 'run1', 'input_needed', request_id='q1', text='Which plan?')
@@ -109,6 +152,21 @@ def test_a_post_to_check_waits_on_him_and_a_send_under_way_does_not(w):
     out = email(s, c, sends, 'gail@northwind.example', '09:00'); assert len(read(c)['decisions']) == 2
     s._exec("UPDATE review SET DeliveryState='sending' WHERE ReviewId=?", (out,))
     assert [(d['tid'], d['state'], d['rids']) for d in read(c)['decisions']] == [(tid, 'check', [rid])]
+
+
+def test_a_step_on_a_page_is_the_step_card_his_chat_draws(w):
+    s, c = w
+    tid = task(s, 'Renew the plan'); asks(s, tid, 'signin:vendor.example', 'Sign in to the vendor site'); pagestep.sync(s, tid)
+    assert [d['rids'] for d in read(c)['decisions']] == [[pagestep.card_id(s, tid, 'signin:vendor.example')]]
+
+
+def test_a_bulk_card_at_work_is_not_his_to_press_and_a_stopped_one_is(w):
+    s, c = w
+    tid = task(s, 'Compare the tools')
+    mcp(c, tid, 'propose', kind='email', items=[{'to': f'{n}@northwind.example', 'subject': 'Offsite', 'text': f'Hi {n} - the agenda is below. Alex'} for n in ('gail', 'erin')])
+    batch = s._one('SELECT Batch FROM review WHERE TaskId=?', (tid,))['Batch']; assert len(read(c)['decisions']) == 1
+    with mock.patch.object(cardrow, 'running', return_value={batch}): s.update_task(tid, {'Title': 'Compare them'}, 'owner'); assert not read(c)['decisions']
+    s.update_task(tid, {'Title': 'Compare the tools'}, 'owner'); assert len(read(c)['decisions']) == 1
 
 
 def test_an_agent_whose_card_waits_is_in_the_overview_after_a_restart_and_a_card_no_agent_raised_brings_none(w):

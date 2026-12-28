@@ -779,7 +779,7 @@ class AssistantMessageBody(AssistantSessionBody):
     text: str; attachments: list[str] = []
     line_id: str | None = None       # the page's own name for this line (general.wait_line): echoed on the kept line and on its turn
     picked: list[dict] = []          # the things he picked in the box ({kind, id, label}): facts under his words (suggest.facts)
-    target: str | None = None        # the one question these words answer (workerstate.target_of): refused where it no longer waits
+    target: str | None = None        # the one question these words answer (workerstate.ask_id): refused where it no longer waits
 class DecideBody(BaseModel):
     approve_system: bool = False
     shown_steps: dict = {}
@@ -2278,7 +2278,7 @@ def _run_kind(op: dict, background: BackgroundTasks):
         # ...and an answer that carries his files goes by the box, which hands them over with the words and binds them to the question
         # it waits on (waitroom._deliver) - the ask's own road takes words only (walk 6, H3: a PDF was dropped on the way)
         if p.get('files'): return waitroom_add(tid, {'text': said, 'owner': p.get('owner'), 'files': p['files']})
-        out = general.to_agent(store, tid, said, ACTOR, frm='owner', request='open', owner=p.get('owner') or None)
+        out = general.to_agent(store, tid, said, ACTOR, frm='owner', request='open', owner=p.get('owner') or None, target=p.get('target') or None, wait=False)
         if out['state'] == 'no_request': return waitroom_add(tid, {'text': said, 'owner': p.get('owner')})
         if not out['delivered']: raise RuntimeError(f"{out['state']}: {out.get('why') or ''}")
         return out
@@ -2489,7 +2489,6 @@ def message_discuss(mid: int, body: DiscussBody):
 class WorkerAnswerBody(BaseModel):
     request_id: str; text: str = ''
     press: bool = False              # Done on the browser view - no words
-    target: str | None = None        # the asking he saw (workerstate.target_of), where the page names one
 class WorkerAnswersBody(BaseModel): answers: dict
 
 @app.get('/api/tasks/{task_id}/worker')
@@ -2526,8 +2525,7 @@ def worker_answer(task_id: int, body: WorkerAnswerBody):
     resolved already or the run changed; 422 when there is no live worker or delivery failed."""
     if not store.get_task(task_id): raise HTTPException(404, 'task not found')
     from . import general
-    try: out = general.to_agent(store, task_id, body.text, ACTOR, frm='owner', request=body.request_id, press=body.press, **({'target': body.target} if body.target else {}))
-    except general.Stale as e: raise HTTPException(409, str(e))
+    try: out = general.to_agent(store, task_id, body.text, ACTOR, frm='owner', request=body.request_id, press=body.press)
     except ValueError as e: raise HTTPException(422, str(e))
     if not out['delivered']:
         raise HTTPException(409 if out['state'] in ('resolved', 'stale') else 422, f"{out['state']}: {out.get('why') or ''}")
@@ -2843,7 +2841,7 @@ def _task_read(task_id: int, whole: bool = False):
     # happened - the Done and Pause buttons used to vanish with the pty
     tr = store.last_transcript(task_id)
     rs = _resumable(task_id)[0]
-    from . import assistant, concierge, general, origin, workflows
+    from . import assistant, concierge, general, origin, senders, workflows
     # ...and whether its channel can carry a reply, as /api/reviews says: without it a Teams draft offered Send, and
     # the press came back "not sent" instead of the card offering Copy & close from the start
     full = d.get('messages') or []
@@ -3401,10 +3399,12 @@ def assistant_message(task_id: int, body: AssistantMessageBody):
     # ...AND ONE SENT TO AN AGENT AT REST TOO (the load run, 2026-11-24: held until its turn ended, up to 242 s behind a full house, each a
     # request thread borrowed): kept and heard, its turn begun behind the answer - the chat draws the reply as it comes, a failed start in place
     from . import general
-    try: _say(task_id, body, wait=False, **({'target': body.target} if body.target else {}))
+    try: out = _say(task_id, body, wait=False, **({'target': body.target} if body.target else {}))
     except general.Stale as e: raise HTTPException(409, str(e))
     except (ValueError, RuntimeError) as e: return _chat_failed(e)
-    return {'reply': '', 'kept': True}
+    # ...one question's answer that went to its worker and not as a line says what became of it (workerstate.answer)
+    if isinstance(out, dict) and out.get('delivered') is False and out['state'] != 'held_stranger': raise HTTPException(409 if out['state'] in ('resolved', 'stale') else 422, out.get('why') or out['state'])
+    return {'reply': '', 'kept': True, **({'state': out['state']} if isinstance(out, dict) and out.get('state') else {})}
 
 @app.post('/api/tasks/{task_id}/waiting/{line_id}/drop')
 def waiting_drop(task_id: int, line_id: str):

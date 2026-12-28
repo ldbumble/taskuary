@@ -208,12 +208,15 @@ def _of(store, rows: list, front: bool = False) -> dict:
 def of_review(store, r: dict) -> dict: return _of(store, [r])
 
 
-def _ask(tid, q: dict, kind: str) -> dict:
+def _ask(store, tid, q: dict, kind: str) -> dict:
+    from . import pagestep
     sort = q.get('ask') if kind == ON_PAGE else 'question'
-    name = f"{'page' if kind == ON_PAGE else 'ask'}:{int(tid)}:{q['request_id']}"
+    # ...a step on a page is its step card's row, as the chat draws it; a question is the one asking (workerstate.ask_id), by the name his answer hands back
+    r = store.get_review(pagestep.card_id(store, tid, q['request_id']) or 0) if kind == ON_PAGE else None
+    name = _key(r) if r else f"{'page' if kind == ON_PAGE else 'ask'}:{int(tid)}:{q['target']}"
     return {'id': name, 'key': name, 'task': int(tid), 'kind': kind, 'sort': sort,
-            'state': 'pending', 'verb': None, 'what': cq._flat(q.get('text'), 200), 'rids': [], 'at': q.get('at'), 'decided': None, 'by': None,
-            'error': '', 'front': False, 'request': q.get('request_id')}
+            'state': 'pending', 'verb': None, 'what': cq._flat(q.get('text'), 200), 'rids': [r['ReviewId']] if r else [], 'at': q.get('at'), 'decided': None, 'by': None,
+            'error': '', 'front': False, 'request': q.get('request_id'), 'target': q['target']}
 
 
 def _asks(store, tid: int) -> list:
@@ -227,11 +230,11 @@ def _asks(store, tid: int) -> list:
         live = general.session_for(tid) or ws._live(tid)
         qs = [q] if live and (q := ws.asking_of(store, live)) else [] if live and not general.handles(store.get_task(tid) or {}) else \
             ws.left_asking(store, tid)[:1] or [q for q in (taskstate.open_question(store, tid),) if q]
-        out += [_ask(tid, q, ANSWER) for q in qs if q.get('text') and q.get('ask', 'question') == 'question' and q.get('kind') != 'approval_needed']
+        out += [_ask(store, tid, q, ANSWER) for q in qs if q.get('text') and q.get('ask', 'question') == 'question' and q.get('kind') != 'approval_needed']
     except Exception as e:
         from loguru import logger
         logger.debug(f'card: the questions on task {tid} were not read - {e}')
-    return out + [_ask(tid, q, ON_PAGE) for q in cq.on_page(store, tid)]
+    return out + [_ask(store, tid, q, ON_PAGE) for q in cq.on_page(store, tid)]
 
 
 def _land(store, tid: int, u: dict) -> dict:
@@ -299,10 +302,11 @@ def front(store, tid, trust: bool = True, asks: bool = True) -> dict | None:
 CHECK = 'check'                  # a card's state: its site Post ran and was not seen there - his Check hands its agent the look
 def his(store, tid, cards: list = None) -> list:
     """THE CARDS THAT ARE HIS TO MOVE ON TASK `tid`, in the order his presses are for: each that waits on his screen, each failed one that offers Try
-    again, then each post waiting for his Check - never one his press already runs or handed to the agent. The status and MetaChat read it.
+    again, then each post waiting for his Check - never one his press already runs (a card of many too, until its run ends) or handed to the agent. The status and MetaChat read it.
     `cards`: its waiting(), where the caller holds it."""
-    on = on_row(store, tid)
-    got = [c for c in (waiting(store, tid) if cards is None else cards)
+    from .cardrow import running
+    on, run = on_row(store, tid), running(store, tid)
+    got = [c for c in (waiting(store, tid) if cards is None else cards) if (c.get('row') or {}).get('Batch') not in run
            if c['state'] == 'failed' or c['state'] == 'pending' and (c['kind'] in (TRUST, ANSWER, ON_PAGE) or on & set(c['rids']))]
     rows = (store.get_review(r) for r in cq.state(store, tid).get('checks') or ())
     return got + [{**_of(store, [r]), 'state': CHECK} for r in rows if r]
@@ -728,15 +732,15 @@ def waiting_row(store, tid, kinds=()) -> dict | None:
 
 def press(store, cid, verb: str, text: str = None, **kw) -> dict:
     """THE ONE PRESS ROAD for every card, wherever it was pressed - {'ok', 'did', 'out'}. A review goes through the desk's own door
-    (server.decide: the thread that moved stops it, verdicts.decide does it); a question or a step on a page through workerstate.answer. A
+    (server.decide: the thread that moved stops it, verdicts.decide does it); a question by its own name (workerstate.ask_id) to its agent. A
     card no longer his to press is said as what became of it, and nothing is pressed."""
     cid = str(cid)
     if cid.isdigit() or cid.startswith('rv'): return _press_review(store, int(cid.lstrip('rv')), verb, text, **kw)
     kind, _, rest = cid.partition(':')
-    if kind in ('ask', 'page'):
-        from . import workerstate as ws
-        tid, _, rid = rest.partition(':')
-        try: out = ws.answer(store, int(tid), rid, text or '', kw.get('actor') or 'owner', press=kind == 'page' and not text)
+    if kind == 'ask':
+        from . import general
+        tid, _, target = rest.partition(':')
+        try: out = general.to_agent(store, int(tid), text or '', kw.get('actor') or 'owner', frm='owner', target=target, wait=False)
         except ValueError as e: return {'ok': False, 'did': f'Not answered - {e}.', 'out': {}}
         ok = bool(out.get('delivered'))
         return {'ok': ok, 'did': 'Told the agent.' if ok else f"Not answered - {out.get('why') or out.get('state') or 'it did not reach the agent'}.", 'out': out}

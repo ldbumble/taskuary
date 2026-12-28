@@ -75,7 +75,7 @@ import { heldActsLine, proposalFrom } from "./reviewProposal.js";
 import { OneBox, micInto } from "./AgentSummary.jsx";
 import { usePicks } from "./SuggestChips.jsx";
 import HeldStart from "./HeldStart.jsx";
-import { answerAgent, isLine } from "./answerAgent.js";
+import { answerAgent, lineName, sayLine } from "./answerAgent.js";
 import { TRUST_PRESS, trustTask } from "./trustTask.js";
 import { TRUST_CHANGED, heldShown, startSeen, trustPressedAt, trustStarted, withPressedStart } from "./trustStart.js";
 import { readingOf } from "./threadReading.js";
@@ -395,7 +395,7 @@ const paints = (tid) => { const l = chatOf(tid), at = askedAt(tid); return l && 
 // the chat's transcript and everything it stands on - the agent's state, its pick, what it holds (`chat`) - are one answer (server _chat_read),
 // read here alone, woken by one listener, named by one `rev`. `busy`: a start the page knows of before the list says it works
 export function useConversation(tid, on, busy = false) {
-  const [list, setList] = useState(() => paints(tid));
+  const [list, setList] = useState(() => paints(tid)), [failed, setFailed] = useState(false);          // ...`failed`: the last read of it did not come
   useEffect(() => { setList(paints(tid)); return hear(tid, setList); }, [tid]);
   // ...ONE READ OF THE TASK'S LIST AT A TIME, whichever view or listener asks (singleFlight.latest): one asked while a read is on its way is the one read after it, never lost
   // ...AND A CHANGED POLL SAYS ONLY WHAT MOVED from the list it named (funnel_presentation.since): landed on the copy held, by row id; one said
@@ -408,7 +408,7 @@ export function useConversation(tid, on, busy = false) {
         if (got !== "put" || !d) return false;
         noteRead(d.items, at); noteRead(d.chat, at);      // ...its cards' word, over what a read asked before it said (cardView.noteRead)
         noteState(tid, d.State); return true;     // ...the rail and the header read with it
-      })).catch(() => null) : Promise.resolve(false)); }, [tid, on]);      // ...null: it could not be read
+      })).then((r) => { setFailed(false); return r; }, () => { setFailed(true); return null; }) : Promise.resolve(false)); }, [tid, on]);      // ...null: it could not be read
   // ...AND OPENING IT IS ONE READ (the owner, 2026-12-03: "opening a task is just loading a transcript"): the list the open read brought
   // (taskDetail.openRead - put in the one copy as it landed) is drawn and not asked again; one still on its way is waited for, never asked beside
   useEffect(() => {
@@ -458,7 +458,7 @@ export function useConversation(tid, on, busy = false) {
   // ...HOW MUCH OF THE WORK IT SHOWS IS THE SERVER'S TO APPLY (chatlog.detailed, the one place): the chat's own choice changed is read again
   useEffect(() => { const f = (e) => { if (String(e.detail?.tid) === String(tid)) load(); }; window.addEventListener("tq-chat-detail", f);
     return () => window.removeEventListener("tq-chat-detail", f); }, [tid, load]);
-  return { list, load };
+  return { list, load, failed };
 }
 // A TURN'S HEAD SAYS ONE TIME, SET ONCE (design round 5, I3): when it began in the chat (the list's `at`, conversation.dated) - at work and done
 // alike. It read its start while it worked and its END once done, and a turn begun at 4:57 was re-dated 5:12 under the owner's eyes
@@ -748,7 +748,7 @@ function AssistantThread({ task, onAsked, onStop, selectionRef, attachmentsRef, 
   const backIn = useRef(new Set());       // ...once each: he can leave while the read after its failure is still out
   const boxAgain = (l) => { const c = chatOf(task.TaskId);
     if (!l.text || backIn.current.has(l.id) || [...(c?.items || []), ...(c?.pending || [])].some((x) => x.id === l.id)) return;
-    backIn.current.add(l.id); putBack(task.TaskId, l.text); };
+    backIn.current.add(l.id); putBack(task.TaskId, l.said || l.text); };
   useEffect(() => () => mineNow.current.filter((l) => l.err && !checkingSend.current.has(l.id)).forEach(boxAgain), []);   // eslint-disable-line react-hooks/exhaustive-deps
   const stick = useRef(true), pinned = useRef(null), foot = useRef(Infinity), last = useRef(null), inner = useRef(null), viewport = useRef(null), listNow = useRef(list); listNow.current = list;
   const [dotsAt, dotsHost] = useDotsHost(true);
@@ -802,10 +802,11 @@ function AssistantThread({ task, onAsked, onStop, selectionRef, attachmentsRef, 
      server's list answers for it from then on (general.take_line: heard now by an agent at rest, kept for one at work) */
   // ...THE BOX'S FILES GO WITH THE LINE TYPED IN IT, ONCE (the Hydrogen walk, 2026-11-19: a file's chip stayed in the box after its line went and
   // rode on his next two lines, Try again among them): a line the page sends itself (`given`: Try again) takes none, and a send empties the box
-  const sendLine = useCallback((given, boxFiles = given == null) => {
+  // ...`target`: the one question it answers, a choice pressed on its card
+  const sendLine = useCallback((given, boxFiles = given == null, target = null) => {
     // ...and a line that answers the agent's questions carries the picks he made on their card, each to its own question (questionsCard.withPicks)
     const c = runtime.thread.composer, typed = String(given ?? c.getState().text).trim(), files = boxFiles ? [...attachmentsRef.current] : [];
-    const w = typed && given == null ? withPicks(Object.values(listNow.current?.asked || {}).flat(), typed) : typed;
+    const { text: w, taken } = withPicks(typed && given == null ? Object.values(listNow.current?.asked || {}).flat() : [], typed);
     const things = given == null ? boxPicks.list : [];
     if (!w && !files.length) return;
     // ...the box as he sent it: his line comes up from behind it, and it draws in to one line (landLine)
@@ -813,16 +814,15 @@ function AssistantThread({ task, onAsked, onStop, selectionRef, attachmentsRef, 
     if (g && boxAt) { g.lands(); g.box = boxAt.top; requestAnimationFrame(() => boxDrawsIn(box, boxAt)); }
     if (given == null) c.setText("");
     if (files.length) onClearAttachments(null);
-    const id = `l${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`, sel = selectionRef.current || {};
+    const id = lineName(), sel = selectionRef.current || {};
     const rest = !listNow.current?.working && !listNow.current?.hold; if (rest) lineSent(id);
-    setMine((m) => [...m, { id, kind: "line", text: w, files: files.map((a) => a.path), at: new Date(), rest }]);      // ...on an untrusted sender's task it waits by the box at once (the list's `hold`)
+    setMine((m) => [...m, { id, kind: "line", text: w, said: typed, files: files.map((a) => a.path), at: new Date(), rest }]);      // ...on an untrusted sender's task it waits by the box at once (the list's `hold`)
     stick.current = true;
     // ...on an item Taskuary made (`start`, madeTask) the line starts its agent: the item its Came from, his words the ask (AssistantView.startOnItem)
     // ...under the name it was drawn by (`line`): the task it starts holds this very line, never a second one beside it
     (start ? start({ text: w, files: files.map((a) => a.path), line: id }).then(() => ({}))
-      : api.post(`/api/tasks/${task.TaskId}/assistant/messages`, { text: w, attachments: files.map((a) => a.path), line_id: id, pick: sel.connectorId || null, model: sel.model || null,
-        ...(things.length ? { picked: things } : {}) }, { timeout: 0 }))
-      .then(() => (road ? road() : reloadList?.()))
+      : sayLine(task.TaskId, { text: w, files: files.map((a) => a.path), id, target, pick: sel.connectorId || null, model: sel.model || null, ...(things.length ? { picked: things } : {}) }))
+      .then(() => { taken(); return road ? road() : reloadList?.(); })
       .catch(async (x) => {
         checkingSend.current.add(id);
         setMine((m) => m.map((l) => (l.id === id ? { ...l, err: errText(x) } : l)));
@@ -830,7 +830,7 @@ function AssistantThread({ task, onAsked, onStop, selectionRef, attachmentsRef, 
         try { await reloadList?.(); }
         finally {
           checkingSend.current.delete(id);
-          if (!viewport.current) boxAgain({ id, text: w });
+          if (!viewport.current) boxAgain({ id, text: w, said: typed });
         }
       });
   }, [runtime, attachmentsRef, selectionRef, onClearAttachments, onAttachBack, road, reloadList, task.TaskId, start, boxPicks]);
@@ -955,7 +955,7 @@ function AssistantThread({ task, onAsked, onStop, selectionRef, attachmentsRef, 
   useEffect(() => {
     if (!prompt?.text || prompted.current === prompt.id) return;
     prompted.current = prompt.id;
-    sendLine(prompt.text);
+    sendLine(prompt.text, false, prompt.target);
     onPromptUsed?.(prompt.id);
   }, [onPromptUsed, prompt, sendLine]);
   /* "New task for the agent" with no repository: the prompt the owner typed is the first thing said here, so they watch the answer arrive
@@ -1201,12 +1201,12 @@ export function GeneralWorkspace({ task, onSession, onAnswered, compact = false,
   const { onPaste: pasted, onDrop: dropped, onDragOver: dragging } = pics.drop;
 
   // ...what the agent asks, by the one read both payloads carry (taskstate.asking): gone from the card the moment it is answered
-  const ask = (conv.list || data)?.asking, asking = ask && ask.request_id !== answered ? ask : null;
+  const ask = (conv.list || data)?.asking, asking = ask && ask.target !== answered ? ask : null;
   // ...whether he has a part on the page is the server's one answer (browserview.pane), read from the payload that carries the ask - a coding
   // task reads its chat's state once, and its agent's hand-over never drew (the design loop, 2026-11-20); an ask he has just answered here stops it at once
   // ...shown while the server says so, and no longer (the owner, 2026-11-11: "seamlessly hand off once login is in to go back to normal chat"):
   // a sign-in's ask stays open through every page of it (signin.watch), so no gap between its pages is the page's to cover
-  const needNow = !!(conv.list || data)?.needsOwner && !(ask && ask.request_id === answered);
+  const needNow = !!(conv.list || data)?.needsOwner && !(ask && ask.target === answered);
 
   // ...a start the page already knows of says so before the conversation's first read lands, never a 520px spinner over nothing
   // ...never drawn from the list alone before this read: the files and cards it carries landed a beat later and grew the turn by 900 px under
@@ -1242,17 +1242,12 @@ export function GeneralWorkspace({ task, onSession, onAnswered, compact = false,
   // beside it. It used to be one of four bodies behind a switcher (a fake terminal of the same
   // conversation, a browser button, a numbers panel); a general agent is a chat the way a coding
   // agent is a terminal, so there is nothing to switch (the owner, 2026-09-22).
-  // THE ANSWER GOES WHERE THE QUESTION CAME FROM: this conversation's own agent takes it as its next message, streamed here as any
-  // other (its new turn overtakes the question - workerstate.open_requests); an agent asking from a terminal on this task gets it
-  // through the worker's answer road (workerstate.answer), and the card's state clears with the `answered` it records
-  const answerAsk = async (text) => {
-    const req = asking;
-    // ...and a chat agent's question kept after its process idled out (`resting`): the answer is its next turn, which starts it again
-    if (isLine(req, { sid: session?.sid })) { setOwnPrompt({ id: `ask:${req.request_id}`, text }); setAnswered(req.request_id); return; }
-    // ...and a coding agent's as any line typed to it (general.take_line): its next turn takes the line, and that closes the question
-    if (await answerAgent(task.TaskId, req, text, { coding: !!road })) setAnswered(req.request_id);
-    if (!isLine(req, { coding: !!road })) onAnswered?.();
-    road?.();
+  // THE ANSWER GOES WHERE THE QUESTION CAME FROM, by the one asking he pressed it on (`target`; answerAgent.js): one that is his next line
+  // (`line`, workerstate.takes_line) is drawn as his line at once, any other when its worker has taken it
+  const answerAsk = async (text, target = asking?.target) => {
+    if (asking?.target === target && asking?.line) { setOwnPrompt({ id: `ask:${target}`, text, target }); setAnswered(target); return; }
+    if (await answerAgent(task.TaskId, target, text)) setAnswered(target);
+    onAnswered?.(); road?.();
   };
   /* WHAT WAITS ON THE BROWSER IS ON THE BROWSER (the owner, 2026-10-28: "it should show up as a BROWSER inside the agent canvas ... so it
      flows better to go back and continue"). A held act of this session's browser shows its Approve / Dismiss on the view, and the

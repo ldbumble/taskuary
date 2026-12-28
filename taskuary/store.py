@@ -1920,6 +1920,7 @@ class SQLiteStore:
             # explicit worker events (workerstate.py, PW-222/227): what a run said about itself, by task, run and request
             self.cx.execute('CREATE TABLE IF NOT EXISTS worker_event (Id INTEGER PRIMARY KEY, TaskId INTEGER, Sid TEXT, Kind TEXT, RequestId TEXT, '
                             'Text TEXT, ChoicesJson TEXT, Source TEXT, EventId TEXT UNIQUE, CreatedAt TEXT)')
+            if 'Ask' not in {r[1] for r in self.cx.execute('PRAGMA table_info(worker_event)')}: self.cx.execute('ALTER TABLE worker_event ADD COLUMN Ask TEXT')
             # ...read by task on every session row, hand-raise tick and task list: without this each read scanned every event ever written
             self.cx.execute('CREATE INDEX IF NOT EXISTS idx_worker_event_task ON worker_event(TaskId, Id)')
             # ...CLAUDE'S IDLE NOTICE IS NEVER AN ASK (hooks.py, 2026-12-01) - but rows the hook wrote before that still stood, and drew as a
@@ -7564,7 +7565,9 @@ class SQLiteStore:
                             OR EXISTS (SELECT 1 FROM review r WHERE r.MessageId=m.MessageId AND r.Status IN ('approved','edited','sent')))
                             LIMIT 1""", (email, exclude_mid or 0)) is not None
     def add_worker_event(self, fields: dict) -> int:
-        return self._insert('worker_event', fields, ('TaskId', 'Sid', 'Kind', 'RequestId', 'Text', 'ChoicesJson', 'Source', 'EventId'), {'CreatedAt': _now()})
+        return self._insert('worker_event', fields, ('TaskId', 'Sid', 'Kind', 'RequestId', 'Ask', 'Text', 'ChoicesJson', 'Source', 'EventId'), {'CreatedAt': _now()})
+    def drop_worker_events(self, ids: list):
+        for i in ids: self._exec('DELETE FROM worker_event WHERE Id=?', (int(i),))
     def worker_events(self, task_id: int) -> list:
         """A task's agent events, oldest first - KEPT UNTIL ONE IS WRITTEN (_kept_rows; his profile, 2026-12-09: every rail read read each live
         agent's whole history again to say its state). A copy each time."""

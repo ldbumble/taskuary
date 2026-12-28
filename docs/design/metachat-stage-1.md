@@ -5,7 +5,39 @@ Review only. Please do not edit this branch: Claude makes the changes your revie
 Read with `r1-home.md` (the design) and `metachat-review.md`, both in the main folder and not committed here. Stage 1 is the design's step 1
 (foundation) and the half of step 2 that needs no model: see every agent, decide what waits.
 
+## Codex's second review: what was done
+
+Commits after `472be4954`. Findings 1, 2, 3, 6 and 13 were one flaw and got one fix. **An asking has one name** (`target`): the event that first asked
+it (`worker_event.Ask`, `workerstate.ask_id`), kept when another run takes it over, or `rv<id>` for a questions card. It rides on every place a
+question is shown, and comes back with the answer. **One operation takes an answer** (`workerstate.claim`): in one transaction it looks that the question
+still waits and settles that one, or its own group, before anything is delivered; a delivery that fails gives it back. An ordinary line that names no
+question behaves as before.
+
+| # | Finding | Real | What was done | Test |
+|---|---|---|---|---|
+| 1 | One answer settles others | Yes | The name reaches `line_answers` and `by_line`; only it or its group is settled. The other questions still wait while the agent works on the answer | `test_metachat.py` `…settles_the_one_question_it_names…` |
+| 2 | Task page and phone answer a replacement | Yes | Both hand the name back: the task page's queued prompt, the game's card, a phone's or Teams' numbered choice, and "answer the agent" | `…tap_under_a_question_that_was_replaced…`, `…carried_onto_the_next_run_keeps_its_name…`, `test_phone_walk_ux.py` `…answers_offered…` |
+| 3 | Phone and MetaChat both deliver | Yes | Both go through the claim | `…from_metachat_and_one_from_the_phone_at_once…`: two threads, a barrier, six rounds |
+| 4 | Trust covers someone he never saw | Yes | A press carries a name for the exact set of messages (`senders.unvouched`), checked inside the write. A changed set is refused, and names everyone a new press would trust. Every Trust button, row and phone included | `test_origin.py`: an older message joins late |
+| 5 | Landing has an unchecked path | Yes | Each ask has its own `rev`. `_land` reads the work once, checks his press against that read, and lands that commit by its hash. The first read is gone. Both phone paths carry it | `test_landing.py`: a commit, or an ask, between the press and the merge; two asks in one second |
+| 6 | A pick replaces words meant for another | Yes | Picks are held by the asking's name and let go only once taken. His typed words are always in the line | `questionsCard.test.mjs` |
+| 7 | A fresh list without the card spins forever | Yes | `useConversation` says when a read failed. MetaChat asks again until the card is there, and says so over a card it could not read again | `metachatView.test.mjs` "a card not in the list yet…" |
+| 8 | A running bulk card comes back as waiting | Yes | `card.his` leaves out what `cardrow.running` runs; a stopped one returns | `…bulk_card_at_work…` |
+| 9 | A page step loses its review | Yes | It is its step card's row, drawn by `chatCard`. MetaChat's own drawing of it is gone | read in the code only |
+| 10 | A failed card with no way on is read for good | Yes | A failed card is over once the server no longer counts it as his | `metachat.test.mjs` "settled is said by its own card alone…" |
+| 11 | The GitHub warning reopens, or comes twice | Yes | What is said and the record that it was are one transaction. A read that another one overtook says nothing. `general.nobody` never opens a closed task, whoever calls it | `test_proof_ci_proposals.py`: two reads at once, and one closed at that moment |
+| 12 | A to-do depends on an unrelated card | Yes, my regression | A card that names the to-do holds it in any turn. One that names none holds only a tick of its own turn | `test_agent_toolbox.py`: the letter and the research |
+| 13 | Two ways of sending a line | Yes | `answerAgent.js` `sayLine` is the one send. MetaChat's line ids, retry record and draft store are gone; its drafts use `unsent.js` | the view tests above |
+
+**Not taken word for word:** 3 asked for one claim across both paths. Permissions and terminal choices are still delivered by the worker's own road,
+because a line cannot answer them. The server picks the road; the claim in front of both is the same one.
+
+**Known limits:** Trust from the desk's walk card uses the set as that card was drawn. An older page still open after an update sends no name, and is treated as before.
+
 ## Codex's first review: what was done
+
+Where a row below names `target_of`, `_giving` or `keepWords`, the second round replaced it.
+
 
 Every finding was checked against the code. All twelve were real. Commits after `8dc70bcf2`. "Fails before" means the test was run on `8dc70bcf2` and failed.
 
@@ -34,12 +66,11 @@ Every finding was checked against the code. All twelve were real. Commits after 
 
 The first read after the app starts is not faster: most of it is the rail's own first build.
 
-**What can be released without MetaChat:** `0848ba79b`, `9244e744f`, `b2961de6a` (11) and `7d9e64fc0` (the shared half of 1, 3, 4, 5 and 6). Picked in that order
-onto `51013a8b4`, with no MetaChat file there, they apply cleanly and their server tests pass: 112. The page was not built or tested in that form. `79dc8e3d3` is MetaChat's own.
+**What can be released without MetaChat:** the four commits this list named (`0848ba79b`, `9244e744f`, `b2961de6a`, `7d9e64fc0`) are not to be released alone: each needs its
+second-round fix with it. The to-do, checks, landing and Trust fixes are commits of their own; the answers' one name changes the server and the page together.
 
 **Left as they are:**
 
-- Trust pressed from the task's row or its "Came from" still covers whoever has written by then. Only the held chat's line, which MetaChat draws, says how far it had read.
 - An older landing that the agent has since asked again says so in words. The landing card draws a task's newest ask, in Chat as here.
 
 ## What was built

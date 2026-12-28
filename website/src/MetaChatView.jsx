@@ -6,7 +6,7 @@ import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Box, Button, CircularProgress, TextField, Typography } from "@mui/material";
 import api from "./api";
 import { answerAgent, sayLine } from "./answerAgent.js";
-import { AgentAsks, Conversation, useConversation } from "./GeneralWorkspace.jsx";
+import { Conversation, useConversation } from "./GeneralWorkspace.jsx";
 import HeldStart from "./HeldStart.jsx";
 import LandingCard from "./LandingCard.jsx";
 import { AskedCard } from "./ReviewDecision.jsx";
@@ -15,11 +15,12 @@ import { useCapabilities } from "./capabilities.js";
 import { chatCard } from "./chatCard.jsx";
 import { closeoutOf } from "./reviewProposal.js";
 import { onLive } from "./live.js";
-import { askIn, cardIn, countsLine, isDown, isOver, keepWords, landedOver, retryIn, settledIn, showIn, slotsOf, waitingOf, wants, wordsFor, wordsTaken } from "./metachat.js";
+import { askIn, cardIn, countsLine, isDown, isOver, landedOver, retryIn, settledIn, showIn, slotsOf, waitingOf, wants } from "./metachat.js";
 import { useNewest } from "./newest.js";
 import { withPicks } from "./questionsCard.js";
 import { latest } from "./singleFlight.js";
 import { ago } from "./timeWords.js";
+import { keepUnsent, unsent } from "./unsent.js";
 import { ALERT_INK, BORDER, DIM, FAINT, INK, PANEL } from "./theme.jsx";
 
 const link = { border: 0, p: 0, bgcolor: "transparent", font: "inherit", color: "var(--tq-link, #41525f)", cursor: "pointer", textDecoration: "underline", textUnderlineOffset: "2px", whiteSpace: "nowrap" };
@@ -29,10 +30,10 @@ const since = (s) => (s ? ago(s * 1000) : "");
 
 // a read asked again after it failed, until it lands (metachat.retryIn): `ask` answers false for one that could not be read
 function useAsked(ask, on) {
-  const [fails, setFails] = useState(0), [ok, setOk] = useState(false);
-  const go = useCallback(() => ask().then((r) => { const bad = r === false; setFails((n) => (bad ? n + 1 : 0)); setOk(!bad); return !bad; }), [ask]);
+  const [fails, setFails] = useState(0);
+  const go = useCallback(() => ask().then((r) => setFails((n) => (r === false ? n + 1 : 0))), [ask]);
   useEffect(() => { if (!fails || !on) return undefined; const t = setTimeout(go, retryIn(fails)); return () => clearTimeout(t); }, [fails, on, go]);
-  return { fails, ok, go };
+  return { fails, go };
 }
 const NotRead = ({ what, onRetry }) => <Typography role="alert" data-tq-meta-unread="" sx={{ fontSize: 12.5, color: ALERT_INK }}>{what} could not be read. Trying again.{" "}
   <Box component="button" type="button" onClick={onRetry} sx={{ ...link, fontSize: 12.5 }}>{label("try_again")}</Box></Typography>;
@@ -49,16 +50,16 @@ function useSnapshot(active) {
 }
 
 // HIS OWN WORDS FOR THE QUESTION ON THE TABLE: to that task's agent and no other, for that question and no later one (`target`), by the road its own box
-// takes. Kept by the decision until they are taken (metachat.keepWords): another decision shown, a slow send or an answer given in the task loses none
+// takes. Kept by the decision until they are taken (unsent.js): another decision shown, a slow send or an answer given in the task loses none
 function OwnWords({ d, qs, waits, waiting, onSent }) {
-  const caps = useCapabilities(), [text, setText] = useState(() => wordsFor(d.id)), [busy, setBusy] = useState(false), [err, setErr] = useState(""), line = useRef(null);
-  const type = (v) => { setText(v); keepWords(d.id, v); line.current = null; };
+  const caps = useCapabilities(), key = `meta:${d.id}`, [text, setText] = useState(() => unsent(key)), [busy, setBusy] = useState(false), [err, setErr] = useState("");
+  const type = (v) => { setText(v); keepUnsent(key, v); };
   const send = async () => {
     const said = text.trim(); if (!said || busy || !waits) return;
     setBusy(true); setErr("");
-    // ...with the picks he made on its card, and the page's own name for the line, as the task's box sends one: the same again if it did not go
-    line.current ||= { text: withPicks(qs, said), line_id: `m${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}` };
-    try { await sayLine(d.tid, line.current.text, { line_id: line.current.line_id, target: d.target }); setText(wordsTaken(d.id, said)); line.current = null; }
+    // ...with the picks he made on its card, as the task's box sends one
+    const { text: w, taken } = withPicks(qs, said);
+    try { await sayLine(d.tid, { text: w, target: d.target }); taken(); if (unsent(key).trim() === said) type(""); }
     catch (e) { setErr(e?.response?.data?.detail || "Your answer did not reach the agent - it is still here."); }
     setBusy(false); onSent();
   };
@@ -82,15 +83,17 @@ function OwnWords({ d, qs, waits, waiting, onSent }) {
 // the server still counts it as waiting. Its task is read while something can still come of it and MetaChat is on his screen, never after
 function Decision({ d, open, active, onSettled, onOpenTask, focus }) {
   const [over, setOver] = useState(false), live = active && (open || !over);
-  const { list, load } = useConversation(d.tid, live), changed = useNewest(() => { load(); });
+  const { list, load, failed } = useConversation(d.tid, live), [read, setRead] = useState(false), changed = useNewest(() => { load(); });
   const card = cardIn(list, d), ask = card ? null : askIn(list, d), trust = d.sort === "trust", land = d.sort === "land";
   const found = !!card || !!ask || (trust && open && !!list?.hold), past = land && !!card && landedOver(list, card);
-  const waits = card ? card.status === "pending" : !!ask?.q.open, settled = settledIn(card, ask, d, open), done = settled && isOver(card, ask);
-  // ...its card not in the list held: read until a list asked for since says so - only then does it say that it waits no more
-  const { fails, ok, go } = useAsked(useCallback(() => load().then((r) => r !== null), [load]), live && !found);
-  useEffect(() => { if (live && !found) go(); }, [live, found, open, go]);
+  const waits = card ? card.status === "pending" : !!ask?.q.open, settled = settledIn(card, ask, d, open), done = settled && isOver(card, ask, open);
+  // ...its card not in the list held, or that list not read: asked again until it is there - or, no longer his, until a list asked for since lacks it
+  useEffect(() => { if (!live || found && !failed) return undefined;
+    let t = 0, n = 0;
+    const go = () => load().then((r) => { if (t === null) return; setRead(r !== null); if (r === null || open) t = setTimeout(go, retryIn(++n)); });
+    setRead(false); go(); return () => { clearTimeout(t); t = null; }; }, [live, found, failed, open, load]);
   useEffect(() => { if (settled) onSettled(d.id); }, [settled]);   // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { setOver(done || (ok && !found && !open)); }, [done, ok, found, open]);
+  useEffect(() => { setOver(done || (read && !found && !open)); }, [done, read, found, open]);
   const head = useRef(null), box = useRef(null), at = useRef(null);
   // ...his press of Show put it here: the keyboard stands on it, once, and the card is brought into view - whole where it fits, else from its head
   const bring = () => { const b = box.current, room = b.parentElement, top = b.offsetTop - room.offsetTop, tall = b.offsetHeight + 16;
@@ -98,7 +101,7 @@ function Decision({ d, open, active, onSettled, onOpenTask, focus }) {
   useEffect(() => { if (focus) { head.current?.focus({ preventScroll: true }); bring(); } }, [focus]);
   // ...and once more as its card is in, unless he has gone elsewhere meanwhile
   useEffect(() => { if (focus && found && document.activeElement === head.current && box.current.parentElement.scrollTop === at.current) bring(); }, [found]);   // eslint-disable-line react-hooks/exhaustive-deps
-  const answer = async (text) => { try { await answerAgent(d.tid, ask.live || ask.q, text, { sid: list.chat?.session?.sid, coding: d.coding }, d.target); } finally { load(); } };
+  const answer = async (text) => { try { await answerAgent(d.tid, d.target, text); } finally { load(); } };
   const draw = (c) => chatCard(c, { tid: d.tid, onChanged: changed, letterOf: slotsOf(c), extra: (n) => (n.type === "reply" ? { closeout: (c.rows || []).find((r) => closeoutOf(r)) || null } : {}) });
   const landing = <LandingCard taskId={d.tid} inChat onChanged={changed} rev={list?.rev || ""} />;
   const said = (w) => <Typography data-tq-meta-over="" sx={{ fontSize: 13.5, color: DIM }}>{w}</Typography>;
@@ -110,11 +113,12 @@ function Decision({ d, open, active, onSettled, onOpenTask, focus }) {
     </Box>
     {past ? said(`${d.what}: the agent asked again after this, so what came of it is in the task.`)
       : card ? <Conversation items={[{ ...card, kind: "card" }]} drawCard={draw} landing={landing} name="Agent" tid={d.tid} onChanged={changed} />
-      : ask ? (ask.turn ? <AskedCard qs={ask.qs} onAnswer={waits ? answer : null} /> : <AgentAsks asking={ask.live} name="Agent" onAnswer={answer} />)
+      : ask ? <AskedCard qs={ask.qs} onAnswer={waits ? answer : null} />
       : found ? <HeldStart taskId={d.tid} hold={list.hold} onChanged={changed} />
-      : fails ? <NotRead what="This card" onRetry={go} />
+      : failed ? null
       : over ? said(`This no longer waits on you: ${d.what}.`)
       : <CircularProgress size={18} sx={{ my: 2 }} />}
+    {failed && live && <NotRead what="This card" onRetry={load} />}
     {d.kind === "question" && <OwnWords d={d} qs={ask?.qs} waits={waits} waiting={(list?.pending || []).filter((x) => x.kind === "line" || x.kind === "prompt")} onSent={load} />}
   </Box>;
 }

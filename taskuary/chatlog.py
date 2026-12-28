@@ -2426,7 +2426,7 @@ def asked_in(store, tid: int, turns: list) -> dict:
             said_ = (got.get('Text') or '') if got else next((w for at, w in lines if at >= ep(e['CreatedAt']) and w), '')
         else: said_ = ''
         out.setdefault(on if on in ids else turns[-1]['id'], []).append({'request_id': rid, 'text': e['Text'], 'choices': choices, 'open': open_, 'answer': said_,
-                                                                            'target': ws.target_of(evs[:i], rid)})
+                                                                            'target': ws.ask_id(e)})
     return out
 
 

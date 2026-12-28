@@ -87,14 +87,15 @@ def asking(store, task: dict, session=None) -> dict | None:
     its saved question, `resting`: typing answers it as the next turn. A step handed over on a page that has closed since says so (browsergate)."""
     from . import acpcoding, browsergate, general
     tid = task['TaskId']
-    named = lambda q: q and {**q, 'target': workerstate.target_of(workerstate.events(store, tid), q['request_id'])}
+    # ...`line`: his answer is his next line, drawn as one (workerstate.takes_line)
+    shown = lambda q: browsergate.shown_ask(q and {**q, 'line': workerstate.takes_line(store, tid, q['target'])}, (store, tid))
     # ...a chat's live run that asks nothing of its own leaves the question its task still holds standing (open_question); a pane's screen is its own
-    if (s := session or workerstate._live(tid)) and ((q := workerstate.asking_of(store, s)) or not general.handles(task)): return browsergate.shown_ask(named(q), (store, tid))
+    if (s := session or workerstate._live(tid)) and ((q := workerstate.asking_of(store, s)) or not general.handles(task)): return shown(q)
     rests =general.handles(task) or acpcoding.idled(tid, store)
     # ...a task he closed asks nothing (walk 5, 2026-11-22: "Answer the agent's question..." stood in the box of a task he had marked done) - his
     # typing reopens it, as a new line
     if task.get('Status') in ('done', 'dropped'): return None
-    return browsergate.shown_ask({**named(q), 'resting': True}, (store, tid)) if rests and (q := open_question(store, tid)) else None
+    return shown({**q, 'resting': True}) if rests and (q := open_question(store, tid)) else None
 
 
 def browser_acts(store, tid: int) -> list:

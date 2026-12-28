@@ -21,26 +21,20 @@ export const cardIn = (list, d) => {
 // ...the landing card draws the task's newest ask: an older one is only said, once another came after it
 export const landedOver = (list, card) => (list?.items || []).flatMap((x) => (x.kind === "card" ? [x] : x.cards || [])).findLast((c) => c.what === "land")?.id !== card?.id;
 // ...or, for a question with no card of its own, what the agent asked - this asking of it (`target`), never the same words answered yesterday - with
-// the others of its turn, which one card answers together: {qs, q, live, turn}. `live`: the agent's own open request, which says the road an answer
-// takes; `turn`: the chat holds it as a card of that turn
+// the others of its turn, which one card answers together: {qs, q}
 export const askIn = (list, d) => {
-  const is = (q) => !!q && (d.target ? q.target === d.target : q.request_id === d.request);
+  const is = (q) => !!q && q.target === d.target;
   if (!d.request) return null;
-  const live = is(list?.asking) ? list.asking : null, turn = Object.values(list?.asked || {}).find((g) => g.some(is)) ;
-  return turn || live ? { qs: turn || [{ ...live, open: true }], q: turn?.find(is) || { ...live, open: true }, live, turn: !!turn } : null;
+  const qs = Object.values(list?.asked || {}).find((g) => g.some(is)) || (is(list?.asking) ? [{ ...list.asking, open: true }] : null);
+  return qs ? { qs, q: qs.find(is) } : null;
 };
 
 // WHAT CAME OF A DECISION, SAID ONLY BY ITS OWN CARD AS READ - never by a list that lacks it, which may be older than the decision. A post still to
 // check and a press that failed are his until the server stops saying so (`open`: it is among the decisions still)
 export const settledIn = (card, ask, d, open) => (card ? card.status !== "pending" && (d.state === "pending" || !open) : !!ask && !ask.q.open);
-// ...and nothing more can come of it: a send still on its way, or with its agent, may yet fail - its task is read until it cannot
-export const isOver = (card, ask) => (card ? card.status !== "pending" && !["pressed", "handed", "failed", "pending"].includes(card.view?.state) && !["posting", "handing", "handed", "unconfirmed", "not_seen"].includes(card.view?.post) : !!ask && !ask.q.open);
-
-// HIS UNSENT WORDS, by the decision they answer: kept while its field is off the screen, and let go only as those very words are taken
-const WORDS = new Map();
-export const wordsFor = (id) => WORDS.get(id) || "";
-export const keepWords = (id, text) => { if (text) WORDS.set(id, text); else WORDS.delete(id); };
-export const wordsTaken = (id, said) => { if (wordsFor(id).trim() === said) WORDS.delete(id); return wordsFor(id); };
+// ...and nothing more can come of it: a send still on its way, or with its agent, may yet fail - its task is read until it cannot. One that failed is
+// over once the server no longer counts it as his (`open`): there is no press left on it
+export const isOver = (card, ask, open = false) => (card ? card.status !== "pending" && !["pressed", "handed", "pending", ...(open ? ["failed"] : [])].includes(card.view?.state) && !["posting", "handing", "handed", "unconfirmed", "not_seen"].includes(card.view?.post) : !!ask && !ask.q.open);
 
 // a read that failed is asked again, further apart each time, and never given up on
 export const retryIn = (fails) => Math.min(30000, 3000 * 2 ** (fails - 1));

@@ -120,13 +120,18 @@ test("a question asked in words is the questions card, answered as one line, and
 
 test("his line in the box carries the picks he made on a card it answers, each to its own question, once", async () => {
   const { heldPick, withPicks } = await import("../src/questionsCard.js");
-  const qs = [{ request_id: "q1", text: "Which vendors?", choices: [], open: true }, { request_id: "q2", text: "How long?", choices: ["One page", "Three"], open: true }];
-  assert.equal(withPicks(qs, "Payworth only"), "Payworth only", "nothing picked: his line as he typed it");
-  heldPick("q2", "One page");
-  assert.equal(withPicks(qs, "Payworth only"), "1. Payworth only\n2. One page");
-  assert.equal(withPicks(qs, "Payworth only"), "Payworth only", "the pick went with that line, once");
-  heldPick("q2", "Three"); heldPick("q2", "");
-  assert.equal(withPicks(qs, "Payworth only"), "Payworth only", "a pick let go goes nowhere");
+  const qs = [{ request_id: "q1", target: "q11", text: "Which vendors?", choices: [], open: true }, { request_id: "q2", target: "q12", text: "How long?", choices: ["One page", "Three"], open: true }];
+  const says = (q = qs) => withPicks(q, "Payworth only").text;
+  assert.equal(says(), "Payworth only", "nothing picked: his line as he typed it");
+  heldPick("q12", "One page");
+  assert.equal(says(), "1. Payworth only\n2. One page");
+  assert.equal(says([{ ...qs[1], target: "q99" }]), "Payworth only", "the same words asked on another task take none of it");
+  const { text, taken } = withPicks(qs, "Payworth only"); assert.equal(says(), text, "one that did not go sends them again");
+  taken(); assert.equal(says(), "Payworth only", "the pick went with that line, once");
+  heldPick("q12", "Three"); heldPick("q12", "");
+  assert.equal(says(), "Payworth only", "a pick let go goes nowhere");
+  heldPick("q11", "All"); heldPick("q12", "Three");
+  assert.equal(says(), "1. All\n2. Three\nPayworth only", "every question picked: his own words go too"); withPicks(qs, "").taken();
 });
 
 test("a questions card answered by his line in the chat says Answered once, where every card says it, and does not repeat his words", async () => {

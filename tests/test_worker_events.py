@@ -110,15 +110,15 @@ class AnswerBindingTests(Base):
     def test_a_question_asked_again_takes_an_answer_again_and_two_answers_at_once_deliver_one(self):
         sess = live(self.tid); term.SESSIONS['run1'] = sess; got = []
         ask = lambda n: ws.record(self.s, self.tid, 'run1', 'input_needed', request_id='q1', text='Which environment?', event_id=f'a{n}')
-        ask(1)
+        ask(1); first = ws.status(self.s, self.tid)['requests'][0]['target']
         def slow(t, text):                      # ...the task page's answer, still being typed as MetaChat's comes in
             sess.typed.append(text); th = threading.Thread(target=lambda: got.append(ws.answer(self.s, self.tid, 'q1', 'production'))); th.start(); th.join(10)
         with mock.patch.object(term, 'type_into', side_effect=slow): self.assertTrue(ws.answer(self.s, self.tid, 'q1', 'staging')['delivered'])
         self.assertEqual(([g['state'] for g in got], sess.typed), (['resolved'], ['staging']))
         ask(2)                                  # ...the next day's run asks the same words: their id is the same
         with mock.patch.object(term, 'type_into', side_effect=lambda t, text: sess.typed.append(text)):
-            self.assertFalse(ws.answer(self.s, self.tid, 'q1', 'staging', target='q1#0')['delivered'])
-            self.assertTrue(ws.answer(self.s, self.tid, 'q1', 'production', target='q1#1')['delivered'])
+            self.assertFalse(ws.answer(self.s, self.tid, 'q1', 'staging', target=first)['delivered'])
+            self.assertTrue(ws.answer(self.s, self.tid, 'q1', 'production', target=ws.status(self.s, self.tid)['requests'][0]['target'])['delivered'])
         self.assertEqual(sess.typed, ['staging', 'production'])
 
     def test_a_changed_or_dead_run_refuses_delivery_instead_of_forwarding_to_a_replacement(self):

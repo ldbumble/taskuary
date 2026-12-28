@@ -5,7 +5,7 @@ import json, os
 from pathlib import Path
 from unittest import mock
 
-from taskuary import card, workerstate as ws
+from taskuary import card, general, pagestep, workerstate as ws
 from taskuary.browserview import TURN_PREFIX
 from taskuary.store import MemoryStore
 from taskuary import terminal as term
@@ -90,7 +90,7 @@ def test_a_step_handed_to_him_on_a_page_waits_as_its_own_card_not_as_the_agents_
     ws.record(s, tid, 'run1', 'working')
     ws.record(s, tid, 'run1', 'input_needed', request_id=f'{TURN_PREFIX}robot1', text='Your turn in the browser on news.example: tick the check')
     (c,) = card.waiting(s, tid)
-    assert (c['kind'], c['sort'], c['id']) == (card.ON_PAGE, 'turn', f'page:{tid}:{TURN_PREFIX}robot1')
+    assert (c['kind'], c['sort'], c['id']) == (card.ON_PAGE, 'turn', f"rv{pagestep.card_id(s, tid, f'{TURN_PREFIX}robot1')}")
     assert card.lines(s, tid)[0]['line'].startswith('handed to you on the page: ')
 
 
@@ -254,10 +254,10 @@ def test_the_agents_question_is_pressed_by_the_answer_road():
     try:
         ws.record(s, tid, 'q2', 'input_needed', text='Which quarter?', source='api')
         (q,) = card.waiting(s, tid)
-        with mock.patch.object(ws, 'answer', return_value={'delivered': True, 'state': 'delivered'}) as ans:
+        with mock.patch.object(general, 'to_agent', return_value={'delivered': True, 'state': 'delivered'}) as ans:
             got = card.press(s, q['id'], 'answer', 'The third.')
     finally: term.SESSIONS.pop('q2', None)
-    assert got['ok'] and ans.call_args.args[:4] == (s, tid, q['request'], 'The third.')
+    assert got['ok'] and ans.call_args.args[:3] == (s, tid, 'The third.') and ans.call_args.kwargs['target'] == q['target']
 
 
 def test_what_the_agents_events_read_of_the_presses_since_its_cursor():

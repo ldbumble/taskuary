@@ -53,12 +53,13 @@ export const answerLine = (qs, answers = []) => {
 };
 // ...A PICK ON A CARD THE BOX ANSWERS GOES WITH HIS LINE (a question asked in words - ask_owner - has no card row to hold it): by its question,
 // until that question is answered; his line in the box is then each picked question's pick and the rest his words, numbered as answerLine says
+// ...by that one asking of it (`target`, workerstate.ask_id), never its words' id, which another task's or tomorrow's question shares; his own words are
+// always in the line, and his picks are held until it was taken (`taken`): one that did not go sends them again
 const PICKS = new Map();
-export const heldPick = (rid, v) => { if (String(v || "").trim()) PICKS.set(rid, v); else PICKS.delete(rid); };
+export const heldPick = (target, v) => { if (String(v || "").trim()) PICKS.set(target, v); else PICKS.delete(target); };
 export const withPicks = (qs, line) => {
-  const open = (qs || []).filter((q) => q.open);
-  if (!open.some((q) => PICKS.has(q.request_id))) return line;
-  const a = open.map((q) => PICKS.get(q.request_id) ?? line);
-  for (const q of open) PICKS.delete(q.request_id);
-  return answerLine(open, a);
+  const open = (qs || []).filter((q) => q.open), picked = open.filter((q) => PICKS.has(q.target));
+  if (!picked.length) return { text: line, taken: () => {} };
+  const text = answerLine(open, open.map((q) => PICKS.get(q.target) ?? line));
+  return { text: picked.length === open.length ? `${text}\n${line}` : text, taken: () => picked.forEach((q) => PICKS.delete(q.target)) };
 };

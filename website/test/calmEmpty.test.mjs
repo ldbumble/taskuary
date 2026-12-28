@@ -8,8 +8,7 @@ const dir = new URL("../src/", import.meta.url), read = (f) => readFileSync(new 
 const pages = readdirSync(dir).filter((f) => /\.(jsx|css|js)$/.test(f));
 
 test("an empty page says what stands and what comes next as two lines, never run together", () => {
-  // the board's columns are their own piece of work
-  for (const f of pages.filter((x) => x.endsWith(".jsx") && x !== "BoardView.jsx"))
+  for (const f of pages.filter((x) => x.endsWith(".jsx")))
     for (const [, line] of read(f).matchAll(/<Empty>([^<{]*)<\/Empty>/g)) assert.doesNotMatch(line, / [—-] |\. \S/, `${f}: ${line.trim()}`);
   for (const f of ["TasksView.jsx", "TaskPage.jsx", "AgentWall.jsx", "AdvisorRuns.jsx", "ReportsView.jsx"]) assert.match(read(f), /<Empty title="/, f);
   assert.deepEqual(Object.keys(words.dashboard.empty), ["title", "line"]);
@@ -24,8 +23,7 @@ test("in the rail green is All done's alone", () => {
 });
 
 test("no shadow is green, and the three on the page are set for light and for dark", () => {
-  // BoardView's own is changed with its cards
-  for (const f of pages.filter((x) => x !== "BoardView.jsx")) assert.doesNotMatch(read(f), /rgba?\((47,? ?107,? ?79|30,? ?50,? ?38)/, f);
+  for (const f of pages) assert.doesNotMatch(read(f), /rgba?\((47,? ?107,? ?79|30,? ?50,? ?38)/, f);
   for (const v of ["--tq-rest", "--tq-picked", "--tq-rise"]) assert.equal(read("appTheme.css").split(`${v}:`).length, 3, v);
 });
 

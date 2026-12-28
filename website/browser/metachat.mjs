@@ -89,7 +89,7 @@ try {
   await look(1440, "light"); await page.type("[data-tq-meta-words]", "What is left for today?"); await click("[data-tq-meta-send]"); await sleep(3500);
   say("his conversation", (await api("/api/metachat")).talk.map((r) => [r.role, r.text || r.words, r.state || ""].join(" | "))); await shot("12-talk-1440"); await look(430, "light"); await shot("12-talk-430"); await look(1440, "dark"); await shot("12-talk-1440-dark");
   say("line at the end", await line()); say("startup preference untouched", kept === await page.evaluate(() => localStorage.getItem("taskuary.assistantMode")));
-  say("a line on its way, over", await page.evaluate(() => localStorage.getItem("tq-sending")));
+  say("a line on its way, over", await page.evaluate(() => sessionStorage.getItem("tq-meta-box:")));
   await page.reload({ waitUntil: "domcontentloaded" }); await sleep(3500); say("a reload of #metachat opens it with nothing on the table", await page.evaluate(() => `${location.hash} ${!!document.querySelector("[data-tq-metachat]")} ${document.querySelectorAll("[data-tq-meta-decision]").length}`));
   await click("[data-tq-meta-new]"); await sleep(1500); say("+ New opens New", await page.evaluate(() => `${location.hash} ${!!document.querySelector("[data-tq-new-sheet], [data-tq-new]")}`)); await shot("13-new");
 } catch (e) { say("STOPPED", String(e.stack || e).slice(0, 900)); await shot("stopped").catch(() => {}); }

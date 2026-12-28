@@ -1,6 +1,6 @@
 """METACHAT'S ONE READ (taskuary/metachat.py): every decision that waits on the owner across his tasks, in the order he is shown them, each named by an id
 that stays its own - read with no model, writing nothing. Pinned through the routes the page uses. The people are invented."""
-import json, threading, time
+import json, os, tempfile, threading, time
 from unittest import mock
 
 import pytest
@@ -18,6 +18,9 @@ def w(monkeypatch):
     return s, TestClient(server.app)
 
 
+def paper(name='a.pdf'):
+    "A file he attached, there on the disk."
+    p = os.path.join(tempfile.mkdtemp(), name); open(p, 'w').close(); return p
 def task(s, title, **kw): return s.create_task({'Title': title, 'Kind': 'general', 'Status': 'open', 'OriginBase': 'owner', **kw}, 'owner')
 def at(s, rid, when): s._exec('UPDATE review SET CreatedAt=? WHERE ReviewId=?', (f'2026-12-27 {when}:00', rid)); return rid
 def mcp(c, tid, name, **args):
@@ -123,6 +126,16 @@ def test_a_tap_under_a_question_that_was_replaced_answers_nothing_and_says_so(w)
     s.decide_review(old['rids'][0], 'rejected', None, 'owner'); question(s, c, tid, '09:00'); now = read(c)['decisions'][0]
     item = {'kind': 'agent', 'asking': True, 'tid': tid, 'agent': 'codex', 'target': old['target'], 'choices': ['Basic', 'Pro']}
     assert 'no longer waits' in remote_assistant.answer_the_agent(s, item, 'Pro', picked=True) and read(c)['decisions'] == [now]
+
+
+def test_an_answer_from_the_phone_to_a_question_replaced_since_is_no_answer_to_the_new_one(w, pane):
+    s, c = w; tid = pane; ask = lambda q, text: ws.record(s, tid, 'r1', 'input_needed', request_id=q, text=text, choices=['yes', 'no'], source='hook')
+    ask('q1', 'Book the hall?'); old, = [d for d in read(c)['decisions'] if d['kind'] == 'question']; ws.record(s, tid, 'r1', 'working', text='on it'); ask('q2', 'Delete the old list?')
+    typed = []
+    with mock.patch.object(terminal, 'type_into', side_effect=lambda *a, **k: typed.append(a)):
+        said = remote_assistant._tell_answer(s, {'tid': tid, 'target': old['target']}, 'yes', 'owner'); assert 'Send to TQ-' in said and 'Told' not in said
+        assert 'Something waits for you there first' in remote_assistant._run_act(s, remote_assistant.tell_pick(s, tid, 'yes')[1], None)
+    assert not typed and [d['what'] for d in read(c)['decisions'] if d['kind'] == 'question'] == ['Delete the old list?']
 
 
 def test_the_same_question_asked_again_after_its_answer_is_another_decision(w):
@@ -370,7 +383,7 @@ def test_any_other_task_the_model_picks_is_one_press_under_his_line_first_of_the
 def test_putting_a_line_down_sends_nothing(w):
     s, c = w; a = task(s, 'Invoices March')
     metachat.turn(s, 'l1', 'the invoices need totals', llm=brain(call(a)))
-    assert press(c, 'l1') == 200 and not receipts(c) and not rows(s, a)
+    assert press(c, 'l1') == 200 and [r['state'] for r in receipts(c)] == ['left'] and press(c, 'l1', a) == 409 and not rows(s, a)
 
 
 def test_a_pick_that_is_refused_keeps_his_words_with_why_and_can_be_pressed_again(w):
@@ -426,10 +439,10 @@ def test_an_answer_its_agent_did_not_take_is_kept_with_why_and_is_his_to_send_ag
     s, c = w; tid = task(s, 'Renew the plan'); question(s, c, tid, '09:00'); d, = read(c)['decisions']; body = {'line_id': 'l1', 'text': 'Pro', 'to': tid, 'target': d['target']}
     with mock.patch.object(ws, 'answer', return_value={'delivered': False, 'state': 'disconnected', 'why': 'no live worker on this task'}):
         assert c.post('/api/metachat/turn', json=body).json()['state'] == 'failed'
-    # ...the answer to his page was lost: asked by its name, it is there, refused, nothing of it with the agent
-    r = c.get('/api/metachat/line/l1').json(); assert r['state'] == 'failed' and 'no live worker' in r['why'] and r['text'] == 'Pro' and [a['tid'] for a in r['among']] == [tid]
-    assert not rows(s, tid) and len(read(c)['decisions']) == 1 and c.get('/api/metachat/line/l2').status_code == 404
-    assert press(c, 'l1') == 200 and press(c, 'l1', tid) == 409 and not receipts(c)
+    # ...the answer to his page was lost: its row is there, refused, nothing of it with the agent - and posted again, it is that row
+    r, = receipts(c); assert r['line'] == 'l1' and c.post('/api/metachat/turn', json=body).json()['state'] == r['state'] == 'failed' and 'no live worker' in r['why'] and r['text'] == 'Pro' and [a['tid'] for a in r['among']] == [tid]
+    assert not rows(s, tid) and len(read(c)['decisions']) == 1
+    assert press(c, 'l1') == 200 and press(c, 'l1', tid) == 409 and receipts(c)[0]['state'] == 'left'
 
 
 def test_the_turn_a_receipt_speaks_of_is_the_one_that_took_his_line_not_the_next_by_place(w, monkeypatch):
@@ -441,6 +454,7 @@ def test_the_turn_a_receipt_speaks_of_is_the_one_that_took_his_line_not_the_next
     turnend.begin(s, tid, 't:other', {'started': 1, 'ended': 2, 'text': '', 'why': {}}, state='failed'); assert receipts(c)[0]['state'] == 'waiting', 'nothing says an agent has it'
     conversation.hear(s, tid, [key], turn=True); his_ = 't:' + s._one("SELECT Ref FROM heard WHERE TaskId=? AND Kind='turn' ORDER BY HId DESC LIMIT 1", (tid,))['Ref']
     turnend.begin(s, tid, 't:next', {'started': 5, 'ended': 6, 'text': '', 'why': {}}, state='failed')
+    s._exec("UPDATE heard SET Sid='run9' WHERE TaskId=? AND Kind='line' AND Ref=?", (tid, key))       # ...an agent's session is there before its turn is
     for state, says in (('starting', 'waiting'), ('stopped', 'stopped'), ('failed', 'stopped'), ('done', 'has')):
         s._exec('UPDATE chatlog SET State=? WHERE TaskId=? AND Key=?', (state, tid, his_)); assert receipts(c)[0]['state'] == says
 
@@ -464,26 +478,26 @@ def test_an_answer_typed_to_a_terminal_is_not_said_to_be_sent_until_a_turn_has_i
 
 # ── a line is kept before anything is asked, and never run again by itself ─────────────────────────────
 def test_a_line_the_app_closed_on_reads_did_not_finish_and_asking_again_by_its_name_runs_nothing(w):
-    s, c = w
+    s, c = w; pdf = paper()
     class Gone(BaseException): pass
     def dies(*a, **k): raise Gone
-    with pytest.raises(Gone): metachat.turn(s, 'l1', 'clear the FYIs', ['C:/x/a.pdf'], llm=dies)
+    with pytest.raises(Gone): metachat.turn(s, 'l1', 'clear the FYIs', [pdf], llm=dies)
     with mock.patch.object(metachat, '_BOOT', 'another'):
-        r, = his(c); assert (r['line'], r['text'], r['state'], r['files']) == ('l1', 'clear the FYIs', 'unfinished', ['C:/x/a.pdf'])
-        assert metachat.turn(s, 'l1', 'clear the FYIs', ['C:/x/a.pdf'], llm=dies)['state'] == 'unfinished'
+        r, = his(c); assert (r['line'], r['text'], r['state'], r['files']) == ('l1', 'clear the FYIs', 'unfinished', [pdf])
+        assert metachat.turn(s, 'l1', 'clear the FYIs', [pdf], llm=dies)['state'] == 'unfinished'
         for i in range(70): concierge.record(s, metachat._dock(s), 'assistant', f'Line {i}.')
         assert [x['state'] for x in his(c)] == ['unfinished'], 'however much was said since'
         with mock.patch.object(llm, 'build_llm', return_value=None): assert [press(c, 'l1', again=True) for _ in range(2)] == [200, 409]      # ...Try again, from two tabs
-        assert not his(c), 'answered, it is as old as it is'; assert c.get('/api/metachat/line/l1').json()['state'] == 'done'
+        assert not his(c), 'answered, it is as old as it is'; assert metachat.turn(s, 'l1', 'clear the FYIs', [pdf])['state'] == 'done'
 
 
 def test_each_line_is_one_row_with_what_came_of_it_and_stays_while_it_is_his_to_move(w):
     s, c = w; a, b = task(s, 'Venue'), task(s, 'Invoices')
-    metachat.turn(s, 'l1', 'book the hall', llm=brain(call(a))); metachat.turn(s, 'l2', 'add the totals', ['C:/x/a.pdf'], llm=brain(call(b)))
-    assert [(r['line'], r['text'], r['files'], r['state']) for r in read(c)['talk']] == [('l1', 'book the hall', [], 'pick'), ('l2', 'add the totals', ['C:/x/a.pdf'], 'pick')]
+    metachat.turn(s, 'l1', 'book the hall', llm=brain(call(a))); pdf = paper(); metachat.turn(s, 'l2', 'add the totals', [pdf], llm=brain(call(b)))
+    assert [(r['line'], r['text'], r['files'], r['state']) for r in read(c)['talk']] == [('l1', 'book the hall', [], 'pick'), ('l2', 'add the totals', [pdf], 'pick')]
     press(c, 'l1', a); assert [(r['line'], r['text']) for r in his(c)] == [('l1', 'book the hall'), ('l2', 'add the totals')]
     for i in range(70): concierge.record(s, metachat._dock(s), 'assistant', f'Line {i}.')
-    assert [(r['line'], r['state'], r['files']) for r in his(c)] == [('l2', 'pick', ['C:/x/a.pdf'])]
+    assert [(r['line'], r['state'], r['files']) for r in his(c)] == [('l2', 'pick', [pdf])]
 
 
 def test_an_options_line_of_his_own_is_shown_and_sent_as_he_wrote_it(w):
@@ -506,11 +520,18 @@ def test_the_same_words_said_twice_are_two_lines_each_by_its_own_name(w):
     assert [r['line'] for r in read(c)['talk'] if r['role'] == 'user'] == ['l1', 'l2']
 
 
+def test_a_line_whose_file_is_gone_goes_nowhere_and_says_which(w):
+    s, c = w; tid = task(s, 'Venue'); pdf = paper('menu.pdf'); metachat.turn(s, 'l1', 'add this', [pdf], llm=brain(call(tid))); os.remove(pdf)
+    assert press(c, 'l1', tid) == 200; r, = receipts(c); assert r['state'] == 'failed' and 'menu.pdf is no longer here' in r['why'] and not rows(s, tid)
+    asked = []; metachat.turn(s, 'l2', 'what is this?', [pdf], llm=lambda *a, **k: asked.append(1)); assert not asked and 'menu.pdf' in receipts(c)[-1]['why']
+    got = c.post('/api/metachat/turn', json={'line_id': 'l3', 'text': 'and this?', 'attachments': [pdf]}); assert got.status_code == 422 and 'menu.pdf' in got.json()['detail'] and not s.get_operation('l3')
+
+
 def test_other_words_under_a_name_already_given_are_refused_and_stay_in_his_box(w):
-    s, c = w; tid = task(s, 'Venue'); say = lambda text, **kw: c.post('/api/metachat/turn', json={'line_id': 'l1', 'text': text, **kw})
+    s, c = w; pdf = paper(); tid = task(s, 'Venue'); say = lambda text, **kw: c.post('/api/metachat/turn', json={'line_id': 'l1', 'text': text, **kw})
     assert say('Book the hall', to=tid).status_code == 200 and say('Book the hall', to=tid).status_code == 200 and say('Book the barn', to=tid).status_code == 409
     assert say('Book the hall').status_code == say('Book the hall', to=tid, ask=True).status_code == 409, 'whom it is for and its mode are the line too'
-    with pytest.raises(general.Stale): metachat.turn(s, 'l1', 'Book the hall', ['C:/x/a.pdf'], to=tid)
+    with pytest.raises(general.Stale): metachat.turn(s, 'l1', 'Book the hall', [pdf], to=tid)
     assert lines(s, tid) == ['Book the hall'] and len(receipts(c)) == 1
 
 

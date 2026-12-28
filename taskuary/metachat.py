@@ -2,7 +2,7 @@
 
 What waits is each card that is his to move (card.his), read from the records: that read (snapshot) starts no turn, asks no model and marks nothing
 read, so a decision is on his screen whether or not any AI answers."""
-import collections, contextvars, json, re, threading, weakref
+import collections, contextvars, json, os, re, threading, weakref
 from datetime import datetime
 from urllib.parse import quote
 
@@ -89,7 +89,7 @@ def snapshot(store) -> dict:
 # WHAT HE SAYS HERE. EVERY ENTER IS ONE ROW of `operation`, under the name the page gave it then, written before anything is asked or sent - and all that comes
 # of it is that row's state, each written only while the row is as its writer read it (_move): `running` (read by the Assistant his desk has, concierge.say, in a
 # conversation and a place of its own: railwalk.seat), `proposed` (whom it is for is his to pick), `done` (answered; or, with a `line`, given to a task's agent),
-# `error` (not answered, or not sent), `cancelled` (he let it go). Nothing runs it again but his press. Words for an agent are HIS LINE AS HE TYPED IT, to ONE
+# `error` (not answered, or not sent), `cancelled` (he let it go: `left`). Nothing runs it again but his press. Words for an agent are HIS LINE AS HE TYPED IT, to ONE
 # task, by the road that task's own box takes (general.to_agent) - passed on, they open no closed task and settle nothing that waits there
 SEAT, LINE = 'metachat', 'metachat.line'
 _TURN, _BOOT = threading.Lock(), general.new_line_id()
@@ -134,6 +134,7 @@ def _read(store, op, llm):
     from . import concierge, railwalk, say
     p, at = _params(op), _OP.set(op)
     try:
+        _whole(p)
         with _TURN, railwalk.seated(SEAT): concierge.say(store, p['text'] or 'What is this?', llm=llm, images=p['files'] or None, line=op['OpId'])
         _move(store, op, 'done')
     except Exception as e:
@@ -142,11 +143,19 @@ def _read(store, op, llm):
     finally: _OP.reset(at)
 
 
+def _whole(p: dict):
+    "A line goes with every file it is shown with, or not at all."
+    from . import concierge
+    if gone := [f for f in p['files'] if not os.path.isfile(f)]: raise general.Stale(f'{concierge._named(gone)} is no longer here, so nothing was sent.')
+
+
 def _send(store, op, tid: int) -> bool:
     "His words to task `tid`'s agent, and the row that says so, in one write. False where another press had it first."
     from . import say, workerstate as ws
-    p, line = _params(op), general.new_line_id(); target = p['target'] if tid == p['to'] else None
+    # ...his answer is that question's while it waits; refused, his press on it again passes the words on
+    p, line = _params(op), general.new_line_id(); target = p['target'] if tid == p['to'] and (op['Status'] == 'running' or p['target'] and ws.stands(store, tid, p['target'])) else None
     try:
+        _whole(p)
         with store.one_write():
             if not _move(store, op, 'done', tid, line=line, why=''): return False
             out = general.to_agent(store, tid, p['text'], 'owner', frm='owner', files=p['files'] or None, line_id=line, wait=False, **({'target': target} if target else {'forward': True}))
@@ -176,12 +185,6 @@ def addressed(line: str) -> int | None:
     m = re.match(r"\s*(?:(?:(?:tell|ask)\s+|@)TQ-?0*(\d+)\b(?!['’])|TQ-?0*(\d+)\s*:)", str(line or ''), re.I)
     to = m and int(m[1] or m[2])
     return to if to and {int(n) for n in TQ_REF.findall(line)} == {to} else None
-
-
-def goes_to(line: str, tid: int, table: dict | None) -> bool:
-    "Does his line go to task `tid` without being asked about - addressed to it, or, naming no task, said over it as the item on the table?"
-    to = addressed(line)
-    return to == int(tid) if to or TQ_REF.search(str(line or '')) else (table or {}).get('tid') == int(tid)
 
 
 # WHAT ITS MODEL MAY DO. A kind that is not here, a decision's verb as well, is his to press where its own button is: that thing is shown instead (gate)
@@ -265,7 +268,7 @@ def _became(store, op) -> dict:
     failed (`why`; with `among`, it was not sent) | pick (`among`) | done - or, given to task `tid`'s agent, what that task's own record says (_given)."""
     p, tid, st = _params(op), op['TargetId'], op['Status']
     if st == 'running': return {'state': 'running' if p['boot'] == _BOOT else 'unfinished'}
-    if st == 'cancelled' or st == 'done' and not p.get('line'): return {'state': 'done'}
+    if st == 'cancelled' or st == 'done' and not p.get('line'): return {'state': 'left' if st == 'cancelled' and p.get('among') else 'done'}
     name = lambda i: {'tid': i, 'ref': task_ref(i), 'title': (store.get_task(i) or {}).get('Title') or ''}
     state, why = ('pick', '') if st == 'proposed' else ('failed', p['why']) if st == 'error' else _given(store, tid, p['line'])
     return {'state': state, **({'why': why} if why else {}), **(name(tid) if tid else {}), **({'among': [name(i) for i in p.get('among') or [tid] if i]} if state in ('pick', 'failed') and (tid or p.get('among')) else {})}
@@ -282,14 +285,10 @@ def _given(store, tid: int, line: str) -> tuple:
     t = store._one("SELECT * FROM chatlog c WHERE TaskId=? AND Kind='turn' AND Parent IS NULL AND (Key LIKE ? OR Key LIKE ? OR Key IN (SELECT 't:' || Ref FROM heard WHERE TaskId=? AND Kind='turn' AND Grp=?)) "
                    'ORDER BY Id DESC LIMIT 1', (tid, f't:{line}:%', f"%+{r['Id']}", tid, given['Grp']))
     if t and t['State'] in ('failed', 'stopped'): return 'stopped', ''
-    if given['Sid'] or t and t['State'] != 'starting' and (chatlog._kids(store, t) or not json.loads(t['Body'] or '{}').get('cont')): return 'has', ''
+    if t and t['State'] != 'starting' and (given['Sid'] or chatlog._kids(store, t) or not json.loads(t['Body'] or '{}').get('cont')): return 'has', ''
     return 'waiting' if turnend.starting(store, tid) else 'unsure', ''
 
 
-def line(store, lid: str) -> dict | None:
-    "The one line of his named `lid`, as `talk` has it."
-    op = store.get_operation(lid)
-    return _row(store, op) if op and op['TargetKind'] == LINE else None
 def _row(store, op) -> dict:
     return {'id': op['OpId'], 'line': op['OpId'], 'role': 'user', 'at': op['CreatedAt'], **{k: v for k, v in _params(op).items() if k in ('text', 'files')}, **_became(store, op)}
 

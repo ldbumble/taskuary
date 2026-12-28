@@ -1443,21 +1443,32 @@ def _tell_answer(store, item: dict, words: str, actor: str, files=None) -> str:
     # ...to the one question his tap stood under (`target`, workerstate.ask_id): asked another since, the same word is no answer to that one
     tid, target = int(item.get('tid') or 0), item.get('target') or None
     try: out = general.to_agent(store, tid, words, actor, frm='owner', request='open', target=target, files=files or None, wait=False) if tid else dict(workerstate.NO_REQUEST)
-    except ValueError as e:
-        if not (target and workerstate.dropped(store, tid, target)): return stuck(store, str(e))
-        out = dict(workerstate.NO_REQUEST)
-    if tid and out.get('state') == 'no_request':
-        # ...and SAVED, as the desktop saves it: it reaches the agent when it next stops
-        try: general.to_agent(store, tid, words, actor, frm='owner', files=files or None, wake=False)
-        except ValueError as e: return f'Could not save that for {who}: {e}'
-        return f'{who} is not asking any more - your answer "{words}" is saved and reaches it when it next stops.'
-    if workerstate.accepted(out):
-        # ...never the last word: it is followed up here when the agent is done with it, and the walk goes on meanwhile
-        from . import concierge
-        # ...not taken yet is on its way, never told: its outcome is said on the task
-        said = f'{"Told" if out.get("delivered") else "On its way to"} {who}: "{words}".' + (f' {PROMISE_LINE}' if promise(store, item['tid']) else '')
-        return turn_text({'say': said, 'item': None}, store=store, extra=[(concierge.CHIP_WORDS['next'], {'t': 'next'})])
-    return f'Could not get that to {who} ({out.get("state")}): {out.get("why") or ""}'.strip()
+    except ValueError as e: return stuck(store, str(e), _anyway(store, tid, words, files))
+    if workerstate.accepted(out): return _with_it(store, tid, who, words, out)
+    return stuck(store, f'Not sent to {who}: {out.get("why") or "it is not asking any more"}.'.replace('..', '.'), _anyway(store, tid, words, files))
+
+
+def _with_it(store, tid: int, who: str, words: str, out: dict) -> str:
+    "Said of words an agent has, or that are on their way to it - never the last word: it is followed up here when the agent is done with them, and the walk goes on meanwhile."
+    said = f'{"Told" if out.get("delivered") else "On its way to"} {who}: "{words}".' + (f' {PROMISE_LINE}' if promise(store, tid) else '')
+    return stuck(store, said)
+
+
+# HIS WORDS TO ONE AGENT, AS A CHOICE UNDER THEM: nothing is delivered until he picks it. An answer its question no longer takes, and a line the
+# Assistant read as one for an agent (devphone.tell), come up as this
+def tell_pick(store, tid: int, words: str, files=None) -> tuple:
+    from .store import task_ref
+    return f"Send to {task_ref(tid)} {(store.get_task(tid) or {}).get('Title') or ''}".strip()[:60], {'t': 'tell', 'tid': tid, 'text': words, 'files': list(files or [])}
+def _anyway(store, tid: int, words: str, files=None) -> list:
+    return [tell_pick(store, tid, words, files)] if (store.get_task(tid) or {}).get('Status') in ('open', 'in_progress', 'waiting') else []
+def _tell(store, act: dict, actor: str) -> str:
+    "...picked: passed on as they are - never to a closed task, nor over a question that waits there (general.forwards)."
+    from . import general
+    from .store import task_ref
+    tid, words = int(act['tid']), str(act.get('text') or '')
+    try: out = general.to_agent(store, tid, words, actor, frm='owner', files=act.get('files') or None, wait=False, forward=True)
+    except ValueError as e: return stuck(store, str(e), _anyway(store, tid, words, act.get('files')))
+    return stuck(store, f"Kept for the agent on {task_ref(tid)}: {out['held']}") if out.get('held') else _with_it(store, tid, f'the agent on {task_ref(tid)}', words, out)
 
 
 def _settled_the_table(prop: dict, item: dict | None) -> bool:
@@ -1953,6 +1964,7 @@ def _run_act(store, act: dict, item: dict | None, actor: str = 'owner') -> str:
     from . import asks, concierge, funnel, operations
     t = act.get('t')
     if t == devphone.LAND_ACT: return devphone.picked(store, act, actor)        # the owner's answer to the landing question (devphone)
+    if t == 'tell': return _tell(store, act, actor)
     from . import doorway_browse
     try:
         if t == 'section':
@@ -2139,11 +2151,11 @@ def plain(e) -> str:
     return said(d if isinstance(d, str) else str(e), 'any')
 
 
-def stuck(store, text: str) -> str:
-    """A line that did not go as asked, with the way on numbered under it - never a bare sentence the owner has to answer
+def stuck(store, text: str, ways=()) -> str:
+    """A line that did not go as asked, with the way on numbered under it (`ways` first) - never a bare sentence the owner has to answer
     by guessing (2026-09-29 audit: four phone error paths sent text with nothing to pick)."""
     from . import concierge
-    return turn_text({'say': text, 'item': None}, store=store, extra=[(concierge.CHIP_WORDS['next'], {'t': 'next'})])
+    return turn_text({'say': text, 'item': None}, store=store, extra=[*ways, (concierge.CHIP_WORDS['next'], {'t': 'next'})])
 
 
 def no_ai(store, what: str) -> str | None:

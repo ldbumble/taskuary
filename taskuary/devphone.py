@@ -4,7 +4,7 @@ mode and send messages directly into running agents remotely").
 Three tools the Assistant has in the owner's private phone chat, and only there, and only with Developer mode on - with it off they do
 not exist: not in the prompt, not callable.
   coding_agents         every coding agent live now: its task, repo, branch, state, files changed and last line
-  tell_agent(task, text) the owner's words into that agent exactly as typed in its box (the waiting room), filed as the owner's
+  tell_agent(task)      his line for that agent, asked back in the chat - it goes as he typed it, and only on his pick
   land(task, how?)      the landing question asked back in the chat - its answers are picks, and only the owner's pick lands anything
 
 They are look-ups run in the turn, so the Assistant answers with what they say. The phone still speaks only while the owner talks there:
@@ -37,7 +37,7 @@ def runs(kind: str) -> bool: return kind in KINDS and live()
 
 
 def valid(kind: str, p: dict) -> str:
-    miss = {'tell_agent': ('task', 'text'), 'land': ('task',)}.get(kind, ())
+    miss = {'tell_agent': ('task',), 'land': ('task',)}.get(kind, ())
     gone = [k for k in miss if not str((p or {}).get(k) or (p or {}).get('ref' if k == 'task' else '') or '').strip()]
     return f"{kind} needs {', '.join(gone)}" if gone else ''
 
@@ -46,8 +46,8 @@ def block() -> str:
     "What the phone's Assistant is told it can do with the coding agents - '' off the phone or with Developer mode off."
     if not live(): return ''
     return ('THE CODING AGENTS, FROM HERE (Developer mode): coding_agents {} lists every coding agent live now - task, repo, branch, state, '
-            'files changed, last line; tell_agent {"task": "TQ-0123", "text": "..."} puts the owner\'s words into that agent as if typed in '
-            'its box; land {"task": "TQ-0123"} asks how its branch lands - the answers come up as choices under your line and only the '
+            'files changed, last line; tell_agent {"task": "TQ-0123"} offers the owner\'s line, as they typed it, for that agent - it comes up '
+            'as a choice under your line and only the owner\'s pick sends it; land {"task": "TQ-0123"} asks how its branch lands - the answers come up as choices under your line and only the '
             'owner\'s pick lands it.\n\n')
 
 
@@ -82,23 +82,15 @@ def agents_text(store) -> str:
 
 
 def tell(store, p: dict) -> str:
-    """The owner's words into the agent on that task, the road its box takes (waitroom.add) - typed at once when it is idle, as the answer
-    when it is asking, else at its next stop - and filed on the task as the owner's own message."""
-    from . import concierge, general, metachat, peers
-    typed = (concierge._TURN.get() or {}).get('typed') or ''
-    tid, text = _tid(p), (typed or str((p or {}).get('text') or '')).strip()
-    if not text: raise LookupError('tell_agent needs `text` - the owner\'s words for the agent')
-    # ...HIS LINE, AND ONLY TO THE ONE HE NAMED (metachat.goes_to), as any words for an agent
-    if typed and not metachat.goes_to(typed, tid, (concierge._TURN.get() or {}).get('item')): return f'Nothing was sent: his line does not address {task_ref(tid)}. One that begins "tell {task_ref(tid)}" goes to it as he types it.'
+    "His line for the agent on that task, asked back here as a pick (remote_assistant.tell_pick) - delivers nothing itself, however often it is called."
+    from . import concierge, peers, remote_assistant, terminal as term
+    tid, turn = _tid(p), concierge._TURN.get() or {}
     if not any(t.task_id == tid for t in peers._cli_sessions()):
         return f"No coding agent is running on {task_ref(tid)} - nothing was sent. coding_agents lists the ones that are."
-    from . import terminal as term
     if (why := term.stranger_now(store, tid)): return f'Nothing was sent to the agent on {task_ref(tid)}: {why}.'
-    store.add_comment(tid, 'owner', 'human', text)
-    o = general.to_agent(store, tid, text, frm='owner', wake=False)       # ...the one road into the agent, kept for its next stop
-    store.audit('task', tid, 'phone_tell_agent', 'owner', detail={'chars': len(text)})
-    from .waitroom import when
-    return f"Told the agent on {task_ref(tid)}: “{text[:160]}” - {when(o)}."
+    pick = remote_assistant.tell_pick(store, tid, str(turn.get('typed') or '').strip(), turn.get('files'))
+    _ON.choices = [c for c in getattr(_ON, 'choices', None) or [] if c != pick] + [pick]
+    return f'Nothing is sent yet. Their line is under your answer as "{pick[0]}"; it goes as they typed it, on their pick.'
 
 
 def land(store, p: dict) -> str:

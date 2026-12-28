@@ -1,5 +1,5 @@
 // METACHAT'S SENDS, IN CHROME (not a test: nothing here runs in CI). node browser/metachat-sends.mjs <out folder>
-// Two tabs of one disposable home. A line whose answer is lost on its way back, one that never arrived and is sent again from both tabs, a file from the
+// Two tabs of one disposable home. A line whose answer is lost on its way back, one that never arrived and stays in his box, over a reload, to send again, a file from the
 // box, an act he asks for shown where its own button is, new work opened in New with his words, and a held command shown with its agent's words. What each step found is kept in README.txt.
 import { existsSync } from "node:fs";
 import { mkdir, writeFile } from "node:fs/promises";
@@ -26,7 +26,7 @@ const errors = [], tab = async () => { const p = await h.newPage(); p.on("pageer
 const shot = (p, n) => p.screenshot({ path: path.join(OUT, `${n}.png`), captureBeyondViewport: false });
 const has = (p, f, ...a) => p.waitForFunction(f, { timeout: 15000 }, ...a).then(() => true, () => false);
 const type = async (p, text) => { await p.bringToFront(); await p.click("[data-tq-meta-words]"); await p.type("[data-tq-meta-words]", text); }, send = (p) => p.click("[data-tq-meta-send]");
-const again = "[data-tq-meta-again]", seen = (p, words) => p.evaluate((w) => [...document.querySelectorAll("[data-tq-metachat] .tq-aui-user-bubble, [data-tq-metachat] [data-tq-chat-line]")].filter((e) => e.innerText.trim() === w && !e.querySelector(".tq-aui-user-bubble")).length, words);
+const seen = (p, words) => p.evaluate((w) => [...document.querySelectorAll("[data-tq-metachat] .tq-aui-user-bubble, [data-tq-metachat] [data-tq-chat-line]")].filter((e) => e.innerText.trim() === w && !e.querySelector(".tq-aui-user-bubble")).length, words);
 const went = async (tid, words) => { const r = (await api("/api/metachat")).talk; return { heard: (await api(`/api/tasks/${tid}/conversation`)).items.filter((x) => x.kind === "line" && x.text === words).length,
   said: r.filter((x) => x.role === "user" && x.text === words).length, states: r.filter((x) => x.role === "user" && x.text === words).map((x) => x.state) }; };
 
@@ -41,13 +41,13 @@ try {
 
   const one = `tell ${ref} to add lunch`; await lose("answer lost"); await type(a, one); await send(a); await sleep(4000);
   say("the answer was lost: delivered", await went(t.taskId, one)); await b.bringToFront(); await sleep(2500); say("drawn once in each tab", [await seen(a, one), await seen(b, one)]); await a.bringToFront();
-  say("Try again offered", [await a.$$(again).then((x) => x.length), await b.$$(again).then((x) => x.length)]); await shot(a, "1-answer-lost");
+  const held = (p) => p.evaluate(() => [[...document.querySelectorAll("[data-tq-meta-words]")].map((e) => e.value), document.querySelector("[data-tq-meta-err]")?.innerText || ""]);
+  say("left in his box", await held(a)); await shot(a, "1-answer-lost");
 
-  const two = `tell ${ref} to book the hall`; await lose("never arrived"); await type(a, two); await send(a); await has(a, (s) => document.querySelector(s), again);
-  say("it never arrived: delivered", await went(t.taskId, two)); await shot(a, "2-never-arrived"); await b.reload({ waitUntil: "domcontentloaded" }); await b.bringToFront(); say("the other tab, opened again, has it to send", await has(b, (s) => document.querySelector(s), again)); await shot(b, "2-other-tab");
-  await Promise.all([a, b].map((p) => p.evaluate((s) => document.querySelector(s)?.click(), again))); await sleep(4000);
-  say("sent again from both tabs at once", await went(t.taskId, two)); say("drawn once in each tab", [await seen(a, two), await seen(b, two)]); say("Try again left", [(await a.$$(again)).length, (await b.$$(again)).length]);
-  say("kept on their way", await a.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith("tq-sending:")))); await a.bringToFront(); await shot(a, "3-both-tabs");
+  const two = `tell ${ref} to book the hall`; await lose("never arrived"); await type(a, two); await send(a); await has(a, () => document.querySelector("[data-tq-meta-err]"));
+  say("it never arrived: delivered", await went(t.taskId, two)); say("it is in his box, with why", await held(a)); await shot(a, "2-never-arrived");
+  await a.reload({ waitUntil: "domcontentloaded" }); await a.waitForSelector("[data-tq-meta-words]", { timeout: 60000 }); await sleep(1500); say("the page opened again", await held(a)); await send(a); await sleep(4000);
+  say("sent again", await went(t.taskId, two)); say("drawn once in each tab", [await seen(a, two), await seen(b, two)]); say("left in his box", await held(a)); await shot(a, "3-sent-again");
 
   const plan = path.join(OUT, "floor-plan.txt"); await writeFile(plan, "Hall A, 40 seats"); const three = `tell ${ref} here is the floor plan`;
   await type(a, three); const pick = await a.evaluateHandle(() => [...document.querySelectorAll("[data-tq-metachat] input[type=file]")].find((e) => e.parentElement.getBoundingClientRect().width > 0));

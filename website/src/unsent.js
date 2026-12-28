@@ -17,13 +17,6 @@ export const holdUnsent = (c, id, was, store = globalThis.localStorage) => {
   const off = c.subscribe(() => keepUnsent(id, c.getState().text, store));
   return () => { off(); if (boxes.get(id) === c) boxes.delete(id); };
 };
-// A LINE ON ITS WAY, WHOLE - whom it is for, its words, its files - kept before it is posted and until what came of it is on record, so a reload or an
-// answer that never came back loses none of it: it is asked about again by the name it had, in whichever tab, and the server holds one
-// ...each under a key of its own, so two tabs never write over each other's. -> was it kept?
-const SENDING = "tq-sending:";
-export const sending = (store = globalThis.localStorage) => { try {
-  return Object.fromEntries(Array.from({ length: store?.length || 0 }, (_, i) => store.key(i)).filter((k) => k?.startsWith(SENDING)).map((k) => [k.slice(SENDING.length), JSON.parse(store.getItem(k))]).filter(([, l]) => l)); } catch { return {}; } };
-export const keepSending = (id, line, store = globalThis.localStorage) => { try { if (!store) return false; if (line) store.setItem(SENDING + id, JSON.stringify(line)); else store.removeItem(SENDING + id); return true; } catch { return false; } };
 // ...and a line that never went comes back to its task's box, over what he has typed there since - on his screen, or kept for when he opens it
 export const putBack = (id, line, store = globalThis.localStorage) => {
   const c = boxes.get(id), text = [line, c ? c.getState().text : unsent(id, store)].filter(Boolean).join("\n");

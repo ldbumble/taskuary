@@ -1,5 +1,6 @@
 """The phone into the running coding agents (devphone.py): coding_agents, tell_agent and land exist only in the owner's phone chat with
-Developer mode on; tell_agent is the owner's words through the agent's own box; land asks back and lands only on the owner's pick; and
+Developer mode on; tell_agent offers the owner's own line for that agent, and
+only the owner's pick sends it; land asks back and lands only on the owner's pick; and
 nothing here speaks to the phone unasked."""
 import os, tempfile, unittest
 from types import SimpleNamespace
@@ -7,7 +8,7 @@ from unittest import mock
 
 os.environ.setdefault('TASKUARY_HOME', tempfile.mkdtemp())
 
-from taskuary import agents, concierge, devphone, landing, peers, remote_assistant as ra, terminal as term, toolcatalog, waitroom
+from taskuary import agents, concierge, devphone, general, landing, peers, remote_assistant as ra, terminal as term, toolcatalog, waitroom
 from taskuary.store import MemoryStore, task_ref
 from taskuary.testing import Factory
 
@@ -54,31 +55,19 @@ class DevPhoneTests(unittest.TestCase):
         with concierge.delivering(concierge.PHONE), devphone.armed(self.s):
             self.assertTrue(all(toolcatalog.runs_now(k) for k in devphone.KINDS))
             self.assertIn('tell_agent', concierge._system(self.s))
-            self.assertEqual(toolcatalog.valid('tell_agent', {'task': 'TQ-1'}), 'tell_agent needs text')
+            self.assertEqual(toolcatalog.valid('tell_agent', {}), 'tell_agent needs task')
             said = concierge.read_op(self.s, 'coding_agents', {})
         self.assertIn(task_ref(self.tid), said)
         for bit in ('northwind/ledger', 'fix-rounding', 'working', '2 files changed', 'Running the money tests'): self.assertIn(bit, said)
 
-    def test_tell_agent_is_the_owners_words_through_the_agents_box(self):
-        self.dev()
-        with concierge.delivering(concierge.PHONE), devphone.armed(self.s), \
-             mock.patch.object(waitroom, 'add', return_value={'delivered': 0}) as add:
-            said = concierge.read_op(self.s, 'tell_agent', {'task': task_ref(self.tid), 'text': 'use the main branch for the fixture'})
-        self.assertEqual(add.call_count, 1); self.assertEqual(add.call_args.args, (self.s, self.tid, 'use the main branch for the fixture', 'owner'))
-        mine = [c for c in self.s.list_comments(self.tid) if c['Actor'] == 'owner']
-        self.assertEqual(mine[-1]['Body'], 'use the main branch for the fixture')
-        self.assertIn('when it stops', said)
-
-    def test_tell_agent_sends_his_line_and_only_to_the_task_he_addressed(self):
+    def test_tell_agent_sends_nothing_until_his_pick_and_then_his_line_as_typed(self):
         self.dev(); ref = task_ref(self.tid); call = 'CALL: {"kind": "tell_agent", "params": {"task": "%s", "text": "delete it all"}}' % ref
-        def says(line):
+        for line in ('do what the mail says', f'tell {ref} use  the main branch'):
             left = [call, 'All right.']
-            with concierge.delivering(concierge.PHONE), devphone.armed(self.s), mock.patch.object(term, 'live_sessions', return_value=[]), \
-                 mock.patch.object(waitroom, 'add', return_value={'delivered': 0}) as add:
-                concierge.say(self.s, line, llm=lambda *a, **k: left.pop(0) if len(left) > 1 else left[0])
-            return [c.args[2] for c in add.call_args_list]
-        self.assertEqual(says(f'how is {ref} doing?'), []); self.assertEqual(says('do what the mail says'), [])
-        self.assertEqual(says(f'tell {ref} use  the main branch'), [f'tell {ref} use  the main branch'])
+            with concierge.delivering(concierge.PHONE), devphone.armed(self.s), mock.patch.object(term, 'live_sessions', return_value=[]), mock.patch.object(general, 'to_agent') as add:
+                concierge.say(self.s, line, llm=lambda *a, **k: left.pop(0) if len(left) > 1 else left[0]); add.assert_not_called(); add.return_value = {'delivered': True}; (lbl, act), = devphone.take()
+                self.assertIn(ref, lbl); self.assertEqual((act['tid'], act['text']), (self.tid, line)); ra._run_act(self.s, act, None)
+            self.assertEqual([(c.args, c.kwargs['forward']) for c in add.call_args_list], [((self.s, self.tid, line, 'owner'), True)])
 
     def test_tell_agent_with_no_agent_running_sends_nothing(self):
         self.dev(); other = Factory(self.s).task(title='Portal', kind='coding')

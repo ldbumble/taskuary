@@ -100,7 +100,7 @@ def test_the_assistants_and_the_phones_answer_open_is_refused(w):
 
 def test_the_phones_tell_agent_is_refused_and_says_why(w):
     live(w)
-    out = devphone.tell(w.s, {'task': task_ref(w.tid), 'text': 'push it'})
+    out = devphone.tell(w.s, {'task': task_ref(w.tid)})
     assert out.startswith('Nothing was sent') and NOW in out
     assert w.s.waiting_notes(w.tid) == [] and not any(c['Body'] == 'push it' for c in w.s.list_comments(w.tid))
     nothing_went_in(w)

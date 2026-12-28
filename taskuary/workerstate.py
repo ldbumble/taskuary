@@ -275,13 +275,6 @@ def stands(store, tid: int, target: str) -> bool:
     return (store.get_task(int(tid)) or {}).get('Status') not in (None, 'done', 'dropped') and any(f"rv{r['ReviewId']}" == target for r in asks_waiting(store, tid))
 
 
-def dropped(store, tid: int, target: str) -> bool:
-    "Did the agent go on from its asking `target` with no answer to it, and ask nothing since? His words are then for its next stop, no answer to another question."
-    from .proposals import asks_waiting
-    evs = store.worker_events(int(tid)); q = next((e for e in reversed(evs) if e['Kind'] in REQUESTS and ask_id(e) == target), None)
-    return bool(q) and not any(e['RequestId'] == q['RequestId'] and e['Kind'] == 'answered' for e in evs if e['Id'] > q['Id']) and not status(store, tid)['requests'] and not asks_waiting(store, tid)
-
-
 def takes_line(store, tid: int, target: str) -> bool:
     """Is the asking `target` answered by his next line (general.take_line) - his questions card, or words an agent that takes prompts asked and waits
     for as its next one - rather than by the worker's own answer: a permission, a sign-in, or anything a terminal's screen stands on?"""

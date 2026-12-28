@@ -1,7 +1,7 @@
 // METACHAT'S OWN CHOICES (metachat.js): which decision its line advertises, what its history holds, and which card of a chat a decision is. Invented.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { askIn, boxFor, cardIn, headline, isDown, isOver, laid, landedOver, leftIn, lineOf, nextOf, onItsWay, receiptOf, retryIn, settledIn, showIn, slotsOf, wants } from "../src/metachat.js";
+import { askIn, boxFor, cardIn, headline, isDown, isOver, laid, landedOver, leftIn, lineFor, nextOf, receiptOf, retryIn, settledIn, showIn, slotsOf, wants } from "../src/metachat.js";
 import { ADDRESS_OF, inMenu, canvasRequestFromHash, placeOf, VIEW_AT } from "../src/canvasLinks.js";
 
 const d = (id, kind = "approval", more = {}) => ({ id, tid: Number(id.slice(2)), kind, what: "the email to gail@northwind.example", rids: [Number(id.slice(2))], ...more });
@@ -83,7 +83,7 @@ test("its words: what he is asked, and the top in one sentence", () => {
 });
 
 test("what is said and what he shows stand in the order they came: a card shown stays under the words it came after", () => {
-  const talk = [{ id: "l1", role: "user", text: "Hi", state: "done" }, { id: "c2", role: "assistant", text: "Hello" }, { id: "l2", role: "user", text: "Book it", state: "has", title: "Venue" }, { id: "l3", role: "user", text: "Next?", state: "running" }];
+  const talk = [{ id: "l1", role: "user", text: "Hi", state: "done" }, { id: "c2", role: "assistant", text: "Hello" }, { id: "l2", role: "user", text: "Book it", state: "has", ref: "TQ-0003", title: "Venue" }, { id: "l3", role: "user", text: "Next?", state: "running" }];
   const names = laid(talk, [{ ...A, after: null }, { ...B, after: "c2" }, { ...Q, after: "gone" }]).map((x) => (x.d ? x.d.id : x.under ? `under ${x.under.id}` : x.rows.map((r) => r.id).join("+")));
   assert.deepEqual(names, ["rv1", "rv3", "l1+c2", "rv2", "l2", "under l2", "l3"]);
 });
@@ -95,15 +95,16 @@ test("the box answers the question on his table while it waits; words typed for 
 });
 
 test("a receipt says what is on file and no more, and his inbox is counted in its own section names", () => {
-  assert.equal(receiptOf({ state: "has", title: "Venue" }), "Sent to the agent on Venue."); assert.equal(receiptOf({ state: "waiting", title: "Venue" }), "Waiting for the agent on Venue.");
-  assert.match(receiptOf({ state: "failed", title: "Venue", among: [], why: "That task is closed." }), /^Not sent to .*That task is closed\.$/); assert.equal(receiptOf({ state: "failed", why: "The disk is full." }), "The disk is full.");
-  for (const s of ["unsure", "stopped", "waiting", "trust"]) assert.doesNotMatch(receiptOf({ state: s, title: "Venue" }), /^Sent/);
+  assert.equal(receiptOf({ state: "has", ref: "TQ-0003", title: "Venue" }), "Sent to the agent on TQ-0003 Venue."); assert.equal(receiptOf({ state: "waiting", ref: "TQ-0003", title: "Venue" }), "Waiting for the agent on TQ-0003 Venue.");
+  assert.match(receiptOf({ state: "failed", ref: "TQ-0003", title: "Venue", among: [], why: "That task is closed." }), /^Not sent to .*That task is closed\.$/); assert.equal(receiptOf({ state: "failed", why: "The disk is full." }), "The disk is full.");
+  for (const s of ["unsure", "stopped", "waiting", "trust"]) assert.doesNotMatch(receiptOf({ state: s, ref: "TQ-0003", title: "Venue" }), /^Sent/);
   assert.equal(leftIn({ a: { word: "Tasks", n: 3 }, b: { word: "FYI", n: 9 } }), "Tasks 3 · FYI 9");
 });
 
-test("a line on its way is matched by its own name: one like it said before is not it, and it stands as a row with why", () => {
-  const l = (id, more) => ({ line_id: id, text: "and now?", attachments: ["C:/x/a.pdf"], ...more }), got = onItsWay({ b: l("b", { why: "No." }), a: l("a"), c: l("c") }, [{ role: "user", line: "a", text: "and now?" }]);
-  assert.deepEqual(got.map((x) => x.line_id), ["b", "c"]); assert.deepEqual(got.map(lineOf).map((r) => [r.id, r.state, receiptOf(r), r.files]), [["b", "unsent", "No.", ["C:/x/a.pdf"]], ["c", "running", "", ["C:/x/a.pdf"]]]);
+test("the same words and files sent again are the same line, and changed ones another", () => {
+  let n = 0; const name = () => `l${++n}`, a = lineFor(null, { text: "and now?", attachments: ["C:/x/a.pdf"] }, name);
+  assert.equal(lineFor(a, { text: "and now?", attachments: ["C:/x/a.pdf"] }, name).line_id, "l1");
+  for (const more of [{ text: "and then?" }, { attachments: [] }, { ask: true }, { to: 4 }]) assert.notEqual(lineFor(a, { text: "and now?", attachments: ["C:/x/a.pdf"], ...more }, name).line_id, "l1");
 });
 
 test("its tab is not in the menu until it is turned on (canvasLinks.METACHAT_TAB), and never in the website's demo", () => {

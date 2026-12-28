@@ -8054,19 +8054,12 @@ class MetaPressBody(BaseModel): tid: int | None = None; again: bool = False
 @app.post('/api/metachat/turn')
 def metachat_turn(body: MetaTurnBody):
     "His line in MetaChat, once by its name (metachat.turn): the Assistant's to read, or straight to the task he addressed it to (`to`)."
-    from . import general, metachat
+    from . import concierge, general, metachat
     files = prompt_images(body.attachments)
-    if len(files) < len(body.attachments): raise HTTPException(422, 'A file of it is no longer here. Attach it again.')
+    if gone := [f for f in body.attachments if not prompt_images([f])]: raise HTTPException(422, f'{concierge._named(gone)} is no longer here, so nothing was sent. Attach it again.')
     try: return metachat.turn(store, body.line_id, body.text, files, body.to, body.target, ask=body.ask)
     except general.Stale as e: raise HTTPException(409, str(e))
     except ValueError as e: raise HTTPException(422, str(e))
-
-@app.get('/api/metachat/line/{lid}')
-def metachat_line(lid: str):
-    "Did the line he sent under this name arrive, and what came of it?"
-    from . import metachat
-    if not (r := metachat.line(store, lid)): raise HTTPException(404, 'That line never arrived.')
-    return r
 
 @app.post('/api/metachat/line/{lid}')
 def metachat_press(lid: str, body: MetaPressBody):

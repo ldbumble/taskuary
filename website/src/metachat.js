@@ -68,13 +68,20 @@ export function laid(talk = [], history = []) {
   return out;
 }
 // WHAT CAME OF A LINE OF HIS, as its row has it (metachat._became) - '' where the conversation says it
-export const receiptOf = (r) => { const who = r.title ? `the agent on ${r.title}` : "", why = r.why || "";
-  return { has: `Sent to ${who}.`, waiting: `Waiting for ${who}.`, trust: `Kept for ${who} until you trust who wrote there.`, stopped: `The agent on ${r.title} stopped before it finished with this.`,
-    failed: r.among ? `Not sent to ${who}. ${why}`.trim() : why, unsure: `Not confirmed: it is not known whether ${who} has this. ${why}`.trim(), pick: "Which task is this for?", unsent: why,
+export const taskOf = (r) => `${r.ref} ${r.title}`.trim();
+export const receiptOf = (r) => { const who = r.title ? `the agent on ${taskOf(r)}` : "", why = r.why || "";
+  return { has: `Sent to ${who}.`, waiting: `Waiting for ${who}.`, trust: `Kept for ${who} until you trust who wrote there.`, stopped: `The agent on ${taskOf(r)} stopped before it finished with this.`,
+    failed: r.among ? `Not sent to ${who}. ${why}`.trim() : why, unsure: `Not confirmed: it is not known whether ${who} has this. ${why}`.trim(), pick: "Which task is this for?",
+    left: "Let go. Nothing was sent.",
     unfinished: "This did not finish: Taskuary closed as it was read. What it did by then is not known." }[r.state] || ""; };
 
 // WHOM HIS BOX SPEAKS TO: the question on his table while it waits - or while words he typed for it are still unsent - - his press alone turns it to MetaChat
 export const boxFor = (now, waits, draft) => (now?.kind === "question" && (waits.some((d) => d.id === now.id) || draft(now.id)) ? now : null);
-// ...which of the lines this browser holds the read lacks, oldest first; and one as a row of the conversation, `sent` what goes again by the same name
-export const onItsWay = (lines, talk = []) => { const at = new Set(talk.map((r) => r.line)); return Object.values(lines).filter((l) => !at.has(l.line_id)).sort((a, b) => (a.line_id < b.line_id ? -1 : 1)); };
-export const lineOf = (l) => ({ id: l.line_id, line: l.line_id, role: "user", text: l.text, files: l.attachments, state: l.why ? "unsent" : "running", why: l.why, sent: l });
+
+// WHAT ONE BOX OF HIS HOLDS, in this tab until the server has it: its words, its files, and - pressed - the line they went as (`sent`), whose name they keep:
+// the same words and files sent again are that line and no other
+const BOX = "tq-meta-box:", here = () => globalThis.sessionStorage;
+export const boxOf = (id) => { try { return JSON.parse(here().getItem(BOX + id)) || {}; } catch { return {}; } };
+export const keepBox = (id, b) => { try { if (b?.text?.trim() || b?.files?.length) here().setItem(BOX + id, JSON.stringify(b)); else here().removeItem(BOX + id); } catch { /* the box still has them */ } };
+export const boxesFor = () => { try { return Object.keys(here()).filter((k) => k.startsWith(BOX)).map((k) => boxOf(k.slice(BOX.length)).to).filter(Boolean); } catch { return []; } };
+export const lineFor = (sent, said, name) => (sent && JSON.stringify({ ...said, line_id: sent.line_id }) === JSON.stringify(sent) ? sent : { ...said, line_id: name() });

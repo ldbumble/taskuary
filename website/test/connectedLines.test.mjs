@@ -3,7 +3,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { cardStatus, dataStatus, NOT_SET_UP, unitOf } from "../src/connectorCatalog.js";
+import { cardStatus, dataStatus, reportUses, NOT_SET_UP, unitOf } from "../src/connectorCatalog.js";
 import { lineOf } from "../src/connectorLines.js";
 
 const view = readFileSync(new URL("../src/ConnectorsView.jsx", import.meta.url), "utf8");
@@ -17,14 +17,14 @@ test("on: what it does, how much it reads, when it last looked", () => {
   assert.equal(say(ok, { srcs: srcs(1), label: "Mailboxes" }), "Brings in work, agents can use it | 1 mailbox · checked 5m ago");
   assert.equal(say(ok, { srcs: srcs(3, 2), label: "Chats" }), "Brings in work, agents can use it | 3 of 5 chats on · checked 5m ago");
   assert.equal(say(ok, { srcs: [], label: "Chats" }), "Brings in work, agents can use it | No chats yet · checked 5m ago");
-  assert.equal(say({ ...ok, LastSyncAt: null }, { roles: ["tool"], read: "brought in 4" }), "Agents can use it", "a key that is saved goes without saying");
+  assert.equal(say({ ...ok, LastSyncAt: null }, { roles: ["tool"] }), "Agents can use it", "a key that is saved goes without saying");
   assert.equal(say(ok, { roles: ["trigger", "report", "tool"], srcs: srcs(1), label: "Shops" }), "Feeds tasks, reports and agents | 1 shop · checked 5m ago", "all three fit one line");
   assert.equal(say(ok, { roles: [], keyNote: "no key needed" }), "Connected | No key needed · checked 5m ago");
 });
 
-test("the first read's count stands for what it does, and a fact never breaks in two", () => {
-  assert.equal(say(ok, { read: "brought in 40 from the last week", srcs: srcs(1), label: "Mailbox" }), "Brought in 40 from the last week | 1 mailbox · checked 5m ago");
-  assert.equal(say(ok, { read: "brought in 40 from the last week", srcs: [], label: "Mailbox" }), "Brought in 40 from the last week | Checked 5m ago", "never none yet, under what it brought in");
+test("cards keep their capabilities after the first read, and a fact never breaks in two", () => {
+  assert.equal(say(ok, { hasRead: true, srcs: srcs(1), label: "Mailbox" }), "Brings in work, agents can use it | 1 mailbox · checked 5m ago");
+  assert.equal(say(ok, { hasRead: true, srcs: [], label: "Mailbox" }), "Brings in work, agents can use it | Checked 5m ago", "a connector that reads without its own sources has no source count");
   assert.match(cardStatus(ok, { roles: ["tool"], srcs: srcs(1), label: "Mailbox", checked: "5m ago" }), /\n1\u00a0mailbox · checked\u00a05m\u00a0ago$/);
   assert.match(view, /whiteSpace: "pre-line"/);
 });
@@ -46,6 +46,22 @@ test("a data source: the reports that read it, else what it is there for", () =>
   assert.equal(data(ok, { about: lineOf("teams_bot"), tag: "preview" }), `${lineOf("teams_bot")} · preview`);
   assert.equal(data({ ...ok, State: { state: "signed_out", line: "Needs sign-in" } }, { uses: 2, about }), "Needs sign-in | 2 reports use it");
   assert.equal(data({ HasSecret: 1, State: { state: "off" } }, { about }), "Switched off");
+});
+
+test("report usage follows source connection IDs and the legacy default", () => {
+  const reports = [
+    { type: "cloudwatch_logs", connector_id: "20" },
+    { sources: [{ type: "cloudwatch_logs", connector_id: 20 }, { type: "s3_object", connector_id: 20 }, { type: "mssql", connector_id: 10 }] },
+    { type: "cloudwatch_logs", sources: [{ type: "s3_object", connector_id: 21 }] },
+    { type: "s3_object", sources: [{}] },
+    { type: "mssql", connector_id: 20 },
+    { type: "s3_object", connector_id: 99 },
+    null,
+  ];
+  const types = ["aws", "cloudwatch_logs", "s3_object"];
+  assert.equal(reportUses(reports, types, 20, 21), 2);
+  assert.equal(reportUses(reports, types, 21, 21), 2);
+  assert.equal(reportUses(reports, types, 22, 21), 0);
 });
 
 test("what a card reads is named for a person, for every label the settings use", () => {

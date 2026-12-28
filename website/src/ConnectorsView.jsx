@@ -44,7 +44,7 @@ import { CliConnectionsPage } from "./AgentsPanel.jsx";
 import { TerminalPane } from "./TerminalView.jsx";
 import BrowserPane from "./BrowserPane.jsx";
 import { WAITING_META, waitingIn } from "./waitingMeta.js";
-import { browseSummary, CATALOGUE, NOT_SET_UP, PRESETS, cardState, cardStatus, dataStatus, CONNECTED, connectedFirst, describe, neverSetUp, sectionName, matchCards, onceEach, oneCardPerSystem, oneCardPerType, oneOf, placedCard, cardNameFor, plannedFor, presetBody, presetOf, presetsLeft, repliesOf, repliesOn, waysOf } from "./connectorCatalog.js";
+import { browseSummary, CATALOGUE, NOT_SET_UP, PRESETS, cardState, cardStatus, dataStatus, reportUses, CONNECTED, connectedFirst, describe, neverSetUp, sectionName, matchCards, onceEach, oneCardPerSystem, oneCardPerType, oneOf, placedCard, cardNameFor, plannedFor, presetBody, presetOf, presetsLeft, repliesOf, repliesOn, waysOf } from "./connectorCatalog.js";
 import { lineOf } from "./connectorLines.js";
 import { settingsOf } from "./actionCard.js";
 import { isPollField, pollSecondsField } from "./pollFields.js";
@@ -2176,7 +2176,7 @@ export const connCardOf = (c, sources, go, plain = false) => {
   // 'notify' is retired (2026-10-02): a card saved with it still loads, it is just not a role any more
   const roles = String(c.Roles || "").split(",").filter((r) => r && r !== "notify");
   // ...the catalogue's own line, in plain words too (connectorCatalog.cardStatus) - and its state said, not read back out of those words
-  const status = cardStatus(c, { roles, srcs, label: m.srcLabel || "sources", read: firstRead(c).replace(/^ · /, ""), checked: c.LastSyncAt ? timeAgo(c.LastSyncAt) : "",
+  const status = cardStatus(c, { roles, srcs, label: m.srcLabel || "sources", hasRead: Boolean(c.LastSyncAt && firstRead(c)), checked: c.LastSyncAt ? timeAgo(c.LastSyncAt) : "",
     keyNote: ["ollama", "local_whisper"].includes(c.Type) ? "no key needed" : c.Type === "stt_server" ? "your own server" : "" });
   const [state, said] = plain ? plainState(c) : [litOf(c), status];
   // the product's own logo wins over the channel glyph: five AI cards sharing one sparkle,
@@ -2502,11 +2502,12 @@ export default function ConnectorsView({ onNavigate, browse = null, browseState 
   const chanCard = (c) => ({ ...connCardOf(c, sources, () => setOpen({ kind: "connector", id: c.ConnectorId })), id: c.ConnectorId, sys: sysOf(c.Type),
     remove: removable(c) ? { conn: c, channel: META[c.Type]?.channel || "", reload: load } : null });
   // three shapes of card, said once instead of inline in five groups
-  const usesOf = (rtype) => reports.filter((s2) => (parse(s2.ConfigJson).type || "rest") === rtype).length;
-  const dataDesc = (c, rtype) => dataStatus(c, { uses: usesOf(rtype), about: lineOf(c.Type) });
+  const reportConfigs = reports.map((report) => parse(report.ConfigJson));
+  const usesOf = (c, types) => reportUses(reportConfigs, types, c.ConnectorId, byType[c.Type]?.ConnectorId);
+  const dataDesc = (c, rtype) => dataStatus(c, { uses: usesOf(c, [rtype]), about: lineOf(c.Type) });
   const dataCards = (keys) => keys.flatMap((t) => allOf(t).filter(() => DATA_META[t]).map((c) => {
     const dm = DATA_META[t];
-    const uses = reports.filter((s2) => dm.types.includes(parse(s2.ConfigJson).type)).length;
+    const uses = usesOf(c, dm.types);
     return { key: `d${c.ConnectorId}`, id: c.ConnectorId, sys: dm.title, title: c.Name, channel: t, state: litOf(c),
       ...describe({ desc: dataStatus(c, { uses, about: lineOf(t), tag: dm.tag }) }, neverSetUp(c, uses) && lineOf(t)),
       haystack: `${dm.title} ${t} ${dm.desc} ${dm.types.join(" ")} ` + dm.howto.join(" "),
@@ -2516,7 +2517,7 @@ export default function ConnectorsView({ onNavigate, browse = null, browseState 
   const specialCards = (type, title, rtype, haystack, desc = (c) => dataDesc(c, rtype)) => allOf(type).map((c) => ({
     // ...named for the system, never for the road to it (the owner, 2026-11-10): a card seeded as "Airtable MCP" reads "Airtable"
     key: `s${c.ConnectorId}`, id: c.ConnectorId, sys: title, title: String(c.Name || title).replace(/\s+MCP$/i, ""), channel: type,
-    ...describe({ desc: desc(c), state: type === "video_use" ? (c.Active ? "on" : "off") : litOf(c) }, neverSetUp(c, rtype && usesOf(rtype)) && lineOf(type)), haystack,
+    ...describe({ desc: desc(c), state: type === "video_use" ? (c.Active ? "on" : "off") : litOf(c) }, neverSetUp(c, rtype && usesOf(c, [rtype])) && lineOf(type)), haystack,
     go: () => setOpen({ kind: "connector", id: c.ConnectorId }),
     // ...and these carry it too (the owner, 2026-11-06): SQL Server, remote Windows, Agent Desktop and Reason Network had Remove only on
     // their own page - the same channel the page's own Remove says (MssqlDetail, WinrmDetail: data)

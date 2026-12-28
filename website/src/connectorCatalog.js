@@ -82,14 +82,19 @@ const countOf = (srcs, label) => {
 const whyNot = (c, held) => { const st = c.State?.state;
   return !c.Active ? (c.HasSecret || held ? "switched off" : NOT_SET_UP) : st && !["connected", "off"].includes(st) ? c.State.line : c.LastError ? "last test failed" : ""; };
 // A channel's card and an AI's. `c`: the connector's row; `srcs`: its own sources, or null where it has none; `keyNote`: a card with no sign-in says so
-export function cardStatus(c, { roles = [], srcs = null, label = "sources", keyNote = "", read = "", checked = "" } = {}) {
+export function cardStatus(c, { roles = [], srcs = null, label = "sources", keyNote = "", hasRead = false, checked = "" } = {}) {
   const why = whyNot(c, srcs?.length), count = srcs ? countOf(srcs, label) : keyNote;
   if (why) return twoLines(why, srcs?.length ? count : "");
-  // ...what its first read brought in stands for what it does, once there is one: the same thing, with the number - and a card with no source of its own
-  // that brought mail in (Sentry, a mailbox since taken off) never says "no mailboxes yet" under it
-  const got = c.LastSyncAt && read;
-  return twoLines(got || doesOf(roles) || "connected", got && srcs && !srcs.length ? "" : count, c.LastSyncAt && `checked ${checked}`);
+  // A connector that has read without its own source has no source count to show.
+  return twoLines(doesOf(roles) || "connected", hasRead && srcs && !srcs.length ? "" : count, c.LastSyncAt && `checked ${checked}`);
 }
+// Match the report runner's typed sources or its legacy flat config. Count a report
+// once per connection, even when several of its sources read through that connection.
+export const reportUses = (reports, types, id, defaultId) => reports.filter((cfg) => {
+  const sources = Array.isArray(cfg?.sources) ? cfg.sources.filter((source) => source?.type) : [];
+  return (sources.length ? sources : [cfg]).some((source) => source && types.includes(source.type || "rest")
+    && Number(source.connector_id || defaultId) === Number(id));
+}).length;
 // ...a data source's: the reports that read it, or while none does what it is there for (`about`, connectorLines.js). `tag`: "preview"
 export const dataStatus = (c, { uses = 0, about = "", tag = "" } = {}) => {
   const why = whyNot(c, uses), used = uses ? `${plural(uses, "report uses", "reports use")} it` : "";

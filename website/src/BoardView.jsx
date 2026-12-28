@@ -6,7 +6,7 @@ import { says, subState } from "./laneSays.js";
 import React, { useCallback, useEffect, useState } from "react";
 import {
   Alert, Box, Button, Chip, CircularProgress, Dialog, DialogContent,
-  DialogTitle, MenuItem, Select, Switch, TextField, Tooltip, Typography,
+  DialogTitle, MenuItem, Select, Switch, TextField, Typography,
 } from "@mui/material";
 import { ButtonBar } from "./ButtonBar.jsx";
 import ViewKanbanIcon from "@mui/icons-material/ViewKanban";
@@ -22,9 +22,8 @@ import { agentName, saidOf } from "./agentWork.js";
 import { isAgentKind, isGeneralKind } from "./autostart.js";
 import { onLive } from "./live.js";
 import { byTask, watchRuns } from "./liveRuns.js";
-import { ALERT, GRADIENT, PANEL, PANEL2, BORDER, CATPPUCCIN, DIM, FAINT, INK, ROLES, breathe, card, hoverable, mono } from "./theme.jsx";
-import { ChannelIcon, ActionChip, useAgents, codingAgent, timeAgo, Empty, IDLE_WAITING, isWaiting, TellAgent, WorkPane, TaskuaryMark, assignedAgent } from "./ui.jsx";
-import { AGENT } from "./taskLifecycle.js";
+import { GRADIENT, PANEL, PANEL2, BORDER, DIM, FAINT, INK, ROLES, card, hoverable, mono } from "./theme.jsx";
+import { ChannelIcon, ActionChip, useAgents, codingAgent, timeAgo, Empty, IDLE_WAITING, isWaiting, StateChip, TellAgent, WorkPane, assignedAgent, paneSx } from "./ui.jsx";
 import QueuedStart from "./QueuedStart.jsx";
 import { label } from "./buttons.js";
 import { LANE_META, KIND_META } from "./funnelPile.js";
@@ -43,87 +42,51 @@ const elapsed = (since) => (since ? durSince(since) : "");
 
 const repoOf = (t) => (String(t?.Tags || "").match(/repo:([^\s,]+)/) || [])[1] || null;
 
-// WHICH agent is on the card, said out loud; its underlying CLI only chooses the hue.
-const AGENT_HUES = { claude: "#7d9a7c", codex: "#6f8a6e", gemini: "#55697a",
-                     cursor: "#6f8a6e", copilot: "#8a8276" };
 // the board speaks CLI names (claude, codex, gemini), a path or an .exe read as the CLI it is
 export const cliName = (name) =>
   String(name || "").split(/[\\/]/).pop().replace(/\.(cmd|exe|bat|ps1)$/i, "").toLowerCase();
 
-const agentBadge = (name, runStatus, isLive) => {
-  if (!isLive && runStatus !== "running") return null;
-  const cmd = cliName(name);
-  const hit = Object.entries(AGENT_HUES).find(([k]) => cmd.includes(k));
-  if (!name) return null;
-  return { word: String(name), cli: cmd, color: hit?.[1] || "var(--tq-muted, #6e685f)" };
-};
+// THE CARD AT A GLANCE (2026-12-27): it said the agent on its border and again in a chip, the state in its column's title, in that chip and in the live
+// lines, in letters of 8.5 to 10px, and "open →" on a card that opens wherever it is pressed. The title is first, as on the Tasks row; under it, once,
+// which task, whose agent and for how long. Its column says the state, and the card only a word that is not its column's (stateWord). Nothing under 11px
+const SMALL = 11, chipSx = { height: 20, fontSize: SMALL, fontWeight: 600, "& .MuiChip-label": { px: 0.8 } };
+export const stateWord = (t, title) => !t.State?.word || t.State.word === title || t.State.key === "closed" || t.ReviewStatus === "pending"
+  || (t.State.column === "queued" && t.Queued) ? "" : t.State.word;
 
-// A card's peephole into the running agent: the last couple of console lines, live - and the
-// blackboard line above them: the files THIS agent has modified so far (git-attributed, so it
-// is true even when the agent never says so). Every other agent is told the same list.
-const basename = (f) => String(f).split(/[\\/]/).pop();
-export const FileChips = ({ files }) => (files || []).length === 0 ? null : (
-  <Box sx={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 0.5, mb: 0.5 }}>
-    {files.slice(0, 4).map((f) => (
-      <Tooltip key={f} title={f} arrow>
-        <Typography variant="caption" sx={{ ...mono, fontSize: 10, lineHeight: "16px", px: 0.6,
-          color: CATPPUCCIN.green, border: `1px solid ${CATPPUCCIN.surface}`, borderRadius: 0.75 }}>
-          ✎ {basename(f)}
-        </Typography>
-      </Tooltip>
-    ))}
-    {files.length > 4 && (
-      <Tooltip title={files.slice(4).map(basename).join(", ")} arrow>
-        <Typography variant="caption" sx={{ ...mono, fontSize: 10, color: CATPPUCCIN.dim }}>+{files.length - 4}</Typography>
-      </Tooltip>
-    )}
-  </Box>
-);
-
+// A card's peephole into the running agent: what it is on, live (LiveTail).
 // A CHAT on the board was drawn as a console: a black pane of "assistant> ... you>" with the
 // question truncated mid-word, under a shell prompt nobody types into, on a card whose whole news
 // IS what it asked (the owner, 2026-09-08: "assistant still looks like coding cli?"). A
 // conversation's peephole is its words.
+// ...which ask it is (a question, an approval, stuck) is news; that it works, or only waits, is its column's to say
 const ChatTail = ({ run, name }) => {
-  const waiting = run.kind === "session" && isWaiting(run);
-  const said = saidOf(run);
+  const sub = run.kind === "session" && isWaiting(run) ? subState(run) : "", said = saidOf(run), asks = sub && sub !== "parked" ? says(sub, name) : "";
+  if (!said && !asks) return null;
   return (
     <Box sx={{ mt: 0.7 }}>
-      <Typography sx={{ ...mono, fontSize: 9, letterSpacing: ".11em", textTransform: "uppercase", color: FAINT }}>
-        {waiting ? says(subState(run), name) : `${name} is working`}
-      </Typography>
+      {asks && <Typography sx={{ color: ROLES.you.ink, fontWeight: 600, fontSize: SMALL, lineHeight: 1.45 }}>{asks}</Typography>}
       {said && <Typography sx={{ color: INK, fontSize: 11.5, lineHeight: 1.45, mt: 0.2,
         display: "-webkit-box", WebkitLineClamp: 4, WebkitBoxOrient: "vertical", overflow: "hidden" }}>{said}</Typography>}
-      {!said && <Typography sx={{ color: FAINT, fontSize: 11.5, mt: 0.2 }}>
-        {waiting ? "It is waiting on your answer." : "Working on it."}</Typography>}
     </Box>
   );
 };
 
 const LiveTail = ({ run, chat, name }) => {
-  const waiting = run.kind === "session" && isWaiting(run);
   if (chat) return <ChatTail run={run} name={name} />;
-  // a session reports what the agent HOLDS (ui.WorkPane); the raw-tail pane below stays only for
-  // a run with no witness at all
+  // a session reports what the agent HOLDS (ui.WorkPane); its last lines stand only for a run with no witness at all
   if (run.work || run.promptPending) return <WorkPane run={run} />;
-  return (
-  <Box sx={{ mt: 0.6, bgcolor: CATPPUCCIN.bg, border: `1px solid ${CATPPUCCIN.surface}`, borderRadius: 1.25, px: 0.85, py: 0.5 }}>
-    <FileChips files={run.files} />
-    {(run.tail || []).slice(-2).map((l, i, all) => (
-      <Typography key={i} noWrap variant="caption"
-        sx={{ ...mono, display: "block", fontSize: 9.5, lineHeight: 1.5,
-          color: l.startsWith("→") ? CATPPUCCIN.blue : l.startsWith("✗") ? CATPPUCCIN.red : CATPPUCCIN.dim,
-          opacity: i === all.length - 1 ? 1 : 0.55 }}>
-        {l.replace(/\n/g, " ")}
-      </Typography>
-    ))}
-    <Typography variant="caption" sx={{ ...mono, fontSize: 9.5, color: waiting ? CATPPUCCIN.yellow : CATPPUCCIN.cyan,
-      ...(waiting ? {} : breathe) }}>
-      {waiting ? `⏸ ${run.line || says(subState(run), shownAgent(run))}`
-        : `▮ ${shownAgent(run)} working ${elapsed(run.StartedAt)}`}
-    </Typography>
-  </Box>
-  );
+  const waiting = run.kind === "session" && isWaiting(run), sub = waiting ? subState(run) : "";
+  const asks = waiting ? run.line || (sub === "parked" ? "" : says(sub, shownAgent(run))) : "", tail = (run.tail || []).slice(-2);
+  return <>
+    {(tail.length > 0 || asks) && <Box sx={paneSx}>
+      {tail.map((l, i) => {
+        const call = l.startsWith("→"), bad = l.startsWith("✗");
+        return <Typography key={i} noWrap variant="caption" sx={{ ...(call ? mono : {}), display: "block", fontSize: SMALL, lineHeight: 1.6,
+          color: bad ? ROLES.bad.ink : call ? ROLES.working.ink : i === tail.length - 1 ? INK : FAINT }}>{l.replace(/^→\s*/, "").replace(/\n/g, " ")}</Typography>; })}
+      {asks && <Typography variant="caption" sx={{ display: "block", fontSize: SMALL, fontWeight: 600, color: ROLES.you.ink }}>{asks}</Typography>}
+    </Box>}
+    {run.files?.length > 0 && <WorkPane run={{ files: run.files }} />}
+  </>;
 };
 
 // What one agent left for the next. The note was already written and already re-seeded into
@@ -133,16 +96,10 @@ const NOTE_FIELDS = ["found", "did", "next"];
 const noteBody = (n) => String(n || "").replace(/^HANDOVER NOTE\s*/i, "").trim();
 
 const NoteChip = ({ onOpen }) => (
-  <Tooltip arrow title="what this agent left for whoever picks the task up next">
-    <Box onClick={(e) => { e.stopPropagation(); onOpen(); }}
-      sx={{ display: "inline-flex", alignItems: "center", gap: 0.3, px: 0.6, height: 16,
-        borderRadius: 0.75, bgcolor: "var(--tq-inset, #e3e6e1)", border: "1px solid var(--tq-border, #d2d6cf)", cursor: "pointer",
-        "&:hover": { bgcolor: "var(--tq-inset, #d2d6cf)" } }}>
-      <Typography sx={{ color: ROLES.working.ink, fontWeight: 600, fontSize: 8.5, letterSpacing: ".05em" }}>
-        ✎ NOTE
-      </Typography>
-    </Box>
-  </Tooltip>
+  <Chip size="small" label="note" icon={<StateGlyph mark="📄" size={13} />} title="what this agent left for whoever picks the task up next"
+    onClick={(e) => { e.stopPropagation(); onOpen(); }}
+    sx={{ ...chipSx, bgcolor: ROLES.working.tint, border: `1px solid ${ROLES.working.bd}`, color: ROLES.working.ink, cursor: "pointer",
+      "& .MuiChip-icon": { color: "inherit", fontSize: 13, ml: 0.75, mr: -0.5 } }} />
 );
 
 // found / did / next as sections, each with its own colour and icon so the eye can jump
@@ -187,7 +144,7 @@ const NoteDialog = ({ open, task, onClose }) => {
         {secs.length ? secs.map(([k, v]) => (
           <Box key={k} sx={{ mb: 1, px: 1.25, py: 0.9, bgcolor: SECTION[k].bg,
             border: `1px solid ${SECTION[k].bd}`, borderRadius: 2 }}>
-            <Typography variant="caption" sx={{ color: SECTION[k].fg, fontWeight: 600, fontSize: 9.5,
+            <Typography variant="caption" sx={{ color: SECTION[k].fg, fontWeight: 600, fontSize: 11,
               letterSpacing: ".08em", display: "block", mb: 0.35 }}>
               <Box component="span" sx={{ display: "inline-flex", verticalAlign: "-2px", mr: 0.5 }}><StateGlyph mark={SECTION[k].icon} size={13} /></Box>{SECTION[k].title}
             </Typography>
@@ -199,7 +156,7 @@ const NoteDialog = ({ open, task, onClose }) => {
         {/* the note is the agent's account of itself; this is git's */}
         {files.length > 0 && (
           <Box sx={{ mt: 1.5 }}>
-            <Typography variant="caption" sx={{ color: ROLES.working.ink, fontWeight: 600, fontSize: 9.5,
+            <Typography variant="caption" sx={{ color: ROLES.working.ink, fontWeight: 600, fontSize: 11,
               letterSpacing: ".08em", display: "block", mb: 0.5 }}>
               ✎ FILES IT TOUCHED — {files.length}, per git
             </Typography>
@@ -207,10 +164,10 @@ const NoteDialog = ({ open, task, onClose }) => {
               {files.map((f, i) => (
                 <Box key={f.path} sx={{ display: "flex", gap: 1, alignItems: "baseline", px: 1, py: 0.45,
                   borderTop: i ? `1px solid ${BORDER}` : "none" }}>
-                  <Typography sx={{ ...mono, color: INK, fontSize: 10.5, flex: 1, minWidth: 0 }} noWrap
+                  <Typography sx={{ ...mono, color: INK, fontSize: 11, flex: 1, minWidth: 0 }} noWrap
                     title={f.path}>{f.path}</Typography>
-                  <Typography sx={{ ...mono, color: "var(--tq-success, #47654a)", fontSize: 10 }}>+{f.added}</Typography>
-                  <Typography sx={{ ...mono, color: "var(--tq-danger, #6b2733)", fontSize: 10 }}>−{f.removed}</Typography>
+                  <Typography sx={{ ...mono, color: "var(--tq-success, #47654a)", fontSize: 11 }}>+{f.added}</Typography>
+                  <Typography sx={{ ...mono, color: "var(--tq-danger, #6b2733)", fontSize: 11 }}>−{f.removed}</Typography>
                 </Box>
               ))}
             </Box>
@@ -241,16 +198,14 @@ const localToday = () => {
   const d = new Date();
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 };
-// a run's status in the agent vocabulary the rest of the app speaks (taskLifecycle.AGENT)
-const RUN_WORD = { running: AGENT.working, stopped: AGENT.stopped, failed: AGENT.stopped, error: AGENT.stopped };
+// ...each headed by its state's own mark and colour, off the table the Tasks list draws them from (lanes.json through ROLES, ui.stateOf): "agent working"
+// was green here and slate there, "waiting for your input" an alarm's red here and sage there (2026-12-27)
+const colOf = (key, m) => ({ key, title: m.word, mark: m.mark, ink: ROLES[m.role].mark });
 const COLS = [
-  { key: "queued", title: LANE_META.queued.word, dot: "#867f74" },
-  { key: "working", title: LANE_META.working.word, dot: "#6f8a6e" },
-  { key: "blocked", title: LANE_META.blocked.word, dot: ALERT },
+  colOf("queued", LANE_META.queued), colOf("working", LANE_META.working), colOf("blocked", LANE_META.blocked),
   // ...one name for both lanes it holds (the owner, 2026-10-28): "stopped and saved · agent stopped" wrapped to two lines at 1366px - a
   // session ended by you is an agent stopped too
-  { key: "left", title: LANE_META.stopped.word, dot: "#a09787" },
-  { key: "agentdone", title: KIND_META.chat_done.word, dot: "#47654a" },
+  colOf("left", LANE_META.stopped), colOf("agentdone", KIND_META.chat_done),
 ];
 
 // ...and the column of agents waiting on the owner says "agent ready for you" for chat tasks (the owner, 2026-11-05: their next move can be any
@@ -308,10 +263,10 @@ export default function BoardView({ onOpenTask, active = true }) {
           push the page sideways */}
       <Box sx={{ display: "flex", alignItems: "center", mb: 1.25, gap: 1.5, flexWrap: "wrap" }}>
         <Typography sx={{ color: INK, fontWeight: 600, fontSize: 15, flex: "1 1 auto" }}>Agent board</Typography>
-        {view === "notes" && <Typography variant="caption" sx={{ color: FAINT, fontSize: 10.5 }}>
+        {view === "notes" && <Typography variant="caption" sx={{ color: FAINT, fontSize: 11 }}>
           Short-lived task and checkout coordination — agents read it before starting; hard-earned reusable discoveries belong in the Hub.
         </Typography>}
-        {view === "floor" && <Typography variant="caption" sx={{ color: FAINT, fontSize: 10.5 }}>
+        {view === "floor" && <Typography variant="caption" sx={{ color: FAINT, fontSize: 11 }}>
           One desk per agent that can run at once — an empty desk is capacity you are not using.
         </Typography>}
         {/* the same board, two ways to look at it - columns to move work, the floor to see how
@@ -382,6 +337,7 @@ export default function BoardView({ onOpenTask, active = true }) {
             && (col.key !== "agentdone" || ["approve", "owed", "unsendable"].includes(t.State?.key) || String(t.ClosedAt || t.UpdatedAt || "").startsWith(today) || t.OnWorkToday));
           // rank mode: the Queued lane reads top-down in the order the funnel will take them
           if (col.key === "queued") cards.sort((a, b) => (b.Queued?.value ?? 0.5) - (a.Queued?.value ?? 0.5));
+          const title = titleOf(col, cards);
           return (
             // the lanes run to the bottom of the window: four columns of different heights
             // read as four unrelated boxes floating on the page
@@ -390,15 +346,15 @@ export default function BoardView({ onOpenTask, active = true }) {
                 // stacked on a phone, an EMPTY column that keeps a desktop's height is 200px of
                 // "Nothing here." between you and the column that has the work in it
                 minHeight: { xs: cards.length ? 200 : 0, md: "calc(100vh - 190px)" }, alignSelf: "stretch" }}>
-              {/* the dot and the count on the title's FIRST line: a title that wraps ("stopped and saved · agent stopped" on a laptop) dropped
+              {/* the mark and the count on the title's FIRST line: a title that wraps ("stopped and saved · agent stopped" on a laptop) dropped
                   both to the middle of two lines, out of line with the columns beside it (the 2026-10-27 sweep) */}
               <Box sx={{ display: "flex", alignItems: "flex-start", gap: 0.6, px: 0.4, pb: 0.85 }}>
-                <Box sx={{ width: 7, height: 7, mt: "5px", flexShrink: 0, borderRadius: "50%", bgcolor: col.dot }} />
-                <Typography variant="body2" sx={{ color: INK, fontWeight: 600, flex: 1, fontSize: 11.5 }}>{titleOf(col, cards)}</Typography>
-                <Chip size="small" label={cards.length} sx={{ height: 16, fontSize: 9.5, bgcolor: PANEL,
+                <Box sx={{ mt: "2px", flexShrink: 0, color: col.ink }}><StateGlyph mark={col.mark} size={14} /></Box>
+                <Typography variant="body2" sx={{ color: INK, fontWeight: 600, flex: 1, fontSize: 12, lineHeight: 1.5 }}>{title}</Typography>
+                <Chip size="small" label={cards.length} sx={{ height: 18, fontSize: SMALL, bgcolor: PANEL,
                   border: `1px solid ${BORDER}`, color: DIM, "& .MuiChip-label": { px: 0.65 } }} />
               </Box>
-              {col.key === "agentdone" && <Typography variant="caption" sx={{ display: "block", color: FAINT, fontSize: 10, px: 0.4, mb: 0.85, lineHeight: 1.3 }}>
+              {col.key === "agentdone" && <Typography variant="caption" sx={{ display: "block", color: FAINT, fontSize: SMALL, px: 0.4, mb: 0.85, lineHeight: 1.3 }}>
                 Finished today, or a reply it drafted waiting for your yes — search finds older finished work.
               </Typography>}
               {!cards.length && <Empty>Nothing here.</Empty>}
@@ -410,54 +366,35 @@ export default function BoardView({ onOpenTask, active = true }) {
                 // role is the one coding agent, so the name worth showing is the BRAIN. A live session knows
                 // exactly what it launched (`cli`); an idle one takes the brain settings name.
                 const brain = live[t.TaskId]?.cli || brains[assignedAgent(t.Assignee) || codingAgent(agents, kinds)] || "";
-                const badge = agentBadge(chat ? agentName(t) : (brain || shownAgent(live[t.TaskId])),   /* the tool, else Taskuary */
-                  t.RunStatus, !!live[t.TaskId]);
+                const run = live[t.TaskId], on = run && elapsed(run.StartedAt), word = stateWord(t, title);
+                const who = run || t.RunStatus || assignedAgent(t.Assignee) ? (chat ? AGENT_SHOWN : brain || AGENT_SHOWN) : "";
+                const review = t.ReviewStatus && (t.ReviewStatus === "pending" || t.Status !== "done");
                 return (
                 <Box key={t.TaskId} data-tq-board-task={t.TaskId} onClick={() => onOpenTask(t.TaskId)}
-                  sx={{ ...card, ...hoverable, p: 1.1, mb: 0.9, cursor: "pointer",
-                    position: "relative",
-                    ...(badge ? { mt: 1.1, borderColor: `${badge.color}55` } : {}) }}>
-                  {badge && (
-                    <Typography variant="caption" title={`${badge.word} · ${badge.cli}`} sx={{ ...mono, position: "absolute", top: -8, left: 10,
-                      px: 0.6, fontSize: 9, fontWeight: 600, lineHeight: "13px", letterSpacing: ".06em",
-                      color: badge.color, bgcolor: PANEL, border: `1px solid ${badge.color}55`,
-                      borderRadius: 1 }}>
-                      {badge.word}
-                    </Typography>
-                  )}
-                  <Box sx={{ display: "flex", alignItems: "center", gap: 0.6 }}>
-                    <Typography variant="caption" sx={{ ...mono, color: "var(--tq-link, #55697a)", fontWeight: 600, fontSize: 10,
-                      whiteSpace: "nowrap", flexShrink: 0 }}>{t.ref}</Typography>
-                    <ChannelIcon channel={t.Source} sx={{ fontSize: 12 }} />
-                    {assignedAgent(t.Assignee) && !badge && <Chip size="small" icon={<TaskuaryMark size={10} />}
-                      label={chat ? AGENT_SHOWN : (brain || AGENT_SHOWN)}
-                      title={`${chat ? AGENT_SHOWN : brain || AGENT_SHOWN} works this task`}
-                      sx={{ height: 15, fontSize: 8.5, bgcolor: "var(--tq-inset, #e3e6e1)", color: "var(--tq-success, #47654a)",
-                        "& .MuiChip-label": { px: 0.55 }, "& .MuiChip-icon": { ml: 0.35 } }} />}
-                    {t.RunStatus && (
-                      <Chip size="small" label={`${chat ? AGENT_SHOWN : brain || AGENT_SHOWN} · ${t.State?.key === "blocked" ? (chat ? KIND_META.chat_ready.word : AGENT.waiting) : RUN_WORD[t.RunStatus] || t.RunStatus}`
-                        + (live[t.TaskId] ? ` · ${elapsed(live[t.TaskId].StartedAt)}` : "")}
-                        sx={{ height: 15, fontSize: 8.5, fontWeight: 600, "& .MuiChip-label": { px: 0.7 },
-                          bgcolor: t.RunStatus === "running" ? "var(--tq-inset, #eae4d8)" : t.RunStatus === "error" ? "var(--tq-inset, #f0e2e4)" : "var(--tq-inset, #dfeade)",
-                          color: t.RunStatus === "running" ? "var(--tq-link, #55697a)" : t.RunStatus === "error" ? "var(--tq-danger, #6b2733)" : "var(--tq-success, #47654a)" }} />
-                    )}
-                    {t.HandoverNote && <NoteChip onOpen={() => setNoteFor(t)} />}
-                    <Box sx={{ flex: 1 }} />
-                    <Typography variant="caption" sx={{ color: FAINT, fontSize: 9.5 }}>{timeAgo(t.CreatedAt)}</Typography>
-                  </Box>
-                  <Typography variant="body2" sx={{ color: INK, fontWeight: 600, fontSize: 12, lineHeight: 1.35, mt: 0.4,
+                  sx={{ ...card, ...hoverable, p: 1.1, mb: 0.9, cursor: "pointer" }}>
+                  <Typography variant="body2" sx={{ color: INK, fontWeight: 600, fontSize: 12.5, lineHeight: 1.35, overflowWrap: "anywhere", textWrap: "pretty",
                     display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical", overflow: "hidden" }}>
                     {t.Title}
                   </Typography>
+                  <Box sx={{ display: "flex", alignItems: "center", gap: 0.6, mt: 0.35, minWidth: 0 }}>
+                    <ChannelIcon channel={t.Source} sx={{ fontSize: 13, flexShrink: 0 }} />
+                    <Typography noWrap data-tq-board-who="" title={[t.ref, t.Kind, who && on ? `${who}, running for ${on}` : who].filter(Boolean).join(" · ")}
+                      sx={{ color: FAINT, fontSize: SMALL, flex: 1, minWidth: 0 }}>
+                      <Box component="span" sx={{ color: "var(--tq-link, #55697a)", fontWeight: 600, fontVariantNumeric: "tabular-nums" }}>{t.ref}</Box>
+                      {who ? ` · ${who}` : ""}{on ? ` for ${on}` : ""}{t.RunStatus === "error" && <Box component="span" sx={{ color: "var(--tq-danger, #6b2733)" }}> · failed</Box>}
+                    </Typography>
+                    {/* ...its age closes this line, so the title has the whole width */}
+                    <Typography variant="caption" sx={{ color: FAINT, fontSize: SMALL, whiteSpace: "nowrap", flexShrink: 0 }}>{timeAgo(t.CreatedAt)}</Typography>
+                  </Box>
                   {t.Skill && (
                     <Typography variant="caption" title={t.Skill.uses?.length ? `uses ${t.Skill.uses.join(", ")}` : ""}
-                      sx={{ color: "var(--tq-warning, #6b5f45)", display: "block", mt: 0.35, fontSize: 9.5, fontWeight: 600,
+                      sx={{ color: "var(--tq-warning, #6b5f45)", display: "block", mt: 0.35, fontSize: SMALL, fontWeight: 600,
                         whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
                       Skill · {t.Skill.title}
                     </Typography>
                   )}
                   {!t.Skill && t.Source === "report" && t.SearchSources && (
-                    <Typography variant="caption" sx={{ color: "var(--tq-warning, #6b5f45)", display: "block", mt: 0.35, fontSize: 9.5,
+                    <Typography variant="caption" sx={{ color: "var(--tq-warning, #6b5f45)", display: "block", mt: 0.35, fontSize: SMALL,
                       whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
                       Report · {String(t.SearchSources).split(",")[0]}
                     </Typography>
@@ -465,24 +402,21 @@ export default function BoardView({ onOpenTask, active = true }) {
                   {/* a held-back dispatch says so ON the card - who it waits for and why, readable
                       without hovering anything */}
                   <QueuedStart taskId={t.TaskId} queued={t.State?.column === "queued" ? t.Queued : null} onChanged={load} compact />
-                  {live[t.TaskId] && <LiveTail run={live[t.TaskId]} chat={chat} name={agentName(t)} />}
-                  <Box sx={{ display: "flex", alignItems: "center", gap: 0.6, mt: 0.6 }}>
-                    <Chip size="small" label={t.Kind} sx={{ height: 15, fontSize: 8.5, bgcolor: PANEL2,
-                      border: `1px solid ${BORDER}`, color: DIM, "& .MuiChip-label": { px: 0.7 } }} />
-                    {t.ReviewStatus && <ActionChip reviewStatus={t.ReviewStatus} taskStatus={t.Status}
+                  {run && <LiveTail run={run} chat={chat} name={agentName(t)} />}
+                  {(word || review || t.HandoverNote || t.Waiting > 0) && <Box sx={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: 0.6, mt: 0.7 }}>
+                    {word && <StateChip task={t} />}
+                    {review && <ActionChip reviewStatus={t.ReviewStatus} taskStatus={t.Status}
                       action={t.ReviewKind === "auto" ? "auto" : "draft"} />}
+                    {t.HandoverNote && <NoteChip onOpen={() => setNoteFor(t)} />}
                     {/* the funnel is invisible until it isn't: a queued prompt is a promise the owner made
                         to this agent, and the card is where they look for it */}
                     {t.Waiting > 0 && (
                       <Chip size="small" onClick={(e) => { e.stopPropagation(); setFeedTask(t.TaskId); setFeedOpen(true); }}
-                        label={`✎ ${plural(t.Waiting, "queued prompt")}`}
+                        label={plural(t.Waiting, "queued prompt")}
                         title="waiting in the funnel - lands at the agent's next stop; click to add more"
-                        sx={{ height: 15, fontSize: 8.5, bgcolor: "var(--tq-tint-brass, #f1ead9)", border: "1px solid var(--tq-border, #d8cfbe)", color: "var(--tq-warning, #6b5f45)", fontWeight: 600,
-                          cursor: "pointer", "& .MuiChip-label": { px: 0.7 } }} />
+                        sx={{ ...chipSx, bgcolor: "var(--tq-tint-brass, #f1ead9)", border: "1px solid var(--tq-border, #d8cfbe)", color: "var(--tq-warning, #6b5f45)", cursor: "pointer" }} />
                     )}
-                    <Box sx={{ flex: 1 }} />
-                    <Typography variant="caption" sx={{ color: "var(--tq-link, #55697a)", fontWeight: 600, fontSize: 9.5 }}>open →</Typography>
-                  </Box>
+                  </Box>}
                 </Box>
                 );
               })}

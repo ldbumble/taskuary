@@ -311,7 +311,7 @@ def check_task(store, task_id: int) -> dict:
             if old.get('unread', 0) < UNREAD: seen[k] = {'sha': '', 'state': 'unread', **old, 'unread': old.get('unread', 0) + 1}
             # ...no longer known to be running (pending), and its verdict still waited for: said where he sees it, once, when no turn is at work to be cut
             if seen[k]['unread'] >= UNREAD and not seen[k].get('said') and (old.get('state') in (None, 'pending', 'unread') or old.get('owed')) \
-                    and not general.working(store, task_id): seen[k]['said'] = True; dark.append(f'- {k}: {str(e)[:200]}')
+                    and not general.working(store, task_id): dark.append((k, f'- {k}: {str(e)[:200]}'))
             continue
         if old.get('sha') != pr['sha'] or old.get('state') == 'none': old = {}
         state = 'pending' if ck['pending'] else ck['state']
@@ -319,14 +319,17 @@ def check_task(store, task_id: int) -> dict:
         if state in ('pending', 'none'): continue
         if old.get('owed') or old.get('state') == 'pending' or (old and state != old['state']) or (not old and _unseen(store, task_id, w.get('number'), ck.get('at'))):
             seen[k]['owed'] = True; news.append((k, w, pr['sha'], ck))
+    # ...closed while GitHub was read: nothing is said on it and nothing starts - neither line below may open it again; what it would have heard stays owed
+    if (store.get_task(task_id) or {}).get('Status') in ('done', 'dropped'): dark, news = [], []
     told = bool(news) and checkback.may_speak(store, task_id)
     if told:
         for k, *_ in news: seen[k].pop('owed')
+    for k, _ in dark: seen[k] = {**seen[k], 'said': True}          # ...a record of its own: `was` holds the one it had, and what moved is what is kept
     if seen != was: _keep(store, task_id, {**record(store, task_id), 'checks': seen})
     for w, pr in over: pr_ended(store, task_id, w, pr)
     # ...no event of the agent's work, so it wakes nobody (locked rule 3): on the task, back in front of him, and heard by its next turn
     if dark:
-        said = "GitHub's checks could not be read, so nothing here knows whether they passed:\n" + '\n'.join(dark)
+        said = "GitHub's checks could not be read, so nothing here knows whether they passed:\n" + '\n'.join(x for _, x in dark)
         general.nobody(store, task_id, said, 'ci', 'its checks could not be read'); general.untold(store, task_id, said, None)
     if not told: return {'state': state, 'told': False}
     said = '\n'.join(_checks_said(*x[1:]) for x in news)

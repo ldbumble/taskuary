@@ -410,6 +410,25 @@ class CiLoopTests(unittest.TestCase):
         self.assertIn('o/r#7', said()[0]); self.assertIn('401', said()[0]); self.assertEqual(s.get_task(tid)['Status'], 'open')
         self.assertIn('none of the 2 failed', self.check(s, tid, state='success', failed=[])[1], 'and told once GitHub answers')
 
+    def test_checks_unread_while_its_agent_worked_are_said_once_when_it_stops(self):
+        from taskuary import general
+        s = armed(MemoryStore()); tid = self._task_with_pr(s); said = lambda: [c for c in s.list_comments(tid) if 'could not be read' in c['Body']]
+        with mock.patch.object(general, 'working', return_value=True):
+            for _ in range(ci.UNREAD + 1): self.check(s, tid, unread='503')
+        self.assertFalse(said())
+        for _ in range(3): self.check(s, tid, unread='503')
+        self.assertEqual(len(said()), 1)
+
+    def test_a_task_he_closed_while_github_was_read_stays_closed(self):
+        s = armed(MemoryStore())
+        for ck, reads in (({'unread': '503'}, ci.UNREAD), ({}, 1)):
+            with self.subTest(ck):
+                tid = self._task_with_pr(s); lines = len(s.list_comments(tid)); real = ci.watched
+                for _ in range(reads - 1): self.check(s, tid, **ck)
+                def closes(store, t): w = real(store, t); s.update_task(t, {'Status': 'done'}, 'owner'); return w
+                with mock.patch.object(ci, 'watched', side_effect=closes): self.check(s, tid, how='', **ck)
+                self.assertEqual((s.get_task(tid)['Status'], len(s.list_comments(tid))), ('done', lines))
+
     def test_checks_already_told_that_cannot_be_read_again_are_no_news(self):
         s = armed(MemoryStore()); tid = self._task_with_pr(s); self.check(s, tid)
         for _ in range(ci.UNREAD + 1): self.check(s, tid, unread='503')

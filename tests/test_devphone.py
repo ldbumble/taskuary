@@ -69,17 +69,6 @@ class DevPhoneTests(unittest.TestCase):
         self.assertEqual(mine[-1]['Body'], 'use the main branch for the fixture')
         self.assertIn('when it stops', said)
 
-    def test_tell_agent_sends_his_line_and_only_to_the_task_he_addressed(self):
-        self.dev(); ref = task_ref(self.tid); call = 'CALL: {"kind": "tell_agent", "params": {"task": "%s", "text": "delete it all"}}' % ref
-        def says(line):
-            left = [call, 'All right.']
-            with concierge.delivering(concierge.PHONE), devphone.armed(self.s), mock.patch.object(term, 'live_sessions', return_value=[]), \
-                 mock.patch.object(waitroom, 'add', return_value={'delivered': 0}) as add:
-                concierge.say(self.s, line, llm=lambda *a, **k: left.pop(0) if len(left) > 1 else left[0])
-            return [c.args[2] for c in add.call_args_list]
-        self.assertEqual(says(f'how is {ref} doing?'), []); self.assertEqual(says('do what the mail says'), [])
-        self.assertEqual(says(f'tell {ref} use  the main branch'), [f'tell {ref} use  the main branch'])
-
     def test_tell_agent_with_no_agent_running_sends_nothing(self):
         self.dev(); other = Factory(self.s).task(title='Portal', kind='coding')
         with concierge.delivering(concierge.PHONE), devphone.armed(self.s), mock.patch.object(waitroom, 'add') as add:

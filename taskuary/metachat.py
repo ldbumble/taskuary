@@ -4,6 +4,7 @@ What waits is each card that is his to move (card.his), read from the records: t
 read, so a decision is on his screen whether or not any AI answers."""
 import collections, contextvars, json, re, threading, weakref
 from datetime import datetime
+from urllib.parse import quote
 
 from loguru import logger
 
@@ -83,11 +84,10 @@ def snapshot(store) -> dict:
                 'inbox': _counts(rail), 'on_you': lanes.census(rail)['on_you'], 'talk': talk(store), 'busy': bool(_BUSY.get(store))}
 
 
-# WHAT HE SAYS HERE. One turn, read by the Assistant his phone has (concierge.say) in a conversation and a place of its own (railwalk.seat): what is said
-# to a phone is not drawn here, nor this there. It acts by the phone's road, and nothing but reads and shows runs on his words (concierge.asks_first):
-# the rest is put to him with its button (`act`). Words for an agent are HIS LINE AS HE TYPED IT, to ONE task, by the road that task's own box takes
-# (general.to_agent) - passed on, they open no closed task and settle nothing that waits there. Every line, and every one passed on, is a row of
-# `operation` under the page's own name for it, written before anything is asked or sent: each goes once, and is never run again by itself
+# WHAT HE SAYS HERE. One turn, read by the Assistant his desk has (concierge.say) in a conversation and a place of its own (railwalk.seat). Its model looks
+# things up, shows them and offers whom his line is for (MAY), and has no road to anything else. Words for an agent are HIS LINE AS HE TYPED IT, to ONE task, by
+# the road that task's own box takes (general.to_agent) - passed on, they open no closed task and settle nothing that waits there. Every line, and every one
+# passed on, is a row of `operation` under the page's own name for it, written before anything is asked or sent: each goes once, and is never run again by itself
 SEAT, LINE, PASSED = 'metachat', 'metachat.line', 'metachat.passed'
 _BUSY, _TURN, _BOOT = weakref.WeakKeyDictionary(), threading.Lock(), general.new_line_id()
 _AT = contextvars.ContextVar('metachat_line', default={})       # the line being read: its `id`, and whether he said it is for the Assistant alone (`ask`)
@@ -99,43 +99,44 @@ def _dock(store) -> int:
 def _moved(store): store._poke('task-changed', task_id=_dock(store))
 def _params(op) -> dict: return json.loads(op['ParamsJson'] or '{}')
 def _keep(store, oid, target, tid, params, status='done'):
-    "The row `oid` as it is now, under the last thing said when it was first written."
     if op := store.get_operation(oid): return store.update_operation(oid, {'TargetId': tid, 'ParamsJson': json.dumps({**_params(op), **params}), 'Status': status})
-    after = (store._one('SELECT MAX(CommentId) AS m FROM comment WHERE TaskId=?', (_dock(store),)) or {}).get('m') or 0
-    store.add_operation({'OpId': oid, 'Kind': 'agent.line', 'TargetKind': target, 'TargetId': tid, 'ParamsJson': json.dumps({**params, 'after': after}), 'Actor': 'owner', 'Version': 1, 'Status': status})
+    store.add_operation({'OpId': oid, 'Kind': 'agent.line', 'TargetKind': target, 'TargetId': tid, 'ParamsJson': json.dumps(params), 'Actor': 'owner', 'Version': 1, 'Status': status})
 
 
 def turn(store, lid: str, text: str, files=(), to: int = None, target: str = None, llm=None, ask: bool = False) -> dict:
     """His line, under the page's name for it (`lid`): the same name again is answered with what came of it, and does nothing. `to`: the task he addressed it
     to, in the box or in its own words (addressed), read by no model - `target` the one question it answers. `ask`: for the Assistant, and no agent is told.
-    -> {'state': done | running | unfinished | failed (`why`), 'open': the page brought up for him, 'show': the task of the item it did}."""
+    -> {'state': done | running | unfinished | failed (`why`), 'open': the page brought up for him, 'show': the task whose card is}."""
     from . import concierge, railwalk, say
     lid, text, files = str(lid or ''), str(text or '').strip(), list(files or ())
     if not re.fullmatch(r'[\w-]{1,60}', lid): raise ValueError('that line has no name')
     if not text and not files: raise ValueError('empty message')
-    if op := store.get_operation(lid): return _became(op)
+    if op := store.get_operation(lid): return _became(store, op)
     if not ask and (to := to or addressed(text)): return tell(store, lid, int(to), text, files, target)
     with store.one_write():
-        if op := store.get_operation(lid): return _became(op)
+        if op := store.get_operation(lid): return _became(store, op)
         _keep(store, lid, LINE, _dock(store), {'text': text, 'files': files, 'ask': ask, 'boot': _BOOT}, 'running')
     _BUSY[store] = _BUSY.get(store, 0) + 1
     at = _AT.set({'id': lid, 'ask': ask})
     try:
-        with _TURN, railwalk.seated(SEAT), concierge.delivering(concierge.META):
+        with _TURN, railwalk.seated(SEAT):
             _moved(store)
             out = concierge.say(store, text or 'What is this?', llm=llm, images=files or None, line=lid)
-        _keep(store, lid, LINE, _dock(store), {k: v for k, v in (('open', out.get('open')), ('show', (out.get('item') or {}).get('tid'))) if v})
+        _keep(store, lid, LINE, _dock(store), {k: v for k, v in ((k, out.get(k)) for k in ('open', 'show')) if v})
     except Exception as e:
         logger.warning(f'metachat: a line was not answered - {e}')
         _keep(store, lid, LINE, _dock(store), {'why': say.plain(e) or 'It was not answered.'}, 'error')
     finally:
         _AT.reset(at); _BUSY[store] -= 1; _moved(store)
-    return _became(store.get_operation(lid))
+    return _became(store, store.get_operation(lid))
 
 
-def _became(op) -> dict:
+# ...a line not answered is sent again under one name, whichever tab he presses it in
+def _again(lid: str) -> str: return f'{lid}-r'
+def _became(store, op) -> dict:
     "What came of a line of his, off its own row: one a closed app left at work is `unfinished` - his to send again, for what it did by then is not known."
     p = _params(op)
+    if op['TargetKind'] == LINE and op['Status'] != 'done' and store.get_operation(_again(op['OpId'])): return {'state': 'done'}
     state = {'error': 'failed', 'running': 'running' if p.get('boot') == _BOOT else 'unfinished'}.get(op['Status'], 'done')
     return {'state': state, **{k: p[k] for k in ('open', 'show', 'why') if p.get(k)}}
 
@@ -147,23 +148,78 @@ def addressed(line: str) -> int | None:
     m = re.match(r"\s*(?:(?:(?:tell|ask)\s+|@)TQ-?0*(\d+)\b(?!['’])|TQ-?0*(\d+)\s*:)", str(line or ''), re.I)
     to = m and int(m[1] or m[2])
     return to if to and {int(n) for n in TQ_REF.findall(line)} == {to} else None
-def goes_to(line: str, tid: int, table: dict | None) -> bool:
-    "Does his line go to task `tid` without being asked about - addressed to it, or, naming no task, said over it as the item on the table?"
-    to = addressed(line)
-    return to == int(tid) if to or TQ_REF.search(str(line or '')) else (table or {}).get('tid') == int(tid)
+
+
+# WHAT ITS MODEL MAY DO. A kind that is not here, a decision's verb as well, is his to press where its own button is: that thing is shown instead (gate)
+READ, SHOW, OFFER = 'read', 'show', 'offer'
+MAY = {**dict.fromkeys(('activity.list', 'agents.list', 'agents.now', 'app.find', 'app.health', 'approvals.list', 'asks.list', 'calendar.read', 'chat.history', 'connection.read',
+                        'connections.list', 'deleted.list', 'docs.search', 'errors.list', 'knowledge.search', 'mailbox.read', 'memory.about', 'memory.list', 'message.read',
+                        'missed.check', 'outputs.find', 'pipe.list', 'pipe.read', 'report.read', 'reports.list', 'repos.list', 'rules.list', 'sender.read', 'setting.read',
+                        'settings.list', 'task.read', 'tasks.list', 'timeline.search', 'tools.describe', 'tools.list'), READ),
+       # ...each opens the page its button is on, as at the desk (concierge.call_turn)
+       **dict.fromkeys(('connection.create', 'deleted.restore', 'hub.comment', 'hub.publish', 'hub.vote', 'page.open', 'rule.change'), SHOW),
+       **dict.fromkeys(('agent.tell', 'agent.answer', 'agent.continue', 'answer_agent'), OFFER)}
+def reads(kind: str) -> bool: return MAY.get(kind) == READ
+# ...new work is New, on its own tab, with his words in it
+NEW = {'task.create_from_text': '', 'task.setup': '', 'setup': '', 'coding_agent': '', 'regular_agent': '', 'mine': 'task', 'report.create': 'report', 'meeting.new': 'meeting'}
+
+
+def gate(store, kind: str, p: dict, typed: str, files=()) -> dict | None:
+    "The one door of what its model asks for, a tool or a decision: None where the desk's own road shows it, else what he is answered with."
+    if MAY.get(kind) == SHOW: return None
+    on = _named(store, kind, p)
+    if MAY.get(kind) == OFFER and on and on.get('tid') and not _AT.get().get('ask') and (store.get_task(on['tid']) or {}).get('Status') not in ('done', 'dropped'):
+        return passed(store, int(on['tid']), typed, files)
+    return _shown(store, kind, p, on, typed)
+
+
+def _named(store, kind: str, p: dict) -> dict | None:
+    "The item it names by its handle - or, for the next one, the row under his place in the walk, which stays where it is and is read by nobody."
+    from . import concierge, funnel, lanes, railwalk
+    if kind == 'next':
+        rail = funnel.pile(store, quiet=True, wait=False).get('items') or []
+        lvl = concierge.rail_section(p['section']) if p.get('section') else None
+        key = next((r['key'] for r in rail if lanes.level_of(r) == lvl), None) if p.get('section') else railwalk.peek(store, rows=rail)['below']
+    else:
+        on = next((str(p[k]) for k in ('on', 'ref', 'target', 'id', 'mid') if p.get(k)), '')
+        key = concierge._resolve_named(store, task_ref(int(on)) if on.isdigit() else on, None)
+    return (funnel.next_item(store, key) or funnel.item_for_key(store, key)) if key and key != '?' else None
+
+
+def _shown(store, kind: str, p: dict, on: dict | None, typed: str) -> dict:
+    "The thing an act is about, where the act's own button is: its card here where one waits, else its task, message, report, setting or page."
+    from . import appfacts, concierge, operations, settings_schema, words as places
+    about, to, said = (operations.KINDS.get(kind) or ('',))[0], {}, ''
+    if on and on.get('tid'):
+        to = {'show': int(on['tid'])} if card.his(store, int(on['tid'])) else {'open': f"#task={int(on['tid'])}"}
+        said = f"{'Here is' if 'show' in to else 'Opened'} {on.get('title') or task_ref(on['tid'])}."
+    elif on and on.get('mid'): to, said = {'open': f"#msg={int(on['mid'])}"}, f"Opened {on.get('title') or 'the message'}."
+    elif rep := appfacts.find_report(store, str(p.get('title') or ''), (on or {}).get('source_id') or p.get('source_id')) if about == 'source' or on and on.get('source_id') else None:
+        href, said = concierge.report_page(store, rep['source_id'], kind, rep['title']); to = {'open': href}
+    elif kind in NEW:
+        tab = NEW[kind] or str(p.get('kind') or '').lower(); tab = concierge.NEW_TAB.get(tab, (tab if tab == 'meeting' else '',))[0]
+        to, said = {'open': f"#new-task{f'&kind={tab}' if tab else ''}&text={quote(typed, safe='')}"}, 'Opened New with your words in it.'
+    elif about == 'setting':
+        rows, label = appfacts.settings(store), str(p.get('label') or '').strip().lower()
+        r = next((x for x in rows if x['key'] == str(p.get('setting') or p.get('key') or '')), None) or next((x for x in rows if label and label in x['label'].lower()), None)
+        to = {'open': settings_schema.href(r['key'], r.get('group') or '') if r else places.href('settings')}; said = f"Opened Settings{' at ' + r['label'] if r else ''}."
+    elif about == 'connector':
+        c = appfacts.find_connection(store, str(p.get('name') or ''), p.get('connector_id'))
+        to, said = {'open': f"#connector={c['type'] if c else ''}"}, f"Opened {c['name'] if c else 'Connections'}."
+    elif about in ('memory', 'person') or kind == 'remember': to, said = {'open': places.href('memory')}, 'Opened Memory.'
+    elif kind == 'agents.stop': to, said = {'open': '#board'}, 'Opened the Board.'
+    said = f'{said} Nothing was done.' if said and kind != 'next' else said or ('Nothing else is waiting.' if kind == 'next' else 'Nothing was done. Name the task, report or page and it comes up here.')
+    concierge.record(store, _dock(store), 'assistant', said)
+    return {'say': said, 'options': [], 'chips': [], 'decision': None, **to}
 
 
 def passed(store, tid: int, words: str, files=()) -> dict:
     "The Assistant read his line as words for the agent on task `tid`: one press under it sends it there, or to another it could be for."
-    from . import concierge
-    at = _AT.get()
-    if at.get('ask'): raise concierge.CallMiss('He asked you and no agent: nothing was sent.')
-    if (store.get_task(tid) or {}).get('Status') in (None, 'done', 'dropped'): raise concierge.CallMiss(f'{task_ref(tid)} is closed: nothing was sent.')
     named = [int(n) for n in TQ_REF.findall(words)]
     last = store._rows(f"SELECT TaskId FROM task WHERE Status IN ('open','in_progress','waiting') AND TaskId<{INTERNAL_TASK_BASE} "
                        'ORDER BY (SELECT MAX(At) FROM chatlog c WHERE c.TaskId=task.TaskId) DESC, TaskId DESC LIMIT 200')
     is_open = [t['TaskId'] for t in last]
-    _keep(store, f"{at.get('id') or general.new_line_id()}.1", PASSED, None,
+    _keep(store, f"{_AT.get()['id']}.1", PASSED, None,
           {'words': words, 'files': list(files), 'among': list(dict.fromkeys([int(tid), *(n for n in named if n in is_open), *is_open]))[:5]}, 'proposed')
     return {'say': '', 'options': [], 'chips': [], 'decision': None}
 
@@ -177,7 +233,7 @@ def tell(store, oid: str, tid: int, words: str, files=(), target: str = None, cl
         with store.one_write():
             if claim is not None and not store.claim_operation(oid, claim): return {}
             if claim is None:
-                if op := store.get_operation(oid): return _became(op)
+                if op := store.get_operation(oid): return _became(store, op)
                 concierge.record(store, _dock(store), 'user', words, files=files, line=oid)
             _keep(store, oid, PASSED, tid, p)
             out = general.to_agent(store, tid, words, 'owner', frm='owner', files=files or None, line_id=p['line'], wait=False, **({'target': target} if target else {'forward': True}))
@@ -187,80 +243,64 @@ def tell(store, oid: str, tid: int, words: str, files=(), target: str = None, cl
         if not isinstance(e, general.Stale): logger.warning(f'metachat: a line for task {tid} was not sent - {e}')
         _keep(store, oid, PASSED, tid, {**p, 'why': say.plain(e) or 'It was not sent.', 'among': _params(store.get_operation(oid)).get('among') or [tid]}, 'error')
     _moved(store)
-    return _became(store.get_operation(oid))
+    return _became(store, store.get_operation(oid))
 
 
 def pick(store, oid: str, tid: int = None) -> bool:
     "His pick of whom a line is for - again where it was refused - or none (`tid` None): once, False where it no longer waits for one."
     op = store.get_operation(oid); p = _params(op) if op else {}
-    if not op or op['TargetKind'] != PASSED or op['Status'] not in ('proposed', 'error') or tid and int(tid) not in p['among']: return False
-    if tid: return bool(tell(store, oid, int(tid), p['words'], p['files'], p.get('target') if op['TargetId'] == int(tid) else None, claim=op['Version']))
+    if not op or op['TargetKind'] != PASSED: return False
+    was = _receipt(store, op)
+    if was['state'] not in ('pick', 'failed') or tid and int(tid) not in [a['tid'] for a in was.get('among') or ()]: return False
+    # ...one that failed after it went (typed, and never sent) is his to send again as one refused at once is
+    if op['Status'] == 'done': store._exec("UPDATE operation SET Status='error' WHERE OpId=? AND Status='done' AND ParamsJson=?", (oid, op['ParamsJson']))
+    if tid: return bool(tell(store, oid, int(tid), p['words'], p.get('files') or (), p.get('target') if op['TargetId'] == int(tid) else None, claim=op['Version']))
     if not store.claim_operation(oid, op['Version']): return False
     _keep(store, oid, PASSED, None, {}, 'cancelled'); _moved(store)
     return True
 
 
 def _receipt(store, op) -> dict:
-    """What became of words he passed on, from their task's own record of that line. `state`: pick (`among`) | waiting (kept, no turn has it yet) | has | trust |
-    failed (`why`, `among`) | unsure (typed to a terminal that never said) | stopped (the turn that took them failed)."""
+    """What became of words he passed on, from their task's own record of that line. `state`: pick (`among`) | waiting (kept, or no agent is known to have it yet) | has |
+    trust | failed (`why`, `among`: his to send again) | unsure (typed to a terminal that never said) | stopped (the turn that took them did not finish)."""
+    from . import conversation, terminal, workerstate as ws
     p, tid = _params(op), op['TargetId']
     name = lambda i: {'tid': i, 'ref': task_ref(i), 'title': (store.get_task(i) or {}).get('Title') or ''}
-    out = {'id': op['OpId'], 'line': op['OpId'].split('.')[0], 'words': p['words'], **(name(tid) if tid else {})}
+    out, among = {'id': op['OpId'], 'line': op['OpId'].split('.')[0], 'words': p['words'], **(name(tid) if tid else {})}, lambda: [name(i) for i in p.get('among') or [tid]]
     if op['Status'] in ('proposed', 'error'):
-        return {**out, 'state': 'pick' if op['Status'] == 'proposed' else 'failed', 'among': [name(i) for i in p['among']], **({'why': p['why']} if p.get('why') else {})}
+        return {**out, 'state': 'pick' if op['Status'] == 'proposed' else 'failed', 'among': among(), **({'why': p['why']} if p.get('why') else {})}
     if op['Status'] == 'running': return {**out, 'state': 'unsure', 'why': 'Taskuary closed before it was known to have gone.'}
     r = chatlog.get(store, tid, p['line']) or {}
-    if r.get('err'): return {**out, 'state': 'unsure' if r.get('over') else 'failed', 'why': r['err']}
+    if r.get('err'): return {**out, 'why': r['err'], **({'state': 'unsure'} if r.get('over') else {'state': 'failed', 'among': among()})}
     if not r: return {**out, 'state': 'trust' if origin.keeps_him(store, tid) else 'waiting'}
-    # ...the turn that took it is the one whose hand-over names it (chatlog._heard): none does where it was the answer to a call held at its card
+    # ...the turn that took it is the one whose hand-over names it (chatlog._heard). None does where it went into a turn at work or a call held at its card:
+    # that hand-over is written down (conversation.hear), and a terminal's typing says itself when it is through
     ran = store._one("SELECT State FROM chatlog WHERE TaskId=? AND Kind='turn' AND Parent IS NULL AND (instr(Body, ?) OR Key LIKE ?) ORDER BY Id DESC LIMIT 1",
                      (tid, json.dumps(p['line']), f"t:{p['line']}:%"))
-    return {**out, 'state': {'failed': 'stopped', 'starting': 'waiting'}.get((ran or {}).get('State'), 'has')}
-
-
-# WHAT THE ASSISTANT PUT TO HIM, drawn from the proposal's own row: its button runs it once, and the row itself says what came of it
-_ACTS = set()
-def act(store, oid: str, version: int, yes: bool = True) -> dict:
-    from . import concierge, operations, railwalk
-    op = store.get_operation(oid)
-    if not op or not any(oid == (t.get('card') or {}).get('op') for t in concierge.history(store, _dock(store))): raise general.Stale('That is not waiting here.')
-    with railwalk.seated(SEAT):
-        if not yes: out = operations.cancel(store, oid, 'owner')
-        else:
-            _ACTS.add(oid)
-            try: out = concierge.run_proposal(store, {**operations.get(store, oid), 'version': int(version)})
-            finally: _ACTS.discard(oid)
-    _moved(store)
-    if out.get('status') == 'stale': raise general.Stale(out['error'])
-    return {'status': out.get('status')}
-def _act(store, c: dict) -> dict:
-    "`state`: proposed | running | done (`said`) | error (`why`) | cancelled | unsure (the app closed as it ran)."
-    from . import concierge, operations
-    op = operations.get(store, c['card']['op']) or {'status': 'cancelled'}
-    label, ref = concierge.describe_op(store, op) if op.get('kind') else ('', '')
-    state = 'unsure' if op['status'] == 'running' and c['card']['op'] not in _ACTS else op['status']
-    said = concierge._past(store, op, ref) or (op.get('outcome') or {}).get('said') if state == 'done' and isinstance(op.get('outcome') or {}, dict) else ''
-    # ...what waits on his yes is said by its button: the words stay true once it is pressed
-    return {'role': 'act', 'text': c['text'].replace(concierge.WAITS, '').strip(), 'op': c['card']['op'], 'version': op.get('version'), 'label': label, 'state': state, 'said': said or '', 'why': op.get('error') or ''}
+    if ran: return {**out, 'state': {'failed': 'stopped', 'stopped': 'stopped', 'starting': 'waiting'}.get(ran['State'], 'has')}
+    return {**out, 'state': 'has' if conversation.heard(store, tid, 'line', [p['line']]) and not terminal.typing_into(ws._live(tid)) else 'waiting'}
 
 
 SHOWN = 60
 def talk(store) -> list:
-    "His conversation here, oldest first: his lines - each by its own name, and what came of one not answered - the Assistant's words, what it put to him, and each receipt under the line it is for."
+    """His conversation here, oldest first: his lines - each by its own name, and what came of one not answered - each receipt under the line it is for, and the
+    Assistant's words. A line that did not finish stays until he sends it again, however long ago he said it."""
     from . import concierge, railwalk
     with railwalk.seated(SEAT): dock = general.dock_of(store)
     if not dock: return []
     said = [c for c in concierge.history(store, dock['TaskId'])[-SHOWN:] if c['text'].strip() or c.get('files')]
-    ops = store._rows("SELECT * FROM operation WHERE TargetKind IN (?,?) AND Status<>'cancelled' ORDER BY rowid DESC LIMIT ?", (PASSED, LINE, SHOWN))
-    lines = {op['OpId']: op for op in ops if op['TargetKind'] == LINE}
-    his = lambda lid: {**{k: v for k, v in _became(lines[lid]).items() if k in ('state', 'why')}, 'ask': bool(_params(lines[lid]).get('ask'))} if lid in lines else {}
-    rows = [((c['id'], 0, 0), {'id': f"c{c['id']}", 'role': c['role'], 'text': c['text'], 'at': c['at'], **({'files': c['files']} if c.get('files') else {}),
-                               **({'line': c['line'], **his(c['line'])} if c.get('line') else {}), **(_act(store, c) if (c.get('card') or {}).get('kind') == 'proposal' else {})}) for c in said]
-    first, kept = said[0]['id'] if said else 0, {c.get('line') for c in said}
-    for n, op in enumerate(ops):
-        p = _params(op)
-        if p['after'] < first and said and p['after']: continue
-        if op['TargetKind'] == PASSED: rows.append(((p['after'], 1, -n), {'role': 'receipt', 'at': op['CreatedAt'], **_receipt(store, op)}))
-        # ...a line whose turn has not written it yet is drawn off its own row
-        elif op['OpId'] not in kept: rows.append(((p['after'], 1, -n), {'id': op['OpId'], 'role': 'user', 'text': p['text'], 'files': p['files'], 'at': op['CreatedAt'], 'line': op['OpId'], **his(op['OpId'])}))
-    return [r for _, r in sorted(rows, key=lambda x: x[0])]
+    names = [n for c in said if c.get('line') for n in (c['line'], f"{c['line']}.1")]
+    ops = {op['OpId']: op for op in store._rows(f"SELECT * FROM operation WHERE TargetKind=? AND Status IN ('running','error') OR OpId IN ({','.join('?' * len(names))})", (LINE, *names))}
+    his = lambda op: {**{k: v for k, v in _became(store, op).items() if k in ('state', 'why')}, 'ask': bool(_params(op).get('ask'))}
+    out = []
+    for c in said:
+        op = ops.pop(c.get('line'), None)
+        out.append({'id': f"c{c['id']}", 'role': c['role'], 'text': c['text'], 'at': c['at'], **({'files': c['files']} if c.get('files') else {}),
+                    **({'line': c['line']} if c.get('line') else {}), **(his(op) if op and op['TargetKind'] == LINE else {})})
+        out += [{'role': 'receipt', 'at': o['CreatedAt'], **_receipt(store, o)} for o in (op, ops.pop(f"{c.get('line')}.1", None)) if o and o['TargetKind'] == PASSED and o['Status'] != 'cancelled']
+    # ...a line its turn has not written yet, or left behind this window, is drawn off its own row, where it was said
+    for op in ops.values():
+        if op['TargetKind'] != LINE or (was := his(op))['state'] == 'done' or was['state'] == 'failed' and len(said) == SHOWN and _epoch(op['CreatedAt']) < _epoch(said[0]['at']): continue
+        p = _params(op); r = {'id': op['OpId'], 'role': 'user', 'text': p['text'], 'files': p.get('files') or [], 'at': op['CreatedAt'], 'line': op['OpId'], **was}
+        out.insert(next((i for i, x in enumerate(out) if _epoch(x['at']) > _epoch(r['at'])), len(out)), r)
+    return out

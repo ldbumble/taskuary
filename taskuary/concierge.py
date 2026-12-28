@@ -170,7 +170,7 @@ SYSTEM = CONTRACT      # the old name, for one release
 # proposals are the desk's, so an item settled from the phone is settled everywhere.
 PHONE_CONTRACT = shipped.prompt('concierge-phone', in_part=IN_PART)
 
-DESK, PHONE, META = 'desk', 'phone', 'metachat'       # ...MetaChat acts by the phone's road (routes) on a screen that has pages to link
+DESK, PHONE = 'desk', 'phone'
 # Where this turn will be READ. Ambient, not an argument: every path into the voice (surface, say, the
 # opening line) would otherwise carry a parameter that decides nothing except how the words are shaped.
 DELIVERY = contextvars.ContextVar('taskuary_delivery', default=DESK)
@@ -178,7 +178,7 @@ DELIVERY = contextvars.ContextVar('taskuary_delivery', default=DESK)
 
 @contextmanager
 def delivering(where: str):
-    token = DELIVERY.set(where if where in (DESK, PHONE, META) else DESK)
+    token = DELIVERY.set(where if where in (DESK, PHONE) else DESK)
     try: yield
     finally: DELIVERY.reset(token)
 
@@ -1167,9 +1167,7 @@ def table_op_verb(call: dict | None) -> str | None:
 # Advisor's tint on a real verb, never a button of its own - and no line (2026-10-23). It runs nothing and draws no card to confirm: the
 # press is the confirmation - except a put-down of the item, which the owner's words press (PUT_DOWN). An act whose button lives on a page opens that page beside the answer. A phone chat has no buttons, so it keeps its text
 # yes/no (DELIVERY == PHONE). The model still picks the act; code only finds its button, or tells the model there is none.
-def routes() -> bool: return DELIVERY.get() == DESK
-# ...and what his words alone never run (toolcatalog.held): the one limit both roads of a turn, a CALL and a DECIDE, stand behind
-def asks_first(kind: str) -> bool: return DELIVERY.get() == META and toolcatalog.held(kind)
+def routes() -> bool: return DELIVERY.get() != PHONE
 # ...so "name the one you mean and I will ..." promises what this screen does: the desk brings it up, the phone does it (verify, 2026-10-19)
 def _there() -> str: return 'bring it up' if routes() else 'do it there'
 
@@ -1493,22 +1491,6 @@ def _stop_now(store, tid: int, item: dict | None, t: int | None, actor: str) -> 
     record_related(store, tid, item, 'assistant', say_)
     stopped = say_.startswith('Stopped')
     return {'say': say_, 'options': [], 'chips': [], 'decision': None, **({'did': 'agent.stop'} if stopped else {})}
-
-
-def _the_set(store, kind: str, p: dict) -> tuple:
-    "The rows a set names as they are now, each by its key - what his press is for - and the words that say so: (params, what they are)."
-    sel = p.get('select') or {}
-    hits = select_items(store, sel) if any(v not in (None, '', [], False) for v in sel.values()) else []
-    if kind == 'pipe.clear': hits = [i for i in hits if not lanes.on_you(i)]        # ...what is on him is put down by its own button (clear_selected)
-    if not hits: raise CallMiss(f'{kind} needs `select` naming rows that are there: none is. {pipe_holds(store)} Nothing was changed.')
-    names = '; '.join(_title_cut(str(i.get('title') or ''), 50) for i in hits[:4]) + (' and more' if len(hits) > 4 else '')
-    return {**p, 'select': {'keys': [i['key'] for i in hits]}}, f"{plural(len(hits), 'item')}{' until ' + str(p['until']) if p.get('until') else ''} - {names}"
-
-
-def _pass_on(store, t: int, text: str) -> dict:
-    from . import metachat
-    turn = _TURN.get() or {}
-    return metachat.passed(store, t, turn.get('typed') or text, turn.get('files') or ())
 
 
 def _stop_agents(store, tid: int, item: dict | None, p: dict, text: str, actor: str) -> dict:
@@ -2405,7 +2387,7 @@ def _system(store, llm=None) -> str:
     # or behind (2026-11-02); the bug report already says it (bugreport.py)
     from . import __version__
     from . import devphone          # ...and on the phone in Developer mode, the coding agents' tools - nowhere else
-    contract = shipped.prompt('concierge-desk' if routes() else 'concierge-phone', in_part=IN_PART, owner=_owner(store))
+    contract = shipped.prompt('concierge-phone' if DELIVERY.get() == PHONE else 'concierge-desk', in_part=IN_PART, owner=_owner(store))
     return f"{_counsel(store)}\n\n{who}{where}{pages}{devphone.block()}THIS IS TASKUARY {__version__}.\n\n{contract}"
 
 
@@ -2533,11 +2515,10 @@ def record(store, tid: int, role: str, text: str, card: dict = None, phone: bool
     # before React disables the button. The same guard also makes empty-pipe auto-advance
     # idempotent across tabs. Deliberately repeated words still record once another turn separates
     # them, so this only removes adjacent duplicates.
-    add = getattr(store, 'add_comment_once', store.add_comment)
+    # ...`line`: the name the page gave it, by which it is found again - its own row, however like the one before it
+    add = store.add_comment if line else getattr(store, 'add_comment_once', store.add_comment)
     # ...A STORE THAT REFUSES THE WRITE NEVER SWALLOWS WHAT IS SAID (a disk I/O error): the line is still answered, and the failure logged
     # ...and his line keeps what he attached to it, a field beside the words (store.add_comment: on the record, as a desk line's are)
-    # ...`line`: the name the page gave it, by which it is found again - its own row, however like the one before it
-    if line: add = store.add_comment
     try: return add(tid, actor, actor_type, body, **({'files': list(files)} if files else {}), **({'line_id': line} if line else {}))
     except Exception as e:
         logger.warning(f"the Assistant's line was not kept on task {tid} - {e}"); return None
@@ -3294,12 +3275,7 @@ def call_turn(store, tid: int, call: dict, item: dict | None, text: str, actor: 
     "done" about a number nobody checked (the owner, 2026-09-07: it cleared 13 of 72 and said done)."""
     kind, params = call['kind'], dict(call.get('params') or {})
     if toolcatalog.runs_now(kind): raise ValueError(f'{kind} is a look-up, not something to confirm')
-    it, ask = item or {}, asks_first(kind)
-    if DELIVERY.get() == META:
-        if kind in toolcatalog.SHOWS:
-            with delivering(DESK): return call_turn(store, tid, call, item, text, actor)
-        if kind == 'script.start': raise CallMiss('A script walks him through in the chat it is started in, and this is not one. Nothing was started.')
-        if kind in ('pipe.clear', 'pipe.defer', 'pipe.close'): params, named_set = _the_set(store, kind, params)
+    it = item or {}
     # ONE ROAD TO AN AGENT. The model reaches a hand-off two ways - DECIDE coding_agent/regular_agent, or this tool with
     # kind coding/general - and only the first chose the worker, the checkout and whether to start at once: the
     # same "research this" was a started researcher on one run and a bare confirm card on the next (the 2026-09-24
@@ -3346,19 +3322,19 @@ def call_turn(store, tid: int, call: dict, item: dict | None, text: str, actor: 
                                          **{k: params[k] for k in ('ref', 'target') if k in params}}
     # WHO IS WHO, KEPT AND SAID (orgchart.py, 2026-10-22): the owner's word on a person - "Erin is my manager" - is a fact about their own
     # organisation, kept at once on the desk and the phone alike, like a note on a task: nothing leaves, and the chart has no page to bring up
-    if kind == 'people.relate' and not ask: return _relate(store, tid, params, actor)
+    if kind == 'people.relate': return _relate(store, tid, params, actor)
     # ...and THE BELL'S OWN DISMISS (the owner, 2026-11-02: "clear the error on the bell"): reading it changes nothing outside, so the words
     # are the press, with the bell open or shut - and it comes back if the same thing fails again after working (problems.signature)
-    if kind == 'problems.dismiss' and not ask: return _bell(store, tid, params, actor)
+    if kind == 'problems.dismiss': return _bell(store, tid, params, actor)
     # ...and THE ADVISOR'S JOB-IDEAS PASS, NOW (the owner, 2026-11-03): its words are the press, and the pass runs off this thread
-    if kind == 'advisor.ideas' and not ask: return _lookout(store, tid)
+    if kind == 'advisor.ideas': return _lookout(store, tid)
     # ...and HOW THE OWNER WORKS WITH THEM, said in the chat (slice 7, approved 2026-10-25: "Gail moved to Ops", "forget that Ray does
     # payroll"): kept at once, the same way - written where the memory's readers read it, the line it makes untrue closed as history
     # ...and EVERY fact, not only one naming a person or a section (the owner, 2026-10-27: "it should be anything I add to memory, like 'this
     # is legacy, don't care' - the system should save that and use it everywhere"): "I don't care about the legacy export job any more" opened
     # the notes page and was never written, so triage and the report gate went on making tasks of it. LEARNED.md is the memory every reader
     # reads; a fact about nobody is general, read on every task (memory.remember)
-    if kind in ('memory.wrong', 'memory.remember') and not ask: return _landed(store, tid, kind, 0, params, lambda: _memory(store, tid, kind, params))
+    if kind in ('memory.wrong', 'memory.remember'): return _landed(store, tid, kind, 0, params, lambda: _memory(store, tid, kind, params))
     if kind == 'meeting.new': return _meeting(store, tid, item, params, text, actor)
     # ON THE DESK A NEW JOB IS NEW, FILLED IN (routes): the words on the tab that starts it, its own button the one to press
     # ...a job the model said REPEATS (`recurs`) is its agent's job too: its clock rides in the words, and the agent sets the routine up (_new)
@@ -3380,7 +3356,7 @@ def call_turn(store, tid: int, call: dict, item: dict | None, text: str, actor: 
         # TYPED WORDS START IT (the owner, 2026-11-02, superseding 2026-10-01's "never"): on a phone the yes is the words - only a coding job
         # whose checkout is still to pick waits for that pick
         prop = propose_for(store, tid, dec, None, text, actor)
-        if not ask and (prop.get('clear') or verb == 'regular_agent'): prop = _starts_now(prop)
+        if prop.get('clear') or verb == 'regular_agent': prop = _starts_now(prop)
         record_related(store, tid, item, 'assistant', prop['say'], {'kind': 'proposal', 'key': prop.get('key'), 'title': prop['label'],
                                                                     'op': prop['id'], 'tid': prop.get('tid'), 'ref': prop.get('ref')})
         return {'say': prop['say'], 'options': [], 'decision': None, 'proposal': prop}
@@ -3429,7 +3405,7 @@ def call_turn(store, tid: int, call: dict, item: dict | None, text: str, actor: 
     if kind in bulk_mod.VERBS: return _bulk(store, tid, item, kind, params, text, actor)
     if kind == 'agents.stop': return _stop_agents(store, tid, item, params, text, actor)
     if kind in toolcatalog.PAGED: return _paged(store, tid, item, kind, params, text, actor)
-    if kind in ('pipe.defer', 'pipe.close') and not ask:
+    if kind in ('pipe.defer', 'pipe.close'):
         sel = params.get('select') or {}
         hits = select_items(store, sel)
         if not any(v not in (None, '', [], False) for v in sel.values()):
@@ -3461,7 +3437,7 @@ def call_turn(store, tid: int, call: dict, item: dict | None, text: str, actor: 
         record_related(store, tid, item, 'assistant', say_)
         off = bool(table_keys) and table_keys <= {i['key'] for i in hits}
         return {'say': say_, 'options': [], 'chips': [], 'decision': {'verb': 'next' if off else 'setting'}, 'did': kind}
-    if kind == 'pipe.clear' and not ask:
+    if kind == 'pipe.clear':
         sel = params.get('select') or {}
         hits = select_items(store, sel)
         # what is on the table: the walk's own, or the item the turn is about (a batch is its members)
@@ -3542,8 +3518,6 @@ def call_turn(store, tid: int, call: dict, item: dict | None, text: str, actor: 
     # THE APP ITSELF, BY NAME (appfacts). The model says "the AR report"; the id is ours to find, and a
     # name that finds nothing never proposes - the answer lists what exists, so the next words can aim.
     named, tk = '', operations.KINDS[kind][0]
-    if ask and tk == 'pipe': named = named_set
-    if ask and tk in ('person', 'problem', 'app'): named = ', '.join(f'{k}: {v}' for k, v in params.items() if v not in (None, '', False))[:200]
     # ...except a split of a mail that has no task yet, which splits the MESSAGE (split_item, from the pile key)
     if tk in ('task', 'review') and not (kind == 'task.split' and not params.get('ref') and not it.get('tid') and it.get('mid')):
         # THE TASK NAMED (TQ-0123) OR THE ONE ON THE TABLE - never a guess, and never its mail's id, which `target`
@@ -3598,11 +3572,6 @@ def call_turn(store, tid: int, call: dict, item: dict | None, text: str, actor: 
                                "email address as `who`. Nothing was written.")
         if kind == 'agent.stop' and not _on_task(t, store) and (store.get_task(t) or {}).get('RunStatus') != 'running':
             raise CallMiss(f"No agent is running on {named} - there is nothing to stop. Nothing was changed.")
-        # ...and HIS LINE GOES TO AN AGENT BY ITSELF ONLY WHERE HE SAID WHICH (metachat.goes_to): one the model chose waits for his press
-        if kind in AS_SENT and not routes():
-            from . import metachat
-            if DELIVERY.get() == META: return _pass_on(store, int(t), text)
-            ask = not metachat.goes_to((_TURN.get() or {}).get('typed') or text, int(t), it)
         # ...and an ANSWER with nobody to hear it (real-AI walk, 2026-10-18): "tell the agent on TQ-n ..." with no session on TQ-n
         # came back as a card, and on the next try as a coding agent nobody asked for. The fact goes back, with the real roads
         # (an agent's own card on the table was built from its live session: it is the run that asked)
@@ -3709,7 +3678,7 @@ def call_turn(store, tid: int, call: dict, item: dict | None, text: str, actor: 
         named = named or str(get(store, params.get('key')).get('Text') or '')[:120].rstrip('.')
     if routes() and kind in IN_TASK and target: return _opened(store, tid, int(target))
     if not routes() and kind in AS_SENT and target: params = as_sent(params, kind)
-    if tk == 'task' and not ask and (wrote := _landed(store, tid, kind, int(target or 0), params,
+    if tk == 'task' and (wrote := _landed(store, tid, kind, int(target or 0), params,
                                           lambda: _task_writes(store, tid, kind, int(target or 0), params, named, actor, said=text))) is not None: return wrote
     if routes():
         try: return _route(store, tid, kind, int(target or 0), params, named, it, item, text, actor)
@@ -3748,7 +3717,6 @@ def call_turn(store, tid: int, call: dict, item: dict | None, text: str, actor: 
     # it, as on the desk (PUT_DOWN); the receipt is the item's line in the past (_past)
     down = kind in ('task.complete', 'task.not_a_task', 'message.file') and bool(target)
     if down: instant = True
-    if ask: instant = down = False
     tail ='Doing it now.' if instant else WAITS
     prop = _propose_raw(store, tid, kind, int(target or 0), params, label, named or _where(it) or label, tail, actor, item)
     if instant: prop = {**prop, 'auto': True}
@@ -5704,7 +5672,7 @@ def receipt_turn(store, op: dict, actor: str = 'owner', table: bool = False, pre
         line = (f"Not started - the agent on {ref or 'it'} did not start: {start}. {ref or 'It'} is still on you, with nobody working on it; "
                 f"try {buttons.label('regular_agent')} again once that is fixed.")
     elif st == 'done':
-        line = ((not routes() and not op.get('duplicate') and _past(store, op, ref))
+        line = ((DELIVERY.get() == PHONE and not op.get('duplicate') and _past(store, op, ref))
                 or f"{'Already done' if op.get('duplicate') else 'Done'} - {label}{' · ' + ref if ref else ''}."
                 + ('' if op.get('duplicate') else _outcome_line(op.get('kind'), op.get('params') or {}, op.get('outcome'))))
     elif st == 'error' and (op.get('outcome') or {}).get('unsent'):
@@ -5913,7 +5881,9 @@ def _say(store, text: str, key: str = None, llm=None, actor: str = 'owner', trac
     # mark, so the Advisor's decision and SELECT's values, read after it, each rebuilt the whole pipe this turn had just built - 150-260 ms
     # of every typed turn on a fresh home before the model was asked, more on a real mailbox. Read here they take the build above; the
     # conversation so far is read here too, so it holds what came before this line and never the line itself, said again below it.
-    from . import toolcatalog
+    from . import metachat, railwalk, toolcatalog
+    # ...IN METACHAT ITS MODEL LOOKS UP, SHOWS AND OFFERS, and one door hears whatever else it asks for (metachat.gate)
+    meta = railwalk.seat() == metachat.SEAT; reads_ = metachat.reads if meta else toolcatalog.runs_now
     own_cli = llm is None and is_cli(store)
     llm = _brain_for(store, tid, llm, trace, cancel)
     if llm and not own_cli: llm = _Timed(llm, cancel)     # the turn's one clock (TURN_WAIT)
@@ -5999,12 +5969,12 @@ def _say(store, text: str, key: str = None, llm=None, actor: str = 'owner', trac
                                   f"{tried}The owner asked: {text}\n{then}{SUMMARY_GUIDE if call['kind'] in SUMMARY_READS else ''}",
                           max_tokens=answer_tokens(call['kind'])) or '').strip()
             return parse_call(raw)
-        got, call, reads = look_rounds(store, item, call, again, on_read=lambda c: (_strays(item, c), trace and trace('tool', c['kind'], {'params': c['params']})))
+        got, call, reads = look_rounds(store, item, call, again, may=reads_, on_read=lambda c: (_strays(item, c), trace and trace('tool', c['kind'], {'params': c['params']})))
         if reads: raw, did_read = got, True
         coded = [c['kind'] for c, _ in reads if handoff_verb(store, c['kind']) == 'regular_agent']
         # the budget is spent and it still wants to read: that is as far as this turn goes. A read is
         # never handed on to call_turn, which only knows operations that CHANGE something.
-        out_of_reads = bool(call and toolcatalog.runs_now(call['kind']))
+        out_of_reads = bool(call and reads_(call['kind']))
         if out_of_reads: call = None
         raw, decision = parse_decision(raw)
         reply, options = parse_options(raw)
@@ -6015,14 +5985,14 @@ def _say(store, text: str, key: str = None, llm=None, actor: str = 'owner', trac
             again, call = parse_call(again)
             # ...ONE look-up on the retry, then its answer: a clean "CALL sender.read" asked again was dropped, and "who is <a sender>"
             # ended in "I didn't get an answer to that one" (the live audit, 2026-11-02). A second is still never run here
-            if call and toolcatalog.runs_now(call['kind']):
+            if call and reads_(call['kind']):
                 did_read = True; _strays(item, call)
                 found = _read(store, item, call)
                 trace and trace('tool', call['kind'], {'params': call['params']})
                 again = str(llm(system, f"{table}\n\nYou looked up {call['kind']} and it says:\n{_cut(found, read_chars(call['kind']))}\n\n"
                                             f"The owner asked: {text}\n{LAST_READ}", max_tokens=answer_tokens(call['kind'])) or '').strip()
                 again, call = parse_call(again)
-            if call and toolcatalog.runs_now(call['kind']): call = None              # no second round of look-ups on a retry
+            if call and reads_(call['kind']): call = None              # no second round of look-ups on a retry
             again, decision = parse_decision(again)
             reply, options = parse_options(again)
             reply, broken = gate(reply)
@@ -6046,12 +6016,13 @@ def _say(store, text: str, key: str = None, llm=None, actor: str = 'owner', trac
         miss = None
         for _ in range(LOOKUP_ROUNDS + 1):
             _strays(item, call)
-            if toolcatalog.runs_now(call['kind']):
+            if reads_(call['kind']):
                 if _ == LOOKUP_ROUNDS: break                 # out of look-ups: said below, never the promise around it
                 found = _read(store, item, call)
                 trace and trace('tool', call['kind'], {'params': call['params']})
                 ask = (f"{table}\n\nYou looked up {call['kind']} and it says:\n{_cut(found, read_chars(call['kind']))}\n\nThe owner asked: {text}\n"
                        'The action CALLed again with the exact name you read runs.')
+            elif meta and (out := metachat.gate(store, call['kind'], call.get('params') or {}, typed, turn['files'])): return out
             else:
                 off = table_op_verb(call) if item else None
                 if off and not is_button(store, item, off):
@@ -6094,6 +6065,7 @@ def _say(store, text: str, key: str = None, llm=None, actor: str = 'owner', trac
     # else's message, "what's waiting on me" a certificate notice - 10 of 63 real asks (the 2026-09-24 debug). The
     # model pulls an item in itself when the owner names one: task.read, timeline.search, or DECIDE ... ON:.
     verb = (decision or {}).get('verb')
+    if meta and decision: return metachat.gate(store, verb, decision, typed, turn['files'])
     if decision and handoff_verb(store, verb) != verb:
         decision, verb = {**decision, 'verb': 'regular_agent'}, 'regular_agent'
         # ...and with DEVELOPER MODE OFF the general agent takes it, said in one clause with where the switch is (the owner, 2026-11-02)
@@ -6102,7 +6074,7 @@ def _say(store, text: str, key: str = None, llm=None, actor: str = 'owner', trac
     # their yes to the card already waiting on it - the button, said in words: the only road a phone has. ON THE DESK A TYPED YES RUNS NOTHING
     # (the owner, 2026-11-27: "ANY approval is ONE ACTION CARD"): what waits is pressed on its card, and the words are only his line
     if verb in ('confirm', 'cancel'):
-        if DELIVERY.get() == PHONE: return confirm_open(store, tid, item, verb == 'cancel', actor)
+        if not routes(): return confirm_open(store, tid, item, verb == 'cancel', actor)
         reply, decision, verb = TYPED_YES, None, None
     # NOTHING ON THE TABLE, BUT THE WORDS NAME IT: "reply to Marcus: yes" came back as reply ON TQ-0004 and was answered
     # "Nothing is on the table ... name the one you mean" - the owner had named it, and so had the model (2026-10-06). The
@@ -6188,15 +6160,6 @@ def _say(store, text: str, key: str = None, llm=None, actor: str = 'owner', trac
     # ...and A REPLY OR A REWRITE IS THE TASK'S AGENT'S (the owner, 2026-11-18: "it should just open the task, not do anything on the tasks"):
     # on the desk the task comes up, and its agent drafts when he asks it there - the Assistant asks for no draft in his name
     if decision and verb in ('reply', 'redraft') and routes() and (target_item or {}).get('tid'): return _opened(store, tid, int(target_item['tid']))
-    # ...in MetaChat they are his line to that agent, as any words for one are - and a mail no task holds yet is its own proposal
-    if DELIVERY.get() == META and decision and target_item and verb in ('reply', 'redraft', 'answer_agent', 'continue'):
-        if target_item.get('tid'):
-            try: return _pass_on(store, int(target_item['tid']), text)
-            except CallMiss as e:
-                rec('assistant', str(e)); return {'say': str(e), 'options': [], 'chips': [], 'decision': None}
-        if verb == 'reply' and target_item.get('mid'):
-            prop = _propose_raw(store, tid, 'message.reply', int(target_item['mid']), {}, buttons.label('reply'), _where(target_item), WAITS, actor, target_item)
-            return {'say': prop['say'], 'options': [], 'chips': [], 'decision': None, 'proposal': prop}
     if decision and verb and target_item:
         why = cannot(target_item, verb, store)
         # A PUT-DOWN ON THE BATCH ON THE TABLE is its own button's (the 2026-10-25 sweep): "done" over the open 4 fyi was answered "There is
@@ -6309,8 +6272,7 @@ def _say(store, text: str, key: str = None, llm=None, actor: str = 'owner', trac
         # "what should I do next?" over an Advisor idea started a researcher; it had earlier asked for a clear ask to start at once)
         # ...save a hand-off since 2026-11-02 ("why can't assistant start an agent. i'm okay with that"): the words are the press, unless a
         # coding job's checkout is still to pick, which waits for the pick
-        if asks_first(prop.get('kind')): pass
-        elif verb in AGENT_PRESS and not elsewhere and (prop.get('clear') or verb == 'regular_agent' or prop.get('kind') != 'task.create_from_text'):
+        if verb in AGENT_PRESS and not elsewhere and (prop.get('clear') or verb == 'regular_agent' or prop.get('kind') != 'task.create_from_text'):
             prop = _starts_now(prop, _where(target_item or {}))
         elif verb in AUTO and verb not in AGENT_STARTS and not elsewhere:
             # ...and a run at once still says what it could not do ("nothing to wrap")

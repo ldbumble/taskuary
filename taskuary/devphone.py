@@ -84,12 +84,9 @@ def agents_text(store) -> str:
 def tell(store, p: dict) -> str:
     """The owner's words into the agent on that task, the road its box takes (waitroom.add) - typed at once when it is idle, as the answer
     when it is asking, else at its next stop - and filed on the task as the owner's own message."""
-    from . import concierge, general, metachat, peers
-    typed = (concierge._TURN.get() or {}).get('typed') or ''
-    tid, text = _tid(p), (typed or str((p or {}).get('text') or '')).strip()
+    from . import general, peers
+    tid, text = _tid(p), ' '.join(str((p or {}).get('text') or '').split())
     if not text: raise LookupError('tell_agent needs `text` - the owner\'s words for the agent')
-    # ...HIS LINE, AND ONLY TO THE ONE HE NAMED (metachat.goes_to), as any words for an agent
-    if typed and not metachat.goes_to(typed, tid, (concierge._TURN.get() or {}).get('item')): return f'Nothing was sent: his line does not address {task_ref(tid)}. One that begins "tell {task_ref(tid)}" goes to it as he types it.'
     if not any(t.task_id == tid for t in peers._cli_sessions()):
         return f"No coding agent is running on {task_ref(tid)} - nothing was sent. coding_agents lists the ones that are."
     from . import terminal as term

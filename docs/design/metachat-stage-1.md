@@ -5,6 +5,49 @@ Review only. Please do not edit this branch: Claude makes the changes your revie
 Read with `r1-home.md` (the design) and `metachat-review.md`, both in the main folder and not committed here. Stage 1 is the design's step 1
 (foundation) and the half of step 2 that needs no model: see every agent, decide what waits.
 
+## Codex's third review: what was done
+
+Commits `80be31210..metachat`. Every finding was real. "Master" means released 0.5.1.20 has it too.
+
+**The shape.** The same bug came back in a new place each round, because each screen had to remember which question it was answering. Now:
+
+- **One stored answer.** A press writes one record before anything is delivered: the asking's name, his words, pick or files, and that it is on its way
+  (`worker_event.State`, `workerstate.claim`). The delivery's own confirmation settles it, the terminal's typing included. A failure puts the question
+  back and keeps his words on the task.
+- **One operation.** `workerstate.answer` takes every answer. It keeps the terminal's label-to-keystroke conversion; the line road takes only an agent
+  that reads prompts.
+- **The name cannot be lost.** An answer that names no question is refused there. A plain chat line that answers nothing is as before.
+- **A start of the app** reads what was on its way (`workerstate.recover`). Words go again to the same question. A pick or a permission never does:
+  the question waits again and the task says why. An agent that went on working before the stop had it.
+
+| # | Finding | Where | What was done |
+|---|---|---|---|
+| 1 | Recorded, never delivered | Master; the restart gap is this branch's | The record above. A group that fails keeps each of its answers |
+| 2 | A terminal choice sent as text | This branch | `takes_line` is narrowed; a choice always goes through `answer` |
+| 3 | Try again answers a replacement | Master, with no name at all | The failed line keeps the name, and its question can be answered again |
+| 4 | Typed phone and Teams answers | Master | `answer_agent`, "Answer it" and files carry the name. The unnamed save is gone |
+| 5 | Phone Trust covers unseen words | Master has no check; the double read is this branch's | One hold object makes the warning and the act. No name, no trust, at the screens that draw it |
+| 6 | A review answer dismisses another question | Master | It protects the others through the turn it begins, as a worker answer does |
+| 7 | Refused, yet "kept" | This branch | `kept` only when a row was stored |
+| 8 | The PR push sends a newer commit | Master | It pushes the approved hash to the branch (`b9b249d76`) |
+| 9 | An unrelated card ticks a to-do | Master | Cards naming another item are left out, and the turn decides, not ten minutes (`f3e09ad82`) |
+
+Both deletions are done, with `answer_group`, `/worker/answer`, `/worker/answers` and the page's `answerAgent` wrapper.
+
+**Every door** (`tests/test_answer_doors.py`, each against a first press, a replaced question, a failed delivery, a retry after a replacement and a stop
+in the middle): the chat box (task page, MetaChat, the game's card), the box with a file, the question card, a phone's or Teams' number, a typed phone
+answer, the model's own `agent.answer`, "Answer it" then words, the operation, the operation with a file. The page's Try again is driven in the mounted
+chat, `website/test/oneChatReader.test.mjs`. The terminal is a stand-in in all of them.
+
+**Not in the table**, because they name no worker question: an owner's line in a chat bound to a task, Developer mode's message to an agent, notes in the
+waiting room, a page step's "I'm done", and his reply sent outside the app.
+
+**Stopped on, and why**
+
+- `/api/tasks/{id}/trust` and the `task.trust` operation still take a press that names no words. The locked test
+  `test_his_press_starts_the_work_contract.py` posts exactly that and expects it to work. The page, the phone and Trust-and-start refuse it instead.
+- Words that failed after he left the chat come back to that task's box as plain text, without their question.
+
 ## Codex's second review: what was done
 
 Commits `472be4954..37532b83e`, then the merge of 0.5.1.20 (`cbd236ad6`) and one change it called for (`9c7e44ed4`). Findings 1, 2, 3, 6 and 13 were one flaw and got one fix. **An asking has one name** (`target`): the event that first asked
@@ -36,7 +79,7 @@ answers are carried by every surface that shows one.
 not the newest alone, so MetaChat lists both: the unpressed one first, the failed one as "Look at …: it did not go". Each has its own name. One he
 pressed that failed stays in the history (`chatStream.stillOwed`), never put down as if unpressed.
 
-**Not taken word for word:** 3 asked for one claim across both paths. Permissions and terminal choices are still delivered by the worker's own road,
+**Not taken word for word (the third round settled this, above):** 3 asked for one claim across both paths. Permissions and terminal choices are still delivered by the worker's own road,
 because a line cannot answer them. The server picks the road; the claim in front of both is the same one.
 
 **Known limits:** Trust from the desk's walk card uses the set as that card was drawn. An older page still open after an update sends no name, and is treated as before.
@@ -164,6 +207,12 @@ node browser/metachat.mjs <output folder>                               # Chrome
 
 ## Results, 28 December, on this laptop
 
+- **Third round, server:** the locked rules, `test_approve_carries_on.py`, MetaChat, the card invariants, the door table, the phone and Teams files and every
+  test file changed: 2,789 passed, 1 skipped, 3 failed. One was a test of a deleted route, since corrected. The other two (`test_phone_follows_up.py`
+  `…finished_with_nothing_for_you…`, `test_phone_approved.py` `…leads_with_mark_done`) fail on released 0.5.1.20 and pass on today's master.
+  `…a_turn_too_short_for_the_rail…` hangs when run alone, here and on master, and passed in the full run.
+- **Third round, page:** the whole suite, 2,585 passed.
+- **Third round, old code:** the door table and the new MetaChat tests on `80be31210`: 51 failed, 33 passed.
 - **After the merge:** the locked rules, `test_approve_carries_on.py`, the card and status files and every test file changed here: 2,016 passed, 1 skipped,
   none failed. `test_card_invariants.py`: 68 passed.
 - **Before the merge, on the second round's code:** nearly every other app test file that touches it. The failures left were four, none from here:

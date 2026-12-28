@@ -1063,6 +1063,15 @@ def trusted(store, cwd: str, todo: list) -> str:
     return repo if all(may(card, a.get('host_act')) for a in todo) else ''
 
 
+def in_scripts(cmd: str, cwd: str = '') -> list:
+    """What the shell scripts a line runs would ship, send, pay or destroy: `bash release.sh` read as a line that does nothing, and its card said only
+    "Run this command as you" over a merge and a deploy (the owner's live app, 2026-12-28)."""
+    from . import gate, yolo
+    named = str(cmd or '').replace('\\', '/')
+    return [a for f, t in gate.scripts(cmd, cwd) if f.suffix.lower() in ('.sh', '.bash', '.ps1') and f.name in named
+            for a in acts(t, str(f.parent)) if a.get('kind') in yolo.ASKS | yolo.EYES]
+
+
 def check(store, tid: int, sid: str, cmd: str, shell: str = 'Bash', cwd: str = '', about: str = '', reads: list = (),
           argv: list = None, waits: bool = False, hold: bool = False, steps: list = None, call_id: str = '') -> dict:
     """The hook's answer for one shell command: {} lets it run; else it is his one card - never the CLI's own prompt in a pane (the owner,
@@ -1089,6 +1098,8 @@ def check(store, tid: int, sid: str, cmd: str, shell: str = 'Bash', cwd: str = '
     from . import sandbox
     if cmd and (hold or sandbox.on()) and (no := as_him(store, tid, cmd, cwd, argv=argv)[1]): return _deny(gate.wall(no, CLEAN))
     what, why = ('; '.join(dict.fromkeys(a[k] for a in todo)) for k in ('what', 'why'))
+    inner = in_scripts(cmd, cwd) if cmd else []
+    if inner: what = '; '.join(dict.fromkeys([*filter(None, [what]), *(a['what'] for a in inner)])); why = '; '.join(dict.fromkeys([*filter(None, [why]), *(a['why'] for a in inner)]))
     if hold: what, why = what or 'Run this command as you', why or 'it needs your own sign-in, which the wall the agent runs in does not hold'
     ks = gate.keys(todo, cwd, cmd)
     folders = [a['folder'] for a in reads or [] if a.get('folder')]
@@ -1124,14 +1135,14 @@ def check(store, tid: int, sid: str, cmd: str, shell: str = 'Bash', cwd: str = '
                                          **({'access_id': existing['id']} if existing else {}), 'sid': str(sid), **({'wait': token} if token else {}), 'turn': turn_of(store, tid), 'command': str(cmd), 'shell': shell, 'cwd': cwd or '',
                                          # the card's In: the folder a delete aims at, never the agent's own scratch folder it ran from
                                          # ...a push named by its repo and branch, in his words (gate.words), and what his answer is remembered by
-                                         'what': '; '.join(dict.fromkeys(gate.words(a, cwd) for a in todo)) or what, 'why': why,
+                                         'what': '; '.join(dict.fromkeys(gate.words(a, cwd) for a in [*todo, *inner])) or what, 'why': why,
                                          # ...or the checkout a `git -C` runs in (walk 38: a force-push card read "In TQ-0001", its scratch folder)
                                          'where': next((a.get('where') or folder(cwd, a['to']) for a in todo if a.get('where') or str(a.get('to') or '').startswith('@')), ''),
-                                         'keys': ks, 'kinds': sorted({str(a.get('kind')) for a in todo}),
+                                         'keys': ks, 'kinds': sorted({str(a.get('kind')) for a in [*todo, *inner]}),
                                          **({'deploy': d} if (d := gate.deploy_step(store, tid, cmd, cwd, shell, steps)) else {}),
                                          **({'argv': [str(x) for x in argv]} if argv else {}),
                                          **({'reads': folders, 'write_folders': writable} if folders else {}),
-                                         **({'about': ' '.join(str(about).split())[:300]} if str(about or '').strip() else {})}, 'agent', refused=(miss := [])) or {}).get('reviewId')
+                                         **({'about': ' '.join(str(about).split())[:1200]} if str(about or '').strip() else {})}, 'agent', refused=(miss := [])) or {}).get('reviewId')
             # ...A CARD THAT COULD NOT STAND IS NO WAIT (a hold nobody can see or answer is a dead end): refused at once, and why
             if not rid: return presswait.drop(token) or _deny(gate.wall(f"no card could stand for it ({miss[0] if miss else 'refused'})", 'Nothing ran; try it again.'))
             store.audit('task', tid, 'shell_act_held', 'taskuary', 'system', {'tools': [a['tool'] for a in todo], 'what': what})

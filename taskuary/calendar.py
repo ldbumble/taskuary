@@ -232,6 +232,15 @@ def span(start: str, end: str) -> str:
     return f"{_h12(a, not same)}-{_h12(b)}"
 
 
+def prep_ref(start, subject) -> str: return f"calendar:{start or ''}:{(subject or 'the meeting').strip()[:120]}"[:200]
+
+
+def prep_task(store, start, subject) -> int | None:
+    "The open task an agent is getting this meeting ready on - what its Prepare opens, and what its page says."
+    return (store._one("SELECT TaskId FROM task WHERE SourceRef=? AND Status NOT IN ('done','dropped') ORDER BY TaskId DESC LIMIT 1",
+                       (prep_ref(start, subject),)) or {}).get('TaskId')
+
+
 def prep_brief(e: dict) -> str:
     """Everything the invite knows, as the opening context of a "get me ready for this" task.
 

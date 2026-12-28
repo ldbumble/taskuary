@@ -683,6 +683,9 @@ export const heldCard = (reviews) => {
   // ...and "held before it ran" is said only while that is how it stands (the owner's report, 2026-12-18: a merge his press ran, refused by
   // GitHub, read "Held before it ran" over its failure) - a card that ran and failed says that, with the error and its way past, alone
   return { title: n > 1 ? `${lead(ps[0])} - ${n} steps` : lead(ps[0]), why: pressed === "failed" ? "" : `Held before it ran - ${whys.join("; ")}.`,
+    // ...WHAT IT DOES IN ITS AGENT'S WORDS, WHAT HE DECIDES BY (the owner, 2026-12-28: "you don't bring anything to user without that") - it was kept
+    // with the card and never drawn, so a merge and a deploy read "Run this command as you"
+    about: [...new Set(ps.map((p) => String(p.about || "").trim()))].filter((x) => x && !(n === 1 ? [lead(ps[0])] : ps.map(lead)).includes(upFirst(x))).join("\n"),
     folder: folderSaid(ps[0]), place: ps[0].where || ps[0].cwd || "", steps, waiting: waiting.map((s) => s.id), pressed,
     // ...a step's act running now, wherever it was pressed (card.state_of `pressed`)
     going: rs.some((r) => viewOf(r).state === "pressed"),

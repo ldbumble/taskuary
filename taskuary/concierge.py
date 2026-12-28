@@ -135,9 +135,8 @@ CHIPS ={'review': ('send_close', 'approve', 'close', 'defer', 'watch', 'not_ours
          # a meeting is read and passed: Join is a link on the card, not a verb (the owner, 2026-10-02: "Meeting card should
          # only have a next button like what it has on desktop") - and Prepare beside it (the owner, 2026-10-25: "add prepare that
          # creates agent to research about person and topic through your mails")
-         # ...and Send to agent beside it (the owner, 2026-11-02: "buttons to send to agent so i can prep for it"): the agent box asks what
-         # to get ready, and the meeting rides along under those words (propose_for's create_from_text, the item's facts)
-         'agent': ('stop_agent', 'defer', 'watch', 'next'), 'meeting': ('prepare', 'regular_agent', 'next'),
+         # ...the one way to an agent (the owner, 2026-12-28: "one or the other don't need both"): it opens the task, whose box takes his words
+         'agent': ('stop_agent', 'defer', 'watch', 'next'), 'meeting': ('prepare', 'next'),
          # ...and Pause this report, for the Advisor to light over a run whose findings the owner said they do not care about (the owner,
          # 2026-10-27: "the Advisor may suggest switching a report off"); the press is the owner's, the report stays under Reports
          # ...and Send to agent is a report's one way to work: his words in its box make it a task with the agent on it (the owner, 2026-11-13: "it
@@ -1149,7 +1148,8 @@ def is_button(store, item: dict | None, verb: str) -> bool:
     b = BUTTON_OF.get(verb, verb)
     if not item or b not in BUTTONED or words_do(verb, item): return True
     if b in {c['verb'] for c in chips_for(store, item)}: return True
-    return b == 'regular_agent' and bool(item.get('tid')) and not _agent_holds(store, item)
+    # ...a meeting's one agent button is Prepare (2026-12-28), and "send this meeting to an agent" said is still done
+    return b == 'regular_agent' and (item.get('kind') == 'meeting' or bool(item.get('tid')) and not _agent_holds(store, item))
 
 
 def table_op_verb(call: dict | None) -> str | None:
@@ -1341,7 +1341,11 @@ def _starts_now(prop: dict, where: str = '') -> dict:
 def _start_agent(store, tid: int, table: dict | None, it: dict, verb: str, words: str = '', actor: str = 'owner') -> dict:
     """The row's Send to agent, pressed with the owner's words as what to do first. A start that did not happen is said with its way on."""
     verb = handoff_verb(store, verb)
-    label = _label_on(store, it, BUTTON_OF.get(verb, verb))          # a row that draws no Send to agent: the model says so (CallMiss)
+    b = BUTTON_OF.get(verb, verb)
+    try: label = _label_on(store, it, b)          # a row that draws no Send to agent: the model says so (CallMiss)
+    except CallMiss:
+        if it.get('kind') != 'meeting' or b != 'regular_agent': raise          # ...a meeting's words do it all the same (is_button)
+        label = buttons.label(b)
     words = str(words or '').strip()[:4000]
     if it.get('tid'):
         t = int(it['tid'])

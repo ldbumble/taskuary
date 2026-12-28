@@ -366,10 +366,10 @@ TOOLS = {
                     'auto_email_to': {'type': 'string', 'description': 'routine: opt-in auto-send addresses (comma-separated, include copies), empty disables'},
                     'presses': {'type': 'array', 'items': {'type': 'object'}, 'description': 'routine: [{site, button}] its runs click without waiting'},
                     'goal': {'type': 'string', 'description': 'Requested end result, including any action requiring approval'},
-                    'done_when': {'type': 'string', 'description': 'Evidence that the requested end result was achieved'},
+                    'done_when': {'type': 'string', 'description': 'Evidence the end result was achieved'},
                     'show_result': {'type': 'boolean'},
                     'how': {'type': 'string', 'enum': list(GIT_HOW)},
-                    'attach': _ATTACH, 'why': {'type': 'string', 'description': 'note shown above the draft'}, 'replaces': {'type': 'string', 'description': 'an unsent card: its id, or who it was to'}},
+                    'attach': _ATTACH, 'why': {'type': 'string', 'description': 'what it does, checks made, your advice'}, 'replaces': {'type': 'string', 'description': 'an unsent card: its id, or who it was to'}},
                  'additionalProperties': True}, ('POST', '/api/agent/propose')),
     # ...and THE DOOR TO THE REST (listing, roster): the tools it names, whole and listed from then on; services, skills and routines by words
     'find_tools': ('read', "Find and load tools by name or task. Also finds connection setup, skills, routines and guides.",

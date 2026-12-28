@@ -268,6 +268,25 @@ class BrowserSignInTests(unittest.TestCase):
     def _back(self, q, code='C', client=None, **extra):
         return (client or self.LOCAL).get('/api/ms/callback', params={'code': code, 'state': q['state'][0], **extra})
 
+    def test_acropora_is_explicit_and_only_saved_after_success(self):
+        for kind, tenant, scope in [('outlook', 'common', 'Mail.Send'), ('teams', 'organizations', 'ChatMessage.Send')]:
+            cid = self._card(kind)
+            previous = {'tenant_id': 'old.example', 'client_id': '12345678-1234-1234-1234-123456789abc'}
+            server.store.merge_connector_config(cid, previous)
+            d, q = self._start(cid, acropora=True)
+            self.assertEqual(q['client_id'], [msauth.ACROPORA_CLIENT_ID])
+            self.assertIn(f'/{tenant}/oauth2/', d['url'])
+            self.assertIn(scope, q['scope'][0].split())
+            link = c.get(f'/api/connectors/{cid}/ms/adminlink?acropora=true').json()['url']
+            self.assertEqual(parse_qs(urlsplit(link).query)['client_id'], q['client_id'])
+            self.assertEqual(json.loads(server.store.get_connector(cid)['ConfigJson']), previous)
+            with mock.patch.object(msauth, 'code_redeem', return_value={'access_token': 'A', 'refresh_token': 'RT'}), \
+                 mock.patch.object(msauth, 'me', return_value={'account': self.who, 'name': 'Erin'}), \
+                 mock.patch.object(server, '_poll_reports'):
+                self.assertIn('Signed in', self._back(q).text)
+            saved = json.loads(server.store.get_connector(cid)['ConfigJson'])
+            self.assertEqual((saved['client_id'], saved['tenant_id']), (msauth.ACROPORA_CLIENT_ID, tenant))
+
     def test_the_companys_own_app_typed_on_the_card_is_what_signs_in_and_stays_on_the_card(self):
         cid, app, tid = self._card(), '1b2c3d4e-0000-0000-0000-00000000000a', '1b2c3d4e-0000-0000-0000-00000000000b'
         with mock.patch.object(msauth, 'PUBLIC_CLIENT_ID', ''):

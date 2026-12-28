@@ -7832,32 +7832,44 @@ def calendar_prep(body: MeetingPrepBody):
 # and about its subject, and its answer is the brief, filed on the meeting's own task. It reads and writes to nobody.
 PREPARE_ASK = ("Prepare me for this meeting. Research the people on the invite and its subject through my saved mail and chats in "
                "Taskuary: who each person is to me, what we last said to each other, what is still open between us, and what has been "
-               "said about the subject. Answer "
-               "with a SHORT brief: a line or two per person, the open questions, and what I should be ready to answer. Write to nobody.")
+               "said about the subject. Answer with a SHORT brief: what needs to be done for it, a line or two per person, the open questions, "
+               "and what I should be ready to answer. Write to nobody.")
 
 @app.post('/api/calendar/prepare')
 def calendar_prepare(body: MeetingPrepBody, background: BackgroundTasks):
-    """Prepare on a meeting card: the meeting's task, with what the mail says about its people and subject, and the general
-    agent started on it. Pressed twice it is the same task - the agent already on it is not started again."""
-    from . import mailsearch
-    subject = (body.subject or 'the meeting').strip()[:120]
-    ref = f"calendar:{body.start or ''}:{subject}"[:200]
-    tid = (store._one("SELECT TaskId FROM task WHERE SourceRef=? AND Status NOT IN ('done','dropped') ORDER BY TaskId DESC LIMIT 1", (ref,)) or {}).get('TaskId')
-    if not tid:
-        reads = mailsearch.meeting_reads(store, [*(body.who or []), *([body.organizer] if body.organizer else [])], subject)
-        said = (body.instruction or '').strip()                # the owner's own words lead, the research under them
-        tid = _prep_task(body, f'{said}\n\n{PREPARE_ASK}' if said else PREPARE_ASK,
-                         f"\n\nWHAT YOUR SAVED MAIL ALREADY SAYS (ids open with `taskuary --message ID`):\n{mailsearch.says(reads)}" if reads else '')
-    out = dispatch_task(tid, DispatchBody(kind='general'), background)
-    return {**out, 'taskId': tid, 'ref': task_ref(tid)} if isinstance(out, dict) else out
+    """Prepare on a meeting card: the meeting's task, opened at once, and the general agent started on it behind the answer - what the saved mail
+    says about its people and subject read first (the owner, 2026-12-28: "should be instant": that search was 3 of the press's 4.4 seconds).
+    Pressed once its agent is on it - on its way, at work or done - it is that task again; words said with it are his line to that agent."""
+    from . import chatlog, general, mailsearch
+    from .calendar import prep_task
+    subject, said = (body.subject or 'the meeting').strip()[:120], (body.instruction or '').strip()
+    tid, new = prep_task(store, body.start, subject), False
+    if not tid: tid, new = _prep_task(body, f'{said}\n\n{PREPARE_ASK}' if said else PREPARE_ASK), True
+    elif turnend.starting(store, tid) or general.history(store, tid) or (live := hub_term.session_for(tid)) and live.alive:
+        if said: general.to_agent(store, tid, said, ACTOR, frm='owner', wait=False)
+        return {'started': False, 'existing': True, 'taskId': tid, 'ref': task_ref(tid)}
+    go = DispatchBody(kind='general')
+    if why := _no_brain(store.get_task(tid), go): _start_refused(tid, go, why)
+    chatlog.opener(store, tid); turnend.start(store, tid)
+    def start():
+        try:
+            if new and (reads := mailsearch.meeting_reads(store, [*(body.who or []), *([body.organizer] if body.organizer else [])], subject)):
+                store.update_task(tid, {'Summary': f"{store.get_task(tid)['Summary']}\n\nWHAT YOUR SAVED MAIL ALREADY SAYS "
+                                                   f"(ids open with `taskuary --message ID`):\n{mailsearch.says(reads)}"}, ACTOR)
+            dispatch_task(tid, go, background)
+        # ...a start that failed is on its task already, with its way on (_start_refused) - nobody waits on this answer
+        except Exception as e: logger.warning(f'task {tid}: the meeting\'s agent did not start - {e}')
+        finally: turnend.unstart(store, tid)
+    background.add_task(start)
+    return {'dispatch': 'assistant', 'started': True, 'existing': False, 'taskId': tid, 'ref': task_ref(tid)}
 
-def _prep_task(body: MeetingPrepBody, ask: str, reads: str = '') -> int:
+def _prep_task(body: MeetingPrepBody, ask: str) -> int:
     from . import calendar as cal, ownwork
     subject = (body.subject or 'the meeting').strip()[:120]
     brief = cal.prep_brief(body.model_dump())
-    tid = store.create_task({'Title': f'Prep: {subject}'[:200], 'Summary': f'{ask}\n\n{brief}{reads}',
+    tid = store.create_task({'Title': f'Prep: {subject}'[:200], 'Summary': f'{ask}\n\n{brief}',
                              'Kind': 'general', 'Tags': ASK_TAG, 'Source': 'calendar',
-                             'SourceRef': f"calendar:{body.start or ''}:{subject}"[:200]}, ACTOR)
+                             'SourceRef': cal.prep_ref(body.start, subject)}, ACTOR)
     # The row for this work belongs to the INVITE. Left to ownwork.ensure it became a separate
     # line stamped whenever the session happened to open - so a meeting and the prep for it sat an
     # hour apart on a rail that is meant to read as a day. Same ConversationId as the event keys
@@ -9055,6 +9067,7 @@ def connectors(request: Request):
         for o in store.list_connectors():
             if o.get('Type') == 'outlook':
                 k = json.loads(o.get('ConfigJson') or '{}')
+                if msauth.client_id(k) == msauth.ACROPORA_CLIENT_ID: continue
                 if str(k.get('client_id') or '').strip(): return {'client_id': k['client_id'], **({'tenant_id': k['tenant_id']} if k.get('tenant_id') else {})}
         return None
     # MsApp: whose Microsoft app this card signs in through - 'card' (the company's own, on the card), 'install' (TASKUARY_MS_CLIENT_ID)
@@ -9069,7 +9082,8 @@ def connectors(request: Request):
     # MsScopes: the delegated Graph permissions the company's app lists - exactly what this card's sign-in asks for
     def _ms_row(c):
         k = json.loads(c.get('ConfigJson') or '{}')
-        return {'MsApp': _ms_app(c), 'MsRedirect': msauth.redirect_uri(cfg['server'].get('port')),
+        return {'MsAcropora': 'verified' if msauth.ACROPORA_PUBLISHER_VERIFIED else 'pending',
+                'MsApp': 'acropora' if k.get('client_id') == msauth.ACROPORA_CLIENT_ID else _ms_app(c), 'MsRedirect': msauth.redirect_uri(cfg['server'].get('port')),
                 'MsScopes': msauth.scopes_for(c['Type'], bool(k.get('allow_files')))}
     rows = [c | _ms_row(c) if c['Type'] in ('outlook', 'teams') else c for c in rows]
     if guard.scope_of(cfg['server'], request.headers) == guard.AGENT:
@@ -9715,6 +9729,7 @@ _MSFLOWS = {}   # flow id -> a sign-in in progress (a device code being polled, 
 MS_TTL = 600    # a browser round not back in ten minutes is over: its state answers nothing after that
 
 class MsSignInBody(BaseModel):
+    acropora: bool = False
     files: bool | None = None        # Allow saving files: this sign-in asks for Files.ReadWrite too (None: as the card already says)
     code: bool = False               # the fallback the owner picks: a device code, for a Taskuary the browser cannot reach on localhost
     client_id: str | None = None     # the company's own app, as typed on the card: kept on the card from this press on
@@ -9736,17 +9751,23 @@ def ms_signin(cid: int, body: MsSignInBody | None = None):
     # THE COMPANY'S OWN APP (msauth.py): the ids typed on the card ride the press, and the card keeps them whatever the sign-in
     # answers - a refusal names what to fix in that app, and the next press starts from what was typed
     typed = {k: str(getattr(body, k) or '').strip() for k in ('client_id', 'tenant_id')}
-    if any(typed.values()):
-        why = msauth.check_app(typed['client_id'] or cfg_.get('client_id'), typed['tenant_id'] or cfg_.get('tenant_id'))
+    if body.acropora:
+        # Keep the previous app and its token paired on cancellation or refusal. _ms_finish
+        # persists the selected registration only after the account has been checked.
+        cfg_.update(msauth.acropora_app(c['Type']))
+    elif any(typed.values()):
+        why = msauth.check_app(typed['client_id'] or cfg_.get('client_id'), typed['tenant_id'])
         if why: raise HTTPException(409, why[0].upper() + why[1:])
-        typed = {k: v for k, v in typed.items() if v}
+        if not typed['client_id']: typed.pop('client_id')
         cfg_.update(typed)
-        store.merge_connector_config(cid, typed)            # the typed ids alone, over the card as it is after the app check
+        if not c.get('HasSecret'):
+            store.merge_connector_config(cid, typed)            # the typed ids alone, over the card as it is after the app check
     # ...a Teams card with no app of its own signs in through the Outlook card's (the same company registration; its ids are not copied onto
     # the Teams card, so changing the Outlook card's app moves both)
     if c['Type'] == 'teams' and not str(cfg_.get('client_id') or '').strip():
         for o in store.list_connectors():
             k = json.loads(o.get('ConfigJson') or '{}') if o.get('Type') == 'outlook' else {}
+            if k.get('client_id') == msauth.ACROPORA_CLIENT_ID: continue
             if str(k.get('client_id') or '').strip():
                 cfg_ = {**cfg_, 'client_id': k['client_id'], **({'tenant_id': k['tenant_id']} if k.get('tenant_id') else {})}; break
     # a tenant that refused the people scopes once is not asked for them on every sign-in (_ms_retry_base)
@@ -10061,12 +10082,19 @@ def google_calendar_callback(code: str = None, state: str = '', error: str = Non
 
 
 @app.get('/api/connectors/{cid}/ms/adminlink')
-def ms_adminlink(cid: int, meetings: bool = False):
+def ms_adminlink(cid: int, meetings: bool = False, acropora: bool = False,
+                 client_id: str = "", tenant_id: str = ""):
     """The admin-approval link on demand - for the person who knows in advance that IT has to say yes.
     `meetings`: with the transcripts' scopes as well, on the sign-in this Teams card reads with (its own, or the Outlook card's)."""
     from . import channels, meetings as mt, msauth
     c = _ms_card(cid)
     ccfg = channels.graph_creds(store, store.get_connector(cid, with_secret=True))[0] if meetings else json.loads(c.get('ConfigJson') or '{}')
+    if acropora and not meetings:
+        ccfg.update(msauth.acropora_app(c['Type']))
+    elif client_id and not meetings:
+        why = msauth.check_app(client_id, tenant_id)
+        if why: raise HTTPException(409, why)
+        ccfg.update(client_id=client_id, tenant_id=tenant_id)
     want = msauth.scopes_for(ccfg.get('_kind') or c['Type'], bool(ccfg.get('allow_files'))) + (f' {mt.SCOPES}' if meetings else '')
     try: return {'url': msauth.admin_consent_url(ccfg, want)}
     except RuntimeError as e: raise HTTPException(409, str(e))

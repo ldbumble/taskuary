@@ -3,6 +3,7 @@ mails"): the meeting's task, opened with what the saved mail already says about 
 started on it. It writes to nobody, and pressed twice it is the same task."""
 import unittest
 from unittest import mock
+from fastapi import BackgroundTasks
 from fastapi.testclient import TestClient
 
 from taskuary import concierge, server
@@ -45,7 +46,37 @@ class PrepareTests(unittest.TestCase):
     def test_pressed_twice_it_is_the_same_task(self):
         a, b = self._press(start='2026-10-28T10:00:00'), self._press(start='2026-10-28T10:00:00')
         self.assertEqual(a['taskId'], b['taskId'])
-        self.assertTrue(b['existing'])
+        self.assertEqual((b['started'], len(self.started)), (True, 2))              # nothing took the first start: this press starts it
+        with mock.patch('taskuary.general.history', return_value=[{'Body': 'Two things are open with Erin.'}]):
+            c_ = self._press(start='2026-10-28T10:00:00')                           # ...and once its agent has answered it only opens
+        self.assertEqual((c_['taskId'], c_['existing'], len(self.started)), (a['taskId'], True, 2))
+
+    def test_pressed_while_its_agent_works_it_opens_that_task_and_the_page_knows_it(self):
+        # the owner, 2026-12-28: a second press was refused "already working on this task", over a page that said "Nobody is preparing for this"
+        from datetime import datetime, timedelta
+        from taskuary import funnel, terminal
+        now = datetime.now().replace(microsecond=0); e = {**EVENT, 'start': (now + timedelta(minutes=5)).isoformat(), 'end': (now + timedelta(minutes=35)).isoformat()}
+        row = lambda: funnel.from_calendar(server.store, now)[0]['event']['prep']
+        with mock.patch.object(funnel, '_agenda', return_value=[e]):
+            self.assertIsNone(row())
+            tid = self._press(**e)['taskId']; self.assertEqual(row(), tid)
+        with mock.patch.object(terminal, 'session_for', return_value=mock.Mock(alive=True)), mock.patch('taskuary.general.to_agent') as told:
+            again = self._press(**e); self.assertEqual((again['taskId'], again['existing'], len(self.started)), (tid, True, 1))
+            told.assert_not_called()
+            self._press(**e, instruction='Mostly the open issues.'); self.assertEqual(told.call_args.args[1:3], (tid, 'Mostly the open issues.'))
+
+    def test_the_press_answers_before_the_mail_is_searched_or_the_agent_started(self):
+        # the owner, 2026-12-28: "should be insant not take so long" - the search of his saved mail and the agent's start were both inside the press
+        from taskuary import mailsearch, turnend
+        body = server.MeetingPrepBody(**{**EVENT, 'start': '2026-10-28T15:00:00'}); bg = BackgroundTasks()
+        with mock.patch.object(mailsearch, 'meeting_reads', return_value=[]) as search:
+            a = server.calendar_prepare(body, bg)
+            search.assert_not_called(); self.assertEqual(self.started, [])
+            self.assertTrue(turnend.starting(server.store, a['taskId']))                       # its page reads at work from the press
+            b = server.calendar_prepare(body, bg)                                              # ...and a press meanwhile starts no second one
+            self.assertEqual((b['taskId'], b['existing'], len(bg.tasks)), (a['taskId'], True, 1))
+            bg.tasks[0].func(); search.assert_called_once(); self.assertEqual(len(self.started), 1)
+        self.assertFalse(turnend.starting(server.store, a['taskId']))
 
     def test_the_owners_words_lead_the_research(self):
         d = self._press(start='2026-10-29T10:00:00', instruction='Mostly what Gail thinks of the order.')
@@ -55,7 +86,8 @@ class PrepareTests(unittest.TestCase):
         item = {'key': 'meeting:2026-10-30T10:00:Ledger cut-over plan', 'kind': 'meeting',
                 'event': {**EVENT, 'start': '2026-10-30T10:00:00', 'join': 'https://meet.northwind.example/x'}}
         with mock.patch('taskuary.funnel.next_item', return_value=item):
-            out = server._run_kind({'kind': 'calendar.prepare', 'target': 0, 'params': {'key': item['key']}}, mock.Mock())
+            bg = BackgroundTasks(); out = server._run_kind({'kind': 'calendar.prepare', 'target': 0, 'params': {'key': item['key']}}, bg)
+        for b in bg.tasks: b.func(*b.args, **b.kwargs)
         self.assertEqual(self.started[-1], (out['taskId'], 'general'))
         self.assertIn('meet.northwind.example', server.store.get_task(out['taskId'])['Summary'])
 
@@ -85,9 +117,10 @@ class SendToAgentTests(unittest.TestCase):
         mock.patch('taskuary.funnel.next_item', return_value=MEETING).start()
         mock.patch('taskuary.capabilities.has_ai', return_value=True).start()      # ...the one start refuses with no AI to run on
 
-    def test_the_row_offers_prepare_and_send_to_agent(self):
+    def test_the_row_offers_prepare_alone(self):
+        # the owner, 2026-12-28: "you should hit prepare or send to agent one or the other don't need both"
         verbs = [b['verb'] for b in concierge.row_buttons(server.store, MEETING)]
-        self.assertEqual([v for v in verbs if v in ('prepare', 'regular_agent')], ['prepare', 'regular_agent'])      # Next is the walk bar's
+        self.assertEqual([v for v in verbs if v in ('prepare', 'regular_agent')], ['prepare'])                       # Next is the walk bar's
 
     def test_the_boxs_words_lead_and_the_meeting_rides_under_them(self):
         prop = concierge.propose_direct(server.store, 'regular_agent', MEETING['key'], 'Pull the open issues with Gail and Paula.',

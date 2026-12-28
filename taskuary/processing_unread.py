@@ -117,12 +117,20 @@ def finish_evidence(store, tid):
     "agent finished" (TQ-0726, TQ-0734)."""
     t = store.get_task(tid) or {}
     if str(t.get('UpdatedBy') or '') in OWNER_ACTORS: return None
-    # ...a routine's run says it by the line its close wrote (workflows.close_run): its task is one for every run, so an older run's note is none of this one's
+    # A routine can reuse the same task. Only its latest run decides whether a result is owed.
     if t.get('Source') == 'workflow':
         from . import general, workflows
-        rows = store.list_comments(tid, internal=True) or []
-        if not next((c for c in reversed(rows) if c.get('Actor') == 'workflow'), {}).get('Body', '').startswith(workflows.TO_READ): return None
         run = store.report_run_of_task(tid)
+        show = (run or {}).get('showResult')
+        if show is False: return None
+        rows = store.list_comments(tid, internal=True) or []
+        if show is None:
+            # Legacy runs wrote a completion note, sometimes followed by a session cleanup comment.
+            since = (run or {}).get('at') or ''
+            note = next((c['Body'] for c in reversed(rows) if c.get('Actor') == 'workflow'
+                         and c.get('ActorType') == 'agent' and (c.get('CreatedAt') or '') >= since
+                         and (c.get('Body') or '').startswith((workflows.TO_READ, workflows.NOTHING_NEW))), '')
+            if not note.startswith(workflows.TO_READ): return None
         if run and run['type'] == 'flow' and not any(s.get('kind') == 'agent' for s in run.get('steps') or []):
             return {'who': 'The routine', 'summary': ' '.join((run.get('summary') or '').split())[:300]}
         said = next((str(c.get('Body') or '') for c in reversed(rows) if c.get('ActorType') == general.ASSISTANT_TYPE), '')

@@ -1466,6 +1466,7 @@ def _tell(store, act: dict, actor: str) -> str:
     from . import general
     from .store import task_ref
     tid, words = int(act['tid']), str(act.get('text') or '')
+    if act.get('sid') and (why := devphone.gone(act)): return stuck(store, why, _anyway(store, tid, words, act.get('files')) if devphone.live() else [])
     try: out = general.to_agent(store, tid, words, actor, frm='owner', files=act.get('files') or None, wait=False, forward=True)
     except ValueError as e: return stuck(store, str(e), _anyway(store, tid, words, act.get('files')))
     return stuck(store, f"Kept for the agent on {task_ref(tid)}: {out['held']}") if out.get('held') else _with_it(store, tid, f'the agent on {task_ref(tid)}', words, out)

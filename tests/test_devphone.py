@@ -69,6 +69,16 @@ class DevPhoneTests(unittest.TestCase):
                 self.assertIn(ref, lbl); self.assertEqual((act['tid'], act['text']), (self.tid, line)); ra._run_act(self.s, act, None)
             self.assertEqual([(c.args, c.kwargs['forward']) for c in add.call_args_list], [((self.s, self.tid, line, 'owner'), True)])
 
+    def test_his_pick_is_for_the_run_it_was_offered_for_in_developer_mode(self):
+        self.dev(); left = ['CALL: {"kind": "tell_agent", "params": {"task": "%s"}}' % task_ref(self.tid), 'All right.']
+        with concierge.delivering(concierge.PHONE), devphone.armed(self.s), mock.patch.object(term, 'live_sessions', return_value=[]), mock.patch.object(general, 'to_agent') as add:
+            concierge.say(self.s, 'use main', llm=lambda *a, **k: left.pop(0) if len(left) > 1 else left[0]); (_, act), = devphone.take()
+            term.SESSIONS.clear(); self.assertIn('has ended - nothing was sent', ra._run_act(self.s, act, None))
+            other = pane(self.tid); other.sid = 'another'; term.SESSIONS['another'] = other; self.assertIn('has ended - nothing was sent', ra._run_act(self.s, act, None))
+        term.SESSIONS.clear(); term.SESSIONS[f's{self.tid}'] = pane(self.tid); self.dev(False)
+        with concierge.delivering(concierge.PHONE), devphone.armed(self.s), mock.patch.object(general, 'to_agent') as off: self.assertIn('Developer mode is off', ra._run_act(self.s, act, None))
+        add.assert_not_called(); off.assert_not_called()
+
     def test_tell_agent_with_no_agent_running_sends_nothing(self):
         self.dev(); other = Factory(self.s).task(title='Portal', kind='coding')
         with concierge.delivering(concierge.PHONE), devphone.armed(self.s), mock.patch.object(waitroom, 'add') as add:

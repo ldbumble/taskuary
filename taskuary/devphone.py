@@ -85,12 +85,20 @@ def tell(store, p: dict) -> str:
     "His line for the agent on that task, asked back here as a pick (remote_assistant.tell_pick) - delivers nothing itself, however often it is called."
     from . import concierge, peers, remote_assistant, terminal as term
     tid, turn = _tid(p), concierge._TURN.get() or {}
-    if not any(t.task_id == tid for t in peers._cli_sessions()):
+    if not (sid := next((t.sid for t in peers._cli_sessions() if t.task_id == tid), None)):
         return f"No coding agent is running on {task_ref(tid)} - nothing was sent. coding_agents lists the ones that are."
     if (why := term.stranger_now(store, tid)): return f'Nothing was sent to the agent on {task_ref(tid)}: {why}.'
-    pick = remote_assistant.tell_pick(store, tid, str(turn.get('typed') or '').strip(), turn.get('files'))
+    said, act = remote_assistant.tell_pick(store, tid, str(turn.get('typed') or '').strip(), turn.get('files'))
+    pick = said, {**act, 'sid': sid}
     _ON.choices = [c for c in getattr(_ON, 'choices', None) or [] if c != pick] + [pick]
     return f'Nothing is sent yet. Their line is under your answer as "{pick[0]}"; it goes as they typed it, on their pick.'
+
+
+def gone(act: dict) -> str:
+    "Why a pick `tell` offered goes to nobody by now: it was for that run, in Developer mode - '' while both stand."
+    from . import peers
+    if not live(): return 'Developer mode is off - nothing was sent.'
+    return '' if any(t.sid == act['sid'] and t.task_id == int(act['tid']) for t in peers._cli_sessions()) else f"That run on {task_ref(int(act['tid']))} has ended - nothing was sent."
 
 
 def land(store, p: dict) -> str:

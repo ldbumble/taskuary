@@ -1,7 +1,7 @@
 // Throwaway: the Agent board with a card of every kind, and a task row picked and not. node browser/look-board.mjs <out> <old|new> <light|dark>
 import { mkdir, writeFile } from "node:fs/promises"; import path from "node:path"; const { startHarness } = await import("./harness.mjs");
 const OUT = path.resolve(process.argv[2]), NAME = process.argv[3], theme = process.argv[4], sleep = (ms) => new Promise((r) => setTimeout(r, ms)); await mkdir(OUT, { recursive: true });
-const ago = (m) => new Date(Date.now() - m * 60000).toISOString().slice(0, 19).replace("T", " "), now = () => Date.now() / 1000;
+const ago = (m) => new Date(Date.now() - m * 60000).toISOString().slice(0, 19).replace("T", " "), now = () => Date.now() / 1000, iso = (sec) => new Date(Date.now() - sec * 1000).toISOString();
 const S = (key, word, column, role) => ({ key, word, column, mark: { queued: "⏳", working: "⚙️", blocked: "👋", saved: "💾", stopped: "⏹", held: "🔒", start_failed: "⚠️", approve: "🏁", agentdone: "✅", closed: "✅" }[key] || "", working: key === "working" });
 let id = 200; const T = (Title, Kind, State, more = {}) => { id += 1; return { TaskId: id, ref: `TQ-${id}`, Title, Kind, Status: State.key === "closed" ? "done" : "open", Priority: "regular", Assignee: Kind === "coding" ? "agent:coding" : "agent:assistant", Source: "email", CreatedAt: ago(130), UpdatedAt: new Date().toISOString(), ClosedAt: null, State, HadAgent: true, OnWorkToday: true, Waiting: 0, ...more }; };
 const tasks = [
@@ -21,10 +21,10 @@ const tasks = [
 ];
 const by = (n) => tasks.find((t) => t.Title.startsWith(n)).TaskId, R = (n, more) => ({ RunId: null, TaskId: by(n), AgentName: "coding", kind: "session", StartedAt: ago(12), idle: 1, waiting: false, asking: false, request: null, state: null, line: null, files: [], tail: [], said: "", cli: "codex", work: null, ...more });
 const runs = () => [
-  R("Census", { work: { tool: { name: "Edit", target: "importers/census_sync.py", at: now() - 8 }, todos: [{ text: "Find the failing row", status: "done" }, { text: "Skip a site with no manager", status: "now" }, { text: "Run the tests", status: "todo" }], n_done: 1, n_todos: 3, files: [{ path: "importers/census_sync.py", n: 3, last: now() - 8 }, { path: "tests/test_census.py", n: 1, last: now() - 900 }] } }),
+  R("Census", { work: { tool: { name: "Edit", target: "importers/census_sync.py", at: iso(8) }, todos: [{ text: "Find the failing row", status: "done" }, { text: "Skip a site with no manager", status: "now" }, { text: "Run the tests", status: "todo" }], n_done: 1, n_todos: 3, files: [{ path: "importers/census_sync.py", n: 3, last: iso(8) }, { path: "tests/test_census.py", n: 1, last: iso(900) }] } }),
   R("Compare", { cli: "claude", AgentName: "assistant", mode: "assistant", said: "Two of the three include roaming. I'm checking the price per line for 14 people.", StartedAt: ago(6) }),
   R("Add a due", { cli: "claude", tail: ["→ Read: InvoiceList.jsx", "The date is already in the row, so I only need a column."], StartedAt: ago(48) }),
-  R("Move the", { waiting: true, state: "approval", idle: 300, request: { kind: "approval_needed", text: "git push origin export-folder" }, work: { n_done: 2, n_todos: 2, todos: [], files: [{ path: "export/paths.py", n: 2, last: now() - 400 }] }, StartedAt: ago(31) }),
+  R("Move the", { waiting: true, state: "approval", idle: 300, request: { kind: "approval_needed", text: "git push origin export-folder" }, work: { n_done: 2, n_todos: 2, todos: [], files: [{ path: "export/paths.py", n: 2, last: iso(400) }] }, StartedAt: ago(31) }),
   R("Draft the", { cli: "claude", AgentName: "assistant", mode: "assistant", waiting: true, state: "asking", idle: 200, request: { kind: "input_needed", text: "?" }, said: "Should the note mention the parking pass?", StartedAt: ago(22) }),
 ];
 const h = await startHarness(), log = [];

@@ -147,10 +147,10 @@ class PromiseStaysOnItsTaskTests(unittest.TestCase):
         self.assertEqual(s.get_task(tid)['CheckBackWhat'], 'Gail Moreno confirmed the budget meeting')
         self.assertIn('Promised Gail Moreno to send the revised budget', memory.of_task(s, tid))      # ...owed there, read by its agent
 
-    def test_a_task_no_agent_works_gets_the_day_and_the_promise_is_owed_there(self):
+    def test_a_coding_task_gets_the_day_and_its_check_back_and_the_promise_is_owed_there(self):
         s = _store(); tid, m1 = self.on(s, 'c9', Kind='coding'); self.judge(s)
         t = s.get_task(tid)
-        self.assertEqual((s.promise_task(m1), t['DueAt'], t.get('CheckBackAt') or ''), (None, _day(2), ''))
+        self.assertEqual((s.promise_task(m1), t['DueAt'], t.get('CheckBackAt') or ''), (None, _day(2), f'{_day(2)} 07:00:00'))      # ...and it comes back by itself that morning, as on a chat task
         self.assertEqual([r['Task'] for r in owed.rows(s)], [tid])
         self.assertFalse(any('send the revised budget' in c['Body'] for c in s.list_comments(tid)))     # ...a row, not a line in the chat
 

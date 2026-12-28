@@ -1441,8 +1441,16 @@ def _tell_answer(store, item: dict, words: str, actor: str, files=None) -> str:
     from . import general, workerstate
     who = item.get('agent') or 'the agent'
     # ...to the one question his tap stood under (`target`, workerstate.ask_id): asked another since, the same word is no answer to that one
-    try: out = general.to_agent(store, int(item['tid']), words, actor, frm='owner', request='open', target=item.get('target') or None, files=files or None, wait=False) if item.get('tid') else dict(workerstate.NO_REQUEST)
-    except ValueError as e: return stuck(store, str(e))
+    tid, target = int(item.get('tid') or 0), item.get('target') or None
+    try: out = general.to_agent(store, tid, words, actor, frm='owner', request='open', target=target, files=files or None, wait=False) if tid else dict(workerstate.NO_REQUEST)
+    except ValueError as e:
+        if not (target and workerstate.dropped(store, tid, target)): return stuck(store, str(e))
+        out = dict(workerstate.NO_REQUEST)
+    if tid and out.get('state') == 'no_request':
+        # ...and SAVED, as the desktop saves it: it reaches the agent when it next stops
+        try: general.to_agent(store, tid, words, actor, frm='owner', files=files or None, wake=False)
+        except ValueError as e: return f'Could not save that for {who}: {e}'
+        return f'{who} is not asking any more - your answer "{words}" is saved and reaches it when it next stops.'
     if workerstate.accepted(out):
         # ...never the last word: it is followed up here when the agent is done with it, and the walk goes on meanwhile
         from . import concierge

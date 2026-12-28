@@ -37,15 +37,15 @@ class StalledAgentHoldsNotesTests(unittest.TestCase):
 
 
 class PhoneSavesALateAnswerTests(unittest.TestCase):
-    def test_an_answer_to_an_agent_that_stopped_asking_says_so_and_is_not_saved_for_its_next_question(self):
+    def test_an_answer_to_an_agent_that_stopped_asking_is_saved_for_it(self):
         s = MemoryStore()
         t = s.create_task({'Title': 'Fix the export', 'Kind': 'coding', 'Status': 'in_progress'}, 'o')
         item = {'kind': 'agent', 'tid': t, 'agent': 'coding', 'asking': True, 'choices': ['main', 'release']}
         ws.record(s, t, 'run1', 'input_needed', request_id='q1', text='Which branch?', choices=item['choices'], source='hook')
         item['target'] = ws.status(s, t)['requests'][0]['target']; ws.record(s, t, 'run1', 'working', text='on main')
-        with mock.patch.object(waitroom, 'add') as saved: said = ra.answer_the_agent(s, item, 'main', True)
-        # ...the question he tapped under is over: he is told so, and his tap is never saved up as an answer to whatever it asks next
-        saved.assert_not_called(); self.assertNotIn('Told', said)
+        with mock.patch.object(waitroom, 'add', return_value={'queued': True}) as saved: said = ra.answer_the_agent(s, item, 'main', True)
+        saved.assert_called_once(); self.assertEqual(saved.call_args[0], (s, t, 'main', 'owner'))     # his answer kept for it, as he typed it
+        self.assertIn('saved', said)
 
 
 class CheckBackSetOnceTests(unittest.TestCase):

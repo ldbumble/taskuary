@@ -2,6 +2,46 @@
 
 What each release changed, newest first. Ask the Assistant "what changed in the last update?" and it reads this page.
 
+## 0.5.1.20 - 2026-12-28
+
+- A card whose press failed no longer hides what comes after it
+
+## 0.5.1.19 - 2026-12-27
+
+- A connected card says what it does, in plain words (#339)
+- No word in the app is smaller than 11px
+- ...and the words set by a font shorthand, held to it by a test
+- The pages' names are quiet pills, not folder tabs
+- The page under the names keeps its top edge, and a cut name fades
+- Keep the Assistant card You label at 11px
+- The row of names stands at the chat's top, clear of the page's box
+- A report's buttons line up from row to row on a phone
+- The last run stands on the name's edge, and its arrow stays with its word
+- Ask Taskuary is gone: the box, its window and everything behind them
+- Rebuild the app
+- Keep selected and focused workspace tabs above the edge fade
+- Align mobile report actions and keyboard order
+- Run now's triangle stands on the name's edge
+- A pull request agent is told what a pull request is for, in AGENTS.md
+- A kept agent connection keeps its gate, and OpenCode asks before it acts
+- What wakes an agent is stored until its turn begins
+- A web link followed by a picture's name never ends a turn
+- Every road reads how a turn ended the same way
+- A task follows every pull request of its own to its end
+- One reading of which GitHub connection signs a push or a gh line
+- Small truths between a task and its agent
+- A batch says "ready for your OK" only over a card
+- A failed card never holds back what its agent hears next
+- A pull request pushed to after its review can still end in the one card
+- A batch's heading names the pull request that holds its items
+- A job a coding agent left running keeps its task at work, and its report is a turn
+- A pick on a view starts no turn under a card that waits
+- A model runs at the size its provider's own list states
+- Each pull request's card shows what its agent wrote for it
+- A shared task whose other agent has not reviewed never reads as agreed
+- The screen rules are judged without the removed Ask chat
+- An open task says its agent replied, not that it is done
+
 ## 0.5.1.18 - 2026-12-27
 
 - A connected card says what it does, in plain words (#339)

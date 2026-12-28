@@ -58,7 +58,7 @@ it leaves your work rail, and the "yours to end" mark comes off.
 | **The pull request or issue it came from is merged or closed** | Its close-out is answered and the task says so | always - **Mark done** when you are finished |
 
 An agent never closes a task: its turn ends when it stops, and its last words are its answer - a summary of what it did. The task
-then reads **agent done**, and **Mark done** is yours. A task a merged pull request closed stays on your work rail until you have
+then reads **agent replied**, and **Mark done** is yours. A task a merged pull request closed stays on your work rail until you have
 read it.
 
 ### The close-out: what finishes it where it lives
@@ -186,7 +186,7 @@ task page, the Board, the assistant's cards and the phone all use the same ones.
 
 | It ended because | What you see | What brings it back |
 |---|---|---|
-| The agent said it was done | its close-out card in the chat if its work lives on GitHub, then ✅ **agent finished** - ready to send if a reply is owed | a new message on it |
+| The agent said it was done | its close-out card in the chat if its work lives on GitHub, then ✅ **agent replied** - ready to send if a reply is owed | a new message on it |
 | You pressed **Stop and save** | 💾 **session saved** - the report is written, the task stays open | **Continue** |
 | You pressed **Mark done** | the task is closed and the agent stopped | they write again |
 | The session crashed or was closed, or Taskuary closed | ⏹ **agent stopped** - a reply it had held is back for your yes | **Continue**, or **Run another agent** |
@@ -410,8 +410,8 @@ state for a task, in the work rail's words — the server decides it once and bo
 | its agent is running | ⚙️ agent working | agent working |
 | its agent asked, needs approval, or is stuck | 👋 agent waiting on you | agent waiting on you |
 | you ended its session / it ended by itself | 💾 session saved / ⏹ agent stopped | saved or stopped — with **Continue** |
-| a reply or a close-out waits for your yes | ✉️ ready to send | agent finished, when an agent drafted it |
-| its agent closed it | ✅ agent finished | agent finished (today) |
+| a reply or a close-out waits for your yes | ✉️ ready to send | agent replied, when an agent drafted it |
+| its agent closed it | ✅ agent finished | agent replied (today) |
 | you closed it | ✅ done | — |
 | waiting on somebody else | 📤 waiting on them | — |
 | nobody was handed it | 📋 on you | — |

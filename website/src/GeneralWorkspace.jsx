@@ -26,7 +26,7 @@ import { baseName } from "./agentSteps.js";
 import { AgentSteps, turnMore, whenSeen } from "./AgentStepRows.jsx";
 import SwarmStrip from "./SwarmStrip.jsx";
 import HeldSteps from "./HeldSteps.jsx";
-import { agentPills, calmParts, chatSource, waitingShown, eventsOf, turnSteps, hasParts, isPastCard, standing, heldAtEnd, atChatBottom, VIEW_PLACED, wheelLetsGo, foldHolds, followAt, anchorOf, anchorShift, endAt, footOf, openAt, openRow, leaveAt, lastRow, followsNew, comeForward, revealAt, signAt, PRESSED_FOR, turnParts, withCards, cardWaits, turnHeads, activityHeading, withMine, waitingChips, workingLine, startPending, unborn, waitingOn, askTurn, askedFirst, runsOf, saidOf, foldShown, folding, viewHomes, viewAt, runFold, paneRuns } from "./chatStream.js";
+import { agentPills, calmParts, chatSource, waitingShown, eventsOf, turnSteps, hasParts, isPastCard, standing, heldAtEnd, atChatBottom, VIEW_PLACED, wheelLetsGo, foldHolds, followAt, anchorOf, anchorShift, endAt, footOf, openAt, openRow, leaveAt, lastRow, followsNew, comeForward, revealAt, signAt, PRESSED_FOR, turnParts, withCards, cardWaits, stillOwed, turnHeads, activityHeading, withMine, waitingChips, workingLine, startPending, unborn, waitingOn, askTurn, askedFirst, runsOf, saidOf, foldShown, folding, viewHomes, viewAt, runFold, paneRuns } from "./chatStream.js";
 import { activityLabel } from "./agentSteps.js";
 import { detailFor, ownDetail, useOwnDetail } from "./chatDetail.js";
 import { useChatDefaults } from "./DetailSlider.jsx";
@@ -515,7 +515,7 @@ const Turn = /* @__PURE__ */ React.memo(({ t, more, ran = 0, going, name, pill =
   if (quiet) return null;
   // ...NEVER UNDER A CARD THAT WAITS FOR HIM, and from his press on till the agent writes (the owner, 2026-12-22, on a slow AI: "it looks like
   // nothing happens after approval" - "Once you hit button show the same thinking"): hidden under any card, it stayed away until the next words
-  const waitsUnder = last?.type === "card" && ["pending", "offer"].includes(last.card?.status || last.card?.state);
+  const waitsUnder = last?.type === "card" && stillOwed(last.card);
   const dots = live && newest && !!slot && !waitsUnder && <Transient slot={slot}><div className="tq-aui-thinking" role="status" aria-label="The agent is at work" data-tq-after-words={said ? beat : undefined}
     data-tq-working="" {...(t.state === "starting" ? { "data-tq-starting-line": "" } : {})}>{compacting
     ? <span className="tq-shimmer" data-tq-compacting="">Compacting…</span>
@@ -1343,7 +1343,7 @@ export function GeneralWorkspace({ task, onSession, onAnswered, compact = false,
         flexWrap: "wrap", flexShrink: 0 }}>
         <Box sx={{ width: 7, height: 7, borderRadius: 99, bgcolor: session?.alive ? "#78a17b" : "#c7a258" }} />
         {/* the strip named the window after the concierge; it belongs to the agent working in it */}
-        <Typography noWrap sx={{ ...mono, fontSize: 10.5, letterSpacing: ".13em", textTransform: "uppercase", color: DIM, flexShrink: 0 }}>{name}</Typography>
+        <Typography noWrap sx={{ ...mono, fontSize: 11, letterSpacing: ".13em", textTransform: "uppercase", color: DIM, flexShrink: 0 }}>{name}</Typography>
         <Box sx={{ flex: 1, minWidth: 8 }} />
         {tools}
       </Box>}

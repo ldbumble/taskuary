@@ -128,7 +128,7 @@ export const Attachments = ({ messageId, canFetch, dense, original, skip = null,
               <Box sx={{ display: "flex", alignItems: "center", gap: 0.5, mb: 0.4 }}>
                 <GraphicEqIcon sx={{ fontSize: 13, color: "var(--tq-success, #6f8a6e)" }} />
                 <Typography variant="caption" sx={{ color: INK, flex: 1, minWidth: 0 }} noWrap title={a.name}>{clipName(a)}</Typography>
-                <Typography variant="caption" sx={{ color: FAINT, fontSize: 9.5 }}>{kb(a.size)}</Typography>
+                <Typography variant="caption" sx={{ color: FAINT, fontSize: 11 }}>{kb(a.size)}</Typography>
                 <ExportMenu icon file={a} save={save} sx={{ p: 0.25 }} />
               </Box>
               {/* preload="none": a day of chat rows must not pull every clip off disk on render */}

@@ -172,6 +172,16 @@ def reboot(store=None) -> None:
     if store is not None: boot(store)
 
 
+def tried(body: dict) -> bool:
+    """Did his press on this card run and not go (its row's `tried`, written by the write that kept the failure - chatlog.settle_rows)? It stays his,
+    with its error and its Try again, and holds nothing: what its agent says of it and the next card stand under it. Kept for good: pressed again,
+    what stands under it stays drawn. A step handed to him on the card is a press still owed."""
+    return bool(body.get('tried')) and body.get('step') is None
+def due(store, tid, row=None) -> dict | None:
+    "The card the next one waits behind: the newest pending card row of task `tid` he has not pressed (tried). `row`: one a caller read under its lock."
+    with store.lock:
+        rows = ([row] if row else []) + store._rows("SELECT * FROM chatlog WHERE TaskId=? AND Kind='card' AND State='pending' AND View IS NULL ORDER BY Id DESC", (int(tid),))
+    return next((dict(r) for r in rows if not tried(json.loads(r['Body'] or '{}'))), None)
 def waiting(store, tid) -> dict | None:
     """THE CARD THAT WAITS ON HIM IN TASK `tid`'S CHAT - THE ONE STATE the header, the rail, the phone and the chat read: the pending card row,
     not settled. What settles it - his press, his no, his line that moves the chat past it - writes its State in that write (chatlog.settle_rows),

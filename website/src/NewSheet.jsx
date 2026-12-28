@@ -95,7 +95,7 @@ export const EmailRecipients = ({ value, onChange, options, placeholder, label =
       return (
         <Box component="li" {...props} key={address} sx={{ display: "block !important", fontSize: 12.5 }}>
           <Box sx={{ fontWeight: 600 }}>{typeof option === "string" ? `Use ${address}` : (option.name || address)}</Box>
-          {typeof option !== "string" && <Box sx={{ fontSize: 10.5, color: FAINT }}>{option.found && option.hint ? `${option.hint} · ${address}` : address}</Box>}
+          {typeof option !== "string" && <Box sx={{ fontSize: 11, color: FAINT }}>{option.found && option.hint ? `${option.hint} · ${address}` : address}</Box>}
         </Box>
       );
     }}
@@ -123,8 +123,8 @@ export const ChatRecipient = ({ channel, options, value, onChange }) => {
       renderOption={(props, target) => (
         <Box component="li" {...props} key={target.to} sx={{ display: "block !important", fontSize: 12.5 }}>
           <Box sx={{ fontWeight: 600 }}>{recipientLabel(target)}</Box>
-          {recipientId(target) && <Box sx={{ ...mono, fontSize: 10, color: FAINT }}>{recipientId(target)}</Box>}
-          {target.hint && <Box sx={{ fontSize: 10.5, color: FAINT }}>{target.hint}</Box>}
+          {recipientId(target) && <Box sx={{ ...mono, fontSize: 11, color: FAINT }}>{recipientId(target)}</Box>}
+          {target.hint && <Box sx={{ fontSize: 11, color: FAINT }}>{target.hint}</Box>}
         </Box>
       )}
       renderInput={(params) => (

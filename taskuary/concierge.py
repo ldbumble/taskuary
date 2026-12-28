@@ -625,7 +625,7 @@ def facts(store, item: dict, whole: bool = False) -> str:
     if sess: lines.append(f"AGENT SESSION: {sess.get('Agent') or 'the agent'}'s own session on {item.get('ref') or 'this task'} is saved, "
                           "closed task or not - more work on it (a follow-up, a change, \"now do that\") is agent.continue on it "
                           "with the owner's words as `note`, which reopens it; a new task would start a fresh agent that knows none of this")
-    if item['kind'] == 'wrapup': lines.append(f"WRAP-UP: the reply went out (\"{item.get('sent') or ''}\")" + (f"; the agent finished: {item['summary']}" if item.get('summary') else '') + ' - the task is still open; ask whether to close it')
+    if item['kind'] == 'wrapup': lines.append(f"WRAP-UP: the reply went out (\"{item.get('sent') or ''}\")" + (f"; the agent replied: {item['summary']}" if item.get('summary') else '') + ' - the task is still open; ask whether to close it')
     if item['kind'] == 'report' and item.get('source_id'):
         runs = store.report_runs(item['source_id'], 3)
         if runs: lines.append('LAST RUNS: ' + '; '.join(f"{str(r.get('at') or '')[:16]} {'FAILED: ' + _cut(r.get('error'), 200) if r.get('failed') else 'ok'}" for r in runs))

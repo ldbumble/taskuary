@@ -748,7 +748,7 @@ def keep_promises(store, force: bool = False) -> int:
         else:
             rs = run_state(store, {'kind': 'agentdone', 'tid': tid}) if t.get('Status') not in ('done', 'dropped') else {}
             failed = rs.get('key') == 'failed'
-            said = (f"{ref} is back: the agent {rs['word']}." if failed else f'{ref} is finished - nothing on it waits on you.')
+            said = (f"{ref} is back: the agent {rs['word']}." if failed else f'{ref}: the agent replied - nothing on it waits on you.')
             # ...a failed one with its way on first, as its card offers it (R2 on the phone, A2)
             again = [(buttons.label('try_again'), {'t': 'continue', 'tid': tid})] if failed else []
             text = turn_text({'say': said, 'item': None}, store=store,

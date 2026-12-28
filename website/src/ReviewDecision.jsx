@@ -669,7 +669,7 @@ function Decision({ review: r, original, closeout, onChanged, onOpenTask, onSent
     // ...and one email of several can be let go: it drops that slot and closes nothing (slots.settled)
     ...(isSlot && (onDrop || past) && !delivery.frozen ? [{ id: no("drop"), label: "Don't send", tone: "q", disabled: off, run: onDrop, title: "Drop this email - it is never sent, and the task stays open" }] : [])];
   return (
-    <ReviewCard id={r.ReviewId} about={r.About ? aboutOf(r, cardWhy(r)) : null} why={proposal ? "" : cardWhy(r)} kind={proposal ? proposal.kind : isCal ? "calendar" : email ? "email" : "reply"}
+    <ReviewCard id={r.ReviewId} about={r.About ? aboutOf(r) : null} why={proposal ? proposal.kind === "closeout" ? proposal.why : "" : r.About ? "" : cardWhy(r)} kind={proposal ? proposal.kind : isCal ? "calendar" : email ? "email" : "reply"}
       word={proposal ? ACT_WORD[proposalFrom(r)?.action] || (post ? "Post" : "") : ""} at={r.DecidedAt || ""} state={past ? "passed" : sp ? "sent" : done ? "done" : over ? "not-done" : going ? "going" : "waiting"}
       data-tq-card-frame="" data-tq-review={r.ReviewId} {...(done ? { "data-tq-act-result": "" } : {})} {...(sp ? { "data-tq-sent-here": sp.id || "" } : {})}
       // ...a question card is C's (docs/card-design-d): its chip says what it is - a title only where its agent named the card, no count line under it
@@ -1000,7 +1000,7 @@ export const ActReview = /* @__PURE__ */ React.memo(function ActReview({ row: wa
   if (connectSaid) connectRef.current = connectSaid;
   const keptConnect = connectSaid || connectRef.current;
   return (<MovedPast on={past}>
-    <ReviewCard id={row?.ReviewId} about={row?.About ? aboutOf(row, cardWhy(row)) : null} kind={act.kind} state={cardState({ past, gone, live: !!st.live, going: !!st.going || ["approve", "browser"].includes(pressing) })} data-tq-act={row?.ReviewId} data-tq-act-kind={act.kind}
+    <ReviewCard id={row?.ReviewId} about={row?.About ? aboutOf(row) : null} kind={act.kind} state={cardState({ past, gone, live: !!st.live, going: !!st.going || ["approve", "browser"].includes(pressing) })} data-tq-act={row?.ReviewId} data-tq-act-kind={act.kind}
       {...(stepRow ? { "data-tq-step-waits": step.review } : {})}
       label={post ? postHead(row) : headOf(act, shown) || act.title} word={post ? "Post" : String(act.title || "").replace(/\s*\(.*\)/, "").split(" ")[0]} undone={act.undone} at={done?.DecidedAt || row?.DecidedAt || ""}
       // ...A POST AS ITS NETWORK WILL SHOW IT (docs/card-design-d): on its stub where, as whom, what rides with it; on the right its face, its
@@ -1017,7 +1017,7 @@ export const ActReview = /* @__PURE__ */ React.memo(function ActReview({ row: wa
       before={stepRow ? <Typography data-tq-act-step-says="" sx={{ fontSize: 12.5, color: INK, mb: 0.75 }}>{step.press !== "done" ? `Waiting for your press - the next step of putting this up: ${step.what}`
           : <>{step.what}{pageOpen(page) ? " - on the page beside this card" : <> - its page is not open on your screen (<OpenPage tid={tid ?? row?.TaskId} />)</>}</>}
         {step.fill && <> - <FillLink tid={tid ?? row?.TaskId} /></>}</Typography>
-        : (!past && !gone && st.live && <DraftSaveWarning id={row.ReviewId} />)} why={stepRow ? "" : cardWhy(row)}
+        : (!past && !gone && st.live && <DraftSaveWarning id={row.ReviewId} />)} why={stepRow || row?.About ? "" : cardWhy(row)}
       // ...ITS NOT-CONNECTED LINE UNDER THE CARD IN EVERY STATE, faded once settled: in the press row while it waited, it went with the row at his
       // no and the card shrank by it (448 -> 425 px, the card gallery's size check, 2026-12-12)
       under={<>

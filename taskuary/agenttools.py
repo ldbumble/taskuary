@@ -179,7 +179,7 @@ TOOLS = {
     'agree': ('own', "Records that you agree with the other agent's work as it stands and have nothing to change: the other agent is not woken by this turn's answer.",
               _S({}), ('GET', '/api/tasks/1')),
     # ...and, on a task that holds several items worked as one (batch.py), what each came to: `taskuary --item`, for an agent with no shell
-    'report_item': ('own', "Puts what you found or did on one item of this task on its line. `settled`: nothing is left on it for the owner. Answers with what comes next.",
+    'report_item': ('own', "Saves a note on one item's line of the list on the owner's screen: what you found or did. It asks them nothing. `settled`: nothing is left on it for them.",
                     _S({'item': {'type': 'integer', 'description': 'its number'}, 'result': _STR, 'overlap': {**_STR, 'description': 'another item it duplicates, conflicts with or needs'},
                         'settled': {'type': 'boolean'}, 'propose': {'type': 'string', 'enum': ['merge', 'close', 'changes'], 'description': 'a pull request: what should happen to it'}},
                        ('item', 'result')), ('POST', '/api/agent/item')),
@@ -944,12 +944,10 @@ def _held_at(store, tid, n, a, holds, raised, go, tok, was, *, replay=False) -> 
 # call (in_line), and a card no call raised is kept behind it until it is settled (cardqueue.state). A read, a view or a file it shows raises none and never holds. A wait that ends first (its session gone) leaves the card as
 # it stands; his press then wakes the agent once, as for any card no call waits on.
 def front(store, tid):
-    """The card in front of task `tid`'s line that waits for his press - None where none does. ONE HE PRESSED THAT DID NOT GO HOLDS NOTHING (the owner,
-    2026-12-27: "failed cards used to always trigger the agent"): it stands with its error and its way past it, and its agent, told why, goes on - a
-    merge GitHub refused and a Send that failed read as waiting, and the agent's very next call never ran."""
+    "The card in front of task `tid`'s line that waits for his press - None where none does, one that failed at his press among them (cardqueue.holds)."
     if not str(tid or '').isdigit(): return None
-    from . import card
-    over = lambda c: (rs := [r for i in c['rids'] if isinstance(i, int) and (r := store.get_review(i)) and r['Status'] == 'pending']) and all(map(card.press_failed, rs))
+    from . import card, cardqueue
+    over = lambda c: (rs := [r for i in c['rids'] if isinstance(i, int) and (r := store.get_review(i)) and r['Status'] == 'pending']) and not any(map(cardqueue.holds, rs))
     return next((c for c in card.waiting(store, int(tid), asks=False, trust=False) if c['front'] and c['state'] == 'pending' and not over(c)), None)
 
 
@@ -2466,6 +2464,8 @@ def git_act(store, tid: int, a: dict) -> dict:
     call names them (the HIPAA road, walk 26: a pull request refused for no `cwd`, then for no `repo` - four calls for one card)."""
     from . import landing
     cwd, act = str(a.get('cwd') or '') or landing.checkout(store, tid), GIT_HOW[a['how'].strip().lower()]
+    # ...a close's comment is its card's `text`, the box he edits: filed as `body` the card read "No comment" and his press posted it all the same
+    box = 'text' if act == 'close_issue' else 'body'
     # ...ITS REPOSITORY BY ITS ORIGIN, AND WORDS ONLY WHERE THE ACT POSTS WORDS (the visual check, 2026-12-01: a push card read "On this task", its
     # editable box holding "git push origin fix:main (in the ledger checkout)" - prose no press would use)
     repo = str(a.get('repo') or '') or (landing._repo(cwd) if cwd else '')
@@ -2476,9 +2476,9 @@ def git_act(store, tid: int, a: dict) -> dict:
             raise ValueError(refusal(f"{echo(a.get('number')) or 'no `number`'} is not an item of this task", 'name one of its own by `number`'))
         repo, num = batch.on_github(it['Link'])
         return {'action': act, **({'why': str(a['why'])} if a.get('why') else {}), 'title': it.get('Title') or f'#{num}', 'repo': repo, 'number': num,
-                'body': str(a.get('text') or '')}
+                box: str(a.get('text') or '')}
     return {'action': act, **{x: str(a[x]) for x in ('why', 'title') if a.get(x)}, **({'repo': repo} if repo else {}), **({'cwd': cwd} if cwd else {}),
-            **({'body': str(a['text'])} if a.get('text') and act in ('comment_issue', 'close_issue') else {}),
+            **({box: str(a['text'])} if a.get('text') and act in ('comment_issue', 'close_issue') else {}),
             **({'text': str(a['text'])} if a.get('text') and act == 'push_direct' else {})}      # ...a push's words are its own `git push` line (push_for)
 
 

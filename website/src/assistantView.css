@@ -10,8 +10,8 @@
    "no more funnel... everything comes out from the top"). */
 .tq-pile { position: relative; padding: 0 0 8px; }
 /* how close the pipe is to empty - said once the count is small enough to be encouraging */
-.tq-pile-cheer { text-align: center; color: var(--tq-secondary, #6e685f); font: 600 10.5px 'IBM Plex Sans', system-ui, sans-serif; padding: 10px 0 2px; }
-.tq-pile-note { text-align: center; color: var(--tq-secondary, #746e64); font: 500 10px 'IBM Plex Sans', system-ui, sans-serif; padding: 3px 0; }
+.tq-pile-cheer { text-align: center; color: var(--tq-secondary, #6e685f); font: 600 11px 'IBM Plex Sans', system-ui, sans-serif; padding: 10px 0 2px; }
+.tq-pile-note { text-align: center; color: var(--tq-secondary, #746e64); font: 500 11px 'IBM Plex Sans', system-ui, sans-serif; padding: 3px 0; }
 
 /* ── the categories ───────────────────────────────────────────────────────────────────────────
    Each band is its own block with its own stack, so the heading can FREEZE at the top of the rail
@@ -123,7 +123,7 @@
 @media (prefers-reduced-motion: reduce) { .tq-pile-stack, .tq-pile-row, .tq-pile-batch { transition: none; } .tq-pile-row.entering { animation: none; } }
 .tq-pile-stack .tq-pile-batch b { color: var(--band, #5f7a5f); background: var(--tint, #e5ece2); }               /* the single item's pill says it in the same green */
 .tq-pile-batch b { position: absolute; top: -8px; right: 10px; background: var(--tq-panel, #fffdfb); padding: 0 6px; border-radius: 99px;
-  font: 600 10px 'IBM Plex Sans', system-ui, sans-serif; letter-spacing: .06em; text-transform: uppercase; color: var(--tq-link, #41525f); white-space: nowrap; }
+  font: 600 11px 'IBM Plex Sans', system-ui, sans-serif; letter-spacing: .06em; text-transform: uppercase; color: var(--tq-link, #41525f); white-space: nowrap; }
 /* ...and both pills sit on the ring's BOTTOM edge: the band heading above is sticky and opaque
    (z-index 3), and it sliced a top-edge pill in half whenever the ring started its band, which it
    usually does - first the single item's, then the batch's (the owner, 2026-09-17: "you can't see
@@ -164,7 +164,7 @@
 .tq-pile-word i { display: inline-flex; vertical-align: -2px; margin-right: 4px; }
 /* an FYI Should be a task made a task (movedFyi.js): its row stays in FYI, quieter, saying where it went - the ref the way to the task */
 .tq-moved .tq-ref-link { font: inherit; font-weight: 600; padding: 0; background: none; border: 0; border-bottom: 1px solid var(--tq-border, #c9d2d9); }
-.tq-pile-tag { flex: 0 0 auto; display: inline-block; padding: 0 6px; border-radius: 99px; border: 1px solid var(--tq-border, #ddd6cb); background: var(--tq-inset, #eee9e1); color: var(--tq-secondary, #6f6960); font: 600 9px/15px 'IBM Plex Sans', system-ui, sans-serif; letter-spacing: .01em; white-space: nowrap; }
+.tq-pile-tag { flex: 0 0 auto; display: inline-block; padding: 0 6px; border-radius: 99px; border: 1px solid var(--tq-border, #ddd6cb); background: var(--tq-inset, #eee9e1); color: var(--tq-secondary, #6f6960); font: 600 11px/17px 'IBM Plex Sans', system-ui, sans-serif; letter-spacing: .01em; white-space: nowrap; }
 /* the current one opens up: the second line says why it is here */
 .tq-pile-row [data-tq-activity]:hover { text-decoration: underline; text-underline-offset: 2px; }
 .tq-pile-row .sub { font-size: 11.5px; line-height: 1.5; padding: 2px 0 0 28px; color: var(--tq-secondary, #6e685f); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -187,7 +187,7 @@
 /* ...the name keeps its room and the Back chip gives way (the phone audit, 2026-11-13): at 390px "Back to TQ-..." took the name's width, and
    "Taskuary" ran on under the Your work icon - the chip ellipsizes and the name keeps its word (an earlier chat's date line clips at 60%) */
 .tq-chat-head .who { min-width: 0; flex-shrink: 0; max-width: 60%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.tq-chat-head .who span { display: inline; font-size: 10.5px; color: var(--tq-secondary, #6e685f); margin-left: 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tq-chat-head .who span { display: inline; font-size: 11px; color: var(--tq-secondary, #6e685f); margin-left: 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tq-chat-head .grow { flex: 1; }
 /* The walk sits outside the scrolling list, above any temporary sync alerts. */
 .tq-rail-walk:empty { display: none; }
@@ -221,8 +221,8 @@
 .tq-msg .body p { margin: 0 0 6px; }
 .tq-msg .body p:last-child { margin-bottom: 0; }
 .tq-msg.receipt .body { color: var(--tq-success, #4c6450); font-size: 12px; }
-.tq-msg .at { font: 500 9.5px 'IBM Plex Mono', Consolas, monospace; color: var(--tq-muted, #6e685f); margin-top: 3px; }
-.tq-work { margin: 2px 0 6px; padding: 6px 9px; border-left: 2px solid var(--tq-border, #dde1d6); font: 10.5px/1.5 'IBM Plex Mono', Consolas, monospace; color: var(--tq-secondary, #6e685f); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tq-msg .at { font: 500 11px 'IBM Plex Mono', Consolas, monospace; color: var(--tq-muted, #6e685f); margin-top: 3px; }
+.tq-work { margin: 2px 0 6px; padding: 6px 9px; border-left: 2px solid var(--tq-border, #dde1d6); font: 11px/1.5 'IBM Plex Mono', Consolas, monospace; color: var(--tq-secondary, #6e685f); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tq-work div { overflow: hidden; text-overflow: ellipsis; }
 /* beside its working words, on their line; tabular digits so the count does not jitter as it ticks */
 .tq-working { margin-left: 6px; font-size: 12px; line-height: 22px; color: var(--tq-secondary, #6e685f); font-variant-numeric: tabular-nums; vertical-align: middle; }
@@ -403,7 +403,7 @@
 .tq-card-then { margin-top: 9px; font-size: 11.5px; line-height: 1.45; color: var(--tq-secondary, #4d4a43); }
 .tq-card-then b { font-weight: 600; color: var(--tq-text, #262521); }
 /* every other word, one quiet line - no second row of buttons */
-.tq-card-also { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; margin-top: 6px; font-size: 10.5px; color: var(--tq-secondary, #746e64); }
+.tq-card-also { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; margin-top: 6px; font-size: 11px; color: var(--tq-secondary, #746e64); }
 .tq-card-also button { font: inherit; color: var(--tq-link, #55697a); background: none; border: 0; padding: 0; cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }
 .tq-card-also button:disabled { opacity: .45; cursor: default; }
 .tq-card-more-actions { margin-top: 6px; padding-top: 7px; border-top: 1px solid var(--tq-border, #ebe6de); }
@@ -418,7 +418,7 @@
 .tq-sum-group { margin-top: 10px; }
 /* the group's name as the rail band's pill (.tq-pile-head span), its count beside it */
 .tq-sum-head { display: flex; align-items: center; gap: 7px; margin: 0 0 4px 4px; }
-.tq-sum-head span { font: 600 10px 'IBM Plex Sans', system-ui, sans-serif; letter-spacing: .08em; text-transform: uppercase;
+.tq-sum-head span { font: 600 11px 'IBM Plex Sans', system-ui, sans-serif; letter-spacing: .08em; text-transform: uppercase;
   white-space: nowrap; padding: 2px 10px; border-radius: 99px; border: 1px solid var(--tq-border, #e2dbcf); color: var(--tq-secondary, #6e685f); background: var(--tq-inset, #f3efe8); }
 .tq-sum-head em { font: 600 11px 'IBM Plex Sans', system-ui, sans-serif; font-style: normal; color: var(--tq-secondary, #746e64); }
 .tq-sum-row { display: grid; grid-template-columns: 8px 58px minmax(0, 140px) minmax(0, 1fr) 132px; align-items: center; gap: 9px; width: 100%;
@@ -429,7 +429,7 @@
 .tq-sum-row .what { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--tq-secondary, #4d4a43); }
 .tq-sum-row .st { font-size: 11px; color: var(--tq-secondary, #6e685f); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-align: right; }
 /* the task number: a fixed column, so every row's name and title start at the same x */
-.tq-sum-row .ref { font: 500 10.5px 'IBM Plex Mono', ui-monospace, monospace; color: var(--tq-secondary, #746e64); white-space: nowrap; }
+.tq-sum-row .ref { font: 500 11px 'IBM Plex Mono', ui-monospace, monospace; color: var(--tq-secondary, #746e64); white-space: nowrap; }
 .tq-sum-row .what .n { font-style: normal; color: var(--tq-secondary, #746e64); font-size: 11px; }
 .tq-sum-more { font-size: 11px; color: var(--tq-secondary, #746e64); padding: 4px 6px 0 23px; }
 @media (max-width: 520px) { .tq-sum-row { grid-template-columns: 8px minmax(0, 90px) minmax(0, 1fr); } .tq-sum-row .st, .tq-sum-row .ref { display: none; } }
@@ -447,7 +447,7 @@
 .tq-fyi-line { display: flex; align-items: baseline; gap: 7px; width: 100%; min-width: 0; padding: 7px 8px 2px; border: 0; background: none;
   font: inherit; text-align: left; cursor: pointer; border-radius: 6px; }
 .tq-fyi-line:hover { background: var(--tq-panel, #f7f3ec); }
-.tq-fyi-line .at { flex: 0 0 auto; font-size: 10.5px; color: var(--tq-muted, #6e685f); white-space: nowrap; }
+.tq-fyi-line .at { flex: 0 0 auto; font-size: 11px; color: var(--tq-muted, #6e685f); white-space: nowrap; }
 .tq-fyi-line b { flex: 0 0 auto; font-size: 12.5px; color: var(--tq-text, #262521); }
 .tq-fyi-line .t { flex: 1 1 auto; min-width: 0; font-size: 12.5px; line-height: 1.45; color: var(--tq-text, #262521);
   overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
@@ -468,7 +468,7 @@
 .tq-item-msg-h.press { cursor: pointer; border-radius: 6px; }
 .tq-item-msg-h.press:hover b { text-decoration: underline; }
 .tq-item-msg-h b { font-size: 12.5px; color: var(--tq-text, #262521); font-weight: 600; white-space: nowrap; }
-.tq-item-msg-h .at { margin-left: auto; font-size: 10.5px; color: var(--tq-muted, #6e685f); white-space: nowrap; }
+.tq-item-msg-h .at { margin-left: auto; font-size: 11px; color: var(--tq-muted, #6e685f); white-space: nowrap; }
 .tq-item-msg-h .chev { color: var(--tq-secondary, #746e64); font-size: 10px; }
 .tq-item-msg-t { margin-top: 3px; font-size: 13.5px; font-weight: 600; line-height: 1.4; color: var(--tq-text, #2f2d29); overflow-wrap: anywhere; }
 /* Folded FYIs keep the subject on one line and preview up to three lines below. */
@@ -478,7 +478,7 @@
 .tq-item-msg-g { margin: 1px 0 0 20px; font-size: 12px; line-height: 1.4; color: var(--tq-secondary, #6e685f); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tq-item-msg .tq-item-msg-t { margin-top: 1px; font-size: 13px; line-height: 1.35; }
 .tq-item-sec .tq-item-msg .tq-card-full { margin-top: 1px; padding: 0; border: 0; border-radius: 0; background: none; color: var(--tq-secondary, #4d4a43); line-height: 1.45; }
-.tq-item-sec .tq-item-msg .tq-card-full > .tq-card-note { display: inline-block; margin: 0 0 0 8px; font-size: 10.5px; }
+.tq-item-sec .tq-item-msg .tq-card-full > .tq-card-note { display: inline-block; margin: 0 0 0 8px; font-size: 11px; }
 .tq-item-sec .tq-fyi-acts { margin: 8px 0 0; }
 .tq-item-msgs .tq-item-msg-g, .tq-fyi-box .tq-fyi-gist {
   display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical;
@@ -528,7 +528,7 @@
 .tq-card-context { margin-top: 8px; }
 .tq-card-kicker em { margin-left: auto; font-style: normal; letter-spacing: .04em; text-transform: none; color: var(--tq-muted, #6e685f); }
 .tq-card-title { margin-top: 5px; font-size: 13px; font-weight: 600; color: var(--tq-text, #262521); line-height: 1.35; overflow-wrap: anywhere; }
-.tq-card-chip { margin-left: 4px; padding: 1px 7px; border: 1px solid var(--tq-border, #d9d2c6); border-radius: 9px; font: 500 10px/1.5 'IBM Plex Sans', sans-serif; letter-spacing: 0; text-transform: none; color: var(--tq-secondary, #5d574f); }
+.tq-card-chip { margin-left: 4px; padding: 1px 7px; border: 1px solid var(--tq-border, #d9d2c6); border-radius: 9px; font: 500 11px/1.5 'IBM Plex Sans', sans-serif; letter-spacing: 0; text-transform: none; color: var(--tq-secondary, #5d574f); }
 .tq-card-facts { margin-top: 9px; display: grid; grid-template-columns: 86px minmax(0, 1fr); row-gap: 5px; column-gap: 10px; font-size: 12.5px; line-height: 1.45; color: var(--tq-text, #3a3833); overflow-wrap: anywhere; }
 .tq-card-facts > :nth-child(odd) { color: var(--tq-muted, #6e685f); font-size: 11px; padding-top: 1px; }
 .tq-card-link { color: var(--tq-link, #3d5a80); text-decoration: underline; text-decoration-color: #b8c4d4; }
@@ -538,7 +538,7 @@
 .tq-card-actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-top: 9px; }
 .tq-card-actions button { text-transform: none; font-size: 11px; min-height: 28px; }
 .tq-card-actions .sp { flex: 1; }
-.tq-card-note { font-size: 10.5px; color: var(--tq-secondary, #746e64); margin-top: 6px; }
+.tq-card-note { font-size: 11px; color: var(--tq-secondary, #746e64); margin-top: 6px; }
 /* THE STORY IS QUIET (assistantCards Story): who asked, then the agent, as a thread of the people in it - avatars
    joined by one rule, muted ink. Colour sits on the avatars only. */
 .tq-story { margin-top: 9px; display: flex; flex-direction: column; gap: 11px; }
@@ -556,7 +556,9 @@
    one whose turn it is wears a ring; the others step back. */
 .tq-av { --c: #55697a; background: var(--c); color: #fff; box-sizing: border-box;
   width: 26px; height: 26px; border-radius: 50%; display: flex; align-items: center; justify-content: center;
-  font: 600 9.5px/1 'IBM Plex Sans', sans-serif; text-align: center; position: relative; z-index: 1; }
+  font: 600 11px/1 'IBM Plex Sans', sans-serif; text-align: center; position: relative; z-index: 1; }
+.tq-av-glyph { font-size: 9.5px; }
+.tq-av-glyph.tq-av-you { font-size: 9px; }
 .tq-thr-h { font-size: 11.5px; color: var(--tq-secondary, #746e64); padding-top: 1px; }
 .tq-thr-h b { color: var(--tq-secondary, #4d4a43); font-weight: 600; }
 .tq-thr-say { margin-top: 2px; font-size: 14.5px; font-weight: 600; line-height: 1.42; color: var(--tq-text, #2f2d29); overflow-wrap: anywhere; }
@@ -577,7 +579,7 @@
 .tq-av-agent { --c: #6f8a6e; }
 .tq-av-agent.none { --c: #6f8a6e; }
 /* you: the oxblood that means "on you" everywhere - the rail's Your task, the card's own header dot, the task page's step 3 */
-.tq-av-you { --c: #8a3646; font-size: 9px; letter-spacing: 0; }
+.tq-av-you { --c: #8a3646; letter-spacing: 0; }
 /* WHOSE TURN (Story `turn`): filled, with a ring of its own colour - the rest stay outlined */
 .tq-av.on { outline: 1.5px solid var(--c); outline-offset: 2px; }
 /* ...never faded: the task page never dims its badges, and a faded slate read as grey (2026-09-28) */
@@ -587,7 +589,7 @@
 .tq-move-q { margin-top: 7px; }
 .tq-move-qt { font-size: 14px; font-weight: 600; line-height: 1.4; color: var(--tq-text, #1d1c19); margin-bottom: 6px; }
 .tq-move-q + .tq-move-q { margin-top: 12px; padding-top: 11px; border-top: 1px dashed var(--tq-border, #e0d6c8); }
-.tq-move-qn { font-size: 10.5px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--tq-warning, #a0643a); margin-bottom: 3px; }
+.tq-move-qn { font-size: 11px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--tq-warning, #a0643a); margin-bottom: 3px; }
 .tq-move-go { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 10px; }
 .tq-move-go.first { margin-top: -1px; }
 .tq-move .tq-thr-body > :first-child { margin-top: 3px; }
@@ -618,7 +620,7 @@
 .tq-conn { border: 1px solid var(--tq-border, #e1dcd5); border-radius: 18px; background: var(--tq-panel, #fffdfb); overflow: hidden; min-width: 0; margin: 0 0 4px; }
 .tq-conn-head { display: flex; align-items: center; gap: 7px; padding: 8px 14px; background: var(--tq-panel, #fff); border-bottom: 1px solid var(--tq-border, #e1dcd5); min-width: 0; }
 .tq-conn-head b { flex: 1; min-width: 0; font-size: 13px; font-weight: 600; color: var(--tq-text, #262521); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.tq-conn-pill { flex: 0 0 auto; font-size: 10.5px; line-height: 1; padding: 4px 8px; border-radius: 10px; background: var(--tq-inset, #f3e4e2); color: var(--tq-danger, #7a2f3c); }
+.tq-conn-pill { flex: 0 0 auto; font-size: 11px; line-height: 1; padding: 4px 8px; border-radius: 10px; background: var(--tq-inset, #f3e4e2); color: var(--tq-danger, #7a2f3c); }
 .tq-conn-head em { flex: 0 0 auto; font-style: normal; font-size: 11.5px; color: var(--tq-secondary, #6e685f); }
 .tq-conn-body { padding: 12px 16px 10px; }
 .tq-conn-label { font-size: 12px; font-weight: 500; color: var(--tq-secondary, #6e685f); }
@@ -734,11 +736,11 @@
 .tq-fold { display: flex; align-items: center; gap: 10px; width: 100%; box-sizing: border-box; margin-top: 2px; padding: 8px 14px;
   border: 1px solid var(--tq-border, #e1dcd5); border-radius: 10px; background: var(--tq-panel, #fffdfb); font: 400 12px 'IBM Plex Sans', system-ui, sans-serif;
   color: var(--tq-secondary, #6e685f); text-align: left; }
-.tq-fold .ref { flex-shrink: 0; font-size: 9.5px; font-weight: 600; color: var(--tq-secondary, #746e64); letter-spacing: .02em; }
+.tq-fold .ref { flex-shrink: 0; font-size: 11px; font-weight: 600; color: var(--tq-secondary, #746e64); letter-spacing: .02em; }
 .tq-fold b { min-width: 0; font-weight: 600; color: var(--tq-link, #2f3a42); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 /* what was pressed on it, in its corner (AssistantView Pressed): the chip's own colours, small, in with a quick fade */
 .tq-pressed { flex-shrink: 0; margin-left: auto; padding: 2px 8px; border: 1px solid var(--tq-border, #d8d1c5); border-radius: 99px; background: var(--tq-panel, #f4f6f8);
-  color: var(--tq-link, #55697a); font: 500 10.5px 'IBM Plex Sans', system-ui, sans-serif; white-space: nowrap; animation: tq-pressed-in .28s ease-out both; }
+  color: var(--tq-link, #55697a); font: 500 11px 'IBM Plex Sans', system-ui, sans-serif; white-space: nowrap; animation: tq-pressed-in .28s ease-out both; }
 .tq-msg.receipt .tq-pressed { margin-left: 8px; }
 /* a Close with a note: its note after the badge, one muted line, cut short - whole on hover */
 .tq-pressed-note { flex: 0 1 auto; min-width: 0; max-width: 38%; margin-left: -4px; color: var(--tq-link, #7d8a95); font: italic 400 11px 'IBM Plex Sans', system-ui, sans-serif;
@@ -804,7 +806,7 @@
 /* ONE TYPE (canvas J3): its own soft section, the label inside on the left of its one-word pills - one line, so the row is a
    band as tall as the suggestion and the box (the owner, 2026-10-13). The label names the noun. */
 .tq-cl { display: flex; align-items: center; gap: 5px; padding: 3px; border-radius: 16px; background: var(--tq-inset, #f3f1ec); max-width: 100%; box-sizing: border-box; min-width: 0; }
-.tq-cl-h { width: 44px; padding-left: 9px; font: 500 9.5px/1 'IBM Plex Mono', Consolas, monospace; letter-spacing: .1em; text-transform: uppercase; color: var(--tq-muted, #6e685f); }
+.tq-cl-h { width: 44px; padding-left: 9px; font: 600 11px/1 'IBM Plex Sans', system-ui, sans-serif; color: var(--tq-muted, #6e685f); }
 /* ...and its pills stay on ITS line too (2026-10-23): the walk's end "Open TQ-... · <title>" chips that ran past a phone's edge (2026-10-22)
    fold into the ▾ now, and a centred line that overflowed both sides is `safe center` above - a start is never cut off */
 .tq-cl-b { display: flex; flex-wrap: nowrap; justify-content: center; gap: 5px; min-width: 0; }

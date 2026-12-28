@@ -1165,7 +1165,7 @@ def raise_reply(store, task_id: int, mid: int, run_id: int, fresh: dict = None, 
     fresh = fresh or {}
     # ...and a run the owner STOPPED (Stop and save: the session ended, the task kept open) did not finish: its reply said "the agent finished
     # the work" over an agent stopped mid-turn (the overnight run, 2026-11-03)
-    did = 'you stopped the agent' if stopped else 'the agent finished'
+    did = 'you stopped the agent' if stopped else 'the agent ended its turn'
     why = f"{did} without writing the reply {owed_to(store, mid, store.held_review(task_id))} is owed - it is the agent's to write"
     if fresh.get('state') == 'changed': why += ' (the thread moved on after the work began - it answers the newest message)'
     if fresh.get('state') == 'unresolved': why += f" (the conversation could not be refreshed: {fresh.get('error')})"

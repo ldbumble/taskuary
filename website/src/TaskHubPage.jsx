@@ -178,10 +178,10 @@ function Bell({ onGo }) {
                 {busy === `restart:${p.key}` ? "Restarting…" : "Restart bridge"}</Button>}
               {/* Reading it, not fixing it. It holds until this failure ends, and comes back if it fails again after
                   working (problems.signature), so this quiets something you have decided to live with. */}
-              <Button size="small" disabled={busy === p.key} sx={{ fontSize: 10.5, color: FAINT, textTransform: "none" }} aria-label={`Dismiss: ${p.title}`}
+              <Button size="small" disabled={busy === p.key} sx={{ fontSize: 11, color: FAINT, textTransform: "none" }} aria-label={`Dismiss: ${p.title}`}
                 title="I have read this. It returns if it fails again after working."
                 onClick={() => put(p)}>{busy === p.key ? "…" : "Dismiss"}</Button>
-              <Button size="small" sx={{ fontSize: 10.5, color: DIM, textTransform: "none", p: 0, minWidth: 0 }}
+              <Button size="small" sx={{ fontSize: 11, color: DIM, textTransform: "none", p: 0, minWidth: 0 }}
                 onClick={() => { setEl(null); openBugReport(bellError(p)); }}>{btnLabel("report_bug")}</Button>
             </Box>
           </Box>
@@ -199,7 +199,7 @@ function Bell({ onGo }) {
             <Box sx={{ display: "flex", flexDirection: "column", gap: 0.4, alignItems: "stretch", flexShrink: 0 }}>
               <Button size="small" variant="outlined" sx={{ fontSize: 11, whiteSpace: "nowrap" }} aria-label={`${p.fix || "Show me"}: ${p.title}`}
                 onClick={() => { setEl(null); onGo(p); }}>{p.fix || "Show me"} →</Button>
-              <Button size="small" disabled={busy === p.key} sx={{ fontSize: 10.5, color: FAINT, textTransform: "none" }} aria-label={`Got it: ${p.title}`}
+              <Button size="small" disabled={busy === p.key} sx={{ fontSize: 11, color: FAINT, textTransform: "none" }} aria-label={`Got it: ${p.title}`}
                 onClick={() => put(p)}>{busy === p.key ? "…" : "Got it"}</Button>
             </Box>
           </Box>

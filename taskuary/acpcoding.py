@@ -104,6 +104,7 @@ class ACPCoding(Session):
     acp = True
     transport = 'acp'
     quick = False
+    jobs, own, his_stop = (), False, False      # ...as a session stands before its first turn: nothing left running, no turn of its own, no Stop
 
     def __init__(self, store, profile: dict, argv: list, args: list, cwd: str, label: str, task_id: int, agent: str, cli: str, model: str = None,
                  resume: str = '', rows: int = 32, cols: int = 110, mode: str = 'full', sid: str = None):
@@ -133,6 +134,8 @@ class ACPCoding(Session):
         self.touched, self.calls, self.history, self.has_output, self._live_at = {}, {}, [], False, 0.
         self.held, self.steps, self.gate, self.turns = {}, None, None, 0
         self.stop_next = False                   # stop the turn as it goes
+        self.told, self.his_stop = [], False
+        self.jobs, self.own = [], False          # what its last Stop said it left running (hooks._events); the turn at work is one Claude began itself (woke)
         self.joined = []                         # what was steered into the turn at work: its own once it has ended, waiting again where it died (_gone)
         self.frozen = None                                               # the memory lines this session has been told (general.freeze), from its first turn on
 
@@ -251,6 +254,7 @@ class ACPCoding(Session):
                 if (items := list(self._q)): self._show(items); self._drawn.update(map(id, items))
                 self._q = []
             if items: self._turn(items)
+            elif self.own: self.his_stop and self.own_end()         # ...no prompt of ours to answer his Stop: it is over here
             elif self.busy and self.client and not self._take_waiting(): self._idle(turn=False)      # reopened with nothing to say: back at its prompt
 
     def _afresh(self, text: str) -> str:
@@ -295,12 +299,17 @@ class ACPCoding(Session):
     def _not_started(self, e):
         """The adapter did not get as far as a session: nothing ran, and nothing runs in a terminal instead - there each step is only
         reported after it ran, never asked for first. The task says why and the way on; his next line starts it again."""
+        from . import chatlog
+        # ...held until its why is on it (Windows CI, 2026-12-28): with the session gone and the retry still being queued, his turn read ended and empty
+        with chatlog.ending(self.store, self.task_id): self._say_not_started(e)
+        self._emit(None)
+
+    def _say_not_started(self, e):
         from . import agents, terminal as term
         self.alive, self.ended, self.busy = False, time.time(), False
         if self.client: self.client.close()
         term.SESSIONS.pop(self.sid, None)
         logger.warning(f'acp: {self.cli} coding session did not start ({e})')
-        general.answered(self.task_id, every=True)
         # ...BY THE ONE ROAD A FAILED TRY TAKES (general.say_failure): its turn ended, failed, the why and the way on its line in the chat - a bare
         # comment never reached the transcript, and his line stood under "waiting to start" with nothing said (the owner's live app, 2026-12-07)
         # ...and SAID AS WHAT IT IS, with the way on: an adapter that cannot start a session for a CLI signed out answers "Internal error" - the
@@ -320,8 +329,8 @@ class ACPCoding(Session):
         COMING.discard(self.task_id)
         # ...said once - a later try of the queue's own is its row's count - and under every line of his that began one
         if queued or not general.waits_on(self.store.get_dispatch(self.task_id)) or any(k == 'you' for k, _ in self.history): general.say_failure(self.store, self.task_id, [], why)
+        general.answered(self.task_id, every=True)          # ...the start is through only now: it ends the turn's row, and before its why it ended one with nothing in it
         term.release_task(self.store, self.task_id, 'terminal')
-        self._emit(None)
 
     def _watch(self):
         "The adapter ended by itself (it crashed, the CLI quit): the session ends as a pty's does when its process exits."
@@ -427,7 +436,7 @@ class ACPCoding(Session):
         self._show(items); self._drawn.difference_update(map(id, items))
         # ...ITS MARK IS SET ONCE, HERE (the 0.3.11.50 release run: "working Ns" restarting as the CLI's own prompt hook set it again): the turn's
         # clock is its row's (turnend.began), from his press
-        self.busy, self.seeding, self.accepted, self.stop_reason, self.turn_at = True, False, True, None, time.time()
+        self.busy, self.seeding, self.accepted, self.stop_reason, self.turn_at, self.own = True, False, True, None, time.time(), False
         self.seeded = self.seeded or text
         self.witness.note({'k': 'turn'})
         text, lines = self._begins(items, text)
@@ -510,6 +519,29 @@ class ACPCoding(Session):
         # ...its end filed as every road's (turnend.file), by the Stop it says as a hook would (_event)
         self._idle(said)
 
+    def woke(self):
+        """A TURN CLAUDE BEGAN ITSELF, a job it left running having reported (background.is_wake): no prompt of ours is out, so nothing said it was
+        at work, his Stop reached nothing, and no end was ever filed (the loop audit, 2026-12-27). At work from here, under the gate its
+        last turn had, until its own Stop hook, a failure or his Stop ends it (own_end) - or a prompt of ours takes it over (_turn)."""
+        if self.in_turn or not (self.alive and self.client): return
+        self.own, self.busy, self.in_turn, self.his_stop, self.turn_at = True, True, True, False, time.time()
+        from . import turnend
+        turnend.start(self.store, self.task_id)            # ...its row in the chat, which every surface reads
+
+    def own_end(self, said: str = '', failed: str = ''):
+        "The turn Claude began itself is over: filed as every road's is (turnend.file) - stopped or failed where it was cut."
+        from . import agents, turnend
+        with self._qlock:
+            if not self.own: return
+            self.own = self.in_turn = False
+        self.turns += 1
+        agents.tell_rest(self.store, self.task_id, self.told, self.client)
+        try: self.steps.flush('error' if failed else 'end_turn')
+        except Exception as e: logger.debug(f'acp coding: steps not flushed - {e}')
+        turnend.unstart(self.store, self.task_id)          # ...one that said nothing leaves no row on its way
+        if cut := bool(failed or self.his_stop): turnend.cut(self.store, self.task_id, self.sid, 'acp', failed or said, failed=bool(failed))
+        self._idle(said, turn=not cut)
+
     def _begins(self, items: list, text: str) -> tuple:
         """A TURN BEGINS AS A CHAT'S DOES (general.send_prompt): the owner's lines it takes are his in the record (take_kept - the waiting room
         took them only after the turn had begun), and the turn is told
@@ -559,6 +591,9 @@ class ACPCoding(Session):
             from . import turnend
             try: turnend.file(self.store, self.task_id, self.sid, 'acp', said)
             except Exception as e: logger.warning(f'acp coding {self.sid}: the turn end was not filed - {e}')
+            # ...and what it left running is said over that end, as a pane's Stop says it: recorded before it, the task read finished over a job at work
+            from . import background, workerstate as ws
+            if jobs := background.live(self.jobs): ws.record(self.store, self.task_id, self.sid, 'background', text=background.summary(jobs), choices=jobs, source='hook')
         from . import handraise, waitroom, live
         try: live.emit('task-changed', task_id=self.task_id)
         except Exception: pass
@@ -580,6 +615,7 @@ class ACPCoding(Session):
         self.his_stop = True
         if self.client and self.in_turn:
             self.client.cancel()
+            if self.own: self._wake.set()                   # ...its end is _run's to file: no prompt returns for it
         else: self.stop_next = True
         return True
 
@@ -701,7 +737,8 @@ class ACPCoding(Session):
         if presswait.holding(at=(self.store, self.task_id)): return 'a call of it waits for his press'
         if ((now or time.time()) - self.last) < general.idle_for(): return 'not idle long enough'
         if not self.ext_id: return 'it has no conversation to resume'
-        from . import workerstate as ws
+        from . import background, workerstate as ws
+        if background.live(self.jobs): return 'a job it left running has not ended'          # ...its process is the job's too: closed, both went and nobody was told
         if self.store.waiting_notes(self.task_id): return 'notes wait for it'
         if self.held: return 'a question is held for the owner'
         if ws.asking_of(self.store, self): return 'it asked the owner something'

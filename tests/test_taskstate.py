@@ -300,9 +300,9 @@ class StandingTests(unittest.TestCase):
                          ('theirs', "waiting for Erin's input", ('theirs', "waiting for Erin's input"), "waiting for Erin's input"))
         for k in ('brief', 'advisor', 'assistant', 'triage'): self.assertIn("waiting for Erin's input: an answer from Erin", theirs[k], k)
         self.assertEqual(theirs['may_close'], 'an answer from Erin Blake')
-        for k in ('header', 'brief', 'advisor', 'phone'): self.assertNotIn('agent done', theirs[k], k)
+        for k in ('header', 'brief', 'advisor', 'phone'): self.assertNotIn('agent replied', theirs[k], k)
         # ...nobody's: the agent is done for now, and nothing holds the close
-        self.assertEqual((quiet['key'], quiet['header'], quiet['phone'], quiet['may_close']), ('agentdone', 'agent done', 'agent done', ''))
+        self.assertEqual((quiet['key'], quiet['header'], quiet['phone'], quiet['may_close']), ('agentdone', 'agent replied', 'agent replied', ''))
         for k in ('brief', 'advisor', 'assistant'): self.assertIn('no input awaited from anyone', quiet[k], k)
         self.assertNotIn('waiting for', quiet['triage'])
 
@@ -313,7 +313,7 @@ class StandingTests(unittest.TestCase):
         from taskuary import general, workerstate as ws
         s = self.s
         tid = _chat(s, 'Rotate the keys')
-        self.assertEqual((taskstate.standing(s, tid)['waits_on'], self.surfaces(tid)['header']), (None, 'agent done'))
+        self.assertEqual((taskstate.standing(s, tid)['waits_on'], self.surfaces(tid)['header']), (None, 'agent replied'))
         # ...a card set up for his press is
         rv = s.add_review({'TaskId': tid, 'Kind': 'action', 'Status': 'pending', 'Reason': 'save the new key',
                            'DraftText': json.dumps({'action': 'browser_act', 'what': 'save the new key'})})

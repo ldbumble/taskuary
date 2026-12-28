@@ -114,8 +114,8 @@ def cancel(store, tid: int, actor: str = 'owner') -> dict:
 def may_speak(store, tid) -> bool:
     """May an event Taskuary itself brings - a check-back come due, GitHub's checks in - reach the task's agent now? Not past the day's ceiling for what
     nobody asked for, and never while a card of his or its agent's question to him waits (locked rules 3 and 4): it would be read as his answer."""
-    from . import brainroute, cardqueue, ingest
-    return not brainroute.auto_held(store) and cardqueue.row_over(store, tid) and not ingest.asked(store, tid)
+    from . import brainroute, cardqueue, taskstate
+    return not brainroute.auto_held(store) and cardqueue.row_over(store, tid) and not taskstate.standing(store, tid).get('ask')
 
 
 def due(store, now: datetime = None, spawn=None) -> int:

@@ -5944,7 +5944,7 @@ class SQLiteStore:
     def batch_items_for(self, tids) -> list:
         tids = [int(t) for t in tids or [] if str(t).isdigit()]
         if not tids: return []
-        return self._rows(f"SELECT TaskId, Place, State, Link, Propose, Sha, Result FROM batch_item WHERE TaskId IN ({','.join('?' * len(tids))}) ORDER BY TaskId, Place", tids)
+        return self._rows(f"SELECT TaskId, Place, State, Link, FixLink, Propose, Sha, Result FROM batch_item WHERE TaskId IN ({','.join('?' * len(tids))}) ORDER BY TaskId, Place", tids)
     def batch_item(self, tid, conv):
         return self._one('SELECT * FROM batch_item WHERE TaskId=? AND ConversationId=?', (tid, conv))
     def update_batch_item(self, tid, conv, fields: dict) -> bool:
@@ -6439,9 +6439,10 @@ class SQLiteStore:
         if not review: return
         if review.get('TaskId'):                # ...raised, pressed, sent, withdrawn, set aside or failed: its card says so where it stood
             from . import chatlog                # ...put by the log's own worker, never under what this write's caller holds (advance_soon)
+            from .card import press_failed
             # ...and a card settled lets in what came while it waited (chatlog.came_in): the settle is that write, never a later read
-            # ...its row's state in this write (the one state: cardrow.waiting) - one still pending settles nothing: its claim, its words, its failure
-            if review.get('Status') != 'pending': chatlog.settle_rows(self, review['TaskId'])
+            # ...its row's state in this write (the one state: cardrow.waiting) - one still pending settles nothing: its claim, its words
+            if review.get('Status') != 'pending' or press_failed(review): chatlog.settle_rows(self, review['TaskId'])      # ...or pressed and not gone: the chat goes on under it
             # ...and a card that only now has its words (a reply written a beat after it was raised) gets its row in the write that wrote them
             if review.get('Status') == 'pending' and review.get('ReviewId'): chatlog.raise_card(self, review['TaskId'], review['ReviewId'])
             chatlog.advance_soon(self, review['TaskId'], whole=review.get('Status') not in ('pending', 'held'))

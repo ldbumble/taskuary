@@ -209,7 +209,7 @@ def test_a_post_its_connection_refused_keeps_connect_and_try_again_on_its_card_a
             drawn = w.drawn(rid)
             assert drawn['ActRetry'] == 1 and drawn['connect'] and drawn['connect']['label'].startswith('Connect'), drawn
             st = taskstate.standing(w.s, w.tid)
-            assert st['waits_on'] == 'you' and 'agent done' not in taskstate.said(st), st
+            assert st['waits_on'] == 'you' and 'agent replied' not in taskstate.said(st), st
             w.s.touch_connector(json.loads(w.s.get_review(rid)['DraftText'])['connector_id'])      # ...he reconnected
             out = w.press(rid)                                                                    # ...and Try again, on the card
         assert out.get('ok') and len(ran) == 2 and w.s.get_review(rid)['Status'] == 'approved', (out, ran)

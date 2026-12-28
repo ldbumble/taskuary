@@ -218,12 +218,15 @@ class EveryYesCarriesOn(unittest.TestCase):
         self.assertEqual(n['CreatedBy'], 'router'); self.assertIn(words(self.s, rv['ReviewId']), n['Note']); self.assertIn(SAID, n['Note'])
         reopened.assert_called()
 
-    def test_a_landing_no_agent_worked_says_so_and_starts_nobody(self):
-        with mock.patch.object(landing, 'record', return_value={'proposal': {'how': 'merge', 'then': 'deploy it'}}), mock.patch.object(landing, '_save'),              mock.patch('taskuary.waitroom.deliver') as went:
-            landing._landed(self.s, self.tid, 'merge', 'Merged fix-export into main.', 'owner')
-        went.assert_not_called(); self.assertEqual(self.s.waiting_notes(self.tid), [])
-        said = [c for c in self.s.list_comments(self.tid) if 'none was told' in c['Body']]
-        self.assertEqual(len(said), 1, said)
+    def test_a_landing_starts_an_agent_where_none_left_an_answer_and_says_so_where_none_can(self):
+        "The loop audit, 2026-12-27: a first turn that left nothing read as no agent at all, so what his press landed was told to nobody."
+        def land(**how):
+            with mock.patch.object(landing, 'record', return_value={'proposal': {'how': 'merge', 'then': 'deploy it'}}), mock.patch.object(landing, '_save'), \
+                 mock.patch.object(general, 'to_agent', **how) as told: landing._landed(self.s, self.tid, 'merge', 'Merged fix-export into main.', 'owner')
+            self.assertTrue(told.call_args.kwargs['start'])
+            return [c for c in self.s.list_comments(self.tid) if 'No agent could be told' in c['Body']]
+        self.assertEqual(land(return_value='started'), [])
+        self.assertEqual(len(land(return_value='')), 1)
 
 
 class OneRoadIntoTheAgent(unittest.TestCase):
@@ -718,6 +721,52 @@ class AFailedSendIsHandedBack(unittest.TestCase):
         self.assertIn(words(self.s, self.rid), n['Note']); self.assertIn('the new rate starts in March', n['Note'])
         self.assertNotIn('What went:', n['Note'])
 
+    # A SEND THAT DID NOT GO HOLDS NOTHING BACK (the loop audit, 2026-12-27): its Try again read as a card still waiting for his press, so what
+    # the agent was to hear next - its own check-back, GitHub's checks, his press on another card - woke nobody until he settled the failed one
+    def pressed(self, rid, went=True):
+        "His Send on card `rid`: it goes, or the mailbox refuses it. -> (the answer, how often it was sent)"
+        from taskuary import outbound
+        far = dict(side_effect=lambda *a, **k: {'channel': 'email', 'to': ['erin@northwind.example'], 'cc': []}) if went else dict(side_effect=RuntimeError('mailbox is over its sending limit'))
+        with mock.patch('taskuary.outbound.reply_to_message', **far) as reply, mock.patch('taskuary.outbound.send_out', **far) as out, \
+             mock.patch.object(outbound, 'send_block', return_value=''), mock.patch('taskuary.waitroom.deliver', return_value={}), \
+             mock.patch.object(verdicts, 'context_moved', return_value=(False, None)):
+            got = verdicts.decide(self.s, self.s.get_review(rid), 'approve')
+        return got, reply.call_count + out.call_count
+
+    def test_its_own_check_back_reaches_the_agent_under_a_send_that_failed(self):
+        from datetime import datetime, timedelta
+        from taskuary import checkback, taskstate
+        checkback.set_check(self.s, self.tid, 'in 1 hour', 'Erin confirmed the renewal')
+        due = lambda: checkback.due(self.s, datetime.now() + timedelta(hours=2), spawn=lambda fn, *a: fn(*a))
+        with mock.patch.object(general, 'event_in', return_value='told') as told:
+            due(); told.assert_not_called()                      # ...a card he has not pressed still holds it
+            self.pressed(self.rid, went=False); due(); due()
+        told.assert_called_once(); self.assertIn('Erin confirmed the renewal', told.call_args[0][2])
+        self.assertTrue(taskstate.status_of(self.s, self.tid)['on_you'], 'the failed card is still his')
+
+    def test_his_press_on_another_card_wakes_the_agent_under_a_send_that_failed(self):
+        self.pressed(self.rid, went=False); events.take(self.s, self.tid)
+        other = OneCardAtATime.email(self, self.tid, 'gail@northwind.example', 'The renewal is on its way.')
+        with mock.patch.object(general, 'to_agent', return_value='told') as woke: got, n = self.pressed(other)
+        self.assertTrue(got['ok'], got); self.assertEqual(n, 1); woke.assert_called_once()
+
+    def test_try_again_on_a_send_that_failed_still_sends_it_once(self):
+        self.pressed(self.rid, went=False)
+        rv = self.s.get_review(self.rid); self.assertEqual((rv['Status'], rv['DeliveryState']), ('pending', 'failed'))
+        got, n = self.pressed(self.rid); self.assertTrue(got['ok'], got); self.assertEqual(n, 1)
+        self.assertEqual(self.pressed(self.rid)[1], 0, 'pressed again, nothing more goes')
+
+    def test_new_mail_under_a_send_that_failed_is_handed_over_as_before(self):
+        from taskuary import ingest
+        self.pressed(self.rid, went=False)
+        msg = {'TaskId': self.tid, 'ExternalId': 'graph:x2', 'ConversationId': 'th-1', 'Channel': 'email', 'Subject': 'Renewal', 'FromName': 'Erin Blake',
+               'FromEmail': 'erin@northwind.example', 'BodyText': 'One more thing.', 'SentAt': '2026-10-01 10:00:00', 'Status': 'routed'}
+        with mock.patch.object(ingest, 'start_lifted', return_value=None), mock.patch.object(ingest, '_reach', return_value=True), \
+             mock.patch.object(general, 'event_in', return_value='told') as told:
+            self.assertTrue(ingest.thread_moved(self.s, self.tid, msg, self.s.add_message(msg), None, 'router'))
+        told.assert_called_once(); self.assertIn('One more thing', told.call_args[0][2])
+        self.assertEqual(self.s.get_review(self.rid)['DeliveryState'], 'failed')
+
 
 class OneCardAtATime(unittest.TestCase):
     """THE OWNER, 2026-11-16: "where there are 2 action cards, like approve push then email, it should wait on each approval step or action
@@ -1128,6 +1177,43 @@ def test_a_letter_whose_send_failed_is_proposed_again_on_a_card_of_its_own():
         a = _aside(_mail(w)); assert until(lambda: w.ids('pending')); time.sleep(.3)
         w.press(min(w.ids())); assert until(lambda: 'out' in a)
         _aside(_mail(w)); assert until(lambda: len(w.ids()) == 2, 8), 'the failed card was waited at, and its old failure was the answer for good'
+
+
+def test_a_card_raised_after_a_send_that_failed_is_on_his_screen_and_is_the_one_to_press():
+    """The loop audit, 2026-12-27: a letter to Paula failed and stood with its Try again; the agent's next one, to Gail, was kept behind it - on
+    no screen, its call waiting for good. The failed card stays where it is, the new one is drawn at the foot and is the one in front."""
+    from taskuary import card, cardqueue, cardrow
+    from tests.contract.test_a_second_call_waits_at_its_own_call_contract import World
+    with World(fail=True) as w:
+        a = _aside(_mail(w)); assert until(lambda: w.ids('pending')); time.sleep(.3)
+        w.press(first := min(w.ids())); assert until(lambda: 'out' in a)
+        b = _aside(lambda: w.tool('propose', kind='email', to=['gail@northwind.example'], subject='Launch', text='Hi Gail - the launch moved. Alex'))
+        assert until(lambda: len(w.ids()) == 2, 8); new = max(w.ids())
+        drawn = lambda: [r['Key'] for r in w.s._rows("SELECT Key FROM chatlog WHERE TaskId=? AND Kind='card' AND State='pending' ORDER BY Id", (w.tid,))]
+        assert until(lambda: drawn() == [f'r:{first}', f'r:{new}'], 5), drawn()
+        assert not cardqueue.queued(w.s, w.tid) and cardrow.waiting(w.s, w.tid)['Key'] == f'r:{new}'
+        assert card.front_review(w.s, w.tid)['ReviewId'] == new, 'the phone and the page press the same card'
+        w.press(new, 'reject'); assert until(lambda: 'out' in b, 8), 'his answer reached the call that waited'
+        assert w.s.get_review(first)['Status'] == 'pending' and card.front_review(w.s, w.tid)['ReviewId'] == first, 'the failed one is still his to try again'
+
+
+def test_what_the_agent_says_of_a_send_that_failed_and_its_next_card_stand_under_it():
+    """The loop audit, 2026-12-27: its turn over, his Send was refused, the agent was woken and said why - and the chat drew none of it, nor the
+    card it raised next: the failed card read as one still waiting, and nothing is drawn under that. Pressed again, what stands there stays."""
+    from taskuary import chatlog, turnend
+    from tests.contract.test_a_second_call_waits_at_its_own_call_contract import World
+    with World(fail=True) as w:
+        s, tid = w.s, w.tid; w.stop()
+        say = lambda x: (s.add_comment(tid, 'assistant', general.ASSISTANT_TYPE, x), turnend.unstart(s, tid), chatlog.catch_up(s, tid))
+        chat = lambda: json.dumps(chatlog.serve(s, tid)['items'])
+        _mail(w)(); say('The email is set up.')
+        say('Something under a card he has not pressed.'); assert 'Something under' not in chat(), 'locked rule 10 holds as before'
+        w.press(first := min(w.ids())); say('The mailbox refused it - I can post it instead.')
+        assert 'I can post it instead' in chat(), 'its answer to the failure was kept from him'
+        w.tool('propose', kind='email', to='gail@northwind.example', subject='Launch', text='Hi Gail - the launch moved. Alex')
+        drawn = lambda: [c['id'] for x in chatlog.serve(s, tid)['items'] for c in ([x] if x['kind'] == 'card' else x.get('cards') or []) if c['status'] == 'pending']
+        assert until(lambda: drawn() == [f'r:{first}', f'r:{max(w.ids())}'], 5), drawn()
+        w.press(first); assert 'I can post it instead' in chat() and len(drawn()) == 2, 'pressed again, it took what stood under it away'
 
 
 def test_his_no_to_one_of_two_identical_calls_is_the_others_too():

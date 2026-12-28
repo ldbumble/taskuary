@@ -223,6 +223,7 @@ export default function DocsView({ sel = null, onSel = null, onCatalog = null, c
   const [docs, setDocs] = useState(Object.fromEntries(NAMES.map((n) => [n, ""])));
   const [saved, setSaved] = useState(Object.fromEntries(NAMES.map((n) => [n, ""])));
   const [loaded, setLoaded] = useState(false);
+  const [overMsg, setOverMsg] = useState(null);
   const [limits, setLimits] = useState({});      // doc key -> the server's {chars, flat, reader, past}, or null: what the meter counts against
   const [err, setErr] = useState("");
   const [genBusy, setGenBusy] = useState(false);
@@ -354,6 +355,9 @@ export default function DocsView({ sel = null, onSel = null, onCatalog = null, c
     }
     await api.put(`/api/doc/${docName}`, { content: docs[docName] });
     setSaved({ ...saved, [docName]: docs[docName] });
+    // ...a save never drops the end of a document without saying so: what is past the limit is kept, and reaches nobody
+    const over = meter(docs[docName], limits[docName])?.over;
+    setOverMsg(over ? { doc: docName, text: `Saved, but ${over.toLocaleString()} characters are over the limit: ${limits[docName].past || "the end is cut off"}.` } : null);
   };
   const removePb = async () => {
     const slug = pbSlug(docName);
@@ -453,7 +457,7 @@ export default function DocsView({ sel = null, onSel = null, onCatalog = null, c
                   <Typography noWrap sx={{ ...mono, fontSize: 12, fontWeight: 600, color: INK, flex: 1, minWidth: 0 }}>{DOCS[n].label}</Typography>
                   {n === docName && (
                     <Box component="span" sx={{ px: 0.7, height: 17, display: "inline-flex", alignItems: "center",
-                      borderRadius: 1.25, bgcolor: "#55697a", color: "#fff", fontSize: 9.5, fontWeight: 600 }}>open</Box>
+                      borderRadius: 1.25, bgcolor: "#55697a", color: "#fff", fontSize: 11, fontWeight: 600 }}>open</Box>
                   )}
                 </Box>
                 <Typography noWrap sx={{ fontSize: 11.5, color: FAINT, pt: 0.5 }}>{DOCS[n].blurb}</Typography>
@@ -490,10 +494,10 @@ export default function DocsView({ sel = null, onSel = null, onCatalog = null, c
                       <Box sx={{ display: "flex", opacity: on ? 1 : .65 }}><MenuBookIcon sx={{ fontSize: 19, color: "var(--tq-link, #55697a)" }} /></Box>
                       <Typography sx={{ fontSize: 12.5, fontWeight: 600, color: INK, flex: 1 }} noWrap>{b.title}</Typography>
                       {on && <Box component="span" sx={{ px: 0.7, height: 17, display: "inline-flex", alignItems: "center",
-                        borderRadius: 1.25, bgcolor: "#55697a", color: "#fff", fontSize: 9.5, fontWeight: 600 }}>open</Box>}
+                        borderRadius: 1.25, bgcolor: "#55697a", color: "#fff", fontSize: 11, fontWeight: 600 }}>open</Box>}
                     </Box>
                     <Typography noWrap sx={{ fontSize: 11.5, color: FAINT, pt: 0.5 }}>{b.description}</Typography>
-                    {b.uses?.length > 0 && <Typography noWrap sx={{ ...mono, fontSize: 10.5, color: FAINT, pt: 0.25 }}>uses {b.uses.join(" · ")}</Typography>}
+                    {b.uses?.length > 0 && <Typography noWrap sx={{ ...mono, fontSize: 11, color: FAINT, pt: 0.25 }}>uses {b.uses.join(" · ")}</Typography>}
                   </Box>
                 );
               })}
@@ -565,6 +569,7 @@ export default function DocsView({ sel = null, onSel = null, onCatalog = null, c
         {pbMsg && isPb(docName) && (
           <Typography variant="caption" sx={{ display: "block", mb: 1, color: /^(saved|deleted)/.test(pbMsg) ? "var(--tq-success, #47654a)" : "var(--tq-danger, #6b2733)" }}>{pbMsg}</Typography>
         )}
+        {overMsg?.doc === docName && <Typography variant="caption" data-tq-doc-over sx={{ display: "block", mb: 1, color: "var(--tq-danger, #6b2733)" }}>{overMsg.text}</Typography>}
         {genMsg && GEN[docName] && (
           <Typography variant="caption" sx={{ display: "block", mb: 1,
             color: genMsg.startsWith("✓") ? "var(--tq-success, #47654a)" : "var(--tq-danger, #6b2733)" }}>{genMsg}</Typography>
@@ -580,7 +585,7 @@ export default function DocsView({ sel = null, onSel = null, onCatalog = null, c
               {genEv.map((l, i) => (
                 <Typography key={i} variant="caption" sx={{ display: "block", whiteSpace: "pre-wrap",
                   fontFamily: l.startsWith("  ") ? "'IBM Plex Mono', Consolas, monospace" : "inherit",
-                  fontSize: l.startsWith("  ") ? 10.5 : 11.5, color: l.startsWith("  ") ? FAINT : INK }}>{l}</Typography>
+                  fontSize: l.startsWith("  ") ? 11 : 11.5, color: l.startsWith("  ") ? FAINT : INK }}>{l}</Typography>
               ))}
             </Box>
           </Box>

@@ -509,7 +509,7 @@ def test_a_coding_turn_its_agent_ended_early_is_stopped_part_way_never_finished(
     monkeypatch.setenv('FAKE_ACP_STOP', stop)
     t = open_(s, tid, repo); assert idle(t)
     assert until(lambda: (r := s._rows("SELECT State FROM chatlog WHERE TaskId=? AND Kind='turn' AND Parent IS NULL ORDER BY Id DESC LIMIT 1", (tid,))) and r[0]['State'] == 'failed')
-    assert clipool.ended_early(stop) in json.dumps(chatlog.serve(s, tid)) and taskstate.status_of(s, tid)['word'] != 'agent finished'
+    assert clipool.ended_early(stop) in json.dumps(chatlog.serve(s, tid)) and taskstate.status_of(s, tid)['word'] not in ('agent finished', 'agent replied')
 
 
 def test_a_start_that_failed_keeps_what_woke_it_and_runs_once_its_ai_answers(world, monkeypatch):
@@ -893,6 +893,24 @@ def test_a_session_that_cannot_start_ends_his_turn_in_the_chat_saying_why_and_wh
     assert "isn't signed in" in said and 'Set it up' in said, said[-600:]
 
 
+def test_a_start_that_failed_is_never_an_empty_ended_turn_before_it_says_why(world, monkeypatch):
+    """Windows CI, 2026-12-28: its session was let go, and until the retry was queued his turn read ended with nothing under it."""
+    from taskuary import clisetup, general
+    s, tid, repo = world
+    monkeypatch.setenv('FAKE_ACP_FAIL', 'init')
+    monkeypatch.setattr(clisetup, 'signed_in', lambda name: False)
+    seen, queue = [], general.queue_retry
+    def slow(*a, **kw):
+        time.sleep(1.5); chatlog.rest(s, tid)
+        seen.extend(r['State'] for r in s._rows("SELECT State FROM chatlog WHERE TaskId=? AND Kind='turn' AND Parent IS NULL", (tid,)))
+        return queue(*a, **kw)
+    monkeypatch.setattr(general, 'queue_retry', slow)
+    turnend.start(s, tid)
+    open_(s, tid, repo, seed='what is the bug here?')
+    assert until(lambda: "isn't signed in" in json.dumps(chatlog.serve(s, tid))), 'why it did not start was never said'
+    assert seen and all(x in chatlog.LIVE for x in seen), f'it read {seen} before it said why'
+
+
 def test_a_session_new_its_adapter_refused_says_the_reason_the_adapter_gave(world, monkeypatch):
     """The owner's live app, 2026-12-07: every Claude coding start ended "session/new: Internal error" - claude-agent-acp's SDK answers any throw
     so, the throw's own words in data.details (its read of a --settings file the wall denied: EPERM). His chat line carries that reason."""
@@ -943,6 +961,56 @@ def test_taskuarys_own_no_that_its_adapter_answers_by_cancelling_is_heard_and_th
         elif isinstance(x, list): yield from (y for v in x for y in steps(v))
     [step] = [x for x in steps(chatlog.serve(s, tid)) if x.get('call') == 'call_1']
     assert step['status'] == 'failed' and 'where sign-ins and keys are kept is never read by an agent' in step['output'], step
+
+
+WOKE = '<task-notification>\n<task-id>b1</task-id>\n<status>completed</status>\n</task-notification>'
+JOB = {'id': 'b1', 'type': 'shell', 'status': 'running', 'description': 'reconcile August'}
+@pytest.fixture
+def left_running(world, monkeypatch):
+    """A Claude coding turn that ended with a command still running, in Claude's own order: its Stop hook names the job, then the prompt returns.
+    -> (store, task, session, hook)."""
+    from taskuary import hooks
+    s, tid, repo = world; s.update_task(tid, {'Assignee': 'agent:coding'}, 't')
+    monkeypatch.setenv('FAKE_ACP_THINK', '0.8')
+    t = open_(s, tid, repo, seed=''); assert until(lambda: t.client and not t.busy)
+    hook = lambda ev, **p: hooks._events(t, {'hook_event_name': ev, **p})
+    t.prompt('reconcile August, in the background'); assert until(lambda: t.in_turn)
+    hook('Stop', last_assistant_message='It runs in the background.', background_tasks=[JOB]); assert idle(t)
+    return s, tid, t, hook
+
+
+def test_a_command_a_coding_turn_left_running_reads_at_work_and_keeps_its_session_open(left_running, monkeypatch):
+    """The loop audit, 2026-12-27: the turn's end was filed over the job its Stop had just named - "agent finished" over a command still running -
+    and half an hour on the quiet close ended the process, the job with it, and told nobody."""
+    from taskuary import clipool, workerstate as ws
+    s, tid, t, hook = left_running
+    assert until(lambda: ws.events(s, tid, t.sid)[-1]['Kind'] == 'background')
+    assert taskstate.state(s, s.get_task(tid)) == 'working' and not t.busy, 'his next line still goes straight in'
+    monkeypatch.setattr(clipool, 'IDLE_SECONDS', 0)
+    assert until(lambda: t.idle_why() == 'a job it left running has not ended', 5) and general.idle_sweep() == [] and t.alive
+    hook('UserPromptSubmit', prompt=WOKE); hook('Stop', last_assistant_message='August is reconciled.', background_tasks=[])
+    assert taskstate.state(s, s.get_task(tid)) == 'agentdone' and until(lambda: t.idle_why() == '', 5)
+
+
+@pytest.mark.parametrize('how', ['ends', 'stopped', 'fails', 'his line'])
+def test_the_turn_claude_takes_when_its_job_reports_is_a_turn(left_running, how):
+    """...and Claude's own turn, which no prompt of ours began, was no turn to Taskuary: not at work, his Stop reached nothing, and once over the task
+    read "working" for good, its answer still the turn before's."""
+    from taskuary import agenttools, workerstate as ws
+    s, tid, t, hook = left_running; was = t.turns
+    assert until(lambda: not general.working(s, tid)) and agenttools.turn(s, tid) is None
+    hook('UserPromptSubmit', prompt=WOKE)
+    assert general.working(s, tid) and t.busy and agenttools.turn(s, tid) is not None and t.gate
+    time.sleep(1.3); assert t.busy, 'its own loop, with nothing of ours to send, leaves it at work'       # the sleep is the point: that loop looks once a second
+    if how == 'his line': t.prompt('and September'); assert idle(t, was + 1) and not t.own
+    elif how == 'stopped': assert turnend.stop(s, tid)
+    elif how == 'fails': hook('StopFailure', error_type='rate_limit', error_message='back at 5')
+    t._update({'sessionUpdate': 'agent_message_chunk', 'messageId': 'own', 'content': {'type': 'text', 'text': 'August is reconciled.'}}) if how == 'ends' else None
+    if how == 'ends': hook('Stop', last_assistant_message='August is reconciled.', background_tasks=[])
+    assert until(lambda: not t.busy and not t.in_turn) and until(lambda: not general.working(s, tid))
+    last = [e for e in ws.events(s, tid, t.sid) if e['Kind'] != 'background'][-1]
+    assert last['Kind'] == {'ends': 'turn_end', 'stopped': 'stopped', 'fails': 'failed', 'his line': 'turn_end'}[how], last
+    if how == 'ends': assert last['Text'] == 'August is reconciled.' and taskstate.state(s, s.get_task(tid)) == 'agentdone'
 
 
 def test_a_turns_end_is_its_prompts_return_filed_once_never_a_stop_hook_said_in_its_name(world, monkeypatch):

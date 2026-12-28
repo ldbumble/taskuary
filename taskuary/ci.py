@@ -68,6 +68,10 @@ def opened(store, repo: str) -> set:
     rows = store._rows("SELECT Detail FROM audit WHERE Action='pr_opened' AND Detail LIKE ?", (f'%{json.dumps(str(repo))[1:-1]}%',))
     got = (json.loads(r['Detail'] or '{}') for r in rows)
     return {int(d['number']) for d in got if str(d.get('repo') or '').lower() == str(repo).lower() and str(d.get('number') or '').isdigit()}
+def own_prs(store, task_id: int) -> list:
+    "[(repo, number)] of the pull requests THIS task opened, by any road, oldest first."
+    ds = (json.loads(r['Detail'] or '{}') for r in store._rows("SELECT Detail FROM audit WHERE Action='pr_opened' AND EntityType='task' AND EntityId=? ORDER BY rowid", (int(task_id),)))
+    return [(d['repo'], int(d['number'])) for d in ds if d.get('repo') and d.get('number')]
 def _save_pr(store, task_id: int, pr: dict, actor='ci'): _save(store, task_id, 'pr', pr)
 def _save_push(store, task_id: int, info: dict, actor='ci'): _save(store, task_id, 'push', info)
 
@@ -257,9 +261,8 @@ def watched(store, task_id: int) -> list:
         k = (f"{at['repo']}#{at['number']}" if at['kind'] == 'pr' else f"{at['repo']}@{at.get('branch')}").lower()
         if at.get('state') == 'closed': over = k
         else: out[k] = {'repo': at['repo'], 'number': at['number'], 'own': True} if at['kind'] == 'pr' else {'repo': at['repo'], 'sha': at['sha'], 'branch': at.get('branch')}
-    for r in store._rows("SELECT Detail FROM audit WHERE Action='pr_opened' AND EntityType='task' AND EntityId=?", (int(task_id),)):
-        d = json.loads(r['Detail'] or '{}')
-        if d.get('repo') and d.get('number') and (k := f"{d['repo']}#{d['number']}".lower()) != over: out.setdefault(k, {'repo': d['repo'], 'number': int(d['number']), 'own': True})
+    for repo, n in own_prs(store, task_id):
+        if (k := f'{repo}#{n}'.lower()) != over: out.setdefault(k, {'repo': repo, 'number': n, 'own': True})
     prs = [batch.pull(i['Link']) for i in store.batch_items(task_id) if i['State'] == 'needs_you' and i.get('Propose') == 'merge' and batch.pull(i.get('Link'))]
     for repo, n in prs: out.setdefault(f'{repo}#{n}'.lower(), {'repo': repo, 'number': int(n)})
     if went := pushes(store, task_id):

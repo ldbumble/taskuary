@@ -240,16 +240,23 @@ def _land(store, tid: int) -> dict | None:
 
 
 # DOES ANYTHING ON THE TASK WAIT FOR HIS PRESS: what no turn of Taskuary's own starts under (general.to_agent) and no check-back speaks under
+def holds(r: dict) -> bool:
+    """DOES PENDING CARD `r` WAIT FOR A PRESS HE HAS NOT MADE - what holds its agent, read one way by its next call (agenttools.front) and by all that
+    would wake it (row_over). One he pressed that did not go holds nothing (the owner, 2026-12-27: "failed cards used to always trigger the
+    agent"): it stays his, with its error and its Try again, and its agent goes on."""
+    from .card import press_failed
+    return r.get('Status') == 'pending' and not press_failed(r)
 def row_over(store, tid: int, but=()) -> bool:
-    """Does nothing on task `tid` wait for his press? A card its press handed to the agent to do (handed) is the agent's now, not his, and one
-    whose press runs now (verdicts.pressing) is that press's. `but`: the cards just pressed - a send that failed stands on one, still his."""
+    """Does nothing on task `tid` wait for his press (holds)? A card its press handed to the agent to do (handed) is the agent's now, not his, and one
+    whose press runs now (verdicts.pressing) is that press's. `but`: the cards just pressed."""
     from .verdicts import pressing
     but = set((but,) if isinstance(but, int) else but or ())
     # ...no row of it pending and no landing question open: nothing to read the line for (the code judge, 2026-12-03: ~30 reads of every Send)
     if not any(r['ReviewId'] not in but for r in store._rows("SELECT ReviewId FROM review WHERE TaskId=? AND Status='pending'", (int(tid),))) \
             and ((l := _land(store, tid)) is None or l['done'] is not None):
         return True
-    return not any(u['rids'] == [LAND] or any(not pressing(r['ReviewId']) and r['ReviewId'] not in but for r in _waits(u)) for u in state(store, tid)['units'])
+    his = lambda r: holds(r) and not pressing(r['ReviewId']) and r['ReviewId'] not in but
+    return not any(u['rids'] == [LAND] or any(map(his, _waits(u))) for u in state(store, tid)['units'])
 
 
 def own(r: dict) -> bool:
@@ -287,9 +294,12 @@ def _state(store, tid: int) -> dict:
     checks = [r['ReviewId'] for u in units for r in u['rows'] if r.get('Post') == NOT_SEEN and r['Status'] in ('approved', 'edited')]
     # ...a card his press handed to the agent waits on the agent, not on him (handed): it holds nothing behind it
     his, drawn = [u for u in waits if u['rids'] == [LAND] or _waits(u)], {int(k[2:]) for k in _drawn_waiting(store, tid)}
-    shown = [u for u in his if u['rids'][0] in drawn and not handed(u['rows'][0])] or his[:1]      # ...a handed card drawn waited on the agent, not on him
-    behind = [u for u in his if u not in shown]
-    return {**({'checks': checks} if checks else {}), 'units': [u for u in waits if u not in behind] + behind, 'past': past, 'queued': {r for u in behind for r in u['rids']}}
+    # ...nor does one whose press failed (holds): it stays on his screen with its error and its Try again, and the card its agent raised after it is
+    # shown too - it was kept behind the failed one, on no screen, its call waiting for good (the loop audit, 2026-12-27)
+    due = [u for u in his if u['rids'] == [LAND] or any(map(holds, _waits(u)))]
+    shown = [u for u in due if u['rids'][0] in drawn and not handed(u['rows'][0])] or due[:1]      # ...a handed card drawn waited on the agent, not on him
+    behind, tried = [u for u in due if u not in shown], [u for u in his if u not in due]      # ...`tried`: pressed and did not go - after the one still to press
+    return {**({'checks': checks} if checks else {}), 'units': [u for u in waits if u not in behind + tried] + tried + behind, 'past': past, 'queued': {r for u in behind for r in u['rids']}}
 def _drawn_waiting(store, tid: int) -> list:
     "The keys of the card rows his chat draws waiting on task `tid` (chatlog.advance): 'r:<review id>'."
     try: return [r['Key'] for r in store._rows("SELECT Key FROM chatlog WHERE TaskId=? AND Kind='card' AND State='pending' AND Key LIKE 'r:%' AND Key NOT LIKE 'r:%:%'", (int(tid),))

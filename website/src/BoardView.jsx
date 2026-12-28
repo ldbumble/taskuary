@@ -250,7 +250,7 @@ const COLS = [
   // ...one name for both lanes it holds (the owner, 2026-10-28): "stopped and saved · agent stopped" wrapped to two lines at 1366px - a
   // session ended by you is an agent stopped too
   { key: "left", title: LANE_META.stopped.word, dot: "#a09787" },
-  { key: "agentdone", title: KIND_META.agentdone.word, dot: "#47654a" },
+  { key: "agentdone", title: KIND_META.chat_done.word, dot: "#47654a" },
 ];
 
 // ...and the column of agents waiting on the owner says "agent ready for you" for chat tasks (the owner, 2026-11-05: their next move can be any

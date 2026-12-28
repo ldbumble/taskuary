@@ -98,7 +98,7 @@ class WhatChangedTests(unittest.TestCase):
                                       'subject': 'Export check — 1 real failure', 'message_id': mid})
         got = since.cards(s)
         self.assertEqual([c['kind'] for c in got], ['agent', 'agent', 'report'], 'two agents at most, so a report gets its say')
-        self.assertTrue(got[0]['key'].startswith('task:') and got[0]['label'].startswith('Agent finished · TQ-'))
+        self.assertTrue(got[0]['key'].startswith('task:') and got[0]['label'].startswith('Agent replied · TQ-'))
         self.assertEqual((got[2]['key'], got[2]['text']), (f'report:{mid}', 'Export check: 1 real failure'))
 
     def test_the_newest_digest_is_handed_whole_with_when_it_was_written_and_what_reruns_it(self):

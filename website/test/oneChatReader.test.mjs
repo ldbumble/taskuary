@@ -6,7 +6,7 @@
 // Invented people (Erin Blake, northwind.example).
 import test from "node:test";
 import assert from "node:assert/strict";
-import { writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { ownTemp } from "../browser/tempdirs.mjs";
@@ -187,4 +187,37 @@ test("an answer whose send failed and its Try again both name the one question i
     v.el.querySelector("[data-tq-try-again]").click(); await wait(250);
     assert.deepEqual(posts.map((p) => [p.text, p.target]), [["Basic", "q41"], ["Basic", "q41"]]);
   } finally { globalThis.__POST = null; v?.end(); forget(7); }
+});
+
+// WHAT HIS BOX REALLY SENDS (tests/test_answer_doors.py posts this same body, tests/fixtures/box_answer.json): typed and Enter under a question names that
+// question - an agent's or a review's - as he saw it when he pressed, through an upload, a failure and Try again, with that line's own files; under none, none
+test("a line typed under a question names it as it stood when he pressed Enter, through an upload, a failure and Try again, and a plain line names none", async () => {
+  const { mount, push } = await page(), posts = []; let v = null, rev = 200, server, fails = 0, uploaded;
+  const BODY = JSON.parse(readFileSync(new URL("../../tests/fixtures/box_answer.json", import.meta.url), "utf8"));
+  const ask = (target) => ({ request_id: "r1", target, line: true, kind: "input_needed", text: "Which plan should I renew?", open: true });
+  const next = async (more) => { rev += 1; server = list(rev, [mail], more); push({ type: "task-changed", task_id: 7 }); await wait(700); };
+  globalThis.__READ = async () => ({ data: server });
+  globalThis.__POST = (u, b) => {
+    if (/assistant\/messages$/.test(u)) { posts.push(b); return fails-- > 0 ? Promise.reject(new Error("Network Error")) : Promise.resolve({ data: { kept: true } }); }
+    if (/prompt-file$/.test(u)) return new Promise((ok) => { uploaded = () => { ok({ data: { path: "C:/kept/plans.txt", name: "plans.txt" } }); return wait(120); }; });
+    return Promise.resolve({ data: {} }); };
+  const box = () => v.el.querySelector("textarea");
+  const say = async (text) => { Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, "value").set.call(box(), text); box().dispatchEvent(new window.Event("input", { bubbles: true })); await wait(30);
+    box().dispatchEvent(new window.KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true })); await wait(150); };
+  const file = async () => { const f = new window.File(["Basic, Pro"], "plans.txt", { type: "text/plain" }), e = new window.Event("drop", { bubbles: true, cancelable: true });
+    Object.defineProperty(e, "dataTransfer", { value: { files: [f], types: ["Files"] } }); box().dispatchEvent(e); await wait(50); };
+  try {
+    localStorage.clear(); server = list(rev, [mail], { asking: ask("q41"), answers: "q41" }); v = mount({ TaskId: 7, Kind: "general", Status: "open", Title: "Renew the plan" }); await wait(150);
+    await say("Pro"); assert.equal(posts.length, 1);
+    assert.deepEqual({ ...posts[0], line_id: "l1" }, BODY, "the body the server's own cases post");
+    await next({ answers: "rv12" }); await say("The blue one"); assert.equal(posts[1].target, "rv12", "a review's question, by its own name");
+    await next({}); await say("And tell Gail"); assert.ok(!posts[2].target, "a line under no question is a line");
+    // ...asked again while his file went up: what he pressed Enter on is what it answers
+    await next({ asking: ask("q42"), answers: "q42" }); await file(); await say("Basic"); assert.equal(posts.length, 3, "it waits for its file");
+    await next({ asking: ask("q43"), answers: "q43" }); fails = 1; await uploaded(); assert.deepEqual([posts[3].target, posts[3].attachments], ["q42", ["C:/kept/plans.txt"]]);
+    // ...it failed: Try again is the same answer, with its own file and not what the box holds since
+    await file(); await uploaded(); v.el.querySelector("[data-tq-try-again]").click(); await wait(150);
+    assert.deepEqual([posts[4].text, posts[4].target, posts[4].attachments], ["Basic", "q42", ["C:/kept/plans.txt"]]);
+    assert.match(v.el.textContent, /plans\.txt/, "the file he added since is still in his box");
+  } finally { globalThis.__POST = null; v?.end(); forget(7); localStorage.clear(); }
 });

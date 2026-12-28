@@ -2515,9 +2515,13 @@ def beside(store, tid: int, out: list, at_work: bool, hold_, ending: bool = Fals
     # ask, so a coding task's hand-over is shown him as a chat's is: read only from the chat's own state, which a coding task reads once
     # at its opening, its page never drew (the design loop, 2026-11-20)
     from . import browserview
+    # ...WHAT HIS LINE IN THE BOX ANSWERS, by its asking's name: the question drawn here - its agent's, or its questions card - never a step on a page
+    from . import proposals, workerstate
+    drawn = {c.get('review') for x in out for c in ([x] if x['kind'] == 'card' else x.get('cards') or []) if c.get('status') == 'pending'}
+    answers = ask.get('target') if ask and not workerstate.page_step(ask) else next((f"rv{r['ReviewId']}" for r in proposals.asks_waiting(store, tid) if r['ReviewId'] in drawn), None)
     pg = browserview.pane(store, tid, getattr(lv, 'sid', '') or getattr(live, 'sid', '') or '', ask)
     return {'pending': pend, 'needsOwner': pg['waits'], 'page': pg if pg['sid'] else None, 'now': now, 'later': later, 'dropped': [d for d in dropped if d], 'working': at_work,
-            'started': general.turn_started(None, tid, out) if at_work else None, 'asking': ask, 'asked': asked_in(store, tid, turns), 'live': codingchat.live_of(lv),
+            'started': general.turn_started(None, tid, out) if at_work else None, 'asking': ask, 'answers': answers, 'asked': asked_in(store, tid, turns), 'live': codingchat.live_of(lv),
             # ...each card that is a set under tabs (cardqueue.sets) - none on a task a stranger's words hold: no card waits there
             'letters': letters, 'idle': idle, 'queue': {'sets': {} if hold_ and origin.keeps_him(store, tid) else cardqueue.sets(store, tid)},
             # ...AND A HOLD IS NEVER SAID UNDER A TURN AT WORK (the owner's live task, 2026-12-08: "working" and its dots, and under them "You have

@@ -719,8 +719,8 @@ const PendingStrip = ({ items, now = false, later = "", onRetry = null, onDrop =
     className="tq-aui-arrived-more-btn" data-tq-try-again="" onClick={() => onRetry(x)}>{btn("try_again")}</button></>}</div>)}
 </div>; };
 
-function AssistantThread({ task, onAsked, onStop, selectionRef, attachmentsRef, onClearAttachments, onAttach, onAttachBack, pics = null,
-  prompt, onPromptUsed, onUnanswered, name = "Taskuary", asking, onAnswer, acts = [], onDraftDecided,
+function AssistantThread({ task, onAsked, onStop, selectionRef, attachmentsRef, onClearAttachments, onAttach, pics = null,
+  prompt, onPromptUsed, onAnswering, name = "Taskuary", asking, answers = null, onAnswer, acts = [], onDraftDecided,
   chat = false, reading = null, came = null, noAi = null, closedLine = "", road = null, cards = null, landing = null, drawCard = null, queued = null,  trustOnRow = false, trustQuiet = false, onHold = null, idle = "", onTrusted, hint = "", placeholder = "",
   empty = "", list = null, reloadList = null, start = null, switchAi = null }) {
   // A TASK'S CHAT DRAWS THE SERVER'S LIST (Conversation) - whatever agent works it; this holds the box, what it sent, and the view's end
@@ -803,9 +803,10 @@ function AssistantThread({ task, onAsked, onStop, selectionRef, attachmentsRef, 
   // ...THE BOX'S FILES GO WITH THE LINE TYPED IN IT, ONCE (the Hydrogen walk, 2026-11-19: a file's chip stayed in the box after its line went and
   // rode on his next two lines, Try again among them): a line the page sends itself (`given`: Try again) takes none, and a send empties the box
   // ...`target`: the one question it answers, a choice pressed on its card
-  const sendLine = useCallback((given, boxFiles = given == null, target = null) => {
+  // `target`: the one asking his words answer, as he saw it when he pressed; `own`: a failed line's own files, sent again
+  const sendLine = useCallback((given = null, target = null, own = []) => {
     // ...and a line that answers the agent's questions carries the picks he made on their card, each to its own question (questionsCard.withPicks)
-    const c = runtime.thread.composer, typed = String(given ?? c.getState().text).trim(), files = boxFiles ? [...attachmentsRef.current] : [];
+    const c = runtime.thread.composer, typed = String(given ?? c.getState().text).trim(), files = given == null ? [...attachmentsRef.current] : own;
     const { text: w, taken } = withPicks(typed && given == null ? Object.values(listNow.current?.asked || {}).flat() : [], typed);
     const things = given == null ? boxPicks.list : [];
     if (!w && !files.length) return;
@@ -813,32 +814,33 @@ function AssistantThread({ task, onAsked, onStop, selectionRef, attachmentsRef, 
     const g = gliderOf(viewport.current), box = viewport.current?.closest(".tq-aui-thread")?.querySelector(".tq-aui-composer"), boxAt = box?.getBoundingClientRect();
     if (g && boxAt) { g.lands(); g.box = boxAt.top; requestAnimationFrame(() => boxDrawsIn(box, boxAt)); }
     if (given == null) c.setText("");
-    if (files.length) onClearAttachments(null);
+    if (given == null && files.length) onClearAttachments(null);
+    if (target) onAnswering?.(target);
     const id = lineName(), sel = selectionRef.current || {};
     const rest = !listNow.current?.working && !listNow.current?.hold; if (rest) lineSent(id);
-    setMine((m) => [...m, { id, kind: "line", text: w, said: typed, files: files.map((a) => a.path), at: new Date(), rest, target }]);      // ...on an untrusted sender's task it waits by the box at once (the list's `hold`)
+    setMine((m) => [...m, { id, kind: "line", text: w, said: typed, files: files.map((a) => a.path), own: files, at: new Date(), rest, target }]);      // ...on an untrusted sender's task it waits by the box at once (the list's `hold`)
     stick.current = true;
     // ...on an item Taskuary made (`start`, madeTask) the line starts its agent: the item its Came from, his words the ask (AssistantView.startOnItem)
     // ...under the name it was drawn by (`line`): the task it starts holds this very line, never a second one beside it
     (start ? start({ text: w, files: files.map((a) => a.path), line: id }).then(() => ({}))
       : sayLine(task.TaskId, { text: w, files: files.map((a) => a.path), id, target, pick: sel.connectorId || null, model: sel.model || null, ...(things.length ? { picked: things } : {}) }))
-      .then(() => { taken(); return road ? road() : reloadList?.(); })
+      // ...once the server's own word on it is read, that word alone says whether the question still waits
+      .then(async () => { taken(); await (road ? road() : reloadList?.()); if (target) onAnswering?.(target, false); })
       .catch(async (x) => {
         checkingSend.current.add(id);
         setMine((m) => m.map((l) => (l.id === id ? { ...l, err: errText(x) } : l)));
-        if (target) onUnanswered?.(target);
-        if (files.length) onAttachBack(files);
+        if (target) onAnswering?.(target, false);
         try { await reloadList?.(); }
         finally {
           checkingSend.current.delete(id);
           if (!viewport.current) boxAgain({ id, text: w, said: typed });
         }
       });
-  }, [runtime, attachmentsRef, selectionRef, onClearAttachments, onAttachBack, onUnanswered, road, reloadList, task.TaskId, start, boxPicks]);
+  }, [runtime, attachmentsRef, selectionRef, onClearAttachments, onAnswering, road, reloadList, task.TaskId, start, boxPicks]);
   // ...and a line whose send failed is sent again as it was typed, the failed one taken off the screen
-  // ...with the files its failure put back in the box (onAttachBack), and for the one question it answered (`target`): refused where that waits no more
+  // ...with its own files, never what the box holds since, and for the one question it answered (`target`): refused where that waits no more
   // ...one function for the chat's life (useNewest): every line of his reads it, and made anew with the send it was each line drawn again
-  const retry = useNewest((l) => { setMine((m) => m.filter((x) => x.id !== l.id)); sendLine(String(l.text || ""), true, l.target); });
+  const retry = useNewest((l) => { setMine((m) => m.filter((x) => x.id !== l.id)); sendLine(String(l.text || ""), l.target, l.own); });
   // ...TRY AGAIN IS A PRESS, never his words (the owner, 2026-11-22): the agent hears he pressed it; the button says what became of it
   const [againAt, setAgainAt] = useState(null);
   const againGo = useCallback(() => { if (againAt?.going) return; setAgainAt({ going: true });
@@ -956,7 +958,7 @@ function AssistantThread({ task, onAsked, onStop, selectionRef, attachmentsRef, 
   useEffect(() => {
     if (!prompt?.text || prompted.current === prompt.id) return;
     prompted.current = prompt.id;
-    sendLine(prompt.text, false, prompt.target);
+    sendLine(prompt.text, prompt.target);
     onPromptUsed?.(prompt.id);
   }, [onPromptUsed, prompt, sendLine]);
   /* "New task for the agent" with no repository: the prompt the owner typed is the first thing said here, so they watch the answer arrive
@@ -977,7 +979,9 @@ function AssistantThread({ task, onAsked, onStop, selectionRef, attachmentsRef, 
   const boxOf = useRef(task.TaskId);
   useEffect(() => holdUnsent(runtime.thread.composer, task.TaskId, boxOf), [runtime, task.TaskId]);
   // ...a line sent while his files upload waits for them (promptImages.useSendWhenUp) - Enter and Send alike
-  const { go: sendBox, waiting: sendHeld } = useSendWhenUp(pics, useCallback(() => sendLine(), [sendLine]));
+  // ...for the question he saw as he pressed (`answers`, the list's), whatever is asked while they upload
+  const forAsk = useRef(null), { go: sendUp, waiting: sendHeld } = useSendWhenUp(pics, useCallback(() => sendLine(null, forAsk.current), [sendLine]));
+  const sendBox = () => { forAsk.current = answers; sendUp(); };
   const onKey = (e) => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent?.isComposing) { e.preventDefault(); sendBox(); } };
   // ...what the card read (LandingCard's onState) places it, and is handed back so it draws at once wherever it lands
   const [landS, setLandS] = useState(undefined);
@@ -1167,7 +1171,6 @@ export function GeneralWorkspace({ task, onSession, onAnswered, compact = false,
   };
   // one path (a chip's x), or the paths a send took - never the whole box, so a file added since stays
   const clearAttachments = useCallback((paths) => (paths == null ? pics.clear() : [paths].flat().forEach(pics.remove)), [pics.clear, pics.remove]);   // eslint-disable-line react-hooks/exhaustive-deps
-  const attachBack = pics.put;
   const stopRun = useCallback(() => {
     if (coding) api.post(`/api/tasks/${task.TaskId}/agent/cancel`).then(() => setTimeout(conv.load, 600)).catch((x) => setError(errText(x)));
     else api.post(`/api/tasks/${task.TaskId}/assistant/cancel`).catch(() => {});
@@ -1202,10 +1205,10 @@ export function GeneralWorkspace({ task, onSession, onAnswered, compact = false,
   const { onPaste: pasted, onDrop: dropped, onDragOver: dragging } = pics.drop;
 
   // ...what the agent asks, by the one read both payloads carry (taskstate.asking): gone from the card the moment it is answered
-  const ask = (conv.list || data)?.asking, asking = ask && ask.target !== answered ? ask : null;
+  const ask = (conv.list || data)?.asking, asking = ask && ask.target !== answered ? ask : null, answers = conv.list?.answers || null;
   // ...an answer hides its question until the list says so itself: one that never got there waits again, by the same name (workerstate.settle)
-  useEffect(() => { if (answered && ask?.target !== answered) setAnswered(""); }, [answered, ask?.target]);
-  const unanswered = useCallback((target) => setAnswered((a) => (a === target ? "" : a)), []);
+  useEffect(() => { if (answered && ask?.target !== answered && answers !== answered) setAnswered(""); }, [answered, ask?.target, answers]);
+  const answering = useCallback((target, on = true) => setAnswered((a) => (on ? target : a === target ? "" : a)), []);
   // ...whether he has a part on the page is the server's one answer (browserview.pane), read from the payload that carries the ask - a coding
   // task reads its chat's state once, and its agent's hand-over never drew (the design loop, 2026-11-20); an ask he has just answered here stops it at once
   // ...shown while the server says so, and no longer (the owner, 2026-11-11: "seamlessly hand off once login is in to go back to normal chat"):
@@ -1249,7 +1252,7 @@ export function GeneralWorkspace({ task, onSession, onAnswered, compact = false,
   // THE ANSWER GOES WHERE THE QUESTION CAME FROM, by the one asking he pressed it on (`target`; answerAgent.js): one that is his next line
   // (`line`, workerstate.takes_line) is drawn as his line at once, any other when its worker has taken it
   const answerAsk = async (text, target = asking?.target) => {
-    if (asking?.target === target && asking?.line) { setOwnPrompt({ id: `ask:${target}:${lineName()}`, text, target }); setAnswered(target); return; }
+    if (asking?.target === target && asking?.line) { setOwnPrompt({ id: `ask:${target}:${lineName()}`, text, target }); return; }
     await sayLine(task.TaskId, { text, target }); setAnswered(target);
     onAnswered?.(); road?.();
   };
@@ -1280,9 +1283,9 @@ export function GeneralWorkspace({ task, onSession, onAnswered, compact = false,
     <Same of={LocalFiles} value={{ tid: task.TaskId }}>
       <AssistantThread key={task.TaskId} task={task} list={conv.list} reloadList={conv.load}
         onAsked={dropAsk} onStop={stopRun} selectionRef={selectionRef}
-        attachmentsRef={attachmentsRef} onClearAttachments={clearAttachments} onAttachBack={attachBack}
+        attachmentsRef={attachmentsRef} onClearAttachments={clearAttachments}
         onAttach={pics.add} pics={pics}
-        prompt={ownPrompt || prompt} onPromptUsed={promptUsed} onUnanswered={unanswered}
+        prompt={ownPrompt || prompt} onPromptUsed={promptUsed} onAnswering={answering} answers={answers === answered ? null : answers}
         asking={asking} onAnswer={answerAsk}
         name={name}
         acts={actsHere} onDraftDecided={refresh} switchAi={switchAi}

@@ -135,4 +135,5 @@ def test_a_dismiss_of_the_card_its_turn_ended_at_leaves_the_mail_that_came_in_be
         assert c.post(f'/api/reviews/{rid}/decide', headers=OWNER, json={'verb': 'reject'}).status_code == 200
         assert w.woken == [], 'his Dismiss wakes nobody'
         assert (w.s.get_dispatch(w.tid) or {}).get('Turn') == general.TURN_OWED and general._unheard(w.s, w.tid), 'her mail is still owed its turn'
-        assert general.run_owed(w.s, w.tid) in ('told', 'woke') and len(w.woken) == 1 and w.s.get_dispatch(w.tid) is None, f'handed on once: {w.woken}'
+        assert general.run_owed(w.s, w.tid) in ('told', 'woke') and len(w.woken) == 1, f'handed on once: {w.woken}'
+        general._through(w.s, w.tid, upto=events.top(w.s, w.tid)); assert w.s.get_dispatch(w.tid) is None, 'the turn it woke has begun: owed no more'

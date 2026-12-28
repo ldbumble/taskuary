@@ -80,6 +80,15 @@ def test_a_hand_off_that_fails_stays_due_and_the_next_tick_hands_it_over_once(s)
     assert _tick(s, _at(hours=4)) == []                                         # ...taken: once
 
 
+def test_a_check_no_agent_can_take_is_said_on_its_task_never_crossed_off_in_silence(s):
+    from taskuary import server
+    tid = s.create_task({'Title': 'Importer', 'Kind': 'coding', 'Status': 'in_progress', 'OriginBase': 'owner'}, 'owner')
+    checkback.set_check(s, tid, 'in 1 hour', 'the refund cleared on the card')
+    with mock.patch.object(server, '_start_new_task', return_value={'started': False}) as start: checkback.due(s, _at(hours=2), spawn=_sync)
+    assert start.call_count == 1, 'no conversation to resume: its agent is started on it'
+    assert any('the refund cleared on the card' in (c['Body'] or '') for c in s.list_comments(tid)) and s.get_task(tid)['Status'] == 'open'
+
+
 def test_a_reschedule_between_the_read_and_the_claim_survives(s):
     tid = _task(s); checkback.set_check(s, tid, 'in 1 hour', 'the refund cleared on the card')
     later = f'{_at(days=2):%Y-%m-%d %H:%M:%S}'

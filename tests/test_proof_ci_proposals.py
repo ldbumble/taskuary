@@ -369,6 +369,12 @@ class CiLoopTests(unittest.TestCase):
         self.assertEqual(s.get_task(tid)['Status'], 'open')
         self.assertTrue([c for c in s.list_comments(tid) if 'ci / test' in c['Body']], 'said on the task')
 
+    def test_a_hand_over_that_failed_leaves_the_verdict_for_its_next_turn(self):
+        from taskuary import events
+        s = armed(MemoryStore()); tid = self._task_with_pr(s)
+        self.check(s, tid, how='failed')
+        self.assertTrue([e for e in events.pending(s, tid) if 'ci / test' in str(e)], 'marked told, and in no turn and no event')
+
     def test_a_failure_from_long_ago_is_no_news_the_first_time_it_is_read(self):
         s = armed(MemoryStore()); tid = self._task_with_pr(s)
         self.assertIsNone(self.check(s, tid, at='2026-01-02T03:04:05Z')[1])

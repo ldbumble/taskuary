@@ -440,7 +440,7 @@ class OneRoadTests(unittest.TestCase):
             self.assertEqual(general.run_owed(s, tid), 'queued')
         s.dispatch_failed(tid, 'handoff failed', permanent=True)
         self.assertTrue(s.dispatch_retry(tid))
-        with mock.patch.object(general, 'to_agent', return_value='woke') as handoff:
+        with mock.patch.object(general, 'to_agent', return_value='told') as handoff:
             for _ in range(2): general.run_owed(s, tid)
             handoff.assert_called_once()
             rows = general.woke_rows(handoff.call_args.args[2])
@@ -458,7 +458,7 @@ class OneRoadTests(unittest.TestCase):
                     if len(heard) == 1:
                         if replace: st.clear_dispatch(task)
                         general._owe(st, task, brief='Second')
-                    return 'woke'
+                    return 'told'
                 with mock.patch.object(general, 'to_agent', side_effect=deliver):
                     general.run_owed(s, tid)
                     self.assertEqual((s.get_dispatch(tid) or {}).get('Brief'), 'Second')
@@ -514,7 +514,7 @@ class OneRoadTests(unittest.TestCase):
         s = store(); tid = worked_task(s)
         general._owe(s, tid, brief='Review the revised draft')
         s.dispatch_failed(tid, 'handoff failed', permanent=True)
-        with mock.patch.object(general, 'to_agent', return_value='woke') as handoff:
+        with mock.patch.object(general, 'to_agent', return_value='told') as handoff:
             for _ in range(2): general.run_owed(s, tid)
             handoff.assert_not_called()
             self.assertEqual(s.get_dispatch(tid)['State'], 'failed')

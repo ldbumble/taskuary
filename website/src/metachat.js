@@ -1,10 +1,12 @@
-// WHAT METACHAT SHOWS OF ITS ONE READ (GET /api/metachat, taskuary/metachat.py), kept apart from its drawing (MetaChatView.jsx): which decision
-// its waiting line advertises, what its history holds, and which card of a task's chat a decision is.
-import { plural } from "./timeWords.js";
+// WHAT METACHAT SHOWS OF ITS ONE READ (GET /api/metachat, taskuary/metachat.py), kept apart from its drawing (MetaChatView.jsx): what each
+// agent is at, which decision its waiting line advertises, what its history holds, and which card of a task's chat a decision is.
+import { activityLabel } from "./agentSteps.js";
+import { stepsIn } from "./swarmLanes.js";
+import { ago, plural } from "./timeWords.js";
 import { stillOwed } from "./chatStream.js";
 
 // ...the decision on his table is not "waiting" a second time over the box; the first of the others is the one advertised, in the server's order
-export const waitingOf = (decisions = [], now = null) => { const rest = decisions.filter((d) => d.id !== now); return { next: rest[0] || null, others: Math.max(0, rest.length - 1), rest }; };
+export const nextOf = (decisions = [], now = null) => decisions.find((d) => d.id !== now) || null;
 
 // WHAT SHOW DOES TO THE HISTORY: the decision comes at its foot and is the one on his table - one card waits there at a time, as in a task's chat
 // (locked rule 8). One already on the table stays where it is; one he put down waiting comes back to the foot, never twice
@@ -44,8 +46,28 @@ export const retryIn = (fails) => Math.min(30000, 3000 * 2 ** (fails - 1));
 export const slotsOf = (card) => Object.fromEntries([card?.row, ...(card?.rows || [])].flatMap((r) => { if (r?.Kind !== "slot") return [];
   try { const id = JSON.parse(r.Deliver || "{}").slot; return id ? [[r.ReviewId, { id }]] : []; } catch { return []; } }));
 
-// ...said the same way in the line, in Show all and over the card: what he is asked, then whose task it is
+// ...said the same way in its row and in the line: what he is asked, then whose task it is
 export const wants = (d) => { const w = String(d.what || "").trim(); 
   return d.kind === "question" ? w || "It has a question" : d.state === "check" ? `Check whether ${w} went up` : d.state === "failed" ? `Look at ${w || "its next step"}: it did not go` : `Approve ${w || "its next step"}`; };
-export const countsLine = (d) => [plural(d.counts?.tasks || 0, "task"), plural(d.counts?.reports || 0, "report"), plural(d.counts?.fyis || 0, "FYI"),
-  plural((d.agents || []).filter((a) => a.working).length, "agent working", "agents working"), `${(d.decisions || []).length} waiting on you`];
+
+// THE TOP IN ONE SENTENCE: what needs him, then who works
+const COUNT = ["No", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten"];
+export const headline = (d) => { const n = (d.decisions || []).length, m = (d.agents || []).filter((a) => a.state === "working").length;
+  return { needs: n ? `${COUNT[n] || n} ${n === 1 ? "thing needs" : "things need"} you.` : "", rest: [!n && "Nothing needs you.", m && `${plural(m, "agent is", "agents are")} working.`].filter(Boolean).join(" ") }; };
+
+// EVERY AGENT AS A THREAD OVER THE LAST HOUR (drawn by the swarm's own Track): a bar for each turn, a mark for each step where it happened, and its end -
+// now, or where it stopped for him. `doing` is what waits, the step it is on in the chat's own words, or the status every surface draws
+const HOUR = 3600, SAID = { you: "Needs you", working: "Working", done: "Finished", stopped: "Stopped" };
+export function threadsOf(data, now = Date.now() / 1000) {
+  const x = (at) => Math.min(100, Math.max(0, ((at - now + HOUR) / HOUR) * 100));
+  return (data?.agents || []).map((a) => {
+    const wait = a.state === "you" ? data.decisions.find((d) => d.tid === a.tid) || null : null, live = a.state === "working", stop = live ? now : a.since || now;
+    const runs = live && !a.runs.some((r) => r[1] == null) ? [...a.runs, [a.since || now, null]] : a.runs, step = stepsIn({ steps: a.step ? [a.step] : [] })[0];
+    const doing = wait ? wants(wait) : live ? (step ? activityLabel(step.status === "running" ? step : { ...step, status: "done" }) : a.hint || a.word) : [a.word.replace(/^./, (c) => c.toUpperCase()), a.since && ago(a.since * 1000, now * 1000)].filter(Boolean).join(", ");
+    return { ...a, wait, doing, head: x(stop), said: SAID[a.state], ticks: a.marks.filter((m) => m > now - HOUR && m <= stop).map((m) => ({ id: m, x: x(m), color: {} })),
+      bars: runs.map(([from, to]) => ({ left: x(from), width: x(Math.min(to ?? stop, stop)) - x(from), live: live && to == null })).filter((b) => b.width > 0) };
+  });
+}
+// ...how many stand there before he asks for the rest: on a phone those that need him, at a desk the first six -
+// and the one whose card is on his table (`here`) keeps its row once he pressed it, or everything under the top would jump
+export const firstOf = (threads, phone, here = null) => (phone ? threads.filter((t) => t.wait || t.tid === here) : threads).slice(0, 6);

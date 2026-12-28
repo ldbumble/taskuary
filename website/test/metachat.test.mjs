@@ -1,17 +1,13 @@
 // METACHAT'S OWN CHOICES (metachat.js): which decision its line advertises, what its history holds, and which card of a chat a decision is. Invented.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { askIn, cardIn, countsLine, isDown, isOver, landedOver, retryIn, settledIn, showIn, slotsOf, waitingOf, wants } from "../src/metachat.js";
+import { askIn, cardIn, firstOf, headline, isDown, isOver, landedOver, nextOf, retryIn, settledIn, showIn, slotsOf, threadsOf, wants } from "../src/metachat.js";
 import { ADDRESS_OF, canvasRequestFromHash, placeOf, VIEW_AT } from "../src/canvasLinks.js";
 
 const d = (id, kind = "approval", more = {}) => ({ id, tid: Number(id.slice(2)), kind, what: "the email to gail@northwind.example", rids: [Number(id.slice(2))], ...more });
 const A = d("rv1"), B = d("rv2"), Q = d("rv3", "question", { what: "Which plan should I renew?" });
 
-test("the line advertises the first that waits, never the one on his table, and counts the others", () => {
-  assert.deepEqual(waitingOf([A, B, Q]), { next: A, others: 2, rest: [A, B, Q] });
-  assert.deepEqual(waitingOf([A, B, Q], "rv1"), { next: B, others: 1, rest: [B, Q] });
-  assert.deepEqual(waitingOf([A], "rv1"), { next: null, others: 0, rest: [] });
-});
+test("the line advertises the first that waits, never the one on his table", () => assert.deepEqual([nextOf([A, B, Q]), nextOf([A, B, Q], "rv1"), nextOf([A], "rv1")], [A, B, null]));
 
 test("Show puts a decision at the foot once; one on the table does not move", () => {
   const h = showIn(showIn([], A), Q);
@@ -75,11 +71,25 @@ test("a letter keeps its Don't send: its to-do is read off its own row", () => {
   assert.deepEqual(slotsOf({ row: { ReviewId: 1, Kind: "action", Deliver: "" } }), {});
 });
 
-test("its words: what he is asked, and every count said", () => {
+test("its words: what he is asked, and the top in one sentence", () => {
   assert.equal(wants(A), "Approve the email to gail@northwind.example"); assert.equal(wants(Q), "Which plan should I renew?");
   assert.equal(wants(d("rv1", "approval", { what: "the LinkedIn post", state: "check" })), "Check whether the LinkedIn post went up");
-  assert.deepEqual(countsLine({ counts: { tasks: 2, reports: 1, fyis: 0 }, agents: [{ working: true }, { working: false }], decisions: [A] }),
-    ["2 tasks", "1 report", "0 FYIs", "1 agent working", "1 waiting on you"]);
+  const on = (n) => Array.from({ length: n }, () => ({ state: "working" }));
+  assert.deepEqual(headline({ agents: [...on(2), { state: "you" }], decisions: [A, B] }), { needs: "Two things need you.", rest: "2 agents are working." });
+  assert.deepEqual(headline({ agents: on(1), decisions: [A] }), { needs: "One thing needs you.", rest: "1 agent is working." });
+  assert.deepEqual(headline({ agents: [], decisions: [] }), { needs: "", rest: "Nothing needs you." }); assert.equal(headline({ agents: on(1), decisions: [] }).rest, "Nothing needs you. 1 agent is working.");
+});
+
+test("a thread is its turns over the last hour: it runs to now at work, stops where it waits on him, and says only what is recorded", () => {
+  const now = 100000, at = (m) => now - m * 60, a = (tid, state, more) => ({ tid, title: `T${tid}`, state, word: "", hint: "", since: 0, runs: [], marks: [], step: null, ...more });
+  const step = { id: "c1", name: "Read", args: { file_path: "C:/w/notes.md" }, at: at(1), status: "in_progress" };
+  const [you, work, bare, done] = threadsOf({ decisions: [A], agents: [a(1, "you", { since: at(6), runs: [[at(90), null]], marks: [at(70), at(30), at(3)] }), a(2, "working", { since: at(15), runs: [[at(45), at(30)], [at(15), null]], step }),
+    a(3, "working", { since: at(12), hint: "Trying again" }), a(4, "done", { since: at(12), word: "agent done", runs: [[at(24), at(12)]] })] }, now);
+  assert.deepEqual([you.head, you.bars, you.doing, you.ticks.map((x) => x.x)], [90, [{ left: 0, width: 90, live: false }], "Approve the email to gail@northwind.example", [50]], "nothing drawn after it stopped");
+  assert.deepEqual([work.head, work.bars], [100, [{ left: 25, width: 25, live: false }, { left: 75, width: 25, live: true }]]); assert.match(work.doing, /^Reading .*notes\.md/);
+  assert.deepEqual([bare.doing, bare.bars], ["Trying again", [{ left: 80, width: 20, live: true }]]); assert.deepEqual([done.doing, done.head, done.wait], ["Agent done, 12m ago", 80, null]);
+  assert.deepEqual([firstOf([you, work, done], true).map((x) => x.tid), firstOf(Array(8).fill(work), false).length], [[1], 6]);
+  assert.deepEqual(firstOf([work, done], true, 4).map((x) => x.tid), [4], "pressed on a phone: its row stays while its card is on the table");
 });
 
 test("its address is a view's own, never a page of the canvas", () => {

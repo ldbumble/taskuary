@@ -235,6 +235,29 @@ def install(app, store):
             state.gallery = True; browserview.state = state
         return {"ok": True, "sid": sid}
 
+    @app.post("/api/fixture/gallery/hour")
+    def gallery_hour(body: dict = Body(...)):
+        """What a task's agent did in the last hour, minutes ago: `turns` [{began, ended, state, steps: [[at, name, args]]}], an open one its agent at work now
+        (the real session, no CLI under it); `asked`: how long its card has waited."""
+        tid, now = int(body["taskId"]), time.time(); ago = lambda m: now - float(m) * 60
+        store._exec("DELETE FROM chatlog WHERE TaskId=? AND Kind IN ('turn','step') AND Id NOT IN (SELECT Parent FROM chatlog WHERE TaskId=? AND Kind='card' AND Parent IS NOT NULL)", (tid, tid))
+        for n, t in enumerate(body.get("turns") or []):
+            live = t.get("ended") is None
+            store._exec("INSERT INTO chatlog (TaskId, Key, Kind, At, Body, State) VALUES (?,?,'turn',?,?,?)", (tid, f"h:{n}", ago(t["began"]),
+                        json.dumps({"started": ago(t["began"]), "ended": None if live else ago(t["ended"]), "sid": f"gal{tid}"}), "working" if live else t.get("state") or "done"))
+            at = store._one("SELECT MAX(Id) AS i FROM chatlog WHERE TaskId=?", (tid,))["i"]
+            for i, (m, name, args) in enumerate(t.get("steps") or []):
+                on = live and i == len(t["steps"]) - 1
+                store._exec("INSERT INTO chatlog (TaskId, Key, Kind, Parent, At, Src, Body, State) VALUES (?,?,'step',?,?,?,?,?)", (tid, f"h:{n}:{i}", at, ago(m), f"gal{tid}:c{n}{i}",
+                            json.dumps({"k": "tool", "name": name, "call": f"c{n}{i}", "args": args, "status": "in_progress" if on else "completed"}), "in_progress" if on else "completed"))
+            if live:
+                s = terminal.SESSIONS[f"gal{tid}"] = general.GeneralSession(store, tid, sid=f"gal{tid}"); s.spoke = s.busy = True; s.turn_at = ago(t["began"])
+        if body.get("asked"):
+            from datetime import datetime
+            store._exec("UPDATE review SET CreatedAt=? WHERE TaskId=?", (datetime.fromtimestamp(ago(body["asked"])).strftime("%Y-%m-%d %H:%M:%S"), tid))
+        store._poke("task-changed", task_id=tid)
+        return {"ok": True}
+
     @app.post("/api/fixture/gallery/down")
     def gallery_down(body: dict = Body(...)):
         "What a restart leaves of the task's agent: no session, its browser closed - its cards and chat as the store keeps them (walks 33/34)."

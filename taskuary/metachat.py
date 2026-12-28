@@ -1,13 +1,12 @@
 """METACHAT'S ONE READ: every agent at a glance and every decision that waits on the owner, across all tasks (docs/design/metachat-stage-1.md).
 
-A view of what the rest of the app already decided, and it decides nothing itself: what an agent is doing is taskstate's and funnel's word, what
-waits is each card that is his to move (card.his), the counts are the rail's own rows (lanes.level_of). It starts no
+A view of what the rest of the app already decided, and it decides nothing itself: what an agent is doing is taskstate's word and
+its chat's own rows, what waits is each card that is his to move (card.his). It starts no
 turn, asks no model, writes nothing and marks nothing read - so a decision is on his screen whether or not any AI answers."""
-import weakref
+import json, time, weakref
 from datetime import datetime
 
-from . import card, cardqueue, funnel, lanes, taskstate, verdicts, workerstate
-from .kinds import SHOWN
+from . import card, taskstate, turnend, verdicts
 from .store import task_ref
 
 APPROVAL, QUESTION = 'approval', 'question'
@@ -29,7 +28,7 @@ def _raised(store, c: dict, t: dict) -> float:
 
 def _decisions(store, t: dict) -> list:
     """What waits for him on task `t`: the card to press, and each he pressed that did not go (`state` failed). `id` is that card's own name for life (card's `key`): Show opens that card, never whatever
-    stands first by then. `target` is the one question an answer is for (workerstate.ask_id); `own`: its agent raised it."""
+    stands first by then. `target` is the one question an answer is for (workerstate.ask_id)."""
     tid = t['TaskId']
     return [_decision(store, t, c) for c in card.his(store, tid)]
 def _decision(store, t: dict, c: dict) -> dict:
@@ -38,7 +37,7 @@ def _decision(store, t: dict, c: dict) -> dict:
     if ask and rids: target = f'rv{rids[0]}'
     return {'id': f'{tid}:{key}', 'tid': tid, 'ref': task_ref(tid), 'title': t.get('Title') or '', 'kind': QUESTION if ask else APPROVAL, 'sort': c['sort'], 'key': c['key'],
             'state': 'failed' if card.press_failed(c.get('row') or {}) else c['state'], 'what': c['what'], 'rids': rids, 'request': c.get('request'), 'target': target if ask else None,
-            'coding': t.get('Kind') == 'coding', 'own': bool(c.get('request') or c['kind'] == card.LAND or c.get('row') and cardqueue.own(c['row'])), 'since': _raised(store, c, t)}
+            'coding': t.get('Kind') == 'coding', 'since': _raised(store, c, t)}
 
 
 # ...READ AGAIN ONLY WHERE ITS TASK MOVED: what waits on a task is read from what its chat is, so it is kept under that chat's own write mark
@@ -59,26 +58,51 @@ def decisions(store, tasks: dict, status: dict) -> list:
     return sorted(out, key=lambda d: (d['state'] != 'pending', d['kind'] == QUESTION, d['since'] or float('inf'), d['id']))
 
 
-def agents(store, tasks: dict, status: dict, waits: list) -> list:
-    """Each agent at work, then each that waits on him: its task, the one status every surface draws, and since when. One that ended - a restart, idled
-    out - while its own card waits is there by that card's record; a card no agent raised brings none."""
+# WHAT EACH AGENT DID IN THE LAST HOUR: its turns, a mark for each step where it happened, the step it is on - the chat's own rows, read off the log's
+# newest end in one query for every task. A busier hour than ROWS is cut at its old end, never read whole
+HOUR, ROWS, MARK = 3600, 6000, 10          # ...steps closer than MARK seconds are one mark: nearer than a screen can part them
+def hour(store, now: float) -> dict:
+    "{tid: {'runs': [[from, to or None, state]], 'marks': [at], 'last': id of its newest step}} of every task an agent worked in the last hour."
+    out = {}
+    for r in store._rows("""SELECT Id, TaskId, Kind, At, State, CASE WHEN Kind='turn' THEN Body ELSE json_extract(Body,'$.k') END AS B FROM chatlog
+            WHERE Id > (SELECT MAX(Id) FROM chatlog) - ? AND (Kind='step' AND At >= ? OR Kind='turn' AND Parent IS NULL) ORDER BY Id""", (ROWS, now - HOUR)):
+        x = out.setdefault(r['TaskId'], {'runs': [], 'marks': [], 'last': None})
+        if r['Kind'] == 'step':
+            if r['B'] != 'tool': continue
+            x['last'], at = r['Id'], int(r['At'] // MARK * MARK)
+            if at not in x['marks'][-1:]: x['marks'].append(at)
+            continue
+        b, live = json.loads(r['B'] or '{}'), r['State'] in turnend.LIVE
+        began, ended = _epoch(b.get('began') or b.get('started') or r['At']), None if live else _epoch(b.get('ended')) or float(r['At'])
+        if live or ended >= now - HOUR: x['runs'].append([began, ended, r['State']])
+    return out
+
+
+def agents(store, tasks: dict, status: dict, waits: list, now: float) -> list:
+    """What his agents are at, a row a task: each that waits on him (`state` you), each at work, then each whose last turn ended within the hour (done, or
+    stopped) - its one status, as every surface draws it, and what it did in that hour (hour). A card that waits brings its task's row, an agent on it or none."""
     from . import general
-    on, out = {d['tid']: d for d in reversed(waits)}, []        # ...its first of them
-    for tid, (state, agent) in ({d['tid']: ('idle', SHOWN) for d in waits if d['own']} | funnel.agent_states(store)).items():
+    did, out = hour(store, now), []
+    on, live = {d['tid']: d for d in reversed(waits)}, {tid for tid, st in status.items() if (st or {}).get('working')}         # ...its first of them
+    over = {tid: x['runs'][-1] for tid, x in did.items() if tid not in on and tid not in live and x['runs'] and x['runs'][-1][1]}
+    late = {tid: t for tid in over if tid not in tasks and (t := store.get_task(tid)) and t.get('SourceRef') != 'assistant:dock'}      # ...a task it closed
+    tasks, status = {**tasks, **late}, {**status, **taskstate.statuses(store, list(late.values()))}
+    ids = [did[tid]['last'] for tid in live if tid in did and did[tid]['last']]
+    step = {r['TaskId']: r for r in store._rows(f"SELECT TaskId, At, Body, State FROM chatlog WHERE Id IN ({','.join('?' * len(ids))})", ids)} if ids else {}
+    for tid in [*on, *(live - on.keys()), *over]:
         if tid not in tasks: continue
-        st = status.get(tid) or {}
-        if not (st.get('working') or tid in on): continue
-        out.append({'tid': tid, 'ref': task_ref(tid), 'title': tasks[tid].get('Title') or '', 'agent': agent, 'working': bool(st.get('working')), 'word': st.get('word') or '',
-                    'hint': st.get('hint') or '', 'since': on[tid]['since'] if tid in on else _epoch(general.turn_started(store, tid))})
-    return sorted(out, key=lambda a: (not a['working'], a['since'] or float('inf'), a['tid']))
-
-
-def counts(items) -> dict:
-    "Tasks, reports and FYIs left on the rail, by the section each row is drawn in."
-    n = {'task': 0, 'reports': 0, 'fyi': 0}
-    for i in items or ():
-        if (lv := lanes.level_of(i)) in n and not i.get('settling'): n[lv] += 1
-    return {'tasks': n['task'], 'reports': n['reports'], 'fyis': n['fyi']}
+        st, x = status.get(tid) or {}, did.get(tid) or {'runs': [], 'marks': []}
+        state = 'you' if tid in on else 'working' if tid in live else 'done' if over[tid][2] == 'done' else 'stopped'
+        since = on[tid]['since'] if tid in on else _epoch(general.turn_started(store, tid)) if tid in live else over[tid][1]
+        out.append({'tid': tid, 'ref': task_ref(tid), 'title': tasks[tid].get('Title') or '', 'state': state, 'word': st.get('word') or '', 'hint': st.get('hint') or '', 'since': since,
+                    'runs': [r[:2] for r in x['runs']], 'marks': x['marks'], 'step': _step(step.get(tid), since) if state == 'working' else None})
+    return sorted(out, key=lambda a: (rank := ('you', 'working').index(a['state']) if a['state'] in ('you', 'working') else 2, -a['since'] if rank == 2 else a['since'] or float('inf'), a['tid']))
+def _step(r, since: float):
+    "The call the agent is on, or made last this turn, as the chat's own rows name it - no key in it."
+    from .swarmview import _shown
+    if not r or r['At'] < since - 1: return None
+    b = json.loads(r['Body'] or '{}')
+    return {'id': str(b.get('call') or b.get('id') or ''), 'name': b.get('name') or 'tool', 'args': _shown(b.get('args') or {}), 'at': r['At'], 'status': b.get('status') or r['State'] or 'completed'}
 
 
 def snapshot(store) -> dict:
@@ -87,4 +111,4 @@ def snapshot(store) -> dict:
         tasks = {t['TaskId']: t for t in store.list_tasks() if t['Status'] not in ('done', 'dropped') and t.get('SourceRef') != 'assistant:dock'}
         status = taskstate.statuses(store, list(tasks.values()))
         waits = decisions(store, tasks, status)
-        return {'counts': counts(funnel.pile(store, quiet=True, wait=False)['items']), 'agents': agents(store, tasks, status, waits), 'decisions': waits}
+        return {'agents': agents(store, tasks, status, waits, time.time()), 'decisions': waits}

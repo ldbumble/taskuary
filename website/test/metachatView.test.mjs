@@ -29,7 +29,7 @@ const world = { decisions: [], status: {}, lists: {}, reads: [], rev: 0, posts: 
 globalThis.__serve = (m, url, body, config) => {
   if (m !== "get") { world.posts.push([url, body, config]); if (world.answer) return world.answer(url, body); return { ok: true }; }
   if (world.down) throw new Error("no answer"); world.reads.push(url);
-  if (url === "/api/metachat") return { rev: `r${world.rev}`, counts: { tasks: 2, reports: 0, fyis: 0 }, agents: [], decisions: world.decisions };
+  if (url === "/api/metachat") return { rev: `r${world.rev}`, agents: world.agents || [], decisions: world.decisions };
   if (/\/landing$/.test(url)) return { data: world.landing };
   const tid = Number(url.match(/^\/api\/tasks\/(\d+)\/conversation/)?.[1]); if (!tid) return {};
   if (world.lists[tid]) return { rev: `c${tid}.${world.rev}`, n: [world.rev, 1], pending: [], asked: {}, ...world.lists[tid] };
@@ -83,6 +83,17 @@ test("MetaChat, from nothing on the table to a card settled elsewhere", { timeou
   assert.match($(el, '[data-tq-meta-decision="rv1"]').textContent, /not sent/i);
   fire($(el, "[data-tq-meta-show]"), "click"); await until(() => $(el, '[data-tq-meta-decision="rv2"] [data-tq-review-card]'));
   assert.deepEqual(ids(el), ["rv1", "rv2"], "the settled card stays above it");
+});
+
+test("a row that needs him opens its card, on what stood under his finger, and any other opens its task", { timeout: 60000 }, async (t) => {
+  const a = (tid, title, state) => ({ tid, title, state, word: "agent working", hint: "", since: 1798380000, runs: [], marks: [], step: null }), opened = [];
+  world.decisions = [d(1, "Offsite agenda")]; world.status = {}; world.agents = [a(1, "Offsite agenda", "you"), a(3, "March invoices", "working")]; world.rev += 1;
+  const page = (await mount())((tid) => opened.push(tid)), { el } = page; t.after(() => { page.close(); world.agents = null; });
+  const row = await until(() => $(el, '[data-tq-meta-thread="1"]'));
+  assert.equal($(el, "[data-tq-meta-head]").textContent, "One thing needs you. 1 agent is working."); assert.match(row.getAttribute("aria-label"), /^Offsite agenda\. Needs you: Approve the email/);
+  fire(row, "click"); await until(() => $(el, '[data-tq-meta-decision="rv1"] [data-tq-review-card]')); assert.equal($(el, '[data-tq-meta-thread="1"]').getAttribute("aria-current"), "true");
+  assert.equal($(el, "[data-tq-meta-line]").textContent, "", "the one on his table is not waiting a second time below it");
+  fire($(el, '[data-tq-meta-thread="3"]'), "click"); assert.deepEqual([opened, ids(el)], [[3], ["rv1"]]);
 });
 
 const Q = (tid, n, text = "Which plan should I renew?") => ({ id: `${tid}:ask:${tid}:q1#${n}`, tid, ref: `TQ-000${tid}`, title: "Renew the plan", kind: "question", sort: "question", state: "pending", what: text, rids: [], request: "q1", target: `q1#${n}` });

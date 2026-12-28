@@ -215,9 +215,12 @@ second-round fix with it. The to-do, checks, landing and Trust fixes are commits
 
 **The MetaChat tab**, with no model anywhere in it:
 
-- `GET /api/metachat`: counts, agents, decisions and a `rev`. It writes nothing, starts nothing and marks nothing read.
-- **Overview:** one line of counts, opening to each agent at work or waiting.
-- **Waiting line:** what is asked, whose task, since when, **Show**, how many others, **Show all**. Its room is reserved, so nothing jumps.
+- `GET /api/metachat`: agents, decisions and a `rev`. It writes nothing, starts nothing and marks nothing read.
+- **The top:** one sentence, what needs him and then how many agents work. Under it a row per agent over the last hour: its task, a line with a mark where each
+  recorded step happened, and what it is doing now. Needs him first, then working, then finished within the hour. A row that needs him opens its card; any other opens its task.
+  It is drawn by the swarm's own `Track`; the words are the chat's step labels, the card's own ask, or the task's status. Steps closer than 10 seconds share one mark.
+- **On a phone** only rows that need him show, and the one whose card is on the table, then "Show N others". At a desk, more than six get the same line.
+- **Waiting line:** the next decision and **Show**. Its room is reserved, so nothing jumps. The counts row, Show agents and Show all are gone.
 - **History:** Show brings that task's own card. A settled card stays with its result. Nothing is on the table on opening.
 - **A question** can be answered by its choices or in his own words, in a field that names the task and goes to that task's agent only.
 
@@ -246,7 +249,7 @@ second-round fix with it. The to-do, checks, landing and Trust fixes are commits
 1. **One undecided card on the table at a time.** Showing another puts an unpressed one down to a line saying it still waits, and it returns to
    the waiting line. The design does not say. Locked rule 8 allows one waiting card on his screen; rule 10 says nothing drawn disappears. The line in
    its place is my reading of both.
-2. **The line names the next decision, not the one on the table.** The overview's count includes both.
+2. **The line names the next decision, not the one on the table.** The sentence at the top counts both.
 3. **Show opens what it stood beside when his finger went down**, by the card's own id.
 4. **The history lasts while the page is open.** A reload empties it; the results stay in their tasks. Keeping it belongs with the coordinator's
    conversation in stage 2.
@@ -256,6 +259,9 @@ second-round fix with it. The to-do, checks, landing and Trust fixes are commits
 8. **Opening a task from here shows it in Chat** even if this browser last kept Game. The kept choice is not changed.
 
 ## Known gaps
+
+- **The top grows by a row** when a new agent starts, or, on a phone, when another task begins to need him. A state change of a row already shown keeps its height.
+- **The read, ten agents at work with 400 steps each, 80 open tasks, 20 cards:** 40 ms median, 80 ms at most, on this laptop; 15 ms before the threads. The hour is one query (about 20 ms), capped at the newest 6,000 chat rows: a busier hour is cut at its old end.
 
 - A reply can carry a close or merge on the same press. The task page reads that from the task; MetaChat only has it where the chat's row holds it.
   Where it does not, the reply goes alone and the close waits as its own card. Nothing extra runs. Read in the code, not tried.

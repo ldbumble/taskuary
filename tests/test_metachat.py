@@ -179,12 +179,12 @@ def test_a_card_whose_send_failed_and_the_one_raised_after_it_both_wait_the_unpr
     s.decide_review(b, 'rejected', None, 'owner'); assert [d['id'] for d in read(c)['decisions']] == [old['id']]
 
 
-def test_an_agent_whose_card_waits_is_in_the_overview_after_a_restart_and_a_card_no_agent_raised_brings_none(w):
+def test_every_task_whose_card_waits_has_its_row_after_a_restart_whoever_raised_it(w):
     s, c = w
     tid, own = task(s, 'Offsite agenda'), task(s, 'Venue'); email(s, c, tid, 'gail@northwind.example', '09:00')
     s.add_review({'TaskId': own, 'Kind': 'action', 'DraftText': json.dumps({'action': 'post', 'network': 'x', 'text': 'Hi', 'flow_run': 3}), 'Status': 'pending'})
     funnel.forget_states(); got = read(c)
-    assert len(got['decisions']) == 2 and [a['tid'] for a in got['agents']] == [tid]
+    assert len(got['decisions']) == 2 and {(a['tid'], a['state']) for a in got['agents']} == {(tid, 'you'), (own, 'you')}
 
 
 def test_what_waits_is_read_again_only_for_the_task_a_write_touched(w):
@@ -208,18 +208,28 @@ def test_a_read_asks_no_model_starts_no_turn_and_writes_nothing(w):
     assert read(c)['rev'] != got['rev']
 
 
-def test_an_agent_at_work_is_listed_with_its_status_and_a_task_with_none_is_not(w):
+def turn(s, tid, began, ended=None, state='done', steps=(), key='t:1'):
+    "One turn of `tid`'s chat, `began` and `ended` minutes ago, a tool call at each of `steps`."
+    now = time.time(); t = s._exec('INSERT INTO chatlog (TaskId, Key, Kind, At, Body, State) VALUES (?,?,?,?,?,?)', (tid, key, 'turn', now - began * 60,
+                                   json.dumps({'started': now - began * 60, 'ended': None if ended is None else now - ended * 60}), state if ended is not None else 'working'))
+    for i, m in enumerate(steps): s._exec('INSERT INTO chatlog (TaskId, Key, Kind, Parent, At, Body, State) VALUES (?,?,?,?,?,?,?)', (tid, f'{key}:s{i}', 'step', t if isinstance(t, int) else 1, now - m * 60,
+                                          json.dumps({'k': 'tool', 'name': 'Bash', 'call': f'c{i}', 'args': {'command': f'pytest part{i}.py --token=ghp_{"a1B2" * 9}'}, 'status': 'completed'}), 'completed'))
+
+
+def test_each_agents_last_hour_is_its_own_turns_and_steps_who_needs_him_first(w):
     s, c = w
-    tid, idle = task(s, 'Offsite agenda'), task(s, 'Venue')
-    with mock.patch.object(funnel, 'agent_states', return_value={tid: ('working', 'Codex'), idle: ('idle', 'Codex')}), mock.patch.object(general, 'turn_started', return_value=1000.), \
-         mock.patch('taskuary.taskstate.statuses', return_value={tid: {'working': True, 'word': 'agent working', 'hint': ''}, idle: {'working': False, 'word': ''}}):
+    busy, needs, ended, stopped, old, quiet = (task(s, x) for x in ('March invoices', 'Offsite agenda', 'Venue', 'Badges', 'Parking', 'Catering'))
+    email(s, c, needs, 'gail@northwind.example', '09:00')
+    turn(s, busy, 20, steps=(18, 9, 2)); turn(s, ended, 90, 65, steps=(80,)); turn(s, ended, 40, 12, steps=(30,), key='t:2'); turn(s, stopped, 9, 5, 'stopped'); turn(s, old, 200, 70, steps=(75,))
+    s.update_task(ended, {'Status': 'done'}, 'agent'); real, now = metachat.taskstate.statuses, time.time()
+    works = lambda st, ts, *a, **k: {tid: {**(x or {}), 'working': tid == busy} for tid, x in real(st, ts, *a, **k).items()}
+    with mock.patch.object(general, 'turn_started', return_value=now - 1200), mock.patch.object(metachat.taskstate, 'statuses', side_effect=works), mock.patch.object(s, '_rows', wraps=s._rows) as reads:
         got = metachat.snapshot(s)['agents']
-    assert [(a['tid'], a['agent'], a['word'], a['since']) for a in got] == [(tid, 'Codex', 'agent working', 1000.)]
-
-
-def test_counts_are_the_rails_own_rows():
-    row = lambda band, **kw: {'order_band': band, **kw}
-    assert metachat.counts([row(2), row(1), row(2, watching=True), row(3), row(4), row(4), row(4, kind='idea'), row(2, settling=True)]) == {'tasks': 2, 'reports': 1, 'fyis': 2}
+    assert [(a['tid'], a['state']) for a in got] == [(needs, 'you'), (busy, 'working'), (stopped, 'stopped'), (ended, 'done')], 'nothing of an agent idle all the hour'
+    b, e = got[1], got[3]
+    assert [round((now - m) / 60) for m in b['marks']] == [18, 9, 2] and b['runs'][0][1] is None and 'part2' in b['step']['args']['command'] and 'ghp_' not in json.dumps(b)
+    assert len(e['runs']) == 1 and round((now - e['since']) / 60) == 12 and e['word'], 'the turn before the hour is no part of it, and it stands though its task is closed'
+    assert sum('FROM chatlog' in str(x.args[0]) and "Kind='step'" in str(x.args[0]) for x in reads.call_args_list) == 1, 'one read of steps, however many agents'
 
 
 def test_one_answered_card_leaves_what_else_the_agent_asks_waiting_through_the_turn_it_begins(w):

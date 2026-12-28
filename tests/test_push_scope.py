@@ -1,5 +1,5 @@
 from taskuary import gate, shellgate as sg
-from tests.test_shell_gate import walled_repo
+from tests.test_shell_gate import _git, walled_repo
 
 
 def _kind(cwd, *refs, **more): return sg._push({'kind': 'ship', 'refs': list(refs), 'flags': [], 'to': '', 'command': 'git push', **more}, cwd)['kind']
@@ -12,6 +12,7 @@ def test_every_destination_a_push_names_is_read(walled_repo):
         assert _kind(cwd, *refs) == 'ship', refs
     assert not gate.key({'kind': 'ship', 'refs': ['fix-export', 'main'], 'flags': [], 'to': ''}, cwd), 'no standing yes for a set'
     assert _kind(cwd, 'fix-export', command='git -c push.default=matching push origin fix-export') == 'ship'
+    _git(cwd, 'branch', 'fix-two')              # ...a branch that is not there is judged unread, and asks
     for refs in (['fix-export'], ['fix-export', 'fix-two'], ['fix-export:fix-three'], ['refs/heads/fix-export']): assert _kind(cwd, *refs) == 'branch', refs
 
 

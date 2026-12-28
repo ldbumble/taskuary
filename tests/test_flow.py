@@ -115,12 +115,10 @@ def test_successful_result_stays_until_read_only_when_requested(choice, tmp_path
 
 
 def test_read_only_routine_in_own_chat_answers_once_per_owner_request_without_approval(db):
-    from taskuary import general, yolo
+    from taskuary import general
     s = MemoryStore()
     src = source(s, [read_dupes(db), dict(id='s2', kind='ai', label='Report', prompt='Summarize {{s1}}')])
     tid = run_task(s, src)
-    with mock.patch.object(yolo, 'soon'):
-        yolo.turn(s, tid, True)
     s.add_comment(tid, 'owner', general.USER_TYPE, 'can you run')
     seen = []
     with mock.patch.object(flow, '_llm', return_value=answering('Check INV-1', 'Another result', seen=seen)), \
@@ -771,12 +769,10 @@ def test_a_run_whose_task_the_owner_closes_stops_there_and_asks_no_repair(db):
 
 
 def test_read_then_agent_in_own_chat_returns_work_to_current_turn(db):
-    from taskuary import general, ingest, yolo
+    from taskuary import general, ingest
     s = MemoryStore()
     src = source(s, [read_dupes(db), dict(id='s2', kind='agent', prompt='Investigate {{s1}}')])
     tid = run_task(s, src)
-    with mock.patch.object(yolo, 'soon'):
-        yolo.turn(s, tid, True)
     s.add_comment(tid, 'owner', general.USER_TYPE, 'can you run')
     with mock.patch.object(ingest, '_auto_general') as start:
         brief = workflows.read_now(s, tid, str(src['SourceId']))

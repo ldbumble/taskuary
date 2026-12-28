@@ -3343,7 +3343,7 @@ def call_turn(store, tid: int, call: dict, item: dict | None, text: str, actor: 
         verb = 'coding_agent' if params['kind'] == 'coding' else 'regular_agent'
         dec = {'verb': verb, 'text': str(params.get('text') or text or '').strip(),
                'as': str(params.get('repo') or params.get('agent') or params.get('as') or '').strip(),
-               **{k: True for k in ('dual', 'yolo') if verb == 'regular_agent' and _yes(params.get(k))}}
+               **({'dual': True} if verb == 'regular_agent' and _yes(params.get('dual')) else {})}
         # TYPED WORDS START IT (the owner, 2026-11-02, superseding 2026-10-01's "never"): on a phone the yes is the words - only a coding job
         # whose checkout is still to pick waits for that pick
         prop = propose_for(store, tid, dec, None, text, actor)
@@ -4246,7 +4246,7 @@ def his_words(kind: str, params: dict) -> dict:
 
 
 def setup_task(store, text: str, actor: str = 'owner', title: str = '', kind: str = SETUP_KIND,
-               agent_job: bool = False, repo: str = None, said: str = None, door: str = 'the Assistant chat', files=None, debate=None, yolo=False, swarm=None) -> dict:
+               agent_job: bool = False, repo: str = None, said: str = None, door: str = 'the Assistant chat', files=None, debate=None, swarm=None) -> dict:
     """'Set up a report that...': a task with the owner's words in it, opened for the agent that can
     walk them through it. `kind` is 'general' for a walk-through and 'coding' for a hand-off the owner
     asked for (concierge's `coding_agent` verb), which is the only path that starts an agent in a checkout.
@@ -4276,7 +4276,7 @@ def setup_task(store, text: str, actor: str = 'owner', title: str = '', kind: st
                              # keeps the ordinary task controls instead.
                              # the checkout the owner confirmed on the card is the override (terminal.repo_tag)
                              'Tags': browserview.WANTS if kind == SETUP_KIND and not agent_job else (f'repo:{repo}' if repo else '')}, actor,
-                            **({'swarm': swarm} if swarm else {}), **({'debate': json.dumps(debate)} if debate else {}), **({'yolo': True} if yolo else {}))
+                            **({'swarm': swarm} if swarm else {}), **({'debate': json.dumps(debate)} if debate else {}))
     # ...and a file he attached is the task's own, in its folder, named there (outputs.take_in_ask - New's own road too)
     from . import outputs
     files = outputs.take_in_ask(store, tid, actor)
@@ -4572,7 +4572,7 @@ def no_brain() -> str:
 
 
 def handoff_task(store, text: str, kind: str = 'coding', actor: str = 'owner', title: str = None, dock_tid: int = None, repo: str = None,
-                 said: str = None, door: str = '', files=None, pick: str = None, model: str = None, debate=None, yolo=False, swarm=None) -> dict:
+                 said: str = None, door: str = '', files=None, pick: str = None, model: str = None, debate=None, swarm=None) -> dict:
     """THE ONE START FROM THE OWNER'S WORDS (F1, the walks 2026-11-18): New's box (server /api/start), the Assistant's hand-off (the confirmed
     `task.create_from_text`), a phone's - each hands his words and files here, and the task is made and its agent started only then (PW-124).
     What the work is - a code fix, a routine, a report, research - is the agent's to do with its tools; nothing here picks a form. A start
@@ -4597,7 +4597,7 @@ def handoff_task(store, text: str, kind: str = 'coding', actor: str = 'owner', t
     # ...TITLED BY WHAT IT IS: the job as written (his words at New; the model's at the Assistant), never his sentence around it - 'Start a
     # new task "find a dentist ..."' was the title of the dentist task (walk 9, 44)
     made = setup_task(store, job if kind == 'general' else brief, actor, title=title or _handoff_title(store, tid, general.his_line(job)['text']), kind=kind, agent_job=kind == 'general',
-                      repo=repo, said=said, door=door or 'the Assistant chat', files=files, **({'swarm': swarm} if swarm else {}), **({'debate': debate} if debate else {}), **({'yolo': True} if yolo else {}))
+                      repo=repo, said=said, door=door or 'the Assistant chat', files=files, **({'swarm': swarm} if swarm else {}), **({'debate': debate} if debate else {}))
     if kind == 'general':
         # ...AT WORK FROM THE MOMENT IT IS MADE (the bug hunt, 2026-11-12: New opened the task at once, and for the seconds its outputs were
         # read before the first turn it said "agent done" with Mark done lit, over an agent that had not begun): a start in flight, as
@@ -4750,9 +4750,8 @@ def _brief_from_item(store, item: dict) -> str:
 
 
 def switches(p: dict) -> str:
-    "New's two switches a start in words carries, said on its button: ' (Dual mode, runs without asking)', or ''."
-    on = [w for k, w in (('dual', 'Dual mode'), ('yolo', 'runs without asking')) if (p or {}).get(k)]
-    return f" ({', '.join(on)})" if on else ''
+    "New's switch a start in words carries, said on its button: ' (Dual mode)', or ''."
+    return ' (Dual mode)' if (p or {}).get('dual') else ''
 
 
 def propose_for(store, dock_tid: int, decision: dict, item: dict | None, text: str, actor: str = 'owner',
@@ -4796,7 +4795,7 @@ def propose_for(store, dock_tid: int, decision: dict, item: dict | None, text: s
             job = f"{said_}\n\n{_brief_from_item(store, it)}" if said_ and decision.get('on_item') else said_ or _brief_from_item(store, it)
             title = _handoff_title(store, dock_tid, job) if (d_text or text or '').strip() else (it.get('title') or 'Look into this')
             kind, target, params = 'task.create_from_text', 0, {'kind': want, 'text': job, 'title': title, **({'files': picked['files']} if picked.get('files') else {}),
-                                                                **{k: True for k in ('dual', 'yolo') if want == 'general' and decision.get(k)}}
+                                                                **({'dual': True} if want == 'general' and decision.get('dual') else {})}
             # a coding job names its checkout on the card, and the one confirmed is the one it opens in
             if want == 'coding':
                 from . import terminal as term

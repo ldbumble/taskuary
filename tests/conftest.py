@@ -671,6 +671,7 @@ def pytest_configure(config):
         config.option.basetemp = str(_TEST_ROOT / 'pytest')
     config.addinivalue_line('markers', 'wall: the test starts its agent by the real wall (agents_start_unwalled)')
     config.addinivalue_line('markers', 'acp: the test drives the ACP road itself, so it keeps clis.ADAPTERS (no_real_acp_adapters)')
+    config.addinivalue_line('markers', 'cards_go: the test is of a card pressed for him by default (cards_wait_for_a_press)')
     config.addinivalue_line('markers', 'mail_auth: the test reads the mail verdicts it stored as they are (mail_arrives_verified)')
     config.addinivalue_line('markers', 'real_chrome: the test drives browserview.real_chrome itself, its spawn stood in for (no_real_chrome)')
     config.addinivalue_line('markers', 'site_post: the test stands the composer page in itself (composer_page)')
@@ -764,6 +765,17 @@ def agents_start_unwalled(request, monkeypatch, unwalled_world):
         from taskuary import sandbox, spawn
         monkeypatch.setattr(sandbox, 'on', unwalled_world[0]); monkeypatch.setattr(spawn, 'agent', unwalled_world[1])
         monkeypatch.setattr(spawn, 'agent_ready', unwalled_world[2])
+
+
+@pytest.fixture(autouse=True)
+def cards_wait_for_a_press(request, monkeypatch):
+    """Every task's cards are pressed for him by default (yolo.on; the owner, 2026-12-28), and most of the suite - tests/contract with it - is about a
+    card that waits: how it is drawn, pressed, edited, set aside. So a test's card waits unless its task is a routine's run or has his old switch on;
+    the tests OF the default (marker `cards_go`) take the real one."""
+    if request.node.get_closest_marker('cards_go'): return
+    from taskuary import yolo
+    real = yolo.on
+    monkeypatch.setattr(yolo, 'on', lambda s, tid: ((t := s.get_task(tid) or {}).get('Source') == 'workflow' or bool(t.get('Yolo'))) and real(s, tid))
 
 
 @pytest.fixture(autouse=True)

@@ -1,14 +1,18 @@
-"""RUN WITHOUT ASKING, ONE TASK (the owner, 2026-12-20: "on the new tab where you start a task it should have yolo mode but yes sending things,
-paying money need approval. so this is only for that task"): every card his task raises is pressed for him as it stands, by his press's own
-road; what speaks for him or pays still waits, and a task he did not set asks as usual."""
-import json, shutil, threading, time, unittest
+"""EVERY TASK RUNS WITHOUT ASKING (the owner, 2026-12-28: "let's also default to runs without asking. There are too many approvals. ai itself should
+approve most of them"): every card a task raises is pressed for him as it stands, by his press's own road, once the decision model looked; what
+speaks for him, pays or ships still waits, and so does a stranger's task, a routine that says review and a run a mail started."""
+import contextlib, json, shutil, threading, time, unittest
 from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
 
+import pytest
+
 from taskuary import cardrow, chatlog, shellgate as sg, yolo
 from taskuary.store import MemoryStore
 from taskuary.testing import Factory, ran_by
+
+pytestmark = pytest.mark.cards_go          # the real default, by the real create roads (conftest.cards_wait_for_a_press)
 
 HELD = r'C:\work\portal'
 
@@ -103,7 +107,6 @@ class RoutineClicks(unittest.TestCase):
         self.s.save_connector({'ConnectorId': cid, 'Active': 1, 'Secret': 'fixture', 'ConfigJson': '{"location_id":"loc"}'}, 'owner')
         self.s.save_source({'SourceId': self.sid, 'ConfigJson': json.dumps({'type': 'agent', 'access': 'write', 'uses': [cid],
                             'prompt': 'Create an Intake draft workflow in GoHighLevel.'})}, 'owner')
-        yolo.turn(self.s, self.tid, True)
         run = mock.Mock(return_value=('Draft created', '{}'))
         with mock.patch('taskuary.llm.build_llm', return_value=None), mock.patch('taskuary.general.follow_up', return_value=True), \
                 mock.patch.dict(reports.REGISTRY, {'gohighlevel_write': run}):
@@ -113,8 +116,7 @@ class RoutineClicks(unittest.TestCase):
             self.assertEqual(self.s.get_review(queued['reviewId'])['Status'], 'approved')
             run.assert_called_once()
 
-    def test_buttons_approved_after_its_first_run_count_on_the_next_one_and_his_own_off_stands(self):
-        "His live routine, 2026-12-24: its one task was made before the buttons were approved, so every later run would have asked first."
+    def test_its_run_goes_by_what_the_routine_says_now_and_a_run_a_mail_started_asks(self):
         sid = self.s.save_source({'Channel': 'report', 'Address': 'Clock', 'Owner': 'o', 'Active': 1, 'ConfigJson': json.dumps(
             {'type': 'agent', 'access': 'write', 'browser': True, 'title': 'Clock', 'prompt': 'Punch.'})}, 'o')
         def run(mail=None):
@@ -122,11 +124,9 @@ class RoutineClicks(unittest.TestCase):
                 tid = self.wf._run(self.s, self.s.get_source(sid), 'o', 'schedule', None, mail)['task_id']
             self.wf._STARTING.discard(tid); return tid, yolo.on(self.s, tid)
         first, on = run(); self.assertTrue(on)
-        self.flow.allow_clicks(self.s, sid, self.flow.clicks([{'site': self.URL, 'button': 'Clock In'}]), 'owner')
-        self.assertEqual(run(), (first, True))
         self.assertEqual(run({'subject': 'x', 'from': 'ray@northwind.example', 'body': 'x'}), (first, False)); self.assertEqual(run(), (first, True))
-        yolo.turn(self.s, first, False, 'owner'); self.assertEqual(run(), (first, False), 'he switched it off')
-        yolo.turn(self.s, first, True, 'owner'); self.assertEqual(run(), (first, True))
+        with mock.patch('taskuary.docsync.sync_connections'): self.wf.save(self.s, {'SourceId': sid, 'ConfigPatch': {'ask_first': 'Before any time entry'}}, 'o')
+        self.assertFalse(yolo.on(self.s, first), 'it says review now')
 
     def test_steps_changed_without_his_press_or_a_yes_taken_back_ask_again(self):
         ok = lambda: self.flow.may_click(self.s, self.tid, self.URL, 'click', {'role': 'button', 'name': 'Clock In'})
@@ -185,87 +185,65 @@ class Yolo(unittest.TestCase):
             if not any(t.name.startswith('yolo-') for t in threading.enumerate()): return
             time.sleep(0.05)
 
-    def hold(self, cmd):
-        sg.check(self.s, self.tid, 'run1', cmd, 'Bash', HELD); self.settle()
+    def hold(self, cmd, look=None):
+        a, b = self.judged(look, 'It is the job.') if look is not None else (contextlib.nullcontext(), contextlib.nullcontext())
+        with a, b: sg.check(self.s, self.tid, 'run1', cmd, 'Bash', HELD); self.settle()
         return self.s._rows("SELECT * FROM review WHERE TaskId=? AND Kind='action' ORDER BY ReviewId", (self.tid,))[-1]
 
-    def test_a_task_that_asks_as_usual_keeps_its_card(self):
-        rv = self.hold('git reset --hard HEAD~1')
-        self.assertEqual(rv['Status'], 'pending'); self.assertEqual(self.ran, [])
+    def theirs(self): return mock.patch('taskuary.gate.theirs', return_value=True)
 
-    def test_on_his_yolo_task_a_card_is_pressed_for_him_and_runs_exactly_as_shown(self):
-        yolo.turn(self.s, self.tid, True)
-        rv = self.hold('git reset --hard HEAD~1')
-        self.assertEqual(rv['Status'], 'approved'); self.assertEqual(self.ran, ['git reset --hard HEAD~1'])
-        self.assertIsNone(cardrow.waiting(self.s, self.tid))
+    def test_a_new_tasks_card_is_pressed_for_him_and_runs_exactly_as_shown(self):
+        rv = self.hold('git reset --hard HEAD~1', look=True)
+        self.assertEqual((rv['Status'], self.ran), ('approved', ['git reset --hard HEAD~1'])); self.assertIsNone(cardrow.waiting(self.s, self.tid))
 
-    def test_what_speaks_for_him_still_waits_for_his_press(self):
-        yolo.turn(self.s, self.tid, True)
-        rv = self.hold('gh pr comment 12 --repo northwind/ledger --body "ready"')
-        self.assertIn('post', json.loads(rv['DraftText'])['kinds'])
-        self.assertEqual(rv['Status'], 'pending'); self.assertEqual(self.ran, [])
+    def test_a_task_made_in_new_or_by_the_assistant_and_one_from_before_all_go(self):
+        from taskuary import concierge, general, server
+        with mock.patch.object(server, 'store', self.s), mock.patch.object(general, 'start_session'), mock.patch.object(concierge, 'start_refusal', return_value=''), \
+             mock.patch.object(concierge, '_handoff_brief', return_value='Fix the tabs'):
+            new = server.start_from_words(server.StartBody(text='Fix the tabs'))['taskId']
+            said = server._run_kind({'kind': 'task.create_from_text', 'target': 0, 'params': {'kind': 'general', 'text': 'Fix the tabs'}}, server.BackgroundTasks())['taskId']
+            todo = server.create_task(server.TaskBody(Title='Fix the tabs'))['taskId']
+        self.s._exec('UPDATE task SET Yolo=0 WHERE TaskId=?', (self.tid,))
+        for tid in (new, said, todo, self.tid): self.assertTrue(yolo.on(self.s, tid), tid)
 
-    def test_turned_on_mid_task_it_presses_the_card_that_waits_now(self):
-        rv = self.hold('git reset --hard HEAD~1')
-        self.assertEqual(rv['Status'], 'pending')
-        yolo.turn(self.s, self.tid, True); self.settle()
-        self.assertEqual(self.s.get_review(rv['ReviewId'])['Status'], 'approved')
+    def test_a_strangers_task_and_a_review_routines_run_wait_for_his_press(self):
+        with self.theirs(): self.assertFalse(yolo.on(self.s, self.tid)); self.assertEqual(self.hold('git reset --hard HEAD~1', look=True)['Status'], 'pending')
+        for says, goes in ((None, 'approved'), ('Before anything is thrown away', 'pending')):
+            sid = self.s.save_source({'Channel': 'report', 'Address': 'Tidy', 'Owner': 'o', 'Active': 1, 'ConfigJson': json.dumps(
+                {'type': 'agent', 'access': 'write', 'title': 'Tidy', 'prompt': 'Tidy.', 'ask_first': says})}, 'o')
+            self.tid = self.s.create_task({'Title': 'Tidy', 'Kind': 'general', 'Status': 'open', 'Source': 'workflow', 'SourceRef': f'workflow:{sid}'}, 'o')
+            self.assertEqual(self.hold('git reset --hard HEAD~1', look=True)['Status'], goes, says)
 
-    def test_the_switch_is_a_line_in_the_chat_and_the_same_choice_again_is_none(self):
-        for yes in (True, True, False, False): yolo.turn(self.s, self.tid, yes)
-        self.assertEqual([x['text'] for x in chatlog.serve(self.s, self.tid)['items'] if x['kind'] == 'press'],
-                         ['You switched this task to Runs without asking.', 'You switched this task to Asks first.'])
+    def test_a_strangers_mail_waits_until_he_trusts_it(self):
+        "Its real road, no switch left: Trust is what lets it run."
+        from taskuary import origin
+        mid = self.s.add_message({'Channel': 'email', 'FromEmail': 'pat@vendor.example', 'FromName': 'Pat', 'Subject': 'Tabs', 'BodyText': 'Please fix the tabs', 'Direction': 'in', 'Status': 'new', 'ExternalId': 'x1'})
+        tid = self.s.create_task({'Title': 'Tabs', 'Kind': 'general', 'Status': 'open', 'Source': 'email'}, 'router')
+        self.s.attach_message(mid, tid)
+        self.assertFalse(yolo.on(self.s, tid)); self.assertTrue(origin.hold(self.s, tid), 'Trust is offered')
+        origin.raise_to(self.s, tid, 'trusted', 'owner'); self.assertTrue(yolo.on(self.s, tid))
 
-    def test_stale_switch_reads_cannot_repeat_a_start_or_skip_a_disable(self):
-        with mock.patch.object(yolo, 'soon') as start, mock.patch.object(yolo, 'on', return_value=False):
-            for yes in (True, True, False):
-                yolo.turn(self.s, self.tid, yes)
-                self.assertEqual(bool(self.s.get_task(self.tid)['Yolo']), yes)
-        start.assert_called_once_with(self.s, self.tid)
-        self.assertEqual([x['text'] for x in chatlog.serve(self.s, self.tid)['items'] if x['kind'] == 'press'],
-                         ['You switched this task to Runs without asking.', 'You switched this task to Asks first.'])
-
-    def test_the_switch_never_moves_the_chat_past_a_card_that_still_waits(self):
-        rv = self.hold('gh pr comment 12 --repo northwind/ledger --body "ready"')      # ...words to people: it waits for his press either way
-        yolo.turn(self.s, self.tid, True); self.settle()
-        self.assertEqual(self.s.get_review(rv['ReviewId'])['Status'], 'pending')
-        rows = self.s._rows('SELECT * FROM chatlog WHERE TaskId=? ORDER BY Id', (self.tid,))
-        self.assertEqual([r['Kind'] for r in rows], ['card', 'press'])
-        self.assertEqual(chatlog.waits_from(rows)[0], rows[0]['Id'])
+    def test_what_speaks_for_him_or_ships_still_waits_for_his_press(self):
+        for line in ('gh pr comment 12 --repo northwind/ledger --body "ready"', 'gh pr merge 12 --repo northwind/ledger', 'gh release create v2 --repo northwind/ledger', 'npm publish'):
+            self.tid = Factory(self.s).task('Finish the portal release')
+            self.assertEqual((self.hold(line, look=True)['Status'], self.ran), ('pending', []), line)
+        card = lambda a, kind='action', **p: {'Kind': kind, 'Status': 'pending', 'TaskId': self.tid, 'DraftText': json.dumps({'action': a, **p})}
+        for rv in (card('merge_pr', repo='northwind/ledger', number=12), card('run_tool', type='teams_send', text='hi'), card('run_tool', type='jira_comment', text='hi'), card('run_tool', type='robinhood_order'),
+                   card('send_email', to='erin@northwind.example'), card('', 'reply')): self.assertFalse(yolo.goes(self.s, rv), rv['DraftText'])
 
     def test_failed_worker_start_allows_a_retry_on_the_waiting_card(self):
-        rv = self.hold('git reset --hard HEAD~1')
+        with self.theirs(): rv = self.hold('git reset --hard HEAD~1')
         with mock.patch.object(threading.Thread, 'start', side_effect=RuntimeError('no worker')):
-            with self.assertRaisesRegex(RuntimeError, 'no worker'):
-                yolo.turn(self.s, self.tid, True)
-        self.assertTrue(yolo.on(self.s, self.tid))
-        self.assertIsNotNone(cardrow.waiting(self.s, self.tid))
-        self.assertEqual(self.ran, [])
-        yolo.turn(self.s, self.tid, False)
-        with mock.patch.object(yolo, 'check', return_value={'yes': True, 'why': 'Requested'}):
-            yolo.turn(self.s, self.tid, True)
-            self.settle()
-        self.assertEqual(self.s.get_review(rv['ReviewId'])['Status'], 'approved')
-        self.assertEqual(self.ran, ['git reset --hard HEAD~1'])
-        self.assertIsNone(cardrow.waiting(self.s, self.tid))
+            with self.assertRaisesRegex(RuntimeError, 'no worker'): yolo.soon(self.s, self.tid)
+        self.assertIsNotNone(cardrow.waiting(self.s, self.tid)); self.assertEqual(self.ran, [])
+        with mock.patch.object(yolo, 'check', return_value={'yes': True, 'why': 'Requested'}): yolo.soon(self.s, self.tid); self.settle()
+        self.assertEqual((self.s.get_review(rv['ReviewId'])['Status'], self.ran), ('approved', ['git reset --hard HEAD~1']))
 
-    def test_turned_off_it_asks_again(self):
-        yolo.turn(self.s, self.tid, True); yolo.turn(self.s, self.tid, False)
-        self.assertEqual(self.hold('git reset --hard HEAD~1')['Status'], 'pending')
-
-    def test_turned_off_during_the_second_look_leaves_the_card_for_him(self):
-        rv = self.hold('git reset --hard HEAD~1')
-        def check(store, tid, rvs, like=False):
-            yolo.turn(store, tid, False)
-            return {'yes': True, 'why': 'Part of the task'}
-        with mock.patch.object(yolo, 'check', side_effect=check) as judge:
-            yolo.turn(self.s, self.tid, True)
-            self.settle()
-        judge.assert_called_once()
-        self.assertFalse(yolo.on(self.s, self.tid))
-        current = self.s.get_review(rv['ReviewId'])
-        self.assertEqual((current['Status'], current['Auto'], self.ran), ('pending', None, []))
-        self.assertIsNotNone(cardrow.waiting(self.s, self.tid))
+    def test_a_stranger_who_joins_during_the_second_look_leaves_the_card_for_him(self):
+        joined = []
+        def check(store, tid, rvs): joined.append(1); return {'yes': True, 'why': 'Part of the task'}
+        with mock.patch('taskuary.gate.theirs', side_effect=lambda *a: bool(joined)), mock.patch.object(yolo, 'check', side_effect=check): rv = self.hold('git reset --hard HEAD~1')
+        self.assertEqual((rv['Status'], rv['Auto'], self.ran, joined), ('pending', None, [], [1])); self.assertIsNotNone(cardrow.waiting(self.s, self.tid))
 
     def test_a_connection_that_reaches_people_or_money_waits_and_a_database_write_goes(self):
         def card(t, **p): return {'Kind': 'action', 'Status': 'pending', 'TaskId': self.tid, 'DraftText': json.dumps({'action': 'run_tool', 'type': t, **p})}
@@ -306,41 +284,44 @@ class Yolo(unittest.TestCase):
 
     def test_the_second_look_holds_what_he_would_not_approve_and_says_why_on_the_card(self):
         from taskuary import card
-        yolo.turn(self.s, self.tid, True)
         a, b = self.judged(False, 'It throws away commits the task did not make.')
         with a, b: rv = self.hold('git reset --hard HEAD~1')
         self.assertEqual(rv['Status'], 'pending'); self.assertEqual(self.ran, [])
-        self.assertEqual(card.view(self.s, rv)['auto'], 'Run without asking held it for you: It throws away commits the task did not make')
+        self.assertEqual(card.view(self.s, rv)['auto'], 'Waits for your press: It throws away commits the task did not make')
         with a, b: yolo.soon(self.s, self.tid); self.settle()                      # ...asked once: the held card stays his
         self.assertEqual(self.s.get_review(rv['ReviewId'])['Status'], 'pending')
 
     def test_what_it_would_approve_is_pressed_and_the_card_says_who_pressed_it(self):
         from taskuary import card
-        yolo.turn(self.s, self.tid, True)
         a, b = self.judged(True, 'Resets the task branch it is working on.')
         with a, b: rv = self.hold('git reset --hard HEAD~1')
         self.assertEqual(rv['Status'], 'approved'); self.assertEqual(self.ran, ['git reset --hard HEAD~1'])
-        self.assertEqual(card.view(self.s, rv)['auto'], 'Approved by Run without asking: Resets the task branch it is working on')
+        self.assertEqual(card.view(self.s, rv)['auto'], 'Approved for you: Resets the task branch it is working on')
 
     def test_the_second_look_is_shown_the_tasks_own_folders(self):
         """The owner, 2026-12-22: Run without asking held three cards that deleted the checkout and folders the task's own agent had made.
         The decision model is told which folders are the task's own work, so cleaning up there reads as the job it is."""
         from taskuary import outputs
-        yolo.turn(self.s, self.tid, True)
         a, b = self.judged(True, 'Cleans up its own scratch checkout.')
         with a, b as ask: self.hold(f'rm -rf {outputs.work_folder(self.tid)}')          # ...the whole folder: what is in it goes with no card
         self.assertIn(str(outputs.work_folder(self.tid)), ask.call_args.args[2])
 
-    def test_no_decision_model_is_the_codes_yes_said_as_not_checked(self):
+    def test_with_no_decision_model_what_destroys_or_runs_elsewhere_waits_and_the_rest_goes_not_checked(self):
         from taskuary import card
-        yolo.turn(self.s, self.tid, True)
-        with mock.patch('taskuary.llm.build_llm', return_value=None): rv = self.hold('git reset --hard HEAD~1')
-        self.assertEqual(rv['Status'], 'approved')
-        self.assertIn(yolo.NOT_CHECKED, card.view(self.s, rv)['auto'])
+        def ask(line):
+            self.tid = Factory(self.s).task('Finish the portal release'); return self.hold(line)
+        with mock.patch('taskuary.llm.build_llm', return_value=None):
+            for line in ('git reset --hard HEAD~1', 'rm -rf /srv/archive', 'ssh web01 systemctl restart portal', 'psql -c "DROP TABLE visits"'):
+                rv = ask(line); self.assertEqual(rv['Status'], 'pending', line); self.assertEqual(card.view(self.s, rv)['auto'], f'Waits for your press: {yolo.NOT_CHECKED}')
+            self.assertEqual(self.ran, [])
+            rv = ask('crontab -r'); self.assertEqual(rv['Status'], 'approved'); self.assertIn(yolo.NOT_CHECKED, card.view(self.s, rv)['auto'])
+            act = lambda **p: yolo.check(self.s, self.tid, [{'TaskId': self.tid, 'DraftText': json.dumps({'action': 'run_tool', **p})}])['yes']
+            self.assertEqual([act(type='mssql', query=q) for q in ('UPDATE t SET a=1 WHERE id=2', 'DROP TABLE t')], [True, False])
+            self.assertFalse(act(type='winrm', script='Restart-Service Portal')); self.assertFalse(act(type='gohighlevel_write', method='DELETE'))
 
-    def test_his_own_press_says_nothing_of_run_without_asking(self):
+    def test_his_own_press_says_nothing_of_who_pressed_it(self):
         from taskuary import card
-        self.assertEqual(card.view(self.s, self.hold('git reset --hard HEAD~1'))['auto'], '')
+        with self.theirs(): self.assertEqual(card.view(self.s, self.hold('git reset --hard HEAD~1'))['auto'], '')
 
 
 class SameApproval(unittest.TestCase):
@@ -388,7 +369,7 @@ class SameApproval(unittest.TestCase):
             Yolo.settle(self)
             return self.s.get_review(result['reviewId'])
         run = mock.Mock(return_value=('Updated', '{}'))
-        with mock.patch.dict(reports.REGISTRY, {'gohighlevel_write': run}), mock.patch('taskuary.llm.build_llm', return_value=None):
+        with mock.patch.dict(reports.REGISTRY, {'gohighlevel_write': run}):
             first = queue()
             self.assertEqual(first['Status'], 'pending')
             self.press(first)
@@ -396,7 +377,6 @@ class SameApproval(unittest.TestCase):
             self.assertEqual(repeat['Status'], 'approved')
             self.assertEqual(card.auto(repeat), 'You already approved this action on this task')
             self.assertEqual(run.call_count, 2)
-            self.assertFalse(yolo.on(self.s, self.tid))
             self.assertFalse(yolo.approved_before(self.s, dict(repeat, Status='pending', TaskId=Factory(self.s).task('Other'))))
             self.assertEqual(queue(path='/opportunities/pipelines/p2')['Status'], 'pending')
             self.s.save_connector({'ConnectorId': cid, 'ConfigJson': '{"location_id":"other"}'}, 'owner')
@@ -414,28 +394,21 @@ class SameApproval(unittest.TestCase):
         self.assertFalse(yolo.goes(self.s, card()), 'its own agent never runs it round and round')
         self.s.add_comment(self.tid, 'owner', USER_TYPE, 'again please'); self.assertTrue(yolo.goes(self.s, card()))
 
-    def test_a_retry_of_what_he_approved_runs_with_no_second_press_in_both_modes(self):
+    def test_a_retry_of_what_he_approved_runs_with_no_second_press(self):
         from taskuary import card
-        for yolo_on in (False, True):
-            with self.subTest(yolo=yolo_on):
-                self.tid = Factory(self.s).task('Find out why the portal is slow'); yolo.turn(self.s, self.tid, yolo_on); self.ran.clear()
-                rv = self.ask(); self.assertEqual((rv['Status'], self.ran), ('pending', []), 'the first is his press')
-                self.press(rv); self.assertEqual(len(self.ran), 1)
-                rv = self.ask()
-                self.assertNotEqual(rv['Status'], 'pending'); self.assertEqual(len(self.ran), 2, 'the retry ran')
-                self.assertEqual(card.view(self.s, rv)['auto'], 'Your earlier yes to this same command on this task')
-                self.assertIsNone(cardrow.waiting(self.s, self.tid))
+        rv = self.ask(); self.assertEqual((rv['Status'], self.ran), ('pending', []), 'the look held it: the first is his press')
+        self.press(rv); self.assertEqual(len(self.ran), 1)
+        rv = self.ask()
+        self.assertNotEqual(rv['Status'], 'pending'); self.assertEqual(len(self.ran), 2, 'the retry ran')
+        self.assertEqual(card.view(self.s, rv)['auto'], 'Your earlier yes to this same command on this task')
+        self.assertIsNone(cardrow.waiting(self.s, self.tid))
 
-    def test_a_changed_script_is_looked_at_again_in_both_modes(self):
-        "His yes was to the script as it stood: changed since, it is his card - or, on a task that runs without asking, the second look's to judge."
-        from taskuary import llm
+    def test_a_changed_script_is_looked_at_again(self):
+        "His yes was to the script as it stood: changed since, it is the second look's to judge."
         self.press(self.ask()); self.write('helper.py', 'N = 2')          # ...a file it imports, not the one the line names
-        rv = self.ask(); self.assertEqual((rv['Status'], len(self.ran)), ('pending', 1))
+        rv = self.ask(); self.assertEqual((rv['Status'], len(self.ran)), ('pending', 1), 'the look said no: his press')
         self.assertIn('changed since', json.loads(rv['DraftText'])['why'])
-        yolo.turn(self.s, self.tid, True); Yolo.settle(self)
-        self.assertEqual((self.s.get_review(rv['ReviewId'])['Status'], len(self.ran)), ('pending', 1), 'the look said no: his press')
-        self.press(self.s.get_review(rv['ReviewId'])); self.write('helper.py', 'N = 3')
-        llm.ask_json.return_value = SimpleNamespace(data={'approve': True, 'why': 'It only reads.'})
+        self.press(self.s.get_review(rv['ReviewId'])); self.write('helper.py', 'N = 3'); self.look()
         self.assertNotEqual(self.ask()['Status'], 'pending'); self.assertEqual(len(self.ran), 3, 'the look said yes: it runs')
 
     def test_his_yes_covers_that_command_only(self):
@@ -450,20 +423,44 @@ class SameApproval(unittest.TestCase):
 
     def test_one_yes_covers_that_kind_of_thing_for_the_chat_once_the_look_says_it_is_that(self):
         """The owner, 2026-12-24: "all approvals for this chat should be once and that's it" - sixteen runs of one export, each script written anew,
-        were sixteen cards. The task still asks first: its switch is never moved."""
+        were sixteen cards."""
         from taskuary import card
-        llm = self.look(); self.press(self.ask())
+        self.press(self.ask()); llm = self.look()
         rv = self.ask('python other.py')
         self.assertNotEqual(rv['Status'], 'pending'); self.assertEqual(len(self.ran), 2)
-        self.assertIn('You approved this kind of thing in this chat', card.view(self.s, rv)['auto']); self.assertFalse(yolo.on(self.s, self.tid))
-        self.assertIn('look.py', llm.ask_json.call_args.args[2]); self.assertEqual(llm.ask_json.call_args.args[1], yolo.SAME)
-        self.tid = Factory(self.s).task('Another task'); self.assertEqual(self.ask('python other.py')['Status'], 'pending', 'one chat\'s yes is that chat\'s')
+        self.assertIn('You approved this kind of thing in this chat', card.view(self.s, rv)['auto'])
+        self.assertIn('look.py', llm.ask_json.call_args.args[2].split('HIS OWN WORDS')[0], 'the look is shown what he approved')
+        self.tid = Factory(self.s).task('Another task'); self.look(False); self.assertEqual(self.ask('python other.py')['Status'], 'pending', 'one chat\'s yes is that chat\'s')
 
-    def test_with_no_ai_to_compare_it_the_next_one_is_his_press(self):
-        self.look(); self.press(self.ask())
-        with mock.patch('taskuary.llm.build_llm', return_value=None): self.assertEqual(self.ask('python other.py')['Status'], 'pending')
+    FAR = "Invoke-Command -ComputerName web01 -ScriptBlock { Restart-Service %s }"
+    def cards(self): return self.s._rows("SELECT * FROM review WHERE TaskId=? AND Kind='action' ORDER BY ReviewId", (self.tid,))
+    def test_his_one_press_on_another_computer_carries_the_corrected_tries_that_follow_its_failure(self):
+        """The owner, 2026-12-28: "they are the same command with small differences that keep on failing the same command" - each corrected try on
+        another computer was a card of its own to press. "never ever hide cards": five cards stand, and one was his to press."""
+        from taskuary import card, llm
+        self.press(self.ask(self.FAR % 'Portal')); llm = self.look()                          # ...held by the look, pressed, and it failed (rc 1)
+        for name in ('PortalSvc', "'Portal Service'", 'Portal -Force', 'PortalSvc -Force'): self.ask(self.FAR % name)
+        rows = self.cards(); said = [card.view(self.s, r)['auto'] for r in rows]
+        self.assertEqual((len(rows), len(self.ran), [r['Status'] for r in rows].count('pending')), (5, 5, 0))
+        self.assertTrue(said[0].startswith('Waits for your press')); self.assertTrue(all(x.startswith('You approved this kind of thing in this chat') for x in said[1:]), said)
+        drawn = [json.loads(r['Body'])['rids'][0] if json.loads(r['Body']).get('rids') else int(r['Key'][2:]) for r in self.s._rows("SELECT Key, Body FROM chatlog WHERE TaskId=? AND Kind='card' ORDER BY Id", (self.tid,))]
+        self.assertEqual(drawn, [r['ReviewId'] for r in rows], 'each stands in the chat where it happened')
+        self.look(False); rv = self.ask('Invoke-Command -ComputerName web01 -ScriptBlock { Clear-EventLog Portal }')
+        self.assertEqual((rv['Status'], len(self.ran)), ('pending', 5), 'plainly another thing: his press')
 
-    def test_what_sends_ships_destroys_or_changes_another_computer_has_no_kind_one_yes_covers(self):
+    def test_his_yes_is_still_shown_after_many_presses_made_for_him(self):
+        "What was pressed for him is no yes of his, and never crowds his own out of what the look reads."
+        self.press(self.ask(self.FAR % 'Portal')); llm = self.look()
+        for n in range(31): self.s.add_review({'TaskId': self.tid, 'Kind': 'action', 'Status': 'approved', 'DecidedBy': 'owner', 'DraftText': '{"command": "made for him"}'}, 'agent')
+        self.s._exec("""UPDATE review SET DecidedBy='owner', Auto='{"yes": true}' WHERE DraftText LIKE '%made for him%'""")
+        self.ask(self.FAR % 'PortalSvc'); seen = llm.ask_json.call_args.args[2].split('HIS OWN WORDS')[0]
+        self.assertIn('Restart-Service Portal', seen); self.assertNotIn('made for him', seen)
+
+    def test_with_no_ai_to_compare_it_a_corrected_step_on_another_computer_is_his_press(self):
+        self.press(self.ask(self.FAR % 'Portal'))
+        with mock.patch('taskuary.llm.build_llm', return_value=None): self.assertEqual(self.ask(self.FAR % 'PortalSvc')['Status'], 'pending')
+
+    def test_what_sends_ships_destroys_or_reads_a_secret_has_no_kind_one_yes_covers(self):
         from taskuary import gate
         k = lambda cmd, kinds=(), **p: gate.like_key(self.s, self.tid, {'action': 'shell_act', 'command': cmd, 'cwd': str(self.dir), 'shell': 'PowerShell', 'kinds': list(kinds), **p})
         for kind in ('ship', 'post', 'pay', 'spend', 'send_connector', 'outside_tool_send', 'destroy_repo', 'destroy_data', 'delete_outside', 'dangerous_system', 'cli_safety_ask', 'secret'):
@@ -472,7 +469,7 @@ class SameApproval(unittest.TestCase):
         self.assertEqual(gate.like_key(self.s, self.tid, {'action': 'run_tool', 'type': 'mssql', 'query': 'UPDATE x SET a=1 WHERE id=1'}), [])
         look = k('schtasks.exe /Query /S web01 /FO LIST', ['remote_run'])
         self.assertEqual(look, ['like|remote_run|web01']); self.assertNotEqual(look, k('schtasks.exe /Query /S web02', ['remote_run']))
-        for line in ('schtasks.exe /Delete /S web01 /TN Nightly /F', 'schtasks.exe /Run /S web01 /TN Nightly', 'sc.exe \\\\web01 stop Portal', 'wmic /node:web01 process call create get'): self.assertEqual(k(line, ['remote_run']), [], line)
+        for line in ('schtasks.exe /Delete /S web01 /TN Nightly /F', 'schtasks.exe /Run /S web01 /TN Nightly', 'sc.exe \\\\web01 stop Portal', 'wmic /node:web01 process call create get'): self.assertEqual(k(line, ['remote_run']), look if '/S web01' in line or 'node:' in line else [], line)
 
     def test_a_routine_he_asks_for_runs_with_no_card_once_a_line_on_a_task_that_runs_without_asking(self):
         """The owner, 2026-12-25, of "can you run" answered by a card on a routine's own task: "why is thsi routine asking for permission"."""
@@ -490,13 +487,26 @@ class SameApproval(unittest.TestCase):
         cid = self.s.get_connector_by_type('gohighlevel')['ConnectorId']; self.s.save_connector({'ConnectorId': cid, 'Active': 1}, 'owner')
         k = lambda **p: gate.like_key(self.s, self.tid, {'action': 'run_tool', 'type': 'gohighlevel_write', 'connector_id': cid, 'method': 'PUT', **p})
         self.assertEqual(k(path='/opportunities/1'), [f'like|tool|{cid}|gohighlevel_write']); self.assertEqual(k(path='/opportunities/1'), k(path='/opportunities/2'))
-        for p in ({'method': 'DELETE'}, {'flow_run': 7}, {'connector_id': 0}, {'type': 'winrm'}, {'type': 'mssql', 'query': 'DELETE FROM x WHERE id=1'}, {'type': 'textline_write'}, {'type': 'jira_comment'}):
+        for p in ({'method': 'DELETE'}, {'flow_run': 7}, {'connector_id': 0}, {'type': 'mssql', 'query': 'DELETE FROM x WHERE id=1'}, {'type': 'textline_write'}, {'type': 'jira_comment'}):
             self.assertEqual(k(**p), [], p)
-        self.look(); card = lambda n: self.s.get_review(self.s.add_review({'TaskId': self.tid, 'Kind': 'action', 'Status': 'pending', 'DraftText': json.dumps(
+        self.assertEqual(k(type='winrm'), [f'like|tool|{cid}|winrm'], 'work on that computer is one kind of thing; the look says whether the next step is it')
+        card = lambda n: self.s.get_review(self.s.add_review({'TaskId': self.tid, 'Kind': 'action', 'Status': 'pending', 'DraftText': json.dumps(
             {'action': 'run_tool', 'type': 'gohighlevel_write', 'connector_id': cid, 'method': 'PUT', 'path': f'/opportunities/{n}'})}, 'agent'))
         first = card(1); self.assertFalse(yolo.like_before(self.s, first), 'the first is his press')
         gate.remember(self.s, self.tid, gate.like_yes(self.s, self.tid, json.loads(first['DraftText']), first['ReviewId']))
         self.assertTrue(yolo.like_before(self.s, card(2)))
+
+    def test_a_connector_write_he_pressed_that_failed_is_his_yes_to_the_corrected_one(self):
+        from taskuary import card, proposals, reports
+        cid = self.s.get_connector_by_type('gohighlevel')['ConnectorId']
+        self.s.save_connector({'ConnectorId': cid, 'Active': 1, 'Secret': 'fixture', 'ConfigJson': '{"location_id":"loc"}'}, 'owner')
+        def ask(body):
+            got = proposals.queue(self.s, self.tid, {'action': 'run_tool', 'type': 'gohighlevel_write', 'connector_id': cid, 'method': 'PUT', 'path': '/opportunities/1', 'body': body, 'why': 'Rename it'})
+            Yolo.settle(self); return self.s.get_review(got['reviewId'])
+        run = mock.Mock(side_effect=[ValueError('name is too long'), ('Updated', '{}')])
+        with mock.patch.dict(reports.REGISTRY, {'gohighlevel_write': run}):
+            self.press(ask({'name': 'Intake for the portal'})); self.look(); rv = ask({'name': 'Intake'})
+        self.assertEqual((rv['Status'], run.call_count), ('approved', 2)); self.assertIn('You approved this kind of thing in this chat', card.auto(rv))
 
     def test_one_yes_to_look_at_a_computer_covers_the_next_look_however_its_name_is_written(self):
         from taskuary import gate
@@ -504,21 +514,20 @@ class SameApproval(unittest.TestCase):
         # ...a Windows computer's own variable, which this one may not set: unread, the line is his press each time
         with mock.patch.dict('os.environ', {'COMPUTERNAME': 'DESK-1'}): look = k("$server='web01'; Invoke-Command -ComputerName $server -ScriptBlock { $env:COMPUTERNAME; Get-ScheduledTask -TaskName 'Nightly' }")
         self.assertEqual(look, ['like|remote_run|web01']); self.assertEqual(look, k('Invoke-Command -ComputerName web01 -ScriptBlock { Get-Service }'))
-        for line in ('Invoke-Command -ComputerName web01 -ScriptBlock { Restart-Service Portal }', 'Invoke-Command -ComputerName web01 -ScriptBlock { $env:API_KEY }',
-                     "$server='web01'; $server='web02'; Invoke-Command -ComputerName $server -ScriptBlock { Get-Service }",
-                     'Invoke-Command -ComputerName web01 -ScriptBlock { Remove-Item C:/data -Recurse }', 'Invoke-Command -ComputerName web01 -ScriptBlock { ${env:DB_PASSWORD} }'): self.assertEqual(k(line), [], line)
+        self.assertEqual(k('Invoke-Command -ComputerName web01 -ScriptBlock { Restart-Service Portal }'), look)
+        for line in ('Invoke-Command -ComputerName web01 -ScriptBlock { $env:API_KEY }',
+                     "$server='web01'; $server='web02'; Invoke-Command -ComputerName $server -ScriptBlock { Get-Service }", 'Invoke-Command -ComputerName web01 -ScriptBlock { ${env:DB_PASSWORD} }'): self.assertEqual(k(line), [], line)
 
-    def test_a_card_pressed_for_him_covers_nothing_more_once_he_turns_the_switch_off(self):
+    def test_a_card_pressed_for_him_is_no_yes_of_his(self):
         from taskuary import gate, presspolicy as pp
-        self.look(); yolo.turn(self.s, self.tid, True); self.assertNotEqual(self.ask()['Status'], 'pending')
-        self.assertFalse([x for x in pp._yes(self.s, self.tid) if x.startswith(gate.LIKE)])
-        yolo.turn(self.s, self.tid, False); self.assertEqual(self.ask('python other.py')['Status'], 'pending')
+        self.look(); self.assertNotEqual(self.ask()['Status'], 'pending')
+        self.assertFalse([x for x in pp._yes(self.s, self.tid) if x.startswith(gate.LIKE)]); self.assertEqual(yolo._approved(self.s, self.tid), '')
 
     def test_what_the_look_says_no_to_is_his_press_with_its_reason(self):
         from taskuary import card
-        self.look(); self.press(self.ask()); self.look(False)
+        self.press(self.ask())
         rv = self.ask('python other.py')
-        self.assertEqual((rv['Status'], len(self.ran)), ('pending', 1)); self.assertIn('Not covered by what you approved', card.view(self.s, rv)['auto'])
+        self.assertEqual((rv['Status'], len(self.ran)), ('pending', 1)); self.assertIn('Waits for your press: It reaches a live system', card.view(self.s, rv)['auto'])
 
     def test_a_skill_he_approved_once_takes_its_later_edits_and_another_skill_does_not(self):
         from taskuary import gate, proposals
@@ -527,14 +536,15 @@ class SameApproval(unittest.TestCase):
 
     def test_ending_a_system_s_access_ends_what_the_kind_covered(self):
         from taskuary import gate, presspolicy as pp
-        self.look(); self.press(self.ask()); self.assertTrue([x for x in pp._yes(self.s, self.tid) if x.startswith(gate.LIKE)])
+        self.press(self.ask()); self.assertTrue([x for x in pp._yes(self.s, self.tid) if x.startswith(gate.LIKE)])
         self.s.audit('task', self.tid, pp.DECIDED, 'owner', 'human', {'answer': 'ended'})
         self.assertFalse([x for x in pp._yes(self.s, self.tid) if x.startswith(gate.LIKE)]); self.assertEqual(self.ask('python other.py')['Status'], 'pending')
 
     def test_a_secret_is_asked_every_time(self):
         self.write('.env', 'X=1')
         for _ in range(2):
-            rv = self.ask('python look.py; Get-Content .env'); self.assertEqual(rv['Status'], 'pending')
+            self.look(); rv = self.ask('python look.py; Get-Content .env'); self.assertEqual(rv['Status'], 'pending', 'whatever the look would say')
+            self.assertIn('it names .env', json.loads(rv['DraftText'])['why'])
             self.assertFalse([k for k in json.loads(rv['DraftText'])['keys'] if k.startswith('as him')])
             self.press(rv)
 
@@ -547,7 +557,7 @@ class SameApproval(unittest.TestCase):
 
     def test_the_second_look_reads_the_script_it_judges(self):
         from taskuary import llm
-        yolo.turn(self.s, self.tid, True); self.ask()
+        self.ask()
         self.assertIn('print("look")', llm.ask_json.call_args.args[2])
 
 

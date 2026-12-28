@@ -1102,7 +1102,9 @@ def check(store, tid: int, sid: str, cmd: str, shell: str = 'Bash', cwd: str = '
     # ...WHAT RUNS AS HIM IS REMEMBERED TOO, so a try again is not a second ask (yolo.approved_before): never a secret, and never a line his yes to a
     # whole system covers - that yes is taken back in one press, and none may outlive it
     from . import floor
-    if hold and cmd and (ks or not todo) and not offer_plan and not floor.secret(cmd, cwd, shell):
+    kept = floor.secret(cmd, cwd, shell) if cmd else ''
+    if kept: why = f'{why} - {kept}'                 # ...what holds it for his press whatever the decision model would say (yolo.goes), said on its card
+    if hold and cmd and (ks or not todo) and not offer_plan and not kept:
         ks += (mine := gate.as_him_keys(cmd, cwd))
         if mine[0] in (yes := pp._yes(store, tid)) and mine[1] not in yes: why = 'you approved this command earlier on this task, but a script it runs has changed since'
     origin_call = call_id or systemaccess.CALL.get()

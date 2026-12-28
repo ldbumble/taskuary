@@ -665,7 +665,7 @@ def _url(r: dict) -> str:
 
 
 def auto(r: dict) -> str:
-    "Who pressed card `r` when he did not, and why - Run without asking's record (yolo.stamp); '' for his own press."
+    "Who pressed card `r` when he did not, and why - the record of its press for him (yolo.stamp); '' for his own press."
     try: a = json.loads(r.get('Auto') or 'null')
     except ValueError: return ''
     if not isinstance(a, dict): return ''
@@ -675,12 +675,12 @@ def auto(r: dict) -> str:
         if proposals._action(r) == 'shell_act': return 'Your earlier yes to this same command on this task'
         return 'You already approved this action on this task'
     if a.get('by') == 'like_before':
-        return f"You approved this kind of thing in this chat: {why}" if a.get('yes') else f"Not covered by what you approved in this chat: {why}"
+        return f"You approved this kind of thing in this chat: {why}" if a.get('yes') else f"Not covered by what you approved in this chat: {why}"    # ...the no: a card of before 2026-12-28
     if a.get('by') == 'repo_work': return 'Runs by itself: work on your repository that ships nothing yet'
     if a.get('by') == 'same_deploy': return 'Part of the deploy you approved'
     if a.get('by') == 'routine': return 'Approved automatically: the routine explicitly allows it'
-    if a.get('yes') is False: return f"Run without asking held it for you: {why}" if why else "Run without asking held it for you"
-    return f"Approved by Run without asking: {why}" if why else "Approved by Run without asking"
+    if a.get('yes') is False: return f"Waits for your press: {why}" if why else "Waits for your press"
+    return f"Approved for you: {why}" if why else "Approved for you"
 
 
 REPLACED_SAID = "Replaced by the agent's later reply"      # ...a draft a later turn's reply took the place of (wrapup.REPLACED)

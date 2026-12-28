@@ -5,6 +5,39 @@ Review only. Please do not edit this branch: Claude makes the changes your revie
 Read with `r1-home.md` (the design) and `metachat-review.md`, both in the main folder and not committed here. Stage 1 is the design's step 1
 (foundation) and the half of step 2 that needs no model: see every agent, decide what waits.
 
+## Codex's fourth review: what was done
+
+Every open finding was real. The operation was right, but the real screens did not feed it, and the door test hid that by supplying the question's name itself.
+
+**The shape.** What he answers is fixed when it is SHOWN, and "delivered" has one source.
+
+- **The page** reads the asking his box answers from the server (`answers` in the conversation read: an agent's question, or a review's as `rv<id>`). It is
+  taken as he presses, and stays with the line through an upload, a failure and Try again, with that line's own files.
+- **The phone and Teams** keep the question the last card showed (`remote_shown`). A number, typed words and Answer it all use it.
+- **A kept line is its own receipt.** Its answer is stored as `line:<id>` and settled when a turn takes the line. A start that fails, or a line taken
+  back, gives the question back.
+- **Not known is its own outcome.** It is never given again by itself: his words are on the task and the question is his to look at.
+
+| # | Finding | What was done |
+|---|---|---|
+| 1, 10 | The page's box and its files | `sendLine` carries the asking and the row's own files; the road that put files back in the box is deleted |
+| 2 | The phone looked the question up again | The shown one is stored and used |
+| 3 | Kept read as told | On its way until the turn takes it |
+| 4 | A pick with a file | The pick is resolved first. A file with a pick is refused with the reason, before anything is typed |
+| 5 | Cut words; a timeout given again | Words and file names are stored whole. `terminal.Unsure`: never typed as well, and a stop never replays |
+| 6 | Grouped answers typed over each other | Each goes on the last one's confirmation; the rest are his again where one does not land |
+| 7 | A lost paste, or an exception while typing | Neither is delivered, and both end the record |
+| 8 | A review answer's files | Kept in the same result as the words |
+| 9 | An answer became `agent.continue` | An answer to the question on the table is that question's, whether or not a run is up |
+
+`_put`'s unused `send` is gone, and with it `_put`'s `state` and the page's `onAttachBack`.
+
+**The doors now start from the screen.** Each row of `tests/test_answer_doors.py` first draws what he sees (the page's read, or the message the phone sent)
+and answers with only that. The page's own box is rendered, typed in and sent by Enter in `oneChatReader.test.mjs`; both use the one body in
+`tests/fixtures/box_answer.json`. The phone's walk draws no Answer it today, so that row sends a card which has it.
+
+**Left as it was:** a review question whose turn could not start stays answered, its line waiting for the next turn, because a settled card never comes back.
+
 ## Codex's third review: what was done
 
 Commits `80be31210..metachat`. Every finding was real. "Master" means released 0.5.1.20 has it too.
@@ -34,7 +67,7 @@ Commits `80be31210..metachat`. Every finding was real. "Master" means released 0
 
 Both deletions are done, with `answer_group`, `/worker/answer`, `/worker/answers` and the page's `answerAgent` wrapper.
 
-**Every door** (`tests/test_answer_doors.py`, each against a first press, a replaced question, a failed delivery, a retry after a replacement and a stop
+**Every door** (corrected by the fourth review: these rows were handed the question's name by the test, not by their screen) (`tests/test_answer_doors.py`, each against a first press, a replaced question, a failed delivery, a retry after a replacement and a stop
 in the middle): the chat box (task page, MetaChat, the game's card), the box with a file, the question card, a phone's or Teams' number, a typed phone
 answer, the model's own `agent.answer`, "Answer it" then words, the operation, the operation with a file. The page's Try again is driven in the mounted
 chat, `website/test/oneChatReader.test.mjs`. The terminal is a stand-in in all of them.

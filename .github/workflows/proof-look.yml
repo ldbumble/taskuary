@@ -10,8 +10,8 @@ jobs:
       fail-fast: false
       matrix:
         what:
-          - bd:new:light
-          - ce:new:1440:light
+          - lg:new:dark
+          - lg:new:light
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
@@ -66,6 +66,7 @@ jobs:
             bd:new:*) node browser/look-board.mjs "$RUNNER_TEMP/look" new "${WHAT##*:}" ;;
             sm:old:*) git fetch -q --depth 1 origin master && git checkout -q FETCH_HEAD -- src && node browser/look-small.mjs "$RUNNER_TEMP/look" "${WHAT#sm:old:}" old ;;
             sm:new:*) node browser/look-small.mjs "$RUNNER_TEMP/look" "${WHAT#sm:new:}" new ;;
+            lg:*) node browser/look-logos.mjs "$RUNNER_TEMP/look" new "${WHAT##*:}" ;;
             ce:old:*) git fetch -q --depth 1 origin master && git checkout -q FETCH_HEAD -- src ../taskuary/words.json && node browser/look-calm.mjs "$RUNNER_TEMP/look" old $(echo "${WHAT#ce:old:}" | tr : " ") ;;
             ce:new:*) node browser/look-calm.mjs "$RUNNER_TEMP/look" new $(echo "${WHAT#ce:new:}" | tr : " ") ;;
             pl:*) node browser/look-pills.mjs "$RUNNER_TEMP/look" "${WHAT##*:}" ;;

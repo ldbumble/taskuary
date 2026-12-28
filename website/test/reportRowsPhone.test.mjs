@@ -9,9 +9,10 @@ const row = s.slice(s.indexOf("data-tq-row-presses"), s.indexOf("<RowPressLine p
 
 test("on a phone the presses have their own line under the name, the chip last on it, the switch beside the name", () => {
   assert.match(row, /display: \{ xs: "flex", sm: "contents" \}/);
-  assert.match(row, /order: \{ xs: 2, sm: 0 \}, flex: "1 0 100%"/);
+  assert.match(row, /flex: "0 0 100%", minWidth: 0, flexWrap: "wrap"/);
+  assert.match(row, /pl: "55px"/);
   assert.match(row, /c\.ai_prompt && <Box sx=\{\{ order: \{ xs: 1, sm: 0 \}, ml: \{ xs: "auto", sm: 0 \}/);
-  assert.ok(row.indexOf("Edit</Button>") < row.indexOf("</Box>\n            <Switch sx={{ order: { xs: 1, sm: 0 } }}"));
+  assert.match(row, /phone \? \[clock, actions\] : \[actions, clock\]/);
 });
 
 test("a last run's own links never break before their arrow", () => {

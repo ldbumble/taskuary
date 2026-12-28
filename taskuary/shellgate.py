@@ -1568,6 +1568,19 @@ _GITHUB_PUSH = re.compile(
     r"(?:origin|https://github\.com/[\w-]+/[\w.-]+/?) [\w./-]+(?::[\w./-]+)?", re.ASCII)
 
 
+def _one_push(cmd: str, cwd: str, argv=None) -> tuple:
+    "(the checkout, its address) of a line that is one literal push to GitHub and nothing else - ('', '') for any other."
+    if not (cwd and _GITHUB_PUSH.fullmatch(cmd)): return '', ''
+    a = shlex.split(cmd)
+    # Codex records the shell and its script separately. Only the same script qualifies.
+    wrapped = (argv and len(argv) >= 3 and argv[-1] == cmd and _name(argv[0]) != 'cmd'
+               and argv[-2].lower() in _FLAG.get(_name(argv[0]), ())
+               and all(x.lower() in ('-noprofile', '-noninteractive') for x in argv[1:-2]))
+    if argv and argv != a and not wrapped or not _plain(a): return '', ''
+    target, url, _ = _where(a, cwd)
+    return (target, url) if os.path.isdir(target) and re.fullmatch(r'https://github\.com/[\w-]+/[\w.-]+/?', url, re.ASCII) else ('', '')
+
+
 def as_him(store, tid: int, cmd: str, cwd: str, argv=None, *, connection=None) -> tuple:
     """(env, '') a line his press runs here, as him, runs in - else (None, why it does not): the ONE check, read as its card is raised (check: a
     line it refuses is never shown, locked rule 1) and again at his press (perform). A line of a connected card's CLI with that card's sign-in,
@@ -1597,20 +1610,11 @@ def as_him(store, tid: int, cmd: str, cwd: str, argv=None, *, connection=None) -
             if not selected or auth and auth != selected:
                 return None, 'Use a separate HTTPS push for each GitHub connection.'
             auth = selected
-        if auth: return his_git(cmd, cwd, auth, (workdir(store, tid), cwd))
+        if auth: return his_git(cmd, cwd, auth, () if _one_push(cmd, cwd, argv)[0] else (workdir(store, tid), cwd))
     if not sandbox.on(): return None, ''
-    if cwd and _GITHUB_PUSH.fullmatch(cmd):
-        a = shlex.split(cmd)
-        # Codex records the shell and its script separately. Only the same script qualifies.
-        wrapped = (argv and len(argv) >= 3 and argv[-1] == cmd and _name(argv[0]) != 'cmd'
-                   and argv[-2].lower() in _FLAG.get(_name(argv[0]), ())
-                   and all(x.lower() in ('-noprofile', '-noninteractive') for x in argv[1:-2]))
-        if (not argv or argv == a or wrapped) and _plain(a):
-            target, url, _ = _where(a, cwd)
-            if os.path.isdir(target) and re.fullmatch(r'https://github\.com/[\w-]+/[\w.-]+/?', url, re.ASCII):
-                try: return his_git(cmd, cwd, sign_in(store, tid, url, home=_home(store, target)))
-                except PermissionError as e: return None, str(e)
-    return his_git(cmd, cwd, _auth(store, tid), (workdir(store, tid), cwd))
+    target, url = _one_push(cmd, cwd, argv)
+    try: return his_git(cmd, cwd, sign_in(store, tid, url, home=_home(store, target))) if target else his_git(cmd, cwd, _auth(store, tid), (workdir(store, tid), cwd))
+    except PermissionError as e: return None, str(e)
 
 
 def _auth(store, tid) -> dict:
@@ -1854,14 +1858,18 @@ def host_card(store, tid, tool: str, cwd: str = '', argv: list = ()) -> dict | N
         from . import githubroute
         route = githubroute.resolve(store, repo)
         if route.reason: raise PermissionError(route.reason)
-        if route.selected and not any(c['ConnectorId'] == route.selected for c in got):
-            raise PermissionError(f'The GitHub connection for {repo} is unavailable to this task.')
+        # ...a repository no connection lists - a contributor's fork - goes by the checkout's, as a push made from it does (githubroute.write_target)
+        home = _home(store, cwd) if cwd and not route.selected else ''
+        on = route.selected or githubroute.resolve(store, home).selected
         if argv and _host_key(tool, argv, _words(list(argv))[1]):
             # ...a write whose repository the line spells only as the run builds it: which of his connections signs it cannot be read
             if to == '?' and githubroute.multiple(store):
                 raise PermissionError('Which repository this writes to is built as it runs, so which GitHub connection signs it cannot be read. '
                                       'Name the repository on the line - --repo owner/name, or repos/owner/name in the path.')
-            githubroute.write_target(store, '' if to == '?' else repo)
+            on = githubroute.write_target(store, '' if to == '?' else repo, home)
+        if on and not any(c['ConnectorId'] == on for c in got):
+            raise PermissionError(f'The GitHub connection for {repo or home} is unavailable to this task.')
+        if on: return store.get_connector(on, with_secret=True)
     own = repo_card(store, repo, 'github.com' if tool == 'gh' else '') if got and repo else None
     c = next((c for c in got if own and c['ConnectorId'] == own['ConnectorId']), got[0] if got else None)
     return store.get_connector(c['ConnectorId'], with_secret=True) if c else None

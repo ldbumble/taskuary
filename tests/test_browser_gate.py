@@ -1751,3 +1751,32 @@ def test_the_hold_is_briefed_only_on_the_roads_that_read_it():
     assert gate.brief('browser') == browserview.HOLD_LINE and 'HELD for the owner' in gate.brief('desktop')
     try: gate.brief('shell'); raise AssertionError('a brief for a road nothing reads')
     except KeyError: pass
+
+
+import os, pytest
+@pytest.mark.skipif(os.name != 'nt', reason='the Windows launcher')
+def test_a_pipe_inside_an_argument_reaches_the_program_whole(tmp_path, monkeypatch):
+    """gh's own --jq '{a:[.b[]|{c}]}', typed in PowerShell: the .cmd launcher's line was cut by cmd.exe at the `|` - "'{c' is not recognized"
+    (11 tasks in two weeks, found 2026-12-28). Every argument arrives as it was typed, on a source run and packaged."""
+    import json, subprocess, sys
+    from taskuary import gate
+    (tmp_path / 'git.exe').write_bytes(gate.exe_of(tmp_path, 'git'))
+    assert gate.is_gate(tmp_path / 'git.exe') and gate.exe_of(tmp_path, 'git') == (tmp_path / 'git.exe').read_bytes()
+    monkeypatch.delenv('TASKUARY_WALLED', raising=False)      # ...git outside the wall is the real git's own: no server is asked
+    show = tmp_path / 'real'; show.mkdir()
+    (show / 'show.py').write_text('import sys, json; print(json.dumps(sys.argv[1:]))')
+    (show / 'git.exe').write_bytes(_echo(show / 'show.py'))
+    want = ['--jq', '{state,checks:[.items[]|{name,n:(.x|length)}]}', '--body', 'a & b > c 100% ^d', 'two words']
+    line = ' '.join("'" + w + "'" for w in want)
+    p = subprocess.run(['powershell', '-NoProfile', '-Command', f"$env:PATH = '{tmp_path};{show};' + $env:PATH; git {line}"], capture_output=True, text=True, timeout=50)
+    assert json.loads(p.stdout) == want, p.stdout + p.stderr
+
+
+def _echo(script) -> bytes:
+    "A real program that prints its arguments, made of the same launcher."
+    import io, sys, zipfile
+    from pathlib import Path
+    from taskuary import gate
+    z = io.BytesIO()
+    with zipfile.ZipFile(z, 'w') as f: f.writestr('__main__.py', Path(script).read_text())
+    return (Path(gate.__file__).parent / 'launcher' / 't64.exe').read_bytes() + f'#!"{sys.executable}"\r\n'.encode() + z.getvalue()

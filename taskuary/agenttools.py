@@ -359,16 +359,16 @@ TOOLS = {
                     'networks': {'type': 'array', 'items': {'type': 'object', 'properties': {'network': {'type': 'string', 'enum': list(NETWORKS)}}},
                                  'description': 'One post, separate approval per {network}. Share text/media. Override text, media, subreddit or title per tab. Separate calls for unrelated posts.'},
                     'media': {'type': 'string', 'description': 'post: image or video path'}, 'link': _STR,
-                    'title': _STR, 'skill': {**_STR, 'description': 'routine: link an existing skill by name or supply a SKILL.md path'},
-                    'routine': {**_STR, 'description': 'routine: its title'},
-                    'skill_text': {**_STR, 'description': 'routine: a new SKILL.md (name and description frontmatter), saved with the routine at his press'},
+                    'title': _STR, 'skill': {**_STR, 'description': 'routine: a skill by name, or a SKILL.md path'},
+                    'routine': _STR,
+                    'skill_text': {**_STR, 'description': 'routine: a new SKILL.md (name, description), saved with it'},
                     'daily_at': _STR, 'cron': _STR, 'every_minutes': {'type': 'integer', 'description': 'routine: repeat every N minutes'}, 'browser': {'type': 'boolean', 'description': 'routine: works a website'},
-                    'auto_email_to': {'type': 'string', 'description': 'routine: opt-in auto-send addresses (comma-separated, include copies), empty disables'},
+                    'auto_email_to': {'type': 'string', 'description': 'routine: addresses it may email unasked'},
                     'presses': {'type': 'array', 'items': {'type': 'object'}, 'description': 'routine: [{site, button}] its runs click without waiting'},
-                    'goal': {'type': 'string', 'description': 'Requested end result, including any action requiring approval'},
-                    'done_when': {'type': 'string', 'description': 'Evidence the end result was achieved'},
-                    'keep_open': {'type': 'boolean', 'description': 'Routine: true only if the owner wants the task left open after success.'},
-                    'show_result': {'type': 'boolean', 'description': 'Routine: true to close and keep requested information until read, false to close and remove successful actions from Tasks. Verification is a receipt.'},
+                    'goal': _STR, 'number': _STR, 'repo': _STR, 'cwd': _STR, 'changes': {'type': 'object'}, 'memories': {'type': 'array'},
+                    'done_when': _STR,
+                    'keep_open': {'type': 'boolean', 'description': 'routine: stays open'},
+                    'show_result': {'type': 'boolean', 'description': 'routine: keep its result until read'},
                     'how': {'type': 'string', 'enum': list(GIT_HOW)},
                     'attach': _ATTACH, 'why': {'type': 'string', 'description': 'what it does, checks made, your advice'}, 'replaces': {'type': 'string', 'description': 'an unsent card: its id, or who it was to'}},
                  'additionalProperties': True}, ('POST', '/api/agent/propose')),
@@ -3054,6 +3054,11 @@ def _said(what: str, step: str) -> str:
     _STEPS[step] = None; _STEPS.move_to_end(step)
     while len(_STEPS) > STEPS_KEPT: _STEPS.popitem(last=False)
     return answer(not_done=what, next=step)
+def _same_call(step, name, a) -> bool:
+    "Is `step` the very call just refused, handed back as the way on."
+    m = re.fullmatch(r'call (\w+) (\{.*\})', str(step or ''), re.S)
+    try: return bool(m) and m[1] == name and all(a.get(k) == v for k, v in json.loads(m[2]).items())
+    except ValueError: return False
 def steps_of(said: str) -> tuple:
     """(what happened, the next step) of a text this process may have written: its last line is the step only where refusal wrote it - any
     other text is all what happened, a line in it that reads like a step and all."""
@@ -3124,7 +3129,8 @@ def failed(name: str, e: Exception, a: dict = None) -> str:
                        if known and isinstance(a, dict) else None)
         # ...nor the call it made, word for word (his task, 2026-12-28: `propose {"kind": "git", "how": "merge"}` refused and handed back three times)
         # ...a connected system's own refusal aside: it may answer the same call otherwise a minute on
-        if known and isinstance(a, dict) and name != 'run_system' and not a.get(TYPED) and (m := re.fullmatch(r'call (\w+) (\{.*\})', step, re.S)) and m[1] == name and all(a.get(k) == v for k, v in json.loads(m[2]).items()): step = SAME_CALL
+        if known and isinstance(a, dict) and name != 'run_system' and not a.get(TYPED) and _same_call(step, name, a): step = SAME_CALL
+    elif isinstance(a, dict) and _same_call(step, name, a): step = SAME_CALL      # ...nor where the refusal itself named it (Codex's test, 2026-12-28)
     return _said(said.strip()[:1000] or 'it was refused, and said nothing about why', step)
 
 

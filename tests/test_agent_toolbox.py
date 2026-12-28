@@ -3064,3 +3064,19 @@ def test_a_call_while_a_card_waits_and_a_card_call_draw_the_card_alone():
         agenttools.rpc({'jsonrpc': '2.0', 'id': 2, 'method': 'tools/call', 'params': {'name': 'search_messages', 'arguments': {'query': 'x'},
                                                                                        '_meta': {'claudecode/toolUseId': 'toolu_R'}}}, lambda n, a: 'Found 3.', (), tid, None, s)
     assert _steps(s, tid) == {}
+
+
+def test_a_refusal_never_hands_back_the_call_it_refused():
+    """Codex's test of why agents spin (2026-12-28): a refusal that named its own next step could name the very call just made."""
+    a = {'kind': 'git', 'how': 'merge'}
+    assert agenttools._same_call('call propose {"kind": "git", "how": "merge"}', 'propose', a)
+    assert not agenttools._same_call('call propose {"kind": "git", "how": "merge", "number": "7"}', 'propose', a)
+    assert not agenttools._same_call('call my_task {}', 'propose', a) and not agenttools._same_call('commit the fix first', 'propose', a)
+
+
+def test_git_that_could_not_count_is_not_a_branch_with_nothing_on_it(monkeypatch):
+    from taskuary import agents, ci
+    plan = {'cwd': 'C:/x', 'repo': 'org/app', 'branch': 'fix', 'base': 'main'}
+    for said, want in (('', 'git could not compare fix with main'), ('0', 'nothing committed on fix')):
+        monkeypatch.setattr(agents, '_git', lambda cwd, *a, said=said: said if a[0] == 'rev-list' else '')
+        assert ci.pr_why(plan).startswith(want)

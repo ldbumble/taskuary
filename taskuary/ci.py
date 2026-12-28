@@ -170,7 +170,9 @@ def pr_why(plan: dict) -> str:
         return (f"the checkout is on '{branch or 'a detached HEAD'}'{', the branch a pull request goes into' if branch else ''} - put the work on a "
                 'branch of its own (git switch -c <name>) and commit it there first')
     onto = f'origin/{base}' if _git(cwd, 'rev-parse', '--verify', '--quiet', f'refs/remotes/origin/{base}') else base
-    if (_git(cwd, 'rev-list', '--count', f'{onto}..{branch}') or '0').strip() in ('', '0'): return f'nothing committed on {branch} - commit the fix first'
+    # ...GIT THAT COULD NOT COUNT IS NOT A BRANCH WITH NOTHING ON IT: read as one, the agent was sent to commit work it had committed (2026-12-28)
+    if not (n := _git(cwd, 'rev-list', '--count', f'{onto}..{branch}')): return f'git could not compare {branch} with {onto} in {cwd} - `git rev-list --count {onto}..{branch}` there says why'
+    if n.strip() == '0': return f'nothing committed on {branch} - commit the fix first'
     if plan.get('unchanged'):
         from . import landing
         if landing.dirty(cwd):

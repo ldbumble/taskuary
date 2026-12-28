@@ -43,10 +43,14 @@ export const useSetup = (tick) => {
 
 /* Gone once the four are done; the optional walk remains available afterwards.
    Assistant header is always there and covers more than this ever did. */
+// ...A BUTTON LIKE THE ONES BESIDE IT (2026-12-28): it was a box the Tab key went past, and a few px shorter than the search box. One height, one shape, all
+// three ways it stands; the ring that shows where the keyboard is comes with being a button (appTheme.css)
+const setupChip = { appearance: "none", boxSizing: "border-box", display: "flex", alignItems: "center", justifyContent: "center", gap: 0.75, flexShrink: 0,
+  height: 32, minWidth: 32, m: 0, ml: { xs: 0, sm: 1 }, py: 0, borderRadius: 99, border: `1px solid ${BORDER}`, bgcolor: "transparent", color: "inherit",
+  font: "inherit", fontSize: 12, whiteSpace: "nowrap", cursor: "pointer" };
 export const SetupChip = ({ state, onOpen, showing = false }) => {
   if (showing) return <Box component="button" type="button" onClick={onOpen} data-tq-setup-return=""
-    aria-label="Back from setup" sx={{ ml: { xs: 0, sm: 1 }, px: 1, py: 0.35, borderRadius: 99, border: `1px solid ${BORDER}`,
-      color: "inherit", bgcolor: "transparent", font: "inherit", fontSize: 12, cursor: "pointer", whiteSpace: "nowrap" }}>
+    aria-label="Back from setup" sx={{ ...setupChip, px: 1.25 }}>
     &larr; {buttonLabel("back")}</Box>;
   // the first run's own next step and steps left (firstrun.py's `todo` and `left`, the one setup state) - the chip read "Set up · 2
   // steps" beside three questions (2026-10-15)
@@ -62,8 +66,8 @@ export const SetupChip = ({ state, onOpen, showing = false }) => {
     </Box>);
   if (!state.left) return (
     <Tooltip title="Setup - your AI, email, connections and what Taskuary knows about your work">
-      <Box onClick={onOpen} data-tq-setup-open="" role="button" aria-label="Setup" sx={{ cursor: "pointer", ml: { xs: 0, sm: 1 }, px: { xs: 0.6, sm: 1 },
-        py: { xs: 0.5, sm: 0.35 }, display: { xs: "flex", sm: "block" }, borderRadius: 99, border: `1px solid ${BORDER}`, "&:hover": { bgcolor: "var(--tq-inset, #eae4d8)" } }}>
+      <Box component="button" type="button" onClick={onOpen} data-tq-setup-open="" aria-label="Setup"
+        sx={{ ...setupChip, px: { xs: 0, sm: 1.25 }, "&:hover": { bgcolor: "var(--tq-inset, #eae4d8)" } }}>
         <Box sx={{ display: { xs: "flex", sm: "none" } }}>{ring(100)}</Box>
         <Typography variant="caption" sx={{ fontWeight: 600, color: DIM, display: { xs: "none", sm: "inline" } }}>Setup</Typography>
       </Box>
@@ -71,9 +75,8 @@ export const SetupChip = ({ state, onOpen, showing = false }) => {
   const pct = ((3 - state.left) / 3) * 100, words = state.todo ? `Setup: ${state.todo}` : "Set up";
   return (
     <Tooltip title={state.dismissed ? "Setting up — put away, click to reopen" : "Finish setting Taskuary up"}>
-      <Box onClick={onOpen} role="button" aria-label={words} data-tq-setup-chip=""
-        sx={{ display: "flex", alignItems: "center", gap: 0.75, cursor: "pointer", ml: { xs: 0, sm: 1 },
-          px: { xs: 0.6, sm: 1 }, py: { xs: 0.5, sm: 0.35 }, borderRadius: 99, border: `1px solid ${state.dismissed ? BORDER : "var(--tq-border, #d8cfbe)"}`,
+      <Box component="button" type="button" onClick={onOpen} aria-label={words} data-tq-setup-chip=""
+        sx={{ ...setupChip, px: { xs: 0, sm: 1.25 }, borderColor: state.dismissed ? BORDER : "var(--tq-border, #d8cfbe)",
           bgcolor: state.dismissed ? "transparent" : "var(--tq-inset, #eae4d8)",
           opacity: state.dismissed ? 0.75 : 1, "&:hover": { opacity: 1 } }}>
         {/* The track has to be WARM. It was #e6e9ef - a cool grey-blue on this warm tan pill, 1.04:1,

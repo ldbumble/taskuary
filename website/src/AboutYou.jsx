@@ -6,7 +6,7 @@ import { Box, Button, CircularProgress, TextField, Typography } from "@mui/mater
 import ShuffleIcon from "@mui/icons-material/Shuffle";
 import CheckIcon from "@mui/icons-material/Check";
 import api from "./api";
-import { PANEL, PANEL2, BORDER, DIM, FAINT, INK } from "./theme.jsx";
+import { PANEL, PANEL2, BORDER, DIM, FAINT, INK, REST } from "./theme.jsx";
 import { ChannelIcon } from "./ui.jsx";
 import { Md } from "./md.jsx";
 import { ABOUT_SECTIONS, secId } from "./settingsMap.js";
@@ -161,7 +161,7 @@ export default function AboutYou() {
           is a quiet chip right beside it - green when read live off a connector, grey when typed */}
       {Object.entries(byChannel).map(([ch, rows]) => (
         <Box key={ch} sx={{ mb: 1.5, bgcolor: PANEL, border: `1px solid ${BORDER}`, borderRadius: 2.5, overflow: "hidden",
-          boxShadow: "0 1px 2px rgba(30,50,38,.04)" }}>
+          boxShadow: REST }}>
           <Box sx={{ display: "flex", alignItems: "center", gap: 1, px: 2, py: 1.1, borderBottom: `1px solid ${BORDER}`,
             background: "linear-gradient(180deg,var(--tq-panel, #fffefc),var(--tq-panel, #fbf9f6))" }}>
             <ChannelIcon channel={ch} sx={{ fontSize: 17 }} />

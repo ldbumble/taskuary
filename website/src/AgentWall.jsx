@@ -176,8 +176,8 @@ export default function AgentWall({ onOpenTask, refresh, active = true }) {
       </Box>
 
       {!rows.length ? (
-        <Empty>
-          Nothing on the wall yet. Agents post here as they work — what they are taking, what they
+        <Empty title="Nothing on the wall yet">
+          Agents post here as they work — what they are taking, what they
           found, and “ready to push” when a tree is safe to build on — and read it before they start.
         </Empty>
       ) : days.map(([day, notes]) => (

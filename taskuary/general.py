@@ -2773,10 +2773,10 @@ class GeneralSession(Session):
         except Exception as e: logger.debug(f'task {self.task_id}: the AI it moved to was not said - {e}')
 
     def _why(self, e, since: float):
-        "A failed turn's cause: on an AI card's harness CLI the relay's record of the card's last call since `since` (relay.failure), else `e`."
+        "A failed turn's cause: on an AI card's harness CLI the relay's record of this task's last call since `since` (relay.failure), else `e`."
         from . import harness, relay
         cid = harness.card_id(self.road())
-        return (relay.failure(cid, since) if cid is not None else None) or e
+        return (relay.failure(cid, since, self.task_id) if cid is not None else None) or e
 
     def asks(self, connector_id=None, model=None, pick=None) -> tuple:
         "(pick, provider, model) a line or press asks this session for: the model it names only where it is his (his_model), else what it holds on its AI."

@@ -371,7 +371,7 @@ class ACPClient:
         THE ANSWER IS WHAT IT SAID LAST, after its last tool call - what claude's `result` and codex's last agent_message are on the
         argv road. Its words before are steps in the trace (agents.ACPSteps); joined into the answer they read "I'll list the
         files... There are 3 files" as one reply. All of it when it said nothing after its last call."""
-        said, cut, of, own, tail, note = [], [0], [None], [], [], []     # note: what it wrote as a thought since its last call; tail: the adapter's own lines since the model's last word or call
+        said, cut, of, own, tail, note, called = [], [0], [None], [], [], [], [False]     # note: what it wrote as a thought since its last call; tail: the adapter's own lines since the model's last word or call
         self.last_turn, self.refused, self.carry, n0 = {}, '', [], self.cancels
         outer = self.on_update
         t0, first = time.time(), [None]          # ...the wait before the model's first word, in the log (a slow start read, never guessed)
@@ -386,6 +386,7 @@ class ACPClient:
             if kind == 'agent_message_chunk' and self.unnamed_own and not u.get('messageId'):
                 own.append(_text_of(u.get('content'))); tail.append(own[-1]); logger.info(f'acp: the adapter said: {own[-1].strip()[:400]}'); return
             if kind in ('agent_message_chunk', 'tool_call', 'plan'): tail.clear()
+            if kind in ('tool_call', 'plan'): called[0] = True
             if kind == 'agent_thought_chunk': note.append(_text_of(u.get('content')))
             elif kind in ('tool_call', 'plan'): note.clear()
             # a message resumed after a tool call is a new paragraph: copilot and devin both stream
@@ -431,6 +432,16 @@ class ACPClient:
         # ...CANCELLED BY NOBODY HERE (no cancel() this turn: never his Stop) is its adapter's own end at our no - stopped part-way at that step
         if r.get('stopReason') == 'cancelled' and self.cancels == n0:
             raise CutShort(ended_early('cancelled', self.refused), self.session_id)
+        # ...AND ONE THAT ENDED EARLY - it declined, or met a limit - is no answer, on any road (the loop audit, 2026-12-27: a coding turn cut at its
+        # token limit read "agent finished" over half a sentence): the harness's own word, or the provider's where the harness said a plain end
+        # (relay.cut - OpenCode answers end_turn at finish_reason length). One that ended with nothing said and nothing called is none either
+        stop = r.get('stopReason')
+        if self.cancels == n0 and stop != 'cancelled':
+            from . import clipool, relay
+            if stop == 'end_turn' and relay.cut(self.session_id, t0): stop = 'max_tokens'
+            if stop == 'refusal' or stop in clipool.LIMITS or stop and not called[0] and not ''.join(x for x in (*said, *note) if x).strip():
+                logger.info(f'acp: the turn ended early: {stop}')
+                raise CutShort(ended_early(stop), self.session_id)
         last = ''.join(x for x in said[cut[0]:] if x).strip()
         # ...a turn that ended on a note is answered by it (conversation.spoken), never by the words from before its last call
         from .conversation import heading

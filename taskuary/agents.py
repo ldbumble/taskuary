@@ -2100,14 +2100,6 @@ def run_acp(profile: dict, prompt: str, trace, resume: str = None, cancel=None, 
         aiusage.note_turn(aiusage.acp_turn(_cli_name(name), client.last_turn, client.session_id, since))
         # ONE CONTRACT FOR A STOPPED TURN on every road: Cancelled, with the conversation it was on - never a blank success
         if stop == 'cancelled' and cancel is not None and cancel.is_set(): raise Cancelled(client.session_id)
-        if stop and stop not in ('end_turn', 'cancelled'):                 # ...cancelled by its adapter at a no of ours: raised by prompt (acp.CutShort)
-            trace('progress', 'acp', f'the turn ended early: {stop}')
-            # ...and a turn that ended early with nothing said is a failure, as the kept road reads its CLI's own error result - never an empty reply
-            # filed as done: ended part-way, in the sentence for its reason, its conversation kept for the next line
-            # ...and one it ended at a refusal or a limit AFTER words is the same part-way end, its words kept in the steps - never a half answer
-            # filed as done, as the kept road files claude's own error_max_turns
-            if not said.strip() or stop == 'refusal' or stop in clipool.LIMITS:
-                raise_failure(name, f'the turn ended early: {stop}', launch['cmd'][0], resume, part_way=(clipool.ended_early(stop), client.session_id), card=profile.get('card'))
         diff = ''
         if cwd:
             head1 = _git(cwd, 'rev-parse', 'HEAD')

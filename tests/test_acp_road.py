@@ -792,6 +792,31 @@ def test_a_turn_that_says_words_then_hits_a_limit_or_a_refusal_ended_part_way_it
     assert out[0] == 'Half of it.'
 
 
+def test_an_answer_its_provider_cut_at_a_length_limit_is_no_answer_though_the_harness_says_a_plain_end(tmp_path):
+    """The loop audit, 2026-12-27: OpenCode ends its turn `end_turn` at the model's finish_reason `length`, so half a sentence was filed as the
+    answer. The provider's own word is on the relay's record of the turn's last call - a title's, or another conversation's, is not its end."""
+    from taskuary import relay
+    c = acp.ACPClient(FAKE[0], FAKE[1:], timeout=30, permit=lambda p: acp.pick(p.get('options'), True))
+    s = mock.Mock(); s.get_setting.return_value = ''
+    def call(sid, body, turn=True):
+        got = relay._heard(s, 1, 'POST', 'chat/completions', 'neon', 200, sid=sid, turn=turn)
+        list(relay.metered(s, 1, 'neon', iter([body]), got, price=False))
+    cut, whole = b'data: {"choices":[{"finish_reason":"length"}]}\n\n', b'data: {"choices":[{"finish_reason":"stop"}]}\n\n'
+    try:
+        c.connect(); c.new_session(str(tmp_path)); sid = c.session_id
+        def turn(*calls): return c.prompt('do the thing', sent=lambda: [call(*x) for x in calls])
+        assert turn((sid, cut), (sid, whole))[0] == 'end_turn', 'cut once and gone on from: the last call is the end'
+        assert turn((sid, whole), (sid, cut, False), ('another', cut))[0] == 'end_turn'
+        with pytest.raises(acp.CutShort) as e: turn((sid, whole), (sid, cut))
+        assert str(e.value) == clipool.ended_early('max_tokens')
+    finally: c.close()
+
+
+def test_a_turn_with_nothing_said_and_nothing_called_is_no_finished_turn(tmp_path):
+    rules = tmp_path / 'r.json'; rules.write_text(json.dumps([{'when': '.', 'silent': True}]))
+    with pytest.raises(clipool.PartWay): run(profile(), 'go', env={'FAKE_ACP_SCRIPT': str(rules)})
+
+
 def test_an_adapter_that_answers_its_turn_with_its_servers_death_died_mid_turn(tmp_path):
     """Walk 16: a Codex adapter outlived its app-server and answered the prompt with an error carrying that server's stderr; the rail said its
     first line - a deprecation warning - as the cause. The same death as the adapter's own: MID_TURN, its conversation kept for the try."""

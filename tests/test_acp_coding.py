@@ -498,6 +498,17 @@ def test_an_adapter_that_will_not_start_runs_nothing_and_the_task_says_why(world
     assert any("couldn't start" in b and 'nothing ran' in b and 'Reinstall it' in b for b in said) and not any('terminal' in b for b in said)
 
 
+@pytest.mark.parametrize('stop', ['max_tokens', 'refusal'])
+def test_a_coding_turn_its_agent_ended_early_is_stopped_part_way_never_finished(world, monkeypatch, stop):
+    "The loop audit, 2026-12-27: a turn cut at its token limit, or declined, read \"agent finished\" over half a sentence, as an ordinary end does."
+    from taskuary import clipool, taskstate
+    s, tid, repo = world
+    monkeypatch.setenv('FAKE_ACP_STOP', stop)
+    t = open_(s, tid, repo); assert idle(t)
+    assert until(lambda: (r := s._rows("SELECT State FROM chatlog WHERE TaskId=? AND Kind='turn' AND Parent IS NULL ORDER BY Id DESC LIMIT 1", (tid,))) and r[0]['State'] == 'failed')
+    assert clipool.ended_early(stop) in json.dumps(chatlog.serve(s, tid)) and taskstate.status_of(s, tid)['word'] != 'agent finished'
+
+
 def test_a_start_that_failed_keeps_what_woke_it_and_runs_once_its_ai_answers(world, monkeypatch):
     """The loop audit, 2026-12-27: checks came in on a coding task at rest, its adapter died as it came up, and the words were marked handed over -
     no session, no note, no row, under a line that promised the start once it answers. The start is a stored row carrying them."""

@@ -8030,11 +8030,27 @@ def funnel_pile(force: bool = False, current: str = None, only: str = None,
         raise HTTPException(error.status, error.detail) from error
 
 @app.get('/api/metachat')
-def metachat_read(rev: str = '', rows: bool = False):
-    """What every agent is doing and what waits on the owner, across all tasks (metachat.snapshot). `rows`: the agents too, one by one. `rev`:
-    the read the page holds - unchanged, only its name comes back. A read and no more: no turn starts, nothing is marked read."""
+def metachat_read(rev: str = ''):
+    """What waits on the owner across all tasks, and his conversation there (metachat.snapshot). `rev`: the read the page holds - unchanged, only its name comes back. A read and no more: no turn starts, nothing is marked read."""
     from . import metachat
-    return _revisioned(metachat.snapshot(store, rows), rev)
+    return _revisioned(metachat.snapshot(store), rev)
+
+class MetaTurnBody(BaseModel): line_id: str; text: str = ''; attachments: list[str] = []; to: int | None = None; target: str | None = None
+class MetaPickBody(BaseModel): tid: int | None = None
+
+@app.post('/api/metachat/turn')
+def metachat_turn(body: MetaTurnBody):
+    "His line in MetaChat, once by its name (metachat.turn): the Assistant's to read, or straight to the task he addressed it to (`to`)."
+    from . import metachat
+    try: return metachat.turn(store, body.line_id, body.text, prompt_images(body.attachments), body.to, body.target)
+    except ValueError as e: raise HTTPException(422, str(e))
+
+@app.post('/api/metachat/passed/{oid}')
+def metachat_pick(oid: str, body: MetaPickBody):
+    "Whom a line is for, picked; no `tid` puts it down unsent."
+    from . import metachat
+    if not metachat.pick(store, oid, body.tid): raise HTTPException(409, 'That line no longer waits for a pick.')
+    return {'ok': True}
 
 @app.post('/api/funnel/settle')
 def funnel_settle(body: SettleBody):

@@ -3563,6 +3563,10 @@ def call_turn(store, tid: int, call: dict, item: dict | None, text: str, actor: 
                                "email address as `who`. Nothing was written.")
         if kind == 'agent.stop' and not _on_task(t, store) and (store.get_task(t) or {}).get('RunStatus') != 'running':
             raise CallMiss(f"No agent is running on {named} - there is nothing to stop. Nothing was changed.")
+        # ...and words for an agent said in MetaChat, which has no task open beside it, are passed on from there, his line as typed (metachat.passed)
+        if kind in AS_SENT:
+            from . import metachat, railwalk
+            if railwalk.seat() == metachat.SEAT: return metachat.passed(store, int(t), (_TURN.get() or {}).get('typed') or text, (_TURN.get() or {}).get('files') or ())
         # ...and an ANSWER with nobody to hear it (real-AI walk, 2026-10-18): "tell the agent on TQ-n ..." with no session on TQ-n
         # came back as a card, and on the next try as a coding agent nobody asked for. The fact goes back, with the real roads
         # (an agent's own card on the table was built from its live session: it is the run that asked)

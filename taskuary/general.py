@@ -1763,8 +1763,10 @@ def reads_hub(task: dict | None) -> bool:
 
 
 def dock_task(store, actor='owner') -> tuple[dict, bool]:
-    """Return the one durable guide conversation shared by desktop and remote chat."""
-    raw = store.get_setting('assistant_dock_task_id')
+    """Return the one durable guide conversation shared by desktop and remote chat - MetaChat's is its own (metachat.SEAT)."""
+    from . import metachat, railwalk
+    key = 'assistant_dock_task_id' + (f':{metachat.SEAT}' if railwalk.seat() == metachat.SEAT else '')
+    raw = store.get_setting(key)
     task = store.get_task(int(raw)) if str(raw or '').isdigit() else None
     if task and is_dock(task) and task.get('Status') not in ('done', 'dropped'):
         return task, False
@@ -1774,7 +1776,7 @@ def dock_task(store, actor='owner') -> tuple[dict, bool]:
         'Kind': 'general', 'Status': 'open', 'Priority': 'normal',
         'Source': 'assistant', 'SourceRef': DOCK_TAG,
     }, actor, numbered=False)        # a conversation, not work: it takes no TQ number (store.INTERNAL_TASK_BASE)
-    store.set_setting('assistant_dock_task_id', str(tid), actor)
+    store.set_setting(key, str(tid), actor)
     store.audit('task', tid, 'create_assistant_dock', actor)
     return store.get_task(tid), True
 

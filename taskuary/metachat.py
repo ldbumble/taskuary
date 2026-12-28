@@ -1,13 +1,14 @@
-"""METACHAT'S ONE READ: every agent at a glance and every decision that waits on the owner, across all tasks (docs/design/metachat-stage-1.md).
+"""METACHAT: one conversation over all his work (docs/design/r1-home.md, metachat-assistant.md) - what waits on him across every task, and what he says here.
 
-A view of what the rest of the app already decided, and it decides nothing itself: what an agent is doing is taskstate's word and
-its chat's own rows, what waits is each card that is his to move (card.his). It starts no
-turn, asks no model, writes nothing and marks nothing read - so a decision is on his screen whether or not any AI answers."""
-import json, time, weakref
+What waits is each card that is his to move (card.his), read from the records: that read (snapshot) starts no turn, asks no model and marks nothing
+read, so a decision is on his screen whether or not any AI answers."""
+import collections, contextvars, json, re, threading, weakref
 from datetime import datetime
 
-from . import card, taskstate, turnend, verdicts
-from .store import task_ref
+from loguru import logger
+
+from . import card, chatlog, general, origin, taskstate, verdicts
+from .store import INTERNAL_TASK_BASE, TQ_REF, task_ref
 
 APPROVAL, QUESTION = 'approval', 'question'
 
@@ -58,66 +59,137 @@ def decisions(store, tasks: dict, status: dict) -> list:
     return sorted(out, key=lambda d: (d['state'] != 'pending', d['kind'] == QUESTION, d['since'] or float('inf'), d['id']))
 
 
-# WHAT EACH AGENT DID IN THE LAST HOUR: its turns, a mark for each step where it happened, the step it is on - the chat's own rows, the steps read off the
-# log's newest end in one query for every task. A busier hour than ROWS loses its oldest marks, never a turn that ended in it (idx_turn_ended)
-HOUR, ROWS, MARK = 3600, 6000, 10          # ...steps closer than MARK seconds are one mark: nearer than a screen can part them
-_ENDED = "CASE WHEN json_valid(Body) THEN CAST(json_extract(Body,'$.ended') AS REAL) END"
-def hour(store, now: float) -> dict:
-    "{tid: {'runs': [[from, to or None, state]], 'marks': [at], 'last': id of its newest step}} of every task an agent worked in the last hour."
-    out, new = {}, '(SELECT MAX(Id) FROM chatlog) - ?'
-    of = lambda r: out.setdefault(r['TaskId'], {'runs': [], 'marks': [], 'last': None})
-    # ...each by its own index: asked for in one query and one order, SQLite read the whole log on a file it had no figures for
-    turns = lambda where, v: store._rows(f"SELECT Id, TaskId, At, State, Body FROM chatlog WHERE Kind='turn' AND Parent IS NULL AND {where}", (v,))
-    for r in sorted({r['Id']: r for r in [*turns(f'Id > {new}', ROWS), *turns(f'{_ENDED} >= ?', now - HOUR)]}.values(), key=lambda r: r['Id']):
-        b, live = json.loads(r['Body'] or '{}'), r['State'] in turnend.LIVE
-        began, ended = _epoch(b.get('began') or b.get('started') or r['At']), None if live else _epoch(b.get('ended')) or float(r['At'])
-        if live or ended >= now - HOUR: of(r)['runs'].append([began, ended, r['State']])
-    for r in store._rows(f"SELECT Id, TaskId, At FROM chatlog WHERE Id > {new} AND Kind='step' AND At >= ? AND json_extract(Body,'$.k')='tool' ORDER BY Id", (ROWS, now - HOUR)):
-        x, at = of(r), int(r['At'] // MARK * MARK)
-        x['last'] = r['Id']
-        if at not in x['marks'][-1:]: x['marks'].append(at)
-    return out
+def _counts(store) -> dict:
+    "How many rows his inbox holds, a section at a time, off the rail this process already knows (railwalk._known)."
+    from . import lanes, railwalk
+    n = collections.Counter(lanes.level_of(r) for r in railwalk._known(store))
+    return {s['key']: {'word': s['word'], 'n': n[s['key']]} for s in lanes.SECTIONS if n[s['key']]}
 
 
-def agents(store, tasks: dict, status: dict, waits: list, now: float) -> list:
-    """What his agents are at, a row a task: each that waits on him (`state` you), each at work, then each whose last turn ended within the hour (done, or
-    stopped) - its one status, as every surface draws it, and what it did in that hour (hour). A card that waits brings its task's row, an agent on it or none."""
-    from . import general, terminal
-    did, out = hour(store, now), []
-    on, live = {d['tid']: d for d in reversed(waits)}, {tid for tid, st in status.items() if (st or {}).get('working')}         # ...its first of them
-    over = {tid: x['runs'][-1] for tid, x in did.items() if tid not in on and tid not in live and x['runs'] and x['runs'][-1][1]}
-    # ...and one at a wall in its own terminal: its turn has not ended, and it is not at work
-    for o in terminal.live_sessions(details=False):
-        if o.get('state') == 'stalled' and (tid := o['taskId']) not in on and tid not in live: over[tid] = [None, _epoch(o['request']['at']), 'stopped']
-    late = {tid: t for tid in over if tid not in tasks and (t := store.get_task(tid)) and t.get('SourceRef') != 'assistant:dock'}      # ...a task it closed
-    tasks, status = {**tasks, **late}, {**status, **taskstate.statuses(store, list(late.values()))}
-    ids = [did[tid]['last'] for tid in live if tid in did and did[tid]['last']]
-    step = {r['TaskId']: r for r in store._rows(f"SELECT TaskId, At, Body, State FROM chatlog WHERE Id IN ({','.join('?' * len(ids))})", ids)} if ids else {}
-    for tid in [*on, *(live - on.keys()), *over]:
-        if tid not in tasks: continue
-        st, x = status.get(tid) or {}, did.get(tid) or {'runs': [], 'marks': []}
-        state = 'you' if tid in on else 'working' if tid in live else 'done' if over[tid][2] == 'done' else 'stopped'
-        since = on[tid]['since'] if tid in on else _epoch(general.turn_started(store, tid)) if tid in live else over[tid][1]
-        out.append({'tid': tid, 'ref': task_ref(tid), 'title': tasks[tid].get('Title') or '', 'state': state, 'word': st.get('word') or '', 'hint': st.get('hint') or '', 'since': since,
-                    'runs': [r[:2] for r in x['runs']], 'marks': x['marks'], 'step': _step(step.get(tid), since) if state == 'working' else None})
-    return sorted(out, key=lambda a: (rank := ('you', 'working').index(a['state']) if a['state'] in ('you', 'working') else 2, -a['since'] if rank == 2 else a['since'] or float('inf'), a['tid']))
-def _step(r, since: float):
-    "The call the agent is on, or made last this turn, as the chat's own rows name it - no key in it."
-    from .swarmview import _shown
-    if not r or r['At'] < since - 1: return None
-    b = json.loads(r['Body'] or '{}')
-    return {'id': str(b.get('call') or b.get('id') or ''), 'name': b.get('name') or 'tool', 'args': _shown(b.get('args') or {}), 'at': r['At'], 'status': b.get('status') or r['State'] or 'completed'}
-
-
-def snapshot(store, rows=False) -> dict:
-    "What waits on him and how many agents work; `rows`: each agent with its last hour too, read only while he has them open."
+def snapshot(store) -> dict:
+    "What waits on him, his conversation here, and - for the one line over it - who is at work and how much is left in his inbox."
     from .readonce import once
     with once():
-        # ...the open tasks alone, however many he ever closed: one closed in the hour is read by its own name (agents)
+        # ...the open tasks alone, however many he ever closed
         ids = [r['TaskId'] for r in store._rows("SELECT TaskId FROM task WHERE Status IN ('open','in_progress','waiting')")]
         tasks = {t['TaskId']: t for t in store.list_tasks(ids=ids)}
         status = taskstate.statuses(store, list(tasks.values()))
-        waits = decisions(store, tasks, status)
-        on = {d['tid'] for d in waits}
-        return {'working': sum(bool((st or {}).get('working')) and tid not in on for tid, st in status.items()), 'decisions': waits,
-                **({'agents': agents(store, tasks, status, waits, time.time())} if rows else {})}
+        waits = decisions(store, tasks, status); on = {d['tid'] for d in waits}
+        return {'decisions': waits, 'working': [{'tid': i, 'ref': task_ref(i), 'title': tasks[i].get('Title') or ''} for i, st in sorted(status.items())
+                                                if (st or {}).get('working') and i not in on and tasks[i].get('SourceRef') != general.DOCK_TAG],
+                'inbox': _counts(store), 'talk': talk(store), 'busy': bool(_BUSY.get(store))}
+
+
+# WHAT HE SAYS HERE. One turn, read by the Assistant his phone has (concierge.say) in a conversation and a place of its own (railwalk.seat): what is said
+# to a phone is not drawn here, nor this there. Words for an agent are HIS LINE AS HE TYPED IT, to ONE task, by the road that task's own box takes
+# (general.to_agent) - passed on, they open no closed task and settle nothing that waits there. The Assistant only says which task; code sends it only
+# where his own line names that task too, for what it read may be a stranger's mail, and else asks him which. A line, and what was passed on, are rows
+# of `operation` under the page's own name for them: each goes once, and what became of it is read from its task (_receipt), never kept here
+SEAT, LINE, PASSED = 'metachat', 'metachat.line', 'metachat.passed'
+_BUSY, _TURN = weakref.WeakKeyDictionary(), threading.Lock()
+
+
+def _dock(store) -> int:
+    from . import railwalk
+    with railwalk.seated(SEAT): return general.dock_task(store)[0]['TaskId']
+def _keep(store, oid, target, tid, params, status='done'):
+    dock = _dock(store)
+    after = (store._one('SELECT MAX(CommentId) AS m FROM comment WHERE TaskId=?', (dock,)) or {}).get('m') or 0
+    store.add_operation({'OpId': oid, 'Kind': 'agent.line', 'TargetKind': target, 'TargetId': tid, 'ParamsJson': json.dumps({**params, 'after': after}), 'Actor': 'owner', 'Version': 1, 'Status': status})
+def _params(op) -> dict: return json.loads(op['ParamsJson'] or '{}')
+
+
+def turn(store, lid: str, text: str, files=(), to: int = None, target: str = None, llm=None) -> dict:
+    """His line, under the page's name for it (`lid`): the same name again does nothing. `to`: the task he addressed the box to, read by no model -
+    `target` the one question it answers. -> {'open'}: the page the Assistant brought up for him, if any."""
+    from . import concierge, railwalk
+    lid, text, files = str(lid or ''), str(text or '').strip(), list(files or ())
+    if not re.fullmatch(r'[\w-]{1,60}', lid): raise ValueError('that line has no name')
+    if not text and not files: raise ValueError('empty message')
+    if to: tell(store, lid, int(to), text, files, target); return {}
+    with store.one_write():
+        if store.get_operation(lid): return {}
+        _keep(store, lid, LINE, _dock(store), {'text': text})
+    _BUSY[store] = _BUSY.get(store, 0) + 1
+    try:
+        with _TURN, railwalk.seated(SEAT):
+            store._poke('task-changed', task_id=_dock(store))
+            _LINE.set(lid); out = concierge.say(store, text or 'What is this?', llm=llm, images=files or None)
+    finally:
+        _BUSY[store] -= 1; store._poke('task-changed', task_id=_dock(store))
+    return {'open': out['open']} if out.get('open') else {}
+_LINE = contextvars.ContextVar('metachat_line', default='')
+
+
+def passed(store, tid: int, words: str, files=()) -> dict:
+    "The Assistant read his line as words for the agent on task `tid`: sent where the line itself names that task, else his to say which."
+    among = answers_to(store, words)
+    oid = f"{_LINE.get() or general.new_line_id()}.1"
+    if among == [int(tid)]: tell(store, oid, int(tid), words, files, said=True)
+    else: _keep(store, oid, PASSED, None, {'words': words, 'files': list(files), 'among': list(dict.fromkeys([int(tid), *among]))[:5]}, 'proposed')
+    return {'say': '', 'options': [], 'chips': [], 'decision': None}
+
+
+def _words(s) -> set: return set(re.findall(r'\w+', str(s or '').lower()))
+def answers_to(store, line: str) -> list:
+    "The open tasks his line names: by ref, else those whose title - or the agent on them - shares the most words with it. A tie is no answer, and he is asked."
+    from . import terminal
+    ts = store._rows(f"SELECT TaskId, Title FROM task WHERE Status IN ('open','in_progress','waiting') AND TaskId<{INTERNAL_TASK_BASE} ORDER BY TaskId DESC")
+    if refs := {int(n) for n in TQ_REF.findall(line)}: return [t['TaskId'] for t in ts if t['TaskId'] in refs]
+    on = {o['taskId']: f"{o.get('agent') or ''} {o.get('label') or ''}" for o in terminal.live_sessions(details=False)}
+    said = _words(line); hits = {t['TaskId']: len(said & _words(f"{t['Title']} {on.get(t['TaskId'], '')}")) for t in ts}
+    top = max(hits.values(), default=0)
+    return [i for i, n in hits.items() if n == top] if top else []
+
+
+def tell(store, oid: str, tid: int, words: str, files=(), target: str = None, said: bool = False) -> None:
+    "His words to task `tid`'s agent, once, and the record that they went in the one write; refused, that is kept with why. `said`: his line is in the conversation already."
+    from . import concierge, say
+    def his(): said or concierge.record(store, _dock(store), 'user', words, files=files)
+    p = {'words': words, 'files': list(files), 'line': f'{oid}.t', 'target': target}
+    try:
+        with store.one_write():
+            if store.get_operation(oid): return
+            his(); _keep(store, oid, PASSED, tid, p)
+            general.to_agent(store, tid, words, 'owner', frm='owner', files=files or None, line_id=p['line'], wait=False, **({'target': target} if target else {'forward': True}))
+    except Exception as e:
+        if not isinstance(e, general.Stale): logger.warning(f'metachat: a line for task {tid} was not sent - {e}')
+        with store.one_write(): his(); _keep(store, oid, PASSED, tid, {**p, 'why': say.plain(e) or 'It was not sent.'}, 'failed')
+    store._poke('task-changed', task_id=_dock(store))
+
+
+def pick(store, oid: str, tid: int = None) -> bool:
+    "His pick of whom a line is for, or none (`tid` None): once - False where it no longer waits for one."
+    op = store.get_operation(oid)
+    if not op or op['TargetKind'] != PASSED or op['Status'] != 'proposed' or tid and int(tid) not in _params(op)['among']: return False
+    if not store.claim_operation(oid, op['Version']): return False
+    if tid: tell(store, f'{oid}.p', int(tid), _params(op)['words'], _params(op)['files'], said=True)
+    else: store._poke('task-changed', task_id=_dock(store))
+    return True
+
+
+def _receipt(store, op) -> dict:
+    """What became of words he passed on, from their task's own record of that line. `state`: pick (`among`) | has | waiting (kept for its agent) | trust | failed (`why`) |
+    unsure (typed to a terminal that never said) | stopped (the turn they began failed)."""
+    p, tid = _params(op), op['TargetId']
+    name = lambda i: {'tid': i, 'ref': task_ref(i), 'title': (store.get_task(i) or {}).get('Title') or ''}
+    out = {'id': op['OpId'], 'words': p['words'], **(name(tid) if tid else {})}
+    if op['Status'] == 'proposed': return {**out, 'state': 'pick', 'among': [name(i) for i in p['among']]}
+    if op['Status'] == 'failed': return {**out, 'state': 'failed', 'why': p['why']}
+    r = chatlog.get(store, tid, p['line']) or {}
+    if r.get('err'): return {**out, 'state': 'unsure' if r.get('over') else 'failed', 'why': r['err']}
+    if not r: return {**out, 'state': 'trust' if origin.keeps_him(store, tid) else 'waiting'}
+    ran = store._one("SELECT State FROM chatlog WHERE TaskId=? AND Kind='turn' AND Parent IS NULL AND Id>(SELECT Id FROM chatlog WHERE TaskId=? AND Key=?) ORDER BY Id LIMIT 1", (tid, tid, p['line']))
+    return {**out, 'state': 'stopped' if ran and ran['State'] == 'failed' else 'has'}
+
+
+SHOWN = 60
+def talk(store) -> list:
+    "His conversation here, oldest first: his lines, the Assistant's words, and each receipt under the line it is for."
+    from . import concierge
+    dock = _dock(store); said = concierge.history(store, dock)[-SHOWN:]
+    ops = store._rows("SELECT * FROM operation WHERE TargetKind=? AND Status<>'running' ORDER BY rowid DESC LIMIT ?", (PASSED, SHOWN))
+    rows = [((c['id'], 0, 0), {'id': f"c{c['id']}", 'role': c['role'], 'text': c['text'], 'at': _epoch(c['at'])}) for c in said if c['text'].strip()]
+    first = said[0]['id'] if said else 0
+    rows += [((_params(op)['after'], 1, -n), {'role': 'receipt', 'at': _epoch(op['CreatedAt']), **_receipt(store, op)}) for n, op in enumerate(ops) if _params(op)['after'] >= first]
+    return [r for _, r in sorted(rows, key=lambda x: x[0])]

@@ -3209,10 +3209,9 @@
       "title": "GoHighLevel",
       "group": "Corporate systems",
       "planned": false,
-      "desc": "Use GoHighLevel (GHL) directly without a browser login. Read pipelines, opportunities, contacts and workflows. With approval, create pipelines, update stages or create draft workflows on enabled sub-accounts.",
+      "desc": "Use GoHighLevel (GHL) directly. Read pipelines, opportunities, contacts and workflows. With approval, create pipelines, add, change or delete stages, and create or publish workflows on enabled sub-accounts.",
       "aliases": ["Go High Level", "HighLevel", "GHL", "LeadConnector"],
       "hosts": ["gohighlevel.com", "leadconnectorhq.com"],
-      "api_only": true,
       "capabilities": ["CRM", "sales pipeline", "pipeline stage", "pipeline stages", "contact search", "find contacts", "sales opportunities", "draft workflow", "workflow automation"],
       "operations": {
         "gohighlevel_read": [
@@ -3223,8 +3222,9 @@
         ],
         "gohighlevel_write": [
           ["Create pipeline", {"method":"POST","path":"/opportunities/pipelines","body":{"name":"Intake","stages":[{"name":"New","position":0}]}}],
-          ["Add or update pipeline stages. Read the pipeline first and preserve every existing stage ID", {"method":"PUT","path":"/opportunities/pipelines/<pipelineId>","body":{"stages":[{"id":"<existingId>","name":"New","position":0},{"name":"Review","position":1}]}}],
-          ["Create workflow automation as a draft on enabled accounts. Fill in triggers and actions before submitting", {"method":"POST","path":"/workflows","body":{"name":"Intake","source":{"system":"taskuary"},"triggers":[],"actions":[]}}]
+          ["Add, update or delete pipeline stages. Read the pipeline first and send every stage that stays with its existing ID; a stage left out is deleted", {"method":"PUT","path":"/opportunities/pipelines/<pipelineId>","body":{"stages":[{"id":"<existingId>","name":"New","position":0},{"name":"Review","position":1}]}}],
+          ["Create workflow automation as a draft on enabled accounts. Fill in triggers and actions before submitting", {"method":"POST","path":"/workflows","body":{"name":"Intake","source":{"system":"taskuary"},"triggers":[],"actions":[]}}],
+          ["Publish a workflow, or turn it back to a draft", {"method":"PUT","path":"/workflows/<workflowId>/status","body":{"status":"published"}}]
         ]
       },
       "match": ["gohighlevel", "go high level", "highlevel", "ghl", "leadconnector"]

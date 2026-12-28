@@ -92,6 +92,7 @@ def review_tool(p):
     t = str(p.get('type') or '').strip().lower()
     if not t or t in ('mcp', 'zoho_invoice_send', 'textline_write', 'shopify_write') or t in proposals.POSTS: return True
     if t == 'square_write' and str(p.get('path') or '').split('?')[0].endswith('/publish'): return True
+    if t == 'gohighlevel_write' and str(p.get('path') or '').endswith('/status'): return (p.get('body') or {}).get('status') != 'draft'     # ...a workflow that goes live mails and texts people
     kind = scopes.kind_of(t, p)
     if kind in ASKS or kind in presspolicy.FLOOR: return True
     return (connectorcatalog.by_type(reports.card_of(t)) or {}).get('group') in SPEAKS
@@ -112,7 +113,7 @@ def destroys(p) -> bool:
     from . import databases
     t = str(p.get('type') or '').lower()
     said = ' '.join(map(str, databases.stated(p))) if t in databases.RUNS else ''
-    return str(p.get('method') or '').upper() == 'DELETE' or 'delete' in t.split('_') or bool(databases._DESTROYS.search(said))
+    return bool((p.get('checked') or {}).get('removes')) or str(p.get('method') or '').upper() == 'DELETE' or 'delete' in t.split('_') or bool(databases._DESTROYS.search(said))
 
 
 def _needs_eyes(store, tid, rv) -> bool:

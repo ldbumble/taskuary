@@ -975,7 +975,7 @@ def _lazy(module, fn):
 # check(cfg) -> the fields as they will go, each thing it names by NAME with its id (the card says the name, the write runs on the id). It
 # raises ValueError where the write cannot happen as asked (a vendor the books do not have): the agent is answered with that, and no card
 # stands. A check that cannot reach its system says nothing either way - the card stands as asked. A new write executor adds its own here
-CHECKS = {t: _lazy('quickbooks', 'check') for t in ('quickbooks_bill', 'quickbooks_expense')}
+CHECKS = {**{t: _lazy('quickbooks', 'check') for t in ('quickbooks_bill', 'quickbooks_expense')}, 'gohighlevel_write': _lazy('apiwrites', 'check')}
 def checked(store, p: dict) -> dict:
     "`p` (a run_tool proposal) as its system's own check reads it; `p` itself where its type declares none or the system cannot be read now."
     if not (fn := CHECKS.get(str(p.get('type') or ''))): return p
@@ -1518,6 +1518,7 @@ def gate(store, cfg: dict, *, routine_step=False) -> None:
 
 
 def resolve_cfg(store, cfg: dict) -> dict:
+    cfg = {k: v for k, v in cfg.items() if k not in ('checked', '_removes')}      # ...what a card showed is its press's alone to say (proposals._run)
     if cfg.get('type') in STORE_BACKED:
         return {**cfg, 'store': store}   # their data IS the store (the agent's: its profile; the calendar's: the cards; the knowledge base: its index)
     conn = CONNECTION_OF.get(cfg.get('type'))

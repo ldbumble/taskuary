@@ -514,7 +514,6 @@ def connected_now(store, tid=None) -> str:
     # and a database on another server was reached by a script of the agent's own) - a server, database or account it does not name is not it
     got = [f"{c.get('Name') or k.get('title') or c['Type']} ({str(k.get('group') or c['Type']).lower()}, connector_id {c['ConnectorId']}"
            f"{f'; {w}' if (w := reaches(c)) else ''}){as_now(c)}" + (f": {', '.join(o)}" if (o := ops.get(c['ConnectorId'])) else '')
-           + (' (API only, no browser login)' if o and k.get('api_only') else '')
            for c, k in cards if not str(k.get('group') or '').startswith('AI')]
     return (f"Connected now: {'; '.join(got) if got else 'none'}. Any other service is not connected: the browser reaches its site, "
             "or its Connect card connects it - one of these at another place too (run_system naming that place raises its card).")

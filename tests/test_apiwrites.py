@@ -181,7 +181,7 @@ class OnlyTheWritesARowLists(unittest.TestCase):
         run = apiwrites.runner('gohighlevel')
         with mock.patch.object(apireads.requests, 'get', return_value=resp({'pipelines': [{'id': 'p1', 'stages': [old]}]})) as read, \
                 mock.patch.object(apiwrites.requests, 'request', return_value=resp({})) as write:
-            for stages in ([new], [dict(old, id='other')], [old, old]):
+            for stages in ([new], [dict(old, id='other')], [old, old], []):
                 with self.assertRaises(apiwrites.NotAWrite): run(dict(cfg, body={'stages': stages}))
             write.assert_not_called()
             run(dict(cfg, body={'stages': [old, new]}))
@@ -190,6 +190,42 @@ class OnlyTheWritesARowLists(unittest.TestCase):
             self.assertEqual(write.call_args.kwargs['json']['stages'], [old, new])
             run(dict(cfg, body={'name': 'New name'}))
             self.assertEqual(write.call_args.kwargs['json'], {'name': 'New name'})
+
+    def test_a_card_that_deletes_stages_names_them_and_its_press_deletes_those_alone(self):
+        """A person's live script, 2026-12-28: two stages were to go, the card read "Delete a pipeline", and the connection refused what HighLevel's API
+        does (a stage left out of the list is deleted). The card names the stages; a pipeline that changed since deletes nothing."""
+        from taskuary import proposals, yolo
+        from taskuary.store import MemoryStore
+        s = MemoryStore(); cid = s.get_connector_by_type('gohighlevel')['ConnectorId']
+        s.save_connector({'ConnectorId': cid, 'Active': 1, 'Secret': 'k', 'ConfigJson': '{"location_id":"loc1"}'}, 't')
+        tid = s.create_task({'Title': 'Tidy the Intake pipeline', 'Kind': 'general', 'Status': 'open'}, 'owner')
+        st = [{'id': f's{i}', 'name': n, 'position': i} for i, n in enumerate(('New', 'Search', 'Booked', 'Done'))]
+        live = {'pipelines': [{'id': 'p1', 'name': 'Intake', 'stages': st}]}
+        ask = {'action': 'run_tool', 'type': 'gohighlevel_write', 'connector_id': cid, 'method': 'PUT', 'path': '/opportunities/pipelines/p1',
+               'body': {'stages': [st[0], st[3]]}, 'checked': {'does': 'rename a stage', 'removes': ['s3']}}       # ...what the caller says it does is not heard
+        with mock.patch.object(apireads.requests, 'get', side_effect=lambda *a, **k: resp(live)), \
+                mock.patch.object(apiwrites.requests, 'request', return_value=resp({})) as write:
+            rid = proposals.queue(s, tid, ask, refused=(why := []))['reviewId']
+            rv = s.get_review(rid); p = __import__('json').loads(rv['DraftText'])
+            self.assertIn('delete 2 stages, "Search", "Booked", from the pipeline "Intake"', rv['Reason'])
+            self.assertEqual(p['checked']['removes'], ['s1', 's2']); self.assertIn(['Opportunities in them', 'move to New'], p['checked']['rows'])
+            self.assertTrue(yolo.destroys(p))
+            live['pipelines'][0]['stages'] = [*st, {'id': 's9', 'name': 'Added since', 'position': 4}]
+            with self.assertRaisesRegex(apiwrites.NotAWrite, 'did not name'): proposals.execute(s, rv)
+            write.assert_not_called()
+            live['pipelines'][0]['stages'] = st
+            proposals.execute(s, rv)
+            self.assertEqual(write.call_args.kwargs['json'], {'stages': [st[0], st[3]]})
+
+    def test_publishing_a_workflow_waits_for_him_and_says_which(self):
+        from taskuary import yolo
+        cfg = {'type': 'gohighlevel_write', 'location_id': 'loc1', 'api_key': 'k', 'method': 'PUT', 'path': '/workflows/w1/status', 'body': {'status': 'published'}}
+        with mock.patch.object(apireads.requests, 'get', return_value=resp({'workflows': [{'id': 'w1', 'name': 'Welcome'}]})):
+            self.assertEqual(apiwrites.check(cfg)['checked']['does'], 'publish the workflow "Welcome"')
+        self.assertTrue(yolo.review_tool(cfg)); self.assertFalse(yolo.review_tool({**cfg, 'body': {'status': 'draft'}}))
+        with mock.patch.object(apiwrites.requests, 'request', return_value=resp({})) as write:
+            apiwrites.runner('gohighlevel')(cfg)
+            self.assertEqual((write.call_args.kwargs['json'], write.call_args.kwargs['params']), ({'status': 'published'}, {'locationId': 'loc1'}))
 
     def test_highlevel_workflow_draft_uses_only_card_location(self):
         cfg = {'location_id': 'loc1', 'api_key': 'token', 'path': '/workflows', 'body': {'name': 'Intake'}}

@@ -860,6 +860,8 @@ def tool_words(store, p: dict) -> str:
     from . import reports, scopes, trackers
     t = str(p.get('type') or '')
     if t in trackers.TYPES: return trackers.words(p)
+    # ...one its system was asked about is said by what it does there, by name (reports.CHECKS)
+    if does := (p.get('checked') or {}).get('does'): return f"{does} on {(store.get_connector(int(p['connector_id'])) or {}).get('Name') or t}" if str(p.get('connector_id') or '').isdigit() else does
     # ...a post its card declares is said by that card's own press ("post to X"): built from the tool's name it read "write x post on X
     # (Twitter)" on the next card's line (design round 6, D3)
     from .connectorcatalog import action_for
@@ -893,7 +895,7 @@ def queue(store, task_id: int, p: dict, actor='agent', refused: list | None = No
     `refused`, so the agent that proposed it is told why and can fix it (refusal_line)."""
     from . import card, cardqueue, trackers
     # ...its `then`, the agent's own step after the press, is the card's record (card.then_of) - never part of what is run or compared
-    then, p = card.then_of(p), {k: v for k, v in p.items() if k != 'then'}
+    then, p = card.then_of(p), {k: v for k, v in p.items() if k not in ('then', 'checked')}      # ...`checked` is what Taskuary read (reports.checked), never the caller's
     changed = []          # ...WHAT TASKUARY CHANGED OF WHAT IT WAS GIVEN, said on the card and in the call's answer (card.fact)
     # ...A SKILL IT CARRIES is read again from what it holds (skillshare.again) - only on a card whose press saves it, never from work a
     # stranger started (what their mail said may be what wrote it)
@@ -1779,7 +1781,7 @@ def _run(store, rv: dict, p: dict, tid, a: str, actor: str, edited, skip_checks:
         # ...and what Taskuary's own executor files (a picture drawn on his press), it files on the card's task
         from .reports import STORE_BACKED
         if p['type'] in STORE_BACKED: cfg.setdefault('task_id', tid)
-        out = _ran(REGISTRY[p['type']](resolve_cfg(store, {**cfg, '_write': (w := scopes.kind_of(p['type'], cfg) != 'read')})), w)
+        out = _ran(REGISTRY[p['type']]({**resolve_cfg(store, {**cfg, '_write': (w := scopes.kind_of(p['type'], cfg) != 'read')}), **({'_removes': r} if (r := (p.get('checked') or {}).get('removes')) else {})}), w)
         if at: out = {**out, 'headline': f"{out['headline']} - on {at.get('Name') or at['Type']}, connector_id {at['ConnectorId']}"}
         # ...HIS PRESS RAN IT: somebody else's code he pressed runs free from now on, and what it spent is on its task (presspolicy)
         from . import presspolicy

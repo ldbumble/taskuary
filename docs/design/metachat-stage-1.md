@@ -7,7 +7,7 @@ Read with `r1-home.md` (the design) and `metachat-review.md`, both in the main f
 
 ## Codex's second review: what was done
 
-Commits after `472be4954`. Findings 1, 2, 3, 6 and 13 were one flaw and got one fix. **An asking has one name** (`target`): the event that first asked
+Commits `472be4954..37532b83e`, then the merge of 0.5.1.20 (`cbd236ad6`) and one change it called for (`9c7e44ed4`). Findings 1, 2, 3, 6 and 13 were one flaw and got one fix. **An asking has one name** (`target`): the event that first asked
 it (`worker_event.Ask`, `workerstate.ask_id`), kept when another run takes it over, or `rv<id>` for a questions card. It rides on every place a
 question is shown, and comes back with the answer. **One operation takes an answer** (`workerstate.claim`): in one transaction it looks that the question
 still waits and settles that one, or its own group, before anything is delivered; a delivery that fails gives it back. An ordinary line that names no
@@ -23,11 +23,18 @@ question behaves as before.
 | 6 | A pick replaces words meant for another | Yes | Picks are held by the asking's name and let go only once taken. His typed words are always in the line | `questionsCard.test.mjs` |
 | 7 | A fresh list without the card spins forever | Yes | `useConversation` says when a read failed. MetaChat asks again until the card is there, and says so over a card it could not read again | `metachatView.test.mjs` "a card not in the list yet…" |
 | 8 | A running bulk card comes back as waiting | Yes | `card.his` leaves out what `cardrow.running` runs; a stopped one returns | `…bulk_card_at_work…` |
-| 9 | A page step loses its review | Yes | It is its step card's row, drawn by `chatCard`. MetaChat's own drawing of it is gone | read in the code only |
+| 9 | A page step loses its review | Yes | It is its step card's row, drawn by `chatCard`. MetaChat's own drawing of it is gone | `test_metachat.py` `…step_on_a_page_is_the_step_card…` |
 | 10 | A failed card with no way on is read for good | Yes | A failed card is over once the server no longer counts it as his | `metachat.test.mjs` "settled is said by its own card alone…" |
 | 11 | The GitHub warning reopens, or comes twice | Yes | What is said and the record that it was are one transaction. A read that another one overtook says nothing. `general.nobody` never opens a closed task, whoever calls it | `test_proof_ci_proposals.py`: two reads at once, and one closed at that moment |
 | 12 | A to-do depends on an unrelated card | Yes, my regression | A card that names the to-do holds it in any turn. One that names none holds only a tick of its own turn | `test_agent_toolbox.py`: the letter and the research |
 | 13 | Two ways of sending a line | Yes | `answerAgent.js` `sayLine` is the one send. MetaChat's line ids, retry record and draft store are gone; its drafts use `unsent.js` | the view tests above |
+
+**Lines:** app and page code 370 added, 293 removed; tests 169 added, 54 removed. It adds more than it deletes: the names on Trust, landing and
+answers are carried by every surface that shows one.
+
+**After 0.5.1.20:** a card whose send failed stays, with Try again, beside the one its agent raised next. `card.his` now counts every card drawn waiting,
+not the newest alone, so MetaChat lists both: the unpressed one first, the failed one as "Look at …: it did not go". Each has its own name. One he
+pressed that failed stays in the history (`chatStream.stillOwed`), never put down as if unpressed.
 
 **Not taken word for word:** 3 asked for one claim across both paths. Permissions and terminal choices are still delivered by the worker's own road,
 because a line cannot answer them. The server picks the road; the claim in front of both is the same one.
@@ -104,7 +111,7 @@ second-round fix with it. The to-do, checks, landing and Trust fixes are commits
 
 ## Reused, not rebuilt
 
-- **What waits:** `card.his`, the first of each task (one card a task, locked rule 8). **What an agent is doing:** `taskstate.statuses`, `funnel.agent_states`.
+- **What waits:** `card.his`, every card of a task that is his to move. **What an agent is doing:** `taskstate.statuses`, `funnel.agent_states`.
   **Counts:** the rail's own rows, `lanes.level_of`. **Unchanged:** `server._revisioned`.
 - **The card:** `Conversation`, `ReviewDecision`, `Letter`, `HeldSteps`, `BulkReview`, `LandingCard`, `HeldStart`, `AskedCard`.
 - **One copy of a chat:** `useConversation` over `chatStore`, so a press in either view shows in both.
@@ -155,13 +162,15 @@ node --test test/metachat.test.mjs test/metachatView.test.mjs           # Node 2
 node browser/metachat.mjs <output folder>                               # Chrome, a disposable home, invented data
 ```
 
-## Results, 27 December, on this laptop
+## Results, 28 December, on this laptop
 
-- **App tests, after the fixes above:** the locked rules, MetaChat, answers, landing, trust, status, card and toolbox files: 2,035 passed, 3 skipped, none
-  failed. The checks file on its own: 41 passed.
-- **Known failure, not from here:** `test_approve_carries_on.py::EveryYesCarriesOn::test_a_landing_no_agent_worked_says_so_and_starts_nobody` failed in the
-  first round on `51013a8b4` too, before any MetaChat commit, and passed on `f81ef18f7`. That file was not run again in this round.
-- **Page tests, after the fixes:** the whole suite, 2,578 passed, none failed.
+- **After the merge:** the locked rules, `test_approve_carries_on.py`, the card and status files and every test file changed here: 2,016 passed, 1 skipped,
+  none failed. `test_card_invariants.py`: 68 passed.
+- **Before the merge, on the second round's code:** nearly every other app test file that touches it. The failures left were four, none from here:
+  `test_signin.py` `…told_only_that_it_is_signed_in`, `test_goals_promises.py` `…promise_is_owed_there` and `test_totp.py`
+  `…types_the_code…` fail on `472be4954` too; a `test_webtools.py` test passed when run alone. Not run again after the merge, but for `test_signin.py`.
+- **Page tests, after the merge:** the whole suite, 2,584 passed, none failed.
+- **The second round's race and stale-answer tests** were run on `472be4954` and failed there.
 - **The view test was seen to fail** with Show made to open whatever came first. `test_metachat.py` was written with its code, not before it.
 - **Chrome, invented data, 1440 and 430 wide, light and dark:** no page errors. A press here shows in the task and the other way round. The email card
   is 244 px and the question 337 px before and after the press.

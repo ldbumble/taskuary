@@ -1509,8 +1509,8 @@ class APostIsAKindOfTheOneReviewTool(unittest.TestCase):
         cardqueue._SEEN.clear()
         said = card.view(self.s, self.s.get_review(rv['ReviewId']))['words']
         line = next(l for l in '\n'.join(map(str, cardqueue.cards(self.s, self.tid))).splitlines() if said in l)
-        self.assertIn('his LinkedIn connection: Connected', line); self.assertIn('never a browser', line)
-        self.assertIn('his LinkedIn connection: Connected', card.did(self.s, card.of_review(self.s, self.s.get_review(rv['ReviewId']))))
+        self.assertIn('his LinkedIn connection: Needs sign-in', line)
+        self.assertIn('his LinkedIn connection: Needs sign-in', card.did(self.s, card.of_review(self.s, self.s.get_review(rv['ReviewId']))))
 
     def test_the_agents_note_on_a_post_is_a_field_it_is_told_of_and_rides_on_every_tab(self):
         """Walk 31, C: a routine's posts carried figures nobody had given ("sold out by noon"), ready to press, and the agent's caution was
@@ -2345,7 +2345,7 @@ class FindToolsIsTheOneDoor(unittest.TestCase):
             said, err = tool(self.tid, 'find_tools', query=q)
             self.assertFalse(err, said)
             self.assertIn(f"Microsoft SQL Server (connector_id {card['ConnectorId']}", said, q)
-            self.assertIn('mssql: Microsoft SQL Server: one T-SQL batch', said, q); self.assertNotIn('run_system', said, q)
+            self.assertIn('mssql: Microsoft SQL Server: one T-SQL batch', said, q); self.assertNotIn('run_system: ', said, q)      # ...its generic manual
             self.assertIn('"query": {"type": "string", "description": "e.g. \\"SELECT TOP 5 name FROM sys.tables\\""}, "max_rows": {"type": "integer"', said, q)
             self.assertIn('mssql', {t['name'] for t in agenttools.listing((), self.tid, self.s)}, 'its tool is listed')
         # ...and the call it hands runs through the tool door as written, on the card's own server

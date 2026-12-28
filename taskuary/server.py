@@ -51,6 +51,7 @@ if not demo.enabled() and not frozen.enabled(): backups.before_open(config.db_pa
 store = SQLiteStore(config.db_path())
 # ...and the app's own start - never any other process that opens the file (a `taskuary` command an agent runs): a thread of an older app waits nowhere
 from . import cardrow; cardrow.boot(store)
+from . import events as _events; _events.updated(store)
 if capture.enabled(): capture.install(store)      # ...and a captured run sends no write from its first import on (capture.py)
 # the coding agent's row, in the CONFIG before the loop below copies it into the database
 try:
@@ -10218,7 +10219,9 @@ def tool_run(body: dict, request: Request):
             return JSONResponse({'ok': True, 'queued': True, 'already': True, 'review': up,
                                  'says': f"The card for {name}, which is switched off, is already up on this task - nothing was run. Go on with "
                                          "the rest; it runs when he presses it."}, status_code=202)
-        return _agent_proposes(request, t, conn, body, scopes.reaches(t, body) or f"runs on {name}, which is switched off - his press switches it on")
+        from .connectorcatalog import set_up
+        return _agent_proposes(request, t, conn, body, scopes.reaches(t, body) or f"runs on {name}, which is switched off - his press switches it on",
+                               signin=not set_up(conn, store.list_sources()))
     if not conn.get('Active') and conn.get('Type') == 'handbook':
         from .handbook import OFF
         raise HTTPException(403, OFF)
@@ -10258,7 +10261,7 @@ def tool_run(body: dict, request: Request):
         # ...and a change above the card's Authority is the same proposal (docsync.agent_systems tells the agent so): the 403 below said
         # "raise it under the card", a step only the owner can take, and lit nothing for them to press. So is a call on a connection he
         # never marked as an agent tool: "not marked as an agent tool (its card -> Role)" was the same sentence the agent could only pass on
-        if 'tool' not in store_mod.roles_of(conn):
+        if t != 'connection' and 'tool' not in store_mod.roles_of(conn):
             return _agent_proposes(request, t, conn, body, f"runs on {conn.get('Name') or t}, which is not marked as an agent tool")
         if not scopes.allows(conn, t):
             return _agent_proposes(request, t, conn, body, f"needs {scopes.needs(t)} Authority on {conn.get('Name') or t}, which is set to "
@@ -10304,6 +10307,19 @@ def _tool_ran(t: str, conn, body: dict, actor: str, request: Request, wtid=None,
         # ...in the words every Taskuary tool's failure takes (agenttools.failed): a field it needs and was not given is named, never "'query'"
         from .agenttools import failed
         store.audit('tool', (conn or {}).get('ConnectorId', 0), 'run_failed', actor, detail={'type': t, 'error': str(e)[:300]})
+        # ...A SIGN-IN THAT RAN OUT IS HIS CONNECT CARD, as a connection switched off is (the owner, 2026-12-28: "it should bring up the card???" -
+        # his LinkedIn token expired, and its agent wrote him directions). Its own Test says which: a 401 is a missing scope on some systems
+        from .channels import test_connector
+        from .connectorcatalog import signed_out
+        from .say import turned_away
+        if conn and guard.scope_of(cfg['server'], request.headers) == guard.AGENT and str(body.get('task_id') or '').isdigit() and turned_away(e):
+            test_connector(store, conn['ConnectorId'])
+            if signed_out(now := store.get_connector(conn['ConnectorId']) or {}):
+                name = conn.get('Name') or t
+                if (up := _off_card(int(body['task_id']), conn['ConnectorId'])):
+                    return JSONResponse({'ok': True, 'queued': True, 'already': True, 'review': up,
+                                         'says': f"{name} needs him to sign in again, and its card is already up on this task - nothing was run."}, status_code=202)
+                return _agent_proposes(request, t, now, body, f"runs on {name}, which needs him to sign in again", signin=True)
         mine = {k: v for k, v in body.items() if k != 'task_id' and not k.startswith('_')}       # ...the call as its agent made it, nothing of the door's
         return {'ok': False, 'error': failed('run_system', e, {**mine, 'type': t, 'connector_id': (conn or {}).get('ConnectorId')})}     # ...its step a call that works
     store.audit('tool', (conn or {}).get('ConnectorId', 0), 'run', actor, detail={'type': t, 'headline': str(head)[:200]})
@@ -10338,7 +10354,7 @@ def _mcp_tool(conn, body):
     return {'sends': v}
 
 # what an agent may not put on a proposal: where it runs is the card's, and a workflow's own resume or a close-out is Taskuary's
-_NOT_PROPOSED = ('task_id', 'why', 'action', 'flow_run', 'closeout', '_write', 'permission_offer')
+_NOT_PROPOSED = ('task_id', 'why', 'action', 'flow_run', 'closeout', '_write', 'permission_offer', 'signin')
 
 def _off_card(tid: int, cid: int) -> int | None:
     "The card waiting on task `tid` for a call on connection `cid` - the one a second call on it while it is off stands behind."
@@ -10349,7 +10365,7 @@ def _off_card(tid: int, cid: int) -> int | None:
     return None
 
 
-def _agent_proposes(request: Request, t: str, conn: dict, body: dict, why: str):
+def _agent_proposes(request: Request, t: str, conn: dict, body: dict, why: str, signin: bool = False):
     """An agent's call that would reach a person, filed as a run_tool proposal on its OWN task (proposals.queue): 202 with the review
     the owner presses. Nothing ran. No task named is a refusal that says how, never a silent drop."""
     from . import proposals
@@ -10362,7 +10378,8 @@ def _agent_proposes(request: Request, t: str, conn: dict, body: dict, why: str):
     _own_task_only(request, tid)
     if not store.get_task(tid): raise HTTPException(404, 'no such task')
     p = {**{k: v for k, v in query_only(body).items() if k not in _NOT_PROPOSED},
-         'action': 'run_tool', 'type': t, **({'connector_id': conn['ConnectorId']} if conn else {}), 'why': str((body or {}).get('why') or '')[:300]}
+         'action': 'run_tool', 'type': t, **({'connector_id': conn['ConnectorId']} if conn else {}), 'why': str((body or {}).get('why') or '')[:300],
+         **({'signin': True} if signin else {})}           # ...waits on his sign-in, not his yes: outbound.waits_on runs it once that works
     # ...A WRITE ASKED THROUGH run_system IS HANDED BACK TO propose'S ROAD (agenttools; the design audit, 2026-11-27): one road to the card, whose
     # rules - its step after the press, its `replaces`, nothing raised under a standing question - hold for it too
     if (body or {}).get('_hand'): return {'ok': True, 'write': p}
@@ -10692,6 +10709,7 @@ def linkedin_callback(code: str = None, state: str = '', error: str = None,
         linkedin._save(conf, member_name=me.get('name') or '', member_urn=me.get('author') or '')
         store.save_connector({'ConnectorId': cid, 'Active': True}, ACTOR)
         store.audit('connector', cid, 'linkedin_connected', ACTOR, detail={'member': me.get('name') or ''})
+        store.touch_connector(cid); _connected_for(store.get_connector(cid))        # ...the old token's refusal is over, and what waited on it runs
     except Exception as e: return page(str(e)[:300], False)
     left = linkedin.days_left(json.loads((store.get_connector(cid) or {}).get('ConfigJson') or '{}'))
     return page(f'{me.get("name") or "Your LinkedIn account"} is connected'
@@ -10727,7 +10745,9 @@ def oauth_callback(request: Request, code: str = None, state: str = '', error: s
     from . import oauth
     if not _is_loopback(request.client.host if request.client else ''):
         return _oauth_tab(False, 'This sign-in only finishes on the computer Taskuary runs on.')
+    cid = (oauth._FLOWS.get(str(state or '')) or {}).get('cid')
     ok, msg = oauth.finish(store, code or '', state, error or '', error_description or '')
+    if ok and cid: store.touch_connector(cid); _connected_for(store.get_connector(cid))       # ...what waited on this sign-in goes on
     return _oauth_tab(ok, msg, head='Signed in' if ok else 'Not signed in')
 
 # ── A VENDOR'S PUSH (pushin.py): LINE's webhook, SendGrid's Inbound Parse - checked, queued, filed by the next sync ──

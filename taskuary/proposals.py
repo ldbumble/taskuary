@@ -1757,7 +1757,7 @@ def _run(store, rv: dict, p: dict, tid, a: str, actor: str, edited, skip_checks:
         from .reports import REGISTRY, resolve_cfg
         from . import scopes
         # the owner approved THIS query, so it may commit - the one road to a write on a read-level SQL card
-        cfg = {k: v for k, v in p.items() if k not in ('action', 'flow_run', 'permission_offer', 'image_path', 'result', 'network', 'signature', 'connect', PINNED)}
+        cfg = {k: v for k, v in p.items() if k not in ('action', 'flow_run', 'permission_offer', 'image_path', 'result', 'network', 'signature', 'connect', 'signin', PINNED)}
         # ...A CARD RAISED FOR A PLACE NO CARD POINTED AT runs on the one that points there now - his, added at its Connect - and says which
         at = None
         if isinstance(p.get('connect'), dict):

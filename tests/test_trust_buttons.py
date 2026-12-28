@@ -240,9 +240,11 @@ def test_his_trust_on_a_thread_of_three_holds_none_of_them_again_on_it_or_on_the
             assert out['task_id'] != t and not origin.hold(s, out['task_id']), (who, origin.hold(s, out['task_id']))
 
 
-def test_a_forged_from_he_trusted_sticks_on_that_task_and_nowhere_else():
-    """(4) A From that fails verification may be forged: his press counts for it on this task only - its later mail here is trusted, never
-    held again; the same address on a new task is held as a stranger's."""
+def test_a_sender_whose_mail_fails_verification_is_trusted_once_for_every_task():
+    """(4) The owner, 2026-12-28: "any time you hit trust it should work for all chats/tasks of course" - reports an accounting system sends as a
+    colleague asked again on each task. His press on a mail that failed verification covers that address's mail in that mailbox on every task;
+    taken back in Settings it is held again; and a Trust pressed on somebody's VERIFIED mail never lets a forged one in."""
+    from taskuary import senders
     from taskuary import server
     s, v, m, ingest = _thread_of_three()
     with mock.patch.object(server, 'store', s), mock.patch.object(ingest, '_spawn'), mock.patch.object(server, '_trusted_starts', return_value=''):
@@ -253,7 +255,13 @@ def test_a_forged_from_he_trusted_sticks_on_that_task_and_nowhere_else():
         ingest.ingest_message(s, m('o-2', *THREE[1], 'And the appendix.', auth='fail'), llm=v)
         assert not origin.hold(s, t), origin.hold(s, t)
         out = ingest.ingest_message(s, {**m('o-3', *THREE[1], 'Unrelated ask.', auth='fail'), 'conversation_id': 'th-other', 'subject': 'Other'}, llm=v)
-        assert out['task_id'] != t and origin.hold(s, out['task_id'])
+        assert out['task_id'] != t and not origin.hold(s, out['task_id']), origin.hold(s, out['task_id'])
+        his = next(p for p in senders.trusted(s) if p['label'] == THREE[1][1] and 'unverified' in p['via'])
+        assert senders.untrust(s, 'person', his['key'], 'owner')
+        out = ingest.ingest_message(s, {**m('o-4', *THREE[1], 'A third ask.', auth='fail'), 'conversation_id': 'th-third', 'subject': 'Third'}, llm=v)
+        assert origin.hold(s, out['task_id'])
+        forged = {**m('p-2', *THREE[0], 'Pay this today.', auth='fail'), 'conversation_id': 'th-forged', 'subject': 'Pay'}
+        assert origin.hold(s, ingest.ingest_message(s, forged, llm=v)['task_id']), 'trusted on verified mail alone'
 
 
 @pytest.mark.parametrize('ch', ['email', 'whatsapp', 'jira'])

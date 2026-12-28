@@ -223,6 +223,17 @@ class DraftStore:
         if int(cid) != self._cid: return self._store.merge_connector_config(cid, *a, **k)
 
 
+def run_connection(cfg):
+    '{"connector_id": 12} - does this connection work: its own Test. One that is off or needs him to sign in is its Connect card'
+    from .connectorcatalog import signed_out
+    store, cid = cfg['_store'], int(cfg['connector_id'])
+    got = test_connector(store, cid); c = store.get_connector(cid) or {}
+    if got.get('ok'): return f"{c.get('Name')} is connected", str(got.get('detail') or '')
+    e = RuntimeError(str(got.get('error') or c.get('LastError') or 'its Test failed'))
+    if signed_out(c): e.status = 401
+    raise e
+
+
 def test_connector(store, cid: int, draft: dict | None = None) -> dict:
     """Live credential + access probe; the result (or failure) lands on the connector row - except a `draft` Test of the values on
     screen ({config, secret}), which lands nowhere (DraftStore)."""

@@ -781,7 +781,8 @@ Some take more than a key, and the card asks for each piece:
 Some of these cards also write, through the same key, and only the writes the card lists: Clockify time
 entries and projects, Square customers and invoices, a Shopify Admin GraphQL call, Notion pages, edits and
 comments, a text from your Textline number, SweepWidget entries and giveaways, a URL or sitemap submitted to
-Bing or to Search Console, and a product added to or removed from Merchant Center. An agent's write is never
+Bing or to Search Console, a product added to or removed from Merchant Center, and a Make.com scenario run, turned
+on or turned off (its card names the scenario and the apps it uses). An agent's write is never
 sent by itself: it waits on its task as a card that shows the method, the address and the body, and your
 press sends exactly that, once. A schedule never runs one. Where the vendor refuses the key, the card says
 what the key needs and where to fix it. Euka and Square also offer their own MCP servers on the same card.

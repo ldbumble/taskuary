@@ -98,7 +98,7 @@ ACTIONS = {
     # this ladder measures. Left unclassified they would have needed 'write' on the Intacct card,
     # and the card ships at 'read': the assistant is told to fetch certified numbers through
     # /api/tools/run, and every one of those calls would have been refused.
-    'metric': 'read', 'metric_check': 'read',
+    'metric': 'read', 'metric_check': 'read', 'connection': 'read',
     'local_file': 'read',    # a path on this machine, opened read-only - like the sqlite above it
     # files (files.py): the network share and the SFTP server. sftp_get WRITES a file and is still a
     # read, for the reason this whole table measures - it reaches nothing upstream, and the only

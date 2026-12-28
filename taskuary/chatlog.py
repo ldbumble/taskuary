@@ -523,21 +523,54 @@ def read(store, tid: int, level: str = None, ending: bool = False, also=None, ca
     return got
 
 
+# ONE NEW STEP READS ONE ROW (the owner, 2026-12-28: "why are tasks being reread": every step of a 2,400-step chat read its 10 MB and built its
+# 5,000 rows again, 1.5 s with every press behind it). What a row's name (_NAMED: any write of it moves its Rev) says has not moved is the row in
+# hand, and a turn that is over is drawn once for the rows it holds. Kept for the few tasks last read
+_NAMED = ('Id', 'Rev', 'Key', 'Kind', 'State', 'Parent', 'Held', 'At')
+_HAND_LOCK = threading.Lock()
+def _in_hand(store, tid: int) -> dict:
+    "What the last read of task `tid` holds - nothing kept from a read inside a write not yet committed: it can still be taken back."
+    new = {'rows': {}, 'items': {}, 'turns': {}}
+    if store.cx.in_transaction and store.lock._is_owned(): return new
+    with _HAND_LOCK:
+        kept = store.__dict__.setdefault('_chat_rows', {})
+        got = kept[tid] = kept.pop(tid, None) or new
+        while len(kept) > 4: kept.pop(next(iter(kept)))
+    return got
+def _log_rows(store, tid: int, mine: dict) -> list:
+    "Task `tid`'s log rows in order, each with its `name`: those `mine` holds as they still stand, the rest read."
+    # Older logs filed both the reopen reason and the status transition as presses.
+    # Match the reason by audit ID so even two real reopens in one second stay distinct.
+    where = ("FROM chatlog WHERE TaskId=? AND (Kind!='press' OR Key NOT IN "
+             "(SELECT 'p:' || Id FROM audit WHERE EntityType='task' AND EntityId=? AND Action='reopen')) ")
+    name, had = lambda r: tuple(r[k] for k in _NAMED), mine['rows']
+    if not had: new = {r['Id']: {**r, 'name': name(r)} for r in store._rows(f'SELECT * {where}ORDER BY Id', (tid, tid))}
+    else:
+        now = {r['Id']: name(r) for r in store._rows(f"SELECT {', '.join(_NAMED)} {where}ORDER BY Id", (tid, tid))}
+        # ...and a card's always: one taken off and put back can stand under the number and name it had
+        moved = [i for i, n in now.items() if i not in had or had[i]['name'] != n or n[3] == 'card']
+        read_ = {r['Id']: {**r, 'name': name(r)} for at in range(0, len(moved), 500)
+                 for r in store._rows(f"SELECT * FROM chatlog WHERE Id IN ({','.join('?' * len(moved[at:at + 500]))})", moved[at:at + 500])}
+        new = {i: read_.get(i) or had[i] for i in now if i in read_ or i in had}
+    mine['rows'], mine['items'] = new, {i: x for i, x in dict(mine['items']).items() if i in new}
+    return list(new.values())
+
+
 def _read(store, tid: int, level: str = None, ending: bool = False, also=None, catch: bool = True, over: bool = False) -> dict:
     """`level`: how much of each turn's work is shown (detailed) - the task's own, else its kind's setting.
     The task's chat in its one order: top-level rows by their place, each turn with its steps and its cards and failures, each card at
     the step it came after. `ending`: the turn's answer is filed and its session has not let
     go (serve) - what came in under it waits by the box till it has: written at the foot then, the next read had it at work over that mail.
     `catch`: the log is caught up with what was written first (catch_up) - a poll's read never is: the worker does it (advance_soon)."""
+    import pickle
     if catch: catch_up(store, tid, ending)
+    def item(r):
+        if (hit := mine['items'].get(r['Id'])) and hit[0] == r['name']: return dict(hit[1])
+        mine['items'][r['Id']] = (r['name'], x := _item(r)); return dict(x)
     # ...read on one reader snapshot, and built after it, never under the writer's lock (store.pinned_read): `also`, what else must be read
     # in the same view (serve: what waits by the box)
     with store.pinned_read():
-        # Older logs filed both the reopen reason and the status transition as presses.
-        # Match the reason by audit ID so even two real reopens in one second stay distinct.
-        rows = store._rows("SELECT * FROM chatlog WHERE TaskId=? AND (Kind!='press' OR Key NOT IN "
-                           "(SELECT 'p:' || Id FROM audit WHERE EntityType='task' AND EntityId=? AND Action='reopen')) "
-                           "ORDER BY Id", (int(tid), int(tid)))
+        rows = _log_rows(store, int(tid), mine := _in_hand(store, int(tid)))
         side = also() if also else None
     kids, kept, out, turns = {}, {}, [], {}
     w = waits_from(rows)[0]
@@ -549,14 +582,23 @@ def _read(store, tid: int, level: str = None, ending: bool = False, also=None, c
     for r in rows:
         if r['Parent'] is None: continue
         (kept if r['Id'] > (foot if r['Parent'] == wp else w) and r['Kind'] == 'step' and r['Key'] != by else kids).setdefault(r['Parent'], []).append(r)
+    lvl = level_of(store, store.get_task(int(tid)) or {}, level)
+    more = lambda n: f'/api/tasks/{int(tid)}/turns/{n}/outputs'
+    cards = lambda ks: [_item(k) for k in ks if k['Kind'] in ('card', 'fail') and _drawn(k)]
+    over_ = set()                                     # ...the turns drawn at their level already
     for r in rows:
         if r['Parent'] is not None or not _drawn(r): continue
         if r['Kind'] == 'turn' and r['Id'] > w: continue                   # ...a turn begun under a card that waits: kept (waits_from)
+        ks = kids.get(r['Id'], []) if r['Kind'] == 'turn' else []
+        still = r['Kind'] == 'turn' and r['State'] not in LIVE and r['Id'] != wp and (lvl, r['name'], *(k['name'] for k in ks))
+        if still and (hit := mine['turns'].get(r['Id'])) and hit[0] == still:
+            x = pickle.loads(hit[1]); x['cards'] = cards(ks); turns[x['id']] = r['Id']
+            if x['steps'] or x['cards'] or x.get('fail'): over_.add(x['id']); out.append(x)
+            continue
         x = _item(r)
         if r['Kind'] == 'turn':
             turns[x["id"]] = r["Id"]
-            ks = kids.get(r['Id'], [])
-            x['steps'] = [_held(_item(k), wb) if r['Id'] == wp else _item(k) for k in ks if k['Kind'] == 'step']
+            x['steps'] = [_held(item(k), wb) if r['Id'] == wp else item(k) for k in ks if k['Kind'] == 'step']
             # ...a turn with its failed line says the failure once: there, never again as an error step under it
             # ...nor as the CLI's own words of it (its quota notice, said and then failed on)
             if (f := str(x.get('fail') or '').strip().rstrip('.')):
@@ -576,13 +618,16 @@ def _read(store, tid: int, level: str = None, ending: bool = False, also=None, c
             # ...AND NOTHING HAPPENS WHILE IT WAITS (the owner, 2026-12-06: "NOTHING SHOULD BE WRITTEN ABOVE OR BELOW.. EVER EVER EVER."): nothing
             # is written under it (step), and what the turn does after his press comes under it
             # ...each where its row says it was raised (`after`, written once as it was put: put)
-            x['cards'] = [_item(k) for k in ks if k['Kind'] in ('card', 'fail') and _drawn(k)]
+            x['cards'] = cards(ks)
             if r['State'] not in LIVE:
                 x['ran'] = run_of(x, ks)
                 # ...and one over with no answer to say when (a coding turn files none) ended at the last thing it did - never "still open"
                 if not x.get('ended') and (last := max((float(k['At']) for k in ks if k['Kind'] == 'step' and k.get('At')), default=0.)): x['ended'] = last
             # ...a turn that ended having said, done and left nothing is no item (a part a line cut off before it did anything) - nor yet one whose
             # every word was written under a card that waits: it stands once he settles it (waits_from)
+            if still:
+                x = {**detailed(x, lvl, more(r['Id'])), 'cards': x['cards']}; over_.add(x['id'])
+                mine['turns'][r['Id']] = (still, pickle.dumps({k: v for k, v in x.items() if k != 'cards'}, protocol=5))
             if r['State'] not in LIVE and not (x['steps'] or x['cards'] or x.get('fail')): continue
         out.append(x)
     moved_past(store, out, tid)
@@ -598,12 +643,11 @@ def _read(store, tid: int, level: str = None, ending: bool = False, also=None, c
         for x in out:
             # ...with its way on (rule 4: no dead ends): his Trust on that line, the one Trust press, which hands its agent what was kept
             if x['kind'] == 'arrival' and x.get('mid') in q: x['kept'], x['trust'], x['seen'] = QUIET_LINE, f"Trust {x.get('who') or 'this sender'}", seen
-    lvl = level_of(store, store.get_task(int(tid)) or {}, level)
     # ...`over`: A TURN THE LOG HOLDS AT WORK WHILE NOTHING WORKS IS DRAWN OVER, AT ITS LEVEL (CI, 2026-12-07: a long task's first open, read
     # before the worker wrote its last turn over (rest), sent that turn whole - every diff and output - as one at work, and said it done)
     if over: out = [{**x, 'state': 'done'} if x['kind'] == 'turn' and x.get('state') in LIVE else x for x in out
                     if not (x['kind'] == 'turn' and x.get('state') in LIVE and not (x.get('steps') or x.get('cards')))]
-    return {'items': [detailed(x, lvl, f'/api/tasks/{int(tid)}/turns/{turns[x["id"]]}/outputs' if x['kind'] == 'turn' else '') for x in out],
+    return {'items': [x if x['id'] in over_ else detailed(x, lvl, more(turns[x['id']]) if x['kind'] == 'turn' else '') for x in out],
             'level': lvl, **({'also': side} if also else {})}
 
 
@@ -975,8 +1019,6 @@ def one_step(s: dict) -> dict:
         from .conversation import clean
         s = {**s, 'text': clean(s['text'])}
     if k != 'tool': return {x: s[x] for x in ('k', 'text', 'items', 'status', 'name', 'id', 'output') if s.get(x) not in (None, '')}
-    # Hide credentials before an argv value is flattened into text or cut to fit a saved row.
-    s = {**s, **_shown(s)}
     a = s.get('args') if isinstance(s.get('args'), dict) else {}
     cmd = a.get('command') or a.get('cmd')
     cmd = ' '.join(map(str, cmd)) if isinstance(cmd, list) else str(cmd or '')
@@ -1301,43 +1343,10 @@ def _edit_cut(s: dict, more: str) -> dict:
     return {'edit': {'cut': size, 'plus': plus, 'minus': minus, **({'wrote': True} if wrote else {})}}
 
 
-def _shown(s: dict) -> dict:
-    """Scrub commands and their saved display copies before handing them to the browser."""
-    from . import redact
-    from .sessionrecord import _cut, _target
-    a = s.get('args') or {}
-    out, copies = {}, {}
-    for k in ('command', 'cmd'):
-        v = a.get(k)
-        if isinstance(v, list):
-            safe = redact.command_argv(v)
-            if safe != v:
-                raw = ' '.join(map(str, v))
-                copies.update({raw: safe, _cut(raw, 4000): _cut(safe, 4000), _target({k: v}): _target({k: safe})})
-        elif isinstance(v, str):
-            safe = redact.command(v)
-        else:
-            continue
-        out[k] = safe
-
-    def hide(v, flattened=False):
-        if not isinstance(v, str): return v
-        if v in copies: return copies[v]
-        safe = redact.command(v)
-        # A legacy copy without its argv can have lost the end of a multiword value.
-        return '[redacted:command]' if flattened and not out and safe != v and redact.MARK not in v else safe
-
-    named = {k: hide(s[k], flattened=k != 'title') for k in ('title', 'text', 'detail') if s.get(k)}
-    if out:
-        out.update({k: hide(a[k]) for k in ('title', 'description') if a.get(k)})
-        named['args'] = {**a, **out}
-    return named
-
-
 def tool_row(s: dict, more: str = '') -> dict:
     """One tool call as its row. `more`: where a finished turn's outputs are fetched (turn_outputs) - its long output is left for that (_cut),
     and its long diff (_edit_cut)."""
-    row = {**{k: v for k, v in s.items() if k not in ('output', 'out')}, **_shown(s), **({'outcome': o} if (o := outcome(s)) else {}),
+    row = {**{k: v for k, v in s.items() if k not in ('output', 'out')}, **({'outcome': o} if (o := outcome(s)) else {}),
            **_cut(s, str(s.get('output') or s.get('out') or ''), more), **(e := _edit_cut(s, more))}
     return {**row, 'cut': row.get('cut') or e['edit']['cut']} if e else row
 
@@ -1859,7 +1868,7 @@ def _unqueue(store, tid: int, rid: int) -> dict | None:
     return dict(r) if r else None
 def _requeued(store, tid: int, rid: int, was) -> None:
     "...and the call that waited at it while it was kept waits at its row (cardrow)."
-    if was and was.get('Held'): store.cx.execute('UPDATE chatlog SET Held=?, Boot=? WHERE TaskId=? AND Key=?', (was['Held'], was['Boot'], int(tid), f'r:{int(rid)}'))
+    if was and was.get('Held'): store.cx.execute('UPDATE chatlog SET Held=?, Boot=?, Rev=Rev+1 WHERE TaskId=? AND Key=?', (was['Held'], was['Boot'], int(tid), f'r:{int(rid)}'))
 
 
 def _promote(store, tid: int, waits: dict | None = None, reviews: dict | None = None) -> None:

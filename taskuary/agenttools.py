@@ -495,6 +495,11 @@ def entry(name: str, cards=()) -> dict:
     c, d, s, _ = TOOLS[name]
     return {'name': name, 'description': d, 'inputSchema': __import__('taskuary.webtools', fromlist=['portable']).portable(s),
             'annotations': ANNOTATIONS[c], '_meta': {'anthropic/alwaysLoad': True}}
+def connect_by(c: dict) -> str:
+    "The call that puts card `c`'s Connect in his chat while it is off or signed out: the one check every connection has (reports.run_connection)."
+    return f'run_system {json.dumps({"type": "connection", "connector_id": c["ConnectorId"]})} puts its Connect card in his chat'
+
+
 def connected_now(store, tid=None) -> str:
     """WHICH SERVICES ARE CONNECTED NOW, AS A FACT FROM LIVE STATE (connectorcatalog.connected - the page's own answer, one failing now said
     so): each the agent on task `tid` may use (workstreams.may_use), by its name, kind and the names of its tools (systemtools) - not the AIs,
@@ -652,7 +657,8 @@ def find(store, tid, query, skip=()) -> str:
                 from . import chatread
                 history = {k[0] for k in chatread.sources(store, tid)} if chatread.TOOL in own else set()
                 heads = [f'{card_head(c)} - now: {stands(c, srcs, got)}' if k else f"- {c.get('Name') or c['Type']} ({card_now(c, srcs, got)})" if his(c)
-                         else f"- {cat(c)}: not connected - the browser reaches its site, or its Connect card connects it" for c, k in hit]
+                         else f"- {cat(c)}: not connected - {connect_by(c)}, or the browser reaches its site" for c, k in hit]
+                heads = [f'{h} - {connect_by(c)}' if k and __import__('taskuary.connectorcatalog', fromlist=['x']).signed_out(c) else h for h, (c, k) in zip(heads, hit)]
                 heads = [h + (f' - live chat history: {chatread.TOOL}' if c['ConnectorId'] in history else
                               f' - {w}' if not k and (w := way_in(c['Type'])) else '') for h, (c, k) in zip(heads, hit)]
             own.update({n: f"{systemtools.spec(n)[0]} {systemtools.on(n, cards)}" for n in systemtools.names(cards)})

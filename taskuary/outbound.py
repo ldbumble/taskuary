@@ -570,14 +570,16 @@ def connect_fix(store, kind, at: dict = None) -> dict | None:
 
 
 def waits_on(store, c: dict) -> list:
-    "The cards waiting for card `c` to point where they read (connect_fix's `at`): what its first green Test settles - his press on them."
+    "The cards waiting for card `c` to point where they read (connect_fix's `at`), or for his sign-in on it (`signin`): what its first green Test settles."
     from .docsync import points_at
     from .reports import card_of
     out = []
-    for r in store._rows("SELECT * FROM review WHERE Kind='action' AND Status='pending' AND DraftText LIKE '%\"connect\"%' ORDER BY ReviewId"):
+    for r in store._rows("SELECT * FROM review WHERE Kind='action' AND Status='pending' AND (DraftText LIKE '%\"connect\"%' OR DraftText LIKE '%\"signin\"%') ORDER BY ReviewId"):
         try: p = json.loads(r.get('DraftText') or '{}')
         except (TypeError, ValueError): continue
-        if isinstance(p, dict) and isinstance(p.get('connect'), dict) and card_of(p.get('type')) == c.get('Type') and points_at(c, p['connect']): out.append(r)
+        if not isinstance(p, dict): continue
+        if p.get('signin') and str(p.get('connector_id')) == str(c.get('ConnectorId')): out.append(r)
+        elif isinstance(p.get('connect'), dict) and card_of(p.get('type')) == c.get('Type') and points_at(c, p['connect']): out.append(r)
     return out
 
 
@@ -602,7 +604,8 @@ def review_connect(store, r: dict, memo: dict = None) -> dict | None:
         # ...and any call on a connection switched off: Connect where it is not set up, else his press switches it on
         if not k and p.get('action') == 'run_tool' and str(p.get('connector_id') or '').isdigit():
             c = store.get_connector(int(p['connector_id'])) or {}
-            k = None if c.get('Active') else str(c.get('Type') or '').lower() or None
+            k = None if c.get('Active') and not connectorcatalog.signed_out(c) else str(c.get('Type') or '').lower() or None
+            if k and p.get('signin') and (fix := connect_fix(store, k)): return {**fix, 'waits': 'it goes on by itself once you have'}
     elif p.get('kind') == 'calendar' and p.get('connect'):        # ...a meeting raised while its calendar could not write
         from .calwrite import connect_of
         return connect_of(store, p)

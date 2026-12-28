@@ -1237,9 +1237,9 @@ def _decide(store, rv: dict, verb_in: str, final_text: str = None, note: str = N
                     ran = getattr(e, 'ran', False) and not (isinstance(e, proposals.ChecksRed) and e.offers)       # ...one with a way on of its own on the card waits
                     # ...AND ONE ITS CONNECTION REFUSED (a 401: the token expired, walk 28) is past once he reconnects: its connection reads
                     # signed out (connectorcatalog.signed_out), so the card draws Connect beside its Try again (server: the cards' `connect`)
-                    from .say import _status
-                    auth, cid = ran and _status(e) == 401, str(proposals._draft(rv).get('connector_id') or '')
-                    if auth and cid.isdigit(): store.touch_connector(int(cid), error=str(e) if _status(RuntimeError(str(e))) == 401 else f'401 Unauthorized - {e}')
+                    from .say import turned_away
+                    auth, cid = ran and turned_away(e), str(proposals._draft(rv).get('connector_id') or '')
+                    if auth and cid.isdigit(): store.touch_connector(int(cid), error=str(e) if turned_away(RuntimeError(str(e))) else f'401 Unauthorized - {e}')
                     again = ran and (proposals.passing(e) or auth) and not rv.get('ActRetry')
                     _TELLING.add(rid); store.review_act_failed(rid, str(e), actor, retry=again)     # the card says it after a reload, and its agent hears it (told)
                     if again and proposals.left(rv, final, fields):

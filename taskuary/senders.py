@@ -106,10 +106,13 @@ def _org_label(o: dict) -> str:
     return (f"everyone at {o['domain']}" if o.get('domain') else f"the Slack workspace {o.get('name') or o['team']}" if o.get('team')
             else 'their organisation on Teams')
 
+UNVERIFIED = 'unverified:'      # ...before the mailbox: his Trust of an address whose mail there fails verification
+
 def trusted(store) -> list:
     "[{kind: 'person' | 'org', key, label, via}] - every sender and organisation the owner trusted, newest first."
     ps = [{'kind': 'person', 'key': {'mailbox': r['Mailbox'], 'address': r['Address']}, 'label': r['Address'],
-           'via': r['Mailbox'] if '@' in (r['Mailbox'] or '') else (r['Mailbox'] or '').capitalize(), 'at': r['CheckedAt']}
+           'via': f"{r['Mailbox'][len(UNVERIFIED):]}, unverified mail too" if (r['Mailbox'] or '').startswith(UNVERIFIED) else
+                  r['Mailbox'] if '@' in (r['Mailbox'] or '') else (r['Mailbox'] or '').capitalize(), 'at': r['CheckedAt']}
           for r in store.trusts(OWNER_SAID)]
     return ps + [{'kind': 'org', 'key': {k: o[k] for k in _ORG_KEYS if o.get(k)}, 'label': _org_label(o), 'via': ''} for o in trusted_orgs(store)]
 
@@ -286,11 +289,11 @@ def _known(store, msg: dict, exclude_mid=None, deep: bool = False, memo: dict = 
     who = _person(msg, addr)
     # before any rule that reads the address: a forged From would otherwise borrow a colleague's trust, or the owner's own
     if auth(msg) == 'fail':
-        # ...ON THE TASK HE VOUCHED FOR THEM ON, HIS PRESS STANDS (the owner, 2026-12-07: "this trust thing is still broken??? have to hit trust 50
-        # times"): a vendor whose mail always fails verification was held again on each reply, its Trust lit again. His press is remembered for
-        # that address on that task alone (vouch) - their mail anywhere else, where a forger could start an agent, is still held
-        if msg.get('task_id') and _vouched(store, f"task:{msg['task_id']}", addr, memo) in OWNER_SAID:
-            return True, _said(f'You vouched for {who} on this task, though their mail fails sender verification.')
+        # ...HIS PRESS ON SUCH A MAIL STANDS ON EVERY TASK (the owner, 2026-12-28: "any time you hit trust it should work for all chats/tasks of
+        # course"): an accounting system's reports, sent as a colleague, asked for Trust again each month. Kept apart from a Trust pressed on a
+        # verified mail (UNVERIFIED), which never lets a forged one in. `task:`: the presses kept before that day, one task each
+        if any(_vouched(store, k, addr, memo) in OWNER_SAID for k in (UNVERIFIED + (msg.get('source_name') or '').strip().lower(), f"task:{msg.get('task_id')}")):
+            return True, _said(f'You vouched for {who}, though their mail fails sender verification.')
         return False, _said(f'{addr} failed sender verification (DMARC/DKIM), so the From address may be forged and no agent starts on it by itself.', True, True)
     # ...the owner's addresses and domains read once across a memo's lines, as its settings are
     once = (lambda k, f: f()) if memo is None else (lambda k, f: memo[k] if k in memo else memo.setdefault(k, f()))
@@ -451,9 +454,9 @@ def vouch(store, rows) -> None:
         if ch in CHAT_CHANNELS and (who := chat_key(m)): _keep(store, ch, who)
         # a tracker's author, else (no author to name) its project; an alert's source - never "everyone who can raise an alert"
         elif ch in TRACKERS + ALERTS: _keep(store, ch, (ch in TRACKERS and _author(m)) or _place(m))
-        # ...a mail sender per mailbox, like the Sent Items hit. A From that failed verification may be forged: kept for this task alone (known)
+        # ...a mail sender per mailbox, like the Sent Items hit. A From that failed verification may be forged: kept as that (known)
         elif ch == 'email' and '@' in (addr := str(m.get('FromEmail') or '')):
-            _keep(store, (m.get('SourceName') or '') if auth(m) != 'fail' else f"task:{m.get('TaskId')}", addr)
+            _keep(store, ('' if auth(m) != 'fail' else UNVERIFIED) + (m.get('SourceName') or '').strip(), addr)
 
 def _keep(store, where: str, who: str):
     if store.trusted_sender(where, who) not in OWNER_SAID: store.remember_trust(where, who, 'you vouched for them')

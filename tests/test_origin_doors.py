@@ -104,9 +104,9 @@ def test_trust_on_a_forged_from_vouches_the_task_but_never_remembers_the_address
     assert c.post(f'/api/tasks/{tid}/trust').json()['origin'] != 'stranger'
     assert not server.store.trusted_sender('box@northwind.example', 'spoof@vendor.example')
 
-def test_trust_on_a_sender_whose_mail_always_fails_verification_holds_for_their_next_mail_on_that_task_only(monkeypatch):
+def test_trust_on_a_sender_whose_mail_always_fails_verification_holds_for_their_next_mail_on_every_task(monkeypatch):
     """The owner's live task, 2026-12-07 ("have to hit trust 50 times"): a vendor whose mail fails DMARC on every reply was held again on each
-    one, its Trust lit again. His press now stands for that address on that task; the same From on another task is still held."""
+    one, its Trust lit again. His press stands for that address in that mailbox, on every task (2026-12-28: "it should work for all chats/tasks")."""
     from taskuary import ingest
     tid = _stranger_task(frm='omar@vendor.example', meta='{"auth": "fail"}')
     server.store.tag_task(tid, ingest.HOLD_TAG, on=True, actor='t')
@@ -117,7 +117,7 @@ def test_trust_on_a_sender_whose_mail_always_fails_verification_holds_for_their_
     assert origin.of_task(server.store, tid)[0] != 'stranger'
     assert 'trust' not in c.get(f'/api/tasks/{tid}').json()['origin']
     other = _stranger_task(frm='omar@vendor.example', meta='{"auth": "fail"}')
-    assert origin.of_task(server.store, other)[0] == 'stranger'
+    assert origin.of_task(server.store, other)[0] != 'stranger'
 
 def test_a_second_stranger_s_trust_remembers_them_not_the_opener_he_took_back(monkeypatch):
     """Timeline on one task: a stranger opens it, Trust; the owner takes that trust back in Settings; someone else writes on the thread

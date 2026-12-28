@@ -580,10 +580,44 @@ def _short(s, n) -> str: s = str(s or ''); return s if len(s) <= n else f'{s[:n 
 def _size(n) -> str: return f'{n:,} characters'
 
 
+def _shown(s: dict) -> dict:
+    """A step's command and its copies with no key or password in them. Only what leaves here is scrubbed, never his own chat (the owner, 2026-12-28)."""
+    from . import redact
+    from .sessionrecord import _cut, _target
+    a = s.get('args') or {}
+    out, copies = {}, {}
+    for k in ('command', 'cmd'):
+        v = a.get(k)
+        if isinstance(v, list):
+            safe = redact.command_argv(v)
+            if safe != v:
+                raw = ' '.join(map(str, v))
+                copies.update({raw: safe, _cut(raw, 4000): _cut(safe, 4000), _target({k: v}): _target({k: safe})})
+        elif isinstance(v, str):
+            safe = redact.command(v)
+        else:
+            continue
+        out[k] = safe
+
+    def hide(v, flattened=False):
+        if not isinstance(v, str): return v
+        if v in copies: return copies[v]
+        safe = redact.command(v)
+        # A legacy copy without its argv can have lost the end of a multiword value.
+        return '[redacted:command]' if flattened and not out and safe != v and redact.MARK not in v else safe
+
+    named = {k: hide(s[k], flattened=k != 'title') for k in ('title', 'text', 'detail') if s.get(k)}
+    if out:
+        out.update({k: hide(a[k]) for k in ('title', 'description') if a.get(k)})
+        named['args'] = {**a, **out}
+    return named
+
+
 def _step(s: dict) -> list:
     """One step as (the script's own words, what somebody wrote) pairs. What a call brought back is left out unless it failed: a query's rows or
     a file's text hold people this store never heard of, and no scrub can know them - its size is said instead. So is a file's text it wrote."""
     if s.get('k') != 'tool': return [('AGENT: ' if s.get('k') == 'said' else f"{str(s.get('k') or '?').upper()}: ", s.get('text'))]
+    s = {**s, **_shown(s)}
     out, args = str(s.get('output') or s.get('out') or ''), s.get('args') if isinstance(s.get('args'), dict) else {}
     held = '\n'.join(f"    {k}: {_short(v, ARG_N) if k in _CODE or len(str(v)) <= ARG_N // 3 else '[' + _size(len(str(v))) + ']'}" for k, v in args.items())
     code = s.get('exit_code', s.get('exitCode'))

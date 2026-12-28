@@ -178,7 +178,7 @@ export const ArrivedWords = ({ words, head = null, className = "tq-aui-arrived-w
 const KeptTrust = ({ tid, label, seen, onChanged }) => {
   const [busy, setBusy] = useState(false), [err, setErr] = useState("");
   const trust = () => { setBusy(true); setErr(""); trustTask(tid, "", seen).then(() => onChanged?.()).catch((e) => { setErr(errText(e)); setBusy(false); onChanged?.(); }); };
-  return <><button type="button" className="tq-aui-arrived-more-btn" data-tq-trust-sender="" {...TRUST_PRESS} disabled={busy} onClick={trust}>{busy ? "Starting…" : label}</button>
+  return <><button type="button" className="tq-aui-arrived-trust" data-tq-trust-sender="" {...TRUST_PRESS} disabled={busy} onClick={trust}>{busy ? "Starting…" : label}</button>
     {!!err && <span className="tq-aui-arrived-kept">{err}</span>}</>;
 };
 // ...`row`: it is a row of the chat, and lands as his own lines do (useLand)

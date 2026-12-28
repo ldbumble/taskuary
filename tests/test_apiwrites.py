@@ -70,6 +70,10 @@ V = {
                    read=('/search', {'query': 'Ledger', 'filter': {'property': 'object', 'value': 'page'}}, {'object': 'list', 'results': [], 'has_more': False}),
                    write=('POST', '/comments', {'parent': {'page_id': 'p1'}, 'rich_text': [{'text': {'content': 'Numbers checked.'}}]}),
                    base='https://api.notion.com/v1', no=(401, {'object': 'error', 'status': 401, 'code': 'unauthorized', 'message': 'API token is invalid.'})),
+    'make': dict(cfg={'zone': 'eu1'}, key='mk-key', rides={'Authorization': 'Token mk-key'},
+                 read=('/scenarios', None, {'scenarios': [{'id': 925, 'name': 'Invoice reminder', 'isActive': True}]}), params={'teamId': 7},
+                 write=('POST', '/scenarios/925/run', {'data': {'customer': 'Payworth'}, 'responsive': True}),
+                 base='https://eu1.make.com/api/v2', no=(403, {'detail': 'Access denied.', 'message': 'Permission denied', 'code': 'SC403'})),
     'clockify': dict(cfg={}, key='ck-key', rides={'X-Api-Key': 'ck-key'},
                      read=('/workspaces/w1/projects', None, [{'id': 'p1', 'name': 'Ledger'}]),
                      write=('POST', '/workspaces/w1/time-entries', {'start': '2026-12-01T09:00:00Z', 'end': '2026-12-01T10:00:00Z', 'description': 'Ledger review'}),
@@ -97,6 +101,31 @@ def sent(m):
     kw = m.call_args.kwargs
     url = m.call_args.args[-1] if m.call_args.args else kw['url']
     return url, kw['headers'], kw.get('params') or {}, kw.get('json', kw.get('data'))
+
+
+class AMakeScenarioIsRunByItsName(unittest.TestCase):
+    """The owner, 2026-12-28: "yes build the make.com card". Running one can mail or post from his other apps, so its card names the scenario
+    and those apps and waits for his press; a run that ended in an error, or outlived the wait, is never "done"."""
+    CFG = {'type': 'make_write', 'api_key': 'k', 'zone': 'us2'}
+    def ask(self, scenario, act='run'):
+        with mock.patch.object(apireads.requests, 'get', return_value=resp({'scenario': scenario})):
+            return apiwrites.checker('make')({**self.CFG, 'method': 'POST', 'path': f'/scenarios/925/{act}'})
+    def test_its_card_names_it_and_the_apps_it_uses(self):
+        got = self.ask({'name': 'Invoice reminder', 'isActive': True, 'usedPackages': ['http', 'gmail', 'http']})['checked']
+        self.assertEqual(got['does'], 'run the scenario "Invoice reminder" now'); self.assertIn(['Apps it uses', 'http, gmail'], got['rows'])
+        self.assertEqual(self.ask({'name': 'Invoice reminder'}, 'stop')['checked']['does'], 'turn off the scenario "Invoice reminder"')
+    def test_one_that_cannot_run_raises_no_card(self):
+        for s in ({'name': 'Invoice reminder', 'isinvalid': True}, {}):
+            with self.assertRaises(apiwrites.NotAWrite): self.ask(s)
+    def test_it_always_waits_for_his_press(self):
+        from taskuary import yolo
+        for act in ('run', 'start', 'stop'): self.assertTrue(yolo.review_tool({'type': 'make_write', 'path': f'/scenarios/925/{act}'}))
+    def test_a_run_that_failed_or_outlived_the_wait_is_not_done(self):
+        for r, said in ((resp({'executionId': 'x1', 'status': '3'}), 'ended in an error - read /scenarios/925/executions/x1'), (resp({}, 504), 'may still be running: read /scenarios/925/logs')):
+            with mock.patch.object(apiwrites.requests, 'request', return_value=r), self.assertRaisesRegex(RuntimeError, said):
+                apiwrites.runner('make')({**self.CFG, 'method': 'POST', 'path': '/scenarios/925/run', 'body': {'responsive': True}})
+        with mock.patch.object(apiwrites.requests, 'request', return_value=resp({'executionId': 'x2', 'status': '1'})):
+            self.assertIn('done', apiwrites.runner('make')({**self.CFG, 'path': '/scenarios/925/run'})[0])
 
 
 class EachCardReadsWritesAndSaysNo(unittest.TestCase):

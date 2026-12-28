@@ -1528,7 +1528,7 @@ def _hooks(f: str) -> str:
     return next(iter(sorted(n for n in (os.listdir(h) if os.path.isdir(h) else []) if not n.endswith('.sample'))), '')
 
 
-WALK = 20000                    # folders _planted reads under one root at most - past it, it says so and nothing runs as him
+WALK = 200000                   # (a big repo with its packages passed 20,000 and its git was refused, 2026-12-28; ~8,000 a second) folders _planted reads under one root at most - past it, it says so and nothing runs as him
 def _planted(roots, walk: bool = False) -> str:
     "Why git run as him over `roots` could run what the walled agent wrote: every repo they are in or hold (_runs_in) - '' where none would."
     from . import spawn

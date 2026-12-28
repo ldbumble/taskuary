@@ -24,6 +24,15 @@ class NotAWrite(PermissionError, ValueError):
 
 
 def _said(p: str) -> str: return re.sub(r'\[\^/\]\+|\[0-9\]\+', '<id>', p).replace('\\.', '.')     # a pattern as a reader writes the path
+def _no(t: str, s: dict, method: str, bare: str) -> NotAWrite:
+    from .connectorops import by_site
+    return NotAWrite(f"{s['title']}: {method} {bare} is not one of the writes this card makes - {by_site(t)}. It makes: {_listed(s)}")
+def _to(t: str, cfg: dict, key: str, method, path: str) -> tuple:
+    "(method, path, its bare path) of a write the row lists - else refused, before anything is raised or sent."
+    s, m = apireads.table()[t], str(method or apireads.table()[t]['writes'][0][0]).strip().upper()
+    path = apireads._path(apireads._names(apireads._path(path), apireads.Fields(t, cfg, key)))
+    if not allowed(s, m, bare := path.split('?')[0]): raise _no(t, s, m, bare)
+    return m, path, bare
 def _listed(s: dict) -> str: return ', '.join(f'{m} {_said(p)}' for m, p in s['writes'])
 def allowed(s: dict, method: str, bare: str) -> bool: return any(m == method and re.fullmatch(p, bare) for m, p in s.get('writes') or ())
 
@@ -62,6 +71,26 @@ def _stages(cfg, key, path, body, location) -> tuple:
     return current, [s for s in has if s['id'] not in kept]
 
 
+def checker(t: str):
+    "reports.CHECKS for one card's writes: one the row does not list is answered as it is asked - a card for it could only fail at his press."
+    def run(cfg):
+        if cfg.get('path'): _to(t, cfg, cfg.get('api_key') or '', cfg.get('method'), str(cfg['path']))
+        return check(cfg) if t == 'gohighlevel' else _make(cfg) if t == 'make' and cfg.get('path') else {}
+    return run
+
+
+def _make(cfg: dict) -> dict:
+    """A Make scenario by its name, read as its card is raised: what the press does, the apps it reaches, and what would stop it - Make's API
+    answers an id alone, and what a scenario does when it runs (mail, posts, records) is nowhere in the call."""
+    sid, act = str(cfg['path']).split('?')[0].strip('/').split('/')[1:3]
+    s = apireads.get('make', cfg, cfg.get('api_key') or '', f'/scenarios/{sid}').get('scenario') or {}
+    if not s.get('name'): raise NotAWrite(f'Make has no scenario {sid} this key can see')
+    if act == 'run' and s.get('isinvalid'): raise NotAWrite(f"Make marks the scenario \"{s['name']}\" as not valid, so it cannot run until it is fixed in Make")
+    apps = ', '.join(dict.fromkeys(map(str, s.get('usedPackages') or [])))
+    does = {'run': 'run the scenario {} now', 'start': 'turn on the scenario {}', 'stop': 'turn off the scenario {}'}[act]
+    return {'checked': {'does': does.format(f"\"{s['name']}\""), 'rows': [*([['Apps it uses', apps]] if apps else []), ['It is now', 'on' if s.get('isActive') else 'off']]}}
+
+
 def _names(xs) -> str: return ', '.join(f'"{x}"' for x in xs)
 def check(cfg: dict) -> dict:
     """{checked: {does, removes, rows}}: a GoHighLevel write by the names of what it changes, read off the account as its card is raised
@@ -89,9 +118,7 @@ def call(t: str, cfg: dict, key: str, method: str, path: str, body=None, params:
     "One write, exactly as given: the row's method and path only, the card's key where its reads carry it."
     s, m = apireads.table()[t], str(method or 'POST').strip().upper()
     if not s.get('writes'): raise NotAWrite(f"{s['title']} has no writes on this card - its reads are {t}_read")
-    path = apireads._path(apireads._names(apireads._path(path), apireads.Fields(t, cfg, key)))
-    if not allowed(s, m, bare := path.split('?')[0]):                     # ...before any sign-in or token swap: a refused write reaches nobody
-        raise NotAWrite(f"{s['title']}: {m} {bare} is not one of the writes this card makes ({_listed(s)})")
+    m, path, bare = _to(t, cfg, key, m, path)                             # ...before any sign-in or token swap: a refused write reaches nobody
     if t == 'greptile':
         # The same endpoint also accepts raw diffs and can publish a review.
         # This card only asks Greptile to fetch an existing PR by reference.
@@ -105,14 +132,20 @@ def call(t: str, cfg: dict, key: str, method: str, path: str, body=None, params:
         body = {**body, 'post': False}
     base, h, q, _ = apireads.request_parts(t, cfg, key, store)
     if t == 'gohighlevel': _highlevel(cfg, key, m, path, body, params, h, q)
-    kw = dict(headers={'Accept': 'application/json', **h}, params={**(params or {}), **q}, timeout=TIMEOUT, allow_redirects=False)
+    kw = dict(headers={'Accept': 'application/json', **h}, params={**(params or {}), **q}, timeout=60 if t == 'make' else TIMEOUT, allow_redirects=False)      # ...Make holds a run it is asked to wait for up to 40 s
     if body is not None: kw['data' if s.get('write_as') == 'form' else 'json'] = body
     r = apireads.sent(s, requests.request, m, apireads.url_of(t, cfg, path, base), write=True, **kw)
     if t == 'gohighlevel' and r.status_code == 403 and 'WORKFLOW_API_NOT_ENABLED_FOR_LOCATION' in r.text:
         raise RuntimeError('HighLevel has not enabled the workflow API for this sub-account. Signing in again will not enable it.')
+    if t == 'make' and bare.endswith('/run') and (r.status_code == 408 or r.status_code >= 500):
+        raise RuntimeError(f'Make answered {r.status_code} before the run ended - it may still be running: read {bare[:-4]}/logs before it is run again')
     if r.status_code >= 300 or apireads.refused(s, r): raise apireads.answered(s, apireads.auth_of(s, cfg), r, s.get('write_scope') or 'write access')
-    try: return r.json()
+    try: j = r.json()
     except ValueError: return r.text
+    # ...a run Make answers 200 for and says ended in an error (status 3) is never "done"
+    if t == 'make' and isinstance(j, dict) and str(j.get('status')) == '3':
+        raise RuntimeError(f"Make ran the scenario and it ended in an error - read {bare[:-4]}/executions/{j.get('executionId')} for what failed")
+    return j
 
 
 def runner(t: str):

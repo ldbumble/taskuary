@@ -2487,15 +2487,34 @@ def _drawn_order(s, tid) -> list:
     return out
 
 
-def test_a_row_shows_its_command_without_its_keys():
+def _sent(s: dict) -> dict:
+    "A step as Report a problem sends it (bugreport): the one place a chat's commands are scrubbed."
+    from taskuary import bugreport
+    return {**s, **bugreport._shown(s)}
+
+
+def test_his_own_chat_shows_a_command_as_it_ran_and_only_the_report_hides_its_keys():
+    """The owner, 2026-12-28: "password scrubbing is only when you hit report a problem"."""
+    from taskuary import bugreport
+    c = 'curl -s -H "Authorization: Bearer hunter2hunter2hunter2" https://api.northwind.example/v2/sites'
+    s, tid = world('coding')
+    chatlog.put(s, tid, 'turn', 't:1', {'started': 1.0}, state='working')
+    chatlog.step(s, tid, 'sid', 'c1', chatlog.one_step({'k': 'tool', 'id': 'c1', 'name': 'Bash', 'status': 'completed', 'args': {'command': c}}), state='completed')
+    [row] = next(x for x in chatlog.read(s, tid, 'everything')['items'] if x['kind'] == 'turn')['steps']
+    assert row['args']['command'] == c
+    said = bugreport.script(s, tid)
+    assert 'curl' in said and 'hunter2' not in said
+
+
+def test_a_reported_row_shows_its_command_without_its_keys():
     from taskuary import chatlog
     step = lambda **x: {'k': 'tool', 'name': 'Bash', 'tool_kind': 'execute', 'status': 'completed', 'output': 'ok', **x}
     c = 'curl -s -H "Authorization: Bearer hunter2hunter2hunter2" https://api.northwind.example/v2/sites'
-    row = chatlog.tool_row(step(title=c, args={'command': c, 'description': 'Read the sites'}))
+    row = _sent(step(title=c, args={'command': c, 'description': 'Read the sites'}))
     assert 'hunter2' not in json.dumps(row) and row['args']['command'].endswith('https://api.northwind.example/v2/sites') and row['args']['description'] == 'Read the sites'
-    assert 'hunter2' not in json.dumps(chatlog.tool_row(step(title='mytool --token hunter2', args={})))                       # ...an agent whose title is all it gives
-    assert chatlog.tool_row(step(args={'command': ['bash', '-lc', 'git status']}))['args']['command'] == ['bash', '-lc', 'git status']
-    assert 'hunter2' not in json.dumps(chatlog.tool_row(step(args={'command': ['mytool', '--token', 'hunter2']})))
+    assert 'hunter2' not in json.dumps(_sent(step(title='mytool --token hunter2', args={})))                       # ...an agent whose title is all it gives
+    assert _sent(step(args={'command': ['bash', '-lc', 'git status']}))['args']['command'] == ['bash', '-lc', 'git status']
+    assert 'hunter2' not in json.dumps(_sent(step(args={'command': ['mytool', '--token', 'hunter2']})))
 
 
 def test_a_row_redacts_the_complete_command_credential():
@@ -2512,20 +2531,20 @@ def test_a_row_redacts_the_complete_command_credential():
         ['curl', '-H', 'Authorization: Digest username=dummy-first, response=dummy-last', 'https://example.invalid'],
         ['curl', '-H', 'X-Api-Key: dummy-first dummy-last', 'https://example.invalid'],
     ):
-        row = chatlog.tool_row({'k': 'tool', 'tool_kind': 'execute', 'args': {'command': cmd}})
+        row = _sent({'k': 'tool', 'tool_kind': 'execute', 'args': {'command': cmd}})
         shown = row['args']['command']
         assert '[redacted:' in shown
         assert 'dummy-first' not in shown and 'dummy-last' not in shown
         assert ('--dry-run' if '--dry-run' in str(cmd) else 'https://example.invalid') in shown
 
     cmd = ['git', 'commit', '-m', 'two ordinary words']
-    row = chatlog.tool_row({'k': 'tool', 'tool_kind': 'execute', 'args': {'command': cmd}})
+    row = _sent({'k': 'tool', 'tool_kind': 'execute', 'args': {'command': cmd}})
     assert row['args']['command'] == cmd
 
 
 def test_a_script_in_a_list_keeps_all_but_its_key():
     from taskuary import chatlog
-    shown = lambda c: chatlog.tool_row({'k': 'tool', 'tool_kind': 'execute', 'args': {'command': c}})['args']['command']
+    shown = lambda c: _sent({'k': 'tool', 'tool_kind': 'execute', 'args': {'command': c}})['args']['command']
 
     # quoted a second time, the header's end was lost, and the address or the next line with it
     assert shown(['bash', '-lc', 'curl -H "Authorization: Bearer dummy-key" https://example.invalid/x']) == 'bash -lc curl -H "Authorization: [redacted:secret]" https://example.invalid/x'
@@ -2535,7 +2554,7 @@ def test_a_script_in_a_list_keeps_all_but_its_key():
     assert shown('grep -n "password:" a.yml') == 'grep -n "password:" a.yml'      # a label with nothing after it hides nothing
 
 
-def test_served_command_copies_and_curl_sign_ins_are_scrubbed():
+def test_reported_command_copies_and_curl_sign_ins_are_scrubbed():
     from taskuary import chatlog
     from taskuary.sessionrecord import _target
 
@@ -2547,18 +2566,18 @@ def test_served_command_copies_and_curl_sign_ins_are_scrubbed():
     ):
         a = {'command': cmd}
         full = ' '.join(cmd) if isinstance(cmd, list) else cmd
-        row = chatlog.tool_row({'k': 'tool', 'text': _target(a), 'detail': full, 'title': full, 'args': a})
+        row = _sent({'k': 'tool', 'text': _target(a), 'detail': full, 'title': full, 'args': a})
         assert 'dummy-first' not in json.dumps(row) and 'dummy-last' not in json.dumps(row)
         if 'example.invalid' in full:
             assert row['detail'].split()[-1] == 'https://example.invalid'
             if isinstance(cmd, str): assert 'dana:' in row['detail']
 
     cmd = "curl -u 'dana:dummy-first dummy-last" + 'x' * 4000
-    row = chatlog.tool_row({'k': 'tool', 'tool_kind': 'execute', 'text': cmd[:160] + '?', 'detail': cmd[:4000] + '?'})
+    row = _sent({'k': 'tool', 'tool_kind': 'execute', 'text': cmd[:160] + '?', 'detail': cmd[:4000] + '?'})
     assert 'dummy-first' not in json.dumps(row) and 'dummy-last' not in json.dumps(row)
 
 
-def test_command_is_scrubbed_before_saving_argv_as_plain_text():
+def test_a_saved_argv_is_scrubbed_in_the_report():
     from taskuary import chatlog
 
     for args in (
@@ -2567,11 +2586,35 @@ def test_command_is_scrubbed_before_saving_argv_as_plain_text():
         {'command': 'curl -u "dana:dummy-first dummy-last" https://example.invalid'},
     ):
         saved = chatlog.one_step({'k': 'tool', 'name': 'Bash', 'args': args})
-        served = chatlog.tool_row(saved)
-        for row in (saved, served):
-            text = json.dumps(row)
-            assert 'dummy-first' not in text and 'dummy-last' not in text
-            assert ('example.invalid' if isinstance(args['command'], str) else '--dry-run') in text
+        text = json.dumps(_sent(saved))
+        assert 'dummy-first' not in text and 'dummy-last' not in text
+        assert ('example.invalid' if isinstance(args['command'], str) else '[redacted:') in text      # ...a list saved as one line cannot say where its value ends: hidden whole
 
-    old = chatlog.tool_row({'k': 'tool', 'name': 'shell', 'text': 'tool --token dummy-first dummy-last'})
+    old = _sent({'k': 'tool', 'name': 'shell', 'text': 'tool --token dummy-first dummy-last'})
     assert old['text'] == '[redacted:command]'
+
+
+def test_a_new_step_in_a_long_chat_reads_that_step_and_not_the_chat_again():
+    """The owner's live app, 2026-12-28 ("why are tasks being reread"): one new step in a 2,400-step chat read and built every row of it again,
+    and his Next waited behind it. What the last read holds is drawn as it stands - the same chat a first read draws, whatever moved."""
+    s, tid = world('coding'); body = lambda n: json.dumps({'k': 'tool', 'id': n, 'name': 'Bash', 'status': 'completed', 'args': {'command': f'ls {n}'}, 'output': 'ok'})
+    for t in range(4):
+        chatlog.put(s, tid, 'line', f'l-{t}', {'text': f'Part {t}', 'at': 10. * t + 1})
+        n = chatlog.put(s, tid, 'turn', f't:{t}', {'started': 10. * t + 2, 'ended': 10. * t + 9}, state='done' if t < 3 else 'working')
+        with s.lock:
+            s.cx.executemany('INSERT INTO chatlog (TaskId, Key, Kind, Parent, At, Body, State) VALUES (?,?,?,?,?,?,?)',
+                             [(tid, f's:sid:{t}-{i}', 'step', n, 10. * t + 3, body(f'{t}-{i}'), 'completed') for i in range(600)]); s.cx.commit()
+    read = lambda: chatlog.read(s, tid, 'everything', catch=False)['items']
+    def first(): s.__dict__.pop('_chat_rows', None); return read()
+    def moved(sql, *a):
+        with s.lock: s.cx.execute(sql, a); s.cx.commit()
+        with mock.patch.object(chatlog, '_item', wraps=chatlog._item) as built: got = read()
+        assert got == first(); read()
+        return built.call_count
+    read()
+    assert moved('INSERT INTO chatlog (TaskId, Key, Kind, Parent, At, Body, State) VALUES (?,?,?,?,?,?,?)', tid, 's:sid:new', 'step', n, 40., body('new'), 'running') < 20
+    assert moved("UPDATE chatlog SET State='completed', Rev=Rev+1 WHERE Key='s:sid:new'") < 20
+    assert moved("DELETE FROM chatlog WHERE Key='s:sid:new'") < 20
+    assert moved("UPDATE chatlog SET Body=?, Rev=Rev+1 WHERE Key='s:sid:1-7'", body('changed')) < 20     # ...in a turn long over
+    assert moved("UPDATE chatlog SET State='done', Rev=Rev+1 WHERE Key='t:3'") < 20
+    assert read()[-1]['state'] == 'done' and len(read()[-1]['steps']) == 600

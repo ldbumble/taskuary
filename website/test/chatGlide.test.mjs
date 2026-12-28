@@ -27,6 +27,22 @@ test("what was read starts where it stood, and what comes in as it glides joins 
   } finally { c.end(); }
 });
 
+test("sending a reply glides only the net screen movement when the banner above the chat disappears", () => {
+  const c = chat(); try {
+    let viewportTop = 267;
+    c.view.getBoundingClientRect = () => ({ top: viewportTop });
+    const g = glider(c.view, c.conv); g.look();
+    viewportTop -= 62;
+    c.move({ 1: 379 });
+    const by = g.look(true);
+    assert.equal(by, 21);
+    g.go(by);
+    assert.equal(c.conv.firstElementChild.getBoundingClientRect().top, 400);
+    viewportTop -= 30;
+    assert.equal(g.look(true), 0, "a stationary row stays still");
+  } finally { c.end(); }
+});
+
 test("a row that is in the page and not drawn yet is no place to go by", () => {
   const c = chat(); try {
     const g = glider(c.view, c.conv); c.conv.append(Object.assign(c.window.document.createElement("p"), { innerHTML: "" })); c.conv.lastChild.dataset.tqItem = "unborn"; g.look();

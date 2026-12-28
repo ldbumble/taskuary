@@ -20,7 +20,7 @@ const fx = async (p, body) => { const r = await api(`/api/fixture/gallery/${p}`,
 const tool = async (t, name, args) => { const r = await fetch(`${h.fixtureApi}/api/mcp?task=${t.taskId}`, { method: "POST", headers: { "Content-Type": "application/json", ...t.headers },
   body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: args } }) }).then((x) => x.json()); const res = r.result || {};
   if (res.isError) throw new Error(`${name}: ${res.content?.[0]?.text}`); };
-const task = async (title, prompt, name, args) => { const t = await fx("task", { title, prompt }); await tool(t, name, args); await fx("end", { taskId: t.taskId, text: "It is ready for you.", trace: [] }); await sleep(1100); return t.taskId; };
+const task = async (title, prompt, name, args, real) => { const t = await fx("task", { title, prompt, real }); await tool(t, name, args); await fx("end", { taskId: t.taskId, text: "It is ready for you.", trace: [] }); await sleep(1100); return t.taskId; };
 
 const page = await h.newPage(), errors = [];
 page.on("pageerror", (e) => errors.push(String(e.message).slice(0, 300)));
@@ -69,13 +69,13 @@ try {
 
   // ...the question, put down unanswered for nothing else, then answered by its choice
   await click(`[data-tq-meta-line] [data-tq-meta-show="${id(q)}"]`); await sleep(1500); say("question", await card(id(q))); await shot("7-question-1440"); await look(430, "light"); await shot("7-question-430"); await look(1440, "dark"); await shot("7-question-1440-dark"); await look(1440, "light");
-  const q2 = await task("Weekly vendor summary", "Send the weekly vendor summary", "ask_owner", { question: "Who should the weekly vendor summary go to this time?" }); await sleep(1500);
+  const q2 = await task("Weekly vendor summary", "Send the weekly vendor summary", "ask_owner", { question: "Who should the weekly vendor summary go to this time?" }, true); await sleep(1500);
   say("a new one arrives while he is on the question", await line()); say("still on the question", await page.evaluate(() => [...document.querySelectorAll("[data-tq-meta-decision]")].at(-1)?.getAttribute("data-tq-meta-decision")));
   const id2 = (await api("/api/metachat")).decisions.find((d) => d.tid === q2)?.id;
   await click(`[data-tq-meta-line] [data-tq-meta-show="${id2}"]`); await sleep(1500); await shot("8-put-down-1440"); say("the first put down, waiting", await page.evaluate(() => document.querySelector("[data-tq-meta-down]")?.innerText));
   await page.type("[data-tq-meta-words]", "Send it to Paula and Ray."); await click(`[data-tq-meta-decision="${id2}"] button`, /^Send answer/); await sleep(800);
-  // ...the fixture's agent stand-in takes no line of its own (fixture_gallery to_agent): what hearing it does is asked for by its name
-  await fx("line", { taskId: q2, text: "Send it to Paula and Ray." }); await sleep(2500); say("answered in his words", await card(id2)); const conv = await api(`/api/tasks/${q2}/conversation`); say("its waiting line", conv.pending); say("its chat", conv.items.map((x) => [x.kind, x.text, (x.cards || []).map((c) => c.status)])); await shot("9-own-words-1440");
+  // ...its task takes his line by the product's own road (`real`)
+  await sleep(2500); say("answered in his words", await card(id2)); const conv = await api(`/api/tasks/${q2}/conversation`); say("its waiting line", conv.pending); say("its chat", conv.items.map((x) => [x.kind, x.text, (x.cards || []).map((c) => c.status)])); await shot("9-own-words-1440");
   await click(`[data-tq-meta-line] [data-tq-meta-show="${id(q)}"]`); await sleep(1200); await click(`[data-tq-meta-decision="${id(q)}"] button, [data-tq-meta-decision="${id(q)}"] [role=button], [data-tq-meta-decision="${id(q)}"] [role=radio]`, /Basic/); await sleep(3000);
   say("answered by its choice", await card(id(q))); await shot("10-answered-1440"); await look(430, "dark"); await shot("10-answered-430-dark");
   // ...Show pressed ON the phone's width: the card he asked for is whole in view, above the waiting line

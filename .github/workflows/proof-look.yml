@@ -10,7 +10,6 @@ jobs:
       fail-fast: false
       matrix:
         what:
-          - sm:old:390:light
           - sm:new:390:light
           - sm:new:390:dark
           - sm:new:1440:light

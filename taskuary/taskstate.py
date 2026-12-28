@@ -391,11 +391,10 @@ class TaskState:
             if not (parked and never_ran(store, t, session)):
                 # ...AND ONE HE STOPPED IS STOPPED, never "waiting on you" (the walk, 2026-11-22: the chat said "You stopped the agent", the chip
                 # and the rail's hand said it waited on him - nothing did)
-                if parked and not session.get('request') and last_word(store, tid, session.get('sid')) == 'stopped': return 'stopped'
+                if parked and not session.get('request') and last_word(store, tid, session.get('sid')) in ('stopped', 'failed'): return 'stopped'
                 # ...and an agent whose turn asked nothing is done for now, never waiting on you (the owner, 2026-11-07) - as it reads once idled out
                 if not done_for_now(store, t, session): return 'blocked'
-                from .general import handles
-                return (turn_outcome(store, tid) or 'agentdone') if handles(t) else 'agentdone'
+                return turn_outcome(store, tid) or 'agentdone'
         st = t.get('Status')
         if st == 'dropped': return 'dropped'
         # ...and a start in flight for his line is at work from the press, whichever agent comes up (turnend.starting - one mark for every kind): a

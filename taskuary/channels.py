@@ -1977,12 +1977,14 @@ def close_upstream_ended(store, tid: int, said: str, actor: str = 'router'):
     # a close-out waiting on the owner (close the issue, merge) is answered by the upstream ending itself
     from .card import pending as pending_card
     rv = pending_card(store, tid, 'closeout')
-    ended = lambda r: verdicts.settle(store, r['ReviewId'], 'no_reply', None, actor, 'the item ended upstream')
-    if rv: ended(rv)
+    ended = lambda r: verdicts.upstream(store, r, actor, 'the item ended upstream')
+    held = ended(rv) if rv else False
     # ...but NOT UNDER WORK STILL LIVE ON IT (the owner, 2026-11-01: "If anything still working never close the task automatically"): an
     # agent at its prompt, a routine - the task stays open, and a later poll meets this ending again once nothing is
     from . import workerstate as ws
-    if ws.live_work(store, tid): return False
+    if ws.live_work(store, tid):
+        if rv: verdicts.told(store, rv, actor, held)
+        return False
     # ...and a merged or closed item is FINISHED, a thank-you drafted beside it included: it closes, and closing retires
     # the unsent draft (the owner, 2026-09-28: "if they were merged in, they should just close")
     # A SESSION ALREADY SAVED IS NOT WRAPPED AGAIN: its write-up is on the task, and a second one read the same transcript

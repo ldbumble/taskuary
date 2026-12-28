@@ -44,7 +44,7 @@ import { CliConnectionsPage } from "./AgentsPanel.jsx";
 import { TerminalPane } from "./TerminalView.jsx";
 import BrowserPane from "./BrowserPane.jsx";
 import { WAITING_META, waitingIn } from "./waitingMeta.js";
-import { browseSummary, CATALOGUE, NOT_SET_UP, PRESETS, cardState, cardStatus, dataStatus, CONNECTED, connectedFirst, describe, neverSetUp, sectionName, matchCards, onceEach, oneCardPerSystem, oneCardPerType, oneOf, placedCard, cardNameFor, plannedFor, presetBody, presetOf, presetsLeft, repliesOf, repliesOn, waysOf } from "./connectorCatalog.js";
+import { browseSummary, CATALOGUE, NOT_SET_UP, PRESETS, cardState, cardStatus, CONNECTED, connectedFirst, describe, neverSetUp, sectionName, matchCards, onceEach, oneCardPerSystem, oneCardPerType, oneOf, placedCard, cardNameFor, plannedFor, presetBody, presetOf, presetsLeft, repliesOf, repliesOn, waysOf } from "./connectorCatalog.js";
 import { lineOf } from "./connectorLines.js";
 import { settingsOf } from "./actionCard.js";
 import { isPollField, pollSecondsField } from "./pollFields.js";
@@ -2017,8 +2017,7 @@ const NL = String.fromCharCode(10);
 // a plain card (connCardOf's `plain`) says its state outright; the catalogue's is read off its status line
 // ...and only a line that SAYS it is on is on (connectorCatalog.cardState): "not added" was not "off", so it read as connected
 const connState = cardState;
-// ...in dark the two that say something are the ink's lighter pair: the red one was all but gone there, and the gray of a card not set up outshone both
-const connDot = (c) => ({ planned: "var(--tq-border-strong, #cfc9bf)", guide: "#8b7c63", failing: "var(--tq-danger, #6b2733)", off: "var(--tq-border-strong, #cfc9bf)", on: "var(--tq-link, #55697a)" })[connState(c)];
+const connDot = (c) => ({ planned: "#cfc9bf", guide: "#8b7c63", failing: "#6b2733", off: "#cfc9bf", on: "#55697a" })[connState(c)];
 // the whole card says its state, not just the 7px dot: a live connection wears the brand
 // border on a faintly tinted ground, a failing one the alert border, an unconfigured one
 // stays paper - so a wall of nine cards reads at a glance which three are actually working
@@ -2112,14 +2111,14 @@ const TestLine = ({ test, mt = 1, cid }) => {
 export const ConnCard = ({ c }) => {
   const st = CARD_STATE[connState(c)], extra = st.width - 1;
   const ring = extra > 0 ? `inset 0 0 0 ${extra}px ${st.border}` : "";
-  const [, name, tail = ""] = /^(.+?)( \([^)]*\)| transcription| \/ Google Workspace)?$/.exec(c.title || "") || [null, c.title];
+  const [, name, tail = ""] = /^(.+?)( \([^)]*\)| transcription)?$/.exec(c.title || "") || [null, c.title];
   return (
-    <Box {...pressable(c.go, !c.planned)} data-tq-card={c.key} title={[tail && c.title, c.status].filter(Boolean).join(" · ").replace(/\s+/g, " ") || undefined}
+    <Box {...pressable(c.go, !c.planned)} data-tq-card={c.key} title={[tail && c.title, c.status].filter(Boolean).join(" · ") || undefined}
       sx={{ ...FOCUS_RING, bgcolor: st.bg, border: `1px solid ${st.border}`, boxShadow: ring || "none", borderRadius: 2.5, p: 1.6, boxSizing: "border-box",
         opacity: c.planned ? 0.5 : connState(c) === "off" ? 0.85 : 1, cursor: c.planned ? "default" : "pointer",
         transition: "border-color .15s, box-shadow .15s",
         ...(c.planned ? {} : { "&:hover": { boxShadow: [ring, "0 2px 8px rgba(47,107,79,.12)"].filter(Boolean).join(", ") } }) }}>
-      <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
+      <Box sx={{ display: "flex", alignItems: "center", gap: 1.1 }}>
         <Box sx={{ width: 30, height: 30, borderRadius: 2, bgcolor: "var(--tq-inset, #e9e3d8)", flexShrink: 0,
           display: "flex", alignItems: "center", justifyContent: "center" }}>
           {c.channel === "cli" ? <TerminalIcon sx={{ fontSize: 17, color: "var(--tq-link, #55697a)" }} />
@@ -2130,8 +2129,7 @@ export const ConnCard = ({ c }) => {
         <Box sx={{ flex: 1, minWidth: 0, height: 20, overflow: "hidden", display: "flex", flexWrap: "wrap", alignItems: "center", alignContent: "flex-start", rowGap: 1 }}>
         {[name, tail].map((words, i) => words && (
           <Typography key={i} noWrap component="span" {...(i ? {} : { "data-tq-setup-label": "" })}
-            sx={{ color: INK, fontWeight: 600, fontSize: 13, lineHeight: "20px", flex: "0 1 auto", maxWidth: "100%", whiteSpace: "pre",
-              ...(name.length > 21 ? { letterSpacing: "-0.25px" } : {}) }}>{words}</Typography>
+            sx={{ color: INK, fontWeight: 600, fontSize: 13, lineHeight: "20px", flex: "0 1 auto", maxWidth: "100%", whiteSpace: "pre" }}>{words}</Typography>
         ))}
         {c.ids?.length > 1 && (
           <Box component="span" data-tq-conn-count={c.ids.length} sx={{ flexShrink: 0, ml: "auto", px: 0.75, py: 0.1, borderRadius: 99, fontSize: 10, fontWeight: 600,
@@ -2146,7 +2144,7 @@ export const ConnCard = ({ c }) => {
         <Box sx={{ width: 7, height: 7, borderRadius: "50%", bgcolor: connDot(c), flexShrink: 0 }} />
         {c.remove && <CardRemove {...c.remove} />}
       </Box>
-      <Typography sx={{ color: FAINT, fontSize: 11.5, lineHeight: 1.5, pt: 1, minHeight: "3em", boxSizing: "content-box", textWrap: "pretty", whiteSpace: "pre-line",
+      <Typography sx={{ color: FAINT, fontSize: 11.5, lineHeight: 1.5, pt: 1, minHeight: "3em", boxSizing: "content-box", textWrap: "pretty",
         display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical", overflow: "hidden" }}>
         {c.desc}
       </Typography>
@@ -2177,7 +2175,7 @@ export const connCardOf = (c, sources, go, plain = false) => {
   const roles = String(c.Roles || "").split(",").filter((r) => r && r !== "notify");
   // ...the catalogue's own line, in plain words too (connectorCatalog.cardStatus) - and its state said, not read back out of those words
   const status = cardStatus(c, { roles, srcs, label: m.srcLabel || "sources", read: firstRead(c).replace(/^ · /, ""), checked: c.LastSyncAt ? timeAgo(c.LastSyncAt) : "",
-    keyNote: ["ollama", "local_whisper"].includes(c.Type) ? "no key needed" : c.Type === "stt_server" ? "your own server" : "" });
+    keyNote: c.HasSecret ? "key saved" : ["ollama", "local_whisper"].includes(c.Type) ? "local — no key needed" : c.Type === "stt_server" ? "your server — key optional" : "no key yet" });
   const [state, said] = plain ? plainState(c) : [litOf(c), status];
   // the product's own logo wins over the channel glyph: five AI cards sharing one sparkle,
   // or Jira and Linear both wearing 'boards', tells you nothing about which is which
@@ -2502,13 +2500,16 @@ export default function ConnectorsView({ onNavigate, browse = null, browseState 
   const chanCard = (c) => ({ ...connCardOf(c, sources, () => setOpen({ kind: "connector", id: c.ConnectorId })), id: c.ConnectorId, sys: sysOf(c.Type),
     remove: removable(c) ? { conn: c, channel: META[c.Type]?.channel || "", reload: load } : null });
   // three shapes of card, said once instead of inline in five groups
+  // ...the data source's connection said by the server's state (connectorcatalog.state): a failing or switched-off card read "connection ✓"
+  const connWord = (c) => ({ connected: "connection ✓", off: neverSetUp(c) ? NOT_SET_UP : "switched off" })[connStateOf(c)] || `connection: ${c.State.line.toLowerCase()}`;
   const usesOf = (rtype) => reports.filter((s2) => (parse(s2.ConfigJson).type || "rest") === rtype).length;
-  const dataDesc = (c, rtype) => dataStatus(c, { uses: usesOf(rtype), about: lineOf(c.Type) });
+  const dataDesc = (c, rtype) => `${connWord(c)} · ${plural(usesOf(rtype), "report")}`;
   const dataCards = (keys) => keys.flatMap((t) => allOf(t).filter(() => DATA_META[t]).map((c) => {
     const dm = DATA_META[t];
     const uses = reports.filter((s2) => dm.types.includes(parse(s2.ConfigJson).type)).length;
     return { key: `d${c.ConnectorId}`, id: c.ConnectorId, sys: dm.title, title: c.Name, channel: t, state: litOf(c),
-      ...describe({ desc: dataStatus(c, { uses, about: lineOf(t), tag: dm.tag }) }, neverSetUp(c, uses) && lineOf(t)),
+      ...describe({ desc: connWord(c) + (dm.types.length ? ` · ${plural(uses, "report")}` : " · Private assistant") + (dm.tag ? ` · ${dm.tag}` : "") },
+        neverSetUp(c, uses) && lineOf(t)),
       haystack: `${dm.title} ${t} ${dm.desc} ${dm.types.join(" ")} ` + dm.howto.join(" "),
       go: () => setOpen({ kind: "connector", id: c.ConnectorId }), remove: removable(c) ? { conn: c, channel: "data", reload: load } : null };
   }));
@@ -2516,7 +2517,7 @@ export default function ConnectorsView({ onNavigate, browse = null, browseState 
   const specialCards = (type, title, rtype, haystack, desc = (c) => dataDesc(c, rtype)) => allOf(type).map((c) => ({
     // ...named for the system, never for the road to it (the owner, 2026-11-10): a card seeded as "Airtable MCP" reads "Airtable"
     key: `s${c.ConnectorId}`, id: c.ConnectorId, sys: title, title: String(c.Name || title).replace(/\s+MCP$/i, ""), channel: type,
-    ...describe({ desc: desc(c), state: type === "video_use" ? (c.Active ? "on" : "off") : litOf(c) }, neverSetUp(c, rtype && usesOf(rtype)) && lineOf(type)), haystack,
+    ...describe({ desc: desc(c), ...(litOf(c) === "failing" ? { state: "failing" } : {}) }, neverSetUp(c, rtype && usesOf(rtype)) && lineOf(type)), haystack,
     go: () => setOpen({ kind: "connector", id: c.ConnectorId }),
     // ...and these carry it too (the owner, 2026-11-06): SQL Server, remote Windows, Agent Desktop and Reason Network had Remove only on
     // their own page - the same channel the page's own Remove says (MssqlDetail, WinrmDetail: data)
@@ -2701,7 +2702,7 @@ export default function ConnectorsView({ onNavigate, browse = null, browseState 
         onBrowseState?.({ ...browseState, section: asking ? c.crumb || sec : sec, open: c.key,
           connector: c.key === "agents" ? "cli-agents" : /^[cds](\d+)$/.exec(c.key)?.[1] || "" }); }) }} /> })),
       detail, openKey: browseState.open || (conn ? `c${conn.ConnectorId}` : ""),
-      openLabel: openCard ? `the ${openCard.title} connector card (Connections), ${{ on: "connected: ", failing: "needs attention: " }[cardState(openCard)] || ""}${(openCard.status || openCard.desc || "").replace(/\s+/g, " ")}` : conn ? `the ${conn.Name} connector card (Connections)` : "",
+      openLabel: openCard ? `the ${openCard.title} connector card (Connections), ${openCard.status || openCard.desc}` : conn ? `the ${conn.Name} connector card (Connections)` : "",
       search: <BrowseSearch name="Search connectors" value={q} onChange={search} words={pageWords} />,
       query: asking ? q : "", plain: said.plain, empty: "Nothing in this section yet.", noneAction: said.plain ? <NoCard q={said.plain} onSignins={toSignins} /> : null,
       // a card removed is gone, and the page back on the list: its Undo stands here (RemoveConnection)
@@ -2901,7 +2902,7 @@ function CardRemove({ conn, channel = "", reload }) {
   const [open, setOpen] = useState(false);
   const { asking, setAsking, words, remove } = useRemove(conn, channel, reload, null, open);
   const stop = (e) => e.stopPropagation();
-  return <Box component="span" onClick={stop} onKeyDown={stop} sx={{ display: "inline-flex", flexShrink: 0, ml: -0.5, mr: -0.5 }}>
+  return <Box component="span" onClick={stop} onKeyDown={stop} sx={{ display: "inline-flex", flexShrink: 0 }}>
     <IconButton size="small" data-tq-card-remove="" aria-label={`Remove ${conn.Name || conn.Type}`} title="Remove - asks once; Undo puts it back"
       onClick={() => { setOpen(true); setAsking(true); }} sx={{ p: 0.25, color: FAINT, "&:hover": { color: "var(--tq-danger, #6b2733)" } }}>
       <DeleteOutlineIcon sx={{ fontSize: 16 }} /></IconButton>
@@ -3659,8 +3660,8 @@ function DesktopDetail({ conn: savedConn, reload, onBack, onCreated }) {
 /* A vendor MCP server, an installed skill, or both. */
 const AGENT_TOOLS = new Set([...CATALOGUE.filter((c) => c.mcp).map((c) => c.type), "video_use"]);
 const toolDesc = c => {
-  if (c.Type === "video_use" ? c.Active : connStateOf(c) === "connected") return lineOf(c.Type) || "Connected";
-  if (c.Type === "video_use") return NOT_SET_UP;
+  if (c.Type === "video_use") return c.Active ? "on - skill installed" : NOT_SET_UP;
+  if (connStateOf(c) === "connected") return "on - connected to Taskuary";
   if (CATALOGUE.find(x => x.type === c.Type)?.mcp?.terminal_only) return "Terminal access only";
   return c.State?.line || NOT_SET_UP;
 };

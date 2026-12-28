@@ -109,6 +109,14 @@ def holding(rid=None, at=None, row=...) -> bool:
     return False
 
 
+def left(store, tid, rid) -> bool:
+    """Did the call that waited at card `rid` as his press began end while the act ran - its row gone, not answered? What came of the press is then
+    nobody's answer, and its agent is woken with it as for any press no call waits on (the loop review, 2026-12-27: a post went out, its session
+    ended in those seconds, and nobody was told)."""
+    from . import cardrow
+    return not holding(rid, (store, tid)) and cardrow.held(store, tid, rid) == cardrow.GONE
+
+
 # A HELD CALL IS WOKEN BY WHAT SETTLES ITS CARD, NEVER LOOKS FOR IT (the owner, 2026-12-10: "no duplicate code or dumb design looping, calling
 # things not needed"; a call can wait at its card for hours, twenty at once, and each read its task's whole card line twice a second): his
 # press, his no, his line, a card set aside or taken back and its turn's end each say the task changed where they are written (store._poke

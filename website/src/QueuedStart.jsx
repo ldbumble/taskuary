@@ -64,12 +64,12 @@ export default function QueuedStart({ taskId, queued, onChanged, compact = false
   return (
     <Box onClick={(e) => e.stopPropagation()} sx={{ mt: 0.75, px: 1.1, py: 0.8, bgcolor: c.bg, border: `1px solid ${c.bd}55`,
       borderLeft: `3px solid ${c.bd}`, borderRadius: 1.25 }}>
-      <Typography variant="caption" sx={{ color: c.ink, fontWeight: 600, display: "block", fontSize: compact ? 10 : 11.5, lineHeight: 1.4 }}>
+      <Typography variant="caption" sx={{ color: c.ink, fontWeight: 600, display: "block", fontSize: compact ? 11 : 11.5, lineHeight: 1.4 }}>
         {failed ? "Couldn't start" : onSetup || queued.waitingForSetup ? "Waiting for Setup" : retrying ? `Couldn't start yet - trying again${at ? ` at ${at}` : " shortly"}` : queued.wait === "starting" ? "Starting" : queued.behind ? `Waiting on ${queued.behind}`
           : "Waiting its turn"}
         {!failed && queued.behindTitle ? ` — “${queued.behindTitle}”` : ""}
       </Typography>
-      <Typography variant="caption" title={queued.lastError || ""} sx={{ color: c.ink, display: "block", fontSize: compact ? 9.5 : 11, lineHeight: 1.45, mt: 0.2 }}>
+      <Typography variant="caption" title={queued.lastError || ""} sx={{ color: c.ink, display: "block", fontSize: 11, lineHeight: 1.45, mt: 0.2 }}>
         {setup ? `${why || "The agent is not set up"}. This is a setup problem, so Start fails the same way until it is fixed - check the agent and the repository this task uses.`
           : onSetup ? SETUP_WAIT
           : failed ? `${why || "It ran out of tries"}. It won't try again by itself - Start now tries once more, Cancel takes it off the queue.`
@@ -79,12 +79,12 @@ export default function QueuedStart({ taskId, queued, onChanged, compact = false
           : waiting}
       </Typography>
       <Box sx={{ display: "flex", gap: 0.75, mt: 0.6 }}>
-        {onSetup && <SetupMove sx={{ fontSize: 10.5, minHeight: 24, py: 0, px: 1.1 }} />}
-        {fix && <FixMove fix={fix} sx={{ fontSize: 10.5, minHeight: 24, py: 0, px: 1.1 }} />}
+        {onSetup && <SetupMove sx={{ fontSize: 11, minHeight: 24, py: 0, px: 1.1 }} />}
+        {fix && <FixMove fix={fix} sx={{ fontSize: 11, minHeight: 24, py: 0, px: 1.1 }} />}
         {failed && !setup && <Button size="small" variant="contained" disableElevation disabled={!!busy} onClick={(e) => act(e, "retry")}
-          sx={{ fontSize: 10.5, minHeight: 24, py: 0, px: 1.1 }}>{busy === "retry" ? "Starting…" : "Start now"}</Button>}
+          sx={{ fontSize: 11, minHeight: 24, py: 0, px: 1.1 }}>{busy === "retry" ? "Starting…" : "Start now"}</Button>}
         <Button size="small" disabled={!!busy} onClick={(e) => act(e, "cancel")}
-          sx={{ fontSize: 10.5, minHeight: 24, py: 0, px: 1.1 }}>{busy === "cancel" ? "Cancelling…" : "Cancel"}</Button>
+          sx={{ fontSize: 11, minHeight: 24, py: 0, px: 1.1 }}>{busy === "cancel" ? "Cancelling…" : "Cancel"}</Button>
       </Box>
       {err && <Typography variant="caption" sx={{ color: "var(--tq-danger, #8a3646)", display: "block", mt: 0.4 }}>{err}</Typography>}
     </Box>

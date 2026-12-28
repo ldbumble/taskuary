@@ -25,6 +25,7 @@ import { baseName, outputUrl } from "./taskOutputs.js";
 import { CODE_WRAP, FOLDED, folds } from "./codeBox.js";
 import { ALERT_INK, DIM, FAINT, INK } from "./theme.jsx";
 
+const KEPT = [{ id: "approve", label: btn("approve", "action"), tone: "p" }, { id: "dismiss", label: "Dismiss", tone: "x" }];
 const MARK = { ran: "✓", dismissed: "✗", failed: "Failed", waiting: "", released: "Approved", running: "Running", unknown: "Not confirmed" };
 // `past`: the chat moved past it - its steps as they waited, Approve and Dismiss greyed (MovedPast)
 // ...drawn again only when a step of it changed, or a newer word on a card landed: its steps are grouped anew at each draw of its page
@@ -56,6 +57,7 @@ export default /* @__PURE__ */ React.memo(function HeldSteps({ reviews, onChange
     ...(scope.label ? [{ id: id("system"), group: "decide", tone: "p", label: scope.label, disabled: going, run: () => go("approve", true), card: true }] : []),
     { id: id("approve"), group: "decide", tone: "p", label: scope.once ? (scope.label ? "Run once" : "Approve once") : btn("approve", "action"), disabled: going, run: () => go("approve"), card: true },
     { id: id("reject"), group: "decide", tone: "s", label: "Dismiss", disabled: going, run: () => go("reject"), card: true }] : [], toRow);
+  const took = !live && tookOf(KEPT, pressed);
   const approvedWord = c.run ? "Started" : c.said === READ_ALLOWED ? "Allowed" : "Ran";
   return (<><MovedPast on={past}>
     {/* ...A TICKET (docs/card-design-d): its kind and where it runs on the stub, its title and what it runs on the right, its bar under both -
@@ -64,7 +66,7 @@ export default /* @__PURE__ */ React.memo(function HeldSteps({ reviews, onChange
       stamp={pressed === "handed" ? { tone: "no", word: c.stamp } : stampFor(pressed, pressed === "approved" ? approvedWord : pressed === "failed" ? "Failed" : "")} title={c.title}
       facts={[{ label: "In", value: c.folder, title: c.place || c.folder }, c.why ? { label: "Why held", value: c.why.replace(/\.$/, "") } : null, viewOf(reviews[0]).auto ? { label: "Who", value: viewOf(reviews[0]).auto } : null]}
       bar={<Box className="tq-tk-bar">
-        {!live && <Box className="tq-tk-row" data-tq-kept-row="" aria-hidden="true">{((k) => <KeptPresses shown asWaited press={k} took={tookOf(k, pressed)} />)([{ id: "approve", label: btn("approve", "action"), tone: "p" }, { id: "dismiss", label: "Dismiss", tone: "x" }])}</Box>}
+        {!live && !took && <Box className="tq-tk-row" data-tq-kept-row="" aria-hidden="true"><KeptPresses shown asWaited press={KEPT} /></Box>}
         <Box data-tq-held-row="" className="tq-tk-row">
         {live ? <>
           {!says && !!c.said && <Typography className="tq-tk-said" sx={{ fontSize: 12.5, color: FAINT }}>{c.said}</Typography>}
@@ -78,6 +80,7 @@ export default /* @__PURE__ */ React.memo(function HeldSteps({ reviews, onChange
           {/* ...what came of it where the other button stood, and Approve itself its result */}
           <Typography data-tq-act-done="" className="tq-tk-when tq-tk-said" sx={{ textAlign: "right" }} title={c.said || undefined}>{says ? "" : pressed !== "handed" && reviews[0]?.DecidedAt && !past ? fmtDateTime(reviews[0].DecidedAt) : c.said}
             {c.url && !c.run && <> · <a href={safeHref(c.url)} target="_blank" rel="noreferrer" title={c.url}>{linkWords({ href: c.url, text: c.url })}</a></>}</Typography>
+          {took && <KeptPresses asWaited press={KEPT} took={took} />}
           <Result a={{ mark: pressed, label: past ? viewOf(reviews[0]).aside || ASIDE_SAID : pressed === "handed" ? c.stamp : pressed === "approved" ? `✓ ${approvedWord}` : pressed === "failed" ? "✗ Failed" : "✗ Dismissed" }} />
         </>}</Box></Box>}
       // ...THE STEP THAT FAILED SAYS SO, WHOLE, UNDER THE BAR, after a reload too (heldCard's error)

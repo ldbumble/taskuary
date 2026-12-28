@@ -190,12 +190,14 @@ export function ReviewCard({ id = "", kind = "", state = "waiting", label: title
   const kindWord = word || KIND_WORD[kind] || (kind ? kind[0].toUpperCase() + kind.slice(1) : "Card");
   const stamp = stampOf(after, no) || (failText && !info && !over ? { tone: "fail", word: no } : null);
   // ...THE BAR: its presses on the right, the primary last and filled; settled, the pressed button is the result, the time where the rest stood -
-  // over an unseen copy of the row it waited with, so the bar is the height it was (the owner, 2026-12-03: a card never changes size)
+  // with the presses he did not take greyed where they stood (the owner, 2026-12-27) - one he moved past took none: an unseen copy holds its height
   const mark = after ? after.mark === "aside" ? { ...after, line: after.label } : markOf(after) : null;
+  const took = after && tookOf(keptPress, after.working ? "approved" : after.mark || "approved");
   const bar = bulk ? null : after ? <Box data-tq-after="" {...(after.working ? { "data-tq-after-working": "" } : {})} className="tq-tk-bar">
-      {keptPress.length > 0 && <Box className="tq-tk-row" data-tq-kept-row="" aria-hidden="true"><KeptPresses shown asWaited press={keptPress} took={tookOf(keptPress, after.working ? "approved" : after.mark || "approved")} /></Box>}
+      {keptPress.length > 0 && !took && <Box className="tq-tk-row" data-tq-kept-row="" aria-hidden="true"><KeptPresses shown asWaited press={keptPress} /></Box>}
       <Box className="tq-tk-row">
         {after.working ? after.accepted && <span className="tq-tk-when tq-tk-said" role="status" style={{ textAlign: "right" }}>✓ Approved</span> : <When a={mark} at={at} />}
+        {took && <KeptPresses asWaited press={keptPress} took={took} />}
         <Result a={mark} />
       </Box></Box>
     : over ? <Box data-tq-moves="" data-tq-press-row="" data-tq-read-only="" className="tq-tk-bar"><Box className="tq-tk-row"><KeptPresses shown asWaited press={keptPress} /></Box></Box>
@@ -522,8 +524,9 @@ export const Ask = ({ f }) => {
     <Typography component="div" data-tq-ask-question="" sx={{ fontSize: 13, fontWeight: 600, color: INK, lineHeight: 1.4, mb: 0.5, overflowWrap: "anywhere" }}>
       {f.label}
       {/* ...UNANSWERED, SAID ON ITS QUESTION'S LINE, never a row of its own (the card gallery's size check, 2026-12-12: while a pick was pressed the
-          card read its answer back a beat later, and "No answer" stood as a row for that beat - the card grew 22 px and shrank again) */}
-      {!f.editable && !f.said && !f.value && <Typography component="span" data-tq-ask-answer="" sx={{ fontSize: 12, fontWeight: 400, color: FAINT, ml: 1, whiteSpace: "nowrap" }}>No answer</Typography>}</Typography>
+          card read its answer back a beat later, and "No answer" stood as a row for that beat - the card grew 22 px and shrank again) - its room
+          there, unseen, from the first draw: a question that filled its line wrapped as the note came, and grew the card (2026-12-27) */}
+      {((none) => <Typography component="span" {...(none ? { "data-tq-ask-answer": "" } : { "aria-hidden": "true" })} sx={{ fontSize: 12, fontWeight: 400, color: FAINT, ml: 1, whiteSpace: "nowrap", ...(none ? {} : { visibility: "hidden" }) }}>No answer</Typography>)(!f.editable && !f.said && !f.value)}</Typography>
     {/* ...THE AGENT'S LEAN UNDER ITS ONE QUESTION (C, Bold): what it found, what it would pick - quieter than the question */}
     {f.lean && <Typography data-tq-card-why="" data-tq-ask-lean="" sx={{ mt: -0.75, mb: 2, overflowWrap: "anywhere" }}>{f.lean}</Typography>}
     {/* ...SETTLED, EVERY CHOICE IT HAD, WHERE IT STOOD (the owner, 2026-12-04: "keep the options that were there just gray them out"): greyed,

@@ -804,4 +804,4 @@ def answer(store, tid: int, view: str, el: str, pick: str, asked: str = '', acto
     # ...heard as his press; drawn on the view he pressed, never as a chat line besides (it is not in general.PRESSES)
     from . import events, general
     events.add(store, int(tid), 'press', what=f'picked "{pick}"' + (f' for "{asked}"' if asked else '') + ' on your view')
-    return {'ok': True, 'pick': pick, 'told': general.to_agent(store, int(tid), '', actor, frm='taskuary', pressed=True) or ''}
+    return {'ok': True, 'pick': pick, 'told': general.to_agent(store, int(tid), '', actor, frm='taskuary', pressed=True, start=True) or ''}

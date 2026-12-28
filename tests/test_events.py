@@ -3,7 +3,7 @@
 Each turn of a conversation that goes on gets what happened since its cursor - a message, his line, a card's new state - each once, in one
 fixed shape, and the cursor moves. Driven down to the brain (a stub that keeps what it was handed), so each test reads what the model got.
 Invented people only."""
-import json, unittest
+import json, time, unittest
 from unittest import mock
 
 from taskuary import card, continuity, events, general, proposals, llm as llm_mod, turnend
@@ -117,6 +117,39 @@ class Events(unittest.TestCase):
             general.follow_up(s, tid, heard=lambda: heard.append(1), cut=True, wait=True)
         ses = general.session_for(tid); self.addCleanup(general.drop_session, tid); self.addCleanup(ses.close, learn=False, report=False)
         self.assertEqual((was, heard), ([[1]], [1]))
+
+    def test_a_wake_is_a_stored_row_until_its_turn_begins(self):
+        # the app closed while the agent came up: a check's verdict was in no queue and no event, and nothing ever told it
+        s = store(); tid = task(s); rows = []
+        with mock.patch.object(general.threading.Thread, 'start', lambda t: rows.append(s.get_dispatch(tid))):      # ...the process ends here
+            self.assertEqual(general.event_in(s, tid, 'CI: the importer check failed'), 'woke')
+        general._STARTING.pop(tid, None); turnend._BEHIND.pop(s, None)
+        self.assertEqual((rows[-1]['Turn'], rows[-1]['Brief']), (general.TURN_OWED, 'CI: the importer check failed'))
+        self.addCleanup(lambda: (general.session_for(tid) and general.session_for(tid).close(learn=False, report=False), general.drop_session(tid)))
+        during, up = [], general.start_session
+        with mock.patch.object(general, 'start_session', lambda st, t, **k: up(st, t)), mock.patch.object(Brain, '__call__', lambda b, system, user, **k: b.calls.append(user) or during.append(s.get_dispatch(tid)) or 'Done.'):
+            self.assertEqual(general.run_owed(s, tid), 'woke')                      # ...the next start of the app
+            for _ in range(200):
+                if during and not general.at_work(s, tid): break
+                time.sleep(0.05)
+        self.assertEqual((during, s.get_dispatch(tid)), ([None], None))
+        self.assertEqual(sum('importer check failed' in c for c in self.brain.calls), 1)
+
+    def test_a_wake_that_fails_leaves_its_words_for_the_next_turn(self):
+        s = store(); tid = task(s)
+        with mock.patch.object(general, 'start_session', side_effect=RuntimeError('no AI connected')):
+            general.event_in(s, tid, 'CI: the importer check failed', wait=True)
+        self.assertEqual(s.get_dispatch(tid)['State'], 'failed')
+        self.assertIn('importer check failed', self.say(s, tid, 'go on'))
+
+    def test_a_press_starts_the_agent_where_its_first_turn_left_nothing(self):
+        from taskuary import browsergate, landing, server, viewspec
+        s = store()
+        for press in (lambda t: browsergate._tell(s, t, 'You approved it: the command ran.', wake=True), lambda t: landing._hand_back(s, t, 'The owner pressed Merge on your branch.'),
+                      lambda t: viewspec.answer(s, t, 'plans', 'pick', 'Plan B')):
+            tid = s.create_task({'Title': 'Pilot plan', 'Kind': 'coding', 'Status': 'in_progress'}, 't')
+            with mock.patch.object(server, '_start_new_task', return_value={'started': True}) as start: press(tid)
+            self.assertEqual([c.args[0] for c in start.call_args_list], [tid])
 
     def test_a_turn_after_a_press_gets_exactly_that_event_once(self):
         s = store(); tid = task(s)

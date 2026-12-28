@@ -174,4 +174,6 @@ def fire(store, tid: int, what: str):
     """The agent's next turn, by the one road Taskuary's words to it take (general.to_agent), as a mail on its task goes: told, queued behind
     the turn at work, or its conversation carried on."""
     from . import general
-    return general.event_in(store, tid, TURN.format(what=what), wait=True)        # ...on its own thread (due): through once its turn is handed over
+    how = general.event_in(store, tid, TURN.format(what=what), wait=True, start=True)        # ...on its own thread (due): through once its turn is handed over
+    if not how: general.nobody(store, tid, f'The check-back came due and no agent could take it: {what}', 'router', 'its check-back is due')
+    return how

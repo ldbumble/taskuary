@@ -498,6 +498,30 @@ def test_an_adapter_that_will_not_start_runs_nothing_and_the_task_says_why(world
     assert any("couldn't start" in b and 'nothing ran' in b and 'Reinstall it' in b for b in said) and not any('terminal' in b for b in said)
 
 
+def test_a_start_that_failed_keeps_what_woke_it_and_runs_once_its_ai_answers(world, monkeypatch):
+    """The loop audit, 2026-12-27: checks came in on a coding task at rest, its adapter died as it came up, and the words were marked handed over -
+    no session, no note, no row, under a line that promised the start once it answers. The start is a stored row carrying them."""
+    from taskuary import clisetup, harness
+    s, tid, repo = world
+    monkeypatch.setattr(clisetup, 'signed_in', lambda name: True)
+    monkeypatch.setattr(blackboard, 'drain_later', lambda *a, **k: None)
+    s.add_transcript(tid, 'old', 'it worked here', 'coding', str(repo), None, 'claude')
+    monkeypatch.setenv('FAKE_ACP_FAIL', 'init')
+    assert general.event_in(s, tid, 'CI: the importer check failed') == 'told'
+    assert until(lambda: general.waits_on(s.get_dispatch(tid)) == 'claude' and not [x for x in terminal.SESSIONS.values() if x.task_id == tid])
+    assert [n['Note'] for n in s.waiting_notes(tid)] and 'importer check failed' in s.waiting_notes(tid)[0]['Note']
+    lines = lambda: [c for c in s.list_comments(tid) if general.FAILED_MARK in (c.get('Body') or '')]
+    assert len(lines()) == 1
+    assert waitroom.deliver(s, tid)['state'] == 'queued', 'the waiting room never starts it again on its own clock'
+    s._exec("UPDATE dispatchq SET NextAt='2026-01-01 00:00:00'"); blackboard.drain(s)               # ...a try of the queue's that fails too
+    assert until(lambda: s.get_dispatch(tid)['Attempts'] == 2 and not [x for x in terminal.SESSIONS.values() if x.task_id == tid])
+    assert len(lines()) == 1 and s.waiting_notes(tid)
+    monkeypatch.delenv('FAKE_ACP_FAIL')
+    harness.ready_again(s, 'claude'); blackboard.drain(s)
+    assert until(lambda: any('importer check failed' in t for x in terminal.SESSIONS.values() if x.task_id == tid for _k, t in x.history))
+    assert until(lambda: not s.get_dispatch(tid) and not s.waiting_notes(tid))
+
+
 @pytest.mark.parametrize('how', ['no adapter', 'a stranger'])
 def test_a_cli_without_an_adapter_and_a_strangers_task_keep_the_terminal(world, monkeypatch, how):
     s, tid, repo = world

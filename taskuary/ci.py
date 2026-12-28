@@ -309,11 +309,9 @@ def check_task(store, task_id: int) -> dict:
     if seen != was: _keep(store, task_id, {**record(store, task_id), 'checks': seen})
     if not told: return {'state': state, 'told': False}
     said = '\n'.join(_checks_said(*x[1:]) for x in news)
-    how = general.event_in(store, task_id, said, 'ci')
-    # no agent to tell: said on the task, back in front of the owner
-    if not how:
-        store.add_comment(task_id, 'ci', 'agent', said)
-        general.reopen(store, task_id, 'ci', 'reopen', {'why': 'its checks are in'}, also=('waiting', 'in_progress'))
+    how = general.event_in(store, task_id, said, 'ci', start=True)
+    if how == 'failed': general.untold(store, task_id, said, None)        # ...marked told above: its next turn hears it
+    if not how: general.nobody(store, task_id, said, 'ci', 'its checks are in')
     store.audit('task', task_id, 'checks_in', 'ci', detail={'on': {k: ck['state'] for k, _, _, ck in news}, 'how': how})
     return {'state': state, 'told': bool(how)}
 

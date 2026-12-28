@@ -96,6 +96,9 @@ def _unfence(s: str) -> str:
     return m.group(1) if m else str(s or '')
 
 
+COMING = set()                # tasks whose coding session is still coming up: a start that waited on his setup keeps its queue row until then (blackboard.went)
+
+
 class ACPCoding(Session):
     """One coding session on one ACP connection, registered in terminal.SESSIONS in a Term's shape (see the module's docstring)."""
     acp = True
@@ -106,6 +109,7 @@ class ACPCoding(Session):
                  resume: str = '', rows: int = 32, cols: int = 110, mode: str = 'full', sid: str = None):
         from . import blackboard as bb, proof, witness
         # `sid`: an idled-out session's own, brought back as the same run (wake) - its chat, its questions and its record stay one
+        COMING.add(task_id)
         self.sid, self.store, self.profile, self.model, self.mode = sid or uuid.uuid4().hex[:12], store, dict(profile), model, mode
         self.args = [str(a) for a in args]
         # ...its folder by its LONG name, as the agent names every file it touches: a temp checkout named by its 8.3 short name left each path
@@ -232,8 +236,10 @@ class ACPCoding(Session):
             agents.in_mode(self.client, launch, name)
         except Exception as e:
             return self._not_started(e)
-        from . import terminal as term
+        from . import blackboard, terminal as term
         term.bind_ext(self, self.client.session_id)
+        COMING.discard(self.task_id)
+        if self.store and self.task_id and general.waits_on(self.store.get_dispatch(self.task_id)) is not None: blackboard.went(self.store, self.task_id)      # ...up: a start that waited on it is no longer owed
         self.client.on_update, self.client.permit = self._update, self._permit
         threading.Thread(target=self._watch, daemon=True).start()
         while self.alive:
@@ -302,8 +308,18 @@ class ACPCoding(Session):
         from . import clisetup
         try: out = clisetup.signed_in(self.cli) is False
         except Exception: out = False
-        why = agents.signed_out_msg(self.cli, 'not signed in', self.cli) if out else str(agents.start_failed(self.cli, _said(e)))
-        general.say_failure(self.store, self.task_id, [], why)
+        no = e if general.waits_for_setup(e) else agents.engine_failed(self.cli, 'not signed in', self.cli) if out else agents.start_failed(self.cli, _said(e))
+        why = general.waits_for_setup(no)
+        # ...AND THE START ITS LINE PROMISES IS KEPT (the loop audit, 2026-12-27: "this task starts once it answers", and no row held it): queued on
+        # what it waits on, as a start refused before its session is (terminal.start_on_task), with the notes it was carrying put back
+        queued = ''
+        if not (getattr(self, 'closing', False) or (self.store.get_task(self.task_id) or {}).get('Status') in (None, 'done', 'dropped')):
+            from . import waitroom
+            waitroom.back(self.store, self.task_id, self.started)
+            queued = general.queue_retry(self.store, self.task_id, no, why, agent=self.agent)
+        COMING.discard(self.task_id)
+        # ...said once - a later try of the queue's own is its row's count - and under every line of his that began one
+        if queued or not general.waits_on(self.store.get_dispatch(self.task_id)) or any(k == 'you' for k, _ in self.history): general.say_failure(self.store, self.task_id, [], why)
         term.release_task(self.store, self.task_id, 'terminal')
         self._emit(None)
 

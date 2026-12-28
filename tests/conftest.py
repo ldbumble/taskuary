@@ -116,6 +116,16 @@ def _blocked(kind, target):
     raise AssertionError(f'P0-ISOLATION blocked unmocked {kind}: {target}')
 
 
+@pytest.fixture(scope='session', autouse=True)
+def _the_chat_log_worker_is_a_real_thread():
+    """Started before any test: many tests run threads in line, and the one that first needed this worker ran its endless loop inside itself -
+    a hang that came and went with the order files ran in (2026-12-28)."""
+    import threading
+    from taskuary import chatlog
+    if not (chatlog._SOON_T[0] and chatlog._SOON_T[0].is_alive()):
+        chatlog._SOON_T[0] = threading.Thread(target=chatlog._soon_loop, daemon=True, name='chatlog-cards'); chatlog._SOON_T[0].start()
+
+
 @pytest.fixture(autouse=True)
 def _answered_calls_end_with_their_test():
     "Taskuary's answers by call id (chatlog.answer) are the test's: a stand-in's `c1` answered in one read as answered in the next."
@@ -164,7 +174,9 @@ def _sessions_and_browser_watchers_end_with_their_test():
     # every road that opens a session on a thread of its own (CI, Windows, 2026-12-11: a session of an earlier test's task 1 was filed after
     # its teardown and stood in every later test's registry, a live session for test_no_ai_no_start's task 1)
     end = time.monotonic() + 5
-    for t in [t for t in threading.enumerate() if t not in threads and t.name.startswith(STARTS)]: t.join(max(0, end - time.monotonic()))
+    # ...and what one of them starts in turn: a sign-in's end (_continue) wakes its agent on a thread of its own (the full run, 2026-12-28)
+    on = lambda: [t for t in threading.enumerate() if t not in threads and (t.name.startswith(STARTS) or '(_continue)' in t.name)]
+    while (left := on()) and time.monotonic() < end: left[0].join(max(0, end - time.monotonic()))
     if (term := _sys.modules.get('taskuary.terminal')) is not None:
         for k in set(term.SESSIONS) - had: term.SESSIONS.pop(k, None)
     if (bv := _sys.modules.get('taskuary.browserview')) is not None:

@@ -2,6 +2,10 @@
 
 What each release changed, newest first. Ask the Assistant "what changed in the last update?" and it reads this page.
 
+## 0.5.1.21 - 2026-12-28
+
+- What the full run found: one review twice after a restart, a closed task told as replied, a sign-in with no receipt
+
 ## 0.5.1.20 - 2026-12-28
 
 - A card whose press failed no longer hides what comes after it

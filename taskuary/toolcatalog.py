@@ -235,6 +235,11 @@ RUNS = {'task.create_from_text': "kind general or coding STARTS at once on a tas
                                  "ASKS name that task and where it stands; any other kind waits in New for the owner's press"}
 # ...and the acts whose button is a page's alone: the page comes up at the thing, the owner presses there
 PAGED = frozenset({'rule.change', 'deleted.restore', 'hub.comment', 'hub.vote', 'page.open'})
+# WHAT A LINE OF HIS MAY RUN IN METACHAT, where what he says is about any of his work and what was read for it may be a stranger's words: only what
+# reads, or brings a page or a card up for his own press (SHOWS: there by the desk's road). EVERY OTHER KIND IS PUT TO HIM WITH ITS BUTTON - one
+# added to this table is, until it is classed here. His words for an agent are neither: whom they go to is his to name (metachat.goes_to)
+SHOWS = PAGED | {'connection.create', 'hub.publish'}
+def held(kind: str) -> bool: return kind not in READS and kind not in SHOWS and kind not in ('issue.draft', 'review.each', 'button.light', 'meeting.new', 'script.start')
 INSTANT = frozenset({'report.run', 'report.pause', 'report.resume', 'report.route', 'report.edit', 'setting.set', 'task.defer', 'task.watch',
                      'connection.test', 'connection.pause', 'connection.resume', 'script.start'})
 
@@ -676,7 +681,9 @@ NOW = {'app.repair': ('run the simple repair app.health named for a part of Task
                        'scrubbed and comes up under your answer for them to read, edit and submit on GitHub themselves - nothing is filed from here')}
 NOW_NEEDS = {'app.repair': (('name',), ('how',)), 'issue.draft': (('kind',), ('trying', 'happened'))}     # each tuple: one of these
 # ...and the coding agents' tools, on the owner's phone in Developer mode alone (devphone.py): with it off they are no tool at all
-def runs_now(kind: str) -> bool: return kind in READS or kind in NOW or devphone.runs(kind)
+def runs_now(kind: str) -> bool:
+    from .concierge import asks_first
+    return kind in READS or kind in NOW and not asks_first(kind) or devphone.runs(kind)
 
 
 def valid(kind: str, params: dict) -> str:

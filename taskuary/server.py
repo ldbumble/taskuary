@@ -2296,6 +2296,12 @@ def _run_kind(op: dict, background: BackgroundTasks):
         try: return memory.mark(store, str(p.get('key') or ''), how)
         except LookupError as e: raise HTTPException(404, str(e))
         except ValueError as e: raise HTTPException(409, str(e))
+    if kind in ('problems.dismiss', 'advisor.ideas', 'app.repair'):
+        # ...the chat's own acts, on the press MetaChat put to him (concierge.asks_first): what each says it did is what came of it
+        from . import concierge
+        dock = general.dock_task(store, ACTOR)[0]['TaskId']
+        try: return {'said': concierge._trouble(store, kind, p) if kind == 'app.repair' else (concierge._bell(store, dock, p, ACTOR) if kind == 'problems.dismiss' else concierge._lookout(store, dock))['say']}
+        except concierge.CallMiss as e: raise HTTPException(422, str(e))
     if kind == 'people.relate':
         from . import orgchart
         try: return orgchart.relate(store, p.get('who'), p.get('relation'), p.get('owns'), p.get('drops'), bool(p.get('forget')), ACTOR)
@@ -8035,16 +8041,24 @@ def metachat_read(rev: str = ''):
     from . import metachat
     return _revisioned(metachat.snapshot(store), rev)
 
-class MetaTurnBody(BaseModel): line_id: str; text: str = ''; attachments: list[str] = []; to: int | None = None; target: str | None = None
+class MetaTurnBody(BaseModel): line_id: str; text: str = ''; attachments: list[str] = []; to: int | None = None; target: str | None = None; ask: bool = False
+class MetaAct(BaseModel): version: int; yes: bool = True
 class MetaPickBody(BaseModel): tid: int | None = None
 
 @app.post('/api/metachat/turn')
 def metachat_turn(body: MetaTurnBody):
     "His line in MetaChat, once by its name (metachat.turn): the Assistant's to read, or straight to the task he addressed it to (`to`)."
     from . import general, metachat
-    try: return metachat.turn(store, body.line_id, body.text, prompt_images(body.attachments), body.to, body.target)
+    try: return metachat.turn(store, body.line_id, body.text, prompt_images(body.attachments), body.to, body.target, ask=body.ask)
     except general.Stale as e: raise HTTPException(409, str(e))
     except ValueError as e: raise HTTPException(422, str(e))
+
+@app.post('/api/metachat/act/{oid}')
+def metachat_act(oid: str, body: MetaAct):
+    "His press on what the Assistant put to him there, or his no to it: once."
+    from . import general, metachat
+    try: return metachat.act(store, oid, body.version, body.yes)
+    except general.Stale as e: raise HTTPException(409, str(e))
 
 @app.post('/api/metachat/passed/{oid}')
 def metachat_pick(oid: str, body: MetaPickBody):

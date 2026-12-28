@@ -1763,22 +1763,28 @@ def reads_hub(task: dict | None) -> bool:
 
 
 def dock_task(store, actor='owner') -> tuple[dict, bool]:
-    """Return the one durable guide conversation shared by desktop and remote chat - MetaChat's is its own (metachat.SEAT)."""
+    """Return the one durable guide conversation shared by desktop and remote chat - MetaChat's is its own (metachat.SEAT) - made where there is none,
+    once: two first writes at the same time make one."""
+    if task := dock_of(store): return task, False
+    with store.one_write():
+        if task := dock_of(store): return task, False
+        tid = store.create_task({
+            'Title': 'Taskuary guide',
+            'Summary': 'An always-available walkthrough of the work rail, outstanding work, reviews, and agent output.',
+            'Kind': 'general', 'Status': 'open', 'Priority': 'normal',
+            'Source': 'assistant', 'SourceRef': DOCK_TAG,
+        }, actor, numbered=False)        # a conversation, not work: it takes no TQ number (store.INTERNAL_TASK_BASE)
+        store.set_setting(_dock_key(), str(tid), actor)
+        store.audit('task', tid, 'create_assistant_dock', actor)
+        return store.get_task(tid), True
+def _dock_key() -> str:
     from . import metachat, railwalk
-    key = 'assistant_dock_task_id' + (f':{metachat.SEAT}' if railwalk.seat() == metachat.SEAT else '')
-    raw = store.get_setting(key)
+    return 'assistant_dock_task_id' + (f':{metachat.SEAT}' if railwalk.seat() == metachat.SEAT else '')
+def dock_of(store) -> dict | None:
+    "That conversation as it stands - None where nothing was said yet: a read makes none."
+    raw = store.get_setting(_dock_key())
     task = store.get_task(int(raw)) if str(raw or '').isdigit() else None
-    if task and is_dock(task) and task.get('Status') not in ('done', 'dropped'):
-        return task, False
-    tid = store.create_task({
-        'Title': 'Taskuary guide',
-        'Summary': 'An always-available walkthrough of the work rail, outstanding work, reviews, and agent output.',
-        'Kind': 'general', 'Status': 'open', 'Priority': 'normal',
-        'Source': 'assistant', 'SourceRef': DOCK_TAG,
-    }, actor, numbered=False)        # a conversation, not work: it takes no TQ number (store.INTERNAL_TASK_BASE)
-    store.set_setting(key, str(tid), actor)
-    store.audit('task', tid, 'create_assistant_dock', actor)
-    return store.get_task(tid), True
+    return task if task and is_dock(task) and task.get('Status') not in ('done', 'dropped') else None
 
 
 def retire_dock(store, actor='owner'):

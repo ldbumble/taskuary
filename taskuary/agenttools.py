@@ -2192,7 +2192,7 @@ def _call(store, tid: int, name: str, args: dict, doors: dict, skip=()) -> str:
         it = str(a['item']).strip().strip('[]')
         done = str(a.get('done', True)).lower() != 'false'
         if done and any(i['id'] == it for i in store.task_checklist(int(tid))) \
-                and (tied := card.tie(store, tid, it)):
+                and (tied := card.tie(store, tid, it, _turn_began(store, tid))):
             return answer(not_done=f'[{it}] is not ticked: it ticks as his press on the card {_named_cards(store, tid, tied)} goes', next='nothing to do for it until then')
         got = doors['tick'](tid, str(a['item']), done)
         if done and (bad := _failed_now(store, tid)) and isinstance(got, dict):

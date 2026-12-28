@@ -97,7 +97,7 @@ ALLOWED_WRITES = (
     r'^/api/terminals/\d+/resize$',
     # the Assistant page: the pipe's own memory, the concierge's turns and the greeting when the visitor sits down
     # (arrive) - the demo's database, the demo's canned brain, nothing real behind either (funnel.py, concierge.py, welcome.py)
-    r'^/api/(funnel/settle|concierge/(next|act|ai|setup|arrive)|assistant/dock)$',
+    r'^/api/(funnel/settle|concierge/(next|act|ai|setup|arrive)|assistant/dock(/new)?)$',
     r'^/api/walk/(start|next|back|open|leave)$',     # the walk's own moves (railwalk): the demo's rail, the demo's closes (LOCAL_OPS)
     r'^/api/owed/\d+/not-owed$',                       # Not owed on the opening page: a row of the demo's own ledger closed, nothing sent
     # THE CARD'S OWN BUTTONS (U8, 2026-10-17): Mark done, Remind me and a draft were all refused, with "Report this bug" under
@@ -1170,7 +1170,6 @@ def seed_scripts(store, f) -> int:
 def seed_agent_day(store, f) -> int:
     """The general agent's finished work on six of the morning's asks. Returns how many messages it wrote."""
     from . import chatlog, config, general, outputs, reports, turnend, verdicts
-    from .store import task_ref
     made, tids = 0, {}
     # ...six more rows than the rail's old cap held (funnel_max, a retained value nothing applies now)
     store.set_setting('funnel_max', '40', 'demo')
@@ -1272,7 +1271,8 @@ def seed_agent_day(store, f) -> int:
     said(t, 285.6, 'turn', None,
          {'did': f'Built **[Vendor spend, weekly](#report={sid})** on six months of AP payments, beside your reports. It refreshes Mondays at 7:00. '
                  f'The last 7 days came to **${last:,.0f}**; Alvarez Supply is the biggest vendor, **{alvarez:.0%}** of all spend. '
-                 f"She asked on Teams. What same-day pay would add to it is in [{task_ref(tids['research'])}](#task={tids['research']})."})
+                 f'Its invoice that is past due is {_task_link(store, "Invoice 88213 - past due")}. '
+                 'She asked on Teams.'})
 
     # 4. A RESEARCH ANSWER with its sources, and the decision it leaves with the owner
     t = tids['research']

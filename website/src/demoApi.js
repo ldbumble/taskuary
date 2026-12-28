@@ -481,6 +481,13 @@ const write = (method, url, body) => {
   const trusted = method === "post" && p.match(/^\/api\/tasks\/(\d+)\/trust$/);
   if (trusted) { const c = state["/api/tasks/detail"]?.[`${trusted[1]}:conversation`]; if (c) c.hold = null; return { origin: "trusted", why: "", started: "" }; }
 
+  // New chat: the conversation is put away and the walk starts at the top (server._fresh_walk)
+  if (method === "post" && p === "/api/assistant/dock/new") {
+    scriptedAssistant.messages = [];
+    for (const item of scriptedAssistant.pile.items) delete item.surfaced;
+    scriptedAssistant.pile.rev = `demo-assistant-${++nextId}`;
+    return { ok: true };
+  }
   if (method === "post" && p === "/api/concierge/next") return scriptedNext(body?.key || null, body?.only || null);
   // THE WALK'S OWN ROUTES (railwalk, 2026-10-30): the page posts every move here; the static demo stands in for railwalk with its script -
   // a close takes its row off, Back is the row above, the rest walk on as the scripted Next does

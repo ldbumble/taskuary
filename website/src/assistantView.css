@@ -169,8 +169,11 @@
 .tq-pile-row [data-tq-activity]:hover { text-decoration: underline; text-underline-offset: 2px; }
 .tq-pile-row .sub { font-size: 11.5px; line-height: 1.5; padding: 2px 0 0 28px; color: var(--tq-secondary, #6e685f); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tq-pile-empty { padding: 56px 24px 24px; text-align: center; color: var(--tq-secondary, #6e685f); font-size: 11.5px; line-height: 1.5; }
-.tq-pile-empty .mark { display: block; font-size: 30px; line-height: 1; color: var(--tq-success, #3c5740); }
-.tq-pile-empty b { display: block; color: var(--tq-success, #3c5740); font-size: 15px; margin: 6px 0 4px; }
+.tq-pile-empty .mark { display: block; font-size: 30px; line-height: 1; color: var(--tq-muted, #6e685f); }
+.tq-pile-empty b { display: block; color: var(--tq-text, #2b2a26); font-size: 14px; margin: 6px 0 4px; text-wrap: balance; }
+/* ...green is All done's alone: a list that did not load, or has no AI to sort it, read as good news */
+.tq-all-done .mark, .tq-all-done b { color: var(--tq-success, #3c5740); }
+.tq-all-done b { font-size: 15px; }
 /* reaching clear (AllDone, the owner 2026-11-06): a short confetti burst over the empty rail, the line landing just after it */
 .tq-all-done { position: relative; }
 .tq-all-done-confetti { position: absolute; left: 0; top: 0; width: 100%; height: 260px; pointer-events: none; }
@@ -181,6 +184,8 @@
 /* ── the chat ─────────────────────────────────────────────────────────────────────────────── */
 /* what he must read, over the item: a failed press, or a line with its way on (AssistantView saidStrip) */
 .tq-said { flex: 0 0 auto; max-height: 30%; overflow-y: auto; padding: 8px 20px; border-bottom: 1px solid var(--tq-border, #e1dcd5); }
+/* a line whose only button stands in the bar draws nothing here: its strip stood empty over the day (the owner, 2026-12-28: "why is there 2 lines??") */
+.tq-said:empty { display: none; }
 @media (max-width: 600px) { .tq-said { padding: 8px 12px; } }
 .tq-chat-head { display: flex; align-items: center; gap: 8px; padding: 4px 10px 4px 12px; border-bottom: 1px solid var(--tq-border, #e1dcd5); background: var(--tq-panel, #fffdfb); }
 .tq-chat-head .who b { display: inline; font-size: 13px; color: var(--tq-text, #262521); font-weight: 600; letter-spacing: .2px; }

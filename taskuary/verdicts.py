@@ -814,7 +814,7 @@ QUIET = contextvars.ContextVar('verdicts_quiet', default=False)
 
 
 def yolo_pressed(rv: dict) -> bool:
-    "Was card `rv` pressed by Run without asking, not by him - what he did not press says nothing about him (learning)."
+    "Was card `rv` pressed for him (yolo), not by him - what he did not press says nothing about him (learning)."
     try: return bool((json.loads(rv.get('Auto') or 'null') or {}).get('yes'))
     except (ValueError, AttributeError): return False
 
@@ -873,13 +873,15 @@ def _pressed(store, rv: dict, verb_in: str, *a, closes: bool = False, always: bo
             from . import flow
             out['always'] = flow.grant(store, fr, a[2] if len(a) > 2 else kw.get('actor', 'owner'), ran=True)
         # ...his yes on a proposed card is written down for the one rule (gate). A held act's own gate writes its own (perform)
-        if out.get('ok') and rv.get('Kind') == 'action' and rv.get('TaskId') and verb_in in ('approve', 'edit'):
-            from . import gate, proposals
+        from . import gate, proposals
+        # ...a connector call that then failed is his yes to that kind of thing all the same (the owner, 2026-12-28: "whoever brings up the cards should know
+        # earlire approvals count") - never a merge: one refused for commits pushed since is read again, on his press
+        if (out.get('ok') or out.get('act_failed') and proposals._action(rv) == 'run_tool') and rv.get('Kind') == 'action' and rv.get('TaskId') and verb_in in ('approve', 'edit'):
             if not scope and proposals._action(rv) not in proposals.HELD_ACTS:
                 from . import yolo
                 from .store import his_edit
                 d = proposals._draft(rv)
-                keys = [gate.card_key(d), *gate.like_yes(store, rv['TaskId'], d, rv['ReviewId'])]
+                keys = [*([gate.card_key(d)] if out.get('ok') else []), *gate.like_yes(store, rv['TaskId'], d, rv['ReviewId'])]
                 if (verb_in == 'approve' and not out.get('act_failed') and not out.get('send_error')
                         and (a[2] if len(a) > 2 else kw.get('actor', 'owner')) == 'owner'
                         and (a[0] if a else kw.get('final_text')) is None
@@ -1235,9 +1237,9 @@ def _decide(store, rv: dict, verb_in: str, final_text: str = None, note: str = N
                     ran = getattr(e, 'ran', False) and not (isinstance(e, proposals.ChecksRed) and e.offers)       # ...one with a way on of its own on the card waits
                     # ...AND ONE ITS CONNECTION REFUSED (a 401: the token expired, walk 28) is past once he reconnects: its connection reads
                     # signed out (connectorcatalog.signed_out), so the card draws Connect beside its Try again (server: the cards' `connect`)
-                    from .say import _status
-                    auth, cid = ran and _status(e) == 401, str(proposals._draft(rv).get('connector_id') or '')
-                    if auth and cid.isdigit(): store.touch_connector(int(cid), error=str(e) if _status(RuntimeError(str(e))) == 401 else f'401 Unauthorized - {e}')
+                    from .say import turned_away
+                    auth, cid = ran and turned_away(e), str(proposals._draft(rv).get('connector_id') or '')
+                    if auth and cid.isdigit(): store.touch_connector(int(cid), error=str(e) if turned_away(RuntimeError(str(e))) else f'401 Unauthorized - {e}')
                     again = ran and (proposals.passing(e) or auth) and not rv.get('ActRetry')
                     _TELLING.add(rid); store.review_act_failed(rid, str(e), actor, retry=again)     # the card says it after a reload, and its agent hears it (told)
                     if again and proposals.left(rv, final, fields):

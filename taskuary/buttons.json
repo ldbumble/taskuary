@@ -33,7 +33,7 @@
     "decline_invite":  {"label": "Decline", "hint": "Declines the invite - the organizer is told at this press", "row": ["decline_invite"], "states": {"busy": "Declining…", "done": "Declined"}},
     "propose_time":    {"label": "Propose a new time", "hint": "Asks the invite's agent to propose a new time - its answer waits for your Send", "row": ["propose_time"], "states": {"busy": "Proposing…", "done": "New time proposed"}},
     "find_time":       {"label": "Find a time", "hint": "Asks the task's agent to find a time that fits what they asked - its invite waits for your Send", "row": ["find_time"]},
-    "prepare":         {"label": "Prepare", "hint": "An agent reads your saved mail and chats about the people in this meeting and its subject, and files a short brief on the meeting's task - it writes to nobody", "row": []},
+    "prepare":         {"label": "Prepare", "hint": "An agent reads your saved mail and chats about the people in this meeting and its subject, and says what needs to be done for it - in the meeting's task, which opens. It writes to nobody", "row": []},
     "let_go":          {"label": "Let it go", "hint": "Puts it down: the step is dropped or the follow-up closed", "row": []},
     "elsewhere":       {"label": "They answered elsewhere", "hint": "Say where they answered - the step closes as done", "row": []},
     "test_connection": {"label": "Test it", "hint": "Asks the connection again, here", "row": []},

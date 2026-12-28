@@ -841,7 +841,7 @@ def _walk(store, src, tid, trigger, llm, ctx, recs, repairs, rec, start, t0, *, 
              + '.'
              # ...and an email that did not go is what the run left the owner: the outcome says it, not only its step's line
              + (f" {plural(len(held), 'email')} {'waits' if len(held) == 1 else 'wait'} for your Send." if (held := [r for r in recs if r.get('kind') == 'draft' and r.get('review_id')]) else ''))
-    if (in_chat or cfg.get('show_result') is True) and stop is None and closed is None and not agent:
+    if (in_chat or cfg.get('show_result') is True or cfg.get('keep_open') is True) and stop is None and closed is None and not agent:
         words = result_text(recs, words)
     store.set_report_run_steps(rid, recs, failed, error, ms, words); chatlog.ran(store, tid)
     # ...A RUN THAT STOPS KEEPS WHAT ITS STEPS READ, WHOLE (the stress round, 2026-11-18): the record holds BODY_CAP of each, and the run that
@@ -860,10 +860,11 @@ def _walk(store, src, tid, trigger, llm, ctx, recs, repairs, rec, start, t0, *, 
     # ...done when nothing waits HERE. A draft step's review sits on a task of its own (outbox.compose) and is answered there: counting
     # it kept every run that drafts a mail open as "not started yet", offering Send to agent after every step had run (walk 2026-10-21)
     # ...and nothing else on it still working: the run is not the only hand on its task (workerstate.live_work, 2026-11-01)
-    elif not in_chat and stop is None and closed is None and not any(r.get('review_id') and r.get('task_id') in (None, tid) for r in recs) \
+    elif not in_chat and cfg.get('keep_open') is not True and stop is None and closed is None and not any(r.get('review_id') and r.get('task_id') in (None, tid) for r in recs) \
             and not workerstate.live_work(store, tid, skip=('routine',)):
         from . import concierge
         show = cfg.get('show_result') is True
+        store.set_run_visibility(rid, show)
         if show:
             store.add_comment(tid, 'workflow', 'agent', workflows.TO_READ + '.')
         concierge.close_task(store, tid, 'workflow', save=False, read=not show)

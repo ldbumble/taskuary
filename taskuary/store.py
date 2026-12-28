@@ -858,6 +858,8 @@ CREATE TABLE IF NOT EXISTS chatlog (Id INTEGER PRIMARY KEY, TaskId INTEGER NOT N
 -- ...and a card a call raised, whether that call still waits at it (`Held`: waits | answered | gone) and in which process (`Boot`) - cardrow.py
 -- ...and a card that is over, its view as it settled ({review id: view}, card.settle) - written once, drawn as it is; NULL while it is live
 CREATE INDEX IF NOT EXISTS idx_chatlog ON chatlog(TaskId, Id);
+-- ...and each row's name (chatlog._NAMED) without its body: what moved in a long chat is asked of this alone
+CREATE INDEX IF NOT EXISTS idx_chatlog_named ON chatlog(TaskId, Id, Rev, Key, Kind, State, Parent, Held, At);
 DROP INDEX IF EXISTS one_live_card;
 -- ...A CARD'S PLACE IS WRITTEN ONCE (one transcript, pass 3): its row never changes its place in the log or the turn it stands in
 CREATE TRIGGER IF NOT EXISTS chatlog_card_stays BEFORE UPDATE OF Id, Parent ON chatlog WHEN OLD.Kind='card' AND (NEW.Id != OLD.Id OR NEW.Parent IS NOT OLD.Parent)
@@ -1745,6 +1747,7 @@ class SQLiteStore:
             if 'NotNeeded' not in rvcols: self.cx.execute('ALTER TABLE review ADD COLUMN NotNeeded TEXT')
             # ...and the BULK CARD it is one row of (bulkcard.py): many of the same act raised together, one card, one press for them all
             if 'Batch' not in rvcols: self.cx.execute('ALTER TABLE review ADD COLUMN Batch TEXT')
+            self.cx.execute('CREATE INDEX IF NOT EXISTS idx_review_batch ON review(Batch) WHERE Batch IS NOT NULL')
             # ...WHICH CARD OF MANY ITS CALL CHOSE (`Form`: tabs, else the list - cardrow.tabs) and WHAT ITS RUN DID WITH THIS ROW (`Went`: ok | left |
             # why not - bulkcard.run), each on the row itself. Rows filed before the form was kept read as they were drawn then, written once
             if 'Form' not in rvcols:
@@ -1804,7 +1807,7 @@ class SQLiteStore:
             if 'SwarmSkill' not in tcols: self.cx.execute('ALTER TABLE task ADD COLUMN SwarmSkill TEXT')
             if 'SwarmStarted' not in tcols: self.cx.execute('ALTER TABLE task ADD COLUMN SwarmStarted INTEGER DEFAULT 0')
             if 'AgentPair' not in tcols: self.cx.execute('ALTER TABLE task ADD COLUMN AgentPair TEXT')
-            # ...and his "run without asking" on it (yolo.py): set in New or on the task's head, never by an agent
+            # ...his "run without asking" switch, gone since 2026-12-28 (every task does): read still on a stranger's task he had it on for (yolo.on)
             if 'Yolo' not in tcols: self.cx.execute('ALTER TABLE task ADD COLUMN Yolo INTEGER DEFAULT 0')
             # a GOAL is a task with a done-when sentence and a date; its boxes may point at child tasks, which carry the
             # parent (spec 2026-10-12, goals as tasks). Derived everywhere from DoneWhen - no kind, no second object.
@@ -1970,7 +1973,7 @@ class SQLiteStore:
             rcols = {r[1] for r in self.cx.execute('PRAGMA table_info(review)')}
             if 'Deliver' not in rcols:
                 self.cx.execute('ALTER TABLE review ADD COLUMN Deliver TEXT')
-            # ...who pressed it when he did not: Run without asking, and its second look's answer (yolo.stamp)
+            # ...who pressed it when he did not: the second look's answer (yolo.stamp)
             if 'Auto' not in rcols: self.cx.execute('ALTER TABLE review ADD COLUMN Auto TEXT')
             icols = {r[1] for r in self.cx.execute('PRAGMA table_info(invoice_item)')}
             if 'TemplateInvoiceId' not in icols:
@@ -2024,6 +2027,7 @@ class SQLiteStore:
             rrcols = {r[1] for r in self.cx.execute('PRAGMA table_info(report_run)')}
             if 'StepsJson' not in rrcols: self.cx.execute('ALTER TABLE report_run ADD COLUMN StepsJson TEXT')
             if 'TaskId' not in rrcols: self.cx.execute('ALTER TABLE report_run ADD COLUMN TaskId INTEGER')
+            if 'ShowResult' not in rrcols: self.cx.execute('ALTER TABLE report_run ADD COLUMN ShowResult INTEGER')
             if 'RepairsJson' not in rrcols: self.cx.execute('ALTER TABLE report_run ADD COLUMN RepairsJson TEXT')   # flow.py self-repairs
             # what each AI call used (aiusage.py, 2026-11-06)
             brcols = {r[1] for r in self.cx.execute('PRAGMA table_info(brainroute)')}
@@ -2915,7 +2919,7 @@ class SQLiteStore:
             if cur.rowcount: self._writes += 1
             return cur.rowcount == 1
 
-    def create_task(self, fields, actor, numbered=True, *, debate=None, yolo=False, swarm=None):
+    def create_task(self, fields, actor, numbered=True, *, debate=None, swarm=None):
         # TaskId is a rowid, and SQLite hands a DELETED one straight back to the next insert.
         # TQ-0034 was three different tasks in one morning: a refund thread at 08:19 (with a
         # live agent on it), deleted at 10:11, the id reused twice more by lunchtime - and the
@@ -2931,7 +2935,7 @@ class SQLiteStore:
         with self.idlock:
             tid = self._insert('task', {**fields, 'Goal': _goal(fields), 'TaskId': self._next_task_id() if numbered else self._next_internal_id()},
                                 TASK_COLS + ('TaskId', 'Goal'), {'CreatedBy': actor, 'CreatedAt': _now(),
-                                **({'SwarmPick': swarm['pick'], 'SwarmSkill': swarm['skill']} if isinstance(swarm, dict) else {'SwarmPick': swarm} if swarm else {}), **({'AgentPair': debate} if debate else {}), **({'Yolo': 1} if yolo else {})})
+                                **({'SwarmPick': swarm['pick'], 'SwarmSkill': swarm['skill']} if isinstance(swarm, dict) else {'SwarmPick': swarm} if swarm else {}), **({'AgentPair': debate} if debate else {})})
         # ...his ask on the record (ledger.his_line): the files New attached to it, the addresses he gave in it
         if fields.get('Files') or (fields.get('OriginBase') == 'owner' and '@' in str(fields.get('Summary') or '')):
             from . import ledger
@@ -5591,6 +5595,10 @@ class SQLiteStore:
     def set_report_run_repairs(self, rid: int, repairs: list) -> None:
         """The repairs a run made to its own steps (flow.execute), each with the steps it replaced - what Undo puts back."""
         self._exec('UPDATE report_run SET RepairsJson=? WHERE RunId=?', (json.dumps(repairs or [], default=str), int(rid)))
+    def set_run_visibility(self, rid: int, show: bool) -> None:
+        """Snapshot the close decision on this run. NULL on older runs means consult the legacy close note."""
+        self._exec('UPDATE report_run SET ShowResult=? WHERE RunId=?', (int(show), rid))
+
     def report_run_of_task(self, tid: int):
         """The newest workflow run that belongs to this run task - its steps, for the task card."""
         r = self._one('SELECT *, length(Inputs) InputChars FROM report_run WHERE TaskId=? ORDER BY RunId DESC LIMIT 1', (int(tid),))
@@ -5605,7 +5613,7 @@ class SQLiteStore:
     def report_runs(self, sid: int, limit: int = 60) -> list:
         """The history, newest first, WITHOUT the inputs (14KB each) - get_report_run fetches one whole."""
         return [self._run_row(r) for r in self._rows('SELECT RunId, SourceId, At, Type, Title, Ms, Subject, MessageId, Failed, Error, Said, LinesJson, ReviewedJson, '
-                                                      'StepsJson, TaskId, RepairsJson, length(Inputs) InputChars FROM report_run WHERE SourceId=? ORDER BY RunId DESC LIMIT ?', (sid, limit))]
+                                                      'StepsJson, TaskId, RepairsJson, ShowResult, length(Inputs) InputChars FROM report_run WHERE SourceId=? ORDER BY RunId DESC LIMIT ?', (sid, limit))]
     def get_report_run(self, rid: int):
         r = self._one('SELECT *, length(Inputs) InputChars FROM report_run WHERE RunId=?', (rid,))
         return self._run_row(r) if r else None
@@ -5617,6 +5625,7 @@ class SQLiteStore:
         return {'runId': r['RunId'], 'sourceId': r['SourceId'], 'at': r['At'], 'type': r['Type'], 'title': r['Title'], 'ms': r['Ms'], 'subject': r['Subject'],
                 'messageId': r['MessageId'], 'failed': bool(r['Failed']), 'error': r['Error'], 'said': r['Said'], 'lines': j(r.get('LinesJson')) or [],
                 'reviewed': j(r.get('ReviewedJson')), 'inputChars': r.get('InputChars') or 0, 'steps': j(r.get('StepsJson')), 'taskId': r.get('TaskId'), 'repairs': j(r.get('RepairsJson')) or [], **({'inputs': r['Inputs']} if 'Inputs' in r else {}),
+                **({'showResult': bool(r['ShowResult'])} if r.get('ShowResult') is not None else {}),
                 **({'summary': r['Summary']} if 'Summary' in r else {})}
 
     def thread_messages(self, conversation_id=None, subject=None, limit=40):
@@ -6438,9 +6447,10 @@ class SQLiteStore:
         if not review: return
         if review.get('TaskId'):                # ...raised, pressed, sent, withdrawn, set aside or failed: its card says so where it stood
             from . import chatlog                # ...put by the log's own worker, never under what this write's caller holds (advance_soon)
+            from .card import press_failed
             # ...and a card settled lets in what came while it waited (chatlog.came_in): the settle is that write, never a later read
-            # ...its row's state in this write (the one state: cardrow.waiting) - one still pending settles nothing: its claim, its words, its failure
-            if review.get('Status') != 'pending': chatlog.settle_rows(self, review['TaskId'])
+            # ...its row's state in this write (the one state: cardrow.waiting) - one still pending settles nothing: its claim, its words
+            if review.get('Status') != 'pending' or press_failed(review): chatlog.settle_rows(self, review['TaskId'])      # ...or pressed and not gone: the chat goes on under it
             # ...and a card that only now has its words (a reply written a beat after it was raised) gets its row in the write that wrote them
             if review.get('Status') == 'pending' and review.get('ReviewId'): chatlog.raise_card(self, review['TaskId'], review['ReviewId'])
             chatlog.advance_soon(self, review['TaskId'], whole=review.get('Status') not in ('pending', 'held'))

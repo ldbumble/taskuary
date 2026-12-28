@@ -15,10 +15,11 @@ const RequestConnection = ({ q, onDone }) => (
 // offered only a request on GitHub): an agent works in a system with no card through that system's own website, signed in with a sign-in she
 // saves - the road that works today is said first, beside the request for a card
 export const NO_CARD_LINE = (q) => `There is no card for ${connectName(q) || "it"} yet. An agent can still work in it through its own website: save its sign-in here, and Taskuary types it for the agent.`;
-export const NoCard = ({ q, onSignins, onDone }) => (
-  <Box data-tq-no-card="">
-    <Typography variant="body2" sx={{ color: DIM, maxWidth: 620, mb: 1 }}>{NO_CARD_LINE(q)}</Typography>
-    <Box sx={{ display: "flex", gap: 1, flexWrap: "wrap" }}>
+// `center`: under a page's own centered "Nothing matches" (ui.jsx Empty) it stands in the same middle
+export const NoCard = ({ q, onSignins, onDone, center = false }) => (
+  <Box data-tq-no-card="" sx={center ? { maxWidth: 620, mx: "auto", textAlign: "center" } : undefined}>
+    <Typography variant="body2" sx={{ color: DIM, maxWidth: 620, mb: center ? 1.5 : 1 }}>{NO_CARD_LINE(q)}</Typography>
+    <Box sx={{ display: "flex", gap: 1, flexWrap: "wrap", justifyContent: center ? "center" : undefined }}>
       <Button size="small" variant="contained" disableElevation data-tq-no-card-signin="" onClick={onSignins}>Add a sign-in</Button>
       <RequestConnection q={q} onDone={onDone} />
     </Box>

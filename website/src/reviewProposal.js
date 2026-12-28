@@ -71,7 +71,7 @@ export const PAGES = new Set(["save_skill"]);
 // a tool run's place (proposals.WHERE_KEYS, the same order) and what it carries: the text it writes, the query or script it runs,
 // else its other settings one per line - the plumbing (the action, the run it belongs to, the connection id) left out
 const WHERE_KEYS = ["path", "to", "folder", "table", "url", "bucket", "key", "container", "blob", "channel", "list", "database", "item"];
-const PLUMBING = new Set(["action", "type", "flow_run", "connector_id", "why", "network", "image_sha256"]);
+const PLUMBING = new Set(["action", "type", "flow_run", "connector_id", "why", "network", "image_sha256", "checked"]);
 const whereKey = (p) => (p?.network ? "" : WHERE_KEYS.find((x) => p?.[x]) || "");
 // ...THE PLACE ALONE (walk 38: "Where postgresql" under a card whose lead names the connection by its own name): never its executor's type
 export const toolWhere = (p) => {
@@ -107,7 +107,7 @@ export const toolFacts = (p) => (bodyKey(p) ? facts(p) : []);
 export const toolBody = (p) => { const k = bodyKey(p); return k ? String(p[k]) : facts(p).map((f) => `${f.label.toLowerCase()}: ${f.now}`).join("\n"); };
 // ...and THE REQUEST ITSELF, as the press runs it, a click away (ReviewDecision's fold) - where it holds more than words and a place
 export const toolRequest = (p) => (Object.values(p || {}).some((v) => v && typeof v === "object" && v !== p.flow_run)
-  ? JSON.stringify(Object.fromEntries(Object.entries(p).filter(([x]) => !["action", "flow_run", "why"].includes(x)))) : "");
+  ? JSON.stringify(Object.fromEntries(Object.entries(p).filter(([x]) => !["action", "flow_run", "why", "checked"].includes(x)))) : "");
 
 // A CHANGE'S CARD (workflows.change_card): its new words to edit ({key, label, was, now}) and the facts it changes besides ({label, was, now}),
 // led by the title and why it changes in one line
@@ -180,7 +180,7 @@ export const heldLead = (p) => {
   // title, "same approval twice?") - the agent's own words lead only a step the gate read no words of (gate.words)
   const own = p?.action === "shell_act" && what;
   return { lead: upFirst(own ? what : about || what) || lead,
-    leadWhy: `Held before it ran - ${p?.why || why}${about && what ? `: it would ${what}` : ""}.`, folded: !!p?.command };
+    leadWhy: `Held before it ran - ${p?.why || why}${about && what ? `: it would ${what}` : ""}.${p?.near ? ` Beside the button on the page: "${p.near}".` : ""}`, folded: !!p?.command };
 };
 
 // ...AND A HELD PRESS THAT SENDS A FORM SHOWS WHAT IT SENDS (walk 15 S12: "check it on the card before you press" over a card that showed only
@@ -287,7 +287,8 @@ const present = (review) => {
     ...leadOf(review),
     destinationLabel: "Where",
     destination: toolWhere(proposal),
-    rows: toolFacts(proposal),
+    // ...what its system was asked, by name, leads the rows (apiwrites.check)
+    rows: [...(proposal.checked?.rows || []).map(([label, now]) => ({ label, now })), ...toolFacts(proposal)],
     request: toolRequest(proposal),
     approveLabel: APPROVE,
     busyLabel: "running…",
@@ -683,6 +684,9 @@ export const heldCard = (reviews) => {
   // ...and "held before it ran" is said only while that is how it stands (the owner's report, 2026-12-18: a merge his press ran, refused by
   // GitHub, read "Held before it ran" over its failure) - a card that ran and failed says that, with the error and its way past, alone
   return { title: n > 1 ? `${lead(ps[0])} - ${n} steps` : lead(ps[0]), why: pressed === "failed" ? "" : `Held before it ran - ${whys.join("; ")}.`,
+    // ...WHAT IT DOES IN ITS AGENT'S WORDS, WHAT HE DECIDES BY (the owner, 2026-12-28: "you don't bring anything to user without that") - it was kept
+    // with the card and never drawn, so a merge and a deploy read "Run this command as you"
+    about: [...new Set(ps.map((p) => String(p.about || "").trim()))].filter((x) => x && !(n === 1 ? [lead(ps[0])] : ps.map(lead)).includes(upFirst(x))).join("\n"),
     folder: folderSaid(ps[0]), place: ps[0].where || ps[0].cwd || "", steps, waiting: waiting.map((s) => s.id), pressed,
     // ...a step's act running now, wherever it was pressed (card.state_of `pressed`)
     going: rs.some((r) => viewOf(r).state === "pressed"),

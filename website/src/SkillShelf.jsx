@@ -127,4 +127,4 @@ export function SkillDetail({ slug, onGone }) {
   return <Box sx={{ bgcolor: PANEL }}><DocsView sel={{ group: "skills", doc: slug }} onSel={() => {}} onGone={onGone} /></Box>;
 }
 
-export const PB_EMPTY = "No skills yet - New skill builds one from a past email or your own words, Import brings in one somebody sent you, and an agent proposes one when it finishes a job that will recur.";
+export const PB_EMPTY = { title: "No skills yet", line: "New skill builds one from a past email or your own words, Import brings in one somebody sent you, and an agent proposes one when it finishes a job that will recur." };

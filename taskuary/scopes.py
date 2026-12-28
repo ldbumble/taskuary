@@ -98,7 +98,7 @@ ACTIONS = {
     # this ladder measures. Left unclassified they would have needed 'write' on the Intacct card,
     # and the card ships at 'read': the assistant is told to fetch certified numbers through
     # /api/tools/run, and every one of those calls would have been refused.
-    'metric': 'read', 'metric_check': 'read',
+    'metric': 'read', 'metric_check': 'read', 'connection': 'read',
     'local_file': 'read',    # a path on this machine, opened read-only - like the sqlite above it
     # files (files.py): the network share and the SFTP server. sftp_get WRITES a file and is still a
     # read, for the reason this whole table measures - it reaches nothing upstream, and the only
@@ -211,7 +211,7 @@ REACHES = {
     **{f'{t}_assign': f'assigns a {n} item to somebody - {n} tells them' for t, n in _TRACKERS.items()},
     **{f'{t}_close': f'moves a {n} item to done - {n} tells the people following it' for t, n in _TRACKERS.items()},
 }
-# ...AND THE ONES WHOSE CALL IS WORDS TO PEOPLE, or may be with nothing to tell it by (a GraphQL mutation): Run without asking never presses these
+# ...AND THE ONES WHOSE CALL IS WORDS TO PEOPLE, or may be with nothing to tell it by (a GraphQL mutation): never pressed for him
 # (yolo.goes, locked rule 9) - a move, an assignment or an entry in his books says nothing for him and goes as the rest of its task does
 SAYS = frozenset({'github_issue', 'graphql', *(f'{t}_comment' for t in _TRACKERS)})
 # ...and a cloud card's any-call executor is what its call is, by its own module's one rule (aws.is_read: SES sends, EC2 terminates, S3

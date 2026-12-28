@@ -14,7 +14,7 @@ import { ClosingCover, completeTask } from "./closeAgent.jsx";
 import api from "./api";
 import { onLive } from "./live.js";
 import { byTask, watchRuns } from "./liveRuns.js";
-import { PANEL, BORDER, DIM, FAINT, INK, ACCENT, ROLES, mono } from "./theme.jsx";
+import { PANEL, BORDER, DIM, FAINT, INK, ACCENT, ROLES, mono, PICKED, REST } from "./theme.jsx";
 import { TerminalPane } from "./TerminalView.jsx";
 
 const GeneralWorkspace = React.lazy(() => import("./GeneralWorkspace.jsx"));
@@ -184,7 +184,7 @@ export default function WallView({ onOpenTask, refresh = 0, active = true }) {
               <Box key={n} component="button" type="button" aria-pressed={cols === n} onClick={() => setColsP(n)} title={n === 1 ? "one at a time" : n === 2 ? "two across (2×2)" : `${n} across`}
                 sx={{ minWidth: 30, textAlign: "center", height: 24, lineHeight: "24px", px: 1, borderRadius: 1.5, cursor: "pointer", border: 0, font: "inherit", appearance: "none",
                   ...mono, fontSize: 12, fontWeight: cols === n ? 700 : 500, color: cols === n ? INK : DIM,
-                  bgcolor: cols === n ? PANEL : "transparent", boxShadow: cols === n ? "0 1px 2px rgba(30,50,38,.10)" : "none", }}>
+                  bgcolor: cols === n ? PANEL : "transparent", boxShadow: cols === n ? PICKED : "none", }}>
                 {n}×
               </Box>
               ))}
@@ -215,7 +215,7 @@ export default function WallView({ onOpenTask, refresh = 0, active = true }) {
                 sx={{ ...pane0, position: "relative", display: "flex", flexDirection: "column", height: paneH, minHeight: MIN_H,
                   borderColor: wrapBusy ? ROLES.working.bd : waiting ? ROLES.you.bd : BORDER,
                   opacity: dragging === s.sid ? 0.62 : 1, transform: dragging === s.sid ? "scale(.995)" : "none",
-                  boxShadow: dragging === s.sid ? "0 7px 20px rgba(30,50,38,.16)" : pane0.boxShadow,
+                  boxShadow: dragging === s.sid ? "var(--tq-lift, 0 8px 24px rgba(38,37,33,.14))" : pane0.boxShadow,
                   transition: "border-color .2s, transform .12s, opacity .12s, box-shadow .12s" }}>
                 {/* Title owns the first row; live-agent status gets a second row and can never
                     squeeze the task name out. Only the handle is draggable, so the action buttons
@@ -292,4 +292,4 @@ export default function WallView({ onOpenTask, refresh = 0, active = true }) {
   );
 }
 
-const pane0 = { bgcolor: PANEL, border: `1px solid ${BORDER}`, borderRadius: 2, overflow: "hidden", boxShadow: "0 1px 2px rgba(30,50,38,.04)" };
+const pane0 = { bgcolor: PANEL, border: `1px solid ${BORDER}`, borderRadius: 2, overflow: "hidden", boxShadow: REST };

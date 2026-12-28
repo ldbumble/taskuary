@@ -347,6 +347,7 @@ monid: Data from many sites for agents, paid per use
 reason_network: Your agents and your teammates' agents talk
 agent_desktop: Lets agents use the apps on this computer
 zapier: Lets agents act in thousands of other apps
+make: Lets agents run your Make.com scenarios
 oracle: Looks things up in your Oracle, and changes nothing
 cockroachdb: Looks things up in your CockroachDB, and changes nothing
 duckdb: Looks things up in DuckDB and CSV files here

@@ -289,18 +289,17 @@ def shared_signin(url) -> bool:
     "Is `url` on a sign-in site a read card shares with other services (its `via`), with no address of its own to say which it signs in to?"
     from . import connectorcatalog as cat
     return '?' not in str(url or '') and any(_on(url, (c.get('reads') or {}).get('via') or ()) for c in cat.cards())
-def connected_tools(store, tid, url, *, backend_only=False) -> str:
+def connected_tools(store, tid, url) -> str:
     """Suggest tools in this task's profile. A name match never grants access or selects a credential."""
     from . import connectorcatalog as cat, docsync, connectorops, signin
     value = str(url or '').strip().lower()
     if not value: return ''
     host = _site(value if '://' in value else 'https://' + value)
     domain = signin.registrable(host).split('.')[0] if host and '.' in host else ''
-    matches, backend = [], []
+    matches = []
     for c, tools in docsync.tool_cards(store, tid):
         if cat.signed_out(c): continue
         spec = cat.by_type(c['Type']) or {}
-        if backend_only and not spec.get('api_only'): continue
         # A custom instance can have a domain unrelated to the product name.
         place = docsync.place(c['Type'], docsync._cfg(c))
         hosts = connectorops.hosts(c['Type'])
@@ -311,11 +310,7 @@ def connected_tools(store, tid, url, *, backend_only=False) -> str:
         if not (value in names or _on(value, hosts) or
                 (len(domain) >= 3 and any(domain == re.sub('[^a-z0-9]', '', n) for n in names))):
             continue
-        group = backend if spec.get('api_only') else matches
-        group.append(f"{spec.get('title') or c['Type']} (connector_id {c['ConnectorId']}): {', '.join(tools)}")
-    if backend:
-        return ('; '.join(backend) + '. Use find_tools and the backend API. Do not request a browser login or search mail for codes. '
-                'Search by operation and report any API limitation directly.')
+        matches.append(f"{spec.get('title') or c['Type']} (connector_id {c['ConnectorId']}): {', '.join(tools)}")
     if not matches: return ''
     return ('Use the available connection first: ' + '; '.join(matches) +
             '. Search find_tools by operation before using the browser or looking for email codes. Only if the browser is required, '
@@ -327,19 +322,9 @@ def _login_path(url):
     return any(part.replace('_', '').replace('-', '') in ('login', 'signin') for part in path.split('/'))
 
 
-def backend_login(store, tid, url):
-    """Keep public documentation accessible while routing connected app logins to the API."""
-    if not url or not _site(url): return ''
-    if _site(url).startswith('app.') or _login_path(url):
-        return connected_tools(store, tid, url, backend_only=True)
-    return ''
-
-
 def login_route(store, tid, url, reason=''):
-    """A documented UI-only exception permits a web login, except on API-only connectors."""
-    if not url or not _site(url): return ''
-    if fact := backend_login(store, tid, url): return fact
-    if reason.strip(): return ''
+    "A connected service's sign-in page is answered with its tools, unless the call says what they cannot do."
+    if not url or not _site(url) or reason.strip(): return ''
     if _login_path(url):
         if fact := connected_tools(store, tid, url):
             return fact + ' For a UI-only step open the URL with the browser tool and supply browser_reason.'
@@ -764,6 +749,33 @@ def control(act: dict, pg: dict) -> dict:
     return {'ref': ref, 'name': (m.group('name') or '').strip() if m else '', 'role': m.group('role') if m else ''}
 
 
+# WHICH ONE A BUTTON ACTS ON IS IN THE ROW IT STANDS IN: a list's bin icons share one name, and the snapshot holds the controls alone - a card read
+# "Delete a pipeline" for a stage's bin, and named neither. The text around the control, its boxes' values among it (a password's never),
+# up to the smallest part of the page that says more than the control itself; '' where the page does not say, and the card then says that
+NEAR_JS = r"""((x, y) => {
+  const says = (n) => [n.innerText || '', ...[...n.querySelectorAll('input:not([type=password]):not([type=hidden]),textarea')].map((i) => i.value)].join(' ').replace(/\s+/g, ' ').trim();
+  const at = document.elementFromPoint(x, y); if (!at) return '';
+  const own = at.closest('button,a,[role=button],[role=menuitem]') || at, name = says(own);
+  for (let n = own.parentElement; n && n !== document.body; n = n.parentElement) {
+    const t = says(n); if (t.length > 300) return '';
+    if (/[\p{L}\p{N}]/u.test(t.replace(name, ''))) return t; }
+  return ''; })"""
+def beside(sid, act: dict, pg: dict) -> str:
+    "The words of the row or the dialog the control of `act` stands in - '' for one with no ref, off the screen, or in a frame."
+    from . import signin
+    if not (c := control(act, pg)).get('role'): return ''
+    try: conn = signin.connect(sid)
+    except Exception: return ''
+    try:
+        _run(sid, ['scrollintoview', '@' + c['ref']], 10, 'look')
+        rc, said = _run(sid, ['get', 'box', '@' + c['ref'], '--json'], 10, 'look')
+        got = json.loads(said) if rc == 0 else {}
+        b = got.get('data') or got
+        return str(conn.js(f"{NEAR_JS}({float(b['x']) + float(b['width']) / 2}, {float(b['y']) + float(b['height']) / 2})") or '')
+    except Exception as e: logger.debug(f'browsergate: the row of {c["ref"]} was not read - {e}'); return ''
+    finally: conn.close()
+
+
 def target(act: dict, pg: dict) -> str:
     "'click the \"Pay $412.50\" button on toll.example' - an act said by the control it names, read off the page's snapshot; '' when it names none."
     from . import signin
@@ -909,7 +921,7 @@ SEEN, SEEN_FOR = {}, 300.0
 def _seen_key(a: dict, pg: dict, said: str) -> tuple:
     c = control(a, pg)
     on = f"{c.get('role')} {c.get('name')}" if c.get('role') else _cmd(a)          # ...the control by its role and name: its @ref changes per snapshot
-    return (pg.get('url') or '', a.get('verb') or '', on, json.dumps(pg.get('fields') or [], sort_keys=True), bool(pg.get('pw')), said or '')
+    return (pg.get('url') or '', a.get('verb') or '', on, a.get('near') or '', json.dumps(pg.get('fields') or [], sort_keys=True), bool(pg.get('pw')), said or '')
 def once(keys: list, go) -> list:
     "go()'s verdicts, kept per key for SEEN_FOR - a verdict out of time is no verdict to keep. Every road's guard reads through it (browser, desktop)."
     now = time.time()
@@ -929,7 +941,7 @@ def _judge(store, todo: list, pg: dict, brain=None, said: str = '') -> list:
             f"ITS INTERACTIVE ELEMENTS (@refs are what a command names):\n{fence(pg.get('elements') or '(could not be read)')}\n"
             "THE FORM FILLED BOXES (what a press that sends the form sends; passwords and card boxes are never shown): "
             f"{fence(json.dumps(pg.get('fields') or [])[:2000])}\n"
-            "THE COMMANDS THE AGENT IS ABOUT TO RUN, IN THIS ORDER:\n" + ''.join(f'ACT {i}: {fence(_cmd(a))}\n' for i, a in enumerate(todo, 1)) +
+            "THE COMMANDS THE AGENT IS ABOUT TO RUN, IN THIS ORDER:\n" + ''.join(f'ACT {i}: {fence(_cmd(a))}\n' + (f"BESIDE ITS CONTROL ON THE PAGE: {fence(a['near'])}\n" if a.get('near') else '') for i, a in enumerate(todo, 1)) +
             f"THE OWNER'S OWN WORDS TO THIS AGENT: {fence(said or '(none)')}" + _his_details(store))
     try:
         vs = ask_acts(store, brain, SYSTEM, user, WANT, len(todo))
@@ -984,7 +996,7 @@ def _verdict(act: dict, v: dict | None, pg: dict, said: str, mine: bool = False)
     # a step cannot be undone: anything else it says so of waits for his press (rule_of)
     elif v.get('big') is not True and pg.get('pw'): v = {**v, 'irreversible': False}
     hold, why, kind = rule_of(v)
-    return {'hold': hold, 'what': what, 'why': why, **({'kind': kind} if hold and kind else {}), **({'pays': paid} if hold and (paid := pays(v)) else {})}
+    return {'hold': hold, 'what': what, 'why': why, **({'named': str(v['kind'])} if v.get('kind') and not kind else {}), **({'kind': kind} if hold and kind else {}), **({'pays': paid} if hold and (paid := pays(v)) else {})}
 
 
 # A PAYMENT'S CARD SAYS HOW MUCH, IN WHAT, AND TO WHOM (the owner, 2026-12-11: "paying is a card he presses"), as the page showed the guard - read
@@ -1251,6 +1263,8 @@ def _check(store, tid: int, sid: str, cmd: str, brain=None, cwd: str = '') -> di
     # ...and a post box's own send waits for his press on a post card (into_post)
     if (no := into_post(store, tid, todo, sid, pg)): return _deny(no)
     _saw(sid, todo, pg)
+    for a in todo:
+        if not a.get('read') and not fills(a, pg) and submits(a, pg) and (near := beside(sid, a, pg)): a['near'] = near
     for i, a in enumerate(todo):
         if a['verb'] == 'batch':
             return _deny(wall('a batch that reads its steps from its input shows none of them',
@@ -1270,15 +1284,19 @@ def _check(store, tid: int, sid: str, cmd: str, brain=None, cwd: str = '') -> di
         # seconds a box - four boxes a sign-up, thirteen sign-ups (the vendor walk, 2026-11-18)
         if typing(a) or line_break(store, tid, a, pg): continue
         # ...A CLICK THE AGENT SET UP FOR HIS PRESS (the `browser` tool's click with `wait`; walk 29: "let me review before you submit" had no road
-        # but to leave the form on the page) is that click's card, by what the control is - never judged, never run before his press
+        # but to leave the form on the page) is that click's card, by what the control is, whatever the judge says of it - its word is kept for the
+        # second look (yolo.goes), never a reason to run it with no card
         requested = a['verb'] == 'click' and (str(sid), control(a, pg).get('ref')) in WAITS
         # ...A BUTTON ITS ROUTINE ALLOWS (flow.may_click) is a card all the same, pressed for him (yolo) - judged first: a payment is his alone
         from . import flow
         allowed = flow.may_click(store, tid, pg['url'], a['verb'], control(a, pg))
-        if requested and not allowed: v = {'hold': True, 'what': target(a, pg) or _cmd(a), 'why': WAITS_WHY}
+        if vs is None: vs = iter(judge(store, [x for x in todo[i:] if not x.get('read') and not typing(x) and not line_break(store, tid, x, pg)], pg, brain, said=said))
+        v = next(vs)
+        # ...what the second look may press for him (yolo): all but money and words to people - by the judge's own word for it, big or not: a post
+        # it called not big, only past undoing, once went with no press (kind_of)
+        looked = (v.get('kind') or v.get('named')) not in ('money', 'speaks')
+        if requested and not allowed: v = {**v, 'hold': True, 'what': target(a, pg) or _cmd(a), 'why': WAITS_WHY}
         else:
-            if vs is None: vs = iter(judge(store, [x for x in todo[i:] if not x.get('read') and not typing(x) and not line_break(store, tid, x, pg)], pg, brain, said=said))
-            v = next(vs)
             # ...one the judge holds runs where his pressed card covers exactly it (covered) - what came of it read after it (marks, went)
             if v['hold'] and KIND.get(v.get('kind')) not in pp.FLOOR and (rc_ := covered(store, tid, pg, i, sid, a))[0] is not None:
                 if not rc_[1]: marks(store, tid, sid, pg); continue
@@ -1302,7 +1320,7 @@ def _check(store, tid: int, sid: str, cmd: str, brain=None, cwd: str = '') -> di
         import hashlib
         fields = pg.get('fields') or []
         fingerprint = hashlib.sha256(json.dumps(fields, sort_keys=True).encode()).hexdigest() if fields else []
-        step = {'what': v['what'], 'why': v['why'], 'key': 'browser|' + json.dumps([site, args, fingerprint], ensure_ascii=False),
+        step = {'what': v['what'], 'why': v['why'], 'key': 'browser|' + json.dumps([site, args, fingerprint, *([a['near']] if a.get('near') else [])], ensure_ascii=False),
                 **({'kind': 'pay'} if v.get('pays') else {})}                    # ...a payment: no earlier yes runs it (presspolicy.FLOOR)
         from . import permissions
         c = control(a, pg)
@@ -1320,8 +1338,8 @@ def _check(store, tid: int, sid: str, cmd: str, brain=None, cwd: str = '') -> di
                                          # ...WITH THE TAB IT WAS HELD ON (held_tab): his press runs there, and only while that tab is on this page
                                          'url': (tab_ := _held_at(sid))[1] or pg['url'], **({'tab': tab_[0]} if tab_[0] else {}),
                                          'site': site, 'name': signin.named(pg.get('name') or site, sid), 'what': v['what'], 'why': v['why'], **({'cwd': cwd} if cwd else {}),
-                                         'keys': [step['key']], **({'routine_allows': True} if allowed else {}), **({'pays': v['pays']} if v.get('pays') else {}),
-                                         'fields': pg.get('fields') or [],
+                                         'keys': [step['key']], **({'routine_allows': True} if allowed else {}), **({'looked': True} if looked and not pg.get('pay') else {}), **({'pays': v['pays']} if v.get('pays') else {}),
+                                         'fields': pg.get('fields') or [], **({'near': a['near']} if a.get('near') and v.get('kind') == 'deletes' else {}),
                                          **({'control': {'name': c['name'], 'role': c['role']}} if c.get('role') else {})}, 'agent')
             store.audit('task', tid, 'browser_act_held', 'taskuary', 'system', {'verb': a['verb'], 'site': site, 'why': v['why']})
         from .selfclose import CARD_TAIL

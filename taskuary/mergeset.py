@@ -107,8 +107,3 @@ def settle_pr(store, tid, p: dict, actor: str, *, merged: bool) -> None:
         elif merged and it['State'] == 'needs_you' and it.get('Sha') and held.get(num) == it['Sha']:
             batch.set_item(store, tid, it['ConversationId'], actor, State='ended', EndedWhy=f'You merged it on GitHub, in #{n}.')
 
-
-def his_merge(store, tid, p: dict, kinds=()) -> bool:
-    """Is card `p` the merge a batch's review ends in - his to press on every task, one that runs without asking too: the review is what he
-    asked for, and what to merge is his answer to it (the owner, 2026-12-24: "suggest review/changes", then he clicks "merge all")."""
-    return (p.get('action') in ('merge_pr', 'close_issue') or 'ship' in (p.get('kinds') or kinds or ())) and batch.is_batch(store, tid)

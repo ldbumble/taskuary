@@ -23,7 +23,6 @@ import { ChannelIcon, MicButton, useAgents, usePeopleSearch } from "./ui.jsx";
 import { withFound } from "./peopleSearch.js";
 import { outcomeOf } from "./dispatchOutcome.js";
 import DebatePicker from "./DebatePicker.jsx";
-import YoloSwitch from "./YoloSwitch.jsx";
 import { debateChoices, debateBody, swarmChoice, swarmBody, swarmWait } from "./debate.js";
 import { NO_REPO, REPEATS, hasWords, planTask, withDesktop } from "./newTask.js";
 import { AttachImage, ImageTray, usePromptImages } from "./promptImages.jsx";
@@ -233,8 +232,6 @@ export default function NewSheet({ open, active = true, onClose, onDone, onOpenT
   const { agentsRead, codingReady, devMode, generalBrains, generalRuns } = useAgents();
   const [ai, setAi] = useState({ pick: "", model: "" }), aiRef = useRef(ai);
   const [pair, setPair] = useState(null);
-  const [yolo, setYolo] = useState(false), yoloRef = useRef(false);
-  yoloRef.current = yolo;
   const choices = debateChoices(generalBrains);
   const debating = kind === "chat" && !!pair;
   const candidate = swarmChoice(generalBrains, ai.pick ? ai : generalRuns);
@@ -376,7 +373,7 @@ export default function NewSheet({ open, active = true, onClose, onDone, onOpenT
         if (!aiRef.current) { setErr(pair?.swarm ? "Reconnect your subscription or choose Solo." : "Choose two different available models."); setBusy(false); return; }
         const things = boxPicks.list;
         setSentLine(about); setText("");          // ...his words move from the box to his line; a start that fails puts them back
-        const { data } = await api.post("/api/start", { text: about, images: pics.paths || [], ...aiRef.current, ...(yoloRef.current ? { yolo: true } : {}), ...(things.length ? { picked: things } : {}) })
+        const { data } = await api.post("/api/start", { text: about, images: pics.paths || [], ...aiRef.current, ...(things.length ? { picked: things } : {}) })
           .catch((e) => { setText(about); setSentLine(""); throw e; });
         // ...HIS LINE STANDS UNTIL ITS TASK OPENS (the owner, 2026-12-21: "it flickers ... Just open up in task instantly"): it was taken down at the
         // answer and a green "TQ-… an agent is on it" put up for the beat before the task drew - three screens in half a second. The task is the answer
@@ -522,8 +519,7 @@ export default function NewSheet({ open, active = true, onClose, onDone, onOpenT
             placeholder={kind === "chat" ? "build a website · an overdue-invoices report · reply to Erin" : "why did Site 3's census move four points in July?"}
             sendOff={noAi || (debating && !selectedPair)} extra={!debating && !noAi && !!generalBrains.length && <SwitchAi ask={aiAsk} title="The AI this job starts on - pick another AI or model"
               onPick={({ pick, model }) => setAi({ pick, model })} />} />
-          {kind === "chat" && !noAi && <DebatePicker swarm={swarm} swarmWait={swarmWait(candidatePick, known)} roles={known?.roles} choices={choices} pair={pair} change={setPair} busy={busy} primary={ai}
-            beside={<YoloSwitch on={yolo} onChange={setYolo} busy={busy} />} />}
+          {kind === "chat" && !noAi && <DebatePicker swarm={swarm} swarmWait={swarmWait(candidatePick, known)} roles={known?.roles} choices={choices} pair={pair} change={setPair} busy={busy} primary={ai} />}
           {noAi && <Typography data-tq-new-no-ai="" variant="caption" sx={{ color: DIM, display: "block", mt: 0.75 }}>
             No AI is connected, so an agent can't run this yet - <Box component="a" href={place("ai").href}
               onClick={(e) => { e.preventDefault(); onClose?.(); openAppLink(place("ai").href); }} sx={{ color: "inherit", fontWeight: 600 }}>connect one</Box>.</Typography>}

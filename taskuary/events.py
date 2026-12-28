@@ -38,6 +38,22 @@ def add(store, tid: int, kind: str, key: str = None, **body) -> int | None:
     return cur.lastrowid if cur.rowcount else None
 
 
+VERSION = 'agents_version'
+def updated(store) -> None:
+    """TASKUARY WAS UPDATED, A FACT EVERY AGENT WITH A TURN BEHIND IT HEARS AT ITS NEXT ONE (a live task, 2026-12-28: a site its tools were refused was
+    opened to them by an update, and its agent went on answering "blocked" off its own chat, trying nothing). One event a task, the newest version's
+    alone; it wakes nobody (wakes)."""
+    from . import __version__
+    if (was := store.get_setting(VERSION)) == __version__: return
+    with store.lock:
+        store.cx.execute("DELETE FROM event WHERE Key='updated'")
+        store.cx.execute("INSERT INTO event (TaskId, At, Kind, Key, Body) SELECT DISTINCT TaskId, ?, 'note', 'updated', ? FROM chatlog WHERE Kind='turn'",
+                         (time.time(), json.dumps({'update': True, 'text': f'updated{f" from {was}" if was else ""} to {__version__} since your last turn. '
+                                                   'What a tool refused or could not do before that was the earlier version.'})))
+        store.cx.commit()
+    store.set_setting(VERSION, __version__, 'assistant')
+
+
 def _safe(f):
     "A writer never breaks the act it records: the act is the fact, its event is how the agent hears of it."
     def go(*a, **k):
@@ -154,7 +170,7 @@ def wakes(store, tid: int, skip=()) -> bool:
     """Is there news on task `tid` worth a turn of its own? No card that only waits, or that he dismissed (locked rule 3), or was set aside: what moved
     the chat past it - his line, a message - is its own event."""
     idle = lambda e: e.get('mark') == 'dismissed' or e.get('state') in ('pending', 'set_aside') and not e.get('error')
-    return bool(render([e for e in pending(store, tid) if e['kind'] not in skip and not (e['kind'] == 'card' and idle(e))]))
+    return bool(render([e for e in pending(store, tid) if e['kind'] not in skip and not (e['kind'] == 'card' and idle(e)) and not e.get('update')]))
 
 
 def messages_after(store, tid: int, upto: int) -> set:

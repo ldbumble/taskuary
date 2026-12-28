@@ -55,7 +55,9 @@ export function describe(p) {
 // ...AN ADVISOR IDEA SENT TO AN AGENT IS ONE TOO (the owner, 2026-11-30: "the selected task on the canvas went to next advisor idea instead of
 // sticking with the task i typed into"): read as a settle, its start walked on to the next item instead of opening the task it made
 export const isHandoff = (p) => (["task.create_from_message", "task.create_from_text"].includes(p.kind) && ["coding", "general"].includes(p.params?.kind))
-  || (p.kind === "idea.act" && p.params?.verb === "agent");
+  || (p.kind === "idea.act" && p.params?.verb === "agent")
+  // ...and a meeting's Prepare (the owner, 2026-12-28): it started its agent and stayed on a page that said nobody was preparing
+  || p.kind === "calendar.prepare";
 
 export function afterExecute(p, res) {
   const label = p.label || p.title || p.kind;

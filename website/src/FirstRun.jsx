@@ -15,7 +15,7 @@ import { Box, Button, CircularProgress, FormControlLabel, Switch, Typography } f
 import api from "./api";
 import { packs, orderSources } from "./setupChoices.js";
 import { readFirstRun } from "./firstRunState.js";
-import { DIM, FAINT, INK } from "./theme.jsx";
+import { DIM, FAINT, INK, RISE } from "./theme.jsx";
 import { ChannelDetail, ConnCard, connCardOf } from "./ConnectorsView.jsx";
 import { CliLogin, useCliSetup } from "./cliSetup.jsx";
 import { focusOf } from "./firstRunFocus.js";
@@ -117,7 +117,7 @@ function Shelf({ cards, more, opened, detail, onAll, allLabel = "Show all", grou
         {folded && <Box role="button" tabIndex={0} data-tq-shelf-more="" onClick={() => setAll(true)}
               onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setAll(true); } }}
               sx={{ gridColumn: `span ${left}`, bgcolor: "var(--tq-panel, #fbfaf7)", border: "1px solid var(--tq-border, #ddd6ca)", borderRadius: 2.5, p: 1.6, boxSizing: "border-box", cursor: "pointer",
-                transition: "box-shadow .15s", "&:hover": { boxShadow: "0 2px 8px rgba(47,107,79,.12)" },
+                transition: "box-shadow .15s", "&:hover": { boxShadow: RISE },
                 "&:focus-visible": { outline: "2px solid var(--tq-link, #55697a)", outlineOffset: 2 } }}>
               <Box sx={{ display: "flex", alignItems: "center", gap: 1.1 }}>
                 <Box sx={{ width: 30, height: 30, borderRadius: 2, bgcolor: "var(--tq-inset, #e9e3d8)", flexShrink: 0, display: "flex", alignItems: "center",
@@ -605,9 +605,9 @@ ${fix.detail || ""}`, screen: "Setup",
       : st.mail_error ? `${st.mail_error} Open its card to fix it and press Connect again - or pick a different source.`
       : `Connect your email, chat or task system - ${!litCard ? "pick its card" : oneSignIn
         // ...AND TRUE (the audit, 2026-11-15: it promised a single sign-in over a card that first asks for an app registered with
-        // Microsoft - each company brings its own, Taskuary ships none): what it takes, said before the card is opened
+        // Microsoft - custom app or Acropora Email): what it takes, said before the card is opened
         // ...in the row's one line: the sentence is cut with an ellipsis past ~140 characters
-        ? `${litCard.title} takes a one-time Microsoft set-up, then one sign-in`
+        ? `${litCard.title} uses your Microsoft app or Acropora Email`
         : `email is the usual one: start with ${litCard.title} if that is yours`}.`,
     // ...Is this you?, Setup complete and Developer mode say their own on the page: here only a failing AI
     about: aiErr ? `${aiErr} Change AI picks one that does.` : "", done: "",
@@ -656,7 +656,7 @@ ${fix.detail || ""}`, screen: "Setup",
         {pack && <Typography role="status" variant="body2" sx={{ color: INK, mb: 1 }}>First task idea — {pack.task}</Typography>}
         <Box component="details" sx={{ color: DIM, fontSize: 13 }}>
           <summary style={{ cursor: "pointer" }}>What do I need to connect email?</summary>
-          <Typography variant="body2" sx={{ my: 1 }}>For Outlook, ask IT whether your organization already has a Microsoft app for Taskuary. For Gmail, use Google sign-in or an app password for mail only. For IMAP, have your provider’s incoming and outgoing server details ready.</Typography>
+          <Typography variant="body2" sx={{ my: 1 }}>For Outlook, use your own Microsoft app or choose Acropora Email to skip registration. For Gmail, use Google sign-in or an app password for mail only. For IMAP, have your provider’s incoming and outgoing server details ready.</Typography>
           <a href="https://taskuary.com/docs/connections#mail" target="_blank" rel="noreferrer">Open mail setup instructions</a>
         </Box>
       </Box>}

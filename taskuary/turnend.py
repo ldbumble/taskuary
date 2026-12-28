@@ -325,7 +325,7 @@ def ran_on(store, tid: int, sid: str, road: str) -> None:
     with store.lock:
         r = store.cx.execute("SELECT * FROM chatlog WHERE TaskId=? AND Kind='turn' AND Parent IS NULL ORDER BY Id DESC LIMIT 1", (int(tid),)).fetchone()
         if not r or (b := json.loads(r['Body'] or '{}')).get('road') or b.get('sid') not in (None, '', sid): return
-        store.cx.execute('UPDATE chatlog SET Body=? WHERE Id=?', (json.dumps({**b, 'road': road}, default=str), r['Id'])); store.cx.commit()
+        store.cx.execute('UPDATE chatlog SET Body=?, Rev=Rev+1 WHERE Id=?', (json.dumps({**b, 'road': road}, default=str), r['Id'])); store.cx.commit()
 
 
 def close_row_(store, row, state: str) -> bool:

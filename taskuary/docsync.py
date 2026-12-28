@@ -106,7 +106,7 @@ def way_in(t: str) -> str:
     if t in MEETING_CARDS: return 'it brings finished meetings in, each kept on its task with its transcript (search_messages)'
     if t in source_types() or 'trigger' in DEFAULT_ROLES.get(t, '') or cat.get('replies'):
         return 'it brings work in, kept on its tasks (search_messages); an answer on it is propose (kind reply)'
-    if str(cat.get('group') or '').startswith(('AI', 'Agent tools')): return 'it runs for the agents, with nothing of its own to read'
+    if str(cat.get('group') or '').startswith(('AI', 'Agent tools')) and not _kinds({'Type': t}): return 'it runs for the agents, with nothing of its own to read'
     return ''
 
 def tool_cards(store, tid=None) -> list:
@@ -302,7 +302,7 @@ def systems_named(store, q: str, tid=None, cards=None) -> list:
     [] for none, and for a name of Taskuary's own tools (`calendar` is its tool, beside the Outlook card's type)."""
     from .agenttools import TOOLS
     from .connectorcatalog import by_type
-    q = str(q or '').strip().lower()
+    asked = str(q or '').strip(); q = asked.lower()
     if not q or q in TOOLS: return []
     tools = tool_cards(store, tid) if cards is None else cards         # ...`cards`: the same match over any cards (agenttools.find)
     named = lambda c, k: {str(x).lower() for x in (c['Type'], c.get('Name'), (by_type(c['Type']) or {}).get('title'), *k) if x}
@@ -311,7 +311,16 @@ def systems_named(store, q: str, tid=None, cards=None) -> list:
     score = lambda c, k: sum(any(t == w or t.startswith(w) for t in _words(c, k)) for w in ws)
     got = [(score(c, k), c, k) for c, k in tools]
     best = max((s for s, _, _ in got), default=0)
-    return [(c, k) for s, c, k in got if best and s == best and 2 * best >= len(ws)][:6]
+    if best and 2 * best >= len(ws): return [(c, k) for s, c, k in got if s == best][:6]
+    # ...AND ONE NAMED IN A WHOLE SENTENCE IS NAMED (the owner, 2026-12-28: "if users says use make.com will it surface the card to connect to
+    # it?" - "make.com" did, "use make.com to send the reminders" found nothing): its name written whole. A name that is a plain word too, one
+    # Taskuary's own tools say of themselves (Make, Line, Front), is meant only with its capital, or by its address
+    plain = set(re.findall(r'\w+', ' '.join(d for _, d, *_ in TOOLS.values()).lower()))
+    def said(c):
+        cat = by_type(c['Type']) or {}
+        ns = {str(x).split(' (')[0].strip() for x in (c.get('Name'), cat.get('title'), *cat.get('aliases', ()), *(m for m in cat.get('match', ()) if '.' in m)) if x}
+        return any(re.search(rf'(?<![\w.]){re.escape(n)}(?!\w)', asked, 0 if n.lower() in plain else re.I) for n in ns if len(n) > 2)
+    return [(c, k) for c, k in tools if said(c)][:6]
 
 # A TASK'S OWN CONNECTION (the replay, 2026-12-09: asked what one connection shows this week, an agent on each of three roads spent its first
 # calls on find_tools before its first read, and one asked him a question before it had read anything). Which card a task is about is two
@@ -364,7 +373,7 @@ def not_a_tool(store, t, tid=None) -> str:
     from .agenttools import echo, nearest
     from .reports import REGISTRY, card_of
     from .outbound import mailboxes
-    from . import connectorcatalog
+    from . import connectorcatalog, connectorops
     t = str(t or '').strip()
     real = sorted(k for k in REGISTRY if not k.startswith('_'))
     cat = connectorcatalog.by_type(t)
@@ -378,6 +387,10 @@ def not_a_tool(store, t, tid=None) -> str:
         boxes = ', '.join(m['address'] for m in mailboxes(store) if m['kind'] == t)
         what, step = f'"{t}" ({cat["title"]}) is a connection with no tool of its own', f'{way_in(t) or "the browser reaches its site"}{" (" + boxes + ")" if boxes else ""}.'
     elif not t: what, step = 'no `type` was given', 'call run_system again with the name of one tool on one of the systems.'
+    # ...a made-up tool of a real connection (a `_write` of one that only reads) is told what that connection has, and the way past it
+    elif (base := card_of(t)) != t and (has := [k for k in real if card_of(k) == base]):
+        what = f'unknown tool type: {echo(t)}{nearest(t, real)} - {(connectorcatalog.by_type(base) or {}).get("title") or base} here has {", ".join(has)}'
+        step = ' - else '.join(x for x in ('call one of those', connectorops.by_site(base)) if x)
     else:
         what, step = f'unknown tool type: {echo(t)}{nearest(t, real)}', ''
     # ...AND THE SYSTEMS THEMSELVES, disclosed by the wrong call (the owner, 2026-11-29: "Even connectors should be progressive disclosure"):

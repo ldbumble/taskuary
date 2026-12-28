@@ -1102,6 +1102,7 @@ def from_calendar(store, now: datetime) -> list:
     try: grace = max(0, int(store.get_setting('meeting_grace_minutes') or STARTED_MIN))
     except (TypeError, ValueError): grace = STARTED_MIN
     # block=False: the pile is a read the owner is waiting on, and the calendar is a network call
+    from .calendar import prep_task
     for e in _agenda(store, block=False):
         st, en = _activity_time(e.get('start')), _activity_time(e.get('end')) or _activity_time(e.get('start'))
         # a meeting is unread work until it starts; a few minutes into it there is nothing to walk the owner
@@ -1114,7 +1115,7 @@ def from_calendar(store, now: datetime) -> list:
         who = [w for w in (e.get('who') or []) if w]
         key = f"meeting:{str(e.get('start') or '')[:16]}:{_short(e.get('subject'), 40)}"
         out.append(_item(key, 'meeting', 'time', e.get('subject') or 'the meeting', who=', '.join(who[:3]), when=e.get('start'),
-                         mins=mins, calendar_ready=(st - now).total_seconds() <= ALERT_MIN * 60, event={k: e.get(k) for k in ('start', 'end', 'subject', 'who', 'where', 'about', 'join', 'organizer')},
+                         mins=mins, calendar_ready=(st - now).total_seconds() <= ALERT_MIN * 60, event={k: e.get(k) for k in ('start', 'end', 'subject', 'who', 'where', 'about', 'join', 'organizer')} | {'prep': prep_task(store, e.get('start'), e.get('subject'))},
                          why=('starting now' if mins <= 0 else until_m(mins)) + (f" with {', '.join(w.split()[0] for w in who[:3])}" if who else '')))
     return out
 

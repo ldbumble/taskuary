@@ -385,7 +385,9 @@ export const standing = (items) => new Set((items || []).flatMap((x) => (x.kind 
 const cardsIn = (x) => (x.kind === "card" ? [x] : x.kind === "turn" ? x.cards || [] : []);
 // ...AND NOTHING OF TASKUARY'S IS DRAWN AFTER A CARD THAT WAITS (locked rule 10; the owner, 2026-11-27): while one does, the page's own pieces
 // under the chat - its trailing block, a start's why, the queued line - are not drawn; only his own line may come after the card
-export const cardWaits = (items) => (items || []).some((x) => cardsIn(x).some((c) => c.status === "pending"));
+// ...one he pressed that did not go (cardrow.tried) stands with its Try again and holds nothing: what comes after it is drawn under it
+export const stillOwed = (c) => ["pending", "offer"].includes(c?.status || c?.state) && !(c.tried && !c.step);
+export const cardWaits = (items) => (items || []).some((x) => cardsIn(x).some((c) => c.status === "pending" && stillOwed(c)));
 export const hasParts = (parts) => (parts || []).some((p) => p.type !== "said" || p.text);
 
 // WHICH AGENT a task's chat is typed to: a coding task, or any task with a coding CLI live on it, is its CLI's; every other the general agent's.

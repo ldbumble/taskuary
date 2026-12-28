@@ -3209,10 +3209,9 @@
       "title": "GoHighLevel",
       "group": "Corporate systems",
       "planned": false,
-      "desc": "Use GoHighLevel (GHL) directly without a browser login. Read pipelines, opportunities, contacts and workflows. With approval, create pipelines, update stages or create draft workflows on enabled sub-accounts.",
+      "desc": "Use GoHighLevel (GHL) directly. Read pipelines, opportunities, contacts and workflows. With approval, create pipelines, add, change or delete stages, and create or publish workflows on enabled sub-accounts.",
       "aliases": ["Go High Level", "HighLevel", "GHL", "LeadConnector"],
       "hosts": ["gohighlevel.com", "leadconnectorhq.com"],
-      "api_only": true,
       "capabilities": ["CRM", "sales pipeline", "pipeline stage", "pipeline stages", "contact search", "find contacts", "sales opportunities", "draft workflow", "workflow automation"],
       "operations": {
         "gohighlevel_read": [
@@ -3223,8 +3222,9 @@
         ],
         "gohighlevel_write": [
           ["Create pipeline", {"method":"POST","path":"/opportunities/pipelines","body":{"name":"Intake","stages":[{"name":"New","position":0}]}}],
-          ["Add or update pipeline stages. Read the pipeline first and preserve every existing stage ID", {"method":"PUT","path":"/opportunities/pipelines/<pipelineId>","body":{"stages":[{"id":"<existingId>","name":"New","position":0},{"name":"Review","position":1}]}}],
-          ["Create workflow automation as a draft on enabled accounts. Fill in triggers and actions before submitting", {"method":"POST","path":"/workflows","body":{"name":"Intake","source":{"system":"taskuary"},"triggers":[],"actions":[]}}]
+          ["Add, update or delete pipeline stages. Read the pipeline first and send every stage that stays with its existing ID; a stage left out is deleted", {"method":"PUT","path":"/opportunities/pipelines/<pipelineId>","body":{"stages":[{"id":"<existingId>","name":"New","position":0},{"name":"Review","position":1}]}}],
+          ["Create workflow automation as a draft on enabled accounts. Fill in triggers and actions before submitting", {"method":"POST","path":"/workflows","body":{"name":"Intake","source":{"system":"taskuary"},"triggers":[],"actions":[]}}],
+          ["Publish a workflow, or turn it back to a draft", {"method":"PUT","path":"/workflows/<workflowId>/status","body":{"status":"published"}}]
         ]
       },
       "match": ["gohighlevel", "go high level", "highlevel", "ghl", "leadconnector"]
@@ -5234,6 +5234,94 @@
         "agent desktop",
         "agent-desktop",
         "desktop app"
+      ]
+    },
+    {
+      "type": "make",
+      "title": "Make",
+      "group": "Agent tools",
+      "planned": false,
+      "desc": "Your Make.com scenarios and what each run did, as reports and an agent tool; running one, or turning it on or off, waits for your press.",
+      "aliases": [
+        "Make.com",
+        "Integromat"
+      ],
+      "hosts": [
+        "make.com"
+      ],
+      "capabilities": [
+        "run a Make scenario",
+        "trigger a scenario",
+        "automation",
+        "scenario runs"
+      ],
+      "operations": {
+        "make_read": [
+          [
+            "List organizations and their teams (a team's id is what the scenarios are listed by)",
+            {
+              "path": "/organizations"
+            }
+          ],
+          [
+            "List a team's scenarios",
+            {
+              "path": "/scenarios",
+              "params": {
+                "teamId": "<teamId>"
+              }
+            }
+          ],
+          [
+            "The inputs a scenario takes",
+            {
+              "path": "/scenarios/<scenarioId>/interface"
+            }
+          ],
+          [
+            "What its runs did",
+            {
+              "path": "/scenarios/<scenarioId>/logs"
+            }
+          ],
+          [
+            "One run's result and outputs",
+            {
+              "path": "/scenarios/<scenarioId>/executions/<executionId>"
+            }
+          ]
+        ],
+        "make_write": [
+          [
+            "Run a scenario with its inputs and wait for the result",
+            {
+              "method": "POST",
+              "path": "/scenarios/<scenarioId>/run",
+              "body": {
+                "data": {},
+                "responsive": true
+              }
+            }
+          ],
+          [
+            "Turn a scenario on",
+            {
+              "method": "POST",
+              "path": "/scenarios/<scenarioId>/start"
+            }
+          ],
+          [
+            "Turn a scenario off",
+            {
+              "method": "POST",
+              "path": "/scenarios/<scenarioId>/stop"
+            }
+          ]
+        ]
+      },
+      "match": [
+        "make.com",
+        "integromat"
       ]
     },
     {

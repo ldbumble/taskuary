@@ -293,6 +293,10 @@
 [data-tq-line-came] > .tq-attach-chip { max-width: min(240px, 100%); box-shadow: inset 0 0 0 1px var(--tq-border, #dfdbd3); }      /* ...edged: at night its tint is the bubble's own */
 .tq-aui-arrived-words.tq-aui-arrived-open, .tq-aui-arrived-reply.tq-aui-arrived-open { display: block; -webkit-line-clamp: unset; overflow: visible; }
 .tq-aui-arrived-more-btn { align-self: flex-start; margin-top: 2px; padding: 0; border: 0; background: none; color: var(--tq-muted, #6e685f); font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; }
+/* ...a Trust is a press, and looks like one (the owner, 2026-12-28: "There is no trust button on those emails" - it stood there as plain words) */
+.tq-aui-arrived-trust { align-self: flex-start; margin-top: 4px; padding: 4px 12px; border: 1px solid var(--tq-border-strong, #8f887b); border-radius: 999px; background: var(--tq-panel, #fffdf8); color: var(--tq-text, #292824); font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; }
+.tq-aui-arrived-trust:hover, .tq-aui-arrived-trust:focus-visible { border-color: var(--tq-text, #292824); }
+.tq-aui-arrived-trust:disabled { opacity: .6; cursor: default; }
 .tq-aui-arrived-more-btn:hover { color: var(--tq-text, #292824); text-decoration: underline; }
 /* the working line beside a turn's dots (GeneralWorkspace ConvTurn): the newest step's words, one quiet line, only its words change */
 .tq-aui-working-line { margin-left: 8px; min-width: 0; max-width: 60ch; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 12.5px; color: var(--tq-muted, #6e685f); }

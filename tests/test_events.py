@@ -485,3 +485,22 @@ def test_a_failed_send_says_he_pressed_it_only_when_he_did():
     said = lambda **k: events._card({**base, **k})
     assert 'he pressed Send on' in said(by='owner') and 'by his press' in said(by='owner')
     for by in ('agent', '', 'router'): assert 'he pressed Send on' not in said(by=by) and 'by his press' not in said(by=by) and 'was to go' in said(by=by)
+
+
+def test_an_update_is_told_once_to_each_agent_that_worked_before_it_and_wakes_nobody():
+    """A live task, 2026-12-28: an update opened a site to the tools and the agent went on answering "blocked" off its own chat."""
+    import taskuary
+    from taskuary import chatlog
+    s = MemoryStore(); old, new = (s.create_task({'Title': t, 'Kind': 'general', 'Status': 'in_progress'}, 'owner') for t in ('Build the intake pipeline', 'Read the ledger'))
+    chatlog.put(s, old, 'turn', 't:1', {'started': 1.0}, state='done')
+    s.set_setting(events.VERSION, '0.5.1.23', 'assistant')
+    with mock.patch.object(taskuary, '__version__', '0.5.1.26'): events.updated(s); events.updated(s)
+    assert not events.wakes(s, old), 'news of an update starts no turn'
+    for fresh in (False, True): assert 'updated from 0.5.1.23 to 0.5.1.26' in events.take(s, old, fresh=fresh)[0]
+    assert events.take(s, new)[0] == '', 'a task no agent has worked has nothing to unlearn'
+    with mock.patch.object(taskuary, '__version__', '0.5.1.27'): events.updated(s)
+    said, upto = events.take(s, old)
+    assert said.count('updated from') == 1 and '0.5.1.27' in said, 'two updates between turns are one fact, the newest'
+    events.commit(s, old, upto)
+    with mock.patch.object(taskuary, '__version__', '0.5.1.27'): events.updated(s)
+    assert events.take(s, old)[0] == ''

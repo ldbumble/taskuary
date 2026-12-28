@@ -555,6 +555,33 @@ class AWriteAboveTheCardsAuthorityWaitsForThePress(unittest.TestCase):
             proposals.execute(server.store, rv, 'owner')
         self.assertEqual(len(self.ran), 1); self.assertTrue(server.store.get_connector(self.card['ConnectorId'])['Active'])
 
+    def test_a_read_whose_sign_in_ran_out_is_its_connect_card_and_goes_on_once_he_signed_in(self):
+        """The owner, 2026-12-28: "it should bring up the card???" - LinkedIn's token had expired, Taskuary still said "connected", and his agent
+        opened the website, then wrote him directions. One Connect card; his sign-in is all it waits for. A 401 its own Test does not share (a
+        missing scope) stays the plain failure."""
+        import time
+        from taskuary import outbound
+        s, cid = server.store, self.card['ConnectorId']
+        self.addCleanup(s.reset_connector, cid)
+        s.save_connector({'ConnectorId': cid, 'Active': 1, 'Secret': 'k'}, 'test')
+        def refused(cfg): raise RuntimeError('Intacct refused the token (401): The token used in the request has expired')
+        def ask(): return c.post('/api/tools/run', headers=agent(self.tid), json={'type': 'intacct', 'object': 'VENDOR', 'task_id': self.tid})
+        with mock.patch.dict(REGISTRY, {'intacct': refused}):
+            with mock.patch('taskuary.channels.test_connector', lambda st, i, **k: st.touch_connector(i) or {'ok': True}): r = ask()
+            self.assertEqual((r.status_code, r.json()['ok']), (200, False), 'its Test works: no card')
+            with mock.patch('taskuary.channels.test_connector', lambda st, i, **k: st.touch_connector(i, 'the token was refused (401)') or {'ok': False}):
+                r, again = ask(), ask()
+        self.assertEqual((r.status_code, again.status_code, again.json()['review']), (202, 202, r.json()['review']), 'one card')
+        rv = s.get_review(r.json()['review']); fix = outbound.review_connect(s, rv)
+        self.assertTrue(fix and fix['label'].startswith('Connect') and 'sign in again' in fix['says'], fix)
+        s.touch_connector(cid)
+        with mock.patch.dict(REGISTRY, {'intacct': lambda cfg: self.ran.append(cfg) or ('1 row', 'VENDOR V-1')}):
+            self.assertEqual(server._connected_for(s.get_connector(cid)), [rv['ReviewId']])
+            for _ in range(200):
+                if s.get_review(rv['ReviewId'])['Status'] != 'pending': break
+                time.sleep(.02)
+        self.assertEqual((s.get_review(rv['ReviewId'])['Status'], len(self.ran)), ('approved', 1)); self.assertNotIn('signin', self.ran[0])
+
     def test_one_never_set_up_stands_with_its_connect(self):
         from taskuary import outbound
         server.store.save_connector({'ConnectorId': self.card['ConnectorId'], 'Active': 0, 'Secret': ''}, 'test')

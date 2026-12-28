@@ -858,6 +858,8 @@ CREATE TABLE IF NOT EXISTS chatlog (Id INTEGER PRIMARY KEY, TaskId INTEGER NOT N
 -- ...and a card a call raised, whether that call still waits at it (`Held`: waits | answered | gone) and in which process (`Boot`) - cardrow.py
 -- ...and a card that is over, its view as it settled ({review id: view}, card.settle) - written once, drawn as it is; NULL while it is live
 CREATE INDEX IF NOT EXISTS idx_chatlog ON chatlog(TaskId, Id);
+-- ...and each row's name (chatlog._NAMED) without its body: what moved in a long chat is asked of this alone
+CREATE INDEX IF NOT EXISTS idx_chatlog_named ON chatlog(TaskId, Id, Rev, Key, Kind, State, Parent, Held, At);
 DROP INDEX IF EXISTS one_live_card;
 -- ...A CARD'S PLACE IS WRITTEN ONCE (one transcript, pass 3): its row never changes its place in the log or the turn it stands in
 CREATE TRIGGER IF NOT EXISTS chatlog_card_stays BEFORE UPDATE OF Id, Parent ON chatlog WHEN OLD.Kind='card' AND (NEW.Id != OLD.Id OR NEW.Parent IS NOT OLD.Parent)
@@ -1745,6 +1747,7 @@ class SQLiteStore:
             if 'NotNeeded' not in rvcols: self.cx.execute('ALTER TABLE review ADD COLUMN NotNeeded TEXT')
             # ...and the BULK CARD it is one row of (bulkcard.py): many of the same act raised together, one card, one press for them all
             if 'Batch' not in rvcols: self.cx.execute('ALTER TABLE review ADD COLUMN Batch TEXT')
+            self.cx.execute('CREATE INDEX IF NOT EXISTS idx_review_batch ON review(Batch) WHERE Batch IS NOT NULL')
             # ...WHICH CARD OF MANY ITS CALL CHOSE (`Form`: tabs, else the list - cardrow.tabs) and WHAT ITS RUN DID WITH THIS ROW (`Went`: ok | left |
             # why not - bulkcard.run), each on the row itself. Rows filed before the form was kept read as they were drawn then, written once
             if 'Form' not in rvcols:

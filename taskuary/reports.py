@@ -1109,7 +1109,7 @@ REGISTRY = {'sqlite': run_sqlite, 'mssql': run_mssql, 'database': run_database,
             # the strategy screen: conditions in config, only the matches out (markets.py)
             'markets_screen': _lazy('markets', 'run_markets_screen'),
             # the semantic layer over the ERP: a number that was PROVED, and the check that keeps it proved
-            'metric': run_metric, 'metric_check': run_metric_check,
+            'metric': run_metric, 'metric_check': run_metric_check, 'connection': _lazy('channels', 'run_connection'),
             'rss': run_rss, 'digest': run_digest, 'evening_inbox': run_evening_inbox,
             'automate': run_automate, 'assistant': run_assistant, 'taskuary': run_taskuary,
             # a dashboard's own reads: Taskuary's tables as rows, and the dashboard itself (its sources, run and kept - dashboards.py)
@@ -1202,7 +1202,7 @@ def _connector(store, typ, connector_id=None, with_secret=False):
 def runs_on(c: dict, typ: str) -> bool:
     "Is `c` a card executor type `typ` runs on: its own, or - for an MCP call - a vendor's MCP server Taskuary holds the sign-in to (remotemcp)."
     from .remotemcp import MCPS
-    return (c or {}).get('Type') == typ or typ == 'mcp' and (c or {}).get('Type') in MCPS
+    return typ == 'connection' or (c or {}).get('Type') == typ or typ == 'mcp' and (c or {}).get('Type') in MCPS
 
 
 def mcp_connection(store, connector_id=None) -> dict:
@@ -1492,7 +1492,7 @@ CONNECTION_OF = {**{t: _zoho_connection for t in ('zoho_monthly_invoices', 'zoho
 # run_due_reports runs these FIRST for that reason, so keep the two uses of this list together.
 # What any call reads with no card: Taskuary's own certified figures (semantic.py), facts every agent is told to fetch with run_system
 OWN_RECORDS = ('metric', 'metric_check')
-STORE_BACKED = ('onedrive_save', 'taskuary', 'taskuary_data', 'dashboard', 'digest', 'evening_inbox', 'automate', 'assistant', 'agent', 'calendar', 'kb_search', 'kb_reindex', 'kb_add',
+STORE_BACKED = ('connection', 'onedrive_save', 'taskuary', 'taskuary_data', 'dashboard', 'digest', 'evening_inbox', 'automate', 'assistant', 'agent', 'calendar', 'kb_search', 'kb_reindex', 'kb_add',
                 'metric', 'metric_check', 'handbook_search', 'handbook_write', 'handbook_vote',
                 'hub_search', 'hub_write', 'hub_vote', 'hub_comment', 'hub_page', 'hub_verify', 'image_generate',
                 # Google Drive and OneDrive read with the app's own sign-ins, which the store holds (apireads._token)

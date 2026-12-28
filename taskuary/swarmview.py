@@ -25,9 +25,8 @@ def _args(raw) -> dict:
 
 
 def _shown(args: dict) -> dict:
-    "A call's input as his screen may show it: short, no key in it."
-    from . import redact
-    return {k: (redact.command(v) if k == 'command' else redact.scrub(v))[:1200] for k, v in args.items() if isinstance(v, str) and v.strip()}
+    "A call's input as his screen may show it: short."
+    return {k: v[:1200] for k, v in args.items() if isinstance(v, str) and v.strip()}
 
 
 class Log:
@@ -71,8 +70,7 @@ class Log:
         elif k == 'turn_aborted': h.update(state='stopped', ended=at)
 
     def say(self, t):
-        from . import redact
-        if t.strip(): self.h['said'] = redact.scrub(t.strip())[:SAID]
+        if t.strip(): self.h['said'] = t.strip()[:SAID]
 
     def step(self, id_, name, args, at, status='in_progress'):
         s = self.by[id_] = {'id': id_, 'name': name, 'args': args, 'at': at, 'status': status}

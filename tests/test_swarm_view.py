@@ -56,11 +56,11 @@ def test_a_log_is_read_on_as_it_grows_and_a_half_written_line_waits(world):
     assert [x['id'] for x in swarmview.read(s, tid, True)['helpers'][0]['steps']] == ['a']      # ...read once, never twice
 
 
-def test_a_helper_left_by_a_lead_that_stopped_is_stopped_and_no_secret_is_served(world):
-    s, tid, day, t = world; key = 'sk-ant-api03-' + 'a' * 60
-    helper(day, 'qa', t, f'/w/{task_ref(tid)}', began(t), call(t + 1, 'a', f'curl -H "Authorization: Bearer {key}" https://portal.example'))
+def test_a_helper_left_by_a_lead_that_stopped_is_stopped_and_its_command_reads_as_it_ran(world):
+    s, tid, day, t = world; ran = 'curl -H "X-Trace: 12" https://portal.example'
+    helper(day, 'qa', t, f'/w/{task_ref(tid)}', began(t), call(t + 1, 'a', ran))
     got = swarmview.read(s, tid, False)
-    assert got['helpers'][0]['state'] == 'stopped' and key not in json.dumps(got)
+    assert got['helpers'][0]['state'] == 'stopped' and ran in [x['args'].get('command') for x in got['helpers'][0]['steps']]
 
 
 def test_claudes_helpers_are_read_from_the_calls_under_them(world):

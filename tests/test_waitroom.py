@@ -180,7 +180,7 @@ class DeliveryTests(unittest.TestCase):
             self.assertEqual(len(s.waiting_notes(tid)), 2); self.assertEqual(t.writes, [])
             t._idle = terminal.IDLE_WAITING + 1                      # it parked at its prompt
             out = waitroom.tick(s)
-            until(lambda: '(2) rename the flag' in t.typed() and not t.typing)          # ...its record is written once it is in, not as it is typed
+            until(lambda: '(2) rename the flag' in t.typed())
         self.assertEqual(out, 2)
         typed = t.typed()
         self.assertIn('(1) also handle the null case', typed); self.assertIn('(2) rename the flag', typed)
@@ -203,7 +203,7 @@ class DeliveryTests(unittest.TestCase):
             self.assertTrue(stays(lambda: t.writes == [])); self.assertEqual(len(s.waiting_notes(tid)), 1, 'it keeps its place')
             self.assertEqual(sum(c['Body'] == waitroom.HELD_STRANGER for c in s.list_comments(tid)), 1, 'said once')
             t.mode = 'auto'                                       # ...the owner's Continue relaunched it under the reviewer
-            self.assertEqual(waitroom.deliver(s, tid)['state'], 'typing')
+            self.assertEqual(waitroom.deliver(s, tid)['state'], 'parked')
 
     def test_a_parked_agent_gets_the_note_at_once(self):
         s = MemoryStore(); tid = task(s)
@@ -211,7 +211,7 @@ class DeliveryTests(unittest.TestCase):
         with mock.patch.dict(terminal.SESSIONS, {'a': t}, clear=True):
             out = waitroom.add(s, tid, 'now do the same for the export path', 'owner')
             until(lambda: 'export path' in t.typed())
-        self.assertEqual((out['delivered'], out['state']), (1, 'typing'))
+        self.assertEqual((out['delivered'], out['state']), (1, 'parked'))
         self.assertIn('export path', t.typed())
         # ...and it was not working (agent walk 2, 2026-11-10: "While you were working, the owner queued 1 note ... after finishing the step
         # you are on", to an agent at rest). The chat still reads the typed line as Taskuary's head and the owner's words (sessionrecord.queued)
@@ -235,8 +235,8 @@ class DeliveryTests(unittest.TestCase):
             ws.record(s, tid, 'fake', 'input_needed', request_id=ws.request_id_for('Which repo should I use?'), text='Which repo should I use?', source='hook')
             self.assertEqual(waitroom.state(s, tid)[0], 'asking')
             out = waitroom.add(s, tid, 'use the 8/17 file', 'owner')
-            self.assertEqual((out['delivered'], out['state']), (1, 'typing'))
-            until(lambda: 'Answered' in ' '.join(c['Body'] for c in s.list_comments(tid)))      # ...said once it is in, never as it is typed
+            self.assertEqual((out['delivered'], out['state']), (1, 'answered'))
+            until(lambda: t.typed() == 'use the 8/17 file')
         self.assertEqual(t.typed(), 'use the 8/17 file')               # the answer itself, nothing wrapped round it
         self.assertEqual(s.waiting_notes(tid), [])
         self.assertIn('Answered "Which repo should I use?"', ' '.join(c['Body'] for c in s.list_comments(tid)))   # bound to the request
@@ -256,7 +256,7 @@ class DeliveryTests(unittest.TestCase):
             ws.record(s, tid, 'fake', 'input_needed', request_id=ws.request_id_for('Which file should I use?'), text='Which file should I use?', source='hook')
             out = waitroom.deliver(s, tid)
             until(lambda: t.typed() == 'use the 8/17 file')
-        self.assertEqual((out['delivered'], out['state']), (1, 'typing'))
+        self.assertEqual((out['delivered'], out['state']), (1, 'answered'))
         self.assertEqual(t.typed(), 'use the 8/17 file', 'his answer alone, nothing of Taskuary\'s in his name')
         self.assertEqual([x['CreatedBy'] for x in s.waiting_notes(tid)], ['router'], "Taskuary's note keeps its place")
         self.assertFalse([c for c in s.list_comments(tid) if c['Actor'] == 'owner' and 'NEW ITEMS' in c['Body']])
@@ -492,13 +492,13 @@ class DripTests(unittest.TestCase):
             typed = t.typed()
             self.assertIn('(1) add the null check', typed); self.assertNotIn('rename the flag', typed)
             self.assertIn('2 more notes wait behind this one', typed)               # told, so it does not go looking
+            self.assertEqual([w['Note'] for w in s.waiting_notes(tid)], ['rename the flag', 'write the test for the edge case'])
             self.assertEqual(waitroom.tick(s), 0)                                   # its paste still going in: nothing typed over it
             until(lambda: not t.typing, 5)
-            self.assertEqual([w['Note'] for w in s.waiting_notes(tid)], ['rename the flag', 'write the test for the edge case'])
             t.writes.clear(); t._idle = 3
             self.assertEqual(waitroom.tick(s), 0)                                   # working again: the rest wait
             t._idle = terminal.IDLE_WAITING + 5
-            self.assertEqual(waitroom.tick(s), 1); until(lambda: '1 more note waits' in t.typed() and not t.typing)      # next stop: exactly one more
+            self.assertEqual(waitroom.tick(s), 1); until(lambda: '1 more note waits' in t.typed())      # next stop: exactly one more
             self.assertIn('(1) rename the flag', t.typed()); self.assertIn('1 more note waits', t.typed())
             self.assertEqual(len(s.waiting_notes(tid)), 1)
 

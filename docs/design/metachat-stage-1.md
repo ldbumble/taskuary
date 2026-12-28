@@ -5,6 +5,28 @@ Review only. Please do not edit this branch: Claude makes the changes your revie
 Read with `r1-home.md` (the design) and `metachat-review.md`, both in the main folder and not committed here. Stage 1 is the design's step 1
 (foundation) and the half of step 2 that needs no model: see every agent, decide what waits.
 
+## Codex's eighth review: what was done
+
+Findings 1 to 4 were one mechanism: words typed to a terminal were kept as "typing" until the typing was heard from, and could go back in the queue. Each
+round found a new hole in it. **It is taken out.** Words typed to a terminal are given once and marked as given at that moment, as on master. Nothing puts
+them back or sends them again by itself. Where this page says "typing", "unknown", `_GIVING`, `_going`, `_typed` or `workerstate.recover` below, that is gone.
+
+| # | Finding | Now |
+|---|---|---|
+| 1 | Stop put a note back while it was still being typed, so it went twice | Nothing is put back |
+| 2 | A note left as "typing" for good | The state does not exist |
+| 3 | A note for two questions was given again whole when its second half failed | The first answer stands. The second question is his again, with his words kept on the task |
+| 4 | "Queued" over a note nobody could confirm | Gone with the state |
+| 5 | Finished turns could be found by reading the whole log | Two reads, each by its own index, sorted in Python. A test checks the plan on a file with no figures |
+
+**A failure the app knows of is still said:** under his line with Try again, or on the task for a note. That is the typing's own last word, it can only turn
+"given" into "not delivered", and only his press sends the words again. `worker_event.State` now holds one thing: the kept line that carries an answer to a chat.
+
+**What comes back, as on master:** his words read as given from the moment the typing starts. If Taskuary is closed in those seconds, they may not have
+arrived and nothing says so.
+
+**Better than master:** a Codex queue that never says whether it took the words is no longer typed to as well. It is said, and left to him.
+
 ## Codex's seventh review: what was done
 
 All six were real, and so were the unbounded reads.

@@ -153,11 +153,6 @@ def record(store, tid: int, sid: str, kind: str, request_id: str = None, text: s
             from . import pagestep
             pagestep.sync(store, tid)
         except Exception as e: logger.debug(f'task {tid}: the card of its step was not settled - {e}')
-    from .terminal import INTERRUPTING
-    if kind in TERMINAL and source not in INTERRUPTING:      # ...an answer still on its way to a run that is over never got there; one a stop cut is recover's
-        for rows, qs in _under_way(store, tid, sid):
-            if over := _GIVING.get((id(store), rows[0]['Id'])): over(False, 'the agent ended first')          # ...by the one end of its delivery: a note waits again, a bubble says so
-            elif settle(store, tid, [e['Id'] for e in rows], False): _unsent(store, tid, rows, qs, 'it was not delivered: the agent ended first')
     if kind == 'turn_end':                       # ...and a wait whose answer this turn read is over (waiton.settle)
         try:
             from . import waiton
@@ -290,9 +285,9 @@ def takes_line(store, tid: int, target: str) -> bool:
     return not (s := _live(tid)) or own_question(q) and (hasattr(s, 'send_prompt') or is_acp(s))
 
 
-# HIS ANSWER IS ONE STORED RECORD FROM HIS PRESS: the `answered` row, with his words whole and the asking they answer (its request, asked before it), and
-# while its delivery is under way its State - SENDING to a worker, or LINE and the name of the kept line that carries it. The delivery's own word ends it
-# (settle): there, or `undelivered` - his words kept, the question waiting again. A line's word is its own handover (line_over)
+# HIS ANSWER IS ONE STORED RECORD FROM HIS PRESS: the `answered` row, with his words whole and the asking they answer (its request, asked before it). One a
+# kept line carries has its State - LINE and that line's name - until the line's own handover (line_over); one its delivery says never got there is
+# `undelivered`: his words kept, the question waiting again
 SENDING, LINE = 'sending', 'line:'
 def accepted(out: dict) -> bool:
     "Is his answer with its agent, or on its way there? - `delivered` alone says it is there."
@@ -300,7 +295,7 @@ def accepted(out: dict) -> bool:
 def claim(store, tid: int, said: dict, actor: str = 'owner', target: str = None, turn: bool = False, state: str = None) -> list:
     """HIS ANSWER TAKES THE QUESTION BEFORE IT IS DELIVERED, in one transaction with the look that it still waits - whichever screen, line or phone it
     came from, so of two answers to one question the agent hears the first. `said`: {request id: his words}; `target`: the asking he answered.
-    `turn`: it reaches the agent as its next turn, and the others it asked still wait. `state`: how it goes there. -> what was written, [] where any
+    `turn`: it reaches the agent as its next turn, and the others it asked still wait. `state`: the kept line that takes it there. -> what was written, [] where any
     no longer waits."""
     with store.one_write():
         top, last = 0, {}
@@ -318,7 +313,7 @@ def claim(store, tid: int, said: dict, actor: str = 'owner', target: str = None,
 def settle(store, tid: int, got: list, ok: bool) -> bool:
     "Say of the answer `got` that it is with its agent - or not: it answered nothing, and the question waits again by the same name. False where it was said before."
     with store.one_write():
-        mine = [e['Id'] for e in store.worker_events(int(tid)) if e['Id'] in got and e.get('State')]
+        mine = [e['Id'] for e in store.worker_events(int(tid)) if e['Id'] in got and e['Kind'] == 'answered' and (e.get('State') or not ok)]
         for i in mine: store.answer_over(i, 'answered' if ok else 'undelivered')
     if mine: _settled(store, int(tid))
     return bool(mine)
@@ -328,43 +323,22 @@ def line_over(store, tid: int, names, ok: bool) -> bool:
     ways = {f'{LINE}{n}' for n in names if n}
     got = [e['Id'] for e in store.worker_events(int(tid)) if e.get('State') in ways] if ways else []
     return bool(got) and settle(store, tid, got, ok)
-def _under_way(store, tid: int, sid=None) -> list:
-    "The answers of task `tid` typed to a worker (run `sid`) whose delivery is not heard from: [(their rows, their questions)] by the asking each answers."
-    out, evs = {}, store.worker_events(int(tid))
-    for i, e in enumerate(evs):
-        if e.get('State') != SENDING or sid and str(e['Sid']) != str(sid): continue
-        q = next((x for x in reversed(evs[:i]) if x['Kind'] in REQUESTS and x['RequestId'] == e['RequestId']), None)
-        if q: a = out.setdefault(e.get('Ask') or group_of(e['RequestId']) or ask_id(q), ([], [])); a[0].append(e); a[1].append(q)
-    return list(out.values())
-def _unsent(store, tid: int, rows: list, qs: list, why: str):
-    said = '; '.join(f'"{q["Text"][:160]}": {e["Text"]}' for e, q in zip(rows, qs))
-    waits = ' The question waits for you.' if stands(store, tid, ask_id(qs[0])) else ''
-    store.add_comment(int(tid), 'taskuary', 'agent', f'Your answer to {said} - {why}.{waits}')
 def _stands(store, tid: int, target: str, words: str, files, name: str) -> None:
     """HIS ANSWER TYPED TO A TERMINAL IS HIS LINE OF THE CHAT, from the press (locked rule 14: his every line is one right-side bubble) - kept and heard by
-    the road every line of his takes, already on its way: nothing hands it over again. Sent again (Try again) it is the line it was."""
+    the road every line of his takes: nothing hands it over again. Sent again (Try again) it is the line it was."""
     from . import chatlog, conversation, general, turnend
     with store.one_write():
         if chatlog.get(store, tid, name): conversation.hear(store, tid, [name], standing=True)
         else: general.take_kept(store, tid, {general.wait_line(store, tid, words, files, name)}, told=False, standing=True)
         chatlog.update(store, tid, name, err='', target=target)
         turnend.start(store, tid)
-def _not_there(store, tid: int, target: str, why: str) -> None:
-    "...and one that did not get there says so under it, its Try again there while the question it answered waits - heard by nobody, so nothing reads at work for it."
-    from . import chatlog, conversation
-    for r in store._rows("SELECT Key, Body FROM chatlog WHERE TaskId=? AND Kind='line'", (int(tid),)):
-        if (b := json.loads(r['Body'] or '{}')).get('target') == target and not b.get('err'):
-            conversation.unhear(store, tid, [r['Key']])
-            chatlog.update(store, tid, r['Key'], err=f'Not delivered: {why}', over=not stands(store, tid, target))
-def recover(store) -> None:
-    """What a stop left on its way to a worker (a start of the app): whether it got there is not known, so it is never given again - it is his to look at,
-    his words kept. A kept line needs nothing here: it still waits, and its handover says so - nor does a note, which waits by the box again."""
-    store.typing_cut()
-    for tid in store.answers_on_the_way():
-        for rows, qs in _under_way(store, tid):
-            if settle(store, tid, [e['Id'] for e in rows], False):
-                _not_there(store, tid, ask_id(qs[0]), 'Taskuary stopped while it was being given, so whether it got there is not known')
-                _unsent(store, tid, rows, qs, 'Taskuary stopped while it was being given: whether it got there is not known, so it was not given again')
+def not_there(store, tid: int, names, why: str, over: bool = False) -> None:
+    """Lines of his (`names`) the typing says never went in: said under each, its Try again his press - none where the question it answered is `over` - and
+    heard by nobody, so nothing reads at work for it."""
+    from . import chatlog, conversation, general
+    conversation.unhear(store, tid, names)
+    for n in names: chatlog.update(store, tid, n, err=f'Not delivered: {why}', over=over)
+    general.answered(tid, every=True, store=store)
 def _settled(store, tid: int):
     try: store._poke('task-changed', task_id=tid)
     except Exception: pass
@@ -632,32 +606,29 @@ def _stranger_held(store, tid, rids=()) -> dict:
     return {'delivered': False, 'state': 'held_stranger', 'why': why} if why else {}
 
 
-_GIVING = {}             # (its store, the first row of the answer) -> the end of the delivery under way in this process (_put's `done`)
+NEVER = 'it was typed and never sent'
 def _put(store, tid: int, sess, reqs: list, said: dict, how, actor: str, target: str = None, turn: bool = False, one: bool = False, after=None, line=None) -> dict:
-    """HIS ANSWER CLAIMED, PUT TO THE AGENT, AND CLOSED BY WHAT ITS DELIVERY SAYS (`how(done)`; `done(ok)` from the typing's own thread too): only then is
-    it said to be there, or his words said to be kept and the question his again - `after(ok)` then. -> what is known as this answers: 'sending' until then."""
-    from .terminal import Unsure
-    if not (got := claim(store, tid, said, actor, target, turn, SENDING)): return dict(TAKEN)
+    """HIS ANSWER CLAIMED AND GIVEN ONCE (`how(done)`). One its typing says never went in (`done(False)`, from its own thread too) is taken back: his words
+    kept, the question his again - and only his press gives them a second time. `after(ok, why)` hears how it went."""
+    if not (got := claim(store, tid, said, actor, target, turn)): return dict(TAKEN)
     if line: _stands(store, tid, *line)
-    who, out = getattr(sess, 'agent', None) or getattr(sess, 'label', None) or 'the agent', {}
-    def done(ok, why='it was typed and never sent', unsure=False):
-        out.update({'delivered': True, 'state': 'delivered', 'sid': sess.sid} if ok else {'delivered': False, 'state': 'unknown' if unsure else 'failed', 'why': why[:200]})
-        _GIVING.pop((id(store), got[0]), None)
-        if not settle(store, tid, got, ok): return
-        if line:
-            from . import general
-            if not ok: _not_there(store, tid, line[0], why)
-            general.answered(tid, every=True, store=store)          # ...at its prompt now, or not: its start is through, and the pane says it works
-        words = lambda n=None: '; '.join(f"\"{r['text'][:160]}\": {said[r['request_id']][:n]}" for r in reqs)
-        if not ok: store.add_comment(tid, actor, 'human', f"Answer to {words()} - {'not known to have reached' if unsure else 'could not be delivered to'} {who}: {why}")
-        else:
-            store.add_comment(tid, actor, 'human', f'Told {who} (run {sess.sid}), which was asking {words(500)}' if ours(actor) else f'Answered {words(500)} - delivered to {who} (run {sess.sid}).')
-            store.audit('task', tid, 'worker_answer', actor, detail={**({'request_id': reqs[0]['request_id']} if one else {'request_ids': [r['request_id'] for r in reqs]}), 'sid': sess.sid})
-        if after: after(ok, unsure)
-    _GIVING[id(store), got[0]] = done
+    who, out = getattr(sess, 'agent', None) or getattr(sess, 'label', None) or 'the agent', {'delivered': True, 'state': 'delivered', 'sid': sess.sid}
+    words = lambda n=None: '; '.join(f"\"{r['text'][:160]}\": {said[r['request_id']][:n]}" for r in reqs)
+    def done(ok, why=NEVER):
+        if not ok and settle(store, tid, got, False):
+            out.update(delivered=False, state='failed', why=why[:200])
+            if line: not_there(store, tid, [line[3]], why, over=not stands(store, tid, line[0]))
+            store.add_comment(tid, actor, 'human', f'Answer to {words()} - could not be delivered to {who}: {why}')
+        if after: after(ok, why)
     try: how(done)
-    except Exception as e: done(False, say.said(e), isinstance(e, Unsure))
-    return out or {'delivered': False, 'state': SENDING, 'sid': sess.sid}
+    except Exception as e: done(False, say.said(e))
+    if not out['delivered']: return out
+    if line:
+        from . import general
+        general.answered(tid, every=True, store=store)          # ...typed into a pane, which says itself that it works (waitroom._handed)
+    store.add_comment(tid, actor, 'human', f'Told {who} (run {sess.sid}), which was asking {words(500)}' if ours(actor) else f'Answered {words(500)} - delivered to {who} (run {sess.sid}).')
+    store.audit('task', tid, 'worker_answer', actor, detail={**({'request_id': reqs[0]['request_id']} if one else {'request_ids': [r['request_id'] for r in reqs]}), 'sid': sess.sid})
+    return out
 
 
 def _group(store, tid: int, sess, reqs: list, answers: dict, actor: str, target: str = None, files=None, line=None, after=None) -> dict:
@@ -668,11 +639,10 @@ def _group(store, tid: int, sess, reqs: list, answers: dict, actor: str, target:
     if not chat and not term.is_acp(sess) and _cli(sess) != 'codex':
         if files: return dict(PICK_ONLY)
         def give(i):
-            def then(ok, unsure=False):
-                if after and (not ok or i + 1 == len(reqs)): after(ok, unsure)
-                if ok and i + 1 < len(reqs):
-                    if give(i + 1) == TAKEN and after: after(True)          # ...the rest he answered meanwhile: what went is all there was to give
-                elif rest := [] if ok else reqs[i + 1:]: store.add_comment(tid, actor, 'human', 'Not given either: ' + '; '.join(f"\"{r['text'][:160]}\": {answers[r['request_id']]}" for r in rest))
+            def then(ok, why=''):
+                if ok and i + 1 < len(reqs): return give(i + 1)
+                if after: after(ok, why)
+                if rest := [] if ok else reqs[i + 1:]: store.add_comment(tid, actor, 'human', 'Not given either: ' + '; '.join(f"\"{r['text'][:160]}\": {answers[r['request_id']]}" for r in rest))
             out = _one(store, tid, sess, reqs[i], answers[reqs[i]['request_id']], actor, target=reqs[i]['target'] if target else None, after=then, line=line)
             return give(i + 1) if out == TAKEN and i + 1 < len(reqs) else out          # ...one he answered meanwhile is passed over
         return give(0) if reqs else dict(TAKEN)
@@ -723,7 +693,7 @@ def answer(store, tid: int, request_id: str, text: str, actor: str = 'owner', ow
     """THE ONE OPERATION AN ANSWER OF HIS IS GIVEN BY, whichever screen, chat or retry it came from: to the asking `target` he saw (ask_id) and no other - refused
     without one, so no door can lose it unseen. His questions card, and words an agent takes as its next prompt, go as his line (takes_line; `line`: take_line's own);
     a permission, a chooser or anything on a terminal's screen by the worker's own road. `request_id` alone is a step's hand-back, no words of his: the Done
-    on the browser view (`press`, browsergate.done) or a sign-in's Signed in. -> delivered, sending (typed, its Enter not heard from yet), resolved already,
+    on the browser view (`press`, browsergate.done) or a sign-in's Signed in. -> delivered, sending (his kept line, not taken by a turn yet), resolved already,
     stale (the run changed), disconnected (no live worker), held behind a stranger's Trust, or failed."""
     from . import browserview, general, outputs, signin
     text, press = str(text or '').strip(), press and str(request_id).startswith(browserview.TURN_PREFIX)

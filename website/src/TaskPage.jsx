@@ -909,7 +909,7 @@ export default function TaskPage({ taskId: asked, made = null, listRow = null, o
     try {
       const { data } = await api.post(`/api/tasks/${selected}/waitroom`, { text: waitText });
       setWaitText("");
-      setErr(data.delivered ? (data.state === "restarted" ? "The agent picked up again with your note." : data.state === "typing" ? "Your note is going in now." : "Your note went to the agent.") : data.state === "unknown" ? "Your note was typed, but it is not known whether the agent got it." : "");
+      setErr(data.delivered ? (data.state === "restarted" ? "The agent picked up again with your note." : "Your note went to the agent.") : data.state === "failed" ? `Your note did not go in: ${data.why}` : "");
       loadDetail(selected);
     } catch (e) { setErr(e?.response?.data?.detail || "Could not send the note - press send again."); }
   };

@@ -743,7 +743,7 @@ export function SentReview(p) {
 // The box answers it (his line); where every question has choices its Send is that line too (`onAnswer`, the box's own road). Answered, each
 // question is ticked - his words are his line in the chat, never drawn on the card a second time
 // ...answered, by its picks or by his line: the one mark a questions card settles with, on either card
-const ANSWERED = { mark: "approved", label: "✓ Answered" }, GOING = { mark: "aside", label: btn("answer_agent", "busy") };
+const ANSWERED = { mark: "approved", label: "✓ Answered" };
 export function AskedCard({ qs, onAnswer = null }) {
   const [answers, setAnswers] = useState([]), [going, setGoing] = useState(false), [err, setErr] = useState("");
   const open = askedOpen(qs) && !!onAnswer, done = !open && (qs || []).some((q) => q.answer);
@@ -761,7 +761,7 @@ export function AskedCard({ qs, onAnswer = null }) {
   // ...answered, its words are his line in the chat (its press is that line): the card marks the questions answered and does not repeat them
   const fields = askFields(askedCard(qs), open ? answers : askedAnswers(qs), open ? pick : null, done);
   // ...answered or passed, the same card: its choices greyed, his pick marked (ReviewCard `settled`)
-  return <ReviewCard id={`ask:${qs?.[0]?.target || ""}`} kind="questions" state={open ? "waiting" : done ? "approved" : "passed"} fields={fields} failed={err} settled={!open} after={!done ? null : qs.some((q) => q.sending) ? GOING : ANSWERED}
+  return <ReviewCard id={`ask:${qs?.[0]?.target || ""}`} kind="questions" state={open ? "waiting" : done ? "approved" : "passed"} fields={fields} failed={err} settled={!open} after={done ? ANSWERED : null}
     press={[]} />;
 }
 

@@ -1923,7 +1923,7 @@ class SQLiteStore:
             self.cx.execute('CREATE TABLE IF NOT EXISTS worker_event (Id INTEGER PRIMARY KEY, TaskId INTEGER, Sid TEXT, Kind TEXT, RequestId TEXT, '
                             'Text TEXT, ChoicesJson TEXT, Source TEXT, EventId TEXT UNIQUE, CreatedAt TEXT)')
             if 'Ask' not in {r[1] for r in self.cx.execute('PRAGMA table_info(worker_event)')}: self.cx.execute('ALTER TABLE worker_event ADD COLUMN Ask TEXT')
-            # ...and an answer of his on its way to the agent, until its delivery says it is there or is not (workerstate.claim)
+            # ...and the kept line that carries an answer of his, until a turn takes it (workerstate.claim)
             if 'State' not in {r[1] for r in self.cx.execute('PRAGMA table_info(worker_event)')}: self.cx.execute('ALTER TABLE worker_event ADD COLUMN State TEXT')
             # ...read by task on every session row, hand-raise tick and task list: without this each read scanned every event ever written
             self.cx.execute('CREATE INDEX IF NOT EXISTS idx_worker_event_task ON worker_event(TaskId, Id)')
@@ -6431,9 +6431,6 @@ class SQLiteStore:
         return {r['TaskId']: r['n'] for r in self._rows('SELECT TaskId, COUNT(*) n FROM waitroom WHERE DeliveredAt IS NULL GROUP BY TaskId')}
     def deliver_waiting(self, wids, how):
         if wids: self._exec(f"UPDATE waitroom SET DeliveredAt=?, How=? WHERE WId IN ({','.join('?' * len(wids))})", (_now(), how, *wids))
-    def wait_again(self, wids):
-        if wids: self._exec(f"UPDATE waitroom SET DeliveredAt=NULL, How=NULL WHERE WId IN ({','.join('?' * len(wids))})", tuple(wids))
-    def typing_cut(self): self._exec("UPDATE waitroom SET DeliveredAt=NULL, How=NULL WHERE How='typing'")
     def drop_waiting(self, wid, task_id=None):
         # only an undelivered note can be withdrawn - a delivered one is already in the agent's hands
         self._exec('DELETE FROM waitroom WHERE WId=? AND DeliveredAt IS NULL' + (' AND TaskId=?' if task_id else ''),
@@ -7575,7 +7572,6 @@ class SQLiteStore:
     def add_worker_event(self, fields: dict) -> int:
         return self._insert('worker_event', fields, ('TaskId', 'Sid', 'Kind', 'RequestId', 'Ask', 'State', 'Text', 'ChoicesJson', 'Source', 'EventId'), {'CreatedAt': _now()})
     def answer_over(self, i: int, kind: str): self._exec('UPDATE worker_event SET Kind=?, State=NULL WHERE Id=?', (kind, int(i)))
-    def answers_on_the_way(self) -> list: return [r['TaskId'] for r in self._rows('SELECT DISTINCT TaskId FROM worker_event WHERE State IS NOT NULL')]
     def worker_events(self, task_id: int) -> list:
         """A task's agent events, oldest first - KEPT UNTIL ONE IS WRITTEN (_kept_rows; his profile, 2026-12-09: every rail read read each live
         agent's whole history again to say its state). A copy each time."""

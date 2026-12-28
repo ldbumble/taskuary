@@ -723,7 +723,7 @@ def _heard(store, tid: int, new: list, at: float) -> None:
         if k == 'line':
             # ...heard at his press, a beat before its row is filed (general.take_line): its place is taken now, its words come with the row (filed)
             c = store._one('SELECT * FROM comment WHERE TaskId=? AND LineId=? ORDER BY CommentId DESC LIMIT 1', (tid, r))
-            put(store, tid, 'line', r, {'at': c['CreatedAt'], **general.his_line(c)} if c else {'text': ''}, src=f"comment:{c['CommentId']}" if c else 'heard', at=at)
+            put(store, tid, 'line', r, {'at': c['CreatedAt'], 'err': '', **general.his_line(c)} if c else {'text': ''}, src=f"comment:{c['CommentId']}" if c else 'heard', at=at)
         elif k == 'mail' and (b := mails.get(r)): put(store, tid, 'arrival', f'm:{r}', b, src=f'message:{r}', at=at)
         elif k == 'press' and (m := presses.get(r)):
             put(store, tid, 'press' if m.get('press') else 'note', f'p:{r}', {'at': m['createdAt'], 'text': m['content'][0]['text'],
@@ -2435,7 +2435,7 @@ def asked_in(store, tid: int, turns: list) -> dict:
             said_ = (got.get('Text') or '') if got else next((w for at, w in lines if at >= ep(e['CreatedAt']) and w), '')
         else: said_ = ''
         out.setdefault(on if on in ids else turns[-1]['id'], []).append({'request_id': rid, 'text': e['Text'], 'choices': choices, 'open': open_, 'answer': said_,
-                                                                            'target': ws.ask_id(e), **({'sending': True} if got and got.get('State') == ws.SENDING else {})})
+                                                                            'target': ws.ask_id(e)})
     return out
 
 

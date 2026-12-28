@@ -1,6 +1,6 @@
-"""EVERY DOOR HIS ANSWER COMES IN BY, AGAINST EVERYTHING THAT CAN HAPPEN TO IT (workerstate.answer, the one operation; its stored record, claim -> settle):
-the first press, a question replaced meanwhile, a delivery that fails, is not heard from or raises, a retry after the question was replaced, and an app that
-stops in the middle. Each door SHOWS him the question first (`show`) and answers with what that screen holds - the page's read, the message the phone sent -
+"""EVERY DOOR HIS ANSWER COMES IN BY, AGAINST EVERYTHING THAT CAN HAPPEN TO IT (workerstate.answer, the one operation; its stored record, claim):
+the first press, a question replaced meanwhile, a delivery that fails, is not heard from or raises, a retry after the question was replaced, and a stop, an end or
+a restart in the middle of the typing. Each door SHOWS him the question first (`show`) and answers with what that screen holds - the page's read, the message the phone sent -
 never with a name the test hands it. A new door is a row in DOORS. The page's own box, rendered, is website/test/oneChatReader.test.mjs: both read
 tests/fixtures/box_answer.json, the body it posts."""
 import json, time
@@ -133,12 +133,11 @@ def test_a_delivery_that_fails_leaves_the_question_and_keeps_his_words(w, show, 
 
 
 @every
-def test_a_stop_in_the_middle_is_never_said_delivered_and_never_given_again_by_itself(w, show, say, choices):
-    t = asks(w, choices); w.p.goes = None; say(w, show(w), 'Pro')
-    assert not went(w) and not waits(w), 'on its way: neither delivered nor asked again'
-    term.SESSIONS.clear(); n = len(w.p.typed)
-    with mock.patch.object(general, 'take_line') as line: ws.recover(w.s); ws.recover(w.s)
-    line.assert_not_called(); assert len(w.p.typed) == n and waits(w) == [t] and 'Pro' in said(w) and said(w).count('not given again') == 1
+def test_an_answer_no_word_comes_back_of_is_given_once_and_leaves_nothing_waiting(w, show, say, choices):
+    "The app gone in the middle of the typing: nothing gives it again, and nothing is left half said."
+    from taskuary import waitroom
+    asks(w, choices); w.p.goes = None; say(w, show(w), 'Pro'); term.SESSIONS.clear(); server.resume_asking(); waitroom.tick(w.s)
+    assert len(w.p.typed) == 1 and not waits(w) and not w.s.waiting_notes(w.tid) and not [e for e in w.s.worker_events(w.tid) if e['State']]
 
 
 def lines(w): return [x for x in w.c.get(f'/api/tasks/{w.tid}/conversation').json()['items'] if x['kind'] == 'line' and 'yearly' in x['text']]
@@ -149,7 +148,7 @@ def test_his_answer_typed_to_a_terminal_is_his_line_from_the_press_and_never_twi
     t = asks(w, None)
     say = lambda **k: w.c.post(f'/api/tasks/{w.tid}/assistant/messages', json={**BODY, 'text': 'Basic, the yearly one', 'target': t, 'attachments': [], 'line_id': 'mine1', **k})
     heard = []; into = term.type_into; monkeypatch.setattr(term, 'type_into', lambda p, text, done=None, **_: (w.p.typed.append(text), heard.append(done)))
-    r = say(); assert r.json()['kept'] and [(x['id'], x['text'], x.get('err') or '') for x in lines(w)] == [('mine1', 'Basic, the yearly one', '')], 'on its way'
+    r = say(); assert r.json()['kept'] and [(x['id'], x['text'], x.get('err') or '') for x in lines(w)] == [('mine1', 'Basic, the yearly one', '')]
     assert not general.waiting_lines(w.s, w.tid) and w.p.typed == ['Basic, the yearly one'], 'nothing hands it over again'
     # ...it did not get there: said under it, with its way on; sent again it is the same line
     heard[0](False); x, = lines(w); assert 'Not delivered' in x['err'] and not x['over'] and x['target'] == t and waits(w) == [t]
@@ -157,11 +156,6 @@ def test_his_answer_typed_to_a_terminal_is_his_line_from_the_press_and_never_twi
     assert not general.working(w.s, w.tid) and not {'starting', 'working'} & set(turns()), 'nothing is on its way for an answer that did not get there'
     monkeypatch.setattr(term, 'type_into', into); assert say().status_code == 200
     x, = lines(w); assert not x['err'] and not waits(w) and len(w.p.typed) == 2
-
-
-def test_a_permission_a_stop_cut_is_never_replayed(w):
-    t = asks(w, None, 'approval_needed'); w.p.goes = None; box(w, page(w), 'yes'); term.SESSIONS.clear(); ws.recover(w.s)
-    assert waits(w) == [t] and 'not given again' in said(w) and len(w.p.typed) == 1
 
 
 def test_a_pick_takes_no_file_and_says_so_before_anything_is_typed(w):
@@ -201,25 +195,20 @@ def test_a_queue_that_never_said_whether_it_took_it_is_not_typed_again(w):
     import subprocess
     t = group(w); w.p.cli = 'codex'; w.p.argv = ['codex']; w.p.ext_id = 'abc'
     with mock.patch('taskuary.spawn.run', side_effect=subprocess.TimeoutExpired('codex', 1)): tried(box, w, page(w), '1. Pro\n2. Visa')
-    assert not w.p.typed and waits(w) == t and 'not known to have reached' in said(w) and 'Visa' in said(w)
+    assert not w.p.typed and waits(w) == t and 'Codex did not say whether it took it' in said(w) and 'Visa' in said(w)
 
 
 def test_a_terminal_asked_two_things_gets_the_second_answer_only_once_the_first_is_there(w, monkeypatch):
     t, heard = group(w), []
     monkeypatch.setattr(term, 'type_into', lambda p, text, done=None, **_: (w.p.typed.append(text), heard.append(done)))
     box(w, page(w), '1. Pro\n2. Visa'); assert w.p.typed == ['Pro']
-    heard[0](True); assert w.p.typed == ['Pro', 'Visa'] and not went(w) or w.p.typed == ['Pro', 'Visa']
+    heard[0](True); assert w.p.typed == ['Pro', 'Visa']
     heard[1](False); assert waits(w) == [t[1]] and 'Visa' in said(w)
 
 
 def test_a_first_answer_that_does_not_arrive_stops_the_ones_behind_it(w):
     t = group(w); w.p.goes = False; tried(box, w, page(w), '1. Pro\n2. Visa')
     assert w.p.typed == ['Pro'] and waits(w) == t and 'Not given either' in said(w) and 'Visa' in said(w)
-
-
-def test_no_screen_says_told_before_the_typing_is_heard_from(w):
-    asks(w); phone(w); w.p.goes = None; reply(w, number(w, 'Pro')); assert 'On its way to' in SENT[-1] and 'Told' not in SENT[-1]
-    replaced(w); assert card.press(w.s, f'ask:{w.tid}:{page(w)}', 'approve', 'Pro')['did'] == 'On its way to the agent.'
 
 
 # ── the chat's road: his answer is his kept line, and the line's own handover is its receipt ──────────────────────
@@ -278,7 +267,7 @@ def test_a_question_whose_agent_is_gone_holds_no_line_of_his(w, say, how, monkey
     if how == 'stopped': ws.record(s, w.tid, 'run1', 'stopped')
     term.SESSIONS.clear()
     if how == 'restarted':
-        s = w.s = SQLiteStore(tmp_path / 'r.db'); monkeypatch.setattr(server, 'store', s); term.recover_after_restart(s); ws.recover(s); turnend.unowned(s)
+        s = w.s = SQLiteStore(tmp_path / 'r.db'); monkeypatch.setattr(server, 'store', s); term.recover_after_restart(s); turnend.unowned(s)
     told = []
     def start(st, tid, *a, instruction='', **k): told.append(instruction); w.p.sid, w.p.store = 'run2', st; term.SESSIONS['run2'] = w.p; return {'sid': 'run2'}
     monkeypatch.setattr(term, 'start_on_task', start)
@@ -289,50 +278,51 @@ def test_a_question_whose_agent_is_gone_holds_no_line_of_his(w, say, how, monkey
     assert not general.waiting_lines(w.s, w.tid) and not w.s.waiting_notes(w.tid), 'and nothing of his is left waiting'
 
 
-# ── a line typed at a terminal at rest ───────────────────────────────────────────────────────────────────────────
-@pytest.mark.parametrize('goes,left', [(True, 0), (False, 1)], ids=['heard', 'lost'])
-def test_a_line_typed_at_a_terminal_at_rest_is_with_its_agent_only_once_the_typing_says_so(w, goes, left):
-    w.p.goes = None; heard = []
-    with mock.patch.object(term, 'type_into', side_effect=lambda t, x, done=None, **k: (w.p.typed.append(x), heard.append(done))):
-        plain(w, 'Use the staging copy.'); until = time.time() + 5
-        while not heard and time.time() < until: time.sleep(.02)
-    assert len(general.waiting_lines(w.s, w.tid)) == 1, 'typed is not yet there'
-    heard[0](goes); assert len(general.waiting_lines(w.s, w.tid)) == left
+# ── a line or a note typed at a terminal: given once, whatever becomes of the typing ──────────────────────────────────
+@pytest.fixture
+def typing(w, monkeypatch):
+    "What is typed at the terminal, its outcome not said until the test says it."
+    heard = []; monkeypatch.setattr(term, 'type_into', lambda p, text, done=None, **_: (w.p.typed.append(text), heard.append(done))); return heard
+def note(w, words='Use the staging copy.'): return w.c.post(f'/api/tasks/{w.tid}/waitroom', json={'text': words}).json()
+def settled(w):
+    "Nothing gives his words again, and nothing of his is left between waiting and given."
+    from taskuary import waitroom
+    n = len(w.p.typed); waitroom.deliver(w.s, w.tid); waitroom.tick(w.s)
+    return len(w.p.typed) == n and not w.s.waiting_notes(w.tid) and not general.waiting_lines(w.s, w.tid) and not [e for e in w.s.worker_events(w.tid) if e['State']]
 
 
 @pytest.mark.parametrize('asked', [False, True], ids=['parked', 'asking'])
-def test_a_note_being_typed_is_not_his_to_withdraw_and_waits_again_if_it_never_went(w, asked, monkeypatch):
-    "Withdrawn while the keys were going in, it went in all the same; and one typed as an answer that never got there was gone from the queue."
-    heard = []; monkeypatch.setattr(w.p, 'waiting', lambda: True)
-    monkeypatch.setattr(term, 'type_into', lambda p, text, done=None, **_: (w.p.typed.append(text), heard.append(done)))
+@pytest.mark.parametrize('ends', ['turn_end', 'disconnected'], ids=['stop', 'closed'])
+@pytest.mark.parametrize('goes', [True, False, None], ids=['heard', 'lost', 'never-said'])
+def test_a_note_cut_as_it_is_typed_is_given_once(w, typing, asked, ends, goes):
+    "Codex's eighth review: his Stop put the note back in the queue while the typing went on to press Enter, and it was given twice."
     if asked: asks(w, None)
-    wid = w.c.post(f'/api/tasks/{w.tid}/waitroom', json={'text': 'Use the staging copy.'}).json(); assert wid['state'] == 'typing', 'not said to be there yet'
-    wid = wid['wid']; assert len(w.p.typed) == 1
-    w.c.delete(f'/api/tasks/{w.tid}/waitroom/{wid}'); assert [n['WId'] for n in w.s.waitroom(w.tid)] == [wid] and not w.s.waiting_notes(w.tid), 'it is being typed'
-    from taskuary import waitroom
-    waitroom.deliver(w.s, w.tid); assert len(w.p.typed) == 1, 'and nothing gives it a second time'
-    heard[0](False); assert [n['WId'] for n in w.s.waiting_notes(w.tid)] == [wid] and bool(waits(w)) == asked
-    waitroom.deliver(w.s, w.tid)
-    if not asked: ws.recover(w.s); assert [n['WId'] for n in w.s.waiting_notes(w.tid)] == [wid], 'a restart mid-typing leaves it by the box'
-    heard[1](True); assert not w.s.waiting_notes(w.tid) and not waits(w)
+    out = note(w); assert out['delivered'] == 1 and len(w.p.typed) == 1
+    ws.record(w.s, w.tid, 'run1', ends, text='it ended')
+    if goes is not None: typing[0](goes)
+    assert settled(w) and len(w.p.typed) == 1
+    if goes is False: assert 'Use the staging copy.' in said(w) and ('Not delivered' in said(w) or 'could not be delivered' in said(w)) and bool(waits(w)) == asked
 
 
-@pytest.mark.parametrize('told', [True, False], ids=['late', 'never'])
-def test_a_terminal_that_ends_mid_typing_gives_the_note_back_and_marks_his_line(w, told, monkeypatch):
-    "The end settled the answer, and the typing's own word, come after it, found nothing to do: the note read as being typed until Taskuary was started again."
-    heard = []; monkeypatch.setattr(term, 'type_into', lambda p, text, done=None, **_: (w.p.typed.append(text), heard.append(done)))
-    asks(w, None); wid = w.c.post(f'/api/tasks/{w.tid}/waitroom', json={'text': 'Use the staging copy.'}).json()['wid']; assert not w.s.waiting_notes(w.tid)
-    ws.record(w.s, w.tid, 'run1', 'disconnected', text='it closed')
-    if told: heard[0](False)
-    assert [n['WId'] for n in w.s.waiting_notes(w.tid)] == [wid] and not [k for k in ws._GIVING if k[0] == id(w.s)], 'by the box again, once'
-def test_an_answer_typed_as_its_terminal_ends_says_so_under_his_line(w):
-    seen = asks(w, None); w.p.goes = None; box(w, seen, 'Basic'); ws.record(w.s, w.tid, 'run1', 'disconnected', text='it closed')
-    line = next(json.loads(r['Body']) for r in w.s._rows("SELECT Body FROM chatlog WHERE TaskId=? AND Kind='line' AND Body LIKE '%Basic%'", (w.tid,)))
-    assert 'the agent ended first' in line['err'] and not general.waiting_lines(w.s, w.tid)
-def test_a_note_that_may_have_reached_its_agent_is_not_said_to_be_there(w, monkeypatch):
-    def unsure(*a, **k): raise term.Unsure('Codex did not confirm it')
-    monkeypatch.setattr(term, 'type_into', unsure); asks(w, None); got = w.c.post(f'/api/tasks/{w.tid}/waitroom', json={'text': 'Use the staging copy.'}).json()
-    assert (got['delivered'], got['state']) == (0, 'unknown') and not w.s.waiting_notes(w.tid), 'nor given a second time'
+def test_a_note_for_two_questions_whose_second_half_fails_is_not_given_again(w, typing):
+    t = group(w); note(w, '1. Pro\n2. Visa'); typing[0](True); assert w.p.typed == ['Pro', 'Visa']
+    typing[1](False); assert settled(w) and w.p.typed == ['Pro', 'Visa'] and waits(w) == [t[1]] and 'Visa' in said(w)
+
+
+def test_a_line_that_never_went_in_says_so_and_goes_again_only_at_his_press(w, typing):
+    send = lambda: w.c.post(f'/api/tasks/{w.tid}/assistant/messages', json={**{k: v for k, v in BODY.items() if k != 'target'}, 'text': 'Use the yearly copy.', 'attachments': [], 'line_id': 'mine2'})
+    def typed(n):
+        until = time.time() + 6
+        while len(typing) < n and time.time() < until: time.sleep(.02)
+        assert len(typing) == n
+    send(); typed(1); typing[0](False); x, = lines(w); assert 'Not delivered' in x['err'] and not x.get('over') and settled(w)
+    send(); typed(2); typing[1](True); x, = lines(w); assert not x['err'] and settled(w)
+
+
+def test_a_note_codex_never_confirmed_is_said_and_never_typed_as_well(w, monkeypatch):
+    def unsure(*a): raise TimeoutError('Codex did not say whether it took it')
+    monkeypatch.setattr(term, 'queue_codex', unsure); got = note(w)
+    assert (got['delivered'], got['state']) == (0, 'failed') and not w.p.typed and settled(w) and 'Use the staging copy.' in said(w)
 
 
 # ── the phone ────────────────────────────────────────────────────────────────────────────────────────────────────

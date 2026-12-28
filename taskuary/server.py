@@ -334,9 +334,8 @@ async def _lifespan(_app):
     # ...and which coding tasks run on an AI card is known again before anything reads a task (general.recall_cards)
     try: _general.recall_cards(store)
     except Exception as e: logger.warning(f'coding tasks on an AI card not recalled: {e}')
-    # ...and an answer of his it cut on the way goes again or is his to give again (workerstate.recover), then an agent it cut off while it asked
-    # is back at its question (resume_asking) - off the window's path
-    if not cap: threading.Thread(target=lambda: (answers_cut(), resume_asking()), daemon=True, name='resume-asking').start()
+    # ...and an agent the restart cut off while it asked the owner is back at its question (resume_asking) - off the window's path
+    if not cap: threading.Thread(target=resume_asking, daemon=True, name='resume-asking').start()
     # ...and the browsers this folder's last run left open are its own to close (instance.claim made it the one live run) - off the
     # window's path, each close can take seconds
     if not cap: threading.Thread(target=close_orphan_browsers, daemon=True, name='browser-orphans').start()
@@ -3822,12 +3821,6 @@ def close_orphan_browsers():
     "The agent browsers a killed run of this data folder left open, closed (browserview.close_orphans)."
     from . import browserview
     browserview.close_orphans()
-
-
-def answers_cut():
-    from . import workerstate
-    try: workerstate.recover(store)
-    except Exception as e: logger.warning(f'answers cut by the restart not looked at: {e}')
 
 
 def resume_asking(actor: str = 'startup') -> list:

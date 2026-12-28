@@ -309,3 +309,12 @@ def test_the_read_is_of_the_open_tasks_alone(w):
     for i in range(30): s.update_task(task(s, f'Old {i}'), {'Status': 'done'}, 'owner')
     with mock.patch.object(s, 'list_tasks', wraps=s.list_tasks) as reads: assert len(read(c)['decisions']) == 1
     assert [list(x.kwargs.get('ids')) for x in reads.call_args_list] == [[tid]]
+
+
+def test_the_turns_of_the_hour_are_found_without_reading_the_whole_log():
+    "Codex's eighth review: on a file SQLite had no figures for yet (no ANALYZE), one query for both halves read every row ever written."
+    s, asked = MemoryStore(), []; run = s._rows
+    s._rows = lambda sql, *a: (asked.append((sql, *a)), run(sql, *a))[1]
+    metachat.hour(s, 1e9)
+    plans = [r['detail'] for sql, *a in asked for r in run(f'EXPLAIN QUERY PLAN {sql}', *a)]
+    assert any('idx_turn_ended' in p for p in plans) and not [p for p in plans if p.startswith('SCAN chatlog')], plans

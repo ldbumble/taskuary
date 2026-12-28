@@ -1081,7 +1081,7 @@ export const TellAgent = ({ taskId, taskRef, compact = false, onQueued }) => {
         : await api.post(`/api/tasks/${taskId}/waitroom`, { text: body });
       dropImgs(); setText(""); setMany(false);
       if (many) { setFlash(`${data.queued} prompts queued — they drip in one per stop`); setTimeout(() => setFlash(""), 5000); load(); onQueued?.(data); return; }
-      setFlash(data.delivered ? (data.state === "restarted" ? "session reopened with it" : data.state === "typing" ? "going in now" : "typed in — the agent was parked") : "queued — goes in when the agent stops");
+      setFlash(data.delivered ? (data.state === "restarted" ? "session reopened with it" : "typed in — the agent was parked") : data.state === "failed" ? `did not go in: ${data.why}` : "queued — goes in when the agent stops");
       setTimeout(() => setFlash(""), 4000);
       load(); onQueued?.(data);
     } catch (e) { failed(`Not sent - ${e?.response?.data?.detail || "Taskuary didn't answer"}. Your words are still in the box; try again.`); }

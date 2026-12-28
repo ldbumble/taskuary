@@ -198,7 +198,6 @@ def full_on_stranger(store, tid: int, t) -> bool:
 
 
 _DELIVERING, _DLOCK = {}, threading.Lock()
-_TYPING = set()          # ...his kept lines a terminal is typing at this moment (_going): still his line by the box, given by nobody else
 HELD = {'full', 'closed', 'no_provider', 'held_stranger', 'held_teammate'}      # nothing will take the notes now (_deliver)
 
 
@@ -232,7 +231,7 @@ def _lines(store, tid: int) -> list:
     if general.handles(store.get_task(tid) or {}): return []
     return [{'WId': None, 'line': w['id'], **({'name': w['line']} if w.get('line') else {}), 'CreatedBy': 'owner', 'CreatedAt': w['at'],
              'Note': w['text'], 'files': w['files']}
-            for w in general.waiting_lines(store, tid) if (id(store), w['id']) not in _TYPING]
+            for w in general.waiting_lines(store, tid)]
 
 
 def _handed(store, tid: int, notes: list, how: str, takes: bool = False, into: bool = False):
@@ -337,14 +336,17 @@ def _deliver(store, tid: int, new: int = None, pressed: bool = False, queued: bo
         own, extra = parts(notes[0]['Note']) if len(notes) == 1 else ('', '')
         text = told(notes[0], extra or own) if len(notes) == 1 else batch(notes, remaining=left)
         who = _by(notes[0])
-        heard = _going(store, tid, notes, 'answered', left)
-        out = ws.answer_open(store, tid, text, who, owner=own if extra else None, after=lambda ok, unsure=False: heard(ok or unsure))
-        # ...there once the typing says so, as a note typed as its next line is (_typed)
-        if out.get('delivered'): return {'delivered': len(notes), 'state': 'answered', 'left': left}
-        if ws.accepted(out): return {'delivered': len(notes), 'state': TYPING, 'left': left}
-        if out['state'] == 'unknown': return {'delivered': 0, 'state': 'unknown', 'left': left}
-        if out['state'] == 'failed': return {'delivered': 0, 'state': 'failed', 'why': out['why'], 'left': len(pending)}
-        heard(False); st = 'parked'                 # ...nothing it asks takes them: typed as his next line
+        # ...a failure is kept with the question (workerstate._put); a line of his says it under it too
+        mine = [x['name'] for x in notes if x.get('name')]
+        out = ws.answer_open(store, tid, text, who, owner=own if extra else None, after=lambda ok, why='': ok or ws.not_there(store, tid, mine, why))
+        failed = out['state'] == 'failed'
+        if not out.get('delivered') and not failed:
+            term.type_into(t, text, done=lambda ok: ok or _lost(store, tid, notes), **ws._as(who))
+            store.add_comment(tid, who, 'human', f'Answered the agent: {text[:500]}')
+        _handed(store, tid, notes, 'answered')
+        if failed: ws.not_there(store, tid, mine, out['why']); return {'delivered': 0, 'state': 'failed', 'why': out['why'], 'left': left}
+        store.audit('task', tid, 'waitroom_deliver', 'router', 'agent', {'n': len(notes), 'how': 'answered', 'left': left})
+        return {'delivered': len(notes), 'state': 'answered', 'left': left}
     if st == 'parked' or steer:
         from . import general
         if isinstance(t, general.GeneralSession): steer = to_general(store, tid, t, notes, remaining=left, waited=waited, steer=steer); how = 'typed into'
@@ -364,9 +366,12 @@ def _deliver(store, tid: int, new: int = None, pressed: bool = False, queued: bo
             if all(_by(x) == 'router' for x in notes):
                 from . import sessionrecord
                 sessionrecord.keep_seed(tid, said_)
-            return _typed(store, tid, t, notes, said_, left, len(pending))
+            # ...given once, whatever the typing says of it: what never went in is said, and his to send again
+            _handed(store, tid, notes, 'typed'); gone = []
+            how = term.tell(t, said_, done=lambda how, why='': how or (gone.append(why), _lost(store, tid, notes, why)))
+            if gone: return {'delivered': 0, 'state': 'failed', 'why': gone[0], 'left': left}
         # ...a prompt queued for an ACP session at rest is its next turn's: the turn takes his lines as it begins, with all else it hears
-        _handed(store, tid, notes, 'typed', takes=term.is_acp(t) and not steer and not isinstance(t, general.GeneralSession), into=bool(steer))
+        if term.is_acp(t) or isinstance(t, general.GeneralSession): _handed(store, tid, notes, 'typed', takes=term.is_acp(t) and not steer and not isinstance(t, general.GeneralSession), into=bool(steer))
         # ...the owner's own lines are his line in the chat and nothing more (a press is one quiet line): no machinery under them
         if not all(x.get('line') for x in notes):
             store.add_comment(tid, 'router', 'agent', f'{len(notes)} waiting-room note(s) {how} the live session'
@@ -404,42 +409,16 @@ def _deliver(store, tid: int, new: int = None, pressed: bool = False, queued: bo
     return {'delivered': 0, 'state': st}
 
 
-def _going(store, tid: int, notes: list, how: str, left: int):
-    """NOTES ON THEIR WAY THROUGH A TERMINAL, whichever road types them - as its next line or as the answer to what it asks: out of the queue before the
-    first key, so nothing withdraws or gives again what is being typed, and heard(went) once the typing says - handed over, or waiting again."""
-    from . import conversation, general
-    wids, names = [x['WId'] for x in notes if x.get('WId') is not None], [x['name'] for x in notes if x.get('name')]
-    store.deliver_waiting(wids, TYPING)
-    _TYPING.update(mine := {(id(store), x['line']) for x in notes if x.get('line')})
-    if names: conversation.hear(store, tid, names, standing=True)
-    def heard(went):
-        _TYPING.difference_update(mine)
-        if went:
-            _handed(store, tid, notes, how)
-            return store.audit('task', tid, 'waitroom_deliver', 'router', 'agent', {'n': len(notes), 'how': how, 'left': left})
-        store.wait_again(wids); conversation.unhear(store, tid, names)
-        general.answered(tid, every=True, store=store)
-    return heard
+def _lost(store, tid: int, notes: list, why: str = '') -> None:
+    "Words the typing says never went in: said under his line, or on the task for a note. Nothing gives them again by itself."
+    from . import workerstate as ws
+    ws.not_there(store, tid, [x['name'] for x in notes if x.get('name')], why or ws.NEVER)
+    if rest := [parts(x['Note'])[0] for x in notes if not x.get('name')]: store.add_comment(tid, 'router', 'agent', f"Not delivered - {why or ws.NEVER}: {'; '.join(rest)}")
 
 
-TYPING = 'typing'
 def when(o: dict) -> str:
-    "When a note has its agent, for every surface that says it: there, going in this moment, or at its next stop."
-    return ('they are being typed to it now' if o.get('state') == TYPING else 'whether they reached it is not known' if o.get('state') == 'unknown' else 'it has them now' if o.get('delivered') else 'they go in when it stops at its prompt')
-
-
-def _typed(store, tid: int, t, notes: list, text: str, left: int, every: int) -> dict:
-    """Notes typed at a terminal's prompt: with its agent once the typing says so (terminal.tell) and not before - one that never left the box keeps its
-    place, and one Codex never confirmed is neither given again nor said to be there."""
-    from . import terminal as term
-    out, going = {}, _going(store, tid, notes, 'typed', left)
-    def heard(how):
-        going(how); sure = how != term.UNSURE
-        out.update({'delivered': 0, 'state': 'failed', 'left': every} if not how else {'delivered': len(notes) if sure else 0, 'state': 'parked' if sure else 'unknown', 'left': left})
-        if how and (not sure or not all(x.get('line') for x in notes)):
-            store.add_comment(tid, 'router', 'agent', f'{len(notes)} waiting-room note(s) {how} the live session once the agent stopped.' + (f' {left} still waiting for its next stop.' if left else ''))
-    term.tell(t, text, done=heard)
-    return out or {'delivered': len(notes), 'state': TYPING, 'left': left}          # ...handed to its terminal now; `heard` files it
+    "When a note has its agent, for every surface that says it."
+    return 'it has them now' if o.get('delivered') else f"they did not go in: {o.get('why')}" if o.get('state') == 'failed' else 'they go in when it stops at its prompt'
 
 
 def reopen_coding(store, tid: int, notes: list, said: str, actor: str = 'router') -> str:

@@ -66,8 +66,9 @@ def hour(store, now: float) -> dict:
     "{tid: {'runs': [[from, to or None, state]], 'marks': [at], 'last': id of its newest step}} of every task an agent worked in the last hour."
     out, new = {}, '(SELECT MAX(Id) FROM chatlog) - ?'
     of = lambda r: out.setdefault(r['TaskId'], {'runs': [], 'marks': [], 'last': None})
-    for r in store._rows(f"""SELECT Id, TaskId, At, State, Body FROM chatlog WHERE Kind='turn' AND Parent IS NULL AND Id > {new}
-            UNION SELECT Id, TaskId, At, State, Body FROM chatlog WHERE Kind='turn' AND Parent IS NULL AND {_ENDED} >= ? ORDER BY Id""", (ROWS, now - HOUR)):
+    # ...each by its own index: asked for in one query and one order, SQLite read the whole log on a file it had no figures for
+    turns = lambda where, v: store._rows(f"SELECT Id, TaskId, At, State, Body FROM chatlog WHERE Kind='turn' AND Parent IS NULL AND {where}", (v,))
+    for r in sorted({r['Id']: r for r in [*turns(f'Id > {new}', ROWS), *turns(f'{_ENDED} >= ?', now - HOUR)]}.values(), key=lambda r: r['Id']):
         b, live = json.loads(r['Body'] or '{}'), r['State'] in turnend.LIVE
         began, ended = _epoch(b.get('began') or b.get('started') or r['At']), None if live else _epoch(b.get('ended')) or float(r['At'])
         if live or ended >= now - HOUR: of(r)['runs'].append([began, ended, r['State']])

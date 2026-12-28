@@ -2782,7 +2782,7 @@ def say_to_task(store, task_id: int, msg: dict, actor: str = 'router') -> bool:
                           + ' - it is typed in when the agent stops.')
         store.audit('task', task_id, 'answer_forwarded', actor, detail={'from': who, 'held': True})
         return True
-    def landed(how):
+    def landed(how, why=''):
         if how: store.add_comment(task_id, actor, 'agent', f"{who}'s answer was {how} the live session.")
         else:
             store.add_comment(task_id, actor, 'agent', f"{who}'s answer was typed in but the agent never took it, "
@@ -2932,37 +2932,38 @@ def type_into(t, text: str, done=None, brief: bool = False, pick: bool = False):
     threading.Thread(target=run, daemon=True).start()
 
 
-class Unsure(RuntimeError): "Words handed over with no word back: they may be there, so they are never given again by themselves."
 def queue_codex(t, text: str) -> bool:
     """Hand `text` to a live codex session as its next user turn with `codex queue` (0.149+) - True when codex
     took it. Keystrokes into a TUI can land garbled or into whatever box is focused; the queue wakes an idle
     thread at once and holds a busy one's message for its next turn (measured 2026-09-25: a pty-launched
     codex answered a queued line in 8 s). It is a new TURN, never a pick: a chooser or an approval on the
-    screen still needs its keystroke, so callers only send an answer to a question asked in words. Unsure where it never said."""
+    screen still needs its keystroke, so callers only send an answer to a question asked in words. TimeoutError where it never said: it may be there, and typed as well it would be there twice."""
     if getattr(t, 'cli', '') != 'codex' or not getattr(t, 'ext_id', '') or is_acp(t): return False
     from .agents import _resolve_cmd, child_env
     from . import spawn
-    import subprocess
+    from subprocess import TimeoutExpired
     try:
         r = spawn.run(_resolve_cmd('codex') + ['queue', '--thread', t.ext_id, '--message', clean_typed(text)],
                       env=child_env(), cwd=t.cwd or None, capture_output=True, text=True, timeout=60)
-    except subprocess.TimeoutExpired: raise Unsure('Codex did not say whether it took it - look at its screen before you give it again')
+    except TimeoutExpired: raise TimeoutError('Codex did not say whether it took it - look at its screen before you give it again')
     except Exception as e:
         logger.warning(f'codex queue failed for {t.ext_id} - typing instead: {e}'); return False
     if r.returncode: logger.warning(f'codex queue refused for {t.ext_id} - typing instead: {(r.stderr or r.stdout).strip()[:300]}')
     return r.returncode == 0
 
 
-UNSURE = 'queued, not confirmed, for'
 def tell(t, text: str, done=None) -> str:
     """Put words in front of a live agent as its next turn: codex through its own queue, everything else typed.
     Returns how, for the note the caller files ('queued for' / 'typed into'). `done(how)` hears the outcome once
-    it is known - that same how, or None when the typed line never left the box (type_into)."""
-    try: how = 'queued for' if queue_codex(t, text) else ''
-    except Unsure as e: how = UNSURE; logger.warning(f'codex queue: {e}')          # it may be there: typed as well, it would be there twice
-    if how:
-        if done: done(how)
-        return how
+    it is known - that same how, or None when the typed line never left the box (type_into) - `done(None, why)` where Codex never said."""
+    try: queued = queue_codex(t, text)
+    except TimeoutError as e:
+        logger.warning(f'codex queue: {e}')
+        if done: done(None, str(e))
+        return 'handed to'
+    if queued:
+        if done: done('queued for')
+        return 'queued for'
     if done: type_into(t, text, done=lambda ok: done('typed into' if ok else None))
     else: type_into(t, text)
     return 'typed into'

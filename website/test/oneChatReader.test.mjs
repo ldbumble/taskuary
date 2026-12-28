@@ -247,13 +247,11 @@ test("an answer given straight to its agent leaves no row waiting: its question'
     box().dispatchEvent(new window.KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true })); await wait(150); };
   try {
     localStorage.clear(); server = read(q("q1", { open: true }), asking("q1")); v = mount({ TaskId: 7, Kind: "coding", Status: "open", Title: "Renew the plan" }); await wait(150);
-    // ...on its way: his line is his bubble, the card says so, and it is said once
+    // ...his line is his bubble, the card says it is answered, and it is said once
     const his = (more) => { said = { id: posts.at(-1).line_id, kind: "line", text: "The blue plan", at: "2026-12-28 10:00:00", target: posts.at(-1).target, ...more }; };
-    reply = () => { his(); rev += 1; server = read(q("q1", { answer: "The blue plan", sending: true })); return Promise.resolve({ data: { reply: "", kept: true, state: "sending" } }); };
+    reply = () => { his(); rev += 1; server = read(q("q1", { answer: "The blue plan" })); return Promise.resolve({ data: { reply: "", kept: true, state: "delivered" } }); };
     await say("The blue plan"); await wait(300);
-    assert.equal(posts[0].target, "q1"); assert.match(v.el.textContent, /Sending…/); assert.doesNotMatch(v.el.textContent, /✓ Answered/); assert.equal(rows(), 1, v.el.textContent);
-    // ...delivered
-    await put_(q("q1", { answer: "The blue plan" })); assert.match(v.el.textContent, /✓ Answered/); assert.doesNotMatch(v.el.textContent, /Sending…/); assert.equal(rows(), 1);
+    assert.equal(posts[0].target, "q1"); assert.match(v.el.textContent, /✓ Answered/); assert.doesNotMatch(v.el.textContent, /Sending…/); assert.equal(rows(), 1, v.el.textContent);
     // ...it did not get there after all: said under his line, and Try again is that same line, for the same question
     his({ err: "Not delivered: it was typed and never sent" }); await put_(q("q1", { open: true }), asking("q1")); assert.match(v.el.textContent, /never sent/);
     reply = () => { his(); rev += 1; server = read(q("q1", { answer: "The blue plan" })); return Promise.resolve({ data: { reply: "", kept: true, state: "delivered" } }); };
@@ -267,7 +265,7 @@ test("an answer given straight to its agent leaves no row waiting: its question'
     // ...a pick that did not get there: the question is his again, by the same name, and his click presses again
     const picks = (more) => q("q3", { choices: ["Basic", "Pro"], ...more }), press = () => [...v.el.querySelectorAll("button")].find((b) => b.textContent.trim() === "Pro");
     await put_(picks({ open: true }), asking("q3")); let n = posts.length;
-    reply = () => { rev += 1; server = read(picks({ answer: "Pro", sending: true })); return Promise.resolve({ data: { reply: "", kept: true, state: "sending" } }); };
+    reply = () => { rev += 1; server = read(picks({ answer: "Pro" })); return Promise.resolve({ data: { reply: "", kept: true, state: "delivered" } }); };
     press().click(); await wait(450); assert.equal(posts.length, n + 1);
     await put_(picks({ open: true }), asking("q3")); press().click(); await wait(300); assert.equal(posts.length, n + 2, "the card that came back took no press");
   } finally { globalThis.__POST = null; v?.end(); forget(7); localStorage.clear(); }

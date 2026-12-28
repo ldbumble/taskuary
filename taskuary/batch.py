@@ -856,6 +856,17 @@ def fix(store, tid, it, actor='owner') -> dict:
     return {'ok': True, 'state': 'working'}
 
 
+def _together(store, tid, its: list) -> str:
+    """" · together in #343": the pull request this task opened for its items to merge as one. GitHub lists it beside them, so three here read as four
+    there and nothing said why (the owner's live app, 2026-12-27). From the record alone: never a fix's own pull request, nor one that is over."""
+    from . import ci
+    ready = [p[0].lower() for i in its if i['State'] == 'needs_you' and i.get('Propose') == 'merge' and (p := pull(i.get('Link')))]
+    if len(ready) < 2: return ''
+    seen, not_it = ci.record(store, tid).get('checks') or {}, {f'{p[0]}#{p[1]}'.lower() for i in its for k in ('Link', 'FixLink') if (p := pull(i.get(k)))}
+    mine = [n for repo, n in ci.own_prs(store, tid) if repo.lower() in ready and (k := f'{repo}#{n}'.lower()) not in not_it and (seen.get(k) or {}).get('state') != 'closed']
+    return f' · together in #{mine[-1]}' if mine else ''
+
+
 def progress(store, tid, its: list) -> str:
     """"3 of 5 reviewed · 1 changed since" - the rail row's second line and the block's heading on its page. REVIEWED, never merged
     or sent: those all go together on the one card at the end, so a count of them read 0 until the last press (the owner, 2026-12-25: "it says 0 of 5
@@ -866,7 +877,7 @@ def progress(store, tid, its: list) -> str:
     if read == n:
         # ...his OK only where a card is up for it: with none it named a press that was nowhere, over checks still running most of all (left's own reading)
         from . import ci
-        said, card = f'All {n} reviewed' if n > 1 else 'Reviewed', store._one("SELECT 1 x FROM review WHERE TaskId=? AND Status IN ('pending','held')", (int(tid),))
+        said, card = (f'All {n} reviewed' if n > 1 else 'Reviewed') + _together(store, tid, its), store._one("SELECT 1 x FROM review WHERE TaskId=? AND Status IN ('pending','held')", (int(tid),))
         if card: return f'{said} · ready for your OK'
         return f'{said} · {ON_GITHUB}' if ci.pending(store, tid, its) >= {i['Place'] for i in its if i['State'] == 'needs_you'} else said
     again = sum(i['State'] == 'waiting' and bool(i.get('Result')) for i in its)

@@ -506,6 +506,18 @@ class OwnerActionTests(unittest.TestCase):
         self.assertEqual(ci.pending(self.s, self.tid, self.s.batch_items(self.tid)), set(), 'his to look at')
         self.assertIn('#1', self.checks(reviewed1='success', reviewed2='success'), 'and told once it answers')
 
+    def test_the_heading_names_the_pull_request_this_task_opened_for_its_items(self):
+        """His live app, 2026-12-27: "3 pull requests ... All 3 reviewed" with four open on GitHub - the agent's own, that holds them, was named nowhere."""
+        line = lambda: batch.rail(self.s, [{'key': 'b', 'tid': self.tid}])['b']['line']
+        opened = lambda n, repo='northwind/portal', tid=None: self.s.audit('task', tid or self.tid, 'pr_opened', 'agent', 'agent', {'repo': repo, 'number': n})
+        self.reviewed(); self.checks(reviewed1='success', reviewed2='success')
+        opened(8, repo='northwind/ledger'); opened(9, tid=self.s.create_task({'Title': 'Another'}, 'owner')); self.assertEqual(line(), 'All 2 reviewed', 'not one of theirs')
+        opened(43); self.assertEqual(line(), 'All 2 reviewed · together in #43'); self.assertEqual(len(self.s.batch_items(self.tid)), 2)
+        rid = self.s.add_review({'TaskId': self.tid, 'Kind': 'action', 'Status': 'pending', 'DraftText': '{}'})
+        from taskuary import ci
+        self.assertEqual(line(), 'All 2 reviewed · together in #43 · ready for your OK'); self.s.decide_review(rid, 'rejected', None, 'owner')
+        ci.closed_here(self.s, self.tid, 'northwind/portal', 43, False); self.assertEqual(line(), 'All 2 reviewed', 'that one is over')
+
     def test_reviewed_and_waiting_for_githubs_checks_is_never_said_to_wait_for_his_ok(self):
         """His live app, 2026-12-27: three reviewed "merge once the checks pass", the turn over, no card - "All 3 reviewed · ready for your OK" and the
         chip his, with nothing to press. The chip is his only once GitHub was read for the commit each
@@ -527,9 +539,9 @@ class OwnerActionTests(unittest.TestCase):
         self.assertEqual((line(), on()[1]), (waits, 'them'))
 
     def test_checks_that_come_in_never_answer_a_question_of_its_agents(self):
-        from taskuary import ingest
-        self.reviewed(); self.checks(reviewed1='pending', reviewed2='pending')
-        with mock.patch.object(ingest, 'asked', return_value='it asked you'): self.assertIsNone(self.checks(reviewed1='success', reviewed2='success'))
+        from taskuary import taskstate
+        self.reviewed(); self.checks(reviewed1='pending', reviewed2='pending'); was = taskstate.standing
+        with mock.patch.object(taskstate, 'standing', lambda *a, **k: {**was(*a, **k), 'ask': 'Which one first?'}): self.assertIsNone(self.checks(reviewed1='success', reviewed2='success'))
         self.assertIn('#1', self.checks(reviewed1='success', reviewed2='success'))
 
     def test_what_its_agent_stopped_with_is_never_done(self):

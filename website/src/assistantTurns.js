@@ -90,6 +90,9 @@ export function mergeDurableTurns(local = [], durable = [], { append = true } = 
   // than a turn the page holds, it is that line's past; newer (the phone opened it again), it still comes to the end
   const newest = Math.max(0, ...[...ids].filter(Number.isInteger));
   for (const turn of held) {
+    // ...and the server's word for what is on the table (no line of its own: id "table") is the item's line drawn here, where that is still the last item: pushed
+    // at the end it came over the page opened since - New, opened from another view, gave way to the task left there
+    if (!Number.isInteger(turn.id) && itemKey(messages.findLast((m) => itemKey(m)) || {}) === cardOf(turn)) continue;
     const at = turn.id < newest ? messages.findLastIndex((m) => itemKey(m) === cardOf(turn)) : -1;
     if (at >= 0) messages[at] = { ...messages[at], alias: [...new Set([...(messages[at].alias || []), turn.id])] };
     else if (append) { messages.push(turn); added.push(turn); }

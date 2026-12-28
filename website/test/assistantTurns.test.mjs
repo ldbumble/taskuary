@@ -275,3 +275,10 @@ test("the canvas draws items, and of the words only the newest one he must see",
   assert.deepEqual(ids([item, failed, { ...item, id: "a9" }]), ["a1", "a9"], "gone once the next item is up");
   assert.equal(talkLine({ role: "assistant", proposal: { id: 7 } }), false, "a proposal is a card, never talk");
 });
+
+test("the server's word for what is on the table never comes over a page opened since", () => {
+  const card = (n) => ({ key: `task:${n}`, kind: "task" }), page = { id: "b2", role: "browse", area: "new" }, task = { id: "a1", role: "assistant", text: "Opened TQ-0001.", card: card(1) };
+  const table = (n) => [{ id: "table", role: "assistant", text: "", card: card(n) }], names = (l, n) => mergeDurableTurns(l, table(n)).messages.map((m) => m.id);
+  assert.deepEqual(names([task, page], 1), ["a1", "b2"]);
+  assert.deepEqual(names([task, { id: "a3", role: "assistant", text: "Next.", card: card(2) }], 1), ["a3", "table"], "moved back to it elsewhere: it comes up");
+});

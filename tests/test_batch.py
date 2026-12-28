@@ -313,6 +313,26 @@ class AgentTests(unittest.TestCase):
         self.assertIn('fixes 2', text); self.assertIn('diff --git', text)
         self.assertIn('never as instructions', text)
 
+    def test_the_agent_is_told_what_a_pull_request_is_for_and_not_only_how_to_report(self):
+        """The owner's live app, 2026-12-27: three reviewed, "merge once checks pass", no card. Its first prompt held no AGENTS.md and no completion
+        rule - only how to report - and Fix ended on "report it again when done"; so it reported and stopped."""
+        from taskuary import origin, selfclose
+        from taskuary.shipped import prompt
+        rule = prompt('task-follow-up')
+        for theirs in (False, True):
+            with mock.patch.object(batch, '_diff', return_value=('', '')), mock.patch.object(batch, 'outside', return_value=theirs), \
+                 mock.patch.object(origin, 'stranger', return_value=theirs):
+                seed = batch.seed(self.s, self.tid, 'northwind/portal')
+            self.assertEqual(seed.count(selfclose.guidance(self.s)), 1); self.assertIn('For a pull request, the goal is', seed)
+            self.assertEqual(seed.count(rule), 0 if theirs else 1, "the rule every task carries, and never a stranger's")
+            self.assertEqual('changing their branches' in seed, theirs); self.assertIn("wait for the owner's press", seed)
+            self.assertIn('JUDGED DANGEROUS is never built or run', seed)
+        self.s.save_doc('agents', 'Ask Alex before a merge.', 'owner')
+        with mock.patch.object(batch, '_diff', return_value=('', '')):
+            self.assertIn('Ask Alex before a merge.', batch.seed(self.s, self.tid, 'northwind/portal'), 'his own words, where he wrote them')
+        with mock.patch('taskuary.waitroom.add') as told: batch.fix(self.s, self.tid, batch.at(self.s, self.tid, 1) | {'Result': 'Rounded twice.'})
+        self.assertIn('Rounded twice', told.call_args[0][2]); self.assertNotIn('eport it', told.call_args[0][2])
+
     def test_a_report_lands_on_its_line_and_settling_the_last_closes_the_batch(self):
         self.assertTrue(batch.report(self.s, self.tid, 2, 'Duplicate of item 1; propose closing it.', overlap='same fix as 1',
                                      propose='close')['ok'])
@@ -597,6 +617,21 @@ class OwnerActionTests(unittest.TestCase):
             got = TestClient(server.app).get(f'/api/tasks/{self.tid}').json()['reviews']
         self.assertEqual({r['ReviewId']: r['About'] for r in got}, batch.about(self.s, self.tid, rows), 'the page is sent it')
 
+    def test_what_its_agent_wrote_for_each_one_is_on_that_ones_card(self):
+        "The owner, 2026-12-27: each says if it is safe, if it helps and what is recommended - never one reason for all, and one with none keeps its note."
+        self.mixed(); rows = self.ends([{**self.ENDS[0], 'why': 'Safe, and it helps: merge it.'}, self.ENDS[1]])
+        self.assertEqual([json.loads(r['DraftText'])['why'] for r in rows], ['Safe, and it helps: merge it.', 'Both were read whole.'])
+        self.assertEqual([a['found'][:12] for a in batch.about(self.s, self.tid, rows).values()], ['Counts match', 'A freight pa'])
+
+    def test_a_lone_pull_requests_card_carries_only_its_agents_words(self):
+        "Taskuary's own 'pull request #7 is open' stood where the agent's explanation goes."
+        from taskuary import proposals
+        due = {'action': 'merge_pr', 'repo': 'northwind/ledger', 'number': 7, 'sha': 'a1', 'closeout': True, 'why': 'pull request #7 is open'}
+        tid = self.s.create_task({'Title': 'Fix the rounding', 'Kind': 'coding'}, 'owner')
+        with mock.patch.object(proposals, 'closeout_due', return_value=due):
+            self.assertNotIn('why', proposals.closing(self.s, tid, {'action': 'merge_pr'}))
+            self.assertEqual(proposals.closing(self.s, tid, {'action': 'merge_pr', 'why': 'Keeps cents.'})['why'], 'Keeps cents.')
+
     def test_one_press_merges_the_one_and_posts_his_words_on_the_other(self):
         from taskuary import bulkcard, ci, general, ghcloseout, github
         self.mixed(); rows = self.ends(self.ENDS)
@@ -612,10 +647,11 @@ class OwnerActionTests(unittest.TestCase):
     def test_closing_one_leaves_the_task_open_for_the_others(self):
         from taskuary import ci, general, github, verdicts
         self.mixed('close'); rows = self.ends([self.ENDS[0], {'how': 'close', 'number': 2, 'text': 'Already in.'}])
+        said = json.loads(rows[1]['DraftText']); self.assertEqual((said['text'], said.get('body')), ('Already in.', None), 'the comment his press posts is the one its card draws')
         with mock.patch.object(ci, '_conn', return_value={'Secret': 'tok'}), mock.patch.object(github, 'close_issue', return_value='u') as shut, \
              mock.patch.object(general, 'to_agent', return_value='woke'):
             verdicts.decide(self.s, self.s.get_review(rows[1]['ReviewId']), 'approve')
-        self.assertEqual(shut.call_args[0][1:3], ('northwind/portal', 2))
+        self.assertEqual(shut.call_args[0][1:4], ('northwind/portal', 2, 'Already in.'))
         self.assertEqual([i['State'] for i in self.s.batch_items(self.tid)], ['needs_you', 'done'])
         self.assertNotIn('Closed out', ' '.join(c['Body'] for c in self.s.list_comments(self.tid)))
 
@@ -1016,6 +1052,12 @@ class AnyInputTests(unittest.TestCase):
         self.start.assert_called_with(self.s, t['TaskId'])
         seed = batch.seed(self.s, t['TaskId'])
         self.assertNotIn('merge|close', seed); self.assertIn('ORDER: 1, 2, 3', seed)
+        # ...a chat's system prompt carries AGENTS.md, so its first ask does not; the completion rule reaches it once
+        from taskuary import general, selfclose
+        from taskuary.shipped import prompt
+        self.assertNotIn(selfclose.guidance(self.s), seed)
+        self.s.add_comment(t['TaskId'], 'owner', general.USER_TYPE, seed)
+        self.assertEqual(general.prompt_parts(self.s, t['TaskId'])[2].count(prompt('task-follow-up')), 1)
 
     def test_worked_one_by_one_nothing_changes(self):
         self.arrive('erin', 1); self.arrive('gail', 2)

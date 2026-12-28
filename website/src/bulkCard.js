@@ -27,13 +27,18 @@ export const rowOf = (r) => {
   return { id: r.ReviewId, target: target || actionFor(p.type)?.title || p.type || p.action || "", line: one(p.title || p.comment || p.body || p.text || p.what || r.Reason), flags: [] };
 };
 // ...WHAT HE DECIDES A ROW BY, on the row itself, opened or not (the owner, 2026-12-26: "any review of multiple items has to show everything that
-// allows users to make decision"): what was found on that item and what others wrote on it (taskuary/batch.py about), and its own note where
-// it says more than the finding or the note shared by all (`shared`, said once on the card's face)
+// allows users to make decision"): what its agent wrote for it on the card, else its note on that item, and what others wrote on it (taskuary/batch.py
+// about). `shared`: the words several rows carry (sharedWhy), said once on the card's face and never as one row's own. An item with neither says so
 const flat = (w) => String(w || "").replace(/\s+/g, " ").trim().toLowerCase();
 export const aboutOf = (r, shared = "") => {
-  const a = r?.About || {}, why = cardWhy(r), note = why && ![flat(shared), flat(a.found)].includes(flat(why)) ? why : "";
-  return a.found || note || a.said?.length ? { found: a.found || "", note, said: a.said || [], link: a.link || "" } : null;
+  const a = r?.About, why = cardWhy(r), own = why && flat(why) !== flat(shared) ? why : "";
+  if (!a) return own ? { found: "", note: own, said: [], link: "" } : null;
+  return { found: own || a.found || UNSAID, note: "", said: a.said || [], link: a.link || "" };
 };
+export const UNSAID = "The agent left no explanation for this one.";
+// ...the call's own why rides on every item that wrote none (agenttools._many): what two rows or more say is the card's, not a row's
+export const sharedWhy = (rows) => { const n = new Map(); for (const w of rows.map(cardWhy)) if (w) n.set(w, (n.get(w) || 0) + 1);
+  return [...n].filter(([, k]) => k > 1).sort((x, y) => y[1] - x[1])[0]?.[0] || ""; };
 // a row as the card drew it, sent with the one press (taskuary/bulkcard.unlike_drawn): what one card's press sends as `shown`, and its words
 export const drawnRow = (r) => (r.Kind === "action" ? { card: proposalFrom(r) } : { card: drawnEnvelope(r), text: r.DraftText ?? "" });
 // the press, by the act's own words: "Send 24 emails", "Close 37 issues" (a catalogue press of verb and noun), else "Approve all 5"

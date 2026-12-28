@@ -207,6 +207,12 @@ def install(app, store):
         PAGES.pop(sid, None); terminal.SESSIONS.pop(sid, None); general.drop_session(tid)
         return {"ok": True, "kept": bool(kept)}
 
+    @app.post("/api/fixture/gallery/agent")
+    def gallery_agent(body: dict = Body(...)):
+        "The headers the agent of a task made elsewhere (/api/fixture/review-rows) posts its tool calls with."
+        srv = config.load()["server"]
+        return {"taskId": int(body["taskId"]), "headers": {"X-Taskuary-Token": srv["agent_token"], guard.TASK_HDR: guard.task_proof(srv, int(body["taskId"]))}}
+
     @app.post("/api/fixture/gallery/merge")
     def gallery_merge(body: dict = Body(...)):
         "The merge of a pull request this task closes out, waiting for his press (world's `github` answers its read and its merge)."

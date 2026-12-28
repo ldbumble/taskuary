@@ -223,6 +223,7 @@ export default function DocsView({ sel = null, onSel = null, onCatalog = null, c
   const [docs, setDocs] = useState(Object.fromEntries(NAMES.map((n) => [n, ""])));
   const [saved, setSaved] = useState(Object.fromEntries(NAMES.map((n) => [n, ""])));
   const [loaded, setLoaded] = useState(false);
+  const [overMsg, setOverMsg] = useState(null);
   const [limits, setLimits] = useState({});      // doc key -> the server's {chars, flat, reader, past}, or null: what the meter counts against
   const [err, setErr] = useState("");
   const [genBusy, setGenBusy] = useState(false);
@@ -354,6 +355,9 @@ export default function DocsView({ sel = null, onSel = null, onCatalog = null, c
     }
     await api.put(`/api/doc/${docName}`, { content: docs[docName] });
     setSaved({ ...saved, [docName]: docs[docName] });
+    // ...a save never drops the end of a document without saying so: what is past the limit is kept, and reaches nobody
+    const over = meter(docs[docName], limits[docName])?.over;
+    setOverMsg(over ? { doc: docName, text: `Saved, but ${over.toLocaleString()} characters are over the limit: ${limits[docName].past || "the end is cut off"}.` } : null);
   };
   const removePb = async () => {
     const slug = pbSlug(docName);
@@ -565,6 +569,7 @@ export default function DocsView({ sel = null, onSel = null, onCatalog = null, c
         {pbMsg && isPb(docName) && (
           <Typography variant="caption" sx={{ display: "block", mb: 1, color: /^(saved|deleted)/.test(pbMsg) ? "var(--tq-success, #47654a)" : "var(--tq-danger, #6b2733)" }}>{pbMsg}</Typography>
         )}
+        {overMsg?.doc === docName && <Typography variant="caption" data-tq-doc-over sx={{ display: "block", mb: 1, color: "var(--tq-danger, #6b2733)" }}>{overMsg.text}</Typography>}
         {genMsg && GEN[docName] && (
           <Typography variant="caption" sx={{ display: "block", mb: 1,
             color: genMsg.startsWith("✓") ? "var(--tq-success, #47654a)" : "var(--tq-danger, #6b2733)" }}>{genMsg}</Typography>

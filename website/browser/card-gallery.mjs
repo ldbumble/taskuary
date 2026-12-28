@@ -51,6 +51,18 @@ const files = async (t, ...names) => (await fx("files", { taskId: t.taskId, name
 const end = (t, text) => fx("end", { taskId: t.taskId, text, trace: t.trace });
 const LETTERS = ["erin", "gail", "paula"].map((who) => ({ to: `${who}@northwind.example`, subject: "The ledger portal is live Monday",
   text: `Hello ${who[0].toUpperCase()}${who.slice(1)},\n\nYour invoices move to the ledger portal on Monday - nothing to do on your side.\n\nAlex` }));
+const PRS = [
+  { number: 41, title: "Counts match the view", propose: "merge", found: "Counts now follow the view. 7 checks passed.", said: [{ who: "Ray Colton", text: "Works for me on the Removed view too." }],
+    act: { how: "merge", why: "Makes the counts match the list you are looking at. Safe: it only reads, and touches no data. It helps, because the wrong count is what people reported. I ran its tests and tried both views. I recommend merging it." } },
+  { number: 42, title: "Export runs in the background", propose: "merge", found: "Moves the export off the page. 12 checks passed.", said: [{ who: "Gail Moreno", text: "Will this keep the old file name?" }],
+    act: { how: "merge", why: "Large exports no longer freeze the page. Safe: same data, same permissions. It moves the reporting work forward. I exported 40,000 rows and compared both files, and the name is unchanged. I recommend merging it." } },
+  { number: 43, title: "New date library", propose: "close", found: "Swaps the date library. Nothing uses what it adds.", said: [{ who: "review-bot", text: "package.json:18 - The new library is no longer maintained." }],
+    act: { how: "close", text: "Thanks for this. We are staying with the current library, which is still maintained.", why: "Replaces the date library and changes nothing you would see. Risky: the new one is no longer maintained. It does not help the project. I recommend closing it." } }];
+const prs = async (n) => { await fx("world", { connect: ["github"], github: true }); const its = PRS.slice(0, n);
+  const { taskId } = await api("/api/fixture/review-rows", { title: n > 1 ? "Pull requests on northwind/portal" : "Counts match the view", own: true, source: "batch:github:northwind/portal", rows: [],
+    ask: "See if these should go in.", answer: "I read each one.", items: its.map(({ act, ...x }) => ({ repo: "northwind/portal", ...x })) });
+  const t = { ...(await fx("agent", { taskId })), said: [], trace: [] }, acts = its.map((x) => ({ number: x.number, ...x.act }));
+  await agent(t, "propose", { kind: "git", ...(n > 1 ? { items: acts } : acts[0]) }); return t; };
 const POST = "We compared three expense tools for a 40-person team. What mattered most was the approval flow, not the price.";
 const VIEW = { title: "Payworth seats", state: { seats: 40 }, root: "g", elements: {
   g: { type: "grid", props: { cols: 1 }, children: ["k", "s", "row"] },
@@ -262,6 +274,9 @@ const SHAPES = {
   comment: async () => { const t = await task("Close the loop on the issue", "Tell them it is fixed.", { source: "https://github.com/northwind/ledger/issues/12" });
     await agent(t, "propose", { kind: "act", action: "comment_issue", repo: "northwind/ledger", number: 12, body: "Fixed in the totals branch - the export rounds to cents now. Thanks for the report.", why: "close the loop" });
     await end(t, "The comment is set up."); return { ...t, press: [[/^Comment$/, "commented"]] }; },
+  // ...pull requests asked about by their agent, each explained in its own words (the owner, 2026-12-27: "summary of if it's secure/is it helpful/ and
+  // does it move the thing forward"), over what others wrote on it: one alone, and three on one card
+  prone: () => prs(1), prthree: () => prs(3),
   // ...a pull request's merge (the owner, 2026-12-27: "when you hit approve it should never remove the buttons" - his approved merge left the chat)
   merge: async () => { await fx("world", { connect: ["github"], github: true }); const t = await task("Merge the rounding fix", "Merge the rounding fix once its checks pass.");
     await fx("merge", { taskId: t.taskId }); await end(t, "The merge is yours to press."); return { ...t, press: [[/^(Merge|Approve)/, "merged", 5000]] }; },

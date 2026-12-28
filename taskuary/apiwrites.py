@@ -75,8 +75,20 @@ def checker(t: str):
     "reports.CHECKS for one card's writes: one the row does not list is answered as it is asked - a card for it could only fail at his press."
     def run(cfg):
         if cfg.get('path'): _to(t, cfg, cfg.get('api_key') or '', cfg.get('method'), str(cfg['path']))
-        return check(cfg) if t == 'gohighlevel' else {}
+        return check(cfg) if t == 'gohighlevel' else _make(cfg) if t == 'make' and cfg.get('path') else {}
     return run
+
+
+def _make(cfg: dict) -> dict:
+    """A Make scenario by its name, read as its card is raised: what the press does, the apps it reaches, and what would stop it - Make's API
+    answers an id alone, and what a scenario does when it runs (mail, posts, records) is nowhere in the call."""
+    sid, act = str(cfg['path']).split('?')[0].strip('/').split('/')[1:3]
+    s = apireads.get('make', cfg, cfg.get('api_key') or '', f'/scenarios/{sid}').get('scenario') or {}
+    if not s.get('name'): raise NotAWrite(f'Make has no scenario {sid} this key can see')
+    if act == 'run' and s.get('isinvalid'): raise NotAWrite(f"Make marks the scenario \"{s['name']}\" as not valid, so it cannot run until it is fixed in Make")
+    apps = ', '.join(dict.fromkeys(map(str, s.get('usedPackages') or [])))
+    does = {'run': 'run the scenario {} now', 'start': 'turn on the scenario {}', 'stop': 'turn off the scenario {}'}[act]
+    return {'checked': {'does': does.format(f"\"{s['name']}\""), 'rows': [*([['Apps it uses', apps]] if apps else []), ['It is now', 'on' if s.get('isActive') else 'off']]}}
 
 
 def _names(xs) -> str: return ', '.join(f'"{x}"' for x in xs)
@@ -120,14 +132,20 @@ def call(t: str, cfg: dict, key: str, method: str, path: str, body=None, params:
         body = {**body, 'post': False}
     base, h, q, _ = apireads.request_parts(t, cfg, key, store)
     if t == 'gohighlevel': _highlevel(cfg, key, m, path, body, params, h, q)
-    kw = dict(headers={'Accept': 'application/json', **h}, params={**(params or {}), **q}, timeout=TIMEOUT, allow_redirects=False)
+    kw = dict(headers={'Accept': 'application/json', **h}, params={**(params or {}), **q}, timeout=60 if t == 'make' else TIMEOUT, allow_redirects=False)      # ...Make holds a run it is asked to wait for up to 40 s
     if body is not None: kw['data' if s.get('write_as') == 'form' else 'json'] = body
     r = apireads.sent(s, requests.request, m, apireads.url_of(t, cfg, path, base), write=True, **kw)
     if t == 'gohighlevel' and r.status_code == 403 and 'WORKFLOW_API_NOT_ENABLED_FOR_LOCATION' in r.text:
         raise RuntimeError('HighLevel has not enabled the workflow API for this sub-account. Signing in again will not enable it.')
+    if t == 'make' and bare.endswith('/run') and (r.status_code == 408 or r.status_code >= 500):
+        raise RuntimeError(f'Make answered {r.status_code} before the run ended - it may still be running: read {bare[:-4]}/logs before it is run again')
     if r.status_code >= 300 or apireads.refused(s, r): raise apireads.answered(s, apireads.auth_of(s, cfg), r, s.get('write_scope') or 'write access')
-    try: return r.json()
+    try: j = r.json()
     except ValueError: return r.text
+    # ...a run Make answers 200 for and says ended in an error (status 3) is never "done"
+    if t == 'make' and isinstance(j, dict) and str(j.get('status')) == '3':
+        raise RuntimeError(f"Make ran the scenario and it ended in an error - read {bare[:-4]}/executions/{j.get('executionId')} for what failed")
+    return j
 
 
 def runner(t: str):

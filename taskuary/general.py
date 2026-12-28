@@ -453,12 +453,12 @@ def title_of(words: str, n: int = 120) -> str:
     t = _title_cut(shown(' '.join(str(words or '').split())), n)
     return t[:1].upper() + t[1:]
 
-def take_kept(store, tid: int, ids=None, told: bool = True, **how) -> list:
+def take_kept(store, tid: int, ids=None, told: bool = True, receipt: bool = True, **how) -> list:
     """The owner's kept lines (`ids`, else all) taken as his lines of the conversation (store.take_lines) - by the turn that takes them, any
     agent's. `how`: what else this hand-over is (conversation.hear's `turn`, `sid`) - ONE hand-over is written down once, so what it took
     stands together, in the order it came. `told=False`: a line its card's answer already carries to the agent (a questions card he answered
     in words), or one whose start failed and whose question is his again - never told as a line of its own (locked rule 4: his answer reaches the
-    agent once)."""
+    agent once). `receipt=False`: a turn not yet sure of its AI says itself when what they answer is answered (_send_prompt)."""
     from . import conversation, workerstate
     # ...THE HAND-OVER, written down (conversation.hear): from here each stands in the chat where the agent heard it
     # ...heard and taken in ONE step: read between the two, a line that was taken and not yet heard stood for a frame at the time it was
@@ -466,7 +466,7 @@ def take_kept(store, tid: int, ids=None, told: bool = True, **how) -> list:
     with store.lock:
         rows = [r for r in store.list_comments(tid, internal=True) if r.get('ActorType') == WAITING_TYPE and (ids is None or r['CommentId'] in ids)] if ids is None or ids else []
         conversation.hear(store, tid, rows, **how)
-        workerstate.line_over(store, tid, [r.get('LineId') for r in rows], True)          # ...and the question one answers is answered: this is its receipt
+        if receipt: workerstate.line_over(store, tid, [r.get('LineId') for r in rows], True)          # ...and the question one answers is answered: this is its receipt
         got = store.take_lines(tid, WAITING_TYPE, USER_TYPE, line_said, ids={r['CommentId'] for r in rows}) if rows else []
     from . import events                 # ...each line one event: what the turn that took it is told (events.take)
     if told: events.said(store, tid, [{'id': r['CommentId'], **line_said(r)} for r in got])
@@ -3099,7 +3099,7 @@ class GeneralSession(Session):
         except Exception as e: logger.debug(f'task {self.task_id}: its cut turn still says type - {e}')
         # ...ONE hand-over, written once (take_kept -> conversation.hear): his lines, what came in and was pressed since the last turn, and the
         # turn's own start - so they stand together in the order they came
-        try: took, err = [{**r, **line_said(r)} for r in take_kept(self.store, self.task_id, turn=True, sid=self.sid, own=(as_owner and not brief) or pressed)], None
+        try: took, err = [{**r, **line_said(r)} for r in take_kept(self.store, self.task_id, receipt=False, turn=True, sid=self.sid, own=(as_owner and not brief) or pressed)], None
         except Exception as e: took, err = None, e
         if err or (mine and not took):          # ...taken back in that instant (a cancelled wait drops its line): nothing to say
             self.busy, (self.trace, self.trace_revision, self.last) = False, was; turnend.floor(self.store, self.task_id); self._let_go()
@@ -3120,6 +3120,7 @@ class GeneralSession(Session):
         t0 = self.last                       # the turn's own time, kept with its record (sessionrecord.record sums them)
         self.joined = []                     # ...what is steered into it from here (steer): its own only once it has answered
         self._cancel = cancel if cancel is not None else threading.Event()
+        from . import events, workerstate as ws
         cancel = self._cancel
         if exchange:
             self._debate_cancel = exchange['cancel'] = cancel
@@ -3157,12 +3158,6 @@ class GeneralSession(Session):
                 self.trace = []; self.trace_revision += 1
                 # ...in plain words: the AI CLI agents page's own name read "CLI agent" on the failed card (the 2026-10-21 audit, R2)
                 raise RuntimeError(f"{NO_AI} - connect one on {words.name('ai')} to run this task")
-            try:
-                from . import workerstate as ws
-                # ...Taskuary's own turn (a line on the thread, a check-back) is not the owner speaking: their question still waits (the night run,
-                # 2026-11-09: every wake cleared it, so the agent asked "who runs the portal?" again on six turns to keep it on screen)
-                ws.record(self.store, self.task_id, self.sid, 'working', text=ws.WAKE if brief or not as_owner else '', source='api')
-            except Exception: pass
             # ...and a run under way is not a session saved: a mark left on the task spoke over this run's own ending (2026-11-04)
             from . import terminal
             self.store.tag_task(self.task_id, terminal.SAVED, False, 'assistant')
@@ -3367,6 +3362,12 @@ class GeneralSession(Session):
             if kept_conv and self.frozen is None: self.frozen = self._told()
             head, system, news = system, *freeze(self, system, [*late, unlearned(self.store, self.frozen)] if kept_conv else late, kept_conv, by_line=True)
             if self.cli_sid and news: self._remember_session()
+            # ...IT HAS AN AI: at work, and what his lines answered is answered - said before that, a start that had none left his question closed
+            ws.line_over(self.store, self.task_id, [r.get('LineId') for r in took], True)
+            # ...Taskuary's own turn (a line on the thread, a check-back) is not the owner speaking: their question still waits (the night run,
+            # 2026-11-09: every wake cleared it, so the agent asked "who runs the portal?" again on six turns to keep it on screen)
+            try: ws.record(self.store, self.task_id, self.sid, 'working', text=ws.WAKE if brief or not as_owner else '', source='api')
+            except Exception: pass
             from . import continuity             # ...a fresh conversation's SOURCE MATERIAL says the mail its news names (continuity.unquoted)
             if turn_said and not kept_conv: user = f'{continuity.unquoted(turn_said)}\n\n{user}'
             # THE ONE REPLAY of Taskuary's chat rows (TURNS), said once, only to a conversation that cannot be picked back up (no id, its resume
@@ -3463,6 +3464,9 @@ class GeneralSession(Session):
             # ...AND WHY IT FAILED IS WHAT ITS AI'S CALL CAME BACK AS, not the harness's words for it (walk 27: Codex said "high demand" over a call
             # the relay had failed to send, and over a budget used up): on an AI card's harness the relay's record of its last call (relay.failure)
             cause = e if stopped or timed is not None else self._why(e, t0)
+            # ...NO TURN BEGAN ON HIS ANSWER, so its question is his again - and his words, said in the chat, are not told beside the answer he gives next
+            back = [r for r in took if ws.line_over(self.store, self.task_id, [r.get('LineId')], stopped) and not stopped]
+            if back: events.commit(self.store, self.task_id, ids=[e['Id'] for r in back for e in self.store._rows('SELECT Id FROM event WHERE Key=?', (f"said:{r['CommentId']}",))])
             # ...WHAT CAME IN UNDER IT DIED WITH IT: untold again, and owed a turn of its own as it is where words wait for the turn's end
             if self.joined and not stopped and timed is None: events.untell(self.store, self.task_id, self.joined); _owe(self.store, self.task_id)
             # ...a turn that ran out of time says so in words, not as "Codex exit 1: timed out after 1500s." (2026-11-04)

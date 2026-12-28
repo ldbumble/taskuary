@@ -2408,7 +2408,9 @@ def asked_in(store, tid: int, turns: list) -> dict:
     from . import workerstate as ws
     if not turns: return {}
     evs = ws.events(store, int(tid))
-    live = {r['request_id'] for r in ws.status(store, int(tid))['requests']}
+    # ...off the task's whole record, as the box and the rail read it (taskstate.open_question): a run that failed under his answer left the box
+    # asking again and this card "Answered" - the newest run's own word held no question (Codex's fifth review)
+    live = {r['RequestId'] for r in ws.task_requests(store, int(tid))}
     from .conversation import ep
     ids, seen, n, out, said, lines = {t['id'] for t in turns}, set(), {}, {}, {}, None
     for i, e in enumerate(evs):

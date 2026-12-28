@@ -3,7 +3,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 
-import { ONE_PRESS_MS, aimed, press, put, rowNow } from "../src/actionRow.js";
+import { ONE_PRESS_MS, aimed, heldToItem, press, put, rowNow } from "../src/actionRow.js";
 
 test("a drawn button runs its own card's verb, and nothing once another card holds that id", () => {
   const ran = [];
@@ -32,4 +32,14 @@ test("one gesture is one press: a second click, or a press within one press, on 
   // again, and pressed 0.3 s later it did nothing under a lit button - only a double-click's second click is held there
   assert.ok(aimed("D", { detail: 1 }, (t += ONE_PRESS_MS + 1)) && aimed("", { detail: 1 }, (t += 250)), "the end's walk again, pressed soon after Next");
   assert.ok(aimed("D", { detail: 1 }, (t += ONE_PRESS_MS + 1)) && !aimed("", { detail: 2 }, (t += 100)), "a double-click on Next never starts the walk again");
+});
+
+// Next and Back moved over the rail and out of the guard: a double-click on Next brought an FYI up, read it and went on to the end (2026-12-28)
+test("Next and Back over the rail are held to the item they were pressed on, as on the canvas; a rail row never is", () => {
+  const at = (...holds) => ({ closest: (sel) => (sel.split(",").some((s) => holds.includes(s.trim())) ? {} : null) });
+  assert.equal(heldToItem(at(".tq-rail-walk")), true, "a double-click on Next went past the item it brought");
+  assert.equal(heldToItem(at(".tq-asst-col")), true);
+  assert.equal(heldToItem(at("[data-tq-rail]")), false);
+  assert.equal(heldToItem(at()), false);
+  assert.equal(heldToItem(null), false);
 });

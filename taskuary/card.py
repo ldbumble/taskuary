@@ -864,10 +864,13 @@ def _todos(store, rid) -> set:
 # post and ticked "post on X" at once, and the task read done while nothing had gone): ticked by `went` as that card's press goes, never by his
 # no. ONE card, not the turn's every card (a turn of two letters: his no on one and Send on the other ticked it) - the one whose `todo` names
 # it, else the newest raised beside it (with its bulk rows, one card)
-def tie(store, tid, todo: str, since: float) -> list:
-    "The card raised on task `tid` since `since` (epoch) that still waits and does to-do `todo`: its rows' ids, [] for none."
-    at = datetime.fromtimestamp(int(since)).isoformat(sep=' ', timespec='seconds')
-    rows = store._rows("SELECT ReviewId, Batch FROM review WHERE TaskId=? AND Status IN ('pending','held') AND CreatedAt>=? ORDER BY ReviewId", (int(tid), at))
+def tie(store, tid, todo: str) -> list:
+    """The card a call of the agent's raised on task `tid` that still waits and does to-do `todo`: its rows' ids, [] for none. By the record each call
+    left of what it raised (cardrow.ASKED), never by when the turn began: a turn begun after its card (a restart, a dropped connection) ticked at once."""
+    from . import cardrow
+    calls = store._rows("SELECT Detail FROM audit WHERE EntityType='task' AND EntityId=? AND Action=?", (int(tid), cardrow.ASKED))
+    mine = {rid for r in calls for rid in json.loads(r['Detail'])['rids']}
+    rows = [r for r in store._rows("SELECT ReviewId, Batch FROM review WHERE TaskId=? AND Status IN ('pending','held') ORDER BY ReviewId", (int(tid),)) if r['ReviewId'] in mine]
     if own := [r['ReviewId'] for r in rows if todo in _todos(store, r['ReviewId'])]: return own
     last = rows[-1] if rows else {}
     rids = [r['ReviewId'] for r in rows if r is last or (last.get('Batch') and r['Batch'] == last['Batch'])]

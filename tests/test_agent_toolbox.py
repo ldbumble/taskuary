@@ -1725,6 +1725,26 @@ class TheCardIsNamedOneWay(unittest.TestCase):
         self.assertTrue(verdicts.decide(self.s, self.s.get_review(rid), 'reject')['ok'])
         self.assertFalse(self.done(item))
 
+    def test_a_tick_from_a_turn_begun_after_its_card_still_waits_for_his_press(self):
+        "A card waits, its agent comes back in a new turn (a restart, a dropped connection) and ticks: it was ticked at once, and stood done over his no."
+        from taskuary import conversation, verdicts
+        for named in (True, False):
+            with self.subTest(named=named):
+                item = self.todo(f'Send the agenda {named}')
+                rid = self.email(f'team{int(named)}@example.test', 'Here is the agenda.', **({'todo': item} if named else {}))
+                self.s._exec("UPDATE review SET CreatedAt='2026-01-02 03:04:05' WHERE ReviewId=?", (rid,))
+                conversation.hear(self.s, self.tid, turn=True)
+                said, err = tool(self.tid, 'tick', item=item, done=True)
+                self.assertFalse(err, said); self.assertIn('his press', said); self.assertFalse(self.done(item))
+                self.assertTrue(verdicts.decide(self.s, self.s.get_review(rid), 'reject')['ok'])
+                self.assertFalse(self.done(item), 'his no leaves it open')
+
+    def test_a_tick_beside_a_card_no_agent_raised_is_the_agents_own(self):
+        "A reply Taskuary drafted for a mail waits: what the agent finished meanwhile is ticked, never tied to it."
+        item = self.todo('Read the lease'); self.s.add_review({'TaskId': self.tid, 'Kind': 'draft_reply', 'DraftText': 'Hi Erin', 'Status': 'pending'})
+        said, err = tool(self.tid, 'tick', item=item, done=True)
+        self.assertFalse(err, said); self.assertTrue(self.done(item))
+
     def test_a_tick_beside_several_cards_waits_on_the_one_it_is_tied_to(self):
         """One turn raised two letters, then ticked a to-do: the tick waited on BOTH, so his no on one and Send on the other ticked it. It is
         the card whose `todo` names it, else the newest card raised beside it - only that card's press ticks it. Invented people."""

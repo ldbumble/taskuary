@@ -53,9 +53,7 @@ const SMALL = 11, chipSx = { height: 20, fontSize: SMALL, fontWeight: 600, "& .M
 export const stateWord = (t, title) => !t.State?.word || t.State.word === title || t.State.key === "closed" || t.ReviewStatus === "pending"
   || (t.State.column === "queued" && t.Queued) ? "" : t.State.word;
 
-// A card's peephole into the running agent: the last couple of console lines, live - and the
-// blackboard line above them: the files THIS agent has modified so far (git-attributed, so it
-// is true even when the agent never says so). Every other agent is told the same list.
+// A card's peephole into the running agent: what it is on, live (LiveTail).
 // A CHAT on the board was drawn as a console: a black pane of "assistant> ... you>" with the
 // question truncated mid-word, under a shell prompt nobody types into, on a card whose whole news
 // IS what it asked (the owner, 2026-09-08: "assistant still looks like coding cli?"). A

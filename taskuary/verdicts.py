@@ -801,6 +801,15 @@ def settle(store, rid, status, final, by, note=None, **kw) -> bool:
     return True
 
 
+def upstream(store, rv: dict, actor: str, note: str) -> bool:
+    """Card `rv` settled by its item ending elsewhere (merged on GitHub) -> did a call wait at it. Its caller, where the task stays open, then lets
+    his earlier presses it held back be told (told): they waited for a press that will never come."""
+    from . import presswait
+    held = presswait.holding(rv['ReviewId'], (store, rv['TaskId']))
+    settle(store, rv['ReviewId'], 'no_reply', None, actor, note)
+    return held
+
+
 QUIET = contextvars.ContextVar('verdicts_quiet', default=False)
 
 
@@ -886,9 +895,11 @@ def _pressed(store, rv: dict, verb_in: str, *a, closes: bool = False, always: bo
         if went:
             try: card.went(store, rv)
             except Exception as e: logger.warning(f"rv{rv.get('ReviewId')}: it went, and its to-do was not ticked - {e}")
+        held = held and not presswait.left(store, tid, rid)
         # ...and a card settled with no call at it - pressed and gone or failed, his no - reads answered from this write on: the wake below is its
         # once. One a call waits at is written by that call as it leaves with what came of it (presswait), a command his press started run to its end
-        now = store.get_review(rid) if tid and rid and not held else None
+        # (a row of a bulk run leaves it to the run's end, which tells its agent the whole: bulkcard.told)
+        now = store.get_review(rid) if tid and rid and not held and not QUIET.get() else None
         if now and (now.get('Status') not in ('pending', 'held') or card.press_failed(now)): cardrow.answer(store, tid, rid, crow)
     # ...and what his edit or his no on words in his voice says about him is learned, as every verdict of his is (learning.from_card) - read once
     # his press is in

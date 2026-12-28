@@ -88,11 +88,10 @@ export default function LandingCard({ taskId, onChanged, onState, inChat = false
     {said ? said.replace(url, "").replace(/[:\s]+$/, "") : w.doneLine}
     {url && <> · <a href={safeHref(url)} target="_blank" rel="noreferrer">{url.replace(/^https?:\/\//, "").slice(0, 70)}</a></>}</Typography>;
   const pressRow = inChat ? <Box className="tq-tk-bar">
-      {s.landed && !(s.ask || s.passed) && <Box className="tq-tk-row" data-tq-kept-row="" aria-hidden="true"><KeptPresses shown asWaited press={kept} took={s.landed.how} /></Box>}
       <Box className="tq-tk-row">{s.ask || s.passed ? <>
         {w.first && press(w.first, "p")}{w.second && press(w.second, "s")}{rest.map((h) => press(h, "t"))}
         {sure && <Button size="small" sx={{ ...btn, color: DIM }} onClick={() => setSure(false)}>Keep it</Button>}</>
-        : s.landed && <>{doneLine}<Result a={{ mark: s.landed.how === "discard" ? "discard" : "approved", label: w.done }} /></>}</Box></Box>
+        : s.landed && <>{doneLine}<KeptPresses asWaited press={kept} took={s.landed.how} /><Result a={{ mark: s.landed.how === "discard" ? "discard" : "approved", label: w.done }} /></>}</Box></Box>
     : s.ask || s.passed ? <Box sx={{ display: "flex", alignItems: "center", gap: 0.75, flexWrap: "wrap", mt: 0.6 }}>
         {w.first && press(w.first, "p")}{w.second && press(w.second, "s")}{rest.map((h) => press(h, "t"))}
         {sure && <Button size="small" sx={{ ...btn, color: DIM }} onClick={() => setSure(false)}>Keep it</Button>}

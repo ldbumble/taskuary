@@ -471,6 +471,20 @@ def _noted(store, tid, place) -> str:
                                                 'The owner has been asked nothing about it: no card and no question waits')
 
 
+def still_open(store, tid) -> str:
+    """The items of task `tid` not ended and with no card waiting, in one line - '' for none, or a task of one thing. Said with what came of a press, to the
+    call that waited or the turn it wakes: told of that card alone, its agent said two of three were merged and stopped over the third (2026-12-26)."""
+    if not tid or not is_batch(store, tid): return ''
+    has = {i['ItemId'] for r in store._rows("SELECT * FROM review WHERE TaskId=? AND Status IN ('pending','held')", (tid,)) if (i := item_of(store, r))}
+    its = [i for i in store.batch_items(tid) if i['State'] in ('waiting', 'working', 'needs_you') and i['ItemId'] not in has and i.get('Fix') != 'running']
+    return 'Still open on this task: ' + '; '.join(_open(i, "the owner's") for i in its) + '.' if its else ''
+
+
+def _open(i: dict, whose: str = 'your') -> str:
+    p = pull(i.get('Link')); name = f'#{p[1]}' if p else i.get('Title') or f"item {i['Place']}"
+    return f"{name}: {'not finished' if i['State'] != 'needs_you' else LEFT.get(i.get('Propose')) or f'reviewed, waiting for {whose} decision'}"
+
+
 LEFT = {'merge': 'ready to merge', 'close': 'to close', 'changes': 'needs a change'}
 def left(store, t: dict) -> list:
     """WHAT THE AGENT OF TASK `t` STOPPED WITH UNFINISHED, whatever its items are and wherever they came from: [{what, on}] - `on` 'github' for one whose
@@ -481,10 +495,9 @@ def left(store, t: dict) -> list:
     from . import ci
     runs = ci.pending(store, tid)
     def one(i):
-        p = pull(i.get('Link')); name = f"#{p[1]}" if p else i.get('Title') or f"item {i['Place']}"
-        if i['State'] != 'needs_you': return {'what': f'{name}: not finished', 'on': 'you'}
-        if i.get('Propose') == 'merge' and p and f'{p[0]}#{p[1]}'.lower() in runs: return {'what': f"{name}: GitHub's checks still run", 'on': 'github'}
-        return {'what': f"{name}: {LEFT.get(i.get('Propose')) or 'reviewed, waiting for your decision'}", 'on': 'you'}
+        p = pull(i.get('Link'))
+        if i['State'] == 'needs_you' and i.get('Propose') == 'merge' and p and f'{p[0]}#{p[1]}'.lower() in runs: return {'what': f"#{p[1]}: GitHub's checks still run", 'on': 'github'}
+        return {'what': _open(i), 'on': 'you'}
     return [one(i) for i in store.batch_items(tid) if i['State'] in ('waiting', 'working', 'needs_you') and i.get('Fix') != 'running']
 
 
@@ -793,7 +806,11 @@ def act(store, tid, place: int, action: str, actor: str = 'owner') -> dict:
     if action == 'reopen':
         from . import general
         general.reopen(store, tid, actor, 'reopen', {'why': 'an item put back for the agent'})
-        store.update_batch_item(tid, it['ConversationId'], {'State': 'waiting'}); return {'ok': True, 'state': 'waiting'}
+        store.update_batch_item(tid, it['ConversationId'], {'State': 'waiting'})
+        # ...his press starts the work (locked rule 13): put back and told to nobody, the item stood "not yet read" with no agent on it
+        brief_file(store, tid)
+        general.to_agent(store, tid, f"The owner put item {place} back for you: {it.get('Title') or it['ConversationId']}", actor, start=True)
+        return {'ok': True, 'state': 'waiting'}
     if action == 'settle':
         set_item(store, tid, it['ConversationId'], actor, State='done'); return {'ok': True, 'state': 'done'}
     if action == 'fix': return fix(store, tid, it, actor)

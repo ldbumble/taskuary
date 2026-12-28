@@ -22,9 +22,12 @@ Nothing appears or vanishes beside the button, and the card keeps its size.
 width. email addresses list are still horizontal and not vertical no?"
 
 - **One result, in the pressed button's place.** Settled, the card's foot shows only what came of the press: "✓ Sent", "✓ Posted",
-  "Dismissed", "Not sent". The buttons he did not press step out of the row, and nothing beside the result says it again (no chip, no
+  "Dismissed", "Not sent". The buttons he did not press stay where they stood, greyed and not pressable (2026-12-27: "when you hit approve
+  it should never remove the buttons"; until then they stepped out of the row), and nothing beside the result says it again (no chip, no
   "to erin@…" line). Only what the card does not already say may follow it: where a post can be seen, the rest of a sentence the result came
   with.
+- **The card itself never leaves.** "Cards should never ever leave even after click" (2026-12-27): whatever settles it - a press, a no, his line, a
+  failure, a restart - it stands where it was drawn.
 - **Nothing to press once it settled.** Change, Add another, Cc, Bcc and Attach keep their room unseen, so the card keeps its size.
 - **A failure is read whole.** "Not sent" where the press stood, the reason wrapping under it, then the presses to try again or say no.
 - **Addresses one a line.** To, Cc and Bcc list each address on its own line under the label.

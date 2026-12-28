@@ -529,6 +529,19 @@ class OwnerActionTests(unittest.TestCase):
             batch.act(self.s, self.tid, 1, 'settle')
             self.assertEqual(at()[0]['left'], [])
 
+    def test_what_came_of_a_press_names_what_is_still_open_to_the_call_and_to_the_turn_it_wakes(self):
+        "His live task, 2026-12-26: two of three went in, their card's answer named those two alone, and its agent stopped over the third."
+        from taskuary import agenttools, events
+        self.reviewed(); batch.report(self.s, self.tid, 2, 'One line is wrong.', propose='changes')
+        rid = self.s.add_review({'TaskId': self.tid, 'Kind': 'action', 'Status': 'pending', 'DraftText': json.dumps({'action': 'merge_pr', 'repo': 'northwind/portal', 'number': 1})})
+        self.assertEqual(batch.still_open(self.s, self.tid), 'Still open on this task: #2: needs a change.', 'the one its card holds is not named beside it')
+        self.assertNotIn('Still open', agenttools.came(self.s, [rid]), 'nothing is said under a card that waits')
+        batch.set_item(self.s, self.tid, 'gh:northwind/portal#1', 'owner', State='ended', EndedWhy='You merged it on GitHub.')
+        self.s.decide_review(rid, 'approved', '{}', 'owner')
+        self.assertIn('#2: needs a change', json.loads(agenttools.came(self.s, [rid], ''))['next'])
+        self.assertIn('Still open on this task: #2: needs a change.', events.take(self.s, self.tid)[0])
+        batch.act(self.s, self.tid, 2, 'settle'); self.assertEqual(batch.still_open(self.s, self.tid), '')
+
     def test_a_report_on_an_item_his_press_ended_names_the_one_still_to_do(self):
         "His live chat, 2026-12-27: he merged #1, its agent reported it, was answered as refused with #2 never named, and stopped."
         batch.set_item(self.s, self.tid, 'gh:northwind/portal#1', 'owner', State='ended', EndedWhy='You merged it on GitHub.')
@@ -744,7 +757,10 @@ class OwnerActionTests(unittest.TestCase):
         with mock.patch.object(github, 'close_pr'): batch.act(self.s, self.tid, 1, 'close')
         batch.act(self.s, self.tid, 2, 'settle')
         self.assertEqual(self.s.get_task(self.tid)['Status'], 'done')
-        batch.act(self.s, self.tid, 2, 'reopen')
+        from taskuary import general
+        told = []
+        with mock.patch.object(general, 'to_agent', lambda s, tid, said, *a, **k: told.append((tid, said, k.get('start'))) or 'started'): batch.act(self.s, self.tid, 2, 'reopen')
+        self.assertEqual([(t, st) for t, _, st in told], [(self.tid, True)], 'his press starts the work: its agent is handed the item'); self.assertIn('item 2', told[0][1])
         self.assertEqual(self.s.get_task(self.tid)['Status'], 'open')
         self.assertEqual(self.s.batch_item(self.tid, 'gh:northwind/portal#2')['State'], 'waiting')
 

@@ -207,6 +207,12 @@ def install(app, store):
         PAGES.pop(sid, None); terminal.SESSIONS.pop(sid, None); general.drop_session(tid)
         return {"ok": True, "kept": bool(kept)}
 
+    @app.post("/api/fixture/gallery/merge")
+    def gallery_merge(body: dict = Body(...)):
+        "The merge of a pull request this task closes out, waiting for his press (world's `github` answers its read and its merge)."
+        from taskuary import proposals
+        return proposals.queue(store, int(body["taskId"]), {"action": "merge_pr", "repo": "northwind/ledger", "number": 31, "closeout": True, "text": "Keep cents in totals"}, "taskuary")
+
     @app.post("/api/fixture/gallery/browserhold")
     def gallery_browserhold(body: dict = Body(...)):
         """A press on the agent's page held for his Approve, as its CLI's hook holds it (browsergate - a click on a site's own Post): its Approve
@@ -264,8 +270,9 @@ def install(app, store):
             github.open_pr = lambda _tok, repo, branch, *a, **k: {"number": 31, "url": f"https://github.example/{repo}/pull/31", "head": branch, "draft": True}
             # ...and its reading of a pull request it opened, for the merge card that follows: a draft, GitHub's to decide at the merge
             from taskuary import ghcloseout
-            ghcloseout.assess = lambda _s, repo, n, pr=None: {"state": "draft", "ok": True, "reason": "", "note": "", "offers": [], "method": "squash",
-                                                             "pr": {"number": n, "state": "open", "draft": True, "base": "master", "mergeable_state": "draft"}}
+            ghcloseout.assess = lambda _s, repo, n, pr=None, **k: {"state": "draft", "ok": True, "reason": "", "note": "", "offers": [], "method": "squash",
+                                                             "pr": {"number": n, "state": "open", "draft": True, "base": "master", "mergeable_state": "draft", "sha": "a1b2c3d"}}
+            github.merge_pr = lambda *a, **k: "a1b2c3d4e5"
         if books := body.get("books"):
             from taskuary import quickbooks
             def query(_cfg, sql, limit=200, books=books):

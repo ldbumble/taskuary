@@ -1260,7 +1260,8 @@ def test_a_feature_branch_push_asked_out_of_the_sandbox_is_answered_as_on_claude
     one rulebook, every road."""
     import subprocess
     work = tmp_path / 'ledger'; work.mkdir()
-    for a in (('init', '-q', '--bare', '../origin.git'), ('init', '-q'), ('remote', 'add', 'origin', str(tmp_path / 'origin.git'))):
+    for a in (('init', '-q', '--bare', '../origin.git'), ('init', '-q'), ('remote', 'add', 'origin', str(tmp_path / 'origin.git')),
+              ('-c', 'user.name=Alex Doyle', '-c', 'user.email=alex@northwind.example', 'commit', '-q', '--allow-empty', '-m', 'Start'), ('branch', 'fix-rounding')):
         subprocess.run(['git', '-C', str(work), *a], check=True, capture_output=True)
     for cmd in ('git push -u origin fix-rounding', 'git push --set-upstream origin fix-rounding'):
         (now, _), cards, *_ = _walled(cmd, cwd=str(work))

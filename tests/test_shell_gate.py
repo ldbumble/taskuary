@@ -2331,3 +2331,23 @@ def test_a_pull_request_its_agent_opened_with_gh_is_the_tasks_own_and_is_not_bro
          mock.patch.object(sg.shutil, 'which', return_value='gh'), mock.patch.object(spawn, 'run', return_value=made):
         assert sg.host_run(s, tid, 'run1', ['gh', 'pr', 'create', '--fill'], str(tmp_path))['rc'] == 0
     assert ci.opened(s, 'northwind/portal') == {9}
+
+
+def test_a_tag_pushed_by_its_bare_name_is_a_release_and_waits(tmp_path):
+    "The loop review, 2026-12-27: `git push origin v1.0` was read as a branch and ran with no press - and a tag is what publishes."
+    bare, led = tmp_path / 'b.git', tmp_path / 'led'
+    _git(tmp_path, 'init', '--bare', '-b', 'main', str(bare)); _git(tmp_path, 'clone', str(bare), str(led))
+    (led / 'a').write_text('x'); _git(led, 'add', '.'); _git(led, 'commit', '-m', 'start'); _git(led, 'push', '-u', 'origin', 'main'); _git(led, 'remote', 'set-head', 'origin', 'main')
+    _git(led, 'branch', 'fix'); _git(led, 'tag', 'v1.0')
+    kind = lambda c: [a['kind'] for a in sg.acts(c, str(led))]
+    for c in ('git push origin v1.0', 'git push origin v1.0:v1.0', 'git tag v2.0 && git push origin v2.0', 'git push origin fix v1.0'): assert kind(c) == ['ship'], c
+    for c in ('git push origin fix', 'git push -u origin fix', 'git push origin HEAD:fix', 'git push origin HEAD:refs/heads/new', 'git checkout -b new && git push origin new'): assert kind(c) == ['branch'], c
+
+
+@pytest.mark.parametrize('cmd', ['python -m twine upload dist/*', 'py -3.12 -m twine upload dist/*', 'uv publish', 'yarn npm publish', 'vercel --prod', 'vercel rollback', 'wrangler deploy',
+                                 'npx wrangler deploy', 'heroku releases:rollback v12', 'aws s3 sync . s3://northwind --delete'])
+def test_every_tools_way_to_publish_or_deploy_waits(cmd, tmp_path): assert sg.acts(cmd, str(tmp_path)), cmd
+
+
+@pytest.mark.parametrize('cmd', ['python -m pytest -q', 'python -m build', 'uv sync', 'uv run pytest', 'yarn npm audit', 'vercel ls', 'wrangler dev', 'heroku releases', 'aws s3 sync s3://northwind .'])
+def test_the_same_tools_looks_and_local_work_run(cmd, tmp_path): assert sg.acts(cmd, str(tmp_path)) == [], cmd

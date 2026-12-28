@@ -1100,6 +1100,11 @@ def check(store, tid: int, sid: str, cmd: str, shell: str = 'Bash', cwd: str = '
     what, why = ('; '.join(dict.fromkeys(a[k] for a in todo)) for k in ('what', 'why'))
     inner = in_scripts(cmd, cwd) if cmd else []
     if inner: what = '; '.join(dict.fromkeys([*filter(None, [what]), *(a['what'] for a in inner)])); why = '; '.join(dict.fromkeys([*filter(None, [why]), *(a['why'] for a in inner)]))
+    # ...a step a trust or an earlier yes let by still waits where it ships or speaks (yolo.ASKS), and the card says that: a merge read "it needs your own sign-in"
+    if hold and cmd and not why:
+        from .yolo import ASKS
+        big = [a for a in acts(cmd, cwd, **its(store, tid)) if a.get('kind') in ASKS]
+        what, why = ('; '.join(dict.fromkeys([*filter(None, [s]), *(a[k] for a in big)])) for s, k in ((what, 'what'), (why, 'why')))
     if hold: what, why = what or 'Run this command as you', why or 'it needs your own sign-in, which the wall the agent runs in does not hold'
     ks = gate.keys(todo, cwd, cmd)
     folders = [a['folder'] for a in reads or [] if a.get('folder')]

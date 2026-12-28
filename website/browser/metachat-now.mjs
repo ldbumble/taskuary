@@ -32,7 +32,7 @@ try {
   await agent("Weekly vendor summary", [{ began: 25, ended: 2, steps: [[21, ...read("vendors.csv")], [13, ...run("python vendors.py")], [7, ...read("last-week.md")]] }], ["ask_owner", { question: "Who should the summary go to?", choices: ["Paula", "Paula and Ray"] }], 2);
   // ...the menu as it is with its tab off or on, and a permission a terminal stands on: its row, and what Show brings
   say("the views in the menu", await page.evaluate(() => [...document.querySelectorAll("[data-tq-view]")].map((e) => e.innerText.trim() || e.getAttribute("aria-label"))));
-  const p = (await fx("pane", { title: "Portal login fix", question: "Run npm install?", permit: "Run npm install" })).taskId; await sleep(2500); await four("6-permission"); say("with a permission", await top());
+  const p = (await fx("pane", { title: "Portal login fix", question: "Run npm install?", permit: "Run npm install" })).taskId; await sleep(2500); await four("1-folded"); say("folded", await top()); await page.click("[data-tq-meta-fold]"); await page.waitForSelector("[data-tq-meta-thread]"); await four("6-permission"); say("with a permission", await top());
   await page.click(`[data-tq-meta-thread="${p}"]`); await page.waitForSelector("[data-tq-meta-over]"); await sleep(700); await four("7-permission-shown"); say("what Show says", await page.evaluate(() => document.querySelector("[data-tq-meta-decision]").innerText));
   await sleep(2500); await four("1-five"); const was = await top(); say("five", was);
   await page.click(`[data-tq-meta-thread="${a}"]`); await page.waitForSelector("[data-tq-meta-decision] [data-tq-review-card]"); await sleep(900); await four("2-card"); say("its card on the table", await top());

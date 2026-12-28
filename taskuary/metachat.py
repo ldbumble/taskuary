@@ -109,7 +109,8 @@ def _step(r, since: float):
     return {'id': str(b.get('call') or b.get('id') or ''), 'name': b.get('name') or 'tool', 'args': _shown(b.get('args') or {}), 'at': r['At'], 'status': b.get('status') or r['State'] or 'completed'}
 
 
-def snapshot(store) -> dict:
+def snapshot(store, rows=False) -> dict:
+    "What waits on him and how many agents work; `rows`: each agent with its last hour too, read only while he has them open."
     from .readonce import once
     with once():
         # ...the open tasks alone, however many he ever closed: one closed in the hour is read by its own name (agents)
@@ -117,4 +118,6 @@ def snapshot(store) -> dict:
         tasks = {t['TaskId']: t for t in store.list_tasks(ids=ids)}
         status = taskstate.statuses(store, list(tasks.values()))
         waits = decisions(store, tasks, status)
-        return {'agents': agents(store, tasks, status, waits, time.time()), 'decisions': waits}
+        on = {d['tid'] for d in waits}
+        return {'working': sum(bool((st or {}).get('working')) and tid not in on for tid, st in status.items()), 'decisions': waits,
+                **({'agents': agents(store, tasks, status, waits, time.time())} if rows else {})}

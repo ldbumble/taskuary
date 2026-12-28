@@ -52,7 +52,7 @@ export const wants = (d) => { const w = String(d.what || "").trim();
 
 // THE TOP IN ONE SENTENCE: what needs him, then who works
 const COUNT = ["No", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten"];
-export const headline = (d) => { const n = (d.decisions || []).length, m = (d.agents || []).filter((a) => a.state === "working").length;
+export const headline = (d) => { const n = (d.decisions || []).length, m = d.working || 0;
   return { needs: n ? `${COUNT[n] || n} ${n === 1 ? "thing needs" : "things need"} you.` : "", rest: [!n && "Nothing needs you.", m && `${plural(m, "agent is", "agents are")} working.`].filter(Boolean).join(" ") }; };
 
 // EVERY AGENT AS A THREAD OVER THE LAST HOUR (drawn by the swarm's own Track): a bar for each turn, a mark for each step where it happened, and its end -

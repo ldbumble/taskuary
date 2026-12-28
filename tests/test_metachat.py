@@ -27,7 +27,7 @@ def newest(s, tid): return s._one('SELECT MAX(ReviewId) AS r FROM review WHERE T
 def email(s, c, tid, to, when):
     mcp(c, tid, 'propose', kind='email', to=to, subject='Offsite', text='Hi - the agenda is below. Alex'); return at(s, newest(s, tid), when)
 def question(s, c, tid, when): mcp(c, tid, 'ask_owner', question='Which plan should I renew?', choices=['Basic', 'Pro']); return at(s, newest(s, tid), when)
-def read(c): return c.get('/api/metachat').json()
+def read(c): return c.get('/api/metachat', params={'rows': 1}).json()
 
 
 def test_approvals_come_first_then_questions_each_oldest_first(w):
@@ -203,7 +203,7 @@ def test_a_read_asks_no_model_starts_no_turn_and_writes_nothing(w):
     with mock.patch.object(general, 'to_agent', side_effect=AssertionError('a read started a turn')), mock.patch.object(llm, 'build_llm', side_effect=AssertionError('a read asked a model')):
         got = read(c)
     assert s.cx.total_changes == was
-    assert c.get('/api/metachat', params={'rev': got['rev']}).json() == {'rev': got['rev'], 'same': True}
+    assert c.get('/api/metachat', params={'rev': got['rev'], 'rows': 1}).json() == {'rev': got['rev'], 'same': True}
     question(s, c, task(s, 'Renew the plan'), '10:00')
     assert read(c)['rev'] != got['rev']
 
@@ -224,7 +224,8 @@ def test_each_agents_last_hour_is_its_own_turns_and_steps_who_needs_him_first(w)
     s.update_task(ended, {'Status': 'done'}, 'agent'); real, now = metachat.taskstate.statuses, time.time()
     works = lambda st, ts, *a, **k: {tid: {**(x or {}), 'working': tid == busy} for tid, x in real(st, ts, *a, **k).items()}
     with mock.patch.object(general, 'turn_started', return_value=now - 1200), mock.patch.object(metachat.taskstate, 'statuses', side_effect=works), mock.patch.object(s, '_rows', wraps=s._rows) as reads:
-        got = metachat.snapshot(s)['agents']
+        got = metachat.snapshot(s, True)['agents']; asked = len(reads.call_args_list); top = metachat.snapshot(s)
+    assert top['working'] == 1 and 'agents' not in top and not [x for x in reads.call_args_list[asked:] if 'FROM chatlog' in str(x.args[0]) and 'json_extract' in str(x.args[0])], 'folded: counted, and no hour read'
     assert [(a['tid'], a['state']) for a in got] == [(needs, 'you'), (busy, 'working'), (stopped, 'stopped'), (ended, 'done')], 'nothing of an agent idle all the hour'
     b, e = got[1], got[3]
     assert [round((now - m) / 60) for m in b['marks']] == [18, 9, 2] and b['runs'][0][1] is None and 'part2' in b['step']['args']['command'] and 'ghp_' not in json.dumps(b)

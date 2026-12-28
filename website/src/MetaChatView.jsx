@@ -1,4 +1,4 @@
-// METACHAT: EVERY AGENT AT A GLANCE, AND EVERY DECISION THAT WAITS ON HIM, IN ONE PLACE (docs/design/metachat-stage-1.md). This stage draws no
+// METACHAT: EVERY DECISION THAT WAITS ON HIM IN ONE CONVERSATION, HIS AGENTS FOLDED INTO ONE LINE OVER IT (docs/design/metachat-stage-1.md). This stage draws no
 // model's word: the threads and the waiting line are one read of Taskuary's records (GET /api/metachat), so an approval stands here with
 // every AI switched off. Show brings the task's own card - the component and the routes its task draws (chatCard.jsx), on the one copy of that
 // task's chat (chatStore) - so a press here is the press there, once, and both say what came of it. Nothing is on the table until he asks for it.
@@ -39,12 +39,13 @@ function useAsked(ask, on) {
 const NotRead = ({ what, onRetry }) => <Typography role="alert" data-tq-meta-unread="" sx={{ fontSize: 12.5, color: ALERT_INK }}>{what} could not be read. Trying again.{" "}
   <Box component="button" type="button" onClick={onRetry} sx={{ ...link, fontSize: 12.5 }}>{label("try_again")}</Box></Typography>;
 
-// the one read, and read again as anything is written (live.js) - one at a time; unchanged, the server answers with its name alone
+// the one read, and read again as anything is written (live.js) - one at a time; unchanged, the server answers with its name alone. `rows`: the agents
+// with their last hour as well, asked for only while he has them open - and a read asked for before he opened or folded them is not the one held
 const READS = new Map();
-function useSnapshot(active) {
-  const [data, setData] = useState(null), held = useRef(null);
-  const read = useCallback(() => latest(READS, "metachat", () => api.get("/api/metachat", { params: { rev: held.current?.rev || "" } }))
-    .then(({ data: d }) => { if (d?.rev && !d.same) { held.current = d; setData(d); } return true; }, () => false), []);
+function useSnapshot(active, rows) {
+  const [data, setData] = useState(null), held = useRef(null), want = useRef(rows); want.current = rows;
+  const read = useCallback(() => latest(READS, `metachat:${rows}`, () => api.get("/api/metachat", { params: { rev: held.current?.rev || "", ...(rows ? { rows } : {}) } }))
+    .then(({ data: d }) => { if (d?.rev && !d.same && want.current === rows) { held.current = d; setData(d); } return true; }, () => false), [rows]);
   const { fails, go } = useAsked(read, active);
   useEffect(() => { if (!active) return undefined; go();
     // ...a step an agent takes is pushed as its output (run-tail), many a second at a busy desk: its mark can wait a moment
@@ -139,31 +140,33 @@ function Thread({ t, here, onPick }) {
   return <button type="button" className="tq-mt-row" data-state={t.state} data-tq-meta-thread={t.tid} aria-current={here || undefined} aria-label={`${t.title}. ${t.said}: ${t.doing}. ${t.wait ? "Show it" : "Open the task"}`} {...usePressed(t, onPick)}>
     <span className="tq-mt-name" title={t.title}>{t.title}</span><Track lane={t} /><span className="tq-mt-does" title={t.doing}>{t.doing}</span></button>;
 }
-// WHAT IS GOING ON, AT THE TOP: one sentence, then a thread for each agent over the last hour (metachat.threadsOf), on a clock that moves by itself
-function Now({ data, tid, active, onShow, onOpenTask, children }) {
+// WHAT IS GOING ON, IN ONE LINE. Opened, a thread for each agent over the last hour (metachat.threadsOf), on a clock that moves by itself
+function Now({ data, tid, active, open, onOpen, onShow, onOpenTask, children }) {
   const phone = useMediaQuery("(max-width:720px)"), [all, setAll] = useState(false), [now, setNow] = useState(() => Date.now() / 1000);
-  useEffect(() => { if (!active) return undefined; setNow(Date.now() / 1000); const t = setInterval(() => setNow(Date.now() / 1000), 10000); return () => clearInterval(t); }, [active, data]);
-  const threads = threadsOf(data, now), first = firstOf(threads, phone, tid), more = threads.length - first.length, { needs, rest } = headline(data || {});
+  useEffect(() => { if (!active || !open) return undefined; setNow(Date.now() / 1000); const t = setInterval(() => setNow(Date.now() / 1000), 10000); return () => clearInterval(t); }, [active, open, data]);
+  const threads = open ? threadsOf(data, now) : [], first = firstOf(threads, phone, tid), more = threads.length - first.length, { needs, rest } = headline(data || {});
   return <section className="tq-mt" data-tq-meta-now="" aria-label="What your agents are doing"><div className="tq-mt-wrap">
-    <h1 aria-live="polite" data-tq-meta-head="">{!data ? "Reading what is waiting…" : <>{needs && <b>{needs}</b>}{needs && rest && " "}{rest}</>}</h1>
+    <h1><button type="button" className="tq-mt-head" data-tq-meta-fold="" aria-expanded={open} onClick={onOpen}>
+      <span aria-live="polite" data-tq-meta-head="">{!data ? "Reading what is waiting…" : <>{needs && <b>{needs}</b>}{needs && rest && " "}{rest}</>}</span><i aria-hidden /></button></h1>
     {children}
     {!!threads.length && <div className="tq-mt-rows">{(all ? threads : first).map((t) => <Thread key={t.tid} t={t} here={t.tid === tid} onPick={(x) => (x.wait ? onShow(x.wait) : onOpenTask(x.tid))} />)}</div>}
     {more > 0 && <button type="button" className="tq-mt-more" data-tq-meta-more="" aria-expanded={all} onClick={() => setAll((a) => !a)}>{all ? "Show less" : `Show ${plural(more, first.length ? "other" : "agent")}`}</button>}
+    {open && !!data?.agents && !threads.length && <p className="tq-mt-none">No agent has worked in the last hour.</p>}
     {!!threads.length && <div className="tq-mt-axis" aria-hidden><span>an hour ago</span><span>now</span></div>}
   </div></section>;
 }
 
 const MID = "max(14px, calc(50% - 380px))";          // the conversation's one narrow column, its room still scrolled from edge to edge
 export default function MetaChatView({ onOpenTask, active = true }) {
-  const { data, fails, go } = useSnapshot(active);
+  const [open, setOpen] = useState(false), { data, fails, go } = useSnapshot(active, open);
   const [history, setHistory] = useState([]), [settled, setSettled] = useState(() => new Set());
   const show = (d) => setHistory((h) => showIn(h, d));
   const settle = useCallback((id) => setSettled((s) => (s.has(id) ? s : new Set(s).add(id))), []);
   const waits = data?.decisions || [], now = history.at(-1) || null, next = nextOf(waits, now?.id);
   return <Box data-tq-metachat="" sx={{ mx: { xs: -1.5, md: -1.75 }, my: { xs: -1.5, md: -2.25 }, display: "flex", flexDirection: "column", height: { xs: "calc(100dvh - 68px)", md: "calc(100dvh - 68px)" }, minHeight: 320 }}>
-    <Now data={data} tid={now?.tid} active={active} onShow={show} onOpenTask={onOpenTask}>{!!fails && <NotRead what="What is waiting" onRetry={go} />}</Now>
+    <Now data={data} tid={now?.tid} active={active} open={open} onOpen={() => setOpen((o) => !o)} onShow={show} onOpenTask={onOpenTask}>{!!fails && <NotRead what="What is waiting" onRetry={go} />}</Now>
     <Box className="tq-aui-chat" data-tq-meta-history="" sx={{ "--tq-vp-top": "16px", flex: 1, minHeight: 0, overflowY: "auto", py: 3, px: MID, containerType: "inline-size", containerName: "tq-chat" }}>
-      {!history.length && !!data && <Typography sx={{ fontSize: 13.5, color: FAINT }}>{waits.length ? "Open what waits from the list above. Its result stays here." : "Approvals and questions from every agent come here."}</Typography>}
+      {!history.length && !!data && <Typography sx={{ fontSize: 13.5, color: FAINT }}>{waits.length ? "Press Show to bring up what waits. Its result stays here." : "Approvals and questions from every agent come here."}</Typography>}
       {history.map((d) => (isDown(history, d, waits, settled)
         ? <Typography key={d.id} data-tq-meta-down={d.id} sx={{ fontSize: 13, color: DIM, mb: 3 }}>{d.title} · {d.ref} · still waiting on you</Typography>
         : <Decision key={d.id} d={d} open={waits.some((x) => x.id === d.id)} active={active} focus={d.id === now.id} onSettled={settle} onOpenTask={onOpenTask} />))}

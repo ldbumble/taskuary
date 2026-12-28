@@ -75,10 +75,9 @@ test("its words: what he is asked, and the top in one sentence", () => {
   assert.equal(wants(A), "Approve the email to gail@northwind.example"); assert.equal(wants(Q), "Which plan should I renew?");
   assert.equal(wants(d("rv1", "approval", { what: "the LinkedIn post", state: "check" })), "Check whether the LinkedIn post went up");
   assert.equal(wants(d("p1", "approval", { sort: "permit", what: "Run npm install" })), "Its terminal asks your permission: Run npm install");
-  const on = (n) => Array.from({ length: n }, () => ({ state: "working" }));
-  assert.deepEqual(headline({ agents: [...on(2), { state: "you" }], decisions: [A, B] }), { needs: "Two things need you.", rest: "2 agents are working." });
-  assert.deepEqual(headline({ agents: on(1), decisions: [A] }), { needs: "One thing needs you.", rest: "1 agent is working." });
-  assert.deepEqual(headline({ agents: [], decisions: [] }), { needs: "", rest: "Nothing needs you." }); assert.equal(headline({ agents: on(1), decisions: [] }).rest, "Nothing needs you. 1 agent is working.");
+  assert.deepEqual(headline({ working: 2, decisions: [A, B] }), { needs: "Two things need you.", rest: "2 agents are working." });
+  assert.deepEqual(headline({ working: 1, decisions: [A] }), { needs: "One thing needs you.", rest: "1 agent is working." });
+  assert.deepEqual(headline({ working: 0, decisions: [] }), { needs: "", rest: "Nothing needs you." }); assert.equal(headline({ working: 1, decisions: [] }).rest, "Nothing needs you. 1 agent is working.");
 });
 
 test("a thread is its turns over the last hour: it runs to now at work, stops where it waits on him, and says only what is recorded", () => {

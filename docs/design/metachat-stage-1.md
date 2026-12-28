@@ -5,6 +5,11 @@ Review only. Please do not edit this branch: Claude makes the changes your revie
 Read with `r1-home.md` (the design) and `metachat-review.md`, both in the main folder and not committed here. Stage 1 is the design's step 1
 (foundation) and the half of step 2 that needs no model: see every agent, decide what waits.
 
+## The top is one line now
+
+The owner found the agent rows too much over the conversation. The top is one short line, what needs him and how many work, and opens to the same rows. It
+starts folded. `GET /api/metachat` reads the agents and their hour only with `rows=1`, which the page asks for while they are open.
+
 ## Codex's eighth review: what was done
 
 Findings 1 to 4 were one mechanism: words typed to a terminal were kept as "typing" until the typing was heard from, and could go back in the queue. Each

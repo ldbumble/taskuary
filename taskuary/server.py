@@ -8035,11 +8035,11 @@ def funnel_pile(force: bool = False, current: str = None, only: str = None,
         raise HTTPException(error.status, error.detail) from error
 
 @app.get('/api/metachat')
-def metachat_read(rev: str = ''):
-    """What every agent is doing and what waits on the owner, across all tasks (metachat.snapshot). `rev`: the read the page holds - unchanged,
-    only its name comes back. A read and no more: no turn starts, nothing is marked read."""
+def metachat_read(rev: str = '', rows: bool = False):
+    """What every agent is doing and what waits on the owner, across all tasks (metachat.snapshot). `rows`: the agents too, one by one. `rev`:
+    the read the page holds - unchanged, only its name comes back. A read and no more: no turn starts, nothing is marked read."""
     from . import metachat
-    return _revisioned(metachat.snapshot(store), rev)
+    return _revisioned(metachat.snapshot(store, rows), rev)
 
 @app.post('/api/funnel/settle')
 def funnel_settle(body: SettleBody):

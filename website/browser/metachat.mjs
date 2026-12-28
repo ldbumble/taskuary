@@ -47,7 +47,7 @@ try {
   say("line, pushed with no reload", await line());
   say("nothing on the table until he asks", await page.evaluate(() => document.querySelectorAll("[data-tq-meta-decision]").length === 0));
   for (const [w, th] of [[1440, "light"], [430, "light"], [1440, "dark"], [430, "dark"]]) { await look(w, th); await shot(`1-waiting-${w}-${th}`); }
-  say("rows", await page.evaluate(() => [...document.querySelectorAll("[data-tq-meta-thread]")].map((e) => e.getAttribute("aria-label")))); await look(1440, "light");
+  await page.click("[data-tq-meta-fold]"); await page.waitForSelector("[data-tq-meta-thread]"); say("rows", await page.evaluate(() => [...document.querySelectorAll("[data-tq-meta-thread]")].map((e) => e.getAttribute("aria-label")))); await look(1440, "light");
 
   await click(`[data-tq-meta-line] [data-tq-meta-show="${id(a)}"]`); await until((k) => document.querySelector(`[data-tq-meta-decision="${k}"] [data-tq-review-card]`), id(a)); await sleep(900);
   const was = await card(id(a)); say("shown", was); say("focus on it", await page.evaluate(() => !!document.activeElement?.closest("[data-tq-meta-decision]"))); say("line now", await line());

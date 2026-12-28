@@ -6960,6 +6960,8 @@ def agent_tick(body: AgentTickBody, request: Request):
     from .store import agent_tick as tick
     _own_task_only(request, body.task_id, body)
     if not store.get_task(body.task_id): raise HTTPException(404, 'no such task')
+    from .agenttools import held_tick
+    if body.done and (why := held_tick(store, body.task_id, str(body.item).strip().strip('[]'))): raise HTTPException(409, why)
     hit, err = tick(store, body.task_id, body.item, body.done)
     if err: raise HTTPException(*err)
     return {'ok': True, 'item': hit['id'], 'text': hit['text'], 'says': f"{'Ticked' if body.done else 'Unticked'} [{hit['id']}] {hit['text']}"}

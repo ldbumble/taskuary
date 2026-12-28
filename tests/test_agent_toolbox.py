@@ -1773,6 +1773,15 @@ class TheCardIsNamedOneWay(unittest.TestCase):
         said, err = tool(self.tid, 'tick', item=item, done=True)
         self.assertFalse(err, said); self.assertIn('his press', said); self.assertFalse(self.done(item))
 
+    def test_a_tick_from_the_agents_shell_beside_a_waiting_card_waits_for_his_press_too(self):
+        "`taskuary --tick` went straight to the box, so his no to the card left the to-do done."
+        from taskuary import verdicts
+        item = self.todo('Email Gail the agenda'); rid = self.email('gail@northwind.example', 'Hi Gail - the agenda is below. Alex', todo=item)
+        with mock.patch.object(server, '_own_task_only', return_value=None):
+            r = TestClient(server.app).post('/api/agent/tick', json={'task_id': self.tid, 'item': item, 'done': True})
+        self.assertEqual(r.status_code, 409); self.assertIn('his press', r.text); self.assertFalse(self.done(item))
+        verdicts.decide(self.s, self.s.get_review(rid), 'reject'); self.assertFalse(self.done(item), 'his no leaves it open')
+
     def test_a_tick_beside_a_card_no_agent_raised_is_the_agents_own(self):
         "A reply Taskuary drafted for a mail waits: what the agent finished meanwhile is ticked, never tied to it."
         item = self.todo('Read the lease'); self.s.add_review({'TaskId': self.tid, 'Kind': 'draft_reply', 'DraftText': 'Hi Erin', 'Status': 'pending'})

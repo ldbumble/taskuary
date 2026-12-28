@@ -101,7 +101,7 @@ def _params(op) -> dict: return json.loads(op['ParamsJson'] or '{}')
 
 def turn(store, lid: str, text: str, files=(), to: int = None, target: str = None, llm=None) -> dict:
     """His line, under the page's name for it (`lid`): the same name again does nothing. `to`: the task he addressed the box to, read by no model -
-    `target` the one question it answers. -> {'open'}: the page the Assistant brought up for him, if any."""
+    `target` the one question it answers. -> {'open': the page the Assistant brought up for him, 'show': the task of the item it did}, if any."""
     from . import concierge, railwalk
     lid, text, files = str(lid or ''), str(text or '').strip(), list(files or ())
     if not re.fullmatch(r'[\w-]{1,60}', lid): raise ValueError('that line has no name')
@@ -117,7 +117,7 @@ def turn(store, lid: str, text: str, files=(), to: int = None, target: str = Non
             _LINE.set(lid); out = concierge.say(store, text or 'What is this?', llm=llm, images=files or None)
     finally:
         _BUSY[store] -= 1; store._poke('task-changed', task_id=_dock(store))
-    return {'open': out['open']} if out.get('open') else {}
+    return {k: v for k, v in (('open', out.get('open')), ('show', (out.get('item') or {}).get('tid'))) if v}
 _LINE = contextvars.ContextVar('metachat_line', default='')
 
 
@@ -143,18 +143,19 @@ def answers_to(store, line: str) -> list:
 
 
 def tell(store, oid: str, tid: int, words: str, files=(), target: str = None, said: bool = False) -> None:
-    "His words to task `tid`'s agent, once, and the record that they went in the one write; refused, that is kept with why. `said`: his line is in the conversation already."
+    "His words to task `tid`'s agent, once, and the record that they went in the one write; refused, the words stay in his box - or, `said` here already, that is kept with why."
     from . import concierge, say
-    def his(): said or concierge.record(store, _dock(store), 'user', words, files=files)
     p = {'words': words, 'files': list(files), 'line': f'{oid}.t', 'target': target}
     try:
         with store.one_write():
             if store.get_operation(oid): return
-            his(); _keep(store, oid, PASSED, tid, p)
+            if not said: concierge.record(store, _dock(store), 'user', words, files=files)
+            _keep(store, oid, PASSED, tid, p)
             general.to_agent(store, tid, words, 'owner', frm='owner', files=files or None, line_id=p['line'], wait=False, **({'target': target} if target else {'forward': True}))
     except Exception as e:
+        if not said: raise
         if not isinstance(e, general.Stale): logger.warning(f'metachat: a line for task {tid} was not sent - {e}')
-        with store.one_write(): his(); _keep(store, oid, PASSED, tid, {**p, 'why': say.plain(e) or 'It was not sent.'}, 'failed')
+        _keep(store, oid, PASSED, tid, {**p, 'why': say.plain(e) or 'It was not sent.'}, 'failed')
     store._poke('task-changed', task_id=_dock(store))
 
 
@@ -189,7 +190,7 @@ def talk(store) -> list:
     from . import concierge
     dock = _dock(store); said = concierge.history(store, dock)[-SHOWN:]
     ops = store._rows("SELECT * FROM operation WHERE TargetKind=? AND Status<>'running' ORDER BY rowid DESC LIMIT ?", (PASSED, SHOWN))
-    rows = [((c['id'], 0, 0), {'id': f"c{c['id']}", 'role': c['role'], 'text': c['text'], 'at': _epoch(c['at'])}) for c in said if c['text'].strip()]
+    rows = [((c['id'], 0, 0), {'id': f"c{c['id']}", 'role': c['role'], 'text': c['text'], 'at': c['at'], **({'files': c['files']} if c.get('files') else {})}) for c in said if c['text'].strip() or c.get('files')]
     first = said[0]['id'] if said else 0
-    rows += [((_params(op)['after'], 1, -n), {'role': 'receipt', 'at': _epoch(op['CreatedAt']), **_receipt(store, op)}) for n, op in enumerate(ops) if _params(op)['after'] >= first]
+    rows += [((_params(op)['after'], 1, -n), {'role': 'receipt', 'at': op['CreatedAt'], **_receipt(store, op)}) for n, op in enumerate(ops) if _params(op)['after'] >= first]
     return [r for _, r in sorted(rows, key=lambda x: x[0])]

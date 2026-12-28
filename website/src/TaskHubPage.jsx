@@ -600,7 +600,8 @@ export default function TaskHubPage() {
     readAhead({ kind: "task", tid: taskId });
     selectTask(taskId);
     ask({ kind: "task", tid: taskId, start: opts?.start ? { agent: opts.agent, model: opts.model } : null, act: opts?.act || null, row: opts?.row || null });
-    if (tab !== "Assistant") { setTab("Assistant"); tabRef.current = "Assistant"; }
+    // ...from the Board or MetaChat it is a step, as leaving them by the switch is (go): Back returns there
+    if (tab !== "Assistant") { recordPlace(`#task=${taskId}`, "push"); setTab("Assistant"); tabRef.current = "Assistant"; }
   };
 
   if (stopped) return <Stopped stopped={stopped} />;

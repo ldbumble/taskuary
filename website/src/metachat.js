@@ -1,7 +1,6 @@
-// WHAT METACHAT SHOWS OF ITS ONE READ (GET /api/metachat, taskuary/metachat.py), kept apart from its drawing (MetaChatView.jsx): what each
-// agent is at, which decision its waiting line advertises, what its history holds, and which card of a task's chat a decision is.
-import { doingOf, stepsIn } from "./swarmLanes.js";
-import { ago, plural } from "./timeWords.js";
+// WHAT METACHAT SHOWS OF ITS ONE READ (GET /api/metachat, taskuary/metachat.py), kept apart from its drawing (MetaChatView.jsx): which
+// decision its waiting line advertises, what its history holds and where, what became of words he passed on, and which card of a task's chat a decision is.
+import { plural } from "./timeWords.js";
 import { stillOwed } from "./chatStream.js";
 
 // ...the decision on his table is not "waiting" a second time over the box; the first of the others is the one advertised, in the server's order
@@ -52,22 +51,25 @@ export const wants = (d) => { const w = String(d.what || "").trim();
 
 // THE TOP IN ONE SENTENCE: what needs him, then who works
 const COUNT = ["No", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten"];
-export const headline = (d) => { const n = (d.decisions || []).length, m = d.working || 0;
+export const headline = (d) => { const n = (d.decisions || []).length, m = (d.working || []).length;
   return { needs: n ? `${COUNT[n] || n} ${n === 1 ? "thing needs" : "things need"} you.` : "", rest: [!n && "Nothing needs you.", m && `${plural(m, "agent is", "agents are")} working.`].filter(Boolean).join(" ") }; };
 
-// EVERY AGENT AS A THREAD OVER THE LAST HOUR (drawn by the swarm's own Track): a bar for each turn, a mark for each step where it happened, and its end -
-// now, or where it stopped for him. `doing` is what waits, the step it is on in the chat's own words, or the status every surface draws
-const HOUR = 3600, SAID = { you: "Needs you", working: "Working", done: "Finished", stopped: "Stopped" };
-export function threadsOf(data, now = Date.now() / 1000) {
-  const x = (at) => Math.min(100, Math.max(0, ((at - now + HOUR) / HOUR) * 100));
-  return (data?.agents || []).map((a) => {
-    const wait = a.state === "you" ? data.decisions.find((d) => d.tid === a.tid) || null : null, live = a.state === "working", stop = live ? now : a.since || now;
-    const runs = live && !a.runs.some((r) => r[1] == null) ? [...a.runs, [a.since || now, null]] : a.runs, step = stepsIn({ steps: a.step ? [a.step] : [] })[0];
-    const doing = wait ? wants(wait) : live ? (step ? doingOf(step) : a.hint || a.word) : [a.word.replace(/^./, (c) => c.toUpperCase()), a.since && ago(a.since * 1000, now * 1000)].filter(Boolean).join(", ");
-    return { ...a, wait, doing, head: x(stop), said: SAID[a.state], ticks: a.marks.filter((m) => m > now - HOUR && m <= stop).map((m) => ({ id: m, x: x(m), color: {} })),
-      bars: runs.map(([from, to]) => ({ left: x(from), width: x(Math.min(to ?? stop, stop)) - x(from), live: live && to == null })).filter((b) => b.width > 0) };
-  });
+// ...and opened, what is left in his inbox, in its own section names
+export const leftIn = (inbox) => Object.values(inbox || {}).map((s) => `${s.word} ${s.n}`).join(" · ");
+
+// HIS CONVERSATION WITH WHAT HE HAS SHOWN IN IT: each decision after the row that was last as he pressed Show (`after`, null: before them all), so nothing
+// said since moves it. -> [{ rows }] as the chat draws them, [{ receipt }], [{ d }]
+const rowOf = (r) => (r.role === "user" ? { kind: "line", id: r.id, text: r.text, at: r.at, files: r.files } : { kind: "turn", id: r.id, at: r.at, state: "done", cards: [], steps: [{ k: "said", id: `${r.id}:s`, text: r.text }] });
+export function laid(talk = [], history = []) {
+  const out = [], put = (x) => (x.rows && out.at(-1)?.rows ? out.at(-1).rows.push(...x.rows) : out.push(x)), has = new Set(talk.map((r) => r.id));
+  const at = (id) => history.filter((h) => (has.has(h.after) ? h.after : null) === id).forEach((h) => put({ d: h }));
+  at(null); for (const r of talk) { put(r.role === "receipt" ? { receipt: r } : { rows: [rowOf(r)] }); at(r.id); }
+  return out;
 }
-// ...how many stand there before he asks for the rest: on a phone those that need him, at a desk the first six -
-// and the one whose card is on his table (`here`) keeps its row once he pressed it, or everything under the top would jump
-export const firstOf = (threads, phone, here = null) => (phone ? threads.filter((t) => t.wait || t.tid === here) : threads).slice(0, 6);
+// WHAT BECAME OF WORDS HE PASSED ON, as their task's own record has it (metachat._receipt)
+export const receiptOf = (r) => { const who = r.title ? `the agent on ${r.title}` : "";
+  return { has: `Sent to ${who}.`, waiting: `Waiting for ${who}.`, trust: `Kept for ${who} until you trust who wrote there.`, stopped: `Sent to ${who}, which stopped before it answered.`,
+    failed: `Not sent to ${who}. ${r.why || ""}`.trim(), unsure: `It is not known whether ${who} has this. ${r.why || ""}`.trim(), pick: "Which task is this for?" }[r.state] || ""; };
+
+// WHOM HIS BOX SPEAKS TO: the question on his table while it waits - or while words he typed for it are still unsent - unless he turned it to MetaChat
+export const boxFor = (now, waits, aside, draft) => (now?.kind === "question" && !aside.has(now.id) && (waits.some((d) => d.id === now.id) || draft(now.id)) ? now : null);

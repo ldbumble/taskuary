@@ -2619,6 +2619,7 @@ def history(store, tid: int) -> list:
         text, options = parse_options(_MARK.sub('', body))
         turn = {'id': c['CommentId'], 'role': 'assistant' if c.get('ActorType') == general.ASSISTANT_TYPE else 'user',
                 'text': text, 'options': options, 'card': card, 'at': c.get('CreatedAt')}
+        if turn['role'] == 'user' and (files := general.his_line(c).get('files')): turn['files'] = files
         # ...a receipt the page drew and kept comes back a receipt, as it was drawn
         if (card or {}).get('receipt') and turn['role'] == 'assistant': turn.update(role='receipt', status=card['receipt'], card=None)
         # Heal legacy races at the read boundary too. Existing databases may already contain two

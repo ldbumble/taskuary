@@ -1,7 +1,7 @@
 // METACHAT'S OWN CHOICES (metachat.js): which decision its line advertises, what its history holds, and which card of a chat a decision is. Invented.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { askIn, cardIn, firstOf, headline, isDown, isOver, landedOver, nextOf, retryIn, settledIn, showIn, slotsOf, threadsOf, wants } from "../src/metachat.js";
+import { askIn, boxFor, cardIn, headline, isDown, isOver, laid, landedOver, leftIn, nextOf, receiptOf, retryIn, settledIn, showIn, slotsOf, wants } from "../src/metachat.js";
 import { ADDRESS_OF, inMenu, canvasRequestFromHash, placeOf, VIEW_AT } from "../src/canvasLinks.js";
 
 const d = (id, kind = "approval", more = {}) => ({ id, tid: Number(id.slice(2)), kind, what: "the email to gail@northwind.example", rids: [Number(id.slice(2))], ...more });
@@ -75,21 +75,27 @@ test("its words: what he is asked, and the top in one sentence", () => {
   assert.equal(wants(A), "Approve the email to gail@northwind.example"); assert.equal(wants(Q), "Which plan should I renew?");
   assert.equal(wants(d("rv1", "approval", { what: "the LinkedIn post", state: "check" })), "Check whether the LinkedIn post went up");
   assert.equal(wants(d("p1", "approval", { sort: "permit", what: "Run npm install" })), "Its terminal asks your permission: Run npm install");
-  assert.deepEqual(headline({ working: 2, decisions: [A, B] }), { needs: "Two things need you.", rest: "2 agents are working." });
-  assert.deepEqual(headline({ working: 1, decisions: [A] }), { needs: "One thing needs you.", rest: "1 agent is working." });
-  assert.deepEqual(headline({ working: 0, decisions: [] }), { needs: "", rest: "Nothing needs you." }); assert.equal(headline({ working: 1, decisions: [] }).rest, "Nothing needs you. 1 agent is working.");
+  assert.deepEqual(headline({ working: [1, 2], decisions: [A, B] }), { needs: "Two things need you.", rest: "2 agents are working." });
+  assert.deepEqual(headline({ working: [1], decisions: [A] }), { needs: "One thing needs you.", rest: "1 agent is working." });
+  assert.deepEqual(headline({ working: [], decisions: [] }), { needs: "", rest: "Nothing needs you." }); assert.equal(headline({ working: [1], decisions: [] }).rest, "Nothing needs you. 1 agent is working.");
 });
 
-test("a thread is its turns over the last hour: it runs to now at work, stops where it waits on him, and says only what is recorded", () => {
-  const now = 100000, at = (m) => now - m * 60, a = (tid, state, more) => ({ tid, title: `T${tid}`, state, word: "", hint: "", since: 0, runs: [], marks: [], step: null, ...more });
-  const step = { id: "c1", name: "Read", args: { file_path: "C:/w/notes.md" }, at: at(1), status: "in_progress" };
-  const [you, work, bare, done] = threadsOf({ decisions: [A], agents: [a(1, "you", { since: at(6), runs: [[at(90), null]], marks: [at(70), at(30), at(3)] }), a(2, "working", { since: at(15), runs: [[at(45), at(30)], [at(15), null]], step }),
-    a(3, "working", { since: at(12), hint: "Trying again" }), a(4, "done", { since: at(12), word: "agent done", runs: [[at(24), at(12)]] })] }, now);
-  assert.deepEqual([you.head, you.bars, you.doing, you.ticks.map((x) => x.x)], [90, [{ left: 0, width: 90, live: false }], "Approve the email to gail@northwind.example", [50]], "nothing drawn after it stopped");
-  assert.deepEqual([work.head, work.bars], [100, [{ left: 25, width: 25, live: false }, { left: 75, width: 25, live: true }]]); assert.match(work.doing, /^Reading .*notes\.md/);
-  assert.deepEqual([bare.doing, bare.bars], ["Trying again", [{ left: 80, width: 20, live: true }]]); assert.deepEqual([done.doing, done.head, done.wait], ["Agent done, 12m ago", 80, null]);
-  assert.deepEqual([firstOf([you, work, done], true).map((x) => x.tid), firstOf(Array(8).fill(work), false).length], [[1], 6]);
-  assert.deepEqual(firstOf([work, done], true, 4).map((x) => x.tid), [4], "pressed on a phone: its row stays while its card is on the table");
+test("what is said and what he shows stand in the order they came: a card shown stays under the words it came after", () => {
+  const talk = [{ id: "c1", role: "user", text: "Hi" }, { id: "c2", role: "assistant", text: "Hello" }, { id: "l1.1", role: "receipt", state: "has" }, { id: "c3", role: "user", text: "Next?" }];
+  const names = laid(talk, [{ ...A, after: null }, { ...B, after: "c2" }, { ...Q, after: "gone" }]).map((x) => (x.d ? x.d.id : x.receipt ? x.receipt.id : x.rows.map((r) => r.id).join("+")));
+  assert.deepEqual(names, ["rv1", "rv3", "c1+c2", "rv2", "l1.1", "c3"]);
+});
+
+test("the box answers the question on his table while it waits, and MetaChat at his word; words typed for one that is over stay on it", () => {
+  const none = new Set(), no = () => false;
+  assert.equal(boxFor(Q, [Q], none, no), Q); assert.equal(boxFor(A, [A], none, no), null, "a card is pressed, never typed at");
+  assert.equal(boxFor(Q, [Q], new Set([Q.id]), no), null); assert.equal(boxFor(Q, [], none, no), null); assert.equal(boxFor(Q, [], none, () => true), Q);
+});
+
+test("a receipt says what is on file and no more, and his inbox is counted in its own section names", () => {
+  assert.equal(receiptOf({ state: "has", title: "Venue" }), "Sent to the agent on Venue."); assert.equal(receiptOf({ state: "waiting", title: "Venue" }), "Waiting for the agent on Venue.");
+  assert.match(receiptOf({ state: "failed", title: "Venue", why: "That task is closed." }), /^Not sent to .*That task is closed\.$/);
+  assert.equal(leftIn({ a: { word: "Tasks", n: 3 }, b: { word: "FYI", n: 9 } }), "Tasks 3 · FYI 9");
 });
 
 test("its tab is not in the menu until it is turned on (canvasLinks.METACHAT_TAB), and never in the website's demo", () => {

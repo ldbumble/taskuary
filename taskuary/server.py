@@ -8041,8 +8041,9 @@ class MetaPickBody(BaseModel): tid: int | None = None
 @app.post('/api/metachat/turn')
 def metachat_turn(body: MetaTurnBody):
     "His line in MetaChat, once by its name (metachat.turn): the Assistant's to read, or straight to the task he addressed it to (`to`)."
-    from . import metachat
+    from . import general, metachat
     try: return metachat.turn(store, body.line_id, body.text, prompt_images(body.attachments), body.to, body.target)
+    except general.Stale as e: raise HTTPException(409, str(e))
     except ValueError as e: raise HTTPException(422, str(e))
 
 @app.post('/api/metachat/passed/{oid}')

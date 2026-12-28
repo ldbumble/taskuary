@@ -11,11 +11,10 @@ import { clock, headOf, lanesOf } from "./swarmLanes.js";
 import "./swarmStrip.css";
 
 const EVERY = 1500;
-// ...a lane may be at work more than once (`bars`), and mark where it stands though it is not at work (`head`) - MetaChat's threads (metachat.threadsOf)
-export const Track = ({ lane }) => <span className="tq-sw-track" aria-hidden>
-  {(lane.bars || [lane]).map((b, i) => <span key={i} className={b.live ? "tq-sw-bar tq-sw-flow" : "tq-sw-bar"} style={{ left: `${b.left}%`, width: `${b.width}%` }} />)}
+const Track = ({ lane }) => <span className="tq-sw-track" aria-hidden>
+  <span className="tq-sw-bar" style={{ left: `${lane.left}%`, width: `${lane.width}%` }} />
   {lane.ticks.map((t) => <i key={t.id} title={t.label} className={t.bad ? "tq-sw-tick tq-sw-bad" : "tq-sw-tick"} style={{ left: `${t.x}%`, "--l": t.color.light, "--d": t.color.dark }} />)}
-  {(lane.head != null || lane.state === "working") && <b className="tq-sw-head" style={{ left: `${lane.head ?? Math.min(100, lane.left + lane.width)}%` }} />}
+  {lane.state === "working" && <b className="tq-sw-head" style={{ left: `${Math.min(100, lane.left + lane.width)}%` }} />}
 </span>;
 
 export function SwarmLanes({ data, all = lanesOf(data), onPick, picked = "", folded = false, onFold }) {

@@ -1,26 +1,27 @@
-// METACHAT: EVERY DECISION THAT WAITS ON HIM IN ONE CONVERSATION, HIS AGENTS FOLDED INTO ONE LINE OVER IT (docs/design/metachat-stage-1.md). This stage draws no
-// model's word: the threads and the waiting line are one read of Taskuary's records (GET /api/metachat), so an approval stands here with
-// every AI switched off. Show brings the task's own card - the component and the routes its task draws (chatCard.jsx), on the one copy of that
-// task's chat (chatStore) - so a press here is the press there, once, and both say what came of it. Nothing is on the table until he asks for it.
+// METACHAT: ONE CONVERSATION OVER ALL HIS WORK (docs/design/r1-home.md). What waits on him is Taskuary's own records (GET /api/metachat), so an approval
+// stands here with every AI switched off. Show brings the task's own card - the component and the routes its task draws (chatCard.jsx), on the one copy
+// of that task's chat (chatStore) - so a press here is the press there, once. Nothing is on the table until he asks for it. His box speaks to MetaChat, or
+// to the one agent whose question is on the table, and says which.
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { Box, Button, CircularProgress, TextField, Typography, useMediaQuery } from "@mui/material";
+import { Box, Button, CircularProgress, TextField, Typography } from "@mui/material";
 import api from "./api";
-import { sayLine } from "./answerAgent.js";
+import SendIcon from "@mui/icons-material/Send";
+import { lineName, sayLine } from "./answerAgent.js";
+import { openAppLink } from "./appLinks.js";
 import { Conversation, useConversation } from "./GeneralWorkspace.jsx";
 import HeldStart from "./HeldStart.jsx";
 import LandingCard from "./LandingCard.jsx";
 import { AskedCard } from "./ReviewDecision.jsx";
 import { label } from "./buttons.js";
-import { useCapabilities } from "./capabilities.js";
 import { chatCard } from "./chatCard.jsx";
 import { closeoutOf } from "./reviewProposal.js";
 import { onLive } from "./live.js";
-import { askIn, cardIn, firstOf, headline, isDown, isOver, landedOver, nextOf, retryIn, settledIn, showIn, slotsOf, threadsOf, wants } from "./metachat.js";
+import { askIn, boxFor, cardIn, headline, isDown, isOver, laid, landedOver, leftIn, nextOf, receiptOf, retryIn, settledIn, showIn, slotsOf, wants } from "./metachat.js";
 import { useNewest } from "./newest.js";
 import { withPicks } from "./questionsCard.js";
 import { latest } from "./singleFlight.js";
-import { Track } from "./SwarmStrip.jsx";
-import { plural } from "./timeWords.js";
+import { AttachImage, ImageTray, usePromptImages, useSendWhenUp } from "./promptImages.jsx";
+import { PendingReply, Transient, useDotsHost } from "./Transient.jsx";
 import { keepUnsent, unsent } from "./unsent.js";
 import { ALERT_INK, DIM, FAINT, INK } from "./theme.jsx";
 import "./metaThreads.css";
@@ -39,53 +40,69 @@ function useAsked(ask, on) {
 const NotRead = ({ what, onRetry }) => <Typography role="alert" data-tq-meta-unread="" sx={{ fontSize: 12.5, color: ALERT_INK }}>{what} could not be read. Trying again.{" "}
   <Box component="button" type="button" onClick={onRetry} sx={{ ...link, fontSize: 12.5 }}>{label("try_again")}</Box></Typography>;
 
-// the one read, and read again as anything is written (live.js) - one at a time; unchanged, the server answers with its name alone. `rows`: the agents
-// with their last hour as well, asked for only while he has them open - and a read asked for before he opened or folded them is not the one held
+// the one read, and read again as anything is written (live.js) - one at a time; unchanged, the server answers with its name alone
 const READS = new Map();
-function useSnapshot(active, rows) {
-  const [data, setData] = useState(null), held = useRef(null), want = useRef(rows); want.current = rows;
-  const read = useCallback(() => latest(READS, `metachat:${rows}`, () => api.get("/api/metachat", { params: { rev: held.current?.rev || "", ...(rows ? { rows } : {}) } }))
-    .then(({ data: d }) => { if (d?.rev && !d.same && want.current === rows) { held.current = d; setData(d); } return true; }, () => false), [rows]);
+function useSnapshot(active) {
+  const [data, setData] = useState(null), held = useRef(null);
+  const read = useCallback(() => latest(READS, "metachat", () => api.get("/api/metachat", { params: { rev: held.current?.rev || "" } }))
+    .then(({ data: d }) => { if (d?.rev && !d.same) { held.current = d; setData(d); } return true; }, () => false), []);
   const { fails, go } = useAsked(read, active);
   useEffect(() => { if (!active) return undefined; go();
-    // ...a step an agent takes is pushed as its output (run-tail), many a second at a busy desk: its mark can wait a moment
-    const off = [onLive(["feed-changed", "task-changed"], go, { wait: 300, max: 1200 }), onLive("run-tail", go, { wait: 2000, max: 4000 })]; return () => off.forEach((f) => f()); }, [active, go]);
+    return onLive(["feed-changed", "task-changed"], go, { wait: 300, max: 1200 }); }, [active, go]);
   return { data, fails, go };
 }
 
-// HIS OWN WORDS FOR THE QUESTION ON THE TABLE: to that task's agent and no other, for that question and no later one (`target`), by the road its own box
-// takes. Kept by the decision until they are taken (unsent.js): another decision shown, a slow send or an answer given in the task loses none
-function OwnWords({ d, qs, waits, waiting, onSent }) {
-  const caps = useCapabilities(), key = `meta:${d.id}`, [text, setText] = useState(() => unsent(key)), [busy, setBusy] = useState(false), [err, setErr] = useState("");
-  const type = (v) => { setText(v); keepUnsent(key, v); };
-  const send = async () => {
-    const said = text.trim(); if (!said || busy || !waits) return;
-    setBusy(true); setErr("");
+// HIS ONE BOX. `to`: the question on the table it answers, by its asking (`target`), and no later one - else it is MetaChat's to read. Each has a draft of its
+// own, kept until it was taken (unsent.js): another card shown, a slow send or an answer given in the task loses none. A line sent again after it did not
+// arrive goes by the name it had, so the server holds one
+function Composer({ to, open, qs, busy, onSend, onAside }) {
+  const key = `meta:${to?.id || ""}`, [text, setText] = useState(() => unsent(key)), [err, setErr] = useState(""), [sending, setSending] = useState(false), pics = usePromptImages({ files: true });
+  const at = useRef(key), named = useRef({});
+  useEffect(() => { if (at.current !== key) { at.current = key; setText(unsent(key)); setErr(""); } }, [key]);
+  const type = (v) => { setText(v); keepUnsent(key, v); }, off = !!to && !open;
+  const { go, waiting } = useSendWhenUp(pics, async () => {
+    const said = text.trim(), files = pics.paths; if (!said && !files.length || sending || busy || off) return;
     // ...with the picks he made on its card, as the task's box sends one
-    const { text: w, taken } = withPicks(qs, said);
-    try { await sayLine(d.tid, { text: w, target: d.target }); taken(); if (unsent(key).trim() === said) type(""); }
-    catch (e) { setErr(e?.response?.data?.detail || "Your answer did not reach the agent - it is still here."); }
-    setBusy(false); onSent();
-  };
-  if (!waits && !text.trim()) return null;
-  return <Box sx={{ mt: 1 }}>
+    const { text: w, taken } = to ? withPicks(qs, said) : { text: said, taken: () => {} }, what = `${key}|${w}|${files}`;
+    if (named.current.what !== what) named.current = { what, id: lineName() };
+    setSending(true); setErr(""); type(""); pics.clear();
+    try { await onSend({ line_id: named.current.id, text: w, attachments: files, ...(to ? { to: to.tid, target: to.target } : {}) }); taken(); named.current = {}; }
+    catch (e) { const back = [said, unsent(key)].filter(Boolean).join("\n"); keepUnsent(key, back); if (at.current === key) setText(back); setErr(e?.response?.data?.detail || "That did not go - it is still here."); }
+    setSending(false);
+  });
+  return <Box {...pics.drop}>
+    {to && <Typography component="div" data-tq-meta-to="" sx={{ fontSize: 12.5, color: DIM, mb: 0.5, display: "flex", gap: 1, flexWrap: "wrap" }}>
+      <span data-tq-meta-unsent={off ? "" : undefined}>{off ? "This question no longer waits. These words were not sent." : `Your answer to ${to.title}`}</span>
+      <Box component="button" type="button" data-tq-meta-aside="" onClick={() => { if (off) { keepUnsent("meta:", [unsent("meta:"), text].filter(Boolean).join("\n")); keepUnsent(key, ""); } onAside(to.id); }} sx={{ ...link, fontSize: 12.5 }}>
+        {off ? "Move them to MetaChat" : "Ask MetaChat instead"}</Box></Typography>}
+    <ImageTray pics={pics} />
     <Box sx={{ display: "flex", gap: 1, alignItems: "flex-end" }}>
-      <TextField fullWidth multiline maxRows={5} size="small" value={text} onChange={(e) => type(e.target.value)} placeholder={`Answer ${d.ref} in your own words`}
-        onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent?.isComposing) { e.preventDefault(); send(); } }}
-        inputProps={{ "aria-label": `Your answer to ${d.title}`, "data-tq-meta-words": "" }} sx={{ "& .MuiInputBase-root": { fontSize: 13.5 } }} />
-      <Button variant="contained" disableElevation disabled={busy || !waits || !text.trim()} onClick={send} sx={small}>{label("answer_agent", busy ? "busy" : "send")}</Button>
+      <AttachImage pics={pics} />
+      <TextField fullWidth multiline maxRows={7} size="small" value={text} onChange={(e) => type(e.target.value)} placeholder={to ? "Answer in your own words" : "Ask, or tell an agent something"}
+        onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent?.isComposing) { e.preventDefault(); go(); } }}
+        inputProps={{ "aria-label": to ? `Your answer to ${to.title}` : "Message MetaChat", "data-tq-meta-words": "" }} sx={{ "& .MuiInputBase-root": { fontSize: 14 } }} />
+      <button type="button" className="tq-aui-send" aria-label={to ? label("answer_agent", "send") : label("approve")} data-tq-meta-send="" disabled={sending || busy || off || !text.trim() && !pics.paths.length} onClick={go}>
+        {sending || waiting ? <CircularProgress size={14} color="inherit" /> : <SendIcon fontSize="small" />}</button>
     </Box>
-    {/* ...kept and not yet heard: said, as that task's own box says it, never gone from sight */}
-    {waiting.map((x) => <Typography key={x.id} data-tq-meta-kept="" sx={{ fontSize: 12.5, color: DIM, mt: 0.5 }}>
-      {caps.ai === false ? "No AI is connected yet, so your answer waits for one" : "Your answer waits for the agent"}: “{x.text}”</Typography>)}
-    {!waits && !busy && !err && <Typography data-tq-meta-unsent="" sx={{ fontSize: 12.5, color: DIM, mt: 0.5 }}>This question no longer waits. These words were not sent.</Typography>}
-    {err && <Typography role="alert" sx={{ fontSize: 12.5, color: ALERT_INK, mt: 0.5 }}>{err}</Typography>}
+    {err && <Typography role="alert" data-tq-meta-err="" sx={{ fontSize: 12.5, color: ALERT_INK, mt: 0.5 }}>{err}</Typography>}
+  </Box>;
+}
+
+// WHAT BECAME OF WORDS HE PASSED ON, under his line - and, where the line names no one task, his to say which
+function Receipt({ r, onOpenTask, onPicked }) {
+  const [busy, setBusy] = useState(false), pick = async (tid) => { setBusy(true); try { await api.post(`/api/metachat/passed/${r.id}`, { tid }); } catch { /* it says where it stands as it is read again */ } setBusy(false); onPicked(); };
+  return <Box data-tq-meta-receipt={r.state} sx={{ mb: 2.5, mt: -1, textAlign: "right", fontSize: 12.5, color: r.state === "failed" || r.state === "unsure" ? ALERT_INK : DIM }}>
+    <span role="status">{receiptOf(r)}</span>{" "}
+    {r.tid && <Box component="button" type="button" onClick={() => onOpenTask(r.tid)} sx={{ ...link, fontSize: 12.5 }}>Open the task</Box>}
+    {r.state === "pick" && <Box sx={{ display: "flex", gap: 1, flexWrap: "wrap", justifyContent: "flex-end", mt: 0.75 }}>
+      {r.among.map((a) => <Button key={a.tid} variant="outlined" disabled={busy} data-tq-meta-pick={a.tid} onClick={() => pick(a.tid)} sx={small}>{a.title}</Button>)}
+      <Button disabled={busy} data-tq-meta-pick="" onClick={() => pick(null)} sx={small}>None of these</Button></Box>}
   </Box>;
 }
 
 // ONE DECISION OF HIS HISTORY: whose it is, then its task's own card, wherever it now stands - waiting, pressed, failed, answered in its task. `open`:
 // the server still counts it as waiting. Its task is read while something can still come of it and MetaChat is on his screen, never after
-function Decision({ d, open, active, onSettled, onOpenTask, focus }) {
+function Decision({ d, open, active, onSettled, onOpenTask, focus, onAsks }) {
   const [over, setOver] = useState(false), live = active && (open || !over);
   const { list, load, failed } = useConversation(d.tid, live), [read, setRead] = useState(false), changed = useNewest(() => { load(); });
   const card = cardIn(list, d), ask = card ? null : askIn(list, d), trust = d.sort === "trust", land = d.sort === "land", permit = d.sort === "permit";
@@ -96,6 +113,7 @@ function Decision({ d, open, active, onSettled, onOpenTask, focus }) {
     let t = 0, n = 0;
     const go = () => load().then((r) => { if (t === null) return; setRead(r !== null); if (r === null || open) t = setTimeout(go, retryIn(++n)); });
     setRead(false); go(); return () => { clearTimeout(t); t = null; }; }, [live, found, failed, open, load]);
+  useEffect(() => { onAsks(d.id, ask?.qs); });       // ...what its card asks, for the box that answers it
   useEffect(() => { if (settled) onSettled(d.id); }, [settled]);   // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { setOver(done || (read && !found && !open)); }, [done, read, found, open]);
   const head = useRef(null), box = useRef(null), at = useRef(null);
@@ -124,7 +142,6 @@ function Decision({ d, open, active, onSettled, onOpenTask, focus }) {
       : over ? said(`This no longer waits on you: ${d.what}.`)
       : <CircularProgress size={18} sx={{ my: 2 }} />}
     {failed && live && <NotRead what="This card" onRetry={load} />}
-    {d.kind === "question" && <OwnWords d={d} qs={ask?.qs} waits={waits} waiting={(list?.pending || []).filter((x) => x.kind === "line" || x.kind === "prompt")} onSent={load} />}
   </Box>;
 }
 
@@ -136,43 +153,58 @@ function usePressed(d, go) {
 function ShowButton({ d, onShow }) {
   return <button type="button" className="tq-mt-show" data-tq-meta-show={d.id} aria-label={`Show ${wants(d)}`} {...usePressed(d, onShow)}>Show</button>;
 }
-function Thread({ t, here, onPick }) {
-  return <button type="button" className="tq-mt-row" data-state={t.state} data-tq-meta-thread={t.tid} aria-current={here || undefined} aria-label={`${t.title}. ${t.said}: ${t.doing}. ${t.wait ? "Show it" : "Open the task"}`} {...usePressed(t, onPick)}>
-    <span className="tq-mt-name" title={t.title}>{t.title}</span><Track lane={t} /><span className="tq-mt-does" title={t.doing}>{t.doing}</span></button>;
-}
-// WHAT IS GOING ON, IN ONE LINE. Opened, a thread for each agent over the last hour (metachat.threadsOf), on a clock that moves by itself
-function Now({ data, tid, active, open, onOpen, onShow, onOpenTask, children }) {
-  const phone = useMediaQuery("(max-width:720px)"), [all, setAll] = useState(false), [now, setNow] = useState(() => Date.now() / 1000);
-  useEffect(() => { if (!active || !open) return undefined; setNow(Date.now() / 1000); const t = setInterval(() => setNow(Date.now() / 1000), 10000); return () => clearInterval(t); }, [active, open, data]);
-  const threads = open ? threadsOf(data, now) : [], first = firstOf(threads, phone, tid), more = threads.length - first.length, { needs, rest } = headline(data || {});
-  return <section className="tq-mt" data-tq-meta-now="" aria-label="What your agents are doing"><div className="tq-mt-wrap">
+// WHAT IS GOING ON, IN ONE LINE. Opened: what waits, who works, and what is left in his inbox
+function Now({ data, open, onOpen, onShow, onOpenTask, children }) {
+  const { needs, rest } = headline(data || {}), left = leftIn(data?.inbox), row = (k, name, does, press) => <div key={k} className="tq-mt-row"><span className="tq-mt-name" title={name}>{name}</span><span className="tq-mt-does" title={does}>{does}</span>{press}</div>;
+  return <section className="tq-mt" data-tq-meta-now="" aria-label="What is going on"><div className="tq-mt-wrap">
     <h1><button type="button" className="tq-mt-head" data-tq-meta-fold="" aria-expanded={open} onClick={onOpen}>
       <span aria-live="polite" data-tq-meta-head="">{!data ? "Reading what is waiting…" : <>{needs && <b>{needs}</b>}{needs && rest && " "}{rest}</>}</span><i aria-hidden /></button></h1>
     {children}
-    {!!threads.length && <div className="tq-mt-rows">{(all ? threads : first).map((t) => <Thread key={t.tid} t={t} here={t.tid === tid} onPick={(x) => (x.wait ? onShow(x.wait) : onOpenTask(x.tid))} />)}</div>}
-    {more > 0 && <button type="button" className="tq-mt-more" data-tq-meta-more="" aria-expanded={all} onClick={() => setAll((a) => !a)}>{all ? "Show less" : `Show ${plural(more, first.length ? "other" : "agent")}`}</button>}
-    {open && !!data?.agents && !threads.length && <p className="tq-mt-none">No agent has worked in the last hour.</p>}
-    {!!threads.length && <div className="tq-mt-axis" aria-hidden><span>an hour ago</span><span>now</span></div>}
+    {open && !!data && <div className="tq-mt-rows" data-tq-meta-all="">
+      {data.decisions.map((d) => row(d.id, d.title, wants(d), <ShowButton d={d} onShow={onShow} />))}
+      {data.working.map((a) => row(a.tid, a.title, "Its agent is working", <button type="button" className="tq-mt-show" data-tq-meta-open={a.tid} aria-label={`Open ${a.title}`} onClick={() => onOpenTask(a.tid)}>Open</button>))}
+      {left && <p className="tq-mt-none" data-tq-meta-left="">In your inbox: {left}</p>}
+    </div>}
   </div></section>;
 }
 
 const MID = "max(14px, calc(50% - 380px))";          // the conversation's one narrow column, its room still scrolled from edge to edge
 export default function MetaChatView({ onOpenTask, active = true }) {
-  const [open, setOpen] = useState(false), { data, fails, go } = useSnapshot(active, open);
-  const [history, setHistory] = useState([]), [settled, setSettled] = useState(() => new Set());
-  const show = (d) => setHistory((h) => showIn(h, d));
-  const settle = useCallback((id) => setSettled((s) => (s.has(id) ? s : new Set(s).add(id))), []);
-  const waits = data?.decisions || [], now = history.at(-1) || null, next = nextOf(waits, now?.id);
+  const [open, setOpen] = useState(false), { data, fails, go } = useSnapshot(active), [aside, setAside] = useState(() => new Set()), asks = useRef({});
+  const [history, setHistory] = useState([]), [settled, setSettled] = useState(() => new Set()), [mine, setMine] = useState(null), [slot, host] = useDotsHost(), room = useRef(null);
+  const talk = data?.talk || [], last = talk.at(-1)?.id ?? null, waits = data?.decisions || [], now = history.at(-1) || null, next = nextOf(waits, now?.id), held = useRef(null); held.current = { last, waits };
+  const show = useCallback((d) => { setOpen(false); setHistory((h) => showIn(h, { ...d, after: held.current.last })); }, []);
+  const settle = useCallback((id) => setSettled((s) => (s.has(id) ? s : new Set(s).add(id))), []), asked = useCallback((id, qs) => { asks.current[id] = qs; }, []);
+  const send = async (body) => {
+    setMine({ kind: "line", id: body.line_id, text: body.text, files: body.attachments, after: held.current.last });
+    try { const { data: r } = await api.post("/api/metachat/turn", body, { timeout: 0 }); await go();
+      if (r?.show) { const d = held.current.waits.find((x) => x.tid === r.show); if (d) show(d); }
+      if (r?.open) openAppLink(r.open); } finally { setMine(null); }
+  };
+  // ...his line, drawn from the press until the read has it
+  const said = mine && !talk.slice(talk.findIndex((r) => r.id === mine.after) + 1).some((r) => r.role === "user") ? mine : null, reply = !!data?.busy || !!mine;
+  const down = () => { const e = room.current; if (e) e.scrollTop = e.scrollHeight; }, foot = useRef(true), first = useRef(true);
+  // ...what is said comes into view as it is said, unless he has scrolled away or a card of his stands there; and the page opens on its newest words
+  useEffect(() => { if (said) down(); }, [said]);   // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (last && (first.current || foot.current && !(now && waits.some((d) => d.id === now.id)))) { down(); first.current = false; } }, [last]);   // eslint-disable-line react-hooks/exhaustive-deps
+  const to = boxFor(now, waits, aside, (id) => !!unsent(`meta:${id}`).trim());
   return <Box data-tq-metachat="" sx={{ mx: { xs: -1.5, md: -1.75 }, my: { xs: -1.5, md: -2.25 }, display: "flex", flexDirection: "column", height: { xs: "calc(100dvh - 68px)", md: "calc(100dvh - 68px)" }, minHeight: 320 }}>
-    <Now data={data} tid={now?.tid} active={active} open={open} onOpen={() => setOpen((o) => !o)} onShow={show} onOpenTask={onOpenTask}>{!!fails && <NotRead what="What is waiting" onRetry={go} />}</Now>
-    <Box className="tq-aui-chat" data-tq-meta-history="" sx={{ "--tq-vp-top": "16px", flex: 1, minHeight: 0, overflowY: "auto", py: 3, px: MID, containerType: "inline-size", containerName: "tq-chat" }}>
-      {!history.length && !!data && <Typography sx={{ fontSize: 13.5, color: FAINT }}>{waits.length ? "Press Show to bring up what waits. Its result stays here." : "Approvals and questions from every agent come here."}</Typography>}
-      {history.map((d) => (isDown(history, d, waits, settled)
-        ? <Typography key={d.id} data-tq-meta-down={d.id} sx={{ fontSize: 13, color: DIM, mb: 3 }}>{d.title} · {d.ref} · still waiting on you</Typography>
-        : <Decision key={d.id} d={d} open={waits.some((x) => x.id === d.id)} active={active} focus={d.id === now.id} onSettled={settle} onOpenTask={onOpenTask} />))}
+    <Now data={data} open={open} onOpen={() => setOpen((o) => !o)} onShow={show} onOpenTask={onOpenTask}>{!!fails && <NotRead what="What is waiting" onRetry={go} />}</Now>
+    <Box ref={room} className="tq-aui-chat" data-tq-meta-history="" onScroll={(e) => { const b = e.currentTarget; foot.current = b.scrollHeight - b.scrollTop - b.clientHeight < 60; }}
+      sx={{ "--tq-vp-top": "16px", flex: 1, minHeight: 0, overflowY: "auto", py: 3, px: MID, containerType: "inline-size", containerName: "tq-chat" }}>
+      {!history.length && !talk.length && !said && !!data && <Typography sx={{ fontSize: 13.5, color: FAINT }}>{waits.length ? "Press Show to bring up what waits, or ask about any of your work." : "Ask about any of your work. What needs you comes up here."}</Typography>}
+      {laid(talk, history).map((x) => (x.rows ? <Conversation key={x.rows[0].id} items={x.rows} name="MetaChat" tid={null} onChanged={go} />
+        : x.receipt ? <Receipt key={x.receipt.id} r={x.receipt} onOpenTask={onOpenTask} onPicked={go} />
+        : isDown(history, x.d, waits, settled) ? <Typography key={x.d.id} data-tq-meta-down={x.d.id} sx={{ fontSize: 13, color: DIM, mb: 3 }}>{x.d.title} · {x.d.ref} · still waiting on you</Typography>
+        : <Decision key={x.d.id} d={x.d} open={waits.some((w) => w.id === x.d.id)} active={active} focus={x.d.id === now.id} onSettled={settle} onOpenTask={onOpenTask} onAsks={asked} />))}
+      {said && <Conversation items={[said]} name="MetaChat" tid={null} />}
+      {reply && <Transient slot={slot}><div className="tq-aui-thinking"><PendingReply /></div></Transient>}
     </Box>
-    <Box data-tq-meta-line="" aria-live="polite" sx={{ flexShrink: 0, px: MID, pt: 0.75, pb: 2 }}>
-      <div className="tq-mt-next">{next && <><i aria-hidden /><span title={`${next.title}: ${wants(next)}`}>{next.title}: {wants(next)}</span><ShowButton d={next} onShow={show} /></>}</div>
+    <Box sx={{ flexShrink: 0, px: MID, pb: 2 }}>{host}
+      <div data-tq-meta-line="" aria-live="polite" className="tq-mt-next">{next && <><i aria-hidden /><span title={`${next.title}: ${wants(next)}`}>{next.title}: {wants(next)}</span>
+        {waits.length > (now && waits.some((d) => d.id === now.id) ? 2 : 1) && <button type="button" className="tq-mt-more" data-tq-meta-showall="" onClick={() => setOpen(true)}>Show all {waits.length}</button>}
+        <ShowButton d={next} onShow={show} /></>}</div>
+      <Composer to={to} open={!!to && waits.some((d) => d.id === to.id)} qs={asks.current[to?.id]} busy={!!mine} onSend={send} onAside={(id) => setAside((s) => new Set(s).add(id))} />
     </Box>
   </Box>;
 }

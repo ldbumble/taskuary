@@ -304,8 +304,8 @@ def his(store, tid, cards: list = None) -> list:
     """THE CARDS THAT ARE HIS TO MOVE ON TASK `tid`, in the order his presses are for: each that waits on his screen, each failed one that offers Try
     again, then each post waiting for his Check - never one his press already runs (a card of many too, until its run ends) or handed to the agent. The status and MetaChat read it.
     `cards`: its waiting(), where the caller holds it."""
-    from .cardrow import running
-    on, run = on_row(store, tid), running(store, tid)
+    from .cardrow import drawn, running
+    on, run = set().union(*map(_rids, drawn(store, tid))), running(store, tid)
     got = [c for c in (waiting(store, tid) if cards is None else cards) if (c.get('row') or {}).get('Batch') not in run
            if c['state'] == 'failed' or c['state'] == 'pending' and (c['kind'] in (TRUST, ANSWER, ON_PAGE) or on & set(c['rids']))]
     rows = (store.get_review(r) for r in cq.state(store, tid).get('checks') or ())
@@ -718,7 +718,8 @@ def on_row(store, tid) -> set:
     """WHAT WAITS ON HIS PRESS IN TASK `tid`'S CHAT: the review ids of its pending card row (cardrow.waiting - THE ONE STATE), cardqueue.LAND for the
     landing question's, empty where none waits. The header, the rail and the phone read WHETHER a card waits here; a review says only what it says."""
     from . import cardrow
-    if not tid or not (c := cardrow.waiting(store, int(tid))): return set()
+    return _rids(c) if tid and (c := cardrow.waiting(store, int(tid))) else set()
+def _rids(c: dict) -> set:
     if c['Key'].startswith('land:'): return {cq.LAND}
     return {int(x) for x in (json.loads(c['Body'] or '{}').get('rids') or [c['Key'][2:]]) if str(x).isdigit()}
 

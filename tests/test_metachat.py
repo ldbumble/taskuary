@@ -169,6 +169,16 @@ def test_a_bulk_card_at_work_is_not_his_to_press_and_a_stopped_one_is(w):
     s.update_task(tid, {'Title': 'Compare the tools'}, 'owner'); assert len(read(c)['decisions']) == 1
 
 
+def test_a_card_whose_send_failed_and_the_one_raised_after_it_both_wait_the_unpressed_one_first(w):
+    s, c = w
+    tid = task(s, 'Offsite agenda'); a = email(s, c, tid, 'gail@northwind.example', '09:00'); old = read(c)['decisions'][0]
+    assert c.post(f'/api/reviews/{a}/decide', json={'verb': 'approve'}).json().get('send_error'); (failed,) = read(c)['decisions']
+    assert (failed['id'], failed['state']) == (old['id'], 'failed')
+    b = email(s, c, tid, 'erin@northwind.example', '10:00')
+    assert [(d['rids'], d['state']) for d in read(c)['decisions']] == [([b], 'pending'), ([a], 'failed')] and read(c)['agents'][0]['since'] == read(c)['decisions'][0]['since']
+    s.decide_review(b, 'rejected', None, 'owner'); assert [d['id'] for d in read(c)['decisions']] == [old['id']]
+
+
 def test_an_agent_whose_card_waits_is_in_the_overview_after_a_restart_and_a_card_no_agent_raised_brings_none(w):
     s, c = w
     tid, own = task(s, 'Offsite agenda'), task(s, 'Venue'); email(s, c, tid, 'gail@northwind.example', '09:00')
@@ -180,7 +190,7 @@ def test_an_agent_whose_card_waits_is_in_the_overview_after_a_restart_and_a_card
 def test_what_waits_is_read_again_only_for_the_task_a_write_touched(w):
     s, c = w
     a, b = task(s, 'Offsite agenda'), task(s, 'Venue'); email(s, c, a, 'gail@northwind.example', '09:00'); email(s, c, b, 'erin@northwind.example', '10:00'); read(c); read(c)
-    with mock.patch.object(metachat, '_decision', wraps=metachat._decision) as again:
+    with mock.patch.object(metachat, '_decisions', wraps=metachat._decisions) as again:
         read(c); assert not again.called
         s.update_task(b, {'Title': 'The venue'}, 'owner'); got = read(c)['decisions']
     assert [x.args[1]['TaskId'] for x in again.call_args_list] == [b] and got[1]['title'] == 'The venue'

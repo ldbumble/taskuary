@@ -61,6 +61,9 @@ test("settled is said by its own card alone; a send on its way is still read, an
   assert.equal(settledIn(null, null, d("rv1", "approval", { state: "pending" }), false), false, "a list without it settles nothing");
   assert.equal(settledIn(c("approved"), null, d("rv1", "approval", { state: "pending" }), true), true, "pressed, the count not read again yet");
   assert.equal(settledIn(c("approved"), null, d("rv1", "approval", { state: "check" }), true), false, "his Check is still owed");
+  const tried = { ...c("pending"), tried: true };
+  assert.equal(settledIn(tried, null, d("rv1", "approval", { state: "pending" }), true), true, "pressed and did not go: it stays in the history, never put down as unpressed");
+  assert.equal(isOver(tried, null, true), false, "...and its task is still read: Try again is his");
   assert.deepEqual([c("approved", { state: "pressed" }), c("approved", { state: "done", post: "unconfirmed" }), c("approved", { state: "done" })].map((x) => isOver(x)), [false, false, true]);
   const failed = c("approved", { state: "failed" }); assert.deepEqual([isOver(failed, null, true), isOver(failed, null, false)], [false, true], "one that failed is his while the server says so");
 });

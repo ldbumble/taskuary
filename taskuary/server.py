@@ -3376,8 +3376,7 @@ def assistant_message(task_id: int, body: AssistantMessageBody):
     # ...one question's answer that went to its worker and not as a line says what became of it (workerstate.answer)
     # - and one a stranger's Trust holds back is kept only where a line of his was (`kept`): else it was refused, and his words stay in his box
     if isinstance(out, dict) and out.get('delivered') is False and not workerstate.accepted(out) and not out.get('kept'): raise HTTPException(409 if out['state'] in ('resolved', 'stale') else 422, out.get('why') or out['state'])
-    # ...`kept`: a line of his stands in the chat for it - an answer given straight to its worker leaves none, its question's card says it
-    return {'reply': '', 'kept': not isinstance(out, dict) or bool(out.get('kept')), **({'state': out['state']} if isinstance(out, dict) and out.get('state') else {})}
+    return {'reply': '', 'kept': True, **({'state': out['state']} if isinstance(out, dict) and out.get('state') else {})}
 
 @app.post('/api/tasks/{task_id}/waiting/{line_id}/drop')
 def waiting_drop(task_id: int, line_id: str):

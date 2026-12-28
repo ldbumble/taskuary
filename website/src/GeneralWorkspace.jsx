@@ -575,7 +575,7 @@ const ConvLine = /* @__PURE__ */ React.memo(({ x, more, before = false }) => {
           as on the box he typed it in - from the press (his own line, drawn at once) to the heard line (conversation's `files`) */}
       {(x.files || []).map((f) => <AttachChip key={f} name={fileName(f)} title={`Sent with ${fileName(f)}`} data-tq-line-file="" />)}</div>}{x.auto ? <ArrivedWords words={x.text} /> : x.text}</div>}
     {/* ...a send that failed: ONE plain line under his words, with the way past it - never glued into them */}
-    {!!x.err && <div className="tq-aui-note tq-aui-note-error" role="alert" data-tq-line-failed="">{x.err}{retry && <> · <button type="button" className="tq-aui-arrived-more-btn"
+    {!!x.err && <div className="tq-aui-note tq-aui-note-error" role="alert" data-tq-line-failed="">{x.err}{retry && !x.over && <> · <button type="button" className="tq-aui-arrived-more-btn"
       data-tq-try-again="" onClick={() => retry(x)}>{btn("try_again")}</button></>}</div>}</div>;
 });
 /* HIS LINE AND THE TURN IT BEGINS, AT HIS PRESS, where no chat holds them yet - an item's own box (ItemSections ItemAsk), its task still being
@@ -804,7 +804,7 @@ function AssistantThread({ task, onAsked, onStop, selectionRef, attachmentsRef, 
   // rode on his next two lines, Try again among them): a line the page sends itself (`given`: Try again) takes none, and a send empties the box
   // ...`target`: the one question it answers, a choice pressed on its card
   // `target`: the one asking his words answer, as he saw it when he pressed; `own`: a failed line's own files and picks, sent again
-  const sendLine = useCallback((given = null, target = null, own = {}) => {
+  const sendLine = useCallback((given = null, target = null, own = {}, id = lineName()) => {
     // ...and a line that answers the agent's questions carries the picks he made on their card, each to its own question (questionsCard.withPicks)
     const c = runtime.thread.composer, typed = String(given ?? c.getState().text).trim(), files = given == null ? [...attachmentsRef.current] : own.files || [];
     const { text: w, taken } = withPicks(typed && given == null ? Object.values(listNow.current?.asked || {}).flat() : [], typed);
@@ -816,7 +816,7 @@ function AssistantThread({ task, onAsked, onStop, selectionRef, attachmentsRef, 
     if (given == null) c.setText("");
     if (given == null && files.length) onClearAttachments(null);
     if (target) onAnswering?.(target);
-    const id = lineName(), sel = selectionRef.current || {};
+    const sel = selectionRef.current || {};
     const rest = !listNow.current?.working && !listNow.current?.hold; if (rest) lineSent(id);
     setMine((m) => [...m, { id, kind: "line", text: w, said: typed, files: files.map((a) => a.path), own: { files, things }, at: new Date(), rest, target }]);      // ...on an untrusted sender's task it waits by the box at once (the list's `hold`)
     stick.current = true;
@@ -825,8 +825,7 @@ function AssistantThread({ task, onAsked, onStop, selectionRef, attachmentsRef, 
     (start ? start({ text: w, files: files.map((a) => a.path), line: id }).then(() => ({}))
       : sayLine(task.TaskId, { text: w, files: files.map((a) => a.path), id, target, pick: sel.connectorId || null, model: sel.model || null, ...(things.length ? { picked: things } : {}) }))
       // ...once the server's own word on it is read, that word alone says whether the question still waits
-      // ...an answer given straight to its agent is no line of the chat (`kept`): its question's card says what became of it, and no row waits for one
-      .then(async (r) => { taken(); await (road ? road() : reloadList?.()); if (r?.kept === false) setMine((m) => m.filter((l) => l.id !== id)); if (target) onAnswering?.(target, false); })
+      .then(async (r) => { taken(); await (road ? road() : reloadList?.()); if (target) onAnswering?.(target, false); })
       .catch(async (x) => {
         checkingSend.current.add(id);
         setMine((m) => m.map((l) => (l.id === id ? { ...l, err: errText(x) } : l)));
@@ -841,7 +840,7 @@ function AssistantThread({ task, onAsked, onStop, selectionRef, attachmentsRef, 
   // ...and a line whose send failed is sent again as it was typed, the failed one taken off the screen
   // ...with its own files, never what the box holds since, and for the one question it answered (`target`): refused where that waits no more
   // ...one function for the chat's life (useNewest): every line of his reads it, and made anew with the send it was each line drawn again
-  const retry = useNewest((l) => { setMine((m) => m.filter((x) => x.id !== l.id)); sendLine(String(l.text || ""), l.target, l.own); });
+  const retry = useNewest((l) => { setMine((m) => m.filter((x) => x.id !== l.id)); sendLine(String(l.text || ""), l.target, l.own || { files: l.files }, l.id); });
   // ...TRY AGAIN IS A PRESS, never his words (the owner, 2026-11-22): the agent hears he pressed it; the button says what became of it
   const [againAt, setAgainAt] = useState(null);
   const againGo = useCallback(() => { if (againAt?.going) return; setAgainAt({ going: true });

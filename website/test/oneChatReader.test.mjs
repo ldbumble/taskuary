@@ -225,7 +225,7 @@ test("a line typed under a question names it as it stood when he pressed Enter, 
 test("an answer given straight to its agent leaves no row waiting: its question's card says what became of it, a failure keeps the row, and a question that comes back can be picked again", async () => {
   const { mount, push } = await page(), posts = []; let v = null, rev = 300, server, reply;
   const q = (target, more) => ({ request_id: "r1", target, text: "Which plan should I renew?", choices: [], open: false, answer: "", ...more });
-  const read = (asked, more) => list(rev, [mail, line, turn("done", 1)], { asked: { [turn("done", 1).id]: [asked] }, ...more });
+  let said = null; const read = (asked, more) => list(rev, [mail, line, turn("done", 1), ...(said ? [said] : [])], { asked: { [turn("done", 1).id]: [asked] }, ...more });
   const put_ = async (asked, more) => { rev += 1; server = read(asked, more); push({ type: "task-changed", task_id: 7 }); await wait(700); };
   const asking = (target) => ({ asking: { request_id: "r1", target, line: true, kind: "input_needed", text: "Which plan should I renew?", open: true }, answers: target });
   globalThis.__READ = async () => ({ data: server });
@@ -235,21 +235,27 @@ test("an answer given straight to its agent leaves no row waiting: its question'
     box().dispatchEvent(new window.KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true })); await wait(150); };
   try {
     localStorage.clear(); server = read(q("q1", { open: true }), asking("q1")); v = mount({ TaskId: 7, Kind: "coding", Status: "open", Title: "Renew the plan" }); await wait(150);
-    // ...on its way: the row goes, the card says so and carries his words, and it is said once
-    reply = () => { rev += 1; server = read(q("q1", { answer: "The blue plan", own: true, sending: true })); return Promise.resolve({ data: { reply: "", kept: false, state: "sending" } }); };
+    // ...on its way: his line is his bubble, the card says so, and it is said once
+    const his = (more) => { said = { id: posts.at(-1).line_id, kind: "line", text: "The blue plan", at: "2026-12-28 10:00:00", target: posts.at(-1).target, ...more }; };
+    reply = () => { his(); rev += 1; server = read(q("q1", { answer: "The blue plan", sending: true })); return Promise.resolve({ data: { reply: "", kept: true, state: "sending" } }); };
     await say("The blue plan"); await wait(300);
     assert.equal(posts[0].target, "q1"); assert.match(v.el.textContent, /Sending…/); assert.doesNotMatch(v.el.textContent, /✓ Answered/); assert.equal(rows(), 1, v.el.textContent);
     // ...delivered
-    await put_(q("q1", { answer: "The blue plan", own: true })); assert.match(v.el.textContent, /✓ Answered/); assert.doesNotMatch(v.el.textContent, /Sending…/); assert.equal(rows(), 1);
+    await put_(q("q1", { answer: "The blue plan" })); assert.match(v.el.textContent, /✓ Answered/); assert.doesNotMatch(v.el.textContent, /Sending…/); assert.equal(rows(), 1);
+    // ...it did not get there after all: said under his line, and Try again is that same line, for the same question
+    his({ err: "Not delivered: it was typed and never sent" }); await put_(q("q1", { open: true }), asking("q1")); assert.match(v.el.textContent, /never sent/);
+    reply = () => { his(); rev += 1; server = read(q("q1", { answer: "The blue plan" })); return Promise.resolve({ data: { reply: "", kept: true, state: "delivered" } }); };
+    v.el.querySelector("[data-tq-try-again]").click(); await wait(450); assert.deepEqual([posts.length, posts[1].line_id, posts[1].target], [2, posts[0].line_id, "q1"]);
+    assert.equal(v.el.querySelector("[data-tq-try-again]"), null); assert.equal(rows(), 1); said = null;
     // ...failed: the row stays with Try again, and the question is still there to answer
     await put_(q("q2", { open: true }), asking("q2")); reply = () => Promise.reject(Object.assign(new Error("x"), { response: { data: { detail: "The terminal is gone" } } }));
     await say("The blue plan"); assert.ok(v.el.querySelector("[data-tq-try-again]")); assert.match(v.el.textContent, /The terminal is gone/);
-    reply = () => { rev += 1; server = read(q("q2", { answer: "The blue plan", own: true })); return Promise.resolve({ data: { reply: "", kept: false, state: "delivered" } }); };
+    reply = () => { his(); rev += 1; server = read(q("q2", { answer: "The blue plan" })); return Promise.resolve({ data: { reply: "", kept: true, state: "delivered" } }); };
     v.el.querySelector("[data-tq-try-again]").click(); await wait(450); assert.equal(posts.at(-1).target, "q2"); assert.equal(v.el.querySelector("[data-tq-try-again]"), null); assert.equal(rows(), 1);
     // ...a pick that did not get there: the question is his again, by the same name, and his click presses again
     const picks = (more) => q("q3", { choices: ["Basic", "Pro"], ...more }), press = () => [...v.el.querySelectorAll("button")].find((b) => b.textContent.trim() === "Pro");
     await put_(picks({ open: true }), asking("q3")); let n = posts.length;
-    reply = () => { rev += 1; server = read(picks({ answer: "Pro", own: true, sending: true })); return Promise.resolve({ data: { reply: "", kept: false, state: "sending" } }); };
+    reply = () => { rev += 1; server = read(picks({ answer: "Pro", sending: true })); return Promise.resolve({ data: { reply: "", kept: true, state: "sending" } }); };
     press().click(); await wait(450); assert.equal(posts.length, n + 1);
     await put_(picks({ open: true }), asking("q3")); press().click(); await wait(300); assert.equal(posts.length, n + 2, "the card that came back took no press");
   } finally { globalThis.__POST = null; v?.end(); forget(7); localStorage.clear(); }

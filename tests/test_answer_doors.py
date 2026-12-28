@@ -141,6 +141,21 @@ def test_a_stop_in_the_middle_is_never_said_delivered_and_never_given_again_by_i
     line.assert_not_called(); assert len(w.p.typed) == n and waits(w) == [t] and 'Pro' in said(w) and said(w).count('not given again') == 1
 
 
+def lines(w): return [x for x in w.c.get(f'/api/tasks/{w.tid}/conversation').json()['items'] if x['kind'] == 'line' and 'yearly' in x['text']]
+
+
+def test_his_answer_typed_to_a_terminal_is_his_line_from_the_press_and_never_twice(w):
+    """The owner's rule: his every line is one right-side bubble. Drawn on its card alone, the card grew by a line and he had no bubble."""
+    t = asks(w, None)
+    say = lambda **k: w.c.post(f'/api/tasks/{w.tid}/assistant/messages', json={**BODY, 'text': 'Basic, the yearly one', 'target': t, 'attachments': [], 'line_id': 'mine1', **k})
+    w.p.goes = None; r = say(); assert r.json()['kept'] and [(x['id'], x['text'], x.get('err') or '') for x in lines(w)] == [('mine1', 'Basic, the yearly one', '')], 'on its way'
+    assert not general.waiting_lines(w.s, w.tid) and w.p.typed == ['Basic, the yearly one'], 'nothing hands it over again'
+    # ...it did not get there: said under it, with its way on; sent again it is the same line
+    ws.recover(w.s); x, = lines(w); assert 'Not delivered' in x['err'] and not x['over'] and x['target'] == t and waits(w) == [t]
+    w.p.goes = True; assert say().status_code == 200
+    x, = lines(w); assert not x['err'] and not waits(w) and len(w.p.typed) == 2
+
+
 def test_a_permission_a_stop_cut_is_never_replayed(w):
     t = asks(w, None, 'approval_needed'); w.p.goes = None; box(w, page(w), 'yes'); term.SESSIONS.clear(); ws.recover(w.s)
     assert waits(w) == [t] and 'not given again' in said(w) and len(w.p.typed) == 1

@@ -239,7 +239,7 @@ class ApiTests(Base):
         self.assertEqual(st['state'], 'input_needed'); self.assertEqual(st['requests'][0]['request_id'], 'q1')
         with mock.patch.object(term, 'type_into', side_effect=typing(lambda t, text: sess.typed.append(text))):
             r = self.c.post(path := f'/api/tasks/{self.tid}/assistant/messages', json=(body := {'text': 'staging', 'target': st['requests'][0]['target']}))
-        self.assertEqual((r.status_code, r.json()['kept'], sess.typed), (200, False, ['staging']))
+        self.assertEqual((r.status_code, r.json()['kept'], sess.typed), (200, True, ['staging']))
         r2 = self.c.post(path, json=body)
         self.assertEqual(r2.status_code, 409)
 

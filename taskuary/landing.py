@@ -435,6 +435,8 @@ def state(store, tid: int, full: bool = False) -> dict | None:
     if not out['repo']: hows = tuple(k for k in hows if k != 'pr')
     out['answers'] = [{'how': k, 'label': HOW[k]} for k in hows]
     out['line'] = said(out)
+    # ...WHAT A PRESS OF THIS CARD IS FOR (land's `shown`): this ask, at this commit
+    out['shown'] = f"{p_.get('at') or ''}@{sha(cwd, out['branch'])}"
     if full: out['diff'] = (_git(cwd, 'diff', _fork(cwd, base, br, start), br) if mine else _own_diff(cwd, o))[:DIFF_CAP]
     return out
 
@@ -626,12 +628,15 @@ def _ff(cwd, base, br):
     if rc: raise Refused(f'{base} moved while landing - nothing changed ({err[:200]})')
 
 
-def land(store, tid: int, how: str, actor: str = 'owner') -> dict:
+MOVED = 'the work changed after this card was drawn, so nothing landed - look at it as it stands now, then press again'
+def land(store, tid: int, how: str, actor: str = 'owner', shown_: str = '') -> dict:
     """The owner's answer to the landing question, carried out. {'ok', 'says', ...}; a conflict is {'ok': False, 'conflict': [...]}.
     A REFUSED PRESS IS KEPT, AND ITS AGENT HAS IT (rules part 4, the stress round 2026-11-10): a push the remote turned down - someone pushed
     first: "pull and rebase, then push again" - was said only in the press's own answer. Nothing on the task after a reload, the agent that
-    could rebase never told, and the next Push refused the same way. A line in the chat, and the refusal handed to the agent by the one road."""
+    could rebase never told, and the next Push refused the same way. A line in the chat, and the refusal handed to the agent by the one road.
+    `shown_`: the card he pressed (state's `shown`), where the page names it: another one in its place runs nothing, and is his to look at."""
     how = str(how or '').strip().lower()
+    if shown_ and (s := state(store, tid)) and s['ask'] and s['shown'] != shown_: raise Refused(MOVED)
     try: return _land(store, tid, how, actor)
     except Refused as e:
         store.audit('task', tid, 'land_refused', actor, detail={'how': how, 'why': str(e)[:300]})

@@ -10,7 +10,8 @@ explicit result or an open request the state is `unknown`, never a guessed hand 
 bound to the exact outstanding request and run: delivered once, refused when resolved or when the run
 changed, and written into the task's discussion with its delivery outcome.
 """
-import hashlib, json, re, threading, time
+import hashlib, json, re, threading, time, weakref
+from contextlib import contextmanager
 from pathlib import Path
 from loguru import logger
 from .kinds import SHOWN, shown as shown_agent   # who the owner sees at work: Taskuary, never the profile (kinds.json `shown_`)
@@ -246,6 +247,19 @@ def task_requests(store, tid: int) -> list:
                                         "AND Action IN ('close_from_assistant','closed_by_road') ORDER BY Id DESC LIMIT 1", (tid,))):
         pending = [e for e in pending if not in_words(e) or e['CreatedAt'] >= closed['CreatedAt']]
     return pending
+
+
+# WHAT AN ANSWER IS FOR, BY A NAME THAT IS ITS OWN (MetaChat, where a question of any task can be answered from a screen a beat old): `rv<id>`, his
+# questions card, or `<request id>#<n>` - an id is its question's words, so the same one asked again after its answer is the next `n`. A restart that
+# carries a question to a new run answers nothing, and keeps its name
+def target_of(evs: list, request_id: str) -> str: return f"{request_id}#{sum(e['Kind'] == 'answered' and e['RequestId'] == request_id for e in evs)}"
+def stands(store, tid: int, target: str) -> bool:
+    "Does the question named `target` still wait for his answer? - never on a task he closed."
+    if (store.get_task(int(tid)) or {}).get('Status') in (None, 'done', 'dropped'): return False
+    from .proposals import asks_waiting
+    if any(f"rv{r['ReviewId']}" == target for r in asks_waiting(store, tid)): return True
+    evs = events(store, int(tid))
+    return any(target_of(evs, e['RequestId']) == target for e in task_requests(store, int(tid)))
 
 
 def let_go(store, tid: int, why: str) -> list:
@@ -506,6 +520,8 @@ def answer_group(store, tid: int, answers: dict, actor: str = 'owner') -> dict:
     answers = {str(k): ' '.join(str(v or '').split()) for k, v in (answers or {}).items() if str(v or '').strip()}
     if not answers: raise ValueError('say something')
     if (held := _stranger_held(store, tid, list(answers))): return held
+    with _giving(store, tid, answers) as mine: return _answer_group(store, tid, answers, actor) if mine else dict(ON_ITS_WAY)
+def _answer_group(store, tid: int, answers: dict, actor: str) -> dict:
     sess = _live(tid)
     evs = events(store, tid)
     open_ids = {e['RequestId'] for e in open_requests(evs)}
@@ -554,7 +570,28 @@ def split_answers(text: str, qs: list) -> dict:
     return {q['request_id']: got.get(q['request_id'], words) for q in qs}
 
 
-def answer(store, tid: int, request_id: str, text: str, actor: str = 'owner', owner: str = None, press: bool = False) -> dict:
+# ONE ANSWER IS ON ITS WAY AT A TIME: the task page's and MetaChat's both found the question open while the first was still being delivered, and the
+# agent heard two. Held by the thread that delivers - its group goes one by one (answer_group) - and let go whatever came of it
+_GIVING, _GIVEN = weakref.WeakValueDictionary(), threading.Lock()
+@contextmanager
+def _giving(store, tid: int, ids):
+    "Yields whether this thread now has every request of `ids` to answer."
+    with _GIVEN: ls = [_GIVING.setdefault((id(store), int(tid), str(i)), threading.RLock()) for i in sorted(ids)]
+    got = []
+    try:
+        for k in ls:
+            if not k.acquire(blocking=False): break
+            got.append(k)
+        yield len(got) == len(ls)
+    finally:
+        for k in got: k.release()
+ON_ITS_WAY = {'delivered': False, 'state': 'resolved', 'why': 'another answer to it is already on its way'}
+
+
+def answer(store, tid: int, request_id: str, text: str, actor: str = 'owner', owner: str = None, press: bool = False, target: str = None) -> dict:
+    with _giving(store, tid, [request_id]) as mine:
+        return _answer(store, tid, request_id, text, actor, owner, press, target) if mine else dict(ON_ITS_WAY)
+def _answer(store, tid: int, request_id: str, text: str, actor: str, owner: str, press: bool, target: str) -> dict:
     """Deliver the owner's answer to ONE outstanding request of the run that asked it (PW-139/141): once,
     to that run, and say what happened - delivered, resolved already, stale (the run changed),
     disconnected (no live worker: open the workspace), or failed. `press`: the Done on the browser view for a step handed to the owner
@@ -566,9 +603,10 @@ def answer(store, tid: int, request_id: str, text: str, actor: str = 'owner', ow
     # the request is looked up across every run of the task: one that belongs to a run that is no longer the
     # task's is STALE, not silently forwarded to whatever worker has the task now (PW-139)
     evs = events(store, tid)
-    answered = {e['RequestId'] for e in evs if e['Kind'] == 'answered'}
-    asked = next((_public_request(e) for e in reversed(evs) if e['Kind'] in REQUESTS and e['RequestId'] == request_id), None)
-    if not asked or request_id in answered: return {'delivered': False, 'state': 'resolved', 'why': 'that request is no longer outstanding'}
+    # ...answered is of THIS asking: its id is its words', and the same question asked again tomorrow was refused as answered yesterday
+    last = next((e for e in reversed(evs) if e['RequestId'] == request_id and e['Kind'] in (*REQUESTS, 'answered')), None)
+    asked = _public_request(last) if last and last['Kind'] in REQUESTS else None
+    if not asked or target and target != target_of(evs, request_id): return {'delivered': False, 'state': 'resolved', 'why': 'that request is no longer outstanding'}
     req = asked
     sess = _live(tid)
     from . import signin

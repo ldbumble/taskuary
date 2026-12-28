@@ -87,13 +87,14 @@ def asking(store, task: dict, session=None) -> dict | None:
     its saved question, `resting`: typing answers it as the next turn. A step handed over on a page that has closed since says so (browsergate)."""
     from . import acpcoding, browsergate, general
     tid = task['TaskId']
+    named = lambda q: q and {**q, 'target': workerstate.target_of(workerstate.events(store, tid), q['request_id'])}
     # ...a chat's live run that asks nothing of its own leaves the question its task still holds standing (open_question); a pane's screen is its own
-    if (s := session or workerstate._live(tid)) and ((q := workerstate.asking_of(store, s)) or not general.handles(task)): return browsergate.shown_ask(q, (store, tid))
+    if (s := session or workerstate._live(tid)) and ((q := workerstate.asking_of(store, s)) or not general.handles(task)): return browsergate.shown_ask(named(q), (store, tid))
     rests =general.handles(task) or acpcoding.idled(tid, store)
     # ...a task he closed asks nothing (walk 5, 2026-11-22: "Answer the agent's question..." stood in the box of a task he had marked done) - his
     # typing reopens it, as a new line
     if task.get('Status') in ('done', 'dropped'): return None
-    return browsergate.shown_ask({**q, 'resting': True}, (store, tid)) if rests and (q := open_question(store, tid)) else None
+    return browsergate.shown_ask({**named(q), 'resting': True}, (store, tid)) if rests and (q := open_question(store, tid)) else None
 
 
 def browser_acts(store, tid: int) -> list:
@@ -143,10 +144,8 @@ def _standing(store, tid, key: str = None) -> dict:
     if key == 'working' or retrying(store, tid): return {**out, 'waits_on': 'agent'}
     say = {card.ANSWER: "the agent's question: {}", card.ON_PAGE: 'a step on the page: {}', card.LAND: '{} question'}
     # ...a failed card that offers Try again is his too (walk 28: never "agent done" over it); WHETHER one of the line waits is its chat's card row
-    on = card.on_row(store, tid)
     cards = card.waiting(store, tid)
-    mine = [c for c in cards if c['state'] == 'failed' or c['state'] == 'pending' and
-            (c['kind'] in (card.TRUST, card.ANSWER, card.ON_PAGE) or on & set(c['rids']))]
+    his = card.his(store, tid, cards); mine = [c for c in his if c['state'] != card.CHECK]
     # ...each card with the buttons it draws where it has no Send (card.presses): a Copy-only draft read "ready for your Send" in the brief
     what = [say.get(c['kind'], '{}').format(c['what']) + (f' ({card.press_words(c)})' if c['kind'] == card.SEND and 'approve' not in c['presses'] else '')
             for c in mine if c['what']]
@@ -156,9 +155,7 @@ def _standing(store, tid, key: str = None) -> dict:
     # A decision may have left the action with the agent or awaiting a receipt check.
     if active := [c for c in cards if c['state'] in ('handed', 'pressed')]:
         return {**out, 'waits_on': 'agent', 'what': [c['what'] for c in active]}
-    from . import cardqueue
-    if checks := cardqueue.state(store, tid).get('checks'):
-        return {**out, 'waits_on': 'you', 'what': [card.NOT_CONFIRMED], 'rids': checks}
+    if his: return {**out, 'waits_on': 'you', 'what': [card.NOT_CONFIRMED], 'rids': [r for c in his for r in c['rids']]}
     if cb and str(cb['at']) <= f'{datetime.now():%Y-%m-%d %H:%M:%S}': return {**out, 'waits_on': 'agent', 'what': [f"its check-back: {cb['what']}"], 'since': cb['at']}
     # ...their line came in and its agent has not read it to a turn's end: the agent's move, the wait still standing (waiton.settle)
     if (a := next((x for x in w if x['answered']), None)):

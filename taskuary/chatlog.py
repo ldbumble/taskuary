@@ -2423,7 +2423,8 @@ def asked_in(store, tid: int, turns: list) -> dict:
             if not got and lines is None: lines = ws.his_lines(store, tid)
             said_ = (got.get('Text') or '') if got else next((w for at, w in lines if at >= ep(e['CreatedAt']) and w), '')
         else: said_ = ''
-        out.setdefault(on if on in ids else turns[-1]['id'], []).append({'request_id': rid, 'text': e['Text'], 'choices': choices, 'open': open_, 'answer': said_})
+        out.setdefault(on if on in ids else turns[-1]['id'], []).append({'request_id': rid, 'text': e['Text'], 'choices': choices, 'open': open_, 'answer': said_,
+                                                                            'target': ws.target_of(evs[:i], rid)})
     return out
 
 
@@ -2513,6 +2514,6 @@ def beside(store, tid: int, out: list, at_work: bool, hold_, ending: bool = Fals
             # ...AND A HOLD IS NEVER SAID UNDER A TURN AT WORK (the owner's live task, 2026-12-08: "working" and its dots, and under them "You have
             # not trusted ... until you do" - a read begun before his Trust judged the hold, and found the turn his press started at work): the turn
             # is the foot of the chat while it works; a hold that still stands is said once it ends
-            'hold': {**{k: hold_[k] for k in ('line', 'person', 'org')}, **({'line': hold_.get('joined') or hold_['line']} if turns else {})}
+            'hold': {**{k: hold_[k] for k in ('line', 'person', 'org', 'through')}, **({'line': hold_.get('joined') or hold_['line']} if turns else {})}
                     if hold_ and not at_work else None,
             'ran': bool(turns)}

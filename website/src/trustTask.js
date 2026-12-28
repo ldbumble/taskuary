@@ -10,5 +10,6 @@ import { pressStarts } from "./trustStart.js";
 export const TRUST_PRESS = { "data-tq-trust-press": "" };
 
 // ...and the turn it starts stands under it from the press (trustStart.js) - let go where its answer says nothing started, or it failed
-export const trustTask = (tid, scope = "") =>
-  pressStarts(tid, () => api.post(`/api/tasks/${Number(tid)}/trust`, null, scope ? { params: { scope } } : undefined).then((r) => r.data));
+// ...`through`: the last message the pressed line had read (the list's `hold`) - a stranger who wrote after it is not trusted by it
+export const trustTask = (tid, scope = "", through = null) => { const params = { ...(scope ? { scope } : {}), ...(through ? { through } : {}) };
+  return pressStarts(tid, () => api.post(`/api/tasks/${Number(tid)}/trust`, null, Object.keys(params).length ? { params } : undefined).then((r) => r.data)); };

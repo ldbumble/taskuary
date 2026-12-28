@@ -75,6 +75,7 @@ import { heldActsLine, proposalFrom } from "./reviewProposal.js";
 import { OneBox, micInto } from "./AgentSummary.jsx";
 import { usePicks } from "./SuggestChips.jsx";
 import HeldStart from "./HeldStart.jsx";
+import { answerAgent, isLine } from "./answerAgent.js";
 import { TRUST_PRESS, trustTask } from "./trustTask.js";
 import { TRUST_CHANGED, heldShown, startSeen, trustPressedAt, trustStarted, withPressedStart } from "./trustStart.js";
 import { readingOf } from "./threadReading.js";
@@ -407,7 +408,7 @@ export function useConversation(tid, on, busy = false) {
         if (got !== "put" || !d) return false;
         noteRead(d.items, at); noteRead(d.chat, at);      // ...its cards' word, over what a read asked before it said (cardView.noteRead)
         noteState(tid, d.State); return true;     // ...the rail and the header read with it
-      })).catch(() => false) : Promise.resolve(false)); }, [tid, on]);
+      })).catch(() => null) : Promise.resolve(false)); }, [tid, on]);      // ...null: it could not be read
   // ...AND OPENING IT IS ONE READ (the owner, 2026-12-03: "opening a task is just loading a transcript"): the list the open read brought
   // (taskDetail.openRead - put in the one copy as it landed) is drawn and not asked again; one still on its way is waited for, never asked beside
   useEffect(() => {
@@ -1247,13 +1248,11 @@ export function GeneralWorkspace({ task, onSession, onAnswered, compact = false,
   const answerAsk = async (text) => {
     const req = asking;
     // ...and a chat agent's question kept after its process idled out (`resting`): the answer is its next turn, which starts it again
-    if (req.resting || (session?.sid && String(req.sid) === String(session.sid))) { setOwnPrompt({ id: `ask:${req.request_id}`, text }); setAnswered(req.request_id); return; }
+    if (isLine(req, { sid: session?.sid })) { setOwnPrompt({ id: `ask:${req.request_id}`, text }); setAnswered(req.request_id); return; }
     // ...and a coding agent's as any line typed to it (general.take_line): its next turn takes the line, and that closes the question
-    if (road && req.kind !== "approval_needed") { await api.post(`/api/tasks/${task.TaskId}/assistant/messages`, { text }, { timeout: 0 }); setAnswered(req.request_id); road(); return; }
-    // ...words that are no answer to a request's buttons are his next line (workerstate.LINE): the request stays lit
-    const { data: got } = await api.post(`/api/tasks/${task.TaskId}/worker/answer`, { request_id: req.request_id, text });
-    if (got?.state !== "line") setAnswered(req.request_id);
-    onAnswered?.(); road?.();
+    if (await answerAgent(task.TaskId, req, text, { coding: !!road })) setAnswered(req.request_id);
+    if (!isLine(req, { coding: !!road })) onAnswered?.();
+    road?.();
   };
   /* WHAT WAITS ON THE BROWSER IS ON THE BROWSER (the owner, 2026-10-28: "it should show up as a BROWSER inside the agent canvas ... so it
      flows better to go back and continue"). A held act of this session's browser shows its Approve / Dismiss on the view, and the

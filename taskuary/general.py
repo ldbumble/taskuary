@@ -1227,13 +1227,16 @@ def to_agent(store, tid: int, said: str, actor: str = 'owner', heard=None, *, fr
     if frm == 'owner':
         # ...HIS WORDS ON A CLOSED TASK OPEN IT, whichever road they take - a line, an answer to what its agent asked, words kept for its next
         # stop (the phone): the walk's answer went by the ask's road, and the task stayed off the rail for the whole turn it began
-        reopen(store, tid, actor)
+        # ...but words for one question (`target`) open nothing until it is seen to wait: a line's own transaction looks (_keep_line)
+        target = line.get('target')
+        if request and target and not ws.stands(store, tid, target): raise Stale(NO_LONGER)
+        if request or not target: reopen(store, tid, actor)
         # ...and his line from a phone chat is followed up THERE when the turn it starts ends, whichever road brought it (walk 6, H2:
         # Tell the agent from the phone made no promise) - a no-op on the desk (remote_assistant.asking)
         from . import remote_assistant
         remote_assistant.promise(store, tid)
         if request: return (ws.answer_open(store, tid, said, actor, owner=owner) if request == 'open' else
-                            ws.answer(store, tid, request, said, actor, owner=owner, press=bool(line.get('press'))))
+                            ws.answer(store, tid, request, said, actor, owner=owner, press=bool(line.get('press')), target=target))
         if not wake: return waitroom.add(store, tid, said, 'owner', owner=owner, files=files)
         return take_line(store, tid, said, files, actor, **line)
     if frm == 'sender': return waitroom.add(store, tid, said, waitroom.TEAMMATE, files=files)
@@ -3890,7 +3893,11 @@ def kept_held(ref: str, out) -> str:
     return f"Your note waits on {ref} - {out['held']}" if isinstance(out, dict) and out.get('held') else ''
 
 
-def take_line(store, tid: int, text: str, files=None, actor='owner', line_id=None, wait=True, built: bool = False, **kw):
+NO_LONGER = 'That question no longer waits for an answer, so nothing more was sent.'
+class Stale(ValueError): "The question his words answer no longer waits: nothing was kept, opened or told."
+
+
+def take_line(store, tid: int, text: str, files=None, actor='owner', line_id=None, wait=True, built: bool = False, target: str = None, **kw):
     """THE ONE ROAD FOR A LINE THE OWNER TYPES TO A TASK'S AGENT, whatever agent takes it and whatever its session is doing - at work, at rest,
     idled out, ended, never started, closed, after a restart (the owner, 2026-11-10: "coding and general use the same code when it comes to
     interactions so there should be no difference ... it should happen right away"). In this order, before any process is started or woken:
@@ -3900,6 +3907,7 @@ def take_line(store, tid: int, text: str, files=None, actor='owner', line_id=Non
     nothing before them is. NOTHING IS FETCHED FIRST (the owner, 2026-11-16: "tell me what to do and i will do it" drew "The newest mail could not
     be read first" over his own typed line): what he types is his, and mail that comes meanwhile reaches the agent as it arrives (waitroom).
     `wait=False`: the starter runs behind the answer (a door that answers at once) - everything before it has happened by then.
+    `target`: the one question his words answer (workerstate.target_of) - Stale where it no longer waits, before anything is written.
     -> the starter's answer: (session, reply) for a chat, the waiting room's for a coding session; {'kept': row} when not waited for."""
     text = str(text or '').strip()
     from . import outputs
@@ -3916,7 +3924,7 @@ def take_line(store, tid: int, text: str, files=None, actor='owner', line_id=Non
     begun, held = [False], presswait.holding(at=(store, tid))       # ...read before his line settles anything: the call it lets go is gone a beat later
     try:
         with store.one_write():
-            t, line_id, wid, answers = _keep_line(store, tid, text, files, actor, line_id, built, begun)
+            t, line_id, wid, answers = _keep_line(store, tid, text, files, actor, line_id, built, begun, target)
             # ...his words with it: taken a write later, the call the card let go looked between the two and was answered without them
             if answers is not None and held: take_kept(store, tid, [wid], told=not any(str(x).startswith('rv') for x in answers))
     except Exception:
@@ -3937,9 +3945,11 @@ def take_line(store, tid: int, text: str, files=None, actor='owner', line_id=Non
     return _start_line(store, tid, t, text, files, actor, line_id, wid, kw)
 
 
-def _keep_line(store, tid: int, text: str, files, actor, line_id, built: bool, begun: list):
+def _keep_line(store, tid: int, text: str, files, actor, line_id, built: bool, begun: list, target: str = None):
     """take_line's writes, inside its one transaction: the task open again and his, his line kept and heard, its turn begun (`begun`), and the
     question it answers answered. -> (task, line id, the kept row's id - or the held answer - and the answers, None where it answers nothing)."""
+    from . import workerstate as ws
+    if target and not ws.stands(store, tid, target): raise Stale(NO_LONGER)
     t = reopen(store, tid, actor)
     if not t: raise ValueError(f'no task {tid}')
     # ...AND WHAT HE TYPES STARTS THE GENERAL AGENT on a task of another kind - a reply, his own list's (the owner, 2026-11-06: no separate Send
@@ -3974,7 +3984,7 @@ def _keep_line(store, tid: int, text: str, files, actor, line_id, built: bool, b
     # the sync runs in the start (_start_line), and a sync that cannot be done goes on from what is stored, said in one plain line
     # ...AN AGENT AT REST HEARS IT NOW (the owner, 2026-11-11: "where the agent listens to it is where it shows"): the line begins its turn, so it
     # stands in the chat from the press with the turn under it; one sent while a turn works waits by the box until a road takes it (take_kept)
-    from . import conversation, workerstate as ws
+    from . import conversation
     wid = wait_line(store, tid, text, files, line_id)
     if rest: conversation.hear(store, tid, [line_id], standing=True, said=' · '.join(x for x in [his_line(text)['text'], *(Path(f).name for f in files or ())] if x))
     turnend.start(store, tid, behind=not rest); begun[0] = True

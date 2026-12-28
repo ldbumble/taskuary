@@ -779,6 +779,7 @@ class AssistantMessageBody(AssistantSessionBody):
     text: str; attachments: list[str] = []
     line_id: str | None = None       # the page's own name for this line (general.wait_line): echoed on the kept line and on its turn
     picked: list[dict] = []          # the things he picked in the box ({kind, id, label}): facts under his words (suggest.facts)
+    target: str | None = None        # the one question these words answer (workerstate.target_of): refused where it no longer waits
 class DecideBody(BaseModel):
     approve_system: bool = False
     shown_steps: dict = {}
@@ -2485,7 +2486,10 @@ def message_discuss(mid: int, body: DiscussBody):
 
 
 # ── the worker's own word on its state (workerstate.py) ────────────────────────────────────────
-class WorkerAnswerBody(BaseModel): request_id: str; text: str = ''; press: bool = False      # `press`: Done on the browser view - no words
+class WorkerAnswerBody(BaseModel):
+    request_id: str; text: str = ''
+    press: bool = False              # Done on the browser view - no words
+    target: str | None = None        # the asking he saw (workerstate.target_of), where the page names one
 class WorkerAnswersBody(BaseModel): answers: dict
 
 @app.get('/api/tasks/{task_id}/worker')
@@ -2522,7 +2526,8 @@ def worker_answer(task_id: int, body: WorkerAnswerBody):
     resolved already or the run changed; 422 when there is no live worker or delivery failed."""
     if not store.get_task(task_id): raise HTTPException(404, 'task not found')
     from . import general
-    try: out = general.to_agent(store, task_id, body.text, ACTOR, frm='owner', request=body.request_id, press=body.press)
+    try: out = general.to_agent(store, task_id, body.text, ACTOR, frm='owner', request=body.request_id, press=body.press, **({'target': body.target} if body.target else {}))
+    except general.Stale as e: raise HTTPException(409, str(e))
     except ValueError as e: raise HTTPException(422, str(e))
     if not out['delivered']:
         raise HTTPException(409 if out['state'] in ('resolved', 'stale') else 422, f"{out['state']}: {out.get('why') or ''}")
@@ -2543,16 +2548,16 @@ def worker_answers(task_id: int, body: WorkerAnswersBody):
 
 
 @app.post('/api/tasks/{task_id}/trust')
-def task_trust(task_id: int, scope: str = ''):
+def task_trust(task_id: int, scope: str = '', through: int | None = None):
     """The owner vouches for everything on this task so far (origin.raise_to). Not on guard.AGENT_WRITES, so a session
     cannot vouch for itself; a stranger who writes afterwards lowers it again. `scope` 'org': for the sender's whole organisation
-    (senders.trust_org) - everyone at that domain, by mail or Teams, from now on."""
+    (senders.trust_org) - everyone at that domain, by mail or Teams, from now on. `through`: the newest message his card covered (origin.hold)."""
     from . import origin, ingest as _ing
     if not store.get_task(task_id): raise HTTPException(404, 'task not found')
     # ...a press that lifts nothing starts nothing new (pressed twice, or on the phone and the desk) - it hands only what was never given (_trusted_starts)
     lifts = store.task_has_tag(task_id, _ing.HOLD_TAG) or origin.of_task(store, task_id)[0] == 'stranger'
     h = origin.hold(store, task_id) or {}
-    try: org, others = _vouch(task_id, scope)
+    try: org, others = _vouch(task_id, scope, through)
     except ValueError as e: raise HTTPException(422, str(e))
     o, why = origin.of_task(store, task_id)
     started, said = _trust_start(task_id, lifts, org or h.get("who"))
@@ -2563,14 +2568,14 @@ def task_trust(task_id: int, scope: str = ''):
             **({'released': others} if others else {})}
 
 
-def _vouch(task_id: int, scope: str = '') -> tuple:
+def _vouch(task_id: int, scope: str = '', through: int = None) -> tuple:
     """THE ONE TRUST PRESS (the task page, the phone, Trust and start): the sender its press names is trusted (origin.raise_to ->
     senders.vouch), or with scope 'org' their organisation (senders.trust_org) - and since a trust is a person's, not a task's, every
     other task their words held starts at once, as this one does (the owner, 2026-11-11). -> (org or None, [the other tasks it started]).
     Raises ValueError where there is no organisation to name."""
     from . import origin, senders
     was = origin.held_tasks(store, but=task_id, whole=scope == 'org')
-    org = senders.trust_org(store, task_id, ACTOR) if scope == 'org' else origin.raise_to(store, task_id, 'trusted', ACTOR)
+    org = senders.trust_org(store, task_id, ACTOR) if scope == 'org' else origin.raise_to(store, task_id, 'trusted', ACTOR, **({'through': through} if through else {}))
     others = []
     # ...each start that breaks is kept on its own task (_trust_start), never in the way of the one he pressed
     return org, [t for t in origin.released(store, was) if _trust_start(t)[0] is not None]
@@ -3393,7 +3398,9 @@ def assistant_message(task_id: int, body: AssistantMessageBody):
     # ended): it waits by the box (conversation.items `pending`) and the turn that takes it is the one that answers for it
     # ...AND ONE SENT TO AN AGENT AT REST TOO (the load run, 2026-11-24: held until its turn ended, up to 242 s behind a full house, each a
     # request thread borrowed): kept and heard, its turn begun behind the answer - the chat draws the reply as it comes, a failed start in place
-    try: _say(task_id, body, wait=False)
+    from . import general
+    try: _say(task_id, body, wait=False, **({'target': body.target} if body.target else {}))
+    except general.Stale as e: raise HTTPException(409, str(e))
     except (ValueError, RuntimeError) as e: return _chat_failed(e)
     return {'reply': '', 'kept': True}
 
@@ -7400,7 +7407,9 @@ def task_land_revert(tid: int, body: RevertBody, request: Request):
     except landing.Refused as e: raise HTTPException(409, str(e))
     except ValueError as e: raise HTTPException(422, str(e))
 
-class LandBody(BaseModel): how: str
+class LandBody(BaseModel):
+    how: str
+    shown: str = ''                  # the card he pressed (landing.state `shown`): another in its place runs nothing
 
 @app.post('/api/tasks/{tid}/landing')
 def task_landing_answer(tid: int, body: LandBody, request: Request):
@@ -7409,7 +7418,7 @@ def task_landing_answer(tid: int, body: LandBody, request: Request):
     _owner_only(request, "how a branch lands is the owner's answer")
     if not store.get_task(tid): raise HTTPException(404, 'no such task')
     if not landing.shown(store, tid): raise HTTPException(409, 'Developer mode is off (Settings, Developer mode)')
-    try: return landing.land(store, tid, body.how, ACTOR)
+    try: return landing.land(store, tid, body.how, ACTOR, shown_=body.shown)
     except landing.Refused as e: raise HTTPException(409, str(e))
     except ValueError as e: raise HTTPException(422, str(e))
     except RuntimeError as e: raise HTTPException(422, str(e))

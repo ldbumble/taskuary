@@ -51,6 +51,16 @@ def _mail(s, tid, frm, **kw):
     return s.add_message({'TaskId': tid, 'Channel': 'email', 'SourceName': 'alex@northwind.example', 'FromEmail': frm,
                           'Subject': 'x', 'BodyText': 'y', 'Status': 'routed', 'MailMetaJson': '{"auth": "pass"}', **kw})
 
+def test_a_trust_press_covers_who_its_card_named_and_never_someone_who_wrote_after():
+    s = _store(); t = s.create_task({'Title': 'a', 'Kind': 'coding', 'Source': 'email'}, 'router')
+    _mail(s, t, 'gail@vendor.example'); shown = origin.hold(s, t)['through']
+    _mail(s, t, 'ray@other.example')                                                       # ...in while the card stood there
+    origin.raise_to(s, t, 'trusted', 'owner', through=shown)
+    assert origin.of_task(s, t)[0] == 'stranger' and 'ray@other.example' in origin.hold(s, t)['line']
+    origin.raise_to(s, t, 'trusted', 'owner', through=origin.hold(s, t)['through'])
+    assert origin.of_task(s, t)[0] == 'trusted' and origin.hold(s, t) is None
+
+
 def test_a_colleague_is_trusted_and_a_stranger_is_not():
     s = _store(); t = s.create_task({'Title': 'a', 'Kind': 'coding', 'Source': 'email'}, 'router')
     _mail(s, t, 'erin@northwind.example')

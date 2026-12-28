@@ -90,6 +90,13 @@ class LandingTests(unittest.TestCase):
         self.assertTrue(s['ask']); self.assertEqual((s['proposal']['how'], s['proposal']['why']), ('', 'the fix is ready'))
         self.assertEqual([a['how'] for a in s['answers']], ['rebase', 'merge', 'discard'])
 
+    def test_a_press_on_a_card_whose_work_or_ask_was_replaced_lands_nothing_and_tells_no_agent(self):
+        self.branch(); shown, was = landing.state(self.s, self.tid)['shown'], self.sha('master')
+        commit(self.cwd, 'ledger.py', 'one\nTWO\nTHREE\n')                      # ...the agent went on under the card he is looking at
+        with mock.patch.object(landing, '_hand_back') as told, self.assertRaises(landing.Refused): landing.land(self.s, self.tid, 'rebase', shown_=shown)
+        self.assertFalse(told.called); self.assertEqual(self.sha('master'), was)
+        self.assertTrue(landing.land(self.s, self.tid, 'rebase', shown_=landing.state(self.s, self.tid)['shown'])['ok'])
+
     def test_an_own_branch_shows_its_diff_and_all_four_answers(self):
         self.branch()
         with mock.patch('taskuary.shellgate.repo_of', return_value='northwind/ledger'): s = landing.state(self.s, self.tid, full=True)

@@ -190,12 +190,15 @@ def press_words(c: dict) -> str:
     return ', '.join(map(name, ps)) + (' - it cannot be sent from here' if c.get('kind') == SEND and 'approve' not in ps else '')
 
 
+def _key(r) -> str:
+    "The one name a card keeps for life, by its first row `r`: a set's its Batch - `id` is its first OPEN row's, another once that tab is pressed."
+    return f"b:{r['Batch']}" if r.get('Batch') else f"rv{r['ReviewId']}"
 def _of(store, rows: list, front: bool = False) -> dict:
     "A card of review rows (one, or a bulk card's / a turn's held steps): its state is the first open row's, else the first row's."
     rows = [r for r in rows if r]
     open_ = [r for r in rows if state_of(r) in OPEN]
     r = (open_ or rows)[0]; st = state_of(r)
-    return {'id': f"rv{r['ReviewId']}", 'task': r.get('TaskId'), 'kind': APPROVE if r.get('Kind') == 'action' else SEND, 'sort': sort_of(r),
+    return {'id': f"rv{r['ReviewId']}", 'key': _key(rows[0]), 'task': r.get('TaskId'), 'kind': APPROVE if r.get('Kind') == 'action' else SEND, 'sort': sort_of(r),
             'state': st, 'verb': VERBS.get(r.get('Status')) if st in ('done', 'handed') else None,
             'what': cq.what(store, {'rids': [x['ReviewId'] for x in rows], 'rows': rows}), 'rids': [x['ReviewId'] for x in rows],
             'at': r.get('CreatedAt'), 'decided': r.get('DecidedAt'), 'by': r.get('DecidedBy'), 'error': _error(r), 'front': front, 'row': r,
@@ -207,7 +210,8 @@ def of_review(store, r: dict) -> dict: return _of(store, [r])
 
 def _ask(tid, q: dict, kind: str) -> dict:
     sort = q.get('ask') if kind == ON_PAGE else 'question'
-    return {'id': f"{'page' if kind == ON_PAGE else 'ask'}:{int(tid)}:{q['request_id']}", 'task': int(tid), 'kind': kind, 'sort': sort,
+    name = f"{'page' if kind == ON_PAGE else 'ask'}:{int(tid)}:{q['request_id']}"
+    return {'id': name, 'key': name, 'task': int(tid), 'kind': kind, 'sort': sort,
             'state': 'pending', 'verb': None, 'what': cq._flat(q.get('text'), 200), 'rids': [], 'at': q.get('at'), 'decided': None, 'by': None,
             'error': '', 'front': False, 'request': q.get('request_id')}
 
@@ -231,7 +235,9 @@ def _asks(store, tid: int) -> list:
 
 
 def _land(store, tid: int, u: dict) -> dict:
-    return {'id': f'land:{int(tid)}', 'task': int(tid), 'kind': LAND, 'sort': 'land', 'state': 'pending', 'verb': None, 'what': cq.what(store, u),
+    from . import landing
+    p = landing.record(store, tid).get('proposal') or {}
+    return {'id': f'land:{int(tid)}', 'key': f"land:{p.get('first') or p.get('at') or ''}", 'task': int(tid), 'kind': LAND, 'sort': 'land', 'state': 'pending', 'verb': None, 'what': cq.what(store, u),
             'rids': [cq.LAND], 'at': None, 'decided': None, 'by': None, 'error': '', 'front': False}
 
 
@@ -258,7 +264,7 @@ def _waiting(store, tid: int, asks: bool, trust: bool = True) -> list:
         # ...and A HOLD THAT ONLY JOINED HIS TASK IS HIS TO MOVE TOO (the walk, 2026-12-10: "agent done" over "You have not trusted ... yet") - by the
         # one fact its chat draws that line by (origin.hold) - once no card of his waits: it takes no Send off one that does (the ruling, 2026-11-19)
         line, h = waiting(store, tid, asks=False, trust=False), origin.hold(store, tid) if trust and not watch.watching(store.get_task(tid)) else None
-        out = [{'id': f'trust:{tid}', 'task': tid, 'kind': TRUST, 'sort': 'trust', 'state': 'pending', 'verb': None, 'what': cq._flat(h.get('line')),
+        out = [{'id': f'trust:{tid}', 'key': f"trust:{tid}:{min(h.get('mids') or [0])}", 'task': tid, 'kind': TRUST, 'sort': 'trust', 'state': 'pending', 'verb': None, 'what': cq._flat(h.get('line')),
                 'rids': [], 'at': None, 'decided': None, 'by': None, 'error': '', 'front': True}] if h and (not line or origin.keeps_him(store, tid)) else []
         # ...A STEP ON A PAGE IS ONE CARD (pagestep): its ask (`on_page`) where asks are read, never its review's card beside it as well
         # ...where that ask is open: a card whose step stands asked of nobody is still its own card to press, never in no list at all
@@ -272,6 +278,7 @@ def _waiting(store, tid: int, asks: bool, trust: bool = True) -> list:
     for i, u in enumerate(st['units']):
         out.append(_land(store, tid, u) if u['rids'] == [cq.LAND] else _of(store, cq._waits(u) or u['rows']))
         out[-1]['front'] = i == 0
+        if u['rows']: out[-1]['key'] = _key(u['rows'][0])            # ...the whole card's first row, whichever of its tabs still waits
     seen, by = {x for u in st['units'] for x in u['rids']} | set(st['past']), {}
     from .proposals import retryable
     for r in store._rows("SELECT * FROM review WHERE TaskId=? AND (Status IN ('pending','held') OR ActRetry=1) ORDER BY ReviewId", (tid,)):
@@ -287,6 +294,18 @@ def front(store, tid, trust: bool = True, asks: bool = True) -> dict | None:
     pick = lambda cs: next((c for c in cs if c['front']), None) or next(iter(cs), None)
     cs = [c for c in waiting(store, tid, asks=False) if trust or c['kind'] != TRUST]
     return pick(cs) or (pick(waiting(store, tid)) if asks else None)
+
+
+CHECK = 'check'                  # a card's state: its site Post ran and was not seen there - his Check hands its agent the look
+def his(store, tid, cards: list = None) -> list:
+    """THE CARDS THAT ARE HIS TO MOVE ON TASK `tid`, in the order his presses are for: each that waits on his screen, each failed one that offers Try
+    again, then each post waiting for his Check - never one his press already runs or handed to the agent. The status and MetaChat read it.
+    `cards`: its waiting(), where the caller holds it."""
+    on = on_row(store, tid)
+    got = [c for c in (waiting(store, tid) if cards is None else cards)
+           if c['state'] == 'failed' or c['state'] == 'pending' and (c['kind'] in (TRUST, ANSWER, ON_PAGE) or on & set(c['rids']))]
+    rows = (store.get_review(r) for r in cq.state(store, tid).get('checks') or ())
+    return got + [{**_of(store, [r]), 'state': CHECK} for r in rows if r]
 
 
 def front_review(store, tid) -> dict:

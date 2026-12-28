@@ -11,7 +11,7 @@ and run: delivered once, refused when resolved or when the run changed, and reco
 delivery outcome - queued, delivered or failed - in the task's discussion, never "told the agent"
 from HTTP success alone.
 """
-import json, unittest
+import json, threading, unittest
 from types import SimpleNamespace
 from unittest import mock
 from fastapi.testclient import TestClient
@@ -106,6 +106,20 @@ class AnswerBindingTests(Base):
         self.assertEqual((again['delivered'], again['state']), (False, 'resolved'))    # a second click delivers nothing
         bodies = [c['Body'] for c in self.s.list_comments(self.tid)]
         self.assertTrue(any('Which environment?' in b and 'staging' in b and 'delivered' in b for b in bodies))
+
+    def test_a_question_asked_again_takes_an_answer_again_and_two_answers_at_once_deliver_one(self):
+        sess = live(self.tid); term.SESSIONS['run1'] = sess; got = []
+        ask = lambda n: ws.record(self.s, self.tid, 'run1', 'input_needed', request_id='q1', text='Which environment?', event_id=f'a{n}')
+        ask(1)
+        def slow(t, text):                      # ...the task page's answer, still being typed as MetaChat's comes in
+            sess.typed.append(text); th = threading.Thread(target=lambda: got.append(ws.answer(self.s, self.tid, 'q1', 'production'))); th.start(); th.join(10)
+        with mock.patch.object(term, 'type_into', side_effect=slow): self.assertTrue(ws.answer(self.s, self.tid, 'q1', 'staging')['delivered'])
+        self.assertEqual(([g['state'] for g in got], sess.typed), (['resolved'], ['staging']))
+        ask(2)                                  # ...the next day's run asks the same words: their id is the same
+        with mock.patch.object(term, 'type_into', side_effect=lambda t, text: sess.typed.append(text)):
+            self.assertFalse(ws.answer(self.s, self.tid, 'q1', 'staging', target='q1#0')['delivered'])
+            self.assertTrue(ws.answer(self.s, self.tid, 'q1', 'production', target='q1#1')['delivered'])
+        self.assertEqual(sess.typed, ['staging', 'production'])
 
     def test_a_changed_or_dead_run_refuses_delivery_instead_of_forwarding_to_a_replacement(self):
         sess = live(self.tid); term.SESSIONS['run1'] = sess

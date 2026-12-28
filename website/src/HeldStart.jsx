@@ -13,7 +13,7 @@ export default function HeldStart({ taskId, hold, onChanged, onRow = false, quie
   const [busy, setBusy] = useState(false), [err, setErr] = useState("");
   const trust = async () => {
     setBusy(true); setErr("");
-    try { await trustTask(taskId); onChanged?.(); }
+    try { await trustTask(taskId, "", hold.through); onChanged?.(); }
     catch (e) { setErr(e?.response?.data?.detail || "It was not trusted - try again."); }
     finally { setBusy(false); }
   };

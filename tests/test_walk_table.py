@@ -333,3 +333,17 @@ def test_search_picks_unread_agent_finish_already_on_rail(world):
     railwalk.next(s, picked['item']['key'])
     walkworld.reconcile(s)
     assert any(r.get('tid') == tid and r['kind'] != 'agentdone' for r in walkworld.rows(s))
+
+
+@pytest.mark.parametrize('since', ['reopened', 'card', 'question'])
+def test_moving_on_from_a_finished_task_that_is_his_move_again_reads_nothing(world, since):
+    """The table keeps the row as it was put up; its agent asked again while he stood on it, and Next marked the task read and took its row off."""
+    from taskuary import railwalk
+    s, src = world
+    tid = src['D1']['tid']; key = next(r['key'] for r in walkworld.rows(s) if r.get('tid') == tid)
+    assert railwalk.open(s, key)['walk']['reads'], 'a finished task is read by moving on'
+    if since == 'reopened': s.update_task(tid, {'Status': 'open'}, 'triage')
+    if since != 'reopened': s.add_review({'TaskId': tid, 'Kind': 'question' if since == 'question' else 'action', 'Status': 'pending', 'DraftText': 'Which month?'})
+    out = railwalk.next(s, key, rows=railwalk._known(s))
+    assert key not in out['read'] and not s._one("SELECT 1 x FROM funnel_state WHERE Key=? AND Status='surfaced'", (key,))
+    walkworld.reconcile(s); assert any(r.get('tid') == tid for r in walkworld.rows(s))

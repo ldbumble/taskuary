@@ -2280,7 +2280,7 @@ def _run_kind(op: dict, background: BackgroundTasks):
         if not said: raise ValueError('say what to tell the agent')
         out = general.to_agent(store, tid, said, ACTOR, frm='owner', request='open', owner=p.get('owner') or None, target=p.get('target') or None,
                                files=prompt_images(p.get('files')) or None, wait=False)
-        if out['state'] == 'no_request': return waitroom_add(tid, {'text': said, 'owner': p.get('owner'), 'files': p.get('files'), 'target': general.SAW_NONE})
+        if out['state'] == 'no_request': return waitroom_add(tid, {'text': said, 'owner': p.get('owner'), 'files': p.get('files')})
         if not workerstate.accepted(out) and not out.get('kept'): raise RuntimeError(f"{out['state']}: {out.get('why') or ''}")
         return out
     # THE OWNER'S NEXT PROMPT TO AN AGENT AT WORK (the owner, 2026-11-02: "send a new prompt into the general/coding agent"): the page's
@@ -2288,8 +2288,7 @@ def _run_kind(op: dict, background: BackgroundTasks):
     if kind == 'agent.tell':
         said = ' '.join(str(p.get('text') or '').split())
         if not said and not p.get('files'): raise ValueError('say what to tell the agent')
-        from .general import SAW_NONE              # ...words for an agent at work answer no question it asked since
-        return waitroom_add(tid, {'text': said, 'owner': p.get('owner'), 'files': p.get('files'), 'target': SAW_NONE})
+        return waitroom_add(tid, {'text': said, 'owner': p.get('owner'), 'files': p.get('files')})
     # the page's "Stop and save" (TasksView.wrapUp posts close=False): the agent ends, the task stays
     if kind == 'agent.stop': return _wrap_task(tid, False) if p.get('wrap') else stop_task_agent(tid)
     if kind == 'report.rerun':
@@ -8478,7 +8477,7 @@ def waitroom_add(tid: int, body: dict):
     # ...with the files he attached, as files beside his words - only ones this server kept (prompt_images); the receipt names what went
     files = prompt_images((body or {}).get('files'))
     try: out = general.to_agent(store, tid, str((body or {}).get('text') or ''), ACTOR, frm='owner', wake=False, owner=(body or {}).get('owner') or None,
-                                files=files or None, target=(body or {}).get('target'))
+                                files=files or None)
     except ValueError as e: raise HTTPException(422, str(e))
     return {**out, 'files': files} if files and isinstance(out, dict) else out
 

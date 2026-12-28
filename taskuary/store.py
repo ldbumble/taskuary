@@ -6416,11 +6416,11 @@ class SQLiteStore:
         return True
 
     # the waiting room (waitroom.py): owner notes queued on a task while its agent works
-    def add_waiting(self, task_id, note, actor, files=None, how=None):
+    def add_waiting(self, task_id, note, actor, files=None):
         if files:                                    # ...the files of a note he kept for a coding agent, on the record (ledger.his_line)
             from . import ledger
             ledger.his_line(self, task_id, '', files)
-        return self._exec('INSERT INTO waitroom (TaskId, Note, CreatedBy, CreatedAt, Files, How) VALUES (?,?,?,?,?,?)', (task_id, note, actor, _now(), files_json(files), how))
+        return self._exec('INSERT INTO waitroom (TaskId, Note, CreatedBy, CreatedAt, Files) VALUES (?,?,?,?,?)', (task_id, note, actor, _now(), files_json(files)))
     def waiting_notes(self, task_id): return self._rows('SELECT * FROM waitroom WHERE TaskId=? AND DeliveredAt IS NULL ORDER BY WId', (task_id,))
     def waitroom(self, task_id, limit=40):
         return self._rows('SELECT * FROM waitroom WHERE TaskId=? ORDER BY WId DESC LIMIT ?', (task_id, limit))[::-1]

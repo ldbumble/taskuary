@@ -163,8 +163,7 @@ def _speaker(actor: str) -> str:
     return actor
 
 
-SAW_NONE = 'no question seen'          # `How` of a note not handed over yet, sent when he saw none: it answers none (general.kept_rows, for notes)
-def add(store, tid: int, note: str, actor: str, owner: str = None, files=None, target: str = None) -> dict:
+def add(store, tid: int, note: str, actor: str, owner: str = None, files=None) -> dict:
     """Queue one note on a task. An agent already parked gets it at once; otherwise it waits. `files`: what was attached to it, kept beside
     its words (store.files_json) and named to the agent only as it is told them (told)."""
     note, actor = (note or '').strip(), _speaker(actor)
@@ -172,7 +171,7 @@ def add(store, tid: int, note: str, actor: str, owner: str = None, files=None, t
     from .general import relayed
     if (extra := relayed(owner, note)): note = f"{' '.join(str(owner).split())}{SEP}{extra}"     # the owner's words kept as typed
     if not store.get_task(tid): raise ValueError(f'no task {tid}')
-    wid = store.add_waiting(tid, note, actor, files=files, how=SAW_NONE if target == '' else None)
+    wid = store.add_waiting(tid, note, actor, files=files)
     store.audit('task', tid, 'waitroom_add', actor, detail={'wid': wid, 'chars': len(note)})
     return {'wid': wid, **_deliver_saved(store, tid, new=wid)}
 
@@ -264,9 +263,6 @@ def _deliver(store, tid: int, new: int = None, pressed: bool = False, queued: bo
     from . import peers, presswait, terminal as term
     from .ingest import has_room
     lines, waiting = _lines(store, tid), store.waiting_notes(tid)
-    if any(x.get('How') == SAW_NONE for x in waiting):
-        from .workerstate import waits_unseen
-        if waits_unseen(store, tid): waiting = [x for x in waiting if x.get('How') != SAW_NONE]
     pending = lines + waiting
     if not pending: return {'delivered': 0, 'state': state(store, tid)[0]}
     from . import origin

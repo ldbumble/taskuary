@@ -907,7 +907,7 @@ export default function TaskPage({ taskId: asked, made = null, listRow = null, o
   const queueNote = async () => {
     if (!waitText.trim() || !selected) return;
     try {
-      const { data } = await api.post(`/api/tasks/${selected}/waitroom`, { text: waitText, target: "" });
+      const { data } = await api.post(`/api/tasks/${selected}/waitroom`, { text: waitText });
       setWaitText("");
       setErr(data.delivered ? (data.state === "restarted" ? "The agent picked up again with your note." : "Your note went to the agent.") : "");
       loadDetail(selected);

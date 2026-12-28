@@ -259,26 +259,34 @@ def test_a_line_he_takes_back_gives_its_question_back(w, monkeypatch):
     assert not waits(w); assert general.drop_line(w.s, w.tid, 'l-back')['ok'] and waits(w) == [t]
 
 
-# ── what he sends when he saw no question ─────────────────────────────────────────────────────────────────────────
+# ── a line under a question whose agent is gone ──────────────────────────────────────
 def plain(w, words):
-    "The page's box with no question on the screen: the body it posts names none, and says so."
-    r = w.c.post(f'/api/tasks/{w.tid}/assistant/messages', json={**BODY, 'text': words, 'target': page(w) or '', 'line_id': f'l{time.monotonic_ns()}'}); assert r.status_code == 200, r.json()
+    "The page's box: its body names a question only where the page shows one."
+    seen = page(w); r = w.c.post(f'/api/tasks/{w.tid}/assistant/messages', json={**{k: v for k, v in BODY.items() if k != 'target'}, 'text': words, 'attachments': [], 'line_id': f'l{time.monotonic_ns()}',
+                                                                                  **({'target': seen} if seen else {})}); assert r.status_code == 200, r.json()
 def tell_op(w, words): server._run_operation({'kind': 'agent.tell', 'target': w.tid, 'params': {'text': words}}, None)
-@pytest.mark.parametrize('kind', ['input_needed', 'approval_needed'])
+@pytest.mark.parametrize('how', ['stopped', 'restarted'])
 @pytest.mark.parametrize('say', [plain, tell_op], ids=lambda f: f.__name__)
-def test_a_line_he_sent_when_he_saw_no_question_never_answers_the_one_asked_meanwhile(w, say, kind, monkeypatch):
-    from taskuary import waitroom
-    assert not page(w); body = page(w)
-    monkeypatch.setattr(w.p, 'waiting', lambda: True)
-    with monkeypatch.context() as m:
-        real = general.to_agent
-        def meanwhile(*a, **k): m.setattr(general, 'to_agent', real); asks(w, PICKS if kind == 'input_needed' else None, kind); return real(*a, **k)
-        m.setattr(general, 'to_agent', meanwhile); say(w, 'yes, and tell Gail'); time.sleep(.3)
-    t = waits(w); assert len(t) == 1 and not w.p.typed, 'neither answered nor set aside'
-    if say is plain: assert 'yes, and tell Gail' in json.dumps(w.c.get(f'/api/tasks/{w.tid}/conversation').json()), 'kept where he sees it'
-    waitroom.deliver(w.s, w.tid); assert not w.p.typed and waits(w) == t, 'a later look leaves it too'
-    box(w, page(w), 'Pro' if kind == 'input_needed' else 'yes'); assert len(w.p.typed) == 1 and not waits(w)
-    waitroom.deliver(w.s, w.tid); assert 'yes, and tell Gail' in w.p.typed[-1], 'then it goes in as his next line'
+def test_a_question_whose_agent_is_gone_holds_no_line_of_his(w, say, how, monkeypatch, tmp_path):
+    """Codex's sixth review: a coding agent ended on its question, the box named none, and his line - every line after it - waited behind that question
+    for good with nothing saying why. On the page's own body, over a store closed and opened again as a restart does."""
+    from taskuary import turnend
+    from taskuary.store import SQLiteStore
+    s = SQLiteStore(tmp_path / 'r.db'); s.set_setting('calendar_enabled', '0', 't'); monkeypatch.setattr(server, 'store', s)
+    w.s, w.tid = s, s.create_task({'Title': 'Renew the plan', 'Kind': 'coding', 'Status': 'in_progress', 'OriginBase': 'owner'}, 'owner'); w.p.task_id, w.p.store = w.tid, s
+    ws.record(s, w.tid, 'run1', 'input_needed', request_id=ws.question_id('0123456789', 1), text=ASK, source='hook'); assert waits(w)
+    if how == 'stopped': ws.record(s, w.tid, 'run1', 'stopped')
+    term.SESSIONS.clear()
+    if how == 'restarted':
+        s = w.s = SQLiteStore(tmp_path / 'r.db'); monkeypatch.setattr(server, 'store', s); term.recover_after_restart(s); ws.recover(s); turnend.unowned(s)
+    told = []
+    def start(st, tid, *a, instruction='', **k): told.append(instruction); w.p.sid, w.p.store = 'run2', st; term.SESSIONS['run2'] = w.p; return {'sid': 'run2'}
+    monkeypatch.setattr(term, 'start_on_task', start)
+    say(w, 'Basic, and tell Gail'); until = time.time() + 6
+    while not told and time.time() < until: time.sleep(.02)
+    assert len(told) == 1 and 'Basic, and tell Gail' in told[0], 'his line opens the agent again'
+    while (general.waiting_lines(w.s, w.tid) or w.s.waiting_notes(w.tid)) and time.time() < until: time.sleep(.02)
+    assert not general.waiting_lines(w.s, w.tid) and not w.s.waiting_notes(w.tid), 'and nothing of his is left waiting'
 
 
 # ── a line typed at a terminal at rest ───────────────────────────────────────────────────────────────────────────

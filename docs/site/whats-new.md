@@ -2,6 +2,10 @@
 
 What each release changed, newest first. Ask the Assistant "what changed in the last update?" and it reads this page.
 
+## 0.5.1.28 - 2026-12-28
+
+- A long chat reads only what moved, a sign-in that ran out is its Connect card, and agents hear of an update
+
 ## 0.5.1.27 - 2026-12-28
 
 - A refusal never ends the job: every connection names the way on, and no card stands for a write that can only fail

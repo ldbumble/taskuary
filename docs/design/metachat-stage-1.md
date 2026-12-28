@@ -168,7 +168,8 @@ node browser/metachat.mjs <output folder>                               # Chrome
   none failed. `test_card_invariants.py`: 68 passed.
 - **Before the merge, on the second round's code:** nearly every other app test file that touches it. The failures left were four, none from here:
   `test_signin.py` `…told_only_that_it_is_signed_in`, `test_goals_promises.py` `…promise_is_owed_there` and `test_totp.py`
-  `…types_the_code…` fail on `472be4954` too; a `test_webtools.py` test passed when run alone. Not run again after the merge, but for `test_signin.py`.
+  `…types_the_code…` fail on `472be4954` too; a `test_webtools.py` test passed when run alone.
+  After the merge those four files were run again: only the `test_goals_promises.py` one still fails. The other files were not run again.
 - **Page tests, after the merge:** the whole suite, 2,584 passed, none failed.
 - **The second round's race and stale-answer tests** were run on `472be4954` and failed there.
 - **The view test was seen to fail** with Show made to open whatever came first. `test_metachat.py` was written with its code, not before it.

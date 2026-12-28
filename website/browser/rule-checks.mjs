@@ -6,7 +6,7 @@
    A row that fails is a regression of something he ruled on: fix the product, never the row. */
 import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
-import { readFile, writeFile } from "node:fs/promises";
+import { writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -34,14 +34,10 @@ const click = async (sel) => { for (let i = 0; i < 4; i++) { try { await page.cl
 // ...the runner's own moves are marked so (`cam`), as the walk's camera marks its own: the rows read his screen, not the way there
 const cam = (on) => page.evaluate((on) => { window.__tqCam = on ? 1 : 0; }, on);
 const newest = () => page.evaluate(() => window.__tqFrames.at(-1));
-// the page loaded afresh; `home`: ...and where that brings back the task he was on, the Assistant's new chat - the home
+// the page loaded afresh; `home`: ...and where that brings back the task he was on, its X - the home
 const load = async () => { if (page.url().startsWith(h.ui)) { await page.evaluate(() => history.replaceState(null, "", "/")); await page.reload({ waitUntil: "domcontentloaded" }); } else await page.goto(h.ui, { waitUntil: "domcontentloaded" });
   await page.waitForSelector("[data-tq-tid]", { timeout: 60000 }); await quiet(1000); };
-// ...its New chat over: the box is shut while the server swaps the chat (AssistantView `resetting`), and words typed into it then go nowhere
-const home = async () => { await load(); if (await page.$("[data-tq-task-page]")) {
-  const swapped = page.waitForResponse((r) => /\/api\/assistant\/dock\/new$/.test(new URL(r.url()).pathname), { timeout: 60000 });
-  await page.click("[data-tq-new-chat], [data-tq-new-chat-head]"); await page.waitForSelector("[data-tq-task-page]", { hidden: true });
-  await swapped; await page.waitForSelector("textarea[disabled]", { hidden: true, timeout: 60000 }); await quiet(); } };
+const home = async () => { await load(); if (await page.$("[data-tq-task-page]")) { await click('[data-tq-task-page] [aria-label="Close task"]'); await page.waitForSelector("[data-tq-task-page]", { hidden: true, timeout: 15000 }); await quiet(); } };
 // a task opened by the runner, then left standing as his screen: one frame of it his, whatever the scene does next
 const open = async (tid, wait = 8000) => { await cam(1); await page.evaluate((t) => { location.hash = `#task=${t}`; }, tid); await page.waitForSelector(CHAT(tid), { timeout: wait }); await quiet();
   await cam(0); await page.waitForFunction((t) => { const f = window.__tqFrames.at(-1); return f && f.task === t && !f.cam; }, { timeout: 5000 }, tid).catch(() => {}); };
@@ -104,24 +100,13 @@ const SCENES = {
     await page.click(`[data-tq-task-page="${c.tid}"] [data-tq-act-state="waiting"] [data-tq-press="approve"]`);
     await page.waitForResponse((r) => /\/(send|decide)$/.test(new URL(r.url()).pathname)); await quiet(2500);
   },
-  // a link to a task (the Assistant's answer on the home, from the demo's recording) and one to a report (a chat's), each clicked where it stands
+  // a link to a task and one to a report, each clicked where it stands in a chat: the task's in the finished chat the demo keeps, whose agent
+  // names the tasks that wait (it stood in Ask Taskuary's answer until that box went, 0.5.1.18)
   async links(ctx, run) {
     run.links = [];
-    const ask = Object.keys(JSON.parse(await readFile(process.env.TASKUARY_DEMO_ANSWERS || new URL("demo_answers.json", import.meta.url), "utf8"))).find((k) => /^open TQ-\d+$/.test(k)), tid = +ask.slice(8);
-    // ...from a New chat whose swap the server answers a beat late, as a busy runner's does (CI, 2026-12-11): the ask typed before it ends was lost
-    hold(/\/api\/assistant\/dock\/new$/, 2000);
-    await home();
-    // ...its answer waited for, however long a busy runner's server takes (CI, 2026-12-13: fifteen seconds passed with none, the wait was let
-    // go, and the scene went on to look for a link no answer had drawn yet) - and a link it never drew is said, never a silent "no link"
-    await page.type("textarea", ask); await page.keyboard.press("Enter");
-    await page.waitForSelector(`a[href="#task=${tid}"]`, { timeout: 60000 }); await quiet();
-    // ...the Assistant's answer opens that task itself: the link is clicked from another task's page, where it still stands in the answer
-    await open(ctx.chats.find((c) => c.tid !== tid).tid); await cam(1);
-    let got = await page.evaluate(probe("links", { root: "body", href: `#task=${tid}` }));
-    // ...a narrow window keeps the answer off another task's page: then the page loaded afresh, its chat read back - never home(), whose New chat
-    // put the answer away before the look (CI, 2026-12-14)
-    if (!got.length) { await load(); await page.waitForSelector(`a[href="#task=${tid}"]`, { timeout: 15000 }).catch(() => 0); await cam(1); got = await page.evaluate(probe("links", { root: "body", href: `#task=${tid}` })); }
-    run.links.push(...got);
+    const named = await page.evaluate(async (title) => { const t = localStorage.getItem("taskuary_token"), r = await fetch("/api/tasks", { headers: t ? { "X-Taskuary-Token": t } : {} });
+      return ((await r.json()).data || []).find((x) => x.Title === title)?.TaskId; }, "This morning, and whether Thursday holds");
+    if (named) { await open(named, 20000); await page.waitForSelector('.tq-aui-viewport a[href^="#task="]', { timeout: 15000 }).catch(() => 0); await cam(1); run.links.push(...(await page.evaluate(probe("links", { max: 2 })))); await cam(0); }
     const c = ctx.chats.find((c) => c.report);
     if (c) { await open(c.tid); await cam(1); run.links.push(...(await page.evaluate(probe("links", { max: 2 })))); }
     await cam(0);

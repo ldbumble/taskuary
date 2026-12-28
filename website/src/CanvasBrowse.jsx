@@ -211,31 +211,17 @@ export default function CanvasBrowse({ area, savedNew, onTab, state, onState, li
         e.stopPropagation(); onClose?.();
       }
     }}>
-      {tabs && <Box ref={row} sx={{ position: "sticky", top: "calc(-1 * var(--tq-body-top, 0px))", zIndex: 3, display: "flex", alignItems: "center", gap: 1,
-        bgcolor: PANEL, mb: 0.5, pt: 1.25, pb: 0.75 }}>
-        {/* QUIET PILLS (2026-12-28): five folder tabs, each in its own box and the open one solid green, stood heavier than the page they open. The names
-            alone now, and a soft gray under the one that is open. The row stands at the very top of the chat (its own top space taken back above): held
-            that space lower, it lay over the first line of the page's box and cut its corners off. 54px is this row and the gap under it */}
+      {tabs && <Box ref={row} sx={{ position: "sticky", top: 0, zIndex: 3, display: "flex", alignItems: "center", gap: 1,
+        bgcolor: PANEL, borderBottom: `1px solid ${BORDER}`, mb: 1.25, pt: 0.5 }}>
         <Tabs value={area} aria-label="Workspace" variant="scrollable" scrollButtons="auto" allowScrollButtonsMobile
-          onChange={(_, next) => onTab(next)} sx={{ flex: 1, minWidth: 0, minHeight: 34, position: "relative", isolation: "isolate",
-            "--tq-tab-scroll-button": "40px",
+          onChange={(_, next) => onTab(next)} sx={{ flex: 1, minWidth: 0, minHeight: 38,
             "& .MuiTabs-indicator": { display: "none" },
-            "& .MuiTabs-scrollButtons": { width: "var(--tq-tab-scroll-button)" },
-            // Fade clipped names from above so the selected pill and keyboard focus ring can sit above the fade.
-            "&::before, &::after": { position: "absolute", top: 0, bottom: 0, width: 14, pointerEvents: "none", zIndex: 1 },
-            "&:has(.MuiTabs-scrollButtons:not(.Mui-disabled) ~ .MuiTabs-scroller)::before": {
-              content: '""', left: "var(--tq-tab-scroll-button)", background: `linear-gradient(to right, ${PANEL}, transparent)`,
-            },
-            "&:has(.MuiTabs-scroller ~ .MuiTabs-scrollButtons:not(.Mui-disabled))::after": {
-              content: '""', right: "var(--tq-tab-scroll-button)", background: `linear-gradient(to left, ${PANEL}, transparent)`,
-            },
-            "& .MuiTab-root": { minWidth: 0, minHeight: 34, px: { xs: "13px", lg: "16px" }, py: 0.5, isolation: "isolate",
-              textTransform: "none", fontSize: 13, fontWeight: 600, color: DIM, opacity: 1, transition: "color .15s", "& svg": { fontSize: 17, mr: 0.75 },
-              "&::before": { content: '""', position: "absolute", inset: "0 3px", borderRadius: 99, zIndex: -1, transition: "background-color .15s" },
-              "&:hover": { color: INK, "&::before": { bgcolor: `color-mix(in srgb, ${INK} 4%, transparent)` } },
-              "&.Mui-selected, &.Mui-focusVisible": { zIndex: 2 },
-              "&.Mui-selected": { color: INK, "&::before": { bgcolor: `color-mix(in srgb, ${INK} 9%, transparent)` } },
-              "&.Mui-focusVisible::before": { outline: `2px solid ${INK}`, outlineOffset: -2 } } }}>
+            "& .MuiTab-root": { minWidth: 0, minHeight: 38, px: { xs: 1.15, lg: 1.75 }, py: 0.75, mr: 0.5,
+              textTransform: "none", fontSize: 13, fontWeight: 600, color: DIM, borderRadius: "9px 9px 0 0",
+              bgcolor: `color-mix(in srgb, ${INK} 5%, ${PANEL})`, border: `1px solid ${BORDER}`, borderBottom: 0,
+              "& svg": { fontSize: 17, mr: 0.75 }, "&:hover": { bgcolor: ROLES.you.tint, color: INK },
+              "&.Mui-selected": { bgcolor: ROLES.done.solid, borderColor: ROLES.done.solid, color: "white" },
+              "&.Mui-focusVisible": { outline: "2px solid currentColor", outlineOffset: -4 } } }}>
           {SIDE_NAV.map(({ key, label }) => <Tab key={key} value={key} label={label} data-tq-nav={key}
             icon={React.createElement(tabIcons[key])} iconPosition="start"
             id={`workspace-tab-${key}`} aria-controls={`workspace-panel-${key}`} />)}

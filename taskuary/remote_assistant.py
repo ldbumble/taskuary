@@ -1971,7 +1971,8 @@ def _run_act(store, act: dict, item: dict | None, actor: str = 'owner') -> str:
             prop = concierge.propose_direct(store, verb, key, text=str(act.get('how') or '').strip(), actor=actor,
                                             table=bool(item and item.get('key') == key), exact=True, picks={'files': list(act.get('files') or [])})
             return _settle(store, {**prop, 'alts': []}, item, actor)
-        if t == 'trust': return _trust(store, int(act['tid']), act.get('key') or f"task:{int(act['tid'])}", actor)
+        if t == 'answer': return answer_the_agent(store, {**act, 'kind': 'agent', 'asking': True, 'choices': [act['text']]}, act['text'], True, actor)
+        if t == 'trust': return _trust(store, int(act['tid']), act.get('key') or f"task:{int(act['tid'])}", actor, act.get('seen') or '')
         if t == 'card' and act.get('verb') == 'edit':
             # EDIT ASKS FOR THE WORDS: the next typed line replaces the draft and goes with them, as the desk's box and its Send
             here = asking() or {}
@@ -2061,12 +2062,12 @@ def _run_act(store, act: dict, item: dict | None, actor: str = 'owner') -> str:
         return stuck(store, f'Not done - {plain(e)}. Nothing moved.')
 
 
-def _trust(store, tid: int, key: str, actor: str) -> str:
+def _trust(store, tid: int, key: str, actor: str, seen: str = '') -> str:
     """Trust them, from the phone: the task page's own press (server.task_trust - the vouch, the release, and the start it makes). The card
     comes back with its ordinary choices, and the line says whether an agent took it - never that one did when the start came back empty."""
     from fastapi import HTTPException
     from . import concierge, server
-    try: out = server.task_trust(tid)
+    try: out = server.task_trust(tid, seen=seen)
     except HTTPException as e: return stuck(store, f'Not done - {e.detail}. Nothing moved.')
     from .store import task_ref
     back = concierge.surface(store, key, actor=actor)
@@ -3166,9 +3167,10 @@ def turn_text(out: dict, lead: str = '', store=None, extra: list = None, full: b
         at = 0 if out.get('lead_verb') == 'close' else len(leads or first_)
         words = words[:at] + [w for w, _a in sends] + words[at:]
         if trusting:
+            from . import origin as _origin
             nope = [w for w in words if w == _c.CHIP_WORDS['not_ours']]
             words = [TRUST] + nope + [w for w in words if w not in nope]
-            _offer([(TRUST, {'t': 'trust', 'tid': int(held_on['tid']), 'key': key})])
+            _offer([(TRUST, {'t': 'trust', 'tid': int(held_on['tid']), 'key': key, 'seen': (_origin.hold(store, int(held_on['tid'])) or {}).get('seen') or ''})])
     if item.get('kind') == 'fyis':
         # THE WAY ON, which only this channel has to say. The desktop card carries its own "All read,
         # next" button, so concierge.CHIPS leaves `next` off the batch on purpose - and a chat has no

@@ -35,7 +35,7 @@ def test_a_start_told_to_trust_vouches_for_the_task_before_it_runs():
     with mock.patch.object(server, 'store', s), mock.patch('taskuary.origin.raise_to') as vouch:
         try: server._run_kind({**op, 'kind': 'task.comment', 'params': {'text': 'go', 'trust': True}}, None)
         except Exception: pass
-    vouch.assert_called_once_with(s, tid, 'trusted', server.ACTOR)
+    vouch.assert_called_once_with(s, tid, 'trusted', server.ACTOR, '')
 
 
 def _pressed(state, at_work=False):

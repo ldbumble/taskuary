@@ -591,11 +591,13 @@ def _read(store, tid: int, level: str = None, ending: bool = False, also=None, c
     # one a turn at work went on under (`cont`), nor his Stop; a press on a card is said by its card and is no row here
     for a, b in zip(out, out[1:]):
         if a['kind'] == 'press' and b['kind'] == 'turn' and b.get('cont') is None and not (a.get('stop') or a.get('skill')): a['woke'] = True
+    from . import senders
     from .origin import QUIET_LINE, quiet
     if any(x['kind'] == 'arrival' for x in out) and (q := quiet(store, tid)):
+        seen = senders.unvouched(store.get_task(int(tid)) or {}, store.list_messages(int(tid)))
         for x in out:
             # ...with its way on (rule 4: no dead ends): his Trust on that line, the one Trust press, which hands its agent what was kept
-            if x['kind'] == 'arrival' and x.get('mid') in q: x['kept'], x['trust'] = QUIET_LINE, f"Trust {x.get('who') or 'this sender'}"
+            if x['kind'] == 'arrival' and x.get('mid') in q: x['kept'], x['trust'], x['seen'] = QUIET_LINE, f"Trust {x.get('who') or 'this sender'}", seen
     lvl = level_of(store, store.get_task(int(tid)) or {}, level)
     # ...`over`: A TURN THE LOG HOLDS AT WORK WHILE NOTHING WORKS IS DRAWN OVER, AT ITS LEVEL (CI, 2026-12-07: a long task's first open, read
     # before the worker wrote its last turn over (rest), sent that turn whole - every diff and output - as one at work, and said it done)
@@ -2514,6 +2516,6 @@ def beside(store, tid: int, out: list, at_work: bool, hold_, ending: bool = Fals
             # ...AND A HOLD IS NEVER SAID UNDER A TURN AT WORK (the owner's live task, 2026-12-08: "working" and its dots, and under them "You have
             # not trusted ... until you do" - a read begun before his Trust judged the hold, and found the turn his press started at work): the turn
             # is the foot of the chat while it works; a hold that still stands is said once it ends
-            'hold': {**{k: hold_[k] for k in ('line', 'person', 'org', 'through')}, **({'line': hold_.get('joined') or hold_['line']} if turns else {})}
+            'hold': {**{k: hold_[k] for k in ('line', 'person', 'org', 'seen')}, **({'line': hold_.get('joined') or hold_['line']} if turns else {})}
                     if hold_ and not at_work else None,
             'ran': bool(turns)}

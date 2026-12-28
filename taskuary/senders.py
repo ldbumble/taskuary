@@ -18,7 +18,7 @@ Items evidence, and chat channels inside a workspace the owner controls. "Has wr
 NOT one of them - a stranger's own earlier mail, a historical import or a retry never turns them
 into someone the owner deals with.
 """
-import json, re
+import hashlib, json, re
 from loguru import logger
 
 from .projects import PUBLIC_MAIL
@@ -74,15 +74,15 @@ def sender_org(store, m: dict) -> dict:
     return {k: v for k, v in (('domain', '' if d in PUBLIC_MAIL else d), ('tenant', tenant)) if v}
 
 
-def trust_org(store, tid: int, actor: str) -> dict:
+def trust_org(store, tid: int, actor: str, seen: str = '') -> dict:
     """The owner's word that the task's opener's whole organisation is theirs: its mail domain (and, from Teams, its tenant) - or its
     Slack workspace - joins trusted_orgs, and the task is vouched for. Raises ValueError when there is no organisation to name (a
-    public mail domain, a sender nobody can place)."""
+    public mail domain, a sender nobody can place). `seen`: as raise_to's."""
     from . import origin
     m = whom(store, store.list_messages(tid), since(store.get_task(tid) or {}))
     if not m: raise ValueError('nobody else wrote on this task')
     if (ch := str(m.get('Channel') or '').lower()) in TRACKERS + ALERTS:          # a project's or an alert source's every item, from now on
-        store.remember_trust(ch, _place(m), 'you trust this source'); origin.raise_to(store, tid, 'trusted', actor)
+        with store.one_write(): origin.raise_to(store, tid, 'trusted', actor, seen); store.remember_trust(ch, _place(m), 'you trust this source')
         return {'domain': '', 'tenant': '', 'name': str(m.get('SourceName') or '')}
     if not (o := sender_org(store, m)):
         d = _domain(m.get('FromEmail'))
@@ -92,8 +92,9 @@ def trust_org(store, tid: int, actor: str) -> dict:
     hit = next((x for x in orgs if any(o.get(k) and x.get(k) == o[k] for k in _ORG_KEYS)), None)
     if hit: hit.update({k: v for k, v in o.items() if v and not hit.get(k)})
     else: orgs.append(o)
-    store.set_setting('trusted_orgs', json.dumps(orgs), actor)
-    origin.raise_to(store, tid, 'trusted', actor)
+    with store.one_write():
+        store.set_setting('trusted_orgs', json.dumps(orgs), actor)
+        origin.raise_to(store, tid, 'trusted', actor, seen)
     return {'domain': o.get('domain', ''), 'tenant': o.get('tenant', ''), **{k: o[k] for k in ('team', 'name') if o.get(k)}}
 
 
@@ -643,6 +644,13 @@ def since(t: dict, through: int | None = None):
     "past(message): is this line one the task's vouch (or `through`, a lift's own line) does not cover?"
     n, late = int(t.get('TrustedThrough') or 0) if through is None else int(through), joined_late(t)
     return lambda m: int(m.get('MessageId') or 0) > n or int(m.get('MessageId') or 0) in late
+def unvouched(t: dict, msgs) -> str:
+    """WHICH MESSAGES A TRUST PRESS ON THIS TASK COVERS, as one name: everyone's but his own that no earlier press did. By who is in it, never by
+    the newest: an older mail that joins the task late is as new to him as one just written."""
+    from .ingest import is_ours
+    past = since(t)
+    return hashlib.sha1(','.join(str(i) for i in sorted(int(m['MessageId']) for m in msgs if past(m) and not is_ours(m))).encode()).hexdigest()[:12]
+class Moved(ValueError): "Somebody else wrote on the task since the Trust he pressed was drawn."
 def joined_late(t: dict) -> set: return {int(x) for x in str(t.get('JoinedLate') or '').split(',') if x.strip().isdigit()}
 # ...AND THE LINES HIS OWN PRESS PUT ON A TASK ARE COVERED BY IT, AS THE ITEM IT STARTED ON IS (walk 34: four FYIs on one box, "One line each" -
 # three reached the agent as "Not passed - sender not verified"). Those lines only: never their senders (a later line from them is judged on

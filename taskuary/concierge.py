@@ -5462,8 +5462,9 @@ def recover(store, op: dict, actor: str = 'owner') -> dict:
     # A START REFUSED FOR A STRANGER (origin.launch_mode): the way on is the owner's word on the sender - Trust and start, the same
     # proposal told to vouch first (server._run_kind) - never a Try again that is refused the same way, never another tool
     if st == 'error' and op.get('targetKind') == 'task' and o.get('code') == 'stranger':
+        from . import origin
         chips = [c for c in chips if c.get('verb') != 'retry']
-        chips.insert(0, {'verb': 'revise', 'op': op['id'], 'params': {**(op.get('params') or {}), 'trust': True},
+        chips.insert(0, {'verb': 'revise', 'op': op['id'], 'params': {**(op.get('params') or {}), 'trust': True, 'trust_seen': (origin.hold(store, op.get('target')) or {}).get('seen') or ''},
                          'label': buttons.label('trust_start'), 'hint': buttons.hint('trust_start'),
                          'settles': any(row[0] == op.get('kind') and row[2] for row in PROPOSALS.values())})
     # nothing here fixes it and pressing again will not: the bug report, with what went wrong filled in (failures.chips)

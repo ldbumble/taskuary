@@ -1897,7 +1897,7 @@ def _run_kind(op: dict, background: BackgroundTasks):
     kind, tid, mid, p = op['kind'], op['target'], op['target'], op['params'] or {}
     # TRUST AND START (the owner, 2026-10-22: "if i hit go then it should start anyway"): the owner's word on the sender first - the
     # page's Trust them - then the very start that was refused, so one press does both
-    if p.get('trust') and op.get('targetKind') == 'task' and store.get_task(tid): _vouch(tid)
+    if p.get('trust') and op.get('targetKind') == 'task' and store.get_task(tid): _vouch(tid, seen=str(p.get('trust_seen') or ''))
     if kind == 'task.create_from_message':
         k = str(p.get('kind') or 'task').lower()
         # WHAT THE OWNER SAID IN THE AGENT BOX starts it with those words (the owner, 2026-10-23): the chat road opened on the task's
@@ -2132,7 +2132,7 @@ def _run_kind(op: dict, background: BackgroundTasks):
     if kind == 'task.clarify':
         return clarify_with_sender(tid, ClarifyBody(body=str(p.get('text') or ''), message_id=int(p['message_id']) if str(p.get('message_id') or '').isdigit() else None))
     # the owner vouching for a stranger's task (origin.raise_to) - a page press only: not in toolcatalog.PURPOSE, so no chat can vouch
-    if kind == 'task.trust': return task_trust(tid, str(p.get('scope') or ''))
+    if kind == 'task.trust': return task_trust(tid, str(p.get('scope') or ''), str(p.get('seen') or ''))
     if kind == 'agent.continue': return continue_work(tid, ContinueBody(note=str(p.get('note') or '') or None, context=str(p.get('context') or '') or None,
                                                                          images=prompt_images(p.get('images'))))
     if kind == 'review.reject': return decide(tid, DecideBody(verb='reject'))
@@ -2548,16 +2548,18 @@ def worker_answers(task_id: int, body: WorkerAnswersBody):
 
 
 @app.post('/api/tasks/{task_id}/trust')
-def task_trust(task_id: int, scope: str = '', through: int | None = None):
+def task_trust(task_id: int, scope: str = '', seen: str = ''):
     """The owner vouches for everything on this task so far (origin.raise_to). Not on guard.AGENT_WRITES, so a session
     cannot vouch for itself; a stranger who writes afterwards lowers it again. `scope` 'org': for the sender's whole organisation
-    (senders.trust_org) - everyone at that domain, by mail or Teams, from now on. `through`: the newest message his card covered (origin.hold)."""
-    from . import origin, ingest as _ing
+    (senders.trust_org) - everyone at that domain, by mail or Teams, from now on. `seen`: the messages the Trust he pressed was drawn for
+    (senders.unvouched) - others on the task by now, and nobody is trusted: he reads the new state first."""
+    from . import origin, senders, ingest as _ing
     if not store.get_task(task_id): raise HTTPException(404, 'task not found')
     # ...a press that lifts nothing starts nothing new (pressed twice, or on the phone and the desk) - it hands only what was never given (_trusted_starts)
     lifts = store.task_has_tag(task_id, _ing.HOLD_TAG) or origin.of_task(store, task_id)[0] == 'stranger'
     h = origin.hold(store, task_id) or {}
-    try: org, others = _vouch(task_id, scope, through)
+    try: org, others = _vouch(task_id, scope, seen)
+    except senders.Moved as e: raise HTTPException(409, str(e))
     except ValueError as e: raise HTTPException(422, str(e))
     o, why = origin.of_task(store, task_id)
     started, said = _trust_start(task_id, lifts, org or h.get("who"))
@@ -2568,14 +2570,14 @@ def task_trust(task_id: int, scope: str = '', through: int | None = None):
             **({'released': others} if others else {})}
 
 
-def _vouch(task_id: int, scope: str = '', through: int = None) -> tuple:
+def _vouch(task_id: int, scope: str = '', seen: str = '') -> tuple:
     """THE ONE TRUST PRESS (the task page, the phone, Trust and start): the sender its press names is trusted (origin.raise_to ->
     senders.vouch), or with scope 'org' their organisation (senders.trust_org) - and since a trust is a person's, not a task's, every
     other task their words held starts at once, as this one does (the owner, 2026-11-11). -> (org or None, [the other tasks it started]).
     Raises ValueError where there is no organisation to name."""
     from . import origin, senders
     was = origin.held_tasks(store, but=task_id, whole=scope == 'org')
-    org = senders.trust_org(store, task_id, ACTOR) if scope == 'org' else origin.raise_to(store, task_id, 'trusted', ACTOR, **({'through': through} if through else {}))
+    org = senders.trust_org(store, task_id, ACTOR, seen) if scope == 'org' else origin.raise_to(store, task_id, 'trusted', ACTOR, seen)
     others = []
     # ...each start that breaks is kept on its own task (_trust_start), never in the way of the one he pressed
     return org, [t for t in origin.released(store, was) if _trust_start(t)[0] is not None]
@@ -2888,7 +2890,7 @@ def _task_read(task_id: int, whole: bool = False):
                        # ...and the presses that trust them, in the same words as the held box's (senders.trust_offer)
                        # ...but none on his own task where only a notice kept from its agent made it a stranger's (origin.quiet): it holds nothing and
                        # names nobody to vouch for, so the offer fell back to his opener - trusted already, and their whole domain with them
-                       **({'trust': _trust_offer(task_id, msgs)} if held or o['origin'] == 'stranger' and not origin.quiet(store, task_id) else {}),
+                       **({'trust': _trust_offer(task_id, msgs), 'seen': senders.unvouched(d['task'], msgs)} if held or o['origin'] == 'stranger' and not origin.quiet(store, task_id) else {}),
                        # ...and whether the task is HELD for them (origin.hold): then the chat says so with its one Trust, and Came from says
                        # nothing more (the owner, 2026-11-11: Trust only on the task; the audit, 2026-11-15: two sentences, three Trust buttons)
                        **({'held': True} if held else {}),

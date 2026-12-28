@@ -175,9 +175,9 @@ export const ArrivedWords = ({ words, head = null, className = "tq-aui-arrived-w
 };
 // ...AND A LINE KEPT FROM THE AGENT CARRIES ITS WAY ON (walk 8, 2026-12-03: "Not passed to the agent - sender not verified" with nothing to
 // press anywhere): his Trust, on the line itself - the one Trust press (server.task_trust), which hands the agent what was kept
-const KeptTrust = ({ tid, label, onChanged }) => {
+const KeptTrust = ({ tid, label, seen, onChanged }) => {
   const [busy, setBusy] = useState(false), [err, setErr] = useState("");
-  const trust = () => { setBusy(true); setErr(""); trustTask(tid).then(() => onChanged?.()).catch((e) => { setErr(errText(e)); setBusy(false); }); };
+  const trust = () => { setBusy(true); setErr(""); trustTask(tid, "", seen).then(() => onChanged?.()).catch((e) => { setErr(errText(e)); setBusy(false); onChanged?.(); }); };
   return <><button type="button" className="tq-aui-arrived-more-btn" data-tq-trust-sender="" {...TRUST_PRESS} disabled={busy} onClick={trust}>{busy ? "Starting…" : label}</button>
     {!!err && <span className="tq-aui-arrived-kept">{err}</span>}</>;
 };
@@ -200,7 +200,7 @@ const Arrived = ({ mail, prev = null, tid = null, onChanged = null, row = null }
     {!!x.earlier?.length && <Earlier mail={x.earlier} />}
     {/* ...a notice kept from the agent says so on itself, in one line (origin.QUIET_LINE, the owner 2026-11-25) */}
     {!!x.kept && <span className="tq-aui-arrived-kept" data-tq-arrived-kept="">{x.kept}</span>}
-    {!!x.kept && !!x.trust && !!tid && <KeptTrust tid={tid} label={x.trust} onChanged={onChanged} />}
+    {!!x.kept && !!x.trust && !!tid && <KeptTrust tid={tid} label={x.trust} seen={x.seen} onChanged={onChanged} />}
   </div>;
 });
 // ...what came in as a row of the chat, drawn again only when it changed (Conversation)

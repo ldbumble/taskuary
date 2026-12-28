@@ -1271,6 +1271,7 @@ def seed_agent_day(store, f) -> int:
     said(t, 285.6, 'turn', None,
          {'did': f'Built **[Vendor spend, weekly](#report={sid})** on six months of AP payments, beside your reports. It refreshes Mondays at 7:00. '
                  f'The last 7 days came to **${last:,.0f}**; Alvarez Supply is the biggest vendor, **{alvarez:.0%}** of all spend. '
+                 f'Its invoice that is past due is {_task_link(store, "Invoice 88213 - past due")}. '
                  'She asked on Teams.'})
 
     # 4. A RESEARCH ANSWER with its sources, and the decision it leaves with the owner

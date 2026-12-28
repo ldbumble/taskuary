@@ -68,7 +68,7 @@ const SCENES = {
     for (const tid of ctx.tids) {
       try { await open(tid, 3000); } catch { continue; }
       ctx.chats.push({ tid, frame: await newest(), ...(await page.evaluate((tid) => { const p = document.querySelector(`[data-tq-task-page="${tid}"]`);
-        return { report: !!p.querySelector('.tq-aui-viewport a[href^="#report="]'), card: !!p.querySelector(".tq-turn-frame"), box: !!p.querySelector("textarea"),
+        return { report: !!p.querySelector('.tq-aui-viewport a[href^="#report="]'), task: !!p.querySelector('.tq-aui-viewport a[href^="#task="]'), card: !!p.querySelector(".tq-turn-frame"), box: !!p.querySelector("textarea"),
           sends: !!p.querySelector(':is([data-tq-review-kind="email"], [data-tq-review-kind="reply"])[data-tq-act-state="waiting"] [data-tq-press="approve"]') }; }, tid)) });
     }
   },
@@ -100,22 +100,19 @@ const SCENES = {
     await page.click(`[data-tq-task-page="${c.tid}"] [data-tq-act-state="waiting"] [data-tq-press="approve"]`);
     await page.waitForResponse((r) => /\/(send|decide)$/.test(new URL(r.url()).pathname)); await quiet(2500);
   },
-  // a link to a task and one to a report, each clicked where it stands in a chat: the task's in the finished chat the demo keeps, whose agent
-  // names the tasks that wait (it stood in Ask Taskuary's answer until that box went, 0.5.1.18)
+  // a link to a task and one to a report, each clicked where it stands in a chat: the demo's agent names both in its answer about vendor spend (the
+  // task's stood in Ask Taskuary's answer until that box went, 0.5.1.18)
   async links(ctx, run) {
     run.links = [];
-    const named = await page.evaluate(async (title) => { const t = localStorage.getItem("taskuary_token"), r = await fetch("/api/tasks", { headers: t ? { "X-Taskuary-Token": t } : {} });
-      return ((await r.json()).data || []).find((x) => x.Title === title)?.TaskId; }, "This morning, and whether Thursday holds");
-    if (named) { await open(named, 20000); await page.waitForSelector('.tq-aui-viewport a[href^="#task="]', { timeout: 15000 }).catch(() => 0); await cam(1); run.links.push(...(await page.evaluate(probe("links", { max: 2 })))); await cam(0); }
-    const c = ctx.chats.find((c) => c.report);
-    if (c) { await open(c.tid); await cam(1); run.links.push(...(await page.evaluate(probe("links", { max: 2 })))); }
+    const c = ctx.chats.find((c) => c.report && c.task) || ctx.chats.find((c) => c.report);
+    if (c) { await open(c.tid); await cam(1); run.links.push(...(await page.evaluate(probe("links", { max: 3 })))); }
     await cam(0);
   },
   // a chat with a card, drawn in each theme: the page's brightness, and a card's words against the card
   async themes(ctx, run) {
     const tid = ctx.chats.find((c) => c.card).tid; run.themes = {};
     for (const theme of ["dark", "light"]) {
-      await page.emulateMediaFeatures([{ name: "prefers-color-scheme", value: theme }]); await home(); await open(tid);
+      await page.emulateMediaFeatures([{ name: "prefers-color-scheme", value: theme }]); await load(); await open(tid);
       run.themes[theme] = await page.evaluate(probe("theme", tid));
     }
   },
@@ -134,7 +131,7 @@ const beside = async () => {
     const run = { width: w, scene: "browser", frames: [], marks: [], opens: [], shots: [], played: {}, errors: {} };
     try {
       await cam(1).catch(() => {}); await page.setViewport({ width: w, height: hgt, deviceScaleFactor: 1 });
-      await home(); await open(tid, 20000);
+      await load(); await open(tid, 20000);
       await page.waitForSelector(`[data-tq-task-page="${tid}"] [data-tq-browser-layout="split"]`, { timeout: 15000 }); await quiet(1500);
       await click('[data-tq-browser-layout] button[title^="hide the browser"]'); await page.waitForSelector("[data-tq-browser-edge]", { timeout: 8000 }); await quiet(1500);
       await click("[data-tq-browser-edge]"); await page.waitForSelector('[data-tq-browser-layout="split"]', { timeout: 8000 }); await quiet(1500);

@@ -50,6 +50,43 @@ def run_task(s, src):
     return s.create_task({'Title': 'run', 'Kind': 'general', 'Status': 'open', 'Source': 'workflow', 'SourceRef': f"workflow:{src['SourceId']}"}, 'o')
 
 
+def test_routine_can_switch_between_all_three_outcomes_without_changing_its_schedule():
+    s = MemoryStore()
+    src = source(s, [dict(id='s1', kind='agent', label='Check', prompt='Check totals')], daily_at='09:00')
+    tid = run_task(s, src)
+    for choice, label in [({'keep_open': True}, 'Keep open'),
+                          ({'show_result': False}, 'Mark done and remove from Tasks'),
+                          ({'show_result': True}, 'Mark done and keep in Tasks until read')]:
+        card, error = workflows.change_of(s, tid, choice)
+        assert not error, error
+        assert next(r['now'] for r in card['rows'] if r['label'] == 'After success') == label
+        flow.apply(s, src['SourceId'], card['flow'], 'owner', patch=card['patch'])
+        saved = workflows.cfg_of(s.get_source(src['SourceId']))
+        assert workflows.result_words(saved) == label
+        assert saved['daily_at'] == '09:00'
+
+
+@pytest.mark.parametrize('choice,result,visible', [
+    (None, 'receipt', False), (None, 'information', True), (None, None, True),       # ...a reading that named no kind keeps the result
+    (True, 'receipt', True), (False, 'information', False),
+])
+def test_agent_handoff_uses_routine_preference_before_automatic_result(choice, result, visible):
+    s = MemoryStore()
+    src = source(s, [dict(id='s1', kind='agent', label='Check', prompt='Check totals')], show_result=choice)
+    tid = run_task(s, src)
+    rid = s.add_report_run(src['SourceId'], dict(at='2026-01-01 08:00:00', type='flow', task_id=tid))
+    s.set_report_run_steps(rid, [{'kind': 'agent', 'status': 'ok'}], False, None)
+    verdict = dict(done=True, waiting=False, result=result, why='')
+    with mock.patch('taskuary.llm.build_llm', return_value=object()), \
+         mock.patch('taskuary.llm.ask_json', return_value=mock.Mock(data=verdict)), \
+         mock.patch('taskuary.taskstate.at_work', return_value=False), \
+         mock.patch('taskuary.taskstate.task_state', return_value=mock.Mock(key='agentdone')), \
+         mock.patch('taskuary.taskstate.standing', return_value={}):
+        workflows.settle_run(s, tid, 'Finished')
+    assert s.get_task(tid)['Status'] == 'done'
+    assert s.get_report_run(rid)['showResult'] is visible
+
+
 def test_report_survives_session_cleanup_and_a_later_silent_run():
     from taskuary import processing_unread
     s = MemoryStore()
@@ -91,7 +128,7 @@ def test_waiting_for_a_choice_is_neither_a_failure_nor_a_completed_run(done, wai
     src = source(s, [], prompt='Prepare the selected option', show_result=False)
     tid = run_task(s, src)
     rid = s.add_report_run(src['SourceId'], dict(at='2026-01-01 08:00:00', type='agent', task_id=tid))
-    verdict = dict(done=done, waiting=waiting, show=True, why='test verdict')
+    verdict = dict(done=done, waiting=waiting, result='information', why='test verdict')
     with mock.patch('taskuary.llm.build_llm', return_value=object()), \
          mock.patch('taskuary.llm.ask_json', return_value=mock.Mock(data=verdict)) as judge, \
          mock.patch.object(workflows, 'close_run') as close:

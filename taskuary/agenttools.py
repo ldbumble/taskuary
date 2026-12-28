@@ -367,7 +367,8 @@ TOOLS = {
                     'presses': {'type': 'array', 'items': {'type': 'object'}, 'description': 'routine: [{site, button}] its runs click without waiting'},
                     'goal': {'type': 'string', 'description': 'Requested end result, including any action requiring approval'},
                     'done_when': {'type': 'string', 'description': 'Evidence the end result was achieved'},
-                    'show_result': {'type': 'boolean'},
+                    'keep_open': {'type': 'boolean', 'description': 'Routine: true only if the owner wants the task left open after success.'},
+                    'show_result': {'type': 'boolean', 'description': 'Routine: true to close and keep requested information until read, false to close and remove successful actions from Tasks. Verification is a receipt.'},
                     'how': {'type': 'string', 'enum': list(GIT_HOW)},
                     'attach': _ATTACH, 'why': {'type': 'string', 'description': 'what it does, checks made, your advice'}, 'replaces': {'type': 'string', 'description': 'an unsent card: its id, or who it was to'}},
                  'additionalProperties': True}, ('POST', '/api/agent/propose')),
@@ -2489,7 +2490,7 @@ def git_act(store, tid: int, a: dict) -> dict:
 
 # A ROUTINE IS NAMED BY ONE FIELD, AND ONE CALL MAKES OR CHANGES IT (walk 26: five calls to change one routine - "save_routine" with its name,
 # "change_routine" refused for `routine`, a `title` that renamed it): one he has by that title or number is changed, a new title is a new one
-ROUTINE = ('prompt', 'script', 'reads', 'flow', 'skill', 'browser', 'presses', 'auto_email_to', 'daily_at', 'cron', 'every_minutes', 'goal', 'done_when', 'show_result', 'rename', 'why')
+ROUTINE = ('prompt', 'script', 'reads', 'flow', 'skill', 'browser', 'presses', 'auto_email_to', 'daily_at', 'cron', 'every_minutes', 'goal', 'done_when', 'keep_open', 'show_result', 'rename', 'why')
 def routine_act(store, a: dict, tid=None) -> dict:
     from . import skills, workflows
     from .proposals import ADDS

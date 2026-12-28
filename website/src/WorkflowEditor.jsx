@@ -8,6 +8,7 @@ import { Alert, Autocomplete, Box, Button, Chip, CircularProgress, MenuItem, Sel
 import PlayArrowIcon from "@mui/icons-material/PlayArrow";
 import DeleteOutlineIcon from "@mui/icons-material/DeleteOutline";
 import api from "./api";
+import { routineOutcome, routineOutcomes, outcomeSettings } from "./routineOutcome.js";
 import { SkillDetail } from "./SkillShelf.jsx";
 import { label as btnLabel } from "./buttons.js";
 import { BORDER, DIM, FAINT, INK, card } from "./theme.jsx";
@@ -134,7 +135,7 @@ export default function WorkflowEditor({ sourceId, sources, connectors, types, d
       const { data } = await api.post("/api/workflows/compose", { ask: askFor(cfg, names) });
       if (data.config?.flow?.length) {
         setCfg((c) => ({ ...c, flow: data.config.flow, ...(data.config.repair ? { repair: data.config.repair } : {}),
-          ...(c.show_result === undefined && typeof data.config.show_result === "boolean" ? { show_result: data.config.show_result } : {}) }));
+          ...(!c.keep_open && c.show_result === undefined && routineOutcome(data.config) ? outcomeSettings(routineOutcome(data.config)) : {}) }));
         setMsg({ ok: true, text: `${data.explain || "Drafted as steps."} Test each step, then Save - nothing is saved yet.` });
       } else if (data.questions?.length) setMsg({ ok: false, text: `It needs to know: ${data.questions.join(" ")}` });
       else if (data.config) setMsg({ ok: true, text: "It reads as work for an agent's hands throughout, so it stays one prompt." });
@@ -360,18 +361,14 @@ export default function WorkflowEditor({ sourceId, sources, connectors, types, d
             <Typography variant="caption" sx={{ color: DIM }}>{replacesRuns(cfg) ? "each run replaces the last one, in one task" : "each run is a task of its own"}</Typography>
           </Box>
         </Field>
-        <Field label="After a successful run" hint="Failures and requests for approval still appear.">
-          <Select size="small" value={cfg.keep_open ? "open" : typeof cfg.show_result === "boolean" ? String(cfg.show_result) : "auto"}
-            onChange={(e) => {
-              const value = e.target.value;
-              setCfg((c) => ({ ...c, keep_open: value === "open", show_result: ["true", "false"].includes(value) ? value === "true" : null }));
-            }}
+        <Field label="After a successful run" hint="Failures and requests for your input stay open. All runs stay in history.">
+          <Select size="small" value={routineOutcome(cfg)} displayEmpty
+            renderValue={(value) => routineOutcomes[value] || "Automatic — keep reports, clear confirmations"}
+            onChange={(e) => setCfg((c) => ({ ...c, ...outcomeSettings(e.target.value) }))}
             inputProps={{ "aria-label": "After a successful run" }} fullWidth>
-            <MenuItem value="open">Keep the task open for my decision</MenuItem>
-            <MenuItem value="true">Keep the result until I read it</MenuItem>
-            <MenuItem value="false">Clear the task when the work is done</MenuItem>
-            <MenuItem value="auto">Automatic (let the agent decide, clear step-only runs)</MenuItem>
+            {Object.entries(routineOutcomes).map(([value, label]) => <MenuItem key={value} value={value}>{label}</MenuItem>)}
           </Select>
+          {routineOutcome(cfg) && <Button size="small" onClick={() => setCfg((c) => ({ ...c, ...outcomeSettings("") }))}>Reset to automatic</Button>}
         </Field>
         <Box component="details" sx={{ mt: 1, borderTop: `1px solid ${BORDER}`, pt: 1.5 }}>
           <Box component="summary" sx={{ cursor: "pointer", color: DIM, fontSize: 12.5, fontWeight: 600 }}>More</Box>

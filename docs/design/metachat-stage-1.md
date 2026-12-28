@@ -5,6 +5,38 @@ Review only. Please do not edit this branch: Claude makes the changes your revie
 Read with `r1-home.md` (the design) and `metachat-review.md`, both in the main folder and not committed here. Stage 1 is the design's step 1
 (foundation) and the half of step 2 that needs no model: see every agent, decide what waits.
 
+## Codex's fifth review: what was done
+
+All ten findings were real. Two of them (2 and 3) were ours. Before any fix, every road from "he sent something" to "the agent has it" was listed, and
+each now has one place that says taken and one that says failed:
+
+| Road | Taken | Failed |
+|---|---|---|
+| Chat | `take_kept`; for a turn that must first find its AI, `line_over` once it has one | the session's own `except` |
+| Coding agent over ACP | `take_kept` | its start's `except` |
+| Terminal that asks | `_put`'s `settle` | the same |
+| Terminal at rest | `waitroom._typed`, on the typing's own word | the same |
+| Phone, Teams, MetaChat | none of their own: they call the roads above | |
+
+| # | Finding | What was done |
+|---|---|---|
+| 1 | "He saw no question" was left out | It is said (`target: ""`). Such a line waits by the box while a question stands, and neither answers it nor sets it aside. A caller that names nothing keeps today's meaning |
+| 2 | A row that waited for good | The reply says whether a line was kept. Where none was, the row goes, and the question's card says Sending, then Answered, with his words |
+| 3 | A start with no AI kept the question answered | It is answered once the turn has its AI. The browser walk found the other half: the card read only the newest run's record while the box read the task's, so the card stayed "Answered" over a box asking again. Both read the task's |
+| 4 | A pick with a file | The phone refuses it with the same sentence, choices kept. Teams and Slack say that a file was not taken |
+| 5 | Choices, acts and the shown question kept apart | One write, after the send succeeds; a message sent later carries its own |
+| 6, 7 | A guessed keystroke; a parked line said as given | The caller that resolved a pick says so; the typing's own word files the line |
+| 8 | Commas and line breaks in a numbered answer | Kept. After a restart a group is still answered as before |
+| 9 | A question asked again kept its old pick | The picker opens empty |
+| 10 | The failed row lost its chips | Kept, and sent by Try again |
+
+`waitroom._deliver`'s second typing, the guess on digits, the doubled binding in the phone and the Assistant, and the unused `agent` are gone.
+
+`browser/answers.mjs` is the walk: a terminal's question answered from the box (on its way, there, not there and tried again) and a chat's that comes back.
+
+**Left as it is.** An answer typed to a terminal is drawn on its question's card, not as a bubble of his, because no line of it is filed. The card grows by
+one line for it.
+
 ## Codex's fourth review: what was done
 
 Every open finding was real. The operation was right, but the real screens did not feed it, and the door test hid that by supplying the question's name itself.

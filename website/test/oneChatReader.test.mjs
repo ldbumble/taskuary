@@ -221,3 +221,36 @@ test("a line typed under a question names it as it stood when he pressed Enter, 
     assert.match(v.el.textContent, /plans\.txt/, "the file he added since is still in his box");
   } finally { globalThis.__POST = null; v?.end(); forget(7); localStorage.clear(); }
 });
+
+test("an answer given straight to its agent leaves no row waiting: its question's card says what became of it, a failure keeps the row, and a question that comes back can be picked again", async () => {
+  const { mount, push } = await page(), posts = []; let v = null, rev = 300, server, reply;
+  const q = (target, more) => ({ request_id: "r1", target, text: "Which plan should I renew?", choices: [], open: false, answer: "", ...more });
+  const read = (asked, more) => list(rev, [mail, line, turn("done", 1)], { asked: { [turn("done", 1).id]: [asked] }, ...more });
+  const put_ = async (asked, more) => { rev += 1; server = read(asked, more); push({ type: "task-changed", task_id: 7 }); await wait(700); };
+  const asking = (target) => ({ asking: { request_id: "r1", target, line: true, kind: "input_needed", text: "Which plan should I renew?", open: true }, answers: target });
+  globalThis.__READ = async () => ({ data: server });
+  globalThis.__POST = (u, b) => (/assistant\/messages$/.test(u) ? (posts.push(b), reply()) : Promise.resolve({ data: {} }));
+  const box = () => v.el.querySelector("textarea"), rows = () => (v.el.textContent.match(/The blue plan/g) || []).length;
+  const say = async (text) => { Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, "value").set.call(box(), text); box().dispatchEvent(new window.Event("input", { bubbles: true })); await wait(30);
+    box().dispatchEvent(new window.KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true })); await wait(150); };
+  try {
+    localStorage.clear(); server = read(q("q1", { open: true }), asking("q1")); v = mount({ TaskId: 7, Kind: "coding", Status: "open", Title: "Renew the plan" }); await wait(150);
+    // ...on its way: the row goes, the card says so and carries his words, and it is said once
+    reply = () => { rev += 1; server = read(q("q1", { answer: "The blue plan", own: true, sending: true })); return Promise.resolve({ data: { reply: "", kept: false, state: "sending" } }); };
+    await say("The blue plan"); await wait(300);
+    assert.equal(posts[0].target, "q1"); assert.match(v.el.textContent, /Sending…/); assert.doesNotMatch(v.el.textContent, /✓ Answered/); assert.equal(rows(), 1, v.el.textContent);
+    // ...delivered
+    await put_(q("q1", { answer: "The blue plan", own: true })); assert.match(v.el.textContent, /✓ Answered/); assert.doesNotMatch(v.el.textContent, /Sending…/); assert.equal(rows(), 1);
+    // ...failed: the row stays with Try again, and the question is still there to answer
+    await put_(q("q2", { open: true }), asking("q2")); reply = () => Promise.reject(Object.assign(new Error("x"), { response: { data: { detail: "The terminal is gone" } } }));
+    await say("The blue plan"); assert.ok(v.el.querySelector("[data-tq-try-again]")); assert.match(v.el.textContent, /The terminal is gone/);
+    reply = () => { rev += 1; server = read(q("q2", { answer: "The blue plan", own: true })); return Promise.resolve({ data: { reply: "", kept: false, state: "delivered" } }); };
+    v.el.querySelector("[data-tq-try-again]").click(); await wait(450); assert.equal(posts.at(-1).target, "q2"); assert.equal(v.el.querySelector("[data-tq-try-again]"), null); assert.equal(rows(), 1);
+    // ...a pick that did not get there: the question is his again, by the same name, and his click presses again
+    const picks = (more) => q("q3", { choices: ["Basic", "Pro"], ...more }), press = () => [...v.el.querySelectorAll("button")].find((b) => b.textContent.trim() === "Pro");
+    await put_(picks({ open: true }), asking("q3")); let n = posts.length;
+    reply = () => { rev += 1; server = read(picks({ answer: "Pro", own: true, sending: true })); return Promise.resolve({ data: { reply: "", kept: false, state: "sending" } }); };
+    press().click(); await wait(450); assert.equal(posts.length, n + 1);
+    await put_(picks({ open: true }), asking("q3")); press().click(); await wait(300); assert.equal(posts.length, n + 2, "the card that came back took no press");
+  } finally { globalThis.__POST = null; v?.end(); forget(7); localStorage.clear(); }
+});

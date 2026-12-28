@@ -223,14 +223,76 @@ def test_his_answer_is_on_its_way_until_a_turn_takes_it_and_there_once_it_has(ch
     assert not ws.stands(chat.s, chat.tid, t)
 @doors(CHAT)
 def test_a_turn_that_could_not_start_under_his_answer_gives_the_question_back(chat, show, say):
-    t = waits(chat)[0]
-    with mock.patch.object(general, 'say_line', side_effect=RuntimeError('no AI is connected')):
-        tried(say, chat, show(chat), 'Pro'); until = time.time() + 5
-        while not waits(chat) and time.time() < until: time.sleep(.02)
-    assert waits(chat) == [t] and not general._kept_rows(chat.s, chat.tid) if hasattr(general, '_kept_rows') else waits(chat) == [t]
+    "No AI is connected - his real session, which takes his line and only then finds it has none to run on."
+    from taskuary import events
+    chat.s.add_comment(chat.tid, 'assistant', general.ASSISTANT_TYPE, 'I compared the plans.')
+    t = waits(chat)[0]; seen = show(chat); chat.s.save_session(chat.tid, 'cli:claude', None, 'conv1', 'k')
+    with mock.patch.object(general.llm_mod, 'build_llm', return_value=None):
+        tried(say, chat, seen, 'Pro'); until = time.time() + 8
+        while not chat.s.last_worker_event(chat.tid, kinds=('failed',)) and time.time() < until: time.sleep(.02)
+    assert page(chat) == t, 'his to answer again, on his screen'
+    got = chat.c.get(f'/api/tasks/{chat.tid}/conversation').json(); assert [q['open'] for a in got['asked'].values() for q in a] == [True], 'and on its card'
+    assert not [e for e in events.pending(chat.s, chat.tid) if e['kind'] == 'said'], 'his failed words are not told beside the answer he gives next'
 def test_a_line_he_takes_back_gives_its_question_back(w, monkeypatch):
     "A coding agent at rest with no room to start it: his answer waits by the box, and the trash can there is his."
     from taskuary import waitroom
     term.SESSIONS.clear(); monkeypatch.setattr(waitroom, 'deliver', lambda *a, **k: {'delivered': 0, 'state': 'full'}); t = asks(w, None)
     general.to_agent(w.s, w.tid, 'Pro', 'owner', frm='owner', target=t, line_id='l-back', wait=True)
     assert not waits(w); assert general.drop_line(w.s, w.tid, 'l-back')['ok'] and waits(w) == [t]
+
+
+# ── what he sends when he saw no question ─────────────────────────────────────────────────────────────────────────
+def plain(w, words):
+    "The page's box with no question on the screen: the body it posts names none, and says so."
+    r = w.c.post(f'/api/tasks/{w.tid}/assistant/messages', json={**BODY, 'text': words, 'target': page(w) or '', 'line_id': f'l{time.monotonic_ns()}'}); assert r.status_code == 200, r.json()
+def tell_op(w, words): server._run_operation({'kind': 'agent.tell', 'target': w.tid, 'params': {'text': words}}, None)
+@pytest.mark.parametrize('kind', ['input_needed', 'approval_needed'])
+@pytest.mark.parametrize('say', [plain, tell_op], ids=lambda f: f.__name__)
+def test_a_line_he_sent_when_he_saw_no_question_never_answers_the_one_asked_meanwhile(w, say, kind, monkeypatch):
+    from taskuary import waitroom
+    assert not page(w); body = page(w)
+    monkeypatch.setattr(w.p, 'waiting', lambda: True)
+    with monkeypatch.context() as m:
+        real = general.to_agent
+        def meanwhile(*a, **k): m.setattr(general, 'to_agent', real); asks(w, PICKS if kind == 'input_needed' else None, kind); return real(*a, **k)
+        m.setattr(general, 'to_agent', meanwhile); say(w, 'yes, and tell Gail'); time.sleep(.3)
+    t = waits(w); assert len(t) == 1 and not w.p.typed, 'neither answered nor set aside'
+    if say is plain: assert 'yes, and tell Gail' in json.dumps(w.c.get(f'/api/tasks/{w.tid}/conversation').json()), 'kept where he sees it'
+    waitroom.deliver(w.s, w.tid); assert not w.p.typed and waits(w) == t, 'a later look leaves it too'
+    box(w, page(w), 'Pro' if kind == 'input_needed' else 'yes'); assert len(w.p.typed) == 1 and not waits(w)
+    waitroom.deliver(w.s, w.tid); assert 'yes, and tell Gail' in w.p.typed[-1], 'then it goes in as his next line'
+
+
+# ── a line typed at a terminal at rest ───────────────────────────────────────────────────────────────────────────
+@pytest.mark.parametrize('goes,left', [(True, 0), (False, 1)], ids=['heard', 'lost'])
+def test_a_line_typed_at_a_terminal_at_rest_is_with_its_agent_only_once_the_typing_says_so(w, goes, left):
+    w.p.goes = None; heard = []
+    with mock.patch.object(term, 'type_into', side_effect=lambda t, x, done=None, **k: (w.p.typed.append(x), heard.append(done))):
+        plain(w, 'Use the staging copy.'); until = time.time() + 5
+        while not heard and time.time() < until: time.sleep(.02)
+    assert len(general.waiting_lines(w.s, w.tid)) == 1, 'typed is not yet there'
+    heard[0](goes); assert len(general.waiting_lines(w.s, w.tid)) == left
+
+
+# ── the phone ────────────────────────────────────────────────────────────────────────────────────────────────────
+def test_a_pick_with_a_file_is_refused_on_the_phone_and_the_card_stands(w):
+    t = asks(w); phone(w); n = number(w, 'Pro'); was = len(SENT)
+    with out_there(): ra.respond(w.s, 'whatsapp', 'chat1', n, None, images=[a_file(w)])
+    assert 'takes no files' in ' '.join(SENT[was:]) and not w.p.typed and waits(w) == t if isinstance(t, list) else waits(w) == [t]
+    assert not w.p.typed; reply(w, number(w, 'Pro')); assert len(w.p.typed) == 1 and not waits(w)
+
+
+def test_a_card_that_never_arrived_leaves_the_one_he_has(w):
+    asks(w); phone(w); keys = [f'{k}:whatsapp:chat1' for k in (ra.OFFERED_KEY, ra.ACTS_KEY, ra.SHOWN_KEY)]; was = [w.s.get_setting(k) for k in keys]
+    with mock.patch.object(messengers, 'wa_send', side_effect=RuntimeError('offline')), mock.patch.object(ra.time, 'sleep'), concierge.delivering(concierge.PHONE), railwalk.seated('whatsapp:chat1'):
+        with pytest.raises(RuntimeError): ra.send(w.s, 'whatsapp', 'chat1', 'Another\n\nReply with one of:\n1 \u00b7 Archive it\n2 \u00b7 Next', None)
+    assert [w.s.get_setting(k) for k in keys] == was
+    with out_there(): ra.flush_owed(w.s)
+    assert json.loads(w.s.get_setting(keys[0]))[:2] == ['Archive it', 'Next']
+
+
+# ── several answers in one line ──────────────────────────────────────────────────────────────────────────────────
+@pytest.mark.parametrize('line,got', [('1. Pro, the yearly one\n2. Visa', ['Pro, the yearly one', 'Visa']), ('1. Pro\nbut only for Erin\n2. Visa, then Amex', ['Pro\nbut only for Erin', 'Visa, then Amex']),
+                                      ('1 main, 2 raise the cap', ['main', 'raise the cap'])])
+def test_an_answer_keeps_its_commas_and_its_lines(line, got):
+    assert list(ws.split_answers(line, [{'request_id': 'a'}, {'request_id': 'b'}]).values()) == got

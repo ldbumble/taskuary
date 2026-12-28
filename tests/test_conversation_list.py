@@ -1151,7 +1151,7 @@ class TheList(unittest.TestCase):
         step = {'action': 'shell_act', 'sid': general.session_for(self.tid).sid, 'command': 'sqlcmd -Q "UPDATE ledger SET tax = 1"', 'what': 'run an update on the ledger database'}
         rid = proposals.queue(self.s, self.tid, dict(step))['reviewId']
         real, at_keep = general.wait_line, []
-        def keep(store, tid, text, files=None, line_id=None): at_keep.append(bool(store.cx.__dict__.get('held'))); return real(store, tid, text, files, line_id)
+        def keep(store, *a, **k): at_keep.append(bool(store.cx.__dict__.get('held'))); return real(store, *a, **k)
         next_second()                       # (his line in a later second than the card: a stamp is a whole second)
         with mock.patch.object(general, 'wait_line', side_effect=keep): self.say('What does that step change?', 'l-two')
         self.rest()

@@ -203,7 +203,7 @@ test("Enter carries the tokens: New's start and a task's line post them with his
   assert.match(nw, /const things = boxPicks\.list;\s*setSentLine\(about\); setText\(""\);/, "read before the box empties");
   assert.match(nw, /api\.post\("\/api\/start", \{ text: about, [^\n]*\.\.\.\(things\.length \? \{ picked: things \} : \{\}\) \}\)/);
   const gw = src("GeneralWorkspace.jsx");
-  assert.match(gw, /const things = given == null \? boxPicks\.list : \[\];/, "only a line typed in the box carries them");
+  assert.match(gw, /const things = given == null \? boxPicks\.list : own\.things \|\| \[\];/, "a line typed in the box carries them, and its Try again");
   assert.match(gw, /sayLine\(task\.TaskId, \{ text: w, [^\n]*\.\.\.\(things\.length \? \{ picked: things \} : \{\}\) \}/);
   assert.match(gw, /words=\{boxWords\} suggest=\{\{ where: "task", taskId: task\?\.TaskId \?\? null, picks: start \? null : boxPicks \}\}/);
 });

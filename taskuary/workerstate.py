@@ -453,6 +453,14 @@ def carry(store, tid: int, qs: list, sid: str, source: str = None, words: bool =
                text=f"{q['text']} ({' / '.join(q['choices'])})" if words and q['choices'] else q['text'])
 
 
+def waits_unseen(store, tid: int) -> bool:
+    """Does task `tid` wait for his answer now - a question of its agent's, a permission, a questions card? His line sent when he saw none (general.SAW_NONE)
+    neither answers it nor sets it aside: it waits by the box until that is settled. A step on a page is his press's alone, and holds no line."""
+    from .proposals import asks_waiting
+    rs = [_public_request(e) for e in task_requests(store, int(tid))]
+    return any(own_question(r) and r['ask'] == 'question' or r['kind'] == 'approval_needed' and _live(int(tid)) for r in rs) or bool(asks_waiting(store, tid))
+
+
 # HIS LINE TYPED UNDER A QUESTION ANSWERS IT (walk 10, 2026-11-23): an API agent's ask_owner stands while its turn goes on, and the line he
 # typed under "Answer the agent's question..." went into that turn - the agent used it, and every later turn was still told "YOUR QUESTION
 # STILL WAITING FOR THE OWNER" over the box still asking. Its own questions (never a sign-in or a step on the page, which only his press or

@@ -743,7 +743,7 @@ export function SentReview(p) {
 // The box answers it (his line); where every question has choices its Send is that line too (`onAnswer`, the box's own road). Answered, each
 // question is ticked - his words are his line in the chat, never drawn on the card a second time
 // ...answered, by its picks or by his line: the one mark a questions card settles with, on either card
-const ANSWERED = { mark: "approved", label: "✓ Answered" };
+const ANSWERED = { mark: "approved", label: "✓ Answered" }, GOING = { mark: "aside", label: btn("answer_agent", "busy") };
 export function AskedCard({ qs, onAnswer = null }) {
   const [answers, setAnswers] = useState([]), [going, setGoing] = useState(false), [err, setErr] = useState("");
   const open = askedOpen(qs) && !!onAnswer, done = !open && (qs || []).some((q) => q.answer);
@@ -755,11 +755,13 @@ export function AskedCard({ qs, onAnswer = null }) {
     try { await onAnswer(said, qs.find((q) => q.open)?.target); } catch (e) { picks.current.again(); setErr(e?.response?.data?.detail || e?.message || "Your answer did not reach the agent."); } finally { setGoing(false); }
   };
   const picks = useRef(null); picks.current ||= picker();
+  // ...asked again, or his answer did not get there: his click presses it again
+  useEffect(() => { if (open) { picks.current.again(); setAnswers([]); } }, [open, qs?.[0]?.target]);
   const pick = (i, v) => { heldPick(qs[i]?.target, v); setAnswers(picks.current.pick(askedCard(qs), answers, i, v, send)); };
   // ...answered, its words are his line in the chat (its press is that line): the card marks the questions answered and does not repeat them
-  const fields = askFields(askedCard(qs), open ? answers : askedAnswers(qs), open ? pick : null, done);
+  const fields = askFields(askedCard(qs), open ? answers : askedAnswers(qs), open ? pick : null, done).map((f, i) => (qs[i]?.own ? { ...f, said: false } : f));
   // ...answered or passed, the same card: its choices greyed, his pick marked (ReviewCard `settled`)
-  return <ReviewCard id={`ask:${qs?.[0]?.target || ""}`} kind="questions" state={open ? "waiting" : done ? "approved" : "passed"} fields={fields} failed={err} settled={!open} after={done ? ANSWERED : null}
+  return <ReviewCard id={`ask:${qs?.[0]?.target || ""}`} kind="questions" state={open ? "waiting" : done ? "approved" : "passed"} fields={fields} failed={err} settled={!open} after={!done ? null : qs.some((q) => q.sending) ? GOING : ANSWERED}
     press={[]} />;
 }
 

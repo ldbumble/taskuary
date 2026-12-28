@@ -2435,7 +2435,9 @@ def asked_in(store, tid: int, turns: list) -> dict:
             said_ = (got.get('Text') or '') if got else next((w for at, w in lines if at >= ep(e['CreatedAt']) and w), '')
         else: said_ = ''
         out.setdefault(on if on in ids else turns[-1]['id'], []).append({'request_id': rid, 'text': e['Text'], 'choices': choices, 'open': open_, 'answer': said_,
-                                                                            'target': ws.ask_id(e)})
+                                                                            'target': ws.ask_id(e), **({'sending': True} if got and got.get('State') == ws.SENDING else {}),
+                                                                            # ...typed to a terminal, his words are no line of the chat: the card carries them
+                                                                            **({'own': True} if got and said_ and got.get('Source') == 'owner' and not any(said_ in w for _, w in ws.his_lines(store, tid)) else {})})
     return out
 
 

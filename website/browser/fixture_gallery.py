@@ -106,6 +106,20 @@ def make(p: Path):
     else: p.write_text("Northwind offsite: bus at 8:00, 40 people.\n", encoding="utf-8")
 
 
+class Quiet:
+    "A pty nothing runs in: it says nothing and takes what is typed."
+    pid = 0
+    def __init__(self, *a, **k): self.shut = False
+    def read(self, *a):
+        while not self.shut: time.sleep(.2)
+        raise EOFError
+    def write(self, s): return len(s)
+    def resize(self, *a): pass
+    def alive(self): return not self.shut
+    def close(self, *a): self.shut = True
+    kill = terminate = close
+
+
 def install(app, store):
     from fastapi import Body
     from taskuary import browserview, config, general, guard, outputs, terminal, workerstate as ws
@@ -170,15 +184,44 @@ def install(app, store):
 
     # ...the agent itself is the one far end with nobody behind it: every wake of a task's agent - a press with its `then`, an answer - is kept
     # (GET woken) where a model would have taken it, whatever road it would have gone by
-    PAGES, WOKEN = {}, []
+    PAGES, WOKEN, REAL, PANES = {}, [], set(), {}          # ...`REAL`: tasks whose lines take the product's own road to the end (gallery/pane)
     # ...his ANSWER to a step or a question is no wake: it goes the product's own road (its answer says what became of it), and only the wake
     # at that road's end is the stand-in's
     real = general.to_agent
     def to_agent(st, t, said="", actor="owner", heard=None, **k):
-        if k.get("request"): return real(st, t, said, actor, heard=heard, **k)
+        if k.get("request") or t in REAL: return real(st, t, said, actor, heard=heard, **k)
         WOKEN.append({"taskId": (t or {}).get("TaskId") if isinstance(t, dict) else t, "said": str(said)[:400]})
         return (heard and heard("woke")) or "woke"
     general.to_agent = to_agent
+
+    @app.post("/api/fixture/gallery/pane")
+    def gallery_pane(body: dict = Body(...)):
+        """A question whose answer goes the product's own road (browser/answers.mjs): asked by a terminal's agent (`kind` coding), what is typed there
+        going as `goes` says - "yes", "no", or "" not heard from until it is said here - or by a chat's agent at rest, with no AI connected."""
+        if tid := body.get("taskId"):
+            p = PANES[tid]; p.goes = body["goes"]
+            while p.goes and p.owed: p.owed.pop(0)(p.goes == "yes")
+            return {"taskId": tid, "typed": p.typed}
+        kind = body.get("kind") or "coding"
+        tid = store.create_task({"Title": body["title"], "Kind": kind, "Status": "in_progress", "OriginBase": "owner"}, "owner"); REAL.add(tid); sid = f"pane{tid}"
+        store.add_comment(tid, general.BRIEF_ACTOR, general.USER_TYPE, body.get("ask") or "Renew the plan.")
+        store.add_comment(tid, "assistant", general.ASSISTANT_TYPE, "I compared the options.")
+        if kind == "coding":
+            pty, terminal._pty = terminal._pty, lambda his=False: Quiet           # ...the real session over a terminal nothing runs in
+            try: p = terminal.Term(["claude"], str(config.home()), "Claude", tid, "coding", store=store, cli="claude", mode="auto")
+            finally: terminal._pty = pty
+            p.goes, p.owed, p.typed = body.get("goes", "yes"), [], []; terminal.SESSIONS[p.sid] = PANES[tid] = p; sid = p.sid
+            p._append("\x1b[2J\x1b[HI compared the plans.\r\n\r\n" + body["question"] + "\r\n\r\n> \r\n")
+            if not getattr(terminal.type_into, "gallery", False):
+                typed = terminal.type_into
+                def type_into(t, text, done=None, **k):
+                    if not hasattr(t, "owed"): return typed(t, text, done=done, **k)
+                    t.typed.append(text); t.owed.append(done or (lambda ok: None))
+                    if t.goes: t.owed.pop()(t.goes == "yes") if done else None
+                type_into.gallery = True; terminal.type_into = type_into
+        else: store.save_session(tid, "cli:claude", None, f"conv{tid}", "k")
+        ws.record(store, tid, sid, "input_needed", request_id=f"q{tid}", text=body["question"], choices=body.get("choices"), source="api")
+        return {"taskId": tid}
 
     @app.post("/api/fixture/gallery/session")
     def gallery_session(body: dict = Body(...)):

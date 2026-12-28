@@ -1078,7 +1078,7 @@ export const TellAgent = ({ taskId, taskRef, compact = false, onQueued }) => {
       const body = [text.trim(), ref].filter(Boolean).join(" ");
       const { data } = many
         ? await api.post(`/api/tasks/${taskId}/waitroom/bulk`, { text: body })
-        : await api.post(`/api/tasks/${taskId}/waitroom`, { text: body });
+        : await api.post(`/api/tasks/${taskId}/waitroom`, { text: body, ...(wait.state === "asking" ? {} : { target: "" }) });
       dropImgs(); setText(""); setMany(false);
       if (many) { setFlash(`${data.queued} prompts queued — they drip in one per stop`); setTimeout(() => setFlash(""), 5000); load(); onQueued?.(data); return; }
       setFlash(data.delivered ? (data.state === "restarted" ? "session reopened with it" : "typed in — the agent was parked") : "queued — goes in when the agent stops");

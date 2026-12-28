@@ -803,12 +803,12 @@ function AssistantThread({ task, onAsked, onStop, selectionRef, attachmentsRef, 
   // ...THE BOX'S FILES GO WITH THE LINE TYPED IN IT, ONCE (the Hydrogen walk, 2026-11-19: a file's chip stayed in the box after its line went and
   // rode on his next two lines, Try again among them): a line the page sends itself (`given`: Try again) takes none, and a send empties the box
   // ...`target`: the one question it answers, a choice pressed on its card
-  // `target`: the one asking his words answer, as he saw it when he pressed; `own`: a failed line's own files, sent again
-  const sendLine = useCallback((given = null, target = null, own = []) => {
+  // `target`: the one asking his words answer, as he saw it when he pressed; `own`: a failed line's own files and picks, sent again
+  const sendLine = useCallback((given = null, target = null, own = {}) => {
     // ...and a line that answers the agent's questions carries the picks he made on their card, each to its own question (questionsCard.withPicks)
-    const c = runtime.thread.composer, typed = String(given ?? c.getState().text).trim(), files = given == null ? [...attachmentsRef.current] : own;
+    const c = runtime.thread.composer, typed = String(given ?? c.getState().text).trim(), files = given == null ? [...attachmentsRef.current] : own.files || [];
     const { text: w, taken } = withPicks(typed && given == null ? Object.values(listNow.current?.asked || {}).flat() : [], typed);
-    const things = given == null ? boxPicks.list : [];
+    const things = given == null ? boxPicks.list : own.things || [];
     if (!w && !files.length) return;
     // ...the box as he sent it: his line comes up from behind it, and it draws in to one line (landLine)
     const g = gliderOf(viewport.current), box = viewport.current?.closest(".tq-aui-thread")?.querySelector(".tq-aui-composer"), boxAt = box?.getBoundingClientRect();
@@ -818,14 +818,15 @@ function AssistantThread({ task, onAsked, onStop, selectionRef, attachmentsRef, 
     if (target) onAnswering?.(target);
     const id = lineName(), sel = selectionRef.current || {};
     const rest = !listNow.current?.working && !listNow.current?.hold; if (rest) lineSent(id);
-    setMine((m) => [...m, { id, kind: "line", text: w, said: typed, files: files.map((a) => a.path), own: files, at: new Date(), rest, target }]);      // ...on an untrusted sender's task it waits by the box at once (the list's `hold`)
+    setMine((m) => [...m, { id, kind: "line", text: w, said: typed, files: files.map((a) => a.path), own: { files, things }, at: new Date(), rest, target }]);      // ...on an untrusted sender's task it waits by the box at once (the list's `hold`)
     stick.current = true;
     // ...on an item Taskuary made (`start`, madeTask) the line starts its agent: the item its Came from, his words the ask (AssistantView.startOnItem)
     // ...under the name it was drawn by (`line`): the task it starts holds this very line, never a second one beside it
     (start ? start({ text: w, files: files.map((a) => a.path), line: id }).then(() => ({}))
       : sayLine(task.TaskId, { text: w, files: files.map((a) => a.path), id, target, pick: sel.connectorId || null, model: sel.model || null, ...(things.length ? { picked: things } : {}) }))
       // ...once the server's own word on it is read, that word alone says whether the question still waits
-      .then(async () => { taken(); await (road ? road() : reloadList?.()); if (target) onAnswering?.(target, false); })
+      // ...an answer given straight to its agent is no line of the chat (`kept`): its question's card says what became of it, and no row waits for one
+      .then(async (r) => { taken(); await (road ? road() : reloadList?.()); if (r?.kept === false) setMine((m) => m.filter((l) => l.id !== id)); if (target) onAnswering?.(target, false); })
       .catch(async (x) => {
         checkingSend.current.add(id);
         setMine((m) => m.map((l) => (l.id === id ? { ...l, err: errText(x) } : l)));

@@ -780,7 +780,7 @@ class AssistantMessageBody(AssistantSessionBody):
     text: str; attachments: list[str] = []
     line_id: str | None = None       # the page's own name for this line (general.wait_line): echoed on the kept line and on its turn
     picked: list[dict] = []          # the things he picked in the box ({kind, id, label}): facts under his words (suggest.facts)
-    target: str | None = None        # the one question these words answer (workerstate.ask_id): refused where it no longer waits
+    target: str | None = None        # the one question these words answer (workerstate.ask_id): refused where it no longer waits - '' where he saw none
 class DecideBody(BaseModel):
     approve_system: bool = False
     shown_steps: dict = {}
@@ -2280,7 +2280,7 @@ def _run_kind(op: dict, background: BackgroundTasks):
         if not said: raise ValueError('say what to tell the agent')
         out = general.to_agent(store, tid, said, ACTOR, frm='owner', request='open', owner=p.get('owner') or None, target=p.get('target') or None,
                                files=prompt_images(p.get('files')) or None, wait=False)
-        if out['state'] == 'no_request': return waitroom_add(tid, {'text': said, 'owner': p.get('owner'), 'files': p.get('files')})
+        if out['state'] == 'no_request': return waitroom_add(tid, {'text': said, 'owner': p.get('owner'), 'files': p.get('files'), 'target': general.SAW_NONE})
         if not workerstate.accepted(out) and not out.get('kept'): raise RuntimeError(f"{out['state']}: {out.get('why') or ''}")
         return out
     # THE OWNER'S NEXT PROMPT TO AN AGENT AT WORK (the owner, 2026-11-02: "send a new prompt into the general/coding agent"): the page's
@@ -2288,7 +2288,8 @@ def _run_kind(op: dict, background: BackgroundTasks):
     if kind == 'agent.tell':
         said = ' '.join(str(p.get('text') or '').split())
         if not said and not p.get('files'): raise ValueError('say what to tell the agent')
-        return waitroom_add(tid, {'text': said, 'owner': p.get('owner'), 'files': p.get('files')})
+        from .general import SAW_NONE              # ...words for an agent at work answer no question it asked since
+        return waitroom_add(tid, {'text': said, 'owner': p.get('owner'), 'files': p.get('files'), 'target': SAW_NONE})
     # the page's "Stop and save" (TasksView.wrapUp posts close=False): the agent ends, the task stays
     if kind == 'agent.stop': return _wrap_task(tid, False) if p.get('wrap') else stop_task_agent(tid)
     if kind == 'report.rerun':
@@ -3369,13 +3370,14 @@ def assistant_message(task_id: int, body: AssistantMessageBody):
     # ...AND ONE SENT TO AN AGENT AT REST TOO (the load run, 2026-11-24: held until its turn ended, up to 242 s behind a full house, each a
     # request thread borrowed): kept and heard, its turn begun behind the answer - the chat draws the reply as it comes, a failed start in place
     from . import general, workerstate
-    try: out = _say(task_id, body, wait=False, **({'target': body.target} if body.target else {}))
+    try: out = _say(task_id, body, wait=False, **({'target': body.target} if body.target is not None else {}))
     except general.Stale as e: raise HTTPException(409, str(e))
     except (ValueError, RuntimeError) as e: return _chat_failed(e)
     # ...one question's answer that went to its worker and not as a line says what became of it (workerstate.answer)
     # - and one a stranger's Trust holds back is kept only where a line of his was (`kept`): else it was refused, and his words stay in his box
     if isinstance(out, dict) and out.get('delivered') is False and not workerstate.accepted(out) and not out.get('kept'): raise HTTPException(409 if out['state'] in ('resolved', 'stale') else 422, out.get('why') or out['state'])
-    return {'reply': '', 'kept': True, **({'state': out['state']} if isinstance(out, dict) and out.get('state') else {})}
+    # ...`kept`: a line of his stands in the chat for it - an answer given straight to its worker leaves none, its question's card says it
+    return {'reply': '', 'kept': not isinstance(out, dict) or bool(out.get('kept')), **({'state': out['state']} if isinstance(out, dict) and out.get('state') else {})}
 
 @app.post('/api/tasks/{task_id}/waiting/{line_id}/drop')
 def waiting_drop(task_id: int, line_id: str):
@@ -8477,7 +8479,7 @@ def waitroom_add(tid: int, body: dict):
     # ...with the files he attached, as files beside his words - only ones this server kept (prompt_images); the receipt names what went
     files = prompt_images((body or {}).get('files'))
     try: out = general.to_agent(store, tid, str((body or {}).get('text') or ''), ACTOR, frm='owner', wake=False, owner=(body or {}).get('owner') or None,
-                                files=files or None)
+                                files=files or None, target=(body or {}).get('target'))
     except ValueError as e: raise HTTPException(422, str(e))
     return {**out, 'files': files} if files and isinstance(out, dict) else out
 

@@ -210,10 +210,10 @@
     {
       "key": "chat_done",
       "on_you": false,
-      "word": "agent done",
+      "word": "agent replied",
       "role": "done",
       "mark": "✅",
-      "hint": "you answered the agent on this chat task - it is done for now, and starts again when you type to it"
+      "hint": "the agent ended its turn - its last words are its answer, and it carries on when you type to it"
     },
     {
       "key": "goal",

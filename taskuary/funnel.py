@@ -372,7 +372,7 @@ def from_feed(store, rows: list, *, canonical=False) -> list:
                 from .card import pending as pending_card
                 other = pending_card(store, r['TaskId'], 'closeout')
                 if other: out[-1].update(closeout=proposals.CLOSEOUT.get(proposals._action(other)), rides=True)
-            if co: out[-1].update(closeout=co, why=f"the agent finished - {buttons.label('approve', 'action')} {co}",
+            if co: out[-1].update(closeout=co, why=f"{buttons.label('approve', 'action')} {co}",
                                   rides=bool(store._one("SELECT 1 x FROM review WHERE TaskId=? AND Status='pending' AND Kind<>'action'", (r.get('TaskId'),))))
             if group: threads[group] = out[-1]                 # the draft speaks for its task/thread
             continue
@@ -704,7 +704,7 @@ def idle_state(store, tid, st=None) -> dict:
     # that it ran. A SESSION THAT ENDED IS OVER, WHATEVER IT SAID OF ITS JOB (the owner, 2026-12-09, of "left without finishing it": "we
     # should never ever have that"): its record is below, and the task is simply still open
     if st.finished or st.transcript:
-        return out('left', f'{_cap(agent)} finished its work - its record is below. The task is still open.' + old)
+        return out('left', f'{_cap(agent)} ended its turn - its record is below. The task is still open.' + old)
     # A SENDER HE HAS NOT TRUSTED HOLDS IT: said as the task and the phone say it (origin.held_said - who, and what it risks), with its Trust
     from . import origin, senders
     if st.held and (h := origin.hold(store, tid)):

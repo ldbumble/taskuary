@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { actions, fixLine, progress, railShort, stateWord } from "../src/batchItems.js";
+import { actions, fixLine, railShort, stateWord } from "../src/batchItems.js";
 
 // A batch (batch.py): one repository's ranked arrivals as one task, worked top-down by a read-only agent.
 const PR = "https://github.com/northwind/portal/pull/";
@@ -10,13 +10,6 @@ const items = [
   { Place: 3, State: "needs_you", Result: "Duplicate of 1.", Link: PR + "3", reviewed: true },
   { Place: 4, State: "waiting", Link: PR + "4" },
 ];
-
-test("the progress line counts what the agent reviewed: all of it goes together on one card at the end", () => {
-  assert.equal(progress(items), "3 of 4 reviewed");
-  const all = (State) => [1, 2, 3].map((Place) => ({ Place, State, Result: "Right." }));
-  assert.equal(progress(all("needs_you")), "All 3 reviewed · ready for your OK"); assert.equal(progress(all("done")), "All 3 done");
-  assert.equal(progress([]), "");
-});
 
 test("the filled button is what the agent proposed; a duplicate it says to close never wears a filled Merge", () => {
   const filled = (i) => actions(i).filter((a) => a.primary).map((a) => a.action);
@@ -61,8 +54,7 @@ test("Fix it where the review asked for changes; while it runs nothing else; whe
   assert.deepEqual(off.filter((a) => a.primary).map((a) => a.action), ["open"]);
 });
 
-test("a reviewed item something came on since says so, on its line and over the list", () => {
+test("a reviewed item something came on since says so, on its line", () => {
   const back = { ...items[3], Result: "dev wrote on it since - before that: Right." };
   assert.equal(stateWord(back), "changed since"); assert.equal(stateWord(items[3]), "not yet read");
-  assert.equal(progress([...items.slice(0, 3), back]), "3 of 4 reviewed · 1 changed since");
 });

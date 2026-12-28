@@ -2,7 +2,7 @@
 the CI loop (draft PR + red build handed back to the agent), and typed proposals (an agent
 asks, deterministic code validates, you approve). HTTP and pty faked.
 """
-import json, unittest
+import json, time, unittest
 from unittest import mock
 
 import pytest
@@ -363,11 +363,37 @@ class CiLoopTests(unittest.TestCase):
         self.assertEqual((out['state'], out['told']), ('failure', True)); self.assertIn('ci / test: 2 failed', said)
         self.assertIsNone(self.check(s, tid)[1], 'same commit, same failures: told once')
 
+    def test_checks_are_told_under_a_card_that_failed_and_kept_under_one_he_has_not_pressed(self):
+        # the loop audit, 2026-12-27: a failed card's Try again kept what GitHub said from the agent
+        for failed, told in ((False, False), (True, True)):
+            with self.subTest(failed=failed):
+                s = armed(MemoryStore()); tid = self._task_with_pr(s)
+                rid = s.add_review({'TaskId': tid, 'Kind': 'action', 'Status': 'pending', 'DraftText': json.dumps({'action': 'run_tool'})})
+                if failed: s.review_act_failed(rid, 'the site refused it', 'owner')
+                self.assertEqual(bool(self.check(s, tid)[0]['told']), told); self.assertEqual(s.get_review(rid)['Status'], 'pending')
+
     def test_no_agent_to_tell_puts_it_back_on_the_owner(self):
         s = armed(MemoryStore()); tid = self._task_with_pr(s)
         self.assertFalse(self.check(s, tid, how='')[0]['told'])
         self.assertEqual(s.get_task(tid)['Status'], 'open')
         self.assertTrue([c for c in s.list_comments(tid) if 'ci / test' in c['Body']], 'said on the task')
+
+    def test_a_hand_over_that_failed_leaves_the_verdict_for_its_next_turn(self):
+        from taskuary import events
+        s = armed(MemoryStore()); tid = self._task_with_pr(s)
+        self.check(s, tid, how='failed')
+        self.assertTrue([e for e in events.pending(s, tid) if 'ci / test' in str(e)], 'marked told, and in no turn and no event')
+
+    def test_checks_that_ended_before_the_turn_did_are_told_unless_the_agent_looked(self):
+        # the loop audit, 2026-12-27: checks that failed ten seconds before its turn's end were told to nobody, on this read or any other
+        from datetime import datetime, timedelta, timezone
+        at = (datetime.now(timezone.utc) - timedelta(seconds=10)).isoformat()
+        for looked, told in ((None, True), ('gh pr checks 9 -R o/r', True), ('gh pr merge 7', True), ('gh pr checks 7 -R o/r', False), ('gh run view 123 --log-failed', False)):
+            with self.subTest(looked):
+                s = armed(MemoryStore()); tid = self._task_with_pr(s)
+                s._exec("INSERT INTO chatlog (TaskId, Kind, Key, State, At, Body) VALUES (?, 'turn', 't:1', 'done', ?, ?)", (tid, time.time() - 60, json.dumps({'ended': time.time()})))
+                if looked: s.audit('task', tid, 'host_cli_ran', 'taskuary', 'system', {'command': looked, 'rc': 0})
+                self.assertEqual(bool(self.check(s, tid, at=at)[1]), told)
 
     def test_a_failure_from_long_ago_is_no_news_the_first_time_it_is_read(self):
         s = armed(MemoryStore()); tid = self._task_with_pr(s)

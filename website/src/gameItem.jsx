@@ -208,7 +208,7 @@ export default function VisitorCard({ visitor, asleep = false, next, waiting, pi
           : toRead && item.lane === "report" && item.mid ? <MadeRun run={{ kind: item.dashboard ? "dashboard" : "report", mid: item.mid, source_id: item.source_id, name: item.who }} />
           : closing ? <Box sx={{ fontSize: 14, lineHeight: 1.6, color: INK, "& p": { my: 0.5 } }}>
             {report?.summary ? <><Box sx={label}>What the agent found</Box><Md text={report.summary} />{report.actions && <><Box sx={{ ...label, mt: 1.5 }}>What it did</Box><Md text={report.actions} /></>}</>
-              : task && talk ? <><Box sx={label}>What the agent found</Box><Md text={report?.text || agentSaid(talk.items) || item.summary || "The agent finished. Its work is on the task."} /></> : null}
+              : task && talk ? <><Box sx={label}>What the agent found</Box><Md text={report?.text || agentSaid(talk.items) || item.summary || "The agent replied. Its work is on the task."} /></> : null}
             {mode === "tell" && <Tell focus busy={busy} onSay={(t) => run("answered", () => api.post(`/api/tasks/${item.tid}/waitroom`, { text: t }))} />}</Box>
           : <>
             {quoted ? null : words ? <FullText mid={item.mid} /> : <Typography sx={{ fontSize: 14, lineHeight: 1.6, color: INK }}>{task?.task?.Summary || item.preview || item.why}</Typography>}

@@ -292,10 +292,11 @@ class AnApprovedHeldStepWakesItsAgent(Acts):
         said = next_turn(self.s, self.tid)
         self.assertIn(f"rv{self.rv['ReviewId']}", said); self.assertIn('NOT done', said)
 
-    def test_with_no_agent_ever_on_it_the_task_says_nobody_was_told(self):
+    def test_an_agent_whose_first_turn_left_no_answer_is_started_on_it_too(self):
+        "The loop audit, 2026-12-27: its step ran at his press, and with no answer of its own on the task nobody was woken - \"No agent is running\" under an approved card."
         told = []
         self.press('approve', told)
-        self.assertEqual(told, []); self.assertTrue(any('No agent is running' in n for n in self.notes()))
+        self.assertTrue(told); self.assertFalse(any('No agent is running' in n for n in self.notes()))
 
 
 class APartThatIsAnotherJob(Acts):

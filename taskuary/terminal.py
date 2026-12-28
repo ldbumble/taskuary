@@ -1353,7 +1353,8 @@ def open_session(store, agent: str = None, task_id: int = None, repo: str = None
     if task_id:
         # ONE START, whatever the door (A22, 2026-09-25): the interruption is over, a saved session is live again, and the
         # task is no longer queued - the task page's own terminal door skipped all three and left them stale
-        resume_task(store, task_id, actor); store.tag_task(task_id, SAVED, False, actor); store.clear_dispatch(task_id)
+        from . import blackboard
+        resume_task(store, task_id, actor); store.tag_task(task_id, SAVED, False, actor); blackboard.went(store, task_id)
         store.tag_task(task_id, 'held:repo', False, actor)    # funnel.HELD_REPO: the repository it waited for is found
     # ...and every reply that waits for his Send stands as it stood, whoever drafted it (wrapup.OWNER_SID's note; the owner, 2026-11-11)
     store.audit('terminal', 0, 'open', actor, detail={'sid': t.sid, 'agent': agent, 'cwd': cwd, 'task': task_id})
@@ -2480,7 +2481,8 @@ def start_on_task(store, tid: int, agent: str = '', model: str = None, instructi
             # same ROLE, next BRAIN - the job did not change because a CLI fell over
             start_on_task(store, tid, agent, None, instruction, actor, cwd, _chain=remaining, brain=nxt, instruction_theirs=instruction_theirs)
         term.failover = replace
-    store.clear_dispatch(tid)          # started (by whatever road): it is no longer waiting
+    from . import blackboard
+    blackboard.went(store, tid)          # started (by whatever road): it is no longer waiting
     # ...and where its work starts from, for the close-out's diff and its landing question (landing.py) - the first session's, kept
     from . import landing
     try: landing.mark_start(store, tid, term.cwd)

@@ -944,12 +944,10 @@ def _held_at(store, tid, n, a, holds, raised, go, tok, was, *, replay=False) -> 
 # call (in_line), and a card no call raised is kept behind it until it is settled (cardqueue.state). A read, a view or a file it shows raises none and never holds. A wait that ends first (its session gone) leaves the card as
 # it stands; his press then wakes the agent once, as for any card no call waits on.
 def front(store, tid):
-    """The card in front of task `tid`'s line that waits for his press - None where none does. ONE HE PRESSED THAT DID NOT GO HOLDS NOTHING (the owner,
-    2026-12-27: "failed cards used to always trigger the agent"): it stands with its error and its way past it, and its agent, told why, goes on - a
-    merge GitHub refused and a Send that failed read as waiting, and the agent's very next call never ran."""
+    "The card in front of task `tid`'s line that waits for his press - None where none does, one that failed at his press among them (cardqueue.holds)."
     if not str(tid or '').isdigit(): return None
-    from . import card
-    over = lambda c: (rs := [r for i in c['rids'] if isinstance(i, int) and (r := store.get_review(i)) and r['Status'] == 'pending']) and all(map(card.press_failed, rs))
+    from . import card, cardqueue
+    over = lambda c: (rs := [r for i in c['rids'] if isinstance(i, int) and (r := store.get_review(i)) and r['Status'] == 'pending']) and not any(map(cardqueue.holds, rs))
     return next((c for c in card.waiting(store, int(tid), asks=False, trust=False) if c['front'] and c['state'] == 'pending' and not over(c)), None)
 
 

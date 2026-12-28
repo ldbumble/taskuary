@@ -1593,7 +1593,7 @@
     "danger_aim": null,
     "replies": true,
     "working": "",
-    "why_idle": "The agent finished its work - its record is below. The task is still open.",
+    "why_idle": "The agent ended its turn - its record is below. The task is still open.",
     "chat": true,
     "promoted": false,
     "processing_id": "pi_c4d4e3fba68e44da9cbc13b4c4165159",
@@ -1849,7 +1849,7 @@
     "when": "2026-12-05 16:44:40",
     "since": "2026-12-05 16:44:40",
     "sort_at": "2026-12-05 16:44:40",
-    "why": "agent done",
+    "why": "agent replied",
     "mid": 8,
     "tid": 6,
     "ref": "TQ-0006",
@@ -1896,14 +1896,14 @@
     "arrived_at": "2026-12-05 16:44:40",
     "shows": {
      "who": "you",
-     "state": "agent done",
+     "state": "agent replied",
      "move": "close it"
     },
     "chat_done": true,
     "State": {
      "key": "chat_done",
-     "word": "agent done",
-     "hint": "you answered the agent on this chat task - it is done for now, and starts again when you type to it",
+     "word": "agent replied",
+     "hint": "the agent ended its turn - its last words are its answer, and it carries on when you type to it",
      "mark": "✅",
      "spins": false,
      "working": false,
@@ -2040,7 +2040,7 @@
     "danger_aim": null,
     "replies": true,
     "working": "",
-    "why_idle": "The agent finished its work - its record is below. The task is still open.",
+    "why_idle": "The agent ended its turn - its record is below. The task is still open.",
     "finished": true,
     "promoted": false,
     "processing_id": "pi_5edfee9f36ac488f8f2f873083027c4b",
@@ -2192,7 +2192,7 @@
     "when": "2026-12-05 20:19:41",
     "since": "2026-12-05 20:19:41",
     "sort_at": "2026-12-05 20:19:41",
-    "why": "agent done",
+    "why": "agent replied",
     "mid": 53,
     "tid": 34,
     "ref": "TQ-0034",
@@ -2212,7 +2212,7 @@
     "danger_aim": null,
     "replies": false,
     "working": "",
-    "why_idle": "The agent finished its work - its record is below. The task is still open.",
+    "why_idle": "The agent ended its turn - its record is below. The task is still open.",
     "finished": true,
     "promoted": false,
     "processing_id": "pi_79e53f25a5684025a306f16029367535",
@@ -2250,14 +2250,14 @@
     },
     "shows": {
      "who": "you",
-     "state": "agent done",
+     "state": "agent replied",
      "move": "close it"
     },
     "chat_done": true,
     "State": {
      "key": "chat_done",
-     "word": "agent done",
-     "hint": "you answered the agent on this chat task - it is done for now, and starts again when you type to it",
+     "word": "agent replied",
+     "hint": "the agent ended its turn - its last words are its answer, and it carries on when you type to it",
      "mark": "✅",
      "spins": false,
      "working": false,
@@ -2363,7 +2363,7 @@
     "when": "2026-12-05 18:55:41",
     "since": "2026-12-05 18:55:41",
     "sort_at": "2026-12-05 18:55:41",
-    "why": "agent done",
+    "why": "agent replied",
     "mid": 50,
     "tid": 35,
     "ref": "TQ-0035",
@@ -2383,7 +2383,7 @@
     "danger_aim": null,
     "replies": true,
     "working": "",
-    "why_idle": "The agent finished its work - its record is below. The task is still open.",
+    "why_idle": "The agent ended its turn - its record is below. The task is still open.",
     "finished": true,
     "promoted": false,
     "processing_id": "pi_0619fdd6dffd45e683d4f12c95954fc4",
@@ -2412,14 +2412,14 @@
     "arrived_at": "2026-12-05 18:55:41",
     "shows": {
      "who": "you",
-     "state": "agent done",
+     "state": "agent replied",
      "move": "close it"
     },
     "chat_done": true,
     "State": {
      "key": "chat_done",
-     "word": "agent done",
-     "hint": "you answered the agent on this chat task - it is done for now, and starts again when you type to it",
+     "word": "agent replied",
+     "hint": "the agent ended its turn - its last words are its answer, and it carries on when you type to it",
      "mark": "✅",
      "spins": false,
      "working": false,
@@ -2441,7 +2441,7 @@
     "when": "2026-12-05 20:20:41",
     "since": "2026-12-05 20:20:41",
     "sort_at": "2026-12-05 20:20:41",
-    "why": "agent done",
+    "why": "agent replied",
     "mid": 54,
     "tid": 36,
     "ref": "TQ-0036",
@@ -2489,14 +2489,14 @@
     "arrived_at": "2026-12-05 20:20:41",
     "shows": {
      "who": "you",
-     "state": "agent done",
+     "state": "agent replied",
      "move": "close it"
     },
     "chat_done": true,
     "State": {
      "key": "chat_done",
-     "word": "agent done",
-     "hint": "you answered the agent on this chat task - it is done for now, and starts again when you type to it",
+     "word": "agent replied",
+     "hint": "the agent ended its turn - its last words are its answer, and it carries on when you type to it",
      "mark": "✅",
      "spins": false,
      "working": false,
@@ -2929,7 +2929,7 @@
     "when": "2026-12-05 21:55:41",
     "since": "2026-12-05 21:55:41",
     "sort_at": "2026-12-05 21:55:41",
-    "why": "agent done",
+    "why": "agent replied",
     "mid": null,
     "tid": 37,
     "ref": "TQ-0037",
@@ -2938,7 +2938,7 @@
     "category": "todo",
     "preview": "How the bakery did from September to November, where its money comes from and goes, and what to watch next.",
     "priority": "regular",
-    "why_idle": "The agent finished its work - its record is below. The task is still open.",
+    "why_idle": "The agent ended its turn - its record is below. The task is still open.",
     "finished": true,
     "promoted": false,
     "processing_id": "pi_576a78f659824aee8c0fac567e7261b5",
@@ -2965,14 +2965,14 @@
     "arrived_at": "2026-12-05 21:55:41",
     "shows": {
      "who": "you",
-     "state": "agent done",
+     "state": "agent replied",
      "move": "close it"
     },
     "chat_done": true,
     "State": {
      "key": "chat_done",
-     "word": "agent done",
-     "hint": "you answered the agent on this chat task - it is done for now, and starts again when you type to it",
+     "word": "agent replied",
+     "hint": "the agent ended its turn - its last words are its answer, and it carries on when you type to it",
      "mark": "✅",
      "spins": false,
      "working": false,
@@ -7201,8 +7201,8 @@
     "HadAgent": true,
     "State": {
      "key": "chat_done",
-     "word": "agent done",
-     "hint": "you answered the agent on this chat task - it is done for now, and starts again when you type to it",
+     "word": "agent replied",
+     "hint": "the agent ended its turn - its last words are its answer, and it carries on when you type to it",
      "mark": "✅",
      "spins": false,
      "working": false,
@@ -7277,8 +7277,8 @@
     "HadAgent": false,
     "State": {
      "key": "chat_done",
-     "word": "agent done",
-     "hint": "you answered the agent on this chat task - it is done for now, and starts again when you type to it",
+     "word": "agent replied",
+     "hint": "the agent ended its turn - its last words are its answer, and it carries on when you type to it",
      "mark": "✅",
      "spins": false,
      "working": false,
@@ -7353,8 +7353,8 @@
     "HadAgent": true,
     "State": {
      "key": "chat_done",
-     "word": "agent done",
-     "hint": "you answered the agent on this chat task - it is done for now, and starts again when you type to it",
+     "word": "agent replied",
+     "hint": "the agent ended its turn - its last words are its answer, and it carries on when you type to it",
      "mark": "✅",
      "spins": false,
      "working": false,
@@ -7429,8 +7429,8 @@
     "HadAgent": true,
     "State": {
      "key": "chat_done",
-     "word": "agent done",
-     "hint": "you answered the agent on this chat task - it is done for now, and starts again when you type to it",
+     "word": "agent replied",
+     "hint": "the agent ended its turn - its last words are its answer, and it carries on when you type to it",
      "mark": "✅",
      "spins": false,
      "working": false,
@@ -8588,8 +8588,8 @@
     "HadAgent": false,
     "State": {
      "key": "chat_done",
-     "word": "agent done",
-     "hint": "you answered the agent on this chat task - it is done for now, and starts again when you type to it",
+     "word": "agent replied",
+     "hint": "the agent ended its turn - its last words are its answer, and it carries on when you type to it",
      "mark": "✅",
      "spins": false,
      "working": false,
@@ -9124,8 +9124,8 @@
     "HadAgent": true,
     "State": {
      "key": "chat_done",
-     "word": "agent done",
-     "hint": "you answered the agent on this chat task - it is done for now, and starts again when you type to it",
+     "word": "agent replied",
+     "hint": "the agent ended its turn - its last words are its answer, and it carries on when you type to it",
      "mark": "✅",
      "spins": false,
      "working": false,
@@ -9200,8 +9200,8 @@
     "HadAgent": false,
     "State": {
      "key": "chat_done",
-     "word": "agent done",
-     "hint": "you answered the agent on this chat task - it is done for now, and starts again when you type to it",
+     "word": "agent replied",
+     "hint": "the agent ended its turn - its last words are its answer, and it carries on when you type to it",
      "mark": "✅",
      "spins": false,
      "working": false,
@@ -9276,8 +9276,8 @@
     "HadAgent": true,
     "State": {
      "key": "chat_done",
-     "word": "agent done",
-     "hint": "you answered the agent on this chat task - it is done for now, and starts again when you type to it",
+     "word": "agent replied",
+     "hint": "the agent ended its turn - its last words are its answer, and it carries on when you type to it",
      "mark": "✅",
      "spins": false,
      "working": false,
@@ -9352,8 +9352,8 @@
     "HadAgent": true,
     "State": {
      "key": "chat_done",
-     "word": "agent done",
-     "hint": "you answered the agent on this chat task - it is done for now, and starts again when you type to it",
+     "word": "agent replied",
+     "hint": "the agent ended its turn - its last words are its answer, and it carries on when you type to it",
      "mark": "✅",
      "spins": false,
      "working": false,
@@ -11499,8 +11499,8 @@
     "HadAgent": false,
     "State": {
      "key": "chat_done",
-     "word": "agent done",
-     "hint": "you answered the agent on this chat task - it is done for now, and starts again when you type to it",
+     "word": "agent replied",
+     "hint": "the agent ended its turn - its last words are its answer, and it carries on when you type to it",
      "mark": "✅",
      "spins": false,
      "working": false,
@@ -28159,8 +28159,8 @@
    "queued": null,
    "State": {
     "key": "chat_done",
-    "word": "agent done",
-    "hint": "you answered the agent on this chat task - it is done for now, and starts again when you type to it",
+    "word": "agent replied",
+    "hint": "the agent ended its turn - its last words are its answer, and it carries on when you type to it",
     "mark": "✅",
     "spins": false,
     "working": false,
@@ -33457,7 +33457,7 @@
    },
    "agentStory": {
     "kind": "finished",
-    "line": "The agent finished its work - its record is below. The task is still open."
+    "line": "The agent ended its turn - its record is below. The task is still open."
    },
    "checkout": false,
    "batchOutside": false,
@@ -33800,7 +33800,7 @@
    },
    "agentStory": {
     "kind": "finished",
-    "line": "The agent finished its work - its record is below. The task is still open."
+    "line": "The agent ended its turn - its record is below. The task is still open."
    },
    "checkout": false,
    "batchOutside": false,
@@ -34080,7 +34080,7 @@
    },
    "agentStory": {
     "kind": "finished",
-    "line": "The agent finished its work - its record is below. The task is still open."
+    "line": "The agent ended its turn - its record is below. The task is still open."
    },
    "checkout": false,
    "batchOutside": false,
@@ -34294,7 +34294,7 @@
    },
    "agentStory": {
     "kind": "finished",
-    "line": "The agent finished its work - its record is below. The task is still open."
+    "line": "The agent ended its turn - its record is below. The task is still open."
    },
    "checkout": false,
    "batchOutside": false,
@@ -34585,8 +34585,8 @@
    "queued": null,
    "State": {
     "key": "chat_done",
-    "word": "agent done",
-    "hint": "you answered the agent on this chat task - it is done for now, and starts again when you type to it",
+    "word": "agent replied",
+    "hint": "the agent ended its turn - its last words are its answer, and it carries on when you type to it",
     "mark": "✅",
     "spins": false,
     "working": false,
@@ -34623,7 +34623,7 @@
    },
    "agentStory": {
     "kind": "finished",
-    "line": "The agent finished its work - its record is below. The task is still open."
+    "line": "The agent ended its turn - its record is below. The task is still open."
    },
    "checkout": false,
    "batchOutside": false,
@@ -34818,8 +34818,8 @@
    "queued": null,
    "State": {
     "key": "chat_done",
-    "word": "agent done",
-    "hint": "you answered the agent on this chat task - it is done for now, and starts again when you type to it",
+    "word": "agent replied",
+    "hint": "the agent ended its turn - its last words are its answer, and it carries on when you type to it",
     "mark": "✅",
     "spins": false,
     "working": false,
@@ -34856,7 +34856,7 @@
    },
    "agentStory": {
     "kind": "finished",
-    "line": "The agent finished its work - its record is below. The task is still open."
+    "line": "The agent ended its turn - its record is below. The task is still open."
    },
    "checkout": false,
    "batchOutside": false,
@@ -35017,8 +35017,8 @@
    "queued": null,
    "State": {
     "key": "chat_done",
-    "word": "agent done",
-    "hint": "you answered the agent on this chat task - it is done for now, and starts again when you type to it",
+    "word": "agent replied",
+    "hint": "the agent ended its turn - its last words are its answer, and it carries on when you type to it",
     "mark": "✅",
     "spins": false,
     "working": false,
@@ -35292,8 +35292,8 @@
    "queued": null,
    "State": {
     "key": "chat_done",
-    "word": "agent done",
-    "hint": "you answered the agent on this chat task - it is done for now, and starts again when you type to it",
+    "word": "agent replied",
+    "hint": "the agent ended its turn - its last words are its answer, and it carries on when you type to it",
     "mark": "✅",
     "spins": false,
     "working": false,
@@ -35330,7 +35330,7 @@
    },
    "agentStory": {
     "kind": "finished",
-    "line": "The agent finished its work - its record is below. The task is still open."
+    "line": "The agent ended its turn - its record is below. The task is still open."
    },
    "checkout": false,
    "batchOutside": false,

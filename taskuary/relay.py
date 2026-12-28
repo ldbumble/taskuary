@@ -146,19 +146,26 @@ def usage_of(text: bytes):
     return got
 
 
-def metered(store, cid: int, model: str, chunks):
+# HOW AN ANSWER ENDED, AS ITS PROVIDER SAID IT: cut at the model's length limit - a chat stream's finish_reason, Anthropic's stop_reason, or a
+# response left incomplete
+_LENGTH = re.compile(rb'"finish_reason"\s*:\s*"length"|"stop_reason"\s*:\s*"max_tokens"|"incomplete_details"\s*:\s*\{\s*"reason"\s*:\s*"max_output_tokens"')
+
+
+def metered(store, cid: int, model: str, chunks, call=None, price: bool = True):
     """`chunks` as they go, and when the answer has ended, what it cost kept on the card (_spent): priced from its own token counts and its
-    model's published price (llm.priced) - a call nothing prices is kept as one, never a wrong total."""
+    model's published price (llm.priced) - a call nothing prices is kept as one, never a wrong total (not `price`: its cost is known, or it has
+    none). `call`: its record, told where the answer was cut at a length limit (cut)."""
     from . import llm
     lines = []
     def seen(b):
         if b'"usage"' in b: lines.append(b)
+        if call and call.ended is not None and _LENGTH.search(b): call.ended['length'] = True
     def keep(usage):
         try: _spent(store, cid, llm.priced(store, cid, model, usage))
         except Exception as e: logger.debug(f'relay: card {cid} call not priced - {e}')
     try: yield from named(chunks, seen)
     finally:            # ...behind the answer's end, never before it: the price list may be read from the gateway first
-        threading.Thread(target=keep, args=(next(filter(None, (usage_of(b) for b in reversed(lines))), None),), daemon=True).start()
+        if price: threading.Thread(target=keep, args=(next(filter(None, (usage_of(b) for b in reversed(lines))), None),), daemon=True).start()
 
 
 # WHAT EACH CALL CAME BACK AS, KEPT HERE (walk 27, 2026-11-28): a harness says every refusal in its own words - Codex turns any 500 into "We're
@@ -185,8 +192,9 @@ def runs(sid, task_id) -> None:
             while len(_TASKS) > 1000: _TASKS.pop(next(iter(_TASKS)))
 
 
-def task_of(headers, body: bytes):
-    return next((t for v in [*(str(v) for v in headers.values()), *(m.decode('utf-8', 'replace') for m in _CACHED.findall(body or b''))] if (t := _TASKS.get(v))), None)
+def conversation_of(headers, body: bytes):
+    return next((v for v in [*(str(v) for v in headers.values()), *(m.decode('utf-8', 'replace') for m in _CACHED.findall(body or b''))] if _TASKS.get(v)), None)
+def task_of(headers, body: bytes): return _TASKS.get(conversation_of(headers, body))
 
 
 def _named(store, cid: int, headers, body: bytes, model: str, r) -> None:
@@ -203,24 +211,35 @@ class Call(NamedTuple):
     model: str
     status: int
     error: Exception | None             # what the answer was, typed - None for one that answered
+    sid: str | None = None              # the conversation it was made for (runs), None where the request named none
+    ended: dict | None = None           # how its answer ended (metered)
 
 
 def heard(cid) -> list: return list(_HEARD.get(int(cid)) or ())
 
 
-def failure(cid, since: float) -> Exception | None:
-    "Why card `cid`'s harness turn failed, by the relay's own record: the typed error of its last call since `since` - None where that answered."
-    calls = [c for c in heard(cid) if c.at >= since]
+def failure(cid, since: float, task_id=None) -> Exception | None:
+    """Why card `cid`'s harness turn failed, by the relay's own record: the typed error of its last call since `since` - None where that answered.
+    `task_id`: that task's own calls alone - a card serves many at once, and a neighbour's refusal was said as this one's reason."""
+    calls = [c for c in heard(cid) if c.at >= since and (task_id is None or _TASKS.get(c.sid) == int(task_id))]
     return calls[-1].error if calls else None
 
 
-def _heard(store, cid: int, method: str, path: str, model: str, status: int, error: Exception = None, n: int = 0):
-    with _LOCK: _HEARD.setdefault(int(cid), deque(maxlen=KEEP)).append(Call(time.time(), path, model, status, error))
+def cut(sid, since: float) -> bool:
+    "Was the last answer conversation `sid` got since `since` cut at its model's length limit, by its provider's own word?"
+    with _LOCK: calls = [c for q in _HEARD.values() for c in q if sid and c.sid == str(sid) and c.at >= since and c.ended is not None]
+    return bool(calls) and bool(sorted(calls, key=lambda c: c.at)[-1].ended.get('length'))
+
+
+def _heard(store, cid: int, method: str, path: str, model: str, status: int, error: Exception = None, n: int = 0, sid: str = None, turn: bool = False) -> Call:
+    call = Call(time.time(), path, model, status, error, sid, {} if turn else None)
+    with _LOCK: _HEARD.setdefault(int(cid), deque(maxlen=KEEP)).append(call)
     why = f' - {" ".join(str(error).split())[:300]}' if error is not None else ''
     (logger.warning if error is not None else logger.info)(f'relay: card {cid} {method} /{path} model={model or "-"} -> {status}, {n} masked{why}')
     from . import llm
     try: llm.rest(store, f'connector:{int(cid)}', error)
     except Exception as e: logger.debug(f'relay: card {cid} rest not noted - {e}')
+    return call
 
 
 def _spent(store, cid: int, usd):
@@ -242,10 +261,10 @@ def _said(status: int, line: str) -> tuple:
     return status, {'content-type': 'application/json'}, iter([json.dumps({'error': {'message': line, 'type': 'taskuary_relay', 'code': status}}).encode()]), lambda: None
 
 
-def _refused(store, cid, method, path, model, status: int, line: str, error: Exception = None) -> tuple:
+def _refused(store, cid, method, path, model, status: int, line: str, error: Exception = None, sid: str = None) -> tuple:
     "A call the relay answers itself: kept as what it was, and said in the endpoint's shape."
     if error is None: error = RuntimeError(line); error.status_code = status
-    _heard(store, cid, method, path, model, status, error)
+    _heard(store, cid, method, path, model, status, error, sid=sid)
     return _said(status, line)
 
 
@@ -268,14 +287,14 @@ def send(store, cid: int, method: str, path: str, query: str, headers, body: byt
 def _send(store, cid, method, path, query, headers, out, n, model) -> tuple:
     import requests
     from . import aiusage, brainroute, harness, llm
-    pick = f'connector:{int(cid)}'
-    if harness._card(store, pick) is None: return _refused(store, cid, method, path, model, 404, 'This AI card is off or has no key - turn it on under Connections.')
-    if '..' in path.split('/'): return _refused(store, cid, method, path, model, 400, 'That address is not one this card answers.')
+    pick, sid = f'connector:{int(cid)}', conversation_of(headers, out)
+    if harness._card(store, pick) is None: return _refused(store, cid, method, path, model, 404, 'This AI card is off or has no key - turn it on under Connections.', sid=sid)
+    if '..' in path.split('/'): return _refused(store, cid, method, path, model, 400, 'That address is not one this card answers.', sid=sid)
     t, cfg, key = harness._cfg(store, cid, key=True)
     try: to, header, extra, _ = harness._provider(t, cfg); key = harness.sign_in(t, cfg, key)
-    except (RuntimeError, ValueError) as e: return _refused(store, cid, method, path, model, 502, str(e))
+    except (RuntimeError, ValueError) as e: return _refused(store, cid, method, path, model, 502, str(e), sid=sid)
     # ...A CARD RESTING ON ITS SPENT BUDGET IS NOT ASKED (llm._Cooling's rule, the harness's calls too): its line at once, nothing sent
-    if (line := brainroute.spent(store, pick)): return _refused(store, cid, method, path, model, 422, line, llm.BudgetSpent(line))
+    if (line := brainroute.spent(store, pick)): return _refused(store, cid, method, path, model, 422, line, llm.BudgetSpent(line), sid=sid)
     h = {k: v for k, v in headers.items() if k.lower() not in _NOT_SENT and k.lower() != header.lower()}
     h.update(extra); h['Accept-Encoding'] = 'identity'                    # the answer comes as its own bytes, and goes back as them
     if header: h[header] = key
@@ -295,20 +314,20 @@ def _send(store, cid, method, path, query, headers, out, n, model) -> tuple:
         r = requests.request(method, url + (f'?{query}' if query else ''), headers=h, data=out or None, stream=True,
                              timeout=WAIT, allow_redirects=False)
     except requests.RequestException as e:
-        return _refused(store, cid, method, path, model, 502, "This AI card's address did not answer. Check the address on its card, then try again.", e)
+        return _refused(store, cid, method, path, model, 502, "This AI card's address did not answer. Check the address on its card, then try again.", e, sid=sid)
     if method == 'POST': _named(store, cid, headers, out, model, r)
     back = {k: v for k, v in r.headers.items() if k.lower() not in _NOT_BACK}
     if r.status_code < 400:
-        _heard(store, cid, method, path, model, r.status_code, n=n)
+        # ...the turn's own calls carry its tools: a harness names the conversation in a call of its own (a title) too, and how that ended is no turn's end
+        call = _heard(store, cid, method, path, model, r.status_code, n=n, sid=sid, turn=b'"tools"' in (out or b''))
         if (usd := aiusage._usd(r.headers.get('x-litellm-response-cost'))): _spent(store, cid, usd)
         # ...a model's answer with no cost said on it is priced from what it says it used, once it has ended; any other call (a list) costs nothing
-        elif method == 'POST' and model: return r.status_code, back, metered(store, cid, model, r.iter_content(chunk_size=None)), r.close
-        return r.status_code, back, named(r.iter_content(chunk_size=None)), r.close
+        return r.status_code, back, metered(store, cid, model, r.iter_content(chunk_size=None), call, price=not usd and method == 'POST' and bool(model)), r.close
     # ...a refusal is read whole - an error is a few hundred bytes, never a stream - so its reason is kept, then handed back as the same bytes
     try: raw = r.content
     finally: r.close()
     got = types.SimpleNamespace(status_code=r.status_code, text=raw.decode('utf-8', 'replace'), headers=r.headers)
-    _heard(store, cid, method, path, model, r.status_code, llm.refusal(t, got, url, model or str(cfg.get('model') or '')), n)
+    _heard(store, cid, method, path, model, r.status_code, llm.refusal(t, got, url, model or str(cfg.get('model') or '')), n, sid)
     return r.status_code, back, iter([raw]), lambda: None
 
 

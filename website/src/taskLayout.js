@@ -142,7 +142,7 @@ export const fromStatus = ({ channel = "", count = 0, msgs = [], workflow = null
 // ...the Agent: its name and where it stands, what it did in a line, what it made - and at its foot its state
 // ...and a start held back for a free agent slot says so (`queued`, QueuedStart), never "not started" over a start already on its way (2026-11-04)
 export const agentWord = ({ live = false, waiting = false, failed = false, stopped = false, result = false, record = false, codeRun = false, queued = false } = {}) =>
-  live ? (waiting ? "needs you" : "working") : queued ? "waiting its turn" : failed ? "failed" : stopped ? "stopped" : result ? "finished" : record ? "ran" : codeRun ? "steps ran by code" : "not started";
+  live ? (waiting ? "needs you" : "working") : queued ? "waiting its turn" : failed ? "failed" : stopped ? "stopped" : result ? "replied" : record ? "ran" : codeRun ? "steps ran by code" : "not started";
 // ...what an AGENT REPORT says in a line: its Summary, else its first line of words - never the "AGENT REPORT" marker it opens with (the
 // state matrix, 2026-10-28: the Agent tab of a task whose sender wrote again read "general · ran / AGENT REPORT")
 export const reportLine = (body) => {
@@ -155,7 +155,7 @@ export const reportLine = (body) => {
 };
 export const agentStatus = ({ name = "", word = "not started", said = "", made = "" } = {}) => ({
   lines: [[name, word].filter(Boolean).join(" · "), said, made ? `Made: ${made}` : ""].filter(Boolean),
-  foot: word === "finished" ? "✓ Done" : "" });
+  foot: word === "replied" ? "✓ Replied" : "" });
 
 // THE ASK IS THE MESSAGE'S OWN WORDS when triage left no summary of its own (the task-view cleanup, owner-approved 2026-10-25): said
 // once, under the title, and From does not open the same words again as the message under it. Spacing and line breaks aside.

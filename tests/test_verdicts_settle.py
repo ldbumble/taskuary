@@ -57,7 +57,7 @@ def _next_run(w): workflows.land(w.s, w.s.get_task(w.tid), 'schedule')
 def _merged_upstream(w):
     with mock.patch.object(ci, '_conn', return_value={'Secret': 'stand-in'}), mock.patch.object(github, 'pr', return_value={'state': 'closed', 'merged': True}), \
          mock.patch.object(ci, '_save_pr'):
-        ci.pr_ended(w.s, w.tid, {'kind': 'pr', 'repo': 'northwind/ledger', 'number': 7})
+        ci.pr_ended(w.s, w.tid, {'repo': 'northwind/ledger', 'number': 7}, {'state': 'closed', 'merged': True})
 ROADS = {f.__name__[1:]: f for f in (_closed, _folded, _next_run, _merged_upstream)}
 
 

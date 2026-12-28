@@ -51,7 +51,7 @@ def test_a_card_that_ends_on_github_lets_the_press_it_held_back_be_told(w):
         from taskuary import github, proposals
         with turns(w), mock.patch.object(proposals, '_action', lambda r: 'merge_pr' if r['ReviewId'] == b else 'linkedin_post'), \
              mock.patch.object(ci, '_conn', lambda *a: {'Secret': 'x'}), mock.patch.object(github, 'pr', lambda *a: {'state': 'closed', 'merged': True}):
-            assert ci.pr_ended(w.s, w.tid, at); time.sleep(.3)
+            ci.pr_ended(w.s, w.tid, at, {'state': 'closed', 'merged': True}); time.sleep(.3)
         assert len(w.turns) == 1, w.turns
 
 

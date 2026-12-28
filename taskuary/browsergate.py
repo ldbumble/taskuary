@@ -1868,7 +1868,7 @@ def _tell(store, tid: int, text: str, wait: bool = False, wake: bool = False, ne
         try: return bool(sess.steer(text) if callable(getattr(sess, 'steer', None)) else getattr(sess, 'steerable', lambda: False)() and sess.prompt(text, brief=True))
         except Exception as e: logger.debug(f'browsergate: task {tid} - the turn at work did not take the news - {e}')
         return False
-    try: how = general.to_agent(store, tid, text, pressed=wake, **({'wait': True} if wait else {})) if sess is not None or wake else ''
+    try: how = general.to_agent(store, tid, text, pressed=wake, start=wake, **({'wait': True} if wait else {})) if sess is not None or wake else ''
     except Exception as e: how = logger.warning(f'browsergate: task {tid} - its agent was not told - {e}')
     if not how: store.add_comment(tid, 'taskuary', 'agent', f'{text} (No agent is running on this task to tell.)')
 

@@ -240,16 +240,23 @@ def _land(store, tid: int) -> dict | None:
 
 
 # DOES ANYTHING ON THE TASK WAIT FOR HIS PRESS: what no turn of Taskuary's own starts under (general.to_agent) and no check-back speaks under
+def holds(r: dict) -> bool:
+    """DOES PENDING CARD `r` WAIT FOR A PRESS HE HAS NOT MADE - what holds its agent, read one way by its next call (agenttools.front) and by all that
+    would wake it (row_over). One he pressed that did not go holds nothing (the owner, 2026-12-27: "failed cards used to always trigger the
+    agent"): it stays his, with its error and its Try again, and its agent goes on."""
+    from .card import press_failed
+    return r.get('Status') == 'pending' and not press_failed(r)
 def row_over(store, tid: int, but=()) -> bool:
-    """Does nothing on task `tid` wait for his press? A card its press handed to the agent to do (handed) is the agent's now, not his, and one
-    whose press runs now (verdicts.pressing) is that press's. `but`: the cards just pressed - a send that failed stands on one, still his."""
+    """Does nothing on task `tid` wait for his press (holds)? A card its press handed to the agent to do (handed) is the agent's now, not his, and one
+    whose press runs now (verdicts.pressing) is that press's. `but`: the cards just pressed."""
     from .verdicts import pressing
     but = set((but,) if isinstance(but, int) else but or ())
     # ...no row of it pending and no landing question open: nothing to read the line for (the code judge, 2026-12-03: ~30 reads of every Send)
     if not any(r['ReviewId'] not in but for r in store._rows("SELECT ReviewId FROM review WHERE TaskId=? AND Status='pending'", (int(tid),))) \
             and ((l := _land(store, tid)) is None or l['done'] is not None):
         return True
-    return not any(u['rids'] == [LAND] or any(not pressing(r['ReviewId']) and r['ReviewId'] not in but for r in _waits(u)) for u in state(store, tid)['units'])
+    his = lambda r: holds(r) and not pressing(r['ReviewId']) and r['ReviewId'] not in but
+    return not any(u['rids'] == [LAND] or any(map(his, _waits(u))) for u in state(store, tid)['units'])
 
 
 def own(r: dict) -> bool:

@@ -57,7 +57,6 @@ import BulkReview from "./BulkCard.jsx";
 import HeldSteps from "./HeldSteps.jsx";
 import SlotList, { Letter } from "./SlotList.jsx";
 import BatchItems from "./BatchItems.jsx";
-import { progress as batchProgress } from "./batchItems.js";
 import CloseNote from "./CloseNote.jsx";
 import { onLive, touches } from "./live.js";
 import { pollCalming } from "./visible.js";
@@ -1908,7 +1907,7 @@ export default function TaskPage({ taskId: asked, made = null, listRow = null, o
         closing the task stays the owner's separate decision. The WHOLE LINE is the target, not the 16px box: on a
         manual task ticking these off IS the work (the owner, 2026-09-16). A batch lists its items, a goal its steps. */}
     {/* a batch's items and a goal's steps are its to-do too, named the same way (the owner, 2026-10-16: "it's not 3 sections") */}
-    {detail?.batch && <Part label="To do" data-tq-todo=""><BatchItems taskId={t?.TaskId} items={detail.batch}
+    {detail?.batch && <Part label="To do" data-tq-todo=""><BatchItems taskId={t?.TaskId} items={detail.batch} line={detail.batchLine}
       onChanged={() => { loadDetail(t.TaskId); loadTasks(); onChanged?.(); }} /></Part>}
     {t?.DoneWhen && <Part label="Steps" data-tq-todo=""><GoalSteps task={t} onOpenTask={(tid) => (onOpenTask ? onOpenTask(tid) : onSelect?.(tid))}
       onChanged={() => { loadDetail(t.TaskId); loadTasks(); onChanged?.(); }} /></Part>}
@@ -2652,7 +2651,7 @@ export default function TaskPage({ taskId: asked, made = null, listRow = null, o
                   <Box sx={{ ...card, ...step, mb: 0, px: 1.5, py: 1.1, flexShrink: 0 }}>
                     <Box onClick={() => setItemsOpen((v) => !v)} sx={{ display: "flex", alignItems: "center", gap: 0.85, cursor: "pointer" }}>
                       <Typography sx={{ ...label }}>The items</Typography>
-                      <Typography noWrap sx={{ color: DIM, fontSize: 11.5, flex: 1, minWidth: 0 }}>{batchProgress(detail.batch)}</Typography>
+                      <Typography noWrap sx={{ color: DIM, fontSize: 11.5, flex: 1, minWidth: 0 }}>{detail.batchLine}</Typography>
                       <ExpandMoreIcon sx={{ fontSize: 18, color: FAINT, transition: "transform .15s", transform: itemsOpen ? "rotate(180deg)" : "none" }} />
                     </Box>
                     {itemsOpen && <Box sx={{ maxHeight: 360, overflowY: "auto", minWidth: 0 }}>

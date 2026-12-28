@@ -198,9 +198,8 @@ def check_what(who, what, due) -> str:
 def _keep(store, tid: int, oid: int, who, what, due) -> None:
     """Its day as a check-back on the task, its own reason beside its agent's own and every other promise's - the earliest is the task's next
     (checkback); never on a stranger's task. Nothing else is written: the row is the record, read by the task's agent (lines)."""
-    from . import checkback, general, origin
-    t = store.get_task(tid) or {}
-    if general.handles(t) and not origin.stranger(store, tid):
+    from . import checkback, origin
+    if not origin.stranger(store, tid):
         # A check on the task is not a deadline promised to the recipient: one with no day is checked soon. ...A PROMISE DUE TODAY IS CHECKED
         # LATER TODAY (Fable's review, 2026-12-14: one made after 07:00 for the same day was refused as a day gone, the refusal swallowed, and the
         # promise stood with no check-back): its day's end, or within the hour where that is already near

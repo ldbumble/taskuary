@@ -106,6 +106,12 @@ def test_a_failed_steps_row_says_why_in_his_words():
     for r in RAWS: _clean(say.step_why(r), 'step row')
     assert say.step_why("U a.js\nerror: failed to push some refs\nhint: pull first") == 'Why: error: failed to push some refs'
     assert say.step_why('') == 'It stopped without saying why.'
+    # ...a command's own raw error is the command's: "Something went wrong on this computer" stood under a test that failed (the loop audit, 2026-12-27)
+    from taskuary.conversation import acp_steps
+    out = 'Traceback (most recent call last):\n  File "check.py", line 3\nAssertionError: 2 != 3'
+    [step] = acp_steps([{'sessionUpdate': 'tool_call', 'toolCallId': 'c1', 'kind': 'execute', 'title': 'python check.py', 'rawInput': {'command': 'python check.py'}},
+                        {'sessionUpdate': 'tool_call_update', 'toolCallId': 'c1', 'status': 'failed', 'content': [{'type': 'content', 'content': {'type': 'text', 'text': out}}]}])
+    assert 'the command ended with an error' in step['why'] and step['output'] == out, step
     assert say.step_why('{\n "not_done": "there is no item 9",\n "next": "go on",\n "ok": false\n}') == 'Why: there is no item 9'
 
 

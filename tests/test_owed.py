@@ -288,3 +288,10 @@ def test_a_promise_due_today_made_after_the_mornings_check_still_gets_its_check_
     oid = owed.promised(s, 'promise', RAY, 'Ray Colton', 'book the room', 'card:1', tid=tid, due=_day(0))
     at = str(s.get_task(tid)['CheckBackAt'] or '')
     assert oid and at > _ago(minutes=0) and at[:10] in (_day(0), _day(1)), at       # ...later today (past 11pm, within the hour)
+
+
+def test_a_promise_made_on_a_coding_task_gets_its_check_back_too():
+    "The loop audit, 2026-12-27: the same promise came back by itself on a chat task and never on a coding one."
+    s = _store(); tid = _task(s, 'Export button fails', Kind='coding')
+    owed.promised(s, 'promise', ERIN, 'Erin Blake', 'confirm once the fix is live', 'card:1', tid=tid, due=_day(2))
+    assert str(s.get_task(tid)['CheckBackAt'] or '')[:10] == _day(2)

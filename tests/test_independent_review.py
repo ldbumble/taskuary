@@ -95,3 +95,68 @@ def test_an_agent_of_two_gets_the_review_it_asks_for(task):
     store._exec('UPDATE task SET AgentPair=? WHERE TaskId=?', (json.dumps([['claude', 'opus'], ['codex', 'gpt-5']]), tid))
     door = {'request_review': lambda *a: {'ok': True, 'review': 'Check the expiry date.'}}
     assert 'Check the expiry date.' in agenttools.call(store, tid, 'request_review', {'question': 'Any issues?'}, door)
+
+
+# TWO AGENTS ON ONE TASK, THE SECOND'S TURN NOT TAKEN: its AI out, or the app closing between the two, left the task reading as done
+@pytest.fixture
+def two():
+    "(store, task, its session, who was asked) on a task two CLIs share, each answering in its own name."
+    from unittest import mock
+    from taskuary import clipool, continuity, general, llm, terminal
+    s = MemoryStore(); asked = []
+    for n in ('claude', 'codex'): s.upsert_agent(n, 'general', 'cli', json.dumps({'cmd': n}))
+    tid = s.create_task({'Title': 'Pilot plan', 'Kind': 'general'}, 'owner')
+    s._exec('UPDATE task SET AgentPair=? WHERE TaskId=?', (json.dumps([['cli:claude', 'opus'], ['cli:codex', 'gpt-5']]), tid))
+    opts = [{'pick': f'cli:{n}', 'type': 'cli', 'label': l, 'model': m, 'ready': True} for n, l, m in (('claude', 'Claude', 'opus'), ('codex', 'Codex', 'gpt-5'))]
+    class Brain:
+        session_id = 'conv-1'
+        def __init__(self, pick): self.pick = pick
+        def __call__(self, system, user, **k):
+            asked.append(self.pick)
+            if self.pick == 'cli:codex': agenttools.call(s, tid, 'agree', {}, {})
+            elif s.closes: terminal.CLOSING.set()                # ...he quits as the first agent's answer comes in
+            return f'{self.pick} answers.'
+    s.closes = False
+    # ...the owed turn starts by itself, the model a stand-in: the suite's guard in front of a start is put back to the start it guards
+    real = next((c.cell_contents for c in general.start_session.__closure__ or () if getattr(c.cell_contents, '__name__', '') == 'start_session'), general.start_session)
+    def build(*a, **k): return Brain(k.get('pick') or next(ses.pick for ses in [general.session_for(tid)]))
+    with mock.patch.object(llm, 'build_llm', side_effect=build), mock.patch.object(general, 'provider_options', return_value=opts), \
+         mock.patch.object(general, 'start_session', real), mock.patch.object(general, 'brain_options', return_value=opts), mock.patch('taskuary.agents.ready_brains', return_value=['claude', 'codex']), \
+         mock.patch.object(continuity, 'can_resume', return_value=False), mock.patch.object(clipool, 'is_live', return_value=False):
+        yield s, tid, asked
+        terminal.CLOSING.clear()
+        if g := general.session_for(tid): g.close(learn=False, report=False)
+        general.drop_session(tid); turnend.unstart(s, tid)
+
+
+def _state(s, tid):
+    from taskuary import taskstate
+    return taskstate.status(s, s.get_task(tid))
+
+
+def test_a_shared_task_whose_second_agent_could_not_take_its_turn_never_reads_as_agreed(two):
+    from taskuary import general
+    s, tid, asked = two
+    ses = general.start_session(s, tid, actor='owner')
+    with patch.object(brainroute, 'off', side_effect=lambda st, pick, *a, **k: 'is limited until 3 PM' if pick == 'cli:codex' else ''):
+        ses.send_prompt('Draft the pilot plan.')
+        st = _state(s, tid)
+    assert asked == ['cli:claude']
+    assert st['word'] == 'not reviewed yet' and 'Codex' in st['hint'] and 'limited until 3 PM' in st['hint'] and not st['on_you'], st
+    ses.send_prompt('Go on.')                                  # ...its AI is back: the other hears the next answer, and agrees
+    assert asked == ['cli:claude', 'cli:claude', 'cli:codex'] and _state(s, tid)['word'] != 'not reviewed yet'
+
+
+def test_the_second_agents_turn_cut_off_by_a_close_is_owed_and_run_at_the_next_start(two):
+    from taskuary import general, terminal
+    from tests.waiting import until
+    s, tid, asked = two; s.closes = True
+    general.start_session(s, tid, actor='owner').send_prompt('Draft the pilot plan.')
+    assert asked == ['cli:claude'] and (s.get_dispatch(tid) or {}).get('Turn') == general.TURN_OWED, 'stored, as any wake is'
+    assert _state(s, tid)['word'] == 'not reviewed yet'
+    general.session_for(tid).close(learn=False, report=False); general.drop_session(tid)
+    s.closes = False; terminal.CLOSING.clear()                 # ...the app starts again: the queue's drain
+    general.run_owed(s, tid)
+    until(lambda: len(asked) > 1 and not s.get_dispatch(tid) and not general.working(s, tid))
+    assert asked == ['cli:claude', 'cli:codex'], 'the one whose turn it was, once - never the first again'
+    assert _state(s, tid)['word'] != 'not reviewed yet'

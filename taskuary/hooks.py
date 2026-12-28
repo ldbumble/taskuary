@@ -447,6 +447,7 @@ def _events(t, p: dict) -> None:
             # working again, not the owner speaking, so it must not overtake a question still open (open_requests)
             from .background import is_wake
             ws.record(st, tid, sid, 'working', text=ws.WAKE if is_wake(p.get('prompt')) else '', source='hook')
+            if getattr(t, 'acp', False) and is_wake(p.get('prompt')): t.woke()
             # ...AND ONLY HIS OWN WORDS MOVE THE CONVERSATION ON (recorded on the real CLI, 2026-11-15): every prompt did - a note another agent
             # left, a brief Taskuary typed - so his waiting reply greyed a second after a peer's note arrived and its agent was told "THE OWNER
             # MOVED ON". Whose a prompt is, by the record's one rule (sessionrecord.mark_briefs). Over ACP his line is heard as the turn
@@ -508,8 +509,8 @@ def _events(t, p: dict) -> None:
             kind = str(p.get('error_type') or '').replace('_', ' ')
             message = str(p.get('error_message') or '').strip()
             text = ': '.join(x for x in (kind if kind.lower() != 'unknown' else '', message) if x)
-            if not text: return
-            ws.record(st, tid, sid, 'stalled', request_id=ws.request_id_for(text), text=text, source='hook')
+            if text: ws.record(st, tid, sid, 'stalled', request_id=ws.request_id_for(text), text=text, source='hook')
+            if getattr(t, 'acp', False): t.own_end(failed=text or 'the turn failed')          # ...one it began itself has no prompt whose return says so
         elif ev == 'Elicitation':
             text = f"{p.get('server_name') or 'an MCP server'} asks: {str(p.get('prompt') or '').strip()}"
             ws.record(st, tid, sid, 'input_needed', request_id=ws.request_id_for(text), text=text, source='hook')
@@ -520,7 +521,8 @@ def _events(t, p: dict) -> None:
             close(('stalled',), 'the run spoke again')
             # ...THE TURN'S END, AS EVERY ROAD FILES IT (turnend.file): its last words as written
             from . import turnend
-            # ...over ACP the prompt's own return files it (acpcoding._idle): a Claude hook reaching that session files nothing twice
+            # ...over ACP the prompt's own return files it (acpcoding._idle): a Claude hook reaching that session files nothing twice, and one
+            # that ends a turn Claude began itself files it below, once its jobs are read (own_end)
             if not getattr(t, 'acp', False): turnend.file(st, tid, sid, 'hook', str(p.get('last_assistant_message') or ''))
             # ...AND THE START IN FLIGHT IS OVER, as an ACP turn's end says (acpcoding._idle): a coding task's first turn in its terminal began
             # before its session existed, nothing took the mark off, and the chat read "working 15m" over his sign-in (the recorded walk, 2026-11-12)
@@ -542,13 +544,15 @@ def _events(t, p: dict) -> None:
             # Devin is not here on purpose: it does not wake for a background shell, so one left running is the owner's
             jobs = background.from_hook(p)
             if jobs is None: jobs = background.live(list(t.bg.values())) or (background.pending(p.get('transcript_path')) if 'claude' in _cli(t) else [])
-            if jobs: ws.record(st, tid, sid, 'background', text=background.summary(jobs), choices=jobs, source='hook')
+            if getattr(t, 'acp', False): t.jobs = jobs or []                    # ...over ACP said once the turn's end is filed, never under it (acpcoding._idle)
+            if jobs and not (getattr(t, 'acp', False) and t.in_turn): ws.record(st, tid, sid, 'background', text=background.summary(jobs), choices=jobs, source='hook')
             # its subagents are light load on the one width (ingest.agent_load, the owner 2026-10-30): kept until the next Stop says
             # again, and fewer than before may let a queued agent start
             was, t.subagents = len(getattr(t, 'subagents', None) or ()), background.agents(jobs)
             if len(t.subagents) < was:
                 from . import blackboard as bb
                 bb.drain_later(st)
+            if getattr(t, 'acp', False): t.own_end(str(p.get('last_assistant_message') or ''))
         elif ev == 'Interrupt':             # ...a stop, recorded as every road records one (turnend.cut): its session lives on
             from . import turnend
             turnend.cut(st, tid, sid, 'hook', 'stopped')

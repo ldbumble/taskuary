@@ -802,6 +802,8 @@ def answer(store, tid: int, view: str, el: str, pick: str, asked: str = '', acto
         if (had := answers(store, tid).get(view, {}).get(el)) is not None: return {'ok': False, 'pick': had}
         store.audit('task', int(tid), ANSWER, actor, detail={'view': view, 'el': el, 'pick': pick, 'asked': asked})
     # ...heard as his press; drawn on the view he pressed, never as a chat line besides (it is not in general.PRESSES)
-    from . import events, general
-    events.add(store, int(tid), 'press', what=f'picked "{pick}"' + (f' for "{asked}"' if asked else '') + ' on your view')
-    return {'ok': True, 'pick': pick, 'told': general.to_agent(store, int(tid), '', actor, frm='taskuary', pressed=True) or ''}
+    from . import cardqueue, events, general
+    events.add(store, int(tid), 'press', what=f'picked "{pick}"' + (f' for "{asked}"' if asked else '') + ' on your view', view=view)
+    # ...and no turn starts under a card that waits (locked rule 3): kept, and the press that clears the card hands it on (events.came_under)
+    if not cardqueue.row_over(store, int(tid)): return {'ok': True, 'pick': pick, 'told': 'kept'}
+    return {'ok': True, 'pick': pick, 'told': general.to_agent(store, int(tid), '', actor, frm='taskuary', pressed=True, start=True) or ''}

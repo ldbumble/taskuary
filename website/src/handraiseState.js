@@ -115,7 +115,7 @@ export function saveHandRaiseState(storage, state) {
 
 export const isWatchingTask = (tab, selected, tid) => tab === "Tasks" && Number(selected) === Number(tid);
 
-export const handRaiseWhat = (raise) => raise.finished ? `${raise.agent} finished` : raise.line || says(subState(raise), raise.agent);
+export const handRaiseWhat = (raise) => raise.finished ? `${raise.agent} replied` : raise.line || says(subState(raise), raise.agent);
 
 export const enqueueHandRaise = (queue, raise) => [...(queue || []), raise];
 // ...and a queued hand whose session has gone from the live rows is let go (the email walk, 2026-10-29: a task deleted while its agent

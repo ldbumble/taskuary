@@ -230,11 +230,11 @@ class TheDayAsItWasTests(unittest.TestCase):
         m = s.add_message({'ExternalId': 'e1', 'ConversationId': 'th-1', 'Channel': 'email', 'Subject': 'Q4 vendor spend', 'FromName': 'Erin Blake',
                            'FromEmail': 'erin@northwind.example', 'SentAt': _ago(2), 'BodyText': 'Spendly is up 40%.', 'Status': 'routed', 'TaskId': tid})
         done = evening.stands(s, s.get_task(tid), _ago(8))
-        self.assertIn('agent done', done, 'with nothing on him and nobody asked, its agent is done')
+        self.assertIn('agent replied', done, 'with nothing on him and nobody asked, its agent is done')
         asks._start_watch(s, tid, s.get_message(m))
         row = evening.stands(s, s.get_task(tid), _ago(8))
         self.assertIn("waiting for Erin's input: Erin Blake's answer", row); self.assertIn('Q4 vendor spend', row)
-        self.assertNotIn('agent done', row)
+        self.assertNotIn('agent replied', row)
 
     def test_the_brief_says_what_went_as_what_it_was_never_a_view_file_and_never_an_unanswered_close_as_handled(self):
         """Walk 5, 2026-11-22: "Sent availability slot to Gail" over the week's total, the show tool's view-...json as work done, and a task

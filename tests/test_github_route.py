@@ -132,3 +132,15 @@ def test_a_push_to_a_contributors_fork_goes_by_the_connection_of_the_repo_it_was
         assert mine in str(run.call_args)
     with patch.object(shellgate, 'repo_of', return_value='somebody/else'):          # ...a checkout of a repo he chose nothing for still asks
         assert 'listing this repository' in shellgate.as_him(s, 1, push, '')[1]
+
+
+def test_a_gh_write_to_a_contributors_fork_goes_by_the_same_connection_as_a_push_to_it(cards):
+    "The loop audit, 2026-12-27: from one checkout a push to the fork raised his card, and a gh write to that fork was refused with none."
+    s, first, second = cards
+    githubroute.choose(s, REPO, second, 0)
+    write = ['gh', 'api', '-X', 'PATCH', 'repos/contributor/public/pulls/7', '-f', 'title=Fix']
+    with patch.object(shellgate, 'repo_of', return_value=REPO):
+        assert shellgate.host_card(s, None, 'gh', 'work', write)['Secret'] == 'fake-Personal'
+        assert shellgate.host_card(s, None, 'gh', 'work', ['gh', 'pr', 'view', '7', '-R', 'contributor/public'])['Secret'] == 'fake-Personal'
+    with patch.object(shellgate, 'repo_of', return_value='somebody/else'), pytest.raises(PermissionError, match='listing this repository'):
+        shellgate.host_card(s, None, 'gh', 'work', write)

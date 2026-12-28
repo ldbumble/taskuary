@@ -540,6 +540,36 @@ def test_a_kept_conversation_holds_its_connection_between_turns():
     finally: clipool.close(key)
 
 
+def test_what_a_kept_agent_asks_after_its_turn_is_judged_by_the_same_gate_and_drawn():
+    """Codex goes on with a goal after its prompt was answered: with the turn's gate and reader taken off, its push was allowed unasked."""
+    s, key = MemoryStore(), 'general:test-acp-late'
+    tid = s.create_task({'Title': 'Ship the budget fix', 'Kind': 'general', 'Status': 'open'}, 'owner')
+    try:
+        _, ev = run(profile(keep_alive=key), store=s, task_id=tid)
+        c = clipool._POOL[key].client
+        ask = lambda cmd: c._permit({'toolCall': {'toolCallId': 'late', 'kind': 'execute', 'title': cmd, 'rawInput': {'command': cmd}},
+                                     'options': [{'optionId': 'no', 'kind': 'reject_once'}, {'optionId': 'yes', 'kind': 'allow_once'}]})
+        with mock.patch.object(shellgate, 'trusted', return_value=''):
+            assert isinstance(ask('git push origin main'), acp.Later), 'held for his press'
+        c._notified({'method': 'session/update', 'params': {'update': {'sessionUpdate': 'tool_call', 'toolCallId': 'l2', 'title': 'read on', 'kind': 'read', 'status': 'completed'}}})
+        assert any(k == 'tool_call' and (d or {}).get('tool_call_id') == 'l2' for k, _n, d in ev)
+    finally: clipool.close(key)
+
+
+def test_a_permission_with_no_rule_set_is_refused():
+    c = acp.ACPClient(FAKE[0], FAKE[1:], timeout=30)
+    try: c.connect(); c.new_session(HERE); _stop, said = c.prompt('go')
+    finally: c.close()
+    assert 'denied' in said
+
+
+def test_a_cli_that_takes_no_model_on_its_command_line_is_given_it_as_its_sessions_option():
+    "OpenCode and Kimi: his pick and the Hard-work model were on the record while the agent ran its default."
+    from taskuary import clis
+    with mock.patch.object(clis, 'row', return_value={'acp_model_arg': ''}): out, _ = run(profile(model='sonnet'))
+    assert 'model=sonnet' in out[0]
+
+
 def test_a_stop_ends_its_own_turn_and_never_the_one_that_begins_after_it(monkeypatch):
     """The recorded stop, 2026-11-11: he stopped a turn with two lines waiting. Their turn began at once on the same kept conversation, and the
     stop's backstop closed it two seconds after the press - "died mid-turn", nothing drawn, his lines unanswered. Read by states, never the
@@ -760,6 +790,31 @@ def test_a_turn_that_says_words_then_hits_a_limit_or_a_refusal_ended_part_way_it
     # ...and a turn that ended for any other reason after words is still its answer
     out, ev = run(profile(), 'go', env={'FAKE_ACP_SCRIPT': str(rules), 'FAKE_ACP_STOP': 'budget_gone'})
     assert out[0] == 'Half of it.'
+
+
+def test_an_answer_its_provider_cut_at_a_length_limit_is_no_answer_though_the_harness_says_a_plain_end(tmp_path):
+    """The loop audit, 2026-12-27: OpenCode ends its turn `end_turn` at the model's finish_reason `length`, so half a sentence was filed as the
+    answer. The provider's own word is on the relay's record of the turn's last call - a title's, or another conversation's, is not its end."""
+    from taskuary import relay
+    c = acp.ACPClient(FAKE[0], FAKE[1:], timeout=30, permit=lambda p: acp.pick(p.get('options'), True))
+    s = mock.Mock(); s.get_setting.return_value = ''
+    def call(sid, body, turn=True):
+        got = relay._heard(s, 1, 'POST', 'chat/completions', 'neon', 200, sid=sid, turn=turn)
+        list(relay.metered(s, 1, 'neon', iter([body]), got, price=False))
+    cut, whole = b'data: {"choices":[{"finish_reason":"length"}]}\n\n', b'data: {"choices":[{"finish_reason":"stop"}]}\n\n'
+    try:
+        c.connect(); c.new_session(str(tmp_path)); sid = c.session_id
+        def turn(*calls): return c.prompt('do the thing', sent=lambda: [call(*x) for x in calls])
+        assert turn((sid, cut), (sid, whole))[0] == 'end_turn', 'cut once and gone on from: the last call is the end'
+        assert turn((sid, whole), (sid, cut, False), ('another', cut))[0] == 'end_turn'
+        with pytest.raises(acp.CutShort) as e: turn((sid, whole), (sid, cut))
+        assert str(e.value) == clipool.ended_early('max_tokens')
+    finally: c.close()
+
+
+def test_a_turn_with_nothing_said_and_nothing_called_is_no_finished_turn(tmp_path):
+    rules = tmp_path / 'r.json'; rules.write_text(json.dumps([{'when': '.', 'silent': True}]))
+    with pytest.raises(clipool.PartWay): run(profile(), 'go', env={'FAKE_ACP_SCRIPT': str(rules)})
 
 
 def test_an_adapter_that_answers_its_turn_with_its_servers_death_died_mid_turn(tmp_path):

@@ -488,6 +488,7 @@ def _open(i: dict, whose: str = 'your') -> str:
     return f"{name}: {'not finished' if i['State'] != 'needs_you' else LEFT.get(i.get('Propose')) or f'reviewed, waiting for {whose} decision'}"
 
 
+ON_GITHUB = "waiting for GitHub's checks"
 LEFT = {'merge': 'ready to merge', 'close': 'to close', 'changes': 'needs a change'}
 def left(store, t: dict) -> list:
     """WHAT THE AGENT OF TASK `t` STOPPED WITH UNFINISHED, whatever its items are and wherever they came from: [{what, on}] - `on` 'github' for one whose
@@ -496,12 +497,9 @@ def left(store, t: dict) -> list:
     tid = t.get('TaskId')
     if not str(t.get('SourceRef') or '').startswith(PREFIX) or not (live(tid) or finished(store, tid)): return []
     from . import ci
-    runs = ci.pending(store, tid)
-    def one(i):
-        p = pull(i.get('Link'))
-        if i['State'] == 'needs_you' and i.get('Propose') == 'merge' and p and f'{p[0]}#{p[1]}'.lower() in runs: return {'what': f"#{p[1]}: GitHub's checks still run", 'on': 'github'}
-        return {'what': _open(i), 'on': 'you'}
-    return [one(i) for i in store.batch_items(tid) if i['State'] in ('waiting', 'working', 'needs_you') and i.get('Fix') != 'running']
+    runs = ci.pending(store, tid, its := store.batch_items(tid))
+    return [{'what': f"#{pull(i['Link'])[1]}: {ON_GITHUB}", 'on': 'github'} if i['Place'] in runs else {'what': _open(i), 'on': 'you'}
+            for i in its if i['State'] in ('waiting', 'working', 'needs_you') and i.get('Fix') != 'running']
 
 
 def ending(store, tid) -> str:
@@ -860,14 +858,30 @@ def fix(store, tid, it, actor='owner') -> dict:
     return {'ok': True, 'state': 'working'}
 
 
-def progress(its: list) -> str:
-    """"3 of 5 reviewed · 1 changed since" - the rail row's second line (batchItems.progress says it the same way on the page). REVIEWED, never merged
+def _together(store, tid, its: list) -> str:
+    """" · together in #343": the pull request this task opened for its items to merge as one. GitHub lists it beside them, so three here read as four
+    there and nothing said why (the owner's live app, 2026-12-27). From the record alone: never a fix's own pull request, nor one that is over."""
+    from . import ci
+    ready = [p[0].lower() for i in its if i['State'] == 'needs_you' and i.get('Propose') == 'merge' and (p := pull(i.get('Link')))]
+    if len(ready) < 2: return ''
+    seen, not_it = ci.record(store, tid).get('checks') or {}, {f'{p[0]}#{p[1]}'.lower() for i in its for k in ('Link', 'FixLink') if (p := pull(i.get(k)))}
+    mine = [n for repo, n in ci.own_prs(store, tid) if repo.lower() in ready and (k := f'{repo}#{n}'.lower()) not in not_it and (seen.get(k) or {}).get('state') != 'closed']
+    return f' · together in #{mine[-1]}' if mine else ''
+
+
+def progress(store, tid, its: list) -> str:
+    """"3 of 5 reviewed · 1 changed since" - the rail row's second line and the block's heading on its page. REVIEWED, never merged
     or sent: those all go together on the one card at the end, so a count of them read 0 until the last press (the owner, 2026-12-25: "it says 0 of 5
     done which is not really true ... bulk card closes all of them")."""
     if not its: return ''
     n, read = len(its), sum(i['State'] == 'needs_you' or i['State'] in SETTLED for i in its)
     if all(i['State'] in SETTLED for i in its): return f'All {n} done' if n > 1 else 'Done'
-    if read == n: return f"{f'All {n} reviewed' if n > 1 else 'Reviewed'} · ready for your OK"
+    if read == n:
+        # ...his OK only where a card is up for it: with none it named a press that was nowhere, over checks still running most of all (left's own reading)
+        from . import ci
+        said, card = (f'All {n} reviewed' if n > 1 else 'Reviewed') + _together(store, tid, its), store._one("SELECT 1 x FROM review WHERE TaskId=? AND Status IN ('pending','held')", (int(tid),))
+        if card: return f'{said} · ready for your OK'
+        return f'{said} · {ON_GITHUB}' if ci.pending(store, tid, its) >= {i['Place'] for i in its if i['State'] == 'needs_you'} else said
     again = sum(i['State'] == 'waiting' and bool(i.get('Result')) for i in its)
     return f'{read} of {n} reviewed' + (f' · {again} changed since' if again else '')
 
@@ -878,4 +892,4 @@ def rail(store, rows: list) -> dict:
     keys = {r['tid']: r['key'] for r in rows or [] if (r or {}).get('tid') and r.get('key')}
     by = {}
     for i in store.batch_items_for(list(keys)): by.setdefault(i['TaskId'], []).append(i)
-    return {keys[t]: {'line': progress(its), 'states': [i['State'] for i in its]} for t, its in by.items()}
+    return {keys[t]: {'line': progress(store, t, its), 'states': [i['State'] for i in its]} for t, its in by.items()}

@@ -49,7 +49,9 @@ def _seed(s, n=LINES, conv='grp-site-ops'):
 def home(tmp_path_factory):
     path = str(tmp_path_factory.mktemp('big-task') / 'home.db')
     s = SQLiteStore(path); s.set_setting('calendar_enabled', '0', 'fixture')
-    tid = _seed(s); s.close()
+    # ...written as one transaction: a commit per row took 33 s of the first test's minute on a Windows runner, and once all of it (nightly 2026-12-27)
+    with s.one_write(): tid = _seed(s)
+    s.close()
     return path, tid
 
 

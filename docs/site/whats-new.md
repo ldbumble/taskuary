@@ -2,6 +2,10 @@
 
 What each release changed, newest first. Ask the Assistant "what changed in the last update?" and it reads this page.
 
+## 0.5.1.20 - 2026-12-28
+
+- A card whose press failed no longer hides what comes after it
+
 ## 0.5.1.19 - 2026-12-27
 
 - A connected card says what it does, in plain words (#339)

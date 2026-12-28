@@ -39,7 +39,6 @@ import { useHandRaise, useMeetingAlerts, playSound, desktopNotify } from "./hand
 import { prepBody } from "./meetingAlert.js";
 import { fmtTime12, tsMs } from "./dates.js";
 import { dismissHandRaise, enqueueHandRaise, handRaiseWhat, isWatchingTask, pruneHandRaises } from "./handraiseState.js";
-import { askAssistant, failureAsk } from "./askAssistant.js";
 import { prefetchTask } from "./taskDetail.js";
 import { TaskuaryMark, asUtc, timeAgo, useAgents } from "./ui.jsx";
 import AssistantView from "./AssistantView.jsx";
@@ -89,7 +88,7 @@ const SUPPORT_URL ="https://github.com/ldbumble/taskuary/issues/new/choose";
 // what is not yet set up; this says what was working and is not. Grey and quiet when nothing is.
 // "3h ago" alone hides a day boundary: the clock time says which morning
 const fmtWhen = (s) => fmtStamp(asUtc(s), [], { weekday: "short", hour: "numeric", minute: "2-digit" });
-function Bell({ onGo, onAsk }) {
+function Bell({ onGo }) {
   const [items, setItems] = useState([]);
   const [el, setEl] = useState(null);
   const [busy, setBusy] = useState(null);
@@ -175,9 +174,6 @@ function Bell({ onGo, onAsk }) {
               {p.restart && p.connector && <Button size="small" variant="outlined" data-tq-restart-bridge="" disabled={busy === `restart:${p.key}`}
                 sx={{ fontSize: 11, whiteSpace: "nowrap" }} onClick={() => restart(p)}>
                 {busy === `restart:${p.key}` ? "Restarting…" : "Restart bridge"}</Button>}
-              {/* the chat looks into it: reads the app's own health, does the simple repair or says why (troubleshoot.py) */}
-              <Button size="small" variant="outlined" sx={{ fontSize: 11, whiteSpace: "nowrap" }} aria-label={`Ask ${ASSISTANT_NAME}: ${p.title}`}
-                onClick={() => { setEl(null); onAsk(p); }}>Ask {ASSISTANT_NAME}</Button>
               {/* Reading it, not fixing it. It holds until this failure ends, and comes back if it fails again after
                   working (problems.signature), so this quiets something you have decided to live with. */}
               <Button size="small" disabled={busy === p.key} sx={{ fontSize: 10.5, color: FAINT, textTransform: "none" }} aria-label={`Dismiss: ${p.title}`}
@@ -688,7 +684,7 @@ export default function TaskHubPage() {
             if (p.report) { openAppLink(`report=${p.report}`); return; }
             if (p.task) { openAppLink(`task=${p.task}`); return; }            // ...the task whose turn failed (problems.collect `ai_turns`)
             go(p.where || "Connections");
-          }} onAsk={(p) => { go("Assistant"); askAssistant(failureAsk(p)); }} />
+          }} />
           {!phone && <Tooltip title="Refresh">
             <IconButton size="small" onClick={() => setTick(tick + 1)}><RefreshIcon sx={{ fontSize: 17, color: DIM }} /></IconButton>
           </Tooltip>}

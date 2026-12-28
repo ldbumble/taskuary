@@ -85,7 +85,7 @@ def home(tmp_path, monkeypatch):
 def watched(home, monkeypatch):
     """What a request does beyond reading the store, counted - on its own thread and on every thread it starts."""
     import httpx, requests, urllib.request
-    from taskuary import agents, clipool, concierge, general, harness, spawn
+    from taskuary import agents, clipool, general, harness, spawn
     s, _ = home
     got = {'process': [], 'network': [], 'agent': [], 'settings': []}
     def deny(kind, what, err=OSError):
@@ -101,7 +101,7 @@ def watched(home, monkeypatch):
     monkeypatch.setattr(httpx.Client, 'send', deny('network', lambda self, r, *a, **k: str(r.url), httpx.ConnectError))
     monkeypatch.setattr(urllib.request, 'urlopen', deny('network', lambda url, *a, **k: str(getattr(url, 'full_url', url))))
     monkeypatch.setattr(socket, 'getaddrinfo', deny('network', lambda host, *a, **k: f'lookup {host}', socket.gaierror))
-    for mod, name in ((clipool, 'warm'), (clipool, 'warm_with'), (agents, '_acp_ready'), (concierge, 'warm'), (harness, 'look_soon'),
+    for mod, name in ((clipool, 'warm'), (clipool, 'warm_with'), (agents, '_acp_ready'), (harness, 'look_soon'),
                       (general, 'start_session')):
         monkeypatch.setattr(mod, name, lambda *a, _n=f'{mod.__name__}.{name}', **k: got['agent'].append(_n))
     # ...every statement on every connection the store reads with: a whole read of the settings table is counted

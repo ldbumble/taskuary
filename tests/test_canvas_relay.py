@@ -28,44 +28,6 @@ class RelayContextTests(unittest.TestCase):
             self.assertNotIn('SCREEN', concierge.task_now(s, t))
 
 
-class OpenCardContextTests(unittest.TestCase):
-    """A card browsed open in the canvas (a connector, a settings group, a report) is what "this" means in the next turn."""
-    def test_the_open_card_rides_the_turn(self):
-        s = store()
-        seen = {}
-        def llm(system, prompt, **kw):
-            seen['prompt'] = prompt
-            return 'It reads card spend once it is connected.'
-        with mock.patch.object(concierge, '_live', return_value=[]):
-            out = concierge.say(s, 'what does this one do?', llm=llm, open_card='the Spendly connector card (Connections - Finance), not connected')
-        self.assertIn('ON SCREEN NOW: the Spendly connector card (Connections - Finance), not connected', seen['prompt'])
-        self.assertTrue(out['say'])
-
-    def test_a_page_with_nothing_opened_is_the_context_too(self):
-        """Asked over the Connections wall with no card open, the turn went out with no context at all, and "which AI agent tool
-        do I need for this thing to work" was answered about the app in general (the owner, 2026-10-01)."""
-        s = store()
-        seen = {}
-        def llm(system, prompt, **kw):
-            seen['prompt'] = prompt
-            return 'For the agents section: an AI CLI agent.'
-        page = 'the Connections page, AI - agents & models section - nothing opened on it yet'
-        with mock.patch.object(concierge, '_live', return_value=[]):
-            concierge.say(s, 'which ai agent tool do I need for this thing to work', llm=llm, open_card=page)
-        self.assertIn(f"ON SCREEN NOW: {page} - 'this' and 'here' mean what is on screen", seen['prompt'])
-        self.assertLess(seen['prompt'].index('ON SCREEN NOW'), seen['prompt'].index('The owner says:'), 'the screen first, then the words')
-
-    def test_no_card_no_line(self):
-        s = store()
-        seen = {}
-        def llm(system, prompt, **kw):
-            seen['prompt'] = prompt
-            return 'Hello.'
-        with mock.patch.object(concierge, '_live', return_value=[]):
-            concierge.say(s, 'hi', llm=llm)
-        self.assertNotIn('ON SCREEN NOW', seen['prompt'])
-
-
 class WholeOpenBoxTests(unittest.TestCase):
     """Whatever is open is the turn's context, WHOLE (the owner, 2026-10-01: "if it has task open, entire task is in context, same
     with anything else, 4 fyi's"): a task opened by name or from the rail - often not in the pile at all - its description,

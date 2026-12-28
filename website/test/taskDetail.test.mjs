@@ -273,7 +273,7 @@ test("the views open a task by the store's one read, and a rail read a write wok
   // ...nor waits behind the rail's build (the server's `force`): it is answered with the rail last built, and that build's end wakes it again
   assert.ok(!/loadPile\(true, false\)/.test(rail.match(/const reloadFor = useCallback[^]*?\}, \[loadPile\]\);/)[0]), "no read a wake starts asks to wait");
   assert.ok(rail.includes("...(force && wait ? { force: 1 } : {}),"), "...and only a read that must hold his own write is sent as one that waits");
-  assert.ok(rail.includes("if (chat && !(await readChat(epoch))) return;"), "...and the rail read chains the chat only where its caller asks");
+  assert.ok(rail.includes("if (chat && !(await readChat())) return;"), "...and the rail read chains the chat only where its caller asks");
 });
 
 // THE LOAD WALK (2026-12-10): the first rows were read ahead in the same beat as the rail, the chat and the bar - each answer 350 ms where

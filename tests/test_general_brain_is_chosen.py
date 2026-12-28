@@ -391,7 +391,7 @@ def test_a_blank_card_reads_the_default_brain_on_every_road(world):
     with mock.patch.object(config, 'load', lambda: cfg):
         assert agents.resolve_brain(s, 'general') == general._selected(s)[0] == 'cli:codex'
         assert agents.resolve_brain(s, 'triage') == llm.effective_pick(s) == 'cli:codex'
-        assert agents.resolve_brain(s, 'assistant') == concierge.default_pick(s) == 'cli:codex'
+        assert agents.resolve_brain(s, 'assistant') == concierge.pick(s) == 'cli:codex'
 
 
 def test_a_coding_pane_its_role_row_and_its_failover_head_name_one_cli(world):

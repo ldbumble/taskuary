@@ -39,10 +39,7 @@ class LifecycleTests(unittest.TestCase):
         with mock.patch('taskuary.terminal.live_sessions', return_value=[]):
             p = funnel.pile(s, force=True)
         self.assertEqual([(i['kind'], i['lane'], i['coding']) for i in p['items']], [('todo', 'yours', True)])
-        # 2. the chat opens with the day, nothing on the table yet
-        opened = concierge.open_day(s)
-        self.assertTrue(opened['opened']); self.assertEqual(opened['card']['n'], 1)
-        # 3. the owner starts; the item comes onto the table - its card carries it, the line only names it (2026-10-21)
+        # 2. the owner starts; the item comes onto the table - its card carries it, the line only names it (2026-10-21)
         with mock.patch('taskuary.terminal.live_sessions', return_value=[]):
             out = concierge.surface(s, only='mail')
         self.assertIn(f'msg:{m}', out['item']['aliases'])
@@ -118,7 +115,7 @@ class LifecycleTests(unittest.TestCase):
         # 9. the whole conversation reads as the day it was
         roles = self.chat()
         # ...the watcher wrote no card of its own, and a walk's move keeps no line of the row it brought up (railwalk._present, 2026-12-14)
-        self.assertEqual([c for _, _, c in roles if c], ['brief', 'proposal'])
+        self.assertEqual([c for _, _, c in roles if c], ['proposal'])
         self.assertEqual([r for r, _, _ in roles].count('user'), 1)
 
     def test_first_agent_started_after_a_quiet_watch_is_announced_and_carries_its_session(self):
@@ -150,14 +147,13 @@ class LifecycleTests(unittest.TestCase):
         with mock.patch.object(server, 'store', s), mock.patch.dict(terminal.SESSIONS, {}, clear=True), \
              mock.patch('taskuary.outbound.reply_to_message', return_value={'channel': 'email', 'to': ['sam@vendor.com'], 'cc': []}):
             c = TestClient(server.app)
-            self.assertTrue(c.post('/api/concierge/open').json()['opened'])
             nxt = c.post('/api/concierge/next', json={'only': 'mail'}).json()
             self.assertEqual(nxt['item']['rid'], r)
             pile = c.get('/api/funnel/pile?force=1').json()
             self.assertEqual((pile['items'][0]['key'], pile['walk']['on']), (nxt['item']['key'], nxt['item']['key']))   # on the table, still in the pipe
             # the words are read by the model and light the draft's own Send; the press sends (the owner, 2026-10-19)
             with mock.patch.object(concierge, 'brain', return_value=lambda *a, **k: 'Sending it.\nCALL: {"kind": "approve", "params": {}}'):
-                said = c.post('/api/concierge/say', json={'text': 'looks good, send it', 'key': f'review:{r}'}).json()
+                said = concierge.say(s, 'looks good, send it', f'review:{r}')
             self.assertIsNone(said['decision']); self.assertNotIn('proposal', said)
             self.assertEqual((said['light']['verb'], said['light']['label']), ('approve', buttons.label('approve')))
             self.assertEqual(s.get_review(r)['Status'], 'pending')                                            # nothing sent on the words

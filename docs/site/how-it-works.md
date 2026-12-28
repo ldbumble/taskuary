@@ -168,7 +168,7 @@ leaving anything you wrote outside that block alone.
 
 ## Where the rest of the workspace fits
 
-- **Chat** — the work rail and the Assistant, with the task on the table; what goes out waits in
+- **Chat** — the work rail, with the task on the table; what goes out waits in
   the task's chat with its own Send.
 - **Game** — the same items as a line at your desk, one at a time in the rail's order. Each card has the buttons the chat has, and
   nothing is sent until you press Send. What you deal with leaves, the next one steps up, and five make a round.

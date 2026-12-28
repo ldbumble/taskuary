@@ -119,7 +119,7 @@ A card whose CLI was already here says so in one quiet line: **Faster agent star
 connector**, with **Install connector**. After a Taskuary update moves to a newer connector, the same line
 offers **Update connector** (the CLI's own **Update** beside it updates the CLI); an older copy is never used, so until then agents fetch the right one through
 `npx`. With no npm on the computer, the line says so and agents still work: Taskuary starts the CLI
-directly. Ask the Assistant "why is my Claude agent slow to start" and it checks this for you.
+directly.
 
 ## A report returned nothing
 
@@ -192,27 +192,6 @@ kinds of AI and connections are on, and the log lines around the error. You can 
   text is on your clipboard to paste.
 
 It goes to a public page: read it before you submit.
-
-### Ask the Assistant to write it
-
-Tell the Assistant, in your own words, that Taskuary got something wrong or that you wish it could
-do something. It writes a **bug report** or a **feature request** and puts **Report this bug** or
-**Request a feature** under its answer. That button opens the same popup, drafted the same way and
-scrubbed the same way.
-
-- **A bug** says what you were trying to do and what happened, beside the last error the page
-  recorded. Its title starts with `[bug]`.
-- **A feature request** says what you were trying to do and what would help. It carries the Taskuary
-  version and your OS, and nothing else: no error, no log, no mail. Its title starts with
-  `[feature]`, and the issue is labelled `enhancement`.
-- **Software with no card under Connections** is a feature request too. Ask to connect something
-  Taskuary has no card for, and the Assistant names the closest cards and offers **Request a
-  feature** for it, in your words.
-
-Nothing is filed for you. You read the draft, change what you want, and press Submit on GitHub. The
-Assistant drafts one only when you ask in your own words at your desk. It won't draft one from a
-phone chat, and it won't draft one while a task with words from someone you have not vouched for is
-open.
 
 ### The Advisor can suggest one
 

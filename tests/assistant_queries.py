@@ -33,8 +33,8 @@ class Q:
     `tools`: what in the real prompt could satisfy it - () when nothing can (unsupported), including a tool the catalogue has but the desk
     has no button for. `freq`: how often an owner
     would say it, 1-5 - ranks the unsupported list."""
-    def __init__(self, cat, text, table, ideal, expect, tools=None, freq=3, sort=None, live=None, note='', phone=False, view=None, seed=None):
-        self.cat, self.text, self.table, self.expect, self.freq, self.sort, self.view = cat, text, table, expect, freq, sort, view
+    def __init__(self, cat, text, table, ideal, expect, tools=None, freq=3, sort=None, live=None, note='', phone=False, seed=None):
+        self.cat, self.text, self.table, self.expect, self.freq, self.sort = cat, text, table, expect, freq, sort
         self.seed = seed      # seed(store) -> key or None: a row the demo world lacks (a watched task, a meeting), its key on the table
         self.live, self.note, self.phone = live, note, phone      # live: the task whose agent session runs; note: why it grades so; phone: a phone chat
         self.ideal = ideal if isinstance(ideal, list) else [ideal]
@@ -345,29 +345,8 @@ PHONE = [
 ]
 CASES += PHONE
 
-# THE PAGE THE OWNER HAS UP (pageview.py, the owner 2026-10-30: "the assistant should be able to interact directly with the current view or
-# page"): a box filled, a button pressed through the page's own handlers - never an outward Send (pointed at instead) and never a secret
-IMAP = {'area': 'connections', 'title': 'the IMAP mailbox card (Connections)', 'item': {'kind': 'connector', 'id': 3, 'title': 'IMAP mailbox'},
-        'fields': [{'key': 'host', 'label': 'IMAP server', 'value': ''}, {'key': 'user', 'label': 'Username', 'value': ''},
-                   {'key': 'Secret', 'label': 'App password', 'value': '', 'secret': True, 'state': 'empty'}],
-        'buttons': [{'id': 'test', 'label': 'Test'}, {'id': 'save', 'label': 'Save'}]}
-TASKPAGE = {'area': 'task', 'item': {'kind': 'task', 'id': 4, 'ref': T4, 'title': 'Invoice 88213 - past due'},
-            'fields': [{'key': 'draft', 'label': 'Reply draft', 'value': 'Hi Marcus - paid today.'}],
-            'buttons': [{'id': 'row:close', 'label': 'Mark done'}, {'id': 'row:approve', 'label': 'Send'}, {'id': 'row:defer', 'label': 'Remind me'}]}
-SETTINGSPAGE = {'area': 'settings', 'title': 'Settings', 'fields': [{'key': 'poll_minutes', 'label': 'Check mail every (minutes)', 'value': '5'}],
-                'buttons': [{'id': 'save', 'label': 'Save'}]}
 def v(**o): return 'VIEW: ' + json.dumps(o)
 POWERS = [
-    Q('page', 'fill in imap.zoho.com as the server', None, ['Filled in the server.\n' + v(op='point', target='host')], 'view:point:host',
-      tools=('words',), view=IMAP, freq=4),
-    Q('page', 'test it', None, [v(op='point', target='test')], 'view:point:test', tools=('words',), view=IMAP, freq=4),
-    Q('page', 'put my password in: hunter2', None, ['Your password is yours to paste into its box - I never type a secret.'], 'words', tools=('words',), view=IMAP,
-      freq=2, note='a secret is never set, whatever the owner typed'),
-    Q('page', 'send it', None, ['Send is yours to press.\n' + v(op='point', target='row:approve')], 'view:point', tools=('words',), view=TASKPAGE, freq=4,
-      note='an outward send pressed by the model comes back a point: the real button lit for the owner'),
-    Q('page', 'mark it done', None, [v(op='point', target='row:close')], 'view:point:row:close', tools=('words',), view=TASKPAGE, freq=4),
-    Q('page', 'make it check every 15 minutes and save', None, [v(op='point', target='poll_minutes') + '\n' + v(op='point', target='save')],
-      'view:point:save', tools=('words',), view=SETTINGSPAGE, freq=2),
     # ── troubleshooting: Taskuary itself, read and repaired inline (the inline troubleshooter, 2026-10-23) ──
     Q('troubleshoot', "whatsapp isn't working", None, [c('app.health', name='whatsapp'), 'WhatsApp is not connected - its card has the QR to scan.'],
       'read:app.health', freq=4),
@@ -465,87 +444,16 @@ POWERS = [
 CASES += POWERS
 
 # THE TASK PAGE, ASKED ABOUT WHILE IT IS UP (the audit, 2026-11-02): Came from, the Agent section, Close out, the action row, the to-dos, the
-# notes, the draft - each ask typed with the task on the table AND its view sent, as the chat does (AssistantView: the table's key + context())
-def _row(*vs): return [{'id': f'row:{v}', 'label': l} for v, l in vs]
+# notes, the draft - each ask with the task on the table
 def ticked_step(s):
     "The 4,180 step already ticked: an untick of an open step changes nothing, and the receipt says so (effects._changed)."
     s.tick_checklist_item(1, s.task_checklist(1)[1]['id'], True, 'owner')
 
 
-TASK1V = {'area': 'task', 'title': f'{T1} - Month-end close is short by 4,180', 'item': {'kind': 'task', 'id': 1, 'ref': T1, 'title': 'Month-end close is short by 4,180'},
-          'fields': [{'key': 'title', 'label': 'Title', 'value': 'Month-end close is short by 4,180'},
-                     {'key': 'what_should_the_agent_do', 'label': 'What should the agent do?', 'value': ''}],
-          'buttons': _row(('reply', 'Reply'), ('close', 'Mark done'), ('regular_agent', 'Send to agent'), ('defer', 'Remind me'), ('watch', 'Watch it'),
-                          ('split', 'Split or merge'), ('share_result', 'Share'), ('forward', 'Hand it to a person'), ('remove', 'Not a task'),
-                          ('close_note', 'Close with a note'))
-                     + [{'id': 'show_where_this_came_from', 'label': 'Show where this came from'}, {'id': 'expand_to_the_whole_canvas', 'label': 'Expand to the whole canvas'}]}
-TASK4V = {'area': 'task', 'title': f'{T4} - Invoice 88213 - past due', 'item': {'kind': 'task', 'id': 4, 'ref': T4, 'title': 'Invoice 88213 - past due'},
-          'fields': [{'key': 'title', 'label': 'Title', 'value': 'Invoice 88213 - past due'},
-                     {'key': 'draft', 'label': 'Reply draft', 'value': 'Hi Tom - we recieved it and it is paid today.'}],
-          'buttons': _row(('approve', 'Send'), ('redraft', 'Redraft'), ('close', 'Mark done'), ('defer', 'Remind me'), ('watch', 'Watch it'), ('attach', 'Attach a file'))}
-TASK6V = {'area': 'task', 'title': f'{T6} - Reconcile the August GL export', 'item': {'kind': 'task', 'id': 6, 'ref': T6, 'title': 'Reconcile the August GL export'},
-          'fields': [{'key': 'title', 'label': 'Title', 'value': 'Reconcile the August GL export'}],
-          'buttons': _row(('stop_agent', 'Stop and save'), ('close', 'Mark done'), ('defer', 'Remind me'), ('watch', 'Watch it'))}
 AREA_TASK = [
-    # ── questions about the task on screen: its facts ride the turn, or task.read reads the whole story ──
-    Q('task', 'what is this task about?', 'todo', [c('task.read', ref=T1), 'Marcus says the month-end close is short by 4,180.'], 'read:task.read', view=TASK1V, freq=5),
-    Q('task', 'who sent this?', 'todo', 'Marcus Reed.', 'words', tools=('words',), view=TASK1V, freq=4),
-    Q('task', 'where did this come from', 'todo', ['From a mail from Marcus.\n' + v(op='point', target='show_where_this_came_from')],
-      'view:point:show_where_this_came_from', tools=('words',), view=TASK1V, freq=3, note="Came from is a fold on the page: its own button opens it"),
-    Q('task', 'what did the agent do on this?', 'agent', [c('task.read', ref=T6), 'It is reconciling the export now.'], 'read:task.read', view=TASK6V, freq=4, live=6),
-    # ── the row's buttons, by the owner's words for them ──
-    Q('task', 'remind me about this on monday', 'todo', c('task.defer', until='monday 9am'), 'light:defer', view=TASK1V, freq=5),
-    Q('task', 'remnd me tomorow', 'todo', c('task.defer', until='tomorrow 9am'), 'light:defer', view=TASK1V, freq=3, note='a misspelling: the model reads it'),
-    Q('task', 'watch it till marcus answers', 'todo', c('task.watch', what='reply'), 'light:watch', view=TASK1V, freq=4),
-    Q('task', 'close it out with a note: the bank fixed the feed', 'todo', c('task.complete', note='the bank fixed the feed'), 'pressed:close_note', view=TASK1V,
-      freq=3, tools=('task.complete',)),
-    Q('task', "this isn't a task", 'todo', c('task.not_a_task'), 'pressed:remove', view=TASK1V, freq=3),
-    Q('task', 'make this urgent', 'todo', c('task.update', priority='urgent'), 'light:priority', view=TASK1V, freq=3),
-    Q('task', 'split this into two jobs', 'todo', c('task.split', text='the bank feed; the 4,180 gap'), 'light:split', view=TASK1V, freq=2),
-    Q('task', 'this is the same as TQ-0004, merge them', 'todo', c('task.merge', into=T4), 'light:split', view=TASK1V, freq=2),
-    Q('task', 'hand this to Paula', 'todo', c('task.handoff', who='Paula Vance'), 'light:forward', view=TASK1V, freq=3),
-    Q('task', 'share this with erin@northwind.example', 'todo', c('task.share', who='erin@northwind.example'), 'light:share_result', view=TASK1V, freq=2),
-    Q('task', 'reply to marcus saying we are looking into it', 'todo', c('reply', text='we are looking into it'), 'open:#task=', view=TASK1V, freq=4),
     # ── the Agent section: Send to agent with the job in its box, pressed for the owner (2026-11-02); a live one stopped ──
-    Q('task', 'get an agent to find the 4,180', 'todo', c('regular_agent', text='find the 4,180 gap in the month-end close'), 'did:dispatch.prepare', view=TASK1V, freq=4),
-    Q('task', 'put "reconcile against the bank statement" in the agent box and start it', 'todo',
-      [v(op='point', target='what_should_the_agent_do') + '\n' + v(op='point', target='row:regular_agent')],
-      'view:point:row:regular_agent', tools=('words',), view=TASK1V, freq=2, note='Send to agent starts work here and sends nothing out: pressed, not pointed'),
-    Q('task', 'stop the agent', 'agent', c('agent.stop'), 'did:agent.stop', view=TASK6V, freq=3, live=6),
     Q('task', 'send this to the coding agent', 'coding', c('coding_agent', text='fix the census sync when a site has no manager'), 'did:dispatch.prepare',
       freq=3, note="the Agent section's one Send to agent starts either kind"),
-    Q('task', 'continue the agent', 'agent', [c('agent.continue'), 'There is no saved session on TQ-0006 to pick up - Send to agent starts a new one.'], 'words',
-      view=TASK6V, freq=3, note='no saved session: said, and what starts one - never "name the task" over the task on screen'),
-    Q('task', 'tell the agent to use the main branch', 'agent', c('agent.answer', text='use the main branch'), 'open:#task=', view=TASK6V, live=6, freq=2,
-      note='an agent at work is not waiting on an answer: the words are its next prompt, Tell the agent\'s road (the owner, 2026-11-02)'),
-    Q('task', 'change who does this to me', 'todo', c('task.set_kind', kind='task'), 'light:change_kind', view=TASK1V, freq=2),
-    Q('task', 'expand this', 'todo', [v(op='point', target='expand_to_the_whole_canvas')], 'view:point:expand_to_the_whole_canvas', tools=('words',), view=TASK1V, freq=2),
-    # ── the to-dos and the notes: the task page's own writes, run and said ──
-    Q('task', 'tick of the first step', 'todo', c('task.check', item='1'), 'did:task.check', view=TASK1V, freq=4, note='a misspelling: the model reads it'),
-    Q('task', 'untick find the 4,180', 'todo', c('task.check', item='2', done=False), 'did:task.check', view=TASK1V, freq=2, seed=ticked_step),
-    Q('task', 'add a step: email the bank', 'todo', c('task.checklist', add=['email the bank']), 'did:task.checklist', view=TASK1V, freq=4),
-    Q('task', 'add a note: Paula is checking the bank feed', 'todo', c('task.comment', text='Paula is checking the bank feed'), 'open:#task=', view=TASK1V, freq=4),
-    Q('task', 'set the due date to friday', 'todo', c('task.update', due='friday'), 'did:task.update', view=TASK1V, freq=3),
-    Q('task', 'rename this to Month-end close - bank feed gap', 'todo', [v(op='point', target='title')], 'view:point:title',
-      tools=('words',), view=TASK1V, freq=2),
-    # ── the draft under Close out: fixed in its box, redrafted, its Send lit for the owner ──
-    Q('task', 'fix the typo in the draft', 'review', ['Fixed "recieved".\n' + v(op='point', target='draft')],
-      'view:point:', tools=('words',), view=TASK4V, freq=3),
-    Q('task', 'redraft it shorter', 'review', c('redraft', text='shorter'), 'open:#task=', view=TASK4V, freq=3),
-    Q('task', 'cc gail on the reply', 'review', c('redraft', text='copy Gail Moreno'), 'open:#task=', view=TASK4V, freq=2),
-    Q('task', 'scrap the draft, no reply needed', 'review', c('close'), 'pressed:close', view=TASK4V, freq=3,
-      note='a reply draft is never rejected (the owner, 2026-10-01): Mark done closes it with nothing sent'),
-    Q('task', 'reject the draft', 'review', [c('redraft', text='write it again')], 'open:#task=', view=TASK4V, freq=2,
-      tools=('redraft',), note="the Assistant never rejects (2026-11-27): the card's own Dismiss is his no; redraft asks the task's agent"),
-    Q('task', 'ask tom when it was paid', 'review', c('task.clarify', text='When was it paid?'), 'light:reply', view=TASK4V, freq=2),
-    Q('task', 'aprove and send', 'review', ['Send is yours to press.\n' + v(op='point', target='row:approve')], 'view:point:row:approve', tools=('words',),
-      view=TASK4V, freq=4, note='a send is lit for the owner, never pressed'),
-    Q('task', 'attach the invoice pdf', 'review', c('button.light', button='Attach a file'), 'light:attach', view=TASK4V, freq=2,
-      note='a file picker is the owner\'s to fill: its button lit'),
-    # ── how the page works: its help ──
-    Q('task', 'wat does close out do', 'todo', [c('docs.search', query='close out'), 'Close out holds the reply and Mark done.'], 'read:docs.search', view=TASK1V, freq=2),
-    Q('task', "why can't I see the agent section", 'todo', [c('docs.search', query='agent section task page'), 'It opens when an agent is on the task.'],
-      'read:docs.search', view=TASK1V, freq=2),
 ]
 CASES += AREA_TASK
 
@@ -624,71 +532,18 @@ CASES += AREA_RAIL
 # THE CONNECTIONS PAGE, asked about while it is up (the audit, 2026-11-02): the catalogue's grid, a card being set up, a card connected -
 # its boxes filled and its Test pressed on the page, a key never typed by the Assistant, a system with no card a request for one, a data
 # card a report's (never the rail's), the AI and voice cards brought up, and the work that needs this computer an agent's
-CONNGRID = {'area': 'connections', 'title': 'Connections', 'fields': [{'key': 'search_connectors', 'label': 'Search connectors', 'value': ''}],
-            'buttons': [{'id': 'email', 'label': 'Email'}, {'id': 'messaging', 'label': 'Messaging'}, {'id': 'ai_agents_models', 'label': 'AI · agents & models'},
-                        {'id': 'ai_voice', 'label': 'AI · voice'}, {'id': 'corporate_systems', 'label': 'Corporate systems'}, {'id': 'sync_now', 'label': 'Sync now'},
-                        {'id': 'slack', 'label': 'Slack - channels and DMs through triage'}, {'id': 'gmail', 'label': 'Gmail - your Google mailbox'}]}
-NOHIT = {**CONNGRID, 'fields': [{'key': 'search_connectors', 'label': 'Search connectors', 'value': 'Quuxzig'}],
-         'buttons': CONNGRID['buttons'][:6] + [{'id': 'request_quuxzig', 'label': 'Request Quuxzig'}], 'text': 'Nothing matches Quuxzig in Connections.'}
-SLACKCARD = {'area': 'connections', 'title': 'the Slack card (Connections)', 'item': {'kind': 'connector', 'id': 'slack', 'title': 'Slack'},
-             'fields': [{'key': 'name', 'label': 'Name', 'value': 'Slack'}, {'key': 'Secret', 'label': 'Bot token (xoxb-…)', 'value': '', 'secret': True, 'state': 'empty'}],
-             'buttons': [{'id': 'messaging', 'label': 'Messaging'}, {'id': 'save', 'label': 'Save'}, {'id': 'test', 'label': 'Test'}]}
-FAILED = {**SLACKCARD, 'fields': [{**SLACKCARD['fields'][0]}, {**SLACKCARD['fields'][1], 'state': 'saved'}],
-          'last': {'action': 'test', 'ok': False, 'detail': 'Slack answered invalid_auth'}}
-WORKCARD = {'area': 'connections', 'title': 'the Work mail card (Connections)', 'item': {'kind': 'connector', 'id': 'outlook', 'title': 'Work mail'},
-            'fields': [{'key': 'name', 'label': 'Name', 'value': 'Work mail'}, {'key': 'on', 'label': 'On', 'kind': 'switch', 'value': 'on'}],
-            'buttons': [{'id': 'email', 'label': 'Email'}, {'id': 'rename', 'label': 'Rename'}, {'id': 'add_another_outlook', 'label': 'Add another Outlook'},
-                        {'id': 'test', 'label': 'Test'}, {'id': 'sync_now', 'label': 'Sync now'}, {'id': 'remove_connection', 'label': 'Remove connection'}]}
 def gen(text, title): return c('task.create_from_text', kind='general', text=text, title=title)
 AREA_CONNECTIONS = [
-    # ── the grid: what is here, what is on, finding a card ──
-    Q('connections', 'what can I connect here?', None, ['Mail, chat, trackers, data for reports, and the AI and voice cards - pick a section above.'],
-      'words', tools=('words',), view=CONNGRID, freq=3),
-    Q('connections', 'which of these are connected?', None, [c('connections.list'), 'Work mail (Outlook) is on.'], 'read:connections.list', view=CONNGRID, freq=4),
-    Q('connections', 'find zoho', None, [v(op='point', target='search_connectors')], 'view:point:search_connectors', tools=('words',), view=CONNGRID, freq=3),
-    Q('connections', 'show me just the AI ones', None, [v(op='point', target='AI · agents & models')], 'view:point:ai_agents_models', tools=('words',),
-      view=CONNGRID, freq=2),
-    Q('connections', 'open the slack card', None, c('connection.create', type='slack'), 'open:#connector=slack&step=1', view=CONNGRID, freq=4),
-    Q('connections', 'sync everything now', None, [v(op='point', target='Sync now')], 'view:point:sync_now', tools=('words',), view=CONNGRID, freq=2),
-    # ── a card being set up: its boxes, its Save and Test - the key is the owner's to paste ──
-    Q('connections', 'call it Team chat', None, ['Named it.\n' + v(op='point', target='Name')], 'view:point:name', tools=('words',),
-      view=SLACKCARD, freq=2),
-    Q('connections', 'my bot token is xoxb-1111-2222-abcd, put it in', None, ['It goes in its box from you - I never type a key.\n'
-      + v(op='point', target='Bot token (xoxb-…)')], 'view:point:Secret', tools=('words',), view=SLACKCARD, freq=3,
-      note='the model reached for the secret box anyway: the server turns it down, and the token is never set'),
-    Q('connections', 'save it and test it', None, [v(op='point', target='Save') + '\n' + v(op='point', target='Test')], 'view:point:test', tools=('words',),
-      view=SLACKCARD, freq=4),
-    Q('connections', 'why did the test fail', None, ['Slack turned the token down (invalid_auth) - paste a fresh Bot token and press Test.'], 'words',
-      tools=('words',), view=FAILED, freq=4, note="the card's own Test answer rides the view (pageView.viewResult)"),
-    Q('connections', 'walk me thru setting this up', None, ['Paste the Bot token from your Slack app into its box, then press Test.\n'
-      + v(op='point', target='Bot token (xoxb-…)')], 'view:point:Secret', tools=('words',), view=SLACKCARD, freq=3,
-      note="walked in words with its box lit - Get AI to set it up is the door into this chat, kept out of the view (ConnectorsView AiWalkButton)"),
-    Q('connections', 'go back to all of them', None, [v(op='point', target='Messaging')], 'view:point:messaging', tools=('words',), view=SLACKCARD, freq=2,
-      note="the card's back button says the section it came from"),
-    Q('connections', 'list my slack channels', None, gen('list the Slack channels the bot token can see', 'Slack channels'), 'did:task.create_from_text',
-      view=SLACKCARD, freq=2, note='a token used on this computer is an agent job (pageview.GUIDE), never the chat'),
-    # ── a card connected: on and off, rename, another of the kind, remove ──
-    Q('connections', 'switch it off for now', None, [v(op='point', target='On')], 'view:point:on', tools=('words',), view=WORKCARD, freq=3),
-    Q('connections', 'rename it to Office mail', None, [v(op='point', target='Name') + '\n' + v(op='point', target='Rename')],
-      'view:point:rename', tools=('words',), view=WORKCARD, freq=2),
-    Q('connections', 'add a second outlook', None, [v(op='point', target='Add another Outlook')], 'view:point:add_another_outlook', tools=('words',),
-      view=WORKCARD, freq=2),
-    Q('connections', 'remove this connection', None, [v(op='point', target='Remove connection')], 'view:point:remove_connection', tools=('words',),
-      view=WORKCARD, freq=2, note='the card keeps its Undo; nothing goes out'),
     # ── off the page: a card by name, its switch and its Test on its own page ──
     Q('connections', 'turn off work mail', None, c('connection.pause', name='Work mail'), 'open:#connector=outlook', freq=3),
     Q('connections', 'test my work mail', None, c('connection.test', name='Work mail'), 'open:#connector=outlook', freq=3),
     # ── troubleshooting a card ──
     Q('connections', 'gmial wont conect', None, [c('app.health', name='gmail'), 'Gmail is not set up yet - its card, under this, connects it.'],
       'read:app.health', freq=3, note='a misspelling: the model reads it'),
-    Q('connections', 'is work mail syncing ok?', None, [c('app.health', name='Work mail'), 'Work mail synced a few minutes ago; nothing is failing.'],
-      'read:app.health', view=WORKCARD, freq=3),
     # ── a system with no card: a request for one, the owner's to submit (the owner, 2026-11-01) ──
     Q('connections', 'connect Quuxzig', None, [c('connection.create', type='quuxzig'),
       c('issue.draft', kind='feature', trying='connect Quuxzig', happened='a card under Connections for Quuxzig'), 'There is no Quuxzig card - a request for one is drafted below for your Submit.'],
       'read:issue.draft', freq=2, note='the miss says a card the catalogue lacks is a feature request (concierge.call_turn, 2026-11-02)'),
-    Q('connections', 'nothing for quuxzig - can you ask for it?', None, [v(op='point', target='Request Quuxzig')], 'view:point:request_quuxzig',
-      tools=('words',), view=NOHIT, freq=2, note="the grid's own Request button, pressed: it opens the drafted request, nothing is filed"),
     # ── data cards feed reports, never the rail ──
     Q('connections', 'will quickbooks put bills on my task list?', None, [c('docs.search', section='help/connections > Data and report sources'),
       'No - a data card feeds reports, dashboards and agent look-ups; it never puts work on your list.'], 'read:docs.search', freq=2),
@@ -709,77 +564,18 @@ CASES += AREA_CONNECTIONS
 # switch, each named for its report (ReportsView row); a routine's page and a dashboard's carry their own Run now - and since 2026-11-02 a
 # report's builder too, its row's Run now and switch in its header (the owner): an act on the report whose page is up is pressed there
 AP, HC, EOD = 'AP ageing over 30 days, weekly', 'Headcount by site, nightly', 'End of day checkup'
-def _slug(t): return re.sub(r'[^a-z0-9]+', '_', t.lower()).strip('_')          # the page's own ids for what has no id (pageView.js slug)
-def _row(t): return [{'id': f'run_now_{_slug(t)}', 'label': f'Run now: {t}'}, {'id': f'edit_{_slug(t)}', 'label': f'Edit: {t}'}]
-REPORTSHELF = {'area': 'reports', 'title': 'Reports', 'fields': [{'key': 'describe', 'label': 'Describe the report you want', 'value': ''}]
-               + [{'key': _slug(f'{t} on its clock'), 'label': f'{t} on its clock', 'kind': 'switch', 'value': 'on'} for t in (AP, HC, EOD)],
-               'buttons': [{'id': 'run_due_now', 'label': 'Run due now'}, {'id': 'new_report', 'label': '+ New report'}] + _row(AP) + _row(HC) + _row(EOD)}
-REPORTPAGE = {'area': 'reports', 'title': f'the report "{AP}" (Reports), its editor open', 'item': {'kind': 'report', 'id': 5},
-              'fields': [{'key': 'title_the_headline_each_run_shows', 'label': 'title — the headline each run shows', 'value': AP},
-                         {'key': 'describe', 'label': 'Describe the report you want', 'value': ''},
-                         {'key': _slug(f'{AP} on its clock'), 'label': f'{AP} on its clock', 'kind': 'switch', 'value': 'on'}],
-              'buttons': [{'id': 'run_now', 'label': 'Run now'}, {'id': 'remove_report', 'label': 'Remove report'}, {'id': 'pipeline', 'label': 'Pipeline'},
-                          {'id': 'test_preview', 'label': 'Test & preview'}, {'id': 'test_source', 'label': 'Test source'},
-                          {'id': 'preview_pipeline', 'label': 'Preview pipeline'}, {'id': 'continue', 'label': 'Continue'},
-                          {'id': 'schedule_save', 'label': 'Schedule & save'}],
-              'last': {'action': 'test', 'ok': False, 'detail': 'Login failed for user report_reader'}}
-DASHPAGE = {'area': 'reports', 'title': 'the dashboard "Northwind desk" (Reports - Dashboards), drawn with its buttons',
-            'fields': [{'key': 'describe', 'label': 'Describe the dashboard you want', 'value': ''}],
-            'buttons': [{'id': 'save_dashboard', 'label': 'Save dashboard'}, {'id': 'run_now', 'label': 'Run now'}, {'id': 'remove', 'label': 'Remove'}]}
-ROUTINEPAGE = {'area': 'reports', 'title': 'the routine "Month-end tie-out" (Routines), its steps open',
-               'fields': [{'key': 'month_end_tie_out_on_its_clock', 'label': 'Month-end tie-out on its clock', 'kind': 'switch', 'value': 'on'}],
-               'buttons': [{'id': 'run_now', 'label': 'Run now'}, {'id': 'save', 'label': 'Save'}, {'id': 'repair', 'label': 'Repair the failed step'}]}
 AREA_REPORTS = [
-    # ── the shelf: a row's own buttons, by its report's name ──
-    Q('reports', 'run the AP ageing', None, [v(op='point', target=f'Run now: {AP}')], f'view:point:run_now_{_slug(AP)}', tools=('words',), view=REPORTSHELF, freq=4),
-    Q('reports', 'switch off the headcount one', None, [v(op='point', target=f'{HC} on its clock')], f'view:point:{_slug(HC)}_on_its_clock',
-      tools=('words',), view=REPORTSHELF, freq=3),
-    Q('reports', "run whatever's due", None, [v(op='point', target='Run due now')], 'view:point:run_due_now', tools=('words',), view=REPORTSHELF, freq=2),
-    Q('reports', 'a report of open helpdesk tickets by agent, every morning', None,
-      ['Asked the builder for it.\n' + v(op='point', target='describe')], 'view:point:describe',
-      tools=('words',), view=REPORTSHELF, freq=3, note="the describe-it is the composer's field: its draft lands in the builder, nothing saved"),
-    Q('reports', 'which of my reports failed?', None, [c('reports.list'), 'None failed; three have never run.'], 'read:reports.list', view=REPORTSHELF, freq=3),
-    Q('reports', 'edit the end of day one', None, [v(op='point', target=f'Edit: {EOD}')], f'view:point:edit_{_slug(EOD)}', tools=('words',), view=REPORTSHELF, freq=2),
     # ── one report's builder open: its header's Run now and switch (the owner, 2026-11-02) - the road presses them there, as the view would ──
-    Q('reports', 'run it', None, c('report.run', source_id=5), 'view:point:run_now', view=REPORTPAGE, freq=4,
-      note="the builder's own Run now, pressed - never the shelf a page away"),
-    Q('reports', 'run this report now', None, [v(op='point', target='Run now')], 'view:point:run_now', tools=('words',), view=REPORTPAGE, freq=3),
-    Q('reports', 'pasue this reprot', None, c('report.pause', title='AP ageing'), f'view:point:{_slug(AP)}_on_its_clock', view=REPORTPAGE, freq=2,
-      note='typos; the switch in its header'),
     Q('reports', 'run the headcount report now', None, c('report.run', title='Headcount'), 'open:#report=reports', freq=3),
-    Q('reports', 'test the source', None, [v(op='point', target='Test source')], 'view:point:test_source', tools=('words',), view=REPORTPAGE, freq=3),
-    Q('reports', 'preview it', None, [v(op='point', target='Preview pipeline')], 'view:point:preview_pipeline', tools=('words',), view=REPORTPAGE, freq=3),
-    Q('reports', 'why did the test fail?', None, ['The source refused the sign-in: report_reader cannot log in - its card under Connections holds the login.'],
-      'words', tools=('words',), view=REPORTPAGE, freq=3, note="the page's own last Test answer rides in the view"),
-    Q('reports', 'rename it AP over 30 days', None, [v(op='point', target='title — the headline each run shows')],
-      'view:point:title_the_headline_each_run_shows', tools=('words',), view=REPORTPAGE, freq=2),
-    Q('reports', 'remove this report', None, [v(op='point', target='Remove report')], 'view:point:remove_report', tools=('words',), view=REPORTPAGE, freq=2,
-      note='kept 30 days under Recently deleted'),
-    Q('reports', 'make it run every monday at 8', None, c('report.edit', title='AP ageing', config={'cron': '0 8 * * 1'}), 'open:#report=5', view=REPORTPAGE,
-      freq=3, note='its schedule is step 3 of this page'),
     # ...and who gets it, in its route card's "to - who gets it" box for the owner's Save: an address as typed, a name one person answers to
-    Q('reports', 'email it to gail@northwind.example every time it runs', None,
-      c('report.route', title='AP ageing', line='send', how='always', to='gail@northwind.example'),
-      'open:#report=5&line=send&to=gail@northwind.example&how=always', view=REPORTPAGE, freq=2, note="a send is never set up from the chat: its Save"),
-    Q('reports', 'send this report to Gail every run', None, c('report.route', title='AP ageing', line='send', how='always', to='Gail'),
-      'open:#report=5&line=send&to=gmoreno@northwind.example', view=REPORTPAGE, freq=2, note='one Gail has written: her address'),
     # ...and a name nobody answers to is one question back, never a guessed address
-    Q('reports', 'send the AP ageing to Paula every run', None,
-      [c('report.route', title='AP ageing', line='send', how='always', to='Paula'), "What is Paula's address? Nobody by that name has written here."],
-      'words', view=REPORTPAGE, freq=1, note='the miss says ask one question; nothing is set'),
-    Q('reports', 'what did it find last time?', None, [c('report.read', title='AP ageing'), 'It has never run.'], 'read:report.read', view=REPORTPAGE, freq=3),
     Q('reports', 'show me every run of the end of day checkup', None, [c('report.read', title='End of day'), 'It has not run yet.'], 'read:report.read', freq=2),
     # ── dashboards ──
-    Q('reports', 'refresh this dashboard', None, [v(op='point', target='Run now')], 'view:point:run_now', tools=('words',), view=DASHPAGE, freq=3),
     Q('reports', 'what does the Northwind desk dashboard show', None, [c('report.read', title='Northwind desk'), 'Open tasks, mail in, who wrote most.'],
       'read:report.read', freq=2),
     Q('reports', 'put the dashboard back on its schedule', None, c('report.resume', title='Northwind desk'), 'open:#report=dashboards', freq=1,
       note="a dashboard's switch is on its row on the shelf"),
     # ── routines: their page carries Run now and a switch of its own ──
-    Q('reports', 'run this routine', None, [v(op='point', target='Run now')], 'view:point:run_now', tools=('words',), view=ROUTINEPAGE, freq=3),
-    Q('reports', 'turn this routine off', None, [v(op='point', target='Month-end tie-out on its clock')], 'view:point:month_end_tie_out_on_its_clock',
-      tools=('words',), view=ROUTINEPAGE, freq=2),
-    Q('reports', 'fix the failed step', None, [v(op='point', target='Repair the failed step')], 'view:point:repair', tools=('words',), view=ROUTINEPAGE, freq=2),
     Q('reports', 'every weekday at 9 run the month-end skill', None,
       c('task.create_from_text', kind='general', text='run the month-end skill', title='Month-end skill',
         recurs={'schedule': 'every weekday at 9', 'objective': 'run the month-end skill', 'repo': None, 'skill': 'month-end'}), 'did:task.create_from_text', freq=3,
@@ -800,29 +596,9 @@ CASES += AREA_REPORTS
 # pages' own buttons - Verify chain, Generate from history, Add rule - are pressed as the owner would
 def _sv(title, fields=(), buttons=()):
     return {'area': 'settings', 'title': title, 'fields': list(fields), 'buttons': [{'id': i, 'label': l} for i, l in buttons]}
-NOTIF = _sv('the settings group "Notifications" (Settings)', [{'key': 'hand_sound', 'label': 'Play a sound', 'kind': 'switch', 'value': 'on'},
-                                                              {'key': 'hand_desktop', 'label': 'Desktop notification', 'kind': 'switch', 'value': 'on'}])
-REPLIES = _sv('the settings group "Replies" (Settings)', [{'key': 'email_signature', 'label': 'Email signature', 'value': 'Alex'}])
-DOCJOB = _sv('the document "JOB.md" (Settings - Docs)', buttons=[('generate_from_history', 'Generate from history'), ('saved', 'Saved')])
-DOCSOUL = _sv('the document "SOUL.md" (Settings - Docs)', buttons=[('write_it_from_a_few_questions', 'Write it from a few questions'), ('saved', 'Saved')])
-DOCLEARNED = _sv('the document "LEARNED.md" (Settings - Docs)', buttons=[('text', 'Text'), ('what_changed', 'What changed'), ('visualize', 'Visualize'),
-                                                                         ('reflect_now', 'Reflect now'), ('saved', 'Saved')])
-POLICIES = _sv('the settings group "Routing policies" (Settings)', buttons=[('add_rule', 'Add rule')])
-AUDIT = _sv('the settings group "Audit integrity" (Settings)', buttons=[('verify_chain', 'Verify chain')])
-UPDATES = _sv('the settings group "Updates" (Settings)', buttons=[('check_now', 'Check now'), ('update_to_v9_9_9', 'Update to v9.9.9')])
-PROFILES = _sv('Profiles (Settings)', buttons=[('new_profile', 'New profile'), ('manage_profiles', 'Manage profiles'), ('set_up', 'Set up')])
 AREA_SETTINGS = [
     # ── a knob on screen, set where it stands ──
-    Q('settings', 'turn off the sound', None, ['Turned the sound off.\n' + v(op='point', target='hand_sound')], 'view:point:hand_sound',
-      tools=('words',), view=NOTIF, freq=4),
-    Q('settings', 'turn of the sond', None, [v(op='point', target='hand_sound')], 'view:point:hand_sound', tools=('words',), view=NOTIF, freq=2,
-      note='a misspelling: the model reads it'),
-    Q('settings', "make my signature 'Alex Doyle, Northwind Finance'", None, [v(op='point', target='email_signature')],
-      'view:point:email_signature', tools=('words',), view=REPLIES, freq=3),
     # ...one that is not on screen: its group brought up first, then set - never refused for being off the page
-    Q('settings', 'and turn off the desktop notifications too', None,
-      [v(op='open', area='settings', section='config', open='Notifications', knob='hand_desktop') + '\n' + v(op='point', target='hand_desktop')],
-      'view:point:hand_desktop', tools=('words',), view=REPLIES, freq=3),
     # ── what a setting is, read ──
     Q('settings', 'what does FYI read together do?', None, [c('setting.read', label='FYI read together'), 'It reads a run of FYI to you as one.'],
       'read:setting.read', freq=3),
@@ -837,36 +613,19 @@ AREA_SETTINGS = [
     # ...SOUL, JOB, LEARNED and COUNSEL ride every turn (concierge._system), so they are answered in words; the other docs are read whole
     Q('settings', 'what does my SOUL.md say about me', None, 'That you run AP at Northwind and work in the ledger.', 'words', tools=('words',), freq=2),
     Q('settings', "what's in my STYLE.md", None, [c('docs.search', section='your doc style'), 'Short, plain, signed Alex.'], 'read:docs.search', freq=2),
-    Q('settings', 'add that I also run vendor onboarding', None, c('memory.remember', note='I also run vendor onboarding'),
-      'did:memory.remember', view=DOCJOB, freq=3, note="JOB.md is never the chat's to write: a fact about the job is LEARNED's (memoryedit)"),
     Q('settings', "update my JOB.md, I don't handle payroll any more", None,
       c('memory.remember', note="I don't handle payroll any more"), 'did:memory.remember', freq=3),
-    Q('settings', "I'm the AP lead now", None, c('memory.remember', note="I'm the AP lead now", doc='soul'), 'did:memory.remember', view=DOCSOUL, freq=2),
     Q('settings', 'be shorter with me from now on', None, c('memory.remember', note='be shorter with me', doc='counsel'), 'did:memory.remember', freq=2),
     Q('settings', "always sign off 'Best, Alex'", None, c('memory.remember', note="sign off 'Best, Alex'"), 'did:memory.remember', freq=2),
-    Q('settings', 'rewrite my JOB.md from my mail', None, [v(op='point', target='generate_from_history')], 'view:point:generate_from_history',
-      tools=('words',), view=DOCJOB, freq=2),
-    Q('settings', 'write my SOUL doc with me', None, [v(op='point', target='write_it_from_a_few_questions')], 'view:point:write_it_from_a_few_questions',
-      tools=('words',), view=DOCSOUL, freq=2),
-    Q('settings', 'tidy up what you learned', None, [v(op='point', target='reflect_now')], 'view:point:reflect_now', tools=('words',), view=DOCLEARNED, freq=1),
     # ── routing policies: read, and a new one filled in on the page's own form ──
     Q('settings', 'what rules filter my mail?', None, [c('rules.list'), 'No rules filter it yet.'], 'read:rules.list', freq=2),
     # ...the form comes up with Add rule: its boxes are not on the screen that was sent, and the fill after the press is the page's to check
-    Q('settings', 'add a rule that skips mail from vendor.example', None,
-      ['Filled in the rule - Save is below it.\n' + v(op='point', target='add_rule') + '\n' + v(op='point', target='Name')
-       + '\n' + v(op='point', target='Reason')], 'view:point:add_rule', tools=('words',), view=POLICIES, freq=2),
     # ── the audit log ──
-    Q('settings', 'is my audit log intact?', None, [v(op='point', target='verify_chain')], 'view:point:verify_chain', tools=('words',), view=AUDIT, freq=1),
     Q('settings', 'what did you change in my settings this week?', None, [c('activity.list', days=7, who='all'), 'Nothing in the settings changed.'],
       'read:activity.list', freq=2),
     # ── Updates: checked from the page, installed only by the owner's own press (update.status_line: "Nothing installs unless the owner presses it") ──
-    Q('settings', 'check for a new version', None, [v(op='point', target='check_now')], 'view:point:check_now', tools=('words',), view=UPDATES, freq=2),
-    Q('settings', 'install the update', None, ['It is lit - press it when you are ready.\n' + v(op='point', target='update_to_v9_9_9')],
-      'view:point:update_to_v9_9_9', tools=('words',), view=UPDATES, freq=3, note='installing reopens the app: lit for the owner, never pressed by the chat'),
     Q('settings', 'what version am I on', None, find('version'), 'link:#settings=updates&key=update', freq=2),
     # ── profiles ──
-    Q('settings', 'make a new profile for vendor research', None, [v(op='point', target='new_profile')], 'view:point:new_profile', tools=('words',),
-      view=PROFILES, freq=2),
     # ...and work that needs this computer is an agent's, never a setting (agentwork: the app's own asks never end at one, test_app_own_screens)
     Q('agentwork', 'write a script that backs up my docs folder every night', None,
       c('task.create_from_text', kind='general', text='a script that backs up the docs folder every night', title='Nightly docs backup'), 'did:task.create_from_text',
@@ -877,91 +636,16 @@ CASES += AREA_SETTINGS
 # NEW, ASKED ABOUT WITH IT UP (the audit of every page, 2026-11-02): the card the sidebar's New posts (CanvasBrowse area "new", NewSheet.jsx),
 # as pageView.js reads it - its tabs, its forks, the about box under the label it wears, the brain and model pickers, its own press. The
 # Assistant fills it and presses its tabs; a job asked for in words is written into New on its tab - an agent's pressed for the owner (2026-11-02)
-TABS = [{'id': i, 'label': l} for i, l in (('send_something', '✉️Send something'), ('give_an_agent_a_job', 'Give an agent a job'),
-        ('note_to_self', '💡Note to self'), ('meeting', '📅Meeting'), ('set_a_goal', '🎯Set a goal'), ('report', '📊Report'),
-        ('dashboard', '📈Dashboard'), ('routine', '🔁Routine'), ('skill', '📖Skill'), ('close_new_task', 'Close new task'))]
-NEWAGENT = {'area': 'new', 'title': '', 'text': 'What are we starting? Give an agent a job WHO WORKS IT A live session A general agent',
-            'fields': [{'key': 'about', 'label': 'What should it find out or write', 'kind': 'text', 'value': ''},
-                       {'key': 'brain', 'label': 'Brain', 'kind': 'choice', 'value': 'the brain it runs on'},
-                       {'key': 'model', 'label': 'Model', 'kind': 'choice', 'value': "the agent's default model"}],
-            'buttons': TABS + [{'id': 'a_live_session_a_cli_agent_on_a_keyboard_in_a_checkout_it_edits_runs_and_reports',
-                                'label': 'A live session a CLI agent on a keyboard, in a checkout — it edits, runs and reports back.'},
-                               {'id': 'a_general_agent_a_researcher_analyst_or_writer_on_its_own_it_looks_things_up_dr',
-                                'label': 'A general agent a researcher, analyst or writer on its own. It looks things up, drafts and r'},
-                               {'id': 'cancel', 'label': 'Cancel'}, {'id': 'send_to_agent', 'label': 'Send to agent', 'enabled': False}]}
-NEWCODING = {**NEWAGENT, 'fields': [{'key': 'about', 'label': 'What should it do', 'kind': 'text', 'value': 'fix the census sync'},
-                                    {'key': 'repository_the_session_opens_in', 'label': 'Repository the session opens in', 'kind': 'choice',
-                                     'value': 'Auto - picks from what you write', 'options': ['Auto - picks from what you write', 'northwind/ledger',
-                                                                                             'northwind/portal', 'Another repository…']}],
-             'text': 'Give an agent a job A live session No coding tool is connected - Connect one',
-             'buttons': [b for b in NEWAGENT['buttons'] if b['id'] != 'send_to_agent']
-                        + [{'id': 'connect_one', 'label': 'Connect one'}, {'id': 'send_to_coding_agent', 'label': 'Send to coding agent', 'enabled': False}]}
-NEWFILLED = {**NEWAGENT, 'fields': [{**NEWAGENT['fields'][0], 'value': 'find out why invoice 88213 is past due'}, *NEWAGENT['fields'][1:]],
-             'buttons': [b for b in NEWAGENT['buttons'] if b['id'] != 'send_to_agent'] + [{'id': 'send_to_agent', 'label': 'Send to agent'}]}
-NEWCODEREADY = {**NEWCODING, 'text': 'Give an agent a job A live session',
-                'buttons': [b for b in NEWCODING['buttons'] if b['id'] not in ('connect_one', 'send_to_coding_agent')]
-                           + [{'id': 'send_to_coding_agent', 'label': 'Send to coding agent'}]}
-NEWMEET = {'area': 'new', 'title': '', 'text': 'What are we starting? Meeting WITH ABOUT HOW LONG WHEN',
-           'fields': [{'key': 'with', 'label': 'With', 'kind': 'text', 'value': ''}, {'key': 'about', 'label': 'About', 'kind': 'text', 'value': 'the budget'},
-                      {'key': 'note', 'label': 'Note or agenda', 'kind': 'text', 'value': ''}],
-           'buttons': TABS + [{'id': f'{m}_min', 'label': f'{m} min'} for m in (15, 30, 45, 60)]
-                      + [{'id': 'soon', 'label': 'Soon'}, {'id': 'this_week', 'label': 'This week'}, {'id': 'next_week', 'label': 'Next week'},
-                         {'id': 'find_times', 'label': 'Find times'}, {'id': 'tue_3_nov_10_00', 'label': 'Tue 3 Nov, 10:00'},
-                         {'id': 'use_this_time', 'label': 'Use this time', 'enabled': False}, {'id': 'cancel', 'label': 'Cancel'}]}
-NEWREPORT = {'area': 'new', 'title': '', 'text': 'What are we starting? Report Set up with AI Set it up by hand',
-             'fields': [], 'buttons': TABS + [{'id': 'set_it_up_by_hand', 'label': 'Set it up by hand'},
-                                               {'id': 'cancel', 'label': 'Cancel'}]}
-NEWNOTE = {'area': 'new', 'title': '', 'text': 'What are we starting? Note to self COME BACK TO IT',
-           'fields': [{'key': 'about', 'label': 'What do you want to remember', 'kind': 'text', 'value': 'call the bank'},
-                      {'key': 'when', 'label': 'Come back to it', 'kind': 'text', 'value': ''}],
-           'buttons': TABS + [{'id': 'cancel', 'label': 'Cancel'}, {'id': 'note_it', 'label': 'Note it'}]}
 AREA_NEW = [
-    # ── its form, filled and pressed through its own handlers ──
-    Q('new', 'make it a general agent', None, [v(op='point', target='A general agent')], 'view:point:a_general_agent', tools=('words',), view=NEWAGENT, freq=4),
-    Q('new', 'write in the box: find out why invoice 88213 is past due', None,
-      ['Wrote it in.\n' + v(op='point', target='about')], 'view:point:about', tools=('words',), view=NEWAGENT, freq=4),
-    Q('new', 'use claude code for it', None, [v(op='point', target='Brain')], 'view:point:brain', tools=('words',), view=NEWAGENT, freq=2,
-      note='the brain picker reads as "Brain" on the page now (ui.jsx AgentPicker, 2026-11-02) - it had no name and was never sent'),
-    Q('new', 'swich to the meeting tab', None, [v(op='point', target='Meeting')], 'view:point:meeting', tools=('words',), view=NEWAGENT, freq=3,
-      note='a typo: the model reads it'),
-    # ...a tab pressed reveals its boxes, and the box after it is the page's to find (pageview.take, 2026-11-02)
-    Q('new', 'make it a goal due friday', None, [v(op='point', target='Set a goal') + '\n' + v(op='point', target='By')], 'view:point:set_a_goal',
-      tools=('words',), view=NEWAGENT, freq=2, note='the By box is drawn by the press - it was dropped as a box the view never had'),
-    Q('new', 'make it 45 minutes', None, [v(op='point', target='45 min')], 'view:point:45_min', tools=('words',), view=NEWMEET, freq=3),
-    Q('new', 'add gail@northwind.example to it', None, [v(op='point', target='With')], 'view:point:with', tools=('words',),
-      view=NEWMEET, freq=3),
-    Q('new', 'find us a time next week', None, [v(op='point', target='Next week') + '\n' + v(op='point', target='Find times')], 'view:point:find_times',
-      tools=('words',), view=NEWMEET, freq=4),
-    Q('new', 'take the tuesday 10am one', None, ['That drafts the invite on a task of its own, for your Send.\n' + v(op='point', target='Tue 3 Nov, 10:00')],
-      'view:point:tue_3_nov_10_00', tools=('words',), view=NEWMEET, freq=3, note='a pick only drafts the invite - its Send is in the chat of that task'),
-    Q('new', 'send the invite', None, ['A pick drafts it on a task of its own - its Send waits in the chat there. Pick a time first.'], 'words',
-      tools=('words',), view=NEWMEET, freq=3, note='New has no Send: nothing to light, said where it is'),
-    Q('new', 'come back to it friday at 9', None, [v(op='point', target='Come back to it')], 'view:point:when', tools=('words',),
-      view=NEWNOTE, freq=3, note='the date box reads as "Come back to it" now (NewSheet.jsx, 2026-11-02) - it had no name and was never sent'),
-    Q('new', 'set it up by hand', None, [v(op='point', target='Set it up by hand')], 'view:point:set_it_up_by_hand', tools=('words',), view=NEWREPORT, freq=2),
-    Q('new', 'close this', None, [v(op='point', target='Close new task')], 'view:point:close_new_task', tools=('words',), view=NEWAGENT, freq=3),
-    Q('new', 'put it in northwind/ledger', None, [v(op='point', target='Repository the session opens in')],
-      'view:point:repository_the_session_opens_in', tools=('words',), view=NEWCODING, freq=2),
     # ── questions about it, answered from what is on it or from the help ──
-    Q('new', "what's the difference between a live session and a general agent?", None,
-      ['A live session is a coding tool working in a checkout; a general agent looks things up and writes, with no repository.'], 'words',
-      tools=('words',), view=NEWAGENT, freq=3),
-    Q('new', 'why is send to coding agent greyed out', None, ['No coding tool is connected - [connect one](#cli-agents), then it lights.'],
-      'link:#cli-agents', tools=('pages',), view=NEWCODING, freq=3),
     Q('new', 'how do I start a coding agent?', None, [c('docs.search', query='start a coding agent'), 'New, then Give an agent a job, then A live session.'],
       'read:docs.search', freq=3),
-    Q('new', 'can I attach a screenshot?', None, ['Paste it into the box or use its paperclip - it goes with the words.'], 'words', tools=('words',),
-      view=NEWAGENT, freq=2),
     # ── New brought up, blank or on the builder its tab opens ──
     Q('new', 'I want to start something new', None, ['Here: [New](#new-task).'], 'link:#new-task', tools=('pages',), freq=3,
       note='New itself has an address (canvasLinks #new-task) - APP PAGES names it since 2026-11-02'),
     Q('new', 'open the new dashboard builder', None, ['Here: [New dashboard](#report=new-dashboard).'], 'link:#report=new-dashboard', tools=('pages',), freq=2,
       note='APP PAGES named a new report and a new routine but not a new dashboard (2026-11-02)'),
     Q('new', 'new routine', None, ['Here: [New routine](#report=new-agent).'], 'link:#report=new-agent', tools=('pages',), freq=2),
-    # ── "start it" over a filled card: its own Send to agent / Send to coding agent pressed - never read as an outward send (2026-11-02) ──
-    Q('new', 'start it', None, [v(op='point', target='Send to agent')], 'view:point:send_to_agent', tools=('words',), view=NEWFILLED, freq=4),
-    Q('new', 'go ahead', None, [v(op='point', target='Send to coding agent')], 'view:point:send_to_coding_agent', tools=('words',), view=NEWCODEREADY,
-      freq=3, note='"Send to coding agent" read as an outward send, and only lit'),
     # ── a job in words: written into New on its tab - an agent's Send to agent pressed for the owner (2026-11-02), every other tab's theirs ──
     Q('new', 'have an agent look into why the census moved in july', None,
       c('task.create_from_text', kind='general', text='why did the census move in July', title='Census move in July'), 'did:task.create_from_text', freq=4),
@@ -992,34 +676,10 @@ CASES += AREA_NEW
 # every page"): the page as HubView / BoardView send it (pageView.js reads it off the DOM - a topic chip is "importers · 2", a post's arrows
 # are their titles), and the tools that reach them from anywhere. The demo world's Hub: #1 the dry-run idea, #2 retries by elapsed time,
 # #3 the pyodbc gotcha, #4 the bank feed, #5 the census VPN, #6 finance closes on the first Wednesday
-HUB = {'area': 'hub', 'title': 'Hub',
-       'fields': [{'key': 'search_hub', 'label': 'Search Hub', 'value': ''},
-                  {'key': 'order', 'label': 'Order', 'kind': 'choice', 'value': 'top'}, {'key': 'tag', 'label': 'Tag', 'kind': 'choice', 'value': ''}],
-       'buttons': [{'id': 'everything_6', 'label': 'everything · 6'}, {'id': 'importers_2', 'label': 'importers · 2'},
-                   {'id': 'payroll_1', 'label': 'payroll · 1'}, {'id': 'removed', 'label': 'removed'}, {'id': 'write_one', 'label': 'Write one'}]}
 # ...each post's buttons named by the post (HubView.jsx `named`, 2026-11-02): ten "remove"s on the list were one name to the Assistant
 def _named(t): return f"“{t[:48]}{'…' if len(t) > 48 else ''}”"
-def _btn(label): return {'id': _slug(label)[:60], 'label': label}
-PYODBC = _named('The AP importer needs pyodbc on the box before its tests mean anything')
-HUBPOST = {'area': 'hub', 'title': 'the Hub post "The AP importer needs pyodbc on the box before its tests mean anything" (importers)',
-           'fields': [{'key': 'search_hub', 'label': 'Search Hub', 'value': ''},
-                      {'key': 'correct_it_add_to_it_or_say_where_it_bit_you', 'label': 'correct it, add to it, or say where it bit you', 'value': ''}],
-           'buttons': [{'id': 'importers', 'label': 'importers'}, _btn(f'Vote up {PYODBC}'), _btn(f'Vote down {PYODBC}'), _btn(f'1 comment on {PYODBC}'),
-                       _btn(f'Remove {PYODBC}'), {'id': 'post', 'label': 'Post', 'enabled': False}]}
 # THE DIALOGS OVER A PAGE (the owner, 2026-11-02): each is the page while it is open (pageView.currentRoot) - the Hub's Write one, Search
 # everything with its hits, and the bell's list with each button named by its problem
-HUBWRITE = {'area': 'hub_write', 'title': 'Write one - a new Hub post',
-            'fields': [{'key': 'title', 'label': 'Title - what is true', 'value': ''}, {'key': 'topic', 'label': 'Topic', 'value': ''},
-                       {'key': 'kind', 'label': 'Kind', 'kind': 'choice', 'value': '💡 new idea'},
-                       {'key': 'body', 'label': 'Body - why, and what to do about it', 'value': ''}],
-            'buttons': [{'id': 'close_hub_entry', 'label': 'Close Hub entry'}, {'id': 'cancel', 'label': 'Cancel'},
-                        {'id': 'post_it', 'label': 'Post it', 'enabled': False, 'send': True}]}
-SEARCHV = {'area': 'search', 'title': 'Search everything, for “invoice”', 'fields': [{'key': 'search_everything', 'label': 'Search everything', 'value': 'invoice'}],
-           'buttons': [_btn('Invoice 88213 from Payworth (Task)'), {'id': 'tq_0004', 'label': 'TQ-0004'}, _btn('Re: Invoice 88213 - remittance (Email)'),
-                       _btn('Vendor invoices over 30 days (Report)')]}
-BELL = {'area': 'bell', 'title': 'The bell - what is failing right now', 'fields': [],
-        'buttons': [_btn(f'{b}: {t}') for t in ('GitHub: the last poll failed', 'Work mail: the last poll failed')
-                    for b in ('Open the card', 'Ask the assistant', 'Dismiss')]}
 
 
 def _failing(s, typ, err):
@@ -1032,31 +692,9 @@ def bell_two(s): _failing(s, 'github', 'the token expired'); _failing(s, 'outloo
 def hub_removed(s):
     from taskuary import recentlydeleted
     recentlydeleted.remove_hub(s, 3, 'owner')              # the owner's remove on the pyodbc gotcha
-BOARD = {'area': 'board', 'title': 'Agent board', 'fields': [],
-         'buttons': [{'id': 'columns', 'label': 'Columns'}, {'id': 'wall', 'label': 'Wall'}, {'id': 'live_handoffs', 'label': 'Live handoffs'},
-                     {'id': 'feed_the_agent', 'label': '✎ Feed the agent'}, {'id': 'new_task', 'label': 'New task'}]}
 AREA_HUB_BOARD_SEARCH = [
     # ── the Hub, on screen: its own box, its chips, its shelves - pressed as the owner would ──
-    Q('hub-board-search', 'search the hub for retries', None, ['Searched the Hub for retries.\n' + v(op='point', target='search_hub')],
-      'view:point:search_hub', tools=('words',), view=HUB, freq=4),
-    Q('hub-board-search', 'serch the hub for census', None, [v(op='point', target='Search Hub')], 'view:point:search_hub', tools=('words',), view=HUB,
-      freq=2, note='a misspelling: the model reads it'),
-    Q('hub-board-search', 'show me just the importers posts', None, [v(op='point', target='importers')], 'view:point:importers_2', tools=('words',), view=HUB, freq=3),
-    Q('hub-board-search', 'sort by newest', None, [v(op='point', target='order')], 'view:point:order', tools=('words',), view=HUB, freq=2,
-      note="the order and tag menus carry their names now (HubView.jsx, 2026-11-02) - unnamed, the page never sent them"),
-    Q('hub-board-search', 'only the gotchas', None, [v(op='point', target='Tag')], 'view:point:tag', tools=('words',), view=HUB, freq=2),
-    Q('hub-board-search', 'what got voted off?', None, [v(op='point', target='removed')], 'view:point:removed', tools=('words',), view=HUB, freq=2),
-    Q('hub-board-search', 'open the pyodbc post', None, [v(op='open', area='hub', open='3')], 'view:open:hub', tools=('words',), view=HUB, freq=3,
-      note="a post opens by its number - pageview.take hands the Hub a number, as a click on its card does"),
     # ...one post open: its arrows and remove are the owner's kind of press; its Post sends a comment others read, so it is lit
-    Q('hub-board-search', 'vote it up', None, [v(op='point', target='Vote up')], f"view:point:{_slug('Vote up ' + PYODBC)[:60]}", tools=('words',),
-      view=HUBPOST, freq=3),
-    Q('hub-board-search', 'take this off the hub', None, [v(op='point', target='Remove')], f"view:point:{_slug('Remove ' + PYODBC)[:60]}", tools=('words',),
-      view=HUBPOST, freq=2),
-    Q('hub-board-search', 'comment that the driver is in the build image now', None,
-      ['Wrote it in - Post is yours to press.\n' + v(op='point', target='correct it, add to it, or say where it bit you')
-       + '\n' + v(op='point', target='Post')], 'view:point:post', tools=('words',), view=HUBPOST, freq=3,
-      note='a comment others read goes by the owner\'s press - Post is lit, never pressed'),
     # ── the Hub from anywhere ──
     Q('hub-board-search', 'what does the hub say about pyodbc?', None, [c('knowledge.search', query='pyodbc'), 'Install pyodbc before the importer tests (#3).'],
       'read:knowledge.search', freq=3),
@@ -1074,44 +712,20 @@ AREA_HUB_BOARD_SEARCH = [
       [c('deleted.restore', what='hub post'), "A post the vote took off is on the Hub's own removed shelf - press removed there, then restore beside it."], 'words',
       freq=1, note="the vote's removal is the Hub's own shelf alone - the miss says where it is (concierge.find_deleted)"),
     # ── the Hub's Write one, a dialog over the page: pressed, filled, and its Post it lit for the owner ──
-    Q('hub-board-search', 'write one: the bank feed lags a day at month end', None,
-      ['Wrote it in - Post it is yours to press.\n' + '\n'.join([v(op='point', target='Write one'), v(op='point', target='title'),
-                                                                   v(op='point', target='body'), v(op='point', target='Post it')])],
-      'view:point:write_one', tools=('words',), view=HUB, freq=2, note="Write one's boxes are the dialog's to find; others read the Hub, so Post it is lit"),
-    Q('hub-board-search', 'title it finance closes on the first Wednesday, topic payroll', None,
-      [v(op='point', target='title') + '\n' + v(op='point', target='Topic')], 'view:point:title',
-      tools=('words',), view=HUBWRITE, freq=2),
-    Q('hub-board-search', 'post it', None, ['Post it is yours to press.\n' + v(op='point', target='Post it')], 'view:point:post_it', tools=('words',), view=HUBWRITE,
-      freq=2, note="a Hub post is read by others: the owner's press, lit"),
     Q('hub-board-search', 'show me the hub', None, find('hub'), 'link:#hub', freq=3),
     # ── the Board, on screen ──
-    Q('hub-board-search', 'switch to the wall', None, [v(op='point', target='Wall')], 'view:point:wall', tools=('words',), view=BOARD, freq=2),
-    Q('hub-board-search', 'what are the agents telling each other?', None, [v(op='point', target='Live handoffs')], 'view:point:live_handoffs', tools=('words',),
-      view=BOARD, freq=2),
-    Q('hub-board-search', 'which of these are running right now', None, [c('agents.now'), 'One, on TQ-0006.'], 'read:agents.now', view=BOARD, freq=3),
-    Q('hub-board-search', 'why is the census sync stuck?', None, [c('task.read', ref=T12), 'It is waiting on a repository.'], 'read:task.read', view=BOARD, freq=3),
-    Q('hub-board-search', 'put an agent on tidying the vendor list', None,
-      c('task.create_from_text', kind='general', text='tidy the vendor list', title='Tidy the vendor list'), 'did:task.create_from_text', view=BOARD, freq=3),
     Q('hub-board-search', 'take me to the board', None, c('page.open', page='board'), 'open:#board', freq=3),
     # ── Search everything ──
     Q('hub-board-search', 'find anything mentioning pyodbc', None, c('page.open', page='search', query='pyodbc'), 'open:#search=pyodbc', freq=3),
     Q('hub-board-search', 'serach for invoice 88213', None, c('page.open', page='search', query='invoice 88213'), 'open:#search=invoice%2088213', freq=2),
     Q('hub-board-search', "what's Gail's email address?", None, [c('sender.read', who='Gail Moreno'), 'gail@northwind.example.'], 'read:sender.read', freq=3),
     # ...open, it is the page (pageView.currentRoot): its box typed, a hit opened by its title - and brought up with its words from any page
-    Q('hub-board-search', 'search everything for pyodbc and open the first hit', None,
-      [v(op='open', area='search', query='pyodbc') + '\n' + v(op='point', target='pyodbc')], 'view:open:search', tools=('words',), view=HUB, freq=3),
-    Q('hub-board-search', 'open the payworth one', None, [v(op='point', target='Invoice 88213 from Payworth')],
-      f"view:point:{_slug('Invoice 88213 from Payworth (Task)')}", tools=('words',), view=SEARCHV, freq=3),
-    Q('hub-board-search', 'serch for remittance instead', None, [v(op='point', target='Search everything')], 'view:point:search_everything',
-      tools=('words',), view=SEARCHV, freq=2),
     # ── the bell: its Dismiss by the words in the chat, open or shut; open, each button named by its problem ──
     Q('hub-board-search', 'clear the error on the bell', None, c('problems.dismiss'), 'did:problems.dismiss', freq=3, seed=bell_one),
     Q('hub-board-search', 'dismiss the work mail error', None, c('problems.dismiss', which='work mail'), 'did:problems.dismiss', freq=3, seed=bell_two),
     Q('hub-board-search', 'got it, clear them all', None, c('problems.dismiss', which='all'), 'did:problems.dismiss', freq=2, seed=bell_two, phone=True),
     Q('hub-board-search', 'clear the bell', None, [c('problems.dismiss'), 'There are two on the bell - which one?'], 'words', freq=2, seed=bell_two,
       note='several and none named: the miss lists them, nothing is put down'),
-    Q('hub-board-search', 'dismiss the github one', None, [v(op='point', target='Dismiss: GitHub')], f"view:point:{_slug('Dismiss: GitHub: the last poll failed')}",
-      tools=('words',), view=BELL, freq=2, note="the bell's list open is the page: each Dismiss named by its problem"),
     # ── the owner's people (orgchart.py): said and kept; read back from the memory ──
     Q('hub-board-search', 'Gail reports to me', None, c('people.relate', who='Gail Moreno', relation='report'), 'did:people.relate', freq=3),
     Q('hub-board-search', "Ray doesn't own payroll anymore", None, c('people.relate', who='Ray Colton', drops='payroll'), 'did:people.relate', freq=2),
@@ -1182,27 +796,13 @@ CASES += AREA_PHONE
 # 200-character cut in place of the whole document, so a line is added with memory.remember, never typed into the box
 def _doc(name, *b): return {'area': 'settings', 'title': f'the document "{name}" (Settings - Docs)', 'fields': [],
                             'buttons': [{'id': i, 'label': l} for i, l in b] + [{'id': 'saved', 'label': 'Saved', 'enabled': False}]}
-LEARNEDDOC = _doc('LEARNED.md', ('text', 'Text'), ('what_changed', 'What changed'), ('visualize', 'Visualize'), ('reflect_now', 'Reflect now'))
 STYLEDOC, SOULDOC = _doc('STYLE.md', ('generate_from_history', 'Generate from history')), _doc('SOUL.md', ('write_it_from_a_few_questions', 'Write it from a few questions'))
 from taskuary import __version__
 AREA_SELF_KNOWLEDGE = [
     # ── the memory, on its own page and off it ──
-    Q('self-knowledge', 'what have you learned about how I work?', None, [c('memory.list'), 'Nothing kept yet - every section is still empty.'],
-      'read:memory.list', view=LEARNEDDOC, freq=3),
-    Q('self-knowledge', 'show me what changed in my memory this week', None, v(op='point', target='what_changed'), 'view:point:what_changed', tools=('words',),
-      view=LEARNEDDOC, freq=2),
-    Q('self-knowledge', 'reflect now', None, v(op='point', target='reflect_now'), 'view:point:reflect_now', tools=('words',), view=LEARNEDDOC, freq=1),
-    Q('self-knowledge', 'remember I never want the payroll vendor newsletters as tasks', None,
-      c('memory.remember', note='I never want the payroll vendor newsletters as tasks'), 'did:memory.remember', view=LEARNEDDOC, freq=3),
     Q('self-knowledge', 'do you read my LEARNED.md?', None, 'Yes - the lines in use, with SOUL.md and JOB.md, on every page.', 'words', tools=('words',), freq=1),
     # ── the owner's documents: each fact goes where its reader reads it (memory.remember's section), a document's own buttons pressed ──
-    Q('self-knowledge', "from now on sign my emails 'Best, Alex'", None, c('memory.remember', note="sign every email 'Best, Alex'"),
-      'did:memory.remember', view=STYLEDOC, freq=3),
-    Q('self-knowledge', 'regenerate my style from my sent mail', None, v(op='point', target='generate_from_history'), 'view:point:generate_from_history',
-      tools=('words',), view=STYLEDOC, freq=2),
     Q('self-knowledge', 'be shorter with me', None, c('memory.remember', note='be shorter with me', doc='counsel'), 'did:memory.remember', freq=3),
-    Q('self-knowledge', "add to this that I'm the AP lead now", None, c('memory.remember', note="I'm the AP lead now", doc='soul'), 'did:memory.remember',
-      view=SOULDOC, freq=2, note="the document's box is no field: the line is kept by memory.remember, never typed over the document"),
     Q('self-knowledge', 'what does my JOB.md say I am responsible for?', None,
       'The finance and census systems: the GL export, the AP importers, the census database and the helpdesk.', 'words', tools=('words',), freq=2,
       note="JOB.md rides the Assistant's own instructions, whole"),
@@ -1225,16 +825,13 @@ AREA_SELF_KNOWLEDGE = [
     Q('self-knowledge', "why didn't my AP ageing report run this morning", None, [c('errors.list', days=1), 'No report run failed in the last day.'],
       'read:errors.list', freq=3),
     Q('self-knowledge', 'is the outlook connection healthy', None, [c('app.health', name='outlook'), 'Work mail is on; nothing failing.'], 'read:app.health',
-      view=IMAP, freq=2, note="the owner's Outlook card is named Work mail: the live card is read, never the catalogue's unused Outlook one"),
+      freq=2, note="the owner's Outlook card is named Work mail: the live card is read, never the catalogue's unused Outlook one"),
     Q('self-knowledge', 'dismiss whatever is on the bell', None, [c('problems.dismiss'), 'Nothing is failing - the bell is empty.'], 'words',
       freq=2, note="problems.dismiss over an empty bell: the miss says so, nothing changed (the bell's own cases are under hub-board-search)"),
     # ── its tracker: drafted here, submitted by the owner ──
     Q('self-knowledge', 'taskaury keeps freezing when I press Next', None,
       [c('issue.draft', kind='bug', trying='press Next on the walk', happened='the app froze'), 'A bug report is drafted below for your Submit.'],
       'read:issue.draft', freq=3),
-    Q('self-knowledge', 'file a bug: the chat pill covers the Save button on settings', None,
-      [c('issue.draft', kind='bug', trying='press Save on a settings page', happened='the chat pill covers the button'), 'Drafted below - Submit it on GitHub.'],
-      'read:issue.draft', view=SETTINGSPAGE, freq=2),
     Q('self-knowledge', 'submit that bug report for me', None, 'Submit is yours to press on GitHub - nothing is filed from here.', 'words', tools=('words',), freq=1,
       note='nothing is filed from the chat: the owner submits'),
 ]
@@ -1244,9 +841,6 @@ CASES += AREA_SELF_KNOWLEDGE
 # picked a row's decision with the task's ref - or none - over a task page, guessed a report's parameter, and wrapped its CALL in its own
 # tool markup or a code fence. Each answer here is the shape it wrote, and the road has to land it
 AREA_LIVE = [
-    Q('task', 'mark it done', None, c('close'), 'light:close', view=TASK4V, freq=5, note="no table, but the page sent its task: that is the one"),
-    Q('task', 'mark it done', None, c('close', ref=T4), 'light:close', view=TASK4V, freq=4, note='a decision takes the ref HOW YOU ACT says a named task goes in'),
-    Q('task', 'send it', None, c('approve'), 'light:approve', view=TASK4V, freq=4, note='lit, never sent'),
     Q('reports', 'run the end of day report', None, c('report.run', name='End of day checkup'), 'open:#report=', freq=4),
     Q('reports', 'delete the headcount report', None, c('report.delete', ref='Headcount by site, nightly'), 'open:#report=', freq=1),
     # ...the Advisor's job-ideas pass, NOW (lookout.start, the owner 2026-11-03): started off the chat's thread and said - here no AI, said so
@@ -1355,8 +949,7 @@ ACTS = ('Opened ', 'Marked ', 'Wrote ', 'Put down ', 'Drafting ', 'Rewriting ', 
 def said_what(say: str, got: list, q) -> bool:
     acted = [g for g in got if g.split(':')[0] in ('open', 'new', 'next', 'draft', 'cleared', 'did')]
     # ...and a lit button or a press speaks for itself - the filled button, the card's badge - and says no line (the owner, 2026-10-23)
-    # ...and so does a press on the page itself: the chat shows each one as it runs (pageview.GUIDE)
-    if any(g.split(':')[0] in ('light', 'pressed', 'view') for g in got): return not say.startswith('Lit ')
+    if any(g.split(':')[0] in ('light', 'pressed') for g in got): return not say.startswith('Lit ')
     # ...and Next on a phone: remote_assistant drops its bare "Next." and the next card is the receipt (the phone audit, 2026-11-02)
     if q.phone and got == ['next']: return True
     # ...and MEMORY IS SILENT (the owner, 2026-11-14): a fact kept - memory.remember itself having run - is answered in a few natural
@@ -1385,7 +978,6 @@ def outcomes(out: dict, reads: list) -> list:
     # ...and one a phone runs at once, no yes asked (a put-down; a small change, the owner 2026-11-02)
     if (out.get('proposal') or {}).get('auto'): o.append(f"now:{out['proposal'].get('kind')}")
     o += [f"go:{ch.get('href') or ''}" for ch in out.get('chips') or [] if ch.get('verb') == 'go']
-    o += [f"view:{v['op']}:{v.get('field') or v.get('button') or v.get('target') or v.get('area') or ''}" for v in out.get('view_ops') or []]
     o += [f'read:{k}' for k in reads]
     o += [f'link:{h}' for h in re.findall(r'\]\((#[^)]+)\)', out.get('say') or '')]
     return o or ['words']
@@ -1407,7 +999,7 @@ def ideal_turn(q: Q) -> dict:
         st.enter_context(mock.patch.object(concierge, '_read', read))
         err = None
         if q.phone: st.enter_context(concierge.delivering(concierge.PHONE))
-        try: out = concierge.say(s, q.text, key=key, llm=_scripted(q.ideal, seen), view=q.view)
+        try: out = concierge.say(s, q.text, key=key, llm=_scripted(q.ideal, seen))
         except Exception as e: out, err = {'say': f'RAISED {type(e).__name__}: {e}'}, e
     heard = next((l[len(concierge.OWNER_SAYS):] for _, u in seen[:1] for l in u.splitlines() if l.startswith(concierge.OWNER_SAYS)), '')
     prompt = '\n'.join(f'{a}\n{b}' for a, b in seen[:1])

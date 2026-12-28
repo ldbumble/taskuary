@@ -95,9 +95,9 @@ and no model reads it. Free-form requests use the configured AI. Menu choices an
 | a coding job with no clear checkout | "Which repository?" — the best guess first; the one you pick starts |
 | **More** | the rest of a long message - or, on a finished agent, its report - then the same choices |
 | an old number, after you have already replied | nothing — a list answers one reply, then its numbers are gone |
-| other typed requests | the Assistant interprets the request using the same tools as on the desktop |
+| other typed requests | the Assistant interprets the request |
 
-Typed words are answered by the **Assistant's** brain - the same one, and the same model, as the Assistant in the app
+Typed words are answered by the **Assistant's** brain, the one set for the Assistant in the app
 (Settings → How mail is sorted → Assistant). A Claude Assistant runs at **low effort** unless its model names one
 (`claude-sonnet-5@medium`): a turn is a short answer, and Sonnet's own default is high.
 

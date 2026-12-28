@@ -288,6 +288,9 @@ html[data-theme="dark"] .tq-turn-frame.tq-qc { box-shadow: 0 1px 2px rgba(0,0,0,
 .tq-tk-row > .MuiButton-text, .tq-tk-row > [data-tq-kept-presses] > .MuiButton-text { order: 2; }
 .tq-tk-row > .MuiButton-contained { order: 3; }
 .tq-tk-row > .tq-tk-result { order: 4; }
+/* ...his no takes the place of the quiet word he pressed, before the filled press left greyed: at the primary's size after it, the row wrapped and a
+   dismissed post grew 56 px (the card check, 2026-12-27: a card never changes size) */
+.tq-tk-bar .tq-tk-row > [data-tq-kept-presses]:has(> .MuiButton-text[data-tq-kept-took]) ~ .tq-tk-result.tq-tk-result[data-result="no"] { order: 2; min-width: 0; padding: 0 12px; }
 .tq-tk-row [data-tq-kept-presses] > .MuiButton-outlined { order: 1; }
 /* ...a press that failed: "Not sent" stands at the bar's start, the way past it on the right */
 /* ...a press that failed: "Not sent" stands in the primary's place, the way past it (its presses, outlined) beside it */
@@ -331,7 +334,7 @@ html[data-theme="dark"] .tq-tk-main.tq-tk-post :is([data-tq-act-image], [data-tq
 /* ...its first line where a short kind's stands: centred in the 22px row as that one is, so its capitals meet the content's first line too */
 .tq-tk-kind[data-long] > b { padding-top: calc((22px - 1.3 * 13px) / 2); }
 /* ...the presses beside the primary are quiet words in the ink, as D's bar has them - one filled press */
-.tq-tk-bar .MuiButton-outlined { border-color: transparent; padding: 0 10px; }
+.tq-tk-bar .MuiButton-outlined, .tq-tk-bar .MuiButton-outlined.Mui-disabled { border-color: transparent; padding: 0 10px; }
 .tq-tk-bar .MuiButton-outlined:hover { border-color: transparent; background: var(--tk-no-bg); }
 /* ...the unseen copy of the row packs as the row did: its filled press last there too (the phone run: it wrapped to three lines where the row had two) */
 .tq-tk-row [data-tq-kept-presses] > .MuiButton-contained { order: 3; }

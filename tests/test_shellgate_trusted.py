@@ -29,11 +29,15 @@ def test_a_push_on_a_trusted_repo_goes_through():
     assert _check(s, tid, 'git push origin HEAD:deploy') == {}
 
 
-def test_a_merge_needs_full_authority():
-    s, tid = _world('write')
-    assert _check(s, tid, 'gh pr merge 12 --squash').get('hookSpecificOutput', {}).get('permissionDecision') == 'deny'
-    s2, tid2 = _world('admin')
-    assert _check(s2, tid2, 'gh pr merge 12 --squash') == {}
+def test_a_merge_or_a_release_is_his_press_on_a_repo_he_trusts():
+    """The owner, 2026-12-27: "something mergeing pr's without asking". A card whose Authority he never set reads as full, and eight pull requests
+    went in on that alone. What ships is his press on any Authority (locked rule 9), whichever road names it."""
+    for scope in (None, 'write', 'admin'):
+        s, tid = _world(scope)
+        for cmd in ('gh pr merge 12 --squash', 'gh pr merge 12 --repo northwind/ledger --merge --match-head-commit 0e5b', 'gh release create v1',
+                    'gh api -X PUT repos/northwind/ledger/pulls/12/merge -f sha=abc',
+                    "gh api graphql -f query='mutation { mergePullRequest(input: {pullRequestId: \"x\"}) { clientMutationId } }'"):
+            assert _check(s, tid, cmd).get('hookSpecificOutput', {}).get('permissionDecision') == 'deny', (scope, cmd)
 
 
 def test_a_repo_no_card_reaches_and_a_read_card_still_ask():
@@ -51,8 +55,8 @@ def test_never_trusted_steps_ask_even_on_full_authority():
 
 def test_a_trusted_repos_shell_steps_go_by_their_line_in_the_one_table():
     """One table (scopes.CODE_HOST) - the trust a shell line gets is its act's line there: an issue opened, commented or closed on the switch
-    a push uses (the owner, 2026-12-02: "github on trusted repo should just run ... make it a setting like everything else"), a merge at
-    admin, a delete never."""
+    a push uses (the owner, 2026-12-02: "github on trusted repo should just run ... make it a setting like everything else"), a merge and
+    a delete never."""
     from taskuary import scopes
     for scope in ('write', 'admin'):
         s, tid = _world(scope)
@@ -108,8 +112,8 @@ def test_a_step_aimed_past_the_trusted_repo_still_asks():
 def test_a_step_that_names_the_trusted_repo_itself_goes_through():
     s, tid = _world('admin')
     for cmd in ('git push', 'git push origin main', 'git push -u origin feature', 'gh pr create --repo northwind/ledger --fill',
-                'gh pr merge 12 -R Northwind/Ledger --squash', 'gh api -X POST repos/northwind/ledger/issues/3/comments -f body=done',
-                'gh pr merge https://github.com/northwind/ledger/pull/12'):
+                'gh pr ready 12 -R Northwind/Ledger', 'gh api -X POST repos/northwind/ledger/issues/3/comments -f body=done',
+                'gh pr ready https://github.com/northwind/ledger/pull/12'):
         assert _check(s, tid, cmd) == {}, cmd
 
 
@@ -148,7 +152,7 @@ CODEX = '"C:\\WINDOWS\\System32\\WindowsPowerShell\\v1.0\\powershell.exe" -Comma
 def test_an_unset_authority_is_the_full_one_its_card_shows():
     s, tid = _world(None)
     assert _check(s, tid, 'git push origin HEAD:deploy') == {}
-    assert _check(s, tid, 'gh pr merge 12 --squash') == {}
+    assert _check(s, tid, 'gh pr close 12') == {}
 
 
 def test_a_push_from_a_worktree_of_the_trusted_repo_and_through_codexs_launcher_goes_through():
@@ -271,8 +275,11 @@ def test_a_walled_agents_gh_write_is_his_card_unless_his_trust_covers_it():
     for line in ('gh pr edit 25 --title x', 'gh api graphql -f query="mutation { x }"', 'gh pr -R list merge 25'):
         assert _run(s, tid, line)[1] == [], line      # ...a write by any verb, never run unpressed
     s2, tid2 = _connected('admin')
-    out, ran = _run(s2, tid2, 'gh pr merge 25 --squash')
+    out, ran = _run(s2, tid2, 'gh pr ready 25')
     assert out['rc'] == 0 and len(ran) == 1 and _cards(s2, tid2) == []
+    # ...and a merge is his press on the most trusted repo there is (the owner, 2026-12-27)
+    out, ran = _run(s2, tid2, 'gh pr merge 25 --squash')
+    assert out['rc'] == 1 and ran == [] and [p['command'] for p in _cards(s2, tid2)] == ['gh pr merge 25 --squash']
 
 
 def test_no_connected_card_and_its_own_sign_in_run_nothing_and_say_why():
@@ -436,11 +443,12 @@ def _away(s, tid, cmd):
 
 def test_a_trusted_repos_steps_go_through_from_the_agents_own_folder():
     """His live task, 2026-12-19: the agent worked from its own folder, so the merge it named on a repo he trusts (`gh api ... repos/<it>/...`)
-    and the deploy push into its checkout by a variable the script set were each a card - three presses in a row for what he had trusted."""
+    and the deploy push into its checkout by a variable the script set were each a card - three presses in a row for what he had trusted. The merge is
+    his one press again (the owner, 2026-12-27); what is no merge still runs from any folder."""
     s, tid = _world('admin')
     deny = lambda r: r.get('hookSpecificOutput', {}).get('permissionDecision') == 'deny'
-    for cmd in ("$sha = 'abc'\n$r = gh api --method PUT repos/northwind/ledger/pulls/12/merge -f \"sha=$sha\" -f merge_method=squash",
-                'gh pr merge 12 --squash -R northwind/ledger', "$r = 'C:/work/ledger'\n& git -C $r push origin HEAD:deploy"):
+    for cmd in ("$t = 'abc'\n$r = gh api --method PATCH repos/northwind/ledger/pulls/12 -f \"title=$t\"",
+                'gh pr ready 12 -R northwind/ledger', "$r = 'C:/work/ledger'\n& git -C $r push origin HEAD:deploy"):
         assert _away(s, tid, cmd) == {}, cmd
     # ...and what it does not name, names elsewhere, or names by a value only the run gives, still asks
     for cmd in ('gh api -X PUT repos/someone/else/pulls/3/merge', 'gh pr merge 12', 'git push origin HEAD:deploy',
@@ -455,7 +463,7 @@ def test_a_cd_into_the_trusted_checkout_is_that_checkout():
     the run can give is still the run's."""
     s, tid = _world('admin')
     deny = lambda r: r.get('hookSpecificOutput', {}).get('permissionDecision') == 'deny'
-    for cmd in ("Set-Location -LiteralPath 'C:/work/ledger'\ngh pr merge 12 --squash", "$d = 'C:/work/ledger'; cd $d; git push origin HEAD:deploy",
+    for cmd in ("Set-Location -LiteralPath 'C:/work/ledger'\ngh pr ready 12", "$d = 'C:/work/ledger'; cd $d; git push origin HEAD:deploy",
                 'cd C:/work/ledger && git push'):
         assert _away(s, tid, cmd) == {}, cmd
     for cmd in ('cd $(Get-Location); git push', 'popd; git push', "cd 'C:/work/other'; gh pr merge 12", 'cd C:/work/ledger; cd $env:X; git push'):
@@ -475,7 +483,7 @@ def test_a_walled_scripts_gh_steps_are_judged_once_by_their_launcher():
     """ONE JUDGE PER ACT (his live task, 2026-12-19): a walled agent's script called `gh api -X PUT repos/<repo>/pulls/N/merge` on a repo he
     trusts, from its own folder - and the script's text was judged before it ran, so it was a card, though the gh launcher judges that same
     call as it runs on its real words and folder. The script's `gh` and `glab` are left to the launcher; the launcher's own call decides:
-    the trusted repo's merge runs with the card's key, another repo's is his card. A gh by its full path skips the launcher: still read here."""
+    the trusted repo's own write runs with the card's key, another repo's is his card. A gh by its full path skips the launcher: still read here."""
     from taskuary import gate, sandbox
     s, tid = _connected('admin')
     script = "$sha = 'abc'\n$m = gh api -X PUT repos/{repo}/pulls/12/merge -f \"sha=$sha\"\nif ($LASTEXITCODE) {{ throw 'no' }}"
@@ -485,7 +493,7 @@ def test_a_walled_scripts_gh_steps_are_judged_once_by_their_launcher():
             assert gate.check(s, tid, 's1', script.format(repo=repo), cwd='C:/scratch/TQ-7', shell='PowerShell') == {}, repo
         assert gate.check(s, tid, 's1', "& 'C:/tools/gh.exe' api -X PUT repos/someone/else/pulls/12/merge", cwd='C:/scratch/TQ-7', shell='PowerShell')
     assert len(_cards(s, tid)) == 1
-    out, ran = _run(s, tid, 'gh api -X PUT repos/northwind/ledger/pulls/12/merge -f sha=abc', cwd='C:/scratch/TQ-7')
+    out, ran = _run(s, tid, 'gh api -X PATCH repos/northwind/ledger/pulls/12 -f title=abc', cwd='C:/scratch/TQ-7')
     assert out['rc'] == 0 and len(ran) == 1 and ran[0][1]['GH_TOKEN'] == KEY
     out, ran = _run(s, tid, 'gh api -X PUT repos/someone/else/pulls/12/merge -f sha=abc', cwd='C:/scratch/TQ-7')
     assert out['rc'] == 1 and 'Taskuary held this' in out['err'] and ran == [] and len(_cards(s, tid)) == 2

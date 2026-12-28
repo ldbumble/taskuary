@@ -713,6 +713,30 @@ def test_the_final_post_held_in_the_browser_stands_on_the_card_he_pressed_in_fro
     assert [u['rids'] for u in cardqueue.state(s, tid)['units']] == [[li]]
 
 
+@pytest.mark.no_send  # pins the hand-off road: a composer with no send
+def test_what_stands_under_a_post_stays_when_a_later_step_lights_its_card_again():
+    """The card check, 2026-12-27: Post via the browser, its agent's words and a sign-in he did, then the site's own Post held on the post's card -
+    and the words and the sign-in were gone from the chat until he pressed it (the owner: "Cards should never ever leave"). What the agent
+    writes AFTER the step came is kept as under any card that waits."""
+    from taskuary import chatlog, general, proposals
+    from taskuary.store import MemoryStore
+    s = MemoryStore(); tid = s.create_task({'Title': 'Post the stroller piece', 'Kind': 'general', 'Status': 'open'}, 'owner')
+    x = s.add_review({'TaskId': tid, 'Kind': 'action', 'Status': 'pending', 'Reason': 'the agent proposes to post on x',
+                      'DraftText': json.dumps({'action': 'run_tool', 'type': 'x_post', 'text': 'Strollers then and now.'})})
+    chatlog.advance(s, tid)
+    with mock.patch.object(general, 'to_agent', return_value='woke'): proposals.via_browser(s, x, '')
+    def turn(k, text):
+        chatlog.put(s, tid, 'turn', k, {'ended': 1.0}, state='done'); at = s._one('SELECT Id FROM chatlog WHERE TaskId=? AND Key=?', (tid, k))['Id']
+        chatlog.put(s, tid, 'step', f'{k}:s', {'k': 'said', 'text': text}, parent=at)
+    words = lambda: [st.get('text') for i in chatlog.read(s, tid)['items'] if i['kind'] == 'turn' for st in i.get('steps') or []]
+    turn('t-1', 'Signed in to X.'); assert 'Signed in to X.' in words()
+    held = proposals.queue(s, tid, {'action': 'browser_act', 'sid': 's1', 'args': ['click', '@e91'], 'site': 'x.example', 'what': 'Publish your post on X'})['reviewId']
+    chatlog.advance(s, tid)
+    assert (chatlog.get(s, tid, f'r:{x}').get('step') or {}).get('review') == held, 'the step waits on the card he pressed'
+    assert 'Signed in to X.' in words(), 'what stood under the card went from the chat'
+    turn('t-2', 'And more.'); assert 'And more.' not in words(), 'written after the step came: kept until he settles it'
+
+
 def test_a_tab_that_failed_while_another_waits_stays_on_its_card_and_is_heard_once_the_set_is_settled():
     """The owner's written OK, 2026-12-04: "If it needs agent to be triggered after you hit post then it has to be separate" - so a set holds
     only acts that finish on the card, and nothing moves off it: Reddit's press failed with LinkedIn's tab still waiting - it stays on its

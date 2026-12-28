@@ -614,11 +614,13 @@ def _read(store, tid: int, level: str = None, ending: bool = False, also=None, c
 def waits_from(rows: list) -> tuple:
     """(log Id, time) of the first card drawn waiting among the log `rows` that no line or press of his came after - (inf, inf) where none
     waits. Only his own acts move the chat past it (HIS; rule 10: only his own line may come after it), and what follows his line is drawn;
-    a message that came in moves nothing (proposals.bears)."""
+    a message that came in moves nothing (proposals.bears). A card lit again by a later step (`foot`) waits from that step, not from where it stands."""
     last = max((r['Id'] for r in rows if r['Parent'] is None and r['Kind'] in HIS and not (r['Kind'] == 'press' and '"stay"' in (r['Body'] or '')
                 and json.loads(r['Body']).get('stay'))), default=0)        # ...a press that settles nothing (stay) leaves the card holding
     c = next((r for r in rows if r['Kind'] == 'card' and r['State'] == 'pending' and r['Id'] > last and _drawn(r)), None)
-    return (c['Id'], _when(c.get('At'))) if c else (float('inf'), float('inf'))
+    if not c: return float('inf'), float('inf')
+    b = json.loads(c['Body'] or '{}')
+    return max(c['Id'], b.get('foot') or 0) if b.get('step') else c['Id'], _when(c.get('At'))
 
 
 def _held(step: dict, card: dict) -> dict:
@@ -1720,7 +1722,9 @@ def _advance(store, tid: int) -> None:
             with store.lock: _unqueue(store, tid, rid); put(store, tid, 'card', f"r:{rid}", {**bare(_card(by[rid])), 'rids': [rid]}, parent=_foot_turn(store, tid, live=False), state='pending', src=f"review:{rid}")
     # ...its step on the card it is the next press of only: pressed, that card is done; taken back or moved past, the card is as it was
     for k, r in rows.items():
-        if k.count(':') == 1 and (want := steps.get(r['b'].get('review'))) != r['b'].get('step'): update(store, tid, k, step=want)
+        if k.count(':') == 1 and (want := steps.get(r['b'].get('review'))) != r['b'].get('step'):
+            # ...and what stood under the card before the step came stays drawn (`foot`, waits_from; the owner, 2026-12-27: "Cards should never ever leave")
+            with store.lock: update(store, tid, k, step=want, **({'foot': store.cx.execute('SELECT MAX(Id) FROM chatlog WHERE TaskId=?', (int(tid),)).fetchone()[0]} if want else {}))
     # ...AND ONE HE PRESSED BEFORE ITS ROW WAS WRITTEN STILL STANDS (nothing he did vanishes): raised and pressed - or pressed and failed -
     # within a beat, before the worker or any read put it, its row is written from the review as it is now, in the turn that raised it.
     # So does one his own mail moved past before the worker put it (q['past'], still pending): greyed where it stood, never gone

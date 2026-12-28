@@ -71,7 +71,7 @@ HOST_READS = {'gh': {'pr': {'list', 'view', 'status', 'diff', 'checks', 'checkou
                        'release': {'list', 'view', 'download'}, 'repo': {'list', 'view', 'clone', 'search'}, 'label': {'list'}, 'variable': {'list', 'get'},
                        'auth': {'status'}}}
 HELP = frozenset({'help', 'version', 'completion', '--help', '-h', '--version'})
-PUBLISH = {'npm', 'pnpm', 'yarn', 'cargo', 'poetry', 'gem', 'dotnet', 'nuget'}             # `<tool> publish` / `nuget push` publish a package
+PUBLISH = {'npm', 'pnpm', 'yarn', 'cargo', 'poetry', 'gem', 'dotnet', 'nuget', 'uv', 'hatch', 'flit'}             # `<tool> publish` / `nuget push` publish a package
 _WRITES = {'post', 'put', 'patch', 'delete'}         # ...a code host's API call that writes (_api_writes)
 MAIL = dict.fromkeys(('sendmail', 'mail', 'mailx', 'mutt', 'msmtp', 'send-mailmessage', 'swaks', 'sendemail', 'blat'), 'send an email')
 # the programs whose own grammar says a step goes out - what a launcher (`timeout 60 git push`) is read through to (browsergate.launched)
@@ -123,10 +123,12 @@ def _api_writes(argv: list) -> str:
     return 'post'
 
 
+# ...a merge asked of the API itself is that merge, whatever road names it: GitHub's and GitLab's own paths and GitHub's GraphQL mutations
+_API_MERGE = re.compile(r'(pulls|merge_requests)/[^/\s]+/merge\b|/merge$|\b(mergePullRequest|enablePullRequestAutoMerge|enqueuePullRequest)\b', re.I)
 def _host_key(tool: str, argv: list, w: list) -> str:
     "The act key of a `gh` / `glab` line that writes (scopes.CODE_HOST) - '' for one its grammar only reads (HOST_READS); any other line writes."
     a = [str(t) for t in argv[1:]]
-    if a[:1] == ['api']: return 'code_host_api' if _api_writes(argv) else ''
+    if a[:1] == ['api']: return '' if not _api_writes(argv) else ('github_pr_merge' if tool == 'gh' else 'gitlab_mr_merge') if any(_API_MERGE.search(t) for t in a) else 'code_host_api'
     r = HOST_READS[tool]
     if not a or a[0] in HELP or a[0] in r and (r[a[0]] is None or len(a) == 1 or a[1] in HELP or a[1] in r[a[0]]): return ''
     return (GH if tool == 'gh' else GLAB).get(tuple(w[:2])) or 'code_host_api'
@@ -415,6 +417,15 @@ def _on(a: dict, cwd: str) -> dict:
     return {**a, 'refs': [names[-1]] if names and a.get('sure') and not any(to == '?' for to, *_ in a['on']) else [*dict.fromkeys(names), 'HEAD']}
 
 
+def _is_branch(name: str, a: dict, at: str) -> bool:
+    from .agents import _git
+    n = name.removeprefix('refs/heads/')
+    if n in [x for _, x, _ in a.get('on') or []]: return True
+    from . import spawn
+    try: return not spawn.git_top(at) or bool(_git(at, 'rev-parse', '--verify', '--quiet', f'refs/heads/{n}'))        # ...no checkout there: git itself pushes nothing
+    except Exception: return False           # ...git could not say: read as what ships
+
+
 def _push(a: dict, cwd: str) -> dict:
     if a.get('refs') is None: return a
     from . import gate
@@ -429,6 +440,10 @@ def _push(a: dict, cwd: str) -> dict:
     if any('*' in r or '?' in r or r == 'tag' or re.search(r'(^|:)refs/(?!heads/)', r) for r in refs): return a
     if re.search(_ELSEWHERE, str(a.get('command') or ''), re.I): return a          # ...git told, on the line, to push elsewhere
     if len(refs) > 1: return {**a, 'kind': 'branch', 'why': ''} if all(_push({**a, 'refs': [r]}, cwd).get('kind') == 'branch' for r in refs) else a
+    # ...A NAME IS A BRANCH ONLY WHERE GIT SAYS SO (the loop review, 2026-12-27): `git push origin v1.0` pushes the tag, and a tag releases - only a
+    # branch this checkout has, or one the line itself makes, is read as one
+    src, _, dst = (refs[0] if refs else '').partition(':')
+    if src not in ('', 'HEAD', '@') and not dst.startswith('refs/heads/') and not _is_branch(src, a, folder(cwd, a.get('to') or '')): return a
     br = gate.target(a, cwd)[1]
     # ...and where git could not say which branch is the default, any push ships: a branch unread is never "his to not care about"
     if not br or br in _SHIPS or br in {'main', 'master'} or (d := default_branch(folder(cwd, a.get('to') or ''))) is None or br == d: return a
@@ -533,10 +548,10 @@ def _its_repo(d: str, root: str, init: bool, brought: bool) -> bool:
 # A REMOTE RESOURCE TORN DOWN (the review: `terraform destroy`, `kubectl delete ns prod`, `aws s3 rb --force`): the clouds' and clusters' own CLIs,
 # by a destroy verb among their subcommand's words - their reads, plans and applies run as before
 _CLOUD = {'terraform', 'tofu', 'terragrunt', 'pulumi', 'kubectl', 'oc', 'helm', 'aws', 'gcloud', 'gsutil', 'az', 'doctl', 'heroku', 'flyctl', 'fly',
-          'vercel', 'netlify', 'firebase', 'eksctl', 'hcloud', 's3cmd', 'rclone', 'linode-cli', 'scw', 'ibmcloud'}
+          'vercel', 'wrangler', 'netlify', 'firebase', 'eksctl', 'hcloud', 's3cmd', 'rclone', 'linode-cli', 'scw', 'ibmcloud'}
 _DESTROY = {'destroy', 'delete', 'rb', 'rm', 'remove', 'terminate', 'uninstall', 'purge', 'drop', 'deprovision', 'deletefile', 'rmdir'}
 def _torn_down(tool: str, w: list, flags: list) -> bool:
-    return tool in _CLOUD and (any(_DESTROY & set(re.split(r'[:_-]', t.lower())) for t in w[:4]) or '-destroy' in flags)
+    return tool in _CLOUD and (any(_DESTROY & set(re.split(r'[:_-]', t.lower())) for t in w[:4]) or {'-destroy', '--delete'} & set(flags))
 # ...AND A MESSAGE SENT THROUGH ONE WAITS LIKE ANY SEND (the permission audit, 2026-12-06: `aws ses send-email` and `aws sns publish` ran with no
 # card, where a mail by sendmail or by his mail connection is his press): a send or publish verb among the same subcommand words
 _SEND = {'send', 'publish'}
@@ -545,10 +560,10 @@ def _sent(tool: str, w: list) -> bool:        # ...a subcommand's own word, neve
 # ...AND WHAT IS RUNNING CHANGED THROUGH ONE IS A SHIP (the owner, 2026-12-06: "kubectl/terraform apply, helm upgrade, vercel deploy etc: WAIT, as
 # shipping"): an apply, a deploy or an upgrade as the subcommand's own verb. A plan, a dry run and every look run - `kubectl get deploy` names
 # a thing after a look, and `aws deploy list-applications` looks at the service of that name
-_APPLY, _LOOK = {'apply', 'deploy', 'upgrade', 'up'}, {'get', 'describe', 'list', 'ls', 'show', 'logs', 'status', 'history', 'view', 'diff', 'plan'}
+_APPLY, _LOOK = {'apply', 'deploy', 'upgrade', 'up', 'rollback', 'promote'}, {'get', 'describe', 'list', 'ls', 'show', 'logs', 'status', 'history', 'view', 'diff', 'plan'}
 def _applied(w: list, flags: list) -> bool:
     ws = [t.lower() for t in w[:3] if re.fullmatch(r'[A-Za-z][\w:-]*', t)]
-    i = next((k for k, t in enumerate(ws) if t in _APPLY), None)
+    i = next((k for k, t in enumerate(ws) if t.split(':')[-1] in _APPLY), None)
     if i is None or any(f.startswith('--dry-run') or f in ('-h', '-help', '--help') for f in flags): return False
     return not (set(ws[:i]) & _LOOK or re.split(r'[:_-]', ws[i + 1] if i + 1 < len(ws) else '')[0] in _LOOK)
 
@@ -725,7 +740,7 @@ def _local(cmd: str, cwd: str = '', own: tuple = ()) -> list:
             out.append(pp.act('delete_outside', f"delete or tear down something through {tool} ({' '.join(w[:3])})", tool=tool, command=line))
         elif _sent(tool, w):
             out.append(pp.act('post', f"send a message through {tool} ({' '.join(w[:3])})", tool=tool, command=line))
-        elif tool in _CLOUD and _applied(w, flags):
+        elif tool in _CLOUD and (_applied(w, flags) or tool == 'vercel' and '--prod' in flags):
             out.append(pp.act('ship', f"change what is running through {tool} ({' '.join(w[:3])})", tool=tool, command=line))
         elif _system_write(tool, argv, c.redirs):
             out.append(pp.act('dangerous_system', f'change the system ({tool})', tool=tool, command=line))
@@ -824,7 +839,7 @@ def _outward(cmd: str, comments: bool = True) -> list:
         aimed = aimed or tool == 'git' and (w[:1] == ['remote'] and w[1:2] in (['add'], ['set-url'], ['rename'], ['rm'], ['remove']) and 'origin' in w
                                             or w[:1] == ['config'] and len(w) > 2 and w[1] != 'get' and any(re.match(r'(remote|url|branch)\.|push\.(?!autosetupremote)', x, re.I) for x in w[1:3]))
         key = 'git_push' if push else _host_key(tool, argv, w) if tool in HOST_READS else ''
-        pub = (tool in PUBLISH and w[:1] in (['publish'], ['push'])) or (tool == 'twine' and w[:1] == ['upload']) or (tool == 'docker' and w[:1] == ['push'])
+        pub = (tool in PUBLISH and (w[1:2] if tool == 'yarn' and w[:1] == ['npm'] else w[:1]) in (['publish'], ['push'])) or (tool == 'twine' and w[:1] == ['upload']) or (tool == 'docker' and w[:1] == ['push'])
         what = CODE_HOST[key][0] if key else 'publish a package' if pub else MAIL.get(tool)
         # ...its kind is its key's line in the one table (scopes.CODE_HOST), never matched from the words he is shown
         k = ('destroy_repo' if key == 'code_host_api' and (_api_writes(argv) == 'delete' or w[1:2] in (['delete'], ['remove'], ['rm'])) else

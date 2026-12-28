@@ -3,6 +3,7 @@ know which tools they can call, and nothing outbound leaves without a press). Ev
 on the session's OWN task; propose tools light a button and send nothing.
 """
 import json, re, time, unittest
+from datetime import datetime, timedelta
 import pytest
 from unittest import mock
 from fastapi.testclient import TestClient
@@ -1746,6 +1747,31 @@ class TheCardIsNamedOneWay(unittest.TestCase):
         self.s._exec("UPDATE review SET CreatedAt='2026-01-02 03:04:05' WHERE ReviewId=?", (rid,)); conversation.hear(self.s, self.tid, turn=True)
         said, err = tool(self.tid, 'tick', item=item, done=True)
         self.assertFalse(err, said); self.assertTrue(self.done(item))
+
+    def test_a_card_that_names_another_to_do_holds_and_ticks_only_that_one(self):
+        "With no card for the to-do ticked, the newest card was taken for it even where that card named another: its press ticked both."
+        a, b = self.todo('Email Erin the venue'), self.todo('Compare the venues')
+        self.email('erin@northwind.example', 'Hi Erin - the venue. Alex', todo=a)
+        said, err = tool(self.tid, 'tick', item=b, done=True)
+        self.assertFalse(err, said); self.assertTrue(self.done(b)); self.assertFalse(self.done(a))
+
+    def test_one_card_ticked_beside_twice_does_both(self):
+        from taskuary import verdicts
+        a, b = self.todo('Write to Erin'), self.todo('Tell Erin the venue')
+        rid = self.email('erin@northwind.example', 'Hi Erin - the venue. Alex')
+        for i in (a, b): self.assertIn('his press', tool(self.tid, 'tick', item=i, done=True)[0])
+        self.assertTrue(verdicts.decide(self.s, self.s.get_review(rid), 'reject')['ok'])
+        self.assertFalse(self.done(a) or self.done(b))
+
+    def test_a_card_raised_early_in_a_long_turn_still_holds_its_tick(self):
+        "The turn was taken for its last ten minutes: a card raised before that let the tick go through, and stood done over his no."
+        item = self.todo('Send the agenda'); rid = self.email('team@example.test', 'Here is the agenda.')
+        at = datetime.now() - timedelta(minutes=40)
+        self.s._exec('UPDATE review SET CreatedAt=? WHERE ReviewId=?', (at.isoformat(sep=' ', timespec='seconds'), rid))
+        self.s._exec("UPDATE heard SET At=? WHERE TaskId=? AND Kind='turn'", (at.timestamp() - 60, self.tid))
+        self.s._exec("UPDATE chatlog SET Body=json_set(Body, '$.began', ?) WHERE TaskId=? AND Kind='turn'", (at.timestamp() - 60, self.tid))
+        said, err = tool(self.tid, 'tick', item=item, done=True)
+        self.assertFalse(err, said); self.assertIn('his press', said); self.assertFalse(self.done(item))
 
     def test_a_tick_beside_a_card_no_agent_raised_is_the_agents_own(self):
         "A reply Taskuary drafted for a mail waits: what the agent finished meanwhile is ticked, never tied to it."

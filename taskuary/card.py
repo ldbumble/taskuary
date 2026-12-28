@@ -874,13 +874,14 @@ def raising(store, tid, then, todo=None, sources=None):
 # A card names the to-do it does as it is raised (`todo`, raising); the to-do is ticked by plain code once every card raised for it has gone -
 # every kind of card, by the one door a press that went passes (verdicts.decide; cardqueue.done for an act handed to the browser)
 FULFILS = 'fulfils'
-def _todos(store, rid) -> set:
+def _todos(store, rid, named: bool = False) -> set:
+    "The to-dos review `rid` does; `named`: those its own call named (`todo`), never one ticked beside it (tie)."
     out = set()
     for r in store.list_audit('review', int(rid)):
         if r.get('Action') != FULFILS: continue
         try: d = r['Detail'] if isinstance(r.get('Detail'), dict) else json.loads(r.get('Detail') or '{}')
         except ValueError: d = {}
-        if d.get('todo'): out.add(str(d['todo']))
+        if d.get('todo') and not (named and d.get('beside')): out.add(str(d['todo']))
     return out
 
 
@@ -891,16 +892,16 @@ def _todos(store, rid) -> set:
 def tie(store, tid, todo: str, since: float) -> list:
     """The card a call of the agent's raised on task `tid` (cardrow.ASKED) that still waits and does to-do `todo`: its rows' ids, [] for none. The one that
     names it, whichever turn raised it - a turn begun after its card (a restart, a dropped connection) ticked at once; one that names none does only what
-    is ticked in its own turn, begun at `since` (epoch): an old letter held every later tick, and ticked it as it went."""
+    is ticked in its own turn, begun at `since` (epoch): an old letter held every later tick, and ticked it as it went. One that names another to-do does that."""
     from . import cardrow
     calls = store._rows("SELECT Detail FROM audit WHERE EntityType='task' AND EntityId=? AND Action=?", (int(tid), cardrow.ASKED))
     mine = {rid for r in calls for rid in json.loads(r['Detail'])['rids']}
     rows = [r for r in store._rows("SELECT ReviewId, Batch, CreatedAt FROM review WHERE TaskId=? AND Status IN ('pending','held') ORDER BY ReviewId", (int(tid),)) if r['ReviewId'] in mine]
     if own := [r['ReviewId'] for r in rows if todo in _todos(store, r['ReviewId'])]: return own
     at = datetime.fromtimestamp(int(since)).isoformat(sep=' ', timespec='seconds')
-    rows = [r for r in rows if str(r['CreatedAt']) >= at]; last = rows[-1] if rows else {}
+    rows = [r for r in rows if str(r['CreatedAt']) >= at and not _todos(store, r['ReviewId'], named=True)]; last = rows[-1] if rows else {}
     rids = [r['ReviewId'] for r in rows if r is last or (last.get('Batch') and r['Batch'] == last['Batch'])]
-    for rid in rids: store.audit('review', rid, FULFILS, 'agent', 'agent', {'todo': todo})
+    for rid in rids: store.audit('review', rid, FULFILS, 'agent', 'agent', {'todo': todo, 'beside': True})
     return rids
 
 

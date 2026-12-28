@@ -1448,9 +1448,10 @@ def pictured(store, tid, out, was: dict) -> str:
 # turn - never refused, never undone behind it (the audit: the agent may have done the work another way)
 _FAILED = {}                         # (store, task) -> (when, the tool, the store) of its turn's last failed act
 def _turn_began(store, tid: int) -> float:
-    "When task `tid`'s turn now running began (conversation.hear's mark) - never more than ten minutes ago, whatever road kept none."
+    "When task `tid`'s turn now running began, however long ago: its row's own clock (turnend.began), else its hand-over's mark (conversation.hear)."
+    from . import turnend
     at = (store._one("SELECT MAX(At) AS a FROM heard WHERE TaskId=? AND Kind='turn'", (int(tid),)) or {}).get('a')
-    return max(float(at or 0), time.time() - 600)
+    return float(turnend.began(store, tid) or at or 0)
 def acts(name: str) -> bool: return TOOLS.get(name, ('',))[0] == 'propose'             # ...a call that raises a card: an act of the agent's
 def makes_good(name: str) -> bool:
     "Does a call of `name` that went put something in front of him - a card, a question, a view, a file - and so make good an act that failed before it?"

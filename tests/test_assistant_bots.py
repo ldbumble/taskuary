@@ -270,6 +270,11 @@ def test_a_file_is_answered_and_a_recreated_apps_new_dm_is_his_route(bot):
         assert bots.receive(s, c, file)
         send.return_value.assert_called_once_with(s, chat, bots.TEXT_ONLY, c['ConnectorId'])
         heard.assert_not_called()
+    # ...words with a file: the words are taken, and the file said as not - never dropped in silence
+    both = dict(file, payload=dict(file['payload'], **({'event_id': 'ev4', 'event': dict(file['payload']['event'], text='the total is off', files=[{'id': 'F1'}])} if kind == 'slack_bot' else {'id': 'e4', 'text': 'the total is off'})))
+    with patch.object(bots, 'sender') as send, patch.object(ra, 'intercept', return_value=True) as heard:
+        assert bots.receive(s, c, both)
+        send.return_value.assert_called_once_with(s, chat, bots.TEXT_ONLY, c['ConnectorId']); heard.assert_called_once()
     with patch.object(ra, 'intercept', return_value=True) as heard:
         assert bots.receive(s, c, moved)
         heard.assert_called_once()

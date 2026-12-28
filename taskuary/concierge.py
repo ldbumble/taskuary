@@ -5834,6 +5834,9 @@ class _Timed:
         return box['out']
 
 
+def as_shown(item: dict, asked: dict) -> dict:
+    "`item`, its question the one the chat SHOWED him (`asked`: remote_assistant.shown_asking) - None where it showed none of its."
+    return {**item, 'target': asked.get('target') if asked.get('tid') == item.get('tid') else None}
 def _say(store, text: str, key: str = None, llm=None, actor: str = 'owner', trace=None, cancel=None, item: dict | None = None,
          images: list | None = None, asked: dict | None = None) -> dict:
     """The owner's words, answered briefly - about the item on the table when there is one. The MODEL interprets
@@ -5850,7 +5853,7 @@ def _say(store, text: str, key: str = None, llm=None, actor: str = 'owner', trac
     # ...and a task opened by name or from the rail may not be in the pile at all: it is still what is on screen (2026-10-01)
     if item is None and key: item = funnel.item_for_key(store, key)
     # ...and the question on it is the one the chat SHOWED him (`asked`), never one asked since
-    if item and asked is not None: item = {**item, 'target': asked.get('target') if asked.get('tid') == item.get('tid') else None}
+    if item and asked is not None: item = as_shown(item, asked)
     # "1" MEANS THE SAME THING ON BOTH SCREENS. The phone numbers its options because a chat has no
     # buttons, and the owner, having answered by number there, typed "1" on the desktop too - where it
     # was just a digit for the model to interpret, so it answered about something else entirely (the

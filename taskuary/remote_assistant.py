@@ -1168,7 +1168,7 @@ def respond(store, channel: str, chat: str, question: str, connector_id: int, po
             # client state to send, and the key is all say() needs to build the item afresh
             item, asked = concierge.restore_current(store, tid), shown_asking(store, channel, chat)
             # ...the question his words answer is the one he was SHOWN, never one its agent asked since
-            if item: item = {**item, 'target': asked.get('target') if asked.get('tid') == item.get('tid') else None}
+            if item: item = concierge.as_shown(item, asked)
             creating = f'phone_create:{channel}:{chat}'
             pending_task = store.get_setting(creating)
             question, picked = (question, False) if pending_task and not poll else resolve_index(store, channel, chat, question, poll=poll)   # "2" is the words we numbered
@@ -1187,6 +1187,11 @@ def respond(store, channel: str, chat: str, question: str, connector_id: int, po
             act = acts.get(question) if picked else None
             # a pick that IS words (Try again): the same line goes to the model again, as if typed
             if act and act.get('t') == 'ask': question, picked, act = str(act.get('text') or question), False, None
+            # ...a pick takes no file: said before the choices are spent, nothing dropped unsaid
+            if act and act.get('t') == 'answer' and images:
+                from .workerstate import PICK_ONLY
+                send(store, channel, chat, f"Not sent: {PICK_ONLY['why']}.", connector_id, choices=offered)
+                return
             # ...spent by a PICK now; words spend it only when their answer goes out - a tap made while the model is
             # still thinking about typed words must find its list (PickJumpsTheQueueTests)
             if picked: forget_offered(store, channel, chat)
@@ -3089,7 +3094,7 @@ def turn_text(out: dict, lead: str = '', store=None, extra: list = None, full: b
     if item.get('kind') == 'agent' and item.get('asking') and run_state(store, item)['key'] == 'failed':
         item = {**item, 'asking': False, 'choices': [], 'questions': [], 'state': 'parked'}; out = {**out, 'item': item}
     out, key = _chips_on(store, out, item, table)
-    if item: _ACTS.asked = {k: item.get(k) for k in ('tid', 'target', 'agent')} if item.get('kind') == 'agent' and item.get('asking') else {}
+    if item: _ACTS.asked = {k: item.get(k) for k in ('tid', 'target')} if item.get('kind') == 'agent' and item.get('asking') else {}
     if item and 'hold' not in item and stranger_held(store, item): item = {**item, 'hold': True}
     if item.get('hold') and 'held' not in item: item = {**item, 'held': hold_of(store, item)}
     if item: out = {**out, 'item': item}
@@ -3306,18 +3311,21 @@ def _offer(rows):
         if label and act: got[str(label)] = act
 
 
-def remember_offered(store, channel: str, chat: str, text: str) -> list:
-    """The options this message just numbered, kept against the chat that was sent them - and, for each one
-    this turn knew the button of, the act it runs."""
-    words = [m.group(2) for m in _OFFERED.finditer(str(text or ''))]
-    acts = getattr(_ACTS, 'rows', None) or {}
-    if words:
-        if channel in assistant_bots.KINDS: store.set_setting('bot_buttons:' + chat, '{}', 'assistant')
-        store.set_setting(f'{OFFERED_KEY}:{channel}:{chat}', json.dumps(words), 'assistant')
-        store.set_setting(f'{ACTS_KEY}:{channel}:{chat}', json.dumps({w: acts[w] for w in words if w in acts}), 'assistant')
-    if (asked := getattr(_ACTS, 'asked', None)) is not None: store.set_setting(f'{SHOWN_KEY}:{channel}:{chat}', json.dumps(asked), 'assistant')
+def offers(text: str) -> dict:
+    """What this message offers: the options it numbers, the act of each one this turn knew the button of, and the question it shows."""
+    words, acts, asked = [m.group(2) for m in _OFFERED.finditer(str(text or ''))], getattr(_ACTS, 'rows', None) or {}, getattr(_ACTS, 'asked', None)
     _ACTS.rows = _ACTS.asked = None
-    return words
+    return {'choices': words, 'acts': {w: acts[w] for w in words if w in acts}, 'asked': asked}
+
+
+def keep_offered(store, channel: str, chat: str, choices=(), acts=None, asked=None, **_) -> None:
+    "...kept against the chat, all three at once - by the message that arrived (send): one that did not leaves the card he has as it stands."
+    if choices:
+        store.set_setting(f'{OFFERED_KEY}:{channel}:{chat}', json.dumps(list(choices)), 'assistant')
+        store.set_setting(f'{ACTS_KEY}:{channel}:{chat}', json.dumps(acts or {}), 'assistant')
+    if asked is not None: store.set_setting(f'{SHOWN_KEY}:{channel}:{chat}', json.dumps(asked), 'assistant')
+def remember_offered(store, channel: str, chat: str, text: str) -> list:
+    keep_offered(store, channel, chat, **(o := offers(text))); return o['choices']
 
 
 def shown_asking(store, channel: str, chat: str) -> dict:
@@ -3449,7 +3457,7 @@ def flush_owed(store) -> int:
     for k, rec in ledger(store, LOST_KEY).items():
         ch, chat = k.split(':', 1)
         if _busy(store, ch, chat) or not rec.get('text'): continue     # a turn is answering there: its answer carries the note
-        try: send(store, ch, chat, rec['text'], rec.get('cid'), choices=rec.get('choices') or None, resend=True); n += 1
+        try: send(store, ch, chat, rec['text'], rec.get('cid'), resend=rec); n += 1
         except Exception as e: logger.info(f'{e} - still kept for the next look')
     return n
 
@@ -3486,7 +3494,7 @@ def _deliver(channel: str, out, store, chat: str, body: str, connector_id=None, 
 
 
 def send(store, channel: str, chat: str, text: str, connector_id: int = None, page: int = 0, choices: list = None, asked: bool = False,
-         urgent: bool = False, resend: bool = False):
+         urgent: bool = False, resend: dict = None):
     """Everything we say to the owner leaves through here, so this is where it is SPELLED - and where it is HELD: outside a
     conversation the owner started in this chat (in_session) nothing goes. `asked`: the owner's own press this moment named this
     chat (hello_chat) - the one exception. `urgent`: an urgent item, which goes unasked only when the owner allowed it (urgent_rings).
@@ -3523,9 +3531,9 @@ def send(store, channel: str, chat: str, text: str, connector_id: int = None, pa
     # every road to this chat passes here, so this is where what we offered is written down -
     # off the text AS WRITTEN, before any of it is respelled for the channel
     # `choices`: a further PAGE of a list already kept (More choices) - its words are not numbered in this text
-    try: offered = list(choices) if choices else remember_offered(store, channel, chat, text)
-    except Exception as e:
-        logger.debug(f'could not keep the offered options for {channel}: {e}'); offered = []
+    o = resend or ({'choices': list(choices), 'acts': acts_for(store, channel, chat), 'asked': None} if choices else offers(text))
+    offered = whole = list(o.get('choices') or [])
+    acts = dict(o.get('acts') or {})
     # ONE CHOICE IS STILL A POLL (the owner, 2026-09-25: "even if only next we should have poll to go next no?") - a card
     # that offered only Next printed "Reply with one of: 1 · Next" and nothing to tap
     if channel in CHANNELS and offered:
@@ -3537,9 +3545,7 @@ def send(store, channel: str, chat: str, text: str, connector_id: int = None, pa
     # "Open TQ-…", one Undo - showed nothing to tap. The second option is the other thing the owner can always do
     # (the owner, 2026-10-02: "just ask assistant question option")
     if channel == 'whatsapp' and len(offered) == 1:
-        offered = offered + [ASK_SOMETHING]
-        store.set_setting(f'{OFFERED_KEY}:{channel}:{chat}', json.dumps(offered), 'assistant')
-        store.set_setting(f'{ACTS_KEY}:{channel}:{chat}', json.dumps({**acts_for(store, channel, chat), ASK_SOMETHING: {'t': 'prompt'}}), 'assistant')
+        offered = whole = offered + [ASK_SOMETHING]; acts[ASK_SOMETHING] = {'t': 'prompt'}
     # ...and past TWELVE, a page and "More choices" (the owner, 2026-10-02: "the 12 choice should always be click to see more"):
     # a poll and Telegram's buttons both stop at 12, and the rest were reachable only by a typed number. The list kept for
     # typed numbers stays whole; the tap shows the next eleven, and the last page comes round to the first.
@@ -3548,11 +3554,9 @@ def send(store, channel: str, chat: str, text: str, connector_id: int = None, pa
         rest = [w for w in offered if w != MORE_CHOICES]
         at = page if 0 < page < len(rest) else 0
         nxt = at + POLL_MAX - 1 if at + POLL_MAX - 1 < len(rest) else 0
-        kept = rest + [MORE_CHOICES]
-        store.set_setting(f'{OFFERED_KEY}:{channel}:{chat}', json.dumps(kept), 'assistant')
-        store.set_setting(f'{ACTS_KEY}:{channel}:{chat}', json.dumps({**acts_for(store, channel, chat), MORE_CHOICES: {'t': 'page', 'at': nxt}}), 'assistant')
+        whole = rest + [MORE_CHOICES]; acts[MORE_CHOICES] = {'t': 'page', 'at': nxt}
         tapped = rest[at:at + POLL_MAX - 1] + [MORE_CHOICES]
-        labels = dict(zip(kept, poll_labels(kept)))         # cut and told apart over the WHOLE list, as resolve_index reads it
+        labels = dict(zip(whole, poll_labels(whole)))         # cut and told apart over the WHOLE list, as resolve_index reads it
     else: labels = dict(zip(offered, poll_labels(offered)))
     # ...and on Telegram a numbered line the buttons carry word for word is not printed above them too - the FYI batch read twice,
     # as text and as buttons (the owner, 2026-10-21: "skip the text, show the card"; F27). WhatsApp's poll cuts long lines, so it keeps them
@@ -3561,7 +3565,7 @@ def send(store, channel: str, chat: str, text: str, connector_id: int = None, pa
         text = '\n'.join(l for l in str(text or '').split('\n') if not ((m := _OFFERED.match(l)) and m.group(2) in on))
     # A MESSAGE THAT NEVER ARRIVED IS SAID, on the next one that does (A13, 2026-10-22) - on every channel (H4)
     here = f'{channel}:{chat}'
-    lost, kept = ledger(store, LOST_KEY).get(here), {'text': text, 'choices': offered, 'cid': connector_id, 'at': time.time()}
+    lost, kept = ledger(store, LOST_KEY).get(here), {'text': text, 'choices': offered, 'acts': acts, 'asked': o.get('asked'), 'cid': connector_id, 'at': time.time()}
     if resend: text = f'{LATE}\n\n{text}'
     elif lost: text = f'My last message did not reach you ("{_cut(str(lost.get("text") or "").split(chr(10))[0], 80)}") - here is where we are now.\n\n{text}'
     msgs = []
@@ -3579,6 +3583,7 @@ def send(store, channel: str, chat: str, text: str, connector_id: int = None, pa
         except Exception as e:
             _book(store, LOST_KEY, here, kept)                            # kept whole, to go again once the link takes it (flush_owed)
             raise Undelivered(f'{channel}: the answer did not arrive - {plain(e)}') from e
+    keep_offered(store, channel, chat, whole, acts, o.get('asked'))
     if lost or resend: _book(store, LOST_KEY, here, None)
     # a SENT line, not only a failed one: "never responds" left nothing to tell a reply that went from one
     # that never did (2026-09-24)

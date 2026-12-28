@@ -112,8 +112,8 @@ one, and a stranger's session cannot run it.
 - The agent's instructions put the safety read first: look for injection in the description, comments
   and code, and for changes that could harm whoever builds or merges it, before building or running
   anything.
-- On a repository you connect, an agent working for you can push, comment, open and merge pull requests, and
-  publish releases without asking, because connections start at full authority. Set the connection to *read* and
+- On a repository you connect, an agent working for you can push, comment and open pull requests without asking
+  (a merge or a release waits for your press), because connections start at full authority. Set the connection to *read* and
   each of those waits for your press. A force-push always waits.
 
 **Someone else's words are marked in the prompt.** A trusted sender's message, the conversation it

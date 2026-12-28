@@ -51,15 +51,16 @@ That assumption is the whole security model — the notes below are what follows
   file carrying the keys, not a program running as you: the files are only as protected
   as your user account and disk encryption.
 - **Agents act with your permissions, inside a sandbox.** A CLI agent can edit files and run
-  commands without asking. On a repository you connect it can also push, comment and merge,
+  commands without asking. On a repository you connect it can also push, comment and open pull requests,
   until you set that connection to *read*. It can't read Taskuary's data folder, your
   browser profiles or your saved keys. Scope its PAT and working directories to what
   you actually want it to touch.
 - **The text Taskuary reads is written by other people, and some of it is written for the
   AI** (prompt injection). Triage runs with no tools, no agent works a stranger's task
-  until you press Trust, and replies stay drafts until you press Send. You can
-  let other steps skip their press: a saved permission, a task set to run without asking, or
-  a report or routine set to send to people you list. An agent that is running still acts as
+  until you press Trust, and replies stay drafts until you press Send. Payments, merges
+  and releases wait for your press too. Your AI approves a task's other steps, and holds
+  what could do serious harm. A saved permission, or a report or routine set to send to
+  people you list, skips the press. An agent that is running still acts as
   you. See
   [Security](https://taskuary.com/docs/security) for what is and is not covered.
 - **AI triage sends message content to whichever AI you connect** (an API provider, or

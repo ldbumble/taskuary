@@ -234,14 +234,15 @@ only what is on the card. **Approve *system* and run** also lets the agent *read
 as that account, for the rest of this task without asking again: listings, status, logs, queries,
 `git status` or `git log`.
 
-Everything else there still asks every time: anything that writes, changes, deletes, sends, pays,
-installs or deploys. So do your secrets, always - key files, `.env` files, saved sign-ins, the
-environment and the clipboard. A different task, account or computer needs its own approval, and
+That approval covers reading only. Your AI judges what writes, changes or deletes there, as it does
+a task's other steps, and once you approve one it is shown that approval when the next is a
+correction of it. Sending, paying, merging and releasing ask every time. So do your secrets,
+always - key files, `.env` files, saved sign-ins, the environment and the clipboard. A different task, account or computer needs its own approval, and
 closing the task ends it, even if you reopen the task later.
 
 Taskuary reads what a command does from the command itself. What a script does inside is not on
-its line, so a script is never covered: `python build.py`, `node sync.js`, `./deploy.sh`,
-`powershell -File`, `npm run` and the like ask each time, on this computer or another.
+its line, so that approval never covers a script: `python build.py`, `node sync.js`, `./deploy.sh`,
+`powershell -File`, `npm run` and the like are judged each time, on this computer or another.
 
 While another card of the task waits for you, nothing runs - an approved read waits too. On a
 list, uncheck a row to leave it out; each command finishes before the next starts. The card you
@@ -282,7 +283,12 @@ for you.
 
 Not every job is code. A `coding` task goes to a coding agent, in a terminal in your repository. A
 `general` task goes to a general agent, in a chat instead: research, planning, writing, a post, a
-spreadsheet or a dashboard, a form filled in a browser. Whatever it sets up waits for your press.
+spreadsheet or a dashboard, a form filled in a browser.
+
+**Most steps go without your press.** Each one an agent sets up is a card in the chat. Your AI reads it, and
+approves it unless it could do serious harm you did not ask for: then the card waits, with the reason on it.
+Anything sent to people, a payment, a merge or a release always waits for you, and so does work a stranger
+started until you press **Trust**. With no AI to check it, a delete or a step on another computer waits too.
 
 Both run on a **brain** - a CLI such as Claude Code or Codex, or an API connection, with the model
 chosen on it (see [Brains and skills](#brains-and-skills)). You start one with **Send to agent** on a task, or from **+ New → Give an agent a job**, which asks

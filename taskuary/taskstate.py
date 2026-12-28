@@ -171,6 +171,21 @@ def _standing(store, tid, key: str = None) -> dict:
     return out
 
 
+def unfinished(store, tid) -> str:
+    """WHAT KEEPS TASK `tid` FROM BEING OVER, in a few words, '' where nothing on record does: whose move it is (standing), else any state but one at rest, else
+    what no state shows - a start in line, words of his not read yet, a to-do, a draft. The one answer to whether a task may be closed with nobody pressing Mark done."""
+    from . import concierge, general, ingest, lanes, remind
+    st = standing(store, tid)
+    if st['closed']: return ''
+    if st['waits_on'] or st['them']: return said(st)
+    if st['check'] or st['watch']: return st['watch'] or f"it checks back {remind.when(st['next'])}"
+    if (k := TaskState(store, tid=int(tid), queued=store.get_dispatch(int(tid))).key) not in ('yours', 'answered', 'agentdone'): return lanes.word(k)
+    if concierge._queued(store, tid): return 'its agent has yet to start'
+    if general.waiting_lines(store, int(tid), shown=True): return 'its agent has yet to read your words'
+    if ingest.open_todos(store, tid): return 'it has to-dos open'
+    return 'a draft is on it' if store._one("SELECT ReviewId FROM review WHERE TaskId=? AND Status IN ('pending','held')", (int(tid),)) else ''
+
+
 def said(st: dict) -> str:
     """Where it stands in one line, for a reader that reads words (the brief, the Advisor, the Assistant, triage): "waiting for Erin's input:
     an answer from Erin Blake (since 11-24 10:02) · checks back Fri 9 AM"."""

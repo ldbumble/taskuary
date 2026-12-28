@@ -78,9 +78,9 @@ export const receiptOf = (r) => { const who = r.title ? `the agent on ${taskOf(r
 export const boxFor = (now, waits, draft) => (now?.kind === "question" && (waits.some((d) => d.id === now.id) || draft(now.id)) ? now : null);
 
 // WHAT ONE BOX OF HIS HOLDS, in this tab until the server has it: its words, its files, and - pressed - the line they went as (`sent`), whose name they keep:
-// the same words and files sent again are that line and no other
+// the same words and files sent again are that line and no other, said of what stood on his table when he first pressed (`at`)
 const BOX = "tq-meta-box:", here = () => globalThis.sessionStorage;
 export const boxOf = (id) => { try { return JSON.parse(here().getItem(BOX + id)) || {}; } catch { return {}; } };
 export const keepBox = (id, b) => { try { if (b?.text?.trim() || b?.files?.length) here().setItem(BOX + id, JSON.stringify(b)); else here().removeItem(BOX + id); } catch { /* the box still has them */ } };
 export const boxesFor = () => { try { return Object.keys(here()).filter((k) => k.startsWith(BOX)).map((k) => boxOf(k.slice(BOX.length)).to).filter(Boolean); } catch { return []; } };
-export const lineFor = (sent, said, name) => (sent && JSON.stringify({ ...said, line_id: sent.line_id }) === JSON.stringify(sent) ? sent : { ...said, line_id: name() });
+export const lineFor = (sent, said, name, at = null) => { const { line_id, at: was, ...rest } = sent || {}; return line_id && JSON.stringify(rest) === JSON.stringify(said) ? sent : { ...said, ...(at ? { at } : {}), line_id: name() }; };

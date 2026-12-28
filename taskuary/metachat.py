@@ -110,11 +110,11 @@ def _move(store, op, status: str, tid: int = None, **p) -> dict | None:
     store._poke('task-changed', task_id=_dock(store)); return store.get_operation(op['OpId'])
 
 
-def turn(store, lid: str, text: str, files=(), to: int = None, target: str = None, llm=None, ask: bool = False) -> dict:
+def turn(store, lid: str, text: str, files=(), to: int = None, target: str = None, llm=None, ask: bool = False, at: str = None) -> dict:
     """His line, under the page's name for it (`lid`): the same line under it again is answered with what came of it, and does nothing. `to`: the task he addressed
-    it to in the box, `target` the one question it answers. `ask`: for the Assistant, and no agent is told. -> its state (_became)."""
+    it to in the box, `target` the one question it answers. `ask`: for the Assistant, and no agent is told. `at`: what stood on his table as he said it. -> its state (_became)."""
     from . import concierge
-    lid, said = str(lid or ''), {'text': str(text or '').strip(), 'files': list(files or ()), 'to': to, 'target': target, 'ask': bool(ask)}
+    lid, said = str(lid or ''), {'text': str(text or '').strip(), 'files': list(files or ()), 'to': to, 'target': target, 'ask': bool(ask), 'at': at}
     if not re.fullmatch(r'[\w-]{1,60}', lid): raise ValueError('that line has no name')
     if not said['text'] and not said['files']: raise ValueError('empty message')
     with store.one_write():
@@ -140,7 +140,7 @@ def _read(store, op, llm):
     p, at = _params(op), _OP.set(op)
     try:
         _whole(p)
-        if metawalk.passes(store, p['text']): metawalk.move(store)
+        if metawalk.passes(store, p['text']): metawalk.move(store, p.get('at'))
         else:
             with _TURN, railwalk.seated(SEAT): concierge.say(store, p['text'] or 'What is this?', key=metawalk.table(store), llm=llm, images=p['files'] or None, line=op['OpId'])
         _move(store, op, 'done')
@@ -211,11 +211,7 @@ NEW = {'task.create_from_text': '', 'task.setup': '', 'setup': '', 'coding_agent
 
 def gate(store, kind: str, p: dict) -> dict | None:
     "The one door of what its model asks for, a tool or a decision: None where the desk's own road shows it, else what he is answered with."
-    from . import metawalk
     if MAY.get(kind) == SHOW: return None
-    # ...on his walk, the next one and a put-down of what is on his table are his own move on (metawalk.move): it looks before it closes
-    if metawalk.going(store) and kind in ('next', 'close', 'task.complete') and not p.get('section') and metawalk.is_on(store, _handle(p)):
-        metawalk.move(store); return {'say': '', 'options': [], 'chips': [], 'decision': None}
     on, op = _named(store, kind, p), _OP.get()
     if MAY.get(kind) == OFFER and on and on.get('tid') and not _params(op)['ask'] and (store.get_task(on['tid']) or {}).get('Status') not in ('done', 'dropped'):
         return offer(store, op, int(on['tid']))

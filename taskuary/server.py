@@ -8048,7 +8048,7 @@ def metachat_read(rev: str = ''):
     from . import metachat
     return _revisioned(metachat.snapshot(store), rev)
 
-class MetaTurnBody(BaseModel): line_id: str; text: str = ''; attachments: list[str] = []; to: int | None = None; target: str | None = None; ask: bool = False
+class MetaTurnBody(BaseModel): line_id: str; text: str = ''; attachments: list[str] = []; to: int | None = None; target: str | None = None; ask: bool = False; at: str | None = None
 class MetaPressBody(BaseModel): tid: int | None = None; again: bool = False
 
 @app.post('/api/metachat/turn')
@@ -8057,7 +8057,7 @@ def metachat_turn(body: MetaTurnBody):
     from . import concierge, general, metachat
     files = prompt_images(body.attachments)
     if gone := [f for f in body.attachments if not prompt_images([f])]: raise HTTPException(422, f'{concierge._named(gone)} is no longer here, so nothing was sent. Attach it again.')
-    try: return metachat.turn(store, body.line_id, body.text, files, body.to, body.target, ask=body.ask)
+    try: return metachat.turn(store, body.line_id, body.text, files, body.to, body.target, ask=body.ask, at=body.at)
     except general.Stale as e: raise HTTPException(409, str(e))
     except ValueError as e: raise HTTPException(422, str(e))
 
@@ -8066,14 +8066,12 @@ class MetaFocusBody(BaseModel): do: str; id: str | None = None
 @app.post('/api/metachat/focus')
 def metachat_focus(body: MetaFocusBody):
     """What stands on his table in MetaChat (metawalk). `begin`: walk me through it all; `show`: that decision (`id`); `on`: what stood there is through with, bring the next - reads
-    and closes nothing; `move`: his own move on from `id`; `reopen`: what that move put down is back."""
+    and closes nothing; `did`: a card on `id` did what he pressed, and it may be through with; `move`: his own move on from `id`; `reopen`: what that move put down is back."""
     from . import metawalk
-    if body.do == 'reopen':
-        if not metawalk.reopen(store, body.id): raise HTTPException(409, 'That was not put down here, or is back already.')
-    elif body.do == 'show':
-        try: metawalk.show(store, body.id)
+    if body.do in ('reopen', 'show'):
+        try: (metawalk.reopen if body.do == 'reopen' else metawalk.show)(store, body.id)
         except LookupError as e: raise HTTPException(409, e.args[0])
-    elif body.do == 'move': metawalk.move(store, body.id)
+    elif body.do in ('move', 'did'): (metawalk.move if body.do == 'move' else metawalk.did)(store, body.id)
     elif body.do in ('begin', 'on'): (metawalk.begin if body.do == 'begin' else metawalk.advance)(store)
     else: raise HTTPException(422, 'no such move')
     return {'ok': True}

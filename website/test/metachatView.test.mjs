@@ -30,12 +30,12 @@ const world = { decisions: [], status: {}, lists: {}, reads: [], rev: 0, posts: 
 Object.assign(world, { shown: [], walk: { on: false, focus: null }, queue: null, steps: [] });
 const waitsNow = () => { const r = world.shown.find((x) => x.id === world.walk.focus); return !!r && !r.came && (!r.d || world.decisions.some((x) => x.id === r.d.id)); };
 const put = (x) => { const r = { id: `s${world.steps.length}`, role: "shown", ...x }; world.shown = [...world.shown, r]; world.walk = { ...world.walk, focus: r.id }; };
-const walks = ({ do: what, id }) => { world.steps.push([what, id]); world.rev += 1;
+const walks = ({ do: what, id }) => { world.steps.push([what, id]); if (world.fails-- > 0) throw no(500, "down"); world.rev += 1; if (what === "did") return { ok: true };
   if (what === "show") { put({ d: world.decisions.find((x) => x.id === id) }); return { ok: true }; }
   if (what === "reopen") { world.shown = world.shown.map((r) => (r.id === id ? { ...r, came: { ...r.came, undone: true } } : r)); return { ok: true }; }
   if (what === "begin") world.walk.on = true; if (what === "move") world.shown = world.shown.map((r) => (r.id === id ? { ...r, came: world.came || { did: "kept" } } : r));
   if (world.queue?.length) put(world.queue.shift()); else world.walk = { ...world.walk, focus: null }; return { ok: true }; };
-const fresh = () => Object.assign(world, { shown: [], walk: { on: false, focus: null }, queue: null, steps: [], came: null });
+const fresh = () => Object.assign(world, { shown: [], walk: { on: false, focus: null }, queue: null, steps: [], came: null, fails: 0 });
 const no = (status, detail) => Object.assign(new Error(detail), { response: { status, data: { detail } } }), noAnswer = () => { throw new Error("down"); };
 globalThis.__serve = (m, url, body, config) => {
   if (m === "post" && url === "/api/metachat/focus") return walks(body);
@@ -59,7 +59,7 @@ const mount = async () => {
   P_ ||= build({ stdin: { resolveDir: new URL("..", import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1"), loader: "jsx", contents: `
       import React from "react"; import { createRoot } from "react-dom/client"; import MetaChatView from "./src/MetaChatView.jsx";
       export const open = (onOpenTask) => { const el = document.createElement("div"); document.body.append(el); const r = createRoot(el); r.render(<MetaChatView onOpenTask={onOpenTask} />); return { el, close: () => { r.unmount(); el.remove(); } }; };` },
-    bundle: true, write: false, format: "esm", jsx: "automatic", platform: "browser", logLevel: "silent", plugins: [AXIOS], define: { "process.env.NODE_ENV": '"production"' },
+    bundle: true, write: false, format: "esm", jsx: "automatic", platform: "browser", logLevel: "silent", plugins: [AXIOS], define: { "process.env.NODE_ENV": '"production"', "import.meta.env.BASE_URL": '"/"' },
     loader: { ".css": "empty", ".png": "empty", ".svg": "empty", ".jpg": "empty", ".woff2": "empty", ".json": "json" } })
     .then((out) => { const f = join(mkdtempSync(join(tmpdir(), "tq-metachat-")), "page.mjs"); writeFileSync(f, out.outputFiles[0].text); return import(pathToFileURL(f).href); });
   return (await P_).open;
@@ -304,4 +304,23 @@ test("one start, then each thing comes by itself - never over words he is typing
   await until(() => $(el, '[data-tq-meta-item="fyis:a,b"]')); const was = $(el, '[data-tq-meta-item="task:7"]'); assert.match(was.textContent, /Closed: the ledger was reconciled/); assert.equal(el.querySelectorAll("[data-tq-meta-move]").length, 1);
   fire($(was, "[data-tq-meta-reopen]"), "click"); await until(() => /It is back\./.test(was.textContent)); assert.ok(!$(was, "[data-tq-meta-reopen]"));
   world.came = { did: "read" }; fire($(el, "[data-tq-meta-move]"), "click"); await until(() => $(el, "[data-tq-meta-end]")); await sleep(500); assert.equal(world.steps.filter(([x]) => x === "on").length, 1, "with nothing to bring it is not asked over and over");
+});
+
+test("a card that did what he pressed is no move on, a turn after it changes nothing shown, and a step that failed is tried again", { timeout: 60000 }, async (t) => {
+  fresh(); world.decisions = []; world.status = {}; world.lists = {}; world.posts = []; world.talk = null; world.rev += 1;
+  const said = (id, text) => ({ kind: "turn", id, state: "done", steps: [{ k: "said", id: `${id}s`, text }], cards: [] });
+  world.lists[7] = { items: [said("t:9", "The ledger is reconciled."), said("t:10", "The export is attached.")], asked: {}, asking: null };
+  world.queue = [{ turn: "t:9", item: { key: "task:7", kind: "agentdone", tid: 7, ref: "TQ-0007", title: "Reconcile the ledger", summary: "Done" } }, { item: { key: "idea:3", kind: "idea", idea_kind: "workstream", idea: 3, title: "A venue workstream", action: { slug: "venue" } } }];
+  const page = (await mount())(() => {}), { el } = page; t.after(() => { page.close(); fresh(); world.lists = {}; });
+  fire(await until(() => $(el, "[data-tq-meta-begin]")), "click"); const done = await until(() => /The ledger is reconciled/.test($(el, '[data-tq-meta-item="task:7"]')?.textContent) && $(el, '[data-tq-meta-item="task:7"]'));
+  assert.doesNotMatch(done.textContent, /The export is attached/, "the turn that finished it then");
+  // ...typed, his move on says which thing this tab shows
+  type(box(el), "Move on"); sendIt(el); await until(() => lines().length === 1); assert.equal(lines()[0].at, world.walk.focus); await until(() => !$(el, "[data-tq-meta-move]").disabled);
+  fire($(el, "[data-tq-meta-move]"), "click"); const idea = await until(() => $(el, '[data-tq-meta-item="idea:3"]')), at = world.walk.focus;
+  assert.ok(await until(() => /Add it/.test(idea.textContent)), idea.textContent); press(idea, "Add it"); await until(() => world.steps.some(([x]) => x === "did")); assert.deepEqual(world.steps.at(-1), ["did", at]); assert.equal(world.steps.filter(([x]) => x === "move").length, 1);
+  // ...the next one did not come at the first asking: asked again, with nothing written meanwhile
+  world.queue = [{ item: { key: "task:8", kind: "agentdone", tid: 7, turn: "t:9", ref: "TQ-0008", title: "Send the export" } }]; world.fails = 1; world.shown = world.shown.map((r) => (r.id === at ? { ...r, came: { did: "gone" } } : r));
+  push("feed-changed"); await until(() => world.steps.at(-1)[0] === "on"); assert.ok(!$(el, '[data-tq-meta-item="task:8"]')); await sleep(3300); assert.ok(await until(() => $(el, '[data-tq-meta-item="task:8"]')));
+  // ...and what he left open can be walked again
+  world.walk.left = true; world.came = { did: "kept" }; fire($(el, "[data-tq-meta-move]"), "click"); assert.match((await until(() => $(el, "[data-tq-meta-end]"))).textContent, /still in your inbox/); assert.ok($(el, "[data-tq-meta-begin]"));
 });

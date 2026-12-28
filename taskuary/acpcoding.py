@@ -423,7 +423,7 @@ class ACPCoding(Session):
             if d:
                 try: d(True)
                 except Exception as e: logger.debug(f'acp coding: a done callback raised - {e}')
-        stop, said, ok, quota = None, '', False, ''
+        stop, said, ok, quota, failed = None, '', False, '', ''
         self.in_turn = True
         since, t0 = datetime.now().strftime('%Y-%m-%d %H:%M:%S'), time.monotonic()
         stop_now, self.stop_next = self.stop_next, False
@@ -459,6 +459,7 @@ class ACPCoding(Session):
                     self.busy = False
                     general.answered(self.task_id, every=True)
                 why = str(f) if f else f'{str(e)[:400]}.' if general.CARRY_ON in str(e) else f'The turn failed: {str(e)[:300]} - {general.CARRY_ON}.'
+                failed = why
                 self._say('progress', 'acp', why)
                 # ...IN THE CHAT, where it happened (rules part 4): said only on its Terminal, the chat - drawn from the kept updates - showed the
                 # turn's first words and stopped. Taskuary's own update, marked as its brief is (chatStream.stepsFromAcp draws it as the turn's error)
@@ -481,6 +482,12 @@ class ACPCoding(Session):
         if stop == 'cancelled' and self.his_stop and self.store and self.task_id:
             from . import turnend
             turnend.cut(self.store, self.task_id, self.sid, 'acp', said)
+            return self._idle(said, turn=False)
+        # ...AND ONE THAT FAILED IS FILED AS FAILED, whatever failed it (the loop review, 2026-12-27: a sign-in that ran out mid-turn, its adapter
+        # still up, read "agent finished" on the rail over a turn marked failed in the chat)
+        if failed and self.store and self.task_id:
+            from . import turnend
+            turnend.cut(self.store, self.task_id, self.sid, 'acp', failed, failed=True)
             return self._idle(said, turn=False)
         # ...its end filed as every road's (turnend.file), by the Stop it says as a hook would (_event)
         self._idle(said)

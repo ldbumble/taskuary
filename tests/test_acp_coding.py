@@ -179,6 +179,9 @@ def test_a_turn_that_fails_says_so_in_the_chat_and_typing_carries_on(world, monk
     t = open_(s, tid, repo, seed='look at the totals'); assert idle(t)
     [e] = [u for u in codingchat.acp_updates(tid, t.sid) if u['sessionUpdate'] == 'error']
     assert '529 Overloaded' in e['content']['text'] and general.CARRY_ON in e['content']['text'] and e['_meta'] == {'taskuary': 'error'}
+    # ...and the header and the rail say it stopped, its session still up: it read "agent finished" over the failed turn (2026-12-27)
+    from taskuary import taskstate, workerstate
+    assert taskstate.task_state(s, tid=tid).key == 'stopped' and workerstate.ended(s, tid) != 'turn_end'
     t.prompt('try again'); assert idle(t, 2)
     assert later('try again') in [x for k, x in t.history if k == 'said'][-1]
 

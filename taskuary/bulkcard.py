@@ -236,7 +236,16 @@ def cut(store) -> int:
         said = lambda k: '; '.join(x[k] for x in got['results'] if k in x)
         events.note(store, int(tid), CUT.format(n=len(rs)) + (f" Went: {w}." if (w := said('done')) else ' None of them went.')
                     + (f" Did not go - each waits as its card says: {w}." if (w := said('not_done')) else ''))
+        # ...every row of it settled: no press is left to wake its agent, so this is what does
+        from . import agenttools, cardqueue
+        if any(cardqueue.own(r) for r in rs) and cardqueue.row_over(store, int(tid)): agenttools.to_waiting(store, int(tid))
     return len(cards)
+
+
+def pressed_on(store, tid, rid) -> bool:
+    "Is his press on the bulk card that review `rid` is a row of still running? Its end tells its agent the whole run, once (told)."
+    if not (key := (store.get_review(rid) or {}).get('Batch')): return False
+    return bool(rs := rows(store, key)) and cardrow.run(store, tid, rs[0]['ReviewId']).get('state') in (cardrow.RUNNING, cardrow.CANCELLING)
 
 
 def _follow_up(rs):
@@ -309,6 +318,8 @@ def told(store, key: str, st: dict, actor: str = 'owner', held: bool = False) ->
     # gone wakes it once with the whole run (verdicts.told's rule); a list no call of an agent raised wakes nobody
     from . import cardqueue, events, presswait
     rs = rows(store, key)
+    held = held and not (rs and presswait.left(store, st['tid'], rs[0]['ReviewId']))
+    if rs and not held: cardrow.answer(store, st['tid'], rs[0]['ReviewId'])
     if held or any(presswait.holding(r['ReviewId'], (store, r['TaskId'])) for r in rs if r.get('TaskId')): return ''
     # ...nor is it woken under a card that still waits - the rows his Stop left on this one, the next in line: the press that leaves none does (verdicts.told)
     if not any(cardqueue.own(r) for r in rs) or not cardqueue.row_over(store, st['tid'], [r['ReviewId'] for r in rs if r.get('Went')]):

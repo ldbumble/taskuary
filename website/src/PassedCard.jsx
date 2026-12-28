@@ -72,14 +72,13 @@ export const keptRow = (press) => (press || []).filter(Boolean).map(({ id, label
 // ...out of the row's flow altogether: no width, no gap of its own, never a line of its own when the row wraps
 const GONE = { visibility: "hidden", position: "absolute", width: 1, height: 1, minWidth: 0, padding: 0, margin: 0, border: 0, overflow: "hidden", clipPath: "inset(50%)" };
 // ...`shown`: a card settled with no result of its own to say keeps its row greyed where it stood
-// ...AND THE PRESSES HE DID NOT TAKE HOLD THEIR ROOM IN THE ROW, UNSEEN, after what is said beside the result (card-design-2: a phone's narrow card
-// wrapped its four presses onto two lines and shrank to one at the press): the row wraps as it waited; only the one he took gives its place.
+// ...AND THE PRESSES HE DID NOT TAKE STAY, GREYED, WHERE THEY STOOD (the owner, 2026-12-27: "when you hit approve it should never remove the
+// buttons"): only the one he took gives its place, to its result.
 // `asWaited`: each drawn as it stood while it waited - its one press filled - so an unseen copy of the row is the row's very size (a ticket's bar)
-const HELD = { visibility: "hidden", order: 99 };
 export const KeptPresses = ({ press, took = null, shown = false, asWaited = false }) => !press?.length ? null : (
   <Box component="span" data-tq-kept-presses="" aria-hidden="true" inert="" sx={{ display: "contents" }}>
     {press.map((v) => <Button key={v.id} size="small" disableElevation disabled tabIndex={-1} data-tq-kept-press={last(v.id)} {...(v.id === took ? { "data-tq-kept-took": "" } : {})}
-      variant={!asWaited || v.tone === "q" || v.tone === "x" ? "text" : v.tone === "p" ? "contained" : "outlined"} style={v.hidden ? { display: "none" } : shown ? undefined : v.id === took ? GONE : HELD}>{String(v.label ?? "").replace(/^✓\s*/, "")}</Button>)}
+      variant={!asWaited || v.tone === "q" || v.tone === "x" ? "text" : v.tone === "p" ? "contained" : "outlined"} style={v.hidden ? { display: "none" } : shown ? undefined : v.id === took ? GONE : undefined}>{String(v.label ?? "").replace(/^✓\s*/, "")}</Button>)}
   </Box>);
 
 export default function PassedCard({ reviews }) {

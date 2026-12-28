@@ -82,9 +82,12 @@ test("the card keeps its size through a press: the same stub, the same bar - the
   const facts = (d) => [...stubOf(d).querySelectorAll("[data-tq-fact-of], [data-tq-to-line], [data-tq-cc-row]")].map((f) => f.getAttribute("data-tq-fact-of") || f.getAttribute("data-tq-cc-row") || "To");
   assert.deepEqual(facts(after), facts(before), "the stub's facts are the same before and after");
   assert.equal(stubOf(after).querySelectorAll("[data-tq-person-line]").length, stubOf(before).querySelectorAll("[data-tq-person-line]").length);
-  assert.equal(bar(after).children.length, 2, "the bar: the row it waited with, unseen, and the result over it - one grid cell");
-  assert.equal(bar(after).querySelector("[data-tq-kept-row]")?.getAttribute("aria-hidden"), "true");
-  assert.equal(bar(after).querySelectorAll("[data-tq-kept-press]").length, bar(before).querySelectorAll("[data-tq-press]").length, "the unseen row holds every press it had");
+  assert.equal(bar(after).children.length, 1, "the bar: the one row it waited in, its pressed button now the result");
+  // ...every press it had is still there, greyed and seen, but the one he took (the owner, 2026-12-27: "when you hit approve it should never remove the buttons")
+  const had = [...bar(before).querySelectorAll("[data-tq-press]")], kept = [...bar(after).querySelectorAll("[data-tq-kept-press]")];
+  assert.equal(kept.length, had.length);
+  assert.deepEqual(kept.filter((b) => b.style.visibility === "hidden").map((b) => b.hasAttribute("data-tq-kept-took")), [true], "only the press he took gives its place, to its result");
+  assert.ok(kept.every((b) => b.disabled), "nothing left to press");
   // ...the result box is the press's box: the same height and floor, laid over it (ticket.css)
   const css = readFileSync(new URL("../src/ticket.css", import.meta.url), "utf8"), rule = (sel) => css.match(new RegExp(`${sel.replace(/[.*+?^${}()|[\]\\/>]/g, "\\$&")} \\{([^}]*)\\}`))?.[1] || "";
   assert.match(rule(".tq-tk-bar .MuiButton-root"), /height: 44px/);

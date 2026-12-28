@@ -1130,12 +1130,19 @@ def runs_on(r: dict) -> bool:
     from . import cardqueue, serve
     return serve.runs_on((cardqueue._pressed(r).get('result') or {}).get('run'))
 UNHEARD = 'What came of your press has not reached the agent yet - type to it and it hears that too.'
+def to_waiting(store, tid: int) -> None:
+    "What task `tid`'s agent was not told yet, kept in the waiting room: its first look at the next start hands it over, once (waitroom.watch)."
+    from . import events
+    told, upto = events.take(store, tid, skip=events.IN_BRIEF)
+    if told: store.add_waiting(tid, told, 'router'); events.commit(store, tid, upto)
 def handed_on(store, tid, rids=(), ids=()) -> None:
     """Hand task `tid`'s agent what came of cards `rids` that no call carried to it (their events, untold) - or the events `ids` an answer was
     made of that never reached it (delivered) - nothing where none of them is still untold. -> None: there is no answer for the call."""
     from . import events, general
     from .workerstate import STOP
     rids, pend = [r for r in rids if isinstance(r, int)], events.pending(store, tid)
+    from . import bulkcard
+    if any(bulkcard.pressed_on(store, tid, r) for r in rids[:1]): return None
     # ...nor a command his press started that still runs: its end wakes the agent once, with what came of it (shellgate.ran_out)
     settled = [r for r in rids if (rv := store.get_review(r) or {}).get('Status') not in ('pending', 'held') and not runs_on(rv)]
     if not (any(e['id'] in set(ids) for e in pend) or any(e['kind'] == 'card' and e.get('rid') in settled for e in pend)
@@ -1148,8 +1155,7 @@ def handed_on(store, tid, rids=(), ids=()) -> None:
     # ...THE APP GOING DOWN STARTS NOTHING: what came of it is kept for the waiting room, whose first look at the next start (waitroom.watch) hands
     # it to the agent - started if none is live - once, as it does every note a restart left
     if STOP.is_set():
-        told, upto = events.take(store, int(tid), skip=events.IN_BRIEF)
-        if told: store.add_waiting(int(tid), told, 'router'); events.commit(store, int(tid), upto)
+        to_waiting(store, int(tid))
         logger.info(f'task {tid}: what came of cards {rids} waits for the next start - the app was stopping'); return None
     try: how = general.to_agent(store, int(tid), '', 'owner', frm='taskuary', start=True)
     except Exception as e: how = ''; logger.warning(f'task {tid}: what came of its card was not handed to its agent - {e}')
@@ -1325,6 +1331,10 @@ def came(store, rids, said: str = None, base: dict = None, results: list = None)
         got = {**({'done': f'{len(ok)} of {len(each)} went'} if ok else {}),
                **({'not_done': '; '.join(x['not_done'] for x in no), 'next': no[0]['next']} if no else {})}
     if more: k = 'done' if got.get('done') else 'not_done'; got[k] = f'{got[k]} {more}'
+    # ...and what of the task's items is open yet, once every card here is settled (batch.still_open)
+    from . import batch
+    if not any(card.state_of(r) in ('pending', 'pressed') and not card.press_failed(r) for r in rows) and (rest := batch.still_open(store, rows[0]['TaskId'])):
+        got['next'] = f"{got['next'].rstrip('.')}. {rest}" if got.get('next') else rest
     body = shaped(**got, review=rid, results=results if results is not None else [json.loads(shaped(**x)) for x in each] if len(each) > 1 else None)
     # A batch reports each result. Retrying the whole call could repeat successful actions.
     return FailedPress(body) if len(rows) == 1 and (card.press_failed(rows[0]) or card.uncertain(rows[0])) else body

@@ -167,6 +167,10 @@ def launched(argv: list, is_tool) -> list:
     first word `is_tool` names (shellgate's tools, the browser's, the desktop's) - else past the launchers alone."""
     i = 0
     while i < len(argv) and (ASSIGN.match(argv[i]) or argv[i] == '&' or argv[i] in RESERVED): i += 1
+    # ...a tool run as python's module is that tool (`python -m twine upload`)
+    if len(argv) > i + 2 and re.fullmatch(r'(python|py)[\d.]*(\.exe)?', os.path.basename(argv[i].replace('\\', '/')).lower()):
+        m = i + 1 + bool(re.fullmatch(r'-\d[\d.]*', argv[i + 1]))         # ...`py -3.12 -m`
+        if argv[m] == '-m' and m + 1 < len(argv) and is_tool(argv[m + 1]): return argv[m + 1:]
     if i < len(argv) and not is_tool(argv[i]) and re.sub(r'\.(exe|cmd|bat)$', '', os.path.basename(argv[i].replace('\\', '/')).lower()) in LAUNCHERS:
         j = next((j for j in range(i + 1, len(argv)) if is_tool(argv[j])), None)
         if j is not None: return argv[j:]

@@ -144,7 +144,11 @@ def take(store, tid: int, fresh: bool = False, carried=(), upto: int = None, ski
             if not m or m.get('TaskId') != tid: continue
             options = '' if e.get('own') or e.get('mine') else reply_audience(store, m)
             e['audience'] = '\n'.join(filter(None, (visible_recipients(m), options)))
-    return render(rows[-FRESH_N:] if fresh else rows, fresh), upto
+    said = render(rows[-FRESH_N:] if fresh else rows, fresh)
+    if said and any(e['kind'] == 'card' and e.get('state') not in ('pending', None) for e in rows):
+        from . import batch
+        if rest := batch.still_open(store, tid): said += f'\n\n{rest}'
+    return said, upto
 FRESH_N = 40                    # ...a brief said afresh carries the newest of them: the task's own record holds the rest
 def wakes(store, tid: int, skip=()) -> bool:
     """Is there news on task `tid` worth a turn of its own? No card that only waits, or that he dismissed (locked rule 3), or was set aside: what moved

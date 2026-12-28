@@ -40,6 +40,8 @@ html[data-theme="dark"] { --tq-lift-edge: #5a564f; --tq-lift: 0 1px 2px rgb(0 0 
    Each had its own green or blue-green, typed where it was drawn (2026-12-28) */
 :root { --tq-rest: 0 1px 2px rgb(38 37 33 / .04); --tq-picked: 0 1px 2px rgb(38 37 33 / .08); --tq-rise: 0 2px 8px rgb(38 37 33 / .09); }
 html[data-theme="dark"] { --tq-rest: 0 1px 2px rgb(0 0 0 / .2); --tq-picked: 0 1px 2px rgb(0 0 0 / .28); --tq-rise: 0 2px 8px rgb(0 0 0 / .2); }
+/* TWO MARKS TOO DARK FOR THE NIGHT (logos.jsx): these alone, of every mark, had nothing light in them, and were gone on a dark card. The rest keep their colours */
+html[data-theme="dark"] { --tq-mark-sentry: #cfc6ea; --tq-mark-fireworks: #a58bff; }
 /* AT WORK, ONE BREATH: every dot and line that says something is running fades down and back at one pace (theme.jsx breathe) - they had blinked hard, or
    pulsed at four paces side by side (2026-12-25) */
 @keyframes tq-breathe { 50% { opacity: .4; } }

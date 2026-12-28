@@ -16,31 +16,27 @@ export function DualPill({ pair }) {
     whiteSpace: "nowrap", flexShrink: 0 }}><PeopleAltOutlinedIcon sx={{ fontSize: 14, color: "var(--tq-link, #55697a)" }} />Dual mode</Box></Tooltip>;
 }
 
-// ONE TOGGLE LOOK (the owner, 2026-12-21: "it should not be under the solo/dual but next to it with same toggle"): Solo/Dual and Asks first/
-// Runs without asking are the same two-way control, side by side
-export function Toggle({ label, items, busy, testid }) {
-  return <Box role="group" aria-label={label} data-tq-toggle={testid} sx={{ display: "inline-flex", p: "2px", borderRadius: 2, bgcolor: "var(--tq-inset, #f2efe9)" }}>
+function Toggle({ label, items, busy }) {
+  return <Box role="group" aria-label={label} sx={{ display: "inline-flex", p: "2px", borderRadius: 2, bgcolor: "var(--tq-inset, #f2efe9)" }}>
     {items.map(({ text, title, on, press, off }) => <Button key={text} type="button" disabled={busy || !!off} title={title} aria-pressed={!!on} onClick={press}
       sx={{ color: INK, textTransform: "none", fontSize: 12, minHeight: 26, py: 0, px: 1.5, borderRadius: 1.5, whiteSpace: "nowrap",
         '&[aria-pressed="true"]': { color: "var(--tq-panel, white)", bgcolor: INK } }}>{text}</Button>)}
   </Box>;
 }
 
-export default function DebatePicker({ choices, pair, change, busy, primary, swarm, swarmWait = "", roles, beside = null }) {
+export default function DebatePicker({ choices, pair, change, busy, primary, swarm, swarmWait = "", roles }) {
   const first = choices.find(c => same(c, primary)) || choices.find(c => c.pick === primary.pick) || choices[0];
   const second = choices.find(c => c.pick !== first?.pick) || choices.find(c => !same(c, first));
-  const picks = !!(second || pair || swarm || swarmWait);
-  if (!picks && !beside) return null;
+  if (!(second || pair || swarm || swarmWait)) return null;
   return <Box data-tq-debate="" sx={{ mt: 1, fontSize: 12, color: DIM }}>
     <Box sx={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 1 }}>
-      {picks && <Toggle label="Work mode" busy={busy} items={[
+      <Toggle label="Work mode" busy={busy} items={[
         { text: "Solo", on: !pair, press: () => change(null), title: "One agent works the task." },
         ...(second || (pair && !pair.swarm) ? [{ text: "Dual", on: !!pair && !pair.swarm, press: () => change(pair && !pair.swarm ? pair : { first, partner: second }),
           title: "Two agents review each other's work until one agrees." }] : []),
         ...(swarm || swarmWait ? [{ text: "Agent Swarms", on: !!pair?.swarm, off: !swarm, press: () => change(pair?.swarm ? pair : { swarm: true, pick: swarm.pick }),
           title: swarmWait || "Your subscription AI delegates work to its own agents." }] : []),
-      ]} />}
-      {beside}
+      ]} />
     </Box>
     {pair?.swarm && (swarm
       ? <SwarmSetup pair={pair} change={change} busy={busy} roles={roles} />

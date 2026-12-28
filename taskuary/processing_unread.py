@@ -652,7 +652,11 @@ def arrived_at(store, card, task, view, allowed):
     if tid: return arrival(store, task if task.get('TaskId') == tid else store.get_task(tid) or {'TaskId': tid}, msgs) \
         or card.get('sort_at') or card.get('since') or card.get('when')
     idea = next((i for i in view.get('ideas') or [] if i.get('IdeaId') == card.get('idea')), None) if card.get('idea') else None
-    return _first([idea.get('CreatedAt') or idea.get('FirstSeen')] if idea else [], msgs) or card.get('sort_at') or card.get('since') or card.get('when')
+    # ...an idea the Advisor wrote arrived when its words did: new evidence rewrites it in place (lookout.land), and it read "52d" beside "7h ago"
+    # (the owner, 2026-12-28). One the hub finds is said again as it stands, and keeps its first day
+    from .store import is_model_idea
+    at = (idea.get('LastSaid') if is_model_idea(idea.get('Key') or '') else None) or idea.get('CreatedAt') or idea.get('FirstSeen') if idea else None
+    return _first([at] if at else [], msgs) or card.get('sort_at') or card.get('since') or card.get('when')
 
 
 _REOPENED = object()

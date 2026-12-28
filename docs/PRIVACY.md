@@ -66,9 +66,9 @@ Where it runs: what Taskuary sends to a hosted model, a background agent run, an
 ## Permissions and approvals
 
 - **Replies and messages stay drafts until you press Send.** A post, an order or a tracker change an agent prepares
-  waits on the task with a button too. You can let those other steps skip their press: save a
-  permission, set a task to run without asking, or let a report or routine send to people you list. Run without asking
-  can approve eligible task actions. Direct repository actions and scheduled deliveries use their own permissions.
+  waits on the task with a button too. Payments, merges and releases wait too.
+  Your AI approves a task's other steps, and holds what could do serious harm. You can also save a permission, or let a
+  report or routine send to people you list. Direct repository actions and scheduled deliveries use their own permissions.
 - **Each connection has a ceiling** - read, write or admin - under **Settings → Agent permissions**. Set a connection
   an agent should only read to *read*.
 - **A stranger does not start an agent.** On work from people you know, agents start by themselves by default. You can
@@ -78,8 +78,8 @@ Where it runs: what Taskuary sends to a hosted model, a background agent run, an
   profile. It can't read Taskuary's own data folder, your browser profiles or your saved keys. Inside that sandbox a
   coding agent on your own task has a shell and its CLI's permission prompts are off, so it can read and change your
   other files as you can. Agents don't run on Linux yet. See [Security](https://taskuary.com/docs/security) for the full list of limits.
-- **Code repositories work differently.** On a GitHub or GitLab repository you connect, a coding agent can push, comment,
-  open and merge pull requests, and publish releases without asking. Set that connection to *read* and each of those
+- **Code repositories work differently.** On a GitHub or GitLab repository you connect, a coding agent can push, comment and
+  open pull requests without asking; a merge or a release waits for your press. Set that connection to *read* and each of those
   waits for your press. A force-push always waits. On a repository you haven't connected, a push to the default branch waits too.
 - **Link sharing** is off by default. Turned on, a second listener on your network serves only the shared links; the
   app and its API stay on `127.0.0.1`.

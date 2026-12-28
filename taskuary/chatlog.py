@@ -113,7 +113,7 @@ def put(store, tid: int, kind: str, key: str, body: dict, parent=None, state=Non
     if moved: _poke(store, tid)
     if moved and kind == 'card' and state == 'pending':
         from . import yolo
-        yolo.soon(store, tid)            # ...a task he set to run without asking: pressed for him as it stands (yolo.py)
+        yolo.soon(store, tid)            # ...pressed for him as it stands, unless it is his to press (yolo.py)
     return n
 
 

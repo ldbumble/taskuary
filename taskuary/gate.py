@@ -302,26 +302,24 @@ def deploy(store, tid, p: dict) -> tuple:
 _ALIKE = frozenset({'remote_run', 'unknown', 'overwrite_outside', 'outside_sandbox', 'outside_folders'})
 def like_key(store, tid, p: dict) -> list:
     """[the KIND of thing card `p` is] - what his one yes covers for the rest of a chat (the owner, 2026-12-24: "all approvals for this chat should be
-    once and that's it"; 2026-12-25: "don't just check github. all approvals should work this way"): a line run as him or out of its sandbox, a look at
-    one other computer, a change to one skill, one kind of write through one connection, one deploy. [] for what is his press each time: what sends,
-    pays or destroys, changes another computer, reads a secret or opens a folder."""
-    from . import floor, shellgate, systemaccess, yolo
+    once and that's it"; 2026-12-25: "don't just check github. all approvals should work this way"): a line run as him or out of its sandbox, work on
+    one other computer, a change to one skill, one kind of write through one connection, one deploy. Whether the next one is that same thing is the
+    decision model's to say (yolo.check). [] for what is judged each time on its own: what sends, pays or destroys, reads a kept secret or opens a folder."""
+    from . import floor, shellgate, yolo
     from .proposals import ADDS, SKILL_CHANGE
     if p.get('action') == SKILL_CHANGE: return [f"{LIKE}skill|{(p.get(ADDS) or {}).get('slug')}"]
     if (k := deploy(store, tid, p)[1]): return [k]
     if p.get('action') == 'run_tool': return [f"{LIKE}tool|{p['connector_id']}|{p['type']}"] if yolo.may_repeat(store, tid, p) and not yolo.destroys(p) else []
     cmd, cwd, ks = str(p.get('command') or ''), str(p.get('cwd') or ''), sorted(k for k in p.get('kinds') or [] if pp.outcome(k) != pp.RUN)
-    if p.get('action') != 'shell_act' or not cmd or p.get('reads') or 'kinds' not in p or not set(ks) <= _ALIKE or floor.secret(cmd, cwd, p.get('shell') or ''): return []
+    if p.get('action') != 'shell_act' or not cmd or p.get('reads') or 'kinds' not in p or not set(ks) <= _ALIKE or floor.kept(cmd, cwd, p.get('shell') or ''): return []
     if p.get('system_offer'): return []           # ...its card asks him which: this once, or reading that whole system until he ends it (systemaccess)
     far = sorted({h.lower() for _, h, _ in shellgate.elsewhere(cmd)})
-    if far or 'remote_run' in ks:
-        does = systemaccess.effects(store, tid, cmd, cwd, p.get('shell') or '')
-        if len(far) != 1 or not far[0] or does is None or not pp.system_eligible(does): return []
+    if (far or 'remote_run' in ks) and (len(far) != 1 or not far[0]): return []       # ...no one computer it names
     return [f"{LIKE}{'+'.join(ks)}|{far[0] if far else ''}"]
 
 
 def like_yes(store, tid, p: dict, rid=None) -> list:
-    "like_key, where the press was HIS: a card pressed for him (yolo.stamp) covers nothing more; one the look held, and he then pressed, does."
+    "like_key, where the press was HIS: a card pressed for him (yolo.stamp) covers nothing more; one the look held, and he then pressed, does - its run failed or not."
     said = json.loads((store.get_review(int(rid)) or {}).get('Auto') or 'null') if str(rid or '').isdigit() else None
     return [] if (said or {}).get('yes') else like_key(store, tid, p)
 

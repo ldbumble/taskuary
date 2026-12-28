@@ -298,26 +298,24 @@ product: fix the code, never the test.
    queue"). A view or a file it shows never holds: several stand where it showed them. Files handed
    over in one call are one artifact holding all of them. A review card and a file artifact are
    drawn by the same component (`website/src/Artifact.jsx`).
-9. **Every write waits for his press.** An agent's call that writes, changes, creates, deletes or
-   sends on any connector is a card, at any Authority, unless he turned on a standing yes for it: a
-   routine step's "Always approve this step", or a trusted repo's GitHub/GitLab trust for its own
-   issue and push acts (the owner, 2026-12-02: "github on trusted repo should just run ... make it a
-   setting like everything else"), or his "Run without asking" on one task, set in New or on its head, and on from
-   the start on a routine run unless mail started it or the owner requested review (the owner, 2026-12-24: "just runs without asking"): every
-   card of that task is pressed for him as it stands, except what sends to people or pays (the owner,
-   2026-12-20: "on the new tab where you start a task it should have yolo mode but yes sending things, paying
-   money need approval. so this is only for that task"), and only where a decision model, asked whether he
-   would approve it, does not say no - its no holds the card for his press with its reason; no model is the
-   yes, said as not checked; every card says who pressed it (the owner, 2026-12-20: "would human approve
-   this? a second pair of eyes no?" ... "and we keep track of who clicked it."); or his own press of the same
-   action earlier in that chat (the owner, 2026-12-24, "one per action"). An unchanged eligible command,
-   skill edit or connector call on the same connection can reuse that approval without a model. SQL,
-   GraphQL and WinRM calls are excluded from that reuse without a model. Sends to
-   people and payments still need separate approval. For a similar kind of thing earlier in that chat - a script run as him, a change to one skill, a look at one other computer,
-   the same kind of write through one connection - (the owner, 2026-12-24: "all approvals for this chat should be once and that's it"; 2026-12-25: "don't just check github.
-   all approvals should work this way"): the next one is still its card, pressed for him only
-   where the decision model says it is more of what he approved, a doubt being a yes - its no, or no model, holds it for his press; never what sends, pays or
-   destroys, changes another computer or reads a secret, and never on a stranger's task; nothing else runs before his press.
+9. **Every write is a card; only the big ones are his press.** An agent's call that writes, changes, creates, deletes or
+   sends on any connector is a card, at any Authority, but for a routine step's "Always approve this step" and a trusted
+   repo's GitHub/GitLab trust for its own issue and push acts (the owner, 2026-12-02: "github on trusted repo should just
+   run ... make it a setting like everything else"). Every task's cards are pressed for him as they stand (the owner,
+   2026-12-28: "let's also default to runs without asking. There are too many approvals. ai itself should approve most of
+   them. I think we should remove asks first. of course sending emails or anything huge only you ask for"). What waits for
+   him: what speaks for him to people, a payment or spend, what ships (a merge, a push to the default branch, a
+   release, a package) and what reads a kept secret (a key file, a sign-in store, the whole environment); a stranger's task,
+   until his Trust; a routine that says review and a run a mail started; and a card the decision model holds. Asked whether he would approve it and shown what he already approved on the task, that model
+   says yes to the task's own work on whatever system the task is about, and no only to serious harm he did not ask for,
+   its reason on the card. With no answer from it a card goes, said as not checked, but what destroys, reads a
+   variable of the environment or runs on another computer waits (a saved routine's run goes, below). Every card stands where it happened and says who
+   pressed it (the owner, 2026-12-20: "and we keep track of who clicked it."; 2026-12-28: "never ever hide cards").
+   His yes counts for the rest of that chat, whether its run went or failed (the owner, 2026-12-24: "all approvals for this
+   chat should be once and that's it"; 2026-12-28: "if they are the same thing one approval card should do no?" ... "whoever
+   brings up the cards should know earlire approvals count.."): the same command, skill edit or connector call, word for word,
+   goes with no model asked (SQL, GraphQL and WinRM excepted); a changed one goes where the model says yes. Never what
+   speaks for him, pays, ships or reads a kept secret, and never on a stranger's task.
    A deploy is one card (the owner, 2026-12-24: "even in asks first. It should just be once per deploy or anything. 15 approvals is useless"): on a repo he
    connected, a commit, a branch and a pull request are pressed for him; the first step that ships (a merge, a push to a branch that is live) is his press,
    and that one yes is every such step on that repo until his next line - never a force-push, a delete, a comment or anything else a line runs. What is a

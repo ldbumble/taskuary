@@ -987,7 +987,7 @@ PRESSES = {'remind': lambda d: f"set a reminder for {clock_of(d.get('to'))} - pu
            # ...who does it, changed to an agent (server.update_task): the change wrote no row of its own, and the task said only what the
            # change taught - "You routing learned." (the owner, 2026-11-11)
            'ai_switched': lambda d: f"handed this to {d.get('to') or 'another AI'}",     # the AI picked at the task's head (server._take_ai)
-           # ...and his switch of it (yolo.turn), a line where he made it as the AI's is (the owner, 2026-12-27: "like when you switch models it should hit the canvas no?")
+           # ...and his switch of how it asks, gone since 2026-12-28: a chat that has the line keeps it (locked rule 10)
            'yolo_on': lambda d: 'switched this task to Runs without asking', 'yolo_off': lambda d: 'switched this task to Asks first',
            'handed_to_agent': lambda d: f"handed it to {_kinds.worker(d.get('to')) or 'an agent'}",
            'priority': lambda d: f"changed its priority from {d.get('from')} to {d.get('to')}",
@@ -1113,7 +1113,7 @@ def press_lines(store, tid: int) -> list:
     # in its turn, pressed, so its press is no line besides. Its agent hears it as before (events.audited)
     from . import landing
     carded = {r['Id'] for r in store._rows("SELECT Id FROM audit WHERE EntityType='task' AND EntityId=? AND Action='landed'", (tid,))} if landing.shown(store, tid) else set()
-    # ...his switch of how it asks (yolo.turn) settles no card: the one that waits still holds what comes under it (chatlog.waits_from)
+    # ...his switch of how it asked settles no card: the one that waits still holds what comes under it (chatlog.waits_from)
     stay = {r['Id'] for r in store._rows("SELECT Id FROM audit WHERE EntityType='task' AND EntityId=? AND Action IN ('yolo_on','yolo_off')", (tid,))}
     own = [{'id': f'press-{i}', 'role': 'user', 'press': True, 'content': [{'type': 'text', 'text': f'You {what}.'}], 'createdAt': at, **({'stay': True} if i in stay else {})}
            for i, at, what, *x in presses(store, tid) if not x and i not in carded]

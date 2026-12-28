@@ -520,6 +520,12 @@ def test_an_idea_is_one_thing_for_life_its_update_never_widens_what_it_is_about(
     s._exec('UPDATE idea SET FirstSeen=? WHERE IdeaId=?', (ago(days=20), old))
     up = lookout.tick(s, brain({'ideas': [idea('early_warning', 'The approvals backlog never drains, and 4471 sits in it', [f'msg{x}', f'msg{y}'])]}), force=True)
     assert up['updated'] == [old], 'the same subject with one more beside it is the same idea, updated'
+    # ...and its row says when these words came, not the day of the words they replaced (his live app, 2026-12-28: "52d" on last night's idea)
+    from taskuary import processing_unread
+    i = s.get_idea(old)
+    assert processing_unread.arrived_at(s, {'idea': old}, {}, {'ideas': [i]}, None) == i['LastSaid'] != i['FirstSeen']
+    hub = i | {'Key': 'followup:7'}
+    assert processing_unread.arrived_at(s, {'idea': old}, {}, {'ideas': [hub]}, None) == i['FirstSeen'], 'one the hub says again never moves'
     new = lookout.tick(s, brain({'ideas': [idea('early_warning', 'Vendor billing sent invoice 4471 twice', [f'msg{y}'])]}), force=True)
     assert new['updated'] == [] and len(new['raised']) == 1, 'an idea on the other subject alone is a new idea'
     assert s.get_idea(old)['Text'] == 'The approvals backlog never drains, and 4471 sits in it'

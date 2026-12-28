@@ -681,8 +681,7 @@ def read_in_chat(store, tid, sid, *, direct=False):
             steps = steps[:-1]
         if not flow.only_reads(steps): return None
         if direct:
-            if (not src.get('Active') or ask_of(cfg) or trigger_of(task) == 'mail'
-                    or not yolo.on(store, tid) or gate.theirs(store, tid)): return None
+            if not src.get('Active') or not yolo.on(store, tid): return None
             line = gate._his_last(store, tid)
             if not line: return None
             sources = [s for s in cfg['flow'] if s['kind'] == 'source']
@@ -1078,20 +1077,12 @@ def _run(store, src, actor, trigger, context, mail) -> dict:
     text = flow.header(defn, flow.steps_of(cfg_of(src)), trigger, when) if steps else brief(defn, trigger, when, {**(context or {}), **({'mail': mail} if mail else {})} or None)
     # a browser job's run task asks for a browser the way the walk that taught it did: the tag is what
     # general.py reads to launch one, bound to this session and restored from the owner's profile
-    tags = ','.join(x for x in (browserview.WANTS if kind == 'general' and defn.get('browser') else '', f'{TRIGGER_TAG}{trigger}') if x)
+    tags = ','.join(x for x in (browserview.WANTS if kind == 'general' and defn.get('browser') else '', f"{TRIGGER_TAG}{'mail' if mail else trigger}") if x)      # ...a run a mail started asks (yolo.on)
     # ...A ROUTINE'S RUNS REPLACE EACH OTHER (the owner, 2026-11-29: "we should not have duplicates ... by default routines should overwrite each
     # other"): with `replace_runs` on - its default - a run is the next turn of the routine's one task (home), titled by the routine alone
-    # Scheduled and manual runs inherit the routine approval, including linked skill work.
-    from . import yolo
-    from_mail = trigger == 'mail' or bool(mail)
-    asks_no = not from_mail and not ask_of(cfg_of(src))
     if (home := home_of(store, defn['source_id']) if replaces(cfg_of(src)) else None):
         tid = home['TaskId']
         land(store, home, trigger); anew(store, tid)
-        # ...but his own off stands, and a run a mail started always asks first
-        his = (store._one("SELECT Action FROM audit WHERE EntityType='task' AND EntityId=? AND Action IN ('yolo_on','yolo_off') AND Actor<>'workflow' "
-                          "ORDER BY Id DESC LIMIT 1", (tid,)) or {}).get('Action')
-        if yolo.on(store, tid) != (want := not from_mail and (his == 'yolo_on' or asks_no and his != 'yolo_off')): yolo.turn(store, tid, want, 'workflow')
         store.update_task(tid, {'Title': defn['title'], 'Summary': text, 'Kind': kind, 'Tags': tags}, 'workflow')
         # ...the run's own input in the chat, drawn as the first run's opener draws it (chatlog.opener, conversation.started_by)
         from .conversation import started_by
@@ -1099,8 +1090,7 @@ def _run(store, src, actor, trigger, context, mail) -> dict:
         chatlog.put(store, tid, 'arrival', f's:{tid}:{at}', {'who': by['head'], 'head': by['head'], 'channel': by['channel'], 'own': False, 'at': at, 'files': 0,
                                                             'words': by['words']}, src='started')
     else: tid = store.create_task({'Title': defn['title'] if replaces(cfg_of(src)) else f"{defn['title']} - {when}", 'Summary': text, 'Kind': kind,
-                                   'Status': 'open', 'Priority': 'normal', 'Source': 'workflow', 'SourceRef': f"workflow:{defn['source_id']}", 'Tags': tags}, actor,
-                                  yolo=asks_no)
+                                   'Status': 'open', 'Priority': 'normal', 'Source': 'workflow', 'SourceRef': f"workflow:{defn['source_id']}", 'Tags': tags}, actor)
     b = brain(store, cfg_of(src), store.get_task(tid))
     if steps:
         n = len(flow.steps_of(cfg_of(src)))

@@ -77,26 +77,41 @@ _KEY_FILE = re.compile(r'(?:^|/)(?:[^/]*\.env(?:\.[\w-]+)*|id_(?:rsa|dsa|ecdsa|e
 # ...but for the names Windows itself sets, which hold where and who, never a sign-in (a look at a server printing $env:COMPUTERNAME read as a secret)
 _PLAIN_ENV = r'env:(?!(?:computername|username|userdomain|userprofile|homepath|homedrive|temp|tmp|path|os|windir|systemroot|programfiles|appdata|localappdata|processor_architecture)\b(?!\())'
 _ENV_READ = re.compile(r'(?<![\w$])' + _PLAIN_ENV + r'|\$\{?' + _PLAIN_ENV + r'|\[(?:system\.)?environment\]::|\bos\.(?:environ|getenv)|\bprocess\.env\b|/proc/[^/\s]+/environ', re.I)
+# ...and the forms of those that hand over ALL of it, a wildcard or a copy too - not one variable by its name
+_ENV_WHOLE = re.compile(r"""(?<![\w$])env:(?:[\\/]?(?=[\s|;)}'"]|$)|[\\/]?\w*[*?])|\]::GetEnvironmentVariables\b|\bos\.environ(?!b?\s*(?:\[|\.(?:get|setdefault|pop|update)\b))"""
+                        r'|\bprocess\.env\b(?!\s*(?:\??\.\s*\w|(?:\?\.)?\[))|/proc/[^/\s]+/environ', re.I)
 _SHELL_VAR = re.compile(r'\$\{?[A-Za-z_]')
 _ENV_ALL = frozenset('env set export declare typeset'.split())          # ...with no program after them they print all of it
 _HANDS = frozenset('printenv get-clipboard gcb pbpaste xclip xsel wl-paste cmdkey vaultcmd secret-tool security keyring get-storedcredential get-secret'.split())
 _SIGNS = {'gh': {'auth'}, 'glab': {'auth'}, 'gcloud': {'auth'}, 'aws': {'configure'}, 'git': {'credential', 'credential-manager'}}
 def secret(cmd, cwd: str = '', shell: str = '') -> str:
-    "What of his secrets a shell line reads, in a few words - '' for a line that names none."
+    "What of his secrets a shell line reads, in a few words, one variable of the environment included - '' for a line that names none."
+    return next((why for _, why in _secrets(cmd, cwd, shell)), '')
+
+def kept(cmd, cwd: str = '', shell: str = '') -> str:
+    """What of his KEPT secrets a line names or has a program hand over (a key file, a sign-in store, the whole environment) - '' for one that only
+    reads a variable: $HOME is no secret, and 16 of 20 lines held as one were that (two weeks of his cards, 2026-12-28)."""
+    return next((why for his, why in _secrets(cmd, cwd, shell) if his), '')
+
+def _secrets(cmd, cwd: str, shell: str):
+    "(is it a kept secret, what the line reads) for each that shell line `cmd` reads - the one reading both answers above come from."
     text = str(cmd or '')
-    if cwd and (signin(cwd) or any(re.search(r'(^|/)' + re.escape(s) + r'(/|$)', _cf(cwd)) for s in _names())): return 'it runs where sign-ins are kept'
-    if (m := _ENV_READ.search(text)): return f'it reads the environment ({m[0]})'
+    if cwd and (signin(cwd) or any(re.search(r'(^|/)' + re.escape(s) + r'(/|$)', _cf(cwd)) for s in _names())): yield True, 'it runs where sign-ins are kept'
+    if (m := _ENV_READ.search(text)):
+        yield False, f'it reads the environment ({m[0]})'
+        if (m := _ENV_WHOLE.search(text)): yield True, f'it reads the whole environment ({m[0]})'
     ps = shell.lower() in ('powershell', 'pwsh')              # ...whose own `$name` is a variable of the line, never the environment's
     for c in sp.walk(text):
         ws = _words(list(c))
         p, rest = (_prog(ws[0]), [w for w in ws[1:] if not w.startswith('-') and not re.fullmatch(r'[A-Za-z_]\w*=.*', w)]) if ws else ('', [])
-        if p in _HANDS or p in _ENV_ALL and not rest and (p != 'set' or len(ws) == 1) or p in _SIGNS and rest[:1] and rest[0].lower() in _SIGNS[p]: return f'it reads what {p} hands over'
+        if p in _HANDS or p in _ENV_ALL and not rest and (p != 'set' or len(ws) == 1) or p in _SIGNS and rest[:1] and rest[0].lower() in _SIGNS[p]:
+            yield p not in _ENV_ALL or p == 'env' or not any('=' in w for w in ws[1:]), f'it reads what {p} hands over'       # ...`export A=1` only sets
         raw = c.raw or ' '.join(c)
         if (not ps or c.via in (*sp.POSIX_SHELLS, 'ssh', 'su')) and _SHELL_VAR.search(raw) or c.via == 'cmd' and re.search(r'%[A-Za-z_]\w*%', raw):
-            return 'it reads a variable of the environment'
+            yield False, 'it reads a variable of the environment'
+    text = re.sub(r'(?<![\w/\\])process\.env\b', '', text)              # ...node's own name for the environment (above), never a file called .env
     for tok in filter(None, _SPLIT.split(_cf(text).replace('"', '').replace("'", ''))):
-        if _KEY_FILE.search(tok) or any(re.search(r'(^|/)' + re.escape(s) + r'(/|$)', tok) for s in _names()): return f'it names {tok}'
-    return ''
+        if _KEY_FILE.search(tok) or any(re.search(r'(^|/)' + re.escape(s) + r'(/|$)', tok) for s in _names()): yield True, f'it names {tok}'
 
 def kept_secret() -> list:
     "The same places as real paths, the ones that exist: a CLI's own deny list is written from them (reports.web_reads)."

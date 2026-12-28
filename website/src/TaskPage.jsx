@@ -8,7 +8,6 @@ import { outputRefs } from "./taskOutputs.js";
 import { usePromptImages } from "./promptImages.jsx";
 import CheckBackChip from "./CheckBackChip.jsx";
 import SwitchAi from "./SwitchAi.jsx";
-import YoloSwitch from "./YoloSwitch.jsx";
 import { DualPill } from "./DebatePicker.jsx";
 import { switchChoices, confirmProviderSwitch } from "./brainOptions.js";
 import QueuedStart from "./QueuedStart.jsx";
@@ -2473,9 +2472,8 @@ export default function TaskPage({ taskId: asked, made = null, listRow = null, o
                   and look at it rather than read it every time. */}
               <Box data-tq-task-head="" sx={{ px: smallScreen ? 1.25 : liveSession ? 1.5 : 1.75, py: 0.7,
                 bgcolor: "var(--tq-panel, #fff)", borderBottom: `1px solid ${BORDER}`, flexShrink: 0 }}>
-                {/* ONE LINE AT EVERY WIDTH (2026-12-25): where it is short of room the approvals pair is one pill (YoloSwitch slim) and the corner
-                    buttons one More (HeadPops) - on a phone the ref and the AI are in More too, so what the row holds is the title, how it runs, and the
-                    X at the edge. The pair alone had pushed five controls off it, and at 1000px the title had none */}
+                {/* ONE LINE AT EVERY WIDTH (2026-12-25): where it is short of room the corner buttons are one More (HeadPops) - on
+                    a phone the ref and the AI are in More too, so what the row holds is the title and the X at the edge */}
                 <Box sx={{ display: "flex", gap: smallScreen ? 0.6 : 0.9, alignItems: "center",
                   flexWrap: "nowrap", minHeight: 28, ...(smallScreen ? { "& > .MuiIconButton-root": { p: 0.5 } } : {}) }}>
                   {(!tightHead || !!made) && <Typography sx={{ color: "var(--tq-link, #41525f)", fontVariantNumeric: "tabular-nums", flexShrink: 0,
@@ -2505,8 +2503,6 @@ export default function TaskPage({ taskId: asked, made = null, listRow = null, o
                   {/* ...named, or not drawn until an AI is known (the owner, 2026-11-23: a bare "AI" chip said nothing) */}
                   {notDone && (t.SwarmPick ? <Chip size="small" label="Agent Swarms" /> : t.AgentPair ? <DualPill pair={t.AgentPair} />
                     : aiChoices.said && <SwitchAi ask={aiAsk} off={detail?.aiOff || ""} busy={startingAgent === "switch"} onPick={switchAi} opener={aiOpener} under={tightHead ? headMore : null} />)}
-                  {/* ...and whether its cards are pressed for him (YoloSwitch) - his alone to turn */}
-                  {notDone && <YoloSwitch slim={slimHead} on={!!t.Yolo} onChange={async (on) => { try { await api.post(`/api/tasks/${t.TaskId}/yolo`, { on }); } finally { loadDetail(t.TaskId); onChanged?.(); } }} />}
                   {/* ...what AI the task used, and - a coding task in Developer mode - the chats its agent can be talked to from: quiet corner
                       buttons, each its popover (the owner, 2026-11-06: never at the bottom of the chat) */}
                   {/* ...how much of its agent's work the chat shows (chatDetail.js): this task's own, else its kind's default */}

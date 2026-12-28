@@ -2,6 +2,15 @@
 
 What each release changed, newest first. Ask the Assistant "what changed in the last update?" and it reads this page.
 
+## 0.5.1.22 - 2026-12-28
+
+- The Asks first / Runs without asking switch leaves New and the task's head
+- Every task runs without asking; one yes carries its corrected retries
+- Docs: what waits for a press now, and what the AI approves
+- A line that only reads a variable is the decision model's, a kept secret stays his press
+- floor: the whole environment is read only where its own reading finds the environment
+- An idea's age is that of the words it shows
+
 ## 0.5.1.21 - 2026-12-28
 
 - What the full run found: one review twice after a restart, a closed task told as replied, a sign-in with no receipt

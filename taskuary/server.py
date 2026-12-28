@@ -1685,7 +1685,6 @@ class StartBody(BaseModel):
     pick: str = ''                   # ...and the AI he chose on its chooser (SwitchAi), '' for Auto: `cli:<key>` / `connector:<id>`
     model: str = ''
     picked: list[dict] = []          # the things he picked in the box: facts under his words for its agent (suggest.facts)
-    yolo: bool = False               # ...his "Run without asking" (yolo.py): every card of the task pressed for him but what sends or pays
 
 @app.get('/api/swarm-available')
 def swarm_available(pick: str):
@@ -1726,20 +1725,9 @@ def start_from_words(body: StartBody):
         except ValueError as exc: raise HTTPException(422, str(exc)) from exc
     if body.pick: _ready_ai(body.pick)
     try: made = concierge.handoff_task(store, general.with_picked(words, _picked(body)), 'general', ACTOR, said=words, files=prompt_images(body.images), door='New',
-                                       pick=body.pick or None, model=body.model or None, yolo=body.yolo, **debate)
+                                       pick=body.pick or None, model=body.model or None, **debate)
     except ValueError as e: _start_refused(None, None, e)
     return {'taskId': made['taskId'], 'ref': made['ref'], 'started': bool(made.get('started')), 'joined': bool(made.get('joined'))}
-
-
-class YoloBody(BaseModel): on: bool
-
-
-@app.post('/api/tasks/{tid}/yolo')
-def task_yolo(tid: int, body: YoloBody):
-    "His \"Run without asking\" on one task (yolo.py) - his alone: no agent door lists it (guard.AGENT_WRITES)."
-    if not store.get_task(tid): raise HTTPException(404, 'task not found')
-    from . import yolo
-    return {'yolo': yolo.turn(store, tid, body.on, ACTOR)}
 
 
 @app.post('/api/assistant/dock')
@@ -2164,12 +2152,12 @@ def _run_kind(op: dict, background: BackgroundTasks):
     # the assistant's proposals (concierge.PROPOSALS): each runs the same code the page's own button runs
     if kind == 'task.create_from_text':
         from . import concierge
-        # ...Dual and Run without asking, as he said them to the Assistant or his own phone chat - New's two switches, set in words
+        # ...Dual, as he said it to the Assistant or his own phone chat - New's switch, set in words
         from .debate import auto
         try: duo = {'debate': auto(store)} if p.get('dual') else {}
         except ValueError as e: raise HTTPException(422, str(e)) from e
         return concierge.handoff_task(store, str(p.get('text') or ''), str(p.get('kind') or 'coding'), ACTOR, title=p.get('title'),
-                                      repo=str(p.get('repo') or '') or None, said=p.get('said'), yolo=bool(p.get('yolo')), **duo,
+                                      repo=str(p.get('repo') or '') or None, said=p.get('said'), **duo,
                                       files=p.get('files'))     # ...saved uploads, as the door that took them checked (prompt_images)
     if kind == 'task.setup':
         from . import concierge

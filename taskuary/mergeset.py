@@ -71,8 +71,10 @@ def _holding(store, tid, n: str, say: dict) -> dict:
         raise ValueError(f"item {', '.join(str(i['Place']) for i in left)} is still to be reviewed, so no card was raised for #{n}. Next: report on it first")
     tok = batch._token(store, (repo, int(n)))
     if not tok: raise ValueError('the GitHub card has no token - connect it under Connections first')
-    moved = [num(i) for i in one if not batch.follow(store, i)]
-    if moved: raise ValueError(f"{', '.join(moved)} could not be confirmed at the head that was reviewed, so no card was raised. Next: read what is new there and report it again")
+    # ...its line opens again at the head that is there (batch.moved), as a single one's does: refused by a check that moved nothing, "report it again"
+    # changed nothing, and the card could never be raised (the owner's live app, 2026-12-27)
+    if new := [f'{num(i)} (item {i["Place"]}, its head is {live[:7]} now)' for i in one if (live := batch.moved(store, i))]:
+        raise ValueError(f"{', '.join(new)} has commits newer than the review on record, so no card was raised. Next: read what is new there, report it again, then propose #{n}")
     one, ids = as_one(store, _ready(store, tid)), {i['ItemId'] for i in one}
     try:
         head = github.pr(tok, repo, int(n))

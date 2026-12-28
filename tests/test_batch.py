@@ -696,6 +696,19 @@ class OwnerActionTests(unittest.TestCase):
         self.assertEqual([(i['State'], i['EndedWhy']) for i in self.s.batch_items(self.tid)], [('ended', 'You merged it on GitHub, in #9.')] * 2)
         self.assertEqual(self.s.get_task(self.tid)['Status'], 'done')
 
+    def test_commits_pushed_after_the_review_are_read_once_and_then_the_card_comes(self):
+        "The owner's live app, 2026-12-27: three pull requests got a merge from master after their review, and every report of them again left the card refused."
+        from taskuary import github
+        self.team(1, 2, heads=('newer1', 'newer2')); self.reviewed()
+        with mock.patch.object(github, 'pr', side_effect=lambda t, r, n: {'state': 'open', 'sha': 'combined9' if n == 9 else f'newer{n}'}), \
+             mock.patch.object(github, 'pr_commits', side_effect=lambda t, r, n: [(f'reviewed{n}', 'erin'), (f'newer{n}', 'somebody')]), \
+             mock.patch.object(github, 'whoami', return_value='erin'):
+            with self.assertRaisesRegex(ValueError, '#1 .*#2 .*newer than the review'): self.ask(number=9)
+            self.assertEqual([(i['State'], i['Sha']) for i in self.s.batch_items(self.tid)], [('waiting', 'newer1'), ('waiting', 'newer2')], 'open again at what is there')
+            for i in (1, 2): batch.report(self.s, self.tid, i, 'Read again; merge it.', propose='merge')
+            p = json.loads(self.s.get_review(self.ask(number=9)['review'])['DraftText'])
+        self.assertEqual(p['holds'], [{'number': 1, 'sha': 'newer1'}, {'number': 2, 'sha': 'newer2'}])
+
     def test_the_card_is_refused_with_the_one_that_is_missing(self):
         self.team(1, 2, heads=('reviewed1',)); self.reviewed()
         with self.assertRaisesRegex(ValueError, '#9 does not hold #2 as reviewed'): self.ask(number=9)

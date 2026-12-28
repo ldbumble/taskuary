@@ -356,6 +356,10 @@ const SHAPES = {
     await agent(t, "propose", { kind: "email", to: "omar.keller@vendor.example", subject: "Deposit paid", text: "Hi Omar,\n\nThe venue deposit went out today.\n\nAlex" });
     await end(t, "The email to Omar is set up."); return { ...t, before: () => api("/api/fixture/outbox", { fail: "The mailbox refused the message: 550 mailbox unavailable." }),
       after: () => api("/api/fixture/outbox", { delay: 0.6 }), press: [[/^Send/, "failed", 4000]] }; },
+  // ...AND THE NEXT CARD AFTER ONE THAT FAILED: both on his screen, the failed one with its Try again, the new one under it to press
+  mailfailsthen: async () => { const t = await SHAPES.mailfails();
+    return { ...t, press: [[/^Send/, "failed", 4000], [async () => { await agent(t, "propose", { kind: "email", to: "gail.moreno@northwind.example", subject: "Deposit paid", text: "Hi Gail,\n\nThe venue deposit went out today.\n\nAlex" });
+      await end(t, "The email to Gail is set up."); }, "next", 4000]] }; },
   settings: async () => { const t = await task("Check mail more often", "Check my mail every 10 minutes, and sign my mail with my title.");
     await agent(t, "propose", { kind: "act", action: "settings", changes: { poll_minutes: 10, email_signature: "Alex Doyle\nNorthwind - Finance" }, why: "he asked" }); await end(t, "The two settings wait for your press.");
     return { ...t, press: [[/^Approve$/, "approved"]] }; },

@@ -893,6 +893,24 @@ def test_a_session_that_cannot_start_ends_his_turn_in_the_chat_saying_why_and_wh
     assert "isn't signed in" in said and 'Set it up' in said, said[-600:]
 
 
+def test_a_start_that_failed_is_never_an_empty_ended_turn_before_it_says_why(world, monkeypatch):
+    """Windows CI, 2026-12-28: its session was let go, and until the retry was queued his turn read ended with nothing under it."""
+    from taskuary import clisetup, general
+    s, tid, repo = world
+    monkeypatch.setenv('FAKE_ACP_FAIL', 'init')
+    monkeypatch.setattr(clisetup, 'signed_in', lambda name: False)
+    seen, queue = [], general.queue_retry
+    def slow(*a, **kw):
+        time.sleep(1.5); chatlog.rest(s, tid)
+        seen.extend(r['State'] for r in s._rows("SELECT State FROM chatlog WHERE TaskId=? AND Kind='turn' AND Parent IS NULL", (tid,)))
+        return queue(*a, **kw)
+    monkeypatch.setattr(general, 'queue_retry', slow)
+    turnend.start(s, tid)
+    open_(s, tid, repo, seed='what is the bug here?')
+    assert until(lambda: "isn't signed in" in json.dumps(chatlog.serve(s, tid))), 'why it did not start was never said'
+    assert seen and all(x in chatlog.LIVE for x in seen), f'it read {seen} before it said why'
+
+
 def test_a_session_new_its_adapter_refused_says_the_reason_the_adapter_gave(world, monkeypatch):
     """The owner's live app, 2026-12-07: every Claude coding start ended "session/new: Internal error" - claude-agent-acp's SDK answers any throw
     so, the throw's own words in data.details (its read of a --settings file the wall denied: EPERM). His chat line carries that reason."""

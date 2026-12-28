@@ -1179,6 +1179,43 @@ def test_a_letter_whose_send_failed_is_proposed_again_on_a_card_of_its_own():
         _aside(_mail(w)); assert until(lambda: len(w.ids()) == 2, 8), 'the failed card was waited at, and its old failure was the answer for good'
 
 
+def test_a_card_raised_after_a_send_that_failed_is_on_his_screen_and_is_the_one_to_press():
+    """The loop audit, 2026-12-27: a letter to Paula failed and stood with its Try again; the agent's next one, to Gail, was kept behind it - on
+    no screen, its call waiting for good. The failed card stays where it is, the new one is drawn at the foot and is the one in front."""
+    from taskuary import card, cardqueue, cardrow
+    from tests.contract.test_a_second_call_waits_at_its_own_call_contract import World
+    with World(fail=True) as w:
+        a = _aside(_mail(w)); assert until(lambda: w.ids('pending')); time.sleep(.3)
+        w.press(first := min(w.ids())); assert until(lambda: 'out' in a)
+        b = _aside(lambda: w.tool('propose', kind='email', to=['gail@northwind.example'], subject='Launch', text='Hi Gail - the launch moved. Alex'))
+        assert until(lambda: len(w.ids()) == 2, 8); new = max(w.ids())
+        drawn = lambda: [r['Key'] for r in w.s._rows("SELECT Key FROM chatlog WHERE TaskId=? AND Kind='card' AND State='pending' ORDER BY Id", (w.tid,))]
+        assert until(lambda: drawn() == [f'r:{first}', f'r:{new}'], 5), drawn()
+        assert not cardqueue.queued(w.s, w.tid) and cardrow.waiting(w.s, w.tid)['Key'] == f'r:{new}'
+        assert card.front_review(w.s, w.tid)['ReviewId'] == new, 'the phone and the page press the same card'
+        w.press(new, 'reject'); assert until(lambda: 'out' in b, 8), 'his answer reached the call that waited'
+        assert w.s.get_review(first)['Status'] == 'pending' and card.front_review(w.s, w.tid)['ReviewId'] == first, 'the failed one is still his to try again'
+
+
+def test_what_the_agent_says_of_a_send_that_failed_and_its_next_card_stand_under_it():
+    """The loop audit, 2026-12-27: its turn over, his Send was refused, the agent was woken and said why - and the chat drew none of it, nor the
+    card it raised next: the failed card read as one still waiting, and nothing is drawn under that. Pressed again, what stands there stays."""
+    from taskuary import chatlog, turnend
+    from tests.contract.test_a_second_call_waits_at_its_own_call_contract import World
+    with World(fail=True) as w:
+        s, tid = w.s, w.tid; w.stop()
+        say = lambda x: (s.add_comment(tid, 'assistant', general.ASSISTANT_TYPE, x), turnend.unstart(s, tid), chatlog.catch_up(s, tid))
+        chat = lambda: json.dumps(chatlog.serve(s, tid)['items'])
+        _mail(w)(); say('The email is set up.')
+        say('Something under a card he has not pressed.'); assert 'Something under' not in chat(), 'locked rule 10 holds as before'
+        w.press(first := min(w.ids())); say('The mailbox refused it - I can post it instead.')
+        assert 'I can post it instead' in chat(), 'its answer to the failure was kept from him'
+        w.tool('propose', kind='email', to='gail@northwind.example', subject='Launch', text='Hi Gail - the launch moved. Alex')
+        drawn = lambda: [c['id'] for x in chatlog.serve(s, tid)['items'] for c in ([x] if x['kind'] == 'card' else x.get('cards') or []) if c['status'] == 'pending']
+        assert until(lambda: drawn() == [f'r:{first}', f'r:{max(w.ids())}'], 5), drawn()
+        w.press(first); assert 'I can post it instead' in chat() and len(drawn()) == 2, 'pressed again, it took what stood under it away'
+
+
 def test_his_no_to_one_of_two_identical_calls_is_the_others_too():
     from tests.contract.test_a_second_call_waits_at_its_own_call_contract import World
     with World() as w:

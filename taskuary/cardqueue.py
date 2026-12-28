@@ -294,9 +294,12 @@ def _state(store, tid: int) -> dict:
     checks = [r['ReviewId'] for u in units for r in u['rows'] if r.get('Post') == NOT_SEEN and r['Status'] in ('approved', 'edited')]
     # ...a card his press handed to the agent waits on the agent, not on him (handed): it holds nothing behind it
     his, drawn = [u for u in waits if u['rids'] == [LAND] or _waits(u)], {int(k[2:]) for k in _drawn_waiting(store, tid)}
-    shown = [u for u in his if u['rids'][0] in drawn and not handed(u['rows'][0])] or his[:1]      # ...a handed card drawn waited on the agent, not on him
-    behind = [u for u in his if u not in shown]
-    return {**({'checks': checks} if checks else {}), 'units': [u for u in waits if u not in behind] + behind, 'past': past, 'queued': {r for u in behind for r in u['rids']}}
+    # ...nor does one whose press failed (holds): it stays on his screen with its error and its Try again, and the card its agent raised after it is
+    # shown too - it was kept behind the failed one, on no screen, its call waiting for good (the loop audit, 2026-12-27)
+    due = [u for u in his if u['rids'] == [LAND] or any(map(holds, _waits(u)))]
+    shown = [u for u in due if u['rids'][0] in drawn and not handed(u['rows'][0])] or due[:1]      # ...a handed card drawn waited on the agent, not on him
+    behind, tried = [u for u in due if u not in shown], [u for u in his if u not in due]      # ...`tried`: pressed and did not go - after the one still to press
+    return {**({'checks': checks} if checks else {}), 'units': [u for u in waits if u not in behind + tried] + tried + behind, 'past': past, 'queued': {r for u in behind for r in u['rids']}}
 def _drawn_waiting(store, tid: int) -> list:
     "The keys of the card rows his chat draws waiting on task `tid` (chatlog.advance): 'r:<review id>'."
     try: return [r['Key'] for r in store._rows("SELECT Key FROM chatlog WHERE TaskId=? AND Kind='card' AND State='pending' AND Key LIKE 'r:%' AND Key NOT LIKE 'r:%:%'", (int(tid),))

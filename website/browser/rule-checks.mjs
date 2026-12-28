@@ -34,11 +34,10 @@ const click = async (sel) => { for (let i = 0; i < 4; i++) { try { await page.cl
 // ...the runner's own moves are marked so (`cam`), as the walk's camera marks its own: the rows read his screen, not the way there
 const cam = (on) => page.evaluate((on) => { window.__tqCam = on ? 1 : 0; }, on);
 const newest = () => page.evaluate(() => window.__tqFrames.at(-1));
-// the page loaded afresh; `home`: ...with no task open on it
+// the page loaded afresh; `home`: ...and where that brings back the task he was on, its X - the home
 const load = async () => { if (page.url().startsWith(h.ui)) { await page.evaluate(() => history.replaceState(null, "", "/")); await page.reload({ waitUntil: "domcontentloaded" }); } else await page.goto(h.ui, { waitUntil: "domcontentloaded" });
   await page.waitForSelector("[data-tq-tid]", { timeout: 60000 }); await quiet(1000); };
-const home = async () => { await load(); if (await page.$("[data-tq-task-page]")) {
-  await page.evaluate(() => { sessionStorage.clear(); for (const k of Object.keys(localStorage)) if (/task|last|open|canvas/i.test(k)) localStorage.removeItem(k); }); await load(); } };
+const home = async () => { await load(); if (await page.$("[data-tq-task-page]")) { await click('[data-tq-task-page] [aria-label="Close task"]'); await page.waitForSelector("[data-tq-task-page]", { hidden: true, timeout: 15000 }); await quiet(); } };
 // a task opened by the runner, then left standing as his screen: one frame of it his, whatever the scene does next
 const open = async (tid, wait = 8000) => { await cam(1); await page.evaluate((t) => { location.hash = `#task=${t}`; }, tid); await page.waitForSelector(CHAT(tid), { timeout: wait }); await quiet();
   await cam(0); await page.waitForFunction((t) => { const f = window.__tqFrames.at(-1); return f && f.task === t && !f.cam; }, { timeout: 5000 }, tid).catch(() => {}); };
@@ -69,7 +68,7 @@ const SCENES = {
     for (const tid of ctx.tids) {
       try { await open(tid, 3000); } catch { continue; }
       ctx.chats.push({ tid, frame: await newest(), ...(await page.evaluate((tid) => { const p = document.querySelector(`[data-tq-task-page="${tid}"]`);
-        return { taskLink: !!p.querySelector('.tq-aui-viewport a[href^="#task="]'), report: !!p.querySelector('.tq-aui-viewport a[href^="#report="]'), card: !!p.querySelector(".tq-turn-frame"), box: !!p.querySelector("textarea"),
+        return { report: !!p.querySelector('.tq-aui-viewport a[href^="#report="]'), task: !!p.querySelector('.tq-aui-viewport a[href^="#task="]'), card: !!p.querySelector(".tq-turn-frame"), box: !!p.querySelector("textarea"),
           sends: !!p.querySelector(':is([data-tq-review-kind="email"], [data-tq-review-kind="reply"])[data-tq-act-state="waiting"] [data-tq-press="approve"]') }; }, tid)) });
     }
   },
@@ -101,18 +100,19 @@ const SCENES = {
     await page.click(`[data-tq-task-page="${c.tid}"] [data-tq-act-state="waiting"] [data-tq-press="approve"]`);
     await page.waitForResponse((r) => /\/(send|decide)$/.test(new URL(r.url()).pathname)); await quiet(2500);
   },
-  // the links a chat's words hold, each clicked where it stands: one to another task and one to a report
+  // a link to a task and one to a report, each clicked where it stands in a chat: the demo's agent names both in its answer about vendor spend (the
+  // task's stood in Ask Taskuary's answer until that box went, 0.5.1.18)
   async links(ctx, run) {
     run.links = [];
-    for (const c of new Set(["taskLink", "report"].map((k) => ctx.chats.find((c) => c[k])).filter(Boolean))) {
-      await open(c.tid); await cam(1); run.links.push(...(await page.evaluate(probe("links", { max: 2 })))); }
+    const c = ctx.chats.find((c) => c.report && c.task) || ctx.chats.find((c) => c.report);
+    if (c) { await open(c.tid); await cam(1); run.links.push(...(await page.evaluate(probe("links", { max: 3 })))); }
     await cam(0);
   },
   // a chat with a card, drawn in each theme: the page's brightness, and a card's words against the card
   async themes(ctx, run) {
     const tid = ctx.chats.find((c) => c.card).tid; run.themes = {};
     for (const theme of ["dark", "light"]) {
-      await page.emulateMediaFeatures([{ name: "prefers-color-scheme", value: theme }]); await home(); await open(tid);
+      await page.emulateMediaFeatures([{ name: "prefers-color-scheme", value: theme }]); await load(); await open(tid);
       run.themes[theme] = await page.evaluate(probe("theme", tid));
     }
   },
@@ -131,7 +131,7 @@ const beside = async () => {
     const run = { width: w, scene: "browser", frames: [], marks: [], opens: [], shots: [], played: {}, errors: {} };
     try {
       await cam(1).catch(() => {}); await page.setViewport({ width: w, height: hgt, deviceScaleFactor: 1 });
-      await home(); await open(tid, 20000);
+      await load(); await open(tid, 20000);
       await page.waitForSelector(`[data-tq-task-page="${tid}"] [data-tq-browser-layout="split"]`, { timeout: 15000 }); await quiet(1500);
       await click('[data-tq-browser-layout] button[title^="hide the browser"]'); await page.waitForSelector("[data-tq-browser-edge]", { timeout: 8000 }); await quiet(1500);
       await click("[data-tq-browser-edge]"); await page.waitForSelector('[data-tq-browser-layout="split"]', { timeout: 8000 }); await quiet(1500);

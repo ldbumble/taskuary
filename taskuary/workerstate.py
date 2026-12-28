@@ -342,16 +342,18 @@ def _unsent(store, tid: int, rows: list, qs: list, why: str):
 def _stands(store, tid: int, target: str, words: str, files, name: str) -> None:
     """HIS ANSWER TYPED TO A TERMINAL IS HIS LINE OF THE CHAT, from the press (locked rule 14: his every line is one right-side bubble) - kept and heard by
     the road every line of his takes, already on its way: nothing hands it over again. Sent again (Try again) it is the line it was."""
-    from . import chatlog, general, turnend
+    from . import chatlog, conversation, general, turnend
     with store.one_write():
-        if not chatlog.get(store, tid, name): general.take_kept(store, tid, {general.wait_line(store, tid, words, files, name)}, told=False, standing=True)
+        if chatlog.get(store, tid, name): conversation.hear(store, tid, [name], standing=True)
+        else: general.take_kept(store, tid, {general.wait_line(store, tid, words, files, name)}, told=False, standing=True)
         chatlog.update(store, tid, name, err='', target=target)
         turnend.start(store, tid)
 def _not_there(store, tid: int, target: str, why: str) -> None:
-    "...and one that did not get there says so under it, its Try again there while the question it answered waits."
-    from . import chatlog
+    "...and one that did not get there says so under it, its Try again there while the question it answered waits - heard by nobody, so nothing reads at work for it."
+    from . import chatlog, conversation
     for r in store._rows("SELECT Key, Body FROM chatlog WHERE TaskId=? AND Kind='line'", (int(tid),)):
         if (b := json.loads(r['Body'] or '{}')).get('target') == target and not b.get('err'):
+            conversation.unhear(store, tid, [r['Key']])
             chatlog.update(store, tid, r['Key'], err=f'Not delivered: {why}', over=not stands(store, tid, target))
 def recover(store) -> None:
     """What a stop left on its way to a worker (a start of the app): whether it got there is not known, so it is never given again - it is his to look at,

@@ -2,7 +2,7 @@
 the CI loop (draft PR + red build handed back to the agent), and typed proposals (an agent
 asks, deterministic code validates, you approve). HTTP and pty faked.
 """
-import json, time, unittest
+import json, threading, time, unittest
 from unittest import mock
 
 import pytest
@@ -428,6 +428,22 @@ class CiLoopTests(unittest.TestCase):
                 def closes(store, t): w = real(store, t); s.update_task(t, {'Status': 'done'}, 'owner'); return w
                 with mock.patch.object(ci, 'watched', side_effect=closes): self.check(s, tid, how='', **ck)
                 self.assertEqual((s.get_task(tid)['Status'], len(s.list_comments(tid))), ('done', lines))
+
+    def test_two_reads_at_once_say_it_once_and_one_he_closes_at_that_moment_stays_closed(self):
+        from taskuary import general
+        for closes in (False, True):
+            with self.subTest(closes=closes):
+                s = armed(MemoryStore()); tid = self._task_with_pr(s); gate = threading.Barrier(2)
+                for _ in range(ci.UNREAD - 1): self.check(s, tid, unread='503')
+                def both(store, t):                       # ...the sync's read and his own look, each past GitHub before either wrote
+                    gate.wait(20)
+                    if closes: s.update_task(t, {'Status': 'done'}, 'owner')
+                    return False
+                with mock.patch.object(general, 'working', side_effect=both), mock.patch.object(github, 'checks', return_value={'unread': '503'}), \
+                     mock.patch.object(github, 'pr', return_value={'sha': 'abc1234def', 'state': 'open'}):
+                    ts = [threading.Thread(target=ci.check_task, args=(s, tid)) for _ in range(2)]; [t.start() for t in ts]; [t.join(30) for t in ts]
+                said = [c for c in s.list_comments(tid) if 'could not be read' in c['Body']]
+                self.assertEqual((len(said), s.get_task(tid)['Status']), (0, 'done') if closes else (1, 'open'))
 
     def test_checks_already_told_that_cannot_be_read_again_are_no_news(self):
         s = armed(MemoryStore()); tid = self._task_with_pr(s); self.check(s, tid)

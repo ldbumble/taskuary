@@ -319,18 +319,22 @@ def check_task(store, task_id: int) -> dict:
         if state in ('pending', 'none'): continue
         if old.get('owed') or old.get('state') == 'pending' or (old and state != old['state']) or (not old and _unseen(store, task_id, w.get('number'), ck.get('at'))):
             seen[k]['owed'] = True; news.append((k, w, pr['sha'], ck))
-    # ...closed while GitHub was read: nothing is said on it and nothing starts - neither line below may open it again; what it would have heard stays owed
-    if (store.get_task(task_id) or {}).get('Status') in ('done', 'dropped'): dark, news = [], []
-    told = bool(news) and checkback.may_speak(store, task_id)
-    if told:
-        for k, *_ in news: seen[k].pop('owed')
-    for k, _ in dark: seen[k] = {**seen[k], 'said': True}          # ...a record of its own: `was` holds the one it had, and what moved is what is kept
-    if seen != was: _keep(store, task_id, {**record(store, task_id), 'checks': seen})
+    # WHAT IS SAID AND THE RECORD THAT IT WAS LAND TOGETHER, OR NEITHER: two reads at once (the sync, his own look) say it once, and a task closed while
+    # GitHub was read is told nothing and stays closed - what it would have heard stays owed
+    with store.one_write():
+        rec = record(store, task_id); now = rec.get('checks') or {}; moved = {k for k in seen if now.get(k) != was.get(k)}
+        for k in moved: seen[k] = now.get(k) or seen[k]          # ...another read of it landed first: its word stands
+        news, dark, over = ([x for x in xs if at(x) not in moved] for xs, at in ((news, lambda x: x[0]), (dark, lambda x: x[0]), (over, lambda x: x[0]['key'])))
+        if (store.get_task(task_id) or {}).get('Status') in ('done', 'dropped'): dark, news = [], []
+        if told := bool(news) and checkback.may_speak(store, task_id):
+            for k, *_ in news: seen[k].pop('owed')
+        for k, _ in dark: seen[k] = {**seen[k], 'said': True}          # ...a record of its own: `was` holds the one it had, and what moved is what is kept
+        if {**now, **seen} != now: _keep(store, task_id, {**rec, 'checks': {**now, **seen}})
+        # ...no event of the agent's work, so it wakes nobody (locked rule 3): on the task, back in front of him, and heard by its next turn
+        if dark:
+            said = "GitHub's checks could not be read, so nothing here knows whether they passed:\n" + '\n'.join(x for _, x in dark)
+            general.nobody(store, task_id, said, 'ci', 'its checks could not be read'); general.untold(store, task_id, said, None)
     for w, pr in over: pr_ended(store, task_id, w, pr)
-    # ...no event of the agent's work, so it wakes nobody (locked rule 3): on the task, back in front of him, and heard by its next turn
-    if dark:
-        said = "GitHub's checks could not be read, so nothing here knows whether they passed:\n" + '\n'.join(x for _, x in dark)
-        general.nobody(store, task_id, said, 'ci', 'its checks could not be read'); general.untold(store, task_id, said, None)
     if not told: return {'state': state, 'told': False}
     said = '\n'.join(_checks_said(*x[1:]) for x in news)
     how = general.event_in(store, task_id, said, 'ci', start=True)

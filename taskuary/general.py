@@ -1406,10 +1406,13 @@ def _deliver_soon(store, tid: int):
         try: waitroom.deliver(store, tid)
         except Exception as e: logger.warning(f'task {tid}: what waited for the turn did not go in - {e}')
     threading.Thread(target=go, daemon=True, name=f'deliver-{tid}').start()
-def nobody(store, tid: int, said: str, actor: str, why: str) -> None:
-    "What came in reached no agent and none could start: said on the task, and the task back in front of him (rule 4)."
-    store.add_comment(tid, actor, 'agent', said)
-    reopen(store, tid, actor, 'reopen', {'why': why}, also=('waiting', 'in_progress'))
+def nobody(store, tid: int, said: str, actor: str, why: str) -> bool:
+    "What came in reached no agent and none could start: said on the task, and the task back in front of him (rule 4) - never on one closed meanwhile, which only his own line opens."
+    with store.one_write():
+        if (store.get_task(tid) or {}).get('Status') in ('done', 'dropped'): return False
+        store.add_comment(tid, actor, 'agent', said)
+        reopen(store, tid, actor, 'reopen', {'why': why}, also=('waiting', 'in_progress'))
+    return True
 def untold(store, tid: int, said: str, e) -> None:
     "An event's own words whose turn failed under them are an event its next turn hears - never lost with the turn that was to say them."
     from . import events

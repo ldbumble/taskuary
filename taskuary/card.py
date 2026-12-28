@@ -865,10 +865,12 @@ def _todos(store, rid) -> set:
 # no. ONE card, not the turn's every card (a turn of two letters: his no on one and Send on the other ticked it) - the one whose `todo` names
 # it, else the newest raised beside it (with its bulk rows, one card)
 def tie(store, tid, todo: str, since: float) -> list:
-    "The card raised on task `tid` since `since` (epoch) that still waits and does to-do `todo`: its rows' ids, [] for none."
+    "The card on task `tid` that still waits and does to-do `todo` - the one naming it, else the newest raised since `since` (epoch): its rows' ids, [] for none."
     at = datetime.fromtimestamp(int(since)).isoformat(sep=' ', timespec='seconds')
-    rows = store._rows("SELECT ReviewId, Batch FROM review WHERE TaskId=? AND Status IN ('pending','held') AND CreatedAt>=? ORDER BY ReviewId", (int(tid), at))
-    if own := [r['ReviewId'] for r in rows if todo in _todos(store, r['ReviewId'])]: return own
+    waits = store._rows("SELECT ReviewId, Batch, CreatedAt FROM review WHERE TaskId=? AND Status IN ('pending','held') ORDER BY ReviewId", (int(tid),))
+    # ...the card that NAMES it is its card whenever it was raised: a press between two cards starts a turn, and the to-do went to the later one
+    if own := [r['ReviewId'] for r in waits if todo in _todos(store, r['ReviewId'])]: return own
+    rows = [r for r in waits if str(r['CreatedAt']) >= at]
     last = rows[-1] if rows else {}
     rids = [r['ReviewId'] for r in rows if r is last or (last.get('Batch') and r['Batch'] == last['Batch'])]
     for rid in rids: store.audit('review', rid, FULFILS, 'agent', 'agent', {'todo': todo})

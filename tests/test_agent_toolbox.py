@@ -1748,6 +1748,15 @@ class TheCardIsNamedOneWay(unittest.TestCase):
         verdicts.decide(self.s, self.s.get_review(ray), 'reject')
         self.assertTrue(self.done(b))
 
+    def test_a_to_do_stays_with_the_card_that_names_it_when_a_turn_starts_after_it(self):
+        "A press wakes a turn between two cards: the to-do the first one names was tied to the second (a test that failed once in a while, 2026-12-28)."
+        from taskuary import card
+        b = self.todo('Email Paula the dates')
+        paula = self.email('paula@northwind.example', 'Hi Paula - the dates. Alex', todo=b)
+        ray = self.email('ray@northwind.example', 'Hi Ray - the dates too. Alex')
+        self.s._exec("UPDATE review SET CreatedAt='2026-01-01 09:00:00' WHERE ReviewId=?", (paula,))
+        self.assertEqual(card.tie(self.s, self.tid, b, time.time() - 60), [paula]); self.assertNotEqual(paula, ray)
+
     def test_the_todo_a_card_does_names_the_email_it_is(self):
         "`slot` folds into `todo`: the to-do an email does is the email triage listed, filled - never a second one beside it."
         from taskuary import slots

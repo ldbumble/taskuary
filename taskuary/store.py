@@ -6429,6 +6429,9 @@ class SQLiteStore:
         return {r['TaskId']: r['n'] for r in self._rows('SELECT TaskId, COUNT(*) n FROM waitroom WHERE DeliveredAt IS NULL GROUP BY TaskId')}
     def deliver_waiting(self, wids, how):
         if wids: self._exec(f"UPDATE waitroom SET DeliveredAt=?, How=? WHERE WId IN ({','.join('?' * len(wids))})", (_now(), how, *wids))
+    def wait_again(self, wids):
+        if wids: self._exec(f"UPDATE waitroom SET DeliveredAt=NULL, How=NULL WHERE WId IN ({','.join('?' * len(wids))})", tuple(wids))
+    def typing_cut(self): self._exec("UPDATE waitroom SET DeliveredAt=NULL, How=NULL WHERE How='typing'")
     def drop_waiting(self, wid, task_id=None):
         # only an undelivered note can be withdrawn - a delivered one is already in the agent's hands
         self._exec('DELETE FROM waitroom WHERE WId=? AND DeliveredAt IS NULL' + (' AND TaskId=?' if task_id else ''),

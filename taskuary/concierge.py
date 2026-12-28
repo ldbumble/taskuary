@@ -1900,10 +1900,10 @@ def _tell_now(store, tid: int, target: int, said: str, actor: str, owner: str = 
                                                                                    **({'files': list(files)} if files else {})}, actor), actor)
     if r.get('status') != 'done': raise CallMiss(f"{r.get('error') or 'it did not go in'}. Nothing was sent.")
     o = r.get('outcome') or {}
-    when = ('it has them now' if o.get('delivered') else
+    from . import waitroom
+    when = (waitroom.when(o) if o.get('delivered') else
             "they wait until you trust its sender" if o.get('state') == 'held_stranger' else
-            'they go in when its agent starts - it waits its turn' if _queued(store, target) and not _on_task(target, store) else
-            'they go in when it stops at its prompt')
+            'they go in when its agent starts - it waits its turn' if _queued(store, target) and not _on_task(target, store) else waitroom.when(o))
     sent = f" with {_named(o.get('files'))}" if o.get('files') else ''
     # ...and on the phone, that its answer comes back there (general.to_agent made the promise; remote_assistant.turn_ended keeps it)
     from . import remote_assistant

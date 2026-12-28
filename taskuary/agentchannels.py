@@ -381,7 +381,7 @@ def _tell(store, b, tid: int, text: str, m, files=()):
         o = to_agent(store, tid, framed(b, m, text), frm='sender', files=files or None)
     store.audit('task', tid, 'agent_channel_tell', 'owner' if m is None else 'teammate', detail={'channel': b['ChannelId'], 'chars': len(text)})
     if b.get('TaskId') is None:
-        say(store, b, f"Told {task_ref(tid)} - " + ('it has it now.' if o.get('delivered') else 'it goes in when the agent stops.'))
+        say(store, b, f"Told {task_ref(tid)} - " + ('it is being typed to it now.' if o.get('state') == 'typing' else 'it has it now.' if o.get('delivered') else 'it goes in when the agent stops.'))
 
 
 def _agents(store, b) -> str:

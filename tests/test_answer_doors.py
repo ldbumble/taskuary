@@ -300,6 +300,23 @@ def test_a_line_typed_at_a_terminal_at_rest_is_with_its_agent_only_once_the_typi
     heard[0](goes); assert len(general.waiting_lines(w.s, w.tid)) == left
 
 
+@pytest.mark.parametrize('asked', [False, True], ids=['parked', 'asking'])
+def test_a_note_being_typed_is_not_his_to_withdraw_and_waits_again_if_it_never_went(w, asked, monkeypatch):
+    "Withdrawn while the keys were going in, it went in all the same; and one typed as an answer that never got there was gone from the queue."
+    heard = []; monkeypatch.setattr(w.p, 'waiting', lambda: True)
+    monkeypatch.setattr(term, 'type_into', lambda p, text, done=None, **_: (w.p.typed.append(text), heard.append(done)))
+    if asked: asks(w, None)
+    wid = w.c.post(f'/api/tasks/{w.tid}/waitroom', json={'text': 'Use the staging copy.'}).json(); assert asked or wid['state'] == 'typing', 'not said to be there yet'
+    wid = wid['wid']; assert len(w.p.typed) == 1
+    w.c.delete(f'/api/tasks/{w.tid}/waitroom/{wid}'); assert [n['WId'] for n in w.s.waitroom(w.tid)] == [wid] and not w.s.waiting_notes(w.tid), 'it is being typed'
+    from taskuary import waitroom
+    waitroom.deliver(w.s, w.tid); assert len(w.p.typed) == 1, 'and nothing gives it a second time'
+    heard[0](False); assert [n['WId'] for n in w.s.waiting_notes(w.tid)] == [wid] and bool(waits(w)) == asked
+    waitroom.deliver(w.s, w.tid)
+    if not asked: ws.recover(w.s); assert [n['WId'] for n in w.s.waiting_notes(w.tid)] == [wid], 'a restart mid-typing leaves it by the box'
+    heard[1](True); assert not w.s.waiting_notes(w.tid) and not waits(w)
+
+
 # ── the phone ────────────────────────────────────────────────────────────────────────────────────────────────────
 def test_a_pick_with_a_file_is_refused_on_the_phone_and_the_card_stands(w):
     t = asks(w); phone(w); n = number(w, 'Pro'); was = len(SENT)

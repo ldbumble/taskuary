@@ -357,7 +357,8 @@ def _not_there(store, tid: int, target: str, why: str) -> None:
             chatlog.update(store, tid, r['Key'], err=f'Not delivered: {why}', over=not stands(store, tid, target))
 def recover(store) -> None:
     """What a stop left on its way to a worker (a start of the app): whether it got there is not known, so it is never given again - it is his to look at,
-    his words kept. A kept line needs nothing here: it still waits, and its handover says so."""
+    his words kept. A kept line needs nothing here: it still waits, and its handover says so - nor does a note, which waits by the box again."""
+    store.typing_cut()
     for tid in store.answers_on_the_way():
         for rows, qs in _under_way(store, tid):
             if settle(store, tid, [e['Id'] for e in rows], False):
@@ -649,13 +650,13 @@ def _put(store, tid: int, sess, reqs: list, said: dict, how, actor: str, target:
         else:
             store.add_comment(tid, actor, 'human', f'Told {who} (run {sess.sid}), which was asking {words(500)}' if ours(actor) else f'Answered {words(500)} - delivered to {who} (run {sess.sid}).')
             store.audit('task', tid, 'worker_answer', actor, detail={**({'request_id': reqs[0]['request_id']} if one else {'request_ids': [r['request_id'] for r in reqs]}), 'sid': sess.sid})
-        if after: after(ok)
+        if after: after(ok, unsure)
     try: how(done)
     except Exception as e: done(False, say.said(e), isinstance(e, Unsure))
     return out or {'delivered': False, 'state': SENDING, 'sid': sess.sid}
 
 
-def _group(store, tid: int, sess, reqs: list, answers: dict, actor: str, target: str = None, files=None, line=None) -> dict:
+def _group(store, tid: int, sess, reqs: list, answers: dict, actor: str, target: str = None, files=None, line=None, after=None) -> dict:
     "Every question of one ask answered together (request id -> words): one message naming each, or - on a terminal that stands on them - each on its own, the next once the last is there."
     from . import general, terminal as term
     reqs = [r for r in reqs if answers.get(r['request_id'])]
@@ -663,10 +664,12 @@ def _group(store, tid: int, sess, reqs: list, answers: dict, actor: str, target:
     if not chat and not term.is_acp(sess) and _cli(sess) != 'codex':
         if files: return dict(PICK_ONLY)
         def give(i):
-            def after(ok):
-                if ok and i + 1 < len(reqs): give(i + 1)
+            def then(ok, unsure=False):
+                if after and (not ok or i + 1 == len(reqs)): after(ok, unsure)
+                if ok and i + 1 < len(reqs):
+                    if give(i + 1) == TAKEN and after: after(True)          # ...the rest he answered meanwhile: what went is all there was to give
                 elif rest := [] if ok else reqs[i + 1:]: store.add_comment(tid, actor, 'human', 'Not given either: ' + '; '.join(f"\"{r['text'][:160]}\": {answers[r['request_id']]}" for r in rest))
-            out = _one(store, tid, sess, reqs[i], answers[reqs[i]['request_id']], actor, target=reqs[i]['target'] if target else None, after=after, line=line)
+            out = _one(store, tid, sess, reqs[i], answers[reqs[i]['request_id']], actor, target=reqs[i]['target'] if target else None, after=then, line=line)
             return give(i + 1) if out == TAKEN and i + 1 < len(reqs) else out          # ...one he answered meanwhile is passed over
         return give(0) if reqs else dict(TAKEN)
     text = general.with_files('\n'.join(f"{i}. {r['text']} - {answers[r['request_id']]}" for i, r in enumerate(reqs, 1)), files)
@@ -675,7 +678,7 @@ def _group(store, tid: int, sess, reqs: list, answers: dict, actor: str, target:
         # codex asked in words: its answers are its next turn, through its own queue (typed only if that refuses)
         elif term.queue_codex(sess, text): done(True)
         elif term.type_into(sess, text, done=done, **_as(actor)) is False: raise RuntimeError('its session has ended')
-    return _put(store, tid, sess, reqs, {r['request_id']: _whole(answers[r['request_id']], files) for r in reqs}, how, actor, target, turn=bool(target), line=line)
+    return _put(store, tid, sess, reqs, {r['request_id']: _whole(answers[r['request_id']], files) for r in reqs}, how, actor, target, turn=bool(target), after=after, line=line)
 
 
 def _whole(words: str, files) -> str:
@@ -741,7 +744,7 @@ def answer(store, tid: int, request_id: str, text: str, actor: str = 'owner', ow
     return _to(store, tid, req, reqs, text, actor, owner, press, target, files, line.get('line_id')) if req else dict(TAKEN)
 
 
-def _to(store, tid: int, req: dict, reqs: list, text: str, actor: str, owner: str = None, press: bool = False, target: str = None, files=None, line_id: str = None) -> dict:
+def _to(store, tid: int, req: dict, reqs: list, text: str, actor: str, owner: str = None, press: bool = False, target: str = None, files=None, line_id: str = None, after=None) -> dict:
     "Words for the request `req` (with `reqs`, its group) to the run that asked it - never silently to whatever worker has the task now (PW-139)."
     from . import browsergate, browserview, signin
     sess, raw, text = _live(tid), text, ' '.join(str(text or '').split())
@@ -762,8 +765,8 @@ def _to(store, tid: int, req: dict, reqs: list, text: str, actor: str, owner: st
     # ...a chat and a session over ACP draw what they are prompted with themselves
     line = (target, owner or raw, files, line_id or general.new_line_id()) if target and not ours(actor) and not hasattr(sess, 'send_prompt') and not term.is_acp(sess) else None
     # ...and Taskuary's note is never split over a group of questions as if it answered each: it is told once, to the one that is showing
-    if len(reqs) > 1 and req['kind'] != 'approval_needed' and not ours(actor): return _group(store, tid, sess, reqs, split_answers(raw, reqs), actor, target, files, line)      # ...by its lines: squeezed into one, the second number was the first's words
-    return _one(store, tid, sess, req, text, actor, owner, target, files, line=line)
+    if len(reqs) > 1 and req['kind'] != 'approval_needed' and not ours(actor): return _group(store, tid, sess, reqs, split_answers(raw, reqs), actor, target, files, line, after)      # ...by its lines: squeezed into one, the second number was the first's words
+    return _one(store, tid, sess, req, text, actor, owner, target, files, after, line)
 
 
 def _one(store, tid: int, sess, req: dict, text: str, actor: str, owner: str = None, target: str = None, files=None, after=None, line=None) -> dict:
@@ -835,13 +838,13 @@ def delivery_path(sess) -> str | None:
     return 'api' if hasattr(sess, 'send_prompt') else 'pty'
 
 
-def answer_open(store, tid: int, text: str, actor: str = 'owner', owner: str = None) -> dict:
+def answer_open(store, tid: int, text: str, actor: str = 'owner', owner: str = None, after=None) -> dict:
     """An ordinary line, or a note, handed over while the agent asks (waitroom._deliver): it answers the newest open request of the run that has the task, an
     approval first (PW-138). No open request from a live run is `no_request`: the caller's waiting room takes the words."""
     sess = _live(tid); req = asking_of(store, sess) if sess else None
     if not req: return dict(NO_REQUEST)
     if (held := _stranger_held(store, tid, [req['request_id']])): return held
-    return {**_to(store, tid, req, question_group(store, sess), text, actor, owner), 'path': delivery_path(sess), 'request_id': req['request_id']}
+    return {**_to(store, tid, req, question_group(store, sess), text, actor, owner, after=after), 'path': delivery_path(sess), 'request_id': req['request_id']}
 NO_REQUEST = {'delivered': False, 'state': 'no_request', 'why': 'no open request from a live run'}
 
 

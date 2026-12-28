@@ -94,8 +94,8 @@ def tell(store, p: dict) -> str:
     store.add_comment(tid, 'owner', 'human', text)
     o = general.to_agent(store, tid, text, frm='owner', wake=False)       # ...the one road into the agent, kept for its next stop
     store.audit('task', tid, 'phone_tell_agent', 'owner', detail={'chars': len(text)})
-    when = ('it has them now' if o.get('delivered') else 'they go in when it stops at its prompt')
-    return f"Told the agent on {task_ref(tid)}: “{text[:160]}” - {when}."
+    from .waitroom import when
+    return f"Told the agent on {task_ref(tid)}: “{text[:160]}” - {when(o)}."
 
 
 def land(store, p: dict) -> str:

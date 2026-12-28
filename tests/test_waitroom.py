@@ -203,7 +203,7 @@ class DeliveryTests(unittest.TestCase):
             self.assertTrue(stays(lambda: t.writes == [])); self.assertEqual(len(s.waiting_notes(tid)), 1, 'it keeps its place')
             self.assertEqual(sum(c['Body'] == waitroom.HELD_STRANGER for c in s.list_comments(tid)), 1, 'said once')
             t.mode = 'auto'                                       # ...the owner's Continue relaunched it under the reviewer
-            self.assertEqual(waitroom.deliver(s, tid)['state'], 'parked')
+            self.assertEqual(waitroom.deliver(s, tid)['state'], 'typing')
 
     def test_a_parked_agent_gets_the_note_at_once(self):
         s = MemoryStore(); tid = task(s)
@@ -211,7 +211,7 @@ class DeliveryTests(unittest.TestCase):
         with mock.patch.dict(terminal.SESSIONS, {'a': t}, clear=True):
             out = waitroom.add(s, tid, 'now do the same for the export path', 'owner')
             until(lambda: 'export path' in t.typed())
-        self.assertEqual((out['delivered'], out['state']), (1, 'parked'))
+        self.assertEqual((out['delivered'], out['state']), (1, 'typing'))
         self.assertIn('export path', t.typed())
         # ...and it was not working (agent walk 2, 2026-11-10: "While you were working, the owner queued 1 note ... after finishing the step
         # you are on", to an agent at rest). The chat still reads the typed line as Taskuary's head and the owner's words (sessionrecord.queued)

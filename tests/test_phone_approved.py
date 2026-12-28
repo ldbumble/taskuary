@@ -285,7 +285,7 @@ class AfterTheRunTests(PhoneCase):
     def test_a_finished_agent_says_so_and_leads_with_mark_done(self):
         tid = self._ended('finished')
         card = self.ph.walk()
-        self.assertNotIn('No agent yet', text_of(card)); self.assertIn('finished', text_of(card))
+        self.assertNotIn('No agent yet', text_of(card)); self.assertIn('agent replied', text_of(card))      # ...its task is still open
         self.assertEqual(card[-1][1][0], 'Mark done', card[-1][1])
         self.assertIn(f'TQ-{tid:04d} closed', text_of(self.ph.tap('Mark done')))
         self.assertEqual(self.s.get_task(tid)['Status'], 'done')

@@ -746,9 +746,11 @@ def keep_promises(store, force: bool = False) -> int:
                 nxt = concierge.surface(store, it['key'], actor='owner')
                 text = turn_text(nxt, lead=f'{ref} is back:', store=store)
         else:
-            rs = run_state(store, {'kind': 'agentdone', 'tid': tid}) if t.get('Status') not in ('done', 'dropped') else {}
+            closed = t.get('Status') in ('done', 'dropped')
+            rs = {} if closed else run_state(store, {'kind': 'agentdone', 'tid': tid})
             failed = rs.get('key') == 'failed'
-            said = (f"{ref} is back: the agent {rs['word']}." if failed else f'{ref}: the agent replied - nothing on it waits on you.')
+            said = (f"{ref} is back: the agent {rs['word']}." if failed else f'{ref} is finished - nothing on it waits on you.' if closed
+                    else f'{ref}: the agent replied - nothing on it waits on you.')
             # ...a failed one with its way on first, as its card offers it (R2 on the phone, A2)
             again = [(buttons.label('try_again'), {'t': 'continue', 'tid': tid})] if failed else []
             text = turn_text({'say': said, 'item': None}, store=store,

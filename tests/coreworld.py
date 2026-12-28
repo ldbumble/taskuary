@@ -243,7 +243,9 @@ def broken(r: Core, c: dict) -> list:
             tops = {x['id'] for x in items}
             if any(i in tops and now.index(i) < max(now.index(k) for k in kept if k in tops) for i in new if i in tops): say('order', f'a new row was drawn above an old one: {[i for i in new if i in tops][:3]}')
     # (waiting) NOTHING stands after a card that waits but his own line (locked rule 10): what comes in meanwhile waits by the box
-    first = next((n for n, (k, _, _, st) in enumerate(f) if k == 'card' and st in WAITS), None)
+    # ...but for one he pressed that did not go (cardrow.tried): it stays his, and what its agent says of it stands under it
+    tried = {cd['id'] for x in items for cd in (x, *(x.get('cards') or [])) if cd.get('tried') and cd.get('step') is None}
+    first = next((n for n, (k, i, _, st) in enumerate(f) if k == 'card' and st in WAITS and i not in tried), None)
     if first is not None:
         if (after := [(k, i) for k, i, w, st in f[first + 1:] if k != 'line']):
             say('waiting', f'under the waiting card {f[first][1]}: {after[:4]}')

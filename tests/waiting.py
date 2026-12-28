@@ -32,3 +32,13 @@ def stays(cond, secs: float = 0.3, step: float = 0.02) -> bool:
 def next_second():
     "A stamp is a whole second: what comes after this is stamped in a later one. Waits for the clock's own tick, never a fixed 1.1 s."
     t = time.time(); until(lambda: time.time() >= int(t) + 1.05)
+
+
+def no_leftovers():
+    """At a test's end: the agents its presses woke on their own threads are done starting, and none stays in the app's table - one that came up in
+    the next test held that test's task by its number, and what it recorded was refused (the full run, 2026-12-28)."""
+    import re, threading
+    from taskuary import terminal
+    on = lambda: any(re.match(r'(follow-up|signin|told|keep)-(\d|sess)|.*_continue', x.name) for x in threading.enumerate())      # ...a sign-in's end, then the turn it wakes
+    until(lambda: not on())
+    terminal.SESSIONS.clear()

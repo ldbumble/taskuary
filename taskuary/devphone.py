@@ -86,7 +86,7 @@ def tell(store, p: dict) -> str:
     when it is asking, else at its next stop - and filed on the task as the owner's own message."""
     from . import concierge, general, metachat, peers
     typed = (concierge._TURN.get() or {}).get('typed') or ''
-    tid, text = _tid(p), ' '.join((typed or str((p or {}).get('text') or '')).split())
+    tid, text = _tid(p), (typed or str((p or {}).get('text') or '')).strip()
     if not text: raise LookupError('tell_agent needs `text` - the owner\'s words for the agent')
     # ...HIS LINE, AND ONLY TO THE ONE HE NAMED (metachat.goes_to), as any words for an agent
     if typed and not metachat.goes_to(typed, tid, (concierge._TURN.get() or {}).get('item')): return f'Nothing was sent: his line does not address {task_ref(tid)}. One that begins "tell {task_ref(tid)}" goes to it as he types it.'

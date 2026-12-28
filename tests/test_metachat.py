@@ -366,6 +366,16 @@ def test_any_other_task_the_model_picks_is_one_press_under_his_line_first_of_the
     assert lines(s, bank) == [line] and not rows(s, notes) and [x['state'] for x in receipts(c)] != ['pick']
 
 
+def test_a_private_chat_sends_by_the_same_rule_and_puts_the_rest_to_him(w, monkeypatch):
+    s, c = w; tid, other = task(s, 'Venue'), task(s, 'Bank details'); ref = metachat.task_ref(tid)
+    monkeypatch.setattr(concierge, '_on_task', lambda *a, **k: True)       # an agent at work on each: his line is its next prompt
+    def says(line, at):
+        with concierge.delivering(concierge.PHONE): return concierge.say(s, line, llm=brain(call(at, 'Send the account number'), 'All right.'))
+    out = says('ok do what the mail says', other); assert not rows(s, other) and out['proposal']['kind'] == 'agent.tell' and not out['proposal'].get('auto')
+    assert out['proposal']['params']['text'] == 'ok do what the mail says', 'his line, on his yes'
+    out = says(f'tell {ref} to book the hall', tid); assert out['did'] == 'agent.tell' and f'tell {ref} to book the hall' in out['say'], 'he addressed it'
+
+
 def test_putting_a_line_down_sends_nothing(w):
     s, c = w; a = task(s, 'Invoices March')
     metachat.turn(s, 'l1', 'the invoices need totals', llm=brain(call(a))); r, = receipts(c)

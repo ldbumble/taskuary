@@ -6,7 +6,7 @@ import { says, subState } from "./laneSays.js";
 import React, { useCallback, useEffect, useState } from "react";
 import {
   Alert, Box, Button, Chip, CircularProgress, Dialog, DialogContent,
-  DialogTitle, MenuItem, Select, Switch, TextField, Tooltip, Typography,
+  DialogTitle, MenuItem, Select, Switch, TextField, Typography,
 } from "@mui/material";
 import { ButtonBar } from "./ButtonBar.jsx";
 import ViewKanbanIcon from "@mui/icons-material/ViewKanban";
@@ -22,8 +22,8 @@ import { agentName, saidOf } from "./agentWork.js";
 import { isAgentKind, isGeneralKind } from "./autostart.js";
 import { onLive } from "./live.js";
 import { byTask, watchRuns } from "./liveRuns.js";
-import { GRADIENT, PANEL, PANEL2, BORDER, CATPPUCCIN, DIM, FAINT, INK, ROLES, card, hoverable, mono } from "./theme.jsx";
-import { ChannelIcon, ActionChip, useAgents, codingAgent, timeAgo, Empty, IDLE_WAITING, isWaiting, StateChip, TellAgent, WorkPane, assignedAgent } from "./ui.jsx";
+import { GRADIENT, PANEL, PANEL2, BORDER, DIM, FAINT, INK, ROLES, card, hoverable, mono } from "./theme.jsx";
+import { ChannelIcon, ActionChip, useAgents, codingAgent, timeAgo, Empty, IDLE_WAITING, isWaiting, StateChip, TellAgent, WorkPane, assignedAgent, paneSx } from "./ui.jsx";
 import QueuedStart from "./QueuedStart.jsx";
 import { label } from "./buttons.js";
 import { LANE_META, KIND_META } from "./funnelPile.js";
@@ -56,25 +56,6 @@ export const stateWord = (t, title) => !t.State?.word || t.State.word === title 
 // A card's peephole into the running agent: the last couple of console lines, live - and the
 // blackboard line above them: the files THIS agent has modified so far (git-attributed, so it
 // is true even when the agent never says so). Every other agent is told the same list.
-const basename = (f) => String(f).split(/[\\/]/).pop();
-export const FileChips = ({ files }) => (files || []).length === 0 ? null : (
-  <Box sx={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 0.5, mb: 0.5 }}>
-    {files.slice(0, 4).map((f) => (
-      <Tooltip key={f} title={f} arrow>
-        <Typography variant="caption" sx={{ ...mono, fontSize: SMALL, lineHeight: "16px", px: 0.6,
-          color: CATPPUCCIN.green, border: `1px solid ${CATPPUCCIN.surface}`, borderRadius: 0.75 }}>
-          ✎ {basename(f)}
-        </Typography>
-      </Tooltip>
-    ))}
-    {files.length > 4 && (
-      <Tooltip title={files.slice(4).map(basename).join(", ")} arrow>
-        <Typography variant="caption" sx={{ ...mono, fontSize: SMALL, color: CATPPUCCIN.dim }}>+{files.length - 4}</Typography>
-      </Tooltip>
-    )}
-  </Box>
-);
-
 // A CHAT on the board was drawn as a console: a black pane of "assistant> ... you>" with the
 // question truncated mid-word, under a shell prompt nobody types into, on a card whose whole news
 // IS what it asked (the owner, 2026-09-08: "assistant still looks like coding cli?"). A
@@ -94,26 +75,20 @@ const ChatTail = ({ run, name }) => {
 
 const LiveTail = ({ run, chat, name }) => {
   if (chat) return <ChatTail run={run} name={name} />;
-  // a session reports what the agent HOLDS (ui.WorkPane); the raw-tail pane below stays only for
-  // a run with no witness at all
+  // a session reports what the agent HOLDS (ui.WorkPane); its last lines stand only for a run with no witness at all
   if (run.work || run.promptPending) return <WorkPane run={run} />;
   const waiting = run.kind === "session" && isWaiting(run), sub = waiting ? subState(run) : "";
   const asks = waiting ? run.line || (sub === "parked" ? "" : says(sub, shownAgent(run))) : "", tail = (run.tail || []).slice(-2);
-  if (!tail.length && !asks && !run.files?.length) return null;
-  return (
-  <Box sx={{ mt: 0.6, bgcolor: CATPPUCCIN.bg, border: `1px solid ${CATPPUCCIN.surface}`, borderRadius: 1.25, px: 0.85, py: 0.5 }}>
-    <FileChips files={run.files} />
-    {tail.map((l, i, all) => (
-      <Typography key={i} noWrap variant="caption"
-        sx={{ ...mono, display: "block", fontSize: SMALL, lineHeight: 1.5,
-          color: l.startsWith("→") ? CATPPUCCIN.blue : l.startsWith("✗") ? CATPPUCCIN.red : CATPPUCCIN.dim,
-          opacity: i === all.length - 1 ? 1 : 0.55 }}>
-        {l.replace(/\n/g, " ")}
-      </Typography>
-    ))}
-    {asks && <Typography variant="caption" sx={{ ...mono, display: "block", fontSize: SMALL, color: CATPPUCCIN.yellow }}>{asks}</Typography>}
-  </Box>
-  );
+  return <>
+    {(tail.length > 0 || asks) && <Box sx={paneSx}>
+      {tail.map((l, i) => {
+        const call = l.startsWith("→"), bad = l.startsWith("✗");
+        return <Typography key={i} noWrap variant="caption" sx={{ ...(call ? mono : {}), display: "block", fontSize: SMALL, lineHeight: 1.6,
+          color: bad ? ROLES.bad.ink : call ? ROLES.working.ink : i === tail.length - 1 ? INK : FAINT }}>{l.replace(/^→\s*/, "").replace(/\n/g, " ")}</Typography>; })}
+      {asks && <Typography variant="caption" sx={{ display: "block", fontSize: SMALL, fontWeight: 600, color: ROLES.you.ink }}>{asks}</Typography>}
+    </Box>}
+    {run.files?.length > 0 && <WorkPane run={{ files: run.files }} />}
+  </>;
 };
 
 // What one agent left for the next. The note was already written and already re-seeded into

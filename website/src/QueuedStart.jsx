@@ -4,7 +4,7 @@
 import React, { useState } from "react";
 import { Box, Button, Typography } from "@mui/material";
 import api from "./api";
-import { ALERT, ROLES } from "./theme.jsx";
+import { ROLES } from "./theme.jsx";
 import { fmtTime12 } from "./dates.js";
 import { openSetup } from "./setupSteps.js";
 import { openAppLink } from "./appLinks.js";
@@ -43,7 +43,7 @@ export default function QueuedStart({ taskId, queued, onChanged, compact = false
       .catch((x) => setErr(x?.response?.data?.detail || "That did not go through."))
       .finally(() => setBusy(""));
   };
-  const c = failed ? { bg: "var(--tq-inset, #f3e7e9)", bd: ALERT, ink: ALERT } : { bg: ROLES.working.tint, bd: ROLES.working.solid, ink: ROLES.working.ink };
+  const c = failed ? { bg: ROLES.bad.tint, bd: ROLES.bad.solid, ink: ROLES.bad.ink } : { bg: ROLES.working.tint, bd: ROLES.working.solid, ink: ROLES.working.ink };
   // ...SAID IN THE CHAT BY THE AGENT (the owner, 2026-11-08: "this should not be on top of the chat but in the chat as the agent talking to
   // you"): the line is the agent's own turn in the stream, in its own voice, with its Cancel beside it
   if (line) return (

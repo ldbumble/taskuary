@@ -2474,7 +2474,7 @@ export default function TaskPage({ taskId: asked, made = null, listRow = null, o
               {/* ...and on the table it says WHICH item is coming (a rail row clicked cold draws its frame at the click - AssistantView surface) */}
               {selected ? <Box sx={{ display: "grid", justifyItems: "center", gap: 1 }}><CircularProgress size={20} />
                 {canvas && !!title && <Typography data-tq-task-loading-title="" sx={{ fontSize: 13, color: DIM, textAlign: "center", px: 2 }}>{title}</Typography>}</Box>
-                : <Empty>{"The task you open will show here — its messages, its session, its history."}</Empty>}
+                : <Empty title="The task you open will show here">Its messages, its session, its history.</Empty>}
             </Box>
           ) : (
             <>

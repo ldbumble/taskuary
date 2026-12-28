@@ -59,7 +59,7 @@ import { FOCUS_RING, pressable } from "./pressable.js";
 import { readContacts } from "./contacts.js";
 import { personLine, runSearch, withFound } from "./peopleSearch.js";
 export { agentAssignee, assignedAgent, assigneeLabel } from "./agentIdentity.js";
-import { ROLES, ACTION_COLORS, TAGS, ASSISTANT, ALERT, BORDER, CATPPUCCIN, TASK_STATUS_COLORS, mono, DIM, FAINT, INK, PANEL, ACCENT2, PANEL2, breathe, label } from "./theme.jsx";
+import { ROLES, ACTION_COLORS, TAGS, ASSISTANT, ALERT, BORDER, CATPPUCCIN, TASK_STATUS_COLORS, mono, DIM, FAINT, INK, PANEL, ACCENT2, PANEL2, breathe, label, PICKED, REST } from "./theme.jsx";
 import StateGlyph from "./StateGlyph.jsx";
 import { MESSAGE, shownAgent } from "./kinds.js";
 import { codingChoice, codingChoices } from "./brainOptions.js";
@@ -337,7 +337,7 @@ export const DiffBlock = ({ text }) => {
 export const DiffFiles = ({ files, cwd, branch }) => {
   const [open, setOpen] = React.useState(() => new Set(files.length === 1 ? [0] : []));
   const flip = (i) => setOpen((s) => { const n = new Set(s); n.has(i) ? n.delete(i) : n.add(i); return n; });
-  if (!files.length) return <Empty>Nothing to push — no commits waiting, and the working tree is clean.</Empty>;
+  if (!files.length) return <Empty title="Nothing to push">No commits waiting, and the working tree is clean.</Empty>;
   return (
     <Box>
       <Typography variant="caption" sx={{ ...mono, color: FAINT, display: "block", mb: 0.75, wordBreak: "break-all" }}>
@@ -963,7 +963,7 @@ export const LandingCard = ({ icon, title, desc, onOpen, foot }) => (
     "&:hover .thubPgTitle": { textDecoration: "underline" } }}>
     <Box sx={{ width: 38, height: 38, borderRadius: 2, bgcolor: "var(--tq-panel, #fff)", border: "1px solid var(--tq-border, #e1dcd5)",
       display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0,
-      boxShadow: "0 1px 2px rgba(30,50,38,.05)" }}>
+      boxShadow: REST }}>
       {icon}
     </Box>
     <Box sx={{ minWidth: 0 }}>
@@ -981,9 +981,17 @@ export const SectionLabel = ({ children, right }) => (
   </Box>
 );
 
-export const Empty = ({ children }) => (
-  <Typography variant="body2" sx={{ color: FAINT, py: 3, textAlign: "center" }}>{children}</Typography>
-);
+// NOTHING HERE YET, SAID ONE WAY (2026-12-28): a short title over one quiet line, in the middle - a lone gray line, a dashed box and a line
+// against the left edge had each said it their own way. `title` is what stands, the children what puts something here; with no title (a
+// search that found nothing) it stays the one quiet line. `words`: the same as data, for a page that hands its line on - {title, line}, or a
+// sentence alone
+export const Empty = ({ words = null, title = words?.title || "", children = title ? words?.line : words }) => !title
+  ? <Typography variant="body2" data-tq-empty="" sx={{ color: FAINT, py: 3, textAlign: "center", overflowWrap: "anywhere" }}>{children}</Typography>
+  : (
+    <Box data-tq-empty="" sx={{ px: 3, py: 5, textAlign: "center" }}>
+      <Typography sx={{ fontSize: 14, fontWeight: 600, lineHeight: 1.4, color: INK, textWrap: "balance" }}>{title}</Typography>
+      {!!children && <Typography sx={{ fontSize: 12.5, lineHeight: 1.6, color: DIM, mt: 0.5, mx: "auto", maxWidth: 440, textWrap: "balance" }}>{children}</Typography>}
+    </Box>);
 
 export const scoreBar = (v) => (
   <Tooltip title={v?.toFixed ? v.toFixed(2) : v}>
@@ -1363,7 +1371,7 @@ export const FilterPills = ({ options, value, onChange }) => (
             fontWeight: on ? 700 : 500, lineHeight: 1.4, userSelect: "none", whiteSpace: "nowrap",
             bgcolor: on ? c.bg : "transparent", color: on ? c.fg : DIM,
             border: `1px solid ${on ? c.bd : "transparent"}`,
-            boxShadow: on ? "0 1px 2px rgba(30,50,38,.08)" : "none",
+            boxShadow: on ? PICKED : "none",
             transition: "all .15s", "&:hover": on ? {} : { bgcolor: "var(--tq-inset, #eae5dd)", color: "var(--tq-text, #2b2a26)" } }}>
           {o.label ?? (o || "all")}
           {/* the count is a BADGE, not the last word of the label - glued on with a space,

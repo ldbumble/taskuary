@@ -56,6 +56,12 @@ import ImportSkill from "./ImportSkill.jsx";
 import SetupWithAi, { onBuilt } from "./SetupWithAi.jsx";
 import { isDigest } from "./MorningDigest.jsx";
 
+// what an empty shelf says, on the tab and on the canvas page alike (ui.jsx Empty)
+const NONE_YET = {
+  workflows: { title: "No routines yet", line: "New routine describes one and sets it up." },
+  reports: { title: "No reports yet", line: "New report walks you through source, query, AI summary and schedule." },
+};
+
 const AI_FIELD = ["AI summary prompt (optional)", "ai_prompt", "multiline",
   "e.g. Summarize headcount by site. Flag anything under 70 and any day-over-day drop."];
 export const FIELDS = {
@@ -694,7 +700,7 @@ export default function ReportsView({ onOpenTask = null, browse = null, browseSt
       cards: asking ? found.map((i) => (i.b ? skillRow(i.b) : { key: String(i.x.SourceId), node: row(i.x) })) : section === "skills" ? [...pbs.books.map(skillRow),
           // ...and under them, Recently deleted - with nothing on the shelf the shelf's own empty line still leads
           ...(pbs.deleted.length ? [
-            ...(pbs.books.length ? [] : [{ key: "pb-none", node: <Typography sx={{ fontSize: 12.5, color: FAINT, p: 1 }}>{pbs.err || PB_EMPTY}</Typography> }]),
+            ...(pbs.books.length ? [] : [{ key: "pb-none", node: <Empty words={pbs.err || PB_EMPTY} /> }]),
             { key: "pb-deleted", node: <SkillsDeleted items={pbs.deleted} onRestore={pbs.restore} /> }] : [])]
         : [...sectionRows.map((x) => ({ key: String(x.SourceId), node: row(x) })),
           ...(sectionRows.length && binKinds ? [{ key: "recently-deleted", node: <RecentlyDeleted kinds={binKinds} onRestored={load} /> }] : [])],
@@ -706,7 +712,7 @@ export default function ReportsView({ onOpenTask = null, browse = null, browseSt
         : openSource && section === "dashboards" ? `the dashboard "${titleOf(openSource)}" (Reports - Dashboards), drawn with its buttons`
         : openSource ? (section === "workflows" ? `the routine "${titleOf(openSource)}" (Routines), its steps open`
           : `the report "${titleOf(openSource)}" (Reports), its editor open`) : "",
-      empty: section === "skills" ? (pbs.err || (pbs.loaded ? PB_EMPTY : "Reading the skills…")) : section === "dashboards" ? DASH.empty : section === "workflows" ? "No routines yet - + New routine describes one and sets it up." : "No reports yet - + New report walks you through one.",
+      empty: section === "skills" ? (pbs.err || (pbs.loaded ? PB_EMPTY : "Reading the skills…")) : section === "dashboards" ? DASH.empty : NONE_YET[section === "workflows" ? "workflows" : "reports"],
       note: missing ? `That report (#${browseState.open}) is not here any more - these are the ones there are.` : "",
     });
   }
@@ -738,9 +744,7 @@ export default function ReportsView({ onOpenTask = null, browse = null, browseSt
       <UndoLine kinds={["report", "workflow", "dashboard"]} onRestored={load} />
       {!workflowOverview && !dashOverview && <SetupWithAi kind="report" sx={{ mb: 2 }} onOpen={() => { setDraft(null); setBucket("new-report"); }} />}
       {dashOverview && <SetupWithAi kind="dashboard" sx={{ mb: 2 }} onOpen={() => { setDashDraft(null); setBucket("new-dashboard"); }} />}
-      {!list.length && <Empty>{q ? nothingMatches(q, workflowOverview ? "Routines" : "Reports") : dashOverview ? DASH.empty : workflowOverview
-        ? "No routines yet — New routine describes one and sets it up."
-        : "No reports yet — New report walks you through source, query, AI summary and schedule."}</Empty>}
+      {!list.length && <Empty words={q ? nothingMatches(q, workflowOverview ? "Routines" : "Reports") : dashOverview ? DASH.empty : NONE_YET[workflowOverview ? "workflows" : "reports"]} />}
       {list.map((s) => row(s))}
       {!q && <RecentlyDeleted kinds={[workflowOverview ? "workflow" : dashOverview ? "dashboard" : "report"]} onRestored={load} />}
       </>)}
@@ -2377,7 +2381,7 @@ function RunHistory({ sid, title, onClose, onFix }) {
         <Box sx={{ width: 260, flexShrink: 0, borderRight: `1px solid ${BORDER}`, pr: 1, overflowY: "auto", maxHeight: "70vh" }}>
           {lost && <Alert severity="warning" sx={{ fontSize: 12 }} action={<Button color="inherit" size="small" onClick={() => setTries((n) => n + 1)}>{btnLabel("try_again")}</Button>}>
             The run history could not be loaded.</Alert>}
-          {!lost && runs && !runs.length && <Empty>No runs kept yet — the history starts with the next run.</Empty>}
+          {!lost && runs && !runs.length && <Empty title="No runs kept yet">The history starts with the next run.</Empty>}
           {(runs || []).map((r) => (
             <Box key={r.runId} onClick={() => setPick(r.runId)}
               sx={{ px: 1, py: 0.6, mb: 0.4, borderRadius: 1, cursor: "pointer", bgcolor: pick === r.runId ? "var(--tq-inset, #eef3ea)" : "transparent",

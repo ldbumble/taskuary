@@ -290,6 +290,15 @@ def install(app, store):
     @app.get("/api/fixture/gallery/woken")
     def gallery_woken(): return {"woken": WOKEN}
 
+    @app.post("/api/fixture/gallery/brain")
+    def gallery_brain(body: dict = Body(...)):
+        "What MetaChat's model answers next (`says`), where a real one would be asked: each call the next of them, the last again after that."
+        from taskuary import metachat
+        left, turn = list(body["says"]), getattr(metachat.turn, "real", metachat.turn)
+        def says(*a, **k): return left.pop(0) if len(left) > 1 else left[0]
+        def spoken(*a, **k): return turn(*a, **{**k, "llm": says})
+        spoken.real = turn; metachat.turn = spoken; return {"ok": True}
+
     @app.post("/api/fixture/gallery/hold")
     def gallery_hold(body: dict = Body(...)):
         "A shell command of the agent's, heard by the gate its CLI's hook asks (shellgate.check): held as a step for his press, or let run."

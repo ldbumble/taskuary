@@ -1308,8 +1308,9 @@ def _chatgpt_llm(cfg: dict, refresh_token: str):
 _NOT_A_BRAIN = re.compile(r'embed|whisper|tts|transcri|dall-e|image|moderation|realtime|audio', re.I)
 
 
-def list_models(t, cfg: dict, key: str) -> list:
-    return [m for m in _list_models(t, cfg, key) if m != 'hipaa-voice' and not _NOT_A_BRAIN.search(m)]
+def list_models(t, cfg: dict, key: str, sizes: dict = None) -> list:
+    "The models this key can call with a prompt; into `sizes`, where given, what the same list says of how much each takes (_size)."
+    return [m for m in _list_models(t, cfg, key, sizes) if m != 'hipaa-voice' and not _NOT_A_BRAIN.search(m)]
 
 
 def info_models(t, cfg: dict, key: str, has) -> list:
@@ -1352,10 +1353,17 @@ def prices(store, cid: int) -> dict:
             if (p_in := _usd(i.get('input_cost_per_token'))) is not None and (p_out := _usd(i.get('output_cost_per_token'))) is not None}
 
 
-def sizes(store, cid: int) -> dict:
-    "{model: (context, output) tokens} card `cid`'s endpoint publishes, 0 for one it does not say."
-    n = lambda v: int(v) if isinstance(v, (int, float)) and v > 0 else 0
-    return {m: (n(i.get('max_input_tokens')), n(i.get('max_output_tokens'))) for m, i in published(store, cid).items()}
+def _size(m: dict) -> tuple:
+    """(context, output) tokens a provider's own list or a gateway's model_info states for one model, 0 for one it does not say - by the field each
+    documents: Anthropic and LiteLLM max_input_tokens, OpenRouter context_length and top_provider, Groq context_window, vLLM max_model_len."""
+    top = m.get('top_provider') if isinstance(m.get('top_provider'), dict) else {}
+    n = lambda d, *ks: next((int(d[k]) for k in ks if isinstance(d.get(k), (int, float)) and d[k] > 0), 0)
+    return (n(m, 'max_input_tokens') or n(top, 'context_length') or n(m, 'context_length', 'context_window', 'max_model_len'),
+            n(m, 'max_output_tokens', 'max_completion_tokens') or n(top, 'max_completion_tokens') or (n(m, 'max_tokens') if m.get('type') == 'model' else 0))
+def sizes(store, cid: int, ask: bool = True) -> dict:
+    "{model: (context, output) tokens} card `cid`'s provider states: its list as last read (refresh_models), else (`ask`) what its gateway publishes."
+    if kept := (_models_cache.get(int(cid)) or (0, {}))[1].get('sizes'): return kept
+    return {m: _size(i) for m, i in published(store, cid).items()} if ask else {}
 
 
 def priced(store, cid: int, model: str, usage: dict):
@@ -1447,7 +1455,9 @@ def refresh_models(store, cid: int) -> dict | None:
     try: conf = json.loads(c.get('ConfigJson') or '{}')
     except ValueError: conf = {}
     try:
-        out = {'models': list_models(c['Type'], conf, c.get('Secret') or '')}
+        out = {'models': list_models(c['Type'], conf, c.get('Secret') or '', said := {})}
+        # ...how much each takes, by the same list or its gateway's own: what a harness is told of the model it runs (harness.row)
+        if said := {**said, **{m: z for m, i in published(store, cid).items() if any(z := _size(i))}}: out['sizes'] = said
         # ...and what it can DRAW with, beside what it can chat with: images.pick draws through an AI card whose list has an image model
         if ims := image_models(c['Type'], conf, c.get('Secret') or ''): out['images'] = ims
     except NotAsked: return connector_models(store, cid)
@@ -1479,7 +1489,7 @@ def connector_models(store, cid: int, *, for_picker: bool = False) -> dict | Non
     if for_picker and c['Type'] == 'hipaa_ai':
         ms = [m for m in ms if not is_claude_model(m)]
     own = [m for m in dict.fromkeys(str(conf.get(k) or '').strip() for k in ('model', 'deployment', 'light_model')) if m in ms]
-    return {**hit[1], 'models': [*own, *(m for m in ms if m not in own)]}
+    return {**{k: v for k, v in hit[1].items() if k != 'sizes'}, 'models': [*own, *(m for m in ms if m not in own)]}
 
 
 def listed(store, cid: int, model: str) -> bool:
@@ -1488,7 +1498,7 @@ def listed(store, cid: int, model: str) -> bool:
     return not ms or split_effort(model)[0] in ms
 
 
-def _list_models(t, cfg: dict, key: str) -> list:
+def _list_models(t, cfg: dict, key: str, sizes: dict = None) -> list:
     """The model ids this key can actually call, from the provider's own list endpoint - so the picker never offers a name the
     account does not have. Azure names what you DEPLOYED (that is what a request carries), so it is its deployments, or the resource's base models when the
     deployments list is closed to this key. RAISES on a provider that answers with an error: an empty list would read as "none exist"."""
@@ -1517,7 +1527,9 @@ def _list_models(t, cfg: dict, key: str) -> list:
         url, h, k = f'{base}/models', ({'Authorization': f'Bearer {key}'} if key else {}), 'data'
     r = requests.get(url, headers=h, timeout=GATEWAY_WAIT if t == 'hipaa_ai' else 15)
     if r.status_code != 200: raise RuntimeError(f'{t} answered {r.status_code}: {str(r.text)[:160]}')
-    return sorted({m.get('id') for m in (r.json().get(k) or []) if m.get('id')})
+    rows = [m for m in r.json().get(k) or [] if m.get('id')]
+    if sizes is not None: sizes.update({m['id']: z for m in rows if any(z := _size(m))})
+    return sorted({m['id'] for m in rows})
 
 
 # AN OPENAI-COMPATIBLE PROXY IN FRONT OF ANOTHER MODEL (an access-code card, any proxy that routes to several models) speaks the schema loosely: it

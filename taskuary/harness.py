@@ -597,13 +597,18 @@ def row(store, name: str, chosen: str = '') -> dict | None:
     # ...WRITTEN ONCE PER WHAT IT SAYS (2026-12-03): every brain lookup asks whether a card runs here (why_not), and each built Codex's whole
     # catalogue, read both files back and compared them - a sixth of a task open's server time. The same card, binary and settings, with its
     # files as they were left, is the same row
-    key = (h, _stamp(cmd), json.dumps(cfg, sort_keys=True, default=str), model, base, strong, chosen, label, str(d), relay.token(srv, cid))
+    from . import llm
+    runs = [m for m in dict.fromkeys((model, split_pick(strong)[0], chosen)) if m]
+    of = lambda said: {m: said[m] for m in runs if m in said}            # ...the size of each model it may run, as its provider's list states it
+    key = (h, _stamp(cmd), json.dumps(cfg, sort_keys=True, default=str), model, base, strong, chosen, label, str(d), relay.token(srv, cid), str(of(llm.sizes(store, cid, ask=False))))
     if (hit := _ROWS.get(cid)) and hit[0] == key and hit[1] == _mtimes(hit[2]): return dict(hit[3])
     if h == 'codex':
         home = d / 'codex'; home.mkdir(exist_ok=True)
         # ...THE CHATGPT SIGN-IN'S MODELS ARE CODEX'S OWN: its catalogue's entries and their windows stand, each called directly (DIRECT)
         plan = t == 'chatgpt'
-        window = int(cfg.get('context_window') or 0) or (None if plan else 1_000_000)
+        # ...the card's own number, else the smallest its models' list states - one window for all it may run: told a million for a smaller one,
+        # Codex never compacts in time - else a million
+        window = int(cfg.get('context_window') or 0) or (None if plan else min((c for c, _ in of(llm.sizes(store, cid)).values() if c), default=1_000_000))
         cat = home / 'models.json'
         try: _write(cat, json.dumps({'models': [{**own_entry(m), **DIRECT} for m in bundled_all(cmd)]} if plan else
                                     catalog(cmd, [x for x in dict.fromkeys((model, split_pick(hard)[0], chosen)) if x], window)))
@@ -616,9 +621,8 @@ def row(store, name: str, chosen: str = '') -> dict | None:
     else:
         strong = split_pick(strong)[0]
         f = d / 'opencode.json'
-        from . import llm
-        said = llm.sizes(store, cid); window = int(cfg.get('context_window') or 0)
-        sizes = {m: (window or said.get(m, (0, 0))[0], said.get(m, (0, 0))[1]) for m in (model, strong, chosen) if m}
+        said = of(llm.sizes(store, cid)); window = int(cfg.get('context_window') or 0)
+        sizes = {m: (window or said.get(m, (0, 0))[0], said.get(m, (0, 0))[1]) for m in runs}
         _write(f, json.dumps(opencode_config(label, base, model, strong, chosen, t, sizes), indent=2))
         # ...AND ITS PLUGIN PACKAGE IS NOT FETCHED EITHER: OpenCode installs @opencode-ai/plugin into its config folder as it starts, on its one thread - a
         # card's first task stood silent for 80 s (1.19.6). npm reads this file in that folder alone: a command the agent runs keeps its network

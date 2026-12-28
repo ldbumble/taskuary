@@ -2,6 +2,10 @@
 
 What each release changed, newest first. Ask the Assistant "what changed in the last update?" and it reads this page.
 
+## 0.5.1.26 - 2026-12-28
+
+- An agent finishes on the website what its connection cannot do; a delete's card names what goes
+
 ## 0.5.1.25 - 2026-12-28
 
 - Offer Acropora Email for Outlook and Teams while keeping custom registration the default

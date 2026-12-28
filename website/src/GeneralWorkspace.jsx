@@ -809,7 +809,7 @@ function AssistantThread({ task, onAsked, onStop, selectionRef, attachmentsRef, 
     if (!w && !files.length) return;
     // ...the box as he sent it: his line comes up from behind it, and it draws in to one line (landLine)
     const g = gliderOf(viewport.current), box = viewport.current?.closest(".tq-aui-thread")?.querySelector(".tq-aui-composer"), boxAt = box?.getBoundingClientRect();
-    if (g && boxAt) { g.lands(); g.box = boxAt.top; requestAnimationFrame(() => boxDrawsIn(box, boxAt)); }
+    if (g && boxAt) { g.look(); g.lands(); g.box = boxAt.top; requestAnimationFrame(() => boxDrawsIn(box, boxAt)); }
     if (given == null) c.setText("");
     if (files.length) onClearAttachments(null);
     const id = `l${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`, sel = selectionRef.current || {};
@@ -872,16 +872,24 @@ function AssistantThread({ task, onAsked, onStop, selectionRef, attachmentsRef, 
     let was = v.scrollTop, used = -Infinity, mark = null, opened = null, held = v.scrollTop;
     // ...what is placed at once is drawn as one glide (chatGlide): only what comes in at the end he is held at - never his typing, a change of width,
     // or a chat still measuring itself as it opens
-    const g = glider(v, el, { find: (r) => rowNow(el, r), riders: () => seats(v.parentElement) }), openedAt = performance.now(); let long = el.offsetHeight;
-    const glides = (at) => { const moves = stick.current && performance.now() - openedAt > 700 && (at || g.landing()), by = g.look(moves); if (moves && Math.abs(by) > 1) g.go(by); };
-    pinned.current = () => glides(true);
+    const g = glider(v, el, { find: (r) => rowNow(el, r), riders: () => seats(v.parentElement) });
+    // Only new content can start a glide. A scroll notification or a delayed
+    // measurement of the opening rows must never replay the distance travelled.
+    const glides = (arrived) => {
+      const moves = stick.current && (arrived || g.landing()), by = g.look(moves);
+      // The composer can shrink in the same frame. Include its signed offset
+      // so a multiline send doesn't push the old text down before it rises.
+      if (moves && Math.abs(by) > 1) g.go(by);
+    };
+    const arrived = () => lastRow(el) !== rowNow(el, last.current);
+    pinned.current = () => glides(arrived());
     const mine = () => { used = performance.now(); opened = null; }, down = () => { used = Infinity; opened = null; };
     // ...the row it opened on, else held at the end its last row, else the row he was reading (chatStream.anchorOf): kept where it stood through a change of size
     const at = (r) => (r ? { el: r, off: r.getBoundingClientRect().top - v.getBoundingClientRect().top } : null);
     const hold = () => { mark = opened || (stick.current ? at(lastRow(el)) : anchorOf(v, el)); held = v.scrollTop; };
     // ...his wheel up lets go of the bottom at once (chatStream.wheelLetsGo)
-    const wheel = (e) => { mine(); if (g.yield()) was = v.scrollTop; if (wheelLetsGo(v, e)) stick.current = false; };
-    const touch = () => { mine(); if (g.yield()) was = v.scrollTop; };
+    const touch = () => { mine(); pressAt.current = -Infinity; if (g.yield()) was = v.scrollTop; };
+    const wheel = (e) => { touch(); if (wheelLetsGo(v, e)) stick.current = false; };
     const place = () => { v.scrollTop = openAt(v, el, key); stick.current = atChatBottom(v); was = v.scrollTop; foot.current = footOf(v, Infinity); last.current = lastRow(el);
       const r = openRow(el, key); opened = r ? at(r) : null; };
     const on = () => { const by = v.scrollTop - held; stick.current = heldAtEnd(stick.current, { view: v, was, own: performance.now() - used < 1500 }); was = v.scrollTop; foot.current = footOf(v, foot.current);
@@ -900,8 +908,8 @@ function AssistantThread({ task, onAsked, onStop, selectionRef, attachmentsRef, 
       // the view is shown from its top, and he reads on from there by himself. What it opened on stays the row held while only rows above it change
       else if (stick.current && !(opened && !followsNew(el, last.current) && v.clientWidth === wide)) { opened = null; v.scrollTop = followAt(v, el, true, { last: last.current, foot: foot.current, wide }); stick.current = atChatBottom(v); }
       else { if (mark) mark.el = rowNow(el, mark.el); const d = anchorShift(v, mark); if (Math.abs(d) > 1) { v.scrollTop += d; held = v.scrollTop; } stick.current = (stick.current && atChatBottom(v)) || foldHolds(v, folding === "shut"); }
-      const same = v.clientWidth === wide, grew = el.offsetHeight !== long; long = el.offsetHeight;
-      foot.current = footOf(v, foot.current); last.current = lastRow(el); wide = v.clientWidth; folding = false; hold(); glides(same && grew);
+      glides(v.clientWidth === wide && arrived());
+      foot.current = footOf(v, foot.current); last.current = lastRow(el); wide = v.clientWidth; folding = false; hold();
     };
     // ...and the rows that brings near the view are drawn in the same beat, what he reads held through that too
     // Leave room for the network tabs, author and video controls. Measure only
@@ -925,7 +933,15 @@ function AssistantThread({ task, onAsked, onStop, selectionRef, attachmentsRef, 
     const fold = (e) => { const b = e.target?.closest?.("[data-tq-arrived-expand], [data-tq-opens-under]"); if (!b) return;
       const at = b.getAttribute("aria-expanded") === "true" ? b : b.closest("[data-tq-item], .tq-aui-arrived") || b;
       mine(); stick.current = false; folding = b.getAttribute("aria-expanded") === "true" ? "shut" : "open"; mark = { el: at, off: at.getBoundingClientRect().top - v.getBoundingClientRect().top }; };
-    const scrolled = () => { g.bare(() => { if (folding) was = v.scrollTop; else on(); seats(v.parentElement); glides(performance.now() - used > 1500); }); if (!opened && last.current) leaveAt(key, v.scrollTop); near(true); };   // ...his spot, or where new rows carried it - never the open's own
+    const scrolled = () => {
+      g.bare(() => {
+        if (folding) was = v.scrollTop; else on();
+        seats(v.parentElement);
+        glides(false);
+      });
+      if (!opened && last.current) leaveAt(key, v.scrollTop);
+      near(true);
+    };
     const placed = () => { opened = null; stick.current = atChatBottom(v); was = v.scrollTop; foot.current = footOf(v, foot.current); hold(); };
     el.addEventListener("click", fold, true); v.addEventListener(VIEW_PLACED, placed);
     v.addEventListener("scroll", scrolled, { passive: true }); ro.observe(el); ro.observe(v);

@@ -61,6 +61,7 @@ test("a line of his moves the chat in step with its rise, and his own scroll tak
   const c = chat(); try {
     const g = glider(c.view, c.conv); assert.equal(gliderOf(c.view), g); g.lands(); assert.ok(g.landing()); g.go(60); assert.equal(c.live()[0].o.duration, LAND);
     c.view.scrollTop = 500; c.paint(30); assert.equal(g.yield(), 30); assert.equal(c.view.scrollTop, 470, "nothing moves under his finger"); assert.equal(c.live().length, 0);
+    assert.equal(g.landing(), false, "the next layout cannot restart the interrupted landing");
     globalThis.matchMedia = () => ({ matches: true }); g.go(60); assert.equal(c.live().length, 0, "still where motion is turned down");
   } finally { c.end(); }
 });

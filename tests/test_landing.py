@@ -318,6 +318,18 @@ class LandingTests(unittest.TestCase):
         self.assertTrue(out['ok']); self.assertEqual(out['pr'], 12)
         self.assertEqual(op.call_args[0][1:4], ('northwind/ledger', 'fix-rounding', 'master'))
         self.assertTrue(git(remote, 'rev-parse', 'fix-rounding'))
+        self.assertEqual(git(self.cwd, 'rev-parse', '--abbrev-ref', 'fix-rounding@{u}'), 'origin/fix-rounding')
+
+    def test_a_commit_made_as_the_push_begins_is_not_pushed_with_the_one_he_approved(self):
+        "The commit was checked, then the branch pushed by its name: one the agent made in between went to GitHub under his yes."
+        self.branch(); shown = self.sha('fix-rounding')
+        remote = tempfile.mkdtemp(); git(remote, 'init', '-q', '--bare'); git(self.cwd, 'remote', 'add', 'origin', remote)
+        real = landing._push_as_agent
+        def late(*a, **kw): commit(self.cwd, 'other.py', 'unreviewed\n'); return real(*a, **kw)
+        with mock.patch('taskuary.shellgate.repo_of', return_value='northwind/ledger'), mock.patch.object(landing, '_push_as_agent', late), \
+             mock.patch('taskuary.ci._conn', return_value={'Secret': 'tok'}), mock.patch('taskuary.github.open_pr', return_value={'number': 12, 'url': 'u'}):
+            self.assertTrue(landing.land(self.s, self.tid, 'pr')['ok'])
+        self.assertNotEqual(self.sha('fix-rounding'), shown); self.assertEqual(git(remote, 'rev-parse', 'fix-rounding'), shown)
 
 
     def connected(self, repo='northwind/ledger'):

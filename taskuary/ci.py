@@ -188,9 +188,11 @@ def push_and_open(store, task_id: int, plan: dict, body: str, actor='owner', rev
     c = _conn(store, repo)
     start = monotonic()
     if plan.get('sha') and landing.sha(plan['cwd'], branch) != plan['sha']: raise RuntimeError(landing.MOVED)
-    rc, out, err = landing._push_as_agent(store, task_id, plan['cwd'], 'push', '-u', 'origin', branch)
+    # ...THE COMMIT HE APPROVED, BY ITS HASH: pushed by the branch's name, one the agent made between the look above and git's own went with it
+    rc, out, err = landing._push_as_agent(store, task_id, plan['cwd'], 'push', '-u', 'origin', f"{plan['sha']}:refs/heads/{branch}" if plan.get('sha') else branch)
     pushed = monotonic()
     if rc: raise RuntimeError(f"the push of {branch} was refused: {TOKEN_URL.sub('https://', (err or out))[:300]} - no pull request opened")
+    if plan.get('sha'): landing._git(plan['cwd'], 'branch', f'--set-upstream-to=origin/{branch}', branch)      # ...what `-u` sets for a branch it is given by name
     try: pr = github.open_pr(c['Secret'], repo, branch, base, plan['title'], body)
     except Exception as e: raise RuntimeError(f'{branch} was pushed, but no pull request was opened: {str(e)[:300]}') from e
     opened = monotonic()

@@ -220,7 +220,8 @@ def install(app, store):
                     if t.goes: t.owed.pop()(t.goes == "yes") if done else None
                 type_into.gallery = True; terminal.type_into = type_into
         else: store.save_session(tid, "cli:claude", None, f"conv{tid}", "k")
-        ws.record(store, tid, sid, "input_needed", request_id=f"q{tid}", text=body["question"], choices=body.get("choices"), source="api")
+        ws.record(store, tid, sid, "input_needed", request_id=f"q{tid}", text=body["question"], choices=body.get("choices"), source="api") if not body.get("permit") else \
+            ws.record(store, tid, sid, "approval_needed", request_id=f"p{tid}", text=body["permit"], source="hook")        # ...or its terminal stands on a permission
         return {"taskId": tid}
 
     @app.post("/api/fixture/gallery/session")

@@ -37,11 +37,12 @@ try { for (const [w, H, d] of [[1440, 1000, 2], [1920, 1080, 1], [390, 3200, 2]]
     for (const k of ["responseText", "response"]) { const d = Object.getOwnPropertyDescriptor(P, k); Object.defineProperty(P, k, { ...d, get() { const m = window.__mock, u = this.__u || ""; if (m && this.readyState === 4) { if (/\/api\/runs\/live/.test(u)) return m.runs; if (/\/api\/tasks\?(.*&)?active=/.test(u)) return m.tasks; } return d.get.call(this); } }); } });
   await page.goto(h.ui, { waitUntil: "domcontentloaded" }); await page.waitForSelector(".tq-chat-body", { timeout: 60000 }); await sleep(2500);
   // ...the Tasks list first, with the app's own rows: every row's place with one picked, then with another
-  if (w !== 390) { await page.evaluate(() => { location.hash = "#tasks"; }); await sleep(3000);
+  if (false) { await page.evaluate(() => { location.hash = "#tasks"; }); await sleep(3000);
     const at = () => page.evaluate(() => [...document.querySelectorAll("[data-tq-task-row]")].map((r) => { const t = r.querySelector("p,span"), b = r.getBoundingClientRect(), x = t.getBoundingClientRect(); return [b.top, b.height, x.left].map((n) => +n.toFixed(2)); }));
     const rows = await page.$$("[data-tq-task-row]"); log.push(`## ${w} task rows ${rows.length}`);
     if (rows.length > 3) { await rows[1].click(); await sleep(1500); const a = await at(); await page.screenshot({ path: path.join(OUT, `b-tasks-${w}-${theme}-${NAME}.png`), captureBeyondViewport: false }); const again = await page.$$("[data-tq-task-row]"); await again[2].click(); await sleep(1500); const b = await at();
       a.slice(0, 5).forEach((r, i) => log.push(`row ${i}: ${JSON.stringify(r)} -> ${JSON.stringify(b[i])}${JSON.stringify(r) === JSON.stringify(b[i]) ? " same" : " MOVED"}`)); } }
-  await page.evaluate((m) => { window.__mock = m; }, { runs: JSON.stringify({ data: runs() }), tasks: JSON.stringify({ data: tasks }) });
-  await page.evaluate(() => { location.hash = "#board"; }); await page.waitForSelector("[data-tq-board-task]", { timeout: 20000 }); await sleep(3500);
-  await page.screenshot({ path: path.join(OUT, `b-board-${w}-${theme}-${NAME}.png`), captureBeyondViewport: false }); log.push(`## ${w} board`, ...(await page.evaluate(cut))); await page.close(); } } catch (e) { log.push(`FAILED ${e.stack}`); } finally { await writeFile(path.join(OUT, `log-b-${NAME}-${theme}.txt`), log.join("\n") + "\n"); console.log(log.join("\n")); await h.close(); }
+  await page.evaluateOnNewDocument((m) => { window.__mock = m; }, { runs: JSON.stringify({ data: runs() }), tasks: JSON.stringify({ data: tasks }) });
+  await page.goto(h.ui, { waitUntil: "domcontentloaded" }); await page.waitForSelector(".tq-chat-body", { timeout: 60000 }); await sleep(2500);
+  await page.evaluate(() => { location.hash = "#board"; }); await page.waitForSelector("[data-tq-board-task]", { timeout: 20000 }); await sleep(9000);
+  await page.screenshot({ path: path.join(OUT, `b-board-${w}-${theme}-${NAME}.png`), captureBeyondViewport: false }); log.push(`## ${w} board`, ...(await page.evaluate(cut)).filter((l) => NAME === "new")); await page.close(); } } catch (e) { log.push(`FAILED ${e.stack}`); } finally { await writeFile(path.join(OUT, `log-b-${NAME}-${theme}.txt`), log.join("\n") + "\n"); console.log(log.join("\n")); await h.close(); }

@@ -123,10 +123,10 @@ const NOTE_FIELDS = ["found", "did", "next"];
 const noteBody = (n) => String(n || "").replace(/^HANDOVER NOTE\s*/i, "").trim();
 
 const NoteChip = ({ onOpen }) => (
-  <Chip size="small" label="note" icon={<StateGlyph mark="📄" size={12} />} title="what this agent left for whoever picks the task up next"
+  <Chip size="small" label="note" icon={<StateGlyph mark="📄" size={13} />} title="what this agent left for whoever picks the task up next"
     onClick={(e) => { e.stopPropagation(); onOpen(); }}
     sx={{ ...chipSx, bgcolor: ROLES.working.tint, border: `1px solid ${ROLES.working.bd}`, color: ROLES.working.ink, cursor: "pointer",
-      "& .MuiChip-icon": { color: "inherit", ml: 0.6, mr: -0.4 } }} />
+      "& .MuiChip-icon": { color: "inherit", fontSize: 13, ml: 0.75, mr: -0.5 } }} />
 );
 
 // found / did / next as sections, each with its own colour and icon so the eye can jump
@@ -399,20 +399,19 @@ export default function BoardView({ onOpenTask, active = true }) {
                 return (
                 <Box key={t.TaskId} data-tq-board-task={t.TaskId} onClick={() => onOpenTask(t.TaskId)}
                   sx={{ ...card, ...hoverable, p: 1.1, mb: 0.9, cursor: "pointer" }}>
-                  <Box sx={{ display: "flex", gap: 0.75, alignItems: "baseline" }}>
-                    <Typography variant="body2" sx={{ color: INK, fontWeight: 600, fontSize: 12.5, lineHeight: 1.35, flex: 1, minWidth: 0, overflowWrap: "anywhere",
-                      display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical", overflow: "hidden" }}>
-                      {t.Title}
-                    </Typography>
-                    <Typography variant="caption" sx={{ color: FAINT, fontSize: SMALL, whiteSpace: "nowrap", flexShrink: 0 }}>{timeAgo(t.CreatedAt)}</Typography>
-                  </Box>
+                  <Typography variant="body2" sx={{ color: INK, fontWeight: 600, fontSize: 12.5, lineHeight: 1.35, overflowWrap: "anywhere", textWrap: "pretty",
+                    display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical", overflow: "hidden" }}>
+                    {t.Title}
+                  </Typography>
                   <Box sx={{ display: "flex", alignItems: "center", gap: 0.6, mt: 0.35, minWidth: 0 }}>
                     <ChannelIcon channel={t.Source} sx={{ fontSize: 13, flexShrink: 0 }} />
                     <Typography noWrap data-tq-board-who="" title={[t.ref, t.Kind, who && on ? `${who}, running for ${on}` : who].filter(Boolean).join(" · ")}
-                      sx={{ color: FAINT, fontSize: SMALL, minWidth: 0 }}>
+                      sx={{ color: FAINT, fontSize: SMALL, flex: 1, minWidth: 0 }}>
                       <Box component="span" sx={{ color: "var(--tq-link, #55697a)", fontWeight: 600, fontVariantNumeric: "tabular-nums" }}>{t.ref}</Box>
-                      {who && <Box component="span" sx={t.RunStatus === "error" ? { color: "var(--tq-danger, #6b2733)" } : {}}>{` · ${who}`}</Box>}{on ? ` for ${on}` : ""}
+                      {who ? ` · ${who}` : ""}{on ? ` for ${on}` : ""}{t.RunStatus === "error" && <Box component="span" sx={{ color: "var(--tq-danger, #6b2733)" }}> · failed</Box>}
                     </Typography>
+                    {/* ...its age closes this line, so the title has the whole width */}
+                    <Typography variant="caption" sx={{ color: FAINT, fontSize: SMALL, whiteSpace: "nowrap", flexShrink: 0 }}>{timeAgo(t.CreatedAt)}</Typography>
                   </Box>
                   {t.Skill && (
                     <Typography variant="caption" title={t.Skill.uses?.length ? `uses ${t.Skill.uses.join(", ")}` : ""}

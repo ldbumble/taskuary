@@ -516,7 +516,7 @@ def acp_steps(updates: list) -> list:
             # ...a step that failed says why in his words (say.step_why) - its output stays for the agent and the open row
             if s.get('status') == 'failed':
                 from . import say
-                s['why'] = say.step_why(s.get('output') or s.get('out'))
+                s['why'] = say.step_why(s.get('output') or s.get('out'), ran=bool(s['args'].get('command') or s['args'].get('cmd')))
             loc = next((l['path'] for l in u.get('locations') or [] if isinstance(l, dict) and l.get('path')), '')
             if loc and not any(s['args'].get(k) for k in _PATHS): s['args']['file_path'] = loc
             if (diffs := [c for c in u.get('content') or [] if isinstance(c, dict) and c.get('type') == 'diff']):

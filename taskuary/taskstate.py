@@ -103,10 +103,13 @@ def browser_acts(store, tid: int) -> list:
             if proposals._action(r) in proposals.HELD_ACTS and proposals._action(r) != 'page_step']
 
 
-def _chat_resting(store, t: dict) -> str | None:
-    "An open chat task with no live agent: 'blocked' while its question is open, 'agentdone' once it has answered, else None."
-    from .general import ASSISTANT_TYPE, handles, is_dock
-    if not handles(t) or is_dock(t) or t.get('Status') not in ('open', 'in_progress'): return None
+def _chat_resting(store, t: dict, last) -> str | None:
+    """An open chat task with no live agent: 'blocked' while its question is open, 'agentdone' once it has answered, else None. A coding task whose
+    session closed for being idle rests the same way: read by its assignee alone, finished work turned into "waiting to start" half an hour on.
+    `last`: its newest worker event, read when asked (TaskState.last)."""
+    from .general import handles, is_dock
+    if is_dock(t) or t.get('Status') not in ('open', 'in_progress'): return None
+    if not handles(t) and (last() or {}).get('Kind') != 'idled': return None
     if open_question(store, t['TaskId']): return 'blocked'
     if his_press(store, t['TaskId']): return 'approve'          # an email it set up waits for your Send, never "agent done"
     return turn_outcome(store, t['TaskId'])
@@ -429,7 +432,7 @@ class TaskState:
         if left: return left
         # A CHAT AGENT NOT RUNNING - idled out, or the server restarted - reads as it did live (the owner, 2026-11-07): its open question still
         # waits on you, and a turn that asked nothing is done for now. Read off the task's saved record, never the in-memory IDLED
-        if (chat := _chat_resting(store, t)): return chat
+        if (chat := _chat_resting(store, t, self.last)): return chat
         if str(t.get('Assignee') or '').startswith('agent:') or _general_waiting(store, t): return 'queued'
         if st == 'waiting': return 'theirs'
         # ...AND A TASK NO AGENT WORKS WHOSE ONE ASK HE ANSWERED IS ANSWERED, never "on you" (walk 25, 2026-11-26: Accept pressed on an invite,

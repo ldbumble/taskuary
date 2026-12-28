@@ -3093,6 +3093,7 @@ def reads(name: str, a=None) -> bool:
 def fields_of(name: str) -> set:
     "Every field name a tool's schema names, nested ones too - what a missing-key failure may fairly blame on the call."
     return set(re.findall(r'"(\w+)": \{', json.dumps(spec(name)[1]))) - {'properties', 'items', 'additionalProperties'}
+SAME_CALL = 'the same call gets the same answer until that changes'
 def failed(name: str, e: Exception, a: dict = None) -> str:
     "Call `a` of `name` failing, in plain words - never a type name or traceback: the call made right where it was at fault, else the way on."
     detail, known = getattr(e, 'detail', None), name in TOOLS or name in HANDS          # an HTTPException from a door: its words are the refusal
@@ -3117,9 +3118,13 @@ def failed(name: str, e: Exception, a: dict = None) -> str:
     # a door's FORBIDDEN (403: who or what it is, never how it was asked) is not made right by sending it again, so its step is the way past it
     if not step and known and getattr(e, 'status_code', None) == 403:
         step = 'go on with what does not hang on it - the same call is answered the same'
-    return _said(said.strip()[:1000] or 'it was refused, and said nothing about why',
-                 step or call_of(name, {k: v for k, v in a.items() if k in ('type', 'connector_id', TYPED) or (spec(name)[1]['properties'].get(k) or {}).get('enum')}
-                                 if known and isinstance(a, dict) else None))
+    if not step:
+        step = call_of(name, {k: v for k, v in a.items() if k in ('type', 'connector_id', TYPED) or (spec(name)[1]['properties'].get(k) or {}).get('enum')}
+                       if known and isinstance(a, dict) else None)
+        # ...nor the call it made, word for word (his task, 2026-12-28: `propose {"kind": "git", "how": "merge"}` refused and handed back three times)
+        # ...a connected system's own refusal aside: it may answer the same call otherwise a minute on
+        if known and isinstance(a, dict) and name != 'run_system' and not a.get(TYPED) and (m := re.fullmatch(r'call (\w+) (\{.*\})', step, re.S)) and m[1] == name and all(a.get(k) == v for k, v in json.loads(m[2]).items()): step = SAME_CALL
+    return _said(said.strip()[:1000] or 'it was refused, and said nothing about why', step)
 
 
 # ── wiring it into a session ───────────────────────────────────────────────────────────────────────────────────────────────────────

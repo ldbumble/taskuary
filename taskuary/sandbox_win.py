@@ -223,8 +223,9 @@ def _set_alone(path, pd, acl):
 
 # ...AND A DENIED FOLDER THAT HOLDS ITS WORK FOLDERS IS LISTED, BY NAME ONLY (the real-data audit, 2026-12-08: vitest in a task's own work folder
 # died "Cannot read directory ../../../..: Access is denied" - esbuild, vite and tsc read every folder up the tree for their config): the folder
-# above a part allowed back may be listed; every file in it, and every other denied place, stays shut
-LIST = 0x1                                                     # FILE_LIST_DIRECTORY
+# above a part allowed back may be listed; every file in it, and every other denied place, stays shut. ...as those tools open it: Go asks for
+# GENERIC_READ, so a deny of the folder's own attributes and ACL refused the listing it was let through for (his tasks, 2026-12-28)
+LIST = 0x1 | 0x8 | 0x20000                                     # FILE_LIST_DIRECTORY | FILE_READ_EA | READ_CONTROL
 def holds(d, policy: dict) -> bool:
     "Does denied place `d` hold a part allowed back?"
     d = os.path.join(os.path.normcase(os.path.abspath(d)), '')

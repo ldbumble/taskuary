@@ -315,6 +315,18 @@ class FiledLineJoinsTheWorkTests(unittest.TestCase):
         m = s.get_message(pic['message_id'])
         self.assertEqual((m['TaskId'], m['Status'], s.get_task(tid)['Status']), (tid, 'routed', 'open'))      # moved onto the work, never deleted
 
+    def test_a_line_its_open_task_already_had_is_no_fyi_when_the_task_is_closed(self):
+        """His live app, 2026-12-28: a mail filed onto his open task was read and answered by its agent; he marked the task done and the same
+        mail came back as an FYI. Only what arrives after the close is news there."""
+        from datetime import datetime
+        from taskuary import processing_unread as pu
+        s = store(); tid = finished_task(s); s.set_setting(pu.FILED_SINCE, '2026-01-01 00:00:00', 't')
+        pic, _ = arrived(s, mail(**PICTURE), 'fyi')
+        s._exec("UPDATE message SET CreatedAt='2026-11-02 09:00:00' WHERE MessageId=?", (pic['message_id'],))
+        closed = lambda at: (s._exec('UPDATE task SET ClosedAt=? WHERE TaskId=?', (at, tid)), [c['mid'] for c in pu.filed_news(s, datetime(2026, 11, 2, 12))])[1]
+        self.assertEqual(closed('2026-11-02 09:10:00'), [])                   # it was on the task before he closed it
+        self.assertEqual(closed('2026-11-02 08:50:00'), [pic['message_id']])  # ...and one that came after the close still shows
+
     def test_all_read_on_filed_news_receipts_only_the_visible_mail(self):
         from taskuary import processing_unread as pu
         s = store(); tid = finished_task(s)

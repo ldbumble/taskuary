@@ -486,7 +486,7 @@ def propose(store, tid: int, how: str, why: str = '', actor: str = 'agent') -> d
     repo he connected is opened at once (_draft_pr), and is still his to merge. A push is never
     asked here - it is the agent's own `git push` (PUSHED_BY_SHELL). `how` '': it asked to land with no pick of its own, and none is marked."""
     how = str(how or '').strip().lower()
-    if how in ('push', 'deploy'): raise ValueError(PUSHED_BY_SHELL)
+    if how in ('push', 'deploy'): raise pushed_by_shell()
     if how and how not in HOW: raise ValueError(f"how is one of: {', '.join(HOW)}")
     r = record(store, tid)
     # ...raised again after it was passed (pass_over): asking is the agent's to judge, never refused - its card is live again
@@ -555,15 +555,19 @@ def _draft_pr(store, tid: int, s: dict) -> dict | None:
 # always. show where it raised like everything else"): the agent's own `git push`, held for his press where the rulebook says, its card the
 # exact command - asked as a card it is told so, wherever it asks
 GIT_ACTS = frozenset({'push_direct', 'land', 'open_pr'})      # ...by the act's own name: an agent asks with propose kind git (agenttools.GIT_HOW)
-PUSHED_BY_SHELL = ("no card was raised: a push is your own `git push`, run in your shell. Next: run it there - a push to the default branch, a "
-                   "force or a delete waits for his press with that exact command on its card, and a branch of your own goes at once.")
+PUSHED_BY_SHELL = "no card was raised: a push is your own `git push`, run in your shell"
+def pushed_by_shell() -> ValueError:
+    "...with its way on as the answer's own next step: a call refused with none was handed the same `propose` again (agenttools.failed)."
+    from .agenttools import refusal
+    return ValueError(refusal(PUSHED_BY_SHELL, "run it there - a push to the default branch, a force or a delete waits for his press with that exact "
+                              "command on its card, and a branch of your own goes at once"))
 
 
 def from_proposal(store, tid: int, p: dict) -> dict | None:
     "A proposed git act as the landing card's question (propose) - None when it is not one, or the task has no branch of its own to land."
     a = str((p or {}).get('action') or '').strip()
     if a not in GIT_ACTS: return None
-    if a == 'push_direct': raise ValueError(PUSHED_BY_SHELL)       # ...walled too: its shell's `git` is the gate's, run as him (shellgate.git_run)
+    if a == 'push_direct': raise pushed_by_shell()       # ...walled too: its shell's `git` is the gate's, run as him (shellgate.git_run)
     s = state(store, tid)
     if not (s and s['own'] and (s['owed'] or s.get('passed'))): return None       # ...a passed question is raised again
     return propose(store, tid, 'pr' if a == 'open_pr' else '', str(p.get('why') or ''))       # ...the agent's own pick: `land` marks none
@@ -641,7 +645,7 @@ def land(store, tid: int, how: str, actor: str = 'owner') -> dict:
 
 
 def _land(store, tid: int, how: str, actor: str) -> dict:
-    if how in ('push', 'deploy'): raise ValueError(PUSHED_BY_SHELL)
+    if how in ('push', 'deploy'): raise pushed_by_shell()
     if how not in HOW: raise ValueError(f"how is one of: {', '.join(HOW)}")
     s = state(store, tid)
     if s and s.get('passed'):

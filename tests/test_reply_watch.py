@@ -112,6 +112,21 @@ def test_teams_copy_resumes_once_with_edit_without_sending(s):
     assert 'went' not in receipt and 'turned it down' not in receipt
 
 
+@pytest.mark.parametrize('status', sorted({*verdicts.VERB2STATUS.values()} - {'closed_unsent'}))
+def test_a_reply_he_pressed_stays_in_the_chat_whatever_he_pressed(s, status):
+    "His live app, 2026-12-28: he pressed Copy on a Teams reply and the card was gone from the chat - its state was in no list of the ones drawn."
+    from taskuary import chatlog
+    tid, rid = teams_draft(s)
+    # ...as his page had it: the row carries no words of its own (chatlog._drawn reads its state alone)
+    def drawn():
+        with mock.patch.object(chatlog, '_drawn', side_effect=lambda r, real=chatlog._drawn: real({**r, 'View': None, 'Body': bare(r['Body'])})):
+            return [c for i in chatlog.read(s, tid)['items'] for c in [i, *(i.get('cards') or [])] if c.get('review') == rid]
+    bare = lambda b: json.dumps({k: v for k, v in json.loads(b or '{}').items() if k != 'was'})
+    assert drawn(), 'it waits in the chat'
+    s.decide_review(rid, status, 'Please send the report Friday.', 'owner', was=('pending',))
+    assert s.get_review(rid)['Status'] == status and drawn(), f'{status}: the card left the chat'
+
+
 def test_teams_copy_answers_a_waiting_call_without_a_second_wake(s):
     from taskuary import agenttools, presswait
     tid, rid = teams_draft(s)

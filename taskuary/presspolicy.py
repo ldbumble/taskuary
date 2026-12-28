@@ -76,6 +76,10 @@ TABLE = {
     # the agent is asked which, and the delete that names it is judged as any other - its task's own runs, his is his card
     'delete_unread':     Rule(NEVER, 'it deletes files without saying which ones',
                               "Put the delete on the command line with its exact path (rm <full path>): this task's own files go at once, anything else is a card for the owner."),
+    # ...and of that data, where the tasks work: no sign-in is there, and an agent one folder up from its own was told there was (his tasks,
+    # 2026-12-28: 31 of them stopped on it) - judge names the task's own folders after it
+    'other_work':        Rule(NEVER, "it is outside this task's own folders, where other tasks' work is kept",
+                              "A finished file of any task is read from the outputs folder."),
     'secret':            Rule(NEVER, "where sign-ins and keys are kept is never read or changed by an agent - not even with the owner's yes",
                               "Go on with the task from what it holds; what only the owner has is one question to him in the task."),
     'signature':         Rule(NEVER, "his saved signature is placed only by Taskuary's own sign-form door",

@@ -350,11 +350,13 @@ def _drawn(r: dict) -> bool:
     """A row of another card (`held`: a row of a card of many, a step on the card he pressed) is drawn on that card; every other card where it
     was raised, whatever else waits (the owner, 2026-12-01: "show where it raised like everything else"). And a
     letter that never had words is no card he saw (walk 4, 2026-11-19: a greyed "Subject / Attach a file / Send" stood where a newer draft
-    replaced an empty one): once it is not his to press it draws nowhere."""
+    replaced an empty one): once it is not his to press it draws nowhere - but one HE pressed, with any verb there is, always stays (his Copy, 2026-12-28)."""
     if r['Kind'] != 'card': return True
     b = json.loads(r['Body'] or '{}')
     was = b.get('was') or r.get('View') and (json.loads(r['View']).get(str(b.get('review'))) or {}).get('was')      # ...a settled one's, its View's
-    return not (b.get('what') in ('draft', 'draft_reply', 'slot') and not was and r['State'] not in ('pending', 'approved', 'edited', 'sent'))
+    from .verdicts import VERB2STATUS
+    kept = {'pending', 'sent', *VERB2STATUS.values()} - {'closed_unsent'}
+    return not (b.get('what') in ('draft', 'draft_reply', 'slot') and not was and r['State'] not in kept)
 
 
 def _item(r: dict) -> dict:

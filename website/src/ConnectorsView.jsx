@@ -34,7 +34,7 @@ import { connectTool, signState, toolGuide } from "./videoSignIn.js";
 import { removeWords, usedBy } from "./connectorUses.js";
 import { nothingMatches } from "./searchHits.js";
 import { NoCard } from "./NoCard.jsx";
-import { PANEL, PANEL2, BORDER, DIM, FAINT, INK, label, mono } from "./theme.jsx";
+import { PANEL, PANEL2, BORDER, DIM, FAINT, INK, RISE, label, mono } from "./theme.jsx";
 import { ChannelIcon, StatusDot, timeAgo, Crumb, UnderTabs, Empty, FilterPills, SideRail, Confirm, ConfirmDelete } from "./ui.jsx";
 import { UndoLine, removeNow } from "./Removed.jsx";
 import { AllowFiles, GoogleFiles, MS_FILES_HINT } from "./FileAccess.jsx";
@@ -2115,7 +2115,7 @@ export const ConnCard = ({ c }) => {
       sx={{ ...FOCUS_RING, bgcolor: st.bg, border: `1px solid ${st.border}`, boxShadow: ring || "none", borderRadius: 2.5, p: 1.6, boxSizing: "border-box",
         opacity: c.planned ? 0.5 : connState(c) === "off" ? 0.85 : 1, cursor: c.planned ? "default" : "pointer",
         transition: "border-color .15s, box-shadow .15s",
-        ...(c.planned ? {} : { "&:hover": { boxShadow: [ring, "0 2px 8px rgba(47,107,79,.12)"].filter(Boolean).join(", ") } }) }}>
+        ...(c.planned ? {} : { "&:hover": { boxShadow: [ring, RISE].filter(Boolean).join(", ") } }) }}>
       <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
         <Box sx={{ width: 30, height: 30, borderRadius: 2, bgcolor: "var(--tq-inset, #e9e3d8)", flexShrink: 0,
           display: "flex", alignItems: "center", justifyContent: "center" }}>
@@ -2701,7 +2701,7 @@ export default function ConnectorsView({ onNavigate, browse = null, browseState 
       detail, openKey: browseState.open || (conn ? `c${conn.ConnectorId}` : ""),
       openLabel: openCard ? `the ${openCard.title} connector card (Connections), ${{ on: "connected: ", failing: "needs attention: " }[cardState(openCard)] || ""}${(openCard.status || openCard.desc || "").replace(/\s+/g, " ")}` : conn ? `the ${conn.Name} connector card (Connections)` : "",
       search: <BrowseSearch name="Search connectors" value={q} onChange={search} words={pageWords} />,
-      query: asking ? q : "", plain: said.plain, empty: "Nothing in this section yet.", noneAction: said.plain ? <NoCard q={said.plain} onSignins={toSignins} /> : null,
+      query: asking ? q : "", plain: said.plain, empty: "Nothing in this section yet.", noneAction: said.plain ? <NoCard center q={said.plain} onSignins={toSignins} /> : null,
       // a card removed is gone, and the page back on the list: its Undo stands here (RemoveConnection)
       tools: <UndoLine kinds={["connection"]} onRestored={load} sx={{ mt: 1.25, mb: 0 }} />,
     });
@@ -2727,7 +2727,7 @@ export default function ConnectorsView({ onNavigate, browse = null, browseState 
 
       {q ? (
         <Box>
-          {!hits.length ? <><Empty>{nothingMatches(q, "Connections")}</Empty><Box sx={{ mt: 1 }}><NoCard q={q} onSignins={toSignins} /></Box></> : (
+          {!hits.length ? <><Empty>{nothingMatches(q, "Connections")}</Empty><Box sx={{ mt: 1 }}><NoCard center q={q} onSignins={toSignins} /></Box></> : (
             <>
               <Typography variant="caption" sx={{ color: FAINT, display: "block", mb: 1 }}>
                 {hits.length} {hits.length === 1 ? "result" : "results"}
@@ -3869,7 +3869,7 @@ function CloudObjects({ conn, meta, objects, reload }) {
         {busy ? "Discovering…" : objects.length ? "Re-run discovery" : "Discover what I can access"}
       </Button>
       {!objects.length ? (
-        <Empty>Nothing discovered yet — save the credentials above and press Discover.</Empty>
+        <Empty title="Nothing discovered yet">Save the credentials above and press Discover.</Empty>
       ) : (
         <>
           <Box sx={{ display: "flex", gap: 1, alignItems: "center", flexWrap: "wrap", mb: 1 }}>

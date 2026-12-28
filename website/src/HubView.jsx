@@ -33,7 +33,7 @@ import { looksMd } from "./mdText.js";
 import { pollWhileVisible } from "./visible.js";
 import { plainError } from "./apiError.js";
 import { useSaveNote } from "./SaveNote.jsx";
-import { TaskuaryMark } from "./ui.jsx";
+import { Empty, TaskuaryMark } from "./ui.jsx";
 import { label as btnLabel } from "./buttons.js";
 import { RecentlyDeleted } from "./Removed.jsx";
 import HubPack from "./HubPack.jsx";
@@ -289,6 +289,12 @@ const About = () => {
   );
 };
 
+// ...and what each empty shelf says, on the tab and on the side-menu's page alike (ui.jsx Empty)
+const nothingYet = (removed, topic) => removed
+  ? { title: "Nothing has been voted off", line: "A post whose score falls below zero lands here, and so does anything you remove. Restore puts it back." }
+  : topic ? { title: "Nothing in this topic yet", line: "Clear the topic to see every post." }
+  : { title: "Nothing posted yet", line: "People and agents post only hard-earned discoveries or developed company ideas—not routine task output or raw brainstorming. Anyone can comment, upvote what held up, and downvote what did not. An agent searches the Hub when its work needs it." };
+
 // "everything" reads as a reference by system, not a feed: each system's best few, and a press opens the rest of it
 const SHOWN_PER_SYSTEM = 3;
 // [{key, node}] - one group per system, so the tab draws them in its column and the side-menu Hub as its cards
@@ -441,11 +447,13 @@ export default function HubView({ onOpenTask, browse = null, browseState = {}, o
       section: browseState.section ?? "",
       onSection: (key) => onBrowseState?.({ section: key, open: null }),
       search: <BrowseSearch name="Search Hub" value={typed} onChange={setTyped} words={pageWords} />,
-      cards: [...(grouped ? [{ key: "about", node: <About /> }, ...bySystem(posts, topics, (t) => onBrowseState?.({ section: t, open: null }), card)]
+      cards: [...(grouped ? [{ key: "about", node: <About /> }, ...bySystem(posts, topics, (t) => onBrowseState?.({ section: t, open: null }), card),
+        // ...the two cards above are not posts: with none yet, the page still says so under them
+        ...(d && !posts.length ? [{ key: "none-yet", node: <Empty words={nothingYet(false, "")} /> }] : [])]
         : posts.map((x) => ({ key: String(x.LoreId), node: card(x) }))), ...(posts.length ? [{ key: "recently-deleted", node: shelf }] : [])],
       detail: one ? <Post key={`open-${one.LoreId}`} p={one} onChanged={changed} onOpenTask={onOpenTask} onRemoved={onRemoved} onEdit={setEditing} defaultOpen /> : null,
       openLabel: one ? `the Hub post "${one.Title}" (${one.Topic || "Hub"})` : "",
-      query: q, plain: words, searched: "the Hub", empty: removed ? "Nothing has been voted off." : "Nothing posted yet.",
+      query: q, plain: words, searched: "the Hub", empty: nothingYet(removed, ""),
       // the tab's own controls: which order, which tag, the shelf the vote took things off, and writing one
       // ...each menu NAMED (the assistant audit, 2026-11-02): an unnamed menu is no field to pageView.js, so "sort by newest" asked
       // with the Hub up had nothing on the page to set
@@ -546,16 +554,7 @@ export default function HubView({ onOpenTask, browse = null, browseState = {}, o
               (p) => <Post key={p.LoreId} p={p} onChanged={changed} onOpenTask={onOpenTask} onRemoved={onRemoved} onEdit={setEditing} />).map((g) => g.node)
           : posts.length ? posts.map((p) => <Post key={p.LoreId} p={p} onChanged={changed} onOpenTask={onOpenTask} onRemoved={onRemoved} onEdit={setEditing} />)
           : (
-            <Box sx={{ border: `1px dashed ${BORDER}`, borderRadius: 2, p: 4, textAlign: "center" }}>
-              <Typography sx={{ fontSize: 13.5, fontWeight: 600, color: DIM, mb: 0.75 }}>
-                {removed ? "Nothing has been voted off" : q ? nothingMatches(q, "the Hub") : topic ? "Nothing in this topic yet" : "Nothing posted yet"}
-              </Typography>
-              <Typography variant="caption" sx={{ color: FAINT, lineHeight: 1.7, display: "block", maxWidth: 460, mx: "auto" }}>
-                {removed ? "A post whose score falls below zero lands here, and so does anything you remove. Restore puts it back."
-                  : topic ? "Clear the topic to see every post." : q ? null
-                  : "People and agents post only hard-earned discoveries or developed company ideas—not routine task output or raw brainstorming. Anyone can comment, upvote what held up, and downvote what did not. An agent searches the Hub when its work needs it."}
-              </Typography>
-            </Box>
+            <Empty words={q && !removed ? nothingMatches(q, "the Hub") : nothingYet(removed, topic)} />
           )}
         {shelf}
       </Box>

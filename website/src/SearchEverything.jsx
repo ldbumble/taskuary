@@ -14,7 +14,7 @@ import { prefetchTask } from "./taskDetail.js";
 import { aloneAs, arrange, asks, channelsFor, countWords, groupsHere, hitAge, kindOf, kindsIn, lineOf, marks, messageLink, meta, nothingMatches, nothingYet, personHits, terms, totalOf } from "./searchHits.js";
 import { KIND_WORDS, added, everythingWords, parts } from "./searchWords.js";
 import { SearchLine, SearchMark, WordRows, useWords } from "./SearchField.jsx";
-import { BORDER, DIM, FAINT, INK, PANEL } from "./theme.jsx";
+import { BORDER, DIM, FAINT, INK, PANEL, REST } from "./theme.jsx";
 import { useOverlay } from "./overlays.js";
 import { NoCard } from "./NoCard.jsx";
 
@@ -52,7 +52,7 @@ export function SearchBar({ onOpen }) {
         width: { xs: 32, sm: "100%" }, height: 32, px: { xs: 0, sm: 1.1 }, cursor: "text",
         border: `1px solid ${BORDER}`, borderRadius: "9px", bgcolor: PANEL, fontFamily: "inherit", textAlign: "left",
         transition: "border-color .15s, box-shadow .15s",
-        "&:hover": { borderColor: "var(--tq-border, #cfc7bb)", boxShadow: "0 1px 3px rgba(30,50,38,.06)" } }}>
+        "&:hover": { borderColor: "var(--tq-border, #cfc7bb)", boxShadow: REST } }}>
       <SearchIcon sx={{ fontSize: 16, color: FAINT }} />
       <Box component="span" sx={{ flex: 1, fontSize: 12.5, color: FAINT, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis",
         display: { xs: "none", sm: "block" } }}>Search everything</Box>

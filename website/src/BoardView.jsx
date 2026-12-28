@@ -22,7 +22,7 @@ import { agentName, saidOf } from "./agentWork.js";
 import { isAgentKind, isGeneralKind } from "./autostart.js";
 import { onLive } from "./live.js";
 import { byTask, watchRuns } from "./liveRuns.js";
-import { GRADIENT, PANEL, PANEL2, BORDER, DIM, FAINT, INK, ROLES, card, hoverable, mono } from "./theme.jsx";
+import { GRADIENT, PANEL, PANEL2, PICKED, BORDER, DIM, FAINT, INK, ROLES, card, hoverable, mono } from "./theme.jsx";
 import { ChannelIcon, ActionChip, useAgents, codingAgent, timeAgo, Empty, IDLE_WAITING, isWaiting, StateChip, TellAgent, WorkPane, assignedAgent, paneSx } from "./ui.jsx";
 import QueuedStart from "./QueuedStart.jsx";
 import { label } from "./buttons.js";
@@ -282,7 +282,7 @@ export default function BoardView({ onOpenTask, active = true }) {
                 sx={{ display: "flex", alignItems: "center", gap: 0.6, height: 24, px: 1.1, borderRadius: 1.5,
                   fontSize: 12, fontWeight: view === o.k ? 700 : 500, cursor: "pointer",
                   color: view === o.k ? INK : DIM, bgcolor: view === o.k ? PANEL : "transparent",
-                  boxShadow: view === o.k ? "0 1px 2px rgba(30,50,38,.10)" : "none" }}>
+                  boxShadow: view === o.k ? PICKED : "none" }}>
                 {o.icon}{o.label}
               </Box>
             ))}

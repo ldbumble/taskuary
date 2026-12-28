@@ -34,6 +34,6 @@ export function RowPressLine({ press }) {
   if (!press) return null;
   const failed = press.state === "failed";
   return <div data-tq-row-press={press.state} role={failed ? "alert" : "status"}
-    style={{ fontSize: 12.5, padding: "0 0 8px 36px", color: failed ? "var(--tq-danger, #6b2733)" : "var(--tq-secondary, #6e685f)" }}>
+    style={{ fontSize: 12.5, padding: "0 0 8px 55px", color: failed ? "var(--tq-danger, #6b2733)" : "var(--tq-secondary, #6e685f)" }}>
     {failed ? press.said : "Running now - what it finds lands in its last run below."}</div>;
 }

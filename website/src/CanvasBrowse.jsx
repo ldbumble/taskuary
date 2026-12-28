@@ -26,9 +26,6 @@ const HubView = lazyView(() => import("./HubView.jsx"));
 import NewSheet from "./NewSheet.jsx";
 
 const tabIcons = { new: AddIcon, reports: BarChartIcon, connections: PowerOutlinedIcon, hub: TravelExploreIcon, settings: TuneIcon };
-// a page opened or moved to stands where it rests: under the chat's own top space, the row of pages (46px) and the gap below it. A little short of that
-// and the box slid under the row, its top edge gone (assistantView.css says the same for a page's panel)
-const UNDER_TABS = "calc(var(--tq-vp-top, 14px) + 50px)";
 const chipSx = (on) => ({ height: 30, px: 1.6, borderRadius: 99, border: `1px solid ${on ? "#55697a" : BORDER}`, cursor: "pointer",
   bgcolor: on ? "#55697a" : PANEL, color: on ? "#fff" : "var(--tq-secondary, #4d4a43)", fontFamily: "inherit", fontSize: 12, fontWeight: 600, whiteSpace: "nowrap" });
 
@@ -93,7 +90,7 @@ export function BrowseFrame({ title, area = "", summary, sections = [], section,
     return () => seen.disconnect();
   }, [many, section, folded, sections.length]);
   return (
-    <Box ref={root} data-tq-view-label={detail ? openLabel : where} sx={{ display: "flex", flexDirection: "column", gap: 1.25, scrollMarginTop: UNDER_TABS }}>
+    <Box ref={root} data-tq-view-label={detail ? openLabel : where} sx={{ display: "flex", flexDirection: "column", gap: 1.25, scrollMarginTop: "54px" }}>
       {/* 1. sections */}
       <Box sx={{ border: `1px solid ${BORDER}`, borderRadius: "12px", bgcolor: PANEL, px: 2, py: 1.75 }}>
         <Box sx={{ display: "flex", alignItems: "baseline", gap: 1.25, flexWrap: "wrap" }}>
@@ -126,7 +123,7 @@ export function BrowseFrame({ title, area = "", summary, sections = [], section,
 
       {/* 3. one - the view's own detail, in place of its list */}
       {detail && (
-        <Box ref={one} data-tq-browse-one="" tabIndex={-1} sx={{ scrollMarginTop: UNDER_TABS, outline: "none", border: `1px solid ${BORDER}`, borderRadius: "12px", bgcolor: PANEL, overflow: "hidden" }}>
+        <Box ref={one} data-tq-browse-one="" tabIndex={-1} sx={{ scrollMarginTop: "54px", outline: "none", border: `1px solid ${BORDER}`, borderRadius: "12px", bgcolor: PANEL, overflow: "hidden" }}>
           {/* NO BACK CRUMB OVER IT (the design walk, 2026-11-20: four Backs on one screen - the head's arrow, "Back to TQ-...", the bar's Back and
               "< Email" here). The bar's Back is the one: opening a card is a step of the address, so Back returns to the list */}
           <Box sx={{ p: { xs: 1, sm: 1.75 } }}>{detail}</Box>
@@ -214,22 +211,25 @@ export default function CanvasBrowse({ area, savedNew, onTab, state, onState, li
         e.stopPropagation(); onClose?.();
       }
     }}>
-      {tabs && <Box ref={row} sx={{ position: "sticky", top: 0, zIndex: 3, display: "flex", alignItems: "center", gap: 1,
-        bgcolor: PANEL, mb: 0.5, py: 0.75 }}>
+      {tabs && <Box ref={row} sx={{ position: "sticky", top: "calc(-1 * var(--tq-body-top, 0px))", zIndex: 3, display: "flex", alignItems: "center", gap: 1,
+        bgcolor: PANEL, mb: 0.5, pt: 1.25, pb: 0.75 }}>
         {/* QUIET PILLS (2026-12-28): five folder tabs, each in its own box and the open one solid green, stood heavier than the page they open. The names
-            alone now, and a soft gray under the one that is open - the page's own box stands whole below them */}
+            alone now, and a soft gray under the one that is open. The row stands at the very top of the chat (its own top space taken back above): held
+            that space lower, it lay over the first line of the page's box and cut its corners off. 54px is this row and the gap under it */}
         <Tabs value={area} aria-label="Workspace" variant="scrollable" scrollButtons="auto" allowScrollButtonsMobile
           onChange={(_, next) => onTab(next)} sx={{ flex: 1, minWidth: 0, minHeight: 34,
             "& .MuiTabs-indicator": { display: "none" },
             // a name cut by the edge fades out where there is more to slide to, and stays whole where there is not
             "& .MuiTabs-scroller": { maskImage: "linear-gradient(90deg, transparent, #000 var(--tq-tabs-left, 0px), #000 calc(100% - var(--tq-tabs-right, 0px)), transparent)" },
-            "& .MuiTabs-scrollButtons:not(.Mui-disabled) ~ .MuiTabs-scroller": { "--tq-tabs-left": "22px" },
-            "& .MuiTabs-scroller:has(~ .MuiTabs-scrollButtons:not(.Mui-disabled))": { "--tq-tabs-right": "22px" },
-            "& .MuiTab-root": { minWidth: 0, minHeight: 34, px: { xs: 1.25, lg: 1.6 }, py: 0.5, mr: 0.25, borderRadius: 99,
-              textTransform: "none", fontSize: 13, fontWeight: 600, color: DIM, opacity: 1, transition: "background-color .15s, color .15s",
-              "& svg": { fontSize: 17, mr: 0.75 }, "&:hover": { bgcolor: `color-mix(in srgb, ${INK} 4%, transparent)`, color: INK },
-              "&.Mui-selected": { bgcolor: `color-mix(in srgb, ${INK} 9%, transparent)`, color: INK },
-              "&.Mui-focusVisible": { outline: "2px solid currentColor", outlineOffset: -3 } } }}>
+            "& .MuiTabs-scrollButtons:not(.Mui-disabled) ~ .MuiTabs-scroller": { "--tq-tabs-left": "14px" },
+            "& .MuiTabs-scroller:has(~ .MuiTabs-scrollButtons:not(.Mui-disabled))": { "--tq-tabs-right": "14px" },
+            // ...and the pill is drawn a little inside its tab, so the fade never takes the open one's own round edge
+            "& .MuiTab-root": { minWidth: 0, minHeight: 34, px: { xs: "13px", lg: "16px" }, py: 0.5, isolation: "isolate",
+              textTransform: "none", fontSize: 13, fontWeight: 600, color: DIM, opacity: 1, transition: "color .15s", "& svg": { fontSize: 17, mr: 0.75 },
+              "&::before": { content: '""', position: "absolute", inset: "0 3px", borderRadius: 99, zIndex: -1, transition: "background-color .15s" },
+              "&:hover": { color: INK, "&::before": { bgcolor: `color-mix(in srgb, ${INK} 4%, transparent)` } },
+              "&.Mui-selected": { color: INK, "&::before": { bgcolor: `color-mix(in srgb, ${INK} 9%, transparent)` } },
+              "&.Mui-focusVisible::before": { outline: `2px solid ${INK}`, outlineOffset: -2 } } }}>
           {SIDE_NAV.map(({ key, label }) => <Tab key={key} value={key} label={label} data-tq-nav={key}
             icon={React.createElement(tabIcons[key])} iconPosition="start"
             id={`workspace-tab-${key}`} aria-controls={`workspace-panel-${key}`} />)}

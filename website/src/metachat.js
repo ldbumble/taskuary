@@ -6,11 +6,8 @@ import { stillOwed } from "./chatStream.js";
 // ...the decision on his table is not "waiting" a second time over the box; the first of the others is the one advertised, in the server's order
 export const nextOf = (decisions = [], now = null) => decisions.find((d) => d.id !== now) || null;
 
-// WHAT SHOW DOES TO THE HISTORY: the decision comes at its foot and is the one on his table - one card waits there at a time, as in a task's chat
-// (locked rule 8). One already on the table stays where it is; one he put down waiting comes back to the foot, never twice
-export const showIn = (history = [], d) => (history.at(-1)?.id === d.id ? history : [...history.filter((x) => x.id !== d.id), d]);
-// ...of the history only what he never pressed is put down, to its line: its edits are kept by its review (heldEdits). Whatever was settled stays
-export const isDown = (history, d, waits, settled) => history.at(-1)?.id !== d.id && !settled.has(d.id) && waits.some((x) => x.id === d.id);
+// ...one brought up and passed by unpressed is a line of the history - its edits are kept by its review (heldEdits) - until it is on his table again. Whatever was settled stays a card
+export const isDown = (r, focus, waits, settled) => r.id !== focus && !settled.has(r.d.id) && waits.some((x) => x.id === r.d.id);
 
 // THE CARD OF A TASK'S CHAT THAT DECISION `d` IS, as the list has it now - by its reviews, never by its place or its words
 export const cardIn = (list, d) => {
@@ -58,15 +55,17 @@ export const headline = (d, old = false) => { const n = d.on_you || 0, k = (d.de
 // ...and opened, what is left in his inbox, in its own section names
 export const leftIn = (inbox) => Object.values(inbox || {}).map((s) => `${s.word} ${s.n}`).join(" · ");
 
-// HIS CONVERSATION WITH WHAT HE HAS SHOWN IN IT: each decision after the row that was last as he pressed Show (`after`, null: before them all), so nothing
-// said since moves it. -> [{ rows }] as the chat draws them, [{ under }] a line of his with something to say or press under it, [{ d }]
+// HIS CONVERSATION, in the order it was: [{ rows }] as the chat draws them, [{ under }] a line of his with something to say or press under it, [{ shown }]
+// what was brought up (metawalk) - the same decision brought up again stands at its newest place alone
 const rowOf = (r) => (r.role === "user" ? { kind: "line", id: r.id, text: r.text, at: r.at, files: r.files } : { kind: "turn", id: r.id, at: r.at, state: "done", cards: [], steps: [{ k: "said", id: `${r.id}:s`, text: r.text }] });
-export function laid(talk = [], history = []) {
-  const out = [], put = (x) => (x.rows && out.at(-1)?.rows ? out.at(-1).rows.push(...x.rows) : out.push(x)), has = new Set(talk.map((r) => r.id));
-  const at = (id) => history.filter((h) => (has.has(h.after) ? h.after : null) === id).forEach((h) => put({ d: h }));
-  at(null); for (const r of talk) { put({ rows: [rowOf(r)] }); if (receiptOf(r)) put({ under: r }); at(r.id); }
+export function laid(talk = []) {
+  const out = [], put = (x) => (x.rows && out.at(-1)?.rows ? out.at(-1).rows.push(...x.rows) : out.push(x)), newest = new Map(talk.filter((r) => r.d).map((r) => [r.d.id, r.id]));
+  for (const r of talk) { if (r.role !== "shown") { put({ rows: [rowOf(r)] }); if (receiptOf(r)) put({ under: r }); } else if (!r.d || newest.get(r.d.id) === r.id) put({ shown: r }); }
   return out;
 }
+// WHAT HIS MOVING ON DID to a thing shown (metawalk._leave), said once under it
+export const cameOf = (r) => { const { did, why = "", undone } = r.came || {}; if (undone) return "It is back.";
+  return { closed: `Closed: ${why}`, read: "Marked read.", kept: why ? `Stays open: ${why}.` : "Stays open.", handed: "With its agent now.", new: "Something new came, so it is below as it is now." }[did] || ""; };
 // WHAT CAME OF A LINE OF HIS, as its row has it (metachat._became) - '' where the conversation says it
 export const taskOf = (r) => `${r.ref} ${r.title}`.trim();
 export const receiptOf = (r) => { const who = r.title ? `the agent on ${taskOf(r)}` : "", why = r.why || "";

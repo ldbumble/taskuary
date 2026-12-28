@@ -1,7 +1,7 @@
 // METACHAT'S OWN CHOICES (metachat.js): which decision its line advertises, what its history holds, and which card of a chat a decision is. Invented.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { askIn, boxFor, cardIn, headline, isDown, isOver, laid, landedOver, leftIn, lineFor, nextOf, receiptOf, retryIn, settledIn, showIn, slotsOf, wants } from "../src/metachat.js";
+import { askIn, boxFor, cameOf, cardIn, headline, isDown, isOver, laid, landedOver, leftIn, lineFor, nextOf, receiptOf, retryIn, settledIn, slotsOf, wants } from "../src/metachat.js";
 import { ADDRESS_OF, inMenu, canvasRequestFromHash, placeOf, VIEW_AT } from "../src/canvasLinks.js";
 
 const d = (id, kind = "approval", more = {}) => ({ id, tid: Number(id.slice(2)), kind, what: "the email to gail@northwind.example", rids: [Number(id.slice(2))], ...more });
@@ -9,19 +9,12 @@ const A = d("rv1"), B = d("rv2"), Q = d("rv3", "question", { what: "Which plan s
 
 test("the line advertises the first that waits, never the one on his table", () => assert.deepEqual([nextOf([A, B, Q]), nextOf([A, B, Q], "rv1"), nextOf([A], "rv1")], [A, B, null]));
 
-test("Show puts a decision at the foot once; one on the table does not move", () => {
-  const h = showIn(showIn([], A), Q);
-  assert.deepEqual(h.map((x) => x.id), ["rv1", "rv3"]);
-  assert.equal(showIn(h, Q), h);
-  assert.deepEqual(showIn(h, A).map((x) => x.id), ["rv3", "rv1"]);
-});
-
-test("one card waits on his table: another shown puts it down, and what was settled stays a card", () => {
-  const h = [A, B, Q], none = new Set();
-  assert.equal(isDown(h, A, [A, Q], none), true);
-  assert.equal(isDown(h, B, [A, Q], none), false, "settled: no longer waiting");
-  assert.equal(isDown(h, A, [A, Q], new Set(["rv1"])), false, "pressed, and the count not read again yet");
-  assert.equal(isDown(h, Q, [A, Q], none), false, "the one on the table");
+test("one card waits on his table: one passed by is a line, and what was settled stays a card", () => {
+  const r = (id, x) => ({ id, role: "shown", d: x }), none = new Set();
+  assert.equal(isDown(r("s1", A), "s3", [A, Q], none), true);
+  assert.equal(isDown(r("s2", B), "s3", [A, Q], none), false, "settled: no longer waiting");
+  assert.equal(isDown(r("s1", A), "s3", [A, Q], new Set(["rv1"])), false, "pressed, and the count not read again yet");
+  assert.equal(isDown(r("s3", Q), "s3", [A, Q], none), false, "the one on the table");
 });
 
 test("a decision is its own card of the chat, by its reviews: in a turn, on a row of its own, in a set, and settled", () => {
@@ -82,10 +75,15 @@ test("its words: what he is asked, and the top in one sentence", () => {
   assert.deepEqual([headline({}, true), headline({ on_you: 1 }, true)], [{ needs: "", rest: "Not up to date." }, { needs: "One thing needs you.", rest: "Not up to date." }]);
 });
 
-test("what is said and what he shows stand in the order they came: a card shown stays under the words it came after", () => {
-  const talk = [{ id: "l1", role: "user", text: "Hi", state: "done" }, { id: "c2", role: "assistant", text: "Hello" }, { id: "l2", role: "user", text: "Book it", state: "has", ref: "TQ-0003", title: "Venue" }, { id: "l3", role: "user", text: "Next?", state: "running" }];
-  const names = laid(talk, [{ ...A, after: null }, { ...B, after: "c2" }, { ...Q, after: "gone" }]).map((x) => (x.d ? x.d.id : x.under ? `under ${x.under.id}` : x.rows.map((r) => r.id).join("+")));
-  assert.deepEqual(names, ["rv1", "rv3", "l1+c2", "rv2", "l2", "under l2", "l3"]);
+test("what is said and what was brought up stand in the order they came, one decision at its newest place alone", () => {
+  const talk = [{ id: "s1", role: "shown", d: A }, { id: "l1", role: "user", text: "Hi", state: "done" }, { id: "c2", role: "assistant", text: "Hello" }, { id: "s2", role: "shown", item: { key: "k" } }, { id: "s3", role: "shown", d: A },
+    { id: "l2", role: "user", text: "Book it", state: "has", ref: "TQ-0003", title: "Venue" }];
+  assert.deepEqual(laid(talk).map((x) => (x.shown ? x.shown.id : x.under ? `under ${x.under.id}` : x.rows.map((r) => r.id).join("+"))), ["l1+c2", "s2", "s3", "l2", "under l2"]);
+});
+
+test("what his moving on did is said once, with why", () => {
+  assert.deepEqual([{ did: "closed", why: "Erin says it works." }, { did: "kept", why: "it has to-dos open" }, { did: "gone" }, { did: "read", undone: true }].map((came) => cameOf({ came })), ["Closed: Erin says it works.", "Stays open: it has to-dos open.", "", "It is back."]);
+  assert.equal(cameOf({}), "");
 });
 
 test("the box answers the question on his table while it waits; words typed for one that is over stay on it", () => {

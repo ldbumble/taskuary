@@ -895,6 +895,17 @@ async def run() -> None:
         from evals.world import install as install_evals
         install_evals(app, store)
     # ...the fold walk (fold-walk.mjs): the stand-in CLIs on a road, its turns scripted, never set in CI
+    if FRESH and os.environ.get("TASKUARY_FIXTURE_DAY") == "1":
+        # A MADE-UP DAY in a home that is not the demo (browser/metachat-day.mjs), whose own writes are the product's: the table suite's world, laid out once, and what lands in it
+        sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tests"))
+        import walkworld
+        day = {}
+
+        @app.post("/api/fixture/day/world")
+        def day_world(body: dict): day.update(walkworld.build(store)); return {"ok": True}
+
+        @app.post("/api/fixture/day/arrive")
+        def day_arrive(body: dict): walkworld.arrive(store, day, body["sym"]); return {"ok": True}
     if FRESH and os.environ.get("TASKUARY_FIXTURE_WALK") == "1":
         from fixture_walk import install as install_walk
         install_walk(app, store)

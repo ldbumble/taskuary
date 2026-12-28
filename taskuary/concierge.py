@@ -5900,7 +5900,7 @@ def _say(store, text: str, key: str = None, llm=None, actor: str = 'owner', trac
     if not line: record(store, tid, 'user', typed, files=images)                       # ...`line`: one on record already, by that name (metachat.turn)
     turn['typed'] = typed      # ...and a start made this turn shows it as his (his_words)
     turn['files'] = list(images or [])                                                      # ...with what he attached to it
-    if item: turn.update(item=item, said=typed)
+    if item: turn.update(item=item, said=typed, aside=meta)                                 # ...MetaChat's is his conversation there, and no task's
     turn['trace'] = trace                           # the app's own trouble draws its steps as they happen (_trouble)
     rec = lambda role, body, card=None: record_related(store, tid, item, role, body, card)
     table = table_line(store, item)

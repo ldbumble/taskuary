@@ -8061,6 +8061,23 @@ def metachat_turn(body: MetaTurnBody):
     except general.Stale as e: raise HTTPException(409, str(e))
     except ValueError as e: raise HTTPException(422, str(e))
 
+class MetaFocusBody(BaseModel): do: str; id: str | None = None
+
+@app.post('/api/metachat/focus')
+def metachat_focus(body: MetaFocusBody):
+    """What stands on his table in MetaChat (metawalk). `begin`: walk me through it all; `show`: that decision (`id`); `on`: what stood there is through with, bring the next - reads
+    and closes nothing; `move`: his own move on from `id`; `reopen`: what that move put down is back."""
+    from . import metawalk
+    if body.do == 'reopen':
+        if not metawalk.reopen(store, body.id): raise HTTPException(409, 'That was not put down here, or is back already.')
+    elif body.do == 'show':
+        try: metawalk.show(store, body.id)
+        except LookupError as e: raise HTTPException(409, e.args[0])
+    elif body.do == 'move': metawalk.move(store, body.id)
+    elif body.do in ('begin', 'on'): (metawalk.begin if body.do == 'begin' else metawalk.advance)(store)
+    else: raise HTTPException(422, 'no such move')
+    return {'ok': True}
+
 @app.post('/api/metachat/line/{lid}')
 def metachat_press(lid: str, body: MetaPressBody):
     "His press under a line of his: to task `tid`, read `again`, or let go."

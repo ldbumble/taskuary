@@ -5,6 +5,22 @@ Review only. Please do not edit this branch: Claude makes the changes your revie
 Read with `r1-home.md` (the design) and `metachat-review.md`, both in the main folder and not committed here. Stage 1 is the design's step 1
 (foundation) and the half of step 2 that needs no model: see every agent, decide what waits.
 
+## Codex's sixth review: what was done
+
+All six were real. The pattern was one hold too many and two roads for one hand-over, so this round removes more than it guards.
+
+| # | Finding | Result |
+|---|---|---|
+| 1 | A stopped agent's question held his lines for good | The hold is deleted on every surface, not narrowed. A line that names no question goes in as on master: it answers what a live agent asks, or opens a stopped one again |
+| 2 | "2. Visa" then "1. Pro" both went to question two | `split_answers` takes each number once, in any order |
+| 3 | A note withdrawn while it was being typed still went in | `waitroom._going` is the one hand-over for notes, as a next line or as an answer. They leave the queue before the first key and wait again if they never went, or if a restart cuts the typing |
+| 4 | An elicitation answered by a line sent before it was seen | As on master, now that the hold is gone. See the risk below |
+| 5 | A note said to be there before it was | The state is `typing` until the terminal confirms, and every surface says it is going in now |
+| 6 | The phone's old choices lost when the send fails | Left as on master: the act has run by then, so the old choices are spent, and the message that did not arrive is kept and sent again with its own. Its numbers, acts and question are now kept in one write |
+
+**The risk that comes back with 1 and 4, as on master.** A question that arrives in the instant between his looking and his sending is answered by that line. A line that names a
+question still answers only that one, and a stale name is still refused.
+
 ## Codex's fifth review: what was done
 
 All ten findings were real. Two of them (2 and 3) were ours. Before any fix, every road from "he sent something" to "the agent has it" was listed, and
@@ -34,8 +50,7 @@ each now has one place that says taken and one that says failed:
 
 `browser/answers.mjs` is the walk: a terminal's question answered from the box (on its way, there, not there and tried again) and a chat's that comes back.
 
-**Left as it is.** An answer typed to a terminal is drawn on its question's card, not as a bubble of his, because no line of it is filed. The card grows by
-one line for it.
+**Changed since.** An answer typed to a terminal is his own right-side bubble from the press, like every line of his, and its card keeps its size. One that did not get there says so under the bubble, with Try again.
 
 ## Codex's fourth review: what was done
 

@@ -218,12 +218,15 @@ class EveryYesCarriesOn(unittest.TestCase):
         self.assertEqual(n['CreatedBy'], 'router'); self.assertIn(words(self.s, rv['ReviewId']), n['Note']); self.assertIn(SAID, n['Note'])
         reopened.assert_called()
 
-    def test_a_landing_no_agent_worked_says_so_and_starts_nobody(self):
-        with mock.patch.object(landing, 'record', return_value={'proposal': {'how': 'merge', 'then': 'deploy it'}}), mock.patch.object(landing, '_save'),              mock.patch('taskuary.waitroom.deliver') as went:
-            landing._landed(self.s, self.tid, 'merge', 'Merged fix-export into main.', 'owner')
-        went.assert_not_called(); self.assertEqual(self.s.waiting_notes(self.tid), [])
-        said = [c for c in self.s.list_comments(self.tid) if 'none was told' in c['Body']]
-        self.assertEqual(len(said), 1, said)
+    def test_a_landing_starts_an_agent_where_none_left_an_answer_and_says_so_where_none_can(self):
+        "The loop audit, 2026-12-27: a first turn that left nothing read as no agent at all, so what his press landed was told to nobody."
+        def land(**how):
+            with mock.patch.object(landing, 'record', return_value={'proposal': {'how': 'merge', 'then': 'deploy it'}}), mock.patch.object(landing, '_save'), \
+                 mock.patch.object(general, 'to_agent', **how) as told: landing._landed(self.s, self.tid, 'merge', 'Merged fix-export into main.', 'owner')
+            self.assertTrue(told.call_args.kwargs['start'])
+            return [c for c in self.s.list_comments(self.tid) if 'No agent could be told' in c['Body']]
+        self.assertEqual(land(return_value='started'), [])
+        self.assertEqual(len(land(return_value='')), 1)
 
 
 class OneRoadIntoTheAgent(unittest.TestCase):
@@ -717,6 +720,52 @@ class AFailedSendIsHandedBack(unittest.TestCase):
         [n] = self.s.waiting_notes(self.tid)
         self.assertIn(words(self.s, self.rid), n['Note']); self.assertIn('the new rate starts in March', n['Note'])
         self.assertNotIn('What went:', n['Note'])
+
+    # A SEND THAT DID NOT GO HOLDS NOTHING BACK (the loop audit, 2026-12-27): its Try again read as a card still waiting for his press, so what
+    # the agent was to hear next - its own check-back, GitHub's checks, his press on another card - woke nobody until he settled the failed one
+    def pressed(self, rid, went=True):
+        "His Send on card `rid`: it goes, or the mailbox refuses it. -> (the answer, how often it was sent)"
+        from taskuary import outbound
+        far = dict(side_effect=lambda *a, **k: {'channel': 'email', 'to': ['erin@northwind.example'], 'cc': []}) if went else dict(side_effect=RuntimeError('mailbox is over its sending limit'))
+        with mock.patch('taskuary.outbound.reply_to_message', **far) as reply, mock.patch('taskuary.outbound.send_out', **far) as out, \
+             mock.patch.object(outbound, 'send_block', return_value=''), mock.patch('taskuary.waitroom.deliver', return_value={}), \
+             mock.patch.object(verdicts, 'context_moved', return_value=(False, None)):
+            got = verdicts.decide(self.s, self.s.get_review(rid), 'approve')
+        return got, reply.call_count + out.call_count
+
+    def test_its_own_check_back_reaches_the_agent_under_a_send_that_failed(self):
+        from datetime import datetime, timedelta
+        from taskuary import checkback, taskstate
+        checkback.set_check(self.s, self.tid, 'in 1 hour', 'Erin confirmed the renewal')
+        due = lambda: checkback.due(self.s, datetime.now() + timedelta(hours=2), spawn=lambda fn, *a: fn(*a))
+        with mock.patch.object(general, 'event_in', return_value='told') as told:
+            due(); told.assert_not_called()                      # ...a card he has not pressed still holds it
+            self.pressed(self.rid, went=False); due(); due()
+        told.assert_called_once(); self.assertIn('Erin confirmed the renewal', told.call_args[0][2])
+        self.assertTrue(taskstate.status_of(self.s, self.tid)['on_you'], 'the failed card is still his')
+
+    def test_his_press_on_another_card_wakes_the_agent_under_a_send_that_failed(self):
+        self.pressed(self.rid, went=False); events.take(self.s, self.tid)
+        other = OneCardAtATime.email(self, self.tid, 'gail@northwind.example', 'The renewal is on its way.')
+        with mock.patch.object(general, 'to_agent', return_value='told') as woke: got, n = self.pressed(other)
+        self.assertTrue(got['ok'], got); self.assertEqual(n, 1); woke.assert_called_once()
+
+    def test_try_again_on_a_send_that_failed_still_sends_it_once(self):
+        self.pressed(self.rid, went=False)
+        rv = self.s.get_review(self.rid); self.assertEqual((rv['Status'], rv['DeliveryState']), ('pending', 'failed'))
+        got, n = self.pressed(self.rid); self.assertTrue(got['ok'], got); self.assertEqual(n, 1)
+        self.assertEqual(self.pressed(self.rid)[1], 0, 'pressed again, nothing more goes')
+
+    def test_new_mail_under_a_send_that_failed_is_handed_over_as_before(self):
+        from taskuary import ingest
+        self.pressed(self.rid, went=False)
+        msg = {'TaskId': self.tid, 'ExternalId': 'graph:x2', 'ConversationId': 'th-1', 'Channel': 'email', 'Subject': 'Renewal', 'FromName': 'Erin Blake',
+               'FromEmail': 'erin@northwind.example', 'BodyText': 'One more thing.', 'SentAt': '2026-10-01 10:00:00', 'Status': 'routed'}
+        with mock.patch.object(ingest, 'start_lifted', return_value=None), mock.patch.object(ingest, '_reach', return_value=True), \
+             mock.patch.object(general, 'event_in', return_value='told') as told:
+            self.assertTrue(ingest.thread_moved(self.s, self.tid, msg, self.s.add_message(msg), None, 'router'))
+        told.assert_called_once(); self.assertIn('One more thing', told.call_args[0][2])
+        self.assertEqual(self.s.get_review(self.rid)['DeliveryState'], 'failed')
 
 
 class OneCardAtATime(unittest.TestCase):

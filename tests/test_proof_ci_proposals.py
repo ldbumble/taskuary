@@ -363,6 +363,15 @@ class CiLoopTests(unittest.TestCase):
         self.assertEqual((out['state'], out['told']), ('failure', True)); self.assertIn('ci / test: 2 failed', said)
         self.assertIsNone(self.check(s, tid)[1], 'same commit, same failures: told once')
 
+    def test_checks_are_told_under_a_card_that_failed_and_kept_under_one_he_has_not_pressed(self):
+        # the loop audit, 2026-12-27: a failed card's Try again kept what GitHub said from the agent
+        for failed, told in ((False, False), (True, True)):
+            with self.subTest(failed=failed):
+                s = armed(MemoryStore()); tid = self._task_with_pr(s)
+                rid = s.add_review({'TaskId': tid, 'Kind': 'action', 'Status': 'pending', 'DraftText': json.dumps({'action': 'run_tool'})})
+                if failed: s.review_act_failed(rid, 'the site refused it', 'owner')
+                self.assertEqual(bool(self.check(s, tid)[0]['told']), told); self.assertEqual(s.get_review(rid)['Status'], 'pending')
+
     def test_no_agent_to_tell_puts_it_back_on_the_owner(self):
         s = armed(MemoryStore()); tid = self._task_with_pr(s)
         self.assertFalse(self.check(s, tid, how='')[0]['told'])

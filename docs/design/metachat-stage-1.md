@@ -5,6 +5,43 @@ Review only. Please do not edit this branch: Claude makes the changes your revie
 Read with `r1-home.md` (the design) and `metachat-review.md`, both in the main folder and not committed here. Stage 1 is the design's step 1
 (foundation) and the half of step 2 that needs no model: see every agent, decide what waits.
 
+## Codex's first review: what was done
+
+Every finding was checked against the code. All twelve were real. Commits after `8dc70bcf2`. "Fails before" means the test was run on `8dc70bcf2` and failed.
+
+| # | Finding | Real | What was done | Test (each fails before) |
+|---|---|---|---|---|
+| 1 | A stale answer reaches another question, or opens a closed task | Yes | An answer may name the one asking it is for (`target`, `workerstate.target_of`). `take_line` looks inside its own transaction, before it opens, keeps or records anything, and answers 409. His words stay in the field. Without a `target`, a line behaves as before | `test_metachat.py` `…no_longer_waits_is_refused…` |
+| 2 | His typed answer disappears | Yes | Kept by decision outside the field (`metachat.js` `keepWords`). Only the words that were taken are let go. Beside a settled question they stay, said as not sent | `metachatView.test.mjs` "his typed words outlive…" |
+| 3 | A second, incomplete answer path | Yes | `answerAgent.js` is Chat's road, taken out of `GeneralWorkspace.jsx`, and both views use it. A grouped ask is answered whole. The same words asked again are a new asking. Two answers at once deliver one (`workerstate._giving`) | `test_worker_events.py` `…asked_again_takes_an_answer_again_and_two_answers_at_once…`; "a choice of an agent at rest…" |
+| 4 | Landing and Trust act on something newer than he saw | Yes | A landing press names the ask and commit its card showed; another in its place lands nothing and tells no agent. The held chat's Trust covers the messages its line had read, and a stranger who wrote after stays held | `test_landing.py` `…replaced_lands_nothing…`; `test_origin.py` `…who_wrote_after`; "a stranger's Trust covers…" |
+| 5 | A tabbed card becomes another decision after one press | Yes | A card has one `key` for life (`card._key`): its set, or its first review | `test_metachat.py` `…card_with_tabs…` |
+| 6 | The waiting list omits and invents | Yes | `card.his` is the one reader, for the task's status and MetaChat: pending, failed, then posts to check. A press under way is not in it | `…post_to_check_waits_on_him_and_a_send_under_way_does_not` |
+| 7 | A failed or stale read strands him | Yes | Both reads are asked again until they land, 3 to 30 s apart, with Try again. "No longer waits" is said only after a fresh read; a decision is settled only by its own card | "a card that cannot be read…"; "settled is said by its own card alone" |
+| 8 | A slow response takes the keyboard back | Yes | Focus once, at Show. The later pass scrolls only if he has neither moved focus nor scrolled | "a slow card takes the keyboard once…" |
+| 9 | Settled cards keep their tasks alive | Yes | A task is read while MetaChat is on screen and something can still come of the card: a send on its way still is | "a settled card is read no more…" |
+| 10 | The read's cost grows with the inbox | Yes | Each decision is kept under its task's own write mark (`chatlog_task.Rev`), so a read looks again only at tasks that moved. The candidate list Codex proposed was not needed once that was in | `…read_again_only_for_the_task_a_write_touched` |
+| 11 | The GitHub warning opens closed work, or repeats | Yes | The task is looked at once more before anything is said on it, for the checks' own news too. The kept record is replaced, not changed in place | `test_proof_ci_proposals.py`, two tests |
+| 12 | A waiting agent leaves the overview after a restart | Yes | An ended agent whose own card waits is listed by that card's record. A card no agent raised brings none | `…in_the_overview_after_a_restart…` |
+
+**Speed (10), the same fixture on the same machine, one after the other:** 340 open tasks, 40 emails waiting.
+
+| Read | Before | After |
+|---|---|---|
+| First | 2,768 ms, 38,479 statements | 2,878 ms, 38,833 statements |
+| Again, nothing changed | 519 to 611 ms, 4,397 | 25 to 28 ms, 13 |
+| After one task was written | 614 ms, 4,513 | 70 ms, 152 |
+
+The first read after the app starts is not faster: most of it is the rail's own first build.
+
+**What can be released without MetaChat:** `0848ba79b`, `9244e744f`, `b2961de6a` (11) and `7d9e64fc0` (the shared half of 1, 3, 4, 5 and 6). Picked in that order
+onto `51013a8b4`, with no MetaChat file there, they apply cleanly and their server tests pass: 112. The page was not built or tested in that form. `79dc8e3d3` is MetaChat's own.
+
+**Left as they are:**
+
+- Trust pressed from the task's row or its "Came from" still covers whoever has written by then. Only the held chat's line, which MetaChat draws, says how far it had read.
+- An older landing that the agent has since asked again says so in words. The landing card draws a task's newest ask, in Chat as here.
+
 ## What was built
 
 **Two faults in the shared path**, each with a test that failed first:
@@ -36,12 +73,12 @@ Read with `r1-home.md` (the design) and `metachat-review.md`, both in the main f
 
 ## Reused, not rebuilt
 
-- **What waits:** `card.front` (one card a task, locked rule 8). **What an agent is doing:** `taskstate.statuses`, `funnel.agent_states`.
+- **What waits:** `card.his`, the first of each task (one card a task, locked rule 8). **What an agent is doing:** `taskstate.statuses`, `funnel.agent_states`.
   **Counts:** the rail's own rows, `lanes.level_of`. **Unchanged:** `server._revisioned`.
 - **The card:** `Conversation`, `ReviewDecision`, `Letter`, `HeldSteps`, `BulkReview`, `LandingCard`, `HeldStart`, `AskedCard`.
 - **One copy of a chat:** `useConversation` over `chatStore`, so a press in either view shows in both.
 - **Edits:** `heldEdits`, kept by review, so a card put down keeps what he typed.
-- **Presses and answers:** the routes they already had. The only new route is the read.
+- **Presses and answers:** the routes they already had, and `answerAgent.js` for the road an answer takes. The only new route is the read.
 
 ## Decisions, and where they differ from the design
 
@@ -89,24 +126,23 @@ node browser/metachat.mjs <output folder>                               # Chrome
 
 ## Results, 27 December, on this laptop
 
-- **App tests:** the locked rules, MetaChat, toolbox, checks, batch, ticks and card files: 1,717 passed, 1 skipped, **1 failed**:
-  `test_approve_carries_on.py::EveryYesCarriesOn::test_a_landing_no_agent_worked_says_so_and_starts_nobody`. It fails the same way on `51013a8b4`,
-  before any MetaChat commit, and passes on `f81ef18f7`. It comes from the loop commits under this branch and is not fixed here.
-- **Page tests:** 2,566 of 2,567 passed. The one failure was a button label typed in this view. It now comes from `buttons.json`; the label tests and
-  MetaChat's own pass. The whole page suite was not run again after that.
+- **App tests, after the fixes above:** the locked rules, MetaChat, answers, landing, trust, status, card and toolbox files: 2,035 passed, 3 skipped, none
+  failed. The checks file on its own: 41 passed.
+- **Known failure, not from here:** `test_approve_carries_on.py::EveryYesCarriesOn::test_a_landing_no_agent_worked_says_so_and_starts_nobody` failed in the
+  first round on `51013a8b4` too, before any MetaChat commit, and passed on `f81ef18f7`. That file was not run again in this round.
+- **Page tests, after the fixes:** the whole suite, 2,578 passed, none failed.
 - **The view test was seen to fail** with Show made to open whatever came first. `test_metachat.py` was written with its code, not before it.
 - **Chrome, invented data, 1440 and 430 wide, light and dark:** no page errors. A press here shows in the task and the other way round. The email card
   is 244 px and the question 337 px before and after the press.
-- **Speed:** up to 278 ms a read after a write, with 80 open tasks and 20 cards waiting. The cost is `card.front`, about 3 ms
-  a task, and grows with open tasks. With 340 open and 40 waiting, while other suites ran, it was 1.3 to 2.0 s, and 10.7 s for the first read.
+- **Speed:** in the table above.
 
 ## Questions for the reviewer
 
 1. Is putting an undecided card down to a line right, or should it stay open above the new one?
-2. `decisions` reads `card.front` for each task that is his or has an open review. Is there a waiting state it can miss?
+2. `card.his` now decides what waits. Is there a waiting state it can miss?
 3. Is `chatCard.jsx` the right seam, or should `Conversation` own it?
 4. Can a press in one view and an edit in the other lose his words? `heldEdits` is meant to prevent it.
-5. Should `decisions` skip tasks that cannot have a card before asking `card.front`, or is its cost acceptable for stage 1?
+5. A kept decision rests on its task's write mark and its status; Trust and a press under way are read every time. Can another one go stale?
 6. Is anything here in the way of the walk, the shared phone agent or automatic progression?
 
 ## Proposed stage 2

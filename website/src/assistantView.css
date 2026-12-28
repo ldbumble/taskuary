@@ -561,7 +561,9 @@
    one whose turn it is wears a ring; the others step back. */
 .tq-av { --c: #55697a; background: var(--c); color: #fff; box-sizing: border-box;
   width: 26px; height: 26px; border-radius: 50%; display: flex; align-items: center; justify-content: center;
-  font: 600 9.5px/1 'IBM Plex Sans', sans-serif; text-align: center; position: relative; z-index: 1; }
+  font: 600 11px/1 'IBM Plex Sans', sans-serif; text-align: center; position: relative; z-index: 1; }
+.tq-av-glyph { font-size: 9.5px; }
+.tq-av-glyph.tq-av-you { font-size: 9px; }
 .tq-thr-h { font-size: 11.5px; color: var(--tq-secondary, #746e64); padding-top: 1px; }
 .tq-thr-h b { color: var(--tq-secondary, #4d4a43); font-weight: 600; }
 .tq-thr-say { margin-top: 2px; font-size: 14.5px; font-weight: 600; line-height: 1.42; color: var(--tq-text, #2f2d29); overflow-wrap: anywhere; }
@@ -582,7 +584,7 @@
 .tq-av-agent { --c: #6f8a6e; }
 .tq-av-agent.none { --c: #6f8a6e; }
 /* you: the oxblood that means "on you" everywhere - the rail's Your task, the card's own header dot, the task page's step 3 */
-.tq-av-you { --c: #8a3646; font-size: 9px; letter-spacing: 0; }
+.tq-av-you { --c: #8a3646; letter-spacing: 0; }
 /* WHOSE TURN (Story `turn`): filled, with a ring of its own colour - the rest stay outlined */
 .tq-av.on { outline: 1.5px solid var(--c); outline-offset: 2px; }
 /* ...never faded: the task page never dims its badges, and a faded slate read as grey (2026-09-28) */

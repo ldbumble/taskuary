@@ -33,25 +33,56 @@ def _highlevel(cfg, key, method, path, body, params, headers, query):
     if '?' in path or params or not isinstance(body, dict) or 'locationId' in body or 'location_id' in body:
         raise NotAWrite('Send only the JSON body. The GoHighLevel card selects the location.')
     headers['Version'] = 'v4'
-    if path == '/workflows':
+    if path.startswith('/workflows'):
         query['locationId'] = location
+        if path.endswith('/status') and body not in ({'status': 'published'}, {'status': 'draft'}): raise NotAWrite('Send {"status": "published"} or {"status": "draft"}.')
         return
     if 'stages' in body and (not isinstance(body['stages'], list) or not body['stages'] or
                              not all(isinstance(s, dict) and isinstance(s.get('id', ''), str) for s in body['stages'])):
         raise NotAWrite('Send a nonempty list of pipeline stages with existing IDs as strings.')
     if method == 'PUT':
-        # An omitted stage moves its opportunities and drops its triggers. Recheck at approval time.
-        pid = path.rsplit('/', 1)[1]
-        if not re.fullmatch('[a-zA-Z0-9_-]+', pid): raise NotAWrite('Invalid pipeline ID')
-        data = apireads.get('gohighlevel', cfg, key, '/opportunities/pipelines')
-        current = next((p for p in data['pipelines'] if p.get('id') == pid), None)
-        if not current or current.get('locationId', location) != location:
-            raise NotAWrite('Pipeline not found in the selected GoHighLevel location')
-        if 'stages' in body:
-            existing = [stage.get('id') for stage in current.get('stages') or []]
-            kept = [stage['id'] for stage in body['stages'] if 'id' in stage]
-            if not existing or not all(existing) or len(existing) != len(kept) or set(existing) != set(kept):
-                raise NotAWrite('Read the pipeline again and retain every existing stage ID. Stage removal is unsupported.')
+        # A stage left out is deleted, its opportunities moved and its triggers dropped. Read again at the press: only what the card named goes.
+        gone = [s['id'] for s in _stages(cfg, key, path, body, location)[1]]
+        if sorted(gone) != sorted(cfg.get('_removes') or []):
+            raise NotAWrite('This leaves out pipeline stages its card did not name, which would delete them. Read the pipeline again and raise the change again.')
+
+
+def _stages(cfg, key, path, body, location) -> tuple:
+    "(the pipeline as it stands, the stages of it that `body` leaves out - which HighLevel then deletes)."
+    pid = path.rsplit('/', 1)[1]
+    if not re.fullmatch('[a-zA-Z0-9_-]+', pid): raise NotAWrite('Invalid pipeline ID')
+    current = next((p for p in apireads.get('gohighlevel', cfg, key, '/opportunities/pipelines')['pipelines'] if p.get('id') == pid), None)
+    if not current or current.get('locationId', location) != location: raise NotAWrite('Pipeline not found in the selected GoHighLevel location')
+    if 'stages' not in body: return current, []
+    has, kept = current.get('stages') or [], [s['id'] for s in body['stages'] if 'id' in s]
+    ids = [s.get('id') for s in has]
+    if not ids or not all(ids) or len(kept) != len(set(kept)) or not set(kept) <= set(ids):
+        raise NotAWrite('Read the pipeline again: give each stage that stays its own existing ID, once.')
+    if not kept: raise NotAWrite('At least one existing stage has to stay.')
+    return current, [s for s in has if s['id'] not in kept]
+
+
+def _names(xs) -> str: return ', '.join(f'"{x}"' for x in xs)
+def check(cfg: dict) -> dict:
+    """{checked: {does, removes, rows}}: a GoHighLevel write by the names of what it changes, read off the account as its card is raised
+    (reports.CHECKS) - the pipeline and each stage it deletes, never an id alone. The press deletes those and no others (_highlevel)."""
+    path, body, key = str(cfg.get('path') or ''), cfg.get('body') if isinstance(cfg.get('body'), dict) else {}, cfg.get('api_key') or ''
+    method, location = str(cfg.get('method') or 'POST').upper(), apireads._names('{location_id}', apireads.Fields('gohighlevel', cfg, key))
+    if method == 'PUT' and path.endswith('/status'):
+        wid = path.split('/')[2]
+        flow = next((w for w in apireads.get('gohighlevel', cfg, key, '/workflows').get('workflows') or [] if w.get('id') == wid), None)
+        if not flow: raise NotAWrite('Workflow not found in the selected GoHighLevel location')
+        on = body.get('status') == 'published'
+        return {'checked': {'does': f"{'publish' if on else 'turn off'} the workflow \"{flow.get('name')}\"",
+                            'rows': [['What happens', 'It starts running by itself: its emails, texts and tasks go out' if on else 'It goes back to a draft and stops running']]}}
+    if method != 'PUT': return {}
+    pipe, gone = _stages(cfg, key, path, body, location)
+    if not gone: return {'checked': {'does': f"change the pipeline \"{pipe.get('name')}\""}}
+    first = min((s for s in body['stages']), key=lambda s: s.get('position', 0) if isinstance(s.get('position', 0), (int, float)) else 0)
+    return {'checked': {'does': f"delete {len(gone)} stage{'s' * (len(gone) != 1)}, {_names(s.get('name') for s in gone)}, from the pipeline \"{pipe.get('name')}\"",
+                        'removes': [s['id'] for s in gone],
+                        'rows': [['Deletes', ', '.join(str(s.get('name')) for s in gone)], ['Stays', ', '.join(str(s.get('name')) for s in body['stages'])],
+                                 ['Opportunities in them', f"move to {first.get('name')}"], ['Workflow triggers on them', 'are deleted']]}}
 
 
 def call(t: str, cfg: dict, key: str, method: str, path: str, body=None, params: dict | None = None, store=None):
@@ -102,7 +133,6 @@ def runner(t: str):
                        'Use greptile_read /repositories to resolve the repository and /code-reviews to avoid duplicate runs. '
                        'Use the returned id with GET /code-reviews/<id> and verify headCommitKey before acting on findings.')
     if t == 'gohighlevel':
-        run.__doc__ = ('{"method":"POST","path":"/opportunities/pipelines","body":{}} - API only. '
-                       'POST /opportunities/pipelines or PUT /opportunities/pipelines/<id>. Read first. Include all stages '
-                       'with name, position and existing IDs. POST /workflows creates drafts. Omit locationId.')
+        run.__doc__ = ('{"method":"POST","path":"/opportunities/pipelines","body":{}} - or PUT /opportunities/pipelines/<id>: read first, send every stage '
+                       'that stays with its ID; one left out is deleted. POST /workflows drafts, PUT /workflows/<id>/status publishes. Omit locationId.')
     return run

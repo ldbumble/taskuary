@@ -71,7 +71,7 @@ export const PAGES = new Set(["save_skill"]);
 // a tool run's place (proposals.WHERE_KEYS, the same order) and what it carries: the text it writes, the query or script it runs,
 // else its other settings one per line - the plumbing (the action, the run it belongs to, the connection id) left out
 const WHERE_KEYS = ["path", "to", "folder", "table", "url", "bucket", "key", "container", "blob", "channel", "list", "database", "item"];
-const PLUMBING = new Set(["action", "type", "flow_run", "connector_id", "why", "network", "image_sha256"]);
+const PLUMBING = new Set(["action", "type", "flow_run", "connector_id", "why", "network", "image_sha256", "checked"]);
 const whereKey = (p) => (p?.network ? "" : WHERE_KEYS.find((x) => p?.[x]) || "");
 // ...THE PLACE ALONE (walk 38: "Where postgresql" under a card whose lead names the connection by its own name): never its executor's type
 export const toolWhere = (p) => {
@@ -107,7 +107,7 @@ export const toolFacts = (p) => (bodyKey(p) ? facts(p) : []);
 export const toolBody = (p) => { const k = bodyKey(p); return k ? String(p[k]) : facts(p).map((f) => `${f.label.toLowerCase()}: ${f.now}`).join("\n"); };
 // ...and THE REQUEST ITSELF, as the press runs it, a click away (ReviewDecision's fold) - where it holds more than words and a place
 export const toolRequest = (p) => (Object.values(p || {}).some((v) => v && typeof v === "object" && v !== p.flow_run)
-  ? JSON.stringify(Object.fromEntries(Object.entries(p).filter(([x]) => !["action", "flow_run", "why"].includes(x)))) : "");
+  ? JSON.stringify(Object.fromEntries(Object.entries(p).filter(([x]) => !["action", "flow_run", "why", "checked"].includes(x)))) : "");
 
 // A CHANGE'S CARD (workflows.change_card): its new words to edit ({key, label, was, now}) and the facts it changes besides ({label, was, now}),
 // led by the title and why it changes in one line
@@ -180,7 +180,7 @@ export const heldLead = (p) => {
   // title, "same approval twice?") - the agent's own words lead only a step the gate read no words of (gate.words)
   const own = p?.action === "shell_act" && what;
   return { lead: upFirst(own ? what : about || what) || lead,
-    leadWhy: `Held before it ran - ${p?.why || why}${about && what ? `: it would ${what}` : ""}.`, folded: !!p?.command };
+    leadWhy: `Held before it ran - ${p?.why || why}${about && what ? `: it would ${what}` : ""}.${p?.near ? ` Beside the button on the page: "${p.near}".` : ""}`, folded: !!p?.command };
 };
 
 // ...AND A HELD PRESS THAT SENDS A FORM SHOWS WHAT IT SENDS (walk 15 S12: "check it on the card before you press" over a card that showed only
@@ -287,7 +287,8 @@ const present = (review) => {
     ...leadOf(review),
     destinationLabel: "Where",
     destination: toolWhere(proposal),
-    rows: toolFacts(proposal),
+    // ...what its system was asked, by name, leads the rows (apiwrites.check)
+    rows: [...(proposal.checked?.rows || []).map(([label, now]) => ({ label, now })), ...toolFacts(proposal)],
     request: toolRequest(proposal),
     approveLabel: APPROVE,
     busyLabel: "running…",

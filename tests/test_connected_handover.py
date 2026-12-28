@@ -33,16 +33,10 @@ def test_connected_tool_before_owner_or_vault(kind, title, url):
         vault.assert_not_called()
         assert not browserview.handing(s, tid)
         result = browserview.hand_over(s, tid, sid='test', sign_in=True, browser_reason='This export is only in the web UI')
-        if kind == 'gohighlevel':
-            assert not result['ok'] and 'gohighlevel_write' in result['why']
-            vault.assert_not_called()
-            with pytest.raises(ValueError, match='gohighlevel_write'):
-                webtools._browser(s, tid, 'test', 'browser_open', {'url': url})
-            refusal = bg.check(s, tid, 'test', f'agent-browser open {url}')
-            assert 'gohighlevel_write' in refusal['hookSpecificOutput']['permissionDecisionReason']
-            assert not bg.backend_login(s, tid, 'https://marketplace.gohighlevel.com/docs/')
-        else:
-            vault.assert_called_once()
+        # ...a step its tools cannot do is his sign-in like any other, whichever connection it is
+        vault.assert_called_once()
+        assert not bg.login_route(s, tid, url, 'This export is only in the web UI')
+        assert not bg.login_route(s, tid, url.split('/login')[0].rstrip('/') + '/settings/pipelines')
 
 
 def test_only_explicit_username_first_login_goes_to_vault():

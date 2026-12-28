@@ -60,7 +60,7 @@ export default function ChatThread({ messages = [], maxHeight = 460 }) {
         const hasFiles = typeof m.MessageId === "number";
         return (
           <React.Fragment key={m.MessageId}>
-            {newDay && <Typography sx={{ alignSelf: "center", fontSize: 10.5, color: FAINT, bgcolor: "var(--tq-inset, #ece6dc)", px: 1, py: 0.1,
+            {newDay && <Typography sx={{ alignSelf: "center", fontSize: 11, color: FAINT, bgcolor: "var(--tq-inset, #ece6dc)", px: 1, py: 0.1,
               borderRadius: 99, my: 0.3 }}>{dayLabel(m.SentAt)}</Typography>}
             {/* the conversation is a centred column, its own line around it - theirs and yours a reading distance apart, not the two
                 edges of a wide window (the owner, 2026-10-15: "center them in the chat ... make line around the chat that is centered

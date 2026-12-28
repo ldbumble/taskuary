@@ -155,7 +155,7 @@ export function BrowseFrame({ title, area = "", summary, sections = [], section,
                       <Box component="span" title={f.value || undefined} sx={{ color: INK, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{f.value}</Box>
                     </Box>)}</Box>}
                 </Box>
-                {!!c.badge && <Box component="span" sx={{ flexShrink: 0, fontSize: 10.5, fontWeight: 600, color: c.badgeInk || FAINT }}>{c.badge}</Box>}
+                {!!c.badge && <Box component="span" sx={{ flexShrink: 0, fontSize: 11, fontWeight: 600, color: c.badgeInk || FAINT }}>{c.badge}</Box>}
               </Box>
             ))}
             {!cards.length && <Typography data-tq-browse-empty="" sx={{ fontSize: 12.5, color: FAINT, p: 1, gridColumn: "1 / -1" }}>{none}</Typography>}

@@ -299,12 +299,17 @@ class ACPCoding(Session):
     def _not_started(self, e):
         """The adapter did not get as far as a session: nothing ran, and nothing runs in a terminal instead - there each step is only
         reported after it ran, never asked for first. The task says why and the way on; his next line starts it again."""
+        from . import chatlog
+        # ...held until its why is on it (Windows CI, 2026-12-28): with the session gone and the retry still being queued, his turn read ended and empty
+        with chatlog.ending(self.store, self.task_id): self._say_not_started(e)
+        self._emit(None)
+
+    def _say_not_started(self, e):
         from . import agents, terminal as term
         self.alive, self.ended, self.busy = False, time.time(), False
         if self.client: self.client.close()
         term.SESSIONS.pop(self.sid, None)
         logger.warning(f'acp: {self.cli} coding session did not start ({e})')
-        general.answered(self.task_id, every=True)
         # ...BY THE ONE ROAD A FAILED TRY TAKES (general.say_failure): its turn ended, failed, the why and the way on its line in the chat - a bare
         # comment never reached the transcript, and his line stood under "waiting to start" with nothing said (the owner's live app, 2026-12-07)
         # ...and SAID AS WHAT IT IS, with the way on: an adapter that cannot start a session for a CLI signed out answers "Internal error" - the
@@ -324,8 +329,8 @@ class ACPCoding(Session):
         COMING.discard(self.task_id)
         # ...said once - a later try of the queue's own is its row's count - and under every line of his that began one
         if queued or not general.waits_on(self.store.get_dispatch(self.task_id)) or any(k == 'you' for k, _ in self.history): general.say_failure(self.store, self.task_id, [], why)
+        general.answered(self.task_id, every=True)          # ...the start is through only now: it ends the turn's row, and before its why it ended one with nothing in it
         term.release_task(self.store, self.task_id, 'terminal')
-        self._emit(None)
 
     def _watch(self):
         "The adapter ended by itself (it crashed, the CLI quit): the session ends as a pty's does when its process exits."

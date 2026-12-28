@@ -203,7 +203,7 @@
 .tq-compose[data-tq-desk-chat][data-tq-empty-foot] { padding: 0; min-height: 0; box-shadow: none; }
 .tq-compose[data-tq-empty-foot] > .tq-chat-unit { display: none; }
 .tq-compose[data-tq-empty-foot] > .tq-dock { display: none; }
-.tq-browse-line [role="tabpanel"] { scroll-margin-top: calc(var(--tq-vp-top, 14px) + 50px); }
+.tq-browse-line [role="tabpanel"] { scroll-margin-top: 54px; }
 
 /* the way back to the task you were working on: quiet, the size of the header icons, never wider than half the head (a phone) */
 .tq-stage-mode { display: inline-flex; border: 1px solid var(--tq-border, #ddd6cb); border-radius: 99px; overflow: hidden; flex: 0 0 auto; }

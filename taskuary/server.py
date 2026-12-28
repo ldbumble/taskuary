@@ -1753,47 +1753,6 @@ def assistant_dock():
     return {'task': task, 'ref': task_ref(task['TaskId']), 'created': created}
 
 
-@app.post('/api/assistant/dock/new')
-def assistant_dock_new(background: BackgroundTasks):
-    from .processing_navigation import chat_change
-    with chat_change(store):
-        return _assistant_dock_new(background)
-
-
-def _assistant_dock_new(background: BackgroundTasks):
-    """Archive the current dock conversation and return a genuinely fresh one.
-
-    A client-side clear is dishonest here: the model session and the task comments would still
-    carry the old context. The old hidden task remains the durable record, while its replacement
-    starts with no messages. Reviews and tasks are separate workspace state and remain available.
-    """
-    from . import general
-    old = _archive_dock(background)
-    task, created = general.dock_task(store, ACTOR)
-    _warm_assistant()              # the new chat's CLI starts now, not on its first ask
-    return {'task': task, 'ref': task_ref(task['TaskId']), 'created': created,
-            'archivedTaskId': old['TaskId']}
-
-
-def _archive_dock(background: BackgroundTasks) -> dict:
-    """Put the live guide conversation away - New chat, and Continue on an earlier one."""
-    from . import general
-    old, _created = general.dock_task(store, ACTOR)
-    session = general.session_for(old['TaskId'])
-    if session and session.busy:
-        raise HTTPException(409, 'Taskuary is still answering. Stop it or wait before starting a new chat.')
-    store.update_task(old['TaskId'], {'Status': 'done'}, ACTOR)
-    store.audit('task', old['TaskId'], 'archive_assistant_dock', ACTOR)
-    from . import funnel, concierge
-    funnel.reset_walk(store)       # the new chat walks the pipe afresh; what was decided stands
-    store.set_setting(f"{concierge.SID_KEY}:{old['TaskId']}", '', ACTOR)   # a new chat is a new CLI conversation too
-    from . import clipool; clipool.close(f"{concierge.LIVE_KEY}:{old['TaskId']}")   # ...and its live CLI process goes with it
-    if session:
-        # Closing is also the conservative point where the Hub may retain hard-earned knowledge.
-        # That can call an AI, so it belongs after the response rather than delaying New chat.
-        background.add_task(session.close)
-    return old
-
 class ChecklistTick(BaseModel):
     done: bool = True
 
@@ -2380,10 +2339,10 @@ def _run_kind(op: dict, background: BackgroundTasks):
         return {**out, 'title': title, 'type': cfg.get('type'), 'enabled': enabled, 'link': f"#report={out['sourceId']}"}
     if kind == 'connection.create':
         # the same road the Connections tab takes; a secret never rides a proposal, and the card stays off until authorized (PW-196)
-        # ...by the one rule that says what a secret's key is (pageview.secretish - the page's and the setup's own)
-        from . import pageview
+        # ...by the one rule that says what a secret's key is (build.secretish - the setup's own)
+        from .build import secretish
         typ, name = str(p.get('type') or ''), str(p.get('name') or '')
-        cfg = {k: v for k, v in (p.get('config') or {}).items() if not pageview.secretish(k)}
+        cfg = {k: v for k, v in (p.get('config') or {}).items() if not secretish(k)}
         body = (ConnectorBody(ConnectorId=tid, ConfigJson=json.dumps(cfg) if cfg else None, Scope=p.get('scope') or None) if tid
                 else ConnectorBody(Type=typ, Name=name, ConfigJson=json.dumps(cfg) if cfg else None, Scope=p.get('scope') or None, Active=False))
         out = save_connector(body)
@@ -8012,9 +7971,6 @@ class RailWalkBody(BaseModel):
     away: bool = False                  # a close whose row is no longer the one on the page's table: the act, and no move (railwalk.leave)
     have: dict[str, str] | None = None  # {task id: the name of the open the page holds of it} - a move onto it sends none (_walk_answer)
     back: bool = False                  # a search pick: an item off the rail comes back onto it, unread (railwalk.open)
-class ConciergeSayBody(BaseModel):
-    text: str; key: str | None = None; open_card: str | None = None; images: list[str] = []
-    view: dict | None = None
 class ConciergeActBody(BaseModel): key: str; verb: str; hours: float | None = None
 
 def _encoded(content) -> Response:
@@ -8117,19 +8073,11 @@ def funnel_settle(body: SettleBody):
         out = {**out, 'pile': _pile_along(only=body.only, fyi=body.fyi, force=False, since=body.since) if funnel.warm(store) else None}
     return _encoded(out)
 
-def _warm_assistant():
-    """The Assistant's CLI started before it is asked (concierge.warm) - on a thread of its own, so nothing here waits on it."""
-    if frozen.enabled(): return                # ...a frozen copy starts no CLI, asked or not (frozen.py)
-    from . import concierge
-    concierge.warm(store, ACTOR)
-
-
 @app.get('/api/concierge')
 def concierge_state():
     """The conversation as it stands: the dock task, its turns with their cards, the AI choices."""
     from . import concierge, general
     task, _ = general.dock_task(store, ACTOR)
-    _warm_assistant()              # the page is open: its first ask finds the CLI already running
     options = general.provider_options(store)
     pick = concierge.pick(store)
     chosen = next((o for o in options if o['pick'] == pick), None)
@@ -8148,8 +8096,6 @@ def concierge_state():
             'current': cur,
             'providers': general.brain_options(store, keep=pick), 'pick': pick,
             'provider': (chosen or {}).get('label') or pick, 'model': model,
-            # ...and whether this chat chose its own (the composer's picker) or speaks with the Assistant's default, and which that is
-            'chatPick': bool(concierge.chat_choice(store)), 'defaultPick': concierge.default_pick(store),
             # the chats this walk can be handed to, and the one it is in right now
             'doorways': remote_assistant.doorways(store), 'handoff': remote_assistant.walk_status(store),
             # the demo's own brain is a script (demo.brain): "No AI connected" over a chat that answered was a lie (the UX walk, 2026-10-22)
@@ -8191,24 +8137,7 @@ def concierge_ai(body: ConciergeAiBody):
     task, _ = general.dock_task(store, ACTOR)
     store.set_setting(f"{concierge.SID_KEY}:{task['TaskId']}", '', ACTOR)
     from . import clipool; clipool.close(f"{concierge.LIVE_KEY}:{task['TaskId']}")   # a new brain is a new process
-    _warm_assistant()              # ...started now, on the brain just chosen
     return {'pick': concierge.pick(store), 'model': body.model or ''}
-
-class ConciergeChatAiBody(BaseModel): pick: str | None = None; model: str | None = None
-
-@app.post('/api/concierge/chat-ai')
-def concierge_chat_ai(body: ConciergeChatAiBody):
-    """Which AI speaks in THIS chat (the owner, 2026-10-29: the composer's model picker, "per chat and never changes Settings"): kept on
-    the dock task, so a New chat is back on the Assistant's default. Empty pick = the default again. A change starts a fresh CLI
-    conversation, as a change of the default does."""
-    from . import concierge, general
-    task, _ = general.dock_task(store, ACTOR)
-    pick = str(body.pick or '').strip()
-    store.set_setting(f"{concierge.CHAT_AI}:{task['TaskId']}", json.dumps({'pick': pick, 'model': str(body.model or '')}) if pick else '', ACTOR)
-    store.set_setting(f"{concierge.SID_KEY}:{task['TaskId']}", '', ACTOR)
-    from . import clipool; clipool.close(f"{concierge.LIVE_KEY}:{task['TaskId']}")   # a new brain is a new process
-    _warm_assistant()
-    return {'pick': concierge.pick(store), 'model': concierge.model_of(store), 'chatPick': bool(concierge.chat_choice(store))}
 
 @app.get('/api/funnel/mutes')
 def funnel_mutes():
@@ -8227,42 +8156,6 @@ def funnel_unmute(idx: int):
     funnel.invalidate()
     store.audit('setting', 0, 'funnel_unmute', ACTOR, 'human', {'rule': gone})
     return {'ok': True, 'data': rules}
-
-@app.get('/api/concierge/chats')
-def concierge_chats(limit: int = 25, before: int = None):
-    """Past chats, newest first, a page at a time; `next` is the cursor for the page before this one. Reading
-    the list writes nothing (PW-157)."""
-    from . import concierge
-    limit = max(1, min(int(limit or 25), 100))
-    rows = concierge.chats(store, ACTOR, limit=limit, before=before)
-    return {'data': rows, 'next': rows[-1]['taskId'] if len(rows) >= limit else None}
-
-@app.get('/api/concierge/chats/{tid}')
-def concierge_chat(tid: int):
-    from . import concierge, general
-    t = store.get_task(tid)
-    if not t or not general.is_dock(t): raise HTTPException(404, 'no such chat')
-    return {'task': t, 'messages': concierge.history(store, tid)}
-
-@app.post('/api/concierge/chats/{tid}/continue')
-def concierge_chat_continue(tid: int, background: BackgroundTasks):
-    """Pick an earlier chat back up: today's is archived and that one is the live chat again. An earlier chat could only be
-    read, and the one way forward on the panel was the Advisor's "New task" - going back to where a conversation left off
-    meant making a task of it (TQ-1161). Its model session went with the archive; every turn carries CONVERSATION SO FAR
-    from the chat's own rows, so the next one picks up from what was said."""
-    from . import general
-    from .processing_navigation import chat_change
-    t = store.get_task(tid)
-    if not t or not general.is_dock(t): raise HTTPException(404, 'no such chat')
-    with chat_change(store):
-        live, _ = general.dock_task(store, ACTOR)
-        if live['TaskId'] == tid: return {'task': live, 'ref': task_ref(tid), 'archivedTaskId': None}
-        old = _archive_dock(background)
-        store.update_task(tid, {'Status': 'open'}, ACTOR)
-        store.set_setting('assistant_dock_task_id', str(tid), ACTOR)
-        store.audit('task', tid, 'continue_assistant_dock', ACTOR)
-        _warm_assistant()
-        return {'task': store.get_task(tid), 'ref': task_ref(tid), 'archivedTaskId': old['TaskId']}
 
 @app.post('/api/concierge/next')
 def concierge_next(body: SurfaceBody = None):
@@ -8391,22 +8284,6 @@ def walk_leave(body: RailWalkBody):
         concierge._stamp_next(store, general.dock_task(store, ACTOR)[0]['TaskId'], body.key, body.pressed)
     return _walk_answer(out, body)
 
-@app.post('/api/concierge/open')
-def concierge_open():
-    """The first line of a new chat: the day in a breath, and the buttons that start the walk."""
-    from . import concierge
-    return concierge.open_day(store, actor=ACTOR)
-
-_ANSWERING = set()        # the cancel Event of every answer being written in the Assistant tab (concierge_stream)
-
-@app.post('/api/concierge/stop')
-def concierge_stop():
-    """The Stop beside the typing dots. An answer that hung had no way out: New chat is refused while one is being
-    written. A CLI brain is killed by its cancel; the page also stops waiting, so the owner has the chat back either way."""
-    live = list(_ANSWERING)
-    for c in live: c.set()
-    return {'stopped': len(live)}
-
 class ArriveBody(BaseModel): leaving: bool = False; keep: bool = False
 
 @app.post('/api/concierge/arrive')
@@ -8415,78 +8292,6 @@ def concierge_arrive(body: ArriveBody = ArriveBody()):
     day, or back after a long gap, the chat opens with the day in a breath (welcome.arrive) - code, never a model call."""
     from . import welcome
     return welcome.arrive(store, actor=ACTOR, leaving=body.leaving, keep=body.keep)
-
-class ConciergeStreamBody(BaseModel):
-    mode: str = 'say'; text: str | None = None; key: str | None = None; only: str | None = None
-    open_card: str | None = None                  # the card browsed open in the canvas, said in words
-    images: list[str] = []                        # pictures sent with the line (/api/prompt-image)
-    view: dict | None = None                      # the page on screen, read when the owner asked (pageview.py) - secrets as their state only
-    from_key: str | None = None                   # the row the page had on screen: Next and Back move from it (railwalk)
-    press: str | None = None
-    read: list[str] = []
-    fyi: int | None = None
-
-
-@app.post('/api/concierge/stream')
-async def concierge_stream(body: ConciergeStreamBody):
-    """One turn of the assistant, streamed: the CLI's tool calls and progress as they happen, then
-    `done` with the same payload the plain endpoints return. Same shape as the task assistant's
-    stream; the browser walking away detaches, and the page's Stop sets `cancel` (/api/concierge/stop)."""
-    from . import concierge, railwalk
-    loop, events, cancel = asyncio.get_running_loop(), asyncio.Queue(), threading.Event()
-    rides = [False]                     # set before `done` is queued: the stream then ends on the `pile` that follows it
-    def put(e):
-        # encoded here, on the turn's thread: the `done` of a Next carries the whole rail, and json.dumps of it on the loop
-        # held every other request (perf 2026-10-19). What cannot be encoded goes as it is and fails where it always did.
-        try: e = (e.get('type'), json.dumps(e, default=str) + '\n')
-        except Exception: pass
-        try: loop.call_soon_threadsafe(events.put_nowait, e)
-        except RuntimeError: pass
-    def trace(kind, name, detail):
-        if kind == 'prompt' or (kind == 'tool' and name == 'cli'): return    # the prompt and the launch line are ours, not news
-        put({'type': kind, 'name': name, 'detail': detail if isinstance(detail, (dict, str)) else str(detail)})
-    def work():
-        _ANSWERING.add(cancel)
-        try:
-            # A MOVE OR A LINE ASKS NO PROVIDER FIRST (the owner, 2026-12-09: "if anything changes it comes in on the agent canvas. no need to
-            # reload or check the task"): what arrives comes through its own write and is pushed; an ACTION - a reply, an approval, an agent -
-            # still reads the provider before it acts (_refresh_chat_context's gate)
-            if body.mode == 'open': out = concierge.open_day(store, actor=ACTOR)
-            elif body.mode == 'next':
-                out = concierge.surface(store, body.key, actor=ACTOR, from_key=body.from_key, press=body.press, read=body.read)
-            elif body.mode == 'back': out = railwalk.back(store, body.from_key, ACTOR, press=body.press)
-            elif body.mode == 'start': out = railwalk.start(store, ACTOR, press=body.press)
-            else: out = concierge.say(store, body.text or '', body.key, actor=ACTOR, trace=trace, cancel=cancel, 
-                                      open_card=body.open_card, images=prompt_images(body.images), view=body.view)
-            # THE CARD FIRST, THE RAIL AFTER IT (the owner, 2026-10-20): the rail that rides along (design B) is read after the
-            # turn's writes, and that read was most of a press - the card waited on it. `done` goes now and says the rail
-            # follows; the rail comes as its own `pile` event, and the page keeps the rail it has until that one lands.
-            walking = body.mode in ('next', 'back', 'start')
-            if walking and _pile_rides(out, body):
-                rides[0] = True
-                put({'type': 'done', **out, 'pile_follows': True})
-                put({'type': 'pile', 'pile': _with_pile(out, body).get('pile')})
-            else: put({'type': 'done', **out})
-        except processing_all.AllError as error:      # the page retries on this code once membership settles
-            put({'type': 'error', 'code': error.detail['code'], 'detail': error.detail, 'error': str(error)})
-        except concierge.Stopped:                     # the page stopped waiting already; nothing of the turn was kept
-            put({'type': 'error', 'code': 'stopped', 'error': 'Stopped.'})
-        except Exception as e:
-            logger.warning(f'concierge stream failed: {e}')
-            put({'type': 'error', 'error': str(e)})
-        finally:
-            _ANSWERING.discard(cancel)
-    # ...with the request's context: the turn's writes are the page's own press (live.TAB), as they would be on the request's thread
-    ctx, turn = contextvars.copy_context(), work
-    def work(): ctx.run(turn)               # (named as the turn it runs: a thread is told apart by its target's name)
-    threading.Thread(target=work, daemon=True).start()
-    async def generate():
-        while True:
-            e = await events.get()
-            kind, line = e if isinstance(e, tuple) else (e.get('type'), json.dumps(e, default=str) + '\n')
-            yield line
-            if kind in ('pile', 'error') or (kind == 'done' and not rides[0]): break
-    return StreamingResponse(generate(), media_type='application/x-ndjson', headers={'Cache-Control': 'no-cache, no-transform'})
 
 @app.post('/api/reports/{sid}/rerun')
 def report_rerun(sid: int, request: Request):
@@ -8558,33 +8363,6 @@ def _rerun_report(sid: int, asked: dict | None = None, by: str = 'manual') -> di
     except ValueError: cfg = {}
     from .reports import run_lands
     return {'queued': True, 'sourceId': sid, 'title': cfg.get('title') or src.get('Address'), 'lands': run_lands(cfg)}
-
-@app.post('/api/concierge/say')
-def concierge_say(body: ConciergeSayBody):
-    from . import concierge
-    try:
-        # A TYPED TURN POLLS NOTHING. The freshness check belongs where the item is LOADED into the
-        # chat - surfaced or pulled - and that is where it still runs. Doing it again on every prompt
-        # re-triaged the same item it had just checked, and announced it: asking "can you remove all
-        # the reports in the funnel?" answered "New message from Process Error Check arrived... I sent
-        # it through triage before continuing" (the owner, 2026-09-07: "that is the retriage, not a
-        # actual triage of the same item again? what's the point of that").
-        #
-        # Nothing is lost. The act boundary guards itself: operations.propose pins ContextRevision and
-        # execute refuses a moved one (409), and verdicts.decide re-checks before a reply can leave.
-        return concierge.say(store, body.text, body.key, actor=ACTOR, open_card=body.open_card, images=prompt_images(body.images),
-                             view=body.view)
-    except ValueError as e: raise HTTPException(422, str(e))
-
-class ConciergeLineBody(BaseModel): text: str = ''; status: str = ''; steps: list[dict] = []
-
-@app.post('/api/concierge/line')
-def concierge_line(body: ConciergeLineBody):
-    """A line the page drew once the act it names had happened - a receipt, or an answer's steps on the page - kept in the conversation
-    (concierge.keep_line), so a reload draws it again and the next turn reads it."""
-    from . import concierge
-    try: return concierge.keep_line(store, body.text, body.status, body.steps, ACTOR)
-    except ValueError as e: raise HTTPException(422, str(e))
 
 @app.get('/api/concierge/chips')
 def concierge_chips(key: str):

@@ -492,7 +492,7 @@ export function fitRow(row, m, avail, phone = false, extra = 0) {
   return { ...at(last), tight: true };
 }
 const MOVE_MIN = 72;   // a few words and the ellipsis: less reads as a stray letter
-// A DESK BAR SQUEEZED UNDER ITS NAV (the mixed-use stress, 2026-11-02): from 900 to ~1100 wide the ask bar's fixed width (--tq-ask-w) leaves
+// A DESK BAR SQUEEZED UNDER ITS NAV (the mixed-use stress, 2026-11-02): from 900 to ~1100 wide the rail's own width leaves
 // the bar ~120-250px, and even its narrowest layout with the Nav pill's label and a worded Back ran past it - Back was cut off whole. Where that
 // layout would not fit, the bar takes the phone's short Nav: no label, Back its arrow alone (`backShort`, measured off the same hidden copy)
 export const navShort = (row, m, avail) => !!m && avail > 0 && rowWidth(foldsOf(row).at(-1), navOf(row), m) > avail;

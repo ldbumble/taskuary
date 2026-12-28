@@ -534,7 +534,14 @@ def drain(store):
 def _clear_if_current(store, q):
     # A new turn can take the same task and queue ID while the old start is in flight.
     with store.lock:
-        if store.get_dispatch(q['TaskId']) == q: store.clear_dispatch(q['TaskId'])
+        if store.get_dispatch(q['TaskId']) == q: went(store, q['TaskId'])
+
+
+def went(store, tid) -> None:
+    """A start on task `tid` was made, by whatever road: it is no longer queued - but one that waited on his setup keeps its row, and its count of
+    tries, until its coding session's adapter is up (acpcoding._run): it may fail there again."""
+    from . import acpcoding, general
+    if not (tid in acpcoding.COMING and general.waits_on(store.get_dispatch(tid)) is not None): store.clear_dispatch(tid)
 
 
 def _started(store, q, said) -> None:
@@ -570,8 +577,11 @@ def _start_queued(store, q, t, done, said):
             # ...None: a worked conversation with nothing unheard - no start was owed, so none is said
             if (went := _start_general(store, tid, q.get('Brief') or None, queued=q)) is False: return
         else:
+            from . import waitroom
             from .ingest import reply_job       # a reply task's agent is told its job is the reply, queued or not
-            term.start_on_task(store, tid, q.get('Agent') or '', instruction=reply_job(store, tid) or None, actor='router')
+            # ...a start that failed under what it was carrying takes it again, in the conversation it was for (acpcoding._not_started)
+            if not (store.waiting_notes(tid) and store.last_transcript(tid) and waitroom.deliver(store, tid, queued=True)['delivered']):
+                term.start_on_task(store, tid, q.get('Agent') or '', instruction=reply_job(store, tid) or None, actor='router')
         if went: _started(store, q, said)
         elif not said[0]: _clear_if_current(store, q)
     except Exception as e:

@@ -214,10 +214,10 @@ const present = (review) => {
   if (co && proposal.action === "close_item") {
     const sys = TRACKER[proposal.tracker] || "the tracker", at = `${proposal.item || ""} in ${sys}`;
     return {
-      kind: "closeout",
+      kind: "closeout", why: review.About ? "" : cardWhy(review),
       title: review.Title || review.Subject || `Close ${proposal.item || "the item"} in ${sys}`,
-      context: proposal.no_done ? `The agent finished · ${proposal.no_done}, so ${APPROVE} posts the comment alone`
-        : `The agent finished · ${APPROVE} comments on ${proposal.item || "the item"} and moves it to ${proposal.status || "done"}`,
+      context: proposal.no_done ? `${proposal.no_done}, so ${APPROVE} posts the comment alone`
+        : `${APPROVE} comments on ${proposal.item || "the item"} and moves it to ${proposal.status || "done"}`,
       destinationLabel: "Close",
       destination: proposal.no_done ? `${at} · comment only` : `${at} → ${proposal.status || "its done state"}`,
       approveLabel: co.label,
@@ -233,9 +233,11 @@ const present = (review) => {
     return {
       kind: "closeout",
       title: review.Title || review.Subject || (pr ? "Merge the pull request" : "Close the issue"),
-      // ...one of a batch's (batch.merging names it): what its agent found, never "the task closes" - it holds the others too
-      context: pr && proposal.title ? (review.About ? "" : proposal.why || "") : pr ? `The agent finished · the task closes when pull request #${proposal.number || ""} merges, or you close it`
-        : "The agent finished · the task closes with the issue",
+      // ...what its agent wrote for him to decide by (dropped on a lone merge card until 2026-12-27); an item's own card says it with what others wrote (aboutOf)
+      why: review.About ? "" : cardWhy(review),
+      // ...one of a batch's (batch.merging names it) never says "the task closes" - it holds the others too
+      context: pr && proposal.title ? "" : pr ? `The task closes when pull request #${proposal.number || ""} merges, or you close it`
+        : "The task closes with the issue",
       destinationLabel: pr ? "Merge" : "Close",
       destination: pr ? `${proposal.repo || ""}#${proposal.number || ""}` : proposal.number ? `${proposal.repo || ""}#${proposal.number}` : "the GitHub issue this task came from",
       approveLabel: co.label,

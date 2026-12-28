@@ -53,7 +53,7 @@ const railStatus_ = (item, cantSend = false) => {
   const done = item.finished && item.lane === "yours" && !KIND_META[item.kind];
   const key = copy ? UNSENDABLE : item.not_sent ? "not_sent" : item.hold ? "held" : done ? "agentdone" : KIND_META[item.kind] ? item.kind : item.lane;
   const spins = item.lane === "working" && !item.settling;
-  return said(key, copy ? { ...rowMeta(item), ...KIND_META[UNSENDABLE] } : done ? { ...rowMeta(item), ...KIND_META.agentdone } : rowMeta(item), spins);
+  return said(key, copy ? { ...rowMeta(item), ...KIND_META[UNSENDABLE] } : done ? { ...rowMeta(item), ...KIND_META.chat_done } : rowMeta(item), spins);
 
 };
 // ...and the line under the row on the table: the rail's `why` ("An agent is working on this ...") goes with the lane it explains

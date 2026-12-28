@@ -69,10 +69,10 @@ function Said({ who, text }) {
     {long && <Button size="small" aria-expanded={all} onClick={() => setAll((x) => !x)} sx={{ minWidth: 0, p: 0, ml: 0.75, fontSize: 12, verticalAlign: "baseline" }}>{all ? "Show less" : "Show all"}</Button>}
   </Box>;
 }
-export const CardAbout = ({ a, sx = {} }) => { if (!a) return null; const { words, sources } = whySources(a.note); return (
+export const CardAbout = ({ a, sx = {} }) => { if (!a) return null; const f = whySources(a.found), { words, sources } = whySources(a.note); return (
   <Box data-tq-card-about="" sx={{ mb: 1, ...sx }}>
-    {a.found && <Typography data-tq-card-found="" sx={{ fontSize: 13, lineHeight: 1.5, color: INK, overflowWrap: "anywhere" }}>{a.found}</Typography>}
-    <CardWhy text={words} sx={{ mt: a.found ? 0.5 : 0, mb: 0 }} /><CardSources sources={sources} />
+    {a.found && <Typography data-tq-card-found="" sx={{ fontSize: 13, lineHeight: 1.5, color: INK, overflowWrap: "anywhere" }}>{f.words}</Typography>}
+    <CardWhy text={words} sx={{ mt: a.found ? 0.5 : 0, mb: 0 }} /><CardSources sources={[...f.sources, ...sources]} />
     {a.said.length > 0 && <Typography component="div" sx={{ fontSize: 12, fontWeight: 600, color: DIM, mt: 0.75 }}>
       {a.said.length === 1 ? "1 comment on it" : `${a.said.length} comments on it`}{safeHref(a.link) && <> · <a href={safeHref(a.link)} target="_blank" rel="noreferrer noopener" style={{ color: "inherit" }}>Open it</a></>}</Typography>}
     {a.said.map((s, i) => <Said key={i} {...s} />)}

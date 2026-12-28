@@ -519,7 +519,8 @@ DOCK_REPLY_TOKENS = 3_000       # a one-item walkthrough should answer quickly, 
 # NO WAIT LIMIT ON A TURN BEHIND A TURN (the owner, 2026-11-05: talking to the agent while it works, several messages at once): a message
 # waited 240 s behind a long turn and then failed "something is stuck". It queues until the turn ahead ends, the session ends, or Stop
 WAIT_TURN = None
-_IMAGE_PATH = re.compile(r'(?P<path>(?:[A-Za-z]:\\|/)[^\r\n<>|"?*]+?\.(?:png|jpe?g|gif|webp))', re.I)
+# ...never inside a web address: a link and then a picture's name read as one file on a server that is not there, and the turn died on it
+_IMAGE_PATH = re.compile(r'(?P<path>(?:[A-Za-z]:\\|(?<![\w:/.-])/)[^\r\n<>|"?*]+?\.(?:png|jpe?g|gif|webp))', re.I)
 
 # The conversation IS the teaching surface. An assistant that quietly guesses at a customised
 # ERP is worse than one that says "I do not know this number yet, let us prove it" - so the
@@ -1177,7 +1178,7 @@ def follow_up(store, tid, actor: str = 'owner', said: str = '', heard=None, cut:
             if got is None:
                 with _WAKE_LOCK: got = _STARTING.pop(int(tid), [(said, heard)])
             logger.warning(f'task {tid}: the follow-up after a press did not start - {e}')
-            for words, _ in got: untold(store, tid, words, e)
+            for words, _ in got: _through(store, tid, words); untold(store, tid, words, e)
             if failed and not isinstance(e, Stopped): failed(e)
             return
         finally: turnend.unstart(store, tid, handed=True)
@@ -1295,7 +1296,17 @@ def to_agent(store, tid: int, said: str, actor: str = 'owner', heard=None, *, fr
         from . import ingest
         if not ingest.has_room(store): return _owe(store, tid, ingest.busy_words(store), brief)
         chatlog.woke(store, tid, woke)
-        if follow_up(store, tid, actor, brief, heard and (lambda: heard('woke')), cut=True, his=pressed, failed=fail, brief=bool(brief), wait=bool(line.get('wait'))): return 'woke'
+        # ...ITS ROW STORED FIRST, GONE AS THE TURN BEGINS (the loop audit, 2026-12-27): the app closed while the agent came up, and a check's
+        # verdict was in no queue and no event - nothing anywhere still owed it. At work from before the row, so the drain leaves it to this wake
+        upto = events.top(store, tid)
+        def began():
+            _through(store, tid, brief, upto)
+            if heard: heard('woke')
+        turnend.start(store, tid, handed=True)
+        try:
+            if not (q := store.get_dispatch(tid)) or q.get('Turn') == TURN_OWED and q.get('State') != 'failed': _owe(store, tid, brief=brief)
+            if follow_up(store, tid, actor, brief, began, cut=True, his=pressed, failed=fail, brief=bool(brief), wait=bool(line.get('wait'))): return 'woke'
+        finally: turnend.unstart(store, tid, handed=True)
     elif wake and t and handles(t) and follow_up(store, tid, actor, heard=heard and (lambda: heard('woke')), cut=start, failed=lambda e: getattr(e, 'filed', False) or fail(e)): return 'woke'
     # ...AND WHERE NO AGENT EVER WORKED IT, ITS AGENT IS STARTED ON THEM (a join of the same work): kept nowhere, they vanished (rule 4)
     if start and t and not starting(store, tid):
@@ -1339,6 +1350,17 @@ def _merge_owed(store, tid, why, brief):
         was = AND_THEN.join((was, brief)) if was else brief
     store.enqueue_dispatch(tid, None, '', why or None, brief=was or None, turn=TURN_OWED)
     return 'queued'
+def _through(store, tid: int, said: str = '', upto: int = None) -> None:
+    """THE TURN OWED WITH `said` HAS BEGUN, told the events up to `upto` - or failed under it (none): that batch is owed no more, and the row goes
+    with it, but for what joined since - words of its own, or a message that came in after. A failed start's row is his Retry's."""
+    with store.lock:
+        q = store.get_dispatch(tid) or {}; was = q.get('Brief') or ''
+        if q.get('Turn') != TURN_OWED or q.get('State') == 'failed': return
+        left = (AND_THEN + was + AND_THEN).replace(AND_THEN + said + AND_THEN, AND_THEN, 1)[len(AND_THEN):-len(AND_THEN)] if said else was
+        if left and left == was: return
+        store.clear_dispatch(tid)
+        if left or upto is not None and _unheard(store, tid, after=upto):
+            store.enqueue_dispatch(tid, None, '', None, brief=left or None, turn=TURN_OWED)
 def waits_room(q) -> bool:
     "Is queue row `q` a start that waits for room, said on its task - not a turn owed behind its own agent's turn, which is no start at all?"
     return bool(q) and not (q.get('Turn') == TURN_OWED and not q.get('Reason'))
@@ -1353,7 +1375,7 @@ def run_owed(store, tid: int) -> str:
         if not q.get('Turn') or q['Turn'] == SETUP_TURN: return ''        # ...a row an older build queued (`replan`) is owed the same way
         said = q.get('Brief') or ''
         how = ingest.queued_turn(store, tid, said)
-        if how in ('queued', 'failed'): return how
+        if how in ('queued', 'failed') or how == 'woke' and q['Turn'] == TURN_OWED: return how      # ...woken, its row goes as the turn begins (_through)
         with store.lock:
             current = store.get_dispatch(tid)
             if current == q:
@@ -1381,6 +1403,10 @@ def _deliver_soon(store, tid: int):
         try: waitroom.deliver(store, tid)
         except Exception as e: logger.warning(f'task {tid}: what waited for the turn did not go in - {e}')
     threading.Thread(target=go, daemon=True, name=f'deliver-{tid}').start()
+def nobody(store, tid: int, said: str, actor: str, why: str) -> None:
+    "What came in reached no agent and none could start: said on the task, and the task back in front of him (rule 4)."
+    store.add_comment(tid, actor, 'agent', said)
+    reopen(store, tid, actor, 'reopen', {'why': why}, also=('waiting', 'in_progress'))
 def untold(store, tid: int, said: str, e) -> None:
     "An event's own words whose turn failed under them are an event its next turn hears - never lost with the turn that was to say them."
     from . import events
@@ -2493,6 +2519,10 @@ PICKED_HEAD = 'WHAT HE PICKED IN THE BOX (each one named in his words above)'
 _PICKED = re.compile(r'\n\n' + re.escape(PICKED_HEAD) + r'\n.*?(?=\n\n[A-Z][A-Z ]+[A-Z] \(|\Z)', re.S)
 def with_picked(text: str = '', facts: str = '') -> str:
     return (text or '') + (f'\n\n{PICKED_HEAD}\n{facts.strip()}' if str(facts or '').strip() else '')
+def _real(p) -> str:
+    "A path as this computer names it, '' for one it cannot read - words that only look like a path never end a turn."
+    try: return str(Path(p).resolve())
+    except (OSError, ValueError): return ''
 def prompt_files(prompt: str) -> list:
     "The files a PROMPT already names in its blocks (each block a paragraph of its own) - never a path met in prose; never read off a stored row."
     return [x.strip() for part in str(prompt or '').split('\n\n') if (m := _FILES.search('\n\n' + part)) for x in m.group(1).splitlines() if x.strip()]
@@ -2743,10 +2773,10 @@ class GeneralSession(Session):
         except Exception as e: logger.debug(f'task {self.task_id}: the AI it moved to was not said - {e}')
 
     def _why(self, e, since: float):
-        "A failed turn's cause: on an AI card's harness CLI the relay's record of the card's last call since `since` (relay.failure), else `e`."
+        "A failed turn's cause: on an AI card's harness CLI the relay's record of this task's last call since `since` (relay.failure), else `e`."
         from . import harness, relay
         cid = harness.card_id(self.road())
-        return (relay.failure(cid, since) if cid is not None else None) or e
+        return (relay.failure(cid, since, self.task_id) if cid is not None else None) or e
 
     def asks(self, connector_id=None, model=None, pick=None) -> tuple:
         "(pick, provider, model) a line or press asks this session for: the model it names only where it is his (his_model), else what it holds on its AI."
@@ -2974,7 +3004,7 @@ class GeneralSession(Session):
         if not getattr(self, 'pair', None):
             return self._send_prompt(text, *args, **kw)
         from . import debate
-        exchange = {'next': None}
+        exchange = {'next': debate.handed(self, text)}
         try:
             return debate.exchange(self, exchange, text, *args, **kw)
         finally:
@@ -3356,8 +3386,8 @@ class GeneralSession(Session):
             # times. Carried means in a block (prompt_files: each block stands as a paragraph of its own), never a path met in prose - "compare
             # /d/a.pdf.bak with it" names no /d/a.pdf
             def files(u):
-                named = {str(Path(f).resolve()) for f in prompt_files(u)}
-                return with_files('', rest) if (rest := [r for p in paths if (r := str(Path(p).resolve())) not in named]) else ''
+                named = {'', *map(_real, prompt_files(u))}
+                return with_files('', rest) if (rest := [r for p in paths if (r := _real(p)) not in named]) else ''
             limit = DOCK_REPLY_TOKENS if is_dock(self.store.get_task(self.task_id)) else MAX_REPLY_TOKENS
             def ask(brain, user):
                 self.answering = False

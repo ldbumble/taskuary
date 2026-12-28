@@ -57,7 +57,6 @@ import BulkReview from "./BulkCard.jsx";
 import HeldSteps from "./HeldSteps.jsx";
 import SlotList, { Letter } from "./SlotList.jsx";
 import BatchItems from "./BatchItems.jsx";
-import { progress as batchProgress } from "./batchItems.js";
 import CloseNote from "./CloseNote.jsx";
 import { onLive, touches } from "./live.js";
 import { pollCalming } from "./visible.js";
@@ -1739,7 +1738,7 @@ export default function TaskPage({ taskId: asked, made = null, listRow = null, o
   const judgedMark = () => { const label = judgedMarks(detail?.judged); return label && <>
     <Chip size="small" data-tq-judged="" label={label}
       title={`${detail.judged.by === "owner" ? "You said so" : "Triage judged it so"}${detail.judged.difficulty === "hard" && detail.judged.hard ? ` - ${detail.judged.hard}` : ""}. Click to correct it.`}
-      onClick={(e) => setJudgeAt(e.currentTarget)} sx={{ height: 19, fontSize: 10, bgcolor: PANEL2, cursor: "pointer" }} />
+      onClick={(e) => setJudgeAt(e.currentTarget)} sx={{ height: 19, fontSize: 11, bgcolor: PANEL2, cursor: "pointer" }} />
     <Menu open={!!judgeAt} anchorEl={judgeAt} onClose={() => setJudgeAt(null)}>
       {["quick", "standard", "hard"].map((d) => <MenuItem key={d} selected={detail?.judged?.difficulty === d} sx={{ fontSize: 12 }}
         onClick={() => judge({ difficulty: d })}>{d === "quick" ? "Quick work" : d === "hard" ? "Hard work" : "Ordinary work"}</MenuItem>)}
@@ -1758,7 +1757,7 @@ export default function TaskPage({ taskId: asked, made = null, listRow = null, o
                               if (twoUp ? !timeline.slice(-CONV_KEEP).some((m) => m.MessageId === mid) : !sources.some((g) => fromRows(g, 3, showAll).some((r) => r.m?.MessageId === mid))) setShowAll(true);
                               setHistOpen(true); setOpenMsg(mid); setSeekLetter(mid);
                             }}
-                            sx={{ height: 19, fontSize: 10, bgcolor: PANEL2 }} />}
+                            sx={{ height: 19, fontSize: 11, bgcolor: PANEL2 }} />}
                           {(!twoUp || !cameIn) && judgedMark()}
                           {!twoUp && fromExpands(sources) && <Link component="button" type="button" underline="hover" onClick={() => setShowAll((v) => !v)}
                             sx={{ ml: "auto", fontSize: 12 }}>{showAll ? "Show less" : `Show all ${sourceCount}`}</Link>}
@@ -1908,7 +1907,7 @@ export default function TaskPage({ taskId: asked, made = null, listRow = null, o
         closing the task stays the owner's separate decision. The WHOLE LINE is the target, not the 16px box: on a
         manual task ticking these off IS the work (the owner, 2026-09-16). A batch lists its items, a goal its steps. */}
     {/* a batch's items and a goal's steps are its to-do too, named the same way (the owner, 2026-10-16: "it's not 3 sections") */}
-    {detail?.batch && <Part label="To do" data-tq-todo=""><BatchItems taskId={t?.TaskId} items={detail.batch}
+    {detail?.batch && <Part label="To do" data-tq-todo=""><BatchItems taskId={t?.TaskId} items={detail.batch} line={detail.batchLine}
       onChanged={() => { loadDetail(t.TaskId); loadTasks(); onChanged?.(); }} /></Part>}
     {t?.DoneWhen && <Part label="Steps" data-tq-todo=""><GoalSteps task={t} onOpenTask={(tid) => (onOpenTask ? onOpenTask(tid) : onSelect?.(tid))}
       onChanged={() => { loadDetail(t.TaskId); loadTasks(); onChanged?.(); }} /></Part>}
@@ -2372,7 +2371,7 @@ export default function TaskPage({ taskId: asked, made = null, listRow = null, o
                   date pushed off the right edge (the owner, 2026-10-14: "you need time and date when each one was sent") */}
               {sentApart.map((m) => (
                 <Box key={m.MessageId} sx={{ mt: 0.9, pl: 1, borderLeft: `2px solid ${BORDER}` }}>
-                  <Typography variant="caption" sx={{ color: FAINT, fontSize: 10 }}>
+                  <Typography variant="caption" sx={{ color: FAINT, fontSize: 11 }}>
                     Sent by you{m.SourceName ? ` · ${m.SourceName}` : ""}{m.SentAt ? ` · ${fmtDateTime(m.SentAt)}` : ""}
                   </Typography>
                   <Typography variant="body2" sx={{ color: DIM, lineHeight: 1.55, whiteSpace: "pre-wrap", overflowWrap: "anywhere",
@@ -2396,7 +2395,7 @@ export default function TaskPage({ taskId: asked, made = null, listRow = null, o
               </Box>)}
               {replyCc.length > 0 && (
                 <Box sx={{ display: "flex", alignItems: "center", gap: 0.8, mt: 0.6, flexWrap: "wrap", minWidth: 0 }}>
-                  <Typography sx={{ color: ACCENT2, fontSize: 9.5, fontWeight: 600, letterSpacing: "1.5px", flexShrink: 0 }}>CC</Typography>
+                  <Typography sx={{ color: ACCENT2, fontSize: 11, fontWeight: 600, letterSpacing: "1.5px", flexShrink: 0 }}>CC</Typography>
                   {replyCc.map((a) => (
                     <Box key={a} sx={{ px: 0.8, py: 0.15, borderRadius: 99, bgcolor: "var(--tq-inset, #eef1ec)", border: "1px solid var(--tq-border, #d9e0d6)" }}>
                       <Typography sx={{ fontSize: 11.5, color: INK }}>{a}</Typography>
@@ -2409,7 +2408,7 @@ export default function TaskPage({ taskId: asked, made = null, listRow = null, o
                   {replyFiles.map((f) => (
                     <Chip key={f.name} size="small" icon={<AttachFileIcon sx={{ fontSize: 13 }} />}
                       label={f.size ? `${f.name} · ${sizeText(f.size)}` : f.name}
-                      sx={{ height: 21, fontSize: 10.5, bgcolor: PANEL2, maxWidth: 320 }} />
+                      sx={{ height: 21, fontSize: 11, bgcolor: PANEL2, maxWidth: 320 }} />
                   ))}
                 </Box>
               )}
@@ -2417,7 +2416,7 @@ export default function TaskPage({ taskId: asked, made = null, listRow = null, o
                   mail that had said something else (2026-10-13) */}
               {!sentCarded && (sentReview?.FinalText || sentReview?.DraftText) && (
                 <Box sx={{ mt: 0.9, pl: 1, borderLeft: `2px solid ${BORDER}` }}>
-                  <Typography variant="caption" sx={{ color: FAINT, fontSize: 10 }}>
+                  <Typography variant="caption" sx={{ color: FAINT, fontSize: 11 }}>
                     What was sent{sentReview.DecidedAt ? ` · ${fmtDateTime(sentReview.DecidedAt)}` : ""}</Typography>
                   <Typography variant="body2" sx={{ color: DIM, lineHeight: 1.55, whiteSpace: "pre-wrap",
                     overflowWrap: "anywhere", display: "-webkit-box", WebkitLineClamp: 4,
@@ -2652,7 +2651,7 @@ export default function TaskPage({ taskId: asked, made = null, listRow = null, o
                   <Box sx={{ ...card, ...step, mb: 0, px: 1.5, py: 1.1, flexShrink: 0 }}>
                     <Box onClick={() => setItemsOpen((v) => !v)} sx={{ display: "flex", alignItems: "center", gap: 0.85, cursor: "pointer" }}>
                       <Typography sx={{ ...label }}>The items</Typography>
-                      <Typography noWrap sx={{ color: DIM, fontSize: 11.5, flex: 1, minWidth: 0 }}>{batchProgress(detail.batch)}</Typography>
+                      <Typography noWrap sx={{ color: DIM, fontSize: 11.5, flex: 1, minWidth: 0 }}>{detail.batchLine}</Typography>
                       <ExpandMoreIcon sx={{ fontSize: 18, color: FAINT, transition: "transform .15s", transform: itemsOpen ? "rotate(180deg)" : "none" }} />
                     </Box>
                     {itemsOpen && <Box sx={{ maxHeight: 360, overflowY: "auto", minWidth: 0 }}>
@@ -2771,7 +2770,7 @@ export default function TaskPage({ taskId: asked, made = null, listRow = null, o
         {pick?.what === "kind" && (KINDS.includes(t.Kind || "task") ? KIND_OPTIONS : [{ key: t.Kind, label: t.Kind, hint: "legacy task type" }, ...KIND_OPTIONS])
           .filter((o) => o.key !== "coding" || canCode || t.Kind === "coding").map((o) =>
           <MenuItem key={o.key} selected={o.key === (t.Kind || "task")} sx={{ py: 0.6 }} onClick={() => { setPick(null); if (o.key !== (t.Kind || "task") || AGENT_KINDS.includes(o.key)) change("task.set_kind", { kind: o.key }); }}>
-            <ListItemText primary={o.label} secondary={o.hint} primaryTypographyProps={{ fontSize: 12 }} secondaryTypographyProps={{ fontSize: 10.5 }} />
+            <ListItemText primary={o.label} secondary={o.hint} primaryTypographyProps={{ fontSize: 12 }} secondaryTypographyProps={{ fontSize: 11 }} />
           </MenuItem>)}
         {/* no Status here: status is DERIVED - Start, Mark done, Remind me and Reopen set it (T12) */}
         {pick?.what === "priority" && PRIORITIES.map((p) =>

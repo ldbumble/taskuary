@@ -8,7 +8,7 @@ import { RowPressLine, useRowPress } from "./rowPress.jsx";
 import {
   Alert, Autocomplete, Box, Button, Checkbox, Chip, CircularProgress, Dialog,
   DialogContent, DialogTitle, IconButton, ListSubheader, Menu, MenuItem, Select, Step, StepButton, StepContent,
-  Stepper, Switch, TextField, Tooltip, Typography,
+  Stepper, Switch, TextField, Tooltip, Typography, useMediaQuery,
 } from "@mui/material";
 import AddIcon from "@mui/icons-material/Add";
 import ChevronLeftIcon from "@mui/icons-material/ChevronLeft";
@@ -354,6 +354,7 @@ const LINE_CHIP = { timeline: "Reports", alert: "reached you", send: "sent out",
 // `browse` (the assistant canvas, CanvasBrowse.jsx): Reports and Workflows are the sections, each report its tab row, and
 // one report its own editor - drawn through the canvas's frame instead of this tab's rail.
 export default function ReportsView({ onOpenTask = null, browse = null, browseState = {}, onBrowseState = null }) {
+  const phone = !useMediaQuery("(min-width:600px)", { noSsr: true });
   const [sources, setSources] = useState(null);
   const pbs = useSkills();          // the third shelf: Reports / Workflows / Skills (SkillShelf.jsx)
   const [types, setTypes] = useState([]);
@@ -528,6 +529,26 @@ export default function ReportsView({ onOpenTask = null, browse = null, browseSt
         // ...and every row takes that frame's inset, so Run now, Edit and the switch stand in one column down the list
         // ...ON A PHONE the name takes the first line and the buttons the next (the phone audit, 2026-11-13): in one line at 390px the
         // name's box got 0px and "Advisor - its notes for you" stood one word to a line, a column of mono down the left edge
+        const clock = (
+          <Switch key="clock" checked={!!s.Active} onClick={(e) => e.stopPropagation()}
+            inputProps={{ "aria-label": `${c.title || s.Address} on its clock` }} onChange={() => switchOn(s)} />
+        );
+        // 46px and the button's own 9 put the triangle, not the button's unseen box, on the name's edge (55px)
+        const actions = (
+          <Box key="actions" data-tq-row-presses="" sx={{ display: { xs: "flex", sm: "contents" }, alignItems: "center",
+            flex: "0 0 100%", minWidth: 0, flexWrap: "wrap", columnGap: 1.5, rowGap: 0.5, pl: "46px", mt: -0.75 }}>
+            {c.ai_prompt && <Box sx={{ order: { xs: 1, sm: 0 }, ml: { xs: "auto", sm: 0 }, display: "flex", alignItems: "center", gap: 0.4, px: 1, py: 0.25, borderRadius: 99,
+              bgcolor: "var(--tq-inset, #eae4d8)", border: "1px solid var(--tq-border, #d8cfbe)" }}>
+              <AutoAwesomeIcon sx={{ fontSize: 12, color: "var(--tq-link, #55697a)" }} />
+              <Typography variant="caption" sx={{ color: "var(--tq-link, #55697a)", fontWeight: 600, fontSize: 11 }}>AI summary</Typography>
+            </Box>}
+            {/* Specific labels distinguish each report's controls. */}
+            <Button size="small" disabled={press.running(s.SourceId)} aria-label={`Run now: ${c.title || s.Address}`}
+              startIcon={press.running(s.SourceId) ? <CircularProgress size={12} /> : <PlayArrowIcon sx={{ fontSize: 14 }} />}
+              onClick={(e) => { e.stopPropagation(); runNow(s.SourceId); }}>{press.running(s.SourceId) ? "Running…" : "Run now"}</Button>
+            <Button size="small" aria-label={`Edit: ${c.title || s.Address}`} onClick={() => openOne(s.SourceId)}>Edit</Button>
+          </Box>
+        );
         return (
           <Box key={s.SourceId} sx={{ px: 1, border: "1px solid transparent", borderBottom: `1px solid ${BORDER}`,
             ...(unscheduled ? { borderColor: ALERT, borderRadius: 1, my: 0.5 } : {}) }}>
@@ -536,7 +557,7 @@ export default function ReportsView({ onOpenTask = null, browse = null, browseSt
               "&:hover": { bgcolor: "var(--tq-panel, #faf8f4)" } }}>
             <StatusDot ok={!!s.Active} />
             <ChannelIcon channel={isWorkflowConfig(c) ? "workflow" : "report"} />
-            <Box sx={{ flex: { xs: "1 1 calc(100% - 64px)", sm: 1 }, minWidth: 0 }}>
+            <Box sx={{ flex: { xs: "1 1 calc(100% - 132px)", sm: 1 }, minWidth: 0 }}>
               <Typography sx={{ color: INK, fontWeight: 600, fontSize: 13.5 }} noWrap>{c.title || s.Address}</Typography>
               <Typography variant="caption" sx={{ color: FAINT }}>
                 {asSteps(c) && c.flow.length ? plural(c.flow.length, "step")
@@ -545,19 +566,8 @@ export default function ReportsView({ onOpenTask = null, browse = null, browseSt
               {unscheduled && <Typography variant="caption" sx={{ color: ALERT_INK, display: "block" }}>
                 No schedule — it only runs when you press Run now. Give it one in step 3.</Typography>}
             </Box>
-            {c.ai_prompt && <Box sx={{ display: "flex", alignItems: "center", gap: 0.4, px: 1, py: 0.25, borderRadius: 99,
-              bgcolor: "var(--tq-inset, #eae4d8)", border: "1px solid var(--tq-border, #d8cfbe)" }}>
-              <AutoAwesomeIcon sx={{ fontSize: 12, color: "var(--tq-link, #55697a)" }} />
-              <Typography variant="caption" sx={{ color: "var(--tq-link, #55697a)", fontWeight: 600, fontSize: 10 }}>AI summary</Typography>
-            </Box>}
-            {/* each named for its report (the everyday-asks audit, 2026-11-02): the Assistant reads the shelf by these names, and five
-                rows of "Run now" and a switch with no name at all left it nothing to tell the AP ageing's from the headcount's */}
-            <Button size="small" disabled={press.running(s.SourceId)} aria-label={`Run now: ${c.title || s.Address}`}
-              startIcon={press.running(s.SourceId) ? <CircularProgress size={12} /> : <PlayArrowIcon sx={{ fontSize: 14 }} />}
-              onClick={(e) => { e.stopPropagation(); runNow(s.SourceId); }}>{press.running(s.SourceId) ? "Running…" : "Run now"}</Button>
-            <Button size="small" aria-label={`Edit: ${c.title || s.Address}`} onClick={() => openOne(s.SourceId)}>Edit</Button>
-            <Switch checked={!!s.Active} onClick={(e) => e.stopPropagation()} inputProps={{ "aria-label": `${c.title || s.Address} on its clock` }}
-              onChange={() => switchOn(s)} />
+            {/* Keep keyboard focus in the same order as the controls on each layout. */}
+            {phone ? [clock, actions] : [actions, clock]}
           </Box>
           <RowPressLine press={press.of(s.SourceId)} />
           {lastRuns[s.SourceId] && <LastRun r={lastRuns[s.SourceId]} sid={s.SourceId} onChanged={load}
@@ -799,9 +809,9 @@ function Destination({ dest, onChange, targets, inboxes = {} }) {
             <li {...props} key={o.to} style={{ display: "block", paddingTop: 4, paddingBottom: 4 }}>
               <Typography variant="body2" sx={{ fontSize: 12.5, color: INK, fontWeight: 600 }}>
                 {recipientLabel(o)}
-                {o.mine && <Chip size="small" label="yours" sx={{ ml: 0.75, height: 16, fontSize: 9.5 }} />}
+                {o.mine && <Chip size="small" label="yours" sx={{ ml: 0.75, height: 18, fontSize: 11 }} />}
               </Typography>
-              <Typography variant="caption" sx={{ ...mono, color: FAINT, fontSize: 10 }}>
+              <Typography variant="caption" sx={{ ...mono, color: FAINT, fontSize: 11 }}>
                 {[recipientLabel(o) === o.to ? "" : o.to, o.hint].filter(Boolean).join(" · ")}
               </Typography>
             </li>
@@ -921,7 +931,7 @@ function InvoiceWorkflowWizard({ sourceId, sources, connectors, reload, onBack, 
       <Crumb section="Routines" onBack={onBack} title={cur ? cfg.title : "New monthly invoice routine"} />
       {note && <Alert severity={note.severity} sx={{ mb: 1.5, fontSize: 12.5 }}>{note.text}</Alert>}
       <Box sx={{ ...card, p: 2, mb: 2 }}>
-        <Typography variant="overline" sx={{ color: ACCENT2, fontSize: 10 }}>Routine setup</Typography>
+        <Typography variant="overline" sx={{ color: ACCENT2, fontSize: 11 }}>Routine setup</Typography>
         <Typography sx={{ color: INK, fontWeight: 600, fontSize: 15, mb: 0.4 }}>Monthly invoices → Zoho drafts → Review</Typography>
         <Typography variant="body2" sx={{ color: DIM, mb: 1.5 }}>The schedule starts a monthly checklist. You confirm amounts; Prepare creates drafts; approving each Review card sends it.</Typography>
         <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", md: "minmax(240px,1fr) 250px 220px" }, gap: 1 }}>
@@ -949,7 +959,7 @@ function InvoiceWorkflowWizard({ sourceId, sources, connectors, reload, onBack, 
       </Box>
       {cur && <Box sx={{ ...card, p: 2 }}>
         <Box sx={{ display: "flex", alignItems: "center", gap: 1, flexWrap: "wrap", mb: 1.5 }}>
-          <Box sx={{ flex: 1 }}><Typography variant="overline" sx={{ color: ACCENT2, fontSize: 10 }}>Monthly batch</Typography>
+          <Box sx={{ flex: 1 }}><Typography variant="overline" sx={{ color: ACCENT2, fontSize: 11 }}>Monthly batch</Typography>
             <Typography sx={{ fontWeight: 600, color: INK }}>{batch ? `${batch.Period} · ${String(batch.Status).replaceAll("_", " ")}` : "No batch opened yet"}</Typography></Box>
           {batches.length > 1 && <Select size="small" value={batch?.BatchId || ""} onChange={async (e) => setBatch((await api.get(`/api/invoice-batches/${e.target.value}`)).data)}>
             {batches.map((b) => <MenuItem key={b.BatchId} value={b.BatchId}>{b.Period} · {String(b.Status).replaceAll("_", " ")}</MenuItem>)}</Select>}
@@ -1526,7 +1536,7 @@ function ReportWizard({ sourceId, sources, types, connectors, reload, onBack, on
                       Taskuary cards: {costLine(blockRows.total_tokens, blockRows.runs_per_day, blockRows.cost)}
                     </Typography>
                     {!!blockRows.unpriced?.length && (
-                      <Typography sx={{ ...mono, fontSize: 10.5, color: FAINT, mt: 0.3 }}>
+                      <Typography sx={{ ...mono, fontSize: 11, color: FAINT, mt: 0.3 }}>
                         not in that total: {blockRows.unpriced.map((u) => u.label.toLowerCase()).join(", ")} — read live when the check runs
                       </Typography>
                     )}
@@ -1606,7 +1616,7 @@ function ReportWizard({ sourceId, sources, types, connectors, reload, onBack, on
                     <Menu open={!!insertAt} anchorEl={insertAt} onClose={() => setInsertAt(null)}>
                       {opts.map((o) => (
                         <MenuItem key={o.key} sx={{ fontSize: 12.5 }} onClick={() => insertToken(o.key)}>
-                          {o.label}<Typography component="span" sx={{ ...mono, fontSize: 10.5, color: FAINT, ml: 1 }}>{tokenOf(o.key)}</Typography>
+                          {o.label}<Typography component="span" sx={{ ...mono, fontSize: 11, color: FAINT, ml: 1 }}>{tokenOf(o.key)}</Typography>
                         </MenuItem>
                       ))}
                     </Menu>
@@ -1663,7 +1673,7 @@ function ReportWizard({ sourceId, sources, types, connectors, reload, onBack, on
                 somebody the first time you saved it would be the worst kind of surprise. */}
             <Box sx={{ mt: 2, ...card, p: 1.5, maxWidth: 720 }}>
               <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
-                <Typography variant="overline" sx={{ color: ACCENT2, fontSize: 10, flex: 1 }}>
+                <Typography variant="overline" sx={{ color: ACCENT2, fontSize: 11, flex: 1 }}>
                   SEND IT SOMEWHERE (OPTIONAL)
                 </Typography>
                 <Switch size="small" checked={!!cfg.deliver}
@@ -2216,7 +2226,7 @@ export function SourceCard({ src, index, count, typeOptions, connectors, draggin
       {extra}
       {src.type !== "taskuary" && <TextField size="small" label="max rows" type="number" placeholder="200" value={src.max_rows ?? ""}
         helperText="blank = 200, and only for list results"
-        FormHelperTextProps={{ sx: { fontSize: 10.5, mx: 0 } }}
+        FormHelperTextProps={{ sx: { fontSize: 11, mx: 0 } }}
         sx={{ bgcolor: "var(--tq-panel, #fff)", width: "100%" }} onChange={(e) => onChange({ max_rows: e.target.value })} />}
       {test || <SourceTest src={src} />}
     </Box>
@@ -2242,25 +2252,25 @@ function LastRun({ r, sid, embedded, flush, onFix, fixing, onChanged }) {
     : rv ? [`${plural(rv.recent ?? rv.today ?? 0, "message")} from the last two days`, `${rv.week ?? 0} tasks closed this week`,
       `${rv.open ?? 0} open`, `${rv.said ?? 0} already said`, Object.entries(rv.candidates || {}).map(([k, v]) => `${v} ${ideaCounted(k)}`).join(", ") || "no candidates"] : [];
   return (
-    <Box sx={{ pl: embedded || flush ? 0 : 5.5, pr: embedded ? 0 : 1, pb: embedded || flush ? 0 : 1.25, mt: embedded ? 0 : flush ? 0.5 : -0.5 }}>
+    <Box sx={{ pl: embedded || flush ? 0 : "55px", pr: embedded ? 0 : 1, pb: embedded || flush ? 0 : 1.25, mt: embedded ? 0 : flush ? 0.5 : -0.5 }}>
       {!embedded && (
       <Typography variant="caption" sx={{ color: r.failed ? "var(--tq-danger, #8a3646)" : FAINT, display: "block", lineHeight: 1.5 }}>
         <Box component="span" sx={{ fontWeight: 600, color: r.failed ? "var(--tq-danger, #8a3646)" : DIM }}>last run</Box>
         {` · ${timeAgo(r.at)} · ${outcome}`}
         {rv && ` · read ${read.slice(0, 2).join(", ")}`}
         <Box component="span" onClick={(e) => { e.stopPropagation(); setOpen((v) => !v); }}
-          sx={{ ml: 1, color: "var(--tq-link, #55697a)", cursor: "pointer", fontWeight: 600, "&:hover": { textDecoration: "underline" } }}>
+          sx={{ ml: 1, whiteSpace: "nowrap", color: "var(--tq-link, #55697a)", cursor: "pointer", fontWeight: 600, "&:hover": { textDecoration: "underline" } }}>
           {open ? "hide ↑" : "details ↓"}
         </Box>
         {/* every run, not only the last: what each one read and why it said what it said (the owner, 2026-08-30) */}
         {sid != null && (
           <Box component="span" onClick={(e) => { e.stopPropagation(); setHist(true); }}
-            sx={{ ml: 1, color: "var(--tq-link, #55697a)", cursor: "pointer", fontWeight: 600, "&:hover": { textDecoration: "underline" } }}>history ↗</Box>
+            sx={{ ml: 1, whiteSpace: "nowrap", color: "var(--tq-link, #55697a)", cursor: "pointer", fontWeight: 600, "&:hover": { textDecoration: "underline" } }}>history ↗</Box>
         )}
         {/* ...and the Advisor's own looks for ideas about his job, which run apart from its posts (lookout.py, AdvisorRuns.jsx) */}
         {r.type === "assistant" && rv?.scope !== "sources" && (
           <Box component="span" onClick={(e) => { e.stopPropagation(); setLooks(true); }}
-            sx={{ ml: 1, color: "var(--tq-link, #55697a)", cursor: "pointer", fontWeight: 600, "&:hover": { textDecoration: "underline" } }}>ideas runs ↗</Box>
+            sx={{ ml: 1, whiteSpace: "nowrap", color: "var(--tq-link, #55697a)", cursor: "pointer", fontWeight: 600, "&:hover": { textDecoration: "underline" } }}>ideas runs ↗</Box>
         )}
       </Typography>
       )}

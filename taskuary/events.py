@@ -331,8 +331,8 @@ def resting(store, tid: int, since: int) -> bool:
 
 @_safe
 def came_under(store, tid: int) -> bool:
-    "Is a message of another's, handed to no turn yet, one that came in between a card's raising and its settling - by the ledger's own order?"
-    ms = [e['id'] for e in pending(store, tid) if e['kind'] == 'message' and not e.get('own')]
+    "Is a message of another's, or his pick on a view, handed to no turn yet, one that came in between a card's raising and its settling - by the ledger's own order?"
+    ms = [e['id'] for e in pending(store, tid) if e['kind'] == 'message' and not e.get('own') or e.get('view')]
     if not ms: return False
     span = {}
     for r in store._rows("SELECT Id, Key FROM event WHERE TaskId=? AND Kind='card'", (int(tid),)):

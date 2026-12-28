@@ -54,7 +54,7 @@ export const RepoPicker = ({ taskId, agent = "", hasSession, onDone }) => {
           Not code work
         </Typography>
         {general ? <CheckIcon sx={{ fontSize: 15, color: "var(--tq-success, #47654a)" }} />
-          : <Button size="small" sx={{ fontSize: 10.5, minWidth: 0, px: 0.75 }} disabled={busy}
+          : <Button size="small" sx={{ fontSize: 11, minWidth: 0, px: 0.75 }} disabled={busy}
               onClick={() => choose({ repo: NO_REPO, has_path: true })}>use this</Button>}
       </Box>
       <Typography variant="caption" sx={{ color: FAINT, display: "block", pl: 2.6, lineHeight: 1.35 }}>
@@ -90,13 +90,13 @@ export const RepoPicker = ({ taskId, agent = "", hasSession, onDone }) => {
               <AccountTreeIcon sx={{ fontSize: 14, color: on ? "var(--tq-link, #55697a)" : FAINT }} />
               <Typography variant="caption" sx={{ ...mono, fontWeight: 600, color: on ? "var(--tq-link, #55697a)" : INK,
                 flex: 1, minWidth: 0 }} noWrap>{r.repo}</Typography>
-              {r.tagged && <Chip size="small" label="pinned" sx={{ height: 16, fontSize: 9, bgcolor: "var(--tq-inset, #eae4d8)", color: "var(--tq-link, #55697a)" }} />}
+              {r.tagged && <Chip size="small" label="pinned" sx={{ height: 18, fontSize: 11, bgcolor: "var(--tq-inset, #eae4d8)", color: "var(--tq-link, #55697a)" }} />}
               {!r.has_path && (
                 <Chip size="small" icon={<WarningAmberIcon sx={{ fontSize: 11 }} />} label={`not ${LOCAL}`}
-                  sx={{ height: 16, fontSize: 9, bgcolor: "var(--tq-inset, #dfeade)", color: "var(--tq-link, #55697a)" }} />
+                  sx={{ height: 18, fontSize: 11, bgcolor: "var(--tq-inset, #dfeade)", color: "var(--tq-link, #55697a)" }} />
               )}
               {on && r.has_path ? <CheckIcon sx={{ fontSize: 15, color: "var(--tq-success, #47654a)" }} />
-                : <Button size="small" sx={{ fontSize: 10.5, minWidth: 0, px: 0.75 }} disabled={busy}
+                : <Button size="small" sx={{ fontSize: 11, minWidth: 0, px: 0.75 }} disabled={busy}
                     onClick={() => choose(r)}>{on ? "set path" : "use this"}</Button>}
             </Box>
             {r.what && (
@@ -105,7 +105,7 @@ export const RepoPicker = ({ taskId, agent = "", hasSession, onDone }) => {
               </Typography>
             )}
             {r.has_path && (
-              <Typography variant="caption" sx={{ ...mono, color: FAINT, display: "block", pl: 2.6, fontSize: 9.5 }} noWrap>
+              <Typography variant="caption" sx={{ ...mono, color: FAINT, display: "block", pl: 2.6, fontSize: 11 }} noWrap>
                 {r.path}
               </Typography>
             )}
@@ -140,7 +140,7 @@ export const RepoPicker = ({ taskId, agent = "", hasSession, onDone }) => {
         Folders saved here are kept on the agent, so you only say each one once.
       </Typography>
       {picked && (
-        <Button size="small" sx={{ fontSize: 10.5, color: DIM }} disabled={busy}
+        <Button size="small" sx={{ fontSize: 11, color: DIM }} disabled={busy}
           onClick={async () => { setBusy(true); await api.put(`/api/tasks/${taskId}/repo`, { repo: null, ...(agent ? { agent } : {}) }); setBusy(false); load(); onDone?.({}); }}>
           unpin — let the agent choose
         </Button>

@@ -787,17 +787,26 @@ def waited(tc: dict, ctx: dict, token: str = None, rid=None, gone=None, timeout:
         from .card import failed
         said = wait_for(ctx['store'], int(ctx['task_id']), [rid], gone=gone)
         return (False, press_did(step, said, failed(ctx['store'].get_review(rid) or {}))) if said else (None, '')
+    at = presswait.card_of(token)
     got, said = presswait.wait(token, timeout, gone=gone, approval=(rv := []))
     if got == presswait.APPROVED:
         wrote(tc, ctx)
         # ...ITS CARD'S PART IS OVER: the agent's own CLI runs the line and holds its result, so nothing of Taskuary's would ever settle a card left "waiting for the result"
         if (s := ctx.get('store')) and rv and (row := presswait.approved_row(s, ctx['task_id'], rv[0], token)):
             s.review_execution(row, {'said': "let through - the agent's own call runs it, and its step has the result"})
-            from . import events
-            events.commit(s, ctx['task_id'], ids=[e['id'] for e in events.pending(s, ctx['task_id']) if e['kind'] == 'card' and e.get('rid') == rv[0]])     # ...told, by the call itself
+            _told(ctx, rv[0])
         return True, ''
     if got == presswait.RAN: return False, said
-    return (False, f'{step} was not run - {said}') if got == presswait.DISMISSED and said else (None, '')
+    if got != presswait.DISMISSED or not said: return None, ''
+    _told(ctx, at)
+    return False, f'{step} was not run - {said}'
+
+
+def _told(ctx: dict, rid) -> None:
+    "What came of card `rid` was told by the call that waited at it: never again as news at the agent's next turn."
+    from . import events
+    if not (rid and (s := ctx.get('store'))): return
+    events.commit(s, ctx['task_id'], ids=[e['id'] for e in events.pending(s, ctx['task_id']) if e['kind'] == 'card' and e.get('rid') == rid])
 
 
 # ── THE LAUNCHER (was gatecmd.py): every task session's `agent-browser` and `agent-desktop` is Taskuary's own ────────────

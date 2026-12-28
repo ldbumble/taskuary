@@ -201,7 +201,7 @@ export const RefChip = ({ taskId, onClick }) => taskId ? (
   <Chip size="small" label={`TQ-${String(taskId).padStart(4, "0")}`} onClick={onClick}
     sx={{ fontFamily: "'IBM Plex Sans', 'Segoe UI', Arial, sans-serif", fontVariantNumeric: "tabular-nums",
       letterSpacing: ".015em", fontWeight: 600, bgcolor: "var(--tq-inset, #eae4d8)", color: "var(--tq-link, #55697a)",
-      height: 19, fontSize: 10.5 }} />
+      height: 19, fontSize: 11 }} />
 ) : null;
 
 export const ActionChip = ({ action, reviewStatus, taskStatus, needsYou, category, working }) => {
@@ -210,29 +210,29 @@ export const ActionChip = ({ action, reviewStatus, taskStatus, needsYou, categor
     // "agent", not the agent's name: the name is whichever CLI happens to be configured (claude,
     // codex, a wrapper) and reads as a brand on a status chip; the tooltip still says who
     return <Chip size="small" label="agent working" title={`${working} has this task open in a live session right now`}
-      sx={{ bgcolor: ROLES.working.tint, color: ROLES.working.ink, height: 19, fontSize: 10.5, fontWeight: 600 }} />;
+      sx={{ bgcolor: ROLES.working.tint, color: ROLES.working.ink, height: 19, fontSize: 11, fontWeight: 600 }} />;
   }
   // a category that is NOT a review state (info, promo, ignored…) is the whole story - a
   // stray review row must not turn a colleague's FYI into "reviewed · edited"
   const cat = category && TAGS[category];
   if (cat && !["coding", "todo", "review", "triaging"].includes(category) && taskStatus !== "done") {
-    return <Chip size="small" label={cat.label} title={cat.hint} sx={{ bgcolor: cat.bg, color: cat.fg, height: 19, fontSize: 10.5, fontWeight: 600 }} />;
+    return <Chip size="small" label={cat.label} title={cat.hint} sx={{ bgcolor: cat.bg, color: cat.fg, height: 19, fontSize: 11, fontWeight: 600 }} />;
   }
   // A finished task outranks everything else the chip could say.
   if (taskStatus === "done" && reviewStatus !== "pending") {
-    return <Chip size="small" label="done" sx={{ bgcolor: "var(--tq-inset, #dfeade)", color: "var(--tq-success, #47654a)", height: 19, fontSize: 10.5, fontWeight: 600 }} />;
+    return <Chip size="small" label="done" sx={{ bgcolor: "var(--tq-inset, #dfeade)", color: "var(--tq-success, #47654a)", height: 19, fontSize: 11, fontWeight: 600 }} />;
   }
   // and "nobody is moving this" outranks the verdict: what happened to it matters less
   // than whether it is sitting on you right now
   if (needsYou) {
     return <Chip size="small" label="needs you" sx={{ bgcolor: ALERT, color: "#fffdfb",
-      height: 19, fontSize: 10.5, fontWeight: 600 }} />;
+      height: 19, fontSize: 11, fontWeight: 600 }} />;
   }
   // What actually matters to the reader: current state, not just the original verdict.
   // 'report' and 'feed' are NOT verdicts - nothing judged those items; they are here to be
   // read. Only 'ignored' means a policy actually rejected something.
   if (action === "triaging") {                     // decided in seconds: the pill breathes until then
-    return <Chip size="small" label="triaging…" sx={{ bgcolor: "var(--tq-inset, #e6e0d5)", color: "var(--tq-secondary, #6f6960)", height: 19, fontSize: 10.5, fontWeight: 600,
+    return <Chip size="small" label="triaging…" sx={{ bgcolor: "var(--tq-inset, #e6e0d5)", color: "var(--tq-secondary, #6f6960)", height: 19, fontSize: 11, fontWeight: 600,
       ...breathe }} />;
   }
   const key = ["report", "feed", "filed"].includes(action) ? action
@@ -244,7 +244,7 @@ export const ActionChip = ({ action, reviewStatus, taskStatus, needsYou, categor
   const label = !decided ? c.label : reviewStatus === "no_reply" ? "no reply needed" : `reviewed · ${reviewStatus}`;
   return <Chip size="small" label={label}
     sx={{ bgcolor: decided ? (reviewStatus === "no_reply" ? "var(--tq-inset, #e9e3d8)" : "var(--tq-inset, #dfeade)") : c.bg,
-      color: decided ? (reviewStatus === "no_reply" ? "var(--tq-muted, #6e685f)" : "var(--tq-success, #47654a)") : c.fg, height: 19, fontSize: 10.5 }} />;
+      color: decided ? (reviewStatus === "no_reply" ? "var(--tq-muted, #6e685f)" : "var(--tq-success, #47654a)") : c.fg, height: 19, fontSize: 11 }} />;
 };
 
 export const StatusDot = ({ ok, warn }) => (
@@ -255,11 +255,11 @@ export const StatusDot = ({ ok, warn }) => (
 // Expandable "prompt sent to agent" block inside a run trace - collapsed by default.
 export const PromptBlock = ({ text }) => (
   <Box component="details" sx={{ my: 0.5 }}>
-    <Box component="summary" sx={{ ...mono, cursor: "pointer", color: ACCENT2, fontSize: 10.5 }}>
+    <Box component="summary" sx={{ ...mono, cursor: "pointer", color: ACCENT2, fontSize: 11 }}>
       ▸ prompt sent to agent · {(text || "").length.toLocaleString()} chars — click to expand
     </Box>
     <Box component="pre" sx={{ ...mono, whiteSpace: "pre-wrap", bgcolor: PANEL2, borderRadius: 1.5,
-      p: 1, mt: 0.5, fontSize: 10.5, lineHeight: 1.45, maxHeight: 320, overflow: "auto", color: DIM }}>
+      p: 1, mt: 0.5, fontSize: 11, lineHeight: 1.45, maxHeight: 320, overflow: "auto", color: DIM }}>
       {text}
     </Box>
   </Box>
@@ -286,14 +286,14 @@ export const RunTrace = ({ traceJson, running }) => {
       <Box key={i} ref={tail ? boxRef : null} sx={{ bgcolor: CATPPUCCIN.bg, borderRadius: 1.5, px: 1.25, py: 0.75,
         my: 0.5, maxHeight: 280, overflowY: "auto", border: `1px solid ${CATPPUCCIN.surface}` }}>
         {g.items.map((ev, k) => (
-          <Typography key={k} variant="caption" sx={{ ...mono, display: "block", fontSize: 10.5, lineHeight: 1.6,
+          <Typography key={k} variant="caption" sx={{ ...mono, display: "block", fontSize: 11, lineHeight: 1.6,
             whiteSpace: "pre-wrap", wordBreak: "break-word",
             color: ev.detail.startsWith("→") ? CATPPUCCIN.blue : ev.detail.startsWith("✗") ? CATPPUCCIN.red : CATPPUCCIN.dim }}>
             <span style={{ color: CATPPUCCIN.faint }}>{(ev.at || "").slice(11)}</span> {ev.detail}
           </Typography>
         ))}
         {running && tail && (
-          <Typography variant="caption" sx={{ ...mono, color: CATPPUCCIN.cyan, fontSize: 10.5,
+          <Typography variant="caption" sx={{ ...mono, color: CATPPUCCIN.cyan, fontSize: 11,
             ...breathe }}>
             ▮ agent working…
           </Typography>
@@ -302,7 +302,7 @@ export const RunTrace = ({ traceJson, running }) => {
     );
     if (g.kind === "prompt") return <PromptBlock key={i} text={g.ev.detail} />;
     return (
-      <Typography key={i} variant="caption" sx={{ ...mono, display: "block", color: FAINT, fontSize: 10.5 }}>
+      <Typography key={i} variant="caption" sx={{ ...mono, display: "block", color: FAINT, fontSize: 11 }}>
         {(g.ev.at || "").slice(11)} [{g.ev.kind}] {g.ev.name}: {(g.ev.detail || "").slice(0, 120)}
       </Typography>
     );
@@ -595,7 +595,7 @@ export const ChoiceRow = ({ icon, label, hint, tint = "var(--tq-inset, #eae4d8)"
         a narrow panel, the whole of it on hover) - eight two-line rows needed a scrollbar */}
     <Box sx={{ flex: 1, minWidth: 0, display: "flex", alignItems: "baseline", gap: 0.9 }} title={hint || undefined}>
       <Typography variant="body2" sx={{ color: INK, fontWeight: 600, lineHeight: 1.3, whiteSpace: "nowrap" }}>{label}</Typography>
-      {hint && <Typography variant="caption" noWrap sx={{ color: FAINT, fontSize: 10.5, minWidth: 0 }}>{hint}</Typography>}
+      {hint && <Typography variant="caption" noWrap sx={{ color: FAINT, fontSize: 11, minWidth: 0 }}>{hint}</Typography>}
     </Box>
     {busy ? <CircularProgress size={13} />
       : <ChevronRightIcon className="thubChoiceGo" sx={{ fontSize: 16, color: FAINT, opacity: 0,
@@ -769,7 +769,7 @@ export const AgentPicker = ({ models, model, onModel, size = 30,
 
 export const TASK_STATES = [
   { key: "needs_you", label: WORD.blocked, solid: ALERT, c: { bg: ALERT, fg: "#fffdfb", bd: ALERT } },
-  { key: "working", label: WORD.working, solid: "#6f8a6e", c: { bg: "var(--tq-inset, #e3e6e1)", fg: "var(--tq-success, #6f8a6e)", bd: "var(--tq-border, #d2d6cf)" } },
+  { key: "working", label: WORD.working, solid: ROLES.working.solid, c: { bg: ROLES.working.tint, fg: ROLES.working.ink, bd: ROLES.working.bd } },
   { key: "queued", label: WORD.queued, solid: "#a09787", c: { bg: "var(--tq-inset, #eae4d8)", fg: "var(--tq-link, #55697a)", bd: "var(--tq-border, #d8cfbe)" } },
   { key: "done", label: WORD.closed, solid: "#47654a", c: { bg: "var(--tq-inset, #dfeade)", fg: "var(--tq-success, #47654a)", bd: "var(--tq-border, #c8d9c7)" } },
   { key: "dropped", label: WORD.dropped, solid: "#a09787", c: { bg: "var(--tq-inset, #e9e3d8)", fg: "var(--tq-muted, #6e685f)", bd: "var(--tq-border, #e1dcd5)" } },
@@ -802,12 +802,12 @@ export const StateChip = ({ task }) => {
   // the rail's mark leads the word, as it does on the rail (an hourglass waiting to start, a hand waiting on you)
   return <Chip size="small" label={st.label} icon={st.mark && st.mark !== "spinner" ? <StateGlyph mark={st.mark} size={13} /> : undefined}
     // (a small Chip makes its icon 18px in a chip of 19: the mark keeps its own size, with room above and below)
-    sx={{ "& .MuiChip-icon": { color: st.c.mark || "inherit", fontSize: 13, ml: 0.75, mr: -0.5 }, bgcolor: st.c.bg, color: st.c.fg, border: `1px solid ${st.c.bd}`, height: 19, fontSize: 10.5, fontWeight: 600 }} />;
+    sx={{ "& .MuiChip-icon": { color: st.c.mark || "inherit", fontSize: 13, ml: 0.75, mr: -0.5 }, bgcolor: st.c.bg, color: st.c.fg, border: `1px solid ${st.c.bd}`, height: 19, fontSize: 11, fontWeight: 600 }} />;
 };
 
 export const TaskStatusChip = ({ status }) => (
   <Chip size="small" label={String(status || "").replace(/_/g, " ")} sx={{ bgcolor: "transparent", border: `1px solid ${TASK_STATUS_COLORS[status] || "var(--tq-border-strong, #a9a294)"}55`,
-    color: TASK_STATUS_COLORS[status] || "var(--tq-muted, #a9a294)", height: 19, fontSize: 10.5 }} />
+    color: TASK_STATUS_COLORS[status] || "var(--tq-muted, #a9a294)", height: 19, fontSize: 11 }} />
 );
 
 const LC = {
@@ -916,7 +916,7 @@ export const SideRail = ({ title, note, items, value, onChange, q, setQ, placeho
         if (it.section) return (
           <Typography key={`section-${it.section}`} variant="overline"
             sx={{ display: "block", color: ACCENT2, fontWeight: 600,
-              fontSize: 9.5, px: 1.25, mt: it.first ? 0 : 1.6, mb: 0.3 }}>
+              fontSize: 11, px: 1.25, mt: it.first ? 0 : 1.6, mb: 0.3 }}>
             {it.section}
           </Typography>
         );
@@ -930,7 +930,7 @@ export const SideRail = ({ title, note, items, value, onChange, q, setQ, placeho
             <Box sx={{ flex: 1, minWidth: 0, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
               {it.label ?? it}
             </Box>
-            {it.n != null && <Typography variant="caption" sx={{ color: FAINT, fontSize: 10.5 }}>{it.n}</Typography>}
+            {it.n != null && <Typography variant="caption" sx={{ color: FAINT, fontSize: 11 }}>{it.n}</Typography>}
           </Box>
         );
       })}
@@ -976,7 +976,7 @@ export const LandingCard = ({ icon, title, desc, onOpen, foot }) => (
 
 export const SectionLabel = ({ children, right }) => (
   <Box sx={{ display: "flex", alignItems: "center", justifyContent: "space-between", mb: 1, mt: 2 }}>
-    <Typography variant="overline" sx={{ color: ACCENT2, fontWeight: 600, fontSize: 10 }}>{children}</Typography>
+    <Typography variant="overline" sx={{ color: ACCENT2, fontWeight: 600, fontSize: 11 }}>{children}</Typography>
     {right}
   </Box>
 );
@@ -1033,7 +1033,7 @@ export const PromptThumbs = ({ imgs, onDrop, h = 40, note = true }) => !imgs.len
           bgcolor: "#6b5f45", color: "#fff", fontSize: 9, lineHeight: "14px", textAlign: "center", cursor: "pointer", border: 0, p: 0 }}>×</Box>
       </Box>
     ))}
-    {note && <Typography variant="caption" sx={{ color: "var(--tq-secondary, #6b5f45)", fontSize: 10 }}>
+    {note && <Typography variant="caption" sx={{ color: "var(--tq-secondary, #6b5f45)", fontSize: 11 }}>
       {imgs.length === 1 ? "goes with the prompt, as a file the agent opens" : `${imgs.length} images go with the prompt`}
     </Typography>}
   </Box>
@@ -1116,14 +1116,14 @@ export const TellAgent = ({ taskId, taskRef, compact = false, onQueued }) => {
   const thumbs = <PromptThumbs imgs={imgs} onDrop={dropImg} h={compact ? 28 : 40} />;
   const queueRows = pending.map((w, i) => (
         <Box key={w.WId} sx={{ display: "flex", gap: 0.75, alignItems: "baseline" }}>
-          <Typography variant="caption" sx={{ ...mono, color: "var(--tq-secondary, #6b5f45)", fontSize: 9.5, flexShrink: 0 }}>{i + 1}.</Typography>
+          <Typography variant="caption" sx={{ ...mono, color: "var(--tq-secondary, #6b5f45)", fontSize: 11, flexShrink: 0 }}>{i + 1}.</Typography>
           {/* the owner's own words, never the Assistant's version kept beside them (waitroom.parts, the owner 2026-11-04) */}
           <Typography variant="body2" noWrap={compact} title={ownWords(w.Note)}
             sx={{ fontSize: compact ? 11 : 11.5, flex: 1, minWidth: 0, whiteSpace: compact ? "nowrap" : "pre-wrap", color: INK }}>{ownWords(w.Note)}</Typography>
           <Typography variant="caption" onClick={async () => {
               try { await api.delete(`/api/tasks/${taskId}/waitroom/${w.WId}`); } catch { failed("Couldn't withdraw it - it may already have gone in."); }
               load(); }}
-            sx={{ color: FAINT, cursor: "pointer", fontSize: 10, "&:hover": { color: "var(--tq-danger, #8a3646)" } }}>withdraw</Typography>
+            sx={{ color: FAINT, cursor: "pointer", fontSize: 11, "&:hover": { color: "var(--tq-danger, #8a3646)" } }}>withdraw</Typography>
         </Box>
   ));
   // The full task page keeps the durable queue list open. The Wall gets the same list only as a
@@ -1175,7 +1175,7 @@ export const TellAgent = ({ taskId, taskRef, compact = false, onQueued }) => {
             <Tooltip title={`${plural(imgs.length, "image")} attached — click to remove`}>
               <Box component="button" onClick={dropImgs}
                 sx={{ ...mono, height: 24, px: 0.6, borderRadius: 1, border: "1px solid var(--tq-edge-brass, #ddd2b9)",
-                  bgcolor: "var(--tq-panel, #fffdfb)", color: "var(--tq-secondary, #6b5f45)", cursor: "pointer", fontSize: 9.5, whiteSpace: "nowrap" }}>
+                  bgcolor: "var(--tq-panel, #fffdfb)", color: "var(--tq-secondary, #6b5f45)", cursor: "pointer", fontSize: 11, whiteSpace: "nowrap" }}>
                 ▧ {imgs.length} ×
               </Box>
             </Tooltip>
@@ -1195,9 +1195,9 @@ export const TellAgent = ({ taskId, taskRef, compact = false, onQueued }) => {
           ✎ Tell the agent{taskRef ? ` · ${taskRef}` : ""}{pending.length ? ` · ${pending.length} waiting to go in` : ""}
         </Typography>
         <Box sx={{ flex: 1 }} />
-        {stateLine && <Typography variant="caption" sx={{ color: "var(--tq-secondary, #6b5f45)", fontSize: 10.5 }}>{stateLine}</Typography>}
+        {stateLine && <Typography variant="caption" sx={{ color: "var(--tq-secondary, #6b5f45)", fontSize: 11 }}>{stateLine}</Typography>}
         <Typography variant="caption" onClick={() => setMany((m) => !m)}
-          sx={{ color: "var(--tq-secondary, #6b5f45)", fontSize: 10.5, cursor: "pointer", textDecoration: "underline", ml: 1 }}>
+          sx={{ color: "var(--tq-secondary, #6b5f45)", fontSize: 11, cursor: "pointer", textDecoration: "underline", ml: 1 }}>
           {many ? "one note" : "paste a list"}
         </Typography>
       </Box>
@@ -1241,7 +1241,7 @@ const todoWindow = (todos, max = 4) => {
 const TERM_MARK = { done: "✓", now: "▸", todo: "○" };
 const TERM_TONE = { done: CATPPUCCIN.faint, now: CATPPUCCIN.yellow, todo: CATPPUCCIN.faint };
 
-// the one header line, shared by the pane and the compact WorkLine
+// the one header line of the compact WorkLine (the pane has its own, paneHead)
 const workHead = (work, who, waiting, asking, startedAt, promptPending = false, state = "", detail = "") => {
   if (promptPending) return { tone: CATPPUCCIN.yellow, mark: "▮", text: who,
     tool: "prompt sent · waiting for first response", t: startedAt ? secsAgo(startedAt) : "", blink: true };
@@ -1254,63 +1254,77 @@ const workHead = (work, who, waiting, asking, startedAt, promptPending = false, 
   return { tone: CATPPUCCIN.cyan, mark: "▮", text: `${who} working`, tool: "", t: startedAt ? secsAgo(startedAt) : "", blink: true };
 };
 
-export const WorkPane = ({ run, onOpen }) => {
+// WHAT THE AGENT IS DOING NOW, or what it asks: its card says who it is and for how long, and its column that it works or waits - so a line that would only
+// say that again is not drawn (2026-12-27)
+const paneHead = (run, who, waiting) => {
+  const tool = run?.work?.tool, ask = String(run?.request?.text || "").replace(/\s+/g, " ").trim(), sub = run?.state || (run?.asking ? "asking" : "parked");
+  if (run?.promptPending) return { text: "Prompt sent, waiting for its first words", live: true };
+  if (waiting) return sub === "parked" && !ask ? null : { text: says(sub, who), code: ask.slice(0, 160), you: true };
+  if (tool?.name) return { code: `${tool.name} ${fileName(tool.target) || tool.target || ""}`.trim(), bad: tool.error ? `failed: ${tool.error}` : "", t: secsAgo(tool.at), live: !tool.error };
+  return run?.work?.last_line ? { said: run.work.last_line, live: true } : null;
+};
+
+// ...in the board's own paper and colours: a near-black slab in every card was the loudest thing on the page (2026-12-28). The code face is for code alone
+const oneLine = { whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", minWidth: 0 };
+export const paneSx = { mt: 0.75, bgcolor: `color-mix(in srgb, ${INK} 5%, transparent)`,
+  borderRadius: 1.25, px: 1, py: 0.7, fontSize: 11, lineHeight: 1.6, color: DIM };
+export const WorkPane = ({ run }) => {
   // the CLI it runs, not the profile's nickname: a profile called codex that runs claude is claude here
   const work = run?.work || {}, who = shownAgent(run);
   const waiting = run?.kind === "session" && (run.asking || isWaiting(run));
-  const h = workHead(work, who, waiting, run?.asking, run?.StartedAt || run?.started, run?.promptPending, run?.state, run?.request?.text);
+  const h = paneHead(run, who, waiting);
   const todos = work.todos || [];
   const files = (work.files?.length ? work.files : (run?.files || []).map((p) => ({ path: p, n: 0 }))).slice(0, 4);
   const more = Math.max(0, (work.files?.length || run?.files?.length || 0) - files.length);
   const { rows, hidden, before } = todoWindow(todos);
   const flag = (work.flags || []).find((f) => f.level === "check");
   const fin = !!work.done_at && !work.tool;
+  if (!h && !todos.length && !files.length && !flag) return null;
   return (
-    <Box onClick={onOpen} sx={{ mt: 0.6, bgcolor: CATPPUCCIN.bg, border: `1px solid ${CATPPUCCIN.surface}`, borderRadius: 1.25, px: 0.85, py: 0.55,
-      ...mono, fontSize: 9.5, lineHeight: 1.6, color: CATPPUCCIN.dim, cursor: onOpen ? "pointer" : "default" }}>
-      <Box sx={{ display: "flex", alignItems: "center", gap: 0.6, whiteSpace: "nowrap", overflow: "hidden", color: h.tone, fontWeight: 600 }}>
-        <Box component="span" sx={h.blink && !waiting ? breathe : {}}>{h.mark}</Box>
-        <span>{h.text}</span>
-        {h.tool && <Box component="span" noWrap sx={{ color: h.muted ? CATPPUCCIN.faint : CATPPUCCIN.blue, fontWeight: 500, overflow: "hidden", textOverflow: "ellipsis", minWidth: 0 }}>{h.tool}</Box>}
+    <Box data-tq-work-pane="" sx={paneSx}>
+      {h && <Box sx={{ display: "flex", alignItems: "center", gap: 0.7 }}>
+        {h.live && <Box component="span" sx={{ width: 6, height: 6, borderRadius: "50%", flexShrink: 0, bgcolor: ROLES.working.mark, ...breathe }} />}
+        {h.text && <Box component="span" sx={{ fontWeight: 600, color: h.you ? ROLES.you.ink : INK }}>{h.text}</Box>}
+        {!h.you && h.code && <Box component="span" sx={{ ...mono, ...oneLine, color: h.bad ? ROLES.bad.ink : ROLES.working.ink, fontWeight: 600 }}>{h.code}</Box>}
+        {h.said && <Box component="span" sx={oneLine}>{h.said}</Box>}
         <Box sx={{ flex: 1 }} />
-        {h.t && <Box component="span" sx={{ color: CATPPUCCIN.faint, fontWeight: 400 }}>{h.t}</Box>}
-      </Box>
+        {h.t && <Box component="span" sx={{ color: FAINT, flexShrink: 0 }}>{h.t}</Box>}
+      </Box>}
+      {h?.you && h.code && <Box sx={{ ...mono, color: INK, lineHeight: 1.45, overflowWrap: "anywhere", display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical", overflow: "hidden" }}>{h.code}</Box>}
+      {h?.bad && <Box sx={{ color: ROLES.bad.ink, lineHeight: 1.45 }}>{h.bad}</Box>}
       {!!todos.length && (
-        <Box sx={{ borderTop: `1px dashed ${CATPPUCCIN.surface}`, mt: 0.4, pt: 0.35 }}>
+        <Box sx={{ mt: h ? 0.4 : 0 }}>
           {fin ? (
-            <Box sx={{ color: CATPPUCCIN.green }}>✓ {work.n_done} of {work.n_todos} done{work.said ? <Box component="span" sx={{ color: CATPPUCCIN.faint }}> · {work.said.slice(0, 60)}</Box> : null}</Box>
+            <Box sx={{ color: ROLES.done.ink }}>✓ {work.n_done} of {work.n_todos} done{work.said ? <Box component="span" sx={{ color: FAINT }}> · {work.said.slice(0, 60)}</Box> : null}</Box>
           ) : (
             <>
-              {before > 0 && <Box sx={{ color: CATPPUCCIN.faint }}>✓ {before} done</Box>}
+              {before > 0 && <Box sx={{ color: FAINT }}>✓ {before} done</Box>}
               {rows.map((t, i) => (
-                <Box key={i} sx={{ display: "grid", gridTemplateColumns: "12px 1fr auto", gap: "0 6px", whiteSpace: "nowrap", overflow: "hidden",
-                  color: t.status === "now" ? CATPPUCCIN.fg : CATPPUCCIN.faint, opacity: t.status === "todo" ? 0.8 : 1 }}>
-                  <Box component="span" sx={{ textAlign: "center", color: t.status === "done" ? CATPPUCCIN.green : TERM_TONE[t.status] }}>{TERM_MARK[t.status] || "○"}</Box>
-                  <Box component="span" sx={{ overflow: "hidden", textOverflow: "ellipsis", color: t.status === "now" ? CATPPUCCIN.yellow : "inherit" }}>{t.text}</Box>
-                  <Box component="span" sx={{ color: CATPPUCCIN.faint, fontSize: 9 }}>{t.status === "now" ? `${work.n_done + 1}/${work.n_todos}` : ""}</Box>
+                <Box key={i} sx={{ display: "grid", gridTemplateColumns: "12px 1fr auto", gap: "0 6px", color: t.status === "now" ? INK : FAINT, fontWeight: t.status === "now" ? 600 : 400 }}>
+                  <Box component="span" sx={{ textAlign: "center", color: t.status === "todo" ? FAINT : t.status === "done" ? ROLES.done.mark : ROLES.working.mark }}>{TERM_MARK[t.status] || "○"}</Box>
+                  <Box component="span" sx={oneLine}>{t.text}</Box>
+                  <Box component="span" sx={{ color: FAINT, fontWeight: 400 }}>{t.status === "now" ? `${work.n_done + 1} of ${work.n_todos}` : ""}</Box>
                 </Box>
               ))}
-              {hidden - (before || 0) > 0 && <Box sx={{ color: CATPPUCCIN.faint }}>+{hidden - (before || 0)} more</Box>}
+              {hidden - (before || 0) > 0 && <Box sx={{ color: FAINT }}>+{hidden - (before || 0)} more</Box>}
             </>
           )}
         </Box>
       )}
       {!!files.length && (
-        <Box sx={{ borderTop: `1px dashed ${CATPPUCCIN.surface}`, mt: 0.4, pt: 0.4, display: "flex", flexWrap: "wrap", gap: "3px 4px", alignItems: "center" }}>
-          <Box component="span" sx={{ color: CATPPUCCIN.faint, mr: 0.25 }}>{fin ? "touched" : "holding"}</Box>
+        <Box sx={{ mt: h || todos.length ? 0.6 : 0, display: "flex", flexWrap: "wrap", gap: "4px", alignItems: "center" }}>
           {files.map((f) => (
-            <Tooltip key={f.path} title={f.path} arrow>
-              <Box component="span" sx={{ display: "inline-flex", alignItems: "center", gap: 0.5, px: 0.6, borderRadius: 0.75, lineHeight: 1.5,
-                bgcolor: isHot(f.last) ? "#2a2f4a" : CATPPUCCIN.surface, color: f.late ? CATPPUCCIN.peach : isHot(f.last) ? CATPPUCCIN.blue : CATPPUCCIN.dim }}>
-                {isHot(f.last) && <Box component="span" sx={{ width: 5, height: 5, borderRadius: "50%", bgcolor: CATPPUCCIN.blue, ...breathe }} />}
-                {fileName(f.path)}{f.n > 0 && <Box component="span" sx={{ color: CATPPUCCIN.faint }}>×{f.n}</Box>}
+            <Tooltip key={f.path} title={`${f.path}${f.n > 0 ? ` - changed ${f.n === 1 ? "once" : `${f.n} times`}` : ""}`} arrow>
+              <Box component="span" sx={{ ...mono, ...oneLine, maxWidth: "100%", px: 0.7, borderRadius: 0.9, lineHeight: "18px", bgcolor: "var(--tq-panel, #fffdfb)", border: `1px solid ${BORDER}`,
+                color: f.late ? ROLES.info.ink : isHot(f.last) ? ROLES.working.ink : DIM }}>
+                {fileName(f.path)}
               </Box>
             </Tooltip>
           ))}
-          {more > 0 && <Box component="span" sx={{ color: CATPPUCCIN.faint }}>+{more}</Box>}
+          {more > 0 && <Box component="span" sx={{ color: FAINT }}>+{more}</Box>}
         </Box>
       )}
-      {flag && <Box sx={{ color: CATPPUCCIN.red, whiteSpace: "normal", lineHeight: 1.45, mt: 0.35 }}>✗ {flag.text}</Box>}
+      {flag && <Box sx={{ color: ROLES.bad.ink, lineHeight: 1.45, mt: 0.35 }}>✗ {flag.text}</Box>}
     </Box>
   );
 };
@@ -1320,7 +1334,7 @@ export const WorkLine = ({ work, who = "agent", waiting = false, asking = false,
   const h = workHead(work, who, waiting, asking, startedAt, promptPending, state, detail);
   if (!h.tool && !waiting) return null;
   return (
-    <Box sx={{ display: "inline-flex", alignItems: "center", gap: 0.6, minWidth: 0, maxWidth: "100%", ...mono, fontSize: 10.5 }}>
+    <Box sx={{ display: "inline-flex", alignItems: "center", gap: 0.6, minWidth: 0, maxWidth: "100%", ...mono, fontSize: 11 }}>
       <Box component="span" sx={{ width: 6, height: 6, borderRadius: "50%", flexShrink: 0, bgcolor: waiting ? ROLES.you.solid : ROLES.working.solid,
         ...(waiting ? {} : breathe) }} />
       <Box component="span" sx={{ fontWeight: 600, color: waiting ? ROLES.you.ink : INK, whiteSpace: "nowrap" }}>{waiting ? h.text : who}</Box>
@@ -1355,7 +1369,7 @@ export const FilterPills = ({ options, value, onChange }) => (
           {/* the count is a BADGE, not the last word of the label - glued on with a space,
               "needs you 2" reads as one phrase and the number disappears into the name */}
           {o.n != null && (
-            <Box component="span" sx={{ px: 0.55, py: 0.05, borderRadius: 99, fontSize: 10, fontWeight: 600,
+            <Box component="span" sx={{ px: 0.55, py: 0.05, borderRadius: 99, fontSize: 11, fontWeight: 600,
               fontVariantNumeric: "tabular-nums", lineHeight: 1.5,
               bgcolor: on ? "rgb(var(--tq-panel-rgb, 255 255 255) / .7)" : "var(--tq-inset, #e6e2da)", color: on ? c.fg : "var(--tq-muted, #6e685f)" }}>{o.n}</Box>
           )}

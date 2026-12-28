@@ -104,6 +104,7 @@ class ACPCoding(Session):
     acp = True
     transport = 'acp'
     quick = False
+    jobs, own, his_stop = (), False, False      # ...as a session stands before its first turn: nothing left running, no turn of its own, no Stop
 
     def __init__(self, store, profile: dict, argv: list, args: list, cwd: str, label: str, task_id: int, agent: str, cli: str, model: str = None,
                  resume: str = '', rows: int = 32, cols: int = 110, mode: str = 'full', sid: str = None):

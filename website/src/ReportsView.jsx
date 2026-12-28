@@ -538,9 +538,10 @@ export default function ReportsView({ onOpenTask = null, browse = null, browseSt
           <Switch key="clock" checked={!!s.Active} onClick={(e) => e.stopPropagation()}
             inputProps={{ "aria-label": `${c.title || s.Address} on its clock` }} onChange={() => switchOn(s)} />
         );
+        // 46px and the button's own 9 put the triangle, not the button's unseen box, on the name's edge (55px)
         const actions = (
           <Box key="actions" data-tq-row-presses="" sx={{ display: { xs: "flex", sm: "contents" }, alignItems: "center",
-            flex: "0 0 100%", minWidth: 0, flexWrap: "wrap", columnGap: 1.5, rowGap: 0.5, pl: "55px", mt: -0.75 }}>
+            flex: "0 0 100%", minWidth: 0, flexWrap: "wrap", columnGap: 1.5, rowGap: 0.5, pl: "46px", mt: -0.75 }}>
             {c.ai_prompt && <Box sx={{ order: { xs: 1, sm: 0 }, ml: { xs: "auto", sm: 0 }, display: "flex", alignItems: "center", gap: 0.4, px: 1, py: 0.25, borderRadius: 99,
               bgcolor: "var(--tq-inset, #eae4d8)", border: "1px solid var(--tq-border, #d8cfbe)" }}>
               <AutoAwesomeIcon sx={{ fontSize: 12, color: "var(--tq-link, #55697a)" }} />

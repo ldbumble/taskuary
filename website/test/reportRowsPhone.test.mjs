@@ -10,7 +10,7 @@ const row = s.slice(s.indexOf("data-tq-row-presses"), s.indexOf("<RowPressLine p
 test("on a phone the presses have their own line under the name, the chip last on it, the switch beside the name", () => {
   assert.match(row, /display: \{ xs: "flex", sm: "contents" \}/);
   assert.match(row, /flex: "0 0 100%", minWidth: 0, flexWrap: "wrap"/);
-  assert.match(row, /pl: "55px"/);
+  assert.match(row, /pl: "46px"/);
   assert.match(row, /c\.ai_prompt && <Box sx=\{\{ order: \{ xs: 1, sm: 0 \}, ml: \{ xs: "auto", sm: 0 \}/);
   assert.match(row, /phone \? \[clock, actions\] : \[actions, clock\]/);
 });

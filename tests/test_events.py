@@ -118,6 +118,17 @@ class Events(unittest.TestCase):
         ses = general.session_for(tid); self.addCleanup(general.drop_session, tid); self.addCleanup(ses.close, learn=False, report=False)
         self.assertEqual((was, heard), ([[1]], [1]))
 
+    def test_a_link_and_a_pictures_name_are_words_and_a_path_that_cannot_be_read_ends_no_turn(self):
+        # a post's card said its link and then its picture: read as one file on a server that is not there, the wake died before the agent heard it
+        read = lambda t: [m.group('path') for m in general._IMAGE_PATH.finditer(t)]
+        self.assertEqual(read('Posted at https://news.example/a/b with card.png and https://news.example/pic.png'), [])
+        self.assertEqual(read('see /tmp/one two.png and C:\\Users\\alex\\three.jpg'), ['/tmp/one two.png', 'C:\\Users\\alex\\three.jpg'])
+        s = store(); tid = task(s); real = general.Path.resolve
+        def resolve(p, *a, **k):
+            if 'gone' in str(p): raise FileNotFoundError(53, 'The network path was not found')
+            return real(p, *a, **k)
+        with mock.patch.object(general.Path, 'resolve', resolve): self.assertIn('look at', self.say(s, tid, 'look at /gone/card.png'))
+
     def test_a_wake_is_a_stored_row_until_its_turn_begins(self):
         # the app closed while the agent came up: a check's verdict was in no queue and no event, and nothing ever told it
         s = store(); tid = task(s); rows = []

@@ -290,7 +290,7 @@ def check_task(store, task_id: int) -> dict:
     what its agent has not seen: checks seen running that ended, a verdict that changed, or one it never looked at (_unseen). `owed`: news not told yet
     - a card or a question of his waits, or the day's ceiling - told at a later read."""
     from . import batch, checkback, general, github
-    seen = dict(record(store, task_id).get('checks') or {}); was, news, state, heads, over = dict(seen), [], 'none', [], []
+    seen = dict(record(store, task_id).get('checks') or {}); was, news, state, heads, over, dark = dict(seen), [], 'none', [], [], []
     of = {f'{p[0]}#{p[1]}'.lower(): i.get('Sha') or '' for i in store.batch_items(task_id) if (p := batch.pull(i.get('Link')))}     # ...the commit its item stood at as they were read (pending)
     for w in watched(store, task_id):
         k, old = w['key'], seen.get(w['key']) or {}
@@ -309,6 +309,9 @@ def check_task(store, task_id: int) -> dict:
         except Exception as e:
             logger.warning(f'the checks of {k} were not read for task {task_id}: {e}')
             if old.get('unread', 0) < UNREAD: seen[k] = {'sha': '', 'state': 'unread', **old, 'unread': old.get('unread', 0) + 1}
+            # ...no longer known to be running (pending), and its verdict still waited for: said where he sees it, once, when no turn is at work to be cut
+            if seen[k]['unread'] >= UNREAD and not seen[k].get('said') and (old.get('state') in (None, 'pending', 'unread') or old.get('owed')) \
+                    and not general.working(store, task_id): seen[k]['said'] = True; dark.append(f'- {k}: {str(e)[:200]}')
             continue
         if old.get('sha') != pr['sha'] or old.get('state') == 'none': old = {}
         state = 'pending' if ck['pending'] else ck['state']
@@ -321,6 +324,10 @@ def check_task(store, task_id: int) -> dict:
         for k, *_ in news: seen[k].pop('owed')
     if seen != was: _keep(store, task_id, {**record(store, task_id), 'checks': seen})
     for w, pr in over: pr_ended(store, task_id, w, pr)
+    # ...no event of the agent's work, so it wakes nobody (locked rule 3): on the task, back in front of him, and heard by its next turn
+    if dark:
+        said = "GitHub's checks could not be read, so nothing here knows whether they passed:\n" + '\n'.join(dark)
+        general.nobody(store, task_id, said, 'ci', 'its checks could not be read'); general.untold(store, task_id, said, None)
     if not told: return {'state': state, 'told': False}
     said = '\n'.join(_checks_said(*x[1:]) for x in news)
     how = general.event_in(store, task_id, said, 'ci', start=True)

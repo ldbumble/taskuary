@@ -400,6 +400,21 @@ class CiLoopTests(unittest.TestCase):
         self.assertIsNone(self.check(s, tid, state='pending', pending=2, failed=[])[1])
         self.assertIn('none of the 2 failed', self.check(s, tid, state='success', failed=[])[1])
 
+    def test_checks_that_cannot_be_read_are_said_on_the_task_once_and_wake_nobody(self):
+        "Each read failed and only the log knew: a task waiting for its checks stood waiting for good. Said when it is no longer known to be running."
+        s = armed(MemoryStore()); tid = self._task_with_pr(s); said = lambda: [c['Body'] for c in s.list_comments(tid) if 'could not be read' in c['Body']]
+        self.check(s, tid, state='pending', pending=2, failed=[])
+        for n in range(ci.UNREAD + 2):
+            self.assertIsNone(self.check(s, tid, unread='401 Unauthorized')[1], 'a read that failed is no event of his work')
+            self.assertEqual(len(said()), int(n + 1 >= ci.UNREAD))
+        self.assertIn('o/r#7', said()[0]); self.assertIn('401', said()[0]); self.assertEqual(s.get_task(tid)['Status'], 'open')
+        self.assertIn('none of the 2 failed', self.check(s, tid, state='success', failed=[])[1], 'and told once GitHub answers')
+
+    def test_checks_already_told_that_cannot_be_read_again_are_no_news(self):
+        s = armed(MemoryStore()); tid = self._task_with_pr(s); self.check(s, tid)
+        for _ in range(ci.UNREAD + 1): self.check(s, tid, unread='503')
+        self.assertFalse([c for c in s.list_comments(tid) if 'could not be read' in c['Body']]); self.assertEqual(s.get_task(tid)['Status'], 'waiting')
+
     def test_his_press_opens_the_pr_whatever_the_agents_switch_says(self):
         # the owner, 2026-11-25: a PR card refused because 'Agents may push / deploy' was off left him nothing to press. The switch says
         # whether an agent goes without asking; his press is the asking answered

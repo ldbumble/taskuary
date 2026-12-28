@@ -9045,6 +9045,7 @@ def connectors(request: Request):
         for o in store.list_connectors():
             if o.get('Type') == 'outlook':
                 k = json.loads(o.get('ConfigJson') or '{}')
+                if msauth.client_id(k) == msauth.ACROPORA_CLIENT_ID: continue
                 if str(k.get('client_id') or '').strip(): return {'client_id': k['client_id'], **({'tenant_id': k['tenant_id']} if k.get('tenant_id') else {})}
         return None
     # MsApp: whose Microsoft app this card signs in through - 'card' (the company's own, on the card), 'install' (TASKUARY_MS_CLIENT_ID)
@@ -9059,7 +9060,8 @@ def connectors(request: Request):
     # MsScopes: the delegated Graph permissions the company's app lists - exactly what this card's sign-in asks for
     def _ms_row(c):
         k = json.loads(c.get('ConfigJson') or '{}')
-        return {'MsApp': _ms_app(c), 'MsRedirect': msauth.redirect_uri(cfg['server'].get('port')),
+        return {'MsAcropora': 'verified' if msauth.ACROPORA_PUBLISHER_VERIFIED else 'pending',
+                'MsApp': 'acropora' if k.get('client_id') == msauth.ACROPORA_CLIENT_ID else _ms_app(c), 'MsRedirect': msauth.redirect_uri(cfg['server'].get('port')),
                 'MsScopes': msauth.scopes_for(c['Type'], bool(k.get('allow_files')))}
     rows = [c | _ms_row(c) if c['Type'] in ('outlook', 'teams') else c for c in rows]
     if guard.scope_of(cfg['server'], request.headers) == guard.AGENT:
@@ -9705,6 +9707,7 @@ _MSFLOWS = {}   # flow id -> a sign-in in progress (a device code being polled, 
 MS_TTL = 600    # a browser round not back in ten minutes is over: its state answers nothing after that
 
 class MsSignInBody(BaseModel):
+    acropora: bool = False
     files: bool | None = None        # Allow saving files: this sign-in asks for Files.ReadWrite too (None: as the card already says)
     code: bool = False               # the fallback the owner picks: a device code, for a Taskuary the browser cannot reach on localhost
     client_id: str | None = None     # the company's own app, as typed on the card: kept on the card from this press on
@@ -9726,17 +9729,23 @@ def ms_signin(cid: int, body: MsSignInBody | None = None):
     # THE COMPANY'S OWN APP (msauth.py): the ids typed on the card ride the press, and the card keeps them whatever the sign-in
     # answers - a refusal names what to fix in that app, and the next press starts from what was typed
     typed = {k: str(getattr(body, k) or '').strip() for k in ('client_id', 'tenant_id')}
-    if any(typed.values()):
-        why = msauth.check_app(typed['client_id'] or cfg_.get('client_id'), typed['tenant_id'] or cfg_.get('tenant_id'))
+    if body.acropora:
+        # Keep the previous app and its token paired on cancellation or refusal. _ms_finish
+        # persists the selected registration only after the account has been checked.
+        cfg_.update(msauth.acropora_app(c['Type']))
+    elif any(typed.values()):
+        why = msauth.check_app(typed['client_id'] or cfg_.get('client_id'), typed['tenant_id'])
         if why: raise HTTPException(409, why[0].upper() + why[1:])
-        typed = {k: v for k, v in typed.items() if v}
+        if not typed['client_id']: typed.pop('client_id')
         cfg_.update(typed)
-        store.merge_connector_config(cid, typed)            # the typed ids alone, over the card as it is after the app check
+        if not c.get('HasSecret'):
+            store.merge_connector_config(cid, typed)            # the typed ids alone, over the card as it is after the app check
     # ...a Teams card with no app of its own signs in through the Outlook card's (the same company registration; its ids are not copied onto
     # the Teams card, so changing the Outlook card's app moves both)
     if c['Type'] == 'teams' and not str(cfg_.get('client_id') or '').strip():
         for o in store.list_connectors():
             k = json.loads(o.get('ConfigJson') or '{}') if o.get('Type') == 'outlook' else {}
+            if k.get('client_id') == msauth.ACROPORA_CLIENT_ID: continue
             if str(k.get('client_id') or '').strip():
                 cfg_ = {**cfg_, 'client_id': k['client_id'], **({'tenant_id': k['tenant_id']} if k.get('tenant_id') else {})}; break
     # a tenant that refused the people scopes once is not asked for them on every sign-in (_ms_retry_base)
@@ -10051,12 +10060,19 @@ def google_calendar_callback(code: str = None, state: str = '', error: str = Non
 
 
 @app.get('/api/connectors/{cid}/ms/adminlink')
-def ms_adminlink(cid: int, meetings: bool = False):
+def ms_adminlink(cid: int, meetings: bool = False, acropora: bool = False,
+                 client_id: str = "", tenant_id: str = ""):
     """The admin-approval link on demand - for the person who knows in advance that IT has to say yes.
     `meetings`: with the transcripts' scopes as well, on the sign-in this Teams card reads with (its own, or the Outlook card's)."""
     from . import channels, meetings as mt, msauth
     c = _ms_card(cid)
     ccfg = channels.graph_creds(store, store.get_connector(cid, with_secret=True))[0] if meetings else json.loads(c.get('ConfigJson') or '{}')
+    if acropora and not meetings:
+        ccfg.update(msauth.acropora_app(c['Type']))
+    elif client_id and not meetings:
+        why = msauth.check_app(client_id, tenant_id)
+        if why: raise HTTPException(409, why)
+        ccfg.update(client_id=client_id, tenant_id=tenant_id)
     want = msauth.scopes_for(ccfg.get('_kind') or c['Type'], bool(ccfg.get('allow_files'))) + (f' {mt.SCOPES}' if meetings else '')
     try: return {'url': msauth.admin_consent_url(ccfg, want)}
     except RuntimeError as e: raise HTTPException(409, str(e))

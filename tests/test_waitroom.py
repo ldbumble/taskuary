@@ -235,7 +235,7 @@ class DeliveryTests(unittest.TestCase):
             ws.record(s, tid, 'fake', 'input_needed', request_id=ws.request_id_for('Which repo should I use?'), text='Which repo should I use?', source='hook')
             self.assertEqual(waitroom.state(s, tid)[0], 'asking')
             out = waitroom.add(s, tid, 'use the 8/17 file', 'owner')
-            self.assertEqual((out['delivered'], out['state']), (1, 'answered'))
+            self.assertEqual((out['delivered'], out['state']), (1, 'typing'))
             until(lambda: 'Answered' in ' '.join(c['Body'] for c in s.list_comments(tid)))      # ...said once it is in, never as it is typed
         self.assertEqual(t.typed(), 'use the 8/17 file')               # the answer itself, nothing wrapped round it
         self.assertEqual(s.waiting_notes(tid), [])
@@ -256,7 +256,7 @@ class DeliveryTests(unittest.TestCase):
             ws.record(s, tid, 'fake', 'input_needed', request_id=ws.request_id_for('Which file should I use?'), text='Which file should I use?', source='hook')
             out = waitroom.deliver(s, tid)
             until(lambda: t.typed() == 'use the 8/17 file')
-        self.assertEqual((out['delivered'], out['state']), (1, 'answered'))
+        self.assertEqual((out['delivered'], out['state']), (1, 'typing'))
         self.assertEqual(t.typed(), 'use the 8/17 file', 'his answer alone, nothing of Taskuary\'s in his name')
         self.assertEqual([x['CreatedBy'] for x in s.waiting_notes(tid)], ['router'], "Taskuary's note keeps its place")
         self.assertFalse([c for c in s.list_comments(tid) if c['Actor'] == 'owner' and 'NEW ITEMS' in c['Body']])

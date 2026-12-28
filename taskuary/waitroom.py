@@ -339,7 +339,10 @@ def _deliver(store, tid: int, new: int = None, pressed: bool = False, queued: bo
         who = _by(notes[0])
         heard = _going(store, tid, notes, 'answered', left)
         out = ws.answer_open(store, tid, text, who, owner=own if extra else None, after=lambda ok, unsure=False: heard(ok or unsure))
-        if ws.accepted(out) or out['state'] == 'unknown': return {'delivered': len(notes), 'state': 'answered', 'left': left}
+        # ...there once the typing says so, as a note typed as its next line is (_typed)
+        if out.get('delivered'): return {'delivered': len(notes), 'state': 'answered', 'left': left}
+        if ws.accepted(out): return {'delivered': len(notes), 'state': TYPING, 'left': left}
+        if out['state'] == 'unknown': return {'delivered': 0, 'state': 'unknown', 'left': left}
         if out['state'] == 'failed': return {'delivered': 0, 'state': 'failed', 'why': out['why'], 'left': len(pending)}
         heard(False); st = 'parked'                 # ...nothing it asks takes them: typed as his next line
     if st == 'parked' or steer:
@@ -422,7 +425,7 @@ def _going(store, tid: int, notes: list, how: str, left: int):
 TYPING = 'typing'
 def when(o: dict) -> str:
     "When a note has its agent, for every surface that says it: there, going in this moment, or at its next stop."
-    return ('they are being typed to it now' if o.get('state') == TYPING else 'it has them now' if o.get('delivered') else 'they go in when it stops at its prompt')
+    return ('they are being typed to it now' if o.get('state') == TYPING else 'whether they reached it is not known' if o.get('state') == 'unknown' else 'it has them now' if o.get('delivered') else 'they go in when it stops at its prompt')
 
 
 def _typed(store, tid: int, t, notes: list, text: str, left: int, every: int) -> dict:

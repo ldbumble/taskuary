@@ -306,7 +306,7 @@ def test_a_note_being_typed_is_not_his_to_withdraw_and_waits_again_if_it_never_w
     heard = []; monkeypatch.setattr(w.p, 'waiting', lambda: True)
     monkeypatch.setattr(term, 'type_into', lambda p, text, done=None, **_: (w.p.typed.append(text), heard.append(done)))
     if asked: asks(w, None)
-    wid = w.c.post(f'/api/tasks/{w.tid}/waitroom', json={'text': 'Use the staging copy.'}).json(); assert asked or wid['state'] == 'typing', 'not said to be there yet'
+    wid = w.c.post(f'/api/tasks/{w.tid}/waitroom', json={'text': 'Use the staging copy.'}).json(); assert wid['state'] == 'typing', 'not said to be there yet'
     wid = wid['wid']; assert len(w.p.typed) == 1
     w.c.delete(f'/api/tasks/{w.tid}/waitroom/{wid}'); assert [n['WId'] for n in w.s.waitroom(w.tid)] == [wid] and not w.s.waiting_notes(w.tid), 'it is being typed'
     from taskuary import waitroom
@@ -315,6 +315,24 @@ def test_a_note_being_typed_is_not_his_to_withdraw_and_waits_again_if_it_never_w
     waitroom.deliver(w.s, w.tid)
     if not asked: ws.recover(w.s); assert [n['WId'] for n in w.s.waiting_notes(w.tid)] == [wid], 'a restart mid-typing leaves it by the box'
     heard[1](True); assert not w.s.waiting_notes(w.tid) and not waits(w)
+
+
+@pytest.mark.parametrize('told', [True, False], ids=['late', 'never'])
+def test_a_terminal_that_ends_mid_typing_gives_the_note_back_and_marks_his_line(w, told, monkeypatch):
+    "The end settled the answer, and the typing's own word, come after it, found nothing to do: the note read as being typed until Taskuary was started again."
+    heard = []; monkeypatch.setattr(term, 'type_into', lambda p, text, done=None, **_: (w.p.typed.append(text), heard.append(done)))
+    asks(w, None); wid = w.c.post(f'/api/tasks/{w.tid}/waitroom', json={'text': 'Use the staging copy.'}).json()['wid']; assert not w.s.waiting_notes(w.tid)
+    ws.record(w.s, w.tid, 'run1', 'disconnected', text='it closed')
+    if told: heard[0](False)
+    assert [n['WId'] for n in w.s.waiting_notes(w.tid)] == [wid] and not [k for k in ws._GIVING if k[0] == id(w.s)], 'by the box again, once'
+def test_an_answer_typed_as_its_terminal_ends_says_so_under_his_line(w):
+    seen = asks(w, None); w.p.goes = None; box(w, seen, 'Basic'); ws.record(w.s, w.tid, 'run1', 'disconnected', text='it closed')
+    line = next(json.loads(r['Body']) for r in w.s._rows("SELECT Body FROM chatlog WHERE TaskId=? AND Kind='line' AND Body LIKE '%Basic%'", (w.tid,)))
+    assert 'the agent ended first' in line['err'] and not general.waiting_lines(w.s, w.tid)
+def test_a_note_that_may_have_reached_its_agent_is_not_said_to_be_there(w, monkeypatch):
+    def unsure(*a, **k): raise term.Unsure('Codex did not confirm it')
+    monkeypatch.setattr(term, 'type_into', unsure); asks(w, None); got = w.c.post(f'/api/tasks/{w.tid}/waitroom', json={'text': 'Use the staging copy.'}).json()
+    assert (got['delivered'], got['state']) == (0, 'unknown') and not w.s.waiting_notes(w.tid), 'nor given a second time'
 
 
 # ── the phone ────────────────────────────────────────────────────────────────────────────────────────────────────

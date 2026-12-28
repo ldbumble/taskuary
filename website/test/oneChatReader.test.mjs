@@ -189,6 +189,18 @@ test("an answer whose send failed and its Try again both name the one question i
   } finally { globalThis.__POST = null; v?.end(); forget(7); }
 });
 
+test("Try again on a line read back from the server sends its files with it", async () => {
+  const { mount } = await page(), posts = []; let v = null;
+  const failed = { kind: "line", id: "l7", at: "2026-12-01 09:05:00", text: "Basic", files: ["C:/home/attachments/plans.txt"], err: "Not delivered: the agent ended first" };
+  globalThis.__READ = async () => ({ data: list(91, [mail, failed]) });
+  globalThis.__POST = (u, b) => { if (/assistant\/messages$/.test(u)) posts.push(b); return Promise.resolve({ data: { kept: true } }); };
+  try {
+    v = mount({ TaskId: 7, Kind: "general", Status: "open", Title: "Renew the plan" }); await wait(150);
+    v.el.querySelector("[data-tq-try-again]").click(); await wait(250);
+    assert.deepEqual(posts.map((p) => [p.line_id, p.text, p.attachments]), [["l7", "Basic", ["C:/home/attachments/plans.txt"]]]);
+  } finally { globalThis.__POST = null; v?.end(); forget(7); }
+});
+
 // WHAT HIS BOX REALLY SENDS (tests/test_answer_doors.py posts this same body, tests/fixtures/box_answer.json): typed and Enter under a question names that
 // question - an agent's or a review's - as he saw it when he pressed, through an upload, a failure and Try again, with that line's own files; under none, none
 test("a line typed under a question names it as it stood when he pressed Enter, through an upload, a failure and Try again, and a plain line names none", async () => {

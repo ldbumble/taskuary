@@ -156,7 +156,8 @@ def record(store, tid: int, sid: str, kind: str, request_id: str = None, text: s
     from .terminal import INTERRUPTING
     if kind in TERMINAL and source not in INTERRUPTING:      # ...an answer still on its way to a run that is over never got there; one a stop cut is recover's
         for rows, qs in _under_way(store, tid, sid):
-            if settle(store, tid, [e['Id'] for e in rows], False): _unsent(store, tid, rows, qs, 'it was not delivered: the agent ended first')
+            if over := _GIVING.get((id(store), rows[0]['Id'])): over(False, 'the agent ended first')          # ...by the one end of its delivery: a note waits again, a bubble says so
+            elif settle(store, tid, [e['Id'] for e in rows], False): _unsent(store, tid, rows, qs, 'it was not delivered: the agent ended first')
     if kind == 'turn_end':                       # ...and a wait whose answer this turn read is over (waiton.settle)
         try:
             from . import waiton
@@ -631,6 +632,7 @@ def _stranger_held(store, tid, rids=()) -> dict:
     return {'delivered': False, 'state': 'held_stranger', 'why': why} if why else {}
 
 
+_GIVING = {}             # (its store, the first row of the answer) -> the end of the delivery under way in this process (_put's `done`)
 def _put(store, tid: int, sess, reqs: list, said: dict, how, actor: str, target: str = None, turn: bool = False, one: bool = False, after=None, line=None) -> dict:
     """HIS ANSWER CLAIMED, PUT TO THE AGENT, AND CLOSED BY WHAT ITS DELIVERY SAYS (`how(done)`; `done(ok)` from the typing's own thread too): only then is
     it said to be there, or his words said to be kept and the question his again - `after(ok)` then. -> what is known as this answers: 'sending' until then."""
@@ -640,6 +642,7 @@ def _put(store, tid: int, sess, reqs: list, said: dict, how, actor: str, target:
     who, out = getattr(sess, 'agent', None) or getattr(sess, 'label', None) or 'the agent', {}
     def done(ok, why='it was typed and never sent', unsure=False):
         out.update({'delivered': True, 'state': 'delivered', 'sid': sess.sid} if ok else {'delivered': False, 'state': 'unknown' if unsure else 'failed', 'why': why[:200]})
+        _GIVING.pop((id(store), got[0]), None)
         if not settle(store, tid, got, ok): return
         if line:
             from . import general
@@ -651,6 +654,7 @@ def _put(store, tid: int, sess, reqs: list, said: dict, how, actor: str, target:
             store.add_comment(tid, actor, 'human', f'Told {who} (run {sess.sid}), which was asking {words(500)}' if ours(actor) else f'Answered {words(500)} - delivered to {who} (run {sess.sid}).')
             store.audit('task', tid, 'worker_answer', actor, detail={**({'request_id': reqs[0]['request_id']} if one else {'request_ids': [r['request_id'] for r in reqs]}), 'sid': sess.sid})
         if after: after(ok, unsure)
+    _GIVING[id(store), got[0]] = done
     try: how(done)
     except Exception as e: done(False, say.said(e), isinstance(e, Unsure))
     return out or {'delivered': False, 'state': SENDING, 'sid': sess.sid}

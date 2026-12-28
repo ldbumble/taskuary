@@ -840,7 +840,7 @@ function AssistantThread({ task, onAsked, onStop, selectionRef, attachmentsRef, 
   // ...and a line whose send failed is sent again as it was typed, the failed one taken off the screen
   // ...with its own files, never what the box holds since, and for the one question it answered (`target`): refused where that waits no more
   // ...one function for the chat's life (useNewest): every line of his reads it, and made anew with the send it was each line drawn again
-  const retry = useNewest((l) => { setMine((m) => m.filter((x) => x.id !== l.id)); sendLine(String(l.text || ""), l.target, l.own || { files: l.files }, l.id); });
+  const retry = useNewest((l) => { setMine((m) => m.filter((x) => x.id !== l.id)); sendLine(String(l.text || ""), l.target, l.own || { files: (l.files || []).map((f) => (typeof f === "string" ? { path: f } : f)) }, l.id); });
   // ...TRY AGAIN IS A PRESS, never his words (the owner, 2026-11-22): the agent hears he pressed it; the button says what became of it
   const [againAt, setAgainAt] = useState(null);
   const againGo = useCallback(() => { if (againAt?.going) return; setAgainAt({ going: true });

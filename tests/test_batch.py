@@ -501,10 +501,30 @@ class OwnerActionTests(unittest.TestCase):
         from taskuary import ci
         self.reviewed(); self.checks(reviewed1='pending', reviewed2='success')
         for n in range(ci.UNREAD):
-            self.assertEqual(ci.pending(self.s, self.tid), {'northwind/portal#1'})
+            self.assertEqual(ci.pending(self.s, self.tid, self.s.batch_items(self.tid)), {1})
             self.assertIsNone(self.checks(reviewed1='unread', reviewed2='success'))
-        self.assertEqual(ci.pending(self.s, self.tid), set(), 'his to look at')
+        self.assertEqual(ci.pending(self.s, self.tid, self.s.batch_items(self.tid)), set(), 'his to look at')
         self.assertIn('#1', self.checks(reviewed1='success', reviewed2='success'), 'and told once it answers')
+
+    def test_reviewed_and_waiting_for_githubs_checks_is_never_said_to_wait_for_his_ok(self):
+        """His live app, 2026-12-27: three reviewed "merge once the checks pass", the turn over, no card - "All 3 reviewed · ready for your OK" and the
+        chip his, with nothing to press. The chip is his only once GitHub was read for the commit each
+        stands at and nothing runs there; his OK is named only over a card."""
+        from taskuary import card, taskstate
+        line = lambda: batch.rail(self.s, [{'key': 'b', 'tid': self.tid}])['b']['line']
+        def on():
+            with mock.patch.object(batch, 'finished', return_value=True), mock.patch.object(card, 'waiting', return_value=[]): return [x['on'] for x in batch.left(self.s, self.s.get_task(self.tid))], taskstate.standing(self.s, self.tid, 'agentdone')['waits_on']
+        waits, his, none = "All 2 reviewed · waiting for GitHub's checks", 'All 2 reviewed · ready for your OK', 'All 2 reviewed'
+        self.reviewed()
+        self.assertEqual((line(), on()), (waits, (['github'] * 2, 'them')), 'not read yet: not known to be his')
+        self.checks(reviewed1='pending', reviewed2='pending'); self.assertEqual((line(), on()[1]), (waits, 'them'))
+        rid = self.s.add_review({'TaskId': self.tid, 'Kind': 'action', 'Status': 'pending', 'DraftText': '{}'})
+        self.assertEqual(line(), his, 'a card is up: that one is his'); self.s.decide_review(rid, 'rejected', None, 'owner')
+        self.checks(reviewed1='success', reviewed2='pending'); self.assertEqual((line(), on()), (none, (['you', 'github'], 'you')))
+        self.checks(reviewed1='none', reviewed2='success'); self.assertEqual((line(), on()), (none, (['you'] * 2, 'you')), 'a repository with no checks waits for none')
+        # ...its agent pushed a fix: that commit's checks are not read yet
+        for n in (1, 2): self.s.update_batch_item(self.tid, f'gh:northwind/portal#{n}', {'Sha': f'fixed{n}'})
+        self.assertEqual((line(), on()[1]), (waits, 'them'))
 
     def test_checks_that_come_in_never_answer_a_question_of_its_agents(self):
         from taskuary import ingest
@@ -518,6 +538,7 @@ class OwnerActionTests(unittest.TestCase):
         at = lambda: ((st := taskstate._standing(self.s, self.tid, 'agentdone')), taskstate._held('agentdone', st))
         self.assertEqual(at()[0]['left'], [], 'no agent worked it yet')
         from taskuary import card
+        self.checks(reviewed1='success', reviewed2='success')
         with mock.patch.object(batch, 'finished', return_value=True), mock.patch.object(card, 'waiting', return_value=[]):      # ...their senders trusted
             st, key = at()
             self.assertEqual((st['waits_on'], key, st['left']), ('you', 'blocked', ['#1: ready to merge', '#2: needs a change']))

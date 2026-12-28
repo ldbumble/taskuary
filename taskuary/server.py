@@ -2971,6 +2971,7 @@ def _task_read(task_id: int, whole: bool = False):
             # (Warn: what ranking judged its text tries to make an agent do - a warning on the row, rank._order)
             'batch': [{k: i.get(k) for k in ('Place', 'Title', 'Link', 'State', 'Result', 'Overlap', 'EndedWhy', 'Propose', 'Fix', 'FixLink', 'Warn')}
                       | {'reviewed': bool(i.get('Sha')), 'canFix': True} for i in batch_rows] or None,
+            'batchLine': _batch.progress(store, task_id, batch_rows),
             # ...and whether that ended session can be REOPENED rather than replaced. The id itself
             # stays here: the page needs to know a conversation is waiting, not how to address it.
             'resumable': {'sid': rs['Sid'], 'agent': rs['Agent'], 'cwd': rs['Cwd'], 'at': rs['CreatedAt']} if rs else None,

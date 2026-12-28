@@ -270,9 +270,17 @@ def watched(store, task_id: int) -> list:
 
 
 UNREAD = 3                        # reads of its checks that failed in a row before a pull request is no longer said to have checks running
-def pending(store, task_id: int) -> set:
-    "The pull requests of this task whose checks still run, by key (watched) - as last read, and not where GitHub no longer answers for them."
-    return {k for k, v in (record(store, task_id).get('checks') or {}).items() if v['state'] == 'pending' and v.get('unread', 0) < UNREAD}
+def pending(store, task_id: int, its: list) -> set:
+    """The ones of its items `its` it recommends merging that wait for GitHub's checks, by place: they still run as last read, or were not read yet for
+    the commit the item stands at (`of`) - the next sync reads them, and until then nobody knows the item to be his (the owner's live app, 2026-12-27:
+    "ready for your OK" and nothing to press). Not where GitHub no longer answers for them."""
+    from . import batch
+    prs = {i['Place']: (f'{p[0]}#{p[1]}'.lower(), i.get('Sha') or '') for i in its if i['State'] == 'needs_you' and i.get('Propose') == 'merge' and (p := batch.pull(i.get('Link')))}
+    seen = record(store, task_id).get('checks') or {} if prs else {}
+    def waits(k, sha):
+        r = seen.get(k) or {}
+        return r.get('state') != 'closed' and r.get('unread', 0) < UNREAD and (r.get('of') != sha or r['state'] in ('pending', 'unread'))
+    return {n for n, (k, sha) in prs.items() if waits(k, sha)}
 
 
 def check_task(store, task_id: int) -> dict:
@@ -281,8 +289,9 @@ def check_task(store, task_id: int) -> dict:
     By the road every event takes (general.event_in), all that came in at one read in one event, each verdict of a commit once - a rerun's too. News is
     what its agent has not seen: checks seen running that ended, a verdict that changed, or one it never looked at (_unseen). `owed`: news not told yet
     - a card or a question of his waits, or the day's ceiling - told at a later read."""
-    from . import checkback, general, github
+    from . import batch, checkback, general, github
     seen = dict(record(store, task_id).get('checks') or {}); was, news, state, heads, over = dict(seen), [], 'none', [], []
+    of = {f'{p[0]}#{p[1]}'.lower(): i.get('Sha') or '' for i in store.batch_items(task_id) if (p := batch.pull(i.get('Link')))}     # ...the commit its item stood at as they were read (pending)
     for w in watched(store, task_id):
         k, old = w['key'], seen.get(w['key']) or {}
         if old.get('state') == 'closed': continue
@@ -299,18 +308,17 @@ def check_task(store, task_id: int) -> dict:
             if ck.get('unread'): raise RuntimeError(ck['unread'])
         except Exception as e:
             logger.warning(f'the checks of {k} were not read for task {task_id}: {e}')
-            if old and old.get('unread', 0) < UNREAD: seen[k] = {**old, 'unread': old.get('unread', 0) + 1}
+            if old.get('unread', 0) < UNREAD: seen[k] = {'sha': '', 'state': 'unread', **old, 'unread': old.get('unread', 0) + 1}
             continue
-        if old.get('sha') != pr['sha']: old = {}
+        if old.get('sha') != pr['sha'] or old.get('state') == 'none': old = {}
         state = 'pending' if ck['pending'] else ck['state']
-        if state == 'none': continue
-        seen[k] = {'sha': pr['sha'], 'state': state}
-        if state == 'pending': continue
+        seen[k] = {'sha': pr['sha'], 'state': state, **({'of': of[k]} if k in of else {})}
+        if state in ('pending', 'none'): continue
         if old.get('owed') or old.get('state') == 'pending' or (old and state != old['state']) or (not old and _unseen(store, task_id, w.get('number'), ck.get('at'))):
             seen[k]['owed'] = True; news.append((k, w, pr['sha'], ck))
     told = bool(news) and checkback.may_speak(store, task_id)
     if told:
-        for k, *_ in news: seen[k] = {'sha': seen[k]['sha'], 'state': seen[k]['state']}
+        for k, *_ in news: seen[k].pop('owed')
     if seen != was: _keep(store, task_id, {**record(store, task_id), 'checks': seen})
     for w, pr in over: pr_ended(store, task_id, w, pr)
     if not told: return {'state': state, 'told': False}

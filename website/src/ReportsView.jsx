@@ -552,7 +552,7 @@ export default function ReportsView({ onOpenTask = null, browse = null, browseSt
             </Box>
             {/* on a phone the switch stands beside the name and what a press does stands under it, on the name's own edge: they shared one line,
                 and it began in one place for a report with an AI summary and in another for one without (2026-12-28) */}
-            <Box data-tq-row-presses="" sx={{ display: { xs: "flex", sm: "contents" }, alignItems: "center", gap: 1.5, order: { xs: 2, sm: 0 }, flex: "1 0 100%", pl: "50px", mt: -0.75 }}>
+            <Box data-tq-row-presses="" sx={{ display: { xs: "flex", sm: "contents" }, alignItems: "center", gap: 1.5, order: { xs: 2, sm: 0 }, flex: "1 0 100%", pl: "46px", mt: -0.75 }}>
             {c.ai_prompt && <Box sx={{ order: { xs: 1, sm: 0 }, ml: { xs: "auto", sm: 0 }, display: "flex", alignItems: "center", gap: 0.4, px: 1, py: 0.25, borderRadius: 99,
               bgcolor: "var(--tq-inset, #eae4d8)", border: "1px solid var(--tq-border, #d8cfbe)" }}>
               <AutoAwesomeIcon sx={{ fontSize: 12, color: "var(--tq-link, #55697a)" }} />
@@ -2251,25 +2251,25 @@ function LastRun({ r, sid, embedded, flush, onFix, fixing, onChanged }) {
     : rv ? [`${plural(rv.recent ?? rv.today ?? 0, "message")} from the last two days`, `${rv.week ?? 0} tasks closed this week`,
       `${rv.open ?? 0} open`, `${rv.said ?? 0} already said`, Object.entries(rv.candidates || {}).map(([k, v]) => `${v} ${ideaCounted(k)}`).join(", ") || "no candidates"] : [];
   return (
-    <Box sx={{ pl: embedded || flush ? 0 : 5.5, pr: embedded ? 0 : 1, pb: embedded || flush ? 0 : 1.25, mt: embedded ? 0 : flush ? 0.5 : -0.5 }}>
+    <Box sx={{ pl: embedded || flush ? 0 : "55px", pr: embedded ? 0 : 1, pb: embedded || flush ? 0 : 1.25, mt: embedded ? 0 : flush ? 0.5 : -0.5 }}>
       {!embedded && (
       <Typography variant="caption" sx={{ color: r.failed ? "var(--tq-danger, #8a3646)" : FAINT, display: "block", lineHeight: 1.5 }}>
         <Box component="span" sx={{ fontWeight: 600, color: r.failed ? "var(--tq-danger, #8a3646)" : DIM }}>last run</Box>
         {` · ${timeAgo(r.at)} · ${outcome}`}
         {rv && ` · read ${read.slice(0, 2).join(", ")}`}
         <Box component="span" onClick={(e) => { e.stopPropagation(); setOpen((v) => !v); }}
-          sx={{ ml: 1, color: "var(--tq-link, #55697a)", cursor: "pointer", fontWeight: 600, "&:hover": { textDecoration: "underline" } }}>
+          sx={{ ml: 1, whiteSpace: "nowrap", color: "var(--tq-link, #55697a)", cursor: "pointer", fontWeight: 600, "&:hover": { textDecoration: "underline" } }}>
           {open ? "hide ↑" : "details ↓"}
         </Box>
         {/* every run, not only the last: what each one read and why it said what it said (the owner, 2026-08-30) */}
         {sid != null && (
           <Box component="span" onClick={(e) => { e.stopPropagation(); setHist(true); }}
-            sx={{ ml: 1, color: "var(--tq-link, #55697a)", cursor: "pointer", fontWeight: 600, "&:hover": { textDecoration: "underline" } }}>history ↗</Box>
+            sx={{ ml: 1, whiteSpace: "nowrap", color: "var(--tq-link, #55697a)", cursor: "pointer", fontWeight: 600, "&:hover": { textDecoration: "underline" } }}>history ↗</Box>
         )}
         {/* ...and the Advisor's own looks for ideas about his job, which run apart from its posts (lookout.py, AdvisorRuns.jsx) */}
         {r.type === "assistant" && rv?.scope !== "sources" && (
           <Box component="span" onClick={(e) => { e.stopPropagation(); setLooks(true); }}
-            sx={{ ml: 1, color: "var(--tq-link, #55697a)", cursor: "pointer", fontWeight: 600, "&:hover": { textDecoration: "underline" } }}>ideas runs ↗</Box>
+            sx={{ ml: 1, whiteSpace: "nowrap", color: "var(--tq-link, #55697a)", cursor: "pointer", fontWeight: 600, "&:hover": { textDecoration: "underline" } }}>ideas runs ↗</Box>
         )}
       </Typography>
       )}

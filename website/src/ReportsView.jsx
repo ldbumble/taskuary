@@ -541,7 +541,7 @@ export default function ReportsView({ onOpenTask = null, browse = null, browseSt
               "&:hover": { bgcolor: "var(--tq-panel, #faf8f4)" } }}>
             <StatusDot ok={!!s.Active} />
             <ChannelIcon channel={isWorkflowConfig(c) ? "workflow" : "report"} />
-            <Box sx={{ flex: { xs: "1 1 calc(100% - 64px)", sm: 1 }, minWidth: 0 }}>
+            <Box sx={{ flex: { xs: "1 1 calc(100% - 132px)", sm: 1 }, minWidth: 0 }}>
               <Typography sx={{ color: INK, fontWeight: 600, fontSize: 13.5 }} noWrap>{c.title || s.Address}</Typography>
               <Typography variant="caption" sx={{ color: FAINT }}>
                 {asSteps(c) && c.flow.length ? plural(c.flow.length, "step")
@@ -550,7 +550,10 @@ export default function ReportsView({ onOpenTask = null, browse = null, browseSt
               {unscheduled && <Typography variant="caption" sx={{ color: ALERT_INK, display: "block" }}>
                 No schedule — it only runs when you press Run now. Give it one in step 3.</Typography>}
             </Box>
-            {c.ai_prompt && <Box sx={{ display: "flex", alignItems: "center", gap: 0.4, px: 1, py: 0.25, borderRadius: 99,
+            {/* on a phone the switch stands beside the name and what a press does stands under it, on the name's own edge: they shared one line,
+                and it began in one place for a report with an AI summary and in another for one without (2026-12-28) */}
+            <Box data-tq-row-presses="" sx={{ display: { xs: "flex", sm: "contents" }, alignItems: "center", gap: 1.5, order: { xs: 2, sm: 0 }, flex: "1 0 100%", pl: "50px", mt: -0.75 }}>
+            {c.ai_prompt && <Box sx={{ order: { xs: 1, sm: 0 }, ml: { xs: "auto", sm: 0 }, display: "flex", alignItems: "center", gap: 0.4, px: 1, py: 0.25, borderRadius: 99,
               bgcolor: "var(--tq-inset, #eae4d8)", border: "1px solid var(--tq-border, #d8cfbe)" }}>
               <AutoAwesomeIcon sx={{ fontSize: 12, color: "var(--tq-link, #55697a)" }} />
               <Typography variant="caption" sx={{ color: "var(--tq-link, #55697a)", fontWeight: 600, fontSize: 10 }}>AI summary</Typography>
@@ -561,7 +564,8 @@ export default function ReportsView({ onOpenTask = null, browse = null, browseSt
               startIcon={press.running(s.SourceId) ? <CircularProgress size={12} /> : <PlayArrowIcon sx={{ fontSize: 14 }} />}
               onClick={(e) => { e.stopPropagation(); runNow(s.SourceId); }}>{press.running(s.SourceId) ? "Running…" : "Run now"}</Button>
             <Button size="small" aria-label={`Edit: ${c.title || s.Address}`} onClick={() => openOne(s.SourceId)}>Edit</Button>
-            <Switch checked={!!s.Active} onClick={(e) => e.stopPropagation()} inputProps={{ "aria-label": `${c.title || s.Address} on its clock` }}
+            </Box>
+            <Switch sx={{ order: { xs: 1, sm: 0 } }} checked={!!s.Active} onClick={(e) => e.stopPropagation()} inputProps={{ "aria-label": `${c.title || s.Address} on its clock` }}
               onChange={() => switchOn(s)} />
           </Box>
           <RowPressLine press={press.of(s.SourceId)} />

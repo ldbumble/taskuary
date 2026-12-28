@@ -81,7 +81,7 @@ export function usePromptImages({ files: anyFile = false } = {}) {
     if (files.length) { e.preventDefault(); add(files); }
   }, [add, takes]);
   const onDragOver = useCallback((e) => { if ([...(e.dataTransfer?.types || [])].includes("Files")) e.preventDefault(); }, []);
-  return { imgs, pending, paths: imgs.map((i) => i.path), busy: pending.length > 0, cleared, err, add, remove, clear, files: anyFile, drop: { onPaste, onDrop, onDragOver } };
+  return { imgs, pending, paths: imgs.map((i) => i.path), busy: pending.length > 0, cleared, err, add, put: (more) => setImgs((cur) => [...cur, ...more]), remove, clear, files: anyFile, drop: { onPaste, onDrop, onDragOver } };
 }
 
 // SEND WAITS FOR ITS FILES (2026-11-18): Enter pressed while a picked file was still uploading sent the words without it - the file then
@@ -96,7 +96,9 @@ export function useSendWhenUp(pics, send) {
     if (!pics?.err && held === pics?.cleared) send();
   }, [busy]);   // ...on the change alone: the send of that render reads what it holds then
   const go = useCallback(() => { if (busy) { want.current = pics?.cleared; setWaiting(true); return; } send(); }, [busy, send, pics?.cleared]);
-  return { go, waiting };
+  // ...and let go of where its box no longer speaks to whom it was pressed for: the words and the files stay, unsent
+  const drop = useCallback(() => { want.current = null; setWaiting(false); }, []);
+  return { go, waiting, drop };
 }
 
 // the paperclip: opens the file picker - images only, or any file where the box takes them

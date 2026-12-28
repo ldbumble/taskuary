@@ -29,7 +29,7 @@ const world = { decisions: [], status: {}, lists: {}, reads: [], rev: 0, posts: 
 globalThis.__serve = (m, url, body, config) => {
   if (m !== "get") { world.posts.push([url, body, config]); if (world.answer) return world.answer(url, body); return { ok: true }; }
   if (world.down) throw new Error("no answer"); world.reads.push(url);
-  if (url === "/api/metachat") { return { rev: `r${world.rev}`, working: world.working || [], decisions: world.decisions, inbox: world.inbox || {}, talk: world.talk || [], busy: false }; }
+  if (url === "/api/metachat") { return { rev: `r${world.rev}`, working: world.working || [], decisions: world.decisions, on_you: world.on_you || 0, inbox: world.inbox || {}, talk: world.talk || [], busy: false }; }
   if (/\/landing$/.test(url)) return { data: world.landing };
   const tid = Number(url.match(/^\/api\/tasks\/(\d+)\/conversation/)?.[1]); if (!tid) return {};
   if (world.lists[tid]) return { rev: `c${tid}.${world.rev}`, n: [world.rev, 1], pending: [], asked: {}, ...world.lists[tid] };
@@ -96,18 +96,20 @@ const showIt = async (el, id) => { fire(await until(() => $(el, `[data-tq-meta-s
 test("his typed words outlive another decision, a slow send and an answer given elsewhere, and go to that question alone", { timeout: 60000 }, async (t) => {
   const q = Q(4, 1), other = d(5, "Offsite agenda");
   world.decisions = [q, other]; world.lists[4] = turn(4, asked(1)); world.posts = []; world.rev += 1;
-  const page = (await mount())(() => {}), { el } = page; t.after(() => { page.close(); world.answer = null; localStorage.clear(); });
+  const page = (await mount())(() => {}), { el } = page; t.after(() => { page.close(); world.answer = world.talk = null; localStorage.clear(); });
   await until(() => box(el)); assert.equal(to(el), "", "to MetaChat until a question is on the table");
   await showIt(el, q.id); await until(() => /Your answer to Renew the plan/.test(to(el))); type(box(el), "Basic");
   await showIt(el, other.id); await until(() => !to(el)); assert.equal(box(el).value, "", "never carried to another");
   await showIt(el, q.id); await until(() => to(el)); assert.equal(box(el).value, "Basic", "and there as he comes back");
 
-  // ...one that did not arrive is back in the box, over what he typed meanwhile, and goes again by the name it had
-  world.answer = () => { throw Object.assign(new Error("down"), {}); }; sendIt(el); await until(() => $(el, "[data-tq-meta-err]")); assert.equal(box(el).value, "Basic");
-  let done; world.answer = () => new Promise((r) => { done = r; }); sendIt(el); await until(() => done);
+  // ...one refused is back in the box; one no answer came to is kept whole on its way, and goes again by the name it had
+  world.answer = () => { throw Object.assign(new Error("no"), { response: { status: 409, data: { detail: "Not now." } } }); }; sendIt(el); await until(() => $(el, "[data-tq-meta-err]")); assert.equal(box(el).value, "Basic");
+  world.posts = []; world.answer = () => { throw new Error("down"); }; sendIt(el); const retry = await until(() => $(el, "[data-tq-meta-again] button")); assert.equal(box(el).value, "");
+  assert.deepEqual(Object.values(JSON.parse(localStorage.getItem("tq-sending"))).map((l) => [l.text, l.to, l.target]), [["Basic", 4, "q1#1"]]);
+  let done; world.answer = () => new Promise((r) => { done = r; }); fire(retry, "click"); await until(() => done);
   const [a, b] = world.posts; assert.deepEqual([b[0], b[1].text, b[1].to, b[1].target, a[1].line_id === b[1].line_id], ["/api/metachat/turn", "Basic", 4, "q1#1", true]);
   assert.ok([...el.querySelectorAll("[data-tq-chat-line]")].some((x) => /Basic/.test(x.textContent)), "drawn at once");
-  type(box(el), "Basic, and tell Gail"); done({}); await sleep(120); assert.equal(box(el).value, "Basic, and tell Gail");
+  type(box(el), "Basic, and tell Gail"); world.talk = [{ id: "c1", role: "user", line: b[1].line_id, text: "Basic" }]; world.rev += 1; done({}); await until(() => localStorage.getItem("tq-sending") === "{}"); await sleep(120); assert.equal(box(el).value, "Basic, and tell Gail");
 
   // ...answered in its task meanwhile: his words stay, said as not sent, and are his to move
   world.answer = null; world.lists[4] = turn(4, asked(1, { open: false, answer: "Pro" })); world.decisions = [other]; push("task-changed", { task_id: 4 });
@@ -123,8 +125,32 @@ test("MetaChat hears what he says, a receipt says who has it, and one that fits 
   world.talk = [world.talk[0], { id: "l1.1.p", role: "receipt", state: "has", tid: 2, title: "Invoices April" }]; push("task-changed", { task_id: 2 });
   await until(() => /Sent to the agent on Invoices April\./.test($(el, "[data-tq-meta-receipt]")?.textContent));
   type(box(el), "what is left?"); sendIt(el); await until(() => world.posts.length > 1); assert.deepEqual([world.posts[1][1].text, "to" in world.posts[1][1]], ["what is left?", false]);
-  assert.equal($(el, "[data-tq-meta-head]").textContent, "Nothing needs you. 1 agent is working."); assert.ok(!$(el, "[data-tq-meta-all]"), "one line until he opens it");
+  assert.equal($(el, "[data-tq-meta-head]").textContent, "No waiting cards. 1 agent is working."); assert.ok(!$(el, "[data-tq-meta-all]"), "one line until he opens it");
   fire($(el, "[data-tq-meta-fold]"), "click"); await until(() => $(el, "[data-tq-meta-all]")); assert.match($(el, "[data-tq-meta-left]").textContent, /Tasks 3/); fire($(el, '[data-tq-meta-open="3"]'), "click"); assert.deepEqual(went, [3]);
+});
+
+test("he turns his box to MetaChat and back to the question, and a press held for a file goes with neither", { timeout: 60000 }, async (t) => {
+  const q = Q(14, 1); world.decisions = [q]; world.lists[14] = turn(14, asked(1)); world.posts = []; world.rev += 1;
+  const page = (await mount())(() => {}), { el } = page; t.after(() => { page.close(); world.answer = null; localStorage.clear(); });
+  let up; world.answer = (url) => (/prompt-file/.test(url) ? new Promise((r) => { up = r; }) : {});
+  await showIt(el, q.id); await until(() => /Your answer/.test(to(el))); type(box(el), "Pro, see the quote");
+  const room = box(el).closest("div[style], .MuiBox-root").parentElement, file = new window.File(["x"], "quote.pdf", { type: "application/pdf" }), drop = new window.Event("drop", { bubbles: true, cancelable: true });
+  Object.defineProperty(drop, "dataTransfer", { value: { files: [file], types: ["Files"] } }); box(el).dispatchEvent(drop); await until(() => up); sendIt(el);
+  fire($(el, "[data-tq-meta-aside]"), "click"); await until(() => /No agent gets this/.test(to(el))); up({ path: "C:/x/quote.pdf" }); await sleep(150);
+  const lines = () => world.posts.filter(([u]) => /metachat\/turn/.test(u)).map(([, b]) => b);
+  assert.deepEqual(lines(), [], "held for the question, and he has turned away"); assert.equal(box(el).value, "");
+  type(box(el), "what does Pro cost?"); sendIt(el); await until(() => lines().length); assert.deepEqual([lines()[0].ask, "to" in lines()[0], lines()[0].attachments], [true, false, []]);
+  await until(() => !$(el, "[data-tq-meta-send]").querySelector("svg.MuiCircularProgress-svg")); fire($(el, "[data-tq-meta-aside]"), "click"); await until(() => /Your answer/.test(to(el)));
+  assert.equal(box(el).value, "Pro, see the quote"); sendIt(el); await until(() => lines().length > 1); assert.deepEqual([lines()[1].to, lines()[1].attachments], [14, ["C:/x/quote.pdf"]]);
+});
+
+test("what the Assistant put to him runs on his press once, and says what came of it where it stands", { timeout: 60000 }, async (t) => {
+  const act = (state, more = {}) => ({ id: "c9", role: "act", op: "op1", version: 1, label: "Mark done", text: "Mark done: TQ-0003.", state, ...more });
+  world.decisions = []; world.posts = []; world.talk = [act("proposed")]; world.rev += 1;
+  const page = (await mount())(() => {}), { el } = page; t.after(() => { page.close(); world.answer = world.talk = null; });
+  const yes = await until(() => $(el, "[data-tq-meta-yes]")); let done; world.answer = () => new Promise((r) => { done = r; }); fire(yes, "click"); fire(yes, "click"); await until(() => done); assert.ok(yes.disabled);
+  assert.deepEqual(world.posts.map((p) => p.slice(0, 2)), [["/api/metachat/act/op1", { version: 1, yes: true }]]);
+  world.talk = [act("done", { said: "TQ-0003 closed." })]; world.rev += 1; done({}); await until(() => /TQ-0003 closed\./.test($(el, "[data-tq-meta-act]").textContent)); assert.ok($(el, "[data-tq-meta-yes]").disabled && $(el, "[data-tq-meta-no]").disabled, "both stay, over");
 });
 
 test("a choice of an agent at rest starts its next turn, as in its own chat, bound to the question he saw", { timeout: 60000 }, async (t) => {
@@ -161,8 +187,8 @@ test("a slow card takes the keyboard once: he has moved on, and it stays where h
 
 test("a permission its terminal stands on says where he gives it, with the way there, and that it is over once it is given", { timeout: 60000 }, async (t) => {
   const ask = { ...d(8, "Login fix"), sort: "permit", what: "Run npm install", rids: [], id: "ask:8" }, went = [];
-  world.decisions = [ask]; world.lists[8] = { items: [] };
-  const page = (await mount())((tid) => went.push(tid)), { el } = page; t.after(() => { page.close(); delete world.lists[8]; });
+  world.decisions = [ask]; world.on_you = 1; world.lists[8] = { items: [] };
+  const page = (await mount())((tid) => went.push(tid)), { el } = page; t.after(() => { page.close(); delete world.lists[8]; world.on_you = 0; });
   assert.ok(await until(() => $(el, "[data-tq-meta-show]"))); assert.match($(el, "[data-tq-meta-head]").textContent, /^One thing needs you/);
   fire($(el, "[data-tq-meta-show]"), "click");
   const said = await until(() => $(el, "[data-tq-meta-over]")); assert.match(said.textContent, /Run npm install.*in its task/);

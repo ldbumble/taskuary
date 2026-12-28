@@ -1,7 +1,7 @@
 // METACHAT'S OWN CHOICES (metachat.js): which decision its line advertises, what its history holds, and which card of a chat a decision is. Invented.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { askIn, boxFor, cardIn, headline, isDown, isOver, laid, landedOver, leftIn, nextOf, receiptOf, retryIn, settledIn, showIn, slotsOf, wants } from "../src/metachat.js";
+import { askIn, boxFor, cardIn, headline, isDown, isOver, laid, landedOver, leftIn, nextOf, onItsWay, receiptOf, retryIn, settledIn, showIn, slotsOf, wants } from "../src/metachat.js";
 import { ADDRESS_OF, inMenu, canvasRequestFromHash, placeOf, VIEW_AT } from "../src/canvasLinks.js";
 
 const d = (id, kind = "approval", more = {}) => ({ id, tid: Number(id.slice(2)), kind, what: "the email to gail@northwind.example", rids: [Number(id.slice(2))], ...more });
@@ -75,9 +75,11 @@ test("its words: what he is asked, and the top in one sentence", () => {
   assert.equal(wants(A), "Approve the email to gail@northwind.example"); assert.equal(wants(Q), "Which plan should I renew?");
   assert.equal(wants(d("rv1", "approval", { what: "the LinkedIn post", state: "check" })), "Check whether the LinkedIn post went up");
   assert.equal(wants(d("p1", "approval", { sort: "permit", what: "Run npm install" })), "Its terminal asks your permission: Run npm install");
-  assert.deepEqual(headline({ working: [1, 2], decisions: [A, B] }), { needs: "Two things need you.", rest: "2 agents are working." });
-  assert.deepEqual(headline({ working: [1], decisions: [A] }), { needs: "One thing needs you.", rest: "1 agent is working." });
-  assert.deepEqual(headline({ working: [], decisions: [] }), { needs: "", rest: "Nothing needs you." }); assert.equal(headline({ working: [1], decisions: [] }).rest, "Nothing needs you. 1 agent is working.");
+  assert.deepEqual(headline({ working: [1, 2], decisions: [A, B], on_you: 2 }), { needs: "Two things need you.", rest: "2 agents are working." });
+  assert.deepEqual(headline({ working: [1], decisions: [], on_you: 1 }), { needs: "One thing needs you.", rest: "1 agent is working." });
+  assert.deepEqual(headline({ working: [], decisions: [] }), { needs: "", rest: "No waiting cards." }); assert.equal(headline({ working: [1], decisions: [] }).rest, "No waiting cards. 1 agent is working.");
+  assert.equal(headline({ working: [], decisions: [A] }).rest, "", "a card just raised, the count a beat behind it: never said to be clear");
+  assert.deepEqual([headline({}, true), headline({ on_you: 1 }, true)], [{ needs: "", rest: "Not up to date." }, { needs: "One thing needs you.", rest: "Not up to date." }]);
 });
 
 test("what is said and what he shows stand in the order they came: a card shown stays under the words it came after", () => {
@@ -87,15 +89,20 @@ test("what is said and what he shows stand in the order they came: a card shown 
 });
 
 test("the box answers the question on his table while it waits, and MetaChat at his word; words typed for one that is over stay on it", () => {
-  const none = new Set(), no = () => false;
+  const none = "", no = () => false;
   assert.equal(boxFor(Q, [Q], none, no), Q); assert.equal(boxFor(A, [A], none, no), null, "a card is pressed, never typed at");
-  assert.equal(boxFor(Q, [Q], new Set([Q.id]), no), null); assert.equal(boxFor(Q, [], none, no), null); assert.equal(boxFor(Q, [], none, () => true), Q);
+  assert.equal(boxFor(Q, [Q], Q.id, no), null); assert.equal(boxFor(Q, [], none, no), null); assert.equal(boxFor(Q, [], none, () => true), Q);
 });
 
 test("a receipt says what is on file and no more, and his inbox is counted in its own section names", () => {
   assert.equal(receiptOf({ state: "has", title: "Venue" }), "Sent to the agent on Venue."); assert.equal(receiptOf({ state: "waiting", title: "Venue" }), "Waiting for the agent on Venue.");
   assert.match(receiptOf({ state: "failed", title: "Venue", why: "That task is closed." }), /^Not sent to .*That task is closed\.$/);
   assert.equal(leftIn({ a: { word: "Tasks", n: 3 }, b: { word: "FYI", n: 9 } }), "Tasks 3 · FYI 9");
+});
+
+test("a line on its way is matched by its own name: one like it said before is not it, and one over is kept no longer", () => {
+  const l = (id) => ({ line_id: id, text: "and now?" }), talk = [{ role: "user", line: "a", text: "and now?" }, { role: "receipt", line: "b" }, { role: "user", line: "c", state: "running" }, { role: "user", line: "d", state: "unfinished" }];
+  const got = onItsWay({ a: l("a"), b: l("b"), c: l("c"), d: l("d") }, talk); assert.deepEqual([got.over, got.mine.map((x) => x.line_id)], [["a", "d"], ["b"]]);
 });
 
 test("its tab is not in the menu until it is turned on (canvasLinks.METACHAT_TAB), and never in the website's demo", () => {

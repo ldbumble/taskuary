@@ -7842,32 +7842,44 @@ def calendar_prep(body: MeetingPrepBody):
 # and about its subject, and its answer is the brief, filed on the meeting's own task. It reads and writes to nobody.
 PREPARE_ASK = ("Prepare me for this meeting. Research the people on the invite and its subject through my saved mail and chats in "
                "Taskuary: who each person is to me, what we last said to each other, what is still open between us, and what has been "
-               "said about the subject. Answer "
-               "with a SHORT brief: a line or two per person, the open questions, and what I should be ready to answer. Write to nobody.")
+               "said about the subject. Answer with a SHORT brief: what needs to be done for it, a line or two per person, the open questions, "
+               "and what I should be ready to answer. Write to nobody.")
 
 @app.post('/api/calendar/prepare')
 def calendar_prepare(body: MeetingPrepBody, background: BackgroundTasks):
-    """Prepare on a meeting card: the meeting's task, with what the mail says about its people and subject, and the general
-    agent started on it. Pressed twice it is the same task - the agent already on it is not started again."""
-    from . import mailsearch
-    subject = (body.subject or 'the meeting').strip()[:120]
-    ref = f"calendar:{body.start or ''}:{subject}"[:200]
-    tid = (store._one("SELECT TaskId FROM task WHERE SourceRef=? AND Status NOT IN ('done','dropped') ORDER BY TaskId DESC LIMIT 1", (ref,)) or {}).get('TaskId')
-    if not tid:
-        reads = mailsearch.meeting_reads(store, [*(body.who or []), *([body.organizer] if body.organizer else [])], subject)
-        said = (body.instruction or '').strip()                # the owner's own words lead, the research under them
-        tid = _prep_task(body, f'{said}\n\n{PREPARE_ASK}' if said else PREPARE_ASK,
-                         f"\n\nWHAT YOUR SAVED MAIL ALREADY SAYS (ids open with `taskuary --message ID`):\n{mailsearch.says(reads)}" if reads else '')
-    out = dispatch_task(tid, DispatchBody(kind='general'), background)
-    return {**out, 'taskId': tid, 'ref': task_ref(tid)} if isinstance(out, dict) else out
+    """Prepare on a meeting card: the meeting's task, opened at once, and the general agent started on it behind the answer - what the saved mail
+    says about its people and subject read first (the owner, 2026-12-28: "should be instant": that search was 3 of the press's 4.4 seconds).
+    Pressed once its agent is on it - on its way, at work or done - it is that task again; words said with it are his line to that agent."""
+    from . import chatlog, general, mailsearch
+    from .calendar import prep_task
+    subject, said = (body.subject or 'the meeting').strip()[:120], (body.instruction or '').strip()
+    tid, new = prep_task(store, body.start, subject), False
+    if not tid: tid, new = _prep_task(body, f'{said}\n\n{PREPARE_ASK}' if said else PREPARE_ASK), True
+    elif turnend.starting(store, tid) or general.history(store, tid) or (live := hub_term.session_for(tid)) and live.alive:
+        if said: general.to_agent(store, tid, said, ACTOR, frm='owner', wait=False)
+        return {'started': False, 'existing': True, 'taskId': tid, 'ref': task_ref(tid)}
+    go = DispatchBody(kind='general')
+    if why := _no_brain(store.get_task(tid), go): _start_refused(tid, go, why)
+    chatlog.opener(store, tid); turnend.start(store, tid)
+    def start():
+        try:
+            if new and (reads := mailsearch.meeting_reads(store, [*(body.who or []), *([body.organizer] if body.organizer else [])], subject)):
+                store.update_task(tid, {'Summary': f"{store.get_task(tid)['Summary']}\n\nWHAT YOUR SAVED MAIL ALREADY SAYS "
+                                                   f"(ids open with `taskuary --message ID`):\n{mailsearch.says(reads)}"}, ACTOR)
+            dispatch_task(tid, go, background)
+        # ...a start that failed is on its task already, with its way on (_start_refused) - nobody waits on this answer
+        except Exception as e: logger.warning(f'task {tid}: the meeting\'s agent did not start - {e}')
+        finally: turnend.unstart(store, tid)
+    background.add_task(start)
+    return {'dispatch': 'assistant', 'started': True, 'existing': False, 'taskId': tid, 'ref': task_ref(tid)}
 
-def _prep_task(body: MeetingPrepBody, ask: str, reads: str = '') -> int:
+def _prep_task(body: MeetingPrepBody, ask: str) -> int:
     from . import calendar as cal, ownwork
     subject = (body.subject or 'the meeting').strip()[:120]
     brief = cal.prep_brief(body.model_dump())
-    tid = store.create_task({'Title': f'Prep: {subject}'[:200], 'Summary': f'{ask}\n\n{brief}{reads}',
+    tid = store.create_task({'Title': f'Prep: {subject}'[:200], 'Summary': f'{ask}\n\n{brief}',
                              'Kind': 'general', 'Tags': ASK_TAG, 'Source': 'calendar',
-                             'SourceRef': f"calendar:{body.start or ''}:{subject}"[:200]}, ACTOR)
+                             'SourceRef': cal.prep_ref(body.start, subject)}, ACTOR)
     # The row for this work belongs to the INVITE. Left to ownwork.ensure it became a separate
     # line stamped whenever the session happened to open - so a meeting and the prep for it sat an
     # hour apart on a rail that is meant to read as a day. Same ConversationId as the event keys

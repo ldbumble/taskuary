@@ -2024,6 +2024,7 @@ class SQLiteStore:
             rrcols = {r[1] for r in self.cx.execute('PRAGMA table_info(report_run)')}
             if 'StepsJson' not in rrcols: self.cx.execute('ALTER TABLE report_run ADD COLUMN StepsJson TEXT')
             if 'TaskId' not in rrcols: self.cx.execute('ALTER TABLE report_run ADD COLUMN TaskId INTEGER')
+            if 'ShowResult' not in rrcols: self.cx.execute('ALTER TABLE report_run ADD COLUMN ShowResult INTEGER')
             if 'RepairsJson' not in rrcols: self.cx.execute('ALTER TABLE report_run ADD COLUMN RepairsJson TEXT')   # flow.py self-repairs
             # what each AI call used (aiusage.py, 2026-11-06)
             brcols = {r[1] for r in self.cx.execute('PRAGMA table_info(brainroute)')}
@@ -5591,6 +5592,10 @@ class SQLiteStore:
     def set_report_run_repairs(self, rid: int, repairs: list) -> None:
         """The repairs a run made to its own steps (flow.execute), each with the steps it replaced - what Undo puts back."""
         self._exec('UPDATE report_run SET RepairsJson=? WHERE RunId=?', (json.dumps(repairs or [], default=str), int(rid)))
+    def set_run_visibility(self, rid: int, show: bool) -> None:
+        """Snapshot the close decision on this run. NULL on older runs means consult the legacy close note."""
+        self._exec('UPDATE report_run SET ShowResult=? WHERE RunId=?', (int(show), rid))
+
     def report_run_of_task(self, tid: int):
         """The newest workflow run that belongs to this run task - its steps, for the task card."""
         r = self._one('SELECT *, length(Inputs) InputChars FROM report_run WHERE TaskId=? ORDER BY RunId DESC LIMIT 1', (int(tid),))
@@ -5605,7 +5610,7 @@ class SQLiteStore:
     def report_runs(self, sid: int, limit: int = 60) -> list:
         """The history, newest first, WITHOUT the inputs (14KB each) - get_report_run fetches one whole."""
         return [self._run_row(r) for r in self._rows('SELECT RunId, SourceId, At, Type, Title, Ms, Subject, MessageId, Failed, Error, Said, LinesJson, ReviewedJson, '
-                                                      'StepsJson, TaskId, RepairsJson, length(Inputs) InputChars FROM report_run WHERE SourceId=? ORDER BY RunId DESC LIMIT ?', (sid, limit))]
+                                                      'StepsJson, TaskId, RepairsJson, ShowResult, length(Inputs) InputChars FROM report_run WHERE SourceId=? ORDER BY RunId DESC LIMIT ?', (sid, limit))]
     def get_report_run(self, rid: int):
         r = self._one('SELECT *, length(Inputs) InputChars FROM report_run WHERE RunId=?', (rid,))
         return self._run_row(r) if r else None
@@ -5617,6 +5622,7 @@ class SQLiteStore:
         return {'runId': r['RunId'], 'sourceId': r['SourceId'], 'at': r['At'], 'type': r['Type'], 'title': r['Title'], 'ms': r['Ms'], 'subject': r['Subject'],
                 'messageId': r['MessageId'], 'failed': bool(r['Failed']), 'error': r['Error'], 'said': r['Said'], 'lines': j(r.get('LinesJson')) or [],
                 'reviewed': j(r.get('ReviewedJson')), 'inputChars': r.get('InputChars') or 0, 'steps': j(r.get('StepsJson')), 'taskId': r.get('TaskId'), 'repairs': j(r.get('RepairsJson')) or [], **({'inputs': r['Inputs']} if 'Inputs' in r else {}),
+                **({'showResult': bool(r['ShowResult'])} if r.get('ShowResult') is not None else {}),
                 **({'summary': r['Summary']} if 'Summary' in r else {})}
 
     def thread_messages(self, conversation_id=None, subject=None, limit=40):

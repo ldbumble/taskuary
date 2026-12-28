@@ -662,8 +662,7 @@ export function ReplyCard({ card, onOpenTask, onTimeline }) {
 // 2026-10-02); Prepare is the row's button beside Next (concierge.CHIPS, 2026-10-25), never a second one on the card
 // ...ON THE TABLE, IN A TASK'S THREE SECTIONS like everything else on the rail (ItemSections; the owner, 2026-11-02: "this should be in same
 // view as all other tasks with buttons to send to agent so i can prep for it"): Came from open on the invite - when, who, where, what it
-// says - Agent and Close out the slim tabs. Its moves are the row's own (Prepare, Send to agent, Next) on its panes; Send to agent opens
-// the one agent box every item opens (RunForm.AgentAsk, AssistantView askAgent) and the meeting rides along under the owner's words
+// says - Agent and Close out the slim tabs. Its moves are the row's own (Prepare, Next) on its panes; Prepare opens the task its agent works in
 export function MeetingCard({ card, table = null }) {
   const e = card.event || {};
   const join = e.join ? <Button size="small" variant="contained" disableElevation component="a" href={e.join} target="_blank" rel="noreferrer" sx={primary}>Join</Button> : null;
@@ -679,12 +678,11 @@ export function MeetingCard({ card, table = null }) {
               ["Link", e.join && <a key="j" href={e.join} target="_blank" rel="noreferrer">{e.join}</a>]]} />
             {e.about && <div className="tq-card-excerpt" data-tq-meeting-about="">{e.about}</div>}
           </ItemPart> },
-        { key: "agent", n: 2, name: STEPS[1].name, icon: <TerminalIcon aria-hidden sx={{ fontSize: 17, color: "var(--tq-secondary, #746e64)" }} />, lines: ["not started"],
+        { key: "agent", n: 2, name: STEPS[1].name, icon: <TerminalIcon aria-hidden sx={{ fontSize: 17, color: "var(--tq-secondary, #746e64)" }} />, lines: [e.prep ? "on it" : "not started"],
           body: <ItemPart data-tq-meeting-agent="">
-            <div className="tq-thr-h"><b>No agent yet</b></div>
-            <div className="tq-thr-did muted">Nobody is preparing for this.</div>
-            <div className="tq-item-note">{`${btn("regular_agent")} asks what you want first - it gets the meeting: when, who, where and what the invite says. `
-              + `${btn("prepare")} starts one at once on its people and subject through your saved mail.`}</div>
+            <div className="tq-thr-h"><b>{e.prep ? "An agent has this meeting" : "No agent yet"}</b></div>
+            <div className="tq-item-note">{e.prep ? `${btn("prepare")} opens its task.`
+              : `${btn("prepare")} starts one: it reads your saved mail about the people and the subject, and says what needs to be done. Type to it in its task.`}</div>
           </ItemPart> }]}
         moves={<ItemPart data-tq-meeting-close="">
             <RowMoves on="on its panes" />

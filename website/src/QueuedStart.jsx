@@ -33,7 +33,7 @@ export default function QueuedStart({ taskId, queued, onChanged, compact = false
   const setup = failed && queued.permanent, onSetup = !!queued.setup && !failed, fix = !failed && !onSetup && queued.fix?.href ? queued.fix : null;
   // a start that failed and will try again read "Waiting for a free agent slot"; and the reason was the raw exception -
   // its first line, cut short, is the part a person reads (the whole of it stays on hover)
-  const why = String(queued.lastError || "").split("\n")[0].slice(0, 140);
+  const why = String(queued.lastError || "").split("\n")[0].slice(0, 140), whyLine = why && why[0].toUpperCase() + why.slice(1);
   const at = retrying && queued.nextAt ? fmtTime12(queued.nextAt) : "";
   const act = (e, what) => {
     e.stopPropagation();
@@ -70,9 +70,9 @@ export default function QueuedStart({ taskId, queued, onChanged, compact = false
         {!failed && queued.behindTitle ? ` — “${queued.behindTitle}”` : ""}
       </Typography>
       <Typography variant="caption" title={queued.lastError || ""} sx={{ color: c.ink, display: "block", fontSize: 11, lineHeight: 1.45, mt: 0.2 }}>
-        {setup ? `${why || "The agent is not set up"}. This is a setup problem, so Start fails the same way until it is fixed - check the agent and the repository this task uses.`
+        {setup ? `${whyLine || "The agent is not set up"}. This is a setup problem, so Start fails the same way until it is fixed - check the agent and the repository this task uses.`
           : onSetup ? SETUP_WAIT
-          : failed ? `${why || "It ran out of tries"}. It won't try again by itself - Start now tries once more, Cancel takes it off the queue.`
+          : failed ? `${whyLine || "It ran out of tries"}. It won't try again by itself - Start now tries once more, Cancel takes it off the queue.`
           : fix ? queued.lastError
           : queued.waitingForSetup ? why || "Automatic retries have paused."
           : retrying ? `${why ? `${why}. ` : ""}Nothing to do yet - Cancel if you'd rather it didn't.`
@@ -83,8 +83,9 @@ export default function QueuedStart({ taskId, queued, onChanged, compact = false
         {fix && <FixMove fix={fix} sx={{ fontSize: 11, minHeight: 24, py: 0, px: 1.1 }} />}
         {failed && !setup && <Button size="small" variant="contained" disableElevation disabled={!!busy} onClick={(e) => act(e, "retry")}
           sx={{ fontSize: 11, minHeight: 24, py: 0, px: 1.1 }}>{busy === "retry" ? "Starting…" : "Start now"}</Button>}
+        {/* ...alone it stands at the line's own left edge */}
         <Button size="small" disabled={!!busy} onClick={(e) => act(e, "cancel")}
-          sx={{ fontSize: 11, minHeight: 24, py: 0, px: 1.1 }}>{busy === "cancel" ? "Cancelling…" : "Cancel"}</Button>
+          sx={{ fontSize: 11, minHeight: 24, minWidth: 0, py: 0, px: 1.1, ...(onSetup || fix || (failed && !setup) ? {} : { ml: -1.1 }) }}>{busy === "cancel" ? "Cancelling…" : "Cancel"}</Button>
       </Box>
       {err && <Typography variant="caption" sx={{ color: "var(--tq-danger, #8a3646)", display: "block", mt: 0.4 }}>{err}</Typography>}
     </Box>

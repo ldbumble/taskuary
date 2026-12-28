@@ -2,6 +2,16 @@
 
 What each release changed, newest first. Ask the Assistant "what changed in the last update?" and it reads this page.
 
+## 0.5.1.24 - 2026-12-28
+
+- One Prepare on a meeting, open at once; a routine can keep its task open for a decision; no empty bar over the day
+- A task's own folder is no secret place, a script says what it ships, and a held command says what it does
+- Moving on from a finished task that is his move again reads nothing
+- New chat's route is the owner's press, as the walk's are
+- A card's why holds what it does, what was checked and the agent's advice
+- Send this meeting to an agent, said in words, is still done
+- Every agent is told: do the job, and when you need them, what they are deciding and what you would choose
+
 ## 0.5.1.23 - 2026-12-28
 
 - New chat is back in the head's corner

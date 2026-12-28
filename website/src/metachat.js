@@ -4,14 +4,11 @@ import { doingOf, stepsIn } from "./swarmLanes.js";
 import { ago, plural } from "./timeWords.js";
 import { stillOwed } from "./chatStream.js";
 
-// ...the decision on his table is not "waiting" a second time over the box; the first of the others is the one advertised, in the server's order
-export const nextOf = (decisions = [], now = null) => decisions.find((d) => d.id !== now) || null;
+// ...a decision that stands in the conversation is not "waiting" a second time over the box; the first of the others is the one advertised, in the server's order
+export const nextOf = (decisions = [], shown = []) => decisions.find((d) => !shown.some((x) => x.id === d.id)) || null;
 
-// WHAT SHOW DOES TO THE HISTORY: the decision comes at its foot and is the one on his table - one card waits there at a time, as in a task's chat
-// (locked rule 8). One already on the table stays where it is; one he put down waiting comes back to the foot, never twice
-export const showIn = (history = [], d) => (history.at(-1)?.id === d.id ? history : [...history.filter((x) => x.id !== d.id), d]);
-// ...of the history only what he never pressed is put down, to its line: its edits are kept by its review (heldEdits). Whatever was settled stays
-export const isDown = (history, d, waits, settled) => history.at(-1)?.id !== d.id && !settled.has(d.id) && waits.some((x) => x.id === d.id);
+// WHAT SHOW DOES TO THE CONVERSATION: the decision comes at its foot, and stays - several stand open, pressed in any order. One already there stays where it is
+export const showIn = (history = [], d) => (history.some((x) => x.id === d.id) ? history : [...history, d]);
 
 // THE CARD OF A TASK'S CHAT THAT DECISION `d` IS, as the list has it now - by its reviews, never by its place or its words
 export const cardIn = (list, d) => {

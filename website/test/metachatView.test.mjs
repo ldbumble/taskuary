@@ -114,8 +114,7 @@ test("his typed words outlive another decision, a slow send and an answer given 
   world.decisions = [q, other]; world.lists[4] = turn(4, asked(1)); world.posts = []; world.rev += 1;
   const page = (await mount())(() => {}), { el } = page; t.after(() => { page.close(); world.answer = null; });
   await showIt(el, q.id); type(await until(() => box(el, q.id)), "Basic");
-  await showIt(el, other.id); assert.equal(box(el, q.id), null, "put down");
-  await showIt(el, q.id); assert.equal((await until(() => box(el, q.id))).value, "Basic", "and there as he comes back");
+  await showIt(el, other.id); assert.equal(box(el, q.id).value, "Basic", "both stand open");
 
   // ...a slow send: what he types meanwhile is not what was taken
   let done; world.answer = () => new Promise((r) => { done = r; });
@@ -127,6 +126,24 @@ test("his typed words outlive another decision, a slow send and an answer given 
   // ...answered in its task meanwhile: his words stand beside the settled question, said as not sent
   world.answer = null; world.lists[4] = turn(4, asked(1, { open: false, answer: "Pro" })); world.decisions = [other]; push("task-changed", { task_id: 4 });
   await until(() => $(el, "[data-tq-meta-unsent]")); assert.equal(box(el, q.id).value, "Basic, and tell Gail");
+});
+
+test("several cards stand open, pressed in any order; a Reply goes to its own card as he saw it, and one that changed since keeps his words", { timeout: 60000 }, async (t) => {
+  const R = (rid, revision) => ({ ...d(rid, `Letter ${rid}`), reply: { review: rid, revision } });
+  world.decisions = [R(21, "a"), R(22, "b")]; world.posts = []; world.rev += 1;
+  const page = (await mount())(() => {}), { el } = page; t.after(() => { page.close(); world.answer = null; });
+  await showIt(el, "rv21"); await showIt(el, "rv22"); await until(() => el.querySelectorAll("[data-tq-review-card]").length === 2);
+  const of = (id, s) => $(el, `[data-tq-meta-decision="${id}"] ${s}`);
+  assert.ok(!box(el, "rv21"), "no box until he asks for one");
+  fire(await until(() => of("rv21", "[data-tq-meta-reply]")), "click"); type(await until(() => box(el, "rv21")), "make it shorter");
+  assert.match($(el, '[data-tq-meta-decision="rv21"]').textContent, /sets the card aside/);
+  world.decisions = [R(21, "a2"), R(22, "b")]; push("task-changed", { task_id: 21 }); await sleep(600);
+  world.answer = () => { throw Object.assign(new Error("409"), { response: { data: { detail: "That card changed or is over, so nothing was sent." } } }); };
+  press(of("rv21", ""), "Send reply"); await until(() => /changed or is over/.test(of("rv21", "[role=alert]")?.textContent));
+  assert.deepEqual([world.posts[0][0], world.posts[0][1].forward], ["/api/tasks/21/assistant/messages", { review: 21, revision: "a" }], "the card he was reading as he began");
+  assert.equal(box(el, "rv21").value, "make it shorter"); world.answer = null;
+  press(of("rv21", ""), "Send reply"); await until(() => world.posts.length === 2); assert.equal(world.posts[1][1].forward.revision, "a2", "looked at again, and sent again");
+  assert.ok(of("rv22", "[data-tq-review-card]"), "the other stands as it was");
 });
 
 test("a choice of an agent at rest starts its next turn, as in its own chat, bound to the question he saw", { timeout: 60000 }, async (t) => {

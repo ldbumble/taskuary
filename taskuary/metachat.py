@@ -35,8 +35,10 @@ def _decision(store, t: dict, c: dict) -> dict:
     tid = t['TaskId']
     ask, rids, key, target = c['kind'] == card.ANSWER or card.asked(c.get('row')), [r for r in c['rids'] if isinstance(r, int)], c['key'], c.get('target')
     if ask and rids: target = f'rv{rids[0]}'
+    # ...what his Reply under it names (general.forwards): this review as it now reads. Trust, a landing and a step on a page take none
+    reply = {'review': c['row']['ReviewId'], 'revision': verdicts.draft_revision(store, c['row'])} if c.get('row') and not ask and c['kind'] != card.ON_PAGE and c['state'] in ('pending', 'failed') else None
     return {'id': f'{tid}:{key}', 'tid': tid, 'ref': task_ref(tid), 'title': t.get('Title') or '', 'kind': QUESTION if ask else APPROVAL, 'sort': c['sort'], 'key': c['key'],
-            'state': 'failed' if card.press_failed(c.get('row') or {}) else c['state'], 'what': c['what'], 'rids': rids, 'request': c.get('request'), 'target': target if ask else None,
+            'state': 'failed' if card.press_failed(c.get('row') or {}) else c['state'], 'what': c['what'], 'rids': rids, 'request': c.get('request'), 'target': target if ask else None, 'reply': reply,
             'coding': t.get('Kind') == 'coding', 'since': _raised(store, c, t)}
 
 

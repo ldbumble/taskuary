@@ -2,6 +2,10 @@
 
 What each release changed, newest first. Ask the Assistant "what changed in the last update?" and it reads this page.
 
+## 0.5.1.23 - 2026-12-28
+
+- New chat is back in the head's corner
+
 ## 0.5.1.22 - 2026-12-28
 
 - The Asks first / Runs without asking switch leaves New and the task's head

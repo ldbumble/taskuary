@@ -93,10 +93,21 @@ def kept(cmd, cwd: str = '', shell: str = '') -> str:
     reads a variable: $HOME is no secret, and 16 of 20 lines held as one were that (two weeks of his cards, 2026-12-28)."""
     return next((why for his, why in _secrets(cmd, cwd, shell) if his), '')
 
+def _named(p, roams: bool = False) -> bool:
+    """Does folded path `p` name a protected folder? Not the agents' own work under Taskuary's (scratch/): every task works there, so each line it asked
+    to run as him read as one naming a secret and waited (2026-12-28). `roams`: the line climbs about, so where it ends up is not known."""
+    q = posixpath.normpath(p)
+    if not roams and '$' not in q and (m := re.search(r'(?:^|/)' + re.escape(_cf(home().name)) + r'/scratch(?:/|$)', q)): q = q[m.end():]
+    return any(re.search(r'(^|/)' + re.escape(s) + r'(/|$)', q) for s in _names())
+
 def _secrets(cmd, cwd: str, shell: str):
     "(is it a kept secret, what the line reads) for each that shell line `cmd` reads - the one reading both answers above come from."
     text = str(cmd or '')
-    if cwd and (signin(cwd) or any(re.search(r'(^|/)' + re.escape(s) + r'(/|$)', _cf(cwd)) for s in _names())): yield True, 'it runs where sign-ins are kept'
+    toks = [t for t in _SPLIT.split(_cf(text).replace('"', '').replace("'", '')) if t]
+    ups = [t for t in toks if '..' in t.split('/')]
+    roams = bool(ups) and any(t in _CD for t in toks)
+    if cwd and (signin(cwd) or _named(_cf(cwd), roams)): yield True, 'it runs where sign-ins are kept'
+    if cwd and (up := next((t for t in ups if _named(posixpath.join(_cf(cwd), t))), '')): yield True, f'it names {up}'
     if (m := _ENV_READ.search(text)):
         yield False, f'it reads the environment ({m[0]})'
         if (m := _ENV_WHOLE.search(text)): yield True, f'it reads the whole environment ({m[0]})'
@@ -111,7 +122,7 @@ def _secrets(cmd, cwd: str, shell: str):
             yield False, 'it reads a variable of the environment'
     text = re.sub(r'(?<![\w/\\])process\.env\b', '', text)              # ...node's own name for the environment (above), never a file called .env
     for tok in filter(None, _SPLIT.split(_cf(text).replace('"', '').replace("'", ''))):
-        if _KEY_FILE.search(tok) or any(re.search(r'(^|/)' + re.escape(s) + r'(/|$)', tok) for s in _names()): yield True, f'it names {tok}'
+        if _KEY_FILE.search(tok) or _named(tok, roams): yield True, f'it names {tok}'
 
 def kept_secret() -> list:
     "The same places as real paths, the ones that exist: a CLI's own deny list is written from them (reports.web_reads)."

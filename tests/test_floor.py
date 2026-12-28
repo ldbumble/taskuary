@@ -88,6 +88,18 @@ def test_the_door_fails_closed(monkeypatch):
     assert TestClient(server.app, raise_server_exceptions=False).post('/api/hooks/claude/floor?task=7', json=BODY, headers=_hdr(7)).status_code == 500
 
 
+def test_the_agents_own_work_folder_is_no_place_secrets_are_kept(monkeypatch, tmp_path):
+    """The owner's live app, 2026-12-28: every task works under Taskuary's own folder (scratch/), so a branch push from there was held as one that
+    "runs where sign-ins are kept" - twice on one task. Taskuary's data beside it still is one, however the line gets there."""
+    h = tmp_path / '.taskuary'; w = str(h / 'scratch' / 'work' / 'TQ-0001' / 'portal'); monkeypatch.setattr(floor, 'home', lambda: h)
+    for line in ('git push -u origin fix/tabs', f'gh pr create --body-file "{h}/scratch/work/TQ-0001/pr.md"', 'git diff master..HEAD', 'ls ../notes', 'cd web && npm test'):
+        assert not floor.secret(line, w), line
+    for line in ('cat ../../../../config.toml', f'cat "{h}/config.toml"', f'cat "{h}/scratch/../config.toml"', 'cd .. && cat ../../../config.toml', f'cat {h}/scratch/$X/config.toml',
+                 'cat .env', 'cat ~/.ssh/config'):
+        assert floor.kept(line, w), line
+    assert floor.kept('ls', str(h)) and floor.kept('ls', str(h / 'connectors'))
+
+
 def test_a_kept_secret_is_told_from_a_variable_the_line_only_reads():
     "`secret` (the never walls, a system's yes, a deploy) answers for both; `kept` only for what names a secret or has one handed over."
     for shell, line in (('PowerShell', '$env:NODE_ENV="test"; npm test'), ('PowerShell', 'cd ${env:PORTAL_HOME}'), ('Bash', 'ls "$HOME/x"'), ('Bash', 'export TAG=v2'), ('Bash', 'node -e "f(process.env.TAG)"'),

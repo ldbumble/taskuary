@@ -30,6 +30,15 @@ test("two held steps of one turn are one card with one Approve; another turn's s
   assert.equal(card.pressed, null);
 });
 
+// THE OWNER, 2026-12-28: "whole goal is to give user enough info to decide" - the agent's words were kept with the card and never drawn
+test("a held command says what it does in its agent's words, waiting and once pressed", () => {
+  const p = { action: "shell_act", turn: 4, command: "bash merge_deploy.sh", what: "merge a pull request", about: "Merges #13 and deploys it live. Checks passed. I recommend it." };
+  const row = (Status) => ({ ReviewId: 1, TaskId: 7, Kind: "action", Status, DraftText: JSON.stringify(p) });
+  assert.equal(heldCard([row("pending")]).about, p.about);
+  assert.equal(heldCard([row("approved")]).about, p.about);
+  assert.equal(heldCard([step(1, 4, "git push", "Push master")]).about, "", "never the title said twice");
+});
+
 test("a row filed before turns were stamped stays its own card", () => {
   const old = (id) => ({ ...step(id, null, "git push", "Push"), DraftText: JSON.stringify({ action: "shell_act", sid: "run1", command: "git push" }) });
   assert.equal(heldGroups([old(1), old(2)]).length, 2);

@@ -369,7 +369,7 @@ TOOLS = {
                     'done_when': {'type': 'string', 'description': 'Evidence that the requested end result was achieved'},
                     'show_result': {'type': 'boolean'},
                     'how': {'type': 'string', 'enum': list(GIT_HOW)},
-                    'attach': _ATTACH, 'why': {'type': 'string', 'description': 'note shown above the draft'}, 'replaces': {'type': 'string', 'description': 'an unsent card: its id, or who it was to'}},
+                    'attach': _ATTACH, 'why': {'type': 'string', 'description': 'shown to the owner on the card: what it does in plain words, what was checked, and whether you recommend it'}, 'replaces': {'type': 'string', 'description': 'an unsent card: its id, or who it was to'}},
                  'additionalProperties': True}, ('POST', '/api/agent/propose')),
     # ...and THE DOOR TO THE REST (listing, roster): the tools it names, whole and listed from then on; services, skills and routines by words
     'find_tools': ('read', "Find and load tools by name or task. Also finds connection setup, skills, routines and guides.",

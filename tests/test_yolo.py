@@ -668,6 +668,20 @@ class OneYesADeploy(unittest.TestCase):
         with mock.patch.object(sg, 'repo_of', side_effect=AssertionError('read again')), mock.patch.object(sg, 'acts', side_effect=AssertionError('read again')):
             self.assertTrue(gate.like_yes(self.s, self.tid, json.loads(rv['DraftText']), rv['ReviewId']))
 
+    def test_a_push_and_its_pull_request_from_the_tasks_own_folder_ask_nothing(self):
+        "The owner, 2026-12-28, pressing the same push twice: \"approve should just be if the branch is good to merge\"."
+        work = self.dir / '.taskuary' / 'scratch' / 'work' / 'TQ-0001'; work.mkdir(parents=True)
+        with mock.patch('taskuary.floor.home', lambda: self.dir / '.taskuary'), mock.patch('taskuary.llm.build_llm', return_value=None):
+            rv = self.ask('git push -u origin fix/tabs && gh pr create --repo northwind/portal --head fix/tabs --title "Size the tabs"', work)
+        self.assertNotEqual(rv['Status'], 'pending'); self.assertEqual(json.loads(rv['Auto'])['by'], 'repo_work')
+
+    def test_a_script_that_merges_or_deploys_waits_and_its_card_says_what_it_does(self):
+        "The owner's live app, 2026-12-28: `bash merge_deploy.sh` stood as \"Run this command as you\" - a merge and a deploy nobody said."
+        self.write('merge_deploy.sh', 'gh pr checks 13 --watch\ngh pr merge 13 --repo northwind/portal --squash\ngit push origin HEAD:deploy\n')
+        with mock.patch('taskuary.llm.ask_json', return_value=SimpleNamespace(data={'approve': True, 'why': 'Part of the task.'})):
+            rv = self.ask('bash merge_deploy.sh')
+        p = json.loads(rv['DraftText']); self.assertEqual(rv['Status'], 'pending'); self.assertIn('ship', p['kinds']); self.assertIn('merge', p['what'].lower())
+
     def test_through_the_real_road_the_commit_is_pressed_for_him_and_says_so(self):
         from taskuary import card
         with mock.patch('taskuary.llm.build_llm', return_value=None):       # ...no model is asked: whose repo it is and what the line runs are facts

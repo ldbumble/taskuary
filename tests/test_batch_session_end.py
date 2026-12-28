@@ -360,7 +360,7 @@ class ClosedSessionStateTests(unittest.TestCase):
         s = MemoryStore(); t = s.create_task({'Title': 'Review the pull request', 'Kind': 'coding', 'Status': 'open', 'Assignee': 'agent:coding'}, 'o')
         self.finished_run(s, t)
         why = funnel.not_started_why(s, t)
-        self.assertIn('finished its work', why)
+        self.assertIn('ended its turn', why)
         self.assertNotIn('came in since', why)
 
     def test_a_task_whose_session_finished_is_not_under_agents_working(self):

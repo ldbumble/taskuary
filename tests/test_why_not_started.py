@@ -307,7 +307,7 @@ class FinishedIsNotLeftTests(unittest.TestCase):
         s = MemoryStore(); t = handed(s, who='agent:coding'); self.ran(s, t)
         self.assertFalse(funnel.agent_left(s, t))
         why = funnel.not_started_why(s, t)
-        self.assertIn('finished its work', why)
+        self.assertIn('ended its turn', why)
         self.assertNotIn('left without finishing', why)
 
     def test_a_report_written_after_it_began_is_a_finish_too(self):
@@ -320,7 +320,7 @@ class FinishedIsNotLeftTests(unittest.TestCase):
         s = MemoryStore(); t = handed(s, who='agent:coding'); self.ran(s, t, finish=False)
         self.assertFalse(funnel.agent_left(s, t))
         why = funnel.not_started_why(s, t)
-        self.assertIn('finished its work', why); self.assertNotIn('left without finishing', why)
+        self.assertIn('ended its turn', why); self.assertNotIn('left without finishing', why)
 
 
 class NewsAfterTheAgentTests(unittest.TestCase):

@@ -61,7 +61,7 @@ flowchart LR
 
 | An agent does | What happens | Code |
 |---|---|---|
-| Ends its turn | Nothing closes. Its last words are its answer - a summary of what it did - and the task reads **agent done** from facts (nothing waits on you, nothing at work); **Mark done** is yours. Its session stays resumable: your next line goes on with it. (`taskuary --done` is gone, 2026-12-12.) | `turnend.file`, `taskstate` |
+| Ends its turn | Nothing closes. Its last words are its answer - a summary of what it did - and the task reads **agent replied** from facts (nothing waits on you, nothing at work); **Mark done** is yours. Its session stays resumable: your next line goes on with it. (`taskuary --done` is gone, 2026-12-12.) | `turnend.file`, `taskstate` |
 | The pull request or issue the task **came from** is merged or closed | Same as above, with no reply and no close-out owed | `channels.close_upstream_ended` |
 
 ## The close-out

@@ -12,7 +12,7 @@ export const taskPhase = (status) => {
 
 // ONE WORD PER AGENT STATE, the words lanes.json gives the rail (the owner, 2026-09-25: "let's unify
 // the vocab for agent status ... show it everywhere").
-export const AGENT = { waiting: WORD.blocked, working: WORD.working, saved: WORD.saved, stopped: WORD.stopped, finished: WORD.agentdone,
+export const AGENT = { waiting: WORD.blocked, working: WORD.working, saved: WORD.saved, stopped: WORD.stopped, finished: WORD.chat_done,
   idle: WORD.queued, held: WORD.held };
 
 // THE SERVER'S STATE WHEREVER THE PAGE OPENS: the list's row carries it, and a task opened on the table has no row - its own detail

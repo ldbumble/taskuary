@@ -509,7 +509,7 @@ def test_a_coding_turn_its_agent_ended_early_is_stopped_part_way_never_finished(
     monkeypatch.setenv('FAKE_ACP_STOP', stop)
     t = open_(s, tid, repo); assert idle(t)
     assert until(lambda: (r := s._rows("SELECT State FROM chatlog WHERE TaskId=? AND Kind='turn' AND Parent IS NULL ORDER BY Id DESC LIMIT 1", (tid,))) and r[0]['State'] == 'failed')
-    assert clipool.ended_early(stop) in json.dumps(chatlog.serve(s, tid)) and taskstate.status_of(s, tid)['word'] != 'agent finished'
+    assert clipool.ended_early(stop) in json.dumps(chatlog.serve(s, tid)) and taskstate.status_of(s, tid)['word'] not in ('agent finished', 'agent replied')
 
 
 def test_a_start_that_failed_keeps_what_woke_it_and_runs_once_its_ai_answers(world, monkeypatch):

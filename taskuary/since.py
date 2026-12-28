@@ -157,7 +157,7 @@ def cards(store, now: datetime = None) -> list:
     q, p = _finished(since)
     for r in store._rows(f"SELECT TaskId, MAX(at) at FROM ({q}) GROUP BY TaskId ORDER BY at DESC LIMIT 2", p):
         t = store.get_task(int(r['TaskId'])) or {}
-        if t: out.append({'kind': 'agent', 'label': f"Agent finished · {task_ref(t['TaskId'])}", 'text': t.get('Title') or '',
+        if t: out.append({'kind': 'agent', 'label': f"Agent replied · {task_ref(t['TaskId'])}", 'text': t.get('Title') or '',
                           'key': f"task:{t['TaskId']}", 'at': r['at']})
     # a report that SAID something - one with a row to open; the digest is not a card, it is the line under them
     for r in store._rows("SELECT SourceId, MAX(RunId) rid FROM report_run WHERE At>=? AND MessageId IS NOT NULL AND IFNULL(Type,'')!='digest' "

@@ -25,7 +25,7 @@ test("the header's status is exactly the rail row's mark and word, for every lan
   assert.equal(railStatus({ lane: "approve", kind: "review", not_sent: true }).word, "didn't send");
   // a finished run's row says the finish its line says, never "on you" under "the assistant finished" (the product audit, 2026-11-08)
   const fin = { lane: "yours", kind: "todo", finished: true, why: "the assistant finished - read what it found" };
-  assert.equal(railStatus(fin).word, "agent finished");
+  assert.equal(railStatus(fin).word, "agent replied");
   assert.equal(railStatus({ lane: "yours", kind: "todo" }).word, rowMeta({ lane: "yours" }).word, "an unfinished one keeps its lane's word");
 });
 
@@ -100,7 +100,7 @@ test("a chat task's waiting agent and its ready reply both say agent waiting on 
 // ONE CYCLE (the owner, 2026-11-06): working -> waiting on you -> after a Send "agent done" -> typed to again, working
 test("a chat agent the owner answered is agent done on the rail and the chip, never waiting on you; typed to again it works", () => {
   const row = railStatus({ lane: "yours", kind: "wrapup", chat_done: true, tid: 5 });
-  assert.equal(row.word, "agent done"); assert.equal(row.badge, ""); assert.equal(row.spins, false);
+  assert.equal(row.word, "agent replied"); assert.equal(row.badge, ""); assert.equal(row.spins, false);
 });
 
 
@@ -163,7 +163,7 @@ test("the header, the rail row and the chat show the same word from the one Stat
     { key: "working", word: "agent working", spins: true, working: true },
     { key: "blocked", word: "waiting for your input", mark: "👋", spins: false, working: false, on_you: true },
     { key: "approve", word: "ready to send", spins: false, working: false, on_you: true },
-    { key: "agentdone", word: "agent done", spins: false, working: false },
+    { key: "agentdone", word: "agent replied", spins: false, working: false },
     { key: "stopped", word: "agent stopped", spins: false, working: false },
     { key: "yours", word: "on you", spins: false, working: false, on_you: true },
   ];

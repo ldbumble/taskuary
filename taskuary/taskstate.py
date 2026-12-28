@@ -675,6 +675,8 @@ def _status(store, t: dict, k: str, queued) -> dict:
             from . import debate
             # ...on a task two agents share, an answer the other has not reviewed says so: never as one they agreed on
             out = {**words('chat_done'), 'spins': False, **(debate.not_agreed(store, t if 'AgentPair' in t else store.get_task(t['TaskId'])) if t.get('Status') != 'done' else {})}
+    # ...A TURN THAT ENDED IS ALL THAT IS KNOWN OF AN OPEN TASK'S AGENT (the owner, 2026-12-27): "agent finished" is said of a task it closed
+    elif k == 'agentdone' and t.get('Status') != 'done': out.update(word=lanes.word('chat_done'), hint=lanes.hint('chat_done'))
     return out
 
 

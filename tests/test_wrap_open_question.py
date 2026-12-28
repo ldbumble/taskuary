@@ -57,7 +57,7 @@ class OpenQuestionAtWrap(unittest.TestCase):
         s.add_review({'TaskId': tid, 'MessageId': mid, 'Kind': 'draft', 'Status': 'pending', 'Origin': 'triage', 'Reason': 'needs a reply'})
         out = self.finish(s, tid)
         self.assertTrue(out['drafting'])         # the reply owed, its agent's to write (2026-11-10)
-        self.assertTrue(s.list_reviews('pending')[0]['Reason'].startswith('the agent finished without writing the reply'))
+        self.assertTrue(s.list_reviews('pending')[0]['Reason'].startswith('the agent ended its turn without writing the reply'))
 
     def test_a_run_stopped_mid_turn_says_stopped_not_finished(self):
         "The overnight run, 2026-11-03: Stop and save mid-turn left a draft saying 'the agent finished the work'."

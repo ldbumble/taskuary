@@ -573,7 +573,9 @@ def state_of(i: dict) -> str:
     if (st := i.get('State')) and st.get('word'): return st['word']
     # ...an agent's finished task is in a task lane under Tasks until read (the owner, 2026-11-02): it says "agent finished", not "on you"
     # ...and so does a finished run's row (processing_unread), its line "the assistant finished" - the pill said "on you" over it (2026-11-08)
-    if i.get('kind') == 'agentdone' or (i.get('finished') and i.get('lane') == 'yours' and not i.get('chat_done')): return lanes.word('agentdone')
+    # - and one still open, whose agent's turn only ended, "agent replied" (taskstate.status)
+    if i.get('kind') == 'agentdone': return lanes.word('agentdone')
+    if i.get('finished') and i.get('lane') == 'yours': return lanes.word('chat_done')
 
     # ...and its task's own word (State), a chat task's waiting move "agent ready for you" - the row's one word (funnel.lane_word)
     from .funnel import lane_word

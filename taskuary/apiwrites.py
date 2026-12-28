@@ -24,6 +24,15 @@ class NotAWrite(PermissionError, ValueError):
 
 
 def _said(p: str) -> str: return re.sub(r'\[\^/\]\+|\[0-9\]\+', '<id>', p).replace('\\.', '.')     # a pattern as a reader writes the path
+def _no(t: str, s: dict, method: str, bare: str) -> NotAWrite:
+    from .connectorops import by_site
+    return NotAWrite(f"{s['title']}: {method} {bare} is not one of the writes this card makes - {by_site(t)}. It makes: {_listed(s)}")
+def _to(t: str, cfg: dict, key: str, method, path: str) -> tuple:
+    "(method, path, its bare path) of a write the row lists - else refused, before anything is raised or sent."
+    s, m = apireads.table()[t], str(method or apireads.table()[t]['writes'][0][0]).strip().upper()
+    path = apireads._path(apireads._names(apireads._path(path), apireads.Fields(t, cfg, key)))
+    if not allowed(s, m, bare := path.split('?')[0]): raise _no(t, s, m, bare)
+    return m, path, bare
 def _listed(s: dict) -> str: return ', '.join(f'{m} {_said(p)}' for m, p in s['writes'])
 def allowed(s: dict, method: str, bare: str) -> bool: return any(m == method and re.fullmatch(p, bare) for m, p in s.get('writes') or ())
 
@@ -62,6 +71,14 @@ def _stages(cfg, key, path, body, location) -> tuple:
     return current, [s for s in has if s['id'] not in kept]
 
 
+def checker(t: str):
+    "reports.CHECKS for one card's writes: one the row does not list is answered as it is asked - a card for it could only fail at his press."
+    def run(cfg):
+        if cfg.get('path'): _to(t, cfg, cfg.get('api_key') or '', cfg.get('method'), str(cfg['path']))
+        return check(cfg) if t == 'gohighlevel' else {}
+    return run
+
+
 def _names(xs) -> str: return ', '.join(f'"{x}"' for x in xs)
 def check(cfg: dict) -> dict:
     """{checked: {does, removes, rows}}: a GoHighLevel write by the names of what it changes, read off the account as its card is raised
@@ -89,9 +106,7 @@ def call(t: str, cfg: dict, key: str, method: str, path: str, body=None, params:
     "One write, exactly as given: the row's method and path only, the card's key where its reads carry it."
     s, m = apireads.table()[t], str(method or 'POST').strip().upper()
     if not s.get('writes'): raise NotAWrite(f"{s['title']} has no writes on this card - its reads are {t}_read")
-    path = apireads._path(apireads._names(apireads._path(path), apireads.Fields(t, cfg, key)))
-    if not allowed(s, m, bare := path.split('?')[0]):                     # ...before any sign-in or token swap: a refused write reaches nobody
-        raise NotAWrite(f"{s['title']}: {m} {bare} is not one of the writes this card makes ({_listed(s)})")
+    m, path, bare = _to(t, cfg, key, m, path)                             # ...before any sign-in or token swap: a refused write reaches nobody
     if t == 'greptile':
         # The same endpoint also accepts raw diffs and can publish a review.
         # This card only asks Greptile to fetch an existing PR by reference.

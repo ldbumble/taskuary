@@ -364,7 +364,7 @@ def not_a_tool(store, t, tid=None) -> str:
     from .agenttools import echo, nearest
     from .reports import REGISTRY, card_of
     from .outbound import mailboxes
-    from . import connectorcatalog
+    from . import connectorcatalog, connectorops
     t = str(t or '').strip()
     real = sorted(k for k in REGISTRY if not k.startswith('_'))
     cat = connectorcatalog.by_type(t)
@@ -378,6 +378,10 @@ def not_a_tool(store, t, tid=None) -> str:
         boxes = ', '.join(m['address'] for m in mailboxes(store) if m['kind'] == t)
         what, step = f'"{t}" ({cat["title"]}) is a connection with no tool of its own', f'{way_in(t) or "the browser reaches its site"}{" (" + boxes + ")" if boxes else ""}.'
     elif not t: what, step = 'no `type` was given', 'call run_system again with the name of one tool on one of the systems.'
+    # ...a made-up tool of a real connection (a `_write` of one that only reads) is told what that connection has, and the way past it
+    elif (base := card_of(t)) != t and (has := [k for k in real if card_of(k) == base]):
+        what = f'unknown tool type: {echo(t)}{nearest(t, real)} - {(connectorcatalog.by_type(base) or {}).get("title") or base} here has {", ".join(has)}'
+        step = ' - else '.join(x for x in ('call one of those', connectorops.by_site(base)) if x)
     else:
         what, step = f'unknown tool type: {echo(t)}{nearest(t, real)}', ''
     # ...AND THE SYSTEMS THEMSELVES, disclosed by the wrong call (the owner, 2026-11-29: "Even connectors should be progressive disclosure"):

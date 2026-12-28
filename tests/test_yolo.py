@@ -516,7 +516,7 @@ class SameApproval(unittest.TestCase):
         cid = self.s.get_connector_by_type('gohighlevel')['ConnectorId']
         self.s.save_connector({'ConnectorId': cid, 'Active': 1, 'Secret': 'fixture', 'ConfigJson': '{"location_id":"loc"}'}, 'owner')
         def ask(body):
-            got = proposals.queue(self.s, self.tid, {'action': 'run_tool', 'type': 'gohighlevel_write', 'connector_id': cid, 'method': 'PUT', 'path': '/opportunities/1', 'body': body, 'why': 'Rename it'})
+            got = proposals.queue(self.s, self.tid, {'action': 'run_tool', 'type': 'gohighlevel_write', 'connector_id': cid, 'method': 'POST', 'path': '/opportunities/pipelines', 'body': body, 'why': 'Add it'})
             Yolo.settle(self); return self.s.get_review(got['reviewId'])
         run = mock.Mock(side_effect=[ValueError('name is too long'), ('Updated', '{}')])
         with mock.patch.dict(reports.REGISTRY, {'gohighlevel_write': run}):

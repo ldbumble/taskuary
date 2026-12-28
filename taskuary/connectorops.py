@@ -149,6 +149,12 @@ def said(cards):
             for card, kinds in cards for tool in kinds for name, r in by_tool(tool)}
 
 
+def by_site(kind) -> str:
+    """The way on where connection `kind` cannot do a step, said by every refusal of one: its website, open to the agent (browsergate.login_route)
+    - '' for a system with none (a database). An agent told only what the connection lacks told the owner the vendor could not do it."""
+    return 'its website can do what this connection cannot: the browser tool, with browser_reason' if hosts(kind) or kind in apireads.table() else ''
+
+
 def hosts(kind):
     """Known hosts for a connector, including the API and MCP endpoints. Never derive a host from a credential."""
     spec = connectorcatalog.by_type(kind) or {}

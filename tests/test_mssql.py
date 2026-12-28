@@ -172,6 +172,7 @@ class AWriteThatReturnsNoRows(unittest.TestCase):
         def commit(self): self.committed = True
         def rollback(self): self.rolled = True
         def close(self): pass
+        def add_output_converter(self, t, f): pass
 
     def test_an_approved_insert_commits_and_says_its_count(self):
         cx = self.Cx(self.Cur())
@@ -209,3 +210,16 @@ class APressedBackupRunsOutsideATransaction(unittest.TestCase):
         from taskuary import scopes
         self.assertNotEqual(scopes.kind_of('mssql', {'query': "BACKUP DATABASE ledger TO DISK = 'D:/b/ledger.bak'"}), 'read')
         self.assertEqual(scopes.kind_of('mssql', {'query': 'SELECT @@VERSION'}), 'read')
+
+
+def test_a_datetimeoffset_column_is_read_and_not_the_whole_query_refused():
+    "2026-12-28: one such column failed every query that held it - 'ODBC SQL type -155 is not yet supported' - on a dozen tasks."
+    import struct
+    from datetime import datetime, timedelta, timezone
+    from taskuary import db
+    got = {}
+    cx = mock.Mock(); cx.add_output_converter = lambda t, f: got.update({t: f})
+    with mock.patch.object(db, 'pyodbc_', return_value=mock.Mock(connect=lambda *a, **k: cx)): assert db.odbc('x') is cx
+    raw = struct.pack('<6hI2h', 2026, 12, 28, 9, 30, 5, 120000000, -5, -30)
+    assert got[-155](raw) == datetime(2026, 12, 28, 9, 30, 5, 120000, timezone(-timedelta(hours=5, minutes=30))) and got[-155](None) is None
+    assert got[-151](b'\x01\xff') == '0x01FF'

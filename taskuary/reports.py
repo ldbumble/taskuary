@@ -975,7 +975,7 @@ def _lazy(module, fn):
 # check(cfg) -> the fields as they will go, each thing it names by NAME with its id (the card says the name, the write runs on the id). It
 # raises ValueError where the write cannot happen as asked (a vendor the books do not have): the agent is answered with that, and no card
 # stands. A check that cannot reach its system says nothing either way - the card stands as asked. A new write executor adds its own here
-CHECKS = {**{t: _lazy('quickbooks', 'check') for t in ('quickbooks_bill', 'quickbooks_expense')}, 'gohighlevel_write': _lazy('apiwrites', 'check')}
+CHECKS = {**{t: _lazy('quickbooks', 'check') for t in ('quickbooks_bill', 'quickbooks_expense')}, **{apiwrites.rtype(t): apiwrites.checker(t) for t in apiwrites.types()}}
 def checked(store, p: dict) -> dict:
     "`p` (a run_tool proposal) as its system's own check reads it; `p` itself where its type declares none or the system cannot be read now."
     if not (fn := CHECKS.get(str(p.get('type') or ''))): return p
@@ -2601,11 +2601,12 @@ class Said(ValueError):
     with the way on."""
     def __init__(self, t: str, e: Exception):
         from .agenttools import call_of, refusal
+        from .connectorops import by_site
         from .docsync import system_call
         # ...with the call its manual shows (the replay, 2026-12-09: refused three times in one turn on the words "call it again made right" alone)
         super().__init__(refusal(f"{t} did not run it. It said: {' '.join(str(e).split()) or type(e).__name__}",
                                  "where its words name what is wrong with the call, call it again made right - its manual's "
-                                 f"{call_of('run_system', system_call(t))} - else go on without it and tell the owner what it said"))
+                                 f"{call_of('run_system', system_call(t))} - else {by_site(card_of(t)) or 'go on without it and tell the owner what it said'}"))
 def ran(t: str, cfg: dict):
     "Executor `t` run on `cfg`: what it gave - and what it raised that is no refusal of Taskuary's own, as what the system said (Said)."
     try: return REGISTRY[t](cfg)

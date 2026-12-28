@@ -101,3 +101,31 @@ def test_a_long_failure_keeps_its_next_step():
         said, _ = tool(tid, 'run_system', type='intacct')
     # ...the error's last line, whole - and the failed run a refusal itself, its step a line of its own (never "Done" around its error)
     assert said.endswith(f'\n{agenttools.NEXT_STEP}{step}') and said.startswith(agenttools.NOT_DONE) and 'y' * agenttools.WHAT_MAX + '…' in said, said[-200:]
+
+
+def test_a_write_no_connection_makes_raises_no_card_and_names_the_website():
+    """A real task, 2026-12-28: a write the connection does not make stood as a card, failed at his press, and the agent told him the vendor
+    could not do it. Every connection that writes answers it as it is asked, and names the way on."""
+    import pytest
+    from taskuary import apiwrites, reports
+    for t in apiwrites.types():
+        s = MemoryStore(); cid = s.get_connector_by_type(t)['ConnectorId']
+        s.save_connector({'ConnectorId': cid, 'Active': 1, 'Secret': 'k', 'ConfigJson': '{"location_id": "l", "site": "x"}'}, 't')
+        with pytest.raises(apiwrites.NotAWrite) as e:
+            reports.checked(s, {'action': 'run_tool', 'type': apiwrites.rtype(t), 'connector_id': cid, 'method': 'DELETE', 'path': '/nothing/here'})
+        assert 'browser_reason' in str(e.value)[:300], (t, str(e.value))
+
+
+def test_a_connection_that_only_reads_says_its_website_is_the_way_to_change_it():
+    from taskuary import apireads, apiwrites, agenttools
+    for t in apireads.table():
+        if t in apiwrites.types(): continue
+        head, step = agenttools.steps_of(docsync.not_a_tool(MemoryStore(), f'{t}_write'))
+        assert f'{t}_read' in head and 'browser_reason' in step, (t, step)
+
+
+def test_a_systems_refusal_names_its_website_and_a_databases_does_not():
+    from taskuary import agenttools, reports
+    step = lambda t: agenttools.steps_of(str(reports.Said(t, RuntimeError('missing scope'))))[1]
+    assert 'browser_reason' in step('hubspot_read') and 'go on without it' not in step('hubspot_read')
+    assert 'browser_reason' not in step('postgresql')

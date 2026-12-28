@@ -1,7 +1,7 @@
 // METACHAT'S OWN CHOICES (metachat.js): which decision its line advertises, what its history holds, and which card of a chat a decision is. Invented.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { askIn, cardIn, countsLine, isDown, showIn, slotsOf, waitingOf, wants } from "../src/metachat.js";
+import { askIn, cardIn, countsLine, isDown, isOver, keepWords, landedOver, retryIn, settledIn, showIn, slotsOf, waitingOf, wants, wordsFor, wordsTaken } from "../src/metachat.js";
 import { ADDRESS_OF, canvasRequestFromHash, placeOf, VIEW_AT } from "../src/canvasLinks.js";
 
 const d = (id, kind = "approval", more = {}) => ({ id, tid: Number(id.slice(2)), kind, what: "the email to gail@northwind.example", rids: [Number(id.slice(2))], ...more });
@@ -38,10 +38,39 @@ test("a decision is its own card of the chat, by its reviews: in a turn, on a ro
 
 test("a question with no card of its own is what the agent asked, by its request", () => {
   const q = { id: "ask:4:r1", request: "r1" };
-  assert.equal(askIn({ asked: { "t:1": [{ request_id: "r1", answer: "Basic" }] } }, q).answer, "Basic");
-  assert.equal(askIn({ asked: {}, asking: { request_id: "r1", text: "Which?" } }, q).open, true);
+  assert.equal(askIn({ asked: { "t:1": [{ request_id: "r1", answer: "Basic" }] } }, q).q.answer, "Basic");
+  assert.equal(askIn({ asked: {}, asking: { request_id: "r1", text: "Which?" } }, q).q.open, true);
   assert.equal(askIn({ asked: {}, asking: { request_id: "r2" } }, q), null);
 });
+
+test("the same words asked again are this asking of them, never yesterday's answer, and come with the questions of their turn", () => {
+  const list = { asked: { "t:1": [{ request_id: "r1", target: "r1#0", answer: "Basic" }], "t:9": [{ request_id: "r1", target: "r1#1", open: true }, { request_id: "r2", target: "r2#0", open: true }] },
+    asking: { request_id: "r1", target: "r1#1", resting: true } };
+  const now = askIn(list, { request: "r1", target: "r1#1" }), was = askIn(list, { request: "r1", target: "r1#0" });
+  assert.deepEqual([now.q.open, now.qs.length, now.live.resting], [true, 2, true]); assert.deepEqual([was.q.answer, was.qs.length, was.live], ["Basic", 1, null]);
+});
+
+test("an ask to land is its own card, and an older one is over once another came", () => {
+  const at = (id) => ({ kind: "card", id, what: "land" }), list = { items: [at("land:1"), at("land:2")] }, land = (key) => ({ sort: "land", key });
+  assert.equal(cardIn(list, land("land:1")).id, "land:1"); assert.equal(cardIn(list, land("land:3")), null, "not in this list yet: never another's");
+  assert.deepEqual([landedOver(list, at("land:1")), landedOver(list, at("land:2"))], [true, false]);
+});
+
+test("settled is said by its own card alone; a send on its way is still read, and so is a post to check", () => {
+  const c = (status, view = {}) => ({ status, view });
+  assert.equal(settledIn(null, null, d("rv1", "approval", { state: "pending" }), false), false, "a list without it settles nothing");
+  assert.equal(settledIn(c("approved"), null, d("rv1", "approval", { state: "pending" }), true), true, "pressed, the count not read again yet");
+  assert.equal(settledIn(c("approved"), null, d("rv1", "approval", { state: "check" }), true), false, "his Check is still owed");
+  assert.deepEqual([c("approved", { state: "pressed" }), c("approved", { state: "done", post: "unconfirmed" }), c("approved", { state: "done" })].map((x) => isOver(x)), [false, false, true]);
+});
+
+test("his unsent words are kept by their decision, and only the ones taken are let go", () => {
+  keepWords("4:q", "Basic"); assert.equal(wordsFor("4:q"), "Basic"); assert.equal(wordsFor("5:q"), "");
+  keepWords("4:q", "Basic, and tell Gail"); assert.equal(wordsTaken("4:q", "Basic"), "Basic, and tell Gail", "typed on while the first went");
+  assert.equal(wordsTaken("4:q", "Basic, and tell Gail"), "");
+});
+
+test("a read that failed is asked again for good, further apart up to half a minute", () => assert.deepEqual([1, 2, 3, 4, 5, 60].map(retryIn), [3000, 6000, 12000, 24000, 30000, 30000]));
 
 test("a letter keeps its Don't send: its to-do is read off its own row", () => {
   assert.deepEqual(slotsOf({ row: { ReviewId: 1, Kind: "slot", Deliver: '{"slot":"5a40"}' } }), { 1: { id: "5a40" } });
@@ -50,6 +79,7 @@ test("a letter keeps its Don't send: its to-do is read off its own row", () => {
 
 test("its words: what he is asked, and every count said", () => {
   assert.equal(wants(A), "Approve the email to gail@northwind.example"); assert.equal(wants(Q), "Which plan should I renew?");
+  assert.equal(wants(d("rv1", "approval", { what: "the LinkedIn post", state: "check" })), "Check whether the LinkedIn post went up");
   assert.deepEqual(countsLine({ counts: { tasks: 2, reports: 1, fyis: 0 }, agents: [{ working: true }, { working: false }], decisions: [A] }),
     ["2 tasks", "1 report", "0 FYIs", "1 agent working", "1 waiting on you"]);
 });

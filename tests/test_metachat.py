@@ -6,7 +6,7 @@ from unittest import mock
 import pytest
 from fastapi.testclient import TestClient
 
-from taskuary import funnel, general, llm, metachat, outbound, server, terminal
+from taskuary import cardqueue, funnel, general, llm, metachat, outbound, server, terminal, workerstate as ws
 from taskuary.store import MemoryStore
 
 
@@ -66,6 +66,67 @@ def test_his_own_words_from_metachat_answer_that_tasks_question_and_no_other(w):
     a, b = question(s, c, plan, '08:00'), question(s, c, who, '09:00')
     assert c.post(f'/api/tasks/{who}/assistant/messages', json={'text': 'Basic, for a year', 'line_id': 'm1'}).status_code == 200
     assert [d['rids'] for d in read(c)['decisions']] == [[a]] and s.get_review(b)['Status'] != 'pending' and s.get_review(a)['Status'] == 'pending'
+
+
+def test_an_answer_to_a_question_that_no_longer_waits_is_refused_and_opens_records_and_answers_nothing(w):
+    s, c = w
+    tid = task(s, 'Renew the plan'); question(s, c, tid, '08:00'); first = read(c)['decisions'][0]
+    say = lambda text, d, **kw: c.post(f'/api/tasks/{tid}/assistant/messages', json={'text': text, 'target': d['target'], **kw})
+    assert say('Basic', first, line_id='m1').status_code == 200
+    # ...the agent asked something else before MetaChat read again: his words for the first are not the second's answer
+    mcp(c, tid, 'ask_owner', question='Which card pays for it?', choices=['Visa', 'Amex']); b = newest(s, tid)
+    lines = len(s.list_comments(tid)); r = say('Pro after all', first)
+    assert r.status_code == 409 and 'no longer waits' in r.json()['detail'] and s.get_review(b)['Status'] == 'pending' and len(s.list_comments(tid)) == lines
+    now = read(c)['decisions'][0]
+    s.update_task(tid, {'Status': 'done'}, 'owner')
+    assert say('Visa', now).status_code == 409 and s.get_task(tid)['Status'] == 'done' and len(s.list_comments(tid)) == lines, 'a closed task stays closed'
+
+
+def test_the_same_question_asked_again_after_its_answer_is_another_decision(w):
+    s, c = w
+    tid = task(s, 'Renew the plan'); ask = lambda: ws.record(s, tid, 'run1', 'input_needed', request_id='q1', text='Which plan?')
+    ask(); a = read(c)['decisions'][0]
+    ws.record(s, tid, 'run1', 'answered', request_id='q1', text='Basic'); assert not read(c)['decisions']
+    ask(); b = read(c)['decisions'][0]
+    assert a['id'] != b['id'] and not ws.stands(s, tid, a['target']) and ws.stands(s, tid, b['target'])
+
+
+def test_a_card_with_tabs_is_one_decision_from_its_first_press_to_its_last(w):
+    s, c = w
+    tid = task(s, 'Compare the tools')
+    mcp(c, tid, 'propose', kind='email', items=[{'to': f'{n}@northwind.example', 'subject': 'Offsite', 'text': f'Hi {n} - the agenda is below. Alex'} for n in ('gail', 'erin')])
+    rs = [r['ReviewId'] for r in s._rows('SELECT ReviewId FROM review WHERE TaskId=? ORDER BY ReviewId', (tid,))]; a = read(c)['decisions'][0]
+    assert len(rs) == 2 and a['rids'] == rs
+    s.decide_review(rs[0], 'rejected', None, 'owner'); b = read(c)['decisions'][0]
+    assert b['id'] == a['id'] and b['rids'] == rs[1:]
+
+
+def test_a_post_to_check_waits_on_him_and_a_send_under_way_does_not(w):
+    s, c = w
+    tid, sends = task(s, 'Announce the release'), task(s, 'Offsite agenda')
+    rid = s.add_review({'TaskId': tid, 'Kind': 'action', 'DraftText': json.dumps({'action': 'post', 'network': 'linkedin', 'text': 'It is out.'}), 'Status': 'pending'})
+    s.decide_review(rid, 'approved', None, 'owner'); s.review_post(rid, cardqueue.NOT_SEEN)
+    out = email(s, c, sends, 'gail@northwind.example', '09:00'); assert len(read(c)['decisions']) == 2
+    s._exec("UPDATE review SET DeliveryState='sending' WHERE ReviewId=?", (out,))
+    assert [(d['tid'], d['state'], d['rids']) for d in read(c)['decisions']] == [(tid, 'check', [rid])]
+
+
+def test_an_agent_whose_card_waits_is_in_the_overview_after_a_restart_and_a_card_no_agent_raised_brings_none(w):
+    s, c = w
+    tid, own = task(s, 'Offsite agenda'), task(s, 'Venue'); email(s, c, tid, 'gail@northwind.example', '09:00')
+    s.add_review({'TaskId': own, 'Kind': 'action', 'DraftText': json.dumps({'action': 'post', 'network': 'x', 'text': 'Hi', 'flow_run': 3}), 'Status': 'pending'})
+    funnel.forget_states(); got = read(c)
+    assert len(got['decisions']) == 2 and [a['tid'] for a in got['agents']] == [tid]
+
+
+def test_what_waits_is_read_again_only_for_the_task_a_write_touched(w):
+    s, c = w
+    a, b = task(s, 'Offsite agenda'), task(s, 'Venue'); email(s, c, a, 'gail@northwind.example', '09:00'); email(s, c, b, 'erin@northwind.example', '10:00'); read(c); read(c)
+    with mock.patch.object(metachat, '_decision', wraps=metachat._decision) as again:
+        read(c); assert not again.called
+        s.update_task(b, {'Title': 'The venue'}, 'owner'); got = read(c)['decisions']
+    assert [x.args[1]['TaskId'] for x in again.call_args_list] == [b] and got[1]['title'] == 'The venue'
+
 
 def test_a_read_asks_no_model_starts_no_turn_and_writes_nothing(w):
     s, c = w

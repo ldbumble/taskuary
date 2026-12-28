@@ -1,11 +1,13 @@
 """METACHAT'S ONE READ: every agent at a glance and every decision that waits on the owner, across all tasks (docs/design/metachat-stage-1.md).
 
 A view of what the rest of the app already decided, and it decides nothing itself: what an agent is doing is taskstate's and funnel's word, what
-waits is the card in front of each task (card.front - one a task, locked rule 8), the counts are the rail's own rows (lanes.level_of). It starts no
+waits is the first of each task's cards that are his to move (card.his - one a task, locked rule 8), the counts are the rail's own rows (lanes.level_of). It starts no
 turn, asks no model, writes nothing and marks nothing read - so a decision is on his screen whether or not any AI answers."""
+import weakref
 from datetime import datetime
 
-from . import card, funnel, lanes, taskstate
+from . import card, cardqueue, funnel, lanes, taskstate, verdicts, workerstate
+from .kinds import SHOWN
 from .store import task_ref
 
 APPROVAL, QUESTION = 'approval', 'question'
@@ -25,26 +27,45 @@ def _raised(store, c: dict, t: dict) -> float:
     return _epoch(c.get('at') or (t.get('CreatedAt') if c['kind'] == card.TRUST else None))
 
 
+def _decision(store, t: dict) -> dict | None:
+    """What waits for him on task `t`, None for nothing. `id` is that card's own name for life (card's `key`): Show opens that card, never whatever
+    stands first by then. `target` is the one question an answer is for (workerstate.target_of); `own`: its agent raised it."""
+    tid = t['TaskId']
+    if not (cs := card.his(store, tid)): return None
+    c = next((c for c in cs if c['front']), cs[0])
+    ask, rids, key, target = c['kind'] == card.ANSWER or card.asked(c.get('row')), [r for r in c['rids'] if isinstance(r, int)], c['key'], None
+    if ask and rids: target = f'rv{rids[0]}'
+    # ...a request's id is its question's words: asked again after its answer it is another decision
+    elif c.get('request'): target = workerstate.target_of(workerstate.events(store, tid), c['request']); key = f"{key}#{target.rsplit('#', 1)[1]}"
+    return {'id': f'{tid}:{key}', 'tid': tid, 'ref': task_ref(tid), 'title': t.get('Title') or '', 'kind': QUESTION if ask else APPROVAL, 'sort': c['sort'], 'key': c['key'],
+            'state': c['state'], 'what': c['what'], 'rids': rids, 'request': c.get('request'), 'target': target if ask else None,
+            'coding': t.get('Kind') == 'coding', 'own': bool(c.get('request') or c['kind'] == card.LAND or c.get('row') and cardqueue.own(c['row'])), 'since': _raised(store, c, t)}
+
+
+# ...READ AGAIN ONLY WHERE ITS TASK MOVED: what waits on a task is read from what its chat is, so it is kept under that chat's own write mark
+# (store.CHAT_INPUTS: chatlog_task.Rev, one read for every task) and the status it stands beside, which moves with its live session and with a
+# trust given elsewhere. A press under way is held in no table, and a stranger's hold rests on other tasks: each read every time
+_KEPT = weakref.WeakKeyDictionary()      # store -> {tid: (its mark, its decision)}
 def decisions(store, tasks: dict, status: dict) -> list:
-    """What waits for his press, one card a task, approvals first and then questions, each oldest first and by its id where two are as old. `id` is
-    the card's own name for life (card.waiting): Show opens that card, never whatever stands first by then."""
-    owed = {r['TaskId'] for r in store._rows("SELECT DISTINCT TaskId FROM review WHERE Status IN ('pending','held') OR ActRetry=1")}
-    out = []
+    "What waits for his press, one card a task, approvals first and then questions, each oldest first and by its id where two are as old."
+    was, now, out = _KEPT.get(store) or {}, {}, []
+    revs = {r['TaskId']: r['Rev'] for r in store._rows('SELECT TaskId, Rev FROM chatlog_task')}
+    loose = lambda d: bool(d) and (d['sort'] == 'trust' or any(verdicts.under_way(r) for r in d['rids']))
     for tid, t in tasks.items():
-        if not (tid in owed or (status.get(tid) or {}).get('on_you')): continue
-        c = card.front(store, tid)
-        if not c or c['state'] == 'handed': continue                   # ...his press gave it to the agent: the agent's now
-        ask = c['kind'] == card.ANSWER or card.asked(c.get('row'))
-        out.append({'id': c['id'], 'tid': tid, 'ref': task_ref(tid), 'title': t.get('Title') or '', 'kind': QUESTION if ask else APPROVAL, 'sort': c['sort'],
-                    'what': c['what'], 'rids': [r for r in c['rids'] if isinstance(r, int)], 'request': c.get('request'), 'since': _raised(store, c, t)})
+        mark = revs.get(tid), {k: v for k, v in (status.get(tid) or {}).items() if k != 'rev'}
+        got = was[tid][1] if tid in was and was[tid][0] == mark and not loose(was[tid][1]) else _decision(store, t)
+        now[tid] = (mark, got)
+        if got: out.append(got)
+    _KEPT[store] = now
     return sorted(out, key=lambda d: (d['kind'] == QUESTION, d['since'] or float('inf'), d['id']))
 
 
 def agents(store, tasks: dict, status: dict, waits: list) -> list:
-    "Each agent at work, then each that waits on him: its task, the one status every surface draws, and since when."
+    """Each agent at work, then each that waits on him: its task, the one status every surface draws, and since when. One that ended - a restart, idled
+    out - while its own card waits is there by that card's record; a card no agent raised brings none."""
     from . import general
     on, out = {d['tid']: d for d in waits}, []
-    for tid, (state, agent) in funnel.agent_states(store).items():
+    for tid, (state, agent) in ({d['tid']: ('idle', SHOWN) for d in waits if d['own']} | funnel.agent_states(store)).items():
         if tid not in tasks: continue
         st = status.get(tid) or {}
         if not (st.get('working') or tid in on): continue

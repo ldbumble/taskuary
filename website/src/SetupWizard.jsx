@@ -50,8 +50,9 @@ const setupChip = { appearance: "none", boxSizing: "border-box", display: "flex"
   font: "inherit", fontSize: 12, whiteSpace: "nowrap", cursor: "pointer" };
 export const SetupChip = ({ state, onOpen, showing = false }) => {
   if (showing) return <Box component="button" type="button" onClick={onOpen} data-tq-setup-return=""
-    aria-label="Back from setup" sx={{ ...setupChip, px: 1.25 }}>
-    &larr; {buttonLabel("back")}</Box>;
+    aria-label="Back from setup" sx={{ ...setupChip, px: { xs: 0, sm: 1.25 } }}>
+    {/* its arrow alone on a phone, as the ring is: with the word the search button stood on the Game's */}
+    &larr;<Box component="span" sx={{ display: { xs: "none", sm: "inline" } }}>{buttonLabel("back")}</Box></Box>;
   // the first run's own next step and steps left (firstrun.py's `todo` and `left`, the one setup state) - the chip read "Set up · 2
   // steps" beside three questions (2026-10-15)
   if (!state) return null;

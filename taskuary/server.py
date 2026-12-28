@@ -784,6 +784,7 @@ class AssistantMessageBody(AssistantSessionBody):
     line_id: str | None = None       # the page's own name for this line (general.wait_line): echoed on the kept line and on its turn
     picked: list[dict] = []          # the things he picked in the box ({kind, id, label}): facts under his words (suggest.facts)
     target: str | None = None        # the one question these words answer (workerstate.ask_id): refused where it no longer waits - '' where he saw none
+    forward: dict | None = None      # his Reply under one card, from MetaChat: {review, revision} (general.forwards)
 class DecideBody(BaseModel):
     approve_system: bool = False
     shown_steps: dict = {}
@@ -3056,7 +3057,7 @@ def _assistant_payload(task_id: int, session=None):
     # ...READ on every task, a coding one too (the owner, 2026-11-25: "it should be exactly the same"): its files and its action cards stand in
     # its chat as a chat task's do
     session = session or general.session_for(task_id)
-    kept = general.waiting_lines(store, task_id)          # ...BEFORE the conversation: a turn takes a line from one into the other
+    kept = general.waiting_lines(store, task_id, shown=True)          # ...BEFORE the conversation: a turn takes a line from one into the other
     messages = general.with_failure(store, task_id, general.shown_history(store, task_id))
     took = {(m.get('line'), m.get('createdAt'), ''.join(c.get('text', '') for c in m.get('content') or [])) for m in messages if m['role'] == 'user'}
     kept = [w for w in kept if (w.get('line'), w['at'], w['text']) not in took]
@@ -3439,7 +3440,7 @@ def _say(task_id: int, body, **kw):
     from . import general
     chat = general.handles(store.get_task(task_id))
     text = general.with_picked(body.text, _picked(body, task_id))
-    out = general.to_agent(store, task_id, text, ACTOR, frm='owner', files=body.attachments, line_id=_line_id(body),
+    out = general.to_agent(store, task_id, text, ACTOR, frm='owner', files=body.attachments, line_id=_line_id(body), **({'forward': f} if (f := getattr(body, 'forward', None)) else {}),
                             **({k: v for k, v in (('connector_id', body.connector_id), ('model', body.model), ('pick', body.pick)) if v} if chat else {}), **kw)
     # ...a line KEPT, no turn taken (a held stranger's task: take_line's {'kept', 'held'}) is a chat's (no session, no reply) - both chat doors
     # unpacked the dict as (session, reply) and died on 'kept'.info(), his line drawn with an error under it while it waited behind Trust

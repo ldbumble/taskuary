@@ -774,7 +774,7 @@ CREATE TABLE IF NOT EXISTS route (RouteId INTEGER PRIMARY KEY, MessageId INTEGER
   Decision TEXT, Score REAL, Reason TEXT, CandidatesJson TEXT, RoutedBy TEXT, CreatedAt TEXT,
   RawOutput TEXT, ParseError TEXT, VerdictJson TEXT);
 CREATE TABLE IF NOT EXISTS comment (CommentId INTEGER PRIMARY KEY, TaskId INTEGER, Actor TEXT,
-  ActorType TEXT, Body TEXT, CreatedAt TEXT, LineId TEXT, Files TEXT);
+  ActorType TEXT, Body TEXT, CreatedAt TEXT, LineId TEXT, Files TEXT, Forward TEXT);
 CREATE TABLE IF NOT EXISTS system_life(TaskId INTEGER PRIMARY KEY, Life TEXT UNIQUE NOT NULL);
 CREATE TABLE IF NOT EXISTS system_current(Life TEXT, Scope TEXT, Decision TEXT, ReviewId INTEGER, PRIMARY KEY(Life,Scope));
 CREATE TRIGGER IF NOT EXISTS system_close AFTER UPDATE OF Status ON task WHEN NEW.Status IN ('done','dropped')
@@ -1665,6 +1665,8 @@ class SQLiteStore:
             # reply-needed, the reason is shown beside it with a retry, never mistaken for a draft
             # the name the page gave a line it sent (general.wait_line): the page knows its own line by it, never by its words
             if 'LineId' not in {r[1] for r in self.cx.execute('PRAGMA table_info(comment)')}: self.cx.execute('ALTER TABLE comment ADD COLUMN LineId TEXT')
+            # ...and whether he sent it from outside its task's chat (general.forwards): '' a line that moves past no card, or the one review it replies to
+            if 'Forward' not in {r[1] for r in self.cx.execute('PRAGMA table_info(comment)')}: self.cx.execute('ALTER TABLE comment ADD COLUMN Forward TEXT')
             # ...and what he attached, beside his words (files_json): a line's, a task's ask's, a note kept for a coding agent's
             for tbl in ('comment', 'task', 'waitroom'):
                 if 'Files' not in {r[1] for r in self.cx.execute(f'PRAGMA table_info({tbl})')}: self.cx.execute(f'ALTER TABLE {tbl} ADD COLUMN Files TEXT')
@@ -6115,11 +6117,11 @@ class SQLiteStore:
             if isinstance(got, dict) and got.get('files'):
                 self.cx.execute('UPDATE comment SET Body=?, Files=? WHERE CommentId=?',
                                 (json.dumps({n: x for n, x in got.items() if n != 'files'}), files_json(got['files']), k))
-    def add_comment(self, task_id, actor, actor_type, body, line_id=None, files=None):
+    def add_comment(self, task_id, actor, actor_type, body, line_id=None, files=None, forward=None):
         """`files`: what he attached to this line of his - kept beside its words (files_json), never written into them. The comment and its
         row in the chat's log are ONE STEP under the store's lock (Windows CI, 2026-11-24: an answer filed, its turn's row written a beat later -
         a read at rest in that beat held an answer in no turn): a chat read (pinned_read) begins under the same lock, so it sees both or neither."""
-        with self.lock: cid = self._add_comment(task_id, actor, actor_type, body, line_id, files)
+        with self.lock: cid = self._add_comment(task_id, actor, actor_type, body, line_id, files, forward)
         # ...and the open chat hears it (run-tail: its chat moved - never task-changed, which colds the rail for a note): a comment was the
         # one write a chat shows that pushed nothing, and every open chat read itself again every 30 s at rest for it
         # ...A LINE NO CHAT DRAWS MOVES NO CHAT (the owner, 2026-12-14: "next is still not instant why?"): the Assistant's discussion of an
@@ -6128,9 +6130,9 @@ class SQLiteStore:
         from .concierge import DISCUSSION_ASSISTANT_TYPE, DISCUSSION_USER_TYPE
         if actor_type not in (DISCUSSION_ASSISTANT_TYPE, DISCUSSION_USER_TYPE): self._poke('run-tail', task_id=task_id)
         return cid
-    def _add_comment(self, task_id, actor, actor_type, body, line_id, files):
-        cid = self._exec('INSERT INTO comment (TaskId,Actor,ActorType,Body,CreatedAt,LineId,Files) VALUES (?,?,?,?,?,?,?)',
-                         (task_id, actor, actor_type, body, at := _now(), line_id, fj := files_json(files)))
+    def _add_comment(self, task_id, actor, actor_type, body, line_id, files, forward=None):
+        cid = self._exec('INSERT INTO comment (TaskId,Actor,ActorType,Body,CreatedAt,LineId,Files,Forward) VALUES (?,?,?,?,?,?,?,?)',
+                         (task_id, actor, actor_type, body, at := _now(), line_id, fj := files_json(files), forward))
         # ...a line of his is on the record (ledger.owner_line): the addresses he gave in it and the files he attached, known on every task
         if task_id and str(actor_type).startswith(('assistant_', 'concierge_')) and (files or '@' in str(body or '')):
             from . import ledger
@@ -6189,8 +6191,8 @@ class SQLiteStore:
             for r in got:
                 self.cx.execute('DELETE FROM comment WHERE CommentId=?', (r['CommentId'],))
                 w = words(r)              # ...{'text', 'files'} of the kept row: his words as the Body, his files beside them
-                self.cx.execute('INSERT INTO comment (TaskId,Actor,ActorType,Body,CreatedAt,LineId,Files) VALUES (?,?,?,?,?,?,?)',
-                                (task_id, r['Actor'], as_kind, w['text'], r['CreatedAt'], r.get('LineId'), files_json(w['files'])))
+                self.cx.execute('INSERT INTO comment (TaskId,Actor,ActorType,Body,CreatedAt,LineId,Files,Forward) VALUES (?,?,?,?,?,?,?,?)',
+                                (task_id, r['Actor'], as_kind, w['text'], r['CreatedAt'], r.get('LineId'), files_json(w['files']), r.get('Forward')))
             if got: self.cx.commit(); self._writes += 1
         if got: self._poke('task-changed', task_id=task_id)
         return got

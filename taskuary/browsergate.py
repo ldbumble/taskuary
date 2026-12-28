@@ -813,7 +813,7 @@ def his_lines(store, tid) -> list:
     # is Taskuary's brief - his go-ahead to sign up was never his words to the judge (the Codex walk, 2026-11-22)
     lines = [str(m.get('BodyText') or m.get('Subject') or '') for m in store.list_messages(int(tid)) if (m.get('Channel') or '') == CHANNEL]
     lines += [str(c.get('Body') or '') for c in store.list_comments(int(tid)) if c.get('ActorType') == USER_TYPE and c.get('Actor') == 'owner']
-    return lines + [str(w.get('text') or '') for w in waiting_lines(store, int(tid))]
+    return lines + [str(w.get('text') or '') for w in waiting_lines(store, int(tid), shown=True)]
 
 
 def asked(store, tid) -> str:

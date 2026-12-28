@@ -395,3 +395,11 @@ def test_a_message_that_lands_after_he_moved_on_asks_for_no_answer(w, held, cmd)
     late = aside(ra.flush_owed, w.s); assert held.got.wait(20)
     ra.respond(w.s, 'whatsapp', 'chat1', cmd, None); held.go.set(); late.join(30)
     assert not w.s.get_setting(f'{ra.ANSWER_KEY}:whatsapp:chat1') and not w.p.typed and waits(w) == [t]
+
+
+def test_words_passed_on_from_metachat_wait_past_a_terminals_question(w):
+    general.wait_line(w.s, w.tid, 'add the date', None, 'f1', ''); asks(w, choices=None)
+    from taskuary import waitroom
+    waitroom.deliver(w.s, w.tid); assert not w.p.typed and waits(w), 'they were typed as its answer'
+    ws.record(w.s, w.tid, 'run1', 'answered', request_id='q1', text='Basic'); waitroom.deliver(w.s, w.tid)
+    assert any('add the date' in t for t in w.p.typed)

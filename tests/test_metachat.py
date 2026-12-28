@@ -6,7 +6,7 @@ from unittest import mock
 import pytest
 from fastapi.testclient import TestClient
 
-from taskuary import cardqueue, cardrow, concierge, funnel, general, llm, metachat, outbound, pagestep, remote_assistant, server, terminal, workerstate as ws
+from taskuary import cardqueue, cardrow, concierge, config, funnel, general, llm, metachat, outbound, outputs, pagestep, remote_assistant, server, terminal, workerstate as ws
 from taskuary.store import MemoryStore
 
 
@@ -319,3 +319,57 @@ def test_the_turns_of_the_hour_are_found_without_reading_the_whole_log():
     metachat.hour(s, 1e9)
     plans = [r['detail'] for sql, *a in asked for r in run(f'EXPLAIN QUERY PLAN {sql}', *a)]
     assert any('idx_turn_ended' in p for p in plans) and not [p for p in plans if p.startswith('SCAN chatlog')], plans
+
+
+# ── words sent from outside the task's own chat (general.forwards) ────────────────────────────────────
+def passes(s, tid, text, forward=True, **kw): return general.to_agent(s, tid, text, 'owner', frm='owner', wait=False, line_id=kw.pop('line_id', 'f1'), forward=forward, **kw)
+def rows(s, tid): return [c for c in s.list_comments(tid, internal=True) if c['ActorType'] in (general.USER_TYPE, general.WAITING_TYPE) and c['Actor'] == 'owner']
+def reply_to(s, rid): return {'review': rid, 'revision': metachat.verdicts.draft_revision(s, rid)}
+
+
+def test_words_passed_on_reach_an_agent_with_nothing_waiting(w):
+    s, _ = w; tid = task(s, 'Release notes'); passes(s, tid, 'add the date')
+    assert [general.line_said(c)['text'] for c in rows(s, tid)] == ['add the date']
+
+
+def test_words_passed_on_open_no_closed_task_and_settle_nothing_that_waits(w):
+    s, c = w; closed, mail, ask = task(s, 'Badges'), task(s, 'Venue'), task(s, 'Renew the plan')
+    s.update_task(closed, {'Status': 'done'}, 'owner'); a = email(s, c, mail, 'erin@northwind.example', '09:00'); q = question(s, c, ask, '09:00')
+    f = config.home() / 'attachments'; f.mkdir(parents=True, exist_ok=True); (f / 'plans.txt').write_text('Basic, Pro')
+    for tid in (closed, mail, ask):
+        with pytest.raises(general.Stale): passes(s, tid, 'use the short one', files=[str(f / 'plans.txt')])
+        assert not rows(s, tid) and not (outputs.folder(tid) / 'plans.txt').exists(), 'refused before anything is kept or copied'
+    assert s.get_task(closed)['Status'] == 'done' and [s.get_review(r)['Status'] for r in (a, q)] == ['pending', 'pending']
+
+
+def test_a_reply_sets_aside_its_own_card_and_leaves_the_other(w):
+    s, c = w; tid = task(s, 'Offsite agenda'); a, b = email(s, c, tid, 'gail@northwind.example', '09:00'), email(s, c, tid, 'erin@northwind.example', '10:00')
+    r = c.post(f'/api/tasks/{tid}/assistant/messages', json={'text': 'make it shorter', 'line_id': 'f1', 'forward': reply_to(s, a)}); assert r.status_code == 200, r.text
+    assert s.get_review(a)['Status'] != 'pending' and s.get_review(b)['Status'] == 'pending'
+    assert 'make it shorter' in s.get_review(a)['AsideWhy'] and not general.kept_rows(s, tid) and general.waiting_lines(s, tid, shown=True), 'it waits with the card that still waits'
+    c.post(f'/api/reviews/{b}/decide', json={'verb': 'reject'}); assert s.get_review(b)['Status'] == 'rejected'
+
+
+@pytest.mark.parametrize('gone', ['changed', 'pressed', 'other'])
+def test_a_reply_to_a_card_that_changed_or_is_over_is_refused(w, gone):
+    s, c = w; tid = task(s, 'Offsite agenda'); a = email(s, c, tid, 'gail@northwind.example', '09:00'); to = reply_to(s, a)
+    if gone == 'changed': s._exec("UPDATE review SET DraftText='Another letter' WHERE ReviewId=?", (a,))
+    elif gone == 'pressed': c.post(f'/api/reviews/{a}/decide', json={'verb': 'reject'})
+    else: tid = task(s, 'Venue')
+    before = s.get_review(a)['Status']
+    r = c.post(f'/api/tasks/{tid}/assistant/messages', json={'text': 'make it shorter', 'line_id': 'f1', 'forward': to})
+    assert r.status_code == 409 and not rows(s, tid) and s.get_review(a)['Status'] == before
+
+
+def test_words_kept_while_the_agent_worked_do_not_answer_what_it_asks_after(w):
+    s, c = w; tid = task(s, 'Renew the plan')
+    wid = general.wait_line(s, tid, 'add the date', None, 'f1', ''); q = question(s, c, tid, '09:00')
+    assert s.get_review(q)['Status'] == 'pending' and not general.kept_rows(s, tid) and [x['id'] for x in general.waiting_lines(s, tid, shown=True)] == [wid]
+    own = general.wait_line(s, tid, 'Basic', None, 'm1'); assert [r['CommentId'] for r in general.kept_rows(s, tid)] == [own], 'his real answer passes it'
+    c.post(f'/api/reviews/{q}/decide', json={'verb': 'reject'}); assert [r['CommentId'] for r in general.kept_rows(s, tid)] == [wid, own]
+
+
+def test_words_passed_on_are_kept_behind_a_strangers_trust(w):
+    s, _ = w; tid = task(s, 'Badges')
+    with mock.patch('taskuary.origin.keeps_him', return_value={'line': 'You have not trusted Ray yet'}): out = passes(s, tid, 'add the date')
+    assert out['held'] and [r['Forward'] for r in rows(s, tid)] == ['']

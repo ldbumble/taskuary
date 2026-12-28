@@ -78,6 +78,10 @@ try {
   await fx("line", { taskId: q2, text: "Send it to Paula and Ray." }); await sleep(2500); say("answered in his words", await card(id2)); const conv = await api(`/api/tasks/${q2}/conversation`); say("its waiting line", conv.pending); say("its chat", conv.items.map((x) => [x.kind, x.text, (x.cards || []).map((c) => c.status)])); await shot("9-own-words-1440");
   await click(`[data-tq-meta-line] [data-tq-meta-show="${id(q)}"]`); await sleep(1200); await click(`[data-tq-meta-decision="${id(q)}"] button, [data-tq-meta-decision="${id(q)}"] [role=button], [data-tq-meta-decision="${id(q)}"] [role=radio]`, /Basic/); await sleep(3000);
   say("answered by its choice", await card(id(q))); await shot("10-answered-1440"); await look(430, "dark"); await shot("10-answered-430-dark");
+  // ...Show pressed ON the phone's width: the card he asked for is whole in view, above the waiting line
+  await look(430, "light"); await click(`[data-tq-meta-line] [data-tq-meta-show="${id2}"]`); await sleep(2000);
+  say("Show on a phone, its card in view", await page.evaluate((i) => { const r = document.querySelector(`[data-tq-meta-decision="${i}"]`).getBoundingClientRect(), h = document.querySelector("[data-tq-meta-history]").getBoundingClientRect();
+    return { top: Math.round(r.top - h.top), below: Math.round(r.bottom - h.bottom) }; }, id2)); await shot("11-shown-on-phone");
   say("line at the end", await line()); say("startup preference untouched", kept === await page.evaluate(() => localStorage.getItem("taskuary.assistantMode")));
   await page.reload({ waitUntil: "domcontentloaded" }); await sleep(3500); say("a reload of #metachat opens it with nothing on the table", await page.evaluate(() => `${location.hash} ${!!document.querySelector("[data-tq-metachat]")} ${document.querySelectorAll("[data-tq-meta-decision]").length}`));
 } catch (e) { say("STOPPED", String(e.stack || e).slice(0, 900)); await shot("stopped").catch(() => {}); }

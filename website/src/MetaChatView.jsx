@@ -9,6 +9,7 @@ import { AgentAsks, Conversation, useConversation } from "./GeneralWorkspace.jsx
 import HeldStart from "./HeldStart.jsx";
 import LandingCard from "./LandingCard.jsx";
 import { AskedCard } from "./ReviewDecision.jsx";
+import { label } from "./buttons.js";
 import { useCapabilities } from "./capabilities.js";
 import { chatCard } from "./chatCard.jsx";
 import { closeoutOf } from "./reviewProposal.js";
@@ -50,7 +51,7 @@ function OwnWords({ d, waiting }) {
       <TextField fullWidth multiline maxRows={5} size="small" value={text} onChange={(e) => { setText(e.target.value); line.current = ""; }} placeholder={`Answer ${d.ref} in your own words`}
         onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent?.isComposing) { e.preventDefault(); send(); } }}
         inputProps={{ "aria-label": `Your answer to ${d.title}`, "data-tq-meta-words": "" }} sx={{ "& .MuiInputBase-root": { fontSize: 13.5 } }} />
-      <Button variant="contained" disableElevation disabled={busy || !text.trim()} onClick={send} sx={small}>{busy ? "Sending…" : "Send answer"}</Button>
+      <Button variant="contained" disableElevation disabled={busy || !text.trim()} onClick={send} sx={small}>{label("answer_agent", busy ? "busy" : "send")}</Button>
     </Box>
     {/* ...kept and not yet heard: said, as that task's own box says it, never gone from sight */}
     {waiting.map((x) => <Typography key={x.id} data-tq-meta-kept="" sx={{ fontSize: 12.5, color: DIM, mt: 0.5 }}>

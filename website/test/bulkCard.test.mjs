@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { fileURLToPath } from "node:url";
-import { aboutOf, bulkBar, countOf, drawnRow, firstOfAct, newest, pressOf, progress, rowOf, rowOpens, rowState, running, tabsOf } from "../src/bulkCard.js";
+import { aboutOf, bulkBar, countOf, drawnRow, firstOfAct, newest, pressOf, progress, rowOf, rowOpens, rowState, running, sharedWhy, tabsOf } from "../src/bulkCard.js";
 import { proposalPresentation } from "../src/reviewProposal.js";
 
 // ONE CARD FOR A BULK JOB (taskuary/bulkcard.py; the owner, 2026-11-16). Invented people and a stand-in repository.
@@ -29,7 +29,7 @@ test("the press says what it does, by the act's own words", () => {
   // ...a batch's reviewed pull requests merge from one card (taskuary/batch.py merging)
   const pull = (id) => ({ ReviewId: id, Kind: "action", Status: "pending", Batch: "b4", DraftText: JSON.stringify({ action: "merge_pr", repo: "northwind/portal", number: id, title: `#${id} Faster rail`, why: "Right and tested." }) });
   assert.equal(pressOf([pull(1), pull(2)], 2), "Merge all 2"); assert.equal(countOf([pull(1), pull(2)]), "2 pull requests");
-  assert.equal(proposalPresentation(pull(1)).context, "Right and tested.");      // ...never "the task closes when it merges": the batch goes on
+  assert.equal(proposalPresentation(pull(1)).why, "Right and tested.");      // ...never "the task closes when it merges": the batch goes on
   assert.deepEqual(rowOf(pull(1)), { id: 1, target: "northwind/portal#1", line: "#1 Faster rail", flags: [] });
   assert.equal(countOf([close(1), close(2)]), "2 issues"); assert.equal(countOf([mail(1, "a@cedar.example")]), "1 email");
   // ...and posts are posts to their network, by its name (the card gallery, 2026-11-25: six LinkedIn posts read "6 steps", each row "linkedin_post")
@@ -502,8 +502,17 @@ test("a card of different acts says each, and each row what he decides it by", (
   assert.deepEqual(rows.map((_, i) => firstOfAct(rows, i)), [true, false, true], "the comment to post stands open, wherever it is in the list");
   const shared = "Both were read whole.";
   assert.deepEqual(aboutOf(rows[0], shared), { found: "Counts match the view now.", note: "", said: [], link: "" });
-  assert.equal(aboutOf(rows[1], shared), null, "the shared note is said once, on the card");
+  assert.match(aboutOf(rows[1], shared).found, /no explanation/, "never the shared words as its own, and never blank");
   assert.deepEqual(aboutOf(rows[2], shared).said, [{ who: "review-bot", text: "P1" }]);
+  // ...and what its agent wrote for one on the card is that row's, over its note on the item - alone on its card too, where it was dropped
+  const own = act(4, { action: "merge_pr", why: "Safe: it only changes the count. Merge it." }, "Counts match the view now.");
+  assert.equal(sharedWhy([...rows, own]), shared, "said by several: the card's, though one row has its own");
+  assert.equal(aboutOf(own, shared).found, "Safe: it only changes the count. Merge it.");
+  assert.equal(aboutOf(own).found, "Safe: it only changes the count. Merge it.");
+  // ...a pull request that is a task of its own says it over its card
+  const lone = { ReviewId: 9, Kind: "action", Status: "pending", DraftText: JSON.stringify({ action: "merge_pr", repo: "northwind/ledger", number: 31, closeout: true, why: "Keeps cents. Tests pass." }) };
+  assert.equal(proposalPresentation(lone).why, "Keeps cents. Tests pass.");
+  assert.equal(proposalPresentation({ ...lone, About: { found: "", said: [] } }).why, "", "an item's card says it once, in its own place");
   // ...any kind of item: an email or a close whose own note differs says it on its row
   assert.equal(aboutOf({ ...mail(4, "owner4@cedar.example"), DraftWhy: "Asked twice; the lease ends Friday." }, "").note, "Asked twice; the lease ends Friday.");
 });

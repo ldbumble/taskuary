@@ -22,7 +22,6 @@ const PRESSES = [
   ["WorkflowEditor.jsx", "const toggle = async () => {", /setOnNow\(/, "a routine's clock"],
   ["CheckBackChip.jsx", "const cancel = async () => {", /setGone\(cb\.at\)/, "a check-back's x"],
   ["AssistantView.jsx", "const cancelProposal = async (p) => {", /setMsgs\(/, "a proposal's Cancel"],
-  ["AssistantView.jsx", "const chatAi = async (pick) => {", /setState\(/, "the chat's model pick"],
 ];
 
 for (const [f, start, drawn, what] of PRESSES)

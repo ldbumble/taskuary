@@ -25,7 +25,7 @@ import "./viewSpec.css";
 import { Bars, Line, PieBody, Stacked } from "./dashboard/charts.jsx";
 import { Md } from "./md.jsx";
 import { fmtNum, isCode, numOf, places, reportShape } from "./reportRows.js";
-import { run as pageRun } from "./pageView.js";
+import { point } from "./pageView.js";
 import { openAppLink } from "./appLinks.js";
 import api from "./api.js";
 import Artifact from "./Artifact.jsx";
@@ -233,7 +233,7 @@ function ViewButton({ p, on, id }) {
   if (act?.action === "setState") return <Button size="small" variant="outlined" className="tq-view-button" data-tq-view-button="setState"
     onClick={() => { const x = now(act.params.value, v.state); if (!x.error) v.set(act.params.statePath, x.value); }}>{p.label}</Button>;
   const b = buttonOf(p);
-  const press = () => (b.verb ? pageRun([{ op: "point", button: b.lights }]) : openAppLink(b.open));
+  const press = () => (b.verb ? point(b.lights) : openAppLink(b.open));
   return <Button size="small" variant="outlined" className="tq-view-button" data-tq-view-button={b.verb || b.open}
     title={b.verb ? `Shows you ${b.lights} - you press it` : undefined} onClick={press}>{b.label}</Button>;
 }

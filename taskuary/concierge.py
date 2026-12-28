@@ -222,30 +222,12 @@ CURRENT_KEY = 'assistant_current'      # what is on the table, per dock task - p
 
 AI_KEY, MODEL_KEY = 'concierge_ai', 'concierge_model'   # this page's own choice - the old dock's assistant_ai stays the dock's and WhatsApp's
 
-# THIS CHAT'S OWN BRAIN (the owner, 2026-10-29: the composer's model picker - "the model choice is per chat and never changes Settings"):
-# f'{CHAT_AI}:{dock task}' -> {"pick", "model"}, so a New chat starts back on the Assistant's default
-CHAT_AI = 'concierge_chat_ai'
-
-def chat_choice(store) -> dict:
-    """This chat's own pick and model, chosen in its composer - {} while it speaks with the Assistant's default."""
-    tid = str(store.get_setting('assistant_dock_task_id') or '').strip()
-    if not tid: return {}
-    try: v = json.loads(store.get_setting(f'{CHAT_AI}:{tid}') or '{}')
-    except ValueError: return {}
-    return v if isinstance(v, dict) and str(v.get('pick') or '').strip() else {}
-
 def model_of(store) -> str:
-    """The model the chat speaks on: this chat's own choice, else the Assistant's configured one ('' for the brain's default)."""
-    c = chat_choice(store)
-    if c: return str(c.get('model') or '').strip()
+    """The model the Assistant speaks on: its configured one ('' for the brain's default)."""
     from . import aidefaults
-    return aidefaults.model_on(store, MODEL_KEY, default_pick(store))       # for the brain it was saved on, and no other
+    return aidefaults.model_on(store, MODEL_KEY, pick(store))       # for the brain it was saved on, and no other
 
 def pick(store) -> str:
-    """Which brain speaks: this chat's own choice (chat_choice); else the Assistant's default (default_pick)."""
-    return str(chat_choice(store).get('pick') or '').strip() or default_pick(store)
-
-def default_pick(store) -> str:
     """The Assistant's default brain: the owner's choice in Settings' AI defaults (or on the Assistant tab); else the default CLI agent
     (its tools are what make this a full assistant); else the first API connector."""
     from . import agents as hub_agents
@@ -468,12 +450,6 @@ def named_now(store, text: str, item: dict | None = None) -> str:
                       + ("opens it beside your answer and rings its row on the rail; without it nothing opens and nothing is drawn under your answer"
                          if DELIVERY.get() != PHONE else "brings its card and its choices up under your answer; without it nothing comes up"))
     return '\n'.join(x + show(n) for n in refs if (x := task_now(store, n)))
-
-
-def under_page(item: dict | None) -> str:
-    """How the model brings the item on the table back over the page opened beside it: its link - the one road that puts the page down."""
-    tid = int((item or {}).get('tid') or 0)
-    return (f"; to show the item again, link it as [{task_ref(tid)}](#task={tid}) - that puts the page down" if tid and DELIVERY.get() != PHONE else '')
 
 
 def _task_whole(store, tid: int) -> str:
@@ -2541,31 +2517,6 @@ def record(store, tid: int, role: str, text: str, card: dict = None, phone: bool
         logger.warning(f"the Assistant's line was not kept on task {tid} - {e}"); return None
 
 
-RECEIPT_STATUS = ('done', 'warn', 'error')
-
-def keep_line(store, text: str, status: str = '', steps: list | None = None, actor: str = 'owner') -> dict:
-    """WHAT THE PAGE SAID IT DID, KEPT (the owner, 2026-11-03: the Assistant's reply lines vanished on a reload). An answer's act is drawn by
-    the page once it happened - "Opened TQ-0004 - ...", "Remind me is ready on the row ...", the steps it took on a page - and those lines
-    lived in the page alone: a reload left the owner's question standing with nothing under it, and the next turn's model never read what
-    was done. `status`: a receipt's line, kept in the dock as one (history gives it back a receipt, mergeDurableTurns knows it by its words);
-    `steps`: what an answer did on the page, put on that answer's own line - the newest of its words - or on a line of their own."""
-    text, status = ' '.join(str(text or '').split())[:600], str(status or '').strip().lower()
-    steps = [{k: str(s.get(k) or '')[:300] for k in ('id', 'kind', 'summary', 'status')} for s in (steps or [])[:20] if isinstance(s, dict) and s.get('summary')]
-    if not text and not steps: raise ValueError('nothing to keep')
-    tid = general.dock_task(store, actor)[0]['TaskId']
-    if not steps: return {'id': record(store, tid, 'assistant', text, {'kind': 'words', 'key': None, 'receipt': status if status in RECEIPT_STATUS else 'done'})}
-    for c in reversed(general.chat_rows(store, tid)[-12:] if text else []):
-        if c.get('ActorType') != general.ASSISTANT_TYPE: continue
-        body = c.get('Body') or ''
-        m = _MARK.search(body)
-        try: card = json.loads(m.group(1)) if m else None
-        except ValueError: card = None
-        if ' '.join(parse_options(_MARK.sub('', body))[0].split()) != text or (card and card.get('kind') != 'words'): continue
-        rewrite(store, c['CommentId'], _MARK.sub('', body), {**(card or {'kind': 'words', 'key': None}), 'steps': steps})
-        return {'id': c['CommentId']}
-    return {'id': record(store, tid, 'assistant', text, {'kind': 'words', 'key': None, 'steps': steps})}
-
-
 def rewrite(store, cid: int, text: str, card: dict = None):
     """An assistant turn said again in its own place - the day's opener, drawn before the mail was in (welcome.arrive)."""
     store.set_comment_body(cid, redact(text).strip() + (f"\n\n{MARK}{json.dumps(card, default=str)} -->" if card else ''))
@@ -2595,7 +2546,7 @@ _TURN = contextvars.ContextVar('taskuary_turn', default=None)
 
 
 class Stopped(Exception):
-    """The owner pressed Stop while the answer was being written (server /api/concierge/stop). A CLI brain is killed by
+    """The owner stopped the answer being written, or a newer line of his did. A CLI brain is killed by
     its cancel, but an API call cannot be: it comes back anyway, and kept, it landed in the chat minutes later under
     whatever card was open by then (the 2026-10-07 click-through). Nothing of a stopped turn is kept."""
 
@@ -2668,7 +2619,7 @@ def history(store, tid: int) -> list:
         text, options = parse_options(_MARK.sub('', body))
         turn = {'id': c['CommentId'], 'role': 'assistant' if c.get('ActorType') == general.ASSISTANT_TYPE else 'user',
                 'text': text, 'options': options, 'card': card, 'at': c.get('CreatedAt')}
-        # ...a receipt the page drew and kept (keep_line) comes back a receipt, as it was drawn
+        # ...a receipt the page drew and kept comes back a receipt, as it was drawn
         if (card or {}).get('receipt') and turn['role'] == 'assistant': turn.update(role='receipt', status=card['receipt'], card=None)
         # Heal legacy races at the read boundary too. Existing databases may already contain two
         # adjacent copies written before record() became atomic; do not keep rendering them forever.
@@ -2679,67 +2630,11 @@ def history(store, tid: int) -> list:
     return out
 
 
-def chats(store, actor: str = 'owner', limit: int = 25, before: int = None) -> list:
-    """Every conversation the guide has had, newest first: what it was about, when it ran, how long it
-    lasted, how much of the pipe it got through, and which is open.
-
-    A walk with nothing typed into it used to read "Walkthrough · 2026-09-03" three times over, with
-    nothing to tell them apart (the owner, 2026-09-03: "Past chats don't really make sense... we need
-    to add time to it, and how many emails processed so you can see past transacript"). So an untyped
-    walk is named by its clock and counted by the items it actually put on the table. A page at a time,
-    and READ-ONLY (PW-157): what expires is retention's job on its own clock (retention.py), never a side
-    effect of looking at the list."""
-    out = []
-    for t in store.dock_tasks(general.DOCK_TAG, limit=limit, before=before):
-        rows = general.chat_rows(store, t['TaskId'])
-        last = str((rows[-1]['CreatedAt'] if rows else t.get('CreatedAt')) or '')
-        first = next((c for c in rows if c.get('ActorType') == general.USER_TYPE), None)
-        started = str(rows[0]['CreatedAt'] if rows else t.get('CreatedAt') or '')
-        # what it got THROUGH: every card the assistant put on the table, mail counted apart
-        cards = [c for c in (_card_of(r) for r in rows) if c]
-        seen = len({c.get('key') for c in cards if c.get('key')})
-        mail = len({c['mid'] for c in cards if c.get('mid')})
-        title = (_cut(_MARK.sub('', (first or {}).get('Body') or ''), 70).split('\n')[0] if first
-                 else f"Walk · {_when(started)}")
-        out.append({'taskId': t['TaskId'], 'title': title, 'at': last or None, 'started': started or None,
-                    'turns': len(rows), 'seen': seen, 'mail': mail, 'minutes': _span_minutes(started, last),
-                    'open': t.get('Status') not in ('done', 'dropped')})
-    return out
-
-
 def _card_of(row: dict) -> dict | None:
     m = _MARK.search(row.get('Body') or '')
     if not m: return None
     try: return json.loads(m.group(1))
     except ValueError: return None
-
-
-def _when(ts: str) -> str:
-    d = funnel._dt(ts)
-    if not d: return str(ts)[:16]
-    h = d.hour % 12 or 12                                   # Windows has no %-I, and %p shouts
-    return f"{d:%a} {d.day} {d:%b}, {h}:{d:%M}{'am' if d.hour < 12 else 'pm'}"
-
-
-def _span_minutes(start: str, end: str) -> int:
-    a, b = funnel._dt(start), funnel._dt(end)
-    return max(0, int((b - a).total_seconds() // 60)) if a and b else 0
-
-
-def day(store, items: list) -> str:
-    """The day in a breath, said by code from what it is made of - what waits, today's calendar, what agents hold (the same helpers
-    the morning digest reads). A model only reworded this sentence: a call stored facts answer (the owner's rules, 2026-11-10)."""
-    from . import assistant, calendar as cal
-    # ...what waits, in the one count every surface says it in (waiting_line): the opener counted by lane ("2 on you") where the phone and
-    # the desk count by kind ("2 questions for you") - one fact, two wordings
-    out = ["Let's go through what we have today. " + waiting_line(items)]
-    try:
-        ev = [e for e in (cal.today(store, fetch=False).get('events') or []) if not e.get('all_day')]
-        if ev: out.append('On the calendar: ' + '; '.join(f"{cal.span(e['start'], e.get('end') or '')} {e.get('subject')}"
-                                                          + (f" with {', '.join((e.get('who') or [])[:3])}" if e.get('who') else '') for e in ev[:6]) + '.')
-    except Exception as e: logger.debug(f'concierge: calendar skipped - {e}')
-    if (flight := assistant.in_flight(store)): out.append('Agents have: ' + '; '.join(f"{f['ref']} {f['title']} ({f['state']})" for f in flight[:6]) + '.')
-    return ' '.join(out)
 
 
 def _brain_for(store, tid: int, llm, trace=None, cancel=None, fast=True):
@@ -2754,8 +2649,8 @@ def _brain_for(store, tid: int, llm, trace=None, cancel=None, fast=True):
 
 
 def turn_system(store, llm=None, tid=None) -> str:
-    """A typed turn's instructions: COUNSEL, SOUL, the voice, then the tool index. ONE text for every round of a turn and for
-    warm(): a CLI brain is launched with it (--system-prompt-file, named by its content), so a round that sent another one
+    """A typed turn's instructions: COUNSEL, SOUL, the voice, then the tool index. ONE text for every round of a turn:
+    a CLI brain is launched with it (--system-prompt-file, named by its content), so a round that sent another one
     restarted the process under it.
     ...AND ONE TEXT FOR THE WHOLE CHAT (the owner, 2026-11-14: "check the assistant cache too"): a memory kept, a connection made or
     a repository found changed it, the next turn swapped the CLI and the whole chat was written to the cache again. With `tid` the chat's
@@ -2785,47 +2680,6 @@ def turn_news(store, tid) -> str:
 
 
 _WARMING = threading.Lock()
-
-
-def warm(store, actor: str = 'owner', wait: bool = False, changed: bool = False) -> bool:
-    """Start the chat's CLI before the owner types (the owner, 2026-10-20: "it should respond to things quickly"): the page
-    opening, New chat and a brain changed each start it, so the CLI's start-up - 2.5-4 s on this machine - is paid while they
-    read, never on their first ask. Exactly the process that ask would take: the same brain, instructions and conversation.
-    Nothing for an API brain or a CLI that keeps no conversation, and nothing at all while one is already starting.
-    `changed`: after a turn - only a LIVE process, and only when the instructions it was launched with are no longer the ones the next
-    ask would send (a memory kept, a report or a connection made: the process is named by them). That ask restarted the CLI under
-    the owner, 4 s on the stand-in against 1 (the speed pass, 2026-10-27); now the swap happens while they read the answer.
-    True when a process was started."""
-    if not is_cli(store): return False
-    def go() -> bool:
-        if not _WARMING.acquire(blocking=False): return False
-        try:
-            tid = general.dock_task(store, actor)[0]['TaskId']
-            from . import clipool
-            # the page's every read: one look, no build - and after a turn, nothing to swap when nothing is live
-            if any(x['key'] == f'{LIVE_KEY}:{tid}' for x in clipool.live()) != changed: return False
-            llm = _brain_for(store, tid, None)
-            return bool(getattr(llm, 'warm', None) and llm.warm(turn_system(store, llm, tid), **({'swap': True} if changed else {})))
-        except Exception as e:
-            logger.info(f'concierge: the CLI was not warmed - {e}'); return False
-        finally: _WARMING.release()
-    if wait: return go()
-    threading.Thread(target=go, daemon=True, name='concierge-warm').start()
-    return False
-
-
-def open_day(store, actor: str = 'owner') -> dict:
-    """The first line of a new chat: the day in a breath, then the buttons that start the walk. Written
-    once per chat - a conversation that already has turns is not re-opened."""
-    tid = general.dock_task(store, actor)[0]['TaskId']
-    if general.chat_rows(store, tid): return {'say': '', 'card': None, 'opened': False}
-    p = funnel.pile(store, force=True)
-    say = day(store, p['items'])
-    chips = walk_chips(len(p['items']))
-    card = {'key': 'brief', 'kind': 'brief', 'lane': 'report', 'title': 'Today', 'n': len(p['items']),
-            'mail': sum(map(lanes.is_mail, p['items'])), 'chips': chips}
-    record(store, tid, 'assistant', say, card)
-    return {'say': say, 'card': card, 'chips': chips, 'opened': True}
 
 
 def _live(store) -> list:
@@ -3145,8 +2999,8 @@ def last_word(llm, system: str, table: str, text: str, reads) -> tuple:
     """(reply, options) once the look-ups ran out: the model answers from what they found, in one call with no tools (FINAL_READ). An answer
     that is still only a look-up - its words a preamble ("Checking.") - or none at all is OUT_OF_READS."""
     seen = '\n\n'.join(f"{c['kind']} said:\n{_cut(f, read_chars(c['kind']))}" for c, f in reads[-3:])
-    try: raw = _view_lines(str(llm(system, f"{table}What your look-ups found:\n{seen}\n\nThe owner asked: {text}\n{FINAL_READ}",
-                                   max_tokens=MAX_TOKENS) or '').strip())
+    try: raw = str(llm(system, f"{table}What your look-ups found:\n{seen}\n\nThe owner asked: {text}\n{FINAL_READ}",
+                                   max_tokens=MAX_TOKENS) or '').strip()
     except Exception as e: logger.warning(f'concierge: the last answer pass failed - {e}'); raw = ''
     raw, call = parse_call(raw)
     raw, _ = parse_decision(raw)
@@ -3676,10 +3530,8 @@ def call_turn(store, tid: int, call: dict, item: dict | None, text: str, actor: 
         if kind in toolcatalog.ATTACH_AGENT and not ref and not resumes:
             raise CallMiss(f"{kind} puts an agent on a task that already exists - name it (its TQ ref, the one on the table "
                            "included). A new job is task.create_from_text. Nothing was started.")
-        # ...the table's task - or its mail's, made since the row was read (Should be a task, pressed a moment ago) - or the task page on screen
-        vi = ((_TURN.get() or {}).get('view') or {}).get('item') or {}
-        seen = re.search(r'(\d+)', str(vi.get('ref') or '')) if vi.get('kind') == 'task' and not it else None
-        t = int(ref.group(1)) if ref else it.get('tid') or _task_of_mail(store, it.get('mid')) or (int(seen.group(1)) if seen else None)
+        # ...the table's task - or its mail's, made since the row was read (Should be a task, pressed a moment ago)
+        t = int(ref.group(1)) if ref else it.get('tid') or _task_of_mail(store, it.get('mid'))
         # ...and A MAIL WITH NO TASK, HANDED TO A PERSON on the desk (the owner, 2026-11-03): Hand it to a person lives on a task, so "send this to
         # Gail" over an FYI makes its task first - on the owner's list, nothing taught, nothing sent - and its form comes up filled in
         if not t and not ref and kind == 'task.handoff' and routes() and it.get('mid') and not it.get('tid'):
@@ -3870,24 +3722,6 @@ REPORT_SAYS = {'report.run': 'run it', 'report.rerun': 'run it again', 'report.p
 # shelf, a page that lists them all. A routine's own page carries both (WorkflowEditor), so a routine still opens at itself
 ON_ITS_ROW = {'report.run': 'press Run now on its row', 'report.rerun': 'press Run now on its row', 'report.pause': 'its row has the switch that turns it off',
               'report.resume': 'its row has the switch that puts it back on'}
-# ...and OVER ITS OWN OPEN PAGE the act is pointed at there (the owner, 2026-11-02): a report's builder wears its row's Run now and switch in its
-# header, as a routine's page always did - "run it" over the AP ageing's builder sent the owner to the shelf for a button on screen. Pointed
-# at, never pressed: the page is his (the owner, 2026-11-18)
-ON_PAGE = {'report.run': 'Run now', 'report.rerun': 'Run now', 'report.pause': 'off', 'report.resume': 'on'}
-def on_its_page(sid: int, kind: str, named: str) -> tuple:
-    """(the point at what does `kind` to the report open on screen - {} when it is done already, the line that says so); (None, '') when that
-    page is not the one up, or has no such button or switch (a run already going greys Run now)."""
-    view = (_TURN.get() or {}).get('view') or {}
-    vi = view.get('item') or {}
-    if kind not in ON_PAGE or view.get('area') != 'reports' or vi.get('kind') != 'report' or str(vi.get('id')) != str(sid): return None, ''
-    if ON_PAGE[kind] == 'Run now':
-        b = next((b for b in view.get('buttons') or [] if str(b.get('label') or '').strip() == 'Run now' and b.get('enabled') is not False), None)
-        return ({'op': 'point', 'target': b['id']}, f'Run now on {named} is lit - press it to run it.') if b else (None, '')
-    f = next((f for f in view.get('fields') or [] if f.get('kind') == 'switch' and str(f.get('label') or '').endswith(' on its clock')), None)
-    if not f: return None, ''
-    if f.get('value') == ON_PAGE[kind]: return {}, f'{named} is already {ON_PAGE[kind]} its clock.'
-    return {'op': 'point', 'target': f['key']}, f"Its clock's switch is lit - switch it {ON_PAGE[kind]} there."
-
 
 # A LIST OF PEOPLE IS EACH OF THEM (2026-11-17: "email Erin and Gail that ..." was looked up as one person called "Erin, Gail", found
 # nobody, and the message was never drafted): the list's grammar - commas, semicolons, "and", "&" outside a quoted display name - is split
@@ -4071,12 +3905,6 @@ def _route(store, tid: int, kind: str, target: int, params: dict, named: str, it
     if tk == 'connector':
         typ = str(params.get('type') or '') or next((c['type'] for c in appfacts.connections(store) if c['connector_id'] == target), '')
         if typ: return _page(store, tid, table, f'#connector={typ}', f"Opened {named or typ}'s card under Connections - {CONN_SAYS.get(kind, 'change it')} there.")
-    # A REPORT'S OWN PAGE UP, its act is pointed at there (on_its_page): its Run now, its switch - lit for his press
-    op, said = on_its_page(target, kind, named) if tk == 'source' and target else (None, '')
-    if said:
-        if op: turn = _TURN.get(); turn['view_ops'] = (turn.get('view_ops') or []) + [op]
-        record(store, tid, 'assistant', said)
-        return {'say': said, 'options': [], 'chips': [], 'decision': None}
     on, b = _row_button(store, kind, target, params, table)
     # ...and over the report's own run on the table too, when its row has no button for the act: "run it" (report.run) there was refused
     # as having no button, while Run now waited on the shelf a page away (2026-11-02)
@@ -5938,37 +5766,18 @@ def _rail_block(p: dict, cap: int = RAIL_CAP, store=None) -> str:
     return f'{RAIL_HEAD}\n' + '\n'.join(rows) + more + whole + owed       # what it is for is said once (TURN_GUIDE)
 
 
-def _view_lines(raw: str) -> str:
-    """The model's VIEW lines taken off its answer and kept on the turn (pageview.take): checked against the page it was shown, a send
-    turned into a point, a secret refused. Without a view on the turn they are dropped - nothing asked it about a page."""
-    from . import pageview
-    turn = _TURN.get()
-    text, ops = pageview.take(raw, turn.get('view'))
-    if ops: turn['view_ops'] = (turn.get('view_ops') or []) + ops[:pageview.MAX_OPS - len(turn.get('view_ops') or [])]
-    return text
-
-
 def handle_of(i: dict) -> str:
     """What the model names a row by: its task's TQ ref, else its message's m-number, else its pile key."""
     return i.get('ref') or (f"m{i['mid']}" if i.get('mid') else '') or str(i.get('key') or '')
 
 
 def say(store, text: str, key: str = None, llm=None, actor: str = 'owner', trace=None, cancel=None, item: dict | None = None,
-        open_card: str | None = None, images: list | None = None, view: dict | None = None) -> dict:
-    from . import demo, pageview
-    # THE PAGE ON SCREEN, when the owner asked with one up (pageview.py, 2026-10-30): read again as the server's own - secrets dropped
-    # whatever the page sent
-    token = _TURN.set({'view': pageview.clean(view)})
+        images: list | None = None) -> dict:
+    from . import demo
+    token = _TURN.set({})
     # ...the demo's script answers only its suggestions, and its "only those" line carries them as chips (demo.with_prompts)
-    try:
-        out = demo.with_prompts(_say(store, text, key, llm, actor, trace, cancel, item, open_card, images))
-        # ...and what it does on the page rides the answer, for the page to run through its own buttons
-        if _TURN.get().get('view_ops'): out = {**out, 'view_ops': _TURN.get()['view_ops']}
-        return out
-    finally:
-        _TURN.reset(token)
-        # ...and the turn may have changed the instructions the chat's CLI runs on: the next ask finds the new one already up (warm)
-        if llm is None and DELIVERY.get() == DESK: warm(store, actor, changed=True)
+    try: return demo.with_prompts(_say(store, text, key, llm, actor, trace, cancel, item, images))
+    finally: _TURN.reset(token)
 
 
 def shown_files(paths) -> str:
@@ -6022,7 +5831,7 @@ class _Timed:
 
 
 def _say(store, text: str, key: str = None, llm=None, actor: str = 'owner', trace=None, cancel=None, item: dict | None = None,
-         open_card: str | None = None, images: list | None = None) -> dict:
+         images: list | None = None) -> dict:
     """The owner's words, answered briefly - about the item on the table when there is one. The MODEL interprets
     them (PW-121): a question is answered, a subject named is pulled in, and a decision brings its item up with the
     row's own button for it lit (routes, 2026-10-19) - on a phone, a proposal answered yes or no - except Next, which
@@ -6055,7 +5864,7 @@ def _say(store, text: str, key: str = None, llm=None, actor: str = 'owner', trac
     # mark, so the Advisor's decision and SELECT's values, read after it, each rebuilt the whole pipe this turn had just built - 150-260 ms
     # of every typed turn on a fresh home before the model was asked, more on a real mailbox. Read here they take the build above; the
     # conversation so far is read here too, so it holds what came before this line and never the line itself, said again below it.
-    from . import toolcatalog, pageview
+    from . import toolcatalog
     own_cli = llm is None and is_cli(store)
     llm = _brain_for(store, tid, llm, trace, cancel)
     if llm and not own_cli: llm = _Timed(llm, cancel)     # the turn's one clock (TURN_WAIT)
@@ -6100,7 +5909,6 @@ def _say(store, text: str, key: str = None, llm=None, actor: str = 'owner', trac
         # reports.list, connections.list and settings.list read them when a turn needs them.
         # ...and the Hub is a tool too (hub.publish), not an envelope taught every turn (2026-09-25)
         system = turn_system(store, llm, tid)
-        on_page =f"{pageview.block(turn['view'])}\n" if turn.get('view') else ''
         # THE CANVAS FIRST (canvas_block): the table's stage, ask, lit button and row by id, then what this walk put down - the Advisor's
         # decision read once (adv_d, above), for the lit button there and the "why?" line under the facts
         # the pipe's own SELECT values ride the turn, not the index (toolcatalog.select_values): they move with every mail
@@ -6113,17 +5921,6 @@ def _say(store, text: str, key: str = None, llm=None, actor: str = 'owner', trac
                       # ...said whole once per conversation, then "unchanged" while it is (rail_for_turn - the owner, 2026-10-27)
                       + (f"{rail_sent}\n\n" if (rail_sent := rail_for_turn(llm, tid, rail := _rail_block(p, store=store))) else '')
                       + (f"CONVERSATION SO FAR:\n{so_far}\n\n" if so_far else '')
-                      # THE CARD BROWSED OPEN in the canvas (the canvas redesign, 2026-09-29): "this", "it", "set it up"
-                      # mean that card - a connector, a settings group, a report - when no item is on the table
-                      # ...or the PAGE open with nothing opened on it (2026-10-01): a question over the Connections wall is about connections
-                      # ...and WHAT IS ON IT, when the page sent it (pageview.block): fenced as page content, with how to act on it
-                      + (f"{pageview.block(turn['view'])}\n" if turn.get('view') else '')
-                      + (f"ON SCREEN NOW: {_cut(open_card, 300)} - 'this' and 'here' mean what is on screen: answer about it first; its own operations set it up\n\n" if open_card and not item and not turn.get('view') else '')
-                      # ...and a page opened BESIDE the item keeps the item on the table: the Assistant's own "turn off background sync" opened
-                      # Settings, and the next "mark this done" went out about nothing (verify, 2026-10-19). Both are said; their words say which
-                      # ...under that page, out of sight: "show me TQ-0003" over Connections answered and left it covered (2026-10-19 UI walk, G5)
-                      + (f"OPEN BESIDE IT: {_cut(open_card, 300)} - the item is still on the table, under that page; 'this' is whichever of the two "
-                         f"their words fit{under_page(item)}\n\n" if open_card and item else '')
                       # ...the row's buttons are the CANVAS's now, by id; the Advisor's evidence stays, for "why?"
                       + ((f"{adv}\n\n" if (adv := _advice_block(store, item, adv_d)) else '') if item else '')
                       + f"{OWNER_SAYS}{text}\n"
@@ -6131,7 +5928,7 @@ def _say(store, text: str, key: str = None, llm=None, actor: str = 'owner', trac
                       + (f"{shown_files(images)}\n" if images else '')
                       # ...and WHAT A FILE SAYS, read here (attachtext): the API brain cannot open a path, and the CLI one runs with its tools off
                       + (f"{said}\n" if images and (said := attachtext.block(attachtext.of_paths(images), 'WHAT THE ATTACHED FILES SAY')) else ''))
-        raw, call = parse_call(_view_lines(str(llm(system, asked, max_tokens=MAX_TOKENS) or '').strip()))
+        raw, call = parse_call(str(llm(system, asked, max_tokens=MAX_TOKENS) or '').strip())
         rail_read(llm, tid, rail, rail_sent)
         # A LOOK-UP runs at once and comes straight back, because it changes nothing and waits for
         # nobody. The model then answers with what it read - one round only, so a question can never
@@ -6149,10 +5946,9 @@ def _say(store, text: str, key: str = None, llm=None, actor: str = 'owner', trac
             queries.append(query)
             then = (LAST_READ if last else
                     'Another look-up CALLed runs now.')
-            # ...with the page still in front of it: "turn off the digest" reads settings.list, then sets the switch it found (pageview)
-            raw = _view_lines(str(llm(system, f"{table}\n\nYou looked up {call['kind']} and it says:\n{_cut(found, read_chars(call['kind']))}\n\n"
-                                  f"{tried}{on_page}The owner asked: {text}\n{then}{SUMMARY_GUIDE if call['kind'] in SUMMARY_READS else ''}",
-                          max_tokens=answer_tokens(call['kind'])) or '').strip())
+            raw = str(llm(system, f"{table}\n\nYou looked up {call['kind']} and it says:\n{_cut(found, read_chars(call['kind']))}\n\n"
+                                  f"{tried}The owner asked: {text}\n{then}{SUMMARY_GUIDE if call['kind'] in SUMMARY_READS else ''}",
+                          max_tokens=answer_tokens(call['kind'])) or '').strip()
             return parse_call(raw)
         got, call, reads = look_rounds(store, item, call, again, on_read=lambda c: (_strays(item, c), trace and trace('tool', c['kind'], {'params': c['params']})))
         if reads: raw, did_read = got, True
@@ -6166,7 +5962,7 @@ def _say(store, text: str, key: str = None, llm=None, actor: str = 'owner', trac
         # A BROKEN ANSWER IS ASKED AGAIN, ONCE (gate): what it acted on stands; only the words are asked for again, then a plain line
         reply, broken = gate(reply)
         if broken and not call and not decision:
-            again = _view_lines(str(llm(system, asked + "\n\nYOUR LAST ANSWER WAS CUT OFF in the middle. A CALL is one whole line at the end.", max_tokens=MAX_TOKENS) or '').strip())
+            again = str(llm(system, asked + "\n\nYOUR LAST ANSWER WAS CUT OFF in the middle. A CALL is one whole line at the end.", max_tokens=MAX_TOKENS) or '').strip()
             again, call = parse_call(again)
             # ...ONE look-up on the retry, then its answer: a clean "CALL sender.read" asked again was dropped, and "who is <a sender>"
             # ended in "I didn't get an answer to that one" (the live audit, 2026-11-02). A second is still never run here
@@ -6174,8 +5970,8 @@ def _say(store, text: str, key: str = None, llm=None, actor: str = 'owner', trac
                 did_read = True; _strays(item, call)
                 found = _read(store, item, call)
                 trace and trace('tool', call['kind'], {'params': call['params']})
-                again = _view_lines(str(llm(system, f"{table}\n\nYou looked up {call['kind']} and it says:\n{_cut(found, read_chars(call['kind']))}\n\n"
-                                            f"{on_page}The owner asked: {text}\n{LAST_READ}", max_tokens=answer_tokens(call['kind'])) or '').strip())
+                again = str(llm(system, f"{table}\n\nYou looked up {call['kind']} and it says:\n{_cut(found, read_chars(call['kind']))}\n\n"
+                                            f"The owner asked: {text}\n{LAST_READ}", max_tokens=answer_tokens(call['kind'])) or '').strip()
                 again, call = parse_call(again)
             if call and toolcatalog.runs_now(call['kind']): call = None              # no second round of look-ups on a retry
             again, decision = parse_decision(again)
@@ -6185,7 +5981,7 @@ def _say(store, text: str, key: str = None, llm=None, actor: str = 'owner', trac
         if broken and not call and not decision: reply, options = LOST, []
         # ...and the words it wrote around that last call are a PREAMBLE, never the answer: "I'm handing it to the analyst -
         # you'll confirm it on the card" was shown with no card behind it (2026-10-06)
-        if out_of_reads and not decision: reply, options = last_word(llm, system, f'{table}\n\n{on_page}', text, reads)
+        if out_of_reads and not decision: reply, options = last_word(llm, system, f'{table}\n\n', text, reads)
         _remember_sid(store, tid, llm)
     except Exception as e:
         logger.warning(f'concierge: the model pass failed - {e}'); failed = e
@@ -6224,7 +6020,7 @@ def _say(store, text: str, key: str = None, llm=None, actor: str = 'owner', trac
                 ask = (f"{table}\n\nYou asked Taskuary for {call['kind']} {json.dumps(call.get('params') or {}, default=str)[:400]} and it "
                        f"answered: {miss}\n\nThe owner asked: {text}\nThat answer is Taskuary's to you; a look-up finds the right name.")
             try:
-                raw = _view_lines(str(llm(system, ask, max_tokens=MAX_TOKENS) or '').strip())
+                raw = str(llm(system, ask, max_tokens=MAX_TOKENS) or '').strip()
             except Exception as e:
                 logger.warning(f'concierge: the retry pass failed - {e}'); raw = ''
             raw, call = parse_call(raw)
@@ -6238,7 +6034,7 @@ def _say(store, text: str, key: str = None, llm=None, actor: str = 'owner', trac
             # what happened, in their words. The filler around a dropped call is never kept - it promises a card that is not there.
             why = miss or 'the look-ups ran out before it was found'
             ask = (f"{table}\n\nThe owner asked: {text}\nIt was not done - Taskuary answered you: {why}\nNo CALL runs now.")
-            try: raw = _view_lines(str(llm(system, ask, max_tokens=MAX_TOKENS) or '').strip())
+            try: raw = str(llm(system, ask, max_tokens=MAX_TOKENS) or '').strip()
             except Exception as e: logger.warning(f'concierge: the last pass failed - {e}'); raw = ''
             raw, call = parse_call(raw)
             raw, decision = parse_decision(raw)
@@ -6263,10 +6059,6 @@ def _say(store, text: str, key: str = None, llm=None, actor: str = 'owner', trac
     # "Nothing is on the table ... name the one you mean" - the owner had named it, and so had the model (2026-10-06). The
     # named item is the target, exactly as it is when something else is on the table.
     target_item, elsewhere = item, False
-    # ...and NOTHING ON THE TABLE BUT A TASK ON SCREEN: the page sent its view, and its item is the task the owner is looking at. A live
-    # "mark it done" / "send it" with TQ-0004's page up called close / approve bare and was answered "Nothing is on the table" (2026-11-02)
-    vi = (turn.get('view') or {}).get('item') or {}
-    if decision and not item and not decision.get('on') and verb != 'next' and vi.get('kind') == 'task' and vi.get('ref'): decision['on'] = vi['ref']
     # AN `on` THAT IS NO ROW goes back to the model once, with the rail in front of it, to name the handle - code does not guess
     # which row its words meant (2026-10-08)
     if decision and decision.get('on') and _resolve_named(store, decision['on'], item) == '?' and llm:
@@ -6491,10 +6283,9 @@ def _say(store, text: str, key: str = None, llm=None, actor: str = 'owner', trac
         if unreal_refs(store, reply, text): reply = ''
         options = [o for o in options if not unreal_refs(store, o, text)]
     # a brain that answered with nothing is not "no AI": say what happened, never the missing-connector line
-    # A BRAIN THAT SAID NO WORDS IS NEVER ANSWERED WITH THE TABLE'S STORY: "Help me set up Any mailbox (IMAP)" came back as VIEW lines alone,
+    # A BRAIN THAT SAID NO WORDS IS NEVER ANSWERED WITH THE TABLE'S STORY: "Help me set up Any mailbox (IMAP)" came back with none,
     # and the item's facts filled the gap - a bank's mail, told over a question about a mailbox (TQ-1251; the owner: "it's really dumb").
-    # What it did on the page is its answer (the steps draw under it); with nothing done either, it says it got no answer
-    if not reply and turn.get('view_ops'): return {'say': '', 'options': [], 'chips': [], 'decision': None}
+    # It says it got no answer
     if not reply:
         say_ = NO_ANSWER
         rec('assistant', say_)

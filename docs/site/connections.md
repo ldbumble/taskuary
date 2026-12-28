@@ -26,7 +26,7 @@ Secrets are write-only in the interface: you can replace a password, never read 
 database connection string may contain `{password}` so the saved password stays separate from the
 readable part of the configuration.
 
-A key or a password goes on its card, never into the Assistant's chat. Ask the Assistant on a card and it
+A key or a password goes on its card, never into a chat. **Set up with AI** on the card
 fills the other boxes and presses **Test** for you; a secret box is yours to paste into.
 
 ## The five roles

@@ -102,7 +102,7 @@ again while two of its ideas still wait on you, and the setting `lookout_every_d
 looks. The Advisor checks every 15 minutes whether a pass is due, separately from its report runs.
 Switching the Advisor report off under Reports stops the pass too.
 
-**Asking for a pass now.** You don't have to wait for the day to come round. Ask the Assistant -
+**Asking for a pass now.** You don't have to wait for the day to come round. Ask the Assistant from your phone -
 *look for ideas for my job now*, or *run the advisor ideas* - and it starts a pass in the
 background. The reply says it started; when the pass finishes, a second line in the same chat says
 how many ideas it raised and how many the second look held back. The ideas land under **Advisor**

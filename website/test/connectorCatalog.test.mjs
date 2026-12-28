@@ -67,7 +67,7 @@ test("a card's Profile picker shows his pick at once, whatever row its page stil
 test("one system connected twice is one card saying how many, and a link to either connection finds it", async () => {
   const { oneCardPerType } = await import("../src/connectorCatalog.js");
   const groups = [{ title: "Databases", cards: [
-    { key: "s1", id: 1, type: "mssql", channel: "mssql", sys: "Microsoft SQL Server", title: "Northwind ledger", desc: "connection ✓ · 1 report", remove: {} },
+    { key: "s1", id: 1, type: "mssql", channel: "mssql", sys: "Microsoft SQL Server", title: "Northwind ledger", desc: "1 report uses it", state: "on", remove: {} },
     { key: "s2", id: 2, type: "mssql", channel: "mssql", sys: "Microsoft SQL Server", title: "Northwind portal", state: "failing", desc: "connection: not answering", haystack: "portal" },
     { key: "d3", id: 3, type: "postgresql", channel: "postgresql", title: "PostgreSQL", desc: "not set up" },
     { key: "pgraphql", type: "graphql", channel: "graphql", title: "graphql", planned: true }]}];

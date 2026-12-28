@@ -129,9 +129,6 @@ export function lineKeys(messages = []) {
   }
   return keys;
 }
-// ...and the owner's pick of it ("Show me ..." from the rail) is said once too: picking between two rows added another line per pick, the
-// same title twice and more (verify, 2026-10-19). The pick is the page's own line - the server never records it - so the last stands
-export const pickLine = (messages = [], line) => (line?.pick ? [...messages.filter((m) => !(m.role === "user" && m.pick === line.pick)), line] : [...messages, line]);
 export function oneCopy(messages = []) {
   const keys = messages.map(itemKey), all = keys.filter(Boolean);
   if (new Set(all).size === all.length) return messages;
@@ -145,20 +142,6 @@ export function oneCopy(messages = []) {
 // carrying the item gets the button's own label. Nothing found, nothing changes - and still no line.
 const holds = (m, it) => !!m?.card && m.role === "assistant" && !m.proposal && !NOT_ITEM.has(m.card.kind)
   && ((!!it?.key && m.card.key === it.key) || (it?.tid != null && it.tid !== "" && String(m.card.tid ?? "") === String(it.tid)));
-// ...but THE CHAT POP-UP HAS NO CARD TO WEAR THE BADGE (the owner, 2026-10-27: it "disappeared when done", and Show the last answer was
-// "useless"): a turn that only lit or pressed left the owner's own line alone in it. Its receipt says what was done and where, read off the
-// act's own result - the server's line when it gave one - one sentence for every act, never one per verb. {text, status} for a receipt line
-export function actReceipt(data = {}, tableKey = null) {
-  const act = data.pressed || data.light || null;
-  const where = !act ? "" : act.key && act.key === tableKey ? "this task" : act.ref || "this task";
-  const said = String(act?.line || data.receipt || "").trim();
-  if (said) return { text: said, status: data.pressed ? "done" : "warn" };
-  if (!act) return { text: "No answer came back on that - nothing was changed.", status: "warn" };
-  if (!act.label) return { text: `Opened ${where}.`, status: "warn" };
-  return data.pressed ? { text: `${act.label} - ${where}${act.note ? `: ${act.note}` : ""}.`, status: "done" }
-    // ...with the day the words named (trust audit F4, 2026-10-28): "remind me Monday" said only "Remind me is ready", the day lost
-    : { text: `${act.label}${act.day?.day ? ` (${act.day.day})` : ""} is ready on the row for ${where} - yours to press.`, status: "warn" };
-}
 // ...and a Close with a note carries its note (`note`), drawn after the badge (the owner, 2026-10-23: "write on it marked done with note")
 export function pressLine(messages = [], it, label, note = "") {
   if (!label) return messages;
@@ -171,20 +154,6 @@ const chipsHeld = (m) => m?.chips || m?.card?.chips || [];
 export function pressChip(messages = [], chip) {
   const at = messages.map((m) => chipsHeld(m).some((c) => sameChip(c, chip))).lastIndexOf(true);
   return at < 0 ? messages : messages.map((m, i) => (i === at ? { ...m, pressed: chip.label, chips: chipsHeld(m).filter((c) => !sameChip(c, chip)) } : m));
-}
-// THE PILL COUNTS ONE THING (the owner, 2026-11-10: "i still see the assistant gets numbers in the corner of messages that happens on
-// tasks ... the agents don't tell the assistant anything unless you ask assistant questions"): answers to what the owner asked it that came
-// after he last had the window in view (`seen`) - one per question, its first answering line. A line nobody asked for (a press's receipt, an
-// older chat's history, anything a task said) is never a number. Nothing seen yet: only this session's answers, never a reload's history
-const SESSION_LINE = /^(a|s|d|r|context)\d/;
-export function unseenAnswers(lines = [], seen = null) {
-  const at = seen == null ? -1 : lines.findIndex((m) => m?.id === seen || m?.commentId === seen);
-  let asked = false, n = 0;
-  lines.forEach((m, i) => {
-    if (m?.role === "user") asked = true;
-    else if (asked && (m?.role === "assistant" || m?.role === "receipt")) { asked = false; if (i > at && (at >= 0 || SESSION_LINE.test(String(m.id)))) n += 1; }
-  });
-  return n;
 }
 // the badge's label: the page's own at the press, the server's stamp after a read
 export const pressedOf = (m) => m?.pressed || m?.card?.pressed || "";
@@ -200,3 +169,17 @@ const readOnNext = (c) => READ_ON_NEXT.has(c?.lane) || c?.kind === "agentdone" |
 // the word on its button and the badge it wears after. A closed task's news is not one - Next does not read it (railwalk.kind_of)
 const allRead = (c) => c?.kind === "fyis" || (c?.kind === "fyi" && c?.lane === "fyi" && !c?.closed);
 export const nextBadge = (card) => btn("next", allRead(card) ? "batch" : readOnNext(card) ? "read" : undefined);
+
+// WHAT THE PAGE DRAWS OF ITS CONVERSATION: the cards. There is no box to talk in here, so a line of talk - a receipt, a sentence - is not
+// drawn, but for the one he has to see: a press that failed, or one with a way on under it. The newest of those stands under the item it came
+// after, and goes when he moves on, so they never pile up over the table.
+// markers the server writes on a line that are NOT cards (concierge.SETUP_QUESTIONS): the line is its words
+const NOTE_KINDS = new Set(["setup_questions", "words"]);
+export const talkLine = (m) => m?.role === "user" || m?.role === "receipt"
+  || (m?.role === "assistant" && !m.proposal && (!m.card || NOTE_KINDS.has(m.card.kind)));
+const mustSee = (m) => !!m?.stays || (m?.role === "receipt" ? (m.status || "done") !== "done" || !!m.chips?.length
+  : m?.role === "assistant" && !String(m.text || "").trim() && !!m.chips?.length);
+export const drawnLines = (messages = []) => {
+  const from = messages.findLastIndex((m) => !talkLine(m)), keep = messages.findLastIndex((m, i) => i > from && mustSee(m));
+  return messages.filter((m, i) => !talkLine(m) || i === keep);
+};

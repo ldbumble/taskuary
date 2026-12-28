@@ -89,7 +89,7 @@ function Row({ hit, words, on, id, onPick, onTask, onHover, onMessage }) {
   const under = [...m, hit.why, hit.snippet].filter(Boolean).join(" · ");
   return (
     // ...named by its title and kind, and a press to the Assistant (pageView data-tq-view-press): "open the first hit" clicks it here
-    <Box ref={ref} id={id} role="option" aria-selected={on} data-tq-search-hit={hit.id} data-tq-view-press="" aria-label={`${hit.title || "untitled"} (${kindOf(hit).label}${closed ? ", closed" : ""})`}
+    <Box ref={ref} id={id} role="option" aria-selected={on} data-tq-search-hit={hit.id} aria-label={`${hit.title || "untitled"} (${kindOf(hit).label}${closed ? ", closed" : ""})`}
       onClick={() => onPick(hit)} onMouseMove={onHover} onMouseDown={(e) => e.preventDefault()}
       sx={{ display: "flex", gap: 1.25, alignItems: "center", px: 1.25, py: 0.85, mx: 0.75, borderRadius: "8px", cursor: "pointer", bgcolor: on ? "var(--tq-inset, #f0ebe3)" : "transparent" }}>
       <Box sx={{ width: 20, display: "flex", justifyContent: "center", flexShrink: 0 }}>

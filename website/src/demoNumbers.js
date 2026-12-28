@@ -61,8 +61,6 @@ export function installNumbersWorkflow(state, assistant, at = Date.now()) {
   assistant.pile.muted=0; assistant.pile.rules=[];
   // Start at the real welcome screen. The owner's Walk me through action surfaces the request.
   assistant.messages = [];
-  assistant.transcripts[assistant.activeTaskId] = assistant.messages;
-  assistant.chats = [{ taskId: assistant.activeTaskId, title: 'Try one request', at: created, started: created, turns: 0, seen: 0, mail: 0, minutes: 0, open: true }];
   if (state['/api/calendar/today']) state['/api/calendar/today'].events = [];
   for (const key of ['/api/terminals', '/api/runs/live', '/api/board/notes']) {
     if (state[key]) state[key].data = [];

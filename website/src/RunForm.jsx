@@ -13,7 +13,6 @@ import { PromptBox } from "./AgentSummary.jsx";
 import { useWords } from "./SuggestChips.jsx";
 import { cannotStart, useCapabilities } from "./capabilities.js";
 import { choice, label as btn } from "./buttons.js";
-import { useViewExtras } from "./pageView.js";
 import { BORDER, FAINT, INK } from "./theme.jsx";
 import { MESSAGE } from "./kinds.js";
 
@@ -42,9 +41,7 @@ export function RunForm({ title, picker, note, words, pics, placeholder = ASK_WH
 // THE BOX ON AN ITEM WITH NO TASK PAGE - an email, an fyi, a report run on the walk. It holds its own answers and hands them to
 // `onStart({ verb, kind, text, agent, brain, pick, model })`; the caller runs the start through its own road and the box closes
 // when that resolves. `coding`: the kind the door asked for - the coding agent only where a coding tool is connected.
-// `view`: { item, title } - the box is the page the pop-up Assistant reads while it is open (pageView.js): its words box and its Send to agent,
-// so "prep me for this meeting: pull the open issues with these people" fills it and starts it as the owner would (the owner, 2026-11-02)
-export function AgentAsk({ coding: wantCoding = false, title, what, placeholder = ASK_WHAT, onStart, onClose, inline = false, view = null }) {
+export function AgentAsk({ coding: wantCoding = false, title, what, placeholder = ASK_WHAT, onStart, onClose, inline = false }) {
   const caps = useCapabilities(), canCode = !!caps.coding;
   const { models, brainList, brainModels, generalBrains, agentsRead, codingReady } = useAgents();
   const [general, setGeneral] = useState(!(wantCoding && canCode));
@@ -55,7 +52,6 @@ export function AgentAsk({ coding: wantCoding = false, title, what, placeholder 
   const [busy, setBusy] = useState(false), [err, setErr] = useState("");
   const why = cannotStart(caps, { coding, read: agentsRead, codingReady });
   const box = useRef(null);
-  useViewExtras(box, view ? { item: view.item, title: view.title } : {});
   useEffect(() => { box.current?.scrollIntoView?.({ block: "nearest", behavior: "smooth" }); }, []);
   const swap = (g) => { setGeneral(g); setRun({ agent: "", brain: "", pick: "", model: "" }); };
   const start = async () => {
@@ -69,7 +65,7 @@ export function AgentAsk({ coding: wantCoding = false, title, what, placeholder 
   };
   const verb = coding ? "coding_agent" : "regular_agent";
   return (
-    <Box ref={box} data-tq-agent-ask="" data-tq-view={view ? "agent" : undefined} data-tq-view-label={view?.title} sx={inline ? { p: 1.5, border: "1px solid var(--tq-border, #d5d0c7)", borderRadius: "12px", bgcolor: "var(--tq-panel, #fffdfb)" } : {}}>
+    <Box ref={box} data-tq-agent-ask="" sx={inline ? { p: 1.5, border: "1px solid var(--tq-border, #d5d0c7)", borderRadius: "12px", bgcolor: "var(--tq-panel, #fffdfb)" } : {}}>
       <RunForm title={title || btn(verb)} words={text} pics={pics} autoFocus placeholder={placeholder}
         sx={inline ? { mt: 0, pt: 0, borderTop: 0 } : {}}
         note={what}

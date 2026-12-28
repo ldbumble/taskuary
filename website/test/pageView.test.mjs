@@ -1,16 +1,7 @@
-// THE ASSISTANT READS THE PAGE AND BRINGS THINGS UP - IT NEVER WORKS IN THEM (the owner, 2026-11-18: "it should just open the task, not do
-// anything on the tasks. That's on the agent to do"). The page's half of taskuary/pageview.py.
+// THE VIEW ON SCREEN: which root is the page he is looking at (pageView.js), so an agent's button lights there.
 import assert from "node:assert/strict";
-import fs from "node:fs";
 import test from "node:test";
-import { currentRoot, isSecret, run, typingOnPage } from "../src/pageView.js";
-
-const read = (name) => fs.readFileSync(new URL(`../src/${name}`, import.meta.url), "utf8");
-
-test("a secret is known by its key or the words on its box", () => {
-  for (const [k, l] of [["Secret", ""], ["client_secret", "Client secret"], ["x", "bot token (xoxb-…)"], ["api_key", ""], ["pw", "Password"]]) assert.equal(isSecret(k, l), true, k);
-  for (const [k, l] of [["poll_seconds", "Check every (seconds)"], ["title", "Title"], ["region", "Region"]]) assert.equal(isSecret(k, l), false, k);
-});
+import { currentRoot } from "../src/pageView.js";
 
 // A DIALOG OVER THE PAGE IS THE PAGE (the owner, 2026-11-02): Search everything, the Hub's Write one and the bell's list sit in a portal
 // over a wider page - the widest root in sight was "the page", so the Assistant read the Hub beneath while the owner looked at the dialog
@@ -29,16 +20,3 @@ test("a dialog open over the page is the view, the one opened last on top; with 
   } finally { Object.assign(globalThis, was); }
 });
 
-test("a page opened for the owner is named in the step without the model's note on what is open", async () => {
-  const { shownTitle } = await import("../src/pageView.js");
-  assert.equal(shownTitle("the Reports page, Reports section - nothing opened on it yet"), "the Reports page, Reports section");
-  assert.equal(shownTitle("Badge swipes by site 9"), "Badge swipes by site 9");
-  assert.equal(shownTitle(undefined), "");
-});
-
-test("the bell's ask is one sentence per stop - a detail's own full stop is not doubled (2026-11-12: \"...this computer is online.. Can you\")", async () => {
-  const { failureAsk } = await import("../src/askAssistant.js");
-  const p = { title: "Vendor mailbox: the last poll failed", detail: "The server's address could not be found. Check that this computer is online." };
-  assert.equal(failureAsk(p), "Vendor mailbox: the last poll failed: The server's address could not be found. Check that this computer is online. Can you look into it and fix it?");
-  assert.equal(failureAsk({ title: "Reports", detail: "It stopped", error: "timeout" }), "Reports: It stopped (timeout). Can you look into it and fix it?");
-});

@@ -149,15 +149,4 @@ class HookOffLoopTests(unittest.TestCase):
         with mock.patch.object(hooks, 'receive', boom): self.assertEqual(asyncio.run(self.hook('Stop')), {'bound': False})
 
 
-class HandsOffTests(unittest.TestCase):
-    def test_the_stream_never_asks_where_the_walk_is_a_phone_locks_nothing(self):
-        # the owner, 2026-10-23: "we used to have that if we were talking on the phone it would lock the screen on desktop but we
-        # should probably get rid of that" - the stream's admission no longer reads the hand-off at all
-        where = []
-        def handoff(st): where.append(on_loop()); return {'channel': 'whatsapp', 'chat': 'x'}
-        with mock.patch.object(remote_assistant, 'handoff', handoff), mock.patch('taskuary.concierge.brain', return_value=None):
-            r = TestClient(server.app).post('/api/concierge/stream', json={'mode': 'next'})
-        self.assertNotEqual(r.status_code, 409)
-
-
 if __name__ == '__main__': unittest.main()

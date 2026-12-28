@@ -18,15 +18,15 @@ const msgOf = (e, fallback) => (e?.response?.status === 404
 
 // `onRaised`: its card is up on the task - the page closes the drawer onto it
 // `said`: {to, note} the owner typed to the Assistant ("send this to gail@...") - To and the words filled in
-export const Handoff = ({ taskId, onRaised, said = null }) => {
-  const [to, setTo] = useState(said?.to || "");
+export const Handoff = ({ taskId, onRaised }) => {
+  const [to, setTo] = useState("");
   const [channel, setChannel] = useState("email");
   // the channels with a connection behind them - the same list + New offers
   const [targets, setTargets] = useState([]);
   useEffect(() => {
     api.get("/api/send-targets").then(({ data }) => setTargets((data.data || []).map((x) => x.channel))).catch(() => {});
   }, []);
-  const [text, setText] = useState(said?.note || "");
+  const [text, setText] = useState("");
   const [busy, setBusy] = useState("");
   const people = useContacts();
   const [err, setErr] = useState("");

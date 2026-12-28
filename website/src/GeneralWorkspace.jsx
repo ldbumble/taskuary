@@ -721,7 +721,7 @@ const PendingStrip = ({ items, now = false, later = "", onRetry = null, onDrop =
 function AssistantThread({ task, onAsked, onStop, selectionRef, attachmentsRef, onClearAttachments, onAttach, onAttachBack, pics = null,
   prompt, onPromptUsed, name = "Taskuary", asking, onAnswer, acts = [], onDraftDecided,
   chat = false, reading = null, came = null, noAi = null, closedLine = "", road = null, cards = null, landing = null, drawCard = null, queued = null,  trustOnRow = false, trustQuiet = false, onHold = null, idle = "", onTrusted, hint = "", placeholder = "",
-  empty = "", seed = null, list = null, reloadList = null, start = null, switchAi = null }) {
+  empty = "", list = null, reloadList = null, start = null, switchAi = null }) {
   // A TASK'S CHAT DRAWS THE SERVER'S LIST (Conversation) - whatever agent works it; this holds the box, what it sent, and the view's end
   const turnName = React.useContext(AgentNameCtx);
   // ...and the turn his Trust started, under it from the press (trustTask.withPressedStart) until this list has its own at work
@@ -970,14 +970,6 @@ function AssistantThread({ task, onAsked, onStop, selectionRef, attachmentsRef, 
   }, [task, list, onAsked, road, sendLine]);
   // ...a coding source keeps Reopen, then Continue, over a closed task (a chat task is typed into to go on, closed or not)
   const closedChat = !chat && ["done", "dropped"].includes(String(task?.Status || ""));
-  // ...and WHAT A CONTINUE LIT FOR THIS TASK SAID (TaskPage `intoChat`): its note, into an empty box, once per press - never over the owner's words
-  const seeded = useRef(null);
-  useEffect(() => {
-    const c = runtime.thread.composer;
-    if (!seed || seeded.current === seed.id) return;
-    seeded.current = seed.id;
-    if (seed.text && !c.getState().text) c.setText(seed.text);
-  }, [seed, runtime]);
   // WHAT IS TYPED AND NOT SENT is this task's, and outlives a reload and this pane drawn afresh (unsent.js): put back into an empty box, kept
   // as it is typed, gone once the box is empty - sent or wiped
   const boxOf = useRef(task.TaskId);
@@ -1104,7 +1096,7 @@ const HOMES = new WeakMap(), NO_ROWS = [];
 const homesOf = (items = NO_ROWS) => HOMES.get(items) || HOMES.set(items, viewHomes(items.filter((x) => x.kind === "turn"))).get(items);
 export function GeneralWorkspace({ task, onSession, onAnswered, compact = false,
   prompt, onPromptUsed, noAiSaid = false, noTools = false, liveSid = "", reread = 0, mails = [], reviews = [],
-  checklist = null, opening = false, next = null, chat = false, came = null, closedLine = "", term = null, landing = null, drawCard = null, queued = null,  onChanged, seed = null, trustOnRow = false, trustQuiet = false, onHold = null,
+  checklist = null, opening = false, next = null, chat = false, came = null, closedLine = "", term = null, landing = null, drawCard = null, queued = null, onChanged, trustOnRow = false, trustQuiet = false, onHold = null,
   made = null, switchAi = null }) {
   // `made`: { list, start } - an item Taskuary made (madeTask): its chat is its own list, nothing on the server to read or poll yet, and its box
   // starts the agent on it. The same chat, rows, cards and box as every task's
@@ -1295,7 +1287,7 @@ export function GeneralWorkspace({ task, onSession, onAnswered, compact = false,
         prompt={ownPrompt || prompt} onPromptUsed={promptUsed}
         asking={asking} onAnswer={answerAsk}
         name={name}
-        acts={actsHere} onDraftDecided={refresh} seed={seed} switchAi={switchAi}
+        acts={actsHere} onDraftDecided={refresh} switchAi={switchAi}
         chat={chat} reading={chat && readingOf(data?.thread || task?.ThreadJson)?.asking
           ? <div className="tq-aui-ask" data-tq-chat-ask="">{readingOf(data?.thread || task?.ThreadJson).asking}</div> : null}
         came={chat ? came : null} closedLine={chat ? closedLine : ""} queued={chat ? queued : null} trustOnRow={trustOnRow} trustQuiet={trustQuiet} onHold={onHold} idle={conv.list?.idle || ""} onTrusted={() => { conv.load(); onAnswered?.(); onChanged?.(); }}

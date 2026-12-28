@@ -5,6 +5,7 @@
 // Keeping the roadmap in data rather than scattering one-off cards through ConnectorsView makes it
 // harder for a category to quietly become empty.
 import catalogue from "../../taskuary/connectorcatalog.json" with { type: "json" };
+import { plural } from "./timeWords.js";
 
 const grouped = {};
 for (const c of catalogue.cards) {
@@ -45,10 +46,10 @@ export const matchCards = (groups, q) => {
 // A CARD'S STATE: what it says outright (`state`), else read off its status line. CONNECTED IS SAID, NEVER ASSUMED (the owner,
 // 2026-11-10: "it says not added but then green. come on"): any line that did not read as off - a vendor MCP card's "not added", a
 // guide card's sentence - fell through to "on" and wore the green ring and the Connected pill. Only a line that says it is on is on:
-// a channel card's "on · ...", a data card's "connection ✓", an agent tool's "added · ...".
+// a channel card's "on · ...", an agent tool's "added · ...". The page's own cards all say their state outright (2026-12-27).
 export const cardState = (c) => (c.state || (c.planned ? "planned" : c.guide ? "guide"
   : /failing|test failed/.test(c.desc) ? "failing"
-    : /^on\b|^added\b|connection ✓/.test(c.desc || "") ? "on" : "off"));
+    : /^on\b|^added\b/.test(c.desc || "") ? "on" : "off"));
 // A SECTION BY THE NAME AN OFFICE MANAGER READS (the audit, 2026-11-15: "Observability" and "Agentic web" on the first run's More
 // connections). The catalogue's own group stays the key - links, the rail's pick and connectorcatalog.json name it - and only what is drawn changes
 const SECTION_SAID = { Observability: "Monitoring & alerts", "Agentic web": "Web search & reading" };
@@ -57,20 +58,48 @@ export const sectionName = (group) => SECTION_SAID[group] || group;
 // which only some cards' reload re-reads - four of five went back to "All profiles" over a tag that was saved). His pick on this card is
 // what stands, shown at once; the row's own tag until he picks. `picked`: {id, slug} of the pick made on this page - null before one, or after a save failed
 export const profileShown = (conn, picked) => (picked && picked.id === conn?.ConnectorId ? picked.slug : conn?.Workstream) || "";
-// WHAT A CARD DOES, in its status line: the roles' shorthand ("trigger + tool") was the catalogue's own vocabulary
+// WHAT A CONNECTED CARD SAYS (2026-12-27): "on · brings in work, agents can use it · 1 of 1 users / chat ids on · checked 5m ago" and "connection ✓ ·
+// 0 reports" said again what the card's border, dot and pill already say, in the settings' own names. A card that is on says what it does, how much it
+// reads and when it last looked; one that is not says why first - and a count only where it tells him something. TWO LINES, EACH ONE THOUGHT: run
+// together they broke wherever the card ran out ("1 / mailbox", "checked / 4m ago"), so the facts have the second line, each fact kept whole
 const ROLE_SAID = { trigger: "brings in work", feed: "shows new items", report: "feeds reports", tool: "agents can use it" };
-// ...and the line itself, in plain words (same audit: "off · trigger + tool · 0/0 mailboxes"): whether it is on, what it does, how many of
-// its mailboxes (chats, tables) are on, and its last check. `c`: the connector's row; `srcs`: its own sources, or null where it has none
-export function cardStatus(c, { roles = [], srcs = null, label = "sources", keyNote = "", read = "", checked = "" } = {}) {
-  const on = (srcs || []).filter((s) => s.Active).length, unit = String(label).split(" — ")[0].toLowerCase();
-  // ...a card on but never signed in, or lapsed, says so first, in the server's words (connectorcatalog.state, sent as State): Gmail's
-  // refused sign-in read "on · ... · last test failed" on Connections while the bell said signed out (2026-11-19)
-  const st = c.State?.state, sign = st === "signed_out" || st === "not_signed_in";
-  return [sign ? c.State.line.toLowerCase() : c.Active ? "on" : c.HasSecret || (srcs || []).length ? "switched off" : NOT_SET_UP,
-    roles.map((r) => ROLE_SAID[r] || r).join(", "),
-    srcs ? (srcs.length ? `${on} of ${srcs.length} ${unit} on` : `no ${unit} yet`) : keyNote,
-    c.LastError ? (st === "signed_out" ? "" : "last test failed") : c.LastSyncAt ? `${read ? `${read} · ` : ""}checked ${checked}` : ""].filter(Boolean).join(" · ");
+// ...all three at once ran to a third line on a narrow card (Shopify, WordPress), so the three are said as one
+const doesOf = (roles) => (["trigger", "report", "tool"].every((r) => roles.includes(r)) ? "feeds tasks, reports and agents" : roles.map((r) => ROLE_SAID[r] || r).join(", "));
+const cap = (t) => t.charAt(0).toUpperCase() + t.slice(1);
+const twoLines = (first, ...facts) => [first, facts.filter(Boolean).map((f) => f.replaceAll(" ", "\u00a0")).join(" · ")].map(cap).filter(Boolean).join("\n");
+// ...what its sources are, one and many, off the settings' own label: "Mailboxes", "Channel IDs", "Chat IDs — only chats flipped ON become work"
+export const unitOf = (label = "") => {
+  const u = String(label).split(/ [—(]/)[0].toLowerCase();
+  if (u === "users / chat ids") return ["person or chat", "people and chats"];
+  const one = u.replace(/ (ids|names)$/, "").replace(/ies$/, "y").replace(/xes$/, "x").replace(/([^s])s$/, "$1");
+  return [one, /y$/.test(one) ? one.replace(/y$/, "ies") : /(x|s|sh|ch)$/.test(one) ? `${one}es` : `${one}s`];
+};
+const countOf = (srcs, label) => {
+  const [one, many] = unitOf(label), n = srcs.length, on = srcs.filter((s) => s.Active).length;
+  return !n ? `no ${many} yet` : on === n ? plural(n, one, many) : `${on} of ${plural(n, one, many)} on`;
+};
+// ...why it is not on, in the server's words where it has them (connectorcatalog.state, sent as State), or "" when it is on and answering
+const whyNot = (c, held) => { const st = c.State?.state;
+  return !c.Active ? (c.HasSecret || held ? "switched off" : NOT_SET_UP) : st && !["connected", "off"].includes(st) ? c.State.line : c.LastError ? "last test failed" : ""; };
+// A channel's card and an AI's. `c`: the connector's row; `srcs`: its own sources, or null where it has none; `keyNote`: a card with no sign-in says so
+export function cardStatus(c, { roles = [], srcs = null, label = "sources", keyNote = "", hasRead = false, checked = "" } = {}) {
+  const why = whyNot(c, srcs?.length), count = srcs ? countOf(srcs, label) : keyNote;
+  if (why) return twoLines(why, srcs?.length ? count : "");
+  // A connector that has read without its own source has no source count to show.
+  return twoLines(doesOf(roles) || "connected", hasRead && srcs && !srcs.length ? "" : count, c.LastSyncAt && `checked ${checked}`);
 }
+// Match the report runner's typed sources or its legacy flat config. Count a report
+// once per connection, even when several of its sources read through that connection.
+export const reportUses = (reports, types, id, defaultId) => reports.filter((cfg) => {
+  const sources = Array.isArray(cfg?.sources) ? cfg.sources.filter((source) => source?.type) : [];
+  return (sources.length ? sources : [cfg]).some((source) => source && types.includes(source.type || "rest")
+    && Number(source.connector_id || defaultId) === Number(id));
+}).length;
+// ...a data source's: the reports that read it, or while none does what it is there for (`about`, connectorLines.js). `tag`: "preview"
+export const dataStatus = (c, { uses = 0, about = "", tag = "" } = {}) => {
+  const why = whyNot(c, uses), used = uses ? `${plural(uses, "report uses", "reports use")} it` : "";
+  return why ? twoLines(why, used) : used ? twoLines(used, tag) : cap([about || "connected", tag].filter(Boolean).join("\u00a0·\u00a0"));
+};
 // A CARD NEVER SET UP SAYS WHAT IT IS FOR (2026-12-26: nearly every AI card read "not set up · agents can use it · no key yet"): its dot and its plain
 // border say it is off, so the two lines it has are its own description, and "not set up" stays in its hover and its name (`status`). Only a
 // card with nothing on it - on, switched off, failing or signed out, a card says that

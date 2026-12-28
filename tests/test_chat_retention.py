@@ -1,19 +1,13 @@
-"""Chat lifecycle and retention (PW-156 to PW-161).
+"""Chat retention (PW-156 to PW-161).
 
-New chat archives the conversation and opens a blank one - it deletes nothing, reads nothing as read,
-and starts no walk. Listing and opening earlier chats is read-only and paginated; the old list marked
-anything past twenty days `dropped` as a side effect of being looked at. Retention is its own daily
-operation with a fifteen-day default the owner can change: it removes only archived guide chats whose
+Retention is its own daily operation with a fifteen-day default the owner can change: it removes only archived guide chats whose
 last word is older than the cutoff - never the open chat, never a real task - and what a chat said
 about a task, confirmed actions, agent results, send outcomes, memories and rules all outlive it.
 """
 import json, unittest
 from datetime import datetime, timedelta
-from unittest import mock
 
-from fastapi.testclient import TestClient
-
-from taskuary import concierge, funnel, general, operations, retention, server, terminal
+from taskuary import concierge, funnel, general, operations, retention
 from taskuary.store import MemoryStore
 
 
@@ -43,67 +37,6 @@ def real_task(s, title='Fix the export'):
     m = s.add_message({'TaskId': t, 'ExternalId': f'x:{title}', 'ConversationId': f'c:{title}', 'Channel': 'email', 'Subject': title, 'FromName': 'Craig',
                        'FromEmail': 'craig@vendor.com', 'SentAt': ago(minutes=30), 'BodyText': 'Rows drop.', 'Status': 'routed'})
     return t, m
-
-
-class NewChatTests(unittest.TestCase):
-    def test_new_chat_archives_deletes_nothing_marks_nothing_and_starts_no_walk(self):
-        s = store(); t, m = real_task(s)
-        with mock.patch.object(terminal, 'live_sessions', return_value=[]):
-            concierge.surface(s, llm=lambda *a, **k: 'Craig wants the export fixed.')       # something on the table
-            old = general.dock_task(s)[0]['TaskId']
-            states = dict(s.funnel_states())
-            with mock.patch.object(server, 'store', s), mock.patch.dict(terminal.SESSIONS, {}, clear=True):
-                c = TestClient(server.app)
-                fresh = c.post('/api/assistant/dock/new').json()
-                self.assertEqual(c.get('/api/concierge').json()['messages'], [])                      # blank, awaiting the owner
-            self.assertEqual(s.get_task(old)['Status'], 'done'); self.assertTrue(general.chat_rows(s, old))  # archived, not deleted
-            self.assertNotEqual(fresh['task']['TaskId'], old)
-            self.assertEqual(general.chat_rows(s, fresh['task']['TaskId']), [])                           # no walk started itself
-            self.assertEqual({k: v['Status'] for k, v in s.funnel_states().items() if v['Status'] != 'ack'},
-                             {k: v['Status'] for k, v in states.items() if v['Status'] != 'ack'})          # read state as it was
-            self.assertIsNone(s.get_settings().get(retention.RAN_KEY))                                    # retention did not run
-            self.assertEqual(s.get_message(m)['Status'], 'routed'); self.assertEqual(s.get_task(t)['Status'], 'open')
-
-
-class ContinueChatTests(unittest.TestCase):
-    """An earlier chat could only be read: no box, no way back into it, and the one way forward on the panel was the
-    Advisor's "New task" - so going back to where a conversation left off meant making a task of it."""
-    def test_continue_reopens_the_earlier_chat_and_archives_today(self):
-        s = store(); old = chat(s, 'can I connect to linkedin', days=1)
-        today = chat(s, 'what is waiting?', archive=False)
-        with mock.patch.object(server, 'store', s), mock.patch.dict(terminal.SESSIONS, {}, clear=True),              mock.patch.object(server, '_warm_assistant', lambda: None):
-            c = TestClient(server.app)
-            out = c.post(f'/api/concierge/chats/{old}/continue').json()
-            self.assertEqual((out['task']['TaskId'], out['archivedTaskId']), (old, today))
-            self.assertEqual(general.dock_task(s)[0]['TaskId'], old)                                   # the live chat again
-            self.assertEqual(s.get_task(today)['Status'], 'done'); self.assertTrue(general.chat_rows(s, today))  # archived, kept
-            self.assertIn('can I connect to linkedin', concierge._turns(s, old))                        # the next turn reads it
-            self.assertEqual(c.post(f'/api/concierge/chats/{old}/continue').json()['task']['TaskId'], old)  # already live: no-op
-            self.assertEqual(c.post(f'/api/concierge/chats/{real_task(s)[0]}/continue').status_code, 404)  # a real task is no chat
-
-
-class HistoryIsReadOnlyTests(unittest.TestCase):
-    def test_listing_and_opening_old_chats_writes_nothing_and_pages(self):
-        s = store()
-        ids = [chat(s, f'chat {n}', days=d) for n, d in enumerate((40, 30, 20, 2))]
-        before = {tid: dict(s.get_task(tid)) for tid in ids}
-        first = concierge.chats(s, limit=2)
-        self.assertEqual([c['taskId'] for c in first], ids[-1:-3:-1])                                     # newest first, two at a time
-        second = concierge.chats(s, limit=2, before=first[-1]['taskId'])
-        self.assertEqual([c['taskId'] for c in second], ids[-3::-1])                                       # ...then the forty-day-old one, still there
-        self.assertEqual({tid: dict(s.get_task(tid)) for tid in ids}, before)                              # nothing changed
-        self.assertFalse(hasattr(concierge, 'CHATS_KEPT_DAYS'))
-        with mock.patch.object(server, 'store', s), mock.patch.dict(terminal.SESSIONS, {}, clear=True):
-            c = TestClient(server.app)
-            page = c.get('/api/concierge/chats', params={'limit': 2}).json()
-            self.assertEqual(([x['taskId'] for x in page['data']], page['next']), (ids[-1:-3:-1], ids[-2]))
-            page2 = c.get('/api/concierge/chats', params={'limit': 2, 'before': page['next']}).json()
-            self.assertEqual(([x['taskId'] for x in page2['data']], page2['next']), (ids[-3::-1], ids[0]))
-            self.assertEqual(c.get('/api/concierge/chats', params={'limit': 2, 'before': page2['next']}).json(), {'data': [], 'next': None})
-            one = c.get(f'/api/concierge/chats/{ids[0]}').json()
-            self.assertEqual([m['text'] for m in one['messages']][:1], ['chat 0'])
-        self.assertEqual({tid: dict(s.get_task(tid)) for tid in ids}, before)
-        self.assertIsNone(s.get_settings().get(retention.RAN_KEY))
 
 
 class RetentionTests(unittest.TestCase):

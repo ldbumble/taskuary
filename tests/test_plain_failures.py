@@ -98,17 +98,6 @@ if __name__ == '__main__': unittest.main()
 
 
 class StopAndCancelTests(unittest.TestCase):
-    def test_stop_sets_every_answer_being_written(self):
-        # the Stop beside the typing dots: an answer that hung had no way out (New chat is refused while one is written)
-        import threading
-        from taskuary import server
-        a, b = threading.Event(), threading.Event()
-        server._ANSWERING.update({a, b})
-        try: self.assertEqual(server.concierge_stop(), {'stopped': 2})
-        finally: server._ANSWERING.difference_update({a, b})
-        self.assertTrue(a.is_set() and b.is_set())
-        self.assertEqual(server.concierge_stop(), {'stopped': 0})
-
     def test_cancel_takes_the_chatgpt_listener_down_now(self):
         from taskuary import chatgptauth
         srv = mock.MagicMock(); chatgptauth._FLOWS['f1'] = {'srv': srv, 'at': 0}

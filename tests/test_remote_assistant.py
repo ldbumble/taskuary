@@ -448,9 +448,7 @@ class HandoffTests(unittest.TestCase):
         self.assertEqual(remote_assistant.handoff(store)['chat'], JID)
         self.assertTrue(remote_assistant.in_session(store, 'whatsapp', JID))        # the owner's own press is the conversation starting
         with mock.patch.object(server, 'store', store), mock.patch.object(concierge, 'brain', return_value=None):
-            client = TestClient(server.app)
-            self.assertEqual(client.post('/api/concierge/say', json={'text': 'hello'}).status_code, 200)
-            self.assertNotEqual(client.post('/api/concierge/open').status_code, 409)
+            self.assertEqual(TestClient(server.app).post('/api/walk/next', json={}).status_code, 200)
 
     def test_taking_it_back_ends_the_chat_walk_and_unlocks_the_tab(self):
         store, _connector = armed_store()
@@ -462,7 +460,7 @@ class HandoffTests(unittest.TestCase):
         self.assertIsNone(remote_assistant.handoff(store))
         self.assertFalse(remote_assistant.in_session(store, 'whatsapp', JID))      # walked back: the chat goes quiet at once
         with mock.patch.object(server, 'store', store), mock.patch.object(concierge, 'brain', return_value=None):
-            self.assertEqual(TestClient(server.app).post('/api/concierge/say', json={'text': 'hello'}).status_code, 200)
+            self.assertEqual(TestClient(server.app).post('/api/walk/next', json={}).status_code, 200)
 
     def test_a_card_turned_off_never_leaves_the_desktop_locked_out(self):
         store, connector = armed_store()

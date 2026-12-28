@@ -144,41 +144,6 @@ const currentMessages = [
   },
 ];
 
-export const DEMO_ASSISTANT_CHATS = [
-  { taskId: 8900, title: "What needs me before the ops review?", at: "2026-09-03 10:19:10", started: "2026-09-03 10:14:00", turns: 5, seen: 1, mail: 1, minutes: 5, open: true },
-  { taskId: 8899, title: "Clear the overnight inbox", at: "2026-09-03 08:12:00", started: "2026-09-03 08:03:00", turns: 8, seen: 5, mail: 4, minutes: 9, open: false },
-  { taskId: 8898, title: "What changed in month-end?", at: "2026-09-02 16:42:00", started: "2026-09-02 16:38:00", turns: 4, seen: 2, mail: 1, minutes: 4, open: false },
-  { taskId: 8897, title: "Prep for the vendor review", at: "2026-09-01 14:27:00", started: "2026-09-01 14:19:00", turns: 6, seen: 3, mail: 2, minutes: 8, open: false },
-];
-
-export const DEMO_ASSISTANT_TRANSCRIPTS = {
-  8900: currentMessages,
-  8899: [
-    { id: "demo-8899-1", role: "user", at: "2026-09-03 08:03:00", text: "Walk me through what landed overnight." },
-    { id: "demo-8899-2", role: "assistant", at: "2026-09-03 08:03:10", text: "First: Priya's new-starter request is with an agent - it is writing up the laptop and access requests.", card: { bind: { task: "New starter on Monday - laptop + accounts", key: "agent" }, kind: "agent", lane: "working", title: "New starter on Monday - laptop + accounts", agent: "Taskuary", channel: "email" } },
-    { id: "demo-8899-3", role: "user", at: "2026-09-03 08:05:00", text: "Good. What else?" },
-    { id: "demo-8899-4", role: "assistant", at: "2026-09-03 08:05:10", text: "Ruth asked whether Thursday still holds for AP cutover. A short reply is drafted and waiting for review.", card: reviewCard },
-    { id: "demo-8899-5", role: "user", at: "2026-09-03 08:07:00", text: "Leave that for the close check. Anything noisy?" },
-    { id: "demo-8899-6", role: "assistant", at: "2026-09-03 08:07:10", text: "Two FYIs: a maintenance window and a newsletter. Neither started work, and both were filed." },
-    { id: "demo-8899-7", role: "user", at: "2026-09-03 08:11:00", text: "That's right. Done." },
-    { id: "demo-8899-8", role: "assistant", at: "2026-09-03 08:12:00", text: "Overnight is clear. The cutover reply remains on the task for later." },
-  ],
-  8898: [
-    { id: "demo-8898-1", role: "user", at: "2026-09-02 16:38:00", text: "What changed in month-end since lunch?" },
-    { id: "demo-8898-2", role: "assistant", at: "2026-09-02 16:38:10", text: "The reconciliation traced the 4,180 difference to four inter-company rows omitted by the export. The fix is tested; no ledger entries were changed." },
-    { id: "demo-8898-3", role: "user", at: "2026-09-02 16:41:00", text: "Keep the task open until finance checks the file." },
-    { id: "demo-8898-4", role: "assistant", at: "2026-09-02 16:42:00", text: "Kept open. Finance's check is the remaining step on the month-end task.", card: { bind: { task: "Month-end close is short by 4,180", key: "task" }, kind: "task", lane: "asked", title: "Month-end close is short by 4,180", why: "waiting for finance to check the corrected export" } },
-  ],
-  8897: [
-    { id: "demo-8897-1", role: "user", at: "2026-09-01 14:19:00", text: "Get me ready for the vendor review." },
-    { id: "demo-8897-2", role: "assistant", at: "2026-09-01 14:19:10", text: "Three threads matter: the copier renewal, AP ageing, and Sunday's portal maintenance. The renewal is the only one with a decision." },
-    { id: "demo-8897-3", role: "user", at: "2026-09-01 14:22:00", text: "What would you push on?" },
-    { id: "demo-8897-4", role: "assistant", at: "2026-09-01 14:22:10", text: "Push on price protection beyond October. Leave implementation dates alone until the AP cutover is confirmed." },
-    { id: "demo-8897-5", role: "user", at: "2026-09-01 14:26:00", text: "Anything I promised them?" },
-    { id: "demo-8897-6", role: "assistant", at: "2026-09-01 14:27:00", text: "Only a Friday answer on renewal quantities. I would send that after the review, not before." },
-  ],
-};
-
 // The ids an item needs, found in the recording by what the item IS - a task's title, a review's subject, a
 // message's subject, a report's name. A name the recording does not have leaves the item as written.
 export function bindIds(fx, item) {
@@ -217,14 +182,11 @@ export function createDemoAssistantState(fx = {}) {
   const items = pileItems.map((i) => bindIds(fx, i));
   const waits = items.filter((i) => onYou(i)).length;   // the rail's own on you, as the opener and header count it
   const counted = (m) => (m.text?.includes("{n}") ? { ...m, text: m.text.replace("{n}", waits === 1 ? "One thing" : `${waits} things`) } : m);
-  const transcripts = Object.fromEntries(Object.entries(DEMO_ASSISTANT_TRANSCRIPTS).map(([k, v]) => [k, bound(v).map(counted)]));
   const census = items.find((i) => i.lane === "blocked");
   return {
     activeTaskId: 8900,
     task: { TaskId: 8900, Title: "What needs me before the ops review?", Kind: "general", Status: "open", Source: "assistant", SourceRef: "assistant:dock", CreatedAt: "2026-09-03 10:14:00" },
-    messages: structuredClone(transcripts[8900]),
-    chats: structuredClone(DEMO_ASSISTANT_CHATS),
-    transcripts: structuredClone(transcripts),
+    messages: structuredClone(bound(currentMessages).map(counted)),
     pile: {
       rev: "demo-assistant-1", items: structuredClone(items), hidden: 0, muted: 2,
       rules: ["vendor newsletters", "automated success notices"], events: [],

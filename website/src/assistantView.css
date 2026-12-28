@@ -179,6 +179,9 @@
 @media (prefers-reduced-motion: reduce) { .tq-all-done-line { transition: none; } }
 
 /* ── the chat ─────────────────────────────────────────────────────────────────────────────── */
+/* what he must read, over the item: a failed press, or a line with its way on (AssistantView saidStrip) */
+.tq-said { flex: 0 0 auto; max-height: 30%; overflow-y: auto; padding: 8px 20px; border-bottom: 1px solid var(--tq-border, #e1dcd5); }
+@media (max-width: 600px) { .tq-said { padding: 8px 12px; } }
 .tq-chat-head { display: flex; align-items: center; gap: 8px; padding: 4px 10px 4px 12px; border-bottom: 1px solid var(--tq-border, #e1dcd5); background: var(--tq-panel, #fffdfb); }
 .tq-chat-head .who b { display: inline; font-size: 13px; color: var(--tq-text, #262521); font-weight: 600; letter-spacing: .2px; }
 /* ...the name keeps its room and the Back chip gives way (the phone audit, 2026-11-13): at 390px "Back to TQ-..." took the name's width, and
@@ -200,15 +203,9 @@
 .tq-head-actions .tq-arow-verbs > .tq-cl-next { order: 1; margin: 0 0 0 auto; }
 .tq-head-actions .tq-arow-verbs > .tq-cl-next ~ .tq-cl:last-child { margin-right: 0; }
 .tq-head-actions .tq-cl-next .tq-ab { min-height: 26px; }
-.tq-compose[data-tq-desk-chat][data-tq-empty-foot] { padding: 0; min-height: 0; box-shadow: none; }
-.tq-compose[data-tq-empty-foot] > .tq-chat-unit { display: none; }
-.tq-compose[data-tq-empty-foot] > .tq-dock { display: none; }
 .tq-browse-line [role="tabpanel"] { scroll-margin-top: 54px; }
 
 /* the way back to the task you were working on: quiet, the size of the header icons, never wider than half the head (a phone) */
-.tq-stage-mode { display: inline-flex; border: 1px solid var(--tq-border, #ddd6cb); border-radius: 99px; overflow: hidden; flex: 0 0 auto; }
-.tq-stage-mode button { border: 0; background: transparent; padding: 4px 10px; font: 600 10.5px 'IBM Plex Sans', system-ui, sans-serif; color: var(--tq-secondary, #6e685f); cursor: pointer; white-space: nowrap; }
-.tq-stage-mode button.on { background: var(--tq-inset, #eae4d8); color: var(--tq-link, #55697a); }
 /* a SIZE container: the item on the table is as tall and as wide as this body (100cqh / 100cqw), in CSS, always current */
 .tq-chat-body { --tq-body-top: 18px; flex: 1; min-height: 0; overflow-y: auto; padding: var(--tq-body-top) 20px 8px; scroll-behavior: smooth; container-type: size; }
 .tq-chat-inner { width: min(980px, 100%); margin: 0 auto; }
@@ -218,13 +215,11 @@
 /* ONCE PER TURN (the owner, 2026-10-06: "don't like the logo so many places"): the mark opens what Taskuary says after you
    speak - the first line of the chat, the welcome, and the line after one of yours - and the rest of its turn keeps the
    column without it, receipts and cards included */
-.tq-msg:not(.you) > .avatar { visibility: hidden; }
-.tq-msg.you + .tq-msg > .avatar, .tq-chat-inner > .tq-msg:first-child > .avatar, .tq-welcome-msg > .avatar { visibility: visible; }
+.tq-msg > .avatar { visibility: hidden; }
+.tq-chat-inner > .tq-msg:first-child > .avatar, .tq-welcome-msg > .avatar { visibility: visible; }
 .tq-msg .body { min-width: 0; font-size: 13.5px; line-height: 1.55; color: var(--tq-text, #262521); padding-top: 3px; overflow-wrap: break-word; }
 .tq-msg .body p { margin: 0 0 6px; }
 .tq-msg .body p:last-child { margin-bottom: 0; }
-.tq-msg.you { grid-template-columns: minmax(0, 1fr); }
-.tq-msg.you .body { justify-self: end; max-width: var(--tq-bubble-w); background: var(--tq-inset, #f1eee8); border: 1px solid var(--tq-border, #dfdbd3); border-radius: 13px 13px 4px 13px; padding: 8px 12px; white-space: pre-wrap; }
 .tq-msg.receipt .body { color: var(--tq-success, #4c6450); font-size: 12px; }
 .tq-msg .at { font: 500 9.5px 'IBM Plex Mono', Consolas, monospace; color: var(--tq-muted, #6e685f); margin-top: 3px; }
 .tq-work { margin: 2px 0 6px; padding: 6px 9px; border-left: 2px solid var(--tq-border, #dde1d6); font: 10.5px/1.5 'IBM Plex Mono', Consolas, monospace; color: var(--tq-secondary, #6e685f); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -661,140 +656,13 @@
 .tq-walk-can .plain { color: var(--tq-secondary, #6e685f); border-style: dashed; }
 
 
-/* the composer */
-.tq-compose { padding: 2px 20px 8px; background: var(--tq-panel, #fffdfb); box-shadow: 0 -14px 14px -6px var(--tq-panel, #fffdfb); position: relative;
-  --tq-chat-w: min(280px, calc(100% - 40px)); }   /* the pill and the open chat ONE width: opening grows it up, never wider (the owner, 2026-10-28) */   /* no rule above it: the row and the box float, a soft fade keeps scrolled content from showing through */
-/* THE DOCK (canvas I2): one border, three bands, as wide as the card above it (the owner: "the prompt box full width") - the suggestion tinted on top, the row under a hairline, the box its floor */
+/* THE FOOT: the row of Back, Next and the item's moves where there is no head to hold it - under 760px, and during setup. From 760px the row
+   is in the head (AssistantView headRow), and a foot with no row on it takes no room */
+.tq-foot { padding: 2px 20px 8px; background: var(--tq-panel, #fffdfb); box-shadow: 0 -14px 14px -6px var(--tq-panel, #fffdfb); position: relative; }
+.tq-foot[hidden], .tq-foot:not(:has(.tq-arow)) { display: none; }
 .tq-dock { width: 100%; box-sizing: border-box; display: flex; flex-direction: column; overflow: hidden; border: 1px solid var(--tq-border, #d5d0c7); border-radius: 16px; background: var(--tq-panel, #fff); box-shadow: 0 2px 10px #39352d0d; }
-/* ...and A THIRD OF A LAPTOP NO MORE (the owner, 2026-10-26, 1600x810: "you can't see anything ... button height is too high? you can't see
-   what you have to do"): 138px of dock over a task whose reason was out of sight. Each band is as tall as its one line - the strip 30, the
-   row its 30px pills in a 3px section (.tq-cl), the box its 34px line - about 115px; a touch screen keeps its 44px targets (pointer: coarse) */
-/* NO STRIP (the owner, 2026-10-26: "maybe keep the box but remove the advisor?"; setup's too, 2026-11-20): the dock is the row and the box */
-.tq-dock .tq-arow { width: 100%; margin: 0; min-height: 0; justify-content: center; padding: 3px 12px; box-sizing: border-box; border-bottom: 1px solid var(--tq-border, #ece7de); }
-.tq-dock .tq-compose-box { width: 100%; min-height: 40px; align-items: center; border: 0; border-radius: 0; box-shadow: none; padding: 3px 8px; }
-.tq-compose-box { width: min(980px, 100%); margin: 0 auto; display: flex; align-items: flex-end; gap: 5px; padding: 6px 7px; border: 1px solid var(--tq-border, #d5d0c7); background: var(--tq-panel, #fff); border-radius: 13px; box-shadow: 0 2px 8px #39352d0b; }
-.tq-compose-box textarea { flex: 1; min-width: 0; min-height: 34px; box-sizing: border-box; resize: none; border: 0; outline: 0; background: transparent; color: var(--tq-text, #292824); font: inherit; font-size: 13px; line-height: 1.45; padding: 7px 5px; }   /* ...its cap and scroll the one box's (growBox.css) */
-.tq-compose-box textarea::placeholder { color: var(--tq-muted, #767168); }
-/* the mic arrives wrapped in a Tooltip <span>; inline descender space under it lifted the
-   icon above the emoji next door. Both controls are flex items of the same height now. */
-.tq-compose-box > span { width: 34px; height: 34px; flex: 0 0 34px; display: flex; align-items: center; justify-content: center; }
-.tq-send { width: 34px; height: 34px; flex: 0 0 34px; border: 0; border-radius: 9px; display: grid; place-items: center; cursor: pointer; color: white; background: #738275; }
-.tq-send:disabled { opacity: .4; cursor: default; }
-/* THE ONE-ROW CHAT BAR (the owner, 2026-10-26: "try one row chat bar with ai pop up. let me see what it looks like"): the row's groups and
-   the box on one line - the box a pill at the line's end at rest, its tools hidden; used, it widens and the groups fold into their ▾ for
-   the room (ActionRow measures the room left). With no row on the line the box is the whole line, as before */
-.tq-dock-line { display: flex; align-items: center; min-width: 0; }
-.tq-dock-line > .tq-arow { flex: 1 1 0; min-width: 0; width: auto; }
-.tq-dock .tq-dock-line > .tq-arow { border-bottom: 0; padding-right: 8px; }
-.tq-compose-tools { display: contents; }
-/* ...and at rest the pill is SMALL - "Ask…" and its send (the owner, 2026-10-27: "yes shrink the chat box"): at 220px it took the room
-   Mark done, Send to agent and Remind me need, and they folded behind a ▾ on a 1366-1600px laptop - two clicks each. min-width 0: the
-   textarea's own 20 columns held the box at ~208px whatever its basis */
-/* ...180px, white and edged in the brand's slate, its arrow the brand's (the owner, 2026-10-27: "still too small to see. even at rest it has
-   to be wider and more prominent ... maybe the up arrow should be in the color of taskuary") - Mark done still on a laptop's row */
-.tq-dock .tq-dock-line:has(> .tq-arow) > .tq-compose-box { flex: 0 0 var(--tq-chat-w); min-width: 0; width: auto; min-height: 34px; margin: 3px 6px 3px 0; padding: 0 3px 0 12px; gap: 2px;
-  border: 1px solid var(--tq-border, #a9b6c1); border-radius: 17px; background: var(--tq-panel, #fff); box-shadow: 0 1px 3px #39352d14; transition: background-color .12s, border-color .12s; }
-.tq-dock-line:has(> .tq-arow) > .tq-compose-box textarea::placeholder { color: var(--tq-link, #55697a); }
-.tq-dock-line:has(> .tq-arow) > .tq-compose-box .tq-send { background: #55697a; }
-.tq-dock-line:has(> .tq-arow) > .tq-compose-box .tq-send:disabled { opacity: .7; }
-.tq-dock .tq-dock-line:has(> .tq-arow) > .tq-compose-box[data-tq-open] { flex-basis: min(560px, 46%); padding-left: 3px; background: var(--tq-panel, #fff); border-color: var(--tq-border-strong, #9fae9f); }
-.tq-dock-line:has(> .tq-arow) > .tq-compose-box:not([data-tq-open]) .tq-compose-tools { display: none; }
-.tq-dock-line:has(> .tq-arow) > .tq-compose-box textarea { min-height: 30px; padding: 5px 4px; }
-/* ...its "Ask…" in the MIDDLE of the pill's height (the owner, 2026-10-27: "not centered in the height"): one 30px line, no padding to sit it high */
-/* ...!important over the box's own grow-as-you-type height (growBox.grow sets it inline from scrollHeight): measured on the day's opener,
-   where the box is the whole line, it held 34px into every task opened after - and the 30px line sat 2px high in it (the 2026-10-27 sweep) */
-.tq-dock-line:has(> .tq-arow) > .tq-compose-box:not([data-tq-open]) textarea { height: 30px !important; min-height: 30px; padding: 0 4px; line-height: 30px; overflow: hidden; }
-/* ...and USED, IT IS THE CHAT WINDOW (the owner, 2026-10-28: "let's make that a chat box when you click on the chat box ui to pop up" - "like
-   in support on most websites"): the box leaves the line and becomes the floor of one panel at the canvas's bottom right, the conversation
-   over it (.tq-chat-pop) - --tq-chat-w wide, standing just ABOVE the dock, never over the row's buttons. The pill keeps its place on the row
-   (::after, an empty slot - drawn as a blank pill it read as a second input, 2026-10-27), so nothing there moves or folds while the owner
-   types; with no row (the day's opener) the line keeps its height. On a phone (under 600px) the panel is a bottom sheet, the box its foot */
-@media (min-width: 601px) {
-  .tq-dock .tq-dock-line:not(:has(> .tq-arow)):has(> .tq-compose-box[data-tq-open])::after { content: ""; flex: 1; min-height: 40px; }
-  /* ...THE BOX STAYS IN THE BAR (the owner, 2026-10-28: "the button section should end and the chat should come out of the bottom bar and
-     not go all the way up - max 50%"): open, the box is the bar's own right end, --tq-chat-w wide, and the row's buttons end before it (fitRow
-     folds what no longer fits); the window rises out of it */
-  /* ...the box keeps the pill's slot (one line, the pill's width), and its FIELD rises out of it - the words on their own line over the tools
-     and send, growing UP as they wrap, never wider (the owner, 2026-10-28: "it expands only height not width"); the window stands on it */
-  .tq-compose .tq-dock .tq-dock-line:has(> .tq-arow) > .tq-compose-box[data-tq-open] { position: relative; flex: 0 0 var(--tq-chat-w); width: var(--tq-chat-w);
-    box-sizing: border-box; margin: 3px 6px 3px 0; min-height: 34px; padding: 0; gap: 0; border: 0; background: transparent; box-shadow: none; }
-  .tq-compose .tq-dock .tq-dock-line:has(> .tq-arow) > .tq-compose-box[data-tq-open] > .tq-compose-field { position: absolute; left: 0; right: 0; bottom: 0; z-index: 6;
-    border-color: var(--tq-border, #d5d0c7); border-top-color: var(--tq-border, #ece7de); border-radius: 0 0 14px 14px; box-shadow: 0 6px 16px -8px #39352d38; }
-  /* ...the dock's clip (its round corners) would cut the field off at the dock's top */
-  .tq-compose .tq-dock:has(> .tq-dock-line > .tq-compose-box[data-tq-open]) { overflow: visible; }
-  .tq-compose .tq-dock .tq-dock-line:not(:has(> .tq-arow)) > .tq-compose-box[data-tq-open] { position: absolute; right: 20px; bottom: calc(100% + 6px); z-index: 6;
-    width: var(--tq-chat-w); box-sizing: border-box; margin: 0; min-height: 46px; align-items: stretch; padding: 8px 10px 10px; gap: 0;
-    border: 1px solid var(--tq-border, #d5d0c7); border-top-color: var(--tq-border, #ece7de); border-radius: 0 0 14px 14px; background: var(--tq-panel, #fff); box-shadow: 0 14px 28px -10px #39352d38; }
-}
-/* ...ITS FLOOR IS A FIELD YOU CAN SEE (the owner, 2026-10-28, of a flat white strip of icons and words: "it does not look like a prompt input
-   box?"): under the window's hairline, a bordered, rounded field as in a support chat - the tools inside it on the left, the words beside
-   them growing upward to six lines (growBox.css), send inside on the right, filled once there is something to send. At rest the field is nothing
-   (display: contents) and the pill is unchanged */
-.tq-compose-field { display: contents; }
-.tq-compose .tq-dock .tq-dock-line > .tq-compose-box[data-tq-open] > .tq-compose-field { flex: 1; min-width: 0; box-sizing: border-box; display: grid;
-  grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "words words" "tools send"; align-items: center; gap: 0 2px;
-  padding: 3px 5px 4px 3px; border: 1px solid var(--tq-border, #d5d0c7); border-radius: 12px; background: var(--tq-panel, #fff); transition: border-color .12s, box-shadow .12s; }
-.tq-compose .tq-dock .tq-dock-line > .tq-compose-box[data-tq-open] > .tq-compose-field:hover { border-color: var(--tq-border-strong, #b5aea3); }
-.tq-compose .tq-dock .tq-dock-line > .tq-compose-box[data-tq-open] > .tq-compose-field:focus-within { border-color: #55697a; box-shadow: 0 0 0 3px #55697a29; }
-/* ...THE WORDS ON A LINE OF THEIR OWN, the tools and send under them (the owner, 2026-10-28, of a 280px field whose words started after the
-   paperclip, mic and emoji and lost their first line: ChatGPT's layout) - the words the field's full width, wrapping, up to six lines and
-   scrolling inside past that; attach, mic and emoji on the left under them, send on the right */
-.tq-compose .tq-dock .tq-dock-line > .tq-compose-box[data-tq-open] textarea { grid-area: words; width: 100%; min-height: 34px; padding: 7px 6px 3px; line-height: 20px; }
-.tq-compose .tq-dock .tq-dock-line > .tq-compose-box[data-tq-open] .tq-compose-tools { grid-area: tools; display: flex; align-items: center; gap: 0; min-width: 0; }
-.tq-compose .tq-dock .tq-dock-line > .tq-compose-box[data-tq-open] .tq-compose-tools > * { flex: 0 0 auto; }
-.tq-compose .tq-dock .tq-dock-line > .tq-compose-box[data-tq-open] .tq-send { grid-area: send; width: 30px; height: 30px; flex: 0 0 30px; border-radius: 50%; background: #55697a; transition: background-color .12s, color .12s; }
-.tq-compose .tq-dock .tq-dock-line > .tq-compose-box[data-tq-open] .tq-send:disabled { opacity: 1; background: var(--tq-inset, #ebe8e2); color: var(--tq-muted, #a19b91); }
-.tq-dock-line:has(> .tq-arow) > .tq-compose-box .tq-send { width: 28px; height: 28px; flex-basis: 28px; border-radius: 50%; }
-/* ...its hint ONE line, cut at the pill's edge: the box's long hint (an FYI batch, the walk's end) wrapped in the 220px pill and half its
-   second line showed under the first (the overnight walk, 2026-10-26) */
-.tq-dock-line:has(> .tq-arow) > .tq-compose-box textarea::placeholder { white-space: nowrap; }
-/* ...and on a phone the pill takes under half the line: at 220px it left the row 88px, and "Walk me through my tasks" read "W." (its
-   min-width too: the textarea's own 20-column width held it at 208px whatever its basis) */
-@media (max-width: 600px) {
-  /* ...and since the walk's Back joined Next (2026-10-27) 40% left a batch's "All read, next →" 20px short at 390: it read "All read, next…"
-     beside a Back cut to "←…" (the 2026-10-27 sweep). The pill at rest is "Ask…" and its send - 104px holds them; the row's sides narrow too */
-  .tq-dock .tq-dock-line:has(> .tq-arow) > .tq-compose-box { flex-basis: min(40%, 104px); min-width: 0; }
-  .tq-dock .tq-dock-line > .tq-arow { padding-left: 6px; padding-right: 6px; }
-  .tq-dock .tq-dock-line:has(> .tq-arow) > .tq-compose-box[data-tq-open] { flex-basis: 62%; }
-  /* ...and the whole-line box is ONE line at rest: its hint wrapped under the attach, mic and emoji icons and stood the box 58px tall over a
-     task whose title already had little room (the 2026-10-27 overnight walk) - what is typed still grows it */
-  .tq-dock .tq-compose-box textarea::placeholder { white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
-}
-/* THE CHAT WINDOW's conversation: over the canvas, flush on its box (--tq-box-h, the open box's height and its 6px over the dock) - the
-   panel's head and the lines scrolling inside, newest at the foot; never moving the view */
-.tq-chat-pop { position: absolute; right: 20px; bottom: calc(100% + var(--tq-box-h, -2px)); z-index: 6; width: var(--tq-chat-w); box-sizing: border-box; display: flex; flex-direction: column;
-  border: 1px solid var(--tq-border, #d5d0c7); border-bottom: 0; border-radius: 14px 14px 0 0; background: var(--tq-panel, #fff); box-shadow: 0 -2px 28px #39352d1f, 0 2px 6px #39352d10; animation: tqPopIn .14s ease-out; }
-.tq-chat-pop[hidden] { display: none; }
-/* ...MINIMIZED, half its height: its head pressed brings the whole window back */
-.tq-chat-pop[data-tq-mini] .tq-chat-pop-head { cursor: pointer; }
-.tq-chat-pop[data-tq-mini] .tq-chat-pop-head { border-bottom: 0; }
-.tq-chat-pop[data-tq-mini] .tq-chat-pop-head:hover { background: var(--tq-panel, #f6f5f1); border-radius: 14px 14px 0 0; }
-.tq-chat-pop-body[hidden] { display: none; }
-.tq-chat-unseen.in-head { position: static; margin-left: 4px; }
-@keyframes tqPopIn { from { opacity: 0; transform: translateY(6px); } }
-@media (prefers-reduced-motion: reduce) { .tq-chat-pop { animation: none; } }
-.tq-chat-pop-head { display: flex; align-items: center; gap: 6px; flex-shrink: 0; padding: 7px 6px 7px 12px; border-bottom: 1px solid var(--tq-border, #ece7de); font-size: 12px; color: var(--tq-secondary, #6e685f); }
-.tq-chat-pop-head b { color: var(--tq-link, #2f3a42); font-weight: 600; font-size: 13px; }
-.tq-chat-pop-body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 12px 14px 6px; }
-.tq-chat-pop-body > .tq-msg { margin-bottom: 10px; max-width: none; }
-.tq-chat-pop-body > .tq-msg:first-child > .avatar { visibility: visible; }
-.tq-chat-pop-body > .tq-msg.receipt { margin-bottom: 8px; font-size: 11.5px; color: var(--tq-secondary, #6e685f); }
-.tq-chat-pop-empty { margin: 4px 0 10px; color: var(--tq-muted, #6e685f); font-size: 12.5px; }
-/* ...MINIMIZED, the pill says it can be continued ("Continue chat…") and counts the answers that came while it was put away */
-.tq-compose-box:not([data-tq-open]) { position: relative; }
-.tq-chat-unseen { position: absolute; top: -5px; right: -4px; min-width: 16px; height: 16px; padding: 0 4px; box-sizing: border-box; border-radius: 8px;
-  background: #55697a; color: #fff; font-size: 10px; font-weight: 600; line-height: 16px; font-style: normal; text-align: center; pointer-events: none; }
-/* ...ON A PHONE, A BOTTOM SHEET: the conversation over the box, both the screen's width, the box at the screen's foot */
-@media (max-width: 600px) {
-  .tq-compose .tq-dock .tq-dock-line > .tq-compose-box[data-tq-open] { position: fixed; left: 0; right: 0; bottom: 0; z-index: 1200; width: auto; flex: none;
-    margin: 0; min-height: 52px; align-items: stretch; padding: 8px 10px calc(10px + env(safe-area-inset-bottom, 0px)); gap: 0;
-    border: 0; border-top: 1px solid var(--tq-border, #ece7de); border-radius: 0; background: var(--tq-panel, #fff); box-shadow: none; }
-  .tq-dock .tq-dock-line:has(> .tq-compose-box[data-tq-open])::after { content: ""; flex: 0 0 104px; min-height: 34px; }
-  .tq-dock .tq-dock-line:not(:has(> .tq-arow)):has(> .tq-compose-box[data-tq-open])::after { flex: 1; min-height: 40px; }
-  .tq-chat-pop { position: fixed; left: 0; right: 0; width: auto; bottom: var(--tq-box-h, 0px); z-index: 1200; border: 0; border-radius: 16px 16px 0 0;
-    box-shadow: 0 -8px 32px #39352d33; }
-}
-/* the Advisor's pill sits where the arrow does and does what the card's primary button does; typing brings the arrow back */
+.tq-dock .tq-arow { width: 100%; margin: 0; min-height: 0; justify-content: center; padding: 3px 12px; box-sizing: border-box; }
+@media (max-width: 600px) { .tq-dock .tq-arow { padding-left: 6px; padding-right: 6px; } }
 /* the walk is on the phone: the composer is replaced by the way back, never sat beside it */
 .tq-handed { margin: 0 20px 10px; padding: 10px 12px; border: 1px solid var(--tq-border, #d5d0c7); border-top-width: 1px; border-radius: 12px; background: var(--tq-panel, #fffdfb); display: flex; align-items: center; gap: 10px; color: var(--tq-success, #4a5d4f); }
 .tq-handed .txt { flex: 1; min-width: 0; display: flex; flex-direction: column; }
@@ -805,26 +673,13 @@
 .tq-walk { flex: 1; min-height: 0; display: flex; flex-direction: column; margin: 0 20px 12px; border: 1px solid var(--tq-border, #d5d0c7); border-radius: 12px; overflow: hidden; background: var(--tq-panel, #fff); }
 .tq-chip-chat { display: inline-flex; align-items: center; gap: 5px; }
 
-/* past chats, slid over the thread */
-.tq-chats { position: absolute; inset: 0; background: rgb(var(--tq-panel-rgb, 255 253 251) / .949); backdrop-filter: blur(2px); z-index: 5; display: flex; flex-direction: column; }
-.tq-chats-head { display: flex; align-items: center; gap: 8px; padding: 9px 14px; border-bottom: 1px solid var(--tq-border, #e1dcd5); font-size: 12.5px; font-weight: 600; color: var(--tq-text, #262521); }
-.tq-chats-list { overflow-y: auto; padding: 6px 10px; }
-.tq-chats-list .c { display: flex; align-items: center; gap: 10px; padding: 9px 10px; border-radius: 9px; cursor: pointer; }
-.tq-chats-list .c:hover { background: var(--tq-panel, #f4f1ec); }
-.tq-chats-list .c b { flex: 1; min-width: 0; font-size: 12.5px; font-weight: 600; color: var(--tq-text, #262521); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.tq-chats-list .c span { font: 500 10px 'IBM Plex Mono', Consolas, monospace; color: var(--tq-secondary, #746e64); white-space: nowrap; }
-.tq-chats-list .c i { width: 7px; height: 7px; border-radius: 50%; background: #55697a; }
-.tq-old-banner { padding: 6px 14px; background: var(--tq-tint-brass, #eee7d6); border-bottom: 1px solid var(--tq-edge-brass, #ddd2b9); color: var(--tq-warning, #6b5f45); font-size: 11.5px; display: flex; align-items: center; gap: 10px; }
 
 @media (max-width: 899.95px) {
-  .tq-phone-hide { display: none !important; }   /* the voice and AI knobs: room for the name and the mode toggle */
   /* ...and at 390 there still was none: "Taskuary" got 27px and printed under Chat | Task | Game */
   .tq-chat-head { gap: 6px; padding-left: 10px; padding-right: 8px; }
   .tq-chat-head .who b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .tq-stage-mode button { padding: 4px 7px; }
-  .tq-msg.you .body { max-width: 92%; }
   .tq-chat-body { --tq-body-top: 12px; padding: var(--tq-body-top) 12px 6px; }
-  .tq-compose, .tq-btw, .tq-handed { padding-left: 12px; padding-right: 12px; margin-left: 12px; margin-right: 12px; }
+  .tq-foot, .tq-handed { padding-left: 12px; padding-right: 12px; margin-left: 12px; margin-right: 12px; }
 }
 
 /* THE NARROWED SIDEBAR (the canvas redesign, 2026-09-29): a row under 300px wide says its lane by its MARK alone - the
@@ -900,7 +755,6 @@
    780/980/900 columns beside them): all take the canvas's width; a line of prose keeps a readable measure */
 @media (min-width: 1100px) {
   .tq-chat-inner { width: 100%; }
-  .tq-compose-box { width: 100%; }
 }
 @media (min-width: 1100px) {   /* narrower, the reading column already is the canvas's width */
   /* ...but TALK is a reading column, centred (the owner, 2026-09-30: "if it's just text back and forth ... the chat should be
@@ -1028,88 +882,8 @@
 @keyframes tq-flash-in { 0%, 35% { box-shadow: inset 0 0 0 3px rgba(85, 105, 122, 0.38); } 100% { box-shadow: inset 0 0 0 3px rgba(85, 105, 122, 0); } }
 @media (prefers-reduced-motion: reduce) { [data-tq-knob].tq-flash { box-shadow: inset 0 0 0 3px rgba(85, 105, 122, 0.38); } }
 /* a task named in an answer: a link that opens it as its rail row does (AssistantView RefLink, md.jsx remarkLinked) */
-.tq-ref-link, .tq-chat-pop-body a[data-tq-task-link] { color: var(--tq-link, #55697a); font-weight: 600; text-decoration: none; border-bottom: 1px solid var(--tq-border, #c9d2d9); white-space: nowrap; cursor: pointer; }
-.tq-ref-link:hover, .tq-chat-pop-body a[data-tq-task-link]:hover { border-bottom-color: #55697a; }
-
-/* THE CHAT IS ITS OWN UNIT ON A DESK (the owner, 2026-10-29: "it looks weird coming out of the bottom bar"; AssistantView composeBox). From
-   760px the box is not on the bar: the bar ends before it, a gap between them, and the chat stands alone in the corner; used, the same
-   corner opens up into the window (its field the floor, the conversation standing on it) and shut it is the bar again. Under 760px it is
-   as it was. ...and with the stage moves on their panes the bar is only as wide as what it holds - Back, Next and its few moves together at
-   the left, no empty stretch. ...and THE ASK BAR IS ONE WIDTH, its own, not the room the bar leaves (the owner, 2026-10-29: "freeze the
-   size of chat to the current size ... I don't want it to expand left/right ... Leave the space in the middle blank if there are no
-   buttons"): --tq-ask-w, about a third of a laptop, at rest and open alike - the open window is that width too, so opening only grows UP.
-   The bar stays at the left at its own width and the middle is empty; a bar too long for what is left folds into ▾ first (ActionRow) */
-.tq-compose[data-tq-desk-chat] { --tq-ask-w: min(clamp(360px, 34vw, 520px), 100%); --tq-chat-w: var(--tq-ask-w); display: flex; flex-direction: row;
-  align-items: flex-end; gap: 16px; min-height: 52px; box-sizing: border-box; }
-.tq-compose[data-tq-desk-chat] .tq-dock { width: fit-content; flex: 0 1 auto; min-width: 0; max-width: calc(100% - var(--tq-ask-w) - 16px); }
-.tq-compose[data-tq-desk-chat] .tq-dock .tq-dock-line > .tq-arow { flex: 0 1 auto; width: auto; }
-.tq-compose[data-tq-desk-chat] .tq-dock .tq-dock-line > .tq-arow .tq-arow-verbs { justify-content: flex-start; width: auto; }
-/* ...held at the bar's left edge, never centred past both of its ends: a line wider than the bar (2026-11-02, a 900px window) hid Back whole */
-.tq-compose[data-tq-desk-chat] .tq-dock .tq-dock-line > .tq-arow { align-items: flex-start; }
-/* ...and BACK AND NEXT WHOLE AT 900 (the owner, 2026-11-03: the bar is Back and Next alone at every desk width): beside the rail the ask bar's
-   floor (360px) leaves the bar ~120px, and the short Nav ran ~16px past its end - Next cut under the dock's edge. A tighter gap and bar padding */
-@media (max-width: 1099.95px) {
-  .tq-compose[data-tq-desk-chat] { gap: 8px; }
-  .tq-compose[data-tq-desk-chat] .tq-dock { max-width: calc(100% - var(--tq-ask-w) - 8px); }
-  .tq-compose[data-tq-desk-chat] .tq-dock .tq-dock-line > .tq-arow { padding-left: 6px; padding-right: 4px; }
-}
-/* ...a bar with nothing on it (the day's opener) is no bar at all: the pill stands alone */
-.tq-compose[data-tq-desk-chat] .tq-dock:not(:has(.tq-arow)):not(:has(> :not(.tq-dock-line, [hidden]))) { display: none; }
-.tq-chat-unit { position: relative; z-index: 7; flex: 0 0 var(--tq-ask-w); width: var(--tq-ask-w); min-width: 0; margin-left: auto; display: flex; flex-direction: column; align-items: stretch; }
-/* ...ONE ROUNDED CARD, LIKE A MODERN CHAT COMPOSER (the owner, 2026-10-29): the words on top, the send round at the end of their line, a
-   slim row of the chat's own inputs under them on the left (attach, voice, emoji) and the model picker on the right - at rest and open
-   alike, so opening only adds the conversation above it. The box is only the place the card stands */
-.tq-chat-unit > .tq-compose-box { position: relative; width: 100%; box-sizing: border-box; margin: 0; min-height: 0; padding: 0; gap: 0; border: 0; border-radius: 0;
-  background: transparent; box-shadow: none; }
-.tq-chat-unit > .tq-compose-box > .tq-compose-field { flex: 1; min-width: 0; box-sizing: border-box; display: grid; grid-template-columns: minmax(0, 1fr) auto auto;
-  grid-template-areas: "words words send" "tools model model"; align-items: center; gap: 0 4px; padding: 4px 6px 3px 6px; border: 1px solid var(--tq-border, #d5d0c7); border-radius: 16px;
-  background: var(--tq-panel, #fff); box-shadow: 0 4px 16px #39352d1f, 0 1px 3px #39352d10; transition: border-color .12s, box-shadow .12s; }
-.tq-chat-unit > .tq-compose-box > .tq-compose-field:hover { border-color: var(--tq-border-strong, #b5aea3); }
-.tq-chat-unit > .tq-compose-box > .tq-compose-field:focus-within { border-color: #55697a; box-shadow: 0 0 0 3px #55697a29; }
-/* ...AT REST ONE LINE, the bar's own height (the owner, 2026-10-29: "too thick"): attach and voice at its left, the words, the round send -
-   the model picker and the emoji only once it is used; opening only adds the line under it and the conversation above, never width */
-.tq-chat-unit > .tq-compose-box:not([data-tq-open]) > .tq-compose-field { grid-template-columns: auto minmax(0, 1fr) auto; grid-template-areas: "tools words send";
-  min-height: 44px; padding: 3px 6px 3px 4px; border-radius: 22px; }
-.tq-chat-unit > .tq-compose-box:not([data-tq-open]) .tq-model-pick,
-.tq-chat-unit > .tq-compose-box:not([data-tq-open]) .tq-compose-emoji,
-.tq-chat-unit > .tq-compose-box:not([data-tq-open]) .tq-compose-own { display: none !important; }
-.tq-compose-own { display: inline-flex; align-items: center; }
-.tq-chat-unit > .tq-compose-box:not([data-tq-open]) textarea { height: 30px !important; min-height: 30px; padding: 0 4px; line-height: 30px; }
-/* ...and its slot is ONE line, open or not: open, the card rises out of it over the canvas, so nothing under or beside it moves */
-.tq-chat-unit > .tq-compose-box { height: 44px; }
-.tq-chat-unit > .tq-compose-box[data-tq-open] > .tq-compose-field { position: absolute; left: 0; right: 0; bottom: 0; z-index: 6; }
-/* ...open it is the window's floor, the conversation flush on it */
-.tq-chat-unit > .tq-compose-box[data-tq-open] > .tq-compose-field { border-radius: 0 0 16px 16px; border-top-color: var(--tq-border, #ece7de); }
-.tq-chat-unit > .tq-compose-box textarea { grid-area: words; width: 100%; min-height: 32px; padding: 6px 6px 2px; line-height: 20px; }
-.tq-chat-unit > .tq-compose-box:not([data-tq-open]) textarea { overflow: hidden; cursor: text; }
-.tq-chat-unit > .tq-compose-box textarea::placeholder { color: var(--tq-muted, #767168); white-space: nowrap; }
-.tq-chat-unit > .tq-compose-box .tq-compose-tools { grid-area: tools; display: flex; align-items: center; gap: 0; min-width: 0; }
-.tq-chat-unit > .tq-compose-box .tq-compose-tools > * { flex: 0 0 auto; }
-.tq-chat-unit > .tq-compose-box .tq-compose-tools .MuiIconButton-root { width: 28px !important; height: 28px !important; }
-.tq-chat-unit > .tq-compose-box .tq-compose-tools svg { font-size: 17px !important; }
-.tq-chat-unit > .tq-compose-box .tq-send { grid-area: send; justify-self: end; width: 30px; height: 30px; flex: 0 0 30px; border-radius: 50%; background: #55697a; transition: background-color .12s, color .12s; }
-.tq-chat-unit > .tq-compose-box .tq-send:disabled { opacity: 1; background: var(--tq-inset, #ebe8e2); color: var(--tq-muted, #a19b91); }
-/* ...A TRIAL: GROWN UNDER THE MOUSE (AssistantView's `grow`, the owner 2026-10-31: "try it"): the card stands on its slot's foot and right
-   edge at rest too, so it can grow up over the canvas without moving the slot - the bar beside it and the canvas stay where they are.
-   Never wider (the owner, 2026-10-31: "size of the chat should never change"). Two lines of words the card's width, the whole hint;
-   attach, voice and send on the line under them, as open */
-.tq-chat-unit > .tq-compose-box:not([data-tq-open]) > .tq-compose-field { position: absolute; right: 0; bottom: 0; width: 100%;
-  transition: border-color .12s, box-shadow .12s; }
-.tq-chat-unit > .tq-compose-box:not([data-tq-open]) textarea { transition: height .15s ease-out; }
-.tq-chat-unit > .tq-compose-box[data-tq-grow]:not([data-tq-open]) > .tq-compose-field { z-index: 6; border-radius: 18px;
-  grid-template-areas: "words words words" "tools . send"; }
-.tq-chat-unit > .tq-compose-box[data-tq-grow]:not([data-tq-open]) textarea { height: 46px !important; line-height: 20px; padding: 4px 6px 2px; overflow-y: auto; }
-.tq-chat-unit > .tq-compose-box[data-tq-grow]:not([data-tq-open]) textarea::placeholder { white-space: normal; }
-.tq-chat-unit > .tq-compose-box > .tq-chat-unseen { z-index: 7; }
-.tq-chat-unit > .tq-compose-box[data-tq-grow]:not([data-tq-open]) > .tq-chat-unseen { top: -43px; }
-@media (prefers-reduced-motion: reduce) {
-  .tq-chat-unit > .tq-compose-box > .tq-compose-field, .tq-chat-unit > .tq-compose-box textarea { transition: none; }
-}
-.tq-model-pick { grid-area: model; justify-self: end; display: inline-flex; align-items: center; gap: 3px; max-width: 180px; height: 24px; padding: 0 6px; border: 0;
-  border-radius: 8px; background: transparent; color: var(--tq-secondary, #6e685f); font: 500 11.5px/1 'IBM Plex Sans', system-ui, sans-serif; cursor: pointer; white-space: nowrap; }
-.tq-model-pick > span { overflow: hidden; text-overflow: ellipsis; }
-.tq-model-pick:hover { background: var(--tq-panel, #f4f1ec); color: var(--tq-text, #292824); }
-.tq-model-pick:focus-visible { outline: 2px solid var(--tq-link, #55697a); outline-offset: 1px; }
+.tq-ref-link { color: var(--tq-link, #55697a); font-weight: 600; text-decoration: none; border-bottom: 1px solid var(--tq-border, #c9d2d9); white-space: nowrap; cursor: pointer; }
+.tq-ref-link:hover { border-bottom-color: #55697a; }
 
 /* THE ITEM'S OWN ROW (AssistantView ItemMoves, the owner 2026-11-10: the bar under the chat is Back and Next only): over the card on the table,
    one line, its overflow in its ▾ - and under a receipt or a bare line when nothing is on the table */

@@ -29,6 +29,7 @@ import pytest
 
 import audit_scenarios as A
 from audit_scenarios import ERIN, PAULA, RAY, until
+from taskuary import cardrow
 
 pytestmark = [pytest.mark.acp, pytest.mark.timeout(300)]      # each test stands a road's own stand-in up (conftest.no_real_acp_adapters)
 ROADS = A.BACKENDS
@@ -79,10 +80,14 @@ class Call:
         self.t = threading.Thread(target=lambda: self.out.update(said=r.tool(name, **args)), daemon=True); self.t.start()
     def blocked(self) -> bool: return self.t.is_alive()
     def new(self) -> list: return sorted(ids(self.r) - self.was)
+    def drawn(self) -> list:
+        "The new pending cards that are on his screen: the review AND its row (cardrow.row) - its call files the row a beat after the review (chatlog.filing)."
+        return [x for x in self.new() if x in ids(self.r, 'pending') and cardrow.row(self.r.s, self.r.tid, x)]
     def card(self, secs=15):
-        "The card this call raised and waits at - None where it returned, or raised none in time."
-        until(lambda: [x for x in self.new() if x in ids(self.r, 'pending')] or not self.t.is_alive(), secs)
-        return next((x for x in self.new() if x in ids(self.r, 'pending')), None)
+        """The card this call raised and waits at - None where it returned, or raised none in time. Read once its row is written: the review
+        alone is a card still being raised (chatlog.raising), and the task reads working until it is (a slow macOS runner, nightly 2026-12-27)."""
+        until(lambda: self.drawn() or not self.t.is_alive(), secs)
+        return next(iter(self.drawn()), None)
     def answer(self, secs=20) -> dict:
         self.t.join(secs * A.SLACK); assert not self.t.is_alive(), 'the call was never answered'
         said = self.out['said']

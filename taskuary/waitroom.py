@@ -339,12 +339,11 @@ def _deliver(store, tid: int, new: int = None, pressed: bool = False, queued: bo
         out = ws.answer_open(store, tid, text, who, owner=own if extra else None)
         # ...one that did not get there keeps its place, and his question waits (workerstate.settle); one that may have is never typed again
         if out['state'] == 'failed': return {'delivered': 0, 'state': 'failed', 'why': out['why'], 'left': len(pending)}
-        if not ws.accepted(out) and out['state'] != 'unknown':
-            term.type_into(t, text, **ws._as(who))
-            store.add_comment(tid, who, 'human', f'Answered the agent: {text[:500]}')
-        _handed(store, tid, notes, 'answered')
-        store.audit('task', tid, 'waitroom_deliver', 'router', 'agent', {'n': len(notes), 'how': 'answered', 'left': left})
-        return {'delivered': len(notes), 'state': 'answered', 'left': left}
+        if ws.accepted(out) or out['state'] == 'unknown':
+            _handed(store, tid, notes, 'answered')
+            store.audit('task', tid, 'waitroom_deliver', 'router', 'agent', {'n': len(notes), 'how': 'answered', 'left': left})
+            return {'delivered': len(notes), 'state': 'answered', 'left': left}
+        st = 'parked'                 # ...nothing it asks takes them: typed as his next line
     if st == 'parked' or steer:
         from . import general
         if isinstance(t, general.GeneralSession): steer = to_general(store, tid, t, notes, remaining=left, waited=waited, steer=steer); how = 'typed into'
@@ -364,7 +363,7 @@ def _deliver(store, tid: int, new: int = None, pressed: bool = False, queued: bo
             if all(_by(x) == 'router' for x in notes):
                 from . import sessionrecord
                 sessionrecord.keep_seed(tid, said_)
-            how = term.tell(t, said_)
+            return _typed(store, tid, t, notes, said_, left, len(pending))
         # ...a prompt queued for an ACP session at rest is its next turn's: the turn takes his lines as it begins, with all else it hears
         _handed(store, tid, notes, 'typed', takes=term.is_acp(t) and not steer and not isinstance(t, general.GeneralSession), into=bool(steer))
         # ...the owner's own lines are his line in the chat and nothing more (a press is one quiet line): no machinery under them
@@ -408,6 +407,26 @@ def reopen_coding(store, tid: int, notes: list, said: str, actor: str = 'router'
     """A CODING TASK WITH NO SESSION TAKES WHAT WAS SAID TO IT BY ITS OWN CONVERSATION (the owner, 2026-09-30: "it should start as codex if i hit
     continue of course"): reopened by the id its CLI gave it, in its checkout, on the CLI that made it - else, where that cannot open (gone,
     signed out, never named), a fresh session on the CLI that last worked it, told to pick up from the handover and what was sent since. The
+def _typed(store, tid: int, t, notes: list, text: str, left: int, every: int) -> dict:
+    """Notes typed at a terminal's prompt: with its agent once the typing says so (terminal.tell) and not before - one that never left the box keeps its
+    place, and one Codex never confirmed is neither given again nor said to be there."""
+    from . import general, terminal as term
+    out = {}
+    def heard(how):
+        sure = how != term.UNSURE
+        out.update({'delivered': 0, 'state': 'failed', 'left': every} if not how else {'delivered': len(notes) if sure else 0, 'state': 'parked' if sure else 'unknown', 'left': left})
+        if not how:
+            from . import conversation
+            conversation.unhear(store, tid, [x['name'] for x in notes if x.get('name')])
+            return general.answered(tid, every=True, store=store)
+        _handed(store, tid, notes, 'typed')
+        if not sure or not all(x.get('line') for x in notes):
+            store.add_comment(tid, 'router', 'agent', f'{len(notes)} waiting-room note(s) {how} the live session once the agent stopped.' + (f' {left} still waiting for its next stop.' if left else ''))
+        store.audit('task', tid, 'waitroom_deliver', 'router', 'agent', {'n': len(notes), 'how': 'typed', 'left': left})
+    term.tell(t, text, done=heard)
+    return out or {'delivered': len(notes), 'state': 'parked', 'left': left}          # ...handed to its terminal now; `heard` files it
+
+
     owner's own lines ride its first prompt as his (ACPCoding.carries). One road for a typed line, Continue and a note left for it. -> how."""
     from . import agents as hub_agents, continuity, general, ingest, say, terminal as term
     row, _why = ingest._resumable_coding(store, tid)

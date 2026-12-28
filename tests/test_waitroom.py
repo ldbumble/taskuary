@@ -180,7 +180,7 @@ class DeliveryTests(unittest.TestCase):
             self.assertEqual(len(s.waiting_notes(tid)), 2); self.assertEqual(t.writes, [])
             t._idle = terminal.IDLE_WAITING + 1                      # it parked at its prompt
             out = waitroom.tick(s)
-            until(lambda: '(2) rename the flag' in t.typed())
+            until(lambda: '(2) rename the flag' in t.typed() and not t.typing)          # ...its record is written once it is in, not as it is typed
         self.assertEqual(out, 2)
         typed = t.typed()
         self.assertIn('(1) also handle the null case', typed); self.assertIn('(2) rename the flag', typed)
@@ -492,13 +492,13 @@ class DripTests(unittest.TestCase):
             typed = t.typed()
             self.assertIn('(1) add the null check', typed); self.assertNotIn('rename the flag', typed)
             self.assertIn('2 more notes wait behind this one', typed)               # told, so it does not go looking
-            self.assertEqual([w['Note'] for w in s.waiting_notes(tid)], ['rename the flag', 'write the test for the edge case'])
             self.assertEqual(waitroom.tick(s), 0)                                   # its paste still going in: nothing typed over it
             until(lambda: not t.typing, 5)
+            self.assertEqual([w['Note'] for w in s.waiting_notes(tid)], ['rename the flag', 'write the test for the edge case'])
             t.writes.clear(); t._idle = 3
             self.assertEqual(waitroom.tick(s), 0)                                   # working again: the rest wait
             t._idle = terminal.IDLE_WAITING + 5
-            self.assertEqual(waitroom.tick(s), 1); until(lambda: '1 more note waits' in t.typed())      # next stop: exactly one more
+            self.assertEqual(waitroom.tick(s), 1); until(lambda: '1 more note waits' in t.typed() and not t.typing)      # next stop: exactly one more
             self.assertIn('(1) rename the flag', t.typed()); self.assertIn('1 more note waits', t.typed())
             self.assertEqual(len(s.waiting_notes(tid)), 1)
 

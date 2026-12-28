@@ -2867,7 +2867,7 @@ def _until(cond, secs: float, t) -> bool:
     return cond()
 
 
-def type_into(t, text: str, done=None, brief: bool = False):
+def type_into(t, text: str, done=None, brief: bool = False, pick: bool = False):
     """Type `text` into a live session the way seed() proved works: flattened to one line (a
     newline is Enter in a TUI), fed in frame-sized bites (a one-shot paste drops bytes
     mid-stream), then Enter until the box answers. Runs on its own thread; returns at once.
@@ -2906,9 +2906,9 @@ def type_into(t, text: str, done=None, brief: bool = False):
                 time.sleep(SEED_ENTER)
                 if t.n > was: return done and done(True)
             return done and done(False)
-        # ...WORDS THAT NEVER SHOWED THERE ARE NOT SENT (Codex's review, 2026-12-28: a lost paste read as gone in with the first Enter). A pick is a
+        # ...WORDS THAT NEVER SHOWED THERE ARE NOT SENT (Codex's review, 2026-12-28: a lost paste read as gone in with the first Enter). A `pick` is a
         # keystroke, which a chooser takes without showing it
-        landed = _until(lambda: in_box(t, tail), TYPED_ECHO, t) or text.isdigit() or not done
+        landed = _until(lambda: in_box(t, tail), TYPED_ECHO, t) or pick or not done
         time.sleep(SEED_ENTER)
         for key in ('\r', '\r', '\r') if landed else ():
             t.write(key)
@@ -2953,12 +2953,13 @@ def queue_codex(t, text: str) -> bool:
     return r.returncode == 0
 
 
+UNSURE = 'queued, not confirmed, for'
 def tell(t, text: str, done=None) -> str:
     """Put words in front of a live agent as its next turn: codex through its own queue, everything else typed.
     Returns how, for the note the caller files ('queued for' / 'typed into'). `done(how)` hears the outcome once
     it is known - that same how, or None when the typed line never left the box (type_into)."""
     try: how = 'queued for' if queue_codex(t, text) else ''
-    except Unsure as e: how = 'queued, not confirmed, for'; logger.warning(f'codex queue: {e}')          # it may be there: typed as well, it would be there twice
+    except Unsure as e: how = UNSURE; logger.warning(f'codex queue: {e}')          # it may be there: typed as well, it would be there twice
     if how:
         if done: done(how)
         return how

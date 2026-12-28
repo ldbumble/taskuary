@@ -62,6 +62,9 @@ class TypedLineLandsTests(unittest.TestCase):
         tui = BusyTui(1, loses=True)
         self.assertFalse(self.typed(tui, 'Use the staging copy.')); self.assertEqual((tui.queued, '\r' in tui.keys), ([], False))
 
+    def test_a_number_he_typed_is_words_like_any_other(self):
+        self.assertFalse(self.typed(BusyTui(1, loses=True), '2'), 'only a pick of a chooser may leave no echo')
+
     def test_typing_that_breaks_says_so(self):
         self.assertFalse(self.typed(BusyTui(1, breaks=True), 'Use the staging copy.'))
 

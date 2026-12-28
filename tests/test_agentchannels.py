@@ -47,7 +47,7 @@ def w():
     with mock.patch.object(ac, '_go', lambda f: f()), mock.patch.object(ac, '_send', sent), \
          mock.patch.object(waitroom, 'state', return_value=('parked', term.SESSIONS[f's{x.tid}'])), \
          mock.patch.object(term, 'owner_drafting', return_value=False), \
-         mock.patch.object(term, 'tell', lambda t, text, done=None: (x.typed.append(text), 'typed into')[1]):
+         mock.patch.object(term, 'tell', lambda t, text, done=None: (x.typed.append(text), done and done('typed into'), 'typed into')[2]):
         yield x
     term.SESSIONS.clear(); term.SESSIONS.update(was)
     ac._changed(x.s)

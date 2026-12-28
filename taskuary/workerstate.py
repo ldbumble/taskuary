@@ -771,7 +771,7 @@ def _one(store, tid: int, sess, req: dict, text: str, actor: str, owner: str = N
                 from . import sessionrecord
                 sessionrecord.keep_seed(tid, send)          # its `you` step in the record reads as Taskuary's brief (mark_briefs)
             done(True)
-        elif term.type_into(sess, send, done=done, **_as(actor)) is False: raise RuntimeError('its session has ended')
+        elif term.type_into(sess, send, done=done, pick=bool(pick), **_as(actor)) is False: raise RuntimeError('its session has ended')
     return _put(store, tid, sess, [req], {req['request_id']: said}, how, actor, target, turn=bool(target) and not opts, one=True, after=after)
 
 

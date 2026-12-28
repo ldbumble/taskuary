@@ -170,10 +170,11 @@ export function hashFor(area, s = {}) {
 }
 // the one place an address names - "#connector=" and "#connections" are both the Connections landing, "#skill=x" is Skills -
 // so two spellings of the same place are never two steps of history; "" for an address that is no place of the canvas
-// ...and the Board, the one full-screen view, by its own address (BOARD): no canvas request, so nothing else reads it as a page
-export const BOARD = "#board";
+// ...and the full-screen views, the Board and MetaChat, each by its own address: no canvas request, so nothing else reads one as a page
+export const BOARD = "#board", METACHAT = "#metachat";
+export const VIEW_AT = { [BOARD]: "Board", [METACHAT]: "MetaChat" }, ADDRESS_OF = { Board: BOARD, MetaChat: METACHAT };
 export function placeOf(hash) {
-  if (String(hash || "").trim() === BOARD) return BOARD;
+  const own = String(hash || "").trim(); if (VIEW_AT[own]) return own;
   const r = canvasRequestFromHash(hash);
   return !r ? "" : r.kind === "task" ? `#task=${r.tid}` : r.kind === "msg" ? `#msg=${r.mid}` : r.kind === "new" ? "#new-task" : hashFor(r.area, r.state);
 }

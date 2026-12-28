@@ -12,6 +12,7 @@ import { onLive } from "./live.js";
 import { ThemeToggle } from "./AppThemeProvider.jsx";
 import RefreshIcon from "@mui/icons-material/Refresh";
 import GridViewIcon from "@mui/icons-material/GridViewOutlined";
+import ForumOutlinedIcon from "@mui/icons-material/ForumOutlined";
 import SportsEsportsIcon from "@mui/icons-material/SportsEsportsOutlined";
 import HelpOutlineIcon from "@mui/icons-material/HelpOutline";
 import PowerSettingsNewIcon from "@mui/icons-material/PowerSettingsNew";
@@ -22,8 +23,9 @@ import { track } from "./demoTrack";
 import { fmtStamp } from "./dates.js";
 import { ACCENT, ALERT, BG, BORDER, DIM, FAINT, INK, PANEL, GRADIENT, BRAND } from "./theme.jsx";
 import { lazyView } from "./lazyView.jsx";
+const MetaChatView = lazyView(() => import("./MetaChatView.jsx"));
 const BoardView = lazyView(() => import("./BoardView.jsx"));   // the Board is a tab away from the first screen
-import { BOARD, canvasRequestFromHash } from "./canvasLinks.js";
+import { ADDRESS_OF, VIEW_AT, canvasRequestFromHash } from "./canvasLinks.js";
 import { pageAhead } from "./pageAhead.js";
 // a link to a page asks for what it opens on the moment the address is read - not once the canvas, its chunk and the page's own chunk have
 // all come in (pageAhead.js: a cold #connector=whatsapp sent its first read ~1.4 s after the page was asked for)
@@ -78,7 +80,7 @@ const Replay = React.lazy(() => import("./Replay.jsx"));
 // Assistant IS the app - its sidebar drives the work and its canvas shows a task, an agent, a connector, a setting or a
 // report inside the conversation - and the Board, the agents and their wall, is the one full-screen view, reached from the
 // top bar. Every old destination still lands: go("Connections") and #connector=... open that card in the canvas.
-const VIEWS = ["Assistant", "Board"];
+const VIEWS = ["Assistant", "Board", "MetaChat"];
 const BROWSED = { Reports: "reports", Connections: "connections", Settings: "settings", About: "about", Hub: "hub" };
 const DEMO_SETUP = { left: 0 };      // the static demo: nothing to finish, so the plain Setup pill the finished app shows
 const SUPPORT_URL ="https://github.com/ldbumble/taskuary/issues/new/choose";
@@ -284,6 +286,7 @@ function StaleBuild() {
 const SWITCH_VIEWS = [
   { k: "chat", label: "Chat", icon: (on) => <TaskuaryMark size={17} sx={{ borderRadius: 1, ...(on ? { boxShadow: "0 0 0 1.5px #fff" } : {}) }} />,
     title: `${ASSISTANT_NAME} - it walks you through what is waiting, one item at a time` },
+  { k: "metachat", label: "MetaChat", icon: () => <ForumOutlinedIcon sx={{ fontSize: 18 }} />, title: "Every agent at a glance, and every decision that waits on you" },
   { k: "board", label: "Board", icon: () => <GridViewIcon sx={{ fontSize: 18 }} />, title: "Every agent and its session, full screen" },
   { k: "game", label: "Game", icon: () => <SportsEsportsIcon sx={{ fontSize: 19 }} />,
     title: "The same items as a line at your desk, one at a time. Five make a round" },
@@ -292,7 +295,8 @@ const SWITCH_VIEWS = [
 export const ViewSwitch = ({ view, onView, dev }) => (
   <Box role="tablist" aria-label="View" data-tq-view-switch={view}
     sx={{ display: "flex", gap: 0.4, p: 0.4, ml: { xs: 0.25, md: 1 }, borderRadius: 99, bgcolor: "var(--tq-inset, #efe9df)", border: "1px solid var(--tq-border, #ddd5c8)", flexShrink: 0 }}>
-    {SWITCH_VIEWS.filter((v) => dev || v.k !== "board").map((v) => {
+    {/* ...the website's demo answers from recordings, and none is made of MetaChat yet: a tab that could read nothing is not drawn there */}
+    {SWITCH_VIEWS.filter((v) => (dev || v.k !== "board") && !(DEMO && v.k === "metachat")).map((v) => {
       const on = view === v.k;
       return (
         <Box key={v.k} component="button" type="button" role="tab" aria-selected={on} data-tq-view={v.k} data-tq-ahead={v.k} title={v.title}
@@ -407,7 +411,7 @@ export default function TaskHubPage() {
   // conversation, feed and funnel all fetched before #task=356 (or a report) was allowed to load.
   // On a busy live session that left the requested page looking completely blank for many seconds.
   // ...and the BOARD is a place of its own (#board): it wrote no address, so Back from a task opened on it never brought it back (2026-10-26)
-  const [tab, setTab] = useState(() => (window.location.hash === BOARD ? "Board" : "Assistant"));
+  const [tab, setTab] = useState(() => VIEW_AT[window.location.hash] || "Assistant");
   // ...and a #board link with Developer mode off lands on the chat, once the setting is read (not before: off is only the unread default)
   const { devMode, agentsRead } = useAgents();
   useEffect(() => { if (agentsRead && !devMode && tab === "Board") { setTab("Assistant"); tabRef.current = "Assistant"; recordPlace("", "replace"); } }, [agentsRead, devMode, tab]);
@@ -533,7 +537,7 @@ export default function TaskHubPage() {
     if (!VIEWS.includes(t)) t = "Assistant";
     if (t === tab) return;
     // the Board is a step Back returns to, and leaving it for the chat is one too (the canvas writes its own place from there)
-    if (t === "Board") recordPlace(BOARD, "push"); else if (window.location.hash === BOARD) recordPlace("", "push");
+    if (ADDRESS_OF[t]) recordPlace(ADDRESS_OF[t], "push"); else if (VIEW_AT[window.location.hash]) recordPlace("", "push");
     scrollAt.current[tab] = window.scrollY; setTab(t); tabRef.current = t;
     track("tab", t);
   };
@@ -549,7 +553,7 @@ export default function TaskHubPage() {
   // holding a live pty: unmounting it dropped the websocket, so every trip to the Board and
   // back rebuilt the pane and redrew the CLI's screen from the top of its scrollback. Hidden
   // is enough - fit() reads a display:none pane as NaN and skips, then refits on the way back.
-  const [everBoard, setEverBoard] = useState(false);
+  const [everBoard, setEverBoard] = useState(false), [everMeta, setEverMeta] = useState(false);
   const [everAssistant, setEverAssistant] = useState(tab === "Assistant");
   // the Assistant as a chat or as the game - remembered per browser, like any view choice
   // The public demo always opens on the chat: a visitor who tried the game once still lands on the chat next visit.
@@ -576,7 +580,7 @@ export default function TaskHubPage() {
   }, [tab, asstGame]);
   // ...and the Board, which can hold a live session too: mounted once opened, hidden after. The
   // Assistant is the normal landing tab, but a deep link does not boot it until it is opened.
-  useEffect(() => { if (tab === "Board") setEverBoard(true); }, [tab]);
+  useEffect(() => { if (tab === "Board") setEverBoard(true); if (tab === "MetaChat") setEverMeta(true); }, [tab]);
   useEffect(() => { if (tab === "Assistant") setEverAssistant(true); }, [tab]);
 
   // EVERY OLD LINK STILL LANDS - in the canvas (canvasLinks.js): #task=123 opens that task's view, #connector=,
@@ -585,7 +589,7 @@ export default function TaskHubPage() {
   // own table, the page put down (the 2026-10-19 UI walk: Back left the app). `fromUrl`: the address already says it - the canvas
   // writes it more exactly, never as a new step
   useEffect(() => onPlace((h, back) => {
-    if (h === BOARD) { setTab("Board"); tabRef.current = "Board"; return; }
+    if (VIEW_AT[h]) { setTab(VIEW_AT[h]); tabRef.current = VIEW_AT[h]; return; }
     const req = canvasRequestFromHash(h, 0);
     readAhead(req);
     if (req || (back && !h)) { ask({ ...(req || { kind: "home" }), fromUrl: true }); setTab("Assistant"); tabRef.current = "Assistant"; }
@@ -651,11 +655,11 @@ export default function TaskHubPage() {
           {/* no version number here (audit, 2026-11-05): it is Settings → Updates' to say */}
           <DemoBadge demo={demo} />
 
-          {/* ONE SWITCH, THREE VIEWS (the owner, 2026-10-15: "Chat which is the regular workflow, then Board, then Game ... make
+          {/* ONE SWITCH, EVERY VIEW (the owner, 2026-10-15: "Chat which is the regular workflow, then Board, then Game ... make
               it a little bigger so they are more obvious"). The Board button beside a Chat | Task | Game switch was two controls
               for one question, and Task - rows opening on their own - is what a click in Chat already does. */}
-          <ViewSwitch view={tab === "Board" ? "board" : asstGame ? "game" : "chat"} dev={devMode}
-            onView={(v) => { if (v === "board") { go("Board"); return; } pickAsstGame(v === "game"); go("Assistant"); }} />
+          <ViewSwitch view={tab === "Board" ? "board" : tab === "MetaChat" ? "metachat" : asstGame ? "game" : "chat"} dev={devMode}
+            onView={(v) => { if (v === "board" || v === "metachat") { go(v === "board" ? "Board" : "MetaChat"); return; } pickAsstGame(v === "game"); go("Assistant"); }} />
           {/* SEARCH, on the top line (the owner, 2026-10-14) - from the Board it goes to the Assistant, whose rail owns the hits */}
           {/* ...on a phone too, as its icon at the line's end (SearchBar): it was display:none there (the 2026-10-19 UI walk) */}
           <Box sx={{ flex: 1, display: "flex", justifyContent: { xs: "flex-end", sm: "center" }, minWidth: 0, px: { xs: 0, md: 2 } }}>
@@ -713,6 +717,13 @@ export default function TaskHubPage() {
                   <AssistantGame onOpenTask={openTask} onNavigate={go} onExit={() => pickAsstGame(false)} active={tab === "Assistant"} />
                 </React.Suspense>
               )}
+            </Box>
+          )}
+          {/* ...MetaChat stays mounted too: its history - what he settled there - stands until he leaves the app. A task opened from it is drawn in Chat,
+              whichever of Chat and Game this browser last kept (that choice is not changed) */}
+          {(everMeta || tab === "MetaChat") && (
+            <Box sx={{ display: tab === "MetaChat" ? "block" : "none" }}>
+              <MetaChatView active={tab === "MetaChat"} onOpenTask={(tid) => { setAsstGame(false); openTask(tid); }} />
             </Box>
           )}
           {(everBoard || tab === "Board") && (

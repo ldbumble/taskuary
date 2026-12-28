@@ -60,6 +60,13 @@ def test_a_task_shows_the_one_card_in_front_and_brings_the_next_when_it_is_settl
     assert [d['rids'] for d in read(c)['decisions']] == [[b]]
 
 
+def test_his_own_words_from_metachat_answer_that_tasks_question_and_no_other(w):
+    s, c = w
+    plan, who = task(s, 'Renew the plan'), task(s, 'Vendor summary')
+    a, b = question(s, c, plan, '08:00'), question(s, c, who, '09:00')
+    assert c.post(f'/api/tasks/{who}/assistant/messages', json={'text': 'Basic, for a year', 'line_id': 'm1'}).status_code == 200
+    assert [d['rids'] for d in read(c)['decisions']] == [[a]] and s.get_review(b)['Status'] != 'pending' and s.get_review(a)['Status'] == 'pending'
+
 def test_a_read_asks_no_model_starts_no_turn_and_writes_nothing(w):
     s, c = w
     tid = task(s, 'Offsite agenda'); email(s, c, tid, 'gail@northwind.example', '09:00'); read(c)

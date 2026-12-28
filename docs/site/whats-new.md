@@ -2,6 +2,13 @@
 
 What each release changed, newest first. Ask the Assistant "what changed in the last update?" and it reads this page.
 
+## 0.5.1.27 - 2026-12-28
+
+- A refusal never ends the job: every connection names the way on, and no card stands for a write that can only fail
+- A Make.com card: agents list scenarios and read their runs; running one, or turning it on or off, waits for his press
+- Sending a reply no longer jumps the chat when the banner above it goes
+- Trust on a sender whose mail fails verification stands on every task, and looks like the button it is
+
 ## 0.5.1.26 - 2026-12-28
 
 - An agent finishes on the website what its connection cannot do; a delete's card names what goes

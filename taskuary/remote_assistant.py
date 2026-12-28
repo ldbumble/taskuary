@@ -3320,10 +3320,11 @@ def offers(text: str) -> dict:
 
 def keep_offered(store, channel: str, chat: str, choices=(), acts=None, asked=None, **_) -> None:
     "...kept against the chat, all three at once - by the message that arrived (send): one that did not leaves the card he has as it stands."
-    if choices:
-        store.set_setting(f'{OFFERED_KEY}:{channel}:{chat}', json.dumps(list(choices)), 'assistant')
-        store.set_setting(f'{ACTS_KEY}:{channel}:{chat}', json.dumps(acts or {}), 'assistant')
-    if asked is not None: store.set_setting(f'{SHOWN_KEY}:{channel}:{chat}', json.dumps(asked), 'assistant')
+    with store.one_write():
+        if choices:
+            store.set_setting(f'{OFFERED_KEY}:{channel}:{chat}', json.dumps(list(choices)), 'assistant')
+            store.set_setting(f'{ACTS_KEY}:{channel}:{chat}', json.dumps(acts or {}), 'assistant')
+        if asked is not None: store.set_setting(f'{SHOWN_KEY}:{channel}:{chat}', json.dumps(asked), 'assistant')
 def remember_offered(store, channel: str, chat: str, text: str) -> list:
     keep_offered(store, channel, chat, **(o := offers(text))); return o['choices']
 

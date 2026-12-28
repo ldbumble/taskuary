@@ -184,7 +184,7 @@
 /* ...the name keeps its room and the Back chip gives way (the phone audit, 2026-11-13): at 390px "Back to TQ-..." took the name's width, and
    "Taskuary" ran on under the Your work icon - the chip ellipsizes and the name keeps its word (an earlier chat's date line clips at 60%) */
 .tq-chat-head .who { min-width: 0; flex-shrink: 0; max-width: 60%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.tq-chat-head .who span { display: inline; font-size: 10.5px; color: var(--tq-secondary, #6e685f); margin-left: 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tq-chat-head .who span { display: inline; font-size: 11px; color: var(--tq-secondary, #6e685f); margin-left: 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tq-chat-head .grow { flex: 1; }
 /* The walk sits outside the scrolling list, above any temporary sync alerts. */
 .tq-rail-walk:empty { display: none; }
@@ -227,7 +227,7 @@
 .tq-msg.you .body { justify-self: end; max-width: var(--tq-bubble-w); background: var(--tq-inset, #f1eee8); border: 1px solid var(--tq-border, #dfdbd3); border-radius: 13px 13px 4px 13px; padding: 8px 12px; white-space: pre-wrap; }
 .tq-msg.receipt .body { color: var(--tq-success, #4c6450); font-size: 12px; }
 .tq-msg .at { font: 500 9.5px 'IBM Plex Mono', Consolas, monospace; color: var(--tq-muted, #6e685f); margin-top: 3px; }
-.tq-work { margin: 2px 0 6px; padding: 6px 9px; border-left: 2px solid var(--tq-border, #dde1d6); font: 10.5px/1.5 'IBM Plex Mono', Consolas, monospace; color: var(--tq-secondary, #6e685f); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tq-work { margin: 2px 0 6px; padding: 6px 9px; border-left: 2px solid var(--tq-border, #dde1d6); font: 11px/1.5 'IBM Plex Mono', Consolas, monospace; color: var(--tq-secondary, #6e685f); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tq-work div { overflow: hidden; text-overflow: ellipsis; }
 /* beside its working words, on their line; tabular digits so the count does not jitter as it ticks */
 .tq-working { margin-left: 6px; font-size: 12px; line-height: 22px; color: var(--tq-secondary, #6e685f); font-variant-numeric: tabular-nums; vertical-align: middle; }
@@ -408,7 +408,7 @@
 .tq-card-then { margin-top: 9px; font-size: 11.5px; line-height: 1.45; color: var(--tq-secondary, #4d4a43); }
 .tq-card-then b { font-weight: 600; color: var(--tq-text, #262521); }
 /* every other word, one quiet line - no second row of buttons */
-.tq-card-also { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; margin-top: 6px; font-size: 10.5px; color: var(--tq-secondary, #746e64); }
+.tq-card-also { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; margin-top: 6px; font-size: 11px; color: var(--tq-secondary, #746e64); }
 .tq-card-also button { font: inherit; color: var(--tq-link, #55697a); background: none; border: 0; padding: 0; cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }
 .tq-card-also button:disabled { opacity: .45; cursor: default; }
 .tq-card-more-actions { margin-top: 6px; padding-top: 7px; border-top: 1px solid var(--tq-border, #ebe6de); }
@@ -452,7 +452,7 @@
 .tq-fyi-line { display: flex; align-items: baseline; gap: 7px; width: 100%; min-width: 0; padding: 7px 8px 2px; border: 0; background: none;
   font: inherit; text-align: left; cursor: pointer; border-radius: 6px; }
 .tq-fyi-line:hover { background: var(--tq-panel, #f7f3ec); }
-.tq-fyi-line .at { flex: 0 0 auto; font-size: 10.5px; color: var(--tq-muted, #6e685f); white-space: nowrap; }
+.tq-fyi-line .at { flex: 0 0 auto; font-size: 11px; color: var(--tq-muted, #6e685f); white-space: nowrap; }
 .tq-fyi-line b { flex: 0 0 auto; font-size: 12.5px; color: var(--tq-text, #262521); }
 .tq-fyi-line .t { flex: 1 1 auto; min-width: 0; font-size: 12.5px; line-height: 1.45; color: var(--tq-text, #262521);
   overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
@@ -473,7 +473,7 @@
 .tq-item-msg-h.press { cursor: pointer; border-radius: 6px; }
 .tq-item-msg-h.press:hover b { text-decoration: underline; }
 .tq-item-msg-h b { font-size: 12.5px; color: var(--tq-text, #262521); font-weight: 600; white-space: nowrap; }
-.tq-item-msg-h .at { margin-left: auto; font-size: 10.5px; color: var(--tq-muted, #6e685f); white-space: nowrap; }
+.tq-item-msg-h .at { margin-left: auto; font-size: 11px; color: var(--tq-muted, #6e685f); white-space: nowrap; }
 .tq-item-msg-h .chev { color: var(--tq-secondary, #746e64); font-size: 10px; }
 .tq-item-msg-t { margin-top: 3px; font-size: 13.5px; font-weight: 600; line-height: 1.4; color: var(--tq-text, #2f2d29); overflow-wrap: anywhere; }
 /* Folded FYIs keep the subject on one line and preview up to three lines below. */
@@ -483,7 +483,7 @@
 .tq-item-msg-g { margin: 1px 0 0 20px; font-size: 12px; line-height: 1.4; color: var(--tq-secondary, #6e685f); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tq-item-msg .tq-item-msg-t { margin-top: 1px; font-size: 13px; line-height: 1.35; }
 .tq-item-sec .tq-item-msg .tq-card-full { margin-top: 1px; padding: 0; border: 0; border-radius: 0; background: none; color: var(--tq-secondary, #4d4a43); line-height: 1.45; }
-.tq-item-sec .tq-item-msg .tq-card-full > .tq-card-note { display: inline-block; margin: 0 0 0 8px; font-size: 10.5px; }
+.tq-item-sec .tq-item-msg .tq-card-full > .tq-card-note { display: inline-block; margin: 0 0 0 8px; font-size: 11px; }
 .tq-item-sec .tq-fyi-acts { margin: 8px 0 0; }
 .tq-item-msgs .tq-item-msg-g, .tq-fyi-box .tq-fyi-gist {
   display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical;
@@ -543,7 +543,7 @@
 .tq-card-actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-top: 9px; }
 .tq-card-actions button { text-transform: none; font-size: 11px; min-height: 28px; }
 .tq-card-actions .sp { flex: 1; }
-.tq-card-note { font-size: 10.5px; color: var(--tq-secondary, #746e64); margin-top: 6px; }
+.tq-card-note { font-size: 11px; color: var(--tq-secondary, #746e64); margin-top: 6px; }
 /* THE STORY IS QUIET (assistantCards Story): who asked, then the agent, as a thread of the people in it - avatars
    joined by one rule, muted ink. Colour sits on the avatars only. */
 .tq-story { margin-top: 9px; display: flex; flex-direction: column; gap: 11px; }
@@ -592,7 +592,7 @@
 .tq-move-q { margin-top: 7px; }
 .tq-move-qt { font-size: 14px; font-weight: 600; line-height: 1.4; color: var(--tq-text, #1d1c19); margin-bottom: 6px; }
 .tq-move-q + .tq-move-q { margin-top: 12px; padding-top: 11px; border-top: 1px dashed var(--tq-border, #e0d6c8); }
-.tq-move-qn { font-size: 10.5px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--tq-warning, #a0643a); margin-bottom: 3px; }
+.tq-move-qn { font-size: 11px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--tq-warning, #a0643a); margin-bottom: 3px; }
 .tq-move-go { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 10px; }
 .tq-move-go.first { margin-top: -1px; }
 .tq-move .tq-thr-body > :first-child { margin-top: 3px; }
@@ -623,7 +623,7 @@
 .tq-conn { border: 1px solid var(--tq-border, #e1dcd5); border-radius: 18px; background: var(--tq-panel, #fffdfb); overflow: hidden; min-width: 0; margin: 0 0 4px; }
 .tq-conn-head { display: flex; align-items: center; gap: 7px; padding: 8px 14px; background: var(--tq-panel, #fff); border-bottom: 1px solid var(--tq-border, #e1dcd5); min-width: 0; }
 .tq-conn-head b { flex: 1; min-width: 0; font-size: 13px; font-weight: 600; color: var(--tq-text, #262521); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.tq-conn-pill { flex: 0 0 auto; font-size: 10.5px; line-height: 1; padding: 4px 8px; border-radius: 10px; background: var(--tq-inset, #f3e4e2); color: var(--tq-danger, #7a2f3c); }
+.tq-conn-pill { flex: 0 0 auto; font-size: 11px; line-height: 1; padding: 4px 8px; border-radius: 10px; background: var(--tq-inset, #f3e4e2); color: var(--tq-danger, #7a2f3c); }
 .tq-conn-head em { flex: 0 0 auto; font-style: normal; font-size: 11.5px; color: var(--tq-secondary, #6e685f); }
 .tq-conn-body { padding: 12px 16px 10px; }
 .tq-conn-label { font-size: 12px; font-weight: 500; color: var(--tq-secondary, #6e685f); }
@@ -783,7 +783,7 @@
 /* ...MINIMIZED, the pill says it can be continued ("Continue chat…") and counts the answers that came while it was put away */
 .tq-compose-box:not([data-tq-open]) { position: relative; }
 .tq-chat-unseen { position: absolute; top: -5px; right: -4px; min-width: 16px; height: 16px; padding: 0 4px; box-sizing: border-box; border-radius: 8px;
-  background: #55697a; color: #fff; font-size: 10px; font-weight: 600; line-height: 16px; font-style: normal; text-align: center; pointer-events: none; }
+  background: #55697a; color: #fff; font-size: 11px; font-weight: 600; line-height: 16px; font-style: normal; text-align: center; pointer-events: none; }
 /* ...ON A PHONE, A BOTTOM SHEET: the conversation over the box, both the screen's width, the box at the screen's foot */
 @media (max-width: 600px) {
   .tq-compose .tq-dock .tq-dock-line > .tq-compose-box[data-tq-open] { position: fixed; left: 0; right: 0; bottom: 0; z-index: 1200; width: auto; flex: none;
@@ -879,7 +879,7 @@
 .tq-fold { display: flex; align-items: center; gap: 10px; width: 100%; box-sizing: border-box; margin-top: 2px; padding: 8px 14px;
   border: 1px solid var(--tq-border, #e1dcd5); border-radius: 10px; background: var(--tq-panel, #fffdfb); font: 400 12px 'IBM Plex Sans', system-ui, sans-serif;
   color: var(--tq-secondary, #6e685f); text-align: left; }
-.tq-fold .ref { flex-shrink: 0; font-size: 9.5px; font-weight: 600; color: var(--tq-secondary, #746e64); letter-spacing: .02em; }
+.tq-fold .ref { flex-shrink: 0; font-size: 11px; font-weight: 600; color: var(--tq-secondary, #746e64); letter-spacing: .02em; }
 .tq-fold b { min-width: 0; font-weight: 600; color: var(--tq-link, #2f3a42); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 /* what was pressed on it, in its corner (AssistantView Pressed): the chip's own colours, small, in with a quick fade */
 .tq-pressed { flex-shrink: 0; margin-left: auto; padding: 2px 8px; border: 1px solid var(--tq-border, #d8d1c5); border-radius: 99px; background: var(--tq-panel, #f4f6f8);

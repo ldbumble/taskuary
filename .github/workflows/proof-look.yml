@@ -10,10 +10,11 @@ jobs:
       fail-fast: false
       matrix:
         what:
-          - bd:old:light
-          - bd:old:dark
-          - bd:new:light
-          - bd:new:dark
+          - sm:old:1440:light
+          - sm:new:1440:light
+          - sm:old:390:light
+          - sm:new:390:light
+          - sm:new:1180:dark
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
@@ -66,6 +67,8 @@ jobs:
             pl:old:*) git fetch -q --depth 1 origin master && git checkout -q FETCH_HEAD -- src && node browser/look-pills.mjs "$RUNNER_TEMP/look" "${WHAT##*:}" old ;;
             bd:old:*) git fetch -q --depth 1 origin master && git checkout -q FETCH_HEAD -- src && node browser/look-board.mjs "$RUNNER_TEMP/look" old "${WHAT##*:}" ;;
             bd:new:*) node browser/look-board.mjs "$RUNNER_TEMP/look" new "${WHAT##*:}" ;;
+            sm:old:*) git fetch -q --depth 1 origin master && git checkout -q FETCH_HEAD -- src && node browser/look-small.mjs "$RUNNER_TEMP/look" "${WHAT#sm:old:}" old ;;
+            sm:new:*) node browser/look-small.mjs "$RUNNER_TEMP/look" "${WHAT#sm:new:}" new ;;
             pl:*) node browser/look-pills.mjs "$RUNNER_TEMP/look" "${WHAT##*:}" ;;
             bx:*) node browser/look-boxes.mjs "$RUNNER_TEMP/look" "${WHAT##*:}" ;;
             sr:old:*) git fetch -q --depth 1 origin master && git checkout -q FETCH_HEAD -- src && node browser/look-steps.mjs "$RUNNER_TEMP/look" old "${WHAT##*:}" ;;

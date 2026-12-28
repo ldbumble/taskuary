@@ -4003,7 +4003,7 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
                 </Box>
               ))}
             </Box>
-            {!!text.trim() && <Typography sx={{ fontSize: 10.5, color: FAINT, px: 0.4, pt: 0.75 }}>Added to your draft; press send when ready.</Typography>}
+            {!!text.trim() && <Typography sx={{ fontSize: 11, color: FAINT, px: 0.4, pt: 0.75 }}>Added to your draft; press send when ready.</Typography>}
           </Popover>
         </div>
       )}

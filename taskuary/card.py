@@ -20,6 +20,7 @@ from datetime import datetime
 from . import cardqueue as cq
 
 SEND, APPROVE, ANSWER, ON_PAGE, LAND, TRUST = 'send', 'approve', 'answer', 'on_page', 'land', 'trust'
+PERMIT = 'permit'                               # ...a permission its terminal stands on: his to give there
 STATES = ('pending', 'pressed', 'handed', 'done', 'failed', 'withdrawn', 'set_aside')
 OPEN = ('pending', 'pressed', 'handed')
 HOLDS_CLOSE = (SEND, APPROVE, LAND)             # ...what keeps a task open past a Send and close: a question or a page step never did
@@ -210,7 +211,7 @@ def of_review(store, r: dict) -> dict: return _of(store, [r])
 
 def _ask(store, tid, q: dict, kind: str) -> dict:
     from . import pagestep
-    sort = q.get('ask') if kind == ON_PAGE else 'question'
+    sort = {ON_PAGE: q.get('ask'), PERMIT: PERMIT}.get(kind, 'question')
     # ...a step on a page is its step card's row, as the chat draws it; a question is the one asking (workerstate.ask_id), by the name his answer hands back
     r = store.get_review(pagestep.card_id(store, tid, q['request_id']) or 0) if kind == ON_PAGE else None
     name = _key(r) if r else f"{'page' if kind == ON_PAGE else 'ask'}:{int(tid)}:{q['target']}"
@@ -230,7 +231,8 @@ def _asks(store, tid: int) -> list:
         live = general.session_for(tid) or ws._live(tid)
         qs = [q] if live and (q := ws.asking_of(store, live)) else [] if live and not general.handles(store.get_task(tid) or {}) else \
             ws.left_asking(store, tid)[:1] or [q for q in (taskstate.open_question(store, tid),) if q]
-        out += [_ask(store, tid, q, ANSWER) for q in qs if q.get('text') and q.get('ask', 'question') == 'question' and q.get('kind') != 'approval_needed']
+        # ...a stall asks nothing: it lifts by itself, and no answer goes through it (waitroom.state)
+        out += [_ask(store, tid, q, PERMIT if q['kind'] == 'approval_needed' else ANSWER) for q in qs if q.get('text') and q.get('ask', 'question') == 'question' and q['kind'] != 'stalled']
     except Exception as e:
         from loguru import logger
         logger.debug(f'card: the questions on task {tid} were not read - {e}')
@@ -307,7 +309,7 @@ def his(store, tid, cards: list = None) -> list:
     from .cardrow import drawn, running
     on, run = set().union(*map(_rids, drawn(store, tid))), running(store, tid)
     got = [c for c in (waiting(store, tid) if cards is None else cards) if (c.get('row') or {}).get('Batch') not in run
-           if c['state'] == 'failed' or c['state'] == 'pending' and (c['kind'] in (TRUST, ANSWER, ON_PAGE) or on & set(c['rids']))]
+           if c['state'] == 'failed' or c['state'] == 'pending' and (c['kind'] in (TRUST, ANSWER, ON_PAGE, PERMIT) or on & set(c['rids']))]
     rows = (store.get_review(r) for r in cq.state(store, tid).get('checks') or ())
     return got + [{**_of(store, [r]), 'state': CHECK} for r in rows if r]
 
@@ -405,6 +407,7 @@ def lines(store, tid, asks: bool = True) -> list:
         elif c['kind'] == LAND:
             out.append({'rid': None, 'verb': None, 'says': f"{c['what']} question still waits for your answer", 'line': f"{c['what']} question waits for your answer"})
         elif c['kind'] == ANSWER: out.append({'rid': None, 'verb': 'answer_agent', 'says': '', 'line': f"the agent asks: {c['what']}"})
+        elif c['kind'] == PERMIT: out.append({'rid': None, 'verb': None, 'says': '', 'line': f"its terminal waits for a permission: {c['what']}"})
         elif c['kind'] == ON_PAGE: out.append({'rid': None, 'verb': None, 'says': '', 'line': f"handed to you on the page: {c['what']}"})
     return out
 

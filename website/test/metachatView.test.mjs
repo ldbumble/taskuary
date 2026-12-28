@@ -156,6 +156,17 @@ test("a slow card takes the keyboard once: he has moved on, and it stays where h
   await until(() => $(el, "[data-tq-review-card]")); await sleep(60); assert.equal(document.activeElement, next);
 });
 
+test("a permission its terminal stands on says where he gives it, with the way there, and that it is over once it is given", { timeout: 60000 }, async (t) => {
+  const ask = { ...d(8, "Login fix"), sort: "permit", what: "Run npm install", rids: [], id: "ask:8" }, went = [];
+  world.decisions = [ask]; world.lists[8] = { items: [] };
+  const page = (await mount())((tid) => went.push(tid)), { el } = page; t.after(() => { page.close(); delete world.lists[8]; });
+  assert.ok(await until(() => $(el, "[data-tq-meta-show]"))); assert.match($(el, "[data-tq-meta-head]").textContent, /^One thing needs you/);
+  fire($(el, "[data-tq-meta-show]"), "click");
+  const said = await until(() => $(el, "[data-tq-meta-over]")); assert.match(said.textContent, /Run npm install.*in its task/);
+  fire([...el.querySelectorAll("[data-tq-meta-decision] button")].find((b) => /Open the task/.test(b.textContent)), "click"); assert.deepEqual(went, [8]);
+  world.decisions = []; push("feed-changed");
+  assert.ok(await until(() => /no longer waits on you/.test($(el, "[data-tq-meta-over]")?.textContent || "")));
+});
 test("a settled card is read no more, and one hidden with the tab reads nothing", { timeout: 60000 }, async (t) => {
   const a = d(10, "Badges"); world.decisions = [a]; world.rev += 1;
   const page = (await mount())(() => {}), { el } = page; t.after(() => page.close());

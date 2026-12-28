@@ -143,7 +143,7 @@ def _standing(store, tid, key: str = None) -> dict:
     out.update(next=cb['at'] if cb else None, them=w, check=cb)
     key = key or TaskState(store, tid=int(tid)).base
     if key == 'working' or retrying(store, tid): return {**out, 'waits_on': 'agent'}
-    say = {card.ANSWER: "the agent's question: {}", card.ON_PAGE: 'a step on the page: {}', card.LAND: '{} question'}
+    say = {card.ANSWER: "the agent's question: {}", card.ON_PAGE: 'a step on the page: {}', card.PERMIT: 'a permission in its terminal: {}', card.LAND: '{} question'}
     # ...a failed card that offers Try again is his too (walk 28: never "agent done" over it); WHETHER one of the line waits is its chat's card row
     cards = card.waiting(store, tid)
     his = card.his(store, tid, cards); mine = [c for c in his if c['state'] != card.CHECK]
@@ -394,6 +394,8 @@ class TaskState:
                 # and the rail's hand said it waited on him - nothing did)
                 if parked and not session.get('request') and last_word(store, tid, session.get('sid')) in ('stopped', 'failed'): return 'stopped'
                 # ...and an agent whose turn asked nothing is done for now, never waiting on you (the owner, 2026-11-07) - as it reads once idled out
+                # ...nor is a wall it hit (a rate limit): nothing he could answer lifts it (waitroom.state), and card.waiting names nothing of his
+                if session.get('state') == 'stalled': return 'stopped'
                 if not done_for_now(store, t, session): return 'blocked'
                 return turn_outcome(store, tid) or 'agentdone'
         st = t.get('Status')

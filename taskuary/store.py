@@ -858,6 +858,8 @@ CREATE TABLE IF NOT EXISTS chatlog (Id INTEGER PRIMARY KEY, TaskId INTEGER NOT N
 -- ...and a card a call raised, whether that call still waits at it (`Held`: waits | answered | gone) and in which process (`Boot`) - cardrow.py
 -- ...and a card that is over, its view as it settled ({review id: view}, card.settle) - written once, drawn as it is; NULL while it is live
 CREATE INDEX IF NOT EXISTS idx_chatlog ON chatlog(TaskId, Id);
+-- ...when each turn ended, for the ones just over (metachat.hour): found however many rows were written since it began
+CREATE INDEX IF NOT EXISTS idx_turn_ended ON chatlog(CASE WHEN json_valid(Body) THEN CAST(json_extract(Body,'$.ended') AS REAL) END) WHERE Kind='turn' AND Parent IS NULL;
 DROP INDEX IF EXISTS one_live_card;
 -- ...A CARD'S PLACE IS WRITTEN ONCE (one transcript, pass 3): its row never changes its place in the log or the turn it stands in
 CREATE TRIGGER IF NOT EXISTS chatlog_card_stays BEFORE UPDATE OF Id, Parent ON chatlog WHEN OLD.Kind='card' AND (NEW.Id != OLD.Id OR NEW.Parent IS NOT OLD.Parent)

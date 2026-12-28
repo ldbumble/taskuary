@@ -268,3 +268,44 @@ def test_a_trust_pick_that_names_nobodys_words_trusts_nobody(w):
     s, _ = w; tid = task(s, 'Invoice from a new vendor')
     with mock.patch.object(server, '_vouch') as vouch: assert 'Nobody was trusted' in remote_assistant._trust(s, tid, f'task:{tid}', 'owner', '')
     vouch.assert_not_called()
+
+
+@pytest.fixture
+def pane(w, monkeypatch):
+    "A coding agent's own terminal, stopped at its prompt."
+    from types import SimpleNamespace
+    s, c = w; tid = task(s, 'Login fix', Kind='coding', Status='in_progress')
+    p = SimpleNamespace(sid='r1', task_id=tid, store=s, alive=True, mode='full', cwd='C:/code/portal', agent='coding', label='coding', argv=['claude'], cli='claude', ext_id='', last=1., n=0,
+                        started='2026-12-01 09:00:00', started_ts=1., tail=lambda n=3: [], status_tail=lambda n=6: [], waiting=lambda: True, witness=SimpleNamespace(note=lambda n: None))
+    p.idle = lambda: 60.; p.info = lambda details=True, **k: {**p.row(), **terminal.worker_fields(s, p)}
+    p.row = lambda: {'taskId': tid, 'sid': 'r1', 'agent': 'coding', 'label': 'coding', 'mode': 'full', 'alive': True, 'waiting': True, 'started': p.started, 'request': ws.asking_of(s, p)}
+    monkeypatch.setattr(terminal, 'SESSIONS', {'r1': p}); monkeypatch.setattr(terminal, 'live_sessions', lambda *a, **k: [p.info()])
+    ws.record(s, tid, 'r1', 'working', text='fix the login'); return tid
+
+
+def test_a_permission_its_terminal_waits_for_needs_him_until_it_is_given(w, pane):
+    s, c = w
+    ws.record(s, pane, 'r1', 'approval_needed', request_id='p1', text='Run npm install', source='hook')
+    got = read(c); d, = got['decisions']
+    assert (d['tid'], d['kind'], d['sort']) == (pane, 'approval', 'permit') and 'npm install' in d['what'] and got['agents'][0]['state'] == 'you'
+    st = metachat.taskstate.standing(s, pane); assert st['waits_on'] == 'you' and 'npm install' in st['what'][0], 'the brief and the phone say the same'
+    ws.record(s, pane, 'r1', 'answered', request_id='p1', text='granted in the pane', source='hook'); assert not read(c)['decisions']
+
+
+def test_a_stall_asks_him_nothing_and_is_not_said_to_be_at_work(w, pane):
+    s, c = w; ws.record(s, pane, 'r1', 'stalled', request_id='l1', text='rate limit: back at 5', source='hook'); got = read(c)
+    assert not got['decisions'] and [(a['tid'], a['state']) for a in got['agents']] == [(pane, 'stopped')] and got['agents'][0]['word'] == 'agent stopped'
+    assert metachat.taskstate.standing(s, pane)['waits_on'] != 'you' and not metachat.taskstate.status_of(s, pane)['on_you']
+
+
+def test_an_agent_that_just_finished_is_listed_however_much_was_written_since(w):
+    s, c = w; tid, busy = task(s, 'Badges'), task(s, 'March invoices'); turn(s, tid, 50, 1)
+    with mock.patch.object(metachat, 'ROWS', 5): turn(s, busy, 20, 2, steps=range(18, 2, -1)); got = read(c)['agents']
+    assert tid in {a['tid'] for a in got}
+
+
+def test_the_read_is_of_the_open_tasks_alone(w):
+    s, c = w; tid = task(s, 'Venue'); email(s, c, tid, 'erin@northwind.example', '09:00')
+    for i in range(30): s.update_task(task(s, f'Old {i}'), {'Status': 'done'}, 'owner')
+    with mock.patch.object(s, 'list_tasks', wraps=s.list_tasks) as reads: assert len(read(c)['decisions']) == 1
+    assert [list(x.kwargs.get('ids')) for x in reads.call_args_list] == [[tid]]

@@ -1,7 +1,6 @@
 // WHAT METACHAT SHOWS OF ITS ONE READ (GET /api/metachat, taskuary/metachat.py), kept apart from its drawing (MetaChatView.jsx): what each
 // agent is at, which decision its waiting line advertises, what its history holds, and which card of a task's chat a decision is.
-import { activityLabel } from "./agentSteps.js";
-import { stepsIn } from "./swarmLanes.js";
+import { doingOf, stepsIn } from "./swarmLanes.js";
 import { ago, plural } from "./timeWords.js";
 import { stillOwed } from "./chatStream.js";
 
@@ -48,6 +47,7 @@ export const slotsOf = (card) => Object.fromEntries([card?.row, ...(card?.rows |
 
 // ...said the same way in its row and in the line: what he is asked, then whose task it is
 export const wants = (d) => { const w = String(d.what || "").trim(); 
+  if (d.sort === "permit") return `Its terminal asks your permission${w ? `: ${w}` : ""}`;
   return d.kind === "question" ? w || "It has a question" : d.state === "check" ? `Check whether ${w} went up` : d.state === "failed" ? `Look at ${w || "its next step"}: it did not go` : `Approve ${w || "its next step"}`; };
 
 // THE TOP IN ONE SENTENCE: what needs him, then who works
@@ -63,7 +63,7 @@ export function threadsOf(data, now = Date.now() / 1000) {
   return (data?.agents || []).map((a) => {
     const wait = a.state === "you" ? data.decisions.find((d) => d.tid === a.tid) || null : null, live = a.state === "working", stop = live ? now : a.since || now;
     const runs = live && !a.runs.some((r) => r[1] == null) ? [...a.runs, [a.since || now, null]] : a.runs, step = stepsIn({ steps: a.step ? [a.step] : [] })[0];
-    const doing = wait ? wants(wait) : live ? (step ? activityLabel(step.status === "running" ? step : { ...step, status: "done" }) : a.hint || a.word) : [a.word.replace(/^./, (c) => c.toUpperCase()), a.since && ago(a.since * 1000, now * 1000)].filter(Boolean).join(", ");
+    const doing = wait ? wants(wait) : live ? (step ? doingOf(step) : a.hint || a.word) : [a.word.replace(/^./, (c) => c.toUpperCase()), a.since && ago(a.since * 1000, now * 1000)].filter(Boolean).join(", ");
     return { ...a, wait, doing, head: x(stop), said: SAID[a.state], ticks: a.marks.filter((m) => m > now - HOUR && m <= stop).map((m) => ({ id: m, x: x(m), color: {} })),
       bars: runs.map(([from, to]) => ({ left: x(from), width: x(Math.min(to ?? stop, stop)) - x(from), live: live && to == null })).filter((b) => b.width > 0) };
   });

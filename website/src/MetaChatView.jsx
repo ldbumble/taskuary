@@ -87,8 +87,8 @@ function OwnWords({ d, qs, waits, waiting, onSent }) {
 function Decision({ d, open, active, onSettled, onOpenTask, focus }) {
   const [over, setOver] = useState(false), live = active && (open || !over);
   const { list, load, failed } = useConversation(d.tid, live), [read, setRead] = useState(false), changed = useNewest(() => { load(); });
-  const card = cardIn(list, d), ask = card ? null : askIn(list, d), trust = d.sort === "trust", land = d.sort === "land";
-  const found = !!card || !!ask || (trust && open && !!list?.hold), past = land && !!card && landedOver(list, card);
+  const card = cardIn(list, d), ask = card ? null : askIn(list, d), trust = d.sort === "trust", land = d.sort === "land", permit = d.sort === "permit";
+  const found = !!card || !!ask || (trust && open && !!list?.hold) || (permit && open), past = land && !!card && landedOver(list, card);
   const waits = card ? card.status === "pending" : !!ask?.q.open, settled = settledIn(card, ask, d, open), done = settled && isOver(card, ask, open);
   // ...its card not in the list held, or that list not read: asked again until it is there - or, no longer his, until a list asked for since lacks it
   useEffect(() => { if (!live || found && !failed) return undefined;
@@ -116,6 +116,7 @@ function Decision({ d, open, active, onSettled, onOpenTask, focus }) {
     </Box>
     {past ? said(`${d.what}: the agent asked again after this, so what came of it is in the task.`)
       : card ? <Conversation items={[{ ...card, kind: "card" }]} drawCard={draw} landing={landing} name="Agent" tid={d.tid} onChanged={changed} />
+      : permit && open ? said(`${wants(d)}. Allow or refuse it in its task, on the terminal's own screen.`)
       : ask ? <AskedCard qs={ask.qs} onAnswer={waits ? answer : null} />
       : found ? <HeldStart taskId={d.tid} hold={list.hold} onChanged={changed} />
       : failed ? null

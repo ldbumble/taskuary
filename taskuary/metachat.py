@@ -47,7 +47,7 @@ _KEPT = weakref.WeakKeyDictionary()      # store -> {tid: (its mark, its decisio
 def decisions(store, tasks: dict, status: dict) -> list:
     "What waits for his press: what he has not pressed yet first, approvals before questions, each oldest first and by its id where two are as old."
     was, now, out = _KEPT.get(store) or {}, {}, []
-    revs = {r['TaskId']: r['Rev'] for r in store._rows('SELECT TaskId, Rev FROM chatlog_task')}
+    revs = {r['TaskId']: r['Rev'] for r in store._rows(f"SELECT TaskId, Rev FROM chatlog_task WHERE TaskId IN ({','.join(map(str, tasks))})")}
     loose = lambda ds: any(d['sort'] == 'trust' or any(verdicts.under_way(r) for r in d['rids']) for d in ds)
     for tid, t in tasks.items():
         mark = revs.get(tid), {k: v for k, v in (status.get(tid) or {}).items() if k != 'rev'}
@@ -58,33 +58,36 @@ def decisions(store, tasks: dict, status: dict) -> list:
     return sorted(out, key=lambda d: (d['state'] != 'pending', d['kind'] == QUESTION, d['since'] or float('inf'), d['id']))
 
 
-# WHAT EACH AGENT DID IN THE LAST HOUR: its turns, a mark for each step where it happened, the step it is on - the chat's own rows, read off the log's
-# newest end in one query for every task. A busier hour than ROWS is cut at its old end, never read whole
+# WHAT EACH AGENT DID IN THE LAST HOUR: its turns, a mark for each step where it happened, the step it is on - the chat's own rows, the steps read off the
+# log's newest end in one query for every task. A busier hour than ROWS loses its oldest marks, never a turn that ended in it (idx_turn_ended)
 HOUR, ROWS, MARK = 3600, 6000, 10          # ...steps closer than MARK seconds are one mark: nearer than a screen can part them
+_ENDED = "CASE WHEN json_valid(Body) THEN CAST(json_extract(Body,'$.ended') AS REAL) END"
 def hour(store, now: float) -> dict:
     "{tid: {'runs': [[from, to or None, state]], 'marks': [at], 'last': id of its newest step}} of every task an agent worked in the last hour."
-    out = {}
-    for r in store._rows("""SELECT Id, TaskId, Kind, At, State, CASE WHEN Kind='turn' THEN Body ELSE json_extract(Body,'$.k') END AS B FROM chatlog
-            WHERE Id > (SELECT MAX(Id) FROM chatlog) - ? AND (Kind='step' AND At >= ? OR Kind='turn' AND Parent IS NULL) ORDER BY Id""", (ROWS, now - HOUR)):
-        x = out.setdefault(r['TaskId'], {'runs': [], 'marks': [], 'last': None})
-        if r['Kind'] == 'step':
-            if r['B'] != 'tool': continue
-            x['last'], at = r['Id'], int(r['At'] // MARK * MARK)
-            if at not in x['marks'][-1:]: x['marks'].append(at)
-            continue
-        b, live = json.loads(r['B'] or '{}'), r['State'] in turnend.LIVE
+    out, new = {}, '(SELECT MAX(Id) FROM chatlog) - ?'
+    of = lambda r: out.setdefault(r['TaskId'], {'runs': [], 'marks': [], 'last': None})
+    for r in store._rows(f"""SELECT Id, TaskId, At, State, Body FROM chatlog WHERE Kind='turn' AND Parent IS NULL AND Id > {new}
+            UNION SELECT Id, TaskId, At, State, Body FROM chatlog WHERE Kind='turn' AND Parent IS NULL AND {_ENDED} >= ? ORDER BY Id""", (ROWS, now - HOUR)):
+        b, live = json.loads(r['Body'] or '{}'), r['State'] in turnend.LIVE
         began, ended = _epoch(b.get('began') or b.get('started') or r['At']), None if live else _epoch(b.get('ended')) or float(r['At'])
-        if live or ended >= now - HOUR: x['runs'].append([began, ended, r['State']])
+        if live or ended >= now - HOUR: of(r)['runs'].append([began, ended, r['State']])
+    for r in store._rows(f"SELECT Id, TaskId, At FROM chatlog WHERE Id > {new} AND Kind='step' AND At >= ? AND json_extract(Body,'$.k')='tool' ORDER BY Id", (ROWS, now - HOUR)):
+        x, at = of(r), int(r['At'] // MARK * MARK)
+        x['last'] = r['Id']
+        if at not in x['marks'][-1:]: x['marks'].append(at)
     return out
 
 
 def agents(store, tasks: dict, status: dict, waits: list, now: float) -> list:
     """What his agents are at, a row a task: each that waits on him (`state` you), each at work, then each whose last turn ended within the hour (done, or
     stopped) - its one status, as every surface draws it, and what it did in that hour (hour). A card that waits brings its task's row, an agent on it or none."""
-    from . import general
+    from . import general, terminal
     did, out = hour(store, now), []
     on, live = {d['tid']: d for d in reversed(waits)}, {tid for tid, st in status.items() if (st or {}).get('working')}         # ...its first of them
     over = {tid: x['runs'][-1] for tid, x in did.items() if tid not in on and tid not in live and x['runs'] and x['runs'][-1][1]}
+    # ...and one at a wall in its own terminal: its turn has not ended, and it is not at work
+    for o in terminal.live_sessions(details=False):
+        if o.get('state') == 'stalled' and (tid := o['taskId']) not in on and tid not in live: over[tid] = [None, _epoch(o['request']['at']), 'stopped']
     late = {tid: t for tid in over if tid not in tasks and (t := store.get_task(tid)) and t.get('SourceRef') != 'assistant:dock'}      # ...a task it closed
     tasks, status = {**tasks, **late}, {**status, **taskstate.statuses(store, list(late.values()))}
     ids = [did[tid]['last'] for tid in live if tid in did and did[tid]['last']]
@@ -108,7 +111,9 @@ def _step(r, since: float):
 def snapshot(store) -> dict:
     from .readonce import once
     with once():
-        tasks = {t['TaskId']: t for t in store.list_tasks() if t['Status'] not in ('done', 'dropped') and t.get('SourceRef') != 'assistant:dock'}
+        # ...the open tasks alone, however many he ever closed: one closed in the hour is read by its own name (agents)
+        ids = [r['TaskId'] for r in store._rows("SELECT TaskId FROM task WHERE Status IN ('open','in_progress','waiting')")]
+        tasks = {t['TaskId']: t for t in store.list_tasks(ids=ids)}
         status = taskstate.statuses(store, list(tasks.values()))
         waits = decisions(store, tasks, status)
         return {'agents': agents(store, tasks, status, waits, time.time()), 'decisions': waits}

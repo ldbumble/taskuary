@@ -212,16 +212,17 @@ export default function CanvasBrowse({ area, savedNew, onTab, state, onState, li
       }
     }}>
       {tabs && <Box ref={row} sx={{ position: "sticky", top: 0, zIndex: 3, display: "flex", alignItems: "center", gap: 1,
-        bgcolor: PANEL, borderBottom: `1px solid ${BORDER}`, mb: 1.25, pt: 0.5 }}>
+        bgcolor: PANEL, mb: 0.5, py: 0.75 }}>
+        {/* QUIET PILLS (2026-12-28): five folder tabs, each in its own box and the open one solid green, stood heavier than the page they open. The names
+            alone now, and a soft gray under the one that is open - the page's own box stands whole below them */}
         <Tabs value={area} aria-label="Workspace" variant="scrollable" scrollButtons="auto" allowScrollButtonsMobile
-          onChange={(_, next) => onTab(next)} sx={{ flex: 1, minWidth: 0, minHeight: 38,
+          onChange={(_, next) => onTab(next)} sx={{ flex: 1, minWidth: 0, minHeight: 34,
             "& .MuiTabs-indicator": { display: "none" },
-            "& .MuiTab-root": { minWidth: 0, minHeight: 38, px: { xs: 1.15, lg: 1.75 }, py: 0.75, mr: 0.5,
-              textTransform: "none", fontSize: 13, fontWeight: 600, color: DIM, borderRadius: "9px 9px 0 0",
-              bgcolor: `color-mix(in srgb, ${INK} 5%, ${PANEL})`, border: `1px solid ${BORDER}`, borderBottom: 0,
-              "& svg": { fontSize: 17, mr: 0.75 }, "&:hover": { bgcolor: ROLES.you.tint, color: INK },
-              "&.Mui-selected": { bgcolor: ROLES.done.solid, borderColor: ROLES.done.solid, color: "white" },
-              "&.Mui-focusVisible": { outline: "2px solid currentColor", outlineOffset: -4 } } }}>
+            "& .MuiTab-root": { minWidth: 0, minHeight: 34, px: { xs: 1.25, lg: 1.6 }, py: 0.5, mr: 0.25, borderRadius: 99,
+              textTransform: "none", fontSize: 13, fontWeight: 600, color: DIM, opacity: 1, transition: "background-color .15s, color .15s",
+              "& svg": { fontSize: 17, mr: 0.75 }, "&:hover": { bgcolor: `color-mix(in srgb, ${INK} 4%, transparent)`, color: INK },
+              "&.Mui-selected": { bgcolor: `color-mix(in srgb, ${INK} 9%, transparent)`, color: INK },
+              "&.Mui-focusVisible": { outline: "2px solid currentColor", outlineOffset: -3 } } }}>
           {SIDE_NAV.map(({ key, label }) => <Tab key={key} value={key} label={label} data-tq-nav={key}
             icon={React.createElement(tabIcons[key])} iconPosition="start"
             id={`workspace-tab-${key}`} aria-controls={`workspace-panel-${key}`} />)}

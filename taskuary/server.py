@@ -2276,7 +2276,7 @@ def _run_kind(op: dict, background: BackgroundTasks):
         from . import general, workerstate
         # ...in the owner's words, never a "yes" made up for them (B12, 2026-10-11): an empty answer reached a permission
         # prompt as yes, and "which branch?" as the word yes
-        said = ' '.join(str(p.get('text') or '').split())
+        said = str(p.get('text') or '').strip()             # ...its lines kept: each may be the answer to a question of its own
         if not said: raise ValueError('say what to tell the agent')
         out = general.to_agent(store, tid, said, ACTOR, frm='owner', request='open', owner=p.get('owner') or None, target=p.get('target') or None,
                                files=prompt_images(p.get('files')) or None, wait=False)

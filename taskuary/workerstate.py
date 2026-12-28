@@ -664,17 +664,22 @@ def _whole(words: str, files) -> str:
 PUT_DOWN = .6            # a TUI's chooser closing on Esc, before a line is typed into the box under it
 
 
-_NUMBERED = re.compile(r'(?:^|[\n,;])\s*(\d{1,2})\s*[:.)\-]?\s+([^\n,;]+)')
+_NUMBERED = re.compile(r'(?:^|[\n,;])\s*(\d{1,2})\s*[:.)\-]?\s+')
+_LINES = re.compile(r'(?m)^\s*(\d{1,2})[:.)]\s+')          # ...a card's own form (questionsCard.answerLine): each answer from the start of a line
 
 
 def split_answers(text: str, qs: list) -> dict:
     """The owner's one line for several questions (a chat's answer): "1 main, 2 raise the cap" goes to each by its
     number - the numbers are the ones WE put on the questions. Anything unnumbered is the whole line, for each."""
-    words = ' '.join(str(text or '').split())
-    got = {}
-    for n, said in _NUMBERED.findall(str(text or '')):
-        i = int(n) - 1
-        if 0 <= i < len(qs): got[qs[i]['request_id']] = said.strip()
+    raw, got, at = str(text or ''), {}, []
+    words = ' '.join(raw.split())
+    # ...an answer runs to the next question's number, its commas and its lines its own
+    for m in (_LINES if len(_LINES.findall(raw)) > 1 else _NUMBERED).finditer(raw):
+        if (int(at[-1][1]) if at else 0) < int(m[1]) <= len(qs): at.append(m)
+    for m, end in zip(at, [*(x.start() for x in at[1:]), None]):
+        q, said = qs[int(m[1]) - 1], raw[m.end():end].strip()
+        one = said.split('\n')[0]
+        got[q['request_id']] = one if q.get('choices') and pick_of(q['choices'], one) else said
     return {q['request_id']: got.get(q['request_id'], words) for q in qs}
 
 

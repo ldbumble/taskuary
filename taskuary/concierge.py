@@ -1867,7 +1867,7 @@ AS_SENT = frozenset({'agent.tell', 'agent.answer', 'answer_agent', 'agent.contin
 def as_sent(params: dict, kind: str) -> dict:
     "`params` for an act that hands his line to an agent, carrying that line as typed and the files of the turn - never the model's words."
     turn = _TURN.get() or {}
-    said = ' '.join(str(turn.get('typed') or '').split()) or str(params.get('text') or params.get('note') or '')
+    said = str(turn.get('typed') or '').strip() or str(params.get('text') or params.get('note') or '')
     files = [str(f) for f in turn.get('files') or []]
     kept = {k: v for k, v in params.items() if k not in ('text', 'note', 'owner', 'context', 'files', 'images')}
     return {**kept, ('note' if kind == 'agent.continue' else 'text'): said, **({'files': files} if files else {})}

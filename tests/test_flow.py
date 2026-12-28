@@ -136,6 +136,25 @@ def test_read_only_routine_in_own_chat_answers_once_per_owner_request_without_ap
     assert not s._rows('SELECT * FROM review')
 
 
+@pytest.mark.parametrize('failed', [True, False])
+def test_a_cut_turn_settles_its_routine_as_a_finished_one_does(db, failed):
+    "The loop audit, 2026-12-27: only a turn that ended by itself did - a run whose turn failed stayed a good run, and the run owed after it never started."
+    from taskuary import turnend
+    s = MemoryStore()
+    src = source(s, None, prompt='Post the totals.')
+    with mock.patch.object(workflows, '_spawn', lambda fn: fn()), mock.patch.object(ingest, '_auto_general'):
+        tid = workflows.run(s, src, trigger='manual')['task_id']
+        s.add_report_run(src['SourceId'], {'at': '2026-12-27 09:00:00', 'type': 'agent', 'title': 'Post the totals', 'failed': False, 'task_id': tid, 'steps': []})
+        with mock.patch('taskuary.llm.ask_json', side_effect=AssertionError('a turn that failed is a fact, never judged')):
+            turnend.cut(s, tid, 'sid', 'api', 'The AI is over its limit', failed=failed)
+        r = s.report_runs(src['SourceId'], 1)[0]
+        assert bool(r['failed']) is failed and (r['error'] == 'The AI is over its limit' or not failed)
+        workflows.after_turn(s, tid, src['SourceId'], {})
+        with mock.patch.object(workflows, 'run') as run, mock.patch.object(workflows, 'running', return_value=None):
+            turnend.cut(s, tid, 'sid', 'api', 'stopped', failed=failed)
+            run.assert_called_once()
+
+
 def test_a_run_asked_for_in_its_own_busy_chat_starts_once_as_that_turn_ends(db):
     """The owner, 2026-12-25: "i need routines to never get stuck again". A routine that writes, asked for in its own chat, found its own agent at
     work: "still working", and nothing ever ran."""

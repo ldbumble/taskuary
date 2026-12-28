@@ -1001,10 +1001,11 @@ def resume_owed(store) -> None:
     for r in store._rows('SELECT Name FROM setting WHERE Name LIKE ? AND Value<>?', (OWED + '%', '')): _spawn(lambda t=int(r['Name'][len(OWED):]): start_owed(store, t))
 
 
-def settle_run(store, tid: int, said: str) -> None:
+def settle_run(store, tid: int, said: str, failed: bool = False) -> None:
     """A run an agent worked was recorded as it was HANDED OVER, so one that did nothing read as fine and nobody was told (his live routine, 2026-12-24;
     "any real issues then alert user"). As its turn ends a model reads whether its job was done, and the run's own record says so: a failed one
-    is the bell's (problems.collect), and a later turn that does the job clears it. One that did it closes its task (close_run). It starts no turn."""
+    is the bell's (problems.collect), and a later turn that does the job clears it. One that did it closes its task (close_run). It starts no turn.
+    `failed`: the turn itself failed, for the reason `said` - a fact, no model asked."""
     from . import reports
     from .llm import ask_json, build_llm
     from .terminal import fence
@@ -1020,8 +1021,8 @@ def settle_run(store, tid: int, said: str) -> None:
         if not handoff and (run['type'] != 'agent' or run['steps']): return
         # ...his own talk on the task after a run that went well is no run of it
         if not run['failed'] and his_words(store, tid, run['at']): return
-        if not (b := build_llm(store, job='judge')): return
-        v = ask_json(b, NOT_DONE, f"GOAL: {fence(str(cfg.get('goal') or cfg.get('title') or ''))}\nDONE WHEN: {fence(str(cfg.get('done_when') or ''))}\nINSTRUCTIONS: {fence(str(cfg.get('prompt') or '')[:4000])}\nWHAT IT SAID: {fence(str(said or '')[:4000])}",
+        if not failed and not (b := build_llm(store, job='judge')): return
+        v = {'done': False, 'why': said} if failed else ask_json(b, NOT_DONE, f"GOAL: {fence(str(cfg.get('goal') or cfg.get('title') or ''))}\nDONE WHEN: {fence(str(cfg.get('done_when') or ''))}\nINSTRUCTIONS: {fence(str(cfg.get('prompt') or '')[:4000])}\nWHAT IT SAID: {fence(str(said or '')[:4000])}",
                      want={'type': 'object', 'properties': {'done': {'type': 'boolean'}, 'why': {'type': 'string'}, 'show': {'type': 'boolean'}}, 'required': ['done', 'why', 'show']}, need=('done',)).data
         if not isinstance(v, dict) or not isinstance(v.get('done'), bool): return
         failed, why = not v['done'], None if v['done'] else ' '.join(str(v.get('why') or said or '').split())[:600]

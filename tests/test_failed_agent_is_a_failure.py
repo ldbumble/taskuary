@@ -128,7 +128,7 @@ class ACardTurnIsSaidFromItsOwnCalls(unittest.TestCase):
     a gateway that is down is tried again on the one road, a budget used up or a refused request is said once and not tried again."""
     HIGH = 'We’re currently experiencing high demand, which may cause temporary errors.'
 
-    def turn(self, status, body):
+    def turn(self, status, body, neighbour=False):
         import json
         from taskuary import acp, harness, relay
         s = MemoryStore(); tid = Factory(s).task(title='Compare three payroll vendors on price', kind='general', status='in_progress')
@@ -137,10 +137,14 @@ class ACardTurnIsSaidFromItsOwnCalls(unittest.TestCase):
         class Said:
             status_code, headers, content = status, {}, body
             def close(self): pass
+            def iter_content(self, chunk_size=None): return iter([body])
+        relay.runs('conv-compare', tid)
         def codex(system, user, **kw):
             "Codex on the card: its call goes through the relay, and the turn ends in Codex's own words for whatever came back."
-            with mock.patch('requests.request', lambda *a, **k: Said()):
-                relay.send(s, cid, 'POST', 'responses', '', {'content-type': 'application/json'}, b'{"model": "hydrogen", "input": "compare"}')
+            class Fine(Said): status_code, content = 200, b'data: ok\n\n'
+            with mock.patch('requests.request', lambda *a, **k: (Fine if b'conv-other' in (k.get('data') or b'') else Said)()):
+                relay.send(s, cid, 'POST', 'responses', '', {'content-type': 'application/json'}, b'{"model": "hydrogen", "input": "compare", "prompt_cache_key": "conv-compare"}')
+                if neighbour: relay.send(s, cid, 'POST', 'responses', '', {'content-type': 'application/json'}, b'{"model": "hydrogen", "input": "x", "prompt_cache_key": "conv-other"}')
             raise acp.ACPAgentError(self.HIGH)
         with mock.patch.object(general, '_selected', return_value=(f'connector:{cid}', 'HIPAA AI (API)', 'hydrogen')):
             sess = general.GeneralSession(s, tid)
@@ -159,6 +163,11 @@ class ACardTurnIsSaidFromItsOwnCalls(unittest.TestCase):
         s, tid, line = self.turn(503, b'{"error": {"message": "upstream unavailable"}}')
         self.assertIn("The AI didn't answer", line); self.assertNotIn('demand', line)
         self.assertFalse(taskstate.retrying(s, tid))
+
+    def test_another_tasks_call_on_the_card_is_never_this_ones_reason(self):
+        # ...a neighbour's good call after this turn's failed one hid the reason, and its refusal was said as this turn's
+        s, tid, line = self.turn(503, b'{"error": {"message": "upstream unavailable"}}', neighbour=True)
+        self.assertIn("The AI didn't answer", line); self.assertNotIn('demand', line)
 
     def test_a_used_up_budget_is_said_as_that_and_not_tried_again(self):
         s, tid, line = self.turn(422, b'{"error": {"message": "Budget has been exceeded! Current cost: 60.0, Max budget: 60.0", "type": "budget_exceeded"}}')

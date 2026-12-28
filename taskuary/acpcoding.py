@@ -494,7 +494,7 @@ class ACPCoding(Session):
             self.client.close()
             return self._gone()
         if ok or self.client.alive(): self.joined = []         # ...in its conversation: a living one still has them
-        if ok: self._used(since, int((time.monotonic() - t0) * 1000))
+        if ok or self.client.last_turn: self._used(since, int((time.monotonic() - t0) * 1000))
         if not self.client.alive(): return self._gone()
         # ...a turn the owner STOPPED is recorded so, as a chat's stopped turn is - never as its answer (the audit, 2026-11-10)
         if stop == 'cancelled' and self.his_stop and self.store and self.task_id:

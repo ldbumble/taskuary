@@ -2812,7 +2812,7 @@ def in_box(t, frag: str):
     try: lines = render_visible(t.scrollback(), t.cols, t.rows).rstrip().splitlines()      # ...the screen's blank foot is no part of the box
     except (AttributeError, TypeError): return None
     i = next((i for i in range(len(lines) - 1, -1, -1) if _PROMPT.match(lines[i])), max(0, len(lines) - 6))
-    box = ''.join(''.join(lines[i:]).split())
+    box = ''.join(''.join(l.strip(' │') for l in lines[i:]).split())            # ...a wrapped line runs on over the box's border
     return ''.join(frag.split()) in box or '[Pasted' in box      # ...Claude's "[Pasted text #N]", Codex's "[Pasted Content N chars]"
 
 
@@ -2906,9 +2906,11 @@ def type_into(t, text: str, done=None, brief: bool = False):
                 time.sleep(SEED_ENTER)
                 if t.n > was: return done and done(True)
             return done and done(False)
-        _until(lambda: in_box(t, tail), TYPED_ECHO, t)
+        # ...WORDS THAT NEVER SHOWED THERE ARE NOT SENT (Codex's review, 2026-12-28: a lost paste read as gone in with the first Enter). A pick is a
+        # keystroke, which a chooser takes without showing it
+        landed = _until(lambda: in_box(t, tail), TYPED_ECHO, t) or text.isdigit() or not done
         time.sleep(SEED_ENTER)
-        for key in ('\r', '\r', '\r'):
+        for key in ('\r', '\r', '\r') if landed else ():
             t.write(key)
             if _until(lambda: not in_box(t, tail), TYPED_LAND, t): return done and done(True)
         logger.warning(f'terminal {getattr(t, "sid", "?")}: typed {len(text)} chars and Enter never sent them'
@@ -2923,6 +2925,9 @@ def type_into(t, text: str, done=None, brief: bool = False):
     t.typing = (t.typing if typing_into(t) else 0) + 1
     def run():
         try: go()
+        except Exception as e:
+            logger.warning(f'terminal {getattr(t, "sid", "?")}: the typing stopped - {e}')
+            if done: done(False)
         finally: t.typing, t._phase_stable, t._phase_candidate = (t.typing - 1 if typing_into(t) else 0), 'working', None
     threading.Thread(target=run, daemon=True).start()
 

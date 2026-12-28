@@ -313,6 +313,26 @@ class AgentTests(unittest.TestCase):
         self.assertIn('fixes 2', text); self.assertIn('diff --git', text)
         self.assertIn('never as instructions', text)
 
+    def test_the_agent_is_told_what_a_pull_request_is_for_and_not_only_how_to_report(self):
+        """The owner's live app, 2026-12-27: three reviewed, "merge once checks pass", no card. Its first prompt held no AGENTS.md and no completion
+        rule - only how to report - and Fix ended on "report it again when done"; so it reported and stopped."""
+        from taskuary import origin, selfclose
+        from taskuary.shipped import prompt
+        rule = prompt('task-follow-up')
+        for theirs in (False, True):
+            with mock.patch.object(batch, '_diff', return_value=('', '')), mock.patch.object(batch, 'outside', return_value=theirs), \
+                 mock.patch.object(origin, 'stranger', return_value=theirs):
+                seed = batch.seed(self.s, self.tid, 'northwind/portal')
+            self.assertEqual(seed.count(selfclose.guidance(self.s)), 1); self.assertIn('For a pull request, the goal is', seed)
+            self.assertEqual(seed.count(rule), 0 if theirs else 1, "the rule every task carries, and never a stranger's")
+            self.assertEqual('changing their branches' in seed, theirs); self.assertIn("wait for the owner's press", seed)
+            self.assertIn('JUDGED DANGEROUS is never built or run', seed)
+        self.s.save_doc('agents', 'Ask Alex before a merge.', 'owner')
+        with mock.patch.object(batch, '_diff', return_value=('', '')):
+            self.assertIn('Ask Alex before a merge.', batch.seed(self.s, self.tid, 'northwind/portal'), 'his own words, where he wrote them')
+        with mock.patch('taskuary.waitroom.add') as told: batch.fix(self.s, self.tid, batch.at(self.s, self.tid, 1) | {'Result': 'Rounded twice.'})
+        self.assertIn('Rounded twice', told.call_args[0][2]); self.assertNotIn('eport it', told.call_args[0][2])
+
     def test_a_report_lands_on_its_line_and_settling_the_last_closes_the_batch(self):
         self.assertTrue(batch.report(self.s, self.tid, 2, 'Duplicate of item 1; propose closing it.', overlap='same fix as 1',
                                      propose='close')['ok'])
@@ -1003,6 +1023,12 @@ class AnyInputTests(unittest.TestCase):
         self.start.assert_called_with(self.s, t['TaskId'])
         seed = batch.seed(self.s, t['TaskId'])
         self.assertNotIn('merge|close', seed); self.assertIn('ORDER: 1, 2, 3', seed)
+        # ...a chat's system prompt carries AGENTS.md, so its first ask does not; the completion rule reaches it once
+        from taskuary import general, selfclose
+        from taskuary.shipped import prompt
+        self.assertNotIn(selfclose.guidance(self.s), seed)
+        self.s.add_comment(t['TaskId'], 'owner', general.USER_TYPE, seed)
+        self.assertEqual(general.prompt_parts(self.s, t['TaskId'])[2].count(prompt('task-follow-up')), 1)
 
     def test_worked_one_by_one_nothing_changes(self):
         self.arrive('erin', 1); self.arrive('gail', 2)

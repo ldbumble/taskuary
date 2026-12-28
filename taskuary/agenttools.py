@@ -179,7 +179,7 @@ TOOLS = {
     'agree': ('own', "Records that you agree with the other agent's work as it stands and have nothing to change: the other agent is not woken by this turn's answer.",
               _S({}), ('GET', '/api/tasks/1')),
     # ...and, on a task that holds several items worked as one (batch.py), what each came to: `taskuary --item`, for an agent with no shell
-    'report_item': ('own', "Puts what you found or did on one item of this task on its line. `settled`: nothing is left on it for the owner. Answers with what comes next.",
+    'report_item': ('own', "Saves a note on one item's line of the list on the owner's screen: what you found or did. It asks them nothing. `settled`: nothing is left on it for them.",
                     _S({'item': {'type': 'integer', 'description': 'its number'}, 'result': _STR, 'overlap': {**_STR, 'description': 'another item it duplicates, conflicts with or needs'},
                         'settled': {'type': 'boolean'}, 'propose': {'type': 'string', 'enum': ['merge', 'close', 'changes'], 'description': 'a pull request: what should happen to it'}},
                        ('item', 'result')), ('POST', '/api/agent/item')),

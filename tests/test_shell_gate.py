@@ -2193,9 +2193,13 @@ def test_a_repo_whose_own_config_would_send_his_sign_in_elsewhere_is_never_fetch
         assert r['rc'] == 1 and key.lower() in r['err'].lower() and not ran, r
 
 
-def test_large_workspace_does_not_block_a_single_github_push(walled_repo, monkeypatch):
+@pytest.mark.parametrize('several', [False, True])
+def test_large_workspace_does_not_block_a_single_github_push(walled_repo, monkeypatch, several):
     s, tid, work, bare, calls = walled_repo
     monkeypatch.setattr(sg, 'WALK', 1)
+    if several:           # ...the loop audit, 2026-12-27: with a second GitHub connection the same push was refused, and no card raised
+        ids = [s.save_connector({'Type': 'github', 'Name': n, 'Active': 1, 'Secret': 'fake-' + n}, 't') for n in ('Team', 'Personal')]
+        s.save_source({'Channel': 'github', 'Address': 'example/ledger', 'ConnectorId': ids[1], 'Active': 1}, 't')
     url = 'https://github.com/example/ledger.git'
     line = f'git push {url} HEAD:refs/heads/fix/ledger'
     got = sg.command_for(s, tid, line, work)

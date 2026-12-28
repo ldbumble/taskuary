@@ -153,7 +153,7 @@ export default function AgentWall({ onOpenTask, refresh, active = true }) {
             onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); post(); } }}
             sx={{ bgcolor: "var(--tq-panel, #fff)", "& textarea": { fontSize: 13 } }} />
         </Box>
-        <Box sx={{ display: "flex", alignItems: "center", gap: 1, mt: 1, pl: 5.5 }}>
+        <Box sx={{ display: "flex", alignItems: "center", gap: 1, mt: 1, pl: { xs: 0, sm: 5.5 }, flexWrap: { xs: "wrap", sm: "nowrap" } }}>
           <Select size="small" value={kind} onChange={(e) => setKind(e.target.value)}
             sx={{ bgcolor: "var(--tq-panel, #fff)", fontSize: 12, height: 30, minWidth: 150 }}>
             {Object.entries(KINDS).filter(([k]) => k !== "summary").map(([k, v]) => (
@@ -163,7 +163,8 @@ export default function AgentWall({ onOpenTask, refresh, active = true }) {
               </MenuItem>
             ))}
           </Select>
-          <Typography variant="caption" sx={{ color: FAINT, flex: 1 }}>
+          {/* on a phone the hint takes its own line above them: beside them it was one word wide */}
+          <Typography variant="caption" sx={{ color: FAINT, flex: { xs: "1 0 100%", sm: 1 }, order: { xs: -1, sm: 0 } }}>
             Task-specific and short-lived; hard-earned durable knowledge belongs in the Hub. Agents post here with <code>taskuary --note</code>.
           </Typography>
           {/* the older days are still here, folded - one summary each, per checkout */}

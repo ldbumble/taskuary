@@ -447,7 +447,9 @@ export default function HubView({ onOpenTask, browse = null, browseState = {}, o
       section: browseState.section ?? "",
       onSection: (key) => onBrowseState?.({ section: key, open: null }),
       search: <BrowseSearch name="Search Hub" value={typed} onChange={setTyped} words={pageWords} />,
-      cards: [...(grouped ? [{ key: "about", node: <About /> }, ...bySystem(posts, topics, (t) => onBrowseState?.({ section: t, open: null }), card)]
+      cards: [...(grouped ? [{ key: "about", node: <About /> }, ...bySystem(posts, topics, (t) => onBrowseState?.({ section: t, open: null }), card),
+        // ...the two cards above are not posts: with none yet, the page still says so under them
+        ...(d && !posts.length ? [{ key: "none-yet", node: <Empty words={nothingYet(false, "")} /> }] : [])]
         : posts.map((x) => ({ key: String(x.LoreId), node: card(x) }))), ...(posts.length ? [{ key: "recently-deleted", node: shelf }] : [])],
       detail: one ? <Post key={`open-${one.LoreId}`} p={one} onChanged={changed} onOpenTask={onOpenTask} onRemoved={onRemoved} onEdit={setEditing} defaultOpen /> : null,
       openLabel: one ? `the Hub post "${one.Title}" (${one.Topic || "Hub"})` : "",

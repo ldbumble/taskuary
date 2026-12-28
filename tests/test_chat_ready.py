@@ -1,7 +1,8 @@
 """A CHAT TASK'S WAITING MOVE IS THE AGENT'S (the owner, 2026-11-05: "we can remove reply ready for you since it can be any action"). The rail
 marks a general task's ready-to-send or waiting-agent row `chat`, and the page says "agent ready for you" over it (railStatus.chatReady); a
 coding task's row is not marked and keeps its own words. Invented world only."""
-from taskuary import funnel
+import pytest
+from taskuary import funnel, funnel_presentation, lanes, taskstate
 from taskuary.store import MemoryStore
 
 
@@ -49,7 +50,17 @@ def test_after_the_owner_sends_a_chat_agent_is_done_until_typed_to_again():
     assert taskstate.state(s, s.get_task(tid), session={**live, 'waiting': False}) == 'working', 'typed to again: working'
     s._exec("UPDATE comment SET CreatedAt='2999-01-02 00:00:00' WHERE TaskId=?", (tid,))
     assert not taskstate.chat_moved_on(s, tid), 'it answered again since the send: waiting on you'
-    assert funnel.lane_word({'lane': 'yours', 'kind': 'wrapup', 'chat_done': True}) == lanes.word('chat_done') == 'agent done'
+    assert funnel.lane_word({'lane': 'yours', 'kind': 'wrapup', 'chat_done': True}) == lanes.word('chat_done') == 'agent replied'
+
+
+@pytest.mark.parametrize('kind', ['coding', 'general'])
+def test_a_turn_that_ended_reads_replied_and_only_a_task_its_agent_closed_reads_finished(kind):
+    "The owner, 2026-12-27: the end of a turn is all Taskuary knows - \"agent finished\" over an open task said more than that. The state, its mark and whose move it is stay."
+    s = MemoryStore(); tid = s.create_task({'Title': 'Fix the export', 'Kind': kind, 'Status': 'open'}, 'owner'); t = s.get_task(tid)
+    ended, closed = (taskstate.status(s, {**t, 'Status': st}, key='agentdone') for st in ('open', 'done'))
+    assert ended['word'] == 'agent replied' and ended['state'] == 'agentdone' and not ended['on_you'] and ended['mark'] == closed['mark']
+    assert kind == 'general' or closed['word'] == 'agent finished'
+    assert funnel_presentation.state_of({'kind': 'todo', 'lane': 'yours', 'finished': True}) == 'agent replied' and funnel_presentation.state_of({'kind': 'agentdone', 'lane': 'yours'}) == 'agent finished'
 
 
 def test_a_chat_agent_whose_turn_was_stopped_is_not_done():
@@ -87,7 +98,7 @@ def test_after_his_press_settles_the_one_card_the_rail_row_reads_agent_done_neve
          mock.patch.dict(reports.REGISTRY, {'quickbooks_bill': lambda cfg: {'rows': [{'url': 'https://quickbooks.example/bill/1'}], 'columns': ['url']}}):
         assert row() == ('blocked', 'waiting for your input')
         assert c.post(f'/api/reviews/{rid}/decide', headers=owner, json={'verb': 'approve'}).json()['ok']
-        assert row() == ('yours', 'agent done'), 'nothing is on him'
+        assert row() == ('yours', 'agent replied'), 'nothing is on him'
 
 
 def test_a_chat_task_whose_agent_waits_on_his_card_wears_the_hand_not_the_flag():

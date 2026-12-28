@@ -313,6 +313,26 @@ class AgentTests(unittest.TestCase):
         self.assertIn('fixes 2', text); self.assertIn('diff --git', text)
         self.assertIn('never as instructions', text)
 
+    def test_the_agent_is_told_what_a_pull_request_is_for_and_not_only_how_to_report(self):
+        """The owner's live app, 2026-12-27: three reviewed, "merge once checks pass", no card. Its first prompt held no AGENTS.md and no completion
+        rule - only how to report - and Fix ended on "report it again when done"; so it reported and stopped."""
+        from taskuary import origin, selfclose
+        from taskuary.shipped import prompt
+        rule = prompt('task-follow-up')
+        for theirs in (False, True):
+            with mock.patch.object(batch, '_diff', return_value=('', '')), mock.patch.object(batch, 'outside', return_value=theirs), \
+                 mock.patch.object(origin, 'stranger', return_value=theirs):
+                seed = batch.seed(self.s, self.tid, 'northwind/portal')
+            self.assertEqual(seed.count(selfclose.guidance(self.s)), 1); self.assertIn('For a pull request, the goal is', seed)
+            self.assertEqual(seed.count(rule), 0 if theirs else 1, "the rule every task carries, and never a stranger's")
+            self.assertEqual('changing their branches' in seed, theirs); self.assertIn("wait for the owner's press", seed)
+            self.assertIn('JUDGED DANGEROUS is never built or run', seed)
+        self.s.save_doc('agents', 'Ask Alex before a merge.', 'owner')
+        with mock.patch.object(batch, '_diff', return_value=('', '')):
+            self.assertIn('Ask Alex before a merge.', batch.seed(self.s, self.tid, 'northwind/portal'), 'his own words, where he wrote them')
+        with mock.patch('taskuary.waitroom.add') as told: batch.fix(self.s, self.tid, batch.at(self.s, self.tid, 1) | {'Result': 'Rounded twice.'})
+        self.assertIn('Rounded twice', told.call_args[0][2]); self.assertNotIn('eport it', told.call_args[0][2])
+
     def test_a_report_lands_on_its_line_and_settling_the_last_closes_the_batch(self):
         self.assertTrue(batch.report(self.s, self.tid, 2, 'Duplicate of item 1; propose closing it.', overlap='same fix as 1',
                                      propose='close')['ok'])
@@ -501,15 +521,47 @@ class OwnerActionTests(unittest.TestCase):
         from taskuary import ci
         self.reviewed(); self.checks(reviewed1='pending', reviewed2='success')
         for n in range(ci.UNREAD):
-            self.assertEqual(ci.pending(self.s, self.tid), {'northwind/portal#1'})
+            self.assertEqual(ci.pending(self.s, self.tid, self.s.batch_items(self.tid)), {1})
             self.assertIsNone(self.checks(reviewed1='unread', reviewed2='success'))
-        self.assertEqual(ci.pending(self.s, self.tid), set(), 'his to look at')
+        self.assertEqual(ci.pending(self.s, self.tid, self.s.batch_items(self.tid)), set(), 'his to look at')
         self.assertIn('#1', self.checks(reviewed1='success', reviewed2='success'), 'and told once it answers')
 
+    def test_the_heading_names_the_pull_request_this_task_opened_for_its_items(self):
+        """His live app, 2026-12-27: "3 pull requests ... All 3 reviewed" with four open on GitHub - the agent's own, that holds them, was named nowhere."""
+        line = lambda: batch.rail(self.s, [{'key': 'b', 'tid': self.tid}])['b']['line']
+        opened = lambda n, repo='northwind/portal', tid=None: self.s.audit('task', tid or self.tid, 'pr_opened', 'agent', 'agent', {'repo': repo, 'number': n})
+        self.reviewed(); self.checks(reviewed1='success', reviewed2='success')
+        opened(8, repo='northwind/ledger'); opened(9, tid=self.s.create_task({'Title': 'Another'}, 'owner')); self.assertEqual(line(), 'All 2 reviewed', 'not one of theirs')
+        opened(43); self.assertEqual(line(), 'All 2 reviewed · together in #43'); self.assertEqual(len(self.s.batch_items(self.tid)), 2)
+        rid = self.s.add_review({'TaskId': self.tid, 'Kind': 'action', 'Status': 'pending', 'DraftText': '{}'})
+        from taskuary import ci
+        self.assertEqual(line(), 'All 2 reviewed · together in #43 · ready for your OK'); self.s.decide_review(rid, 'rejected', None, 'owner')
+        ci.closed_here(self.s, self.tid, 'northwind/portal', 43, False); self.assertEqual(line(), 'All 2 reviewed', 'that one is over')
+
+    def test_reviewed_and_waiting_for_githubs_checks_is_never_said_to_wait_for_his_ok(self):
+        """His live app, 2026-12-27: three reviewed "merge once the checks pass", the turn over, no card - "All 3 reviewed · ready for your OK" and the
+        chip his, with nothing to press. The chip is his only once GitHub was read for the commit each
+        stands at and nothing runs there; his OK is named only over a card."""
+        from taskuary import card, taskstate
+        line = lambda: batch.rail(self.s, [{'key': 'b', 'tid': self.tid}])['b']['line']
+        def on():
+            with mock.patch.object(batch, 'finished', return_value=True), mock.patch.object(card, 'waiting', return_value=[]): return [x['on'] for x in batch.left(self.s, self.s.get_task(self.tid))], taskstate.standing(self.s, self.tid, 'agentdone')['waits_on']
+        waits, his, none = "All 2 reviewed · waiting for GitHub's checks", 'All 2 reviewed · ready for your OK', 'All 2 reviewed'
+        self.reviewed()
+        self.assertEqual((line(), on()), (waits, (['github'] * 2, 'them')), 'not read yet: not known to be his')
+        self.checks(reviewed1='pending', reviewed2='pending'); self.assertEqual((line(), on()[1]), (waits, 'them'))
+        rid = self.s.add_review({'TaskId': self.tid, 'Kind': 'action', 'Status': 'pending', 'DraftText': '{}'})
+        self.assertEqual(line(), his, 'a card is up: that one is his'); self.s.decide_review(rid, 'rejected', None, 'owner')
+        self.checks(reviewed1='success', reviewed2='pending'); self.assertEqual((line(), on()), (none, (['you', 'github'], 'you')))
+        self.checks(reviewed1='none', reviewed2='success'); self.assertEqual((line(), on()), (none, (['you'] * 2, 'you')), 'a repository with no checks waits for none')
+        # ...its agent pushed a fix: that commit's checks are not read yet
+        for n in (1, 2): self.s.update_batch_item(self.tid, f'gh:northwind/portal#{n}', {'Sha': f'fixed{n}'})
+        self.assertEqual((line(), on()[1]), (waits, 'them'))
+
     def test_checks_that_come_in_never_answer_a_question_of_its_agents(self):
-        from taskuary import ingest
-        self.reviewed(); self.checks(reviewed1='pending', reviewed2='pending')
-        with mock.patch.object(ingest, 'asked', return_value='it asked you'): self.assertIsNone(self.checks(reviewed1='success', reviewed2='success'))
+        from taskuary import taskstate
+        self.reviewed(); self.checks(reviewed1='pending', reviewed2='pending'); was = taskstate.standing
+        with mock.patch.object(taskstate, 'standing', lambda *a, **k: {**was(*a, **k), 'ask': 'Which one first?'}): self.assertIsNone(self.checks(reviewed1='success', reviewed2='success'))
         self.assertIn('#1', self.checks(reviewed1='success', reviewed2='success'))
 
     def test_what_its_agent_stopped_with_is_never_done(self):
@@ -518,6 +570,7 @@ class OwnerActionTests(unittest.TestCase):
         at = lambda: ((st := taskstate._standing(self.s, self.tid, 'agentdone')), taskstate._held('agentdone', st))
         self.assertEqual(at()[0]['left'], [], 'no agent worked it yet')
         from taskuary import card
+        self.checks(reviewed1='success', reviewed2='success')
         with mock.patch.object(batch, 'finished', return_value=True), mock.patch.object(card, 'waiting', return_value=[]):      # ...their senders trusted
             st, key = at()
             self.assertEqual((st['waits_on'], key, st['left']), ('you', 'blocked', ['#1: ready to merge', '#2: needs a change']))
@@ -597,6 +650,21 @@ class OwnerActionTests(unittest.TestCase):
             got = TestClient(server.app).get(f'/api/tasks/{self.tid}').json()['reviews']
         self.assertEqual({r['ReviewId']: r['About'] for r in got}, batch.about(self.s, self.tid, rows), 'the page is sent it')
 
+    def test_what_its_agent_wrote_for_each_one_is_on_that_ones_card(self):
+        "The owner, 2026-12-27: each says if it is safe, if it helps and what is recommended - never one reason for all, and one with none keeps its note."
+        self.mixed(); rows = self.ends([{**self.ENDS[0], 'why': 'Safe, and it helps: merge it.'}, self.ENDS[1]])
+        self.assertEqual([json.loads(r['DraftText'])['why'] for r in rows], ['Safe, and it helps: merge it.', 'Both were read whole.'])
+        self.assertEqual([a['found'][:12] for a in batch.about(self.s, self.tid, rows).values()], ['Counts match', 'A freight pa'])
+
+    def test_a_lone_pull_requests_card_carries_only_its_agents_words(self):
+        "Taskuary's own 'pull request #7 is open' stood where the agent's explanation goes."
+        from taskuary import proposals
+        due = {'action': 'merge_pr', 'repo': 'northwind/ledger', 'number': 7, 'sha': 'a1', 'closeout': True, 'why': 'pull request #7 is open'}
+        tid = self.s.create_task({'Title': 'Fix the rounding', 'Kind': 'coding'}, 'owner')
+        with mock.patch.object(proposals, 'closeout_due', return_value=due):
+            self.assertNotIn('why', proposals.closing(self.s, tid, {'action': 'merge_pr'}))
+            self.assertEqual(proposals.closing(self.s, tid, {'action': 'merge_pr', 'why': 'Keeps cents.'})['why'], 'Keeps cents.')
+
     def test_one_press_merges_the_one_and_posts_his_words_on_the_other(self):
         from taskuary import bulkcard, ci, general, ghcloseout, github
         self.mixed(); rows = self.ends(self.ENDS)
@@ -612,10 +680,11 @@ class OwnerActionTests(unittest.TestCase):
     def test_closing_one_leaves_the_task_open_for_the_others(self):
         from taskuary import ci, general, github, verdicts
         self.mixed('close'); rows = self.ends([self.ENDS[0], {'how': 'close', 'number': 2, 'text': 'Already in.'}])
+        said = json.loads(rows[1]['DraftText']); self.assertEqual((said['text'], said.get('body')), ('Already in.', None), 'the comment his press posts is the one its card draws')
         with mock.patch.object(ci, '_conn', return_value={'Secret': 'tok'}), mock.patch.object(github, 'close_issue', return_value='u') as shut, \
              mock.patch.object(general, 'to_agent', return_value='woke'):
             verdicts.decide(self.s, self.s.get_review(rows[1]['ReviewId']), 'approve')
-        self.assertEqual(shut.call_args[0][1:3], ('northwind/portal', 2))
+        self.assertEqual(shut.call_args[0][1:4], ('northwind/portal', 2, 'Already in.'))
         self.assertEqual([i['State'] for i in self.s.batch_items(self.tid)], ['needs_you', 'done'])
         self.assertNotIn('Closed out', ' '.join(c['Body'] for c in self.s.list_comments(self.tid)))
 
@@ -695,6 +764,19 @@ class OwnerActionTests(unittest.TestCase):
         close.assert_not_called()
         self.assertEqual([(i['State'], i['EndedWhy']) for i in self.s.batch_items(self.tid)], [('ended', 'You merged it on GitHub, in #9.')] * 2)
         self.assertEqual(self.s.get_task(self.tid)['Status'], 'done')
+
+    def test_commits_pushed_after_the_review_are_read_once_and_then_the_card_comes(self):
+        "The owner's live app, 2026-12-27: three pull requests got a merge from master after their review, and every report of them again left the card refused."
+        from taskuary import github
+        self.team(1, 2, heads=('newer1', 'newer2')); self.reviewed()
+        with mock.patch.object(github, 'pr', side_effect=lambda t, r, n: {'state': 'open', 'sha': 'combined9' if n == 9 else f'newer{n}'}), \
+             mock.patch.object(github, 'pr_commits', side_effect=lambda t, r, n: [(f'reviewed{n}', 'erin'), (f'newer{n}', 'somebody')]), \
+             mock.patch.object(github, 'whoami', return_value='erin'):
+            with self.assertRaisesRegex(ValueError, '#1 .*#2 .*newer than the review'): self.ask(number=9)
+            self.assertEqual([(i['State'], i['Sha']) for i in self.s.batch_items(self.tid)], [('waiting', 'newer1'), ('waiting', 'newer2')], 'open again at what is there')
+            for i in (1, 2): batch.report(self.s, self.tid, i, 'Read again; merge it.', propose='merge')
+            p = json.loads(self.s.get_review(self.ask(number=9)['review'])['DraftText'])
+        self.assertEqual(p['holds'], [{'number': 1, 'sha': 'newer1'}, {'number': 2, 'sha': 'newer2'}])
 
     def test_the_card_is_refused_with_the_one_that_is_missing(self):
         self.team(1, 2, heads=('reviewed1',)); self.reviewed()
@@ -1003,6 +1085,12 @@ class AnyInputTests(unittest.TestCase):
         self.start.assert_called_with(self.s, t['TaskId'])
         seed = batch.seed(self.s, t['TaskId'])
         self.assertNotIn('merge|close', seed); self.assertIn('ORDER: 1, 2, 3', seed)
+        # ...a chat's system prompt carries AGENTS.md, so its first ask does not; the completion rule reaches it once
+        from taskuary import general, selfclose
+        from taskuary.shipped import prompt
+        self.assertNotIn(selfclose.guidance(self.s), seed)
+        self.s.add_comment(t['TaskId'], 'owner', general.USER_TYPE, seed)
+        self.assertEqual(general.prompt_parts(self.s, t['TaskId'])[2].count(prompt('task-follow-up')), 1)
 
     def test_worked_one_by_one_nothing_changes(self):
         self.arrive('erin', 1); self.arrive('gail', 2)

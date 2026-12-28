@@ -138,21 +138,39 @@ class MergeCloseOutTests(unittest.TestCase):
         s = armed(MemoryStore()); tid = with_pr(s); finish(s, tid)
         verdicts.decide(s, card.pending(s, tid, 'closeout'), 'reject')
         self.assertEqual(s.get_task(tid)['Status'], 'open')
-        with mock.patch.object(github, 'pr', return_value={**OPEN, 'state': 'closed', 'merged': True}):
-            self.assertTrue(ci.pr_ended(s, tid, ci.landing_of(s, tid)))
+        ci.pr_ended(s, tid, ci.landing_of(s, tid), {**OPEN, 'state': 'closed', 'merged': True})
         self.assertEqual(s.get_task(tid)['Status'], 'open')               # answered, and still the owner's to Mark done
 
     def test_merging_on_github_answers_a_pending_close_out(self):
         s = armed(MemoryStore()); tid = with_pr(s); finish(s, tid)
-        with mock.patch.object(github, 'pr', return_value={**OPEN, 'state': 'closed', 'merged': True}):
-            ci.pr_ended(s, tid, ci.landing_of(s, tid))
+        ci.pr_ended(s, tid, ci.landing_of(s, tid), {**OPEN, 'state': 'closed', 'merged': True})
         self.assertEqual((pending(s, tid), s.get_task(tid)['Status']), ([], 'waiting'))
 
-    def test_a_pr_nobody_offered_to_merge_is_not_polled(self):
-        s = armed(MemoryStore()); tid = with_pr(s)
-        with mock.patch.object(github, 'pr') as look:
-            self.assertFalse(ci.pr_ended(s, tid, ci.landing_of(s, tid)))
-        look.assert_not_called()
+    def polled(self, s, **pr):
+        with mock.patch.object(github, 'pr', return_value={**OPEN, **pr}), mock.patch.object(github, 'pr_review_comments', return_value=[]), \
+             mock.patch.object(github, 'checks', return_value={'state': 'none', 'pending': 0}): ci.poll(s)
+
+    def test_a_pull_request_the_agent_opened_itself_that_ends_on_github_is_said_once(self):
+        """The loop audit, 2026-12-27: only one a card had opened was followed to its end - an agent's own `gh pr create`, merged or closed by
+        somebody, left its merge card waiting on nothing, or the task "agent done" with no word of it."""
+        from taskuary import events
+        for merged, said in ((True, 'was merged'), (False, 'was closed without merging')):
+            with self.subTest(said):
+                s = armed(MemoryStore()); tid = s.create_task({'Title': 'Fix the nightly export', 'Kind': 'coding', 'Status': 'in_progress'}, 'triage')
+                s.audit('task', tid, 'pr_opened', 'agent', 'agent', {'repo': 'northwind/ledger', 'number': 7})
+                for _ in range(2): self.polled(s, state='closed', merged=merged)
+                self.assertEqual(len([c for c in s.list_comments(tid) if said in c['Body']]), 1)
+                self.assertTrue([e for e in events.pending(s, tid) if said in str(e)], 'its agent hears it at its next turn')
+
+    def test_its_merge_card_is_answered_by_an_end_on_github_and_an_end_made_here_is_no_news(self):
+        s = armed(MemoryStore()); tid = with_pr(s); s.audit('task', tid, 'pr_opened', 'agent', 'agent', {'repo': 'northwind/ledger', 'number': 7}); finish(s, tid)
+        self.polled(s, state='closed', merged=True)
+        self.assertEqual(pending(s, tid), [])
+        s = armed(MemoryStore()); tid = with_pr(s); s.audit('task', tid, 'pr_opened', 'agent', 'agent', {'repo': 'northwind/ledger', 'number': 7}); finish(s, tid)
+        with mock.patch.object(github, 'pr', return_value=OPEN), mock.patch.object(github, 'checks', return_value=GREEN), \
+             mock.patch.object(github, 'merge_pr', return_value='merged123'): self.assertTrue(verdicts.decide(s, card.pending(s, tid, 'closeout'), 'approve')['ok'])
+        n = len(s.list_comments(tid)); self.polled(s, state='closed', merged=True)
+        self.assertEqual(len(s.list_comments(tid)), n)
 
     def test_mark_done_and_a_saved_session_raise_no_close_out(self):
         s = armed(MemoryStore()); tid = with_pr(s)

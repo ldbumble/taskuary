@@ -61,7 +61,7 @@ const Kind = ({ kind }) => {
       <Box sx={{ display: "inline-flex", alignItems: "center", gap: 0.55, px: 0.85, height: 19, borderRadius: 99,
         border: `1px solid ${BORDER}`, bgcolor: PANEL, flexShrink: 0 }}>
         <Box sx={{ width: 6, height: 6, borderRadius: "50%", bgcolor: k.dot }} />
-        <Typography sx={{ fontSize: 10, fontWeight: 600, color: DIM, letterSpacing: 0.2 }}>{k.label}</Typography>
+        <Typography sx={{ fontSize: 11, fontWeight: 600, color: DIM, letterSpacing: 0.2 }}>{k.label}</Typography>
       </Box>
     </Tooltip>
   );
@@ -79,29 +79,29 @@ const Note = ({ n, onOpenTask, ownerName }) => {
           {!!n.TaskId && (
             <Typography component="button" type="button" disabled={!onOpenTask} onClick={() => onOpenTask?.(n.TaskId)}
               sx={{ ...mono, appearance: "none", border: 0, bgcolor: "transparent", p: 0,
-                fontSize: 10.5, color: "var(--tq-link, #55697a)", cursor: onOpenTask ? "pointer" : "default",
+                fontSize: 11, color: "var(--tq-link, #55697a)", cursor: onOpenTask ? "pointer" : "default",
                 "&:hover": { textDecoration: onOpenTask ? "underline" : "none" } }}>
               TQ-{String(n.TaskId).padStart(4, "0")}
             </Typography>
           )}
           <Box sx={{ flex: 1 }} />
-          <Typography sx={{ fontSize: 10.5, color: FAINT }}>{timeAgo(n.CreatedAt)}</Typography>
+          <Typography sx={{ fontSize: 11, color: FAINT }}>{timeAgo(n.CreatedAt)}</Typography>
         </Box>
         <Typography sx={{ fontSize: 13, color: INK, mt: 0.4, whiteSpace: "pre-wrap", wordBreak: "break-word" }}>
           {n.Body}
         </Typography>
         <Box sx={{ display: "flex", alignItems: "center", gap: 0.6, mt: 0.5, flexWrap: "wrap" }}>
           {String(n.Files || "").split(",").filter(Boolean).slice(0, 6).map((f) => (
-            <Typography key={f} sx={{ ...mono, fontSize: 10, color: DIM, bgcolor: PANEL2,
+            <Typography key={f} sx={{ ...mono, fontSize: 11, color: DIM, bgcolor: PANEL2,
               border: `1px solid ${BORDER}`, borderRadius: 1, px: 0.6, py: 0.1 }}>{short(f)}</Typography>
           ))}
           {n.Cwd && n.Cwd !== "." && (
             <Tooltip title={n.Cwd}>
-              <Typography sx={{ ...mono, fontSize: 10, color: FAINT }}>{short(n.Cwd)}</Typography>
+              <Typography sx={{ ...mono, fontSize: 11, color: FAINT }}>{short(n.Cwd)}</Typography>
             </Tooltip>
           )}
           {!!read.length && (
-            <Typography sx={{ fontSize: 10, color: FAINT }}>· read by {read.join(", ")}</Typography>
+            <Typography sx={{ fontSize: 11, color: FAINT }}>· read by {read.join(", ")}</Typography>
           )}
         </Box>
       </Box>

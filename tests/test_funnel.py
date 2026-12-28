@@ -1140,7 +1140,7 @@ class MemoryTests(unittest.TestCase):
         s.add_transcript(tid, 'sess-1', 'the agent said things', agent='coding')
         # ...and a transcript outranks every softer reason below it: "auto-start is off" is not why
         # this one is sitting there, because it plainly did start
-        self.assertIn('finished its work - its record is below', funnel.not_started_why(s, tid))
+        self.assertIn('ended its turn - its record is below', funnel.not_started_why(s, tid))
 
     def test_answering_the_thread_does_not_finish_the_work(self):
         """NeedsYou is zeroed once the owner has answered or the ball is in the sender's court, which

@@ -1,6 +1,6 @@
 """Two ordinary agents share a task. Only one holds the task turn at a time."""
 import json
-from . import brainroute, card, clipool, continuity, demo, events, origin, terminal
+from . import brainroute, card, clipool, continuity, demo, events, origin, spawn, terminal
 
 
 def pair(pick, model, other, other_model, options):
@@ -59,6 +59,25 @@ def kept(store, tid) -> dict:
     return named(store, pair, due(store, pair, [saved.get('Pick'), saved.get('Model')]))
 
 
+def unreviewed(store, t: dict) -> dict:
+    """The newest answer on shared task `t` when the other agent has neither answered it nor recorded that it agrees - {who, other, seat, why}, `why`
+    what keeps the other's AI from its turn now (brainroute.off) - else {}: read off the task's events, so a restart or an AI that was out never
+    leaves it reading as agreed."""
+    if not (pair := json.loads((t or {}).get('AgentPair') or '[]')): return {}
+    said = store._rows("SELECT Id, Body FROM event WHERE TaskId=? AND Kind='agent' ORDER BY Id DESC LIMIT 2", (int(t['TaskId']),))
+    # ...an agent agrees in its turn, before that turn's own answer: a rest counts from the answer before the newest on
+    if not said or events.resting(store, t['TaskId'], said[1]['Id'] if len(said) > 1 else 0): return {}
+    names = [named(store, pair, a)['speaker'] for a in pair]
+    if (who := json.loads(said[0]['Body'] or '{}').get('who')) not in names: return {}
+    i = 1 - names.index(who)
+    return {'who': who, 'other': names[i], 'seat': pair[i], 'why': brainroute.off(store, pair[i][0])}
+def not_agreed(store, t: dict) -> dict:
+    "How that stands as task `t`'s state says it (taskstate._status): {word, hint}, {} where nothing is owed a review."
+    if not (u := unreviewed(store, t)): return {}
+    who, other = (u[k].replace(' / ', ' \u00b7 ') for k in ('who', 'other'))
+    return {'word': 'not reviewed yet', 'hint': f"{who} answered and {other} has not reviewed it" + (f": it {u['why']}" if u['why'] else '')}
+
+
 def select(session, turn, pick, model):
     """Under the normal turn lock. Never reuse a live CLI or a resume ID across participants."""
     from .general import brain_options
@@ -98,6 +117,9 @@ def speakers(store, tid) -> dict:
 # WHAT ONE AGENT ASKS OF THE OTHER, after each answer the other is woken by - the owner's own words for that turn's input (2026-12-18: "tell
 # the other agent job is to be adversarial ... that is part of the turn"): said here, once, on every hand-off, and in no system prompt
 HAND_OFF = "Review my work adversarially: find what is wrong or missing and fix it as necessary. I'll review yours after."
+def handed(session, text) -> list | None:
+    "The agent a hand-over `text` is for when it was kept in the start queue (exchange) - the one whose review is owed - None for any other input."
+    return unreviewed(session.store, session.store.get_task(session.task_id)).get('seat') if HAND_OFF in str(text or '') else None
 def exchange(session, turn, text, *args, **kw):
     """An agent's answer is an event of the task (events.answered), and the other agent's turn hears it, as a turn hears mail - for as long as
     it takes (the owner, 2026-12-18: "they stop when the agent says i agree"): until one of them records that it agrees (its `agree` tool) -
@@ -107,14 +129,19 @@ def exchange(session, turn, text, *args, **kw):
     store, tid = session.store, session.task_id
     answer = session._send_prompt(text, *args, exchange=turn, **kw)
     while turn.get('reply'):
+        asks = f"{turn['speaker']}: {HAND_OFF}"
         if (turn['cancel'].is_set() or not session.alive or getattr(session, 'ending', False) or session.busy
                 or session.last != turn['at'] or session.waiting_turns or waiting_lines(store, tid)
-                or terminal.CLOSING.is_set() or card.front(store, tid) or browserview.handing(store, tid)
+                or card.front(store, tid) or browserview.handing(store, tid)
                 or brainroute.off(store, turn['next'][0])       # ...its failure said why once: no turn is started only to fail again
                 or (store.get_task(tid) or {}).get('Status') not in ('open', 'in_progress')
                 or events.resting(store, tid, session.upto)):     # ...its agent recorded that it agrees
             break
-        since, cancel, asks = turn['at'], turn['cancel'], f"{turn['speaker']}: {HAND_OFF}"
+        # ...THE APP CLOSED BETWEEN THE TWO: the other's turn is owed, in the queue's stored row as any wake's is, and the next start runs it
+        if terminal.CLOSING.is_set() or spawn.closing():
+            from .general import _owe
+            _owe(store, tid, brief=asks); break
+        since, cancel = turn['at'], turn['cancel']
         if cancel.is_set(): break
         turn = {'next': turn['next']}
         token = origin.OWNER_SPEAKS.set(False)

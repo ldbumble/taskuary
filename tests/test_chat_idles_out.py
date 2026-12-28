@@ -102,7 +102,7 @@ class IdleOut(unittest.TestCase):
         item = {'tid': self.tid, 'lane': 'yours', 'kind': 'task'}
         # ...and as it read live (the owner, 2026-11-07): a turn that asked nothing is done for now, never "waiting on you"
         row = funnel.paused_conversation(self.s, item)
-        self.assertEqual((row['kind'], row.get('chat_done'), funnel.lane_word(row)), ('wrapup', True, 'agent done'))
+        self.assertEqual((row['kind'], row.get('chat_done'), funnel.lane_word(row)), ('wrapup', True, 'agent replied'))
         # ...under Tasks, where the open task was: it jumped to the Reports pile when its agent was done (the agent walk, 2026-11-09)
         self.assertEqual(lanes.lane_section(row['lane']), 'task')
         self.assertEqual(taskstate.state(self.s, self.s.get_task(self.tid)), 'agentdone')

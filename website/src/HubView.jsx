@@ -128,13 +128,13 @@ const Post = ({ p, onChanged, onOpenTask, onRemoved, onEdit = null, onOpen = nul
             </Typography>
             {/* a role's text-on-tint pair (theme.jsx ROLES): `.soft` is no role's key, so the chip had no ground and its brass solid
                 read as nothing on the night palette (the dark-mode audit, 2026-11-13) */}
-            <Chip size="small" label={k.label} sx={{ height: 18, fontSize: 10,
+            <Chip size="small" label={k.label} sx={{ height: 18, fontSize: 11,
               bgcolor: ROLES[k.role].tint, color: ROLES[k.role].ink }} />
-            <Chip size="small" label={p.Topic} sx={{ height: 18, fontSize: 10, bgcolor: PANEL2, color: DIM }} />
+            <Chip size="small" label={p.Topic} sx={{ height: 18, fontSize: 11, bgcolor: PANEL2, color: DIM }} />
             {/* whether anybody CHECKED it: agreed with and used are not that (the vote says those) */}
             <Chip size="small" data-tq-hub-standing={verified ? "verified" : "observed"} label={verified ? `verified ${ago(at.VerifiedAt)}` : "observed"}
               title={verified ? `checked by ${at.VerifiedBy === "owner" ? "you" : "an agent"} against: ${at.Evidence || ""}` : "a lead: nobody has recorded checking it"}
-              sx={{ height: 18, fontSize: 10, bgcolor: verified ? ROLES.done.tint : PANEL2, color: verified ? ROLES.done.ink : FAINT }} />
+              sx={{ height: 18, fontSize: 11, bgcolor: verified ? ROLES.done.tint : PANEL2, color: verified ? ROLES.done.ink : FAINT }} />
           </Box>
           {/* a body written as markdown - a table, a list - is drawn as one: industry reference ran together as a single
               paragraph (the owner, 2026-10-16: "it's hard to read now"); a plain sentence stays a sentence */}
@@ -156,7 +156,7 @@ const Post = ({ p, onChanged, onOpenTask, onRemoved, onEdit = null, onOpen = nul
             </Typography>
             {p.TaskId ? (
               <Button size="small" variant="outlined" onClick={() => onOpenTask?.(p.TaskId)}
-                sx={{ height: 23, px: 0.9, minWidth: 0, fontSize: 10.5, textTransform: "none",
+                sx={{ height: 23, px: 0.9, minWidth: 0, fontSize: 11, textTransform: "none",
                   color: "var(--tq-link, #55697a)", borderColor: BORDER }}>
                 from TQ-{String(p.TaskId).padStart(4, "0")}
               </Button>
@@ -493,7 +493,7 @@ export default function HubView({ onOpenTask, browse = null, browseState = {}, o
                 color: topic === t.Topic ? INK : DIM, flex: 1, minWidth: 0 }} noWrap>
                 {t.Topic || "everything"}
               </Typography>
-              <Typography sx={{ ...mono, fontSize: 10.5, color: FAINT }}>{t.n}</Typography>
+              <Typography sx={{ ...mono, fontSize: 11, color: FAINT }}>{t.n}</Typography>
             </Box>
           ))}
           {!topics.length && (

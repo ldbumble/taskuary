@@ -1170,6 +1170,7 @@ def seed_scripts(store, f) -> int:
 def seed_agent_day(store, f) -> int:
     """The general agent's finished work on six of the morning's asks. Returns how many messages it wrote."""
     from . import chatlog, config, general, outputs, reports, turnend, verdicts
+    from .store import task_ref
     made, tids = 0, {}
     # ...six more rows than the rail's old cap held (funnel_max, a retained value nothing applies now)
     store.set_setting('funnel_max', '40', 'demo')
@@ -1271,7 +1272,7 @@ def seed_agent_day(store, f) -> int:
     said(t, 285.6, 'turn', None,
          {'did': f'Built **[Vendor spend, weekly](#report={sid})** on six months of AP payments, beside your reports. It refreshes Mondays at 7:00. '
                  f'The last 7 days came to **${last:,.0f}**; Alvarez Supply is the biggest vendor, **{alvarez:.0%}** of all spend. '
-                 'She asked on Teams.'})
+                 f"She asked on Teams. What same-day pay would add to it is in [{task_ref(tids['research'])}](#task={tids['research']})."})
 
     # 4. A RESEARCH ANSWER with its sources, and the decision it leaves with the owner
     t = tids['research']

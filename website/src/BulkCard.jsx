@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { Box, LinearProgress, Typography } from "@mui/material";
 import ReviewDecision, { ActReview, useNewestViews } from "./ReviewDecision.jsx";
 import { cardOf, isCardReview } from "./actionCard.js";
-import { aboutOf, bulkBar, countOf, drawnRow, firstOfAct, newest, pressOf, rowOf, rowOpens, running, tabsOf } from "./bulkCard.js";
+import { aboutOf, bulkBar, countOf, drawnRow, firstOfAct, newest, pressOf, rowOf, rowOpens, running, sharedWhy, tabsOf } from "./bulkCard.js";
 import { rowState } from "./cardView.js";
 import { MovedPast } from "./PassedCard.jsx";
 import { CardLine, InBulk, ReviewCard, workWord } from "./Artifact.jsx";
@@ -12,7 +12,6 @@ import { DIM, FAINT } from "./theme.jsx";
 import api from "./api";
 import { onLive } from "./live.js";
 import { savedBatch, MOVED_ERROR, SAVE_ERROR } from "./heldEdits.js";
-import { cardWhy } from "./reviewProposal.js";
 
 // WHAT ONE CALL RAISED TOGETHER IS ONE CARD (the owner, 2026-11-26; taskuary/cardqueue.py sets): DIFFERENT acts - the same post for X, for Reddit,
 // for LinkedIn - are a tab each in the one frame (CardLine), each tab the card of its own act with its own press; the server says which
@@ -94,8 +93,8 @@ export default function BulkReview({ rows = [], run: served = null, tid, onChang
   // ...an item as the card of its own act: a list row opened to review, and a set's tab
   const own = (r) => (isCardReview(r) ? <ActReview row={cardOf(r)} tid={tid} onChanged={onChanged} past={past} step={step?.card === r.ReviewId ? step : null} /> : <ReviewDecision review={r} onChanged={onChanged} past={past} />);
   const shownRow = (r, i) => rowOpens(r.ReviewId, i, { open, sample: SAMPLE, first: firstOfAct(rows, i) });
-  // ...the call's why, said once on its face where every row shares it (agenttools._many: the call's own fields ride on every item)
-  const why = rows.every((r) => cardWhy(r) === cardWhy(rows[0])) ? cardWhy(rows[0]) : "";
+  // ...the call's why, said once on its face
+  const why = sharedWhy(rows);
   const items = states.map(([r, s], i) => { const w = rowOf(r); return { id: r.ReviewId, target: w.target, line: w.line, flags: w.flags, about: aboutOf(r, why), failed: s.failed || "",
     mark: s.done ? "✓" : s.failed ? "!" : "–", struck: r.Went === "left" || (!!s.waiting && skip.has(r.ReviewId)), ...(s.waiting ? { checked: !skip.has(r.ReviewId), locked: live, onCheck: () => flip(setSkip, r.ReviewId) } : {}),
       open: shownRow(r, i), onOpen: () => flip(setOpen, shownRow(r, i) ? -r.ReviewId : r.ReviewId),

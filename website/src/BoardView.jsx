@@ -144,7 +144,7 @@ const NoteDialog = ({ open, task, onClose }) => {
         {secs.length ? secs.map(([k, v]) => (
           <Box key={k} sx={{ mb: 1, px: 1.25, py: 0.9, bgcolor: SECTION[k].bg,
             border: `1px solid ${SECTION[k].bd}`, borderRadius: 2 }}>
-            <Typography variant="caption" sx={{ color: SECTION[k].fg, fontWeight: 600, fontSize: 9.5,
+            <Typography variant="caption" sx={{ color: SECTION[k].fg, fontWeight: 600, fontSize: 11,
               letterSpacing: ".08em", display: "block", mb: 0.35 }}>
               <Box component="span" sx={{ display: "inline-flex", verticalAlign: "-2px", mr: 0.5 }}><StateGlyph mark={SECTION[k].icon} size={13} /></Box>{SECTION[k].title}
             </Typography>
@@ -156,7 +156,7 @@ const NoteDialog = ({ open, task, onClose }) => {
         {/* the note is the agent's account of itself; this is git's */}
         {files.length > 0 && (
           <Box sx={{ mt: 1.5 }}>
-            <Typography variant="caption" sx={{ color: ROLES.working.ink, fontWeight: 600, fontSize: 9.5,
+            <Typography variant="caption" sx={{ color: ROLES.working.ink, fontWeight: 600, fontSize: 11,
               letterSpacing: ".08em", display: "block", mb: 0.5 }}>
               ✎ FILES IT TOUCHED — {files.length}, per git
             </Typography>
@@ -164,10 +164,10 @@ const NoteDialog = ({ open, task, onClose }) => {
               {files.map((f, i) => (
                 <Box key={f.path} sx={{ display: "flex", gap: 1, alignItems: "baseline", px: 1, py: 0.45,
                   borderTop: i ? `1px solid ${BORDER}` : "none" }}>
-                  <Typography sx={{ ...mono, color: INK, fontSize: 10.5, flex: 1, minWidth: 0 }} noWrap
+                  <Typography sx={{ ...mono, color: INK, fontSize: 11, flex: 1, minWidth: 0 }} noWrap
                     title={f.path}>{f.path}</Typography>
-                  <Typography sx={{ ...mono, color: "var(--tq-success, #47654a)", fontSize: 10 }}>+{f.added}</Typography>
-                  <Typography sx={{ ...mono, color: "var(--tq-danger, #6b2733)", fontSize: 10 }}>−{f.removed}</Typography>
+                  <Typography sx={{ ...mono, color: "var(--tq-success, #47654a)", fontSize: 11 }}>+{f.added}</Typography>
+                  <Typography sx={{ ...mono, color: "var(--tq-danger, #6b2733)", fontSize: 11 }}>−{f.removed}</Typography>
                 </Box>
               ))}
             </Box>
@@ -205,7 +205,7 @@ const COLS = [
   colOf("queued", LANE_META.queued), colOf("working", LANE_META.working), colOf("blocked", LANE_META.blocked),
   // ...one name for both lanes it holds (the owner, 2026-10-28): "stopped and saved · agent stopped" wrapped to two lines at 1366px - a
   // session ended by you is an agent stopped too
-  colOf("left", LANE_META.stopped), colOf("agentdone", KIND_META.agentdone),
+  colOf("left", LANE_META.stopped), colOf("agentdone", KIND_META.chat_done),
 ];
 
 // ...and the column of agents waiting on the owner says "agent ready for you" for chat tasks (the owner, 2026-11-05: their next move can be any
@@ -263,10 +263,10 @@ export default function BoardView({ onOpenTask, active = true }) {
           push the page sideways */}
       <Box sx={{ display: "flex", alignItems: "center", mb: 1.25, gap: 1.5, flexWrap: "wrap" }}>
         <Typography sx={{ color: INK, fontWeight: 600, fontSize: 15, flex: "1 1 auto" }}>Agent board</Typography>
-        {view === "notes" && <Typography variant="caption" sx={{ color: FAINT, fontSize: 10.5 }}>
+        {view === "notes" && <Typography variant="caption" sx={{ color: FAINT, fontSize: 11 }}>
           Short-lived task and checkout coordination — agents read it before starting; hard-earned reusable discoveries belong in the Hub.
         </Typography>}
-        {view === "floor" && <Typography variant="caption" sx={{ color: FAINT, fontSize: 10.5 }}>
+        {view === "floor" && <Typography variant="caption" sx={{ color: FAINT, fontSize: 11 }}>
           One desk per agent that can run at once — an empty desk is capacity you are not using.
         </Typography>}
         {/* the same board, two ways to look at it - columns to move work, the floor to see how

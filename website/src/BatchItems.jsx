@@ -4,11 +4,11 @@ import api from "./api";
 import { Confirm } from "./ui.jsx";
 import { safeHref } from "./shownPages.js";
 import { ACCENT2, ALERT, ALERT_INK, BORDER, DIM, FAINT, INK, label } from "./theme.jsx";
-import { actions, circled, fixLine, isOpen, progress, stateWord } from "./batchItems.js";
+import { actions, circled, fixLine, isOpen, stateWord } from "./batchItems.js";
 
 // The items of a batch, in ranked order, each with what the agent found and the owner's presses for it (batch.py). A line
 // waiting on you never holds up the next one; the task closes when the last line is settled.
-export default function BatchItems({ taskId, items = [], onChanged, bare = false }) {
+export default function BatchItems({ taskId, items = [], line = "", onChanged, bare = false }) {
   const [busy, setBusy] = useState(null);
   const [err, setErr] = useState("");
   const [ask, setAsk] = useState(null);
@@ -35,7 +35,7 @@ export default function BatchItems({ taskId, items = [], onChanged, bare = false
   };
   return (
     <Box sx={{ mt: 1, maxWidth: 900 }}>
-      {!bare && <Typography sx={{ ...label, mb: 0.4 }}>{progress(items)}</Typography>}
+      {!bare && <Typography sx={{ ...label, mb: 0.4 }}>{line}</Typography>}
       {items.map((i) => {
         const you = i.State === "needs_you";
         return (

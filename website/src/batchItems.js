@@ -42,16 +42,6 @@ export function actions(i) {
   return [...all.filter((a) => a.primary), ...all.filter((a) => !a.primary)];
 }
 
-// "3 of 5 reviewed · 1 changed since" - the rail's second line and the block's heading. REVIEWED, never merged or sent: those all go together on
-// the one card at the end, so a count of them read 0 until the last press (the owner, 2026-12-25; batch.progress says the same)
+// the rail row's own height has room for a count, not a sentence: "3/5" (reviewed of all) - the sentence is the server's (batch.progress)
 const read = (state) => state === "needs_you" || !OPEN.includes(state);
-export function progress(items) {
-  const its = items || [], n = its.length, seen = its.filter((i) => read(i.State)).length, back = its.filter(again).length;
-  if (!n) return "";
-  if (its.every((i) => !isOpen(i))) return n > 1 ? `All ${n} done` : "Done";
-  if (seen === n) return `${n > 1 ? `All ${n} reviewed` : "Reviewed"} · ready for your OK`;
-  return `${seen} of ${n} reviewed${back ? ` · ${back} changed since` : ""}`;
-}
-
-// the rail row's own height has room for a count, not a sentence: "3/5" (reviewed of all)
 export const railShort = (states) => `${(states || []).filter(read).length}/${(states || []).length}`;

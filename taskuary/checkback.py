@@ -114,8 +114,8 @@ def cancel(store, tid: int, actor: str = 'owner') -> dict:
 def may_speak(store, tid) -> bool:
     """May an event Taskuary itself brings - a check-back come due, GitHub's checks in - reach the task's agent now? Not past the day's ceiling for what
     nobody asked for, and never while a card of his or its agent's question to him waits (locked rules 3 and 4): it would be read as his answer."""
-    from . import brainroute, cardqueue, ingest
-    return not brainroute.auto_held(store) and cardqueue.row_over(store, tid) and not ingest.asked(store, tid)
+    from . import brainroute, cardqueue, taskstate
+    return not brainroute.auto_held(store) and cardqueue.row_over(store, tid) and not taskstate.standing(store, tid).get('ask')
 
 
 def due(store, now: datetime = None, spawn=None) -> int:
@@ -174,4 +174,6 @@ def fire(store, tid: int, what: str):
     """The agent's next turn, by the one road Taskuary's words to it take (general.to_agent), as a mail on its task goes: told, queued behind
     the turn at work, or its conversation carried on."""
     from . import general
-    return general.event_in(store, tid, TURN.format(what=what), wait=True)        # ...on its own thread (due): through once its turn is handed over
+    how = general.event_in(store, tid, TURN.format(what=what), wait=True, start=True)        # ...on its own thread (due): through once its turn is handed over
+    if not how: general.nobody(store, tid, f'The check-back came due and no agent could take it: {what}', 'router', 'its check-back is due')
+    return how

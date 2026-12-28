@@ -1,6 +1,7 @@
 """An API card's agent runs on the Codex CLI road, pointed at the card (harness.py): its own CODEX_HOME, the card as Codex's model
 provider, the key in the environment and never on disk, and every road to OpenAI closed. The gears are the card's own models."""
 import json
+from pathlib import Path
 try: import tomllib
 except ImportError: import tomli as tomllib
 from unittest import mock
@@ -452,6 +453,53 @@ def test_a_chat_completions_only_card_defaults_to_opencode_and_its_websearch_is_
     assert harness.harness_of({'harness': 'opencode'}, 'hipaa_ai') == 'opencode'             # ...his pick stands where it speaks the card's API
     f = harness.opencode_config('AI', 'https://x.example/v1', 'm', '')
     assert f['tools']['websearch'] is False and f['provider']['card']['models']['m']['tool_call'] is True
+
+
+def test_opencode_asks_taskuary_before_each_step_and_is_told_its_models_own_size(here):
+    """It ran every command unasked (its default), asked every model for 32,000 tokens and never compacted a chat."""
+    s = MemoryStore(); cid = s.save_connector({'Type': 'hipaa_ai', 'Name': 'His AI', 'ConfigJson': json.dumps({'model': 'm', 'harness': 'opencode', 'base_url': 'https://gateway.example/v1'}), 'Secret': KEY, 'Active': 1}, 't')
+    rows = [{'model_name': 'm', 'model_info': {'max_input_tokens': 128000, 'max_output_tokens': 16384}}]
+    from taskuary import llm
+    llm._price_cache.pop(cid, None)
+    with mock.patch.object(llm, '_model_rows', return_value=rows): row = harness.row(s, f'card-{cid}')
+    f = json.loads(Path(json.loads(row['Config'])['env']['OPENCODE_CONFIG']).read_text(encoding='utf-8'))
+    assert {f['permission'][k] for k in ('bash', 'edit', 'webfetch', 'external_directory')} == {'ask'}
+    assert all(f['agent'][a]['permission']['bash'] == 'deny' for a in ('general', 'explore')), "a helper's ask is never passed on: it would hang"
+    assert f['experimental']['continue_loop_on_deny'] is True, "a no is the step's answer, never the turn's end"
+    ms = f['provider']['card']['models']
+    assert ms['m']['limit'] == ms['m-high']['limit'] == {'context': 128000, 'output': 16384}
+    assert 'limit' not in harness.opencode_config('AI', 'https://x.example/v1', 'm', '')['provider']['card']['models']['m'], 'a size nobody stated is not made up'
+
+
+def _told(row, h):
+    "The size a card's harness was told for its model `m`: OpenCode's limit, Codex's window."
+    env = json.loads(row['Config'])['env']
+    if h == 'opencode': return json.loads(Path(env['OPENCODE_CONFIG']).read_text(encoding='utf-8'))['provider']['card']['models']['m'].get('limit')
+    return tomllib.loads((Path(env['CODEX_HOME']) / 'config.toml').read_text(encoding='utf-8'))['model_context_window']
+
+
+@pytest.mark.parametrize('kind, said', [
+    ('hipaa_ai', {'max_input_tokens': 200000, 'max_output_tokens': 64000}),
+    ('anthropic', {'type': 'model', 'max_input_tokens': 200000, 'max_tokens': 64000}),
+    ('openrouter', {'context_length': 262144, 'top_provider': {'context_length': 200000, 'max_completion_tokens': 64000}}),
+    ('groq', {'context_window': 200000, 'max_completion_tokens': 64000})])
+def test_a_model_runs_at_the_size_its_providers_own_list_states(here, kind, said):
+    """Only a gateway's /model/info was read: a card on a provider whose plain model list states each size ran as if none did - OpenCode compacting
+    nothing, Codex told a million tokens for any model."""
+    def get(url, **k):
+        r = mock.Mock(ok='/model/info' not in url, status_code=404 if '/model/info' in url else 200, text='')
+        r.json.return_value = {'data': [{'id': 'm', **said}, {'id': 'plain'}]} if r.ok else {}
+        return r
+    for h in harness.speaks(kind):
+        s = MemoryStore(); conf = {'model': 'm', 'harness': h, 'base_url': 'https://gateway.example/v1'}
+        cid = s.save_connector({'Type': kind, 'Name': 'His AI', 'ConfigJson': json.dumps(conf), 'Secret': 'k', 'Active': 1}, 'owner')
+        llm._price_cache.pop(cid, None); llm._models_cache.pop(cid, None)
+        with mock.patch('requests.get', get):
+            before = _told(harness.row(s, f'card-{cid}'), h)
+            llm.refresh_models(s, cid)
+            got = _told(harness.row(s, f'card-{cid}'), h)            # ...read since: its settings are written again
+        assert got == ({'context': 200000, 'output': 64000} if h == 'opencode' else 200000) and before != got, (kind, h, before, got)
+        assert 'sizes' not in llm.connector_models(s, cid)
 
 
 def test_the_card_agents_web_search_is_its_models_own_through_the_tool_server(here):

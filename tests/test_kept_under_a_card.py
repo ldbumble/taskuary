@@ -135,4 +135,18 @@ def test_a_dismiss_of_the_card_its_turn_ended_at_leaves_the_mail_that_came_in_be
         assert c.post(f'/api/reviews/{rid}/decide', headers=OWNER, json={'verb': 'reject'}).status_code == 200
         assert w.woken == [], 'his Dismiss wakes nobody'
         assert (w.s.get_dispatch(w.tid) or {}).get('Turn') == general.TURN_OWED and general._unheard(w.s, w.tid), 'her mail is still owed its turn'
-        assert general.run_owed(w.s, w.tid) in ('told', 'woke') and len(w.woken) == 1 and w.s.get_dispatch(w.tid) is None, f'handed on once: {w.woken}'
+        assert general.run_owed(w.s, w.tid) in ('told', 'woke') and len(w.woken) == 1, f'handed on once: {w.woken}'
+        general._through(w.s, w.tid, upto=events.top(w.s, w.tid)); assert w.s.get_dispatch(w.tid) is None, 'the turn it woke has begun: owed no more'
+
+
+@pytest.mark.parametrize('verb', ['approve', 'reject'])
+def test_his_pick_on_a_view_starts_no_turn_under_a_card_and_rides_the_press_that_clears_it(w, verb):
+    """The loop audit, 2026-12-27: he picked a plan on a view while a post waited, and the agent's turn began under the card (locked rule 3) - the pick
+    went by his press's road, which every other press takes only once nothing waits. Through the real routes."""
+    w.read(); a = w.post(); w.says('The post is set up.'); w.read()
+    with w.wakes(): out = c.post(f'/api/tasks/{w.tid}/view-answer', headers=OWNER, json={'view': 'plans', 'el': 'pick', 'pick': 'The yearly plan', 'asked': 'Which plan?'}).json()
+    assert out['ok'] and out['told'] == 'kept' and w.woken == [] and w.waiting() == [a], f'{out} {w.woken}'
+    w.press(a, verb)
+    assert len(w.woken) == 1 and 'The yearly plan' in w.told_now(), f'one turn, told his pick: {w.woken}'
+    with w.wakes(): c.post(f'/api/tasks/{w.tid}/view-answer', headers=OWNER, json={'view': 'plans', 'el': 'seats', 'pick': 'Five', 'asked': 'Seats?'})
+    assert len(w.woken) == 2, 'with nothing waiting it starts its turn at once, as before'

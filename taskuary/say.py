@@ -123,11 +123,13 @@ def owner(e: dict) -> str:
     raise ValueError(f'say.owner: no words for {k!r}')
 
 
-def step_why(output) -> str:
-    "A failed step's line under its row: the one line where the tool says why, in his words when it is raw."
+def step_why(output, ran: bool = False) -> str:
+    """A failed step's line under its row: the one line where the tool says why, in his words when it is raw. `ran`: a command the agent ran - its
+    raw error is the command's own (a script's traceback, a test that failed), never something wrong with Taskuary or this computer."""
     try: j = json.loads(str(output or ''))              # ...a Taskuary tool's JSON answer says it by name: its first line is a brace ("Why: {", 2026-12-27)
     except ValueError: j = None
     r = reason(j['not_done'] if isinstance(j, dict) and j.get('not_done') else output)
+    if r and ran and raw(r): return 'Why: the command ended with an error - what it printed is in this step.'
     return f"Why: {plain(r, 'any') if raw(r) else r}" if r else 'It stopped without saying why.'
 
 

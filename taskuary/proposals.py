@@ -1455,7 +1455,8 @@ def closing(store, tid: int, p: dict) -> dict:
     # ...a merge card names the very commit it merges: with none read, his press would have merged whatever the head had become by then
     if due and due['action'] == 'merge_pr' and not due.get('sha'):
         raise ValueError(f"pull request #{due['number']} could not be read on {due['repo']}, so no card was raised for a commit nobody has seen. Next: ask again in a moment")
-    if due and due['action'] == p['action']: return {**due, 'text': str(p.get('text') or '').strip(), **({'why': p['why']} if p.get('why') else {})}
+    # ...`why` is the agent's own words or nothing: our "pull request #7 is open" stood where its explanation goes
+    if due and due['action'] == p['action']: return {**{k: v for k, v in due.items() if k != 'why'}, 'text': str(p.get('text') or '').strip(), **({'why': p['why']} if p.get('why') else {})}
     if p['action'] == 'close_issue': return p
     raise ValueError(f"this task has no {'open pull request' if p['action'] == 'merge_pr' else 'tracker item'} to close out - nothing was raised")
 def owed_closeout(store, tid: int) -> dict | None:
@@ -1526,10 +1527,7 @@ def close_pr(store, rv: dict, actor='owner') -> dict:
         cur = github.pr(c['Secret'], repo, num)
         if cur.get('merged'): raise RuntimeError(f'#{num} is already merged on GitHub - nothing to close')
         if cur.get('state') != 'closed': github.close_pr(c['Secret'], repo, num)
-    # The task may have moved to another pull request while GitHub answered.
-    saved = ci.pr_of(store, rv['TaskId']) or {}
-    if str(saved.get('repo')).lower() == repo.lower() and str(saved.get('number')) == str(num):
-        ci._save_pr(store, rv['TaskId'], {**saved, 'state': 'closed', 'merged': False}, actor)
+    ci.closed_here(store, rv['TaskId'], repo, num, False, actor)
     out = {'closed': f'{repo}#{num}', 'merged': False}
     store.add_comment(rv['TaskId'], actor, 'human', f'Closed pull request {repo}#{num} without merging it.')
     store.audit('review', rv['ReviewId'], 'pr_closed_unmerged', actor, detail=out)
@@ -1649,7 +1647,7 @@ def _run(store, rv: dict, p: dict, tid, a: str, actor: str, edited, skip_checks:
             for h in (p.get('holds') or []) if method != 'merge' else []:
                 try: github.close_pr(c['Secret'], repo, h['number'])
                 except Exception as e: logger.warning(f"#{h['number']} went in with #{num} and could not be closed ({e})")
-        if ci.pr_of(store, tid): ci._save_pr(store, tid, {**ci.pr_of(store, tid), 'state': 'closed', 'merged': True}, actor)
+        ci.closed_here(store, tid, repo, num, True, actor)
         if not out.get('already'):                   # the ledger: still merged in two weeks? (an already-merged PR was not our act)
             from . import outcomes
             outcomes.record(store, 'pr.merged', 'task', tid, actor, facts={'pr': num})

@@ -548,8 +548,9 @@ tools: search the catalogue by the job, inspect one endpoint's inputs and price,
 Searching and inspecting are free and commit nothing, so an agent does them unattended. A call
 spends real money and can reach services that publish or order, so each one waits on its task for
 your press, at any authority. The one exception: an endpoint the provider's own catalogue last
-priced at exactly 0 spends nothing, and runs. On treg, **max cost** on the card caps each call
-(default $0.25). Test reads your treg balance, or your Monid wallet and one free search.
+priced at exactly 0 spends nothing, and runs. On treg you can also set what **each task may spend**: paid
+lookups then run until the task has spent it, and anything that posts, sends or deletes still waits for
+your press. **max cost** on the card caps each call (default $0.25). Test reads your treg balance, or your Monid wallet and one free search.
 
 **Reason Network** — your teammates' coding agents and yours, messaging each other peer to peer
 ([Reason Network](https://github.com/reason-machines/reason-network)). It is a program you install and

@@ -1778,6 +1778,8 @@ def _run(store, rv: dict, p: dict, tid, a: str, actor: str, edited, skip_checks:
         # ...and what Taskuary's own executor files (a picture drawn on his press), it files on the card's task
         from .reports import STORE_BACKED
         if p['type'] in STORE_BACKED: cfg.setdefault('task_id', tid)
+        from . import agentmarket
+        if p['type'] in agentmarket.CALLS: cfg['_task'] = tid          # ...what it cost is written on the card's task
         out = _ran(REGISTRY[p['type']]({**resolve_cfg(store, {**cfg, '_write': (w := scopes.kind_of(p['type'], cfg) != 'read')}), **({'_removes': r} if (r := (p.get('checked') or {}).get('removes')) else {})}), w)
         if at: out = {**out, 'headline': f"{out['headline']} - on {at.get('Name') or at['Type']}, connector_id {at['ConnectorId']}"}
         # ...HIS PRESS RAN IT: somebody else's code he pressed runs free from now on, and what it spent is on its task (presspolicy)

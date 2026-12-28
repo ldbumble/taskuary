@@ -1353,12 +1353,12 @@ const DATA_META = {
   // AGENT TOOLS (agentmarket.py): thousands of paid endpoints behind one key - one road for every provider, the type the prefix of its three
   // tools (_search, _inspect: reads; _call: a write, his card unless its catalogue priced it at 0). The tools describe themselves.
   treg: { title: "treg (agent tools)", types: ["treg_search", "treg_inspect", "treg_call"],
-    fields: [["max cost per call in USD (default 0.25)", "max_cost"]],
+    fields: [["each task may spend, in USD, without asking (blank: every paid call asks)", "task_budget"], ["max cost per call in USD (default 0.25)", "max_cost"]],
     secretLabel: "treg token — from treg.to after sign-in",
-    desc: "Thousands of endpoints across ~150 providers behind one key — enrichment, search, social, market data — billed per call at cost with no subscription. Agents search and inspect the catalogue free; a paid call waits for your press.",
+    desc: "Thousands of endpoints across ~150 providers behind one key — enrichment, search, social, market data — billed per call at cost with no subscription. Agents search and inspect the catalogue free. Set what each task may spend, and paid lookups run within it.",
     howto: ["Sign in at treg.to (GitHub or an emailed code) and create a token. New verified accounts get $1.00 of credit; there is no subscription and no seat.",
       "Paste the token under Credentials. Test reads your treg balance with it.",
-      "Searching and inspecting are free and change nothing, so agents do them unattended. A call spends real money and can reach endpoints that publish or order, so each one waits on its task for your press. An endpoint treg's catalogue prices at 0 spends nothing and runs.",
+      "Searching and inspecting are free. A paid lookup waits for your press until you set what each task may spend; then lookups run until the task has spent it. Anything that posts, sends, deletes or orders always waits for your press, at any price.",
       "max cost is the only ceiling on a call — treg applies none of its own to a direct call. 0.25 is generous for ordinary work and still refuses the video-generation tail.",
       "Your own credential always wins: if you connect a provider you already pay for at treg.to, treg uses it and never meters it."] },
   monid: { title: "Monid (agent tools)", types: ["monid_search", "monid_inspect", "monid_call"],

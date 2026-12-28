@@ -10262,7 +10262,7 @@ def tool_run(body: dict, request: Request):
 
 def _tool_ran(t: str, conn, body: dict, actor: str, request: Request, wtid=None, author: bool = False, standing: bool = False) -> dict:
     "One tool call run, on the card checked (`conn`; None for Taskuary's own records, reports.OWN_RECORDS), and audited - its rows, or why not."
-    from . import scopes
+    from . import agentmarket, scopes
     from .reports import query_only
     try:
         # the body says WHAT to run, never WHERE: a base_url/account/server in it used to override the
@@ -10270,6 +10270,7 @@ def _tool_ran(t: str, conn, body: dict, actor: str, request: Request, wtid=None,
         # ...and the card checked above is the card that runs: query_only drops connector_id, which fell back to the first of the type
         tool_cfg = {**query_only(body), 'type': t, **({'connector_id': conn['ConnectorId']} if conn else {})}
         if t in ('calendar', 'kb_search'): tool_cfg['_task'] = wtid           # ...whose call: an agent's reads its own profile's calendars (calendar.agenda)
+        if t in agentmarket.CALLS: tool_cfg['_task'] = wtid if wtid is not None else (body or {}).get('task_id')     # ...whose dollars it spends (agentmarket.left)
         if author: tool_cfg['_task'] = wtid                    # ...and its own profile's Hub, an entry it writes filed under its task
         # Only the owner or a matching saved permission can commit at write authority.
         tool_cfg['_write'] = ((standing or guard.scope_of(cfg['server'], request.headers) != guard.AGENT) and scopes.kind_of(t, tool_cfg) != 'read'

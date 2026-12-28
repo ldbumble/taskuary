@@ -148,6 +148,7 @@ CONNECTION_KEYS = frozenset({'base_url', 'site', 'account', 'gateway', 'server',
                              # a tool call carrying its own share/root would walk straight out of the
                              # folder the owner configured, which is the whole authority of those cards.
                              'share', 'root', 'port', 'hostkey', 'private_key',
+                             'max_cost', 'task_budget',      # ...and what an Agent tools card lets a call and a task spend: his numbers, never the caller's
                              'vault',       # ...and an Obsidian card's folder: a call naming its own read any folder's notes as that card
 
                              '_card',       # a tracker's whole card, secret and all (trackers.connection) - only ever the saved one
@@ -975,7 +976,8 @@ def _lazy(module, fn):
 # check(cfg) -> the fields as they will go, each thing it names by NAME with its id (the card says the name, the write runs on the id). It
 # raises ValueError where the write cannot happen as asked (a vendor the books do not have): the agent is answered with that, and no card
 # stands. A check that cannot reach its system says nothing either way - the card stands as asked. A new write executor adds its own here
-CHECKS = {**{t: _lazy('quickbooks', 'check') for t in ('quickbooks_bill', 'quickbooks_expense')}, **{apiwrites.rtype(t): apiwrites.checker(t) for t in apiwrites.types()}}
+CHECKS = {**{t: _lazy('quickbooks', 'check') for t in ('quickbooks_bill', 'quickbooks_expense')}, **{apiwrites.rtype(t): apiwrites.checker(t) for t in apiwrites.types()},
+          **{f'{p}_call': agentmarket.check(p) for p in agentmarket.PROVIDERS}}
 def checked(store, p: dict) -> dict:
     "`p` (a run_tool proposal) as its system's own check reads it; `p` itself where its type declares none or the system cannot be read now."
     if not (fn := CHECKS.get(str(p.get('type') or ''))): return p

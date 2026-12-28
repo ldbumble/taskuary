@@ -695,9 +695,9 @@ def split_answers(text: str, qs: list) -> dict:
     number - the numbers are the ones WE put on the questions. Anything unnumbered is the whole line, for each."""
     raw, got, at = str(text or ''), {}, []
     words = ' '.join(raw.split())
-    # ...an answer runs to the next question's number, its commas and its lines its own
+    # ...an answer runs to the next question's number, its commas and its lines its own - in whatever order he took them, each number once
     for m in (_LINES if len(_LINES.findall(raw)) > 1 else _NUMBERED).finditer(raw):
-        if (int(at[-1][1]) if at else 0) < int(m[1]) <= len(qs): at.append(m)
+        if 0 < int(m[1]) <= len(qs) and int(m[1]) not in {int(x[1]) for x in at}: at.append(m)
     for m, end in zip(at, [*(x.start() for x in at[1:]), None]):
         q, said = qs[int(m[1]) - 1], raw[m.end():end].strip()
         one = said.split('\n')[0]

@@ -319,6 +319,6 @@ def test_a_card_that_never_arrived_leaves_the_one_he_has(w):
 
 # ── several answers in one line ──────────────────────────────────────────────────────────────────────────────────
 @pytest.mark.parametrize('line,got', [('1. Pro, the yearly one\n2. Visa', ['Pro, the yearly one', 'Visa']), ('1. Pro\nbut only for Erin\n2. Visa, then Amex', ['Pro\nbut only for Erin', 'Visa, then Amex']),
-                                      ('1 main, 2 raise the cap', ['main', 'raise the cap'])])
+                                      ('1 main, 2 raise the cap', ['main', 'raise the cap']), ('2. Visa, then Amex\n1. Pro', ['Pro', 'Visa, then Amex']), ('2 raise the cap, 1 main', ['main', 'raise the cap'])])
 def test_an_answer_keeps_its_commas_and_its_lines(line, got):
     assert list(ws.split_answers(line, [{'request_id': 'a'}, {'request_id': 'b'}]).values()) == got

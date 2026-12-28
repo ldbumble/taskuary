@@ -97,8 +97,9 @@ def _secrets(cmd, cwd: str, shell: str):
     "(is it a kept secret, what the line reads) for each that shell line `cmd` reads - the one reading both answers above come from."
     text = str(cmd or '')
     if cwd and (signin(cwd) or any(re.search(r'(^|/)' + re.escape(s) + r'(/|$)', _cf(cwd)) for s in _names())): yield True, 'it runs where sign-ins are kept'
-    if (m := _ENV_READ.search(text)): yield False, f'it reads the environment ({m[0]})'
-    if (m := _ENV_WHOLE.search(text)): yield True, f'it reads the whole environment ({m[0]})'
+    if (m := _ENV_READ.search(text)):
+        yield False, f'it reads the environment ({m[0]})'
+        if (m := _ENV_WHOLE.search(text)): yield True, f'it reads the whole environment ({m[0]})'
     ps = shell.lower() in ('powershell', 'pwsh')              # ...whose own `$name` is a variable of the line, never the environment's
     for c in sp.walk(text):
         ws = _words(list(c))

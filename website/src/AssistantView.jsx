@@ -18,6 +18,7 @@ import MailOutlineRounded from "@mui/icons-material/MailOutlineRounded";
 import TaskAltRounded from "@mui/icons-material/TaskAltRounded";
 import AssessmentOutlined from "@mui/icons-material/AssessmentOutlined";
 import DataUsageRounded from "@mui/icons-material/DataUsageRounded";
+import EditNoteIcon from "@mui/icons-material/EditNote";
 import ViewSidebarIcon from "@mui/icons-material/ViewSidebar";
 import api from "./api.js";
 import { DEMO_SAID, demoNo } from "./apiError.js";
@@ -2136,6 +2137,18 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
   // ONE ANSWER TO "CAN THE WALK START?" (the 2026-10-19 UI walk): the button greyed on one list and the press returned on another, so a
   // press could look taken and do nothing. Both read walkOff; the refs only close same-tick double presses the state has not caught.
   const walkOff = busy || starting;
+  // NEW CHAT (the owner, 2026-12-28, of the button gone with Ask Taskuary: "no one asked you to delete that"): the page is clear at the
+  // press; the server puts the conversation away and starts the walk afresh, and what it refuses comes back with its reason
+  const [fresh, setFresh] = useState(false);
+  const newChat = async () => {
+    if (busy || fresh || turnFlight.current) return;
+    setFresh(true); cancelDeferredChat();
+    turnsBegun.current += 1; pileForcePending.current = false;      // ...a chat read already out is of the one put away
+    putOnTable(null); setMsgs([]); setErr("");
+    try { await api.post("/api/assistant/dock/new", null, { timeout: 30000 }); await loadState(); }
+    catch (e) { try { await loadState(); } catch { /* the reason below stands */ } setErr(errText(e)); }
+    setFresh(false); loadPile(true);
+  };
   const start = async () => {
     // A WALK PRESSED WHILE THE WALK IS BUSY IS HELD (owner-approved, 2026-10-20), as the opener's early press is (74861f7d): a turn
     // or a Next in flight dropped it and the button looked taken. Its button says "Getting your first one..." until it runs.
@@ -3122,6 +3135,7 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
         {headRow && !walk
           ? <div className="tq-head-actions">{actionRow}</div>
           : <div className="grow" />}
+        {!firstRun && !walk && <Tooltip title="New chat"><span><IconButton size="small" aria-label="New chat" data-tq-new-chat-head="" onClick={newChat} disabled={busy || fresh}><EditNoteIcon sx={{ fontSize: 19, color: DIM }} /></IconButton></span></Tooltip>}
         <Tooltip title="Your work"><IconButton size="small" onClick={() => setRailOpen(true)} sx={{ display: { xs: "inline-flex", md: "none" } }}><ViewSidebarIcon sx={{ fontSize: 18, color: DIM }} /></IconButton></Tooltip>
       </div>
       {remindOn && <RemindPicker task={remindOn.task} path={remindOn.path} anchor={remindOn.anchor || document.body} onClose={() => setRemindOn(null)}

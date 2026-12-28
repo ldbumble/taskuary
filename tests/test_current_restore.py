@@ -156,6 +156,21 @@ class RestoreTests(unittest.TestCase):
         self.assertEqual(self.c.get('/api/concierge').json()['current']['key'], shown['key'])
         self.assertEqual(concierge.current_key(self.s, dock), shown['key'])
 
+    def test_new_chat_puts_the_table_down_and_keeps_what_was_said(self):
+        # the owner, 2026-12-28, of the button gone with Ask Taskuary: "no one asked you to delete that"
+        t, m = asked(self.s)
+        key = self.c.post('/api/concierge/next', json={}).json()['item']['key']
+        for spoke in (False, True):
+            old = general.dock_task(self.s)[0]['TaskId']
+            if spoke: self.s.add_comment(old, 'owner', general.USER_TYPE, 'Where are the July numbers?')
+            self.assertEqual(self.c.post('/api/assistant/dock/new').status_code, 200)
+            st = self.c.get('/api/concierge').json()
+            self.assertEqual((st['messages'], st['current']), ([], None))
+            self.assertEqual(self.c.post('/api/concierge/next', json={}).json()['item']['key'], key)      # ...Walk starts at the top
+            self.assertEqual(self.s.get_task(t)['Status'], 'open')                                        # his tasks are not touched
+        self.assertEqual(self.s.get_task(old)['Status'], 'done')
+        self.assertIn('July numbers', str(self.s.list_comments(old)))
+
     def test_a_relaunch_puts_the_table_down_and_a_rows_own_key_still_reads_on_a_cold_rail(self):
         # ...the owner, 2026-12-05: "nothing should be selected before i start anything and if something is, it should be the first one" -
         # a relaunch that kept the row up (633ee4cb9) drew it ringed on the rail under the day's opener at startup

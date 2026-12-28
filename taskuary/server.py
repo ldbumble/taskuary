@@ -178,19 +178,23 @@ def _warm_reads():
     rail.join()
 
 
+def _fresh_walk():
+    "The chat put away and the table put down: a relaunch, and his New chat."
+    from . import funnel as _f
+    from .general import retire_dock
+    # ...A RELAUNCH PUTS THE TABLE DOWN: nothing is selected before he starts anything (the owner, 2026-12-05: "nothing should be selected
+    # before i start anything and if something is, it should be the first one") - kept up (633ee4cb9), the row he was last on stood
+    # ringed on the rail under the day's opener. A card that waits still waits on its task (locked rule 7); Walk starts at the top
+    if retire_dock(store, ACTOR) is not None: _f.reset_walk(store)
+    # ...and a chat nobody spoke in is kept, its table put down all the same (the frozen-copy start, 2026-12-09: the row last on screen came
+    # back up under the opener, and the start's first read of it waited out the whole first rail before Back and Next stood)
+    else:
+        from . import railwalk
+        railwalk.reset(store)
+
+
 def _new_walk():
-    try:
-        from . import funnel as _f
-        from .general import retire_dock
-        # ...A RELAUNCH PUTS THE TABLE DOWN: nothing is selected before he starts anything (the owner, 2026-12-05: "nothing should be selected
-        # before i start anything and if something is, it should be the first one") - kept up (633ee4cb9), the row he was last on stood
-        # ringed on the rail under the day's opener. A card that waits still waits on its task (locked rule 7); Walk starts at the top
-        if retire_dock(store, ACTOR) is not None: _f.reset_walk(store)
-        # ...and a chat nobody spoke in is kept, its table put down all the same (the frozen-copy start, 2026-12-09: the row last on screen came
-        # back up under the opener, and the start's first read of it waited out the whole first rail before Back and Next stood)
-        else:
-            from . import railwalk
-            railwalk.reset(store)
+    try: _fresh_walk()
     except Exception as e: logger.warning(f'assistant dock retire failed: {e}')
     finally: _WALK_READY.set()
 
@@ -8133,6 +8137,17 @@ def funnel_unmute(idx: int):
     funnel.invalidate()
     store.audit('setting', 0, 'funnel_unmute', ACTOR, 'human', {'rule': gone})
     return {'ok': True, 'data': rules}
+
+@app.post('/api/assistant/dock/new')
+def assistant_dock_new():
+    """New chat: this conversation is put away and the walk starts afresh, as at a relaunch. Its record stays under its own hidden task; tasks
+    and cards are not touched. Clearing only the page would lie: the phone's Assistant is this same conversation."""
+    from . import clipool, concierge, general
+    from .processing_navigation import chat_change
+    with chat_change(store):
+        tid = general.dock_task(store, ACTOR)[0]['TaskId']; _fresh_walk(); clipool.close(f'{concierge.LIVE_KEY}:{tid}')
+    return {'ok': True}
+
 
 @app.post('/api/concierge/next')
 def concierge_next(body: SurfaceBody = None):

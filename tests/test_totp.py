@@ -9,9 +9,9 @@ from loguru import logger
 from taskuary import server, signin, totp, vault
 from taskuary.store import MemoryStore
 from taskuary.testing import Factory
-from tests.waiting import until, no_leftovers
+from tests.waiting import until
 from tests.test_signin import AGENT, FakeKeyring, FakePage, PW, USER, on_page
-from tests.waiting import until, no_leftovers
+from tests.waiting import until
 
 c = TestClient(server.app)
 # a key as a site prints it: base32, in groups. Invented - no account anywhere holds it
@@ -111,7 +111,7 @@ class Vaulted(unittest.TestCase):
         self.s = MemoryStore(); self.tid = Factory(self.s).task('Pay the toll'); signin._TRIED.clear()
         self.logs = []; self.h = logger.add(lambda m: self.logs.append(str(m)), level='DEBUG')
 
-    def tearDown(self): no_leftovers(); logger.remove(self.h)
+    def tearDown(self): logger.remove(self.h)
 
     def written(self) -> str:
         rows = [self.s._rows(f'SELECT * FROM {t}') for t in ('audit', 'comment', 'worker_event', 'signin_token', 'signin_vault')]

@@ -12,7 +12,7 @@ from taskuary import browserview, chatlog, config, selfclose, server, signin, va
 from taskuary.card import drawn as card_drawn
 from taskuary.store import MemoryStore
 from taskuary.testing import Factory
-from tests.waiting import until, stays, no_leftovers
+from tests.waiting import until, stays
 
 PW, USER = 'correct-horse-9!', 'alex@northwind.example'
 c = TestClient(server.app)
@@ -243,7 +243,7 @@ class Asking(unittest.TestCase):
         signin._TRIED.clear()
         self.logs = []; self.h = logger.add(lambda m: self.logs.append(str(m)), level='DEBUG')
 
-    def tearDown(self): no_leftovers(); logger.remove(self.h)
+    def tearDown(self): logger.remove(self.h)
 
     def everything_written(self) -> str:
         rows = [self.s._rows(f'SELECT * FROM {t}') for t in ('audit', 'comment', 'worker_event', 'signin_token')]

@@ -72,7 +72,7 @@ try {
   const q2 = await task("Weekly vendor summary", "Send the weekly vendor summary", "ask_owner", { question: "Who should the weekly vendor summary go to this time?" }, true); await sleep(1500);
   say("a new one arrives while he is on the question", await line()); say("still on the question", await page.evaluate(() => [...document.querySelectorAll("[data-tq-meta-decision]")].at(-1)?.getAttribute("data-tq-meta-decision")));
   const id2 = (await api("/api/metachat")).decisions.find((d) => d.tid === q2)?.id;
-  await click(`[data-tq-meta-line] [data-tq-meta-show="${id2}"]`); await sleep(1500); await shot("8-both-open-1440"); say("both stand open", await page.evaluate(() => document.querySelectorAll("[data-tq-meta-decision]").length));
+  await click(`[data-tq-meta-line] [data-tq-meta-show="${id2}"]`); await sleep(1500); await shot("8-put-down-1440"); say("the first put down, waiting", await page.evaluate(() => document.querySelector("[data-tq-meta-down]")?.innerText));
   await page.type("[data-tq-meta-words]", "Send it to Paula and Ray."); await click(`[data-tq-meta-decision="${id2}"] button`, /^Send answer/); await sleep(800);
   // ...its task takes his line by the product's own road (`real`)
   await sleep(2500); say("answered in his words", await card(id2)); const conv = await api(`/api/tasks/${q2}/conversation`); say("its waiting line", conv.pending); say("its chat", conv.items.map((x) => [x.kind, x.text, (x.cards || []).map((c) => c.status)])); await shot("9-own-words-1440");

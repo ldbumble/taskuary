@@ -1,19 +1,27 @@
 // METACHAT'S OWN CHOICES (metachat.js): which decision its line advertises, what its history holds, and which card of a chat a decision is. Invented.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { askIn, cardIn, firstOf, headline, isOver, landedOver, nextOf, retryIn, settledIn, showIn, slotsOf, threadsOf, wants } from "../src/metachat.js";
+import { askIn, cardIn, firstOf, headline, isDown, isOver, landedOver, nextOf, retryIn, settledIn, showIn, slotsOf, threadsOf, wants } from "../src/metachat.js";
 import { ADDRESS_OF, inMenu, canvasRequestFromHash, placeOf, VIEW_AT } from "../src/canvasLinks.js";
 
 const d = (id, kind = "approval", more = {}) => ({ id, tid: Number(id.slice(2)), kind, what: "the email to gail@northwind.example", rids: [Number(id.slice(2))], ...more });
 const A = d("rv1"), B = d("rv2"), Q = d("rv3", "question", { what: "Which plan should I renew?" });
 
-test("the line advertises the first that waits, never one that stands in the conversation", () => assert.deepEqual([nextOf([A, B, Q]), nextOf([A, B, Q], [A]), nextOf([A, B, Q], [A, B]), nextOf([A], [A])], [A, B, Q, null]));
+test("the line advertises the first that waits, never the one on his table", () => assert.deepEqual([nextOf([A, B, Q]), nextOf([A, B, Q], "rv1"), nextOf([A], "rv1")], [A, B, null]));
 
-test("Show puts a decision at the foot once; one that stands there does not move", () => {
+test("Show puts a decision at the foot once; one on the table does not move", () => {
   const h = showIn(showIn([], A), Q);
   assert.deepEqual(h.map((x) => x.id), ["rv1", "rv3"]);
   assert.equal(showIn(h, Q), h);
-  assert.equal(showIn(h, A), h);
+  assert.deepEqual(showIn(h, A).map((x) => x.id), ["rv3", "rv1"]);
+});
+
+test("one card waits on his table: another shown puts it down, and what was settled stays a card", () => {
+  const h = [A, B, Q], none = new Set();
+  assert.equal(isDown(h, A, [A, Q], none), true);
+  assert.equal(isDown(h, B, [A, Q], none), false, "settled: no longer waiting");
+  assert.equal(isDown(h, A, [A, Q], new Set(["rv1"])), false, "pressed, and the count not read again yet");
+  assert.equal(isDown(h, Q, [A, Q], none), false, "the one on the table");
 });
 
 test("a decision is its own card of the chat, by its reviews: in a turn, on a row of its own, in a set, and settled", () => {

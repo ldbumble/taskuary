@@ -324,7 +324,7 @@ def test_the_turns_of_the_hour_are_found_without_reading_the_whole_log():
 # ── words sent from outside the task's own chat (general.forwards) ────────────────────────────────────
 def passes(s, tid, text, forward=True, **kw): return general.to_agent(s, tid, text, 'owner', frm='owner', wait=False, line_id=kw.pop('line_id', 'f1'), forward=forward, **kw)
 def rows(s, tid): return [c for c in s.list_comments(tid, internal=True) if c['ActorType'] in (general.USER_TYPE, general.WAITING_TYPE) and c['Actor'] == 'owner']
-def reply_to(s, rid): return next(d['reply'] for d in metachat.snapshot(s)['decisions'] if d['rids'] == [rid])          # ...as the page read it
+def reply_to(s, rid): return {'review': rid, 'revision': metachat.verdicts.draft_revision(s, rid)}
 
 
 def test_words_passed_on_reach_an_agent_with_nothing_waiting(w):
@@ -373,7 +373,3 @@ def test_words_passed_on_are_kept_behind_a_strangers_trust(w):
     s, _ = w; tid = task(s, 'Badges')
     with mock.patch('taskuary.origin.keeps_him', return_value={'line': 'You have not trusted Ray yet'}): out = passes(s, tid, 'add the date')
     assert out['held'] and [r['Forward'] for r in rows(s, tid)] == ['']
-
-
-def test_a_question_and_a_strangers_trust_take_no_reply_of_their_own(w):
-    s, c = w; tid = task(s, 'Renew the plan'); question(s, c, tid, '08:00'); assert [d['reply'] for d in read(c)['decisions']] == [None]

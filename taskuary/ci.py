@@ -183,6 +183,7 @@ def push_and_open(store, task_id: int, plan: dict, body: str, actor='owner', rev
     repo, branch, base = plan['repo'], plan['branch'], plan['base']
     c = _conn(store, repo)
     start = monotonic()
+    if plan.get('sha') and landing.sha(plan['cwd'], branch) != plan['sha']: raise RuntimeError(landing.MOVED)
     rc, out, err = landing._push_as_agent(store, task_id, plan['cwd'], 'push', '-u', 'origin', branch)
     pushed = monotonic()
     if rc: raise RuntimeError(f"the push of {branch} was refused: {TOKEN_URL.sub('https://', (err or out))[:300]} - no pull request opened")

@@ -106,7 +106,7 @@ def land(store, p: dict) -> str:
     if not s: return f'{task_ref(tid)} has no branch Taskuary saw it start from - nothing to land.'
     if not s['ask']: return f"{task_ref(tid)}: {s['line']}"
     prop = s.get('proposal') or {}
-    _ON.choices = [(f"{a['label']} {task_ref(tid)}", {'t': LAND_ACT, 'tid': tid, 'how': a['how']}) for a in s['answers']]
+    _ON.choices = [(f"{a['label']} {task_ref(tid)}", {'t': LAND_ACT, 'tid': tid, 'how': a['how'], 'shown': s['shown']}) for a in s['answers']]
     return (f"{task_ref(tid)}: {s['line']}" + (f" The agent proposes {landing.HOW.get(prop['how'], prop['how'])}" + (f" - {prop['why']}" if prop.get('why') else '') + '.' if prop.get('how') else '')
             + ' The answers are under your line; ask the owner which - it lands only on their pick.')
 
@@ -137,6 +137,6 @@ def picked(store, act: dict, actor: str = 'owner') -> str:
     "The owner's pick of a landing answer, on the phone: carried out, and said."
     from . import landing
     if not live(): return 'Developer mode is off - nothing landed.'
-    try: out = landing.land(store, int(act['tid']), str(act.get('how') or ''), actor)
+    try: out = landing.land(store, int(act['tid']), str(act.get('how') or ''), actor, act.get('shown') or '-')        # ...'-': a pick kept from before they named it
     except (landing.Refused, ValueError, RuntimeError) as e: return f'Nothing landed - {e}'
     return out['says']

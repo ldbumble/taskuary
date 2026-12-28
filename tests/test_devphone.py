@@ -77,7 +77,7 @@ class DevPhoneTests(unittest.TestCase):
 
     def test_land_asks_back_and_lands_only_on_the_owners_pick(self):
         self.dev()
-        st = {'ask': True, 'line': 'fix-rounding is 2 commits ahead of master: 2 files changed, +9 -3. How should it land?', 'proposal': None,
+        st = {'ask': True, 'shown': 'r1@abc', 'line': 'fix-rounding is 2 commits ahead of master: 2 files changed, +9 -3. How should it land?', 'proposal': None,
               'answers': [{'how': k, 'label': v} for k, v in landing.HOW.items()]}
         with concierge.delivering(concierge.PHONE), devphone.armed(self.s), mock.patch.object(landing, 'state', return_value=st), \
              mock.patch.object(landing, 'land', return_value={'ok': True, 'says': 'Merged fix-rounding into master.'}) as land:
@@ -90,7 +90,7 @@ class DevPhoneTests(unittest.TestCase):
             self.assertEqual(devphone.typed('merge commit', labels, acts)['how'], 'merge')       # typed instead of tapped: the same pick
             self.assertIsNone(devphone.typed('just do whatever', labels, acts))
             self.assertEqual(ra._run_act(self.s, acts[labels[1]], None), 'Merged fix-rounding into master.')
-        land.assert_called_once_with(self.s, self.tid, 'merge', 'owner')
+        land.assert_called_once_with(self.s, self.tid, 'merge', 'owner', 'r1@abc')
 
     def test_a_pick_left_from_developer_mode_on_does_nothing_once_it_is_off(self):
         self.dev(False)

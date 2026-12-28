@@ -97,6 +97,23 @@ class LandingTests(unittest.TestCase):
         self.assertFalse(told.called); self.assertEqual(self.sha('master'), was)
         self.assertTrue(landing.land(self.s, self.tid, 'rebase', shown_=landing.state(self.s, self.tid)['shown'])['ok'])
 
+    def test_work_that_changes_between_his_press_and_its_merge_is_not_landed(self):
+        "The card was checked by one read and landed by the next: an ask, or a commit, that came between them went in under his yes."
+        self.branch()
+        for moves in (lambda: commit(self.cwd, 'ledger.py', 'one\nTWO\nFOUR\n'), lambda: landing.propose(self.s, self.tid, 'rebase')):
+            with self.subTest(moves):
+                shown, was, real = landing.state(self.s, self.tid)['shown'], self.sha('master'), landing._land
+                def late(*a, **kw): moves(); return real(*a, **kw)
+                with mock.patch.object(landing, '_land', side_effect=late), mock.patch.object(landing, '_hand_back') as told, self.assertRaises(landing.Refused):
+                    landing.land(self.s, self.tid, 'rebase', shown_=shown)
+                self.assertEqual((self.sha('master'), told.called), (was, False))
+
+    def test_two_asks_in_one_second_at_one_commit_are_two_cards(self):
+        self.branch(ask=False); shown = []
+        with mock.patch.object(landing.time, 'strftime', return_value='2026-12-27 09:00:00'):
+            for _ in range(2): landing.propose(self.s, self.tid, 'rebase'); shown.append(landing.state(self.s, self.tid)['shown'])
+        self.assertNotEqual(*shown)
+
     def test_an_own_branch_shows_its_diff_and_all_four_answers(self):
         self.branch()
         with mock.patch('taskuary.shellgate.repo_of', return_value='northwind/ledger'): s = landing.state(self.s, self.tid, full=True)

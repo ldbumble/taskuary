@@ -98,11 +98,11 @@ def test_a_teammate_never_answers_what_the_agent_asked_the_owner(w):
 # ── the owner holds every approval ─────────────────────────────────────────────────────────────────────────────────────
 def test_a_teammate_cannot_land_and_the_owners_pick_lands(w):
     w.bind()
-    st = {'ask': True, 'line': 'fix-rounding is 2 commits ahead of main', 'answers': [{'how': 'rebase', 'label': 'Rebase and fast-forward'},
+    st = {'ask': True, 'shown': 'r1@abc', 'line': 'fix-rounding is 2 commits ahead of main', 'answers': [{'how': 'rebase', 'label': 'Rebase and fast-forward'},
           {'how': 'merge', 'label': 'Merge commit'}, {'how': 'pr', 'label': 'Open a PR'}], 'proposal': None}
     landed = []
     with mock.patch.object(landing, 'state', return_value=st), \
-         mock.patch.object(landing, 'land', lambda s, tid, how, actor='owner': (landed.append((tid, how, actor)), {'says': 'Landed by merge commit.'})[1]):
+         mock.patch.object(landing, 'land', lambda s, tid, how, actor='owner', shown_='': (landed.append((tid, how, actor, shown_)), {'says': 'Landed by merge commit.'})[1]):
         line(w, 'U0GAIL', 'land')
         assert not (ac.bound(w.s, 'slack', CHAN)['state'].get('ask')) and ac.OWNER_ONLY in w.said()
         line(w, 'U0ALEX', 'land')
@@ -110,7 +110,7 @@ def test_a_teammate_cannot_land_and_the_owners_pick_lands(w):
         for words in ('2', 'Merge commit', 'merge commit.'): line(w, 'U0GAIL', words)
         assert not landed
         line(w, 'U0ALEX', 'merge commit')
-    assert landed == [(w.tid, 'merge', 'owner')] and 'Landed by merge commit.' in w.said()
+    assert landed == [(w.tid, 'merge', 'owner', 'r1@abc')] and 'Landed by merge commit.' in w.said()
 
 
 def test_a_teammate_typing_push_or_send_only_reaches_the_agent_as_their_words(w):

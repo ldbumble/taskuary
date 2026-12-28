@@ -338,7 +338,7 @@ def _owner(store, b, m, text, files=()):
     if act is not None:
         if q['kind'] == 'land':
             _save_state(store, b, ask=None)
-            try: out = landing.land(store, int(q['tid']), act, 'owner')
+            try: out = landing.land(store, int(q['tid']), act, 'owner', q.get('shown') or '-')
             except (landing.Refused, ValueError, RuntimeError) as e: return say(store, b, f'Nothing landed - {e}')
             return say(store, b, out['says'])
     tid = b.get('TaskId')
@@ -456,7 +456,7 @@ def ask_landing(store, b: dict, tid: int):
     if not s: return say(store, b, f'{task_ref(tid)} has no branch Taskuary saw it start from - nothing to land.')
     if not s['ask']: return say(store, b, f"{task_ref(tid)}: {s['line']}")
     opts = [(a['label'], a['how']) for a in s['answers']]
-    _save_state(store, b, ask={'kind': 'land', 'tid': int(tid), 'options': opts})
+    _save_state(store, b, ask={'kind': 'land', 'tid': int(tid), 'options': opts, 'shown': s['shown']})
     prop = s.get('proposal') or {}
     said = f" The agent proposes {landing.HOW.get(prop['how'], prop['how'])}." if prop.get('how') else ''
     own = next((x.get('name') for x in b['members'] if x.get('role') == OWNER), '') or 'the owner'

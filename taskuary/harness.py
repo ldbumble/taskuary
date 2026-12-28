@@ -487,8 +487,9 @@ def codex_config(cid: int, name: str, base: str, model: str, window: int = 0, ca
     return '\n'.join(out) + '\n'
 
 
+ASKED, HELPERS = ('bash', 'edit', 'webfetch', 'external_directory'), ('general', 'explore')      # the steps OpenCode asks of, its own helper agents
 QUIET = 180             # seconds OpenCode waits on a call of ours that says nothing
-def opencode_config(name: str, base: str, model: str, strong: str, chosen: str = '', t: str = '') -> dict:
+def opencode_config(name: str, base: str, model: str, strong: str, chosen: str = '', t: str = '', sizes: dict = None) -> dict:
     """opencode.json for a card: the card as its one provider - in the API its kind speaks, Anthropic's Messages or chat completions - its
     models with the efforts the gears ask for, and its own roads out closed (sharing, auto-update) - the rest is closed by its environment (row)."""
     opts = {'baseURL': base, 'apiKey': f'{{env:{KEY_ENV}}}'}
@@ -496,16 +497,24 @@ def opencode_config(name: str, base: str, model: str, strong: str, chosen: str =
     # ...each model once as itself and once per effort (oc_name), so a gear is a model name - the one thing its command line takes
     models = {}
     for m in dict.fromkeys(x for x in (model, strong, chosen) if x):
-        models[m] = {'name': m, 'tool_call': True}
-        models.update({f'{m}-{e}': {'id': m, 'name': f'{m} ({e})', 'tool_call': True, 'options': {effort: e}} for e in ('low', 'medium', 'high')})
+        # ...and its own size (`sizes`: model -> (context, output) tokens): told none, OpenCode never compacts and asks every model for 32,000
+        ctx, out = (sizes or {}).get(m) or (0, 0)
+        one = {'tool_call': True, **({'limit': {'context': ctx, 'output': out}} if ctx or out else {})}
+        models[m] = {'name': m, **one}
+        models.update({f'{m}-{e}': {'id': m, 'name': f'{m} ({e})', **one, 'options': {effort: e}} for e in ('low', 'medium', 'high')})
     return {'$schema': 'https://opencode.ai/config.json', 'model': f'card/{model}',
             'provider': {'card': {'npm': npm, 'name': name, 'options': opts, 'models': models}},
             'enabled_providers': ['card'],     # no other provider is loaded
+            # ...EACH STEP IS ASKED OF TASKUARY FIRST (gate.answerer), as on every road: OpenCode's own default runs them all unasked
+            # ...but a helper's ask is never passed on and hangs its turn (1.18.25): its helpers read and answer, and the agent that is asked acts
+            'permission': {**dict.fromkeys(ASKED, 'ask'), 'task': {'*': 'deny', **dict.fromkeys(HELPERS, 'allow')}},
+            'agent': {a: {'permission': dict.fromkeys((*ASKED, 'doom_loop'), 'deny')} for a in HELPERS},
             'tools': {'websearch': False},     # its web search goes to Exa: Taskuary's own web tools search through the card instead
             'share': 'disabled',               # session sharing uploads to opencode.ai
             # ...a call of Taskuary's waits at its card as long as his press may take: this is its longest SILENCE, and a held call is never silent
             # (server.HELD_BEAT). Days of it, and a call whose connection broke was waited for days, his line and his press unheard
-            'experimental': {'mcp_timeout': QUIET * 1000},
+            # ...and a no is that step's answer, never the end of the turn (OpenCode's default stops there, and says it finished)
+            'experimental': {'mcp_timeout': QUIET * 1000, 'continue_loop_on_deny': True},
             'autoupdate': False}               # the update check
 
 
@@ -607,7 +616,10 @@ def row(store, name: str, chosen: str = '') -> dict | None:
     else:
         strong = split_pick(strong)[0]
         f = d / 'opencode.json'
-        _write(f, json.dumps(opencode_config(label, base, model, strong, chosen, t), indent=2))
+        from . import llm
+        said = llm.sizes(store, cid); window = int(cfg.get('context_window') or 0)
+        sizes = {m: (window or said.get(m, (0, 0))[0], said.get(m, (0, 0))[1]) for m in (model, strong, chosen) if m}
+        _write(f, json.dumps(opencode_config(label, base, model, strong, chosen, t, sizes), indent=2))
         # ...AND ITS PLUGIN PACKAGE IS NOT FETCHED EITHER: OpenCode installs @opencode-ai/plugin into its config folder as it starts, on its one thread - a
         # card's first task stood silent for 80 s (1.19.6). npm reads this file in that folder alone: a command the agent runs keeps its network
         (d / 'config' / 'opencode').mkdir(parents=True, exist_ok=True); _write(d / 'config' / 'opencode' / '.npmrc', 'offline=true\n')

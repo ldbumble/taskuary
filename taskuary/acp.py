@@ -224,10 +224,10 @@ class ACPClient:
         return out
 
     def _permit(self, params):
-        """The answer to one permission request. `permit` (gate.answerer: Taskuary's own rules) decides when it is set; a
-        bare client allows once, which is what a headless argv run does with its bypass flag. A rule that raises refuses -
-        an error is no yes."""
-        if not self.permit: return pick(params.get('options'), True)
+        """The answer to one permission request, decided by `permit` (gate.answerer: Taskuary's own rules). No rule set, or one that raises,
+        refuses - neither is a yes."""
+        if not self.permit:
+            logger.warning('acp: a permission asked with no rule set is refused'); return pick(params.get('options'), False)
         try: return self.permit(params)
         except Exception as e:
             logger.warning(f'acp: the permission rule raised, so the call is refused - {e}')

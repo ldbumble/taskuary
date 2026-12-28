@@ -228,7 +228,8 @@ class ACPCoding(Session):
             self._out(f"\x1b[1;36m{self.cli} over ACP\x1b[0m \x1b[2m{launch['adapter'] or launch['cmd'][0]} - {self.cwd}\x1b[0m\r\n")
             self.client = agents._acp_open(name, launch, agents._long(self.cwd), env, self.resumed_from or None, None, self._say, fresh_if_gone=True, base=base)
             if isinstance(getattr(self.client, 'fresh_from', None), str): self._carry_over()
-            if launch['adapter']: agents._acp_gears(self.client, prof, name, self._say); agents.in_mode(self.client, launch, name)
+            if launch['gears']: agents._acp_gears(self.client, prof, name, self._say)
+            agents.in_mode(self.client, launch, name)
         except Exception as e:
             return self._not_started(e)
         from . import terminal as term
@@ -255,7 +256,8 @@ class ACPCoding(Session):
         old, self.client = self.client, agents._acp_open(name, launch, agents._long(self.cwd), env, None, None, self._say, base=base)
         try: old.close()
         except Exception as e: logger.debug(f'acp coding {self.sid}: the gone conversation did not close - {e}')
-        if launch['adapter']: agents._acp_gears(self.client, prof, name, self._say); agents.in_mode(self.client, launch, name)
+        if launch['gears']: agents._acp_gears(self.client, prof, name, self._say)
+        agents.in_mode(self.client, launch, name)
         term.bind_ext(self, self.client.session_id)
         self.client.on_update, self.client.permit = self._update, self._permit
         threading.Thread(target=self._watch, daemon=True).start()

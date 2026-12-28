@@ -1332,23 +1332,30 @@ def _model_rows(t, cfg: dict, key: str) -> list:
 # WHAT A MODEL COSTS, AS ITS GATEWAY PUBLISHES IT (walk 29: a streamed answer carries no x-litellm-response-cost, so 73 of a card's calls kept no
 # cost and its line read $0.05): each model's price per token from /model/info, read once per card per MODELS_TTL - never a model call
 _price_cache: dict = {}
-def prices(store, cid: int) -> dict:
-    "{model: (input, cached input, output) dollars per token} card `cid`'s endpoint publishes - {} where it publishes none."
+def published(store, cid: int) -> dict:
+    "{model: its model_info} card `cid`'s endpoint publishes (_model_rows) - {} where it publishes none."
     import time
-    from .aiusage import _usd
     hit = _price_cache.get(int(cid))
     if hit and time.time() - hit[0] < MODELS_TTL: return hit[1]
     full = store.get_connector(int(cid), with_secret=True) or {}
     try: conf = json.loads(full.get('ConfigJson') or '{}')
     except ValueError: conf = {}
-    out = {}
-    for m in _model_rows(full.get('Type'), conf, full.get('Secret') or '') if full else ():
-        i = m.get('model_info') or {}
-        p_in, p_out = _usd(i.get('input_cost_per_token')), _usd(i.get('output_cost_per_token'))
-        if m.get('model_name') and p_in is not None and p_out is not None:
-            out[m['model_name']] = (p_in, _usd(i.get('cache_read_input_token_cost')) or p_in, p_out)
+    out = {m['model_name']: m.get('model_info') or {} for m in (_model_rows(full.get('Type'), conf, full.get('Secret') or '') if full else ()) if m.get('model_name')}
     _price_cache[int(cid)] = (time.time(), out)
     return out
+
+
+def prices(store, cid: int) -> dict:
+    "{model: (input, cached input, output) dollars per token} card `cid`'s endpoint publishes."
+    from .aiusage import _usd
+    return {m: (p_in, _usd(i.get('cache_read_input_token_cost')) or p_in, p_out) for m, i in published(store, cid).items()
+            if (p_in := _usd(i.get('input_cost_per_token'))) is not None and (p_out := _usd(i.get('output_cost_per_token'))) is not None}
+
+
+def sizes(store, cid: int) -> dict:
+    "{model: (context, output) tokens} card `cid`'s endpoint publishes, 0 for one it does not say."
+    n = lambda v: int(v) if isinstance(v, (int, float)) and v > 0 else 0
+    return {m: (n(i.get('max_input_tokens')), n(i.get('max_output_tokens'))) for m, i in published(store, cid).items()}
 
 
 def priced(store, cid: int, model: str, usage: dict):

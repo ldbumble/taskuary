@@ -46,7 +46,8 @@ KNOWN = [
     {'name': 'opencode', 'cmd': 'opencode', 'label': 'OpenCode (DeepSeek, GLM, MiniMax)',
      'description': 'Use /connect to add a provider, then /models to choose it. Task execution only; choose another provider for triage and reports.',
      'args': ['run', '--format', 'json', '--auto'],
-     'resume_args': ['--session'], 'acp': ['acp'], 'acp_model_arg': ''},
+     # ...a prompt sent mid-turn joins the turn at work (acp.steer): OpenCode advertises no steering of its own
+     'resume_args': ['--session'], 'acp': ['acp'], 'acp_model_arg': '', 'joins': True},
     # Kimi Code 0.43.1 requires an explicit --prompt string; run_cli supplies it.
     # Print mode already grants tools and rejects --auto/--yolo alongside --prompt.
     {'name': 'kimi', 'cmd': 'kimi', 'label': 'Kimi Code (Moonshot AI)',

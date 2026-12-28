@@ -45,7 +45,7 @@ export function canvasRequestFromHash(hash, n = 0) {
   if ((m = /^#(?:msg|message)=(\d+)/.exec(h))) return { kind: "msg", mid: Number(m[1]), n };
   // ...and New's Send something already addressed (Message them, a People hit in the search - trust audit F6): #new-task&kind=send&channel=&to=
   if ((m = /^#new-task(?:&(.*))?/.exec(h))) {
-    const q = new URLSearchParams(m[1] || ""), state = Object.fromEntries(["kind", "channel", "to", "name"].filter((k) => q.get(k)).map((k) => [k, q.get(k)]));
+    const q = new URLSearchParams(m[1] || ""), state = Object.fromEntries(["kind", "channel", "to", "name", "text"].filter((k) => q.get(k)).map((k) => [k, q.get(k)]));
     return { kind: "new", n, ...(Object.keys(state).length ? { state } : {}) };
   }
   if ((m = /^#report=([^&]+)/.exec(h))) {

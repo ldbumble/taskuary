@@ -88,10 +88,10 @@ test("what is said and what he shows stand in the order they came: a card shown 
   assert.deepEqual(names, ["rv1", "rv3", "c1+c2", "rv2", "l1.1", "c3"]);
 });
 
-test("the box answers the question on his table while it waits, and MetaChat at his word; words typed for one that is over stay on it", () => {
-  const none = "", no = () => false;
-  assert.equal(boxFor(Q, [Q], none, no), Q); assert.equal(boxFor(A, [A], none, no), null, "a card is pressed, never typed at");
-  assert.equal(boxFor(Q, [Q], Q.id, no), null); assert.equal(boxFor(Q, [], none, no), null); assert.equal(boxFor(Q, [], none, () => true), Q);
+test("the box answers the question on his table while it waits; words typed for one that is over stay on it", () => {
+  const no = () => false;
+  assert.equal(boxFor(Q, [Q], no), Q); assert.equal(boxFor(A, [A], no), null, "a card is pressed, never typed at");
+  assert.equal(boxFor(Q, [], no), null); assert.equal(boxFor(Q, [], () => true), Q);
 });
 
 test("a receipt says what is on file and no more, and his inbox is counted in its own section names", () => {
@@ -113,4 +113,12 @@ test("its tab is not in the menu until it is turned on (canvasLinks.METACHAT_TAB
 test("its address is a view's own, never a page of the canvas", () => {
   assert.equal(VIEW_AT["#metachat"], "MetaChat"); assert.equal(ADDRESS_OF.MetaChat, "#metachat");
   assert.equal(placeOf("#metachat"), "#metachat"); assert.equal(canvasRequestFromHash("#metachat"), null);
+});
+
+test("a card that waits is always said, though the number every surface counts by has not caught up", () => {
+  assert.equal(headline({ decisions: [A], on_you: 0 }).needs, "1 card waits for you."); assert.equal(headline({ decisions: [A], on_you: 0 }).rest, "");
+});
+
+test("New opened with his words in it: its kind and the words, as he wrote them", () => {
+  assert.deepEqual(canvasRequestFromHash(`#new-task&kind=note&text=${encodeURIComponent("the hall & bar + 2")}`).state, { kind: "note", text: "the hall & bar + 2" });
 });

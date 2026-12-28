@@ -466,6 +466,18 @@ def test_the_same_words_said_twice_are_two_lines_each_by_its_own_name(w):
     assert [r['line'] for r in read(c)['talk'] if r['role'] == 'user'] == ['l1', 'l2']
 
 
+def test_other_words_under_a_name_already_given_are_refused_and_stay_in_his_box(w):
+    s, c = w; tid = task(s, 'Venue'); say = lambda text, **kw: c.post('/api/metachat/turn', json={'line_id': 'l1', 'text': text, **kw})
+    assert say('Book the hall', to=tid).status_code == 200 and say('Book the hall', to=tid).status_code == 200 and say('Book the barn', to=tid).status_code == 409
+    assert lines(s, tid) == ['Book the hall'] and len(receipts(c)) == 1
+
+
+def test_a_question_that_could_not_be_read_is_said_and_read_again(w):
+    s, c = w; tid = task(s, 'Renew the plan'); question(s, c, tid, '09:00')
+    with mock.patch.object(general, 'session_for', side_effect=RuntimeError('busy')): assert read(c)['unread'] is True
+    got = read(c); assert got['unread'] is False and len(got['decisions']) == 1
+
+
 def test_the_first_read_makes_no_conversation_and_two_first_lines_make_one(w):
     s, c = w; n = lambda: s._one('SELECT COUNT(*) AS n FROM task WHERE SourceRef=?', (general.DOCK_TAG,))['n']
     before = (n(), s._one('SELECT COUNT(*) AS n FROM audit')['n']); read(c); assert (n(), s._one('SELECT COUNT(*) AS n FROM audit')['n']) == before

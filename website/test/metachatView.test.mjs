@@ -88,6 +88,7 @@ test("MetaChat, from nothing on the table to a card settled elsewhere", { timeou
 const Q = (tid, n, text = "Which plan should I renew?") => ({ id: `${tid}:ask:${tid}:q1#${n}`, tid, ref: `TQ-000${tid}`, title: "Renew the plan", kind: "question", sort: "question", state: "pending", what: text, rids: [], request: "q1", target: `q1#${n}` });
 const asked = (n, more = {}) => ({ request_id: "q1", target: `q1#${n}`, text: "Which plan should I renew?", choices: ["Basic", "Pro"], open: true, answer: null, ...more });
 const turn = (tid, q, live = {}) => ({ items: [{ kind: "turn", id: "t:1", state: "done", steps: [], cards: [] }], asked: { "t:1": [q] }, asking: q.open ? { ...q, kind: "input_needed", sid: "old", ...live } : null });
+const onWay = () => Object.keys(localStorage).filter((k) => k.startsWith("tq-sending:")).map((k) => JSON.parse(localStorage.getItem(k)));
 const box = (el) => $(el, "textarea[data-tq-meta-words]"), to = (el) => $(el, "[data-tq-meta-to]")?.textContent || "", sendIt = (el) => fire($(el, "[data-tq-meta-send]"), "click");
 const type = (e, v) => { Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, "value").set.call(e, v); e.dispatchEvent(new window.Event("input", { bubbles: true })); };
 const press = (el, w) => fire([...el.querySelectorAll("button")].find((b) => b.textContent.trim() === w), "click");
@@ -105,11 +106,11 @@ test("his typed words outlive another decision, a slow send and an answer given 
   // ...one refused is back in the box; one no answer came to is kept whole on its way, and goes again by the name it had
   world.answer = () => { throw Object.assign(new Error("no"), { response: { status: 409, data: { detail: "Not now." } } }); }; sendIt(el); await until(() => $(el, "[data-tq-meta-err]")); assert.equal(box(el).value, "Basic");
   world.posts = []; world.answer = () => { throw new Error("down"); }; sendIt(el); const retry = await until(() => $(el, "[data-tq-meta-again] button")); assert.equal(box(el).value, "");
-  assert.deepEqual(Object.values(JSON.parse(localStorage.getItem("tq-sending"))).map((l) => [l.text, l.to, l.target]), [["Basic", 4, "q1#1"]]);
+  assert.deepEqual(onWay().map((l) => [l.text, l.to, l.target]), [["Basic", 4, "q1#1"]]);
   let done; world.answer = () => new Promise((r) => { done = r; }); fire(retry, "click"); await until(() => done);
   const [a, b] = world.posts; assert.deepEqual([b[0], b[1].text, b[1].to, b[1].target, a[1].line_id === b[1].line_id], ["/api/metachat/turn", "Basic", 4, "q1#1", true]);
   assert.ok([...el.querySelectorAll("[data-tq-chat-line]")].some((x) => /Basic/.test(x.textContent)), "drawn at once");
-  type(box(el), "Basic, and tell Gail"); world.talk = [{ id: "c1", role: "user", line: b[1].line_id, text: "Basic" }]; world.rev += 1; done({}); await until(() => localStorage.getItem("tq-sending") === "{}"); await sleep(120); assert.equal(box(el).value, "Basic, and tell Gail");
+  type(box(el), "Basic, and tell Gail"); world.talk = [{ id: "c1", role: "user", line: b[1].line_id, text: "Basic" }]; world.rev += 1; done({}); await until(() => !onWay().length); await sleep(120); assert.equal(box(el).value, "Basic, and tell Gail");
 
   // ...answered in its task meanwhile: his words stay, said as not sent, and are his to move
   world.answer = null; world.lists[4] = turn(4, asked(1, { open: false, answer: "Pro" })); world.decisions = [other]; push("task-changed", { task_id: 4 });
@@ -144,13 +145,36 @@ test("he turns his box to MetaChat and back to the question, and a press held fo
   assert.equal(box(el).value, "Pro, see the quote"); sendIt(el); await until(() => lines().length > 1); assert.deepEqual([lines()[1].to, lines()[1].attachments], [14, ["C:/x/quote.pdf"]]);
 });
 
-test("what the Assistant put to him runs on his press once, and says what came of it where it stands", { timeout: 60000 }, async (t) => {
-  const act = (state, more = {}) => ({ id: "c9", role: "act", op: "op1", version: 1, label: "Mark done", text: "Mark done: TQ-0003.", state, ...more });
-  world.decisions = []; world.posts = []; world.talk = [act("proposed")]; world.rev += 1;
-  const page = (await mount())(() => {}), { el } = page; t.after(() => { page.close(); world.answer = world.talk = null; });
-  const yes = await until(() => $(el, "[data-tq-meta-yes]")); let done; world.answer = () => new Promise((r) => { done = r; }); fire(yes, "click"); fire(yes, "click"); await until(() => done); assert.ok(yes.disabled);
-  assert.deepEqual(world.posts.map((p) => p.slice(0, 2)), [["/api/metachat/act/op1", { version: 1, yes: true }]]);
-  world.talk = [act("done", { said: "TQ-0003 closed." })]; world.rev += 1; done({}); await until(() => /TQ-0003 closed\./.test($(el, "[data-tq-meta-act]").textContent)); assert.ok($(el, "[data-tq-meta-yes]").disabled && $(el, "[data-tq-meta-no]").disabled, "both stay, over");
+test("one draft open in two tabs goes under one name, and each line on its way has a key of its own", { timeout: 60000 }, async (t) => {
+  world.decisions = []; world.talk = []; world.posts = []; world.rev += 1; localStorage.clear();
+  const open = await mount(), a = open(() => {}); let b; t.after(() => { a.close(); b?.close(); world.answer = world.talk = null; localStorage.clear(); });
+  await until(() => box(a.el)); type(box(a.el), "tell TQ-1 to add lunch"); b = open(() => {}); await until(() => box(b.el)?.value); world.answer = () => { throw new Error("down"); };
+  sendIt(a.el); await until(() => world.posts.length === 1); sendIt(b.el); await until(() => world.posts.length === 2);
+  assert.equal(world.posts[0][1].line_id, world.posts[1][1].line_id); assert.equal(onWay().length, 1);
+  type(box(a.el), "and dinner"); await until(() => !$(a.el, "[data-tq-meta-send]").disabled); sendIt(a.el); await until(() => onWay().length === 2); assert.notEqual(world.posts[2][1].line_id, world.posts[0][1].line_id);
+});
+
+test("a browser that keeps nothing keeps his words in the box until an answer comes, and asks again by the same name", { timeout: 60000 }, async (t) => {
+  world.decisions = []; world.talk = []; world.posts = []; world.rev += 1; const put = window.Storage.prototype.setItem; window.Storage.prototype.setItem = () => { throw new Error("full"); };
+  const page = (await mount())(() => {}), { el } = page; t.after(() => { page.close(); window.Storage.prototype.setItem = put; world.answer = world.talk = null; });
+  await until(() => box(el)); type(box(el), "what is left?"); world.answer = () => { throw new Error("down"); }; sendIt(el); await until(() => $(el, "[data-tq-meta-err]")); assert.equal(box(el).value, "what is left?");
+  world.answer = null; await until(() => !$(el, "[data-tq-meta-send]").disabled); sendIt(el); await until(() => !box(el).value); assert.equal(world.posts[0][1].line_id, world.posts[1][1].line_id);
+});
+
+test("asked of MetaChat alone, it stays so when the question is settled elsewhere, until he says otherwise", { timeout: 60000 }, async (t) => {
+  const q = Q(24, 1); world.decisions = [q]; world.lists[24] = turn(24, asked(1)); world.posts = []; world.talk = []; world.rev += 1;
+  const page = (await mount())(() => {}), { el } = page; t.after(() => { page.close(); world.talk = null; localStorage.clear(); });
+  await showIt(el, q.id); await until(() => /Your answer/.test(to(el))); fire($(el, "[data-tq-meta-aside]"), "click"); await until(() => /No agent gets this/.test(to(el))); type(box(el), "what does Pro cost?");
+  world.lists[24] = turn(24, asked(1, { open: false, answer: "Pro" })); world.decisions = []; push("task-changed", { task_id: 24 }); await until(() => /Write to agents too/.test(to(el)));
+  assert.equal(box(el).value, "what does Pro cost?"); sendIt(el); await until(() => world.posts.length); assert.equal(world.posts[0][1].ask, true); assert.match(to(el), /No agent gets this/);
+  fire($(el, "[data-tq-meta-aside]"), "click"); await until(() => !to(el));
+});
+
+test("a line that did not finish goes again under one name whichever tab it is pressed in", { timeout: 60000 }, async (t) => {
+  world.decisions = []; world.posts = []; world.talk = [{ id: "c1", role: "user", line: "l9", text: "clear the FYIs", state: "unfinished" }]; world.rev += 1;
+  const open = await mount(), a = open(() => {}), b = open(() => {}); t.after(() => { a.close(); b.close(); world.talk = null; localStorage.clear(); });
+  for (const p of [a, b]) fire(await until(() => $(p.el, "[data-tq-meta-again] button")), "click");
+  await until(() => world.posts.length > 1); assert.deepEqual(world.posts.map(([, x]) => x.line_id), ["l9-r", "l9-r"]);
 });
 
 test("a choice pressed on its card goes the one way his typed answer does, bound to the question he saw", { timeout: 60000 }, async (t) => {

@@ -52,19 +52,19 @@ export const wants = (d) => { const w = String(d.what || "").trim();
 // THE TOP IN ONE SENTENCE: what needs him, then who works
 const COUNT = ["No", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten"];
 // ...`on_you` is the number every surface says (lanes.census), a reply he owes in it; where the last read failed (`old`) nothing is said to be clear
-export const headline = (d, old = false) => { const n = d.on_you || 0, m = (d.working || []).length;
-  return { needs: n ? `${COUNT[n] || n} ${n === 1 ? "thing needs" : "things need"} you.` : "", rest: old ? "Not up to date." : [!n && !(d.decisions || []).length && "No waiting cards.", m && `${plural(m, "agent is", "agents are")} working.`].filter(Boolean).join(" ") }; };
+export const headline = (d, old = false) => { const n = d.on_you || 0, k = (d.decisions || []).length, m = (d.working || []).length;
+  return { needs: n ? `${COUNT[n] || n} ${n === 1 ? "thing needs" : "things need"} you.` : k ? `${plural(k, "card waits", "cards wait")} for you.` : "", rest: old ? "Not up to date." : [!n && !k && "No waiting cards.", m && `${plural(m, "agent is", "agents are")} working.`].filter(Boolean).join(" ") }; };
 
 // ...and opened, what is left in his inbox, in its own section names
 export const leftIn = (inbox) => Object.values(inbox || {}).map((s) => `${s.word} ${s.n}`).join(" · ");
 
 // HIS CONVERSATION WITH WHAT HE HAS SHOWN IN IT: each decision after the row that was last as he pressed Show (`after`, null: before them all), so nothing
-// said since moves it. -> [{ rows }] as the chat draws them, [{ receipt }], [{ act }] what was put to him, [{ again }] a line that was not answered, [{ d }]
+// said since moves it. -> [{ rows }] as the chat draws them, [{ receipt }], [{ again }] a line that was not answered, [{ d }]
 const rowOf = (r) => (r.role === "user" ? { kind: "line", id: r.id, text: r.text, at: r.at, files: r.files } : { kind: "turn", id: r.id, at: r.at, state: "done", cards: [], steps: [{ k: "said", id: `${r.id}:s`, text: r.text }] });
 export function laid(talk = [], history = []) {
   const out = [], put = (x) => (x.rows && out.at(-1)?.rows ? out.at(-1).rows.push(...x.rows) : out.push(x)), has = new Set(talk.map((r) => r.id));
   const at = (id) => history.filter((h) => (has.has(h.after) ? h.after : null) === id).forEach((h) => put({ d: h }));
-  at(null); for (const r of talk) { put(r.role === "receipt" ? { receipt: r } : r.role === "act" ? { act: r } : { rows: [rowOf(r)] });
+  at(null); for (const r of talk) { put(r.role === "receipt" ? { receipt: r } : { rows: [rowOf(r)] });
     if (r.state === "unfinished" || r.role === "user" && r.state === "failed") put({ again: r }); at(r.id); }
   return out;
 }
@@ -73,8 +73,8 @@ export const receiptOf = (r) => { const who = r.title ? `the agent on ${r.title}
   return { has: `Sent to ${who}.`, waiting: `Waiting for ${who}.`, trust: `Kept for ${who} until you trust who wrote there.`, stopped: `Sent to ${who}, which stopped before it answered.`,
     failed: `Not sent to ${who}. ${r.why || ""}`.trim(), unsure: `It is not known whether ${who} has this. ${r.why || ""}`.trim(), pick: "Which task is this for?" }[r.state] || ""; };
 
-// WHOM HIS BOX SPEAKS TO: the question on his table while it waits - or while words he typed for it are still unsent - unless he turned it to MetaChat (`alone`, that question's id)
-export const boxFor = (now, waits, alone, draft) => (now?.kind === "question" && alone !== now.id && (waits.some((d) => d.id === now.id) || draft(now.id)) ? now : null);
+// WHOM HIS BOX SPEAKS TO: the question on his table while it waits - or while words he typed for it are still unsent - - his press alone turns it to MetaChat
+export const boxFor = (now, waits, draft) => (now?.kind === "question" && (waits.some((d) => d.id === now.id) || draft(now.id)) ? now : null);
 // ...what of his lines on their way the read has: one it says is over is kept no longer, one it lacks is drawn from here
 export const onItsWay = (lines, talk = []) => { const at = new Map(talk.filter((r) => r.line && r.role === "user").map((r) => [r.line, r]));
-  return { over: Object.keys(lines).filter((id) => at.has(id) && at.get(id).state !== "running"), mine: Object.values(lines).filter((l) => !at.has(l.line_id)) }; };
+  return { over: Object.keys(lines).filter((id) => at.has(id) && at.get(id).state !== "running"), mine: Object.values(lines).filter((l) => !at.has(l.line_id)).sort((a, b) => (a.line_id < b.line_id ? -1 : 1)) }; };

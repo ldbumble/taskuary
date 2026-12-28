@@ -13,7 +13,7 @@ The rows stay where they live (review, worker_event, landing's record): this mod
 them by ONE road (`press`): a review through the desk's own door (server.press_review, the stale-thread check and verdicts.decide behind it), a
 question or a page step through workerstate.answer. The desk, the phone and the Assistant read and press here; `settled` is what the agent's
 events read of the presses since its cursor."""
-import hashlib, json, re
+import contextvars, hashlib, json, re
 from contextlib import contextmanager
 from datetime import datetime
 
@@ -220,6 +220,8 @@ def _ask(store, tid, q: dict, kind: str) -> dict:
             'error': '', 'front': False, 'request': q.get('request_id'), 'target': q['target']}
 
 
+# ...the tasks whose questions could not be read, for the read that must say so rather than show none (metachat.snapshot)
+UNREAD = contextvars.ContextVar('card_unread', default=None)
 def _asks(store, tid: int) -> list:
     """The agent's question and the steps handed to him on a page, as cards: the question the live run is asking (workerstate.asking_of - its
     group as one), else the ones a run that is over was still asking (left_asking, which the page draws) or an agent at rest still asks
@@ -235,6 +237,7 @@ def _asks(store, tid: int) -> list:
         out += [_ask(store, tid, q, PERMIT if q['kind'] == 'approval_needed' else ANSWER) for q in qs if q.get('text') and q.get('ask', 'question') == 'question' and q['kind'] != 'stalled']
     except Exception as e:
         from loguru import logger
+        if (u := UNREAD.get()) is not None: u.add(int(tid))
         logger.debug(f'card: the questions on task {tid} were not read - {e}')
     return out + [_ask(store, tid, q, ON_PAGE) for q in cq.on_page(store, tid)]
 

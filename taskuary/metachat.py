@@ -56,7 +56,7 @@ def decisions(store, tasks: dict, status: dict) -> list:
         got = was[tid][1] if tid in was and was[tid][0] == mark and not loose(was[tid][1]) else _decisions(store, t)
         now[tid] = (mark, got)
         out += got
-    _KEPT[store] = now
+    _KEPT[store] = {tid: kept for tid, kept in now.items() if tid not in (card.UNREAD.get() or ())}
     return sorted(out, key=lambda d: (d['state'] != 'pending', d['kind'] == QUESTION, d['since'] or float('inf'), d['id']))
 
 
@@ -73,6 +73,7 @@ def snapshot(store) -> dict:
     from .readonce import once
     # ...the rail as every surface reads it: the last one built, kept from before a write, said one number here and another in the answer under it
     rail = funnel.pile(store, quiet=True, wait=False).get('items') or []
+    card.UNREAD.set(set())
     with once():
         # ...the open tasks alone, however many he ever closed
         ids = [r['TaskId'] for r in store._rows("SELECT TaskId FROM task WHERE Status IN ('open','in_progress','waiting')")]
@@ -81,7 +82,7 @@ def snapshot(store) -> dict:
         waits = decisions(store, tasks, status); on = {d['tid'] for d in waits}
         return {'decisions': waits, 'working': [{'tid': i, 'ref': task_ref(i), 'title': tasks[i].get('Title') or ''} for i, st in sorted(status.items())
                                                 if (st or {}).get('working') and i not in on and tasks[i].get('SourceRef') != general.DOCK_TAG],
-                'inbox': _counts(rail), 'on_you': lanes.census(rail)['on_you'], 'talk': talk(store), 'busy': bool(_BUSY.get(store))}
+                'inbox': _counts(rail), 'on_you': lanes.census(rail)['on_you'], 'talk': talk(store), 'busy': bool(_BUSY.get(store)), 'unread': bool(card.UNREAD.get())}
 
 
 # WHAT HE SAYS HERE. One turn, read by the Assistant his desk has (concierge.say) in a conversation and a place of its own (railwalk.seat). Its model looks
@@ -111,10 +112,10 @@ def turn(store, lid: str, text: str, files=(), to: int = None, target: str = Non
     lid, text, files = str(lid or ''), str(text or '').strip(), list(files or ())
     if not re.fullmatch(r'[\w-]{1,60}', lid): raise ValueError('that line has no name')
     if not text and not files: raise ValueError('empty message')
-    if op := store.get_operation(lid): return _became(store, op)
+    if op := store.get_operation(lid): return _same(store, op, text)
     if not ask and (to := to or addressed(text)): return tell(store, lid, int(to), text, files, target)
     with store.one_write():
-        if op := store.get_operation(lid): return _became(store, op)
+        if op := store.get_operation(lid): return _same(store, op, text)
         _keep(store, lid, LINE, _dock(store), {'text': text, 'files': files, 'ask': ask, 'boot': _BOOT}, 'running')
     _BUSY[store] = _BUSY.get(store, 0) + 1
     at = _AT.set({'id': lid, 'ask': ask})
@@ -133,6 +134,11 @@ def turn(store, lid: str, text: str, files=(), to: int = None, target: str = Non
 
 # ...a line not answered is sent again under one name, whichever tab he presses it in
 def _again(lid: str) -> str: return f'{lid}-r'
+def _same(store, op, text: str) -> dict:
+    "A name asked about again - by the words it was given with, and no others: a draft changed in another tab since is another line."
+    p = _params(op)
+    if text != p.get('text', p.get('words')): raise general.Stale('Other words went by that name already. These are still here to send.')
+    return _became(store, op)
 def _became(store, op) -> dict:
     "What came of a line of his, off its own row: one a closed app left at work is `unfinished` - his to send again, for what it did by then is not known."
     p = _params(op)
@@ -233,7 +239,7 @@ def tell(store, oid: str, tid: int, words: str, files=(), target: str = None, cl
         with store.one_write():
             if claim is not None and not store.claim_operation(oid, claim): return {}
             if claim is None:
-                if op := store.get_operation(oid): return _became(store, op)
+                if op := store.get_operation(oid): return _same(store, op, words)
                 concierge.record(store, _dock(store), 'user', words, files=files, line=oid)
             _keep(store, oid, PASSED, tid, p)
             out = general.to_agent(store, tid, words, 'owner', frm='owner', files=files or None, line_id=p['line'], wait=False, **({'target': target} if target else {'forward': True}))

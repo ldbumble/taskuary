@@ -20,10 +20,10 @@ export const agentWord = (kind) => KIND[kind === "coding" ? "coding" : "general"
 export const AGENT_SHOWN = kinds.shown;
 // THE ONE PROMPT WORDING (audit, 2026-11-05): every box that talks to the agent says this; only a sign-in hand-over adds its own warning
 // ...WHO IS TALKING (the owner, 2026-11-06: "assistant should be more general bringing you around places and agent is more specific to this but
-// does more hard work"): in a task the one who works it is the Agent - its turns and its box; the corner pill is the Assistant
+// does more hard work"): in a task the one who works it is the Agent - its turns and its box
 export const AGENT_TURN = "Agent";
 // ...AND THE ASSISTANT IS CALLED TASKUARY (the owner, 2026-11-15; kinds.json `assistant`): its window said "Taskuary" over a box that said
 // "Ask the Assistant…". Every box, button and tooltip that names it to the owner reads this one name
 export const ASSISTANT_NAME = kinds.assistant;
-export const MESSAGE = "Message the agent…", ASK_ASSISTANT = `Ask ${ASSISTANT_NAME}…`;
+export const MESSAGE = "Message the agent…";
 export const shownAgent = () => AGENT_SHOWN;      // `run` was read for a tool's name; every agent is Agent now

@@ -32,8 +32,7 @@ files to other apps there is a **Share** button too. Nothing is sent until you p
 **Play it back**, next to **Copy script**.
 
 Under the task is one small bar, **Nav**: **Back** and **Next**, each greyed where there is nowhere to
-go. The chat is a separate pill in the corner; type there and a window opens out of it, about the
-task on the table.
+go. What you type goes in the task's own box, to its agent.
 
 While an agent works, its chat takes the whole width and Came from folds to its spine.
 
@@ -486,7 +485,7 @@ Neither moves a row. A priority you set by hand stays yours: triage never raises
 | An auto-reply, a withdrawn message, a thread where yours is the last word | never shown (Settings → Hide auto-replies and answered threads) | - |
 | A meeting starts | off 5 minutes in (Settings) | - |
 | **Next** on a failed connection | off | a different error |
-| Older than 14 days | off - ask the Assistant for it by name or TQ number | a new message; a Remind me date |
+| Older than 14 days | off - find it with Search, by name or TQ number | a new message; a Remind me date |
 
 ### Goals
 

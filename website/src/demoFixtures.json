@@ -4441,27 +4441,9 @@
   "pick": "cli:claude",
   "provider": "Claude Code",
   "model": "",
-  "chatPick": false,
-  "defaultPick": "cli:claude",
   "doorways": [],
   "handoff": null,
   "scripted": true
- },
- "/api/concierge/chats": {
-  "data": [
-   {
-    "taskId": 1000000001,
-    "title": "Walk · Sat 5 Dec, 9:55pm",
-    "at": "2026-12-05 21:55:48",
-    "started": "2026-12-05 21:55:48",
-    "turns": 0,
-    "seen": 0,
-    "mail": 0,
-    "minutes": 0,
-    "open": true
-   }
-  ],
-  "next": null
  },
  "/api/ingest/status": {
   "status": {

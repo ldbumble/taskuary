@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { actReceipt, mergeDurableTurns, placeLine } from "../src/assistantTurns.js";
+import { drawnLines, mergeDurableTurns, placeLine, talkLine } from "../src/assistantTurns.js";
 
 test("durable chat turns reconcile with their optimistic bubbles instead of drawing twice", () => {
   const local = [
@@ -181,23 +181,6 @@ test("two lines with the same words but different items are two turns", () => {
   assert.deepEqual(added, []);
 });
 
-// AN ACT WITH NO WORDS STILL ENDS ON WORDS in the chat pop-up (the owner, 2026-10-27: it "disappeared when done"): what it did and where,
-// one sentence for every act, the server's own line when it gave one
-test("an act-only turn gets one receipt read off the act", () => {
-  const light = { verb: "defer", label: "Remind me", key: "msg:4", tid: 4, ref: "TQ-0004", line: "" };
-  assert.deepEqual(actReceipt({ say: "", light }, "msg:4"), { text: "Remind me is ready on the row for this task - yours to press.", status: "warn" });
-  assert.match(actReceipt({ say: "", light }, "msg:9").text, /for TQ-0004/);
-  // ...and a said day is in the words (F4)
-  assert.equal(actReceipt({ light: { ...light, day: { until: "2026-11-02 09:00", day: "Mon 2 Nov" } } }, "msg:4").text,
-    "Remind me (Mon 2 Nov) is ready on the row for this task - yours to press.");
-  assert.deepEqual(actReceipt({ pressed: { label: "Mark done", key: "msg:4", ref: "TQ-0004", note: "paid Friday" } }, "msg:9"),
-    { text: "Mark done - TQ-0004: paid Friday.", status: "done" });
-  assert.equal(actReceipt({ light: { ...light, line: "Remind me is lit for Monday." } }).text, "Remind me is lit for Monday.");
-  assert.match(actReceipt({ light: { ...light, label: "" } }, "msg:4").text, /^Opened this task/);
-  assert.equal(actReceipt({}).status, "warn");
-  assert.ok(actReceipt({}).text, "even nothing back is said");
-});
-
 // AN ITEM OPENED AGAIN KEEPS ITS VIEW (agent-presses, 2026-11-01): a #task= link's pull landed after the task had come up on its own line,
 // placeLine moved the line to the end under the answer's id, and keyed by id the task view was torn down and built again - the Send to
 // agent pressed in between was lost. On screen a line is keyed by its item, so the moved line is the same line
@@ -242,25 +225,6 @@ test("the same card-less line twice in a row stands once", async () => {
   assert.equal(m.length, 3, "said again after something else, it is a new line");
 });
 
-// THE PILL COUNTS ONE THING (the owner, 2026-11-10: "the agents don't tell the assistant anything unless you ask assistant questions")
-test("the pill's number counts answers to the owner's own questions, never what a task said", async () => {
-  const { unseenAnswers } = await import("../src/assistantTurns.js");
-  const asked = [{ id: 501, role: "user", text: "what's on today?" }, { id: 502, role: "assistant", text: "Two meetings and a draft." }];
-  // a task's news landing in the chat - an agent asked, finished, a draft, a failed send, a card waiting, new mail - with no question before it
-  const task = ["Not sent - the server refused it.", "Sent. Mark done or Next.", "By the way - researcher asked you: keep the rows?",
-    "TQ-0007 finished.", "A reply is waiting for your yes.", "New message from Erin Blake arrived on TQ-0009."]
-    .map((text, i) => ({ id: 600 + i, role: i < 2 ? "receipt" : "assistant", text }));
-  assert.equal(unseenAnswers([...asked, ...task], 502), 0, "nothing a task said raises it");
-  // ...he asked, shut the window, and the answer came: one; seeing it clears it
-  const q = [...asked, ...task, { id: "u9", role: "user", text: "and tomorrow?" }];
-  assert.equal(unseenAnswers([...q, { id: "a10", role: "assistant", text: "Clear." }], "u9"), 1);
-  assert.equal(unseenAnswers([...q, { id: "context9", role: "assistant", text: "The thread moved." }, { id: "a10", role: "assistant", text: "Clear." }], "u9"), 1, "one per question");
-  assert.equal(unseenAnswers([...q, { id: "a10", role: "assistant", text: "Clear." }], "a10"), 0);
-  assert.equal(unseenAnswers([...q, { id: "a10", role: "assistant", text: "Clear." }, ...task], "u9"), 1, "task lines after the answer add nothing");
-  // ...nothing seen yet: a reload's history is not news
-  assert.equal(unseenAnswers([...asked, ...task]), 0);
-});
-
 test("a task's line keeps its key when its row comes back under another name: New's task view is built once", async () => {
   const { lineKeys } = await import("../src/assistantTurns.js");
   // New draws `task:N` at the press; the walk's answer names the same task by its rail key (goal walk, 2026-11-22: built twice in a second)
@@ -295,4 +259,19 @@ test("no chat line is named by the clock alone: two drawn in one tick would shar
   const { readFileSync } = await import("node:fs");
   const src = readFileSync(new URL("../src/AssistantView.jsx", import.meta.url), "utf8");
   assert.deepEqual(src.match(/id: `\w\$\{Date\.now\(\)\}`|= `\w\$\{Date\.now\(\)\}`;/g) || [], []);
+});
+
+// NOTHING IS TYPED ON THE CANVAS (Ask Taskuary went, 2026-12-27): what was said there is not drawn - but a press that failed, or a line
+// with a way on under it, is still seen, until the next item comes up
+test("the canvas draws items, and of the words only the newest one he must see", () => {
+  const item = { id: "a1", role: "assistant", card: { key: "msg:1", kind: "todo" } }, said = { id: "a2", role: "assistant", text: "Two meetings today." };
+  const plain = { id: "r1", role: "receipt", status: "done", text: "Opened the Reports page." }, failed = { id: "r2", role: "receipt", status: "error", text: "Not sent - the server refused it." };
+  const wayOn = { id: "r3", role: "receipt", status: "done", text: "Filed.", chips: [{ verb: "next", label: "Next" }] };
+  const ids = (l) => drawnLines(l).map((m) => m.id);
+  assert.deepEqual(ids([{ id: "u1", role: "user", text: "what's on today?" }, said, item, plain]), ["a1"]);
+  assert.deepEqual(ids([item, failed]), ["a1", "r2"], "a failure is never silent");
+  assert.deepEqual(ids([item, failed, plain]), ["a1", "r2"], "...nor pushed off by a plain line after it");
+  assert.deepEqual(ids([item, failed, wayOn]), ["a1", "r3"], "one line at most");
+  assert.deepEqual(ids([item, failed, { ...item, id: "a9" }]), ["a1", "a9"], "gone once the next item is up");
+  assert.equal(talkLine({ role: "assistant", proposal: { id: 7 } }), false, "a proposal is a card, never talk");
 });

@@ -793,7 +793,7 @@ class NoAI(ValueError): "Nothing connected can run this - the reason a start sho
 
 def resolve_brain(store, kind: str = 'general', cli_only: bool = False) -> str:
     """'cli:<key>', 'connector:<id>' or '' - see above. `cli_only` for a run that cannot exist without a terminal. THE PICK EVERY ROAD READS: triage's (llm.effective_pick), the Assistant's
-    (concierge.default_pick), the general agent's (general._selected), a coding pane's (brain_for, brain_chain, cli_connections.brain_of)
+    (concierge.pick), the general agent's (general._selected), a coding pane's (brain_for, brain_chain, cli_connections.brain_of)
     and the router's fixed answer (brainroute._fixed) - two of them read a blank slot two ways, and a job ran on a CLI Settings did not name."""
     name = BRAIN_SETTING.get(kind, 'assistant_ai')
     v = '' if stale(store, name) else str(store.get_setting(name) or '').strip()

@@ -270,10 +270,7 @@ def _join_store_readers(budget=10):
     end = time.monotonic() + budget
     for _ in range(3):
         ts = [t for t in threading.enumerate() if t is not threading.current_thread()
-              and t.name in ('taskuary-agenda', 'refresh-after', 'taskuary-new-walk', 'account-signature', 'resume-asking',
-                             # ...the Assistant's after-turn swap (concierge.warm): left running it held concierge._WARMING, so the next test's
-                             # own warm(wait=True) started nothing and found no process (CI, Windows, 2026-12-04: "expected 1, got 0")
-                             'concierge-warm')
+              and t.name in ('taskuary-agenda', 'refresh-after', 'taskuary-new-walk', 'account-signature', 'resume-asking')
               # ...and a card pressed for him (yolo.soon): one of an earlier file's went on in the frozen start's test (CI, Windows, 2026-12-25)
               or t is not threading.current_thread() and t.name.startswith('yolo-')]
         if not ts: return
@@ -645,9 +642,6 @@ def isolated_runtime_boundaries():
         if real_hook_install_user: patches.enter_context(mock.patch.object(hooks, 'install_user', guarded_hooks_user))
         patches.enter_context(mock.patch.object(browserview, '_listening', guarded_browser_listening))
         patches.enter_context(mock.patch.object(server.app.router, 'lifespan_context', safe_lifespan))
-        # the Assistant's CLI is warmed by the page opening (server._warm_assistant): a test's GET must never start one. Its own
-        # tests call concierge.warm, or patch this back in
-        patches.enter_context(mock.patch.object(server, '_warm_assistant', lambda *a, **k: None))
         yield
 
     # By this point every test server and PTY should have shut down.  Clean only the exact suite

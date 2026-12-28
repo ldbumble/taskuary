@@ -492,19 +492,9 @@ class BrainTests(unittest.TestCase):
         with mock.patch.object(server, 'store', s), mock.patch.dict(terminal.SESSIONS, {}, clear=True), \
              mock.patch.object(concierge, 'brain', lambda st, trace=None, cancel=None, resume=None, fast=False, keep=None: (trace and trace('tool_call', 'curl', {'args': {'command': 'curl /reports/1/rerun'}})) or fake):
             c = TestClient(server.app)
-            with c.stream('POST', '/api/concierge/stream', json={'mode': 'next'}) as r:
-                lines = [json.loads(l) for l in r.iter_lines() if l.strip()]
-            # 'next' asks no model at all now, so there is no tool_call to stream ahead of it: the
-            # introduction is the item's own facts, and it is instant (2026-09-07)
-            # ...and the rail the press left behind follows the card as its own event (2026-10-20: the card first)
-            self.assertEqual([l['type'] for l in lines], ['done', 'pile'])
-            self.assertTrue(lines[0]['pile_follows']); self.assertNotIn('pile', lines[0]); self.assertIn('items', lines[1]['pile'])
-            self.assertEqual(lines[0]['item']['key'], it['key'])
-            self.assertEqual(lines[0]['say'], 'Next up: a report.')
-            with c.stream('POST', '/api/concierge/stream', json={'mode': 'say', 'text': 'why did it fail?', 'key': it['key']}) as r:
-                lines = [json.loads(l) for l in r.iter_lines() if l.strip()]
-            self.assertEqual([l['type'] for l in lines], ['tool_call', 'done'])                          # a question: the model's turn streams
-            self.assertIn('I reran it', lines[1]['say'])
+            out = c.post('/api/walk/next', json={}).json()
+            self.assertEqual((out['item']['key'], out['say']), (it['key'], 'Next up: a report.'))      # asks no model: the item's own facts, at once
+            self.assertIn('I reran it', concierge.say(s, 'why did it fail?', it['key'])['say'])        # a question: the model answers
             with mock.patch('taskuary.reports.run_report_source', return_value={'ran': True, 'message_id': m}) as ran:
                 out = c.post(f'/api/reports/{sid}/rerun').json()
                 self.assertTrue(until(lambda: ran.called))
@@ -924,44 +914,6 @@ class ClosingTests(unittest.TestCase):
         self.assertIsNone(s.pending_review(t))                        # no reply left waiting on a closed task
         self.assertFalse(concierge.close_task(s, t, 'owner'))          # already closed
 
-class OpeningTests(unittest.TestCase):
-    def test_a_new_chat_opens_with_the_day_once_and_the_walk_starts_on_a_button(self):
-        s = store()
-        t, m, r = drafted(s)
-        s.add_comment(t, 'claude', 'agent', 'AGENT REPORT\nSummary: regenerated the export; rows now match.')
-        seen = {}
-        # ...said by code from the day's facts - what waits, the calendar, what agents hold: a model only reworded them (the owner's rules,
-        # 2026-11-10: no model call where stored facts answer)
-        from taskuary import assistant, calendar as cal
-        ev = {'start': '2026-11-10 14:00', 'end': '2026-11-10 15:00', 'subject': 'Budget review', 'who': ['Erin Blake'], 'all_day': False}
-        with mock.patch.object(cal, 'today', return_value={'events': [ev]}), \
-             mock.patch.object(assistant, 'in_flight', return_value=[{'ref': 'TQ-0009', 'title': 'Vendor totals', 'state': 'working'}]), \
-             mock.patch.object(concierge, 'brain', side_effect=AssertionError('the opening asked a model')):
-            out = concierge.open_day(s)
-        self.assertTrue(out['opened']); self.assertEqual(out['card']['kind'], 'brief'); self.assertEqual((out['card']['n'], out['card']['mail']), (1, 1))
-        self.assertTrue(out['say'].startswith(f"Let's go through what we have today. {concierge.waiting_line(funnel.pile(s)['items'])}"), out['say'])
-        self.assertTrue(out['say'].startswith("Let's go through what we have today. 1 waiting: "), out['say'])
-        self.assertIn('On the calendar: ', out['say']); self.assertIn('Budget review with Erin Blake', out['say'])
-        self.assertIn('Agents have: TQ-0009 Vendor totals (working).', out['say'])
-        self.assertFalse(concierge.open_day(s)['opened'])          # said once per chat
-        self.assertIn(f'review:{r}', funnel.build(s)['items'][0]['aliases'])  # nothing was surfaced by the opening
-        # the walk onto a task an agent worked on: the Assistant writes no line of its own about that agent (the owner, 2026-11-09: "the agents
-        # while running should recommend actions, no assistant") - the few words that name any row, and what its row fills is the task's own move
-        nxt = concierge.surface(s, llm=lambda sy, u, **k: seen.update(walk=u) or 'The agent regenerated the export; the reply below says so - I would send it.', only='mail')
-        self.assertEqual(nxt['item']['rid'], r); self.assertNotIn('walk', seen); self.assertEqual(nxt['say'], concierge.brought_up(nxt['item']))
-        self.assertIn('recommended', nxt['item'])     # ...the row's one filled move rides on the item (nothing here: no mail card is connected to send by)
-
-    def test_the_opening_speaks_without_a_model(self):
-        s = store(); drafted(s)
-        with mock.patch.object(concierge, 'brain', return_value=None):
-            out = concierge.open_day(s)
-        self.assertTrue(out['say'].startswith("Let's go through what we have today. 1 waiting: "))
-        with mock.patch.object(server, 'store', s), mock.patch.dict(terminal.SESSIONS, {}, clear=True):
-            c = TestClient(server.app)
-            self.assertFalse(c.post('/api/concierge/open').json()['opened'])
-            self.assertEqual(c.post('/api/concierge/next', json={'only': 'mail'}).json()['item']['kind'], 'review')
-
-
 class AgentGotThereFirstTests(unittest.TestCase):
     def test_an_item_an_agent_now_holds_stays_a_task_in_its_place(self):
         s = store()
@@ -1097,7 +1049,7 @@ class ActTests(unittest.TestCase):
 
 
 class ApiTests(unittest.TestCase):
-    def test_the_page_reads_the_pile_pulls_the_next_and_lists_its_chats(self):
+    def test_the_page_reads_the_pile_and_pulls_the_next(self):
         s = store()
         t, m, r = drafted(s)
         with mock.patch.object(server, 'store', s), mock.patch.dict(terminal.SESSIONS, {}, clear=True), \
@@ -1116,17 +1068,11 @@ class ApiTests(unittest.TestCase):
             self.assertEqual((walk['on'], walk['above'], walk['below']), (nxt['item']['key'], None, None))
             state = c.get('/api/concierge').json()
             self.assertEqual(state['messages'][0]['card']['kind'], 'review'); self.assertIn('providers', state)
-            said = c.post('/api/concierge/say', json={'text': 'what did she attach?', 'key': nxt['item']['key']}).json()
+            said = concierge.say(s, 'what did she attach?', nxt['item']['key'])
             self.assertEqual(said['say'], 'Dana wants the file - the draft is below.')                  # a question: the (patched) model answers
             self.assertEqual(c.post('/api/funnel/settle', json={'key': nxt['item']['key'], 'verb': 'later'}).json()['verb'], 'later')
             # put away, it waits in For later on the rail (the canvas redesign, 2026-09-29) - never offered before its time
             self.assertEqual([(i['key'], i.get('deferred')) for i in c.get('/api/funnel/pile?force=1').json()['items']], [(nxt['item']['key'], True)])
-            chats = c.get('/api/concierge/chats').json()['data']
-            self.assertEqual(len(chats), 1); self.assertEqual(chats[0]['title'], 'what did she attach?'); self.assertTrue(chats[0]['open'])
-            one = c.get(f"/api/concierge/chats/{chats[0]['taskId']}").json()
-            # ...his question and its answer: the move that brought the row up is kept as no line (railwalk._present, 2026-12-14)
-            self.assertEqual(len(one['messages']), 2)
-            self.assertEqual(c.get('/api/concierge/chats/999').status_code, 404)
             self.assertEqual(c.post('/api/funnel/settle', json={'key': 'x', 'verb': 'burn'}).status_code, 422)
 
     def test_mark_done_answers_without_building_the_rail(self):
@@ -1141,31 +1087,6 @@ class ApiTests(unittest.TestCase):
             self.assertEqual((out['verb'], out['pile'], built.call_count), ('done', None, 0))
             with mock.patch.object(funnel, 'build', wraps=funnel.build) as built: c.get('/api/funnel/pile')
             self.assertEqual(built.call_count, 1)                    # ...and the rail the page reads behind it is built with the press in it
-
-    def test_a_new_chat_archives_the_old_one_and_read_stays_read(self):
-        s = store()
-        t, m, r = drafted(s)
-        with mock.patch.object(server, 'store', s), mock.patch.dict(terminal.SESSIONS, {}, clear=True), \
-             mock.patch.object(concierge, 'brain', return_value=lambda *a, **k: 'first look'):
-            c = TestClient(server.app)
-            key = c.post('/api/concierge/next', json={}).json()['item']['key']
-            self.assertEqual([i['key'] for i in c.get('/api/funnel/pile?force=1').json()['items']], [key])   # a reply for your yes stays
-            fresh = c.post('/api/assistant/dock/new').json()
-            pile = c.get('/api/funnel/pile?force=1').json()
-            self.assertEqual([i['key'] for i in pile['items']], [key])                  # ...across chats, in its place
-            self.assertIsNone(pile['walk']['on'], 'a new chat forgets where the walk stood: Walk starts at the top')
-            chats = c.get('/api/concierge/chats').json()['data']
-            self.assertEqual([x['open'] for x in chats], [True, False])
-            self.assertEqual(chats[0]['taskId'], fresh['task']['TaskId'])
-            self.assertEqual(c.get('/api/concierge').json()['messages'], [])
-
-
-class WhenTests(unittest.TestCase):
-    def test_the_day_has_no_leading_zero(self):
-        self.assertEqual(concierge._when('2026-09-04 09:05:00'), 'Fri 4 Sep, 9:05am')
-        self.assertEqual(concierge._when('2026-09-14 13:30:00'), 'Mon 14 Sep, 1:30pm')
-        self.assertEqual(concierge._when('2026-09-06 00:00:00'), 'Sun 6 Sep, 12:00am')
-
 
 if __name__ == '__main__':
     unittest.main()

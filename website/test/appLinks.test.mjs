@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import test from "node:test";
-import { appLink, firstAppLink, inApp, linkName, linkRoad, ownPath } from "../src/appLinks.js";
+import { appLink, inApp, linkRoad, ownPath } from "../src/appLinks.js";
 
 test("a link in a stranger's words opens its page with nothing filled in (the red team, 2026-11-24, T8b)", async () => {
   const { placeOnly } = await import("../src/appLinks.js");
@@ -32,34 +32,9 @@ test("#setup opens setup mode, the same door as the top bar's Setup", async () =
   delete globalThis.window;
 });
 
-test("a reply opens the page it names - else the one task it points at, never one of several", () => {
-  assert.equal(firstAppLink("Here it is: [Open the Sage Intacct connection](#connector=intacct). Fill in the sender ID."), "#connector=intacct");
-  assert.equal(firstAppLink("See [TQ-0012](#task=12) and the [settings](#settings=config)."), "#settings=config");
-  assert.equal(firstAppLink("That is [TQ-0012](#task=12)."), "#task=12");
-  assert.equal(firstAppLink("Both [TQ-0012](#task=12) and [TQ-0013](#task=13) are open."), null);
-  assert.equal(firstAppLink("Read [the docs](https://example.com/x)."), null);
-  // two pages is no choice to make for the owner, and the same page twice is one
-  assert.equal(firstAppLink("[Outlook](#connector=outlook) or [Gmail](#connector=gmail)?"), null);
-  assert.equal(firstAppLink("[Outlook](#connector=outlook) - [open it](#connector=outlook)"), "#connector=outlook");
-  // setup replaces the page, the answer with it: its link is pressed, never followed
-  assert.equal(firstAppLink("Run [setup](#setup) to connect your mail."), null);
-});
-
 test("every #hash a reply links is followed in the app window, never a new browser tab (TQ-1251: #new-task opened the browser)", () => {
   for (const h of ["#new-task", "#new-task&kind=agent", "#msg=12", "#settings=docs"]) assert.equal(inApp(h), true, h);
   for (const h of ["https://example.com", "/api/task-outputs/3/x.png", "#", "", null]) assert.equal(inApp(h), false, String(h));
-});
-
-test("a report's run linked by an answer opens on the table as a Search pick does, and is named by the words it was linked with", () => {
-  // the owner, 2026-11-03: "open the report should open the report like search" - search.places links a report's newest run as #msg=N
-  assert.equal(firstAppLink("Here: [AP ageing over 30 days, weekly](#msg=10)."), "#msg=10");
-  assert.equal(firstAppLink("[AP ageing](#msg=10) or [Headcount](#msg=9)?"), null, "two runs: the owner picks");
-  assert.equal(firstAppLink("That is [TQ-0012](#task=12), from [the run](#msg=10)."), "#task=12", "a task named still opens");
-  assert.equal(linkName("Here: [AP ageing over 30 days, weekly](#msg=10).", "#msg=10"), "AP ageing over 30 days, weekly");
-  assert.equal(linkName("Here: [Settings](#settings=config).", "#msg=10"), "");
-  // ...and a link worded as the press itself names its page: "Opened Open the Vendor mailbox." (the bug hunt, 2026-11-12)
-  assert.equal(linkName("[Open the Vendor mailbox](#connector=339)", "#connector=339"), "the Vendor mailbox");
-  assert.equal(linkName("[Open items over 90 days](#msg=7)", "#msg=7"), "Open items over 90 days", "a name that starts with the word keeps it");
 });
 
 // A SERVER HIS PRESS KEPT RUNNING (serve.py) is linked as the web is: http://localhost:<its port> opens in the browser, never as a path of

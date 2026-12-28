@@ -2,7 +2,7 @@
 the CI loop (draft PR + red build handed back to the agent), and typed proposals (an agent
 asks, deterministic code validates, you approve). HTTP and pty faked.
 """
-import json, unittest
+import json, time, unittest
 from unittest import mock
 
 import pytest
@@ -374,6 +374,17 @@ class CiLoopTests(unittest.TestCase):
         s = armed(MemoryStore()); tid = self._task_with_pr(s)
         self.check(s, tid, how='failed')
         self.assertTrue([e for e in events.pending(s, tid) if 'ci / test' in str(e)], 'marked told, and in no turn and no event')
+
+    def test_checks_that_ended_before_the_turn_did_are_told_unless_the_agent_looked(self):
+        # the loop audit, 2026-12-27: checks that failed ten seconds before its turn's end were told to nobody, on this read or any other
+        from datetime import datetime, timedelta, timezone
+        at = (datetime.now(timezone.utc) - timedelta(seconds=10)).isoformat()
+        for looked, told in ((None, True), ('gh pr checks 9 -R o/r', True), ('gh pr merge 7', True), ('gh pr checks 7 -R o/r', False), ('gh run view 123 --log-failed', False)):
+            with self.subTest(looked):
+                s = armed(MemoryStore()); tid = self._task_with_pr(s)
+                s._exec("INSERT INTO chatlog (TaskId, Kind, Key, State, At, Body) VALUES (?, 'turn', 't:1', 'done', ?, ?)", (tid, time.time() - 60, json.dumps({'ended': time.time()})))
+                if looked: s.audit('task', tid, 'host_cli_ran', 'taskuary', 'system', {'command': looked, 'rc': 0})
+                self.assertEqual(bool(self.check(s, tid, at=at)[1]), told)
 
     def test_a_failure_from_long_ago_is_no_news_the_first_time_it_is_read(self):
         s = armed(MemoryStore()); tid = self._task_with_pr(s)

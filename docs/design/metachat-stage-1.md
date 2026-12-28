@@ -5,6 +5,24 @@ Review only. Please do not edit this branch: Claude makes the changes your revie
 Read with `r1-home.md` (the design) and `metachat-review.md`, both in the main folder and not committed here. Stage 1 is the design's step 1
 (foundation) and the half of step 2 that needs no model: see every agent, decide what waits.
 
+## Codex's seventh review: what was done
+
+All six were real, and so were the unbounded reads.
+
+| # | Finding | Fix |
+|---|---|---|
+| 1 | A note stays "typing" once its terminal ends | The end of a terminal calls the one end of the delivery under way (`workerstate._GIVING`), so the note waits again and his bubble says why, once |
+| 2 | Try again loses a stored line's file | The stored paths go back as files (`GeneralWorkspace` `retry`) |
+| 3 | A note said to be there before it was | `waitroom` answers `typing`, `unknown` or `answered`, each only when true; the test asserts it on both paths |
+| 4 | "Nothing needs you" over a permission; a stall as a question | `card.waiting` names a live terminal's permission (`PERMIT`) and no stall. A stalled agent's status is "agent stopped". A permission is given on the terminal's own screen, so its row leads to the task |
+| 5 | "Wrote ab.txt" for a write that failed | "Writing ab.txt did not work", in the swarm's lanes too (`swarmLanes.doingOf`) |
+| 6 | A finished agent missing from a busy hour | Turns are found by when they ended (`idx_turn_ended`), whatever was written since |
+| - | The read grew with every task ever made | Only open tasks are read, and closed ones that finished within the hour |
+
+**The tab is not in the menu.** `METACHAT_TAB` in `website/src/canvasLinks.js` turns it on; `#metachat` opens the page either way.
+
+**The rail** still lists a stalled agent among those that are stuck, with its reason, as on master. Only its status word changed.
+
 ## Codex's sixth review: what was done
 
 All six were real. The pattern was one hold too many and two roads for one hand-over, so this round removes more than it guards.
@@ -261,7 +279,7 @@ second-round fix with it. The to-do, checks, landing and Trust fixes are commits
 ## Known gaps
 
 - **The top grows by a row** when a new agent starts, or, on a phone, when another task begins to need him. A state change of a row already shown keeps its height.
-- **The read, ten agents at work with 400 steps each, 80 open tasks, 20 cards:** 40 ms median, 80 ms at most, on this laptop; 15 ms before the threads. The hour is one query (about 20 ms), capped at the newest 6,000 chat rows: a busier hour is cut at its old end.
+- **The read, ten agents at work with 400 steps each, 80 open tasks, 20 cards:** 60 ms median, 122 ms at most, on this laptop, and the same with 3,000 closed tasks (260 ms before they were left out). The hour is one query (about 20 ms), capped at the newest 6,000 chat rows: a busier hour is cut at its old end.
 
 - A reply can carry a close or merge on the same press. The task page reads that from the task; MetaChat only has it where the chat's row holds it.
   Where it does not, the reply goes alone and the close waits as its own card. Nothing extra runs. Read in the code, not tried.

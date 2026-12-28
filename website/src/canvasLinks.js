@@ -172,6 +172,10 @@ export function hashFor(area, s = {}) {
 // so two spellings of the same place are never two steps of history; "" for an address that is no place of the canvas
 // ...and the full-screen views, the Board and MetaChat, each by its own address: no canvas request, so nothing else reads one as a page
 export const BOARD = "#board", METACHAT = "#metachat";
+// METACHAT'S TAB, NOT IN THE MENU YET: true draws it. Its address opens it either way (#metachat), for a look before it is
+export const METACHAT_TAB = false;
+// ...and which of the top bar's views are drawn there: the Board in Developer mode alone, MetaChat never in the website's demo, which has no recording of it
+export const inMenu = (k, { dev = false, demo = false, meta = METACHAT_TAB } = {}) => (k !== "board" || dev) && (k !== "metachat" || meta && !demo);
 export const VIEW_AT = { [BOARD]: "Board", [METACHAT]: "MetaChat" }, ADDRESS_OF = { Board: BOARD, MetaChat: METACHAT };
 export function placeOf(hash) {
   const own = String(hash || "").trim(); if (VIEW_AT[own]) return own;

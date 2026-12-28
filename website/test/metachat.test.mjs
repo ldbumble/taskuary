@@ -2,7 +2,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { askIn, cardIn, firstOf, headline, isDown, isOver, landedOver, nextOf, retryIn, settledIn, showIn, slotsOf, threadsOf, wants } from "../src/metachat.js";
-import { ADDRESS_OF, canvasRequestFromHash, placeOf, VIEW_AT } from "../src/canvasLinks.js";
+import { ADDRESS_OF, inMenu, canvasRequestFromHash, placeOf, VIEW_AT } from "../src/canvasLinks.js";
 
 const d = (id, kind = "approval", more = {}) => ({ id, tid: Number(id.slice(2)), kind, what: "the email to gail@northwind.example", rids: [Number(id.slice(2))], ...more });
 const A = d("rv1"), B = d("rv2"), Q = d("rv3", "question", { what: "Which plan should I renew?" });
@@ -74,6 +74,7 @@ test("a letter keeps its Don't send: its to-do is read off its own row", () => {
 test("its words: what he is asked, and the top in one sentence", () => {
   assert.equal(wants(A), "Approve the email to gail@northwind.example"); assert.equal(wants(Q), "Which plan should I renew?");
   assert.equal(wants(d("rv1", "approval", { what: "the LinkedIn post", state: "check" })), "Check whether the LinkedIn post went up");
+  assert.equal(wants(d("p1", "approval", { sort: "permit", what: "Run npm install" })), "Its terminal asks your permission: Run npm install");
   const on = (n) => Array.from({ length: n }, () => ({ state: "working" }));
   assert.deepEqual(headline({ agents: [...on(2), { state: "you" }], decisions: [A, B] }), { needs: "Two things need you.", rest: "2 agents are working." });
   assert.deepEqual(headline({ agents: on(1), decisions: [A] }), { needs: "One thing needs you.", rest: "1 agent is working." });
@@ -90,6 +91,11 @@ test("a thread is its turns over the last hour: it runs to now at work, stops wh
   assert.deepEqual([bare.doing, bare.bars], ["Trying again", [{ left: 80, width: 20, live: true }]]); assert.deepEqual([done.doing, done.head, done.wait], ["Agent done, 12m ago", 80, null]);
   assert.deepEqual([firstOf([you, work, done], true).map((x) => x.tid), firstOf(Array(8).fill(work), false).length], [[1], 6]);
   assert.deepEqual(firstOf([work, done], true, 4).map((x) => x.tid), [4], "pressed on a phone: its row stays while its card is on the table");
+});
+
+test("its tab is not in the menu until it is turned on (canvasLinks.METACHAT_TAB), and never in the website's demo", () => {
+  assert.deepEqual([inMenu("metachat"), inMenu("metachat", { dev: true }), inMenu("metachat", { meta: true }), inMenu("metachat", { meta: true, demo: true })], [false, false, true, false]);
+  assert.deepEqual([inMenu("chat"), inMenu("game"), inMenu("board"), inMenu("board", { dev: true })], [true, true, false, true]);
 });
 
 test("its address is a view's own, never a page of the canvas", () => {

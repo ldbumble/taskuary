@@ -25,7 +25,7 @@ import { ACCENT, ALERT, BG, BORDER, DIM, FAINT, INK, PANEL, GRADIENT, BRAND } fr
 import { lazyView } from "./lazyView.jsx";
 const MetaChatView = lazyView(() => import("./MetaChatView.jsx"));
 const BoardView = lazyView(() => import("./BoardView.jsx"));   // the Board is a tab away from the first screen
-import { ADDRESS_OF, VIEW_AT, canvasRequestFromHash } from "./canvasLinks.js";
+import { ADDRESS_OF, inMenu, VIEW_AT, canvasRequestFromHash } from "./canvasLinks.js";
 import { pageAhead } from "./pageAhead.js";
 // a link to a page asks for what it opens on the moment the address is read - not once the canvas, its chunk and the page's own chunk have
 // all come in (pageAhead.js: a cold #connector=whatsapp sent its first read ~1.4 s after the page was asked for)
@@ -295,8 +295,7 @@ const SWITCH_VIEWS = [
 export const ViewSwitch = ({ view, onView, dev }) => (
   <Box role="tablist" aria-label="View" data-tq-view-switch={view}
     sx={{ display: "flex", gap: 0.4, p: 0.4, ml: { xs: 0.25, md: 1 }, borderRadius: 99, bgcolor: "var(--tq-inset, #efe9df)", border: "1px solid var(--tq-border, #ddd5c8)", flexShrink: 0 }}>
-    {/* ...the website's demo answers from recordings, and none is made of MetaChat yet: a tab that could read nothing is not drawn there */}
-    {SWITCH_VIEWS.filter((v) => (dev || v.k !== "board") && !(DEMO && v.k === "metachat")).map((v) => {
+    {SWITCH_VIEWS.filter((v) => inMenu(v.k, { dev, demo: DEMO })).map((v) => {
       const on = view === v.k;
       return (
         <Box key={v.k} component="button" type="button" role="tab" aria-selected={on} data-tq-view={v.k} data-tq-ahead={v.k} title={v.title}

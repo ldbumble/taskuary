@@ -223,3 +223,19 @@ def test_a_long_reason_is_kept_whole(s):
     tid, why = _task(s), 'see whether the vendor answered on each open line. ' * 12 + 'Then close it.'
     checkback.set_check(s, tid, _day(2), why)
     assert checkback.of_task(s.get_task(tid))['what'] == why
+
+
+def test_the_time_its_agent_comes_back_is_what_the_task_says(s):
+    """The owner's live app, 2026-12-28: a task whose agent named the hour it would look again read "waiting to start" once that hour came. Its
+    status says when, then that it is checking - and a card of his still comes first."""
+    from taskuary import taskstate
+    tid = _task(s)
+    word = lambda k: taskstate.status(s, s.get_task(tid), key=k)['word']
+    plain = word('agentdone')
+    checkback.set_check(s, tid, 'in 2 days', 'the late file arrived')
+    assert word('agentdone').startswith('checks back ') and word('agentdone') != plain
+    assert 'back' not in word('working')
+    s._exec('UPDATE task SET CheckBackAt=? WHERE TaskId=?', (f"{_at(minutes=-1):%Y-%m-%d %H:%M:%S}", tid))
+    assert word('agentdone') == word('queued') == 'checking back'
+    s.update_task(tid, {'Status': 'done'}, 'owner')
+    assert 'back' not in word('agentdone')

@@ -43,7 +43,7 @@ from . import shipped
 # never repeated, new angles welcome, how a person is spoken of - are ADVISOR.md (templates/advisor.md), read at every run (goals) by this
 # look and by the twice-a-day post (assistant.think). The code keeps only what it checks: the family names an answer may carry (one per
 # kind of idea, ideagrade.LOOKOUT), the reads, the evidence rules, the budgets and the answer's shape.
-FAMILIES = ('money', 'pitch', 'reminder', 'connection', 'new_idea', 'credit', 'early_warning', 'leverage')
+FAMILIES = ('money', 'pitch', 'connection', 'new_idea', 'credit', 'early_warning', 'leverage')
 ADVISOR_DOC, ADVISOR_CHARS = 'advisor', 4000
 KEY = 'idea:lookout-'
 EVERY_DAYS, RETRY_H = 1, 6           # a day between passes (setting lookout_every_days); a pass that got no answer tries again in 6 hours
@@ -54,9 +54,11 @@ EVERY_DAYS, RETRY_H = 1, 6           # a day between passes (setting lookout_eve
 # day across every road that raises one - the morning pass, the afternoon look, the twice-a-day post (room_today) - never more than MAX_OPEN
 # waiting on the rail. It was 3 a pass with 6 waiting, and the post's own on top: he saw "a bunch" at once (his live app, 2026-11-29)
 # STEPS: the run's turns - reads, then its ideas; CALLS: those, and a re-ask or two of an answer that was not JSON
-DAYS, MAX_IDEAS, PER_DAY, MAX_OPEN, STEPS, CALLS, MORNING_H = 30, 5, 3, 3, 3, 5, 7
+DAYS, MAX_IDEAS, PER_DAY, MAX_OPEN, STEPS, CALLS, MORNING_H = 30, 5, 3, 3, 5, 7, 7
 GROUPS, OWN_GROUPS, PEOPLE, WEEKS = 30, 12, 10, 6
-TASKS_SHOWN, GIST, WINDOW_CHARS = 15, 120, 64000
+# ...EVERY TASK OF THE MONTH BY ITS TITLE (the owner, 2026-12-28: "imagine you were a user and looked through every email"): what people keep bringing
+# is seen across all of them, a line each, and the 15 newest showed a day of it
+TASKS_SHOWN, GIST, WINDOW_CHARS, MEMORY_CHARS = 150, 120, 64000, 6000
 PROPOSE_TOKENS = 2600
 # A RUN HAS A BUDGET (the owner, 2026-11-23: "make sure you are not using a billion tokens each time"): every turn sends the window again,
 # so the window is the cost - cut at WINDOW_CHARS, each read at READ_CHARS, MAX_READS in a run - and RUN_TOKENS is the ceiling on what one
@@ -92,7 +94,8 @@ READS = {'search_mail': 'search_mail {q, sent, days}: messages in and out whose 
                         "the owner's own sent mail only, false for mail to him only, null for both; days back (default 30). Says how many match",
          'read_message': 'read_message {id}: one message in full, by its id (msg12), with its attachments listed (att3)',
          'read_attachment': 'read_attachment {id}: the text of one attachment - an invoice, a statement, a sheet (att3)',
-         'read_task': 'read_task {id}: one task - its title, status, summary and latest comments (task7)',
+         'search_tasks': 'search_tasks {q}: past and open tasks on those words, each with how it ended and when',
+         'read_task': 'read_task {id}: one task - its title, status, summary and the full transcript of its chat, the newest part where it is long (task7)',
          'read_source': "read_source {name}: a report's, dashboard's or connected system's latest data in full - name as the window gives it after 'source:'",
          'spend': 'spend {q, days}: the money in his mail, counted by code - each sender that states an amount: its charges with dates and ids, '
                   'how often, the latest against the one before, the same amount twice within days, what it comes to a year; q narrows it (default 90 days)',
@@ -100,10 +103,14 @@ READS = {'search_mail': 'search_mail {q, sent, days}: messages in and out whose 
                     'from one sender (a failure, a complaint, a question), the threads that drag (default 60 days)',
          'memory': "memory {q}: the lines of the owner's memory and JOB.md that hold any word of q",
          'chat_history': "chat_history {q, name, days, page}: live Teams chats and watched rooms. Cite as chat_history.",
+         'system': "system {name, q}: a live read of a connected system - name one of its reads as the window lists them, q its arguments as JSON; "
+                   "with no q, what it takes. Cite as system",
+         'web': "web {q}: a public web search - never a person's name, a customer or anything private in q. Cite as web",
          'mailbox': "mailbox {name, q, sent, days}: the connected mailbox itself, asked directly - mail Taskuary never stored (sent outside "
                     "its sync, older than its first sync): name is the other side (an address or a name), q words in it, sent true "
                     "for the Sent folder, false for the Inbox, null both; days back (default 30). Cite it as mailbox"}
 READ_CHARS, READS_PER_STEP, HITS = 10000, 4, 12
+CHAT_CHARS = 60000       # ...a task it chose to open is read whole (the owner, 2026-12-28); what a run may spend in all is still RUN_TOKENS
 SPEND_DAYS, SPEND_ROWS, SPEND_EACH, TWICE_DAYS, REPEAT_DAYS, REPEAT_MIN, REPEAT_ROWS, DRAG_N, DRAG_DAYS = 90, 20, 6, 10, 60, 3, 8, 4, 10
 # what a stake may multiply by beyond what it read: the calendar's own numbers, and a percent
 CONVERT = {'12', '52', '4', '7', '30', '365', '24', '60', '100'}
@@ -350,83 +357,7 @@ def light(store, rows: list) -> tuple:
     return [_line(m) for m in xs], {f"msg{m['MessageId']}" for m in xs}
 
 
-def owed(store) -> tuple:
-    """(lines, ids) of what is owed either way - the Advisor's own facts (assistant.candidates): an ask of the owner's nobody answered, a
-    promise in his sent mail not kept, a meeting that needs something, work gone quiet. Read, never judged here."""
-    from . import assistant
-    try: cs = assistant.candidates(store, assistant.cfg(store))
-    except Exception as e: logger.info(f'lookout: what is owed was not read - {e}'); return [], set()
-    try: cs, only = in_mailbox(store, cs)
-    except Exception as e: logger.info(f'lookout: the mailbox was not asked - {e}'); only = []
-    def ids_of(c): return [f'msg{m}' for m in dict.fromkeys(((c.get('action') or {}).get(k) for k in ('ask_mid', 'mid'))) if m]
-    return ([f"- [{c.get('kind')}] {_one(c.get('facts') or c.get('text'), 300)}" + (f" ({', '.join(ids_of(c))})" if ids_of(c) else '') for c in cs]
-            + only, {i for c in cs for i in ids_of(c)})
-
-
-# ── WAITING FOR THEIR REPLY, ASKED OF THE MAILBOX TOO (the owner, 2026-11-24: "look at Taskuary AND the connector itself") ─────────────────
-# Taskuary's stored threads say it first, for free (assistant.followups: his last word on a thread asked something - sentjudge's verdict -
-# and nothing came back, whatever its task's status). The mailbox then settles what the store cannot see, in a handful of searches: a reply
-# in its Inbox that Taskuary never synced clears a follow-up, and his own sent mail it never stored that asked something (the same reading,
-# sentjudge.judge_text) with nothing back is one more. CONFIRM: stored follow-ups checked; SENT_LOOK: his newest sent mail read; JUDGE: of
-# those never stored, how many are read for an ask.
-CONFIRM, SENT_LOOK, JUDGE = 3, 10, 3
-
-
 def _back(days: int) -> str: return (_now() - timedelta(days=days)).date().isoformat()
-def _days_since(at) -> int:
-    try: return max(0, (_now() - datetime.fromisoformat(str(at)[:19])).days)
-    except ValueError: return DAYS
-
-
-def _thread(h: dict, conv, subject) -> bool:
-    from .routing import norm_subject
-    return bool(conv and h.get('conv') == conv) or (bool(norm_subject(subject)) and norm_subject(h.get('subject')) == norm_subject(subject))
-
-
-def _answered_in_box(store, who: str, at: str, conv, subject) -> bool:
-    "Did `who` write on this thread after `at`, as the mailbox's Inbox has it?"
-    from . import mailboxread
-    hits = mailboxread.read(store, 'inbox', _back(_days_since(at) + 1), who=who, per=10)['hits']
-    return any(h['at'] > str(at)[:19] and _thread(h, conv, subject) for h in hits)
-
-
-def in_mailbox(store, cs: list) -> tuple:
-    "(the candidates, a stored follow-up the mailbox shows answered left out; lines for the follow-ups only the mailbox holds)"
-    from . import assistant, mailboxread, sentjudge
-    if not mailboxread.boxes(store): return cs, []
-    out, n = [], 0
-    for c in cs:
-        a = c.get('action') or {}
-        if c.get('kind') == 'followup' and n < CONFIRM and a.get('who_email') and a.get('asked_at'):
-            n += 1
-            m = store.get_message(a['mid']) if a.get('mid') else {}
-            if _answered_in_box(store, a['who_email'], a['asked_at'], (m or {}).get('ConversationId'), (m or {}).get('Subject')): continue
-            c = c | {'facts': f"{c.get('facts')} The mailbox itself shows no reply either."}
-        out.append(c)
-    hits = mailboxread.read(store, 'sent', _back(DAYS), per=SENT_LOOK)['hits']
-    cut, lines, judged = _ago(hours=assistant.cfg(store)['followup_h']), [], 0
-    for h in hits:
-        if judged >= JUDGE: break
-        if h['at'] > cut or not h['to'] or _stored(store, h): continue
-        judged += 1
-        v = sentjudge.judge_text(store, h['snippet'], h['subject'], h['to'][0])
-        if not (v and v['asks_them']) or _answered_in_box(store, h['to'][0], h['at'], h['conv'], h['subject']): continue
-        lines.append(f"- [followup] mailbox: the owner wrote to {h['to'][0]} on {h['at'][:10]} re \"{_one(h['subject'], 70)}\": \"{_one(h['snippet'], 160)}\" "
-                     f"- in the mailbox only (Taskuary never stored it); nothing has come back in {_days_since(h['at'])} days")
-    return out, lines
-
-
-def _stored(store, h: dict) -> bool:
-    """Does Taskuary hold this sent mail's thread from that day on? Then the stored check speaks for it. Half a day either way: a provider's
-    clock and the stored one are not the same second."""
-    from .routing import norm_subject
-    lo = _ts(datetime.fromisoformat(h['at'][:19]) - timedelta(hours=12)) if h.get('at') else ''
-    if h.get('conv') and store._one('SELECT 1 x FROM message WHERE ConversationId=? AND SentAt>=? LIMIT 1', (h['conv'], lo)): return True
-    s = norm_subject(h.get('subject'))
-    return bool(s) and any(norm_subject(m.get('Subject')) == s for m in store._rows(
-        "SELECT Subject FROM message WHERE SentAt>=? AND (Status='context' OR Direction='out') LIMIT 400", (lo,)))
-
-
 def areas(store, rows: list) -> dict:
     """{area id: its rows} - the parts of the owner's work the window holds: each source the mail and data came by (a mailbox, a chat, a
     connected system, a recurring report or feed) and each workstream of JOB.md its messages were placed under."""
@@ -659,7 +590,7 @@ def area_block(store, aid: str, ms: list) -> tuple:
 
 def window(store, days: int = DAYS, due_only: bool = False) -> tuple:
     """(the prompt's user text, the ids it shows, the areas it read deep). ONE context, facts only: the owner (JOB, SOUL, his memory), what
-    was raised before and what he did with it, the light pass (since the last pass, what is owed, people, tasks), what already runs for him
+    was raised before and what he did with it, the light pass (since the last pass, people, tasks), what already runs for him
     (his routines, reports and dashboards), the money and repeats
     code counted (pointers) and the deep look at the areas `pick` chose. Each block bounded; the whole cut at WINDOW_CHARS from the end,
     the deep look and the people last."""
@@ -667,7 +598,7 @@ def window(store, days: int = DAYS, due_only: bool = False) -> tuple:
     from .workflows import setups
     wide = _rows(store, max(days, WEEKS * 7))                     # the people's weeks reach further back than the window
     rows = [m for m in wide if str(m['SentAt']) >= _ago(days=days)]
-    (ll, _), (ol, _), (tl, _) = light(store, rows), owed(store), tasks(store)
+    (ll, _), (tl, _) = light(store, rows), tasks(store)
     xs = areas(store, rows)
     deep = pick(store, xs, due_only)
     blocks = [area_block(store, a, xs[a]) for a in deep]
@@ -679,15 +610,15 @@ def window(store, days: int = DAYS, due_only: bool = False) -> tuple:
              f"FAMILIES YOU MAY RAISE NOW: {', '.join(fams)}" + (f" (the owner turned down or does not use: {', '.join(f for f in FAMILIES if f not in fams)})"
                                                                  if len(fams) < len(FAMILIES) else ''),
              f"THE OWNER'S JOB (JOB.md):\n{job}" if job else '', f"WHO THE OWNER IS (SOUL.md):\n{soul[:1500]}" if soul else '',
-             f"WHAT THE OWNER ASKED YOU TO REMEMBER (his memory):\n{memory[:1500]}" if memory else '',
+             f"WHAT THE OWNER ASKED YOU TO REMEMBER (his memory):\n{memory[:MEMORY_CHARS]}" if memory else '',
              (said := "BEFORE - what you raised and how the owner answered (raise more like what they took up, nothing like what they turned down):\n"
                       + ('\n'.join(before(store)) or '- nothing yet')), (lead := _leads_block(store)),
              f"SINCE YOUR LAST LOOK - mail in and the owner's own sent mail ({len(ll)}):\n" + ('\n'.join(ll) or '- nothing'),
-             "WHAT IS OWED, EITHER WAY (the hub's own facts):\n" + ('\n'.join(ol) or '- nothing'),
              "TASKS:\n" + '\n'.join(tl),
              # ...and what already runs for him, as every list of them says it (workflows.setups) - the window named none, so a report he has was
              # a thing to build (his live app, 2026-12-07)
              "HIS ROUTINES, REPORTS AND DASHBOARDS:\n" + ('\n'.join(f"- {x['line']}" for x in setups(store)) or '- none'),
+             "CONNECTED SYSTEMS you may read live:\n" + ('\n'.join(systems(store)) or '- none'),
              "MONEY AND WHAT REPEATS, COUNTED BY CODE over his whole mail:\n" + '\n'.join(pointers(store)),
              f"THE DEEP LOOK THIS TIME ({len(deep)} of {len(xs)} parts of the work; the rest get theirs on later passes"
              + (f": {', '.join(others[:30])}" if others else '') + "):\n" + ('\n\n'.join(t for t, _ in blocks) or '- nothing in the window'),
@@ -781,10 +712,18 @@ def read(store, r: dict, seen: dict, counts: dict) -> str:
         else:
             k = store.get_task(int(hit.group(2)))
             if not k: return f'read_task {ref}: no such task'
-            cs = [f"- {c.get('Actor')}: {_one(c.get('Body') or c.get('Text'), 300)}" for c in store.list_comments(k['TaskId'])[-5:]]
-            text = f"{ref} {k.get('Status')}: {k.get('Title')}\n{str(k.get('Summary') or '')[:2000]}" + ('\nLatest comments:\n' + '\n'.join(cs) if cs else '')
+            head = f"{ref} {k.get('Status')}: {k.get('Title')}\n{str(k.get('Summary') or '')[:1500]}"
+            text = head + (f'\nIts chat:\n{said}' if (said := transcript(store, k['TaskId'], CHAT_CHARS - len(head) - 40)) else '')
         seen[ref] = seen.get(ref, '') + text + '\n'
         return text
+    if t == 'search_tasks':
+        from . import search
+        q = _one(r.get('q'), 120)
+        if not q: return 'search_tasks: say what to search for'
+        hits = [h for h in search.outcomes(store, q, limit=HITS, loose=True) if not is_personal(store, tid=h['tid'])]
+        lines = [f"task{h['tid']} {h['status']}: {_one(h['title'], 100)} - on {h['when']} it said: {_one(h['settled'], 400)}" for h in hits]
+        for l in lines: seen_add(seen, l)
+        return '\n'.join([f'search_tasks "{q}": {len(hits)} found', *lines])
     if t == 'read_source':
         name = _one(r.get('name'), 80).removeprefix('source:')
         ms = [m for m in _all(store) if name and name in (m.get('SourceName'), m.get('Channel'))][-3:]
@@ -813,6 +752,23 @@ def read(store, r: dict, seen: dict, counts: dict) -> str:
         said = chatread.owner_read(store, {'query': r.get('q'), 'sender': r.get('name'), 'since': _back(_days(r.get('days'))), 'page': r.get('page')})
         seen['chat_history'] = seen.get('chat_history', '') + said + '\n'
         return 'chat_history (cite as chat_history)\n' + said
+    if t == 'system':
+        name = _one(r.get('name'), 80)
+        if not str(r.get('q') or '').strip():
+            from .agenttools import find
+            return find(store, None, name)
+        try: said = system(store, name, json.loads(r['q']) if isinstance(r['q'], str) else dict(r['q']))
+        except Exception as e: return f'system {name}: {_one(e, 400)}'
+        seen['system'] = seen.get('system', '') + said + '\n'
+        return f'system {name} (cite as system):\n{said}'
+    if t == 'web':
+        # ...the one search every agent's web_search takes (webtools.search), held where a HIPAA profile holds it
+        from . import webtools
+        q = _one(r.get('q'), 200)
+        if not q: return 'web: say what to search for'
+        said = webtools.search(store, 0, q, None, lambda x: system(store, x.pop('type'), x), lambda url: webtools.fetch(store, {'url': url}))
+        seen['web'] = seen.get('web', '') + said + '\n'
+        return f'web "{q}" (cite as web):\n{said}'
     if t == 'mailbox':
         # ...BY THE ONE READ EVERY ROAD TAKES (mailboxread.read, said by mailboxread.says): a task agent's read_mailbox, the Assistant's too
         from . import mailboxread
@@ -823,6 +779,58 @@ def read(store, r: dict, seen: dict, counts: dict) -> str:
             if l.startswith('- mailbox '): seen_add(seen, l)
         return f'mailbox "{who or q}" ({days} days, cite it as mailbox):\n{said}'
     return f'no tool "{_one(t, 30)}" - the tools are {", ".join(READS)}'
+
+
+def transcript(store, tid: int, most: int) -> str:
+    """A task's chat as it was said - his lines, each message, each agent's words and what it called - the newest `most` characters (the owner,
+    2026-12-28: "It should see full transcript of every task"). What a tool answered is left to the tool: it is the bulk of a chat."""
+    from . import chatlog
+    out = []
+    for x in chatlog.read(store, int(tid), 'everything')['items']:
+        k = x.get('kind')
+        if k == 'turn':
+            out += [f"AGENT: {_one(s.get('text'), 1200)}" if s.get('k') == 'text' else f"AGENT CALLED {_one(s.get('title') or s.get('name'), 60)}: {_one(s.get('text'), 120)}"
+                    for s in x.get('steps') or [] if s.get('text')]
+            out += [f"CARD {_one(c.get('what'), 60)}: {c.get('status') or ''}" for c in x.get('cards') or []]
+            if x.get('fail'): out.append(f"FAILED: {_one(x['fail'], 200)}")
+        elif k == 'card': out.append(f"CARD {_one(x.get('what'), 60)}: {x.get('status') or ''}")
+        elif words := _one(x.get('words') or x.get('text'), 1200): out.append(f"{'OWNER' if k == 'line' or x.get('own') else x.get('who') or 'NOTE'}: {words}")
+    text = '\n'.join(out)
+    return text if len(text) <= most else '...\n' + text[-most:]
+
+
+def read_line(r: dict, said: str) -> dict:
+    """One read as its idea shows it (the owner, 2026-12-28: "advisor should also show in expand the research that it did"): {text, ref} - what was
+    opened or searched for, and the line that says what came back."""
+    t, first = str(r.get('tool') or ''), _one(str(said or '').strip().split('\n')[0], 160)
+    q = _one(r.get('q') or r.get('name') or r.get('id'), 80)
+    how = {'system': f"{_one(r.get('name'), 60)}, live", 'web': f'The web, for "{q}"', 'memory': f'Your memory, for "{q}"', 'mailbox': f'Your mailbox, for "{q}"', 'chat_history': f'Your chats, for "{q}"', 'spend': 'The money in your mail',
+           'repeats': 'What keeps coming back in your mail', 'read_source': f'The latest from {q}'}
+    ref = str(r.get('id') or '').strip().lower()
+    return {'text': how.get(t) or (first[len(ref):].strip(' :') if ref and first.startswith(ref) else first), **({'ref': ref} if _ID.match(ref) else {})}
+
+
+def systems(store) -> list:
+    "The connected systems it may query, a line each with the names of their reads - what `system` takes."
+    from .docsync import tool_cards
+    return [f"- {c.get('Name') or c['Type']}: {', '.join(ks)}" for c, kinds in tool_cards(store) if (ks := [k for k in kinds if _reads(store, k, {})])]
+def _reads(store, t: str, cfg: dict) -> bool:
+    from . import scopes
+    return scopes.kind_of(t, cfg, store=store) == 'read'
+
+
+def system(store, t: str, args: dict) -> str:
+    """One read of a connected system, run as an agent's call is (scopes.kind_of, reports.query_only) and never as a write: the Advisor holds no
+    card and has no press, so what is not a read is refused here."""
+    from .docsync import tool_cards
+    from .reports import pair, query_only, ran, resolve_cfg
+    want = args.get('connector_id')
+    card = next((c for c, kinds in tool_cards(store) if t in kinds and (not want or str(c['ConnectorId']) == str(want))), None)
+    if not card: raise ValueError(f"no connected system has {t} - they are: {'; '.join(systems(store)) or 'none'}")
+    cfg = {**query_only(args), 'type': t, 'connector_id': card['ConnectorId'], '_write': False}
+    if not _reads(store, t, cfg): raise ValueError(f'{t} with these arguments is not a read')
+    head, out = pair(ran(t, resolve_cfg(store, cfg)))
+    return f'{head}\n{out}'[:READ_CHARS]
 
 
 def _owner_ref(store, ref: str) -> str:
@@ -986,7 +994,7 @@ def investigate(store, llm, user: str, seen: dict, system: str = None) -> dict |
     from .llm import ask_json
     SYS = system or prompt(store)
     LAST = '\n\nThis is your last turn: answer your ideas now, no reads.'
-    counts, reads, said, fams, tok = {}, [], user, families(store), {'in': 0, 'out': 0, 'calls': 0, 'budget': RUN_TOKENS}
+    counts, reads, research, said, fams, tok = {}, [], [], user, families(store), {'in': 0, 'out': 0, 'calls': 0, 'budget': RUN_TOKENS}
     ok, held_ = [], []               # what passed the check, and what it held: kept across a turn the check's answer was told
     def cost(text): return (len(SYS) + len(text)) // 4 + PROPOSE_TOKENS        # a turn: its prompt, and the room to answer
     def spent(): return tok['in'] + tok['out']
@@ -1001,7 +1009,7 @@ def investigate(store, llm, user: str, seen: dict, system: str = None) -> dict |
         return ask_json(metered, SYS, text, want=WANT, max_tokens=PROPOSE_TOKENS)
     def done(**k):
         if (real := real_tokens(store, getattr(aiusage.asked(), 'rids', None))): tok['real'] = real
-        return {'ideas': [], 'dropped': [], 'reads': reads, 'tokens': tok} | k
+        return {'ideas': [], 'dropped': [], 'reads': reads, 'research': research, 'tokens': tok} | k
     for step in range(STEPS):
         # THE CEILING: a turn after which another (with its reads) would not fit is the last; one that does not fit with what was read
         # drops the reads; one that does not fit at all is not asked
@@ -1020,7 +1028,7 @@ def investigate(store, llm, user: str, seen: dict, system: str = None) -> dict |
             out = []
             for r in asks:
                 reads.append(f"{r.get('tool')} {_one(r.get('q') or r.get('id') or r.get('name'), 60)}".strip())
-                out.append(read(store, r, seen, counts)[:READ_CHARS])
+                out.append(read(store, r, seen, counts)[:CHAT_CHARS if r.get('tool') == 'read_task' else READ_CHARS]); research.append(read_line(r, out[-1]))
             said += f'\n\nWHAT YOU READ (turn {step + 1}):\n' + '\n\n'.join(out)
             continue
         told, now_held = bool(held_), []
@@ -1082,7 +1090,7 @@ def _said(x: dict) -> dict:
             'why': f"{x['evidence']} {x['why']}" + (f"\nWhat it comes to: {st.get('said') or st['line']}" if st else ''), **({'stake': st} if st else {})}
 
 
-def land(store, x: dict, window: str = '') -> tuple:
+def land(store, x: dict, window: str = '', research: list = ()) -> tuple:
     """(what happened, the row): 'raised' a new idea row, 'updated' the one already on these subjects in this family when new evidence came
     (in place, never said twice), or 'repeat' with the earlier row when nothing is new or it was already put down. `window`: the run's whole prompt
     as sent - his goals as they stood, then the window - kept on the idea for its chat (asked)."""
@@ -1096,14 +1104,14 @@ def land(store, x: dict, window: str = '') -> tuple:
         # recurring failure that once cited a weekly report matched the next look's idea on that report alone - a different idea, landed
         # on the old row and shown weeks old. New evidence adds to an idea; it never widens what later ideas are matched against (same)
         own = a.get('subjects') or subjects(store, [e['ref'] for e in a.get('evidence') or [] if e.get('ref')]) or subs
-        act = a | _said(x) | {'evidence': ev, 'subjects': own, 'window': window, 'whole': True} \
+        act = a | _said(x) | {'evidence': ev, 'subjects': own, 'window': window, 'whole': True, 'research': list(research)} \
             | _about(store, [e['ref'] for e in ev])
         store._exec('UPDATE idea SET Text=?, ActionJson=?, LastSaid=? WHERE IdeaId=?', (x['title'], json.dumps(act), _ts(_now()), old['IdeaId']))
         store.audit('idea', old['IdeaId'], 'lookout_updated', 'advisor', 'agent', {'family': x['family'], 'new': new})
         return 'updated', store.get_idea(old['IdeaId'])
     # ...the pitch on a line of its own, apart from the next step (the owner, 2026-11-02)
     act = {'type': 'lookout', 'family': x['family'], 'whose': 'yours - nobody asked for it', **_said(x), 'evidence': _evidence(store, x), 'subjects': subs,
-           'window': window, 'whole': True, **_about(store, x['refs'])}
+           'window': window, 'whole': True, 'research': list(research), **_about(store, x['refs'])}
     r = store.upsert_idea({'key': key_of(x), 'kind': x['family'], 'text': x['title'], 'sig': key_of(x), 'action': act}, _ts(_now()))
     store.audit('idea', r['IdeaId'], 'lookout_raised', 'advisor', 'agent', {'family': x['family'], 'refs': x['refs']})
     return 'raised', r
@@ -1123,12 +1131,6 @@ def _hold(store, held_: list):
     if not held_: return
     rows = [{'family': x.get('family'), 'title': x.get('title'), 'why': w, 'at': _ts(_now())} for x, w in held_]
     store.set_setting(HELD_KEY, json.dumps((rows + held(store))[:HELD_CAP]), 'advisor')
-
-
-def hold_raised(store, rows: list, why: dict):
-    "Ideas a look raised that the post's second look held (ideacheck): put down by the Advisor, never posted, and in the held list the next look reads."
-    for r in rows: store.set_idea_status(r['IdeaId'], 'dismissed', 'advisor')
-    _hold(store, [({'family': r.get('Kind'), 'title': r.get('Text')}, why.get(r['Key']) or 'held by the second look') for r in rows])
 
 
 def _skipped(store, why: str, loud: bool):
@@ -1295,7 +1297,7 @@ def tick(store, llm=None, force: bool = False, wait: bool = False) -> dict:
         for x in got['ideas']:
             if x['family'] in quiet and x['family'] in once_: held_.append((x, 'its kind raises one a day while under the bar')); continue
             if len(raised) >= room: held_.append((x, full(store) or 'the day\'s ideas are raised')); continue
-            what, r = land(store, x, f'{sys_}\n\n{user}')
+            what, r = land(store, x, f'{sys_}\n\n{user}', got.get('research') or ())
             if what == 'repeat': held_.append((x, f"said before as \"{_one(r.get('Text'), 80)}\" - nothing new since")); continue
             (raised if what == 'raised' else updated).append(r['IdeaId']); once_.add(x['family'])
         _hold(store, held_)

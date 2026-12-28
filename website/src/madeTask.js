@@ -41,12 +41,14 @@ export const citeHref = (ref) => { const m = /^(msg|task)(\d+)$/.exec(String(ref
 // existing thread" named neither (the owner, 2026-11-25); an attachment opens as its message (`link`)
 export function ideaSource(card) {
   const a = card?.action || {}, mid = a.mid || card?.mid, who = a.who || (card?.who !== "Advisor" ? card?.who : "");
-  const cites = (a.type === "lookout" && Array.isArray(a.evidence) ? a.evidence : []).map((e) => ({ label: e?.label || e?.ref, href: citeHref(e?.link || e?.ref) })).filter((e) => e.href);
+  const cites = (a.type === "lookout" && Array.isArray(a.evidence) ? a.evidence : []).map((e) => ({ label: e?.label || e?.ref, ...(e?.quote ? { quote: e.quote } : {}), href: citeHref(e?.link || e?.ref) })).filter((e) => e.href);
   const links = [...(mid ? [{ label: who ? `${who}'s message` : "the message", href: `#msg=${mid}` }] : []), ...cites,
     ...(a.tid || card?.tid ? [{ label: "its task", href: `#task=${a.tid || card.tid}` }] : [])];
   // ...Based on: its source, else the thread it is about, as its cite says it (the day, the sender, the subject), else by its sender
   const on = a.on?.mid ? cites.find((e) => e.href === `#msg=${a.on.mid}`)?.label || (a.on.who ? `${a.on.who}'s message` : "") : "";
-  return { head: "What it rests on", links, rows: [["Based on", a.source?.label && !mid ? a.source.label : mid ? "" : on], ["Why", a.why || card?.why || ""]].filter(([, v]) => v) };
+  // ...and WHAT IT LOOKED AT to get there, each search and each thing it opened (the owner, 2026-12-28)
+  const research = (Array.isArray(a.research) ? a.research : []).map((r) => ({ label: r?.text, href: citeHref(r?.ref) })).filter((r) => r.label);
+  return { head: "What it rests on", links, ...(research.length ? { research } : {}), rows: [["Based on", a.source?.label && !mid ? a.source.label : mid ? "" : on], ["Why", a.why || card?.why || ""]].filter(([, v]) => v) };
 }
 
 // a tree of {type, props, children} -> {title, root, elements}: one column, a hairline between its blocks (viewSpec.css)

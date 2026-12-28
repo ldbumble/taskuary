@@ -215,7 +215,7 @@ def test_a_run_is_a_few_turns_at_most_three_raised_and_never_more_than_three_ide
     a, b = ids['dup']
     w, g, t = f"msg{ids['backlog'][0]}", f"msg{ids['mine']}", f"task{ids['task']}"
     llm = brain({'ideas': [idea('money', 'Invoice 4471 billed twice', [f'msg{a}']), idea('pitch', 'The approval backlog never drains', [w]),
-                           idea('reminder', 'Gail is owed an answer on the ledger sync', [g]), idea('credit', 'The export fix saved the close', [t]),
+                           idea('leverage', 'Gail is owed an answer on the ledger sync', [g]), idea('credit', 'The export fix saved the close', [t]),
                            idea('new_idea', 'A weekly check on the approval queue', [w]), idea('leverage', 'Loop Paula into the ledger sync', [g])]})
     out = lookout.tick(s, llm)
     assert out['calls'] == 1 and len(out['raised']) == lookout.PER_DAY == 3, 'three land'
@@ -251,7 +251,7 @@ def test_two_looks_and_the_post_in_one_day_raise_three_ideas_at_most_and_the_nex
     # ...the afternoon look, new mail since: one more lands, the rest wait for tomorrow
     s.set_setting(lookout.TRIED_KEY, ago(hours=lookout.RETRY_H + 1), 't')
     Factory(s).message(from_email=GAIL, from_name='Gail Moreno', subject='Ledger sync', body='Any news?', sent_at=ago(minutes=5))
-    out = lookout.tick(s, brain({'ideas': [idea('reminder', 'Gail is owed an answer on the ledger sync', [g]), idea('credit', 'The export fix saved the close', [t]),
+    out = lookout.tick(s, brain({'ideas': [idea('leverage', 'Gail is owed an answer on the ledger sync', [g]), idea('credit', 'The export fix saved the close', [t]),
                                            idea('leverage', 'Loop Paula into the ledger sync', [g])]}), wait=True)
     assert len(out['raised']) == 1 and lookout.raised_today(s) == 3 and lookout.room_today(s) == 0
     assert lookout.full(s) == '3 ideas were raised today (at most 3 a day)'
@@ -314,7 +314,7 @@ def test_an_idea_lands_under_the_advisor_never_in_fyi_and_says_its_family(canoni
     row = next(x for x in funnel.pile(s, force=True, quiet=True)['items'] if x.get('idea') == iid)
     assert (row['kind'], lanes.level_of(row)) == ('idea', 'ideas'), row
     assert {f: lanes.idea_word(f) for f in lookout.FAMILIES} == {'credit': 'credit', 'pitch': 'pain → fix', 'money': 'money left on the table',
-                                                              'early_warning': 'early warning', 'leverage': 'leverage', 'reminder': 'slipped through',
+                                                              'early_warning': 'early warning', 'leverage': 'leverage',
                                                               'connection': 'joined up', 'new_idea': 'new idea'}
     assert all(lanes.idea_section(f) == 'ideas' for f in lookout.FAMILIES)
     assert json.loads(s.get_idea(iid)['ActionJson'])['suggest'].endswith('\nPitch: "I caught a double invoice"')
@@ -594,9 +594,7 @@ def test_a_quiet_look_asks_nothing_and_says_why_and_a_new_day_or_new_mail_always
 def test_a_week_with_a_duplicate_subscription_an_unanswered_ask_and_a_recurring_failure_raises_three_kinds_with_their_evidence():
     s, ids = busy_week()
     user, shown, deep = lookout.window(s)
-    # the context: what is owed (his ask Gail never answered), the failure counted, the two tools in their own words
-    owed = user[user.index('WHAT IS OWED'):user.index('TASKS:')]
-    assert '[followup]' in owed and 'Q4 accruals' in owed and f"msg{ids['ask_in']}" in shown
+    # the context: the failure counted, the two tools in their own words
     assert set(deep) == {'source:Outlook', 'source:Ledger monitor'}, deep
     assert '"Nightly ledger export failed": 4 message(s)' in user and 'HTTP 403: the service account password expired' in user
     assert 'Spendly Team plan, 40 seats, $1,600 / month' in user and 'Payworth Expenses, 40 seats' in user
@@ -605,13 +603,13 @@ def test_a_week_with_a_duplicate_subscription_an_unanswered_ask_and_a_recurring_
         idea('money', 'Spendly and Payworth Expenses both bill 40 seats for expenses - about $1,450 a month paid twice', [f'msg{a}', f'msg{b}'],
              evidence='Spendly receipt: 40 seats $1,600/month; Payworth renewal: 40 seats $1,450/month, renews on the 1st',
              next_step='Draft the cancellation to Payworth before the 1st'),
-        idea('reminder', 'Gail never sent the accrual list you asked for six days ago', [f"msg{ids['ask_in']}"],
+        idea('leverage', 'Gail never sent the accrual list you asked for six days ago', [f"msg{ids['ask_in']}"],
              evidence='you asked for it by Friday; nothing came back', next_step='Draft a nudge to Gail'),
         idea('pitch', 'The nightly ledger export failed four nights on an expired service-account password', [f"msg{ids['fail'][-1]}"],
              evidence='4 failures in 4 nights, each HTTP 403 password expired', next_step='Move the service account to a managed secret that rotates')]})
     out = lookout.tick(s, llm, force=True)
     rows = [s.get_idea(i) for i in out['raised']]
-    assert [r['Kind'] for r in rows] == ['money', 'reminder', 'pitch'], 'three items, three kinds'
+    assert [r['Kind'] for r in rows] == ['money', 'leverage', 'pitch'], 'three items, three kinds'
     acts = [json.loads(r['ActionJson']) for r in rows]
     assert all(a_['evidence'] and a_['next_step'] for a_ in acts), 'each carries what it rests on and the one step to press'
     assert 'Payworth: Payworth Expenses renewal' in acts[0]['evidence'][1]['label']
@@ -809,55 +807,18 @@ def test_an_edited_advisor_md_line_reaches_the_look_and_the_post_and_an_empty_on
     lookout.tick(s, llm, force=True)
     system = llm.seen[0][0]
     assert 'Watch the vendor renewals at Northwind above all.' in system and '<!-- mine -->' not in system
-    assert 'early_warning: a problem developing' not in system, "the goals are his words, not the code's"
+    assert 'early_warning: a system, a team or a process that is slipping' not in system, "the goals are his words, not the code's"
     assert all(t in system for t in lookout.READS), 'the reads stay in code'
     post = []
     assistant.run(s, llm=lambda sy, u, **k: post.append(sy) or '{"say": []}', force=True)
     assert any('Watch the vendor renewals at Northwind above all.' in p for p in post if 'YOUR INSTRUCTION' in p), 'the twice-a-day post reads it too'
     s.save_doc('advisor', '<!-- only a comment -->\n', 'owner')
-    assert lookout.goals(s) == lookout.GOALS and 'early_warning: a problem developing' in lookout.goals(s), 'empty reads the shipped goals, never none'
+    assert lookout.goals(s) == lookout.GOALS and 'early_warning: a system, a team or a process that is slipping' in lookout.goals(s), 'empty reads the shipped goals, never none'
     assert 'advisor' in s.doc_names() and s.get_doc('advisor'), 'seeded like every owner document'
 
 
 # ── WAITING FOR THEIR REPLY, PER THREAD, WHATEVER THE TASK (the live miss, 2026-11-24) ───────────────────────────────────────────────────
 VENDOR = 'omar@vendor.example'
-
-
-def asked_thread(s, conv, *, asks=True, their_reply=False, days=7):
-    """Omar at a vendor wrote; the owner answered with a question on a task that was then closed with a reply watch on it - the shape that sat
-    a week unanswered. `asks`: his last line asked something (sentjudge's stored verdict); `their_reply`: Omar wrote again after it."""
-    f = Factory(s)
-    tid = f.task(title=f'Set up the {conv} sign-in', status='done', ClosedAt=ago(days=days), AskedVia='desktop', AskedWatch='reply',
-                 AskedWatchAt=ago(days=days))
-    f.message(tid, from_email=VENDOR, from_name='Omar Keller', subject=f'RE: {conv} SSO', body='Here is the metadata link.',
-              conversation_id=conv, sent_at=ago(days=days + 1), SenderClass='person')
-    mine = f.message(tid, status='context', direction='out', from_email=ALEX, subject=f'RE: {conv} SSO', body='Can you confirm the reply URL on your side?',
-                     conversation_id=conv, sent_at=ago(days=days), RecipientsJson=json.dumps({'to': [VENDOR]}))
-    s.put_sent_verdict(mine, conv, asks, False, '', None, 'model')
-    if their_reply: f.message(tid, from_email=VENDOR, from_name='Omar Keller', subject=f'RE: {conv} SSO', body='Confirmed.',
-                              conversation_id=conv, sent_at=ago(days=days - 2), SenderClass='person')
-    return tid, mine
-
-
-def owed_block(user): return user.split('WHAT IS OWED, EITHER WAY')[1].split('TASKS:')[0]
-
-
-def test_a_closed_task_whose_thread_ends_on_his_question_is_in_the_advisors_input_and_an_answered_one_is_not():
-    from taskuary.store import task_ref
-    s, _ = world()
-    tid, mine = asked_thread(s, 'qa1')
-    asked_thread(s, 'qa2', asks=False)                    # his last line asked nothing
-    asked_thread(s, 'qa3', their_reply=True)              # the other side wrote after it
-    user, seen, _ = lookout.window(s)
-    owed = owed_block(user)
-    line = next(l for l in owed.splitlines() if 'qa1 SSO' in l)
-    assert '[followup]' in line and 'Omar Keller' in line and 'nothing has come back in 7 days' in line and f'On {task_ref(tid)}, done.' in line, line
-    assert f'msg{mine}' in line and f'msg{mine}' in seen, 'his own line is citable, and its age backs "7 days"'
-    assert 'qa2 SSO' not in owed and 'qa3 SSO' not in owed
-    # ...and the Advisor may raise it: the quote and the 7 days check against what it was shown
-    got = lookout.tick(s, brain({'ideas': [idea('reminder', 'Omar has not answered your SSO question in 7 days - nudge him?', [f'msg{mine}'],
-                                                quotes=[{'ref': f'msg{mine}', 'quote': 'Can you confirm the reply URL on your side?'}])]}), force=True)
-    assert len(got['raised']) == 1, got
 
 
 # ── ...AND THE MAILBOX ITSELF (the owner, 2026-11-24: "look at Taskuary AND the connector itself") ──────────────────────────────────────
@@ -871,29 +832,6 @@ def mailbox(monkeypatch, msgs):
                if m['folder'] == folder and (not q['who'] or side(m)) and m['at'][:10] >= q['since']]
         return got[:q['per']], len(got), ''
     monkeypatch.setattr(mailboxread, '_graph', graph)
-
-
-def test_a_follow_up_only_in_the_mailboxs_sent_folder_is_found_and_a_reply_only_in_the_mailbox_clears_one(monkeypatch):
-    from taskuary import sentjudge
-    s, _ = world()
-    asked_thread(s, 'qa1')                                # stored, unanswered in Taskuary - but Omar answered in the mailbox
-    sent_only = {'folder': 'sent', 'at': ago(days=5), 'from': ALEX, 'to': ['ray@vendor.example'], 'subject': 'Renewal quote for 2027',
-                 'conv': 'box-only', 'body': 'Could you send the renewal quote by Friday?'}
-    mailbox(monkeypatch, [sent_only, {'folder': 'inbox', 'at': ago(days=3), 'from': VENDOR, 'to': [ALEX], 'subject': 'RE: qa1 SSO',
-                                      'conv': 'qa1', 'body': 'Confirmed on our side.'}])
-    judged = []
-    monkeypatch.setattr(sentjudge, 'judge_text', lambda store, body, subject='', to='', llm=None: judged.append(body) or {'asks_them': 'Could you' in body})
-    user, seen, _ = lookout.window(s)
-    owed = owed_block(user)
-    assert 'qa1 SSO' not in owed, 'a reply the mailbox holds clears it, though Taskuary never stored it'
-    line = next(l for l in owed.splitlines() if 'Renewal quote for 2027' in l)
-    assert 'ray@vendor.example' in line and 'in the mailbox only' in line and 'nothing has come back in 5 days' in line, line
-    assert 'mailbox' in seen and 'Could you send the renewal quote by Friday?' in seen['mailbox'], 'citable as mailbox'
-    assert judged == ['Could you send the renewal quote by Friday?'], 'only the sent mail Taskuary never stored is read for an ask'
-    # ...the reply comes into the mailbox: the mailbox-only follow-up is gone too
-    mailbox(monkeypatch, [sent_only, {'folder': 'inbox', 'at': ago(days=1), 'from': 'ray@vendor.example', 'to': [ALEX],
-                                      'subject': 'RE: Renewal quote for 2027', 'conv': 'box-only', 'body': 'Attached.'}])
-    assert 'Renewal quote for 2027' not in owed_block(lookout.window(s)[0])
 
 
 def test_the_look_may_ask_the_mailbox_itself_read_only(monkeypatch):
@@ -918,25 +856,45 @@ def test_an_idea_about_a_person_stands_on_counts_or_dates_never_on_a_line_read_f
     assert by('out again tomorrow, family thing', who=None)[0], 'an idea about no one is checked as before'
 
 
-def test_the_posts_second_look_reads_the_looks_ideas_too_and_one_it_holds_is_never_posted():
-    """ONE SECOND LOOK (the real-model check, 2026-11-27): the look's ideas joined the post "checked already, never judged again", so advice
-    that only restated one line, a real line quoted, went straight to the owner. The same ideacheck now reads both kinds of idea."""
+def test_an_idea_the_look_checked_is_never_taken_off_his_rail_by_a_second_model():
+    """The owner's list, 2026-12-28: eight of fourteen ideas had been dismissed by the Advisor itself the next morning, most unseen - a second
+    model read each title alone. What the look raised was read for and checked in code; the post carries it as it stands."""
     from unittest import mock
     s, ids = lookout_world.busy()
     ph = f"msg{ids['phish'][-1]}"
     raised = lookout.tick(s, brain({'reads': [rd('spend', q='phishguard')]}, {'ideas': [idea('money', 'PhishGuard charged invoice INV-2207 twice in 5 days - $380 to claim back', [ph],
                                                    quotes=[{'ref': ph, 'quote': 'the same $380 twice in 5 days'}],
                                                    stake={'expr': '380', 'unit': '$ once', 'assume': []})]}), force=True)['raised']
-    notes = []
-    def second(system, user, **k): notes.append(user); return '{"known": [1]}'
     post = lambda system, user, **k: '{"verdicts": []}' if 'YOUR INSTRUCTION' not in system else json.dumps({'say': []})
-    with mock.patch('taskuary.llm.build_llm', return_value=second):
-        out = assistant.run(s, llm=post, force=True)
+    with mock.patch('taskuary.llm.build_llm', return_value=lambda system, user, **k: '{"known": [1]}'):
+        assistant.run(s, llm=post, force=True)
     i = s.get_idea(raised[0])
-    assert notes and 'PhishGuard charged invoice INV-2207 twice' in notes[0], 'the look idea was read by the second look'
-    assert not i['MessageId'] and i['Status'] == 'dismissed' and i['DecidedBy'] == 'advisor' and not out.get('message_id')
-    assert {'key': i['Key'], 'why': 'the owner would already know it'} in out['reviewed']['held']
-    assert any(h['title'] == i['Text'] for h in lookout.held(s)), 'the next look reads why it was held'
+    assert i['Status'] == 'open' and i['DecidedBy'] != 'advisor'
+
+
+def test_it_reads_a_tasks_whole_chat_and_how_past_ones_ended_and_its_idea_keeps_the_research():
+    """The owner, 2026-12-28: "It should see full transcript of every task", "it should know we fixed this later on", "show in expand the research"."""
+    from taskuary import chatlog, general
+    s, ids = world()
+    tid = s.create_task({'Title': 'Late ledger numbers', 'Kind': 'general', 'Status': 'done'}, 'owner')
+    chatlog.put(s, tid, 'line', 'l:1', {'text': 'Why is the ledger behind again this month?', 'at': ago(days=2)})
+    s.add_comment(tid, 'assistant', general.ASSISTANT_TYPE, 'The ledger import was fixed on Tuesday and has run clean since.')
+    seen, counts = {}, {}
+    assert 'OWNER: Why is the ledger behind again this month?' in lookout.read(s, rd('read_task', id=f'task{tid}'), seen, counts)
+    got = lookout.read(s, rd('search_tasks', q='ledger numbers'), seen, counts)
+    assert f'task{tid} done' in got and 'has run clean since' in got and 'has run clean since' in seen[f'task{tid}']
+    ref = f"msg{ids['backlog'][-1]}"
+    out = lookout.tick(s, brain({'reads': [rd('search_mail', q='invoices waiting'), rd('read_task', id=f'task{tid}')]},
+                                {'ideas': [idea('pitch', 'Invoices wait for approval every week', [ref])]}), force=True)
+    act = json.loads(s.get_idea(out['raised'][0])['ActionJson'])
+    assert [r.get('ref') for r in act['research']] == [None, f'task{tid}'] and 'invoices waiting' in act['research'][0]['text'], act['research']
+    assert 'Late ledger numbers' in act['research'][1]['text']
+
+
+def test_the_look_is_never_handed_a_list_of_follow_ups():
+    'Each task follows itself up (the owner, 2026-12-28: "most of these are follow up on tasks stuff"): no owed list, no reminder kind.'
+    s, _ = world()
+    assert 'WHAT IS OWED' not in lookout.window(s)[0] and 'reminder' not in lookout.families(s)
 
 
 def test_it_reads_his_work_first_hand_with_what_came_with_it_and_which_tasks_an_agent_is_on(monkeypatch):
@@ -1061,3 +1019,21 @@ def test_the_quiet_line_names_his_work_as_he_knows_it_and_one_already_on_his_rai
     # ...and three looks that held nothing still say they found nothing worth his time
     assert lookout.quiet_line(s, [run('2026-12-14 09:00:00', [])] * 3) == ('My last 3 looks for ideas about your job found nothing worth your time. '
                                                                           'I looked closely at Ledger monitor and Payroll and time.')
+
+
+def test_it_queries_a_connected_system_live_and_only_to_read(monkeypatch):
+    """The owner, 2026-12-28: "then search in connectors if needed". The one read an agent's call is; what is not a read never runs."""
+    from taskuary import docsync, reports, scopes
+    s, _ = world()
+    monkeypatch.setattr(docsync, 'tool_cards', lambda store, tid=None: [({'ConnectorId': 7, 'Type': 'mssql', 'Name': 'Ledger'}, ('mssql', 'ledger_write'))])
+    monkeypatch.setattr(scopes, 'kind_of', lambda t, cfg=None, *a, **k: 'send_connector' if t == 'ledger_write' or 'DELETE' in str(cfg) else 'read')
+    monkeypatch.setattr(reports, 'resolve_cfg', lambda store, cfg: cfg)
+    ran = []
+    monkeypatch.setattr(reports, 'ran', lambda t, cfg: ran.append((t, cfg)) or ('1 row', 'posted through November'))
+    assert lookout.systems(s) == ['- Ledger: mssql']
+    seen = {}
+    got = lookout.read(s, rd('system', name='mssql', q='{"query": "SELECT max(period) FROM ledger"}'), seen, {})
+    assert 'posted through November' in got and 'posted through November' in seen['system'] and ran[0][1]['_write'] is False
+    for name, q in (('ledger_write', '{"a": 1}'), ('mssql', '{"query": "DELETE FROM ledger"}'), ('nothing_here', '{"a": 1}')):
+        assert lookout.read(s, rd('system', name=name, q=q), seen, {}).startswith(f'system {name}: ')
+    assert len(ran) == 1, 'nothing but the read ran'

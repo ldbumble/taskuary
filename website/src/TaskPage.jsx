@@ -1896,7 +1896,12 @@ export default function TaskPage({ taskId: asked, made = null, listRow = null, o
           <Typography sx={{ fontSize: 12, color: DIM }}>{k}</Typography>
           <Typography sx={{ fontSize: 13.5, color: INK, lineHeight: 1.5, overflowWrap: "anywhere", whiteSpace: "pre-wrap" }}>{v}</Typography></Box>)}
         {(src.links || []).map((l) => <Link key={`${l.href}${l.label}`} href={l.href} underline="hover" data-tq-cite={l.href}
-          onClick={(e) => { e.preventDefault(); openAppLink(l.href); }} sx={{ display: "block", fontSize: 13, color: "var(--tq-link, #55697a)" }}>{l.label} ↗</Link>)}
+          onClick={(e) => { e.preventDefault(); openAppLink(l.href); }} sx={{ display: "block", fontSize: 13, color: "var(--tq-link, #55697a)" }}>{l.label} ↗{l.quote && <Box component="span" sx={{ display: "block", color: DIM, fontSize: 12.5, overflowWrap: "anywhere" }}>“{l.quote}”</Box>}</Link>)}
+        {!!src.research?.length && <Box component="details" data-tq-research={src.research.length} sx={{ mt: 0.4, fontSize: 13, color: INK }}>
+          <Box component="summary" sx={{ cursor: "pointer", color: DIM, fontWeight: 600, fontSize: 12.5 }}>What it looked at · {src.research.length}</Box>
+          {src.research.map((r, i) => <Box key={i} sx={{ py: 0.4, lineHeight: 1.45, overflowWrap: "anywhere" }}>
+            {r.href ? <Link href={r.href} underline="hover" onClick={(e) => { e.preventDefault(); openAppLink(r.href); }} sx={{ color: "var(--tq-link, #55697a)" }}>{r.label} ↗</Link> : r.label}</Box>)}
+        </Box>}
         {src.edit && <Link href={src.edit.href} underline="hover" data-tq-made-edit="" onClick={(e) => { e.preventDefault(); openAppLink(src.edit.href); }}
           sx={{ display: "block", fontSize: 12.5, color: "var(--tq-link, #55697a)", mt: 0.4 }}>{src.edit.label} ↗</Link>}
       </Box>; };

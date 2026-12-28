@@ -51,6 +51,7 @@ if not demo.enabled() and not frozen.enabled(): backups.before_open(config.db_pa
 store = SQLiteStore(config.db_path())
 # ...and the app's own start - never any other process that opens the file (a `taskuary` command an agent runs): a thread of an older app waits nowhere
 from . import cardrow; cardrow.boot(store)
+from . import events as _events; _events.updated(store)
 if capture.enabled(): capture.install(store)      # ...and a captured run sends no write from its first import on (capture.py)
 # the coding agent's row, in the CONFIG before the loop below copies it into the database
 try:
@@ -178,19 +179,23 @@ def _warm_reads():
     rail.join()
 
 
+def _fresh_walk():
+    "The chat put away and the table put down: a relaunch, and his New chat."
+    from . import funnel as _f
+    from .general import retire_dock
+    # ...A RELAUNCH PUTS THE TABLE DOWN: nothing is selected before he starts anything (the owner, 2026-12-05: "nothing should be selected
+    # before i start anything and if something is, it should be the first one") - kept up (633ee4cb9), the row he was last on stood
+    # ringed on the rail under the day's opener. A card that waits still waits on its task (locked rule 7); Walk starts at the top
+    if retire_dock(store, ACTOR) is not None: _f.reset_walk(store)
+    # ...and a chat nobody spoke in is kept, its table put down all the same (the frozen-copy start, 2026-12-09: the row last on screen came
+    # back up under the opener, and the start's first read of it waited out the whole first rail before Back and Next stood)
+    else:
+        from . import railwalk
+        railwalk.reset(store)
+
+
 def _new_walk():
-    try:
-        from . import funnel as _f
-        from .general import retire_dock
-        # ...A RELAUNCH PUTS THE TABLE DOWN: nothing is selected before he starts anything (the owner, 2026-12-05: "nothing should be selected
-        # before i start anything and if something is, it should be the first one") - kept up (633ee4cb9), the row he was last on stood
-        # ringed on the rail under the day's opener. A card that waits still waits on its task (locked rule 7); Walk starts at the top
-        if retire_dock(store, ACTOR) is not None: _f.reset_walk(store)
-        # ...and a chat nobody spoke in is kept, its table put down all the same (the frozen-copy start, 2026-12-09: the row last on screen came
-        # back up under the opener, and the start's first read of it waited out the whole first rail before Back and Next stood)
-        else:
-            from . import railwalk
-            railwalk.reset(store)
+    try: _fresh_walk()
     except Exception as e: logger.warning(f'assistant dock retire failed: {e}')
     finally: _WALK_READY.set()
 
@@ -1684,7 +1689,6 @@ class StartBody(BaseModel):
     pick: str = ''                   # ...and the AI he chose on its chooser (SwitchAi), '' for Auto: `cli:<key>` / `connector:<id>`
     model: str = ''
     picked: list[dict] = []          # the things he picked in the box: facts under his words for its agent (suggest.facts)
-    yolo: bool = False               # ...his "Run without asking" (yolo.py): every card of the task pressed for him but what sends or pays
 
 @app.get('/api/swarm-available')
 def swarm_available(pick: str):
@@ -1725,20 +1729,9 @@ def start_from_words(body: StartBody):
         except ValueError as exc: raise HTTPException(422, str(exc)) from exc
     if body.pick: _ready_ai(body.pick)
     try: made = concierge.handoff_task(store, general.with_picked(words, _picked(body)), 'general', ACTOR, said=words, files=prompt_images(body.images), door='New',
-                                       pick=body.pick or None, model=body.model or None, yolo=body.yolo, **debate)
+                                       pick=body.pick or None, model=body.model or None, **debate)
     except ValueError as e: _start_refused(None, None, e)
     return {'taskId': made['taskId'], 'ref': made['ref'], 'started': bool(made.get('started')), 'joined': bool(made.get('joined'))}
-
-
-class YoloBody(BaseModel): on: bool
-
-
-@app.post('/api/tasks/{tid}/yolo')
-def task_yolo(tid: int, body: YoloBody):
-    "His \"Run without asking\" on one task (yolo.py) - his alone: no agent door lists it (guard.AGENT_WRITES)."
-    if not store.get_task(tid): raise HTTPException(404, 'task not found')
-    from . import yolo
-    return {'yolo': yolo.turn(store, tid, body.on, ACTOR)}
 
 
 @app.post('/api/assistant/dock')
@@ -2161,12 +2154,12 @@ def _run_kind(op: dict, background: BackgroundTasks):
     # the assistant's proposals (concierge.PROPOSALS): each runs the same code the page's own button runs
     if kind == 'task.create_from_text':
         from . import concierge
-        # ...Dual and Run without asking, as he said them to the Assistant or his own phone chat - New's two switches, set in words
+        # ...Dual, as he said it to the Assistant or his own phone chat - New's switch, set in words
         from .debate import auto
         try: duo = {'debate': auto(store)} if p.get('dual') else {}
         except ValueError as e: raise HTTPException(422, str(e)) from e
         return concierge.handoff_task(store, str(p.get('text') or ''), str(p.get('kind') or 'coding'), ACTOR, title=p.get('title'),
-                                      repo=str(p.get('repo') or '') or None, said=p.get('said'), yolo=bool(p.get('yolo')), **duo,
+                                      repo=str(p.get('repo') or '') or None, said=p.get('said'), **duo,
                                       files=p.get('files'))     # ...saved uploads, as the door that took them checked (prompt_images)
     if kind == 'task.setup':
         from . import concierge
@@ -7850,32 +7843,44 @@ def calendar_prep(body: MeetingPrepBody):
 # and about its subject, and its answer is the brief, filed on the meeting's own task. It reads and writes to nobody.
 PREPARE_ASK = ("Prepare me for this meeting. Research the people on the invite and its subject through my saved mail and chats in "
                "Taskuary: who each person is to me, what we last said to each other, what is still open between us, and what has been "
-               "said about the subject. Answer "
-               "with a SHORT brief: a line or two per person, the open questions, and what I should be ready to answer. Write to nobody.")
+               "said about the subject. Answer with a SHORT brief: what needs to be done for it, a line or two per person, the open questions, "
+               "and what I should be ready to answer. Write to nobody.")
 
 @app.post('/api/calendar/prepare')
 def calendar_prepare(body: MeetingPrepBody, background: BackgroundTasks):
-    """Prepare on a meeting card: the meeting's task, with what the mail says about its people and subject, and the general
-    agent started on it. Pressed twice it is the same task - the agent already on it is not started again."""
-    from . import mailsearch
-    subject = (body.subject or 'the meeting').strip()[:120]
-    ref = f"calendar:{body.start or ''}:{subject}"[:200]
-    tid = (store._one("SELECT TaskId FROM task WHERE SourceRef=? AND Status NOT IN ('done','dropped') ORDER BY TaskId DESC LIMIT 1", (ref,)) or {}).get('TaskId')
-    if not tid:
-        reads = mailsearch.meeting_reads(store, [*(body.who or []), *([body.organizer] if body.organizer else [])], subject)
-        said = (body.instruction or '').strip()                # the owner's own words lead, the research under them
-        tid = _prep_task(body, f'{said}\n\n{PREPARE_ASK}' if said else PREPARE_ASK,
-                         f"\n\nWHAT YOUR SAVED MAIL ALREADY SAYS (ids open with `taskuary --message ID`):\n{mailsearch.says(reads)}" if reads else '')
-    out = dispatch_task(tid, DispatchBody(kind='general'), background)
-    return {**out, 'taskId': tid, 'ref': task_ref(tid)} if isinstance(out, dict) else out
+    """Prepare on a meeting card: the meeting's task, opened at once, and the general agent started on it behind the answer - what the saved mail
+    says about its people and subject read first (the owner, 2026-12-28: "should be instant": that search was 3 of the press's 4.4 seconds).
+    Pressed once its agent is on it - on its way, at work or done - it is that task again; words said with it are his line to that agent."""
+    from . import chatlog, general, mailsearch
+    from .calendar import prep_task
+    subject, said = (body.subject or 'the meeting').strip()[:120], (body.instruction or '').strip()
+    tid, new = prep_task(store, body.start, subject), False
+    if not tid: tid, new = _prep_task(body, f'{said}\n\n{PREPARE_ASK}' if said else PREPARE_ASK), True
+    elif turnend.starting(store, tid) or general.history(store, tid) or (live := hub_term.session_for(tid)) and live.alive:
+        if said: general.to_agent(store, tid, said, ACTOR, frm='owner', wait=False)
+        return {'started': False, 'existing': True, 'taskId': tid, 'ref': task_ref(tid)}
+    go = DispatchBody(kind='general')
+    if why := _no_brain(store.get_task(tid), go): _start_refused(tid, go, why)
+    chatlog.opener(store, tid); turnend.start(store, tid)
+    def start():
+        try:
+            if new and (reads := mailsearch.meeting_reads(store, [*(body.who or []), *([body.organizer] if body.organizer else [])], subject)):
+                store.update_task(tid, {'Summary': f"{store.get_task(tid)['Summary']}\n\nWHAT YOUR SAVED MAIL ALREADY SAYS "
+                                                   f"(ids open with `taskuary --message ID`):\n{mailsearch.says(reads)}"}, ACTOR)
+            dispatch_task(tid, go, background)
+        # ...a start that failed is on its task already, with its way on (_start_refused) - nobody waits on this answer
+        except Exception as e: logger.warning(f'task {tid}: the meeting\'s agent did not start - {e}')
+        finally: turnend.unstart(store, tid)
+    background.add_task(start)
+    return {'dispatch': 'assistant', 'started': True, 'existing': False, 'taskId': tid, 'ref': task_ref(tid)}
 
-def _prep_task(body: MeetingPrepBody, ask: str, reads: str = '') -> int:
+def _prep_task(body: MeetingPrepBody, ask: str) -> int:
     from . import calendar as cal, ownwork
     subject = (body.subject or 'the meeting').strip()[:120]
     brief = cal.prep_brief(body.model_dump())
-    tid = store.create_task({'Title': f'Prep: {subject}'[:200], 'Summary': f'{ask}\n\n{brief}{reads}',
+    tid = store.create_task({'Title': f'Prep: {subject}'[:200], 'Summary': f'{ask}\n\n{brief}',
                              'Kind': 'general', 'Tags': ASK_TAG, 'Source': 'calendar',
-                             'SourceRef': f"calendar:{body.start or ''}:{subject}"[:200]}, ACTOR)
+                             'SourceRef': cal.prep_ref(body.start, subject)}, ACTOR)
     # The row for this work belongs to the INVITE. Left to ownwork.ensure it became a separate
     # line stamped whenever the session happened to open - so a meeting and the prep for it sat an
     # hour apart on a rail that is meant to read as a day. Same ConversationId as the event keys
@@ -8157,6 +8162,17 @@ def funnel_unmute(idx: int):
     funnel.invalidate()
     store.audit('setting', 0, 'funnel_unmute', ACTOR, 'human', {'rule': gone})
     return {'ok': True, 'data': rules}
+
+@app.post('/api/assistant/dock/new')
+def assistant_dock_new():
+    """New chat: this conversation is put away and the walk starts afresh, as at a relaunch. Its record stays under its own hidden task; tasks
+    and cards are not touched. Clearing only the page would lie: the phone's Assistant is this same conversation."""
+    from . import clipool, concierge, general
+    from .processing_navigation import chat_change
+    with chat_change(store):
+        tid = general.dock_task(store, ACTOR)[0]['TaskId']; _fresh_walk(); clipool.close(f'{concierge.LIVE_KEY}:{tid}')
+    return {'ok': True}
+
 
 @app.post('/api/concierge/next')
 def concierge_next(body: SurfaceBody = None):
@@ -9030,6 +9046,7 @@ def connectors(request: Request):
         for o in store.list_connectors():
             if o.get('Type') == 'outlook':
                 k = json.loads(o.get('ConfigJson') or '{}')
+                if msauth.client_id(k) == msauth.ACROPORA_CLIENT_ID: continue
                 if str(k.get('client_id') or '').strip(): return {'client_id': k['client_id'], **({'tenant_id': k['tenant_id']} if k.get('tenant_id') else {})}
         return None
     # MsApp: whose Microsoft app this card signs in through - 'card' (the company's own, on the card), 'install' (TASKUARY_MS_CLIENT_ID)
@@ -9044,7 +9061,8 @@ def connectors(request: Request):
     # MsScopes: the delegated Graph permissions the company's app lists - exactly what this card's sign-in asks for
     def _ms_row(c):
         k = json.loads(c.get('ConfigJson') or '{}')
-        return {'MsApp': _ms_app(c), 'MsRedirect': msauth.redirect_uri(cfg['server'].get('port')),
+        return {'MsAcropora': 'verified' if msauth.ACROPORA_PUBLISHER_VERIFIED else 'pending',
+                'MsApp': 'acropora' if k.get('client_id') == msauth.ACROPORA_CLIENT_ID else _ms_app(c), 'MsRedirect': msauth.redirect_uri(cfg['server'].get('port')),
                 'MsScopes': msauth.scopes_for(c['Type'], bool(k.get('allow_files')))}
     rows = [c | _ms_row(c) if c['Type'] in ('outlook', 'teams') else c for c in rows]
     if guard.scope_of(cfg['server'], request.headers) == guard.AGENT:
@@ -9690,6 +9708,7 @@ _MSFLOWS = {}   # flow id -> a sign-in in progress (a device code being polled, 
 MS_TTL = 600    # a browser round not back in ten minutes is over: its state answers nothing after that
 
 class MsSignInBody(BaseModel):
+    acropora: bool = False
     files: bool | None = None        # Allow saving files: this sign-in asks for Files.ReadWrite too (None: as the card already says)
     code: bool = False               # the fallback the owner picks: a device code, for a Taskuary the browser cannot reach on localhost
     client_id: str | None = None     # the company's own app, as typed on the card: kept on the card from this press on
@@ -9711,17 +9730,23 @@ def ms_signin(cid: int, body: MsSignInBody | None = None):
     # THE COMPANY'S OWN APP (msauth.py): the ids typed on the card ride the press, and the card keeps them whatever the sign-in
     # answers - a refusal names what to fix in that app, and the next press starts from what was typed
     typed = {k: str(getattr(body, k) or '').strip() for k in ('client_id', 'tenant_id')}
-    if any(typed.values()):
-        why = msauth.check_app(typed['client_id'] or cfg_.get('client_id'), typed['tenant_id'] or cfg_.get('tenant_id'))
+    if body.acropora:
+        # Keep the previous app and its token paired on cancellation or refusal. _ms_finish
+        # persists the selected registration only after the account has been checked.
+        cfg_.update(msauth.acropora_app(c['Type']))
+    elif any(typed.values()):
+        why = msauth.check_app(typed['client_id'] or cfg_.get('client_id'), typed['tenant_id'])
         if why: raise HTTPException(409, why[0].upper() + why[1:])
-        typed = {k: v for k, v in typed.items() if v}
+        if not typed['client_id']: typed.pop('client_id')
         cfg_.update(typed)
-        store.merge_connector_config(cid, typed)            # the typed ids alone, over the card as it is after the app check
+        if not c.get('HasSecret'):
+            store.merge_connector_config(cid, typed)            # the typed ids alone, over the card as it is after the app check
     # ...a Teams card with no app of its own signs in through the Outlook card's (the same company registration; its ids are not copied onto
     # the Teams card, so changing the Outlook card's app moves both)
     if c['Type'] == 'teams' and not str(cfg_.get('client_id') or '').strip():
         for o in store.list_connectors():
             k = json.loads(o.get('ConfigJson') or '{}') if o.get('Type') == 'outlook' else {}
+            if k.get('client_id') == msauth.ACROPORA_CLIENT_ID: continue
             if str(k.get('client_id') or '').strip():
                 cfg_ = {**cfg_, 'client_id': k['client_id'], **({'tenant_id': k['tenant_id']} if k.get('tenant_id') else {})}; break
     # a tenant that refused the people scopes once is not asked for them on every sign-in (_ms_retry_base)
@@ -10036,12 +10061,19 @@ def google_calendar_callback(code: str = None, state: str = '', error: str = Non
 
 
 @app.get('/api/connectors/{cid}/ms/adminlink')
-def ms_adminlink(cid: int, meetings: bool = False):
+def ms_adminlink(cid: int, meetings: bool = False, acropora: bool = False,
+                 client_id: str = "", tenant_id: str = ""):
     """The admin-approval link on demand - for the person who knows in advance that IT has to say yes.
     `meetings`: with the transcripts' scopes as well, on the sign-in this Teams card reads with (its own, or the Outlook card's)."""
     from . import channels, meetings as mt, msauth
     c = _ms_card(cid)
     ccfg = channels.graph_creds(store, store.get_connector(cid, with_secret=True))[0] if meetings else json.loads(c.get('ConfigJson') or '{}')
+    if acropora and not meetings:
+        ccfg.update(msauth.acropora_app(c['Type']))
+    elif client_id and not meetings:
+        why = msauth.check_app(client_id, tenant_id)
+        if why: raise HTTPException(409, why)
+        ccfg.update(client_id=client_id, tenant_id=tenant_id)
     want = msauth.scopes_for(ccfg.get('_kind') or c['Type'], bool(ccfg.get('allow_files'))) + (f' {mt.SCOPES}' if meetings else '')
     try: return {'url': msauth.admin_consent_url(ccfg, want)}
     except RuntimeError as e: raise HTTPException(409, str(e))
@@ -10170,7 +10202,9 @@ def tool_run(body: dict, request: Request):
             return JSONResponse({'ok': True, 'queued': True, 'already': True, 'review': up,
                                  'says': f"The card for {name}, which is switched off, is already up on this task - nothing was run. Go on with "
                                          "the rest; it runs when he presses it."}, status_code=202)
-        return _agent_proposes(request, t, conn, body, scopes.reaches(t, body) or f"runs on {name}, which is switched off - his press switches it on")
+        from .connectorcatalog import set_up
+        return _agent_proposes(request, t, conn, body, scopes.reaches(t, body) or f"runs on {name}, which is switched off - his press switches it on",
+                               signin=not set_up(conn, store.list_sources()))
     if not conn.get('Active') and conn.get('Type') == 'handbook':
         from .handbook import OFF
         raise HTTPException(403, OFF)
@@ -10210,7 +10244,7 @@ def tool_run(body: dict, request: Request):
         # ...and a change above the card's Authority is the same proposal (docsync.agent_systems tells the agent so): the 403 below said
         # "raise it under the card", a step only the owner can take, and lit nothing for them to press. So is a call on a connection he
         # never marked as an agent tool: "not marked as an agent tool (its card -> Role)" was the same sentence the agent could only pass on
-        if 'tool' not in store_mod.roles_of(conn):
+        if t != 'connection' and 'tool' not in store_mod.roles_of(conn):
             return _agent_proposes(request, t, conn, body, f"runs on {conn.get('Name') or t}, which is not marked as an agent tool")
         if not scopes.allows(conn, t):
             return _agent_proposes(request, t, conn, body, f"needs {scopes.needs(t)} Authority on {conn.get('Name') or t}, which is set to "
@@ -10256,6 +10290,19 @@ def _tool_ran(t: str, conn, body: dict, actor: str, request: Request, wtid=None,
         # ...in the words every Taskuary tool's failure takes (agenttools.failed): a field it needs and was not given is named, never "'query'"
         from .agenttools import failed
         store.audit('tool', (conn or {}).get('ConnectorId', 0), 'run_failed', actor, detail={'type': t, 'error': str(e)[:300]})
+        # ...A SIGN-IN THAT RAN OUT IS HIS CONNECT CARD, as a connection switched off is (the owner, 2026-12-28: "it should bring up the card???" -
+        # his LinkedIn token expired, and its agent wrote him directions). Its own Test says which: a 401 is a missing scope on some systems
+        from .channels import test_connector
+        from .connectorcatalog import signed_out
+        from .say import turned_away
+        if conn and guard.scope_of(cfg['server'], request.headers) == guard.AGENT and str(body.get('task_id') or '').isdigit() and turned_away(e):
+            test_connector(store, conn['ConnectorId'])
+            if signed_out(now := store.get_connector(conn['ConnectorId']) or {}):
+                name = conn.get('Name') or t
+                if (up := _off_card(int(body['task_id']), conn['ConnectorId'])):
+                    return JSONResponse({'ok': True, 'queued': True, 'already': True, 'review': up,
+                                         'says': f"{name} needs him to sign in again, and its card is already up on this task - nothing was run."}, status_code=202)
+                return _agent_proposes(request, t, now, body, f"runs on {name}, which needs him to sign in again", signin=True)
         mine = {k: v for k, v in body.items() if k != 'task_id' and not k.startswith('_')}       # ...the call as its agent made it, nothing of the door's
         return {'ok': False, 'error': failed('run_system', e, {**mine, 'type': t, 'connector_id': (conn or {}).get('ConnectorId')})}     # ...its step a call that works
     store.audit('tool', (conn or {}).get('ConnectorId', 0), 'run', actor, detail={'type': t, 'headline': str(head)[:200]})
@@ -10290,7 +10337,7 @@ def _mcp_tool(conn, body):
     return {'sends': v}
 
 # what an agent may not put on a proposal: where it runs is the card's, and a workflow's own resume or a close-out is Taskuary's
-_NOT_PROPOSED = ('task_id', 'why', 'action', 'flow_run', 'closeout', '_write', 'permission_offer')
+_NOT_PROPOSED = ('task_id', 'why', 'action', 'flow_run', 'closeout', '_write', 'permission_offer', 'signin')
 
 def _off_card(tid: int, cid: int) -> int | None:
     "The card waiting on task `tid` for a call on connection `cid` - the one a second call on it while it is off stands behind."
@@ -10301,7 +10348,7 @@ def _off_card(tid: int, cid: int) -> int | None:
     return None
 
 
-def _agent_proposes(request: Request, t: str, conn: dict, body: dict, why: str):
+def _agent_proposes(request: Request, t: str, conn: dict, body: dict, why: str, signin: bool = False):
     """An agent's call that would reach a person, filed as a run_tool proposal on its OWN task (proposals.queue): 202 with the review
     the owner presses. Nothing ran. No task named is a refusal that says how, never a silent drop."""
     from . import proposals
@@ -10314,7 +10361,8 @@ def _agent_proposes(request: Request, t: str, conn: dict, body: dict, why: str):
     _own_task_only(request, tid)
     if not store.get_task(tid): raise HTTPException(404, 'no such task')
     p = {**{k: v for k, v in query_only(body).items() if k not in _NOT_PROPOSED},
-         'action': 'run_tool', 'type': t, **({'connector_id': conn['ConnectorId']} if conn else {}), 'why': str((body or {}).get('why') or '')[:300]}
+         'action': 'run_tool', 'type': t, **({'connector_id': conn['ConnectorId']} if conn else {}), 'why': str((body or {}).get('why') or '')[:300],
+         **({'signin': True} if signin else {})}           # ...waits on his sign-in, not his yes: outbound.waits_on runs it once that works
     # ...A WRITE ASKED THROUGH run_system IS HANDED BACK TO propose'S ROAD (agenttools; the design audit, 2026-11-27): one road to the card, whose
     # rules - its step after the press, its `replaces`, nothing raised under a standing question - hold for it too
     if (body or {}).get('_hand'): return {'ok': True, 'write': p}
@@ -10644,6 +10692,7 @@ def linkedin_callback(code: str = None, state: str = '', error: str = None,
         linkedin._save(conf, member_name=me.get('name') or '', member_urn=me.get('author') or '')
         store.save_connector({'ConnectorId': cid, 'Active': True}, ACTOR)
         store.audit('connector', cid, 'linkedin_connected', ACTOR, detail={'member': me.get('name') or ''})
+        store.touch_connector(cid); _connected_for(store.get_connector(cid))        # ...the old token's refusal is over, and what waited on it runs
     except Exception as e: return page(str(e)[:300], False)
     left = linkedin.days_left(json.loads((store.get_connector(cid) or {}).get('ConfigJson') or '{}'))
     return page(f'{me.get("name") or "Your LinkedIn account"} is connected'
@@ -10679,7 +10728,9 @@ def oauth_callback(request: Request, code: str = None, state: str = '', error: s
     from . import oauth
     if not _is_loopback(request.client.host if request.client else ''):
         return _oauth_tab(False, 'This sign-in only finishes on the computer Taskuary runs on.')
+    cid = (oauth._FLOWS.get(str(state or '')) or {}).get('cid')
     ok, msg = oauth.finish(store, code or '', state, error or '', error_description or '')
+    if ok and cid: store.touch_connector(cid); _connected_for(store.get_connector(cid))       # ...what waited on this sign-in goes on
     return _oauth_tab(ok, msg, head='Signed in' if ok else 'Not signed in')
 
 # ── A VENDOR'S PUSH (pushin.py): LINE's webhook, SendGrid's Inbound Parse - checked, queued, filed by the next sync ──

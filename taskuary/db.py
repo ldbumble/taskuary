@@ -192,7 +192,20 @@ def pyodbc_():
 
 # A PRESSED WRITE RUNS OUTSIDE A TRANSACTION (the owner's live task, 2026-12-08: a BACKUP he asked for): pyodbc opens one by default, and SQL Server
 # refuses BACKUP, RESTORE and ALTER DATABASE inside one - so his press ran into an error after he had said yes. A read stays in one, rolled back
-def odbc(cs: str, write: bool = False): return pyodbc_().connect(cs, timeout=10, autocommit=write)
+def odbc(cs: str, write: bool = False):
+    cx = pyodbc_().connect(cs, timeout=10, autocommit=write)
+    # SQL Server's own types pyodbc cannot read fail the whole query ("ODBC SQL type -155 is not yet supported"): datetimeoffset, and geography/hierarchyid as hex
+    cx.add_output_converter(-155, _offset); cx.add_output_converter(-151, lambda b: b if b is None else '0x' + b.hex().upper())
+    return cx
+
+
+def _offset(b):
+    "SQL_SS_TIMESTAMPOFFSET_STRUCT: six shorts, the fraction in nanoseconds, the zone's hours and minutes."
+    import struct
+    from datetime import datetime, timedelta, timezone
+    if b is None: return None
+    y, mo, d, h, mi, s, ns, zh, zm = struct.unpack('<6hI2h', b)
+    return datetime(y, mo, d, h, mi, s, ns // 1000, timezone(timedelta(hours=zh, minutes=zm)))
 
 
 def _rows_odbc(cs, query, n, write=False):

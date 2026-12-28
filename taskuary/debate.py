@@ -124,10 +124,17 @@ def exchange(session, turn, text, *args, **kw):
     """An agent's answer is an event of the task (events.answered), and the other agent's turn hears it, as a turn hears mail - for as long as
     it takes (the owner, 2026-12-18: "they stop when the agent says i agree"): until one of them records that it agrees (its `agree` tool) -
     the one stop besides a card that waits on him and his Stop. Owner input already waiting takes precedence."""
-    from .general import waiting_lines
+    from .general import AND_THEN, _owe, _through, waiting_lines
     from . import browserview
     store, tid = session.store, session.task_id
-    answer = session._send_prompt(text, *args, exchange=turn, **kw)
+    # ...A REVIEW KEPT OVER A RESTART IS THIS EXCHANGE'S TO HAND OVER once another input starts it: the queue ran its copy beside this one, and the
+    # other agent reviewed the same answer twice (2026-12-28). A turn that gave no answer, not by his Stop, owes it again
+    kept = [] if HAND_OFF in str(text or '') else [x for x in ((store.get_dispatch(tid) or {}).get('Brief') or '').split(AND_THEN) if HAND_OFF in x]
+    for x in kept: _through(store, tid, x)
+    try: answer = session._send_prompt(text, *args, exchange=turn, **kw)
+    finally:
+        if not turn.get('reply') and not (turn.get('cancel') and turn['cancel'].is_set()):
+            for x in kept: _owe(store, tid, brief=x)
     while turn.get('reply'):
         asks = f"{turn['speaker']}: {HAND_OFF}"
         if (turn['cancel'].is_set() or not session.alive or getattr(session, 'ending', False) or session.busy
@@ -139,7 +146,6 @@ def exchange(session, turn, text, *args, **kw):
             break
         # ...THE APP CLOSED BETWEEN THE TWO: the other's turn is owed, in the queue's stored row as any wake's is, and the next start runs it
         if terminal.CLOSING.is_set() or spawn.closing():
-            from .general import _owe
             _owe(store, tid, brief=asks); break
         since, cancel = turn['at'], turn['cancel']
         if cancel.is_set(): break

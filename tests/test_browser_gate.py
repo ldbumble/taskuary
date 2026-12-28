@@ -45,6 +45,21 @@ def answers(*vs, calls=None):
 def one(store, act, pg, brain=None, **kw): return bg.judge(store, [act], pg, brain, **kw)[0]
 
 
+def test_two_bins_of_one_list_are_two_answers_and_the_card_names_the_row():
+    "Every bin of a list has one name: the verdict and his yes are kept by the row it stands in, and the row is on the card."
+    s = MemoryStore(); tid = s.create_task({'Title': 'Tidy the pipeline', 'Kind': 'general', 'Status': 'open'}, 'owner')
+    pg = {'url': 'https://crm.example/pipelines', 'open': True, 'elements': '- button "Delete" [ref=e1]\n- button "Delete" [ref=e2]'}
+    calls, rows = [], iter(['Search 0 deals', 'Booked 4 deals'])
+    with mock.patch.object(bg, 'page', return_value=pg), mock.patch.object(bg, 'beside', lambda *a: next(rows)), \
+            answers({'big': True, 'kind': 'deletes', 'sure': True, 'irreversible': True, 'what': 'Delete the stage'}, calls=calls), \
+            mock.patch('taskuary.browserview.state', return_value={'open': True, 'url': pg['url']}):
+        bg.check(s, tid, 's1', 'agent-browser click @e1', brain=object())
+        first = json.loads(s._rows('SELECT * FROM review')[0]['DraftText'])
+        bg.check(s, tid, 's1', 'agent-browser click @e1', brain=object())
+    assert len(calls) == 2 and 'Search 0 deals' in calls[0] and 'Booked 4 deals' in calls[1]
+    assert first['near'] == 'Search 0 deals' and 'Search 0 deals' in first['keys'][0]
+
+
 def on(url=CHECKOUT, snap=SNAP):
     return mock.patch.object(bg, 'page', return_value={'url': url, 'open': True, 'elements': snap})
 

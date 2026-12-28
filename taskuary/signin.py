@@ -991,6 +991,7 @@ def _continue(store, tid, rid, site, actor, code=False, words=None):
     # agent woken once with it, never "no agent is running" and nothing moving
     if sess is None:
         from .browsergate import _tell
+        store.add_comment(tid, actor, 'agent', f'{did}.')          # ...said as on every other road - who goes on is the woken turn's to say
         _tell(store, tid, said, wake=True)
         return True
     try:

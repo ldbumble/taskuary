@@ -2,6 +2,52 @@
 
 What each release changed, newest first. Ask the Assistant "what changed in the last update?" and it reads this page.
 
+## 0.5.1.28 - 2026-12-28
+
+- A long chat reads only what moved, a sign-in that ran out is its Connect card, and agents hear of an update
+
+## 0.5.1.27 - 2026-12-28
+
+- A refusal never ends the job: every connection names the way on, and no card stands for a write that can only fail
+- A Make.com card: agents list scenarios and read their runs; running one, or turning it on or off, waits for his press
+- Sending a reply no longer jumps the chat when the banner above it goes
+- Trust on a sender whose mail fails verification stands on every task, and looks like the button it is
+
+## 0.5.1.26 - 2026-12-28
+
+- An agent finishes on the website what its connection cannot do; a delete's card names what goes
+
+## 0.5.1.25 - 2026-12-28
+
+- Offer Acropora Email for Outlook and Teams while keeping custom registration the default
+
+## 0.5.1.24 - 2026-12-28
+
+- One Prepare on a meeting, open at once; a routine can keep its task open for a decision; no empty bar over the day
+- A task's own folder is no secret place, a script says what it ships, and a held command says what it does
+- Moving on from a finished task that is his move again reads nothing
+- New chat's route is the owner's press, as the walk's are
+- A card's why holds what it does, what was checked and the agent's advice
+- Send this meeting to an agent, said in words, is still done
+- Every agent is told: do the job, and when you need them, what they are deciding and what you would choose
+
+## 0.5.1.23 - 2026-12-28
+
+- New chat is back in the head's corner
+
+## 0.5.1.22 - 2026-12-28
+
+- The Asks first / Runs without asking switch leaves New and the task's head
+- Every task runs without asking; one yes carries its corrected retries
+- Docs: what waits for a press now, and what the AI approves
+- A line that only reads a variable is the decision model's, a kept secret stays his press
+- floor: the whole environment is read only where its own reading finds the environment
+- An idea's age is that of the words it shows
+
+## 0.5.1.21 - 2026-12-28
+
+- What the full run found: one review twice after a restart, a closed task told as replied, a sign-in with no receipt
+
 ## 0.5.1.20 - 2026-12-28
 
 - A card whose press failed no longer hides what comes after it

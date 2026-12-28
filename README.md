@@ -1,7 +1,7 @@
 # Taskuary
 
 [![CI](https://github.com/ldbumble/taskuary/actions/workflows/ci.yml/badge.svg)](https://github.com/ldbumble/taskuary/actions/workflows/ci.yml)
-[![PyPI](https://img.shields.io/pypi/v/taskuary.svg?cacheSeconds=300&release=0.5.1.20&asof=0.5.1.20-live)](https://pypi.org/project/taskuary/)
+[![PyPI](https://img.shields.io/pypi/v/taskuary.svg?cacheSeconds=300&release=0.5.1.28&asof=0.5.1.28)](https://pypi.org/project/taskuary/)
 [![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-3776ab.svg)](https://github.com/ldbumble/taskuary)
 [![License: AGPL-3.0-only](https://img.shields.io/badge/license-AGPL--3.0--only-blue.svg)](https://github.com/ldbumble/taskuary/blob/master/LICENSE)
 [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/ldbumble/taskuary/badge)](https://scorecard.dev/viewer/?uri=github.com/ldbumble/taskuary)
@@ -109,12 +109,12 @@ taskuary
 
 1. Choose **Claude Code**, **Codex**, **Gemini**, an API provider or a local model. Your provider may charge for usage.
 2. Before connecting a work account, review [what your AI provider receives](https://github.com/ldbumble/taskuary/blob/master/docs/PRIVACY.md) and [how approvals and saved permissions work](https://taskuary.com/docs/security).
-3. Open **Connections** and add one inbox. Gmail with an app password is the quickest. Outlook and Teams need a [one-time Microsoft app registration](https://taskuary.com/docs/connections#how-microsoft-sign-in-works).
+3. Open **Connections** and add one inbox. Gmail with an app password is the quickest. Outlook and work or school Teams offer Acropora Email (publisher verification pending) alongside the default [register your own Microsoft app](https://taskuary.com/docs/connections#how-microsoft-sign-in-works).
 4. Agents start by themselves on work from people you know. To start each one yourself, turn off auto-start in **Settings**. You can also set a daily limit on AI calls there. No limit is set at first.
 
-Replies stay drafts until you press **Send**. You can let other steps skip their press: save a permission, set a task to run without asking, or let a report or routine send to people you list. Run without asking can approve eligible task actions. Direct actions on connected repositories and scheduled deliveries use their own permissions.
+Replies stay drafts until you press **Send**. Payments, merges and releases wait for your press too. Your AI approves a task's other steps, and holds what could do serious harm. You can also save a permission, or let a report or routine send to people you list. Direct actions on connected repositories and scheduled deliveries use their own permissions.
 
-On a GitHub or GitLab repository you connect, a coding agent can push, comment, and open and merge pull requests without asking. Set that connection to **read** in **Settings → Agent permissions** to approve each one. You can revoke saved permissions there too.
+On a GitHub or GitLab repository you connect, a coding agent can push, comment and open pull requests without asking. Set that connection to **read** in **Settings → Agent permissions** to approve each one. You can revoke saved permissions there too.
 
 ## Get help or contribute
 
@@ -122,7 +122,7 @@ On a GitHub or GitLab repository you connect, a coding agent can push, comment, 
 
 [Development setup](https://github.com/ldbumble/taskuary/blob/master/CONTRIBUTING.md) · [Good first issues](https://github.com/ldbumble/taskuary/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22) · [Code of conduct](https://github.com/ldbumble/taskuary/blob/master/CODE_OF_CONDUCT.md)
 
-Current version **v0.5.1.20**. Check the [release notes](https://github.com/ldbumble/taskuary/releases) before upgrading. Breaking changes are possible until 1.0.
+Current version **v0.5.1.28**. Check the [release notes](https://github.com/ldbumble/taskuary/releases) before upgrading. Breaking changes are possible until 1.0.
 
 <details>
 <summary>Daily PyPI installs</summary>

@@ -50,6 +50,66 @@ def run_task(s, src):
     return s.create_task({'Title': 'run', 'Kind': 'general', 'Status': 'open', 'Source': 'workflow', 'SourceRef': f"workflow:{src['SourceId']}"}, 'o')
 
 
+def test_report_survives_session_cleanup_and_a_later_silent_run():
+    from taskuary import processing_unread
+    s = MemoryStore()
+    src = source(s, [], prompt='Summarize the exceptions')
+    tid = run_task(s, src)
+    s.add_report_run(src['SourceId'], dict(at='2026-01-01 08:00:00', type='agent', task_id=tid))
+    s.add_comment(tid, 'assistant', 'assistant_agent', 'Two exceptions')
+    s.add_comment(tid, 'workflow', 'agent', workflows.TO_READ + '.')
+    s.update_task(tid, {'Status': 'done'}, 'workflow')
+    s.add_comment(tid, 'workflow', 'human', 'Stopped the agent - the task was closed from the chat.')
+    assert processing_unread.finish_evidence(s, tid)['summary'] == 'Two exceptions'
+    s.add_report_run(src['SourceId'], dict(at='2099-01-02 08:00:00', type='agent', task_id=tid))
+    assert processing_unread.finish_evidence(s, tid) is None
+
+
+@pytest.mark.parametrize('keep,show', [(True, True), (False, True), (False, False)])
+def test_agent_success_can_wait_for_owner_or_close(keep, show):
+    from taskuary import processing_unread
+    s = MemoryStore()
+    src = source(s, [], prompt='Research alternatives', keep_open=keep)
+    tid = run_task(s, src)
+    s.add_report_run(src['SourceId'], dict(at='2026-01-01 08:00:00', type='agent', task_id=tid))
+    run = s.report_run_of_task(tid)
+    s.add_comment(tid, 'assistant', 'assistant_agent', 'Three options')
+    with mock.patch('taskuary.taskstate.at_work', return_value=False), \
+         mock.patch('taskuary.taskstate.task_state', return_value=mock.Mock(key='agentdone')), \
+         mock.patch('taskuary.taskstate.standing', return_value={}):
+        workflows.close_run(s, tid, run, show)
+    assert (s.get_task(tid)['Status'] == 'done') == (not keep)
+    if not keep:
+        assert s.report_run_of_task(tid)['showResult'] is show
+        s.add_comment(tid, 'workflow', 'human', 'Session ended')
+        assert bool(processing_unread.finish_evidence(s, tid)) == show
+
+
+@pytest.mark.parametrize('done,waiting', [(True, False), (False, True), (False, False)])
+def test_waiting_for_a_choice_is_neither_a_failure_nor_a_completed_run(done, waiting):
+    s = MemoryStore()
+    src = source(s, [], prompt='Prepare the selected option', show_result=False)
+    tid = run_task(s, src)
+    rid = s.add_report_run(src['SourceId'], dict(at='2026-01-01 08:00:00', type='agent', task_id=tid))
+    verdict = dict(done=done, waiting=waiting, show=True, why='test verdict')
+    with mock.patch('taskuary.llm.build_llm', return_value=object()), \
+         mock.patch('taskuary.llm.ask_json', return_value=mock.Mock(data=verdict)) as judge, \
+         mock.patch.object(workflows, 'close_run') as close:
+        workflows.settle_run(s, tid, 'A turn ended')
+    judge.assert_called_once()
+    assert close.call_count == int(done)
+    assert s.get_report_run(rid)['failed'] == (not done and not waiting)
+
+
+def test_keep_open_applies_to_step_only_routines():
+    s = MemoryStore()
+    src = source(s, [dict(id='s1', kind='ai', label='Choices', prompt='List two options')], keep_open=True)
+    tid = run_task(s, src)
+    result = flow.execute(s, src, tid, llm=answering('April or May?'))
+    assert not result['failed'] and s.get_task(tid)['Status'] == 'open'
+    assert 'April or May?' in result['summary']
+
+
 def read_dupes(db): return {'id': 's1', 'kind': 'source', 'label': 'Read AP bills', 'type': 'sqlite', 'db': db,
                             'query': 'SELECT vendor, invoice, COUNT(*) n FROM bill GROUP BY vendor, invoice HAVING n > 1'}
 
@@ -115,12 +175,10 @@ def test_successful_result_stays_until_read_only_when_requested(choice, tmp_path
 
 
 def test_read_only_routine_in_own_chat_answers_once_per_owner_request_without_approval(db):
-    from taskuary import general, yolo
+    from taskuary import general
     s = MemoryStore()
     src = source(s, [read_dupes(db), dict(id='s2', kind='ai', label='Report', prompt='Summarize {{s1}}')])
     tid = run_task(s, src)
-    with mock.patch.object(yolo, 'soon'):
-        yolo.turn(s, tid, True)
     s.add_comment(tid, 'owner', general.USER_TYPE, 'can you run')
     seen = []
     with mock.patch.object(flow, '_llm', return_value=answering('Check INV-1', 'Another result', seen=seen)), \
@@ -771,12 +829,10 @@ def test_a_run_whose_task_the_owner_closes_stops_there_and_asks_no_repair(db):
 
 
 def test_read_then_agent_in_own_chat_returns_work_to_current_turn(db):
-    from taskuary import general, ingest, yolo
+    from taskuary import general, ingest
     s = MemoryStore()
     src = source(s, [read_dupes(db), dict(id='s2', kind='agent', prompt='Investigate {{s1}}')])
     tid = run_task(s, src)
-    with mock.patch.object(yolo, 'soon'):
-        yolo.turn(s, tid, True)
     s.add_comment(tid, 'owner', general.USER_TYPE, 'can you run')
     with mock.patch.object(ingest, '_auto_general') as start:
         brief = workflows.read_now(s, tid, str(src['SourceId']))

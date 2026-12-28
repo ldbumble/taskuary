@@ -31,3 +31,16 @@ test("the sign-in buttons wait for the client id alone", () => {
   assert.equal(needs({ MsApp: "outlook" }, {}), false, "a Teams card borrowing the Outlook card's app");
   assert.match(flat, /title=\{needsApp \? "Enter your app's Application \(client\) ID first - the steps are above" : undefined\}/);
 });
+
+test("publisher verification only changes the default for fresh Microsoft cards", () => {
+  const src = cv.match(/export const msStartsShared = ([^;]+);/)[1];
+  const shared = new Function(`return ${src}`)();
+  const pending = { MsAcropora: "pending", MsApp: "" };
+  const verified = { ...pending, MsAcropora: "verified" };
+  assert.equal(shared(pending, {}), false);
+  assert.equal(shared({ ...pending, MsApp: "acropora" }, {}), true);
+  assert.equal(shared(verified, {}), true);
+  for (const MsApp of ["install", "outlook", "card"]) assert.equal(shared({ ...verified, MsApp }, {}), false);
+  assert.equal(shared({ ...verified, HasSecret: true }, {}), false);
+  assert.equal(shared(verified, { client_id: "custom" }), false);
+});

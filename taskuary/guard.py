@@ -173,7 +173,6 @@ AGENT_READS = (
 # door is a decision, not something that inherits whatever the table happened to say.
 OWNER_ONLY = (
     (r'POST', r'^/api/tasks/\d+/replay$', 'a replay is a video its owner makes to share: his press, from his page (sharing.replay_video)'),
-    (r'POST', r'^/api/tasks/\d+/yolo$', "Only the owner may change Run without asking for a task"),
     # his presses on a turn and a post card (2026-11-22): Try again under a turn that stopped, and a post put up through the agent's browser
     (r'POST', r'^/api/tasks/\d+/again$', "Try again under a turn - his press, never an agent's"),
     (r'POST', r'^/api/github/route$', "Which GitHub connection a repository uses (Connections) - his choice, never an agent's"),
@@ -236,6 +235,7 @@ OWNER_ONLY = (
     (r'POST|PUT|PATCH|DELETE', r'^/api/reviews/\d+(/(attachment|closeout/[a-z_-]+|draft|envelope|release|held))?$',
      "a pending reply - its words, recipients and attachments - is the owner's; an agent drafts through --reply"),
     (r'POST', r'^/api/concierge/[a-z/]+$', "the owner's chat with the assistant"),
+    (r'POST', r'^/api/assistant/dock/new$', "starting the assistant's conversation over is the owner's press"),
     (r'POST', r'^/api/walk/(start|next|back|open|leave)$', "the walk's moves are the owner's presses, as /api/concierge/next was - a leave closes the row"),
     (r'POST', r'^/api/assistant/(dock|doorways(/listens|/test)?|ideas/[^/]+/[^/]+)$', "the assistant's dock, doorways and ideas"),
     (r'POST|PATCH', r'^/api/tasks(/purge-dropped|/\d+)?$', 'making, editing and purging tasks'),

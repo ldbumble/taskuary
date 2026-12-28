@@ -366,10 +366,10 @@ TOOLS = {
                     'auto_email_to': {'type': 'string', 'description': 'routine: opt-in auto-send addresses (comma-separated, include copies), empty disables'},
                     'presses': {'type': 'array', 'items': {'type': 'object'}, 'description': 'routine: [{site, button}] its runs click without waiting'},
                     'goal': {'type': 'string', 'description': 'Requested end result, including any action requiring approval'},
-                    'done_when': {'type': 'string', 'description': 'Evidence that the requested end result was achieved'},
+                    'done_when': {'type': 'string', 'description': 'Evidence the end result was achieved'},
                     'show_result': {'type': 'boolean'},
                     'how': {'type': 'string', 'enum': list(GIT_HOW)},
-                    'attach': _ATTACH, 'why': {'type': 'string', 'description': 'note shown above the draft'}, 'replaces': {'type': 'string', 'description': 'an unsent card: its id, or who it was to'}},
+                    'attach': _ATTACH, 'why': {'type': 'string', 'description': 'what it does, checks made, your advice'}, 'replaces': {'type': 'string', 'description': 'an unsent card: its id, or who it was to'}},
                  'additionalProperties': True}, ('POST', '/api/agent/propose')),
     # ...and THE DOOR TO THE REST (listing, roster): the tools it names, whole and listed from then on; services, skills and routines by words
     'find_tools': ('read', "Find and load tools by name or task. Also finds connection setup, skills, routines and guides.",
@@ -495,6 +495,11 @@ def entry(name: str, cards=()) -> dict:
     c, d, s, _ = TOOLS[name]
     return {'name': name, 'description': d, 'inputSchema': __import__('taskuary.webtools', fromlist=['portable']).portable(s),
             'annotations': ANNOTATIONS[c], '_meta': {'anthropic/alwaysLoad': True}}
+def connect_by(c: dict) -> str:
+    "The call that puts card `c`'s Connect in his chat while it is off or signed out: the one check every connection has (reports.run_connection)."
+    return f'run_system {json.dumps({"type": "connection", "connector_id": c["ConnectorId"]})} puts its Connect card in his chat'
+
+
 def connected_now(store, tid=None) -> str:
     """WHICH SERVICES ARE CONNECTED NOW, AS A FACT FROM LIVE STATE (connectorcatalog.connected - the page's own answer, one failing now said
     so): each the agent on task `tid` may use (workstreams.may_use), by its name, kind and the names of its tools (systemtools) - not the AIs,
@@ -514,7 +519,6 @@ def connected_now(store, tid=None) -> str:
     # and a database on another server was reached by a script of the agent's own) - a server, database or account it does not name is not it
     got = [f"{c.get('Name') or k.get('title') or c['Type']} ({str(k.get('group') or c['Type']).lower()}, connector_id {c['ConnectorId']}"
            f"{f'; {w}' if (w := reaches(c)) else ''}){as_now(c)}" + (f": {', '.join(o)}" if (o := ops.get(c['ConnectorId'])) else '')
-           + (' (API only, no browser login)' if o and k.get('api_only') else '')
            for c, k in cards if not str(k.get('group') or '').startswith('AI')]
     return (f"Connected now: {'; '.join(got) if got else 'none'}. Any other service is not connected: the browser reaches its site, "
             "or its Connect card connects it - one of these at another place too (run_system naming that place raises its card).")
@@ -653,7 +657,8 @@ def find(store, tid, query, skip=()) -> str:
                 from . import chatread
                 history = {k[0] for k in chatread.sources(store, tid)} if chatread.TOOL in own else set()
                 heads = [f'{card_head(c)} - now: {stands(c, srcs, got)}' if k else f"- {c.get('Name') or c['Type']} ({card_now(c, srcs, got)})" if his(c)
-                         else f"- {cat(c)}: not connected - the browser reaches its site, or its Connect card connects it" for c, k in hit]
+                         else f"- {cat(c)}: not connected - {connect_by(c)}, or the browser reaches its site" for c, k in hit]
+                heads = [f'{h} - {connect_by(c)}' if k and __import__('taskuary.connectorcatalog', fromlist=['x']).signed_out(c) else h for h, (c, k) in zip(heads, hit)]
                 heads = [h + (f' - live chat history: {chatread.TOOL}' if c['ConnectorId'] in history else
                               f' - {w}' if not k and (w := way_in(c['Type'])) else '') for h, (c, k) in zip(heads, hit)]
             own.update({n: f"{systemtools.spec(n)[0]} {systemtools.on(n, cards)}" for n in systemtools.names(cards)})

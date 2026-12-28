@@ -13,7 +13,9 @@ export const glider = (view, conv, { find = (el) => (el?.isConnected ? el : null
   let runs = [], mark = null, until = -Infinity, off = null;      // `off`: how far it was from its place as the glide was put off (bare)
   // ...the last row that is drawn: one not born yet stands in the page and has no place on it
   const foot = () => [...conv.querySelectorAll("[data-tq-item]")].findLast((r) => r.getClientRects().length) || null;
-  const top = (el) => el.getBoundingClientRect().top - view.getBoundingClientRect().top;
+  // Sending a reply can remove the banner above the chat while the scroll offset
+  // changes. Animate only the distance the row actually moved on screen.
+  const top = (el) => el.getBoundingClientRect().top;
   // ...what is laid out, whatever is painted: every place is read with the glide off, and it goes on where it was
   const painted = () => { if (!runs.length) return 0; const m = /matrix\(([^)]*)\)/.exec(getComputedStyle(conv).transform || ""); return m ? Number(m[1].split(",")[5]) || 0 : 0; };
   const left = () => (off ?? painted());

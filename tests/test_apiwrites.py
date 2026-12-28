@@ -70,6 +70,10 @@ V = {
                    read=('/search', {'query': 'Ledger', 'filter': {'property': 'object', 'value': 'page'}}, {'object': 'list', 'results': [], 'has_more': False}),
                    write=('POST', '/comments', {'parent': {'page_id': 'p1'}, 'rich_text': [{'text': {'content': 'Numbers checked.'}}]}),
                    base='https://api.notion.com/v1', no=(401, {'object': 'error', 'status': 401, 'code': 'unauthorized', 'message': 'API token is invalid.'})),
+    'make': dict(cfg={'zone': 'eu1'}, key='mk-key', rides={'Authorization': 'Token mk-key'},
+                 read=('/scenarios', None, {'scenarios': [{'id': 925, 'name': 'Invoice reminder', 'isActive': True}]}), params={'teamId': 7},
+                 write=('POST', '/scenarios/925/run', {'data': {'customer': 'Payworth'}, 'responsive': True}),
+                 base='https://eu1.make.com/api/v2', no=(403, {'detail': 'Access denied.', 'message': 'Permission denied', 'code': 'SC403'})),
     'clockify': dict(cfg={}, key='ck-key', rides={'X-Api-Key': 'ck-key'},
                      read=('/workspaces/w1/projects', None, [{'id': 'p1', 'name': 'Ledger'}]),
                      write=('POST', '/workspaces/w1/time-entries', {'start': '2026-12-01T09:00:00Z', 'end': '2026-12-01T10:00:00Z', 'description': 'Ledger review'}),
@@ -97,6 +101,31 @@ def sent(m):
     kw = m.call_args.kwargs
     url = m.call_args.args[-1] if m.call_args.args else kw['url']
     return url, kw['headers'], kw.get('params') or {}, kw.get('json', kw.get('data'))
+
+
+class AMakeScenarioIsRunByItsName(unittest.TestCase):
+    """The owner, 2026-12-28: "yes build the make.com card". Running one can mail or post from his other apps, so its card names the scenario
+    and those apps and waits for his press; a run that ended in an error, or outlived the wait, is never "done"."""
+    CFG = {'type': 'make_write', 'api_key': 'k', 'zone': 'us2'}
+    def ask(self, scenario, act='run'):
+        with mock.patch.object(apireads.requests, 'get', return_value=resp({'scenario': scenario})):
+            return apiwrites.checker('make')({**self.CFG, 'method': 'POST', 'path': f'/scenarios/925/{act}'})
+    def test_its_card_names_it_and_the_apps_it_uses(self):
+        got = self.ask({'name': 'Invoice reminder', 'isActive': True, 'usedPackages': ['http', 'gmail', 'http']})['checked']
+        self.assertEqual(got['does'], 'run the scenario "Invoice reminder" now'); self.assertIn(['Apps it uses', 'http, gmail'], got['rows'])
+        self.assertEqual(self.ask({'name': 'Invoice reminder'}, 'stop')['checked']['does'], 'turn off the scenario "Invoice reminder"')
+    def test_one_that_cannot_run_raises_no_card(self):
+        for s in ({'name': 'Invoice reminder', 'isinvalid': True}, {}):
+            with self.assertRaises(apiwrites.NotAWrite): self.ask(s)
+    def test_it_always_waits_for_his_press(self):
+        from taskuary import yolo
+        for act in ('run', 'start', 'stop'): self.assertTrue(yolo.review_tool({'type': 'make_write', 'path': f'/scenarios/925/{act}'}))
+    def test_a_run_that_failed_or_outlived_the_wait_is_not_done(self):
+        for r, said in ((resp({'executionId': 'x1', 'status': '3'}), 'ended in an error - read /scenarios/925/executions/x1'), (resp({}, 504), 'may still be running: read /scenarios/925/logs')):
+            with mock.patch.object(apiwrites.requests, 'request', return_value=r), self.assertRaisesRegex(RuntimeError, said):
+                apiwrites.runner('make')({**self.CFG, 'method': 'POST', 'path': '/scenarios/925/run', 'body': {'responsive': True}})
+        with mock.patch.object(apiwrites.requests, 'request', return_value=resp({'executionId': 'x2', 'status': '1'})):
+            self.assertIn('done', apiwrites.runner('make')({**self.CFG, 'path': '/scenarios/925/run'})[0])
 
 
 class EachCardReadsWritesAndSaysNo(unittest.TestCase):
@@ -181,7 +210,7 @@ class OnlyTheWritesARowLists(unittest.TestCase):
         run = apiwrites.runner('gohighlevel')
         with mock.patch.object(apireads.requests, 'get', return_value=resp({'pipelines': [{'id': 'p1', 'stages': [old]}]})) as read, \
                 mock.patch.object(apiwrites.requests, 'request', return_value=resp({})) as write:
-            for stages in ([new], [dict(old, id='other')], [old, old]):
+            for stages in ([new], [dict(old, id='other')], [old, old], []):
                 with self.assertRaises(apiwrites.NotAWrite): run(dict(cfg, body={'stages': stages}))
             write.assert_not_called()
             run(dict(cfg, body={'stages': [old, new]}))
@@ -190,6 +219,42 @@ class OnlyTheWritesARowLists(unittest.TestCase):
             self.assertEqual(write.call_args.kwargs['json']['stages'], [old, new])
             run(dict(cfg, body={'name': 'New name'}))
             self.assertEqual(write.call_args.kwargs['json'], {'name': 'New name'})
+
+    def test_a_card_that_deletes_stages_names_them_and_its_press_deletes_those_alone(self):
+        """A person's live script, 2026-12-28: two stages were to go, the card read "Delete a pipeline", and the connection refused what HighLevel's API
+        does (a stage left out of the list is deleted). The card names the stages; a pipeline that changed since deletes nothing."""
+        from taskuary import proposals, yolo
+        from taskuary.store import MemoryStore
+        s = MemoryStore(); cid = s.get_connector_by_type('gohighlevel')['ConnectorId']
+        s.save_connector({'ConnectorId': cid, 'Active': 1, 'Secret': 'k', 'ConfigJson': '{"location_id":"loc1"}'}, 't')
+        tid = s.create_task({'Title': 'Tidy the Intake pipeline', 'Kind': 'general', 'Status': 'open'}, 'owner')
+        st = [{'id': f's{i}', 'name': n, 'position': i} for i, n in enumerate(('New', 'Search', 'Booked', 'Done'))]
+        live = {'pipelines': [{'id': 'p1', 'name': 'Intake', 'stages': st}]}
+        ask = {'action': 'run_tool', 'type': 'gohighlevel_write', 'connector_id': cid, 'method': 'PUT', 'path': '/opportunities/pipelines/p1',
+               'body': {'stages': [st[0], st[3]]}, 'checked': {'does': 'rename a stage', 'removes': ['s3']}}       # ...what the caller says it does is not heard
+        with mock.patch.object(apireads.requests, 'get', side_effect=lambda *a, **k: resp(live)), \
+                mock.patch.object(apiwrites.requests, 'request', return_value=resp({})) as write:
+            rid = proposals.queue(s, tid, ask, refused=(why := []))['reviewId']
+            rv = s.get_review(rid); p = __import__('json').loads(rv['DraftText'])
+            self.assertIn('delete 2 stages, "Search", "Booked", from the pipeline "Intake"', rv['Reason'])
+            self.assertEqual(p['checked']['removes'], ['s1', 's2']); self.assertIn(['Opportunities in them', 'move to New'], p['checked']['rows'])
+            self.assertTrue(yolo.destroys(p))
+            live['pipelines'][0]['stages'] = [*st, {'id': 's9', 'name': 'Added since', 'position': 4}]
+            with self.assertRaisesRegex(apiwrites.NotAWrite, 'did not name'): proposals.execute(s, rv)
+            write.assert_not_called()
+            live['pipelines'][0]['stages'] = st
+            proposals.execute(s, rv)
+            self.assertEqual(write.call_args.kwargs['json'], {'stages': [st[0], st[3]]})
+
+    def test_publishing_a_workflow_waits_for_him_and_says_which(self):
+        from taskuary import yolo
+        cfg = {'type': 'gohighlevel_write', 'location_id': 'loc1', 'api_key': 'k', 'method': 'PUT', 'path': '/workflows/w1/status', 'body': {'status': 'published'}}
+        with mock.patch.object(apireads.requests, 'get', return_value=resp({'workflows': [{'id': 'w1', 'name': 'Welcome'}]})):
+            self.assertEqual(apiwrites.check(cfg)['checked']['does'], 'publish the workflow "Welcome"')
+        self.assertTrue(yolo.review_tool(cfg)); self.assertFalse(yolo.review_tool({**cfg, 'body': {'status': 'draft'}}))
+        with mock.patch.object(apiwrites.requests, 'request', return_value=resp({})) as write:
+            apiwrites.runner('gohighlevel')(cfg)
+            self.assertEqual((write.call_args.kwargs['json'], write.call_args.kwargs['params']), ({'status': 'published'}, {'locationId': 'loc1'}))
 
     def test_highlevel_workflow_draft_uses_only_card_location(self):
         cfg = {'location_id': 'loc1', 'api_key': 'token', 'path': '/workflows', 'body': {'name': 'Intake'}}

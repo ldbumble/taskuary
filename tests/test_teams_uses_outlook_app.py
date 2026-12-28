@@ -31,3 +31,15 @@ def test_its_sign_in_uses_the_outlook_app():
     assert r.status_code == 200, r.text
     assert APP in json.dumps(r.json()) and TENANT in json.dumps(r.json())
     assert not json.loads(s.get_connector(teams)['ConfigJson'] or '{}').get('client_id')     # borrowed, never copied onto the Teams card
+
+
+def test_teams_does_not_silently_select_acropora_from_outlook():
+    from taskuary import msauth
+    s, teams = _world()
+    s.merge_connector_config(s.connectors_by_type('outlook')[0]['ConnectorId'], msauth.acropora_app('outlook'))
+    with mock.patch.object(server, 'store', s), mock.patch.object(msauth, 'PUBLIC_CLIENT_ID', ''):
+        client = TestClient(server.app)
+        rows = client.get('/api/connectors').json()
+        rows = rows.get('data', rows) if isinstance(rows, dict) else rows
+        assert next(r for r in rows if r['ConnectorId'] == teams)['MsApp'] == ''
+        assert client.post(f'/api/connectors/{teams}/ms/signin', json={}).status_code == 409

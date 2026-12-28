@@ -1,4 +1,4 @@
-"""Sign in with Microsoft - Graph for a regular user, through the company's OWN app registration.
+"""Sign in with Microsoft - Graph for a regular user, through a chosen public app registration.
 
 The Outlook card used to need an app registration with a client secret and admin-consented APPLICATION permissions - a
 tenant owner's road. This is the other one, the one Thunderbird / Apple Mail / rclone take: a PUBLIC client (no secret)
@@ -6,9 +6,8 @@ that the person signs in to in the system browser - the OAuth authorization-code
 server on a loopback redirect (REDIRECT_PATH) - their own account, consent to THEIR OWN mailbox. We keep the refresh token
 as the card's secret and mint access tokens from it silently from then on.
 
-THE APP IS THE PERSON'S OWN (the owner, 2026-11-05: "i want companies to be able to access their own taskuary and connect
-themselves. they can create their own app"; 2026-11-09: the same for a regular Outlook.com / Hotmail person). Taskuary ships no
-Microsoft app id: a company's IT registers one in its own Entra ID (single tenant), a person with a personal Microsoft account
+By default each card uses the user's own registration. Acropora is an explicit alternative.
+For a custom registration, a company's IT registers one in its own Entra ID (single tenant), a person with a personal Microsoft account
 registers one in the free directory an Azure free account gives them (Microsoft stopped registering apps outside a directory in
 June 2024), open to "Any Entra ID Tenant + Personal Microsoft accounts". Either way: "Mobile and desktop applications" redirect
 http://localhost/api/ms/callback, public client flows on, the delegated scopes below; the card carries its client_id and - for a
@@ -73,9 +72,16 @@ def granted(cfg, scope: str):
     if not g: return None
     return scope.lower() in {s.lower().rpartition('/')[2] for s in g.split()}
 def card_of(cfg) -> str: return 'Teams' if (cfg or {}).get('_kind') == 'teams' else 'Outlook'   # whose sign-in this is, said
-# NO SHARED DEFAULT: a company signs in through its own registration (the card's client_id and tenant_id); a self-hoster may name
-# one for the whole install. A card that signed in before this through the app Taskuary used to ship keeps its token, but its
-# refresh now asks for the company's own app (NO_APP) - a line on the card, never a crash.
+# This public client is never a fallback for an existing card or a missing configuration.
+ACROPORA_CLIENT_ID = '43989213-8a43-4b6e-bd65-941fd906cf68'
+# Set True in a release only after Entra shows the app's verified publisher badge.
+ACROPORA_PUBLISHER_VERIFIED = False
+
+
+def acropora_app(kind):
+    return {'client_id': ACROPORA_CLIENT_ID, 'tenant_id': 'organizations' if kind == 'teams' else 'common'}
+
+
 PUBLIC_CLIENT_ID = os.getenv('TASKUARY_MS_CLIENT_ID', '').strip()
 NO_APP = ("the {card} card needs your own Microsoft app (your company's, or one you register for free for an Outlook.com account) - "
           "enter its Application (client) ID on the card (the steps are there), then sign in with Microsoft")

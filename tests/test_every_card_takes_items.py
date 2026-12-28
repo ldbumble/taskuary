@@ -10,12 +10,12 @@ systemtools.writes) and every tool of Taskuary's own that raises a card (agentto
 - an item that fails is shown failed on its row, the others' results kept;
 - `versions` on every card with words: he picks one, only it goes.
 No browser, no model. Invented people only."""
-import json, threading
+import json, re, threading
 from unittest import mock
 
 import pytest
 
-from taskuary import agenttools, bulkcard, docsync, reports, server, systemtools, verdicts
+from taskuary import agenttools, apiwrites, bulkcard, docsync, reports, server, systemtools, verdicts
 from tests.contract.test_five_deletes_are_one_card_one_press_contract import Held, OWNER, live, one_card, run, shaped
 from test_agent_toolbox import hdr
 from test_bulk_card import c, world
@@ -49,6 +49,8 @@ def _call(s, t):
     base = {**systemtools.back(t, docsync.system_call(t, cid, [f for f in fields if f not in FILES])),
             **{k: v for k, v in {**SHAPED, **({'item': '4412'} if reports.card_of(t) == 'monday' else {})}.items() if k in fields}}
     own = [k for k in base if k not in ('connector_id', 'type')]
+    # ...a listed API's write differs by what it sends: a method or path of its own making is refused before its card (apiwrites.NotAWrite)
+    if systemtools.type_of(t) in {apiwrites.rtype(x) for x in apiwrites.types()} and isinstance(base.get('body'), dict): return {**base, 'path': re.sub(r'<[^>]*>', '12', base['path'])}, 'body'
     vary = next((k for k in own if k not in SHAPED and isinstance(base[k], str) and base[k].strip()), None) \
         or next((k for k in own if isinstance(base[k], str) and base[k].strip()), None) \
         or next((k for k in own if isinstance(base[k], int) and not isinstance(base[k], bool)), None)
@@ -58,6 +60,7 @@ def _call(s, t):
 def _values(base, vary, n=3):
     "Each item's own value of the field it varies."
     v = base[vary]
+    if isinstance(v, dict): return [{**v, 'note': f'part {i + 1}'} for i in range(n)]
     return [v + i + 1 if isinstance(v, int) else f'{v} {i + 1}' for i in range(n)]
 def _items(base, vary): return [{vary: x} for x in _values(base, vary)]
 def _mark(vary, x): return json.dumps({vary: x})[1:-1]           # ...how an item's own value reads in what its executor was handed

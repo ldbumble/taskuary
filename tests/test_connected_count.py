@@ -110,7 +110,12 @@ def test_a_rejected_token_reads_signed_out_on_its_card_and_clears_when_it_works_
     chatgpt = _card(s, 'chatgpt', Active=1, Secret='rt')
     s.touch_connector(chatgpt, 'the ChatGPT sign-in has lapsed - sign in again on the ChatGPT card')
     assert _api(s)[chatgpt]['State']['state'] == 'signed_out'
-    for err in ('GitHub refused the read (permissions or rate limit)', 'timed out after 401 seconds'):
+    # ...in this app's own words for it too, and on the day a token's service said it ends, before any press fails on it (2026-12-28)
+    for err in ('LinkedIn refused the token (401): The token used in the request has expired.', 'Jira said 401 - check the API token'):
+        assert cc.signed_out({'Active': 1, 'LastError': err}), err
+    for at, out in (('2026-01-01T00:00:00+00:00', True), ('2999-01-01T00:00:00+00:00', False), ('', False)):
+        assert cc.signed_out({'Active': 1, 'ConfigJson': json.dumps({'expires_at': at})}) is out, at
+    for err in ('GitHub refused the read (permissions or rate limit)', 'timed out after 401 seconds', 'LinkedIn refused the token (403): no scope'):
         assert not cc.signed_out({'Active': 1, 'LastError': err}), err
 
 

@@ -211,6 +211,10 @@ def _status(e):
     if m: return int(m.group(1))
     # ...and an API that answers 200 with its own word for it: Slack's "invalid_auth" was printed to the owner as it came
     return 401 if _AUTH_WORDS.search(str(e)) else None
+def turned_away(e) -> bool:
+    """Did the system refuse the sign-in itself (a 401), however this app words it: "LinkedIn refused the token (401)", "Jira said 401" - an
+    expired LinkedIn token read as a card still connected, and its agent went to the website (the owner, 2026-12-28)."""
+    return 401 in (_status(e), getattr(e, 'status', None)) or bool(re.search(r'\(401\)|\b(?:said|answered) 401\b', str(e)))
 
 
 def plain_failure(e: Exception, signin: bool = False) -> str:

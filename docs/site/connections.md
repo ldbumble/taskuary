@@ -58,8 +58,13 @@ usually `report` and `tool`.
 
 ### How Microsoft sign-in works
 
-**Outlook and Teams sign in through your own Microsoft app.** Taskuary ships no Microsoft app of
-its own, so nothing goes through anybody else's Azure. At a company, your IT registers one app in
+**Outlook and Teams use your own Microsoft app by default.** To skip registration, choose
+**Use Acropora Email** on the Outlook or work or school Teams card. Microsoft has not yet
+verified the publisher. Review the permissions on Microsoft's sign-in page. Your organization
+may require admin approval. Each card asks for its own permissions and saves the choice
+after sign-in succeeds. Sign out to change apps.
+
+**Register your own** keeps sign-in under your own registration. At a company, your IT registers one app in
 your Microsoft Entra ID, once, and every Outlook and Teams card in the company uses it. With an
 Outlook.com, Hotmail or Live account you register your own, free, in about five minutes. The card
 shows these steps until its Application (client) ID is filled in:
@@ -134,9 +139,7 @@ Conditional Access policy.
   browser goes to `http://localhost/api/ms/callback`: if the page says it can't connect, that is
   expected - the approval is done. Then press Sign in with Microsoft again.
 
-**A card that signed in before Taskuary stopped shipping a Microsoft app** keeps its sign-in on
-record but reads nothing until its company's app is on it: the card says so, shows the steps, and
-signing in again with its own app's ID picks up where it left off. Nothing already in Taskuary is lost.
+**If an older card has no app**, choose a registration and sign in again. Existing messages stay in Taskuary.
 
 :::note For an IT admin
 - **AADSTS50011** (the redirect URI does not match): the app does not list
@@ -185,7 +188,7 @@ A Gmail card has two ways in, and you can use either.
 | **Sign in with Google** | Mail in and replies out, the calendar (read, accept and decline invites, set up meetings) and your contacts | A Google client of your own, made once in Google Cloud |
 | **App Password** | Mail in and replies out, nothing else | 2-Step Verification on the account, then [myaccount.google.com/apppasswords](https://myaccount.google.com/apppasswords) |
 
-**Taskuary ships no Google client**, as it ships no Microsoft app: the sign-in runs through one you
+**Taskuary ships no Google client**: the sign-in runs through one you
 make, so Google's consent page carries your name and nothing passes through anybody else's project.
 The card lists the steps where you paste the result. They take about five minutes, once:
 
@@ -778,7 +781,8 @@ Some take more than a key, and the card asks for each piece:
 Some of these cards also write, through the same key, and only the writes the card lists: Clockify time
 entries and projects, Square customers and invoices, a Shopify Admin GraphQL call, Notion pages, edits and
 comments, a text from your Textline number, SweepWidget entries and giveaways, a URL or sitemap submitted to
-Bing or to Search Console, and a product added to or removed from Merchant Center. An agent's write is never
+Bing or to Search Console, a product added to or removed from Merchant Center, and a Make.com scenario run, turned
+on or turned off (its card names the scenario and the apps it uses). An agent's write is never
 sent by itself: it waits on its task as a card that shows the method, the address and the body, and your
 press sends exactly that, once. A schedule never runs one. Where the vendor refuses the key, the card says
 what the key needs and where to fix it. Euka and Square also offer their own MCP servers on the same card.

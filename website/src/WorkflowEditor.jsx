@@ -361,9 +361,13 @@ export default function WorkflowEditor({ sourceId, sources, connectors, types, d
           </Box>
         </Field>
         <Field label="After a successful run" hint="Failures and requests for approval still appear.">
-          <Select size="small" value={typeof cfg.show_result === "boolean" ? String(cfg.show_result) : "auto"}
-            onChange={(e) => set("show_result", e.target.value === "auto" ? null : e.target.value === "true")}
+          <Select size="small" value={cfg.keep_open ? "open" : typeof cfg.show_result === "boolean" ? String(cfg.show_result) : "auto"}
+            onChange={(e) => {
+              const value = e.target.value;
+              setCfg((c) => ({ ...c, keep_open: value === "open", show_result: ["true", "false"].includes(value) ? value === "true" : null }));
+            }}
             inputProps={{ "aria-label": "After a successful run" }} fullWidth>
+            <MenuItem value="open">Keep the task open for my decision</MenuItem>
             <MenuItem value="true">Keep the result until I read it</MenuItem>
             <MenuItem value="false">Clear the task when the work is done</MenuItem>
             <MenuItem value="auto">Automatic (let the agent decide, clear step-only runs)</MenuItem>

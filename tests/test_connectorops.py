@@ -80,10 +80,10 @@ def test_bulk_alias_checks_each_path_and_keeps_each_body():
 
 
 @pytest.mark.parametrize('path', ['/auth/login', '/users/sign_in', '/accounts/log-in'])
-def test_api_only_logins_have_no_exception(path):
+def test_a_connected_login_page_names_its_tools_until_the_call_says_what_they_cannot_do(path):
     store, tid = connected('gohighlevel')
     url = 'https://accounts.gohighlevel.com' + path
-    assert 'gohighlevel_read' in browsergate.login_route(store, tid, url, 'export')
+    assert 'gohighlevel_read' in browsergate.login_route(store, tid, url) and not browsergate.login_route(store, tid, url, 'export')
     for command in ('open', 'tab new'):
         denied = browsergate.check(store, tid, 'test', f'agent-browser {command} {url}')
         assert 'gohighlevel_read' in denied['hookSpecificOutput']['permissionDecisionReason']

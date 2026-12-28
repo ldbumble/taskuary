@@ -3,7 +3,7 @@ the first press, a question replaced meanwhile, a delivery that fails, is not he
 a restart in the middle of the typing. Each door SHOWS him the question first (`show`) and answers with what that screen holds - the page's read, the message the phone sent -
 never with a name the test hands it. A new door is a row in DOORS. The page's own box, rendered, is website/test/oneChatReader.test.mjs: both read
 tests/fixtures/box_answer.json, the body it posts."""
-import json, time
+import json, threading, time
 from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
@@ -365,3 +365,33 @@ def test_answer_it_waits_for_his_words_only_once_it_reached_his_phone(w):
     # ...it goes again once the link takes it, and then his next line is the answer
     with out_there(): ra.flush_owed(w.s)
     assert 'What should I tell' in SENT[-1]; reply(w, 'Pro'); assert len(w.p.typed) == 1 and not waits(w)
+
+
+@pytest.fixture
+def held(w, monkeypatch):
+    "The message asking for his words, held on its way out: `got` is set as it leaves, and it arrives once `go` is."
+    h = SimpleNamespace(got=threading.Event(), go=threading.Event())
+    def wa(s, chat, text, *a, **k):
+        if 'What should I tell' in text and not h.got.is_set(): h.got.set(); assert h.go.wait(20)
+        SENT.append(text); return {'ok': True}
+    monkeypatch.setattr(messengers, 'wa_send', wa); monkeypatch.setattr(messengers, 'react', lambda *a, **k: None); return h
+def aside(f, *a): t = threading.Thread(target=f, args=a, daemon=True); t.start(); return t
+
+
+def test_a_line_he_wrote_before_he_was_asked_for_his_words_is_not_the_answer(w, held):
+    t = asks(w, None); tapped(w); pick, heard = number(w, 'Answer it'), []
+    def brain(system, user, **kw): heard.append(user); return 'Noted.'
+    with mock.patch.object(concierge, '_brain_for', return_value=brain):
+        one = aside(ra._locked_respond, w.s, 'whatsapp', 'chat1', pick, None); assert held.got.wait(20)
+        two = aside(ra._locked_respond, w.s, 'whatsapp', 'chat1', 'What is on my calendar?', None); time.sleep(.3)
+        held.go.set(); one.join(30); two.join(30)
+    assert not w.p.typed and waits(w) == [t] and heard and not w.s.get_setting(f'{ra.ANSWER_KEY}:whatsapp:chat1')
+
+
+@pytest.mark.parametrize('cmd', ['/stop', '/next'])
+def test_a_message_that_lands_after_he_moved_on_asks_for_no_answer(w, held, cmd):
+    t = asks(w, None); tapped(w); pick = number(w, 'Answer it')
+    with mock.patch.object(messengers, 'wa_send', side_effect=RuntimeError('the link is down')), mock.patch.object(ra, 'RETRY_PAUSES', ()): tried(ra.respond, w.s, 'whatsapp', 'chat1', pick, None)
+    late = aside(ra.flush_owed, w.s); assert held.got.wait(20)
+    ra.respond(w.s, 'whatsapp', 'chat1', cmd, None); held.go.set(); late.join(30)
+    assert not w.s.get_setting(f'{ra.ANSWER_KEY}:whatsapp:chat1') and not w.p.typed and waits(w) == [t]

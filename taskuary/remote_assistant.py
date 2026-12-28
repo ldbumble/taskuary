@@ -897,7 +897,8 @@ def _locked_respond(store, channel: str, chat: str, question: str, connector_id:
             with _locks_guard: _turns[key] = ev
             said = getattr(_SAID, 'n', 0)
             try:
-                respond(store, channel, chat, question, connector_id, poll=poll, cancel=ev, heard=spoken, closed=closed, images=images, late=late)
+                respond(store, channel, chat, question, connector_id, poll=poll, cancel=ev, heard=spoken, closed=closed, images=images, late=late,
+                        said_at=min(heard, float(arrived) + 1) if arrived else heard)         # WhatsApp's stamp is a whole second
                 # ...A TURN THAT SAID NOTHING SAYS SO (walk 10, 2026-11-23: a photo and "what is this?" got a thumb, six model calls and then
                 # silence, with nothing in the log): one line with the way on, and why in the log - never a turn that just stops
                 if getattr(_SAID, 'n', 0) == said and not ev.is_set():
@@ -1133,11 +1134,12 @@ def walk(store, actor: str = 'owner', opener: bool = True) -> str:
 
 
 def respond(store, channel: str, chat: str, question: str, connector_id: int, poll: bool = False, cancel=None, heard: bool = False,
-            closed: list = None, images: list = None, late: str = ''):
+            closed: list = None, images: list = None, late: str = '', said_at: float = None):
     """Answer synchronously; the poller runs this on a serialized background worker. `cancel` is set when a pick
     arrives behind this turn: the model's answer is dropped, never sent after the pick's.
     `images`: the pictures the owner sent with it, kept under attachments/ - shown to the Assistant as the desktop's are, and named
-    to an agent the words go on to - as files beside the words (a hand-off's `files`, Continue's `images`), named in a prompt only (with_files)."""
+    to an agent the words go on to - as files beside the words (a hand-off's `files`, Continue's `images`), named in a prompt only (with_files).
+    `said_at`: when he wrote it - a line that waited behind the turn before it is no answer to what that turn asked."""
     from . import concierge, general
     images = list(images or [])
     if images and not str(question or '').strip(): question = PICTURE_ONLY
@@ -1235,9 +1237,10 @@ def respond(store, channel: str, chat: str, question: str, connector_id: int, po
             # ...the line after Answer it is that question's answer - a slash command is still a command, and lets the question go
             told_ = str(store.get_setting(f'{ANSWER_KEY}:{channel}:{chat}') or '')
             if told_: store.set_setting(f'{ANSWER_KEY}:{channel}:{chat}', '', 'assistant')
-            if told_ and not picked and slash_word(question) not in (*_NAVIGATION, 'cancel'):
+            told = json.loads(told_ or '{}')
+            if told and not picked and (said_at or time.time()) >= told.get('at', 0) and slash_word(question) not in (*_NAVIGATION, 'cancel'):
                 forget_offered(store, channel, chat)
-                send(store, channel, chat, _tell_answer(store, json.loads(told_), question, 'owner', images), connector_id)
+                send(store, channel, chat, _tell_answer(store, told, question, 'owner', images), connector_id)
                 return
             # ...and the line after Send to agent is what the agent should do: its words lead the hand-off (the owner, 2026-10-23)
             hand = str(store.get_setting(f'{AGENT_KEY}:{channel}:{chat}') or '')
@@ -1429,7 +1432,7 @@ def answer_the_agent(store, item: dict | None, words: str, picked: bool, actor: 
 
 def _ask_answer(store, on: dict) -> str:
     "ANSWER IT with no words yet: they are asked for, and the question they are for is kept with the chat once this has reached it (keep_offered) - his next line is its answer, never another's."
-    if on.get('target'): _ACTS.answer = {k: on.get(k) for k in ('tid', 'target', 'agent')}
+    if on.get('target'): _ACTS.answer = {**{k: on.get(k) for k in ('tid', 'target', 'agent')}, 'at': time.time()}
     return f"What should I tell {on.get('agent') or 'it'}? Say it here and I will pass it straight to the run that is waiting."
 
 
@@ -3323,7 +3326,9 @@ def keep_offered(store, channel: str, chat: str, choices=(), acts=None, asked=No
             store.set_setting(f'{OFFERED_KEY}:{channel}:{chat}', json.dumps(list(choices)), 'assistant')
             store.set_setting(f'{ACTS_KEY}:{channel}:{chat}', json.dumps(acts or {}), 'assistant')
         if asked is not None: store.set_setting(f'{SHOWN_KEY}:{channel}:{chat}', json.dumps(asked), 'assistant')
-        if answer: store.set_setting(f'{ANSWER_KEY}:{channel}:{chat}', json.dumps(answer), 'assistant')
+        # ...asked for (`at`) before his last word here, or in a chat he has since stopped, it is over: a message that lands late asks nothing again
+        if answer and 0 < _sessions(store).get(f'{channel}:{str(chat).strip()}', 0) <= answer['at']:
+            store.set_setting(f'{ANSWER_KEY}:{channel}:{chat}', json.dumps({**answer, 'at': time.time()}), 'assistant')
 def remember_offered(store, channel: str, chat: str, text: str) -> list:
     keep_offered(store, channel, chat, **(o := offers(text))); return o['choices']
 
@@ -3452,7 +3457,7 @@ def flush_owed(store) -> int:
         if rec.get('mid') and not _claim(ch, rec['mid']): continue      # ...or a redelivery of it was answered already
         late = f'Taskuary restarted before I could answer "{_cut(rec.get("words") or "", 80)}" - here is the answer now.'
         threading.Thread(target=_locked_respond, args=(getattr(store, '_store', store), ch, chat, str(rec.get('words') or ''), rec.get('cid')),
-                         kwargs={'images': rec.get('images') or None, 'late': late}, name=f'taskuary-{ch}-owed', daemon=True).start()
+                         kwargs={'arrived': rec.get('at'), 'images': rec.get('images') or None, 'late': late}, name=f'taskuary-{ch}-owed', daemon=True).start()
         n += 1
     for k, rec in ledger(store, LOST_KEY).items():
         ch, chat = k.split(':', 1)

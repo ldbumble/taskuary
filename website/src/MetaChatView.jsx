@@ -192,7 +192,7 @@ export default function MetaChatView({ onOpenTask, active = true }) {
   const back = async (r) => {
     if (!(r.sent ? (await arrived(r.line)) === NEVER : await api.post(`/api/metachat/line/${r.line}`, {}).then(() => true, () => false))) return go();
     const q = r.sent?.target && opened.find((d) => d.target === r.sent.target && waits.some((w) => w.id === d.id)), id = q ? q.id : r.sent?.ask ? "ask" : "";
-    boxes.current[id].take(r.text, (r.files || []).map((f) => ({ path: f, name: fileName(f), key: f, url: "" }))); setAlone(id === "ask"); keep(r.line, null); return go();
+    boxes.current[id].take(r.text, (r.files || []).map((f) => ({ path: f, name: fileName(f), key: f, url: "" }))); if (q) show(q); else setAlone(id === "ask"); keep(r.line, null); return go();
   };
   const has = (data?.talk || []).filter((r) => lines[r.line]).map((r) => r.line).join();
   useEffect(() => { if (has) has.split(",").forEach((id) => keep(id, null)); }, [has, keep]);

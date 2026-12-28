@@ -107,7 +107,7 @@ test("his typed words outlive another decision, a slow send and an answer given 
 
   // ...one refused stands with why, whole, and is his to take back into that box
   world.answer = () => { throw no(409, "Not now."); }; sendIt(el); const back = await until(() => $(el, "[data-tq-meta-back]")); assert.equal(box(el).value, ""); assert.match($(el, "[data-tq-meta-under]").textContent, /Not now\./);
-  assert.deepEqual(onWay().map((l) => [l.text, l.to, l.target]), [["Basic", 4, "q1#1"]]); type(box(el), "for a year"); fire(back, "click"); await until(() => !onWay().length); assert.equal(box(el).value, "Basic\nfor a year");
+  assert.deepEqual(onWay().map((l) => [l.text, l.to, l.target]), [["Basic", 4, "q1#1"]]); type(box(el), "for a year"); await showIt(el, other.id); await until(() => !to(el)); fire(back, "click"); await until(() => !onWay().length && to(el)); assert.match(to(el), /Renew the plan/, "with that question on the table again"); assert.equal(box(el).value, "Basic\nfor a year");
   // ...one that never arrived goes again by the name it had, and stands until the server's row of it is read
   type(box(el), "Basic"); world.posts = []; world.answer = noAnswer; sendIt(el); const retry = await until(() => $(el, "[data-tq-meta-again]")); assert.match($(el, "[data-tq-meta-under]").textContent, /did not arrive/);
   let done; world.answer = () => new Promise((r) => { done = r; }); fire(retry, "click"); await until(() => done);

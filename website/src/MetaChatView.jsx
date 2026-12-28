@@ -6,7 +6,7 @@ import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Box, Button, CircularProgress, TextField, Typography } from "@mui/material";
 import api from "./api";
 import SendIcon from "@mui/icons-material/Send";
-import { lineName, sayLine } from "./answerAgent.js";
+import { lineName } from "./answerAgent.js";
 import { openAppLink } from "./appLinks.js";
 import { Conversation, useConversation } from "./GeneralWorkspace.jsx";
 import HeldStart from "./HeldStart.jsx";
@@ -70,7 +70,7 @@ function Composer({ to, open, on, ask, qs, busy, onSend, onTurn, hold }) {
   hold.current[to?.id || ""] = { take: (words, files) => { back(words); pics.put(files); } };
   const turn = () => { if (off) { hold.current[""].take(text, pics.imgs); type(""); pics.clear(); } onTurn(to ? to.id : ""); };
   return <Box {...pics.drop} sx={{ display: on ? "block" : "none" }}>
-    {(to || ask) && <Typography component="div" data-tq-meta-to="" sx={{ fontSize: 12.5, color: DIM, mb: 0.5, display: "flex", gap: 1, flexWrap: "wrap" }}>
+    {on && (to || ask) && <Typography component="div" data-tq-meta-to="" sx={{ fontSize: 12.5, color: DIM, mb: 0.5, display: "flex", gap: 1, flexWrap: "wrap" }}>
       <span data-tq-meta-unsent={off ? "" : undefined}>{off ? "This question no longer waits. These words were not sent." : to ? `Your answer to ${to.title}` : "To MetaChat. No agent gets this."}</span>
       <Box component="button" type="button" data-tq-meta-aside="" onClick={turn} sx={{ ...link, fontSize: 12.5 }}>{off ? "Move them to MetaChat" : to ? "Ask MetaChat instead" : "Answer this question"}</Box></Typography>}
     <ImageTray pics={pics} />
@@ -119,7 +119,7 @@ function Receipt({ r, onOpenTask, onPicked }) {
 
 // ONE DECISION OF HIS HISTORY: whose it is, then its task's own card, wherever it now stands - waiting, pressed, failed, answered in its task. `open`:
 // the server still counts it as waiting. Its task is read while something can still come of it and MetaChat is on his screen, never after
-function Decision({ d, open, active, onSettled, onOpenTask, focus, onAsks }) {
+function Decision({ d, open, active, onSettled, onOpenTask, focus, onAsks, onSend }) {
   const [over, setOver] = useState(false), live = active && (open || !over);
   const { list, load, failed } = useConversation(d.tid, live), [read, setRead] = useState(false), changed = useNewest(() => { load(); });
   const card = cardIn(list, d), ask = card ? null : askIn(list, d), trust = d.sort === "trust", land = d.sort === "land", permit = d.sort === "permit";
@@ -140,7 +140,7 @@ function Decision({ d, open, active, onSettled, onOpenTask, focus, onAsks }) {
   useEffect(() => { if (focus) { head.current?.focus({ preventScroll: true }); bring(); } }, [focus]);
   // ...and once more as its card is in, unless he has gone elsewhere meanwhile
   useEffect(() => { if (focus && found && document.activeElement === head.current && box.current.parentElement.scrollTop === at.current) bring(); }, [found]);   // eslint-disable-line react-hooks/exhaustive-deps
-  const answer = async (text) => { try { await sayLine(d.tid, { text, target: d.target }); } finally { load(); } };
+  const answer = async (text) => { try { await onSend({ line_id: lineName(), text, to: d.tid, target: d.target }); } finally { load(); } };
   const draw = (c) => chatCard(c, { tid: d.tid, onChanged: changed, letterOf: slotsOf(c), extra: (n) => (n.type === "reply" ? { closeout: (c.rows || []).find((r) => closeoutOf(r)) || null } : {}) });
   const landing = <LandingCard taskId={d.tid} inChat onChanged={changed} rev={list?.rev || ""} />;
   const said = (w) => <Typography data-tq-meta-over="" sx={{ fontSize: 13.5, color: DIM }}>{w}</Typography>;
@@ -174,8 +174,9 @@ function ShowButton({ d, onShow }) {
 function Now({ data, old, open, onOpen, onShow, onOpenTask, children }) {
   const { needs, rest } = headline(data || {}, old), left = leftIn(data?.inbox), row = (k, name, does, press) => <div key={k} className="tq-mt-row"><span className="tq-mt-name" title={name}>{name}</span><span className="tq-mt-does" title={does}>{does}</span>{press}</div>;
   return <section className="tq-mt" data-tq-meta-now="" aria-label="What is going on"><div className="tq-mt-wrap">
-    <h1><button type="button" className="tq-mt-head" data-tq-meta-fold="" aria-expanded={open} onClick={onOpen}>
-      <span aria-live="polite" data-tq-meta-head="">{!data ? (old ? rest : "Reading what is waiting…") : <>{needs && <b>{needs}</b>}{needs && rest && " "}{rest}</>}</span><i aria-hidden /></button></h1>
+    <h1 className="tq-mt-row"><button type="button" className="tq-mt-head" data-tq-meta-fold="" aria-expanded={open} onClick={onOpen}>
+      <span aria-live="polite" data-tq-meta-head="">{!data ? (old ? rest : "Reading what is waiting…") : <>{needs && <b>{needs}</b>}{needs && rest && " "}{rest}</>}</span><i aria-hidden /></button>
+      <button type="button" className="tq-mt-show" data-tq-meta-new="" onClick={() => openAppLink("#new-task")}>+ {label("new_task")}</button></h1>
     {children}
     {open && !!data && <div className="tq-mt-rows" data-tq-meta-all="">
       {data.decisions.map((d) => row(d.id, d.title, wants(d), <ShowButton d={d} onShow={onShow} />))}
@@ -222,7 +223,7 @@ export default function MetaChatView({ onOpenTask, active = true }) {
         : x.again ? <Unanswered key={`${x.again.id}:again`} said={x.again.state === "failed" ? x.again.why : "This did not finish: Taskuary closed as it was read. What it did by then is not known."} press={label("try_again")} busy={!!going} onPress={() => again(x.again)} />
         : x.receipt ? <Receipt key={x.receipt.id} r={x.receipt} onOpenTask={onOpenTask} onPicked={go} />
         : isDown(history, x.d, waits, settled) ? <Typography key={x.d.id} data-tq-meta-down={x.d.id} sx={{ fontSize: 13, color: DIM, mb: 3 }}>{x.d.title} · {x.d.ref} · still waiting on you</Typography>
-        : <Decision key={x.d.id} d={x.d} open={waits.some((w) => w.id === x.d.id)} active={active} focus={x.d.id === now.id} onSettled={settle} onOpenTask={onOpenTask} onAsks={asked} />))}
+        : <Decision key={x.d.id} d={x.d} open={waits.some((w) => w.id === x.d.id)} active={active} focus={x.d.id === now.id} onSettled={settle} onOpenTask={onOpenTask} onAsks={asked} onSend={send} />))}
       {mine.map((l, i) => <React.Fragment key={l.line_id}><Conversation items={[said[i]]} name="MetaChat" tid={null} />
         {!!data && going !== l.line_id && <Unanswered said="No answer came, so it is not known whether this went." press={label("try_again")} busy={!!going} onPress={() => send(l).catch(() => go())} />}</React.Fragment>)}
       {reply && <Transient slot={slot}><div className="tq-aui-thinking"><PendingReply /></div></Transient>}

@@ -81,13 +81,16 @@ try {
   await click(`[data-tq-meta-line] [data-tq-meta-show="${id(q)}"]`); await sleep(1200); await click(`[data-tq-meta-decision="${id(q)}"] button, [data-tq-meta-decision="${id(q)}"] [role=button], [data-tq-meta-decision="${id(q)}"] [role=radio]`, /Basic/); await sleep(3000);
   say("answered by its choice", await card(id(q))); await shot("10-answered-1440"); await look(430, "dark"); await shot("10-answered-430-dark");
   // ...Show pressed ON the phone's width: the card he asked for is whole in view, above the waiting line
-  await look(430, "light"); await click(`[data-tq-meta-line] [data-tq-meta-show="${id2}"]`); await sleep(2000);
+  const q3 = await task("Signage order", "Order the signs", "ask_owner", { question: "Which size should the signs be?" }, true); await sleep(1500);
+  const id3 = (await api("/api/metachat")).decisions.find((d) => d.tid === q3)?.id; await look(430, "light"); await click(`[data-tq-meta-line] [data-tq-meta-show="${id3}"]`); await sleep(2000);
   say("Show on a phone, its card in view", await page.evaluate((i) => { const r = document.querySelector(`[data-tq-meta-decision="${i}"]`).getBoundingClientRect(), h = document.querySelector("[data-tq-meta-history]").getBoundingClientRect();
-    return { top: Math.round(r.top - h.top), below: Math.round(r.bottom - h.bottom) }; }, id2)); await shot("11-shown-on-phone");
+    return { top: Math.round(r.top - h.top), below: Math.round(r.bottom - h.bottom) }; }, id3)); await shot("11-shown-on-phone"); await click("[data-tq-meta-aside]");
   // ...and a line to MetaChat itself, no AI connected: kept, and answered with why
-  await look(1440, "light"); await click("[data-tq-meta-aside]").catch(() => {}); await page.type("[data-tq-meta-words]", "What is left for today?"); await click("[data-tq-meta-send]"); await sleep(3500);
+  await look(1440, "light"); await page.type("[data-tq-meta-words]", "What is left for today?"); await click("[data-tq-meta-send]"); await sleep(3500);
   say("his conversation", (await api("/api/metachat")).talk.map((r) => [r.role, r.text || r.words, r.state || ""].join(" | "))); await shot("12-talk-1440"); await look(430, "light"); await shot("12-talk-430"); await look(1440, "dark"); await shot("12-talk-1440-dark");
   say("line at the end", await line()); say("startup preference untouched", kept === await page.evaluate(() => localStorage.getItem("taskuary.assistantMode")));
+  say("a line on its way, over", await page.evaluate(() => localStorage.getItem("tq-sending")));
   await page.reload({ waitUntil: "domcontentloaded" }); await sleep(3500); say("a reload of #metachat opens it with nothing on the table", await page.evaluate(() => `${location.hash} ${!!document.querySelector("[data-tq-metachat]")} ${document.querySelectorAll("[data-tq-meta-decision]").length}`));
+  await click("[data-tq-meta-new]"); await sleep(1500); say("+ New opens New", await page.evaluate(() => `${location.hash} ${!!document.querySelector("[data-tq-new-sheet], [data-tq-new]")}`)); await shot("13-new");
 } catch (e) { say("STOPPED", String(e.stack || e).slice(0, 900)); await shot("stopped").catch(() => {}); }
 say("page errors", errors); if (process.env.LOG) await writeFile(path.join(OUT, "server.log"), h.log()); await writeFile(path.join(OUT, "README.txt"), said.join("\n") + "\n"); await h.close(); process.exit(0);

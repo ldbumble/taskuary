@@ -153,11 +153,11 @@ test("what the Assistant put to him runs on his press once, and says what came o
   world.talk = [act("done", { said: "TQ-0003 closed." })]; world.rev += 1; done({}); await until(() => /TQ-0003 closed\./.test($(el, "[data-tq-meta-act]").textContent)); assert.ok($(el, "[data-tq-meta-yes]").disabled && $(el, "[data-tq-meta-no]").disabled, "both stay, over");
 });
 
-test("a choice of an agent at rest starts its next turn, as in its own chat, bound to the question he saw", { timeout: 60000 }, async (t) => {
+test("a choice pressed on its card goes the one way his typed answer does, bound to the question he saw", { timeout: 60000 }, async (t) => {
   const q = Q(6, 0); world.decisions = [q]; world.lists[6] = turn(6, asked(0), { resting: true }); world.posts = []; world.rev += 1;
   const page = (await mount())(() => {}), { el } = page; t.after(() => page.close());
   await showIt(el, q.id); await until(() => [...el.querySelectorAll("button")].some((b) => b.textContent.trim() === "Pro")); press(el, "Pro"); await until(() => world.posts.length);
-  assert.deepEqual(world.posts.map(([u, b]) => [u, b.text, b.target]), [["/api/tasks/6/assistant/messages", "Pro", "q1#0"]]);
+  assert.deepEqual(world.posts.map(([u, b]) => [u, b.text, b.to, b.target]), [["/api/metachat/turn", "Pro", 6, "q1#0"]]);
 });
 
 test("a card that cannot be read says so and offers Try again; what waits is asked for until it is read", { timeout: 60000 }, async (t) => {

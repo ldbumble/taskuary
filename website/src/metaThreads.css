@@ -1,7 +1,7 @@
 /* What is going on, over MetaChat (MetaChatView.Now), and what waits, over its box: one line each. */
 .tq-mt { flex: none; background: var(--tq-panel, #fffdfb); border-bottom: 1px solid var(--tq-border, #e1dcd5); padding: 4px 24px; color: var(--tq-text, #262521); }
 .tq-mt-wrap { max-width: 760px; margin: auto; } .tq-mt button, .tq-mt-next button { font: inherit; color: inherit; background: none; border: 0; padding: 0; text-align: left; cursor: pointer; }
-.tq-mt h1 { margin: 0; font-size: 14.5px; line-height: 1.3; font-weight: 500; } .tq-mt h1 b { color: var(--tq-danger, #7a2f3c); font-weight: 600; } .tq-mt .tq-mt-head { display: flex; align-items: center; gap: 10px; min-height: 36px; }
+.tq-mt h1 { margin: 0; font-size: 14.5px; line-height: 1.3; font-weight: 500; } .tq-mt h1 b { color: var(--tq-danger, #7a2f3c); font-weight: 600; } .tq-mt .tq-mt-head { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; min-height: 36px; }
 .tq-mt-head i { flex: none; width: 7px; height: 7px; margin-top: -4px; border: solid currentColor; border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); opacity: .7; } .tq-mt-head[aria-expanded="true"] i { margin-top: 4px; transform: rotate(-135deg); }
 .tq-mt-rows { max-height: 44dvh; overflow-y: auto; padding-bottom: 6px; } .tq-mt-none { margin: 6px 0; font-size: 13.5px; color: var(--tq-muted, #6e685f); }
 .tq-mt-row { display: flex; align-items: center; gap: 14px; min-height: 36px; font-size: 14px; } .tq-mt-name, .tq-mt-does { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -9,5 +9,5 @@
 .tq-mt button:focus-visible, .tq-mt-next button:focus-visible { outline: 2px solid var(--tq-link, #41525f); outline-offset: -2px; border-radius: 8px; }
 .tq-mt-next { display: flex; align-items: center; gap: 10px; min-height: 36px; font-size: 14px; } .tq-mt-next i { flex: none; width: 9px; height: 9px; border-radius: 50%; background: var(--tq-danger, #7a2f3c); }
 .tq-mt-next span { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .tq-mt-next .tq-mt-more { white-space: nowrap; color: var(--tq-link, #41525f); }
-.tq-mt .tq-mt-show, .tq-mt-next .tq-mt-show { flex: none; min-height: 36px; padding: 0 8px; font-weight: 600; color: var(--tq-danger, #7a2f3c); } .tq-mt [data-tq-meta-open] { color: var(--tq-link, #41525f); }
+.tq-mt .tq-mt-show, .tq-mt-next .tq-mt-show { flex: none; min-height: 36px; padding: 0 8px; font-weight: 600; color: var(--tq-danger, #7a2f3c); } .tq-mt [data-tq-meta-open], .tq-mt [data-tq-meta-new] { color: var(--tq-link, #41525f); }
 @media (max-width: 720px) { .tq-mt { padding: 4px 14px; } .tq-mt-name { flex-basis: 40%; } }

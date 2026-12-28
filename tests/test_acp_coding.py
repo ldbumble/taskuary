@@ -333,7 +333,7 @@ def test_his_line_typed_mid_turn_reaches_the_agent_at_its_next_step_and_cancels_
     s, tid, repo = world
     monkeypatch.setenv('FAKE_ACP_STEPS', '3')
     if road == 'steering': monkeypatch.setenv('FAKE_ACP_STEER', '1')
-    else: monkeypatch.setenv('FAKE_ACP_JOIN', '1'); monkeypatch.setitem(clis.ADAPTERS, 'claude', {**clis.ADAPTERS['claude'], 'joins': True})
+    else: monkeypatch.setenv('FAKE_ACP_JOIN', '1'); monkeypatch.setitem(clis.ADAPTERS, 'claude', {**clis.ADAPTERS['claude'], 'joins': clis.row('opencode').get('joins')})
     t = open_(s, tid, repo, seed='total the March ledger')
     calls = lambda: {u['toolCallId']: u for u in codingchat.acp_updates(tid, t.sid) if u['sessionUpdate'] == 'tool_call'}
     done = lambda i: any(u['sessionUpdate'] == 'tool_call_update' and u.get('toolCallId') == f'step_{i}' and u.get('status') == 'completed'

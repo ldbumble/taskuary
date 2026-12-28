@@ -113,7 +113,7 @@ class ATurnTests(unittest.TestCase):
     def test_an_unanswered_permission_request_would_be_a_hang_so_we_answer_it(self):
         """The fake agent will not end its turn until the permission is answered. If this test
         ever times out rather than fails, the pump has stopped dispatching inbound requests."""
-        c = client()
+        c = client(permit=lambda p: acp.pick(p.get('options'), True))
         try:
             c.connect(); c.new_session(HERE)
             stop, said = c.prompt('do the thing')

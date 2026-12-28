@@ -369,8 +369,9 @@ export default function TasksView({ selected, onSelect, onChanged, autostart, on
                 // the one shown is unmistakable: 2px ring + a wash of its colour (2026-09-28: "barely tell which task is shown")
                 sx={{ px: 1.25, py: 0.9, mb: 0.75, cursor: "pointer", borderRadius: 1.75,
                   bgcolor: sel ? `color-mix(in srgb, ${st.solid} 9%, var(--tq-panel, #fff))` : "var(--tq-panel, #fff)",
-                  border: sel ? `2px solid ${st.solid}` : `1px solid ${BORDER}`, borderLeft: `${sel ? 5 : 3}px solid ${st.solid}`,
-                  boxShadow: sel ? `0 2px 12px color-mix(in srgb, ${st.solid} 28%, transparent)` : "none",
+                  // ...drawn INSIDE the row: a thicker border moved its words and nudged every row under it (2026-12-27)
+                  border: `1px solid ${sel ? st.solid : BORDER}`, borderLeft: `3px solid ${st.solid}`,
+                  boxShadow: sel ? `inset 2px 0 0 ${st.solid}, inset 0 0 0 1px ${st.solid}, 0 2px 12px color-mix(in srgb, ${st.solid} 28%, transparent)` : "none",
                   transition: "border-color .12s, box-shadow .12s",
                   "&:hover": { borderColor: sel ? st.solid : "var(--tq-border, #d8cfbe)", borderLeftColor: st.solid } }}>
                 {/* THE TITLE FIRST. It used to come third, under as many as five chips - ref, kind,

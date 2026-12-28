@@ -2,6 +2,10 @@
 
 What each release changed, newest first. Ask the Assistant "what changed in the last update?" and it reads this page.
 
+## 0.5.1.17 - 2026-12-27
+
+- Cards stay with their buttons, a merge always asks, and what came of a press always reaches the agent
+
 ## 0.5.1.16 - 2026-12-27
 
 - An approved merge or close stays in the chat as its card

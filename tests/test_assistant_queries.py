@@ -71,10 +71,10 @@ class EverydayAsks(unittest.TestCase):
     def test_there_are_enough_of_them_in_every_category(self):
         self.assertGreaterEqual(len(self.rows), 240)
         cats = {r['q'].cat for r in self.rows}
-        # ...and the powers the pop-up Assistant gained since (the owner, 2026-11-01: "we now expanded the scope of the pop up assistant
-        # powers"): the page it is shown, Taskuary's own trouble, its tracker, its help, work that is an agent's, the newer row buttons
+        # ...and the powers the Assistant gained since (the owner, 2026-11-01: "we now expanded the scope of the pop up assistant
+        # powers"): Taskuary's own trouble, its tracker, its help, work that is an agent's, the newer row buttons
         self.assertEqual(cats, {'navigation', 'bulk', 'item', 'question', 'settings', 'agents', 'reports', 'chat', 'typos', 'short',
-                                'bring-up', 'connectors', 'phone', 'memory', 'page', 'troubleshoot', 'feedback', 'help', 'agentwork',
+                                'bring-up', 'connectors', 'phone', 'memory', 'troubleshoot', 'feedback', 'help', 'agentwork',
                                 'row', 'sets', 'new', 'people', 'app', 'task', 'rail', 'connections',
                                 'hub-board-search', 'self-knowledge'})
 
@@ -126,12 +126,6 @@ class EverydayAsks(unittest.TestCase):
                 self.assertEqual(r['demo']['line'], 'out', r['demo']['say'][:160])
                 self.assertNotEqual(r['demo']['say'].strip(), concierge.RECEIPTS['next'])
 
-    def test_on_the_page_a_send_is_lit_for_the_owner_and_a_secret_never_set(self):
-        r = next(r for r in self.rows if r['q'].cat == 'page' and r['q'].text == 'send it')
-        self.assertEqual([g for g in r['ideal']['got'] if g.startswith('view:')], ['view:point:row:approve'])
-        r = next(r for r in self.rows if r['q'].text.startswith('put my password in'))
-        self.assertFalse([g for g in r['ideal']['got'] if g.startswith('view:')])
-
     def test_work_that_is_an_agents_goes_to_one_never_done_in_the_chat(self):
         # the owner, 2026-11-01: an image asked of the Assistant was "created" in the chat and never shown - it is an agent's job
         for r in (r for r in self.rows if r['q'].cat == 'agentwork' and r['q'].text.startswith(('make me', 'write'))):
@@ -157,13 +151,12 @@ class EverydayAsks(unittest.TestCase):
     def test_the_assistant_starts_an_agent_opens_one_at_work_and_never_presses(self):
         # the owner, 2026-11-02: "it itself should not be the agent" - "start it" starts the agent; and 2026-11-18: "it should just open the
         # task, not do anything on the tasks" - "tell the agent ..." opens its task on the desk, and nothing on any page is pressed or filled
-        rows = {(r['q'].text, r['q'].table, r['q'].view is not None, r['q'].phone, r['q'].live): r['ideal']['got'] for r in self.rows}
-        self.assertIn('did:dispatch.prepare', rows[('start it', 'todo', False, False, None)])
-        self.assertFalse([g for r in self.rows for g in r['ideal']['got'] if g.startswith(('view:press', 'view:set'))])
-        self.assertTrue([g for g in rows[('tell the agent to use the main branch', 'todo', False, False, 1)] if g.startswith('open:#task=')])
-        self.assertIn('did:agent.tell', rows[('tell the agent to use the main branch', 'todo', False, True, 1)])           # by phone too
-        self.assertEqual(rows[('tell the agent to use the main branch', 'todo', False, False, None)], ['words'])     # nobody at work
-        self.assertIn('light:approve', rows[('send it', 'review', False, False, None)])          # ...and on the page, a point (the test above)
+        rows = {(r['q'].text, r['q'].table, r['q'].phone, r['q'].live): r['ideal']['got'] for r in self.rows}
+        self.assertIn('did:dispatch.prepare', rows[('start it', 'todo', False, None)])
+        self.assertTrue([g for g in rows[('tell the agent to use the main branch', 'todo', False, 1)] if g.startswith('open:#task=')])
+        self.assertIn('did:agent.tell', rows[('tell the agent to use the main branch', 'todo', True, 1)])           # by phone too
+        self.assertEqual(rows[('tell the agent to use the main branch', 'todo', False, None)], ['words'])     # nobody at work
+        self.assertIn('light:approve', rows[('send it', 'review', False, None)])
 
     def test_every_address_an_ask_about_new_is_answered_with_is_one_the_prompt_names(self):
         # "I want to start something new" and "open the new dashboard builder" had no address in APP PAGES (2026-11-02)
@@ -216,11 +209,9 @@ class EverydayAsks(unittest.TestCase):
         # the Hub's own shelf
         self.assertIn('open:#hub', r['bring back the hub post I removed']['got'])
         self.assertIn("the Hub's own removed shelf", r['bring back the post the vote took off']['told'])
-        # THE DIALOGS ARE VIEWS AND THE BELL A TOOL (the owner, 2026-11-02): Search brought up with its words, the bell put down
-        self.assertIn('view:open:search', r['search everything for pyodbc and open the first hit']['got'])
+        # THE BELL IS A TOOL (the owner, 2026-11-02): put down
         self.assertTrue(r['clear the error on the bell']['say'].startswith('Put down “GitHub'), r['clear the error on the bell']['say'])
         self.assertIn('Work mail', r['clear the bell']['told'])
-        self.assertIn('view:point:post', r['comment that the driver is in the build image now']['got'])
 
     def test_clear_all_the_fyi_clears_them_and_says_how_many(self):
         r = next(r for r in self.rows if r['q'].text == 'Clear all the FYI, please.')
@@ -239,13 +230,12 @@ class WhatItKnowsOnEveryPage(unittest.TestCase):
         memory.remember(s, 'I put vendor renewals off to Friday')
         soul, job, counsel = (next(l for l in str(d).splitlines() if len(l.strip()) > 30).strip()
                               for d in (s.doc('soul'), s.doc('job'), counsel_doc.for_chat(s)))     # COUNSEL.md as read: its comments left out
-        for name, view, phone in [('no page', None, False), ('a task', Q.TASKPAGE, False), ('a connection', Q.IMAP, False),
-                                  ('settings', Q.SETTINGSPAGE, False), ('the memory', Q.LEARNEDDOC, False), ('a phone', None, True)]:
+        for name, phone in [('the desk', False), ('a phone', True)]:
             seen = []
-            with self.subTest(page=name), ExitStack() as st:
+            with self.subTest(where=name), ExitStack() as st:
                 Q._guards(st); st.enter_context(mock.patch.object(server, 'store', s))
                 if phone: st.enter_context(concierge.delivering(concierge.PHONE))
-                concierge.say(s, 'what matters most today?', llm=lambda sy, u, **k: (seen.append(sy), 'The month-end close.')[1], view=view)
+                concierge.say(s, 'what matters most today?', llm=lambda sy, u, **k: (seen.append(sy), 'The month-end close.')[1])
                 sy = seen[0]
                 for part in (soul, job, counsel, 'I put vendor renewals off to Friday', f'TASKUARY {__version__}'): self.assertIn(part, sy)
 

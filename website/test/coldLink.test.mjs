@@ -46,7 +46,6 @@ test("a row named while a move or the Assistant's turn is out goes at once, besi
   assert.equal(moveGoes({ key: null, out: true, walk: true }), "queued", "behind a walk move it is queued and sent after it, never refused (movesInstant.test.mjs)");
   assert.equal(moveGoes({ key: null, out: true, walk: true, again: true }), "same", "Next pressed again while that Next is out is that Next - one jump, never two");
   assert.equal(moveGoes({ key: null, out: false }), "holds");
-  assert.equal(moveGoes({ key: "task:18", out: true, resetting: true }), null, "a chat being swapped has no table to open on");
 });
 
 test("nothing on the open's road queues it, and two moves out at once each fill their own line", () => {
@@ -54,7 +53,7 @@ test("nothing on the open's road queues it, and two moves out at once each fill 
   assert.doesNotMatch(view, /openLater/, "no open is kept for later: the queue is gone");
   assert.doesNotMatch(pull, /\bbusy\b|turnFlight/, "the pull asks nobody whether it may go");
   assert.doesNotMatch(between("const openTaskCard = ", "browseRef.current = browse;") + between("const openMsgCard = ", "openMsgRef.current"), /\bbusy\b|turnFlight/, "nor a task or a message opened by name");
-  assert.match(surface, /const goes = moveGoes\(\{ key, out: !mine && \(busy \|\| turnFlight\.current\), walk: walkOut\.current, resetting, again: [^}]+\}\),\s+beside = goes === "beside";\s+if \(!goes \|\| goes === "same"\) return BUSY;/, "the one gate is moveGoes'");
+  assert.match(surface, /const goes = moveGoes\(\{ key, out: !mine && \(busy \|\| turnFlight\.current\), walk: walkOut\.current, again: [^}]+\}\),\s+beside = goes === "beside";\s+if \(!goes \|\| goes === "same"\) return BUSY;/, "the one gate is moveGoes'");
   // ...the move beside another takes no interlock and gives none back: the one that held it still does
   assert.match(surface, /if \(!beside\) \{ turnFlight\.current = walkOut\.current = true; setBusy\(true\);/);
   assert.match(surface, /if \(!beside\) walkEnd\(\);/);
@@ -63,8 +62,6 @@ test("nothing on the open's road queues it, and two moves out at once each fill 
   assert.match(surface, /const drawn0 = \(rowsDrawn\.current \+= 1\);/);
   assert.match(surface, /landed\(data, off\(\), drew, extra\)/, "its own line and its own start ride the move, not a ref two moves share");
   assert.doesNotMatch(view, /belowRef|openExtra/);
-  // ...the Assistant's answer too: its words are its line, and what it would open stays shut once he has moved on
-  assert.match(between("const send = async (line", "askRef.current = "), /const page = movedOn\(\) \? "" :/);
 });
 
 test("a row triage is still reading opens at its click: the arrival is there to read", () => {

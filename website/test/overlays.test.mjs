@@ -13,12 +13,12 @@ test("a typed character is text; a shortcut, an arrow or Esc is not", () => {
   for (const e of [{ key: "Escape" }, { key: "ArrowDown" }, { key: "k", ctrlKey: true }, { key: "Enter" }]) assert.equal(typesText(e), false, e.key);
 });
 
-test("the box beneath is the agent's box in sight, else the chat's - never one inside an overlay", () => {
+test("the box beneath is the agent's box in sight - never one inside an overlay", () => {
   const el = (cls, { shown = true, modal = false } = {}) => ({ cls, disabled: false, getClientRects: () => (shown ? [1] : []), closest: (q) => (modal && q === ".MuiModal-root" ? {} : null) });
   const doc = (map) => ({ querySelectorAll: (q) => map[q] || [] });
-  const agent = el("agent"), chat = el("chat");
-  assert.equal(boxBeneath(doc({ ".tq-aui-input": [agent], ".tq-compose-field textarea": [chat] })), agent);
-  assert.equal(boxBeneath(doc({ ".tq-aui-input": [el("hidden", { shown: false })], ".tq-compose-field textarea": [chat] })), chat);
+  const agent = el("agent");
+  assert.equal(boxBeneath(doc({ ".tq-aui-input": [agent] })), agent);
+  assert.equal(boxBeneath(doc({ ".tq-aui-input": [el("hidden", { shown: false })] })), null);
   assert.equal(boxBeneath(doc({ ".tq-aui-input": [el("over", { modal: true })] })), null);
 });
 

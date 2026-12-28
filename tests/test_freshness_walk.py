@@ -49,9 +49,7 @@ class AWalkMoveAsksNoProviderTests(Base):
         c = TestClient(server.app)
         with mock.patch.object(server, '_poll_reports', side_effect=AssertionError('a view polled its provider')),                 mock.patch.dict(server.hub_term.SESSIONS, {}, clear=True):
             for body in ({}, {'key': f'review:{rid}'}):
-                with c.stream('POST', '/api/concierge/stream', json={'mode': 'next', **body}) as r:
-                    out = [e for e in (json.loads(l) for l in r.iter_lines() if l.strip()) if e.get('type') != 'pile']
-                self.assertEqual([e['type'] for e in out], ['done'], out)
+                c.post('/api/walk/next', json=body).raise_for_status()
             c.post('/api/concierge/next', json={'key': f'review:{rid}'}).raise_for_status()
             c.post('/api/walk/open', json={'key': f'review:{rid}'}).raise_for_status()
 

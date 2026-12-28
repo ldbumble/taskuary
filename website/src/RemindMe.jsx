@@ -19,8 +19,7 @@ const iso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0
 // `onLeave` fires AT THE PRESS, before the server answers, so the walk can put the task down at once; `onStay(error)` if it failed
 // ...whatever its agent is doing: the day is set and the agent put to rest (remind.rest - the owner, 2026-11-10: "remind me should be like send")
 // `act`: the walk's own road for the day (railwalk.leave "remind") - the day and the move in one call; else the task's reminder route
-// `said`: the day the owner's words named, {until, day} (assistantLight's light.day) - its button comes first
-export function RemindPicker({ task, anchor, onClose, onDone, path, act = null, onLeave, onStay, said = null }) {
+export function RemindPicker({ task, anchor, onClose, onDone, path, act = null, onLeave, onStay }) {
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
   const away = remindWaiting(task);
@@ -55,10 +54,6 @@ export function RemindPicker({ task, anchor, onClose, onDone, path, act = null, 
         <Typography sx={{ fontSize: 12, fontWeight: 600, color: "var(--tq-link, #41525f)" }}>
           {away ? `Away until ${remindDay(task.RemindAt)}` : "Bring it back on…"}</Typography>
         <>
-          {/* THE DAY THE OWNER SAID leads (the owner, 2026-10-27): "remind me Monday" lit this picker with no Monday in it */}
-          {said?.until && said?.day && !away && (
-            <Button size="small" variant="contained" disabled={busy} onClick={() => set(said.until, said.day)} disableElevation data-tq-remind-said=""
-              sx={{ justifySelf: "start", fontSize: 11, minHeight: 26, py: 0, px: 1, color: "#fff", bgcolor: "#55697a", "&:hover": { bgcolor: "#46586a" } }}>{said.day}</Button>)}
           {/* the learned day leads, filled - its row keeps its height while it is read, so the days under it never jump */}
           {reads && !away && (usual === null || usualLabel(usual)) && (
             <Box sx={{ minHeight: 26, display: "flex", alignItems: "center", gap: 0.75 }} data-tq-remind-usual="">
@@ -96,9 +91,8 @@ export function RemindPicker({ task, anchor, onClose, onDone, path, act = null, 
   );
 }
 
-export default function RemindMe({ task, compact = false, sx, onDone, act = null, onLeave, onStay, lit = false, said = null }) {
+export default function RemindMe({ task, compact = false, sx, onDone, act = null, onLeave, onStay, lit = false }) {
   const [at, setAt] = useState(null);
-  const [day, setDay] = useState(null);     // the said day as it was at the press: the light that carried it goes out then
   const away = remindWaiting(task);
   const title = away ? `Away until ${remindDay(task.RemindAt)} - change the day or bring it back now`
                      : `${label("defer")} - ${hint("defer")}`;
@@ -108,8 +102,8 @@ export default function RemindMe({ task, compact = false, sx, onDone, act = null
         ? <Tooltip title={title}><IconButton size="small" sx={{ color: "var(--tq-link, #55697a)", ...sx }} onClick={(e) => setAt(e.currentTarget)}>
             <EventIcon sx={{ fontSize: 16 }} /></IconButton></Tooltip>
         : <Button size="small" variant={lit ? "contained" : "outlined"} disableElevation sx={sx} title={title} startIcon={<EventIcon sx={{ fontSize: 16, color: lit ? "inherit" : "var(--tq-link, #55697a)" }} />}
-            onClick={(e) => { setDay(said); setAt(e.currentTarget); }}>{away ? `Back ${remindDay(task.RemindAt)}` : label("defer")}</Button>}
-      <RemindPicker task={task} anchor={at} onClose={() => setAt(null)} onDone={onDone} act={act} onLeave={onLeave} onStay={onStay} said={day} />
+            onClick={(e) => setAt(e.currentTarget)}>{away ? `Back ${remindDay(task.RemindAt)}` : label("defer")}</Button>}
+      <RemindPicker task={task} anchor={at} onClose={() => setAt(null)} onDone={onDone} act={act} onLeave={onLeave} onStay={onStay} />
     </>
   );
 }

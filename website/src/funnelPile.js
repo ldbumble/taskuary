@@ -164,7 +164,7 @@ export const liveBrowseId = (shown = []) => {
 // GOING TO A PAGE REPLACES THE VIEW (the owner's ruling, 2026-11-20): every page and task visited stayed on the canvas as a folded bar over the one
 // in front - Settings, Reports, Hub, About you, another task - and pushed it half off the screen. The canvas draws one view: the page open
 // (`browsing`), else the item on the table (`live`, the line tableCardIndex picked). A page or an item left behind is not drawn; the
-// conversation's own lines are the chat window's, and a proposal is a question still waiting, so both stay.
+// conversation's own lines are no view, and a proposal is a question still waiting, so both stay.
 export const pastView = (m, i, { browsing = null, live = -1 } = {}) =>
   m?.role === "browse" ? m.id !== browsing : onTable(m) && !m.proposal && (!!browsing || i !== live);
 // Which line carries the action words. It is the LAST thing Taskuary said, card or no card: an answer
@@ -194,13 +194,8 @@ export const lastActIndex = (messages) => {
   }
   return said;
 };
-// The words offered under one line: the item's own verbs, or a clarifying choice the assistant asked
-// with (OPTIONS) - which goes back as words, not as a verb. Never both: one row, one place to look.
-export const chipsOf = (message) => {
-  const options = (message?.options || []).map((o) => ({ ask: o, label: o }));
-  if (options.length) return options;
-  return message?.chips || message?.card?.chips || [];
-};
+// The words offered under one line: the item's own verbs
+export const chipsOf = (message) => message?.chips || message?.card?.chips || [];
 // ...and a RECEIPT's, with its task and its bug report among them: both were buttons drawn in the line, against "no button in line
 // ever" (the owner, 2026-10-06) - an Open TQ-x and a Report this bug stood under a failure in the chat (2026-10-17)
 export const receiptChips = (m) => {
@@ -449,11 +444,11 @@ export const pressOnto = (walk, rail, { putDown = null, how = "next", fromKey = 
 // a move that never answered was lost): it goes "beside" what is out, holding nothing. Next, Back and a close are one at a time ("holds") -
 // and one PRESSED WHILE A WALK MOVE IS OUT (`walk`) IS QUEUED AND SENT AFTER IT, NEVER REFUSED (the owner, 2026-12-10: "hitting done should be
 // instant as well, basically like hitting next.."; "everything has to feel snappy and instant"): Done then Next is two moves, in the order
-// pressed. Only a chat being swapped, or the Assistant's own turn at work, takes none (null)
+// pressed. Only something else at work - a card's act going out - takes none (null)
 // ...A STEP PRESSED AGAIN WHILE THE SAME STEP IS OUT IS THAT STEP, never a second one (locked rule 2, a second press does nothing; the owner,
 // 2026-12-14: "you hit it and nothing happens. then you hit again and it jumps twice"): `again` - Next behind a Next, Back behind a Back
-export const moveGoes = ({ key = null, out = false, walk = false, resetting = false, again = false } = {}) =>
-  (resetting ? null : !out ? "holds" : key ? "beside" : walk && again ? "same" : walk ? "queued" : null);
+export const moveGoes = ({ key = null, out = false, walk = false, again = false } = {}) =>
+  (!out ? "holds" : key ? "beside" : walk && again ? "same" : walk ? "queued" : null);
 // ...THE PRESSES THAT WAIT BEHIND THE MOVE THAT IS OUT, first pressed first sent: `wait(run)` answers with what `run` did once its turn came,
 // `next()` sends the one at the head (the move that was out, as it ends), `drop()` forgets them all (a new chat: they were the old one's)
 export const moveQueue = () => { const q = [];

@@ -180,9 +180,6 @@ Run now and the switch sit on the report's row on the shelf and again at the top
 beside Remove report - the same buttons, doing the same thing. A dashboard's are on its row; a
 routine's own page carries its Run now and its switch.
 
-Ask the Assistant to "run it" or "pause it" with a report's builder open and it presses that
-builder's own Run now or switch, and you watch it happen in the chat.
-
 A scheduled run that fails is tried again at its next scheduled time, never in between. A report runs one at a time; a second
 Run now while it runs is told so.
 

@@ -2,22 +2,15 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { onYou } from "../src/lanes.js";
 import {
-  DEMO_ASSISTANT_CHATS,
   DEMO_ASSISTANT_TIMELINE,
-  DEMO_ASSISTANT_TRANSCRIPTS,
   createDemoAssistantState,
   installDemoAssistantTimeline,
 } from "../src/demoAssistantData.js";
 
-test("the demo has a current assistant conversation and distinct earlier threads", () => {
+test("the demo has a current assistant conversation ", () => {
   const demo = createDemoAssistantState();
-  assert.equal(demo.chats[0].open, true);
   assert.ok(demo.messages.some((message) => message.role === "user"));
   assert.ok(demo.messages.some((message) => message.role === "assistant" && message.card));
-  assert.ok(DEMO_ASSISTANT_CHATS.length >= 4);
-  for (const chat of DEMO_ASSISTANT_CHATS) {
-    assert.ok(DEMO_ASSISTANT_TRANSCRIPTS[chat.taskId]?.length, `missing transcript for ${chat.taskId}`);
-  }
 });
 
 test("the opening line counts what the scripted rail holds for you, never a written number", () => {

@@ -156,13 +156,6 @@ class RestoreTests(unittest.TestCase):
         self.assertEqual(self.c.get('/api/concierge').json()['current']['key'], shown['key'])
         self.assertEqual(concierge.current_key(self.s, dock), shown['key'])
 
-    def test_a_new_chat_has_nothing_on_the_table(self):
-        t, m = asked(self.s)
-        self.c.post('/api/concierge/next', json={})
-        self.c.post('/api/assistant/dock/new')
-        st = self.c.get('/api/concierge').json()
-        self.assertEqual((st['messages'], st['current']), ([], None))
-
     def test_a_relaunch_puts_the_table_down_and_a_rows_own_key_still_reads_on_a_cold_rail(self):
         # ...the owner, 2026-12-05: "nothing should be selected before i start anything and if something is, it should be the first one" -
         # a relaunch that kept the row up (633ee4cb9) drew it ringed on the rail under the day's opener at startup

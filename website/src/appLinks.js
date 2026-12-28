@@ -55,27 +55,6 @@ export const linkRoad = (href, here = loc()) => {
   return root.test(at >= 0 ? own.slice(0, at) : own) ? "app" : "file";
 };
 
-// the page a reply names, as written: [Open the Sage Intacct connection](#connector=intacct) - else the ONE task it points at
-// ([TQ-0123](#task=123)); a reply that mentions several tasks in passing opens none of them
-// ...and the same for pages (2026-10-19 UI walk): the model is asked for ONE link, and a reply with two opened the first. Setup is
-// never opened from a reply: it is a mode that replaces the whole page, so "open my email settings" answered with a #setup link
-// swapped the chat - the answer and the composer with it - for the setup screen. Its link stays in the words, to be pressed.
-export const firstAppLink = (text) => {
-  const links = [...new Set([...String(text || "").matchAll(/\]\((#[^)\s]+)\)/g)].map((m) => m[1]))];
-  const pages = links.map(appLink).filter(Boolean);
-  if (pages.length) return pages.length === 1 && pages[0] !== SETUP ? pages[0] : null;
-  // ...and a report's run (#msg=N, search.places): opened on the table as a Search pick opens it (the owner, 2026-11-03: "open the report
-  // should open the report like search") - one item, as one task is
-  const tasks = [...new Set(links.filter((h) => /^#task=\d+$/.test(h)))], runs = [...new Set(links.filter((h) => /^#msg=\d+$/.test(h)))];
-  return tasks.length ? (tasks.length === 1 ? tasks[0] : null) : runs.length === 1 ? runs[0] : null;
-};
-// the words an answer linked a page with - "[AP ageing](#msg=10)" names "AP ageing" - for the line that says it was opened
-export const linkName = (text, href) => {
-  const m = [...String(text || "").matchAll(/\[([^\]]+)\]\((#[^)\s]+)\)/g)].find((x) => x[2] === href);
-  // ...the page's own name: a link worded as the press ("Open the Vendor mailbox") read "Opened Open the Vendor mailbox."
-  return m ? m[1].trim().replace(/^open(ed)?\s+(?=(the|your|its|this|that)\s)/i, "") : "";
-};
-
 // A TASK OPENED ON ITS "WHICH CODE IS THIS ABOUT?" PICKER (failures.pick_repo_href, B24): the link opens the task as #task=N does and
 // asks its page for the picker - the same one its repository pill opens. Held here until that task's page takes it (takeRepoPick)
 export const PICK_REPO = "tq-pick-repo";

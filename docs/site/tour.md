@@ -30,7 +30,7 @@ Review [saved permissions](security) before allowing future actions automaticall
 
 ## 5. Let the Assistant walk you through it
 
-Choose **Walk me through my tasks** on the opening screen. Use **Next** and **Back** to move through the list. Ask the Assistant a question from the corner of the app, or type in the task itself to talk to its agent.
+Choose **Walk me through my tasks** on the opening screen. Use **Next** and **Back** to move through the list. Type in the task itself to talk to its agent.
 
 ## 6. Start your day before it gets busy
 

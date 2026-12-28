@@ -1,4 +1,4 @@
-"""The hovering guide: one hidden durable chat, grounded in fresh workspace state."""
+"""The Assistant's one hidden durable chat, grounded in fresh workspace state."""
 import unittest
 from unittest import mock
 
@@ -37,22 +37,6 @@ class FloatingAssistantTests(unittest.TestCase):
         self.assertGreater(chat['TaskId'], INTERNAL_TASK_BASE)
         self.assertEqual(general.dock_task(store)[0]['TaskId'], chat['TaskId'] + 1, 'chats never reuse an id either')
 
-    def test_new_chat_archives_the_old_dock_and_returns_an_empty_one(self):
-        store = MemoryStore()
-        with mock.patch.object(server, 'store', store), mock.patch.dict(terminal.SESSIONS, {}, clear=True):
-            client = TestClient(server.app)
-            old = client.post('/api/assistant/dock').json()['task']
-            store.add_comment(old['TaskId'], 'owner', general.USER_TYPE, 'A long conversation')
-            store.add_comment(old['TaskId'], 'assistant', general.ASSISTANT_TYPE, 'Its answer')
-            fresh = client.post('/api/assistant/dock/new')
-            again = client.post('/api/assistant/dock').json()['task']
-        self.assertEqual(fresh.status_code, 200)
-        self.assertEqual(fresh.json()['archivedTaskId'], old['TaskId'])
-        self.assertEqual(store.get_task(old['TaskId'])['Status'], 'done')
-        self.assertNotEqual(fresh.json()['task']['TaskId'], old['TaskId'])
-        self.assertEqual(fresh.json()['task']['TaskId'], again['TaskId'])
-        self.assertEqual(general.history(store, again['TaskId']), [])
-
     def test_a_restart_opens_a_new_chat_but_leaves_an_untouched_one_alone(self):
         """A relaunch should not resume yesterday's conversation (the owner, 2026-09-04: "after you
         restart a new chat should be there not same chat") - the dock id is a setting, so it used
@@ -71,18 +55,6 @@ class FloatingAssistantTests(unittest.TestCase):
         self.assertNotEqual(after['TaskId'], first['TaskId'])
         self.assertEqual(general.history(store, after['TaskId']), [])
         self.assertIsNone(general.retire_dock(store, 'owner'))                     # the fresh one is empty too
-
-    def test_new_chat_refuses_to_cut_off_an_answer_in_progress(self):
-        store = MemoryStore()
-        with mock.patch.object(server, 'store', store), mock.patch.dict(terminal.SESSIONS, {}, clear=True):
-            client = TestClient(server.app)
-            old = client.post('/api/assistant/dock').json()['task']
-            session = general.GeneralSession(store, old['TaskId'])
-            session.busy = True
-            terminal.SESSIONS[session.sid] = session
-            response = client.post('/api/assistant/dock/new')
-        self.assertEqual(response.status_code, 409)
-        self.assertEqual(store.get_task(old['TaskId'])['Status'], 'open')
 
     def test_guide_gets_live_attention_tasks_reviews_timeline_and_agent_output(self):
         store = MemoryStore()

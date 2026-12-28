@@ -178,8 +178,6 @@ test("the action words hang on the last thing Taskuary SAID about the item, not 
   // an answer to a typed question carries them on the turn itself; a surfaced item on its card
   assert.deepEqual(chipsOf(item).map((c) => c.verb), ["approve"]);
   assert.deepEqual(chipsOf({ role: "assistant", chips: [{ verb: "next", label: "Next" }] }).map((c) => c.verb), ["next"]);
-  // ...and a clarifying choice replaces them: it goes back as words, so mixing the two invites two answers
-  assert.deepEqual(chipsOf({ ...item, options: ["Tuesday", "Thursday"] }), [{ ask: "Tuesday", label: "Tuesday" }, { ask: "Thursday", label: "Thursday" }]);
   assert.deepEqual(chipsOf({ role: "assistant" }), []);
 });
 

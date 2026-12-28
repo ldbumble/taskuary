@@ -130,6 +130,15 @@ def _secretish(key: str) -> bool:
     return named(key or '') or any(str(key or '').lower() in keys for keys in WRITE_ONLY_CONFIG.values())
 
 
+# ...and the words on its box, for a proposed connection's keys too (server connection.create, 2026-11-15): it had a word list of its own, which
+# let a passphrase and a signing key through and dropped a refresh interval. Its two words this list lacked are kept - passwd, bearer
+_SECRET_WORDS = re.compile(r'(password|passwd|passphrase|secret|token|bearer|api[ _-]?key|private[ _-]?key|access key|client key|xox[bp]-)', re.I)
+
+def secretish(key: str = '') -> bool:
+    "A secret by its key (_secretish, the one the setup's own SAVE uses) or by its words."
+    return _secretish(key) or bool(_SECRET_WORDS.search(str(key or '')))
+
+
 def card_brief(store, cid: int, ctx: dict) -> str:
     c = store.get_connector(cid, with_secret=True) or {}
     try: cfg = json.loads(c.get('ConfigJson') or '{}') or {}

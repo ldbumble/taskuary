@@ -38,11 +38,10 @@ async function scenario(name, what, find, did, o = {}) {
 }
 
 await slow(page, +(process.env.SLOW || 0));
-// the day's opener: the task and the chat window shut, a new chat
+// the day's opener: the task shut
 await page.keyboard.press("Escape");
-if (await page.evaluate(() => !!document.querySelector("[data-tq-box-close]")?.getBoundingClientRect().width)) await quiet(q("[data-tq-box-close]"));
 if (await page.evaluate(() => !![...document.querySelectorAll("button")].find((b) => b.getAttribute("aria-label") === "Close task" || b.title === "Close task"))) await quiet(says("Close task"));
-await quiet(q("[data-tq-new-chat], [data-tq-new-chat-head]")); await sleep(1500);
+await sleep(1500);
 
 await scenario("1-walk", "Walk me through my tasks", says("Walk me through my tasks"), () => !!document.querySelector("[data-tq-task-page]") || /^#task=/.test(location.hash));
 let h = await hash();
@@ -63,16 +62,6 @@ else console.log("           (no lit Send card on that row's task - skipped)");
 // the task's own box: his words to the agent
 await quiet(q("[data-tq-task-page] .tq-aui-input")); await page.keyboard.type("what is left on this one?", { delay: 20 }); await sleep(300);
 await scenario("7-task-send", "The up arrow, a prompt to the task's agent", q("[data-tq-task-page] .tq-aui-send"), () => !document.querySelector("[data-tq-task-page] .tq-aui-input")?.value);
-// the Assistant's box, on the day's opener
-await quiet(says("Close task")); await sleep(600);
-await quiet(q(".tq-compose-box textarea")); await page.keyboard.type("What's on me right now?", { delay: 20 }); await sleep(300);
-await scenario("8-assistant-send", "The up arrow, the Assistant's box open", q(".tq-compose-box .tq-send"), () => !document.querySelector(".tq-compose-box textarea")?.value);
-await sleep(2500);
-// ...and the same box shut with words in it (Esc, its x, or a Next/Back/rail press shuts it and keeps what is typed)
-await page.evaluate(() => document.querySelector(".tq-compose-box textarea")?.focus()); await page.keyboard.type("Show me the reports", { delay: 20 }); await sleep(200);
-await page.keyboard.press("Escape"); await sleep(700);
-const shut = await page.evaluate(() => !document.querySelector(".tq-compose-box")?.hasAttribute("data-tq-open"));
-await scenario("9-assistant-send-shut", `The up arrow, the Assistant's box shut with words in it${shut ? "" : " (IT DID NOT SHUT)"}`, q(".tq-compose-box .tq-send"), () => !document.querySelector(".tq-compose-box textarea")?.value);
 await slow(page, 0);
 await writeFile(path.join(dir, "presses.json"), JSON.stringify(rows, null, 1));
 console.log(`\n${dir}`);

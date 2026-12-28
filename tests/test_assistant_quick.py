@@ -1,4 +1,4 @@
-"""What makes the Assistant on a CLI brain answer quickly (the owner, 2026-10-20) - its process started before it is asked, its words
+"""What makes the Assistant on a CLI brain answer quickly (the owner, 2026-10-20) - one kept process, its words
 drawn as they are written - and what must not change for it: the answer, the action, one process per chat."""
 import json, os, sys, threading
 from unittest import mock
@@ -33,30 +33,10 @@ def _store():
     return s
 
 
-def _pids(log):
-    return [json.loads(l)['pid'] for l in log.read_text().splitlines() if '"ev": "ready"' in l] if log.exists() else []
-
-
-def test_the_chat_is_warmed_with_the_process_its_first_ask_takes(fast_fake):
-    s = _store()
-    assert concierge.warm(s, wait=True) is True
-    tid = general.dock_task(s, 'owner')[0]['TaskId']
-    assert [x['key'] for x in clipool.live()] == [f'{concierge.LIVE_KEY}:{tid}']
-    assert concierge.warm(s, wait=True) is False                    # one already live: nothing more is started
-    concierge.say(s, "what's waiting on me")
-    assert len(set(_pids(fast_fake))) == 1                          # the ask - both its rounds - ran on the warmed process
-    turns = [json.loads(l) for l in fast_fake.read_text().splitlines() if '"ev": "turn"' in l]
-    assert [t['n'] for t in turns] == [1, 2]
-
-
-def test_warm_does_nothing_for_an_api_brain_or_a_cli_that_keeps_no_conversation(fast_fake):
-    from taskuary import config
-    with mock.patch.object(config, 'load', return_value={}):    # a CLI another test left in the loaded config is not this store's
-        s = _store(); s.set_setting(concierge.AI_KEY, 'connector:1', 't')
-        assert concierge.warm(s, wait=True) is False
-        s = _store(); s.upsert_agent('claude', 'general', 'cli', json.dumps({'cmd': 'claude', 'args': ['-p']}))   # no stream-json: one shot per call
-        assert concierge.warm(s, wait=True) is False
-    assert clipool.live() == [] and _pids(fast_fake) == []
+def _warm(s):
+    "The chat's CLI up before its first turn, on that turn's own instructions."
+    tid = general.dock_task(s, 'owner')[0]['TaskId']; llm = concierge._brain_for(s, tid, None)
+    return llm.warm(concierge.turn_system(s, llm, tid))
 
 
 def test_every_round_of_a_turn_runs_on_one_set_of_instructions(fast_fake):
@@ -149,9 +129,9 @@ def test_a_cli_that_dies_is_restarted_and_the_turn_answered_as_if_nothing_happen
         fail.write_text(json.dumps([{'when': '.', 'exit': 1}]))
         with monkeypatch.context() as mp:
             mp.setenv('FAKE_CLAUDE_SCRIPT', str(fail))
-            concierge.warm(s, wait=True)
+            _warm(s)
     elif when == 'between turns': concierge.say(s, 'hello')
-    else: concierge.warm(s, wait=True)
+    else: _warm(s)
     first = _live_proc()
     if when != 'mid-turn': first.p.kill(); first.p.wait(5)
     out = concierge.say(s, "what's waiting on me")
@@ -253,24 +233,10 @@ def test_the_tool_text_tells_marking_read_from_putting_down():
     assert 'marked nothing' in toolcatalog.DECISIONS['next'] and 'pipe.clear' in toolcatalog.DECISIONS['next']
 
 
-def test_the_page_opening_new_chat_and_a_new_brain_each_warm_it(monkeypatch):
-    from taskuary import server
-    s = _store()
-    calls = []
-    monkeypatch.setattr(server, 'store', s)
-    monkeypatch.setattr(server, '_warm_assistant', lambda: calls.append('warm'))
-    c = TestClient(server.app)
-    assert c.get('/api/concierge').status_code == 200
-    assert c.post('/api/concierge/ai', json={'pick': ''}).status_code == 200
-    assert c.post('/api/assistant/dock/new').status_code == 200
-    assert calls == ['warm'] * 3
-
-
 def test_the_demo_says_its_assistant_is_scripted(monkeypatch):
     """Settings' "Which AI speaks here" said "No AI connected" while the demo's scripted brain answered (the UX walk, 2026-10-22)."""
     from taskuary import server, demo
     monkeypatch.setattr(server, 'store', _store())
-    monkeypatch.setattr(server, '_warm_assistant', lambda: None)
     c = TestClient(server.app)
     monkeypatch.setenv(demo.FLAG, '1')
     assert c.get('/api/concierge').json()['scripted'] is True

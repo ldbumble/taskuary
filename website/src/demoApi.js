@@ -124,7 +124,6 @@ else {
   }
 }
 let numbersStarted = false;
-scriptedAssistant.transcripts[scriptedAssistant.activeTaskId] = scriptedAssistant.messages;
 // More people for the list and the game's line, invented like everything in the demo world: some who wrote on
 // chat, a meeting coming up and a thread gone quiet. Each is a real pile item with a message behind it, so every button answers.
 if (!numbersWorkflow) {
@@ -210,18 +209,11 @@ const read = (url) => {
       wrapup: ["close"], fyi: ["reply", "mine", "regular_agent"], idea: ["mine", "not_ours", "not_ours_kind"], report: ["rerun"] }[item?.kind] || [];
     return { key, chips: verbs.filter((v) => v !== "reply" || item.mid).map((verb) => ({ verb, label: label(verb), hint: hint(verb) })) };
   }
-  if (p === "/api/concierge/chats") return clone({ data: scriptedAssistant.chats });
   if (p === "/api/reviews") {
     const status = new URLSearchParams(query(url)).get("status");
     const box = clone(state[p] || { data: [] });
     if (status) box.data = box.data.filter((review) => review.Status === status);
     return box;
-  }
-  let conciergeChat = p.match(/^\/api\/concierge\/chats\/(\d+)$/);
-  if (conciergeChat) {
-    const taskId = Number(conciergeChat[1]);
-    const chat = scriptedAssistant.chats.find((c) => c.taskId === taskId);
-    return clone({ task: chat || null, messages: scriptedAssistant.transcripts[taskId] || [] });
   }
   if (state[url] !== undefined && state[url] !== null) return clone(state[url]);
   if (state[p] !== undefined && state[p] !== null) return clone(state[p]);
@@ -315,22 +307,7 @@ const assistantBox = (taskId) => {
   return box;
 };
 
-const dockTask = () => {
-  const old = Object.values(state["/api/tasks/detail"] || {}).map((d) => d?.task)
-    .find((t) => t?.SourceRef === "assistant:dock");
-  if (old) return old;
-  const id = ++nextId;
-  const row = { TaskId: id, ref: `TQ-${String(id).padStart(4, "0")}`, Title: "Taskuary guide",
-    Summary: "An always-available walkthrough of the work rail, outstanding work, reviews, and agent output.",
-    Kind: "general", Status: "open", Priority: "normal", Source: "assistant", SourceRef: "assistant:dock",
-    CreatedAt: new Date().toISOString().slice(0, 19).replace("T", " ") };
-  state["/api/tasks/detail"][id] = { task: row, ref: row.ref, messages: [], attachments: [], routes: [], comments: [], runs: [], audit: [], reviews: [], session: null };
-  state["/api/tasks/detail"][`${id}:assistant`] = { messages: [], session: null,
-    providers: state["/api/tasks/detail"]?.["1:assistant"]?.providers || [] };
-  return row;
-};
-
-const demoReply = (taskId, asked) => {
+const demoReply = (taskId) => {
   if (numbersWorkflow && Number(taskId) === NUMBERS_TASK) return NUMBERS_RESULT;
   const task = state["/api/tasks/detail"]?.[String(taskId)]?.task;
   if (task?.SourceRef === "assistant:skill") {
@@ -340,50 +317,8 @@ const demoReply = (taskId, asked) => {
     const preview = text.replace(/^---\n[\s\S]*?\n---\n/, "");
     return `Here is the scripted example skill. In your own Taskuary, your AI adapts it to your answers and connections, and it is saved to Skills.\n\n${preview}\nNothing is saved to your real workspace from this demo.`;
   }
-  if (task?.SourceRef !== "assistant:dock") return REPLIES[assistantBox(taskId).messages.length % REPLIES.length];
-  // the guide answers its suggestions by their exact words and nothing else (DOCK_PROMPTS) - it never reads what was typed for meaning
-  const said = DOCK_PROMPTS.find((p) => p.ask === asked);
-  if (!said) return `${DEMO_OUT} Ask one of these: ${DOCK_PROMPTS.map((p) => `“${p.ask}”`).join(", ")}.`;
-  return said.answer();
+  return REPLIES[assistantBox(taskId).messages.length % REPLIES.length];
 };
-
-// THE DEMO CHAT ANSWERS ITS OWN SUGGESTIONS, AND ONLY THOSE (the owner, 2026-10-28: never decide what typed words mean with a word list).
-// A script cannot read what a visitor types, and the regexes that pretended to ("later", "tomorrow", "done", "agent") misread as often
-// as they read. So each suggestion is a chip that sends its own words and gets the answer recorded for them - matched by string
-// equality, nothing looser - and anything else typed is told so, with the suggestions under it (taskuary/demo.py PROMPTS, the same rule).
-export const DEMO_OUT = "In the demo I answer the suggested questions - in your own Taskuary your AI answers anything.";
-const taskLink = (t) => `[${t.ref || `TQ-${String(t.TaskId).padStart(4, "0")}`}](#task=${t.TaskId})`;
-const openWork = () => taskRows().find((t) => t.Status && !["done", "dropped"].includes(t.Status));
-const DOCK_PROMPTS = [
-  { id: "first", ask: "What needs me first?", answer: () => {
-    const attention = feedRows().find((r) => r.NeedsYou) || feedRows()[0];
-    if (!attention) return "Nothing on your rail is marked as needing you. I’d use this quiet window to review the active task list.";
-    const ref = attention.TaskId ? taskLink(attention) : "the newest item on your rail";
-    return `I’d start with ${ref}: **${attention.Subject || attention.Title || "the latest message"}**. ${attention.RouteReason || "It is the item currently marked as needing you."} Then open Review for any answer that is already drafted.`;
-  } },
-  { id: "agents", ask: "Where is the latest agent work?", answer: () => {
-    const work = openWork();
-    return work ? `The freshest agent work is on ${taskLink(work)}. Open it to see the live output and filed result; I would check anything marked waiting before starting more work.`
-      : "No agent is working on anything right now.";
-  } },
-  { id: "tasks", ask: "Which task should I start with?", answer: () => {
-    const work = openWork();
-    return work ? `Start with ${taskLink(work)} — **${work.Title}**. It is ${work.Status || "open"}; after that, I would clear anything already waiting on the task.`
-      : "Every task is done or dropped.";
-  } },
-];
-// ...and the walk's: each carries its recorded line and the tool call it stands for - the walk moved, or the table's item settled
-const agentAsking = () => scriptedAssistant.pile.items.find((i) => i.kind === "agent" && i.asking)?.key || null;
-const DEMO_PROMPTS = [
-  { id: "next", ask: "What's next?", walk: () => null },
-  { id: "agent", ask: "Show me the agent waiting on me", walk: agentAsking },
-  { id: "approve", ask: "Send the draft", item: true, decision: "approve", say: "The demo will mark the invented draft sent; nothing leaves the demo." },
-  { id: "later", ask: "Not now", item: true, decision: "later", say: "I will move this invented item back in the demo pipe." },
-  { id: "tomorrow", ask: "Remind me tomorrow", item: true, decision: "skip", say: "It will reappear tomorrow in the demo." },
-  { id: "done", ask: "Mark this done", item: true, decision: "done", say: "Marked done in this temporary demo." },
-];
-// the suggestions a line offers: the walk's always, the item's only with an item on the table
-export const demoPromptChips = (onTable) => DEMO_PROMPTS.filter((p) => onTable || !p.item).map((p) => ({ ask: p.ask, label: p.ask, prompt: p.id }));
 
 const scriptedItemLine = (item) => {
   if (!item) return "The scripted demo pipe is clear. Nothing here connects to a mailbox, an agent, or an AI.";
@@ -428,18 +363,6 @@ const scriptedNext = (key = null, only = null) => {
   const shown = item ? { ...clone(item), chips: [{ verb: "next", label: label("next"), hint: hint("next") }] } : null;
   scriptedAssistant.messages.push({ id: `demo-turn-${++nextId}`, role: "assistant", text: say, card: shown, at: now() });
   return { item: clone(shown), say, options: [], left: Math.max(0, candidates.length - (item ? 1 : 0)), exhausted: null, scripted: true };
-};
-
-const scriptedSay = (asked, key) => {
-  const text = String(asked || "").trim();
-  const onTable = scriptedAssistant.pile.items.some((i) => i.key === key);
-  const p = DEMO_PROMPTS.find((x) => x.ask === text && (onTable || !x.item));
-  if (p?.walk) return scriptedNext(p.walk(), null);
-  const decision = p ? { verb: p.decision } : null;
-  const say = p ? p.say : DEMO_OUT;
-  scriptedAssistant.messages.push({ id: `demo-user-${++nextId}`, role: "user", text, at: now() });
-  scriptedAssistant.messages.push({ id: `demo-answer-${++nextId}`, role: "assistant", text: say, at: now() });
-  return { say, options: [], decision, item: null, scripted: true, chips: p ? [] : demoPromptChips(onTable) };
 };
 
 // Start the demo's answer OUTSIDE the mounted assistant-ui generator. If the visitor clicks
@@ -489,7 +412,7 @@ export const startDemoAssistant = (taskId, body, emit = () => {}) => {
         : "reading the task and the thread it came from" };
       box.session.trace.push(progress); box.session.trace_revision += 1; emit(clone(progress));
       setTimeout(() => {
-        const said = demoReply(taskId, asked);
+        const said = demoReply(taskId);
         box.messages.push({ id: `a${++nextId}`, role: "assistant", content: [{ type: "text", text: said }] });
         box.session.busy = false;
         if (numbersWorkflow && Number(taskId) === NUMBERS_TASK) {
@@ -558,22 +481,7 @@ const write = (method, url, body) => {
   const trusted = method === "post" && p.match(/^\/api\/tasks\/(\d+)\/trust$/);
   if (trusted) { const c = state["/api/tasks/detail"]?.[`${trusted[1]}:conversation`]; if (c) c.hold = null; return { origin: "trusted", why: "", started: "" }; }
 
-  if (method === "post" && p === "/api/assistant/dock/new") {
-    const previous = scriptedAssistant.chats.find((c) => c.taskId === scriptedAssistant.activeTaskId);
-    if (previous) previous.open = false;
-    const taskId = ++nextId;
-    scriptedAssistant.activeTaskId = taskId;
-    scriptedAssistant.task = { TaskId: taskId, Title: "New demo chat", Kind: "general", Status: "open", Source: "assistant", SourceRef: "assistant:dock", CreatedAt: now() };
-    scriptedAssistant.messages = [];
-    scriptedAssistant.transcripts[taskId] = scriptedAssistant.messages;
-    scriptedAssistant.chats.unshift({ taskId, title: "New demo chat", at: now(), started: now(), turns: 0, seen: 0, mail: 0, minutes: 0, open: true });
-    for (const item of scriptedAssistant.pile.items) delete item.surfaced;
-    scriptedAssistant.pile.rev = `demo-assistant-${++nextId}`;
-    return { task: clone(scriptedAssistant.task), ref: `TQ-${String(taskId).padStart(4, "0")}`, created: true, scripted: true };
-  }
-
   if (method === "post" && p === "/api/concierge/next") return scriptedNext(body?.key || null, body?.only || null);
-  if (method === "post" && p === "/api/concierge/open") return scriptedNext(null, null);
   // THE WALK'S OWN ROUTES (railwalk, 2026-10-30): the page posts every move here; the static demo stands in for railwalk with its script -
   // a close takes its row off, Back is the row above, the rest walk on as the scripted Next does
   const walkRoute = method === "post" && p.match(/^\/api\/walk\/(start|next|back|open|leave)$/)?.[1];
@@ -583,7 +491,6 @@ const write = (method, url, body) => {
     return at > 0 ? scriptedNext(rows[at - 1].key, null) : { item: null, top: true, say: "", options: [], scripted: true };
   }
   if (walkRoute) return scriptedNext(walkRoute === "open" ? body?.key || null : null, null);
-  if (method === "post" && p === "/api/concierge/say") return scriptedSay(body?.text, body?.key);
 
   if (method === "post" && p === "/api/funnel/settle") {
     const item = scriptedAssistant.pile.items.find((i) => i.key === body?.key);
@@ -754,11 +661,6 @@ const write = (method, url, body) => {
     return { ok: true, taskId: row?.TaskId || item?.tid || 1, ref: item?.ref || null, demo: true };
   }
 
-  if (method === "post" && p === "/api/assistant/dock") {
-    const task = dockTask();
-    return { task: clone(task), ref: task.ref, created: true };
-  }
-
   if (method === "post" && (m = p.match(/^\/api\/tasks\/(\d+)\/resume$/))) {
     const id = Number(m[1]);
     const review = (state["/api/reviews"]?.data || []).find((r) => r.TaskId === id && r.Status === "pending");
@@ -832,7 +734,7 @@ const write = (method, url, body) => {
     const asked = String(body?.text || "").trim();
     if (asked) {
       box.messages.push({ id: `u${++nextId}`, role: "user", content: [{ type: "text", text: asked }], ...(body?.line_id ? { line: body.line_id } : {}) });
-      const said = demoReply(m[1], asked);
+      const said = demoReply(m[1]);
       box.messages.push({ id: `a${++nextId}`, role: "assistant", content: [{ type: "text", text: said }] });
       return { reply: said, ...box };
     }

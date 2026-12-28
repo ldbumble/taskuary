@@ -203,8 +203,8 @@ def _watch_live_port(clock: Clock, stop):
 
 
 def run(steps=STEPS, real: bool = False, warm: bool = True, quiet: bool = False, settle: float = 8.0) -> list:
-    """Every step in order, in ONE chat (the kept conversation the desk has). Returns a row per step. `warm`: the page opening
-    starts the CLI (concierge.warm) and the first ask comes once it is up; `settle` is how long that is given on the real CLI."""
+    """Every step in order, in ONE chat (the kept conversation the desk has). Returns a row per step. `warm`: the CLI is
+    started first and the first ask comes once it is up; `settle` is how long that is given on the real CLI."""
     from taskuary import agents, clipool, concierge, general
     if quiet:
         from loguru import logger
@@ -229,9 +229,9 @@ def run(steps=STEPS, real: bool = False, warm: bool = True, quiet: bool = False,
         real_read = concierge._read
         st.enter_context(mock.patch.object(concierge, '_read', lambda store, item, call: (reads.append(call['kind']), real_read(store, item, call))[1]))
         tid = general.dock_task(s, 'owner')[0]['TaskId']
-        if warm and hasattr(concierge, 'warm'):
-            # the page opened: the CLI starts, and the owner reads the page before typing - it is ready when they ask
-            t = time.perf_counter(); concierge.warm(s, wait=True)
+        if warm:
+            # the CLI is up before the first ask, so the timings are the turns' own
+            t = time.perf_counter(); llm = concierge._brain_for(s, tid, None); llm.warm(concierge.turn_system(s, llm, tid))
             if real: time.sleep(settle)                  # the sleep is the point: a real CLI logs no "ready" to wait on
             else: _ready(clock.log, 1, 20)
             warmed = time.perf_counter() - t

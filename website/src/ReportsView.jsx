@@ -54,7 +54,6 @@ import { NewSkill, PB_EMPTY, PB_OPEN, SkillDetail, SkillRow, RecentlyDeleted as 
 import { NEW_PB, takeSkillAsk } from "./skillOpen.js";
 import ImportSkill from "./ImportSkill.jsx";
 import SetupWithAi, { onBuilt } from "./SetupWithAi.jsx";
-import { useViewExtras } from "./pageView.js";
 import { isDigest } from "./MorningDigest.jsx";
 
 const AI_FIELD = ["AI summary prompt (optional)", "ai_prompt", "multiline",
@@ -472,11 +471,7 @@ export default function ReportsView({ onOpenTask = null, browse = null, browseSt
         : low ? "It is not confident about this one — preview it in step 2 before you save." : "Check it below and preview it in step 2 before you save."}` });
   };
   onDraftRef.current = onDraft;
-  // ...and the one open, by its id (the everyday-asks audit, 2026-11-02): "run it" over a report's builder named it by its title alone, so
-  // the Assistant's report.run guessed among titles; source_id is what its report tools take
-  const openNow = browse ? browseState.open : bucket;
   // (no describe field: a report, dashboard or routine set up from words is built on its page by Set up with AI - build.py, 2026-11-13)
-  useViewExtras("reports", { item: typeof openNow === "number" ? { kind: "report", id: openNow } : null });
 
   // a failed load is said, with a way to try again - a spinner here waited for ever
   if (!sources) return err

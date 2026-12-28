@@ -111,17 +111,11 @@ def test_back_at_the_top_moves_nothing_and_back_writes_no_read(api):
     assert back['item']['key'] == first['item']['key'] and db.funnel_states() == states
 
 
-def test_the_concierge_routes_are_wrappers_of_the_walk(api):
-    """/api/concierge/next and the stream's next/back/start delegate to railwalk during the migration (spec 4)."""
+def test_the_concierge_next_is_a_wrapper_of_the_walk(api):
+    """/api/concierge/next delegates to railwalk during the migration (spec 4)."""
     db, client = api
     first = post(client, '/api/concierge/next', from_key=None)
     assert first['item'] and first['walk']['on'] == first['item']['key']
-    text = client.post('/api/concierge/stream', json={'mode': 'next', 'from_key': first['item']['key']}).text
-    done = next(json.loads(l) for l in text.splitlines() if l.strip() and json.loads(l)['type'] == 'done')
-    assert done['walk']['above'] == first['item']['key']
-    text = client.post('/api/concierge/stream', json={'mode': 'back', 'from_key': done['item']['key']}).text
-    back = next(json.loads(l) for l in text.splitlines() if l.strip() and json.loads(l)['type'] == 'done')
-    assert back['item']['key'] == first['item']['key']
 
 
 def cold(db, monkeypatch):

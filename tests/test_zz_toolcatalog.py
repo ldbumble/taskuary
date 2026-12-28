@@ -197,10 +197,9 @@ class FreshnessBelongsAtLoadTimeTests(unittest.TestCase):
         c = self.client(s)
         for words in ('what is in the pipe?', 'next', 'close it'):
             with mock.patch.object(server, '_refresh_chat_context') as refresh,                  mock.patch.object(terminal, 'live_sessions', return_value=[]):
-                r = c.post('/api/concierge/say', json={'text': words, 'key': item['key']})
-            self.assertEqual(r.status_code, 200, r.text[:160])
+                out = concierge.say(s, words, item['key'])
             self.assertFalse(refresh.called, f'{words!r} re-triaged an item that was checked on load')
-            self.assertIsNone(r.json().get('context_update'))
+            self.assertIsNone(out.get('context_update'))
         print('  three typed turns -> source polls: 0')
 
     def test_pulling_an_item_into_the_chat_asks_no_provider(self):

@@ -147,6 +147,20 @@ class Holding(unittest.TestCase):
         presswait.release(out['wait'], presswait.DISMISSED, 'no'); th.join(5)
         self.assertIsNone(general.needs_him(self.s, self.tid), 'answered: nothing waits on him')
 
+    def test_his_no_on_a_held_command_is_told_once_by_the_call_that_waited(self):
+        "The loop audit, 2026-12-27: the call was answered with his no, and the next turn opened with the same no as news."
+        import threading
+        from taskuary import events, gate, presswait, verdicts
+        cmd = 'git push --force origin fix-export:main'
+        with mock.patch('taskuary.shellgate.os.path.isdir', side_effect=self.held_dir):
+            out = sg.check(self.s, self.tid, 'run1', cmd, 'Bash', r'C:\work\ledger', waits=True)
+        heard, ctx = [], {'store': self.s, 'task_id': self.tid}
+        th = threading.Thread(target=lambda: heard.append(gate.waited({'kind': 'execute', 'rawInput': {'command': cmd}}, ctx, token=out['wait'], timeout=10)), daemon=True); th.start()
+        until(lambda: presswait.live(out['wait']), 5)
+        [rv] = self.pending(); verdicts.decide(self.s, self.s.get_review(rv['ReviewId']), 'reject'); th.join(10)
+        self.assertIs(heard[0][0], False); self.assertIn('was not run', heard[0][1])
+        self.assertNotIn('ismissed', events.take(self.s, self.tid)[0], 'told by its call - never again as news')
+
     def test_a_walled_agents_held_push_is_let_go_by_his_press_and_its_push_matches_his_yes(self):
         """The walled push test, 2026-12-06, on the launcher's road: his press lets the walled call itself go on (presswait), nothing run here in
         its place; its `git push` then reaches the server by the launcher, alone, and his yes to that repo and branch is what lets it run."""

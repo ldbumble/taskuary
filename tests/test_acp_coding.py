@@ -10,7 +10,7 @@ import pytest
 
 from taskuary import acpcoding, agents, blackboard, chatlog, codingchat, devphone, general, peers, session_artifacts, shellgate, terminal, turnend, waitroom
 from taskuary.store import MemoryStore
-from taskuary import cardqueue, llm, origin
+from taskuary import cardqueue, llm, origin, taskstate
 from taskuary.shipped import prompt
 from tests.waiting import until as wait_until
 
@@ -449,6 +449,9 @@ def test_a_coding_session_idle_past_its_period_closes_quietly_and_the_next_input
     assert [c['Body'] for c in s.list_comments(tid)] == said_before                                     # not a word on the task
     d = chatlog.serve(s, tid)
     assert not d['working'] and not (d['live'] or {}).get('working') and d['ran']                         # the same chat, at rest
+    # ...and its finished work still reads finished (the loop audit, 2026-12-27: half an hour on, "agent finished" turned into "waiting to start")
+    s.update_task(tid, {'Assignee': 'agent:coding'}, 't')
+    assert taskstate.state(s, s.get_task(tid)) == 'agentdone'
     assert any(x['sid'] == sid and x['source'] == 'acp' for x in codingchat.sessions(s, tid))
     monkeypatch.setattr(clipool, 'IDLE_SECONDS', 30 * 60); monkeypatch.setattr(waitroom, 'later', later)
     waitroom.add(s, tid, 'now round the tax', 'owner')

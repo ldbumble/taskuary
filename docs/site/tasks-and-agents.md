@@ -237,7 +237,8 @@ as that account, for the rest of this task without asking again: listings, statu
 That approval covers reading only. Your AI judges what writes, changes or deletes there, as it does
 a task's other steps, and once you approve one it is shown that approval when the next is a
 correction of it. Sending, paying, merging and releasing ask every time. So do your secrets,
-always - key files, `.env` files, saved sign-ins, the environment and the clipboard. A different task, account or computer needs its own approval, and
+always - key files, `.env` files, saved sign-ins, the clipboard and a listing of the whole environment. A
+step that only reads a variable, such as `$HOME`, is judged like the others. A different task, account or computer needs its own approval, and
 closing the task ends it, even if you reopen the task later.
 
 Taskuary reads what a command does from the command itself. What a script does inside is not on
@@ -288,7 +289,8 @@ spreadsheet or a dashboard, a form filled in a browser.
 **Most steps go without your press.** Each one an agent sets up is a card in the chat. Your AI reads it, and
 approves it unless it could do serious harm you did not ask for: then the card waits, with the reason on it.
 Anything sent to people, a payment, a merge or a release always waits for you, and so does work a stranger
-started until you press **Trust**. With no AI to check it, a delete or a step on another computer waits too.
+started until you press **Trust**. With no AI to check it, a delete, a step on another
+computer or one that reads an environment variable waits too.
 
 Both run on a **brain** - a CLI such as Claude Code or Codex, or an API connection, with the model
 chosen on it (see [Brains and skills](#brains-and-skills)). You start one with **Send to agent** on a task, or from **+ New → Give an agent a job**, which asks

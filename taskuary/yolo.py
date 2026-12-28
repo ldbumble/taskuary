@@ -6,8 +6,8 @@ for his press, and so does any card this cannot read the act of (fail closed): o
 mail or a chat reply. Not on a stranger's task, a routine that says review or a run a mail started (on). Locked rule 9.
 A SECOND PAIR OF EYES (the owner, 2026-12-20: "It would be would human approve this? a second pair of eyes no?"): before a card is pressed for him
 the decision model is asked whether he would approve it. Its no holds the card for his press, its reason on the card; it can only hold - what code
-holds above never reaches it. No answer is the code's yes, said on the card as not checked - but for what destroys or runs on another
-computer (_needs_eyes), which waits. Who pressed is on every card.
+holds above never reaches it. No answer is the code's yes, said on the card as not checked - but for what destroys, reads the
+environment or runs on another computer (_needs_eyes), which waits. Who pressed is on every card.
 WHAT HE APPROVED ONCE ON A TASK IS NOT ASKED AGAIN (the owner, 2026-12-22: "it keeps asking the same approval?"; 2026-12-28: "whoever brings up the
 cards should know earlire approvals count"): word for word the same goes with no model asked (approved_before); whether a changed one is the same
 thing is meaning, so the model says it, shown what he approved (_approved)."""
@@ -48,7 +48,7 @@ def _shell_kinds(store, tid, p: dict) -> set:
 
 
 def goes(store, rv: dict) -> bool:
-    "May card `rv` be pressed for him where its task is `on`? Only an act it can read, that neither speaks for him, moves money, ships nor reads a secret."
+    "May card `rv` be pressed for him where its task is `on`? Only an act it can read, that neither speaks for him, moves money, ships nor reads a kept secret."
     if not rv or rv.get('Kind') != 'action' or rv.get('Status') != 'pending': return False
     try: p = json.loads(rv.get('DraftText') or '{}')
     except ValueError: return False
@@ -57,8 +57,8 @@ def goes(store, rv: dict) -> bool:
     if a not in ACTS: return False
     if a == 'close_issue': return not (_says(p) or batch.is_batch(store, rv.get('TaskId')))    # ...closed with a comment: words to everyone on it; a batch's: his answer to its review
     if a == 'rerun_report': return _asked_once(store, rv, p)
-    # ...nor one that reads a secret: his press, always
-    if a == 'shell_act': return not (_shell_kinds(store, rv.get('TaskId'), p) & ASKS or floor.secret(p.get('command'), p.get('cwd') or '', p.get('shell') or ''))
+    # ...nor one that reads a kept secret: his press, always
+    if a == 'shell_act': return not (_shell_kinds(store, rv.get('TaskId'), p) & ASKS or floor.kept(p.get('command'), p.get('cwd') or '', p.get('shell') or ''))
     if a != 'run_tool': return True                    # a code host's own acts on the task's repo: a pull request
     if p.get('flow_run'): return False  # The saved step already checked its approved scope and found a mismatch.
     return not (review_tool(p) or tells_or_pays(p))
@@ -113,10 +113,11 @@ def destroys(p) -> bool:
 
 
 def _needs_eyes(store, tid, rv) -> bool:
-    "Does card `rv` destroy or run on another computer - his press where no model looked (the owner's default, 2026-12-28, is every task's)?"
+    "Does card `rv` destroy, read the environment or run on another computer - his press where no model looked (the owner's default, 2026-12-28, is every task's)?"
+    from . import floor
     p = json.loads(rv.get('DraftText') or '{}')
     if p.get('action') == 'run_tool': return p.get('type') == 'winrm' or destroys(p)
-    return p.get('action') == 'shell_act' and bool(_shell_kinds(store, tid, p) & EYES)
+    return p.get('action') == 'shell_act' and bool(_shell_kinds(store, tid, p) & EYES or floor.secret(p.get('command'), p.get('cwd') or '', p.get('shell') or ''))
 
 
 def repeat_key(store, tid, p):

@@ -86,3 +86,16 @@ def test_the_door_fails_closed(monkeypatch):
     def boom(*a, **k): raise RuntimeError('x')
     monkeypatch.setattr(floor, 'check', boom)
     assert TestClient(server.app, raise_server_exceptions=False).post('/api/hooks/claude/floor?task=7', json=BODY, headers=_hdr(7)).status_code == 500
+
+
+def test_a_kept_secret_is_told_from_a_variable_the_line_only_reads():
+    "`secret` (the never walls, a system's yes, a deploy) answers for both; `kept` only for what names a secret or has one handed over."
+    for shell, line in (('PowerShell', '$env:NODE_ENV="test"; npm test'), ('PowerShell', 'cd ${env:PORTAL_HOME}'), ('Bash', 'ls "$HOME/x"'), ('Bash', 'export TAG=v2'), ('Bash', 'node -e "f(process.env.TAG)"'),
+                        ('Bash', "python -c \"import os; print(os.environ['TAG'], os.environ.get('TAG'), os.getenv('TAG'))\""), ('PowerShell', "[Environment]::GetEnvironmentVariable('TAG')"), ('PowerShell', 'Get-Content Env:TAG')):
+        assert floor.secret(line, '', shell) and not floor.kept(line, '', shell), line
+    for shell, line in (('PowerShell', 'Get-ChildItem Env:'), ('PowerShell', 'gci env:\\ | sort'), ('PowerShell', 'gci env:*'), ('PowerShell', 'gci Env:AWS*'), ('PowerShell', '[Environment]::GetEnvironmentVariables()'),
+                        ('Bash', 'env'), ('Bash', 'printenv'), ('Bash', 'set'), ('Bash', 'export -p'), ('Bash', 'env | sort'), ('Bash', 'env A=1'), ('Bash', 'python -c "import os; print(os.environ)"'),
+                        ('Bash', 'python -c "import os; print(dict(os.environ))"'), ('Bash', 'node -e "console.log(process.env)"'), ('Bash', 'cat /proc/self/environ'), ('Bash', 'cat keys/web.ppk'),
+                        ('Bash', 'cat "$HOME/.env"'), ('PowerShell', '$env:TAG; Get-Content .env'), ('Bash', 'cat ~/.ssh/config'), ('Bash', 'gh auth token')):
+        assert floor.secret(line, '', shell) and floor.kept(line, '', shell), line
+    assert not floor.secret('git status') and not floor.kept('git status')

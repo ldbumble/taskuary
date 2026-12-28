@@ -305,17 +305,17 @@ product: fix the code, never the test.
    2026-12-28: "let's also default to runs without asking. There are too many approvals. ai itself should approve most of
    them. I think we should remove asks first. of course sending emails or anything huge only you ask for"). What waits for
    him: what speaks for him to people, a payment or spend, what ships (a merge, a push to the default branch, a
-   release, a package) and what reads a secret; a stranger's task, until his Trust; a routine that says review and a run a mail started; and a card
-   the decision model holds. Asked whether he would approve it and shown what he already approved on the task, that model
+   release, a package) and what reads a kept secret (a key file, a sign-in store, the whole environment); a stranger's task,
+   until his Trust; a routine that says review and a run a mail started; and a card the decision model holds. Asked whether he would approve it and shown what he already approved on the task, that model
    says yes to the task's own work on whatever system the task is about, and no only to serious harm he did not ask for,
-   its reason on the card. With no answer from it a card goes, said as not checked, but what destroys or runs on
-   another computer waits (a saved routine's run goes, below). Every card stands where it happened and says who
+   its reason on the card. With no answer from it a card goes, said as not checked, but what destroys, reads a
+   variable of the environment or runs on another computer waits (a saved routine's run goes, below). Every card stands where it happened and says who
    pressed it (the owner, 2026-12-20: "and we keep track of who clicked it."; 2026-12-28: "never ever hide cards").
    His yes counts for the rest of that chat, whether its run went or failed (the owner, 2026-12-24: "all approvals for this
    chat should be once and that's it"; 2026-12-28: "if they are the same thing one approval card should do no?" ... "whoever
    brings up the cards should know earlire approvals count.."): the same command, skill edit or connector call, word for word,
    goes with no model asked (SQL, GraphQL and WinRM excepted); a changed one goes where the model says yes. Never what
-   speaks for him, pays, ships or reads a secret, and never on a stranger's task.
+   speaks for him, pays, ships or reads a kept secret, and never on a stranger's task.
    A deploy is one card (the owner, 2026-12-24: "even in asks first. It should just be once per deploy or anything. 15 approvals is useless"): on a repo he
    connected, a commit, a branch and a pull request are pressed for him; the first step that ships (a merge, a push to a branch that is live) is his press,
    and that one yes is every such step on that repo until his next line - never a force-push, a delete, a comment or anything else a line runs. What is a

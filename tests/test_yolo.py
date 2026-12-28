@@ -319,6 +319,21 @@ class Yolo(unittest.TestCase):
             self.assertEqual([act(type='mssql', query=q) for q in ('UPDATE t SET a=1 WHERE id=2', 'DROP TABLE t')], [True, False])
             self.assertFalse(act(type='winrm', script='Restart-Service Portal')); self.assertFalse(act(type='gohighlevel_write', method='DELETE'))
 
+    def test_a_line_that_only_reads_a_variable_is_the_models_and_a_kept_secret_is_his(self):
+        '''Two weeks of the owner's cards (2026-12-28): 16 of the 20 lines held as a secret only named $HOME or a $env: path.'''
+        reads = ('git reset --hard $env:USERPROFILE', 'rm -rf "$HOME/x"', 'crontab "$HOME/x"', 'export TAG=v2; crontab -r', 'node -e "run(process.env.TAG)"; crontab -r')
+        for line in reads:
+            for look, goes in ((True, 'approved'), (False, 'pending')):
+                self.tid = Factory(self.s).task('Finish the portal release'); self.assertEqual(self.hold(line, look=look)['Status'], goes, line)
+        self.ran.clear()
+        with mock.patch('taskuary.llm.build_llm', return_value=None):
+            for line in reads:
+                self.tid = Factory(self.s).task('Finish the portal release'); rv = self.hold(line)
+                self.assertEqual((rv['Status'], self.ran), ('pending', []), line)
+            self.assertIn('reads', json.loads(rv['DraftText'])['why'])
+        for line in ('cat keys/web.ppk; crontab -r', 'cat .env; crontab -r', 'cat "$HOME/.env"; crontab -r', 'env; crontab -r', 'printenv; crontab -r', 'set; crontab -r', 'export -p; crontab -r'):
+            self.tid = Factory(self.s).task('Finish the portal release'); self.assertEqual((self.hold(line, look=True)['Status'], self.ran), ('pending', []), line)
+
     def test_his_own_press_says_nothing_of_who_pressed_it(self):
         from taskuary import card
         with self.theirs(): self.assertEqual(card.view(self.s, self.hold('git reset --hard HEAD~1'))['auto'], '')
@@ -515,8 +530,9 @@ class SameApproval(unittest.TestCase):
         with mock.patch.dict('os.environ', {'COMPUTERNAME': 'DESK-1'}): look = k("$server='web01'; Invoke-Command -ComputerName $server -ScriptBlock { $env:COMPUTERNAME; Get-ScheduledTask -TaskName 'Nightly' }")
         self.assertEqual(look, ['like|remote_run|web01']); self.assertEqual(look, k('Invoke-Command -ComputerName web01 -ScriptBlock { Get-Service }'))
         self.assertEqual(k('Invoke-Command -ComputerName web01 -ScriptBlock { Restart-Service Portal }'), look)
-        for line in ('Invoke-Command -ComputerName web01 -ScriptBlock { $env:API_KEY }',
-                     "$server='web01'; $server='web02'; Invoke-Command -ComputerName $server -ScriptBlock { Get-Service }", 'Invoke-Command -ComputerName web01 -ScriptBlock { ${env:DB_PASSWORD} }'): self.assertEqual(k(line), [], line)
+        self.assertEqual(k('Invoke-Command -ComputerName web01 -ScriptBlock { & $env:PORTAL_HOME/restart.ps1 }'), look, 'one variable is no kept secret')
+        for line in ('Invoke-Command -ComputerName web01 -ScriptBlock { Get-ChildItem Env: }',
+                     "$server='web01'; $server='web02'; Invoke-Command -ComputerName $server -ScriptBlock { Get-Service }", 'Invoke-Command -ComputerName web01 -ScriptBlock { Get-Content C:/keys/web.ppk }'): self.assertEqual(k(line), [], line)
 
     def test_a_card_pressed_for_him_is_no_yes_of_his(self):
         from taskuary import gate, presspolicy as pp

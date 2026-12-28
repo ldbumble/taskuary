@@ -1227,7 +1227,7 @@ export function GeneralWorkspace({ task, onSession, onAnswered, compact = false,
   // ...and what typing does there: into the running CLI as its next line, or the session picked back up with these words leading - the files
   // a field beside the words, named to the CLI by their paths under them as the server builds its prompt (general.with_files)
   // ...and what a coding source reads once a line is in: its own sessions (the line itself goes the one road, holdText)
-  const road = coding ? () => { onChanged?.(); conv.load(); } : null;
+  const road = coding ? () => { onChanged?.(); return conv.load(); } : null;
   // ...its screen is a card only on the pty road, and only while it asks (codingchat.live_of `asking`); over ACP Stop ends the turn
   const acp = cli?.transport === "acp", screenAsks = !!cli?.asking && !acp && !!cli?.sid;
   const liveCards = <>
@@ -1254,7 +1254,9 @@ export function GeneralWorkspace({ task, onSession, onAnswered, compact = false,
   const answerAsk = async (text, target = asking?.target) => {
     if (asking?.target === target && asking?.line) { setOwnPrompt({ id: `ask:${target}:${lineName()}`, text, target }); return; }
     await sayLine(task.TaskId, { text, target }); setAnswered(target);
-    onAnswered?.(); road?.();
+    onAnswered?.();
+    // ...once the server's own word on it is read, that word alone says whether the question still waits: one never typed is his again
+    await (road ? road() : conv.load()); answering(target, false);
   };
   /* WHAT WAITS ON THE BROWSER IS ON THE BROWSER (the owner, 2026-10-28: "it should show up as a BROWSER inside the agent canvas ... so it
      flows better to go back and continue"). A held act of this session's browser shows its Approve / Dismiss on the view, and the

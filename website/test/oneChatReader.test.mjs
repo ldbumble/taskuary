@@ -268,5 +268,10 @@ test("an answer given straight to its agent leaves no row waiting: its question'
     reply = () => { rev += 1; server = read(picks({ answer: "Pro" })); return Promise.resolve({ data: { reply: "", kept: true, state: "delivered" } }); };
     press().click(); await wait(450); assert.equal(posts.length, n + 1);
     await put_(picks({ open: true }), asking("q3")); press().click(); await wait(300); assert.equal(posts.length, n + 2, "the card that came back took no press");
+    // ...one given straight to a terminal, whose typing failed before any read saw it answered: open all along, and his to press again
+    rev += 1; server = list(rev, [mail, line, turn("done", 1)], { asking: { request_id: "r4", target: "q4", line: false, kind: "input_needed", text: "Which plan?", choices: ["Basic", "Pro"], open: true } });
+    push({ type: "task-changed", task_id: 7 }); await wait(700); n = posts.length; reply = () => Promise.resolve({ data: { state: "answered" } });
+    press().click(); await wait(700); assert.equal(posts.length, n + 1); assert.ok(press(), "his question stayed hidden");
+    press().click(); await wait(300); assert.deepEqual([posts.length, posts.at(-1).target], [n + 2, "q4"]);
   } finally { globalThis.__POST = null; v?.end(); forget(7); localStorage.clear(); }
 });

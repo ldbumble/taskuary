@@ -1195,7 +1195,7 @@ def respond(store, channel: str, chat: str, question: str, connector_id: int, po
             # ...spent by a PICK now; words spend it only when their answer goes out - a tap made while the model is
             # still thinking about typed words must find its list (PickJumpsTheQueueTests)
             if picked: forget_offered(store, channel, chat)
-            _ACTS.rows = _ACTS.asked = None
+            _ACTS.rows = _ACTS.asked = _ACTS.answer = None
             # HELP AND STOP ARE BUILT IN (A16, 2026-10-22): "/help" and "/stop" went to the model and came back "Ok." - the two words a
             # stranger to the chat reaches for first answer here, with no model, on both channels
             if pending_task:
@@ -1232,10 +1232,10 @@ def respond(store, channel: str, chat: str, question: str, connector_id: int, po
                 rid, _, shown = edit.partition(':')
                 send(store, channel, chat, press_card(store, int(rid), 'edit', question, shown or None), connector_id)
                 return
-            # ...the line after Answer it is that question's answer
+            # ...the line after Answer it is that question's answer - a slash command is still a command, and lets the question go
             told_ = str(store.get_setting(f'{ANSWER_KEY}:{channel}:{chat}') or '')
             if told_: store.set_setting(f'{ANSWER_KEY}:{channel}:{chat}', '', 'assistant')
-            if told_ and not picked:
+            if told_ and not picked and slash_word(question) not in (*_NAVIGATION, 'cancel'):
                 forget_offered(store, channel, chat)
                 send(store, channel, chat, _tell_answer(store, json.loads(told_), question, 'owner', images), connector_id)
                 return
@@ -1263,7 +1263,7 @@ def respond(store, channel: str, chat: str, question: str, connector_id: int, po
                 if act and act.get('t') in ('phone_view', 'phone_nav'):
                     nav = act.get('view') or act.get('nav')
                 elif not picked and not poll:
-                    nav = _NAVIGATION.get(slash_word(question), '')
+                    nav = 'menu' if told_ and slash_word(question) == 'cancel' else _NAVIGATION.get(slash_word(question), '')
                 if nav == 'more' and not item: nav = 'menu'
                 if nav == 'more':
                     send(store, channel, chat, more_text(store, item, page_chars(channel)) or 'Nothing more on this one.',
@@ -1428,10 +1428,8 @@ def answer_the_agent(store, item: dict | None, words: str, picked: bool, actor: 
 
 
 def _ask_answer(store, on: dict) -> str:
-    "ANSWER IT with no words yet: they are asked for, and the question they are for is kept with the chat - his next line is its answer, never another's."
-    here = asking() or {}
-    if here.get('chat') and on.get('target'):
-        store.set_setting(f"{ANSWER_KEY}:{here['channel']}:{here['chat']}", json.dumps({k: on.get(k) for k in ('tid', 'target', 'agent')}), 'assistant')
+    "ANSWER IT with no words yet: they are asked for, and the question they are for is kept with the chat once this has reached it (keep_offered) - his next line is its answer, never another's."
+    if on.get('target'): _ACTS.answer = {k: on.get(k) for k in ('tid', 'target', 'agent')}
     return f"What should I tell {on.get('agent') or 'it'}? Say it here and I will pass it straight to the run that is waiting."
 
 
@@ -3300,7 +3298,7 @@ _OFFERED = re.compile(r'^\s*(\d+) · (.+?)\s*$', re.M)
 
 ACTS_KEY = 'remote_acts'
 SHOWN_KEY = 'remote_shown'                   # the question the last card sent to a chat showed: what his next words there answer
-_ACTS = threading.local()                    # label -> act, and the question drawn (`asked`), gathered while a turn is written, kept when it is sent
+_ACTS = threading.local()                    # label -> act, the question drawn (`asked`) and the one whose words were asked for (`answer`), gathered while a turn is written, kept when it is sent
 
 
 def _offer(rows):
@@ -3312,19 +3310,20 @@ def _offer(rows):
 
 
 def offers(text: str) -> dict:
-    """What this message offers: the options it numbers, the act of each one this turn knew the button of, and the question it shows."""
-    words, acts, asked = [m.group(2) for m in _OFFERED.finditer(str(text or ''))], getattr(_ACTS, 'rows', None) or {}, getattr(_ACTS, 'asked', None)
-    _ACTS.rows = _ACTS.asked = None
-    return {'choices': words, 'acts': {w: acts[w] for w in words if w in acts}, 'asked': asked}
+    """What this message offers: the options it numbers, the act of each one this turn knew the button of, and the question it shows or asks the answer of."""
+    words, acts, asked, answer = [m.group(2) for m in _OFFERED.finditer(str(text or ''))], getattr(_ACTS, 'rows', None) or {}, getattr(_ACTS, 'asked', None), getattr(_ACTS, 'answer', None)
+    _ACTS.rows = _ACTS.asked = _ACTS.answer = None
+    return {'choices': words, 'acts': {w: acts[w] for w in words if w in acts}, 'asked': asked, 'answer': answer}
 
 
-def keep_offered(store, channel: str, chat: str, choices=(), acts=None, asked=None, **_) -> None:
-    "...kept against the chat, all three at once - by the message that arrived (send): one that did not leaves the card he has as it stands."
+def keep_offered(store, channel: str, chat: str, choices=(), acts=None, asked=None, answer=None, **_) -> None:
+    "...kept against the chat, all at once - by the message that arrived (send): one that did not leaves the card he has as it stands."
     with store.one_write():
         if choices:
             store.set_setting(f'{OFFERED_KEY}:{channel}:{chat}', json.dumps(list(choices)), 'assistant')
             store.set_setting(f'{ACTS_KEY}:{channel}:{chat}', json.dumps(acts or {}), 'assistant')
         if asked is not None: store.set_setting(f'{SHOWN_KEY}:{channel}:{chat}', json.dumps(asked), 'assistant')
+        if answer: store.set_setting(f'{ANSWER_KEY}:{channel}:{chat}', json.dumps(answer), 'assistant')
 def remember_offered(store, channel: str, chat: str, text: str) -> list:
     keep_offered(store, channel, chat, **(o := offers(text))); return o['choices']
 
@@ -3566,7 +3565,7 @@ def send(store, channel: str, chat: str, text: str, connector_id: int = None, pa
         text = '\n'.join(l for l in str(text or '').split('\n') if not ((m := _OFFERED.match(l)) and m.group(2) in on))
     # A MESSAGE THAT NEVER ARRIVED IS SAID, on the next one that does (A13, 2026-10-22) - on every channel (H4)
     here = f'{channel}:{chat}'
-    lost, kept = ledger(store, LOST_KEY).get(here), {'text': text, 'choices': offered, 'acts': acts, 'asked': o.get('asked'), 'cid': connector_id, 'at': time.time()}
+    lost, kept = ledger(store, LOST_KEY).get(here), {'text': text, 'choices': offered, 'acts': acts, 'asked': o.get('asked'), 'answer': o.get('answer'), 'cid': connector_id, 'at': time.time()}
     if resend: text = f'{LATE}\n\n{text}'
     elif lost: text = f'My last message did not reach you ("{_cut(str(lost.get("text") or "").split(chr(10))[0], 80)}") - here is where we are now.\n\n{text}'
     msgs = []
@@ -3584,7 +3583,7 @@ def send(store, channel: str, chat: str, text: str, connector_id: int = None, pa
         except Exception as e:
             _book(store, LOST_KEY, here, kept)                            # kept whole, to go again once the link takes it (flush_owed)
             raise Undelivered(f'{channel}: the answer did not arrive - {plain(e)}') from e
-    keep_offered(store, channel, chat, whole, acts, o.get('asked'))
+    keep_offered(store, channel, chat, whole, acts, o.get('asked'), o.get('answer'))
     if lost or resend: _book(store, LOST_KEY, here, None)
     # a SENT line, not only a failed one: "never responds" left nothing to tell a reply that went from one
     # that never did (2026-09-24)

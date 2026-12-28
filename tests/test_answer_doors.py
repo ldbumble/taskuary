@@ -347,3 +347,21 @@ def test_a_card_that_never_arrived_leaves_the_one_he_has(w):
                                       ('1 main, 2 raise the cap', ['main', 'raise the cap']), ('2. Visa, then Amex\n1. Pro', ['Pro', 'Visa, then Amex']), ('2 raise the cap, 1 main', ['main', 'raise the cap'])])
 def test_an_answer_keeps_its_commas_and_its_lines(line, got):
     assert list(ws.split_answers(line, [{'request_id': 'a'}, {'request_id': 'b'}]).values()) == got
+
+
+@pytest.mark.parametrize('cmd', ['/next', '/back', '/menu', '/refresh', '/cancel'])
+def test_a_command_after_answer_it_is_still_a_command_and_never_the_agents_answer(w, cmd):
+    t = asks(w, None); tapped(w)
+    with out_there(): ra.respond(w.s, 'whatsapp', 'chat1', number(w, 'Answer it'), None)
+    n = len(SENT)
+    with out_there(), mock.patch.object(concierge, '_brain_for', side_effect=AssertionError('a command is no words for the model')): ra.respond(w.s, 'whatsapp', 'chat1', cmd, None)
+    assert not w.p.typed and waits(w) == [t] and len(SENT) > n and not w.s.get_setting(f'{ra.ANSWER_KEY}:whatsapp:chat1')
+
+
+def test_answer_it_waits_for_his_words_only_once_it_reached_his_phone(w):
+    asks(w, None); tapped(w); pick = number(w, 'Answer it')
+    with mock.patch.object(messengers, 'wa_send', side_effect=RuntimeError('the link is down')), mock.patch.object(ra, 'RETRY_PAUSES', ()): tried(ra.respond, w.s, 'whatsapp', 'chat1', pick, None)
+    assert not w.s.get_setting(f'{ra.ANSWER_KEY}:whatsapp:chat1')
+    # ...it goes again once the link takes it, and then his next line is the answer
+    with out_there(): ra.flush_owed(w.s)
+    assert 'What should I tell' in SENT[-1]; reply(w, 'Pro'); assert len(w.p.typed) == 1 and not waits(w)

@@ -1593,6 +1593,8 @@ def _memory(store, tid: int, kind: str, p: dict) -> dict:
 def _page(store, tid: int, table: dict | None, href: str, said: str) -> dict:
     """An act whose button lives on a page: that page, opened beside the answer (appLinks), and where to press on it - said by the page's
     name, never "beside this", so the line is still true after a reload, when nothing is beside it."""
+    from . import metachat, railwalk
+    if railwalk.seat() == metachat.SEAT: return metachat.linked(store, href, said.removeprefix('Opened ').rstrip('.'))
     record(store, tid, 'assistant', said)
     return {'say': said, 'options': [], 'chips': chips_for(store, table), 'decision': None, 'open': href}
 
@@ -2333,8 +2335,9 @@ def _handoff_brief(store, tid: int, text: str) -> str:
     return f"{text.strip()}\n\nWhat we were talking about:\n{_cut(ctx, 900)}" if ctx else text.strip()
 
 
-def _turns(store, tid: int, n: int = TURNS) -> str:
-    rows = general.chat_rows(store, tid)[-n:]
+def _turns(store, tid: int, n: int = TURNS, but: str = None) -> str:
+    "`but`: the name of the line being answered, which is said on its own."
+    rows = [c for c in general.chat_rows(store, tid) if not (but and c.get('LineId') == but)][-n:]
     return '\n'.join(f"{'YOU' if c.get('ActorType') == general.ASSISTANT_TYPE else 'OWNER'}: {_cut(_MARK.sub('', c.get('Body') or ''), 500)}{_card_said(c.get('Body'))}"
                      for c in rows)
 
@@ -2623,8 +2626,9 @@ def history(store, tid: int) -> list:
         if m:
             try: card = json.loads(m.group(1))
             except ValueError: card = None
-        text, options = parse_options(_MARK.sub('', body))
-        turn = {'id': c['CommentId'], 'role': 'assistant' if c.get('ActorType') == general.ASSISTANT_TYPE else 'user',
+        role, body = 'assistant' if c.get('ActorType') == general.ASSISTANT_TYPE else 'user', _MARK.sub('', body)
+        text, options = parse_options(body) if role == 'assistant' else (body, [])          # ...an OPTIONS line of his own is his words
+        turn = {'id': c['CommentId'], 'role': role,
                 'text': text, 'options': options, 'card': card, 'at': c.get('CreatedAt')}
         if turn['role'] == 'user' and (files := general.his_line(c).get('files')): turn['files'] = files
         if c.get('LineId'): turn['line'] = c['LineId']
@@ -5890,10 +5894,11 @@ def _say(store, text: str, key: str = None, llm=None, actor: str = 'owner', trac
     if llm and images: llm = _Showing(llm, images)        # what he showed rides every call of the turn, a look-up's answer too (walk 9, 43)
     adv_d = _decision(store, item) if llm else {}
     picks = toolcatalog.select_values(store, p['items']) if llm else ''
-    so_far = _turns(store, tid, TURNS - 1) if llm else ''
+    so_far = _turns(store, tid, TURNS - 1, line) if llm else ''
     # the dock has the owner's words now; the item has them with the answer, once the turn knows it was about the item
     turn = _TURN.get()
-    record(store, tid, 'user', typed, files=images, line=line); turn['typed'] = typed      # ...and a start made this turn shows it as his (his_words)
+    if not line: record(store, tid, 'user', typed, files=images)                       # ...`line`: one on record already, by that name (metachat.turn)
+    turn['typed'] = typed      # ...and a start made this turn shows it as his (his_words)
     turn['files'] = list(images or [])                                                      # ...with what he attached to it
     if item: turn.update(item=item, said=typed)
     turn['trace'] = trace                           # the app's own trouble draws its steps as they happen (_trouble)
@@ -6022,7 +6027,7 @@ def _say(store, text: str, key: str = None, llm=None, actor: str = 'owner', trac
                 trace and trace('tool', call['kind'], {'params': call['params']})
                 ask = (f"{table}\n\nYou looked up {call['kind']} and it says:\n{_cut(found, read_chars(call['kind']))}\n\nThe owner asked: {text}\n"
                        'The action CALLed again with the exact name you read runs.')
-            elif meta and (out := metachat.gate(store, call['kind'], call.get('params') or {}, typed, turn['files'])): return out
+            elif meta and (out := metachat.gate(store, call['kind'], call.get('params') or {})): return out
             else:
                 off = table_op_verb(call) if item else None
                 if off and not is_button(store, item, off):
@@ -6065,7 +6070,7 @@ def _say(store, text: str, key: str = None, llm=None, actor: str = 'owner', trac
     # else's message, "what's waiting on me" a certificate notice - 10 of 63 real asks (the 2026-09-24 debug). The
     # model pulls an item in itself when the owner names one: task.read, timeline.search, or DECIDE ... ON:.
     verb = (decision or {}).get('verb')
-    if meta and decision: return metachat.gate(store, verb, decision, typed, turn['files'])
+    if meta and decision: return metachat.gate(store, verb, decision)
     if decision and handoff_verb(store, verb) != verb:
         decision, verb = {**decision, 'verb': 'regular_agent'}, 'regular_agent'
         # ...and with DEVELOPER MODE OFF the general agent takes it, said in one clause with where the switch is (the owner, 2026-11-02)

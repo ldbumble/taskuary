@@ -59,22 +59,22 @@ export const headline = (d, old = false) => { const n = d.on_you || 0, k = (d.de
 export const leftIn = (inbox) => Object.values(inbox || {}).map((s) => `${s.word} ${s.n}`).join(" · ");
 
 // HIS CONVERSATION WITH WHAT HE HAS SHOWN IN IT: each decision after the row that was last as he pressed Show (`after`, null: before them all), so nothing
-// said since moves it. -> [{ rows }] as the chat draws them, [{ receipt }], [{ again }] a line that was not answered, [{ d }]
+// said since moves it. -> [{ rows }] as the chat draws them, [{ under }] a line of his with something to say or press under it, [{ d }]
 const rowOf = (r) => (r.role === "user" ? { kind: "line", id: r.id, text: r.text, at: r.at, files: r.files } : { kind: "turn", id: r.id, at: r.at, state: "done", cards: [], steps: [{ k: "said", id: `${r.id}:s`, text: r.text }] });
 export function laid(talk = [], history = []) {
   const out = [], put = (x) => (x.rows && out.at(-1)?.rows ? out.at(-1).rows.push(...x.rows) : out.push(x)), has = new Set(talk.map((r) => r.id));
   const at = (id) => history.filter((h) => (has.has(h.after) ? h.after : null) === id).forEach((h) => put({ d: h }));
-  at(null); for (const r of talk) { put(r.role === "receipt" ? { receipt: r } : { rows: [rowOf(r)] });
-    if (r.state === "unfinished" || r.role === "user" && r.state === "failed") put({ again: r }); at(r.id); }
+  at(null); for (const r of talk) { put({ rows: [rowOf(r)] }); if (receiptOf(r)) put({ under: r }); at(r.id); }
   return out;
 }
-// WHAT BECAME OF WORDS HE PASSED ON, as their task's own record has it (metachat._receipt)
-export const receiptOf = (r) => { const who = r.title ? `the agent on ${r.title}` : "";
-  return { has: `Sent to ${who}.`, waiting: `Waiting for ${who}.`, trust: `Kept for ${who} until you trust who wrote there.`, stopped: `Sent to ${who}, which stopped before it answered.`,
-    failed: `Not sent to ${who}. ${r.why || ""}`.trim(), unsure: `It is not known whether ${who} has this. ${r.why || ""}`.trim(), pick: "Which task is this for?" }[r.state] || ""; };
+// WHAT CAME OF A LINE OF HIS, as its row has it (metachat._became) - '' where the conversation says it
+export const receiptOf = (r) => { const who = r.title ? `the agent on ${r.title}` : "", why = r.why || "";
+  return { has: `Sent to ${who}.`, waiting: `Waiting for ${who}.`, trust: `Kept for ${who} until you trust who wrote there.`, stopped: `The agent on ${r.title} stopped before it finished with this.`,
+    failed: r.among ? `Not sent to ${who}. ${why}`.trim() : why, unsure: `Not confirmed: it is not known whether ${who} has this. ${why}`.trim(), pick: "Which task is this for?", unsent: why,
+    unfinished: "This did not finish: Taskuary closed as it was read. What it did by then is not known." }[r.state] || ""; };
 
 // WHOM HIS BOX SPEAKS TO: the question on his table while it waits - or while words he typed for it are still unsent - - his press alone turns it to MetaChat
 export const boxFor = (now, waits, draft) => (now?.kind === "question" && (waits.some((d) => d.id === now.id) || draft(now.id)) ? now : null);
-// ...what of his lines on their way the read has: one it says is over is kept no longer, one it lacks is drawn from here
-export const onItsWay = (lines, talk = []) => { const at = new Map(talk.filter((r) => r.line && r.role === "user").map((r) => [r.line, r]));
-  return { over: Object.keys(lines).filter((id) => at.has(id) && at.get(id).state !== "running"), mine: Object.values(lines).filter((l) => !at.has(l.line_id)).sort((a, b) => (a.line_id < b.line_id ? -1 : 1)) }; };
+// ...which of the lines this browser holds the read lacks, oldest first; and one as a row of the conversation, `sent` what goes again by the same name
+export const onItsWay = (lines, talk = []) => { const at = new Set(talk.map((r) => r.line)); return Object.values(lines).filter((l) => !at.has(l.line_id)).sort((a, b) => (a.line_id < b.line_id ? -1 : 1)); };
+export const lineOf = (l) => ({ id: l.line_id, line: l.line_id, role: "user", text: l.text, files: l.attachments, state: l.why ? "unsent" : "running", why: l.why, sent: l });

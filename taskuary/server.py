@@ -8048,21 +8048,30 @@ def metachat_read(rev: str = ''):
     return _revisioned(metachat.snapshot(store), rev)
 
 class MetaTurnBody(BaseModel): line_id: str; text: str = ''; attachments: list[str] = []; to: int | None = None; target: str | None = None; ask: bool = False
-class MetaPickBody(BaseModel): tid: int | None = None
+class MetaPressBody(BaseModel): tid: int | None = None; again: bool = False
 
 @app.post('/api/metachat/turn')
 def metachat_turn(body: MetaTurnBody):
     "His line in MetaChat, once by its name (metachat.turn): the Assistant's to read, or straight to the task he addressed it to (`to`)."
     from . import general, metachat
-    try: return metachat.turn(store, body.line_id, body.text, prompt_images(body.attachments), body.to, body.target, ask=body.ask)
+    files = prompt_images(body.attachments)
+    if len(files) < len(body.attachments): raise HTTPException(422, 'A file of it is no longer here. Attach it again.')
+    try: return metachat.turn(store, body.line_id, body.text, files, body.to, body.target, ask=body.ask)
     except general.Stale as e: raise HTTPException(409, str(e))
     except ValueError as e: raise HTTPException(422, str(e))
 
-@app.post('/api/metachat/passed/{oid}')
-def metachat_pick(oid: str, body: MetaPickBody):
-    "Whom a line is for, picked; no `tid` puts it down unsent."
+@app.get('/api/metachat/line/{lid}')
+def metachat_line(lid: str):
+    "Did the line he sent under this name arrive, and what came of it?"
     from . import metachat
-    if not metachat.pick(store, oid, body.tid): raise HTTPException(409, 'That line no longer waits for a pick.')
+    if not (r := metachat.line(store, lid)): raise HTTPException(404, 'That line never arrived.')
+    return r
+
+@app.post('/api/metachat/line/{lid}')
+def metachat_press(lid: str, body: MetaPressBody):
+    "His press under a line of his: to task `tid`, read `again`, or let go."
+    from . import metachat
+    if not metachat.press(store, lid, body.tid, body.again): raise HTTPException(409, 'That line was moved on already.')
     return {'ok': True}
 
 @app.post('/api/funnel/settle')

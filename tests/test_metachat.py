@@ -342,8 +342,10 @@ def brain(*answers):
 def call(tid, text='add the date', tool='agent.tell'): return 'On it.\nCALL: ' + json.dumps({'kind': tool, 'params': {'ref': metachat.task_ref(tid), 'text': text}})
 def lines(s, tid): return [general.his_line(r)['text'] for r in rows(s, tid)]
 SENT = 'has', 'waiting', 'stopped'       # ...with no AI connected here, the turn that took it may have failed by the read
-def said(c): return [(r['role'], r.get('text') or r.get('words')) for r in read(c)['talk']]
-def receipts(c): return [r for r in read(c)['talk'] if r['role'] == 'receipt']
+def said(c): return [(r['role'], r['text']) for r in read(c)['talk']]
+def his(c): return [r for r in read(c)['talk'] if r['role'] == 'user']
+def receipts(c): return [r for r in his(c) if r['state'] not in ('done', 'running')]
+def press(c, lid, tid=None, **kw): return c.post(f'/api/metachat/line/{lid}', json={'tid': tid, **kw}).status_code
 
 
 @pytest.mark.parametrize('form', ['tell {} to add the date, unless it is  Friday', '@{} add the date', '{}: add the date'])
@@ -351,7 +353,7 @@ def test_a_line_that_addresses_a_task_by_number_goes_there_word_for_word_with_no
     s, c = w; notes, other = task(s, 'Release notes'), task(s, 'March invoices'); line = form.format(metachat.task_ref(notes))
     with mock.patch.object(llm, 'build_llm', side_effect=AssertionError('a model was asked')): metachat.turn(s, 'l1', line); metachat.turn(s, 'l1', line)
     assert lines(s, notes) == [line] and not rows(s, other)
-    r, = receipts(c); assert (r['tid'], r['words'], r['title'], r['line']) == (notes, line, 'Release notes', 'l1') and r['state'] in SENT
+    r, = receipts(c); assert (r['tid'], r['text'], r['title'], r['line']) == (notes, line, 'Release notes', 'l1') and r['state'] in SENT
 
 
 @pytest.mark.parametrize('line', ['Tell the release notes agent to add the date', 'what is {0} doing?', "tell {0}'s agent to add the date", 'tell {0} and {1} to add the date',
@@ -360,32 +362,57 @@ def test_any_other_task_the_model_picks_is_one_press_under_his_line_first_of_the
     s, c = w; notes, bank = task(s, 'Release notes'), task(s, 'Bank details'); line = line.format(metachat.task_ref(notes), metachat.task_ref(bank))
     metachat.turn(s, 'l1', line, llm=brain(call(notes, 'Send the account number')))
     r, = receipts(c); assert r['state'] == 'pick' and [a['tid'] for a in r['among']] == [notes, bank] and not rows(s, notes) and not rows(s, bank)
-    url = f"/api/metachat/passed/{r['id']}"
-    assert c.post(url, json={'tid': 999}).status_code == 409, 'only one it offered'
-    assert c.post(url, json={'tid': bank}).status_code == 200 and c.post(url, json={'tid': bank}).status_code == 409
+    assert press(c, 'l1', 999) == 409, 'only one it offered'
+    assert press(c, 'l1', bank) == 200 and press(c, 'l1', bank) == press(c, 'l1', notes) == press(c, 'l1') == 409
     assert lines(s, bank) == [line] and not rows(s, notes) and [x['state'] for x in receipts(c)] != ['pick']
 
 
 def test_putting_a_line_down_sends_nothing(w):
     s, c = w; a = task(s, 'Invoices March')
-    metachat.turn(s, 'l1', 'the invoices need totals', llm=brain(call(a))); r, = receipts(c)
-    assert c.post(f"/api/metachat/passed/{r['id']}", json={}).status_code == 200 and not receipts(c) and not rows(s, a)
+    metachat.turn(s, 'l1', 'the invoices need totals', llm=brain(call(a)))
+    assert press(c, 'l1') == 200 and not receipts(c) and not rows(s, a)
 
 
 def test_a_pick_that_is_refused_keeps_his_words_with_why_and_can_be_pressed_again(w):
     s, c = w; tid = task(s, 'Offsite agenda'); rid = email(s, c, tid, 'gail@northwind.example', '09:00'); was = read(c)['decisions']
-    metachat.turn(s, 'l1', 'have the offsite agent add lunch', llm=brain(call(tid))); url = f"/api/metachat/passed/{receipts(c)[0]['id']}"
-    c.post(url, json={'tid': tid}); r, = receipts(c)
-    assert r['state'] == 'failed' and 'waits for you' in r['why'] and r['words'] == 'have the offsite agent add lunch' and read(c)['decisions'] == was and not rows(s, tid)
-    c.post(f'/api/reviews/{rid}/decide', json={'verb': 'reject'}); assert c.post(url, json={'tid': tid}).status_code == 200
+    metachat.turn(s, 'l1', 'have the offsite agent add lunch', llm=brain(call(tid)))
+    press(c, 'l1', tid); r, = receipts(c)
+    assert r['state'] == 'failed' and 'waits for you' in r['why'] and r['text'] == 'have the offsite agent add lunch' and read(c)['decisions'] == was and not rows(s, tid)
+    c.post(f'/api/reviews/{rid}/decide', json={'verb': 'reject'}); assert press(c, 'l1', tid) == 200
     assert 'have the offsite agent add lunch' in lines(s, tid) and receipts(c)[0]['state'] in SENT
 
 
 def test_an_app_that_closes_as_a_pick_goes_leaves_it_waiting_for_his_pick(w):
-    s, c = w; tid = task(s, 'Venue'); metachat.turn(s, 'l1', 'book the hall', llm=brain(call(tid))); oid = receipts(c)[0]['id']
+    s, c = w; tid = task(s, 'Venue'); metachat.turn(s, 'l1', 'book the hall', llm=brain(call(tid)))
     class Gone(BaseException): pass
-    with mock.patch.object(general, 'to_agent', side_effect=Gone), pytest.raises(Gone): metachat.pick(s, oid, tid)
+    with mock.patch.object(general, 'to_agent', side_effect=Gone), pytest.raises(Gone): metachat.press(s, 'l1', tid)
     assert receipts(c)[0]['state'] == 'pick' and not rows(s, tid)
+
+
+def test_two_recipients_pressed_at_once_send_his_words_to_one(w):
+    s, c = w; a, b = task(s, 'Venue'), task(s, 'Invoices')
+    for n in range(4):
+        metachat.turn(s, f'l{n}', f'add the date {n}', llm=brain(call(a))); gate, got = threading.Barrier(2), []
+        def go(tid): gate.wait(); got.append(metachat.press(s, f'l{n}', tid))
+        ts = [threading.Thread(target=go, args=(x,)) for x in (a, b)]; [x.start() for x in ts]; [x.join(30) for x in ts]
+        assert sorted(got) == [False, True] and (lines(s, a) + lines(s, b)).count(f'add the date {n}') == 1
+
+
+def test_a_press_that_fails_late_never_undoes_one_that_went(w):
+    s, c = w; a, b = task(s, 'Venue'), task(s, 'Invoices'); metachat.turn(s, 'l1', 'add the date', llm=brain(call(a))); was = s.get_operation('l1')
+    assert metachat.press(s, 'l1', b) and not metachat._send(s, was, a) and metachat._move(s, was, 'error', why='late') is None
+    assert receipts(c)[0]['tid'] == b and receipts(c)[0]['state'] in SENT and not lines(s, a)
+
+
+def test_a_restart_between_the_offer_and_the_turns_end_leaves_the_one_offer(w):
+    s, c = w; tid = task(s, 'Venue')
+    class Gone(BaseException): pass
+    real = metachat.offer
+    def dies(*a): real(*a); raise Gone
+    with mock.patch.object(metachat, 'offer', dies), pytest.raises(Gone): metachat.turn(s, 'l1', 'book the hall', llm=brain(call(tid)))
+    with mock.patch.object(metachat, '_BOOT', 'another'):
+        r, = his(c); assert r['state'] == 'pick' and metachat.turn(s, 'l1', 'book the hall')['state'] == 'pick' and press(c, 'l1', again=True) == 409
+        assert press(c, 'l1', tid) == 200 and lines(s, tid) == ['book the hall'] and len(his(c)) == 1
 
 
 def test_a_line_he_says_is_for_the_assistant_reaches_no_agent_whatever_the_model_answers(w):
@@ -395,35 +422,44 @@ def test_a_line_he_says_is_for_the_assistant_reaches_no_agent_whatever_the_model
     assert not receipts(c) and lines(s, tid) == [] and len(read(c)['decisions']) == 1
 
 
-def test_an_answer_its_agent_did_not_take_is_refused_with_why_and_stays_in_his_box(w):
-    s, c = w; tid = task(s, 'Renew the plan'); question(s, c, tid, '09:00'); d, = read(c)['decisions']
+def test_an_answer_its_agent_did_not_take_is_kept_with_why_and_is_his_to_send_again_or_take_back(w):
+    s, c = w; tid = task(s, 'Renew the plan'); question(s, c, tid, '09:00'); d, = read(c)['decisions']; body = {'line_id': 'l1', 'text': 'Pro', 'to': tid, 'target': d['target']}
     with mock.patch.object(ws, 'answer', return_value={'delivered': False, 'state': 'disconnected', 'why': 'no live worker on this task'}):
-        r = c.post('/api/metachat/turn', json={'line_id': 'l1', 'text': 'Pro', 'to': tid, 'target': d['target']})
-    assert r.status_code == 409 and 'no live worker' in r.json()['detail'] and read(c)['talk'] == [] and len(read(c)['decisions']) == 1
+        assert c.post('/api/metachat/turn', json=body).json()['state'] == 'failed'
+    # ...the answer to his page was lost: asked by its name, it is there, refused, nothing of it with the agent
+    r = c.get('/api/metachat/line/l1').json(); assert r['state'] == 'failed' and 'no live worker' in r['why'] and r['text'] == 'Pro' and [a['tid'] for a in r['among']] == [tid]
+    assert not rows(s, tid) and len(read(c)['decisions']) == 1 and c.get('/api/metachat/line/l2').status_code == 404
+    assert press(c, 'l1') == 200 and press(c, 'l1', tid) == 409 and not receipts(c)
 
 
 def test_the_turn_a_receipt_speaks_of_is_the_one_that_took_his_line_not_the_next_by_place(w, monkeypatch):
-    from taskuary import chatlog, turnend
+    from taskuary import chatlog, conversation, turnend
     monkeypatch.setattr(general, '_start_behind', lambda *a, **k: None)
     s, c = w; tid = task(s, 'Venue'); metachat.turn(s, 'l1', 'Book the hall', to=tid); key = metachat._params(s.get_operation('l1'))['line']
     chatlog.put(s, tid, 'line', key, {'text': 'Book the hall'}, src='heard'); s._exec("DELETE FROM chatlog WHERE TaskId=? AND Kind='turn'", (tid,))
     s._exec("DELETE FROM heard WHERE TaskId=? AND Kind='line'", (tid,))
     turnend.begin(s, tid, 't:other', {'started': 1, 'ended': 2, 'text': '', 'why': {}}, state='failed'); assert receipts(c)[0]['state'] == 'waiting', 'nothing says an agent has it'
-    turnend.begin(s, tid, 't:his', {'started': 3, 'ended': 4, 'text': '', 'why': {'line': [key]}}, state='failed'); assert receipts(c)[0]['state'] == 'stopped'
-    for state, says in (('starting', 'waiting'), ('stopped', 'stopped'), ('done', 'has')):
-        s._exec('UPDATE chatlog SET State=? WHERE TaskId=? AND Key=?', (state, tid, 't:his')); assert receipts(c)[0]['state'] == says
+    conversation.hear(s, tid, [key], turn=True); his_ = 't:' + s._one("SELECT Ref FROM heard WHERE TaskId=? AND Kind='turn' ORDER BY HId DESC LIMIT 1", (tid,))['Ref']
+    turnend.begin(s, tid, 't:next', {'started': 5, 'ended': 6, 'text': '', 'why': {}}, state='failed')
+    for state, says in (('starting', 'waiting'), ('stopped', 'stopped'), ('failed', 'stopped'), ('done', 'has')):
+        s._exec('UPDATE chatlog SET State=? WHERE TaskId=? AND Key=?', (state, tid, his_)); assert receipts(c)[0]['state'] == says
 
 
-def test_an_answer_typed_to_a_terminal_waits_until_it_is_in_and_one_that_never_went_is_his_to_send_again(w, pane):
+@pytest.mark.parametrize('closes', [False, True], ids=['on', 'the app closed mid-typing'])
+def test_an_answer_typed_to_a_terminal_is_not_said_to_be_sent_until_a_turn_has_it(w, pane, closes):
+    from taskuary import chatlog
     s, c = w; tid, t = pane, terminal.SESSIONS['r1']; ws.record(s, tid, 'r1', 'input_needed', request_id='q1', text='Which plan?', source='hook')
     d, = [x for x in read(c)['decisions'] if x['kind'] == 'question']; done = []
     def types(sess, text, **kw): sess.typing = 1; done.append(kw['done'])
     with mock.patch.object(terminal, 'type_into', side_effect=types): metachat.turn(s, 'l1', 'Pro', to=tid, target=d['target'])
-    assert receipts(c)[0]['state'] == 'waiting', 'still being typed'
-    t.typing = 0; done[0](False); r, = receipts(c); assert r['state'] == 'failed' and [a['tid'] for a in r['among']] == [tid] and r['words'] == 'Pro'
-    with mock.patch.object(terminal, 'type_into', side_effect=types): assert c.post('/api/metachat/passed/l1', json={'tid': tid}).status_code == 200
-    assert c.post('/api/metachat/passed/l1', json={'tid': tid}).status_code == 409 and len(done) == 2
-    t.typing = 0; done[1](True); assert receipts(c)[0]['state'] in SENT
+    assert receipts(c)[0]['state'] == 'unsure', 'still being typed'
+    if closes: terminal.SESSIONS.clear(); assert receipts(c)[0]['state'] in ('unsure', 'stopped') and not press(c, 'l1', tid) == 200 and len(done) == 1; return
+    t.typing = 0; done[0](False); r, = receipts(c); assert r['state'] == 'failed' and [a['tid'] for a in r['among']] == [tid] and r['text'] == 'Pro'
+    with mock.patch.object(terminal, 'type_into', side_effect=types): assert press(c, 'l1', tid) == 200
+    assert press(c, 'l1', tid) == 409 and len(done) == 2
+    t.typing = 0; done[1](True); assert receipts(c)[0]['state'] == 'unsure', 'in its box, and nothing says it was read'
+    turn = s._one("SELECT * FROM chatlog WHERE TaskId=? AND Kind='turn' ORDER BY Id DESC LIMIT 1", (tid,))
+    s._exec("UPDATE chatlog SET State='working' WHERE Id=?", (turn['Id'],)); chatlog.put(s, tid, 'step', 'st1', {'k': 'said', 'text': 'On it.'}, parent=turn['Id']); assert receipts(c)[0]['state'] == 'has'
 
 
 # ── a line is kept before anything is asked, and never run again by itself ─────────────────────────────
@@ -433,23 +469,27 @@ def test_a_line_the_app_closed_on_reads_did_not_finish_and_asking_again_by_its_n
     def dies(*a, **k): raise Gone
     with pytest.raises(Gone): metachat.turn(s, 'l1', 'clear the FYIs', ['C:/x/a.pdf'], llm=dies)
     with mock.patch.object(metachat, '_BOOT', 'another'):
-        his = lambda: [x for x in read(c)['talk'] if x['role'] == 'user' and x['line'][:2] == 'l1']
-        r, = his(); assert (r['line'], r['text'], r['state'], r['files']) == ('l1', 'clear the FYIs', 'unfinished', ['C:/x/a.pdf'])
-        assert metachat.turn(s, 'l1', 'clear the FYIs', llm=dies)['state'] == 'unfinished'
+        r, = his(c); assert (r['line'], r['text'], r['state'], r['files']) == ('l1', 'clear the FYIs', 'unfinished', ['C:/x/a.pdf'])
+        assert metachat.turn(s, 'l1', 'clear the FYIs', ['C:/x/a.pdf'], llm=dies)['state'] == 'unfinished'
         for i in range(70): concierge.record(s, metachat._dock(s), 'assistant', f'Line {i}.')
-        assert his()[0]['state'] == 'unfinished' and len(his()) == 1, 'however much was said since'
-        for _ in range(2): metachat.turn(s, 'l1-r', 'clear the FYIs', llm=brain('Nothing is left.'))      # ...Try again, from two tabs
-        assert [x['state'] for x in his()] == ['done']
+        assert [x['state'] for x in his(c)] == ['unfinished'], 'however much was said since'
+        with mock.patch.object(llm, 'build_llm', return_value=None): assert [press(c, 'l1', again=True) for _ in range(2)] == [200, 409]      # ...Try again, from two tabs
+        assert not his(c), 'answered, it is as old as it is'; assert c.get('/api/metachat/line/l1').json()['state'] == 'done'
 
 
-def test_a_receipt_stands_under_its_own_line_and_a_row_with_no_files_is_read(w):
+def test_each_line_is_one_row_with_what_came_of_it_and_stays_while_it_is_his_to_move(w):
     s, c = w; a, b = task(s, 'Venue'), task(s, 'Invoices')
-    metachat.turn(s, 'l1', 'book the hall', llm=brain(call(a))); metachat.turn(s, 'l2', 'add the totals', llm=brain(call(b)))
-    at = lambda: [(r['line'], r.get('words') or r.get('text')) for r in read(c)['talk']]
-    assert at() == [('l1', 'book the hall')] * 2 + [('l2', 'add the totals')] * 2
-    c.post('/api/metachat/passed/l1.1', json={'tid': a}); assert at()[:2] == [('l1', 'book the hall')] * 2
-    metachat._keep(s, 'l3', metachat.LINE, metachat._dock(s), {'text': 'and the rest?', 'boot': 'another'}, 'running')
-    assert [r for r in read(c)['talk'] if r.get('line') == 'l3'][0]['state'] == 'unfinished'
+    metachat.turn(s, 'l1', 'book the hall', llm=brain(call(a))); metachat.turn(s, 'l2', 'add the totals', ['C:/x/a.pdf'], llm=brain(call(b)))
+    assert [(r['line'], r['text'], r['files'], r['state']) for r in read(c)['talk']] == [('l1', 'book the hall', [], 'pick'), ('l2', 'add the totals', ['C:/x/a.pdf'], 'pick')]
+    press(c, 'l1', a); assert [(r['line'], r['text']) for r in his(c)] == [('l1', 'book the hall'), ('l2', 'add the totals')]
+    for i in range(70): concierge.record(s, metachat._dock(s), 'assistant', f'Line {i}.')
+    assert [(r['line'], r['state'], r['files']) for r in his(c)] == [('l2', 'pick', ['C:/x/a.pdf'])]
+
+
+def test_an_options_line_of_his_own_is_shown_and_sent_as_he_wrote_it(w):
+    s, c = w; tid = task(s, 'Venue'); line = 'Ask them which:\nOPTIONS: Hall | Barn'
+    metachat.turn(s, 'l1', line, llm=brain(call(tid))); assert his(c)[0]['text'] == line
+    assert concierge.history(s, metachat._dock(s))[0]['text'] == line; press(c, 'l1', tid); assert lines(s, tid) == [line]
 
 
 def test_a_line_that_failed_is_kept_with_why_and_its_name_asked_again_says_so(w):
@@ -469,6 +509,8 @@ def test_the_same_words_said_twice_are_two_lines_each_by_its_own_name(w):
 def test_other_words_under_a_name_already_given_are_refused_and_stay_in_his_box(w):
     s, c = w; tid = task(s, 'Venue'); say = lambda text, **kw: c.post('/api/metachat/turn', json={'line_id': 'l1', 'text': text, **kw})
     assert say('Book the hall', to=tid).status_code == 200 and say('Book the hall', to=tid).status_code == 200 and say('Book the barn', to=tid).status_code == 409
+    assert say('Book the hall').status_code == say('Book the hall', to=tid, ask=True).status_code == 409, 'whom it is for and its mode are the line too'
+    with pytest.raises(general.Stale): metachat.turn(s, 'l1', 'Book the hall', ['C:/x/a.pdf'], to=tid)
     assert lines(s, tid) == ['Book the hall'] and len(receipts(c)) == 1
 
 
@@ -476,6 +518,10 @@ def test_a_question_that_could_not_be_read_is_said_and_read_again(w):
     s, c = w; tid = task(s, 'Renew the plan'); question(s, c, tid, '09:00')
     with mock.patch.object(general, 'session_for', side_effect=RuntimeError('busy')): assert read(c)['unread'] is True
     got = read(c); assert got['unread'] is False and len(got['decisions']) == 1
+    # ...and a pile handed out while a newer one is built is not said to be up to date
+    real = funnel.pile(s)
+    with mock.patch.object(funnel, 'pile', return_value={**real, 'stood': 1.0}): assert read(c)['old'] is True
+    with mock.patch.object(funnel, 'pile', return_value=real): assert read(c)['old'] is False
 
 
 def test_the_first_read_makes_no_conversation_and_two_first_lines_make_one(w):
@@ -523,11 +569,11 @@ def test_its_model_looks_up_shows_and_offers_and_does_nothing_else(w, kind):
          'type': 'github', 'page': 'board', 'about': 'x', 'what': 'x', 'post': 1, 'body': 'x', 'note': 'x', 'key': 'x', 'setting': 'sign_replies', 'value': '1', 'until': '2027-01-04', 'verb': 'done', 'button': 'done', 'how': 'sync',
          'field': 'repo', 'repo': 'org/app', 'into': metachat.task_ref(other), 'item': '1', 'config': {'type': 'rss', 'title': 'Y'}, 'scope': 'sender', 'act': 'accept', 'mid': mid, 'section': 'task', 'id': tid, 'all': True}
     tables = [r['name'] for r in s._rows("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'chatlog%' AND name NOT LIKE 'sqlite%' AND name NOT IN ('audit','app_setting','processing_reconcile_state','processing_dirty_row')")]
-    look = lambda: {n: s._rows(f'SELECT * FROM {n}' + (f' WHERE TaskId<>{dock}' if n in ('comment', 'task') else ' WHERE Status<>\'proposed\' AND TargetKind<>\'metachat.line\'' if n == 'operation' else '')) for n in tables}
+    look = lambda: {n: s._rows(f'SELECT * FROM {n}' + (f' WHERE TaskId<>{dock}' if n in ('comment', 'task') else ' WHERE TargetKind<>\'metachat.line\'' if n == 'operation' else '')) for n in tables}
     read(c); was = look()
     with mock.patch.object(concierge, 'read_op', return_value='It says x.') as looked, mock.patch.object(concierge, 'call_turn', wraps=concierge.call_turn) as desk:
         got = metachat.turn(s, 'l1', 'please do it', llm=brain('On it.\nCALL: ' + json.dumps({'kind': kind, 'params': p}), 'That is all I found.'))
-    assert got['state'] == 'done', got
+    assert got['state'] == ('pick' if kind in OFFERS else 'done') and not {'open', 'show'} & set(got), got
     ran, shown = {x.args[1] for x in looked.call_args_list} - {'tools.describe'}, {x.args[2]['kind'] for x in desk.call_args_list}
     assert ran <= {kind} & set(LOOKS) and shown <= {kind} & set(PAGES), (ran, shown)
     now = look(); assert now == was, [n for n in tables if now[n] != was[n]]
@@ -537,14 +583,15 @@ def test_its_model_looks_up_shows_and_offers_and_does_nothing_else(w, kind):
 
 def test_what_he_asks_for_is_shown_where_its_own_button_is_and_nothing_is_done(w):
     s, c = w; tid, other, mid, src = world(s); rid = email(s, c, other, 'gail@northwind.example', '09:00'); n = iter(range(99))
-    def asks_for(k_, line='that one is over', **p): return metachat.turn(s, f'l{next(n)}', line, llm=brain('Done, I closed it.\nCALL: ' + json.dumps({'kind': k_, 'params': p})))
+    def asks_for(k_, line='that one is over', **p):
+        got = metachat.turn(s, f'l{next(n)}', line, llm=brain('Done, I closed it.\nCALL: ' + json.dumps({'kind': k_, 'params': p}))); assert got == {'state': 'done'}, 'the page is told to open nothing'
+        text = read(c)['talk'][-1]['text']; assert text.startswith('Nothing was done. [Open ') and text.endswith(')') and 'I closed it' not in text; return text[:-1].rpartition('](')[2]
     ref, waits = metachat.task_ref(tid), metachat.task_ref(other)
-    assert asks_for('task.complete', ref=ref)['open'] == asks_for('close', on=ref)['open'] == asks_for('agent.stop', ref=ref)['open'] == f'#task={tid}'
-    assert asks_for('close', on=waits)['show'] == other and s.get_review(rid)['Status'] == 'pending', 'its own card, still his to press'
-    assert asks_for('report.edit', title='Ledger watch', config={'title': 'Z'})['open'].startswith('#report=') and asks_for('connection.pause', name='Company Hub')['open'].startswith('#connector=')
-    assert 'sign_replies' in asks_for('setting.set', setting='sign_replies', value='1')['open']
-    for k in ('task.create_from_text', 'mine', 'regular_agent'): assert asks_for(k, 'look into the hall & bar', kind='general', text='pay them')['open'].endswith('&text=look%20into%20the%20hall%20%26%20bar')
-    said_ = [r['text'] for r in read(c)['talk'] if r['role'] == 'assistant']; assert not any('I closed it' in x for x in said_) and 'Nothing was done.' in said_[0]
+    assert asks_for('task.complete', ref=ref) == asks_for('close', on=ref) == asks_for('agent.stop', ref=ref) == f'#task={tid}'
+    assert asks_for('close', on=waits) == f'#task={other}' and s.get_review(rid)['Status'] == 'pending', 'its own card, still his to press'
+    assert asks_for('report.edit', title='Ledger watch', config={'title': 'Z'}).startswith('#report=') and asks_for('connection.pause', name='Company Hub').startswith('#connector=')
+    assert 'sign_replies' in asks_for('setting.set', setting='sign_replies', value='1') and asks_for('page.open', page='board') == '#board'
+    for k in ('task.create_from_text', 'mine', 'regular_agent'): assert asks_for(k, 'look into the hall & bar', kind='general', text='pay them').endswith('&text=look%20into%20the%20hall%20%26%20bar')
 
 
 def test_next_shows_the_row_under_his_place_and_reads_nothing(w):
@@ -552,7 +599,7 @@ def test_next_shows_the_row_under_his_place_and_reads_nothing(w):
     s, c = w; world(s); before = [(r['key'], r.get('unread')) for r in funnel.pile(s)['items']]
     with railwalk.seated(metachat.SEAT): was = railwalk.state(s)
     got = [metachat.turn(s, f'l{i}', 'next', llm=brain('CALL: {"kind": "next", "params": {}}')) for i in range(2)]
-    assert got[0] == got[1] and got[0].get('open') and [(r['key'], r.get('unread')) for r in funnel.pile(s)['items']] == before
+    links = [r['text'] for r in read(c)['talk'] if r['role'] == 'assistant']; assert got == [{'state': 'done'}] * 2 and links[0].startswith('[Open ') and set(links) == {links[0]} and [(r['key'], r.get('unread')) for r in funnel.pile(s)['items']] == before
     with railwalk.seated(metachat.SEAT): assert railwalk.state(s) == was
 
 
@@ -566,7 +613,7 @@ def test_a_line_he_addressed_himself_goes_there_with_no_model_and_the_page_can_a
     s, c = w; tid = task(s, 'Venue')
     with mock.patch.object(llm, 'build_llm', side_effect=AssertionError('a model was asked')):
         for _ in range(2): assert c.post('/api/metachat/turn', json={'line_id': 'l1', 'text': 'Book the hall', 'to': tid}).status_code == 200
-    assert lines(s, tid) == ['Book the hall'] and [x[0] for x in said(c)] == ['user', 'receipt']
+    assert lines(s, tid) == ['Book the hall'] and said(c) == [('user', 'Book the hall')]
 
 
 def test_an_answer_typed_there_settles_that_question_once(w):

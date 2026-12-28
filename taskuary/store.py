@@ -3473,6 +3473,12 @@ class SQLiteStore:
                                   (_now(), op_id, int(version)))
             self.cx.commit(); self._writes += 1
             return cur.rowcount == 1
+    def move_operation(self, op_id: str, version: int, fields: dict) -> bool:
+        "The operation moved on from `version`, the state its writer read. False where another write moved it first."
+        with self.lock:
+            cur = self.cx.execute(f"UPDATE operation SET {', '.join(k + '=?' for k in fields)}, Version=Version+1, UpdatedAt=? WHERE OpId=? AND Version=?", (*fields.values(), _now(), op_id, version))
+            self.cx.commit(); self._writes += 1
+            return cur.rowcount == 1
     def update_operation(self, op_id: str, fields: dict):
         d = {k: v for k, v in fields.items() if k in self.OP_COLS and k != 'OpId'} | {'UpdatedAt': _now()}
         self._exec(f"UPDATE operation SET {', '.join(k + '=?' for k in d)} WHERE OpId=?", [*d.values(), op_id])

@@ -4889,16 +4889,7 @@ def propose_for(store, dock_tid: int, decision: dict, item: dict | None, text: s
     # TQ-0930 - and its card, both receipts and the settle all named TQ-0912. Only a hand-off pressed with no words carries the item
     # as its brief, and stays the item's.
     if kind == 'task.create_from_text' and (d_text or text or '').strip(): it, settles = {}, False
-    prev = open_proposal(store, dock_tid)
-    same = _same_proposal(prev, kind, target, params)
-    # THE SAME ASK AGAIN is not a change: a "yes" read as the decision once more re-proposed it as "Changed to: <the same
-    # thing>", a new version that changed nothing (2026-09-22 audit). It stays the one proposal and says it still waits.
-    unchanged = same and {k: v for k, v in (prev.get('params') or {}).items() if k != 'processing_context'} == params
-    if unchanged: op = prev
-    elif same: op = operations.revise(store, prev['id'], params, actor)
-    else:
-        if prev: operations.cancel(store, prev['id'], actor)
-        op = operations.propose(store, kind, target, params, actor)
+    op, same, unchanged = _put_up(store, dock_tid, kind, target, params, actor)
     where = _where(it) if it else (params.get('title') or _cut(params.get('text') or params.get('note') or '', 120))
     # an item goes somewhere ("TQ-0007 → coding agent"); words with no item ARE the thing - the arrow only
     # repeated the label ("Remember it: Gail approves POs → remember it")
@@ -5067,19 +5058,25 @@ def _same_proposal(prev: dict | None, kind: str, target, params: dict) -> bool:
     return bare == params or (any(ident(bare)) and ident(bare) == ident(params))
 
 
-def _propose_raw(store, dock_tid: int, kind: str, target: int, params: dict, label: str, summary: str, tail: str, actor: str,
-                 item: dict | None = None) -> dict:
-    """A proposal that is not about the item on the table: the same revise-or-replace rule as propose_for, recorded as a card."""
-    params = his_words(kind, params)
+def _put_up(store, dock_tid: int, kind: str, target: int, params: dict, actor: str) -> tuple:
+    """The one proposal that waits, put up, revised or left as it is -> (it, the same thing as before, unchanged). THE SAME ASK AGAIN is not a change: a "yes"
+    read as the decision once more re-proposed it as "Changed to: <the same thing>", a new version that changed nothing (2026-09-22 audit)."""
     prev = open_proposal(store, dock_tid)
     same = _same_proposal(prev, kind, target, params)
-    # the same words again are the card still waiting, as on propose_for - not a version 2 said "Changed to:"
     unchanged = same and {k: v for k, v in (prev.get('params') or {}).items() if k != 'processing_context'} == params
     if unchanged: op = prev
     elif same: op = operations.revise(store, prev['id'], params, actor)
     else:
         if prev: operations.cancel(store, prev['id'], actor)
         op = operations.propose(store, kind, target, params, actor)
+    return op, same, unchanged
+
+
+def _propose_raw(store, dock_tid: int, kind: str, target: int, params: dict, label: str, summary: str, tail: str, actor: str,
+                 item: dict | None = None) -> dict:
+    """A proposal that is not about the item on the table: the same revise-or-replace rule as propose_for, recorded as a card."""
+    params = his_words(kind, params)
+    op, same, unchanged = _put_up(store, dock_tid, kind, target, params, actor)
     head = (f"Still waiting for your yes: {label} - {summary}" if unchanged else f"Changed to: {label} - {summary}" if same
             else f"{label}: {summary}")
     text = head + ('.' if tail.startswith('\n') else '. ') + tail

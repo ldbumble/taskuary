@@ -461,6 +461,21 @@ def _his_again(store, row: dict) -> bool:
     return row.get('kind') == 'agentdone' and t.get('Status') not in ('done', 'dropped') or bool(card.waiting(store, int(tid), trust=False)) or general.working(store, int(tid))
 
 
+def read_rows(store, rows, keys, batch: bool, actor: str) -> list:
+    "What his moving on reads of `keys`, the rows he was shown, as they stand on `rows` now -> the rail keys it read."
+    read = []
+    with store.one_write() if hasattr(store, 'one_write') else _null():           # ...as the task stands in the write that reads it, never as it stood before
+        for k in keys:
+            row = find(rows, k)
+            if row is not None and _his_again(store, row): continue
+            # ...a member made a task by Should be a task is that task now, under Tasks: the batch's read is not its read (2026-11-03)
+            if row is None or (batch and not batchable(row)): continue
+            # ...with the mails folded under it, from the row in hand: the rail's cache is gone after the first member's settle
+            try: funnel.settle(store, row['key'], 'surfaced', actor, note=row.get('sig'), read=True, thread=row.get('thread') or []); read.append(row['key'])
+            except Exception as e: logger.debug(f'railwalk: {k} was not read - {e}')
+    return read
+
+
 def _effect(store, st, rows, frm, actor, dock):
     """Next's effect on the row it leaves (3.5): `reads` reads every member still on the rail - it leaves; `stays` writes nothing but the
     "Next" badge; `none` nothing at all. A row no longer there is not read. Returns the rail keys it read."""
@@ -468,20 +483,11 @@ def _effect(store, st, rows, frm, actor, dock):
     if not frm: return []
     held = frm == st.get('on') or frm in (st.get('members') or ())
     keys = (st.get('members') or members_of(frm)) if held else members_of(frm)
-    read, batch = [], len(keys) > 1 or str(frm).startswith('fyis:')
+    batch = len(keys) > 1 or str(frm).startswith('fyis:')
     # ...a batch the walk no longer holds (the phone moved the shared walk) is still a batch: no rail row carries its key, and found by
     # it, it read as `none` - the desk's Next left it unread and the page gave it back
     kind = st.get('kind') if held else kind_of({'kind': 'fyis'} if batch else find(rows, frm))
-    if kind == 'reads':
-        with store.one_write() if hasattr(store, 'one_write') else _null():           # ...as the task stands in the write that reads it, never as it stood before
-            for k in keys:
-                row = find(rows, k)
-                if row is not None and _his_again(store, row): continue
-                # ...a member made a task by Should be a task is that task now, under Tasks: the batch's read is not its read (2026-11-03)
-                if row is None or (batch and not batchable(row)): continue
-                # ...with the mails folded under it, from the row in hand: the rail's cache is gone after the first member's settle
-                try: funnel.settle(store, row['key'], 'surfaced', actor, note=row.get('sig'), read=True, thread=row.get('thread') or []); read.append(row['key'])
-                except Exception as e: logger.debug(f'railwalk: {k} was not read - {e}')
+    read = read_rows(store, rows, keys, batch, actor) if kind == 'reads' else []
     try: concierge._stamp_next(store, dock, st.get('on') if held else frm)
     except Exception as e: logger.debug(f'railwalk: no badge for {frm} - {e}')
     return read

@@ -332,12 +332,12 @@ def _stands(store, tid: int, target: str, words: str, files, name: str) -> None:
         else: general.take_kept(store, tid, {general.wait_line(store, tid, words, files, name)}, told=False, standing=True)
         chatlog.update(store, tid, name, err='', target=target)
         turnend.start(store, tid)
-def not_there(store, tid: int, names, why: str, over: bool = False) -> None:
+def not_there(store, tid: int, names, why: str, over: bool = False, err: str = '') -> None:
     """Lines of his (`names`) the typing says never went in: said under each, its Try again his press - none where the question it answered is `over` - and
     heard by nobody, so nothing reads at work for it."""
     from . import chatlog, conversation, general
     conversation.unhear(store, tid, names)
-    for n in names: chatlog.update(store, tid, n, err=f'Not delivered: {why}', over=over)
+    for n in names: chatlog.update(store, tid, n, err=err or f'Not delivered: {why}', over=over)
     general.answered(tid, every=True, store=store)
 def _settled(store, tid: int):
     try: store._poke('task-changed', task_id=tid)

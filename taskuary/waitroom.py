@@ -409,10 +409,12 @@ def _deliver(store, tid: int, new: int = None, pressed: bool = False, queued: bo
     return {'delivered': 0, 'state': st}
 
 
+UNSURE = 'Could not confirm. Check the terminal.'
 def _lost(store, tid: int, notes: list, why: str = '') -> None:
     "Words the typing says never went in: said under his line, or on the task for a note. Nothing gives them again by itself."
     from . import workerstate as ws
-    ws.not_there(store, tid, [x['name'] for x in notes if x.get('name')], why or ws.NEVER)
+    # ...`why`: Codex never said whether it took them - they may be there, so nothing offers them again
+    ws.not_there(store, tid, [x['name'] for x in notes if x.get('name')], why or ws.NEVER, over=bool(why), err=UNSURE if why else '')
     if rest := [parts(x['Note'])[0] for x in notes if not x.get('name')]: store.add_comment(tid, 'router', 'agent', f"Not delivered - {why or ws.NEVER}: {'; '.join(rest)}")
 
 

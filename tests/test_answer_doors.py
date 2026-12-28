@@ -325,6 +325,15 @@ def test_a_note_codex_never_confirmed_is_said_and_never_typed_as_well(w, monkeyp
     assert (got['delivered'], got['state']) == (0, 'failed') and not w.p.typed and settled(w) and 'Use the staging copy.' in said(w)
 
 
+def test_a_line_codex_never_confirmed_is_not_called_undelivered_nor_offered_again(w, monkeypatch):
+    def unsure(*a): raise TimeoutError('Codex did not say whether it took it')
+    monkeypatch.setattr(term, 'queue_codex', unsure)
+    w.c.post(f'/api/tasks/{w.tid}/assistant/messages', json={**{k: v for k, v in BODY.items() if k != 'target'}, 'text': 'Use the yearly copy.', 'attachments': [], 'line_id': 'mine3'})
+    until = time.time() + 6
+    while time.time() < until and not lines(w)[0]['err']: time.sleep(.02)
+    x, = lines(w); assert x['err'] == 'Could not confirm. Check the terminal.' and x.get('over') and not w.p.typed and settled(w)
+
+
 # ── the phone ────────────────────────────────────────────────────────────────────────────────────────────────────
 def test_a_pick_with_a_file_is_refused_on_the_phone_and_the_card_stands(w):
     t = asks(w); phone(w); n = number(w, 'Pro'); was = len(SENT)

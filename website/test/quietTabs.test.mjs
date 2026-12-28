@@ -22,3 +22,10 @@ test("the row stands at the chat's own top, and a page is moved to just under it
   assert.equal(page.match(/scrollMarginTop: "54px"/g)?.length, 2);
   assert.match(src("assistantView.css"), /\[role="tabpanel"\] \{ scroll-margin-top: 54px; \}/);
 });
+
+test("the edge fade sits behind the selected pill and keyboard focus ring", () => {
+  assert.doesNotMatch(row, /maskImage/);
+  assert.match(row, /"&::before, &::after": \{[^}]*pointerEvents: "none", zIndex: 1/);
+  assert.match(row, /"&\.Mui-selected, &\.Mui-focusVisible": \{ zIndex: 2 \}/);
+  assert.match(row, /"&\.Mui-focusVisible::before": \{ outline:/);
+});

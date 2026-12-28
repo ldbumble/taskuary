@@ -1,4 +1,4 @@
-import{r as zt,j as br}from"./index-B4LtXGc-.js";/**
+import{r as zt,j as br}from"./index-BG7g2vJq.js";/**
  * @license
  * Copyright 2010-2025 Three.js Authors
  * SPDX-License-Identifier: MIT

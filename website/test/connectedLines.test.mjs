@@ -10,7 +10,7 @@ const view = readFileSync(new URL("../src/ConnectorsView.jsx", import.meta.url),
 const ok = { Active: 1, HasSecret: 1, LastSyncAt: "x", State: { state: "connected", line: "Connected" } };
 const srcs = (on, off = 0) => [...Array(on).fill({ Active: 1 }), ...Array(off).fill({ Active: 0 })];
 // ...a line break is " | " here, and a fact's own spaces do not break
-const flat = (l) => l.replaceAll("\u00a0", " ").replace("\n", " | ");
+const flat = (l) => l.replaceAll("\u00a0", " ").replaceAll("\n", " | ");
 const say = (c, o) => flat(cardStatus(c, { roles: ["trigger", "tool"], checked: "5m ago", ...o })), data = (c, o) => flat(dataStatus(c, o));
 
 test("on: what it does, how much it reads, when it last looked", () => {

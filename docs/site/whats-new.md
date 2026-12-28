@@ -2,6 +2,11 @@
 
 What each release changed, newest first. Ask the Assistant "what changed in the last update?" and it reads this page.
 
+## 0.5.1.29 - 2026-12-28
+
+- A click in the browser is looked at like every other act, and a merge's card says it merges
+- A chat moves only for something new, so opening one or sending a line no longer bounces it
+
 ## 0.5.1.28 - 2026-12-28
 
 - A long chat reads only what moved, a sign-in that ran out is its Connect card, and agents hear of an update

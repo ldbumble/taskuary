@@ -451,6 +451,16 @@ def reset(store):
     with _LOCK: _write(store, _blank())
 
 
+def _his_again(store, row: dict) -> bool:
+    """Whether the task `row` speaks for is his move, or its agent's, NOW: the row is as it was put up, and since then its agent may have asked again, or
+    new mail opened the task it had finished (2026-12-28: moving on read it all the same, and took it off the rail). A report or an idea is itself, whatever
+    its task does."""
+    from . import card, general
+    if not (tid := row.get('tid')) or row.get('kind') in ('report', 'idea'): return False
+    t = store.get_task(int(tid)) or {}
+    return row.get('kind') == 'agentdone' and t.get('Status') not in ('done', 'dropped') or bool(card.waiting(store, int(tid), trust=False)) or general.working(store, int(tid))
+
+
 def _effect(store, st, rows, frm, actor, dock):
     """Next's effect on the row it leaves (3.5): `reads` reads every member still on the rail - it leaves; `stays` writes nothing but the
     "Next" badge; `none` nothing at all. A row no longer there is not read. Returns the rail keys it read."""
@@ -463,9 +473,10 @@ def _effect(store, st, rows, frm, actor, dock):
     # it, it read as `none` - the desk's Next left it unread and the page gave it back
     kind = st.get('kind') if held else kind_of({'kind': 'fyis'} if batch else find(rows, frm))
     if kind == 'reads':
-        with store.one_poke() if hasattr(store, 'one_poke') else _null():
+        with store.one_write() if hasattr(store, 'one_write') else _null():           # ...as the task stands in the write that reads it, never as it stood before
             for k in keys:
                 row = find(rows, k)
+                if row is not None and _his_again(store, row): continue
                 # ...a member made a task by Should be a task is that task now, under Tasks: the batch's read is not its read (2026-11-03)
                 if row is None or (batch and not batchable(row)): continue
                 # ...with the mails folded under it, from the row in hand: the rail's cache is gone after the first member's settle

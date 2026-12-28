@@ -28,7 +28,7 @@ const short = (s, n) => { const t = String(s || "").replace(/^\d{4}-\d{2}-\d{2}:
 // The badge shows what the line is WORTH, not what its tag says: an untested line loses a point
 // per quiet month, so a stale s:5 counts as less and the strikethrough says by how much.
 const Score = ({ s, eff, color }) => (
-  <Box component="span" sx={{ ...mono, fontWeight: 600, fontSize: 11, borderRadius: 1, px: 0.6, color: "#fff", bgcolor: color }}>
+  <Box component="span" sx={{ ...mono, fontWeight: 600, fontSize: 10, borderRadius: 1, px: 0.6, color: "#fff", bgcolor: color }}>
     {eff != null && eff !== s && <Box component="span" sx={{ opacity: 0.6, textDecoration: "line-through", mr: 0.4 }}>s:{s}</Box>}
     s:{eff != null ? eff : s}
   </Box>
@@ -105,7 +105,7 @@ export const MarkRow = ({ marks, onMark, busy }) => (
   <Box sx={{ display: "inline-flex", gap: 0.25, flexShrink: 0 }} data-tq-learned-marks="">
     {marks.map((m) => (
       <Button key={m} size="small" disabled={busy} data-tq-mark={m} title={MARK_HINT[m]} onClick={(e) => { e.stopPropagation(); onMark(m); }}
-        sx={{ fontSize: 11, py: 0, px: 0.75, minWidth: 0, minHeight: 22, color: m === "wrong" ? RED_INK : DIM }}>{MARKS[m]}</Button>
+        sx={{ fontSize: 10.5, py: 0, px: 0.75, minWidth: 0, minHeight: 22, color: m === "wrong" ? RED_INK : DIM }}>{MARKS[m]}</Button>
     ))}
   </Box>
 );
@@ -144,16 +144,16 @@ export default function LearnedView({ onChanged, onPerson, people = [] }) {
           boxShadow: isPinned ? "0 1px 4px rgba(30,50,38,.14)" : "none" }}>
         <Box onClick={() => !l.own && pin(l.key)} sx={{ cursor: l.own ? "default" : "pointer" }} title={l.own ? undefined : isPinned ? "Click to unpin" : "Click to keep this open"}>
           <Box sx={{ display: "flex", alignItems: "center", gap: 0.75, mb: 0.4 }} data-tq-learned-line={l.key}>
-            {l.own ? <Typography variant="caption" sx={{ ...mono, color: st.color, fontSize: 11, fontWeight: 600 }}>{l.taught ? "FROM YOUR VERDICT" : "YOURS · as you wrote it"}</Typography> : <>
+            {l.own ? <Typography variant="caption" sx={{ ...mono, color: st.color, fontSize: 10, fontWeight: 600 }}>{l.taught ? "FROM YOUR VERDICT" : "YOURS · as you wrote it"}</Typography> : <>
               <Score s={l.score} eff={l.effective} color={st.color} />
-              <Typography variant="caption" sx={{ color: FAINT, fontSize: 11 }}
+              <Typography variant="caption" sx={{ color: FAINT, fontSize: 10 }}
                 title={l.effective !== l.score ? `Nothing has confirmed this since ${l.seen}, so it counts as s:${l.effective}` : ""}>seen {l.seen}</Typography>
-              <Typography variant="caption" sx={{ ...mono, color: st.color, fontSize: 11, fontWeight: 600 }}>
+              <Typography variant="caption" sx={{ ...mono, color: st.color, fontSize: 10, fontWeight: 600 }}>
                 {isOpen ? "▾" : "▸"} {plural(l.evidence.length, "act")}{isPinned ? " · pinned" : ""}
               </Typography></>}
             <Box sx={{ flex: 1 }} />
-            {l.kept && !l.own && <Typography variant="caption" data-tq-kept="" sx={{ ...mono, color: st.color, fontSize: 11, fontWeight: 600 }}>KEPT · yours now</Typography>}
-            {l.eligible && l.status === "hypothesis" && <Chip size="small" label="earned it" sx={{ height: 18, fontSize: 11, bgcolor: ROLES.handled.tint, color: ROLES.handled.ink }} />}
+            {l.kept && !l.own && <Typography variant="caption" data-tq-kept="" sx={{ ...mono, color: st.color, fontSize: 10, fontWeight: 600 }}>KEPT · yours now</Typography>}
+            {l.eligible && l.status === "hypothesis" && <Chip size="small" label="earned it" sx={{ height: 16, fontSize: 9.5, bgcolor: ROLES.handled.tint, color: ROLES.handled.ink }} />}
             <MarkRow marks={marksFor(l)} busy={busy === l.key} onMark={(how) => mark(l.key, how)} />
           </Box>
           <Typography variant="body2" sx={{ fontSize: 12.5, lineHeight: 1.4, color: INK }}>{l.text}</Typography>
@@ -184,7 +184,7 @@ export default function LearnedView({ onChanged, onPerson, people = [] }) {
           {(g.soul || []).map((r, i) => (
             <Box key={i} sx={{ p: 1, borderRadius: 2, bgcolor: PANEL2, border: `1px solid ${BORDER}`, fontSize: 11, color: DIM, lineHeight: 1.4 }}>{r.text}</Box>
           ))}
-          <Typography variant="caption" sx={{ color: FAINT, fontSize: 11 }}>A learned line never overrides these; where they disagree, SOUL wins.</Typography>
+          <Typography variant="caption" sx={{ color: FAINT, fontSize: 10.5 }}>A learned line never overrides these; where they disagree, SOUL wins.</Typography>
         </Box>
         <Box sx={{ display: "flex", flexDirection: "column", gap: 2, minWidth: 0 }}>
           {groups.map((sec) => (
@@ -197,7 +197,7 @@ export default function LearnedView({ onChanged, onPerson, people = [] }) {
                 const page = personDoc(subject, people);
                 return (
                   <Box key={subject || "-"} sx={{ display: "flex", flexDirection: "column", gap: 0.75 }}>
-                    {subject && <Typography variant="caption" sx={{ ...mono, fontSize: 11, color: DIM }}>
+                    {subject && <Typography variant="caption" sx={{ ...mono, fontSize: 10, color: DIM }}>
                       {subject}{page && onPerson ? <> · <Box component="button" type="button" data-tq-person-link={page} onClick={() => onPerson(page)}
                         sx={{ border: 0, p: 0, bgcolor: "transparent", color: "var(--tq-link, #55697a)", font: "inherit", textDecoration: "underline", cursor: "pointer" }}>their page</Box></> : null}
                     </Typography>}
@@ -211,7 +211,7 @@ export default function LearnedView({ onChanged, onPerson, people = [] }) {
               <Typography sx={{ ...label, color: RED }}>Died · contradicted until s:0</Typography>
               {g.deleted.map((l) => (
                 <Box key={l.key} sx={{ p: 1.1, borderRadius: 2, bgcolor: RED_TINT, border: `1px dashed ${RED_BD}`, color: RED_INK, opacity: .85 }}>
-                  <Typography variant="caption" sx={{ ...mono, fontSize: 11 }}>
+                  <Typography variant="caption" sx={{ ...mono, fontSize: 10 }}>
                     deleted {day(l.deleted_at)} · {plural(l.contradictions.length, "contradiction")}
                     {l.contradictions.length ? " · " + l.contradictions.map((c) => `${day(c.date)}${c.ev ? " (" + c.ev + ")" : ""}`).join(", ") : ""}
                   </Typography>

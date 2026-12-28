@@ -92,10 +92,10 @@ const SplitInTwo = ({ taskId, taskRef, onDone }) => {
                         : `The AI reads this as one job${sug.why ? ` — ${sug.why}` : ""}. Split it anyway if you disagree.`
               : sug.why}
           </Typography>
-          <Typography variant="caption" sx={{ ...mono, color: FAINT, fontSize: 11 }}>① STAYS HERE</Typography>
+          <Typography variant="caption" sx={{ ...mono, color: FAINT, fontSize: 10 }}>① STAYS HERE</Typography>
           <TextField fullWidth size="small" sx={{ mt: 0.25, mb: 1 }} value={first.title}
             onChange={(e) => editFirst({ ...first, title: e.target.value })} placeholder="what this task is really about" />
-          <Typography variant="caption" sx={{ ...mono, color: FAINT, fontSize: 11 }}>② BECOMES A NEW TASK</Typography>
+          <Typography variant="caption" sx={{ ...mono, color: FAINT, fontSize: 10 }}>② BECOMES A NEW TASK</Typography>
           <TextField fullWidth size="small" sx={{ mt: 0.25, mb: 0.75 }} value={second.title} autoFocus
             onChange={(e) => editSecond({ ...second, title: e.target.value })} placeholder="the other job, in one line" />
           <TextField fullWidth multiline minRows={2} size="small" value={second.summary}
@@ -187,8 +187,8 @@ const FoldIntoAnother = ({ taskId, taskRef, onDone, onLeave, onStay }) => {
             renderOption={(props, o) => (
               <li {...props} style={{ display: "block", fontSize: 12.5 }}>
                 <span style={{ ...mono, color: "var(--tq-link, #55697a)", fontWeight: 600 }}>{o.ref}</span> {o.title}
-                {o.closed && <span style={{ color: "var(--tq-muted, #6e685f)", fontSize: 11 }}> · closed</span>}
-                <div style={{ color: "var(--tq-muted, #6e685f)", fontSize: 11 }}>{o.why} · match {o.score.toFixed(2)}</div>
+                {o.closed && <span style={{ color: "var(--tq-muted, #6e685f)", fontSize: 10.5 }}> · closed</span>}
+                <div style={{ color: "var(--tq-muted, #6e685f)", fontSize: 10.5 }}>{o.why} · match {o.score.toFixed(2)}</div>
               </li>
             )}
             renderInput={(params) => <TextField {...params} placeholder="the task this is really the same as — or its number" />} />
@@ -198,7 +198,7 @@ const FoldIntoAnother = ({ taskId, taskRef, onDone, onLeave, onStay }) => {
               {/* a closed survivor reopens: it now carries mail owed an answer (reshape.merge_tasks) - said before the press */}
               {[["other", `${pick.ref} — this one closes${pick.closed ? `, and ${pick.ref} is reopened` : ""}`], ["this", `${taskRef || "this task"} — ${pick.ref} closes`]].map(([k, label]) => (
                 <Chip key={k} size="small" label={label} onClick={() => setKeep(k)}
-                  sx={{ height: 20, fontSize: 11, cursor: "pointer",
+                  sx={{ height: 20, fontSize: 10.5, cursor: "pointer",
                     bgcolor: keep === k ? "var(--tq-inset, #eae4d8)" : PANEL2, color: keep === k ? "var(--tq-link, #55697a)" : DIM,
                     border: `1px solid ${keep === k ? ACCENT : BORDER}`, fontWeight: keep === k ? 700 : 400 }} />
               ))}

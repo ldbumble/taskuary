@@ -312,7 +312,7 @@
 .tq-suggest { position: fixed; z-index: 1400; display: flex; flex-direction: column; max-height: min(320px, 45vh); overflow-y: auto; padding: 4px; border: 1px solid var(--tq-border, #d5d0c7); border-radius: 10px; background: var(--tq-panel, #fff); box-shadow: 0 8px 24px #39352d24; }
 .tq-suggest-row { display: flex; align-items: baseline; gap: 8px; min-width: 0; padding: 6px 8px; border: 0; border-radius: 7px; background: transparent; color: var(--tq-text, #292824); font: inherit; font-size: 13px; line-height: 1.35; text-align: left; cursor: pointer; }
 .tq-suggest-row.on { background: var(--tq-hover, #f1eee8); }
-.tq-suggest-kind { flex: 0 0 auto; min-width: 52px; font-size: 11px; font-weight: 600; letter-spacing: .02em; text-transform: uppercase; color: var(--tq-muted, #6e685f); }
+.tq-suggest-kind { flex: 0 0 auto; min-width: 52px; font-size: 10.5px; font-weight: 600; letter-spacing: .02em; text-transform: uppercase; color: var(--tq-muted, #6e685f); }
 .tq-suggest-row[data-tq-kind=action] .tq-suggest-kind { color: #5f7a63; }
 .tq-suggest-row[data-tq-kind=person] .tq-suggest-kind { color: #5a6f86; }
 .tq-suggest-label { flex: 0 1 auto; min-width: 0; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

@@ -20,10 +20,10 @@ export default function ChatPicker({ options = [], value = "", onChange, onLook 
             <li {...props} key={o.to} data-tq-chat-option={o.to} style={{ display: "block", paddingTop: 4, paddingBottom: 4 }}>
               <Box sx={{ display: "flex", gap: 1, alignItems: "baseline" }}>
                 <Typography variant="body2" sx={{ fontSize: 12.5, color: INK, fontWeight: 600 }}>{chatName(o)}</Typography>
-                <Typography variant="caption" sx={{ color: DIM, fontSize: 11 }}>{chatTag(o)}</Typography>
+                <Typography variant="caption" sx={{ color: DIM, fontSize: 10.5 }}>{chatTag(o)}</Typography>
               </Box>
-              {o.blocked && <Typography variant="caption" sx={{ display: "block", color: "var(--tq-danger, #7a2f3c)", fontSize: 11 }}>{o.blocked}</Typography>}
-              {chatId(o) && <Typography variant="caption" sx={{ display: "block", color: FAINT, fontSize: 11, fontFamily: "monospace" }}>{chatId(o)}</Typography>}
+              {o.blocked && <Typography variant="caption" sx={{ display: "block", color: "var(--tq-danger, #7a2f3c)", fontSize: 10.5 }}>{o.blocked}</Typography>}
+              {chatId(o) && <Typography variant="caption" sx={{ display: "block", color: FAINT, fontSize: 10, fontFamily: "monospace" }}>{chatId(o)}</Typography>}
             </li>)}
           renderInput={(params) => <TextField {...params} label={label} placeholder={placeholder} sx={{ bgcolor: "var(--tq-panel, #fff)" }}
             inputProps={{ ...params.inputProps, ...attr }} />} />

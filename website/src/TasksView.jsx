@@ -382,7 +382,7 @@ export default function TasksView({ selected, onSelect, onChanged, autostart, on
                   <Typography noWrap sx={{ color: INK, fontSize: 13, fontWeight: 600, lineHeight: 1.3, flex: 1, minWidth: 0 }}>
                     {task.Title}
                   </Typography>
-                  <Typography data-tq-task-age="" sx={{ color: FAINT, fontSize: 11, whiteSpace: "nowrap", flexShrink: 0 }}>
+                  <Typography data-tq-task-age="" sx={{ color: FAINT, fontSize: 10.5, whiteSpace: "nowrap", flexShrink: 0 }}>
                     {remindWaiting(task) ? `back ${remindDay(task.RemindAt)}` : timeAgo(task.ArrivedAt || task.CreatedAt)}
                   </Typography>
                 </Box>
@@ -392,16 +392,16 @@ export default function TasksView({ selected, onSelect, onChanged, autostart, on
                     progress" used to sit beside "agent working", the same duplication the detail
                     header carried. */}
                 <Box sx={{ display: "flex", gap: 0.75, alignItems: "center", mt: 0.4, minWidth: 0 }}>
-                  <Typography noWrap sx={{ color: FAINT, fontSize: 11, flex: 1, minWidth: 0 }}>
+                  <Typography noWrap sx={{ color: FAINT, fontSize: 10.5, flex: 1, minWidth: 0 }}>
                     <Box component="span" data-tq-task-ref="" sx={{ color: "var(--tq-link, #55697a)", fontWeight: 600,
                       fontVariantNumeric: "tabular-nums", letterSpacing: ".015em" }}>{task.ref}</Box>
                     {` · ${shortKind(task.Kind)}`}{worker ? ` · ${worker}` : ""}
                   </Typography>
                   {task.Priority === "urgent" && <Chip size="small" label="urgent" sx={{ bgcolor: PILL_COLORS.red.bg,
-                    color: PILL_COLORS.red.fg, height: 18, fontSize: 11, flexShrink: 0 }} />}
+                    color: PILL_COLORS.red.fg, height: 17, fontSize: 9.5, flexShrink: 0 }} />}
                   {/* important beside it, in the theme's slate (theme PRIORITY_COLOR), calmer than urgent's oxblood - a mark, never a move (the owner, 2026-10-25) */}
                   {level(task.Priority) === "important" && <Chip size="small" label="important" data-tq-important="" sx={{ bgcolor: PILL_COLORS.working.bg,
-                    color: PILL_COLORS.working.fg, height: 18, fontSize: 11, flexShrink: 0 }} />}
+                    color: PILL_COLORS.working.fg, height: 17, fontSize: 9.5, flexShrink: 0 }} />}
                   {/* the state says it once - "agent stopped" had its own chip beside it (T1) */}
                   <Box component="span" role="button" tabIndex={0} sx={{ cursor: "pointer", display: "inline-flex" }}
                     title={only ? "Show everything in progress again" : `Show only “${st.label}”`}
@@ -414,7 +414,7 @@ export default function TasksView({ selected, onSelect, onChanged, autostart, on
                     stays two lines, so the rail does not pay for this everywhere */}
                 {/* A START THAT FAILED says so on the row, with the error (T10) - it said "starts by itself when it can" */}
                 {task.State?.key === "start_failed" && task.Queued && (
-                  <Typography noWrap title={task.Queued.lastError || ""} sx={{ fontSize: 11, mt: 0.45, color: "var(--tq-danger, #8a3646)", fontWeight: 600 }}>
+                  <Typography noWrap title={task.Queued.lastError || ""} sx={{ fontSize: 10.5, mt: 0.45, color: "var(--tq-danger, #8a3646)", fontWeight: 600 }}>
                     couldn't start{task.Queued.lastError ? `: ${task.Queued.lastError}` : ""}{task.Queued.permanent ? " - a setup problem, Start won't fix it" : ""}
                   </Typography>
                 )}
@@ -423,7 +423,7 @@ export default function TasksView({ selected, onSelect, onChanged, autostart, on
                     {list.length > 0 && <LinearProgress variant="determinate" value={(nDone / list.length) * 100}
                       sx={{ width: 68, height: 3, borderRadius: 2, bgcolor: PANEL2, flexShrink: 0,
                         "& .MuiLinearProgress-bar": { bgcolor: "#6f8a6e" } }} />}
-                    <Typography noWrap sx={{ fontSize: 11, flex: 1, minWidth: 0,
+                    <Typography noWrap sx={{ fontSize: 10.5, flex: 1, minWidth: 0,
                       color: asked ? st.solid : FAINT, fontWeight: asked ? 600 : 400 }}>
                       {[asked, list.length ? `${nDone} of ${list.length} done` : ""].filter(Boolean).join(" · ")}
                     </Typography>
@@ -470,7 +470,7 @@ export default function TasksView({ selected, onSelect, onChanged, autostart, on
             <Select fullWidth value={nt.Kind} renderValue={kindLabel} onChange={(e) => setNt({ ...nt, Kind: e.target.value })}>
               {KIND_OPTIONS.filter((o) => o.made !== false && (o.key !== "coding" || canCode)).map((o) => <MenuItem key={o.key} value={o.key} sx={{ py: 0.7 }}>
                 <ListItemText primary={o.label} secondary={o.hint}
-                  primaryTypographyProps={{ fontSize: 13 }} secondaryTypographyProps={{ fontSize: 11 }} />
+                  primaryTypographyProps={{ fontSize: 13 }} secondaryTypographyProps={{ fontSize: 10.5 }} />
               </MenuItem>)}
             </Select>
             <Select fullWidth value={nt.Priority} onChange={(e) => setNt({ ...nt, Priority: e.target.value })}>

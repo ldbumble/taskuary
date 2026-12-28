@@ -42,13 +42,13 @@ const Fixture = ({ f, onDrop }) => {
         </Typography>
       </Box>
       <Box component="td" sx={{ py: 0.4, pr: 1, textAlign: "right" }}>
-        <Typography variant="caption" sx={{ ...mono, fontSize: 11, color: bad ? "var(--tq-danger, #8a3646)" : FAINT }}
+        <Typography variant="caption" sx={{ ...mono, fontSize: 10, color: bad ? "var(--tq-danger, #8a3646)" : FAINT }}
           title={f.LastError || ""}>{off === null ? "" : off === 0 ? "exact" : num(off)}</Typography>
       </Box>
-      <Box component="td" sx={{ py: 0.4 }}><Typography variant="caption" sx={{ color: FAINT, fontSize: 11 }} noWrap>{f.Source || ""}</Typography></Box>
+      <Box component="td" sx={{ py: 0.4 }}><Typography variant="caption" sx={{ color: FAINT, fontSize: 10 }} noWrap>{f.Source || ""}</Typography></Box>
       <Box component="td" sx={{ py: 0.4, textAlign: "right" }}>
         <Typography variant="caption" onClick={() => onDrop(f.FixtureId)}
-          sx={{ color: FAINT, fontSize: 11, cursor: "pointer", "&:hover": { color: "var(--tq-danger, #8a3646)" } }}>remove</Typography>
+          sx={{ color: FAINT, fontSize: 10, cursor: "pointer", "&:hover": { color: "var(--tq-danger, #8a3646)" } }}>remove</Typography>
       </Box>
     </Box>
   );
@@ -87,8 +87,8 @@ const Metric = ({ m, minFixtures, open, onOpen, onChanged }) => {
         <StatusIcon status={m.Status} sx={{ fontSize: 15, color: s.c.fg }} />
         <Typography sx={{ ...mono, fontSize: 11.5, fontWeight: 600, color: INK }}>{m.Name}</Typography>
         <Typography variant="caption" sx={{ color: DIM, flex: 1, minWidth: 0 }} noWrap>{m.Label || m.Definition || ""}</Typography>
-        <Chip size="small" label={s.label} sx={{ height: 18, fontSize: 11, bgcolor: s.c.bg, color: s.c.fg, border: `1px solid ${s.c.bd}` }} />
-        <Typography variant="caption" sx={{ ...mono, fontSize: 11, color: FAINT, whiteSpace: "nowrap" }}>
+        <Chip size="small" label={s.label} sx={{ height: 16, fontSize: 9, bgcolor: s.c.bg, color: s.c.fg, border: `1px solid ${s.c.bd}` }} />
+        <Typography variant="caption" sx={{ ...mono, fontSize: 10, color: FAINT, whiteSpace: "nowrap" }}>
           {passing}/{fixtures.length} match{fixtures.length < minFixtures ? ` · needs ${minFixtures}` : ""}
         </Typography>
       </Box>
@@ -108,7 +108,7 @@ const Metric = ({ m, minFixtures, open, onOpen, onChanged }) => {
                 <Box component="thead"><Box component="tr">
                   {["scope", "period", "known", "got", "off", "where from", ""].map((h, i) => (
                     <Box component="th" key={h + i} sx={{ textAlign: i >= 2 && i <= 4 ? "right" : "left", pb: 0.3 }}>
-                      <Typography variant="caption" sx={{ ...mono, fontSize: 11, color: FAINT }}>{h}</Typography>
+                      <Typography variant="caption" sx={{ ...mono, fontSize: 9, color: FAINT }}>{h}</Typography>
                     </Box>))}
                 </Box></Box>
                 <Box component="tbody">{fixtures.map((f) => <Fixture key={f.FixtureId} f={f} onDrop={dropFixture} />)}</Box>
@@ -123,7 +123,7 @@ const Metric = ({ m, minFixtures, open, onOpen, onChanged }) => {
                 <TextField key={k} size="small" placeholder={ph} value={nf[k]} onChange={(e) => setNf({ ...nf, [k]: e.target.value })}
                   sx={{ width: w, bgcolor: PANEL2, "& input": { fontSize: 11, py: 0.5 } }} />
               ))}
-              <Button size="small" disabled={!!busy || !nf.Expected} onClick={addFixture} sx={{ fontSize: 11 }}>Add known number</Button>
+              <Button size="small" disabled={!!busy || !nf.Expected} onClick={addFixture} sx={{ fontSize: 10.5 }}>Add known number</Button>
             </Box>
           </Box>
 
@@ -133,7 +133,7 @@ const Metric = ({ m, minFixtures, open, onOpen, onChanged }) => {
               sx={{ width: 110, bgcolor: PANEL2, "& input": { fontSize: 11, py: 0.5 } }} />
             <TextField size="small" placeholder="2026-07" value={t.period} onChange={(e) => setT({ ...t, period: e.target.value })}
               sx={{ width: 90, bgcolor: PANEL2, "& input": { fontSize: 11, py: 0.5 } }} />
-            <Button size="small" disabled={!!busy} onClick={tryIt} sx={{ fontSize: 11 }}>
+            <Button size="small" disabled={!!busy} onClick={tryIt} sx={{ fontSize: 10.5 }}>
               {busy === "run it" ? "Running…" : "Run it once"}
             </Button>
             {tried && <Typography variant="caption" sx={{ ...mono, color: INK }}>
@@ -141,12 +141,12 @@ const Metric = ({ m, minFixtures, open, onOpen, onChanged }) => {
             </Typography>}
             <Box sx={{ flex: 1 }} />
             <Button size="small" variant="contained" disableElevation disabled={!!busy} onClick={check}
-              sx={{ fontSize: 11, color: "#fff", bgcolor: "#6f8a6e", "&:hover": { bgcolor: "#5b7259" } }}>
+              sx={{ fontSize: 10.5, color: "#fff", bgcolor: "#6f8a6e", "&:hover": { bgcolor: "#5b7259" } }}>
               {busy === "check it" ? "Checking…" : "Check every known number"}
             </Button>
           </Box>
 
-          <Box component="pre" sx={{ ...mono, fontSize: 11, color: DIM, bgcolor: PANEL2, border: `1px solid ${BORDER}`,
+          <Box component="pre" sx={{ ...mono, fontSize: 10, color: DIM, bgcolor: PANEL2, border: `1px solid ${BORDER}`,
             borderRadius: 1, p: 0.75, m: 0, overflowX: "auto", maxHeight: 160 }}>
             {JSON.stringify(m.Spec || {}, null, 2)}
           </Box>
@@ -192,7 +192,7 @@ export default function SemanticPanel() {
         </Box>
       ) : (
         <>
-          <Typography sx={{ ...mono, fontSize: 11, color: "var(--tq-warning, #6b5f45)", fontWeight: 600, mb: 0.6 }}>
+          <Typography sx={{ ...mono, fontSize: 10, color: "var(--tq-warning, #6b5f45)", fontWeight: 600, mb: 0.6 }}>
             {by("verified")} CERTIFIED · {by("draft")} BEING PROVED{by("broken") ? ` · ${by("broken")} STOPPED MATCHING` : ""}
           </Typography>
           {rows.map((m) => (

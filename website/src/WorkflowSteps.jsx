@@ -23,7 +23,7 @@ const NOT_A_STEP = new Set(["agent", "assistant", "zoho_monthly_invoices"]);
 const KIND_TINT = { source: "var(--tq-tint-slate, #e6ebef)", ai: "var(--tq-tint-purple, #efe9f3)", task: "var(--tq-tint-sage, #e5ece2)", draft: "var(--tq-tint-brass, #f3ede2)", agent: "var(--tq-tint-neutral, #efece6)" };
 const field = { bgcolor: "var(--tq-panel, #fff)" };
 
-const KindChip = ({ kind }) => <Box component="span" sx={{ px: 0.75, py: 0.1, borderRadius: 1, fontSize: 11, fontWeight: 600, color: DIM,
+const KindChip = ({ kind }) => <Box component="span" sx={{ px: 0.75, py: 0.1, borderRadius: 1, fontSize: 10.5, fontWeight: 600, color: DIM,
   bgcolor: KIND_TINT[kind] || PANEL2, whiteSpace: "nowrap", flexShrink: 0 }}>{KIND_WORDS[kind] || kind}</Box>;
 
 // a text box with "Insert output of" - the earlier steps and what each one can hand on, put in where the cursor was

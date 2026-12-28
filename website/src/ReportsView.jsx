@@ -553,7 +553,7 @@ export default function ReportsView({ onOpenTask = null, browse = null, browseSt
             {c.ai_prompt && <Box sx={{ display: "flex", alignItems: "center", gap: 0.4, px: 1, py: 0.25, borderRadius: 99,
               bgcolor: "var(--tq-inset, #eae4d8)", border: "1px solid var(--tq-border, #d8cfbe)" }}>
               <AutoAwesomeIcon sx={{ fontSize: 12, color: "var(--tq-link, #55697a)" }} />
-              <Typography variant="caption" sx={{ color: "var(--tq-link, #55697a)", fontWeight: 600, fontSize: 11 }}>AI summary</Typography>
+              <Typography variant="caption" sx={{ color: "var(--tq-link, #55697a)", fontWeight: 600, fontSize: 10 }}>AI summary</Typography>
             </Box>}
             {/* each named for its report (the everyday-asks audit, 2026-11-02): the Assistant reads the shelf by these names, and five
                 rows of "Run now" and a switch with no name at all left it nothing to tell the AP ageing's from the headcount's */}
@@ -804,9 +804,9 @@ function Destination({ dest, onChange, targets, inboxes = {} }) {
             <li {...props} key={o.to} style={{ display: "block", paddingTop: 4, paddingBottom: 4 }}>
               <Typography variant="body2" sx={{ fontSize: 12.5, color: INK, fontWeight: 600 }}>
                 {recipientLabel(o)}
-                {o.mine && <Chip size="small" label="yours" sx={{ ml: 0.75, height: 18, fontSize: 11 }} />}
+                {o.mine && <Chip size="small" label="yours" sx={{ ml: 0.75, height: 16, fontSize: 9.5 }} />}
               </Typography>
-              <Typography variant="caption" sx={{ ...mono, color: FAINT, fontSize: 11 }}>
+              <Typography variant="caption" sx={{ ...mono, color: FAINT, fontSize: 10 }}>
                 {[recipientLabel(o) === o.to ? "" : o.to, o.hint].filter(Boolean).join(" · ")}
               </Typography>
             </li>
@@ -926,7 +926,7 @@ function InvoiceWorkflowWizard({ sourceId, sources, connectors, reload, onBack, 
       <Crumb section="Routines" onBack={onBack} title={cur ? cfg.title : "New monthly invoice routine"} />
       {note && <Alert severity={note.severity} sx={{ mb: 1.5, fontSize: 12.5 }}>{note.text}</Alert>}
       <Box sx={{ ...card, p: 2, mb: 2 }}>
-        <Typography variant="overline" sx={{ color: ACCENT2, fontSize: 11 }}>Routine setup</Typography>
+        <Typography variant="overline" sx={{ color: ACCENT2, fontSize: 10 }}>Routine setup</Typography>
         <Typography sx={{ color: INK, fontWeight: 600, fontSize: 15, mb: 0.4 }}>Monthly invoices → Zoho drafts → Review</Typography>
         <Typography variant="body2" sx={{ color: DIM, mb: 1.5 }}>The schedule starts a monthly checklist. You confirm amounts; Prepare creates drafts; approving each Review card sends it.</Typography>
         <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", md: "minmax(240px,1fr) 250px 220px" }, gap: 1 }}>
@@ -954,7 +954,7 @@ function InvoiceWorkflowWizard({ sourceId, sources, connectors, reload, onBack, 
       </Box>
       {cur && <Box sx={{ ...card, p: 2 }}>
         <Box sx={{ display: "flex", alignItems: "center", gap: 1, flexWrap: "wrap", mb: 1.5 }}>
-          <Box sx={{ flex: 1 }}><Typography variant="overline" sx={{ color: ACCENT2, fontSize: 11 }}>Monthly batch</Typography>
+          <Box sx={{ flex: 1 }}><Typography variant="overline" sx={{ color: ACCENT2, fontSize: 10 }}>Monthly batch</Typography>
             <Typography sx={{ fontWeight: 600, color: INK }}>{batch ? `${batch.Period} · ${String(batch.Status).replaceAll("_", " ")}` : "No batch opened yet"}</Typography></Box>
           {batches.length > 1 && <Select size="small" value={batch?.BatchId || ""} onChange={async (e) => setBatch((await api.get(`/api/invoice-batches/${e.target.value}`)).data)}>
             {batches.map((b) => <MenuItem key={b.BatchId} value={b.BatchId}>{b.Period} · {String(b.Status).replaceAll("_", " ")}</MenuItem>)}</Select>}
@@ -1531,7 +1531,7 @@ function ReportWizard({ sourceId, sources, types, connectors, reload, onBack, on
                       Taskuary cards: {costLine(blockRows.total_tokens, blockRows.runs_per_day, blockRows.cost)}
                     </Typography>
                     {!!blockRows.unpriced?.length && (
-                      <Typography sx={{ ...mono, fontSize: 11, color: FAINT, mt: 0.3 }}>
+                      <Typography sx={{ ...mono, fontSize: 10.5, color: FAINT, mt: 0.3 }}>
                         not in that total: {blockRows.unpriced.map((u) => u.label.toLowerCase()).join(", ")} — read live when the check runs
                       </Typography>
                     )}
@@ -1611,7 +1611,7 @@ function ReportWizard({ sourceId, sources, types, connectors, reload, onBack, on
                     <Menu open={!!insertAt} anchorEl={insertAt} onClose={() => setInsertAt(null)}>
                       {opts.map((o) => (
                         <MenuItem key={o.key} sx={{ fontSize: 12.5 }} onClick={() => insertToken(o.key)}>
-                          {o.label}<Typography component="span" sx={{ ...mono, fontSize: 11, color: FAINT, ml: 1 }}>{tokenOf(o.key)}</Typography>
+                          {o.label}<Typography component="span" sx={{ ...mono, fontSize: 10.5, color: FAINT, ml: 1 }}>{tokenOf(o.key)}</Typography>
                         </MenuItem>
                       ))}
                     </Menu>
@@ -1668,7 +1668,7 @@ function ReportWizard({ sourceId, sources, types, connectors, reload, onBack, on
                 somebody the first time you saved it would be the worst kind of surprise. */}
             <Box sx={{ mt: 2, ...card, p: 1.5, maxWidth: 720 }}>
               <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
-                <Typography variant="overline" sx={{ color: ACCENT2, fontSize: 11, flex: 1 }}>
+                <Typography variant="overline" sx={{ color: ACCENT2, fontSize: 10, flex: 1 }}>
                   SEND IT SOMEWHERE (OPTIONAL)
                 </Typography>
                 <Switch size="small" checked={!!cfg.deliver}
@@ -2221,7 +2221,7 @@ export function SourceCard({ src, index, count, typeOptions, connectors, draggin
       {extra}
       {src.type !== "taskuary" && <TextField size="small" label="max rows" type="number" placeholder="200" value={src.max_rows ?? ""}
         helperText="blank = 200, and only for list results"
-        FormHelperTextProps={{ sx: { fontSize: 11, mx: 0 } }}
+        FormHelperTextProps={{ sx: { fontSize: 10.5, mx: 0 } }}
         sx={{ bgcolor: "var(--tq-panel, #fff)", width: "100%" }} onChange={(e) => onChange({ max_rows: e.target.value })} />}
       {test || <SourceTest src={src} />}
     </Box>

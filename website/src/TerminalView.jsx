@@ -583,7 +583,7 @@ const TermOnly = ({ sid, height = "70vh", onExit, readOnly = false, autoFocus = 
         bgcolor: THEMES[themeName].background, borderRadius: 1, pl: 0.75, pr: 0.5, py: 0.25,
         "& > *": { opacity: 0.62, transition: "opacity .15s" }, "&:hover > *": { opacity: 1 } }}>
         {state !== "live" && (
-          <Typography variant="caption" sx={{ ...mono, fontSize: 11, mr: 0.5,
+          <Typography variant="caption" sx={{ ...mono, fontSize: 10, mr: 0.5,
             color: state === "exited" ? CATPPUCCIN.green : CATPPUCCIN.yellow }}>
             {state}
           </Typography>
@@ -597,7 +597,7 @@ const TermOnly = ({ sid, height = "70vh", onExit, readOnly = false, autoFocus = 
             "&:hover:not(:disabled)": { color: "#e1dcd5" } }}>A−</Box>
         {/* the number, so the range is DISCOVERABLE: two unlabelled letters gave no way to
             tell whether you were already at the smallest or had five steps left */}
-        <Typography sx={{ ...mono, fontSize: 11, color: "#867f74", minWidth: 16, textAlign: "center",
+        <Typography sx={{ ...mono, fontSize: 9.5, color: "#867f74", minWidth: 16, textAlign: "center",
           fontVariantNumeric: "tabular-nums" }}>{size}</Typography>
         <Box component="button" onClick={() => setSize((n) => SIZES[Math.min(SIZES.length - 1, SIZES.indexOf(n) + 1)])}
           disabled={size === SIZES[SIZES.length - 1]} title="bigger text"
@@ -610,7 +610,7 @@ const TermOnly = ({ sid, height = "70vh", onExit, readOnly = false, autoFocus = 
           onText={(t) => { sendRef.current?.({ type: "in", data: t }); termRef.current?.focus(); }} />
         <Box component="select" value={themeName} onChange={(e) => setThemeName(e.target.value)}
           title="terminal palette"
-          sx={{ ...mono, fontSize: 11, bgcolor: "transparent", color: "#867f74", border: "none",
+          sx={{ ...mono, fontSize: 10, bgcolor: "transparent", color: "#867f74", border: "none",
             outline: "none", cursor: "pointer" }}>
           {[["Light", true], ["Dark", false]].map(([g, light]) => (
             <optgroup key={g} label={g}>{Object.keys(THEMES).filter((n) => isLightTheme(n) === light).map((n) => <option key={n} value={n} style={{ color: "#111" }}>{n}</option>)}</optgroup>))}
@@ -651,7 +651,7 @@ const TermOnly = ({ sid, height = "70vh", onExit, readOnly = false, autoFocus = 
         <Box sx={{ position: "absolute", inset: 0, zIndex: 1, display: "flex", alignItems: "center",
           justifyContent: "center", gap: 1, bgcolor: THEMES[themeName].background, pointerEvents: "none" }}>
           <CircularProgress size={13} sx={{ color: CATPPUCCIN.yellow }} />
-          <Typography variant="caption" sx={{ ...mono, fontSize: 11, color: CATPPUCCIN.yellow }}>
+          <Typography variant="caption" sx={{ ...mono, fontSize: 10.5, color: CATPPUCCIN.yellow }}>
             restoring the session…
           </Typography>
         </Box>
@@ -661,13 +661,13 @@ const TermOnly = ({ sid, height = "70vh", onExit, readOnly = false, autoFocus = 
           display: "flex", alignItems: "center", gap: 0.75, px: 1, py: 0.35, borderRadius: 99,
           bgcolor: "rgba(24,24,37,.92)", border: `1px solid ${CATPPUCCIN.surface}`, pointerEvents: "none" }}>
           <CircularProgress size={10} sx={{ color: CATPPUCCIN.yellow }} />
-          <Typography noWrap variant="caption" sx={{ ...mono, fontSize: 11, color: CATPPUCCIN.yellow }}>
+          <Typography noWrap variant="caption" sx={{ ...mono, fontSize: 10, color: CATPPUCCIN.yellow }}>
             Task sent to {promptState.cli === "devin" ? "Devin" : promptState.cli} · waiting for first response…
           </Typography>
         </Box>
       )}
       {readOnly && state !== "live" && (
-        <Typography variant="caption" sx={{ ...mono, position: "absolute", top: 6, right: 10, fontSize: 11,
+        <Typography variant="caption" sx={{ ...mono, position: "absolute", top: 6, right: 10, fontSize: 10,
           color: state === "exited" ? CATPPUCCIN.green : CATPPUCCIN.yellow }}>
           {state}
         </Typography>
@@ -699,7 +699,7 @@ export const TerminalPreview = ({ sid, height = 280, onOpen }) => {
         "&:hover": onOpen ? { borderColor: CATPPUCCIN.overlay } : {} }}>
       <Box sx={{ position: "absolute", top: 7, right: 10, display: "flex", alignItems: "center", gap: 0.55, zIndex: 1 }}>
         <Box sx={{ width: 6, height: 6, borderRadius: "50%", bgcolor: shot?.alive === false ? CATPPUCCIN.dim : CATPPUCCIN.green }} />
-        <Typography sx={{ ...mono, fontSize: 11, color: CATPPUCCIN.faint }}>{shot?.promptPending ? "prompt sent · waiting for response…" : shot ? "live terminal · open ↗" : "reading terminal…"}</Typography>
+        <Typography sx={{ ...mono, fontSize: 9, color: CATPPUCCIN.faint }}>{shot?.promptPending ? "prompt sent · waiting for response…" : shot ? "live terminal · open ↗" : "reading terminal…"}</Typography>
       </Box>
       <Box component="pre" aria-label="Live terminal screen" sx={{ m: 0, p: "22px 10px 10px", height: "100%",
         boxSizing: "border-box", overflow: "hidden", whiteSpace: "pre", color: CATPPUCCIN.fg,
@@ -852,7 +852,7 @@ export const SessionPane = ({ sid, height = "70vh", onExit, children, autoFocus 
         : "unfold the browser"}
       sx={{ ...mono, flex: "0 0 auto", alignSelf: "flex-start", m: "5px 0 0 10px", display: "flex",
         alignItems: "center", gap: 0.6,
-        fontSize: 11, px: 0.9, py: 0.35, borderRadius: 99, cursor: "pointer", border: `1px solid ${BORDER}`,
+        fontSize: 10.5, px: 0.9, py: 0.35, borderRadius: 99, cursor: "pointer", border: `1px solid ${BORDER}`,
         bgcolor: "#1a1a1acc", color: "#c9c3b9", "&:hover": { color: "#e1dcd5", borderColor: "#6b655c" } }}>
       <Box sx={{ width: 7, height: 7, borderRadius: 99,
         bgcolor: browser.open ? CATPPUCCIN.green : CATPPUCCIN.yellow }} />

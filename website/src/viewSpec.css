@@ -302,7 +302,7 @@
    counts touched, and the best time broke over three lines): every other hour said, the counts and names a size down, the best time on one line */
 @container (max-width: 520px) {
   .tq-avl-track.axis > span:nth-child(even) { visibility: hidden; }
-  .tq-avl-seg { font-size: 11px; }
+  .tq-avl-seg { font-size: 10px; }
   .tq-avl-name { max-width: 96px; font-size: 12px; }
   .tq-avl-best { flex-wrap: wrap; row-gap: 4px; }
   .tq-avl-best .when { font-size: 18px; white-space: nowrap; }

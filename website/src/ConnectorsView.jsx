@@ -2134,12 +2134,12 @@ export const ConnCard = ({ c }) => {
               ...(name.length > 21 ? { letterSpacing: "-0.25px" } : {}) }}>{words}</Typography>
         ))}
         {c.ids?.length > 1 && (
-          <Box component="span" data-tq-conn-count={c.ids.length} sx={{ flexShrink: 0, ml: "auto", px: 0.75, py: 0.1, borderRadius: 99, fontSize: 11, fontWeight: 600,
+          <Box component="span" data-tq-conn-count={c.ids.length} sx={{ flexShrink: 0, ml: "auto", px: 0.75, py: 0.1, borderRadius: 99, fontSize: 10, fontWeight: 600,
             lineHeight: 1.6, color: "var(--tq-link, #55697a)", bgcolor: "var(--tq-inset, #e9e3d8)" }}>{c.ids.length} connections</Box>
         )}
         {/* ...not under a heading that has said it already (Connected): there the name has the room */}
         {connState(c) === "on" && !c.plain && !c.said && (
-          <Box component="span" data-tq-conn-pill sx={{ flexShrink: 0, ml: "auto", px: 0.75, py: 0.1, borderRadius: 99, fontSize: 11, fontWeight: 600,
+          <Box component="span" data-tq-conn-pill sx={{ flexShrink: 0, ml: "auto", px: 0.75, py: 0.1, borderRadius: 99, fontSize: 10, fontWeight: 600,
             lineHeight: 1.6, color: "var(--tq-success, #47654a)", bgcolor: "var(--tq-inset, #e8efe6)", border: "1px solid var(--tq-border, #c9d8c5)" }}>Connected</Box>
         )}
         </Box>
@@ -4388,7 +4388,7 @@ const GithubCloseout = ({ conn, mine, reload }) => {
       ))}
       {mine.filter((s) => s.Active).length > 0 && (
         <Box sx={{ mt: 1.5 }}>
-          <Typography variant="caption" sx={{ color: FAINT, fontSize: 11 }}>Per repository — where one differs</Typography>
+          <Typography variant="caption" sx={{ color: FAINT, fontSize: 10 }}>Per repository — where one differs</Typography>
           {mine.filter((s) => s.Active).map((s) => {
             const own = JSON.parse(s.ConfigJson || "{}").closeout || {};
             const val = (k) => (own[k] === undefined ? "" : k === "anyway" ? (own[k] ? "on" : "off") : own[k]);
@@ -4872,7 +4872,7 @@ const WaChats = ({ conn, mine, reload, onNavigate, onRoster, toggle, ask = null 
           <Typography variant="caption" sx={{ color: guideJid ? INK : FAINT, fontWeight: guideJid ? 600 : 400, display: "block" }} noWrap>
             {guideJid ? waLabel(guideJid, chosen?.name) : "not connected"}
           </Typography>
-          {guideJid && <Typography variant="caption" sx={{ ...mono, color: FAINT, fontSize: 11, display: "block" }} noWrap>{guideJid}</Typography>}
+          {guideJid && <Typography variant="caption" sx={{ ...mono, color: FAINT, fontSize: 10, display: "block" }} noWrap>{guideJid}</Typography>}
         </Box>
         <PhoneChatsLink onNavigate={onNavigate} />
       </Box>
@@ -4896,7 +4896,7 @@ const WaChats = ({ conn, mine, reload, onNavigate, onRoster, toggle, ask = null 
           {/* the help text above promises "the row marked Myself" - it used to say "group", because
               that is the shape of the jid WhatsApp gives your own thread */}
           <Chip size="small" label={r.self ? "Myself" : r.group ? "group" : "chat"}
-            sx={{ height: 18, fontSize: 11, ...(r.self ? { bgcolor: "var(--tq-inset, #dfe9e0)", fontWeight: 600 } : {}) }} />
+            sx={{ height: 18, fontSize: 10, ...(r.self ? { bgcolor: "var(--tq-inset, #dfe9e0)", fontWeight: 600 } : {}) }} />
           <Box sx={{ minWidth: 0, flex: 1 }}>
             <Typography variant="body2" sx={{ color: INK, fontWeight: 600 }} noWrap>{waLabel(r.jid, r.name)}</Typography>
             {/* the number beside a saved name - a person is known by both; the id is the small grey line under them */}
@@ -4908,7 +4908,7 @@ const WaChats = ({ conn, mine, reload, onNavigate, onRoster, toggle, ask = null 
             {waSaid(r.said, !!src[r.jid]?.Active, timeAgo(r.said?.at)) && (
               <Typography variant="caption" data-tq-wa-said="" sx={{ color: FAINT, fontSize: 11, display: "block" }} noWrap>
                 {waSaid(r.said, !!src[r.jid]?.Active, timeAgo(r.said?.at))}</Typography>)}
-            <Typography variant="caption" sx={{ ...mono, color: FAINT, fontSize: 11, display: "block", opacity: 0.8 }} noWrap>{r.jid}</Typography>
+            <Typography variant="caption" sx={{ ...mono, color: FAINT, fontSize: 9.5, display: "block", opacity: 0.8 }} noWrap>{r.jid}</Typography>
           </Box>
           {guideJid === r.jid && <Typography variant="caption" sx={{ color: "var(--tq-success, #47654a)", fontWeight: 600 }}>✓ Taskuary chat</Typography>}
           {adding === r.jid ? <CircularProgress size={14} sx={{ mx: 1.5 }} />
@@ -5464,7 +5464,7 @@ const InboundStep = ({ conn, m, mine, reload }) => {
             return (
               <Box key={s.SourceId} sx={{ display: "flex", alignItems: "center", gap: 1.5, py: 1, borderBottom: `1px solid ${BORDER}` }}>
                 <Typography sx={{ ...mono, color: INK, flex: 1, fontSize: 13 }} noWrap>{s.Address}</Typography>
-                {gc.private === false && <Chip size="small" label="public" sx={{ height: 18, fontSize: 11, bgcolor: "var(--tq-tint-brass, #f1e1da)", color: "var(--tq-danger, #6b2733)" }} />}
+                {gc.private === false && <Chip size="small" label="public" sx={{ height: 18, fontSize: 9.5, bgcolor: "var(--tq-tint-brass, #f1e1da)", color: "var(--tq-danger, #6b2733)" }} />}
                 {["issues", "prs", "auto"].map((kind) => (
                   <Select key={kind} size="small" value={githubInboundValue(gc, roles, kind)}
                     sx={{ fontSize: 11.5, height: 26, ".MuiSelect-select": { py: 0.4 } }}

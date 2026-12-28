@@ -39,7 +39,7 @@ export default function TodayMeetingsStrip() {
       <Box sx={{ position: "relative", height: 44, borderTop: "1px solid var(--tq-edge-brass, #ddd2b9)", borderBottom: "1px solid var(--tq-edge-brass, #ddd2b9)" }}>
         {Array.from({ length: span + 1 }, (_, index) => H0 + index).map((hour) => (
           <Box key={hour} sx={{ position: "absolute", left: pct(hour), top: 0, bottom: 0, borderLeft: `1px dotted ${hour % 3 === 0 ? "var(--tq-edge-brass, #c9b98f)" : "var(--tq-edge-brass, #e6dcc3)"}` }}>
-            {hour % 3 === 0 && <Typography sx={{ ...mono, fontSize: 11, color: FAINT, position: "absolute", top: 46, left: -8 }}>{hour > 12 ? `${hour - 12}p` : hour === 12 ? "12p" : `${hour}a`}</Typography>}
+            {hour % 3 === 0 && <Typography sx={{ ...mono, fontSize: 8.5, color: FAINT, position: "absolute", top: 46, left: -8 }}>{hour > 12 ? `${hour - 12}p` : hour === 12 ? "12p" : `${hour}a`}</Typography>}
           </Box>
         ))}
         {events.map((event, index) => {
@@ -67,8 +67,8 @@ export default function TodayMeetingsStrip() {
       <Box sx={{ mt: 2.25, display: "flex", flexDirection: "column", gap: 0.35 }}>
         {events.map((event, index) => (
           <Typography key={`${event.start}-l${index}`} variant="caption" sx={{ color: INK, display: "flex", gap: 0.75, alignItems: "baseline", flexWrap: "wrap", animation: `tqSlide .4s ease ${0.3 + index * 0.06}s both`, "@media (prefers-reduced-motion: reduce)": { animation: "none" } }}>
-            <Box component="span" sx={{ ...mono, color: "var(--tq-warning, #6b5f45)", fontSize: 11, minWidth: 16, textAlign: "right" }}>{index + 1}.</Box>
-            <Box component="span" sx={{ ...mono, color: "var(--tq-warning, #6b5f45)", fontSize: 11, minWidth: 62 }}>{fmtTime12(event.start)}</Box>
+            <Box component="span" sx={{ ...mono, color: "var(--tq-warning, #6b5f45)", fontSize: 10, minWidth: 16, textAlign: "right" }}>{index + 1}.</Box>
+            <Box component="span" sx={{ ...mono, color: "var(--tq-warning, #6b5f45)", fontSize: 10.5, minWidth: 62 }}>{fmtTime12(event.start)}</Box>
             <Box component="span" sx={{ fontWeight: 600, overflowWrap: "anywhere" }}>{event.subject}</Box>
             {!!(event.who || []).length && <Box component="span" sx={{ color: DIM }}>with {event.who.slice(0, 4).map((who) => who.split(" ")[0]).join(", ")}{event.who.length > 4 ? ` +${event.who.length - 4}` : ""}</Box>}
             {event.about && <Box component="span" sx={{ color: FAINT }}>— {event.about.length > 90 ? `${event.about.slice(0, 90)}…` : event.about}</Box>}

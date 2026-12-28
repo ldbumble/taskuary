@@ -144,7 +144,7 @@ function FilterButton({ cat, pick, channels, srcByChannel, srcQ, setSrcQ, onChan
                 </MenuItem>
               )),
               ...(all.length > shown.length ? [
-                <MenuItem key={`m${ch}`} disabled data-tq-menu-note="" sx={{ fontSize: 11, pl: 2.5, color: FAINT, opacity: 1 }}>
+                <MenuItem key={`m${ch}`} disabled data-tq-menu-note="" sx={{ fontSize: 10.5, pl: 2.5, color: FAINT, opacity: 1 }}>
                   +{all.length - shown.length} more — type to find one
                 </MenuItem>] : []),
             ];
@@ -579,7 +579,7 @@ export default function FeedView({ onOpenTask, active = true, top = null, walkHo
           {/* Keep the count and action anchored while the middle cell changes. */}
           <Box data-tq-sync-row="" sx={{ display: setupMode ? "none" : "grid", alignItems: "center", columnGap: 0.75,
             minHeight: 20, whiteSpace: "nowrap", gridTemplateColumns: "repeat(3, minmax(0, 1fr))",
-            "& .MuiTypography-root, & .MuiButton-root": { fontSize: 11, lineHeight: "16px" } }}>
+            "& .MuiTypography-root, & .MuiButton-root": { fontSize: 10.5, lineHeight: "16px" } }}>
             <Box title={rows ? stats.map((x) => `${x.n} ${x.label}`).join(" · ") : undefined}
               sx={{ display: "flex", alignItems: "center", gap: 0.4, minWidth: 0 }}>
               {rows ? <>

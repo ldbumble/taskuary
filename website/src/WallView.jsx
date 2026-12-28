@@ -175,7 +175,7 @@ export default function WallView({ onOpenTask, refresh = 0, active = true }) {
       </Alert>}
       <Box sx={{ display: "flex", alignItems: "center", gap: 1.5, mb: 1.25 }}>
         <Typography sx={{ color: INK, fontWeight: 600, fontSize: 15 }}>The wall</Typography>
-        <Typography variant="caption" sx={{ color: FAINT, fontSize: 11, flex: 1 }}>
+        <Typography variant="caption" sx={{ color: FAINT, fontSize: 10.5, flex: 1 }}>
           Every live session, side by side — code several agents at once. Drag a pane by its handle to rearrange; drag the bar under it to resize.
         </Typography>
         {!!panes.length && (
@@ -246,12 +246,12 @@ export default function WallView({ onOpenTask, refresh = 0, active = true }) {
                     {wrapBusy ? (
                       <Box sx={{ display: "flex", alignItems: "center", gap: 0.75, minWidth: 0 }}>
                         <CircularProgress size={10} />
-                        <Typography noWrap sx={{ ...mono, fontSize: 11, color: ROLES.working.ink }}>
+                        <Typography noWrap sx={{ ...mono, fontSize: 10, color: ROLES.working.ink }}>
                           closing session · writing report and reply draft…
                         </Typography>
                       </Box>
                     ) : wrapError ? (
-                      <Tooltip title={wrapError}><Typography noWrap sx={{ ...mono, fontSize: 11, color: ROLES.bad.ink }}>
+                      <Tooltip title={wrapError}><Typography noWrap sx={{ ...mono, fontSize: 10, color: ROLES.bad.ink }}>
                         could not close · {wrapError}
                       </Typography></Tooltip>
                     ) : (statusWork || waiting || l?.promptPending || s.promptPending) ? (
@@ -259,7 +259,7 @@ export default function WallView({ onOpenTask, refresh = 0, active = true }) {
                         asking={l?.asking ?? s.asking} startedAt={l?.StartedAt || s.started}
                         promptPending={l?.promptPending ?? s.promptPending} />
                     ) : (
-                      <Typography noWrap sx={{ ...mono, fontSize: 11, color: FAINT }}>● {who} session</Typography>
+                      <Typography noWrap sx={{ ...mono, fontSize: 10, color: FAINT }}>● {who} session</Typography>
                     )}
                   </Box>
                 </Box>

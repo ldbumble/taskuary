@@ -990,7 +990,7 @@ export const Empty = ({ words = null, title = words?.title || "", children = tit
   : (
     <Box data-tq-empty="" sx={{ px: 3, py: 5, textAlign: "center" }}>
       <Typography sx={{ fontSize: 14, fontWeight: 600, lineHeight: 1.4, color: INK, textWrap: "balance" }}>{title}</Typography>
-      {!!children && <Typography sx={{ fontSize: 12.5, lineHeight: 1.6, color: DIM, mt: 0.5, mx: "auto", maxWidth: 440, textWrap: "pretty" }}>{children}</Typography>}
+      {!!children && <Typography sx={{ fontSize: 12.5, lineHeight: 1.6, color: DIM, mt: 0.5, mx: "auto", maxWidth: 440, textWrap: "balance" }}>{children}</Typography>}
     </Box>);
 
 export const scoreBar = (v) => (

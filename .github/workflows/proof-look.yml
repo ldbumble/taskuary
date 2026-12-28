@@ -14,7 +14,6 @@ jobs:
           - ce:new:1440:light
           - ce:old:1440:dark
           - ce:new:1440:dark
-          - ce:old:390:light
           - ce:new:390:light
           - ce:new:390:dark
     steps:

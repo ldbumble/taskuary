@@ -161,7 +161,7 @@ export function BrowseFrame({ title, area = "", summary, sections = [], section,
             ))}
             {!cards.length && <Box data-tq-browse-empty="" sx={{ gridColumn: "1 / -1" }}><Empty words={none} /></Box>}
             {/* ...and what the page offers when the words typed found nothing (Connections: Request <name>) */}
-            {!cards.length && String(query || "").trim() && noneAction && <Box sx={{ px: 1, pb: 1, gridColumn: "1 / -1" }}>{noneAction}</Box>}
+            {!cards.length && String(query || "").trim() && noneAction && <Box sx={{ px: 1, pb: 1, mt: -2, gridColumn: "1 / -1" }}>{noneAction}</Box>}
             {/* ...and the way on from a page that has nothing: the same words, asked of the whole app */}
             {!cards.length && !!plain && <Box component="button" type="button" data-tq-search-on="" onClick={() => openAppLink(`#search=${encodeURIComponent(plain)}`)}
               sx={{ gridColumn: "1 / -1", justifySelf: "center", mx: 1, mt: noneAction ? 0.5 : -2, p: 0, border: 0, bgcolor: "transparent", font: "inherit", fontSize: 12.5, color: "var(--tq-link, #55697a)", cursor: "pointer", "&:hover": { textDecoration: "underline" } }}>Search everything for “{plain}”</Box>}

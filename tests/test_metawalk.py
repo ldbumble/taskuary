@@ -84,6 +84,18 @@ def test_mail_that_lands_as_he_moves_on_is_brought_to_him_and_closes_nothing(w, 
     assert s.get_task(tid)['Status'] == 'open' and on(c)['item']['tid'] == tid and on(c)['id'] != f['id'] and on(c)['note'] == 'new'
 
 
+@pytest.mark.parametrize('held', ['keep open', 'reply owed', 'note', 'nothing'])
+def test_moving_on_closes_nothing_a_record_still_holds_open(w, monkeypatch, held):
+    s, c = w
+    sid = s.save_source({'Name': 'Vendor nudges', 'Type': 'workflow', 'ConfigJson': json.dumps({'keep_open': held == 'keep open'})}, 'owner')
+    tid = task(s, 'Vendor nudges - Mon', Source='workflow', SourceRef=f'workflow:{sid}'); mail(s, 'Vendor nudges', 'c1', tid, body='All answered.')
+    if held == 'reply owed': s.tag_task(tid, 'reply-owed', actor='triage')
+    if held == 'note': s.add_waiting(tid, 'The landing went through.', 'router')
+    go(c, 'begin'); f = on(c); assert f['item']['tid'] == tid; over(monkeypatch)
+    go(c, 'move', f['id']); came = next(r for r in read(c)['talk'] if r['id'] == f['id'])['came']
+    assert (s.get_task(tid)['Status'], came['did'], bool(came.get('why'))) == (('done', 'closed', True) if held == 'nothing' else ('open', 'kept', came['did'] == 'kept' and bool(came.get('why')))), came
+
+
 def test_a_message_still_with_triage_keeps_its_conversations_task_open(w, monkeypatch):
     s, c = w
     tid = task(s, 'Scanner is down'); mail(s, 'Scanner is down', 'c1', tid, body='It is solved.'); mail(s, "Scanner is down", "c1", None, '2026-12-27 09:00:00', 'Thanks!', status='triaging')

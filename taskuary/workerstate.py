@@ -276,13 +276,19 @@ def stands(store, tid: int, target: str) -> bool:
     return (store.get_task(int(tid)) or {}).get('Status') not in (None, 'done', 'dropped') and any(f"rv{r['ReviewId']}" == target for r in asks_waiting(store, tid))
 
 
+def is_question(q: dict) -> bool:
+    "Is the open request `q` (_public_request) one his words answer - never a permission, a stall, or a step on a page?"
+    return q.get('ask', 'question') == 'question' and q['kind'] not in ('approval_needed', 'stalled')
+def asks_words(store, tid: int, target: str) -> bool:
+    "Is the asking `target` a question - his questions card, or one its agent put to him?"
+    return str(target).startswith('rv') or any(is_question(_public_request(e)) for e in asked_as(store, tid, target) if ask_id(e) == target)
 def takes_line(store, tid: int, target: str) -> bool:
     """Is the asking `target` answered by his next line (general.take_line) - his questions card, or words an agent that takes prompts asked and waits
     for as its next one - rather than by the worker's own answer: a permission, a sign-in, or anything a terminal's screen stands on?"""
     from .terminal import is_acp
     if str(target).startswith('rv'): return True
     q = next((_public_request(e) for e in asked_as(store, tid, target) if ask_id(e) == target), None)
-    if not q or q['kind'] == 'approval_needed' or q.get('ask', 'question') != 'question': return False
+    if not q or not is_question(q): return False
     return not (s := _live(tid)) or own_question(q) and (hasattr(s, 'send_prompt') or is_acp(s))
 
 

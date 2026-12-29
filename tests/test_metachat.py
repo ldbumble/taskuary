@@ -435,6 +435,15 @@ def test_a_line_he_says_is_for_the_assistant_reaches_no_agent_whatever_the_model
     assert not receipts(c) and lines(s, tid) == [] and len(read(c)['decisions']) == 1
 
 
+def test_an_approval_named_as_the_question_he_answers_is_refused_and_nothing_goes(w):
+    s, c = w; tid = task(s, 'Renew the plan'); ws.record(s, tid, 'run1', 'approval_needed', request_id='p1', text='Run the migration?', source='hook')
+    t = targets(s, tid)['Run the migration?']; body = {'line_id': 'l1', 'text': 'yes', 'to': tid, 'target': t}
+    with mock.patch.object(ws, 'answer', side_effect=AssertionError('it reached the approval')):
+        assert c.post('/api/metachat/turn', json=body).json()['state'] == 'failed'
+        press(c, 'l1', tid)                            # ...nor sent again while it still waits
+    assert targets(s, tid) == {'Run the migration?': t} and not rows(s, tid) and not s.waiting_notes(tid) and 'press on its card' in receipts(c)[0]['why']
+
+
 def test_an_answer_its_agent_did_not_take_is_kept_with_why_and_is_his_to_send_again_or_take_back(w):
     s, c = w; tid = task(s, 'Renew the plan'); question(s, c, tid, '09:00'); d, = read(c)['decisions']; body = {'line_id': 'l1', 'text': 'Pro', 'to': tid, 'target': d['target']}
     with mock.patch.object(ws, 'answer', return_value={'delivered': False, 'state': 'disconnected', 'why': 'no live worker on this task'}):

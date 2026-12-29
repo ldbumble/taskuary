@@ -164,6 +164,8 @@ def _send(store, op, tid: int) -> bool:
     try:
         _whole(p)
         with store.one_write():
+            # ...an answer is to a question: words that name an approval would pick on it, and only its own card's press does that
+            if target and ws.stands(store, tid, target) and not ws.asks_words(store, tid, target): raise general.Stale('That waits for your press on its card, so nothing was sent.')
             if not _move(store, op, 'done', tid, line=line, why=''): return False
             out = general.to_agent(store, tid, p['text'], 'owner', frm='owner', files=p['files'] or None, line_id=line, wait=False, **({'target': target} if target else {'forward': True}))
             if target and not ws.accepted(out): raise general.Stale(out.get('why') or 'It was not taken.')

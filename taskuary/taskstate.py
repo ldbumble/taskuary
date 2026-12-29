@@ -174,14 +174,16 @@ def _standing(store, tid, key: str = None) -> dict:
 def unfinished(store, tid) -> str:
     """WHAT KEEPS TASK `tid` FROM BEING OVER, in a few words, '' where nothing on record does: whose move it is (standing), else any state but one at rest, else
     what no state shows - a start in line, words of his not read yet, a to-do, a draft. The one answer to whether a task may be closed with nobody pressing Mark done."""
-    from . import concierge, general, ingest, lanes, remind
-    st = standing(store, tid)
+    from . import concierge, general, ingest, lanes, remind, workflows
+    st, now = standing(store, tid), TaskState(store, tid=int(tid), queued=store.get_dispatch(int(tid)))
     if st['closed']: return ''
+    if workflows.cfg_of(workflows.source_of(store, now.t)).get('keep_open') is True: return 'its routine keeps it open for you'
     if st['waits_on'] or st['them']: return said(st)
     if st['check'] or st['watch']: return st['watch'] or f"it checks back {remind.when(st['next'])}"
-    if (k := TaskState(store, tid=int(tid), queued=store.get_dispatch(int(tid))).key) not in ('yours', 'answered', 'agentdone'): return lanes.word(k)
+    if (k := now.key) not in ('yours', 'answered', 'agentdone'): return lanes.word(k)
+    if owed(now.t, k): return lanes.word('owed')
     if concierge._queued(store, tid): return 'its agent has yet to start'
-    if general.waiting_lines(store, int(tid), shown=True): return 'its agent has yet to read your words'
+    if general.waiting_lines(store, int(tid), shown=True) or store.waiting_notes(int(tid)): return 'its agent has yet to read what waits for it'
     if ingest.open_todos(store, tid): return 'it has to-dos open'
     return 'a draft is on it' if store._one("SELECT ReviewId FROM review WHERE TaskId=? AND Status IN ('pending','held')", (int(tid),)) else ''
 

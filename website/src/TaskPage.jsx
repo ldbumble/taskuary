@@ -24,7 +24,7 @@ import {
 import CloseIcon from "@mui/icons-material/Close";
 import { RemindPicker } from "./RemindMe.jsx";
 import { steady } from "./steadyAnchor.js";
-import { onPressing, useVerbs } from "./actionRow.js";
+import { layTable, onPressing, useVerbs } from "./actionRow.js";
 import { BUTTONS_AT, FOCUS_EDGE, MOVES_AT, PaneMoves, SEC_NAME, SpineMoves, TaskButtons } from "./TaskRow.jsx";
 import { closedBy, closedResult, pressOver, pressSaid, pressedOn } from "./pressResult.js";
 import { calMoves, taskMoves } from "./taskMoves.js";
@@ -2236,6 +2236,10 @@ export default function TaskPage({ taskId: asked, made = null, listRow = null, o
   // and whether an agent is live, whose bar is Stop and save alone
   // ...a chat task's strip is never a live agent's: its moves are the task's own row (TaskButtons), working or not
   const laid = twoUp && active && !!t ? { open: section } : null;
+  // ...and what Taskuary made says so itself (actionRow.layTable), not only through a verb: a dashboard's one move is Share, no verb of this page's
+  // own, and with none to say it Share stood on a line over the page instead of on its strip (2026-12-29)
+  const layAt = made && laid ? section : null;
+  useLayoutEffect(() => { if (!layAt) return undefined; layTable(made.key, { open: layAt }); return () => layTable(made.key, null); }, [made?.key, layAt]);
   useVerbs("task", laid ? rowVerbs.map((v) => ({ ...v, laid })) : rowVerbs, inRow && !!t, made ? made.navRef || "" : detail?.ref || "");
   // A PRESS OPENS THE SECTION IT BELONGS TO (the owner, 2026-10-27: "when you hit a button on the bottom that relates to a group, the correct
   // section opens"): the reply's, the draft's, the close's and the agent's presses open the chat - never a closed section for the thing

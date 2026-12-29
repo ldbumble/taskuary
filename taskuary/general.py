@@ -3494,7 +3494,7 @@ class GeneralSession(Session):
             # ...his stop is said by its own line in the chat (the press): marked so the chat's log never also draws it as an error step (feed)
             from . import brainroute
             if down and brainroute.subscription(self.store, self.pick) and not brainroute.backups(self.store) and not waits_for_setup(cause):
-                said += ' No provider was switched. Retry this subscription or choose another AI to authorize a switch.'
+                said = said.rstrip('.') + '. No provider was switched. Retry this subscription or choose another AI to authorize a switch.'
             self._remember_trace('error', 'assistant', {'result': said, 'is_error': True, **({'stop': True} if stopped or waits else {})})
             self._out(f'\x1b[1;31merror>\x1b[0m {said}\r\n\r\n')
             self._unusable(e)

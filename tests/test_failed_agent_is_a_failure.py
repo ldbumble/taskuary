@@ -279,6 +279,19 @@ def test_what_waited_on_an_ai_card_is_due_as_the_card_is_turned_on():
     assert s.get_dispatch(tid)['NextAt'] != general.NO_CLOCK and drain.called
 
 
+def test_a_used_up_subscription_is_said_in_two_sentences():
+    "The loop review, 2026-12-29: \"The AI is over its limit No provider was switched.\""
+    from taskuary import agents, brainroute, llm
+    s = MemoryStore(); tid = Factory(s).task(title='Book a room', kind='general', status='in_progress')
+    def out(*a, **k): raise agents.RateLimited('slow down')
+    with mock.patch.object(general, '_selected', return_value=('cli:claude', 'Claude Code', '')), mock.patch.object(llm, 'build_llm', return_value=out), \
+         mock.patch.object(brainroute, 'subscription', return_value=True), mock.patch.object(brainroute, 'backups', return_value=[]):
+        try: general.GeneralSession(s, tid).send_prompt('Book it.')
+        except Exception: pass
+    said = [c['Body'] for c in s.list_comments(tid) if 'No provider' in c['Body']]
+    assert said and 'over its limit. No provider was switched.' in said[0], [c['Body'] for c in s.list_comments(tid)]
+
+
 def test_setup_worker_that_cannot_launch_leaves_one_failed_turn():
     from taskuary import chatlog, harness
     s = MemoryStore()

@@ -716,6 +716,26 @@ def test_the_relay_keeps_each_calls_status_its_model_and_the_endpoints_own_reaso
     assert _down(relay.failure(cid, t0)) == '', 'a refused request is said once, never tried again by itself'
 
 
+@pytest.mark.parametrize('chunks, kind, words', [
+    ([b'data: {"type":"response.created","response":{"error":null}}\n\n', None], llm.NoAnswer, 'the connection broke part-way'),
+    ([b'data: {"type":"response.failed","response":{"error":{"code":"server_error","message":"upstream down"}}}\n\n'], llm.ProviderDown, 'upstream down'),
+    ([b'event: error\ndata: {"type":"error","error":{"type":"rate_limit_error","message":"slow down"}}\n\n'], llm.QuotaSpent, ''),
+    ([b'data: {"error":{"message":"this model takes no pictures","code":400}}\n\n'], RuntimeError, 'this model takes no pictures')])
+def test_an_answer_that_broke_or_named_an_error_in_its_stream_is_a_call_that_failed(here, chunks, kind, words):
+    """The loop review, 2026-12-29: a 200 whose stream then died, or carried the provider's error, was kept as a call that answered - so the turn it
+    ended had no reason to give but the harness's own words. The next call that answers is again the last word."""
+    import time, requests
+    def body():
+        for c in chunks:
+            if c is None: raise requests.exceptions.ChunkedEncodingError('Response ended prematurely')
+            yield c
+    s = MemoryStore(); cid = _card(s); t0 = time.time(); r = _Said(200, b''); r.iter_content = lambda **k: body()
+    try: _call(s, cid, r)
+    except requests.RequestException: assert None in chunks
+    e = relay.failure(cid, t0); assert type(e) is kind and words in str(e), repr(e)
+    if kind is not llm.QuotaSpent: _call(s, cid, _Said(200, b'data: ok\n\n')); assert relay.failure(cid, t0) is None      # ...a quota rests the card, as its 429 does
+
+
 def test_a_key_the_gateway_tells_no_total_shows_what_its_calls_were_said_to_cost(here, monkeypatch):
     """Walk 28: the gateway answers /key/info 403 to a virtual key, so the card showed no spend and a cap could still surprise him. The card
     then reads what each call's own answer said it cost (x-litellm-response-cost) - the relay's harness calls and the one-shot ones, as

@@ -151,19 +151,42 @@ def usage_of(text: bytes):
 _LENGTH = re.compile(rb'"finish_reason"\s*:\s*"length"|"stop_reason"\s*:\s*"max_tokens"|"incomplete_details"\s*:\s*\{\s*"reason"\s*:\s*"max_output_tokens"')
 
 
-def metered(store, cid: int, model: str, chunks, call=None, price: bool = True):
+def _broke(line: bytes):
+    "The error an answer's own stream names on `line` - a Responses `response.failed`, a Messages `error` event, a chat stream's - else None."
+    if b'"error"' not in line: return None
+    try: o = json.loads(line.strip().removeprefix(b'data:').strip())
+    except ValueError: return None
+    if not isinstance(o, dict): return None
+    r = o.get('response')
+    return o.get('error') or (r.get('error') if isinstance(r, dict) else None) or None
+def _status(e) -> int:
+    "The status a refusal of that error would have come with: its own number, else by the kind its provider names it - an endpoint's failure unless it says more."
+    e = e if isinstance(e, dict) else {}
+    if (n := next((int(v) for v in (e.get('status_code'), e.get('status'), e.get('code')) if str(v).isdigit() and 400 <= int(v) < 600), None)): return n
+    kind = f"{e.get('type')} {e.get('code')}"
+    return 429 if 'rate_limit' in kind else 400 if 'invalid' in kind or 'context_length' in kind else 502
+
+
+def metered(store, cid: int, model: str, chunks, call=None, price: bool = True, typed=None):
     """`chunks` as they go, and when the answer has ended, what it cost kept on the card (_spent): priced from its own token counts and its
     model's published price (llm.priced) - a call nothing prices is kept as one, never a wrong total (not `price`: its cost is known, or it has
-    none). `call`: its record, told where the answer was cut at a length limit (cut)."""
+    none). `call`: its record, told where the answer was cut at a length limit (cut). A 200 WHOSE STREAM NAMED AN ERROR, OR BROKE PART-WAY, IS
+    A CALL THAT FAILED, kept as one before its bytes go on (failure): kept as answered, the turn it ended had no reason to give. `typed`: that
+    error as this endpoint's refusals are read."""
+    import requests
     from . import llm
     lines = []
+    def failed(e):
+        if call: _heard(store, cid, 'POST', call.path, model, call.status, e, sid=call.sid)
     def seen(b):
+        if (e := next(filter(None, map(_broke, b.splitlines())), None)): failed(typed(e) if typed else RuntimeError(json.dumps(e)))
         if b'"usage"' in b: lines.append(b)
         if call and call.ended is not None and _LENGTH.search(b): call.ended['length'] = True
     def keep(usage):
         try: _spent(store, cid, llm.priced(store, cid, model, usage))
         except Exception as e: logger.debug(f'relay: card {cid} call not priced - {e}')
     try: yield from named(chunks, seen)
+    except requests.RequestException as e: failed(llm.NoAnswer(f'The AI stopped before it answered: the connection broke part-way ({type(e).__name__})')); raise
     finally:            # ...behind the answer's end, never before it: the price list may be read from the gateway first
         if price: threading.Thread(target=keep, args=(next(filter(None, (usage_of(b) for b in reversed(lines))), None),), daemon=True).start()
 
@@ -322,7 +345,8 @@ def _send(store, cid, method, path, query, headers, out, n, model) -> tuple:
         call = _heard(store, cid, method, path, model, r.status_code, n=n, sid=sid, turn=b'"tools"' in (out or b''))
         if (usd := aiusage._usd(r.headers.get('x-litellm-response-cost'))): _spent(store, cid, usd)
         # ...a model's answer with no cost said on it is priced from what it says it used, once it has ended; any other call (a list) costs nothing
-        return r.status_code, back, metered(store, cid, model, r.iter_content(chunk_size=None), call, price=not usd and method == 'POST' and bool(model)), r.close
+        typed = lambda e: llm.refusal(t, types.SimpleNamespace(status_code=_status(e), text=json.dumps({'error': e}), headers=r.headers, _taskuary_tries=1), url, model or str(cfg.get('model') or ''))
+        return r.status_code, back, metered(store, cid, model, r.iter_content(chunk_size=None), call, price=not usd and method == 'POST' and bool(model), typed=typed), r.close
     # ...a refusal is read whole - an error is a few hundred bytes, never a stream - so its reason is kept, then handed back as the same bytes
     try: raw = r.content
     finally: r.close()

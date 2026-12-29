@@ -2,6 +2,115 @@
 
 What each release changed, newest first. Ask the Assistant "what changed in the last update?" and it reads this page.
 
+## 0.5.1.34 - 2026-12-29
+
+- A kept agent connection keeps its gate, and OpenCode asks before it acts
+- What wakes an agent is stored until its turn begins
+- A web link followed by a picture's name never ends a turn
+- Every road reads how a turn ended the same way
+- A task follows every pull request of its own to its end
+- One reading of which GitHub connection signs a push or a gh line
+- Small truths between a task and its agent
+- A batch says "ready for your OK" only over a card
+- A tick beside a waiting card is that card's, whichever turn made it
+- Checks GitHub will not answer for are said on the task
+- One read says what every agent is doing and what waits on the owner
+- A chat's card is drawn by one function, for any view that shows it
+- MetaChat: every agent at a glance and every decision that waits, in one tab
+- MetaChat's answer button reads its label from the one list; stage 1 written up for review
+- A failed read of GitHub's checks never opens a closed task again, and is said once
+- A press or an answer names what he saw, and nothing newer takes it
+- MetaChat keeps his words, waits for a fresh read, and looks again only at what moved
+- MetaChat stage 1: what was done about each finding of the first review
+- A card that names no to-do holds only a tick of its own turn
+- What GitHub's checks said is written with the record that it was said
+- A landing press is checked where the work lands
+- Trust covers the messages he was shown, from every button
+- An answer names its question, and one operation takes it
+- MetaChat shows a card whose send failed beside the one raised after it
+- MetaChat stage 1: results after the merge
+- MetaChat stage 1: the one test still failing is named
+- A pull request pushes the commit he approved, by its hash
+- A card that names one to-do never ticks another
+- One stored record and one operation for every answer he gives
+- MetaChat stage 1: Codex's third review, answered
+- Words that never showed in a terminal's box are not said delivered
+- The chat box answers the question it showed, with that line's own files
+- An answer is delivered only when it is taken, on every road, and never given twice
+- MetaChat stage 1: Codex's fourth review
+- A line typed at a terminal is with its agent once the typing says so
+- The phone keeps the card he has until the next one arrives, and never drops a file unsaid
+- An answer to a numbered question keeps its commas and its lines
+- A turn that found no AI gives his question back, on its card too
+- A line sent when he saw no question answers none, and an answered row lets go
+- His answer typed to a terminal is his own line of the chat
+- An answer that did not get there leaves nothing reading at work
+- Nothing of his waits behind a question nobody is asking any more
+- Numbered answers go to their own questions in any order
+- A note is with its agent once the typing says so, on both roads that type it
+- A phone message's numbers, acts and question are kept in one write
+- MetaChat stage 1: the sixth review's answers
+- MetaChat's top: one sentence, and each agent's last hour as a thread
+- A delivery cut off by its terminal ends once, is said only when it is so, and is retried with its files
+- A terminal's permission needs him, a stall does not, a failed step says so, and the read is of the open tasks
+- MetaChat's tab stays out of the menu until METACHAT_TAB turns it on; the seventh review's notes
+- Words typed to a terminal are given once, as on master: the typing state is gone
+- MetaChat stage 2: the design, before any code
+- MetaChat's top is one line, and opens to the agents
+- A command after Answer it is a command, and a terminal pick that was never typed is his again
+- MetaChat stage 2: the design after the ninth review
+- On the phone, only words written after he was asked for them answer the agent
+- Words passed on to a task from outside its chat settle nothing that waits there
+- MetaChat: several cards stand open, and each has a Reply to its own agent
+- MetaChat: the several open cards and the Reply on each are taken out
+- Moving on from a finished task that is his move again reads nothing
+- A line Codex never confirmed says so, and is not offered again
+- A to-do ticked from the agent's shell waits for his press on its card, as the tool's does
+- New chat's route is the owner's press, as the walk's are
+- MetaChat has one conversation of its own, and passes his words on word for word
+- MetaChat's page is one conversation with one box
+- MetaChat puts every act to him, and sends his line only where he said
+- MetaChat's page keeps each line until what came of it is known
+- The phone's tell_agent sends his line as he typed it, pinned with the private chat's rule
+- MetaChat: a card's choice goes the way his typed answer does, and + New opens New
+- With no AI connected the Assistant counts what needs him as the headline does
+- MetaChat's model looks up, shows and offers whom a line is for, and has no road to anything else
+- MetaChat's boxes keep whom they speak to, and a draft goes once from however many tabs
+- A page opened from another view stays open over the task left in Chat, and MetaChat's sends walked in two tabs
+- The phone's tell and its late answers are as they were
+- MetaChat: one record for each line he sends, and nothing opens by itself
+- Words taken back for a question bring that question back with them
+- A line of his stays where he typed it until it is there, and goes only where he sends it
+- MetaChat walks him through his day, one thing at a time
+- One read loop for the walks and one place a proposal is put up
+- A line picked for an agent on the phone goes only to the run it was offered for
+- Only his own move on closes anything, and only what his tab shows
+- Words picked for one coding run are asked for that run where they are delivered
+- Move on is read by meaning, and is of what stood there as he pressed
+- Words go to the run and the request they were read for, and each has its own receipt
+- Closing tells a phone chat once a task, however many of his lines wait there
+- Words settle no approval, a common subject files nothing, and a choice is for one agent
+- A line no agent got stays in the chat and out of every agent's history
+- A line he types in the task's own chat answers its approval, as it always did
+- A chat over many agents never settles one's approval, and a plain line after a questions card answers as before
+- Moving on closes no task a record still holds open, and an approval is never answered as a question
+- MetaChat tells what only informs him together, however many tasks stand open
+- What comes next in MetaChat is the row most worth his time, with why
+- Old open tasks are gone through together in MetaChat, with one word of his
+- MetaChat reads only what was on the owner's screen, and what they chose stands
+- What is new says so below the screen, and a settled list keeps its choices
+- What came of a task he moves on from is not drawn under the working sign
+- MetaChat starts on news alone, and a list is approved as it stood on the screen
+- A typed yes is to the list he began it under, and a late choice writes over none
+- A yes counts his own choices, and one that does not count says so
+- A wake that lands on a session just closing goes once to a fresh one, as a typed line does
+- Every choice made on a list is there before his yes to it, as before his press
+- The line over the box says a sender is not trusted yet, never "Approve You have not trusted"
+- A grouped write's wake-up is said by the stamp it went with, so the page does not read the rail twice
+- A to-do waits on the card raised in its own turn, told by the turn's record and not by the clock
+- MetaChat says how the turn that took a line ended, where a card stood before it
+- A line sent again stands at the time it was first sent; two tests leave nothing behind and need no Codex
+
 ## 0.5.1.33 - 2026-12-29
 
 - What comes in while a turn works after a failed start is heard

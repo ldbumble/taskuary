@@ -195,13 +195,14 @@ def test_resume_for_a_stranger_needs_no_context_file_and_the_file_has_the_task_a
     assert 'Run setup.sh first' in _file(t) and 'run-me.sh' in _file(t)
 
 def test_the_owner_seed_is_exactly_this():
+    from taskuary.shipped import prompt
     # a golden string, so drift from the base is seen - not just self-consistency
     s = MemoryStore(); s.set_setting('owner_email', 'alex@northwind.example', 't')
     t = s.create_task({'Title': 'Fix login', 'Summary': 'it fails', 'Kind': 'coding', 'Source': 'email'}, 'router')
     s.add_message({'TaskId': t, 'Channel': 'email', 'FromEmail': 'erin@northwind.example', 'FromName': 'Erin Blake', 'Subject': 'Login', 'BodyText': 'login fails', 'Status': 'routed', 'MailMetaJson': '{"auth": "pass"}'})
     seed = terminal.seed_text(s, t, 'check it')
     # the owner's ask plain; the sender's words, and triage's reading of them, fenced (terminal.fence)
-    assert seed.startswith('TASK TQ-0001 - Fix login.\n\nASK: check it\n\nOBJECTIVE: ⟦it fails⟧\n\n'
+    assert seed.startswith('TASK TQ-0001 - Fix login.\n\n' + prompt('task-follow-up') + '\n\nASK: check it\n\nOBJECTIVE: ⟦it fails⟧\n\n'
                            'FROM Erin Blake on email, subject "Login": ⟦login fails⟧\n\n')
     assert '.stranger.md' not in seed
 

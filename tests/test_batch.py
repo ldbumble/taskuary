@@ -317,13 +317,14 @@ class AgentTests(unittest.TestCase):
         """The owner's live app, 2026-12-27: three reviewed, "merge once checks pass", no card. Its first prompt held no AGENTS.md and no completion
         rule - only how to report - and Fix ended on "report it again when done"; so it reported and stopped."""
         from taskuary import origin, selfclose
-        self.s.update_task(self.tid, {'DoneWhen': 'every pull request is merged or closed'}, 'owner')
+        from taskuary.shipped import prompt
+        rule = prompt('task-follow-up')
         for theirs in (False, True):
             with mock.patch.object(batch, '_diff', return_value=('', '')), mock.patch.object(batch, 'outside', return_value=theirs), \
                  mock.patch.object(origin, 'stranger', return_value=theirs):
                 seed = batch.seed(self.s, self.tid, 'northwind/portal')
             self.assertEqual(seed.count(selfclose.guidance(self.s)), 1); self.assertIn('For a pull request, the goal is', seed)
-            self.assertEqual(seed.count('DONE WHEN: every pull request is merged or closed'), 0 if theirs else 1, "when it is done, as every task says it - never on a stranger's")
+            self.assertEqual(seed.count(rule), 0 if theirs else 1, "the rule every task carries, and never a stranger's")
             self.assertEqual('changing their branches' in seed, theirs); self.assertIn("wait for the owner's press", seed)
             self.assertIn('JUDGED DANGEROUS is never built or run', seed)
         self.s.save_doc('agents', 'Ask Alex before a merge.', 'owner')
@@ -1084,9 +1085,12 @@ class AnyInputTests(unittest.TestCase):
         self.start.assert_called_with(self.s, t['TaskId'])
         seed = batch.seed(self.s, t['TaskId'])
         self.assertNotIn('merge|close', seed); self.assertIn('ORDER: 1, 2, 3', seed)
-        # ...a chat's system prompt carries AGENTS.md, so its first ask does not
-        from taskuary import selfclose
+        # ...a chat's system prompt carries AGENTS.md, so its first ask does not; the completion rule reaches it once
+        from taskuary import general, selfclose
+        from taskuary.shipped import prompt
         self.assertNotIn(selfclose.guidance(self.s), seed)
+        self.s.add_comment(t['TaskId'], 'owner', general.USER_TYPE, seed)
+        self.assertEqual(general.prompt_parts(self.s, t['TaskId'])[2].count(prompt('task-follow-up')), 1)
 
     def test_worked_one_by_one_nothing_changes(self):
         self.arrive('erin', 1); self.arrive('gail', 2)

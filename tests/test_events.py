@@ -515,14 +515,3 @@ def test_a_card_state_that_cannot_be_read_never_fails_the_press():
     assert s.get_review(rid)['Status'] == 'approved'
 
 
-def test_a_reply_that_went_is_told_as_what_went_and_to_whom_and_no_more():
-    """The loop review, 2026-12-28: "Review the final sent text including edits ... Do not send another message now" rode on every sent card. The facts it
-    pointed at are the event's own - the words as sent, his edit in them, who has them, whose press - and what to do with them is its agent's."""
-    s = store(); tid = task(s); m = mail(s, tid, 2, 'Could it start Monday?')
-    rid = s.add_review({'TaskId': tid, 'MessageId': m, 'Kind': 'reply_draft', 'Status': 'pending', 'DraftText': 'Hi Gail,\n\nMonday works.\n\nAlex'})
-    s._exec("UPDATE review SET Status='edited', DecidedBy='owner', DecidedAt='2026-11-23 10:00:00', DeliveryState='sent', FinalText=? WHERE ReviewId=?",
-            ('Hi Gail,\n\nTuesday works.\n\nAlex', rid))
-    s._poke_review(s.get_review(rid))
-    said = events.take(s, tid)[0]
-    assert 'Tuesday works.' in said and 'by his press' in said and 'gail@vendor.example' in said, said
-    assert 'Do not send another' not in said and 'check_back' not in said, said

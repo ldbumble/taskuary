@@ -75,7 +75,7 @@ def waiting(store) -> tuple:
     return decisions(store, tasks, status), tasks, status
 
 
-def snapshot(store) -> dict:
+def snapshot(store, since: float = 0) -> dict:
     "What waits on him, his conversation here, and - for the one line over it - who is at work, how much is left in his inbox, and how much of it is his move (lanes.census, as every surface counts it)."
     from . import funnel, lanes, metawalk
     from .readonce import once
@@ -83,10 +83,10 @@ def snapshot(store) -> dict:
     pile = funnel.pile(store, quiet=True, wait=False); rail = pile.get('items') or []
     card.UNREAD.set(set())
     with once():
-        (waits, tasks, status), said = waiting(store), talk(store); on = {d['tid'] for d in waits}
+        (waits, tasks, status), (said, start, earlier) = waiting(store), talk(store, since); on = {d['tid'] for d in waits}
         return {'decisions': waits, 'working': [{'tid': i, 'ref': task_ref(i), 'title': tasks[i].get('Title') or ''} for i, st in sorted(status.items())
                                                 if (st or {}).get('working') and i not in on and tasks[i].get('SourceRef') != general.DOCK_TAG],
-                'inbox': _counts(rail), 'on_you': lanes.census(rail)['on_you'], 'talk': said, 'walk': metawalk.seen(store, waits, rail), 'busy': any(r.get('state') == 'running' for r in said),
+                'inbox': _counts(rail), 'on_you': lanes.census(rail)['on_you'], 'talk': said, 'since': start, 'earlier': earlier, 'walk': metawalk.seen(store, waits, rail), 'busy': any(r.get('state') == 'running' for r in said),
                 'unread': bool(card.UNREAD.get()), 'old': bool(pile.get('stood'))}
 
 
@@ -306,15 +306,20 @@ def _row(store, op) -> dict:
 
 
 SHOWN = 60
-def talk(store) -> list:
-    "His conversation here, oldest first: his lines, each its own row with what came of it, the Assistant's words, and what was brought up to him. A line still his to move stays, however long ago he said it."
+def talk(store, since: float = 0) -> tuple:
+    """His conversation here, oldest first: his lines, each its own row with what came of it, the Assistant's words, and what was brought up to him - from `since`,
+    where the page that asks began, so nothing it drew goes; else its newest SHOWN. A line still his to move stays, however long ago he said it.
+    -> (its rows, where they begin, where to begin for as many again before those - 0 at its very start)"""
     from . import concierge, metawalk, railwalk
     with railwalk.seated(SEAT): dock = general.dock_of(store)
-    if not dock: return []
-    shown = [metawalk.shown(store, op) for op in reversed(store._rows('SELECT * FROM operation WHERE TargetKind=? ORDER BY rowid DESC LIMIT 20', (metawalk.SHOWN,)))]
-    said = [c for c in concierge.history(store, dock['TaskId'])[-SHOWN:] if c['text'].strip() or c.get('files')]
+    if not dock: return [], 0, 0
+    brought, on = store._rows('SELECT * FROM operation WHERE TargetKind=? ORDER BY rowid', (metawalk.SHOWN,)), metawalk.state(store)['focus']
+    said = [c for c in concierge.history(store, dock['TaskId']) if c['text'].strip() or c.get('files')]
+    ats = sorted([_epoch(c['at']) for c in said] + [_epoch(op['CreatedAt']) for op in brought]); start = since or (ats[-SHOWN] if len(ats) > SHOWN else ats[0] if ats else 0); before = [a for a in ats if a < start]
+    said, shown = [c for c in said if _epoch(c['at']) >= start], [metawalk.shown(store, op) for op in brought if _epoch(op['CreatedAt']) >= start or op['OpId'] == on]
     names = [c['line'] for c in said if c.get('line')]
     ops = {op['OpId']: op for op in store._rows(f"""SELECT * FROM operation WHERE TargetKind=? AND (Status IN ('running','proposed','error') OR OpId IN ({','.join('?' * len(names))})
         OR EXISTS (SELECT 1 FROM chatlog c WHERE c.TaskId=TargetId AND c.Key=json_extract(ParamsJson,'$.line') AND json_extract(c.Body,'$.err')<>''))""", (LINE, *names))}
     out = [_row(store, ops.pop(c['line'])) if c.get('line') in ops else {'id': f"c{c['id']}", 'role': c['role'], 'text': c['text'], 'at': c['at']} for c in said]
-    return sorted([_row(store, op) for op in ops.values()] + out + shown, key=lambda r: _epoch(r['at'])) if ops or shown else out
+    rows = sorted([_row(store, op) for op in ops.values()] + out + shown, key=lambda r: _epoch(r['at'])) if ops or shown else out
+    return rows, start, before[-SHOWN:][0] if before else 0

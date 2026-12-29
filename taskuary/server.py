@@ -8048,10 +8048,10 @@ def funnel_pile(force: bool = False, current: str = None, only: str = None,
         raise HTTPException(error.status, error.detail) from error
 
 @app.get('/api/metachat')
-def metachat_read(rev: str = ''):
+def metachat_read(rev: str = '', since: float = 0):
     """What waits on the owner across all tasks, and his conversation there (metachat.snapshot). `rev`: the read the page holds - unchanged, only its name comes back. A read and no more: no turn starts, nothing is marked read."""
     from . import metachat
-    return _revisioned(metachat.snapshot(store), rev)
+    return _revisioned(metachat.snapshot(store, since), rev)
 
 class MetaTurnBody(BaseModel): line_id: str; text: str = ''; attachments: list[str] = []; to: int | None = None; target: str | None = None; ask: bool = False; at: str | None = None
 class MetaPressBody(BaseModel): tid: int | None = None; again: bool = False
@@ -8066,16 +8066,17 @@ def metachat_turn(body: MetaTurnBody):
     except general.Stale as e: raise HTTPException(409, str(e))
     except ValueError as e: raise HTTPException(422, str(e))
 
-class MetaFocusBody(BaseModel): do: str; id: str | None = None; tid: int | None = None; word: dict[str, dict] | None = None
+class MetaFocusBody(BaseModel): do: str; id: str | None = None; tid: int | None = None; word: dict[str, dict] | None = None; keys: list[str] = []
 
 @app.post('/api/metachat/focus')
 def metachat_focus(body: MetaFocusBody):
-    """What stands on his table in MetaChat (metawalk). `begin`: walk me through it all; `show`: that decision (`id`); `on`: what stood there is through with, bring the next - reads
-    and closes nothing; `did`: a card on `id` did what he pressed, and it may be through with; `move`: his own move on from `id`; `settle`: his `word` on each task gone through together
+    """What stands on his table in MetaChat (metawalk). `begin`: walk me through it all; `show`: that decision (`id`); `on`: tell him what is new, and where what stood there is through
+    with, bring the next - reads and closes nothing; `told`: these lines (`keys`) of what he was told were on his screen, and are read; `word`: what he chose so far on the list `id`; `did`: a card on `id` did what he pressed, and it may be through with; `move`: his own move on from `id`; `settle`: his `word` on each task gone through together
     there; `reopen`: what that move put down is back - `tid`, of several."""
     from . import metawalk
-    if body.do in ('reopen', 'show', 'settle'):
-        try: metawalk.show(store, body.id) if body.do == 'show' else metawalk.reopen(store, body.id, body.tid) if body.do == 'reopen' else metawalk.settle(store, body.id, body.word or {})
+    if body.do == 'told': metawalk.told(store, body.id, body.keys)
+    elif body.do in ('reopen', 'show', 'settle', 'word'):
+        try: metawalk.show(store, body.id) if body.do == 'show' else metawalk.word(store, body.id, body.word or {}) if body.do == 'word' else metawalk.reopen(store, body.id, body.tid) if body.do == 'reopen' else metawalk.settle(store, body.id, body.word or {})
         except LookupError as e: raise HTTPException(409, e.args[0])
     elif body.do in ('move', 'did'): (metawalk.move if body.do == 'move' else metawalk.did)(store, body.id)
     elif body.do in ('begin', 'on'): (metawalk.begin if body.do == 'begin' else metawalk.advance)(store)

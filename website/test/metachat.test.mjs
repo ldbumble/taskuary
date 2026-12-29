@@ -88,6 +88,8 @@ test("what his moving on did is said once, with why", () => {
 
 test("what informs him is told under what it is, in the order it came, and never an empty word beside it", () => {
   const news = [{ key: "a", under: "Finished" }, { key: "b", under: "FYI" }, { key: "c", under: "FYI" }];
+  assert.equal(cameOf({ news, came: { did: "read", keys: ["a"] } }), "1 of 3 marked read."); assert.equal(cameOf({ news, came: { did: "read", keys: ["a", "b", "c"] } }), "Marked read.");
+  assert.deepEqual(newsBy([...news, { key: "d", under: "Finished" }]).map((g) => g.items.length), [2, 2], "more of it later goes under the heading it has");
   assert.deepEqual(newsBy(news).map((g) => [g.under, g.items.map((c) => c.key)]), [["Finished", ["a"]], ["FYI", ["b", "c"]]]);
   assert.deepEqual([{ who: "Erin Blake", preview: "Back on Monday", why: "information" }, { summary: "All match", preview: "Reconcile" }, {}].map(saidOf), ["Erin Blake · Back on Monday", "All match", ""]);
 });

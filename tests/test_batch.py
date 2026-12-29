@@ -203,6 +203,14 @@ class ItemEndingTests(unittest.TestCase):
         self.end(1); self.end(2)
         self.assertTrue(pu.finish_evidence(self.s, self.tid)); self.assertTrue(pu._agent_finished(self.s, self.tid, False, None, None, None)['unread'])
 
+    def test_a_batch_his_own_merge_ended_is_not_a_close_of_his(self):
+        "His live app, 2026-12-29: he approved the last merge, the batch closed behind it in his name, and at the next start it was gone, unread."
+        from taskuary import processing_unread as pu
+        for n in (1, 2): batch.set_item(self.s, self.tid, f'gh:northwind/portal#{n}', actor='owner', State='ended', EndedWhy='merged')
+        self.assertEqual(self.s.get_task(self.tid)['Status'], 'done')
+        self.assertTrue(pu.finish_evidence(self.s, self.tid)); self.assertTrue(pu._agent_finished(self.s, self.tid, False, None, None, None)['unread'])
+        self.assertFalse([r for r in self.s._rows("SELECT * FROM processing_read_receipt WHERE EntityKind='task' AND LocalId=?", (str(self.tid),))], 'nobody read it')
+
     def test_a_comment_on_an_item_opens_its_line_and_makes_no_task(self):
         batch.set_item(self.s, self.tid, 'gh:northwind/portal#2', State='needs_you', Result='Looks right; ready to merge.')
         before = len(self.s.list_tasks(active_only=False))

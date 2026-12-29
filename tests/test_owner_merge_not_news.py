@@ -1,14 +1,13 @@
-"""A PULL REQUEST THE OWNER MERGED IS NOT NEWS (the owner, 2026-11-02: a merged PR's batch sat under Reports as "1 pull request on
-<repo> 1/1 - 1 of 1 done", its task already closed). The agent's `gh pr merge` was held (shellgate), the owner approved it on the
-task, Taskuary ran it, and the agent then closed its own task - so the rail read the close as the agent's and kept its result as an
-unread report. The ending was the owner's own yes: like their own merge on GitHub (channels._gh_ended), theirs is never news. An
-agent's close with no such yes - or after the owner said no - is still a result to read once."""
+"""A PULL REQUEST THE OWNER MERGED WAITS FOR HIS NEXT (the owner, 2026-12-29: "It should not have been marked read after it was closed"; 2026-12-25:
+"i thought only next does that"). The agent's `gh pr merge` was held (shellgate), the owner approved it on the task, Taskuary ran it, and the agent
+then closed its own task. Until then his yes made the result read with nobody having read it (2026-11-02, when it sat under Reports): it stands
+under Tasks, as any result of an agent's does, until Next."""
 import json, os, tempfile, unittest
 from unittest import mock
 
 from fastapi.testclient import TestClient
 
-from taskuary import lanes, server
+from taskuary import lanes, processing_all, server
 from taskuary.processing_unread import _agent_finished, finish_evidence
 from taskuary.store import SQLiteStore
 from taskuary.testing import Factory
@@ -49,15 +48,15 @@ class OwnerMergeNotNewsTests(unittest.TestCase):
     @classmethod
     def tearDownClass(cls): cls.s.close(); cls.home.stop()
 
-    def test_a_merge_the_owner_approved_leaves_the_rail(self):
-        self.assertNotIn(self.merged, self.pile)
-        self.assertFalse(_agent_finished(self.s, self.merged, False, None, None, None)['unread'])
+    def test_a_merge_the_owner_approved_is_read_by_next_alone(self):
+        closed = processing_all._stamp(self.s.get_task(self.merged)['ClosedAt'])
+        self.assertFalse(_agent_finished(self.s, self.merged, False, None, closed, None)['unread'], 'read since it closed')
 
     def test_the_page_still_says_the_agent_closed_it(self):
         self.assertEqual(finish_evidence(self.s, self.merged)['summary'], 'Reviewed and merged PR #7')
 
     def test_an_agents_own_close_is_still_a_result_to_read(self):
-        for tid in (self.plain, self.declined):
+        for tid in (self.plain, self.declined, self.merged):
             row = self.pile.get(tid, {})                # ...in Tasks until read, never under Reports (the owner, 2026-11-02)
             self.assertEqual((row.get('kind'), lanes.level_of(row)), ('agentdone', 'task'), tid)
             self.assertTrue(_agent_finished(self.s, tid, False, None, None, None)['unread'])

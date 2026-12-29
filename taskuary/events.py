@@ -354,6 +354,9 @@ def came_under(store, tid: int) -> bool:
     for r in store._rows("SELECT Id, Key FROM event WHERE TaskId=? AND Kind='card'", (int(tid),)):
         lo, hi = span.get(k := r['Key'].split(':')[1], (r['Id'], r['Id'])); span[k] = (min(lo, r['Id']), max(hi, r['Id']))
     return any(lo < m < hi for m in ms for lo, hi in span.values())
+
+
+@_safe
 def card(store, r: dict) -> None:
     """A card's state as the store just wrote it (store._poke_review - every road that raises, presses, sends, greys or fails a card goes
     through there): one event per state it reaches, a state being what its event says (_state) - a draft rewritten in place, or a line added

@@ -504,3 +504,14 @@ def test_an_update_is_told_once_to_each_agent_that_worked_before_it_and_wakes_no
     events.commit(s, old, upto)
     with mock.patch.object(taskuary, '__version__', '0.5.1.27'): events.updated(s)
     assert events.take(s, old)[0] == ''
+
+
+def test_a_card_state_that_cannot_be_read_never_fails_the_press():
+    """The loop review, 2026-12-28: `card` had lost its guard to a function put in above it, so an error in what its agent is told of a card broke the
+    press itself - after the row was already approved."""
+    s = MemoryStore(); tid = s.create_task({'Title': 'Pilot plan', 'Kind': 'general', 'Status': 'in_progress'}, 't')
+    rid = s.add_review({'TaskId': tid, 'Kind': 'action', 'Status': 'pending', 'DraftText': '{}', 'Reason': 'r'})
+    with mock.patch.object(events, '_state', side_effect=RuntimeError('unreadable')): s.decide_review(rid, 'approved', '{}', 'owner')
+    assert s.get_review(rid)['Status'] == 'approved'
+
+

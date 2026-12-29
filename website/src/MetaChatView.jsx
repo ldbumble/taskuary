@@ -33,6 +33,7 @@ import "./metaThreads.css";
 
 const link = { border: 0, p: 0, bgcolor: "transparent", font: "inherit", color: "var(--tq-link, #41525f)", cursor: "pointer", fontWeight: 500, whiteSpace: "nowrap", textUnderlineOffset: "3px", "&:hover": { textDecoration: "underline" } };
 const small = { fontSize: 12.5, minHeight: 32, textTransform: "none", flexShrink: 0 };
+const BOX_REST = 56 + 13 * 1.45;   // his box with one line in it (OneBox, generalWorkspace.css)
 const clip = { overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" };
 
 // a read asked again after it failed, until it lands (metachat.retryIn): `ask` answers false for one that could not be read
@@ -336,6 +337,10 @@ export default function MetaChatView({ onOpenTask, active = true }) {
   // WHAT HE IS TOLD WHILE A THING STANDS THERE goes in under it and moves nothing: where that is below his screen, a word at its foot says so, and brings it
   const told = table && talk.at(-1)?.news && !talk.at(-1).came ? last : null, [below, setBelow] = useState(false), measure = () => { const e = room.current; setBelow(e.scrollHeight - e.scrollTop - e.clientHeight >= 60); };
   useLayoutEffect(() => { if (told) measure(); }, [told]);
+  // A LONG TEXT NEVER MOVES THE CHAT: as his box grows, all that stands on it goes up over the chat's end with it, and the chat keeps its height
+  const stand = useRef(null); useLayoutEffect(() => { if (!window.CSS?.supports?.("field-sizing", "content")) return undefined;
+    const e = stand.current, o = new ResizeObserver(() => { const b = [...e.querySelectorAll(".tq-aui-composer")].find((x) => x.offsetHeight); e.style.marginTop = `${Math.min(0, BOX_REST - (b?.getBoundingClientRect().height || 0))}px`; });
+    o.observe(e); return () => o.disconnect(); }, []);
   // ...and stays at its foot, or with the card just brought there, as the row over his box opens and folds
   useEffect(() => { const o = new ResizeObserver(() => { if (!place.held.current?.() && foot.current) down(); }); o.observe(room.current); return () => o.disconnect(); }, []);
   const box = turned ?? (boxFor(now, waits, draft)?.id || "");
@@ -366,7 +371,7 @@ export default function MetaChatView({ onOpenTask, active = true }) {
       {walk.on && !table && !walk.ready && !waits.length && !step && <Typography data-tq-meta-end="" sx={{ fontSize: 13.5, color: DIM, mb: 3 }}>{walk.left ? "That is everything new. What you left open is still in your inbox." : "That is everything for now."}</Typography>}
       {reply && <Transient slot={slot}><div className="tq-aui-thinking"><PendingReply /></div></Transient>}
     </Box>
-    <Box className="tq-mt-foot" sx={{ px: MID }}>{host}
+    <Box ref={stand} className="tq-mt-foot" sx={{ px: MID }}>{host}
       {told && below && <Box sx={{ position: "absolute", bottom: "100%", left: 0, right: 0, display: "flex", justifyContent: "center", pb: 1, pointerEvents: "none" }}>
         <Button variant="outlined" data-tq-meta-below="" onClick={down} sx={{ ...small, pointerEvents: "auto", bgcolor: "background.paper", "&:hover": { bgcolor: "background.paper" } }}>New for you to know</Button></Box>}
       {stuck && <Typography role="alert" data-tq-meta-stuck="" sx={{ fontSize: 12.5, color: ALERT_INK, mb: 0.5 }}>{stuck}</Typography>}

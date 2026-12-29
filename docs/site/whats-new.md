@@ -2,6 +2,13 @@
 
 What each release changed, newest first. Ask the Assistant "what changed in the last update?" and it reads this page.
 
+## 0.5.1.36 - 2026-12-29
+
+- An email signature maker with pixel mascots, counted on the stats page
+- An update never stops the app that runs
+- A check-back on a closed task runs out of sight
+- An email whose upload drops is tried again, and one nobody can vouch for has a way on
+
 ## 0.5.1.35 - 2026-12-29
 
 - A restart says it is loading where something came in since the list was kept

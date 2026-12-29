@@ -110,11 +110,11 @@ def _move(store, op, status: str, tid: int = None, **p) -> dict | None:
     store._poke('task-changed', task_id=_dock(store)); return store.get_operation(op['OpId'])
 
 
-def turn(store, lid: str, text: str, files=(), to: int = None, target: str = None, llm=None, ask: bool = False, at: str = None) -> dict:
+def turn(store, lid: str, text: str, files=(), to: int = None, target: str = None, llm=None, ask: bool = False, at: str = None, word: dict = None) -> dict:
     """His line, under the page's name for it (`lid`): the same line under it again is answered with what came of it, and does nothing. `to`: the task he addressed
-    it to in the box, `target` the one question it answers. `ask`: for the Assistant, and no agent is told. `at`: what stood on his table as he said it. -> its state (_became)."""
+    it to in the box, `target` the one question it answers. `ask`: for the Assistant, and no agent is told. `at`: what stood on his table as he said it, `word` what a list there said it would do. -> its state (_became)."""
     from . import concierge
-    lid, said = str(lid or ''), {'text': str(text or '').strip(), 'files': list(files or ()), 'to': to, 'target': target, 'ask': bool(ask), 'at': at}
+    lid, said = str(lid or ''), {'text': str(text or '').strip(), 'files': list(files or ()), 'to': to, 'target': target, 'ask': bool(ask), 'at': at, 'word': word}
     if not re.fullmatch(r'[\w-]{1,60}', lid): raise ValueError('that line has no name')
     if not said['text'] and not said['files']: raise ValueError('empty message')
     with store.one_write():
@@ -130,18 +130,19 @@ def _go(store, op, llm=None) -> dict:
     from . import metawalk
     p = _params(op); to = p['to'] or addressed(p['text'])
     if to and not p['ask']: _send(store, op, int(to))          # ...whom it is for is said: that is never a move on
-    else: _read(store, op, llm, bool(p['at']) and not p['files'] and not to and metawalk.leaves(store, p['text'], llm))
+    else: _read(store, op, llm, '' if p['files'] or to else metawalk.asks(store, p['text'], p['at'], p.get('word'), llm))
     return _became(store, store.get_operation(op['OpId']))
 
 
-def _read(store, op, llm, leaves: bool):
-    "The Assistant's turn on it, or - `leaves` - his move on. An offer it made (offer) moved the row on already, and stands."
+def _read(store, op, llm, asks: str):
+    "The Assistant's turn on it, or what it `asks` of his walk (metawalk.asks). An offer it made (offer) moved the row on already, and stands."
     from . import concierge, metawalk, railwalk, say
     p, at = _params(op), _OP.set(op)
     try:
         _whole(p)
-        if leaves: metawalk.move(store, p['at'])
-        else:
+        if asks == 'leaves': metawalk.move(store, p['at'])
+        elif asks == 'agrees': metawalk.settle(store, p['at'], p['word'])
+        elif not (asks == 'old' and metawalk.old(store, p['text'], llm)):
             with _TURN, railwalk.seated(SEAT): concierge.say(store, p['text'] or 'What is this?', key=metawalk.table(store), llm=llm, images=p['files'] or None, line=op['OpId'])
         _move(store, op, 'done')
     except Exception as e:

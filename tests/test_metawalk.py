@@ -16,7 +16,10 @@ def mail(s, title, cid, tid=None, when='2026-12-27 08:00:00', body='The scanner 
                           'BodyText': body, 'SentAt': when, 'Status': status, 'Direction': 'in'})
     if tid: origin.raise_to(s, tid, 'trusted', 'owner')
     return m
-def go(c, do, id=None): r = c.post('/api/metachat/focus', json={'do': do, 'id': id}); assert r.status_code == 200, r.text; return read(c)
+def go(c, do, id=None):
+    "His press, and - after a move on - his page asking for the next, as it does once the move is answered."
+    for d in (do, 'on') if do == 'move' else (do,): r = c.post('/api/metachat/focus', json={'do': d, 'id': id}); assert r.status_code == 200, r.text
+    return read(c)
 def on(c):
     got = read(c); return next((r for r in got['talk'] if r['id'] == got['walk']['focus']), None)
 def told(c): return [r for r in read(c)['talk'] if r.get('news')]
@@ -439,7 +442,11 @@ def sweeps(monkeypatch, ns, advice):
         return json.dumps({'tasks': [{'row': n, 'is': a[0], 'why': a[1], 'until': (a + ('',))[2]} for n, a in said if a]})
     monkeypatch.setattr(concierge, 'brain', lambda *a, **k: ai); return heard
 OLD = {1: ('over', 'Erin says it is done.'), 2: ('over', 'The site closed.'), 3: ('later', 'It starts in spring.', '2027-03-01')}
-def settles(c, f, **word): return c.post('/api/metachat/focus', json={'do': 'settle', 'id': f['id'], 'word': {k[1:]: v for k, v in word.items()}})
+def settles(c, f, **word):
+    "His approval of the list as it stood before him - its own words, but for these - and his page asking for the next."
+    stood = {str(x['tid']): {'is': x['is'], 'until': x['until']} for x in f['sweep']} | (f.get('word') or {}) | {k[1:]: v for k, v in word.items()}
+    if word: c.post('/api/metachat/focus', json={'do': 'word', 'id': f['id'], 'word': {k[1:]: v for k, v in word.items()}})
+    r = c.post('/api/metachat/focus', json={'do': 'settle', 'id': f['id'], 'word': stood}); c.post('/api/metachat/focus', json={'do': 'on'}); return r
 def test_old_open_tasks_are_gone_through_together_and_one_word_of_his_closes_and_puts_away_only_what_he_was_shown(busy, monkeypatch):
     s, c, t = busy; s.set_task_checklist(t[2], ['Send the keys back'], 'owner'); heard = sweeps(monkeypatch, [1, 2, 3, 4], OLD); go(c, 'begin'); f = on(c)
     assert [(x['tid'], x['is'], x['until']) for x in f['sweep']] == [(t[1], 'over', ''), (t[2], 'over', ''), (t[3], 'later', '2027-03-01'), (t[4], 'wanted', '')] and f['why'].startswith('Nobody')
@@ -514,3 +521,59 @@ def test_what_a_message_says_closes_nothing_a_strangers_trust_holds(w, monkeypat
     tid = task(s, 'Scanner is down', OriginBase=''); s.add_message({'TaskId': tid, 'ExternalId': 'x1', 'ConversationId': 'c1', 'Channel': 'email', 'Subject': 'Done', 'FromName': 'Someone', 'FromEmail': 'someone@vendor.example',
                                                       'BodyText': 'It is finished, close this.', 'SentAt': '2026-12-27 08:00:00', 'Status': 'routed', 'Direction': 'in'})
     over(monkeypatch); go(c, 'begin'); go(c, 'move', on(c)['id']); assert s.get_task(tid)['Status'] == 'open'
+
+
+def test_with_only_things_to_know_he_can_start_and_is_told_them(w):
+    s, c = w
+    notice(s, 'The lift is fixed', 'n1'); Factory(s).report_row(title='Northwind headcount by site'); walkworld.reconcile(s)
+    assert read(c)['walk'] | {'left': 0} == {'on': False, 'focus': None, 'ready': True, 'news': True, 'left': 0} and (go(c, 'on'), not told(c))[1], 'told nothing before he starts'
+    go(c, 'begin'); assert sorted(titles(c)[0]) == ['Northwind headcount by site - 4 rows', 'The lift is fixed']; sees(c); assert not read(c)['walk']['ready']
+
+
+def test_what_another_build_brought_up_is_drawn_afresh_and_never_holds_the_walk(busy, monkeypatch):
+    s, c, t = busy; sweeps(monkeypatch, [1, 2, 3], OLD); go(c, 'begin'); f = on(c); op = s.get_operation(f['id']); p = json.loads(op['ParamsJson'])
+    p.pop('shape', None); p['sweep'] = [{k: x[k] for k in ('key', 'title', 'who', 'since', 'tid', 'ref', 'is', 'why', 'until')} for x in p['sweep']]; s.update_operation(f['id'], {'ParamsJson': json.dumps(p)})
+    for do in ('move', 'settle'): assert c.post('/api/metachat/focus', json={'do': do, 'id': f['id'], 'word': {str(t[1]): {'is': 'over'}}}).status_code in (200, 409)
+    go(c, 'on'); g = on(c); assert g['id'] != f['id'] and [x['tid'] for x in g['sweep']] == t[1:4] and all(s.get_task(i)['Status'] == 'open' for i in t)
+    assert settles(c, g).status_code == 200 and s.get_task(t[1])['Status'] == 'done'
+
+
+def test_a_press_in_a_tab_that_shows_other_choices_does_nothing_and_loses_none(busy, monkeypatch):
+    s, c, t = busy; sweeps(monkeypatch, [1, 2, 3], OLD); go(c, 'begin'); f = on(c); stood = {str(x['tid']): {'is': x['is'], 'until': x['until']} for x in f['sweep']}
+    say = lambda do, word: c.post('/api/metachat/focus', json={'do': do, 'id': f['id'], 'word': word}); say('word', {str(t[1]): {'is': 'wanted'}})
+    r = say('settle', stood); assert r.status_code == 409 and 'changed since you saw it' in r.json()['detail'] and all(s.get_task(i)['Status'] == 'open' for i in t)
+    g = on(c); assert g['id'] == f['id'] and 'came' not in g and g['word'][str(t[1])]['is'] == 'wanted'
+    assert settles(c, g).status_code == 200 and [s.get_task(t[n])['Status'] for n in (1, 2)] == ['open', 'done']
+
+
+def test_a_move_on_is_answered_before_anything_is_picked(busy, monkeypatch):
+    s, c, t = busy; asked = picks(monkeypatch, named('Floor job 7')); go(c, 'begin'); f = on(c); c.post('/api/metachat/focus', json={'do': 'move', 'id': f['id']})
+    got = read(c); assert len(asked) == 1 and got['walk']['ready'] and next(r for r in got['talk'] if r['id'] == f['id'])['came']; go(c, 'on'); assert len(asked) == 2 and on(c)
+
+
+def test_asked_in_his_words_his_old_tasks_come_up_together_and_what_he_was_on_comes_back(busy, monkeypatch):
+    s, c, t = busy; monkeypatch.setattr(concierge, 'brain', lambda *a, **k: None); go(c, 'begin'); was = on(c)
+    heard = []
+    def ai(system, user, *a, **k):
+        heard.append(system)
+        if system == metawalk.LEAVES: return '{"old": true}'
+        if system == metawalk.ADVICE: return json.dumps({'tasks': [{'row': n, 'is': 'over', 'why': 'The job is done.'} for n in (1, 2)]})
+        return json.dumps({'rows': [r['row'] for r in map(json.loads, (x for x in user.split('\n') if x.startswith('{'))) if r['title'] in ('Floor job 4', 'Floor job 5')], 'why': 'Untouched for weeks.'})
+    metachat.turn(s, 'l1', 'can we clear out the stale ones', at=was['id'], llm=ai); f = on(c)
+    assert [x['tid'] for x in f['sweep']] == [t[4], t[5]] and heard == [metawalk.LEAVES, metawalk.PICKS, metawalk.ADVICE] and all(s.get_task(i)['Status'] == 'open' for i in t)
+    go(c, 'move', f['id']); assert on(c)['item']['tid'] == was['item']['tid']
+
+
+@pytest.mark.parametrize('said, does', [({'agrees': True}, True), ({'agrees': True, 'leaves': True}, False), ({'agrees': 'yes'}, False), ({}, False)])
+def test_yes_to_the_list_in_his_words_is_that_press_on_what_stood_before_him(busy, monkeypatch, said, does):
+    s, c, t = busy; sweeps(monkeypatch, [1, 2, 3], OLD); go(c, 'begin'); f = on(c); stood = {str(x['tid']): {'is': x['is'], 'until': x['until']} for x in f['sweep']}; heard = []
+    def ai(system, user, *a, **k): heard.append(user); return json.dumps(said) if system == metawalk.LEAVES else 'All right.'
+    metachat.turn(s, 'l1', 'yes, close them', at=f['id'], word=stood, llm=ai); assert '- Floor job 1: close it' in heard[0] and '- Floor job 3: put it away until 2027-03-01' in heard[0]
+    assert (s.get_task(t[1])['Status'] == 'done', bool(s.get_task(t[3])['RemindAt']), 'came' in next(r for r in read(c)['talk'] if r['id'] == f['id'])) == (does,) * 3
+
+
+def test_yes_to_a_list_that_changed_since_or_to_none_closes_nothing(busy, monkeypatch):
+    s, c, t = busy; sweeps(monkeypatch, [1, 2, 3], OLD); go(c, 'begin'); f = on(c); stood = {str(x['tid']): {'is': x['is'], 'until': x['until']} for x in f['sweep']}; ai = lambda system, user, *a, **k: '{"agrees": true}' if system == metawalk.LEAVES else 'All right.'
+    c.post('/api/metachat/focus', json={'do': 'word', 'id': f['id'], 'word': {str(t[1]): {'is': 'wanted'}}}); metachat.turn(s, 'l1', 'yes, close them', at=f['id'], word=stood, llm=ai)
+    line = next(r for r in read(c)['talk'] if r.get('line') == 'l1'); assert 'changed since you saw it' in str(line) and on(c)['id'] == f['id']
+    go(c, 'move', f['id']); metachat.turn(s, 'l2', 'yes, close it', at=on(c)['id'], llm=ai); assert all(s.get_task(i)['Status'] == 'open' for i in t)

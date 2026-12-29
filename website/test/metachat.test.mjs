@@ -111,7 +111,7 @@ test("the same words and files sent again are the same line, and changed ones an
   let n = 0; const name = () => `l${++n}`, a = lineFor(null, { text: "and now?", attachments: ["C:/x/a.pdf"] }, name);
   assert.equal(lineFor(a, { text: "and now?", attachments: ["C:/x/a.pdf"] }, name).line_id, "l1");
   // ...said of what stood on his table when he first pressed, and still said of it when it goes again
-  const m = lineFor(null, { text: "Move on" }, name, "s1"); assert.equal(m.at, "s1"); assert.equal(lineFor(m, { text: "Move on" }, name, "s2"), m);
+  const m = lineFor(null, { text: "Move on" }, name, { at: "s1" }); assert.equal(m.at, "s1"); assert.equal(lineFor(m, { text: "Move on" }, name, { at: "s2" }), m);
   for (const more of [{ text: "and then?" }, { attachments: [] }, { ask: true }, { to: 4 }]) assert.notEqual(lineFor(a, { text: "and now?", attachments: ["C:/x/a.pdf"], ...more }, name).line_id, "l1");
 });
 

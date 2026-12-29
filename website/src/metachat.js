@@ -88,5 +88,9 @@ export const boxFor = (now, waits, draft) => (now?.kind === "question" && (waits
 const BOX = "tq-meta-box:", here = () => globalThis.sessionStorage;
 export const boxOf = (id) => { try { return JSON.parse(here().getItem(BOX + id)) || {}; } catch { return {}; } };
 export const keepBox = (id, b) => { try { if (b?.text?.trim() || b?.files?.length) here().setItem(BOX + id, JSON.stringify(b)); else here().removeItem(BOX + id); } catch { /* the box still has them */ } };
+// ...and what he chose on a list of his, until the server has it
+const CHOSE = "tq-meta-chose:";
+export const chose = (id) => { try { return JSON.parse(here().getItem(CHOSE + id)) || {}; } catch { return {}; } };
+export const keepChose = (id, w) => { try { if (Object.keys(w).length) here().setItem(CHOSE + id, JSON.stringify(w)); else here().removeItem(CHOSE + id); } catch { /* the list still has them */ } };
 export const boxesFor = () => { try { return Object.keys(here()).filter((k) => k.startsWith(BOX)).map((k) => boxOf(k.slice(BOX.length)).to).filter(Boolean); } catch { return []; } };
-export const lineFor = (sent, said, name, at = null) => { const { line_id, at: was, ...rest } = sent || {}; return line_id && JSON.stringify(rest) === JSON.stringify(said) ? sent : { ...said, ...(at ? { at } : {}), line_id: name() }; };
+export const lineFor = (sent, said, name, stood = {}) => { const { line_id, at, word, ...rest } = sent || {}; return line_id && JSON.stringify(rest) === JSON.stringify(said) ? sent : { ...said, ...stood, line_id: name() }; };

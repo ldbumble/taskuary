@@ -10170,6 +10170,13 @@ def tool_run(body: dict, request: Request):
         if not connector_id:
             connector_id = next((c for c in at if c.get('Active') and 'tool' in store_mod.roles_of(c)), at[0])['ConnectorId']
             body = {**body, 'connector_id': connector_id}
+    # ...A READ THAT NAMES NONE OF SEVERAL IS TRIED ON EACH (the owner, 2026-12-28: "it should check if we have mutliple connectors from one card that
+    # any of them to work"), its own profile's first. Never a write: that lands where it was named, or is asked which
+    if not connector_id:
+        from .reports import tool_choices
+        on = guard.session_tid(cfg['server'], request.headers)
+        if len(several := tool_choices(store, t, on)) > 1 and scopes.kind_of(t, body, None, store, on) == 'read':
+            return _first_to_answer(t, several, body, request)
     try: conn = tool_card(store, t, connector_id, guard.session_tid(cfg['server'], request.headers))
     except ValueError as e: raise HTTPException(422, str(e))
     # ...a number that is no card is said as that: "no connection card an owner turned on" was untrue of a card standing on
@@ -10260,6 +10267,25 @@ def tool_run(body: dict, request: Request):
         raise HTTPException(403, str(e))
     return _tool_ran(t, conn, body, actor, request, wtid, author=t in hub_tools, standing=standing)
 
+def _first_to_answer(t: str, cards: list, body: dict, request: Request):
+    """A read run on each of `cards` until one answers, that one named with its answer - two databases may both have the table, and which
+    was read is part of what it says. None answering, each one's own words."""
+    from .agenttools import one_line, refusal, steps_of
+    from .docsync import choices
+    said, signin = [], None
+    for c in cards:
+        try: out = tool_run({**body, 'connector_id': c['ConnectorId'], '_trying': True}, request)
+        except HTTPException as e: out = {'ok': False, 'error': str(e.detail)}
+        if not isinstance(out, dict): return out
+        if out.get('ok'):
+            rest = [x for x in cards if x is not c]
+            return {**out, 'headline': f"{out.get('headline') or ''} - read on connection {choices([c])}, not on {choices(rest)}".removeprefix(' - ')}
+        if out.get('signed_out'): signin = signin or c
+        said.append(f"{choices([c])}: {one_line(steps_of(str(out.get('error') or 'it did not answer').strip())[0])[:400]}")
+    if signin: return tool_run({**body, 'connector_id': signin['ConnectorId']}, request)       # ...his Connect card, only once no other could answer
+    return {'ok': False, 'error': refusal(f"none of his {len(cards)} connections answered - {'; '.join(said)}", 'where their words name what is wrong with the call, make it again right')}
+
+
 def _tool_ran(t: str, conn, body: dict, actor: str, request: Request, wtid=None, author: bool = False, standing: bool = False) -> dict:
     "One tool call run, on the card checked (`conn`; None for Taskuary's own records, reports.OWN_RECORDS), and audited - its rows, or why not."
     from . import agentmarket, scopes
@@ -10268,7 +10294,7 @@ def _tool_ran(t: str, conn, body: dict, actor: str, request: Request, wtid=None,
         # the body says WHAT to run, never WHERE: a base_url/account/server in it used to override the
         # card's, sending the card's token to a host of the caller's choosing (reports.query_only)
         # ...and the card checked above is the card that runs: query_only drops connector_id, which fell back to the first of the type
-        tool_cfg = {**query_only(body), 'type': t, **({'connector_id': conn['ConnectorId']} if conn else {})}
+        tool_cfg = {**{k: v for k, v in query_only(body).items() if k != '_trying'}, 'type': t, **({'connector_id': conn['ConnectorId']} if conn else {})}
         if t in ('calendar', 'kb_search'): tool_cfg['_task'] = wtid           # ...whose call: an agent's reads its own profile's calendars (calendar.agenda)
         if t in agentmarket.CALLS: tool_cfg['_task'] = wtid if wtid is not None else (body or {}).get('task_id')     # ...whose dollars it spends (agentmarket.left)
         if author: tool_cfg['_task'] = wtid                    # ...and its own profile's Hub, an entry it writes filed under its task
@@ -10299,6 +10325,7 @@ def _tool_ran(t: str, conn, body: dict, actor: str, request: Request, wtid=None,
         if conn and guard.scope_of(cfg['server'], request.headers) == guard.AGENT and str(body.get('task_id') or '').isdigit() and turned_away(e):
             test_connector(store, conn['ConnectorId'])
             if signed_out(now := store.get_connector(conn['ConnectorId']) or {}):
+                if body.get('_trying'): return {'ok': False, 'error': str(e), 'signed_out': True}
                 name = conn.get('Name') or t
                 if (up := _off_card(int(body['task_id']), conn['ConnectorId'])):
                     return JSONResponse({'ok': True, 'queued': True, 'already': True, 'review': up,

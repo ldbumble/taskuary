@@ -527,6 +527,23 @@ def test_with_a_card_for_each_profile_an_agents_call_runs_on_its_own(two):
     with pytest.raises(ValueError): reports.tool_card(two, t, tid=hb)                   # one profile: two cards are two cards, as before
 
 
+def test_a_choice_of_two_connections_is_on_the_field_and_in_the_way_on():
+    "Two databases: the refusal's own example left the choice out, so a copy of it was refused again."
+    from taskuary import agenttools, reports, systemtools
+    from taskuary.store import MemoryStore
+    s = MemoryStore()
+    one, both = [{'ConnectorId': 8, 'Type': 'mssql', 'Name': 'Reporting', 'ConfigJson': '{"server": "sql.northwind.example"}'}], None
+    both = [*one, {'ConnectorId': 9, 'Type': 'mssql', 'Name': 'Payroll', 'ConfigJson': '{}'}]
+    field = lambda cards: systemtools.entry('mssql', [(c, ['mssql']) for c in cards])['inputSchema']['properties']['connector_id']['description']
+    assert '8 (Reporting' in field(both) and '9 (Payroll)' in field(both)
+    assert field(one) == systemtools.CONNECTOR['description']                           # ...and the shared schema is not written over
+    for n in ('Reporting', 'Payroll'): s.save_connector({'Type': 'mssql', 'Name': n, 'Active': 1, 'Roles': 'tool', 'ConfigJson': '{}'}, 't')
+    ids = [c['ConnectorId'] for c in s.connectors_by_type('mssql') if c['Name'] in ('Reporting', 'Payroll')]
+    with pytest.raises(ValueError) as e: reports.tool_card(s, 'mssql')
+    step = agenttools.failed('run_system', e.value, {agenttools.TYPED: 'mssql', 'query': 'SELECT 1'}).split(agenttools.NEXT_STEP)[1]
+    assert 'connector_id' in step and all(str(i) in step for i in ids) and 'SELECT TOP' not in step
+
+
 def _sent(two, rid, verb='approve'):
     "Press Send on card `rid` with the provider stood in: (what the press answered, the mailbox each send left from)."
     from taskuary import verdicts
@@ -712,3 +729,13 @@ def test_an_agents_reply_on_a_moved_task_is_told_the_from_its_card_shows(hats):
     W.set_task(hats, t, 'northwind', 'owner')
     out = wrapup.agent_reply(hats, t, 'Hi Gail,\n\nTwenty, as usual.', mailbox=NW_BOX)
     assert out['ok'] and out['from'] == NW_BOX == outbound.shown_from(hats, hats.get_review(out['review_id']))
+
+
+def test_the_tasks_own_profiles_card_goes_before_an_untagged_one(two):
+    from taskuary import reports
+    ids = {n: two.save_connector({'Type': 'mssql', 'Name': n, 'Active': 1, 'Roles': 'tool', 'ConfigJson': '{}'}, 't') for n in ('Shared', 'Northwind', 'Harbor')}
+    W.tag_account(two, 'northwind', connector_id=ids['Northwind']); W.tag_account(two, 'harbor-bakery', connector_id=ids['Harbor'])
+    hb = Factory(two).task(title='Bakery rota'); W.set_task(two, hb, 'harbor-bakery', 'owner')
+    mine = [c['ConnectorId'] for c in reports.tool_choices(two, 'mssql', hb) if c['ConnectorId'] in ids.values()]
+    assert mine == [ids['Harbor'], ids['Shared']]                                       # ...and never the other profile's
+    assert reports.tool_card(two, 'mssql', tid=hb)['ConnectorId'] == ids['Harbor']      # a write lands on its own profile's one card

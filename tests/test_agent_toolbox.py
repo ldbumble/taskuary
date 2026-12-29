@@ -1833,7 +1833,7 @@ class TheShapeMakesTheRightCard(unittest.TestCase):
     def test_the_act_is_the_kind_with_its_fields_in_the_schema(self):
         tools = self.listed(); p = tools['propose']['inputSchema']['properties']
         self.assertEqual(set(p['kind']['enum']), {'reply', 'email', 'post', 'routine', 'git', 'setting', 'command', 'break_out', 'forget'})
-        self.assertEqual(set(p['how']['enum']), {'push', 'pr', 'land', 'rebase', 'merge', 'discard', 'comment', 'close'})
+        self.assertEqual(set(p['how']['enum']), {'pr', 'land', 'rebase', 'merge', 'discard', 'comment', 'close'})      # ...a push card is always refused: never offered
         for f in ('routine', 'skill', 'media', 'after_press'): self.assertIn(f, p)
         self.assertNotIn('deploy', p, 'a push is the agent\'s own git push: no deploy field')
         for gone in ('action', 'then'): self.assertNotIn(gone, p)
@@ -2722,9 +2722,7 @@ class EveryToolAnswersInOneShape(TheServer):
             said, err = tool(self.tid, 'propose', **ex)
             self.assertNotIn('was not given', said); self.assertEqual(_checked('propose', said, err), [])
             if k == 'setting': self.assertFalse(err, said)
-            # ...a door's own refusal keeps the kind - but a push, whose way on is the agent's own shell and never this card again
             # ...and one refused with nothing in its shown call to change is never handed back as the way on
-            elif k == 'git': self.assertIn('run it there', _parts(said)['next'], said)
             elif _parts(said)['next'] == agenttools.SAME_CALL: pass
             else: self.assertIn(f'"kind": "{k}"', _parts(said)['next'] or f'"kind": "{k}"', said)          # ...a door's own refusal keeps the kind
         said, _ = tool(self.tid, 'propose', action='run_tool', text='SELECT 1')        # ...an old session's act, the same

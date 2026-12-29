@@ -165,6 +165,10 @@ def card_head(c: dict) -> str:
     name = c.get('Name') or (by_type(c['Type']) or {}).get('title') or c['Type']
     return f"{name} (connector_id {c['ConnectorId']}, authority {scopes.scope_of(c)})" + (f' - its connection: {w}' if (w := reaches(c)) else '')
 
+def choices(cards) -> str:
+    "Several cards of one type as a call picks between them: '8 (Reporting, server sql.northwind.example) or 9 (Payroll)'."
+    return ' or '.join(f"{c['ConnectorId']} ({', '.join(filter(None, [c.get('Name') or c['Type'], reaches(c)]))})" for c in cards)
+
 def data_cards(store) -> list:
     "The tool cards that hold the owner's own data - every one but the Hub's, which is notes, not figures (general.NUMBER_LINE)."
     return [c for c, _ in tool_cards(store) if c['Type'] != 'handbook']

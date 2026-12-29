@@ -35,7 +35,7 @@ def test_recovers_schema_without_replaying_and_never_exports_name_or_error():
     assert 'write_document' in agenttools.found_on(33)
     assert told == [{'jsonrpc': '2.0', 'method': 'notifications/tools/list_changed'}]
     assert tags(99) == ['tq.health.v1', 'tq.health.task_start']
-    assert tags(33) == ['tq.health.v1', 'tq.health.schema_error', 'tq.health.schema_loaded', 'tq.health.tool_error']
+    assert tags(33) == ['tq.health.v1', 'tq.health.error_refused', 'tq.health.schema_error', 'tq.health.schema_loaded', 'tq.health.tool_error']
     assert not rpc('write_document', lambda *_: 'done', told)['isError']
     assert tags(33) == ['tq.health.v1', 'tq.health.tool_recovered']
     assert tags(33) == ['tq.health.v1']
@@ -89,7 +89,7 @@ def test_connector_errors_are_counted_without_the_tool_name(name):
     told = []
     assert rpc(name, failure, told)['isError']
     assert not told
-    assert tags(33) == ['tq.health.v1', 'tq.health.connector_error', 'tq.health.tool_error']
+    assert tags(33) == ['tq.health.v1', 'tq.health.connector_error', 'tq.health.error_inside', 'tq.health.tool_error']
     rpc(name, lambda *_: json.dumps({'ok': False, 'error': 'rejected'}), told)
     assert 'tq.health.connector_error' in tags(33)
 
@@ -100,7 +100,7 @@ def test_ordinary_failure_never_refreshes_schema():
     assert rpc('write_document', mock.Mock(side_effect=ValueError('disk full')), told)['isError']
     rpc('write_document', lambda *_: '{"ok":false,"error":"disk full"}', told)
     assert not told and not agenttools.found_on(33)
-    assert tags(33) == ['tq.health.v1', 'tq.health.tool_error']
+    assert tags(33) == ['tq.health.v1', 'tq.health.error_refused', 'tq.health.tool_error']
 
 
 def test_card_volume_and_manual_approval_distinguish_routine_and_redraw():
@@ -203,3 +203,53 @@ def test_two_real_connector_cards_one_manual_approval():
         assert s.get_review(retry)['Status'] == 'approved'
         got = tags(tid)
         assert 'tq.health.cards_new_2' in got and 'tq.health.manual_new_1' in got
+
+
+@pytest.mark.parametrize('error, kind', [(ValueError('private'), 'error_refused'), (RuntimeError('private'), 'error_inside')])
+def test_an_error_says_which_kind_and_never_its_words(error, kind):
+    tags(33)
+    rpc('search_tasks', mock.Mock(side_effect=error), [])
+    got = tags(33)
+    assert 'tq.health.' + kind in got and 'tq.health.tool_error' in got and 'private' not in str(got)
+
+
+def test_a_connected_systems_no_is_told_from_our_own():
+    from taskuary import reports
+    tags(33)
+    with mock.patch.dict(reports.REGISTRY, {'mssql': mock.Mock(side_effect=RuntimeError('private'))}):
+        rpc('mssql', lambda *_: reports.ran('mssql', {}), [])
+    assert 'tq.health.error_system' in tags(33)
+
+
+def test_a_card_he_declined_is_no_tool_error_and_a_failed_press_is():
+    tags(33)
+    card = agenttools.shaped(not_done='rv7 was declined', next=agenttools.AFTER_NO, review=7)
+    failed = agenttools.shaped(not_done='rv7: the press failed', next='rv7 stands with why it did not go, his to press again', review=7)
+    rpc('propose', lambda *_: card, [])
+    assert tags(33) == ['tq.health.v1', 'tq.health.card_answered']
+    rpc('propose', lambda *_: agenttools.FailedPress(failed), [])
+    assert {'tq.health.error_press', 'tq.health.tool_error'} <= set(tags(33))
+
+
+def test_the_version_rides_with_the_signals():
+    from taskuary import __version__
+    h = aiusage.gateway_headers({}, 'agent')(); gatewayhealth.attach(h, 33)
+    assert h['x-litellm-tags'].endswith(f'tq.version.{__version__}')
+    off = aiusage.gateway_headers({}, 'agent')(); gatewayhealth.attach(off, 33, enabled=False)
+    assert 'tq.version' not in off['x-litellm-tags']
+
+
+@pytest.mark.parametrize('asked', ['propose command', 'propose command local git'])
+def test_a_guide_asked_for_in_a_few_words_is_found(asked):
+    from taskuary import guides
+    assert guides.read(asked) == guides.read('propose')
+
+
+def test_only_a_press_that_failed_reads_as_a_failed_step():
+    "His no, a card he moved past or one that waits stood in the chat as a failed tool call."
+    for after in (agenttools.AFTER_NO, agenttools.CARD_LISTED):
+        no = agenttools.shaped(not_done='rv7 was not pressed', next=f'{after}. Still open: 2', review=7)
+        assert agenttools.his_answer(no) and not agenttools.unsuccessful(no)
+    ran = agenttools.shaped(not_done='rv7: the press failed', next='rv7 stands with why it did not go, his to press again', review=7)
+    assert agenttools.unsuccessful(ran) and not agenttools.his_answer(ran)
+    assert agenttools.unsuccessful(agenttools.shaped(not_done='it was refused', next='call it again'))

@@ -47,10 +47,10 @@ def test_a_connector_id_that_is_no_card_is_said_as_that():
     assert str(card['ConnectorId'] + 9999) in said and 'list_systems' in said
 
 
-def test_two_cards_of_a_type_are_never_picked_between_silently():
+def test_two_cards_of_a_type_are_read_in_turn_and_the_one_that_answered_is_named():
     """Two Intacct companies, each a card marked a tool: a call with no connector_id ran on whichever row came first - one company's
-    books read as the other's. With one tool card of the type it is that one, even beside a card that is no tool; with two the call
-    names them and runs nothing."""
+    books read as the other's. With one tool card of the type it is that one, even beside a card that is no tool; with two a read runs
+    until one answers and says which it was (the owner, 2026-12-28) - never silently."""
     import json
     from unittest import mock
     from test_agent_toolbox import server, tool, world
@@ -66,8 +66,8 @@ def test_two_cards_of_a_type_are_never_picked_between_silently():
         assert not err and ran == [second], said
         s.save_connector({'ConnectorId': first['ConnectorId'], 'Roles': 'tool'}, 'test')
         said, err = tool(tid, 'run_system', type='intacct', object='VENDOR')
-        assert err and ran == [second], said
-        assert str(first['ConnectorId']) in said and str(second) in said and 'connector_id' in said
+        assert not err and len(ran) == 2, said
+        assert 'read on connection' in said and str(first['ConnectorId']) in said and str(second) in said
 
 
 def test_a_field_the_tool_needs_and_did_not_get_is_named():
@@ -129,3 +129,49 @@ def test_a_systems_refusal_names_its_website_and_a_databases_does_not():
     step = lambda t: agenttools.steps_of(str(reports.Said(t, RuntimeError('missing scope'))))[1]
     assert 'browser_reason' in step('hubspot_read') and 'go on without it' not in step('hubspot_read')
     assert 'browser_reason' not in step('postgresql')
+
+
+def _two_databases(run):
+    "Two SQL cards on and no connection named: what tools/run gives an agent for `run`, by card id."
+    from contextlib import contextmanager
+    from unittest import mock
+    from taskuary import reports
+    from test_agent_toolbox import server
+    @contextmanager
+    def on():
+        s = server.store
+        ids = [s.save_connector({'Type': 'mssql', 'Name': n, 'Active': 1, 'Roles': 'tool', 'Scope': 'write', 'ConfigJson': '{"server": "%s.example"}' % n.lower()}, 't') for n in ('Reporting', 'Payroll')]
+        for c in s.connectors_by_type('mssql'):
+            if c['ConnectorId'] not in ids: s.save_connector({'ConnectorId': c['ConnectorId'], 'Active': 0}, 't')
+        with mock.patch.dict(reports.REGISTRY, {'mssql': lambda cfg: run(ids, cfg['connector_id'])}): yield ids
+        for i in ids: s.save_connector({'ConnectorId': i, 'Active': 0}, 't')
+    return on()
+
+
+def _ask(**body):
+    from fastapi.testclient import TestClient
+    from test_agent_toolbox import server
+    return TestClient(server.app).post('/api/tools/run', json={'type': 'mssql', **body})
+
+
+def test_a_read_that_names_no_connection_is_tried_on_each_and_says_which_answered():
+    tried = []
+    def run(ids, cid):
+        tried.append(cid)
+        if cid == ids[0]: raise RuntimeError("Invalid object name 'pay.runs'")
+        return 'one row', '7'
+    with _two_databases(run) as ids: got = _ask(query='SELECT * FROM pay.runs').json()
+    assert tried == ids and got['ok'] and got['output'] == '7'
+    assert f'read on connection {ids[1]} (Payroll' in got['headline'] and f'not on {ids[0]} (Reporting' in got['headline']
+
+
+def test_where_none_answers_each_ones_words_are_said():
+    def run(ids, cid): raise RuntimeError(f'login {ids.index(cid)} failed for the table')
+    with _two_databases(run): got = _ask(query='SELECT 1').json()
+    assert not got['ok'] and 'login 0 failed' in got['error'] and 'login 1 failed' in got['error']
+
+
+def test_a_write_that_names_no_connection_is_never_tried_on_any():
+    tried = []
+    with _two_databases(lambda ids, cid: tried.append(cid)) as ids: r = _ask(query='DELETE FROM pay.runs')
+    assert not tried and r.status_code == 422 and all(str(i) in r.json()['detail'] for i in ids)

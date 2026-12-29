@@ -68,7 +68,7 @@ export const floatUp = (el, done, top = null) => {
   el.addEventListener("focusin", finish);
   return down;
 };
-// THE BOX GIVES BACK ITS LINES WITHOUT A SNAP: a long prompt sent, it went from four lines to one in a frame, and its mic and Send with it. It is one
+// THE BOX GIVES BACK ITS LINES WITHOUT A SNAP: a long prompt sent, it went from four lines to one in a frame. It is one
 // line at once, ready for his next words; what is drawn draws in to that size. `was`: the box as he sent it
 export const boxDrawsIn = (box, was) => {
   const now = box?.getBoundingClientRect(), by = was && now ? was.height - now.height : 0;
@@ -77,7 +77,8 @@ export const boxDrawsIn = (box, was) => {
   shell.className = "tq-box-shell"; shell.setAttribute("aria-hidden", "true");
   Object.assign(shell.style, { left: `${now.left - f.left}px`, width: `${now.width}px`, bottom: `${f.bottom - now.bottom}px`, height: `${now.height}px` });
   foot.prepend(shell); box.setAttribute("data-tq-draws-in", "");
-  [...box.children].forEach((e) => e.animate([{ translate: `0 ${-by / 2}px` }, { translate: "0 0" }], over));
+  // ...its tools stand at its foot, one line or many (growBox.css), so they stay where they are; in a narrow box the pills come down with its edge
+  if (box.hasAttribute("data-tq-narrow")) box.querySelector(":scope > .tq-aui-attachments")?.animate([{ translate: `0 ${-by}px` }, { translate: "0 0" }], over);
   const end = () => { shell.remove(); if (!foot.querySelector(".tq-box-shell")) box.removeAttribute("data-tq-draws-in"); };
   shell.animate([{ height: `${was.height}px` }, { height: `${now.height}px` }], over).finished.then(end, end);
 };

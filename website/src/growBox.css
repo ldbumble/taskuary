@@ -1,14 +1,17 @@
 /* THE ONE PROMPT BOX'S CAP (growBox.jsx): six lines and its padding, then it scrolls inside - lh so it holds at every font size */
 .tq-grow { box-sizing: border-box; max-height: calc(6lh + 1em); overflow-y: auto; }
 
-/* MORE THAN ONE LINE (growBox.stand): what goes with the words, the words, then the tools - three rows sharing one left edge, Send in the corner */
-.tq-aui-composer[data-tq-tall] { flex-wrap: wrap; row-gap: 6px; padding-top: 10px; }
-.tq-aui-composer[data-tq-tall] > .tq-aui-attachments { order: -2; flex: 1 0 100%; max-width: 100%; padding: 0 4px; }
-/* ...its own padding is the box's now, so a long text scrolls by whole lines and none stands cut in half at the top */
-.tq-aui-composer[data-tq-tall] > .tq-grow { order: -1; flex: 1 0 100%; padding: 0 6px; max-height: 6lh; }
-.tq-aui-composer[data-tq-tall] > :has(> .tq-aui-attach) { margin-right: auto; }
-/* ...the AI's name gives way before Send leaves the line */
-.tq-aui-composer[data-tq-tall] > :has(> [data-tq-switch-ai]) { max-width: calc(100% - 112px); }
-/* SEVERAL CHIPS HAVE A ROW OF THEIR OWN, over one line too: squeezed into a third of it their names were cut to a letter or two */
-.tq-aui-composer:has(> .tq-aui-attachments > .tq-attach-chip ~ .tq-attach-chip) { flex-wrap: wrap; row-gap: 4px; }
-.tq-aui-composer > .tq-aui-attachments:has(> .tq-attach-chip ~ .tq-attach-chip) { order: -2; flex: 1 0 100%; max-width: 100%; padding: 0 4px; }
+/* A PAGE, NOT A ROW (growBox.stand): past one line, or with several pills, the words have the box's whole width and its tools the line under them -
+   the paperclip and what goes with the words at the left, the mic, the AI and Send at the right. The pills stay where they were, by the paperclip */
+.tq-aui-composer:is([data-tq-tall], :not([data-tq-narrow]):has(> .tq-aui-attachments > .tq-attach-chip ~ .tq-attach-chip)) { flex-wrap: wrap; row-gap: 6px; padding-top: 10px;
+  /* ...its padding is the box's own, so a long text scrolls by whole lines and none stands cut in half at the top */
+  & > .tq-grow { order: -1; flex: 1 0 100%; padding: 0 6px; max-height: 6lh; }
+  & > .tq-grow + * { margin-left: auto; }
+  & > :has(> [data-tq-switch-ai]) { max-width: calc(100% - 112px); }      /* ...the AI's name gives way before Send leaves the line */
+  &:not([data-tq-narrow]) > .tq-aui-attachments { flex: 1 1 0; max-width: none; }
+}
+/* IN A NARROW BOX - a phone, a task beside its agent's browser (the owner, 2026-11-08) - what goes with the words is a line of its own over them:
+   beside them it squeezed "Message the agent..." into a column a word wide */
+.tq-aui-composer[data-tq-narrow]:has(> .tq-aui-attachments) { flex-wrap: wrap; row-gap: 4px; padding-top: 8px; }
+.tq-aui-composer[data-tq-narrow] > .tq-aui-attachments { order: -2; flex: 1 0 100%; max-width: 100%; padding: 0 4px; }
+.tq-aui-composer[data-tq-narrow][data-tq-tall] > .tq-aui-attachments { margin-bottom: 4px; }

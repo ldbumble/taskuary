@@ -194,7 +194,7 @@ export function AttachRow({ children, sx, few = ATTACH_FEW, fit = false, ...rest
     {chips.slice(0, k)}
     {more.length > 0 && <AttachChip name={`+${more.length} more`} icon={false} component="button" type="button" data-tq-attach-more={more.length}
       aria-haspopup="dialog" aria-expanded={!!at} title={`Show all ${chips.length}`} onClick={(e) => setAt(e.currentTarget)}
-      sx={{ font: "inherit", fontSize: 12.5, fontWeight: 600, appearance: "none" }} />}
+      sx={{ fontFamily: "inherit", fontWeight: 500, appearance: "none" }} />}
     {other}
     <Popover open={!!at} anchorEl={at} onClose={() => setAt(null)} anchorOrigin={{ vertical: "top", horizontal: "left" }} transformOrigin={{ vertical: "bottom", horizontal: "left" }}
       slotProps={{ paper: { sx: { p: 1, maxWidth: 320, maxHeight: 320, overflowY: "auto" } } }}>

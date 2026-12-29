@@ -9,12 +9,13 @@ import "./growBox.css";
 // - the height is read here and clamped to the CSS's own max-height, so the box never sets a height it cannot show
 //
 // ONE LINE IS ONE ROW, MORE IS A PAGE WITH ITS TOOLS UNDER IT (the owner, 2026-12-29: "If you type multiple lines, it's just not clean"): beside
-// five lines the paperclip, the chips, the mic and Send stood halfway down the box, and the words kept a column between them. Past one line, or
-// where the tools leave the words no room (a phone, New's AI), the box is `data-tq-tall` (growBox.css): what goes with the words over them, the
-// words the box's whole width, the tools on a line of their own at its foot. Read here, so every door's box turns at the same place
-const ROOM = 150, seen = new WeakMap();      // ...the least the words get beside the tools; a box's length and width as it was last measured
+// five lines the paperclip, the pills, the mic and Send stood halfway down the box, and the words kept a column between them. Past one line, or
+// where the tools leave the words no room (New's AI on a phone), the box is `data-tq-tall`; under NARROW it is `data-tq-narrow` (growBox.css).
+// Read off the box itself and never the window, so every door's box turns at the same place
+const ROOM = 110, NARROW = 480, seen = new WeakMap();      // ...the least the words get beside the tools; how a box was last measured
 function stand(el, box) {
   const v = el.value, was = seen.get(el), tall = box.hasAttribute("data-tq-tall"), put = (on) => box.toggleAttribute("data-tq-tall", on);
+  box.toggleAttribute("data-tq-narrow", box.offsetWidth < NARROW);
   if (v.includes("\n")) return put(true);
   // ...a tall box can be one row again only where words went or its width changed: a key that adds one never asks
   if (tall && v && was && v.length >= was.length && el.offsetWidth === was.width) return undefined;

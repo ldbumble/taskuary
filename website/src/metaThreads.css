@@ -2,7 +2,7 @@
 .tq-mt { position: relative; display: flex; flex-direction: column; height: calc(100dvh - 59px); min-height: 320px; overflow: hidden; color: var(--tq-text, #262521); }
 .tq-mt-sr { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); }
 .tq-mt-room { display: flex; flex-direction: column; } .tq-mt-room > * { flex-shrink: 0; } .tq-mt-room::before { content: ""; margin-top: auto; }
-.tq-mt-foot { flex: none; position: relative; padding-bottom: 20px; }
+.tq-mt-foot { flex: none; position: relative; z-index: 1; padding-bottom: 20px; background: var(--tq-canvas, #f6f4f1); }
 .tq-mt-hello { flex: 1 0 auto; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; }
 .tq-mt-hello h2 { margin: 0; font: 600 28px/1.2 'Space Grotesk', 'IBM Plex Sans', sans-serif; letter-spacing: -.01em; text-wrap: balance; } .tq-mt-hello p { margin: 8px 0 0; font-size: 15px; color: var(--tq-muted, #6e685f); text-wrap: balance; }
 .tq-mt-end { display: flex; gap: 14px; align-items: baseline; padding-left: 34px; font-size: 13px; color: var(--tq-muted, #6e685f); }

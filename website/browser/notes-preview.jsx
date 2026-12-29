@@ -3,6 +3,7 @@ import "../src/fonts.css"; import "../src/appTheme.css"; import "../src/assistan
 import React, { useState } from "react"; import { createRoot } from "react-dom/client"; import { Alert, Box, Button, FormControlLabel, Switch } from "@mui/material";
 import { AppThemeProvider } from "../src/AppThemeProvider.jsx"; import { AccountProfile, SkillProfile, WorkstreamSelect } from "../src/Workstream.jsx";
 import DebatePicker from "../src/DebatePicker.jsx"; import ProposalCard from "../src/ProposalCard.jsx"; import ConnectionTabs from "../src/ConnectionTabs.jsx";
+import PickListN from "../src/PickList.jsx";
 const S = ["error", "warning", "info", "success"], W = { error: "The server could not be reached.", warning: "These changes are not saved yet.", info: "Install Claude Code or Codex, then reopen this card.", success: "Saved. It runs every Monday at 8." };
 const LONG = "The WhatsApp connection kept dropping, so Taskuary stopped retrying before WhatsApp could flood your phone with linked-device sync notices. Check the network, then click Restart bridge once.";
 const H = ({ children }) => <div style={{ font: "600 12px 'IBM Plex Sans'", margin: "18px 0 8px", color: "var(--tq-muted)" }}>{children}</div>;
@@ -23,6 +24,7 @@ createRoot(document.getElementById("root")).render(<AppThemeProvider><Box sx={{ 
       <div className="tq-view" style={{ "--d-s1": "#4f7f8f", "--d-ink": "inherit", marginTop: 12 }}><label className="tq-view-control row"><Sw on /><span>Only late ones (a view's own color)</span></label></div></Box>
     <H>Pick lists</H><Box sx={{ p: 2, borderRadius: 2, background: "var(--tq-panel,#fffdfb)", border: "1px solid var(--tq-border)", display: "flex", flexDirection: "column", gap: 1.5, alignItems: "flex-start" }} data-part="picks">
       <WorkstreamSelect taskId={1} value={{ slug: "day" }} /><SkillProfile skill={{ slug: "x", title: "Bills", profile: "" }} /><AccountProfile conn={{ ConnectorId: 4, Workstream: "" }} />
+      <PickListN native name="n" value="over" onPick={() => {}} options={[{ value: "wanted", label: "Keep it open" }, { value: "over", label: "Mark done" }]} />
       <Dual /><ProposalCard p={prop} onConfirm={() => {}} onCancel={() => {}} /><Box sx={{ width: "100%" }}>
       <ConnectionTabs conn={conns[1]} connectors={conns} ways={null} onSelect={() => {}} sources={[1, 2].map((c) => ({ Address: "northwind/ledger", Channel: "github", Active: true, ConnectorId: c, GitHubRoute: { preferred: 0, selected: 0 } }))} onRoute={() => {}}><div /></ConnectionTabs></Box></Box></div>
 </Box></AppThemeProvider>);

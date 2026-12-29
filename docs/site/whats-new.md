@@ -2,6 +2,19 @@
 
 What each release changed, newest first. Ask the Assistant "what changed in the last update?" and it reads this page.
 
+## 0.5.1.33 - 2026-12-29
+
+- What comes in while a turn works after a failed start is heard
+- A second agent's failed turn is tried again by that agent
+- A review whose AI is out is kept until that AI is back
+- Nothing is put into a turn whose call is held at a card, by any road
+- A wake that failed is said once
+- An AI answer that broke part-way is kept as a call that failed
+- A reply still owed after the owner wrote to someone else reaches an agent
+- The limit and the way past it are two sentences
+- A GitHub verdict whose hand-over broke is told at the next look
+- What a held call's answer carries is taken as it is read, so a line or a mail reaches the agent once
+
 ## 0.5.1.32 - 2026-12-29
 
 - A read tries each of several connections, and a card he declined is no failed tool call

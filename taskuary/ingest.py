@@ -656,7 +656,9 @@ def drain(store, llm=None, progress=None, limit: int = 500, fresh=(), only_fresh
         def work():
             while (r := lane.take()) is not None:
                 if on_start: on_start(r)
-                try: _judge_one(store, r, brain)
+                try:
+                    _judge_one(store, r, brain)
+                    __import__('taskuary.channels', fromlist=['file_waiting']).file_waiting(store, r.get('ConversationId'))      # ...his lines after it, which waited for its task
                 finally: lane.release(r)
                 if on_complete: on_complete(r)
                 if progress: progress(lane.left())

@@ -167,5 +167,29 @@ class AnOlderTaskInTheRoom(unittest.TestCase):
         self.assertLess(steps[0], 50, f'{steps[0] * 100} database steps for one task on a 20,000-line mailbox')
 
 
+
+def test_hours_of_a_chat_read_back_at_once_file_his_lines_with_what_they_answer():
+    """The owner, 2026-12-28: a chat caught up after two quiet hours. Her question was still with triage as his answers were filed, so they went to the
+    chat's last task, closed that noon, and the task her question opened showed none of what he had sent."""
+    from taskuary import ingest
+    s = MemoryStore(); ingest._PENDING.clear()
+    old = s.create_task({'Title': 'How was the break?', 'Kind': 'general', 'Status': 'open'}, 'o')
+    _in(s, old, 'h0', '2026-12-28 11:44:00', 'How was the break?'); s.update_task(old, {'Status': 'done'}, 'owner')
+    row = lambda x: s._one('SELECT * FROM message WHERE ExternalId=?', (x,))
+    hers = lambda i, at, body: ingest.ingest_message(s, {'external_id': i, 'channel': 'whatsapp', 'conversation_id': CONV, 'source_name': 'Ops room',
+        'from_name': 'Erin Blake', 'from_email': '15550100001', 'sent_at': at, 'body': body, 'to': []}, llm=lambda *a, **k: '{}')
+    with ingest.deferred():
+        hers('h1', '2026-12-28 16:13:00', 'Several clinics want the compliant version. Do we price that first?')
+        assert _own(s, 'm1', '2026-12-28 16:22:00', 'No, users first. The compliant one is how we charge.') is None
+        assert row('m1')['Status'] == 'context'
+    ingest.drain(s, llm=lambda *a, **k: '{"intent": "task", "why": "asks for a decision", "title": "Price the compliant version first?"}')
+    new = row('h1')['TaskId']
+    assert new and new != old and row('m1')['TaskId'] == new and 'own_waits' not in str(row('m1')['MailMetaJson'])
+    from taskuary import events
+    assert 'users first' in str(s._rows('SELECT Body FROM event WHERE TaskId=?', (new,)))
+    # ...and with nothing of hers left to judge, his next line is filed at once
+    assert _own(s, 'm2', '2026-12-28 17:45:00', 'Do we have a plan for the marketing?') == new
+
+
 if __name__ == '__main__':
     unittest.main()

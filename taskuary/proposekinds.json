@@ -37,7 +37,7 @@
    "guide": "`changes` [{name, value}]."
   },
   "command": {
-   "said": "a command run as him",
+   "said": "a command as him, with his own sign-ins (network, databases)",
    "step": "Asked for your yes"
   },
   "break_out": {

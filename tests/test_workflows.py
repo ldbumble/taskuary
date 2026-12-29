@@ -348,12 +348,12 @@ class DidItsJobTests(unittest.TestCase):
         at = (datetime.now() - timedelta(minutes=5)).strftime('%Y-%m-%d %H:%M:%S')      # the bell holds a day's failures
         self.s.add_report_run(self.sid, {'at': at, 'type': 'agent', 'title': 'Clock in', 'subject': 'Clock in handed over'})
 
-    def ends(self, done, why='', llm=object(), show=False):
+    def ends(self, done, why='', llm=object(), result='none', said='I skipped the clock-in: the site asked for a sign-in.'):
         from types import SimpleNamespace
         from taskuary import turnend
         with mock.patch.object(workflows, '_spawn', lambda f: f()), mock.patch('taskuary.llm.build_llm', return_value=llm), \
-             mock.patch('taskuary.llm.ask_json', return_value=SimpleNamespace(data={'done': done, 'why': why, 'show': show})) as asked:
-            turnend.file(self.s, self.tid, 'sess', 'api', 'I skipped the clock-in: the site asked for a sign-in.', answer=True)
+             mock.patch('taskuary.llm.ask_json', return_value=SimpleNamespace(data={'done': done, 'why': why, 'result': result})) as asked:
+            turnend.file(self.s, self.tid, 'sess', 'api', said, answer=True)
         return asked
 
     def rung(self):
@@ -401,7 +401,7 @@ class DidItsJobTests(unittest.TestCase):
     def test_one_with_something_to_show_closes_and_stays_in_the_list_until_next_reads_it(self):
         from taskuary import funnel
         self.reads(); self.opener()
-        self.ends(True, show=True); self.assertEqual(self.status(), 'done')
+        self.ends(True, result='information', said='Two timesheets need correction.'); self.assertEqual(self.status(), 'done')
         row = self.on_rail(); self.assertIsNotNone(row); self.assertTrue(row['closed'])
         funnel.settle(self.s, row['key'], 'surfaced', read=True); self.assertIsNone(self.on_rail())
         # ...and the next run, on the same task, is judged by its own close
@@ -410,10 +410,19 @@ class DidItsJobTests(unittest.TestCase):
             self.s.update_task(self.tid, {'Status': 'open'}, 'workflow'); self.ends(True)
         self.assertEqual(self.status(), 'done'); self.assertIsNone(self.on_rail())
 
-    def test_a_table_or_file_it_showed_is_something_to_show_whatever_the_reading_says(self):
+    def test_requested_information_in_a_file_stays_until_read(self):
         self.reads()
         self.s.add_task_artifact({'TaskId': self.tid, 'Name': 'late.csv', 'ContentType': 'text/csv', 'Size': 1, 'Path': 'x', 'Kind': 'shown', 'CreatedBy': 'assistant'})
-        self.ends(True); self.assertEqual(self.status(), 'done'); self.assertIsNotNone(self.on_rail())
+        self.ends(True, result='information', said='The list of late punches is attached.')
+        self.assertEqual(self.status(), 'done'); self.assertIsNotNone(self.on_rail())
+
+    def test_verified_punch_and_its_receipt_close_and_leave_tasks(self):
+        self.reads(); self.opener()
+        self.s.add_task_artifact({'TaskId': self.tid, 'Name': 'proof.png', 'ContentType': 'image/png', 'Size': 1, 'Path': 'x', 'Kind': 'shown', 'CreatedBy': 'assistant'})
+        self.ends(True, result='receipt', said='Clock Out verified at 5:01 PM Eastern.')
+        self.assertEqual(self.status(), 'done')
+        self.assertIsNone(self.on_rail())
+        self.assertFalse(self.s.report_runs(self.sid, 1)[0]['showResult'])
 
     def test_it_stays_open_when_the_job_was_not_done_nobody_could_tell_he_wrote_or_a_check_back_is_set(self):
         from taskuary import general

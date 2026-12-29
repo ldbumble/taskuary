@@ -135,13 +135,15 @@ export const backMarkerKey = (pile) => { const a = walkOf(pile)?.above; return a
 // its rows; below the top while the walk's word catches up, there is a row above and the server says which), or the walk's end with nothing on
 // the table (Back goes to the last row it walked, railwalk.back from its end) - and its row above; else a page, an item off the rail among them
 // (a closed task Search opened: the walk is on it, but it is no row). Read from the view, never from how he got there
+// ...A ROW THAT LEFT THE RAIL WHILE IT WAS ON SCREEN IS STILL THAT ROW (`walk.row`, the server's word): its agent finished and closed it, and
+// Back, taking it for a page, went to the task he had closed before it (2026-12-28)
 export const walkPlace = ({ table, item, pile, off = false }) => {
   const walk = walkOf(pile), rail = pile?.items || [];
   const onWalk = !!item && !!walk && (walk.on === item.key || (walk.members || []).includes(item.key));
   const keys = item ? [item.key, ...(item.members || []), ...(onWalk ? walk.members || [] : [])] : [];
   const onRail = keys.some((k) => rail.some((r) => answersTo(r, k))), underTop = onRail && !answersTo(rail[0], item.key);
   const end = !item && !table?.key && !table?.place && !table?.folded && !!walk?.ended;
-  const row = !off && (table?.speaks ? onRail : end);
+  const row = !off && (table?.speaks ? onRail || (onWalk && !!walk.row) : end);
   return { row, above: !row ? null : onWalk || end ? walk.above || null : underTop ? "above" : null, onWalk };
 };
 export const canAdvance = (pile, ready) => walkOf(pile) ? !!walkOf(pile).below : (ready || []).length > 0;

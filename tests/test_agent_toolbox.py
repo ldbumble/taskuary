@@ -2699,6 +2699,10 @@ class EveryToolAnswersInOneShape(TheServer):
             said, err = tool(self.tid, 'propose', **ex)
             self.assertNotIn('was not given', said); self.assertEqual(_checked('propose', said, err), [])
             if k == 'setting': self.assertFalse(err, said)
+            # ...a door's own refusal keeps the kind - but a push, whose way on is the agent's own shell and never this card again
+            # ...and one refused with nothing in its shown call to change is never handed back as the way on
+            elif k == 'git': self.assertIn('run it there', _parts(said)['next'], said)
+            elif _parts(said)['next'] == agenttools.SAME_CALL: pass
             else: self.assertIn(f'"kind": "{k}"', _parts(said)['next'] or f'"kind": "{k}"', said)          # ...a door's own refusal keeps the kind
         said, _ = tool(self.tid, 'propose', action='run_tool', text='SELECT 1')        # ...an old session's act, the same
         self.assertIn('`type` was not given', said); self.assertIn('"kind": "system"', said)

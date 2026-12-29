@@ -342,7 +342,8 @@ def _put(st: dict, item: dict, rows: list, place=None):
     """`item` on screen at its place: Next measures from its last member, Back from its first; its effect class as it is now (3.5)."""
     keys = members_of(item['key']) if item.get('kind') == 'fyis' else [item['key']]
     first, last = place or ((funnel.order_key(find(rows, keys[0]) or item), funnel.order_key(find(rows, keys[-1]) or item)))
-    st.update(on=item['key'], members=keys, first=list(first), last=list(last), ended=False,
+    # `row`: it is a row of his list, whatever becomes of it on screen (its agent closes it) - all but a closed task opened by name, which is a page
+    st.update(on=item['key'], members=keys, first=list(first), last=list(last), ended=False, row=bool(find(rows, keys[0])) or not item.get('closed'),
               kind='reads' if item.get('kind') == 'fyis' else kind_of(find(rows, item['key']) or item))
     places = st.setdefault('places', {})
     for k in {item['key'], *keys, *(item.get('aliases') or ())}:
@@ -371,7 +372,7 @@ def _walk(store, st: dict, rows: list) -> dict:
     else: n = _above(ln, first) if first else None
     # `reads`: Next on the row on screen reads it and it leaves the rail (rule 4, its kind as it was put up) - so the page takes it off at
     # the press, not when the answer lands: a slow answer held a read FYI batch in its heading's count, an idea passed on the rail (2026-11-01)
-    return {'on': st.get('on'), 'members': st.get('members') or [], 'ended': bool(st.get('ended')), 'reads': st.get('kind') == 'reads',
+    return {'on': st.get('on'), 'members': st.get('members') or [], 'ended': bool(st.get('ended')), 'reads': st.get('kind') == 'reads', 'row': bool(st.get('row')),
             'above': (as_key(store, ln, n, down=False) if n is not None else None), 'below': as_key(store, ln, b) if b is not None else None,
             # ...`top`: the row Walk me through puts up (start: row 0, wherever the walk stands) - drawn at its press, from the end page too
             'top': as_key(store, ln, 0) if ln else None}

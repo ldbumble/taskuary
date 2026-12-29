@@ -10,11 +10,15 @@ test("an approved request is not proof that the routine ran", async () => {
 });
 test("the routine approval shows the AI's choice for successful results", async () => {
   const { proposalPresentation } = await import("../src/reviewProposal.js");
-  for (const script of ["", "print(1)"]) for (const show_result of [true, false]) {
-    const draft = { action: "save_routine", title: "Daily totals", prompt: "Check totals", script, show_result };
+  const { routineOutcome, outcomeSettings } = await import("../src/routineOutcome.js");
+  assert.equal(routineOutcome({}), "");
+  for (const script of ["", "print(1)"]) for (const [value, label] of [
+    ["open", "Keep open"], ["read", "Mark done and keep in Tasks until read"], ["clear", "Mark done and remove from Tasks"],
+  ]) {
+    const draft = { action: "save_routine", title: "Daily totals", prompt: "Check totals", script, ...outcomeSettings(value) };
+    assert.equal(routineOutcome(draft), value);
     const card = proposalPresentation({ Kind: "action", DraftText: JSON.stringify(draft) });
-    assert.equal(card.rows.find((row) => row.label === "After success").now,
-      show_result ? "Keep the result until I read it" : "Clear the task when the work is done");
+    assert.equal(card.rows.find((row) => row.label === "After success").now, label);
   }
 });
 // The card gallery, 2026-11-25: a pull request's card showed its body alone under "On this task" - which title, repository and branch it opens

@@ -166,6 +166,9 @@ def test_a_part_allowed_back_resolves_through_its_denied_folder_and_its_siblings
         return False
     # ...listed by name, as the folder above its work folders (the real-data audit, 2026-12-08: esbuild in a task folder died reading it)
     assert allowed(home, STAT) and allowed(home, LIST), 'the denied folder that holds work folders: stat it, list its names, pass through it'
+    # ...and as Go opens a folder to list it (GENERIC_READ): a tool that asked for the folder's own attributes and ACL beside its names was refused whole
+    assert all(allowed(home, b) for b in (0x1, 0x8, 0x80, 0x20000, 0x100000)), 'esbuild lists the folder above its work folders'
+    assert not allowed(home, 0x2) and not allowed(home, 0x40000), 'and nothing is made in it, nor its wall changed'
     assert not allowed(ssh, LIST) and not allowed(ssh / 'id_ed25519', READ_DATA), 'a denied place holding nothing allowed back is never listed'
     for child in (home / 'connectors', home / 'connectors' / 'claude' / 'index.js', home / 'scratch' / 'note.md'):
         assert allowed(child, STAT) and allowed(child, READ_DATA), child

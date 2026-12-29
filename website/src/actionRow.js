@@ -278,6 +278,9 @@ export const advisedAny = (list, pick) => (pick?.verb ? list.find((v) => v.group
 // Remind me and Close with a note all draw the next item at the press, so all of them would hand it the second click. `item`: the key of
 // the item the press is on (AssistantView's gate reads it off the view under the pointer, else the table). True when it may act.
 export const ONE_PRESS_MS = 350;
+// ...WHICH BUTTONS ARE HELD TO IT: the canvas, the row, their menus - and Next and Back wherever they stand (2026-12-28: moved over the rail
+// they were outside it, and a double-click on Next went past an FYI he never saw). A rail row is never held: clicking one names the item
+export const heldToItem = (b) => !!b && !b.closest("[data-tq-rail]") && !!b.closest(".tq-asst-col, .tq-rail-walk, [role=menu], .MuiPopover-paper");
 let lastPress = null;
 export const aimed = (item, e = null, now = Date.now()) => {
   const l = lastPress;

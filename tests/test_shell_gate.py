@@ -1102,7 +1102,7 @@ class ReadingOutside(unittest.TestCase):
         self.assertEqual(gate.tool_call(self.read(str(own)), self.ctx)[0], gate.ALLOWED)
         self.assertEqual(gate.tool_call(self.read(str(batch)), self.ctx)[0], gate.ALLOWED)
         other = context.files(self.tid + 1)[0]
-        self.assertEqual(gate.tool_call(self.read(str(other)), self.ctx)[0], gate.REFUSED); self.assertIn(readgate.NEVER, gate.tool_call(self.read(str(other)), self.ctx)[1])
+        self.assertEqual(gate.tool_call(self.read(str(other)), self.ctx)[0], gate.REFUSED); self.assertIn(pp.why('other_work'), gate.tool_call(self.read(str(other)), self.ctx)[1])
 
     def test_a_search_over_the_tasks_own_mail_folders_is_its_own_work_and_no_other_messages(self):
         """Timed on a long task, 2026-11-16: a grep over the files that came on the task's mail was refused as Taskuary's own data, and the
@@ -1116,7 +1116,7 @@ class ReadingOutside(unittest.TestCase):
         there = (config.home() / 'attachments' / str(mine)).exists()      # ...the test home is shared: another test may have made it
         grep = lambda d: {'toolCallId': 'g', 'kind': 'search', '_meta': {'claudeCode': {'toolName': 'Grep'}}, 'rawInput': {'pattern': 'sign-off', 'path': d}}
         self.assertEqual(gate.tool_call(grep(str(config.home() / 'attachments' / str(mine))), self.ctx)[0], gate.ALLOWED)
-        self.assertEqual(gate.tool_call(grep(str(config.home() / 'attachments' / str(other))), self.ctx)[0], gate.REFUSED); self.assertIn(readgate.NEVER, gate.tool_call(grep(str(config.home() / 'attachments' / str(other))), self.ctx)[1])
+        self.assertEqual(gate.tool_call(grep(str(config.home() / 'attachments' / str(other))), self.ctx)[0], gate.REFUSED); self.assertIn(pp.why('other_work'), gate.tool_call(grep(str(config.home() / 'attachments' / str(other))), self.ctx)[1])
         self.assertEqual((config.home() / 'attachments' / str(mine)).exists(), there, 'the gate names the folder, never makes it')
 
     def test_taskuarys_own_home_is_never_read_not_even_on_a_yes(self):
@@ -1682,7 +1682,20 @@ def test_a_walled_propose_push_is_its_own_shells_git_push(walled_repo):
     from taskuary import landing
     s, tid, work, bare, calls = walled_repo
     with pytest.raises(ValueError) as e: landing.from_proposal(s, tid, {'action': 'push_direct', 'cwd': work, 'text': 'git push origin fix-export'})
-    assert str(e.value) == landing.PUSHED_BY_SHELL and not calls
+    assert landing.PUSHED_BY_SHELL in str(e.value) and not calls
+    # ...and the way on is that shell, never the same propose handed back (his tasks, 2026-12-28: it went round between the two)
+    from taskuary import agenttools
+    said = agenttools.failed('propose', e.value, {'kind': 'git', 'how': 'push'})
+    assert 'run it there' in said and 'call propose' not in said, said
+
+
+def test_a_refused_call_is_never_handed_back_word_for_word_as_the_way_on():
+    """His task, 2026-12-28: `propose {"kind": "git", "how": "merge"}` was refused and answered "Next: call propose {"kind": "git", "how": "merge"}" -
+    the agent made it three times. A call its example would change is still shown."""
+    from taskuary import agenttools
+    said = agenttools.failed('propose', ValueError('there is no branch of its own to land'), {'kind': 'git', 'how': 'merge'})
+    assert 'no branch of its own' in said and agenttools.SAME_CALL in said and 'call propose' not in said, said
+    assert 'call search_messages' in agenttools.failed('search_messages', ValueError('bad words'), {'query': 'bakery'})
 
 
 # A STEP THAT NEEDS HIS OWN SIGN-IN IS HIS CARD (the owner, 2026-12-07: "why is it saying it can't do it.."): a walled agent's extract needed his

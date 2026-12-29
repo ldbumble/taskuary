@@ -70,6 +70,16 @@ test("an item opened from Search is a page: its Back says where it goes and retu
   delete globalThis.window;
 });
 
+// 2026-12-28: he closed one task, the walk brought the next, its agent finished and closed it on his screen - and Back went to the first
+test("a row its agent closed while it was on screen is still the row: Back goes to the one above, not the task closed before it", () => {
+  globalThis.window = browser();
+  recordPlace("#task=8", "push"); recordPlace("#task=9", "push");                         // 8 closed by him, 9 closed under him: neither is on the rail
+  const pile = rail("task:9", "task:3"), back = navTarget(onRow("task:9", { ...pile, walk: { ...pile.walk, row: true } }));
+  assert.deepEqual([back.to, back.key, back.disabled], ["above", "task:3", false]);
+  assert.equal(navTarget(onRow("task:9", pile)).to, "place", "a closed task opened by its link is a page");
+  delete globalThis.window;
+});
+
 test("Settings over the second row goes back to it, and Back there steps up the list, never back to Settings", () => {
   globalThis.window = browser();
   recordPlace("#task=1", "push"); recordPlace("#task=2", "push");

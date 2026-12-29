@@ -120,7 +120,7 @@ WORKFLOW_KEYS = {
     'zoho_monthly_invoices': {'type', 'title', 'connector_id', 'customers', 'customer_ids',
                               'every_minutes', 'daily_at', 'cron', 'on_startup'},
     'agent': {'type', 'title', 'skill', 'prompt', 'cwd', 'model', 'effort', 'access', 'uses', 'ask_first', 'done_when', 'browser',
-              'flow', 'repair', 'goal', 'show_result', 'on_mail', 'every_minutes', 'daily_at', 'cron', 'on_startup'},
+              'flow', 'repair', 'goal', 'keep_open', 'show_result', 'on_mail', 'every_minutes', 'daily_at', 'cron', 'on_startup'},
 }
 
 
@@ -206,6 +206,8 @@ def compose_workflow(store, ask: str, llm, answers: dict = None) -> dict:
         typ = raw['type']
         cfg = {k: v for k, v in raw.items() if k in WORKFLOW_KEYS[typ]}
         if not isinstance(cfg.get('show_result'), bool): cfg.pop('show_result', None)
+        if cfg.get('keep_open') is True: cfg.pop('show_result', None)
+        else: cfg.pop('keep_open', None)
         if not str(cfg.get('title') or '').strip(): return {'error': AGAIN.format('a routine')}
         schedules = [k for k in ('every_minutes', 'daily_at', 'cron', 'on_startup') if cfg.get(k)]
         if not schedules and not str(cfg.get('on_mail') or '').strip():      # a job a mail starts needs no clock

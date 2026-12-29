@@ -1,4 +1,5 @@
 import { label } from "./buttons.js";
+import { routineOutcome, routineOutcomes } from "./routineOutcome.js";
 import { decided, notDone, stepState, viewOf } from "./cardView.js";
 import { whyFailed } from "./stepWhy.js";
 import { asksLine, asksOf, asksTitle, isAsks } from "./questionsCard.js";
@@ -422,8 +423,8 @@ const present = (review) => {
   // ...and a routine or report built from its instructions (no script): what it will do, and the skill or template it was built from, cited
   const adds = proposal?.adds_skill;
   const automaticEmail = proposal?.auto_email_to ? [{ label: "Automatic email recipients", now: String(proposal.auto_email_to) }] : [];
-  const resultRows = proposal?.kind !== "report" && typeof proposal?.show_result === "boolean"
-    ? [{ label: "After success", now: proposal.show_result ? "Keep the result until I read it" : "Clear the task when the work is done" }]
+  const resultRows = proposal?.kind !== "report" && routineOutcome(proposal)
+    ? [{ label: "After success", now: routineOutcomes[routineOutcome(proposal)] }]
     : [];
   // ...a routine or report built from its instructions (no script): what it will do, and the skill or template it was built from, cited -
   // and the skill it uses, where its press adds it to his skills, in its own box on this one card (adds_skill)

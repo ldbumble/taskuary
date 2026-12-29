@@ -199,12 +199,13 @@ def scripts(cmd: str, cwd: str = '') -> list:
     "The script files a line runs, and the ones beside them they name (an import, a file read by its name) - what a yes to the line was a yes to."
     import re
     from pathlib import Path
+    # ...asked of os.path: a word longer than a file name may be raises from Path.is_dir on a Mac (the full suite, 2026-12-28)
     toks = [(a or b or c).strip() for a, b, c in re.findall(r'"([^"]+)"|\'([^\']+)\'|([^\s;&|()<>]+)', str(cmd or ''))]
     def at(base, t):
         try: return (Path(base or '.') / t).resolve()
         except (OSError, ValueError): return None
-    here = [Path(cwd or '.'), *(d for t in toks if (d := at(cwd, t)) and d.is_dir())]
-    todo, seen = [p for t in toks for b in here if (p := at(b, t)) and p.suffix.lower() in SCRIPTS and p.is_file()], {}
+    here = [Path(cwd or '.'), *(d for t in toks if (d := at(cwd, t)) and os.path.isdir(d))]
+    todo, seen = [p for t in toks for b in here if (p := at(b, t)) and p.suffix.lower() in SCRIPTS and os.path.isfile(p)], {}
     while todo and len(seen) < 200:
         if (p := todo.pop()) in seen: continue
         try: seen[p] = p.read_text(encoding='utf-8', errors='replace')
@@ -411,8 +412,8 @@ def own_tool(server: str) -> bool:
 def at_our_door(server: str) -> bool:
     """Is this a vendor's MCP server an agent reaches only through Taskuary (remotemcp.rpc - no agent's config holds one any other way,
     sandboxsetup): each call of it is judged at that door, as a connector's is, and is never a second card here."""
-    from .remotemcp import MCPS
-    return server in MCPS
+    from .remotemcp import type_of
+    return bool(type_of(server))
 
 
 def _mcp(store, cli: str, server: str, tool: str, tid=None, args=None) -> tuple:
@@ -825,8 +826,28 @@ LAUNCHER = b'-m taskuary.gate'          # ...in every launcher folder() writes (
 
 def is_gate(p) -> bool:
     "Is this file one of the launchers folder() writes - never the real program."
-    try: return LAUNCHER in Path(p).read_bytes()[:400]
+    try:
+        with open(p, 'rb') as f:
+            head = f.read(400)
+            f.seek(max(0, os.fstat(f.fileno()).st_size - 1500))
+            return LAUNCHER in head or LAUNCHER in f.read()
     except OSError: return False
+
+
+def exe_of(d, n: str) -> bytes:
+    """THE WINDOWS LAUNCHER, A PROGRAM AND NOT A .cmd: cmd.exe reads a batch file's line before the file does, so a `|` or `&` inside an argument
+    PowerShell passed unquoted (gh's own --jq '{a:[.b[]|{c}]}') ended the command there - "'{c' is not recognized" (11 tasks in two weeks, found
+    2026-12-28). pip's own script launcher (launcher/, distlib's): the interpreter's line and a zip it runs, its arguments untouched. Packaged,
+    the interpreter is Taskuary.exe, which runs a module only by -m (desktop.as_module)."""
+    import io, platform, zipfile
+    stub = Path(__file__).parent / 'launcher' / ('t64-arm.exe' if platform.machine().upper() == 'ARM64' else 't64.exe')
+    root, at = str(Path(__file__).resolve().parent.parent), str(d)
+    line = f'"{sys.executable}"' + (f' -m taskuary.gate "{at}" {n}' if getattr(sys, 'frozen', False) else '')
+    z, info = io.BytesIO(), zipfile.ZipInfo('__main__.py', (2026, 1, 1, 0, 0, 0))      # ...one date, so the same launcher is the same bytes
+    with zipfile.ZipFile(z, 'w') as f:
+        f.writestr(info, f"import os, sys\nsys.path.insert(0, {root!r})\nos.environ['PYTHONPATH'] = {root!r} + os.pathsep + os.environ.get('PYTHONPATH', '')\n"
+                         f"from taskuary import gate     # {LAUNCHER.decode()}\nsys.exit(gate.main([{at!r}, {n!r}, *sys.argv[1:]]))\n")
+    return stub.read_bytes() + f'#!{line}\r\n'.encode() + z.getvalue()
 
 
 def folder() -> str:
@@ -840,6 +861,7 @@ def folder() -> str:
         d.mkdir(parents=True, exist_ok=True)
         for n in gated():
             _write(d / f'{n}.cmd', f'@set "PYTHONPATH={root};%PYTHONPATH%"\r\n@"{py}" -m taskuary.gate "%~dp0." {n} %*\r\n')
+            if os.name == 'nt': _write(d / f'{n}.exe', exe_of(d, n))
             _write(d / n, f'#!/bin/sh\nPYTHONPATH="{root.replace(chr(92), "/")}:$PYTHONPATH" exec "{py.replace(chr(92), "/")}" -m taskuary.gate '
                           f'"$(dirname "$0")" {n} "$@"\n', 0o755)
         _DIR['d'] = str(d)
@@ -848,11 +870,12 @@ def folder() -> str:
     return _DIR['d']
 
 
-def _write(p, text: str, mode: int = None):
+def _write(p, text, mode: int = None):
+    b = text if isinstance(text, bytes) else text.encode('utf-8')
     try:
-        if p.read_text(encoding='utf-8') == text: return
+        if p.read_bytes() == b: return
     except OSError: pass
-    p.write_text(text, encoding='utf-8', newline='')
+    p.write_bytes(b)
     if mode: os.chmod(p, mode)
 
 
@@ -950,6 +973,7 @@ def git(gate: str, args: list) -> int:
 
 def main(argv: list = None) -> int:
     gate, name, *args = sys.argv[1:] if argv is None else argv
+    if args and args[0].lower() == str(Path(gate) / f'{name}.exe').lower(): args = args[1:]     # ...packaged, the launcher names itself first (exe_of)
     # ...ITS OWN LINES IN UTF-8, as the program's beside them are: Windows wrote them in the console's code page, so a "€3.60" the page named came
     # to the agent - and to his step row - as "?3.60" in the middle of agent-browser's own UTF-8 (walk 11)
     for f in (sys.stdout, sys.stderr):

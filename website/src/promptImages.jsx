@@ -71,8 +71,6 @@ export function usePromptImages({ files: anyFile = false } = {}) {
   // ...`cleared` counts the clears: a press held for files that a clear then took away is not made (useSendWhenUp)
   const [cleared, setCleared] = useState(0);
   const clear = useCallback(() => { setImgs([]); setErr(""); setCleared((n) => n + 1); setPending((cur) => { cur.forEach((p) => dropped.current.add(p.key)); return []; }); }, []);
-  // ...and files a send could not take, put back in front of what was added since (a task chat's failed line)
-  const put = useCallback((files) => setImgs((cur) => [...files.filter((f) => !cur.some((c) => c.path === f.path)), ...cur]), []);
   // a paste that carries an image (or, with `files`, any file) and no words is that file; anything else pastes as it always did (promptPaste)
   const onPaste = useCallback((e) => {
     const files = pastedFiles(e.clipboardData, takes);
@@ -83,7 +81,7 @@ export function usePromptImages({ files: anyFile = false } = {}) {
     if (files.length) { e.preventDefault(); add(files); }
   }, [add, takes]);
   const onDragOver = useCallback((e) => { if ([...(e.dataTransfer?.types || [])].includes("Files")) e.preventDefault(); }, []);
-  return { imgs, pending, paths: imgs.map((i) => i.path), busy: pending.length > 0, cleared, err, add, remove, clear, put, files: anyFile, drop: { onPaste, onDrop, onDragOver } };
+  return { imgs, pending, paths: imgs.map((i) => i.path), busy: pending.length > 0, cleared, err, add, put: (more) => setImgs((cur) => [...cur, ...more]), remove, clear, files: anyFile, drop: { onPaste, onDrop, onDragOver } };
 }
 
 // SEND WAITS FOR ITS FILES (2026-11-18): Enter pressed while a picked file was still uploading sent the words without it - the file then
@@ -98,7 +96,9 @@ export function useSendWhenUp(pics, send) {
     if (!pics?.err && held === pics?.cleared) send();
   }, [busy]);   // ...on the change alone: the send of that render reads what it holds then
   const go = useCallback(() => { if (busy) { want.current = pics?.cleared; setWaiting(true); return; } send(); }, [busy, send, pics?.cleared]);
-  return { go, waiting };
+  // ...and let go of where its box no longer speaks to whom it was pressed for: the words and the files stay, unsent
+  const drop = useCallback(() => { want.current = null; setWaiting(false); }, []);
+  return { go, waiting, drop };
 }
 
 // the paperclip: opens the file picker - images only, or any file where the box takes them

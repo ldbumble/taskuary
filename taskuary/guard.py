@@ -236,6 +236,7 @@ OWNER_ONLY = (
      "a pending reply - its words, recipients and attachments - is the owner's; an agent drafts through --reply"),
     (r'POST', r'^/api/concierge/[a-z/]+$', "the owner's chat with the assistant"),
     (r'POST', r'^/api/assistant/dock/new$', "starting the assistant's conversation over is the owner's press"),
+    (r'POST', r'^/api/metachat/(turn|focus|line/[^/]+)$', "what is said and pressed in MetaChat is the owner's own"),
     (r'POST', r'^/api/walk/(start|next|back|open|leave)$', "the walk's moves are the owner's presses, as /api/concierge/next was - a leave closes the row"),
     (r'POST', r'^/api/assistant/(dock|doorways(/listens|/test)?|ideas/[^/]+/[^/]+)$', "the assistant's dock, doorways and ideas"),
     (r'POST|PATCH', r'^/api/tasks(/purge-dropped|/\d+)?$', 'making, editing and purging tasks'),
@@ -297,6 +298,8 @@ def _key(server: dict, label: str) -> bytes:
 
 # the routes a file is read by: the page's pictures and Downloads (server.FILE_COOKIE), and all the desktop window saves (desktop.save_download)
 FILE_READS = ('/api/attachments/', '/api/task-artifacts/', '/api/task-outputs/')
+CARD_FILE = re.compile(r'/api/reviews/\d+/attachment')      # ...and a file on a card: that one address, never the rest of a review's
+def is_file(path: str) -> bool: return path.startswith(FILE_READS) or bool(CARD_FILE.fullmatch(path))
 
 def file_key(server: dict) -> str:
     """The cookie a page's pictures and downloads are read by (server.FILE_COOKIE): keyed by the owner token, never the token itself (red team

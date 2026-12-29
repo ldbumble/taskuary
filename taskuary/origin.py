@@ -358,14 +358,21 @@ def _drop_stale_hold(store, t: dict, why: str):
     store._exec('UPDATE task SET Tags=? WHERE TaskId=?', (','.join(x for x in tags if x != HOLD_TAG) or None, t['TaskId']))
     store.audit('task', t['TaskId'], 'hold_cleared', 'agent', 'agent', detail={'why': why})
 
-def raise_to(store, tid: int, to: str, actor: str):
-    "The owner's say-so: everything on the task so far counts as `to`, and everyone who wrote it since his last press is trusted (senders.vouch)."
+def raise_to(store, tid: int, to: str, actor: str, seen: str = ''):
+    """The owner's say-so: everything on the task so far counts as `to`, and everyone who wrote it since his last press is trusted (senders.vouch).
+    `seen`: the messages the Trust he pressed was drawn for (senders.unvouched): others there by now, and nobody is trusted (senders.Moved)."""
     if to not in ('trusted', 'owner'): raise ValueError(f'cannot raise a task to {to!r}')
-    ms = store.list_messages(tid); last = max((m['MessageId'] for m in ms), default=0)
-    # ...never whom an earlier press covered: one he has since taken back in Settings stays taken back unless they write again
-    senders.vouch(store, filter(senders.since(store.get_task(tid) or {}), ms))
-    # ...every line on it now is what he vouched for: none joined late any more (senders.since)
-    store.update_task(tid, {'TrustedThrough': last, 'JoinedLate': None, 'OriginBase': 'owner' if 'owner' in (to, (store.get_task(tid) or {}).get('OriginBase')) else to}, actor)
+    with store.one_write():
+        t, ms = store.get_task(tid) or {}, store.list_messages(tid)
+        if seen and seen != senders.unvouched(t, ms):
+            from .ingest import is_ours
+            who = dict.fromkeys(str(m.get('FromEmail') or m.get('FromName') or 'this sender') for m in filter(senders.since(t), ms) if not is_ours(m))
+            raise senders.Moved(f"The messages here changed since, so nobody was trusted. A press now trusts {', '.join(who) or 'nobody new'}.")
+        last = max((m['MessageId'] for m in ms), default=0)
+        # ...never whom an earlier press covered: one he has since taken back in Settings stays taken back unless they write again
+        senders.vouch(store, filter(senders.since(t), ms))
+        # ...every line on it now is what he vouched for: none joined late any more (senders.since)
+        store.update_task(tid, {'TrustedThrough': last, 'JoinedLate': None, 'OriginBase': 'owner' if 'owner' in (to, t.get('OriginBase')) else to}, actor)
     store.audit('task', tid, 'origin_raised', actor, detail={'to': to, 'through': last})
     of_task(store, tid)
 
@@ -477,7 +484,7 @@ def hold(store, tid) -> dict | None:
 # from any process. The cold rail after a restart judged every open task's senders afresh, ~4 s of its first pile (2026-11-24)
 # ...and the rules it was judged BY: a stored hold outlives an update, so a change to who counts as trusted (the mail-proof rule, 2026-11-24)
 # moves this and every task is judged again on its next read
-RULES = 9
+RULES = 11
 _SIG = """SELECT t.Status, t.TrustedThrough, t.JoinedLate, t.OriginBase, t.Tags, (SELECT COUNT(*) FROM message WHERE TaskId=t.TaskId) n,
     (SELECT MAX(MessageId) FROM message WHERE TaskId=t.TaskId) m, (SELECT Gen FROM change_gen WHERE Tbl='trust') g,
     (SELECT json_array(MAX(r.RouteId), SUM(length(IFNULL(x.Danger, '')) + length(IFNULL(x.MailMetaJson, ''))), (SELECT COUNT(*) FROM attachment a
@@ -570,6 +577,7 @@ def released(store, was: set) -> list:
     for tid in was: store._exec('DELETE FROM origin_hold WHERE TaskId=?', (int(tid),))
     return [tid for tid in sorted(was) if not hold(store, tid)]
 def _hold(store, tid: int, t: dict, msgs=None) -> dict | None:
+    "...`seen`: the messages a press of its Trust covers, as one name (senders.unvouched)."
     msgs = store.list_messages(tid) if msgs is None else msgs
     if of_task(store, tid, msgs)[0] != 'stranger': return None
     # ...a machine's mail too, where this task's own start was held for its sender (senders.can_hold): the reason and its Trust, never a blank task
@@ -588,17 +596,17 @@ def _hold(store, tid: int, t: dict, msgs=None) -> dict | None:
     named = f'{who} ({addr})' if '@' in addr and addr.lower() not in who.lower() else who
     from .categories import automated
     unverified = getattr(said.get(m.get('MessageId')), 'unverified', False) or (automated(m) and senders.auth(m) != 'pass')     # ...a machine's mail is known only by the server's word
-    r = risk(store, mids, m)
+    r, seen_ = risk(store, mids, m), senders.unvouched(t, msgs)
     if m.get('Channel') == 'github':
         from . import strangerpr
         who = str(m.get('FromName') or who)
         line = f"@{who} needs your approval for this task."
         if reason := strangerpr.unavailable(store, tid, mids): r = f'{r} {reason}'
         return {'line': f'{line} {r}', 'joined': f'{line} {r}', 'risk': r, 'person': offer['person'], 'org': None,
-                'who': who, 'mids': mids, 'after': 'Trust applies to the current task only. Future pull requests are checked separately.'}
+                'who': who, 'mids': mids, 'seen': seen_, 'after': 'Trust applies to the current task only. Future pull requests are checked separately.'}
     # ...said whole once here, and once for a thread an agent already worked (JOINED_LINE): every surface shows one of these two, never its own
     return {'line': held_said(UNVERIFIED_LINE if unverified else HELD_LINE, named, r), 'joined': held_said(JOINED_LINE, who, r), 'risk': r,
-            'person': offer['person'], 'org': offer.get('org'), 'who': who, 'mids': mids, 'after': TRUST_AFTER}
+            'person': offer['person'], 'org': offer.get('org'), 'who': who, 'mids': mids, 'seen': seen_, 'after': TRUST_AFTER}
 
 
 # HIS OWN WORDS ON HIS OWN TASK ARE NEVER HELD BEHIND A SENDER'S TRUST (design round 4, H4: "Push it now" on his own code task waited on "Trust

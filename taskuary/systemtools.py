@@ -157,6 +157,11 @@ def entry(name: str, cards=()) -> dict:
     from .agenttools import ANNOTATIONS
     from .webtools import portable
     d, s = spec(name)
+    # ...several of its kind: which one is a field the call needs, so its choices stand on the field (14 calls refused in a week for leaving it out)
+    from .docsync import choices
+    mine = list({c['ConnectorId']: c for c, kinds in cards if type_of(name) in kinds}.values())
+    if len(mine) > 1 and 'connector_id' in s['properties']:
+        s = {**s, 'properties': {**s['properties'], 'connector_id': {**CONNECTOR, 'description': f'which connection: {choices(mine)}. A read with none tries each; a write needs it'}}}
     return {'name': name, 'description': d + (f' On {w}.' if (w := on(name, cards)) else ''), 'inputSchema': portable(s),
             'annotations': ANNOTATIONS['propose' if writes(name) else 'reach'], '_meta': {'anthropic/alwaysLoad': True}}
 

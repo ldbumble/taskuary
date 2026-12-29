@@ -11,6 +11,7 @@
 // folded; the bar is Back and Next. A phone's stacked sections keep the row as it was
 import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Box, Typography } from "@mui/material";
+import { lineName } from "./answerAgent.js";
 import { label as btn } from "./buttons.js";
 import { AttachChip, usePromptImages } from "./promptImages.jsx";
 import { PromptBox } from "./AgentSummary.jsx";
@@ -66,7 +67,7 @@ export function ItemAsk({ ask, hand = null, onHand = null, agent = false, hint =
   const send = async () => {
     const q = words.get().trim();
     if (!q || busy || pics.busy) return;
-    const id = `l${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`, files = pics.paths;
+    const id = lineName(), files = pics.paths;
     setBusy(true); setErr(""); words.set("");
     setSent({ id, text: q, files, at: new Date(), came: hand?.items?.[0]?.title || title || "" });
     try {

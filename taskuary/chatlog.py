@@ -350,11 +350,13 @@ def _drawn(r: dict) -> bool:
     """A row of another card (`held`: a row of a card of many, a step on the card he pressed) is drawn on that card; every other card where it
     was raised, whatever else waits (the owner, 2026-12-01: "show where it raised like everything else"). And a
     letter that never had words is no card he saw (walk 4, 2026-11-19: a greyed "Subject / Attach a file / Send" stood where a newer draft
-    replaced an empty one): once it is not his to press it draws nowhere."""
+    replaced an empty one): once it is not his to press it draws nowhere - but one HE pressed, with any verb there is, always stays (his Copy, 2026-12-28)."""
     if r['Kind'] != 'card': return True
     b = json.loads(r['Body'] or '{}')
     was = b.get('was') or r.get('View') and (json.loads(r['View']).get(str(b.get('review'))) or {}).get('was')      # ...a settled one's, its View's
-    return not (b.get('what') in ('draft', 'draft_reply', 'slot') and not was and r['State'] not in ('pending', 'approved', 'edited', 'sent'))
+    from .verdicts import VERB2STATUS
+    kept = {'pending', 'sent', *VERB2STATUS.values()} - {'closed_unsent'}
+    return not (b.get('what') in ('draft', 'draft_reply', 'slot') and not was and r['State'] not in kept)
 
 
 def _item(r: dict) -> dict:
@@ -636,11 +638,13 @@ def _read(store, tid: int, level: str = None, ending: bool = False, also=None, c
     # one a turn at work went on under (`cont`), nor his Stop; a press on a card is said by its card and is no row here
     for a, b in zip(out, out[1:]):
         if a['kind'] == 'press' and b['kind'] == 'turn' and b.get('cont') is None and not (a.get('stop') or a.get('skill')): a['woke'] = True
+    from . import senders
     from .origin import QUIET_LINE, quiet
     if any(x['kind'] == 'arrival' for x in out) and (q := quiet(store, tid)):
+        seen = senders.unvouched(store.get_task(int(tid)) or {}, store.list_messages(int(tid)))
         for x in out:
             # ...with its way on (rule 4: no dead ends): his Trust on that line, the one Trust press, which hands its agent what was kept
-            if x['kind'] == 'arrival' and x.get('mid') in q: x['kept'], x['trust'] = QUIET_LINE, f"Trust {x.get('who') or 'this sender'}"
+            if x['kind'] == 'arrival' and x.get('mid') in q: x['kept'], x['trust'], x['seen'] = QUIET_LINE, f"Trust {x.get('who') or 'this sender'}", seen
     # ...`over`: A TURN THE LOG HOLDS AT WORK WHILE NOTHING WORKS IS DRAWN OVER, AT ITS LEVEL (CI, 2026-12-07: a long task's first open, read
     # before the worker wrote its last turn over (rest), sent that turn whole - every diff and output - as one at work, and said it done)
     if over: out = [{**x, 'state': 'done'} if x['kind'] == 'turn' and x.get('state') in LIVE else x for x in out
@@ -765,7 +769,8 @@ def _heard(store, tid: int, new: list, at: float) -> None:
         if k == 'line':
             # ...heard at his press, a beat before its row is filed (general.take_line): its place is taken now, its words come with the row (filed)
             c = store._one('SELECT * FROM comment WHERE TaskId=? AND LineId=? ORDER BY CommentId DESC LIMIT 1', (tid, r))
-            put(store, tid, 'line', r, {'at': c['CreatedAt'], **general.his_line(c)} if c else {'text': ''}, src=f"comment:{c['CommentId']}" if c else 'heard', at=at)
+            # ...one sent again (Try again) stands at the time he first sent it
+            put(store, tid, 'line', r, {**({} if _row(store, tid, r) else {'at': c['CreatedAt']}), 'err': '', **general.his_line(c)} if c else {'text': ''}, src=f"comment:{c['CommentId']}" if c else 'heard', at=at)
         elif k == 'mail' and (b := mails.get(r)): put(store, tid, 'arrival', f'm:{r}', b, src=f'message:{r}', at=at)
         elif k == 'press' and (m := presses.get(r)):
             put(store, tid, 'press' if m.get('press') else 'note', f'p:{r}', {'at': m['createdAt'], 'text': m['content'][0]['text'],
@@ -1109,6 +1114,11 @@ def _upsert(store, tid: int, sid: str, f: dict, u: dict) -> None:
             d = last['_meta']['terminal_output_delta']
             d['data'] = (str(d.get('data') or '') + str(u['_meta']['terminal_output_delta'].get('data') or ''))[:OUT_KEEP]
         else: e['ups'].append({**u, '_meta': {**(u.get('_meta') or {})}} if chunky else u)
+        # ...and an answer of ours its agent never read is known here, whatever road the call came by (agenttools.ended)
+        if u.get('status') in ('completed', 'failed'):
+            from .agenttools import ended
+            meta = {k: v for x in e['ups'] for k, v in (x.get('_meta') or {}).items()}
+            ended(store, tid, {'name': (meta.get('taskuary') or {}).get('tool'), **{k: v for x in e['ups'] for k, v in x.items() if v}, '_meta': meta}, u['status'] == 'completed')
     elif kind in _MSG:
         unnamed = not u.get('messageId')
         if unnamed and f['last'] != (kind, True): f['k'] += 1
@@ -1448,7 +1458,7 @@ def _waits_from(store, tid: int):
     "When his oldest line still waiting for the agent was typed (epoch), or None - what comes in after it waits with it (came_in)."
     from . import general
     led = {r['Ref'] for r in store._rows("SELECT Ref FROM heard WHERE TaskId=? AND Kind='line'", (int(tid),))}
-    ws = [w for w in general.waiting_lines(store, int(tid)) if (w.get('line') or '') not in led]      # ...one already heard is in the chat
+    ws = [w for w in general.waiting_lines(store, int(tid), shown=True) if (w.get('line') or '') not in led]      # ...one already heard is in the chat
     return min(_when(w['at']) for w in ws) if ws else None
 
 
@@ -1520,7 +1530,6 @@ def handed(store, tid: int, at: float = None) -> None:
 
 
 TRIAGE_HOLD = 60.0               # seconds a message still in triage holds later ones by the box (came_in)
-def card_waits(store, tid: int) -> bool: return card_from(store, tid) is not None
 def _card_rows(store, tid: int) -> list:
     "The review rows of the cards of the one line that wait in task `tid`'s chat."
     from . import cardqueue, proposals
@@ -1958,10 +1967,10 @@ class filing:
         if not n: advance_soon(self.store, self.k[1], whole=whole)
 _RAISED: dict = {}        # (store id, task, thread) -> the reviews a call that waits at its card raised while it filed (raise_card)
 _DEPTH: dict = {}         # (store id, task, thread) -> how deep that thread's own filings go: its raises are written as the last one ends
-def raising(store, tid, rid) -> bool:
-    """Is card `rid` still being raised by the call that waits at it - its review written, its row and its waiter not yet (filing) - on another
+def raising(store, tid, rid=None) -> bool:
+    """Is card `rid` (any, where none is named) still being raised by the call that waits at it - its review written, its row and its waiter not yet (filing) - on another
     thread? The call's own thread pressing what it raised (a routine's step he always approves) races nothing."""
-    with _SOON_LOCK: return any(int(rid) in v for k, v in _RAISED.items() if k[:2] == (id(store), int(tid)) and k[2] != threading.get_ident())
+    with _SOON_LOCK: return any(rid is None or int(rid) in v for k, v in _RAISED.items() if k[:2] == (id(store), int(tid)) and k[2] != threading.get_ident())
 _FILED: dict = {}         # (store id, task) -> the pass (advance_soon's `whole`) asked for while it filed: queued once, at its end
 
 
@@ -2415,7 +2424,9 @@ def asked_in(store, tid: int, turns: list) -> dict:
     from . import workerstate as ws
     if not turns: return {}
     evs = ws.events(store, int(tid))
-    live = {r['request_id'] for r in ws.status(store, int(tid))['requests']}
+    # ...off the task's whole record, as the box and the rail read it (taskstate.open_question): a run that failed under his answer left the box
+    # asking again and this card "Answered" - the newest run's own word held no question (Codex's fifth review)
+    live = {r['RequestId'] for r in ws.task_requests(store, int(tid))}
     from .conversation import ep
     ids, seen, n, out, said, lines = {t['id'] for t in turns}, set(), {}, {}, {}, None
     for i, e in enumerate(evs):
@@ -2439,7 +2450,8 @@ def asked_in(store, tid: int, turns: list) -> dict:
             if not got and lines is None: lines = ws.his_lines(store, tid)
             said_ = (got.get('Text') or '') if got else next((w for at, w in lines if at >= ep(e['CreatedAt']) and w), '')
         else: said_ = ''
-        out.setdefault(on if on in ids else turns[-1]['id'], []).append({'request_id': rid, 'text': e['Text'], 'choices': choices, 'open': open_, 'answer': said_})
+        out.setdefault(on if on in ids else turns[-1]['id'], []).append({'request_id': rid, 'text': e['Text'], 'choices': choices, 'open': open_, 'answer': said_,
+                                                                            'target': ws.ask_id(e)})
     return out
 
 
@@ -2521,14 +2533,18 @@ def beside(store, tid: int, out: list, at_work: bool, hold_, ending: bool = Fals
     # ask, so a coding task's hand-over is shown him as a chat's is: read only from the chat's own state, which a coding task reads once
     # at its opening, its page never drew (the design loop, 2026-11-20)
     from . import browserview
+    # ...WHAT HIS LINE IN THE BOX ANSWERS, by its asking's name: the question drawn here - its agent's, or its questions card - never a step on a page
+    from . import proposals, workerstate
+    drawn = {c.get('review') for x in out for c in ([x] if x['kind'] == 'card' else x.get('cards') or []) if c.get('status') == 'pending'}
+    answers = ask.get('target') if ask and not workerstate.page_step(ask) else next((f"rv{r['ReviewId']}" for r in proposals.asks_waiting(store, tid) if r['ReviewId'] in drawn), None)
     pg = browserview.pane(store, tid, getattr(lv, 'sid', '') or getattr(live, 'sid', '') or '', ask)
     return {'pending': pend, 'needsOwner': pg['waits'], 'page': pg if pg['sid'] else None, 'now': now, 'later': later, 'dropped': [d for d in dropped if d], 'working': at_work,
-            'started': general.turn_started(None, tid, out) if at_work else None, 'asking': ask, 'asked': asked_in(store, tid, turns), 'live': codingchat.live_of(lv),
+            'started': general.turn_started(None, tid, out) if at_work else None, 'asking': ask, 'answers': answers, 'asked': asked_in(store, tid, turns), 'live': codingchat.live_of(lv),
             # ...each card that is a set under tabs (cardqueue.sets) - none on a task a stranger's words hold: no card waits there
             'letters': letters, 'idle': idle, 'queue': {'sets': {} if hold_ and origin.keeps_him(store, tid) else cardqueue.sets(store, tid)},
             # ...AND A HOLD IS NEVER SAID UNDER A TURN AT WORK (the owner's live task, 2026-12-08: "working" and its dots, and under them "You have
             # not trusted ... until you do" - a read begun before his Trust judged the hold, and found the turn his press started at work): the turn
             # is the foot of the chat while it works; a hold that still stands is said once it ends
-            'hold': {**{k: hold_[k] for k in ('line', 'person', 'org')}, **({'line': hold_.get('joined') or hold_['line']} if turns else {})}
+            'hold': {**{k: hold_[k] for k in ('line', 'person', 'org', 'seen')}, **({'line': hold_.get('joined') or hold_['line']} if turns else {})}
                     if hold_ and not at_work else None,
             'ran': bool(turns)}

@@ -87,13 +87,15 @@ def asking(store, task: dict, session=None) -> dict | None:
     its saved question, `resting`: typing answers it as the next turn. A step handed over on a page that has closed since says so (browsergate)."""
     from . import acpcoding, browsergate, general
     tid = task['TaskId']
+    # ...`line`: his answer is his next line, drawn as one (workerstate.takes_line)
+    shown = lambda q: browsergate.shown_ask(q and {**q, 'line': workerstate.takes_line(store, tid, q['target'])}, (store, tid))
     # ...a chat's live run that asks nothing of its own leaves the question its task still holds standing (open_question); a pane's screen is its own
-    if (s := session or workerstate._live(tid)) and ((q := workerstate.asking_of(store, s)) or not general.handles(task)): return browsergate.shown_ask(q, (store, tid))
+    if (s := session or workerstate._live(tid)) and ((q := workerstate.asking_of(store, s)) or not general.handles(task)): return shown(q)
     rests =general.handles(task) or acpcoding.idled(tid, store)
     # ...a task he closed asks nothing (walk 5, 2026-11-22: "Answer the agent's question..." stood in the box of a task he had marked done) - his
     # typing reopens it, as a new line
     if task.get('Status') in ('done', 'dropped'): return None
-    return browsergate.shown_ask({**q, 'resting': True}, (store, tid)) if rests and (q := open_question(store, tid)) else None
+    return shown({**q, 'resting': True}) if rests and (q := open_question(store, tid)) else None
 
 
 def browser_acts(store, tid: int) -> list:
@@ -134,19 +136,17 @@ def _standing(store, tid, key: str = None) -> dict:
     from . import checkback, waiton, watch
     t = store.get_task(int(tid)) or {}
     out = {'waits_on': None, 'who': '', 'what': [], 'since': None, 'next': None, 'closed': not t or t.get('Status') in ('done', 'dropped'),
-           'them': [], 'check': None, 'rids': [], 'watch': '', 'left': []}
+           'them': [], 'check': None, 'rids': [], 'watch': '', 'left': [], 'checking': False}
     if out['closed']: return out
     out['watch'] = watch.line(store, t)          # ...what a watch on it waits for, whoever's move it is now
     cb, w = checkback.of_task(t), waiton.on_them(store, t)
     out.update(next=cb['at'] if cb else None, them=w, check=cb)
     key = key or TaskState(store, tid=int(tid)).base
     if key == 'working' or retrying(store, tid): return {**out, 'waits_on': 'agent'}
-    say = {card.ANSWER: "the agent's question: {}", card.ON_PAGE: 'a step on the page: {}', card.LAND: '{} question'}
+    say = {card.ANSWER: "the agent's question: {}", card.ON_PAGE: 'a step on the page: {}', card.PERMIT: 'a permission in its terminal: {}', card.LAND: '{} question'}
     # ...a failed card that offers Try again is his too (walk 28: never "agent done" over it); WHETHER one of the line waits is its chat's card row
-    on = card.on_row(store, tid)
     cards = card.waiting(store, tid)
-    mine = [c for c in cards if c['state'] == 'failed' or c['state'] == 'pending' and
-            (c['kind'] in (card.TRUST, card.ANSWER, card.ON_PAGE) or on & set(c['rids']))]
+    his = card.his(store, tid, cards); mine = [c for c in his if c['state'] != card.CHECK]
     # ...each card with the buttons it draws where it has no Send (card.presses): a Copy-only draft read "ready for your Send" in the brief
     what = [say.get(c['kind'], '{}').format(c['what']) + (f' ({card.press_words(c)})' if c['kind'] == card.SEND and 'approve' not in c['presses'] else '')
             for c in mine if c['what']]
@@ -156,10 +156,8 @@ def _standing(store, tid, key: str = None) -> dict:
     # A decision may have left the action with the agent or awaiting a receipt check.
     if active := [c for c in cards if c['state'] in ('handed', 'pressed')]:
         return {**out, 'waits_on': 'agent', 'what': [c['what'] for c in active]}
-    from . import cardqueue
-    if checks := cardqueue.state(store, tid).get('checks'):
-        return {**out, 'waits_on': 'you', 'what': [card.NOT_CONFIRMED], 'rids': checks}
-    if cb and str(cb['at']) <= f'{datetime.now():%Y-%m-%d %H:%M:%S}': return {**out, 'waits_on': 'agent', 'what': [f"its check-back: {cb['what']}"], 'since': cb['at']}
+    if his: return {**out, 'waits_on': 'you', 'what': [card.NOT_CONFIRMED], 'rids': [r for c in his for r in c['rids']]}
+    if cb and str(cb['at']) <= f'{datetime.now():%Y-%m-%d %H:%M:%S}': return {**out, 'waits_on': 'agent', 'what': [f"its check-back: {cb['what']}"], 'since': cb['at'], 'checking': True}
     # ...their line came in and its agent has not read it to a turn's end: the agent's move, the wait still standing (waiton.settle)
     if (a := next((x for x in w if x['answered']), None)):
         return {**out, 'waits_on': 'agent', 'what': [f"{a['who']}'s reply to read"], 'since': a['answered'].get('CreatedAt')}
@@ -171,6 +169,23 @@ def _standing(store, tid, key: str = None) -> dict:
         if not w: return {**out, 'waits_on': 'them', 'who': 'GitHub', 'what': [x['what'] for x in left], 'left': [x['what'] for x in left]}
     if w: return {**out, 'waits_on': 'them', 'who': w[0]['who'], 'what': [x['what'] for x in w], 'since': w[0]['since']}
     return out
+
+
+def unfinished(store, tid) -> str:
+    """WHAT KEEPS TASK `tid` FROM BEING OVER, in a few words, '' where nothing on record does: whose move it is (standing), else any state but one at rest, else
+    what no state shows - a start in line, words of his not read yet, a to-do, a draft. The one answer to whether a task may be closed with nobody pressing Mark done."""
+    from . import concierge, general, ingest, lanes, remind, workflows
+    st, now = standing(store, tid), TaskState(store, tid=int(tid), queued=store.get_dispatch(int(tid)))
+    if st['closed']: return ''
+    if workflows.cfg_of(workflows.source_of(store, now.t)).get('keep_open') is True: return 'its routine keeps it open for you'
+    if st['waits_on'] or st['them']: return said(st)
+    if st['check'] or st['watch']: return st['watch'] or f"it checks back {remind.when(st['next'])}"
+    if (k := now.key) not in ('yours', 'answered', 'agentdone'): return lanes.word(k)
+    if owed(now.t, k): return lanes.word('owed')
+    if concierge._queued(store, tid): return 'its agent has yet to start'
+    if general.waiting_lines(store, int(tid), shown=True) or store.waiting_notes(int(tid)): return 'its agent has yet to read what waits for it'
+    if ingest.open_todos(store, tid): return 'it has to-dos open'
+    return 'a draft is on it' if store._one("SELECT ReviewId FROM review WHERE TaskId=? AND Status IN ('pending','held')", (int(tid),)) else ''
 
 
 def said(st: dict) -> str:
@@ -396,6 +411,8 @@ class TaskState:
                 # and the rail's hand said it waited on him - nothing did)
                 if parked and not session.get('request') and last_word(store, tid, session.get('sid')) in ('stopped', 'failed'): return 'stopped'
                 # ...and an agent whose turn asked nothing is done for now, never waiting on you (the owner, 2026-11-07) - as it reads once idled out
+                # ...nor is a wall it hit (a rate limit): nothing he could answer lifts it (waitroom.state), and card.waiting names nothing of his
+                if session.get('state') == 'stalled': return 'stopped'
                 if not done_for_now(store, t, session): return 'blocked'
                 return turn_outcome(store, tid) or 'agentdone'
         st = t.get('Status')
@@ -677,7 +694,17 @@ def _status(store, t: dict, k: str, queued) -> dict:
             out = {**words('chat_done'), 'spins': False, **(debate.not_agreed(store, t if 'AgentPair' in t else store.get_task(t['TaskId'])) if t.get('Status') != 'done' else {})}
     # ...A TURN THAT ENDED IS ALL THAT IS KNOWN OF AN OPEN TASK'S AGENT (the owner, 2026-12-27): "agent finished" is said of a task it closed
     elif k == 'agentdone' and t.get('Status') != 'done': out.update(word=lanes.word('chat_done'), hint=lanes.hint('chat_done'))
-    return out
+    return {**out, **_check_words(store, t, k)}
+
+
+def _check_words(store, t: dict, k: str) -> dict:
+    """THE TIME ITS AGENT COMES BACK IS ITS STATUS (the owner, 2026-12-28: "this should be saying checking back if there is a proposed check back
+    time" - his row read "waiting to start" between the hour it named and its start): {word, hint} while nothing nearer waits, else {}."""
+    from . import checkback, remind
+    if k not in (*CHAT_DONE, 'queued') or t.get('Status') == 'done' or not (cb := checkback.of_task(t)): return {}
+    st = standing(store, t['TaskId'], k)
+    if st['checking']: return {'word': 'checking back', 'hint': cb['what']}
+    return {'word': f"checks back {remind.when(cb['at'])}", 'hint': cb['what']} if k != 'queued' and st['waits_on'] is None else {}
 
 
 def owed(t: dict, key: str) -> bool:

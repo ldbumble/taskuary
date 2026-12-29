@@ -148,6 +148,7 @@ CONNECTION_KEYS = frozenset({'base_url', 'site', 'account', 'gateway', 'server',
                              # a tool call carrying its own share/root would walk straight out of the
                              # folder the owner configured, which is the whole authority of those cards.
                              'share', 'root', 'port', 'hostkey', 'private_key',
+                             'max_cost', 'task_budget',      # ...and what an Agent tools card lets a call and a task spend: his numbers, never the caller's
                              'vault',       # ...and an Obsidian card's folder: a call naming its own read any folder's notes as that card
 
                              '_card',       # a tracker's whole card, secret and all (trackers.connection) - only ever the saved one
@@ -975,7 +976,8 @@ def _lazy(module, fn):
 # check(cfg) -> the fields as they will go, each thing it names by NAME with its id (the card says the name, the write runs on the id). It
 # raises ValueError where the write cannot happen as asked (a vendor the books do not have): the agent is answered with that, and no card
 # stands. A check that cannot reach its system says nothing either way - the card stands as asked. A new write executor adds its own here
-CHECKS = {**{t: _lazy('quickbooks', 'check') for t in ('quickbooks_bill', 'quickbooks_expense')}, **{apiwrites.rtype(t): apiwrites.checker(t) for t in apiwrites.types()}}
+CHECKS = {**{t: _lazy('quickbooks', 'check') for t in ('quickbooks_bill', 'quickbooks_expense')}, **{apiwrites.rtype(t): apiwrites.checker(t) for t in apiwrites.types()},
+          **{f'{p}_call': agentmarket.check(p) for p in agentmarket.PROVIDERS}}
 def checked(store, p: dict) -> dict:
     "`p` (a run_tool proposal) as its system's own check reads it; `p` itself where its type declares none or the system cannot be read now."
     if not (fn := CHECKS.get(str(p.get('type') or ''))): return p
@@ -1211,20 +1213,32 @@ def mcp_connection(store, connector_id=None) -> dict:
     return remotemcp.connection(store, connector_id) if connector_id else {}
 
 
+def tool_choices(store, t: str, tid=None) -> list:
+    """The cards an agent's call to tool `t` may run on: on, a tool, and its task's to use (workstreams.may_use) - its own profile's first (the
+    owner, 2026-12-28: "first use the one from same profile of course"), then the untagged ones."""
+    from .store import roles_of
+    from .workstreams import may_use, own_first
+    live = [c for c in store.connectors_by_type(card_of(t)) if c.get('Active') and 'tool' in roles_of(c)]
+    if len(live) < 2 or not tid: return live
+    return own_first(store, tid, [c for c in live if may_use(store, tid, c['ConnectorId'])]) or live
+
+
 def tool_card(store, t: str, connector_id=None, tid=None):
     """THE card an agent's call to tool `t` runs on: the one it names (None when that number is no card), else the one of its type that
     is on and a tool - never the first row, which read one company's books as another's, or refused "not an agent tool" beside the
     card that is one. With none such, the first of the type, for the refusal that says why; ValueError naming them when several are.
     `tid`: the task whose agent calls - of several, the ones its task may use (workstreams.may_use): a card for each profile is no choice."""
-    from .store import roles_of
-    from .workstreams import may_use
+    from .workstreams import of_task, tagger
     if connector_id not in (None, ''): return store.get_connector(int(connector_id))
-    rows = store.connectors_by_type(card_of(t))
-    live = [c for c in rows if c.get('Active') and 'tool' in roles_of(c)]
-    if len(live) > 1: live = [c for c in live if may_use(store, tid, c['ConnectorId'])] or live
+    rows, live = store.connectors_by_type(card_of(t)), tool_choices(store, t, tid)
+    if len(live) > 1 and tid and (mine := of_task(store, int(tid))):
+        tag = tagger(store); live = [c for c in live if tag(c['ConnectorId']) == mine] or live
     if len(live) > 1:
-        raise ValueError(f'{len(live)} {card_of(t)} connections are agent tools - say which with connector_id: '
-                         + ', '.join(f"{c.get('Name') or c['Type']} ({c['ConnectorId']})" for c in live))
+        # ...its way on names the field it lacked: the example call it was answered with lacked it too, so a copy of it was refused again
+        from .agenttools import refusal
+        from .docsync import choices
+        raise ValueError(refusal(f'{len(live)} {card_of(t)} connections are agent tools, and the call named none',
+                                 f'make the same call with connector_id: {choices(live)}'))
     return live[0] if live else (rows[0] if rows else None)
 
 

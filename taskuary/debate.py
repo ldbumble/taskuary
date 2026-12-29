@@ -31,12 +31,13 @@ def auto(store, options=None) -> list:
 
 def due(store, pair, now, turn=None, pick=None, model=None) -> list:
     """Which of a shared task's two agents runs the turn that begins: the one the answer before it woke (`turn` next), else the one asked
-    for (`pick`, `model`), else the agent he started it with - his line goes to his own agent, never to whichever spoke last (the owner,
-    2026-12-20: "shouldn't it be the original model that started it")."""
+    for (`pick`, `model`), else - for anything but his line (`turn` stays) - the one that had the floor, `now`: a turn that failed is its own
+    agent's to try again. His line goes to the agent he started it with, never to whichever spoke last (the owner, 2026-12-20: "shouldn't it be
+    the original model that started it")."""
     a, b = pair
     if (target := (turn or {}).get('next')): return target
     asked = [pick, model or now[1]] in pair       # ...an AI or model that is neither of the two (a page's stale pick after a restart) names nobody
-    target = [pick, model or now[1]] if asked else a
+    target = [pick, model or now[1]] if asked else list(now) if (turn or {}).get('stays') and list(now) in pair else a
     # A scheduled Dual turn is explicit. An outage alone never hands a subscription turn to its partner.
     other = b if target == a else a
     if brainroute.subscription(store, target[0]): return target
@@ -55,8 +56,9 @@ def shared(store, tid) -> bool:
 def kept(store, tid) -> dict:
     "Who takes a shared task's next turn by its stored facts alone - the conversation saved for it (select) - {} for a task with one agent."
     if not (pair := json.loads((store.get_task(int(tid)) or {}).get('AgentPair') or '[]')): return {}
+    from .general import waiting_lines
     saved = store.saved_session(int(tid)) or {}
-    return named(store, pair, due(store, pair, [saved.get('Pick'), saved.get('Model')]))
+    return named(store, pair, due(store, pair, [saved.get('Pick'), saved.get('Model')], {'stays': not waiting_lines(store, int(tid))}))
 
 
 def unreviewed(store, t: dict) -> dict:
@@ -120,17 +122,33 @@ HAND_OFF = "Review my work adversarially: find what is wrong or missing and fix 
 def handed(session, text) -> list | None:
     "The agent a hand-over `text` is for when it was kept in the start queue (exchange) - the one whose review is owed - None for any other input."
     return unreviewed(session.store, session.store.get_task(session.task_id)).get('seat') if HAND_OFF in str(text or '') else None
+def keep(store, tid, pick: str, asks: str) -> None:
+    """THE OTHER AGENT'S REVIEW IS OWED WHILE ITS AI IS OUT, in the queue's stored row as any wake is - due at the hour that AI's rest is over, or as
+    it is signed in or its card turned on (general.setup_ready): dropped, the task said "not reviewed yet" for good and nothing ever ran it. A turn
+    already owed there owes the review itself, at its own end."""
+    from . import blackboard
+    from .general import NO_CLOCK, _owe
+    with store.lock:
+        if store.get_dispatch(tid): return
+        _owe(store, tid, brief=asks)
+        at, on = brainroute.cooldowns(store).get(pick), pick.partition(':')[2]
+        store._exec("UPDATE dispatchq SET State='retrying', NextAt=?, LastError=?, WaitsOn=? WHERE TaskId=?",
+                    (at.isoformat(sep=' ', timespec='seconds') if at else NO_CLOCK, brainroute.off(store, pick), json.dumps(int(on) if on.isdigit() else on), tid))
+    blackboard.schedule_due(store)
 def exchange(session, turn, text, *args, **kw):
     """An agent's answer is an event of the task (events.answered), and the other agent's turn hears it, as a turn hears mail - for as long as
     it takes (the owner, 2026-12-18: "they stop when the agent says i agree"): until one of them records that it agrees (its `agree` tool) -
     the one stop besides a card that waits on him and his Stop. Owner input already waiting takes precedence."""
-    from .general import AND_THEN, _owe, _through, waiting_lines
+    from .general import AND_THEN, Ended, _owe, _through, ended_by_him, waiting_lines
     from . import browserview
     store, tid = session.store, session.task_id
     # ...A REVIEW KEPT OVER A RESTART IS THIS EXCHANGE'S TO HAND OVER once another input starts it: the queue ran its copy beside this one, and the
     # other agent reviewed the same answer twice (2026-12-28). A turn that gave no answer, not by his Stop, owes it again
     kept = [] if HAND_OFF in str(text or '') else [x for x in ((store.get_dispatch(tid) or {}).get('Brief') or '').split(AND_THEN) if HAND_OFF in x]
     for x in kept: _through(store, tid, x)
+    # ...and a review whose own turn failed is asked again as that agent's next turn begins: its words went with the turn that was told them
+    if turn.get('stays') and not turn.get('next') and (u := unreviewed(store, store.get_task(tid))).get('seat') == [session.pick, session.model]:
+        text = '\n\n'.join(x for x in (f"{u['who']}: {HAND_OFF}", str(text or '')) if x)
     try: answer = session._send_prompt(text, *args, exchange=turn, **kw)
     finally:
         if not turn.get('reply') and not (turn.get('cancel') and turn['cancel'].is_set()):
@@ -140,10 +158,11 @@ def exchange(session, turn, text, *args, **kw):
         if (turn['cancel'].is_set() or not session.alive or getattr(session, 'ending', False) or session.busy
                 or session.last != turn['at'] or session.waiting_turns or waiting_lines(store, tid)
                 or card.front(store, tid) or browserview.handing(store, tid)
-                or brainroute.off(store, turn['next'][0])       # ...its failure said why once: no turn is started only to fail again
                 or (store.get_task(tid) or {}).get('Status') not in ('open', 'in_progress')
                 or events.resting(store, tid, session.upto)):     # ...its agent recorded that it agrees
             break
+        # ...its AI is out: no turn is started only to fail again
+        if brainroute.off(store, turn['next'][0]): keep(store, tid, turn['next'][0], asks); break
         # ...THE APP CLOSED BETWEEN THE TWO: the other's turn is owed, in the queue's stored row as any wake's is, and the next start runs it
         if terminal.CLOSING.is_set() or spawn.closing():
             _owe(store, tid, brief=asks); break
@@ -155,6 +174,10 @@ def exchange(session, turn, text, *args, **kw):
             with origin.one_reading(anew=True):      # ...each turn reads whose task it is afresh, as every turn does
                 answer = session._send_prompt(asks, as_owner=False, echo=False, since=since,
                                               cancel=cancel, exchange=turn) or answer
+        # ...THE SESSION ENDED BETWEEN THE TWO: the first agent's turn is done, so only the other's is owed - the whole hand-over was said again
+        except Ended:
+            if not ended_by_him(store, tid, session): _owe(store, tid, brief=asks)
+            break
         finally:
             origin.OWNER_SPEAKS.reset(token)
     return answer

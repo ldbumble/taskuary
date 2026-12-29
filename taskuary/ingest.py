@@ -656,7 +656,9 @@ def drain(store, llm=None, progress=None, limit: int = 500, fresh=(), only_fresh
         def work():
             while (r := lane.take()) is not None:
                 if on_start: on_start(r)
-                try: _judge_one(store, r, brain)
+                try:
+                    _judge_one(store, r, brain)
+                    __import__('taskuary.channels', fromlist=['file_waiting']).file_waiting(store, r.get('ConversationId'))      # ...his lines after it, which waited for its task
                 finally: lane.release(r)
                 if on_complete: on_complete(r)
                 if progress: progress(lane.left())
@@ -2488,9 +2490,10 @@ def start_lifted(store, tid, msg: dict, mid, actor: str) -> bool | None:
 # a line wakes it (walk 31, J1: a reply filed onto the thread as an FYI woke it by thread_moved, and it wrote under its own question)
 def asked(store, tid) -> str:
     "Why nothing is started on the task now: its agent's question or card waits for the owner - '' when none does."
-    from . import chatlog, taskstate
+    from . import card, taskstate
     if taskstate.standing(store, tid).get('ask'): return reason('asked')
-    return reason('card') if chatlog.card_waits(store, tid) else ''
+    # ...the card he can press (card.waiting_row): one his own mail moved past stands greyed, and read as waiting it kept every agent off for good
+    return reason('card') if card.waiting_row(store, tid) else ''
 
 
 def stays_his(store, tid) -> bool:

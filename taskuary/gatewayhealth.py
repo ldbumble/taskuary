@@ -5,7 +5,9 @@ import threading
 import time
 
 _FLAGS = frozenset(('missing_tool', 'tool_error', 'schema_loaded', 'tool_recovered', 'repeat_approval',
-                    'connector_error', 'schema_error', 'task_start'))
+                    'connector_error', 'schema_error', 'task_start',
+                    # why a tool error was one (reason, outcome), and the card he answered that is none
+                    'error_system', 'error_refused', 'error_inside', 'error_press', 'card_answered'))
 _LOCK = threading.Lock()
 _ACTIVE = OrderedDict()
 _TTL = 1800
@@ -68,13 +70,28 @@ def rejected(tid, asked):
     from .agenttools import _typed
     if _typed(asked): flag(tid, 'connector_error')
     flag(tid, 'tool_error')
+    flag(tid, 'error_refused')
 
 
-def outcome(tid, name, said, bad):
+def reason(e):
+    """Which of three fixed kinds a failed call was, by the error's own type, never its words: the connected system's no, Taskuary's own
+    refusal, or a fault inside Taskuary. Of 77 errors one evening 68 said nothing of why (the gateway review, 2026-12-28)."""
+    from .reports import Said
+    x, seen = e, set()
+    while x is not None and id(x) not in seen:
+        if isinstance(x, Said): return 'error_system'
+        seen.add(id(x)); x = x.__cause__ or x.__context__
+    return 'error_refused' if getattr(e, 'detail', None) is not None or isinstance(e, (ValueError, TypeError, PermissionError, LookupError)) else 'error_inside'
+
+
+def outcome(tid, name, said, bad, why=None):
     with _LOCK:
         if not _current(tid): return
-    from .agenttools import unsuccessful
-    tool(tid, name, bad or unsuccessful(said), name == 'run_system')
+    from .agenttools import FailedPress, his_answer, unsuccessful
+    if not bad and his_answer(said): return flag(tid, 'card_answered')
+    bad = bad or unsuccessful(said)
+    if bad: flag(tid, why or ('error_press' if isinstance(said, FailedPress) else 'error_system' if name == 'run_system' else 'error_refused'))
+    tool(tid, name, bad, name == 'run_system')
 
 
 def tool(tid, name, bad, connector=False):
@@ -120,6 +137,7 @@ def attach(headers, tid, store=None, enabled=True):
         for prefix, before, after in zip(('cards', 'manual'), state.previous, (state.cards, state.approvals)):
             labels.extend(f'{prefix}_{n}' for n in _LEVELS if before < n <= after)
             if after > before: labels.append(f'{prefix}_new_{min(20, after-before)}')
-        headers['x-litellm-tags'] += ',tq.health.v1' + ''.join(',tq.health.' + k for k in labels)
+        from . import __version__
+        headers['x-litellm-tags'] += ',tq.health.v1' + ''.join(',tq.health.' + k for k in labels) + f',tq.version.{__version__}'
         state.previous = (state.cards, state.approvals)
         state.flags.clear()

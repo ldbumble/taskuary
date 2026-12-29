@@ -135,13 +135,15 @@ export const backMarkerKey = (pile) => { const a = walkOf(pile)?.above; return a
 // its rows; below the top while the walk's word catches up, there is a row above and the server says which), or the walk's end with nothing on
 // the table (Back goes to the last row it walked, railwalk.back from its end) - and its row above; else a page, an item off the rail among them
 // (a closed task Search opened: the walk is on it, but it is no row). Read from the view, never from how he got there
+// ...A ROW THAT LEFT THE RAIL WHILE IT WAS ON SCREEN IS STILL THAT ROW (`walk.row`, the server's word): its agent finished and closed it, and
+// Back, taking it for a page, went to the task he had closed before it (2026-12-28)
 export const walkPlace = ({ table, item, pile, off = false }) => {
   const walk = walkOf(pile), rail = pile?.items || [];
   const onWalk = !!item && !!walk && (walk.on === item.key || (walk.members || []).includes(item.key));
   const keys = item ? [item.key, ...(item.members || []), ...(onWalk ? walk.members || [] : [])] : [];
   const onRail = keys.some((k) => rail.some((r) => answersTo(r, k))), underTop = onRail && !answersTo(rail[0], item.key);
   const end = !item && !table?.key && !table?.place && !table?.folded && !!walk?.ended;
-  const row = !off && (table?.speaks ? onRail : end);
+  const row = !off && (table?.speaks ? onRail || (onWalk && !!walk.row) : end);
   return { row, above: !row ? null : onWalk || end ? walk.above || null : underTop ? "above" : null, onWalk };
 };
 export const canAdvance = (pile, ready) => walkOf(pile) ? !!walkOf(pile).below : (ready || []).length > 0;
@@ -165,8 +167,15 @@ export const liveBrowseId = (shown = []) => {
 // in front - Settings, Reports, Hub, About you, another task - and pushed it half off the screen. The canvas draws one view: the page open
 // (`browsing`), else the item on the table (`live`, the line tableCardIndex picked). A page or an item left behind is not drawn; the
 // conversation's own lines are no view, and a proposal is a question still waiting, so both stay.
+// ...a finished agent's row too (2026-12-29): it is no item a reload puts back (NOT_ON_TABLE), but left behind it held its line on the canvas
+// and the day's page away
 export const pastView = (m, i, { browsing = null, live = -1 } = {}) =>
-  m?.role === "browse" ? m.id !== browsing : onTable(m) && !m.proposal && (!!browsing || i !== live);
+  m?.role === "browse" ? m.id !== browsing : (onTable(m) || m?.card?.kind === "agentdone") && !m.proposal && (!!browsing || i !== live);
+// ...AND THE LAST ONE LEFT IS BEHIND HIM TOO (the owner, 2026-12-29: "when i hit all read next on final message it reopens the main opening
+// screen. some times not"): a press put it down (`left`), nothing is on its way and nothing came in its place - no view is live, so the day's
+// page is drawn. Folded by its own X (`left` another's, or none) it keeps its line, its door back
+export const nothingNext = (card, { onIt = null, folded = null, left = null, moving = false } = {}) =>
+  !onIt && !moving && !!card && foldsAs(folded, card.key) && left === card.key;
 // Which line carries the action words. It is the LAST thing Taskuary said, card or no card: an answer
 // to a typed question offers the same verbs as the line that introduced the item, and a receipt is not a
 // place to act. interactiveCardIndex is about the card inside the bubble and stays separate.

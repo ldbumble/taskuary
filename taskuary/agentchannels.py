@@ -338,7 +338,7 @@ def _owner(store, b, m, text, files=()):
     if act is not None:
         if q['kind'] == 'land':
             _save_state(store, b, ask=None)
-            try: out = landing.land(store, int(q['tid']), act, 'owner')
+            try: out = landing.land(store, int(q['tid']), act, 'owner', q.get('shown') or '-')
             except (landing.Refused, ValueError, RuntimeError) as e: return say(store, b, f'Nothing landed - {e}')
             return say(store, b, out['says'])
     tid = b.get('TaskId')
@@ -375,13 +375,14 @@ def _tell(store, b, tid: int, text: str, m, files=()):
     if (why := term.stranger_now(store, tid)): return say(store, b, f'Nothing was sent to {task_ref(tid)} - {why}.')
     if m is None:
         store.add_comment(tid, 'owner', 'human', text, files=files)
-        o = to_agent(store, tid, text, frm='owner', files=files or None, wake=False)      # the one road into the agent (general.to_agent)
+        o = to_agent(store, tid, text, frm='owner', files=files or None, wake=False, forward=b.get('TaskId') is None or None)      # the one road into the agent (general.to_agent)
     else:
         store.add_comment(tid, 'teammate', 'human', f"{label(m)} on {LABEL[b['Kind']]}: {text}", files=files)
         o = to_agent(store, tid, framed(b, m, text), frm='sender', files=files or None)
     store.audit('task', tid, 'agent_channel_tell', 'owner' if m is None else 'teammate', detail={'channel': b['ChannelId'], 'chars': len(text)})
     if b.get('TaskId') is None:
-        say(store, b, f"Told {task_ref(tid)} - " + ('it has it now.' if o.get('delivered') else 'it goes in when the agent stops.'))
+        say(store, b, f"Told {task_ref(tid)} - " + ('it has it now.' if o.get('delivered') else f"it did not go in: {o.get('why')}" if o.get('state') == 'failed' else
+                                                  'it goes in once what the agent asks is answered.' if o.get('state') == 'asking' else 'it goes in when the agent stops.'))
 
 
 def _agents(store, b) -> str:
@@ -456,7 +457,7 @@ def ask_landing(store, b: dict, tid: int):
     if not s: return say(store, b, f'{task_ref(tid)} has no branch Taskuary saw it start from - nothing to land.')
     if not s['ask']: return say(store, b, f"{task_ref(tid)}: {s['line']}")
     opts = [(a['label'], a['how']) for a in s['answers']]
-    _save_state(store, b, ask={'kind': 'land', 'tid': int(tid), 'options': opts})
+    _save_state(store, b, ask={'kind': 'land', 'tid': int(tid), 'options': opts, 'shown': s['shown']})
     prop = s.get('proposal') or {}
     said = f" The agent proposes {landing.HOW.get(prop['how'], prop['how'])}." if prop.get('how') else ''
     own = next((x.get('name') for x in b['members'] if x.get('role') == OWNER), '') or 'the owner'

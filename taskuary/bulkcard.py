@@ -84,11 +84,12 @@ class StartFailed(ValueError):
         self.run_id = run_id
 
 
-def run(store, key: str, skip=(), actor: str = 'owner', wait: bool = False, drawn: dict = None, approve_system=False) -> dict:
+def run(store, key: str, skip=(), actor: str = 'owner', wait: bool = False, drawn: dict = None, approve_system=False, anyway=False) -> dict:
     """His one press: every waiting row of bulk card `key` done by its own road, in order, in the background (`wait`: here, for a test);
     the rows in `skip` closed as left out. `drawn`: {row id: what his card drew of it} - a row unlike it waits as changed (red team round 7:
     a row rewritten by `replaces` after it was drawn went at his press). A SECOND PRESS CARRIES ON: what went before stays counted, and only
-    the rows that still wait are done. -> the run's state as it starts."""
+    the rows that still wait are done. `anyway`: his Send anyway, for emails nobody can say went - a plain press of one only looks for it in Sent again.
+    -> the run's state as it starts."""
     from . import proposals, verdicts
     # ...ONE RUN AT A TIME, however many presses (a double click, the phone and the desk): checked and marked at work as one step - two runs each
     # found the other's row in hand, counted it failed, and its agent heard the run twice, half of it "failed"
@@ -156,7 +157,7 @@ def run(store, key: str, skip=(), actor: str = 'owner', wait: bool = False, draw
                         try:
                             from . import systemaccess
                             with systemaccess.choice(selection):
-                                out = verdicts.decide(store, now, YES, actor=actor)
+                                out = verdicts.decide(store, now, YES, actor=actor, **({'anyway': True} if anyway else {}))
                         finally: commandrun.CURRENT.reset(token)
                         result = out.get('result') or {}
                         why = (_went(out) if out else CHANGED) or OK
@@ -248,12 +249,6 @@ def pressed_on(store, tid, rid) -> bool:
     return bool(rs := rows(store, key)) and cardrow.run(store, tid, rs[0]['ReviewId']).get('state') in (cardrow.RUNNING, cardrow.CANCELLING)
 
 
-def _follow_up(rs):
-    from . import card, checkback
-    return (' Only consider confirmed sends. ' + checkback.after_send()
-            if any(card.sent(r) and r.get('Kind') != 'action' for r in rs) else '')
-
-
 def summary(store, key: str, st: dict) -> str:
     """The run in words for its agent: what went, what failed and why, what he left out, what a cancel left waiting - each row that did not go
     in its own card's sentence (card.view_set: the words the bulk card draws beside it)."""
@@ -267,8 +262,7 @@ def summary(store, key: str, st: dict) -> str:
     return (f"The owner pressed the bulk card ({st.get('total', 0)} items): {st.get('done', 0)} done, {st.get('failed', 0)} failed, {st.get('left', 0)} left out by them"
             + (f", {len(rest)} not run - they stopped it" if st.get('state') == 'stopped' and rest else '') + '.'
             + (' Failed: ' + ' '.join(_said(vs.get(rid), why) for rid, why in bad[:20]) + ('…' if len(bad) > 20 else '') if bad else '')
-            + (f' Did not go and still on the card for their press: {len(again)}.' if again else '')
-            + _follow_up(r for r in rs if st.get('rows', {}).get(str(r['ReviewId'])) == OK))
+            + (f' Did not go and still on the card for their press: {len(again)}.' if again else ''))
 
 
 def _said(v: dict | None, why: str) -> str:
@@ -283,7 +277,7 @@ def answer(store, rids) -> dict | None:
     cards `rids` in one go is answered once they are settled - how many went, and under `results` each item in the order given, named (its
     command, whom it goes to, what it does) with what came of it as its own card's record has it (card.view): done, or not done with why
     and the way on. None for a call that raised one card."""
-    from . import card, cardqueue
+    from . import card, cardqueue, events
     from .proposals import cut
     rs = [r for r in map(store.get_review, sorted(x for x in rids if isinstance(x, int) and not isinstance(x, bool))) if r]
     if len(rs) < 2 or not any(r.get('Batch') for r in rs): return None
@@ -295,15 +289,16 @@ def answer(store, rids) -> dict | None:
         v = card.view(store, r); said = cut(f"{name(r)}: {v['words']}", 400)
         if fs := card.facts(store, r['ReviewId']): said += f" Taskuary changed: {'; '.join(fs)}"      # ...whole, beside the cut (agenttools.came's)
         state = card.result_state(r)
+        # ...and the words that went where he changed them, as a single card's answer has them (events._card): they are not the ones it wrote
+        if state == 'done' and r.get('Status') == 'edited' and (w := cardqueue.went(r)): said += f' What went: "{events._flat(w)}"'
         if state == 'done': res.append({'done': said}); continue
         next_ = {'pending': WAITS, 'declined': HIS_NO, 'unconfirmed': card.CHECK_OUTCOME,
                  'pressed': 'execution in progress', 'handed': 'approved, awaiting execution'}.get(state, AGAIN)
         bad.append(name(r)); res.append({'not_done': said, 'next': next_})
     n, k = len(rs), len(rs) - len(bad)
-    guidance = ("each one's own result says why, and its way on." if bad else '') + _follow_up(rs)
     return {**({'done': f'{k} of {n} done'} if k else {}),
             **({'not_done': cut(f"{len(bad)} of {n} not done: {'; '.join(bad)}", 400)} if bad else {}),
-            **({'next': guidance.strip()} if guidance else {}),
+            **({'next': "each one's own result says why, and its way on."} if bad else {}),
             'review': rs[0]['ReviewId'], 'results': res}
 
 

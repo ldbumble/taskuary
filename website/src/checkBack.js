@@ -6,7 +6,7 @@ const opt = (o) => (tzNow() ? { ...o, timeZone: tzNow() } : o);
 // `task`: the row (CheckBackAt, CheckBackWhat, Status) - null with none waiting or a closed task, as the server reads it (checkback.of_task)
 export const checkBackOf = (task) => {
   const at = String(task?.CheckBackAt || "").trim();
-  return at && !["done", "dropped"].includes(task?.Status) ? { at, what: String(task?.CheckBackWhat || "").trim() } : null;
+  return at && !["done", "dropped"].includes(task?.Status) ? { at, what: String(task?.CheckBackWhat || "").trim(), held: String(task?.CheckBackHeld || "").trim() } : null;
 };
 export const checkBackWhen = (at, now = new Date()) => {
   const d = at ? asUtc(at) : null;
@@ -15,4 +15,6 @@ export const checkBackWhen = (at, now = new Date()) => {
   const day = d - now >= 6.5 * 86400000 ? dtf("en-US", opt({ month: "short", day: "numeric" })).format(d) : dtf("en-US", opt({ weekday: "short" })).format(d);
   return `${day} ${time}`;
 };
-export const checkBackLine = (at, now) => { const w = checkBackWhen(at, now); return w ? `Checks back ${w}` : ""; };
+// `held`: due, and the day's ceiling for AI work nobody asked for keeps it (checkback.held) - never "Checks back" with an hour already gone:
+// one due waits for the turn at work, or for his card, to end (checkback.may_speak)
+export const checkBackLine = (at, now, held = "") => { const w = checkBackWhen(at, now); return !w ? "" : held ? "Check-back waits until tomorrow" : asUtc(at) <= (now || new Date()) ? "Check-back due" : `Checks back ${w}`; };

@@ -112,3 +112,21 @@ test("the map keeps one partner per side and ignores what is not a phone/LID pai
   lids.learn("8001@lid", "15550100201@s.whatsapp.net"); lids.learn("8002@lid", "15550100202@s.whatsapp.net");
   assert.equal(lids.size(), 2, "capped");
 });
+
+// A CONTACT'S STATUS POST IS ANSWERED PLAINLY (2026-12-28: a link that read "connected" took nothing in for two hours). WhatsApp sends one as a
+// <status> stanza and holds every message behind it until it is answered; Baileys 7.0.0 answered none, and an error counts as no answer.
+// The real library, no socket: what it would send back is read off its own log. Skipped where it is not installed, as in this repo's checkout.
+test("a status post and a message of a chat nobody picked are both answered with no error", async (t) => {
+  const lib = await import("@whiskeysockets/baileys").catch(() => null);
+  if (!lib) return t.skip("Baileys is not installed here");
+  const sent = [], quiet = () => {}, logger = { level: "debug", child: () => logger, trace: quiet, info: quiet, warn: quiet, error: quiet, debug: (o, m) => { if (m === "sent ack") sent.push(o.sent); } };
+  const gate = createChatGate(); gate.configure({ jids: ["120363000000000001@g.us"] });
+  const stray = (e) => assert.match(String(e?.message || e), /Connection|WebSocket|ECONNREFUSED/); process.on("unhandledRejection", stray);
+  const sock = lib.default({ logger, waWebSocketUrl: "ws://127.0.0.1:9", fireInitQueries: false, shouldIgnoreJid: gate.shouldIgnore,
+    auth: { creds: { ...lib.initAuthCreds(), me: { id: "15550100100:1@s.whatsapp.net", lid: "7000:1@lid" } }, keys: { get: async () => ({}), set: async () => {} } } });
+  const node = (tag, from) => ({ tag, attrs: { id: "S1", from, type: "text", t: "1750000000", participant: "15550100200@s.whatsapp.net" }, content: [] });
+  sock.ws.emit("CB:status", node("status", "status@broadcast")); sock.ws.emit("CB:message", node("message", "120363000000000009@g.us"));
+  for (let i = 0; i < 50 && sent.length < 2; i++) await new Promise((r) => setTimeout(r, 50));
+  sock.end?.(undefined); await new Promise((r) => setTimeout(r, 100)); process.off("unhandledRejection", stray);
+  assert.deepEqual(sent.map((a) => [a.class, a.error]), [["status", undefined], ["message", undefined]]);
+});

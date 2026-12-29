@@ -19,6 +19,8 @@ AFTER_MEETINGS = 'after_meetings'
 
 _SOON = re.compile(r'(?:in\s+)?(\d+|a|an|one|two|three|four|half an?)\s+(hour|hr|minute|min)s?')
 _ISO = re.compile(r'\d{4}-\d{2}-\d{2}[t ]\d{2}:\d{2}(?::\d{2}(?:\.\d{3}|\.\d{6})?)?(?:z|[+-]\d{2}:\d{2})?')
+ZONES = {'e': 'America/New_York', 'c': 'America/Chicago', 'm': 'America/Denver', 'p': 'America/Los_Angeles', 'u': 'UTC', 'g': 'UTC'}
+_ZONED = re.compile(r'(.*(?:\d\s*(?:am|pm|a\.m\.|p\.m\.)|\d:\d{2}))\s*\(?((?:eastern|central|mountain|pacific)(?: (?:standard |daylight )?time)?|[ecmp][sd]?t|utc|gmt)\)?')
 _BARE_TIME = re.compile(r'(?:at\s+)?(?:\d{1,2}(?::\d{2})?\s*(?:am|pm|a\.m\.|p\.m\.)|\d{1,2}:\d{2})')
 
 
@@ -29,6 +31,12 @@ def parse(until, now: datetime = None) -> str | None:
     now = now or datetime.now()
     s = str(until or '').strip().lower()
     if s in NONE_WORDS: return None
+    # A TIME SAID WITH ITS ZONE ("December 24, 2026 at 3:31 AM Eastern" - his agent's check-back, 2026-12): read there, kept as this computer's
+    if m := _ZONED.fullmatch(s):
+        from zoneinfo import ZoneInfo
+        z = ZoneInfo(next(v for k, v in ZONES.items() if m[2].startswith(k)))
+        at = datetime.fromisoformat(parse(m[1], now.astimezone(z).replace(tzinfo=None))).replace(tzinfo=z).astimezone(now.tzinfo).replace(tzinfo=None)
+        return f"{at:%Y-%m-%d %H:%M:%S}"
     from .agenttools import echo                # ...the value bounded and its cut marked, so the way on is never what a length cut takes
     unreadable = f'"{echo(until)}" is not a day I can read - say a date (2026-10-09, 9 October), "in 2 weeks" or "today 3pm"'
     # AN ISO TIME IS READ AS ONE, its offset an offset (walk 18): "2026-11-27T08:00:00-05:00" met the free-text time rule below, which took

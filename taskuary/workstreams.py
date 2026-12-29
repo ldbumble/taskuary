@@ -146,6 +146,13 @@ def tag_account(store, slug: str, connector_id: int = None, source_id: int = Non
     return {'workstream': slug}
 
 
+def own_first(store, tid, cards) -> list:
+    "`cards` with those of task `tid`'s own profile first (the owner, 2026-12-28: \"first use the one from same profile of course\"), else as they stand."
+    if not tid or not (mine := of_task(store, int(tid))): return list(cards)
+    tag = tagger(store)
+    return sorted(cards, key=lambda c: tag(c['ConnectorId']) != mine)
+
+
 def may_use(store, tid, account, channel: str = 'email') -> bool:
     """THE ONE WALL: may the agent on task `tid` use this account - it is untagged, or tagged to the task's own profile. Asked by every
     door an AGENT's call goes through (a connector call, a send-from mailbox, a mail read, the calendar); the owner's own presses are

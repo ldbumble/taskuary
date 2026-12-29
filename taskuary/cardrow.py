@@ -94,12 +94,13 @@ def raised(store, tid, rid, call=None) -> bool:
     return True
 
 
-ASKED, RECEIVED = 'card_tool_asked', 'card_tool_received'
+ASKED, RECEIVED, UNREAD = 'card_tool_asked', 'card_tool_received', 'card_tool_unread'
 
 def asked(store, tid, rids, ask: str, *, waits=True) -> None:
     "Keep a call's complete review list even if its chat rows are promoted or removed."
+    from . import conversation
     if ids := sorted({r for r in rids if isinstance(r, int)}):
-        store.audit('task', int(tid), ASKED, 'taskuary', 'system', {'ask': ask, 'rids': ids, 'waits': waits})
+        store.audit('task', int(tid), ASKED, 'taskuary', 'system', {'ask': ask, 'rids': ids, 'waits': waits, 'turn': conversation.turn_mark(store, tid)})
     from . import presswait; presswait.moved(store, tid)
 
 
@@ -116,14 +117,18 @@ def retry(store, tid, ask: str) -> list:
         if not detail.get('waits') or store._one(
                 "SELECT Id FROM event WHERE TaskId=? AND Kind IN ('said','message') AND Id>(SELECT IFNULL(MAX(Id), 0) FROM event WHERE TaskId=? AND Kind='card' "
                 f"AND json_extract(Body, '$.rid') IN ({marks})) LIMIT 1", (int(tid), int(tid), *rids)): return []
-    if store._one("SELECT Id FROM audit WHERE EntityType='review' AND EntityId=? AND Action=? AND Id>? LIMIT 1",
-                  (rids[0], RECEIVED, got['Id'])): return []
+    last = store._one("SELECT Action FROM audit WHERE EntityType='review' AND EntityId=? AND Action IN (?,?) AND Id>? ORDER BY Id DESC LIMIT 1",
+                      (rids[0], RECEIVED, UNREAD, got['Id']))
+    if last and last['Action'] == RECEIVED: return []
     return rids
 
 
 def received(store, rids) -> None:
     "The held tool reply made it back to its caller."
     store.audit('review', min(rids), RECEIVED, 'taskuary', 'system')
+def unread(store, rids) -> None:
+    "...or it did not, as its caller said after: the same call made again gets that answer again, never a second card (retry)."
+    store.audit('review', min(rids), UNREAD, 'taskuary', 'system')
 
 
 def held(store, tid, rid, r=...) -> str | None:
@@ -177,10 +182,12 @@ def tried(body: dict) -> bool:
     with its error and its Try again, and holds nothing: what its agent says of it and the next card stand under it. Kept for good: pressed again,
     what stands under it stays drawn. A step handed to him on the card is a press still owed."""
     return bool(body.get('tried')) and body.get('step') is None
+def drawn(store, tid) -> list:
+    "Every pending card row on his screen of task `tid`, the newest first: the one to press, and each he pressed that did not go (tried)."
+    with store.lock: return store._rows("SELECT * FROM chatlog WHERE TaskId=? AND Kind='card' AND State='pending' AND View IS NULL ORDER BY Id DESC", (int(tid),))
 def due(store, tid, row=None) -> dict | None:
     "The card the next one waits behind: the newest pending card row of task `tid` he has not pressed (tried). `row`: one a caller read under its lock."
-    with store.lock:
-        rows = ([row] if row else []) + store._rows("SELECT * FROM chatlog WHERE TaskId=? AND Kind='card' AND State='pending' AND View IS NULL ORDER BY Id DESC", (int(tid),))
+    rows = ([row] if row else []) + drawn(store, tid)
     return next((dict(r) for r in rows if not tried(json.loads(r['Body'] or '{}'))), None)
 def waiting(store, tid) -> dict | None:
     """THE CARD THAT WAITS ON HIM IN TASK `tid`'S CHAT - THE ONE STATE the header, the rail, the phone and the chat read: the pending card row,

@@ -229,6 +229,9 @@ def pair(store, c, who: str) -> str:
     return chat
 
 
+def _with_file(event) -> bool:
+    x = event.get('payload') or {}
+    return bool((x.get('event') or {}).get('files') or [a for a in x.get('attachments') or [] if a.get('contentType') != 'text/html'])
 TEXT_ONLY = 'Only typed words reach Taskuary here - files, pictures and voice notes go on the desktop.'
 
 
@@ -254,6 +257,8 @@ def receive(store, c, event):
         if not (button or (text or '').strip()):
             sender(kind)(store, chat, TEXT_ONLY, cid)
             return True
+        # ...words with a file are taken, and the file said as not - Teams sends his own words again as an html attachment, which is none
+        if _with_file(event): sender(kind)(store, chat, TEXT_ONLY, cid)
         if button:
             key = 'bot_buttons:' + chat
             choices = json.loads(store.get_setting(key) or '{}')

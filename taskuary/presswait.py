@@ -97,11 +97,14 @@ def holding(rid=None, at=None, row=...) -> bool:
     call's answer, and nobody is woken for it. READ OFF THE ROW (cardrow.holding) - and a row whose waiters' turns have all ended is written
     gone here, not at their next look (the stand-in eval, 2026-12-02: his line came in the half second between, and went to a call nobody
     read). `at` None: wherever this process's waiters at `rid` stand (the tests' reach)."""
-    from . import cardrow
+    from . import cardrow, chatlog
     if at is None:
         with _LOCK: ats = {(id(s), t): (s, t) for s, t, _g in _HELD.get(cardrow.key(rid), ())} if rid else {}
         return any(holding(rid, a) for a in ats.values())
     store, tid = at[0], int(at[1])
+    # ...and a card its call is still raising is one it waits at: its row a beat behind its review, his line typed in that beat was steered in
+    # beside the answer that said it (the hand-over race, 2026-12-29)
+    if rid is None and chatlog.raising(store, tid): return True
     for r in [rid] if rid else [r['Key'] for r in store._rows("SELECT Key FROM chatlog WHERE TaskId=? AND Kind='card' AND Held=? AND Boot=?", (tid, cardrow.WAITS, cardrow.BOOT[0]))]:
         if not cardrow.holding(store, tid, r, row): continue
         if (gs := _mine(store, tid, cardrow.key(r))) and not any(_on(g) for g in gs): cardrow.gone(store, tid, r); continue

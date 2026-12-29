@@ -24,7 +24,7 @@ import {
 import CloseIcon from "@mui/icons-material/Close";
 import { RemindPicker } from "./RemindMe.jsx";
 import { steady } from "./steadyAnchor.js";
-import { onPressing, useVerbs } from "./actionRow.js";
+import { layTable, onPressing, useVerbs } from "./actionRow.js";
 import { BUTTONS_AT, FOCUS_EDGE, MOVES_AT, PaneMoves, SEC_NAME, SpineMoves, TaskButtons } from "./TaskRow.jsx";
 import { closedBy, closedResult, pressOver, pressSaid, pressedOn } from "./pressResult.js";
 import { calMoves, taskMoves } from "./taskMoves.js";
@@ -52,9 +52,7 @@ import { deliveryCc, deliveryFiles, deliveryMeta, replyContext, sentCardOf } fro
 import { sizeText } from "./replyFiles.js";
 import { remindWaiting, remindDay } from "./taskFilter.js";
 import ReviewDecision, { SentReview } from "./ReviewDecision.jsx";
-import BulkReview from "./BulkCard.jsx";
-import HeldSteps from "./HeldSteps.jsx";
-import SlotList, { Letter } from "./SlotList.jsx";
+import SlotList from "./SlotList.jsx";
 import BatchItems from "./BatchItems.jsx";
 import CloseNote from "./CloseNote.jsx";
 import { onLive, touches } from "./live.js";
@@ -71,7 +69,7 @@ import { Attachments, mentionsPicture } from "./Attachments.jsx";
 import { openIn, remotePicture, wordsOnly } from "./mailLinks.js";
 import ChatThread from "./ChatThread.jsx";
 import { MailChain, NoteText } from "./MailText.jsx";
-import { sameRows, useNewest } from "./newest.js";
+import { useNewest } from "./newest.js";
 import { ChannelIcon, asUtc, tsMs, useAgents, codingAgent, RunTrace, DiffFiles, timeAgo, fmtDateTime, cleanText, LinkedText, Empty, TaskuaryMark, assignedAgent } from "./ui.jsx";
 import { Md, looksMd } from "./md.jsx";
 import ExpandMoreIcon from "@mui/icons-material/ExpandMore";
@@ -102,6 +100,7 @@ import { waitingEmails, wentOut,
 } from "./taskLifecycle.js";
 import { closeoutOf } from "./reviewProposal.js";
 import { cardNodes } from "./cardNodes.js";
+import { cardNode, chatCard } from "./chatCard.jsx";
 import { noteRead } from "./cardView.js";
 import { sentStands } from "./sentLine.js";
 import { FullText, MadeRun } from "./assistantCards.jsx";
@@ -622,9 +621,6 @@ function GoalSteps({ task, onOpenTask, onChanged }) {
 // its Came from the item's source, its chat the prompt that asked and the run that answered, its box the item's start, its row the item's moves
 // (taskMoves). Nothing is read for it here: the record is the item's, and opening it starts nothing
 let reposHeld = null;            // { at, list }: the GitHub repositories a task's page offers, read once a minute at most
-// a card's row with its view, one thing while the list's row is (drawCard)
-const ROWS = new WeakMap(), BulkRows = /* @__PURE__ */ React.memo(BulkReview, sameRows);      // ...and a set, drawn again only when a row of it changed
-const rowWith = (c) => { const was = ROWS.get(c.row); return was?.view === c.view ? was : ROWS.set(c.row, { ...c.row, view: c.view }).get(c.row); };
 export default function TaskPage({ taskId: asked, made = null, listRow = null, onListChanged, onSelect, onClose, onFinish, walkLeave = null, onReminded, onLeave, onStay, onOpenTask,
   onChanged, autostart, onAutostarted, active = true, openAct, onActOpened, canvas = false,
   onNext = null, nextBusy = false, expanded = false, onExpand = null, backArrow = false, title = "", rail = null, litMove = "" }) {
@@ -912,7 +908,7 @@ export default function TaskPage({ taskId: asked, made = null, listRow = null, o
     try {
       const { data } = await api.post(`/api/tasks/${selected}/waitroom`, { text: waitText });
       setWaitText("");
-      setErr(data.delivered ? (data.state === "restarted" ? "The agent picked up again with your note." : "Your note went to the agent.") : "");
+      setErr(data.delivered ? (data.state === "restarted" ? "The agent picked up again with your note." : "Your note went to the agent.") : data.state === "failed" ? `Your note did not go in: ${data.why}` : "");
       loadDetail(selected);
     } catch (e) { setErr(e?.response?.data?.detail || "Could not send the note - press send again."); }
   };
@@ -1679,13 +1675,13 @@ export default function TaskPage({ taskId: asked, made = null, listRow = null, o
     // ...A TRUST THAT STARTED NO AGENT SAYS WHY, AND THE WAY ON, WHERE HE LOOKS (locked rule 13, the owner 2026-11-30): a task only watched has
     // nothing held to start - its line (server.task_trust `said`) stands in the Agent section, opened as Send to agent opens it, over its box
     try {
-      const out = await trustTask(selected, scope);
+      const out = await trustTask(selected, scope, detail?.origin?.seen);
       if (out?.said) setToAgent(selected);
       setChatRead((n) => n + 1); await loadDetail(selected); loadTasks(); onChanged?.();
     }
     // ...the demo's no as its own line: "That didn't go through - This is the demo - ... Press Trust Priya again" asked for a press that
     // can never work (the walk, 2026-11-18)
-    catch (e) { setErr(demoNo(e) || `That didn't go through - ${opError(e, "Taskuary didn't answer")}.${word ? ` Press ${word} again.` : ""}`); }
+    catch (e) { setErr(demoNo(e) || `That didn't go through - ${opError(e, "Taskuary didn't answer")}.${word ? ` Press ${word} again.` : ""}`); if (e?.response?.status === 409) await loadDetail(selected); }
     finally { setTrusting(null); }
   };
   // the one white section on the shaded body (taskLayout.focusOf); a live session has no shade and no focus - it is the page
@@ -1896,7 +1892,7 @@ export default function TaskPage({ taskId: asked, made = null, listRow = null, o
           <Typography sx={{ fontSize: 12, color: DIM }}>{k}</Typography>
           <Typography sx={{ fontSize: 13.5, color: INK, lineHeight: 1.5, overflowWrap: "anywhere", whiteSpace: "pre-wrap" }}>{v}</Typography></Box>)}
         {(src.links || []).map((l) => <Link key={`${l.href}${l.label}`} href={l.href} underline="hover" data-tq-cite={l.href}
-          onClick={(e) => { e.preventDefault(); openAppLink(l.href); }} sx={{ display: "block", fontSize: 13, color: "var(--tq-link, #55697a)" }}>{l.label} ↗</Link>)}
+          onClick={(e) => { e.preventDefault(); openAppLink(l.href); }} sx={{ display: "block", fontSize: 13, color: "var(--tq-link, #55697a)" }}>{l.label} ↗{l.quote && <Box component="span" sx={{ display: "block", color: DIM, fontSize: 12.5, overflowWrap: "anywhere" }}>“{l.quote}”</Box>}</Link>)}
         {src.edit && <Link href={src.edit.href} underline="hover" data-tq-made-edit="" onClick={(e) => { e.preventDefault(); openAppLink(src.edit.href); }}
           sx={{ display: "block", fontSize: 12.5, color: "var(--tq-link, #55697a)", mt: 0.4 }}>{src.edit.label} ↗</Link>}
       </Box>; };
@@ -2240,6 +2236,10 @@ export default function TaskPage({ taskId: asked, made = null, listRow = null, o
   // and whether an agent is live, whose bar is Stop and save alone
   // ...a chat task's strip is never a live agent's: its moves are the task's own row (TaskButtons), working or not
   const laid = twoUp && active && !!t ? { open: section } : null;
+  // ...and what Taskuary made says so itself (actionRow.layTable), not only through a verb: a dashboard's one move is Share, no verb of this page's
+  // own, and with none to say it Share stood on a line over the page instead of on its strip (2026-12-29)
+  const layAt = made && laid ? section : null;
+  useLayoutEffect(() => { if (!layAt) return undefined; layTable(made.key, { open: layAt }); return () => layTable(made.key, null); }, [made?.key, layAt]);
   useVerbs("task", laid ? rowVerbs.map((v) => ({ ...v, laid })) : rowVerbs, inRow && !!t, made ? made.navRef || "" : detail?.ref || "");
   // A PRESS OPENS THE SECTION IT BELONGS TO (the owner, 2026-10-27: "when you hit a button on the bottom that relates to a group, the correct
   // section opens"): the reply's, the draft's, the close's and the agent's presses open the chat - never a closed section for the thing
@@ -2310,26 +2310,17 @@ export default function TaskPage({ taskId: asked, made = null, listRow = null, o
   const asks = proposals.filter((p) => !isCardReview(p));
   const cards = cardNodes({ reviews: allReviews, asks, inTurns, sentId: sentBox?.id });
   const askCards = cards.filter((c) => c.ask), liveAsks = askCards.length, kept = askCards.flatMap((c) => (c.type === "held" ? c.reviews : []));
-  const cardNode = (c) => { const r = c.reviews[0], live = c.past ? {} : { onChanged: decided };
-    return c.type === "held" ? <HeldSteps reviews={c.reviews} {...(c.past ? { past: true } : live)} {...(c.waits ? { toRow: inRow && !pendingReview && liveAsks === 1 } : {})} />
-      : c.type === "letter" ? <Letter taskId={t?.TaskId} item={letterOf[r.ReviewId] || null} rv={r} {...(c.past ? { past: true } : live)} />
-      // ...the reply that waits carries the close it may make, where it went, and why it was drafted (the row's move)
-      : c.type === "reply" ? <ReviewDecision review={r} original={draftAnswers(r, storedMessages)} closeout={closeoutRv} went={sentHere?.id === r.ReviewId ? sentHere : null} toRow={inRow} onSent={sentNow}
-          why={rec?.state === "draft_ready" ? rec.why || "" : ""} {...live} />
-      : <ReviewDecision review={r} original={draftAnswers(r, storedMessages)} {...(c.past ? { past: true } : c.went ? { went: sentHere?.id === r.ReviewId ? sentHere : null } : live)}
-          {...(c.ask ? { toRow: inRow && !pendingReview && proposals.length === 1 } : {})} />; };
+  // ...what only this page adds to its card (chatCard.cardNode): its row's presses, and on the reply that waits the close it may make, where it
+  // went, and why it was drafted (the row's move)
+  const cardExtra = (c, r) => { const went = sentHere?.id === r.ReviewId ? sentHere : null;
+    return c.type === "letter" ? {} : c.type === "held" ? (c.waits ? { toRow: inRow && !pendingReview && liveAsks === 1 } : {})
+      : c.type === "reply" ? { closeout: closeoutRv, went, toRow: inRow, onSent: sentNow, why: rec?.state === "draft_ready" ? rec.why || "" : "" }
+      : { ...(c.went && !c.past ? { went } : {}), ...(c.ask ? { toRow: inRow && !pendingReview && proposals.length === 1 } : {}) }; };
+  const cardOpts = { tid: t?.TaskId, onChanged: decided, letterOf, sentId: sentBox?.id, original: (r) => draftAnswers(r, storedMessages), extra: cardExtra };
   // ...A CARD OF THE CHAT IS DRAWN FROM ITS OWN ROWS (one transcript, pass 1): the list carries each card's reviews as they stand (`rows`), and
   // cardNodes reads them alone - never the task's reviews, a second read that lagged the chat's by a beat
   const drawCard = (c) => { if (c.made) return [{ key: c.id, rid: c.review, node: <MadeRun run={c.made} /> }];        // ...the run it started from, as its page has it
-    const rs = [...(c.row ? [rowWith(c)] : []), ...(c.rows || [])].sort((a, b) => a.ReviewId - b.ReviewId);
-    // ...a set or a list - one call's rows, one Batch - is one card of all its rows (BulkReview: tabs, or the list)
-    const set = rs.filter((r) => r.Batch);
-    if (c.what === "batch" || set.length) return set.length ? [{ key: `batch:${set[0].Batch}`, rid: c.review, steps: true, node: <BulkRows rows={set} run={c.run} tid={t?.TaskId} onChanged={decided} /> }] : [];
-    // ...A CARD THE SERVER SERVES AS WAITING IS DRAWN WITH ITS PRESS (its row's State, the one copy: `status`) - the page asks nothing again
-    const waits = c.status === "pending", reply = (waits && rs.find((r) => r.Kind !== "action" && r.Kind !== "slot")) || null;
-    const asks = waits ? rs.filter((p) => p.Kind === "action" && !(reply && closeoutOf(p)) && !isCardReview(p)) : [];
-    return cardNodes({ reviews: rs.filter((r) => !r.Batch), reply, asks, sentId: sentBox?.id })
-      .map((n) => ({ key: n.key, rid: n.rid, node: cardNode(n) })); };
+    return chatCard(c, cardOpts); };
   // ...the reply that went is that card in its turn, so the chat's cards say it no second time - no "What was sent", no To over it
   const sentCarded = !!sentReview && inTurns && cards.some((c) => c.key === `rv:${sentReview.ReviewId}`);
   // ...a to-do no agent has touched (no turns) keeps its card over its box: there it is the way in
@@ -2433,7 +2424,7 @@ export default function TaskPage({ taskId: asked, made = null, listRow = null, o
           {!inTurns && askCards.length > 0 && (
             <Box sx={{ mt: 1.4, pt: liveAsks ? 1.1 : 0, borderTop: liveAsks ? `1px solid ${BORDER}` : 0 }}>
               {/* ...each card says itself: no heading of Taskuary's own over them (the owner, 2026-11-27) */}
-              {askCards.map((c) => <React.Fragment key={c.key}>{cardNode(c)}</React.Fragment>)}
+              {askCards.map((c) => <React.Fragment key={c.key}>{cardNode(c, cardOpts)}</React.Fragment>)}
             </Box>
           )}
         </Box>

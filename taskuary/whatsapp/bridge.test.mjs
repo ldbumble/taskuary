@@ -165,7 +165,7 @@ export default function makeWASocket(config) {
     signalRepository: { lidMapping: { getLIDsForPNs: async (pns) => pns.filter((pn) => pn.startsWith("15550100200")).map((pn) => ({ pn, lid: "8000@lid" })) } } };
   setTimeout(() => {
     ev.emit("connection.update", { connection: "open" });
-    config.logger.info({ name: "critical_unblock_low", error: "Error: failed to find key" }, "critical_unblock_low blocked on missing key from v3, retrying with snapshot");
+    config.logger.warn({ name: "critical_unblock_low", attempts: 1, version: 3, err: new Error("failed to find key") }, "app-state page failed");
     for (const jid of ["120363000000000009@g.us", "9000@lid", "7000:1@lid"]) config.shouldIgnoreJid(jid);
     setTimeout(() => ev.emit("messages.upsert", { type: "notify", messages: [
       { key: { remoteJid: "8000@lid", fromMe: false, id: "IN1" }, message: { conversation: "the export is late" }, pushName: "Ray", messageTimestamp: 1750000000 },

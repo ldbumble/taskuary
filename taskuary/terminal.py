@@ -2324,12 +2324,12 @@ def _as_general(store, tid: int, instruction: str = None, actor: str = 'owner') 
     session = general.start_session(store, tid, actor=actor)
     from . import agents as hub_agents
     store.add_comment(tid, 'router', 'agent', f'{hub_agents.no_coding_why(store)}, so the general agent works this on {session.provider}.')
-    if not general.history(store, tid):
-        ask = str(instruction or t.get('Summary') or t.get('Title') or '').strip()
+    ask = '' if general.history(store, tid) else str(instruction or t.get('Summary') or t.get('Title') or '').strip()
+    if ask:
         # ...the task's own Summary, or an instruction no owner typed, is Taskuary's brief (general.BRIEF_ACTOR), never put under YOU
         brief = not (instruction and actor == 'owner')
-        if ask: threading.Thread(target=_ask_quietly, args=(session, ask, tid, brief), daemon=True, name=f'general-{tid}').start()
-    return {**session.info(), 'taskId': tid, 'existing': False, 'general': True}
+        threading.Thread(target=_ask_quietly, args=(session, ask, tid, brief), daemon=True, name=f'general-{tid}').start()
+    return {**session.info(), 'taskId': tid, 'existing': False, 'general': True, 'turn': bool(ask)}
 
 
 def _ask_quietly(session, ask: str, tid: int, brief: bool = False):
@@ -2347,7 +2347,7 @@ def _on_card(store, tid: int, card: str, model: str = None, instruction: str = N
     ask = str(instruction or ('' if general.history(store, tid) else t.get('Summary') or t.get('Title') or '')).strip()
     brief = not (instruction and actor == 'owner')       # Taskuary's brief (general.BRIEF_ACTOR), never put under YOU
     if ask: threading.Thread(target=_ask_quietly, args=(session, ask, tid, brief), daemon=True, name=f'general-{tid}').start()
-    return {**session.info(), 'taskId': tid, 'existing': False, 'general': True}
+    return {**session.info(), 'taskId': tid, 'existing': False, 'general': True, 'turn': bool(ask)}
 
 
 NO_CODING_TOOL = 'Pick a coding tool first - connect one under Connections, then start the coding agent again'
@@ -2782,7 +2782,7 @@ def say_to_task(store, task_id: int, msg: dict, actor: str = 'router') -> bool:
                           + ' - it is typed in when the agent stops.')
         store.audit('task', task_id, 'answer_forwarded', actor, detail={'from': who, 'held': True})
         return True
-    def landed(how):
+    def landed(how, why=''):
         if how: store.add_comment(task_id, actor, 'agent', f"{who}'s answer was {how} the live session.")
         else:
             store.add_comment(task_id, actor, 'agent', f"{who}'s answer was typed in but the agent never took it, "
@@ -2812,7 +2812,7 @@ def in_box(t, frag: str):
     try: lines = render_visible(t.scrollback(), t.cols, t.rows).rstrip().splitlines()      # ...the screen's blank foot is no part of the box
     except (AttributeError, TypeError): return None
     i = next((i for i in range(len(lines) - 1, -1, -1) if _PROMPT.match(lines[i])), max(0, len(lines) - 6))
-    box = ''.join(''.join(lines[i:]).split())
+    box = ''.join(''.join(l.strip(' │') for l in lines[i:]).split())            # ...a wrapped line runs on over the box's border
     return ''.join(frag.split()) in box or '[Pasted' in box      # ...Claude's "[Pasted text #N]", Codex's "[Pasted Content N chars]"
 
 
@@ -2867,7 +2867,7 @@ def _until(cond, secs: float, t) -> bool:
     return cond()
 
 
-def type_into(t, text: str, done=None, brief: bool = False):
+def type_into(t, text: str, done=None, brief: bool = False, pick: bool = False):
     """Type `text` into a live session the way seed() proved works: flattened to one line (a
     newline is Enter in a TUI), fed in frame-sized bites (a one-shot paste drops bytes
     mid-stream), then Enter until the box answers. Runs on its own thread; returns at once.
@@ -2906,9 +2906,11 @@ def type_into(t, text: str, done=None, brief: bool = False):
                 time.sleep(SEED_ENTER)
                 if t.n > was: return done and done(True)
             return done and done(False)
-        _until(lambda: in_box(t, tail), TYPED_ECHO, t)
+        # ...WORDS THAT NEVER SHOWED THERE ARE NOT SENT (Codex's review, 2026-12-28: a lost paste read as gone in with the first Enter). A `pick` is a
+        # keystroke, which a chooser takes without showing it
+        landed = _until(lambda: in_box(t, tail), TYPED_ECHO, t) or pick or not done
         time.sleep(SEED_ENTER)
-        for key in ('\r', '\r', '\r'):
+        for key in ('\r', '\r', '\r') if landed else ():
             t.write(key)
             if _until(lambda: not in_box(t, tail), TYPED_LAND, t): return done and done(True)
         logger.warning(f'terminal {getattr(t, "sid", "?")}: typed {len(text)} chars and Enter never sent them'
@@ -2923,6 +2925,9 @@ def type_into(t, text: str, done=None, brief: bool = False):
     t.typing = (t.typing if typing_into(t) else 0) + 1
     def run():
         try: go()
+        except Exception as e:
+            logger.warning(f'terminal {getattr(t, "sid", "?")}: the typing stopped - {e}')
+            if done: done(False)
         finally: t.typing, t._phase_stable, t._phase_candidate = (t.typing - 1 if typing_into(t) else 0), 'working', None
     threading.Thread(target=run, daemon=True).start()
 
@@ -2932,13 +2937,15 @@ def queue_codex(t, text: str) -> bool:
     took it. Keystrokes into a TUI can land garbled or into whatever box is focused; the queue wakes an idle
     thread at once and holds a busy one's message for its next turn (measured 2026-09-25: a pty-launched
     codex answered a queued line in 8 s). It is a new TURN, never a pick: a chooser or an approval on the
-    screen still needs its keystroke, so callers only send an answer to a question asked in words."""
+    screen still needs its keystroke, so callers only send an answer to a question asked in words. TimeoutError where it never said: it may be there, and typed as well it would be there twice."""
     if getattr(t, 'cli', '') != 'codex' or not getattr(t, 'ext_id', '') or is_acp(t): return False
     from .agents import _resolve_cmd, child_env
     from . import spawn
+    from subprocess import TimeoutExpired
     try:
         r = spawn.run(_resolve_cmd('codex') + ['queue', '--thread', t.ext_id, '--message', clean_typed(text)],
                       env=child_env(), cwd=t.cwd or None, capture_output=True, text=True, timeout=60)
+    except TimeoutExpired: raise TimeoutError('Codex did not say whether it took it - look at its screen before you give it again')
     except Exception as e:
         logger.warning(f'codex queue failed for {t.ext_id} - typing instead: {e}'); return False
     if r.returncode: logger.warning(f'codex queue refused for {t.ext_id} - typing instead: {(r.stderr or r.stdout).strip()[:300]}')
@@ -2948,8 +2955,13 @@ def queue_codex(t, text: str) -> bool:
 def tell(t, text: str, done=None) -> str:
     """Put words in front of a live agent as its next turn: codex through its own queue, everything else typed.
     Returns how, for the note the caller files ('queued for' / 'typed into'). `done(how)` hears the outcome once
-    it is known - that same how, or None when the typed line never left the box (type_into)."""
-    if queue_codex(t, text):
+    it is known - that same how, or None when the typed line never left the box (type_into) - `done(None, why)` where Codex never said."""
+    try: queued = queue_codex(t, text)
+    except TimeoutError as e:
+        logger.warning(f'codex queue: {e}')
+        if done: done(None, str(e))
+        return 'handed to'
+    if queued:
         if done: done('queued for')
         return 'queued for'
     if done: type_into(t, text, done=lambda ok: done('typed into' if ok else None))

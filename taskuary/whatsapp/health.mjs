@@ -21,20 +21,19 @@ export function createHealth(now = () => Date.now(), { known = () => false, unre
   const bad = { count: 0, since: 0, lastAt: 0 }, missed = new Set();
   const fail = (kind, detail = "") => { lastFailure = { kind, at: sec(), detail: String(detail || "").split("\n")[0].slice(0, 160) }; };
   const inbound = () => { lastInboundAt = sec(); };
+  const synced = () => { Object.assign(contactSync, { failures: 0, ok: sec(), why: "" }); };
   // a message read: one asked for again has come, and one with words or media ends the stretch of unreadable ones
   const arrived = (id, wrote = true) => { if (id) missed.delete(id); if (wrote) Object.assign(bad, { count: 0, since: 0 }); };
 
   // "quiet" when the line is a repeat of a message already taken - the caller logs it at debug instead
   const observe = (args) => {
     const [a, b] = args, msg = String(typeof a === "string" ? a : b || ""), obj = a && typeof a === "object" ? a : {};
-    // Baileys 7.0: "<collection> blocked on missing key from v<n>, ..." or "failed to sync <collection> from v<n>, ...", the error's stack beside it
-    if (obj.name === CONTACT_SYNC && (msg.startsWith(`failed to sync ${CONTACT_SYNC}`) || msg.startsWith(`${CONTACT_SYNC} blocked on missing key`))) {
+    // Baileys 7.3 says a failed page with its collection and error, and a good sync nowhere: the bridge says that one (synced)
+    if (obj.name === CONTACT_SYNC && msg === "app-state page failed") {
+      const why = String(obj.err?.message || obj.err || "");
       contactSync.failures += 1; contactSync.at = sec();
-      contactSync.why = msg.includes("missing key") || /failed to find key/.test(String(obj.error || "")) ? "missing key"
-        : String(obj.error || "").split("\n")[0].slice(0, 120);
+      contactSync.why = obj.err?.data?.isMissingKey || /failed to find key/.test(why) ? "missing key" : why.split("\n")[0].slice(0, 120);
       fail("contacts", contactSync.why);
-    } else if (msg.startsWith(`restored state of ${CONTACT_SYNC}`) || msg.startsWith(`synced ${CONTACT_SYNC}`)) {
-      Object.assign(contactSync, { failures: 0, ok: sec(), why: "" });
     } else if (msg.startsWith("injecting new app state sync keys")) keysAt = sec();
     else if (msg === "failed to decrypt message") {
       const key = obj.key || {}, why = String(obj.err?.message || obj.err || ""), spent = why.includes(SPENT_KEY);
@@ -68,5 +67,5 @@ export function createHealth(now = () => Date.now(), { known = () => false, unre
   };
 
   const status = () => ({ lastInboundAt, lastFailure, contactSync: { ...contactSync, keysAt }, unreadable: { ...bad } });
-  return { tap, observe, fail, inbound, arrived, status };
+  return { tap, observe, fail, inbound, synced, arrived, status };
 }

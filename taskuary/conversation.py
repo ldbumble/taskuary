@@ -211,7 +211,7 @@ def started_by(store, t: dict) -> dict | None:
     return {'head': f'From the {kind} {name}'.strip(), 'channel': kind, 'words': said, 'message': True}
 
 
-IDEA_SAYS = ('type', 'next_step', 'suggest', 'why', 'pitch', 'on', 'evidence', 'source', 'mid', 'tid', 'who')
+IDEA_SAYS = ('type', 'next_step', 'suggest', 'why', 'pitch', 'on', 'evidence', 'research', 'source', 'mid', 'tid', 'who')
 def idea_card(store, t: dict) -> dict:
     """{idea: ...} - the Advisor idea task `t` was made from, as its page has it: the prompt its look ran on and what it found, drawn as that page
     draws them (madeTask.ideaRows: the prompt right, the idea left; the owner, 2026-12-23). {} for any other task."""
@@ -345,7 +345,7 @@ def _line_heard(store, tid: int, rows, lid: str, said: str, now: float) -> tuple
     "His line `lid` a hand-over heard, as (when he typed it, its words) - its row, else the words of one sent this moment, not kept yet (`said`)."
     from .general import line_words
     x = next((x for x in rows if str(x.get('LineId')) == lid), None) or store._one('SELECT * FROM comment WHERE TaskId=? AND LineId=?', (tid, lid))
-    return (ep(x['CreatedAt']), line_words(x), x.get('CommentId')) if x else (now, said)
+    return (ep(x['CreatedAt']), line_words(x), x.get('CommentId'), x.get('Forward')) if x else (now, said)
 
 
 def heard(store, tid: int, kind: str, refs) -> bool:
@@ -378,6 +378,11 @@ def handed_since(store, tid: int, at) -> bool:
     "Was anything handed to the agent - a line of his, a turn's start - more than a second after `at`: what a session gone since never answered."
     r = store._one("SELECT MAX(At) AS a FROM heard WHERE TaskId=? AND Kind IN ('line','turn')", (int(tid),))
     return bool(r and r['a'] and r['a'] > ep(at) + 1)
+
+
+def turn_mark(store, tid: int) -> int:
+    "Which turn of task `tid`'s this is: its hand-over's own row, 0 before the first - never a clock, which two turns begun in one second share."
+    return int(store._one("SELECT IFNULL(MAX(HId),0) AS n FROM heard WHERE TaskId=? AND Kind='turn'", (int(tid),))['n'])
 
 
 def unhear(store, tid: int, lines) -> None:

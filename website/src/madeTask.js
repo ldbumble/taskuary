@@ -41,7 +41,7 @@ export const citeHref = (ref) => { const m = /^(msg|task)(\d+)$/.exec(String(ref
 // existing thread" named neither (the owner, 2026-11-25); an attachment opens as its message (`link`)
 export function ideaSource(card) {
   const a = card?.action || {}, mid = a.mid || card?.mid, who = a.who || (card?.who !== "Advisor" ? card?.who : "");
-  const cites = (a.type === "lookout" && Array.isArray(a.evidence) ? a.evidence : []).map((e) => ({ label: e?.label || e?.ref, href: citeHref(e?.link || e?.ref) })).filter((e) => e.href);
+  const cites = (a.type === "lookout" && Array.isArray(a.evidence) ? a.evidence : []).map((e) => ({ label: e?.label || e?.ref, ...(e?.quote ? { quote: e.quote } : {}), href: citeHref(e?.link || e?.ref) })).filter((e) => e.href);
   const links = [...(mid ? [{ label: who ? `${who}'s message` : "the message", href: `#msg=${mid}` }] : []), ...cites,
     ...(a.tid || card?.tid ? [{ label: "its task", href: `#task=${a.tid || card.tid}` }] : [])];
   // ...Based on: its source, else the thread it is about, as its cite says it (the day, the sender, the subject), else by its sender
@@ -86,11 +86,19 @@ export function reportView(text, name = "") {
 // Came from folded to an arrow, and "Draft a reply on the existing thread" named no thread and nobody (the owner, 2026-11-25)
 // ...ITS TITLE ONCE, the page's own head (the owner, 2026-12-14, of the quiet line: its title, then the same words again): the turn is what it
 // found - what to do, or a line with nothing to do but say what its looks did, its why (the looks behind it, as a report says its run)
+// ...and WHAT IT LOOKED AT to get there, each search and each thing it opened, folded under it (the owner, 2026-12-28: "advisor should also show in
+// expand the research that it did to get to the idea")
+const plain = (s) => String(s).replace(/\s+/g, " ").trim().replace(/[\\`*_[\]<>]/g, "\\$&");
+function lookedAt(a) {
+  const seen = (Array.isArray(a.research) ? a.research : []).filter((r) => String(r?.text || "").trim());
+  return !!seen.length && { type: "text", props: { fold: `What it looked at · ${seen.length}`,
+    text: seen.map((r) => { const href = citeHref(r.ref); return `- ${href ? `[${plain(r.text)}](${href})` : plain(r.text)}`; }).join("\n") } };
+}
 export function ideaView(card) {
   const a = card?.action || {}, look = a.type === "lookout", on = look && (ideaSource(card).rows.find(([k]) => k === "Based on") || [])[1];
   const lead = String((look ? a.next_step || a.suggest : a.suggest) || "").trim() || (a.type === "note" ? String(a.why || "").trim() : "");
   return view("", [lead && lead !== card?.title && words(lead),
-    look && a.pitch && words(`**Pitch** - ${a.pitch}`), on && words(`**Based on** - ${on}`)]);
+    look && a.pitch && words(`**Pitch** - ${a.pitch}`), on && words(`**Based on** - ${on}`), look && lookedAt(a)]);
 }
 
 // THE PROMPT RIGHT, THE IDEA LEFT - ON ITS PAGE AND IN THE TASK IT BECOMES (the owner, 2026-12-23: "right side is input into advisor prompt and left side is

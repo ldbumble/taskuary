@@ -6,9 +6,12 @@ import api from "./api.js";
 import { pressStarts } from "./trustStart.js";
 
 // `data-tq-trust-press` on a button: a press that acts on the task as it stands on the server, whatever copy the page drew it from - so a
-// kept copy never holds it back (TaskPage holdKept): trusting a sender is right on the old read and the new
+// kept copy never holds it back (TaskPage holdKept): one that no longer names who wrote is refused by the server (`seen`)
 export const TRUST_PRESS = { "data-tq-trust-press": "" };
 
 // ...and the turn it starts stands under it from the press (trustStart.js) - let go where its answer says nothing started, or it failed
-export const trustTask = (tid, scope = "") =>
-  pressStarts(tid, () => api.post(`/api/tasks/${Number(tid)}/trust`, null, scope ? { params: { scope } } : undefined).then((r) => r.data));
+// ...`seen`: the messages the pressed Trust was drawn for (senders.unvouched) - others there by now, and the server trusts nobody and says so
+// ...and one that cannot name them is refused here: sent without, it trusted whoever was there by then
+export const trustTask = (tid, scope = "", seen = "") => seen
+  ? pressStarts(tid, () => api.post(`/api/tasks/${Number(tid)}/trust`, null, { params: { ...(scope ? { scope } : {}), seen } }).then((r) => r.data))
+  : Promise.reject(new Error("Nobody was trusted - this page is out of date. Reload it and press again."));

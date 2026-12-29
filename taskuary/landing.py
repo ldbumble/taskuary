@@ -16,7 +16,7 @@ card here - the agent pushes from its shell, and where the rulebook holds it (th
 command for his press (shellgate). Asked as a card (propose kind git, how push), it is told so and pushes there.
 """
 from .timewords import plural
-import bisect, json, os, re, shlex, time
+import bisect, json, os, re, shlex, time, uuid
 from pathlib import Path
 from loguru import logger
 
@@ -435,6 +435,9 @@ def state(store, tid: int, full: bool = False) -> dict | None:
     if not out['repo']: hows = tuple(k for k in hows if k != 'pr')
     out['answers'] = [{'how': k, 'label': HOW[k]} for k in hows]
     out['line'] = said(out)
+    # ...WHAT A PRESS OF THIS CARD IS FOR (land's `shown`): this ask, at this commit - the one its press lands
+    out['tip'] = sha(cwd, out['branch'])
+    out['shown'] = f"{p_.get('rev') or p_.get('at') or ''}@{out['tip']}"
     if full: out['diff'] = (_git(cwd, 'diff', _fork(cwd, base, br, start), br) if mine else _own_diff(cwd, o))[:DIFF_CAP]
     return out
 
@@ -486,7 +489,7 @@ def propose(store, tid: int, how: str, why: str = '', actor: str = 'agent') -> d
     repo he connected is opened at once (_draft_pr), and is still his to merge. A push is never
     asked here - it is the agent's own `git push` (PUSHED_BY_SHELL). `how` '': it asked to land with no pick of its own, and none is marked."""
     how = str(how or '').strip().lower()
-    if how in ('push', 'deploy'): raise ValueError(PUSHED_BY_SHELL)
+    if how in ('push', 'deploy'): raise pushed_by_shell()
     if how and how not in HOW: raise ValueError(f"how is one of: {', '.join(HOW)}")
     r = record(store, tid)
     # ...raised again after it was passed (pass_over): asking is the agent's to judge, never refused - its card is live again
@@ -514,7 +517,8 @@ def propose(store, tid: int, how: str, why: str = '', actor: str = 'agent') -> d
     # ...and asked again while it still stands (a press refused, a better why) it keeps its place in the line of cards (cardqueue): recorded
     # on the real CLI, 2026-11-16 - a Push refused and raised again went behind the email announcing it, and the agent took the email back
     stands = prev.get('at') and not prev.get('passed') and str((r.get('landed') or {}).get('at') or '') < str(prev['at'])
-    r['proposal'] = {'how': how, 'why': ' '.join(str(why or '').split())[:400], 'at': time.strftime('%Y-%m-%d %H:%M:%S'),
+    # ...`rev`: this ask's own name, whichever second it was made in (state's `shown`)
+    r['proposal'] = {'how': how, 'why': ' '.join(str(why or '').split())[:400], 'at': time.strftime('%Y-%m-%d %H:%M:%S'), 'rev': uuid.uuid4().hex[:12],
                      'raised': prev.get('raised') if stands and prev.get('raised') else time.time(),       # ...its place among its turn's steps (chatlog._land)
                      **({'first': prev.get('first') or prev['at']} if stands else {})}
     _save(store, tid, r)
@@ -555,15 +559,19 @@ def _draft_pr(store, tid: int, s: dict) -> dict | None:
 # always. show where it raised like everything else"): the agent's own `git push`, held for his press where the rulebook says, its card the
 # exact command - asked as a card it is told so, wherever it asks
 GIT_ACTS = frozenset({'push_direct', 'land', 'open_pr'})      # ...by the act's own name: an agent asks with propose kind git (agenttools.GIT_HOW)
-PUSHED_BY_SHELL = ("no card was raised: a push is your own `git push`, run in your shell. Next: run it there - a push to the default branch, a "
-                   "force or a delete waits for his press with that exact command on its card, and a branch of your own goes at once.")
+PUSHED_BY_SHELL = "no card was raised: a push is your own `git push`, run in your shell"
+def pushed_by_shell() -> ValueError:
+    "...with its way on as the answer's own next step: a call refused with none was handed the same `propose` again (agenttools.failed)."
+    from .agenttools import refusal
+    return ValueError(refusal(PUSHED_BY_SHELL, "run it there - a push to the default branch, a force or a delete waits for his press with that exact "
+                              "command on its card, and a branch of your own goes at once"))
 
 
 def from_proposal(store, tid: int, p: dict) -> dict | None:
     "A proposed git act as the landing card's question (propose) - None when it is not one, or the task has no branch of its own to land."
     a = str((p or {}).get('action') or '').strip()
     if a not in GIT_ACTS: return None
-    if a == 'push_direct': raise ValueError(PUSHED_BY_SHELL)       # ...walled too: its shell's `git` is the gate's, run as him (shellgate.git_run)
+    if a == 'push_direct': raise pushed_by_shell()       # ...walled too: its shell's `git` is the gate's, run as him (shellgate.git_run)
     s = state(store, tid)
     if not (s and s['own'] and (s['owed'] or s.get('passed'))): return None       # ...a passed question is raised again
     return propose(store, tid, 'pr' if a == 'open_pr' else '', str(p.get('why') or ''))       # ...the agent's own pick: `land` marks none
@@ -592,6 +600,7 @@ def pass_over(store, tid: int, before: float = None, said: dict = None, m: dict 
 
 
 class Refused(RuntimeError): pass
+class Moved(Refused): "The card he pressed is not the one that stands: his to look at, no work for its agent."
 
 
 def _conflict(store, tid: int, s: dict, how: str, files: list) -> dict:
@@ -616,23 +625,26 @@ def _hand_back(store, tid, text):
     if not told: store.add_comment_once(tid, 'taskuary', 'agent', 'No agent could be told what landed.')
 
 
-def _ff(cwd, base, br):
-    "Move `base` to `br`'s tip: in the tree when `base` is checked out, else by its ref alone (compare-and-swap)."
+def _ff(cwd, base, tip):
+    "Move `base` to the commit `tip`: in the tree when `base` is checked out, else by its ref alone (compare-and-swap)."
     if head_branch(cwd) == base:
-        rc, out, err = _run(cwd, 'merge', '--ff-only', br)
+        rc, out, err = _run(cwd, 'merge', '--ff-only', tip)
         if rc: raise Refused(f'fast-forwarding {base} was refused: {(err or out)[:300]}')
         return
-    rc, _, err = _run(cwd, 'update-ref', f'refs/heads/{base}', sha(cwd, br), sha(cwd, base))
+    rc, _, err = _run(cwd, 'update-ref', f'refs/heads/{base}', tip, sha(cwd, base))
     if rc: raise Refused(f'{base} moved while landing - nothing changed ({err[:200]})')
 
 
-def land(store, tid: int, how: str, actor: str = 'owner') -> dict:
+MOVED = 'the work changed after this card was drawn, so nothing landed - look at it as it stands now, then press again'
+def land(store, tid: int, how: str, actor: str = 'owner', shown_: str = '') -> dict:
     """The owner's answer to the landing question, carried out. {'ok', 'says', ...}; a conflict is {'ok': False, 'conflict': [...]}.
     A REFUSED PRESS IS KEPT, AND ITS AGENT HAS IT (rules part 4, the stress round 2026-11-10): a push the remote turned down - someone pushed
     first: "pull and rebase, then push again" - was said only in the press's own answer. Nothing on the task after a reload, the agent that
-    could rebase never told, and the next Push refused the same way. A line in the chat, and the refusal handed to the agent by the one road."""
+    could rebase never told, and the next Push refused the same way. A line in the chat, and the refusal handed to the agent by the one road.
+    `shown_`: the card he pressed (state's `shown`), as every surface that offers one holds it: another in its place runs nothing, and is his to look at."""
     how = str(how or '').strip().lower()
-    try: return _land(store, tid, how, actor)
+    try: return _land(store, tid, how, actor, shown_)
+    except Moved: raise
     except Refused as e:
         store.audit('task', tid, 'land_refused', actor, detail={'how': how, 'why': str(e)[:300]})
         _hand_back(store, tid, f"The owner pressed {HOW.get(how, how)} on your work and it was refused: {e}. The question "
@@ -640,8 +652,9 @@ def land(store, tid: int, how: str, actor: str = 'owner') -> dict:
         raise
 
 
-def _land(store, tid: int, how: str, actor: str) -> dict:
-    if how in ('push', 'deploy'): raise ValueError(PUSHED_BY_SHELL)
+def _land(store, tid: int, how: str, actor: str, shown_: str = '') -> dict:
+    "...by the one read of the work it checks his press against: the commit that read found is what lands, whatever its branch is given meanwhile."
+    if how in ('push', 'deploy'): raise pushed_by_shell()
     if how not in HOW: raise ValueError(f"how is one of: {', '.join(HOW)}")
     s = state(store, tid)
     if s and s.get('passed'):
@@ -651,47 +664,51 @@ def _land(store, tid: int, how: str, actor: str) -> dict:
         raise ValueError(passed_why(store, {'AsideWhy': p.get('why')}))
     if not s or not s['ask']: raise ValueError((s or {}).get('line') or 'nothing to land on this task')
     if how not in {a['how'] for a in s['answers']}: raise ValueError(f"{HOW[how]} is not offered here - {s['line']}")
-    cwd, base, br = s['cwd'], s['base'], s['branch']
+    if shown_ and s['shown'] != shown_: raise Moved(MOVED)
+    cwd, base, br, tip = s['cwd'], s['base'], s['branch'], s['tip']
     head, said_ = head_branch(cwd), ''
     if how == 'rebase':
-        if not is_ancestor(cwd, base, br):
+        if not is_ancestor(cwd, base, tip):
             if head != br: raise Refused(f'rebasing {br} needs it checked out in {cwd}, and the checkout is on {head or "a detached HEAD"} - nothing changed')
             if (d := dirty(cwd)): raise Refused(f"the checkout has uncommitted changes ({', '.join(d[:5])}) - commit or stash them first; nothing changed")
+            if sha(cwd, br) != tip: raise Moved(MOVED)
             rc, out, err = _run(cwd, 'rebase', base, timeout=300)
             if rc:
                 files = conflicted(cwd)
                 _run(cwd, 'rebase', '--abort')
                 if files: return _conflict(store, tid, s, how, files)
                 raise Refused(f'the rebase was refused: {(err or out)[:300]} - nothing changed')
-        _ff(cwd, base, br)
+            tip = sha(cwd, br)
+        _ff(cwd, base, tip)
         said_ = f'Rebased {br} onto {base} and fast-forwarded {base} to it ({sha(cwd, base)[:7]}).'
     elif how == 'merge':
         msg = f"Merge {br}"                     # ...a commit is pushed and read by others: no task handle in it
         if head == base:
-            rc, out, err = _run(cwd, 'merge', '--no-ff', '--no-edit', '-m', msg, br, timeout=300)
+            rc, out, err = _run(cwd, 'merge', '--no-ff', '--no-edit', '-m', msg, tip, timeout=300)
             if rc:
                 files = conflicted(cwd)
                 _run(cwd, 'merge', '--abort')
                 if files: return _conflict(store, tid, s, how, files)
                 raise Refused(f'the merge was refused: {(err or out)[:300]} - nothing changed')
         else:
-            rc, out, err = _run(cwd, 'merge-tree', '--write-tree', '--name-only', base, br, timeout=300)
+            rc, out, err = _run(cwd, 'merge-tree', '--write-tree', '--name-only', base, tip, timeout=300)
             lines = out.splitlines()
             if rc == 1: return _conflict(store, tid, s, how, out.partition('\n\n')[0].splitlines()[1:31])    # the tree, the conflicted names, a blank line, git's messages
             if rc or not lines: raise Refused(f'the merge could not be worked out: {(err or out)[:300]} - nothing changed')
             old = sha(cwd, base)
-            rc, new, err = _run(cwd, 'commit-tree', lines[0], '-p', old, '-p', sha(cwd, br), '-m', msg)
+            rc, new, err = _run(cwd, 'commit-tree', lines[0], '-p', old, '-p', tip, '-m', msg)
             if rc or not new: raise Refused(f'the merge commit could not be written: {err[:200]} - nothing changed')
             rc, _, err = _run(cwd, 'update-ref', f'refs/heads/{base}', new, old)
             if rc: raise Refused(f'{base} moved while landing - nothing changed ({err[:200]})')
         said_ = f'Merged {br} into {base} with a merge commit ({sha(cwd, base)[:7]}).'
     elif how == 'pr': return _pr(store, tid, s, actor)
     else:
+        if sha(cwd, br) != tip: raise Moved(MOVED)
         if head == br:
             if (d := dirty(cwd)): raise Refused(f"the checkout is on {br} with uncommitted changes ({', '.join(d[:5])}) - nothing was discarded")
             rc, out, err = _run(cwd, 'checkout', base)
             if rc: raise Refused(f'could not leave {br}: {(err or out)[:200]} - nothing was discarded')
-        rc, out, err = _run(cwd, 'branch', '-D', br)
+        rc, out, err = _run(cwd, 'update-ref', '-d', f'refs/heads/{br}', tip)          # ...only while it is still the work he looked at
         if rc: raise Refused(f'{br} could not be deleted: {(err or out)[:200]}')
         said_ = f"Discarded {br} - its {plural(s['ahead'], 'commit')} are gone from {base}'s checkout."
     return _landed(store, tid, how, said_, actor, sha(cwd, base))
@@ -793,8 +810,8 @@ def _pr(store, tid, s, actor) -> dict:
     try: ci._conn(store, repo)
     except RuntimeError as e: raise Refused(f'{e} - nothing was pushed') from e
     t = store.get_task(tid) or {}
-    plan = {'cwd': cwd, 'repo': repo, 'branch': br, 'base': base, 'title': (t.get('Title') or 'work')[:120]}
+    plan = {'cwd': cwd, 'repo': repo, 'branch': br, 'base': base, 'sha': s['tip'], 'title': (t.get('Title') or 'work')[:120]}
     try: pr = ci.push_and_open(store, tid, plan, ci.pr_body(store, tid, repo), actor)      # ...the one road
     except RuntimeError as e: raise Refused(str(e)) from e
     return _landed(store, tid, 'pr', f"Pushed {br} and opened pull request #{pr['number']} into {base}: {pr.get('url')}", actor,
-                   sha(cwd, br), pr=pr['number'], url=pr.get('url'))
+                   s['tip'], pr=pr['number'], url=pr.get('url'))

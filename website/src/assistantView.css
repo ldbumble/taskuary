@@ -725,14 +725,16 @@
    drawers (0.3.9.48) kept 91px of itself in sight (the dead-end walk's SEEN). Without the floor the box stands right under the card */
 /* ...and not over an item PUT DOWN (folded to its line) while the next is on its way (the owner, 2026-10-30: "nothing shows ... until the first
    4 of the fyi come onto the canvas. add a ..."): the floor held a blank screen under the folded line and the dots under it, out of sight */
-.tq-chat-inner > .tq-canvas-live:not(:has([data-tq-folded])):not(:has(~ .tq-msg:not(.tq-pending), ~ .tq-canvas-live, ~ .tq-live-card, ~ .tq-browse-line:not(:empty))) { min-height: calc(100cqh + 14px); }   /* an empty browse line may follow */
+/* Only folding the canvas itself releases its space. A collapsed field in a chat row
+   can mount long after opening and must never change the canvas margins. */
+.tq-chat-inner > .tq-canvas-live:not(:has(.tq-fold[data-tq-folded])):not(:has(~ .tq-msg:not(.tq-pending), ~ .tq-canvas-live, ~ .tq-live-card, ~ .tq-browse-line:not(:empty))) { min-height: calc(100cqh + 14px); }   /* an empty browse line may follow */
 /* ...AND THE ONLY THING ON IT, IT STANDS AT THE TOP WITH NOTHING TO SCROLL (2026-12-26): the body held 26px more than its height, all of it its own
    padding - so an open task and a page each had a second scrollbar, nearly as tall as the canvas, that moved nothing. With lines above it the
    body scrolls to it as before; first and last, it takes the body's top padding itself and stands just where that scroll put it. A task fills
    the body (its foot 12px off the edge, as it was); a page is as long as what is on it, so there the floor gives way and never the gap at its end */
-.tq-chat-inner > .tq-canvas-live:first-child:not(:has([data-tq-folded])):not(:has(~ .tq-msg:not(.tq-pending), ~ .tq-canvas-live, ~ .tq-live-card, ~ .tq-browse-line:not(:empty))) {
+.tq-chat-inner > .tq-canvas-live:first-child:not(:has(.tq-fold[data-tq-folded])):not(:has(~ .tq-msg:not(.tq-pending), ~ .tq-canvas-live, ~ .tq-live-card, ~ .tq-browse-line:not(:empty))) {
   margin-top: calc(-1 * var(--tq-body-top)); margin-bottom: calc(var(--tq-body-top) - 14px); }
-.tq-chat-inner > .tq-browse-line.tq-canvas-live:first-child:not(:has([data-tq-folded])):not(:has(~ .tq-msg:not(.tq-pending), ~ .tq-canvas-live, ~ .tq-live-card, ~ .tq-browse-line:not(:empty))) {
+.tq-chat-inner > .tq-browse-line.tq-canvas-live:first-child:not(:has(.tq-fold[data-tq-folded])):not(:has(~ .tq-msg:not(.tq-pending), ~ .tq-canvas-live, ~ .tq-live-card, ~ .tq-browse-line:not(:empty))) {
   margin-bottom: 14px; min-height: calc(100cqh + var(--tq-body-top) - 14px); }
 /* Expand: the view alone, the conversation around it hidden - its own box never changes size (CanvasItem) */
 .tq-chat-inner.expanded > :not(.tq-canvas-live) { display: none; }

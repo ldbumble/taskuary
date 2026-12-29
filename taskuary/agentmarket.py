@@ -9,13 +9,17 @@ call to one balance. Each is one card in the Agent tools group, and every card o
 - `<card>_call`    - runs one endpoint. A WRITE (scopes.ACTIONS), so an agent's call is his card (locked rule 9): it spends his money, and the
   same door reaches endpoints that publish and order. ONE EXCEPTION, decided by a stored fact and never a model: an endpoint this card's own
   catalogue last priced at exactly 0 spends nothing, and runs unpressed (scopes.kind_of reads `free`). An endpoint never searched or inspected
-  has no price on record, so it is a card.
+  has no price on record, so it is a card. AND WHAT HE LETS A TASK SPEND (the owner, 2026-12-28, of a nine-cent lookup that waited: "maybe
+  setting in the connection card how much each task could spend on one"): with `task_budget` on the card, a lookup whose listed price fits what
+  is left of it for its task runs unpressed too (covered). Only what the catalogue itself files as a lookup - what posts, sends or deletes is
+  his press at any price - and only where the provider holds the call to a ceiling, so the price said is the most it takes.
 
 A provider is only what differs: its endpoints and its answers. Everything an agent sees - fields, rows, errors with the way past - is said here,
 once. Both are plain REST over HTTPS (treg's documented door for a product is HTTP; its MCP server's arguments are not published, so only the
 card's Test - its `balance` tool - goes through MCP, where a token is checked).
 """
 import json
+import threading
 import time
 
 import requests
@@ -23,7 +27,7 @@ import requests
 TIMEOUT = 60
 WAIT = 120             # a Monid run that answered 202 is polled this long before it is said still running, with its id to read it by
 SHOWN = 60_000         # an answer's characters handed back whole up to here; past it, cut, saying how much was left out
-PRICES = 'agentmarket_prices'      # Taskuary's record of each endpoint's price as its catalogue last said it: {"<card>:<id>": free?}
+PRICES = 'agentmarket_prices'      # Taskuary's record of each endpoint's price as its catalogue last said it: {"<card>:<id>": {free, usd}}
 KEPT = 2000
 
 
@@ -32,28 +36,30 @@ class Treg:
     title, base, home = 'treg', 'https://treg.to', 'treg.to'
     # Their catalogue's median endpoint is $0.002; treg applies NO ceiling of its own on a direct call - this header is the only one
     MAX_COST = '0.25'
+    LOOKUPS = ('data', 'routed')       # its catalogue's own `kind`: the rest (action, account, utility) post, send, delete or change an account
 
     def base_of(self, cfg): return (str(cfg.get('url') or self.base).rstrip('/').removesuffix('/mcp')) or self.base
 
     def search(self, cfg, q, limit):
         d = _ok(self, requests.get(f'{self.base_of(cfg)}/catalog/search', params={'q': q, 'limit': limit}, timeout=TIMEOUT))
         return [{'id': r.get('id'), 'does': r.get('summary') or r.get('name'), 'provider': r.get('provider_display') or r.get('provider'),
-                 'price': self.said(r.get('cost')), 'free': self.free(r.get('cost')),
-                 'reliability': (r.get('observed') or {}).get('ok_rate')} for r in (d.get('results') or [])[:limit]]
+                 'price': self.said(r.get('cost')), 'free': self.looks(r) and self.free(r.get('cost')),
+                 'reliability': (r.get('observed') or {}).get('ok_rate'), **self.needs(r), USD: self.usd(r)} for r in (d.get('results') or [])[:limit]]
 
     def inspect(self, cfg, eid):
         d = _ok(self, requests.get(f'{self.base_of(cfg)}/catalog/endpoints/{eid}', timeout=TIMEOUT), eid)
         e = d.get('endpoint') or d
         return {'id': e.get('id') or eid, 'does': e.get('summary') or e.get('name'), 'method': e.get('method') or 'POST',
-                'input': e.get('input'), 'example': e.get('test_request'), 'price': self.said(e.get('cost')), 'free': self.free(e.get('cost')),
+                'input': e.get('input'), 'example': e.get('test_request'), 'price': self.said(e.get('cost')),
+                'free': self.looks(e) and self.free(e.get('cost')), **self.needs(e), USD: self.usd(e),
                 'notes': [n for n in ((e.get('cost') or {}).get('note'), (e.get('input') or {}).get('note'), e.get('status_note')) if n]}
 
     def call(self, cfg, eid, args):
         e = self.inspect(cfg, eid)          # ...its method: a catalogue tool runs on the one it lists (open, costs nothing)
         url, hdr = f"{self.base_of(cfg)}/call/{eid}", {'X-Treg-Token': _token(self, cfg),
                                                       'X-Treg-Route-Max-Cost': str(cfg.get('max_cost') or self.MAX_COST)}
-        get = str(e['method']).upper() == 'GET'
-        r = requests.request(e['method'], url, headers=hdr, timeout=_secs(cfg), **({'params': args} if get else {'json': args}))
+        r = requests.request(e['method'], url, headers=hdr, timeout=_secs(cfg), **self.sent(e, args))
+        if r.status_code == 404 and e.get('needs'): raise RuntimeError(f"treg did not run {eid}: it needs {e['needs']} - or use another endpoint treg_search lists for the job")
         out = _ok(self, r, eid, raw=True)
         cost = r.headers.get('X-Treg-Cost-Micro')
         return {'output': out, 'run': r.headers.get('X-Treg-Call-Id'), 'cost_usd': int(cost) / 1e6 if str(cost or '').isdigit() else None,
@@ -71,6 +77,35 @@ class Treg:
         said = ' '.join(b.get('text', '') for b in res.get('content') or [] if b.get('type') == 'text').strip()
         if res.get('isError'): raise RuntimeError(f'treg refused the token: {said[:200]} - paste a current one from {self.home}')
         return f'treg answered: {said[:200] or "the token works"}'
+
+    @staticmethod
+    def sent(e, args) -> dict:
+        """The inputs where the endpoint takes them. ITS CATALOGUE PRINTS THEM UNDER `body` / `queryParams`, and a call made as printed is right:
+        sent on with that label still round it, the provider answered "POST Data Is Invalid" (the owner, 2026-12-28)."""
+        spec, get = e.get('input') or {}, str(e['method']).upper() == 'GET'
+        named = [k for k in ('body', 'query', 'queryParams') if isinstance(args, dict) and k in args]
+        if named and set(args) <= {*named, 'bodyType'} and not any(k in (spec.get(p) or {}) for k in named for p in ('body', 'queryParams')):
+            body, q = args.get('body'), args.get('queryParams') or args.get('query')
+        else: body, q = (None, args) if get else (args, None)
+        if get: return {'params': q or body}
+        # ...and one whose own example is a list of one takes a list: the bare object is that one
+        if isinstance(body, dict) and isinstance((e.get('example') or {}).get('body'), list): body = [body]
+        return {'json': body, **({'params': q} if q else {})}
+
+    @classmethod
+    def looks(cls, r) -> bool: return r.get('kind') in cls.LOOKUPS
+
+    @staticmethod
+    def needs(r) -> dict:
+        "What an endpoint treg holds no key of its own for needs first - said where it is listed, not found out at his press."
+        return {'needs': f"your own {r.get('provider_display') or r.get('provider')} key, connected at {Treg.home}"} if r.get('platform_eligible') is False else {}
+
+    @classmethod
+    def usd(cls, r):
+        "What one call of a lookup is listed at in dollars - None for one that is no lookup, needs a key, or lists no price."
+        c = r.get('cost') if isinstance(r.get('cost'), dict) else {}
+        v = c.get('usd')
+        return round(v + (c.get('call_fee') or 0), 6) if cls.looks(r) and not cls.needs(r) and isinstance(v, (int, float)) and not isinstance(v, bool) else None
 
     @staticmethod
     def free(cost) -> bool:
@@ -195,6 +230,8 @@ PROVIDERS = {'treg': Treg(), 'monid': Monid()}
 CALLS = {f'{p}_call' for p in PROVIDERS}
 
 
+USD = '_usd'       # a row's price as a number, for the record alone (_note) - what an agent reads is `price`
+def _shown(d) -> dict: return {k: v for k, v in d.items() if k != USD}
 def _zero(v) -> bool: return isinstance(v, (int, float)) and not isinstance(v, bool) and v == 0
 
 
@@ -236,34 +273,59 @@ def _note(cfg, card, rows):
         had = json.loads(store.get_setting(PRICES) or '{}')
         had = had if isinstance(had, dict) else {}
         for r in rows:
-            if r.get('id'): had.pop(k := f"{card}:{r['id']}", None); had[k] = bool(r.get('free'))
+            if r.get('id'): had.pop(k := f"{card}:{r['id']}", None); had[k] = {'free': bool(r.get('free')), 'usd': r.get(USD)}
         store.set_setting(PRICES, json.dumps(dict(list(had.items())[-KEPT:])), 'taskuary')
     except Exception: pass         # ...an unwritten price leaves the call a card: the fact is missing, never assumed
 
 
 def free(store, action, cfg) -> bool:
     "Is this call of `<card>_call` an endpoint its catalogue last priced at exactly 0 - Taskuary's record, never the caller's say-so?"
+    return bool((r := _record(store, action, cfg)) and r.get('free'))
+
+
+def _record(store, action, cfg):
     a = str(action or '').strip().lower()
-    if a not in CALLS or store is None: return False
+    if a not in CALLS or store is None: return None
     card, eid = a[:-5], str((cfg or {}).get('id') or '').strip()
     try: had = json.loads(store.get_setting(PRICES) or '{}')
-    except Exception: return False
-    if not isinstance(had, dict) or not eid: return False
-    return had[f'{card}:{eid}'] is True if f'{card}:{eid}' in had else _price_now(store, card, eid)
+    except Exception: return None
+    if not isinstance(had, dict) or not eid: return None
+    return r if isinstance(r := had.get(f'{card}:{eid}'), dict) else _price_now(store, card, eid)
 
 
-def _price_now(store, card, eid) -> bool:
+def left(store, action, cfg, tid):
+    "Dollars of the card's `task_budget` task `tid` has not spent through it - None where he set none, or a stranger started the task."
+    from . import gate, presspolicy
+    from .reports import _connector
+    a = str(action or '').strip().lower()
+    if a not in CALLS or not str(tid or '').isdigit(): return None
+    try:
+        c = _connector(store, a[:-5], (cfg or {}).get('connector_id'))
+        v = str(json.loads(c.get('ConfigJson') or '{}').get('task_budget') or '').strip().lstrip('$')
+        if not v or gate.theirs(store, int(tid)): return None
+        return round(float(v) - presspolicy.spent(store, tid, a), 6)
+    except Exception: return None         # ...a limit that cannot be read is none: the call is his card
+
+
+def covered(store, action, cfg, tid) -> bool:
+    "Does this call run without his press: priced at 0, or a lookup whose price fits what its task may still spend?"
+    if not (r := _record(store, action, cfg)): return False
+    if r.get('free'): return True
+    return isinstance(usd := r.get('usd'), (int, float)) and (n := left(store, action, cfg, tid)) is not None and usd <= n
+
+
+def _price_now(store, card, eid):
     """NO PRICE ON RECORD, THE CATALOGUE ASKED ONCE (the owner, 2026-12-14: a skill naming a free endpoint by its id was a card at every call -
     "this is useless if it asks for permission for every api call"): its inspect spends nothing, and what it says is kept. Unreachable, a card."""
     from .reports import _connector, resolve_cfg
     c = _connector(store, card)
-    if not (c and c.get('Active')): return False
+    if not (c and c.get('Active')): return None
     try:
         cfg = {**resolve_cfg(store, {'type': f'{card}_inspect', 'connector_id': c['ConnectorId']}), 'store': store, 'timeout': 10}
         d = PROVIDERS[card].inspect(cfg, eid)
-    except Exception: return False
+    except Exception: return None
     _note(cfg, card, [{**d, 'id': eid}])
-    return d.get('free') is True
+    return {'free': d.get('free') is True, 'usd': d.get(USD)}
 
 
 def _eid(cfg, tool) -> str:
@@ -274,7 +336,7 @@ def _eid(cfg, tool) -> str:
 def _args(cfg) -> dict:
     a = cfg.get('args') or {}
     if isinstance(a, str): a = json.loads(a or '{}')
-    if not isinstance(a, dict): raise ValueError('args is an object of the endpoint\'s inputs, as its inspect shows them')
+    if not isinstance(a, (dict, list)): raise ValueError('args is an object of the endpoint\'s inputs, as its inspect shows them')
     return a
 
 
@@ -284,7 +346,7 @@ def search(card):
         if not (q := str(cfg.get('q') or cfg.get('query') or '').strip()): raise ValueError('say the job the endpoint should do - the catalogue is searched by what it does')
         rows = PROVIDERS[card].search(cfg, q, int(cfg.get('limit') or 10))
         _note(cfg, card, rows)
-        return _out(f'{PROVIDERS[card].title}: {len(rows)} endpoints for {q}', rows)
+        return _out(f'{PROVIDERS[card].title}: {len(rows)} endpoints for {q}', [_shown(r) for r in rows])
     return run
 
 
@@ -295,17 +357,41 @@ def inspect(card):
         if (rid := str(cfg.get('run') or '').strip()): return _out(f'{p.title} run {rid}', p.result(cfg, rid))
         d = p.inspect(cfg, _eid(cfg, card))
         _note(cfg, card, [d])
-        return _out(f"{p.title}: {d['id']} - {d['price']}", d)
+        return _out(f"{p.title}: {d['id']} - {d['price']}", _shown(d))
     return run
 
 
 def call(card):
     def run(cfg):
         """{"id": "an id its search listed", "args": {...}} - runs one endpoint with these inputs and answers its output whole; spends what its price says."""
-        p, eid = PROVIDERS[card], _eid(cfg, card)
-        d = p.call(cfg, eid, _args(cfg))
+        p, eid, args = PROVIDERS[card], _eid(cfg, card), _args(cfg)
+        d = _spending(cfg, card, lambda c: p.call(c, eid, args))
         cost = d.get('cost_usd')
         return _out(f"{p.title}: {eid}" + (f' - ${cost:g}' if isinstance(cost, (int, float)) else '') + (' - no match' if d.get('empty') else ''), d)
+    return run
+
+
+_ONE = threading.Lock()       # two lookups at once would each read the same dollars left, and spend them twice
+def _spending(cfg, card, go):
+    """One call run, what it cost written on its task. Unpressed and priced, it is held to what its task may still spend by the provider's own ceiling."""
+    from . import presspolicy
+    store, tid, a = cfg.get('store'), cfg.get('_task'), f'{card}_call'
+    def done(c):
+        d = go(c)
+        if store is not None and tid: presspolicy.spend(store, tid, a, usd=d.get('cost_usd') if isinstance(d.get('cost_usd'), (int, float)) else (_record(store, a, cfg) or {}).get('usd') or 0)
+        return d
+    if store is None or not tid or cfg.get('_write') or free(store, a, cfg): return done(cfg)
+    with _ONE:
+        if not covered(store, a, cfg, tid): raise RuntimeError(f"it was not run: it costs more than is left of what one task may spend on the {PROVIDERS[card].title} card - call it again and it is his card")
+        return done({**cfg, 'max_cost': min(float(cfg.get('max_cost') or PROVIDERS[card].MAX_COST), left(store, a, cfg, tid))})
+
+
+def check(card):
+    def run(cfg):
+        "What this call does and costs, off its own catalogue, for its card (reports.CHECKS)."
+        d = PROVIDERS[card].inspect({**cfg, 'timeout': 10}, _eid(cfg, card))
+        does = str(d.get('does') or d['id']).strip().rstrip('.')
+        return {'checked': {'does': f"{does} ({d['price']})", 'rows': [['Price', d['price']], *([['Needs', d['needs']]] if d.get('needs') else [])]}}
     return run
 
 

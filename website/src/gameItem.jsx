@@ -7,6 +7,7 @@ import { Box, Button, Checkbox, Menu, MenuItem, TextField, Tooltip, Typography }
 import KeyboardArrowDownIcon from "@mui/icons-material/KeyboardArrowDown";
 import EastIcon from "@mui/icons-material/East";
 
+import { sayLine } from "./answerAgent.js";
 import api from "./api";
 import { FyiMessage, FullText, MadeRun, SourceMark, channelWord, isOwn, readReport, reportOf, sendsBy } from "./assistantCards.jsx";
 import ReviewDecision from "./ReviewDecision.jsx";
@@ -64,7 +65,7 @@ function Tell({ busy, onSay, hint = "Your answer", focus = false }) {
 function Answer({ item, busy, run }) {
   const said = useGet(item.tid && !item.paused ? `/api/tasks/${item.tid}/worker` : null);
   const words = String(said?.said || (item.tail || []).join("\n") || item.why || "").trim();
-  const answer = (t) => run("answered", () => (item.request_id ? api.post(`/api/tasks/${item.tid}/worker/answer`, { request_id: item.request_id, text: t }) : api.post(`/api/tasks/${item.tid}/waitroom`, { text: t })));
+  const answer = (t) => run("answered", () => (item.target ? sayLine(item.tid, { text: t, target: item.target }) : api.post(`/api/tasks/${item.tid}/waitroom`, { text: t })));
   if (item.paused) return <>
     <Typography sx={{ fontSize: 14, color: INK }}>It was saved when Taskuary stopped, and can pick up where it was.</Typography>
     <Button variant="contained" disableElevation disabled={busy} sx={{ mt: 1.5 }} onClick={() => run("handed", () => api.post(`/api/tasks/${item.tid}/resume`))}>{btn("continue")}</Button></>;

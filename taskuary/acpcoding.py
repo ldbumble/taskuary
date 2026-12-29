@@ -132,10 +132,12 @@ class ACPCoding(Session):
         self._echoes = {}                                         # steered words -> when sent: the adapter's echo of them is not a line of its own
         self._drawn = set()                                       # ids of steered items already drawn: a steer that falls back to the next turn is not drawn twice
         self.touched, self.calls, self.history, self.has_output, self._live_at = {}, {}, [], False, 0.
-        self.held, self.steps, self.gate, self.turns = {}, None, None, 0
+        self.held, self.steps, self.gate, self.walled, self.turns = {}, None, None, None, 0
         self.stop_next = False                   # stop the turn as it goes
         self.told, self.his_stop = [], False
         self.jobs, self.own = [], False          # what its last Stop said it left running (hooks._events); the turn at work is one Claude began itself (woke)
+        self.taking = set()                      # the waiting notes it was handed and no turn of it has taken yet (waitroom._deliver): still waiting, never handed twice
+        self._turning = threading.Lock()         # held through a turn, its end filed under it: an adapter that died is read as gone only after (_watch)
         self.joined = []                         # what was steered into the turn at work: its own once it has ended, waiting again where it died (_gone)
         self.frozen = None                                               # the memory lines this session has been told (general.freeze), from its first turn on
 
@@ -253,7 +255,8 @@ class ACPCoding(Session):
             with self._qlock:
                 if (items := list(self._q)): self._show(items); self._drawn.update(map(id, items))
                 self._q = []
-            if items: self._turn(items)
+            if items:
+                with self._turning: self._turn(items)
             elif self.own: self.his_stop and self.own_end()         # ...no prompt of ours to answer his Stop: it is over here
             elif self.busy and self.client and not self._take_waiting(): self._idle(turn=False)      # reopened with nothing to say: back at its prompt
 
@@ -272,6 +275,7 @@ class ACPCoding(Session):
         self.client.on_update, self.client.permit = self._update, self._permit
         threading.Thread(target=self._watch, daemon=True).start()
         self.resumed_from = ''
+        self._gated()                                   # ...the turn goes on there, judged and steered on the client it now has
         agents.said_afresh(self.store, self.task_id)
         return term.afresh_seed(self.store, self.task_id, self.cwd, self.cli, then=text)
 
@@ -281,7 +285,7 @@ class ACPCoding(Session):
         from . import agents, terminal as term
         with self._qlock: self._q.insert(0, (term.afresh_seed(self.store, self.task_id, self.cwd, self.cli), True, [], None))
         self.resumed_from = ''
-        agents.said_afresh(self.store, self.task_id)
+        agents.said_afresh(self.store, self.task_id, getattr(self.client, 'fresh_line', agents.GONE_LINE))
 
     def _take_waiting(self) -> bool:
         """REOPENED FOR THE OWNER'S LINE, IT GOES STRAIGHT ON TO IT (the owner, 2026-11-10: "the agnt thing should show right away working"): an
@@ -337,13 +341,15 @@ class ACPCoding(Session):
         c = self.client
         try: c.p.wait()
         except Exception: pass
+        with self._turning: pass                         # ...a turn it died holding files its own end first (_turn)
         if self.alive and not getattr(self, 'closing', False) and self.client is c: self._gone()      # ...one it left for a fresh one (_afresh) ends nothing
 
     # ── turns ──────────────────────────────────────────────────────────────────────────────────────────────────────────────
     def prompt(self, text: str, brief: bool = False, shown: list = None, done=None) -> bool:
         """The next prompt. While a turn runs it goes INTO that turn where the adapter steers (steerable); else it waits, and everything
         that waited goes in as ONE prompt when the turn ends (the general road's batching). `brief`: Taskuary's words (the seed, a relay),
-        drawn as its brief; `shown`: the owner's own lines it carries, drawn as theirs. `done(ok)` hears whether the agent took it."""
+        drawn as its brief; `shown`: the owner's own lines it carries, drawn as theirs. `done(got)` hears the agent took it: 'injected' into the turn
+        at work, else True, as the turn that carries it begins - and nothing where neither came."""
         text = str(text or '').strip()
         if not text or not self.alive: return False
         item = (text, brief, list(shown or []), done)
@@ -378,7 +384,8 @@ class ACPCoding(Session):
 
     def steerable(self) -> bool:
         "Does a prompt now go into the running turn: a turn on, and an adapter that said at initialize it takes words mid-turn (acp.can_steer)."
-        return bool(self.alive and self.in_turn and self.client and self.client.can_steer())
+        from . import presswait            # ...and never under a call held at a card, as a chat's (general.can_steer)
+        return bool(self.alive and self.in_turn and self.client and self.client.can_steer()) and not presswait.holding(at=(self.store, self.task_id))
 
     def _steer(self, item):
         """MID-TURN, INTO THE TURN (the owner, 2026-11-06): the words join the turn at work - drawn in the chat as a turn's are - instead of
@@ -398,7 +405,7 @@ class ACPCoding(Session):
             if got != 'injected': self._echoes.pop(item[0], None); self._echoes.pop(words, None)
             if got == 'injected':
                 self._drawn.discard(id(item)); self.witness.note({'k': 'turn'}); self.joined.append(item[0])
-                return item[3] and item[3](True)
+                return item[3] and item[3](got)
             with self._qlock: self._q.append(item)
             self._wake.set()
 
@@ -430,8 +437,14 @@ class ACPCoding(Session):
         from . import chatlog                    # ...and the turn's steps in the chat's log, as they come (one shape for every road)
         chatlog.feed(self.store, self.task_id, self.sid, 'acp', u)
 
+    def _gated(self):
+        "Its turn's gate on the client it has, as every ACP road's is built (agents.turn_gate) - a no steered in is drawn by its card, never by its echo."
+        from . import agents
+        self.gate, self.walled = agents.turn_gate(self.client, {'store': self.store, 'task_id': self.task_id, 'cli': self.cli, 'cwd': self.cwd, 'sid': self.sid},
+                                                  self._trace, self.held, self.told, saying=lambda w: self._echoes.update({w.strip(): time.time()}))
+
     def _turn(self, items: list):
-        from . import agents, gate
+        from . import agents
         text = '\n\n'.join(t for t, *_ in items)
         self._show(items); self._drawn.difference_update(map(id, items))
         # ...ITS MARK IS SET ONCE, HERE (the 0.3.11.50 release run: "working Ns" restarting as the CLI's own prompt hook set it again): the turn's
@@ -445,7 +458,7 @@ class ACPCoding(Session):
         self.steps = agents.ACPSteps(self._trace, self.cli)
         # ...A NO OF OURS AS THE RUN'S IS (agents.tell_rest): its next turn is told it
         self.told, self.his_stop = [], False
-        self.gate = gate.answerer({'store': self.store, 'task_id': self.task_id, 'cli': self.cli, 'cwd': self.cwd, 'sid': self.sid}, self._trace, self.held, self.told)
+        self._gated()
         for *_x, d in items:
             if d:
                 try: d(True)
@@ -471,7 +484,7 @@ class ACPCoding(Session):
                 fresh = self._afresh(text)                       # ...first: the prompt goes to the fresh conversation, never the gone one
                 stop, said = self.client.prompt(fresh, sent=sent)
             ok = True
-        except acp_mod.ACPAgentError as e:
+        except Exception as e:                                       # ...whatever it was - a fresh start the wall held (_afresh): the session's thread goes on, and it is said
             # A TURN ITS OWN CLOSE ENDED IS STOPPED, NEVER FAILED (the owner, 2026-11-11: "also says error like agent stopped mid turn????"):
             # Mark done, Send and close or a stop closes the session under the turn and its process is killed - said as a death, the chat
             # read "stopped in the middle of its turn ... type to carry on" on a task he had just closed (a chat's: general.send_prompt)
@@ -497,27 +510,20 @@ class ACPCoding(Session):
             try: self.steps.flush(stop if ok else 'error')
             except Exception as e: logger.debug(f'acp coding: steps not flushed - {e}')
         self.stop_reason, self.turns = stop, self.turns + 1
-        if quota and self.store and self.task_id:
-            from . import turnend
-            turnend.cut(self.store, self.task_id, self.sid, 'acp', quota, failed=True)
-            self.client.close()
-            return self._gone()
+        # A TURN'S END IS FILED WHATEVER BECAME OF ITS ADAPTER (turnend): read as gone first, a turn its adapter died holding ended with nothing filed,
+        # and a routine's run waited on it for good. One the owner STOPPED is recorded so, as a chat's stopped turn is - never as its answer (the
+        # audit, 2026-11-10) - and one that failed is filed as failed, whatever failed it (the loop review, 2026-12-27)
+        from . import turnend
+        here, cut = bool(self.store and self.task_id), bool(failed) or stop == 'cancelled' and self.his_stop
+        if cut and here: turnend.cut(self.store, self.task_id, self.sid, 'acp', failed or said, failed=bool(failed))
+        if quota: self.client.close()
         if ok or self.client.alive(): self.joined = []         # ...in its conversation: a living one still has them
         if ok or self.client.last_turn: self._used(since, int((time.monotonic() - t0) * 1000))
-        if not self.client.alive(): return self._gone()
-        # ...a turn the owner STOPPED is recorded so, as a chat's stopped turn is - never as its answer (the audit, 2026-11-10)
-        if stop == 'cancelled' and self.his_stop and self.store and self.task_id:
-            from . import turnend
-            turnend.cut(self.store, self.task_id, self.sid, 'acp', said)
-            return self._idle(said, turn=False)
-        # ...AND ONE THAT FAILED IS FILED AS FAILED, whatever failed it (the loop review, 2026-12-27: a sign-in that ran out mid-turn, its adapter
-        # still up, read "agent finished" on the rail over a turn marked failed in the chat)
-        if failed and self.store and self.task_id:
-            from . import turnend
-            turnend.cut(self.store, self.task_id, self.sid, 'acp', failed, failed=True)
-            return self._idle(said, turn=False)
+        if not self.client.alive():
+            if ok and here and not cut and not getattr(self, 'closing', False): turnend.file(self.store, self.task_id, self.sid, 'acp', said)
+            return self._gone()
         # ...its end filed as every road's (turnend.file), by the Stop it says as a hook would (_event)
-        self._idle(said)
+        self._idle(said, turn=not cut)
 
     def woke(self):
         """A TURN CLAUDE BEGAN ITSELF, a job it left running having reported (background.is_wake): no prompt of ours is out, so nothing said it was
@@ -652,6 +658,7 @@ class ACPCoding(Session):
             self.witness.note({'k': 'todos', 'items': items, **self._src()})
         try: self.steps and self.steps(u)
         except Exception as e: logger.debug(f'acp coding: a step was not read - {e}')
+        if self.walled: self.walled(u)
         if time.time() - self._live_at >= 0.2:
             self._live_at = time.time()
             try:
@@ -714,6 +721,9 @@ class ACPCoding(Session):
     def _gone(self):
         "Its process ended by itself: filed, and the task released as a pty's exit releases it (Term._pump's ending)."
         if not self.alive: return
+        if self.own:                                        # ...a turn Claude began itself has no prompt of ours to file its end
+            from .clipool import MID_TURN
+            self.own_end(failed='' if self.his_stop else MID_TURN)
         general.answered(self.task_id, every=True)          # ...no turn will take the lines it was opened for: never "working" over nothing
         self.alive, self.ended, self.busy = False, time.time(), False
         self._wake.set()

@@ -118,9 +118,11 @@ export function heldRow(kept, now) {
   const navNow = (v) => now.list.find((x) => x.group === v.group && !x.disabled) || { ...v, disabled: true };
   // ...a held row laid on OTHER panes than the live one has nowhere to stand on the new item (the visual audit, 2026-11-13: Back from a report
   // drew the task's header bare for 0.3-0.8 s): the new item's own buttons stand instead, greyed and inert until the hold lets go
-  const layOf = (r) => JSON.stringify(laidOf(r.list) || r.lay || null);
+  // ...but not before the new item says where they stand (2026-12-29): with no pane yet they were a line of their own over the page, and a report
+  // dropped 34px and sprang back as its strip took them. Greyed and inert as they are, nothing is lost until then
+  const layOf = (r) => JSON.stringify(laidOf(r.list) || r.lay || null), unplaced = layOf(now) === "null";
   if (layOf(kept) !== layOf(now) && now.list.some((v) => !nav(v) && !String(v.id).startsWith("floor:")))
-    return { verbs: { ...now, list: now.list.map((v) => (nav(v) ? v : { ...v, disabled: true, inert: true })) }, liveOf: (id) => now.list.find((x) => x.id === id && nav(x) && !x.disabled) };
+    return { verbs: { ...now, list: now.list.filter((v) => nav(v) || !unplaced).map((v) => (nav(v) ? v : { ...v, disabled: true, inert: true })) }, liveOf: (id) => now.list.find((x) => x.id === id && nav(x) && !x.disabled) };
   // ...a held button acts where its live verb stands for no item, or for the same item still on the table (2026-10-27: Run another agent did
   // nothing while a write-up re-drew the row) - never the item being left's own; a held Back or Next is the live row's, whatever the item
   // under it names it (a batch registers chat:next; the stress walk, 2026-11-02)
@@ -278,6 +280,9 @@ export const advisedAny = (list, pick) => (pick?.verb ? list.find((v) => v.group
 // Remind me and Close with a note all draw the next item at the press, so all of them would hand it the second click. `item`: the key of
 // the item the press is on (AssistantView's gate reads it off the view under the pointer, else the table). True when it may act.
 export const ONE_PRESS_MS = 350;
+// ...WHICH BUTTONS ARE HELD TO IT: the canvas, the row, their menus - and Next and Back wherever they stand (2026-12-28: moved over the rail
+// they were outside it, and a double-click on Next went past an FYI he never saw). A rail row is never held: clicking one names the item
+export const heldToItem = (b) => !!b && !b.closest("[data-tq-rail]") && !!b.closest(".tq-asst-col, .tq-rail-walk, [role=menu], .MuiPopover-paper");
 let lastPress = null;
 export const aimed = (item, e = null, now = Date.now()) => {
   const l = lastPress;

@@ -68,8 +68,8 @@ def _servers(dst: Path, text: str) -> dict:
     except (ValueError, AttributeError): return {}
     return {}
 def _kept(name: str, server) -> bool:
-    from .remotemcp import MCPS
-    return name not in MCPS and not carries_secret(server)
+    from .remotemcp import type_of
+    return not type_of(name) and not carries_secret(server)
 
 def _gone(dst: Path):
     import shutil
@@ -275,12 +275,12 @@ def needs_his(server) -> bool:
 
 def broken() -> list:
     "His MCP servers that may not work inside the wall - by name: each that reaches for what the wall keeps from it, or whose key stays out."
-    from .remotemcp import MCPS
+    from .remotemcp import type_of
     try: cl = json.loads(_claude_json().read_text(encoding='utf-8')).get('mcpServers') or {}
     except (OSError, ValueError): cl = {}
     try: cx = tomllib.loads((_codex() / 'config.toml').read_text(encoding='utf-8')).get('mcp_servers') or {}
     except (OSError, ValueError): cx = {}
-    return sorted({n for n, s in [*cl.items(), *cx.items()] if n not in MCPS and (needs_his(s) or carries_secret(s))})
+    return sorted({n for n, s in [*cl.items(), *cx.items()] if not type_of(n) and (needs_his(s) or carries_secret(s))})
 
 # --- the card, and the press
 

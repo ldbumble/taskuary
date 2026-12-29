@@ -2028,18 +2028,13 @@ def _run(store, llm, instruction, watch_source_ids, watch_sources, systems_only=
     from . import lookout
     looked = lookout.unposted(store) if advisor else []
     # THE SECOND LOOK (ideacheck, the design's S7): a kind under 80% useful, an item the owner acted on today, and a line the model says
-    # they would already know are held - said in the post's own record of what it read, never raised. ONE LOOK FOR BOTH KINDS OF IDEA (the
-    # real-model check, 2026-11-27): the look's ideas skipped it, so generic advice that quoted a real line went straight through
-    if (say or looked) and not systems_only:
+    # they would already know are held - said in the post's own record of what it read, never raised. THE POST'S OWN LINES ONLY (the owner,
+    # 2026-12-28): the look's ideas were read for themselves and checked in code; judged again on their title alone, eight of fourteen were
+    # taken off his rail the next morning, unseen
+    if say and not systems_only:
         from . import ideacheck
-        rows = [{'key': i['Key'], 'kind': i.get('Kind'), 'text': i['Text'], 'action': (a := json.loads(i.get('ActionJson') or '{}') or {})
-                 | {'mid': a.get('mid') or (a.get('on') or {}).get('mid')},
-                 'why': a.get('why') or '', 'landed': True} for i in looked]
         # its own brain call (job='advisor'), never the post's own answer
-        kept, held = ideacheck.check(store, say + rows, memo=None if asked else f'advisor_idea_check_mark:{report_id or ""}')
-        say, keys = [s for s in kept if not s.get('landed')], {s['key'] for s in kept}
-        lookout.hold_raised(store, [i for i in looked if i['Key'] not in keys], dict(held))
-        looked = [i for i in looked if i['Key'] in keys]
+        say, held = ideacheck.check(store, say, memo=None if asked else f'advisor_idea_check_mark:{report_id or ""}')
         if held: rv['held'] = [{'key': k, 'why': w} for k, w in held]
     # ...and THE ADVISOR'S IDEAS ARE THE DAY'S FEW (the owner, 2026-11-23: 2-3 a day): its own lines take what room today has left after
     # every other road (lookout.room_today) - what the look raised is counted there already; a report he set up says all it found

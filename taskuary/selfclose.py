@@ -76,7 +76,7 @@ CARD_TAIL = 'It is an action card on this task now, the owner\'s to press.'
 # security stays in code, outside his text: the fence (terminal.FENCE_LINE), SECRET_LINE below, and the gates.
 # WHAT A PULL REQUEST IS FOR IS IN IT (the owner, 2026-12-27: "it should be on the card or in a file we can see not hidden in the code"): with no goal,
 # only how to report, its agent reported and stopped
-AGENTS_DOC, AGENTS_CHARS = 'agents', 1600      # ...room for that and a paragraph of his own, still a few
+AGENTS_DOC, AGENTS_CHARS = 'agents', 1900      # ...room for that and a paragraph of his own, still a few
 def flat(t: str) -> str:
     "The text as a session receives it, docMeter.flatten line for line: headings unmarked, blank lines dropped, one space between everything"
     ls = [re.sub(r'^[ #*-]+|[ #*-]+$', '', l).strip() if re.match(r'\s*#', l) else l.strip() for l in str(t or '').splitlines() if l.strip()]

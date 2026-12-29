@@ -17,6 +17,9 @@ export const stepsIn = (h) => (h.steps || []).map((s) => {
   return step && { ...step, id: s.id, at: s.at };
 }).filter(Boolean);
 
+// ...the step it is on, or made last, in those words: one that failed did not do what it names
+export const doingOf = (s) => (s.status === "error" ? `${activityLabel({ ...s, status: "running" })} did not work` : activityLabel(s.status === "running" ? s : { ...s, status: "done" }));
+
 export function lanesOf(data) {
   const hs = data?.helpers || [], now = data?.now || 0;
   if (!hs.length) return { lanes: [], working: 0, took: 0 };
@@ -24,7 +27,7 @@ export function lanesOf(data) {
   const to = working ? now : Math.max(...hs.map((h) => h.ended || h.at)), span = Math.max(20, to - from), x = (at) => Math.min(100, Math.max(0, ((at - from) / span) * 100));
   const lanes = hs.map((h, i) => {
     const steps = stepsIn(h), end = h.state === "working" ? to : h.ended || to, last = steps.at(-1);
-    const doing = h.state !== "working" ? firstLine(h.said) || WORD[h.state] : last ? activityLabel(last.status === "running" ? last : { ...last, status: "done" }) : "Reading its part of the job";
+    const doing = h.state !== "working" ? firstLine(h.said) || WORD[h.state] : last ? doingOf(last) : "Reading its part of the job";
     return { id: h.id, seat: i % 6, name: nameOf(h.name), state: h.state, word: WORD[h.state], doing, said: h.said || "", steps, n: steps.length + (h.cut || 0), took: Math.max(0, end - h.at),
       left: x(h.at), width: Math.max(1, x(end) - x(h.at)), ticks: steps.map((s) => ({ id: s.id, x: x(s.at), color: colorOf(s.kind), bad: s.status === "error", label: activityLabel(s) })) };
   });

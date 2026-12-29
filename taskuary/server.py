@@ -679,7 +679,7 @@ async def token_gate(request: Request, call_next):
         # a token in its address, where history, a referer and a log kept it (the red team, 2026-11-24, T8c)
         # ...and an OAuth callback is a redirect from the provider's site: no header can ride on it.
         # It proves itself with the one-time state it was issued (quickbooks_authorize), not the token.
-        file_read = request.url.path.startswith(FILE_READS)
+        file_read = request.method in ('GET', 'HEAD') and guard.is_file(request.url.path)      # ...a read: the cookie changes nothing
         if not (file_read and guard.token_matches(request.cookies.get(FILE_COOKIE), guard.file_key(cfg['server']))) \
                 and request.url.path not in OAUTH_RETURNS and not _outside_door(request.url.path):
             # In JSON, like every other refusal: an HTML body left `detail` undefined, so a tab that
@@ -6056,7 +6056,7 @@ async def review_attach(rid: int, request: Request, name: str = ''):
     except ValueError as e: raise HTTPException(422, str(e))
     _owners(rid); return out
 
-@app.get('/api/reviews/{rid}/attachment')
+@app.api_route('/api/reviews/{rid}/attachment', methods=['GET', 'HEAD'])      # HEAD: what the page asks before it saves (fileSave.saveFile)
 def review_attachment_read(rid: int, name: str, request: Request, download: bool = False, preview: bool = False, sheet: str = '', to: str = ''):
     """A file on a pending reply, read back for its preview (the owner, 2026-11-05: "can't click the file"): only one named in that reply's
     envelope, from the path it was stored at - never a path from the request. Served as every file route serves it (_serve_file): it handed

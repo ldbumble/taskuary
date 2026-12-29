@@ -32,23 +32,25 @@ const toDrive = (f) => async () => {
 };
 
 export default function ExportMenu({ file, files, save, label = files ? "Download all" : "Download", icon = false, sx, ...rest }) {
-  const [at, setAt] = useState(null), [drive, setDrive] = useState(false);
+  const [at, setAt] = useState(null), [drive, setDrive] = useState(false), [busy, setBusy] = useState(false);
   const rows = file ? exportsOf(file) : [], menu = rows.length > 1, doc = rows.some((r) => r.to === "docx");
+  // ...the pressed button says it is at it until the file is saved or refused (the owner, 2026-12-28)
+  const run = (go) => { setBusy(true); Promise.all(go()).finally(() => setBusy(false)); };
   const press = (e) => {
-    if (!menu) return files ? files.forEach(save) : save(file);
+    if (!menu) return run(() => (files ? files.map((f) => save(f)) : [save(file)]));
     setAt(e.currentTarget);
     if (doc) api.get("/api/shares/ways").then(({ data }) => setDrive(!!data?.gdrive?.ok), () => setDrive(false));
   };
-  const pick = (go) => { setAt(null); save(go); };
+  const pick = (go) => { setAt(null); run(() => [save(go)]); };
   const all = [...rows.map((r) => ({ ...r, go: r.to ? { ...file, url: withQuery(file.url, `to=${r.to}`) } : file, hint: r.to ? "" : "original" })),
     ...(drive ? [{ to: "drive", ext: "drive", word: "Google Drive", hint: "", go: toDrive(file) }] : [])];
   const down = <FileDownloadOutlinedIcon sx={{ fontSize: icon ? 16 : 15 }} />;
   return <>
     {icon
-      ? <IconButton size="small" aria-label={label} title={label} onClick={press} sx={{ color: FAINT, "&:hover": { color: INK }, ...sx }} {...rest}>{down}</IconButton>
+      ? <IconButton size="small" aria-label={label} title={label} disabled={busy} onClick={press} sx={{ color: FAINT, "&:hover": { color: INK }, ...sx }} {...rest}>{down}</IconButton>
       : <Button size="small" startIcon={down} endIcon={menu ? <KeyboardArrowDownIcon sx={{ fontSize: "15px !important", ml: -0.5 }} /> : null}
-          aria-haspopup={menu ? "menu" : undefined} aria-expanded={menu ? !!at : undefined} onClick={press}
-          sx={{ flexShrink: 0, minWidth: 0, "& .MuiButton-startIcon": { mr: 0.5 }, ...sx }} {...rest}>{label}</Button>}
+          aria-haspopup={menu ? "menu" : undefined} aria-expanded={menu ? !!at : undefined} disabled={busy} onClick={press}
+          sx={{ flexShrink: 0, minWidth: 0, "& .MuiButton-startIcon": { mr: 0.5 }, ...sx }} {...rest}>{busy ? "Downloading…" : label}</Button>}
     {menu && <Menu open={!!at} anchorEl={at} onClose={() => setAt(null)} anchorOrigin={{ vertical: "bottom", horizontal: "right" }}
       transformOrigin={{ vertical: "top", horizontal: "right" }} slotProps={{ paper: { sx: { minWidth: 200, borderRadius: 2, mt: 0.5 } }, list: { dense: true, sx: { py: 0.5 } } }}>
       {all.map((r) => <MenuItem key={r.to || "own"} dense data-tq-export={r.to || "own"} onClick={() => pick(r.go)} sx={{ gap: 1.25, py: 0.75, fontSize: 13, color: INK }}>

@@ -427,7 +427,7 @@ def save_download(url: str, folder: Path = None) -> dict:
     try: port = u.port
     except ValueError: port = None
     if u.scheme not in ('http', 'https') or (u.hostname or '') not in LOOPBACK or port != own.port \
-            or not path.startswith(guard.FILE_READS) or posixpath.normpath(path) != path or '\\' in path:
+            or not guard.is_file(path) or posixpath.normpath(path) != path or '\\' in path:
         return {'error': 'Only a file from Taskuary itself can be saved here.'}
     folder = Path(folder) if folder else downloads_dir()
     try: folder.mkdir(parents=True, exist_ok=True)

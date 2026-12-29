@@ -65,5 +65,5 @@ export const saveFile = async (a, w = typeof window === "undefined" ? null : win
 // by the next press). `a`: a file, or a function whose promise saves what is no file of ours (a copy on Drive, a skill's zip)
 export const useSave = () => {
   const [err, setErr] = useState(""), [saved, setSaved] = useState("");
-  return [err, (a) => { setErr(""); setSaved(""); (typeof a === "function" ? a() : saveFile(a)).then((x) => setSaved(x || ""), (e) => setErr(e.message)); }, saved];
+  return [err, (a) => { setErr(""); setSaved(""); return (typeof a === "function" ? a() : saveFile(a)).then((x) => setSaved(x || ""), (e) => setErr(e.message)); }, saved];
 };

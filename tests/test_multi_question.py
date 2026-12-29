@@ -28,6 +28,13 @@ def test_question_preserves_copyable_blocks():
     assert proposals.asks_of(json.loads(json.dumps(card)))[0]['question'] == question
 
 
+def test_a_question_with_code_heads_its_card_in_words_alone():
+    s = MemoryStore(); tid = s.create_task({'Title': 'Backups', 'Kind': 'general', 'Status': 'open'}, 'owner')
+    card, _ = proposals.asks_card('', [{'question': 'Run this\nand paste what it says?\n```powershell\nGet-Item C:\\Backups\n```'}])
+    proposals.queue(s, tid, card)
+    assert s._one('SELECT Reason FROM review WHERE TaskId=?', (tid,))['Reason'] == 'Run this and paste what it says?'
+
+
 def pane(tid, store, ext_id='sess-1', argv=('claude',), mode='auto'):
     # a stranger's session: the owner's own task is never held, its question is asked in the terminal (hooks.ask)
     return SimpleNamespace(sid='run1', mode=mode, alive=True, task_id=tid, cwd=CWD, agent='coding', label='coding', argv=list(argv), last=1.0,

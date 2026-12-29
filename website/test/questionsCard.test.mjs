@@ -247,3 +247,11 @@ test("a question with no choices: no hint to fill out a box, and no line appears
   assert.deepEqual(rows(passed), rows(wait), "passed by: the same rows");
   assert.match(passed, /data-tq-ask-question=""[^>]*>[^<]*(<style[^>]*>[^<]*<\/style>)?<span[^>]*data-tq-ask-answer=""[^>]*>No answer<\/span><\/div>/, "its No answer on the question's line");
 });
+
+test("each fenced snippet in a question has its own Copy, holding its lines as written", async () => {
+  const question = "Check these?\n```python\nif ok:\n    print('a  b')\n```\nThen\n~~~sql\nSELECT 1\n~~~";
+  const html = (await page()).waiting(rv({ DraftText: JSON.stringify({ action: "questions", questions: [{ question }] }) }));
+  const { JSDOM } = await import("jsdom"), blocks = [...new JSDOM(html).window.document.querySelectorAll("[data-tq-ask-question] .tq-code-block")];
+  assert.deepEqual(blocks.map((b) => b.querySelector("pre").textContent), ["if ok:\n    print('a  b')\n", "SELECT 1\n"]);
+  for (const b of blocks) assert.equal(b.querySelectorAll("button[data-tq-copy]").length, 1);
+});

@@ -924,6 +924,17 @@ def test_a_name_given_beside_the_items_and_on_each_of_them_is_ignored_where_the_
     assert out['ok'] and out['on_the_card'] == 5 and out['batch'], out
 
 
+def test_two_emails_with_a_reason_for_both_and_one_for_each_are_one_card():
+    """The owner's live task, 2026-12-29: two emails to different people, a `why` over both and one on each - refused, so its agent left them as text files."""
+    s, tid = world()
+    with mock.patch.object(server, 'store', s):
+        out = call(tid, 'propose', kind='email', why='Ready once the review is back', items=[
+            {'to': 'gail@northwind.example', 'subject': 'Regional packages', 'text': 'The regional packages are attached. Alex', 'why': 'The regional list only'},
+            {'to': 'paula@northwind.example', 'subject': 'Rollups', 'text': 'The rollups are attached. Alex', 'why': 'Paula gets the rollups'}])
+    assert out['ok'] and out['on_the_card'] == 2 and out['batch'], out
+    assert ['regional packages are' in r['DraftText'] or 'rollups are' in r['DraftText'] for r in s._rows("SELECT * FROM review WHERE TaskId=? AND Status='pending'", (tid,))] == [True, True]
+
+
 def test_words_given_beside_items_that_every_item_gives_again_are_answered_with_the_fix_never_dropped():
     """The same walk's other shape: one version written beside `items` and the other inside it. What stands beside `items` is shared by every
     item; where every item gives its own, the one beside them would go nowhere - one card, one version, and "both" said. Answered with the

@@ -1573,8 +1573,9 @@ def _card_call(store, tid: int, name: str, args: dict, doors: dict, skip=()) -> 
     if networks: args = _networks(args)
     # ...WHAT STANDS BESIDE `items` IS SHARED BY EVERY ITEM - never one more of them (walk 23, 2026-11-25: one version beside `items`, the other
     # inside it; the one beside them went nowhere, one card stood with one version and the agent said "both")
+    # ...but a `why` is a note to him, no words of his that would be lost: each item's own is drawn (2026-12-29: two emails refused over it were left as files)
     if TOOLS[name][0] == 'propose' and isinstance((args or {}).get('items'), list) and (its := [x for x in args['items'] if isinstance(x, dict)]) \
-            and (dead := sorted(k for k, v in args.items() if k not in ('items', 'replaces') and all(k in it and it[k] != v for it in its)
+            and (dead := sorted(k for k, v in args.items() if k not in ('items', 'replaces', 'why') and all(k in it and it[k] != v for it in its)
                                 and k in USES.get(str(args.get('kind') or '').strip().lower(), (k,)))):     # ...a field its card draws: one it does not is ignored (rule 1)
         raise ValueError(refusal(f"`{'`, `'.join(dead)}` is given beside `items` and again, differently, in every item - what stands beside them is shared by "
                                  "all, so it would be used by none; nothing was raised", "give each version (or each person's) as its own item, and beside them only what they share"))

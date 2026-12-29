@@ -97,7 +97,7 @@ def test_twenty_five_emails_are_one_card_and_one_press_sends_them_all():
     assert s.get_review(rows[3])['DecideNote'] == bulkcard.LEFT
 
 
-def test_bulk_send_hands_one_followup_decision_to_the_agent():
+def test_a_bulk_send_tells_its_agent_what_went_his_edit_with_it_and_no_way_to_work():
     from taskuary import sentjudge
     s, tid = world()
     with mock.patch.object(server, 'store', s): out = call(tid, 'propose_email', items=emails(3))
@@ -106,9 +106,11 @@ def test_bulk_send_hands_one_followup_decision_to_the_agent():
         st, _ = press(s, out['batch'])
         assert st['state'] == 'finished'
         judge.assert_not_called()
-    assert bulkcard.summary(s, out['batch'], st).count('check_back') == 1
     rids = [r['ReviewId'] for r in bulkcard.rows(s, out['batch'])]
-    assert bulkcard.answer(s, rids)['next'].count('check_back') == 1
+    s._exec("UPDATE review SET Status='edited', FinalText='Tuesday, not Monday.' WHERE ReviewId=?", (rids[1],))
+    got = bulkcard.answer(s, rids)
+    assert ['What went: "Tuesday, not Monday."' in x['done'] for x in got['results']] == [False, True, False], 'only his edit is news: the rest went as it wrote them'
+    assert 'next' not in got and 'check_back' not in bulkcard.summary(s, out['batch'], st)
 
 
 def test_a_bulk_card_and_a_run_of_cards_stand_alike_on_a_coding_task_and_a_chat_task():
@@ -1044,7 +1046,6 @@ def test_the_second_card_of_a_turn_waits_on_him_everywhere_after_his_press_on_th
         assert (o := verdicts.decide(s, rv1, 'approve'))['ok'], o; t1.join(10)
         assert not t1.is_alive() and got1.get('done'), got1
         judge.assert_not_called()
-        assert 'check_back' in got1['done']
         from taskuary import waiton
         waiton.declare(s, tid, 'paula@vendor.example')
         assert s.get_task(tid)['Status'] == 'waiting'

@@ -16,6 +16,8 @@ is a sender class (categories.header_class), triaged like anything else.
 
 An auto-reply is stored (status `autoreply`) so the Advisor still knows who is away, and nothing else: no triage, no
 task, no rail row, never the line that speaks for a card, never "they answered".
+
+A BOUNCE is the one that says his own mail did not arrive: it goes back to what sent it, untriaged (ingest.bounced).
 """
 import email.message
 
@@ -36,6 +38,13 @@ def from_headers(msg) -> bool:
     if str(msg.get('Auto-Submitted') or '').strip().lower().startswith('auto-replied'): return True
     if msg.get('X-Autoreply') or msg.get('X-Autorespond'): return True
     return str(msg.get('Precedence') or '').strip().lower() == 'auto_reply'
+
+
+def is_bounce(msg) -> bool:
+    """The mail system's own report that a mail did not arrive: RFC 3464's delivery report, Exchange's mark, Gmail's. The headers alone -
+    an out-of-office carries the same Auto-Submitted and none of these."""
+    kind = str(msg.get('Content-Type') or '').lower()
+    return 'multipart/report' in kind and 'delivery-status' in kind or any(msg.get(k) is not None for k in ('X-MS-Exchange-Message-Is-Ndr', 'X-Failed-Recipients'))
 
 
 def is_auto(m: dict) -> bool:

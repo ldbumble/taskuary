@@ -47,7 +47,7 @@ import { RepoPicker } from "./RepoPicker.jsx";
 import { AgentAsk } from "./RunForm.jsx";
 import { Attachments, mentionsPicture } from "./Attachments.jsx";
 import { openIn, remotePicture } from "./mailLinks.js";
-import FyiMail from "./FyiMail.jsx";
+import FyiMail, { OtherMail } from "./FyiMail.jsx";
 import { WholeMail, wholeOf } from "./MailText.jsx";
 import { useCliSetup, SetupButton, CliLogin, canSetup } from "./cliSetup.jsx";
 import OwnerForm from "./OwnerForm.jsx";
@@ -463,7 +463,7 @@ function RowsTable({ rows }) {
 }
 
 // ...a report on the table is the Agent tab's turn instead (ReportTurn)
-export function FullText({ mid, revision, fyi = false, nested = false }) {
+export function FullText({ mid, revision, fyi = false, nested = false, apart = false }) {
   // a card with no mail behind it asks for nothing. A task whose only message a skip rule hid has no
   // mid, and fetching /api/messages/null painted FastAPI's own validation sentence ("path.mid: Input
   // should be a valid integer") into the card (the owner, 2026-09-15).
@@ -473,7 +473,7 @@ export function FullText({ mid, revision, fyi = false, nested = false }) {
   const [whole, setWhole] = useState(false);
   if (!doc) return <div className="tq-card-full">…</div>;
   if (doc.error) return <div className="tq-card-err">{doc.error}</div>;
-  if (fyi && doc.Channel === "email") return <FyiMail key={mid} doc={doc}
+  if (fyi && doc.Channel === "email") return <FyiMail key={mid} doc={doc} apart={apart}
     render={id => <FullText mid={id} fyi nested />} />;
   // what they WROTE (ReadText: no chain, signature, legal footer or banner); the whole email on request
   const raw = cleanText(doc.BodyText || "");
@@ -1089,7 +1089,7 @@ export function MessageCard({ card, onDone, onOpenTask, onTimeline, onSurface, o
   // don't see send reply on fyi's")
   if (table != null && card.kind === "fyi") return (
     <FyiSections card={card} table={table} items={thread} err={err}
-      msgs={<>{thread.map((it) => <FyiMessage key={it.key || it.mid} item={it}>{it.mid && <FullText fyi mid={it.mid} revision={it === card ? card.presentation_revision : undefined} />}</FyiMessage>)}</>}
+      msgs={<>{thread.map((it) => <FyiMessage key={it.key || it.mid} item={it}>{it.mid && <FullText fyi apart={it === card} mid={it.mid} revision={it === card ? card.presentation_revision : undefined} />}</FyiMessage>)}</>}
       foot={<Foot openTask={onOpenTask} close={card} onDone={onDone}
         covers={cardCovers({ agentish: own || mineAlone, coding: suggestedKind === "coding", mineAlone, replyHere: true })}
         where={<Where card={card} onOpenTask={onOpenTask} onTimeline={onTimeline} />} />} />
@@ -1315,12 +1315,21 @@ function FyiSections({ card, table, items, msgs, foot, err, next }) {
     sections={[
       { key: "from", n: 1, name: STEPS[0].name, lines: [plural(n, "message"), ...items.slice(0, 3).map((i) => `${whoName(i.who)}: “${i.title || ""}”`)],
         foot: says.foot,
-        body: <><div className="tq-item-msgs">{msgs}</div><CardErr err={err} />{!batch && <OwnReply card={card} />}</> }]}
+        body: <><div className="tq-item-msgs">{msgs}</div><CardErr err={err} />{!batch && <><OwnSent card={card} /><OwnReply card={card} /></>}</> }]}
       moves={<ItemPart data-tq-fyi-close="">
           <div className="tq-card-note">{says.note || `Nothing to decide - ${n === 1 ? "it only wants" : "they only want"} you to know.`}</div>
           <RowMoves next={next} on={batch ? "" : "on its panes"} />
           {foot}
         </ItemPart>} />;
+}
+
+// ...WHAT HE SENT FROM IT STANDS UNDER THE MESSAGE, whatever is folded (the owner, 2026-12-29: "If you send email from fyi it should show on the fyi").
+// Read as the FYI opens: a reply sent on this very screen is OwnReply's own card, not drawn twice
+function OwnSent({ card }) {
+  const email = card.mid && (card.channel || "email") === "email";
+  const doc = useFetched(email ? `/api/messages/${card.mid}?fyi=true` : null, card.presentation_revision);
+  const rows = (doc?.Thread || []).filter((r) => r.Direction === "out");
+  return rows.length ? <section className="fyi-mail-thread" data-tq-own-sent="">{rows.map((r) => <OtherMail key={r.MessageId} row={r} render={(id) => <FullText mid={id} fyi nested />} />)}</section> : null;
 }
 
 // HIS OWN REPLY ON AN FYI (the owner, 2026-11-27, option A): the row's Reply opens his box here - To and Subject filled in, his words, his

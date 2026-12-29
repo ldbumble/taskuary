@@ -735,6 +735,7 @@ def reused_verdict(store, msg: dict) -> dict | None:
             'why': f"filed as the last {REUSE_AFTER} like it from {who} were - their verdict reused, no AI call ({str(v.get('why') or '')[:120]})"}
 
 
+TRIAGE_HUNG = 45        # seconds: past every healthy answer but a rare few (median 8), a call still silent is taken for hung (llm.asking_again)
 def judge(store, msg: dict, llm, mine=(), me=(), home=None) -> tuple[dict, dict]:
     """What IS this message - triage's verdict, with everything around the message as evidence:
     the standing notes, who else has spoken on the thread, what the assistant already said about
@@ -753,7 +754,7 @@ def judge(store, msg: dict, llm, mine=(), me=(), home=None) -> tuple[dict, dict]
     # being stupid rather than like a TypeError three frames down
     def _guarded(sys_, usr_, **kw):
         try:
-            return llm(sys_, usr_, **kw)
+            with asking_again(TRIAGE_HUNG): return llm(sys_, usr_, **kw)
         except Exception as e:
             fail['err'] = str(e)[:200]
             raise
@@ -762,6 +763,7 @@ def judge(store, msg: dict, llm, mine=(), me=(), home=None) -> tuple[dict, dict]
     # verified on the wire, which is the only place that answers it (TQ-0665).
     _guarded.takes_want = getattr(llm, 'takes_want', None)
     from .triage import takes_tokens
+    from .llm import asking_again
     _guarded.takes_tokens = takes_tokens(llm)                 # ...and whether it takes a length, so triage's room reaches it
     from . import memory
     notes, notes_left = relevant_notes(store, [msg.get('from_email') or ''],
@@ -1033,6 +1035,7 @@ def _ingest(store, msg: dict, actor: str, llm, file_only: bool) -> dict:
         store.add_route(mid, None, 'file', None, f"a code the site sent for the sign-up {task_ref(own)}'s agent is doing - typed into that site's "
                         'page, never triaged', [], 'ingest')
         return {'status': 'skipped', 'task_id': None, 'message_id': mid}
+    if fresh and not is_chat(msg) and (back := bounced(store, msg, actor)): return back
     # AN AUTO-REPLY IS NEVER TRIAGED (autoreply.py): kept so the Advisor knows who is away, and nothing else - no task,
     # no thread it joins, no rail row. Ahead of every rule and of triage, whatever the channel says.
     from . import autoreply
@@ -1994,6 +1997,22 @@ def with_parent(store, msg: dict) -> dict:
     if not p.get('text'): return msg
     p['text'] = p['text'][:REPLY_CHARS]
     return {**msg, 'mail_meta': {**(msg.get('mail_meta') or {}), 'reply_to': p}}
+
+
+def bounced(store, msg: dict, actor: str) -> dict | None:
+    """A BOUNCE GOES BACK TO WHAT SENT THE MAIL, UNTRIAGED (the owner, 2026-12-29: "bounce back emails should automatically go back to the same
+    task with skipping triage"): two bounces of a task's letter were kept as automatic replies, on nothing, and its agent never knew. The
+    task its thread names, open or closed, by the one road a line takes onto a task; a mail sent from an FYI, that FYI's thread. None for a
+    bounce of nothing sent here."""
+    if not msg.get('bounce'): return None
+    why, r = 'an email sent from here did not reach everyone', identity_route(store, msg)
+    if r['decision'] == 'attach':
+        return land_on(store, msg, r['task_id'], {'intent': 'task', 'kind': (store.get_task(r['task_id']) or {}).get('Kind'), 'why': why}, actor, reason=f'a bounce - {why}')
+    conv = msg.get('conversation_id')
+    if not conv or not store._one("SELECT 1 AS x FROM message WHERE ConversationId=? AND Direction='out' AND TaskId IS NULL LIMIT 1", (conv,)): return None
+    mid = _land(store, msg, None, 'filed')
+    store.add_route(mid, None, 'file', None, f"triage: {route_head('fyi')} - {why}", [], 'ingest')
+    return {'status': 'filed', 'task_id': None, 'message_id': mid}
 
 
 def identity_route(store, msg: dict) -> dict:

@@ -315,6 +315,9 @@
 .tq-view-figures summary:hover, .tq-view-figures[open] summary { color: var(--d-ink); }
 .tq-view-figures summary span { float: right; font-weight: 400; font-variant-numeric: tabular-nums; }
 .tq-view-figures .tq-view-table { margin-top: 8px; color: var(--d-ink); }
+.tq-view-fold { color: var(--d-muted); font-size: 13px; }
+.tq-view-fold summary { cursor: pointer; font-weight: 600; width: fit-content; }
+.tq-view-fold summary:hover, .tq-view-fold[open] summary { color: var(--d-ink); }
 .tq-view-pages { display: flex; align-items: center; justify-content: space-between; margin-top: 8px; }
 .tq-view-pages button { background: transparent; color: var(--d-ink); font: inherit; border: 1px solid var(--d-grid); border-radius: 8px; padding: 6px 10px; cursor: pointer; }
 .tq-view-pages button:disabled { opacity: .45; cursor: default; }

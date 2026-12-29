@@ -199,12 +199,13 @@ def scripts(cmd: str, cwd: str = '') -> list:
     "The script files a line runs, and the ones beside them they name (an import, a file read by its name) - what a yes to the line was a yes to."
     import re
     from pathlib import Path
+    # ...asked of os.path: a word longer than a file name may be raises from Path.is_dir on a Mac (the full suite, 2026-12-28)
     toks = [(a or b or c).strip() for a, b, c in re.findall(r'"([^"]+)"|\'([^\']+)\'|([^\s;&|()<>]+)', str(cmd or ''))]
     def at(base, t):
         try: return (Path(base or '.') / t).resolve()
         except (OSError, ValueError): return None
-    here = [Path(cwd or '.'), *(d for t in toks if (d := at(cwd, t)) and d.is_dir())]
-    todo, seen = [p for t in toks for b in here if (p := at(b, t)) and p.suffix.lower() in SCRIPTS and p.is_file()], {}
+    here = [Path(cwd or '.'), *(d for t in toks if (d := at(cwd, t)) and os.path.isdir(d))]
+    todo, seen = [p for t in toks for b in here if (p := at(b, t)) and p.suffix.lower() in SCRIPTS and os.path.isfile(p)], {}
     while todo and len(seen) < 200:
         if (p := todo.pop()) in seen: continue
         try: seen[p] = p.read_text(encoding='utf-8', errors='replace')

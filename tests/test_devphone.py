@@ -2,7 +2,7 @@
 Developer mode on; tell_agent offers the owner's own line for that agent, and
 only the owner's pick sends it; land asks back and lands only on the owner's pick; and
 nothing here speaks to the phone unasked."""
-import os, tempfile, unittest
+import json, os, tempfile, unittest
 from types import SimpleNamespace
 from unittest import mock
 
@@ -78,6 +78,33 @@ class DevPhoneTests(unittest.TestCase):
         term.SESSIONS.clear(); term.SESSIONS[f's{self.tid}'] = pane(self.tid); self.dev(False)
         with concierge.delivering(concierge.PHONE), devphone.armed(self.s), mock.patch.object(general, 'to_agent') as off: self.assertIn('Developer mode is off', ra._run_act(self.s, act, None))
         add.assert_not_called(); off.assert_not_called()
+
+    def _another(self, sid): term.SESSIONS.clear(); t = pane(self.tid); t.sid = sid; term.SESSIONS[sid] = t; return t
+    def test_the_second_offer_is_for_one_run_too(self):
+        self.dev(); offered = []
+        with concierge.delivering(concierge.PHONE), devphone.armed(self.s), mock.patch.object(ra, 'stuck', side_effect=lambda st, said, extra=(): offered.append(extra) or said), mock.patch.object(general, 'to_agent') as add:
+            _, act = ra.tell_pick(self.s, self.tid, 'use main', None, f's{self.tid}')
+            for sid in ('b', 'c'): self._another(sid); self.assertIn('has ended - nothing was sent', ra._tell(self.s, act, 'owner')); (_, act), = offered[-1]
+            term.SESSIONS.clear(); ra._tell(self.s, act, 'owner'); (_, act), = offered[-1]; add.assert_not_called()          # ...none live: for none, until one is
+            self._another('d'); self.assertIn('Another run started', ra._tell(self.s, act, 'owner')); (_, act), = offered[-1]; add.assert_not_called()
+            add.side_effect = general.Stale('Something waits for you there first, so nothing was sent.'); ra._tell(self.s, act, 'owner')
+        self.assertEqual((add.call_args.kwargs['run'], offered[-1][0][1]['sid']), ('d', 'd'))
+
+    def test_a_run_replaced_before_his_words_are_delivered_never_gets_them(self):
+        self.dev(); typed = []
+        with mock.patch.object(general.threading, 'Thread'), mock.patch.object(ra, 'asking', return_value={'channel': 'teams', 'chat': 'me'}):       # ...kept, its delivery not run yet
+            general.to_agent(self.s, self.tid, 'use main', 'owner', frm='owner', wait=False, forward=True, run=f's{self.tid}', line_id='l1')
+        other = self._another('b')
+        with mock.patch.object(waitroom, 'state', side_effect=lambda *a: ('parked', other)), mock.patch.object(term, 'tell', side_effect=lambda t, said, **k: typed.append(said) or 'typed into'), \
+             mock.patch.object(general.threading, 'Thread'):
+            waitroom.deliver(self.s, self.tid)
+            self.assertEqual((typed, general.waiting_lines(self.s, self.tid, shown=True)), ([], []))
+            self.assertIn('has ended', json.loads(self.s._one("SELECT Body FROM chatlog WHERE TaskId=? AND Key='l1'", (self.tid,))['Body'])['err'])
+            general.wait_line(self.s, self.tid, 'use dev', None, 'l2', run='b'); waitroom.deliver(self.s, self.tid)
+        self.assertEqual(len(typed), 1); self.assertIn('use dev', typed[0]); self.assertNotIn('use main', typed[0])
+        sent = []; term.SESSIONS.clear()
+        with mock.patch.object(ra, 'send', side_effect=lambda st, ch, chat, text, *a: sent.append(text)), mock.patch.object(ra, 'held_back', return_value=False), mock.patch.object(ra, '_busy', return_value=False): ra.keep_promises(self.s)
+        self.assertEqual(len(sent), 1); self.assertIn('your words were not sent', sent[0])
 
     def test_tell_agent_with_no_agent_running_sends_nothing(self):
         self.dev(); other = Factory(self.s).task(title='Portal', kind='coding')

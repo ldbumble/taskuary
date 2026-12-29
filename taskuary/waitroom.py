@@ -230,7 +230,7 @@ def _lines(store, tid: int) -> list:
     from . import general
     if general.handles(store.get_task(tid) or {}): return []
     return [{'WId': None, 'line': w['id'], **({'name': w['line']} if w.get('line') else {}), 'CreatedBy': 'owner', 'CreatedAt': w['at'],
-             'Note': w['text'], 'files': w['files']}
+             'Note': w['text'], 'files': w['files'], 'run': w.get('run')}
             for w in general.waiting_lines(store, tid)]
 
 
@@ -274,6 +274,14 @@ def _deliver(store, tid: int, new: int = None, pressed: bool = False, queued: bo
         if not (lines or mine) or not origin.his_own(store, tid): return {'delivered': 0, 'state': 'held_stranger', 'why': h['line'], 'left': len(pending)}
         waiting = mine; pending = lines + mine
     st, t = state(store, tid)
+    # ...WORDS PICKED FOR ONE RUN ARE THAT RUN'S (devphone.tell): another on the task by now, whenever it came, and they go to nobody - his to send again
+    from . import acpcoding, workerstate
+    if lost := [x for x in lines if x['run'] is not None and x['run'] not in ([t.sid] if t else ['', getattr(acpcoding.IDLED.get(tid), 'sid', '')])]:
+        from . import general, remote_assistant
+        general.take_kept(store, tid, {x['line'] for x in lost}, told=False)
+        workerstate.not_there(store, tid, [x['name'] for x in lost if x.get('name')], ANOTHER)
+        remote_assistant.turn_ended(store, tid, lost=ANOTHER)
+        return _deliver(store, tid, new, pressed, queued)
     # the drip: one note per stop, the rest keep their place in line - the owner's typed lines all at once, as one turn
     notes = lines + (together(lines, waiting) if drip(store) else waiting)
     left = len(pending) - len(notes)
@@ -409,6 +417,7 @@ def _deliver(store, tid: int, new: int = None, pressed: bool = False, queued: bo
     return {'delivered': 0, 'state': st}
 
 
+ANOTHER = 'the run you picked it for has ended'
 UNSURE = 'Could not confirm. Check the terminal.'
 def _lost(store, tid: int, notes: list, why: str = '') -> None:
     "Words the typing says never went in: said under his line, or on the task for a note. Nothing gives them again by itself."

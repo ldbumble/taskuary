@@ -698,13 +698,14 @@ def promise(store, tid) -> bool:
     return True
 
 
-def turn_ended(store, tid) -> bool:
+def turn_ended(store, tid, lost: str = '') -> bool:
     """The agent on `tid` ended a turn (its answer, a question, a failure): a promise on it is owed now - unless his words are still waiting
-    for its next stop (a turn that ran before they went in is not the one he asked for). Sent at once, on its own thread."""
+    for its next stop (a turn that ran before they went in is not the one he asked for). Sent at once, on its own thread. `lost`: why his words
+    reached no agent, which is what he is told instead."""
     if not str(tid or '').isdigit() or not any(int(p['tid']) == int(tid) for p in _promises(store)): return False
-    if store.waiting_notes(int(tid)): return False
+    if not lost and store.waiting_notes(int(tid)): return False
     with _LEDGER:
-        ps = [{**p, 'ended': True} if int(p['tid']) == int(tid) else p for p in _promises(store)]
+        ps = [{**p, 'ended': True, **({'lost': lost} if lost else {})} if int(p['tid']) == int(tid) else p for p in _promises(store)]
         store.set_setting(PROMISES_KEY, json.dumps(ps), 'assistant')
     threading.Thread(target=keep_promises, args=(getattr(store, '_store', store),), name=f'taskuary-promise-{tid}', daemon=True).start()
     return True
@@ -739,7 +740,8 @@ def keep_promises(store, force: bool = False) -> int:
         with railwalk.seated(seat):
             preserve = railwalk.view(store) != 'all' or any(
                 store.get_setting(f'{key}:{seat}') for key in ('phone_create', 'phone_paused', NOTE_KEY, EDIT_KEY, AGENT_KEY, ANSWER_KEY))
-        if preserve:
+        if p.get('lost'): text = f"{ref}: your words were not sent - {p['lost']}. They are in its chat."
+        elif preserve:
             text = f'The agent on {ref} has an update. Ask about {ref} when you are ready.'
         elif it:
             with concierge.delivering(concierge.PHONE), railwalk.seated(seat):
@@ -1456,19 +1458,20 @@ def _with_it(store, tid: int, who: str, words: str, out: dict) -> str:
 
 # HIS WORDS TO ONE AGENT, AS A CHOICE UNDER THEM: nothing is delivered until he picks it. An answer its question no longer takes, and a line the
 # Assistant read as one for an agent (devphone.tell), come up as this
-def tell_pick(store, tid: int, words: str, files=None) -> tuple:
+def tell_pick(store, tid: int, words: str, files=None, run: str = None) -> tuple:
+    "`run`: the one coding run it is for (devphone.run), and no other on that task."
     from .store import task_ref
-    return f"Send to {task_ref(tid)} {(store.get_task(tid) or {}).get('Title') or ''}".strip()[:60], {'t': 'tell', 'tid': tid, 'text': words, 'files': list(files or [])}
-def _anyway(store, tid: int, words: str, files=None) -> list:
-    return [tell_pick(store, tid, words, files)] if (store.get_task(tid) or {}).get('Status') in ('open', 'in_progress', 'waiting') else []
+    return f"Send to {task_ref(tid)} {(store.get_task(tid) or {}).get('Title') or ''}".strip()[:60], {'t': 'tell', 'tid': tid, 'text': words, 'files': list(files or []), **({'sid': run} if run is not None else {})}
+def _anyway(store, tid: int, words: str, files=None, run: str = None) -> list:
+    return [tell_pick(store, tid, words, files, run)] if (store.get_task(tid) or {}).get('Status') in ('open', 'in_progress', 'waiting') else []
 def _tell(store, act: dict, actor: str) -> str:
     "...picked: passed on as they are - never to a closed task, nor over a question that waits there (general.forwards)."
     from . import general
     from .store import task_ref
-    tid, words = int(act['tid']), str(act.get('text') or '')
-    if act.get('sid') and (why := devphone.gone(act)): return stuck(store, why, _anyway(store, tid, words, act.get('files')) if devphone.live() else [])
-    try: out = general.to_agent(store, tid, words, actor, frm='owner', files=act.get('files') or None, wait=False, forward=True)
-    except ValueError as e: return stuck(store, str(e), _anyway(store, tid, words, act.get('files')))
+    tid, words, run = int(act['tid']), str(act.get('text') or ''), act.get('sid')
+    if run is not None and (why := devphone.gone(act)): return stuck(store, why, _anyway(store, tid, words, act.get('files'), devphone.run(tid)) if devphone.live() else [])
+    try: out = general.to_agent(store, tid, words, actor, frm='owner', files=act.get('files') or None, wait=False, forward=True, run=run)
+    except ValueError as e: return stuck(store, str(e), _anyway(store, tid, words, act.get('files'), run))
     return stuck(store, f"Kept for the agent on {task_ref(tid)}: {out['held']}") if out.get('held') else _with_it(store, tid, f'the agent on {task_ref(tid)}', words, out)
 
 

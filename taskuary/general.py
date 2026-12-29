@@ -108,12 +108,13 @@ def his_turn(store, tid: int) -> bool:
     from .wrapup import from_owner
     mids, own = {r['Ref'] for r in got if r['Kind'] == 'mail'}, own_addresses(store)
     return all(from_owner(store, m, own) for m in store.list_messages(int(tid)) if str(m['MessageId']) in mids)
-def _kept_text(body) -> str:
-    "The words of a line kept for a turn (wait_line's JSON)."
+def _kept(body) -> dict:
+    "A line kept for a turn, as wait_line wrote it."
     try: got = json.loads(body or '{}')
-    except ValueError: return str(body or '')
-    return str((got if isinstance(got, dict) else {}).get('text') or '')
-def wait_line(store, tid: int, text: str, files=None, line_id=None, forward=None) -> int:
+    except ValueError: return {'text': body}
+    return got if isinstance(got, dict) else {}
+def _kept_text(body) -> str: return str(_kept(body).get('text') or '')
+def wait_line(store, tid: int, text: str, files=None, line_id=None, forward=None, run: str = None) -> int:
     """Keep the owner's line for the agent now - every screen draws it at once (task-changed): its row id.
     `line_id`: THE NAME THE PAGE GAVE IT (the spine audit, 2026-11-09). The page that sent a line draws it at once and has to know when the
     conversation has it; it knew by its words and by counting, so a line from another window retired one not yet filed, and "ok" sent twice
@@ -122,7 +123,7 @@ def wait_line(store, tid: int, text: str, files=None, line_id=None, forward=None
     # ...`after`: the newest message the store held when it was typed - a stamp is a whole second, and a line and a message of one second
     # stand in the order they came (conversation.hear)
     after = (store._one('SELECT MAX(MessageId) AS m FROM message') or {}).get('m') or 0
-    wid = store.add_comment(tid, 'owner', WAITING_TYPE, json.dumps({'text': text, 'after': after}), line_id=line_id or new_line_id(), files=files, forward=forward)
+    wid = store.add_comment(tid, 'owner', WAITING_TYPE, json.dumps({'text': text, 'after': after, **({'run': run} if run is not None else {})}), line_id=line_id or new_line_id(), files=files, forward=forward)
     from . import handraise
     handraise.moved(tid)
     return wid
@@ -444,7 +445,7 @@ def kept_rows(store, tid: int) -> list:
     return [r for r in rows if r.get('Forward') is None] if any(r.get('Forward') is not None for r in rows) and on_him(store, tid) else rows
 def waiting_lines(store, tid: int, shown: bool = False) -> list:
     "The owner's lines the next hand-over takes, oldest first: [{id, text, files, at}] - `shown`: every one that waits by the box, as his chat draws them."
-    return [{'id': r['CommentId'], 'at': r['CreatedAt'], **line_said(r), **({'line': r['LineId']} if r.get('LineId') else {})}
+    return [{'id': r['CommentId'], 'at': r['CreatedAt'], **line_said(r), **({'line': r['LineId']} if r.get('LineId') else {}), **({'run': k['run']} if 'run' in (k := _kept(r['Body'])) else {})}
             for r in (kept_rows(store, tid) if not shown else [r for r in store.list_comments(tid, internal=True) if r.get('ActorType') == WAITING_TYPE])]
 def on_him(store, tid: int) -> list:
     "The cards and questions that wait for him on the task (card.waiting) - a stranger's Trust apart: that one keeps every line of his."
@@ -3938,7 +3939,7 @@ def forwards(store, tid: int, forward) -> str | None:
     return str(rid)
 
 
-def take_line(store, tid: int, text: str, files=None, actor='owner', line_id=None, wait=True, built: bool = False, target: str = None, forward=None, **kw):
+def take_line(store, tid: int, text: str, files=None, actor='owner', line_id=None, wait=True, built: bool = False, target: str = None, forward=None, run: str = None, **kw):
     """THE ONE ROAD FOR A LINE THE OWNER TYPES TO A TASK'S AGENT, whatever agent takes it and whatever its session is doing - at work, at rest,
     idled out, ended, never started, closed, after a restart (the owner, 2026-11-10: "coding and general use the same code when it comes to
     interactions so there should be no difference ... it should happen right away"). In this order, before any process is started or woken:
@@ -3950,6 +3951,7 @@ def take_line(store, tid: int, text: str, files=None, actor='owner', line_id=Non
     `wait=False`: the starter runs behind the answer (a door that answers at once) - everything before it has happened by then.
     `target`: the one question his words answer (workerstate.ask_id) - Stale where it no longer waits, before anything is written.
     `forward`: sent from outside this chat, or as a Reply under one card of it (forwards) - Stale the same way, and before a file is copied.
+    `run`: the one run of its coding agent they are for ('' for none live), kept with them and asked where they are delivered (waitroom._deliver).
     -> the starter's answer: (session, reply) for a chat, the waiting room's for a coding session; {'kept': row} when not waited for."""
     text = str(text or '').strip()
     forwards(store, tid, forward)
@@ -3967,7 +3969,7 @@ def take_line(store, tid: int, text: str, files=None, actor='owner', line_id=Non
     begun, held = [False], presswait.holding(forward['review'] if isinstance(forward, dict) else None, at=(store, tid))       # ...read before his line settles anything: the call it lets go is gone a beat later
     try:
         with store.one_write():
-            t, line_id, wid, answers = _keep_line(store, tid, text, files, actor, line_id, built, begun, target, forward, held)
+            t, line_id, wid, answers = _keep_line(store, tid, text, files, actor, line_id, built, begun, target, forward, held, run)
             # ...his words with it: taken a write later, the call the card let go looked between the two and was answered without them
             if answers is not None and held: take_kept(store, tid, [wid], told=not any(str(x).startswith('rv') for x in answers))
     except Exception:
@@ -3988,10 +3990,11 @@ def take_line(store, tid: int, text: str, files=None, actor='owner', line_id=Non
     return _start_line(store, tid, t, text, files, actor, line_id, wid, kw)
 
 
-def _keep_line(store, tid: int, text: str, files, actor, line_id, built: bool, begun: list, target: str = None, forward=None, held: bool = False):
+def _keep_line(store, tid: int, text: str, files, actor, line_id, built: bool, begun: list, target: str = None, forward=None, held: bool = False, run: str = None):
     """take_line's writes, inside its one transaction: the task open again and his, his line kept and heard, its turn begun (`begun`), and the
     question it answers answered. -> (task, line id, the kept row's id - or the held answer - and the answers, None where it answers nothing)."""
     from . import workerstate as ws
+    keep = lambda: wait_line(store, tid, text, files, line_id, fwd, run)
     fwd = forwards(store, tid, forward)                      # ...asked again where it is written: a card may have come up as its files were copied
     t = reopen(store, tid, actor)
     if not t: raise ValueError(f'no task {tid}')
@@ -4009,7 +4012,7 @@ def _keep_line(store, tid: int, text: str, files, actor, line_id, built: bool, b
     watch.stop(store, tid, actor)
     # ...A TASK A STRANGER'S MAIL STARTED HANDS NOTHING TO AN AGENT (origin.keeps_him): his line is kept and waits by the box, behind the Trust
     # action - on his own task a stranger only joined, his line goes on (origin.his_own)
-    if (h := origin.keeps_him(store, tid)): return t, None, {'kept': wait_line(store, tid, text, files, line_id, fwd), 'held': h['line']}, None
+    if (h := origin.keeps_him(store, tid)): return t, None, {'kept': keep(), 'held': h['line']}, None
     # ...HIS LINE IS THE START THAT WAS OWED: a chat's start queued on his setup (queue_retry) is retired by the line that starts the turn, or the
     # queue started a second one behind it from its own copy (the walk, 2026-12-16: a fourth SQL-write card for an act pressed three times)
     let_go_retry(store, tid)
@@ -4019,7 +4022,7 @@ def _keep_line(store, tid: int, text: str, files, actor, line_id, built: bool, b
         selfclose.claim(store, tid, actor)
     line_id = line_id or new_line_id()
     # ...A REPLY UNDER ONE CARD WHERE ANOTHER STILL WAITS sets its own aside and waits with it: no turn starts while a card waits (locked rule 3)
-    if fwd and any(int(fwd) not in c['rids'] for c in on_him(store, tid)) and not held: return t, None, {'kept': wait_line(store, tid, text, files, line_id, fwd)}, None
+    if fwd and any(int(fwd) not in c['rids'] for c in on_him(store, tid)) and not held: return t, None, {'kept': keep()}, None
     # ...AND A TURN HE STOPPED IS AT REST FOR HIS NEXT LINE, though its CLI has not let go (the bug hunt's stop, 2026-11-12): the page drew the
     # line under the stop, kept unheard it went down by the box, and came back up seconds later when the stopped turn ended. It begins the
     # next turn as a line that waited at the stop does (stop_turn) - heard now, taken when the session is free (send_prompt waits its lock)
@@ -4030,7 +4033,7 @@ def _keep_line(store, tid: int, text: str, files, actor, line_id, built: bool, b
     # ...AN AGENT AT REST HEARS IT NOW (the owner, 2026-11-11: "where the agent listens to it is where it shows"): the line begins its turn, so it
     # stands in the chat from the press with the turn under it; one sent while a turn works waits by the box until a road takes it (take_kept)
     from . import conversation
-    wid = wait_line(store, tid, text, files, line_id, fwd)
+    wid = keep()
     if rest: conversation.hear(store, tid, [line_id], standing=True, said=' · '.join(x for x in [his_line(text)['text'], *(Path(f).name for f in files or ())] if x))
     turnend.start(store, tid, behind=not rest); begun[0] = True
     # ...ONLY WORDS HE TYPED ANSWER WHAT THE AGENT ASKED HIM (red team round 7: "Find a time", and a follow-up line carrying the other side's

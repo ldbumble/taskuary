@@ -17,7 +17,7 @@ import api from "./api.js";
 import { SETUP_CHANGED } from "./wrote.js";
 import { liveUp, onTask } from "./live.js";
 import { changes, coalesced, looking } from "./visible.js";
-import { noteRead } from "./cardView.js";
+import { noteRead, viewOf } from "./cardView.js";
 import { aheadChat, noteState, openRead, touchTask, touched, unmoved } from "./taskDetail.js";
 import { askedAt, chatOf, hear, land, stream } from "./chatStore.js";
 import { AttachChip, fileChips, fileState, usePromptImages, useSendWhenUp } from "./promptImages.jsx";
@@ -510,8 +510,9 @@ const Turn = /* @__PURE__ */ React.memo(({ t, more, ran = 0, going, name, pill =
   const now = useWaitClock(live && parts.some((p) => p.type === "work" && p.steps?.some((st) => st.status === "running" && st.at)));
   // ...read on every render, live or not: read only while live, a turn that ended dropped two hooks and React warned of their order
   const waitOn = React.useContext(WaitOnCtx), slow = React.useContext(SlowCtx);
-  const doing = live ? workingLine(parts, activityLabel, { starting: startPending(t), later: later && !t.opening, ask: waitOn, slow, thinking: t.thinking || "", open, now }) : "";
-  const last = drawn.at(-1), said = live && !doing && last?.type === "said" ? last.text : "", beat = useBeat(said);
+  const last = drawn.at(-1), pressed = last?.type === "card" && !stillOwed(last.card) ? (viewOf({ ...last.card, ReviewId: last.card.review }).execution === "running" ? "Running the command" : "") : null;
+  const doing = live ? workingLine(parts, activityLabel, { starting: startPending(t), later: later && !t.opening, ask: waitOn, pressed, slow, thinking: t.thinking || "", open, now }) : "";
+  const said = live && !doing && last?.type === "said" ? last.text : "", beat = useBeat(said);
   if (quiet) return null;
   // ...NEVER UNDER A CARD THAT WAITS FOR HIM, and from his press on till the agent writes (the owner, 2026-12-22, on a slow AI: "it looks like
   // nothing happens after approval" - "Once you hit button show the same thinking"): hidden under any card, it stayed away until the next words

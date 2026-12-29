@@ -10,9 +10,11 @@ jobs:
       fail-fast: false
       matrix:
         what:
-          - ty:new:390:light
+          - ty:meta:1440:light
+          - ty:meta:390:dark
+          - ty:meta:390:light
+          - ty:meta:1440:dark
           - ty:new:1440:light
-          - ty:new:1440:dark
           - ty:new:390:dark
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
@@ -73,6 +75,7 @@ jobs:
             nr:new:*) node browser/look-narrow.mjs "$RUNNER_TEMP/look" new "${WHAT##*:}" ;;
             ce:old:*) git fetch -q --depth 1 origin master && git checkout -q FETCH_HEAD -- src ../taskuary/words.json && node browser/look-calm.mjs "$RUNNER_TEMP/look" old $(echo "${WHAT#ce:old:}" | tr : " ") ;;
             ce:new:*) node browser/look-calm.mjs "$RUNNER_TEMP/look" new $(echo "${WHAT#ce:new:}" | tr : " ") ;;
+            ty:meta:*) node browser/look-type.mjs "$RUNNER_TEMP/look" meta $(echo "${WHAT#ty:meta:}" | tr : " ") ;;
             ty:old:*) git fetch -q --depth 1 origin master && git checkout -q FETCH_HEAD -- src && node browser/look-type.mjs "$RUNNER_TEMP/look" old $(echo "${WHAT#ty:old:}" | tr : " ") ;;
             ty:new:*) node browser/look-type.mjs "$RUNNER_TEMP/look" new $(echo "${WHAT#ty:new:}" | tr : " ") ;;
             pl:*) node browser/look-pills.mjs "$RUNNER_TEMP/look" "${WHAT##*:}" ;;

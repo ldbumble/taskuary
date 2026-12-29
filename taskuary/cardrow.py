@@ -117,6 +117,10 @@ def retry(store, tid, ask: str) -> list:
         if not detail.get('waits') or store._one(
                 "SELECT Id FROM event WHERE TaskId=? AND Kind IN ('said','message') AND Id>(SELECT IFNULL(MAX(Id), 0) FROM event WHERE TaskId=? AND Kind='card' "
                 f"AND json_extract(Body, '$.rid') IN ({marks})) LIMIT 1", (int(tid), int(tid), *rids)): return []
+        # ...and one whose press failed, asked for again in a later turn, is no lost answer - that turn opened with the failure: the same words are
+        # its new card (2026-12-29: the failed one was handed back, greyed under the agent's words, and nothing was left to press)
+        from . import conversation
+        if any(card.press_failed(r) for r in map(store.get_review, rids) if r) and detail.get('turn') != conversation.turn_mark(store, tid): return []
     last = store._one("SELECT Action FROM audit WHERE EntityType='review' AND EntityId=? AND Action IN (?,?) AND Id>? ORDER BY Id DESC LIMIT 1",
                       (rids[0], RECEIVED, UNREAD, got['Id']))
     if last and last['Action'] == RECEIVED: return []

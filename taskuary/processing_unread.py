@@ -155,9 +155,8 @@ ENDING_STEPS = ('merge a pull request', 'close a pull request', 'close an issue'
 
 def owner_ended_at(store, tid):
     """When the OWNER'S OWN YES ran the step that ended this task's item - a held `gh pr merge` or close it approved (shellgate), or
-    a close-out merge or close (proposals.CLOSEOUT) - else None. The agent closing the task after that is the tail of the owner's act,
-    and theirs is never news, as their own merge on GitHub is not (channels._gh_ended; the owner, 2026-11-02: a PR they had merged
-    sat under Reports, "1 of 1 done"). Taskuary's record of the review it ran decides, never what the agent said about it."""
+    a close-out merge or close (proposals.CLOSEOUT) - else None: what was on the task by then he had answered, so none of it brings the
+    result back once read. Taskuary's record of the review it ran decides, never what the agent said about it."""
     at = []
     for r in store._rows("SELECT DraftText, DecidedAt FROM review WHERE TaskId=? AND Kind='action' AND Status IN ('approved','edited')", (int(tid),)):
         try: p = json.loads(r.get('DraftText') or '{}') or {}
@@ -181,7 +180,10 @@ def _agent_finished(store, tid, active, review, read_at, now):
     ev = finish_evidence(store, tid)
     if not ev: return None
     mine = owner_ended_at(store, tid)
-    return {**ev, 'unread': not mine and not (read_at and read_at >= closed_at), 'owner_at': mine}
+        # ...ENDED BY HIS OWN MERGE OR NOT, IT WAITS FOR HIS NEXT (the owner, 2026-12-25: "i thought only next does that"; 2026-12-29: "It should not have
+    # been marked read after it was closed") - until then a merge he approved took its result off the list unread. `owner_at` only says what he had
+    # already answered when he pressed: the messages and the card before it
+    return {**ev, 'unread': not (read_at and read_at >= closed_at), 'owner_at': mine}
 
 
 # the lanes an agent's run puts a row in by stopping - blocked (asking, parked), stopped, saved

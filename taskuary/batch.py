@@ -674,15 +674,17 @@ def close_if_settled(store, tid, actor: str = 'router') -> bool:
 def _close(store, tid, actor, waited=False):
     """The batch's ending: its session wrapped - the report from the transcript - then closed. A close that WAITED on the turn
     wraps even a session gone since (it died mid-wait, or the app restarted): its saved transcript is the record, and the wrap
-    says when the turn was cut off. One wrap per session holds there (wrapup._wrapped_before) if someone wrapped it already."""
+    says when the turn was cut off. One wrap per session holds there (wrapup._wrapped_before) if someone wrapped it already.
+    THE CLOSE IS THE ROUTER'S, WHOEVER SETTLED THE LAST ITEM: his Merge was that press, so the close stood in his name as his Mark done does, and
+    the result left the list before he read it (his live app, 2026-12-29: gone at the next start). Nobody pressed Mark done here."""
     from . import wrapup, terminal as term
     wrapped = False
     if waited or getattr(term.session_for(tid, store), 'alive', False):
-        try: wrapup.wrap(store, tid, close=True, actor=actor, no_reply=True); wrapped = True
+        try: wrapup.wrap(store, tid, close=True, actor='router', no_reply=True); wrapped = True
         except Exception as e: logger.warning(f'{task_ref(tid)}: the batch ending failed ({e}) - closing it plainly')
     if not wrapped:
         from . import concierge
-        concierge.close_task(store, tid, actor, save=False)
+        concierge.close_task(store, tid, 'router', save=False, read=False)
     # ...A RESULT NOBODY HAS READ, by the words the rail reads one by (processing_unread.finish_evidence): it stays under Tasks until Next. Nothing
     # wrote them here, and three merged pull requests left the list as he clicked another row (the owner, 2026-12-25: "i thought only next does that")
     if (store.get_task(tid) or {}).get('Status') == 'done':

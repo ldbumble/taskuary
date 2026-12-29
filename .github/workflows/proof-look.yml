@@ -10,8 +10,11 @@ jobs:
       fail-fast: false
       matrix:
         what:
-          - nt:new:1440:light
-          - nt:new:390:dark
+          - gh:new:1440:light
+          - gh:new:1440:dark
+          - gh:new:390:light
+          - gh:new:390:dark
+          - gh:old:1440:light
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
@@ -71,6 +74,8 @@ jobs:
             nr:new:*) node browser/look-narrow.mjs "$RUNNER_TEMP/look" new "${WHAT##*:}" ;;
             ce:old:*) git fetch -q --depth 1 origin master && git checkout -q FETCH_HEAD -- src ../taskuary/words.json && node browser/look-calm.mjs "$RUNNER_TEMP/look" old $(echo "${WHAT#ce:old:}" | tr : " ") ;;
             ce:new:*) node browser/look-calm.mjs "$RUNNER_TEMP/look" new $(echo "${WHAT#ce:new:}" | tr : " ") ;;
+            gh:old:*) git fetch -q --depth 1 origin master && git checkout -q FETCH_HEAD -- src && node browser/look-gh.mjs "$RUNNER_TEMP/look" old $(echo "${WHAT#gh:old:}" | tr : " ") ;;
+            gh:new:*) node browser/look-gh.mjs "$RUNNER_TEMP/look" new $(echo "${WHAT#gh:new:}" | tr : " ") ;;
             nt:old:*) git fetch -q --depth 1 origin master && git checkout -q FETCH_HEAD -- src && node browser/look-notes.mjs "$RUNNER_TEMP/look" old $(echo "${WHAT#nt:old:}" | tr : " ") ;;
             nt:new:*) node browser/look-notes.mjs "$RUNNER_TEMP/look" new $(echo "${WHAT#nt:new:}" | tr : " ") ;;
             ty:mb:*) node browser/look-metabox.mjs "$RUNNER_TEMP/look" $(echo "${WHAT#ty:mb:}" | tr : " ") ;;

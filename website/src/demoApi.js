@@ -487,7 +487,7 @@ const write = (method, url, body) => {
       const err = new Error(DEMO_PRESS); err.response = { status: 403, data: { detail: DEMO_PRESS, demo: true } }; throw err;
     }
     if (review) {
-      review.Status = body?.verb === "approve" ? "sent" : body?.verb || "dismissed";
+      review.Status = body?.verb === "approve" ? "sent" : body?.verb === "copy" ? "copied" : body?.verb || "dismissed";
       review.FinalText = body?.final_text ?? review.DraftText;
       const row = feedRows().find((r) => Number(r.ReviewId) === Number(review.ReviewId));
       if (row) { row.ReviewStatus = review.Status; row.NeedsYou = 0; }
@@ -508,9 +508,9 @@ const write = (method, url, body) => {
       scriptedAssistant.pile.rev = `demo-assistant-${++nextId}`;
     }
     if (!review) return { ok: true, status: "handled", demo: true };
-    const sent = body?.verb === "approve";
-    const view = { ...review.view, state: "done", verb: body?.verb, mark: sent ? "approved" : "dismissed",
-      words: sent ? "Demo approved. Nothing was sent." : "Dismissed in the demo.", waits: false, lit: false, presses: [] };
+    const sent = body?.verb === "approve", copied = body?.verb === "copy";
+    const view = { ...review.view, state: "done", verb: body?.verb, mark: sent ? "approved" : copied ? "copied" : "dismissed",
+      words: sent ? "Demo approved. Nothing was sent." : copied ? "Copied for manual sending in Teams. Delivery unconfirmed." : "Dismissed in the demo.", waits: false, lit: false, presses: [] };
     review.view = view;
     const detail = state["/api/tasks/detail"][review.TaskId];
     const stored = detail?.reviews?.find((r) => r.ReviewId === review.ReviewId);

@@ -404,3 +404,34 @@ class TheAdaptersOwnLinesTests(unittest.TestCase):
     @__import__('pytest').mark.acp               # ...the real adapter rows, which every other test runs without (conftest)
     def test_the_codex_adapter_is_marked(self):
         self.assertTrue(clis.ADAPTERS['codex']['unnamed_own']); self.assertFalse(clis.ADAPTERS['claude'].get('unnamed_own'))
+
+
+class ARequestThatFailsTests(unittest.TestCase):
+    """The loop review, 2026-12-28: a pipe that would not take the prompt (OSError) and an answer that never came (queue.Empty) were no ACPAgentError,
+    so every reader of a failed turn missed them: the turn's thread died, and its chat read "working" for good."""
+    def test_a_pipe_that_will_not_take_the_prompt_is_a_death_mid_turn(self):
+        c = client()
+        try:
+            c.connect(); c.new_session(HERE)
+            with mock.patch.object(c, '_send', side_effect=BrokenPipeError('the pipe is being closed')), self.assertRaises(acp.DiedMidTurn): c.prompt('go')
+            self.assertFalse(c.alive(), 'an agent nothing can be written to is gone')
+        finally: c.close()
+
+    def test_no_answer_in_time_is_said_and_is_never_read_as_the_agents_no(self):
+        c = client()
+        try:
+            c.connect(); c.new_session(HERE)
+            with mock.patch.object(c, '_send'), self.assertRaises(acp.ACPAgentError) as e: c.request('session/new', timeout=.05)
+            self.assertIn('no answer to session/new', str(e.exception))
+            c.options = [{'id': 'model', 'category': 'model', 'currentValue': 'a', 'options': []}]
+            with mock.patch.object(acp.ACPClient, 'request', side_effect=acp.NoAnswer('no answer')), self.assertRaises(acp.NoAnswer): c.set_option('model', 'b')
+        finally: c.close()
+
+    def test_a_session_that_never_opened_is_a_start_that_failed_and_is_tried_again(self):
+        real, asked = acp.ACPClient.request, []
+        def request(self, method, *a, **k):
+            if method == 'session/new' and not asked.append(1) and len(asked) == 1: k['timeout'] = .05; self._send = lambda m: None
+            return real(self, method, *a, **k)
+        with mock.patch.object(acp.ACPClient, 'request', request), mock.patch.object(agents, '_resolve_cmd', return_value=[FAKE[0]]):
+            out = agents.run_cli(profile(), 'go', lambda *a: None)
+        self.assertEqual(len(asked), 2); self.assertTrue(out[0])

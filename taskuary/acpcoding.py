@@ -253,7 +253,8 @@ class ACPCoding(Session):
             with self._qlock:
                 if (items := list(self._q)): self._show(items); self._drawn.update(map(id, items))
                 self._q = []
-            if items: self._turn(items)
+            if items:
+                with self._turning: self._turn(items)
             elif self.own: self.his_stop and self.own_end()         # ...no prompt of ours to answer his Stop: it is over here
             elif self.busy and self.client and not self._take_waiting(): self._idle(turn=False)      # reopened with nothing to say: back at its prompt
 
@@ -337,6 +338,7 @@ class ACPCoding(Session):
         c = self.client
         try: c.p.wait()
         except Exception: pass
+        with self._turning: pass                         # ...a turn it died holding files its own end first (_turn)
         if self.alive and not getattr(self, 'closing', False) and self.client is c: self._gone()      # ...one it left for a fresh one (_afresh) ends nothing
 
     # ── turns ──────────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -471,7 +473,7 @@ class ACPCoding(Session):
                 fresh = self._afresh(text)                       # ...first: the prompt goes to the fresh conversation, never the gone one
                 stop, said = self.client.prompt(fresh, sent=sent)
             ok = True
-        except acp_mod.ACPAgentError as e:
+        except Exception as e:                                       # ...whatever it was - a fresh start the wall held (_afresh): the session's thread goes on, and it is said
             # A TURN ITS OWN CLOSE ENDED IS STOPPED, NEVER FAILED (the owner, 2026-11-11: "also says error like agent stopped mid turn????"):
             # Mark done, Send and close or a stop closes the session under the turn and its process is killed - said as a death, the chat
             # read "stopped in the middle of its turn ... type to carry on" on a task he had just closed (a chat's: general.send_prompt)
@@ -497,27 +499,20 @@ class ACPCoding(Session):
             try: self.steps.flush(stop if ok else 'error')
             except Exception as e: logger.debug(f'acp coding: steps not flushed - {e}')
         self.stop_reason, self.turns = stop, self.turns + 1
-        if quota and self.store and self.task_id:
-            from . import turnend
-            turnend.cut(self.store, self.task_id, self.sid, 'acp', quota, failed=True)
-            self.client.close()
-            return self._gone()
+        # A TURN'S END IS FILED WHATEVER BECAME OF ITS ADAPTER (turnend): read as gone first, a turn its adapter died holding ended with nothing filed,
+        # and a routine's run waited on it for good. One the owner STOPPED is recorded so, as a chat's stopped turn is - never as its answer (the
+        # audit, 2026-11-10) - and one that failed is filed as failed, whatever failed it (the loop review, 2026-12-27)
+        from . import turnend
+        here, cut = bool(self.store and self.task_id), bool(failed) or stop == 'cancelled' and self.his_stop
+        if cut and here: turnend.cut(self.store, self.task_id, self.sid, 'acp', failed or said, failed=bool(failed))
+        if quota: self.client.close()
         if ok or self.client.alive(): self.joined = []         # ...in its conversation: a living one still has them
         if ok or self.client.last_turn: self._used(since, int((time.monotonic() - t0) * 1000))
-        if not self.client.alive(): return self._gone()
-        # ...a turn the owner STOPPED is recorded so, as a chat's stopped turn is - never as its answer (the audit, 2026-11-10)
-        if stop == 'cancelled' and self.his_stop and self.store and self.task_id:
-            from . import turnend
-            turnend.cut(self.store, self.task_id, self.sid, 'acp', said)
-            return self._idle(said, turn=False)
-        # ...AND ONE THAT FAILED IS FILED AS FAILED, whatever failed it (the loop review, 2026-12-27: a sign-in that ran out mid-turn, its adapter
-        # still up, read "agent finished" on the rail over a turn marked failed in the chat)
-        if failed and self.store and self.task_id:
-            from . import turnend
-            turnend.cut(self.store, self.task_id, self.sid, 'acp', failed, failed=True)
-            return self._idle(said, turn=False)
+        if not self.client.alive():
+            if ok and here and not cut and not getattr(self, 'closing', False): turnend.file(self.store, self.task_id, self.sid, 'acp', said)
+            return self._gone()
         # ...its end filed as every road's (turnend.file), by the Stop it says as a hook would (_event)
-        self._idle(said)
+        self._idle(said, turn=not cut)
 
     def woke(self):
         """A TURN CLAUDE BEGAN ITSELF, a job it left running having reported (background.is_wake): no prompt of ours is out, so nothing said it was
@@ -714,6 +709,9 @@ class ACPCoding(Session):
     def _gone(self):
         "Its process ended by itself: filed, and the task released as a pty's exit releases it (Term._pump's ending)."
         if not self.alive: return
+        if self.own:                                        # ...a turn Claude began itself has no prompt of ours to file its end
+            from .clipool import MID_TURN
+            self.own_end(failed='' if self.his_stop else MID_TURN)
         general.answered(self.task_id, every=True)          # ...no turn will take the lines it was opened for: never "working" over nothing
         self.alive, self.ended, self.busy = False, time.time(), False
         self._wake.set()

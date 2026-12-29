@@ -61,6 +61,10 @@ class CutShort(ACPAgentError, PartWay):
     (clipool.ended_early), never filed as an answer on its half sentence."""
 
 
+class NoAnswer(ACPAgentError):
+    "A request the agent had not answered in its time: what came of it is not known - never read as its no."
+
+
 class ACPStartError(ACPAgentError):
     """The agent never got as far as a session: it did not start, or failed initialize. Nothing of the turn ran, so the
     caller may take another road (agents.run_cli falls back to the argv one)."""
@@ -244,13 +248,18 @@ class ACPClient:
         return ' - '.join(x for x in (f'exit code {code}' if code is not None else '', tail) if x)
 
     def request(self, method, params=None, timeout=None, sent=None):
+        """The agent's answer to `method`. EVERY WAY IT CAN FAIL IS AN ACPAgentError, IN WORDS: a pipe that would not take it is an agent that is gone,
+        and no answer in time is said so - a bare OSError or queue.Empty passed every reader of a failed turn, and its chat read "working" for good."""
         with self._idlock: self._id += 1; mine = self._id; q = self._waiters[mine] = queue.Queue()
+        wait = timeout or self.timeout
         try:
-            if not self._alive: q.put(None)
-            else:
-                self._send({'jsonrpc': '2.0', 'id': mine, 'method': method, **({'params': params} if params else {})})
-                if sent: sent()                           # ...once it is on its way: a cancel then is this request's (prompt)
-            m = q.get(timeout=timeout or self.timeout)
+            on = self._alive
+            if on:
+                try: self._send({'jsonrpc': '2.0', 'id': mine, 'method': method, **({'params': params} if params else {})})
+                except (OSError, ValueError) as e: logger.warning(f'acp: {method} could not be written to the agent - {e}'); self.close(); on = False
+            if on and sent: sent()                        # ...once it is on its way: a cancel then is this request's (prompt)
+            try: m = q.get(timeout=wait) if on else None
+            except queue.Empty: raise NoAnswer(f'no answer to {method} in {wait:g}s{self._said()}') from None
             if m is None:
                 err = self._last_words()
                 # ...a turn it died holding is said as a chat CLI's that died mid-turn (clipool.MID_TURN): one sentence for one fact, whatever the agent
@@ -268,7 +277,6 @@ class ACPClient:
         try:
             r = self.request('initialize', {'protocolVersion': VERSION, 'clientCapabilities': CLIENT_CAPS,
                                             'clientInfo': {'name': 'taskuary', 'version': '1'}}, timeout=90) or {}
-        except queue.Empty: raise ACPStartError(f'no answer to initialize in 90s{self._said()}')
         except ACPStartError: raise
         except ACPAgentError as e: raise ACPStartError(str(e)) from e
         self._caps, self._meta = r.get('agentCapabilities') or {}, r.get('_meta') or {}
@@ -329,7 +337,7 @@ class ACPClient:
         and nothing of it joins the conversation. Its updates are muted, as a replay's are. False where it was not taken."""
         outer, self.on_update = self.on_update, None
         try: self.request('session/prompt', {'sessionId': self.session_id, 'prompt': [{'type': 'text', 'text': command.format(title=title)}]}, timeout=30); return True
-        except (ACPAgentError, queue.Empty) as e: logger.info(f'acp: the session was not named - {e}'); return False
+        except ACPAgentError as e: logger.info(f'acp: the session was not named - {e}'); return False
         finally: self.on_update = outer
 
     def option(self, want) -> dict:
@@ -351,8 +359,8 @@ class ACPClient:
         if not o or value in (None, '') or (o.get('options') and not model and value not in self.values(want)): return False
         if o.get('currentValue') == value: return True
         try: r = self.request('session/set_config_option', {'sessionId': self.session_id, 'configId': o['id'], 'value': value}, timeout=60)
-        except ACPAgentError:
-            if model and getattr(self, '_alive', True): return False
+        except ACPAgentError as e:
+            if model and getattr(self, '_alive', True) and not isinstance(e, NoAnswer): return False
             raise
         self.options = (r or {}).get('configOptions') or self.options
         return True

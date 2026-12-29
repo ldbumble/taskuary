@@ -1082,3 +1082,38 @@ def test_what_a_turn_was_handed_stays_owed_when_its_prompt_never_went(world, mon
     t = open_(s, tid, repo, seed='comment the totals')
     until(lambda: not t.busy, 20)
     assert nid in [e['id'] for e in events.pending(s, tid)], 'what the turn was handed is still owed: its prompt never went'
+def test_a_prompt_its_pipe_would_not_take_ends_the_turn_and_says_so(world, monkeypatch):
+    "The loop review, 2026-12-28: the write failed with an OSError, the session's thread died on it, and the task read \"working\" - Stop did nothing, his next line waited for good."
+    from taskuary import acp
+    s, tid, repo = world
+    t = open_(s, tid, repo, seed=''); assert until(lambda: t.client and not t.busy)
+    real = acp.ACPClient._send
+    monkeypatch.setattr(acp.ACPClient, '_send', lambda self, m: (_ for _ in ()).throw(BrokenPipeError('closed')) if m.get('method') == 'session/prompt' else real(self, m))
+    t.prompt('fix the tax rows')
+    assert until(lambda: not t.alive and not t.busy)
+    assert until(lambda: general.CARRY_ON in json.dumps(chatlog.serve(s, tid), default=str)) and not general.working(s, tid)
+
+
+def test_an_error_no_road_foresaw_ends_the_turn_and_his_next_line_runs(world, monkeypatch):
+    "...and so is any other: a fresh start its wall held raised past the turn, and the session's one thread was gone under a chat that read \"working\"."
+    from taskuary import acp
+    s, tid, repo = world
+    t = open_(s, tid, repo, seed=''); assert until(lambda: t.client and not t.busy)
+    real, n = acp.ACPClient.prompt, []
+    monkeypatch.setattr(acp.ACPClient, 'prompt', lambda self, *a, **k: real(self, *a, **k) if n else n.append(1) or (_ for _ in ()).throw(RuntimeError('the wall is still going on')))
+    t.prompt('fix the tax rows'); assert idle(t, 1) and t.alive
+    assert until(lambda: 'the wall is still going on' in json.dumps(chatlog.serve(s, tid), default=str))
+    t.prompt('try again'); assert idle(t, 2) and 'try again' in [x for k, x in t.history if k == 'said'][-1]
+
+
+@pytest.mark.parametrize('how', ['error', 'exit'])
+def test_a_turn_that_failed_is_filed_whether_or_not_its_adapter_lived(world, monkeypatch, tmp_path, how):
+    "The loop review, 2026-12-28: an adapter that died mid-turn was read as gone before its turn's end was filed, so a routine's run waited on it for good."
+    s, tid, repo = world; ends = []
+    monkeypatch.setattr(turnend, '_routine', lambda st, i, said, failed=None: ends.append(failed))
+    (sc := tmp_path / 'sc.json').write_text(json.dumps([{'when': 'break now', **({'exit': 3} if how == 'exit' else {'error': 'Internal error: API Error: 529 Overloaded'})}]))
+    monkeypatch.setenv('FAKE_ACP_SCRIPT', str(sc))
+    t = open_(s, tid, repo, seed='break now')
+    assert until(lambda: ends) and until(lambda: not t.busy) and ends == [True] and t.alive == (how == 'error')
+
+

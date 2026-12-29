@@ -116,8 +116,8 @@ test("the same words and files sent again are the same line, and changed ones an
   for (const more of [{ text: "and then?" }, { attachments: [] }, { ask: true }, { to: 4 }]) assert.notEqual(lineFor(a, { text: "and now?", attachments: ["C:/x/a.pdf"], ...more }, name).line_id, "l1");
 });
 
-test("its tab is not in the menu until it is turned on (canvasLinks.METACHAT_TAB), and never in the website's demo", () => {
-  assert.deepEqual([inMenu("metachat"), inMenu("metachat", { dev: true }), inMenu("metachat", { meta: true }), inMenu("metachat", { meta: true, demo: true })], [false, false, true, false]);
+test("its tab is in the menu for everyone, and never in the website's demo", () => {
+  assert.deepEqual([inMenu("metachat"), inMenu("metachat", { dev: true }), inMenu("metachat", { demo: true })], [true, true, false]);
   assert.deepEqual([inMenu("chat"), inMenu("game"), inMenu("board"), inMenu("board", { dev: true })], [true, true, false, true]);
 });
 

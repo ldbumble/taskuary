@@ -360,7 +360,9 @@ product: fix the code, never the test.
    turn.." ... "Please make sure this never ever changes"): no road lights it or posts it again, and the
    store refuses the write. What still applies the agent raises itself as a new card, at the bottom ("it's
    a chat - what comes back comes at the bottom"). Unrelated acts are separate cards; tabs
-   are only for one call's set; a bulk act is one list card with its progress.
+   are only for one call's set; a bulk act is one list card with its progress. In MetaChat a card he moves on
+   from without pressing becomes one line, still waiting; it is drawn again, whole, where it next comes up (the owner,
+   2026-12-29: "put meta chat tab on the tabs please").
 11. **His edit is what goes** (the owner, 2026-11-26: "never even overwrite an edit of a text for any card from
    user ... They would send email with generated email instead of their edits."). On every card with words he
    can change, his press sends exactly what he typed, it is kept as what went, and the card shows it - before

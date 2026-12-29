@@ -29,7 +29,7 @@ const shot = async (n) => { await page.screenshot({ path: path.join(OUT, `${n}.p
 const line = () => page.evaluate(() => document.querySelector("[data-tq-meta-line]")?.innerText.replace(/\s+/g, " ").trim());
 const card = (id) => page.evaluate((k) => { const e = document.querySelector(`[data-tq-meta-decision="${k}"]`); return e && { h: Math.round(e.querySelector("[data-tq-review-card]")?.getBoundingClientRect().height || 0), lit: [...e.querySelectorAll("button")].filter((b) => !b.disabled).map((b) => b.innerText.trim()).filter(Boolean), words: e.innerText.replace(/\s+/g, " ").slice(0, 420) }; }, id);
 const click = async (sel, re) => { const ok = await page.evaluate((s, r) => { const b = [...document.querySelectorAll(s)].find((x) => !x.disabled && x.getBoundingClientRect().width > 0 && (!r || new RegExp(r).test(x.innerText.trim()))); b?.click(); return b ? b.innerText.trim() || "pressed" : ""; }, sel, re?.source || ""); if (!ok) say("NOT FOUND", `${sel} ${re || ""}`); return ok; };
-// ...by its address: its tab is not in the menu while canvasLinks.METACHAT_TAB is off
+// ...by its address, which its tab opens too
 const toMeta = () => page.evaluate(() => { location.hash = "#metachat"; });
 const until = (f, ...a) => page.waitForFunction(f, { timeout: 15000 }, ...a).then(() => true, () => false);
 

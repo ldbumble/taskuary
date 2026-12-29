@@ -46,7 +46,7 @@ All six were real, and so were the unbounded reads.
 | 6 | A finished agent missing from a busy hour | Turns are found by when they ended (`idx_turn_ended`), whatever was written since |
 | - | The read grew with every task ever made | Only open tasks are read, and closed ones that finished within the hour |
 
-**The tab is not in the menu.** `METACHAT_TAB` in `website/src/canvasLinks.js` turns it on; `#metachat` opens the page either way.
+**The tab is in the menu** beside Chat, never in the website's demo; `#metachat` opens the page too.
 
 **The rail** still lists a stalled agent among those that are stuck, with its reason, as on master. Only its status word changed.
 

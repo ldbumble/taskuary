@@ -8030,7 +8030,8 @@ def _pile_payload(force: bool = False, current: str = None, only: str = None,
         p = funnel.page_fyi(p, max(0, int(fyi)), keep=(current, exclude, (walk or {}).get('on'), below,
                                                        *((walk or {}).get('members') or ()), *railwalk.members_of(below)))
     p = funnel.present(store, p)
-    if plain and not held: funnel.keep(store, {k: v for k, v in p.items() if k not in ('walk', 'generated_at')})
+    # ...with a task open too: he always has one, and the list kept was the last one read with none (his start, 2026-12-29)
+    if not (only or include_surfaced or exclude or held): funnel.keep(store, {k: v for k, v in p.items() if k not in ('walk', 'current')})
     return funnel_presentation.since(store, p, since)
 
 def _pile_along(only: str = None, include_surfaced: bool = False, exclude: str = None, fyi: int = None, force: bool = True,

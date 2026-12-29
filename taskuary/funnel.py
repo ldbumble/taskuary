@@ -1641,8 +1641,17 @@ def _write_kept():
     except Exception as e: logger.debug(f'the rail was not kept: {e}')
 
 
+def _arrived_since(store, ms) -> bool:
+    "Whether a message, a task or an idea came in after `ms` (a rail's generated_at) - or it does not say when it was read."
+    if not ms: return True
+    at = datetime.fromtimestamp(int(ms) / 1000).strftime('%Y-%m-%d %H:%M:%S')
+    return any(str((store._one(f'SELECT {col} AS at FROM {tbl} ORDER BY {key} DESC LIMIT 1') or {}).get('at') or '') > at
+               for tbl, key, col in (('message', 'MessageId', 'CreatedAt'), ('task', 'TaskId', 'CreatedAt'), ('idea', 'IdeaId', 'FirstSeen')))
+
+
 def kept(store) -> dict | None:
-    """The rail the last run built, for the page to draw while none is built in this one - None once one is (known), or where none was kept.
+    """The rail the last run built, for the page to draw while none is built in this one - None once one is (known), or where none was kept,
+    or something came in since: a cleared list stood as one task, then the night's mail all at once (the owner, 2026-12-29: "it should show none then all").
     Its live_seq is 0: any stamp is newer, so the page reads the rail again at the first wake-up - the build's own, at the latest."""
     if known(store) is not None: return None
     try: f = _kept_file(store)
@@ -1650,6 +1659,7 @@ def kept(store) -> dict | None:
     if f is None or not f.exists(): return None
     try: p = json.loads(f.read_text(encoding='utf-8'))
     except Exception as e: logger.debug(f'the kept rail was not read: {e}'); return None
+    if _arrived_since(store, p.get('generated_at')): return None
     _KEPT['served'] = True
     return {**p, 'live_seq': 0, 'kept': True}
 

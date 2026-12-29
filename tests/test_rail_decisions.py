@@ -411,6 +411,26 @@ def test_a_restart_draws_the_rail_the_last_run_sent_at_once_walks_on_it_and_its_
         s.close()
 
 
+def test_a_kept_rail_something_came_in_after_is_not_drawn_and_one_read_with_a_task_open_is_kept(tmp_path):
+    """The owner, 2026-12-29: the page showed one task, then all of a night's mail at once. The rail kept was the evening's, nearly cleared: nothing
+    read it overnight, and a read with a task open kept nothing. Behind what came in, the page says it is loading and draws the list whole."""
+    from fastapi.testclient import TestClient
+    from taskuary import server
+    from taskuary.store import SQLiteStore
+    with mock.patch('taskuary.terminal.live_sessions', return_value=[]):
+        s = SQLiteStore(str(tmp_path / 'taskuary.db')); tid = s.create_task({'Title': 'Vendor review', 'Kind': 'general', 'Status': 'open'}, 'owner')
+        mail = lambda n: s.add_message({'TaskId': tid, 'ExternalId': f'n{n}', 'Channel': 'email', 'FromName': 'Erin Blake', 'FromEmail': 'erin@northwind.example',
+                                        'Subject': 'Vendor review', 'BodyText': 'Can you look?', 'Status': 'routed'})
+        mail(0); s.reconcile_processing_membership(); funnel.invalidate(); funnel._KEPT.update(file=None, pile=None)
+        with mock.patch.object(server, 'store', s): TestClient(server.app).get(f'/api/funnel/pile?fyi=50&current=task:{tid}')
+        assert funnel._KEPT['pile'], 'a read with a task open keeps the rail too'
+        funnel._write_kept(); funnel.invalidate(); funnel._KNOWN.update(store=None, pile=None, full=None)
+        assert len(funnel.kept(s)['items']) == 1
+        s._exec("UPDATE message SET CreatedAt='2099-01-01 08:00:00' WHERE MessageId=?", (mail(1),))
+        assert funnel.kept(s) is None
+        s.close()
+
+
 def test_a_task_opened_from_search_and_typed_into_stays_and_next_never_takes_a_working_task_off():
     """The owner, live 2026-11-20: Next on a task took the task before it - its agent at work - off the rail. A closed task opened from
     search is opened as any task is; typed into, it is open and on the rail, and Next past it while its agent works leaves it there."""

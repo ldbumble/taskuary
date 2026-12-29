@@ -49,7 +49,7 @@ try {
   say("line, pushed with no reload", await line());
   say("nothing on the table until he asks", await page.evaluate(() => document.querySelectorAll("[data-tq-meta-decision]").length === 0));
   for (const [w, th] of [[1440, "light"], [430, "light"], [1440, "dark"], [430, "dark"]]) { await look(w, th); await shot(`1-waiting-${w}-${th}`); }
-  await page.click("[data-tq-meta-fold]"); await page.waitForSelector("[data-tq-meta-all]"); say("the overview, opened", await page.evaluate(() => document.querySelector("[data-tq-meta-all]").innerText.replace(/\s+/g, " "))); await shot("2-overview-1440"); await look(430, "dark"); await shot("2-overview-430-dark"); await page.click("[data-tq-meta-fold]"); await look(1440, "light");
+  say("what his agents say in it", await page.evaluate(() => [...document.querySelectorAll("[data-tq-meta-line]")].map((e) => e.innerText.replace(/\s+/g, " ")).join(" | "))); await shot("2-overview-1440"); await look(430, "dark"); await shot("2-overview-430-dark"); await look(1440, "light");
 
   await click(`[data-tq-meta-line] [data-tq-meta-show="${id(a)}"]`); await until((k) => document.querySelector(`[data-tq-meta-decision="${k}"] [data-tq-review-card]`), id(a)); await sleep(900);
   const was = await card(id(a)); say("shown", was); say("focus on it", await page.evaluate(() => !!document.activeElement?.closest("[data-tq-meta-decision]"))); say("line now", await line());
@@ -91,6 +91,5 @@ try {
   say("line at the end", await line()); say("startup preference untouched", kept === await page.evaluate(() => localStorage.getItem("taskuary.assistantMode")));
   say("a line on its way, over", await page.evaluate(() => sessionStorage.getItem("tq-meta-box:")));
   await page.reload({ waitUntil: "domcontentloaded" }); await sleep(3500); say("a reload of #metachat opens it with nothing on the table", await page.evaluate(() => `${location.hash} ${!!document.querySelector("[data-tq-metachat]")} ${document.querySelectorAll("[data-tq-meta-decision]").length}`));
-  await click("[data-tq-meta-new]"); await sleep(1500); say("+ New opens New", await page.evaluate(() => `${location.hash} ${!!document.querySelector("[data-tq-new-sheet], [data-tq-new]")}`)); await shot("13-new");
 } catch (e) { say("STOPPED", String(e.stack || e).slice(0, 900)); await shot("stopped").catch(() => {}); }
 say("page errors", errors); if (process.env.LOG) await writeFile(path.join(OUT, "server.log"), h.log()); await writeFile(path.join(OUT, "README.txt"), said.join("\n") + "\n"); await h.close(); process.exit(0);

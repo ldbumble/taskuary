@@ -7,11 +7,12 @@ const KIND = { read: "read", skill: "read", list: "read", search: "search", web:
 const WORD = { working: "Working", done: "Finished", stopped: "Stopped" };
 export const nameOf = (n) => { const t = String(n || "helper").replace(/[_-]+/g, " ").trim(); return t.length < 3 ? t.toUpperCase() : t.replace(/^./, (c) => c.toUpperCase()); };
 export const clock = (s) => { const n = Math.max(0, Math.round(s)); return n < 60 ? `${n}s` : `${Math.floor(n / 60)}m ${String(n % 60).padStart(2, "0")}s`; };
-export const colorOf = (kind) => STEP[KIND[kind]] || STEP.data;
+export const stepOf = (kind) => STEP[KIND[kind]] || STEP.data;
 
 // one helper's calls as the chat's own steps, each with where it began and how it stands
 export const stepsIn = (h) => (h.steps || []).map((s) => {
-  const t = [{ type: "tool_call", name: s.name, detail: { tool_call_id: s.id, args: s.args } }];
+  const { id, args, title, tool_kind, paths, did } = s;
+  const t = [{ type: "tool_call", name: s.name, detail: { tool_call_id: id, args, title, tool_kind, paths, did } }];
   if (s.status !== "in_progress") t.push({ type: "tool_result", name: s.id, detail: { tool_call_id: s.id, is_error: s.status === "failed", result: "" } });
   const step = stepsOf(t, { keepStart: false })[0];
   return step && { ...step, id: s.id, at: s.at };
@@ -29,7 +30,7 @@ export function lanesOf(data) {
     const steps = stepsIn(h), end = h.state === "working" ? to : h.ended || to, last = steps.at(-1);
     const doing = h.state !== "working" ? firstLine(h.said) || WORD[h.state] : last ? doingOf(last) : "Reading its part of the job";
     return { id: h.id, seat: i % 6, name: nameOf(h.name), state: h.state, word: WORD[h.state], doing, said: h.said || "", steps, n: steps.length + (h.cut || 0), took: Math.max(0, end - h.at),
-      left: x(h.at), width: Math.max(1, x(end) - x(h.at)), ticks: steps.map((s) => ({ id: s.id, x: x(s.at), color: colorOf(s.kind), bad: s.status === "error", label: activityLabel(s) })) };
+      left: x(h.at), width: Math.max(1, x(end) - x(h.at)), ticks: steps.map((s) => ({ id: s.id, x: x(s.at), color: stepOf(s.kind), bad: s.status === "error", label: activityLabel(s) })) };
   });
   return { lanes, working, took: to - from };
 }

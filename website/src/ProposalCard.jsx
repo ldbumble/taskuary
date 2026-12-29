@@ -2,6 +2,7 @@ import React, { useState } from "react";
 import api from "./api.js";
 import { describe, isLive, liveProposal, pickingRepo } from "./proposalCard.js";
 import { RepoPicker } from "./RepoPicker.jsx";
+import PickList from "./PickList.jsx";
 import { label } from "./theme.jsx";
 import { safeHref } from "./shownPages.js";
 
@@ -78,14 +79,11 @@ export default function ProposalCard({ p: given, onConfirm, onCancel, onPreview 
         </div>
       )}
       {picking && open && (
-        <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 11.5, color: "var(--tq-muted, #6b6459)", marginTop: 6 }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 11.5, color: "var(--tq-muted, #6b6459)", marginTop: 6 }}>
           <span style={{ fontWeight: 600 }}>repository:</span>
-          <select className="tq-repo-pick" value={repo} onChange={(e) => setRepo(e.target.value)}
-            style={{ fontSize: 12, padding: "3px 6px", borderRadius: 6, border: "1px solid var(--tq-border, #d8d1c5)", background: "var(--tq-panel, #fff)", color: "var(--tq-link, #3d4a55)" }}>
-            {!repo && <option value="">choose a repository…</option>}
-            {p.repo_choices.map((r) => <option key={r} value={r}>{r}{r === p.params?.repo ? " (best guess)" : ""}</option>)}
-          </select>
-        </label>
+          <PickList className="tq-repo-pick" name="repository" value={repo} onPick={setRepo}
+            options={[...(repo ? [] : [{ value: "", label: "choose a repository…" }]), ...p.repo_choices.map((r) => ({ value: r, label: `${r}${r === p.params?.repo ? " (best guess)" : ""}` }))]} />
+        </div>
       )}
       {peek && !peek.busy && (
         <div style={{ fontSize: 11.5, color: "var(--tq-link, #55697a)", marginTop: 6, whiteSpace: "pre-wrap" }}>

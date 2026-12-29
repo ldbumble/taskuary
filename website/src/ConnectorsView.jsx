@@ -2811,7 +2811,7 @@ function ConnectorIdentity({ conn, reload, onCreated, addOnly = false }) {
           <Button size="small" onClick={() => { setAdding(false); setNewName(""); setErr(""); }}>Cancel</Button>
         </>
       )}
-      {err && <Alert severity="error" sx={{ width: "100%", py: 0 }}>{err}</Alert>}
+      {err && <Alert severity="error" sx={{ width: "100%" }}>{err}</Alert>}
     </Box>
   );
 }
@@ -4746,7 +4746,7 @@ const WaPair = ({ conn, reload, onStatus, onTurnedAway }) => {
             work. The pairing survives a restart: it lives in the auth folder, not the process. */}
         <Box sx={{ mt: 0.75, mb: 0.75 }}><WaStatusLine st={st} cid={conn.ConnectorId} onTurnedAway={onTurnedAway} /></Box>
         {reconnect.paused && reconnect.reason !== "logged out" && (
-          <Alert severity="warning" sx={{ mb: 1, fontSize: 12.5 }}>
+          <Alert severity="warning" sx={{ mb: 1 }}>
             The WhatsApp connection kept dropping, so Taskuary stopped retrying before WhatsApp could flood your phone with linked-device sync notices. Check the network, then click Restart bridge once.
           </Alert>
         )}

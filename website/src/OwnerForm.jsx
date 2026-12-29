@@ -37,7 +37,7 @@ export default function OwnerForm({ onDone }) {
       <Button variant="contained" disableElevation size="small" disabled={busy || !name.trim()} onClick={save}>
         {busy ? "…" : "Save"}
       </Button>
-      {err && <Alert severity="error" sx={{ width: "100%", fontSize: 12.5 }}>{err}</Alert>}
+      {err && <Alert severity="error" sx={{ width: "100%" }}>{err}</Alert>}
     </Box>
   );
 }

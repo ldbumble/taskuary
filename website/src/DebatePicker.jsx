@@ -2,6 +2,7 @@ import React from "react";
 import { Box, Button, Checkbox, FormControlLabel, TextField, Tooltip } from "@mui/material";
 import PeopleAltOutlinedIcon from "@mui/icons-material/PeopleAltOutlined";
 import { BORDER, DIM, INK } from "./theme.jsx";
+import PickList from "./PickList.jsx";
 
 import { debateBody, same } from "./debate.js";
 
@@ -43,16 +44,12 @@ export default function DebatePicker({ choices, pair, change, busy, primary, swa
       : <Box role="status">Reconnect your subscription or choose Solo.</Box>)}
     {pair && !pair.swarm && <Box sx={{ mt: 1, border: "1px solid " + BORDER, borderRadius: 2, p: 1.5 }}>
       <Box sx={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 240px), 1fr))", gap: 1.5, mb: 1 }}>
-        {["first", "partner"].map(role => <label key={role} style={{ minWidth: 0 }}>
+        {["first", "partner"].map(role => <div key={role} style={{ minWidth: 0 }}>
           <b>{role === "first" ? "Agent 1" : "Agent 2"}</b>
-          <select disabled={busy} value={choices.findIndex(c => same(c, pair[role]))}
-            style={{ display: "block", width: "100%", font: "inherit", fontSize: 13, color: INK, background: "var(--tq-panel, white)",
-              marginTop: 4, border: "1px solid " + BORDER, padding: 7, borderRadius: 7 }}
-            onChange={e => change({ ...pair, [role]: choices[Number(e.target.value)] })}>
-            <option disabled value={-1}>Choose a model</option>
-            {choices.map((c, i) => <option key={c.pick + c.model} value={i}>{c.label}</option>)}
-          </select>
-        </label>)}
+          <PickList name={role === "first" ? "Agent 1" : "Agent 2"} disabled={busy} value={choices.findIndex(c => same(c, pair[role]))} height={34} sx={{ display: "flex", mt: 0.5 }}
+            onPick={(i) => change({ ...pair, [role]: choices[i] })}
+            options={[{ value: -1, label: "Choose a model", disabled: true }, ...choices.map((c, i) => ({ value: i, label: c.label }))]} />
+        </div>)}}
       </Box>
       {debateBody(choices, pair)
         ? "Both agents share this task, its chat, files and tools. Each reviews the other's work adversarially, as long as it takes, until one of them agrees. Approvals and questions pause the conversation."

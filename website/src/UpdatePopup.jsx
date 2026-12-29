@@ -26,9 +26,9 @@ export default function UpdatePopup() {
           Agents that are working stop, and their tasks stay open.
         </Typography>
         {!!info.notes && <Box component="a" href={info.notes} target="_blank" rel="noopener" sx={{ display: "inline-block", mt: 1, fontSize: 12.5, color: "var(--tq-link, #55697a)" }}>What changed</Box>}
-        {!!info.failed && !going && !err && <Alert severity="warning" sx={{ mt: 1.25, fontSize: 12.5 }}>{info.failed}</Alert>}
-        {!!note && !err && <Alert severity="info" sx={{ mt: 1.25, fontSize: 12.5 }}>{note}</Alert>}
-        {!!err && <Alert severity="error" sx={{ mt: 1.25, fontSize: 12.5 }}>{err}</Alert>}
+        {!!info.failed && !going && !err && <Alert severity="warning" sx={{ mt: 1.25 }}>{info.failed}</Alert>}
+        {!!note && !err && <Alert severity="info" sx={{ mt: 1.25 }}>{note}</Alert>}
+        {!!err && <Alert severity="error" sx={{ mt: 1.25 }}>{err}</Alert>}
       </DialogContent>
       <ButtonBar>
         <Button variant="contained" disableElevation onClick={apply} disabled={going} data-tq-press="update"

@@ -35,7 +35,7 @@ export default function AdvisorRuns({ onClose }) {
           <Box component="span" sx={{ fontWeight: 600 }}>last skipped · </Box>{(got.skipped.at || "").slice(0, 16)} — {got.skipped.why}</Typography>}
         <Box sx={{ display: "flex", gap: 1.5, flex: 1 }}>
           <Box sx={{ width: 260, flexShrink: 0, borderRight: `1px solid ${BORDER}`, pr: 1, overflowY: "auto", maxHeight: "70vh" }}>
-            {lost && <Alert severity="warning" sx={{ fontSize: 12 }} action={<Button color="inherit" size="small" onClick={() => setTries((n) => n + 1)}>{btnLabel("try_again")}</Button>}>
+            {lost && <Alert severity="warning" action={<Button color="inherit" size="small" onClick={() => setTries((n) => n + 1)}>{btnLabel("try_again")}</Button>}>
               The Advisor's runs could not be loaded.</Alert>}
             {!lost && got && !runs.length && <Empty title="No runs kept yet">They start with its next look.</Empty>}
             {!got && !lost && <CircularProgress size={16} />}

@@ -230,19 +230,19 @@ export default function WorkflowEditor({ sourceId, sources, connectors, types, d
         <Button variant="contained" size="small" disableElevation disabled={!!busy} onClick={save}>
           {busy === "save" ? "Saving…" : "Save"}</Button>
       </Box>
-      {msg && <Alert severity={msg.ok ? "success" : "warning"} sx={{ mb: 1.5, fontSize: 12.5 }} onClose={() => setMsg(null)}
+      {msg && <Alert severity={msg.ok ? "success" : "warning"} sx={{ mb: 1.5 }} onClose={() => setMsg(null)}
         action={msg.fix ? <Button size="small" component="a" href={msg.fix.href} sx={{ fontSize: 12 }}>{msg.fix.label || btnLabel("fix")}</Button> : null}>{msg.text}</Alert>}
       {lastRun && lastRun({ onFix: canFix ? () => fix(lastRunRec.run_id) : null, fixing: busy === "fix",
         // a repair taken back puts the old steps on the saved workflow: the page shows them too
         onChanged: async () => { await reload(); const { data } = await api.get("/api/sources"); const row = (data.data || []).find((x) => x.SourceId === cur?.SourceId);
           if (row) setCfg((c) => ({ ...c, flow: parse(row.ConfigJson).flow })); } })}
-      {repair && <Alert severity="info" sx={{ mb: 1.5, fontSize: 12.5 }} action={<Box sx={{ display: "flex", gap: 0.5 }}>
+      {repair && <Alert severity="info" sx={{ mb: 1.5 }} action={<Box sx={{ display: "flex", gap: 0.5 }}>
         <Button size="small" color="inherit" onClick={() => { setRepair(null); setMsg({ ok: true, text: "Kept - Save to make it this routine's steps." }); }}>Keep</Button>
         <Button size="small" color="inherit" onClick={() => { setCfg((c) => ({ ...c, flow: repair.was })); setRepair(null); }}>Discard</Button></Box>}>
         The AI's repair{repair.explain ? `: ${repair.explain}` : "."} The changed steps are marked below - nothing is saved yet.</Alert>}
       {/* describing it is how a new one starts; a draft that arrived built (New, or this box) is already past that */}
       {!cur && !draft && (typeof composer === "function" ? composer(cfg) : composer)}
-      {note && <Alert severity={note.severity} sx={{ mb: 1.5, fontSize: 12.5 }}>{note.text}</Alert>}
+      {note && <Alert severity={note.severity} sx={{ mb: 1.5 }}>{note.text}</Alert>}
 
       <Box sx={{ ...card, p: 2.5 }}>
         <Field label="Name" hint="the headline each run's task carries">
@@ -257,7 +257,7 @@ export default function WorkflowEditor({ sourceId, sources, connectors, types, d
         {steps ? <Field label="Steps" hint="top to bottom, each the same every run - test one before you save, and only the AI steps use a model">
           {/* READS ONLY IS A REPORT (the owner, 2026-10-18): every workflow run is a task, so steps that only read and judge are
               offered as the report they are - the same reads and prompt, one press away. Saving as a workflow still works. */}
-          {onlyReads(cfg.flow, types) && <Alert severity="info" data-tq-report-suggestion="" sx={{ mb: 1.25, fontSize: 12.5 }}
+          {onlyReads(cfg.flow, types) && <Alert severity="info" data-tq-report-suggestion="" sx={{ mb: 1.25 }}
             action={onReport ? <Button size="small" color="inherit" sx={{ whiteSpace: "nowrap" }} onClick={() => onReport(asReport(cfg))}>{btnLabel("make_report")}</Button> : null}>
             {REPORT_WORDS} Add a step that acts - open a task, draft a message, write to a system - or make it a report.</Alert>}
           <WorkflowSteps flow={cfg.flow || []} setFlow={setFlow} outputs={outputs} setOutputs={setOutputs} connectors={connectors} types={types}

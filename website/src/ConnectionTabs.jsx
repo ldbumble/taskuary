@@ -1,5 +1,6 @@
 import React, { useEffect, useId, useRef, useState } from "react";
 import { NOT_SET_UP, WAY_NAMES, WAYS, wayState } from "./connectorCatalog.js";
+import PickList from "./PickList.jsx";
 import "./connectionTabs.css";
 
 function TabRow({ label, items, selected, panel, choose }) {
@@ -45,14 +46,9 @@ function RepoChoice({ repo, route, options, onRoute }) {
       <div role="status">{current ? "Using " + displayName(current) : "Choose a connection before writing"}</div>
     </div>
     {route && onRoute && <>
-      <select aria-label={"Connection for " + repo} disabled={busy} value={draft} onChange={e => setDraft(Number(e.target.value))}>
-        <option value={0}>No preference</option>
-        {route.preferred !== 0 && !options.some(c => c.ConnectorId === route.preferred) &&
-          <option disabled value={route.preferred}>Unavailable</option>}
-        {options.map(c => <option key={c.ConnectorId} value={c.ConnectorId} disabled={!c.Active || !c.HasSecret}>
-          {displayName(c)} #{c.ConnectorId}
-        </option>)}
-      </select>
+      <PickList name={"Connection for " + repo} disabled={busy} value={draft} onPick={setDraft} height={34} options={[{ value: 0, label: "No preference" },
+        ...(route.preferred !== 0 && !options.some(c => c.ConnectorId === route.preferred) ? [{ value: route.preferred, label: "Unavailable", disabled: true }] : []),
+        ...options.map(c => ({ value: c.ConnectorId, label: `${displayName(c)} #${c.ConnectorId}`, disabled: !c.Active || !c.HasSecret }))]} />
       <button type="button" disabled={busy || draft === route.preferred} onClick={save}>{busy ? "Saving…" : "Save choice"}</button>
     </>}
     {error && <span role="alert">{error}</span>}

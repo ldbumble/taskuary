@@ -576,9 +576,9 @@ export default function NewSheet({ open, active = true, onClose, onDone, onOpenT
           </Box>
         )}
 
-        {err && <Alert severity="error" sx={{ py: 0.25, fontSize: 12.5, alignItems: "center" }}
+        {err && <Alert severity="error"
           action={errAi ? <ConnectAi onGo={() => onClose?.()} /> : null}>{err}</Alert>}
-        {ok && <Alert severity="success" sx={{ py: 0.25, fontSize: 12.5 }}>{ok}</Alert>}
+        {ok && <Alert severity="success">{ok}</Alert>}
       </DialogContent>
 
       {/* ...NO CANCEL BESIDE THE × (the design walk, 2026-11-20: two ways to close one card) - the × at its top and Esc close it */}

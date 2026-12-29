@@ -86,7 +86,7 @@ export function RouteRules() {
     catch (e) { setSay(err(e, "could not save that")); load(); }
   };
   if (p === false) return null;
-  if (!p) return say ? <Alert severity="warning" sx={{ mb: 1.5, fontSize: 12.5 }}>{say}</Alert> : null;
+  if (!p) return say ? <Alert severity="warning" sx={{ mb: 1.5 }}>{say}</Alert> : null;
   const auto = p.mode === "auto";
   const rules = p.rules || [];
   const put = (next) => save({ rules: next.map(({ sentence, ...r }) => r) }, { rules: next });
@@ -136,8 +136,8 @@ export function RouteRules() {
         </Box>
       )}
       <ByLevel p={p} save={save} auto={auto} />
-      {say && <Alert severity="warning" sx={{ mt: 1, fontSize: 12.5 }}>{say}</Alert>}
-      {p.warning && <Alert severity="warning" sx={{ mt: 1, fontSize: 12.5 }} data-tq-route-warning="">{p.warning}</Alert>}
+      {say && <Alert severity="warning" sx={{ mt: 1 }}>{say}</Alert>}
+      {p.warning && <Alert severity="warning" sx={{ mt: 1 }} data-tq-route-warning="">{p.warning}</Alert>}
       {/* the DATA rules hold in either mode (a constraint, not a tier), so Fixed shows them too */}
       {!auto && !!rules.filter((r) => r.use?.only).length && (
         <Box sx={{ mt: 1.25, pt: 1, borderTop: `1px solid ${BORDER}` }}>
@@ -219,8 +219,8 @@ export function TodayUsage() {
           inputProps={{ "aria-label": "AI calls a day before automatic work waits", "data-tq-ai-limit": "" }} sx={{ width: 90, bgcolor: "var(--tq-panel, #fff)" }} />
         <Typography sx={{ fontSize: 12.5, color: DIM }}>AI calls a day, agents stop starting and waking by themselves until tomorrow. What you ask for still runs. 0 = no limit.</Typography>
       </Box>
-      {d.held && <Alert severity="warning" sx={{ mt: 1, fontSize: 12.5 }} data-tq-ai-held="">{d.held}</Alert>}
-      {say && <Alert severity="warning" sx={{ mt: 1, fontSize: 12.5 }}>{say}</Alert>}
+      {d.held && <Alert severity="warning" sx={{ mt: 1 }} data-tq-ai-held="">{d.held}</Alert>}
+      {say && <Alert severity="warning" sx={{ mt: 1 }}>{say}</Alert>}
     </Box>
   );
 }

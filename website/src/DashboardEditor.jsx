@@ -242,7 +242,7 @@ export default function DashboardEditor({ sourceId = null, draft = null, types =
   );
   return (
     <Box data-tq-dashboard-editor="" sx={{ display: "flex", flexDirection: "column", gap: 1.5, minWidth: 0 }}>
-      {note?.text && <Alert severity={note.severity} onClose={() => setNote(null)} sx={{ fontSize: 12.5 }}>{note.text}</Alert>}
+      {note?.text && <Alert severity={note.severity} onClose={() => setNote(null)}>{note.text}</Alert>}
       <Box sx={{ display: "flex", alignItems: "center", gap: 1.25, flexWrap: "wrap" }}>
         <TextField size="small" value={title} onChange={(e) => setTitle(e.target.value)} sx={{ bgcolor: "var(--tq-panel, #fff)", minWidth: 220, flex: "1 1 220px" }}
           inputProps={{ "aria-label": "Title" }} />
@@ -261,7 +261,7 @@ export default function DashboardEditor({ sourceId = null, draft = null, types =
         {data?.at && <Typography sx={{ fontSize: 11.5, color: FAINT, ml: "auto" }}>{DASH.updated} {dayLabel(data.at)} {fmtTime12(data.at)}</Typography>}
       </Box>
       {err && <Alert severity="error">{err}</Alert>}
-      {shown.length > 0 && <Alert severity="warning" sx={{ fontSize: 12.5 }}>{shown.map((p) => <div key={p}>{p}</div>)}</Alert>}
+      {shown.length > 0 && <Alert severity="warning">{shown.map((p) => <div key={p}>{p}</div>)}</Alert>}
 
       {/* THE SETTINGS GO ABOVE THE DASHBOARD (the owner, 2026-10-25): what it reads first, then what it shows - the page itself, set up in place */}
       {/* ── what it reads: a report's own source cards, laid out as a report lays them (ReportsView.SourceCard) ── */}

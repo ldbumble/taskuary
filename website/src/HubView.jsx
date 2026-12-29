@@ -379,7 +379,7 @@ const NewEntry = ({ open, onClose, onDone, topics, edit = null }) => {
             error={body.length > most} helperText={body.length > most * 0.7 ? `${body.length}/${most}` : " "}
             sx={{ "& .MuiInputBase-root": { fontSize: 13 }, "& .MuiFormHelperText-root": { textAlign: "right", m: 0, mt: 0.25 } }} />
         </Box>
-        {err && <Alert severity="error" sx={{ py: 0.25, fontSize: 12.5 }}>{err}</Alert>}
+        {err && <Alert severity="error">{err}</Alert>}
       </DialogContent>
       <ButtonBar>
         <Button size="small" variant="contained" disableElevation data-tq-send="" disabled={busy || !title.trim() || title.length > 140 || body.length > most} onClick={save}>{edit ? "Save the revision" : "Post it"}</Button>
@@ -427,7 +427,7 @@ export default function HubView({ onOpenTask, browse = null, browseState = {}, o
   const changed = () => { load(); setBin((n) => n + 1); };
   const shelf = <RecentlyDeleted key={bin} kinds={["hub post"]} onRestored={load} />;
   const failed = loadErr && (
-    <Alert severity="error" sx={{ mb: 1.5, fontSize: 12.5 }}
+    <Alert severity="error" sx={{ mb: 1.5 }}
       action={<Button size="small" color="inherit" onClick={load}>{btnLabel("try_again")}</Button>}>{loadErr}</Alert>
   );
   useEffect(() => { load(); return pollWhileVisible(load, 30000); }, [load]);

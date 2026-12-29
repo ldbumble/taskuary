@@ -363,6 +363,28 @@ class CiLoopTests(unittest.TestCase):
         self.assertEqual((out['state'], out['told']), ('failure', True)); self.assertIn('ci / test: 2 failed', said)
         self.assertIsNone(self.check(s, tid)[1], 'same commit, same failures: told once')
 
+    def test_a_verdict_stays_owed_until_it_is_handed_over(self):
+        # the loop review, 2026-12-28: struck off before its hand-over, a verdict the app closed on was in no event and never read again
+        from taskuary import checkback
+        s = armed(MemoryStore()); tid = self._task_with_pr(s); owed = lambda: ci.record(s, tid)['checks']['o/r#7'].get('owed')
+        with mock.patch.object(ci.logger, 'warning'), self.assertRaises(KeyboardInterrupt): self._closed_on(s, tid)
+        self.assertEqual(owed(), checkback.BOOT); self.assertIsNone(self.check(s, tid)[1], 'this run is handing it over: no second read tells it again')
+        with mock.patch.object(checkback, 'BOOT', 'the next run'): self.assertIn('ci / test', self.check(s, tid)[1])
+        ci._keep(s, tid, {**(r := ci.record(s, tid)), 'checks': {k: {**v, 'owed': True} for k, v in r['checks'].items()}})
+        self.assertIn('ci / test', self.check(s, tid)[1]); self.assertIsNone(owed())
+
+    def _closed_on(self, s, tid):
+        from taskuary import general
+        with mock.patch.object(general, 'nobody', side_effect=KeyboardInterrupt): self.check(s, tid, how='')
+
+    def test_checks_the_days_ceiling_holds_are_said_on_the_task_once_and_told_later(self):
+        from taskuary import brainroute
+        s = armed(MemoryStore()); tid = self._task_with_pr(s); said = lambda: [c['Body'] for c in s.list_comments(tid) if 'ci / test' in c['Body']]
+        with mock.patch.object(brainroute, 'auto_held', return_value='today is over its limit'):
+            for _ in range(2): self.assertIsNone(self.check(s, tid)[1])
+        self.assertEqual(len(said()), 1); self.assertIn('today is over its limit', said()[0]); self.assertEqual(s.get_task(tid)['Status'], 'open')
+        self.assertIn('ci / test', self.check(s, tid)[1], 'and its agent hears it once it may')
+
     def test_checks_are_told_under_a_card_that_failed_and_kept_under_one_he_has_not_pressed(self):
         # the loop audit, 2026-12-27: a failed card's Try again kept what GitHub said from the agent
         for failed, told in ((False, False), (True, True)):

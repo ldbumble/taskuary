@@ -2871,7 +2871,8 @@ def _task_read(task_id: int, whole: bool = False):
     # table carries (_pile_payload), so the task page and the canvas light one button and neither asks the Advisor
     from . import rulebook, watch
     known = {'task': d['task'], 'story': story, 'judged': judged, 'ended': ran, 'messages': msgs}       # ...and asks nothing this read knows
-    return _revisioned({**d,'task': {**d['task'], 'Skill': _skill_brief(d['task'])}, 'recommended': rulebook.recommended_task(store, task_id, known),
+    from .checkback import held as check_held
+    return _revisioned({**d,'task': {**d['task'], 'Skill': _skill_brief(d['task']), 'CheckBackHeld': check_held(store, d['task'])}, 'recommended': rulebook.recommended_task(store, task_id, known),
             'origin': {**o,                                                                  # who's words are on it (origin.py)
                        # ...and the presses that trust them, in the same words as the held box's (senders.trust_offer)
                        # ...but none on his own task where only a notice kept from its agent made it a stranger's (origin.quiet): it holds nothing and

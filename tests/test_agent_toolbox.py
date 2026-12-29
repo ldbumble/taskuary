@@ -1766,7 +1766,17 @@ class TheCardIsNamedOneWay(unittest.TestCase):
         paula = self.email('paula@northwind.example', 'Hi Paula - the dates. Alex', todo=b)
         ray = self.email('ray@northwind.example', 'Hi Ray - the dates too. Alex')
         self.s._exec("UPDATE review SET CreatedAt='2026-01-01 09:00:00' WHERE ReviewId=?", (paula,))
-        self.assertEqual(card.tie(self.s, self.tid, b, time.time() - 60), [paula]); self.assertNotEqual(paula, ray)
+        self.assertEqual(card.tie(self.s, self.tid, b), [paula]); self.assertNotEqual(paula, ray)
+
+    def test_a_to_do_waits_on_the_card_that_waits_though_a_turn_started_after_it(self):
+        """His press on one card woke a turn as the next card went up: the tick beside it read that card as an older turn's, ticked the to-do at
+        once, and his no left it done (once in nine runs, 2026-12-29)."""
+        from taskuary import verdicts
+        b = self.todo('Email Erin the agenda'); er = self.email('erin@northwind.example', 'Hi Erin - the agenda is below. Alex')
+        self.s._exec("UPDATE review SET CreatedAt='2026-01-01 09:00:00' WHERE ReviewId=?", (er,))
+        said, err = tool(self.tid, 'tick', item=b, done=True)
+        self.assertFalse(err, said); self.assertIn('his press', said); self.assertFalse(self.done(b))
+        verdicts.decide(self.s, self.s.get_review(er), 'reject'); self.assertFalse(self.done(b))
 
     def test_the_todo_a_card_does_names_the_email_it_is(self):
         "`slot` folds into `todo`: the to-do an email does is the email triage listed, filled - never a second one beside it."

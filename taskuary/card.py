@@ -864,15 +864,14 @@ def _todos(store, rid) -> set:
 # post and ticked "post on X" at once, and the task read done while nothing had gone): ticked by `went` as that card's press goes, never by his
 # no. ONE card, not the turn's every card (a turn of two letters: his no on one and Send on the other ticked it) - the one whose `todo` names
 # it, else the newest raised beside it (with its bulk rows, one card)
-def tie(store, tid, todo: str, since: float) -> list:
-    "The card on task `tid` that still waits and does to-do `todo` - the one naming it, else the newest raised since `since` (epoch): its rows' ids, [] for none."
-    at = datetime.fromtimestamp(int(since)).isoformat(sep=' ', timespec='seconds')
-    waits = store._rows("SELECT ReviewId, Batch, CreatedAt FROM review WHERE TaskId=? AND Status IN ('pending','held') ORDER BY ReviewId", (int(tid),))
-    # ...the card that NAMES it is its card whenever it was raised: a press between two cards starts a turn, and the to-do went to the later one
+def tie(store, tid, todo: str) -> list:
+    "The card on task `tid` that still waits and does to-do `todo` - the one naming it, else the newest: its rows' ids, [] for none."
+    # ...whenever it was raised: his press on one card starts a turn while the next goes up, and counted from that turn's start the next one was
+    # too old to be its card - the to-do was ticked at once, his no to it still to come
+    waits = store._rows("SELECT ReviewId, Batch FROM review WHERE TaskId=? AND Status IN ('pending','held') ORDER BY ReviewId", (int(tid),))
     if own := [r['ReviewId'] for r in waits if todo in _todos(store, r['ReviewId'])]: return own
-    rows = [r for r in waits if str(r['CreatedAt']) >= at]
-    last = rows[-1] if rows else {}
-    rids = [r['ReviewId'] for r in rows if r is last or (last.get('Batch') and r['Batch'] == last['Batch'])]
+    last = waits[-1] if waits else {}
+    rids = [r['ReviewId'] for r in waits if r is last or (last.get('Batch') and r['Batch'] == last['Batch'])]
     for rid in rids: store.audit('review', rid, FULFILS, 'agent', 'agent', {'todo': todo})
     return rids
 

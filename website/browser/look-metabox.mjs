@@ -9,7 +9,6 @@ const tool = (t, name, args) => fetch(`${h.fixtureApi}/api/mcp?task=${t.taskId}`
 try {
   for (const [title, q, choices] of [["Renew the expense tool", "Which plan should I renew? I would take Basic, the approval flow is the same."], ["Signage order", "Which size should the signs be?"], ["Offsite agenda", "Who should lead the first session?"]]) {
     const t = await fx("task", { title, prompt: title }); await tool(t, "ask_owner", { question: q, ...(choices ? { choices } : {}) }); await fx("end", { taskId: t.taskId, text: "It is ready for you.", trace: [] }); await sleep(1100); }
-  for (const title of ["Summarize the vendor calls", "Check last week's invoices"]) await fx("task", { title, prompt: title });
   const page = await h.newPage(); page.on("pageerror", (e) => log.push(`pageerror ${e.message}`));
   await page.setViewport({ width: W, height: W < 600 ? 844 : 900, deviceScaleFactor: 2 }); await page.emulateMediaFeatures([{ name: "prefers-color-scheme", value: theme }]);
   await page.goto(h.ui, { waitUntil: "domcontentloaded" }); await page.waitForSelector("[data-tq-view-switch]", { timeout: 60000 }); await sleep(1500);
@@ -22,6 +21,8 @@ try {
   await run("plain");
   log.push(`pressed ${await page.evaluate(() => { const b = [...document.querySelectorAll("[data-tq-meta-show]")][0]; b?.click(); return b?.textContent; })}`); await sleep(2500);
   await run("answer");
+  for (const [title, ago, steps] of [["Compare three phone plans", 74, [{ name: "WebFetch", args: { url: "https://plans.vendor.example/business" } }]], ["Reconcile the card feed", 611, [{ name: "Read", args: { file_path: "exports/november.csv" } }]]]) { const t = await fx("task", { title, ask: title }); await fx("work", { taskId: t.taskId, ago, steps }); } await sleep(5000);
+  await run("work");
   await page.evaluate(() => document.querySelector(".tq-mt-head")?.click()); await sleep(900); await put(five); await shot("open-five");
 } catch (e) { log.push(`FAILED ${e.stack}`); }
 await writeFile(path.join(OUT, `log-mb-${W}-${theme}.txt`), log.join("\n") + "\n"); console.log(log.join("\n")); await h.close(); process.exit(0);

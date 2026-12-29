@@ -33,7 +33,7 @@ import "./metaThreads.css";
 
 const link = { border: 0, p: 0, bgcolor: "transparent", font: "inherit", color: "var(--tq-link, #41525f)", cursor: "pointer", fontWeight: 500, whiteSpace: "nowrap", textUnderlineOffset: "3px", "&:hover": { textDecoration: "underline" } };
 const small = { fontSize: 12.5, minHeight: 32, textTransform: "none", flexShrink: 0 };
-const BOX_REST = 75;   // his box with one line in it (OneBox, generalWorkspace.css)
+const BOX_REST = 56 + 13 * 1.45;   // his box with one line in it (OneBox, generalWorkspace.css)
 const clip = { overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" };
 
 // a read asked again after it failed, until it lands (metachat.retryIn): `ask` answers false for one that could not be read
@@ -340,7 +340,7 @@ export default function MetaChatView({ onOpenTask, active = true }) {
   // ...and stays at its foot, or with the card just brought there, as the row over his box opens and folds
   // A LONG TEXT NEVER MOVES THE CHAT: as his box grows, all that stands on it goes up over the chat's end with it, and the chat keeps its height
   const stand = useRef(null); useLayoutEffect(() => { if (!window.CSS?.supports?.("field-sizing", "content")) return undefined;
-    const e = stand.current, o = new ResizeObserver(() => { const b = [...e.querySelectorAll(".tq-aui-composer")].find((x) => x.offsetHeight); e.style.marginTop = `${Math.min(0, BOX_REST - (b?.offsetHeight || 0))}px`; });
+    const e = stand.current, o = new ResizeObserver(() => { const b = [...e.querySelectorAll(".tq-aui-composer")].find((x) => x.offsetHeight); e.style.marginTop = `${Math.min(0, BOX_REST - (b?.getBoundingClientRect().height || 0))}px`; });
     o.observe(e); return () => o.disconnect(); }, []);
   useEffect(() => { const o = new ResizeObserver(() => { if (!place.held.current?.() && foot.current) down(); }); o.observe(room.current); return () => o.disconnect(); }, []);
   const box = turned ?? (boxFor(now, waits, draft)?.id || "");

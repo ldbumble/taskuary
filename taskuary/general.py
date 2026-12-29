@@ -313,10 +313,11 @@ def retry_turn(store, tid: int) -> bool:
         finally: turnend.unstart(store, tid)
         return False
     return True
-def let_go_retry(store, tid: int) -> None:
-    "A turn answered, or failed some other way: the queued start is no longer owed."
+def let_go_retry(store, tid: int, setup: bool = True, failed: bool = True) -> None:
+    """The queued start is no longer owed: one that waited on his `setup` once a turn answered or failed some other way, a `failed` one as a turn
+    begins - left there, what came in while that turn worked joined the dead row and went with it at the turn's end, and no turn ever heard it."""
     q = store.get_dispatch(tid) or {}
-    if q.get('Turn') != SETUP_TURN and q.get('State') != 'failed': return
+    if not (setup and q.get('Turn') == SETUP_TURN or failed and q.get('State') == 'failed'): return
     from . import events
     if q.get('Brief'): events.note(store, tid, q['Brief'])
     store.clear_dispatch(tid)
@@ -3085,6 +3086,7 @@ class GeneralSession(Session):
             started = True
         finally:
             if not started: self._let_go()
+        let_go_retry(self.store, self.task_id, setup=False)
         try: carried_on(self.store, self.task_id)
         except Exception as e: logger.debug(f'task {self.task_id}: its cut turn still says type - {e}')
         # ...ONE hand-over, written once (take_kept -> conversation.hear): his lines, what came in and was pressed since the last turn, and the
@@ -3478,7 +3480,7 @@ class GeneralSession(Session):
             again = down and waits_for_setup(cause) and not queue_retry(self.store, self.task_id, cause, down, turn=SETUP_TURN)     # ...said once already
             if down and waits_for_setup(cause): said = down.rstrip('.') + '.'
             else:
-                let_go_retry(self.store, self.task_id)
+                let_go_retry(self.store, self.task_id, failed=False)
                 # ...in its own words where Taskuary wrote them (llm.QuotaSpent: which model, and the way past it), else the plain kind
                 if down: said = str(next((x for x in _chain(cause) if isinstance(x, llm_mod.QuotaSpent)), '') or down)
             # ...his stop is said by its own line in the chat (the press): marked so the chat's log never also draws it as an error step (feed)
@@ -3571,7 +3573,7 @@ class GeneralSession(Session):
 
     def _file(self, reply: str, paths: list, t0: float, browser_tools: bool = False, browser_offer: bool = False, exchange=None) -> str:
         """File one turn's answer - its words, as it said them - and its end as every road's (turnend.file)."""
-        let_go_retry(self.store, self.task_id)     # ...the AI answered: the start that waited on his setup is no longer owed (queue_retry)
+        let_go_retry(self.store, self.task_id, failed=False)     # ...the AI answered: the start that waited on his setup is no longer owed (queue_retry)
         # ...AND THE ANSWER IS FILED WHATEVER ONE OF ITS ACTS DOES (the agent audit, 2026-11-22): each act runs under `act`, and one that fails is
         # said on the task as its own line, where it happened
         act = lambda what, f, *a, default=None, **k: _act(self.store, self.task_id, what, f, *a, default=default, **k)

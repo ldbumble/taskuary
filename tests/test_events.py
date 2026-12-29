@@ -74,6 +74,40 @@ def test_steer_acknowledges_only_the_mail_it_sent():
         assert not events.pending(s, tid)
 
 
+def _brain_runs(brain):
+    "A chat's turns run for real, each filed, on `brain`."
+    import contextlib
+    ps = contextlib.ExitStack()
+    real = next((c.cell_contents for c in general.start_session.__closure__ or () if getattr(c.cell_contents, '__name__', '') == 'start_session'), general.start_session)
+    for p in (mock.patch.object(llm_mod, 'build_llm', return_value=brain), mock.patch.object(general, 'start_session', real), mock.patch('taskuary.agents.ready_brains', return_value=['claude']),
+              mock.patch.object(general, 'provider_options', return_value=[{'pick': 'cli:claude', 'type': 'cli', 'label': 'Claude Code', 'model': ''}])): ps.enter_context(p)
+    return ps
+
+
+def test_what_comes_in_while_a_turn_works_after_a_failed_start_is_heard():
+    """The loop review, 2026-12-29: a start that failed left its row `failed`; the next wake's turn ran over it, a mail that came in meanwhile was
+    kept on that dead row, and the turn's end deleted it - the mail was read by nobody and nothing owed it."""
+    import threading
+    from taskuary import blackboard
+    from tests.waiting import until
+    s, brain, inn, go = store(), Brain(), threading.Event(), threading.Event(); tid = task(s)
+    with mock.patch.object(general, 'start_session', side_effect=RuntimeError('no AI connected')): general.event_in(s, tid, 'the importer is due', wait=True)
+    assert s.get_dispatch(tid)['State'] == 'failed'
+    def answer(b, system, user, **k): b.calls.append(user); inn.set(); go.wait(15); return 'Done.'
+    with _brain_runs(brain), mock.patch.object(Brain, '__call__', answer):
+        try:
+            mail(s, tid, 2, 'Two boxes now.'); assert general.event_in(s, tid) == 'woke' and inn.wait(15)
+            assert s.get_dispatch(tid) is None, 'the turn that began is that start'
+            mail(s, tid, 3, 'And by Friday.'); assert general.event_in(s, tid) == 'queued'
+            go.set(); assert until(lambda: any('And by Friday.' in c for c in brain.calls), 15), brain.calls
+            assert until(lambda: not general.working(s, tid) and not s.get_dispatch(tid), 15)
+            assert sum('And by Friday.' in c for c in brain.calls) == 1 and 'the importer is due' in brain.calls[0]
+        finally:
+            go.set(); g = general.session_for(tid); g and g.close(learn=False, report=False); general.drop_session(tid)
+
+
+
+
 class Events(unittest.TestCase):
     def setUp(self):
         self.brain = Brain()

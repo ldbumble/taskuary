@@ -486,6 +486,11 @@ def test_an_answer_typed_to_a_terminal_is_not_said_to_be_sent_until_a_turn_has_i
 
 
 # ── a line is kept before anything is asked, and never run again by itself ─────────────────────────────
+def much_later(s):
+    time.sleep(1.1)      # ...a time is kept to the second, and all of the second his page begins in is on it
+    for i in range(70): concierge.record(s, metachat._dock(s), 'assistant', f'Line {i}.')
+
+
 def test_a_line_the_app_closed_on_reads_did_not_finish_and_asking_again_by_its_name_runs_nothing(w):
     s, c = w; pdf = paper()
     class Gone(BaseException): pass
@@ -494,7 +499,7 @@ def test_a_line_the_app_closed_on_reads_did_not_finish_and_asking_again_by_its_n
     with mock.patch.object(metachat, '_BOOT', 'another'):
         r, = his(c); assert (r['line'], r['text'], r['state'], r['files']) == ('l1', 'clear the FYIs', 'unfinished', [pdf])
         assert metachat.turn(s, 'l1', 'clear the FYIs', [pdf], llm=dies)['state'] == 'unfinished'
-        for i in range(70): concierge.record(s, metachat._dock(s), 'assistant', f'Line {i}.')
+        much_later(s)
         assert [x['state'] for x in his(c)] == ['unfinished'], 'however much was said since'
         with mock.patch.object(llm, 'build_llm', return_value=None): assert [press(c, 'l1', again=True) for _ in range(2)] == [200, 409]      # ...Try again, from two tabs
         assert not his(c), 'answered, it is as old as it is'; assert metachat.turn(s, 'l1', 'clear the FYIs', [pdf])['state'] == 'done'
@@ -505,7 +510,7 @@ def test_each_line_is_one_row_with_what_came_of_it_and_stays_while_it_is_his_to_
     metachat.turn(s, 'l1', 'book the hall', llm=brain(call(a))); pdf = paper(); metachat.turn(s, 'l2', 'add the totals', [pdf], llm=brain(call(b)))
     assert [(r['line'], r['text'], r['files'], r['state']) for r in read(c)['talk']] == [('l1', 'book the hall', [], 'pick'), ('l2', 'add the totals', [pdf], 'pick')]
     press(c, 'l1', a); assert [(r['line'], r['text']) for r in his(c)] == [('l1', 'book the hall'), ('l2', 'add the totals')]
-    for i in range(70): concierge.record(s, metachat._dock(s), 'assistant', f'Line {i}.')
+    much_later(s)
     assert [(r['line'], r['state'], r['files']) for r in his(c)] == [('l2', 'pick', [pdf])]
 
 

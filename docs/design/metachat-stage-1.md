@@ -5,10 +5,11 @@ Review only. Please do not edit this branch: Claude makes the changes your revie
 Read with `r1-home.md` (the design) and `metachat-review.md`, both in the main folder and not committed here. Stage 1 is the design's step 1
 (foundation) and the half of step 2 that needs no model: see every agent, decide what waits.
 
-## The top is one line now
+## His agents stand beside the conversation
 
-The owner found the agent rows too much over the conversation. The top is one short line, what needs him and how many work, and opens to the same rows. It
-starts folded. `GET /api/metachat` reads the agents and their hour only with `rows=1`, which the page asks for while they are open.
+The owner found the agent rows too much over the conversation, and one folded line in their place hid who was doing what. They are a column beside it now: what
+needs his answer, who works and on which step, and what came back done, a row each. A press opens the card here, or the task. Under 900 px the column is one line
+over the conversation that opens. `GET /api/metachat` reads the newest step of each agent at work with it: one row off the end of that task's log, no model call.
 
 ## Codex's eighth review: what was done
 

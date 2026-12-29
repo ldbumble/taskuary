@@ -2,7 +2,7 @@
 
 What waits is each card that is his to move (card.his), read from the records: that read (snapshot) starts no turn, asks no model and marks nothing
 read, so a decision is on his screen whether or not any AI answers."""
-import collections, contextvars, json, os, re, threading, weakref
+import collections, contextvars, json, os, re, threading, time, weakref
 from datetime import datetime
 from urllib.parse import quote
 
@@ -75,8 +75,29 @@ def waiting(store) -> tuple:
     return decisions(store, tasks, status), tasks, status
 
 
+# WHAT EACH AGENT IS AT, beside his conversation: the call it is on, as its own chat's rows have it, or its last words once it is done - read off the newest end of
+# that one task's log, so a long chat costs what a short one does
+def _at_work(store, tid: int, t: dict) -> dict:
+    "An agent at work: its task, since when, and the call it is on or made last in this turn (None before its first)."
+    from .swarmview import _shown
+    since, step = _epoch(general.turn_started(store, tid)), None
+    r = store._one("SELECT At, Body, State FROM chatlog WHERE TaskId=? AND Kind='step' AND json_extract(Body,'$.k')='tool' ORDER BY Id DESC LIMIT 1", (tid,))
+    if r and r['At'] >= since - 1:
+        b = json.loads(r['Body'] or '{}')
+        step = {'id': str(b.get('call') or b.get('id') or ''), 'name': b.get('name') or 'tool', 'args': _shown(b.get('args') or {}), 'status': b.get('status') or r['State'] or 'completed'}
+    return {'tid': tid, 'ref': task_ref(tid), 'title': t.get('Title') or '', 'since': since, 'step': step}
+DONE, DAY = 5, 86400
+def _finished(store, tasks, status, on) -> list:
+    "What his agents finished in the last day, the newest first: its task, since when, and what its agent said last."
+    def one(tid):
+        r = chatlog._newest_turn(store, tid) or {}; b = json.loads(r.get('Body') or '{}')
+        return {'tid': tid, 'ref': task_ref(tid), 'title': tasks[tid].get('Title') or '', 'since': _epoch(b.get('ended')) or r.get('At') or 0, 'said': str(b.get('text') or '')[:400]}
+    rows = [one(i) for i, st in status.items() if (st or {}).get('key') in ('agentdone', 'chat_done') and i not in on and tasks[i].get('SourceRef') != general.DOCK_TAG]
+    return sorted((r for r in rows if r['since'] > time.time() - DAY), key=lambda r: -r['since'])[:DONE]
+
+
 def snapshot(store, since: float = 0) -> dict:
-    "What waits on him, his conversation here, and - for the one line over it - who is at work, how much is left in his inbox, and how much of it is his move (lanes.census, as every surface counts it)."
+    "What waits on him, his conversation here, and - beside it - who is at work and at what, what came back done, and how much of his inbox is his move (lanes.census, each row in its task's own state, as every surface counts it: an agent done for now counted as on him)."
     from . import funnel, lanes, metawalk
     from .readonce import once
     # ...the rail as every surface reads it: the last one built, kept from before a write, said one number here and another in the answer under it
@@ -84,9 +105,10 @@ def snapshot(store, since: float = 0) -> dict:
     card.UNREAD.set(set())
     with once():
         (waits, tasks, status), (said, start, earlier) = waiting(store), talk(store, since); on = {d['tid'] for d in waits}
-        return {'decisions': waits, 'working': [{'tid': i, 'ref': task_ref(i), 'title': tasks[i].get('Title') or ''} for i, st in sorted(status.items())
-                                                if (st or {}).get('working') and i not in on and tasks[i].get('SourceRef') != general.DOCK_TAG],
-                'inbox': _counts(rail), 'on_you': lanes.census(rail)['on_you'], 'talk': said, 'since': start, 'earlier': earlier, 'walk': metawalk.seen(store, waits, rail), 'busy': any(r.get('state') == 'running' for r in said),
+        return {'decisions': waits, 'working': sorted((_at_work(store, i, tasks[i]) for i, st in status.items()
+                                                       if (st or {}).get('working') and i not in on and tasks[i].get('SourceRef') != general.DOCK_TAG), key=lambda a: (a['since'], a['tid'])),
+                'done': _finished(store, tasks, status, on),
+                'inbox': _counts(rail), 'on_you': lanes.census(funnel.one_state(store, pile)['items'])['on_you'], 'talk': said, 'since': start, 'earlier': earlier, 'walk': metawalk.seen(store, waits, rail), 'busy': any(r.get('state') == 'running' for r in said),
                 'unread': bool(card.UNREAD.get()), 'old': bool(pile.get('stood'))}
 
 

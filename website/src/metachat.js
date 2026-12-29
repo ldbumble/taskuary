@@ -1,10 +1,9 @@
-// WHAT METACHAT SHOWS OF ITS ONE READ (GET /api/metachat, taskuary/metachat.py), kept apart from its drawing (MetaChatView.jsx): which
-// decision its waiting line advertises, what its history holds and where, what became of words he passed on, and which card of a task's chat a decision is.
-import { plural } from "./timeWords.js";
+// WHAT METACHAT SHOWS OF ITS ONE READ (GET /api/metachat, taskuary/metachat.py), kept apart from its drawing (MetaChatView.jsx): his agents and
+// what each is at, what its history holds and where, what became of words he passed on, and which card of a task's chat a decision is.
+import { age, plural } from "./timeWords.js";
 import { stillOwed } from "./chatStream.js";
-
-// ...the decision on his table is not "waiting" a second time over the box; the first of the others is the one advertised, in the server's order
-export const nextOf = (decisions = [], now = null) => decisions.find((d) => d.id !== now) || null;
+import { ICONS } from "./replayKinds.js";
+import { doingOf, firstLine, stepOf, stepsIn } from "./swarmLanes.js";
 
 // ...one brought up and passed by unpressed is a line of the history - its edits are kept by its review (heldEdits) - until it is on his table again. Whatever was settled stays a card
 export const isDown = (r, focus, waits, settled) => r.id !== focus && !settled.has(r.d.id) && waits.some((x) => x.id === r.d.id);
@@ -53,10 +52,23 @@ const COUNT = ["No", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eig
 export const headline = (d, old = false) => { const n = d.on_you || 0, k = (d.decisions || []).length, m = (d.working || []).length;
   return { needs: n ? `${COUNT[n] || n} ${n === 1 ? "thing needs" : "things need"} you.` : k ? `${plural(k, "card waits", "cards wait")} for you.` : "", rest: old ? "Not up to date." : [!n && !k && "No waiting cards.", m && `${plural(m, "agent is", "agents are")} working.`].filter(Boolean).join(" ") }; };
 
+// HIS AGENTS, A ROW EACH, as they stand: [{key, word, rows}] - what waits on him first, then who is at work and on what, then what came back done. A row says
+// what it wants of him or the step it is on in the chat's own words, how long it has, and the picture of that kind of thing (replayKinds)
+const ASKS = { email: "mail", reply: "mail", calendar: "clock", post: "send", trust: "you", permit: "run", held: "run", land: "check", closeout: "check" };
+export function agentsOf(data, now = Date.now()) {
+  const since = (at) => (at ? age(at * 1000, now) : ""), row = (x, more) => ({ tid: x.tid, title: x.title || x.ref, at: since(x.since), ...more });
+  return [
+    { key: "you", word: "Needs your answer", rows: (data?.decisions || []).map((d) => row(d, { id: d.id, d, says: wants(d), icon: ICONS[d.kind === "question" ? "ask" : ASKS[d.sort] || "tool"] })) },
+    { key: "working", word: "Working", rows: (data?.working || []).map((a) => { const s = stepsIn({ steps: a.step ? [a.step] : [] })[0], k = stepOf(s?.kind);
+      return row(a, { id: `w${a.tid}`, says: s ? doingOf(s) : "Reading the task", icon: ICONS[s ? k.icon : "file"], light: k.light, dark: k.dark }); }) },
+    { key: "done", word: "Finished", rows: (data?.done || []).map((a) => row(a, { id: `d${a.tid}`, says: firstLine(a.said) || "Its work is done", icon: ICONS.check })) },
+  ].filter((g) => g.rows.length);
+}
+
 // HIS WORD ON THE TASKS HE GOES THROUGH TOGETHER, as the list stands before he touches it: the advice on each - {task: {is, until}} - and whether it can go: a later one has its day
 export const adviceOf = (r, mine = {}) => Object.fromEntries((r.sweep || []).map((x) => { const { is, until } = mine[x.tid] || r.word?.[x.tid] || x; return [x.tid, { is, until: until || "" }]; }));      // ...or what he chose since (`word`), here and not yet read back (`mine`)
 export const wordStands = (word) => Object.values(word).every((w) => w.is !== "later" || !!w.until);
-// ...and opened, what is left in his inbox, in its own section names
+// ...and under his agents, what is left in his inbox, in its own section names
 export const leftIn = (inbox) => Object.values(inbox || {}).map((s) => `${s.word} ${s.n}`).join(" · ");
 
 // HIS CONVERSATION, in the order it was: [{ rows }] as the chat draws them, [{ under }] a line of his with something to say or press under it, [{ shown }]

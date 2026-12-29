@@ -49,7 +49,7 @@ try {
   say("line, pushed with no reload", await line());
   say("nothing on the table until he asks", await page.evaluate(() => document.querySelectorAll("[data-tq-meta-decision]").length === 0));
   for (const [w, th] of [[1440, "light"], [430, "light"], [1440, "dark"], [430, "dark"]]) { await look(w, th); await shot(`1-waiting-${w}-${th}`); }
-  await page.click("[data-tq-meta-fold]"); await page.waitForSelector("[data-tq-meta-all]"); say("the overview, opened", await page.evaluate(() => document.querySelector("[data-tq-meta-all]").innerText.replace(/\s+/g, " "))); await shot("2-overview-1440"); await look(430, "dark"); await shot("2-overview-430-dark"); await page.click("[data-tq-meta-fold]"); await look(1440, "light");
+  await page.waitForSelector("[data-tq-meta-all]"); say("his agents, beside it", await page.evaluate(() => document.querySelector("[data-tq-meta-all]").innerText.replace(/\s+/g, " "))); await shot("2-overview-1440"); await look(430, "dark"); await page.click("[data-tq-meta-fold]"); await shot("2-overview-430-dark"); await page.click("[data-tq-meta-fold]"); await look(1440, "light");
 
   await click(`[data-tq-meta-line] [data-tq-meta-show="${id(a)}"]`); await until((k) => document.querySelector(`[data-tq-meta-decision="${k}"] [data-tq-review-card]`), id(a)); await sleep(900);
   const was = await card(id(a)); say("shown", was); say("focus on it", await page.evaluate(() => !!document.activeElement?.closest("[data-tq-meta-decision]"))); say("line now", await line());
@@ -82,7 +82,7 @@ try {
   say("answered by its choice", await card(id(q))); await shot("10-answered-1440"); await look(430, "dark"); await shot("10-answered-430-dark");
   // ...Show pressed ON the phone's width: the card he asked for is whole in view, above the waiting line
   const q3 = await task("Signage order", "Order the signs", "ask_owner", { question: "Which size should the signs be?" }, true); await sleep(1500);
-  const id3 = (await api("/api/metachat")).decisions.find((d) => d.tid === q3)?.id; await look(430, "light"); await click(`[data-tq-meta-line] [data-tq-meta-show="${id3}"]`); await sleep(2000);
+  const id3 = (await api("/api/metachat")).decisions.find((d) => d.tid === q3)?.id; await look(430, "light"); await page.click("[data-tq-meta-fold]"); await click(`[data-tq-meta-line] [data-tq-meta-show="${id3}"]`); await sleep(2000);
   say("Show on a phone, its card in view", await page.evaluate((i) => { const r = document.querySelector(`[data-tq-meta-decision="${i}"]`).getBoundingClientRect(), h = document.querySelector("[data-tq-meta-history]").getBoundingClientRect();
     return { top: Math.round(r.top - h.top), below: Math.round(r.bottom - h.bottom) }; }, id3)); await shot("11-shown-on-phone"); await click("[data-tq-meta-aside]");
   // ...and a line to MetaChat itself, no AI connected: kept, and answered with why

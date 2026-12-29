@@ -287,6 +287,19 @@ def test_a_stall_asks_him_nothing_and_is_not_said_to_be_at_work(w, pane):
     assert metachat.taskstate.standing(s, pane)['waits_on'] != 'you' and not metachat.taskstate.status_of(s, pane)['on_you']
 
 
+def test_who_works_says_at_what_and_who_is_done_says_so(w):
+    "Beside his conversation: the call each agent is on, in this turn alone, and what came back done with its last words."
+    from taskuary import chatlog, turnend
+    s, c = w; tid, sid, now = task(s, 'Card feed'), 'r9', time.time(); a = terminal.SESSIONS[sid] = general.GeneralSession(s, tid, sid=sid); a.spoke = a.busy = True; a.turn_at = now - 60
+    turnend.begin(s, tid, f't:{sid}', {'started': now - 60, 'began': now - 60}, state='working'); ws.record(s, tid, sid, 'working', text='on it'); got, = read(c)['working']; assert (got['tid'], got['title'], got['step']) == (tid, 'Card feed', None)
+    assert 50 < now - got['since'] < 70
+    chatlog.step(s, tid, sid, 'call:w1', {'k': 'tool', 'id': 'w1', 'name': 'Bash', 'args': {'command': 'pytest -q'}, 'status': 'in_progress'}, state='in_progress')
+    assert read(c)['working'][0]['step'] == {'id': 'w1', 'name': 'Bash', 'args': {'command': 'pytest -q'}, 'status': 'in_progress'}
+    turnend.end(s, tid, f't:{sid}', 'done', text='The feed is reconciled.', ended=time.time()); s.add_comment(tid, 'assistant', general.ASSISTANT_TYPE, 'The feed is reconciled.'); ws.record(s, tid, sid, 'turn_end', text='The feed is reconciled.'); terminal.SESSIONS.pop(sid); a.busy = False; funnel.invalidate(); got = read(c)
+    assert not got['working'] and [(d['tid'], d['title'], d['said']) for d in got['done']] == [(tid, 'Card feed', 'The feed is reconciled.')]
+    assert got['on_you'] == 0, 'done for now is not on him, here as on every surface'
+
+
 def test_the_read_is_of_the_open_tasks_alone(w):
     s, c = w; tid = task(s, 'Venue'); email(s, c, tid, 'erin@northwind.example', '09:00')
     for i in range(30): s.update_task(task(s, f'Old {i}'), {'Status': 'done'}, 'owner')

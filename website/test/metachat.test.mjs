@@ -1,13 +1,19 @@
-// METACHAT'S OWN CHOICES (metachat.js): which decision its line advertises, what its history holds, and which card of a chat a decision is. Invented.
+// METACHAT'S OWN CHOICES (metachat.js): what each of his agents' rows says, what its history holds, and which card of a chat a decision is. Invented.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { askIn, boxFor, cameOf, cardIn, headline, isDown, isOver, laid, landedOver, leftIn, lineFor, newsBy, nextOf, saidOf, receiptOf, retryIn, settledIn, slotsOf, wants } from "../src/metachat.js";
+import { agentsOf, askIn, boxFor, cameOf, cardIn, headline, isDown, isOver, laid, landedOver, leftIn, lineFor, newsBy, saidOf, receiptOf, retryIn, settledIn, slotsOf, wants } from "../src/metachat.js";
 import { ADDRESS_OF, inMenu, canvasRequestFromHash, placeOf, VIEW_AT } from "../src/canvasLinks.js";
 
 const d = (id, kind = "approval", more = {}) => ({ id, tid: Number(id.slice(2)), kind, what: "the email to gail@northwind.example", rids: [Number(id.slice(2))], ...more });
 const A = d("rv1"), B = d("rv2"), Q = d("rv3", "question", { what: "Which plan should I renew?" });
 
-test("the line advertises the first that waits, never the one on his table", () => assert.deepEqual([nextOf([A, B, Q]), nextOf([A, B, Q], "rv1"), nextOf([A], "rv1")], [A, B, null]));
+test("his agents are a row each: what waits on him, who works and at what, what came back done", () => {
+  const now = 1798300000000, at = now / 1000 - 300, says = (x) => agentsOf(x, now).map((g) => [g.word, g.rows.map((r) => [r.title, r.says, r.at])]);
+  assert.deepEqual(says({ decisions: [{ ...Q, title: "Expense tool", since: at }], done: [{ tid: 9, title: "Spend by site", since: at, said: "The report is ready.\nThree sites are over." }],
+    working: [{ tid: 5, ref: "TQ-0005", title: "Card feed", since: at, step: { id: "w1", name: "Read", args: { file_path: "exports/november.csv" }, status: "in_progress" } }, { tid: 6, ref: "TQ-0006", title: "", since: 0, step: null }] }),
+  [["Needs your answer", [["Expense tool", "Which plan should I renew?", "5m"]]], ["Working", [["Card feed", "Reading november.csv", "5m"], ["TQ-0006", "Reading the task", ""]]], ["Finished", [["Spend by site", "The report is ready.", "5m"]]]]);
+  assert.deepEqual(agentsOf(null), []); assert.ok(agentsOf({ decisions: [A], working: [{ tid: 1, title: "a" }] }, now).every((g) => g.rows[0].icon), "each with its picture");
+});
 
 test("one card waits on his table: one passed by is a line, and what was settled stays a card", () => {
   const r = (id, x) => ({ id, role: "shown", d: x }), none = new Set();

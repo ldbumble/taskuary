@@ -1238,8 +1238,8 @@ def pass_tried(store, tid: int) -> list:
     from . import card, cardrow
     from .chatlog import filing
     from .verdicts import pressing
-    under = store._one("SELECT MAX(Id) AS n FROM chatlog WHERE TaskId=? AND (Kind='card' OR Kind='step' AND json_extract(Body,'$.k')='said')", (int(tid),))
-    rows = [r for r in store._rows("SELECT Id, Body FROM chatlog WHERE TaskId=? AND Kind='card' AND State='pending' AND Id<?", (int(tid), (under or {}).get('n') or 0))
+    rows = [r for r in store._rows("""SELECT Id, Body FROM chatlog c WHERE TaskId=? AND Kind='card' AND State='pending' AND EXISTS (SELECT 1 FROM chatlog u
+                WHERE u.TaskId=c.TaskId AND u.Id>c.Id AND (u.Kind='card' OR u.Kind='step' AND json_extract(u.Body,'$.k')='said'))""", (int(tid),))
             if cardrow.tried(json.loads(r['Body'] or '{}'))]
     if not rows: return []
     at_work, why = cardrow.running(store, tid), {}

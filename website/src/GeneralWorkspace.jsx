@@ -811,8 +811,8 @@ function AssistantThread({ task, onAsked, onStop, selectionRef, attachmentsRef, 
     const { text: w, taken } = withPicks(typed && given == null ? Object.values(listNow.current?.asked || {}).flat() : [], typed);
     const things = given == null ? boxPicks.list : own.things || [];
     if (!w && !files.length) return;
-    // Remember the launch position for the outgoing message.
-    const g = gliderOf(viewport.current), box = viewport.current?.closest(".tq-aui-thread")?.querySelector(".tq-aui-composer"), boxAt = box?.getBoundingClientRect();
+    // Remember the launch position for the outgoing message: the box's seat, where its edge stands once his lines have left it.
+    const g = gliderOf(viewport.current), box = viewport.current?.closest(".tq-aui-thread")?.querySelector(".tq-box-seat"), boxAt = box?.getBoundingClientRect();
     if (g && boxAt) { g.look(); g.lands(); g.box = boxAt.top; }
     if (given == null) c.setText("");
     if (given == null && files.length) onClearAttachments(null);

@@ -205,15 +205,18 @@ def scripts(cmd: str, cwd: str = '') -> list:
         try: return (Path(base or '.') / t).resolve()
         except (OSError, ValueError): return None
     here = [Path(cwd or '.'), *(d for t in toks if (d := at(cwd, t)) and os.path.isdir(d))]
+    # ...a module named by its dots is its file (python -m a.b, python -c "from a.b import run"): judged unseen, its yes was to a name (2026-12-29)
+    mods = [m.replace('.', '/') for m in re.findall(r'(?:\bfrom|\bimport|\s-m)\s+([A-Za-z_][\w.]*)', str(cmd or ''))]
+    toks += [f for m in mods for f in (f'{m}.py', f'{m}/__init__.py', f'{m}/__main__.py')]
     todo, seen = [p for t in toks for b in here if (p := at(b, t)) and p.suffix.lower() in SCRIPTS and os.path.isfile(p)], {}
     while todo and len(seen) < 200:
-        if (p := todo.pop()) in seen: continue
+        if (p := todo.pop(0)) in seen: continue
         try: seen[p] = p.read_text(encoding='utf-8', errors='replace')
         except OSError: seen[p] = ''
         named = set(re.findall(r'\w[\w-]*', seen[p]))
         try: todo += [q for q in p.parent.iterdir() if q.suffix.lower() in SCRIPTS and q.stem in named and q not in seen]
         except OSError: pass
-    return sorted(seen.items())
+    return list(seen.items())            # ...what the line names first, then what those name
 
 
 AS_HIM, AS_HIM_FILES = 'as him|', 'as him, scripts|'
@@ -221,7 +224,7 @@ def as_him_keys(cmd: str, cwd: str = '') -> list:
     """What his yes to a line run AS HIM is remembered by (the owner, 2026-12-22: "it keeps asking the same approval" - its run failed, the agent
     ran it again, and it was a new card each time): the line in its folder, and what its scripts held - one line can run anything once they change."""
     import hashlib
-    held = hashlib.sha256(json.dumps([[str(p), t] for p, t in scripts(cmd, cwd)]).encode()).hexdigest()
+    held = hashlib.sha256(json.dumps([[str(p), t] for p, t in sorted(scripts(cmd, cwd))]).encode()).hexdigest()
     return [f'{AS_HIM}{cwd}|{cmd}', f'{AS_HIM_FILES}{cwd}|{cmd}|{held}']
 
 

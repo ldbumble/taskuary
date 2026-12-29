@@ -1,7 +1,7 @@
 // METACHAT'S OWN CHOICES (metachat.js): which decision its line advertises, what its history holds, and which card of a chat a decision is. Invented.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { askIn, boxFor, cameOf, cardIn, headline, isDown, isOver, laid, landedOver, leftIn, lineFor, nextOf, receiptOf, retryIn, settledIn, slotsOf, wants } from "../src/metachat.js";
+import { askIn, boxFor, cameOf, cardIn, headline, isDown, isOver, laid, landedOver, leftIn, lineFor, newsBy, nextOf, saidOf, receiptOf, retryIn, settledIn, slotsOf, wants } from "../src/metachat.js";
 import { ADDRESS_OF, inMenu, canvasRequestFromHash, placeOf, VIEW_AT } from "../src/canvasLinks.js";
 
 const d = (id, kind = "approval", more = {}) => ({ id, tid: Number(id.slice(2)), kind, what: "the email to gail@northwind.example", rids: [Number(id.slice(2))], ...more });
@@ -84,6 +84,12 @@ test("what is said and what was brought up stand in the order they came, one dec
 test("what his moving on did is said once, with why", () => {
   assert.deepEqual([{ did: "closed", why: "Erin says it works." }, { did: "kept", why: "it has to-dos open" }, { did: "gone" }, { did: "read", undone: true }].map((came) => cameOf({ came })), ["Closed: Erin says it works.", "Stays open: it has to-dos open.", "", "It is back."]);
   assert.equal(cameOf({}), "");
+});
+
+test("what informs him is told under what it is, in the order it came, and never an empty word beside it", () => {
+  const news = [{ key: "a", under: "Finished" }, { key: "b", under: "FYI" }, { key: "c", under: "FYI" }];
+  assert.deepEqual(newsBy(news).map((g) => [g.under, g.items.map((c) => c.key)]), [["Finished", ["a"]], ["FYI", ["b", "c"]]]);
+  assert.deepEqual([{ who: "Erin Blake", preview: "Back on Monday", why: "information" }, { summary: "All match", preview: "Reconcile" }, {}].map(saidOf), ["Erin Blake · Back on Monday", "All match", ""]);
 });
 
 test("the box answers the question on his table while it waits; words typed for one that is over stay on it", () => {

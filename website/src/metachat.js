@@ -66,6 +66,9 @@ export function laid(talk = []) {
 // WHAT HIS MOVING ON DID to a thing shown (metawalk._leave), said once under it
 export const cameOf = (r) => { const { did, why = "", undone } = r.came || {}; if (undone) return "It is back.";
   return { closed: `Closed: ${why}`, read: "Marked read.", kept: why ? `Stays open: ${why}.` : "Stays open.", handed: "With its agent now.", new: "Something new came, so it is below as it is now." }[did] || ""; };
+// WHAT ONLY INFORMS HIM, as the server told it: [{under, items}] in its order, and what each says beside its title - what its agent did, else its own words, and whose
+export const newsBy = (news) => news.reduce((out, c) => { if (out.at(-1)?.under !== c.under) out.push({ under: c.under, items: [] }); out.at(-1).items.push(c); return out; }, []);
+export const saidOf = (c) => [c.who, c.summary || c.preview || c.why].filter(Boolean).join(" · ");
 // WHAT CAME OF A LINE OF HIS, as its row has it (metachat._became) - '' where the conversation says it
 export const taskOf = (r) => `${r.ref} ${r.title}`.trim();
 export const receiptOf = (r) => { const who = r.title ? `the agent on ${taskOf(r)}` : "", why = r.why || "";

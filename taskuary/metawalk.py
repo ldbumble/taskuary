@@ -1,14 +1,15 @@
 """METACHAT'S WALK (docs/design/metachat-assistant.md): one start, then what needs him comes up by itself - the oldest approval, the oldest question,
-then his inbox in the rail's own order, finished work in its turn. Plain code picks it (railwalk._walk, from a place of MetaChat's own).
+then his inbox in the rail's own order. Plain code picks it (railwalk._walk, from a place of MetaChat's own).
 
-A SWITCH READS AND CLOSES NOTHING. Only his own move on does, and only what he was shown: each thing shown is kept as a row of his conversation with
+WHAT ONLY INFORMS HIM IS TOLD TOGETHER (_tell), first and again between two things as more of it comes, however many tasks stand open - and told is read.
+Nothing else is read or closed but by his own move on, and only what he was shown: each thing shown is kept as a row of his conversation with
 the mark of what it was then (_mark), so newer mail, a reopen or a second finish since is brought to him instead. What still waits stays open (_held).
 A model reads two things and moves nothing: whether a line of his asks to move on (leaves), and whether the task he moves on from is over, and why."""
 import json, threading
 
 from loguru import logger
 
-from . import chatlog, funnel, general, metachat, railwalk, taskstate
+from . import chatlog, funnel, general, lanes, metachat, railwalk, taskstate
 from .store import task_ref
 
 KEY, SHOWN = 'metachat_walk', 'metachat.shown'
@@ -40,19 +41,38 @@ def _mark(store, row) -> list:
     return [sorted(ids), _last(store, row['tid']) if row.get('tid') else None, [i['id'] for i in store.task_checklist(row.get('tid')) if not i.get('done')]]
 
 
+def _informs(store, row) -> bool:
+    "Does the row only inform him - its section is one his Next reads, and neither its own state nor its task's is his move or its agent's."
+    return railwalk.kind_of(row) == 'reads' and (row['kind'] == 'agentdone' or not lanes.key_on_you(row['lane'])) and not railwalk._his_again(store, row)
+def _news(store, st, rows):
+    "What only informs him and he has not been told as it is now, in the rail's order."
+    return (r for r in railwalk.full_line(rows) if _informs(store, r) and st['seen'].get(r['key']) != _mark(store, r))
+def _tell(store, st):
+    "All of it told at once, a row of his conversation that stands on no table - and read, in the one write: a restart finds both or neither."
+    from . import concierge
+    rows = railwalk._rows(store)
+    if not (news := {r['key']: r for r in _news(store, st, rows)}): return
+    marks = {k: _mark(store, r) for k, r in news.items()}
+    told = {k: concierge.card_for(funnel._present_one(store, r)) | {'under': 'Finished' if r['kind'] == 'agentdone' else lanes.SECTION_WORDS[lanes.level_of(r)],
+                                                                   'turn': _turn(store, r['tid']) if r.get('tid') else None} for k, r in news.items()}
+    with store.one_write():
+        if not (read := railwalk.read_rows(store, rows, list(news), False, 'owner')): return
+        _add(store, {'news': [told[k] for k in read], 'came': {'did': 'read', 'keys': read}})
+    st['seen'].update({k: marks[k] for k in read}); funnel.invalidate()
+
+
 def _pick(store, st, waits, rows):
     """What comes up next: ('d', decision) | ('i', item) | None. One he passed comes back once his inbox is through, once; after that it stays on the waiting line."""
     if d := next((d for d in waits if d['id'] not in st['passed']), None): return 'd', d
     on, walk = {d['tid'] for d in waits}, railwalk.state(store)
-    rows = [r for r in rows if r.get('tid') not in on and not (r['key'] in st['seen'] and st['seen'][r['key']] == _mark(store, r))]
+    rows = [r for r in rows if r.get('tid') not in on and not (r['key'] in st['seen'] and st['seen'][r['key']] == _mark(store, r)) and not _informs(store, r)]
     while rows:
         w = railwalk._walk(store, walk, rows)
         if not (key := w['below'] or w['top']): break
-        got = [railwalk.find(rows, k) for k in railwalk.members_of(key)]
+        r = railwalk.find(rows, key)
         # ...an agent still at work brings it to him itself, when it needs him or is done
-        busy = [r['key'] for r in got if r.get('tid') and r.get('kind') != 'agentdone' and general.working(store, int(r['tid']))]
-        if not busy: return 'i', railwalk.as_item(store, got)
-        rows = [r for r in rows if r['key'] not in busy]
+        if not (r.get('tid') and general.working(store, int(r['tid']))): return 'i', railwalk.as_item(store, [r])
+        rows = [x for x in rows if x is not r]
     return ('d', d) if (d := next((d for d in waits if st['passed'].get(d['id']) == 1), None)) else None
 
 
@@ -70,28 +90,26 @@ def coming(store, rows) -> dict | None:
     st, waits = state(store), _waits(store); f = _row(store, st['focus']); now = f['d']['id'] if f and 'd' in f else None
     if now: st['passed'][now] = 2                  # ...as one that came back already
     got = _next(store, st, waits, rows)[0]
-    x = got[1] if got else next((d for d in waits if d['id'] != now), None)
-    return x['items'][0] if x and x.get('kind') == 'fyis' else x
+    return got[1] if got else next(_news(store, st, rows), None) or next((d for d in waits if d['id'] != now), None)
 
 
 def _turn(store, tid) -> str | None:
     "The agent's last turn on it, by its row's name: what is shown of finished work is that turn, whatever comes after."
     return (chatlog._newest_turn(store, tid) or {}).get('Key')
-def _put(store, st, got, rows, note='') -> str:
+def _add(store, p: dict, tid=None) -> str:
+    oid = general.new_line_id()
+    store.add_operation({'OpId': oid, 'Kind': 'walk.shown', 'TargetKind': SHOWN, 'TargetId': tid, 'ParamsJson': json.dumps(p, default=str), 'Actor': 'owner', 'Version': 1, 'Status': 'done'})
+    return oid
+def _put(store, st, got, rows, note=''):
     "One thing on his table: a row of his conversation from here on, and where the walk stands."
     from . import concierge
     what, x = got
-    oid = general.new_line_id()
     if what == 'd': p = {'d': x}
     else:
-        mine = [r for k in railwalk.members_of(x['key']) if (r := railwalk.find(rows, k) or (x if k == x['key'] else None))]
-        marks = {r['key']: _mark(store, r) for r in mine}
-        p = {'item': concierge.card_for(x) | {'items': x.get('items') or []}, 'marks': marks, **({'heard': _heard(store, x['tid']), 'turn': _turn(store, x['tid'])} if x.get('tid') else {})}; st['seen'].update(marks)
+        r = railwalk.find(rows, x['key']) or x; marks = {r['key']: _mark(store, r)}
+        p = {'item': concierge.card_for(x), 'marks': marks, **({'heard': _heard(store, x['tid']), 'turn': _turn(store, x['tid'])} if x.get('tid') else {})}; st['seen'].update(marks)
         walk = railwalk.state(store); railwalk._put(walk, x, rows); railwalk._write(store, walk)
-    store.add_operation({'OpId': oid, 'Kind': 'walk.shown', 'TargetKind': SHOWN, 'TargetId': x.get('tid'), 'ParamsJson': json.dumps({**p, **({'note': note} if note else {})}, default=str),
-                         'Actor': 'owner', 'Version': 1, 'Status': 'done'})
-    st['focus'] = oid
-    return oid
+    st['focus'] = _add(store, {**p, **({'note': note} if note else {})}, x.get('tid'))
 
 
 def _over(store, f, waits) -> bool:
@@ -103,9 +121,8 @@ def _through(store, f, rows) -> str:
     "Did he settle the item on his table by its own card: its agent has it, or it left his inbox - '' while it is still there to move on from."
     is_open = f['tid'] and _open(store, f['tid'])
     return 'handed' if is_open and general.working(store, f['tid']) else 'gone' if not is_open and not _mine(rows, f) else ''
-def _go(store, st, waits, rows=None):
-    "`rows`: the inbox this move read already, less what it put down - it is read as it is now, for a row's mark is taken as it comes up."
-    if rows is None: rows = railwalk._rows(store)
+def _go(store, st, waits):
+    _tell(store, st); rows = railwalk._rows(store)
     (got, note), st['back'] = _next(store, st, waits, rows), None
     if not got: st['focus'] = None; return
     if got[0] == 'd' and got[1]['id'] in st['passed']: st['passed'][got[1]['id']] += 1
@@ -126,6 +143,7 @@ def begin(store, st, waits):
     "Walk me through my stuff: from the top, and once. Whatever stands on his table stays there."
     st.update(on=True, passed={}, seen={}); railwalk._write(store, railwalk._blank())
     if _over(store, _row(store, st['focus']), waits): _go(store, st, waits)
+    else: _tell(store, st)
 @_moving
 def advance(store, st, waits):
     "The next thing, where the one on his table is through with - else nothing at all. His page asks it, never over words he is typing."
@@ -207,8 +225,8 @@ def _leave(store, f, why_over, rows) -> dict:
         return {'new': now} if now else {'did': 'kept'}
     if not mine: return {'did': 'gone'}
     from . import concierge
-    if f['item']['kind'] == 'fyis' or railwalk.kind_of(mine[0]) == 'reads':
-        read = railwalk.read_rows(store, rows, f['marks'], f['item']['kind'] == 'fyis', 'owner')
+    if railwalk.kind_of(mine[0]) == 'reads':
+        read = railwalk.read_rows(store, rows, f['marks'], False, 'owner')
         return {'did': 'read', 'keys': read} if read else {'did': 'kept'}
     if not tid or not _open(store, tid): return {'did': 'kept'}
     if why := _held(store, tid, f): return {'did': 'kept', 'why': why}
@@ -223,7 +241,7 @@ def move(store, fid: str | None, llm=None) -> dict:
     with railwalk.seated(metachat.SEAT):
         f = _row(store, state(store)['focus'])
         if (f and f['id']) != fid: return {}
-        tid = f['tid'] if f and 'item' in f and f['item']['kind'] != 'fyis' else None
+        tid = f['tid'] if f and 'item' in f else None
         why = _reads_over(store, tid, llm) if tid and _open(store, tid) and not _held(store, tid, f) else ''
     return _move(store, f and f['id'], why)
 @_moving
@@ -237,7 +255,7 @@ def _move(store, st, waits, fid, why):
         if 'new' in out: _came(store, fid, did='new'); _put(store, st, ('i', out['new']), rows, 'new'); return out
         _came(store, fid, **out); funnel.invalidate()
         if out.get('did') == 'kept': st['seen'].update({r['key']: _mark(store, r) for r in _mine(rows, f)})          # ...as he left it
-    if st['on']: _go(store, st, waits, [r for r in rows if r['key'] not in out.get('keys', ())])
+    if st['on']: _go(store, st, waits)
     return out
 
 
@@ -258,11 +276,11 @@ def table(store) -> str | None:
 def shown(store, op) -> dict:
     "A row of his conversation: what was brought up, and what became of it."
     p = metachat._params(op)
-    return {'id': op['OpId'], 'role': 'shown', 'at': op['CreatedAt'], **{k: p[k] for k in ('d', 'item', 'turn', 'note', 'came') if k in p}}
+    return {'id': op['OpId'], 'role': 'shown', 'at': op['CreatedAt'], **{k: p[k] for k in ('d', 'item', 'news', 'turn', 'note', 'came') if k in p}}
 def seen(store, waits, rows) -> dict:
     "Where the walk stands, for the page: `ready` is that something can come up now, `left` that nothing is but he left some open. `rows`: the inbox that read holds - never one built for it."
     with railwalk.seated(metachat.SEAT):
         st = state(store); f = _row(store, st['focus'])
-        free = not st['on'] or _over(store, f, waits); ready = free and _next(store, st, waits, rows)[0] is not None
+        free = not st['on'] or _over(store, f, waits); ready = free and (next(_news(store, st, rows), None) or _next(store, st, waits, rows)[0]) is not None
         return {'on': st['on'], 'focus': f and f['id'], 'ready': ready,
                 'left': free and not ready and any(r['key'] in st['seen'] and not (r.get('tid') and general.working(store, int(r['tid']))) for r in rows)}

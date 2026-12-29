@@ -1,11 +1,12 @@
 """METACHAT'S WALK (taskuary/metawalk.py): what comes up and when, and what his own move on may read or close. The people are invented."""
-import json, time
+import itertools, json, threading, time
 
 import pytest
 from fastapi.testclient import TestClient
 
 from taskuary import channels, concierge, funnel, general, metachat, metawalk, origin, server, terminal
 import walkworld
+from taskuary.testing import Factory
 from test_walk_table import world   # noqa: F401
 from test_metachat import email, mcp, question, read, task, w   # noqa: F401
 
@@ -18,6 +19,7 @@ def mail(s, title, cid, tid=None, when='2026-12-27 08:00:00', body='The scanner 
 def go(c, do, id=None): r = c.post('/api/metachat/focus', json={'do': do, 'id': id}); assert r.status_code == 200, r.text; return read(c)
 def on(c):
     got = read(c); return next((r for r in got['talk'] if r['id'] == got['walk']['focus']), None)
+def told(c): return [r for r in read(c)['talk'] if r.get('news')]
 def says(s, c, text, leaves, at=None, lid='l1', **kw):
     "He types `text` with `at` on his table, and the model reads it as asking to move on (`leaves`) or not. -> what it was shown."
     heard = []
@@ -312,13 +314,13 @@ def test_a_whole_day_comes_up_a_thing_at_a_time_each_once_and_what_he_read_can_b
     s, src, c = day; monkeypatch.setattr(concierge, 'brain', lambda *a, **k: None); go(c, 'begin'); seen = []
     while (f := on(c)) and len(seen) < 40:
         seen.append(f); go(c, 'move', f['id'])
-    keys = [k for f in seen for k in ([i['key'] for i in f['item'].get('items') or []] or [f['item']['key']] if 'item' in f else [f['d']['id']])]
+    keys = [f['item']['key'] if 'item' in f else f['d']['id'] for f in seen]
     rv = seen[0]['d']['id']; assert keys.count(rv) == 2 and len(keys) == len(set(keys)) + 1 and len(seen) < 40, 'the card he passed came back, once'
-    kinds = {f['item']['kind'] for f in seen if 'item' in f}; assert {'fyis', 'agentdone'} <= kinds, kinds
+    [news] = told(c); assert not {x['key'] for x in news['news']} & set(keys) and [k for k, _ in itertools.groupby(x['under'] for x in news['news'])] == ['Finished', 'Reports', 'Advisor', 'FYI'], news
     came = {r['id']: r['came']['did'] for r in read(c)['talk'] if r['role'] == 'shown'}; assert set(came.values()) <= {'waits', 'read', 'kept'}, 'with no AI nothing is closed'
     assert s.get_task(src['T1']['tid'])['Status'] == 'open'
     walkworld.reconcile(s); left = walkworld.rows(s); assert not any(walkworld.matches(r, src[x]) for r in left for x in ('F1', 'R1', 'I1', 'D1')) and any(walkworld.matches(r, src['T4']) for r in left)
-    batch = next(f for f in seen if 'item' in f and f['item']['kind'] == 'fyis'); back = s.unread_funnel_item; monkeypatch.setattr(s, 'unread_funnel_item', lambda k: False)
+    batch = news; back = s.unread_funnel_item; monkeypatch.setattr(s, 'unread_funnel_item', lambda k: False)
     assert c.post('/api/metachat/focus', json={'do': 'reopen', 'id': batch['id']}).status_code == 409 and not next(r for r in read(c)['talk'] if r['id'] == batch['id'])['came'].get('undone')
     monkeypatch.setattr(s, 'unread_funnel_item', back); go(c, 'reopen', batch['id']); walkworld.reconcile(s)
     assert any(walkworld.matches(r, src['F1']) for r in walkworld.rows(s)) and c.post('/api/metachat/focus', json={'do': 'reopen', 'id': batch['id']}).status_code == 409, 'once'
@@ -330,13 +332,47 @@ def to(c, tid):
         f = on(c)
         if f is None or f.get('item', {}).get('tid') == tid: return f
         go(c, 'move', f['id'])
-def test_finished_work_comes_once_a_finish_and_a_task_opened_since_is_not_closed_on_the_old_one(day, monkeypatch):
-    s, src, c = day; tid = src['D1']['tid']; over(monkeypatch, ''); go(c, 'begin'); f = to(c, tid); assert f['turn'] == metawalk._turn(s, tid); assert f['item']['kind'] == 'agentdone' and f['item']['summary']
-    over(monkeypatch); general.reopen(s, tid); walkworld.reconcile(s); go(c, 'move', f['id'])
-    assert s.get_task(tid)['Status'] == 'open' and on(c)['item']['tid'] == tid and on(c)['note'] == 'new'
-    over(monkeypatch, ''); go(c, 'move', on(c)['id']); assert to(c, tid) is None
-    time.sleep(1.1); walkworld.agent_closes(s, src, 'D1'); walkworld.reconcile(s); go(c, 'on'); assert on(c)['item']['tid'] == tid and on(c)['item']['kind'] == 'agentdone', 'it finished again'
-    go(c, 'move', on(c)['id']); assert to(c, tid) is None and not read(c)['walk']['ready'], 'told once'
+def test_finished_work_is_told_once_a_finish_and_a_task_opened_since_comes_as_a_task(day, monkeypatch):
+    s, src, c = day; tid = src['D1']['tid']; over(monkeypatch, ''); go(c, 'begin'); finishes = lambda: [x for n in told(c) for x in n['news'] if x['tid'] == tid]
+    [x] = finishes(); assert x['summary'] and x['turn'] == metawalk._turn(s, tid) and s.get_task(tid)['Status'] == 'done'
+    general.reopen(s, tid); walkworld.reconcile(s); assert to(c, tid)['item']['kind'] != 'agentdone'; go(c, 'move', on(c)['id']); assert to(c, tid) is None
+    time.sleep(1.1); walkworld.agent_closes(s, src, 'D1'); walkworld.reconcile(s); assert read(c)['walk']['ready']; go(c, 'on'); assert len(finishes()) == 2, 'it finished again'
+    go(c, 'on'); assert len(finishes()) == 2 and on(c) is None and not read(c)['walk']['ready'], 'told once'
+
+
+def notice(s, subject, cid):
+    f = Factory(s); f.actor = 'triage'
+    f.route(f.message(task_id=None, status='filed', subject=subject, from_name='Paula Vance', from_email='paula@northwind.example', sent_at='2026-12-27 09:00:00',
+                      body=f'{subject}: nothing to do.', conversation_id=cid), None, 'file', 'information, nothing to do'); walkworld.reconcile(s)
+@pytest.fixture
+def busy(w):
+    "Ten open tasks, and under them two FYIs and a report."
+    s, c = w
+    tids = [task(s, f'Floor job {n}') for n in range(10)]
+    for n, tid in enumerate(tids): mail(s, f'Floor job {n}', f'j{n}', tid, f'2026-12-27 08:{n:02}:00', body=f'Please see to job {n}.')
+    notice(s, 'The lift is fixed', 'n1'); notice(s, 'New parking plan', 'n2'); Factory(s).report_row(title='Northwind headcount by site'); walkworld.reconcile(s); return s, c, tids
+def titles(c): return [[x['title'] for x in r['news']] for r in told(c)]
+def test_what_only_informs_him_is_told_at_the_start_with_every_task_still_open_and_new_word_between_two_things_once(busy, monkeypatch):
+    s, c, tids = busy; monkeypatch.setattr(concierge, 'brain', lambda *a, **k: None); go(c, 'begin'); [first] = titles(c)
+    assert len(first) == 3 and {'The lift is fixed', 'New parking plan'} < set(first) and first[0].startswith('Northwind headcount') and on(c)['item']['tid'] == tids[0]
+    assert all(s.get_task(t)['Status'] == 'open' for t in tids) and not any(r['kind'] in ('fyi', 'report') for r in walkworld.rows(s)), 'told is read'
+    was = on(c)['id']; notice(s, 'The gate code changed', 'n3'); go(c, 'on'); assert len(told(c)) == 1 and on(c)['id'] == was, 'nothing moves under him'
+    go(c, 'move', was); assert titles(c)[1:] == [['The gate code changed']] and on(c)['item']['tid'] == tids[1]
+    metawalk._GO = threading.RLock(); funnel.invalidate(); funnel.forget_states(); go(c, 'on'); go(c, 'move', on(c)['id']); go(c, 'begin'); assert len(told(c)) == 2, 'nor after a restart, or a new start'
+
+
+def test_stopped_between_the_telling_and_the_reading_he_is_told_whole_and_once(busy, monkeypatch):
+    s, c, _ = busy; monkeypatch.setattr(concierge, 'brain', lambda *a, **k: None); add = metawalk._add
+    monkeypatch.setattr(metawalk, '_add', lambda *a, **k: (_ for _ in ()).throw(RuntimeError('stopped')))
+    assert c.post('/api/metachat/focus', json={'do': 'begin'}).status_code == 500
+    assert not told(c) and sum(r['kind'] in ('fyi', 'report') for r in walkworld.rows(s)) == 3
+    monkeypatch.setattr(metawalk, '_add', add); go(c, 'begin'); go(c, 'on'); assert [len(x) for x in titles(c)] == [3]
+
+
+def test_a_report_that_needs_him_and_mail_nobody_could_sort_are_things_of_their_own(busy, monkeypatch):
+    s, c, _ = busy; monkeypatch.setattr(concierge, 'brain', lambda *a, **k: None); rows = {r['kind']: r for r in walkworld.rows(s)}
+    assert metawalk._informs(s, rows['report']) and metawalk._informs(s, rows['fyi']) and not metawalk._informs(s, rows['todo'])
+    assert not metawalk._informs(s, {**rows['report'], 'lane': 'broken', 'bad': True}) and not metawalk._informs(s, {**rows['fyi'], 'lane': 'unjudged'})
 
 
 def test_what_a_message_says_closes_nothing_a_strangers_trust_holds(w, monkeypatch):

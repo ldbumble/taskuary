@@ -19,7 +19,7 @@ import { label } from "./buttons.js";
 import { chatCard } from "./chatCard.jsx";
 import { closeoutOf } from "./reviewProposal.js";
 import { onLive } from "./live.js";
-import { askIn, boxesFor, boxFor, boxOf, cameOf, cardIn, headline, isDown, isOver, keepBox, laid, landedOver, leftIn, lineFor, nextOf, receiptOf, retryIn, settledIn, slotsOf, taskOf, wants } from "./metachat.js";
+import { askIn, boxesFor, boxFor, boxOf, cameOf, cardIn, headline, isDown, isOver, keepBox, laid, landedOver, leftIn, lineFor, newsBy, nextOf, receiptOf, retryIn, saidOf, settledIn, slotsOf, taskOf, wants } from "./metachat.js";
 import { useNewest } from "./newest.js";
 import { withPicks } from "./questionsCard.js";
 import { latest } from "./singleFlight.js";
@@ -146,20 +146,44 @@ function LastTurn({ c, turn, active }) {
     : last ? <Conversation items={[last]} drawCard={(x) => chatCard(x, { tid: c.tid, onChanged: changed })} name="Agent" tid={c.tid} onChanged={changed} />
     : <Typography sx={{ fontSize: 14, color: INK }}>{c.summary || c.why}</Typography>;
 }
-// ONE THING OF HIS INBOX, brought up in its turn: a report as its page has it, FYIs each to open, an agent's work, else the message's own card - and what his moving on did
+const madeBy = (c) => ["report", "dashboard"].includes(cardFor(c)) && !!c.mid;
+// ONE THING OF HIS INBOX AS ITS OWN PAGE HAS IT: a report's run, an FYI's mails, an agent's work, else its own card
+function Whole({ c, turn, active, onDone, onOpenTask }) {
+  const kind = cardFor(c), props = { card: c, onDone, onOpenTask, onTimeline: (mid) => openAppLink(`#msg=${mid}`), onNavigate: () => {}, onSurface: () => c.tid && onOpenTask(c.tid) };
+  return ["agentdone", "agent"].includes(c.kind) && c.tid ? <LastTurn c={c} turn={turn} active={active} />
+    : madeBy(c) ? <MadeRun run={{ kind: c.dashboard ? "dashboard" : "report", mid: c.mid, source_id: c.source_id, name: c.who }} />
+    : kind === "idea" ? <IdeaCard {...props} /> : kind === "meeting" ? <MeetingCard {...props} />
+    : c.kind === "fyi" ? <div className="tq-item-msgs">{[...(c.thread_items || []), c].map((m) => <FyiMessage key={m.key || m.mid} item={m}>{m.mid && <FullText fyi mid={m.mid} />}</FyiMessage>)}</div>
+    : <MessageCard {...props} />;
+}
+// ...and what became of it, with the way back
+function Came({ r, onReopen }) {
+  const came = cameOf(r);
+  return came && <Typography role="status" data-tq-meta-came={r.came.did} sx={{ fontSize: 12.5, color: DIM, mt: 0.75 }}>{came}{" "}
+    {["closed", "read"].includes(r.came.did) && !r.came.undone && <Box component="button" type="button" data-tq-meta-reopen="" onClick={() => onReopen(r)} sx={{ ...link, fontSize: 12.5 }}>Reopen</Box>}</Typography>;
+}
+// WHAT ONLY INFORMS HIM, TOLD TOGETHER (metawalk._tell): a line each under what it is, and each opens where it stands
+function News({ r, active, onReopen, onOpenTask }) {
+  const [open, setOpen] = useState(() => new Set()), turn = (k) => setOpen((o) => { const n = new Set(o); if (!n.delete(k)) n.add(k); return n; });
+  return <Box component="section" data-tq-meta-news="" aria-label="For you to know" sx={{ mb: 3 }}>
+    {newsBy(r.news).map(({ under, items }) => <Box key={under} sx={{ mb: 1 }}>
+      <Typography component="h2" sx={{ fontSize: 13.5, fontWeight: 600, color: INK, mb: 0.25 }}>{under}</Typography>
+      {items.map((c) => <Box key={c.key} sx={{ fontSize: 13.5, color: INK, py: 0.25 }}>
+        <Box sx={{ display: "flex", gap: 1, alignItems: "baseline", minWidth: 0 }}>
+          <Box component="button" type="button" data-tq-meta-tell={c.key} aria-expanded={open.has(c.key)} onClick={() => turn(c.key)} sx={{ ...link, ...clip, maxWidth: "60%", flexShrink: 0, textAlign: "left" }}>{c.title}</Box>
+          <Typography component="span" title={saidOf(c)} sx={{ fontSize: 12.5, color: DIM, minWidth: 0, ...clip }}>{saidOf(c)}</Typography></Box>
+        {open.has(c.key) && <Box sx={{ my: 1 }}><Whole c={c} turn={c.turn} active={active} onDone={() => {}} onOpenTask={onOpenTask} />
+          {c.tid && <Box component="button" type="button" onClick={() => onOpenTask(c.tid)} sx={{ ...link, fontSize: 12.5, mt: 0.5 }}>Open the task</Box>}</Box>}</Box>)}</Box>)}
+    <Came r={r} onReopen={onReopen} />
+  </Box>;
+}
 function Item({ r, active: shows, focus, at, move, onDid, onReopen, onOpenTask }) {
-  const c = r.item, { box, head, near } = useBrought(focus, at), active = shows && near, kind = cardFor(c), made = ["report", "dashboard"].includes(kind) && !!c.mid, open = () => onOpenTask(c.tid), came = cameOf(r);
-  const props = { card: c, onDone: () => onDid(r), onOpenTask, onTimeline: (mid) => openAppLink(`#msg=${mid}`), onNavigate: () => {}, onSurface: () => c.tid && open() }, mails = c.kind === "fyis" ? c.items : [...(c.thread_items || []), c];
+  const c = r.item, { box, head, near } = useBrought(focus, at), made = madeBy(c);
   return <Box ref={box} component="section" data-tq-meta-item={c.key} aria-label={c.title} sx={{ mb: 3 }}>
-    <Head at={head} title={c.kind === "fyis" ? "For you to know" : made ? c.who : c.title} name={c.ref || (made || c.kind === "agentdone" ? "" : c.who)} onOpen={c.tid ? open : null} move={move} />
+    <Head at={head} title={made ? c.who : c.title} name={c.ref || (made ? "" : c.who)} onOpen={c.tid ? () => onOpenTask(c.tid) : null} move={move} />
     {r.note === "new" && <Typography data-tq-meta-note="" sx={{ fontSize: 12.5, color: DIM, mb: 0.75 }}>Something new came since you were shown this. Nothing was closed.</Typography>}
-    {!near ? <Box sx={{ minHeight: 60 }} /> : ["agentdone", "agent"].includes(c.kind) && c.tid ? <LastTurn c={c} turn={r.turn} active={active} />
-      : made ? <MadeRun run={{ kind: c.dashboard ? "dashboard" : "report", mid: c.mid, source_id: c.source_id, name: c.who }} />
-      : kind === "idea" ? <IdeaCard {...props} /> : kind === "meeting" ? <MeetingCard {...props} />
-      : c.kind === "fyis" || c.kind === "fyi" ? <div className="tq-item-msgs">{mails.map((m) => <FyiMessage key={m.key || m.mid} item={m}>{m.mid && <FullText fyi mid={m.mid} />}</FyiMessage>)}</div>
-      : <MessageCard {...props} />}
-    {came && <Typography role="status" data-tq-meta-came={r.came.did} sx={{ fontSize: 12.5, color: DIM, mt: 0.75 }}>{came}{" "}
-      {["closed", "read"].includes(r.came.did) && !r.came.undone && <Box component="button" type="button" data-tq-meta-reopen="" onClick={() => onReopen(r)} sx={{ ...link, fontSize: 12.5 }}>Reopen</Box>}</Typography>}
+    {near ? <Whole c={c} turn={r.turn} active={shows} onDone={() => onDid(r)} onOpenTask={onOpenTask} /> : <Box sx={{ minHeight: 60 }} />}
+    <Came r={r} onReopen={onReopen} />
   </Box>;
 }
 
@@ -262,6 +286,7 @@ export default function MetaChatView({ onOpenTask, active = true }) {
       {!talk.length && !!data && <Typography sx={{ fontSize: 13.5, color: FAINT }}>Ask about any of your work. What needs you comes up here.</Typography>}
       {laid(talk).map((x) => (x.rows ? <Conversation key={x.rows[0].id} items={x.rows} name="MetaChat" tid={null} onChanged={go} />
         : x.under ? <Under key={`${x.under.id}:under`} r={x.under} busy={!!going} onPress={press} onOpenTask={onOpenTask} />
+        : x.shown.news ? <News key={x.shown.id} r={x.shown} active={active} onReopen={(r) => go1("reopen", r.id)} onOpenTask={onOpenTask} />
         : x.shown.item ? <Item key={x.shown.id} r={x.shown} active={active} focus={x.shown.id === table?.id} at={place} move={moves(x.shown)} onDid={(r) => did(r.id)} onReopen={(r) => go1("reopen", r.id)} onOpenTask={onOpenTask} />
         : isDown(x.shown, table?.id, waits, settled) ? <Typography key={x.shown.d.id} data-tq-meta-down={x.shown.d.id} sx={{ fontSize: 13, color: DIM, mb: 3 }}>{x.shown.d.title} · {x.shown.d.ref} · still waiting on you</Typography>
         : <Decision key={x.shown.d.id} d={x.shown.d} open={waits.some((w) => w.id === x.shown.d.id)} active={active} focus={x.shown.id === table?.id} at={place} move={moves(x.shown)} onSettled={settle} onOpenTask={onOpenTask} onAsks={asked} onSend={send} />))}

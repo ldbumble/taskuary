@@ -1231,6 +1231,24 @@ def pass_cards(store, tid: int) -> list:
     (general.take_line lets it go a write later). -> the review ids."""
     from . import cardrow
     return _set_aside(store, tid, {r: v for r, v in _written_past(store, tid).items() if v[1][1] is None and not cardrow.holding(store, tid, r)})
+def pass_tried(store, tid: int) -> list:
+    """A CARD WHOSE PRESS DID NOT GO IS OVER ONCE ANYTHING STANDS UNDER IT (the owner, 2026-12-29: "there should never be send email after something
+    typed under it"): its agent's words or its next card - greyed where it stands, with why it did not go; what still applies is the agent's new
+    card. Until then its Try again is his. One his press runs on now is that press's. -> the review ids."""
+    from . import card, cardrow
+    from .chatlog import filing
+    from .verdicts import pressing
+    under = store._one("SELECT MAX(Id) AS n FROM chatlog WHERE TaskId=? AND (Kind='card' OR Kind='step' AND json_extract(Body,'$.k')='said')", (int(tid),))
+    rows = [r for r in store._rows("SELECT Id, Body FROM chatlog WHERE TaskId=? AND Kind='card' AND State='pending' AND Id<?", (int(tid), (under or {}).get('n') or 0))
+            if cardrow.tried(json.loads(r['Body'] or '{}'))]
+    if not rows: return []
+    at_work, why = cardrow.running(store, tid), {}
+    for x in rows:
+        rs = [r for r in map(store.get_review, json.loads(x['Body']).get('rids') or []) if r and r['Status'] == 'pending']
+        if any(r.get('DeliveryClaim') or pressing(r['ReviewId']) or r.get('Batch') in at_work for r in rs): continue
+        why.update({r['ReviewId']: card.view(store, r)['words'] for r in rs})
+    if not why: return []
+    with filing(store, tid): return store.set_aside_reviews(why, 'taskuary', SET_ASIDE)
 def _set_aside(store, tid: int, picked: dict) -> list:
     "Set aside the cards `picked` ({review id: (its row, the input that passed it)}), each keeping why (aside) - the one write of both moments."
     if not picked: return []

@@ -256,13 +256,10 @@ def summary(store, key: str, st: dict) -> str:
     rs = rows(store, key)
     vs = {str(k): v for k, v in card.view_set(store, rs)['rows'].items()}
     bad = [(rid, why) for rid, why in st.get('rows', {}).items() if why not in (OK, OUT)]
-    # ...a send that did not go still waits on the card for his press, as a single card's does (card.press_failed); an act that failed is off it
-    again = [rid for rid, _ in bad if vs.get(rid, {}).get('state') == 'pending']
     rest = [rid for rid, v in vs.items() if v['state'] == 'pending' and rid not in st.get('rows', {})]
     return (f"The owner pressed the bulk card ({st.get('total', 0)} items): {st.get('done', 0)} done, {st.get('failed', 0)} failed, {st.get('left', 0)} left out by them"
             + (f", {len(rest)} not run - they stopped it" if st.get('state') == 'stopped' and rest else '') + '.'
-            + (' Failed: ' + ' '.join(_said(vs.get(rid), why) for rid, why in bad[:20]) + ('…' if len(bad) > 20 else '') if bad else '')
-            + (f' Did not go and still on the card for their press: {len(again)}.' if again else ''))
+            + (' Failed: ' + ' '.join(_said(vs.get(rid), why) for rid, why in bad[:20]) + ('…' if len(bad) > 20 else '') if bad else ''))
 
 
 def _said(v: dict | None, why: str) -> str:

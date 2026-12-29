@@ -427,6 +427,7 @@ def did(store, c: dict, verb: str = None) -> str:
         if phase == 'running': return f'Running {what}.'
         return f'Result not confirmed for {what}. Check whether it took effect before trying again.'
     if st == 'failed': return f"The press failed - {err or 'it did not go'}{cq.connection_now(store, r)}."
+    if st == 'set_aside' and err: return f"{'Maybe sent' if r.get('DeliveryState') == 'unknown' else 'Not sent' if letter else 'Not done'} - {err}."
     if st == 'set_aside': return f'Greyed - the chat moved past {what}; nothing went.'
     if st == 'withdrawn': return f'Taken back - {what} will not go.'
     if st == 'pressed': return f"Posting on {cq.tab(store, r) or 'the site'} in the browser…" if cq.posting(r) else f"{'Sending' if letter else 'Doing'} {what}…"
@@ -435,7 +436,7 @@ def did(store, c: dict, verb: str = None) -> str:
         from .general import ACT_CUT
         if c['error'].startswith(ACT_CUT[:40]): return c['error']
         if r.get('DeliveryState') == 'unknown': return f"Maybe sent - {c['error']}; whether {what} went is not known yet. Check delivery before anything else."
-        return f"{'Not sent' if letter else 'Not done'} - {err}. It waits for a press again."
+        return f"{'Not sent' if letter else 'Not done'} - {err}."
     if st == 'pending' and not verb: return f'Waiting for his press: {what}.'
     if v == 'no': return f"{'Not sent' if letter else 'Dismissed'}: {what} - nothing {'went' if letter else 'ran'}."
     if v == 'copy': return 'Copied for manual sending in Teams. Delivery unconfirmed.'

@@ -334,7 +334,7 @@ def test_sends_that_did_not_go_still_wait_on_the_card_and_its_agent_never_sets_t
     assert len(waiting) == 4, 'a send that did not go still waits on its card'
     [said] = told
     assert 'set up again only what failed' not in said
-    assert 'Did not go and still on the card for their press: 4' in said, said
+    assert '16 done, 4 failed' in said and 'press' not in said.split('Failed:')[1], said
     ev = events.take(s, tid)[0]
     assert all(f"Card rv{r['ReviewId']} " in ev and card.view(s, s.get_review(r['ReviewId']))['words'] in ev for r in waiting), ev
     rest = cardqueue.state(s, tid)['units'][0]

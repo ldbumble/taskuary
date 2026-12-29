@@ -2,6 +2,15 @@
 
 What each release changed, newest first. Ask the Assistant "what changed in the last update?" and it reads this page.
 
+## 0.5.1.30 - 2026-12-28
+
+- The Agent board's cards read at a glance (#345)
+- A pressed card never leaves the chat, a mail its task had is no FYI, and a refused agent is told the truth
+- Next never passes an item on a double-click, and Back goes to the row above even when the one on screen has closed
+- A routine ends one of three ways he picks: kept open, kept until he reads it, or cleared
+- Empty pages, shadows and the Setup button, one calm look (#346)
+- A command card says what it is for, and propose's listing is back inside its bound
+
 ## 0.5.1.29 - 2026-12-28
 
 - A click in the browser is looked at like every other act, and a merge's card says it merges

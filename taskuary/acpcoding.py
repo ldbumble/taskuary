@@ -132,7 +132,7 @@ class ACPCoding(Session):
         self._echoes = {}                                         # steered words -> when sent: the adapter's echo of them is not a line of its own
         self._drawn = set()                                       # ids of steered items already drawn: a steer that falls back to the next turn is not drawn twice
         self.touched, self.calls, self.history, self.has_output, self._live_at = {}, {}, [], False, 0.
-        self.held, self.steps, self.gate, self.turns = {}, None, None, 0
+        self.held, self.steps, self.gate, self.walled, self.turns = {}, None, None, None, 0
         self.stop_next = False                   # stop the turn as it goes
         self.told, self.his_stop = [], False
         self.jobs, self.own = [], False          # what its last Stop said it left running (hooks._events); the turn at work is one Claude began itself (woke)
@@ -273,6 +273,7 @@ class ACPCoding(Session):
         self.client.on_update, self.client.permit = self._update, self._permit
         threading.Thread(target=self._watch, daemon=True).start()
         self.resumed_from = ''
+        self._gated()                                   # ...the turn goes on there, judged and steered on the client it now has
         agents.said_afresh(self.store, self.task_id)
         return term.afresh_seed(self.store, self.task_id, self.cwd, self.cli, then=text)
 
@@ -432,8 +433,14 @@ class ACPCoding(Session):
         from . import chatlog                    # ...and the turn's steps in the chat's log, as they come (one shape for every road)
         chatlog.feed(self.store, self.task_id, self.sid, 'acp', u)
 
+    def _gated(self):
+        "Its turn's gate on the client it has, as every ACP road's is built (agents.turn_gate) - a no steered in is drawn by its card, never by its echo."
+        from . import agents
+        self.gate, self.walled = agents.turn_gate(self.client, {'store': self.store, 'task_id': self.task_id, 'cli': self.cli, 'cwd': self.cwd, 'sid': self.sid},
+                                                  self._trace, self.held, self.told, saying=lambda w: self._echoes.update({w.strip(): time.time()}))
+
     def _turn(self, items: list):
-        from . import agents, gate
+        from . import agents
         text = '\n\n'.join(t for t, *_ in items)
         self._show(items); self._drawn.difference_update(map(id, items))
         # ...ITS MARK IS SET ONCE, HERE (the 0.3.11.50 release run: "working Ns" restarting as the CLI's own prompt hook set it again): the turn's
@@ -447,7 +454,7 @@ class ACPCoding(Session):
         self.steps = agents.ACPSteps(self._trace, self.cli)
         # ...A NO OF OURS AS THE RUN'S IS (agents.tell_rest): its next turn is told it
         self.told, self.his_stop = [], False
-        self.gate = gate.answerer({'store': self.store, 'task_id': self.task_id, 'cli': self.cli, 'cwd': self.cwd, 'sid': self.sid}, self._trace, self.held, self.told)
+        self._gated()
         for *_x, d in items:
             if d:
                 try: d(True)
@@ -647,6 +654,7 @@ class ACPCoding(Session):
             self.witness.note({'k': 'todos', 'items': items, **self._src()})
         try: self.steps and self.steps(u)
         except Exception as e: logger.debug(f'acp coding: a step was not read - {e}')
+        if self.walled: self.walled(u)
         if time.time() - self._live_at >= 0.2:
             self._live_at = time.time()
             try:

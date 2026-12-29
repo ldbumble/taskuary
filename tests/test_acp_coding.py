@@ -1082,6 +1082,37 @@ def test_what_a_turn_was_handed_stays_owed_when_its_prompt_never_went(world, mon
     t = open_(s, tid, repo, seed='comment the totals')
     until(lambda: not t.busy, 20)
     assert nid in [e['id'] for e in events.pending(s, tid)], 'what the turn was handed is still owed: its prompt never went'
+
+
+@pytest.mark.parametrize('ok, words', [(False, '`git push origin main` was not run - he said no: wrong branch'), (False, 'It ran by his press: pushed abc123')])
+def test_what_came_of_a_held_step_reaches_a_coding_turn_at_work(world, monkeypatch, ok, words):
+    """The loop review, 2026-12-28: a chat's turn is steered with what a no said (agents.turn_gate), and the coding road's own copy of that gate had no
+    steer: an ACP answer has no words, so a push his press DID read as declined and the agent went on working from that until its next turn."""
+    from taskuary import acp, events, gate
+    s, tid, repo = world
+    monkeypatch.setenv('FAKE_ACP_STEER', '1'); monkeypatch.setenv('FAKE_ACP_STEER_HOLD', '1'); monkeypatch.setenv('FAKE_ACP_STEER_ECHO', '1')
+    monkeypatch.setenv('FAKE_ACP_ASK', 'git push origin main'); monkeypatch.setenv('FAKE_ACP_AFTER', '1.5')
+    steers, real = [], acp.ACPClient.steer
+    monkeypatch.setattr(acp.ACPClient, 'steer', lambda self, x, *a, **k: (steers.append(x), real(self, x, *a, **k))[1])
+    monkeypatch.setattr(gate, 'waited', lambda tc, ctx, **k: (ok, words))
+    monkeypatch.setattr(gate, 'tool_call', lambda tc, c: (c.__setitem__('wait', 'tok1'), (gate.HELD, 'held for his press'))[1])
+    t = open_(s, tid, repo, seed='push it'); assert idle(t)
+    assert len(steers) == 1 and words in steers[0], steers
+    assert not [e for e in events.pending(s, tid) if words in str(e.get('text'))], 'heard in its turn - never again at the next'
+    assert not [u for u in codingchat.acp_updates(tid, t.sid) if u['sessionUpdate'] == 'user_message_chunk' and words in u['content']['text']], 'its echo is no line of the chat'
+
+
+def test_a_coding_command_its_sandbox_refused_is_said_so_into_the_turn(world, monkeypatch):
+    "...and what the sandbox's own refusal means, which the coding road never said at all: once a turn, by the same builder (agents.turn_gate)."
+    from taskuary import sandbox
+    s, tid, repo = world
+    monkeypatch.setenv('FAKE_ACP_HANG', '1'); monkeypatch.setenv('FAKE_ACP_STEER', '1'); monkeypatch.setenv('FAKE_ACP_STEER_HOLD', '1')
+    t = open_(s, tid, repo, seed='start the server'); assert until(lambda: t.in_turn)
+    got = []; monkeypatch.setattr(t.client, 'steer', lambda w, *a: got.append(w) or 'injected'); monkeypatch.setattr(sandbox, 'on', lambda: True)
+    for i in range(2): t._update({'sessionUpdate': 'tool_call_update', 'toolCallId': f'c{i}', 'status': 'failed', 'rawOutput': 'Error: listen EACCES: permission denied 0.0.0.0:3000'})
+    assert until(lambda: got) and len(got) == 1 and 'listen EACCES' in got[0]
+
+
 def test_a_prompt_its_pipe_would_not_take_ends_the_turn_and_says_so(world, monkeypatch):
     "The loop review, 2026-12-28: the write failed with an OSError, the session's thread died on it, and the task read \"working\" - Stop did nothing, his next line waited for good."
     from taskuary import acp

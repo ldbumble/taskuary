@@ -666,7 +666,7 @@ ${fix.detail || ""}`, screen: "Setup",
         <Typography sx={{ fontSize: 13.5, color: DIM }}>Turn this on only if you write code and use a coding tool such as Claude Code or
           Codex. Then work that changes code goes to a coding agent in your code. Off, every job goes to a general agent - most people
           leave it off. You can change it any time in Settings.</Typography>
-        <FormControlLabel control={<Switch checked={!!st.developer_mode} disabled={devBusy} onChange={(e) => setDev(e.target.checked)} />}
+        <FormControlLabel sx={{ ml: "-3px" }} control={<Switch checked={!!st.developer_mode} disabled={devBusy} onChange={(e) => setDev(e.target.checked)} />}
           label="Developer mode" />
       </Box>}
       {q === "wall" && <Box data-tq-setup-wall={st.wall?.walled ? "up" : ""} sx={{ display: "flex", flexDirection: "column", gap: 1, maxWidth: 720, width: "100%", mx: "auto" }}>

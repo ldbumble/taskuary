@@ -35,7 +35,7 @@
 .ct-detail { width: 100%; white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
 .ct-overlap { box-sizing: border-box; padding: 12px 14px; border: 1px solid var(--ct-line); border-radius: 10px; font-size: 12px; line-height: 1.55; overflow-wrap: anywhere; }
 .ct-route { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--ct-line); }
-.ct-route > div { flex: 1 1 180px; }
+.ct-route > div:first-child { flex: 1 1 180px; }
 .ct-route button { font: inherit; font-weight: 600; background: var(--tq-panel, #fffdfb); color: inherit; border: 1px solid var(--ct-line); border-radius: 7px; padding: 7px 10px; max-width: 100%; cursor: pointer; }
 .ct-route button:enabled { background: #465d73; color: white; }
 .ct-route button:disabled { opacity: .65; cursor: default; }

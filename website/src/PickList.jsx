@@ -8,7 +8,7 @@ import { selSx } from "./theme.jsx";
 export default function PickList({ value, options, onPick, disabled = false, name, height = 28, sx, ...rest }) {
   return <Select size="small" displayEmpty value={value} disabled={disabled} onChange={(e) => onPick(e.target.value)} onClick={(e) => e.stopPropagation()}
     SelectDisplayProps={{ "aria-label": name }} MenuProps={{ onClick: (e) => e.stopPropagation(), slotProps: { paper: { sx: { maxHeight: 340 } } } }}
-    sx={{ ...selSx, height, minWidth: 0, maxWidth: "100%", "& .MuiSelect-select": { py: 0, pl: 1.25 }, "& .MuiSelect-icon": { fontSize: 18 }, ...sx }} {...rest}>
+    sx={{ ...selSx, borderRadius: 1, height, minWidth: 0, maxWidth: "100%", "& .MuiSelect-select": { py: 0, pl: 1.25 }, "& .MuiSelect-icon": { fontSize: 18 }, ...sx }} {...rest}>
     {options.map((o) => <MenuItem key={o.value} value={o.value} disabled={!!o.disabled}>{o.label}</MenuItem>)}
   </Select>;
 }

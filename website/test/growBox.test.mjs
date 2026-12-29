@@ -55,3 +55,10 @@ test("the prompt keeps the same room for its contents and scrollbar", () => {
   assert.match(css, /overflow-y: auto/);
   assert.match(css, /overscroll-behavior-y: contain/);
 });
+
+test("the box grows with his words by CSS alone, up over the chat from a seat that keeps its height", () => {
+  const css = readFileSync(new URL("../src/generalWorkspace.css", import.meta.url), "utf8"), src = readFileSync(new URL("../src/GeneralWorkspace.jsx", import.meta.url), "utf8");
+  assert.match(css, /@supports \(field-sizing: content\) \{ \.tq-aui-composer > \.tq-aui-input \{ field-sizing: content; height: auto; min-height: 1lh; max-height: 6lh; \} \}/);
+  assert.match(css, /\n\.tq-box-seat \{[^}]*justify-content: flex-end;[^}]*height: calc\(56px \+ 13px \* 1\.45\)/, "one line tall whatever stands in it: the chat over it is never pushed");
+  assert.match(src, /<div className="tq-box-seat"><OneBox root=\{ComposerPrimitive\.Root\}/);
+});

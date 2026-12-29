@@ -153,8 +153,25 @@
 /* ...and the chat over the footer gives way first, down to its least, before the footer gives any (a shrink weighted far over the footer's) */
 .tq-aui-thread > .tq-aui-viewport { flex-shrink: 1000; }
 .tq-aui-footer > .tq-aui-over-box { flex: 0 1 auto; min-height: 0; overflow-y: auto; }
-.tq-aui-composer { width: 100%; margin: 0 auto; min-height: 40px; display: flex; flex-wrap: nowrap; align-items: center; gap: 5px; padding: 6px 7px; border: 1px solid var(--tq-border, #d5d0c7); background: var(--tq-panel, #fff); border-radius: 13px; box-shadow: 0 2px 8px #39352d0b; }
+/* THE ONE BOX HE TYPES IN IS A PAGE WITH ITS TOOLS UNDER IT (the owner, 2026-12-29: "If you type multiple lines, it's just not clean"): beside two lines
+   the paperclip, the pills, the mic and Send stood halfway down, and the words kept a column between them. The words have its whole width; under
+   them the paperclip and what goes with them at the left, the mic, the AI and Send at the right. The same at every width and at every door (New, a
+   task's chat, Continue), with one pill or ten */
+.tq-aui-composer { width: 100%; margin: 0 auto; min-height: 40px; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 5px; padding: 10px 7px 6px; border: 1px solid var(--tq-border, #d5d0c7); background: var(--tq-panel, #fff); border-radius: 13px; box-shadow: 0 2px 8px #39352d0b; }
 .tq-aui-input { flex: 1; min-width: 0; resize: none; border: 0; outline: 0; background: transparent; color: var(--tq-text, #292824); font: inherit; font-size: 13px; line-height: 1.45; padding: 5px 5px; overflow-x: hidden; white-space: pre-wrap; overflow-wrap: anywhere; }
+/* ...its room over and under is the box's own, so it scrolls by whole lines and none stands cut in half at the top */
+.tq-aui-composer > .tq-aui-input { order: -1; flex: 1 0 100%; height: 2lh; padding: 0 0 0 6px; }
+/* HE SEES WHAT HE WRITES, AND THE CHAT NEVER MOVES FOR IT: the browser itself sizes the box to his words, one line to six, then they scroll. Under a chat it
+   stands in a seat one line tall and grows up over the chat's end, so nothing he reads is pushed (.tq-box-seat). A browser that cannot keeps two lines */
+@supports (field-sizing: content) { .tq-aui-composer > .tq-aui-input { field-sizing: content; height: auto; min-height: 1lh; max-height: 6lh; } }
+.tq-box-seat { display: flex; flex-direction: column; justify-content: flex-end; position: relative; z-index: 1; height: calc(56px + 13px * 1.45); }
+@supports not (field-sizing: content) { .tq-box-seat { height: auto; } }
+.tq-box-seat > .tq-aui-composer { flex: none; }
+/* ...Send lights once there is something to send, at every door */
+.tq-aui-composer:has(> .tq-aui-input:placeholder-shown):not(:has([data-tq-file-chip])) > .tq-aui-send[data-tq-send] { opacity: .4; }
+.tq-aui-composer > .tq-aui-input + * { margin-left: auto; }
+.tq-aui-composer > :has(> [data-tq-switch-ai]) { max-width: calc(100% - 112px); }      /* ...the AI's name gives way before Send leaves the line */
+.tq-aui-composer > .tq-aui-attachments:has(> [data-tq-file-err]) { order: -2; flex: 1 0 100%; padding-left: 4px; }      /* why a file failed is read whole, on a line of its own */
 .tq-aui-input::placeholder { color: var(--tq-muted, #767168); }
 .tq-aui-send { width: 34px; height: 34px; flex: 0 0 34px; border: 0; border-radius: 9px; display: grid; place-items: center; cursor: pointer; color: white; background: #738275; }
 .tq-aui-send:disabled { cursor: default; opacity: .4; }
@@ -179,19 +196,7 @@
   .tq-aui-footer { padding-left: 10px; padding-right: 10px; }
 }
 
-/* ON A PHONE what the box goes with ("From Priya Shah", its files) is a line of its own over the words (the owner, 2026-11-08): beside them it
-   squeezed "Message the agent…" into a column a word wide */
-@media (max-width: 599.95px) {
-  .tq-aui-composer:has(> .tq-aui-attachments) { flex-wrap: wrap; row-gap: 2px; }
-  .tq-aui-composer > .tq-aui-attachments { order: -1; flex: 1 0 100%; max-width: 100%; padding-left: 4px; }
-}
-/* ...and so in a task's chat a narrow WINDOW leaves narrow, not only a phone (design round 4, 2026-11-19: at ~756px with the agent's browser
-   beside it, "Message the agent - never your password" stood one word a line in a box 40px wide, beside "Came fro…") */
 .tq-aui-footer { container-type: inline-size; }
-@container (max-width: 480px) {
-  .tq-aui-composer:has(> .tq-aui-attachments) { flex-wrap: wrap; row-gap: 2px; }
-  .tq-aui-composer > .tq-aui-attachments { order: -1; flex: 1 0 100%; max-width: 100%; padding-left: 4px; }
-}
 
 /* on a phone the recurring-report offer stacks: side by side the text squeezed into a one-word column */
 @media (max-width: 600px) {

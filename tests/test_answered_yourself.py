@@ -369,7 +369,10 @@ class AForwardIsNotTheAnswer(unittest.TestCase):
         with mock.patch.object(ingest, '_spawn') as spawn:
             s, tid, rid = self._world(['gail@northwind.example'])
         handed = [c.args for c in spawn.call_args_list if c.args and c.args[0] is ingest.reply_to_agent]
-        self.assertEqual([(a[2], a[3]) for a in handed], [(tid, rid)], spawn.call_args_list)
+        self.assertEqual([a[2:] for a in handed], [(tid,)], spawn.call_args_list)          # ...its newest message from somebody else, never a card's id for a message's
+        # ...and that hand-over reaches an agent, on her message: the greyed draft read as "its agent's card waits for your press", and nothing started
+        with mock.patch.object(ingest, 'first_agent', return_value=True) as first: self.assertTrue(ingest.reply_to_agent(s, tid))
+        self.assertEqual(s.get_message(first.call_args.args[3])['FromEmail'], 'erin@northwind.example')
 
     def test_a_reply_to_her_with_gail_copied_still_answers_her(self):
         s, tid, rid = self._world(['Erin@northwind.example'], ['gail@northwind.example'])

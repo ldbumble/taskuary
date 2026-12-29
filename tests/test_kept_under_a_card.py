@@ -75,7 +75,7 @@ def test_a_mail_that_comes_in_while_he_edits_a_card_waits_by_the_box_and_is_hear
     assert w.s.get_review(a)['Status'] == 'pending' and a not in proposals.written_past(w.s, w.tid), 'her mail moves nothing past the card'
     assert rows(got) == before, f'nothing written above or below the waiting card: {rows(got)}'
     assert f'm:{mid}' in [p['id'] for p in got.get('pending') or []], 'her mail waits by the box'
-    assert chatlog.card_waits(w.s, w.tid) and cardrow.waiting(w.s, w.tid), 'every road reads the card waiting: nothing the agent writes is drawn'
+    assert chatlog.card_from(w.s, w.tid) and cardrow.waiting(w.s, w.tid), 'every road reads the card waiting: nothing the agent writes is drawn'
     out = w.press(a)
     assert out.get('ok') is not False and w.net.posted == ['The ledger portal is live.'], f'the press runs the post as shown: {out}'
     assert len(w.woken) == 1, f'woken once, by the settle: {w.woken}'
@@ -150,3 +150,29 @@ def test_his_pick_on_a_view_starts_no_turn_under_a_card_and_rides_the_press_that
     assert len(w.woken) == 1 and 'The yearly plan' in w.told_now(), f'one turn, told his pick: {w.woken}'
     with w.wakes(): c.post(f'/api/tasks/{w.tid}/view-answer', headers=OWNER, json={'view': 'plans', 'el': 'seats', 'pick': 'Five', 'asked': 'Seats?'})
     assert len(w.woken) == 2, 'with nothing waiting it starts its turn at once, as before'
+
+
+def test_no_road_steers_words_into_a_turn_whose_call_is_held_at_a_card():
+    """The loop review, 2026-12-29: his own mail on the thread, and a check-back come due, were steered into a chat whose call waited at a card - on
+    Claude that breaks the held call off, on Codex the turn (locked rule 3). One place says a turn takes words, on both roads."""
+    from types import SimpleNamespace
+    from taskuary import acpcoding, clipool, presswait
+    chat = SimpleNamespace(busy=True, letting_go=lambda: False, keep=lambda: 'k', store=None, task_id=1)
+    coding = SimpleNamespace(alive=True, in_turn=True, client=SimpleNamespace(can_steer=lambda: True), store=None, task_id=1)
+    with mock.patch.object(clipool, 'steerable', return_value=True):
+        for held in (False, True):
+            with mock.patch.object(presswait, 'holding', return_value=held):
+                assert (general.GeneralSession.can_steer(chat), acpcoding.ACPCoding.steerable(coding)) == (not held, not held)
+
+
+def test_his_own_mail_while_a_call_is_held_is_owed_to_the_next_turn(w):
+    from types import SimpleNamespace
+    from taskuary import events, presswait
+    steered = []
+    ses = SimpleNamespace(sid='run1', alive=True, busy=True, task_id=w.tid, store=w.s, upto=0, send_prompt=lambda *a, **k: None, letting_go=lambda: False, keep=lambda: 'k')
+    ses.can_steer = lambda: general.GeneralSession.can_steer(ses); ses.steer = lambda *a: ses.can_steer() and not steered.append(a)
+    w.s.add_message({'TaskId': w.tid, 'ExternalId': 'o1', 'Channel': 'email', 'Direction': 'out', 'FromName': 'You', 'FromEmail': 'alex@northwind.example', 'BodyText': 'Gail - the file is on the drive.', 'Status': 'context'})
+    with mock.patch('taskuary.workerstate._live', return_value=ses), mock.patch.object(general, '_asking', return_value=False), mock.patch.object(presswait, 'holding', return_value=True), \
+         mock.patch('taskuary.clipool.steerable', return_value=True):
+        assert general.event_in(w.s, w.tid) == 'queued' and not steered
+    assert w.s.get_dispatch(w.tid)['Turn'] == general.TURN_OWED and events.pending(w.s, w.tid)

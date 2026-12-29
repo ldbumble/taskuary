@@ -1353,7 +1353,7 @@ def _file_own(store, msg: dict, why: str, keep_unmatched: bool = True, mid: int 
             # arrival's is (reply_to_agent) - it reads the thread, his mail with it
             left = [rv for rv in store.list_reviews('pending') if rv.get('TaskId') == tid and rv.get('Kind') in ('draft', 'draft_reply')
                     and rv.get('ConversationId') == conv]
-            if not went and left: ingest._spawn(ingest.reply_to_agent, store, tid, left[0]['ReviewId'])
+            if not went and left: ingest._spawn(ingest.reply_to_agent, store, tid)
             # ...and every OTHER open task on the thread hears it too (the stress run, 2026-11-05): a follow-up that was a new ask made a
             # second task on one thread, the owner's answer was filed on the newer one, and the first's agent never heard that he had answered
             for other in sorted(set(on) - {tid}):

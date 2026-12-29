@@ -688,7 +688,7 @@ def test_nothing_is_put_into_a_turn_held_at_a_card(world, monkeypatch):
     w = world('codex-acp', [[PROPOSE, {'say': 'Erin is asked.'}], *NEXT])
     w.line('Ask Erin to move the renewal call'); assert until(lambda: w.cards('pending'), 25); time.sleep(.5)
     ses, steered = general.session_for(w.tid), []
-    monkeypatch.setattr(type(ses), 'can_steer', lambda self: True); monkeypatch.setattr(type(ses), 'steer', lambda self, *a, **k: steered.append(a) or True)
+    monkeypatch.setattr('taskuary.clipool.steerable', lambda key: True); monkeypatch.setattr(type(ses), 'steer', lambda self, *a, **k: steered.append(a) or True)
     monkeypatch.setattr(waitroom, '_by', lambda x: 'owner')
     w.s.add_waiting(w.tid, 'The checks went red', 'router'); waitroom.deliver(w.s, w.tid)
     assert not steered and w.cards('pending')

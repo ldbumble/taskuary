@@ -412,15 +412,16 @@ def record_failure(store, tid: int, err, agent: str = '', label: str = 'The agen
     # a monitor's task, naming a Trust press that was nowhere): the task's one hold, said once, its Trust the way on (ingest.not_started)
     from .ingest import held_start
     if held_start(store, tid, err): return None
-    # ...and AN AI THAT COULD NOT ANSWER is the turn's own try again, queued and said where it failed (general.queue_retry) - never a second line
+    # ...NOR ONE ITS OWN TURN SAID where it failed (`filed`), or was cut part-way (clipool.Unfinished - it died mid-turn, ended early): that is no
+    # failed start. Its turn stands with its line and Try again - a second line under it said the same failure twice - and it is never run again
+    # by itself as part of it may have run (walk 14, 2026-11-24: under that line this one said "trying again at 02:57 (try 1 of 3)", and nothing
+    # ran in 17 minutes). Its start is no longer owed
     from . import general
-    if general.provider_down(err): return store.get_dispatch(tid)
-    # ...NOR A START WHOSE TURN RAN AND WAS CUT PART-WAY (clipool.Unfinished - it died mid-turn, ended early): that is no failed start. Its turn
-    # said so where it happened, "not run again" with Try again, and it is never run again by itself as part of it may have run (walk 14,
-    # 2026-11-24: under that line this one said "trying again at 02:57 (try 1 of 3)", and nothing ran in 17 minutes). Its start is no longer owed
-    if general._unfinished(err):
+    if general._unfinished(err) or getattr(err, 'filed', False):
         if not (store.get_dispatch(tid) or {}).get('Turn'): store.clear_dispatch(tid)
         return None
+    # ...and AN AI THAT COULD NOT ANSWER is the turn's own try again, queued and said where it failed (general.queue_retry) - never a second line
+    if general.provider_down(err): return store.get_dispatch(tid)
     # ...A START THAT FAILED IS FAILED, SAID ONCE, with Start lit (locked rule 3: Taskuary starts nothing by itself - no tries on a clock)
     if not store.get_dispatch(tid): store.enqueue_dispatch(tid, None, agent, 'start failed')
     if not (row := store.dispatch_failed(tid, str(err), True)): return row

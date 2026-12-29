@@ -269,7 +269,7 @@ def _one(e) -> str:
     if k == 'card': return _card(e)
     if k == 'press': return f"The owner {e.get('what') or 'pressed a button'}."
     if k == 'stopped':
-        return '\n'.join(x for x in (f"Your last turn stopped before it answered ({_flat(e.get('why'), 300)}).",
+        return '\n'.join(x for x in (f"{e['who'] + chr(39) + 's' if e.get('who') else 'Your'} last turn stopped before it answered ({_flat(e.get('why'), 300)}).",
                                      f"What it did before it stopped:\n{e['did']}" if e.get('did') else '', e.get('made') or '') if x)
     return f"Taskuary: {e.get('text') or ''}"
 

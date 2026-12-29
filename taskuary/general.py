@@ -313,10 +313,11 @@ def retry_turn(store, tid: int) -> bool:
         finally: turnend.unstart(store, tid)
         return False
     return True
-def let_go_retry(store, tid: int) -> None:
-    "A turn answered, or failed some other way: the queued start is no longer owed."
+def let_go_retry(store, tid: int, setup: bool = True, failed: bool = True) -> None:
+    """The queued start is no longer owed: one that waited on his `setup` once a turn answered or failed some other way, a `failed` one as a turn
+    begins - left there, what came in while that turn worked joined the dead row and went with it at the turn's end, and no turn ever heard it."""
     q = store.get_dispatch(tid) or {}
-    if q.get('Turn') != SETUP_TURN and q.get('State') != 'failed': return
+    if not (setup and q.get('Turn') == SETUP_TURN or failed and q.get('State') == 'failed'): return
     from . import events
     if q.get('Brief'): events.note(store, tid, q['Brief'])
     store.clear_dispatch(tid)
@@ -375,9 +376,12 @@ def file_turn(store, tid: int, trace: list, line: str, why: str = '') -> int:
         try: wrote = [f['path'] for f in outputs.keep_turn(store, tid, rid, float(t0))]
         except Exception as e: logger.debug(f'task {tid}: the files of the cut turn were not kept with it - {e}')
     # ...AND IT IS AN EVENT ON THE TASK (events.py): the turn after it hears that its ask is still owed, why it stopped, what it did and made
-    from . import chatlog, events
+    from . import chatlog, debate, events
     why, left = why or failed_line(line)[1], left_behind(store, tid, wrote)
-    try: events.add(store, tid, 'stopped', f'stopped:{rid}', why=why or 'Taskuary restarted', did=sessionrecord.account_of(tid, rid),
+    # ...and WHOSE turn it was, where two agents share the task: the other hears it too, and read it as its own last turn
+    ses = next((e.get('session') or {} for e in trace[:1] if e.get('type') == 'start'), {})
+    who = {'who': f"{ses.get('provider')} / {ses.get('model')}"} if ses.get('provider') and debate.shared(store, tid) else {}
+    try: events.add(store, tid, 'stopped', f'stopped:{rid}', **who, why=why or 'Taskuary restarted', did=sessionrecord.account_of(tid, rid),
                     made=' '.join(x for x in (left, made_line(tid)) if x), cut=not why)
     except Exception as e: logger.warning(f'task {tid}: the stopped turn was not written as an event - {e}')
     # ...and his chat says the same under the turn's line (the owner, 2026-12-09): after a long turn died, what exists was in its folded steps only
@@ -1307,7 +1311,7 @@ def to_agent(store, tid: int, said: str, actor: str = 'owner', heard=None, *, fr
             if not (q := store.get_dispatch(tid)) or q.get('Turn') == TURN_OWED and q.get('State') != 'failed': _owe(store, tid, brief=brief)
             if follow_up(store, tid, actor, brief, began, cut=True, his=pressed, failed=fail, brief=bool(brief), wait=bool(line.get('wait'))): return 'woke'
         finally: turnend.unstart(store, tid, handed=True)
-    elif wake and t and handles(t) and follow_up(store, tid, actor, heard=heard and (lambda: heard('woke')), cut=start, failed=lambda e: getattr(e, 'filed', False) or fail(e)): return 'woke'
+    elif wake and t and handles(t) and follow_up(store, tid, actor, heard=heard and (lambda: heard('woke')), cut=start, failed=fail): return 'woke'
     # ...AND WHERE NO AGENT EVER WORKED IT, ITS AGENT IS STARTED ON THEM (a join of the same work): kept nowhere, they vanished (rule 4)
     if start and t and not starting(store, tid):
         from . import kinds
@@ -1342,6 +1346,8 @@ def _owe(store, tid: int, why: str = '', brief: str = '') -> str:
 
 def _merge_owed(store, tid, why, brief):
     q = store.get_dispatch(tid) or {}
+    # ...a review kept until the other agent's AI is back (debate.keep) never holds what came in since: that turn's own end owes the review again
+    if q.get('Turn') == TURN_OWED and q.get('State') == 'retrying': store.clear_dispatch(tid); q = {}
     if q and not q.get('Turn'): return 'queued'          # ...a START still queued opens on the task with everything on it: its row stays a start
     if why and not q: store.add_comment(tid, 'router', 'agent', f'Waiting its turn: {why}, and it starts by itself when there is room.')
     was = (q.get('Brief') or '') if q.get('Turn') == TURN_OWED else ''
@@ -2875,11 +2881,12 @@ class GeneralSession(Session):
     # the whole job again from the new ones. Claude's stream-json input takes a further message mid-turn, as the ACP road steers (acpcoding.steerable);
     # where the CLI cannot (an API card, a turn not reading yet, one he stopped), the line waits for the next turn as before
     def can_steer(self) -> bool:
-        from . import clipool
+        from . import clipool, presswait
         # ...and a message that came in since its start goes in WITH his lines, before them, in one hand-over (steer): held back for it, his
         # answer waited for the turn's end and the turn asked him what he had just told it (the full Claude walk, 2026-11-19: "all
         # @northwind.example", then "What's Paula Vance's email address?") - once they stood out of order (CI, 2026-11-17); now neither waits
-        return self.busy and not self.letting_go() and clipool.steerable(self.keep())
+        # ...never under a call held at a card (locked rule 3): claude's adapter breaks that call off to take the words in, and Codex's its turn
+        return self.busy and not self.letting_go() and not presswait.holding(at=(self.store, self.task_id)) and clipool.steerable(self.keep())
     def steer(self, said: str = None) -> bool:
         """Words into the turn at work: `said`, or his kept lines and the messages that came since - heard in the step they go in (take_kept).
         False where nothing can take them now."""
@@ -3004,7 +3011,9 @@ class GeneralSession(Session):
         if not getattr(self, 'pair', None):
             return self._send_prompt(text, *args, **kw)
         from . import debate
-        exchange = {'next': debate.handed(self, text)}
+        # ...his line, one kept for it among them, is his own agent's; anything else goes on with the agent that had the floor (debate.due)
+        his = kw.get('as_owner', True) and not kw.get('brief') or bool(waiting_lines(self.store, self.task_id))
+        exchange = {'next': debate.handed(self, text), 'stays': not his}
         try:
             return debate.exchange(self, exchange, text, *args, **kw)
         finally:
@@ -3086,6 +3095,7 @@ class GeneralSession(Session):
             started = True
         finally:
             if not started: self._let_go()
+        let_go_retry(self.store, self.task_id, setup=False)
         try: carried_on(self.store, self.task_id)
         except Exception as e: logger.debug(f'task {self.task_id}: its cut turn still says type - {e}')
         # ...ONE hand-over, written once (take_kept -> conversation.hear): his lines, what came in and was pressed since the last turn, and the
@@ -3479,13 +3489,13 @@ class GeneralSession(Session):
             again = down and waits_for_setup(cause) and not queue_retry(self.store, self.task_id, cause, down, turn=SETUP_TURN)     # ...said once already
             if down and waits_for_setup(cause): said = down.rstrip('.') + '.'
             else:
-                let_go_retry(self.store, self.task_id)
+                let_go_retry(self.store, self.task_id, failed=False)
                 # ...in its own words where Taskuary wrote them (llm.QuotaSpent: which model, and the way past it), else the plain kind
                 if down: said = str(next((x for x in _chain(cause) if isinstance(x, llm_mod.QuotaSpent)), '') or down)
             # ...his stop is said by its own line in the chat (the press): marked so the chat's log never also draws it as an error step (feed)
             from . import brainroute
             if down and brainroute.subscription(self.store, self.pick) and not brainroute.backups(self.store) and not waits_for_setup(cause):
-                said += ' No provider was switched. Retry this subscription or choose another AI to authorize a switch.'
+                said = said.rstrip('.') + '. No provider was switched. Retry this subscription or choose another AI to authorize a switch.'
             self._remember_trace('error', 'assistant', {'result': said, 'is_error': True, **({'stop': True} if stopped or waits else {})})
             self._out(f'\x1b[1;31merror>\x1b[0m {said}\r\n\r\n')
             self._unusable(e)
@@ -3572,7 +3582,7 @@ class GeneralSession(Session):
 
     def _file(self, reply: str, paths: list, t0: float, browser_tools: bool = False, browser_offer: bool = False, exchange=None) -> str:
         """File one turn's answer - its words, as it said them - and its end as every road's (turnend.file)."""
-        let_go_retry(self.store, self.task_id)     # ...the AI answered: the start that waited on his setup is no longer owed (queue_retry)
+        let_go_retry(self.store, self.task_id, failed=False)     # ...the AI answered: the start that waited on his setup is no longer owed (queue_retry)
         # ...AND THE ANSWER IS FILED WHATEVER ONE OF ITS ACTS DOES (the agent audit, 2026-11-22): each act runs under `act`, and one that fails is
         # said on the task as its own line, where it happened
         act = lambda what, f, *a, default=None, **k: _act(self.store, self.task_id, what, f, *a, default=default, **k)
@@ -3627,7 +3637,8 @@ class GeneralSession(Session):
         if presswait.holding(at=(self.store, self.task_id)): return 'a call of it waits for his press'
         if ((now or time.time()) - max(self.last, self.seen)) < idle_for() and not self.cli_gone(): return 'not idle long enough'
         from . import ingest
-        if starting(self.store, self.task_id) or (self.store.get_dispatch(self.task_id) or {}).get('Turn') == TURN_OWED: return 'an input is on its way'
+        q = self.store.get_dispatch(self.task_id) or {}
+        if starting(self.store, self.task_id) or q.get('Turn') == TURN_OWED and q.get('State') != 'retrying': return 'an input is on its way'
         if self.store.waiting_notes(self.task_id): return 'notes wait for it'
         # ...nor while the owner has a part on its page (a sign-in, a step handed over, a held act): the browser stays up until the agent answers
         return page_needs_owner(self.store, self.task_id)

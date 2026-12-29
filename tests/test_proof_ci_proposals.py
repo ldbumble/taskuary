@@ -367,15 +367,27 @@ class CiLoopTests(unittest.TestCase):
         # the loop review, 2026-12-28: struck off before its hand-over, a verdict the app closed on was in no event and never read again
         from taskuary import checkback
         s = armed(MemoryStore()); tid = self._task_with_pr(s); owed = lambda: ci.record(s, tid)['checks']['o/r#7'].get('owed')
-        with mock.patch.object(ci.logger, 'warning'), self.assertRaises(KeyboardInterrupt): self._closed_on(s, tid)
+        with mock.patch.object(ci.logger, 'warning'), mock.patch.object(ci, '_keep', self._until_closed()), self.assertRaises(KeyboardInterrupt): self._closed_on(s, tid)
         self.assertEqual(owed(), checkback.BOOT); self.assertIsNone(self.check(s, tid)[1], 'this run is handing it over: no second read tells it again')
         with mock.patch.object(checkback, 'BOOT', 'the next run'): self.assertIn('ci / test', self.check(s, tid)[1])
         ci._keep(s, tid, {**(r := ci.record(s, tid)), 'checks': {k: {**v, 'owed': True} for k, v in r['checks'].items()}})
         self.assertIn('ci / test', self.check(s, tid)[1]); self.assertIsNone(owed())
 
+    def test_a_verdict_whose_hand_over_broke_is_told_at_the_next_look(self):
+        # ...claimed by this run of the app, it was read by nobody until a restart
+        from taskuary import general
+        s = armed(MemoryStore()); tid = self._task_with_pr(s)
+        with mock.patch.object(general, 'nobody', side_effect=RuntimeError('database is locked')), self.assertRaises(RuntimeError): self.check(s, tid, how='')
+        self.assertIn('ci / test', self.check(s, tid)[1]); self.assertIsNone(self.check(s, tid)[1], 'and once')
+
     def _closed_on(self, s, tid):
         from taskuary import general
         with mock.patch.object(general, 'nobody', side_effect=KeyboardInterrupt): self.check(s, tid, how='')
+
+    def _until_closed(self):
+        "The record as the closing app left it: its claim written, and nothing after."
+        kept, real = [], ci._keep
+        return lambda *a: kept or (kept.append(1), real(*a))
 
     def test_checks_the_days_ceiling_holds_are_said_on_the_task_once_and_told_later(self):
         from taskuary import brainroute

@@ -113,7 +113,7 @@ class Core(A.Run):
         chatlog.settled(2)
         # ...or what waits waits under a card of his (by the box until it is settled): nothing moves before his press, so nothing is waited for
         # ...nor a turn the scenario itself holds open (his press while its call is held at the card): it works until the scenario answers it
-        until(lambda: self.cur or not self.dir.turns.empty() or self.early or not (p := self.payload())['working'] and not general.working(self.s, self.tid) and (not p['waiting'] or chatlog.card_waits(self.s, self.tid)), secs)
+        until(lambda: self.cur or not self.dir.turns.empty() or self.early or not (p := self.payload())['working'] and not general.working(self.s, self.tid) and (not p['waiting'] or chatlog.card_from(self.s, self.tid)), secs)
 
     def held(self, name, **args) -> Held: return Held(self, name, args)
 

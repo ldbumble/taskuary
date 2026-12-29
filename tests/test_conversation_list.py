@@ -1470,8 +1470,16 @@ class TheList(unittest.TestCase):
                  mock.patch('taskuary.agents.ready_brains', return_value=[]), mock.patch('taskuary.agents.cli_ready', return_value=False), \
                  mock.patch('taskuary.agents.coding_ready', return_value=False):
                 said = lambda: [c['Body'] for c in self.s.list_comments(tid) if c.get('Actor') in ('router', 'assistant')]
-                self._trust(tid, inline=False, then=lambda: any("Couldn't start" in x and 'connect' in x and 'Start tries again' in x for x in said()))   # why, and the way on
+                # ...a chat's by the turn it began, its Try again under it - never "Couldn't start" as well for the same failure (2026-12-29)
+                turn = kind == 'general'
+                why = lambda: [x for x in said() if 'connect' in x and (x.startswith(general.FAILED_MARK) if turn else "Couldn't start" in x and 'Start tries again' in x)]
+                self._trust(tid, inline=False, then=why); self.assertTrue(until(lambda: not general.at_work(self.s, tid), 15)); self.assertEqual(len([x for x in said() if 'connect' in x]), 1, said())
             self.assertFalse(general.working(self.s, tid), (kind, self.kinds()))
+            if turn:
+                n, start = len(self.brain.calls), general.start_session
+                with mock.patch.object(general, 'start_session', lambda st, t, *a, **k: start(st, t)):
+                    self.assertTrue(general.again(self.s, tid))
+                    self.assertTrue(until(lambda: any('off by a cent' in x for x in self.brain.calls[n:]), 15), 'his Try again starts it on what was held'); self.rest()
 
     def test_a_start_nothing_took_is_over_at_the_pass_at_rest_and_never_by_a_read(self):
         """CI, 2026-12-09: a start that waited behind a turn was left its row as the turn ended, and nothing took it. The pass at rest a write

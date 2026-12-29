@@ -160,3 +160,54 @@ def test_the_second_agents_turn_cut_off_by_a_close_is_owed_and_run_at_the_next_s
     until(lambda: len(asked) > 1 and not s.get_dispatch(tid) and not general.working(s, tid))
     assert asked == ['cli:claude', 'cli:codex'], 'the one whose turn it was, once - never the first again'
     assert _state(s, tid)['word'] != 'not reviewed yet'
+
+
+def test_a_second_agents_failed_turn_is_named_and_tried_again_by_that_agent(two):
+    """The loop review, 2026-12-29: Codex's turn died; Try again woke Claude and told it "Your last turn stopped" - a turn it never ran - and the
+    review was never made. His own line still goes to the agent he started the task with, told whose turn it was."""
+    from unittest import mock
+    from taskuary import general
+    from tests.waiting import until
+    s, tid, asked = two; told, real = [], general.llm_mod.build_llm.side_effect
+    def build(*a, **k):
+        b = real(*a, **k)
+        def run(system, user, **kw):
+            told.append((b.pick, user))
+            if len(told) in (2, 3): asked.append(b.pick); raise RuntimeError('tool host crashed')
+            return b(system, user, **kw)
+        return run
+    with mock.patch.object(general.llm_mod, 'build_llm', side_effect=build):
+        with pytest.raises(RuntimeError): general.start_session(s, tid, actor='owner').send_prompt('Draft the pilot plan.')
+        for n in (3, 4):                                                      # ...and the one that fails again is still Codex's
+            until(lambda: not general.working(s, tid) and general.session_for(tid) is None)
+            if n == 4: break
+            assert general.again(s, tid); until(lambda: len(told) == n)
+        assert [p for p, _ in told] == ['cli:claude', 'cli:codex', 'cli:codex']
+        assert "Codex / gpt-5's last turn stopped" in told[2][1] and 'Your last turn' not in told[2][1] and 'Review my work' in told[2][1]
+        general.take_line(s, tid, 'Add a budget.'); until(lambda: len(told) == 5 and not general.working(s, tid))
+    assert [p for p, _ in told[3:]] == ['cli:claude', 'cli:codex'] and "Codex / gpt-5's last turn stopped" in told[3][1]
+
+
+@pytest.mark.parametrize('back', ['clock', 'sign-in', 'mail'])
+def test_a_review_whose_ai_is_out_is_kept_and_made_once_that_ai_is_back(two, back):
+    "The loop review, 2026-12-29: with the second agent's AI out as its review fell due, the review was dropped - the AI came back and nothing ever ran it."
+    from datetime import datetime, timedelta
+    from taskuary import blackboard, general, harness
+    from tests.waiting import until
+    s, tid, asked = two; out = [True]
+    if back == 'clock': brainroute.cool(s, 'cli:codex', datetime.now() + timedelta(hours=2))
+    with patch.object(brainroute, 'off', side_effect=lambda st, pick, *a, **k: 'is out' if out[0] and pick == 'cli:codex' else ''):
+        general.start_session(s, tid, actor='owner').send_prompt('Draft the pilot plan.')
+        q = s.get_dispatch(tid); assert (q['Turn'], q['State']) == (general.TURN_OWED, 'retrying')
+        blackboard.drain(s); assert asked == ['cli:claude'] and _state(s, tid)['word'] == 'not reviewed yet', 'nothing runs only to fail again'
+        assert (q['NextAt'] == general.NO_CLOCK) is (back != 'clock'), q
+        if back == 'mail':                                                    # ...what comes in meanwhile waits on no one's AI
+            s.add_message({'TaskId': tid, 'ExternalId': 'g1', 'Channel': 'email', 'FromName': 'Gail Moreno', 'FromEmail': 'gail@vendor.example', 'BodyText': 'Two boxes.', 'Status': 'routed'})
+            s._exec('UPDATE task SET TrustedThrough=? WHERE TaskId=?', (10 ** 9, tid)); assert general.event_in(s, tid) in ('woke', 'told', 'queued')
+            until(lambda: len(asked) == 2 and not general.working(s, tid)); assert asked == ['cli:claude'] * 2
+            until(lambda: (s.get_dispatch(tid) or {}).get('State') == 'retrying')
+        out[0], had = False, len(asked)
+        if back == 'clock': s._exec("UPDATE dispatchq SET NextAt='2026-01-01 00:00:00' WHERE TaskId=?", (tid,)); blackboard.drain(s)
+        else: harness.ready_again(s, 'codex'); blackboard.drain(s)
+        until(lambda: len(asked) > had and not s.get_dispatch(tid) and not general.working(s, tid))
+    assert asked[had:] == ['cli:codex'] and _state(s, tid)['word'] != 'not reviewed yet'

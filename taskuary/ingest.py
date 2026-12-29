@@ -2490,9 +2490,10 @@ def start_lifted(store, tid, msg: dict, mid, actor: str) -> bool | None:
 # a line wakes it (walk 31, J1: a reply filed onto the thread as an FYI woke it by thread_moved, and it wrote under its own question)
 def asked(store, tid) -> str:
     "Why nothing is started on the task now: its agent's question or card waits for the owner - '' when none does."
-    from . import chatlog, taskstate
+    from . import card, taskstate
     if taskstate.standing(store, tid).get('ask'): return reason('asked')
-    return reason('card') if chatlog.card_waits(store, tid) else ''
+    # ...the card he can press (card.waiting_row): one his own mail moved past stands greyed, and read as waiting it kept every agent off for good
+    return reason('card') if card.waiting_row(store, tid) else ''
 
 
 def stays_his(store, tid) -> bool:

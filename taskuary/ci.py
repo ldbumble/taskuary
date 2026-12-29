@@ -332,12 +332,17 @@ def check_task(store, task_id: int) -> dict:
     if not told:
         if new and (held := brainroute.auto_held(store)) and cardqueue.row_over(store, task_id): general.nobody(store, task_id, f'{said}\n\nIts agent is told later: {held}.', 'ci', 'its checks are in')
         return {'state': state, 'told': False}
-    how = general.event_in(store, task_id, said, 'ci', start=True)
-    if how == 'failed': general.untold(store, task_id, said, None)        # ...marked told above: its next turn hears it
-    if not how: general.nobody(store, task_id, said, 'ci', 'its checks are in')
-    # ...OWED UNTIL IT IS HANDED OVER, and only then no more: struck off first, a verdict the app closed on was in no event and never read again
-    now = record(store, task_id); checks = now.get('checks') or {}
-    _keep(store, task_id, {**now, 'checks': {k: {x: y for x, y in v.items() if x != 'owed' or y != checkback.BOOT} for k, v in checks.items()}})
+    # ...OWED UNTIL IT IS HANDED OVER, and only then no more: struck off first, a verdict the app closed on was in no event and never read again -
+    # and one whose hand-over broke is owed again, read at the next look
+    still = {'owed': True}
+    try:
+        how = general.event_in(store, task_id, said, 'ci', start=True)
+        if how == 'failed': general.untold(store, task_id, said, None)        # ...marked told above: its next turn hears it
+        if not how: general.nobody(store, task_id, said, 'ci', 'its checks are in')
+        still = {}
+    finally:
+        now = record(store, task_id); checks = now.get('checks') or {}
+        _keep(store, task_id, {**now, 'checks': {k: {**{x: y for x, y in v.items() if x != 'owed'}, **still} if v.get('owed') == checkback.BOOT else v for k, v in checks.items()}})
     store.audit('task', task_id, 'checks_in', 'ci', detail={'on': {k: ck['state'] for k, _, _, ck in news}, 'how': how})
     return {'state': state, 'told': bool(how)}
 

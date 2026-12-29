@@ -2,6 +2,15 @@
 
 What each release changed, newest first. Ask the Assistant "what changed in the last update?" and it reads this page.
 
+## 0.5.1.38 - 2026-12-29
+
+- MetaChat: every agent beside the conversation, each saying what it is at
+- The box you type in is one clean page: your words on top, everything else on one line under them
+- MetaChat: every agent in the one conversation, those at work running into one row over his box
+- The pictures in the row stand level with its words, and one agent alone has one
+- A command he approved reads as running, never as asking for his yes
+- The same reply put up again after its send failed is a new card
+
 ## 0.5.1.37 - 2026-12-29
 
 - Typing never moves the chat: the box keeps its two lines and scrolls inside

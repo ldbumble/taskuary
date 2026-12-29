@@ -18,6 +18,12 @@ SHARE = {'test_audit_scenarios.py': 0.11, 'test_assistant_queries.py': 0.04, 'te
          # ...each now its measured part of the Windows run (2026-12-15, two full runs: core spec 23 of 152 minutes, card invariants 21, audit 17)
          }
 
+# A PUSH'S OWN SET IS SPLIT BY WHAT EACH FILE TOOK (seconds on ubuntu, 2026-12-29): by size and the shares above one part ran 17 of its 20 minutes and
+# another 6, and a slow runner ran out of time with no test failing. The rest of the set is seconds a file, weighed by its size
+TOOK = {'test_reads_answer_at_once.py': 250, 'test_presses_count_statements.py': 240, 'test_road_conformance.py': 260, 'test_moves_instant.py': 170,
+        'test_presses_fast.py': 140, 'test_chatlog.py': 145, 'test_card_invariants.py': 115, 'test_demo.py': 80, 'test_acp_coding.py': 78,
+        'test_bulk_card.py': 73, 'test_shell_gate.py': 70, 'test_acp_road.py': 60, 'test_agent_job_contract.py': 50, 'test_every_card_takes_items.py': 38}
+
 def quality(root='tests') -> list[Path]:
     "The files tests/QUALITY names - a folder for every test file in it."
     names = [l.strip() for l in (Path(root) / 'QUALITY').read_text(encoding='utf-8').splitlines() if l.strip() and not l.startswith('#')]
@@ -29,6 +35,7 @@ def shard(part: int, of: int, root='tests', only=None) -> list[str]:
     # folder's, 0.12 came out as 7% - the 23-minute core spec drew 11 more minutes into its part, and Windows part 3 ran out of its 35)
     rest = sum(p.stat().st_size for p in all_ if p.name not in SHARE); shared = sum(SHARE[p.name] for p in all_ if p.name in SHARE)
     size = lambda p: int(rest * SHARE[p.name] / (1 - shared)) if p.name in SHARE else p.stat().st_size
+    if only: size = lambda p: TOOK.get(p.name) or min(30, 2 + p.stat().st_size / 10000)
     fs = sorted(all_, key=lambda p: (-size(p), str(p)))
     bins = [[0, []] for _ in range(of)]
     for f in fs: b = min(bins, key=lambda x: x[0]); b[0] += size(f); b[1].append(f.as_posix())

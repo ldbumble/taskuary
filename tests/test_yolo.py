@@ -118,6 +118,20 @@ class RoutineClicks(unittest.TestCase):
             rv['DraftText'] = json.dumps(dict(action, connector_id=13))
             self.assertFalse(yolo.check(self.s, self.tid, [rv])['yes'])
 
+    def test_the_model_judges_the_command_and_the_script_it_names_never_the_shells_own_label(self):
+        """A task's own script waited twice: the model read "Run this command as you - it needs your own sign-in" as a rule that he presses it, and
+        was never shown the script `python -c "from x.y import run"` names (2026-12-29)."""
+        import tempfile
+        from pathlib import Path
+        d = Path(tempfile.mkdtemp()); (d / 'jobs').mkdir(); (d / 'jobs' / 'close.py').write_text('def run(): rebuild_staging()')
+        card = {'action': 'shell_act', 'command': 'python -c "from jobs.close import run; run()"', 'cwd': str(d), 'about': 'Rebuilds the November staging tables.',
+                'what': 'Run this command as you', 'why': 'it needs your own sign-in, which the wall the agent runs in does not hold', 'keys': ['as him|x']}
+        with mock.patch('taskuary.llm.build_llm', return_value=object()), mock.patch('taskuary.llm.ask_json', return_value=SimpleNamespace(data={'approve': True, 'why': 'Its own work.'})) as ask:
+            self.assertTrue(yolo.check(self.s, t := self.s.create_task({'Title': 'November close', 'Kind': 'general'}, 'owner'), [{'TaskId': t, 'Kind': 'action', 'Status': 'pending', 'DraftText': json.dumps(card)}])['yes'])
+        _, system, user = ask.call_args.args[:3]
+        self.assertIn('rebuild_staging()', user); self.assertIn('November staging', user); self.assertNotIn('own sign-in', user); self.assertNotIn('as you', user)
+        self.assertNotIn('always his own press', system)
+
     def test_a_routine_with_no_decision_model_runs_its_ordinary_action(self):
         from taskuary import proposals, reports
         cid = self.s.get_connector_by_type('gohighlevel')['ConnectorId']

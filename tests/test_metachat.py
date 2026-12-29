@@ -182,14 +182,14 @@ def test_a_bulk_card_at_work_is_not_his_to_press_and_a_stopped_one_is(w):
     s.update_task(tid, {'Title': 'Compare the tools'}, 'owner'); assert len(read(c)['decisions']) == 1
 
 
-def test_a_card_whose_send_failed_is_over_once_another_is_raised_after_it(w):
-    """The owner, 2026-12-29: "there should never be send email after something typed under it"."""
+def test_raising_a_new_card_sets_aside_the_failed_send_in_metachat(w):
     s, c = w
     tid = task(s, 'Offsite agenda'); a = email(s, c, tid, 'gail@northwind.example', '09:00'); old = read(c)['decisions'][0]
     assert c.post(f'/api/reviews/{a}/decide', json={'verb': 'approve'}).json().get('send_error'); (failed,) = read(c)['decisions']
     assert (failed['id'], failed['state']) == (old['id'], 'failed')
     b = email(s, c, tid, 'erin@northwind.example', '10:00')
     assert [(d['rids'], d['state']) for d in read(c)['decisions']] == [([b], 'pending')]
+    assert s.get_review(a)['Status'] == 'superseded'
     s.decide_review(b, 'rejected', None, 'owner'); assert not read(c)['decisions']
 
 

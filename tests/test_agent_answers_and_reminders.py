@@ -50,7 +50,7 @@ class PhoneLateAnswerTests(unittest.TestCase):
 
     def test_a_late_answer_goes_nowhere_until_he_sends_it_on(self):
         ws.record(self.s, self.t, 'run1', 'working', text='on main'); said, (act,), ways = self.late()
-        self.assertEqual((self.lines(), act['text'], act['tid']), ([], 'main', self.t)); self.assertIn(ra.tell_pick(self.s, self.t, 'main')[0], [w for w, _ in ways])
+        self.assertEqual((self.lines(), act['text'], act['tid']), ([], 'main', self.t)); self.assertIn(ra.tell_pick(self.s, self.t, 'main', None, '')[0], [w for w, _ in ways])
         ra._run_act(self.s, act, None); self.assertEqual(self.lines(), ['main'])
 
     def test_nor_open_a_closed_task(self):

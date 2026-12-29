@@ -102,7 +102,7 @@ def gone(store, act: dict) -> str:
     "Why a pick `tell` offered goes to nobody by now: it was for that run (`sid`, '' for none live), a `dev` one in Developer mode - '' while both stand. Asked again as it is delivered."
     if act.get('dev') and not live(): return 'Developer mode is off - nothing was sent.'
     ref = task_ref(int(act['tid']))
-    return '' if run(store, int(act['tid'])) == act['sid'] else f'That run on {ref} has ended - nothing was sent.' if act['sid'] else f'Another run started on {ref} - nothing was sent.'
+    return '' if run(store, int(act['tid'])) == act.get('sid') else f'That run on {ref} has ended - nothing was sent.' if act.get('sid') != '' else f'Another run started on {ref} - nothing was sent.'
 
 
 def land(store, p: dict) -> str:

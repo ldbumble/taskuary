@@ -479,9 +479,9 @@ _NOT_ORPHAN = '(rv.TaskId IS NULL OR t.TaskId IS NOT NULL)'
 # live and as it settles (the real-data walk, 2026-12-08: a reply drawn from its bare row read as no email - To alone, its CC never shown, and
 # his Send went to both)
 _REVIEW_ROW = f'SELECT rv.*, m.FromName, m.FromEmail, m.Channel, m.SourceName, m.ConversationId, m.Subject, m.SentAt AS OriginalSentAt, m.SourceLink AS OriginalLink {_REVIEW_FROM}'
-# ...the comment kinds that are prompt machinery, not something said on the task (Store.list_comments): a kept line, a line put back in the
+# ...the comment kinds that are prompt machinery, not something said on the task (Store.list_comments): a kept line, one no agent got, a line put back in the
 # owner's box, a turn's summary JSON (filed until 2026-12-09; a task from before holds them), and a brief - a user turn filed by Taskuary (general.BRIEF_ACTOR) - each its own ActorType already
-INTERNAL_TYPES = ('assistant_waiting', 'assistant_box', 'assistant_summary')
+INTERNAL_TYPES = ('assistant_waiting', 'assistant_unsent', 'assistant_box', 'assistant_summary')
 def is_internal(c) -> bool: return c.get('ActorType') in INTERNAL_TYPES or (c.get('ActorType') == 'assistant_user' and c.get('Actor') == 'taskuary')
 
 _VISIBLE_PENDING = ("NOT (rv.Status='pending' AND (IFNULL(t.Status,'') IN ('dropped','done') "

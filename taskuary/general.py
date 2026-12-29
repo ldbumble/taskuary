@@ -87,6 +87,7 @@ def is_brief(c) -> bool: return c.get('ActorType') == USER_TYPE and c.get('Actor
 # the task, the time it was typed its stamp, {text, files} its body - never a chat turn until a turn takes it (send_prompt), so the
 # conversation the agent continues stays in the order it read it. The page draws these as waiting for the agent (waiting_lines)
 WAITING_TYPE = 'assistant_waiting'
+UNSENT_TYPE = 'assistant_unsent'          # ...a line of his no agent got: his to read in the chat, and no agent's history or ask (unsent)
 def owner_spoke(store, tid: int) -> bool:
     """Whether the owner's own words are on this task: a line they typed in its chat, or the task itself where no mail made it. What goes
     into their memory from a task is only theirs (the remember tool) - a sender's mail on a task they never spoke on is not."""
@@ -445,8 +446,7 @@ def kept_rows(store, tid: int) -> list:
     return [r for r in rows if r.get('Forward') is None] if any(r.get('Forward') is not None for r in rows) and on_him(store, tid) else rows
 def waiting_lines(store, tid: int, shown: bool = False) -> list:
     "The owner's lines the next hand-over takes, oldest first: [{id, text, files, at}] - `shown`: every one that waits by the box, as his chat draws them."
-    from .store import files_of
-    return [{'id': r['CommentId'], 'at': r['CreatedAt'], 'text': str((k := _kept(r['Body'])).get('text') or ''), 'files': files_of(r), **({'line': r['LineId']} if r.get('LineId') else {}), **({'run': k['run']} if 'run' in k else {})}
+    return [{'id': r['CommentId'], 'at': r['CreatedAt'], **line_said(r), **({'line': r['LineId']} if r.get('LineId') else {}), 'run': _kept(r['Body']).get('run')}
             for r in (kept_rows(store, tid) if not shown else [r for r in store.list_comments(tid, internal=True) if r.get('ActorType') == WAITING_TYPE])]
 def on_him(store, tid: int) -> list:
     "The cards and questions that wait for him on the task (card.waiting) - a stranger's Trust apart: that one keeps every line of his."
@@ -481,6 +481,13 @@ def take_kept(store, tid: int, ids=None, told: bool = True, receipt: bool = True
     from . import events                 # ...each line one event: what the turn that took it is told (events.take)
     if told: events.said(store, tid, [{'id': r['CommentId'], **line_said(r)} for r in got])
     return got
+def unsent(store, tid: int, names) -> None:
+    "His lines (`names`) no agent got, whether they waited or had been handed over: each stays in the chat, and out of what an agent is told."
+    from . import chatlog
+    with store.lock:
+        ids = {c['CommentId'] for c in store.list_comments(tid, internal=True) if c.get('LineId') in names}
+        for kind in (WAITING_TYPE, USER_TYPE):
+            for r in store.take_lines(tid, kind, UNSENT_TYPE, line_said, ids=ids): chatlog.put(store, tid, 'line', r['LineId'], {'at': r['CreatedAt'], **his_line(r)}, at=time.time())
 # A SESSION THAT ENDED UNDER A LINE (failed, closed, idled out) - never "reload the page" (the owner, 2026-11-07): say_line starts a fresh one,
 # which takes the kept line. 'has ended' is what every caller reads it by
 ENDED = 'this assistant session has ended - it starts again with the next line you send'
@@ -1723,7 +1730,7 @@ def new_run(store, tid: int, actor='owner', said: str = ANOTHER) -> bool:
         # ...and what he picked for the agent before it is never this one's
         if lost := [w for w in waiting_lines(store, tid, shown=True) if w.get('run') is not None]:
             from . import waitroom
-            waitroom.run_ended(store, tid, {w['id'] for w in lost}, [w['line'] for w in lost if w.get('line')])
+            waitroom._unsent(store, tid, [w['line'] for w in lost], waitroom.ANOTHER)
     if (saved := store.saved_session(tid)):
         # The next routine run takes its provider and model from the current
         # definition, including when a queued run starts after a restart.

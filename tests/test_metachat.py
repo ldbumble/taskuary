@@ -134,7 +134,7 @@ def test_an_answer_from_the_phone_to_a_question_replaced_since_is_no_answer_to_t
     typed = []
     with mock.patch.object(terminal, 'type_into', side_effect=lambda *a, **k: typed.append(a)):
         said = remote_assistant._tell_answer(s, {'tid': tid, 'target': old['target']}, 'yes', 'owner'); assert 'Send to TQ-' in said and 'Told' not in said
-        assert 'Something waits for you there first' in remote_assistant._run_act(s, remote_assistant.tell_pick(s, tid, 'yes')[1], None)
+        assert 'Something waits for you there first' in remote_assistant._run_act(s, remote_assistant._anyway(s, tid, 'yes')[0][1], None)
     assert not typed and [d['what'] for d in read(c)['decisions'] if d['kind'] == 'question'] == ['Delete the old list?']
 
 

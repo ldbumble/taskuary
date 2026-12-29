@@ -418,7 +418,7 @@ def sent(store, tid: int) -> set:
     from .conversation import ep
     base, out = folder(tid).resolve(), set()
     for c in store.list_comments(int(tid), internal=True):
-        if c.get('ActorType') not in (general.WAITING_TYPE, general.USER_TYPE) or general.is_brief(c): continue
+        if c.get('ActorType') not in (general.WAITING_TYPE, general.UNSENT_TYPE, general.USER_TYPE) or general.is_brief(c): continue
         for f in general.his_line(c)['files']:
             try:
                 p = Path(f).resolve()

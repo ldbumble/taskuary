@@ -328,7 +328,9 @@ def _stands(store, tid: int, target: str, words: str, files, name: str) -> None:
     the road every line of his takes: nothing hands it over again. Sent again (Try again) it is the line it was."""
     from . import chatlog, conversation, general, turnend
     with store.one_write():
-        if chatlog.get(store, tid, name): conversation.hear(store, tid, [name], standing=True)
+        if chatlog.get(store, tid, name):
+            store.take_lines(tid, general.UNSENT_TYPE, general.USER_TYPE, general.line_said, ids={c['CommentId'] for c in store.list_comments(tid, internal=True) if c.get('LineId') == name})
+            conversation.hear(store, tid, [name], standing=True)
         else: general.take_kept(store, tid, {general.wait_line(store, tid, words, files, name)}, told=False, standing=True)
         chatlog.update(store, tid, name, err='', target=target)
         turnend.start(store, tid)
@@ -336,6 +338,7 @@ def not_there(store, tid: int, names, why: str, over: bool = False, err: str = '
     """Lines of his (`names`) the typing says never went in: said under each, its Try again his press - none where the question it answered is `over` - and
     heard by nobody, so nothing reads at work for it."""
     from . import chatlog, conversation, general
+    if not err: general.unsent(store, tid, names)          # ...`err`: it may be there
     conversation.unhear(store, tid, names)
     for n in names: chatlog.update(store, tid, n, err=err or f'Not delivered: {why}', over=over)
     general.answered(tid, every=True, store=store)

@@ -142,6 +142,8 @@ class DevPhoneTests(unittest.TestCase):
             with mock.patch.object(general, 'to_agent') as add: self.assertIn('nothing was sent', ra._tell(self.s, act, 'owner')); add.assert_not_called()
             self.assertEqual([w['text'] for w in general.waiting_lines(self.s, tid, shown=True)], ['mine'], 'one kept for the agent before goes to nobody')
             with self.assertRaises(general.Stale): general.take_line(self.s, tid, 'use Tuesday', forward=True, run=act['sid'], wait=False)
+            with mock.patch.object(general, 'to_agent') as add:          # ...one kept from before a choice named its run is over too
+                self.assertIn('nothing was sent', ra._tell(self.s, {'t': 'tell', 'tid': tid, 'text': 'use Tuesday'}, 'owner')); add.assert_not_called()
 
     def test_an_answer_too_late_is_offered_to_the_run_there_is_and_no_other(self):
         ws.record(self.s, self.tid, f's{self.tid}', 'input_needed', request_id='q1', text='Which branch?', source='hook'); target = ws.status(self.s, self.tid)['requests'][0]['target']

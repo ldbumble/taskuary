@@ -1466,10 +1466,10 @@ def _with_it(store, tid: int, who: str, words: str, out: dict) -> str:
 
 # HIS WORDS TO ONE AGENT, AS A CHOICE UNDER THEM: nothing is delivered until he picks it. An answer its question no longer takes, and a line the
 # Assistant read as one for an agent (devphone.tell), come up as this
-def tell_pick(store, tid: int, words: str, files=None, run: str = None, dev: bool = False) -> tuple:
+def tell_pick(store, tid: int, words: str, files, run: str, dev: bool = False) -> tuple:
     "`run`: the one run it is for (devphone.run), and no other on that task. `dev`: offered in Developer mode, and good in it alone."
     from .store import task_ref
-    return f"Send to {task_ref(tid)} {(store.get_task(tid) or {}).get('Title') or ''}".strip()[:60], {'t': 'tell', 'tid': tid, 'text': words, 'files': list(files or []), **({'sid': run} if run is not None else {}), **({'dev': True} if dev else {})}
+    return f"Send to {task_ref(tid)} {(store.get_task(tid) or {}).get('Title') or ''}".strip()[:60], {'t': 'tell', 'tid': tid, 'text': words, 'files': list(files or []), 'sid': run, **({'dev': True} if dev else {})}
 def _anyway(store, tid: int, words: str, files=None, dev: bool = False) -> list:
     "...for the run the task has as it is offered."
     return [tell_pick(store, tid, words, files, devphone.run(store, tid), dev)] if (store.get_task(tid) or {}).get('Status') in ('open', 'in_progress', 'waiting') else []
@@ -1478,7 +1478,7 @@ def _tell(store, act: dict, actor: str) -> str:
     from . import general
     from .store import task_ref
     tid, words, run, dev = int(act['tid']), str(act.get('text') or ''), act.get('sid'), bool(act.get('dev'))
-    if run is not None and (why := devphone.gone(store, act)): return stuck(store, why, _anyway(store, tid, words, act.get('files'), dev) if not dev or devphone.live() else [])
+    if why := devphone.gone(store, act): return stuck(store, why, _anyway(store, tid, words, act.get('files'), dev) if not dev or devphone.live() else [])
     try: out = general.to_agent(store, tid, words, actor, frm='owner', files=act.get('files') or None, wait=False, forward=True, run=run)
     except ValueError as e: return stuck(store, str(e), _anyway(store, tid, words, act.get('files'), dev))
     return stuck(store, f"Kept for the agent on {task_ref(tid)}: {out['held']}") if out.get('held') else _with_it(store, tid, f'the agent on {task_ref(tid)}', words, out)

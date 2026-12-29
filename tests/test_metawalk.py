@@ -165,6 +165,13 @@ def test_his_new_mail_joins_no_old_task_by_a_common_subject(w):
     m = s._one("SELECT * FROM message WHERE ExternalId='out-1'"); assert m and m['TaskId'] is None and not [x for x in s.list_comments(tid) if 'You replied' in str(x['Body'])]
 
 
+def test_filing_by_subject_reads_the_newest_mail_and_the_closing_check_reads_it_all(w):
+    s, _ = w; mail(s, 'Access request', None, None, '2026-12-01 08:00:00', 'old')
+    with s.one_write():
+        for n in range(400): mail(s, f'Offsite notes {n}', None, None, '2026-12-20 09:00:00', status='ignored')
+    assert s.thread_messages(None, 'Access request') == [] and [m['BodyText'] for m in s.thread_messages(None, 'Access request', whole=True)] == ['old']
+
+
 def test_the_seventh_to_do_ticked_is_news_too(w, monkeypatch):
     s, c = w
     tid = task(s, 'Scanner is down'); mail(s, 'Scanner is down', 'c1', tid); s.set_task_checklist(tid, [f'Step {n}' for n in range(8)], 'owner'); over(monkeypatch, ''); go(c, 'begin'); go(c, 'move', on(c)['id']); assert on(c) is None

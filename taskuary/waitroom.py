@@ -248,8 +248,8 @@ def _handed(store, tid: int, notes: list, how: str, takes: bool = False, into: b
     if ids or told: general.take_kept(store, tid, ids, **({'standing': True} if told and into else {'turn': True} if told else {}))
     # ...typed into a PANE, its own phase says it works from here (a chat's turn and an ACP session's say so themselves, at their end): the
     # start in flight for these lines is over - marked before they were taken, it stayed "working" for good (the recorded walk, 2026-11-11)
-    from . import terminal as term
-    t = next((x for x in list(term.SESSIONS.values()) if x.task_id == tid and x.alive), None)
+    from . import terminal as term, workerstate
+    t = workerstate._live(tid)
     if t is not None and not term.is_acp(t) and not isinstance(t, general.GeneralSession): general.answered(tid, every=True, store=store)
 
 
@@ -277,7 +277,7 @@ def _deliver(store, tid: int, new: int = None, pressed: bool = False, queued: bo
     # ...WORDS PICKED FOR ONE RUN ARE THAT RUN'S (devphone.tell): another on the task by now, whenever it came, and they go to nobody - his to send again
     from . import acpcoding, workerstate
     if lost := [x for x in lines if x['run'] is not None and x['run'] not in ([t.sid] if t else ['', getattr(acpcoding.IDLED.get(tid), 'sid', '')])]:
-        run_ended(store, tid, {x['line'] for x in lost}, [x['name'] for x in lost if x.get('name')])
+        _unsent(store, tid, [x['name'] for x in lost], ANOTHER)
         return _deliver(store, tid, new, pressed, queued)
     # ...WHAT IT ASKS IS READ ONCE, off the run his words were just seen to be for, and both go with them to the end
     req = workerstate.asking_of(store, t) if st == 'asking' else None
@@ -414,10 +414,6 @@ def _deliver(store, tid: int, new: int = None, pressed: bool = False, queued: bo
 
 
 ANOTHER = 'the run you picked it for has ended'
-def run_ended(store, tid: int, ids: set, names: list) -> None:
-    "Kept lines picked for a run that is over go to nobody - his to send again."
-    from . import general
-    general.take_kept(store, tid, ids, told=False); _unsent(store, tid, names, ANOTHER)
 UNSURE = 'Could not confirm. Check the terminal.'
 def _unsent(store, tid: int, names: list, why: str) -> None:
     "Lines of his that no agent got: said under each, and in the phone chat one came from."

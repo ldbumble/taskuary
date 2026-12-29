@@ -1716,6 +1716,7 @@ def _acp_sig(launch: dict, cwd, env: dict) -> tuple:
 # only the CLI's own "No conversation found with session ID: ..." and the turn never ran): where the caller can carry the task over to a fresh
 # one (`fresh_if_gone`), a resume the agent refuses opens a new conversation, said in one plain line, and the client says so (`fresh_from`)
 GONE_LINE = 'Started a fresh session - the old one was gone.'
+SHUT_LINE = 'Started a fresh session - the old one would not open again.'      # ...it may still be there: refused twice for another reason (_acp_open)
 # ...ON EVERY ROAD (the general chat's ACP and command-line turns, a coding pane's terminal): the CLI's own words for a conversation it no longer
 # has - a message format, read as structure (claude 2.1.326's; codex's, out of its binary) - never shown, said instead as GONE_LINE (said_afresh)
 _GONE = re.compile(r'No conversation found with session ID|No saved session found with ID|no rollout found for (?:thread|conversation) id|thread not found:', re.I)
@@ -1723,7 +1724,7 @@ def gone(text) -> bool: return bool(_GONE.search(str(text or '')))
 
 class Gone(RuntimeError):
     "The CLI no longer has the conversation the turn resumed: nothing ran, and the caller carries the task over to a fresh one (general.Session)."
-    def __init__(self, resume=''): super().__init__(GONE_LINE); self.resume = resume or ''
+    def __init__(self, resume='', line=GONE_LINE): super().__init__(line); self.resume = resume or ''
 
 def said_afresh(store, task_id, line: str = GONE_LINE) -> None:
     "The one plain line every road says when its conversation was gone and a fresh one carries the task on - Taskuary's note, never the CLI's error."
@@ -1823,14 +1824,15 @@ def prime_adapters(wait: float = PRIME_AFTER) -> list:
 _prime_adapters = prime_adapters      # ...the real one, for its own test (tests/conftest.py turns priming off for every server a test starts)
 
 
-def _acp_open(name: str, launch: dict, cwd, env: dict, resume, timeout, trace, fresh_if_gone: bool = False, base: dict = None):
+def _acp_open(name: str, launch: dict, cwd, env: dict, resume, timeout, trace, fresh_if_gone: bool = False, base: dict = None, again: bool = False):
     """A connected session, ready for a prompt: started, initialized, the conversation opened (resumed where there is one),
     its mode, model and effort set. ACPStartError for anything before the session exists - nothing has run, so run_cli tries once
     more, then says so. `base`: the environment with nothing of this task in it - given, claude's adapter runs on it (one started
-    ahead where there is one) and the task's own part rides with its session."""
+    ahead where there is one) and the task's own part rides with its session. `again`: the second try at a conversation that would not reopen."""
     # ...EACH PHASE OF A START TIMED, in the log (the owner, 2026-11-22: "still takes 40 seconds" under "Waiting for the agent to start"): spawn,
     # connect, session - so where a slow start spends its seconds is read, never guessed
     t0, at, tid = time.time(), {}, (env or {}).get('TASKUARY_TASK') or None
+    given = launch, env
     from .agenttools import acp_servers, own_file
     mcp = acp_servers(env) if launch.get('mcp') else []          # ...the task's own, before a spare's base environment stands in for it
     # ...or, where its CLI starts none of those, the file of its own it reads them from - there for as long as this session is (own_file)
@@ -1862,8 +1864,16 @@ def _acp_open(name: str, launch: dict, cwd, env: dict, resume, timeout, trace, f
             if resume and (caps.get('loadSession') or client.can_resume()):
                 try: client.load_session(resume, cwd, mcp, meta=launch['meta'], dirs=launch.get('dirs'), system=launch.get('system'))
                 except acp_mod.ACPAgentError as e:
-                    if not fresh_if_gone or _SIGNED_OUT.search(str(e)): raise
+                    if not fresh_if_gone or failure_of(name, str(e)): raise          # ...a sign-in or a limit is no word on the conversation: kept
+                    # ...ONLY ITS CLI SAYS A CONVERSATION IS GONE (gone): refused for any other reason - a busy file, no answer in time - it is
+                    # opened once more on an adapter of its own, and what he said in it stands. Refused there too, his task still goes on: afresh,
+                    # said as that
+                    if not (over := gone(str(e))) and not again:
+                        logger.info(f'acp: {name} did not reopen {resume} ({str(e)[:160]}) - once more')
+                        client.close()
+                        return _acp_open(name, given[0], cwd, given[1], resume, timeout, trace, fresh_if_gone=True, base=base, again=True)
                     logger.info(f'acp: {name} could not reopen {resume} ({str(e)[:160]}) - a fresh conversation instead')
+                    client.fresh_line = GONE_LINE if over else SHUT_LINE
                     client.new_session(cwd, mcp, meta=launch['meta'], dirs=launch.get('dirs'), system=launch.get('system')); client.fresh_from = resume      # the caller says it once (said_afresh)
             else:
                 if resume: trace('progress', 'acp', f'{name} cannot reload a session; starting a fresh one')
@@ -1956,7 +1966,7 @@ def _steer_beside(client, told: list, words: str) -> str:
 
 
 def tell_rest(store, task_id, told: list, client=None) -> None:
-    """A no's reason the turn did not take in (`told`, and what `client` was left carrying - acp.prompt goes on from it CARRY_MAX times), kept
+    """A no's reason the turn did not take in (`told`, and what `client` was left carrying - acp.prompt goes on from it while its agent does), kept
     as an event its agent's next turn is told - never a turn of its own."""
     told.extend({'words': w, 'tell': True} for w in getattr(client, 'carry', None) or ())
     if client is not None: client.carry = []
@@ -1992,6 +2002,35 @@ def sandbox_fact(u: dict, cli: str = 'Codex') -> str:
             "is the sandbox's answer, not the server's - nothing outside it was reached. The same command asked to run outside the sandbox is his "
             "one card: his press runs it in this folder, and one that keeps listening (a server) stays up for this task, its link on that card; "
             "a system connected to Taskuary is read with its own tools.")
+def turn_gate(client, ctx: dict, trace, held: dict, told: list, saying=None) -> tuple:
+    """HOW A TURN OVER ACP IS JUDGED AND ANSWERED, BUILT ONCE FOR EVERY ROAD (run_acp; a coding session's, acpcoding._gated - its own copy steered
+    nothing: his no, and what his press ran, reached a coding agent only at its next turn). `ctx`: gate.answerer's. -> (permit, walled): `permit`
+    answers a permission, what a no says going INTO the turn at work, else at its next (`told`); `walled(u)` reads an update for a command its
+    sandbox or a folder Taskuary's wall refused (sandbox_fact, readgate.refused), said the same way once a turn, and remembered on its task: the
+    same command asked again outside the sandbox is his one card (gate.outside). `saying(words)`: hears what is about to be steered in."""
+    from . import gate, presswait, readgate, sandbox
+    store, tid, cli, said, lines = ctx.get('store'), ctx.get('task_id'), str(ctx.get('cli') or ''), [], {}
+    def steer(words: str) -> str:
+        if presswait.holding(at=(store, tid)): return ''
+        if saying and client.can_steer(): saying(words)
+        return _steer_beside(client, told, words)
+    def walled(u: dict) -> None:
+        if not (cli == 'codex' or sandbox.on()): return
+        t, i = gate.tool_of(u), str(u.get('toolCallId') or '')
+        if t['command'] and i: lines[i] = t['command']
+        cmd = lines.get(i) or t['command']
+        # ...the wall refused it at a folder of his: that folder's card, his press the way on - or the fact, where no yes opens it; either is its answer
+        try: fact = gate.reason(readgate.refused(store, tid, str(ctx.get('sid') or ''), u, write=t['kind'] == 'edit', cmd=cmd, cwd=ctx.get('cwd')))
+        except Exception as e: fact = ''; logger.warning(f'acp: task {tid} - no card for a folder the wall refused: {e}')
+        if not fact:
+            if not (fact := sandbox_fact(u, cli.capitalize())): return
+            gate.sandboxed(tid, cmd)
+        if said: return
+        said.append(fact)
+        if not steer(fact): told.append({'words': fact, 'tell': True})
+    return gate.answerer({**ctx, 'steer': steer}, trace, held, told), walled
+
+
 def run_acp(profile: dict, prompt: str, trace, resume: str = None, cancel=None, extra_env: dict = None, store=None):
     """One headless turn over ACP. Returns (result, session_id, diff) - run_cli's own contract, so
     nothing upstream can tell which road a run took.
@@ -2005,7 +2044,7 @@ def run_acp(profile: dict, prompt: str, trace, resume: str = None, cancel=None, 
     profile = with_cmd(profile, store); name = profile['cmd']
     launch, cwd, keep = acp_launch(profile), _long(profile.get('cwd')), profile.get('keep_alive')
     env, base = _over(spawn_env(profile, extra_env), launch['env']), acp_base(profile, launch)
-    from . import clipool, gate as gate_, presswait
+    from . import clipool
     sig = _acp_sig(launch, cwd, env)
     opener = lambda: acp_mod.Conversation(_acp_open(name, launch, cwd, env, resume, profile.get('timeout'), trace, fresh_if_gone=True, base=base), sig)
     conv = clipool.take(keep, sig, opener, resume) if keep else opener()      # ...its turn read opening from its start where none was up (general.cold)
@@ -2015,7 +2054,7 @@ def run_acp(profile: dict, prompt: str, trace, resume: str = None, cancel=None, 
     if isinstance(getattr(client, 'fresh_from', None), str) and not conv.turns:
         client.fresh_from = None
         if not keep: client.close()
-        raise Gone(resume)
+        raise Gone(resume, getattr(client, 'fresh_line', GONE_LINE))
     trace('prompt', 'prompt_sent_to_agent', prompt)
     trace('tool', 'cli', f"{name} over acp{' via ' + launch['adapter'] if launch['adapter'] else ''} cwd={cwd or os.getcwd()}"
                          + (f' resume={resume}' if resume else '') + (f' live={keep}' if keep else ''))
@@ -2024,8 +2063,7 @@ def run_acp(profile: dict, prompt: str, trace, resume: str = None, cancel=None, 
     steps = ACPSteps(trace, name)
     ctx_store, task_id = _RUN.get()
     gstore = store if store is not None else ctx_store
-    gate = gate_.answerer({'store': gstore, 'task_id': task_id, 'cli': _cli_name(name), 'cwd': cwd, 'sid': client.session_id,
-                           'steer': lambda w: '' if presswait.holding(at=(gstore, task_id)) else _steer_beside(client, told, w)}, trace, held, told)
+    gate, walled = turn_gate(client, {'store': gstore, 'task_id': task_id, 'cli': _cli_name(name), 'cwd': cwd, 'sid': client.session_id}, trace, held, told)
     # ...THE AGENT'S OWN UPDATES ARE THE CHAT'S RECORD (the owner, 2026-11-23): a run for a task's chat (a trace that takes them: general's
     # `visible.acp`) hands each one in as it comes, before its trace's echo - drawn as the agent sent it, one row per call patched in place
     # ...and a permission asked is the call's own update too (its toolCall): onto its row, the agent's options with it, before the answer
@@ -2034,31 +2072,7 @@ def run_acp(profile: dict, prompt: str, trace, resume: str = None, cancel=None, 
         steps.asked(params.get('toolCall'))
         if callable(raw) and (u := acp_mod.asked_update(params)): raw(u)
         return gate(params)
-    client.on_update, client.permit = (lambda u: (raw(u), steps(u))) if callable(raw) else steps, permit
-    # ...and a command Codex's sandbox refused (sandbox_fact) is said so INTO the turn at work (its steering), else at its next turn by the one
-    # road - off the reader's thread, which the steer's own answer comes in on - and remembered on its task: the same command asked again,
-    # outside the sandbox, is his one card (gate.outside)
-    from . import sandbox
-    if _cli_name(name) == 'codex' or sandbox.on():
-        def heard(u, seen=client.on_update, once=[], lines={}):
-            seen(u)
-            if (c := gate_.tool_of(u)['command']) and (i := str(u.get('toolCallId') or '')): lines[i] = c
-            # ...the wall refused it at a folder of his: that folder's card, his press the way on - or the fact, where no yes opens it; either is its answer
-            from . import readgate
-            try: got = gate_.reason(readgate.refused(gstore, task_id, client.session_id, u, write=gate_.tool_of(u)['kind'] == 'edit',
-                                                        cmd=lines.get(str(u.get('toolCallId') or '')) or gate_.tool_of(u)['command'], cwd=cwd))
-            except Exception as e: got = ''; logger.warning(f'acp: task {task_id} - no card for a folder the wall refused: {e}')
-            if not (fact := got):
-                if not (fact := sandbox_fact(u, _cli_name(name).capitalize())): return
-                gate_.sandboxed(task_id, lines.get(str(u.get('toolCallId') or '')) or gate_.tool_of(u)['command'])
-            if once: return
-            once.append(fact)
-            def say():
-                try: got = client.steer(fact) if client.can_steer() else ''
-                except Exception as e: got = str(e)
-                if got != 'injected': told.append({'words': fact, 'tell': True})
-            threading.Thread(target=say, daemon=True, name='acp-sandbox-fact').start()
-        client.on_update = heard
+    client.on_update, client.permit = (lambda u: (callable(raw) and raw(u), steps(u), walled(u))), permit
     with _CLI_CHILDREN_LOCK: _CLI_CHILDREN.add(client.p)
     over = threading.Event()             # this turn has ended, however it ended
     if cancel is not None:

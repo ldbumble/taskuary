@@ -19,12 +19,6 @@ from loguru import logger
 TURN = "TASKUARY: the check-back you set on this task is due - {what}."
 
 
-# Part of the agent's delivery receipt. No model call, extra turn or timer from the send path.
-def after_send() -> str:
-    from .shipped import prompt
-    return prompt('sent-follow-up')
-
-
 AGENT = 'agent'                                     # the reason of the check its agent set itself; a promise's is 'o<OwedId>'
 BOOT = f'{os.getpid()}.{time.time_ns()}'            # this run of the app: a claim of another run is one a stop left, its outcome unknown
 
@@ -109,6 +103,13 @@ def cancel(store, tid: int, actor: str = 'owner') -> dict:
     _sync(store, tid, actor)
     store.audit('task', int(tid), 'check_back_cancelled', actor, detail={'at': t['CheckBackAt'], 'what': t.get('CheckBackWhat') or ''})
     return {'ok': True, 'cancelled': True}
+
+
+def held(store, task) -> str:
+    "Why the check-back due on `task` has not come: the day's ceiling for what starts by itself (brainroute.auto_held) - what its chip says; '' where nothing holds it so."
+    from . import brainroute
+    at = (of_task(task) or {}).get('at')
+    return brainroute.auto_held(store) if at and at <= _stamp() else ''
 
 
 def may_speak(store, tid) -> bool:

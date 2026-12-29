@@ -243,9 +243,6 @@ def _card(e) -> str:
     # ...AND WHOSE PRESS IT WAS, FROM HIS DECISION ON THE ROW (the walk, 2026-12-16: told only "Sent the reply", the agent wrote him "Taskuary sent
     # the reply"): his press, said apart from whether it went
     if his: said += ' - by his press'
-    if e.get('sent_message'):
-        from .checkback import after_send
-        said += ' ' + after_send()
     return f'{head}: {said}' + (f' - by {by}' if by in ('agent', 'assistant') and s != 'pending' else '')
 
 
@@ -354,6 +351,9 @@ def came_under(store, tid: int) -> bool:
     for r in store._rows("SELECT Id, Key FROM event WHERE TaskId=? AND Kind='card'", (int(tid),)):
         lo, hi = span.get(k := r['Key'].split(':')[1], (r['Id'], r['Id'])); span[k] = (min(lo, r['Id']), max(hi, r['Id']))
     return any(lo < m < hi for m in ms for lo, hi in span.values())
+
+
+@_safe
 def card(store, r: dict) -> None:
     """A card's state as the store just wrote it (store._poke_review - every road that raises, presses, sends, greys or fails a card goes
     through there): one event per state it reaches, a state being what its event says (_state) - a draft rewritten in place, or a line added
@@ -366,8 +366,7 @@ def card(store, r: dict) -> None:
     # "up for his press again" - it had never been anything else)
     came_back = bool(olds) and (olds[-1].get('state') != 'pending' or bool(olds[-1].get('error')))
     body['back'] = came_back and body['state'] == 'pending' and not body['error']
-    # A receipt recorded before the follow-up hint was added is still the same delivery.
-    if olds and _card(olds[-1]) == _card({**body, 'sent_message': olds[-1].get('sent_message')}): return
+    if olds and _card(olds[-1]) == _card(body): return
     # Older settled failures omitted the pressed edit. Enrich rereads without replaying an unchanged failure.
     if olds and body['state'] == 'failed' and body['final'] and not olds[-1].get('final'):
         if _card(olds[-1]) == _card({**body, 'final': '', 'picked': ''}): return
@@ -412,7 +411,6 @@ def _state(store, r: dict) -> dict | None:
     return dict(**({'file': f} if isinstance(f, str) and f else {}), **_asked(store, r), rid=rid, what=label, status=r.get('Status'), state=v['state'], mark=v['mark'], said=v['words'], note='' if by_line else v['aside'], by=r.get('DecidedBy'),
                 final=final, picked=_picked(r, final), error=bool(v['error']), **({'answers': answers} if answers else {}), words=_words(r) if v['state'] == 'pending' else '',
                 back=False, **_went(store, r, v),
-                **({'sent_message': True} if card.sent(r) and r.get('Kind') != 'action' and not r.get('Batch') else {}),
                 # ...and a command his press ran that failed, as it ended: its exit code, its folder, the end of what it printed (shellgate.came_of)
                 **({'ran': x} if v['state'] == 'failed' and r.get('Kind') == 'action' and (x := __import__('taskuary.shellgate', fromlist=['x']).failed_as(store, r)) else {}))
 

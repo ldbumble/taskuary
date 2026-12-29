@@ -595,9 +595,8 @@ def world(tmp_path, monkeypatch):
 
 
 def told(w, words) -> int:
-    "How many times `words` reached the agent as news: in a call's answer it read, or in a turn's prompt - past the goal each prompt opens on (his last line)."
-    from taskuary.shipped import prompt
-    news = lambda p: str(p or '').rsplit(prompt('task-follow-up'), 1)[-1]
+    "How many times `words` reached the agent as news: in a call's answer it read, or in a turn's prompt - past the line of his that each prompt's goal is headed with."
+    news = lambda p: '\n'.join(x for x in str(p or '').splitlines() if not x.startswith('His latest line: '))
     return sum(words in str(e.get('answer') or '') for e in w.events('call')) + sum(words in news(e.get('prompt')) for e in w.events('turn'))
 def told_once(w, words, secs=25):
     until(lambda: told(w, words), secs); until(lambda: not w.page()['working'], 15); time.sleep(1)

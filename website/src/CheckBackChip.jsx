@@ -13,7 +13,7 @@ import { checkBackLine, checkBackOf } from "./checkBack.js";
 export default function CheckBackChip({ task, onChanged = null, sx }) {
   const cb = checkBackOf(task), [gone, setGone] = useState(""), [err, setErr] = useState("");
   if (!cb || gone === cb.at) return null;
-  const line = checkBackLine(cb.at);
+  const line = checkBackLine(cb.at, undefined, cb.held);
   if (!line) return null;
   // ...gone at his press (the owner, 2026-12-14: "all buttons instant"), and back with why where the cancel did not take
   const cancel = async () => {
@@ -22,7 +22,7 @@ export default function CheckBackChip({ task, onChanged = null, sx }) {
     catch (e) { setGone(""); setErr(e?.response?.data?.detail || "That did not cancel - try again."); }
   };
   return <Box component="span" data-tq-check-back={cb.at} sx={{ display: { xs: "none", md: "inline-flex" }, alignItems: "center", gap: 0.5, minWidth: 0, flexShrink: 0, ...sx }}>
-    <AttachChip name={line} title={cb.what ? `${line}: ${cb.what}` : line} icon={<AlarmIcon sx={{ fontSize: 13, color: "var(--tq-link, #55697a)", flexShrink: 0 }} />}
+    <AttachChip name={line} title={[cb.what ? `${line}: ${cb.what}` : line, cb.held].filter(Boolean).join(" - ")} icon={<AlarmIcon sx={{ fontSize: 13, color: "var(--tq-link, #55697a)", flexShrink: 0 }} />}
       onRemove={cancel} aria-label={line} />
     {err && <Box component="span" role="alert" sx={{ fontSize: 11, color: "var(--tq-danger, #7a2f3c)" }}>{err}</Box>}
   </Box>;

@@ -43,6 +43,7 @@ export const slotsOf = (card) => Object.fromEntries([card?.row, ...(card?.rows |
 
 // ...said the same way in its row and in the line: what he is asked, then whose task it is
 export const wants = (d) => { const w = String(d.what || "").trim(); 
+  if (d.sort === "trust") return w;            // ...a whole sentence already, and nothing he approves
   if (d.sort === "permit") return `Its terminal asks your permission${w ? `: ${w}` : ""}`;
   return d.kind === "question" ? w || "It has a question" : d.state === "check" ? `Check whether ${w} went up` : d.state === "failed" ? `Look at ${w || "its next step"}: it did not go` : `Approve ${w || "its next step"}`; };
 

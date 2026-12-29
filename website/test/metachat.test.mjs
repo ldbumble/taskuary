@@ -67,6 +67,7 @@ test("a letter keeps its Don't send: its to-do is read off its own row", () => {
 test("its words: what he is asked, and the top in one sentence", () => {
   assert.equal(wants(A), "Approve the email to gail@northwind.example"); assert.equal(wants(Q), "Which plan should I renew?");
   assert.equal(wants(d("rv1", "approval", { what: "the LinkedIn post", state: "check" })), "Check whether the LinkedIn post went up");
+  assert.equal(wants(d("t1", "approval", { sort: "trust", what: "You have not trusted Gail Moreno yet: nothing runs on this until you do." })), "You have not trusted Gail Moreno yet: nothing runs on this until you do.");
   assert.equal(wants(d("p1", "approval", { sort: "permit", what: "Run npm install" })), "Its terminal asks your permission: Run npm install");
   assert.deepEqual(headline({ working: [1, 2], decisions: [A, B], on_you: 2 }), { needs: "Two things need you.", rest: "2 agents are working." });
   assert.deepEqual(headline({ working: [1], decisions: [], on_you: 1 }), { needs: "One thing needs you.", rest: "1 agent is working." });

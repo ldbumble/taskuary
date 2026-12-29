@@ -191,13 +191,13 @@ test("an answer whose send failed and its Try again both name the one question i
 
 test("Try again on a line read back from the server sends its files with it", async () => {
   const { mount } = await page(), posts = []; let v = null;
-  const failed = { kind: "line", id: "l7", at: "2026-12-01 09:05:00", text: "Basic", files: ["C:/home/attachments/plans.txt"], err: "Not delivered: the agent ended first" };
+  const failed = { kind: "line", id: "l7", at: "2026-12-01 09:05:00", text: "Basic", files: ["C:/data/attachments/plans.txt"], err: "Not delivered: the agent ended first" };
   globalThis.__READ = async () => ({ data: list(91, [mail, failed]) });
   globalThis.__POST = (u, b) => { if (/assistant\/messages$/.test(u)) posts.push(b); return Promise.resolve({ data: { kept: true } }); };
   try {
     v = mount({ TaskId: 7, Kind: "general", Status: "open", Title: "Renew the plan" }); await wait(150);
     v.el.querySelector("[data-tq-try-again]").click(); await wait(250);
-    assert.deepEqual(posts.map((p) => [p.line_id, p.text, p.attachments]), [["l7", "Basic", ["C:/home/attachments/plans.txt"]]]);
+    assert.deepEqual(posts.map((p) => [p.line_id, p.text, p.attachments]), [["l7", "Basic", ["C:/data/attachments/plans.txt"]]]);
   } finally { globalThis.__POST = null; v?.end(); forget(7); }
 });
 

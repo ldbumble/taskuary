@@ -653,7 +653,7 @@ def _clean(html, pics=False, every=True):
 
 def _header_marks(m: dict) -> dict:
     """What a Graph message's own headers say: an auto-reply (never triaged) and who sent it before a model has read it."""
-    from .autoreply import from_headers, headers
+    from .autoreply import from_headers, headers, is_bounce
     from .categories import header_mark, header_words
     from . import mailauth
     h = headers(m)
@@ -662,7 +662,7 @@ def _header_marks(m: dict) -> dict:
     try: v = mailauth.verdict((m or {}).get('internetMessageHeaders'), internal=True)
     except Exception as e: v = 'none'; logger.warning(f'mail auth unreadable on {(m or {}).get("id")}: {e}')
     from .unsubscribe import parse as unsub    # a list's own way off it, for the FYI card's Unsubscribe (unsubscribe.py)
-    return {**({'auto_reply': True} if from_headers(h) else {}), **({'sender_class': hm[0], 'header_says': header_words(*hm)} if hm[0] else {}),
+    return {**({'auto_reply': True} if from_headers(h) else {}), **({'bounce': True} if is_bounce(h) else {}), **({'sender_class': hm[0], 'header_says': header_words(*hm)} if hm[0] else {}),
             **({'auth': v} if v != 'none' else {}), **({'unsub': u} if (u := unsub(h)) else {})}
 
 

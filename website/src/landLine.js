@@ -1,4 +1,4 @@
-import { EASE, STEP, gliderOf } from "./chatGlide.js";
+import { gliderOf } from "./chatGlide.js";
 
 // A LINE ON THE RIGHT LANDS WHERE IT STANDS (the owner, 2026-12-24: "it gets bigger, and then it gets smaller as it lands ... don't move it, don't jump it"):
 // drawn in its own place a little larger, it settles to its size - and one that waited for the agent, grey over the box until it was heard, fills in as
@@ -67,19 +67,5 @@ export const floatUp = (el, done, top = null) => {
   // Show the real controls as soon as focus enters the prompt.
   el.addEventListener("focusin", finish);
   return down;
-};
-// THE BOX GIVES BACK ITS LINES WITHOUT A SNAP: a long prompt sent, it went from four lines to one in a frame. It is one
-// line at once, ready for his next words; what is drawn draws in to that size. `was`: the box as he sent it
-export const boxDrawsIn = (box, was) => {
-  const now = box?.getBoundingClientRect(), by = was && now ? was.height - now.height : 0;
-  if (by < 4 || !box.animate || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-  const foot = box.parentElement, f = foot.getBoundingClientRect(), shell = document.createElement("div"), over = { duration: STEP, easing: EASE };
-  shell.className = "tq-box-shell"; shell.setAttribute("aria-hidden", "true");
-  Object.assign(shell.style, { left: `${now.left - f.left}px`, width: `${now.width}px`, bottom: `${f.bottom - now.bottom}px`, height: `${now.height}px` });
-  foot.prepend(shell); box.setAttribute("data-tq-draws-in", "");
-  // ...its tools stand at its foot, one line or many (growBox.css), so they stay where they are; in a narrow box the pills come down with its edge
-  if (box.hasAttribute("data-tq-narrow")) box.querySelector(":scope > .tq-aui-attachments")?.animate([{ translate: `0 ${-by}px` }, { translate: "0 0" }], over);
-  const end = () => { shell.remove(); if (!foot.querySelector(".tq-box-shell")) box.removeAttribute("data-tq-draws-in"); };
-  shell.animate([{ height: `${was.height}px` }, { height: `${now.height}px` }], over).finished.then(end, end);
 };
 export const landed = (id) => { lines.delete(String(id)); };

@@ -28,9 +28,10 @@ function Sender({ doc }) {
   </header>;
 }
 
-function OtherMail({ row, render }) {
-  const [open, setOpen] = useState(false);
-  return <details onToggle={e => setOpen(e.currentTarget.open)}>
+export function OtherMail({ row, render }) {
+  // ...what he sent is read as it opens
+  const [open, setOpen] = useState(row.Direction === "out");
+  return <details open={open} onToggle={e => setOpen(e.currentTarget.open)}>
     <summary>{row.Direction === "out" ? "You" : row.FromName || row.FromEmail || "Unknown sender"}
       {row.SentAt && <time>{fmtDateTime(row.SentAt)}</time>}
       <span>{row.Subject}</span>
@@ -39,7 +40,9 @@ function OtherMail({ row, render }) {
   </details>;
 }
 
-export default function FyiMail({ doc, render }) {
+// `apart`: his own mails on it are drawn beside it (assistantCards.OwnSent)
+export default function FyiMail({ doc, render, apart = false }) {
+  const others = (doc.Thread || []).filter((r) => !apart || r.Direction !== "out");
   const [original, setOriginal] = useState(null);
   const [expanded, setExpanded] = useState(false);
   const [error, setError] = useState(false);
@@ -74,9 +77,9 @@ export default function FyiMail({ doc, render }) {
     <Attachments messageId={doc.MessageId} canFetch={mentionsPicture(mail.BodyText)} dense
       bare={!raw ? { remote: remotePicture(mail.BodyText) } : null} />
     {!!mail.Chain?.length && !(expanded && raw !== read) && <MailChain chain={mail.Chain} links={mail.Links} />}
-    {!!doc.Thread?.length && <section className="fyi-mail-thread" aria-label="Other messages in this conversation">
-      <strong>Also in this conversation · {doc.Thread.length}</strong>
-      {doc.Thread.map(row => <OtherMail key={row.MessageId} row={row} render={render} />)}
+    {!!others.length && <section className="fyi-mail-thread" aria-label="Other messages in this conversation">
+      <strong>Also in this conversation · {others.length}</strong>
+      {others.map(row => <OtherMail key={row.MessageId} row={row} render={render} />)}
     </section>}
   </article>;
 }

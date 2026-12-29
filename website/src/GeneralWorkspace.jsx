@@ -48,7 +48,7 @@ import { LocalFiles, Md, TaskLinks } from "./md.jsx";
 import { Words } from "./Words.jsx";
 import { HeadMark } from "./SourceMark.jsx";
 import { glider, gliderOf } from "./chatGlide.js";
-import { boxDrawsIn, cameIn, floatUp, landing as landingOf, landed, seats, sent as lineSent, waitedFor } from "./landLine.js";
+import { cameIn, floatUp, landing as landingOf, landed, seats, sent as lineSent, waitedFor } from "./landLine.js";
 import { SkillNames, useSkillNames } from "./skillNames.js";
 import { skillTurn } from "./skillLinks.js";
 import PublishedPages from "./PublishedPages.jsx";
@@ -811,9 +811,9 @@ function AssistantThread({ task, onAsked, onStop, selectionRef, attachmentsRef, 
     const { text: w, taken } = withPicks(typed && given == null ? Object.values(listNow.current?.asked || {}).flat() : [], typed);
     const things = given == null ? boxPicks.list : own.things || [];
     if (!w && !files.length) return;
-    // ...the box as he sent it: his line comes up from behind it, and it draws in to one line (landLine)
+    // Remember the launch position for the outgoing message.
     const g = gliderOf(viewport.current), box = viewport.current?.closest(".tq-aui-thread")?.querySelector(".tq-aui-composer"), boxAt = box?.getBoundingClientRect();
-    if (g && boxAt) { g.look(); g.lands(); g.box = boxAt.top; requestAnimationFrame(() => boxDrawsIn(box, boxAt)); }
+    if (g && boxAt) { g.look(); g.lands(); g.box = boxAt.top; }
     if (given == null) c.setText("");
     if (given == null && files.length) onClearAttachments(null);
     if (target) onAnswering?.(target);
@@ -925,8 +925,6 @@ function AssistantThread({ task, onAsked, onStop, selectionRef, attachmentsRef, 
       if (entries.some(({ target }) => target === v)) fitMedia();
       g.bare(settle); near(true);
     });
-    // ...and when the VIEW itself gets shorter - the box under it grew a line as he typed - as when the chat gets longer (the recorded walks,
-    // 2026-11-11: 14 px behind its end for a beat each time)
     // ...AND A LINE HE OPENS OR SHUTS HIMSELF ("Show all" / "Show less", ArrivedWords) is his move, never the chat's own growth or fold: the end lets
     // go, and what he pressed stays where it stood - the line's top as it opens, its toggle as it shuts (the owner, 2026-11-25: Show less "reloaded
     // the page" - held at the end, the chat kept its old height over nothing for a beat, a blank view, then dropped back to the top)

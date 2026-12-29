@@ -1438,18 +1438,24 @@ COMPOSER = DEEP + r'''
     for (let n = up(w); n && n !== document; n = up(n)) if (n.nodeType === 1 && deepIn(n, CTL).some((b) => plain(b, w))) return n;
     return document.body; };
   const sendsOf = (w) => { const f = formOf(w);
-    if (f) return { form: true, list: deepIn(f, CTL).filter((b) => b.type === 'submit' && formOf(b) === f && seen(b)) };
+    // ...a <form> whose Post is no submit control (X, 2026-12-29) is read as a page with none: what its words turn on sends it
+    const subs = f ? deepIn(f, CTL).filter((b) => b.type === 'submit' && formOf(b) === f && seen(b)) : [];
+    if (subs.length) return { form: true, list: subs };
     return { form: false, list: deepIn(scopeOf(w), CTL).filter((b) => plain(b, w)) }; };
   const before = (a, b) => !!(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
   const titleBox = (w) => { const ts = deepIn(scopeOf(w), 'input').filter((e) => writable(e) && ['text', ''].includes(e.type) && before(e, w));
     const req = ts.filter((e) => e.required || e.getAttribute('aria-required') === 'true'); return (req.length === 1 ? req : ts.length === 1 ? ts : [])[0] || null; };
-  const bare = (x) => String(x || '').replace(/\s+/g, '');
+  // ...a site shows a link without its scheme ("taskuary.com/email/"): a post that was up read as never seen (2026-12-29)
+  const bare = (x) => String(x || '').replace(/\bhttps?:\/\/(www\.)?/gi, '').replace(/\s+/g, '');
   const boxy = (e) => e.isContentEditable || /^(TEXTAREA|INPUT|SELECT|SCRIPT|STYLE|TEMPLATE|NOSCRIPT|TITLE)$/.test(e.tagName);
   const carrying = (words) => { const want = bare(words); if (!want) return [];
     const all = deepAll('body *').filter((e) => !boxy(e) && seen(e) && bare(e.textContent).includes(want));
     return all.filter((e) => !all.some((x) => x !== e && within(e, x))); };
   const permalink = (e) => { const a = e.closest('a[href]'); if (a) return a.href;
-    const box = e.closest('article, [role=article], li'), own = box && [...box.querySelectorAll('a[href]')].find((l) => l.querySelector('time') || l.rel === 'bookmark');
+    const box = e.closest('article, [role=article], li'), ls = box ? [...box.querySelectorAll('a[href]')] : [];
+    // ...its date's link, else the first on this site that names one post by its id: a site need not mark the date as one
+    const own = ls.find((l) => l.querySelector('time') || l.rel === 'bookmark')
+      || ls.find((l) => { const p = l.pathname.split('/').filter(Boolean); return l.host === location.host && p.length > 2 && /\d{8,}$/.test(p[p.length - 1]); });
     return own ? own.href : ''; };
   const fileBox = (w) => { const mine = deepIn(scopeOf(w), 'input[type=file]'), all = deepAll('input[type=file]'); return (mine.length ? mine : all.length === 1 ? all : [])[0] || null; };'''
 FIELDS = r'''(want) => {

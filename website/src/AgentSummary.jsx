@@ -59,7 +59,7 @@ export function PromptBox({ words, pics, busy = false, onSend = null, placeholde
   return <OneBox rootProps={{ "data-tq-prompt-box": "", onSubmit: (e) => { e.preventDefault(); go(); }, ...pics.drop, style: { flexShrink: 0, minWidth: 0 } }}
     onFiles={pics.add} accept={pics.files ? undefined : IMAGE_ACCEPT} attachBusy={pics.busy} attachTitle={`Attach ${pics.files ? "a file" : "an image"} - or paste or drop one here`}
     chips={any ? <>{chips}{fileChips(pics, cannot)}{fileState(pics)}</> : null}
-    input={<Words words={words} className="tq-aui-input" ref={inputRef} {...boxAttrs} rows={1} disabled={busy} autoFocus={autoFocus}
+    input={<Words words={words} className="tq-aui-input" ref={inputRef} {...boxAttrs} disabled={busy} autoFocus={autoFocus}
       onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent?.isComposing) { e.preventDefault(); go(); } }}
       placeholder={placeholder} aria-label={label} />}
     onMic={micInto(words.set)} extra={extra} words={words} suggest={onSend && !busy ? { where, taskId, picks } : null}

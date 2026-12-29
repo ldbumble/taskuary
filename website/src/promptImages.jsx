@@ -161,16 +161,17 @@ const isChip = (c) => React.isValidElement(c) && c.type === AttachChip;
 // ...a box hands its chips in fragments ({came}{his files}): read through them, or no chip was counted and "+N more" never came - the rest ran
 // off the box's edge, out of sight and out of reach of their x
 const flat = (children) => React.Children.toArray(children).flatMap((c) => (React.isValidElement(c) && c.type === React.Fragment ? flat(c.props.children) : [c]));
-// ...INSIDE THE BOX, on its one line: left of the words, never more than a third of it, so the box stays one thin line (the owner, 2026-11-06)
-export const INLINE_CHIPS = { flex: "0 1 auto", maxWidth: "34%", pb: 0 };
+// ...INSIDE THE BOX, on its tools' own line: between the paperclip and the mic, so the words over them keep the box's whole width
+export const INLINE_CHIPS = { flex: "1 1 0", pb: 0 };
 
-// ...AND IN THE BOX HE TYPES IN, AS MANY AS STAND WHOLE (`fit`; the owner, 2026-12-29: several of the blue pills were "just not clean"): in a phone's box three
-// at a third each read "Email · Rut...", "From Priya...", "From Marc..." - one whole name and "+2 more" says more. Each pill's own width is read
-// as the row is first drawn, before it is painted, and kept: a width that changes counts again from those
+// ...AND IN THE BOX HE TYPES IN, AS MANY AS STAND WHOLE (`fit`; the owner, 2026-12-29: several of the blue pills were "just not clean"): at a third
+// each they read "Email · Rut...", "From Priya...", "From Marc..." - one whole name and "+2 more" says more, and on a phone, where not one of several
+// stands whole, "3 attached" does. Each pill's own width is read as the row is first drawn, before it is painted, and kept: a width that changes
+// counts again from those. One pill alone always stands, its name cut where it must be
 const GAP = 4, MORE = 72, MOST = 240;
 export const wholeOnes = (widths, room, n) => { let used = 0, k = 0;
   for (const w of widths) { const next = used + (k ? GAP : 0) + w; if (next + (k + 1 < n ? GAP + MORE : 0) > room) break; used = next; k += 1; }
-  return Math.max(1, k); };
+  return n < 2 ? n : k; };
 function useWhole(on, names, most) {
   const row = useRef(null), wide = useRef([]), key = names.join("\n"), [got, setGot] = useState({ key: "", k: most }), k = got.key === key ? Math.min(got.k, most) : most;
   useLayoutEffect(() => {
@@ -189,10 +190,10 @@ export function AttachRow({ children, sx, few = ATTACH_FEW, fit = false, ...rest
   const [row, k] = useWhole(fit, chips.map((c) => String(c.props.name)), attachSplit(chips.length, few)), more = chips.slice(k);
   return <Box ref={row} data-tq-attach-row="" {...rest} sx={{ display: "grid", gridAutoFlow: "column", gridAutoColumns: "minmax(0, max-content)", alignItems: "center", gap: 0.5,
     // ..."+N more" is the way to the rest: it keeps its words whole, the names beside it give way
-    gridTemplateColumns: `repeat(${k}, minmax(0, max-content))${more.length ? " max-content" : ""}`,
+    gridTemplateColumns: `${k ? `repeat(${k}, minmax(0, max-content))` : ""}${more.length ? " max-content" : ""}`,
     minWidth: 0, maxWidth: "100%", overflow: "hidden", pb: 0.25, "& > .tq-attach-chip": { minWidth: 0 }, ...sx }}>
     {chips.slice(0, k)}
-    {more.length > 0 && <AttachChip name={`+${more.length} more`} icon={false} component="button" type="button" data-tq-attach-more={more.length}
+    {more.length > 0 && <AttachChip name={k ? `+${more.length} more` : `${more.length} attached`} icon={false} component="button" type="button" data-tq-attach-more={more.length}
       aria-haspopup="dialog" aria-expanded={!!at} title={`Show all ${chips.length}`} onClick={(e) => setAt(e.currentTarget)}
       sx={{ fontFamily: "inherit", fontWeight: 500, appearance: "none" }} />}
     {other}
@@ -209,7 +210,7 @@ export const fileChips = (pics, cannot = null) => [
     name={i.name} thumb={i.image === false ? "" : i.url || ""} warn={cannot?.(i) || ""} onRemove={() => pics.remove(i.path)} />),
   ...(pics.pending || []).map((p) => <AttachChip key={p.key} data-tq-file-chip={p.name} data-tq-file-pending="" aria-busy="true" title={`${p.name} - uploading…`}
     name={p.name} thumb={p.url} onRemove={() => pics.remove(p.key)} sx={{ opacity: 0.55 }} />)];
-export const fileState = (pics) => <>{!!pics.err && <Box component="span" sx={{ fontSize: 11, color: "var(--tq-danger, #7a2f3c)", flexShrink: 0 }}>{pics.err}</Box>}</>;
+export const fileState = (pics) => <>{!!pics.err && <Box component="span" data-tq-file-err="" sx={{ fontSize: 11, color: "var(--tq-danger, #7a2f3c)", flexShrink: 0 }}>{pics.err}</Box>}</>;
 // a box that keeps its files OUTSIDE it (the dock, Continue, New): the same chips, the same one line
 export function ImageTray({ pics, sx, cannot = null }) {
   if (!pics.imgs.length && !pics.err && !pics.busy) return null;

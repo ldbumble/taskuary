@@ -342,7 +342,20 @@ def _ids(v) -> list:
 
 def ancestry(msg) -> list:
     """Every id this mail says it answers, root first: References, then In-Reply-To (some clients send only that)."""
-    return list(dict.fromkeys(_ids(msg.get('References')) + _ids(msg.get('In-Reply-To'))))
+    named = _ids(msg.get('References')) + _ids(msg.get('In-Reply-To'))
+    # ...a bounce often names it nowhere but in the mail it hands back (RFC 3462's third part)
+    from .autoreply import is_bounce
+    if not named and is_bounce(msg) and callable(getattr(msg, 'walk', None)):
+        named = next((i for p in msg.walk() if p.get_content_type() in ('message/rfc822', 'text/rfc822-headers') if (i := _returned(p))), [])
+    return list(dict.fromkeys(named))
+
+
+def _returned(part) -> list:
+    "The Message-ID of the mail (or its headers alone) a bounce hands back as `part`."
+    got = part.get_payload()
+    if isinstance(got, list): return _ids(got[0].get('Message-ID')) if got else []
+    import email
+    return _ids(email.message_from_string(str(got or '')).get('Message-ID'))
 
 
 def thread_key(msg):
@@ -481,11 +494,12 @@ def protocol_marks(msg, me=(), tz=None) -> dict:
     """What a raw mail's own protocol says about it, for ingest: an auto-reply (autoreply.from_headers), a calendar
     message (its text/calendar part - counsel.mime_invite) and who sent it before a model has read it
     (categories.header_class). Never a subject or a body word (2026-10-11)."""
-    from .autoreply import from_headers
+    from .autoreply import from_headers, is_bounce
     from .categories import header_mark, header_words
     from .counsel import mime_invite
     out, hm = {}, header_mark(msg) or (None, None)
     if from_headers(msg): out['auto_reply'] = True
+    if is_bounce(msg): out['bounce'] = True
     if hm[0]: out.update(sender_class=hm[0], header_says=header_words(*hm))
     from .unsubscribe import parse as unsub    # a list's own way off it, for the FYI card's Unsubscribe (unsubscribe.py)
     if u := unsub(msg): out['unsub'] = u

@@ -369,6 +369,42 @@ def test_stopped_between_the_telling_and_the_reading_he_is_told_whole_and_once(b
     monkeypatch.setattr(metawalk, '_add', add); go(c, 'begin'); go(c, 'on'); assert [len(x) for x in titles(c)] == [3]
 
 
+def picks(monkeypatch, answer):
+    "The model picks as `answer(rows)` says. -> what it was shown, each time it was asked."
+    asked = []
+    def ai(system, user, *a, **k):
+        if system != metawalk.PICKS: return '{}'
+        asked.append([json.loads(x) for x in user.split('\n')[1:]]); return answer(asked[-1])
+    monkeypatch.setattr(concierge, 'brain', lambda *a, **k: ai); return asked
+def named(title, why='Gail waits on it.'): return lambda rows: json.dumps({'row': next((r['row'] for r in rows if r['title'] == title), 99), 'why': why})
+def test_what_comes_next_is_the_row_a_model_names_with_why_asked_once_a_move(busy, monkeypatch):
+    s, c, tids = busy; asked = picks(monkeypatch, named('Floor job 7')); go(c, 'begin')
+    assert on(c)['item']['tid'] == tids[7] and on(c)['why'] == 'Gail waits on it.' and len(asked) == 1 and len(asked[0]) == 10 and len(titles(c)[0]) == 3
+    assert asked[0][0] | {'since': ''} == {'row': 1, 'section': 'Tasks', 'state': 'on you', 'title': 'Floor job 0', 'who': 'Erin Blake', 'why': asked[0][0]['why'], 'preview': 'Please see to job 0.', 'since': ''}
+    for _ in range(3): read(c); go(c, 'on')
+    metachat._named(s, 'next', {}); assert len(asked) == 1, 'reading the page, and a question about what is next, ask nothing'
+    go(c, 'move', on(c)['id']); assert len(asked) == 2 and len(asked[1]) == 9 and on(c)['item']['tid'] == tids[0] and 'why' not in on(c), 'a pick that names no row: the order there is, and no reason'
+    assert all(s.get_task(t)['Status'] == 'open' for t in tids)
+
+
+@pytest.mark.parametrize('answer', ['{"row": 0, "why": "x"}', '{"row": 11, "why": "x"}', '{"row": "2"}', '{"row": true}', 'Row 3.', None])
+def test_a_pick_that_names_no_row_or_no_model_is_the_order_there_is(busy, monkeypatch, answer):
+    s, c, tids = busy; picks(monkeypatch, lambda rows: answer) if answer else monkeypatch.setattr(concierge, 'brain', lambda *a, **k: None)
+    go(c, 'begin'); assert on(c)['item']['tid'] == tids[0] and 'why' not in on(c) and len(titles(c)[0]) == 3
+
+
+def test_what_waits_for_his_press_comes_before_any_pick_and_a_row_gone_as_it_was_picked_is_not_brought(busy, monkeypatch):
+    s, c, tids = busy; a = email(s, c, tids[5], 'gail@northwind.example', '10:00'); asked = picks(monkeypatch, named('Floor job 7')); go(c, 'begin'); assert on(c)['d']['tid'] == tids[5] and not asked
+    def gone(rows): s.update_task(tids[7], {'Status': 'done'}, 'owner'); walkworld.reconcile(s); return named('Floor job 7')(rows)
+    asked = picks(monkeypatch, gone); go(c, 'move', on(c)['id']); assert len(asked) == 1 and on(c)['item']['tid'] == tids[0] and 'why' not in on(c)
+
+
+def test_two_tabs_that_ask_at_once_are_one_pick(busy, monkeypatch):
+    s, c, tids = busy; asked = picks(monkeypatch, lambda rows: time.sleep(.5) or named('Floor job 7')(rows)); metawalk._start(s)
+    ts = [threading.Thread(target=metawalk.advance, args=(s,)) for _ in range(2)]; [t.start() for t in ts]; [t.join() for t in ts]
+    assert len(asked) == 1 and on(c)['item']['tid'] == tids[7] and sum('item' in r for r in read(c)['talk']) == 1
+
+
 def test_a_report_that_needs_him_and_mail_nobody_could_sort_are_things_of_their_own(busy, monkeypatch):
     s, c, _ = busy; monkeypatch.setattr(concierge, 'brain', lambda *a, **k: None); rows = {r['kind']: r for r in walkworld.rows(s)}
     assert metawalk._informs(s, rows['report']) and metawalk._informs(s, rows['fyi']) and not metawalk._informs(s, rows['todo'])

@@ -182,6 +182,7 @@ function Item({ r, active: shows, focus, at, move, onDid, onReopen, onOpenTask }
   return <Box ref={box} component="section" data-tq-meta-item={c.key} aria-label={c.title} sx={{ mb: 3 }}>
     <Head at={head} title={made ? c.who : c.title} name={c.ref || (made ? "" : c.who)} onOpen={c.tid ? () => onOpenTask(c.tid) : null} move={move} />
     {r.note === "new" && <Typography data-tq-meta-note="" sx={{ fontSize: 12.5, color: DIM, mb: 0.75 }}>Something new came since you were shown this. Nothing was closed.</Typography>}
+    {r.why && <Typography data-tq-meta-why="" sx={{ fontSize: 12.5, color: DIM, mb: 0.75 }}>{r.why}</Typography>}
     {near ? <Whole c={c} turn={r.turn} active={shows} onDone={() => onDid(r)} onOpenTask={onOpenTask} /> : <Box sx={{ minHeight: 60 }} />}
     <Came r={r} onReopen={onReopen} />
   </Box>;
@@ -272,7 +273,7 @@ export default function MetaChatView({ onOpenTask, active = true }) {
     await go(); setGoing(""); return got(line.line_id, read.current?.talk) ? "" : why;
   };
   const press = async (r, body) => { setGoing(r.line); await api.post(`/api/metachat/line/${r.line}`, body, { timeout: 0 }).catch(() => {}); await go(); setGoing(""); };      // ...what came of it is on its row
-  const reply = !!data?.busy || !!going || step?.what === "move", begins = !!data && !step && (walk.on ? !table && !walk.ready && (waits.length > 0 || !!walk.left) : !!walk.ready);
+  const reply = !!data?.busy || !!going || ["begin", "on", "move"].includes(step?.what), begins = !!data && !step && (walk.on ? !table && !walk.ready && (waits.length > 0 || !!walk.left) : !!walk.ready);
   const down = () => { const e = room.current; if (e) e.scrollTop = e.scrollHeight; }, first = useRef(true);
   // ...what is said comes into view as it is said, and what came of it under it, unless he has scrolled away or a card of his stands there; and the page opens on its newest words
   useEffect(() => { if (going) down(); }, [going]);   // eslint-disable-line react-hooks/exhaustive-deps

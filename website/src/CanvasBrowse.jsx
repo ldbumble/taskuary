@@ -198,7 +198,11 @@ export default function CanvasBrowse({ area, savedNew, onTab, state, onState, li
     // a press on the row, which is the owner's own
     const t = setTimeout(() => bring(false), 360), u = setTimeout(() => bring(true), 1200), strip = row.current, his = () => clearTimeout(u);
     strip?.addEventListener("pointerdown", his);
-    return () => { clearTimeout(t); clearTimeout(u); strip?.removeEventListener("pointerdown", his); };
+    // ...and whenever the row itself gets narrower: a window made smaller, or the list opened beside it, left the open tab cut at the edge
+    const box = strip?.querySelector(".MuiTabs-scroller"); let width = box?.clientWidth || 0;
+    const seen = box && typeof ResizeObserver !== "undefined" ? new ResizeObserver(() => { const w = box.clientWidth; if (w && w < width) bring(true); width = w || width; }) : null;
+    seen?.observe(box);
+    return () => { clearTimeout(t); clearTimeout(u); strip?.removeEventListener("pointerdown", his); seen?.disconnect(); };
   }, [area, live]);
   if (!live) return null;                // ...a page put down is not drawn: the one that replaced it is the view (funnelPile.pastView)
   // NEW is the one area that starts something: the card is the sheet's own form, in the conversation, and closing it

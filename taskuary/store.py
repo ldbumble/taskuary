@@ -2879,7 +2879,9 @@ class SQLiteStore:
         if 'seq' not in payload and any(k in ('feed-changed', 'task-changed') for k in kinds):
             from . import live
             payload['seq'] = None if self.cx.in_transaction else live.stamp()
-            if (mine := live.WROTE.get()) is not None: mine.append(payload['seq'])      # ...the request's own (live.wrote)
+            # ...the request's own (live.wrote) - but one held with its transaction open is said as it goes, by the stamp it gets then: kept here
+            # as unstamped too, it made every answer with a grouped write in it one the page read the rail again for
+            if (mine := live.WROTE.get()) is not None and (payload['seq'] is not None or held is None): mine.append(payload['seq'])
             tab = live.TAB.get()
             if tab: payload['by'] = tab
         if held is not None:

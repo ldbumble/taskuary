@@ -277,6 +277,25 @@ class AnOpenTaskIsAlwaysOnTheRailTests(unittest.TestCase):
         self.assertNotEqual(s.get_idea(i['IdeaId'])['Status'], 'open')
 
 
+def test_a_grouped_write_says_the_stamp_it_went_with_and_one_still_open_says_none():
+    "A wake-up held while its one transaction was open stayed unstamped in the request's own list after it was stamped, so the page read the rail twice."
+    from taskuary import live
+    from taskuary.store import MemoryStore
+    s = MemoryStore()
+    token = live.WROTE.set([])
+    try:
+        with s.one_write():
+            s.create_task({'Title': 'Vendor review', 'Kind': 'general', 'Status': 'open'}, 'owner')
+        assert isinstance(live.wrote(), int) and 0 < live.wrote() <= live.seq(), live.WROTE.get()
+        live.WROTE.get().clear()
+        s.cx.execute('BEGIN')
+        try: s._poke('feed-changed')
+        finally: s.cx.rollback()
+        assert live.WROTE.get() == [None] and live.wrote() is None          # ...a read begun then would not have seen it
+    finally: live.WROTE.reset(token)
+
+
+
 if __name__ == '__main__': unittest.main()
 
 

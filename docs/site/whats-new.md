@@ -2,6 +2,11 @@
 
 What each release changed, newest first. Ask the Assistant "what changed in the last update?" and it reads this page.
 
+## 0.5.1.39 - 2026-12-29
+
+- MetaChat: a long text goes up over the chat's end and never moves it (#350)
+- A reply answered with Copy keeps its card in the chat
+
 ## 0.5.1.38 - 2026-12-29
 
 - MetaChat: every agent beside the conversation, each saying what it is at

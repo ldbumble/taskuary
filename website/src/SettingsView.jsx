@@ -977,13 +977,13 @@ function SettingsPages({ q, setQ, onNavigate, onJump, onSections, docSel, setDoc
                   store.py: a row whose CONTENTS were edited is the thing this log exists to catch,
                   and a row that two concurrent writers linked to the same parent is not. */}
               {!!verify.altered_ids?.length && (
-                <Alert severity="error" sx={{ fontSize: 12.5, mb: 1 }}>
+                <Alert severity="error" sx={{ mb: 1 }}>
                   <b>Contents altered</b> at {verify.altered_ids.join(", ")} — {verify.altered_ids.length === 1 ? "this row does" : "these rows do"} not
                   match {verify.altered_ids.length === 1 ? "its" : "their"} own hash. This is what the log is for: something changed the record after it was written.
                 </Alert>
               )}
               {!!verify.forked_ids?.length && (
-                <Alert severity="warning" sx={{ fontSize: 12.5 }}>
+                <Alert severity="warning">
                   <b>Out of order</b> at {verify.forked_ids.join(", ")} — nothing was altered.
                   Two writers linked to the same previous row at the same moment, which was a bug in
                   Taskuary's own writer (fixed — it cannot happen to rows written from here on).

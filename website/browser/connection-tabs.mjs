@@ -52,7 +52,9 @@ try {
   await check(2);
   assert.equal(await page.$eval('[aria-selected=true] .ct-detail', el => el.textContent), "personal/taskuary");
   assert.match(await page.$eval(".ct-overlap", el => el.textContent), /Choose a connection before writing/);
-  await page.select(".ct-route select", "2");
+  await page.click(".ct-route [role=combobox]");
+  await page.waitForSelector('[role=option][data-value="2"]'); await page.click('[role=option][data-value="2"]');
+  await page.waitForFunction(() => !document.querySelector("[role=listbox]"));
   await page.click(".ct-route button");
   await page.waitForFunction(() => document.querySelector(".ct-route").textContent.includes("Using Taskuary-Github"));
   for (const width of [1060, 360]) {
@@ -68,7 +70,7 @@ try {
   await check(2);
   await page.click('[data-tq-tab="GitHub"]');
   await check(1);
-  assert.equal(await page.$eval(".ct-route select", el => el.value), "2");
+  assert.equal(await page.$eval(".ct-route input", el => el.value), "2");
   await page.keyboard.press("End");
   await check(2);
   await page.evaluate(() => window.select(4));

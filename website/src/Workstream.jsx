@@ -7,7 +7,10 @@ import { Box, Typography } from "@mui/material";
 import LayersIcon from "@mui/icons-material/LayersOutlined";
 import api from "./api";
 import { profileShown } from "./connectorCatalog.js";
-import { BORDER, DIM, FAINT, INK } from "./theme.jsx";
+import PickList from "./PickList.jsx";
+import { BORDER, DIM, FAINT } from "./theme.jsx";
+
+const ALL = { value: "", label: "All profiles" };
 
 let cache = null;          // one read per page load: the list changes only through the setup screen or an Advisor card
 export const loadWorkstreams = (fresh = false) => {
@@ -53,11 +56,8 @@ export const WorkstreamSelect = ({ taskId, value, onDone }) => {
     <Box data-tq-workstream-picker="" sx={{ display: "flex", alignItems: "center", gap: 0.75, flexWrap: "wrap", mt: 0.5 }}>
       <LayersIcon sx={{ fontSize: 15, color: DIM }} />
       <Typography variant="caption" sx={{ color: DIM, fontWeight: 600 }}>profile</Typography>
-      <select aria-label="which profile" value={value?.slug || ""} disabled={busy} onChange={(e) => pick(e.target.value)}
-        style={{ fontSize: 12.5, padding: "3px 6px", borderRadius: 6, border: `1px solid ${BORDER}`, background: "var(--tq-panel, #fff)", color: INK, minWidth: 0, maxWidth: 200 }}>
-        {!value?.slug && <option value="">not placed yet…</option>}
-        {xs.map((w) => <option key={w.slug} value={w.slug}>{w.name}{w.personal ? " (personal)" : ""}</option>)}
-      </select>
+      <PickList name="which profile" value={value?.slug || ""} disabled={busy} onPick={pick} sx={{ maxWidth: 200 }}
+        options={[...(value?.slug ? [] : [{ value: "", label: "not placed yet…" }]), ...xs.map((w) => ({ value: w.slug, label: `${w.name}${w.personal ? " (personal)" : ""}` }))]} />
       {err && <Typography variant="caption" sx={{ color: "var(--tq-danger, #6b2733)" }}>{err}</Typography>}
     </Box>
   );
@@ -70,12 +70,8 @@ export const SkillProfile = ({ skill, reload }) => {
   if (xs.length < 2 || !skill?.slug) return null;
   const pick = async (slug) => { try { await api.put(`/api/skills/${skill.slug}/workstream`, { workstream: slug }); } catch { /* the reload says what stands */ } reload?.(); };
   return (
-    <select data-tq-skill-profile={skill.slug} aria-label={`${skill.title}: which profile`} value={skill.profile || ""}
-      onClick={(e) => e.stopPropagation()} onChange={(e) => pick(e.target.value)}
-      style={{ fontSize: 12.5, padding: "2px 6px", borderRadius: 6, border: `1px solid ${BORDER}`, background: "var(--tq-panel, #fff)", color: INK, flexShrink: 0 }}>
-      <option value="">All profiles</option>
-      {xs.map((w) => <option key={w.slug} value={w.slug}>{w.name}</option>)}
-    </select>
+    <PickList data-tq-skill-profile={skill.slug} name={`${skill.title}: which profile`} value={skill.profile || ""} onPick={pick} sx={{ flexShrink: 0 }}
+      options={[ALL, ...xs.map((w) => ({ value: w.slug, label: w.name }))]} />
   );
 };
 
@@ -92,13 +88,9 @@ export const AccountProfile = ({ conn, reload }) => {
     catch (e) { setPicked(null); setErr(e?.response?.data?.detail || "Could not save it"); }
   };
   return (
-    <Box data-tq-account-profile="" sx={{ display: "flex", alignItems: "center", gap: 0.75, mb: 1 }}>
-      <Typography component="label" htmlFor={`tq-profile-${conn.ConnectorId}`} variant="caption" sx={{ color: DIM }}>Profile</Typography>
-      <select id={`tq-profile-${conn.ConnectorId}`} value={profileShown(conn, picked)} onChange={(e) => pick(e.target.value)}
-        style={{ fontSize: 12.5, padding: "2px 6px", borderRadius: 6, border: `1px solid ${BORDER}`, background: "var(--tq-panel, #fff)", color: INK }}>
-        <option value="">All profiles</option>
-        {xs.map((w) => <option key={w.slug} value={w.slug}>{w.name}</option>)}
-      </select>
+    <Box data-tq-account-profile="" sx={{ display: "flex", alignItems: "center", gap: 0.75, mb: 1.75 }}>
+      <Typography variant="caption" sx={{ color: DIM }}>Profile</Typography>
+      <PickList name="Profile" value={profileShown(conn, picked)} onPick={pick} options={[ALL, ...xs.map((w) => ({ value: w.slug, label: w.name }))]} />
       {err && <Typography variant="caption" sx={{ color: "var(--tq-danger, #6b2733)" }}>{err}</Typography>}
     </Box>
   );

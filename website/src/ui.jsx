@@ -186,7 +186,7 @@ export const ConfirmDelete = ({ open, what, consequence, confirmLabel = "Delete"
         <DialogContentText sx={{ fontSize: 13, color: DIM }}>
           {consequence}{undoable ? "" : " This cannot be undone."}
         </DialogContentText>
-        {err && <Alert severity="error" sx={{ mt: 1.5, fontSize: 12.5 }}>{err}</Alert>}
+        {err && <Alert severity="error" sx={{ mt: 1.5 }}>{err}</Alert>}
       </DialogContent>
       <ButtonBar>
         {/* Cancel is the default focus and sits where the eye lands - first: the safe one is not the one you hit by reflex */}

@@ -2723,7 +2723,7 @@ export default function TaskPage({ taskId: asked, made = null, listRow = null, o
                         </Box>
                         <RunTrace traceJson={r.TraceJson} running={r.Status === "running"} />
                         {r.Result && <Typography variant="caption" sx={{ mt: 0.25, whiteSpace: "pre-wrap", color: "var(--tq-success, #47654a)", display: "block" }}>{r.Result}</Typography>}
-                        {r.LastError && <Alert severity="error" sx={{ mt: 0.5, py: 0 }}>{r.LastError}</Alert>}
+                        {r.LastError && <Alert severity="error" sx={{ mt: 0.5 }}>{r.LastError}</Alert>}
                       </Box>
                     ))}
                   </Fold>

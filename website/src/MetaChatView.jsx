@@ -27,6 +27,7 @@ import { withPicks } from "./questionsCard.js";
 import { latest } from "./singleFlight.js";
 import { fileChips, fileState, usePromptImages, useSendWhenUp } from "./promptImages.jsx";
 import { PendingReply, Transient, useDotsHost } from "./Transient.jsx";
+import PickList from "./PickList.jsx";
 import { ALERT_INK, DIM, FAINT, INK } from "./theme.jsx";
 import { AtWork, Says } from "./MetaAgents.jsx";
 import "./metaThreads.css";
@@ -230,7 +231,7 @@ function Sweep({ r, focus, at, move, saves, onChose, onWord, onSettle, onReopen,
   const last = () => (Object.keys(mine).length ? (sent.current = sent.current.then(save)) : sent.current);
   useLayoutEffect(() => { if (!focus || r.came) return undefined; saves.current = last; return () => { if (saves.current === last) saves.current = null; }; });
   const settle = async () => { setGoes(true); await last(); await onSettle(r, word); setGoes(false); };
-  const off = !is || move.busy || goes, field = { font: "inherit", fontSize: 12.5, minHeight: 28, padding: "2px 6px", borderRadius: 6, border: "1px solid var(--tq-border, #d8d1c5)", background: "transparent", color: "inherit" };
+  const off = !is || move.busy || goes, field = { font: "inherit", fontSize: 12.5, minHeight: 28, padding: "2px 8px", boxSizing: "border-box", borderRadius: 8, border: "1px solid var(--tq-border, #d8d1c5)", background: "transparent", color: "inherit" };
   return <Box ref={box} component="section" data-tq-meta-sweep="" aria-label="Open for a while" sx={{ mb: 3 }}>
     <Head at={head} title="Open for a while" name={`${r.sweep.length} tasks`} move={move} />
     {r.why && <Typography data-tq-meta-why="" sx={{ fontSize: 12.5, color: DIM, mb: 0.75 }}>{r.why}</Typography>}
@@ -239,8 +240,8 @@ function Sweep({ r, focus, at, move, saves, onChose, onWord, onSettle, onReopen,
         <Box sx={{ flex: "1 1 260px", minWidth: 0 }}>
           <Box component="button" type="button" title={x.title} onClick={() => onOpenTask(x.tid)} sx={{ ...link, ...clip, fontSize: 13.5, maxWidth: "100%", textAlign: "left" }}>{x.title}</Box>
           <Typography sx={{ fontSize: 12.5, color: DIM }}>{[x.ref, x.who, x.why].filter(Boolean).join(" · ")}</Typography></Box>
-        <select aria-label={`What to do with ${x.title}`} value={w.is} disabled={off} onChange={(e) => set(x.tid, { is: e.target.value })} style={field}>
-          <option value="wanted">Keep it open</option><option value="over">{label("close")}</option><option value="later">{label("defer")}</option></select>
+        <PickList native name={`What to do with ${x.title}`} value={w.is} disabled={off} onPick={(is) => set(x.tid, { is })}
+          options={[{ value: "wanted", label: "Keep it open" }, { value: "over", label: label("close") }, { value: "later", label: label("defer") }]} />
           {w.is === "later" && <input type="date" aria-label={`The day ${x.title} comes back`} value={w.until} disabled={off} onChange={(e) => set(x.tid, { until: e.target.value })} style={field} />}
         {r.came && <Came r={{ id: r.id, came }} onReopen={() => onReopen(r, x.tid)} />}</Box>; })}
     <Button variant="outlined" disabled={off || !wordStands(word)} data-tq-meta-settle="" onClick={settle} sx={{ ...small, mt: 1 }}>{label("approve", "action")}</Button>

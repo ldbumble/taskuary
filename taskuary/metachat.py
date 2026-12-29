@@ -86,13 +86,13 @@ def _at_work(store, tid: int, t: dict) -> dict:
         b = json.loads(r['Body'] or '{}')
         step = {'id': str(b.get('call') or b.get('id') or ''), 'name': b.get('name') or 'tool', 'args': _shown(b.get('args') or {}), 'status': b.get('status') or r['State'] or 'completed'}
         step.update({k: b[k] for k in ('title', 'tool_kind', 'paths', 'did') if b.get(k)})
-    return {'tid': tid, 'ref': task_ref(tid), 'title': t.get('Title') or '', 'since': since, 'step': step}
+    return {'tid': tid, 'ref': task_ref(tid), 'title': t.get('Title') or '', 'since': since, 'moved': r['At'] if step else since, 'step': step}
 DONE, DAY = 5, 86400
 def _finished(store, tasks, status, on) -> list:
     "What his agents finished in the last day, the newest first: its task, since when, and what its agent said last."
     def one(tid):
         r = chatlog._newest_turn(store, tid) or {}; b = json.loads(r.get('Body') or '{}')
-        return {'tid': tid, 'ref': task_ref(tid), 'title': tasks[tid].get('Title') or '', 'since': _epoch(b.get('ended')) or r.get('At') or 0, 'said': str(b.get('text') or '')[:400]}
+        return {'tid': tid, 'ref': task_ref(tid), 'title': tasks[tid].get('Title') or '', 'since': _epoch(b.get('ended')) or r.get('At') or 0, 'said': str(b.get('text') or '')[:400], 'turn': r.get('Key')}
     rows = [one(i) for i, st in status.items() if (st or {}).get('key') in ('agentdone', 'chat_done') and i not in on and tasks[i].get('SourceRef') != general.DOCK_TAG]
     return sorted((r for r in rows if r['since'] > time.time() - DAY), key=lambda r: -r['since'])[:DONE]
 

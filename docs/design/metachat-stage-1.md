@@ -5,11 +5,13 @@ Review only. Please do not edit this branch: Claude makes the changes your revie
 Read with `r1-home.md` (the design) and `metachat-review.md`, both in the main folder and not committed here. Stage 1 is the design's step 1
 (foundation) and the half of step 2 that needs no model: see every agent, decide what waits.
 
-## His agents stand beside the conversation
+## His agents speak in the one conversation
 
-The owner found the agent rows too much over the conversation, and one folded line in their place hid who was doing what. They are a column beside it now: what
-needs his answer, who works and on which step, and what came back done, a row each. A press opens the card here, or the task. Under 900 px the column is one line
-over the conversation that opens. `GET /api/metachat` reads the newest step of each agent at work with it: one row off the end of that task's log, no model call.
+One conversation is the whole page. A column of agents beside it was built and taken out: it read as the regular chat. An agent that needs his answer or is done
+says so in the conversation, a line with one press, and its card opens there. Those at work share one gray row over his box, "4 agents working" with the newest
+step, each one's line running into it from the page's edge. A press opens that row upward into a row per agent and folds it again; the conversation keeps its
+place. With no room beside the box (a phone) the row carries their pictures instead. With nobody at work there is no row. `GET /api/metachat` reads the newest
+step of each agent at work with it: one row off the end of that task's log, no model call. His box is the shared one (`OneBox`), as in New and in a task.
 
 ## Codex's eighth review: what was done
 

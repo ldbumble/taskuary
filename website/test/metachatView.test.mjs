@@ -78,7 +78,7 @@ test("MetaChat, from nothing on the table to a card settled elsewhere", { timeou
   const show = await until(() => $(el, "[data-tq-meta-show]"));
   assert.deepEqual(ids(el), [], "nothing is on the table until he asks");
   assert.ok($(el, "form[data-tq-one-box] textarea[data-tq-meta-words]"), "his box here is the one box New and every task draw (AgentSummary.OneBox)");
-  assert.match($(el, "[data-tq-meta-line]").textContent, /Approve the email to p1@northwind\.example/);
+  assert.match($(el, "[data-tq-meta-line]").textContent, /The email to p1@northwind\.example is ready to send\./);
 
   // ...his finger goes down on one, another comes in front of it, his finger comes up
   fire(show, "pointerdown");
@@ -142,15 +142,15 @@ test("his typed words outlive another decision, a slow send and an answer given 
 test("MetaChat hears what he says, a receipt says who has it, and one that fits no task is his to place", { timeout: 60000 }, async (t) => {
   const his = { id: "l1", line: "l1", role: "user", text: "the totals are wrong\nOPTIONS: a | b", files: ["C:/x/20261228-101010-abcdef-totals.pdf"] };
   world.decisions = []; world.posts = []; world.talk = [{ ...his, state: "pick", among: [{ tid: 1, ref: "TQ-0001", title: "Invoices" }, { tid: 2, ref: "TQ-0002", title: "Invoices" }] }];
-  world.working = [{ tid: 3, title: "Venue" }]; world.inbox = { t: { word: "Tasks", n: 3 } }; world.rev += 1; const went = [];
+  world.working = [{ tid: 3, title: "Venue" }, { tid: 4, title: "Parking" }]; world.rev += 1; const went = [];
   fresh(); const page = (await mount())((tid) => went.push(tid)), { el } = page; t.after(() => { page.close(); world.talk = world.working = world.inbox = null; localStorage.clear(); sessionStorage.clear(); });
   const pick = await until(() => $(el, '[data-tq-meta-pick="2"]')); assert.equal(pick.textContent, "Send to TQ-0002 Invoices"); const line = $(el, "[data-tq-chat-line]").textContent; assert.ok(line.includes("OPTIONS: a | b") && line.includes("totals.pdf"), "the exact words and files that go stand over it");
   fire(pick, "click"); await until(() => world.posts.length); assert.deepEqual(world.posts[0].slice(0, 2), ["/api/metachat/line/l1", { tid: 2 }]);
   world.talk = [{ ...his, state: "has", tid: 2, ref: "TQ-0002", title: "Invoices" }]; push("task-changed", { task_id: 2 });
   await until(() => /Sent to the agent on TQ-0002 Invoices\./.test($(el, "[data-tq-meta-under]")?.textContent));
   type(box(el), "what is left?"); sendIt(el); await until(() => world.posts.length > 1); assert.deepEqual([world.posts[1][1].text, "to" in world.posts[1][1]], ["what is left?", false]);
-  assert.equal($(el, "[data-tq-meta-head]").textContent, "No waiting cards. 1 agent is working."); assert.equal($(el, "[data-tq-meta-fold]").getAttribute("aria-expanded"), "false", "on a narrow screen one line until he opens it");
-  fire($(el, "[data-tq-meta-fold]"), "click"); await until(() => $(el, "[data-tq-meta-fold]").getAttribute("aria-expanded") === "true"); assert.match($(el, "[data-tq-meta-left]").textContent, /Tasks 3/); fire($(el, '[data-tq-meta-open="3"]'), "click"); assert.deepEqual(went, [3]);
+  assert.equal($(el, "[data-tq-meta-head]").textContent, "No waiting cards. 2 agents are working."); const fold = $(el, "[data-tq-meta-fold]"); assert.equal(fold.getAttribute("aria-expanded"), "false"); assert.match(fold.textContent, /2 working/); assert.ok(!$(el, "[data-tq-meta-all]"), "one row until he opens it");
+  fire(fold, "click"); await until(() => $(el, "[data-tq-meta-all]")); assert.equal(el.querySelectorAll("[data-tq-meta-all] [data-tq-meta-open]").length, 2); fire($(el, '[data-tq-meta-open="3"]'), "click"); assert.deepEqual(went, [3]);
 });
 
 test("he turns his box to MetaChat and back to the question, and a press held for a file goes with neither", { timeout: 60000 }, async (t) => {

@@ -1,35 +1,30 @@
-/* MetaChat (MetaChatView.jsx): his agents on the left, the one conversation over them beside it. Narrow, the agents are one line over it that opens. */
-.tq-mt { display: flex; height: calc(100dvh - 59px); min-height: 320px; color: var(--tq-text, #262521); }
-.tq-mt-chat { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; position: relative; }
-.tq-mt-side { flex: none; width: 340px; display: flex; flex-direction: column; min-height: 0; background: var(--tq-panel, #fffdfb); border-right: 1px solid var(--tq-border, #e1dcd5); }
-.tq-mt-side > [data-tq-meta-unread] { padding: 0 20px 10px; }
-.tq-mt-side button { font: inherit; color: inherit; background: none; border: 0; padding: 0; text-align: left; cursor: pointer; }
-.tq-mt-side header { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 12px; height: 52px; padding: 0 20px; }
-.tq-mt-side h1 { margin: 0; font-size: 15px; font-weight: 600; } .tq-mt-side .tq-mt-new { flex: none; min-height: 32px; font-size: 13px; font-weight: 600; color: var(--tq-link, #41525f); }
-.tq-mt-fold { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-.tq-mt-rows { flex: 1; min-height: 0; overflow-y: auto; padding: 2px 10px 20px; } .tq-mt-rows > p { margin: 0 10px 12px; font-size: 12.5px; line-height: 1.5; color: var(--tq-muted, #6e685f); }
-.tq-mt-rows section { margin-bottom: 20px; } .tq-mt-rows h2 { margin: 0 10px 4px; font-size: 12.5px; font-weight: 500; line-height: 20px; color: var(--tq-muted, #6e685f); } .tq-mt-rows h2 span { margin-left: 3px; font-weight: 400; font-variant-numeric: tabular-nums; }
-.tq-mt-side .tq-mt-row { box-sizing: border-box; width: 100%; height: 52px; display: grid; grid-template-columns: 34px minmax(0, 1fr) auto; gap: 1px 11px; align-content: center; align-items: baseline; padding: 0 10px; border-radius: 12px; animation: tq-mt-in .25s ease-out; }
-.tq-mt-row:hover { background: var(--tq-canvas, #f6f4f1) !important; } .tq-mt-row:focus-visible, .tq-mt-new:focus-visible, .tq-mt-fold:focus-visible { outline: 2px solid var(--tq-link, #41525f); outline-offset: -2px; }
-.tq-mt-row b { font-size: 13.5px; font-weight: 600; line-height: 19px; } .tq-mt-row time { font-size: 12px; color: var(--tq-muted, #6e685f); font-variant-numeric: tabular-nums; } .tq-mt-does { grid-column: 2 / 4; font-size: 12.5px; line-height: 18px; color: var(--tq-muted, #6e685f); }
-.tq-mt-row b, .tq-mt-does { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .tq-mt-does > span { animation: tq-mt-in .3s ease-out; } .tq-mt-does > .tq-shimmer { animation: tqShimmer 2.6s linear infinite; }
-/* ...the picture of what it is: sage where it is his move, the step's own colour while its agent works with a light going round it, quiet once done */
-.tq-mt-pic { --me: var(--tq-success, #4a6b4f); position: relative; grid-row: 1 / 3; align-self: center; width: 34px; height: 34px; display: grid; place-items: center; border-radius: 10px; color: var(--me); background: color-mix(in srgb, var(--me) 13%, var(--tq-panel, #fffdfb)); }
-[data-group="working"] .tq-mt-pic { --me: var(--l); } html[data-theme="dark"] [data-group="working"] .tq-mt-pic { --me: color-mix(in srgb, var(--d) 75%, #fff); } [data-group="done"] .tq-mt-pic { --me: var(--tq-muted, #6e685f); }
-@property --tq-mt-turn { syntax: "<angle>"; inherits: false; initial-value: 0deg; }
-[data-group="working"] .tq-mt-pic::after { content: ""; position: absolute; inset: -3.5px; border-radius: 13.5px; padding: 1.5px; background: conic-gradient(from var(--tq-mt-turn), transparent 35%, var(--me)); mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0); animation: tq-mt-turn 3s linear infinite; }
-.tq-mt-side .tq-mt-row[aria-current] { background: color-mix(in srgb, var(--tq-success, #4a6b4f) 12%, var(--tq-panel, #fffdfb)) !important; } .tq-mt-row[aria-current] .tq-mt-pic { background: var(--tq-panel, #fffdfb); } .tq-mt-row[aria-current] :is(time, .tq-mt-does) { color: var(--tq-secondary, #4d4a43); }
-.tq-mt-hello { min-height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding-bottom: 24px; box-sizing: border-box; }
-.tq-mt-hello h2 { margin: 0; font: 600 28px/1.2 'Space Grotesk', 'IBM Plex Sans', sans-serif; letter-spacing: -.01em; text-wrap: balance; } .tq-mt-hello p { margin: 8px 0 20px; font-size: 15px; color: var(--tq-muted, #6e685f); text-wrap: balance; }
-.tq-mt .tq-mt-begin { min-height: 36px; padding: 0 16px; border-radius: 10px; font-size: 13px; font-weight: 600; text-transform: none; } .tq-mt-foot > .tq-mt-begin { display: flex; margin: 0 auto 12px; border-radius: 99px; min-height: 34px; background: var(--tq-panel, #fffdfb); border-color: var(--tq-border, #e1dcd5); color: var(--tq-link, #41525f); }
+/* MetaChat (MetaChatView.jsx, MetaAgents.jsx): one conversation across the page. His agents speak in it, and those at work run into the one gray row over his box. */
+.tq-mt { position: relative; display: flex; flex-direction: column; height: calc(100dvh - 59px); min-height: 320px; overflow: hidden; color: var(--tq-text, #262521); }
+.tq-mt-sr { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); }
+.tq-mt-room { display: flex; flex-direction: column; } .tq-mt-room > * { flex-shrink: 0; } .tq-mt-room::before { content: ""; margin-top: auto; }
 .tq-mt-foot { flex: none; position: relative; padding-bottom: 20px; }
-@media (max-width: 900px) {
-  .tq-mt { flex-direction: column; position: relative; } .tq-mt-side { width: auto; border-right: 0; border-bottom: 1px solid var(--tq-border, #e1dcd5); } .tq-mt-side h1, .tq-mt-side:not([data-open]) .tq-mt-rows { display: none; }
-  .tq-mt-side header { height: 48px; padding: 0 16px; } .tq-mt-side .tq-mt-fold { position: static; clip-path: none; width: auto; height: auto; flex: 1; min-width: 0; min-height: 40px; display: flex; align-items: center; gap: 10px; font-size: 14px; }
-  .tq-mt-fold span { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .tq-mt-fold b { font-weight: 600; }
-  .tq-mt-fold i { flex: none; width: 7px; height: 7px; margin-top: -4px; border: solid currentColor; border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); opacity: .6; transition: transform .2s; } .tq-mt-fold[aria-expanded="true"] i { margin-top: 4px; transform: rotate(-135deg); }
-  .tq-mt-side[data-open] { flex: 1 1 0; } .tq-mt-side[data-open] + .tq-mt-chat { flex: none; } .tq-mt-side[data-open] + .tq-mt-chat > [data-tq-meta-history] { display: none; } .tq-mt-side[data-open] + .tq-mt-chat > .tq-mt-foot { padding-top: 12px; }
-  .tq-mt-side[data-open] { border-bottom: 0; } .tq-mt-rows { padding: 6px 6px 16px; } .tq-mt-foot { padding-bottom: 14px; }
-}
-@keyframes tq-mt-in { from { opacity: 0; } } @keyframes tq-mt-turn { to { --tq-mt-turn: 360deg; } }
-@media (prefers-reduced-motion: reduce) { .tq-mt *, .tq-mt *::after { animation: none !important; transition: none !important; } }
+.tq-mt-hello { flex: 1 0 auto; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; }
+.tq-mt-hello h2 { margin: 0; font: 600 28px/1.2 'Space Grotesk', 'IBM Plex Sans', sans-serif; letter-spacing: -.01em; text-wrap: balance; } .tq-mt-hello p { margin: 8px 0 0; font-size: 15px; color: var(--tq-muted, #6e685f); text-wrap: balance; }
+.tq-mt-end { display: flex; gap: 14px; align-items: baseline; padding-left: 34px; font-size: 13px; color: var(--tq-muted, #6e685f); }
+/* ...one who speaks: its picture in the margin, whose task, then its words and the one press */
+.tq-mt-says { position: relative; padding-left: 34px; margin-bottom: 18px; animation: tq-mt-in .3s ease-out; } .tq-mt-says > svg { position: absolute; left: 0; top: 0; color: var(--tq-success, #4a6b4f); } .tq-mt-says[data-kind="done"] > svg { color: var(--tq-muted, #6e685f); }
+.tq-mt-says h2 { display: inline; margin: 0; font-size: 14px; font-weight: 600; line-height: 21px; } .tq-mt-says time { margin-left: 9px; font-size: 12px; color: var(--tq-muted, #6e685f); }
+.tq-mt-says p { margin: 1px 0 0; font-size: 14px; line-height: 21px; color: var(--tq-secondary, #4d4a43); overflow-wrap: anywhere; } .tq-mt-says > div { margin-top: 10px; }
+.tq-mt-says p > span { margin-right: 8px; } .tq-mt-says button { margin: 0 14px 0 0; padding: 0; border: 0; background: none; font: inherit; font-size: 13px; font-weight: 600; color: var(--tq-link, #41525f); cursor: pointer; white-space: nowrap; } .tq-mt-says button:hover { text-decoration: underline; text-underline-offset: 3px; }
+/* ...those at work */
+.tq-mt-work { position: relative; margin-bottom: 12px; border-radius: 16px; background: color-mix(in srgb, var(--tq-text, #262521) 5%, var(--tq-canvas, #f6f4f1)); }
+.tq-mt-work button { box-sizing: border-box; width: 100%; display: flex; align-items: center; gap: 11px; padding: 0 16px; border: 0; border-radius: 10px; background: none; font: inherit; font-size: 13.5px; color: inherit; text-align: left; cursor: pointer; }
+.tq-mt-work button > span { flex: none; display: flex; min-width: 18px; } .tq-mt-work :is(b, i) { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .tq-mt-work b { flex: 0 1 auto; font-weight: 600; } .tq-mt-work i { flex: 0 1 auto; font-style: normal; animation: tqShimmer 2.6s linear infinite, tq-mt-in .3s ease-out; }
+.tq-mt-work time { flex: none; margin-left: auto; font-size: 12px; color: var(--tq-muted, #6e685f); font-variant-numeric: tabular-nums; }
+.tq-mt-all { position: absolute; inset: 0 0 auto; padding: 3px 0; box-sizing: border-box; } .tq-mt-row:hover { background: color-mix(in srgb, var(--tq-text, #262521) 4%, transparent) !important; }
+.tq-mt-work .tq-mt-head { position: absolute; bottom: 0; left: 0; height: 44px; padding-left: 12px; border-radius: 16px; } .tq-mt-work button:focus-visible, .tq-mt-says button:focus-visible { outline: 2px solid var(--tq-link, #41525f); outline-offset: -2px; }
+.tq-mt-head em { flex: none; min-width: 26px; height: 26px; box-sizing: border-box; padding: 0 5px; display: grid; place-items: center; border-radius: 9px; font: 600 13px/1 'IBM Plex Sans', sans-serif; color: #fff; background: var(--tq-slate, #55697a); }
+.tq-mt-head u { flex: none; margin-left: auto; width: 7px; height: 7px; border: solid var(--tq-muted, #6e685f); border-width: 1.5px 0 0 1.5px; transform: translateY(2px) rotate(45deg); transition: transform .28s; } .tq-mt-head[aria-expanded="true"] u { transform: translateY(-2px) rotate(225deg); }
+.tq-mt-head:not([data-tq-meta-open]) b { flex-shrink: 0; } .tq-mt-pics { gap: 9px; } .tq-mt-work [style*="--l"] { --me: var(--l); } html[data-theme="dark"] .tq-mt-work [style*="--l"] { --me: color-mix(in srgb, var(--d) 75%, #fff); } .tq-mt-work :is(.tq-mt-pics, .tq-mt-row) svg, .tq-mt-lines { color: var(--me); }
+.tq-mt-lines { position: absolute; top: 0; overflow: visible; pointer-events: none; } .tq-mt-lines g { color: var(--me); } .tq-mt-lines path { fill: none; stroke-width: 2; stroke-linecap: round; } .tq-mt-lines svg path { stroke-width: 1.6; }
+.tq-mt-lines .tq-mt-glint { stroke: currentColor; stroke-dasharray: 7 140; stroke-dashoffset: 7; opacity: .8; animation: tq-mt-run 5.6s linear calc(var(--i) * -1.7s) infinite; }
+/* ...with no room for the lines: a row is its task, then under it what it is at */
+.tq-mt-work[data-narrow] .tq-mt-row { display: grid; grid-template-columns: 18px minmax(0, 1fr) auto; gap: 0 12px; align-content: center; } [data-narrow] .tq-mt-row > span { grid-row: 1 / 3; } [data-narrow] .tq-mt-row i { grid-area: 2 / 2 / 3 / 4; font-size: 12.5px; }
+@media (max-width: 900px) { .tq-mt-foot { padding-bottom: 14px; } }
+@keyframes tq-mt-in { from { opacity: 0; } } @keyframes tq-mt-run { to { stroke-dashoffset: -140; } }
+@media (prefers-reduced-motion: reduce) { .tq-mt *, .tq-mt *::after { animation: none !important; transition: none !important; } .tq-mt-glint { display: none; } }

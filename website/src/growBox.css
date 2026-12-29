@@ -1,2 +1,10 @@
-/* THE ONE PROMPT BOX'S CAP (growBox.jsx): six lines and its padding, then it scrolls inside - lh so it holds at every font size */
-.tq-grow { box-sizing: border-box; max-height: calc(6lh + 1em); overflow-y: auto; }
+/* Reserve two lines from the first paint. A long draft scrolls only inside
+   the field. Keep its wrapping width stable when a scrollbar appears. */
+.tq-grow {
+  box-sizing: border-box;
+  height: calc(2lh + 10px);
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+  scrollbar-gutter: stable;
+  resize: none;
+}

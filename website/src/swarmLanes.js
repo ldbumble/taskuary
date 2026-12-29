@@ -11,7 +11,8 @@ export const stepOf = (kind) => STEP[KIND[kind]] || STEP.data;
 
 // one helper's calls as the chat's own steps, each with where it began and how it stands
 export const stepsIn = (h) => (h.steps || []).map((s) => {
-  const t = [{ type: "tool_call", name: s.name, detail: { tool_call_id: s.id, args: s.args } }];
+  const { id, args, title, tool_kind, paths, did } = s;
+  const t = [{ type: "tool_call", name: s.name, detail: { tool_call_id: id, args, title, tool_kind, paths, did } }];
   if (s.status !== "in_progress") t.push({ type: "tool_result", name: s.id, detail: { tool_call_id: s.id, is_error: s.status === "failed", result: "" } });
   const step = stepsOf(t, { keepStart: false })[0];
   return step && { ...step, id: s.id, at: s.at };

@@ -257,7 +257,8 @@ test("a slow card takes the keyboard once: he has moved on, and it stays where h
   const a = d(8, "Catering"); world.decisions = [a, d(9, "Parking")]; world.rev += 1;
   fresh(); const page = (await mount())(() => {}), { el } = page; t.after(() => { page.close(); world.cardless = false; });
   await until(() => $(el, "[data-tq-meta-show]")); world.cardless = true; await showIt(el, a.id); assert.ok(await until(() => $(el, "[data-tq-meta-decision]").contains(document.activeElement)));
-  const next = $(el, "[data-tq-meta-show]"); next.focus(); world.cardless = false; press($(el, "[data-tq-meta-decision]"), "Try again");
+  await until(() => [...$(el, "[data-tq-meta-decision]").querySelectorAll("button")].some((button) => button.textContent === "Try again"));
+  const next = $(el, '[data-tq-meta-show="rv9"]'); next.focus(); world.cardless = false; press($(el, "[data-tq-meta-decision]"), "Try again");
   await until(() => $(el, "[data-tq-review-card]")); await sleep(60); assert.equal(document.activeElement, next);
 });
 

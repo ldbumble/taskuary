@@ -53,6 +53,40 @@ class NeverTriagedTests(unittest.TestCase):
         self.assertFalse(autoreply.from_headers(email.message_from_string('Auto-Submitted: no\nSubject: hi\n\nbody')))
         self.assertTrue(autoreply.from_headers(email.message_from_string('Precedence: auto_reply\n\nx')))
 
+    def test_a_bounce_goes_back_to_the_task_that_sent_the_mail_and_its_agent_hears_it(self):
+        """Two bounces of a letter a task had sent sat on no task as automatic replies, and nobody on it knew (the owner, 2026-12-29)."""
+        from taskuary.channels import _header_marks
+        for mark in ({'name': 'Content-Type', 'value': 'multipart/report; report-type=delivery-status; boundary="x"'},
+                     {'name': 'X-MS-Exchange-Message-Is-Ndr', 'value': ''}):
+            marks = _header_marks({'internetMessageHeaders': [{'name': 'Auto-Submitted', 'value': 'auto-replied'}, mark]})
+            for status in ('open', 'done'):
+                s = store()
+                t = s.create_task({'Title': 'Send the November financials', 'Kind': 'general', 'Status': status}, 'triage')
+                mail(s, 'November financials', who='Alex Doyle', email='alex@northwind.example', hours=1, tid=t, conv='c1')
+                with mock.patch.object(ingest, 'thread_moved', return_value=True) as heard:
+                    out = arrive(s, 'Undeliverable: November financials', **marks)
+                self.assertEqual((out['status'], out['task_id']), ('attached', t), (mark, status))
+                self.assertEqual(s.get_message(out['message_id'])['Status'], 'routed'); heard.assert_called_once()
+                self.assertNotIn(s.get_task(t)['Status'], ('done', 'dropped')); self.assertEqual(s.get_task(t)['Title'], 'Send the November financials')
+
+    def test_a_bounce_of_a_mail_sent_from_an_fyi_is_on_that_fyi(self):
+        s = store()
+        mail(s, 'Office closed Friday', who='Erin Blake', email='erin@northwind.example', hours=2, conv='c5')
+        s.add_message({'ExternalId': 'sent:9', 'ConversationId': 'c5', 'Channel': 'email', 'Subject': 'Re: Office closed Friday', 'FromName': 'You',
+                       'BodyText': 'Thanks, noted.', 'Status': 'context', 'Direction': 'out', 'SentAt': ago(1)})
+        out = arrive(s, 'Undeliverable: Office closed Friday', conv='c5', auto_reply=True, bounce=True)
+        self.assertEqual((out['status'], out['task_id'], s.get_message(out['message_id'])['ConversationId']), ('filed', None, 'c5'))
+        self.assertEqual(arrive(s, 'Undeliverable: Hello', conv='c77', auto_reply=True, bounce=True)['status'], autoreply.STATUS, 'of nothing sent here')
+
+    def test_an_imap_bounce_names_the_mail_it_hands_back(self):
+        from taskuary.imapmail import ancestry, protocol_marks
+        raw = ('Auto-Submitted: auto-replied\nContent-Type: multipart/report; report-type=delivery-status; boundary="b"\n\n--b\nContent-Type: text/plain\n\n'
+               'Mailbox full\n--b\nContent-Type: {}\n\nMessage-ID: <sent-1@northwind.example>\nSubject: Hi\n\nHello\n--b--\n')
+        for kind in ('message/rfc822', 'text/rfc822-headers'):
+            m = email.message_from_string(raw.format(kind))
+            self.assertEqual(ancestry(m), ['<sent-1@northwind.example>'], kind); self.assertTrue(protocol_marks(m)['bounce'])
+        self.assertNotIn('bounce', protocol_marks(email.message_from_string('Auto-Submitted: auto-replied\nSubject: Away\n\nhi')))
+
     def test_it_never_joins_the_task_it_answers(self):
         s = store()
         t = s.create_task({'Title': 'Send the August financials', 'Kind': 'task', 'Status': 'open', 'Priority': 'urgent'}, 'triage')

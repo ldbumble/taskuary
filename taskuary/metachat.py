@@ -82,9 +82,10 @@ def _at_work(store, tid: int, t: dict) -> dict:
     from .swarmview import _shown
     since, step = _epoch(general.turn_started(store, tid)), None
     r = store._one("SELECT At, Body, State FROM chatlog WHERE TaskId=? AND Kind='step' AND json_extract(Body,'$.k')='tool' ORDER BY Id DESC LIMIT 1", (tid,))
-    if r and r['At'] >= since - 1:
+    if since and r and r['At'] >= since:
         b = json.loads(r['Body'] or '{}')
         step = {'id': str(b.get('call') or b.get('id') or ''), 'name': b.get('name') or 'tool', 'args': _shown(b.get('args') or {}), 'status': b.get('status') or r['State'] or 'completed'}
+        step.update({k: b[k] for k in ('title', 'tool_kind', 'paths', 'did') if b.get(k)})
     return {'tid': tid, 'ref': task_ref(tid), 'title': t.get('Title') or '', 'since': since, 'step': step}
 DONE, DAY = 5, 86400
 def _finished(store, tasks, status, on) -> list:

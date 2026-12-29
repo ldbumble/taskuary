@@ -12,6 +12,8 @@ test("his agents are a row each: what waits on him, who works and at what, what 
   assert.deepEqual(says({ decisions: [{ ...Q, title: "Expense tool", since: at }], done: [{ tid: 9, title: "Spend by site", since: at, said: "The report is ready.\nThree sites are over." }],
     working: [{ tid: 5, ref: "TQ-0005", title: "Card feed", since: at, step: { id: "w1", name: "Read", args: { file_path: "exports/november.csv" }, status: "in_progress" } }, { tid: 6, ref: "TQ-0006", title: "", since: 0, step: null }] }),
   [["Needs your answer", [["Expense tool", "Which plan should I renew?", "5m"]]], ["Working", [["Card feed", "Reading november.csv", "5m"], ["TQ-0006", "Reading the task", ""]]], ["Finished", [["Spend by site", "The report is ready.", "5m"]]]]);
+  const acp = { id: "w2", name: "Read", title: "Read the reconciliation notes", tool_kind: "read", paths: ["notes.md"], args: {}, status: "in_progress" };
+  assert.equal(agentsOf({ working: [{ tid: 7, step: acp }] }, now)[0].rows[0].says, acp.title);
   assert.deepEqual(agentsOf(null), []); assert.ok(agentsOf({ decisions: [A], working: [{ tid: 1, title: "a" }] }, now).every((g) => g.rows[0].icon), "each with its picture");
 });
 

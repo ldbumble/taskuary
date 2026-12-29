@@ -2,6 +2,12 @@
 
 What each release changed, newest first. Ask the Assistant "what changed in the last update?" and it reads this page.
 
+## 0.5.1.37 - 2026-12-29
+
+- Typing never moves the chat: the box keeps its two lines and scrolls inside
+- A send that failed greys once anything is written under it
+- A bounce goes back to the task that sent the mail, and three waits that misread what happened
+
 ## 0.5.1.36 - 2026-12-29
 
 - An email signature maker with pixel mascots, counted on the stats page

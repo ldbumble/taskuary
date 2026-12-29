@@ -694,8 +694,7 @@ class AFailedSendIsHandedBack(unittest.TestCase):
 
     def test_a_failed_press_is_answered_with_one_way_on_its_cards_own(self):
         """A replay, 2026-12-09: a post card whose press failed stood with its error, and its held call was answered "It waits for a press
-        again" beside "what still applies is a new card of yours" - so the agent raised the post again over the standing card. The way on is
-        read off the card: one left standing is his to press again; only one its failure settled is answered with a new card."""
+        again" beside "what still applies is a new card of yours". One way on for both: a new card, which greys the one left standing."""
         from taskuary import agenttools
         act = lambda: self.s.add_review({'TaskId': self.tid, 'Kind': 'action', 'Status': 'pending', 'DraftText': json.dumps({'action': 'run_tool'})})
         stands, over = act(), act()
@@ -704,9 +703,8 @@ class AFailedSendIsHandedBack(unittest.TestCase):
         ans = lambda *rids: json.loads(agenttools.came(self.s, list(rids), events.render(events.pending(self.s, self.tid), fresh=True)))
         a, b = ans(stands), ans(over)
         self.assertIn('the site refused the post', a['not_done']); self.assertNotIn('done', a)
-        self.assertIn(f'rv{stands} stands', a['next']); self.assertNotIn('new card', a['next'], 'a card that waits for his press again is not also over')
-        self.assertEqual(b['next'], 'propose raises what still applies as a new card', b)
-        self.assertEqual(self.s.get_review(stands)['Status'], 'pending')
+        self.assertNotIn('press again', a['not_done'])
+        self.assertEqual((a['next'], b['next']), ('propose raises what still applies as a new card',) * 2)
 
     def test_the_owners_own_words_on_a_send_that_failed_reach_its_agent(self):
         """He rewrote the reply in the box and pressed Send, and the provider refused it: its agent heard "IT DID NOT GO" and nothing of his
@@ -1181,7 +1179,7 @@ def test_a_letter_whose_send_failed_is_proposed_again_on_a_card_of_its_own():
 
 def test_a_card_raised_after_a_send_that_failed_is_on_his_screen_and_is_the_one_to_press():
     """The loop audit, 2026-12-27: a letter to Paula failed and stood with its Try again; the agent's next one, to Gail, was kept behind it - on
-    no screen, its call waiting for good. The failed card stays where it is, the new one is drawn at the foot and is the one in front."""
+    no screen, its call waiting for good. The failed card greys where it is, the new one is drawn at the foot and is the only one to press."""
     from taskuary import card, cardqueue, cardrow
     from tests.contract.test_a_second_call_waits_at_its_own_call_contract import World
     with World(fail=True) as w:
@@ -1190,30 +1188,33 @@ def test_a_card_raised_after_a_send_that_failed_is_on_his_screen_and_is_the_one_
         b = _aside(lambda: w.tool('propose', kind='email', to=['gail@northwind.example'], subject='Launch', text='Hi Gail - the launch moved. Alex'))
         assert until(lambda: len(w.ids()) == 2, 8); new = max(w.ids())
         drawn = lambda: [r['Key'] for r in w.s._rows("SELECT Key FROM chatlog WHERE TaskId=? AND Kind='card' AND State='pending' ORDER BY Id", (w.tid,))]
-        assert until(lambda: drawn() == [f'r:{first}', f'r:{new}'], 5), drawn()
+        assert until(lambda: drawn() == [f'r:{new}'], 5), drawn()
         assert not cardqueue.queued(w.s, w.tid) and cardrow.waiting(w.s, w.tid)['Key'] == f'r:{new}'
         assert card.front_review(w.s, w.tid)['ReviewId'] == new, 'the phone and the page press the same card'
         w.press(new, 'reject'); assert until(lambda: 'out' in b, 8), 'his answer reached the call that waited'
-        assert w.s.get_review(first)['Status'] == 'pending' and card.front_review(w.s, w.tid)['ReviewId'] == first, 'the failed one is still his to try again'
+        was = w.s.get_review(first)
+        assert was['Status'] == 'superseded' and was['AsideWhy'].startswith('Not sent - ') and not card.front_review(w.s, w.tid), was
 
 
 def test_what_the_agent_says_of_a_send_that_failed_and_its_next_card_stand_under_it():
     """The loop audit, 2026-12-27: its turn over, his Send was refused, the agent was woken and said why - and the chat drew none of it, nor the
-    card it raised next: the failed card read as one still waiting, and nothing is drawn under that. Pressed again, what stands there stays."""
+    card it raised next: the failed card read as one still waiting, and nothing is drawn under that. Its words greyed it (the owner, 2026-12-29: "there should never
+    be send email after something typed under it"): no press of it sends anything, and what stands under it stays."""
     from taskuary import chatlog, turnend
     from tests.contract.test_a_second_call_waits_at_its_own_call_contract import World
     with World(fail=True) as w:
         s, tid = w.s, w.tid; w.stop()
         say = lambda x: (s.add_comment(tid, 'assistant', general.ASSISTANT_TYPE, x), turnend.unstart(s, tid), chatlog.catch_up(s, tid))
         chat = lambda: json.dumps(chatlog.serve(s, tid)['items'])
+        drawn = lambda: [c['id'] for x in chatlog.serve(s, tid)['items'] for c in ([x] if x['kind'] == 'card' else x.get('cards') or []) if c['status'] == 'pending']
         _mail(w)(); say('The email is set up.')
         say('Something under a card he has not pressed.'); assert 'Something under' not in chat(), 'locked rule 10 holds as before'
         w.press(first := min(w.ids())); say('The mailbox refused it - I can post it instead.')
         assert 'I can post it instead' in chat(), 'its answer to the failure was kept from him'
+        assert drawn() == [], 'its Send stood above the words written under it'
         w.tool('propose', kind='email', to='gail@northwind.example', subject='Launch', text='Hi Gail - the launch moved. Alex')
-        drawn = lambda: [c['id'] for x in chatlog.serve(s, tid)['items'] for c in ([x] if x['kind'] == 'card' else x.get('cards') or []) if c['status'] == 'pending']
-        assert until(lambda: drawn() == [f'r:{first}', f'r:{max(w.ids())}'], 5), drawn()
-        w.press(first); assert 'I can post it instead' in chat() and len(drawn()) == 2, 'pressed again, it took what stood under it away'
+        assert until(lambda: drawn() == [f'r:{max(w.ids())}'], 5), drawn()
+        assert not w.press(first).get('ok') and 'I can post it instead' in chat() and len(drawn()) == 1, 'a greyed card was pressed'
 
 
 def test_his_no_to_one_of_two_identical_calls_is_the_others_too():

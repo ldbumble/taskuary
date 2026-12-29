@@ -18,6 +18,7 @@ from pathlib import Path
 from time import sleep
 import time
 from typing import NamedTuple
+from urllib.parse import urlsplit
 
 from . import aiusage, redact
 
@@ -215,6 +216,17 @@ def waiting_at_most(secs: float):
     tok = _WAIT.set(secs)
     try: yield
     finally: _WAIT.reset(tok)
+# A HUNG CALL IS ASKED AGAIN, ONCE (2026-12-29: eleven triage calls sat out the whole 180 s in one day and failed, where a good one answers in 8):
+# inside `asking_again` the first read gives up after `secs` and the same question goes once more with its full wait. Never through a gateway,
+# whose own router is still at it, nor a model on this computer, which is only slow
+_AGAIN = contextvars.ContextVar('tq_llm_again', default=None)
+@contextmanager
+def asking_again(secs: float):
+    tok = _AGAIN.set(secs)
+    try: yield
+    finally: _AGAIN.reset(tok)
+
+
 def _capped(timeout):
     "`timeout` with its read cut to the wait `waiting_at_most` set, where one is."
     if (w := _WAIT.get()) is None: return timeout
@@ -269,7 +281,6 @@ def budget_spent(r) -> bool:
 def gateway_url(raw) -> str:
     """A gateway address as pasted -> its OpenAI-compatible base (https://host/v1); '' when blank. ValueError (GATEWAY_NOT_HTTPS)
     on one that is not https, or plain http anywhere but this computer."""
-    from urllib.parse import urlsplit
     s = str(raw or '').strip().rstrip('/')
     if not s: return ''
     if '://' not in s: s = f'https://{s}'
@@ -1244,6 +1255,7 @@ def post_retrying(url, headers, body, timeout, *, gateway=None, reason='compatib
     answer. Its own router handles model fallback. Never race it with a copy.
     gateway() labels each physical attempt, including format and effort retries."""
     last = None
+    hung = None if gateway or urlsplit(url).hostname in LOCAL_HOSTS else _AGAIN.get()
     for attempt in range(RETRY_TRIES):
         check = _BEFORE_POST.get()
         if check: check()
@@ -1251,10 +1263,12 @@ def post_retrying(url, headers, body, timeout, *, gateway=None, reason='compatib
             sleep(retry_wait(last, attempt))
             if check: check()
         try:
-            r = requests.post(url, headers=gateway(reason) if gateway else headers, json=body, timeout=_capped(timeout))
+            r = requests.post(url, headers=gateway(reason) if gateway else headers, json=body, timeout=_capped((timeout[0], hung) if hung else timeout))
             aiusage.called(r, str((body or {}).get('model') or ''))
         # an answer that is slow is not a blip: asking again queues the same work, and tripled the wait (2026-10-16)
-        except requests.ReadTimeout: raise
+        except requests.ReadTimeout as e:
+            if not hung: raise
+            hung, last = None, e; continue
         except requests.RequestException as e:
             # A broken response may already have been billed. A connect timeout happened before sending.
             if gateway and not isinstance(e, requests.ConnectTimeout): raise

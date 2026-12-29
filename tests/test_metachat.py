@@ -182,14 +182,15 @@ def test_a_bulk_card_at_work_is_not_his_to_press_and_a_stopped_one_is(w):
     s.update_task(tid, {'Title': 'Compare the tools'}, 'owner'); assert len(read(c)['decisions']) == 1
 
 
-def test_a_card_whose_send_failed_and_the_one_raised_after_it_both_wait_the_unpressed_one_first(w):
+def test_raising_a_new_card_sets_aside_the_failed_send_in_metachat(w):
     s, c = w
     tid = task(s, 'Offsite agenda'); a = email(s, c, tid, 'gail@northwind.example', '09:00'); old = read(c)['decisions'][0]
     assert c.post(f'/api/reviews/{a}/decide', json={'verb': 'approve'}).json().get('send_error'); (failed,) = read(c)['decisions']
     assert (failed['id'], failed['state']) == (old['id'], 'failed')
     b = email(s, c, tid, 'erin@northwind.example', '10:00')
-    assert [(d['rids'], d['state']) for d in read(c)['decisions']] == [([b], 'pending'), ([a], 'failed')]
-    s.decide_review(b, 'rejected', None, 'owner'); assert [d['id'] for d in read(c)['decisions']] == [old['id']]
+    assert [(d['rids'], d['state']) for d in read(c)['decisions']] == [([b], 'pending')]
+    assert s.get_review(a)['Status'] == 'superseded'
+    s.decide_review(b, 'rejected', None, 'owner'); assert not read(c)['decisions']
 
 
 def test_every_card_that_waits_is_there_after_a_restart_whoever_raised_it(w):
@@ -295,6 +296,10 @@ def test_who_works_says_at_what_and_who_is_done_says_so(w):
     assert 50 < now - got['since'] < 70
     chatlog.step(s, tid, sid, 'call:w1', {'k': 'tool', 'id': 'w1', 'name': 'Bash', 'args': {'command': 'pytest -q'}, 'status': 'in_progress'}, state='in_progress')
     assert read(c)['working'][0]['step'] == {'id': 'w1', 'name': 'Bash', 'args': {'command': 'pytest -q'}, 'status': 'in_progress'}
+    chatlog.step(s, tid, sid, 'call:w2', {'k': 'tool', 'id': 'w2', 'name': 'Read', 'title': 'Read the reconciliation notes', 'tool_kind': 'read', 'paths': ['notes.md']}, state='in_progress')
+    assert read(c)['working'][0]['step'] == {'id': 'w2', 'name': 'Read', 'args': {}, 'status': 'in_progress', 'title': 'Read the reconciliation notes', 'tool_kind': 'read', 'paths': ['notes.md']}
+    s._exec("UPDATE chatlog SET At=? WHERE TaskId=? AND Kind='step'", (now - 60.5, tid))
+    assert read(c)['working'][0]['step'] is None, 'an immediately preceding turn is not the one at work'
     turnend.end(s, tid, f't:{sid}', 'done', text='The feed is reconciled.', ended=time.time()); s.add_comment(tid, 'assistant', general.ASSISTANT_TYPE, 'The feed is reconciled.'); ws.record(s, tid, sid, 'turn_end', text='The feed is reconciled.'); terminal.SESSIONS.pop(sid); a.busy = False; funnel.invalidate(); got = read(c)
     assert not got['working'] and [(d['tid'], d['title'], d['said']) for d in got['done']] == [(tid, 'Card feed', 'The feed is reconciled.')]
     assert got['on_you'] == 0, 'done for now is not on him, here as on every surface'

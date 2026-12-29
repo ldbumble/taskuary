@@ -107,6 +107,7 @@ def put(store, tid: int, kind: str, key: str, body: dict, parent=None, state=Non
                 # 'starting', and the turn it went on in was the next note's newest turn - a note and a turn more on every read, for good
                 if kind != 'turn' and parent is None and src != 'idle' and not _came_up(store, tid, kind, src): _goes_on(store, tid, n)
                 store.cx.commit()
+                if kind == 'card' or kind == 'step' and body.get('k') == 'said': _over(store, tid)
                 if kind in INPUTS: settle_rows(store, tid, kind == 'line')      # ...his line that passes a card sets it aside, in the line's own write
     # ...and A ROW PUT AGAIN AS IT STANDS WAKES NOBODY (the frozen-copy walk, 2026-12-08): the chat at rest (rest) puts its note again on every read
     # of the task, and each wake-up had the page read the task and the rail again - and that read put it again, twice a second, for good
@@ -288,7 +289,14 @@ def step(store, tid: int, sid: str, ref: str, step: dict, state=None, turns: boo
             cur = store.cx.execute('INSERT INTO chatlog (TaskId, Key, Kind, Parent, At, Src, Body, State) VALUES (?,?,?,?,?,?,?,?)',
                                    (int(tid), key, 'step', t['Id'], time.time(), f'{sid}:{ref}', json.dumps(step, default=str), state))
             store.cx.commit(); n = cur.lastrowid
+            if step.get('k') == 'said': _over(store, tid)
     return n            # ...a step is its road's news (run-tail), never a task-changed of its own
+
+
+def _over(store, tid: int) -> None:
+    "Something of the agent's was just drawn: a card above it whose press did not go is over (proposals.pass_tried)."
+    from .proposals import pass_tried
+    pass_tried(store, tid)
 
 
 def _raises(step: dict) -> bool:

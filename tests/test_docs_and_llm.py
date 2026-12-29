@@ -613,6 +613,19 @@ class TransientBrainTests(unittest.TestCase):
         self.assertEqual(seen, [(llm.CONNECT_TIMEOUT, llm.READ_TIMEOUT)])
         self.assertGreaterEqual(llm.READ_TIMEOUT, 180)
 
+    def test_a_hung_triage_call_is_asked_again_and_a_gateway_or_local_model_is_not(self):
+        """Eleven triage calls in one day sat out the whole 180 s and failed, where a good one answers in 8 (2026-12-29)."""
+        import requests as rq
+        from taskuary import ingest
+        local = llm.make_llm('ollama', {'model': 'qwen3'}, '')
+        for brain, want in ((self.fn, [ingest.TRIAGE_HUNG, llm.READ_TIMEOUT]), (local, [llm.READ_TIMEOUT]),
+                            (llm.make_llm('hipaa_ai', {'base_url': 'https://ai.northwind.example', 'model': 'hipaa-ai'}, 'k'), [llm.READ_TIMEOUT])):
+            seen = []
+            def post(url, headers=None, json=None, timeout=None): seen.append(timeout[1]); raise rq.ReadTimeout('read timed out')
+            with mock.patch('taskuary.llm.requests.post', side_effect=post), llm.asking_again(ingest.TRIAGE_HUNG), self.assertRaises(rq.ReadTimeout): brain('s', 'u')
+            self.assertEqual(seen, want)
+        with self.replies(rq.ReadTimeout('hung'), 200), llm.asking_again(ingest.TRIAGE_HUNG): self.assertEqual(self.fn('s', 'u'), 'ok')
+
     def test_gateway_does_not_resubmit_when_the_provider_may_already_be_billing(self):
         import requests
         brain = llm.make_llm('hipaa_ai', {'base_url': 'https://ai.northwind.example', 'model': 'hipaa-ai'}, 'k')

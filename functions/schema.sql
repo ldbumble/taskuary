@@ -4,7 +4,7 @@ CREATE TABLE IF NOT EXISTS ev (
   Id      INTEGER PRIMARY KEY,
   At      TEXT NOT NULL,      -- ISO8601, server clock
   Sid     TEXT NOT NULL,      -- per-tab, not per-person
-  Kind    TEXT NOT NULL,      -- open | tab | row | verdict | ask | watch | dwell | leave | cta
+  Kind    TEXT NOT NULL,      -- open | tab | row | verdict | ask | watch | dwell | leave | cta | sig
   What    TEXT DEFAULT '',    -- which tab, which verdict, which button
   N       INTEGER DEFAULT 0,  -- seconds, for dwell/leave
   Page    TEXT DEFAULT '',

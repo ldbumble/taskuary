@@ -93,7 +93,7 @@ team's sign-off on the whole arrangement. There is no Taskuary service for us to
 
 ## The website
 
-taskuary.com is a static site. Its demo counts visits and clicks first-party: no cookies, no third party, a session id
+taskuary.com is a static site. The site, its demo and its email signature maker count visits and clicks first-party, never what you type: no cookies, no third party, a session id
 that lives in the browser tab, and the country Cloudflare reports. The demo connects to nothing and sends nothing.
 Each event stores only: the time, that tab's session id, what was clicked or viewed, the page, the referring page, the country, and whether it was a phone ([functions/api/ev.js](../functions/api/ev.js)).
 

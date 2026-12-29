@@ -2,6 +2,7 @@
 // endpoints need to run before the static asset layer. The handlers remain shared with Pages so
 // a fork can deploy either way without maintaining two versions of the analytics code.
 import { onRequestGet as readEvents, onRequestPost as recordEvents } from "./functions/api/ev.js";
+import { parseMascot, renderMascot } from "./site/email/mascots.js";
 
 class Statement {
   constructor(sql, query) { this.sql = sql; this.query = query; this.args = []; }
@@ -44,9 +45,32 @@ const analytics = async (request, env) => {
   return namespace.get(namespace.idFromName("taskuary.com")).fetch(request);
 };
 
+// The original public image paths still work in signatures that were already copied.
+// Only the validated path varies the cache key. Never cache recipient query strings.
+async function mascot(request, url, path, ctx) {
+  if (!["GET", "HEAD"].includes(request.method)) {
+    return new Response(null, { status: 405, headers: { Allow: "GET, HEAD" } });
+  }
+  const key = url.origin + url.pathname;
+  const cache = globalThis.caches?.default;
+  let response = await cache?.match(key);
+  if (!response) {
+    response = new Response(await renderMascot(path), {
+      headers: { "Cache-Control": "public, max-age=86400", "X-Content-Type-Options": "nosniff" },
+    });
+    if (cache && ctx) ctx.waitUntil(cache.put(key, response.clone()));
+  }
+  return request.method === "HEAD" ? new Response(null, { headers: response.headers }) : response;
+}
+
 export default {
-  async fetch(request, env) {
-    const path = new URL(request.url).pathname.replace(/\/$/, "") || "/";
+  async fetch(request, env, ctx) {
+    const url = new URL(request.url);
+    if (url.pathname.startsWith("/email/")) {
+      const asset = url.pathname.slice("/email/".length);
+      if (parseMascot(asset)) return mascot(request, url, asset, ctx);
+    }
+    const path = url.pathname.replace(/\/$/, "") || "/";
     if (path === "/api/ev") return analytics(request, env);
     return env.ASSETS.fetch(request);
   },

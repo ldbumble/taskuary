@@ -4,6 +4,31 @@ import worker, { StatsStore } from "../../worker.mjs";
 
 // The stats are public to read, like they are to write (2026-10-13): no login, no cookie, no secret.
 const assets = { fetch: async (request) => new Response(`asset:${new URL(request.url).pathname}`) };
+
+test("email image paths generate a GIF or PNG and share a cache entry across recipients", async (t) => {
+  const previous = globalThis.caches;
+  t.after(() => { if (previous) globalThis.caches = previous; else delete globalThis.caches; });
+  const stored = new Map();
+  globalThis.caches = { default: {
+    match: async key => stored.get(key)?.clone(),
+    put: async (key, value) => stored.set(key, value),
+  } };
+  const ctx = { waitUntil() {} };
+  const load = (name, method = "GET") => worker.fetch(new Request("https://taskuary.com/email/" + name, { method }), { ASSETS: assets }, ctx);
+  const path = "pip/courier-lagoon.gif";
+  const gif = await load(path + "?source=one");
+  assert.equal(gif.headers.get("content-type"), "image/gif");
+  assert.equal((await gif.text()).slice(0, 6), "GIF89a");
+  assert.equal(await (await load(path + "?source=two", "HEAD")).text(), "");
+  assert.deepEqual([...stored.keys()], ["https://taskuary.com/email/" + path]);
+  const png = await load("echo/pilot-rose.png");
+  assert.equal(png.headers.get("content-type"), "image/png");
+  assert.deepEqual([...new Uint8Array(await png.arrayBuffer()).slice(0,4)], [137,80,78,71]);
+  assert.equal((await load(path, "POST")).status, 405);
+  for (const name of ["share.png", "invalid/pilot-rose.gif", "pip/nope-rose.gif", "pip/royal-unknown.png"]) {
+    assert.equal(await (await load(name)).text(), "asset:/email/" + name);
+  }
+});
 const storage = () => {
   const counts = { reads: 0, writes: 0 };
   return { counts, ctx: { storage: { sql: { exec(query) {
@@ -37,13 +62,13 @@ test("a read forwards to the configured Durable Object", async () => {
   assert.equal(objectName, "taskuary.com");
   assert.equal(forwarded, "https://taskuary.com/api/ev?days=30");
   assert.equal((await response.json()).days, 30);
-  assert.equal(backing.counts.reads, 8);
+  assert.equal(backing.counts.reads, 9);
 });
 
 test("the Durable Object reads and records with no configuration at all", async () => {
   const backing = storage(), object = new StatsStore(backing.ctx);
   assert.equal((await object.fetch(new Request("https://taskuary.com/api/ev"))).status, 200);
-  assert.equal(backing.counts.reads, 8);
+  assert.equal(backing.counts.reads, 9);
   const beacon = await object.fetch(new Request("https://taskuary.com/api/ev", {
     method: "POST", body: JSON.stringify({ sid: "invented-session", events: [{ kind: "open" }] }),
   }));
@@ -55,7 +80,7 @@ test("the compatibility D1 binding is read the same way", async () => {
   let reads = 0;
   const DEMO_EVENTS = { prepare: () => ({ bind() { return this; }, all: async () => { reads++; return { results: [] }; } }) };
   assert.equal((await worker.fetch(new Request("https://taskuary.com/api/ev"), { ASSETS: assets, DEMO_EVENTS })).status, 200);
-  assert.equal(reads, 8);
+  assert.equal(reads, 9);
 });
 
 test("everything outside the API stays a static asset and unsupported methods fail", async () => {
@@ -71,4 +96,18 @@ test("the stats page draws no sign-in and reads the counts as it opens", async (
   const page = fs.readFileSync(new URL("../../site/stats.html", import.meta.url), "utf8");
   assert.doesNotMatch(page, /stats-auth|password|Sign in|loginForm/i);
   assert.match(page, /\nload\(30\);\n<\/script>/);                 // the dashboard reads the last 30 days as it opens
+});
+
+test("the signature maker's use is stored and read back apart from the demo's", async () => {
+  const rows = [], queries = [];
+  const DEMO_EVENTS = {
+    prepare: (sql) => ({ bind(...a) { if (sql.startsWith("INSERT")) rows.push(a); else queries.push(sql); return this; }, all: async () => ({ results: [] }) }),
+    batch: async () => {},
+  };
+  await worker.fetch(new Request("https://taskuary.com/api/ev", { method: "POST",
+    body: JSON.stringify({ sid: "s1", page: "/email/", events: [{ kind: "sig", what: "took" }, { kind: "typed", what: "Sam" }] }) }), { ASSETS: assets, DEMO_EVENTS });
+  assert.deepEqual(rows.map((r) => [r[2], r[3], r[5]]), [["sig", "took", "/email/"]]);
+  const read = await (await worker.fetch(new Request("https://taskuary.com/api/ev"), { ASSETS: assets, DEMO_EVENTS })).json();
+  assert.deepEqual(read.sig, []);
+  assert.ok(queries.some((q) => q.includes("Kind='sig'") && q.includes("COUNT(DISTINCT Sid)")));
 });

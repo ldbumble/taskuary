@@ -205,7 +205,7 @@ for (const p of pages) index.push({ t: "", c: p.title, u: href(p.slug), x: p.tex
 fs.writeFileSync(path.join(OUT, "search.json"), JSON.stringify(index));
 
 // Only public landing pages and documentation. Keep the demo and internal tools out.
-const urls = [origin, ...pages.map((p) => canonical(p.slug))];
+const urls = [origin, origin + "email/", ...pages.map((p) => canonical(p.slug))];
 fs.writeFileSync(path.join(ROOT, "site", "sitemap.xml"), [
   '<?xml version="1.0" encoding="UTF-8"?>',
   '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">',

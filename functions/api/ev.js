@@ -13,7 +13,7 @@
 // Unbound it is a no-op, so a preview deploy or a fork never errors and never collects.
 
 
-const KINDS = new Set(["open", "tab", "row", "verdict", "ask", "watch", "dwell", "leave", "cta"]);
+const KINDS = new Set(["open", "tab", "row", "verdict", "ask", "watch", "dwell", "leave", "cta", "sig"]);
 const cut = (v, n) => (typeof v === "string" ? v.slice(0, n) : "");
 const statsJson = (body, status = 200) => Response.json(body,
   { status, headers: { "Cache-Control": "no-store" } });
@@ -50,12 +50,12 @@ export async function onRequestGet({ request, env }) {
   // ever queried them, so "who is reaching us" was the one question the dashboard could not
   // answer while already holding the answer (2026-09-22). Each bucket counts SESSIONS, not rows:
   // by rows, one visitor who clicked a lot looks like a crowd.
-  const [visits, kinds, what, depth, pages, refs, countries, paths] = await Promise.all([
+  const [visits, kinds, what, depth, pages, refs, countries, paths, sig] = await Promise.all([
     q(`SELECT substr(At,1,10) d, COUNT(DISTINCT Sid) sessions, COUNT(*) events,
               SUM(Kind='cta' AND What='download') downloads
        FROM ev WHERE At>=? GROUP BY d ORDER BY d`),
     q(`SELECT Kind, COUNT(*) n FROM ev WHERE At>=? GROUP BY Kind ORDER BY n DESC`),
-    q(`SELECT Kind, What, COUNT(*) n FROM ev WHERE At>=? AND What<>'' GROUP BY Kind, What
+    q(`SELECT Kind, What, COUNT(*) n FROM ev WHERE At>=? AND What<>'' AND Kind<>'sig' GROUP BY Kind, What
        ORDER BY n DESC LIMIT 40`),
     q(`SELECT CASE WHEN c=1 THEN '1 (bounced)' WHEN c<5 THEN '2-4' WHEN c<15 THEN '5-14' ELSE '15+' END bucket,
               COUNT(*) sessions FROM (SELECT Sid, COUNT(*) c FROM ev WHERE At>=? GROUP BY Sid)
@@ -76,6 +76,8 @@ export async function onRequestGet({ request, env }) {
     q(`SELECT CASE WHEN l AND dm THEN 'both' WHEN l THEN 'site' WHEN dm THEN 'demo' ELSE 'other' END path, COUNT(*) sessions
        FROM (SELECT Sid, MAX(Page='' OR Page='/') l, MAX(Page LIKE '/demo%') dm FROM ev WHERE At>=? GROUP BY Sid)
        GROUP BY path`),
+    // the email signature maker (site/email): how many tabs took one, how, and which mascot
+    q(`SELECT What what, COUNT(DISTINCT Sid) sessions FROM ev WHERE At>=? AND Kind='sig' GROUP BY What ORDER BY sessions DESC LIMIT 40`),
   ]);
-  return statsJson({ days, visits, kinds, what, depth, pages, refs, countries, paths });
+  return statsJson({ days, visits, kinds, what, depth, pages, refs, countries, paths, sig });
 }

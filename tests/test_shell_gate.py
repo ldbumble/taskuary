@@ -1691,11 +1691,12 @@ def test_a_walled_propose_push_is_its_own_shells_git_push(walled_repo):
 
 def test_a_refused_call_is_never_handed_back_word_for_word_as_the_way_on():
     """His task, 2026-12-28: `propose {"kind": "git", "how": "merge"}` was refused and answered "Next: call propose {"kind": "git", "how": "merge"}" -
-    the agent made it three times. A call its example would change is still shown."""
+    the agent made it three times. Nor as a blank form of what it had filled in; a call that left its field out is still shown the form."""
     from taskuary import agenttools
     said = agenttools.failed('propose', ValueError('there is no branch of its own to land'), {'kind': 'git', 'how': 'merge'})
     assert 'no branch of its own' in said and agenttools.SAME_CALL in said and 'call propose' not in said, said
-    assert 'call search_messages' in agenttools.failed('search_messages', ValueError('bad words'), {'query': 'bakery'})
+    assert 'call search_messages' not in agenttools.failed('search_messages', ValueError('bad words'), {'query': 'bakery'})
+    assert 'call search_messages' in agenttools.failed('search_messages', ValueError('bad words'), {})
 
 
 # A STEP THAT NEEDS HIS OWN SIGN-IN IS HIS CARD (the owner, 2026-12-07: "why is it saying it can't do it.."): a walled agent's extract needed his

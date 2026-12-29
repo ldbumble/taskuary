@@ -22,9 +22,9 @@ test("a Codex or Gemini browser step reads as what it did, not 'Ran agent-browse
   assert.equal(browserStep(["frobnicate"]).summary, "Used the browser (frobnicate)");
 });
 
-test("Claude's own description of a browser step still wins over the verb", () => {
+test("Claude's own description of a browser step still wins over the verb, in the tense of the step", () => {
   const s = describeCall("Bash", { command: "agent-browser click '@e12'", description: "Press the pay button for invoice INV-1001" });
-  assert.equal(s.summary, "Press the pay button for invoice INV-1001");
+  assert.equal(s.summary, "Pressed the pay button for invoice INV-1001");
   assert.equal(s.kind, "page");
 });
 

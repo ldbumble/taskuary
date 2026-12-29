@@ -87,7 +87,8 @@ export const eventsOf = (steps, running, tail = true, last = steps.findLastIndex
       // ...the agent's own words for it - its title, its kind, its files (agentSteps.agentWords)
       ...(s.title ? { title: s.title } : {}), ...(s.tool_kind ? { tool_kind: s.tool_kind } : {}), ...(s.paths?.length ? { paths: s.paths } : {}), ...(s.call ? { call: s.call } : {}),
       // ...and when it began, its row's own time on the server (chatlog._item `at`): a call at work says how long it has waited (workingLine)
-      ...(Number(s.at) > 0 ? { at: Number(s.at) } : {}), ...(s.cut ? { cut: s.cut, more: s.more } : {}) } },
+      // ...and when it ended (`end`): how long it took, and what ran beside it (agentSteps.beside)
+      ...(Number(s.at) > 0 ? { at: Number(s.at) } : {}), ...(Number(s.end) > 0 ? { end: Number(s.end) } : {}), ...(s.said ? { said: s.said } : {}), ...(s.cut ? { cut: s.cut, more: s.more } : {}) } },
     ...(s.held ? [{ type: "tool_result", name: id, detail: { tool_call_id: id, result: "", held: s.held } }]
       : runs(s, running, tail && i === last) ? [] : [{ type: "tool_result", name: id, detail: { tool_call_id: id, ...ended(s, output), ...(s.count !== undefined ? { count: s.count } : {}) } }])];
   if (s.k === "plan") return [{ type: "tool_call", name: "TodoWrite", detail: { tool_call_id: id, args: { todos: s.items || [] } } },
@@ -141,7 +142,7 @@ export function planOf(e) {
 // IS FILED (the owner, 2026-11-23: words stay where they were said): nothing is moved, merged or taken out when the turn ends; the answer's
 // own repeat of its words is the server's to leave out (chatlog.read `tail`). A call's result is its own wherever it came - a run of steps
 // cut by an edit keeps the results that arrived after the edit, so nothing it started is left spinning
-export function turnParts(events, { keepStart = false, live = false } = {}) {
+export function turnParts(events, { keepStart = false, live = false, broke = false } = {}) {
   const evs = (events || []).filter(Boolean), results = new Map(), parts = [], special = new Set();
   for (const e of evs) if (e.type === "tool_result") results.set(e.detail?.tool_call_id || e.name, e);
   let run = [], first = true;
@@ -149,7 +150,7 @@ export function turnParts(events, { keepStart = false, live = false } = {}) {
     if (!run.length) return;
     const ids = new Set(run.filter((e) => e.type === "tool_call").map((e) => e.detail?.tool_call_id));
     const got = [...ids].map((id) => results.get(id)).filter(Boolean);
-    for (const st of stepsOf([...run, ...got], { keepStart: keepStart && first })) {
+    for (const st of stepsOf([...run, ...got], { keepStart: keepStart && first, broke })) {
       if (st.kind === "said") parts.push({ type: "said", text: st.summary, id: st.id });
       else { const w = parts.at(-1)?.type === "work" ? parts.at(-1) : (parts.push({ type: "work", steps: [], id: st.id }), parts.at(-1)); w.steps.push(st); }
     }
@@ -178,7 +179,7 @@ export function turnParts(events, { keepStart = false, live = false } = {}) {
 // ...AND EVERY ROW STAYS (locked rule 10; the design judge, 2026-12-07): a try the agent made good was taken out once its retry worked - it is
 // the row it was, said quietly (`recovered`: "retried - worked"). Only what a row says changes here, never which rows there are
 export const calmParts = (parts, live, chat) => (parts || []).map((p) => (p.type !== "work" ? p : { ...p, steps: p.steps.map((st) =>
-  (!live && st.status === "running" ? { ...st, status: "done", alongside: false } : chat && st.status === "error" ? { ...st, status: "done" } : st)) }));
+  (!live && st.status === "running" ? { ...st, status: "done" } : chat && st.status === "error" ? { ...st, status: "done" } : st)) }));
 // A VIEW NAMED IS ONE VIEW, AND IT STAYS UP TO DATE IN THE CHAT (the owner, 2026-11-26: the renderer draws a view again from new input, and
 // never keeps an old one above): ANY view - a chart, a table, an availability - the agent shows again under the same `id` (viewspec.check) is
 // drawn once, at its newest call, as it now is; its earlier places draw nothing, and a turn that held only one of them draws nothing at all.
@@ -339,21 +340,29 @@ const callsOf = (r) => (r.type === "edit" ? 1 : calls(r));
 
 // The fold is one line. Prefer live work and unresolved results, then a
 // named skill or the latest action. Opening it keeps the original order.
-export function activityHeading(parts) {
-  const rows = workRows(parts);
-  if (!rows.length) return { count: foldLine(parts), action: "" };
-  const count = plural(rows.reduce((n, r) => n + callsOf(r), 0), "step");
+// ...`below`: the line under it names what is at work (nowDoing), so it says what came last before that - the one said twice, one under the other
+export function activityHeading(parts, below = false) {
+  const all = workRows(parts), rows = below ? all.filter((r) => r.status !== "running" && !r.running) : all;
+  if (!all.length) return { count: foldLine(parts), action: "" };
+  const count = plural(all.reduce((n, r) => n + callsOf(r), 0), "step");
+  if (!rows.length) return { count, action: "" };
   const row = rows.findLast(r => r.status === "running" || r.running)
     || rows.findLast(r => ["held", "error", "refused", "notdone"].includes(r.status))
     || rows.find(r => r.kind === LEADS) || rows.at(-1);
   const state = { held: "Awaiting approval", error: "Failed", refused: "Not run", notdone: "Incomplete", none: "No results", recovered: "Retried successfully" }[row.status];
   let action = row.status === "refused" ? "" : activityLabel(row);
+  // ...several of its own at work are said as that - one alone read as all it was doing, and the line under it names the newest (workingLine)
+  const own = (parts || []).flatMap((p) => (p.type === "work" ? p.steps : [])).filter(isWork), going = own.filter((s) => s.status === "running").length;
+  if (!below && going > 1) return { count, action: `${going} in parallel` };
   // A batch of shell calls can finish with a routine file check after a test
   // run. Keep both visible without displacing active work or a failure.
   if (!state && row.status === "done" && row.code && !row.titled && rows.length > 1) {
     const tests = rows.findLast(r => r.status === "done" && r.code && !r.titled && /^Ran (?:Python |project )?tests\b/.test(activityLabel(r)));
     if (tests && tests !== row && !action.startsWith("Ran tests")) action = "Ran tests · " + action;
   }
+  // ...and the helpers it sent off are said as that: a last step of one of them named none of the three
+  const helpers = own.filter((s) => s.kind === "helper").length;
+  if (!state && row.status === "done" && helpers > 1) action = [`${helpers} helpers`, own.includes(row) && row.kind !== "helper" ? action : ""].filter(Boolean).join(" · ");
   return { count, action: [state, action].filter(Boolean).join(" · ") };
 }
 
@@ -644,6 +653,10 @@ const working_ = (parts, label, { starting = false, later = false, ask = "", pre
   if (thinking && thinkingLine(thinking)) return thinkingLine(thinking);
   return "";
 };
+// WHAT IS AT WORK RIGHT NOW, each by its kind and its words, for the one line under a turn whose rows are folded (the owner, 2026-12-29: "make sure that
+// it's very clear exactly what the agent's doing at all times"): several at once were the newest alone, or a count. A helper by the work it has
+export const nowDoing = (parts) => (parts || []).flatMap((p) => (p.type === "edit" ? (p.running ? [{ kind: "edit", words: p.summary }] : [])
+  : p.type === "work" ? (p.steps || []).filter((s) => isWork(s) && s.status === "running").map((s) => ({ ...s, words: activityLabel(s) })) : []));
 const flat = (t) => String(t || "").replace(/\s+/g, " ").replace(/[.…]+$/, "").trim();
 // a thought as one short line: its last sentence, cut at a word
 export const thinkingLine = (text) => {

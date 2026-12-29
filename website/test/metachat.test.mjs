@@ -14,7 +14,7 @@ test("his agents as they stand: who needs him says what for, who works says on w
   [[["Expense tool", "Which plan should I renew?", "5m"], ["Offsite", "The email to gail@northwind.example is ready to send.", ""], ["Venue", "Look at the email to gail@northwind.example: it did not go.", ""]],
     [["Card feed", "Reading november.csv", "5m"], ["TQ-0006", "Reading the task", ""]], [["Spend by site", "The report is ready.", "5m"]]]);
   const acp = { id: "w2", name: "Read", title: "Read the reconciliation notes", tool_kind: "read", paths: ["notes.md"], args: {}, status: "in_progress" };
-  assert.equal(agentsOf({ working: [{ tid: 7, step: acp }] }, now).work[0].says, acp.title);
+  assert.equal(agentsOf({ working: [{ tid: 7, step: acp }] }, now).work[0].says, "Reading the reconciliation notes");
   assert.deepEqual(agentsOf(null), { you: [], work: [], done: [] });
 });
 test("what they say in it: not the one whose card is on his table, nor work he was told of or brought already", () => {

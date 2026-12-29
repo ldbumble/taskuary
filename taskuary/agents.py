@@ -13,6 +13,7 @@ from . import acp as acp_mod, acpadapter, aiusage, pathcache, redact, spawn
 from . import clis as clis_mod
 from .store import task_ref
 from .timewords import clock
+from .acphelpers import parent_of
 from .clis import preset_args
 from .clipool import LIMITS, MID_TURN, Cancelled, PartWay, TimedOut, Unfinished, ended_early
 
@@ -1294,13 +1295,6 @@ def repair_role_assignees(store) -> int:
     return fixed
 
 
-def parent_of(u: dict) -> str:
-    """The helper call an ACP tool call runs under, when its adapter says (claude-code-acp: _meta.claudeCode.parentToolUseId) - so the
-    helper's own steps nest under its row instead of interleaving with the main agent's (the owner, 2026-11-06: parallel work read wrong)."""
-    m = u.get('_meta') or {}
-    return str((m.get('claudeCode') or {}).get('parentToolUseId') or m.get('parentToolUseId') or m.get('parentToolCallId') or '')
-
-
 def result_text(raw) -> str:
     """What a tool answered, in any shape an adapter sends it as `rawOutput`: words; an MCP CallToolResult (`content` blocks, else its
     `structuredContent`); codex-acp's `{result, error}` around one; a command's `{output}`. ONE READER (the HIPAA walk, 2026-11-21): only a string
@@ -1411,6 +1405,7 @@ class ACPSteps:
 
     def __call__(self, u: dict):
         kind = u.get('sessionUpdate')
+        if kind in ('agent_message_chunk', 'agent_thought_chunk') and parent_of(u): return            # ...a helper's words are its report's (acphelpers)
         if kind == 'agent_message_chunk':
             # ...ONE MESSAGE IS ONE STEP, as the answer (acp.prompt) and the chat (conversation.acp_steps) split them
             if self.thought or (self.said and u.get('messageId') != self.mid): self._words()

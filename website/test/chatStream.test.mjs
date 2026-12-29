@@ -211,8 +211,8 @@ test("a card is headed by what it does: an invite as an invite, a reply by its c
 });
 
 // THE AGENT'S OWN WORDS ARE THE ROW (the owner, 2026-11-23: adopt the open-source model): an ACP agent's call reads by its title, an icon by
-// its kind and the files it named - never our reading of its command; Taskuary's own tools and a road that gives no title keep our words
-test("a titled call is the agent's title, kind and files; our own tools and an untitled call keep our words", async () => {
+// its kind and the files it named. A title its program made of a tool's name and what the tool was handed is no word of its own (callTitles, 2026-12-29)
+test("a call reads by the agent's own words; by ours where its title is only its tool and what it was handed", async () => {
   const { eventsOf, turnParts } = await import("../src/chatStream.js");
   const rows = (steps) => turnParts(eventsOf(steps, false)).flatMap((p) => p.steps || []);
   const [ls, rd, grep, own, plain] = rows([
@@ -223,8 +223,8 @@ test("a titled call is the agent's title, kind and files; our own tools and an u
     { id: "s:x:c5", k: "tool", name: "Bash", args: { command: "ls -la vendors", description: "List vendors" }, status: "completed" }]);
   // ...a title that is only its own command text says nothing of what it does (walk 16): read by our words, as a road with no title is
   assert.deepEqual([ls.summary, ls.kind], ["Listed the files in vendors", "list"], "a title that is its command reads by what the command did");
-  assert.deepEqual([rd.summary, rd.kind, rd.chips], ["Read File", "read", ["budget.py"]], "the file it named beside a title that does not say it");
-  assert.deepEqual([grep.summary, grep.kind], ['grep -n "total" src', "search"]);
+  assert.deepEqual([rd.summary, rd.kind], ["Read budget.py", "read"], "the file it named, where its title does not say it");
+  assert.deepEqual([grep.summary, grep.kind], ["Searched files for 'total'", "search"]);
   assert.notEqual(own.summary, "mcp__taskuary__my_task", "Taskuary's own tool in the product's words");
   assert.equal(plain.summary, "Listed the files in vendors", "a call with no title of the agent's: our words, as before");
   assert.equal(rows([{ id: "a", k: "tool", name: "Read", title: "Read a.ts", tool_kind: "read", args: {}, status: "completed" },

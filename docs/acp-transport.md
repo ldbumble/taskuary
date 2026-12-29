@@ -203,6 +203,15 @@ Developer mode on; with it off, the Approve card.
 codex's JSONL, opencode, gemini over ACP, and **both adapters in their measured shapes** — and
 `website/test/agentSteps.test.mjs` asserts all six render to the same plain steps.
 
+**A helper is a session of its own** (2026-12-29). Taskuary says it can take subagent sessions (`clientCapabilities.subagents`,
+in the protocol since November 2026), so an agent that hands work to helpers tells when each one starts, waits, stops and starts
+again, and what it does meanwhile. Before, Codex's adapter kept a helper's work to itself, and Claude's ended the call that
+started a background helper as the helper began, so its row read done while it worked. `taskuary/acphelpers.py` is the one place
+that reads a helper's session. It says it in the shape every road already draws: the call that started the helper, and the
+helper's calls naming it. A helper's words are its report, never the lead agent's answer, and its mode and plan never change the
+lead's. The chat's rows keep when a call began and ended (`at`, `end`), so the page draws what ran side by side as one run, and
+how long each part took, the same at work, afterwards and after a reload (`agentSteps.beside`).
+
 An update is not a step:
 
 - **Claude's adapter announces a call with no input** and a generic title ("Read File", "Terminal"), then streams the
@@ -219,8 +228,11 @@ An update is not a step:
 - At the end of the turn every open call ends — done at a normal end, not done at any other — so no step spins.
 - Every ACP kind reads in plain words (`tests/fixtures/agent_steps/kinds_acp.json`): read "Read store.py", edit "Edited
   budget.py", delete "Deleted notes.txt", move "Moved README.md to docs/", search "Searched files for 'approvedTotal'"
-  or "Searched the web for '…'", execute by what the command did, the command beside it ("Checked which files changed"), think by its title, fetch "Read
-  docs.northwind.example/budget/review" (never the query string), other "Used <its title>". A shell `rm`, `mv`,
+  or "Searched the web for '…'", execute by what the command did, the command behind its row ("Checked which files changed"), think by its title, fetch "Read
+  docs.northwind.example/budget/review" (never the query string), another server's tool by what it did there ("Looked up the pull request in GitHub").
+  A title an adapter made of its tool and what the tool was handed (`grep -n "round" src`, "Searching for: sales tax", a bare `read`) is taken apart by
+  its shape (`website/src/callTitles.js`) and said the same way for every agent. A title in the agent's own words is kept, in the tense of the step:
+  "Checking CI run status", "Checked CI run status", "Tried to check CI run status". A shell `rm`, `mv`,
   `Rename-Item` or `Add-Content` now reads as what it did on every road. Claude's `ToolSearch` — loading a tool it has
   not loaded yet — is plumbing, not a step.
 

@@ -12,19 +12,19 @@ const doing = (name, args) => stepLabel({ ...describeCall(name, args), status: "
 const did = (name, args) => stepLabel({ ...describeCall(name, args), status: "done" });
 
 test("a running step says what it is doing, from the call's own arguments", () => {
-  assert.equal(doing("WebSearch", { query: "northwind budget policy" }), 'Searching the web for "northwind budget policy"');
+  assert.equal(doing("WebSearch", { query: "northwind budget policy" }), "Searching the web for 'northwind budget policy'");
   assert.equal(doing("WebFetch", { url: "https://docs.northwind.example/budget/review" }), "Reading docs.northwind.example/budget/review");
   assert.equal(doing("Bash", { command: "agent-browser open https://portal.vendor.example/login" }), "Opening portal.vendor.example in the browser");
   assert.equal(doing("Read", { file_path: "/srv/northwind/notes.md" }), "Reading notes.md");
   assert.equal(doing("Write", { file_path: "/work/outputs/report.csv" }), "Writing report.csv");
   assert.equal(doing("Bash", { command: "npm test -- --watch" }), "Running npm test -- --watch");
   assert.equal(doing("mcp__taskuary__my_task", {}), "Reading the task's brief");
-  assert.equal(doing("mcp__taskuary__search_messages", { words: "invoice" }), 'Searching your mail for "invoice"');
+  assert.equal(doing("mcp__taskuary__search_messages", { words: "invoice" }), "Searching your mail for 'invoice'");
   // ...and once done, the same step in the past
   assert.equal(did("WebFetch", { url: "https://docs.northwind.example/budget/review" }), "Read docs.northwind.example/budget/review");
   assert.equal(did("mcp__taskuary__my_task", {}), "Read the task's brief");
   assert.equal(present("Edited app.py"), "Editing app.py");
-  assert.equal(present("Build the report"), "Build the report", "the agent's own words stay its own");
+  assert.equal(present("Payworth export"), "Payworth export", "words with no verb of ours stay as they are");
 });
 
 test("an address is shown as host and path - never its query string, a sign-in, or a key in its path", () => {

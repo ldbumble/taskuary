@@ -156,3 +156,9 @@ def test_the_operating_systems_own_reason_is_kept_and_its_number_is_no_http_stat
     assert said.startswith('claude could not be opened in a live pane - The path cannot be traversed') and 'WinError' not in said
     assert say.provider_said('Error code: 429 - rate limited') and say.plain('[Errno 2] No such file or directory', 'any') == 'No such file or directory'
 
+
+
+def test_a_commands_exit_number_is_never_its_reason_where_it_printed_one():
+    # the owner, 2026-12-29: a step that could not ask GitHub said why as "Exit code 1", with gh's own sentence on the next line
+    assert say.step_why('```\nExit code 4\nTo get started with GitHub CLI, please run:  gh auth login\n```', ran=True) == 'Why: To get started with GitHub CLI, please run:  gh auth login'
+    assert say.reason('Exit code 1') == 'Exit code 1', 'all there is'

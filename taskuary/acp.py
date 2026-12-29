@@ -26,13 +26,14 @@ import json, os, queue, subprocess, threading, time
 from loguru import logger
 
 from . import aiusage, spawn
+from .acphelpers import Helpers, parent_of
 from .clipool import MID_TURN, PartWay, ended_early
 
 VERSION = 1
 # what we tell the agent we can do. Omitted means UNSUPPORTED per the spec, and `fs` is omitted on
 # purpose: declaring it would route the agent's file reads through Taskuary, which is a different
-# project. Under `-p` today it uses its own hands, and this keeps that true.
-CLIENT_CAPS = {'fs': {'readTextFile': False, 'writeTextFile': False}, 'terminal': False}
+# project. Under `-p` today it uses its own hands, and this keeps that true. `subagents`: a helper it starts is a session we follow (acphelpers).
+CLIENT_CAPS = {'fs': {'readTextFile': False, 'writeTextFile': False}, 'terminal': False, 'subagents': {}}
 # ONCE, never always: an allow_always ("don't ask again for commands that start with git") would stop the next call reaching us
 ALLOW_KINDS, REJECT_KINDS = ('allow_once', 'allow_always'), ('reject_once', 'reject_always')
 
@@ -120,6 +121,7 @@ class ACPClient:
     """One connection to one agent process: one session, one task's. A kept conversation holds it between turns (clipool)."""
     joins, _turn = False, False          # a prompt sent mid-turn joins that turn (clis `joins`, steer); a turn is at work (prompt)
     cancels, ended, owed, refused = 0, 0, (), ''   # ...read by prompt() before any request (a client built bare has them too); the step its last no refused
+    helpers = None                       # the helpers its session started (acphelpers.Helpers)
     carry = ()                           # the words of a no of Taskuary's own whose answer ended the turn (SAID): what its turn goes on with
 
     def __init__(self, cmd, args=None, cwd=None, env=None, timeout=1200, on_update=None, permit=None, task=None):
@@ -170,7 +172,11 @@ class ACPClient:
 
     def _notified(self, m):
         if m.get('method') != 'session/update': return
-        u = (m.get('params') or {}).get('update') or {}
+        p = m.get('params') or {}
+        self.helpers = self.helpers or Helpers()
+        for u in self.helpers.read(p.get('sessionId'), p.get('update') or {}): self._news(u)
+
+    def _news(self, u: dict):
         # ...WHAT THE SESSION IS, NOT WHAT IT SAID (the owner, 2026-11-23: adopt the open-source model - Zed, agent-shell): its commands, its mode,
         # its usage and its options are its state, kept here as they change - never a line of the chat (chatlog.feed draws no row of them)
         if (kind := u.get('sessionUpdate')) in SESSION_STATE:
@@ -307,6 +313,7 @@ class ACPClient:
 
     def _opened(self, r, session_id=None) -> str:
         r = r or {}
+        self.helpers = None              # ...those of an earlier session, or told again as it was replayed, are none of this one's
         self.session_id, self.options = r.get('sessionId') or session_id, r.get('configOptions') or self.options
         return self.session_id
 
@@ -392,6 +399,9 @@ class ACPClient:
             if kind in ('agent_message_chunk', 'tool_call', 'plan'): tail.clear()
             if kind in ('tool_call', 'plan'): called[0] = True
             if kind in ('tool_call', 'tool_call_update'): steps.setdefault(u.get('toolCallId'), {}).update({k: u[k] for k in ('title', 'rawInput') if u.get(k)})
+            # ...A HELPER'S WORDS AND CALLS ARE ITS OWN, never the answer's and never a break in it: at work beside the lead, what it said was
+            # filed in the middle of the lead's reply
+            if parent_of(u): return outer and outer(u)
             if kind == 'agent_thought_chunk': note.append(_text_of(u.get('content')))
             elif kind in ('tool_call', 'plan'): note.clear()
             # a message resumed after a tool call is a new paragraph: copilot and devin both stream

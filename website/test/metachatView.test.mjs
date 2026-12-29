@@ -42,7 +42,7 @@ const walks = ({ do: what, id, ...more }) => { world.steps.push([what, id, ...(O
 const fresh = () => Object.assign(world, { shown: [], walk: { on: false, focus: null }, queue: null, steps: [], came: null, fails: 0 });
 const no = (status, detail) => Object.assign(new Error(detail), { response: { status, data: { detail } } }), noAnswer = () => { throw new Error("down"); };
 globalThis.__serve = (m, url, body, config) => {
-  if (m === "post" && url === "/api/metachat/focus") return walks(body);
+  if (m === "post" && url === "/api/metachat/focus") return world.hold && body.do === "word" ? world.hold.then(() => walks(body)) : walks(body);
   if (m !== "get") { world.posts.push([url, body, config]); if (world.answer) return world.answer(url, body); return { ok: true }; }
   if (world.down || world.cardless && /conversation/.test(url)) throw new Error("no answer"); world.reads.push(url);
   if (/^\/api\/metachat\/line\//.test(url)) { if (world.there?.includes(url.split("/").pop())) return {}; throw no(404, "That line never arrived."); }
@@ -377,6 +377,18 @@ test("what he chooses on a list himself while he writes his yes to it is in what
   const page = (await mount())(() => {}); t.after(() => { page.close(); fresh(); world.answer = null; }); const sel = (n) => $(page.el, `[data-tq-meta-old="${n}"] select`), set = (n, v) => { Object.getOwnPropertyDescriptor(Object.getPrototypeOf(sel(n)), "value").set.call(sel(n), v); fire(sel(n), "change"); };
   await until(() => sel(1)); type(box(page.el), "yes, clo"); await sleep(30); set(1, "wanted"); await sleep(30); let had; world.answer = () => { had = world.shown[0].word?.[1]?.is; return { ok: true }; }; type(box(page.el), "yes, close them"); sendIt(page.el);
   await until(() => lines().length === 1); assert.deepEqual([lines()[0].at, lines()[0].word], ["a", { 1: { is: "wanted", until: "" }, 2: { is: "over", until: "" } }]); assert.equal(had, "wanted");
+});
+
+for (const how of ["his yes", "his press"]) test(`choices made while an earlier one is still on its way are all there before ${how}`, { timeout: 60000 }, async (t) => {
+  fresh(); world.decisions = []; world.status = {}; world.posts = []; world.talk = null; world.rev += 1; world.walk = { on: true, focus: "a" }; world.shown = [{ id: "a", role: "shown", sweep: [1, 2, 3].map((tid) => ({ tid, ref: `TQ-000${tid}`, title: `Order ${tid}`, is: "over", why: "" })) }];
+  const page = (await mount())(() => {}); t.after(() => { page.close(); fresh(); world.answer = world.hold = null; localStorage.clear(); sessionStorage.clear(); }); const sel = (n) => $(page.el, `[data-tq-meta-old="${n}"] select`), set = (n, v) => { Object.getOwnPropertyDescriptor(Object.getPrototypeOf(sel(n)), "value").set.call(sel(n), v); fire(sel(n), "change"); };
+  await until(() => sel(1)); type(box(page.el), "yes, close them"); await sleep(30); let free, had; world.hold = new Promise((r) => { free = r; }); world.answer = () => { had = Object.values(world.shown[0].word || {}).map((w) => w.is); return { ok: true }; };
+  set(1, "wanted"); await sleep(30); set(2, "wanted"); await sleep(30); set(3, "wanted"); await sleep(30);
+  if (how === "his yes") sendIt(page.el); else fire($(page.el, "[data-tq-meta-settle]"), "click");
+  await sleep(60); assert.equal(lines().length, 0); assert.ok(!world.steps.filter(([x]) => x === "settle").length, "nothing goes ahead of them"); free();
+  if (how === "his yes") { await until(() => lines().length === 1); assert.deepEqual(had, ["wanted", "wanted", "wanted"]); assert.deepEqual(Object.values(lines()[0].word).map((w) => w.is), ["wanted", "wanted", "wanted"]); return; }
+  await until(() => world.steps.filter(([x]) => x === "settle").length); const at = world.steps.findIndex(([x]) => x === "settle"), last = world.steps.slice(0, at).filter(([x]) => x === "word").at(-1);
+  assert.deepEqual(Object.values(world.shown[0].word).map((w) => w.is), ["wanted", "wanted", "wanted"]); assert.ok(last);
 });
 
 test("a list is approved as it stands before him or not at all: a choice not yet heard goes first and lives through a reload, and one kept in another tab is shown to him", { timeout: 60000 }, async (t) => {

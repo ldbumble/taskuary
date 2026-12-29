@@ -214,14 +214,17 @@ function News({ r, active, onTold, onReopen, onOpenTask }) {
 // OLD OPEN TASKS GONE THROUGH TOGETHER (metawalk._advise): the advice on each is what his one press does, and each is his to change first - then each says what came of it
 // ...what he chooses is kept with the list as he chooses it (metawalk.word), one after another; until that is read back, what he chose here is what stands, in this tab opened anew too (chose).
 // His press goes once his choices are there: it does what stood before him, or nothing
-function Sweep({ r, focus, at, move, onChose, onWord, onSettle, onReopen, onOpenTask }) {
+function Sweep({ r, focus, at, move, saves, onChose, onWord, onSettle, onReopen, onOpenTask }) {
   const { box, head } = useBrought(focus, at), [mine, setMine] = useState(() => chose(r.id)), [goes, setGoes] = useState(false), sent = useRef(Promise.resolve()), word = adviceOf(r, mine), set = (tid, w) => { onChose(tid, { ...word[tid], ...w }); setMine((x) => { const { was = [], ...at } = x[tid] || word[tid]; return { ...x, [tid]: { ...at, ...w, was: [...was, at] } }; }); }, is = move && !r.came;
   const save = async () => { const ok = await onWord(r, mine); if (ok) setMine((x) => Object.fromEntries(Object.entries(x).filter(([tid, w]) => mine[tid] !== w))); return ok; };          // ...heard and read back, what the list says stands: his, or one chosen since in another tab
   useEffect(() => { if (r.came || !Object.keys(mine).length) return undefined;
     let t = 0, n = 0; const go = () => { sent.current = sent.current.then(async () => { if (t !== null && !await save() && t !== null) t = setTimeout(go, retryIn(++n)); }); };
     go(); return () => { clearTimeout(t); t = null; }; }, [mine, !!r.came]);   // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { keepChose(r.id, r.came ? {} : mine); }, [r.id, mine, !!r.came]);   // eslint-disable-line react-hooks/exhaustive-deps
-  const settle = async () => { setGoes(true); if (Object.keys(mine).length) await (sent.current = sent.current.then(save)); await onSettle(r, word); setGoes(false); };
+  // ...ALL HE CHOSE HERE IS THERE FIRST, the choices made while an earlier one was still on its way with it: his press waits for this, and so does his line (send)
+  const last = () => (Object.keys(mine).length ? (sent.current = sent.current.then(save)) : sent.current);
+  useLayoutEffect(() => { if (!focus || r.came) return undefined; saves.current = last; return () => { if (saves.current === last) saves.current = null; }; });
+  const settle = async () => { setGoes(true); await last(); await onSettle(r, word); setGoes(false); };
   const off = !is || move.busy || goes, field = { font: "inherit", fontSize: 12.5, minHeight: 28, padding: "2px 6px", borderRadius: 6, border: "1px solid var(--tq-border, #d8d1c5)", background: "transparent", color: "inherit" };
   return <Box ref={box} component="section" data-tq-meta-sweep="" aria-label="Open for a while" sx={{ mb: 3 }}>
     <Head at={head} title="Open for a while" name={`${r.sweep.length} tasks`} move={move} />
@@ -331,7 +334,7 @@ export default function MetaChatView({ onOpenTask, active = true }) {
   // POSTED UNDER ITS OWN NAME: the server holds one line of that name, so one with no answer is there once its row is read, and sent again is still the one. -> why it is not
   const got = (id, rows = talk) => !!id && rows.some((r) => r.line === id);
   const saving = useRef(null), send = async (line) => {
-    setGoing(line.line_id); await saving.current;          // ...what he chose on a list is there before his yes to it
+    setGoing(line.line_id); await saving.current?.();          // ...what he chose on a list is there before his yes to it
     const why = await api.post("/api/metachat/turn", line, { timeout: 0 }).then(() => "", (e) => (e?.response?.status < 500 && e.response.data?.detail) || "This did not arrive, as far as is known. Sent again, it goes once.");
     await go(); setGoing(""); return got(line.line_id, read.current?.talk) ? "" : why;
   };
@@ -358,7 +361,7 @@ export default function MetaChatView({ onOpenTask, active = true }) {
       {laid(talk).map((x) => (x.rows ? <Conversation key={x.rows[0].id} items={x.rows} name="MetaChat" tid={null} onChanged={go} />
         : x.under ? <Under key={`${x.under.id}:under`} r={x.under} busy={!!going} onPress={press} onOpenTask={onOpenTask} />
         : x.shown.news ? <News key={x.shown.id} r={x.shown} active={active} onTold={(keys) => tell(x.shown.id, "told", { keys })} onReopen={(r) => go1("reopen", r.id)} onOpenTask={onOpenTask} />
-        : x.shown.sweep ? <Sweep key={x.shown.id} r={x.shown} focus={x.shown.id === table?.id} at={place} move={moves(x.shown)} onChose={(tid, w) => Object.values(boxes.current).forEach((b) => b.chose(x.shown.id, tid, w))} onWord={(r, word) => (saving.current = tell(r.id, "word", { word }).then(async (ok) => ok && (await go(), true)))} onSettle={(r, word) => go1("settle", r.id, { word })} onReopen={(r, tid) => go1("reopen", r.id, { tid })} onOpenTask={onOpenTask} />
+        : x.shown.sweep ? <Sweep key={x.shown.id} r={x.shown} saves={saving} focus={x.shown.id === table?.id} at={place} move={moves(x.shown)} onChose={(tid, w) => Object.values(boxes.current).forEach((b) => b.chose(x.shown.id, tid, w))} onWord={(r, word) => tell(r.id, "word", { word }).then(async (ok) => ok && (await go(), true))} onSettle={(r, word) => go1("settle", r.id, { word })} onReopen={(r, tid) => go1("reopen", r.id, { tid })} onOpenTask={onOpenTask} />
         : x.shown.item ? <Item key={x.shown.id} r={x.shown} active={active} focus={x.shown.id === table?.id} at={place} move={moves(x.shown)} onDid={(r) => did(r.id)} onReopen={(r) => go1("reopen", r.id)} onOpenTask={onOpenTask} />
         : isDown(x.shown, table?.id, waits, settled) ? <Typography key={x.shown.d.id} data-tq-meta-down={x.shown.d.id} sx={{ fontSize: 13, color: DIM, mb: 3 }}>{x.shown.d.title} · {x.shown.d.ref} · still waiting on you</Typography>
         : <Decision key={x.shown.d.id} d={x.shown.d} open={waits.some((w) => w.id === x.shown.d.id)} active={active} focus={x.shown.id === table?.id} at={place} move={moves(x.shown)} onSettled={settle} onOpenTask={onOpenTask} onAsks={asked} onSend={send} />))}

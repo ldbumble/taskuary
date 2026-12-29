@@ -15,7 +15,7 @@ import { Box, Button, CircularProgress, FormControlLabel, Switch, Typography } f
 import api from "./api";
 import { packs, orderSources } from "./setupChoices.js";
 import { readFirstRun } from "./firstRunState.js";
-import { DIM, FAINT, INK } from "./theme.jsx";
+import { DIM, FAINT, INK, RISE } from "./theme.jsx";
 import { ChannelDetail, ConnCard, connCardOf } from "./ConnectorsView.jsx";
 import { CliLogin, useCliSetup } from "./cliSetup.jsx";
 import { focusOf } from "./firstRunFocus.js";
@@ -117,7 +117,7 @@ function Shelf({ cards, more, opened, detail, onAll, allLabel = "Show all", grou
         {folded && <Box role="button" tabIndex={0} data-tq-shelf-more="" onClick={() => setAll(true)}
               onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setAll(true); } }}
               sx={{ gridColumn: `span ${left}`, bgcolor: "var(--tq-panel, #fbfaf7)", border: "1px solid var(--tq-border, #ddd6ca)", borderRadius: 2.5, p: 1.6, boxSizing: "border-box", cursor: "pointer",
-                transition: "box-shadow .15s", "&:hover": { boxShadow: "0 2px 8px rgba(47,107,79,.12)" },
+                transition: "box-shadow .15s", "&:hover": { boxShadow: RISE },
                 "&:focus-visible": { outline: "2px solid var(--tq-link, #55697a)", outlineOffset: 2 } }}>
               <Box sx={{ display: "flex", alignItems: "center", gap: 1.1 }}>
                 <Box sx={{ width: 30, height: 30, borderRadius: 2, bgcolor: "var(--tq-inset, #e9e3d8)", flexShrink: 0, display: "flex", alignItems: "center",

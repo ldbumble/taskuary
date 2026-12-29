@@ -37,7 +37,7 @@ export default function AdvisorRuns({ onClose }) {
           <Box sx={{ width: 260, flexShrink: 0, borderRight: `1px solid ${BORDER}`, pr: 1, overflowY: "auto", maxHeight: "70vh" }}>
             {lost && <Alert severity="warning" sx={{ fontSize: 12 }} action={<Button color="inherit" size="small" onClick={() => setTries((n) => n + 1)}>{btnLabel("try_again")}</Button>}>
               The Advisor's runs could not be loaded.</Alert>}
-            {!lost && got && !runs.length && <Empty>No runs kept yet — they start with its next look.</Empty>}
+            {!lost && got && !runs.length && <Empty title="No runs kept yet">They start with its next look.</Empty>}
             {!got && !lost && <CircularProgress size={16} />}
             {runs.map((r, i) => (
               <Box key={r.at + i} onClick={() => setPick(i)}

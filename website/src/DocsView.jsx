@@ -20,7 +20,7 @@ import LearnedView, { MarkRow } from "./LearnedView.jsx";
 import { changeMarks } from "./learnedGroups.js";
 import SoulInterview from "./SoulInterview.jsx";
 import NewSkillDialog from "./NewSkillDialog.jsx";
-import { ACCENT2, FAINT, INK, PALETTE, mono } from "./theme.jsx";
+import { ACCENT2, FAINT, INK, PALETTE, mono, PICKED } from "./theme.jsx";
 import { meter } from "./docMeter.js";
 import { TaskuaryMark } from "./ui.jsx";
 import { plural } from "./timeWords.js";
@@ -450,7 +450,7 @@ export default function DocsView({ sel = null, onSel = null, onCatalog = null, c
                 sx={{ p: 1.4, mb: 0.75, borderRadius: 2, cursor: "pointer",
                   bgcolor: n === docName ? "var(--tq-panel, #fff)" : "transparent",
                   border: `1px solid ${n === docName ? "var(--tq-border, #d8cfbe)" : "transparent"}`,
-                  boxShadow: n === docName ? "0 1px 3px rgba(30,50,38,.06)" : "none",
+                  boxShadow: n === docName ? PICKED : "none",
                   "&:hover": { bgcolor: n === docName ? "var(--tq-panel, #fff)" : "var(--tq-panel, #f4f1ec)" } }}>
                 <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
                   <Box sx={{ display: "flex", opacity: n === docName ? 1 : .65 }}>{DOCS[n].icon}</Box>
@@ -488,7 +488,7 @@ export default function DocsView({ sel = null, onSel = null, onCatalog = null, c
                 return (
                   <Box key={key} onClick={() => openPb(b.slug)}
                     sx={{ p: 1.4, mb: 0.75, borderRadius: 2, cursor: "pointer", bgcolor: on ? "var(--tq-panel, #fff)" : "transparent",
-                      border: `1px solid ${on ? "var(--tq-border, #d8cfbe)" : "transparent"}`, boxShadow: on ? "0 1px 3px rgba(30,50,38,.06)" : "none",
+                      border: `1px solid ${on ? "var(--tq-border, #d8cfbe)" : "transparent"}`, boxShadow: on ? PICKED : "none",
                       "&:hover": { bgcolor: on ? "var(--tq-panel, #fff)" : "var(--tq-panel, #f4f1ec)" } }}>
                     <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
                       <Box sx={{ display: "flex", opacity: on ? 1 : .65 }}><MenuBookIcon sx={{ fontSize: 19, color: "var(--tq-link, #55697a)" }} /></Box>

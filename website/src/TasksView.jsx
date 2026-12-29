@@ -353,11 +353,11 @@ export default function TasksView({ selected, onSelect, onChanged, autostart, on
               ledger, selection said with the border alone. Scandinavian: fewer lines, calmer. */}
           <Box sx={{ overflowY: "auto", flex: 1, bgcolor: "var(--tq-inset, #f1ede7)", px: 1, py: 1 }}>
             {!tasks ? <CircularProgress size={20} sx={{ m: 2 }} /> : !shown.length && !nOlder
-              ? <Empty>{search ? `No tasks match “${search}”.`
-                : !tasks.length ? "No tasks yet — they arrive on your work rail as work comes in, or start one with New."
-                : filter === "upcoming" ? "Nothing put away. Remind me on a task puts it here until that day."
-                : filter === "done" ? "Nothing finished yet. Mark done on a task puts it here."
-                : "Nothing in progress. New starts one, or Taskuary hands you work as it comes in."}</Empty> : shown.map((task) => {
+              ? (search ? <Empty>{`No tasks match “${search}”.`}</Empty>
+                : !tasks.length ? <Empty title="No tasks yet">They arrive on your work rail as work comes in, or start one with New.</Empty>
+                : filter === "upcoming" ? <Empty title="Nothing put away">Remind me on a task puts it here until that day.</Empty>
+                : filter === "done" ? <Empty title="Nothing finished yet">Mark done on a task puts it here.</Empty>
+                : <Empty title="Nothing in progress">New starts one, or Taskuary hands you work as it comes in.</Empty>) : shown.map((task) => {
               const st = stateOf(task), sel = selected === task.TaskId;
               const list = rowChecklist(task), nDone = list.filter((i) => i.done).length;
               const asked = askedAgo(task), worker = assignedAgent(task.Assignee);

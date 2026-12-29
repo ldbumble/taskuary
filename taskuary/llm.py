@@ -402,8 +402,8 @@ def needs_model(t: str) -> bool:
 ROOM = 8000
 # ...and more where a card's models all write that much: HIPAA AI's gateway models think inside the same limit, and Advisor ideas, report summaries and
 # routine checks were cut at 8,000 with the answer half written (the owner, 2026-12-28: "why is long hipaa ai answer being cut off"). A limit, never a
-# spend: only what is written is paid for. Other providers have models that refuse a limit above their own 8k
-GATEWAY_ROOM = 24000
+# spend: only what is written is paid for, and what a call can write before it times out (READ_TIMEOUT). Other providers have models that refuse a limit above their own 8k
+GATEWAY_ROOM = 16000
 def room_of(t: str) -> int: return GATEWAY_ROOM if t == 'hipaa_ai' else ROOM
 # ...and an answer CUT SHORT by its thinking is no answer either: the HIPAA AI gateway's Gemini spent 360 of the Assistant's 380 tokens
 # reasoning and handed back 16 words with finish_reason 'length' - "Tell me what you'd like the routine to do-what", a CALL cut at

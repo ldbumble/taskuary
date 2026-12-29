@@ -1430,7 +1430,7 @@ const WorkingNumbers = () => {
   const [wins, setWins] = useState(null), [record, setRecord] = useState([]);
   useEffect(() => { api.get("/api/working").then(({ data }) => { setWins(data.windows || []); setRecord(data.record || []); }).catch(() => setWins([])); }, []);
   if (wins === null) return <CircularProgress size={16} sx={{ display: "block", mt: 1 }} />;
-  if (!wins.length) return <Empty>Not counted - Taskuary did not answer.</Empty>;
+  if (!wins.length) return <Empty title="Not counted">Taskuary did not answer.</Empty>;
   const cols = `130px repeat(${wins.length}, minmax(0, 1fr))`;
   return (
     <Box sx={{ mt: 1 }}>

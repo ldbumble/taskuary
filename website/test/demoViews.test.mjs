@@ -7,6 +7,7 @@ import test from "node:test";
 import { readFileSync } from "node:fs";
 import { compile } from "vega-lite";
 import { normalise, specIn } from "../src/viewSpec.js";
+import { levelOf } from "../src/lanes.js";
 
 const fx = JSON.parse(readFileSync(new URL("../src/demoFixtures.json", import.meta.url), "utf8"));
 const chats = Object.entries(fx["/api/tasks/detail"]).filter(([k]) => k.endsWith(":conversation"));
@@ -44,7 +45,33 @@ test("the static demo opens its first task with readable history, charts and a w
   const { default: api } = await import("data:text/javascript;base64," + Buffer.from(bundle.outputFiles[0].contents).toString("base64"));
   const read = async (url) => (await api.get(url)).data;
   const tid = (await read("/api/demo")).opens.tid;
-  assert.equal(tid, (await read("/api/funnel/pile")).items[0].tid);
+  const { items } = await read("/api/funnel/pile");
+  assert.equal(tid, items[0].tid);
+  const group = level => items.filter(item => levelOf(item) === level);
+  const tasks = group("task");
+  assert.equal(tasks.length, 5);
+  for (const path of ["/api/tasks", "/api/tasks?active=1"]) {
+    assert.deepEqual((await read(path)).data.map(t => t.TaskId), tasks.map(i => i.tid));
+  }
+  assert.equal(group("reports").length, 2);
+  for (const report of group("reports")) {
+    const dash = await read("/api/dashboards/" + report.source_id);
+    assert.ok(dash.config.components.some(c => c.kind === "trend"));
+    assert.ok(dash.config.components.some(c => c.kind === "kpis"));
+  }
+  assert.equal(group("ideas").length, 2);
+  assert.equal(group("fyi").length, 3);
+  for (const item of items.filter(i => i.mid)) {
+    assert.equal((await read("/api/messages/" + item.mid)).Channel, item.channel);
+  }
+  const teams = tasks.find(t => t.channel === "teams");
+  const thread = await read("/api/tasks/" + teams.tid + "/conversation");
+  assert.equal(thread.items[0].channel, "teams");
+  assert.equal(thread.items.flatMap(i => i.cards || [i]).filter(c => c.review === teams.rid).length, 1);
+  const ledger = tasks.find(t => t.kind === "wrapup");
+  const reconciliation = await read("/api/tasks/" + ledger.tid + "/conversation");
+  const rows = normalise(specIn(shows(reconciliation)[0].output)).elements.a.props.rows;
+  assert.equal(rows.reduce((sum, r) => sum + Number(r[3].replace(/[$,]/g, "")), 0), 4180);
   await Promise.all(chats.map(async ([key, recorded]) => {
     const id = Number(key.split(":")[0]);
     const { conversation } = await read(`/api/tasks/${id}/open`);

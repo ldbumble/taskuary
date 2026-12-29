@@ -10,6 +10,7 @@
 // extra steps. So writes are applied to the recording in memory - file a message and it moves,
 // make a task and it appears, ask the assistant and it answers - and none of it survives a
 // reload, which is exactly what a visitor expects of a demo.
+import { installShowcase } from "./demoShowcase.js";
 import FIXTURES from "./demoFixtures.json";
 import schema from "../../taskuary/settings_schema.json";
 import { hint, label } from "./buttons.js";
@@ -51,17 +52,6 @@ Object.assign(STATIC_OUTPUTS, FIXTURES?.["/api/task-outputs"] || {});     // the
 for (const k of Object.keys(state)) if (/^\/api\/dashboards\/\d+$/.test(k)) shiftDays(state[k]?.data?.sources, FIXTURES?.["/api/version"]?.started);
 installDemoAssistantTimeline(state, scripted(clone(DEMO_ASSISTANT_TIMELINE)));
 installDemoWorkflows(state);          // two workflows built as steps: one ran clean, one failed at its first step
-// Two tasks that are the owner's own ("your task": nothing works them) - the recording has none, and
-// they stand in the game's line like everybody else. Invented, like everything in the demo world.
-// Numbered past the recording's own tasks, which grow whenever the seed does (the tour made them 30).
-const ownTop = Math.max(0, ...(state["/api/tasks"]?.data || []).map((t) => t.TaskId));
-for (const [id, title, boxes] of [[ownTop + 1, "Renew the building access badges", [["Collect the expiring list", true], ["Order new badges", false], ["Book the handover", false]]],
-  [ownTop + 2, "Quarterly vendor spend review", [["Pull the spend export", true], ["Flag the three biggest changes", true], ["Send the summary to finance", false], ["File the export", false]]]]) {
-  const row = { TaskId: id, Title: title, Summary: null, Kind: "task", Status: "open", Priority: "normal", Source: "owner", CreatedBy: "owner",
-    CreatedAt: "2026-09-02 09:00:00", ref: `TQ-${String(id).padStart(4, "0")}`, Session: null, Waiting: 0, HadAgent: false,
-    Checklist: JSON.stringify(boxes.map(([text, done], n) => ({ id: `c${id}-${n}`, text, done }))) };
-  for (const k of ["/api/tasks", "/api/tasks?active=1"]) (state[k] ||= { data: [] }).data.push(scripted(clone(row)));
-}
 const scriptedAssistant = scripted(createDemoAssistantState(state));
 const numbersWorkflow = isGuidedDemo(typeof location !== "undefined" ? location.search : "");
 export const DEMO_GUIDED = DEMO && numbersWorkflow;
@@ -91,16 +81,16 @@ else {
     Object.assign(first, { rid, mid, key: `review:${rid}`, channel: "email", who: "Alex Baker" });
     const mail = { TaskId: first.tid, MessageId: mid, FromName: "Alex Baker", FromEmail: "alex@creamery.example",
       Channel: "email", Subject: "Winter butter pricing", SentAt: at, Direction: "in",
-      BodyText: "Our December price list includes a 9% increase for butter. Would you like a quote for a three-month order?" };
+      BodyText: "Butter goes up 9% in December. Want a three-month quote?" };
     const view = { id: `rv${rid}`, state: "pending", words: "Review the reply to Alex Baker", presses: ["approve"], waits: true, lit: true };
-    const draft = { ...mail, ReviewId: rid, Kind: "draft", Status: "pending", CreatedAt: at, CanSend: true, view,
-      DraftText: "Hi Alex, could you quote a fixed price for December through February at our current weekly volume? Please include delivery and any minimum order. Thanks!" };
+    const draft = { ...mail, Preview: mail.BodyText, ReviewId: rid, Kind: "draft", Status: "pending", CreatedAt: at, CanSend: true, view,
+      DraftText: "Hi Alex, could you hold today’s price if we commit through February?" };
     detail.messages.push(mail);
     state["/api/messages/one"][mid] = mail;
     detail.reviews.push(draft);
     state["/api/reviews"].data.push(draft);
-    const plot = { title: "Butter costs at current volume", spec: {
-      height: 95, data: { values: [
+    const plot = { title: "Monthly butter bill · $2,000 → $2,180", spec: {
+      height: 68, data: { values: [
         { month: "Sep", cost: 2000 }, { month: "Oct", cost: 2000 }, { month: "Nov", cost: 2000 },
         { month: "Dec", cost: 2180 }, { month: "Jan", cost: 2180 }, { month: "Feb", cost: 2180 },
       ] },
@@ -116,7 +106,7 @@ else {
     conversation.items.push({ kind: "arrival", id: `m:${mid}`, mid, at, channel: mail.Channel, who: mail.FromName, subject: mail.Subject, words: mail.BodyText },
       { kind: "turn", id: "t:butter", state: "done", at, cards: [], steps: [
         { k: "tool", id: "s:butter", name: "show", status: "completed", output: `TASKUARY-VIEW ${JSON.stringify(chart)}` },
-        { k: "said", id: "s:quote", text: "The increase adds $180 a month, or $540 over the winter. I drafted a request for a fixed price." },
+        { k: "said", id: "s:quote", text: "At current volume, that’s **$180 more a month** or **$540 over the winter**. I drafted a counteroffer." },
       ] },
       { kind: "card", id: `r:${rid}`, review: rid, rids: [rid], what: "draft", at, status: "pending", state: "pending", stands: true, view });
     conversation.needsOwner = true;
@@ -124,32 +114,7 @@ else {
   }
 }
 let numbersStarted = false;
-// More people for the list and the game's line, invented like everything in the demo world: some who wrote on
-// chat, a meeting coming up and a thread gone quiet. Each is a real pile item with a message behind it, so every button answers.
-if (!numbersWorkflow) {
-  const soon = new Date(Date.now() + 70 * 60000);
-  const at = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")} ${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}:00`;
-  // numbered past the recording's own messages (it has ~45), so none of these lands on a real one
-  const said = {
-    941: ["teams", "Gail Moreno", "gmoreno@northwind.example", "Can you sign off the new rota before 3?", "Hi - the weekend rota is in the shared folder. Can you sign it off before 3 so I can post it? Two swaps from last week are already in."],
-    942: ["whatsapp", "Omar Keller", "+1 555 0142", "Driver is at the loading dock - which door?", "The furniture delivery is here early. Door B is blocked by the recycling pickup - OK to use door D?"],
-    943: ["slack", "Erin Blake", "@erin", "Heads up: the payroll portal moved to single sign-on", "From Monday the payroll portal signs in through the company login. Nothing to do unless your bookmark breaks."],
-    944: ["email", "Paula Vance", "pvance@vendor.example", "Badge printer quote", "Following up on the badge printer quote from last week - it is valid until Friday. Want me to hold it?"],
-  };
-  const one = (state["/api/messages/one"] ||= {});
-  for (const [mid, [channel, who, from, subject, body]] of Object.entries(said))
-    one[mid] = { MessageId: Number(mid), TaskId: null, Channel: channel, Subject: subject, FromName: who, FromEmail: from, SentAt: at(new Date(Date.now() - 50 * 60000)),
-      BodyText: body, ReadText: body, SourceLink: null, Status: "feed", Direction: "in" };
-  scriptedAssistant.pile.items.push(
-    { key: "msg:941", kind: "asked", lane: "asked", title: said[941][3], who: said[941][1], when: at(new Date()), why: "asked you to sign something off today", mid: 941, channel: "teams", preview: said[941][4] },
-    { key: "msg:942", kind: "asked", lane: "asked", title: said[942][3], who: said[942][1], when: at(new Date()), why: "a one-line answer settles it", mid: 942, channel: "whatsapp", preview: said[942][4] },
-    { key: "meeting:ops", kind: "meeting", lane: "time", title: "Operations review", who: "Calendar", when: at(soon), why: "starts in about an hour", channel: "meeting",
-      event: { subject: "Operations review", start: at(soon), who: ["Gail Moreno", "Ray Colton", "Marcus Reed"], where: "Room 2", about: "Weekly numbers, the AP cutover, and the census sync." } },
-    { key: "msg:943", kind: "fyi", lane: "fyi", title: said[943][3], who: said[943][1], when: at(new Date()), why: "an announcement - nothing to do", mid: 943, channel: "slack", preview: said[943][4] },
-    { key: "idea:badges", kind: "idea", lane: "forgotten", title: "The badge printer quote has gone quiet", who: "Paula Vance", when: scripted(["2026-09-01 14:00:00"])[0],
-      why: "no reply since Monday; the quote runs out Friday", idea_kind: "cold", channel: "assistant", action: { type: "followup", mid: 944 }, mid: 944 },
-  );
-}
+if (!numbersWorkflow) installShowcase(state, scriptedAssistant, now());
 let nextId = 9000, settledItem = null;   // whose reply just went: the game's card may still close their task
 const demoBuilds = {};   // the demo's Set up with AI answers (it has no AI to build with)
 

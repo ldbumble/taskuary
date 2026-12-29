@@ -182,14 +182,15 @@ def test_a_bulk_card_at_work_is_not_his_to_press_and_a_stopped_one_is(w):
     s.update_task(tid, {'Title': 'Compare the tools'}, 'owner'); assert len(read(c)['decisions']) == 1
 
 
-def test_a_card_whose_send_failed_and_the_one_raised_after_it_both_wait_the_unpressed_one_first(w):
+def test_a_card_whose_send_failed_is_over_once_another_is_raised_after_it(w):
+    """The owner, 2026-12-29: "there should never be send email after something typed under it"."""
     s, c = w
     tid = task(s, 'Offsite agenda'); a = email(s, c, tid, 'gail@northwind.example', '09:00'); old = read(c)['decisions'][0]
     assert c.post(f'/api/reviews/{a}/decide', json={'verb': 'approve'}).json().get('send_error'); (failed,) = read(c)['decisions']
     assert (failed['id'], failed['state']) == (old['id'], 'failed')
     b = email(s, c, tid, 'erin@northwind.example', '10:00')
-    assert [(d['rids'], d['state']) for d in read(c)['decisions']] == [([b], 'pending'), ([a], 'failed')]
-    s.decide_review(b, 'rejected', None, 'owner'); assert [d['id'] for d in read(c)['decisions']] == [old['id']]
+    assert [(d['rids'], d['state']) for d in read(c)['decisions']] == [([b], 'pending')]
+    s.decide_review(b, 'rejected', None, 'owner'); assert not read(c)['decisions']
 
 
 def test_every_card_that_waits_is_there_after_a_restart_whoever_raised_it(w):

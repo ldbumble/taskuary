@@ -751,7 +751,7 @@ def j_answered_outside(r: Run):
 
 
 def k_send_fails(r: Run):
-    "(k) A send that fails -> the failure kept on the card and the answer of the call that waited -> Send again, its call gone: it goes, and the agent is woken once."
+    "(k) A send that fails -> the failure kept on the card and the answer of the call that waited -> its agent puts the same reply up again: a new card, whose Send goes."
     r.arrive({'intent': 'reply_only', 'kind': 'task', 'title': 'Erin asks for the agenda'}, body='Can you send me the agenda?')
     r.at_work(('propose_reply', {'text': 'Hi Erin - agenda: budget, hiring, offsite.'}), label='the reply waits for his Send')
     r.fail = 'the mail server refused the message (550 relay denied)'
@@ -759,11 +759,14 @@ def k_send_fails(r: Run):
     # ...THE FAILURE IS THE ANSWER OF THE CALL THAT WAITED (the owner, 2026-11-16: "at least hand back to agent so we are not left hanging"):
     # its turn goes on with it, no line of his needed. A send that did not go still waits for its Send, so it says why
     assert '550' in (got := r.snaps[-1]['results'][-1]) and '"not_done"' in got, r.snaps[-1]['results']
-    r.answer('It did not go: the mail server refused it (550 relay denied). The reply still waits above - press Send once the mailbox is fixed.')
-    # ...and his second Send, on a card no call waits at any more, runs it and wakes its agent once with what came of it
-    r.send(label='send again - it goes')
-    r.turn('The reply with the agenda went to Erin on the second Send.')
-    assert r.quiet(label='sent: its card says it went'), 'a press on a card whose call is gone wakes its agent once, never twice'
+    # ...the same words put up again are a new card, the failed one over (the owner, 2026-12-29: "there should never be send email after
+    # something typed under it"), and his Send on it is that call's answer
+    old = r.card()['id']
+    r.call(('propose_reply', {'text': 'Hi Erin - agenda: budget, hiring, offsite.'}))
+    assert (new := r.card()['id']) != old, 'the failed card was handed back in place of a new one'
+    r.send(new, label='send the new card - it goes')
+    r.answer('The reply with the agenda went to Erin on the second Send.')
+    assert r.quiet(label='sent: its card says it went'), 'his press was its call\'s answer: nobody is woken'
 
 
 def l_no_connector(r: Run):

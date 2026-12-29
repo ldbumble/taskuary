@@ -113,10 +113,12 @@ def test_a_press_that_fails_stays_on_its_card_and_wakes_once(tmp_path, monkeypat
         r.turn('', ('propose_reply', {'text': 'Hi Erin - agenda: budget, hiring, offsite.'}))
         r.fail, n = 'the mail server refused the message (550 relay denied)', r.wakes
         r.send(label='send - it fails')
-        r.turn('It did not go: the mail server refused it. The reply still waits above.')
+        # ...the card that failed is over once its agent writes under it (the owner, 2026-12-29: "there should never be send email after something
+        # typed under it"): what still applies is the agent's new card, and his Send on it goes and wakes its agent once
+        r.turn('It did not go: the mail server refused it. Here it is again.', ('propose_reply', {'text': 'Hi Erin - agenda: budget, hiring, offsite.'}))
         assert r.quiet() and r.wakes == n + 1, r.wakes
-        # ...and his second Send, on a card no call waits at, runs it and wakes its agent once with what came of it (the owner, 2026-12-09)
-        r.send(label='send again - it goes')
+        assert [c['status'] for c in r.cards()].count('pending') == 1, r.cards()
+        r.send(label='send the new card - it goes')
         r.turn('It went to Erin on the second Send.')
         assert r.quiet(label='it went: woken once for it') and r.wakes == n + 2 and r.bad == [], (r.wakes, r.bad)
 

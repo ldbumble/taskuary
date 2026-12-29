@@ -14,7 +14,7 @@ class Relay(Base):
         a, b = live(self.tid, 'a'), live(other, 'b'); a.send_prompt = lambda t: a.typed.append(t); b.send_prompt = lambda t: b.typed.append(t)
         term.SESSIONS.update(a=a, b=b)
         ws.record(self.s, self.tid, 'a', 'input_needed', text='Branch?', source='hook'); ws.record(self.s, other, 'b', 'input_needed', text='Region?', source='hook')
-        self.assertTrue(ws.answer_open(self.s, self.tid, 'main', 'owner')['delivered'])
+        self.assertTrue(ws.answer_open(self.s, self.tid, a, ws.asking_of(self.s, a), 'main', 'owner')['delivered'])
         self.assertEqual((a.typed, b.typed), (['main'], []))
         self.assertEqual([r['text'] for r in ws.status(self.s, other)['requests']], ['Region?'], 'the other agent still waits')
 
@@ -54,7 +54,8 @@ class Relay(Base):
         c = live(self.tid, 'c'); term.SESSIONS.update(g=g, c=c)
         ws.record(self.s, general, 'g', 'input_needed', text='Which vendor?', source='api'); ws.record(self.s, self.tid, 'c', 'input_needed', text='Which branch?', source='hook')
         with mock.patch.object(term, 'type_into', side_effect=typing(lambda t, text: t.typed.append(text))):
-            self.assertEqual(ws.answer_open(self.s, general, 'Acme')['path'], 'api'); self.assertEqual(ws.answer_open(self.s, self.tid, 'main')['path'], 'pty')
+            for t, tid, said, path in ((g, general, 'Acme', 'api'), (c, self.tid, 'main', 'pty')):
+                self.assertEqual(ws.answer_open(self.s, tid, t, ws.asking_of(self.s, t), said)['path'], path)
         self.assertEqual((g.typed, c.typed), (['Acme'], ['main']))
 
 

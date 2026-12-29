@@ -718,10 +718,10 @@ def answer(store, tid: int, request_id: str, text: str, actor: str = 'owner', ow
     return _to(store, tid, req, reqs, text, actor, owner, press, target, files, line.get('line_id')) if req else dict(TAKEN)
 
 
-def _to(store, tid: int, req: dict, reqs: list, text: str, actor: str, owner: str = None, press: bool = False, target: str = None, files=None, line_id: str = None, after=None) -> dict:
-    "Words for the request `req` (with `reqs`, its group) to the run that asked it - never silently to whatever worker has the task now (PW-139)."
+def _to(store, tid: int, req: dict, reqs: list, text: str, actor: str, owner: str = None, press: bool = False, target: str = None, files=None, line_id: str = None, after=None, sess=None) -> dict:
+    "Words for the request `req` (with `reqs`, its group) to the run that asked it (`sess`, where it was read already) - never silently to whatever worker has the task now (PW-139)."
     from . import browsergate, browserview, signin
-    sess, raw, text = _live(tid), text, ' '.join(str(text or '').split())
+    sess, raw, text = sess or _live(tid), text, ' '.join(str(text or '').split())
     # THE STEP'S OWN HAND-BACK - the view's Done, a sign-in's Signed in - closes it and Taskuary tells the agent: the one that asked, or none
     # running (it is started on it: walk 11, a sign-in whose CLI died under its held call answered "no live worker"). A different run on the
     # task is never handed it: stale, below
@@ -729,7 +729,7 @@ def _to(store, tid: int, req: dict, reqs: list, text: str, actor: str, owner: st
         if not press: return signin.signed_in(store, tid, req['request_id'])
         return {'delivered': True, 'state': 'delivered'} if browsergate.done(store, tid, req['request_id']) else dict(TAKEN)
     text = text or ('' if files else browserview.TURN_DONE)
-    if not sess:
+    if not sess or not getattr(sess, 'alive', False):
         store.add_comment(tid, actor, 'human', f'Answer to "{req["text"][:160]}": {_whole(owner or text, files)} - could not be delivered: no live worker on this task. Open the workspace to continue.')
         return {'delivered': False, 'state': 'disconnected', 'why': 'no live worker on this task'}
     if str(sess.sid) != str(req['sid']):
@@ -812,13 +812,12 @@ def delivery_path(sess) -> str | None:
     return 'api' if hasattr(sess, 'send_prompt') else 'pty'
 
 
-def answer_open(store, tid: int, text: str, actor: str = 'owner', owner: str = None, after=None) -> dict:
-    """An ordinary line, or a note, handed over while the agent asks (waitroom._deliver): it answers the newest open request of the run that has the task, an
-    approval first (PW-138). No open request from a live run is `no_request`: the caller's waiting room takes the words."""
-    sess = _live(tid); req = asking_of(store, sess) if sess else None
-    if not req: return dict(NO_REQUEST)
+def answer_open(store, tid: int, sess, req: dict, text: str, actor: str = 'owner', owner: str = None, after=None) -> dict:
+    """An ordinary line, or a note, handed over while the agent asks (waitroom._deliver): it answers `req`, what the run `sess` was read to ask (asking_of: an
+    approval first, PW-138) - both the caller's, so whoever has the task by now is never handed it. No request is `no_request`: the caller types the words."""
+    if not sess or not req: return dict(NO_REQUEST)
     if (held := _stranger_held(store, tid, [req['request_id']])): return held
-    return {**_to(store, tid, req, question_group(store, sess), text, actor, owner, after=after), 'path': delivery_path(sess), 'request_id': req['request_id']}
+    return {**_to(store, tid, req, question_group(store, sess), text, actor, owner, after=after, sess=sess), 'path': delivery_path(sess), 'request_id': req['request_id']}
 NO_REQUEST = {'delivered': False, 'state': 'no_request', 'why': 'no open request from a live run'}
 
 

@@ -8,7 +8,7 @@ import json, threading
 
 from loguru import logger
 
-from . import chatlog, funnel, general, ingest, metachat, railwalk, taskstate
+from . import chatlog, funnel, general, metachat, railwalk, taskstate
 from .store import task_ref
 
 KEY, SHOWN = 'metachat_walk', 'metachat.shown'
@@ -37,7 +37,7 @@ def _last(store, tid) -> list:
 def _mark(store, row) -> list:
     "What a row of the rail was as he saw it: the mails it speaks for, and its task's last mail, its close and the last its agent said - and its to-dos."
     ids = {str(x) for x in (row.get('mid'), *(row.get('member_ids') or ()), *(m.get('mid') if isinstance(m, dict) else m for m in row.get('thread') or ())) if x}
-    return [sorted(ids), _last(store, row['tid']) if row.get('tid') else None, [i['id'] for i in ingest.open_todos(store, row.get('tid'))]]
+    return [sorted(ids), _last(store, row['tid']) if row.get('tid') else None, [i['id'] for i in store.task_checklist(row.get('tid')) if not i.get('done')]]
 
 
 def _pick(store, st, waits, rows):
@@ -56,11 +56,20 @@ def _pick(store, st, waits, rows):
     return ('d', d) if (d := next((d for d in waits if st['passed'].get(d['id']) == 1), None)) else None
 
 
+def _next(store, st, waits, rows) -> tuple:
+    "...and before anything new, what Show took him from, as it is by now. -> (what comes up, the note it comes with)"
+    back = _row(store, st['back'])
+    if back and not _over(store, back, waits):
+        if 'd' in back: return ('d', next(d for d in waits if d['id'] == back['d']['id'])), ''
+        if mine := _mine(rows, back): return ('i', railwalk.as_item(store, mine)), 'new' if _moved(store, mine, back) else ''
+    return _pick(store, st, waits, rows), ''
+
+
 def coming(store, rows) -> dict | None:
     "What would come up after what stands on his table - looked at, and moved nowhere."
     st, waits = state(store), _waits(store); f = _row(store, st['focus']); now = f['d']['id'] if f and 'd' in f else None
     if now: st['passed'][now] = 2                  # ...as one that came back already
-    got = _pick(store, st, waits, rows)
+    got = _next(store, st, waits, rows)[0]
     x = got[1] if got else next((d for d in waits if d['id'] != now), None)
     return x['items'][0] if x and x.get('kind') == 'fyis' else x
 
@@ -97,11 +106,7 @@ def _through(store, f, rows) -> str:
 def _go(store, st, waits, rows=None):
     "`rows`: the inbox this move read already, less what it put down - it is read as it is now, for a row's mark is taken as it comes up."
     if rows is None: rows = railwalk._rows(store)
-    back, st['back'], got, note = _row(store, st.get('back')), None, None, ''
-    if back and not _over(store, back, waits):                       # ...what Show took him from, before anything new - as it is by now
-        if 'd' in back: got = 'd', next(d for d in waits if d['id'] == back['d']['id'])
-        elif mine := _mine(rows, back): got, note = ('i', railwalk.as_item(store, mine)), 'new' if _moved(store, mine, back) else ''
-    got = got or _pick(store, st, waits, rows)
+    (got, note), st['back'] = _next(store, st, waits, rows), None
     if not got: st['focus'] = None; return
     if got[0] == 'd' and got[1]['id'] in st['passed']: st['passed'][got[1]['id']] += 1
     _put(store, st, got, rows, note)
@@ -256,6 +261,6 @@ def seen(store, waits, rows) -> dict:
     "Where the walk stands, for the page: `ready` is that something can come up now, `left` that nothing is but he left some open. `rows`: the inbox that read holds - never one built for it."
     with railwalk.seated(metachat.SEAT):
         st = state(store); f = _row(store, st['focus'])
-        free = not st['on'] or _over(store, f, waits); ready = free and _pick(store, st, waits, rows) is not None
+        free = not st['on'] or _over(store, f, waits); ready = free and _next(store, st, waits, rows)[0] is not None
         return {'on': st['on'], 'focus': f and f['id'], 'ready': ready,
                 'left': free and not ready and any(r['key'] in st['seen'] and not (r.get('tid') and general.working(store, int(r['tid']))) for r in rows)}

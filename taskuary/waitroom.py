@@ -277,11 +277,12 @@ def _deliver(store, tid: int, new: int = None, pressed: bool = False, queued: bo
     # ...WORDS PICKED FOR ONE RUN ARE THAT RUN'S (devphone.tell): another on the task by now, whenever it came, and they go to nobody - his to send again
     from . import acpcoding, workerstate
     if lost := [x for x in lines if x['run'] is not None and x['run'] not in ([t.sid] if t else ['', getattr(acpcoding.IDLED.get(tid), 'sid', '')])]:
-        from . import general, remote_assistant
+        from . import general
         general.take_kept(store, tid, {x['line'] for x in lost}, told=False)
-        workerstate.not_there(store, tid, [x['name'] for x in lost if x.get('name')], ANOTHER)
-        remote_assistant.turn_ended(store, tid, lost=ANOTHER)
+        _unsent(store, tid, [x['name'] for x in lost if x.get('name')], ANOTHER)
         return _deliver(store, tid, new, pressed, queued)
+    # ...WHAT IT ASKS IS READ ONCE, off the run his words were just seen to be for, and both go with them to the end
+    req = workerstate.asking_of(store, t) if st == 'asking' else None
     # the drip: one note per stop, the rest keep their place in line - the owner's typed lines all at once, as one turn
     notes = lines + (together(lines, waiting) if drip(store) else waiting)
     left = len(pending) - len(notes)
@@ -314,23 +315,18 @@ def _deliver(store, tid: int, new: int = None, pressed: bool = False, queued: bo
     if st == 'asking' and any((x.get('CreatedBy') or '') == TEAMMATE for x in notes):
         return {'delivered': 0, 'state': 'held_teammate', 'left': len(pending)}
     # ...A STEP HANDED TO HIM ON THE PAGE IS ANSWERED BY HIS PRESS ALONE (workerstate.page_step): Taskuary's notes go in as the next turn
-    if st == 'asking' and not any(_by(x) == 'owner' for x in notes):
-        from . import workerstate as ws
-        if ws.page_step(ws.asking_of(store, t)): st = 'parked'
+    if st == 'asking' and not any(_by(x) == 'owner' for x in notes) and workerstate.page_step(req): st = 'parked'
     # ...a coding agent over ACP is answered as a chat is: by its next turn, his words drawn as his and the turn at work from them - typed as a
     # bare answer, his line was nobody's and the chat read "working" for the rest of the run (the audit, 2026-11-10)
     # ...HIS WORDS FOR ONE NAMED QUESTION ANSWERED IT AS THEY WERE KEPT (workerstate.claim): what else it asks is not answered with them here
-    from . import workerstate
     # ...and wait where a chooser stands on its screen: typed there, they were its pick
     if st == 'asking' and lines and workerstate.answered_one(workerstate.events(store, tid)):
-        q = workerstate.asking_of(store, t)
-        if not term.is_acp(t) and not (q and q['kind'] == 'input_needed' and q['source'] != 'screen' and not q['choices']): return {'delivered': 0, 'state': 'asking', 'left': len(pending)}
+        if not term.is_acp(t) and not (req and req['kind'] == 'input_needed' and req['source'] != 'screen' and not req['choices']): return {'delivered': 0, 'state': 'asking', 'left': len(pending)}
         st = 'parked'
     if st == 'asking' and term.is_acp(t):
-        from . import workerstate as ws
-        if req := ws.asking_of(store, t):
+        if req:
             who = 'owner' if any(_by(x) == 'owner' for x in notes) else 'router'
-            ws.record(store, tid, t.sid, 'answered', request_id=req['request_id'], text=parts(notes[0]['Note'])[0][:500], source=ws.said_by(who))
+            workerstate.record(store, tid, t.sid, 'answered', request_id=req['request_id'], text=parts(notes[0]['Note'])[0][:500], source=workerstate.said_by(who))
         st = 'parked'
     if st == 'asking':
         # An agent parked on a QUESTION is asking the OWNER, so the words they write next are the
@@ -346,13 +342,15 @@ def _deliver(store, tid: int, new: int = None, pressed: bool = False, queued: bo
         who = _by(notes[0])
         # ...a failure is kept with the question (workerstate._put); a line of his says it under it too
         mine = [x['name'] for x in notes if x.get('name')]
-        out = ws.answer_open(store, tid, text, who, owner=own if extra else None, after=lambda ok, why='': ok or ws.not_there(store, tid, mine, why))
-        failed = out['state'] == 'failed'
+        out = ws.answer_open(store, tid, t, req, text, who, owner=own if extra else None, after=lambda ok, why='': ok or _unsent(store, tid, mine, why))
+        # ...that run ended meanwhile: a note keeps its place, a line of his is his to send again
+        if (gone := out['state'] == 'disconnected') and not mine: return {'delivered': 0, 'state': 'no_session', 'left': len(pending)}
+        failed = gone or out['state'] == 'failed'
         if not out.get('delivered') and not failed:
             term.type_into(t, text, done=lambda ok: ok or _lost(store, tid, notes), **ws._as(who))
             store.add_comment(tid, who, 'human', f'Answered the agent: {text[:500]}')
         _handed(store, tid, notes, 'answered')
-        if failed: ws.not_there(store, tid, mine, out['why']); return {'delivered': 0, 'state': 'failed', 'why': out['why'], 'left': left}
+        if failed: _unsent(store, tid, mine, out['why']); return {'delivered': 0, 'state': 'failed', 'why': out['why'], 'left': left}
         store.audit('task', tid, 'waitroom_deliver', 'router', 'agent', {'n': len(notes), 'how': 'answered', 'left': left})
         return {'delivered': len(notes), 'state': 'answered', 'left': left}
     if st == 'parked' or steer:
@@ -419,11 +417,16 @@ def _deliver(store, tid: int, new: int = None, pressed: bool = False, queued: bo
 
 ANOTHER = 'the run you picked it for has ended'
 UNSURE = 'Could not confirm. Check the terminal.'
+def _unsent(store, tid: int, names: list, why: str) -> None:
+    "Lines of his that no agent got: said under each, and in the phone chat one came from."
+    from . import remote_assistant, workerstate
+    workerstate.not_there(store, tid, names, why); remote_assistant.turn_ended(store, tid, lost={n: why for n in names})
 def _lost(store, tid: int, notes: list, why: str = '') -> None:
     "Words the typing says never went in: said under his line, or on the task for a note. Nothing gives them again by itself."
     from . import workerstate as ws
     # ...`why`: Codex never said whether it took them - they may be there, so nothing offers them again
-    ws.not_there(store, tid, [x['name'] for x in notes if x.get('name')], why or ws.NEVER, over=bool(why), err=UNSURE if why else '')
+    names = [x['name'] for x in notes if x.get('name')]
+    ws.not_there(store, tid, names, why, over=True, err=UNSURE) if why else _unsent(store, tid, names, ws.NEVER)
     if rest := [parts(x['Note'])[0] for x in notes if not x.get('name')]: store.add_comment(tid, 'router', 'agent', f"Not delivered - {why or ws.NEVER}: {'; '.join(rest)}")
 
 

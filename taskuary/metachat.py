@@ -128,10 +128,9 @@ def turn(store, lid: str, text: str, files=(), to: int = None, target: str = Non
 
 def _go(store, op, llm=None) -> dict:
     from . import metawalk
-    p = _params(op); named = addressed(p['text'])
-    leaves = bool(p['at']) and not p['files'] and not named and metawalk.leaves(store, p['text'], llm)
-    if not leaves and not p['ask'] and (to := p['to'] or named): _send(store, op, int(to))
-    else: _read(store, op, llm, leaves)
+    p = _params(op); to = p['to'] or addressed(p['text'])
+    if to and not p['ask']: _send(store, op, int(to))          # ...whom it is for is said: that is never a move on
+    else: _read(store, op, llm, bool(p['at']) and not p['files'] and not to and metawalk.leaves(store, p['text'], llm))
     return _became(store, store.get_operation(op['OpId']))
 
 
@@ -168,7 +167,7 @@ def _send(store, op, tid: int) -> bool:
             if not _move(store, op, 'done', tid, line=line, why=''): return False
             out = general.to_agent(store, tid, p['text'], 'owner', frm='owner', files=p['files'] or None, line_id=line, wait=False, **({'target': target} if target else {'forward': True}))
             if target and not ws.accepted(out): raise general.Stale(out.get('why') or 'It was not taken.')
-            metawalk.handed(store, tid)
+            if not out.get('held'): metawalk.handed(store, tid)
     except Exception as e:
         if not isinstance(e, general.Stale): logger.warning(f'metachat: a line for task {tid} was not sent - {e}')
         _move(store, op, 'error', tid, why=say.plain(e) or 'It was not sent.', among=p.get('among') or [tid])

@@ -10,7 +10,7 @@ class AnswerRoute(Base):
     def test_a_chat_answer_is_bound_to_the_open_request_not_typed_blind(self):
         s = live(self.tid); typed = []; s.send_prompt = lambda t: typed.append(t); term.SESSIONS['run1'] = s
         ws.record(self.s, self.tid, 'run1', 'input_needed', text='Which branch?', choices=['main', 'dev'], source='hook')
-        out = ws.answer_open(self.s, self.tid, 'main', 'owner')
+        out = ws.answer_open(self.s, self.tid, s, ws.asking_of(self.s, s), 'main', 'owner')
         self.assertTrue(out['delivered']); self.assertEqual(typed, ['main']); self.assertEqual(out['path'], 'api')
         self.assertEqual(ws.status(self.s, self.tid)['requests'], [])
 
@@ -18,15 +18,14 @@ class AnswerRoute(Base):
         s = live(self.tid); typed = []; s.send_prompt = lambda t: typed.append(t); term.SESSIONS['run1'] = s
         ws.record(self.s, self.tid, 'run1', 'input_needed', text='Which branch?', source='hook')
         ws.record(self.s, self.tid, 'run1', 'approval_needed', text='Run the migration?', source='hook')
-        out = ws.answer_open(self.s, self.tid, 'yes', 'owner')
+        out = ws.answer_open(self.s, self.tid, s, ws.asking_of(self.s, s), 'yes', 'owner')
         self.assertEqual(out['request_id'], ws.request_id_for('Run the migration?'))
         self.assertEqual([r['text'] for r in ws.status(self.s, self.tid)['requests']], ['Which branch?'], 'the other request stays open (PW-227)')
 
     def test_no_open_request_means_the_waiting_room(self):
         s = live(self.tid); term.SESSIONS['run1'] = s
-        self.assertEqual(ws.answer_open(self.s, self.tid, 'carry on', 'owner')['state'], 'no_request')
-        term.SESSIONS.clear()
-        self.assertEqual(ws.answer_open(self.s, self.tid, 'carry on', 'owner')['state'], 'no_request')
+        self.assertEqual(ws.answer_open(self.s, self.tid, s, ws.asking_of(self.s, s), 'carry on', 'owner')['state'], 'no_request')
+        self.assertEqual(ws.answer_open(self.s, self.tid, None, None, 'carry on', 'owner')['state'], 'no_request')
 
     def test_the_delivery_path_is_the_integrations_own(self):
         pty = live(self.tid); api = live(self.tid, 'run2'); api.send_prompt = lambda t: None; dead = live(self.tid, 'run3'); dead.alive = False

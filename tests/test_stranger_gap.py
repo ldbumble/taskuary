@@ -92,10 +92,9 @@ def test_the_owners_answer_to_a_question_is_refused(w):
     nothing_went_in(w); assert t.written == [] and w.lines() == 1
 
 def test_the_assistants_and_the_phones_answer_open_is_refused(w):
-    live(w)
-    with mock.patch.object(ws, 'asking_of', return_value={'request_id': 'q1', 'kind': 'input_needed'}), \
-         mock.patch.object(ws, 'question_group', return_value=[{'request_id': 'q1'}]):
-        assert ws.answer_open(w.s, w.tid, 'main')['state'] == 'held_stranger'
+    t = live(w)
+    with mock.patch.object(ws, 'question_group', return_value=[{'request_id': 'q1'}]):
+        assert ws.answer_open(w.s, w.tid, t, {'request_id': 'q1', 'kind': 'input_needed'}, 'main')['state'] == 'held_stranger'
     nothing_went_in(w)
 
 def test_the_phones_tell_agent_is_refused_and_says_why(w):

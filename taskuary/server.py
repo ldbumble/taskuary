@@ -5463,8 +5463,9 @@ def _dispatch_task_to_its_agent(tid: int, body: DispatchBody, background: Backgr
         _STARTED.pop(int(tid), None)
         out = _dispatch_one(tid, body, background)
         _STARTED[int(tid)] = out
-        from . import metawalk
-        metawalk.handed(store, tid)
+        if out.get('turn'):
+            from . import metawalk
+            metawalk.handed(store, tid)
         return out
     finally: gate.release()
 
@@ -5570,7 +5571,8 @@ def _dispatch_one(tid: int, body: DispatchBody, background: BackgroundTasks) -> 
             chatlog.opener(store, tid); turnend.start(store, tid)
             background.add_task(turn)
         # the same four words every door speaks (PW-209): a reused conversation is not a new start
-        return {'dispatch': 'assistant', 'agent': session.provider, 'model': session.model, 'started': not had_session, 'existing': had_session,
+        # ...`turn`: work was given to it, not a chat merely opened
+        return {'dispatch': 'assistant', 'agent': session.provider, 'model': session.model, 'started': not had_session, 'existing': had_session, 'turn': bool(prompt),
                 'taskId': tid, 'ref': task_ref(tid), 'session': session.info(tail=3)}
 
     agent = body.agent or hub_agents.coding_role(store)
@@ -5582,6 +5584,7 @@ def _dispatch_one(tid: int, body: DispatchBody, background: BackgroundTasks) -> 
     ses = start_session(store, tid, agent, body.model, general.with_files(body.instruction or '', body.files) if body.files else body.instruction, brain=body.brain)
     existing = bool((ses or {}).get('existing'))
     return {'dispatch': 'session', 'agent': agent, 'brain': body.brain, 'model': body.model, 'started': not existing, 'existing': existing,
+            'turn': (ses or {}).get('turn', not existing),
             'accepted': (ses or {}).get('accepted'),      # the prompt was submitted, not merely typed (PW-209)
             'taskId': tid, 'ref': task_ref(tid), 'session': ses}
 

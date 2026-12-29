@@ -687,25 +687,32 @@ def _run(store, op: dict, actor: str) -> dict:
 # set an agent going never came back. Now it is made where his words enter a task (general.to_agent, the one door for his line - asking()
 # says whether a phone chat is speaking) and where a start is made here (receipt_text, _ran), and kept by the event that ends the agent's
 # turn (workerstate.record -> turn_ended): its answer, its question, its card for his press, or its failure.
-def promise(store, tid) -> bool:
-    """Work on `tid` was just handed to an agent from the chat speaking now (asking()): follow it up there - once its turn ends."""
+_whose = lambda p: (int(p['tid']), p['channel'], p['chat'])
+_which = lambda p: (int(p['tid']), p.get('at'), p.get('line'))
+def promise(store, tid, line: str = None) -> bool:
+    """Work on `tid` was just handed to an agent from the chat speaking now (asking()): follow it up there - once its turn ends. `line`: the line of his that did,
+    by its name, whose own fate it is (general.wait_line); a start with none rides on what this chat is promised there already."""
     at = asking()
     if not at or not str(tid or '').isdigit(): return False
+    p = {'tid': int(tid), 'channel': at['channel'], 'chat': at['chat'], 'connector_id': at.get('connector_id'), 'at': time.time(), **({'line': line} if line else {})}
     with _LEDGER:
-        keep = [p for p in _promises(store) if int(p['tid']) != int(tid)]
-        keep.append({'tid': int(tid), 'channel': at['channel'], 'chat': at['chat'], 'connector_id': at.get('connector_id'), 'at': time.time()})
-        store.set_setting(PROMISES_KEY, json.dumps(keep), 'assistant')
+        ps = _promises(store)
+        if line or not any(_whose(x) == _whose(p) and not x.get('ended') for x in ps): store.set_setting(PROMISES_KEY, json.dumps([*ps, p]), 'assistant')
     return True
 
 
-def turn_ended(store, tid, lost: str = '') -> bool:
+def turn_ended(store, tid, lost: dict = None) -> bool:
     """The agent on `tid` ended a turn (its answer, a question, a failure): a promise on it is owed now - unless his words are still waiting
-    for its next stop (a turn that ran before they went in is not the one he asked for). Sent at once, on its own thread. `lost`: why his words
-    reached no agent, which is what he is told instead."""
+    for its next stop (a turn that ran before they went in is not the one he asked for). Sent at once, on its own thread. `lost`: {line: why it
+    reached no agent}, which is what he is told of those instead - and nothing is owed on any other."""
     if not str(tid or '').isdigit() or not any(int(p['tid']) == int(tid) for p in _promises(store)): return False
-    if not lost and store.waiting_notes(int(tid)): return False
+    from . import general
+    if lost is None: still, notes = {w.get('line') for w in general.waiting_lines(store, int(tid), shown=True)}, store.waiting_notes(int(tid))
+    due = lambda p: int(p['tid']) == int(tid) and not p.get('ended') and (p.get('line') in lost if lost is not None else p['line'] not in still if p.get('line') else not notes)
     with _LEDGER:
-        ps = [{**p, 'ended': True, **({'lost': lost} if lost else {})} if int(p['tid']) == int(tid) else p for p in _promises(store)]
+        was = _promises(store)
+        ps = [{**p, 'ended': True, **({'lost': lost[p['line']]} if lost else {})} if due(p) else p for p in was]
+        if ps == was: return False
         store.set_setting(PROMISES_KEY, json.dumps(ps), 'assistant')
     threading.Thread(target=keep_promises, args=(getattr(store, '_store', store),), name=f'taskuary-promise-{tid}', daemon=True).start()
     return True
@@ -728,9 +735,11 @@ def keep_promises(store, force: bool = False) -> int:
         # ...ONE NOTICE PER TURN END (walk 10, 2026-11-23: "TQ-0010 is back" twice in one second): two looks read the same promise before
         # either struck it off, and each sent it - it is claimed off the list first, and a look that finds it gone sends nothing
         with _LEDGER:
-            cur, mine = _promises(store), (tid, p.get('at'))
-            if mine not in {(int(x['tid']), x.get('at')) for x in cur}: continue
-            store.set_setting(PROMISES_KEY, json.dumps([x for x in cur if (int(x['tid']), x.get('at')) != mine]), 'assistant')
+            cur = _promises(store)
+            if _which(p) not in {_which(x) for x in cur}: continue
+            # ...and every line that turn took is told by the one notice; a lost one by its own
+            told = lambda x: _which(x) == _which(p) or not p.get('lost') and x.get('ended') and not x.get('lost') and _whose(x) == _whose(p)
+            store.set_setting(PROMISES_KEY, json.dumps([x for x in cur if not told(x)]), 'assistant')
         if items is None: items = funnel.pile(store).get('items') or []
         it, t = _task_item(store, tid, items), store.get_task(tid) or {}
         ref = f'TQ-{tid:04d}'
@@ -762,9 +771,8 @@ def keep_promises(store, force: bool = False) -> int:
     # ...plus any promise made or ended WHILE this looked (a chat turn, a turn end, on another thread): rewriting the list read above would
     # drop it - each one this look settled is struck off by what it was when read
     with _LEDGER:
-        seen = {(int(p['tid']), p.get('at')) for p in ps}
-        left = {(int(p['tid']), p.get('at')) for p in keep}
-        now = [p for p in _promises(store) if (int(p['tid']), p.get('at')) not in seen or (int(p['tid']), p.get('at')) in left]
+        done = {_which(p) for p in ps} - {_which(p) for p in keep}
+        now = [p for p in _promises(store) if _which(p) not in done]
         store.set_setting(PROMISES_KEY, json.dumps(now), 'assistant')
     return kept
 
@@ -1452,26 +1460,29 @@ def _tell_answer(store, item: dict, words: str, actor: str, files=None) -> str:
 
 def _with_it(store, tid: int, who: str, words: str, out: dict) -> str:
     "Said of words an agent has, or that are on their way to it - never the last word: it is followed up here when the agent is done with them, and the walk goes on meanwhile."
-    said = f'{"Told" if out.get("delivered") else "On its way to"} {who}: "{words}".' + (f' {PROMISE_LINE}' if promise(store, tid) else '')
+    said = f'{"Told" if out.get("delivered") else "On its way to"} {who}: "{words}".' + (f' {PROMISE_LINE}' if asking() else '')          # ...made as his words went in (general.to_agent)
     return stuck(store, said)
 
 
 # HIS WORDS TO ONE AGENT, AS A CHOICE UNDER THEM: nothing is delivered until he picks it. An answer its question no longer takes, and a line the
 # Assistant read as one for an agent (devphone.tell), come up as this
-def tell_pick(store, tid: int, words: str, files=None, run: str = None) -> tuple:
-    "`run`: the one coding run it is for (devphone.run), and no other on that task."
+def tell_pick(store, tid: int, words: str, files=None, run: str = None, dev: bool = False) -> tuple:
+    "`run`: the one coding run it is for (devphone.run), and no other on that task. `dev`: offered in Developer mode, and good in it alone."
     from .store import task_ref
-    return f"Send to {task_ref(tid)} {(store.get_task(tid) or {}).get('Title') or ''}".strip()[:60], {'t': 'tell', 'tid': tid, 'text': words, 'files': list(files or []), **({'sid': run} if run is not None else {})}
-def _anyway(store, tid: int, words: str, files=None, run: str = None) -> list:
-    return [tell_pick(store, tid, words, files, run)] if (store.get_task(tid) or {}).get('Status') in ('open', 'in_progress', 'waiting') else []
+    return f"Send to {task_ref(tid)} {(store.get_task(tid) or {}).get('Title') or ''}".strip()[:60], {'t': 'tell', 'tid': tid, 'text': words, 'files': list(files or []), **({'sid': run} if run is not None else {}), **({'dev': True} if dev else {})}
+def _anyway(store, tid: int, words: str, files=None, dev: bool = False) -> list:
+    "...for the run a coding task has as it is offered; a chat is one agent, whichever session it is on."
+    from . import general
+    t = store.get_task(tid) or {}
+    return [tell_pick(store, tid, words, files, None if general.handles(t) else devphone.run(tid), dev)] if t.get('Status') in ('open', 'in_progress', 'waiting') else []
 def _tell(store, act: dict, actor: str) -> str:
     "...picked: passed on as they are - never to a closed task, nor over a question that waits there (general.forwards)."
     from . import general
     from .store import task_ref
-    tid, words, run = int(act['tid']), str(act.get('text') or ''), act.get('sid')
-    if run is not None and (why := devphone.gone(act)): return stuck(store, why, _anyway(store, tid, words, act.get('files'), devphone.run(tid)) if devphone.live() else [])
+    tid, words, run, dev = int(act['tid']), str(act.get('text') or ''), act.get('sid'), bool(act.get('dev'))
+    if run is not None and (why := devphone.gone(act)): return stuck(store, why, _anyway(store, tid, words, act.get('files'), dev) if not dev or devphone.live() else [])
     try: out = general.to_agent(store, tid, words, actor, frm='owner', files=act.get('files') or None, wait=False, forward=True, run=run)
-    except ValueError as e: return stuck(store, str(e), _anyway(store, tid, words, act.get('files'), run))
+    except ValueError as e: return stuck(store, str(e), _anyway(store, tid, words, act.get('files'), dev))
     return stuck(store, f"Kept for the agent on {task_ref(tid)}: {out['held']}") if out.get('held') else _with_it(store, tid, f'the agent on {task_ref(tid)}', words, out)
 
 

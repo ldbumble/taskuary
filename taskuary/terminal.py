@@ -2324,12 +2324,12 @@ def _as_general(store, tid: int, instruction: str = None, actor: str = 'owner') 
     session = general.start_session(store, tid, actor=actor)
     from . import agents as hub_agents
     store.add_comment(tid, 'router', 'agent', f'{hub_agents.no_coding_why(store)}, so the general agent works this on {session.provider}.')
-    if not general.history(store, tid):
-        ask = str(instruction or t.get('Summary') or t.get('Title') or '').strip()
+    ask = '' if general.history(store, tid) else str(instruction or t.get('Summary') or t.get('Title') or '').strip()
+    if ask:
         # ...the task's own Summary, or an instruction no owner typed, is Taskuary's brief (general.BRIEF_ACTOR), never put under YOU
         brief = not (instruction and actor == 'owner')
-        if ask: threading.Thread(target=_ask_quietly, args=(session, ask, tid, brief), daemon=True, name=f'general-{tid}').start()
-    return {**session.info(), 'taskId': tid, 'existing': False, 'general': True}
+        threading.Thread(target=_ask_quietly, args=(session, ask, tid, brief), daemon=True, name=f'general-{tid}').start()
+    return {**session.info(), 'taskId': tid, 'existing': False, 'general': True, 'turn': bool(ask)}
 
 
 def _ask_quietly(session, ask: str, tid: int, brief: bool = False):
@@ -2347,7 +2347,7 @@ def _on_card(store, tid: int, card: str, model: str = None, instruction: str = N
     ask = str(instruction or ('' if general.history(store, tid) else t.get('Summary') or t.get('Title') or '')).strip()
     brief = not (instruction and actor == 'owner')       # Taskuary's brief (general.BRIEF_ACTOR), never put under YOU
     if ask: threading.Thread(target=_ask_quietly, args=(session, ask, tid, brief), daemon=True, name=f'general-{tid}').start()
-    return {**session.info(), 'taskId': tid, 'existing': False, 'general': True}
+    return {**session.info(), 'taskId': tid, 'existing': False, 'general': True, 'turn': bool(ask)}
 
 
 NO_CODING_TOOL = 'Pick a coding tool first - connect one under Connections, then start the coding agent again'

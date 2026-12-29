@@ -82,24 +82,24 @@ def agents_text(store) -> str:
 
 
 def run(tid: int) -> str:
-    "The live coding run on a task, by its session - '' for none."
-    from . import peers
-    return next((t.sid for t in peers._cli_sessions() if t.task_id == tid), '')
+    "The live run on a coding task, by its session - '' for none."
+    from . import workerstate
+    return getattr(workerstate._live(tid), 'sid', '')
 def tell(store, p: dict) -> str:
     "His line for the agent on that task, asked back here as a pick (remote_assistant.tell_pick) - delivers nothing itself, however often it is called."
-    from . import concierge, remote_assistant, terminal as term
+    from . import concierge, peers, remote_assistant, terminal as term
     tid, turn = _tid(p), concierge._TURN.get() or {}
-    if not (sid := run(tid)):
+    if not any(t.task_id == tid for t in peers._cli_sessions()):
         return f"No coding agent is running on {task_ref(tid)} - nothing was sent. coding_agents lists the ones that are."
     if (why := term.stranger_now(store, tid)): return f'Nothing was sent to the agent on {task_ref(tid)}: {why}.'
-    pick = remote_assistant.tell_pick(store, tid, str(turn.get('typed') or '').strip(), turn.get('files'), sid)
+    pick = remote_assistant.tell_pick(store, tid, str(turn.get('typed') or '').strip(), turn.get('files'), run(tid), dev=True)
     _ON.choices = [c for c in getattr(_ON, 'choices', None) or [] if c != pick] + [pick]
     return f'Nothing is sent yet. Their line is under your answer as "{pick[0]}"; it goes as they typed it, on their pick.'
 
 
 def gone(act: dict) -> str:
-    "Why a pick `tell` offered goes to nobody by now: it was for that run (`sid`, '' for none live), in Developer mode - '' while both stand. Asked again as it is delivered."
-    if not live(): return 'Developer mode is off - nothing was sent.'
+    "Why a pick `tell` offered goes to nobody by now: it was for that run (`sid`, '' for none live), a `dev` one in Developer mode - '' while both stand. Asked again as it is delivered."
+    if act.get('dev') and not live(): return 'Developer mode is off - nothing was sent.'
     ref = task_ref(int(act['tid']))
     return '' if run(int(act['tid'])) == act['sid'] else f'That run on {ref} has ended - nothing was sent.' if act['sid'] else f'Another run started on {ref} - nothing was sent.'
 

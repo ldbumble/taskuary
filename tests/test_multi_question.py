@@ -53,7 +53,7 @@ class RegularAgentTests(unittest.TestCase):
         try:
             for i, q in enumerate(['Which vendor?', 'Which quarter?'], 1):
                 ws.record(s, tid, 'api1', 'input_needed', request_id=ws.question_id('0123456789', i), text=q, source='api')
-            out = ws.answer_open(s, tid, '1. Payworth\n2. Q3')
+            out = ws.answer_open(s, tid, sess, ws.asking_of(s, sess), '1. Payworth\n2. Q3')
         finally:
             term.SESSIONS.clear(); term.SESSIONS.update(saved)
         self.assertTrue(out['delivered'])

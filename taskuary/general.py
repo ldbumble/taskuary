@@ -445,7 +445,8 @@ def kept_rows(store, tid: int) -> list:
     return [r for r in rows if r.get('Forward') is None] if any(r.get('Forward') is not None for r in rows) and on_him(store, tid) else rows
 def waiting_lines(store, tid: int, shown: bool = False) -> list:
     "The owner's lines the next hand-over takes, oldest first: [{id, text, files, at}] - `shown`: every one that waits by the box, as his chat draws them."
-    return [{'id': r['CommentId'], 'at': r['CreatedAt'], **line_said(r), **({'line': r['LineId']} if r.get('LineId') else {}), **({'run': k['run']} if 'run' in (k := _kept(r['Body'])) else {})}
+    from .store import files_of
+    return [{'id': r['CommentId'], 'at': r['CreatedAt'], 'text': str((k := _kept(r['Body'])).get('text') or ''), 'files': files_of(r), **({'line': r['LineId']} if r.get('LineId') else {}), **({'run': k['run']} if 'run' in k else {})}
             for r in (kept_rows(store, tid) if not shown else [r for r in store.list_comments(tid, internal=True) if r.get('ActorType') == WAITING_TYPE])]
 def on_him(store, tid: int) -> list:
     "The cards and questions that wait for him on the task (card.waiting) - a stranger's Trust apart: that one keeps every line of his."
@@ -1246,7 +1247,8 @@ def to_agent(store, tid: int, said: str, actor: str = 'owner', heard=None, *, fr
         # ...and his line from a phone chat is followed up THERE when the turn it starts ends, whichever road brought it (walk 6, H2:
         # Tell the agent from the phone made no promise) - a no-op on the desk (remote_assistant.asking)
         from . import remote_assistant
-        remote_assistant.promise(store, tid)
+        if wake and remote_assistant.asking(): line['line_id'] = line.get('line_id') or new_line_id()
+        remote_assistant.promise(store, tid, line.get('line_id'))
         if target: return ws.answer(store, tid, None, said, actor, owner=owner, target=target, files=files, **line)
         if request: return dict(ws.UNNAMED if (s := ws._live(tid)) and ws.asking_of(store, s) else ws.NO_REQUEST)
         if not wake: return waitroom.add(store, tid, said, 'owner', owner=owner, files=files)

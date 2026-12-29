@@ -50,7 +50,7 @@ def test_the_answer_door_hands_the_owners_words_on():
     s = MemoryStore(); tid = Factory(s).task(title='PhishGuard renewal', kind='general', status='in_progress'); chat = Chat(s, tid)
     ws.record(s, tid, 'g', 'working'); ws.record(s, tid, 'g', 'input_needed', text='Which option should Marcus book?')
     with mock.patch.dict(terminal.SESSIONS, {'g': chat}, clear=True):
-        out = ws.answer_open(s, tid, RELAY, 'owner', owner=OWNER)
+        out = ws.answer_open(s, tid, chat, ws.asking_of(s, chat), RELAY, 'owner', owner=OWNER)
     assert out['delivered'] and said(s, tid)[0] == ('owner', OWNER) and chat.sent[0][0].startswith(f'FROM THE OWNER: {OWNER}')
 
 

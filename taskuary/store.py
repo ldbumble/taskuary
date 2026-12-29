@@ -5654,8 +5654,10 @@ class SQLiteStore:
         from .routing import norm_subject
         key = norm_subject(subject)
         if not key: return []
-        # no index on a normalised subject, so bound the scan rather than the table
-        rows = self._rows('SELECT * FROM message WHERE Subject IS NOT NULL ORDER BY SentAt DESC LIMIT 400')
+        # ...asked of the whole inbox: the newest few hundred of it lost what was said on a quiet thread. SQL finds what ends in the subject (a letter it
+        # cannot fold is any), and norm_subject says which of those are it
+        ends = ''.join('%' if ord(c) > 127 else f'!{c}' if c in '%_!' else c for c in key)
+        rows = self._rows("SELECT * FROM message WHERE rtrim(Subject, ?) LIKE ? ESCAPE '!' ORDER BY SentAt DESC", (' \t\r\n\xa0', f'%{ends}'))
         return list(reversed([r for r in rows if norm_subject(r['Subject']) == key][:limit]))
 
     def owner_verdict_on_thread(self, conversation_id, sent_at=None, sender: str = None, channel: str = None) -> str:

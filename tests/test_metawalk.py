@@ -101,11 +101,10 @@ def test_what_the_model_makes_of_a_question_moves_and_closes_nothing(w, monkeypa
     assert s.get_task(tid)['Status'] == 'open' and on(c)['id'] == f['id'] and 'came' not in on(c)
 
 
-@pytest.mark.parametrize('to', [None, 'question'])
-def test_a_line_that_asks_to_move_on_is_that_press_in_any_words_and_never_an_answer(w, to):
+def test_a_line_that_asks_to_move_on_is_that_press_in_any_words(w):
     s, c = w
-    a = task(s, 'Renew the plan'); q = question(s, c, a, '08:00'); go(c, 'begin'); d = on(c)['d']
-    heard = says(s, c, 'ok, next one', True, **({'to': a, 'target': d['target']} if to else {})); assert [u for _, u in heard] == ['ok, next one'], 'his line alone, read once'
+    a = task(s, 'Renew the plan'); q = question(s, c, a, '08:00'); go(c, 'begin')
+    heard = says(s, c, 'ok, next one', True); assert [u for _, u in heard] == ['ok, next one'], 'his line alone, read once'
     assert s.get_review(q)['Status'] == 'pending' and next(x for x in read(c)['talk'] if x.get('d'))['came']['did'] == 'waits'
 
 
@@ -116,6 +115,13 @@ def test_a_line_not_plainly_read_as_a_move_is_an_ordinary_line_and_his_button_ne
     monkeypatch.setattr(concierge, 'brain', lambda *a, **k: answer and (lambda *x, **y: answer)); monkeypatch.setattr(concierge, 'say', lambda st, text, **k: shown.append(text))
     metachat.turn(s, 'l1', 'move on', at=f['id']); assert shown == ['move on'] and on(c)['id'] == f['id'] and 'came' not in on(c)
     go(c, 'move', f['id']); assert next(r for r in read(c)['talk'] if r['id'] == f['id'])['came']['did'] == 'kept'
+
+
+def test_a_line_to_a_question_is_its_answer_whatever_it_says_and_no_model_reads_it(w):
+    s, c = w
+    a = task(s, 'Renew the plan'); q = question(s, c, a, '08:00'); go(c, 'begin'); d = on(c)['d']
+    assert not says(s, c, 'ok, move on', True, to=a, target=d['target']) and s.get_review(q)['Status'] != 'pending'
+    assert (next(x for x in read(c)['talk'] if x.get('d')).get('came') or {}).get('did') != 'waits'
 
 
 def test_words_for_an_agent_move_nothing(w):
@@ -129,7 +135,7 @@ def test_asked_for_the_next_one_an_approval_above_his_place_is_it(w):
     tid = task(s, 'Scanner is down'); mail(s, 'Scanner is down', 'c1', tid); go(c, 'begin'); assert on(c)['item']['tid'] == tid
     a = task(s, 'Venue'); email(s, c, a, 'erin@northwind.example', '10:00'); funnel.invalidate(); f = on(c)
     metachat.turn(s, 'l1', 'what is the next one?', llm=lambda *x, **y: 'CALL: {"kind": "next", "params": {}}')
-    said = read(c)['talk'][-1]['text']; assert f'#task={a}' in said and 'Nothing else' not in said and on(c)['id'] == f['id']
+    said = [r['text'] for r in read(c)['talk'] if 'text' in r][-1]; assert f'#task={a}' in said and 'Nothing else' not in said and on(c)['id'] == f['id']
 
 
 def test_a_reply_with_no_conversation_of_its_own_is_read_by_its_subject(w, monkeypatch):
@@ -137,6 +143,30 @@ def test_a_reply_with_no_conversation_of_its_own_is_read_by_its_subject(w, monke
     tid = task(s, 'Scanner is down'); mail(s, 'Scanner is down', None, tid, body='It is solved.'); go(c, 'begin'); f = on(c); assert f['item']['tid'] == tid; over(monkeypatch)
     mail(s, 'RE: Scanner is down', None, None, '2026-12-27 09:00:00', 'It is down again.', status='ignored'); go(c, 'move', f['id'])
     assert s.get_task(tid)['Status'] == 'open'
+
+
+def test_a_quiet_thread_is_read_past_everything_else_that_came(w, monkeypatch):
+    s, c = w
+    tid = task(s, 'Scanner is down'); mail(s, 'Scanner is down (50%)', None, tid, '2026-12-01 08:00:00', 'It is solved.'); go(c, 'begin'); f = on(c); assert f['item']['tid'] == tid; over(monkeypatch)
+    mail(s, 'AW:  Scanner is DOWN (50%) ', None, None, '2026-12-02 09:00:00', 'It is down again.', status='ignored')
+    with s.one_write():
+        for n in range(401): mail(s, f'Offsite notes {n}', None, None, '2026-12-27 09:00:00', status='ignored')
+    assert [m['BodyText'] for m in s.thread_messages(None, 'Re: scanner is down (50%)')] == ['It is solved.', 'It is down again.'] and not s.thread_messages(None, 'is down (50%)')
+    go(c, 'move', f['id']); assert s.get_task(tid)['Status'] == 'open'
+
+
+def test_the_seventh_to_do_ticked_is_news_too(w, monkeypatch):
+    s, c = w
+    tid = task(s, 'Scanner is down'); mail(s, 'Scanner is down', 'c1', tid); s.set_task_checklist(tid, [f'Step {n}' for n in range(8)], 'owner'); over(monkeypatch, ''); go(c, 'begin'); go(c, 'move', on(c)['id']); assert on(c) is None
+    s.tick_checklist_item(tid, s.task_checklist(tid)[6]['id'], True, 'owner'); go(c, 'on'); assert on(c)['item']['tid'] == tid
+
+
+def test_what_show_took_him_from_is_what_comes_next(w):
+    s, c = w
+    tid = task(s, 'Scanner is down'); mail(s, 'Scanner is down', 'c1', tid); go(c, 'begin'); assert on(c)['item']['tid'] == tid
+    email(s, c, task(s, 'Venue'), 'erin@northwind.example', '10:00'); go(c, 'show', read(c)['decisions'][0]['id']); funnel.invalidate()
+    assert (metawalk.coming(s, funnel.pile(s)['items']) or {}).get('tid') == tid
+    go(c, 'move', on(c)['id']); assert on(c)['item']['tid'] == tid
 
 
 def test_a_to_do_ticked_since_he_left_it_open_brings_it_back_once(w, monkeypatch):
@@ -213,9 +243,24 @@ def test_a_card_that_did_what_he_pressed_is_no_move_on(w, monkeypatch):
 def test_an_agent_he_starts_from_its_card_has_it_from_the_start_whatever_his_page_hears(w, monkeypatch):
     s, c = w
     tid = task(s, 'Scanner is down'); m = mail(s, 'Scanner is down', 'c1', tid); go(c, 'begin'); f = on(c); monkeypatch.setattr(server, '_no_brain', lambda *a, **k: '')
-    monkeypatch.setattr(server, '_dispatch_one', lambda *a: {'dispatch': 'assistant', 'started': True, 'taskId': tid})        # ...and it is done before anything else is asked
+    monkeypatch.setattr(server, '_dispatch_one', lambda *a: {'dispatch': 'assistant', 'started': True, 'turn': True, 'taskId': tid})        # ...and it is done before anything else is asked
     assert c.post(f'/api/messages/{m}/dispatch', json={'kind': 'general'}).status_code == 200
     assert next(r for r in read(c)['talk'] if r['id'] == f['id'])['came']['did'] == 'handed' and s.get_task(tid)['Status'] == 'open'
+
+
+@pytest.mark.parametrize('how', ['a stranger', 'a stranger, from MetaChat', 'nothing new'])
+def test_an_agent_that_was_given_nothing_is_not_said_to_have_it(w, monkeypatch, how):
+    from types import SimpleNamespace
+    s, c = w
+    tid = task(s, 'Scanner is down'); m = mail(s, 'Scanner is down', 'c1', tid); go(c, 'begin'); f = on(c); monkeypatch.setattr(server, '_no_brain', lambda *a, **k: '')
+    if how == 'nothing new':
+        monkeypatch.setattr(general, 'history', lambda *a, **k: [{'role': 'user', 'text': 'Look at it.'}])
+        monkeypatch.setattr(general, 'start_session', lambda *a, **k: SimpleNamespace(provider='test', model='', info=lambda **k: {}))
+    else: monkeypatch.setattr(origin, 'hold', lambda *a, **k: {'line': 'Held until you trust the sender.'}); monkeypatch.setattr(origin, 'keeps_him', lambda *a, **k: {'line': 'Held until you trust the sender.'})
+    if how.endswith('MetaChat'): metachat.turn(s, 'l1', f'tell {metachat.task_ref(tid)} order the part')
+    else:
+        r = c.post(f'/api/messages/{m}/dispatch', json={'kind': 'general', **({'instruction': 'Order the part.'} if how == 'a stranger' else {})}); assert r.status_code == 200, r.text
+    assert on(c)['id'] == f['id'] and 'came' not in on(c)
 
 
 def test_what_he_left_open_is_still_there_to_walk_through(w, monkeypatch):

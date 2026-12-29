@@ -8,7 +8,7 @@ from unittest import mock
 
 os.environ.setdefault('TASKUARY_HOME', tempfile.mkdtemp())
 
-from taskuary import agents, concierge, devphone, general, landing, peers, remote_assistant as ra, terminal as term, toolcatalog, waitroom
+from taskuary import agents, concierge, devphone, general, landing, peers, remote_assistant as ra, terminal as term, toolcatalog, waitroom, workerstate as ws
 from taskuary.store import MemoryStore, task_ref
 from taskuary.testing import Factory
 
@@ -105,6 +105,36 @@ class DevPhoneTests(unittest.TestCase):
         sent = []; term.SESSIONS.clear()
         with mock.patch.object(ra, 'send', side_effect=lambda st, ch, chat, text, *a: sent.append(text)), mock.patch.object(ra, 'held_back', return_value=False), mock.patch.object(ra, '_busy', return_value=False): ra.keep_promises(self.s)
         self.assertEqual(len(sent), 1); self.assertIn('your words were not sent', sent[0])
+
+    def _err(self, lid): return json.loads((self.s._one("SELECT Body FROM chatlog WHERE TaskId=? AND Key=?", (self.tid, lid)) or {}).get('Body') or '{}').get('err')
+    def test_a_run_replaced_as_its_question_is_answered_leaves_the_next_ones_approval_alone(self):
+        one, typed = term.SESSIONS[f's{self.tid}'], []; ws.record(self.s, self.tid, one.sid, 'input_needed', request_id='q1', text='Which branch?', source='hook')
+        general.wait_line(self.s, self.tid, 'yes', None, 'l1', run=one.sid)
+        def looked(*a):          # ...the run is read as asking, and another has the task a beat later
+            if one.alive: one.alive = False; ws.record(self.s, self.tid, self._another('b').sid, 'approval_needed', request_id='p1', text='Run the migration?', source='hook'); return 'asking', one
+            return 'working', term.SESSIONS['b']
+        with mock.patch.object(waitroom, 'state', side_effect=looked), mock.patch.object(term, 'type_into', side_effect=lambda t, said, **k: typed.append((t.sid, said))): waitroom.deliver(self.s, self.tid)
+        self.assertEqual((typed, [r['request_id'] for r in ws.status(self.s, self.tid)['requests']]), ([], ['p1'])); self.assertIn('Not delivered', self._err('l1') or '')
+
+    def test_an_answer_too_late_is_offered_to_the_run_there_is_and_no_other(self):
+        ws.record(self.s, self.tid, f's{self.tid}', 'input_needed', request_id='q1', text='Which branch?', source='hook'); target = ws.status(self.s, self.tid)['requests'][0]['target']
+        ws.record(self.s, self.tid, f's{self.tid}', 'working', text='on main'); offered = []
+        with mock.patch.object(ra, 'stuck', side_effect=lambda st, said, extra=(): offered.append(extra) or said), mock.patch.object(general, 'take_line') as took:
+            ra._tell_answer(self.s, {'tid': self.tid, 'target': target, 'agent': 'coding'}, 'yes', 'owner'); (_, act), = offered[-1]
+            self._another('b'); self.assertIn('nothing was sent', ra._tell(self.s, act, 'owner')); took.assert_not_called()
+
+    def test_each_line_from_the_phone_is_told_its_own_fate(self):
+        sent, typed = [], []; self.s.update_task(self.tid, {'Status': 'in_progress'}, 'o')
+        def line(text, lid, run):
+            with mock.patch.object(general.threading, 'Thread'), mock.patch.object(ra, 'asking', return_value={'channel': 'teams', 'chat': 'me'}):
+                general.to_agent(self.s, self.tid, text, 'owner', frm='owner', wait=False, forward=True, run=run, line_id=lid)
+        line('use main', 'l1', f's{self.tid}'); other = self._another('b'); line('use dev', 'l2', 'b')
+        with mock.patch.object(ra, 'send', side_effect=lambda st, ch, chat, text, *a: sent.append(text)), mock.patch.object(ra, 'held_back', return_value=False), mock.patch.object(ra, '_busy', return_value=False), \
+             mock.patch.object(waitroom, 'state', side_effect=lambda *a: ('parked', other)), mock.patch.object(term, 'tell', side_effect=lambda t, said, **k: typed.append(said) or 'typed into'), mock.patch.object(ra.threading, 'Thread'), mock.patch.object(term, 'live_sessions', return_value=[]):
+            waitroom.deliver(self.s, self.tid); self.assertEqual(len(typed), 1); self.assertIn('use dev', typed[0])
+            ra.keep_promises(self.s); self.assertEqual([('were not sent' in x) for x in sent], [True])
+            ra.turn_ended(self.s, self.tid); ra.keep_promises(self.s); self.assertEqual([('were not sent' in x) for x in sent], [True, False])
+        self.assertEqual(ra._promises(self.s), [])
 
     def test_tell_agent_with_no_agent_running_sends_nothing(self):
         self.dev(); other = Factory(self.s).task(title='Portal', kind='coding')

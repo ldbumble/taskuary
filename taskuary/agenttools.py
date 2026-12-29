@@ -365,7 +365,7 @@ TOOLS = {
                     'daily_at': _STR, 'cron': _STR, 'every_minutes': {'type': 'integer', 'description': 'routine: repeat every N minutes'}, 'browser': {'type': 'boolean', 'description': 'routine: works a website'},
                     'auto_email_to': {'type': 'string', 'description': 'routine: addresses it may email unasked'},
                     'presses': {'type': 'array', 'items': {'type': 'object'}, 'description': 'routine: [{site, button}] its runs click without waiting'},
-                    'goal': _STR, 'number': _STR,
+                    'goal': _STR, 'number': _STR, 'cwd': _STR,
                     'done_when': _STR,
                     'keep_open': {'type': 'boolean', 'description': 'routine: stays open'},
                     'show_result': {'type': 'boolean', 'description': 'routine: keep its result until read'},

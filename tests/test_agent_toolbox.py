@@ -1827,7 +1827,10 @@ class TheShapeMakesTheRightCard(unittest.TestCase):
         self.assertNotIn('deploy', p, 'a push is the agent\'s own git push: no deploy field')
         for gone in ('action', 'then'): self.assertNotIn(gone, p)
         # ...and what is read but never listed (the tool budget, 2026-11-28): a default Taskuary fills, an alias of a listed field, a kind's own shape
-        for read in ('cwd', 'repo', 'prompt', 'changes'): self.assertNotIn(read, p)
+        for read in ('repo', 'prompt', 'changes'): self.assertNotIn(read, p)
+        # ...but the checkout a pull request is made from: with none known a call without it is refused, and an agent that was not shown the field left it
+        # out and tried again (12 jobs done by real Claude, 2026-12-28)
+        for named in ('cwd', 'number'): self.assertIn(named, p)
         self.assertNotIn('propose_land', tools)
         d = agenttools.TOOLS['propose'][1]
         self.assertLess(len(d), 2600)

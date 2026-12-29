@@ -694,6 +694,66 @@ def test_nothing_is_put_into_a_turn_held_at_a_card(world, monkeypatch):
     assert not steered and w.cards('pending')
 
 
+# WHO MARKS A LINE HEARD AGAINST WHO TELLS IT: each order that lost or doubled one (random runs, 2026-12-29), forced
+@pytest.mark.parametrize('road', [*WAKES, 'claude-acp'])
+@pytest.mark.parametrize('when', ['as the card goes up', 'before its call waits'])
+def test_a_line_typed_as_its_card_comes_up_is_told_once(world, monkeypatch, road, when):
+    """His line looked for a held call before the card was up and was written after: the call's answer named the line drawn last, older than the card, as
+    what set it aside, and the next turn told the one that did. Written before the call began to wait, it was in the answer and told again by the next turn."""
+    from taskuary import checkback
+    w, mine, late = world(road, [[{'wait': 1.5}, PROPOSE, {'say': 'Changed.'}], *NEXT]), threading.local(), 'Make it Friday instead'
+    if when == 'as the card goes up':
+        take, write = general.take_line, w.s.one_write
+        def line(store, tid, text, *a, **k): mine.late = text == late; return take(store, tid, text, *a, **k)
+        def one_write(*a, **k):
+            if getattr(mine, 'late', False): mine.late = False; assert until(lambda: w.cards('pending'), 25)
+            return write(*a, **k)
+        monkeypatch.setattr(general, 'take_line', line); monkeypatch.setattr(w.s, 'one_write', one_write)
+        w.line('Ask Erin to move the renewal call'); assert until(lambda: w.events('turn'), 25); w.line(late)
+    else:
+        held, typed = agenttools.held, []
+        def first(*a, **k):
+            if not typed: typed.append(w.c.post(f'/api/tasks/{w.tid}/assistant/messages', json={'text': late}))
+            return held(*a, **k)
+        monkeypatch.setattr(agenttools, 'held', first); w.line('Ask Erin to move the renewal call')
+    told_once(w, late); checkback.fire(w.s, w.tid, 'the refund cleared'); told_once(w, 'the refund cleared'); told_once(w, late)
+    assert w.calls('propose') and 'Ask Erin to move' not in w.calls('propose')[0]['answer'], 'a line older than the card set nothing aside'
+
+
+@pytest.mark.parametrize('road', [*WAKES, 'claude-acp'])
+def test_a_turn_that_begins_before_an_answer_is_marked_told_says_none_of_it(world, monkeypatch, road):
+    from taskuary import checkback
+    w, real, began = world(road, [[PROPOSE, {'say': 'Noted.'}], *NEXT]), agenttools.delivered, []
+    def late(store, tid, given, *a, **k):
+        if any(ids for ids, _ in given or ()):
+            checkback.fire(w.s, w.tid, 'the refund cleared'); began.append(until(lambda: len(w.events('turn')) > 1, 15))
+        return real(store, tid, given, *a, **k)
+    monkeypatch.setattr(agenttools, 'delivered', late)
+    w.line('Ask Erin to move the renewal call'); assert until(lambda: w.cards('pending'), 25); time.sleep(.5)
+    mail(w, 'The room is 4B now. Erin'); assert until(lambda: began, 30) and began[0], 'the next turn began first'
+    told_once(w, 'The room is 4B now'); told_once(w, 'the refund cleared')
+
+
+@pytest.mark.parametrize('road', [*WAKES, 'claude-acp'])
+@pytest.mark.parametrize('what', ['approve', 'line', 'mail'])
+def test_an_answer_the_transport_took_and_the_agent_never_read_is_told(world, road, what):
+    "Its client gave the call up in the instant the answer was written: the closing socket took it, and it was marked told to nobody."
+    w = world(road, [[{**PROPOSE, 'unread': True}, {'wait': 1}, {'say': 'No answer came.'}], *NEXT])
+    w.line('Ask Erin to move the renewal call'); assert until(lambda: w.cards('pending'), 25); time.sleep(.5)
+    if what == 'approve': w.press(w.cards()[0]['ReviewId'])
+    elif what == 'line': w.line('Make it Friday instead')
+    else: mail(w, 'The room is 4B now. Erin')
+    told_once(w, {'approve': 'Sent the email', 'line': 'Make it Friday instead', 'mail': 'The room is 4B now'}[what])
+    assert len(w.sent) == (what == 'approve')
+
+
+def test_the_same_call_after_an_answer_it_never_read_gets_that_answer_and_no_second_card(world):
+    w = world('codex-acp', [[{**PROPOSE, 'unread': True}, PROPOSE, {'say': 'Erin is asked.'}], *NEXT])
+    w.line('Ask Erin to move the renewal call'); assert until(lambda: w.cards('pending'), 25); time.sleep(.5)
+    w.press(w.cards()[0]['ReviewId']); assert until(lambda: len(w.calls('propose')) == 2, 25), w.events('call')
+    assert 'Sent the email' in w.calls('propose')[1]['answer'] and len(w.cards()) == len(w.sent) == 1, w.calls('propose')
+
+
 # ...AND IN ANY ORDER: his lines, mails, checks, and Taskuary's own words at random moments around turns that begin, end and lose their calls. The seed
 # is the run: HANDOFF_SEED and HANDOFF_N play another, or a longer one
 @pytest.mark.parametrize('road', ['claude-acp', 'codex-acp'])

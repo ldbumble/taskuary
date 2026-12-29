@@ -438,6 +438,32 @@ def test_two_turns_told_at_once_both_stay_told():
     assert {a, b} <= events._cursor(s, tid)[1] and not events.pending(s, tid), (events._cursor(s, tid), events.pending(s, tid))
 
 
+def test_a_turn_marks_what_it_was_told_and_never_what_was_held_back_as_it_began():
+    "Held back as the turn read its events and let go before it ended - a stranger's line he trusted, a call's answer nobody read - it was marked told by nobody."
+    s = store(); tid = task(s)
+    a, b, c = (events.add(s, tid, 'note', text=t) for t in ('Gail wrote again.', 'Erin wrote too.', 'The room is 4B.'))
+    for hold, free in ((lambda: events.give(s, tid, lambda: [{'id': b}]), lambda: events.untell(s, tid, [b])),):
+        hold(); said, upto = events.take(s, tid)
+        assert 'Erin' not in said and 'Gail' in said and '4B' in said
+        free(); assert [e['id'] for e in events.pending(s, tid, upto)] == [a, c], 'let go under it, it is not this turn\'s'
+        events.commit(s, tid, upto); assert [e['id'] for e in events.pending(s, tid)] == [b]
+    held = set()
+    m = events.add(s, tid, 'message', mid=7, text='From a stranger.')
+    with mock.patch('taskuary.origin.withheld', lambda *_a: held):
+        held.add(7); upto = events.take(s, tid)[1]; held.clear(); events.commit(s, tid, upto)
+        assert [e['id'] for e in events.pending(s, tid)] == [m]
+
+
+def test_a_first_start_marks_only_the_words_it_was_begun_on():
+    "Begun on Taskuary's own words, everything on the ledger was marked told with them - what a card of his did, written a moment before, was told to nobody."
+    from taskuary import server
+    s = store(); tid = s.create_task({'Title': 'Vendor renewal', 'Kind': 'reply', 'Status': 'open'}, 'owner')
+    other = events.add(s, tid, 'press', what='he sent the letter to Erin')
+    with mock.patch.object(server, 'store', s), mock.patch.object(server, '_start_new_task', return_value={'started': True}):
+        assert general.to_agent(s, tid, 'The refund cleared', pressed=True, start=True) == 'started'
+    assert [e['id'] for e in events.pending(s, tid)] == [other]
+
+
 def test_the_cursor_never_goes_back():
     "A commit that read the cursor before another moved it on never moves it back over what that one handed."
     s = store(); tid = task(s)

@@ -1111,6 +1111,11 @@ def _upsert(store, tid: int, sid: str, f: dict, u: dict) -> None:
             d = last['_meta']['terminal_output_delta']
             d['data'] = (str(d.get('data') or '') + str(u['_meta']['terminal_output_delta'].get('data') or ''))[:OUT_KEEP]
         else: e['ups'].append({**u, '_meta': {**(u.get('_meta') or {})}} if chunky else u)
+        # ...and an answer of ours its agent never read is known here, whatever road the call came by (agenttools.ended)
+        if u.get('status') in ('completed', 'failed'):
+            from .agenttools import ended
+            meta = {k: v for x in e['ups'] for k, v in (x.get('_meta') or {}).items()}
+            ended(store, tid, {'name': (meta.get('taskuary') or {}).get('tool'), **{k: v for x in e['ups'] for k, v in x.items() if v}, '_meta': meta}, u['status'] == 'completed')
     elif kind in _MSG:
         unnamed = not u.get('messageId')
         if unnamed and f['last'] != (kind, True): f['k'] += 1
@@ -1959,10 +1964,10 @@ class filing:
         if not n: advance_soon(self.store, self.k[1], whole=whole)
 _RAISED: dict = {}        # (store id, task, thread) -> the reviews a call that waits at its card raised while it filed (raise_card)
 _DEPTH: dict = {}         # (store id, task, thread) -> how deep that thread's own filings go: its raises are written as the last one ends
-def raising(store, tid, rid) -> bool:
-    """Is card `rid` still being raised by the call that waits at it - its review written, its row and its waiter not yet (filing) - on another
+def raising(store, tid, rid=None) -> bool:
+    """Is card `rid` (any, where none is named) still being raised by the call that waits at it - its review written, its row and its waiter not yet (filing) - on another
     thread? The call's own thread pressing what it raised (a routine's step he always approves) races nothing."""
-    with _SOON_LOCK: return any(int(rid) in v for k, v in _RAISED.items() if k[:2] == (id(store), int(tid)) and k[2] != threading.get_ident())
+    with _SOON_LOCK: return any(rid is None or int(rid) in v for k, v in _RAISED.items() if k[:2] == (id(store), int(tid)) and k[2] != threading.get_ident())
 _FILED: dict = {}         # (store id, task) -> the pass (advance_soon's `whole`) asked for while it filed: queued once, at its end
 
 

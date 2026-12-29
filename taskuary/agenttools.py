@@ -13,7 +13,7 @@ codex_args). The CLI verbs in cli.py stay for a CLI with no MCP.
 
 Results that carry other people's words are fenced (terminal.fence), scrubbed (redact.scrub) and capped, with the cut said in words.
 """
-import hashlib, contextlib, contextvars, functools, json, math, re, threading, time
+import hashlib, contextlib, contextvars, functools, json, math, re, threading, time, weakref
 from pathlib import Path
 from loguru import logger
 
@@ -1172,15 +1172,58 @@ def handed_on(store, tid, rids=(), ids=()) -> None:
 # (delivered). What was never delivered stays untold: the agent's next turn is handed it as its input, once, like every event.
 from contextvars import ContextVar as _CV
 GIVEN = _CV('taskuary_given', default=None)      # ...a door's list of the answers its calls gave: each one's events and reviews
-def delivered(store, tid, given: list, gone: bool = False) -> None:
-    "The answers went back on their call: told - unless the caller left before the reply, when they are handed on, untold."
+class Given(list):
+    "A door's list of its call's answers. `over`: delivered already - an answer its call makes after that has nobody to go to."
+    over = False
+def give(store, tid, receipt) -> None:
+    "An answer's receipt, for the door that hands it back (GIVEN) - or told now, where no door can lose it."
+    box = GIVEN.get()
+    with store.lock:
+        if (open_ := box is not None and not getattr(box, 'over', False)): box.append(receipt)
+    if not open_: delivered(store, tid, [receipt], gone=box is not None)
+def delivered(store, tid, given: list, gone: bool = False, call: dict = None) -> None:
+    "The answers went back on their call: told - unless the caller left before the reply (or its agent said so already: `call`, ended), when they are handed on, untold."
     from . import cardrow, events
-    for ids, rids in given or ():
-        if gone:
-            if ids: handed_on(store, tid, ids=ids)
-        else:
-            if ids: events.commit(store, tid, ids=ids)
-            if rids: cardrow.received(store, rids)
+    with store.lock:
+        if isinstance(given, Given): given.over = True
+        ids, rids = ([i for r in given or () for i in r[k]] for k in (0, 1))
+        if call: gone = gone or call['lost']; call.update(ids=ids, rids=rids)
+        if call and (gone or not (ids or rids)): cs = _calls(store, tid); cs[:] = [c for c in cs if c is not call]
+        if ids: (events.untell if gone else events.commit)(store, tid, ids=ids)
+        if rids and not gone: cardrow.received(store, rids)
+    if gone and ids: handed_on(store, tid, ids=ids)
+# ...AND WHETHER THE ANSWER WAS READ IS ITS AGENT'S TO SAY (the hand-over race, 2026-12-29: a client gave its call up in the instant the answer was
+# written, the closing socket took it, and the line he typed was marked told to nobody): the agent's own record ends each call (chatlog._upsert) -
+# one it reports failed that was given a good answer never read it, whichever of the two is known first
+_CALLS = weakref.WeakKeyDictionary()
+def _calls(store, tid) -> list: return _CALLS.setdefault(store, {}).setdefault(int(tid), [])
+def _sig(name, args) -> str:
+    from .sessionrecord import hide_draft        # ...as the chat keeps a call: its draft's words hidden
+    return json.dumps(hide_draft(name, args if isinstance(args, dict) else {}), sort_keys=True, default=str)
+def at_door(store, tid, name, args) -> dict:
+    "A held call of task `tid` as it comes in at its door - an answered one of the same tool whose end nobody reported is over by now."
+    call = {'name': name, 'args': _sig(name, args), 'ids': None, 'lost': False, 'error': False}
+    with store.lock: cs = _calls(store, tid); cs[:] = [c for c in cs if c['ids'] is None or c['name'] != name] + [call]
+    return call
+def ended(store, tid, tc: dict, ok: bool) -> None:
+    "The agent's own word that its call `tc` (an ACP toolCall) ended, read (`ok`) or failed: an answer it never read goes to it by the one road."
+    from . import cardrow, events
+    from .gate import tool_of
+    if not _CALLS.get(store) or (t := tool_of(tc))['server'] != SERVER: return
+    raw = tc.get('rawInput') if isinstance(tc.get('rawInput'), dict) else {}
+    sig = _sig(t['tool'], raw['arguments'] if isinstance(raw.get('arguments'), dict) and raw.get('tool') else raw)
+    with store.lock:
+        cs = _calls(store, tid); mine = [c for c in cs if c['name'] == t['tool']]
+        if not (c := mine[0] if len(mine) == 1 else next((c for c in mine if c['args'] == sig), None)): return
+        lost = not ok and not c['error']
+        if c['ids'] is None: c['lost'] = lost; return
+        cs[:] = [x for x in cs if x is not c]
+        if not lost: return
+        if c['rids']: cardrow.unread(store, c['rids'])
+        if not c['ids']: return
+        events.untell(store, tid, c['ids'])
+    # ...on a thread of its own: this one reads the agent's updates, and the hand-over may wait on them (agents._steer_beside)
+    threading.Thread(target=handed_on, args=(store, tid), kwargs={'ids': c['ids']}, daemon=True, name=f'unread-{tid}').start()
 def _came_of(store, tid, rids, land, said_, gone, *, expect=None):
     """What came of the cards `rids` once settled, told here once - or handed on (handed_on) where the call that waited is over by now. ITS
     CARD'S OWN EVENTS (the owner's ruling, 2026-12-09), with what Taskuary said of that press and his line that moved the chat past it: a message
@@ -1193,25 +1236,29 @@ def _came_of(store, tid, rids, land, said_, gone, *, expect=None):
     # ...its words are its cards' events, written as the store wrote each card (events.card) - a beat behind the row at most - and what
     # Taskuary said of the press while it waited (browsergate._tell: "the owner pressed I'm done"; landing: what his press landed; a post
     # handed over with his words), and his line that moved the chat past it (general.take_line)
-    told = lambda: [e for e in events.pending(store, tid) if e['kind'] == 'card' and e.get('rid') in rids and (e.get('status') not in ('pending', 'held') or e.get('error'))]
+    its = lambda e: e['kind'] == 'card' and e.get('rid') in rids
+    done = lambda e: e.get('status') not in ('pending', 'held') or e.get('error')
+    told = lambda: [e for e in events.pending(store, tid) if its(e) and done(e)]
     expected = set(rids if expect is None else expect)
     for _ in range(int(3 / presswait.SETTLE_EVERY)):
         if {e['rid'] for e in told()} >= expected and not (land and not said_()): break
         time.sleep(presswait.SETTLE_EVERY)
-    came_in = news(store, tid) if any(proposals.greyed_by_input(rv := store.get_review(r)) or runs_on(rv) for r in rids) or land else []
-    rows = sorted(told() + said_() + came_in, key=lambda e: e['id'])
-    said = events.render(rows, fresh=True).removeprefix(events.HEAD).strip()
-    if over(): return handed_on(store, tid, rids)                        # ...over while its words were put together
-    ids = [e['id'] for e in events.pending(store, tid) if e['kind'] == 'card' and e.get('rid') in rids or e in rows]
-    receipt = (ids, [])
-    if (box := GIVEN.get()) is not None: box.append(receipt)     # ...told once its door hands it back (delivered)
-    else: delivered(store, tid, [receipt])
+    brings = any(proposals.greyed_by_input(rv := store.get_review(r)) or runs_on(rv) for r in rids) or land
+    def read():
+        beside = {e['id'] for e in said_() + (news(store, tid, ('message', 'said')) if brings else [])}
+        return [e for e in events.pending(store, tid) if its(e) or e['id'] in beside]
+    rows = events.give(store, tid, read); ids = [e['id'] for e in rows]
+    # ...what its cards said before they settled is over with them: told, unsaid
+    try: said = events.render([e for e in rows if not its(e) or done(e)], fresh=True).removeprefix(events.HEAD).strip()
+    except Exception: events.untell(store, tid, ids); raise
+    if over(): events.untell(store, tid, ids); return handed_on(store, tid, rids)                        # ...over while its words were put together
+    give(store, tid, (ids, []))
     return said
-def news(store, tid) -> list:
-    "The messages on task `tid` its agent was not told yet: what moved the chat past a card is told in the answer of the call held at it."
+def news(store, tid, kinds=('message',)) -> list:
+    "What came in on task `tid` its agent was not told yet: what moved the chat past a card is told in the answer of the call held at it."
     from . import events, general
     upto = getattr(general.session_for(tid), 'upto', 0)          # ...what the turn at work began on, its brief carries: his own ask came back as news
-    return [e for e in events.pending(store, tid) if e['kind'] == 'message' and e['id'] > upto]
+    return [e for e in events.pending(store, tid) if e['kind'] in kinds and events.past(upto, e['id'])]
 def with_news(store, tid, why: str) -> str:
     "`why` a call that waits for his Approve (presswait.wait) was let go unrun, with the messages that moved the chat past its card - told once."
     from . import events
@@ -1221,6 +1268,7 @@ def with_news(store, tid, why: str) -> str:
 def held(store, tid, out, raised: list, s, *, replay=False):
     """`out` once every card the call raised (`raised`, as the store filed them - and the standing card a call made again was answered with)
     is settled - with what came of each (wait_for) - else `out`."""
+    from . import proposals
     try: got = json.loads(out) if isinstance(out, str) else None
     except ValueError: got = None
     named = [v for k in ('review', 'review_id') if isinstance(got, dict) and isinstance(v := got.get(k), int) and not isinstance(v, bool)]
@@ -1233,11 +1281,13 @@ def held(store, tid, out, raised: list, s, *, replay=False):
         # ...HIS PRESS THAT BEAT THE CALL'S OWN RETURN FROM RAISING IT IS ITS ANSWER ALL THE SAME: what came of the card, never what it said as it
         # raised it - and so is one that landed between the look above and the wait's own (a slow runner, 2026-12-14: the wait found nothing
         # left to wait on and the call was told its wait ended before what came of it, over a press that went)
+        # ...and one his line or a message set aside before the wait began: what did is this answer's, never said in it and told again by the next
+        # turn (the hand-over race, 2026-12-29)
         # A page step can finish before the wait starts. Its result is recorded by
         # Taskuary, so identify this call's approved cards by their IDs too.
         answered = [r for r in cand if isinstance(r, int) and (row := store.get_review(r))
                     and row.get('TaskId') == tid and (row.get('DecidedBy') == 'owner'
-                    or (r in raised and row.get('Status') == 'approved'))]
+                    or r in raised and (row.get('Status') == 'approved' or proposals.greyed_by_input(row)))]
         if replay and not waited: said = _came_of(store, tid, cand, False, lambda: [], gone, expect=())
         elif answered: said = _came_of(store, tid, answered, False, lambda: [], gone)
         elif not waited: return out
@@ -1252,9 +1302,7 @@ def _card_answer(store, tid, cand, raised, said):
             (row := store.get_review(r)) and not runs_on(row) and card.execution(row) not in ('running', 'queued', 'released')
             and (card.press_failed(row) or card.result_state(row) not in ('pending', 'pressed', 'handed'))
             for r in rids):
-        receipt = ([], rids)
-        if (box := GIVEN.get()) is not None: box.append(receipt)
-        else: delivered(store, tid, [receipt])
+        give(store, tid, ([], rids))
     return result
 # THE STEP AFTER A CARD NO PRESS OF WHICH FAILED: he said no, it was set aside, or it waits yet. A failed press's step is another (_after_failure),
 # so a step read back from the record tells his answer from a failure by the mark Taskuary itself wrote (his_answer)

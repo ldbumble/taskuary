@@ -12,7 +12,7 @@ in it - and the rest of what is past the cursor (cards, presses, notes) with it.
 
 A card is the answer to the call that raised it: the call's own result says it is up, so a conversation that made the call hears only what
 became of it - pressed, sent, failed, greyed - by the card's id, once (`render`, `own`)."""
-import json, logging, threading, time
+import json, logging, threading, time, weakref
 
 logger = logging.getLogger(__name__)
 
@@ -66,6 +66,27 @@ def top(store, tid: int) -> int:
     return (store._one('SELECT MAX(Id) AS m FROM event WHERE TaskId=?', (int(tid),)) or {}).get('m') or 0
 
 
+# WHAT A TURN TAKES IS SETTLED IN ONE STEP, AS IT READS IT (the hand-over race, 2026-12-29): the events a held call's answer is made of are given
+# to it as they are read (give), so no turn that begins before that answer arrived reads them too, and no cursor passes them; and a turn's end
+# marks what stood when it began, never one held back then that was let go since (Upto.left: a held line he trusted mid-turn, an answer nobody read)
+_GIVEN = weakref.WeakKeyDictionary()
+def _given(store, tid) -> set: return _GIVEN.setdefault(store, {}).setdefault(int(tid), set())
+def give(store, tid: int, read) -> list:
+    "The events `read()` picks, on their way in a held call's answer from here: no turn's, until they are told (commit) or `untell` lets them go."
+    with store.lock: rows = read(); _given(store, tid).update(e['id'] for e in rows); return rows
+
+
+class Upto(int):
+    "The newest event a turn takes, with the ones before it that were held back as it began (`left`)."
+    left = frozenset()
+def past(upto, i: int) -> bool: return i > (upto or 0) or i in getattr(upto, 'left', ())
+def here(store, tid: int) -> Upto:
+    with store.lock:
+        upto = Upto(top(store, tid))
+        upto.left = _held(store, tid, store._rows('SELECT Id, Kind, Body FROM event WHERE TaskId=? AND Id>? AND Id<=?', (int(tid), _cursor(store, tid)[0], upto)))
+    return upto
+
+
 def _cursor(store, tid: int) -> tuple[int, set]:
     r = store._one('SELECT Upto, Told FROM event_cursor WHERE TaskId=?', (int(tid),))
     return (r['Upto'], set(json.loads(r['Told'] or '[]'))) if r else (0, set())
@@ -82,7 +103,7 @@ def pending(store, tid: int, upto: int = None) -> list:
     "The events on task `tid` past its cursor (and up to `upto`) that no turn was handed yet, oldest first."
     at, told = _cursor(store, tid)
     rows = store._rows('SELECT * FROM event WHERE TaskId=? AND Id>? AND Id<=? ORDER BY Id', (int(tid), at, upto if upto is not None else 2 ** 62))
-    held = _held(store, tid, rows)
+    held = _held(store, tid, rows) | getattr(upto, 'left', frozenset())
     return [_row(r) for r in rows if r['Id'] not in told and r['Id'] not in held]
 
 
@@ -94,10 +115,11 @@ def came_in(store, tid: int, after: int) -> list:
 
 
 def _held(store, tid: int, rows) -> set:
-    "The ids of the message events among `rows` whose message no agent is handed until he trusts its sender (origin.withheld)."
+    "The ids among `rows` no turn is handed now: a message held until he trusts its sender (origin.withheld), what a call's answer carries (give)."
     from .origin import withheld
-    if not (w := withheld(store, tid) if any(r['Kind'] == 'message' for r in rows) else None): return set()
-    return {r['Id'] for r in rows if r['Kind'] == 'message' and _body(r).get('mid') in w}
+    given = {r['Id'] for r in rows} & _given(store, tid)
+    if not (w := withheld(store, tid) if any(r['Kind'] == 'message' for r in rows) else None): return given
+    return given | {r['Id'] for r in rows if r['Kind'] == 'message' and _body(r).get('mid') in w}
 
 
 def commit(store, tid: int, upto: int = None, ids=()) -> None:
@@ -105,11 +127,13 @@ def commit(store, tid: int, upto: int = None, ids=()) -> None:
     # ...READ, MERGED AND WRITTEN UNDER ONE LOCK (the Codex review, 2026-12-13): two turns handed things at once each read the cursor, and the
     # later write took the earlier one's ids away - those came back as untold, heard twice. The cursor never moves back.
     with store.lock:
-        at, told = _cursor(store, tid)
+        at, told = _cursor(store, tid); _given(store, tid).difference_update(ids)
         # ...A HELD LINE KEEPS ITS PLACE (origin.withheld): the cursor stops before it and what the turn was handed past it is kept as told, so
         # his Trust hands it to the next turn, once
-        if upto and upto > at and (held := _held(store, tid, rows := store._rows('SELECT Id, Kind, Body FROM event WHERE TaskId=? AND Id>? AND Id<=?', (int(tid), at, upto)))):
-            ids, upto = {*ids, *(r['Id'] for r in rows if r['Id'] not in held)}, min(held) - 1
+        if upto and upto > at:
+            rows = store._rows('SELECT Id, Kind, Body FROM event WHERE TaskId=? AND Id>? AND Id<=?', (int(tid), at, upto))
+            if held := ({i for i in upto.left if i > at} if isinstance(upto, Upto) else _held(store, tid, rows)) - told - set(ids):
+                ids, upto = {*ids, *(r['Id'] for r in rows if r['Id'] not in held)}, min(held) - 1
         at = max(at, upto or 0); told = {i for i in told | set(ids) if i > at}
         store.cx.execute('INSERT INTO event_cursor (TaskId, Upto, Told) VALUES (?,?,?) ON CONFLICT(TaskId) DO UPDATE SET Upto=MAX(Upto, excluded.Upto), Told=excluded.Told',
                          (int(tid), at, json.dumps(sorted(told))))
@@ -117,9 +141,9 @@ def commit(store, tid: int, upto: int = None, ids=()) -> None:
 
 
 def untell(store, tid: int, ids) -> None:
-    "Events handed to a turn at work (commit `ids`) that died under them: untold again, the next turn's to hear."
+    "Events handed over (commit `ids`, give) that never reached the agent - its turn died under them, its call had gone: untold again, the next turn's to hear."
     with store.lock:
-        at, told = _cursor(store, tid)
+        at, told = _cursor(store, tid); _given(store, tid).difference_update(ids)
         store.cx.execute('UPDATE event_cursor SET Told=? WHERE TaskId=?', (json.dumps(sorted(told - set(ids))), int(tid))); store.cx.commit()
 
 
@@ -143,7 +167,7 @@ def take(store, tid: int, fresh: bool = False, carried=(), upto: int = None, ski
     """(what this turn is told, the id to commit once the agent has it). `fresh`: a conversation said afresh, whose brief carries the
     messages and his lines. `carried`: message ids the turn's own words carry already (a passed-in mail's brief). `skip`: kinds the road
     hands over by words of its own (the waiting room's: his lines, the mail it passes in) - passed by, never said twice."""
-    upto = top(store, tid) if upto is None else upto
+    upto = here(store, tid) if upto is None else upto
     skip = set(skip) | (set(IN_BRIEF) if fresh else set())
     rows = [e for e in pending(store, tid, upto) if e['kind'] not in skip and not (e['kind'] == 'message' and e.get('mid') in set(carried))]
     # A message can arrive before Trust or before the connector fills in the recipients.

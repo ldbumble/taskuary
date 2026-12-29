@@ -7621,18 +7621,21 @@ async def mcp_rpc(request: Request, task: int = 0, via: str = ''):
     named = lambda m: (m.get('params') or {}).get('name') if isinstance(m, dict) and m.get('method') == 'tools/call' else None
     ms = msg if isinstance(msg, list) else [msg]
     what = ', '.join(str(named(m) or m.get('method')) for m in ms if isinstance(m, dict))     # ...named on its slow line (slowwhere.here)
-    box = []                                                                                    # answers acknowledged by the transport
+    box, call = agenttools.Given(), None                                                        # answers acknowledged by the transport
     def go():                                                                                   # the doors are sync
         from . import slowwhere
         tok = agenttools.GIVEN.set(box)
         try:
-            with slowwhere.here(request.scope, what): return [r for r in map(one, ms) if r is not None]
+            with slowwhere.here(request.scope, what): out = [r for r in map(one, ms) if r is not None]
+            if call and any('error' in r or (r.get('result') or {}).get('isError') for r in out): call['error'] = True      # ...told as failed: read all the same
+            return out
         finally: agenttools.GIVEN.reset(tok)
     # ...A CALL THAT WAITS FOR HIS PRESS (agenttools.held) PARKS ON THE PERMITS' THREADS: it may wait days, and never on the shared pool
     # ...by the tool it runs: a find_tools call with `run` is that tool's own call (agenttools.runs)
     # ...and any call made while a card of its task waits: it waits at its own call until that card is settled (agenttools.in_line)
     holds = any(map(named, ms)) and await off(agenttools.turn, store, task) is not None
     streams = 'text/event-stream' in request.headers.get('accept', '')
+    if holds and not via and len(ms) == 1: call = await off(agenttools.at_door, store, task, named(ms[0]), (ms[0].get('params') or {}).get('arguments'))
     left = threading.Event()
     work = asyncio.ensure_future(_attended(None if streams else request, go, left)) if holds else None
     events = lambda xs: ''.join(f'event: message\ndata: {json.dumps(x)}\n\n' for x in xs)
@@ -7655,17 +7658,18 @@ async def mcp_rpc(request: Request, task: int = 0, via: str = ''):
         def end(ok):
             "The stream is over: whole, or its caller hung up - the call it leaves waits for nobody from here on (Turn.alive)."
             if not (ok and took): left.set()
-            agenttools.delivered(store, task, box, left.is_set())
+            agenttools.delivered(store, task, box, left.is_set(), call)
         return _Handed(resp, end)
-    out = await (work if work is not None else off(go))
+    try: out = await (work if work is not None else off(go))
+    except BaseException: _PERMIT_POOL.submit(agenttools.delivered, store, task, box, True, call); raise      # ...nobody left to read it
     # ...A CALL THAT FOUND TOOLS SAYS THE LIST CHANGED, AHEAD OF ITS ANSWER, ON THE STREAM THE CLIENT TAKES (Streamable HTTP): it lists them again
     resp = Response(status_code=202) if not out else Response(events([*told, *out]), media_type='text/event-stream') \
         if told and streams else JSONResponse(out if isinstance(msg, list) else out[0])
     # ...A HELD CALL'S ANSWER IS TOLD ONCE THE TRANSPORT TOOK ITS REPLY (agenttools.delivered): one whose caller has gone - its request dropped
     # while it waited, or the reply not taken - is untold, and reaches the agent as such
-    if not box: return resp
+    if not box and not call: return resp
     gone = left.is_set() or bool(out) and await request.is_disconnected()
-    return _Handed(resp, lambda ok: agenttools.delivered(store, task, box, gone or not ok))
+    return _Handed(resp, lambda ok: agenttools.delivered(store, task, box, gone or not ok, call))
 HELD_BEAT = 20.0             # seconds between a held call's progress notifications - well inside every MCP client's idle limit
 
 class _Handed(Response):

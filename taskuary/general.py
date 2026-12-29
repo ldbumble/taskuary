@@ -1251,7 +1251,7 @@ def to_agent(store, tid: int, said: str, actor: str = 'owner', heard=None, *, fr
     # there already (`drawn`: ingest.thread_moved)
     from . import chatlog
     woke = said if event and not line.get('drawn') else ''
-    if said and not brief: events.note(store, tid, said)
+    nid = events.note(store, tid, said) if said and not brief else None
     # ...AND ON A CLOSED TASK THEY START NOTHING: only his own line opens it again (above), and its next turn hears them. A turn owed for a mail
     # that came in while the agent worked ran when Mark done cut that turn, and a new agent took a whole turn on the task just closed
     if (t or {}).get('Status') in ('done', 'dropped'): return ''
@@ -1316,8 +1316,8 @@ def to_agent(store, tid: int, said: str, actor: str = 'owner', heard=None, *, fr
     if start and t and not starting(store, tid):
         from . import kinds
         from .server import _start_new_task
-        if said: events.commit(store, tid, events.top(store, tid))      # ...its first turn is begun on them: said there, not again in its brief; with no
-        # words of its own (a press and what came of it - verdicts.told) the events are what its brief tells it, so they stay past its cursor
+        if nid: events.commit(store, tid, ids=[nid])      # ...its first turn is begun on them: said there, not again in its brief; everything else on the
+        # ledger - a press and what came of it (verdicts.told), what came in beside them - is what its brief tells it, so it stays past its cursor
         k = str(t.get('Kind') or '').lower()
         if _start_new_task(tid, k if k in kinds.AGENT else 'general', said, '')['started']:
             if heard: heard('started')
@@ -1395,7 +1395,7 @@ def run_owed(store, tid: int) -> str:
 def _unheard(store, tid: int, after: int = 0) -> bool:
     "Is a message on the task still handed to no turn (past the cursor, not told to the turn at work)?"
     from . import events
-    return any(e['kind'] in ('message', 'said') and e['id'] > after for e in events.pending(store, tid))
+    return any(e['kind'] in ('message', 'said') and events.past(after, e['id']) for e in events.pending(store, tid))
 def _asking(store, sess) -> bool:
     """Is this live run waiting on an answer of its own (an open request)? Its answer is the waiting room's to bind (waitroom._deliver). A step
     handed to the owner on its page is not one: Taskuary's words go in as its next turn and the step stays his (workerstate.page_step)."""
@@ -2906,7 +2906,7 @@ class GeneralSession(Session):
             # kept as told once they went in, so the turn after says none of them again
             from . import events, sessionrecord
             from .conversation import unheard
-            new = lambda: [e for e in events.pending(self.store, self.task_id) if e['kind'] in ('message', 'said') and e['id'] > (self.upto or 0)]   # ...past what the turn at work was handed
+            new = lambda: [e for e in events.pending(self.store, self.task_id) if e['kind'] in ('message', 'said') and events.past(self.upto, e['id'])]   # ...past what the turn at work was handed
             if take:
                 # ...the trace marked where they go in, before they are heard: the turn under them is what it does from here (since_heard)
                 self.trace.append(mark := sessionrecord.heard_mark())
@@ -3175,7 +3175,7 @@ class GeneralSession(Session):
             except OSError as e: logger.debug(f'task {self.task_id}: the turn now beginning was not kept on disk - {e}')
             # ...WHAT IS PAST THE CURSOR, TO HERE, IS THIS TURN'S (events.take): a message put on the task from now on is the next turn's
             from . import events
-            upto = self.upto = events.top(self.store, self.task_id)
+            upto = self.upto = events.here(self.store, self.task_id)
             system, late, user = prompt_parts(self.store, self.task_id, turn=True, upto=upto)
             # ...WHAT THIS TURN ALONE IS TOLD (what came in, how many lines he sent, a hand-over) rides the TURN of a conversation the CLI
             # already holds, never its system prompt (rule 10, the recorded flood 2026-11-11): changed there, everything after it - the whole
@@ -3924,9 +3924,12 @@ def take_line(store, tid: int, text: str, files=None, actor='owner', line_id=Non
     # land together (store.one_write) - no read sees one without the rest, nor his line with no turn starting under it, nor that turn with no
     # start behind it (turnend.start). Kept first, it is heard with its words (chatlog._heard)
     from . import presswait
-    begun, held = [False], presswait.holding(at=(store, tid))       # ...read before his line settles anything: the call it lets go is gone a beat later
+    begun, held = [False], False
     try:
         with store.one_write():
+            # ...read before his line settles anything - the call it lets go is gone a beat later - and in the same write: read before it, a card that
+            # came up between the two was set aside by a line its call never heard (the hand-over race, 2026-12-29)
+            held = presswait.holding(at=(store, tid))
             t, line_id, wid, answers = _keep_line(store, tid, text, files, actor, line_id, built, begun)
             # ...his words with it: taken a write later, the call the card let go looked between the two and was answered without them
             if answers is not None and held: take_kept(store, tid, [wid], told=not any(str(x).startswith('rv') for x in answers))

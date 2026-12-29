@@ -15,6 +15,7 @@ find_tools' own `run`, or by its name once a new session lists it.
 FAKE_ROAD_SCRIPT=<file>: [[step, ...] per turn], a step {"call": tool, "args": {...}} or {"say": words} - said where it stands in the turn,
 as a model streams its words between its calls. A call step may also carry how its client treats it:
   "drop": secs   the client gives the call up after that long - its request closed, an error in its place - and the turn goes on
+  "unread": true the client gives the call up in the instant its answer comes: the transport took it, the agent never sees it
   "leave": true  the call is made and never waited for: the turn goes on, and may end, with it open
   "beside": [step, ...]  calls made in the same breath, each on a request of its own, all waited for before the turn goes on
 ...and {"wait": secs} is the model thinking, {"exit": code} the process dying where it stands. A turn may be {"when": regex, "steps": [...]}
@@ -106,9 +107,10 @@ class Server:
         names = [t['name'] for t in (self.rpc('tools/list').get('result') or {}).get('tools') or []]
         log(ev='listed', names=names, resumed=resumed, wire=WIRE, cwd=cwd); return names
 
-    def call(self, name, args, drop=None) -> tuple:
+    def call(self, name, args, drop=None, unread=False) -> tuple:
         log(ev='asked', name=name, args=args, at=time.time())
         r = self.rpc('tools/call', {'name': name, 'arguments': args}, drop)
+        if unread: r = {'error': {'message': 'The operation timed out.'}}
         if 'error' in r: text, err = f"ERROR {r['error'].get('message')}", True
         else: text, err = ''.join(c.get('text') or '' for c in (r.get('result') or {}).get('content') or []), bool((r.get('result') or {}).get('isError'))
         log(ev='call', name=name, args=args, answer=text, error=err, wire=WIRE, at=time.time())
@@ -145,7 +147,7 @@ def claude_turn(srv, n, prompt=''):
     def one(i, st):
         tid = f'toolu_{os.getpid()}_{n}_{i}'
         out({'type': 'assistant', 'session_id': SID, 'message': {'role': 'assistant', 'content': [{'type': 'tool_use', 'id': tid, 'name': f"mcp__taskuary__{st['call']}", 'input': st.get('args') or {}}]}})
-        text, err = srv.call(st['call'], st.get('args') or {}, st.get('drop'))
+        text, err = srv.call(st['call'], st.get('args') or {}, st.get('drop'), st.get('unread'))
         out({'type': 'user', 'session_id': SID, 'message': {'role': 'user', 'content': [{'type': 'tool_result', 'tool_use_id': tid, 'is_error': err, 'content': text}]}})
     for i, st in enumerate(steps_of_turn(prompt)):
         if 'say' in st:
@@ -225,7 +227,7 @@ class Acp:
                   {'toolCallId': cid, 'title': f'mcp__taskuary__{name}', 'kind': 'other', 'rawInput': a, '_meta': {'claudeCode': {'toolName': f'mcp__taskuary__{name}'}}})
             update(self.sid, sessionUpdate='tool_call', status='pending', **tc)
             if not self.ask(tc): update(self.sid, sessionUpdate='tool_call_update', toolCallId=cid, status='failed'); return
-            text, err = self.srv.call(name, a, st.get('drop'))
+            text, err = self.srv.call(name, a, st.get('drop'), st.get('unread'))
             if self.cut: return
             update(self.sid, sessionUpdate='tool_call_update', toolCallId=cid, status='failed' if err else 'completed',
                    content=[{'type': 'content', 'content': {'type': 'text', 'text': text}}])

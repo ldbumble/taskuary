@@ -72,3 +72,16 @@ test("a merge or a close he pressed stays in the chat as its card (locked rule 1
     assert.deepEqual(cardNodes({ reviews: [row] }).map((n) => [n.key, n.past, n.waits]), [["rv:5", false, false]], `${action} ${Status}`);
   }
 });
+
+// HIS LIVE APP, 2026-12-28 and again 2026-12-29: he pressed Copy on a Teams reply and its card left the chat. The chat listed the presses that keep
+// a card, and Copy was in no list. A card he pressed stays, whichever press it was: by its state, so a press added later stays too
+test("a reply he pressed is still its one card, whichever press it was", () => {
+  for (const Kind of ["draft", "draft_reply", "slot"]) for (const Status of ["copied", "approved", "edited", "sent", "rejected", "no_reply"]) {
+    const r = { ReviewId: 31, Kind, Channel: "teams", Status, DecidedBy: "owner", DecidedAt: "2026-12-29 09:05:00", DraftText: "The bill date is the one on the invoice.", FinalText: "The bill date is the one on the invoice." };
+    assert.deepEqual(keys(cardNodes({ reviews: [r] })), ["rv:31"], `${Kind} ${Status}`);
+    // ...and by the server's own view, whatever word its row carries
+    assert.deepEqual(keys(cardNodes({ reviews: [{ ...r, ReviewId: 32, Status: "a press of tomorrow", view: { id: 32, state: "done", mark: "copied", verb: "copy" } }] })), ["rv:32"], `${Kind} by its view`);
+  }
+  // ...and one turned down stays whoever turned it down, or while its view is a read behind
+  assert.deepEqual(keys(cardNodes({ reviews: [{ ReviewId: 33, Kind: "draft_reply", Status: "rejected", DecidedBy: "agent", DraftText: "Never mind." }] })), ["rv:33"]);
+});

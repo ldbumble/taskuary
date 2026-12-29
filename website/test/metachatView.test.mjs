@@ -3,7 +3,7 @@
 // nothing on his table. Invented people.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -473,4 +473,17 @@ test("a card that did what he pressed is no move on, a turn after it changes not
   push("feed-changed"); await until(() => world.steps.at(-1)[0] === "on"); assert.ok(!$(el, '[data-tq-meta-item="task:8"]')); await sleep(3300); assert.ok(await until(() => $(el, '[data-tq-meta-item="task:8"]')));
   // ...and what he left open can be walked again
   world.walk.left = true; world.came = { did: "kept" }; fire($(el, "[data-tq-meta-move]"), "click"); assert.match((await until(() => $(el, "[data-tq-meta-end]"))).textContent, /still in your inbox/); assert.ok($(el, "[data-tq-meta-begin]"));
+});
+
+test("a long text never moves the chat: all that stands on his box goes up over its end, and it keeps its height", { timeout: 60000 }, async (t) => {
+  fresh(); world.decisions = []; world.status = {}; world.rev += 1; const Was = globalThis.ResizeObserver, seen = []; let tall = 74.85;
+  globalThis.ResizeObserver = class { constructor(f) { this.f = f; } observe(e) { seen.push([e, this.f]); } unobserve() {} disconnect() {} }; window.CSS = { supports: () => true };
+  const { offsetHeight } = Object.getOwnPropertyDescriptors(window.HTMLElement.prototype), rect = window.Element.prototype.getBoundingClientRect;
+  Object.defineProperty(window.HTMLElement.prototype, "offsetHeight", { configurable: true, get() { return this.classList.contains("tq-aui-composer") ? Math.round(tall) : 0; } });
+  window.Element.prototype.getBoundingClientRect = function () { return this.classList.contains("tq-aui-composer") ? { x: 0, y: 0, top: 0, left: 0, right: 0, bottom: tall, width: 500, height: tall } : rect.call(this); };
+  const page = (await mount())(() => {}), { el } = page;
+  t.after(() => { page.close(); fresh(); globalThis.ResizeObserver = Was; delete window.CSS; window.Element.prototype.getBoundingClientRect = rect; Object.defineProperty(window.HTMLElement.prototype, "offsetHeight", offsetHeight); });
+  const foot = await until(() => $(el, ".tq-mt-foot")), grow = (h) => { tall = h; seen.filter(([e]) => e === foot).forEach(([, f]) => f([])); return parseFloat(foot.style.marginTop) || 0; };
+  assert.equal(grow(74.85), 0); assert.equal(Math.round(grow(150.25)), -75, "four more lines, taken from over the chat"); assert.equal(grow(74.85), 0, "and given back");
+  assert.match(readFileSync(new URL("../src/metaThreads.css", import.meta.url), "utf8"), /\.tq-mt-foot \{[^}]*background: var\(--tq-canvas/, "the chat does not show through it");
 });

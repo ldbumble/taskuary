@@ -27,12 +27,14 @@ import { withPicks } from "./questionsCard.js";
 import { latest } from "./singleFlight.js";
 import { fileChips, fileState, usePromptImages, useSendWhenUp } from "./promptImages.jsx";
 import { PendingReply, Transient, useDotsHost } from "./Transient.jsx";
+import PickList from "./PickList.jsx";
 import { ALERT_INK, DIM, FAINT, INK } from "./theme.jsx";
 import { AtWork, Says } from "./MetaAgents.jsx";
 import "./metaThreads.css";
 
 const link = { border: 0, p: 0, bgcolor: "transparent", font: "inherit", color: "var(--tq-link, #41525f)", cursor: "pointer", fontWeight: 500, whiteSpace: "nowrap", textUnderlineOffset: "3px", "&:hover": { textDecoration: "underline" } };
 const small = { fontSize: 12.5, minHeight: 32, textTransform: "none", flexShrink: 0 };
+const BOX_REST = 56 + 13 * 1.45;   // his box with one line in it (OneBox, generalWorkspace.css)
 const clip = { overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" };
 
 // a read asked again after it failed, until it lands (metachat.retryIn): `ask` answers false for one that could not be read
@@ -229,7 +231,7 @@ function Sweep({ r, focus, at, move, saves, onChose, onWord, onSettle, onReopen,
   const last = () => (Object.keys(mine).length ? (sent.current = sent.current.then(save)) : sent.current);
   useLayoutEffect(() => { if (!focus || r.came) return undefined; saves.current = last; return () => { if (saves.current === last) saves.current = null; }; });
   const settle = async () => { setGoes(true); await last(); await onSettle(r, word); setGoes(false); };
-  const off = !is || move.busy || goes, field = { font: "inherit", fontSize: 12.5, minHeight: 28, padding: "2px 6px", borderRadius: 6, border: "1px solid var(--tq-border, #d8d1c5)", background: "transparent", color: "inherit" };
+  const off = !is || move.busy || goes, field = { font: "inherit", fontSize: 12.5, minHeight: 28, padding: "2px 8px", boxSizing: "border-box", borderRadius: 8, border: "1px solid var(--tq-border, #d8d1c5)", background: "transparent", color: "inherit" };
   return <Box ref={box} component="section" data-tq-meta-sweep="" aria-label="Open for a while" sx={{ mb: 3 }}>
     <Head at={head} title="Open for a while" name={`${r.sweep.length} tasks`} move={move} />
     {r.why && <Typography data-tq-meta-why="" sx={{ fontSize: 12.5, color: DIM, mb: 0.75 }}>{r.why}</Typography>}
@@ -238,8 +240,8 @@ function Sweep({ r, focus, at, move, saves, onChose, onWord, onSettle, onReopen,
         <Box sx={{ flex: "1 1 260px", minWidth: 0 }}>
           <Box component="button" type="button" title={x.title} onClick={() => onOpenTask(x.tid)} sx={{ ...link, ...clip, fontSize: 13.5, maxWidth: "100%", textAlign: "left" }}>{x.title}</Box>
           <Typography sx={{ fontSize: 12.5, color: DIM }}>{[x.ref, x.who, x.why].filter(Boolean).join(" · ")}</Typography></Box>
-        <select aria-label={`What to do with ${x.title}`} value={w.is} disabled={off} onChange={(e) => set(x.tid, { is: e.target.value })} style={field}>
-          <option value="wanted">Keep it open</option><option value="over">{label("close")}</option><option value="later">{label("defer")}</option></select>
+        <PickList native name={`What to do with ${x.title}`} value={w.is} disabled={off} onPick={(is) => set(x.tid, { is })}
+          options={[{ value: "wanted", label: "Keep it open" }, { value: "over", label: label("close") }, { value: "later", label: label("defer") }]} />
           {w.is === "later" && <input type="date" aria-label={`The day ${x.title} comes back`} value={w.until} disabled={off} onChange={(e) => set(x.tid, { until: e.target.value })} style={field} />}
         {r.came && <Came r={{ id: r.id, came }} onReopen={() => onReopen(r, x.tid)} />}</Box>; })}
     <Button variant="outlined" disabled={off || !wordStands(word)} data-tq-meta-settle="" onClick={settle} sx={{ ...small, mt: 1 }}>{label("approve", "action")}</Button>
@@ -336,6 +338,10 @@ export default function MetaChatView({ onOpenTask, active = true }) {
   // WHAT HE IS TOLD WHILE A THING STANDS THERE goes in under it and moves nothing: where that is below his screen, a word at its foot says so, and brings it
   const told = table && talk.at(-1)?.news && !talk.at(-1).came ? last : null, [below, setBelow] = useState(false), measure = () => { const e = room.current; setBelow(e.scrollHeight - e.scrollTop - e.clientHeight >= 60); };
   useLayoutEffect(() => { if (told) measure(); }, [told]);
+  // A LONG TEXT NEVER MOVES THE CHAT: as his box grows, all that stands on it goes up over the chat's end with it, and the chat keeps its height
+  const stand = useRef(null); useLayoutEffect(() => { if (!window.CSS?.supports?.("field-sizing", "content")) return undefined;
+    const e = stand.current, o = new ResizeObserver(() => { const b = [...e.querySelectorAll(".tq-aui-composer")].find((x) => x.offsetHeight); e.style.marginTop = `${Math.min(0, BOX_REST - (b?.getBoundingClientRect().height || 0))}px`; });
+    o.observe(e); return () => o.disconnect(); }, []);
   // ...and stays at its foot, or with the card just brought there, as the row over his box opens and folds
   useEffect(() => { const o = new ResizeObserver(() => { if (!place.held.current?.() && foot.current) down(); }); o.observe(room.current); return () => o.disconnect(); }, []);
   const box = turned ?? (boxFor(now, waits, draft)?.id || "");
@@ -366,7 +372,7 @@ export default function MetaChatView({ onOpenTask, active = true }) {
       {walk.on && !table && !walk.ready && !waits.length && !step && <Typography data-tq-meta-end="" sx={{ fontSize: 13.5, color: DIM, mb: 3 }}>{walk.left ? "That is everything new. What you left open is still in your inbox." : "That is everything for now."}</Typography>}
       {reply && <Transient slot={slot}><div className="tq-aui-thinking"><PendingReply /></div></Transient>}
     </Box>
-    <Box className="tq-mt-foot" sx={{ px: MID }}>{host}
+    <Box ref={stand} className="tq-mt-foot" sx={{ px: MID }}>{host}
       {told && below && <Box sx={{ position: "absolute", bottom: "100%", left: 0, right: 0, display: "flex", justifyContent: "center", pb: 1, pointerEvents: "none" }}>
         <Button variant="outlined" data-tq-meta-below="" onClick={down} sx={{ ...small, pointerEvents: "auto", bgcolor: "background.paper", "&:hover": { bgcolor: "background.paper" } }}>New for you to know</Button></Box>}
       {stuck && <Typography role="alert" data-tq-meta-stuck="" sx={{ fontSize: 12.5, color: ALERT_INK, mb: 0.5 }}>{stuck}</Typography>}

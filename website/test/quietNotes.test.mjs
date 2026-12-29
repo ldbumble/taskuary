@@ -12,7 +12,7 @@ const jsx = readdirSync(SRC).filter((f) => f.endsWith(".jsx"));
 
 test("no note sizes its own words, and no switch or picker is the browser's or Material's own", () => {
   for (const f of jsx) for (const m of read(f).matchAll(/<Alert\b[^>\n]*?sx=\{\{([^}]*)\}/g)) assert.doesNotMatch(m[1], /fontSize|\bpy:/, `${f}: ${m[0].slice(0, 120)}`);
-  for (const f of ["Workstream.jsx", "ProposalCard.jsx", "ConnectionTabs.jsx", "DebatePicker.jsx"]) assert.doesNotMatch(read(f), /<select\b/, f);
+  for (const f of ["Workstream.jsx", "ProposalCard.jsx", "ConnectionTabs.jsx", "DebatePicker.jsx", "MetaChatView.jsx"]) assert.doesNotMatch(read(f), /<select\b/, f);
 });
 
 test("a note is told by its sign, a switch keeps the room of its press, and a pick list hands back the value itself", async () => {

@@ -169,7 +169,7 @@
 .tq-box-seat > * { flex: none; }
 /* ...a line over the box (MetaChat: whom an answer goes to) goes up with it, on the page's own ground */
 .tq-box-seat[data-tq-seat-line] { height: calc(56px + 13px * 1.45 + 12.5px * 1.5 + 6px); }
-.tq-box-seat > :not(.tq-aui-composer) { background: var(--tq-panel, #fffdfb); }
+.tq-box-seat > :not(.tq-aui-composer) { background: var(--tq-canvas, #f6f4f1); }
 /* ...Send lights once there is something to send, at every door */
 .tq-aui-composer:has(> .tq-aui-input:placeholder-shown):not(:has([data-tq-file-chip])) > .tq-aui-send[data-tq-send] { opacity: .4; }
 .tq-aui-composer > .tq-aui-input + * { margin-left: auto; }

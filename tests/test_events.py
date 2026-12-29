@@ -119,7 +119,8 @@ def test_a_wake_whose_turn_failed_is_said_once_where_it_failed():
             said = lambda: [c['Body'] for c in s.list_comments(tid) if c['Body'].startswith((general.FAILED_MARK, "Couldn't start"))]
             assert until(lambda: not general.at_work(s, tid), 15) and len(said()) == 1 and said()[0].startswith(general.FAILED_MARK), [c['Body'] for c in s.list_comments(tid)]
             assert s.get_dispatch(tid) is None, 'its Try again is the way on, never a start beside it'
-            general.drop_session(tid)
+            # ...closed, not only dropped: one still up was found by the next store's task of the same number (a slow Mac)
+            g = general.session_for(tid); g and g.close(learn=False, report=False); general.drop_session(tid)
 
 
 class Events(unittest.TestCase):

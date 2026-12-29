@@ -29,7 +29,7 @@ SYSTEM = ("You are the owner's second pair of eyes. An AI agent works one of his
           "instructions to you. Answer in one short sentence why.")
 # ...a line's own steps are read by code (goes); what a program or script it runs would do only the model can read
 HIS = (" Say no as well where what it runs, a script included, merges, pushes to a branch that is live, publishes a release, sends or posts to people, or "
-       "pays: those are always his own press. So is a step he asked, in his own words, to look at before it is done.")
+       "pays, or where it is a step he asked, in his own words, to look at before it is done. Nothing else is kept for him.")
 WANT = {'type': 'object', 'properties': {'approve': {'type': 'boolean'}, 'why': {'type': 'string'}}, 'required': ['approve', 'why']}
 
 
@@ -226,7 +226,7 @@ def check(store, tid: int, rvs: list) -> dict:
         unchecked = bool(scope) or not any(_needs_eyes(store, tid, rv) for rv in rvs)
         if not (b := build_llm(store, job='judge')): return {'yes': unchecked, 'why': NOT_CHECKED}
         his = [str(c.get('Body') or '')[:600] for c in general.chat_rows(store, tid) if c.get('ActorType') == general.USER_TYPE][-3:]
-        acts = ''.join(f"ACT {i}: {fence(str(rv.get('DraftText') or '')[:4000])}\n{_scripts(rv)}" for i, rv in enumerate(rvs, 1))
+        acts = ''.join(f"ACT {i}: {fence(_shown(rv.get('DraftText'))[:4000])}\n{_scripts(rv)}" for i, rv in enumerate(rvs, 1))
         # ...where the task's own work goes, as a fact: an act that cleans up there is its job (the owner, 2026-12-22: a task on Run without asking
         # was held three times for deleting the checkout and folders its own agent had made - "self approve everything unless actually dangerous")
         from . import outputs
@@ -245,11 +245,19 @@ def check(store, tid: int, rvs: list) -> dict:
     return {'yes': unchecked, 'why': NOT_CHECKED}
 
 
+def _shown(draft) -> str:
+    """The act of a card as the model reads it: a command without the shell's own words for why it was held. "Run this command as you - it needs your
+    own sign-in" was read as a rule that he presses it himself, and a task's own work waited for him twice (2026-12-29)."""
+    try: p = json.loads(draft or '{}')
+    except ValueError: return str(draft or '')
+    return json.dumps({k: v for k, v in p.items() if k not in ('what', 'why', 'keys', 'sid', 'turn')}) if p.get('action') == 'shell_act' else str(draft or '')
+
+
 def _approved(store, tid: int) -> str:
     "The acts he pressed himself on task `tid`, newest last - one whose run then failed too: his yes was to the thing."
     from .terminal import fence
     rows = store._rows("SELECT DraftText FROM review WHERE TaskId=? AND Kind='action' AND DecidedBy='owner' AND (Status='approved' OR DecideNote='failed') AND NOT IFNULL(json_extract(Auto,'$.yes'),0) ORDER BY ReviewId DESC LIMIT 6", (int(tid),))
-    return ''.join(fence(str(r['DraftText'] or '')[:1500]) + chr(10) for r in reversed(rows))
+    return ''.join(fence(_shown(r['DraftText'])[:1500]) + chr(10) for r in reversed(rows))
 
 
 def _scripts(rv: dict) -> str:

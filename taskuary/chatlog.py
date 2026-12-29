@@ -107,7 +107,7 @@ def put(store, tid: int, kind: str, key: str, body: dict, parent=None, state=Non
                 # 'starting', and the turn it went on in was the next note's newest turn - a note and a turn more on every read, for good
                 if kind != 'turn' and parent is None and src != 'idle' and not _came_up(store, tid, kind, src): _goes_on(store, tid, n)
                 store.cx.commit()
-                if kind == 'card' or kind == 'step' and body.get('k') == 'said': _over(store, tid)
+                if kind == 'card' and state == 'pending' or kind == 'step' and body.get('k') == 'said': _over(store, tid)
                 if kind in INPUTS: settle_rows(store, tid, kind == 'line')      # ...his line that passes a card sets it aside, in the line's own write
     # ...and A ROW PUT AGAIN AS IT STANDS WAKES NOBODY (the frozen-copy walk, 2026-12-08): the chat at rest (rest) puts its note again on every read
     # of the task, and each wake-up had the page read the task and the rail again - and that read put it again, twice a second, for good

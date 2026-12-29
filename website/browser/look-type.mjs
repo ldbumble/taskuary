@@ -16,7 +16,7 @@ const shot = async (page, n) => { const r = await (await field(page)).evaluate((
   log.push(`${n} ${Math.round(r.w)}x${Math.round(r.h)} | ${r.kids.join(" | ")}`);
   const y = Math.max(0, r.y - 46); await page.screenshot({ path: path.join(OUT, `${n}-${W}-${theme}-${NAME}.png`), captureBeyondViewport: false, clip: { x: Math.max(0, r.x - 14), y, width: Math.min(W, r.w + 28), height: Math.min(r.h + 80, (W < 600 ? 844 : 900) - y) } }); };
 const step = async (n, f) => { try { await f(); } catch (e) { log.push(`${n}: ${e.message.slice(0, 300)}`); } };
-const go = async (page) => { if (!tid) { const r = await fetch(`${h.fixtureApi}/api/tasks`, { headers: { "X-Taskuary-Token": h.token } }).then((x) => x.json()); const all = r.data || r.tasks || r; const t = all.find((x) => /Month-end close/.test(x.Title || x.title)); log.push(`tasks ${all.length} ${all.slice(0, 40).map((x) => `${x.TaskId} ${(x.Title || "").slice(0, 26)} ${x.Status}`).join(" ; ")}`); tid = t?.TaskId; }
+const go = async (page) => { if (!tid) { const r = await fetch(`${h.fixtureApi}/api/tasks`, { headers: { "X-Taskuary-Token": h.token } }).then((x) => x.json()); const all = r.data || r.tasks || r; const t = all.find((x) => /Same-day pay/.test(x.Title || x.title)); tid = t?.TaskId; }
   await page.evaluate((t) => { location.hash = `#task=${t}`; }, tid); await sleep(4500); if (!(await field(page)).asElement()) { log.push("no box on " + tid); await page.screenshot({ path: path.join(OUT, `nobox-${W}-${theme}-${NAME}.png`) }); } };
 try {
   let page = await open([]); await step("tid", () => go(page)); log.push(`tid ${tid}`);

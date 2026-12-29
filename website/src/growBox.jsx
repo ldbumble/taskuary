@@ -12,7 +12,7 @@ import "./growBox.css";
 // five lines the paperclip, the chips, the mic and Send stood halfway down the box, and the words kept a column between them. Past one line, or
 // where the tools leave the words no room (a phone, New's AI), the box is `data-tq-tall` (growBox.css): what goes with the words over them, the
 // words the box's whole width, the tools on a line of their own at its foot. Read here, so every door's box turns at the same place
-const ROOM = 200, seen = new WeakMap();      // ...the least the words get beside the tools; a box's length and width as it was last measured
+const ROOM = 150, seen = new WeakMap();      // ...the least the words get beside the tools; a box's length and width as it was last measured
 function stand(el, box) {
   const v = el.value, was = seen.get(el), tall = box.hasAttribute("data-tq-tall"), put = (on) => box.toggleAttribute("data-tq-tall", on);
   if (v.includes("\n")) return put(true);

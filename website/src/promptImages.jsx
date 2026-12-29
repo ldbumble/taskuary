@@ -4,7 +4,7 @@
 // file, and the assistant's own model is handed the picture itself (server.prompt_images).
 // ...AND ANY FILE, where the box asks for them (`files`; the owner, 2026-11-05: "does drop in the prompt box attach it in all prompt boxes?"):
 // a PDF, a sheet, a log goes to /api/prompt-file under its own name, the same 12 MB cap, and is drawn as a chip with that name
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Box, IconButton, Popover, Tooltip } from "@mui/material";
 import AttachFileIcon from "@mui/icons-material/AttachFile";
 import CloseIcon from "@mui/icons-material/Close";
@@ -164,10 +164,30 @@ const flat = (children) => React.Children.toArray(children).flatMap((c) => (Reac
 // ...INSIDE THE BOX, on its one line: left of the words, never more than a third of it, so the box stays one thin line (the owner, 2026-11-06)
 export const INLINE_CHIPS = { flex: "0 1 auto", maxWidth: "34%", pb: 0 };
 
-export function AttachRow({ children, sx, few = ATTACH_FEW, ...rest }) {
+// ...AND IN THE BOX HE TYPES IN, AS MANY AS STAND WHOLE (`fit`; the owner, 2026-12-29: several of the blue pills were "just not clean"): in a phone's box three
+// at a third each read "Email · Rut...", "From Priya...", "From Marc..." - one whole name and "+2 more" says more. Each pill's own width is read
+// as the row is first drawn, before it is painted, and kept: a width that changes counts again from those
+const GAP = 4, MORE = 72, MOST = 240;
+export const wholeOnes = (widths, room, n) => { let used = 0, k = 0;
+  for (const w of widths) { const next = used + (k ? GAP : 0) + w; if (next + (k + 1 < n ? GAP + MORE : 0) > room) break; used = next; k += 1; }
+  return Math.max(1, k); };
+function useWhole(on, names, most) {
+  const row = useRef(null), wide = useRef([]), key = names.join("\n"), [got, setGot] = useState({ key: "", k: most }), k = got.key === key ? Math.min(got.k, most) : most;
+  useLayoutEffect(() => {
+    const el = row.current; if (!on || !el || names.length < 2) return undefined;
+    wide.current = [...el.children].filter((e) => e.matches(".tq-attach-chip:not([data-tq-attach-more])")).map((e) => { const cut = [...e.children].reduce((n, c) => n + Math.max(0, c.scrollWidth - c.clientWidth), 0); return Math.min(MOST, e.offsetWidth + cut); });
+    const count = () => { if (el.clientWidth) setGot((was) => { const n = wholeOnes(wide.current, el.clientWidth, names.length); return was.key === key && was.k === n ? was : { key, k: n }; }); };
+    count(); if (typeof ResizeObserver === "undefined") return undefined;
+    const ro = new ResizeObserver(count); ro.observe(el); return () => ro.disconnect();
+  }, [on, key, most]);      // eslint-disable-line react-hooks/exhaustive-deps
+  return [row, k];
+}
+
+export function AttachRow({ children, sx, few = ATTACH_FEW, fit = false, ...rest }) {
   const [at, setAt] = useState(null);
-  const all = flat(children), chips = all.filter(isChip), other = all.filter((c) => !isChip(c)), k = attachSplit(chips.length, few), more = chips.slice(k);
-  return <Box data-tq-attach-row="" {...rest} sx={{ display: "grid", gridAutoFlow: "column", gridAutoColumns: "minmax(0, max-content)", alignItems: "center", gap: 0.5,
+  const all = flat(children), chips = all.filter(isChip), other = all.filter((c) => !isChip(c));
+  const [row, k] = useWhole(fit, chips.map((c) => String(c.props.name)), attachSplit(chips.length, few)), more = chips.slice(k);
+  return <Box ref={row} data-tq-attach-row="" {...rest} sx={{ display: "grid", gridAutoFlow: "column", gridAutoColumns: "minmax(0, max-content)", alignItems: "center", gap: 0.5,
     // ..."+N more" is the way to the rest: it keeps its words whole, the names beside it give way
     gridTemplateColumns: `repeat(${k}, minmax(0, max-content))${more.length ? " max-content" : ""}`,
     minWidth: 0, maxWidth: "100%", overflow: "hidden", pb: 0.25, "& > .tq-attach-chip": { minWidth: 0 }, ...sx }}>

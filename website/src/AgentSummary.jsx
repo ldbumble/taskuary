@@ -33,9 +33,9 @@ export function OneBox({ root = "form", rootProps = {}, onFiles, accept, attachB
         sx={{ width: 30, height: 30, p: 0, color: "var(--tq-secondary, #6e685f)" }}><AttachFileIcon sx={{ fontSize: 18 }} /></IconButton></span></Tooltip>
     <input ref={pick} hidden type="file" multiple accept={accept} onChange={(e) => { onFiles([...(e.target.files || [])]); e.target.value = ""; }} />
     {/* ...what goes with the words, in one line inside the box, left of them: the item it came from first, then the files (AttachRow) */}
-    {chips && <AttachRow className="tq-aui-attachments" sx={INLINE_CHIPS}>{chips}</AttachRow>}
+    {chips && <AttachRow className="tq-aui-attachments" fit sx={INLINE_CHIPS}>{chips}</AttachRow>}
     {input}
-    <MicButton size={18} sx={{ color: "var(--tq-secondary, #6b5f45)", p: 0.5 }} onText={onMic} />
+    <MicButton size={18} sx={{ color: "var(--tq-secondary, #6e685f)", p: 0.5 }} onText={onMic} />
     {extra}
     {send}
   </Root>;

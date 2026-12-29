@@ -11,9 +11,9 @@ jobs:
       matrix:
         what:
           - ty:old:1440:light
-          - ty:old:390:light
+          - ty:old:1440:dark
           - ty:new:1440:light
-          - ty:new:390:dark
+          - ty:new:1440:dark
           - ty:new:390:light
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5

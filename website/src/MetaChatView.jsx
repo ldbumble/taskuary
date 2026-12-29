@@ -33,6 +33,7 @@ import "./metaThreads.css";
 
 const link = { border: 0, p: 0, bgcolor: "transparent", font: "inherit", color: "var(--tq-link, #41525f)", cursor: "pointer", fontWeight: 500, whiteSpace: "nowrap", textUnderlineOffset: "3px", "&:hover": { textDecoration: "underline" } };
 const small = { fontSize: 12.5, minHeight: 32, textTransform: "none", flexShrink: 0 };
+const BOX_REST = 75;   // his box with one line in it (OneBox, generalWorkspace.css)
 const clip = { overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" };
 
 // a read asked again after it failed, until it lands (metachat.retryIn): `ask` answers false for one that could not be read
@@ -106,11 +107,8 @@ function Composer({ id, to, open, on, ask, stands, qs, busy, going, waits, got, 
   return <>{!on && err && <Typography role="alert" data-tq-meta-kept="" sx={{ fontSize: 12.5, color: ALERT_INK, mb: 0.5 }}>{to ? `Your answer to ${to.title}` : "Your words to MetaChat"}: {err}{" "}
     <Box component="button" type="button" onClick={onShow} sx={{ ...link, fontSize: 12.5 }}>Show them</Box></Typography>}
   <Box {...pics.drop} sx={{ display: on ? "block" : "none" }}>
-    {/* ...what is said of the box is in its seat with it: a long answer grows up over the chat, never over whom it goes to or why it did not go */}
-    <div className="tq-box-seat" data-tq-seat-line={on && (to || ask) ? "" : undefined}>
     {on && err && <Typography role="alert" data-tq-meta-err="" sx={{ fontSize: 12.5, color: ALERT_INK, mb: 0.5 }}>{err}</Typography>}
-    {on && (to || ask) && <Typography component="div" data-tq-meta-to="" sx={{ fontSize: 12.5, lineHeight: 1.5, color: DIM, pb: 0.75, px: 0.5, display: "flex", gap: 1, flexWrap: off ? "wrap" : "nowrap", justifyContent: "space-between",
-      "& > span": { minWidth: 0, ...(off ? {} : { overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }) }, "& > button": { flexShrink: 0 } }}>
+    {on && (to || ask) && <Typography component="div" data-tq-meta-to="" sx={{ fontSize: 12.5, color: DIM, mb: 0.75, px: 0.5, display: "flex", gap: 1, flexWrap: "wrap", justifyContent: "space-between" }}>
       <span data-tq-meta-unsent={off ? "" : undefined}>{off ? "This question no longer waits. These words were not sent." : to ? `Your answer to ${to.title}` : "To MetaChat. No agent gets this."}</span>
       <Box component="button" type="button" data-tq-meta-aside="" onClick={turn} sx={{ ...link, fontSize: 12.5 }}>{off ? "Move them to MetaChat" : to ? "Ask MetaChat instead" : waits ? "Answer this question" : "Write to agents too"}</Box></Typography>}
     <OneBox door={on} rootProps={{ onSubmit: (e) => e.preventDefault() }} onFiles={pics.add} attachBusy={pics.busy} chips={pics.imgs.length || pics.busy || pics.err ? <>{fileChips(pics)}{fileState(pics)}</> : null}
@@ -118,7 +116,7 @@ function Composer({ id, to, open, on, ask, stands, qs, busy, going, waits, got, 
         onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent?.isComposing) { e.preventDefault(); go(); } }} aria-label={to ? `Your answer to ${to.title}` : "Message MetaChat"} {...(on ? { "data-tq-meta-words": "" } : {})} />}
       onMic={micInto((f) => { if (!waiting && !flies) write(f(text)); })}
       send={<button type="button" className="tq-aui-send" aria-label={to ? label("answer_agent", "send") : label("approve")} {...(on ? { "data-tq-meta-send": "" } : {})} disabled={busy || off || !text.trim() && !pics.paths.length} onClick={go}>
-        {busy || waiting ? <CircularProgress size={14} color="inherit" /> : <SendIcon fontSize="small" />}</button>} /></div>
+        {busy || waiting ? <CircularProgress size={14} color="inherit" /> : <SendIcon fontSize="small" />}</button>} />
   </Box></>;
 }
 
@@ -340,6 +338,10 @@ export default function MetaChatView({ onOpenTask, active = true }) {
   const told = table && talk.at(-1)?.news && !talk.at(-1).came ? last : null, [below, setBelow] = useState(false), measure = () => { const e = room.current; setBelow(e.scrollHeight - e.scrollTop - e.clientHeight >= 60); };
   useLayoutEffect(() => { if (told) measure(); }, [told]);
   // ...and stays at its foot, or with the card just brought there, as the row over his box opens and folds
+  // A LONG TEXT NEVER MOVES THE CHAT: as his box grows, all that stands on it goes up over the chat's end with it, and the chat keeps its height
+  const under = useRef(null); useLayoutEffect(() => { if (!window.CSS?.supports?.("field-sizing", "content")) return undefined;
+    const e = under.current, o = new ResizeObserver(() => { const b = [...e.querySelectorAll(".tq-aui-composer")].find((x) => x.offsetHeight); e.style.marginTop = `${Math.min(0, BOX_REST - (b?.offsetHeight || 0))}px`; });
+    o.observe(e); return () => o.disconnect(); }, []);
   useEffect(() => { const o = new ResizeObserver(() => { if (!place.held.current?.() && foot.current) down(); }); o.observe(room.current); return () => o.disconnect(); }, []);
   const box = turned ?? (boxFor(now, waits, draft)?.id || "");
   const moves = (r) => (walk.on && r.id === table?.id ? { busy: !!going || step?.id === r.id, go: () => go1("move", r.id) } : null);
@@ -369,7 +371,7 @@ export default function MetaChatView({ onOpenTask, active = true }) {
       {walk.on && !table && !walk.ready && !waits.length && !step && <Typography data-tq-meta-end="" sx={{ fontSize: 13.5, color: DIM, mb: 3 }}>{walk.left ? "That is everything new. What you left open is still in your inbox." : "That is everything for now."}</Typography>}
       {reply && <Transient slot={slot}><div className="tq-aui-thinking"><PendingReply /></div></Transient>}
     </Box>
-    <Box className="tq-mt-foot" sx={{ px: MID }}>{host}
+    <Box ref={under} className="tq-mt-foot" sx={{ px: MID }}>{host}
       {told && below && <Box sx={{ position: "absolute", bottom: "100%", left: 0, right: 0, display: "flex", justifyContent: "center", pb: 1, pointerEvents: "none" }}>
         <Button variant="outlined" data-tq-meta-below="" onClick={down} sx={{ ...small, pointerEvents: "auto", bgcolor: "background.paper", "&:hover": { bgcolor: "background.paper" } }}>New for you to know</Button></Box>}
       {stuck && <Typography role="alert" data-tq-meta-stuck="" sx={{ fontSize: 12.5, color: ALERT_INK, mb: 0.5 }}>{stuck}</Typography>}

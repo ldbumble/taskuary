@@ -166,10 +166,7 @@
 @supports (field-sizing: content) { .tq-aui-composer > .tq-aui-input { field-sizing: content; height: auto; min-height: 1lh; max-height: 6lh; } }
 .tq-box-seat { display: flex; flex-direction: column; justify-content: flex-end; position: relative; z-index: 1; height: calc(56px + 13px * 1.45); }
 @supports not (field-sizing: content) { .tq-box-seat { height: auto; } }
-.tq-box-seat > * { flex: none; }
-/* ...a line over the box (MetaChat: whom an answer goes to) goes up with it, on the page's own ground */
-.tq-box-seat[data-tq-seat-line] { height: calc(56px + 13px * 1.45 + 12.5px * 1.5 + 6px); }
-.tq-box-seat > :not(.tq-aui-composer) { background: var(--tq-canvas, #f6f4f1); }
+.tq-box-seat > .tq-aui-composer { flex: none; }
 /* ...Send lights once there is something to send, at every door */
 .tq-aui-composer:has(> .tq-aui-input:placeholder-shown):not(:has([data-tq-file-chip])) > .tq-aui-send[data-tq-send] { opacity: .4; }
 .tq-aui-composer > .tq-aui-input + * { margin-left: auto; }

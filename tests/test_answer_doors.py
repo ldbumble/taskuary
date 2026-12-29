@@ -194,7 +194,7 @@ def test_a_group_that_does_not_arrive_keeps_each_answer_he_gave(w):
 def test_a_queue_that_never_said_whether_it_took_it_is_not_typed_again(w):
     import subprocess
     t = group(w); w.p.cli = 'codex'; w.p.argv = ['codex']; w.p.ext_id = 'abc'
-    with mock.patch('taskuary.spawn.run', side_effect=subprocess.TimeoutExpired('codex', 1)): tried(box, w, page(w), '1. Pro\n2. Visa')
+    with mock.patch('taskuary.agents._resolve_cmd', return_value=['codex']), mock.patch('taskuary.spawn.run', side_effect=subprocess.TimeoutExpired('codex', 1)): tried(box, w, page(w), '1. Pro\n2. Visa')
     assert not w.p.typed and waits(w) == t and 'Codex did not say whether it took it' in said(w) and 'Visa' in said(w)
 
 
@@ -316,6 +316,7 @@ def test_a_line_that_never_went_in_says_so_and_goes_again_only_at_his_press(w, t
         while len(typing) < n and time.time() < until: time.sleep(.02)
         assert len(typing) == n
     send(); typed(1); typing[0](False); x, = lines(w); assert 'Not delivered' in x['err'] and not x.get('over') and settled(w)
+    w.s._exec("UPDATE chatlog SET Body=json_set(Body,'$.at','2026-01-01 09:00:00') WHERE TaskId=? AND Key='mine2'", (w.tid,))         # ...he presses a while later
     send(); typed(2); typing[1](True); x, = lines(w); assert not x['err'] and settled(w)
 
 

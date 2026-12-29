@@ -314,8 +314,8 @@ def test_what_he_left_open_is_still_there_to_walk_through(w, monkeypatch):
 
 
 @pytest.fixture
-def day(world, monkeypatch):
-    s, src = world; monkeypatch.setattr(server, 'store', s); monkeypatch.setattr(terminal, 'live_sessions', lambda *a, **k: []); return s, src, TestClient(server.app)
+def day(world):
+    s, src = world; return s, src, TestClient(server.app)           # ...its store and no live runs are `world`'s: patched again here, they outlived the test
 def test_a_whole_day_comes_up_a_thing_at_a_time_each_once_and_what_he_read_can_be_brought_back(day, monkeypatch):
     s, src, c = day; monkeypatch.setattr(concierge, 'brain', lambda *a, **k: None); go(c, 'begin'); sees(c); seen = []
     while (f := on(c)) and len(seen) < 40:

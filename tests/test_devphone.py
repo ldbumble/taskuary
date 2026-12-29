@@ -116,6 +116,33 @@ class DevPhoneTests(unittest.TestCase):
         with mock.patch.object(waitroom, 'state', side_effect=looked), mock.patch.object(term, 'type_into', side_effect=lambda t, said, **k: typed.append((t.sid, said))): waitroom.deliver(self.s, self.tid)
         self.assertEqual((typed, [r['request_id'] for r in ws.status(self.s, self.tid)['requests']]), ([], ['p1'])); self.assertIn('Not delivered', self._err('l1') or '')
 
+    def test_an_approval_raised_after_his_words_were_collected_is_never_answered_by_them(self):
+        one = term.SESSIONS[f's{self.tid}']
+        for n, acp in enumerate((False, True)):
+            typed, rid = [], f'p{n}'; one.prompt = lambda said, **k: typed.append(said); general.wait_line(self.s, self.tid, 'yes', None, f'l{n}', forward='', run=one.sid)
+            def looked(*a, rid=rid): ws.record(self.s, self.tid, one.sid, 'approval_needed', request_id=rid, text=f'Run migration {rid}?', source='hook'); return 'asking', one
+            with mock.patch.object(waitroom, 'state', side_effect=looked), mock.patch.object(term, 'is_acp', return_value=acp), \
+                 mock.patch.object(term, 'type_into', side_effect=lambda t, said, **k: typed.append(said)): waitroom.deliver(self.s, self.tid)
+            self.assertEqual((typed, [r['request_id'] for r in ws.status(self.s, self.tid)['requests']]), ([], [rid]))
+            self.assertEqual([w['text'] for w in general.waiting_lines(self.s, self.tid, shown=True)], ['yes'], 'his words wait')
+            ws.record(self.s, self.tid, one.sid, 'answered', request_id=rid, text='No')          # ...its card pressed: they go in as any line does
+            with mock.patch.object(waitroom, 'state', return_value=('parked', one)), mock.patch.object(term, 'tell', side_effect=lambda t, said, **k: typed.append(said) or 'typed into'): waitroom.deliver(self.s, self.tid)
+            self.assertEqual(len(typed), 1); self.assertIn('yes', typed[0])
+
+    def test_a_choice_for_a_chats_agent_outlives_its_session_and_never_reaches_another_agent(self):
+        tid = Factory(self.s).task(title='Offsite agenda', kind='general'); self.s.update_task(tid, {'Status': 'in_progress'}, 'o')
+        self.s.add_comment(tid, 'owner', general.USER_TYPE, 'Draft the agenda'); (_, act), = ra._anyway(self.s, tid, 'use Tuesday')
+        with mock.patch.object(ra, 'stuck', side_effect=lambda st, said, extra=(): said), mock.patch.object(general.threading, 'Thread'):
+            with mock.patch.object(general, 'to_agent', return_value={'delivered': True}) as add:
+                for sid in ('g1', 'g2'):          # ...idled out, and back on a session of another id
+                    t = pane(tid); t.sid = sid; term.SESSIONS['g'] = t; ra._tell(self.s, act, 'owner')
+                self.assertEqual(add.call_count, 2)
+            general.wait_line(self.s, tid, 'use Tuesday', None, 'l1', forward='', run=act.get('sid')); general.wait_line(self.s, tid, 'mine', None, 'l2')
+            general.new_run(self.s, tid)
+            with mock.patch.object(general, 'to_agent') as add: self.assertIn('nothing was sent', ra._tell(self.s, act, 'owner')); add.assert_not_called()
+            self.assertEqual([w['text'] for w in general.waiting_lines(self.s, tid, shown=True)], ['mine'], 'one kept for the agent before goes to nobody')
+            with self.assertRaises(general.Stale): general.take_line(self.s, tid, 'use Tuesday', forward=True, run=act['sid'], wait=False)
+
     def test_an_answer_too_late_is_offered_to_the_run_there_is_and_no_other(self):
         ws.record(self.s, self.tid, f's{self.tid}', 'input_needed', request_id='q1', text='Which branch?', source='hook'); target = ws.status(self.s, self.tid)['requests'][0]['target']
         ws.record(self.s, self.tid, f's{self.tid}', 'working', text='on main'); offered = []

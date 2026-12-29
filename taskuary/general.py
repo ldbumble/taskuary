@@ -1718,7 +1718,12 @@ def new_run(store, tid: int, actor='owner', said: str = ANOTHER) -> bool:
     turns stay on the task (`earlier`). False when the current run has said nothing yet: there is no earlier one to set apart - its saved
     CLI id is dropped all the same. `said`: the row's words, ANEW for a routine's next run (workflows.anew)."""
     had = bool(chat_rows(store, tid, run=True))
-    if had: store.add_comment(tid, actor, RUN_TYPE, said)
+    if had:
+        store.add_comment(tid, actor, RUN_TYPE, said)
+        # ...and what he picked for the agent before it is never this one's
+        if lost := [w for w in waiting_lines(store, tid, shown=True) if w.get('run') is not None]:
+            from . import waitroom
+            waitroom.run_ended(store, tid, {w['id'] for w in lost}, [w['line'] for w in lost if w.get('line')])
     if (saved := store.saved_session(tid)):
         # The next routine run takes its provider and model from the current
         # definition, including when a queued run starts after a restart.
@@ -3953,7 +3958,7 @@ def take_line(store, tid: int, text: str, files=None, actor='owner', line_id=Non
     `wait=False`: the starter runs behind the answer (a door that answers at once) - everything before it has happened by then.
     `target`: the one question his words answer (workerstate.ask_id) - Stale where it no longer waits, before anything is written.
     `forward`: sent from outside this chat, or as a Reply under one card of it (forwards) - Stale the same way, and before a file is copied.
-    `run`: the one run of its coding agent they are for ('' for none live), kept with them and asked where they are delivered (waitroom._deliver).
+    `run`: the one run they are for (devphone.run), kept with them: asked where a coding agent's are delivered (waitroom._deliver), a chat's here and in new_run.
     -> the starter's answer: (session, reply) for a chat, the waiting room's for a coding session; {'kept': row} when not waited for."""
     text = str(text or '').strip()
     forwards(store, tid, forward)
@@ -4000,6 +4005,8 @@ def _keep_line(store, tid: int, text: str, files, actor, line_id, built: bool, b
     fwd = forwards(store, tid, forward)                      # ...asked again where it is written: a card may have come up as its files were copied
     t = reopen(store, tid, actor)
     if not t: raise ValueError(f'no task {tid}')
+    from . import devphone, waitroom
+    if run is not None and handles(t) and run != devphone.run(store, tid): raise Stale(f'Nothing was sent: {waitroom.ANOTHER}.')
     # ...AND WHAT HE TYPES STARTS THE GENERAL AGENT on a task of another kind - a reply, his own list's (the owner, 2026-11-06: no separate Send
     # to agent form), whichever door his words came by: New's words joined to his own Payworth task sat "waiting to start" for 17 minutes,
     # the switch made only by the task page's box (walk 4, 2026-11-19). A coding task is never one

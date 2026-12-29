@@ -140,7 +140,7 @@ def state(store, tid: int) -> tuple:
     """('working'|'asking'|'parked'|'no_session', live Term or None) - where the agent on this
     task stands right now: the run's own word first (an open request), then its latched phase."""
     from . import terminal as term, workerstate as ws
-    t = next((x for x in list(term.SESSIONS.values()) if x.task_id == tid and x.alive), None)
+    t = ws._live(tid)
     if t is None:
         return ('working', None) if any(r.get('TaskId') == tid for r in store.running_runs()) else ('no_session', None)
     if term.typing_into(t): return 'working', t         # its last delivery is still going in: nothing is typed over it, a held ask's answer included
@@ -277,9 +277,7 @@ def _deliver(store, tid: int, new: int = None, pressed: bool = False, queued: bo
     # ...WORDS PICKED FOR ONE RUN ARE THAT RUN'S (devphone.tell): another on the task by now, whenever it came, and they go to nobody - his to send again
     from . import acpcoding, workerstate
     if lost := [x for x in lines if x['run'] is not None and x['run'] not in ([t.sid] if t else ['', getattr(acpcoding.IDLED.get(tid), 'sid', '')])]:
-        from . import general
-        general.take_kept(store, tid, {x['line'] for x in lost}, told=False)
-        _unsent(store, tid, [x['name'] for x in lost if x.get('name')], ANOTHER)
+        run_ended(store, tid, {x['line'] for x in lost}, [x['name'] for x in lost if x.get('name')])
         return _deliver(store, tid, new, pressed, queued)
     # ...WHAT IT ASKS IS READ ONCE, off the run his words were just seen to be for, and both go with them to the end
     req = workerstate.asking_of(store, t) if st == 'asking' else None
@@ -324,9 +322,8 @@ def _deliver(store, tid: int, new: int = None, pressed: bool = False, queued: bo
         if not term.is_acp(t) and not (req and req['kind'] == 'input_needed' and req['source'] != 'screen' and not req['choices']): return {'delivered': 0, 'state': 'asking', 'left': len(pending)}
         st = 'parked'
     if st == 'asking' and term.is_acp(t):
-        if req:
-            who = 'owner' if any(_by(x) == 'owner' for x in notes) else 'router'
-            workerstate.record(store, tid, t.sid, 'answered', request_id=req['request_id'], text=parts(notes[0]['Note'])[0][:500], source=workerstate.said_by(who))
+        who = 'owner' if any(_by(x) == 'owner' for x in notes) else 'router'
+        if workerstate.answer_open(store, tid, t, req, parts(notes[0]['Note'])[0], who)['state'] == 'by_card': return {'delivered': 0, 'state': 'asking', 'left': len(pending)}
         st = 'parked'
     if st == 'asking':
         # An agent parked on a QUESTION is asking the OWNER, so the words they write next are the
@@ -343,6 +340,7 @@ def _deliver(store, tid: int, new: int = None, pressed: bool = False, queued: bo
         # ...a failure is kept with the question (workerstate._put); a line of his says it under it too
         mine = [x['name'] for x in notes if x.get('name')]
         out = ws.answer_open(store, tid, t, req, text, who, owner=own if extra else None, after=lambda ok, why='': ok or _unsent(store, tid, mine, why))
+        if out['state'] == 'by_card': return {'delivered': 0, 'state': 'asking', 'left': len(pending)}
         # ...that run ended meanwhile: a note keeps its place, a line of his is his to send again
         if (gone := out['state'] == 'disconnected') and not mine: return {'delivered': 0, 'state': 'no_session', 'left': len(pending)}
         failed = gone or out['state'] == 'failed'
@@ -416,6 +414,10 @@ def _deliver(store, tid: int, new: int = None, pressed: bool = False, queued: bo
 
 
 ANOTHER = 'the run you picked it for has ended'
+def run_ended(store, tid: int, ids: set, names: list) -> None:
+    "Kept lines picked for a run that is over go to nobody - his to send again."
+    from . import general
+    general.take_kept(store, tid, ids, told=False); _unsent(store, tid, names, ANOTHER)
 UNSURE = 'Could not confirm. Check the terminal.'
 def _unsent(store, tid: int, names: list, why: str) -> None:
     "Lines of his that no agent got: said under each, and in the phone chat one came from."

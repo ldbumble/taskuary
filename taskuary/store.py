@@ -5639,13 +5639,14 @@ class SQLiteStore:
                 **({'showResult': bool(r['ShowResult'])} if r.get('ShowResult') is not None else {}),
                 **({'summary': r['Summary']} if 'Summary' in r else {})}
 
-    def thread_messages(self, conversation_id=None, subject=None, limit=40):
+    def thread_messages(self, conversation_id=None, subject=None, limit=40, whole=False):
         """Every message already on this thread, oldest last - by ConversationId where the channel
         gives us one, else by normalised subject for the channels that do not.
 
         Triage needs this to answer the one question a message cannot answer about itself: has
         somebody ELSE already picked this up? That fact is never in the message; it is in the
-        messages around it."""
+        messages around it. `whole`: a subject is asked of the whole inbox, not its newest few hundred - to read
+        what was said, never to file by: a common subject is on many threads."""
         if conversation_id:
             rows = self._rows('SELECT * FROM message WHERE ConversationId=? ORDER BY SentAt DESC LIMIT ?',
                               (conversation_id, limit))
@@ -5654,11 +5655,9 @@ class SQLiteStore:
         from .routing import norm_subject
         key = norm_subject(subject)
         if not key: return []
-        # ...asked of the whole inbox: the newest few hundred of it lost what was said on a quiet thread. SQL finds what ends in the subject (a letter it
-        # cannot fold is any), and norm_subject says which of those are it
-        ends = ''.join('%' if ord(c) > 127 else f'!{c}' if c in '%_!' else c for c in key)
-        rows = self._rows("SELECT * FROM message WHERE rtrim(Subject, ?) LIKE ? ESCAPE '!' ORDER BY SentAt DESC", (' \t\r\n\xa0', f'%{ends}'))
-        return list(reversed([r for r in rows if norm_subject(r['Subject']) == key][:limit]))
+        rows = self._rows(f"SELECT {'MessageId, Subject' if whole else '*'} FROM message WHERE Subject IS NOT NULL ORDER BY SentAt DESC{'' if whole else ' LIMIT 400'}")
+        rows = [r for r in rows if norm_subject(r['Subject']) == key][:limit]
+        return list(reversed([self._one('SELECT * FROM message WHERE MessageId=?', (r['MessageId'],)) for r in rows] if whole else rows))
 
     def owner_verdict_on_thread(self, conversation_id, sent_at=None, sender: str = None, channel: str = None) -> str:
         """The owner's own "this is not work" on an EARLIER message of this same conversation, if

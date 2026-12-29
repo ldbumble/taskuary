@@ -155,7 +155,7 @@ def _talk(store, tid) -> list:
     "Every message of the conversations task `tid` is on, whichever task each was filed under."
     own = store.list_messages(tid)
     on = {(c, None) if (c := m.get('ConversationId')) else (None, m.get('Subject')) for m in own}
-    return list({m['MessageId']: m for ms in (own, *(store.thread_messages(*o, limit=LINES) for o in on)) for m in ms}.values())
+    return list({m['MessageId']: m for ms in (own, *(store.thread_messages(*o, limit=LINES, whole=True) for o in on)) for m in ms}.values())
 def _heard(store, tid) -> int: return max((m['MessageId'] for m in _talk(store, tid)), default=0)
 def _held(store, tid, f) -> str:
     "Why task `tid`, on his table as `f`, is not over - '' where nothing on record says so (taskstate.unfinished), on it or on another its conversation is on."

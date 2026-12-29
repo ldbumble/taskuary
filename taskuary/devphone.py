@@ -81,9 +81,10 @@ def agents_text(store) -> str:
                      f"{plural(r['files'], 'file')} changed" + (f" - last: {r['last']}" if r['last'] else '') for r in rs)
 
 
-def run(tid: int) -> str:
-    "The live run on a coding task, by its session - '' for none."
-    from . import workerstate
+def run(store, tid: int) -> str:
+    "The run on a task now: a coding agent's by its live session ('' for none), a chat's by where its conversation began (general.new_run) - its session comes and goes as it idles."
+    from . import general, workerstate
+    if general.handles(store.get_task(tid) or {}): return f"r{(general.run_row(store, tid) or {}).get('CommentId') or 0}"
     return getattr(workerstate._live(tid), 'sid', '')
 def tell(store, p: dict) -> str:
     "His line for the agent on that task, asked back here as a pick (remote_assistant.tell_pick) - delivers nothing itself, however often it is called."
@@ -92,16 +93,16 @@ def tell(store, p: dict) -> str:
     if not any(t.task_id == tid for t in peers._cli_sessions()):
         return f"No coding agent is running on {task_ref(tid)} - nothing was sent. coding_agents lists the ones that are."
     if (why := term.stranger_now(store, tid)): return f'Nothing was sent to the agent on {task_ref(tid)}: {why}.'
-    pick = remote_assistant.tell_pick(store, tid, str(turn.get('typed') or '').strip(), turn.get('files'), run(tid), dev=True)
+    pick = remote_assistant.tell_pick(store, tid, str(turn.get('typed') or '').strip(), turn.get('files'), run(store, tid), dev=True)
     _ON.choices = [c for c in getattr(_ON, 'choices', None) or [] if c != pick] + [pick]
     return f'Nothing is sent yet. Their line is under your answer as "{pick[0]}"; it goes as they typed it, on their pick.'
 
 
-def gone(act: dict) -> str:
+def gone(store, act: dict) -> str:
     "Why a pick `tell` offered goes to nobody by now: it was for that run (`sid`, '' for none live), a `dev` one in Developer mode - '' while both stand. Asked again as it is delivered."
     if act.get('dev') and not live(): return 'Developer mode is off - nothing was sent.'
     ref = task_ref(int(act['tid']))
-    return '' if run(int(act['tid'])) == act['sid'] else f'That run on {ref} has ended - nothing was sent.' if act['sid'] else f'Another run started on {ref} - nothing was sent.'
+    return '' if run(store, int(act['tid'])) == act['sid'] else f'That run on {ref} has ended - nothing was sent.' if act['sid'] else f'Another run started on {ref} - nothing was sent.'
 
 
 def land(store, p: dict) -> str:

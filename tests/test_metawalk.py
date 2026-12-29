@@ -4,7 +4,7 @@ import json, time
 import pytest
 from fastapi.testclient import TestClient
 
-from taskuary import concierge, funnel, general, metachat, metawalk, origin, server, terminal
+from taskuary import channels, concierge, funnel, general, metachat, metawalk, origin, server, terminal
 import walkworld
 from test_walk_table import world   # noqa: F401
 from test_metachat import email, mcp, question, read, task, w   # noqa: F401
@@ -148,11 +148,21 @@ def test_a_reply_with_no_conversation_of_its_own_is_read_by_its_subject(w, monke
 def test_a_quiet_thread_is_read_past_everything_else_that_came(w, monkeypatch):
     s, c = w
     tid = task(s, 'Scanner is down'); mail(s, 'Scanner is down (50%)', None, tid, '2026-12-01 08:00:00', 'It is solved.'); go(c, 'begin'); f = on(c); assert f['item']['tid'] == tid; over(monkeypatch)
-    mail(s, 'AW:  Scanner is DOWN (50%) ', None, None, '2026-12-02 09:00:00', 'It is down again.', status='ignored')
+    mail(s, 'AW:  Scanner is DOWN (50%)\u2003', None, None, '2026-12-02 09:00:00', 'It is down again.', status='ignored')
     with s.one_write():
         for n in range(401): mail(s, f'Offsite notes {n}', None, None, '2026-12-27 09:00:00', status='ignored')
-    assert [m['BodyText'] for m in s.thread_messages(None, 'Re: scanner is down (50%)')] == ['It is solved.', 'It is down again.'] and not s.thread_messages(None, 'is down (50%)')
+    assert [m['BodyText'] for m in s.thread_messages(None, 'Re: scanner is down (50%)', whole=True)] == ['It is solved.', 'It is down again.'] and not s.thread_messages(None, 'is down (50%)', whole=True)
     go(c, 'move', f['id']); assert s.get_task(tid)['Status'] == 'open'
+
+
+def test_his_new_mail_joins_no_old_task_by_a_common_subject(w):
+    s, c = w
+    tid = task(s, 'Access request'); mail(s, 'Access request', None, tid, '2026-12-01 08:00:00'); s.update_task(tid, {'Status': 'done'}, 'owner')
+    with s.one_write():
+        for n in range(401): mail(s, f'Offsite notes {n}', None, None, '2026-12-20 09:00:00', status='ignored')
+    channels.ingest_own_message(s, {'external_id': 'out-1', 'channel': 'email', 'subject': 'Access request', 'body': 'Please add me to the portal.', 'conversation_id': 'c-new',
+                                    'from_email': 'alex@northwind.example', 'to': ['gail@northwind.example'], 'sent_at': '2026-12-27 09:00:00'}, 'sent')
+    m = s._one("SELECT * FROM message WHERE ExternalId='out-1'"); assert m and m['TaskId'] is None and not [x for x in s.list_comments(tid) if 'You replied' in str(x['Body'])]
 
 
 def test_the_seventh_to_do_ticked_is_news_too(w, monkeypatch):

@@ -367,6 +367,15 @@ test("what is new for him to know is told as he pauses over what stands on his t
   fire($(el, "[data-tq-meta-earlier]"), "click"); await until(() => world.since === 1798300000); assert.equal(world.since, 1798300000);
 });
 
+test("what came of the task he moves on from comes into view as it is said, while the next one is still being picked", { timeout: 60000 }, async (t) => {
+  fresh(); world.decisions = []; world.status = {}; world.talk = null; world.rev += 1; world.walk = { on: true, focus: "i1" };
+  world.shown = [{ id: "i1", role: "shown", item: { key: "msg:11", kind: "todo", mid: 11, who: "Erin Blake", title: "Order the badges" } }];
+  const page = (await mount())(() => {}), { el } = page; t.after(() => { page.close(); fresh(); }); await until(() => $(el, "[data-tq-meta-item]"));
+  const room = $(el, "[data-tq-meta-history]"); Object.defineProperty(room, "scrollHeight", { configurable: true, value: 900 }); Object.defineProperty(room, "clientHeight", { configurable: true, value: 500 }); await sleep(300); room.scrollTop = 380; fire(room, "scroll"); await sleep(300); assert.equal(room.scrollTop, 380);
+  world.shown = world.shown.map((r) => ({ ...r, came: { did: "kept" } })); world.walk = { on: true, focus: null }; push("task-changed");
+  await until(() => $(el, "[data-tq-meta-came]")); await until(() => room.scrollTop === 900); assert.equal(room.scrollTop, 900);
+});
+
 test("old open tasks stand together with the advice on each: his to change, one press for them all, and each says what came of it", { timeout: 60000 }, async (t) => {
   fresh(); world.decisions = []; world.status = {}; world.talk = null; world.rev += 1;
   const sweep = [{ tid: 1, ref: "TQ-0001", title: "Order a scanner", is: "over", why: "Erin has it." }, { tid: 2, ref: "TQ-0002", title: "Site map", is: "later", until: "", why: "It starts in spring." }, { tid: 3, ref: "TQ-0003", title: "Badges", is: "wanted", why: "" }];

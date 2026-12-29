@@ -94,6 +94,15 @@ def test_a_task_that_finished_with_nothing_for_you_says_so_with_a_way_on():
     assert 'Open TQ-0007' in offered and concierge.CHIP_WORDS['next'] in offered
 
 
+def test_closing_says_one_line_a_task_however_many_of_his_lines_wait():
+    store, _c = armed_store()
+    ra._ASKING.chat = {'channel': 'whatsapp', 'chat': JID, 'connector_id': 1}
+    try: ra.promise(store, 7, 'l1'); ra.promise(store, 7, 'l2')
+    finally: ra._ASKING.chat = None
+    with mock.patch.object(ra, 'send') as sent, mock.patch.object(ra, 'held_back', return_value=False): assert ra.promises_closing(store) == 1
+    assert sent.call_count == 1 and ra._promises(store) == []
+
+
 def test_the_desk_makes_no_promise_to_a_phone():
     store, _c = armed_store()
     assert not ra.promise(store, 7)

@@ -785,8 +785,8 @@ def promises_closing(store, secs: float = CLOSING_SECS) -> int:
     it finishes" was the last thing the chat heard - the close stopped the agent, nothing was sent, and the promise lapsed
     twelve hours later in silence (B3, 2026-10-11). Run after the sessions are closed, so the task says what the close did."""
     from .terminal import INTERRUPTED
-    ps = [p for p in _promises(store) if time.time() - float(p.get('at') or 0) <= PROMISE_HOURS * 3600
-          and not held_back(store, p['channel'], p['chat'], 'the closing line')]
+    ps = [p for p in {_whose(p): p for p in _promises(store)}.values() if time.time() - float(p.get('at') or 0) <= PROMISE_HOURS * 3600
+          and not held_back(store, p['channel'], p['chat'], 'the closing line')]          # ...one line a task, however many of his it was told
     end, told = time.time() + secs, 0
     for p in ps:
         if time.time() > end: logger.warning(f'closing: {len(ps) - told} phone promise(s) left unsaid - out of time'); break

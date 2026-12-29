@@ -367,7 +367,7 @@ def Chat(s, tid, busy=False):
     "A chat agent's live session: at work or at rest, each turn it is handed kept with what that turn is told (the events past its cursor)."
     from taskuary import events
     ses = mock.Mock(busy=busy, alive=True, sid='sid1', turns=[], task_id=tid)
-    def turn(text, **kw):
+    def turn(text, *a, **kw):
         told, upto = events.take(s, tid)
         ses.turns.append('\n\n'.join(x for x in (text, told) if x)); events.commit(s, tid, upto)
     ses.steer.return_value, ses.send_prompt.side_effect = False, turn
@@ -592,6 +592,69 @@ class OneRoadTests(unittest.TestCase):
         self.assertEqual((out['task_id'], spawned, ses.turns), (tid, [], []))
         self.assertIsNone(s.get_dispatch(tid), 'no turn is owed for a line that waits for his Trust')
         self.assertTrue(any("Sam Rook's new message was not passed to the agent" in c['Body'] and 'waits for you' in c['Body'] for c in s.list_comments(tid)))
+
+    def ending(self, s, tid):
+        "A chat's session that looks alive as it is found, and has ended by the time the turn is put to it (an idle close, a CLI that died)."
+        ses = Chat(s, tid); ses.closing = ses.ending = False
+        def gone(*a, **k): ses.alive = False; raise general.Ended()
+        ses.send_prompt.side_effect = gone
+        return ses
+
+    def failed_lines(self, s, tid): return [c['Body'] for c in s.list_comments(tid, internal=True) if "Couldn't start" in c['Body'] or 'could not be told' in c['Body']]
+
+    def test_a_wake_on_a_session_just_closing_goes_once_to_a_fresh_one(self):
+        """The wake found the agent's session alive, it ended, and the owner read "Couldn't start: this assistant session has ended", Start lit,
+        his mail waiting for a press - where a line he types there goes to a fresh session by itself. Every wake does now, and none says so."""
+        from taskuary import checkback
+        wakes = {'mail': (lambda s, tid: ingested(s, mail(**AGAIN)), AGAIN['body']),
+                 'check-back': (lambda s, tid: checkback.fire(s, tid, 'whether the export landed'), 'whether the export landed'),
+                 'press': (lambda s, tid: general.follow_up(s, tid, said='The letter was sent.', wait=True), 'The letter was sent.')}
+        for way, (wake, words) in wakes.items():
+            for found in ('resting', 'live'):
+                if way == 'press' and found == 'live': continue          # ...a live chat's is _next_turn's, the check-back's road
+                with self.subTest(way=way, found=found):
+                    s = store(); tid = worked_task(s); dying, fresh = self.ending(s, tid), Chat(s, tid)
+                    a, b = self.live(dying) if found == 'live' else self.live(None)
+                    with a, b, mock.patch.object(ingest, 'has_room', return_value=True), \
+                         mock.patch.object(general, 'start_session', side_effect=[fresh] if found == 'live' else [dying, fresh]):
+                        wake(s, tid)
+                        self.assertTrue(settled(lambda: (fresh.turns or self.failed_lines(s, tid)) and not turnend.starting(s, tid)))
+                    self.assertEqual((len(fresh.turns), '\n'.join(fresh.turns).count(words), dying.send_prompt.call_count), (1, 1, 1))
+                    self.assertEqual((self.failed_lines(s, tid), s.get_dispatch(tid)), ([], None), 'nothing is said, and no press is left to him')
+
+    def test_a_wake_whose_fresh_session_ends_too_is_said_once_and_kept_for_start(self):
+        s = store(); tid = worked_task(s); two = [self.ending(s, tid), self.ending(s, tid)]
+        a, b = self.live(None)
+        with a, b, mock.patch.object(ingest, 'has_room', return_value=True), mock.patch.object(general, 'start_session', side_effect=two) as start:
+            ingested(s, mail(**AGAIN))
+            self.assertTrue(settled(lambda: self.failed_lines(s, tid) and not turnend.starting(s, tid)))
+        self.assertEqual((start.call_count, len(self.failed_lines(s, tid)), s.get_dispatch(tid)['State']), (2, 1, 'failed'))
+        self.assertTrue(general._unheard(s, tid), 'the mail is still to be told')
+
+    def test_a_wake_on_a_session_he_closed_or_a_turn_that_began_is_never_said_again(self):
+        "Closed on purpose, nothing starts again; and a turn whose AI was asked is never handed to a second session, however it failed."
+        for shut, e in ((True, general.Ended()), (False, RuntimeError('the CLI exited: its session has ended'))):
+            s = store(); tid = worked_task(s); ses = Chat(s, tid); ses.closing, ses.ending = shut, False; ses.send_prompt.side_effect = e
+            with mock.patch.object(general, 'start_session', return_value=ses) as start: general.follow_up(s, tid, said='The letter was sent.', wait=True)
+            self.assertEqual((start.call_count, ses.send_prompt.call_count), (1, 1))
+
+    def test_a_shared_tasks_second_turn_whose_session_ended_is_owed_alone(self):
+        "Two agents: the first answered, and the session ended as the other's turn was put to it - the whole hand-over was said to a fresh one again."
+        from taskuary import brainroute, browserview, debate, events
+        s = store(); tid = worked_task(s); said = []
+        ses = mock.Mock(store=s, task_id=tid, alive=True, ending=False, closing=False, busy=False, last=1, waiting_turns=0, upto=0)
+        def turn(text, *a, exchange=None, **k):
+            said.append(text)
+            if len(said) > 1: raise general.Ended()
+            import threading
+            exchange.update(reply='Done.', speaker='Codex', next=['cli:claude', 'm'], at=1, cancel=threading.Event()); return 'Done.'
+        ses._send_prompt.side_effect = turn
+        with mock.patch.object(debate, 'unreviewed', return_value={}), mock.patch.object(brainroute, 'off', return_value=''), \
+             mock.patch.object(browserview, 'handing', return_value=False), mock.patch.object(events, 'resting', return_value=False), \
+             mock.patch.object(general, 'start_session') as start:
+            self.assertEqual(general.told_live(s, tid, mock.Mock(send_prompt=lambda t, **k: debate.exchange(ses, {}, t, **k)), 'Go on'), 'Done.')
+        start.assert_not_called()
+        self.assertEqual((len(said), s.get_dispatch(tid)['Turn'], s.get_dispatch(tid)['Brief']), (2, general.TURN_OWED, said[1]))
 
     def test_a_check_back_come_due_takes_the_same_road(self):
         from taskuary import checkback

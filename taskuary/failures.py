@@ -3,13 +3,15 @@ way - a raw "[Errno 2] ... 'claude'" on one card, a Connect a mailbox on another
 story. Every failure is now said one way: `classify` turns any exception into {sentence, fix, retry, unknown}, and `record` leaves it
 on the task as the agreed op row (shared with the workflow runner, taskhub-ca), which rulebook.failure, concierge.recover and the
 cards all read. A fix is a place from words.json under the button `fix` - never a new button, never "go to X" text."""
-import json, re, smtplib, uuid
+import json, os, re, smtplib, uuid
+from pathlib import Path
 from . import outbound, redact, words
 
 # the acts that mail someone: only for these is a lost answer "it may have gone" - a timed-out Mark done simply did not happen
 SENDS = {'review.approve', 'task.handoff', 'task.clarify'}
 _NOT_INSTALLED = re.compile(r"\[Errno 2\]|No such file or directory|is not recognized as an internal or external command|command not found"
                             r"|not installed|cannot find the file specified", re.I)
+_OWN_DIR = str(Path(__file__).parent).lower() + os.sep
 _NO_FOLDER = re.compile(r'working directory does not exist|needs a repository|no repository|not a git repository|repository still to choose', re.I)
 _NO_TOOL = re.compile(r'pick a coding tool first', re.I)
 _SIGNED_OUT = re.compile(r"isn't signed in on this machine", re.I)
@@ -85,6 +87,9 @@ def classify(e, *, act: str = None, tid=None) -> dict:
     # ...a program Windows would not load (its exe half-written by an update, or not a program at all) - by the error's code, never its words
     if getattr(e, 'winerror', None) in (193, 216) or _BAD_IMAGE.search(text):
         sentence = "The AI's program on this computer couldn't be started - it was probably updating itself. Try again in a minute"
+    # ...a file of Taskuary's own that is gone was replaced by an update under the running app - never the coding tool (2026-12-29)
+    elif _NOT_INSTALLED.search(text) and _OWN_DIR in str(e).replace('\\\\', '\\').lower():
+        sentence = 'Taskuary was updated while it was running - restart it, then try again'
     elif isinstance(e, FileNotFoundError) or _NOT_INSTALLED.search(text):
         sentence, fix = "The coding tool isn't installed on this computer", fix or _fix('Connect a coding tool', 'ai_apps')
     elif _NO_TOOL.search(text): fix = fix or _fix('Connect a coding tool', 'ai_apps')       # terminal.NO_CODING_TOOL

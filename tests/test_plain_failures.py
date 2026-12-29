@@ -64,6 +64,15 @@ class PlainFailureTests(unittest.TestCase):
         said = plain_failure(RuntimeError(f'inbox: 400 Client Error: Bad Request for url: {url}'))
         self.assertIn('400', said); self.assertNotIn('northwind', said); self.assertNotIn('graph.microsoft.com', said)
 
+    def test_a_missing_file_of_its_own_is_an_update_never_a_missing_coding_tool(self):
+        # the owner, 2026-12-29: his Codex was installed, and an update under the running app read "The coding tool isn't installed"
+        from pathlib import Path
+        from taskuary import failures
+        gone = str(Path(failures.__file__).parent / 'templates' / 'prompts' / 'task-note.md')
+        for e in (FileNotFoundError(2, 'No such file or directory', gone), f"[Errno 2] No such file or directory: {gone!r}"):
+            self.assertIn('updated while it was running', failures.classify(e)['sentence'])
+        self.assertIn("isn't installed", failures.classify(FileNotFoundError(2, 'No such file or directory', 'codex'))['sentence'])
+
     def test_our_own_words_pass_through(self):
         self.assertEqual(plain_failure(RuntimeError('no mailbox address set')), 'no mailbox address set')
         from taskuary.msauth import LAPSED

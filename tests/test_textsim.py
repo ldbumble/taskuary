@@ -60,6 +60,6 @@ def test_the_pick_is_told_its_template_file_as_it_stands(tmp_path):
     (tmp_path / 'prompts' / 'textsim-pick.md').write_text('Pick at most {{k}} of each list. Answer JSON {"picks": []}.\n', encoding='utf-8')
     seen = []
     def brain(system, user, **kw): seen.append(system); return '{"picks": []}'
-    with fake_embed.no_embedder(), mock.patch.object(shipped, 'DIR', tmp_path):
+    with fake_embed.no_embedder(), mock.patch.object(shipped, 'DIR', tmp_path), mock.patch.object(shipped, '_TEXT', {}):
         textsim.pick(MemoryStore(), 'Reconcile the Payworth invoice', {'past': [('task:1', 'Closed: the Payworth batch')]}, k=3, brain=brain)
     assert seen and seen[0].startswith('Pick at most 3 of each list. Answer JSON {"picks": []}.')

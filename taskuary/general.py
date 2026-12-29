@@ -473,7 +473,7 @@ def take_kept(store, tid: int, ids=None, told: bool = True, **how) -> list:
     if told: events.said(store, tid, [{'id': r['CommentId'], **line_said(r)} for r in got])
     return got
 # A SESSION THAT ENDED UNDER A LINE (failed, closed, idled out) - never "reload the page" (the owner, 2026-11-07): say_line starts a fresh one,
-# which takes the kept line. 'has ended' is what every caller reads it by
+# which takes the kept line (handed)
 ENDED = 'this assistant session has ended - it starts again with the next line you send'
 class Ended(RuntimeError):
     def __init__(self, waiting=None): super().__init__(ENDED); self.waiting = waiting
@@ -1173,7 +1173,7 @@ def follow_up(store, tid, actor: str = 'owner', said: str = '', heard=None, cut:
                     try: marks.pop(0)()
                     except Exception as e: logger.warning(f'task {tid}: the follow-up began, its mark was not kept - {e}')
             words = [got[0][0] or FOLLOW_UP, *(w for w, _h in got[1:] if w)]
-            ses.send_prompt('\n\n'.join(words), as_owner=False, echo=False, on_ask=began, **({'brief': True} if brief else {}))
+            told_live(store, int(tid), ses, '\n\n'.join(words), actor=actor, as_owner=False, echo=False, on_ask=began, **({'brief': True} if brief else {}))
             began()                       # ...with nothing left to say, a turn had told it already
         # ...a wake that never started woke nobody: the owner's next press on that answer starts it (it was once per answer even so, and
         # every later press was silent - the spine audit, 2026-11-09)
@@ -1417,12 +1417,26 @@ def untold(store, tid: int, said: str, e) -> None:
     "An event's own words whose turn failed under them are an event its next turn hears - never lost with the turn that was to say them."
     from . import events
     if said and not isinstance(e, Stopped) and said not in str((store.get_dispatch(tid) or {}).get('Brief') or ''): events.note(store, tid, said)
-def told_live(store, tid: int, sess, said: str, **kw):
-    "Words for live session `sess`, as its next turn - and where it ended under them (the turn ahead failed, it idled out), the fresh one's, as his own line's are (say_line)."
-    try: return sess.send_prompt(said, **kw)
-    except Ended:
-        if getattr(sess, 'closing', False) or (store.get_task(tid) or {}).get('Status') in ('done', 'dropped'): raise          # ...he ended it: nothing starts again
-        return say_line(store, tid, said, actor='router', **kw)[1]
+def handed(store, tid: int, sess, say, fresh, over) -> tuple:
+    """A TURN HANDED TO `sess`, AND ONCE TO A `fresh()` SESSION WHERE THAT ONE ENDED BEFORE THE TURN BEGAN (Ended: its AI was asked nothing; the
+    turn ahead failed, its CLI died, it idled out) - his line, Continue, and whatever wakes the agent alike. `say(session, waiting)` hands it,
+    `waiting` his line as the ended session kept it; `over(session)`: nothing starts again. -> (session, reply)."""
+    try: return sess, say(sess, None)
+    except Ended as e:
+        if over(sess): raise
+        if e.waiting is not None and under_card(store, tid, e.waiting): return sess, ''
+        kept = e.waiting
+    end = time.time() + 3                      # ...a session still closing (_end_soon) is let go first
+    while sess.alive and time.time() < end: time.sleep(0.05)
+    drop_session(tid)
+    return (sess := fresh()), say(sess, kept)
+def ended_by_him(store, tid: int, sess) -> bool:
+    "Was session `sess` closed on purpose, or its task - not by a turn that failed (_end_soon, whose close reads `closing` too)?"
+    return bool(getattr(sess, 'closing', False) and not getattr(sess, 'ending', False)) or (store.get_task(tid) or {}).get('Status') in ('done', 'dropped')
+def told_live(store, tid: int, sess, said: str, actor: str = 'router', **kw):
+    "Taskuary's words for session `sess`, as its next turn (handed) - and where he ended it, nothing starts again."
+    return handed(store, tid, sess, lambda ses, _kept: ses.send_prompt(said, **kw), lambda: start_session(store, tid, actor=actor),
+                  lambda ses: ended_by_him(store, tid, ses))[1]
 def _next_turn(store, tid: int, sess, said: str, wait=None, pressed: bool = False, **kw):
     """Taskuary's words as a live chat's next turn, AT ONCE: on their own thread - the chat's send_prompt is its whole next turn, so a press
     sat on "running..." for minutes (2026-10-25) - queued on the turn at work, never on the waiting room's clock. The task is at work from
@@ -4095,18 +4109,13 @@ def say_line(store, tid: int, text: str, attachments=None, connector_id=None, mo
     `started(session)` hears each session it is given to. A chat's starter behind the one road (take_line), which kept the line and its files.
     `turn`: what kind of turn it is, as send_prompt takes it (brief, kept, as_owner, echo) - Continue's and Resume's own turns take this road too:
     on their own they met a session that had just ended and said nothing (the Continue round, 2026-11-18)."""
-    for again in (False, True):
+    def opened():
         ses = start_session(store, tid, connector_id, model, actor, pick)
         if started: started(ses)
-        try: return ses, ses.send_prompt(text, attachments, connector_id, model, pick=pick, trace=trace, cancel=cancel, waiting=waiting, line_id=line_id,
-                                         delivery_instructions=delivery_instructions, **turn)
-        except RuntimeError as e:
-            if again or 'has ended' not in str(e) or (cancel is not None and cancel.is_set()): raise
-            waiting = getattr(e, 'waiting', None) or waiting
-            if waiting is not None and under_card(store, tid, waiting): return ses, ''
-            end = time.time() + 3                  # ...a session still closing (_end_soon) is let go first
-            while ses.alive and time.time() < end: time.sleep(0.05)
-            drop_session(tid)
+        return ses
+    def say(ses, kept): return ses.send_prompt(text, attachments, connector_id, model, pick=pick, trace=trace, cancel=cancel, waiting=kept or waiting,
+                                               line_id=line_id, delivery_instructions=delivery_instructions, **turn)
+    return handed(store, tid, opened(), say, opened, lambda _ses: cancel is not None and cancel.is_set())
 
 
 

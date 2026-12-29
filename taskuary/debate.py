@@ -139,7 +139,7 @@ def exchange(session, turn, text, *args, **kw):
     """An agent's answer is an event of the task (events.answered), and the other agent's turn hears it, as a turn hears mail - for as long as
     it takes (the owner, 2026-12-18: "they stop when the agent says i agree"): until one of them records that it agrees (its `agree` tool) -
     the one stop besides a card that waits on him and his Stop. Owner input already waiting takes precedence."""
-    from .general import AND_THEN, _owe, _through, waiting_lines
+    from .general import AND_THEN, Ended, _owe, _through, ended_by_him, waiting_lines
     from . import browserview
     store, tid = session.store, session.task_id
     # ...A REVIEW KEPT OVER A RESTART IS THIS EXCHANGE'S TO HAND OVER once another input starts it: the queue ran its copy beside this one, and the
@@ -174,6 +174,10 @@ def exchange(session, turn, text, *args, **kw):
             with origin.one_reading(anew=True):      # ...each turn reads whose task it is afresh, as every turn does
                 answer = session._send_prompt(asks, as_owner=False, echo=False, since=since,
                                               cancel=cancel, exchange=turn) or answer
+        # ...THE SESSION ENDED BETWEEN THE TWO: the first agent's turn is done, so only the other's is owed - the whole hand-over was said again
+        except Ended:
+            if not ended_by_him(store, tid, session): _owe(store, tid, brief=asks)
+            break
         finally:
             origin.OWNER_SPEAKS.reset(token)
     return answer

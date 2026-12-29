@@ -11,7 +11,6 @@ import pytest
 from taskuary import acpcoding, agents, blackboard, chatlog, codingchat, devphone, general, peers, session_artifacts, shellgate, terminal, turnend, waitroom
 from taskuary.store import MemoryStore
 from taskuary import cardqueue, llm, origin, taskstate
-from taskuary.shipped import prompt
 from tests.waiting import until as wait_until
 
 pytestmark = pytest.mark.acp
@@ -48,7 +47,7 @@ def open_(s, tid, repo, seed='add a one-line comment to the top of totals.py', *
     return terminal.open_session(s, 'coding', tid, None, str(repo), 32, 110, 'owner', seed_fn=(lambda here: seed) if seed else None, **kw)
 
 
-def later(line): return f"heard: First asked: Comment the ledger totals\n\n{prompt('task-follow-up')}\n\n{line}"      # a later turn: the goal, its follow-up rule, his line
+def later(line): return f"heard: First asked: Comment the ledger totals\n\n{line}"      # a later turn: the goal, and his line - no instruction of Taskuary's between them
 def idle(t, turns=1): return until(lambda: not t.busy and t.turns >= turns)
 
 

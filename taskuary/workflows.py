@@ -213,7 +213,7 @@ def outcome_of(store, task) -> dict:
             **({'next_check': check} if (check := checkback.of_task(task)) else {})}
 
 
-def outcome_context(store, task, carried='', acts=True) -> str:
+def outcome_context(store, task, carried='') -> str:
     """Missing outcome facts for a fresh or resumed turn. A routine home keeps its original title as Task.Goal."""
     from .store import goal_of
     cfg = outcome_of(store, task)
@@ -226,15 +226,11 @@ def outcome_context(store, task, carried='', acts=True) -> str:
         if label == 'DONE WHEN' and value == goal_of(task): continue
         line = f'{label}: {value}'
         if flat(line) not in given: lines.append(line)
-    # Keep the owner's stored goal intact. The same completion rule travels with it across harnesses.
-    if acts and (goal_of(task) or cfg.get('goal')):
-        from . import shipped
-        rule = shipped.prompt('task-follow-up')
-        if flat(rule) not in given: lines.append(rule)
-        if check := cfg.get('next_check'):
-            from .terminal import fence
-            pending = f"Next scheduled check ({check['at']}): {fence(check['what'])}"
-            if flat(pending) not in given: lines.append(pending)
+    # ...and the check-back that stands on it, a fact: what a new one would replace
+    if check := cfg.get('next_check'):
+        from .terminal import fence
+        pending = f"Next scheduled check ({check['at']}): {fence(check['what'])}"
+        if flat(pending) not in given: lines.append(pending)
     return '\n'.join(lines)
 
 

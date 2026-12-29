@@ -329,6 +329,9 @@ async def _lifespan(_app):
     # ...and a start the restart cut before its turn began reads over on its row (turnend.unowned): nothing is started because of it
     try: turnend.unowned(store)
     except Exception as e: logger.warning(f'starts cut by the restart not ended: {e}')
+    # ...and a task he had closed, open only for a check the restart cut, is closed again with its check due again (checkback.recover)
+    try: from . import checkback as _checkback; _checkback.recover(store)
+    except Exception as e: logger.warning(f'checks cut by the restart not put back: {e}')
     # ...and a routine's run of steps it cut says so on its task (flow.keep_cut_runs) - never walked again by itself
     from . import flow as _flow
     try: _flow.keep_cut_runs(store)

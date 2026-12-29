@@ -251,3 +251,77 @@ def test_a_check_the_days_ceiling_holds_says_so_on_its_chip(s, monkeypatch):
     s._exec("UPDATE checkback SET At='2026-01-01 09:00:00'"); s._exec("UPDATE task SET CheckBackAt='2026-01-01 09:00:00' WHERE TaskId=?", (tid,))
     assert _tick(s, _at()) == [] and shown() == brainroute.auto_held(s) and 'in Settings' in shown()
     s.set_setting(brainroute.AUTO_CAP_KEY, '0', 'owner'); assert shown() == ''
+
+
+def _closed_check(s, said, news='', then=lambda tid: None, failed=False):
+    """A task he marked done, its agent's check come due, and the turn that ran it ended with `said`: (tid, was it on his list while it ran)."""
+    from taskuary import funnel, taskstate, turnend, workflows
+    tid = _task(s); checkback.set_check(s, tid, 'in 1 hour', 'whether Erin Blake replied')
+    s.update_task(tid, {'Status': 'done'}, 'owner')
+    assert checkback.of_task(s.get_task(tid)), 'Mark done keeps the check'
+    shown = []
+    listed = lambda: any(i.get('tid') == tid for i in funnel.build(s, keep_surfaced=True)['items'])
+    def road(st, t, text, **k):
+        with mock.patch.object(taskstate, 'at_work', return_value=True): shown.append(checkback.quiet(s, tid)); shown.append(listed())
+        then(tid); return 'told'
+    with mock.patch.object(general, 'event_in', side_effect=road): checkback.due(s, _at(hours=2), spawn=_sync)
+    with mock.patch.object(workflows, '_spawn', lambda f: f()), mock.patch.object(checkback, 'news', return_value=news):
+        turnend._checked(s, tid, said, failed)
+    assert not checkback.marks(s)
+    return tid, shown
+
+
+def test_a_check_on_a_task_he_closed_runs_out_of_sight_and_closes_it_again(s):
+    """The owner, 2026-12-29: five tasks he had closed were back on his list at 10:00, for checks that mostly found nothing."""
+    from taskuary import processing_unread
+    tid, (quiet, listed) = _closed_check(s, 'No reply from Erin yet.')
+    assert quiet and not listed
+    assert s.get_task(tid)['Status'] == 'done' and processing_unread.finish_evidence(s, tid) is None
+
+
+def test_a_check_that_found_something_is_shown_once_on_the_closed_task(s):
+    "...and an important one is never lost: what it found is his to read, with the task still closed."
+    from taskuary import processing_unread
+    tid, _ = _closed_check(s, 'Erin replied: approved.', news='Erin Blake approved the rota.')
+    assert s.get_task(tid)['Status'] == 'done'
+    assert processing_unread.finish_evidence(s, tid)['summary'] == 'Erin Blake approved the rota.'
+
+
+def test_a_check_that_needs_him_fails_or_that_he_wrote_on_leaves_the_task_open(s):
+    ask = lambda tid: s.add_review({'TaskId': tid, 'Kind': 'reply', 'Status': 'pending', 'DraftText': 'Hi Erin - did you get to it?', 'ToRecipients': ERIN})
+    wrote = lambda tid: s.add_comment(tid, 'owner', general.USER_TYPE, 'what did she say?')
+    for then, failed in ((ask, False), (wrote, False), (lambda tid: None, True)):
+        tid, _ = _closed_check(s, 'Here is where it stands.', then=then, failed=failed)
+        assert s.get_task(tid)['Status'] != 'done' and not checkback.quiet(s, tid)
+
+
+def test_a_check_whose_start_failed_is_in_sight(s):
+    tid = _task(s); checkback.set_check(s, tid, 'in 1 hour', 'whether Erin Blake replied'); s.update_task(tid, {'Status': 'done'}, 'owner')
+    _tick(s, _at(hours=2), took=['failed'])
+    assert s.get_task(tid)['Status'] == 'open' and not checkback.quiet(s, tid) and tid not in checkback.marks(s)
+
+
+def _restart(s): s._quiet_of = None; return checkback.recover(s)
+
+
+def test_a_restart_in_the_middle_of_a_check_leaves_the_task_closed_and_the_check_due(s):
+    """The owner, 2026-12-29: back "if there was a reason to really bring it back. not just because we restarted it". Cut twice, it is in sight."""
+    from taskuary import turnend
+    tid = _task(s); checkback.set_check(s, tid, 'in 1 hour', 'whether Erin Blake replied'); s.update_task(tid, {'Status': 'done'}, 'owner')
+    assert len(_tick(s, _at(hours=2))) == 1 and s.get_task(tid)['Status'] == 'open'
+    with mock.patch('taskuary.spawn.closing', return_value=True): turnend._checked(s, tid, 'stopped', True)       # ...the app's own stop is no failure of the check
+    assert _restart(s) == 1 and s.get_task(tid)['Status'] == 'done'
+    assert checkback.of_task(s.get_task(tid))['what'] == 'whether Erin Blake replied'
+    assert _restart(s) == 0 and s.get_task(tid)['Status'] == 'done'
+    assert len(_tick(s, _at(hours=2))) == 1
+    assert _restart(s) == 0 and s.get_task(tid)['Status'] == 'open' and not checkback.quiet(s, tid)
+
+
+def test_a_restart_never_closes_a_task_he_wrote_on_during_its_check(s):
+    tid = _task(s); checkback.set_check(s, tid, 'in 1 hour', 'whether Erin Blake replied'); s.update_task(tid, {'Status': 'done'}, 'owner')
+    _tick(s, _at(hours=2)); s.add_comment(tid, 'owner', general.USER_TYPE, 'what did she say?')
+    assert _restart(s) == 0 and s.get_task(tid)['Status'] == 'open'
+
+
+def test_with_no_model_to_ask_what_the_check_said_is_shown(s):
+    with mock.patch('taskuary.llm.build_llm', return_value=None): assert checkback.news(s, 'the reply', 'No reply yet.') == 'No reply yet.'

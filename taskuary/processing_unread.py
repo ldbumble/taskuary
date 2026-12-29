@@ -115,6 +115,7 @@ def finish_evidence(store, tid):
     note says who finished it and what it found. A ten-minute window around the close stood in for this and got it
     wrong: sending the drafted reply closed a task seconds after the agent's note, and an answered task came back as
     "agent finished" (TQ-0726, TQ-0734)."""
+    from . import checkback
     t = store.get_task(tid) or {}
     if str(t.get('UpdatedBy') or '') in OWNER_ACTORS: return None
     # A routine can reuse the same task. Only its latest run decides whether a result is owed.
@@ -137,6 +138,8 @@ def finish_evidence(store, tid):
         return {'who': 'The agent', 'summary': ' '.join(said.split())[:300]}
     for c in reversed(store.list_comments(tid) or []):
         body = str(c.get('Body') or '')
+        if body.startswith(checkback.NOTHING): return None
+        if body.startswith(checkback.FOUND): return {'who': 'The agent', 'summary': body[len(checkback.FOUND):]}
         if body.startswith('The agent closed this itself'):
             return {'who': c.get('Actor') if c.get('Actor') not in (None, '', 'assistant', 'agent', 'system') else 'The agent',
                     'summary': body.split(':', 1)[1].strip() if ':' in body else ''}
@@ -922,7 +925,7 @@ def build(store, *, now=None, live_state=None, include_read=False, only=None,
     """`keys`: a LOOKUP, not a rail - only the items answering to one of these keys are compacted and carded (calendar
     and broken connections as ever). Looking up Current carded every root to keep one: ~300 ms in the window, ~3 s
     over the whole history (P4, 2026-10-12). The kept cards are the ones the whole build makes; counts are theirs."""
-    from . import funnel, terminal
+    from . import checkback, funnel, terminal
     now = now or datetime.now()
     keep = None if keys is None else (lambda item, want=frozenset(keys): not want.isdisjoint(names(item)))
     # the light road (funnel.observe): a card reads a session's state and its last lines, never its files - `git status` ran once per
@@ -995,6 +998,8 @@ def build(store, *, now=None, live_state=None, include_read=False, only=None,
     # A FAILING CONNECTION IS THE BELL'S, NOT A ROW (the owner, 2026-10-26: "it should be only in errors logo in corner"):
     # the "stopped answering" row said again what the bell says, with no grace for a retry still at work (problems.py).
     cards = funnel._order(fold_fyi_threads(cards))
+    # ...a task he closed is off his list while its agent's check of it runs (checkback.quiet)
+    if checkback.marks(store): cards = [c for c in cards if not (c.get('tid') and checkback.quiet(store, c['tid']))]
     return {'rev': snapshot['snapshot_revision'], 'items': cards, 'hidden': 0, 'muted': 0,
             'rules': [], 'canonical': True, 'coverage': coverage, 'arrived': arrived(store, now, query),
             'counts': {'all': counts['total'], 'unread': sum(c['unread'] for c in cards),

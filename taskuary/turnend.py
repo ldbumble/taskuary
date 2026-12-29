@@ -32,8 +32,17 @@ def file(store, tid: int, sid: str, road: str, reply: str, trace=None, *,
     if rid is not None: kept(store, tid, rid, trace or [], t0 or time.time())
     ran_on(store, tid, sid, wire or road)
     verdicts.after_turn(store, tid)              # ...his presses queued behind the turn run now (verdicts._queue)
+    _checked(store, tid, reply)
     if not (handed or cards): _routine(store, tid, reply)
     return {'end': 'needs_him' if handed or cards else 'done', 'filed': rid, 'cards': cards, 'reply': reply}
+
+
+def _checked(store, tid: int, said: str, failed: bool = False) -> None:
+    """The turn of a check on a task he had closed: closed again, or in sight where something is on him (checkback.settled) - off this thread.
+    One the app's own stop cut is left as it is, for the next start (checkback.recover)."""
+    from . import checkback, spawn, terminal, workflows
+    if spawn.closing() or terminal.CLOSING.is_set(): return
+    if tid in checkback.marks(store): workflows._spawn(lambda: checkback.settled(store, tid, said, failed))
 
 
 def _routine(store, tid: int, said: str, failed: bool = None) -> None:
@@ -62,6 +71,7 @@ def cut(store, tid: int, sid: str, road: str, said: str = '', failed: bool = Fal
     except Exception as e: logger.debug(f'task {tid}: the cut turn was not recorded - {e}')
     ran_on(store, tid, sid, wire or road)
     verdicts.after_turn(store, tid)
+    _checked(store, tid, str(said or ''), True)
     _routine(store, tid, str(said or ''), failed)
 
 

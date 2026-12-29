@@ -395,6 +395,15 @@ class PortInUseTests(unittest.TestCase):
         said = wabridge.supervise(s, s.get_connector(wa['ConnectorId']), 'the WhatsApp bridge is not running', now=1000.0)
         self.assertEqual(said, 'the WhatsApp bridge is not running (port 8977 is in use by java.exe (pid 777))')
 
+    def test_a_bridge_still_being_started_is_not_said_to_be_down(self):
+        wa = self.store_with_whatsapp().get_connector_by_type('whatsapp')
+        for busy, warned in ((True, 0), (False, 1)):
+            wabridge._SUP.update(down=0, up=0, tries=0, next=0, held=False, gave_up=''); wabridge._STATE.update(phase='installing', detail=wabridge.UPDATE_SAY)
+            with mock.patch.object(wabridge, '_LOCK', mock.Mock(locked=lambda: busy)), mock.patch.object(wabridge, 'logger') as log:
+                wabridge.supervise(None, wa, 'the WhatsApp bridge is not running', now=1000.0)
+            self.assertEqual(log.warning.call_count, warned)
+            if busy: self.assertIn(wabridge.UPDATE_SAY, log.info.call_args[0][0])
+
     def test_who_a_process_is_on_windows_and_posix(self):
         ps = mock.Mock(returncode=0, stdout='node.exe\r\n"C:\\nodejs\\node.exe" bridge.mjs\r\n')
         with mock.patch.object(wabridge.os, 'name', 'nt'), mock.patch.object(wabridge.spawn, 'run', return_value=ps):

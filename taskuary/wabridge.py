@@ -750,7 +750,9 @@ def supervise(store, c: dict, err: str, now: float = None) -> str:
             if not (S['up'] and now - S['up'] < FLAPPING): S['tries'] = 0
             S['next'] = now + BACKOFF[min(S['tries'], len(BACKOFF) - 1)]
             auto = ours and not S['held'] and not S['gave_up']
-            logger.warning(f'whatsapp bridge is down: {err}' + (f' - starting it again in {S["next"] - now:.0f}s' if auto else ''))
+            # ...a start still at work is no bridge down (the owner, 2026-12-29: read as broken while it updated its own modules)
+            if ours and _LOCK.locked(): logger.info(f'whatsapp bridge is not up yet: {_STATE["detail"] or "starting"}')
+            else: logger.warning(f'whatsapp bridge is down: {err}' + (f' - starting it again in {S["next"] - now:.0f}s' if auto else ''))
         if not ours or S['held']: return err
         if S['gave_up']: return S['gave_up']
         if _LOCK.locked() or now < S['next']: return _why(err)

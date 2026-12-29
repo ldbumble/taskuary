@@ -2,6 +2,23 @@
 
 What each release changed, newest first. Ask the Assistant "what changed in the last update?" and it reads this page.
 
+## 0.5.1.31 - 2026-12-28
+
+- A treg lookup goes as its catalogue prints it, and runs within what one task may spend
+- An agent's command reaches its program whole, and a refusal never hands back the call it refused
+- The Advisor looks an idea up before it says it and shows what it looked at; a task says when its agent comes back
+- A to-do stays with the card that names it, whenever that card was raised
+- propose lists the pull request number; the fields each kind needs were already said by its kind
+- propose lists the checkout a pull request is made from
+- Download saves a file attached to a draft, and the button says it is at it
+- His own chat lines are filed with what they answer, however late a chat is read
+- WhatsApp keeps delivering: a contact's status post is answered, so nothing waits behind it
+- GitHub's checks are told with the time they ended
+- Agents read other tasks' work folders, a refusal never hands back a blank form, and HIPAA AI has room to finish
+- What an Advisor idea looked at is folded under the idea itself
+- The open tab stays in view, and three logos show in the dark (#347)
+- A command with a very long word is checked on a Mac instead of stopping the check
+
 ## 0.5.1.30 - 2026-12-28
 
 - The Agent board's cards read at a glance (#345)

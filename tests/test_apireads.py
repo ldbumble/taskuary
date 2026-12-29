@@ -317,6 +317,24 @@ class TheNewerShapes(unittest.TestCase):
         with mock.patch.object(apireads.requests, 'get', return_value=resp({'error': {'code': 403}}, 403)),                 mock.patch('taskuary.sheets._token', return_value='g-tok'), mock.patch('taskuary.sheets.google_sheets_connection', return_value={}),                 self.assertRaisesRegex(RuntimeError, 'webmasters.readonly'):
             apireads.runner('search_console')({'store': s})
 
+    def test_a_borrowed_sign_in_is_the_mailbox_s_of_the_card_s_own_profile(self):
+        """Two Outlook cards, one a profile: OneDrive, Microsoft 365 files, Power BI and the Google reads all read with the FIRST one's sign-in, so
+        his other profile's card listed the wrong person's files."""
+        from taskuary import workstreams
+        s = MemoryStore(); workstreams.save(s, [{'slug': 'home', 'name': 'Home'}, {'slug': 'work', 'name': 'Work'}])
+        card = lambda typ, prof: [cid := s.save_connector({'Type': typ, 'Name': f'{typ} {prof}', 'Active': 1, 'Roles': 'tool', 'ConfigJson': '{}'}, 't'),
+                                  workstreams.tag_account(s, prof, connector_id=cid)][0]
+        mail, sheet = ({p: card(typ, p) for p in ('home', 'work')} for typ in ('outlook', 'google_sheets'))
+        for prof in ('home', 'work'):
+            for typ in ('onedrive', 'powerbi'):
+                with mock.patch('taskuary.outbound._graph_token', return_value='tok') as g: apireads._token(s, typ, {'connector_id': card(typ, prof)}, '')
+                self.assertEqual(g.call_args.args, (s, 'outlook', mail[prof]), (typ, prof))
+            with mock.patch('taskuary.sheets._token', return_value='tok'), mock.patch('taskuary.sheets.google_sheets_connection', return_value={}) as g:
+                apireads._token(s, 'google_drive', {'connector_id': card('google_drive', prof)}, '')
+            self.assertEqual(g.call_args.args, (s, sheet[prof]), prof)
+        with mock.patch('taskuary.outbound._graph_token', return_value='tok') as g: apireads._token(s, 'onedrive', {}, '')
+        self.assertEqual(g.call_args.args, (s, 'outlook', None), 'no card named: the default, as before')
+
     def test_ghost_signs_each_read_with_a_five_minute_admin_jwt(self):
         import base64, hashlib, hmac
         with mock.patch.object(apireads.requests, 'get', return_value=resp(DOC['ghost'])) as g:

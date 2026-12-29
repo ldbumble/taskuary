@@ -2,6 +2,24 @@
 
 What each release changed, newest first. Ask the Assistant "what changed in the last update?" and it reads this page.
 
+## 0.5.1.32 - 2026-12-29
+
+- A read tries each of several connections, and a card he declined is no failed tool call
+- Codex waits for Taskuary's tools before its first question, and the outgoing guard reads more ways a file leaves
+- A card that reads with another card's sign-in uses the one of its own profile
+- A file cut in small pieces does not get past the outgoing guard once it was stopped
+- Every account of a service can be used, the task's own profile's first, and a call that fails names the other connections
+- A card whose state cannot be read no longer fails his press
+- A turn that fails is always ended, said and filed, however its agent went
+- A refused step no longer ends the turn because it was the fourth
+- A coding agent hears what came of a held step in the turn that asked
+- A conversation that would not reopen just now is not thrown away
+- What was said to an agent as it died goes to the next session
+- Two standing instructions no longer ride on every turn and every sent card
+- A check held by the day's limit says so, and GitHub's verdict is owed until handed over
+- A to-do waits on the card that waits, whatever turn started since
+- What was promised or sent keeps its follow-up in what an agent is told, and a bulk card says the words that went
+
 ## 0.5.1.31 - 2026-12-28
 
 - A treg lookup goes as its catalogue prints it, and runs within what one task may spend

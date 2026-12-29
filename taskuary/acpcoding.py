@@ -384,7 +384,8 @@ class ACPCoding(Session):
 
     def steerable(self) -> bool:
         "Does a prompt now go into the running turn: a turn on, and an adapter that said at initialize it takes words mid-turn (acp.can_steer)."
-        return bool(self.alive and self.in_turn and self.client and self.client.can_steer())
+        from . import presswait            # ...and never under a call held at a card, as a chat's (general.can_steer)
+        return bool(self.alive and self.in_turn and self.client and self.client.can_steer()) and not presswait.holding(at=(self.store, self.task_id))
 
     def _steer(self, item):
         """MID-TURN, INTO THE TURN (the owner, 2026-11-06): the words join the turn at work - drawn in the chat as a turn's are - instead of

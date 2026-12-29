@@ -2880,11 +2880,12 @@ class GeneralSession(Session):
     # the whole job again from the new ones. Claude's stream-json input takes a further message mid-turn, as the ACP road steers (acpcoding.steerable);
     # where the CLI cannot (an API card, a turn not reading yet, one he stopped), the line waits for the next turn as before
     def can_steer(self) -> bool:
-        from . import clipool
+        from . import clipool, presswait
         # ...and a message that came in since its start goes in WITH his lines, before them, in one hand-over (steer): held back for it, his
         # answer waited for the turn's end and the turn asked him what he had just told it (the full Claude walk, 2026-11-19: "all
         # @northwind.example", then "What's Paula Vance's email address?") - once they stood out of order (CI, 2026-11-17); now neither waits
-        return self.busy and not self.letting_go() and clipool.steerable(self.keep())
+        # ...never under a call held at a card (locked rule 3): claude's adapter breaks that call off to take the words in, and Codex's its turn
+        return self.busy and not self.letting_go() and not presswait.holding(at=(self.store, self.task_id)) and clipool.steerable(self.keep())
     def steer(self, said: str = None) -> bool:
         """Words into the turn at work: `said`, or his kept lines and the messages that came since - heard in the step they go in (take_kept).
         False where nothing can take them now."""

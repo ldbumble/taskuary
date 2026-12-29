@@ -160,3 +160,31 @@ def test_the_second_agents_turn_cut_off_by_a_close_is_owed_and_run_at_the_next_s
     until(lambda: len(asked) > 1 and not s.get_dispatch(tid) and not general.working(s, tid))
     assert asked == ['cli:claude', 'cli:codex'], 'the one whose turn it was, once - never the first again'
     assert _state(s, tid)['word'] != 'not reviewed yet'
+
+
+def test_a_second_agents_failed_turn_is_named_and_tried_again_by_that_agent(two):
+    """The loop review, 2026-12-29: Codex's turn died; Try again woke Claude and told it "Your last turn stopped" - a turn it never ran - and the
+    review was never made. His own line still goes to the agent he started the task with, told whose turn it was."""
+    from unittest import mock
+    from taskuary import general
+    from tests.waiting import until
+    s, tid, asked = two; told, real = [], general.llm_mod.build_llm.side_effect
+    def build(*a, **k):
+        b = real(*a, **k)
+        def run(system, user, **kw):
+            told.append((b.pick, user))
+            if len(told) in (2, 3): asked.append(b.pick); raise RuntimeError('tool host crashed')
+            return b(system, user, **kw)
+        return run
+    with mock.patch.object(general.llm_mod, 'build_llm', side_effect=build):
+        with pytest.raises(RuntimeError): general.start_session(s, tid, actor='owner').send_prompt('Draft the pilot plan.')
+        for n in (3, 4):                                                      # ...and the one that fails again is still Codex's
+            until(lambda: not general.working(s, tid) and general.session_for(tid) is None)
+            if n == 4: break
+            assert general.again(s, tid); until(lambda: len(told) == n)
+        assert [p for p, _ in told] == ['cli:claude', 'cli:codex', 'cli:codex']
+        assert "Codex / gpt-5's last turn stopped" in told[2][1] and 'Your last turn' not in told[2][1] and 'Review my work' in told[2][1]
+        general.take_line(s, tid, 'Add a budget.'); until(lambda: len(told) == 5 and not general.working(s, tid))
+    assert [p for p, _ in told[3:]] == ['cli:claude', 'cli:codex'] and "Codex / gpt-5's last turn stopped" in told[3][1]
+
+

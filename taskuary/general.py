@@ -376,9 +376,12 @@ def file_turn(store, tid: int, trace: list, line: str, why: str = '') -> int:
         try: wrote = [f['path'] for f in outputs.keep_turn(store, tid, rid, float(t0))]
         except Exception as e: logger.debug(f'task {tid}: the files of the cut turn were not kept with it - {e}')
     # ...AND IT IS AN EVENT ON THE TASK (events.py): the turn after it hears that its ask is still owed, why it stopped, what it did and made
-    from . import chatlog, events
+    from . import chatlog, debate, events
     why, left = why or failed_line(line)[1], left_behind(store, tid, wrote)
-    try: events.add(store, tid, 'stopped', f'stopped:{rid}', why=why or 'Taskuary restarted', did=sessionrecord.account_of(tid, rid),
+    # ...and WHOSE turn it was, where two agents share the task: the other hears it too, and read it as its own last turn
+    ses = next((e.get('session') or {} for e in trace[:1] if e.get('type') == 'start'), {})
+    who = {'who': f"{ses.get('provider')} / {ses.get('model')}"} if ses.get('provider') and debate.shared(store, tid) else {}
+    try: events.add(store, tid, 'stopped', f'stopped:{rid}', **who, why=why or 'Taskuary restarted', did=sessionrecord.account_of(tid, rid),
                     made=' '.join(x for x in (left, made_line(tid)) if x), cut=not why)
     except Exception as e: logger.warning(f'task {tid}: the stopped turn was not written as an event - {e}')
     # ...and his chat says the same under the turn's line (the owner, 2026-12-09): after a long turn died, what exists was in its folded steps only
@@ -3004,7 +3007,9 @@ class GeneralSession(Session):
         if not getattr(self, 'pair', None):
             return self._send_prompt(text, *args, **kw)
         from . import debate
-        exchange = {'next': debate.handed(self, text)}
+        # ...his line, one kept for it among them, is his own agent's; anything else goes on with the agent that had the floor (debate.due)
+        his = kw.get('as_owner', True) and not kw.get('brief') or bool(waiting_lines(self.store, self.task_id))
+        exchange = {'next': debate.handed(self, text), 'stays': not his}
         try:
             return debate.exchange(self, exchange, text, *args, **kw)
         finally:

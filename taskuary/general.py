@@ -1311,7 +1311,7 @@ def to_agent(store, tid: int, said: str, actor: str = 'owner', heard=None, *, fr
             if not (q := store.get_dispatch(tid)) or q.get('Turn') == TURN_OWED and q.get('State') != 'failed': _owe(store, tid, brief=brief)
             if follow_up(store, tid, actor, brief, began, cut=True, his=pressed, failed=fail, brief=bool(brief), wait=bool(line.get('wait'))): return 'woke'
         finally: turnend.unstart(store, tid, handed=True)
-    elif wake and t and handles(t) and follow_up(store, tid, actor, heard=heard and (lambda: heard('woke')), cut=start, failed=lambda e: getattr(e, 'filed', False) or fail(e)): return 'woke'
+    elif wake and t and handles(t) and follow_up(store, tid, actor, heard=heard and (lambda: heard('woke')), cut=start, failed=fail): return 'woke'
     # ...AND WHERE NO AGENT EVER WORKED IT, ITS AGENT IS STARTED ON THEM (a join of the same work): kept nowhere, they vanished (rule 4)
     if start and t and not starting(store, tid):
         from . import kinds

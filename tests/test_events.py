@@ -106,6 +106,20 @@ def test_what_comes_in_while_a_turn_works_after_a_failed_start_is_heard():
             go.set(); g = general.session_for(tid); g and g.close(learn=False, report=False); general.drop_session(tid)
 
 
+def test_a_wake_whose_turn_failed_is_said_once_where_it_failed():
+    "The loop review, 2026-12-29: the turn's own line, and \"Couldn't start: ...\" for the same failure under it - by a mail's wake and by a first start alike."
+    from taskuary import ingest
+    from tests.waiting import until
+    for first in (False, True):
+        s, brain = store(), Brain(); brain.down = True; tid = task(s)
+        if first: s._exec('DELETE FROM comment WHERE TaskId=?', (tid,))
+        with _brain_runs(brain):
+            if first: ingest._start_general(s, tid)
+            else: mail(s, tid, 2, 'Two boxes now.'); assert general.event_in(s, tid, wait=True) == 'woke'
+            said = lambda: [c['Body'] for c in s.list_comments(tid) if c['Body'].startswith((general.FAILED_MARK, "Couldn't start"))]
+            assert until(lambda: not general.at_work(s, tid), 15) and len(said()) == 1 and said()[0].startswith(general.FAILED_MARK), [c['Body'] for c in s.list_comments(tid)]
+            assert s.get_dispatch(tid) is None, 'its Try again is the way on, never a start beside it'
+            general.drop_session(tid)
 
 
 class Events(unittest.TestCase):

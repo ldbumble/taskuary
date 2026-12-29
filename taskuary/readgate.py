@@ -82,7 +82,7 @@ def own(store, tid, cwd: str = '', wrote: bool = True) -> list:
     own data, and the agent told the owner "the task's context file was blocked from reading")."""
     from . import config, context, outputs
     # ...ITS OWN SCRATCH, never every task's (walk 9, 2026-11-23): its work folder, its kept turns and the browser's downloads - and the tasks'
-    # outputs, where one task's deliverable is another's to use by its path (sharedfiles) - never another task's own scratch work
+    # outputs, where one task's deliverable is another's to use by its path (sharedfiles). Another task's scratch work it may read (judge), never write
     from .browserview import downloads
     rs = [cwd] + ([outputs.work_folder(int(tid)), config.home() / 'scratch' / 'outputs', outputs.turns_folder(int(tid)), downloads(),
                    *context.files(int(tid))] if str(tid or '').isdigit() else [config.home() / 'scratch'])
@@ -308,7 +308,11 @@ def judge(store, tid, paths, cwd: str = '', write: bool = False, unread=(), repl
         sec = [r for r in nev if _in(p, r) or (_reaches(pat, r) if pat != p else _in(r, p) and not isinstance(raw, Listed))]
         if any(_in(p, r) and (not sec or any(_in(r, n) for n in sec)) for r in mine) or (not sec and (fetched(p, cwd, sids) or p in made)): continue
         if sec:
-            h = _n(config.home()); k = 'own_skills' if _in(p, _n(skills_folder())) else 'other_work' if any(_in(p, h + os.sep + d) for d in _WORK) else 'secret'
+            h = _n(config.home())
+            # ANOTHER TASK'S WORK IS HIS AGENTS' TO READ (the owner, 2026-12-28: "can other agents read other tasks work folders 'read only' why not?"):
+            # read, never written, and never by a task a stranger wrote on. The mail beside it (context, attachments) is not work: some is held for Trust
+            if not write and all(_in(x, h + os.sep + _WORK[0]) for x in (p, pat)) and not gate.theirs(store, tid): continue
+            k = 'own_skills' if _in(p, _n(skills_folder())) else 'other_work' if any(_in(p, h + os.sep + d) for d in _WORK) else 'secret'
             # ...anywhere in Taskuary's home the way on is the folders this task has there (its `cat ../results.txt` was refused naming none)
             here = [str(x) for x in (outputs.work_folder(int(tid)), config.home() / 'scratch' / 'outputs')] if _in(p, h) and str(tid or '').isdigit() else []
             way = ' '.join(x for x in ('' if here and k == 'secret' else pp.way_on(k), f"Open to this task: {', '.join(here)}." if here else '') if x)

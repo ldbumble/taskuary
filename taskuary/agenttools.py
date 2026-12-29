@@ -3054,10 +3054,11 @@ def _said(what: str, step: str) -> str:
     _STEPS[step] = None; _STEPS.move_to_end(step)
     while len(_STEPS) > STEPS_KEPT: _STEPS.popitem(last=False)
     return answer(not_done=what, next=step)
-def _same_call(step, name, a) -> bool:
-    "Is `step` the very call just refused, handed back as the way on."
+def _same_call(step, name, a, filled=False) -> bool:
+    """Is `step` the very call just refused, handed back as the way on. `filled`: or a blank form of it, every field of which it had filled in
+    (his tasks, 2026-12: 18 calls refused for something else were answered `read_mailbox {"folder": "<folder>"}`)."""
     m = re.fullmatch(r'call (\w+) (\{.*\})', str(step or ''), re.S)
-    try: return bool(m) and m[1] == name and all(a.get(k) == v for k, v in json.loads(m[2]).items())
+    try: return bool(m) and m[1] == name and all(a.get(k) == v or filled and a.get(k) not in (None, '', []) for k, v in json.loads(m[2]).items())
     except ValueError: return False
 def steps_of(said: str) -> tuple:
     """(what happened, the next step) of a text this process may have written: its last line is the step only where refusal wrote it - any
@@ -3129,7 +3130,7 @@ def failed(name: str, e: Exception, a: dict = None) -> str:
                        if known and isinstance(a, dict) else None)
         # ...nor the call it made, word for word (his task, 2026-12-28: `propose {"kind": "git", "how": "merge"}` refused and handed back three times)
         # ...a connected system's own refusal aside: it may answer the same call otherwise a minute on
-        if known and isinstance(a, dict) and name != 'run_system' and not a.get(TYPED) and _same_call(step, name, a): step = SAME_CALL
+        if known and isinstance(a, dict) and name != 'run_system' and not a.get(TYPED) and _same_call(step, name, a, filled=True): step = SAME_CALL
     elif isinstance(a, dict) and _same_call(step, name, a): step = SAME_CALL      # ...nor where the refusal itself named it (Codex's test, 2026-12-28)
     return _said(said.strip()[:1000] or 'it was refused, and said nothing about why', step)
 

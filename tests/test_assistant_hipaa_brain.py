@@ -30,9 +30,9 @@ def test_an_answer_cut_short_by_thinking_is_asked_again_with_room_and_the_route_
     f = L.make_llm('hipaa_ai', {'base_url': 'https://gateway.example/v1'}, 'code')
     with brain([answer('Tell me what the routine should', 'length', 360, 376), answer('Tell me what the routine should do.')], asked):
         assert f('sys', 'help me set up a routine', max_tokens=380) == 'Tell me what the routine should do.'
-    assert asked == [380, L.ROOM]
+    assert asked == [380, L.GATEWAY_ROOM]
     with brain([answer('Sure.')], asked): f('sys', 'and again', max_tokens=380)
-    assert asked[-1] == L.ROOM                                   # seen thinking once: asked with room from then on, one request
+    assert asked[-1] == L.GATEWAY_ROOM                                   # seen thinking once: asked with room from then on, one request
 
 
 def test_gateway_reasoning_room_is_per_feature(monkeypatch):
@@ -49,7 +49,7 @@ def test_gateway_reasoning_room_is_per_feature(monkeypatch):
             f('sys', 'today', max_tokens=900)
         with aiusage.asking('reports.judge'):
             f('sys', 'another report', max_tokens=60)
-    assert asked == [512, L.ROOM, 300, 4000, L.ROOM]
+    assert asked == [512, L.GATEWAY_ROOM, 300, 4000, L.GATEWAY_ROOM]
 
 
 def test_a_plain_length_cut_is_the_cap_asked_for_and_an_empty_stop_is_asked_once_more():
@@ -198,10 +198,10 @@ def test_gateway_reuses_successful_low_effort_only_for_same_background_job(monke
     seen = []
     def post(url, headers, body, *a, **kw):
         seen.append((body.get('reasoning_effort'), kw['gateway']()['x-litellm-tags']))
-        return answer('', 'length', L.ROOM, L.ROOM) if len(seen) == 1 else answer('ok')
+        return answer('', 'length', L.GATEWAY_ROOM, L.GATEWAY_ROOM) if len(seen) == 1 else answer('ok')
     monkeypatch.setattr(L, 'post_retrying', post)
     with aiusage.asking('advisor.think'):
-        for _ in range(2): assert f('sys', 'ask', max_tokens=L.ROOM) == 'ok'
+        for _ in range(2): assert f('sys', 'ask', max_tokens=L.GATEWAY_ROOM) == 'ok'
         L.make_llm('hipaa_ai', dict(cfg, model='hipaa-ai@high'), 'code')('sys', 'ask')
     with aiusage.asking('reports.summary'): f('sys', 'ask')
     assert [e for e, tags in seen] == [None, 'low', 'low', 'high', None]

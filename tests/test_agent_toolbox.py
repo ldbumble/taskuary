@@ -827,6 +827,17 @@ class EverySessionGetsThem(unittest.TestCase):
         self.assertNotIn(guard.TASK_HDR, open(f, encoding='utf-8').read())
 
 
+def test_a_call_with_its_fields_filled_in_is_never_answered_with_a_blank_form_of_itself():
+    "His tasks, 2026-12: a mailbox that refused was answered `call read_mailbox {\"folder\": \"<folder>\"}` - the agent filled it in and called again, 18 times."
+    from taskuary import agenttools as at
+    said = lambda name, a: at.failed(name, ValueError('the mailbox did not answer'), a)
+    for name, a in (('read_mailbox', {'folder': 'inbox', 'query': 'ledger'}), ('read_message', {'id': 5}), ('propose', {'kind': 'reply', 'text': 'Thursday works.'})):
+        assert at.SAME_CALL in said(name, a) and '<' not in said(name, a), said(name, a)
+    # ...one that left a field out is still shown it
+    assert '"what"' in said('check_back', {'when': 'tomorrow'})
+
+
+
 if __name__ == '__main__': unittest.main()
 
 

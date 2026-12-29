@@ -575,7 +575,7 @@ def test_yes_to_the_list_in_his_words_is_that_press_on_what_stood_before_him(bus
 def test_yes_to_a_list_that_changed_since_or_to_none_closes_nothing(busy, monkeypatch):
     s, c, t = busy; sweeps(monkeypatch, [1, 2, 3], OLD); go(c, 'begin'); f = on(c); stood = {str(x['tid']): {'is': x['is'], 'until': x['until']} for x in f['sweep']}; ai = lambda system, user, *a, **k: '{"agrees": true}' if system == metawalk.LEAVES else 'All right.'
     c.post('/api/metachat/focus', json={'do': 'word', 'id': f['id'], 'word': {str(t[1]): {'is': 'wanted'}}}); metachat.turn(s, 'l1', 'yes, close them', at=f['id'], word=stood, llm=ai)
-    assert next(r for r in read(c)['talk'] if r.get('role') == 'assistant')['text'] == 'All right.' and on(c)['id'] == f['id'] and s.get_task(t[1])['Status'] == 'open', 'an ordinary line'
+    assert [r['text'] for r in read(c)['talk'] if r.get('role') == 'assistant'] == ['Nothing was closed: the list changed after you began to write.'] and on(c)['id'] == f['id'] and s.get_task(t[1])['Status'] == 'open'
     go(c, 'move', f['id']); metachat.turn(s, 'l2', 'yes, close it', at=on(c)['id'], llm=ai); assert all(s.get_task(i)['Status'] == 'open' for i in t)
 
 

@@ -366,7 +366,17 @@ test("what he types is about what stood there as he began it, a thing moved on f
   // ...his choice was not heard, and another tab made one since
   world.fails = 1; set(2, "wanted"); await until(() => world.steps.some(([x]) => x === "word")); world.shown = world.shown.map((r) => (r.id === "b" ? { ...r, word: { 2: { is: "later", until: "2027-03-01" } } } : r)); await until(() => sel(2).value === "later"); assert.equal(sel(2).value, "later"); assert.equal(world.shown[1].word[2].is, "later");
   type(box(page.el), "and wh"); world.queue = [{ item: { key: "msg:11", kind: "todo", mid: 11, who: "Erin Blake", title: "Order the badges" } }]; fire($(page.el, "[data-tq-meta-move]"), "click"); await until(() => $(page.el, "[data-tq-meta-came]")); await sleep(700); assert.ok(!$(page.el, '[data-tq-meta-item="msg:11"]'), "nothing comes under his words");
-  type(box(page.el), ""); await until(() => $(page.el, '[data-tq-meta-item="msg:11"]')); assert.ok($(page.el, '[data-tq-meta-item="msg:11"]'));
+  assert.ok($(page.el, "[data-tq-meta-begin]"), "and the next is there to bring"); fire($(page.el, "[data-tq-meta-begin]"), "click"); await until(() => $(page.el, '[data-tq-meta-item="msg:11"]')); assert.equal(box(page.el).value, "and wh");
+  assert.ok(!world.steps.some(([x]) => x === "begin"), "it goes on, and starts nothing over"); await until(() => !$(page.el, "[data-tq-meta-begin]")); assert.ok(!$(page.el, "[data-tq-meta-begin]"));
+  world.queue = [{ item: { key: "msg:12", kind: "todo", mid: 12, who: "Gail Moreno", title: "Water the plants" } }]; await until(() => !$(page.el, "[data-tq-meta-move]").disabled); fire($(page.el, "[data-tq-meta-move]"), "click"); await until(() => $(page.el, "[data-tq-meta-begin]"));
+  type(box(page.el), ""); await until(() => $(page.el, '[data-tq-meta-item="msg:12"]')); assert.ok($(page.el, '[data-tq-meta-item="msg:12"]')); assert.ok(!$(page.el, "[data-tq-meta-begin]"));
+});
+
+test("what he chooses on a list himself while he writes his yes to it is in what he says yes to, and is there first", { timeout: 60000 }, async (t) => {
+  fresh(); world.decisions = []; world.status = {}; world.posts = []; world.talk = null; world.rev += 1; world.walk = { on: true, focus: "a" }; world.shown = [{ id: "a", role: "shown", sweep: [1, 2].map((tid) => ({ tid, ref: `TQ-000${tid}`, title: `Order ${tid}`, is: "over", why: "" })) }];
+  const page = (await mount())(() => {}); t.after(() => { page.close(); fresh(); world.answer = null; }); const sel = (n) => $(page.el, `[data-tq-meta-old="${n}"] select`), set = (n, v) => { Object.getOwnPropertyDescriptor(Object.getPrototypeOf(sel(n)), "value").set.call(sel(n), v); fire(sel(n), "change"); };
+  await until(() => sel(1)); type(box(page.el), "yes, clo"); await sleep(30); set(1, "wanted"); await sleep(30); let had; world.answer = () => { had = world.shown[0].word?.[1]?.is; return { ok: true }; }; type(box(page.el), "yes, close them"); sendIt(page.el);
+  await until(() => lines().length === 1); assert.deepEqual([lines()[0].at, lines()[0].word], ["a", { 1: { is: "wanted", until: "" }, 2: { is: "over", until: "" } }]); assert.equal(had, "wanted");
 });
 
 test("a list is approved as it stands before him or not at all: a choice not yet heard goes first and lives through a reload, and one kept in another tab is shown to him", { timeout: 60000 }, async (t) => {

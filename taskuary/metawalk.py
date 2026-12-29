@@ -306,12 +306,12 @@ Say whether the whole line plainly asks to leave the thing in front of them and 
 what that list says ("agrees"): a clear yes to the list, and not to the last thing said to them. A question, a quotation, words meant for somebody else, a line that asks for anything besides, or one that may mean something else does none of these.
 Answer with one line of JSON: {"leaves": true or false, "old": true or false, "agrees": true or false}"""
 def asks(store, words: str, at: str = None, word: dict = None, llm=None) -> str:
-    """What his line asks of the walk: 'leaves' what stood on his table (`at`), go through his 'old' tasks, or 'agrees' to the list there, where it still stands as he saw it (`word`) - '' where it is
+    """What his line asks of the walk: 'leaves' what stood on his table (`at`), go through his 'old' tasks, or 'agrees' to the list there as he saw it (`word`) - '' where it is
     unsure, or no AI answers. It says so and no more: `move`, `old` and `settle` are what decide."""
     if not going(store): return ''
-    f = _row(store, at) if at else None; list_ = f if word and f and 'sweep' in f and not f.get('came') and {t: _plain(word.get(t) or {}) for t in _stood(f)} == _stood(f) else {}
+    f = _row(store, at) if at else None
     last = f and store._one('SELECT Body FROM comment WHERE TaskId=? AND ActorType=? AND CommentId>? ORDER BY CommentId DESC LIMIT 1', (metachat._dock(store), general.ASSISTANT_TYPE, f.get('after') or 0))
-    does = {'over': 'close it', 'later': 'put it away until'}; there = [f"- {x['title']}: {' '.join((does.get(k, 'keep it open'), day)).strip()}" for x in list_.get('sweep', ()) for k, day in [_plain(word.get(str(x['tid'])) or {})]]
+    does = {'over': 'close it', 'later': 'put it away until'}; there = [f"- {x['title']}: {' '.join((does.get(k, 'keep it open'), day)).strip()}" for x in (f or {}).get('sweep', ()) if word for k, day in [_plain(word.get(str(x['tid'])) or {})]]
     got = _asked(store, LEAVES, (f"THE LAST THING SAID TO THEM:\n{last['Body']}\n\nTHEIR LINE:\n" if last else '') + words + ('\n\nTHE LIST IN FRONT OF THEM:\n' + '\n'.join(there) if there else ''), llm)
     said = [k for k, can in (('leaves', at), ('old', True), ('agrees', there)) if got.get(k) is True and can]
     return said[0] if len(said) == 1 else ''

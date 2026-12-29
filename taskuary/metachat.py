@@ -150,13 +150,13 @@ def _read(store, op, llm, asks: str):
 
 
 def _walked(store, p, asks, llm) -> bool:
-    "What his line asks of his walk, done. False where it is not - a list changed since he saw it too: it is an ordinary line then."
-    from . import metawalk
+    "What his line asks of his walk, done - or, a yes to a list that is not as he saw it, said not to be. False where it asks nothing of it: an ordinary line."
+    from . import concierge, metawalk
     if asks == 'old': return metawalk.old(store, p['text'], llm)
     if asks == 'leaves': metawalk.move(store, p['at'])
     if asks == 'agrees':
         try: metawalk.settle(store, p['at'], p['word'])
-        except LookupError: return False
+        except LookupError: concierge.record(store, _dock(store), 'assistant', 'Nothing was closed: the list changed after you began to write.')
     return bool(asks)
 
 

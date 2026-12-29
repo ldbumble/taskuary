@@ -57,7 +57,7 @@ class DiedMidTurn(ACPAgentError, PartWay):
 
 class CutShort(ACPAgentError, PartWay):
     """A turn its adapter cancelled itself at a no (codex-acp's only reject, `cancel`, where a call asks to leave its workspace) that it could not
-    go on from - his no on a card, or CARRY_MAX of Taskuary's own - and no Stop of his: stopped part-way at that step, in the sentence for it
+    go on from - his no on a card, or one of Taskuary's own it only asked for again - and no Stop of his: stopped part-way at that step, in the sentence for it
     (clipool.ended_early), never filed as an answer on its half sentence."""
 
 
@@ -114,10 +114,6 @@ def _why(err) -> str:
     msg, d = str(err.get('message') or err), err.get('data')
     why = str((d.get('details') or d.get('message') or '') if isinstance(d, dict) else d or '').strip()
     return f'{msg} - {why}' if why and why not in msg else msg
-
-
-CARRY_MAX = 3                            # turns its adapter cancelled at a no of ours that one turn goes on from (prompt) - an agent that asks only
-                                         # for what is refused stops there, part-way, said so (CutShort)
 
 
 class ACPClient:
@@ -379,7 +375,7 @@ class ACPClient:
         THE ANSWER IS WHAT IT SAID LAST, after its last tool call - what claude's `result` and codex's last agent_message are on the
         argv road. Its words before are steps in the trace (agents.ACPSteps); joined into the answer they read "I'll list the
         files... There are 3 files" as one reply. All of it when it said nothing after its last call."""
-        said, cut, of, own, tail, note, called = [], [0], [None], [], [], [], [False]     # note: what it wrote as a thought since its last call; tail: the adapter's own lines since the model's last word or call
+        said, cut, of, own, tail, note, called, steps = [], [0], [None], [], [], [], [False], {}     # note: what it wrote as a thought since its last call; tail: the adapter's own lines since the model's last word or call
         self.last_turn, self.refused, self.carry, n0 = {}, '', [], self.cancels
         outer = self.on_update
         t0, first = time.time(), [None]          # ...the wait before the model's first word, in the log (a slow start read, never guessed)
@@ -395,6 +391,7 @@ class ACPClient:
                 own.append(_text_of(u.get('content'))); tail.append(own[-1]); logger.info(f'acp: the adapter said: {own[-1].strip()[:400]}'); return
             if kind in ('agent_message_chunk', 'tool_call', 'plan'): tail.clear()
             if kind in ('tool_call', 'plan'): called[0] = True
+            if kind in ('tool_call', 'tool_call_update'): steps.setdefault(u.get('toolCallId'), {}).update({k: u[k] for k in ('title', 'rawInput') if u.get(k)})
             if kind == 'agent_thought_chunk': note.append(_text_of(u.get('content')))
             elif kind in ('tool_call', 'plan'): note.clear()
             # a message resumed after a tool call is a new paragraph: copilot and devin both stream
@@ -425,13 +422,17 @@ class ACPClient:
                 finally: self._waiters.pop(mine, None)
             return r
         try:
-            r, went = turn(blocks(text, getattr(self, '_caps', None)), sent), 0
+            r, known = turn(blocks(text, getattr(self, '_caps', None)), sent), set()
             # A REFUSED STEP IS THE STEP'S ANSWER, NEVER THE TURN'S END (the owner, 2026-12-14: "why do i keep on getting this?? not acceptable.." -
             # an unattended routine's turn ended at "a step that was not run" on a hard rule of Taskuary's, its words never heard): where the only
             # reject its adapter offered cancelled the turn (codex-acp's `cancel`), the same session goes on, once per refusal, from what that
             # refusal said - the gate's own words, as the step's answer the adapter had no field for. His Stop, or his no, still ends it (no carry)
-            while r.get('stopReason') == 'cancelled' and self.cancels == n0 and self.carry and went < CARRY_MAX and self._alive:
-                words, self.carry, went = '\n\n'.join(self.carry), [], went + 1
+            # ...FOR AS LONG AS ITS AGENT GOES ON: told a no, one that only asks for that same step again - no step it had not already made, no no it
+            # had not already heard - is at its end there, part-way, said so (CutShort). A fact of what it did, never how many it was refused
+            while r.get('stopReason') == 'cancelled' and self.cancels == n0 and self.carry and self._alive:
+                now = {*self.carry, *(json.dumps(x, sort_keys=True, default=str) for x in steps.values())}
+                if now <= known: break
+                known |= now; words, self.carry = '\n\n'.join(self.carry), []; steps.clear()
                 logger.info(f'acp: the turn its adapter cancelled at a no of ours goes on with that no - {words[:200]}')
                 r = turn(blocks(words, getattr(self, '_caps', None)))
         finally:

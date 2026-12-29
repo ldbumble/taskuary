@@ -18,7 +18,7 @@ Set in its environment, for the tests that need more:
   FAKE_ACP_AFTER=<secs>  the turn works on that long after his answer to its permission
   FAKE_ACP_ABORT=1       its only reject is codex-acp's `cancel`, and a no ends its turn (stopReason cancelled, nothing said), as Codex's
                          "cancel" does; the turns after it - a next prompt on the same session - ask nothing and say what they heard
-                         (FAKE_ACP_ABORT=every: each asks the same again)
+                         (FAKE_ACP_ABORT=<n>: only after n of them; =every: each asks the same again). "{n}" in FAKE_ACP_ASK is the turn's number
   FAKE_ACP_CODE=<file>   a coding turn: a plan, an edit of that file asked for (kind edit, its location) and, once allowed, made -
                          a comment line on top, sent back as a diff - then `git status` run, its output streamed as terminal deltas
   FAKE_ACP_HANG=1        a turn that only ends when it is cancelled (session/cancel) - or steered
@@ -144,7 +144,7 @@ for line in sys.stdin:
                 str(((msg.get('result') or {}).get('outcome') or {}).get('optionId')).startswith('allow')
             if os.environ.get('FAKE_ACP_CODE'): code_done(granted)
             else: update('tool_call_update', toolCallId=f'call_{STARTS}', status='completed' if granted else 'failed')
-            if not granted and os.environ.get('FAKE_ACP_ABORT') in ('1', 'every'):
+            if not granted and os.environ.get('FAKE_ACP_ABORT'):
                 reply(_prompt_id, {'stopReason': 'cancelled'}); _prompt_id = None; continue
             def done_(pid=_prompt_id, granted=granted):
                 # ...FAKE_ACP_AFTER=<secs>: the turn works on that long after his answer, as a real agent goes on from an allowed step
@@ -277,16 +277,16 @@ for line in sys.stdin:
             send({'jsonrpc': '2.0', 'id': PERM_ID, 'method': 'session/request_permission', 'params': {'sessionId': SID, 'toolCall': tc,
                   'options': [{'optionId': 'reject-once', 'name': 'Reject', 'kind': 'reject_once'}, {'optionId': 'allow-once', 'name': 'Allow once', 'kind': 'allow_once'}]}})
             continue
-        if os.environ.get('FAKE_ACP_ABORT') == '1' and STARTS > 1:
+        if (n := os.environ.get('FAKE_ACP_ABORT') or '').isdigit() and STARTS > int(n):
             update('agent_message_chunk', content={'type': 'text', 'text': _heard}); reply(mid, ended()); continue
-        ask = os.environ.get('FAKE_ACP_ASK')
+        ask = (os.environ.get('FAKE_ACP_ASK') or '').replace('{n}', str(STARTS))
         tc = {'toolCallId': f'call_{STARTS}', 'title': ask, 'kind': 'execute', 'rawInput': {'command': ask}} if ask else \
              {'toolCallId': f'call_{STARTS}', **json.loads(os.environ['FAKE_ACP_TOOL'])} if os.environ.get('FAKE_ACP_TOOL') else \
              {'toolCallId': f'call_{STARTS}', 'title': 'read the ledger'}
         update('tool_call', **tc, status='pending')
         _prompt_id = mid
         # ...FAKE_ACP_ABORT offers codex-acp 2.5.0's options where `cancel` is its only reject (a file change, a command asked outside its sandbox)
-        no = {'optionId': 'cancel', 'name': 'No, and tell Codex what to do differently', 'kind': 'reject_once'} if os.environ.get('FAKE_ACP_ABORT') in ('1', 'every') \
+        no = {'optionId': 'cancel', 'name': 'No, and tell Codex what to do differently', 'kind': 'reject_once'} if os.environ.get('FAKE_ACP_ABORT') \
              else {'optionId': 'reject-once', 'name': 'Reject', 'kind': 'reject_once'}
         send({'jsonrpc': '2.0', 'id': PERM_ID, 'method': 'session/request_permission',
               'params': {'sessionId': SID, 'toolCall': tc,

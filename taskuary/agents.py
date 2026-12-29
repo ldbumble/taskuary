@@ -1956,7 +1956,7 @@ def _steer_beside(client, told: list, words: str) -> str:
 
 
 def tell_rest(store, task_id, told: list, client=None) -> None:
-    """A no's reason the turn did not take in (`told`, and what `client` was left carrying - acp.prompt goes on from it CARRY_MAX times), kept
+    """A no's reason the turn did not take in (`told`, and what `client` was left carrying - acp.prompt goes on from it while its agent does), kept
     as an event its agent's next turn is told - never a turn of its own."""
     told.extend({'words': w, 'tell': True} for w in getattr(client, 'carry', None) or ())
     if client is not None: client.carry = []

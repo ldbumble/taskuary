@@ -541,7 +541,8 @@ class TasksSharingAFileHearItChange(unittest.TestCase):
 
 def test_a_tasks_agent_works_in_a_folder_of_its_own_never_the_shared_scratch():
     """Walk 9, 2026-11-23: every general agent ran in the one scratch folder, and a Glob for the file attached to its ask listed another
-    task's deck, report and charts. Its own folder is where it works; another task's scratch work is not its to read."""
+    task's deck, report and charts. Its own folder is where it works; another task's is his agents' to read and never to write (the owner,
+    2026-12-28: "can other agents read other tasks work folders 'read only' why not?"), and closed to a task a stranger wrote on."""
     import json as _json
     from taskuary import agents, llm, readgate
     s = MemoryStore()
@@ -555,8 +556,21 @@ def test_a_tasks_agent_works_in_a_folder_of_its_own_never_the_shared_scratch():
     assert Path(got['cwd']).resolve() != (config.home() / 'scratch').resolve()
     other = outputs.work_folder(3) / 'draft.md'; other.write_text('theirs', encoding='utf-8')
     with mock.patch.object(readgate, '_open', return_value=[]):          # ...the test's home sits in the temp folder, which is open to all
-        held, never = readgate.judge(s, 7, [str(other)], got['cwd'])
-        assert held or never, "another task's scratch work is not this task's"
+        from taskuary import gate
+        where = (other, outputs.work_folder(7).parent / 'results.txt', outputs.work_folder(7).parent)
+        with mock.patch.object(gate, 'theirs', return_value=False):
+            for p in where: assert readgate.judge(s, 7, [str(p)], got['cwd']) == ([], ''), p
+            assert readgate.judge(s, 7, [str(other)], got['cwd'], write=True)[1], "another task's work is never written"
+            for d in ('context', 'attachments'): assert readgate.judge(s, 7, [str(config.home() / d / '3' / 'x.pdf')], got['cwd'])[1], f"another task's mail is no work: {d}"
+            for p in ('config.toml', 'scratch/../config.toml', 'scratch/*/../../taskuary.db'): assert readgate.judge(s, 7, [f'{config.home()}/{p}'], got['cwd'])[1], p
+        # ...said as that, with its own folders named - never as a sign-in place (his tasks, 2026-12-28: `cat ../results.txt` stopped 31 of them)
+        from taskuary import presspolicy as pp
+        for p in where:
+            with mock.patch.object(gate, 'theirs', return_value=True): _, never = readgate.judge(s, 7, [str(p)], got['cwd'])
+            said = gate.wall(never, gate.instead(never))
+            assert pp.why('other_work') in said and pp.why('secret') not in said and str(outputs.work_folder(7)) in said, said
+        for p in ('config.toml', 'taskuary.db', 'secret.key'):           # ...what does hold them is refused as ever
+            assert readgate.judge(s, 7, [str(config.home() / p)], got['cwd'])[1] == pp.why('secret'), p
         assert readgate.judge(s, 7, [str(outputs.work_folder(7) / 'mine.md')], got['cwd']) == ([], '')
 
 

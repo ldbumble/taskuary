@@ -333,7 +333,8 @@ const DRAW = {
   checklist: (p) => <Checklist p={p} />,
   availability: (p, e, id) => <Block p={p}><Availability p={p} id={id} /></Block>,
   // ...words alone are words in the chat; given a title they are a card like the rest
-  text: (p) => (p.title || p.description ? <Block p={p}><Md text={p.text} /></Block> : <Md text={p.text} />),
+  // ...`fold`: the page's own, never an agent's to send - its words wait behind their line
+  text: (p) => (p.fold ? <details className="tq-view-fold" data-tq-fold=""><summary>{p.fold}</summary><Md text={p.text} /></details> : p.title || p.description ? <Block p={p}><Md text={p.text} /></Block> : <Md text={p.text} />),
   grid: (p) => <Head p={p} />,
   badge: (p) => <span className={`tq-view-badge ${p.variant || "default"}`} title={p.title || p.description || undefined}>{p.text}</span>,
   note: (p) => <Note p={p} />,

@@ -34,7 +34,7 @@ import { connectTool, signState, toolGuide } from "./videoSignIn.js";
 import { removeWords, usedBy } from "./connectorUses.js";
 import { nothingMatches } from "./searchHits.js";
 import { NoCard } from "./NoCard.jsx";
-import { PANEL, PANEL2, BORDER, DIM, FAINT, INK, label, mono } from "./theme.jsx";
+import { PANEL, PANEL2, BORDER, DIM, FAINT, INK, RISE, label, mono } from "./theme.jsx";
 import { ChannelIcon, StatusDot, timeAgo, Crumb, UnderTabs, Empty, FilterPills, SideRail, Confirm, ConfirmDelete } from "./ui.jsx";
 import { UndoLine, removeNow } from "./Removed.jsx";
 import { AllowFiles, GoogleFiles, MS_FILES_HINT } from "./FileAccess.jsx";
@@ -1353,12 +1353,12 @@ const DATA_META = {
   // AGENT TOOLS (agentmarket.py): thousands of paid endpoints behind one key - one road for every provider, the type the prefix of its three
   // tools (_search, _inspect: reads; _call: a write, his card unless its catalogue priced it at 0). The tools describe themselves.
   treg: { title: "treg (agent tools)", types: ["treg_search", "treg_inspect", "treg_call"],
-    fields: [["max cost per call in USD (default 0.25)", "max_cost"]],
+    fields: [["each task may spend, in USD, without asking (blank: every paid call asks)", "task_budget"], ["max cost per call in USD (default 0.25)", "max_cost"]],
     secretLabel: "treg token — from treg.to after sign-in",
-    desc: "Thousands of endpoints across ~150 providers behind one key — enrichment, search, social, market data — billed per call at cost with no subscription. Agents search and inspect the catalogue free; a paid call waits for your press.",
+    desc: "Thousands of endpoints across ~150 providers behind one key — enrichment, search, social, market data — billed per call at cost with no subscription. Agents search and inspect the catalogue free. Set what each task may spend, and paid lookups run within it.",
     howto: ["Sign in at treg.to (GitHub or an emailed code) and create a token. New verified accounts get $1.00 of credit; there is no subscription and no seat.",
       "Paste the token under Credentials. Test reads your treg balance with it.",
-      "Searching and inspecting are free and change nothing, so agents do them unattended. A call spends real money and can reach endpoints that publish or order, so each one waits on its task for your press. An endpoint treg's catalogue prices at 0 spends nothing and runs.",
+      "Searching and inspecting are free. A paid lookup waits for your press until you set what each task may spend; then lookups run until the task has spent it. Anything that posts, sends, deletes or orders always waits for your press, at any price.",
       "max cost is the only ceiling on a call — treg applies none of its own to a direct call. 0.25 is generous for ordinary work and still refuses the video-generation tail.",
       "Your own credential always wins: if you connect a provider you already pay for at treg.to, treg uses it and never meters it."] },
   monid: { title: "Monid (agent tools)", types: ["monid_search", "monid_inspect", "monid_call"],
@@ -2115,7 +2115,7 @@ export const ConnCard = ({ c }) => {
       sx={{ ...FOCUS_RING, bgcolor: st.bg, border: `1px solid ${st.border}`, boxShadow: ring || "none", borderRadius: 2.5, p: 1.6, boxSizing: "border-box",
         opacity: c.planned ? 0.5 : connState(c) === "off" ? 0.85 : 1, cursor: c.planned ? "default" : "pointer",
         transition: "border-color .15s, box-shadow .15s",
-        ...(c.planned ? {} : { "&:hover": { boxShadow: [ring, "0 2px 8px rgba(47,107,79,.12)"].filter(Boolean).join(", ") } }) }}>
+        ...(c.planned ? {} : { "&:hover": { boxShadow: [ring, RISE].filter(Boolean).join(", ") } }) }}>
       <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
         <Box sx={{ width: 30, height: 30, borderRadius: 2, bgcolor: "var(--tq-inset, #e9e3d8)", flexShrink: 0,
           display: "flex", alignItems: "center", justifyContent: "center" }}>
@@ -2701,7 +2701,7 @@ export default function ConnectorsView({ onNavigate, browse = null, browseState 
       detail, openKey: browseState.open || (conn ? `c${conn.ConnectorId}` : ""),
       openLabel: openCard ? `the ${openCard.title} connector card (Connections), ${{ on: "connected: ", failing: "needs attention: " }[cardState(openCard)] || ""}${(openCard.status || openCard.desc || "").replace(/\s+/g, " ")}` : conn ? `the ${conn.Name} connector card (Connections)` : "",
       search: <BrowseSearch name="Search connectors" value={q} onChange={search} words={pageWords} />,
-      query: asking ? q : "", plain: said.plain, empty: "Nothing in this section yet.", noneAction: said.plain ? <NoCard q={said.plain} onSignins={toSignins} /> : null,
+      query: asking ? q : "", plain: said.plain, empty: "Nothing in this section yet.", noneAction: said.plain ? <NoCard center q={said.plain} onSignins={toSignins} /> : null,
       // a card removed is gone, and the page back on the list: its Undo stands here (RemoveConnection)
       tools: <UndoLine kinds={["connection"]} onRestored={load} sx={{ mt: 1.25, mb: 0 }} />,
     });
@@ -2727,7 +2727,7 @@ export default function ConnectorsView({ onNavigate, browse = null, browseState 
 
       {q ? (
         <Box>
-          {!hits.length ? <><Empty>{nothingMatches(q, "Connections")}</Empty><Box sx={{ mt: 1 }}><NoCard q={q} onSignins={toSignins} /></Box></> : (
+          {!hits.length ? <><Empty>{nothingMatches(q, "Connections")}</Empty><Box sx={{ mt: 1 }}><NoCard center q={q} onSignins={toSignins} /></Box></> : (
             <>
               <Typography variant="caption" sx={{ color: FAINT, display: "block", mb: 1 }}>
                 {hits.length} {hits.length === 1 ? "result" : "results"}
@@ -3869,7 +3869,7 @@ function CloudObjects({ conn, meta, objects, reload }) {
         {busy ? "Discovering…" : objects.length ? "Re-run discovery" : "Discover what I can access"}
       </Button>
       {!objects.length ? (
-        <Empty>Nothing discovered yet — save the credentials above and press Discover.</Empty>
+        <Empty title="Nothing discovered yet">Save the credentials above and press Discover.</Empty>
       ) : (
         <>
           <Box sx={{ display: "flex", gap: 1, alignItems: "center", flexWrap: "wrap", mb: 1 }}>

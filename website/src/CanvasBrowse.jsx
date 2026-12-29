@@ -17,6 +17,7 @@ import { SIDE_NAV } from "./sideNav.js";
 import { Box, Typography, Tabs, Tab, IconButton } from "@mui/material";
 import { BORDER, DIM, FAINT, INK, PANEL, ROLES } from "./theme.jsx";
 import { nothingMatches } from "./searchHits.js";
+import { Empty } from "./ui.jsx";
 import { lazyView } from "./lazyView.jsx";
 // each area is its own chunk, all asked for as soon as this one runs (lazyView): a deep link lands without a second wait
 const ConnectorsView = lazyView(() => import("./ConnectorsView.jsx"));
@@ -158,12 +159,12 @@ export function BrowseFrame({ title, area = "", summary, sections = [], section,
                 {!!c.badge && <Box component="span" sx={{ flexShrink: 0, fontSize: 11, fontWeight: 600, color: c.badgeInk || FAINT }}>{c.badge}</Box>}
               </Box>
             ))}
-            {!cards.length && <Typography data-tq-browse-empty="" sx={{ fontSize: 12.5, color: FAINT, p: 1, gridColumn: "1 / -1" }}>{none}</Typography>}
+            {!cards.length && <Box data-tq-browse-empty="" sx={{ gridColumn: "1 / -1" }}><Empty words={none} /></Box>}
             {/* ...and what the page offers when the words typed found nothing (Connections: Request <name>) */}
-            {!cards.length && String(query || "").trim() && noneAction && <Box sx={{ px: 1, pb: 1, gridColumn: "1 / -1" }}>{noneAction}</Box>}
+            {!cards.length && String(query || "").trim() && noneAction && <Box sx={{ px: 1, pb: 1, mt: -2, gridColumn: "1 / -1" }}>{noneAction}</Box>}
             {/* ...and the way on from a page that has nothing: the same words, asked of the whole app */}
             {!cards.length && !!plain && <Box component="button" type="button" data-tq-search-on="" onClick={() => openAppLink(`#search=${encodeURIComponent(plain)}`)}
-              sx={{ gridColumn: "1 / -1", justifySelf: "start", mx: 1, p: 0, border: 0, bgcolor: "transparent", font: "inherit", fontSize: 12.5, color: "var(--tq-link, #55697a)", cursor: "pointer", "&:hover": { textDecoration: "underline" } }}>Search everything for “{plain}”</Box>}
+              sx={{ gridColumn: "1 / -1", justifySelf: "center", mx: 1, mt: noneAction ? 0.5 : -2, p: 0, border: 0, bgcolor: "transparent", font: "inherit", fontSize: 12.5, color: "var(--tq-link, #55697a)", cursor: "pointer", "&:hover": { textDecoration: "underline" } }}>Search everything for “{plain}”</Box>}
           </Box>
         </>
       )}
@@ -197,7 +198,11 @@ export default function CanvasBrowse({ area, savedNew, onTab, state, onState, li
     // a press on the row, which is the owner's own
     const t = setTimeout(() => bring(false), 360), u = setTimeout(() => bring(true), 1200), strip = row.current, his = () => clearTimeout(u);
     strip?.addEventListener("pointerdown", his);
-    return () => { clearTimeout(t); clearTimeout(u); strip?.removeEventListener("pointerdown", his); };
+    // ...and whenever the row itself gets narrower: a window made smaller, or the list opened beside it, left the open tab cut at the edge
+    const box = strip?.querySelector(".MuiTabs-scroller"); let width = box?.clientWidth || 0;
+    const seen = box && typeof ResizeObserver !== "undefined" ? new ResizeObserver(() => { const w = box.clientWidth; if (w && w < width) bring(true); width = w || width; }) : null;
+    seen?.observe(box);
+    return () => { clearTimeout(t); clearTimeout(u); strip?.removeEventListener("pointerdown", his); seen?.disconnect(); };
   }, [area, live]);
   if (!live) return null;                // ...a page put down is not drawn: the one that replaced it is the view (funnelPile.pastView)
   // NEW is the one area that starts something: the card is the sheet's own form, in the conversation, and closing it

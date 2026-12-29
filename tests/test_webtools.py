@@ -275,15 +275,15 @@ class TheBrowserTool(unittest.TestCase):
              mock.patch.object(bv, 'last_page', lambda t: ''), mock.patch.object(bv, 'installed', lambda: True):     # ...a runner with no browser would set one up
             self.assertIn('no page open', agenttools.call(s, tid, 'browser', {'act': 'read'}, {}), 'none ever opened: said so, as before')
 
-    def test_a_click_set_up_for_his_press_is_its_card_named_by_the_control_and_never_run_or_judged(self):
+    def test_a_click_set_up_for_his_press_is_its_card_named_by_the_control_and_never_run(self):
         """Walk 29, C and B: "let me review before you submit" got no card - the form was left on the page. A click with `wait` is held as the
-        browser's own card, worded by the control the page names; it does not run, and no model is asked about it."""
+        browser's own card, worded by the control the page names; it does not run, whatever the judge says of it."""
         from taskuary import browsergate as bg, browserview, gate
         s = MemoryStore(); tid = s.create_task({'Title': 'Register Harbor Bakery on the supplier portal', 'Kind': 'general'}, 'owner')
         pg = {'url': 'https://portal.vendor.example/register', 'name': 'vendor.example', 'elements': self.SNAP, 'fields': []}
         bg.WAITS.add(('run1', 'e8'))
         try:
-            with mock.patch.object(bg, 'page', lambda sid: pg), mock.patch.object(bg, 'judge', side_effect=AssertionError('no verdict is asked')), \
+            with mock.patch.object(bg, 'page', lambda sid: pg), mock.patch.object(bg, 'judge', lambda store, todo, *a, **k: [{'hold': False, 'what': '', 'why': ''} for _ in todo]), \
                  mock.patch.object(browserview, 'ended_on', lambda *a, **k: None), mock.patch.object(bg, '_held_at', lambda sid: ('', pg['url'])):
                 why = gate.reason(bg.check(s, tid, 'run1', 'agent-browser click @e8'))
         finally: bg.WAITS.discard(('run1', 'e8'))
@@ -299,7 +299,7 @@ class TheBrowserTool(unittest.TestCase):
         s = MemoryStore(); tid = s.create_task({'Title': 'Register Harbor Catering on the supplier portal', 'Kind': 'general'}, 'owner'); ran = []
         pg = {'url': 'https://portal.vendor.example/register', 'name': 'vendor.example', 'elements': self.SNAP, 'fields': []}
         with mock.patch.object(ws, '_live', lambda t: mock.Mock(sid='run1')), mock.patch.object(bg, 'page', lambda sid: pg), \
-             mock.patch.object(bg, 'judge', side_effect=AssertionError('no verdict is asked')), mock.patch.object(bg, '_run', lambda *a, **k: ran.append(a) or (0, '✓ Done')), \
+             mock.patch.object(bg, 'judge', lambda store, todo, *a, **k: [{'hold': False, 'what': '', 'why': ''} for _ in todo]), mock.patch.object(bg, '_run', lambda *a, **k: ran.append(a) or (0, '✓ Done')), \
              mock.patch.object(browserview, 'ended_on', lambda *a, **k: None), mock.patch.object(bg, '_held_at', lambda sid: ('', pg['url'])), \
              mock.patch.object(bv, 'installed', lambda: True), mock.patch.object(bv, 'state', lambda sid, fresh=False: {'open': True, 'url': pg['url']}):
             said = agenttools.call(s, tid, 'browser', {'act': 'click', 'ref': 'e8', 'wait': True}, {})

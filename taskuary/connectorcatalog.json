@@ -5198,7 +5198,7 @@
       "title": "treg (agent tools)",
       "group": "Agent tools",
       "planned": false,
-      "desc": "Thousands of third-party endpoints behind one key, billed per call with no subscription. Agents search and inspect the catalogue free; a paid call waits for your press.",
+      "desc": "Thousands of third-party endpoints behind one key, billed per call with no subscription. Agents search and inspect the catalogue free. Set what each task may spend and paid lookups run within it; anything that posts, sends or deletes waits for your press.",
       "match": [
         "treg"
       ]

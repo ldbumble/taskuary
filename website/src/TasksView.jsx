@@ -353,11 +353,11 @@ export default function TasksView({ selected, onSelect, onChanged, autostart, on
               ledger, selection said with the border alone. Scandinavian: fewer lines, calmer. */}
           <Box sx={{ overflowY: "auto", flex: 1, bgcolor: "var(--tq-inset, #f1ede7)", px: 1, py: 1 }}>
             {!tasks ? <CircularProgress size={20} sx={{ m: 2 }} /> : !shown.length && !nOlder
-              ? <Empty>{search ? `No tasks match “${search}”.`
-                : !tasks.length ? "No tasks yet — they arrive on your work rail as work comes in, or start one with New."
-                : filter === "upcoming" ? "Nothing put away. Remind me on a task puts it here until that day."
-                : filter === "done" ? "Nothing finished yet. Mark done on a task puts it here."
-                : "Nothing in progress. New starts one, or Taskuary hands you work as it comes in."}</Empty> : shown.map((task) => {
+              ? (search ? <Empty>{`No tasks match “${search}”.`}</Empty>
+                : !tasks.length ? <Empty title="No tasks yet">They arrive on your work rail as work comes in, or start one with New.</Empty>
+                : filter === "upcoming" ? <Empty title="Nothing put away">Remind me on a task puts it here until that day.</Empty>
+                : filter === "done" ? <Empty title="Nothing finished yet">Mark done on a task puts it here.</Empty>
+                : <Empty title="Nothing in progress">New starts one, or Taskuary hands you work as it comes in.</Empty>) : shown.map((task) => {
               const st = stateOf(task), sel = selected === task.TaskId;
               const list = rowChecklist(task), nDone = list.filter((i) => i.done).length;
               const asked = askedAgo(task), worker = assignedAgent(task.Assignee);
@@ -369,8 +369,9 @@ export default function TasksView({ selected, onSelect, onChanged, autostart, on
                 // the one shown is unmistakable: 2px ring + a wash of its colour (2026-09-28: "barely tell which task is shown")
                 sx={{ px: 1.25, py: 0.9, mb: 0.75, cursor: "pointer", borderRadius: 1.75,
                   bgcolor: sel ? `color-mix(in srgb, ${st.solid} 9%, var(--tq-panel, #fff))` : "var(--tq-panel, #fff)",
-                  border: sel ? `2px solid ${st.solid}` : `1px solid ${BORDER}`, borderLeft: `${sel ? 5 : 3}px solid ${st.solid}`,
-                  boxShadow: sel ? `0 2px 12px color-mix(in srgb, ${st.solid} 28%, transparent)` : "none",
+                  // ...drawn INSIDE the row: a thicker border moved its words and nudged every row under it (2026-12-27)
+                  border: `1px solid ${sel ? st.solid : BORDER}`, borderLeft: `3px solid ${st.solid}`,
+                  boxShadow: sel ? `inset 2px 0 0 ${st.solid}, inset 0 0 0 1px ${st.solid}, 0 2px 12px color-mix(in srgb, ${st.solid} 28%, transparent)` : "none",
                   transition: "border-color .12s, box-shadow .12s",
                   "&:hover": { borderColor: sel ? st.solid : "var(--tq-border, #d8cfbe)", borderLeftColor: st.solid } }}>
                 {/* THE TITLE FIRST. It used to come third, under as many as five chips - ref, kind,

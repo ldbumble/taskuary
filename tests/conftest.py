@@ -574,8 +574,15 @@ def isolated_runtime_boundaries():
         except (ValueError, OSError): return False
         return allowed_process(command[6:], kwargs)
 
+    def launcher_own(argv) -> bool:
+        "PowerShell typing `git`, a launcher the test wrote in this run's temp root, with nothing but quoted arguments (gate.exe_of)."
+        c = [str(x) for x in argv] if isinstance(argv, (list, tuple)) else []
+        import re
+        m = re.fullmatch(r"\$env:PATH = '([^';]+);([^';]+);' \+ \$env:PATH; git((?: '[^']*')*)", c[3]) if len(c) == 4 and c[:3] == ['powershell', '-NoProfile', '-Command'] else None
+        return bool(m) and all(Path(p).resolve().is_relative_to(_TEST_ROOT) and (Path(p) / 'git.exe').is_file() for p in m.groups()[:2])
+
     def allowed_process(argv, kwargs) -> bool:
-        return (wrapped(argv, kwargs) or reviewed_python(argv) or git_allowed(argv, kwargs) or bool((g := shell_git(argv)) and git_allowed(g, kwargs))
+        return (launcher_own(argv) or wrapped(argv, kwargs) or reviewed_python(argv) or git_allowed(argv, kwargs) or bool((g := shell_git(argv)) and git_allowed(g, kwargs))
                 or spawn_own(argv) or ffmpeg_own(argv) or codex_own(argv, kwargs))
 
     def guarded_popen(argv, *args, **kwargs):

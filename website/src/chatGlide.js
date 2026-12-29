@@ -37,7 +37,7 @@ export const glider = (view, conv, { find = (el) => (el?.isConnected ? el : null
     // ...where the last row stands now, and - `moves` - how far that carried it since the last look
     look: (moves = false) => bare(() => { const was = mark, el = was && find(was.el); mark = ((r) => (r ? { el: r, y: top(r) } : null))(foot()); return moves && el?.getClientRects().length ? was.y - top(el) : 0; }),
     // ...HIS OWN SCROLL TAKES IT AS IT IS SEEN: what is left of the glide is given to the scroller, and nothing under his finger moves by itself
-    yield: () => { const by = left(); stop(); if (by) view.scrollTop -= by; return by; },
+    yield: () => { const by = left(); until = -Infinity; stop(); if (by) view.scrollTop -= by; return by; },
     end: () => { stop(); gliders.delete(view); } };
   gliders.set(view, g);
   return g;

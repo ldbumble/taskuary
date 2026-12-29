@@ -47,7 +47,7 @@ def _call(s, t):
     "Tool `t`'s call that works, its connection stood up on `s`: (its fields, the field each item varies)."
     cid, fields = _connected(s, t), [f for f, _, _ in docsync.tool_fields(systemtools.type_of(t))[1]]
     base = {**systemtools.back(t, docsync.system_call(t, cid, [f for f in fields if f not in FILES])),
-            **{k: v for k, v in {**SHAPED, **({'item': '4412'} if reports.card_of(t) == 'monday' else {})}.items() if k in fields}}
+            **{k: v for k, v in {**SHAPED, **({'item': '4412'} if reports.card_of(t) == 'monday' else {'id': 'northwind:/find'} if reports.card_of(t) == 'monid' else {})}.items() if k in fields}}
     own = [k for k in base if k not in ('connector_id', 'type')]
     # ...a listed API's write differs by what it sends: a method or path of its own making is refused before its card (apiwrites.NotAWrite)
     if systemtools.type_of(t) in {apiwrites.rtype(x) for x in apiwrites.types()} and isinstance(base.get('body'), dict): return {**base, 'path': re.sub(r'<[^>]*>', '12', base['path'])}, 'body'

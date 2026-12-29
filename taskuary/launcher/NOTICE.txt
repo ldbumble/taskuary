@@ -1,0 +1,3 @@
+t64.exe and t64-arm.exe are the console script launchers of distlib (https://github.com/pypa/distlib), copied unchanged
+from the copy pip vendors. distlib is (c) Vinay Sajip and contributors, under the Python Software Foundation License 2.
+gate.exe_of writes the agents' Windows launchers (gh.exe, git.exe) from them.

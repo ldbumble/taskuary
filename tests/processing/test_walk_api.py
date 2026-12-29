@@ -100,6 +100,21 @@ def test_a_repeated_press_is_one_answer_and_no_line(api):
     assert lines(db) == n, 'a press on the desk, or its retry, wrote a line'
 
 
+def test_a_row_its_agent_closes_on_screen_is_still_the_row_and_back_goes_above_it(api):
+    """2026-12-28: he was on the last task, its agent finished and closed it, and Back opened the task he had closed before - the page was never
+    told the row had been one of his list."""
+    db, client = api
+    first = post(client, '/api/walk/start')
+    second = post(client, '/api/walk/next', from_key=first['item']['key'])
+    assert second['item']['tid'] and second['walk']['row']
+    db.update_task(second['item']['tid'], {'Status': 'done'}, 'agent')
+    walk = client.get('/api/funnel/pile', params={'force': True}).json()['walk']
+    assert (walk['on'], walk['row'], walk['above']) == (second['item']['key'], True, first['item']['key'])
+    assert post(client, '/api/walk/back', from_key=second['item']['key'])['item']['key'] == first['item']['key']
+    closed = post(client, '/api/walk/open', key=f"task:{second['item']['tid']}")
+    assert closed['item']['closed'] and not closed['walk']['row'], 'a closed task opened by name is a page: Back returns to where he was'
+
+
 def test_back_at_the_top_moves_nothing_and_back_writes_no_read(api):
     db, client = api
     first = post(client, '/api/walk/start')

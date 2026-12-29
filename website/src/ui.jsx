@@ -59,7 +59,7 @@ import { FOCUS_RING, pressable } from "./pressable.js";
 import { readContacts } from "./contacts.js";
 import { personLine, runSearch, withFound } from "./peopleSearch.js";
 export { agentAssignee, assignedAgent, assigneeLabel } from "./agentIdentity.js";
-import { ROLES, ACTION_COLORS, TAGS, ASSISTANT, ALERT, BORDER, CATPPUCCIN, TASK_STATUS_COLORS, mono, DIM, FAINT, INK, PANEL, ACCENT2, PANEL2, breathe, label } from "./theme.jsx";
+import { ROLES, ACTION_COLORS, TAGS, ASSISTANT, ALERT, BORDER, CATPPUCCIN, TASK_STATUS_COLORS, mono, DIM, FAINT, INK, PANEL, ACCENT2, PANEL2, breathe, label, PICKED, REST } from "./theme.jsx";
 import StateGlyph from "./StateGlyph.jsx";
 import { MESSAGE, shownAgent } from "./kinds.js";
 import { codingChoice, codingChoices } from "./brainOptions.js";
@@ -337,7 +337,7 @@ export const DiffBlock = ({ text }) => {
 export const DiffFiles = ({ files, cwd, branch }) => {
   const [open, setOpen] = React.useState(() => new Set(files.length === 1 ? [0] : []));
   const flip = (i) => setOpen((s) => { const n = new Set(s); n.has(i) ? n.delete(i) : n.add(i); return n; });
-  if (!files.length) return <Empty>Nothing to push — no commits waiting, and the working tree is clean.</Empty>;
+  if (!files.length) return <Empty title="Nothing to push">No commits waiting, and the working tree is clean.</Empty>;
   return (
     <Box>
       <Typography variant="caption" sx={{ ...mono, color: FAINT, display: "block", mb: 0.75, wordBreak: "break-all" }}>
@@ -769,7 +769,7 @@ export const AgentPicker = ({ models, model, onModel, size = 30,
 
 export const TASK_STATES = [
   { key: "needs_you", label: WORD.blocked, solid: ALERT, c: { bg: ALERT, fg: "#fffdfb", bd: ALERT } },
-  { key: "working", label: WORD.working, solid: "#6f8a6e", c: { bg: "var(--tq-inset, #e3e6e1)", fg: "var(--tq-success, #6f8a6e)", bd: "var(--tq-border, #d2d6cf)" } },
+  { key: "working", label: WORD.working, solid: ROLES.working.solid, c: { bg: ROLES.working.tint, fg: ROLES.working.ink, bd: ROLES.working.bd } },
   { key: "queued", label: WORD.queued, solid: "#a09787", c: { bg: "var(--tq-inset, #eae4d8)", fg: "var(--tq-link, #55697a)", bd: "var(--tq-border, #d8cfbe)" } },
   { key: "done", label: WORD.closed, solid: "#47654a", c: { bg: "var(--tq-inset, #dfeade)", fg: "var(--tq-success, #47654a)", bd: "var(--tq-border, #c8d9c7)" } },
   { key: "dropped", label: WORD.dropped, solid: "#a09787", c: { bg: "var(--tq-inset, #e9e3d8)", fg: "var(--tq-muted, #6e685f)", bd: "var(--tq-border, #e1dcd5)" } },
@@ -963,7 +963,7 @@ export const LandingCard = ({ icon, title, desc, onOpen, foot }) => (
     "&:hover .thubPgTitle": { textDecoration: "underline" } }}>
     <Box sx={{ width: 38, height: 38, borderRadius: 2, bgcolor: "var(--tq-panel, #fff)", border: "1px solid var(--tq-border, #e1dcd5)",
       display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0,
-      boxShadow: "0 1px 2px rgba(30,50,38,.05)" }}>
+      boxShadow: REST }}>
       {icon}
     </Box>
     <Box sx={{ minWidth: 0 }}>
@@ -981,9 +981,17 @@ export const SectionLabel = ({ children, right }) => (
   </Box>
 );
 
-export const Empty = ({ children }) => (
-  <Typography variant="body2" sx={{ color: FAINT, py: 3, textAlign: "center" }}>{children}</Typography>
-);
+// NOTHING HERE YET, SAID ONE WAY (2026-12-28): a short title over one quiet line, in the middle - a lone gray line, a dashed box and a line
+// against the left edge had each said it their own way. `title` is what stands, the children what puts something here; with no title (a
+// search that found nothing) it stays the one quiet line. `words`: the same as data, for a page that hands its line on - {title, line}, or a
+// sentence alone
+export const Empty = ({ words = null, title = words?.title || "", children = title ? words?.line : words }) => !title
+  ? <Typography variant="body2" data-tq-empty="" sx={{ color: FAINT, py: 3, textAlign: "center", overflowWrap: "anywhere" }}>{children}</Typography>
+  : (
+    <Box data-tq-empty="" sx={{ px: 3, py: 5, textAlign: "center" }}>
+      <Typography sx={{ fontSize: 14, fontWeight: 600, lineHeight: 1.4, color: INK, textWrap: "balance" }}>{title}</Typography>
+      {!!children && <Typography sx={{ fontSize: 12.5, lineHeight: 1.6, color: DIM, mt: 0.5, mx: "auto", maxWidth: 440, textWrap: "balance" }}>{children}</Typography>}
+    </Box>);
 
 export const scoreBar = (v) => (
   <Tooltip title={v?.toFixed ? v.toFixed(2) : v}>
@@ -1241,7 +1249,7 @@ const todoWindow = (todos, max = 4) => {
 const TERM_MARK = { done: "✓", now: "▸", todo: "○" };
 const TERM_TONE = { done: CATPPUCCIN.faint, now: CATPPUCCIN.yellow, todo: CATPPUCCIN.faint };
 
-// the one header line, shared by the pane and the compact WorkLine
+// the one header line of the compact WorkLine (the pane has its own, paneHead)
 const workHead = (work, who, waiting, asking, startedAt, promptPending = false, state = "", detail = "") => {
   if (promptPending) return { tone: CATPPUCCIN.yellow, mark: "▮", text: who,
     tool: "prompt sent · waiting for first response", t: startedAt ? secsAgo(startedAt) : "", blink: true };
@@ -1254,63 +1262,77 @@ const workHead = (work, who, waiting, asking, startedAt, promptPending = false, 
   return { tone: CATPPUCCIN.cyan, mark: "▮", text: `${who} working`, tool: "", t: startedAt ? secsAgo(startedAt) : "", blink: true };
 };
 
-export const WorkPane = ({ run, onOpen }) => {
+// WHAT THE AGENT IS DOING NOW, or what it asks: its card says who it is and for how long, and its column that it works or waits - so a line that would only
+// say that again is not drawn (2026-12-27)
+const paneHead = (run, who, waiting) => {
+  const tool = run?.work?.tool, ask = String(run?.request?.text || "").replace(/\s+/g, " ").trim(), sub = run?.state || (run?.asking ? "asking" : "parked");
+  if (run?.promptPending) return { text: "Prompt sent, waiting for its first words", live: true };
+  if (waiting) return sub === "parked" && !ask ? null : { text: says(sub, who), code: ask.slice(0, 160), you: true };
+  if (tool?.name) return { code: `${tool.name} ${fileName(tool.target) || tool.target || ""}`.trim(), bad: tool.error ? `failed: ${tool.error}` : "", t: secsAgo(tool.at), live: !tool.error };
+  return run?.work?.last_line ? { said: run.work.last_line, live: true } : null;
+};
+
+// ...in the board's own paper and colours: a near-black slab in every card was the loudest thing on the page (2026-12-28). The code face is for code alone
+const oneLine = { whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", minWidth: 0 };
+export const paneSx = { mt: 0.75, bgcolor: `color-mix(in srgb, ${INK} 5%, transparent)`,
+  borderRadius: 1.25, px: 1, py: 0.7, fontSize: 11, lineHeight: 1.6, color: DIM };
+export const WorkPane = ({ run }) => {
   // the CLI it runs, not the profile's nickname: a profile called codex that runs claude is claude here
   const work = run?.work || {}, who = shownAgent(run);
   const waiting = run?.kind === "session" && (run.asking || isWaiting(run));
-  const h = workHead(work, who, waiting, run?.asking, run?.StartedAt || run?.started, run?.promptPending, run?.state, run?.request?.text);
+  const h = paneHead(run, who, waiting);
   const todos = work.todos || [];
   const files = (work.files?.length ? work.files : (run?.files || []).map((p) => ({ path: p, n: 0 }))).slice(0, 4);
   const more = Math.max(0, (work.files?.length || run?.files?.length || 0) - files.length);
   const { rows, hidden, before } = todoWindow(todos);
   const flag = (work.flags || []).find((f) => f.level === "check");
   const fin = !!work.done_at && !work.tool;
+  if (!h && !todos.length && !files.length && !flag) return null;
   return (
-    <Box onClick={onOpen} sx={{ mt: 0.6, bgcolor: CATPPUCCIN.bg, border: `1px solid ${CATPPUCCIN.surface}`, borderRadius: 1.25, px: 0.85, py: 0.55,
-      ...mono, fontSize: 9.5, lineHeight: 1.6, color: CATPPUCCIN.dim, cursor: onOpen ? "pointer" : "default" }}>
-      <Box sx={{ display: "flex", alignItems: "center", gap: 0.6, whiteSpace: "nowrap", overflow: "hidden", color: h.tone, fontWeight: 600 }}>
-        <Box component="span" sx={h.blink && !waiting ? breathe : {}}>{h.mark}</Box>
-        <span>{h.text}</span>
-        {h.tool && <Box component="span" noWrap sx={{ color: h.muted ? CATPPUCCIN.faint : CATPPUCCIN.blue, fontWeight: 500, overflow: "hidden", textOverflow: "ellipsis", minWidth: 0 }}>{h.tool}</Box>}
+    <Box data-tq-work-pane="" sx={paneSx}>
+      {h && <Box sx={{ display: "flex", alignItems: "center", gap: 0.7 }}>
+        {h.live && <Box component="span" sx={{ width: 6, height: 6, borderRadius: "50%", flexShrink: 0, bgcolor: ROLES.working.mark, ...breathe }} />}
+        {h.text && <Box component="span" sx={{ fontWeight: 600, color: h.you ? ROLES.you.ink : INK }}>{h.text}</Box>}
+        {!h.you && h.code && <Box component="span" sx={{ ...mono, ...oneLine, color: h.bad ? ROLES.bad.ink : ROLES.working.ink, fontWeight: 600 }}>{h.code}</Box>}
+        {h.said && <Box component="span" sx={oneLine}>{h.said}</Box>}
         <Box sx={{ flex: 1 }} />
-        {h.t && <Box component="span" sx={{ color: CATPPUCCIN.faint, fontWeight: 400 }}>{h.t}</Box>}
-      </Box>
+        {h.t && <Box component="span" sx={{ color: FAINT, flexShrink: 0 }}>{h.t}</Box>}
+      </Box>}
+      {h?.you && h.code && <Box sx={{ ...mono, color: INK, lineHeight: 1.45, overflowWrap: "anywhere", display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical", overflow: "hidden" }}>{h.code}</Box>}
+      {h?.bad && <Box sx={{ color: ROLES.bad.ink, lineHeight: 1.45 }}>{h.bad}</Box>}
       {!!todos.length && (
-        <Box sx={{ borderTop: `1px dashed ${CATPPUCCIN.surface}`, mt: 0.4, pt: 0.35 }}>
+        <Box sx={{ mt: h ? 0.4 : 0 }}>
           {fin ? (
-            <Box sx={{ color: CATPPUCCIN.green }}>✓ {work.n_done} of {work.n_todos} done{work.said ? <Box component="span" sx={{ color: CATPPUCCIN.faint }}> · {work.said.slice(0, 60)}</Box> : null}</Box>
+            <Box sx={{ color: ROLES.done.ink }}>✓ {work.n_done} of {work.n_todos} done{work.said ? <Box component="span" sx={{ color: FAINT }}> · {work.said.slice(0, 60)}</Box> : null}</Box>
           ) : (
             <>
-              {before > 0 && <Box sx={{ color: CATPPUCCIN.faint }}>✓ {before} done</Box>}
+              {before > 0 && <Box sx={{ color: FAINT }}>✓ {before} done</Box>}
               {rows.map((t, i) => (
-                <Box key={i} sx={{ display: "grid", gridTemplateColumns: "12px 1fr auto", gap: "0 6px", whiteSpace: "nowrap", overflow: "hidden",
-                  color: t.status === "now" ? CATPPUCCIN.fg : CATPPUCCIN.faint, opacity: t.status === "todo" ? 0.8 : 1 }}>
-                  <Box component="span" sx={{ textAlign: "center", color: t.status === "done" ? CATPPUCCIN.green : TERM_TONE[t.status] }}>{TERM_MARK[t.status] || "○"}</Box>
-                  <Box component="span" sx={{ overflow: "hidden", textOverflow: "ellipsis", color: t.status === "now" ? CATPPUCCIN.yellow : "inherit" }}>{t.text}</Box>
-                  <Box component="span" sx={{ color: CATPPUCCIN.faint, fontSize: 9 }}>{t.status === "now" ? `${work.n_done + 1}/${work.n_todos}` : ""}</Box>
+                <Box key={i} sx={{ display: "grid", gridTemplateColumns: "12px 1fr auto", gap: "0 6px", color: t.status === "now" ? INK : FAINT, fontWeight: t.status === "now" ? 600 : 400 }}>
+                  <Box component="span" sx={{ textAlign: "center", color: t.status === "todo" ? FAINT : t.status === "done" ? ROLES.done.mark : ROLES.working.mark }}>{TERM_MARK[t.status] || "○"}</Box>
+                  <Box component="span" sx={oneLine}>{t.text}</Box>
+                  <Box component="span" sx={{ color: FAINT, fontWeight: 400 }}>{t.status === "now" ? `${work.n_done + 1} of ${work.n_todos}` : ""}</Box>
                 </Box>
               ))}
-              {hidden - (before || 0) > 0 && <Box sx={{ color: CATPPUCCIN.faint }}>+{hidden - (before || 0)} more</Box>}
+              {hidden - (before || 0) > 0 && <Box sx={{ color: FAINT }}>+{hidden - (before || 0)} more</Box>}
             </>
           )}
         </Box>
       )}
       {!!files.length && (
-        <Box sx={{ borderTop: `1px dashed ${CATPPUCCIN.surface}`, mt: 0.4, pt: 0.4, display: "flex", flexWrap: "wrap", gap: "3px 4px", alignItems: "center" }}>
-          <Box component="span" sx={{ color: CATPPUCCIN.faint, mr: 0.25 }}>{fin ? "touched" : "holding"}</Box>
+        <Box sx={{ mt: h || todos.length ? 0.6 : 0, display: "flex", flexWrap: "wrap", gap: "4px", alignItems: "center" }}>
           {files.map((f) => (
-            <Tooltip key={f.path} title={f.path} arrow>
-              <Box component="span" sx={{ display: "inline-flex", alignItems: "center", gap: 0.5, px: 0.6, borderRadius: 0.75, lineHeight: 1.5,
-                bgcolor: isHot(f.last) ? "#2a2f4a" : CATPPUCCIN.surface, color: f.late ? CATPPUCCIN.peach : isHot(f.last) ? CATPPUCCIN.blue : CATPPUCCIN.dim }}>
-                {isHot(f.last) && <Box component="span" sx={{ width: 5, height: 5, borderRadius: "50%", bgcolor: CATPPUCCIN.blue, ...breathe }} />}
-                {fileName(f.path)}{f.n > 0 && <Box component="span" sx={{ color: CATPPUCCIN.faint }}>×{f.n}</Box>}
+            <Tooltip key={f.path} title={`${f.path}${f.n > 0 ? ` - changed ${f.n === 1 ? "once" : `${f.n} times`}` : ""}`} arrow>
+              <Box component="span" sx={{ ...mono, ...oneLine, maxWidth: "100%", px: 0.7, borderRadius: 0.9, lineHeight: "18px", bgcolor: "var(--tq-panel, #fffdfb)", border: `1px solid ${BORDER}`,
+                color: f.late ? ROLES.info.ink : isHot(f.last) ? ROLES.working.ink : DIM }}>
+                {fileName(f.path)}
               </Box>
             </Tooltip>
           ))}
-          {more > 0 && <Box component="span" sx={{ color: CATPPUCCIN.faint }}>+{more}</Box>}
+          {more > 0 && <Box component="span" sx={{ color: FAINT }}>+{more}</Box>}
         </Box>
       )}
-      {flag && <Box sx={{ color: CATPPUCCIN.red, whiteSpace: "normal", lineHeight: 1.45, mt: 0.35 }}>✗ {flag.text}</Box>}
+      {flag && <Box sx={{ color: ROLES.bad.ink, lineHeight: 1.45, mt: 0.35 }}>✗ {flag.text}</Box>}
     </Box>
   );
 };
@@ -1349,7 +1371,7 @@ export const FilterPills = ({ options, value, onChange }) => (
             fontWeight: on ? 700 : 500, lineHeight: 1.4, userSelect: "none", whiteSpace: "nowrap",
             bgcolor: on ? c.bg : "transparent", color: on ? c.fg : DIM,
             border: `1px solid ${on ? c.bd : "transparent"}`,
-            boxShadow: on ? "0 1px 2px rgba(30,50,38,.08)" : "none",
+            boxShadow: on ? PICKED : "none",
             transition: "all .15s", "&:hover": on ? {} : { bgcolor: "var(--tq-inset, #eae5dd)", color: "var(--tq-text, #2b2a26)" } }}>
           {o.label ?? (o || "all")}
           {/* the count is a BADGE, not the last word of the label - glued on with a space,

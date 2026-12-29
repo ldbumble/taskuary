@@ -1262,6 +1262,50 @@ def ingest_own_message(store, msg: dict, why: str, keep_unmatched: bool = True) 
     if store.message_exists(msg['external_id']) or bind_sent(store, msg): return 0
     from . import agentchannels
     if agentchannels.swallows(store, msg): return 0          # a chat bound to an agent: the owner's line there was the agent's (heard)
+    # ...HIS LINE WAITS FOR WHAT IT ANSWERS TO HAVE A TASK (the owner, 2026-12-28): hours of a chat read back at once, hers were still with triage
+    # while his were filed on the spot - on the chat's last task, closed that noon. It is kept now and filed as she is (file_waiting)
+    if keep_unmatched and _unjudged(store, msg):
+        store.add_message(_own_row(msg, None, {WAITS: {'why': why, 'quoted': msg.get('quoted')}})); return 1
+    return _file_own(store, msg, why, keep_unmatched)
+
+
+WAITS = 'own_waits'               # the key in his line's MailMetaJson while an earlier line of its chat is with triage
+def _unjudged(store, msg: dict) -> bool:
+    "Is a line said to him before chat line `msg` still with triage?"
+    from .ingest import is_chat
+    return bool(is_chat(msg) and (c := msg.get('conversation_id')) and store._one(
+        "SELECT 1 x FROM message WHERE ConversationId=? AND Status='triaging' AND IFNULL(SentAt,'')<=?", (c, msg.get('sent_at') or '9')))
+
+
+def file_waiting(store, conv: str):
+    "His lines of chat `conv` that waited on triage, each filed once no line before it is with triage (ingest.drain, after each it judged)."
+    for r in store._rows("SELECT * FROM message WHERE ConversationId=? AND Status='context' AND TaskId IS NULL AND MailMetaJson LIKE ? ORDER BY SentAt, MessageId",
+                         (conv, f'%"{WAITS}"%')) if conv else ():
+        meta = _meta(r); w = meta.pop(WAITS, None) or {}
+        msg = {'external_id': r['ExternalId'], 'channel': r['Channel'], 'conversation_id': conv, 'source_name': r['SourceName'], 'subject': r['Subject'],
+               'from_email': r['FromEmail'], 'sent_at': r['SentAt'], 'body': r['BodyText'], 'own_text': r['OwnText'], 'source_link': r['SourceLink'],
+               'quoted': w.get('quoted'), 'mail_meta': meta}
+        if _unjudged(store, msg): continue
+        store._exec('UPDATE message SET MailMetaJson=? WHERE MessageId=?', (json.dumps(meta) if meta else None, r['MessageId']))
+        _file_own(store, msg, w.get('why') or '', mid=r['MessageId'])
+
+
+def _own_row(msg: dict, tid, meta: dict = None) -> dict:
+    meta = {**(msg.get('mail_meta') or {}), **(meta or {})}
+    return {'TaskId': tid, 'ExternalId': msg['external_id'], 'ConversationId': msg.get('conversation_id'),
+            'Channel': msg['channel'], 'SourceName': msg.get('source_name'),
+            'Subject': msg.get('subject'), 'FromName': 'You', 'FromEmail': msg.get('from_email'),
+            'SentAt': msg.get('sent_at'), 'BodyText': msg.get('body'),
+            'OwnText': msg.get('own_text') or None,
+            # ...and whom it went to, as an arrival keeps them (ingest): a forward to Gail on Erin's thread is no answer to Erin
+            **({'RecipientsJson': json.dumps({'to': list(msg.get('to') or []), 'cc': list(msg.get('cc') or [])})}
+               if msg.get('to') or msg.get('cc') else {}),
+            'SourceLink': msg.get('source_link'), 'Status': 'context', 'Direction': 'out',   # yours: outgoing (X1)
+            'MailMetaJson': json.dumps(meta) if meta else None}
+
+
+def _file_own(store, msg: dict, why: str, keep_unmatched: bool = True, mid: int = None) -> int:
+    "His own line on the task it answers, that task told of it. `mid`: the row it already has (file_waiting)."
     conv, body = msg.get('conversation_id'), (msg.get('body') or '').strip()
     on = [s['task_id'] for s in store.snapshots() if conv and conv in s['conversation_ids']]
     # TASKUARY READING BACK ITS OWN SEND is filed on the task whose card sent it, by the card's own record (walk 12, 2026-11-23): filed by
@@ -1278,16 +1322,8 @@ def ingest_own_message(store, msg: dict, why: str, keep_unmatched: bool = True) 
         tid = ((on[0] if on else None) or store.task_for_conversation(conv, msg.get('subject'))
                or drafted_letter(store, {'Subject': msg.get('subject'), 'RecipientsJson': json.dumps({'to': list(msg.get('to') or []), 'cc': list(msg.get('cc') or [])})}))
     if not tid and not keep_unmatched: return 0
-    mid = store.add_message({'TaskId': tid, 'ExternalId': msg['external_id'], 'ConversationId': conv,
-                             'Channel': msg['channel'], 'SourceName': msg.get('source_name'),
-                             'Subject': msg.get('subject'), 'FromName': 'You', 'FromEmail': msg.get('from_email'),
-                             'SentAt': msg.get('sent_at'), 'BodyText': msg.get('body'),
-                             'OwnText': msg.get('own_text') or None,
-                             # ...and whom it went to, as an arrival keeps them (ingest): a forward to Gail on Erin's thread is no answer to Erin
-                             **({'RecipientsJson': json.dumps({'to': list(msg.get('to') or []), 'cc': list(msg.get('cc') or [])})}
-                                if msg.get('to') or msg.get('cc') else {}),
-                             'SourceLink': msg.get('source_link'), 'Status': 'context', 'Direction': 'out',   # yours: outgoing (X1)
-                             'MailMetaJson': json.dumps(msg.get('mail_meta')) if msg.get('mail_meta') else None})
+    if mid is None: mid = store.add_message(_own_row(msg, tid))
+    elif tid: store.arrive(mid, tid)
     sent = store.get_message(mid) or {}
     if not ours: retire_draft_answered_elsewhere(store, tid, sent)
     if not tid: return 1

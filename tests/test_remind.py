@@ -254,3 +254,16 @@ class AfterTheDueDayTests(unittest.TestCase):
         self.assertTrue(remind.waiting(s.get_task(t)), 'warn, never refuse')
         self.assertIn('due', out.get('warn') or '')
         self.assertFalse(remind.set_reminder(s, t, 'tomorrow').get('warn'), 'warned for a day before it is due')
+
+
+def test_a_time_said_with_its_zone_is_read_there():
+    "An agent's check-back, 2026-12: 'December 24, 2026 at 3:31 AM Eastern' was no day this could read."
+    from zoneinfo import ZoneInfo
+    now = datetime(2026, 12, 20, 12, 0)
+    here = lambda z, *a: f"{datetime(*a, tzinfo=ZoneInfo(z)).astimezone().replace(tzinfo=None):%Y-%m-%d %H:%M:%S}"
+    for said, z, a in (('December 24, 2026 at 3:31 AM Eastern', 'America/New_York', (2026, 12, 24, 3, 31)), ('Dec 24 at 3:31 am (ET)', 'America/New_York', (2026, 12, 24, 3, 31)),
+                       ('2026-12-24 15:30 PST', 'America/Los_Angeles', (2026, 12, 24, 15, 30)), ('Dec 24 9am UTC', 'UTC', (2026, 12, 24, 9, 0)),
+                       ('Dec 24 9 am Central time', 'America/Chicago', (2026, 12, 24, 9, 0))):
+        assert remind.parse(said, now) == here(z, *a), said
+    assert remind.parse('Dec 24 9am', now) == '2026-12-24 09:00:00'
+

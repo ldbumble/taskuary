@@ -76,6 +76,10 @@ TABLE = {
     # the agent is asked which, and the delete that names it is judged as any other - its task's own runs, his is his card
     'delete_unread':     Rule(NEVER, 'it deletes files without saying which ones',
                               "Put the delete on the command line with its exact path (rm <full path>): this task's own files go at once, anything else is a card for the owner."),
+    # ...and of that data, where the tasks work: no sign-in is there, and an agent one folder up from its own was told there was (his tasks,
+    # 2026-12-28: 31 of them stopped on it) - judge names the task's own folders after it
+    'other_work':        Rule(NEVER, "it is outside this task's own folders, where other tasks' work is kept",
+                              "A finished file of any task is read from the outputs folder."),
     'secret':            Rule(NEVER, "where sign-ins and keys are kept is never read or changed by an agent - not even with the owner's yes",
                               "Go on with the task from what it holds; what only the owner has is one question to him in the task."),
     'signature':         Rule(NEVER, "his saved signature is placed only by Taskuary's own sign-form door",
@@ -122,22 +126,24 @@ def spend_limit(store):
     except ValueError: return 0.0
 
 
-def spent(store, tid) -> float:
-    "About what this task's calls have spent so far, in dollars."
+def spent(store, tid, action: str = '') -> float:
+    "About what this task's calls have spent so far, in dollars - or its calls of `action` alone."
     if not str(tid or '').isdigit(): return 0.0
     out = 0.0
     for r in store._rows("SELECT Detail FROM audit WHERE EntityType='task' AND EntityId IN (?,?) AND Action=?", (int(tid), str(tid), SPENT)):
-        try: out += float(json.loads(r.get('Detail') or '{}').get('usd') or 0)
+        try:
+            d = json.loads(r.get('Detail') or '{}')
+            if not action or d.get('type') == action: out += float(d.get('usd') or 0)
         except (TypeError, ValueError): continue
     return round(out, 4)
 
 
-def spend(store, tid, action: str, actor: str = 'taskuary') -> None:
-    "Write down that a call of `action` ran for task `tid` - nothing for one that spends nothing, or with no task."
+def spend(store, tid, action: str, actor: str = 'taskuary', usd=None) -> None:
+    "Write down that a call of `action` ran for task `tid`, at `usd` where its answer said - nothing for one that spends nothing, or with no task."
     from .scopes import SPENDS
     a = str(action or '').strip().lower()
-    if a not in SPENDS or not str(tid or '').isdigit(): return
-    try: store.audit('task', int(tid), SPENT, actor, detail={'type': a, 'usd': SPENDS[a]})
+    if not (usd := SPENDS.get(a) if usd is None else usd) or not str(tid or '').isdigit(): return
+    try: store.audit('task', int(tid), SPENT, actor, detail={'type': a, 'usd': usd})
     except Exception as e: logger.warning(f'presspolicy: task {tid} - what {a} spent was not written down - {e}')
 
 

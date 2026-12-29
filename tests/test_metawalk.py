@@ -84,6 +84,13 @@ def test_mail_that_lands_as_he_moves_on_is_brought_to_him_and_closes_nothing(w, 
     assert s.get_task(tid)['Status'] == 'open' and on(c)['item']['tid'] == tid and on(c)['id'] != f['id'] and on(c)['note'] == 'new'
 
 
+def test_a_message_still_with_triage_keeps_its_conversations_task_open(w, monkeypatch):
+    s, c = w
+    tid = task(s, 'Scanner is down'); mail(s, 'Scanner is down', 'c1', tid, body='It is solved.'); mail(s, "Scanner is down", "c1", None, '2026-12-27 09:00:00', 'Thanks!', status='triaging')
+    go(c, 'begin'); f = on(c); assert f['item']['tid'] == tid; over(monkeypatch)
+    go(c, 'move', f['id']); assert s.get_task(tid)['Status'] == 'open' and 'still being sorted' in str(next(r for r in read(c)['talk'] if r['id'] == f['id'])['came'])
+
+
 def test_words_to_the_agent_of_what_is_on_his_table_let_the_walk_go_on(w, monkeypatch):
     s, c = w
     tid = task(s, 'Scanner is down'); mail(s, 'Scanner is down', 'c1', tid); go(c, 'begin'); assert on(c)['item']['tid'] == tid

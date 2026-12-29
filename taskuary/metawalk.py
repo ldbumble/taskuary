@@ -161,6 +161,8 @@ def _held(store, tid, f) -> str:
     "Why task `tid`, on his table as `f`, is not over - '' where nothing on record says so (taskstate.unfinished), on it or on another its conversation is on."
     talk = _talk(store, tid)
     if max((m['MessageId'] for m in talk), default=0) != f.get('heard'): return 'more was said in the same conversation since you were shown it'
+    # ...a line no task has yet is filed on this one, and closed it raises no row for what came before it closed (processing_unread.filed_news)
+    if any(m['Status'] in ('triaging', 'error') for m in talk): return 'a message in the same conversation is still being sorted'
     for i in dict.fromkeys([tid, *(m['TaskId'] for m in talk if m['TaskId'])]):
         if why := taskstate.unfinished(store, i): return why + (f' on {task_ref(i)}, the same conversation' if i != tid else '')
     return ''

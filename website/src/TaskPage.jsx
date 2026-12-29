@@ -1892,7 +1892,7 @@ export default function TaskPage({ taskId: asked, made = null, listRow = null, o
           <Typography sx={{ fontSize: 12, color: DIM }}>{k}</Typography>
           <Typography sx={{ fontSize: 13.5, color: INK, lineHeight: 1.5, overflowWrap: "anywhere", whiteSpace: "pre-wrap" }}>{v}</Typography></Box>)}
         {(src.links || []).map((l) => <Link key={`${l.href}${l.label}`} href={l.href} underline="hover" data-tq-cite={l.href}
-          onClick={(e) => { e.preventDefault(); openAppLink(l.href); }} sx={{ display: "block", fontSize: 13, color: "var(--tq-link, #55697a)" }}>{l.label} ↗</Link>)}
+          onClick={(e) => { e.preventDefault(); openAppLink(l.href); }} sx={{ display: "block", fontSize: 13, color: "var(--tq-link, #55697a)" }}>{l.label} ↗{l.quote && <Box component="span" sx={{ display: "block", color: DIM, fontSize: 12.5, overflowWrap: "anywhere" }}>“{l.quote}”</Box>}</Link>)}
         {src.edit && <Link href={src.edit.href} underline="hover" data-tq-made-edit="" onClick={(e) => { e.preventDefault(); openAppLink(src.edit.href); }}
           sx={{ display: "block", fontSize: 12.5, color: "var(--tq-link, #55697a)", mt: 0.4 }}>{src.edit.label} ↗</Link>}
       </Box>; };
@@ -2461,7 +2461,7 @@ export default function TaskPage({ taskId: asked, made = null, listRow = null, o
               {/* ...and on the table it says WHICH item is coming (a rail row clicked cold draws its frame at the click - AssistantView surface) */}
               {selected ? <Box sx={{ display: "grid", justifyItems: "center", gap: 1 }}><CircularProgress size={20} />
                 {canvas && !!title && <Typography data-tq-task-loading-title="" sx={{ fontSize: 13, color: DIM, textAlign: "center", px: 2 }}>{title}</Typography>}</Box>
-                : <Empty>{"The task you open will show here — its messages, its session, its history."}</Empty>}
+                : <Empty title="The task you open will show here">Its messages, its session, its history.</Empty>}
             </Box>
           ) : (
             <>

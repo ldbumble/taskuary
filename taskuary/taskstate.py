@@ -136,7 +136,7 @@ def _standing(store, tid, key: str = None) -> dict:
     from . import checkback, waiton, watch
     t = store.get_task(int(tid)) or {}
     out = {'waits_on': None, 'who': '', 'what': [], 'since': None, 'next': None, 'closed': not t or t.get('Status') in ('done', 'dropped'),
-           'them': [], 'check': None, 'rids': [], 'watch': '', 'left': []}
+           'them': [], 'check': None, 'rids': [], 'watch': '', 'left': [], 'checking': False}
     if out['closed']: return out
     out['watch'] = watch.line(store, t)          # ...what a watch on it waits for, whoever's move it is now
     cb, w = checkback.of_task(t), waiton.on_them(store, t)
@@ -157,7 +157,7 @@ def _standing(store, tid, key: str = None) -> dict:
     if active := [c for c in cards if c['state'] in ('handed', 'pressed')]:
         return {**out, 'waits_on': 'agent', 'what': [c['what'] for c in active]}
     if his: return {**out, 'waits_on': 'you', 'what': [card.NOT_CONFIRMED], 'rids': [r for c in his for r in c['rids']]}
-    if cb and str(cb['at']) <= f'{datetime.now():%Y-%m-%d %H:%M:%S}': return {**out, 'waits_on': 'agent', 'what': [f"its check-back: {cb['what']}"], 'since': cb['at']}
+    if cb and str(cb['at']) <= f'{datetime.now():%Y-%m-%d %H:%M:%S}': return {**out, 'waits_on': 'agent', 'what': [f"its check-back: {cb['what']}"], 'since': cb['at'], 'checking': True}
     # ...their line came in and its agent has not read it to a turn's end: the agent's move, the wait still standing (waiton.settle)
     if (a := next((x for x in w if x['answered']), None)):
         return {**out, 'waits_on': 'agent', 'what': [f"{a['who']}'s reply to read"], 'since': a['answered'].get('CreatedAt')}
@@ -692,7 +692,17 @@ def _status(store, t: dict, k: str, queued) -> dict:
             out = {**words('chat_done'), 'spins': False, **(debate.not_agreed(store, t if 'AgentPair' in t else store.get_task(t['TaskId'])) if t.get('Status') != 'done' else {})}
     # ...A TURN THAT ENDED IS ALL THAT IS KNOWN OF AN OPEN TASK'S AGENT (the owner, 2026-12-27): "agent finished" is said of a task it closed
     elif k == 'agentdone' and t.get('Status') != 'done': out.update(word=lanes.word('chat_done'), hint=lanes.hint('chat_done'))
-    return out
+    return {**out, **_check_words(store, t, k)}
+
+
+def _check_words(store, t: dict, k: str) -> dict:
+    """THE TIME ITS AGENT COMES BACK IS ITS STATUS (the owner, 2026-12-28: "this should be saying checking back if there is a proposed check back
+    time" - his row read "waiting to start" between the hour it named and its start): {word, hint} while nothing nearer waits, else {}."""
+    from . import checkback, remind
+    if k not in (*CHAT_DONE, 'queued') or t.get('Status') == 'done' or not (cb := checkback.of_task(t)): return {}
+    st = standing(store, t['TaskId'], k)
+    if st['checking']: return {'word': 'checking back', 'hint': cb['what']}
+    return {'word': f"checks back {remind.when(cb['at'])}", 'hint': cb['what']} if k != 'queued' and st['waits_on'] is None else {}
 
 
 def owed(t: dict, key: str) -> bool:

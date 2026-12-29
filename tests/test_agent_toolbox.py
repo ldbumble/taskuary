@@ -828,6 +828,17 @@ class EverySessionGetsThem(unittest.TestCase):
         self.assertNotIn(guard.TASK_HDR, open(f, encoding='utf-8').read())
 
 
+def test_a_call_with_its_fields_filled_in_is_never_answered_with_a_blank_form_of_itself():
+    "His tasks, 2026-12: a mailbox that refused was answered `call read_mailbox {\"folder\": \"<folder>\"}` - the agent filled it in and called again, 18 times."
+    from taskuary import agenttools as at
+    said = lambda name, a: at.failed(name, ValueError('the mailbox did not answer'), a)
+    for name, a in (('read_mailbox', {'folder': 'inbox', 'query': 'ledger'}), ('read_message', {'id': 5}), ('propose', {'kind': 'reply', 'text': 'Thursday works.'})):
+        assert at.SAME_CALL in said(name, a) and '<' not in said(name, a), said(name, a)
+    # ...one that left a field out is still shown it
+    assert '"what"' in said('check_back', {'when': 'tomorrow'})
+
+
+
 if __name__ == '__main__': unittest.main()
 
 
@@ -1811,6 +1822,15 @@ class TheCardIsNamedOneWay(unittest.TestCase):
         verdicts.decide(self.s, self.s.get_review(ray), 'reject')
         self.assertTrue(self.done(b))
 
+    def test_a_to_do_stays_with_the_card_that_names_it_when_a_turn_starts_after_it(self):
+        "A press wakes a turn between two cards: the to-do the first one names was tied to the second (a test that failed once in a while, 2026-12-28)."
+        from taskuary import card
+        b = self.todo('Email Paula the dates')
+        paula = self.email('paula@northwind.example', 'Hi Paula - the dates. Alex', todo=b)
+        ray = self.email('ray@northwind.example', 'Hi Ray - the dates too. Alex')
+        self.s._exec("UPDATE review SET CreatedAt='2026-01-01 09:00:00' WHERE ReviewId=?", (paula,))
+        self.assertEqual(card.tie(self.s, self.tid, b, time.time() - 60), [paula]); self.assertNotEqual(paula, ray)
+
     def test_the_todo_a_card_does_names_the_email_it_is(self):
         "`slot` folds into `todo`: the to-do an email does is the email triage listed, filled - never a second one beside it."
         from taskuary import slots
@@ -1881,7 +1901,10 @@ class TheShapeMakesTheRightCard(unittest.TestCase):
         self.assertNotIn('deploy', p, 'a push is the agent\'s own git push: no deploy field')
         for gone in ('action', 'then'): self.assertNotIn(gone, p)
         # ...and what is read but never listed (the tool budget, 2026-11-28): a default Taskuary fills, an alias of a listed field, a kind's own shape
-        for read in ('cwd', 'repo', 'prompt', 'changes'): self.assertNotIn(read, p)
+        for read in ('repo', 'prompt', 'changes'): self.assertNotIn(read, p)
+        # ...but the checkout a pull request is made from: with none known a call without it is refused, and an agent that was not shown the field left it
+        # out and tried again (12 jobs done by real Claude, 2026-12-28)
+        for named in ('cwd', 'number'): self.assertIn(named, p)
         self.assertNotIn('propose_land', tools)
         d = agenttools.TOOLS['propose'][1]
         self.assertLess(len(d), 2600)
@@ -2762,6 +2785,10 @@ class EveryToolAnswersInOneShape(TheServer):
             said, err = tool(self.tid, 'propose', **ex)
             self.assertNotIn('was not given', said); self.assertEqual(_checked('propose', said, err), [])
             if k == 'setting': self.assertFalse(err, said)
+            # ...a door's own refusal keeps the kind - but a push, whose way on is the agent's own shell and never this card again
+            # ...and one refused with nothing in its shown call to change is never handed back as the way on
+            elif k == 'git': self.assertIn('run it there', _parts(said)['next'], said)
+            elif _parts(said)['next'] == agenttools.SAME_CALL: pass
             else: self.assertIn(f'"kind": "{k}"', _parts(said)['next'] or f'"kind": "{k}"', said)          # ...a door's own refusal keeps the kind
         said, _ = tool(self.tid, 'propose', action='run_tool', text='SELECT 1')        # ...an old session's act, the same
         self.assertIn('`type` was not given', said); self.assertIn('"kind": "system"', said)
@@ -3123,3 +3150,19 @@ def test_a_call_while_a_card_waits_and_a_card_call_draw_the_card_alone():
         agenttools.rpc({'jsonrpc': '2.0', 'id': 2, 'method': 'tools/call', 'params': {'name': 'search_messages', 'arguments': {'query': 'x'},
                                                                                        '_meta': {'claudecode/toolUseId': 'toolu_R'}}}, lambda n, a: 'Found 3.', (), tid, None, s)
     assert _steps(s, tid) == {}
+
+
+def test_a_refusal_never_hands_back_the_call_it_refused():
+    """Codex's test of why agents spin (2026-12-28): a refusal that named its own next step could name the very call just made."""
+    a = {'kind': 'git', 'how': 'merge'}
+    assert agenttools._same_call('call propose {"kind": "git", "how": "merge"}', 'propose', a)
+    assert not agenttools._same_call('call propose {"kind": "git", "how": "merge", "number": "7"}', 'propose', a)
+    assert not agenttools._same_call('call my_task {}', 'propose', a) and not agenttools._same_call('commit the fix first', 'propose', a)
+
+
+def test_git_that_could_not_count_is_not_a_branch_with_nothing_on_it(monkeypatch):
+    from taskuary import agents, ci
+    plan = {'cwd': 'C:/x', 'repo': 'org/app', 'branch': 'fix', 'base': 'main'}
+    for said, want in (('', 'git could not compare fix with main'), ('0', 'nothing committed on fix')):
+        monkeypatch.setattr(agents, '_git', lambda cwd, *a, said=said: said if a[0] == 'rev-list' else '')
+        assert ci.pr_why(plan).startswith(want)

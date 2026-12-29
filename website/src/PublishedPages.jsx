@@ -251,7 +251,7 @@ const asPicture = (f) => isPicture(f) || !!f?.is_image;
 export const FileDialog = ({ file, files = null, onClose }) => asPicture(file)
   ? <PictureDialog file={file} files={files?.filter(asPicture)} onClose={onClose} /> : <FileBox file={file} onClose={onClose} />;
 function FileBox({ file, onClose }) {
-  const [, save] = useSave();
+  const [err, save, saved] = useSave();
   useOverlay(!!file, onClose, { typeThrough: true });
   if (!file) return null;
   return (
@@ -262,6 +262,8 @@ function FileBox({ file, onClose }) {
         <IconButton size="small" aria-label="Close" onClick={onClose}><CloseIcon fontSize="small" /></IconButton>
       </DialogTitle>
       <DialogContent dividers sx={{ p: 0, minHeight: 240 }}>
+        {err && <div className="tq-published-note" data-tq-file-error="">{err}</div>}
+        {saved && <div className="tq-published-note" data-tq-file-saved="">{saved}</div>}
         {file.missing ? <div className="tq-published-note">It is not in this task's files any more.</div> : <Preview page={file} />}
       </DialogContent>
     </Dialog>

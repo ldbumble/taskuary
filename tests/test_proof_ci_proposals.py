@@ -404,6 +404,13 @@ class CiLoopTests(unittest.TestCase):
         s.audit('task', tid, 'pr_opened', 'agent', 'agent', {'repo': 'o/r', 'number': 7})
         self.assertIn('o/r #7', self.check(s, tid)[1])
 
+    def test_checks_held_behind_a_card_say_when_they_ended(self):
+        "His chat, 2026-12-28: checks that ended at 6:25 waited behind a merge card and read, at 7:19, as if they had just come."
+        from datetime import datetime, timedelta, timezone
+        s = armed(MemoryStore()); tid = self._task_with_pr(s); at = datetime.now(timezone.utc) - timedelta(minutes=54)
+        said = self.check(s, tid, at=at.isoformat())[1]
+        self.assertIn(f"GitHub's checks ended {at.astimezone():%b %d, %I:%M %p}".replace(' 0', ' '), said); self.assertNotIn('are in', said)
+
     def test_green_is_told_where_it_was_waited_for(self):
         s = armed(MemoryStore()); tid = self._task_with_pr(s)
         self.assertIsNone(self.check(s, tid, state='pending', pending=2, failed=[])[1])

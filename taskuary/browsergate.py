@@ -996,7 +996,7 @@ def _verdict(act: dict, v: dict | None, pg: dict, said: str, mine: bool = False)
     # a step cannot be undone: anything else it says so of waits for his press (rule_of)
     elif v.get('big') is not True and pg.get('pw'): v = {**v, 'irreversible': False}
     hold, why, kind = rule_of(v)
-    return {'hold': hold, 'what': what, 'why': why, **({'kind': kind} if hold and kind else {}), **({'pays': paid} if hold and (paid := pays(v)) else {})}
+    return {'hold': hold, 'what': what, 'why': why, **({'named': str(v['kind'])} if v.get('kind') and not kind else {}), **({'kind': kind} if hold and kind else {}), **({'pays': paid} if hold and (paid := pays(v)) else {})}
 
 
 # A PAYMENT'S CARD SAYS HOW MUCH, IN WHAT, AND TO WHOM (the owner, 2026-12-11: "paying is a card he presses"), as the page showed the guard - read
@@ -1284,15 +1284,19 @@ def _check(store, tid: int, sid: str, cmd: str, brain=None, cwd: str = '') -> di
         # seconds a box - four boxes a sign-up, thirteen sign-ups (the vendor walk, 2026-11-18)
         if typing(a) or line_break(store, tid, a, pg): continue
         # ...A CLICK THE AGENT SET UP FOR HIS PRESS (the `browser` tool's click with `wait`; walk 29: "let me review before you submit" had no road
-        # but to leave the form on the page) is that click's card, by what the control is - never judged, never run before his press
+        # but to leave the form on the page) is that click's card, by what the control is, whatever the judge says of it - its word is kept for the
+        # second look (yolo.goes), never a reason to run it with no card
         requested = a['verb'] == 'click' and (str(sid), control(a, pg).get('ref')) in WAITS
         # ...A BUTTON ITS ROUTINE ALLOWS (flow.may_click) is a card all the same, pressed for him (yolo) - judged first: a payment is his alone
         from . import flow
         allowed = flow.may_click(store, tid, pg['url'], a['verb'], control(a, pg))
-        if requested and not allowed: v = {'hold': True, 'what': target(a, pg) or _cmd(a), 'why': WAITS_WHY}
+        if vs is None: vs = iter(judge(store, [x for x in todo[i:] if not x.get('read') and not typing(x) and not line_break(store, tid, x, pg)], pg, brain, said=said))
+        v = next(vs)
+        # ...what the second look may press for him (yolo): all but money and words to people - by the judge's own word for it, big or not: a post
+        # it called not big, only past undoing, once went with no press (kind_of)
+        looked = (v.get('kind') or v.get('named')) not in ('money', 'speaks')
+        if requested and not allowed: v = {**v, 'hold': True, 'what': target(a, pg) or _cmd(a), 'why': WAITS_WHY}
         else:
-            if vs is None: vs = iter(judge(store, [x for x in todo[i:] if not x.get('read') and not typing(x) and not line_break(store, tid, x, pg)], pg, brain, said=said))
-            v = next(vs)
             # ...one the judge holds runs where his pressed card covers exactly it (covered) - what came of it read after it (marks, went)
             if v['hold'] and KIND.get(v.get('kind')) not in pp.FLOOR and (rc_ := covered(store, tid, pg, i, sid, a))[0] is not None:
                 if not rc_[1]: marks(store, tid, sid, pg); continue
@@ -1334,7 +1338,7 @@ def _check(store, tid: int, sid: str, cmd: str, brain=None, cwd: str = '') -> di
                                          # ...WITH THE TAB IT WAS HELD ON (held_tab): his press runs there, and only while that tab is on this page
                                          'url': (tab_ := _held_at(sid))[1] or pg['url'], **({'tab': tab_[0]} if tab_[0] else {}),
                                          'site': site, 'name': signin.named(pg.get('name') or site, sid), 'what': v['what'], 'why': v['why'], **({'cwd': cwd} if cwd else {}),
-                                         'keys': [step['key']], **({'routine_allows': True} if allowed else {}), **({'pays': v['pays']} if v.get('pays') else {}),
+                                         'keys': [step['key']], **({'routine_allows': True} if allowed else {}), **({'looked': True} if looked and not pg.get('pay') else {}), **({'pays': v['pays']} if v.get('pays') else {}),
                                          'fields': pg.get('fields') or [], **({'near': a['near']} if a.get('near') and v.get('kind') == 'deletes' else {}),
                                          **({'control': {'name': c['name'], 'role': c['role']}} if c.get('role') else {})}, 'agent')
             store.audit('task', tid, 'browser_act_held', 'taskuary', 'system', {'verb': a['verb'], 'site': site, 'why': v['why']})

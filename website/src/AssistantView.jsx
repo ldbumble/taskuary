@@ -31,7 +31,7 @@ import { burstsNow } from "./allDone.js";
 import { loadGeneral } from "./lazyGeneral.js";
 // the static demo's guided journey: nothing outside the demo build ever draws it, so nothing there fetches it
 const DemoJourney = DEMO ? lazyView(() => import("./DemoJourney.jsx")) : () => null;
-import { BACK, WALK, advisedIn, aimed, navEnd, onPressed, onPressing, press as pressRow, walkMove, leaveRow, rowNow, rowDrawable, rowReady, rowTable, useHosted, useRowHold, useRowVerbs, useVerbs } from "./actionRow.js";
+import { BACK, WALK, advisedIn, aimed, heldToItem, navEnd, onPressed, onPressing, press as pressRow, walkMove, leaveRow, rowNow, rowDrawable, rowReady, rowTable, useHosted, useRowHold, useRowVerbs, useVerbs } from "./actionRow.js";
 import { afterRead, aheadChat, aheadTask, feedTasks, forgetTasks, heldName, heldTask, keepOpen, lookAgain, prefetchTask, recRead, touchTask, warmTasks, watchReads, watchRecs } from "./taskDetail.js";
 import { pageAhead } from "./pageAhead.js";
 import { hint as btnHint, howFar, label as btn, liveVerb, verbOfRow } from "./buttons.js";
@@ -1630,7 +1630,7 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
   useEffect(() => {
     const gate = (e) => {
       const b = e.target?.closest?.("button, [role=button], [role=menuitem]");
-      if (!b || b.closest("[data-tq-rail]") || !b.closest(".tq-asst-col, [role=menu], .MuiPopover-paper")) return;
+      if (!heldToItem(b)) return;
       const item = b.closest("[data-tq-canvas-item]")?.getAttribute("data-tq-canvas-item") || currentRef.current?.key || "";
       if (!aimed(item, e)) { e.stopPropagation(); e.preventDefault(); }
     };

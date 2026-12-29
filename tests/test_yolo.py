@@ -68,6 +68,23 @@ class RoutineClicks(unittest.TestCase):
             self.assertEqual((rv['Status'], self.ran), ('pending', []), why)
         with mock.patch('taskuary.gate.theirs', return_value=True): self.assertFalse(self.flow.may_click(self.s, self.tid, self.URL, 'click', {'role': 'button', 'name': 'Clock In'}))
 
+    def test_a_click_is_looked_at_like_every_other_act_and_only_the_big_ones_wait(self):
+        """The owner, 2026-12-28: "isnt' every approve card supposed to be approved by ai now ... besdies for the big actions?" - no click was ever
+        looked at: a stage deleted, a form saved, each was his press."""
+        chat = lambda: self.s.create_task({'Title': 'Tidy the pipeline', 'Kind': 'general', 'Status': 'open'}, 'o')
+        deletes, saves = {'big': True, 'kind': 'deletes', 'sure': True, 'irreversible': True}, {'big': False, 'sure': True, 'irreversible': False}
+        def go(says, wait=False, yes=True, **page):
+            self.ran.clear()
+            with mock.patch.object(yolo, 'check', return_value={'yes': yes, 'why': 'It is the job.'}): return self.click(tid=chat(), says=says, wait=wait, **page)[1]
+        past, unread = {'big': False, 'sure': True, 'irreversible': True}, {'big': None, 'sure': False, 'irreversible': False}
+        for says, wait in ((deletes, False), (deletes, True), (saves, True), (past, False), (unread, False)):
+            rv = go(says, wait); self.assertEqual((rv['Status'], self.ran), ('approved', [['click', '@e4']]), (says, wait))
+        big = [{'big': True, 'kind': k, 'sure': True, 'irreversible': True} for k in ('money', 'speaks')] + [{'big': False, 'kind': 'speaks', 'sure': True, 'irreversible': True}]
+        for says in big:
+            for wait in (False, True): self.assertEqual((go(says, wait)['Status'], self.ran), ('pending', []), (says, wait))
+        self.assertEqual((go(deletes, yes=False)['Status'], self.ran), ('pending', []), 'the look said no'); self.assertEqual(go(saves, True, pay=True)['Status'], 'pending')
+        with mock.patch('taskuary.llm.build_llm', return_value=None): self.assertFalse(yolo.check(self.s, chat(), [go(deletes, yes=False)])['yes'], 'no model to look: his')
+
     def test_a_run_of_it_runs_without_asking_from_the_start(self):
         "A scheduled routine runs without asking by default. Mail triggers and explicit approval instructions still ask."
         def on(**k):
@@ -681,6 +698,14 @@ class OneYesADeploy(unittest.TestCase):
         with mock.patch('taskuary.llm.ask_json', return_value=SimpleNamespace(data={'approve': True, 'why': 'Part of the task.'})):
             rv = self.ask('bash merge_deploy.sh')
         p = json.loads(rv['DraftText']); self.assertEqual(rv['Status'], 'pending'); self.assertIn('ship', p['kinds']); self.assertIn('merge', p['what'].lower())
+
+    def test_a_merge_asked_for_as_him_says_it_waits_because_it_merges(self):
+        "The owner's live app, 2026-12-28: a merge waited, rightly, and its card said only that it needed his sign-in."
+        cmd = 'gh pr merge 13 --repo northwind/portal --merge'
+        with mock.patch.object(sg, 'as_him', return_value=(None, '')), mock.patch('taskuary.sandbox.on', return_value=True):
+            sg.check(self.s, self.tid, 'propose', cmd, 'PowerShell', str(self.dir), about='CI passed.', hold=True, steps=[])
+        rv = self.s._rows("SELECT * FROM review WHERE TaskId=? AND Kind='action' ORDER BY ReviewId", (self.tid,))[-1]; p = json.loads(rv['DraftText'])
+        self.assertEqual((rv['Status'], p['what']), ('pending', 'merge a pull request')); self.assertIn('ships your work', p['why']); self.assertNotIn('sign-in', p['why'])
 
     def test_through_the_real_road_the_commit_is_pressed_for_him_and_says_so(self):
         from taskuary import card

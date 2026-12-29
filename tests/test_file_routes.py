@@ -321,6 +321,21 @@ class FileRoutesTests(unittest.TestCase):
         self.assertEqual(desktop.safe_name('..\\..\\x:y.txt'), 'x_y.txt')
         self.assertEqual((desktop.safe_name('..'), desktop.safe_name('')), ('download', 'download'))
 
+    def test_a_file_on_a_card_downloads_as_any_other_does(self):
+        """The owner, 2026-12-28: Download on a draft's zip did nothing. The page's HEAD was answered 405, a link carries only the page's cookie, which
+        this address did not take, and the window refused it as no file of Taskuary's. The cookie reads that file and changes nothing."""
+        from taskuary import verdicts
+        from taskuary import guard
+        rid = server.store.add_review({'TaskId': self.tid, 'Kind': 'draft_reply', 'DraftText': 'Please review.', 'Status': 'pending'})
+        verdicts.attach(server.store, rid, 'Review pack.zip', b'PK-payload', 'owner')
+        url, q, c = f'/api/reviews/{rid}/attachment', {'name': 'Review pack.zip'}, TestClient(server.app, headers={'X-Taskuary-Token': ''})
+        self.assertEqual(c.get(url, params=q).status_code, 401)
+        c.cookies.set(server.FILE_COOKIE, TestClient(server.app).get('/api/tasks').cookies[server.FILE_COOKIE])
+        self.assertEqual(c.head(url, params=q).status_code, 200)
+        self.assertEqual(c.get(url, params={**q, 'download': 'true'}).content, b'PK-payload')
+        self.assertEqual(c.delete(url, params=q).status_code, 401)
+        self.assertTrue(guard.is_file(url)); self.assertFalse(guard.is_file(f'{url}/../decide')); self.assertFalse(guard.is_file(f'/api/reviews/{rid}/decide'))
+
     def test_the_window_saves_only_its_own_servers_files_under_a_name_that_shows_what_it_is(self):
         """Red team #3: save_download carries the owner's header, and the page hands it any address a link names - an agent's link to
         /api/settings?download=true saved his settings into Downloads, another loopback port got his token, and `invoice\u202efdp.html` and

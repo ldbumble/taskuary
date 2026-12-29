@@ -50,6 +50,15 @@ test("an Advisor's idea is what it noticed and what to do; what it rests on is i
   assert.deepEqual(src.rows, [["Why", "the same amount twice"]]);
 });
 
+test("an idea carries what it looked at, folded under it: each thing it opened a link, its words never read as markup", () => {
+  const card = { title: "The ledger runs two days behind", action: { type: "lookout", next_step: "Ask Payworth why.",
+    research: [{ text: "Searched mail for [posting]: 6 messages" }, { text: "Opened Ledger close", ref: "msg9" }, { text: "" }] } };
+  const last = typed(ideaView(card), "text").at(-1).props;
+  assert.equal(last.fold, "What it looked at · 2");
+  assert.equal(last.text, "- Searched mail for \\[posting\\]: 6 messages\n- [Opened Ledger close](#msg=9)");
+  assert.ok(typed(ideaView({ ...card, action: { ...card.action, research: [] } }), "text").every((e) => !e.props.fold), "nothing looked at, no line for it");
+});
+
 test("a look's idea says the thread it is about and its person, as the look saved them - and an attachment it cites opens as its mail", () => {
   // the owner, 2026-11-25: "Draft a reply on the existing thread asking for allowlist confirmation" - whose thread, to whom? A look's idea has no
   // `mid` (it was raised on no one mail); what it is about is the newest message it cites (lookout._about: `on`)

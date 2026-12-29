@@ -400,6 +400,11 @@ def needs_model(t: str) -> bool:
 # thinking before it writes, so a 400-token triage came back with no message at all - read as a refused format, then as an error with
 # no reason, and a connected Vertex AI sorted no mail (2026-10-15). Once more with this much room; empty after that says so.
 ROOM = 8000
+# ...and more where a card's models all write that much: HIPAA AI's gateway models think inside the same limit, and Advisor ideas, report summaries and
+# routine checks were cut at 8,000 with the answer half written (the owner, 2026-12-28: "why is long hipaa ai answer being cut off"). A limit, never a
+# spend: only what is written is paid for, and what a call can write before it times out (READ_TIMEOUT). Other providers have models that refuse a limit above their own 8k
+GATEWAY_ROOM = 16000
+def room_of(t: str) -> int: return GATEWAY_ROOM if t == 'hipaa_ai' else ROOM
 # ...and an answer CUT SHORT by its thinking is no answer either: the HIPAA AI gateway's Gemini spent 360 of the Assistant's 380 tokens
 # reasoning and handed back 16 words with finish_reason 'length' - "Tell me what you'd like the routine to do-what", a CALL cut at
 # `{"params` - and the chat showed the stub (the owner, 2026-11-09). A route seen thinking is asked with ROOM from then on.
@@ -1886,7 +1891,7 @@ def make_llm(t, cfg: dict, key: str):
         # endpoint refused a format is remembered, so every mail after the first asks only what it takes.
         fmts = [{'type': 'json_schema', 'json_schema': json_schema(want)}, {'type': 'json_object'}] if want else []
         where = (urls[0], model, json.dumps(want, sort_keys=True) if want else '')
-        if thinking_key in _THINKS: max_tokens = max(max_tokens, ROOM)
+        if thinking_key in _THINKS: max_tokens = max(max_tokens, room_of(t))
         def ask():
             try: return asked()
             except _ImageRefused:
@@ -1914,13 +1919,13 @@ def make_llm(t, cfg: dict, key: str):
                     _LOW_UNTIL.pop(thinking_key, None)
                     thin = ''
                     continue
-                if str(e) == 'length' and max_tokens < ROOM: max_tokens = ROOM; continue
+                if str(e) == 'length' and max_tokens < room_of(t): max_tokens = room_of(t); continue
                 if str(e) == 'length' and not adapted and not thin and ek not in _NO_EFFORT and str(effort or '').lower() not in ('low', 'minimal', 'none'):
                     recovered = thinking_key in _THINKS
                     thin = 'low'; continue
                 if str(e) != 'length' and spent < 3: continue
                 if str(e) == 'length':
-                    raise OutOfRoom(ROOM_LINE.format(name=card_name(t), model=words(model) or 'model', room=ROOM)) from None
+                    raise OutOfRoom(ROOM_LINE.format(name=card_name(t), model=words(model) or 'model', room=room_of(t))) from None
                 raise NoAnswer(f"The AI stopped before it answered: {card_name(t)}'s {words(model) or 'model'} sent back nothing (it stopped on '{e}') - "
                                "pick another model on its card") from None
     # THE MODEL'S OWN WEB SEARCH, through the gateway (the owner, 2026-11-09: "why can't the model itself do web search?"): LiteLLM's

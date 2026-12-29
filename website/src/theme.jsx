@@ -140,6 +140,9 @@ export const TASK_STATUS_COLORS = {
 // WHAT STANDS OVER THE PAGE (appTheme.css --tq-lift*): one edge, one shadow by height, one scrim - warm ink, not the old green
 const LIFT_EDGE = "var(--tq-lift-edge, #dcd6cd)", LIFT = "var(--tq-lift, 0 8px 24px rgba(38,37,33,.14))", LIFT_HIGH = "var(--tq-lift-high, 0 24px 60px rgba(38,37,33,.22))",
   LIFT_SIDE = "var(--tq-lift-side, -12px 0 40px rgba(38,37,33,.14))", SCRIM = "var(--tq-scrim, rgba(38,37,33,.32))";
+// ...AND WHAT STANDS ON IT: a card at rest, the picked one of a few, and whatever the pointer is on (appTheme.css)
+export const REST = "var(--tq-rest, 0 1px 2px rgba(38,37,33,.04))", PICKED = "var(--tq-picked, 0 1px 2px rgba(38,37,33,.08))",
+  RISE = "var(--tq-rise, 0 2px 8px rgba(38,37,33,.09))";
 
 export const createAppTheme = (mode = "light") => createTheme({
   palette: {
@@ -198,7 +201,7 @@ export const createAppTheme = (mode = "light") => createTheme({
         root: { textTransform: "none", fontWeight: 600, fontSize: 12.5, borderRadius: 8,
           whiteSpace: "nowrap", flexShrink: 0 },
         contained: ({ theme, ownerState }) => ({
-          boxShadow: "none", "&:hover": { boxShadow: "0 2px 8px rgba(47,107,79,.25)" },
+          boxShadow: "none", "&:hover": { boxShadow: RISE },
           "&.Mui-disabled:is([aria-busy=true], :has(.MuiCircularProgress-root))": {
             backgroundColor: theme.palette[ownerState.color]?.main, color: theme.palette[ownerState.color]?.contrastText,
           },
@@ -258,11 +261,11 @@ export const selSx = { fontSize: 12.5, bgcolor: "var(--tq-panel, #fff)", borderR
   "&:hover .MuiOutlinedInput-notchedOutline": { borderColor: "var(--tq-border, #d8cfbe)" },
   "&.Mui-focused .MuiOutlinedInput-notchedOutline": { borderColor: ACCENT } };
 export const card = { bgcolor: PANEL, border: `1px solid ${BORDER}`, borderRadius: 2, p: 1.5,
-  boxShadow: "0 1px 2px rgba(30,50,38,.04)" };
+  boxShadow: REST };
 // Double-border frame: a soft gray mat around a white card (layered, Linear/Arc-style).
 // Use for the big detail surfaces - review panel, task detail - so they read as raised.
 export const frame = { p: 0.75, bgcolor: "var(--tq-inset, #eae5dd)", border: "1px solid var(--tq-border, #dad4cb)", borderRadius: 3,
-  boxShadow: "0 14px 44px rgba(30,50,38,.12)" };
+  boxShadow: "0 14px 44px rgba(38,37,33,.12)" };
 // THE TASK CARD'S TWO PIECES (the cleanup, 2026-10-06). A LABEL is sentence case at the small size, never 9px spaced-out
 // capitals - those read as noise, not as structure. A STEP is a section of the one card, divided by a hairline, never a
 // bordered card inside a card.
@@ -272,7 +275,7 @@ export const frameInner = { bgcolor: PANEL, border: `1px solid ${BORDER}`, borde
 
 export const hoverable = {
   transition: "box-shadow .15s, border-color .15s",
-  "&:hover": { borderColor: "var(--tq-border, #d8cfbe)", boxShadow: "0 2px 8px rgba(47,107,79,.10)", cursor: "pointer" },
+  "&:hover": { borderColor: "var(--tq-border, #d8cfbe)", boxShadow: RISE, cursor: "pointer" },
 };
 // Feed entrance: quiet slide-up fade, staggered per row by animationDelay at the call site.
 export const fadeIn = {

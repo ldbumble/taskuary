@@ -57,8 +57,10 @@ def test_a_read_outside_the_task_runs_and_taskuarys_own_data_is_a_wall_that_says
     got, cards = _ask('', 'claude', kind='read', file_path=str(Path.home() / 'Documents' / 'q3-figures.xlsx'))
     assert got[0] == gate.ALLOWED and cards == [], ('a read outside runs (the owner, 2026-11-30 #1)', got, cards)
     from taskuary import config
-    got, cards = _ask('', 'claude', kind='read', file_path=str(config.home() / 'config.toml'))
-    assert got[0] == gate.REFUSED and cards == [] and got[1].startswith(gate.NOT_RUN_SAID) and gate.NEVER_INSTEAD in got[1], got
+    p = str(config.home() / 'config.toml')
+    got, cards = _ask('', 'claude', kind='read', file_path=p)
+    assert got[0] == gate.REFUSED and cards == [] and got[1].startswith(gate.NOT_RUN_SAID), got
+    assert p in got[1] and str(config.home() / 'scratch' / 'outputs') in got[1], ('the path refused, and the folders open to the task', got)
 
 
 def test_a_desktop_press_on_a_task_not_yet_his_desktops_is_his_card_and_says_so():

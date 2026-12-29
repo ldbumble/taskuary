@@ -81,7 +81,7 @@ def _holding(store, tid, n: str, say: dict) -> dict:
         held = {i['ItemId'] for i in store.batch_items(tid) if i['State'] != 'ended' and i.get('Sha') and batch.pull(i.get('Link'))
                 and github.holds(tok, repo, head['sha'], i['Sha'])}
         methods = github.repo_info(tok, repo).get('methods') or []
-    except Exception as e: raise ValueError(f'#{n} could not be read on GitHub ({str(e)[:200]}), so no card was raised. Next: ask again in a moment') from e
+    except Exception as e: raise ValueError(f'#{n} could not be read on GitHub ({str(e)[:200]}), so no card was raised. Next: the card needs that pull request read, so it goes up once GitHub answers for it') from e
     if head.get('state') != 'open': raise ValueError(f'#{n} is not open on GitHub - no card was raised for it')
     if lack := [num(i) for i in one if i['ItemId'] not in held]:
         raise ValueError(f"#{n} does not hold {', '.join(lack)} as reviewed, so no card was raised. Next: merge it into that branch - or, where he left "

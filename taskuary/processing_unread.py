@@ -751,6 +751,8 @@ def fold_fyi_threads(cards: list) -> list:
 # colleague's Teams line filed onto his OPEN task was drawn in its chat, its agent read it and answered - and an FYI row said it again, and Next
 # opened the task he was on. Triage's one decision is whether a line belongs to a task; where it does and the task is open, the task's row and
 # its agent have it - no second row. A closed task has no row on the rail and no agent on it, so this row is the only place it shows.
+# ...and only what came AFTER it closed (his live app, 2026-12-28: a mail his agent had read and answered on the open task came back as an FYI the
+# moment he marked the task done).
 FILED = 'filed:'
 FILED_SINCE = 'fyi_filed_since'     # what was filed before this shipped is not raised now: 84 rows on the owner's rail at once
 
@@ -769,6 +771,7 @@ def filed_news(store, now, *, include_read=False, keys=None, days=14, through=No
             (SELECT r.VerdictJson FROM route r WHERE r.MessageId=m.MessageId AND r.VerdictJson IS NOT NULL ORDER BY r.RouteId DESC LIMIT 1) AS Verdict
         FROM message m JOIN task t ON t.TaskId=m.TaskId
         WHERE m.Status='filed' AND t.Status IN ('done','dropped') AND IFNULL(m.Direction,'in')='in' AND IFNULL(m.Channel,'') NOT IN (%s) AND replace(m.CreatedAt,'T',' ')>=?
+          AND replace(m.CreatedAt,'T',' ')>=replace(IFNULL(t.ClosedAt,''),'T',' ')
         %s ORDER BY m.MessageId""" % (','.join('?' * len(OWN_CHANNELS)), bound), (*OWN_CHANNELS, floor, *((through, through) if through else ())))
     own = own_addresses(store)
     rows = [r for r in rows if filed_is_news(store, r, own)]

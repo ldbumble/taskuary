@@ -621,7 +621,7 @@ export const workingLine = (parts, label, { slow = "", ...o } = {}) => {
   const line = working_(parts, label, o);
   return slow && !o.ask ? (line ? `${line.replace(/…$/, "")} · ${slow}` : slow) : line;
 };
-const working_ = (parts, label, { starting = false, later = false, ask = "", thinking = "", open = false, now = 0 } = {}) => {
+const working_ = (parts, label, { starting = false, later = false, ask = "", pressed = null, thinking = "", open = false, now = 0 } = {}) => {
   if (ask) return ask;
   // the newest thing the turn did: its last step, or an edit made after it (an edit is a part of its own, editRow)
   const newest = (parts || []).flatMap((p) => (p.type === "work" ? (p.steps || []).map((st) => ({ st, row: String(label(st) || "") }))
@@ -633,6 +633,9 @@ const working_ = (parts, label, { starting = false, later = false, ask = "", thi
   // no step of its own to name, the line is "" and the page draws the shimmer bar alone
   if (newest?.edit?.running) return say(newest.edit.summary, "");
   if (newest?.st?.status === "running") {
+    // ...a call whose card he has answered asks for nothing: what that press is doing, or no words ("Asking for your yes - 27m" stood under the
+    // command he had approved, 2026-12-29)
+    if (pressed != null) return pressed;
     const line = say(newest.row.split(/\r?\n/)[0].trim(), ""), s = waited(newest.st, now);
     return s && line ? `${line.replace(/…$/, "")} - ${elapsedText(s * 1000)}` : line;
   }

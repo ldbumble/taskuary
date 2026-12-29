@@ -29,3 +29,10 @@ test("the chat reads it from the task's status", () => {
   assert.match(src, /SlowCtx\.Provider value=\{list\?\.State\?\.slow/);
   assert.match(src, /slow(: | = )React\.useContext\(SlowCtx\)/);   // ...read on every render (ConvTurn), handed to the working line
 });
+
+test("a call whose card he answered never says it asks for his yes: what his press runs, else no words", () => {
+  const parts = [{ type: "work", steps: [{ status: "running", label: "Asking for your yes", at: 1 }] }, { type: "card" }], now = 1663000;
+  assert.match(workingLine(parts, label, { now }), /^Asking for your yes - 27m/);
+  assert.equal(workingLine(parts, label, { now, pressed: "Running the command" }), "Running the command");
+  assert.equal(workingLine(parts, label, { now, pressed: "" }), "");
+});

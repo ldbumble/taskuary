@@ -27,9 +27,6 @@
 /* THE CHAT'S ROWS ON ONE SHEET (chatGlide.js), cut at the scroller's end: moved as it glides, they make the chat no longer. It reaches into the
    scroller's foot room, and on under the room over the box, so a row coming up is seen from the box's edge */
 .tq-sheet { display: flex; flex-direction: column; flex: none; min-width: 0; overflow-y: clip; padding-bottom: calc(var(--tq-working-row) + var(--tq-step-gap) + var(--tq-foot-gap)); margin-bottom: calc(-1 * (var(--tq-working-row) + var(--tq-step-gap))); }
-/* ...the box as it was, drawing in to one line (landLine.boxDrawsIn) */
-.tq-box-shell { position: absolute; box-sizing: border-box; border: 1px solid var(--tq-border, #d5d0c7); background: var(--tq-panel, #fff); border-radius: 13px; box-shadow: 0 2px 8px #39352d0b; pointer-events: none; }
-.tq-aui-composer[data-tq-draws-in] { position: relative; border-color: transparent; background: none; box-shadow: none; }
 /* Keep the real bubble in the accessibility tree while its copy is visible. */
 [data-tq-in-air] { opacity: 0; animation: none !important; }
 @media (prefers-reduced-motion: no-preference) {
@@ -159,7 +156,6 @@
 .tq-aui-composer { width: 100%; margin: 0 auto; min-height: 40px; display: flex; flex-wrap: nowrap; align-items: center; gap: 5px; padding: 6px 7px; border: 1px solid var(--tq-border, #d5d0c7); background: var(--tq-panel, #fff); border-radius: 13px; box-shadow: 0 2px 8px #39352d0b; }
 .tq-aui-input { flex: 1; min-width: 0; resize: none; border: 0; outline: 0; background: transparent; color: var(--tq-text, #292824); font: inherit; font-size: 13px; line-height: 1.45; padding: 5px 5px; overflow-x: hidden; white-space: pre-wrap; overflow-wrap: anywhere; }
 .tq-aui-input::placeholder { color: var(--tq-muted, #767168); }
-/* ...its height, cap and scroll are the one box's for every door (growBox.jsx, growBox.css) */
 .tq-aui-send { width: 34px; height: 34px; flex: 0 0 34px; border: 0; border-radius: 9px; display: grid; place-items: center; cursor: pointer; color: white; background: #738275; }
 .tq-aui-send:disabled { cursor: default; opacity: .4; }
 /* ...the faint line under the box, in the app's own type. A turn or a line that FAILED is not one: it is the failed step's own note (agentStepRows.css

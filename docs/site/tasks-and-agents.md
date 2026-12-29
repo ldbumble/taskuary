@@ -83,8 +83,8 @@ same and leaves the task open; when the line is tight it folds into the **▾** 
 | Mail, chat, anything else | ✉️ **ready to send** | Sends your reply |
 
 If the act is refused, nothing is sent. Merging or closing the pull request on GitHub yourself counts as answering
-it: the card goes, and the task waits for your **Mark done**. The buttons are yours, so **Agents may push / deploy** does not have to be on - that
-switch is about what an agent may do. A task an agent finished before this existed gets its card on the next sync.
+it: the card goes, and the task waits for your **Mark done**. The buttons are yours, so they work whatever Authority you gave
+the connection - that is about what an agent may do. A task an agent finished before this existed gets its card on the next sync.
 A session you started yourself is yours to complete: the agent is told so, and if it says it is
 finished anyway its sentence is filed on the task and the task stays open until you mark it done.
 

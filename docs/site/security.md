@@ -114,7 +114,7 @@ one, and a stranger's session cannot run it.
   anything.
 - On a repository you connect, an agent working for you can push, comment and open pull requests without asking
   (a merge or a release waits for your press), because connections start at full authority. Set the connection to *read* and
-  each of those waits for your press. A force-push always waits.
+  each of those waits for your press, except a push to a working branch. A force-push always waits.
 
 **Someone else's words are marked in the prompt.** A trusted sender's message, the conversation it
 sits in and triage's reading of them reach the agent between `⟦` and

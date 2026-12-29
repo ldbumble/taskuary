@@ -74,7 +74,7 @@ class ThreadChangeReplans(unittest.TestCase):
                                 'from_email': 'ray@northwind.example', 'sent_at': '2026-11-03 10:10'}), intent='fyi')
         told.assert_not_called()                                                           # nothing wakes it while a card waits
         self.assertFalse(turnend.starting(s, tid)); self.assertIsNone(s.get_dispatch(tid), 'and no turn is queued under the card')
-        self.assertTrue(chatlog.card_waits(s, tid)); self.assertEqual(proposals.written_past(s, tid), set(), 'the card stands lit: no message moved the chat past it')
+        self.assertTrue(chatlog.card_from(s, tid)); self.assertEqual(proposals.written_past(s, tid), set(), 'the card stands lit: no message moved the chat past it')
         self.assertEqual(ingest.code_of(ingest.asked(s, tid)), 'card')
         with mock.patch.object(general, 'to_agent', return_value='told') as told:
             self.assertTrue(verdicts.decide(s, s.get_review(rid), 'reject', None, None, 'owner')['ok'])

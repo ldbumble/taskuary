@@ -1522,7 +1522,6 @@ def handed(store, tid: int, at: float = None) -> None:
 
 
 TRIAGE_HOLD = 60.0               # seconds a message still in triage holds later ones by the box (came_in)
-def card_waits(store, tid: int) -> bool: return card_from(store, tid) is not None
 def _card_rows(store, tid: int) -> list:
     "The review rows of the cards of the one line that wait in task `tid`'s chat."
     from . import cardqueue, proposals

@@ -75,7 +75,7 @@ def test_a_mail_that_comes_in_while_he_edits_a_card_waits_by_the_box_and_is_hear
     assert w.s.get_review(a)['Status'] == 'pending' and a not in proposals.written_past(w.s, w.tid), 'her mail moves nothing past the card'
     assert rows(got) == before, f'nothing written above or below the waiting card: {rows(got)}'
     assert f'm:{mid}' in [p['id'] for p in got.get('pending') or []], 'her mail waits by the box'
-    assert chatlog.card_waits(w.s, w.tid) and cardrow.waiting(w.s, w.tid), 'every road reads the card waiting: nothing the agent writes is drawn'
+    assert chatlog.card_from(w.s, w.tid) and cardrow.waiting(w.s, w.tid), 'every road reads the card waiting: nothing the agent writes is drawn'
     out = w.press(a)
     assert out.get('ok') is not False and w.net.posted == ['The ledger portal is live.'], f'the press runs the post as shown: {out}'
     assert len(w.woken) == 1, f'woken once, by the settle: {w.woken}'

@@ -1148,3 +1148,18 @@ def test_a_turn_that_failed_is_filed_whether_or_not_its_adapter_lived(world, mon
     assert until(lambda: ends) and until(lambda: not t.busy) and ends == [True] and t.alive == (how == 'error')
 
 
+@pytest.mark.parametrize('times', [1, 99])
+def test_a_conversation_that_would_not_open_just_now_is_opened_again_before_it_is_given_up(world, monkeypatch, times):
+    """The loop review, 2026-12-28: any error of a resume - a busy file - threw the conversation away and told him it was gone. It is opened once more; one
+    that still will not open lets his task go on afresh, and says that, never "gone"."""
+    from taskuary import acp
+    s, tid, repo = world; real, n = acp.ACPClient.request, []
+    monkeypatch.setenv('FAKE_ACP_RESUME', '1')
+    def request(self, m, *a, **k):
+        if m == 'session/resume' and not n.append(1) and len(n) <= times: raise acp.ACPAgentError('session/resume: Internal error - EBUSY: resource busy or locked')
+        return real(self, m, *a, **k)
+    monkeypatch.setattr(acp.ACPClient, 'request', request)
+    t = open_(s, tid, repo, seed='carry on with the totals', resume='sess_old'); assert idle(t) and t.alive
+    said, notes = [x for k, x in t.history if k == 'said'][-1], [c['Body'] for c in s.list_comments(tid)]
+    assert 'carry on with the totals' in said and len(n) == 2 and agents.GONE_LINE not in notes
+    assert (t.ext_id == 'sess_old', agents.SHUT_LINE in notes) == ((True, False) if times == 1 else (False, True)), (t.ext_id, notes)

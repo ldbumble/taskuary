@@ -1716,6 +1716,7 @@ def _acp_sig(launch: dict, cwd, env: dict) -> tuple:
 # only the CLI's own "No conversation found with session ID: ..." and the turn never ran): where the caller can carry the task over to a fresh
 # one (`fresh_if_gone`), a resume the agent refuses opens a new conversation, said in one plain line, and the client says so (`fresh_from`)
 GONE_LINE = 'Started a fresh session - the old one was gone.'
+SHUT_LINE = 'Started a fresh session - the old one would not open again.'      # ...it may still be there: refused twice for another reason (_acp_open)
 # ...ON EVERY ROAD (the general chat's ACP and command-line turns, a coding pane's terminal): the CLI's own words for a conversation it no longer
 # has - a message format, read as structure (claude 2.1.326's; codex's, out of its binary) - never shown, said instead as GONE_LINE (said_afresh)
 _GONE = re.compile(r'No conversation found with session ID|No saved session found with ID|no rollout found for (?:thread|conversation) id|thread not found:', re.I)
@@ -1723,7 +1724,7 @@ def gone(text) -> bool: return bool(_GONE.search(str(text or '')))
 
 class Gone(RuntimeError):
     "The CLI no longer has the conversation the turn resumed: nothing ran, and the caller carries the task over to a fresh one (general.Session)."
-    def __init__(self, resume=''): super().__init__(GONE_LINE); self.resume = resume or ''
+    def __init__(self, resume='', line=GONE_LINE): super().__init__(line); self.resume = resume or ''
 
 def said_afresh(store, task_id, line: str = GONE_LINE) -> None:
     "The one plain line every road says when its conversation was gone and a fresh one carries the task on - Taskuary's note, never the CLI's error."
@@ -1823,14 +1824,15 @@ def prime_adapters(wait: float = PRIME_AFTER) -> list:
 _prime_adapters = prime_adapters      # ...the real one, for its own test (tests/conftest.py turns priming off for every server a test starts)
 
 
-def _acp_open(name: str, launch: dict, cwd, env: dict, resume, timeout, trace, fresh_if_gone: bool = False, base: dict = None):
+def _acp_open(name: str, launch: dict, cwd, env: dict, resume, timeout, trace, fresh_if_gone: bool = False, base: dict = None, again: bool = False):
     """A connected session, ready for a prompt: started, initialized, the conversation opened (resumed where there is one),
     its mode, model and effort set. ACPStartError for anything before the session exists - nothing has run, so run_cli tries once
     more, then says so. `base`: the environment with nothing of this task in it - given, claude's adapter runs on it (one started
-    ahead where there is one) and the task's own part rides with its session."""
+    ahead where there is one) and the task's own part rides with its session. `again`: the second try at a conversation that would not reopen."""
     # ...EACH PHASE OF A START TIMED, in the log (the owner, 2026-11-22: "still takes 40 seconds" under "Waiting for the agent to start"): spawn,
     # connect, session - so where a slow start spends its seconds is read, never guessed
     t0, at, tid = time.time(), {}, (env or {}).get('TASKUARY_TASK') or None
+    given = launch, env
     from .agenttools import acp_servers, own_file
     mcp = acp_servers(env) if launch.get('mcp') else []          # ...the task's own, before a spare's base environment stands in for it
     # ...or, where its CLI starts none of those, the file of its own it reads them from - there for as long as this session is (own_file)
@@ -1862,8 +1864,16 @@ def _acp_open(name: str, launch: dict, cwd, env: dict, resume, timeout, trace, f
             if resume and (caps.get('loadSession') or client.can_resume()):
                 try: client.load_session(resume, cwd, mcp, meta=launch['meta'], dirs=launch.get('dirs'), system=launch.get('system'))
                 except acp_mod.ACPAgentError as e:
-                    if not fresh_if_gone or _SIGNED_OUT.search(str(e)): raise
+                    if not fresh_if_gone or failure_of(name, str(e)): raise          # ...a sign-in or a limit is no word on the conversation: kept
+                    # ...ONLY ITS CLI SAYS A CONVERSATION IS GONE (gone): refused for any other reason - a busy file, no answer in time - it is
+                    # opened once more on an adapter of its own, and what he said in it stands. Refused there too, his task still goes on: afresh,
+                    # said as that
+                    if not (over := gone(str(e))) and not again:
+                        logger.info(f'acp: {name} did not reopen {resume} ({str(e)[:160]}) - once more')
+                        client.close()
+                        return _acp_open(name, given[0], cwd, given[1], resume, timeout, trace, fresh_if_gone=True, base=base, again=True)
                     logger.info(f'acp: {name} could not reopen {resume} ({str(e)[:160]}) - a fresh conversation instead')
+                    client.fresh_line = GONE_LINE if over else SHUT_LINE
                     client.new_session(cwd, mcp, meta=launch['meta'], dirs=launch.get('dirs'), system=launch.get('system')); client.fresh_from = resume      # the caller says it once (said_afresh)
             else:
                 if resume: trace('progress', 'acp', f'{name} cannot reload a session; starting a fresh one')
@@ -2044,7 +2054,7 @@ def run_acp(profile: dict, prompt: str, trace, resume: str = None, cancel=None, 
     if isinstance(getattr(client, 'fresh_from', None), str) and not conv.turns:
         client.fresh_from = None
         if not keep: client.close()
-        raise Gone(resume)
+        raise Gone(resume, getattr(client, 'fresh_line', GONE_LINE))
     trace('prompt', 'prompt_sent_to_agent', prompt)
     trace('tool', 'cli', f"{name} over acp{' via ' + launch['adapter'] if launch['adapter'] else ''} cwd={cwd or os.getcwd()}"
                          + (f' resume={resume}' if resume else '') + (f' live={keep}' if keep else ''))

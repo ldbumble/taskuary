@@ -283,7 +283,7 @@ class ACPCoding(Session):
         from . import agents, terminal as term
         with self._qlock: self._q.insert(0, (term.afresh_seed(self.store, self.task_id, self.cwd, self.cli), True, [], None))
         self.resumed_from = ''
-        agents.said_afresh(self.store, self.task_id)
+        agents.said_afresh(self.store, self.task_id, getattr(self.client, 'fresh_line', agents.GONE_LINE))
 
     def _take_waiting(self) -> bool:
         """REOPENED FOR THE OWNER'S LINE, IT GOES STRAIGHT ON TO IT (the owner, 2026-11-10: "the agnt thing should show right away working"): an

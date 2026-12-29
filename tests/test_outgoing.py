@@ -261,6 +261,15 @@ def test_script_approval_only_covers_the_site_on_the_card(door):
     assert len(BIG) not in Site.got
 
 
+def test_a_file_cut_in_pieces_does_not_get_out_after_the_stop(door):
+    """A script posting a file 20 KB at a time was stopped, and then each second piece went by: 330 KB of 800 got out. After a stop only a page's
+    own request is let by; reading the site goes on."""
+    s, tid, cwd = door
+    for _ in range(40): go(b'x' * 20_000)
+    assert sum(Site.got) <= og.FREE + 20_000, sum(Site.got)
+    assert all(go()[0] == 200 for _ in range(30)), 'the site can still be read'
+
+
 def test_a_long_run_of_ordinary_requests_is_no_upload_and_small_pieces_unanswered_are_one(door):
     s, tid, cwd = door; d = og._DOOR
     assert not any(d.over(tid, 'pkgs.example', 1200) or d.over(tid, 'pkgs.example', -4000) for _ in range(2000)), 'an install: 2.4 MB of requests, each answered'

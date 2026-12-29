@@ -12,7 +12,7 @@ Two places see it, one rule (free) decides:
     push goes by: shellgate judged it (_pushing).
 
 What it does not stop:
-  - a file under FREE bytes sent by a script (and FREE // 2 more after each stop), a site and a script working together, a little at a time, and
+  - a file under FREE bytes sent by a script (and AFTER more at each stop), a site and a script working together, a little at a time, and
     words typed into a request;
   - a program that ignores the proxy settings it is given: a script's own socket or ssh, Windows PowerShell 5's web calls (only a firewall
     rule on the agents' user closes that). Of these acts() reads the ones named above where the line spells them, never inside a script;
@@ -27,6 +27,7 @@ from loguru import logger
 from . import presspolicy as pp, shellparse as sp
 
 SETTING = 'agents_outgoing_guard'
+AFTER = 4 * 1024                 # ...and once a site was stopped on the task: a page's own request still, never a file cut in pieces (40 of 20 KB got 330 KB out)
 FREE = 32 * 1024                # sent and not yet answered, per task and site: many requests' own size (a 1,286-package npm install peaked at 9.7 KB), never a file's
 # an agent's own AI, which every prompt goes up to: its CLI would stop on its first long one. (Claude Code's own usage log is the last)
 AI = ('anthropic.com', 'claude.ai', 'claude.com', 'openai.com', 'chatgpt.com', 'cursor.sh', 'githubcopilot.com', 'cloudcode-pa.googleapis.com',
@@ -372,15 +373,18 @@ class Door(socketserver.ThreadingTCPServer):
     daemon_threads, allow_reuse_address = True, False
     def __init__(self, store, task_of, port: int = 0):
         super().__init__(('127.0.0.1', port), _Carry)
-        self.store, self.task_of, self.sums, self.lock = store, task_of, {}, threading.Lock()
+        self.store, self.task_of, self.sums, self.cut, self.lock = store, task_of, {}, set(), threading.Lock()
 
     def over(self, tid: int, host: str, n: int) -> bool:
         """Bytes sent (n > 0) or answered (n < 0) on this task and site: is more than FREE now sent and unanswered? An answer cancels what was sent before
         it and is never credit for later (a page read first let an upload of its size through); nor do sent bytes only add up (that cut npm install).
-        What went over is not left standing: the requests after it have half of FREE to be answered in, so a stop never shuts a site to reading."""
+        What went over is not left standing: a request after it has AFTER to be answered in, so a stop never shuts a site to reading."""
+        at = tid, host
         with self.lock:
-            s = max(0, self.sums.get((tid, host), 0) + n); self.sums[tid, host] = FREE // 2 if s > FREE else s
-        return s > FREE
+            s = max(0, self.sums.get(at, 0) + n); over = s > (AFTER if at in self.cut else FREE)
+            if over: self.cut.add(at)
+            self.sums[at] = 0 if over else s
+        return over
 
 
 def stopped(host: str) -> str:

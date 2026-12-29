@@ -156,11 +156,19 @@
 /* THE ONE BOX HE TYPES IN IS A PAGE WITH ITS TOOLS UNDER IT (the owner, 2026-12-29: "If you type multiple lines, it's just not clean"): beside two lines
    the paperclip, the pills, the mic and Send stood halfway down, and the words kept a column between them. The words have its whole width; under
    them the paperclip and what goes with them at the left, the mic, the AI and Send at the right. The same at every width and at every door (New, a
-   task's chat, Continue), and the same height empty, full or with ten pills: nothing over it moves */
+   task's chat, Continue), with one pill or ten */
 .tq-aui-composer { width: 100%; margin: 0 auto; min-height: 40px; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 5px; padding: 10px 7px 6px; border: 1px solid var(--tq-border, #d5d0c7); background: var(--tq-panel, #fff); border-radius: 13px; box-shadow: 0 2px 8px #39352d0b; }
 .tq-aui-input { flex: 1; min-width: 0; resize: none; border: 0; outline: 0; background: transparent; color: var(--tq-text, #292824); font: inherit; font-size: 13px; line-height: 1.45; padding: 5px 5px; overflow-x: hidden; white-space: pre-wrap; overflow-wrap: anywhere; }
 /* ...its room over and under is the box's own, so it scrolls by whole lines and none stands cut in half at the top */
 .tq-aui-composer > .tq-aui-input { order: -1; flex: 1 0 100%; height: 2lh; padding: 0 0 0 6px; }
+/* HE SEES WHAT HE WRITES, AND THE CHAT NEVER MOVES FOR IT: the browser itself sizes the box to his words, one line to six, then they scroll. Under a chat it
+   stands in a seat one line tall and grows up over the chat's end, so nothing he reads is pushed (.tq-box-seat). A browser that cannot keeps two lines */
+@supports (field-sizing: content) { .tq-aui-composer > .tq-aui-input { field-sizing: content; height: auto; min-height: 1lh; max-height: 6lh; } }
+.tq-box-seat { display: flex; flex-direction: column; justify-content: flex-end; position: relative; z-index: 1; height: calc(56px + 13px * 1.45); }
+@supports not (field-sizing: content) { .tq-box-seat { height: auto; } }
+.tq-box-seat > .tq-aui-composer { flex: none; }
+/* ...Send lights once there is something to send, at every door */
+.tq-aui-composer:has(> .tq-aui-input:placeholder-shown):not(:has([data-tq-file-chip])) > .tq-aui-send[data-tq-send] { opacity: .4; }
 .tq-aui-composer > .tq-aui-input + * { margin-left: auto; }
 .tq-aui-composer > :has(> [data-tq-switch-ai]) { max-width: calc(100% - 112px); }      /* ...the AI's name gives way before Send leaves the line */
 .tq-aui-composer > .tq-aui-attachments:has(> [data-tq-file-err]) { order: -2; flex: 1 0 100%; padding-left: 4px; }      /* why a file failed is read whole, on a line of its own */

@@ -1,5 +1,7 @@
-/* Reserve two lines from the first paint. A long draft scrolls only inside
-   the field. Keep its wrapping width stable when a scrollbar appears. */
+/* Reserve two lines from the first paint; where the browser can size a field to
+   its words, the one box takes one line to six (generalWorkspace.css). A long
+   draft scrolls only inside the field, and never moves the conversation. Keep
+   its wrapping width stable when a scrollbar appears. */
 .tq-grow {
   box-sizing: border-box;
   height: calc(2lh + 10px);

@@ -10,8 +10,6 @@ jobs:
       fail-fast: false
       matrix:
         what:
-          - ty:old:1440:light
-          - ty:old:390:light
           - ty:new:1440:light
           - ty:new:1440:dark
           - ty:new:390:light

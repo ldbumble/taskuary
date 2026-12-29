@@ -49,7 +49,7 @@ export default function DebatePicker({ choices, pair, change, busy, primary, swa
           <PickList name={role === "first" ? "Agent 1" : "Agent 2"} disabled={busy} value={choices.findIndex(c => same(c, pair[role]))} height={34} sx={{ display: "flex", mt: 0.5 }}
             onPick={(i) => change({ ...pair, [role]: choices[i] })}
             options={[{ value: -1, label: "Choose a model", disabled: true }, ...choices.map((c, i) => ({ value: i, label: c.label }))]} />
-        </div>)}}
+        </div>)}
       </Box>
       {debateBody(choices, pair)
         ? "Both agents share this task, its chat, files and tools. Each reviews the other's work adversarially, as long as it takes, until one of them agrees. Approvals and questions pause the conversation."

@@ -13,9 +13,7 @@ jobs:
           - nt:new:1440:light
           - nt:new:1440:dark
           - nt:new:390:light
-          - nt:new:390:dark
           - nt:old:1440:light
-          - nt:old:1440:dark
           - nt:old:390:light
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5

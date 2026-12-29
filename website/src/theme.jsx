@@ -259,7 +259,7 @@ export const createAppTheme = (mode = "light") => createTheme({
     // ONE SWITCH: a pill with its knob inside it, never Material's thin line under a big one. Its room is the one it had (40 by 24), so a press lands as before;
     // a colour given where it is drawn (viewSpec.css) is the pill's. The keyboard's ring goes round the pill: round the knob it was slate on slate
     MuiSwitch: { defaultProps: { size: "small", disableRipple: true }, styleOverrides: {
-      root: { width: 40, height: 24, padding: 3, "& .MuiSwitch-switchBase": { padding: 5 }, "& .MuiSwitch-thumb": { width: 14, height: 14 } },
+      root: { width: 40, height: 24, padding: 3, ".MuiFormControlLabel-labelPlacementEnd > &": { marginRight: 5 }, "& .MuiSwitch-switchBase": { padding: 5 }, "& .MuiSwitch-thumb": { width: 14, height: 14 } },
       switchBase: ({ theme }) => ({ "&:hover, &.Mui-checked:hover": { backgroundColor: "transparent" }, "&.Mui-focusVisible": { outline: "none" },
         "&.Mui-focusVisible + .MuiSwitch-track": { outline: `2px solid ${BRAND.ink}`, outlineOffset: 1 },
         "&.Mui-checked": { transform: "translateX(16px)" },

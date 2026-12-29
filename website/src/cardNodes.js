@@ -6,7 +6,7 @@
 // newest word of either read), and is exactly one node or none: {key, rid, type, reviews, past, waits, ask, went}. `key` is the card's for
 // life - waiting, pressed, set aside - so the card he pressed is the card that says what came of it, never one taken down and built again.
 import { isCardReview } from "./actionCard.js";
-import { isOpen, isPassed, isReplaced, isWent } from "./cardView.js";
+import { isOpen, isPassed, isReplaced, isWent, viewOf } from "./cardView.js";
 import { decidedAsk, heldGroups, isHeldStep } from "./reviewProposal.js";
 import { isUnsentReply } from "./taskLifecycle.js";
 
@@ -19,12 +19,14 @@ export const cardNodes = ({ reviews = [], reply = null, asks = [], inTurns = tru
     if (isPassed(r)) return { type: r.Kind === "slot" ? "letter" : "review", past: true };
     if (isReplaced(r)) return { type: "review", past: true };
     // ...ONE HE SAID NO TO IS STILL ITS CARD (the owner, 2026-12-04: a settled card keeps every option, greyed, his choice marked): Don't send
-    // marked where it stood, never a note of another size in its place
-    if (r.Kind === "slot") return isWent(r) || r.Status === "rejected" || (inTurns && pending(r)) ? { type: "letter", waits: pending(r) } : null;
+    // marked where it stood, never a note of another size in its place. EVERY PRESS OF HIS KEEPS IT, by its state and never by a list of verbs:
+    // Copy was in no such list, on the server and then here, and its card left the chat both times (his live app, 2026-12-28, 2026-12-29)
+    const pressed = viewOf(r).state === "done" || r.Status === "rejected";        // ...and one turned down by anybody, as it always did
+    if (r.Kind === "slot") return isWent(r) || pressed || (inTurns && pending(r)) ? { type: "letter", waits: pending(r) } : null;
     if (r.Kind === "action") return isCardReview(r) ? null : asked.has(r.ReviewId) ? { type: "review", waits: true, ask: true } : decidedAsk(r) ? { type: "review" } : null;
     if (reply && r.ReviewId === reply.ReviewId) return { type: "reply", waits: true };
     if (isUnsentReply(r)) return { type: "review", past: true };
-    return isWent(r) && r.ReviewId !== sentId ? { type: "review", went: true } : r.Status === "rejected" ? { type: "review" } : null;
+    return isWent(r) && r.ReviewId !== sentId ? { type: "review", went: true } : pressed && !isWent(r) ? { type: "review" } : null;
   };
   // ...a turn's held steps are one card (heldGroups): those the chat moved past, and those it did not
   const steps = reviews.filter(isHeldStep), group = (rs, past) => heldGroups(rs).map((g) => ({ type: "held", reviews: g.reviews, past, waits: !past && g.reviews.some(pending), ask: !past && g.reviews.some(pending) }));

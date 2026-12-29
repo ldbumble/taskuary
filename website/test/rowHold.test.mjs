@@ -53,3 +53,12 @@ test("a held row laid on other panes gives way to the new item's own buttons, gr
   const prev = { list: [{ id: "next", group: "next" }, { id: "done", group: "more", at: "s", laid: { open: "from" } }] };
   assert.ok(heldRow(prev, now).verbs.list.some((v) => v.id === "done" && v.at === "s"), "a task left for a task keeps its row held");
 });
+
+// A report opened from a task (2026-12-29): its Share came a beat before its strip did, was drawn as a line over the page, and the page sprang up 34px
+test("a held row draws nothing of an item that has not said where its buttons stand", () => {
+  const kept = { list: [{ id: "next", group: "next" }, { id: "done", group: "more", at: "t", laid: { open: "agent" } }] };
+  const now = { list: [{ id: "next", group: "next" }, { id: "share", group: "more", at: "r" }] };
+  assert.deepEqual(heldRow(kept, now).verbs.list.map((v) => v.id), ["next"], "no line of its own over the page");
+  now.list[1].laid = { open: "agent" };
+  assert.ok(heldRow(kept, now).verbs.list.some((v) => v.id === "share" || v.id === "done"), "its strip up: the buttons stand on it");
+});

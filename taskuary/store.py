@@ -479,9 +479,9 @@ _NOT_ORPHAN = '(rv.TaskId IS NULL OR t.TaskId IS NOT NULL)'
 # live and as it settles (the real-data walk, 2026-12-08: a reply drawn from its bare row read as no email - To alone, its CC never shown, and
 # his Send went to both)
 _REVIEW_ROW = f'SELECT rv.*, m.FromName, m.FromEmail, m.Channel, m.SourceName, m.ConversationId, m.Subject, m.SentAt AS OriginalSentAt, m.SourceLink AS OriginalLink {_REVIEW_FROM}'
-# ...the comment kinds that are prompt machinery, not something said on the task (Store.list_comments): a kept line, a line put back in the
+# ...the comment kinds that are prompt machinery, not something said on the task (Store.list_comments): a kept line, one no agent got, a line put back in the
 # owner's box, a turn's summary JSON (filed until 2026-12-09; a task from before holds them), and a brief - a user turn filed by Taskuary (general.BRIEF_ACTOR) - each its own ActorType already
-INTERNAL_TYPES = ('assistant_waiting', 'assistant_box', 'assistant_summary')
+INTERNAL_TYPES = ('assistant_waiting', 'assistant_unsent', 'assistant_box', 'assistant_summary')
 def is_internal(c) -> bool: return c.get('ActorType') in INTERNAL_TYPES or (c.get('ActorType') == 'assistant_user' and c.get('Actor') == 'taskuary')
 
 _VISIBLE_PENDING = ("NOT (rv.Status='pending' AND (IFNULL(t.Status,'') IN ('dropped','done') "
@@ -774,7 +774,7 @@ CREATE TABLE IF NOT EXISTS route (RouteId INTEGER PRIMARY KEY, MessageId INTEGER
   Decision TEXT, Score REAL, Reason TEXT, CandidatesJson TEXT, RoutedBy TEXT, CreatedAt TEXT,
   RawOutput TEXT, ParseError TEXT, VerdictJson TEXT);
 CREATE TABLE IF NOT EXISTS comment (CommentId INTEGER PRIMARY KEY, TaskId INTEGER, Actor TEXT,
-  ActorType TEXT, Body TEXT, CreatedAt TEXT, LineId TEXT, Files TEXT);
+  ActorType TEXT, Body TEXT, CreatedAt TEXT, LineId TEXT, Files TEXT, Forward TEXT);
 CREATE TABLE IF NOT EXISTS system_life(TaskId INTEGER PRIMARY KEY, Life TEXT UNIQUE NOT NULL);
 CREATE TABLE IF NOT EXISTS system_current(Life TEXT, Scope TEXT, Decision TEXT, ReviewId INTEGER, PRIMARY KEY(Life,Scope));
 CREATE TRIGGER IF NOT EXISTS system_close AFTER UPDATE OF Status ON task WHEN NEW.Status IN ('done','dropped')
@@ -842,7 +842,7 @@ CREATE TABLE IF NOT EXISTS batch_item (ItemId INTEGER PRIMARY KEY, TaskId INTEGE
   EndedWhy TEXT, Sha TEXT, Propose TEXT, CreatedAt TEXT, UpdatedAt TEXT, UNIQUE(TaskId, ConversationId));
 CREATE INDEX IF NOT EXISTS idx_batch_item_conv ON batch_item(ConversationId);
 CREATE TABLE IF NOT EXISTS waitroom (WId INTEGER PRIMARY KEY, TaskId INTEGER, Note TEXT, CreatedBy TEXT,
-  CreatedAt TEXT, DeliveredAt TEXT, How TEXT, Files TEXT);
+  CreatedAt TEXT, DeliveredAt TEXT, How TEXT, Files TEXT, Forward TEXT);
 -- WHAT THE AGENT HEARD, AND WHEN (conversation.py): one row per input handed to a task's agent - his line (by the name it was sent under), a
 -- message that came in, a press - and one per turn begun. An input is in it once: that is the chat's "told once", kept by the key.
 CREATE TABLE IF NOT EXISTS heard (HId INTEGER PRIMARY KEY, TaskId INTEGER, Kind TEXT, Ref TEXT, At REAL, Grp INTEGER, Seq INTEGER, Sid TEXT,
@@ -1665,6 +1665,9 @@ class SQLiteStore:
             # reply-needed, the reason is shown beside it with a retry, never mistaken for a draft
             # the name the page gave a line it sent (general.wait_line): the page knows its own line by it, never by its words
             if 'LineId' not in {r[1] for r in self.cx.execute('PRAGMA table_info(comment)')}: self.cx.execute('ALTER TABLE comment ADD COLUMN LineId TEXT')
+            # ...and whether he sent it from outside its task's chat (general.forwards): '' a line that moves past no card, or the one review it replies to
+            for tbl in ('comment', 'waitroom'):
+                if 'Forward' not in {r[1] for r in self.cx.execute(f'PRAGMA table_info({tbl})')}: self.cx.execute(f'ALTER TABLE {tbl} ADD COLUMN Forward TEXT')
             # ...and what he attached, beside his words (files_json): a line's, a task's ask's, a note kept for a coding agent's
             for tbl in ('comment', 'task', 'waitroom'):
                 if 'Files' not in {r[1] for r in self.cx.execute(f'PRAGMA table_info({tbl})')}: self.cx.execute(f'ALTER TABLE {tbl} ADD COLUMN Files TEXT')
@@ -1923,6 +1926,9 @@ class SQLiteStore:
             # explicit worker events (workerstate.py, PW-222/227): what a run said about itself, by task, run and request
             self.cx.execute('CREATE TABLE IF NOT EXISTS worker_event (Id INTEGER PRIMARY KEY, TaskId INTEGER, Sid TEXT, Kind TEXT, RequestId TEXT, '
                             'Text TEXT, ChoicesJson TEXT, Source TEXT, EventId TEXT UNIQUE, CreatedAt TEXT)')
+            if 'Ask' not in {r[1] for r in self.cx.execute('PRAGMA table_info(worker_event)')}: self.cx.execute('ALTER TABLE worker_event ADD COLUMN Ask TEXT')
+            # ...and the kept line that carries an answer of his, until a turn takes it (workerstate.claim)
+            if 'State' not in {r[1] for r in self.cx.execute('PRAGMA table_info(worker_event)')}: self.cx.execute('ALTER TABLE worker_event ADD COLUMN State TEXT')
             # ...read by task on every session row, hand-raise tick and task list: without this each read scanned every event ever written
             self.cx.execute('CREATE INDEX IF NOT EXISTS idx_worker_event_task ON worker_event(TaskId, Id)')
             # ...CLAUDE'S IDLE NOTICE IS NEVER AN ASK (hooks.py, 2026-12-01) - but rows the hook wrote before that still stood, and drew as a
@@ -3468,6 +3474,12 @@ class SQLiteStore:
         with self.lock:
             cur = self.cx.execute("UPDATE operation SET Status='running', UpdatedAt=? WHERE OpId=? AND Version=? AND Status IN ('proposed','error')",
                                   (_now(), op_id, int(version)))
+            self.cx.commit(); self._writes += 1
+            return cur.rowcount == 1
+    def move_operation(self, op_id: str, version: int, fields: dict) -> bool:
+        "The operation moved on from `version`, the state its writer read. False where another write moved it first."
+        with self.lock:
+            cur = self.cx.execute(f"UPDATE operation SET {', '.join(k + '=?' for k in fields)}, Version=Version+1, UpdatedAt=? WHERE OpId=? AND Version=?", (*fields.values(), _now(), op_id, version))
             self.cx.commit(); self._writes += 1
             return cur.rowcount == 1
     def update_operation(self, op_id: str, fields: dict):
@@ -5628,13 +5640,14 @@ class SQLiteStore:
                 **({'showResult': bool(r['ShowResult'])} if r.get('ShowResult') is not None else {}),
                 **({'summary': r['Summary']} if 'Summary' in r else {})}
 
-    def thread_messages(self, conversation_id=None, subject=None, limit=40):
+    def thread_messages(self, conversation_id=None, subject=None, limit=40, whole=False):
         """Every message already on this thread, oldest last - by ConversationId where the channel
         gives us one, else by normalised subject for the channels that do not.
 
         Triage needs this to answer the one question a message cannot answer about itself: has
         somebody ELSE already picked this up? That fact is never in the message; it is in the
-        messages around it."""
+        messages around it. `whole`: a subject is asked of the whole inbox, not its newest few hundred - to read
+        what was said, never to file by: a common subject is on many threads."""
         if conversation_id:
             rows = self._rows('SELECT * FROM message WHERE ConversationId=? ORDER BY SentAt DESC LIMIT ?',
                               (conversation_id, limit))
@@ -5643,9 +5656,9 @@ class SQLiteStore:
         from .routing import norm_subject
         key = norm_subject(subject)
         if not key: return []
-        # no index on a normalised subject, so bound the scan rather than the table
-        rows = self._rows('SELECT * FROM message WHERE Subject IS NOT NULL ORDER BY SentAt DESC LIMIT 400')
-        return list(reversed([r for r in rows if norm_subject(r['Subject']) == key][:limit]))
+        rows = self._rows(f"SELECT {'MessageId, Subject' if whole else '*'} FROM message WHERE Subject IS NOT NULL ORDER BY SentAt DESC{'' if whole else ' LIMIT 400'}")
+        rows = [r for r in rows if norm_subject(r['Subject']) == key][:limit]
+        return list(reversed([self._one('SELECT * FROM message WHERE MessageId=?', (r['MessageId'],)) for r in rows] if whole else rows))
 
     def owner_verdict_on_thread(self, conversation_id, sent_at=None, sender: str = None, channel: str = None) -> str:
         """The owner's own "this is not work" on an EARLIER message of this same conversation, if
@@ -6119,11 +6132,11 @@ class SQLiteStore:
             if isinstance(got, dict) and got.get('files'):
                 self.cx.execute('UPDATE comment SET Body=?, Files=? WHERE CommentId=?',
                                 (json.dumps({n: x for n, x in got.items() if n != 'files'}), files_json(got['files']), k))
-    def add_comment(self, task_id, actor, actor_type, body, line_id=None, files=None):
+    def add_comment(self, task_id, actor, actor_type, body, line_id=None, files=None, forward=None):
         """`files`: what he attached to this line of his - kept beside its words (files_json), never written into them. The comment and its
         row in the chat's log are ONE STEP under the store's lock (Windows CI, 2026-11-24: an answer filed, its turn's row written a beat later -
         a read at rest in that beat held an answer in no turn): a chat read (pinned_read) begins under the same lock, so it sees both or neither."""
-        with self.lock: cid = self._add_comment(task_id, actor, actor_type, body, line_id, files)
+        with self.lock: cid = self._add_comment(task_id, actor, actor_type, body, line_id, files, forward)
         # ...and the open chat hears it (run-tail: its chat moved - never task-changed, which colds the rail for a note): a comment was the
         # one write a chat shows that pushed nothing, and every open chat read itself again every 30 s at rest for it
         # ...A LINE NO CHAT DRAWS MOVES NO CHAT (the owner, 2026-12-14: "next is still not instant why?"): the Assistant's discussion of an
@@ -6132,9 +6145,9 @@ class SQLiteStore:
         from .concierge import DISCUSSION_ASSISTANT_TYPE, DISCUSSION_USER_TYPE
         if actor_type not in (DISCUSSION_ASSISTANT_TYPE, DISCUSSION_USER_TYPE): self._poke('run-tail', task_id=task_id)
         return cid
-    def _add_comment(self, task_id, actor, actor_type, body, line_id, files):
-        cid = self._exec('INSERT INTO comment (TaskId,Actor,ActorType,Body,CreatedAt,LineId,Files) VALUES (?,?,?,?,?,?,?)',
-                         (task_id, actor, actor_type, body, at := _now(), line_id, fj := files_json(files)))
+    def _add_comment(self, task_id, actor, actor_type, body, line_id, files, forward=None):
+        cid = self._exec('INSERT INTO comment (TaskId,Actor,ActorType,Body,CreatedAt,LineId,Files,Forward) VALUES (?,?,?,?,?,?,?,?)',
+                         (task_id, actor, actor_type, body, at := _now(), line_id, fj := files_json(files), forward))
         # ...a line of his is on the record (ledger.owner_line): the addresses he gave in it and the files he attached, known on every task
         if task_id and str(actor_type).startswith(('assistant_', 'concierge_')) and (files or '@' in str(body or '')):
             from . import ledger
@@ -6193,8 +6206,8 @@ class SQLiteStore:
             for r in got:
                 self.cx.execute('DELETE FROM comment WHERE CommentId=?', (r['CommentId'],))
                 w = words(r)              # ...{'text', 'files'} of the kept row: his words as the Body, his files beside them
-                self.cx.execute('INSERT INTO comment (TaskId,Actor,ActorType,Body,CreatedAt,LineId,Files) VALUES (?,?,?,?,?,?,?)',
-                                (task_id, r['Actor'], as_kind, w['text'], r['CreatedAt'], r.get('LineId'), files_json(w['files'])))
+                self.cx.execute('INSERT INTO comment (TaskId,Actor,ActorType,Body,CreatedAt,LineId,Files,Forward) VALUES (?,?,?,?,?,?,?,?)',
+                                (task_id, r['Actor'], as_kind, w['text'], r['CreatedAt'], r.get('LineId'), files_json(w['files']), r.get('Forward')))
             if got: self.cx.commit(); self._writes += 1
         if got: self._poke('task-changed', task_id=task_id)
         return got
@@ -6422,11 +6435,11 @@ class SQLiteStore:
         return True
 
     # the waiting room (waitroom.py): owner notes queued on a task while its agent works
-    def add_waiting(self, task_id, note, actor, files=None):
+    def add_waiting(self, task_id, note, actor, files=None, forward=None):
         if files:                                    # ...the files of a note he kept for a coding agent, on the record (ledger.his_line)
             from . import ledger
             ledger.his_line(self, task_id, '', files)
-        return self._exec('INSERT INTO waitroom (TaskId, Note, CreatedBy, CreatedAt, Files) VALUES (?,?,?,?,?)', (task_id, note, actor, _now(), files_json(files)))
+        return self._exec('INSERT INTO waitroom (TaskId, Note, CreatedBy, CreatedAt, Files, Forward) VALUES (?,?,?,?,?,?)', (task_id, note, actor, _now(), files_json(files), forward))
     def waiting_notes(self, task_id): return self._rows('SELECT * FROM waitroom WHERE TaskId=? AND DeliveredAt IS NULL ORDER BY WId', (task_id,))
     def waitroom(self, task_id, limit=40):
         return self._rows('SELECT * FROM waitroom WHERE TaskId=? ORDER BY WId DESC LIMIT ?', (task_id, limit))[::-1]
@@ -7574,7 +7587,8 @@ class SQLiteStore:
                             OR EXISTS (SELECT 1 FROM review r WHERE r.MessageId=m.MessageId AND r.Status IN ('approved','edited','sent')))
                             LIMIT 1""", (email, exclude_mid or 0)) is not None
     def add_worker_event(self, fields: dict) -> int:
-        return self._insert('worker_event', fields, ('TaskId', 'Sid', 'Kind', 'RequestId', 'Text', 'ChoicesJson', 'Source', 'EventId'), {'CreatedAt': _now()})
+        return self._insert('worker_event', fields, ('TaskId', 'Sid', 'Kind', 'RequestId', 'Ask', 'State', 'Text', 'ChoicesJson', 'Source', 'EventId'), {'CreatedAt': _now()})
+    def answer_over(self, i: int, kind: str): self._exec('UPDATE worker_event SET Kind=?, State=NULL WHERE Id=?', (kind, int(i)))
     def worker_events(self, task_id: int) -> list:
         """A task's agent events, oldest first - KEPT UNTIL ONE IS WRITTEN (_kept_rows; his profile, 2026-12-09: every rail read read each live
         agent's whole history again to say its state). A copy each time."""

@@ -45,7 +45,7 @@ export function canvasRequestFromHash(hash, n = 0) {
   if ((m = /^#(?:msg|message)=(\d+)/.exec(h))) return { kind: "msg", mid: Number(m[1]), n };
   // ...and New's Send something already addressed (Message them, a People hit in the search - trust audit F6): #new-task&kind=send&channel=&to=
   if ((m = /^#new-task(?:&(.*))?/.exec(h))) {
-    const q = new URLSearchParams(m[1] || ""), state = Object.fromEntries(["kind", "channel", "to", "name"].filter((k) => q.get(k)).map((k) => [k, q.get(k)]));
+    const q = new URLSearchParams(m[1] || ""), state = Object.fromEntries(["kind", "channel", "to", "name", "text"].filter((k) => q.get(k)).map((k) => [k, q.get(k)]));
     return { kind: "new", n, ...(Object.keys(state).length ? { state } : {}) };
   }
   if ((m = /^#report=([^&]+)/.exec(h))) {
@@ -170,10 +170,15 @@ export function hashFor(area, s = {}) {
 }
 // the one place an address names - "#connector=" and "#connections" are both the Connections landing, "#skill=x" is Skills -
 // so two spellings of the same place are never two steps of history; "" for an address that is no place of the canvas
-// ...and the Board, the one full-screen view, by its own address (BOARD): no canvas request, so nothing else reads it as a page
-export const BOARD = "#board";
+// ...and the full-screen views, the Board and MetaChat, each by its own address: no canvas request, so nothing else reads one as a page
+export const BOARD = "#board", METACHAT = "#metachat";
+// METACHAT'S TAB, NOT IN THE MENU YET: true draws it. Its address opens it either way (#metachat), for a look before it is
+export const METACHAT_TAB = false;
+// ...and which of the top bar's views are drawn there: the Board in Developer mode alone, MetaChat never in the website's demo, which has no recording of it
+export const inMenu = (k, { dev = false, demo = false, meta = METACHAT_TAB } = {}) => (k !== "board" || dev) && (k !== "metachat" || meta && !demo);
+export const VIEW_AT = { [BOARD]: "Board", [METACHAT]: "MetaChat" }, ADDRESS_OF = { Board: BOARD, MetaChat: METACHAT };
 export function placeOf(hash) {
-  if (String(hash || "").trim() === BOARD) return BOARD;
+  const own = String(hash || "").trim(); if (VIEW_AT[own]) return own;
   const r = canvasRequestFromHash(hash);
   return !r ? "" : r.kind === "task" ? `#task=${r.tid}` : r.kind === "msg" ? `#msg=${r.mid}` : r.kind === "new" ? "#new-task" : hashFor(r.area, r.state);
 }

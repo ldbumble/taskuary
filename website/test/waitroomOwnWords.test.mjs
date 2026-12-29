@@ -24,7 +24,7 @@ test("TellAgent submits once during upload and permits retry after refusal", asy
     const noop = () => {};
     const hooks = { useRef: current => ({ current }), useState: value => [value, noop] };
     const deps = {
-      React: hooks, text: many ? "first\nsecond" : "first", imgs: [], taskId: 7, many,
+      React: hooks, text: many ? "first\nsecond" : "first", imgs: [], taskId: 7, many, wait: { state: "working" },
       uploadImgs: async () => { uploads++; return ""; },
       api: { post: async (url, body) => {
         posts.push({ url, body });

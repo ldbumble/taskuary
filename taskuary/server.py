@@ -784,6 +784,8 @@ class AssistantMessageBody(AssistantSessionBody):
     text: str; attachments: list[str] = []
     line_id: str | None = None       # the page's own name for this line (general.wait_line): echoed on the kept line and on its turn
     picked: list[dict] = []          # the things he picked in the box ({kind, id, label}): facts under his words (suggest.facts)
+    target: str | None = None        # the one question these words answer (workerstate.ask_id): refused where it no longer waits - '' where he saw none
+    forward: dict | None = None      # his Reply under one card, from MetaChat: {review, revision} (general.forwards)
 class DecideBody(BaseModel):
     approve_system: bool = False
     shown_steps: dict = {}
@@ -1889,7 +1891,9 @@ def _run_kind(op: dict, background: BackgroundTasks):
     kind, tid, mid, p = op['kind'], op['target'], op['target'], op['params'] or {}
     # TRUST AND START (the owner, 2026-10-22: "if i hit go then it should start anyway"): the owner's word on the sender first - the
     # page's Trust them - then the very start that was refused, so one press does both
-    if p.get('trust') and op.get('targetKind') == 'task' and store.get_task(tid): _vouch(tid)
+    if p.get('trust') and op.get('targetKind') == 'task' and store.get_task(tid):
+        if not p.get('trust_seen'): raise ValueError('nobody was trusted: this press does not say whose words it was drawn for - open the task and trust them there')
+        _vouch(tid, seen=str(p['trust_seen']))
     if kind == 'task.create_from_message':
         k = str(p.get('kind') or 'task').lower()
         # WHAT THE OWNER SAID IN THE AGENT BOX starts it with those words (the owner, 2026-10-23): the chat road opened on the task's
@@ -2124,7 +2128,7 @@ def _run_kind(op: dict, background: BackgroundTasks):
     if kind == 'task.clarify':
         return clarify_with_sender(tid, ClarifyBody(body=str(p.get('text') or ''), message_id=int(p['message_id']) if str(p.get('message_id') or '').isdigit() else None))
     # the owner vouching for a stranger's task (origin.raise_to) - a page press only: not in toolcatalog.PURPOSE, so no chat can vouch
-    if kind == 'task.trust': return task_trust(tid, str(p.get('scope') or ''))
+    if kind == 'task.trust': return task_trust(tid, str(p.get('scope') or ''), str(p.get('seen') or ''))
     if kind == 'agent.continue': return continue_work(tid, ContinueBody(note=str(p.get('note') or '') or None, context=str(p.get('context') or '') or None,
                                                                          images=prompt_images(p.get('images'))))
     if kind == 'review.reject': return decide(tid, DecideBody(verb='reject'))
@@ -2262,17 +2266,15 @@ def _run_kind(op: dict, background: BackgroundTasks):
         return out
     if kind == 'agent.answer':
         # the exact outstanding request of the run that asked (PW-138/139); nothing asked = the waiting room (PW-140)
-        from . import general
+        from . import general, workerstate
         # ...in the owner's words, never a "yes" made up for them (B12, 2026-10-11): an empty answer reached a permission
         # prompt as yes, and "which branch?" as the word yes
-        said = ' '.join(str(p.get('text') or '').split())
+        said = str(p.get('text') or '').strip()             # ...its lines kept: each may be the answer to a question of its own
         if not said: raise ValueError('say what to tell the agent')
-        # ...and an answer that carries his files goes by the box, which hands them over with the words and binds them to the question
-        # it waits on (waitroom._deliver) - the ask's own road takes words only (walk 6, H3: a PDF was dropped on the way)
-        if p.get('files'): return waitroom_add(tid, {'text': said, 'owner': p.get('owner'), 'files': p['files']})
-        out = general.to_agent(store, tid, said, ACTOR, frm='owner', request='open', owner=p.get('owner') or None)
-        if out['state'] == 'no_request': return waitroom_add(tid, {'text': said, 'owner': p.get('owner')})
-        if not out['delivered']: raise RuntimeError(f"{out['state']}: {out.get('why') or ''}")
+        out = general.to_agent(store, tid, said, ACTOR, frm='owner', request='open', owner=p.get('owner') or None, target=p.get('target') or None,
+                               files=prompt_images(p.get('files')) or None, wait=False)
+        if out['state'] == 'no_request': return waitroom_add(tid, {'text': said, 'owner': p.get('owner'), 'files': p.get('files')})
+        if not workerstate.accepted(out) and not out.get('kept'): raise RuntimeError(f"{out['state']}: {out.get('why') or ''}")
         return out
     # THE OWNER'S NEXT PROMPT TO AN AGENT AT WORK (the owner, 2026-11-02: "send a new prompt into the general/coding agent"): the page's
     # Tell the agent - typed in now when it is parked at its prompt, else held in the waiting room and typed at its next stop
@@ -2478,9 +2480,6 @@ def message_discuss(mid: int, body: DiscussBody):
 
 
 # ── the worker's own word on its state (workerstate.py) ────────────────────────────────────────
-class WorkerAnswerBody(BaseModel): request_id: str; text: str = ''; press: bool = False      # `press`: Done on the browser view - no words
-class WorkerAnswersBody(BaseModel): answers: dict
-
 @app.get('/api/tasks/{task_id}/worker')
 def worker_status(task_id: int):
     """Working, input needed (the question), approval needed (the action), finished (the result), failed,
@@ -2509,43 +2508,19 @@ def task_run_stop(task_id: int, run: str, request: Request):
     if stopped: store.audit('task', task_id, 'run_stopped', ACTOR, 'human', {'run': run})
     return {**current, 'stopped_now': stopped}
 
-@app.post('/api/tasks/{task_id}/worker/answer')
-def worker_answer(task_id: int, body: WorkerAnswerBody):
-    """Deliver an answer to ONE outstanding request of the run that asked it (PW-139/141): once; 409 when it is
-    resolved already or the run changed; 422 when there is no live worker or delivery failed."""
-    if not store.get_task(task_id): raise HTTPException(404, 'task not found')
-    from . import general
-    try: out = general.to_agent(store, task_id, body.text, ACTOR, frm='owner', request=body.request_id, press=body.press)
-    except ValueError as e: raise HTTPException(422, str(e))
-    if not out['delivered']:
-        raise HTTPException(409 if out['state'] in ('resolved', 'stale') else 422, f"{out['state']}: {out.get('why') or ''}")
-    return out
-
-
-@app.post('/api/tasks/{task_id}/worker/answers')
-def worker_answers(task_id: int, body: WorkerAnswersBody):
-    """ALL the answers to one ask, together (request_id -> words) - a coding agent's three questions go back as one, the
-    way its form takes them (workerstate.answer_group)."""
-    if not store.get_task(task_id): raise HTTPException(404, 'task not found')
-    from . import workerstate as ws
-    try: out = ws.answer_group(store, task_id, body.answers, ACTOR)
-    except ValueError as e: raise HTTPException(422, str(e))
-    if not out['delivered']:
-        raise HTTPException(409 if out['state'] in ('resolved', 'stale') else 422, f"{out['state']}: {out.get('why') or ''}")
-    return out
-
-
 @app.post('/api/tasks/{task_id}/trust')
-def task_trust(task_id: int, scope: str = ''):
+def task_trust(task_id: int, scope: str = '', seen: str = ''):
     """The owner vouches for everything on this task so far (origin.raise_to). Not on guard.AGENT_WRITES, so a session
     cannot vouch for itself; a stranger who writes afterwards lowers it again. `scope` 'org': for the sender's whole organisation
-    (senders.trust_org) - everyone at that domain, by mail or Teams, from now on."""
-    from . import origin, ingest as _ing
+    (senders.trust_org) - everyone at that domain, by mail or Teams, from now on. `seen`: the messages the Trust he pressed was drawn for
+    (senders.unvouched) - others on the task by now, and nobody is trusted: he reads the new state first."""
+    from . import origin, senders, ingest as _ing
     if not store.get_task(task_id): raise HTTPException(404, 'task not found')
     # ...a press that lifts nothing starts nothing new (pressed twice, or on the phone and the desk) - it hands only what was never given (_trusted_starts)
     lifts = store.task_has_tag(task_id, _ing.HOLD_TAG) or origin.of_task(store, task_id)[0] == 'stranger'
     h = origin.hold(store, task_id) or {}
-    try: org, others = _vouch(task_id, scope)
+    try: org, others = _vouch(task_id, scope, seen)
+    except senders.Moved as e: raise HTTPException(409, str(e))
     except ValueError as e: raise HTTPException(422, str(e))
     o, why = origin.of_task(store, task_id)
     started, said = _trust_start(task_id, lifts, org or h.get("who"))
@@ -2556,14 +2531,14 @@ def task_trust(task_id: int, scope: str = ''):
             **({'released': others} if others else {})}
 
 
-def _vouch(task_id: int, scope: str = '') -> tuple:
+def _vouch(task_id: int, scope: str = '', seen: str = '') -> tuple:
     """THE ONE TRUST PRESS (the task page, the phone, Trust and start): the sender its press names is trusted (origin.raise_to ->
     senders.vouch), or with scope 'org' their organisation (senders.trust_org) - and since a trust is a person's, not a task's, every
     other task their words held starts at once, as this one does (the owner, 2026-11-11). -> (org or None, [the other tasks it started]).
     Raises ValueError where there is no organisation to name."""
     from . import origin, senders
     was = origin.held_tasks(store, but=task_id, whole=scope == 'org')
-    org = senders.trust_org(store, task_id, ACTOR) if scope == 'org' else origin.raise_to(store, task_id, 'trusted', ACTOR)
+    org = senders.trust_org(store, task_id, ACTOR, seen) if scope == 'org' else origin.raise_to(store, task_id, 'trusted', ACTOR, seen)
     others = []
     # ...each start that breaks is kept on its own task (_trust_start), never in the way of the one he pressed
     return org, [t for t in origin.released(store, was) if _trust_start(t)[0] is not None]
@@ -2829,7 +2804,7 @@ def _task_read(task_id: int, whole: bool = False):
     # happened - the Done and Pause buttons used to vanish with the pty
     tr = store.last_transcript(task_id)
     rs = _resumable(task_id)[0]
-    from . import assistant, concierge, general, origin, workflows
+    from . import assistant, concierge, general, origin, senders, workflows
     # ...and whether its channel can carry a reply, as /api/reviews says: without it a Teams draft offered Send, and
     # the press came back "not sent" instead of the card offering Copy & close from the start
     full = d.get('messages') or []
@@ -2877,7 +2852,7 @@ def _task_read(task_id: int, whole: bool = False):
                        # ...and the presses that trust them, in the same words as the held box's (senders.trust_offer)
                        # ...but none on his own task where only a notice kept from its agent made it a stranger's (origin.quiet): it holds nothing and
                        # names nobody to vouch for, so the offer fell back to his opener - trusted already, and their whole domain with them
-                       **({'trust': _trust_offer(task_id, msgs)} if held or o['origin'] == 'stranger' and not origin.quiet(store, task_id) else {}),
+                       **({'trust': _trust_offer(task_id, msgs), 'seen': senders.unvouched(d['task'], msgs)} if held or o['origin'] == 'stranger' and not origin.quiet(store, task_id) else {}),
                        # ...and whether the task is HELD for them (origin.hold): then the chat says so with its one Trust, and Came from says
                        # nothing more (the owner, 2026-11-11: Trust only on the task; the audit, 2026-11-15: two sentences, three Trust buttons)
                        **({'held': True} if held else {}),
@@ -3084,7 +3059,7 @@ def _assistant_payload(task_id: int, session=None):
     # ...READ on every task, a coding one too (the owner, 2026-11-25: "it should be exactly the same"): its files and its action cards stand in
     # its chat as a chat task's do
     session = session or general.session_for(task_id)
-    kept = general.waiting_lines(store, task_id)          # ...BEFORE the conversation: a turn takes a line from one into the other
+    kept = general.waiting_lines(store, task_id, shown=True)          # ...BEFORE the conversation: a turn takes a line from one into the other
     messages = general.with_failure(store, task_id, general.shown_history(store, task_id))
     took = {(m.get('line'), m.get('createdAt'), ''.join(c.get('text', '') for c in m.get('content') or [])) for m in messages if m['role'] == 'user'}
     kept = [w for w in kept if (w.get('line'), w['at'], w['text']) not in took]
@@ -3387,9 +3362,14 @@ def assistant_message(task_id: int, body: AssistantMessageBody):
     # ended): it waits by the box (conversation.items `pending`) and the turn that takes it is the one that answers for it
     # ...AND ONE SENT TO AN AGENT AT REST TOO (the load run, 2026-11-24: held until its turn ended, up to 242 s behind a full house, each a
     # request thread borrowed): kept and heard, its turn begun behind the answer - the chat draws the reply as it comes, a failed start in place
-    try: _say(task_id, body, wait=False)
+    from . import general, workerstate
+    try: out = _say(task_id, body, wait=False, **({'target': body.target} if body.target is not None else {}))
+    except general.Stale as e: raise HTTPException(409, str(e))
     except (ValueError, RuntimeError) as e: return _chat_failed(e)
-    return {'reply': '', 'kept': True}
+    # ...one question's answer that went to its worker and not as a line says what became of it (workerstate.answer)
+    # - and one a stranger's Trust holds back is kept only where a line of his was (`kept`): else it was refused, and his words stay in his box
+    if isinstance(out, dict) and out.get('delivered') is False and not workerstate.accepted(out) and not out.get('kept'): raise HTTPException(409 if out['state'] in ('resolved', 'stale') else 422, out.get('why') or out['state'])
+    return {'reply': '', 'kept': True, **({'state': out['state']} if isinstance(out, dict) and out.get('state') else {})}
 
 @app.post('/api/tasks/{task_id}/waiting/{line_id}/drop')
 def waiting_drop(task_id: int, line_id: str):
@@ -3462,7 +3442,7 @@ def _say(task_id: int, body, **kw):
     from . import general
     chat = general.handles(store.get_task(task_id))
     text = general.with_picked(body.text, _picked(body, task_id))
-    out = general.to_agent(store, task_id, text, ACTOR, frm='owner', files=body.attachments, line_id=_line_id(body),
+    out = general.to_agent(store, task_id, text, ACTOR, frm='owner', files=body.attachments, line_id=_line_id(body), **({'forward': f} if (f := getattr(body, 'forward', None)) else {}),
                             **({k: v for k, v in (('connector_id', body.connector_id), ('model', body.model), ('pick', body.pick)) if v} if chat else {}), **kw)
     # ...a line KEPT, no turn taken (a held stranger's task: take_line's {'kept', 'held'}) is a chat's (no session, no reply) - both chat doors
     # unpacked the dict as (session, reply) and died on 'kept'.info(), his line drawn with an error under it while it waited behind Trust
@@ -5484,6 +5464,9 @@ def _dispatch_task_to_its_agent(tid: int, body: DispatchBody, background: Backgr
         _STARTED.pop(int(tid), None)
         out = _dispatch_one(tid, body, background)
         _STARTED[int(tid)] = out
+        if out.get('turn'):
+            from . import metawalk
+            metawalk.handed(store, tid)
         return out
     finally: gate.release()
 
@@ -5589,7 +5572,8 @@ def _dispatch_one(tid: int, body: DispatchBody, background: BackgroundTasks) -> 
             chatlog.opener(store, tid); turnend.start(store, tid)
             background.add_task(turn)
         # the same four words every door speaks (PW-209): a reused conversation is not a new start
-        return {'dispatch': 'assistant', 'agent': session.provider, 'model': session.model, 'started': not had_session, 'existing': had_session,
+        # ...`turn`: work was given to it, not a chat merely opened
+        return {'dispatch': 'assistant', 'agent': session.provider, 'model': session.model, 'started': not had_session, 'existing': had_session, 'turn': bool(prompt),
                 'taskId': tid, 'ref': task_ref(tid), 'session': session.info(tail=3)}
 
     agent = body.agent or hub_agents.coding_role(store)
@@ -5601,6 +5585,7 @@ def _dispatch_one(tid: int, body: DispatchBody, background: BackgroundTasks) -> 
     ses = start_session(store, tid, agent, body.model, general.with_files(body.instruction or '', body.files) if body.files else body.instruction, brain=body.brain)
     existing = bool((ses or {}).get('existing'))
     return {'dispatch': 'session', 'agent': agent, 'brain': body.brain, 'model': body.model, 'started': not existing, 'existing': existing,
+            'turn': (ses or {}).get('turn', not existing),
             'accepted': (ses or {}).get('accepted'),      # the prompt was submitted, not merely typed (PW-209)
             'taskId': tid, 'ref': task_ref(tid), 'session': ses}
 
@@ -6982,6 +6967,8 @@ def agent_tick(body: AgentTickBody, request: Request):
     from .store import agent_tick as tick
     _own_task_only(request, body.task_id, body)
     if not store.get_task(body.task_id): raise HTTPException(404, 'no such task')
+    from .agenttools import held_tick
+    if body.done and (why := held_tick(store, body.task_id, str(body.item).strip().strip('[]'))): raise HTTPException(409, why)
     hit, err = tick(store, body.task_id, body.item, body.done)
     if err: raise HTTPException(*err)
     return {'ok': True, 'item': hit['id'], 'text': hit['text'], 'says': f"{'Ticked' if body.done else 'Unticked'} [{hit['id']}] {hit['text']}"}
@@ -7394,7 +7381,9 @@ def task_land_revert(tid: int, body: RevertBody, request: Request):
     except landing.Refused as e: raise HTTPException(409, str(e))
     except ValueError as e: raise HTTPException(422, str(e))
 
-class LandBody(BaseModel): how: str
+class LandBody(BaseModel):
+    how: str
+    shown: str = ''                  # the card he pressed (landing.state `shown`): another in its place runs nothing
 
 @app.post('/api/tasks/{tid}/landing')
 def task_landing_answer(tid: int, body: LandBody, request: Request):
@@ -7403,7 +7392,7 @@ def task_landing_answer(tid: int, body: LandBody, request: Request):
     _owner_only(request, "how a branch lands is the owner's answer")
     if not store.get_task(tid): raise HTTPException(404, 'no such task')
     if not landing.shown(store, tid): raise HTTPException(409, 'Developer mode is off (Settings, Developer mode)')
-    try: return landing.land(store, tid, body.how, ACTOR)
+    try: return landing.land(store, tid, body.how, ACTOR, shown_=body.shown)
     except landing.Refused as e: raise HTTPException(409, str(e))
     except ValueError as e: raise HTTPException(422, str(e))
     except RuntimeError as e: raise HTTPException(422, str(e))
@@ -8062,6 +8051,49 @@ def funnel_pile(force: bool = False, current: str = None, only: str = None,
     try: return _encoded(_pile_payload(force, current, only, include_surfaced, exclude, fyi, since, wait=force))
     except processing_all.AllError as error:
         raise HTTPException(error.status, error.detail) from error
+
+@app.get('/api/metachat')
+def metachat_read(rev: str = '', since: float = 0):
+    """What waits on the owner across all tasks, and his conversation there (metachat.snapshot). `rev`: the read the page holds - unchanged, only its name comes back. A read and no more: no turn starts, nothing is marked read."""
+    from . import metachat
+    return _revisioned(metachat.snapshot(store, since), rev)
+
+class MetaTurnBody(BaseModel): line_id: str; text: str = ''; attachments: list[str] = []; to: int | None = None; target: str | None = None; ask: bool = False; at: str | None = None; word: dict[str, dict] | None = None
+class MetaPressBody(BaseModel): tid: int | None = None; again: bool = False
+
+@app.post('/api/metachat/turn')
+def metachat_turn(body: MetaTurnBody):
+    "His line in MetaChat, once by its name (metachat.turn): the Assistant's to read, or straight to the task he addressed it to (`to`)."
+    from . import concierge, general, metachat
+    files = prompt_images(body.attachments)
+    if gone := [f for f in body.attachments if not prompt_images([f])]: raise HTTPException(422, f'{concierge._named(gone)} is no longer here, so nothing was sent. Attach it again.')
+    try: return metachat.turn(store, body.line_id, body.text, files, body.to, body.target, ask=body.ask, at=body.at, word=body.word)
+    except general.Stale as e: raise HTTPException(409, str(e))
+    except ValueError as e: raise HTTPException(422, str(e))
+
+class MetaFocusBody(BaseModel): do: str; id: str | None = None; tid: int | None = None; word: dict[str, dict] | None = None; keys: list[str] = []
+
+@app.post('/api/metachat/focus')
+def metachat_focus(body: MetaFocusBody):
+    """What stands on his table in MetaChat (metawalk). `begin`: walk me through it all; `show`: that decision (`id`); `on`: tell him what is new, and where what stood there is through
+    with, bring the next - reads and closes nothing; `told`: these lines (`keys`) of what he was told were on his screen, and are read; `word`: what he chose so far on the list `id`; `did`: a card on `id` did what he pressed, and it may be through with; `move`: his own move on from `id`; `settle`: his `word` on each task gone through together
+    there; `reopen`: what that move put down is back - `tid`, of several."""
+    from . import metawalk
+    if body.do == 'told': metawalk.told(store, body.id, body.keys)
+    elif body.do in ('reopen', 'show', 'settle', 'word'):
+        try: metawalk.show(store, body.id) if body.do == 'show' else metawalk.word(store, body.id, body.word or {}) if body.do == 'word' else metawalk.reopen(store, body.id, body.tid) if body.do == 'reopen' else metawalk.settle(store, body.id, body.word or {})
+        except LookupError as e: raise HTTPException(409, e.args[0])
+    elif body.do in ('move', 'did'): (metawalk.move if body.do == 'move' else metawalk.did)(store, body.id)
+    elif body.do in ('begin', 'on'): (metawalk.begin if body.do == 'begin' else metawalk.advance)(store)
+    else: raise HTTPException(422, 'no such move')
+    return {'ok': True}
+
+@app.post('/api/metachat/line/{lid}')
+def metachat_press(lid: str, body: MetaPressBody):
+    "His press under a line of his: to task `tid`, read `again`, or let go."
+    from . import metachat
+    if not metachat.press(store, lid, body.tid, body.again): raise HTTPException(409, 'That line was moved on already.')
+    return {'ok': True}
 
 @app.post('/api/funnel/settle')
 def funnel_settle(body: SettleBody):

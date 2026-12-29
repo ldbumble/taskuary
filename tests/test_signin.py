@@ -1538,7 +1538,7 @@ def test_every_open_ask_carries_its_kind_and_site_so_the_page_never_reads_the_id
     assert ws.ask_of(f'{signin.PREFIX}toll.example') == {'ask': 'signin', 'site': 'toll.example'}
     assert ws.ask_of(f'{browserview.TURN_PREFIX}ab12') == {'ask': 'turn', 'site': ''}
     assert ws.ask_of('q:where') == {'ask': 'question', 'site': ''}
-    e = {'RequestId': f'{signin.PREFIX}toll.example', 'Kind': 'input_needed', 'Text': 'Sign in to toll.example', 'Sid': 's1', 'CreatedAt': 'now'}
+    e = {'Id': 1, 'RequestId': f'{signin.PREFIX}toll.example', 'Kind': 'input_needed', 'Text': 'Sign in to toll.example', 'Sid': 's1', 'CreatedAt': 'now'}
     assert ws._public_request(e)['ask'] == 'signin' and ws._public_request(e)['site'] == 'toll.example'
 
 

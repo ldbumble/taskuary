@@ -19,6 +19,7 @@ from unittest import mock
 from taskuary import server, terminal as term, waitroom, workerstate as ws
 from taskuary.store import MemoryStore
 from taskuary.testing import Factory
+from tests.test_worker_events import answer, typing
 
 CWD = r'C:\code\repo'
 ONE = {'questions': [{'question': 'Which branch should I base this on?',
@@ -60,22 +61,22 @@ class APickIsItsNumber(Base):
 
     def test_a_chosen_label_is_sent_as_its_digit(self):
         self.asked(); typed = []
-        with mock.patch.object(term, 'type_into', side_effect=lambda t, x: typed.append(x)):
-            out = ws.answer(self.s, self.tid, 'q1', 'release/2026-10')
+        with mock.patch.object(term, 'type_into', side_effect=typing(lambda t, x: typed.append(x))):
+            out = answer(self.s, self.tid, 'q1', 'release/2026-10')
         self.assertTrue(out['delivered']); self.assertEqual(typed, ['2'])
         self.assertTrue(any('release/2026-10' in c['Body'] for c in self.s.list_comments(self.tid)), 'the comment keeps what was chosen')
 
     def test_words_that_name_no_option_put_the_chooser_down_and_go_in_as_his_line(self):
         self.asked(); typed = []
-        with mock.patch.object(term, 'type_into', side_effect=lambda t, x: typed.append(x)), mock.patch.object(ws, 'PUT_DOWN', 0):
-            out = ws.answer(self.s, self.tid, 'q1', 'use whatever the last release used')
+        with mock.patch.object(term, 'type_into', side_effect=typing(lambda t, x: typed.append(x))), mock.patch.object(ws, 'PUT_DOWN', 0):
+            out = answer(self.s, self.tid, 'q1', 'use whatever the last release used')
         self.assertEqual((out['delivered'], out['state']), (True, 'delivered'), 'never refused with a state code')
         self.assertEqual((self.t.written, typed), (['\x1b'], ['use whatever the last release used']), 'Esc on the chooser - never Enter - then his words')
         self.assertEqual(ws.status(self.s, self.tid)['requests'], [], 'a question he answered in words is closed by that answer')
 
     def test_the_waiting_room_hands_such_words_over_too(self):
         self.asked(); self.t.waiting = lambda: True; typed = []
-        with mock.patch.object(term, 'type_into', side_effect=lambda t, x: typed.append(x)), mock.patch.object(ws, 'PUT_DOWN', 0):
+        with mock.patch.object(term, 'type_into', side_effect=typing(lambda t, x: typed.append(x))), mock.patch.object(ws, 'PUT_DOWN', 0):
             out = waitroom.add(self.s, self.tid, 'use whatever the last release used', 'owner')
         self.assertEqual((out['delivered'], out['state'], typed), (1, 'answered', ['use whatever the last release used']))
         self.assertEqual(self.t.written, ['\x1b']); self.assertNotIn('why', out)
@@ -83,8 +84,8 @@ class APickIsItsNumber(Base):
 
     def test_a_codex_question_with_choices_is_still_answered_in_words(self):
         self.t.argv, self.t.cli = ['codex'], 'codex'; self.asked(); typed = []
-        with mock.patch.object(term, 'queue_codex', return_value=False), mock.patch.object(term, 'type_into', side_effect=lambda t, x: typed.append(x)):
-            self.assertTrue(ws.answer(self.s, self.tid, 'q1', 'hotfix')['delivered'])
+        with mock.patch.object(term, 'queue_codex', return_value=False), mock.patch.object(term, 'type_into', side_effect=typing(lambda t, x: typed.append(x))):
+            self.assertTrue(answer(self.s, self.tid, 'q1', 'hotfix')['delivered'])
         self.assertEqual(typed, ['hotfix'], 'codex asked in prose: its answer is words')
 
 
@@ -95,8 +96,8 @@ class APermissionIsAPickToo(Base):
     def answer(self, words, rid='p1'):
         typed = []
         with mock.patch.object(term, 'screen', lambda sid, n=32: {'lines': list(PERMISSION)}), \
-             mock.patch.object(term, 'type_into', side_effect=lambda t, x: typed.append(x)):
-            return ws.answer(self.s, self.tid, rid, words), typed
+             mock.patch.object(term, 'type_into', side_effect=typing(lambda t, x: typed.append(x))):
+            return answer(self.s, self.tid, rid, words), typed
 
     def test_no_in_a_sentence_never_lands_on_the_default_yes(self):
         self.asked()
@@ -107,11 +108,11 @@ class APermissionIsAPickToo(Base):
         """The live shape (2026-11-11): the agent asked "1. short 2. long" in words a turn back, he answered in words, and "yes do it" typed
         under a later approval was refused with those two as the options - the session's transcript read as a pane."""
         self.t.acp, said = True, []
-        self.t.say = lambda x, done=None: said.append(x)
+        self.t.say = lambda x, done=None: (said.append(x), done and done(True))
         self.t.screen_lines = lambda n=32: ['Which do you want?', '1. A short one-line docstring', '2. A long one covering the arguments']
         self.asked()
         self.assertIsNone(term.screen_question(self.t))
-        out = ws.answer(self.s, self.tid, 'p1', 'yes do it')
+        out = answer(self.s, self.tid, 'p1', 'yes do it')
         self.assertEqual((out['delivered'], said, self.t.written), (True, ['yes do it'], []))
 
     def test_the_options_own_words_and_numbers_pick(self):
@@ -122,8 +123,8 @@ class APermissionIsAPickToo(Base):
 
     def test_options_it_cannot_read_leave_the_old_road(self):
         self.asked(); typed = []
-        with mock.patch.object(term, 'type_into', side_effect=lambda t, x: typed.append(x)):
-            self.assertTrue(ws.answer(self.s, self.tid, 'p1', 'yes')['delivered'])
+        with mock.patch.object(term, 'type_into', side_effect=typing(lambda t, x: typed.append(x))):
+            self.assertTrue(answer(self.s, self.tid, 'p1', 'yes')['delivered'])
         self.assertEqual(typed, ['yes'])
 
 

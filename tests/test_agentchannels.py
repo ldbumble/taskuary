@@ -47,7 +47,7 @@ def w():
     with mock.patch.object(ac, '_go', lambda f: f()), mock.patch.object(ac, '_send', sent), \
          mock.patch.object(waitroom, 'state', return_value=('parked', term.SESSIONS[f's{x.tid}'])), \
          mock.patch.object(term, 'owner_drafting', return_value=False), \
-         mock.patch.object(term, 'tell', lambda t, text, done=None: (x.typed.append(text), 'typed into')[1]):
+         mock.patch.object(term, 'tell', lambda t, text, done=None: (x.typed.append(text), done and done('typed into'), 'typed into')[2]):
         yield x
     term.SESSIONS.clear(); term.SESSIONS.update(was)
     ac._changed(x.s)
@@ -98,11 +98,11 @@ def test_a_teammate_never_answers_what_the_agent_asked_the_owner(w):
 # ── the owner holds every approval ─────────────────────────────────────────────────────────────────────────────────────
 def test_a_teammate_cannot_land_and_the_owners_pick_lands(w):
     w.bind()
-    st = {'ask': True, 'line': 'fix-rounding is 2 commits ahead of main', 'answers': [{'how': 'rebase', 'label': 'Rebase and fast-forward'},
+    st = {'ask': True, 'shown': 'r1@abc', 'line': 'fix-rounding is 2 commits ahead of main', 'answers': [{'how': 'rebase', 'label': 'Rebase and fast-forward'},
           {'how': 'merge', 'label': 'Merge commit'}, {'how': 'pr', 'label': 'Open a PR'}], 'proposal': None}
     landed = []
     with mock.patch.object(landing, 'state', return_value=st), \
-         mock.patch.object(landing, 'land', lambda s, tid, how, actor='owner': (landed.append((tid, how, actor)), {'says': 'Landed by merge commit.'})[1]):
+         mock.patch.object(landing, 'land', lambda s, tid, how, actor='owner', shown_='': (landed.append((tid, how, actor, shown_)), {'says': 'Landed by merge commit.'})[1]):
         line(w, 'U0GAIL', 'land')
         assert not (ac.bound(w.s, 'slack', CHAN)['state'].get('ask')) and ac.OWNER_ONLY in w.said()
         line(w, 'U0ALEX', 'land')
@@ -110,7 +110,7 @@ def test_a_teammate_cannot_land_and_the_owners_pick_lands(w):
         for words in ('2', 'Merge commit', 'merge commit.'): line(w, 'U0GAIL', words)
         assert not landed
         line(w, 'U0ALEX', 'merge commit')
-    assert landed == [(w.tid, 'merge', 'owner')] and 'Landed by merge commit.' in w.said()
+    assert landed == [(w.tid, 'merge', 'owner', 'r1@abc')] and 'Landed by merge commit.' in w.said()
 
 
 def test_a_teammate_typing_push_or_send_only_reaches_the_agent_as_their_words(w):
@@ -316,6 +316,23 @@ def test_conductor_mode_is_the_owners_words_to_any_agent_in_its_repo(w):
     assert len(w.typed) == 1
     ws.record(w.s, w.tid, f's{w.tid}', 'turn_end', text='Switched to banker\'s rounding.')
     assert w.posts[-1][1] == f"{task_ref(w.tid)}: Switched to banker's rounding."
+
+
+def test_a_conductor_chats_yes_never_settles_an_approval_and_holds_up_nothing_he_says_in_the_task(w):
+    from tests.test_worker_events import live, typing
+    from taskuary import general
+    ac.bind(w.s, 'teams', '19:alex-own@thread.v2', None, repo=REPO, members=[])
+    a = live(w.tid); a.cwd, a.mode, a.write = REPO, 'auto', a.typed.append; term.SESSIONS.clear(); term.SESSIONS['run1'] = a
+    ws.record(w.s, w.tid, 'run1', 'approval_needed', request_id='p1', text='Run the migration?', source='hook')
+    with mock.patch.object(waitroom, 'state', side_effect=lambda *k: ('asking' if ws.status(w.s, w.tid)['requests'] else 'parked', a)), \
+         mock.patch.object(term, 'screen_question', return_value={'choices': ['Yes', 'No']}), mock.patch.object(ws, 'PUT_DOWN', 0), \
+         mock.patch.object(term, 'type_into', side_effect=typing(lambda t, text: t.typed.append(text))):
+        ac.heard(w.s, 'teams', '19:alex-own@thread.v2', ['x'], f'{task_ref(w.tid)} yes', 'c1', from_me=True)
+        assert not a.typed and [r['request_id'] for r in ws.status(w.s, w.tid)['requests']] == ['p1'] and 'once what the agent asks is answered' in w.said()
+        # ...what he keeps for it in the task itself still answers, with those words waiting beside it
+        assert general.to_agent(w.s, w.tid, 'yes', frm='owner', wake=False)['state'] == 'answered'
+        assert a.typed == ['1'] and [n['Note'] for n in w.s.waiting_notes(w.tid)] == ['yes'] and not w.typed
+        assert waitroom.deliver(w.s, w.tid)['delivered'] == 1 and 'yes' in w.typed[-1] and not w.s.waiting_notes(w.tid)
 
 
 def test_an_agent_cannot_open_a_channel():

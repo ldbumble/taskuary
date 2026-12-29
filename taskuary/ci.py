@@ -189,9 +189,12 @@ def push_and_open(store, task_id: int, plan: dict, body: str, actor='owner', rev
     repo, branch, base = plan['repo'], plan['branch'], plan['base']
     c = _conn(store, repo)
     start = monotonic()
-    rc, out, err = landing._push_as_agent(store, task_id, plan['cwd'], 'push', '-u', 'origin', branch)
+    if plan.get('sha') and landing.sha(plan['cwd'], branch) != plan['sha']: raise RuntimeError(landing.MOVED)
+    # ...THE COMMIT HE APPROVED, BY ITS HASH: pushed by the branch's name, one the agent made between the look above and git's own went with it
+    rc, out, err = landing._push_as_agent(store, task_id, plan['cwd'], 'push', '-u', 'origin', f"{plan['sha']}:refs/heads/{branch}" if plan.get('sha') else branch)
     pushed = monotonic()
     if rc: raise RuntimeError(f"the push of {branch} was refused: {TOKEN_URL.sub('https://', (err or out))[:300]} - no pull request opened")
+    if plan.get('sha'): landing._git(plan['cwd'], 'branch', f'--set-upstream-to=origin/{branch}', branch)      # ...what `-u` sets for a branch it is given by name
     try: pr = github.open_pr(c['Secret'], repo, branch, base, plan['title'], body)
     except Exception as e: raise RuntimeError(f'{branch} was pushed, but no pull request was opened: {str(e)[:300]}') from e
     opened = monotonic()
@@ -296,7 +299,7 @@ def check_task(store, task_id: int) -> dict:
     - a card or a question of his waits, or the day's ceiling, which is said on the task as it holds it - told at a later read; checkback.BOOT while this
     run of the app hands it over, so one it closed on is owed still."""
     from . import batch, brainroute, cardqueue, checkback, general, github
-    seen = dict(record(store, task_id).get('checks') or {}); was, news, state, heads, over, new = dict(seen), [], 'none', [], [], False
+    seen = dict(record(store, task_id).get('checks') or {}); was, news, state, heads, over, dark, new = dict(seen), [], 'none', [], [], [], False
     of = {f'{p[0]}#{p[1]}'.lower(): i.get('Sha') or '' for i in store.batch_items(task_id) if (p := batch.pull(i.get('Link')))}     # ...the commit its item stood at as they were read (pending)
     for w in watched(store, task_id):
         k, old = w['key'], seen.get(w['key']) or {}
@@ -315,6 +318,9 @@ def check_task(store, task_id: int) -> dict:
         except Exception as e:
             logger.warning(f'the checks of {k} were not read for task {task_id}: {e}')
             if old.get('unread', 0) < UNREAD: seen[k] = {'sha': '', 'state': 'unread', **old, 'unread': old.get('unread', 0) + 1}
+            # ...no longer known to be running (pending), and its verdict still waited for: said where he sees it, once, when no turn is at work to be cut
+            if seen[k]['unread'] >= UNREAD and not seen[k].get('said') and (old.get('state') in (None, 'pending', 'unread') or old.get('owed')) \
+                    and not general.working(store, task_id): dark.append((k, f'- {k}: {str(e)[:200]}'))
             continue
         if old.get('sha') != pr['sha'] or old.get('state') == 'none': old = {}
         if old.get('owed') == checkback.BOOT: continue                         # ...being handed over now, by another read of it
@@ -323,10 +329,21 @@ def check_task(store, task_id: int) -> dict:
         if state in ('pending', 'none'): continue
         if old.get('owed') or old.get('state') == 'pending' or (old and state != old['state']) or (not old and _unseen(store, task_id, w.get('number'), ck.get('at'))):
             seen[k]['owed'] = True; news.append((k, w, pr['sha'], ck)); new = new or not old.get('owed')
-    told = bool(news) and checkback.may_speak(store, task_id)
-    if told:
-        for k, *_ in news: seen[k]['owed'] = checkback.BOOT
-    if seen != was: _keep(store, task_id, {**record(store, task_id), 'checks': seen})
+    # WHAT IS SAID AND THE RECORD THAT IT WAS LAND TOGETHER, OR NEITHER: two reads at once (the sync, his own look) say it once, and a task closed while
+    # GitHub was read is told nothing and stays closed - what it would have heard stays owed
+    with store.one_write():
+        rec = record(store, task_id); now = rec.get('checks') or {}; moved = {k for k in seen if now.get(k) != was.get(k)}
+        for k in moved: seen[k] = now.get(k) or seen[k]          # ...another read of it landed first: its word stands
+        news, dark, over = ([x for x in xs if at(x) not in moved] for xs, at in ((news, lambda x: x[0]), (dark, lambda x: x[0]), (over, lambda x: x[0]['key'])))
+        if (store.get_task(task_id) or {}).get('Status') in ('done', 'dropped'): dark, news = [], []
+        if told := bool(news) and checkback.may_speak(store, task_id):
+            for k, *_ in news: seen[k]['owed'] = checkback.BOOT
+        for k, _ in dark: seen[k] = {**seen[k], 'said': True}          # ...a record of its own: `was` holds the one it had, and what moved is what is kept
+        if {**now, **seen} != now: _keep(store, task_id, {**rec, 'checks': {**now, **seen}})
+        # ...no event of the agent's work, so it wakes nobody (locked rule 3): on the task, back in front of him, and heard by its next turn
+        if dark:
+            said = "GitHub's checks could not be read, so nothing here knows whether they passed:\n" + '\n'.join(x for _, x in dark)
+            general.nobody(store, task_id, said, 'ci', 'its checks could not be read'); general.untold(store, task_id, said, None)
     for w, pr in over: pr_ended(store, task_id, w, pr)
     said = '\n'.join(_checks_said(*x[1:]) for x in news)
     if not told:

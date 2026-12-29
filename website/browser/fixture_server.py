@@ -895,6 +895,55 @@ async def run() -> None:
         from evals.world import install as install_evals
         install_evals(app, store)
     # ...the fold walk (fold-walk.mjs): the stand-in CLIs on a road, its turns scripted, never set in CI
+    if FRESH and os.environ.get("TASKUARY_FIXTURE_DAY") == "1":
+        # A MADE-UP DAY in a home that is not the demo (browser/metachat-day.mjs), whose own writes are the product's: the table suite's world, laid out once, and what lands in it
+        sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tests"))
+        import walkworld
+        day = {}
+
+        @app.post("/api/fixture/day/world")
+        def day_world(body: dict): day.update(walkworld.build(store)); return {"ok": True}
+
+        @app.post("/api/fixture/day/arrive")
+        def day_arrive(body: dict): walkworld.arrive(store, day, body["sym"]); return {"ok": True}
+
+        # ...a long day (metachat-day.mjs): many open tasks, many notices, and a stand-in for the model that picks - `on`, `slow` or `down`
+        import json, time
+        from taskuary import concierge, metawalk, origin
+        from taskuary.testing import Factory
+        how = {"model": "down", "swept": False}
+
+        @app.post("/api/fixture/day/tasks")
+        def day_tasks(body: dict):
+            for n in range(body["n"]):
+                t = store.create_task({"Title": f"Order {n} for the Northwind floor", "Summary": "Erin asked for it.", "Kind": "general", "Status": "open", "OriginBase": "owner"}, "owner")
+                store.add_message({"TaskId": t, "ExternalId": f"o{n}", "ConversationId": f"o{n}", "Channel": "email", "Subject": f"Order {n} for the Northwind floor", "FromName": "Erin Blake", "FromEmail": "erin@northwind.example",
+                                   "BodyText": f"Please order part {n} when you can.", "SentAt": f"2026-12-2{n % 7} 08:{n % 60:02}:00", "Status": "routed", "Direction": "in"}); origin.raise_to(store, t, "trusted", "owner")
+            walkworld.reconcile(store); return {"ok": True}
+
+        @app.post("/api/fixture/day/notices")
+        def day_notices(body: dict):
+            f = Factory(store); f.actor = "triage"
+            for s in body["subjects"]:
+                f.route(f.message(task_id=None, status="filed", subject=s, from_name="Paula Vance", from_email="paula@northwind.example", sent_at="2026-12-27 09:00:00", body=f"{s}. Nothing to do.", conversation_id=s), None, "file", "information")
+            walkworld.reconcile(store); return {"ok": True}
+
+        def picks(system, user, *a, **k):
+            if how["model"] == "slow": time.sleep(15)
+            rows = [json.loads(x) for x in user.split("\n") if x.startswith("{")]
+            if system == metawalk.PICKS:
+                old, news = [r["row"] for r in rows if "row" in r and r["title"].startswith("Order")], [r for r in rows if "row" not in r]
+                day = f"A quiet morning. The lift is back in service and most of the {len(news)} notes are building news; the ledger work finished overnight." if news else ""
+                many = bool(old) and not how["swept"]; how["swept"] = how["swept"] or many
+                return json.dumps({"day": day, "rows": old[:5] if many else old[7:8], "why": "These have been open since last week and nobody wrote again." if many else "Erin is waiting on this one."})
+            if system == metawalk.ADVICE:
+                return json.dumps({"tasks": [{"row": r["row"], "is": ("over", "wanted", "later")[r["row"] % 3], "until": "2027-02-01", "why": "Nobody has written on it since."} for r in rows if "row" in r]})
+            if system == metawalk.LEAVES: return json.dumps({"agrees": "- Order" in user and user.split("THEIR LINE:\n")[-1].startswith("yes")})
+            return "{}" if "JSON" in system else "All right. Nothing was closed."
+        concierge.brain = lambda *a, **k: None if how["model"] == "down" else picks
+
+        @app.post("/api/fixture/day/model")
+        def day_model(body: dict): how.update(body); return how
     if FRESH and os.environ.get("TASKUARY_FIXTURE_WALK") == "1":
         from fixture_walk import install as install_walk
         install_walk(app, store)

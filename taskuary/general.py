@@ -87,6 +87,7 @@ def is_brief(c) -> bool: return c.get('ActorType') == USER_TYPE and c.get('Actor
 # the task, the time it was typed its stamp, {text, files} its body - never a chat turn until a turn takes it (send_prompt), so the
 # conversation the agent continues stays in the order it read it. The page draws these as waiting for the agent (waiting_lines)
 WAITING_TYPE = 'assistant_waiting'
+UNSENT_TYPE = 'assistant_unsent'          # ...a line of his no agent got: his to read in the chat, and no agent's history or ask (unsent)
 def owner_spoke(store, tid: int) -> bool:
     """Whether the owner's own words are on this task: a line they typed in its chat, or the task itself where no mail made it. What goes
     into their memory from a task is only theirs (the remember tool) - a sender's mail on a task they never spoke on is not."""
@@ -108,12 +109,13 @@ def his_turn(store, tid: int) -> bool:
     from .wrapup import from_owner
     mids, own = {r['Ref'] for r in got if r['Kind'] == 'mail'}, own_addresses(store)
     return all(from_owner(store, m, own) for m in store.list_messages(int(tid)) if str(m['MessageId']) in mids)
-def _kept_text(body) -> str:
-    "The words of a line kept for a turn (wait_line's JSON)."
+def _kept(body) -> dict:
+    "A line kept for a turn, as wait_line wrote it."
     try: got = json.loads(body or '{}')
-    except ValueError: return str(body or '')
-    return str((got if isinstance(got, dict) else {}).get('text') or '')
-def wait_line(store, tid: int, text: str, files=None, line_id=None) -> int:
+    except ValueError: return {'text': body}
+    return got if isinstance(got, dict) else {}
+def _kept_text(body) -> str: return str(_kept(body).get('text') or '')
+def wait_line(store, tid: int, text: str, files=None, line_id=None, forward=None, run: str = None) -> int:
     """Keep the owner's line for the agent now - every screen draws it at once (task-changed): its row id.
     `line_id`: THE NAME THE PAGE GAVE IT (the spine audit, 2026-11-09). The page that sent a line draws it at once and has to know when the
     conversation has it; it knew by its words and by counting, so a line from another window retired one not yet filed, and "ok" sent twice
@@ -122,7 +124,7 @@ def wait_line(store, tid: int, text: str, files=None, line_id=None) -> int:
     # ...`after`: the newest message the store held when it was typed - a stamp is a whole second, and a line and a message of one second
     # stand in the order they came (conversation.hear)
     after = (store._one('SELECT MAX(MessageId) AS m FROM message') or {}).get('m') or 0
-    wid = store.add_comment(tid, 'owner', WAITING_TYPE, json.dumps({'text': text, 'after': after}), line_id=line_id or new_line_id(), files=files)
+    wid = store.add_comment(tid, 'owner', WAITING_TYPE, json.dumps({'text': text, 'after': after, **({'run': run} if run is not None else {})}), line_id=line_id or new_line_id(), files=files, forward=forward)
     from . import handraise
     handraise.moved(tid)
     return wid
@@ -423,13 +425,14 @@ def new_line_id() -> str: return 's' + uuid.uuid4().hex[:14]
 def drop_line(store, tid: int, line_id: str) -> dict:
     """A line of his that waits, taken back before any turn heard it (the waiting room's trash): its kept row goes, and the list names it
     `dropped` so its leaving is his, never a line gone missing. One already heard is the agent's - it stays. -> {ok, why?}"""
-    from . import conversation
+    from . import conversation, workerstate
     with store.lock:
         r = next((c for c in store.list_comments(int(tid), internal=True) if c.get('ActorType') == WAITING_TYPE and (c.get('LineId') or '') == str(line_id)), None)
         if not r or conversation.heard(store, tid, 'line', [line_id]): return {'ok': False, 'why': 'the agent has it already'}
         from . import outputs
         his = outputs.sent(store, tid)
         store.drop_comment(r['CommentId'])
+        workerstate.line_over(store, tid, [line_id], False)            # ...and what it answered waits for him again
         # ...AND THE FILE IT ALONE SENT GOES WITH IT (the attach stress round, 2026-11-18): its copy stayed in the task's folder, where the agent
         # works and where the chat then listed it as the agent's own. One another line of his sent, or an agent wrote since, stays
         for gone in his - outputs.sent(store, tid):
@@ -441,10 +444,18 @@ def drop_line(store, tid: int, line_id: str) -> dict:
     return {'ok': True}
 
 
-def waiting_lines(store, tid: int) -> list:
-    "The owner's lines no turn has taken yet, oldest first: [{id, text, files, at}]."
-    return [{'id': r['CommentId'], 'at': r['CreatedAt'], **line_said(r), **({'line': r['LineId']} if r.get('LineId') else {})}
-            for r in store.list_comments(tid, internal=True) if r.get('ActorType') == WAITING_TYPE]
+def kept_rows(store, tid: int) -> list:
+    "The rows of his lines the next hand-over takes, oldest first - one he sent from outside the chat (forwards) not while a card or question waits on him."
+    rows = [r for r in store.list_comments(tid, internal=True) if r.get('ActorType') == WAITING_TYPE]
+    return [r for r in rows if r.get('Forward') is None] if any(r.get('Forward') is not None for r in rows) and on_him(store, tid) else rows
+def waiting_lines(store, tid: int, shown: bool = False) -> list:
+    "The owner's lines the next hand-over takes, oldest first: [{id, text, files, at}] - `shown`: every one that waits by the box, as his chat draws them."
+    return [{'id': r['CommentId'], 'at': r['CreatedAt'], **line_said(r), **({'line': r['LineId']} if r.get('LineId') else {}), 'run': _kept(r['Body']).get('run'), 'forward': r.get('Forward')}
+            for r in (kept_rows(store, tid) if not shown else [r for r in store.list_comments(tid, internal=True) if r.get('ActorType') == WAITING_TYPE])]
+def on_him(store, tid: int) -> list:
+    "The cards and questions that wait for him on the task (card.waiting) - a stranger's Trust apart: that one keeps every line of his."
+    from . import card
+    return [c for c in card.waiting(store, int(tid), trust=False) if c['state'] in ('pending', 'pressed')]
 def under_card(store, tid: int, wid: int) -> bool:
     """NO TURN STARTS ON HIS KEPT LINE `wid` WHILE A CARD RAISED AFTER IT WAITS FOR HIS PRESS (locked rule 3) - the turn it was typed under raised
     the card and ended, or its session did: the line stays by the box until the card is settled. One he typed over a card settled it already."""
@@ -456,22 +467,31 @@ def title_of(words: str, n: int = 120) -> str:
     t = _title_cut(shown(' '.join(str(words or '').split())), n)
     return t[:1].upper() + t[1:]
 
-def take_kept(store, tid: int, ids=None, told: bool = True, **how) -> list:
+def take_kept(store, tid: int, ids=None, told: bool = True, receipt: bool = True, **how) -> list:
     """The owner's kept lines (`ids`, else all) taken as his lines of the conversation (store.take_lines) - by the turn that takes them, any
     agent's. `how`: what else this hand-over is (conversation.hear's `turn`, `sid`) - ONE hand-over is written down once, so what it took
     stands together, in the order it came. `told=False`: a line its card's answer already carries to the agent (a questions card he answered
-    in words) - taken, never told again as a line of its own (locked rule 4: his answer reaches the agent once)."""
-    from . import conversation
+    in words), or one whose start failed and whose question is his again - never told as a line of its own (locked rule 4: his answer reaches the
+    agent once). `receipt=False`: a turn not yet sure of its AI says itself when what they answer is answered (_send_prompt)."""
+    from . import conversation, workerstate
     # ...THE HAND-OVER, written down (conversation.hear): from here each stands in the chat where the agent heard it
     # ...heard and taken in ONE step: read between the two, a line that was taken and not yet heard stood for a frame at the time it was
     # typed, above everything that came in since (the recorded flood, 2026-11-11)
     with store.lock:
-        rows = [r for r in store.list_comments(tid, internal=True) if r.get('ActorType') == WAITING_TYPE and (ids is None or r['CommentId'] in ids)] if ids is None or ids else []
+        rows = kept_rows(store, tid) if ids is None else [r for r in store.list_comments(tid, internal=True) if r.get('ActorType') == WAITING_TYPE and r['CommentId'] in ids] if ids else []
         conversation.hear(store, tid, rows, **how)
+        if receipt: workerstate.line_over(store, tid, [r.get('LineId') for r in rows], True)          # ...and the question one answers is answered: this is its receipt
         got = store.take_lines(tid, WAITING_TYPE, USER_TYPE, line_said, ids={r['CommentId'] for r in rows}) if rows else []
     from . import events                 # ...each line one event: what the turn that took it is told (events.take)
     if told: events.said(store, tid, [{'id': r['CommentId'], **line_said(r)} for r in got])
     return got
+def unsent(store, tid: int, names) -> None:
+    "His lines (`names`) no agent got, whether they waited or had been handed over: each stays in the chat, and out of what an agent is told."
+    from . import chatlog
+    with store.lock:
+        ids = {c['CommentId'] for c in store.list_comments(tid, internal=True) if c.get('LineId') in names}
+        for kind in (WAITING_TYPE, USER_TYPE):
+            for r in store.take_lines(tid, kind, UNSENT_TYPE, line_said, ids=ids): chatlog.put(store, tid, 'line', r['LineId'], {'at': r['CreatedAt'], **his_line(r)}, at=time.time())
 # A SESSION THAT ENDED UNDER A LINE (failed, closed, idled out) - never "reload the page" (the owner, 2026-11-07): say_line starts a fresh one,
 # which takes the kept line (handed)
 ENDED = 'this assistant session has ended - it starts again with the next line you send'
@@ -1209,8 +1229,9 @@ FROM = ('owner', 'taskuary', 'sender')
 def to_agent(store, tid: int, said: str, actor: str = 'owner', heard=None, *, frm: str = 'taskuary', files=None, wake: bool = True,
              start: bool = False, request: str = None, owner: str = None, pressed: bool = False, event: bool = False, **line):
     """THE ONE ROAD AN INPUT TAKES TO TASK `tid`'S AGENT. `frm` says who it is from:
-    - 'owner': his words. `request` - an ask's id, or 'open' for the newest one - makes them its answer (workerstate.answer); else they are his
-      line (take_line: kept, heard, its turn begun now - `line` is take_line's own: line_id, wait, a chat's pick); `wake=False` keeps them for
+    - 'owner': his words. `target`, the asking he saw (workerstate.ask_id), makes them its answer (workerstate.answer, `line` beside it) - `request` 'open'
+      says they are meant as one, and is refused where the agent asks and none is named; else they are his line
+      (take_line: kept, heard, its turn begun now - `line` is take_line's own: line_id, wait, a chat's pick); `wake=False` keeps them for
       the agent's next stop instead (the waiting room), as the phone and a bound chat do. -> what that road answers.
     - 'sender': a teammate's line from a bound chat: kept for the agent's next stop, never an answer to what it asked the owner. -> the room's.
     - 'taskuary': Taskuary's words (a press and what became of it, a hand-over closed, a sign-in done, a landing): a chat at rest or at work
@@ -1231,14 +1252,17 @@ def to_agent(store, tid: int, said: str, actor: str = 'owner', heard=None, *, fr
     if frm == 'owner':
         # ...HIS WORDS ON A CLOSED TASK OPEN IT, whichever road they take - a line, an answer to what its agent asked, words kept for its next
         # stop (the phone): the walk's answer went by the ask's road, and the task stayed off the rail for the whole turn it began
-        reopen(store, tid, actor)
+        # ...but words for ONE question (`target`, workerstate.ask_id) open nothing until it is seen to wait
+        if not (target := line.pop('target', None)): wake and line.get('forward') is not None or reopen(store, tid, actor)
+        elif not ws.stands(store, tid, target): raise Stale(NO_LONGER)
         # ...and his line from a phone chat is followed up THERE when the turn it starts ends, whichever road brought it (walk 6, H2:
         # Tell the agent from the phone made no promise) - a no-op on the desk (remote_assistant.asking)
         from . import remote_assistant
-        remote_assistant.promise(store, tid)
-        if request: return (ws.answer_open(store, tid, said, actor, owner=owner) if request == 'open' else
-                            ws.answer(store, tid, request, said, actor, owner=owner, press=bool(line.get('press'))))
-        if not wake: return waitroom.add(store, tid, said, 'owner', owner=owner, files=files)
+        if wake and remote_assistant.asking(): line['line_id'] = line.get('line_id') or new_line_id()
+        remote_assistant.promise(store, tid, line.get('line_id'))
+        if target: return ws.answer(store, tid, None, said, actor, owner=owner, target=target, files=files, **line)
+        if request: return dict(ws.UNNAMED if (s := ws._live(tid)) and ws.asking_of(store, s) else ws.NO_REQUEST)
+        if not wake: return waitroom.add(store, tid, said, 'owner', owner=owner, files=files, forward='' if line.get('forward') else None)
         return take_line(store, tid, said, files, actor, **line)
     if frm == 'sender': return waitroom.add(store, tid, said, waitroom.TEAMMATE, files=files)
     from . import blackboard, events, origin
@@ -1409,10 +1433,13 @@ def _deliver_soon(store, tid: int):
         try: waitroom.deliver(store, tid)
         except Exception as e: logger.warning(f'task {tid}: what waited for the turn did not go in - {e}')
     threading.Thread(target=go, daemon=True, name=f'deliver-{tid}').start()
-def nobody(store, tid: int, said: str, actor: str, why: str) -> None:
-    "What came in reached no agent and none could start: said on the task, and the task back in front of him (rule 4)."
-    store.add_comment(tid, actor, 'agent', said)
-    reopen(store, tid, actor, 'reopen', {'why': why}, also=('waiting', 'in_progress'))
+def nobody(store, tid: int, said: str, actor: str, why: str) -> bool:
+    "What came in reached no agent and none could start: said on the task, and the task back in front of him (rule 4) - never on one closed meanwhile, which only his own line opens."
+    with store.one_write():
+        if (store.get_task(tid) or {}).get('Status') in ('done', 'dropped'): return False
+        store.add_comment(tid, actor, 'agent', said)
+        reopen(store, tid, actor, 'reopen', {'why': why}, also=('waiting', 'in_progress'))
+    return True
 def untold(store, tid: int, said: str, e) -> None:
     "An event's own words whose turn failed under them are an event its next turn hears - never lost with the turn that was to say them."
     from . import events
@@ -1718,7 +1745,12 @@ def new_run(store, tid: int, actor='owner', said: str = ANOTHER) -> bool:
     turns stay on the task (`earlier`). False when the current run has said nothing yet: there is no earlier one to set apart - its saved
     CLI id is dropped all the same. `said`: the row's words, ANEW for a routine's next run (workflows.anew)."""
     had = bool(chat_rows(store, tid, run=True))
-    if had: store.add_comment(tid, actor, RUN_TYPE, said)
+    if had:
+        store.add_comment(tid, actor, RUN_TYPE, said)
+        # ...and what he picked for the agent before it is never this one's
+        if lost := [w for w in waiting_lines(store, tid, shown=True) if w.get('run') is not None]:
+            from . import waitroom
+            waitroom._unsent(store, tid, [w['line'] for w in lost], waitroom.ANOTHER)
     if (saved := store.saved_session(tid)):
         # The next routine run takes its provider and model from the current
         # definition, including when a queued run starts after a restart.
@@ -1766,20 +1798,28 @@ def reads_hub(task: dict | None) -> bool:
 
 
 def dock_task(store, actor='owner') -> tuple[dict, bool]:
-    """Return the one durable guide conversation shared by desktop and remote chat."""
-    raw = store.get_setting('assistant_dock_task_id')
+    """Return the one durable guide conversation shared by desktop and remote chat - MetaChat's is its own (metachat.SEAT) - made where there is none,
+    once: two first writes at the same time make one."""
+    if task := dock_of(store): return task, False
+    with store.one_write():
+        if task := dock_of(store): return task, False
+        tid = store.create_task({
+            'Title': 'Taskuary guide',
+            'Summary': 'An always-available walkthrough of the work rail, outstanding work, reviews, and agent output.',
+            'Kind': 'general', 'Status': 'open', 'Priority': 'normal',
+            'Source': 'assistant', 'SourceRef': DOCK_TAG,
+        }, actor, numbered=False)        # a conversation, not work: it takes no TQ number (store.INTERNAL_TASK_BASE)
+        store.set_setting(_dock_key(), str(tid), actor)
+        store.audit('task', tid, 'create_assistant_dock', actor)
+        return store.get_task(tid), True
+def _dock_key() -> str:
+    from . import metachat, railwalk
+    return 'assistant_dock_task_id' + (f':{metachat.SEAT}' if railwalk.seat() == metachat.SEAT else '')
+def dock_of(store) -> dict | None:
+    "That conversation as it stands - None where nothing was said yet: a read makes none."
+    raw = store.get_setting(_dock_key())
     task = store.get_task(int(raw)) if str(raw or '').isdigit() else None
-    if task and is_dock(task) and task.get('Status') not in ('done', 'dropped'):
-        return task, False
-    tid = store.create_task({
-        'Title': 'Taskuary guide',
-        'Summary': 'An always-available walkthrough of the work rail, outstanding work, reviews, and agent output.',
-        'Kind': 'general', 'Status': 'open', 'Priority': 'normal',
-        'Source': 'assistant', 'SourceRef': DOCK_TAG,
-    }, actor, numbered=False)        # a conversation, not work: it takes no TQ number (store.INTERNAL_TASK_BASE)
-    store.set_setting('assistant_dock_task_id', str(tid), actor)
-    store.audit('task', tid, 'create_assistant_dock', actor)
-    return store.get_task(tid), True
+    return task if task and is_dock(task) and task.get('Status') not in ('done', 'dropped') else None
 
 
 def retire_dock(store, actor='owner'):
@@ -2933,7 +2973,7 @@ class GeneralSession(Session):
                 if not rows and not got: self.trace = [e for e in self.trace if e is not mark]; return ''
                 events.commit(self.store, self.task_id, ids=(ids := [e['id'] for e in rows])); self.joined = [*getattr(self, 'joined', ()), *ids]
             else:
-                waiting = [r for r in self.store.list_comments(self.task_id, internal=True) if r.get('ActorType') == WAITING_TYPE]
+                waiting = kept_rows(self.store, self.task_id)
                 peeked[:] = [r['CommentId'] for r in waiting]
                 rows = [e for e in new() if e['kind'] == 'message']
                 shown = {e['id']: e['mid'] for e in rows}
@@ -3114,7 +3154,7 @@ class GeneralSession(Session):
         except Exception as e: logger.debug(f'task {self.task_id}: its cut turn still says type - {e}')
         # ...ONE hand-over, written once (take_kept -> conversation.hear): his lines, what came in and was pressed since the last turn, and the
         # turn's own start - so they stand together in the order they came
-        try: took, err = [{**r, **line_said(r)} for r in take_kept(self.store, self.task_id, turn=True, sid=self.sid, own=(as_owner and not brief) or pressed)], None
+        try: took, err = [{**r, **line_said(r)} for r in take_kept(self.store, self.task_id, receipt=False, turn=True, sid=self.sid, own=(as_owner and not brief) or pressed)], None
         except Exception as e: took, err = None, e
         if err or (mine and not took):          # ...taken back in that instant (a cancelled wait drops its line): nothing to say
             self.busy, (self.trace, self.trace_revision, self.last) = False, was; turnend.floor(self.store, self.task_id); self._let_go()
@@ -3126,6 +3166,7 @@ class GeneralSession(Session):
         elif as_owner and not brief and text:
             from . import events
             events.said(self.store, self.task_id, [{'id': f'{line_id or events._ns()}', 'text': text, 'files': list(attachments or [])}])
+        from . import events, workerstate as ws
         own_tok = origin.OWNER_SPEAKS.set(as_owner and not brief or pressed)
         # ...ON DISK FROM THE HAND-OVER (the timeline stress round, 2026-11-18): his lines are heard from the take above, and written only after
         # the provider was picked and the cards before moved on, a restart in between left them heard with nothing under them and no cut line
@@ -3172,12 +3213,6 @@ class GeneralSession(Session):
                 self.trace = []; self.trace_revision += 1
                 # ...in plain words: the AI CLI agents page's own name read "CLI agent" on the failed card (the 2026-10-21 audit, R2)
                 raise RuntimeError(f"{NO_AI} - connect one on {words.name('ai')} to run this task")
-            try:
-                from . import workerstate as ws
-                # ...Taskuary's own turn (a line on the thread, a check-back) is not the owner speaking: their question still waits (the night run,
-                # 2026-11-09: every wake cleared it, so the agent asked "who runs the portal?" again on six turns to keep it on screen)
-                ws.record(self.store, self.task_id, self.sid, 'working', text=ws.WAKE if brief or not as_owner else '', source='api')
-            except Exception: pass
             # ...and a run under way is not a session saved: a mark left on the task spoke over this run's own ending (2026-11-04)
             from . import terminal
             self.store.tag_task(self.task_id, terminal.SAVED, False, 'assistant')
@@ -3373,6 +3408,12 @@ class GeneralSession(Session):
                 build_args.update(model=self.model, pinned=True)
             brain = llm_mod.build_llm(self.store, **build_args, job='general')
             if not brain: raise RuntimeError('the AI chosen for this is not available - pick another, or connect it again')
+            # ...IT HAS AN AI: at work, and what his lines answered is answered - said before that, a start that had none left his question closed
+            ws.line_over(self.store, self.task_id, [r.get('LineId') for r in took], True)
+            # ...Taskuary's own turn (a line on the thread, a check-back) is not the owner speaking: their question still waits (the night run,
+            # 2026-11-09: every wake cleared it, so the agent asked "who runs the portal?" again on six turns to keep it on screen)
+            try: ws.record(self.store, self.task_id, self.sid, 'working', text=ws.WAKE if brief or not as_owner else '', source='api')
+            except Exception: pass
             if getattr(self, 'swarm', ''):
                 from . import swarm
                 brief = swarm.prepare(self, cancel)
@@ -3469,6 +3510,9 @@ class GeneralSession(Session):
             return self._file(reply, paths, t0, browser_tools, browser_offer, **({'exchange': exchange} if exchange else {}))
         except Exception as e:
             stopped = cancel.is_set() or getattr(self, 'closing', False)
+            # ...NO TURN BEGAN ON HIS ANSWER, so its question is his again - and his words, said in the chat, are not told beside the answer he gives next
+            back = [r for r in took if ws.line_over(self.store, self.task_id, [r.get('LineId')], stopped) and not stopped]
+            if back: events.commit(self.store, self.task_id, ids=[e['Id'] for r in back for e in self.store._rows('SELECT Id FROM event WHERE Key=?', (f"said:{r['CommentId']}",))])
             from .clipool import PartWay, TimedOut
             timed = None if stopped else _unfinished(e, TimedOut)
             # ...A TURN THAT DID NOT FINISH KEEPS ITS CONVERSATION, whichever way it ended (clipool.Unfinished: stopped, out of time, ended early,
@@ -3915,7 +3959,26 @@ def kept_held(ref: str, out) -> str:
     return f"Your note waits on {ref} - {out['held']}" if isinstance(out, dict) and out.get('held') else ''
 
 
-def take_line(store, tid: int, text: str, files=None, actor='owner', line_id=None, wait=True, built: bool = False, **kw):
+NO_LONGER = 'That question no longer waits for an answer, so nothing more was sent.'
+class Stale(ValueError): "The question his words answer no longer waits: nothing was kept, opened or told."
+def forwards(store, tid: int, forward) -> str | None:
+    """A LINE HE SENDS FROM OUTSIDE THE TASK'S CHAT (MetaChat), AS ITS ROW KEEPS IT (comment.Forward). `forward` True: words passed on - they open no closed
+    task, and where a card or question waits they are refused, for they are no answer to it (proposals.bears). {'review', 'revision'}: his Reply under that
+    card - the one it sets aside, and only as he saw it (verdicts.draft_revision). None: a line of the chat itself. Stale, before anything is written."""
+    if forward is None: return None
+    if (store.get_task(tid) or {}).get('Status') in (None, 'done', 'dropped'): raise Stale('That task is closed, so nothing was sent.')
+    if forward is True:
+        if on_him(store, tid): raise Stale('Something waits for you there first, so nothing was sent.')
+        return ''
+    from . import proposals, verdicts
+    rid = int(forward['review']); rv = store.get_review(rid) or {}
+    if rv.get('TaskId') != int(tid) or verdicts.under_way(rid) or verdicts.draft_revision(store, rv) != forward.get('revision') or \
+            not (proposals.retryable(store, rv) or rv.get('Status') == 'pending' and rid not in proposals.written_past(store, tid)):
+        raise Stale('That card changed or is over, so nothing was sent.')
+    return str(rid)
+
+
+def take_line(store, tid: int, text: str, files=None, actor='owner', line_id=None, wait=True, built: bool = False, target: str = None, forward=None, run: str = None, **kw):
     """THE ONE ROAD FOR A LINE THE OWNER TYPES TO A TASK'S AGENT, whatever agent takes it and whatever its session is doing - at work, at rest,
     idled out, ended, never started, closed, after a restart (the owner, 2026-11-10: "coding and general use the same code when it comes to
     interactions so there should be no difference ... it should happen right away"). In this order, before any process is started or woken:
@@ -3925,8 +3988,12 @@ def take_line(store, tid: int, text: str, files=None, actor='owner', line_id=Non
     nothing before them is. NOTHING IS FETCHED FIRST (the owner, 2026-11-16: "tell me what to do and i will do it" drew "The newest mail could not
     be read first" over his own typed line): what he types is his, and mail that comes meanwhile reaches the agent as it arrives (waitroom).
     `wait=False`: the starter runs behind the answer (a door that answers at once) - everything before it has happened by then.
+    `target`: the one question his words answer (workerstate.ask_id) - Stale where it no longer waits, before anything is written.
+    `forward`: sent from outside this chat, or as a Reply under one card of it (forwards) - Stale the same way, and before a file is copied.
+    `run`: the one run they are for (devphone.run), kept with them: asked where a coding agent's are delivered (waitroom._deliver), a chat's here and in new_run.
     -> the starter's answer: (session, reply) for a chat, the waiting room's for a coding session; {'kept': row} when not waited for."""
     text = str(text or '').strip()
+    forwards(store, tid, forward)
     from . import outputs
     # ...WHAT HE ATTACHED IS THE TASK'S OWN, whatever agent works it (the owner, 2026-11-17: "if you attach item on prompt it's not being sent to
     # agnet"): copied into its folder first - left under attachments/, a coding agent's Read of it was refused as Taskuary's own data. First of
@@ -3943,8 +4010,8 @@ def take_line(store, tid: int, text: str, files=None, actor='owner', line_id=Non
         with store.one_write():
             # ...read before his line settles anything - the call it lets go is gone a beat later - and in the same write: read before it, a card that
             # came up between the two was set aside by a line its call never heard (the hand-over race, 2026-12-29)
-            held = presswait.holding(at=(store, tid))
-            t, line_id, wid, answers = _keep_line(store, tid, text, files, actor, line_id, built, begun)
+            held = presswait.holding(forward['review'] if isinstance(forward, dict) else None, at=(store, tid))
+            t, line_id, wid, answers = _keep_line(store, tid, text, files, actor, line_id, built, begun, target, forward, held, run)
             # ...his words with it: taken a write later, the call the card let go looked between the two and was answered without them
             if answers is not None and held: take_kept(store, tid, [wid], told=not any(str(x).startswith('rv') for x in answers))
     except Exception:
@@ -3965,11 +4032,16 @@ def take_line(store, tid: int, text: str, files=None, actor='owner', line_id=Non
     return _start_line(store, tid, t, text, files, actor, line_id, wid, kw)
 
 
-def _keep_line(store, tid: int, text: str, files, actor, line_id, built: bool, begun: list):
+def _keep_line(store, tid: int, text: str, files, actor, line_id, built: bool, begun: list, target: str = None, forward=None, held: bool = False, run: str = None):
     """take_line's writes, inside its one transaction: the task open again and his, his line kept and heard, its turn begun (`begun`), and the
     question it answers answered. -> (task, line id, the kept row's id - or the held answer - and the answers, None where it answers nothing)."""
+    from . import workerstate as ws
+    keep = lambda: wait_line(store, tid, text, files, line_id, fwd, run)
+    fwd = forwards(store, tid, forward)                      # ...asked again where it is written: a card may have come up as its files were copied
     t = reopen(store, tid, actor)
     if not t: raise ValueError(f'no task {tid}')
+    from . import devphone, waitroom
+    if run is not None and handles(t) and run != devphone.run(store, tid): raise Stale(f'Nothing was sent: {waitroom.ANOTHER}.')
     # ...AND WHAT HE TYPES STARTS THE GENERAL AGENT on a task of another kind - a reply, his own list's (the owner, 2026-11-06: no separate Send
     # to agent form), whichever door his words came by: New's words joined to his own Payworth task sat "waiting to start" for 17 minutes,
     # the switch made only by the task page's box (walk 4, 2026-11-19). A coding task is never one
@@ -3984,7 +4056,7 @@ def _keep_line(store, tid: int, text: str, files, actor, line_id, built: bool, b
     watch.stop(store, tid, actor)
     # ...A TASK A STRANGER'S MAIL STARTED HANDS NOTHING TO AN AGENT (origin.keeps_him): his line is kept and waits by the box, behind the Trust
     # action - on his own task a stranger only joined, his line goes on (origin.his_own)
-    if (h := origin.keeps_him(store, tid)): return t, None, {'kept': wait_line(store, tid, text, files, line_id), 'held': h['line']}, None
+    if (h := origin.keeps_him(store, tid)): return t, None, {'kept': keep(), 'held': h['line']}, None
     # ...HIS LINE IS THE START THAT WAS OWED: a chat's start queued on his setup (queue_retry) is retired by the line that starts the turn, or the
     # queue started a second one behind it from its own copy (the walk, 2026-12-16: a fourth SQL-write card for an act pressed three times)
     let_go_retry(store, tid)
@@ -3993,6 +4065,8 @@ def _keep_line(store, tid: int, text: str, files, actor, line_id, built: bool, b
         from . import selfclose
         selfclose.claim(store, tid, actor)
     line_id = line_id or new_line_id()
+    # ...A REPLY UNDER ONE CARD WHERE ANOTHER STILL WAITS sets its own aside and waits with it: no turn starts while a card waits (locked rule 3)
+    if fwd and any(int(fwd) not in c['rids'] for c in on_him(store, tid)) and not held: return t, None, {'kept': keep()}, None
     # ...AND A TURN HE STOPPED IS AT REST FOR HIS NEXT LINE, though its CLI has not let go (the bug hunt's stop, 2026-11-12): the page drew the
     # line under the stop, kept unheard it went down by the box, and came back up seconds later when the stopped turn ended. It begins the
     # next turn as a line that waited at the stop does (stop_turn) - heard now, taken when the session is free (send_prompt waits its lock)
@@ -4002,13 +4076,15 @@ def _keep_line(store, tid: int, text: str, files, actor, line_id, built: bool, b
     # the sync runs in the start (_start_line), and a sync that cannot be done goes on from what is stored, said in one plain line
     # ...AN AGENT AT REST HEARS IT NOW (the owner, 2026-11-11: "where the agent listens to it is where it shows"): the line begins its turn, so it
     # stands in the chat from the press with the turn under it; one sent while a turn works waits by the box until a road takes it (take_kept)
-    from . import conversation, workerstate as ws
-    wid = wait_line(store, tid, text, files, line_id)
+    from . import conversation
+    wid = keep()
     if rest: conversation.hear(store, tid, [line_id], standing=True, said=' · '.join(x for x in [his_line(text)['text'], *(Path(f).name for f in files or ())] if x))
     turnend.start(store, tid, behind=not rest); begun[0] = True
     # ...ONLY WORDS HE TYPED ANSWER WHAT THE AGENT ASKED HIM (red team round 7: "Find a time", and a follow-up line carrying the other side's
     # subject, settled his questions card as "answered by his line"): a line Taskuary built from a press (`built`) is his press, never his answer
-    return t, line_id, wid, ws.line_answers(store, tid, text, actor) if text and not built else None
+    answers = [] if fwd else ws.line_answers(store, tid, text, actor, target, files, line_id) if (text or target) and not built and fwd is None else None
+    if target and not answers: raise Stale(NO_LONGER)
+    return t, line_id, wid, answers
 
 
 def _start_behind(store, tid, t, *a):
@@ -4026,6 +4102,7 @@ def _start_behind(store, tid, t, *a):
 
 def _start_line(store, tid, t, text, files, actor, line_id, wid, kw):
     "take_line's last step: the kind's own starter, the line already kept and at work."
+    from . import workerstate
     try:
         if handles(t): return say_line(store, tid, text, files, actor=actor, waiting=wid, line_id=line_id, **kw)
         from . import waitroom
@@ -4039,18 +4116,22 @@ def _start_line(store, tid, t, text, files, actor, line_id, wid, kw):
             conversation.unhear(store, tid, [line_id])        # ...nobody took it: it waits by the box again
         return out
     except Exception as e:
+        # ...A START THAT FAILED UNDER HIS ANSWER GIVES THE QUESTION BACK: his line stays said in the chat, and is not told beside the answer he gives next
+        back = not isinstance(e, Stopped) and workerstate.line_over(store, tid, [line_id], False)
         if not handles(t):
             # ...a coding start that could not happen is said where it happened, and the line is his line of the chat, never retried on
             # every tick of the waiting room's clock (a chat's failed turn keeps its line the same way: send_prompt takes it first)
             answered(tid, every=True, store=store)
-            take_kept(store, tid, {wid})
+            take_kept(store, tid, {wid}, told=not back)
             from .ingest import held_start
             if not held_start(store, tid, e): store.add_comment(tid, 'router', 'agent', f"The agent did not start: {_said(e)}")
         # ...and a chat's turn that could not begin (no AI connected, a refused start) is over from the moment it failed: its failed line said
         # it, and the header read "agent working" over it (the Neon walk, 2026-11-19) - one state, from the turn as it ended
         # ...BUT A TURN HE STOPPED ENDS ONLY ITSELF (Windows CI, 2026-11-21): the lines his stop handed over (stop_turn) start the next turn, and
         # wiped with the stopped one's, nothing was at work under them until that turn took the session - the `finally` counts what still waits
-        elif not isinstance(e, Stopped): answered(tid, every=True, store=store)
+        elif not isinstance(e, Stopped):
+            answered(tid, every=True, store=store)
+            if back: take_kept(store, tid, {wid}, told=False)
         raise
     finally:
         if handles(t): answered(tid, store=store)

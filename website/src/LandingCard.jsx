@@ -52,8 +52,9 @@ export default function LandingCard({ taskId, onChanged, onState, inChat = false
   const answer = async (how) => {
     if (how === "discard" && !sure) { setSure(true); return; }
     setBusy(how); setErr(""); setSure(false);
-    try { const { data } = await api.post(`/api/tasks/${taskId}/landing`, { how }); setSaid(data?.says || ""); load(); onChanged?.(); }
-    catch (e) { setErr(e?.response?.data?.detail || "It did not land"); }
+    try { const { data } = await api.post(`/api/tasks/${taskId}/landing`, { how, shown: s.shown || "" }); setSaid(data?.says || ""); load(); onChanged?.(); }
+    // ...refused because the work moved under the card: drawn as it stands now, for him to look at before he presses again
+    catch (e) { setErr(e?.response?.data?.detail || "It did not land"); load(); }
     setBusy("");
   };
   const rest = (s.answers || []).map((a) => a.how).filter((h) => h !== w.first && h !== w.second);

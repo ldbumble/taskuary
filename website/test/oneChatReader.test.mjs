@@ -6,7 +6,7 @@
 // Invented people (Erin Blake, northwind.example).
 import test from "node:test";
 import assert from "node:assert/strict";
-import { writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { ownTemp } from "../browser/tempdirs.mjs";
@@ -172,4 +172,106 @@ test("a line whose send failed is back in its own task's box once he has left th
     v = await sent("Move it to Tuesday"); await go(v, 8); next([mail, { id: line.line_id, kind: "line", text: line.text }]); await fail(); await go(v, 7);
     assert.equal(box(v).value, "", "only its answer was lost: it is in the chat, not in the box too"); assert.match(v.el.textContent, /Move it to Tuesday/); v.end();
   } finally { globalThis.__POST = null; localStorage.clear(); }
+});
+
+test("an answer whose send failed and its Try again both name the one question it answers, which stands again meanwhile", async () => {
+  const { mount } = await page(), posts = []; let v = null;
+  const asking = { request_id: "r1", target: "q41", line: true, kind: "input_needed", text: "Which plan should I renew?", choices: ["Basic", "Pro"], open: true };
+  globalThis.__READ = async () => ({ data: list(90, [mail], { asking }) });
+  globalThis.__POST = (u, b) => { if (!/assistant\/messages$/.test(u)) return Promise.resolve({ data: {} }); posts.push(b); return posts.length > 1 ? Promise.resolve({ data: { kept: true } }) : Promise.reject(new Error("Network Error")); };
+  const pick = () => [...v.el.querySelectorAll("button, [role=radio], [role=button], label")].find((b) => /^\W*Basic$/.test(b.textContent.trim()));
+  try {
+    v = mount({ TaskId: 7, Kind: "general", Status: "open", Title: "Renew the plan" }); await wait(150);
+    pick().click(); await wait(60); if (!posts.length) [...v.el.querySelectorAll("button")].find((b) => /send|answer/i.test(b.textContent)).click();
+    await wait(250); assert.equal(posts.length, 1); assert.ok(pick(), "it did not go: the question is his to answer again");
+    v.el.querySelector("[data-tq-try-again]").click(); await wait(250);
+    assert.deepEqual(posts.map((p) => [p.text, p.target]), [["Basic", "q41"], ["Basic", "q41"]]);
+  } finally { globalThis.__POST = null; v?.end(); forget(7); }
+});
+
+test("Try again on a line read back from the server sends its files with it", async () => {
+  const { mount } = await page(), posts = []; let v = null;
+  const failed = { kind: "line", id: "l7", at: "2026-12-01 09:05:00", text: "Basic", files: ["C:/home/attachments/plans.txt"], err: "Not delivered: the agent ended first" };
+  globalThis.__READ = async () => ({ data: list(91, [mail, failed]) });
+  globalThis.__POST = (u, b) => { if (/assistant\/messages$/.test(u)) posts.push(b); return Promise.resolve({ data: { kept: true } }); };
+  try {
+    v = mount({ TaskId: 7, Kind: "general", Status: "open", Title: "Renew the plan" }); await wait(150);
+    v.el.querySelector("[data-tq-try-again]").click(); await wait(250);
+    assert.deepEqual(posts.map((p) => [p.line_id, p.text, p.attachments]), [["l7", "Basic", ["C:/home/attachments/plans.txt"]]]);
+  } finally { globalThis.__POST = null; v?.end(); forget(7); }
+});
+
+// WHAT HIS BOX REALLY SENDS (tests/test_answer_doors.py posts this same body, tests/fixtures/box_answer.json): typed and Enter under a question names that
+// question - an agent's or a review's - as he saw it when he pressed, through an upload, a failure and Try again, with that line's own files; under none, none
+test("a line typed under a question names it as it stood when he pressed Enter, through an upload, a failure and Try again, and a plain line names none", async () => {
+  const { mount, push } = await page(), posts = []; let v = null, rev = 200, server, fails = 0, uploaded;
+  const BODY = JSON.parse(readFileSync(new URL("../../tests/fixtures/box_answer.json", import.meta.url), "utf8"));
+  const ask = (target) => ({ request_id: "r1", target, line: true, kind: "input_needed", text: "Which plan should I renew?", open: true });
+  const next = async (more) => { rev += 1; server = list(rev, [mail], more); push({ type: "task-changed", task_id: 7 }); await wait(700); };
+  globalThis.__READ = async () => ({ data: server });
+  globalThis.__POST = (u, b) => {
+    if (/assistant\/messages$/.test(u)) { posts.push(b); return fails-- > 0 ? Promise.reject(new Error("Network Error")) : Promise.resolve({ data: { kept: true } }); }
+    if (/prompt-file$/.test(u)) return new Promise((ok) => { uploaded = () => { ok({ data: { path: "C:/kept/plans.txt", name: "plans.txt" } }); return wait(120); }; });
+    return Promise.resolve({ data: {} }); };
+  const box = () => v.el.querySelector("textarea");
+  const say = async (text) => { Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, "value").set.call(box(), text); box().dispatchEvent(new window.Event("input", { bubbles: true })); await wait(30);
+    box().dispatchEvent(new window.KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true })); await wait(150); };
+  const file = async () => { const f = new window.File(["Basic, Pro"], "plans.txt", { type: "text/plain" }), e = new window.Event("drop", { bubbles: true, cancelable: true });
+    Object.defineProperty(e, "dataTransfer", { value: { files: [f], types: ["Files"] } }); box().dispatchEvent(e); await wait(50); };
+  try {
+    localStorage.clear(); server = list(rev, [mail], { asking: ask("q41"), answers: "q41" }); v = mount({ TaskId: 7, Kind: "general", Status: "open", Title: "Renew the plan" }); await wait(150);
+    await say("Pro"); assert.equal(posts.length, 1);
+    assert.deepEqual({ ...posts[0], line_id: "l1" }, BODY, "the body the server's own cases post");
+    await next({ answers: "rv12" }); await say("The blue one"); assert.equal(posts[1].target, "rv12", "a review's question, by its own name");
+    await next({}); await say("And tell Gail"); assert.ok(!posts[2].target, "a line under no question is a line");
+    // ...asked again while his file went up: what he pressed Enter on is what it answers
+    await next({ asking: ask("q42"), answers: "q42" }); await file(); await say("Basic"); assert.equal(posts.length, 3, "it waits for its file");
+    await next({ asking: ask("q43"), answers: "q43" }); fails = 1; await uploaded(); assert.deepEqual([posts[3].target, posts[3].attachments], ["q42", ["C:/kept/plans.txt"]]);
+    // ...it failed: Try again is the same answer, with its own file and not what the box holds since
+    await file(); await uploaded(); v.el.querySelector("[data-tq-try-again]").click(); await wait(150);
+    assert.deepEqual([posts[4].text, posts[4].target, posts[4].attachments], ["Basic", "q42", ["C:/kept/plans.txt"]]);
+    assert.match(v.el.textContent, /plans\.txt/, "the file he added since is still in his box");
+  } finally { globalThis.__POST = null; v?.end(); forget(7); localStorage.clear(); }
+});
+
+test("an answer given straight to its agent leaves no row waiting: its question's card says what became of it, a failure keeps the row, and a question that comes back can be picked again", async () => {
+  const { mount, push } = await page(), posts = []; let v = null, rev = 300, server, reply;
+  const q = (target, more) => ({ request_id: "r1", target, text: "Which plan should I renew?", choices: [], open: false, answer: "", ...more });
+  let said = null; const read = (asked, more) => list(rev, [mail, line, turn("done", 1), ...(said ? [said] : [])], { asked: { [turn("done", 1).id]: [asked] }, ...more });
+  const put_ = async (asked, more) => { rev += 1; server = read(asked, more); push({ type: "task-changed", task_id: 7 }); await wait(700); };
+  const asking = (target) => ({ asking: { request_id: "r1", target, line: true, kind: "input_needed", text: "Which plan should I renew?", open: true }, answers: target });
+  globalThis.__READ = async () => ({ data: server });
+  globalThis.__POST = (u, b) => (/assistant\/messages$/.test(u) ? (posts.push(b), reply()) : Promise.resolve({ data: {} }));
+  const box = () => v.el.querySelector("textarea"), rows = () => (v.el.textContent.match(/The blue plan/g) || []).length;
+  const say = async (text) => { Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, "value").set.call(box(), text); box().dispatchEvent(new window.Event("input", { bubbles: true })); await wait(30);
+    box().dispatchEvent(new window.KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true })); await wait(150); };
+  try {
+    localStorage.clear(); server = read(q("q1", { open: true }), asking("q1")); v = mount({ TaskId: 7, Kind: "coding", Status: "open", Title: "Renew the plan" }); await wait(150);
+    // ...his line is his bubble, the card says it is answered, and it is said once
+    const his = (more) => { said = { id: posts.at(-1).line_id, kind: "line", text: "The blue plan", at: "2026-12-28 10:00:00", target: posts.at(-1).target, ...more }; };
+    reply = () => { his(); rev += 1; server = read(q("q1", { answer: "The blue plan" })); return Promise.resolve({ data: { reply: "", kept: true, state: "delivered" } }); };
+    await say("The blue plan"); await wait(300);
+    assert.equal(posts[0].target, "q1"); assert.match(v.el.textContent, /✓ Answered/); assert.doesNotMatch(v.el.textContent, /Sending…/); assert.equal(rows(), 1, v.el.textContent);
+    // ...it did not get there after all: said under his line, and Try again is that same line, for the same question
+    his({ err: "Not delivered: it was typed and never sent" }); await put_(q("q1", { open: true }), asking("q1")); assert.match(v.el.textContent, /never sent/);
+    reply = () => { his(); rev += 1; server = read(q("q1", { answer: "The blue plan" })); return Promise.resolve({ data: { reply: "", kept: true, state: "delivered" } }); };
+    v.el.querySelector("[data-tq-try-again]").click(); await wait(450); assert.deepEqual([posts.length, posts[1].line_id, posts[1].target], [2, posts[0].line_id, "q1"]);
+    assert.equal(v.el.querySelector("[data-tq-try-again]"), null); assert.equal(rows(), 1); said = null;
+    // ...failed: the row stays with Try again, and the question is still there to answer
+    await put_(q("q2", { open: true }), asking("q2")); reply = () => Promise.reject(Object.assign(new Error("x"), { response: { data: { detail: "The terminal is gone" } } }));
+    await say("The blue plan"); assert.ok(v.el.querySelector("[data-tq-try-again]")); assert.match(v.el.textContent, /The terminal is gone/);
+    reply = () => { his(); rev += 1; server = read(q("q2", { answer: "The blue plan" })); return Promise.resolve({ data: { reply: "", kept: true, state: "delivered" } }); };
+    v.el.querySelector("[data-tq-try-again]").click(); await wait(450); assert.equal(posts.at(-1).target, "q2"); assert.equal(v.el.querySelector("[data-tq-try-again]"), null); assert.equal(rows(), 1);
+    // ...a pick that did not get there: the question is his again, by the same name, and his click presses again
+    const picks = (more) => q("q3", { choices: ["Basic", "Pro"], ...more }), press = () => [...v.el.querySelectorAll("button")].find((b) => b.textContent.trim() === "Pro");
+    await put_(picks({ open: true }), asking("q3")); let n = posts.length;
+    reply = () => { rev += 1; server = read(picks({ answer: "Pro" })); return Promise.resolve({ data: { reply: "", kept: true, state: "delivered" } }); };
+    press().click(); await wait(450); assert.equal(posts.length, n + 1);
+    await put_(picks({ open: true }), asking("q3")); press().click(); await wait(300); assert.equal(posts.length, n + 2, "the card that came back took no press");
+    // ...one given straight to a terminal, whose typing failed before any read saw it answered: open all along, and his to press again
+    rev += 1; server = list(rev, [mail, line, turn("done", 1)], { asking: { request_id: "r4", target: "q4", line: false, kind: "input_needed", text: "Which plan?", choices: ["Basic", "Pro"], open: true } });
+    push({ type: "task-changed", task_id: 7 }); await wait(700); n = posts.length; reply = () => Promise.resolve({ data: { state: "answered" } });
+    press().click(); await wait(700); assert.equal(posts.length, n + 1); assert.ok(press(), "his question stayed hidden");
+    press().click(); await wait(300); assert.deepEqual([posts.length, posts.at(-1).target], [n + 2, "q4"]);
+  } finally { globalThis.__POST = null; v?.end(); forget(7); localStorage.clear(); }
 });

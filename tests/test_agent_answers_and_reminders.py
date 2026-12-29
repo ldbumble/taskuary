@@ -1,6 +1,6 @@
-"""The owner, 2026-09-25, on the agent lifecycle map: A11 a new question gets through a reminder; A12 the phone saves an
-answer for an agent that stopped asking; A13 a note to a stalled agent waits until the limit lifts."""
-import unittest
+"""The owner, 2026-09-25, on the agent lifecycle map: A11 a new question gets through a reminder; A12 an answer its question
+no longer takes is his to send on, or not (Codex review 15); A13 a note to a stalled agent waits until the limit lifts."""
+import json, unittest
 from unittest import mock
 
 from taskuary import funnel, processing_unread, remind, remote_assistant as ra, terminal, waitroom, workerstate as ws
@@ -36,17 +36,26 @@ class StalledAgentHoldsNotesTests(unittest.TestCase):
             self.assertEqual(waitroom.state(s, t)[0], 'asking')
 
 
-class PhoneSavesALateAnswerTests(unittest.TestCase):
-    def test_an_answer_to_an_agent_that_stopped_asking_is_saved_for_it(self):
-        s = MemoryStore()
-        t = s.create_task({'Title': 'Fix the export', 'Kind': 'coding', 'Status': 'in_progress'}, 'o')
-        item = {'kind': 'agent', 'tid': t, 'agent': 'coding', 'asking': True, 'choices': ['main', 'release']}
-        with mock.patch.object(ws, 'answer_open', return_value={'delivered': False, 'state': 'no_request'}), \
-             mock.patch.object(waitroom, 'add', return_value={'queued': True}) as saved:
-            said = ra.answer_the_agent(s, item, 'main', True)
-        saved.assert_called_once(); self.assertEqual(saved.call_args[0], (s, t, 'main', 'owner'))     # his answer kept for it, as he typed it
-        self.assertIn('saved', said)
+class PhoneLateAnswerTests(unittest.TestCase):
+    def setUp(self):
+        self.s = s = MemoryStore(); self.t = t = s.create_task({'Title': 'Fix the export', 'Kind': 'coding', 'Status': 'in_progress'}, 'o')
+        self.item = {'kind': 'agent', 'tid': t, 'agent': 'coding', 'asking': True, 'choices': ['main', 'release']}
+        ws.record(s, t, 'run1', 'input_needed', request_id='q1', text='Which branch?', choices=self.item['choices'], source='hook'); self.item['target'] = ws.status(s, t)['requests'][0]['target']
+    def late(self):
+        "...answered from the message that showed it: what he is told, and what he may press under it"
+        with mock.patch.object(waitroom, 'add', return_value={'queued': True}) as saved, mock.patch.object(ra, 'turn_text', side_effect=lambda out, *a, extra=(), **k: (out['say'], list(extra))):
+            said, ways = ra.answer_the_agent(self.s, self.item, 'main', True)
+        saved.assert_not_called(); return said, [a for _, a in ways if a['t'] == 'tell'], ways
+    def lines(self): return [json.loads(r['Body'])['text'] for r in self.s._rows("SELECT Body FROM chatlog WHERE TaskId=? AND Kind='line'", (self.t,))]
 
+    def test_a_late_answer_goes_nowhere_until_he_sends_it_on(self):
+        ws.record(self.s, self.t, 'run1', 'working', text='on main'); said, (act,), ways = self.late()
+        self.assertEqual((self.lines(), act['text'], act['tid']), ([], 'main', self.t)); self.assertIn(ra.tell_pick(self.s, self.t, 'main', None, '')[0], [w for w, _ in ways])
+        ra._run_act(self.s, act, None); self.assertEqual(self.lines(), ['main'])
+
+    def test_nor_open_a_closed_task(self):
+        ws.record(self.s, self.t, 'run1', 'working', text='on main'); _, (act,), _ = self.late(); self.s.update_task(self.t, {'Status': 'done'}, 'o')
+        self.assertEqual(self.late()[1], []); self.assertIn('closed', ra._run_act(self.s, act, None)); self.assertEqual((self.s.get_task(self.t)['Status'], self.lines()), ('done', []))
 
 
 class CheckBackSetOnceTests(unittest.TestCase):

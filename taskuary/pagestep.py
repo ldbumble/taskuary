@@ -176,7 +176,7 @@ def perform(store, tid: int, p: dict, run=None) -> dict:
     rid = str(p.get('request') or '')
     signin = ws.ask_of(rid)['ask'] == 'signin'
     out = ws.answer(store, int(tid), rid, DONE if signin else '', 'owner', press=not signin)
-    if not out.get('delivered') and out.get('state') != 'resolved': raise RuntimeError(out.get('why') or 'the agent could not be told')
+    if not ws.accepted(out) and out.get('state') != 'resolved': raise RuntimeError(out.get('why') or 'the agent could not be told')
     f = fact(store, tid, store.get_review(c) or {}) if (c := card_id(store, tid, rid)) else ''
     return {'performed': f"told the agent: {browserview.TURN_DONE}", **({'fact': f} if f else {})}
 

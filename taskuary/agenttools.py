@@ -1512,9 +1512,16 @@ def pictured(store, tid, out, was: dict) -> str:
 # turn - never refused, never undone behind it (the audit: the agent may have done the work another way)
 _FAILED = {}                         # (store, task) -> (when, the tool, the store) of its turn's last failed act
 def _turn_began(store, tid: int) -> float:
-    "When task `tid`'s turn now running began (conversation.hear's mark) - never more than ten minutes ago, whatever road kept none."
+    "When task `tid`'s turn now running began, however long ago: its row's own clock (turnend.began), else its hand-over's mark (conversation.hear)."
+    from . import turnend
     at = (store._one("SELECT MAX(At) AS a FROM heard WHERE TaskId=? AND Kind='turn'", (int(tid),)) or {}).get('a')
-    return max(float(at or 0), time.time() - 600)
+    return float(turnend.began(store, tid) or at or 0)
+def held_tick(store, tid, item: str) -> str:
+    "Why to-do `item` is not ticked now - a card that waits on him does it (card.tie) - or ''. Asked by every door a session ticks through: this tool, and `taskuary --tick`."
+    from . import card
+    if not any(i['id'] == item for i in store.task_checklist(int(tid))): return ''
+    tied = card.tie(store, tid, item, _turn_began(store, tid))
+    return f'[{item}] is not ticked: it ticks as his press on the card {_named_cards(store, tid, tied)} goes' if tied else ''
 def acts(name: str) -> bool: return TOOLS.get(name, ('',))[0] == 'propose'             # ...a call that raises a card: an act of the agent's
 def makes_good(name: str) -> bool:
     "Does a call of `name` that went put something in front of him - a card, a question, a view, a file - and so make good an act that failed before it?"
@@ -2250,12 +2257,9 @@ def _call(store, tid: int, name: str, args: dict, doors: dict, skip=()) -> str:
                 "`media` draws it there, and `show` puts it in the chat where the picture itself is what he asked for.")
     if name == 'tick':
         # Use the same validated item and boolean for both the waiting card and the checklist.
-        from . import card
         it = str(a['item']).strip().strip('[]')
         done = str(a.get('done', True)).lower() != 'false'
-        if done and any(i['id'] == it for i in store.task_checklist(int(tid))) \
-                and (tied := card.tie(store, tid, it)):
-            return answer(not_done=f'[{it}] is not ticked: it ticks as his press on the card {_named_cards(store, tid, tied)} goes', next='nothing to do for it until then')
+        if done and (why := held_tick(store, tid, it)): return answer(not_done=why, next='nothing to do for it until then')
         got = doors['tick'](tid, str(a['item']), done)
         if done and (bad := _failed_now(store, tid)) and isinstance(got, dict):
             got = {**got, 'failed_this_turn': bad}

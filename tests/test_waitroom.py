@@ -619,6 +619,24 @@ class OwnerTypingTests(unittest.TestCase):
             self.assertTrue(any('until you send what you are typing' in c['Body'] for c in s.list_comments(tid)))
 
 
+def test_notes_kept_by_the_version_before_are_read_and_delivered_as_they_were(tmp_path):
+    import sqlite3
+    from taskuary.store import SQLiteStore
+    db = str(tmp_path / 'old.db'); cx = sqlite3.connect(db)
+    cx.execute('CREATE TABLE waitroom (WId INTEGER PRIMARY KEY, TaskId INTEGER, Note TEXT, CreatedBy TEXT, CreatedAt TEXT, DeliveredAt TEXT, How TEXT, Files TEXT)')
+    cx.executemany('INSERT INTO waitroom (TaskId, Note, CreatedBy, CreatedAt, DeliveredAt, How) VALUES (1,?,?,?,?,?)',
+                   [('use main', 'owner', '2026-12-01 09:00:00', '2026-12-01 09:01:00', 'typed'), ('then run the tests', 'owner', '2026-12-01 09:02:00', None, None)])
+    cx.commit(); cx.close()
+    s = SQLiteStore(db); tid = s.create_task({'Title': 'Ledger rounding', 'Kind': 'coding', 'Status': 'in_progress'}, 'owner'); assert tid == 1
+    assert [(n['Note'], n['Forward']) for n in s.waitroom(tid)] == [('use main', None), ('then run the tests', None)] and [n['Note'] for n in s.waiting_notes(tid)] == ['then run the tests']
+    typed, t = [], mock.Mock(spec=['sid', 'alive', 'mode', 'draft', 'task_id'], sid='run1', alive=True, mode='auto', draft='', task_id=tid)
+    with mock.patch.object(waitroom, 'state', return_value=('parked', t)), mock.patch.object(waitroom, 'full_on_stranger', return_value=False), \
+         mock.patch('taskuary.terminal.owner_drafting', return_value=False), mock.patch('taskuary.terminal.tell', lambda x, text, done=None: (typed.append(text), done and done('typed into'), 'typed into')[2]):
+        assert waitroom.deliver(s, tid)['delivered'] == 1
+    assert 'then run the tests' in typed[0] and 'use main' not in typed[0] and not s.waiting_notes(tid)
+    s.close(); s = SQLiteStore(db); assert len(s.waitroom(tid)) == 2; s.close()          # ...opened again, it is widened once
+
+
 class ApiTests(unittest.TestCase):
     def test_round_trip(self):
         from fastapi.testclient import TestClient

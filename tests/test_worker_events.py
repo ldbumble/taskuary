@@ -11,7 +11,7 @@ and run: delivered once, refused when resolved or when the run changed, and reco
 delivery outcome - queued, delivered or failed - in the task's discussion, never "told the agent"
 from HTTP success alone.
 """
-import json, unittest
+import json, threading, unittest
 from types import SimpleNamespace
 from unittest import mock
 from fastapi.testclient import TestClient
@@ -27,6 +27,21 @@ def live(tid, sid='run1', cwd=r'C:\code\repo', agent='coding', argv=('claude',))
                         started='2026-09-06 09:00:00', typed=typed, files=lambda: [], tail=lambda n=3: [], idle=lambda: 0.0,
                         witness=SimpleNamespace(note=lambda n: None), store=None)
     return s
+
+
+
+
+def typing(sink):
+    "terminal.type_into, typed and entered at once: what was typed goes to `sink(session, text)`."
+    def into(t, text, done=None, **_):
+        sink(t, text)
+        if done: done(True)
+    return into
+
+def answer(store, tid, rid, text, actor='owner', **kw):
+    "His answer to request `rid` as a screen gives it: by the name of that one asking."
+    q = next((e for e in reversed(store.worker_events(tid)) if e['RequestId'] == rid and e['Kind'] in ws.REQUESTS), None)
+    return ws.answer(store, tid, rid, text, actor, **{'target': q and ws.ask_id(q), **kw})
 
 
 class Base(unittest.TestCase):
@@ -96,27 +111,41 @@ class AnswerBindingTests(Base):
         sess = live(self.tid); term.SESSIONS['run1'] = sess
         ws.record(self.s, self.tid, 'run1', 'input_needed', request_id='q1', text='Which environment?', event_id='e1')
         ws.record(self.s, self.tid, 'run1', 'approval_needed', request_id='p1', text='Run the migration?', event_id='e2')
-        with mock.patch.object(term, 'type_into', side_effect=lambda t, text: sess.typed.append(text)) as typed:
-            out = ws.answer(self.s, self.tid, 'q1', 'staging', actor='owner')
+        with mock.patch.object(term, 'type_into', side_effect=typing(lambda t, text: sess.typed.append(text))) as typed:
+            out = answer(self.s, self.tid, 'q1', 'staging', actor='owner')
         self.assertEqual((out['delivered'], out['state']), (True, 'delivered')); self.assertIn('staging', sess.typed[0])
         st = ws.status(self.s, self.tid)
         self.assertEqual([r['request_id'] for r in st['requests']], ['p1'])            # only the answered request closed
         self.assertEqual(st['state'], 'approval_needed')
-        again = ws.answer(self.s, self.tid, 'q1', 'staging', actor='owner')
+        again = answer(self.s, self.tid, 'q1', 'staging', actor='owner')
         self.assertEqual((again['delivered'], again['state']), (False, 'resolved'))    # a second click delivers nothing
         bodies = [c['Body'] for c in self.s.list_comments(self.tid)]
         self.assertTrue(any('Which environment?' in b and 'staging' in b and 'delivered' in b for b in bodies))
+
+    def test_a_question_asked_again_takes_an_answer_again_and_two_answers_at_once_deliver_one(self):
+        sess = live(self.tid); term.SESSIONS['run1'] = sess; got = []
+        ask = lambda n: ws.record(self.s, self.tid, 'run1', 'input_needed', request_id='q1', text='Which environment?', event_id=f'a{n}')
+        ask(1); first = ws.status(self.s, self.tid)['requests'][0]['target']
+        def slow(t, text):                      # ...the task page's answer, still being typed as MetaChat's comes in
+            sess.typed.append(text); th = threading.Thread(target=lambda: got.append(answer(self.s, self.tid, 'q1', 'production'))); th.start(); th.join(10)
+        with mock.patch.object(term, 'type_into', side_effect=typing(slow)): self.assertTrue(answer(self.s, self.tid, 'q1', 'staging')['delivered'])
+        self.assertEqual(([g['state'] for g in got], sess.typed), (['resolved'], ['staging']))
+        ask(2)                                  # ...the next day's run asks the same words: their id is the same
+        with mock.patch.object(term, 'type_into', side_effect=typing(lambda t, text: sess.typed.append(text))):
+            self.assertFalse(answer(self.s, self.tid, 'q1', 'staging', target=first)['delivered'])
+            self.assertTrue(answer(self.s, self.tid, 'q1', 'production', target=ws.status(self.s, self.tid)['requests'][0]['target'])['delivered'])
+        self.assertEqual(sess.typed, ['staging', 'production'])
 
     def test_a_changed_or_dead_run_refuses_delivery_instead_of_forwarding_to_a_replacement(self):
         sess = live(self.tid); term.SESSIONS['run1'] = sess
         ws.record(self.s, self.tid, 'run1', 'input_needed', request_id='q1', text='Which environment?', event_id='e1')
         term.SESSIONS.clear(); term.SESSIONS['run2'] = live(self.tid, sid='run2')      # a new worker on the same task
         with mock.patch.object(term, 'type_into') as typed:
-            out = ws.answer(self.s, self.tid, 'q1', 'staging', actor='owner')
+            out = answer(self.s, self.tid, 'q1', 'staging', actor='owner')
         typed.assert_not_called(); self.assertEqual((out['delivered'], out['state']), (False, 'stale'))
         term.SESSIONS.clear()
-        ws.record(self.s, self.tid, 'run2', 'input_needed', request_id='q2', text='Still there?', event_id='e2')
-        out2 = ws.answer(self.s, self.tid, 'q2', 'yes', actor='owner')
+        ws.record(self.s, self.tid, 'run2', 'approval_needed', request_id='q2', text='Run the migration?', event_id='e2')
+        out2 = answer(self.s, self.tid, 'q2', 'yes', actor='owner')
         self.assertEqual((out2['delivered'], out2['state']), (False, 'disconnected'))
         self.assertEqual(ws.status(self.s, self.tid)['requests'][0]['request_id'], 'q2')  # the question stays open for the workspace fallback
 
@@ -124,7 +153,7 @@ class AnswerBindingTests(Base):
         sess = live(self.tid); term.SESSIONS['run1'] = sess
         ws.record(self.s, self.tid, 'run1', 'input_needed', request_id='q1', text='Which environment?', event_id='e1')
         with mock.patch.object(term, 'type_into', side_effect=RuntimeError('pty closed')):
-            out = ws.answer(self.s, self.tid, 'q1', 'staging', actor='owner')
+            out = answer(self.s, self.tid, 'q1', 'staging', actor='owner')
         self.assertEqual((out['delivered'], out['state']), (False, 'failed'))
         self.assertEqual(ws.status(self.s, self.tid)['requests'][0]['request_id'], 'q1')  # still outstanding
         self.assertTrue(any('could not be delivered' in c['Body'] for c in self.s.list_comments(self.tid)))
@@ -143,7 +172,7 @@ class CodexQueueTests(Base):
         ran = SimpleNamespace(returncode=0, stdout='Queued message x for thread y.', stderr='')
         with mock.patch('taskuary.spawn.run', return_value=ran) as run, mock.patch.object(term, 'type_into') as typed, \
              mock.patch('taskuary.agents._resolve_cmd', return_value=['codex']):
-            out = ws.answer(self.s, self.tid, 'q1', 'staging, not prod', actor='owner')
+            out = answer(self.s, self.tid, 'q1', 'staging, not prod', actor='owner')
         self.assertEqual((out['delivered'], out['state']), (True, 'delivered')); typed.assert_not_called()
         self.assertEqual(run.call_args[0][0], ['codex', 'queue', '--thread', '01a0d8dd-16d7-7490-a649-e1712f9f1829', '--message', 'staging, not prod'])
         self.assertEqual(ws.status(self.s, self.tid)['requests'], [])
@@ -155,9 +184,9 @@ class CodexQueueTests(Base):
         ws.record(self.s, self.tid, 'run1', 'input_needed', request_id='q2', text='Anything else?', event_id='e3')
         refused = SimpleNamespace(returncode=1, stdout='', stderr='no such thread')
         with mock.patch('taskuary.spawn.run', return_value=refused) as run, \
-             mock.patch.object(term, 'type_into', side_effect=lambda t, text: sess.typed.append(text)), \
+             mock.patch.object(term, 'type_into', side_effect=typing(lambda t, text: sess.typed.append(text))), \
              mock.patch('taskuary.agents._resolve_cmd', return_value=['codex']):
-            for rid, text in (('q1', 'prod'), ('p1', 'yes'), ('q2', 'no')): self.assertTrue(ws.answer(self.s, self.tid, rid, text)['delivered'])
+            for rid, text in (('q1', 'prod'), ('p1', 'yes'), ('q2', 'no')): self.assertTrue(answer(self.s, self.tid, rid, text)['delivered'])
         self.assertEqual(sess.typed, ['prod', 'yes', 'no'])                  # every one reached the pane
 
     def test_a_mailed_answer_is_queued_for_codex_and_the_note_says_so(self):
@@ -208,10 +237,10 @@ class ApiTests(Base):
         ws.record(self.s, self.tid, 'run1', 'input_needed', request_id='q1', text='Which environment?', event_id='e1')
         st = self.c.get(f'/api/tasks/{self.tid}/worker').json()
         self.assertEqual(st['state'], 'input_needed'); self.assertEqual(st['requests'][0]['request_id'], 'q1')
-        with mock.patch.object(term, 'type_into', side_effect=lambda t, text: sess.typed.append(text)):
-            r = self.c.post(f'/api/tasks/{self.tid}/worker/answer', json={'request_id': 'q1', 'text': 'staging'})
-        self.assertEqual((r.status_code, r.json()['delivered']), (200, True))
-        r2 = self.c.post(f'/api/tasks/{self.tid}/worker/answer', json={'request_id': 'q1', 'text': 'staging'})
+        with mock.patch.object(term, 'type_into', side_effect=typing(lambda t, text: sess.typed.append(text))):
+            r = self.c.post(path := f'/api/tasks/{self.tid}/assistant/messages', json=(body := {'text': 'staging', 'target': st['requests'][0]['target']}))
+        self.assertEqual((r.status_code, r.json()['kept'], sess.typed), (200, True, ['staging']))
+        r2 = self.c.post(path, json=body)
         self.assertEqual(r2.status_code, 409)
 
 

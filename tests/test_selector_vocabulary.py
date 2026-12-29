@@ -91,7 +91,7 @@ class AMissSaysWhatIsThereTests(unittest.TestCase):
         s = store()
         for n in range(3): fyi(s, f'newsletter {n}')
         held = concierge.pipe_holds(s)
-        self.assertIn('3 waiting', held)
+        self.assertIn('3 listed, none of them on you', held)
         self.assertIn('for your information', held)
 
     def test_an_empty_pipe_says_so_rather_than_listing_nothing(self):
@@ -104,7 +104,7 @@ class AMissSaysWhatIsThereTests(unittest.TestCase):
         with concierge.delivering(concierge.PHONE):
             out = concierge.call_turn(s, 1, {'kind': 'pipe.clear', 'params': {'select': {'category': 'assistant'}}},
                                       None, 'clear the assistant fyi')
-        self.assertIn('2 waiting', out['say'])          # what IS there
+        self.assertIn('2 listed', out['say'])          # what IS there
 
 
 class AnIdeaIsNotAnFyiTests(unittest.TestCase):

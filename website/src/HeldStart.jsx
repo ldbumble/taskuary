@@ -13,8 +13,8 @@ export default function HeldStart({ taskId, hold, onChanged, onRow = false, quie
   const [busy, setBusy] = useState(false), [err, setErr] = useState("");
   const trust = async () => {
     setBusy(true); setErr("");
-    try { await trustTask(taskId); onChanged?.(); }
-    catch (e) { setErr(e?.response?.data?.detail || "It was not trusted - try again."); }
+    try { await trustTask(taskId, "", hold.seen); onChanged?.(); }
+    catch (e) { setErr(e?.response?.data?.detail || "It was not trusted - try again."); onChanged?.(); }
     finally { setBusy(false); }
   };
   // The optimistic turn hides the note while Trust is pending. Keep this component mounted so a refusal survives.

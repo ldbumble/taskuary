@@ -1251,7 +1251,7 @@ class NonCoderWordsTests(unittest.TestCase):
     def test_the_waiting_count_says_goals_in_words_and_it_follows_the_count(self):
         """B14: "1 goal_slipped" and "them" over one thing."""
         self.assertEqual(concierge.waiting_line([{'kind': 'goal_slipped'}, {'kind': 'goal_fresh'}, {'kind': 'agent'}]),
-                         '3 waiting: 1 goal that slipped, 1 goal not started yet, 1 agent question.')
+                         '3 things need you: 1 goal that slipped, 1 goal not started yet, 1 agent question.')
         one = concierge.fallback(None, False, [{'kind': 'asked'}])
         self.assertIn("take you through it,", one)
 

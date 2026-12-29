@@ -11,6 +11,7 @@ from taskuary import agentchannels as ac, browsergate, devphone, ingest, origin,
 from tests.test_origin import trust_reads_are_trust_inputs  # noqa: F401 - every judgement here reads only store.TRUST_INPUTS
 from taskuary.store import MemoryStore, task_ref
 from taskuary.testing import Factory
+from tests.test_worker_events import answer
 
 NOW = term.STRANGER_NOW
 
@@ -83,23 +84,22 @@ def test_answer_to_agent_auto_holds_quietly(w):
 
 def test_the_owners_answer_to_a_question_is_refused(w):
     t = live(w)
-    with mock.patch.object(ws, 'events', return_value=[]):
-        out = ws.answer(w.s, w.tid, 'q1', 'main')
-        assert (out['delivered'], out['state'], out['why']) == (False, 'held_stranger', NOW)
-        out = ws.answer_group(w.s, w.tid, {'q1': 'main', 'q2': 'red'})
-        assert out['state'] == 'held_stranger'
+    ws.record(w.s, w.tid, 'run1', 'input_needed', request_id='q1', text='Which branch?', source='screen')
+    out = answer(w.s, w.tid, 'q1', 'main')
+    assert (out['delivered'], out['state'], out['why']) == (False, 'held_stranger', NOW)
+    for i, q in enumerate(('Which branch?', 'Which color?'), 1): ws.record(w.s, w.tid, 'run1', 'input_needed', request_id=ws.question_id('0123456789', i), text=q, source='hook')
+    assert answer(w.s, w.tid, ws.question_id('0123456789', 1), '1. main\n2. red')['state'] == 'held_stranger'
     nothing_went_in(w); assert t.written == [] and w.lines() == 1
 
 def test_the_assistants_and_the_phones_answer_open_is_refused(w):
-    live(w)
-    with mock.patch.object(ws, 'asking_of', return_value={'request_id': 'q1', 'kind': 'input_needed'}), \
-         mock.patch.object(ws, 'question_group', return_value=[{'request_id': 'q1'}]):
-        assert ws.answer_open(w.s, w.tid, 'main')['state'] == 'held_stranger'
+    t = live(w)
+    with mock.patch.object(ws, 'question_group', return_value=[{'request_id': 'q1'}]):
+        assert ws.answer_open(w.s, w.tid, t, {'request_id': 'q1', 'kind': 'input_needed'}, 'main')['state'] == 'held_stranger'
     nothing_went_in(w)
 
 def test_the_phones_tell_agent_is_refused_and_says_why(w):
     live(w)
-    out = devphone.tell(w.s, {'task': task_ref(w.tid), 'text': 'push it'})
+    out = devphone.tell(w.s, {'task': task_ref(w.tid)})
     assert out.startswith('Nothing was sent') and NOW in out
     assert w.s.waiting_notes(w.tid) == [] and not any(c['Body'] == 'push it' for c in w.s.list_comments(w.tid))
     nothing_went_in(w)

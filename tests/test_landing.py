@@ -90,6 +90,30 @@ class LandingTests(unittest.TestCase):
         self.assertTrue(s['ask']); self.assertEqual((s['proposal']['how'], s['proposal']['why']), ('', 'the fix is ready'))
         self.assertEqual([a['how'] for a in s['answers']], ['rebase', 'merge', 'discard'])
 
+    def test_a_press_on_a_card_whose_work_or_ask_was_replaced_lands_nothing_and_tells_no_agent(self):
+        self.branch(); shown, was = landing.state(self.s, self.tid)['shown'], self.sha('master')
+        commit(self.cwd, 'ledger.py', 'one\nTWO\nTHREE\n')                      # ...the agent went on under the card he is looking at
+        with mock.patch.object(landing, '_hand_back') as told, self.assertRaises(landing.Refused): landing.land(self.s, self.tid, 'rebase', shown_=shown)
+        self.assertFalse(told.called); self.assertEqual(self.sha('master'), was)
+        self.assertTrue(landing.land(self.s, self.tid, 'rebase', shown_=landing.state(self.s, self.tid)['shown'])['ok'])
+
+    def test_work_that_changes_between_his_press_and_its_merge_is_not_landed(self):
+        "The card was checked by one read and landed by the next: an ask, or a commit, that came between them went in under his yes."
+        self.branch()
+        for moves in (lambda: commit(self.cwd, 'ledger.py', 'one\nTWO\nFOUR\n'), lambda: landing.propose(self.s, self.tid, 'rebase')):
+            with self.subTest(moves):
+                shown, was, real = landing.state(self.s, self.tid)['shown'], self.sha('master'), landing._land
+                def late(*a, **kw): moves(); return real(*a, **kw)
+                with mock.patch.object(landing, '_land', side_effect=late), mock.patch.object(landing, '_hand_back') as told, self.assertRaises(landing.Refused):
+                    landing.land(self.s, self.tid, 'rebase', shown_=shown)
+                self.assertEqual((self.sha('master'), told.called), (was, False))
+
+    def test_two_asks_in_one_second_at_one_commit_are_two_cards(self):
+        self.branch(ask=False); shown = []
+        with mock.patch.object(landing.time, 'strftime', return_value='2026-12-27 09:00:00'):
+            for _ in range(2): landing.propose(self.s, self.tid, 'rebase'); shown.append(landing.state(self.s, self.tid)['shown'])
+        self.assertNotEqual(*shown)
+
     def test_an_own_branch_shows_its_diff_and_all_four_answers(self):
         self.branch()
         with mock.patch('taskuary.shellgate.repo_of', return_value='northwind/ledger'): s = landing.state(self.s, self.tid, full=True)
@@ -294,6 +318,18 @@ class LandingTests(unittest.TestCase):
         self.assertTrue(out['ok']); self.assertEqual(out['pr'], 12)
         self.assertEqual(op.call_args[0][1:4], ('northwind/ledger', 'fix-rounding', 'master'))
         self.assertTrue(git(remote, 'rev-parse', 'fix-rounding'))
+        self.assertEqual(git(self.cwd, 'rev-parse', '--abbrev-ref', 'fix-rounding@{u}'), 'origin/fix-rounding')
+
+    def test_a_commit_made_as_the_push_begins_is_not_pushed_with_the_one_he_approved(self):
+        "The commit was checked, then the branch pushed by its name: one the agent made in between went to GitHub under his yes."
+        self.branch(); shown = self.sha('fix-rounding')
+        remote = tempfile.mkdtemp(); git(remote, 'init', '-q', '--bare'); git(self.cwd, 'remote', 'add', 'origin', remote)
+        real = landing._push_as_agent
+        def late(*a, **kw): commit(self.cwd, 'other.py', 'unreviewed\n'); return real(*a, **kw)
+        with mock.patch('taskuary.shellgate.repo_of', return_value='northwind/ledger'), mock.patch.object(landing, '_push_as_agent', late), \
+             mock.patch('taskuary.ci._conn', return_value={'Secret': 'tok'}), mock.patch('taskuary.github.open_pr', return_value={'number': 12, 'url': 'u'}):
+            self.assertTrue(landing.land(self.s, self.tid, 'pr')['ok'])
+        self.assertNotEqual(self.sha('fix-rounding'), shown); self.assertEqual(git(remote, 'rev-parse', 'fix-rounding'), shown)
 
 
     def connected(self, repo='northwind/ledger'):

@@ -4,7 +4,7 @@ from unittest import mock
 from fastapi.testclient import TestClient
 
 from taskuary import blackboard as bb, wrapup, funnel, server, terminal as term, workerstate as ws
-from tests.test_worker_events import Base, live
+from tests.test_worker_events import Base, answer, live, typing
 
 
 # ── PW-142: question relay ─────────────────────────────────────────────────────────────────
@@ -14,21 +14,21 @@ class Relay(Base):
         a, b = live(self.tid, 'a'), live(other, 'b'); a.send_prompt = lambda t: a.typed.append(t); b.send_prompt = lambda t: b.typed.append(t)
         term.SESSIONS.update(a=a, b=b)
         ws.record(self.s, self.tid, 'a', 'input_needed', text='Branch?', source='hook'); ws.record(self.s, other, 'b', 'input_needed', text='Region?', source='hook')
-        self.assertTrue(ws.answer_open(self.s, self.tid, 'main', 'owner')['delivered'])
+        self.assertTrue(ws.answer_open(self.s, self.tid, a, ws.asking_of(self.s, a), 'main', 'owner')['delivered'])
         self.assertEqual((a.typed, b.typed), (['main'], []))
         self.assertEqual([r['text'] for r in ws.status(self.s, other)['requests']], ['Region?'], 'the other agent still waits')
 
     def test_a_duplicate_click_delivers_once(self):
         a = live(self.tid); a.send_prompt = lambda t: a.typed.append(t); term.SESSIONS['run1'] = a
         ws.record(self.s, self.tid, 'run1', 'input_needed', request_id='q1', text='Branch?', source='hook')
-        first, second = ws.answer(self.s, self.tid, 'q1', 'main'), ws.answer(self.s, self.tid, 'q1', 'main')
+        first, second = answer(self.s, self.tid, 'q1', 'main'), answer(self.s, self.tid, 'q1', 'main')
         self.assertEqual((first['delivered'], second['delivered'], second['state'], a.typed), (True, False, 'resolved', ['main']))
 
     def test_a_stale_approval_after_a_run_change_is_refused(self):
         ws.record(self.s, self.tid, 'run1', 'approval_needed', request_id='p1', text='Run the migration?', source='hook')
         b = live(self.tid, 'run2'); b.send_prompt = lambda t: b.typed.append(t); term.SESSIONS['run2'] = b
-        out = ws.answer(self.s, self.tid, 'p1', 'yes')
-        self.assertEqual((out['delivered'], out['state'], b.typed), (False, 'stale', []))
+        out = answer(self.s, self.tid, 'p1', 'yes')
+        self.assertEqual((out['delivered'], out['state'], b.typed), (False, 'resolved', []))
 
     def test_restart_recovery_keeps_the_open_request_and_says_disconnected(self):
         term.SESSIONS['run1'] = live(self.tid)
@@ -37,13 +37,14 @@ class Relay(Base):
         st = ws.status(self.s, self.tid)
         # the question survives the restart and is still the state that shows; `live` says nobody is there to take the answer
         self.assertEqual((st['state'], st['live'], [r['request_id'] for r in st['requests']]), ('input_needed', False, ['q1']))
-        out = ws.answer(self.s, self.tid, 'q1', 'main')
-        self.assertEqual(out['state'], 'disconnected'); self.assertIn('Open the workspace', self.s.list_comments(self.tid)[-1]['Body'])
+        # ...and his answer is its agent's next line, a new run's first (general.take_line) - nothing is said undelivered while one can take it
+        with mock.patch('taskuary.general.take_line', return_value={'kept': 7}) as line: answer(self.s, self.tid, 'q1', 'main')
+        self.assertEqual(line.call_args.args[1:3], (self.tid, 'main')); self.assertEqual(line.call_args.kwargs['target'], st['requests'][0]['target'])
 
     def test_acceptance_is_visible_in_the_discussion(self):
         a = live(self.tid, agent='coding'); a.send_prompt = lambda t: a.typed.append(t); term.SESSIONS['run1'] = a
         ws.record(self.s, self.tid, 'run1', 'input_needed', request_id='q1', text='Branch?', source='hook')
-        ws.answer(self.s, self.tid, 'q1', 'main')
+        answer(self.s, self.tid, 'q1', 'main')
         body = self.s.list_comments(self.tid)[-1]['Body']
         self.assertIn('delivered to coding (run run1)', body); self.assertIn('main', body)
 
@@ -52,8 +53,9 @@ class Relay(Base):
         g = live(general, 'g', agent='assistant'); g.send_prompt = lambda t: g.typed.append(t)
         c = live(self.tid, 'c'); term.SESSIONS.update(g=g, c=c)
         ws.record(self.s, general, 'g', 'input_needed', text='Which vendor?', source='api'); ws.record(self.s, self.tid, 'c', 'input_needed', text='Which branch?', source='hook')
-        with mock.patch.object(term, 'type_into', side_effect=lambda t, text: t.typed.append(text)):
-            self.assertEqual(ws.answer_open(self.s, general, 'Acme')['path'], 'api'); self.assertEqual(ws.answer_open(self.s, self.tid, 'main')['path'], 'pty')
+        with mock.patch.object(term, 'type_into', side_effect=typing(lambda t, text: t.typed.append(text))):
+            for t, tid, said, path in ((g, general, 'Acme', 'api'), (c, self.tid, 'main', 'pty')):
+                self.assertEqual(ws.answer_open(self.s, tid, t, ws.asking_of(self.s, t), said)['path'], path)
         self.assertEqual((g.typed, c.typed), (['Acme'], ['main']))
 
 
@@ -83,8 +85,40 @@ class Providers(Base):
     def test_approval_allow_and_deny_are_both_answers(self):
         a = live(self.tid); a.send_prompt = lambda t: a.typed.append(t); term.SESSIONS['run1'] = a
         ws.record(self.s, self.tid, 'run1', 'approval_needed', request_id='p1', text='Delete the branch?', source='hook')
-        self.assertTrue(ws.answer(self.s, self.tid, 'p1', 'no')['delivered'])
+        self.assertTrue(answer(self.s, self.tid, 'p1', 'no')['delivered'])
         self.assertEqual(ws.status(self.s, self.tid)['requests'], []); self.assertEqual(a.typed, ['no'])
+
+    def test_a_line_typed_in_the_tasks_own_chat_answers_the_approval_that_waits(self):
+        from taskuary import general, waitroom
+        a = live(self.tid); a.write = a.typed.append; term.SESSIONS['run1'] = a; self.s.update_task(self.tid, {'Status': 'in_progress'}, 'o')
+        # ...an option by its name, else his next line - and the same right after he answered another question by its card
+        for n, (line, went, named) in enumerate((('yes', ['1'], False), ('use staging', ['\x1b', 'use staging'], False), ('yes', ['1'], True))):
+            if named:
+                ws.record(self.s, self.tid, 'run1', 'input_needed', request_id='q1', text='Which branch?', source='hook')
+                with mock.patch.object(term, 'type_into', side_effect=typing(lambda t, text: None)): answer(self.s, self.tid, 'q1', 'main')
+            a.typed.clear(); ws.record(self.s, self.tid, 'run1', 'approval_needed', request_id=f'p{n}', text=f'Run migration {n}?', source='hook')
+            with mock.patch.object(waitroom, 'state', return_value=('asking', a)), mock.patch.object(term, 'screen_question', return_value={'choices': ['Yes', 'No']}), \
+                 mock.patch.object(ws, 'PUT_DOWN', 0), mock.patch.object(term, 'type_into', side_effect=typing(lambda t, text: t.typed.append(text))):
+                out = general.take_line(self.s, self.tid, line)
+            self.assertEqual((out['state'], a.typed, ws.status(self.s, self.tid)['requests'], general.waiting_lines(self.s, self.tid)), ('answered', went, [], []))
+
+    def test_a_plain_line_after_he_answered_a_questions_card_answers_the_approval_that_came_since(self):
+        import json
+        from taskuary import general, proposals, waitroom
+        a = live(self.tid); a.write = a.typed.append; term.SESSIONS['run1'] = a; self.s.update_task(self.tid, {'Status': 'in_progress'}, 'o')
+        ws.record(self.s, self.tid, 'run1', 'input_needed', request_id='q1', text='Which branch?', source='hook')
+        rid = self.s.add_review({'TaskId': self.tid, 'Kind': 'action', 'Status': 'pending', 'Origin': 'agent',
+                                 'DraftText': json.dumps({'action': proposals.ASKS, 'params': {'questions': [{'question': 'Which region?', 'choices': []}]}})})
+        with mock.patch.object(waitroom, 'state', return_value=('asking', a)), mock.patch.object(term, 'screen_question', return_value={'choices': ['Yes', 'No']}), \
+             mock.patch.object(ws, 'PUT_DOWN', 0), mock.patch.object(term, 'tell', lambda t, text, done=None: (t.typed.append(text), done and done('typed into'), 'typed into')[2]), \
+             mock.patch.object(term, 'type_into', side_effect=typing(lambda t, text: t.typed.append(text))):
+            general.take_line(self.s, self.tid, 'North', target=f'rv{rid}')
+            self.assertEqual((self.s.get_review(rid)['Status'], general.waiting_lines(self.s, self.tid)), ('approved', [])); self.assertIn('North', a.typed[-1])
+            self.assertEqual([r['request_id'] for r in ws.status(self.s, self.tid)['requests']], ['q1'], 'what else it asked still waits')
+            a.typed.clear(); ws.record(self.s, self.tid, 'run1', 'approval_needed', request_id='p1', text='Run the migration?', source='hook')
+            with mock.patch.object(ws, 'asking_of', lambda store, t: next(r for r in ws.status(store, self.tid)['requests'] if r['request_id'] == 'p1')):
+                out = general.take_line(self.s, self.tid, 'yes')
+        self.assertEqual((out['state'], a.typed, general.waiting_lines(self.s, self.tid)), ('answered', ['1'], []))
 
     def test_an_empty_workspace_has_no_status(self):
         term.SESSIONS['run1'] = live(self.tid)

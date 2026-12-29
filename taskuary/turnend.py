@@ -82,7 +82,7 @@ def stop(store, tid: int) -> bool:
     store.audit('task', tid, 'stopped_turn', 'owner', detail={'starting': True} if at_start else None)
     # ...AND WHAT WAITED IS HANDED OVER IN THE SAME STEP (2026-11-12): his waiting lines are heard now, under the stop - the turn that answers
     # them takes them as it begins (send_prompt), already heard
-    if isinstance(s, general.GeneralSession) and (rows := [r for r in store.list_comments(int(tid), internal=True) if r.get('ActorType') == general.WAITING_TYPE]):
+    if isinstance(s, general.GeneralSession) and (rows := general.kept_rows(store, int(tid))):
         from . import conversation
         with store.lock: conversation.hear(store, tid, rows, standing=True); start(store, tid)       # ...one step: the turn under them is a start's from its first read
     return True

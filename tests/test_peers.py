@@ -24,7 +24,7 @@ class PeerTests(unittest.TestCase):
         self._was = dict(term.SESSIONS); term.SESSIONS.clear()
         for t, cwd in ((self.a, r'C:\code\ledger'), (self.b, r'C:\code\ledger'), (self.c, r'C:\code\portal')): term.SESSIONS[f's{t}'] = pane(t, cwd)
         self.told = []
-        self.p = [mock.patch.object(term, 'tell', side_effect=lambda t, text: self.told.append((t.task_id, text)) or 'typed into'),
+        self.p = [mock.patch.object(term, 'tell', side_effect=lambda t, text, done=None: (self.told.append((t.task_id, text)), done and done('typed into'), 'typed into')[2]),
                   mock.patch('taskuary.origin.of_task', return_value=('owner', '')),
                   mock.patch('taskuary.shellgate.repo_of', return_value='northwind/ledger')]
         for p in self.p: p.start()

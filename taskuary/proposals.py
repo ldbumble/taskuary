@@ -440,15 +440,15 @@ def asks_waiting(store, tid) -> list:
 # Settled answered where it stood, each question by its number in his line (workerstate.split_answers); its agent hears his line itself, as
 # the next turn (events._asked: the card's own event is never told)
 BY_LINE = 'answered by his line'
-def by_line(store, tid, text: str, actor: str = 'owner') -> list:
-    """Settle each questions card task `tid` waits on with his line `text`: the review ids. A question he picked a choice for on the card (his
+def by_line(store, tid, text: str, actor: str = 'owner', only: int = None, files=None) -> list:
+    """Settle each questions card task `tid` waits on (or the `only` one he answered) with his line `text`: the review ids. A question he picked a choice for on the card (his
     held edit) is answered by that pick - the box answers a card with a question that has no choices, and his picks go with it."""
     from . import presswait
     from .general import TOLD
     from .store import his_edit
     from .workerstate import split_answers
     out = []
-    for r in asks_waiting(store, tid):
+    for r in [x for x in asks_waiting(store, tid) if only in (None, x['ReviewId'])]:
         qs, held = asks_of(_draft(r)), his_edit(r).get('answers') or []
         got = split_answers(text, [{'request_id': i} for i in range(len(qs))])
         pick = lambda i, q: str(held[i]).strip() if i < len(held) and str(held[i] or '').strip() in q['choices'] else ''
@@ -457,7 +457,8 @@ def by_line(store, tid, text: str, actor: str = 'owner') -> list:
                            for i, q in enumerate(qs)], 'by_line': True,
                # ...A CALL WAITS AT THIS CARD (agenttools.held): his line is that call's answer, so it is kept whole here (`line`, an object: the
                # card's own receipt never says it twice) - the split by number cut it at a comma (the HIPAA walk, 2026-12-06)
-               **({'line': {'text': str(text or '').strip()}} if presswait.holding(r['ReviewId'], (store, tid)) else {})}
+               # ...with what he attached to it: the kept line is never told besides
+               **({'line': {'text': str(text or '').strip()}, **({'files': list(files)} if files else {})} if presswait.holding(r['ReviewId'], (store, tid)) else {})}
         store.audit('review', r['ReviewId'], TOLD, 'taskuary', 'system', {'by': BY_LINE})
         if store.decide_review(r['ReviewId'], 'approved', receipt(r, None, res), actor, note=BY_LINE): out.append(r['ReviewId'])
     return out
@@ -1210,11 +1211,11 @@ def set_aside_drafts(store, tid: int, before: float = 0., mails=(), said=None) -
     mail = _older(store, tid, [(at, m, None) for at, m in mails or () if at])
     # ...HIS LINE GREYS WHAT STOOD WHEN HE TYPED IT, NEVER A CARD RAISED AFTER IT (the owner, 2026-12-10; seed 40: a line heard late - at a
     # restart - greyed the card lit under it): by when he typed it and its place in the chat (`said`), `before` only where no line is named
-    his = said and {'at': said[0], 'words': said[1], **({'CommentId': said[2]} if len(said) > 2 and said[2] else {})}
+    his = said and {'at': said[0], 'words': said[1], **({'CommentId': said[2], 'Forward': said[3]} if len(said) > 2 and said[2] else {})}
     line = {r: (x, (before, None, his)) for r, (x, _) in (_older(store, tid, [(his['at'] if his else before, None, his)]) if before else {}).items() if r not in mail}
     out = _set_aside(store, tid, {**mail, **line})
     theirs = max(((at, m) for at, m in mails or () if at and not m.get('Own')), key=lambda x: x[0], default=None)
-    if before and landing.pass_over(store, int(tid), before, his) or theirs and landing.pass_over(store, int(tid), theirs[0], m=theirs[1]): out.append(LAND)
+    if before and (his or {}).get('Forward') is None and landing.pass_over(store, int(tid), before, his) or theirs and landing.pass_over(store, int(tid), theirs[0], m=theirs[1]): out.append(LAND)
     return out
 
 
@@ -1331,6 +1332,8 @@ def _older(store, tid: int, inputs) -> dict:
             # ...somebody else's by when it was put on the task (events.came_after): a mail polled after the card went up was sent before it
             if not (m['MessageId'] in events.came_after(store, tid, [r['ReviewId']]) if m is not None and not m.get('Own') else
                     r['After'] < cid if (cid := (c or {}).get('CommentId')) and r.get('After') is not None else t < at): continue
+            # ...a line he sent from outside this chat moves past no card of it, a Reply only past the one it answers (general.forwards)
+            if m is None and (f := (c or {}).get('Forward')) is not None and f != str(r['ReviewId']) and not (f and r.get('Batch') and r['Batch'] == (store.get_review(int(f)) or {}).get('Batch')): continue
             if m is not None and reach is None: reach = reached(store, r)
             if bears(store, r, m, reach): return at, m, c
     return {r['ReviewId']: (r, i) for r in rows if card(r) and (t := ep(r.get('DraftAt') or r['CreatedAt'])) is not None and (i := by(r, t))}
@@ -1355,7 +1358,7 @@ def inputs_since(store, tid: int, after: float = 0.) -> list:
 def moved_on(store, tid: int, after: float = 0.) -> float:
     """WHEN HIS OWN LINE LAST MOVED THE CHAT ON, unheard yet (inputs_since): what moves the landing question past, which no message bears on
     (bears). Epoch seconds; 0. with none newer than `after`."""
-    return max((at for at, m, _ in inputs_since(store, tid, after) if m is None), default=0.)
+    return max((at for at, m, c in inputs_since(store, tid, after) if m is None and c.get('Forward') is None), default=0.)
 
 
 def written_past(store, tid: int) -> set: return set(moved_past(store, tid))

@@ -2,7 +2,7 @@
 the CI loop (draft PR + red build handed back to the agent), and typed proposals (an agent
 asks, deterministic code validates, you approve). HTTP and pty faked.
 """
-import json, time, unittest
+import json, threading, time, unittest
 from unittest import mock
 
 import pytest
@@ -449,6 +449,56 @@ class CiLoopTests(unittest.TestCase):
         s = armed(MemoryStore()); tid = self._task_with_pr(s)
         self.assertIsNone(self.check(s, tid, state='pending', pending=2, failed=[])[1])
         self.assertIn('none of the 2 failed', self.check(s, tid, state='success', failed=[])[1])
+
+    def test_checks_that_cannot_be_read_are_said_on_the_task_once_and_wake_nobody(self):
+        "Each read failed and only the log knew: a task waiting for its checks stood waiting for good. Said when it is no longer known to be running."
+        s = armed(MemoryStore()); tid = self._task_with_pr(s); said = lambda: [c['Body'] for c in s.list_comments(tid) if 'could not be read' in c['Body']]
+        self.check(s, tid, state='pending', pending=2, failed=[])
+        for n in range(ci.UNREAD + 2):
+            self.assertIsNone(self.check(s, tid, unread='401 Unauthorized')[1], 'a read that failed is no event of his work')
+            self.assertEqual(len(said()), int(n + 1 >= ci.UNREAD))
+        self.assertIn('o/r#7', said()[0]); self.assertIn('401', said()[0]); self.assertEqual(s.get_task(tid)['Status'], 'open')
+        self.assertIn('none of the 2 failed', self.check(s, tid, state='success', failed=[])[1], 'and told once GitHub answers')
+
+    def test_checks_unread_while_its_agent_worked_are_said_once_when_it_stops(self):
+        from taskuary import general
+        s = armed(MemoryStore()); tid = self._task_with_pr(s); said = lambda: [c for c in s.list_comments(tid) if 'could not be read' in c['Body']]
+        with mock.patch.object(general, 'working', return_value=True):
+            for _ in range(ci.UNREAD + 1): self.check(s, tid, unread='503')
+        self.assertFalse(said())
+        for _ in range(3): self.check(s, tid, unread='503')
+        self.assertEqual(len(said()), 1)
+
+    def test_a_task_he_closed_while_github_was_read_stays_closed(self):
+        s = armed(MemoryStore())
+        for ck, reads in (({'unread': '503'}, ci.UNREAD), ({}, 1)):
+            with self.subTest(ck):
+                tid = self._task_with_pr(s); lines = len(s.list_comments(tid)); real = ci.watched
+                for _ in range(reads - 1): self.check(s, tid, **ck)
+                def closes(store, t): w = real(store, t); s.update_task(t, {'Status': 'done'}, 'owner'); return w
+                with mock.patch.object(ci, 'watched', side_effect=closes): self.check(s, tid, how='', **ck)
+                self.assertEqual((s.get_task(tid)['Status'], len(s.list_comments(tid))), ('done', lines))
+
+    def test_two_reads_at_once_say_it_once_and_one_he_closes_at_that_moment_stays_closed(self):
+        from taskuary import general
+        for closes in (False, True):
+            with self.subTest(closes=closes):
+                s = armed(MemoryStore()); tid = self._task_with_pr(s); gate = threading.Barrier(2)
+                for _ in range(ci.UNREAD - 1): self.check(s, tid, unread='503')
+                def both(store, t):                       # ...the sync's read and his own look, each past GitHub before either wrote
+                    gate.wait(20)
+                    if closes: s.update_task(t, {'Status': 'done'}, 'owner')
+                    return False
+                with mock.patch.object(general, 'working', side_effect=both), mock.patch.object(github, 'checks', return_value={'unread': '503'}), \
+                     mock.patch.object(github, 'pr', return_value={'sha': 'abc1234def', 'state': 'open'}):
+                    ts = [threading.Thread(target=ci.check_task, args=(s, tid)) for _ in range(2)]; [t.start() for t in ts]; [t.join(30) for t in ts]
+                said = [c for c in s.list_comments(tid) if 'could not be read' in c['Body']]
+                self.assertEqual((len(said), s.get_task(tid)['Status']), (0, 'done') if closes else (1, 'open'))
+
+    def test_checks_already_told_that_cannot_be_read_again_are_no_news(self):
+        s = armed(MemoryStore()); tid = self._task_with_pr(s); self.check(s, tid)
+        for _ in range(ci.UNREAD + 1): self.check(s, tid, unread='503')
+        self.assertFalse([c for c in s.list_comments(tid) if 'could not be read' in c['Body']]); self.assertEqual(s.get_task(tid)['Status'], 'waiting')
 
     def test_his_press_opens_the_pr_whatever_the_agents_switch_says(self):
         # the owner, 2026-11-25: a PR card refused because 'Agents may push / deploy' was off left him nothing to press. The switch says

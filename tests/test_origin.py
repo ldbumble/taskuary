@@ -1,6 +1,6 @@
 """Where a task's words came from decides how much an agent working it may do. Worst wins; only the owner raises it."""
 import sqlite3, threading, pytest
-from taskuary import chatlog, origin
+from taskuary import chatlog, origin, senders
 from taskuary.store import MemoryStore, TRUST_INPUTS
 
 # A STORED HOLD IS JUDGED AGAIN ONLY WHEN A TABLE THE TRUST RULES READ IS WRITTEN (store.TRUST_INPUTS): a table they read and the list
@@ -50,6 +50,17 @@ def _store():
 def _mail(s, tid, frm, **kw):
     return s.add_message({'TaskId': tid, 'Channel': 'email', 'SourceName': 'alex@northwind.example', 'FromEmail': frm,
                           'Subject': 'x', 'BodyText': 'y', 'Status': 'routed', 'MailMetaJson': '{"auth": "pass"}', **kw})
+
+def test_a_trust_press_covers_who_its_card_named_and_never_someone_who_wrote_after():
+    s = _store(); t = s.create_task({'Title': 'a', 'Kind': 'coding', 'Source': 'email'}, 'router')
+    _mail(s, t, 'gail@vendor.example'); other = s.create_task({'Title': 'b', 'Kind': 'coding', 'Source': 'email'}, 'router')
+    old = _mail(s, other, 'ray@other.example'); _mail(s, t, 'gail@vendor.example'); shown = origin.hold(s, t)['seen']
+    s._exec('UPDATE message SET TaskId=? WHERE MessageId=?', (t, old))                      # ...joined while the card stood there, older than what it named
+    with pytest.raises(senders.Moved, match='nobody was trusted.*ray@other.example'): origin.raise_to(s, t, 'trusted', 'owner', seen=shown)
+    assert origin.of_task(s, t)[0] == 'stranger' and origin.hold(s, t)['seen'] != shown
+    origin.raise_to(s, t, 'trusted', 'owner', seen=origin.hold(s, t)['seen'])
+    assert origin.of_task(s, t)[0] == 'trusted' and origin.hold(s, t) is None
+
 
 def test_a_colleague_is_trusted_and_a_stranger_is_not():
     s = _store(); t = s.create_task({'Title': 'a', 'Kind': 'coding', 'Source': 'email'}, 'router')

@@ -56,8 +56,8 @@ class KindTests(unittest.TestCase):
         for k, v in VOCAB['item_kinds'].items():
             self.assertEqual(lanes.kind_says(k, 1), f"1 {v['one']}"); self.assertEqual(lanes.kind_says(k, 2), f"2 {v['many']}")
         self.assertEqual(concierge.waiting_line([{'kind': 'goal_slipped'}, {'kind': 'review'}, {'kind': 'review'}]),
-                         '3 waiting: 2 drafts to approve, 1 goal that slipped.')
-        self.assertEqual(concierge.waiting_line([{'kind': 'nonsense'}]), '1 waiting: 1 other thing.')
+                         '3 things need you: 2 drafts to approve, 1 goal that slipped.')
+        self.assertEqual(concierge.waiting_line([{'kind': 'nonsense'}]), '1 thing needs you: 1 other thing.')
         self.assertEqual(set(funnel.MAIL_KINDS), {k for k, v in VOCAB['item_kinds'].items() if v.get('mail')})
 
     def test_an_advisor_line_is_placed_by_its_kind(self):

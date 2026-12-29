@@ -94,6 +94,15 @@ def test_a_task_that_finished_with_nothing_for_you_says_so_with_a_way_on():
     assert 'Open TQ-0007' in offered and concierge.CHIP_WORDS['next'] in offered
 
 
+def test_closing_says_one_line_a_task_however_many_of_his_lines_wait():
+    store, _c = armed_store()
+    ra._ASKING.chat = {'channel': 'whatsapp', 'chat': JID, 'connector_id': 1}
+    try: ra.promise(store, 7, 'l1'); ra.promise(store, 7, 'l2')
+    finally: ra._ASKING.chat = None
+    with mock.patch.object(ra, 'send') as sent, mock.patch.object(ra, 'held_back', return_value=False): assert ra.promises_closing(store) == 1
+    assert sent.call_count == 1 and ra._promises(store) == []
+
+
 def test_the_desk_makes_no_promise_to_a_phone():
     store, _c = armed_store()
     assert not ra.promise(store, 7)
@@ -117,10 +126,10 @@ def test_nothing_is_pushed_while_the_chat_is_answering_a_turn():
 
 def test_telling_the_agent_is_never_the_last_word():
     store, _c = armed_store()
-    item = {'kind': 'agent', 'tid': 7, 'key': 'agent:7', 'agent': 'coding', 'asking': True, 'choices': ['hand it off to Gail']}
+    item = {'kind': 'agent', 'tid': 7, 'key': 'agent:7', 'agent': 'coding', 'asking': True, 'target': 'q41', 'choices': ['hand it off to Gail']}
     ra._ASKING.chat = {'channel': 'whatsapp', 'chat': JID, 'connector_id': 1}
     try:
-        with mock.patch('taskuary.workerstate.answer_open', return_value={'delivered': True}), \
+        with mock.patch('taskuary.workerstate.answer', return_value={'delivered': True}), mock.patch('taskuary.workerstate.stands', return_value=True), \
              mock.patch.object(funnel, 'pile', return_value=pile({'key': 'agent:7', 'tid': 7, 'lane': 'blocked'})):
             said = ra.answer_the_agent(store, item, 'hand it off to Gail', True)        # the agent's own answer, picked
     finally: ra._ASKING.chat = None

@@ -2,12 +2,12 @@
 window instead of a new one??? does it mean Continue?"). The dispatch reused the task's one conversation: the CLI resumed its saved id,
 the pane read every turn, and with nothing typed nothing was sent - the stopped agent's chat, again. `fresh` starts a new one: its own
 conversation and CLI, the task as its first ask, where the earlier agent got to in its prompt, and the earlier turns kept on the task."""
-import unittest
+import json, unittest
 from unittest import mock
 
 from fastapi.testclient import TestClient
 
-from taskuary import general, server
+from taskuary import chatlog, devphone, general, server
 from taskuary.store import MemoryStore
 
 def earlier(s, tid): return general._as_messages(general._split(s, tid)[0])      # the turns of the agents run before this one
@@ -53,6 +53,18 @@ class RunAnotherTests(unittest.TestCase):
         self.assertIn('Check the site rota too.', conv)
         self.assertNotIn(ASKED, conv, 'the earlier agent\'s chat is not this one\'s conversation')
         self.assertIn(ANSWERED, user)
+
+    def test_a_line_the_agent_before_never_got_is_his_to_read_and_no_other_agents(self):
+        general.wait_line(self.s, self.tid, 'Send it to Gail', None, 'l1', forward='', run=devphone.run(self.s, self.tid))
+        _, session = self.dispatch(fresh=True)
+        self.assertEqual(general.history(self.s, self.tid), [])
+        session.send_prompt.assert_called_once_with('Find out who signs the snag list', attachments=None, brief=True)
+        self.assertNotIn('Send it to Gail', '\n'.join(map(str, general._prompt(self.s, self.tid))))
+        self.assertEqual(general.waiting_lines(self.s, self.tid, shown=True), [])
+        row = chatlog.get(self.s, self.tid, 'l1'); self.assertEqual((row['kind'], row['text']), ('line', 'Send it to Gail')); self.assertIn('Not delivered', row['err'])
+        with mock.patch.object(general, 'session_for', return_value=None):
+            shown = json.dumps(self.c.get(f'/api/tasks/{self.tid}/conversation').json())
+        self.assertIn('Send it to Gail', shown); self.assertIn('Not delivered', shown)
 
     def test_the_pane_reads_every_run_in_one_conversation(self):
         # the owner, 2026-11-05: "there is only one run per task ... remove the prior run section" - the earlier run reads in the chat, in order

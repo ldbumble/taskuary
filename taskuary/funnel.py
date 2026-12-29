@@ -1000,7 +1000,7 @@ def paused_conversation(store, item: dict, st=None) -> dict:
         if general.idled(tid, store) or (not st.left and workerstate.at_rest(store, tid, st.events)):
             if (q := taskstate.open_question(store, tid)):
                 return item | {'key': f'agent:{tid}', 'kind': 'agent', 'lane': 'blocked', 'asking': True, 'agent': 'assistant', 'mode': 'assistant',
-                               'tail': [str(q.get('text') or '')[:300]], 'request_id': q.get('request_id'), 'request_kind': q.get('kind'),
+                               'tail': [str(q.get('text') or '')[:300]], 'request_id': q.get('request_id'), 'target': q.get('target'), 'request_kind': q.get('kind'),
                                'since': _ts(q.get('at')) or item.get('since'), 'why': rail_line(None, q)}
             # ...AND A CARD OF ITS THAT WAITS ON HIM WAITS AS IT DID LIVE (walks 33/34: after a restart the row over a held card read "the
             # assistant started here" - its timeline row's own reason - and "who should take it?"): the agent waiting on you, as from_agents says it
@@ -1075,7 +1075,7 @@ def from_agents(store, live_state=_LIVE_UNSET, now: datetime = None) -> list:
             # choices - the card shows that, not four lines of screen
             out.append(_item(f"agent:{tid}", 'agent', 'blocked', task.get('Title') or f'task {tid}', who=agent, when=t.get('started'),
                              tid=tid, agent=agent, priority=task.get('Priority'), since=req.get('at') or t.get('started'), asking=req.get('kind') == 'input_needed', tail=[str(req.get('text') or '')[:300]], sid=t.get('sid'),
-                             channel=src, mode=t.get('mode') or 'terminal', request_id=req.get('request_id'), request_kind=req.get('kind'), choices=list(req.get('choices') or []),
+                             channel=src, mode=t.get('mode') or 'terminal', request_id=req.get('request_id'), target=req.get('target'), request_kind=req.get('kind'), choices=list(req.get('choices') or []),
                              why=rail_line(agent, req), questions=list(t.get('questions') or [])))
             continue
         # ONE READING of "is it asking" (A15, 2026-09-25): the session's own state and sentence (terminal.worker_fields,

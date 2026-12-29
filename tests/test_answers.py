@@ -139,7 +139,7 @@ class SayToTaskTests(unittest.TestCase):
             self.assertEqual([n['Note'][:13] for n in s.waiting_notes(tid)], ['Gabi answered'])
             self.assertTrue(any('waits for the agent' in c['Body'] for c in s.list_comments(tid)))
             fake.parked = True
-            with mock.patch.object(terminal, 'tell', return_value='typed into') as tell:
+            with mock.patch.object(terminal, 'tell', side_effect=lambda t, x, done=None: (done and done('typed into'), 'typed into')[1]) as tell:
                 self.assertEqual(waitroom.deliver(s, tid)['delivered'], 1)
         said = tell.call_args[0][1]
         self.assertIn('Taskuary queued 1 note', said); self.assertNotIn('the owner queued', said)

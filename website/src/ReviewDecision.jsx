@@ -752,14 +752,16 @@ export function AskedCard({ qs, onAnswer = null }) {
     const said = answerLine(qs, a);
     if (going || !said) return;
     setGoing(true); setErr("");
-    try { await onAnswer(said); } catch (e) { picks.current.again(); setErr(e?.response?.data?.detail || e?.message || "Your answer did not reach the agent."); } finally { setGoing(false); }
+    try { await onAnswer(said, qs.find((q) => q.open)?.target); } catch (e) { picks.current.again(); setErr(e?.response?.data?.detail || e?.message || "Your answer did not reach the agent."); } finally { setGoing(false); }
   };
   const picks = useRef(null); picks.current ||= picker();
-  const pick = (i, v) => { heldPick(qs[i]?.request_id, v); setAnswers(picks.current.pick(askedCard(qs), answers, i, v, send)); };
+  // ...asked again, or his answer did not get there: his click presses it again
+  useEffect(() => { if (open) { picks.current.again(); setAnswers([]); } }, [open, qs?.[0]?.target]);
+  const pick = (i, v) => { heldPick(qs[i]?.target, v); setAnswers(picks.current.pick(askedCard(qs), answers, i, v, send)); };
   // ...answered, its words are his line in the chat (its press is that line): the card marks the questions answered and does not repeat them
   const fields = askFields(askedCard(qs), open ? answers : askedAnswers(qs), open ? pick : null, done);
   // ...answered or passed, the same card: its choices greyed, his pick marked (ReviewCard `settled`)
-  return <ReviewCard id={`ask:${qs?.[0]?.request_id || ""}`} kind="questions" state={open ? "waiting" : done ? "approved" : "passed"} fields={fields} failed={err} settled={!open} after={done ? ANSWERED : null}
+  return <ReviewCard id={`ask:${qs?.[0]?.target || ""}`} kind="questions" state={open ? "waiting" : done ? "approved" : "passed"} fields={fields} failed={err} settled={!open} after={done ? ANSWERED : null}
     press={[]} />;
 }
 

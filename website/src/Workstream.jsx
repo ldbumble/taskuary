@@ -88,7 +88,7 @@ export const AccountProfile = ({ conn, reload }) => {
     catch (e) { setPicked(null); setErr(e?.response?.data?.detail || "Could not save it"); }
   };
   return (
-    <Box data-tq-account-profile="" sx={{ display: "flex", alignItems: "center", gap: 0.75, mb: 1 }}>
+    <Box data-tq-account-profile="" sx={{ display: "flex", alignItems: "center", gap: 0.75, mb: 1.75 }}>
       <Typography variant="caption" sx={{ color: DIM }}>Profile</Typography>
       <PickList name="Profile" value={profileShown(conn, picked)} onPick={pick} options={[ALL, ...xs.map((w) => ({ value: w.slug, label: w.name }))]} />
       {err && <Typography variant="caption" sx={{ color: "var(--tq-danger, #6b2733)" }}>{err}</Typography>}

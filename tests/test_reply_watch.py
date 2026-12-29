@@ -65,7 +65,7 @@ def test_confirmed_send_gives_the_agent_the_final_words_and_no_automatic_watch(s
     t = s.get_task(tid)
     assert not t['AskedWatch'] and not t['CheckBackAt']
     receipt = events.stands(s, [rid])
-    assert 'Which day suits you' in receipt and 'check_back' in receipt
+    assert 'Which day suits you' in receipt and 'check_back' not in receipt      # what went, never what to do about it (a fault left unfixed for a follow-up mail)
     checkback.set_check(s, tid, 'in 2 days', 'Verify Erin answered the invite')
     assert s.get_task(tid)['CheckBackWhat'] == 'Verify Erin answered the invite'
 
@@ -79,7 +79,7 @@ def test_agent_receives_edited_words_for_its_decision(s):
     judge.assert_not_called()
     receipt = events.stands(s, [rid])
     assert 'Please confirm by Friday.' in receipt and 'Which day suits you' not in receipt
-    assert receipt.count('check_back') == 1
+    assert 'check_back' not in receipt
 
 
 def teams_draft(s):
@@ -108,7 +108,7 @@ def test_teams_copy_resumes_once_with_edit_without_sending(s):
     assert card.view(s, row)['mark'] == 'copied' and row['FinalText'] == text
     assert s.get_task(tid)['Status'] == 'open'
     receipt = events.stands(s, [rid])
-    assert text in receipt and 'check_back' in receipt and 'Delivery unconfirmed' in receipt, receipt
+    assert text in receipt and 'check_back' not in receipt and 'Delivery unconfirmed' in receipt, receipt
     assert 'went' not in receipt and 'turned it down' not in receipt
 
 
@@ -138,7 +138,7 @@ def test_teams_copy_answers_a_waiting_call_without_a_second_wake(s):
     with mock.patch.object(presswait, 'hold', side_effect=press), mock.patch.object(general, 'to_agent') as wake:
         answer = agenttools.wait_for(s, tid, [rid])
         wake.assert_not_called()
-    assert answer.count('Report on Friday?') == 1 and 'check_back' in answer
+    assert answer.count('Report on Friday?') == 1 and 'check_back' not in answer
 
 
 def test_copy_cannot_settle_other_channels_sendable_or_unconfirmed_cards(s):

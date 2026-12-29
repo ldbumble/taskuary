@@ -136,6 +136,8 @@ class ACPCoding(Session):
         self.stop_next = False                   # stop the turn as it goes
         self.told, self.his_stop = [], False
         self.jobs, self.own = [], False          # what its last Stop said it left running (hooks._events); the turn at work is one Claude began itself (woke)
+        self.taking = set()                      # the waiting notes it was handed and no turn of it has taken yet (waitroom._deliver): still waiting, never handed twice
+        self._turning = threading.Lock()         # held through a turn, its end filed under it: an adapter that died is read as gone only after (_watch)
         self.joined = []                         # what was steered into the turn at work: its own once it has ended, waiting again where it died (_gone)
         self.frozen = None                                               # the memory lines this session has been told (general.freeze), from its first turn on
 
@@ -346,7 +348,8 @@ class ACPCoding(Session):
     def prompt(self, text: str, brief: bool = False, shown: list = None, done=None) -> bool:
         """The next prompt. While a turn runs it goes INTO that turn where the adapter steers (steerable); else it waits, and everything
         that waited goes in as ONE prompt when the turn ends (the general road's batching). `brief`: Taskuary's words (the seed, a relay),
-        drawn as its brief; `shown`: the owner's own lines it carries, drawn as theirs. `done(ok)` hears whether the agent took it."""
+        drawn as its brief; `shown`: the owner's own lines it carries, drawn as theirs. `done(got)` hears the agent took it: 'injected' into the turn
+        at work, else True, as the turn that carries it begins - and nothing where neither came."""
         text = str(text or '').strip()
         if not text or not self.alive: return False
         item = (text, brief, list(shown or []), done)
@@ -401,7 +404,7 @@ class ACPCoding(Session):
             if got != 'injected': self._echoes.pop(item[0], None); self._echoes.pop(words, None)
             if got == 'injected':
                 self._drawn.discard(id(item)); self.witness.note({'k': 'turn'}); self.joined.append(item[0])
-                return item[3] and item[3](True)
+                return item[3] and item[3](got)
             with self._qlock: self._q.append(item)
             self._wake.set()
 

@@ -309,8 +309,8 @@ def test_words_typed_while_it_works_go_into_the_turn_where_the_adapter_steers(wo
     t = open_(s, tid, repo, seed='look at the totals')
     assert until(lambda: t.in_turn) and t.steerable()
     out = waitroom.add(s, tid, 'also the tax line', 'owner')
-    assert (out['delivered'], out['state']) == (1, 'steered') and s.waiting_notes(tid) == []
-    assert idle(t)
+    assert (out['delivered'], out['state']) == (1, 'steered')
+    assert idle(t) and until(lambda: s.waiting_notes(tid) == [])                    # ...handed over as the turn took it
     said = [x for k, x in t.history if k == 'said'][-1]
     assert 'steered:' in said and 'also the tax line' in said and 'turn=1' in said and t.turns == 1
     ups = [u for u in codingchat.acp_updates(tid, t.sid) if u['sessionUpdate'] == 'user_message_chunk']
@@ -1111,6 +1111,25 @@ def test_a_coding_command_its_sandbox_refused_is_said_so_into_the_turn(world, mo
     got = []; monkeypatch.setattr(t.client, 'steer', lambda w, *a: got.append(w) or 'injected'); monkeypatch.setattr(sandbox, 'on', lambda: True)
     for i in range(2): t._update({'sessionUpdate': 'tool_call_update', 'toolCallId': f'c{i}', 'status': 'failed', 'rawOutput': 'Error: listen EACCES: permission denied 0.0.0.0:3000'})
     assert until(lambda: got) and len(got) == 1 and 'listen EACCES' in got[0]
+
+
+@pytest.mark.parametrize('who', ['owner', 'router'])
+def test_what_came_in_as_its_adapter_died_goes_to_the_next_session(world, monkeypatch, who):
+    """The loop review, 2026-12-28: a note steered into a turn was marked handed over as it was sent; the adapter died under the steer, and it was in no
+    turn and no longer waiting - lost, with nothing said. It is handed over only as its agent takes it."""
+    from taskuary import acp
+    s, tid, repo = world
+    monkeypatch.setenv('FAKE_ACP_STEER', '1'); monkeypatch.setenv('FAKE_ACP_HANG', '1')
+    t = open_(s, tid, repo, seed='go'); assert until(lambda: t.in_turn)
+    heard = []; monkeypatch.setattr(waitroom, 'reopen_coding', lambda st, i, notes, said, **k: heard.append(said) or 'seeded')
+    def steer(self, x, *a, **k): self.p.kill(); time.sleep(.4); raise acp.ACPAgentError('gone')
+    monkeypatch.setattr(acp.ACPClient, 'steer', steer)
+    if who == 'owner': general.take_line(s, tid, 'use the other column', line_id='l1')
+    else: general.to_agent(s, tid, 'the importer check failed', 'router')
+    assert until(lambda: not t.alive)
+    s.update_task(tid, {'Status': 'in_progress'}, 'owner')
+    assert until(lambda: heard or waitroom.deliver(s, tid).get('delivered'))
+    assert sum(('use the other column' if who == 'owner' else 'the importer check failed') in x for x in heard) == 1, heard
 
 
 def test_a_prompt_its_pipe_would_not_take_ends_the_turn_and_says_so(world, monkeypatch):

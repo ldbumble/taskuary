@@ -25,7 +25,7 @@ export function AtWork({ rows, open, onOpen, onOpenTask }) {
   const lines = left >= 110, high = !lines ? 48 : n > 8 ? 30 : 34, all = n * high + PAD, tall = Math.min(all, Math.max(150, window.innerHeight * 0.45)), whole = all <= tall, h = HEAD + t * tall;
   const press = one ? { "data-tq-meta-open": one.tid, onClick: () => onOpenTask(one.tid) } : { "data-tq-meta-fold": "", "aria-expanded": open, onClick: onOpen };
   return <section ref={box} className="tq-mt-work" data-tq-meta-now="" data-narrow={lines ? undefined : ""} aria-label="At work" style={{ height: h }}>
-    {lines && <Lines rows={rows} left={left} t={t} mid={h - HEAD / 2} high={high} fade={whole ? 1 : 1 - t} pics={n < 7 || left >= 180} />}
+    {lines && <Lines rows={rows} left={left} t={t} mid={h - HEAD / 2} high={high} fade={whole ? 1 : 1 - t} pics={!one && (n < 7 || left >= 180)} />}
     {!one && t > 0 && <div className="tq-mt-all" data-tq-meta-all="" style={{ height: t * tall, opacity: t, overflowY: whole ? "hidden" : "auto" }}>
       {rows.map((r) => <button key={r.tid} type="button" className="tq-mt-row" data-tq-meta-open={r.tid} title={`${r.title}\n${r.says}`} style={{ height: high, ...inks(r) }} onClick={() => onOpenTask(r.tid)}>
         <span>{(!lines || !whole) && <Pic d={r.icon} />}</span><b>{r.title}</b><i key={r.says} className="tq-shimmer">{r.says}</i><time>{r.at}</time></button>)}</div>}

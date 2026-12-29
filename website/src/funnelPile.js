@@ -167,8 +167,15 @@ export const liveBrowseId = (shown = []) => {
 // in front - Settings, Reports, Hub, About you, another task - and pushed it half off the screen. The canvas draws one view: the page open
 // (`browsing`), else the item on the table (`live`, the line tableCardIndex picked). A page or an item left behind is not drawn; the
 // conversation's own lines are no view, and a proposal is a question still waiting, so both stay.
+// ...a finished agent's row too (2026-12-29): it is no item a reload puts back (NOT_ON_TABLE), but left behind it held its line on the canvas
+// and the day's page away
 export const pastView = (m, i, { browsing = null, live = -1 } = {}) =>
-  m?.role === "browse" ? m.id !== browsing : onTable(m) && !m.proposal && (!!browsing || i !== live);
+  m?.role === "browse" ? m.id !== browsing : (onTable(m) || m?.card?.kind === "agentdone") && !m.proposal && (!!browsing || i !== live);
+// ...AND THE LAST ONE LEFT IS BEHIND HIM TOO (the owner, 2026-12-29: "when i hit all read next on final message it reopens the main opening
+// screen. some times not"): a press put it down (`left`), nothing is on its way and nothing came in its place - no view is live, so the day's
+// page is drawn. Folded by its own X (`left` another's, or none) it keeps its line, its door back
+export const nothingNext = (card, { onIt = null, folded = null, left = null, moving = false } = {}) =>
+  !onIt && !moving && !!card && foldsAs(folded, card.key) && left === card.key;
 // Which line carries the action words. It is the LAST thing Taskuary said, card or no card: an answer
 // to a typed question offers the same verbs as the line that introduced the item, and a receipt is not a
 // place to act. interactiveCardIndex is about the card inside the bubble and stays separate.

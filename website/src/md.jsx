@@ -105,7 +105,8 @@ const sx = {
   // ...a task list's boxes ARE its bullets: a dot stood before every tick box
   "& .contains-task-list": { pl: 0.5 }, "& .task-list-item": { listStyle: "none" },
   "& code": { ...mono, fontSize: 12, bgcolor: PANEL, px: 0.5, borderRadius: 0.5 },
-  "& pre": { ...mono, fontSize: 12, bgcolor: PANEL, border: `1px solid ${BORDER}`, borderRadius: 1, p: 1, overflowX: "auto" },
+  // ...code to copy stands in a box of its own, tinted off the card it is on as a command's is (Artifact's code box)
+  "& pre": { ...mono, fontSize: 12, lineHeight: 1.5, bgcolor: "var(--tq-inset, #f6f4f1)", border: `1px solid ${BORDER}`, borderRadius: 1.5, my: 1, px: 1.5, py: 1, overflowX: "auto" },
   "& pre code": { bgcolor: "transparent", p: 0 },
   // ...a name in a code span that is a link (his skill, skillLinks) reads as the link it is
   "& a code": { color: "inherit" },

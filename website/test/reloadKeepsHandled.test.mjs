@@ -4,7 +4,7 @@
 // still the newest card, was drawn live again while the server said nothing was on the table.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { chipsOf, interactiveCardIndex, lastActIndex, settledHistory } from "../src/funnelPile.js";
+import { chipsOf, interactiveCardIndex, lastActIndex, nothingNext, pastView, settledHistory } from "../src/funnelPile.js";
 
 const batch = { id: "a1", role: "assistant", card: { key: "fyis:processing:p1,processing:p2", kind: "fyis" } };
 const empty = { id: "a2", role: "assistant", text: "That's everything for now." };
@@ -35,4 +35,14 @@ test("a line's own words come back as the line they were - the end of the walk k
   assert.equal(m.done, undefined);
   assert.deepEqual(chipsOf(m), opens);
   assert.equal(lastActIndex([m]), 0);
+});
+
+test("the last one left is behind him: the day's page comes back every time (the owner, 2026-12-29)", () => {
+  const card = { key: "fyis:msg:1", kind: "fyis" }, put = { onIt: null, folded: card.key, left: card.key, moving: false };
+  assert.equal(nothingNext(card, put), true, "All read, next with nothing after it");
+  assert.equal(nothingNext(card, { ...put, moving: true }), false, "the next one still on its way");
+  assert.equal(nothingNext(card, { ...put, onIt: "task:2" }), false, "another came in its place");
+  assert.equal(nothingNext(card, { ...put, left: null }), false, "folded by its own X: its line is the way back");
+  const lines = [{ card: { kind: "brief" } }, { card: { key: "agent:4", kind: "agentdone" } }, { card }, { role: "assistant", text: "That is everything." }];
+  assert.deepEqual(lines.map((m, i) => pastView(m, i, { live: -1 })), [false, true, true, false], "no line of an item is left standing");
 });

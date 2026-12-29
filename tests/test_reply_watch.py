@@ -250,7 +250,7 @@ def test_a_whatsapp_reply_can_still_be_watched_explicitly(s):
          mock.patch('taskuary.sentjudge.judge_text') as judge:
         assert verdicts.decide(s, s.get_review(rid), 'approve')['ok']
         judge.assert_not_called()
-    assert 'check_back' in events.stands(s, [rid])
+    assert 'check_back' not in events.stands(s, [rid])
     asks._start_watch(s, tid, s.get_message(mid))
     [w] = waiton.on_them(s, s.get_task(tid))
     assert w['who'] == 'Gail Moreno' and waiton.word('them', w['who']) == "waiting for Gail's input", w

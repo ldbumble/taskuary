@@ -196,7 +196,7 @@ TOOLS = {
     # field for it, agents wrote "(recommended)" into a choice or the question): `question` and `choices` are still read, for a saved session
     'ask_owner': ('own', "Ask what only the owner can tell you: `questions`, one or 2-6 on one card; `recommend`: the one of its `choices` you suggest.",
                   _S({'questions': {'type': 'array', 'items': {'type': 'object', 'properties': {'question': {
-                      'type': 'string', 'description': 'Use fenced Markdown code blocks for commands or snippets to copy. Each block has its own Copy button.'}, 'choices': {
+                      'type': 'string', 'description': 'Markdown; a fenced code block is drawn with its own Copy button.'}, 'choices': {
                       'type': 'array', 'items': {'type': 'string'}, 'description': 'each a whole answer: his click sends it; nothing goes out'},
                                                                                               'recommend': _STR,
                                                                                               'file': {'type': 'boolean', 'description': 'his answer is a file'}}}},

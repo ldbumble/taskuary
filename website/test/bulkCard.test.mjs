@@ -95,6 +95,7 @@ const build = async () => {
     "@mui/material": "const C = (n) => n; export const Button = C('Button'), Box = C('Box'), LinearProgress = C('LinearProgress'), Typography = C('Typography');",
     "./api": "export default { post: (...args) => globalThis.__api.post(...args), get: (...args) => globalThis.__api.get(...args) };", "./live.js": "export const onLive = (k, fn) => { globalThis.__live = fn; return () => {}; };", "./theme.jsx": "export const DIM = '', FAINT = '';",
     "./ReviewDecision.jsx": "export default 'ReviewDecision'; export const ActReview = 'ActReview'; export const useNewestViews = () => 0;", "./Artifact.jsx": "export const ReviewCard = 'ReviewCard', CardLine = 'CardLine', CardWhy = 'CardWhy', InBulk = { Provider: 'InBulk' }, workWord = () => 'Sending…';",
+    "./CopyCorner.jsx": "export const CopyBlock = 'CopyBlock', CopyCorner = 'CopyCorner'; export default 'CopyCorner';",
     "./PassedCard.jsx": "export const MovedPast = ({ children }) => children;" };
   const out = await esb({ entryPoints: [fileURLToPath(new URL("../src/BulkCard.jsx", import.meta.url))], bundle: true, write: false, format: "esm",
     jsx: "automatic", logLevel: "silent", plugins: [{ name: "stubs", setup(b) {

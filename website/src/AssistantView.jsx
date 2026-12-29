@@ -70,7 +70,7 @@ import CloseNote from "./CloseNote.jsx";
 import { startsItems } from "./ItemSections.jsx";
 import { handToItem } from "./itemHand.js";
 import { afterCancel, afterConfirm, afterExecute, holdsProposal, notStarted, proposalSay } from "./proposalCard.js";
-import { AGENT_VERBS, LEVEL_META, LEVEL_ROLE, arrivals, isUrgent, asPressed, withOpened, filtered, stillLeaving, bandsOf, canAdvance as canWalkOn, cardFor, currentItemFromPile, displayRevision, drawOrder, fillCaps, followsItem, foldsAs, inOrder, interactiveCardIndex, drawnKey, tableCardIndex, keysOf, liveBrowseId, pastView, lastActIndex, chipsOf, receiptChips, CAPPED, FLOOR, FOOT_PX, levelLabel, nextMarkerKey, backMarkerKey, tabStop, trimCaps, ROW_PX, railBook, refreshCurrentPresentation, refreshPilePresentation, rowMeta, itemVerbs, tableItemOf, settledHistory, sinceOpener, tableDrawn, walkOf, walkPlace } from "./funnelPile.js";
+import { AGENT_VERBS, nothingNext, LEVEL_META, LEVEL_ROLE, arrivals, isUrgent, asPressed, withOpened, filtered, stillLeaving, bandsOf, canAdvance as canWalkOn, cardFor, currentItemFromPile, displayRevision, drawOrder, fillCaps, followsItem, foldsAs, inOrder, interactiveCardIndex, drawnKey, tableCardIndex, keysOf, liveBrowseId, pastView, lastActIndex, chipsOf, receiptChips, CAPPED, FLOOR, FOOT_PX, levelLabel, nextMarkerKey, backMarkerKey, tabStop, trimCaps, ROW_PX, railBook, refreshCurrentPresentation, refreshPilePresentation, rowMeta, itemVerbs, tableItemOf, settledHistory, sinceOpener, tableDrawn, walkOf, walkPlace } from "./funnelPile.js";
 import { FYI_PAGE, ageHover, subLine, answersTo, awayFromClear, closedElsewhere, coveredByReload, fyiHasRoom, fyiTail, heldSince, latestLine, pileRows, pinOf, rowKeys, sameRow } from "./funnelPile.js";
 import { railStatus, rowWhy } from "./railStatus.js";
 import { UndoLine } from "./Removed.jsx";
@@ -1033,7 +1033,7 @@ function Line({ m, lastBrief = false, live, last, moves = false, actions, fresh,
       {/* the item on the table takes the canvas's whole width, whatever card it wears (the owner, 2026-09-29) */}
       {/* ...a PROPOSAL is not the item: it is a line of the chat, and full width beside narrow lines read as a glitch (the owner,
           2026-10-08: "why are some wide and some narrow?") */}
-      <div className={passed ? "tq-msg tq-step" : live && card && kind !== "proposal" ? `tq-msg tq-live-card${bare ? " tq-bare" : ""}` : "tq-msg"}>
+      <div className={passed ? "tq-msg tq-step" : live && card && !foldedNow && kind !== "proposal" ? `tq-msg tq-live-card${bare ? " tq-bare" : ""}` : "tq-msg"}>
         {!passed && !bare && <div className="avatar"><AssistantMark /></div>}
         <div className="body">
           {/* NOT OVER A LIVE CARD: the card's lead says who wants what, and the sentence above it said
@@ -3078,7 +3078,8 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
     [bodyH, expanded, foldedKey, browsing, phone, litNow?.verb, litNow?.line, tableAdvice?.for, tableAdvice?.state, tableAdvice?.line, tableAdvice?.verb, tableAdvice?.none, tableAdvice?.revision]);   // eslint-disable-line react-hooks/exhaustive-deps
   const lastCardIdx = useMemo(() => { const i = tableCardIndex(shown, current || cardKey), c = shown[i]?.card;
     // ...the canvas's own fallback (the newest card in the chat) included: a durable line about a closed task landing after Next drew it
-    return i; }, [shown, current, cardKey]);
+    return nothingNext(c, { onIt: current || cardKey, folded: foldedKey, left: leftKey.current, moving: busy || nextComing }) ? -1 : i; },
+  [shown, current, cardKey, foldedKey, busy, nextComing]);
   // ...AND A CARD OPENED ONTO THE TABLE FOLLOWS THE RAIL'S ROW OF IT as a walked one follows its item (recorded on the real CLI, 2026-11-15: a
   // task opened by its link - no walk item, no cardKey, the card its line drew - and Taskuary restarted under its agent's turn: the rail's row
   // came back "stopped", the card kept the "working" it was opened with, and the header read "agent working" over "Cut short when Taskuary

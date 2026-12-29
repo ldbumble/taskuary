@@ -98,8 +98,9 @@ ASKED, RECEIVED, UNREAD = 'card_tool_asked', 'card_tool_received', 'card_tool_un
 
 def asked(store, tid, rids, ask: str, *, waits=True) -> None:
     "Keep a call's complete review list even if its chat rows are promoted or removed."
+    from . import conversation
     if ids := sorted({r for r in rids if isinstance(r, int)}):
-        store.audit('task', int(tid), ASKED, 'taskuary', 'system', {'ask': ask, 'rids': ids, 'waits': waits})
+        store.audit('task', int(tid), ASKED, 'taskuary', 'system', {'ask': ask, 'rids': ids, 'waits': waits, 'turn': conversation.turn_mark(store, tid)})
     from . import presswait; presswait.moved(store, tid)
 
 

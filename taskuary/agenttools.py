@@ -1520,7 +1520,7 @@ def held_tick(store, tid, item: str) -> str:
     "Why to-do `item` is not ticked now - a card that waits on him does it (card.tie) - or ''. Asked by every door a session ticks through: this tool, and `taskuary --tick`."
     from . import card
     if not any(i['id'] == item for i in store.task_checklist(int(tid))): return ''
-    tied = card.tie(store, tid, item, _turn_began(store, tid))
+    tied = card.tie(store, tid, item)
     return f'[{item}] is not ticked: it ticks as his press on the card {_named_cards(store, tid, tied)} goes' if tied else ''
 def acts(name: str) -> bool: return TOOLS.get(name, ('',))[0] == 'propose'             # ...a call that raises a card: an act of the agent's
 def makes_good(name: str) -> bool:

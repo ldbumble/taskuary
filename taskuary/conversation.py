@@ -380,6 +380,11 @@ def handed_since(store, tid: int, at) -> bool:
     return bool(r and r['a'] and r['a'] > ep(at) + 1)
 
 
+def turn_mark(store, tid: int) -> int:
+    "Which turn of task `tid`'s this is: its hand-over's own row, 0 before the first - never a clock, which two turns begun in one second share."
+    return int(store._one("SELECT IFNULL(MAX(HId),0) AS n FROM heard WHERE TaskId=? AND Kind='turn'", (int(tid),))['n'])
+
+
 def unhear(store, tid: int, lines) -> None:
     "A start that was refused took nothing: its lines are pending again (general._start_line), never drawn as heard by nobody."
     for x in lines or []: store._exec("DELETE FROM heard WHERE TaskId=? AND Kind='line' AND Ref=?", (int(tid), str(x)))

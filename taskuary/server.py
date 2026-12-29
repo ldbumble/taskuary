@@ -8066,15 +8066,16 @@ def metachat_turn(body: MetaTurnBody):
     except general.Stale as e: raise HTTPException(409, str(e))
     except ValueError as e: raise HTTPException(422, str(e))
 
-class MetaFocusBody(BaseModel): do: str; id: str | None = None
+class MetaFocusBody(BaseModel): do: str; id: str | None = None; tid: int | None = None; word: dict[str, dict] | None = None
 
 @app.post('/api/metachat/focus')
 def metachat_focus(body: MetaFocusBody):
     """What stands on his table in MetaChat (metawalk). `begin`: walk me through it all; `show`: that decision (`id`); `on`: what stood there is through with, bring the next - reads
-    and closes nothing; `did`: a card on `id` did what he pressed, and it may be through with; `move`: his own move on from `id`; `reopen`: what that move put down is back."""
+    and closes nothing; `did`: a card on `id` did what he pressed, and it may be through with; `move`: his own move on from `id`; `settle`: his `word` on each task gone through together
+    there; `reopen`: what that move put down is back - `tid`, of several."""
     from . import metawalk
-    if body.do in ('reopen', 'show'):
-        try: (metawalk.reopen if body.do == 'reopen' else metawalk.show)(store, body.id)
+    if body.do in ('reopen', 'show', 'settle'):
+        try: metawalk.show(store, body.id) if body.do == 'show' else metawalk.reopen(store, body.id, body.tid) if body.do == 'reopen' else metawalk.settle(store, body.id, body.word or {})
         except LookupError as e: raise HTTPException(409, e.args[0])
     elif body.do in ('move', 'did'): (metawalk.move if body.do == 'move' else metawalk.did)(store, body.id)
     elif body.do in ('begin', 'on'): (metawalk.begin if body.do == 'begin' else metawalk.advance)(store)

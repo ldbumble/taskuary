@@ -19,7 +19,7 @@ import { label } from "./buttons.js";
 import { chatCard } from "./chatCard.jsx";
 import { closeoutOf } from "./reviewProposal.js";
 import { onLive } from "./live.js";
-import { askIn, boxesFor, boxFor, boxOf, cameOf, cardIn, headline, isDown, isOver, keepBox, laid, landedOver, leftIn, lineFor, newsBy, nextOf, receiptOf, retryIn, saidOf, settledIn, slotsOf, taskOf, wants } from "./metachat.js";
+import { adviceOf, askIn, boxesFor, boxFor, boxOf, cameOf, cardIn, headline, isDown, isOver, keepBox, laid, landedOver, leftIn, lineFor, newsBy, nextOf, receiptOf, retryIn, saidOf, settledIn, slotsOf, taskOf, wants, wordStands } from "./metachat.js";
 import { useNewest } from "./newest.js";
 import { withPicks } from "./questionsCard.js";
 import { latest } from "./singleFlight.js";
@@ -177,6 +177,25 @@ function News({ r, active, onReopen, onOpenTask }) {
     <Came r={r} onReopen={onReopen} />
   </Box>;
 }
+// OLD OPEN TASKS GONE THROUGH TOGETHER (metawalk._advise): the advice on each is what his one press does, and each is his to change first - then each says what came of it
+function Sweep({ r, focus, at, move, onSettle, onReopen, onOpenTask }) {
+  const { box, head } = useBrought(focus, at), [word, setWord] = useState(() => adviceOf(r)), set = (tid, w) => setWord((x) => ({ ...x, [tid]: { ...x[tid], ...w } })), is = move && !r.came;
+  const field = { font: "inherit", fontSize: 12.5, minHeight: 28, padding: "2px 6px", borderRadius: 6, border: "1px solid var(--tq-border, #d8d1c5)", background: "transparent", color: "inherit" };
+  return <Box ref={box} component="section" data-tq-meta-sweep="" aria-label="Open for a while" sx={{ mb: 3 }}>
+    <Head at={head} title="Open for a while" name={`${r.sweep.length} tasks`} move={move} />
+    {r.why && <Typography data-tq-meta-why="" sx={{ fontSize: 12.5, color: DIM, mb: 0.75 }}>{r.why}</Typography>}
+    {r.sweep.map((x) => { const w = word[x.tid], came = r.came?.each?.[x.tid] || r.came;
+      return <Box key={x.tid} data-tq-meta-old={x.tid} sx={{ py: 0.75, borderTop: "1px solid var(--tq-border, #e4ddd1)", display: "flex", gap: 1, flexWrap: "wrap", alignItems: "center" }}>
+        <Box sx={{ flex: "1 1 260px", minWidth: 0 }}>
+          <Box component="button" type="button" title={x.title} onClick={() => onOpenTask(x.tid)} sx={{ ...link, ...clip, fontSize: 13.5, maxWidth: "100%", textAlign: "left" }}>{x.title}</Box>
+          <Typography sx={{ fontSize: 12.5, color: DIM }}>{[x.ref, x.who, x.why].filter(Boolean).join(" · ")}</Typography></Box>
+        {is && <><select aria-label={`What to do with ${x.title}`} value={w.is} disabled={move.busy} onChange={(e) => set(x.tid, { is: e.target.value })} style={field}>
+          <option value="wanted">Keep it open</option><option value="over">{label("close")}</option><option value="later">{label("defer")}</option></select>
+          {w.is === "later" && <input type="date" aria-label={`The day ${x.title} comes back`} value={w.until} disabled={move.busy} onChange={(e) => set(x.tid, { until: e.target.value })} style={field} />}</>}
+        {r.came && <Came r={{ id: r.id, came }} onReopen={() => onReopen(r, x.tid)} />}</Box>; })}
+    {is && <Button variant="outlined" disabled={move.busy || !wordStands(word)} data-tq-meta-settle="" onClick={() => onSettle(r, word)} sx={{ ...small, mt: 1 }}>{label("approve", "action")}</Button>}
+  </Box>;
+}
 function Item({ r, active: shows, focus, at, move, onDid, onReopen, onOpenTask }) {
   const c = r.item, { box, head, near } = useBrought(focus, at), made = madeBy(c);
   return <Box ref={box} component="section" data-tq-meta-item={c.key} aria-label={c.title} sx={{ mb: 3 }}>
@@ -254,8 +273,8 @@ export default function MetaChatView({ onOpenTask, active = true }) {
   const talk = data?.talk || [], last = talk.at(-1)?.id ?? null, came = talk.at(-1)?.state, waits = data?.decisions || [], walk = data?.walk || {}, table = talk.find((r) => r.id === walk.focus && !r.came) || null, now = table?.d || null, next = nextOf(waits, now?.id);
   const foot = useRef(true), place = useRef({ press: { current: false }, foot }).current, tried = useRef("");
   // HIS WALK IS THE SERVER'S (metawalk): each step is asked of it, and what stands on his table is the read's - in every tab, and after a restart
-  const go1 = useCallback(async (what, id = null) => { const mine = { what, id }; setStep(mine); setStuck(""); if (["show", "begin", "move"].includes(what)) place.press.current = true;
-    const why = await api.post("/api/metachat/focus", { do: what, id }, { timeout: 0 }).then(() => "", (e) => e?.response?.data?.detail || "That did not arrive. Try again.");
+  const go1 = useCallback(async (what, id = null, more = {}) => { const mine = { what, id }; setStep(mine); setStuck(""); if (["show", "begin", "move", "settle"].includes(what)) place.press.current = true;
+    const why = await api.post("/api/metachat/focus", { do: what, id, ...more }, { timeout: 0 }).then(() => "", (e) => e?.response?.data?.detail || "That did not arrive. Try again.");
     await go(); setStep((s) => (s === mine ? null : s)); if (why && !["on", "did"].includes(what)) { setStuck(why); place.press.current = false; } return !why; }, [go, place]);
   const did = async (id, n = 1) => { if (!await go1("did", id)) setTimeout(() => did(id, n + 1), retryIn(n)); };          // ...said until it is heard
   const show = useCallback((d) => { setOpen(false); setTurned(null); go1("show", d.id); }, [go1]);
@@ -273,7 +292,7 @@ export default function MetaChatView({ onOpenTask, active = true }) {
     await go(); setGoing(""); return got(line.line_id, read.current?.talk) ? "" : why;
   };
   const press = async (r, body) => { setGoing(r.line); await api.post(`/api/metachat/line/${r.line}`, body, { timeout: 0 }).catch(() => {}); await go(); setGoing(""); };      // ...what came of it is on its row
-  const reply = !!data?.busy || !!going || ["begin", "on", "move"].includes(step?.what), begins = !!data && !step && (walk.on ? !table && !walk.ready && (waits.length > 0 || !!walk.left) : !!walk.ready);
+  const reply = !!data?.busy || !!going || ["begin", "on", "move", "settle"].includes(step?.what), begins = !!data && !step && (walk.on ? !table && !walk.ready && (waits.length > 0 || !!walk.left) : !!walk.ready);
   const down = () => { const e = room.current; if (e) e.scrollTop = e.scrollHeight; }, first = useRef(true);
   // ...what is said comes into view as it is said, and what came of it under it, unless he has scrolled away or a card of his stands there; and the page opens on its newest words
   useEffect(() => { if (going) down(); }, [going]);   // eslint-disable-line react-hooks/exhaustive-deps
@@ -288,6 +307,7 @@ export default function MetaChatView({ onOpenTask, active = true }) {
       {laid(talk).map((x) => (x.rows ? <Conversation key={x.rows[0].id} items={x.rows} name="MetaChat" tid={null} onChanged={go} />
         : x.under ? <Under key={`${x.under.id}:under`} r={x.under} busy={!!going} onPress={press} onOpenTask={onOpenTask} />
         : x.shown.news ? <News key={x.shown.id} r={x.shown} active={active} onReopen={(r) => go1("reopen", r.id)} onOpenTask={onOpenTask} />
+        : x.shown.sweep ? <Sweep key={x.shown.id} r={x.shown} focus={x.shown.id === table?.id} at={place} move={moves(x.shown)} onSettle={(r, word) => go1("settle", r.id, { word })} onReopen={(r, tid) => go1("reopen", r.id, { tid })} onOpenTask={onOpenTask} />
         : x.shown.item ? <Item key={x.shown.id} r={x.shown} active={active} focus={x.shown.id === table?.id} at={place} move={moves(x.shown)} onDid={(r) => did(r.id)} onReopen={(r) => go1("reopen", r.id)} onOpenTask={onOpenTask} />
         : isDown(x.shown, table?.id, waits, settled) ? <Typography key={x.shown.d.id} data-tq-meta-down={x.shown.d.id} sx={{ fontSize: 13, color: DIM, mb: 3 }}>{x.shown.d.title} · {x.shown.d.ref} · still waiting on you</Typography>
         : <Decision key={x.shown.d.id} d={x.shown.d} open={waits.some((w) => w.id === x.shown.d.id)} active={active} focus={x.shown.id === table?.id} at={place} move={moves(x.shown)} onSettled={settle} onOpenTask={onOpenTask} onAsks={asked} onSend={send} />))}

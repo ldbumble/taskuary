@@ -30,10 +30,10 @@ const world = { decisions: [], status: {}, lists: {}, reads: [], rev: 0, posts: 
 Object.assign(world, { shown: [], walk: { on: false, focus: null }, queue: null, steps: [] });
 const waitsNow = () => { const r = world.shown.find((x) => x.id === world.walk.focus); return !!r && !r.came && (!r.d || world.decisions.some((x) => x.id === r.d.id)); };
 const put = (x) => { const r = { id: `s${world.steps.length}`, role: "shown", ...x }; world.shown = [...world.shown, r]; world.walk = { ...world.walk, focus: r.id }; };
-const walks = ({ do: what, id }) => { world.steps.push([what, id]); if (world.fails-- > 0) throw no(500, "down"); world.rev += 1; if (what === "did") return { ok: true };
+const walks = ({ do: what, id, ...more }) => { world.steps.push([what, id, ...(Object.keys(more).length ? [more] : [])]); if (world.fails-- > 0) throw no(500, "down"); world.rev += 1; if (what === "did") return { ok: true };
   if (what === "show") { put({ d: world.decisions.find((x) => x.id === id) }); return { ok: true }; }
   if (what === "reopen") { world.shown = world.shown.map((r) => (r.id === id ? { ...r, came: { ...r.came, undone: true } } : r)); return { ok: true }; }
-  if (what === "begin") world.walk.on = true; if (what === "move") world.shown = world.shown.map((r) => (r.id === id ? { ...r, came: world.came || { did: "kept" } } : r));
+  if (what === "begin") world.walk.on = true; if (["move", "settle"].includes(what)) world.shown = world.shown.map((r) => (r.id === id ? { ...r, came: world.came || { did: "kept" } } : r));
   if (world.queue?.length) put(world.queue.shift()); else world.walk = { ...world.walk, focus: null }; return { ok: true }; };
 const fresh = () => Object.assign(world, { shown: [], walk: { on: false, focus: null }, queue: null, steps: [], came: null, fails: 0 });
 const no = (status, detail) => Object.assign(new Error(detail), { response: { status, data: { detail } } }), noAnswer = () => { throw new Error("down"); };
@@ -320,6 +320,21 @@ test("what only informs him stands together, a line each under what it is; one o
   const steps = world.steps.length; fire(line("a"), "click"); await until(() => /The ledger is reconciled/.test(told.textContent)); assert.equal(line("a").getAttribute("aria-expanded"), "true");
   fire(line("a"), "click"); await until(() => !/The ledger is reconciled/.test(told.textContent)); assert.equal(world.steps.length, steps, "opening it moves nothing");
   fire($(told, "[data-tq-meta-reopen]"), "click"); await until(() => /It is back\./.test(told.textContent));
+});
+
+test("old open tasks stand together with the advice on each: his to change, one press for them all, and each says what came of it", { timeout: 60000 }, async (t) => {
+  fresh(); world.decisions = []; world.status = {}; world.talk = null; world.rev += 1;
+  const sweep = [{ tid: 1, ref: "TQ-0001", title: "Order a scanner", is: "over", why: "Erin has it." }, { tid: 2, ref: "TQ-0002", title: "Site map", is: "later", until: "", why: "It starts in spring." }, { tid: 3, ref: "TQ-0003", title: "Badges", is: "wanted", why: "" }];
+  world.queue = [{ sweep, why: "Nobody wrote on these in months." }, { item: { key: "msg:11", kind: "todo", mid: 11, who: "Erin Blake", title: "Order the badges" } }];
+  const page = (await mount())(() => {}), { el } = page; t.after(() => { page.close(); fresh(); });
+  world.walk.ready = true; fire(await until(() => $(el, "[data-tq-meta-begin]")), "click"); const list = await until(() => $(el, "[data-tq-meta-sweep]")), go = () => $(list, "[data-tq-meta-settle]"), row = (n) => $(list, `[data-tq-meta-old="${n}"]`);
+  assert.deepEqual([...list.querySelectorAll("select")].map((x) => x.value), ["over", "later", "wanted"]); assert.match(list.textContent, /Nobody wrote on these/); assert.match(row(1).textContent, /TQ-0001 · Erin has it\./);
+  assert.equal(go().disabled, true, "a later one with no day cannot go"); const set = (e, v) => { Object.getOwnPropertyDescriptor(Object.getPrototypeOf(e), "value").set.call(e, v); fire(e, "input"); fire(e, "change"); };
+  set($(row(2), "input"), "2027-03-01"); await until(() => !go().disabled); set($(row(3), "select"), "over"); await until(() => $(row(3), "select").value === "over");
+  world.came = { did: "swept", each: { 1: { did: "closed", why: "Erin has it." }, 2: { did: "later", until: "Mon Mar 1" }, 3: { did: "kept", why: "it has to-dos open" } } }; fire(go(), "click");
+  await until(() => $(el, '[data-tq-meta-item="msg:11"]')); assert.deepEqual(world.steps.at(-1), ["settle", "s1", { word: { 1: { is: "over", until: "" }, 2: { is: "later", until: "2027-03-01" }, 3: { is: "over", until: "" } } }]);
+  assert.match(row(1).textContent, /Closed: Erin has it\./); assert.match(row(2).textContent, /Back Mon Mar 1\./); assert.match(row(3).textContent, /Stays open: it has to-dos open\./); assert.ok(!go() && !$(list, "select"));
+  fire($(row(1), "[data-tq-meta-reopen]"), "click"); await until(() => world.steps.at(-1)[0] === "reopen"); assert.deepEqual(world.steps.at(-1), ["reopen", "s1", { tid: 1 }]); assert.equal(list.querySelectorAll("[data-tq-meta-reopen]").length, 1);
 });
 
 test("a line pressed while its file uploads moves on from what stood there then, and a card's press is said until it is heard", { timeout: 60000 }, async (t) => {

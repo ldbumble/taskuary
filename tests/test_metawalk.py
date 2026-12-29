@@ -376,7 +376,7 @@ def picks(monkeypatch, answer):
         if system != metawalk.PICKS: return '{}'
         asked.append([json.loads(x) for x in user.split('\n')[1:]]); return answer(asked[-1])
     monkeypatch.setattr(concierge, 'brain', lambda *a, **k: ai); return asked
-def named(title, why='Gail waits on it.'): return lambda rows: json.dumps({'row': next((r['row'] for r in rows if r['title'] == title), 99), 'why': why})
+def named(title, why='Gail waits on it.'): return lambda rows: json.dumps({'rows': [next((r['row'] for r in rows if r['title'] == title), 99)], 'why': why})
 def test_what_comes_next_is_the_row_a_model_names_with_why_asked_once_a_move(busy, monkeypatch):
     s, c, tids = busy; asked = picks(monkeypatch, named('Floor job 7')); go(c, 'begin')
     assert on(c)['item']['tid'] == tids[7] and on(c)['why'] == 'Gail waits on it.' and len(asked) == 1 and len(asked[0]) == 10 and len(titles(c)[0]) == 3
@@ -387,7 +387,7 @@ def test_what_comes_next_is_the_row_a_model_names_with_why_asked_once_a_move(bus
     assert all(s.get_task(t)['Status'] == 'open' for t in tids)
 
 
-@pytest.mark.parametrize('answer', ['{"row": 0, "why": "x"}', '{"row": 11, "why": "x"}', '{"row": "2"}', '{"row": true}', 'Row 3.', None])
+@pytest.mark.parametrize('answer', ['{"rows": [0], "why": "x"}', '{"rows": [11], "why": "x"}', '{"rows": ["2"]}', '{"rows": [true]}', '{"rows": 3}', '{}', 'Row 3.', None])
 def test_a_pick_that_names_no_row_or_no_model_is_the_order_there_is(busy, monkeypatch, answer):
     s, c, tids = busy; picks(monkeypatch, lambda rows: answer) if answer else monkeypatch.setattr(concierge, 'brain', lambda *a, **k: None)
     go(c, 'begin'); assert on(c)['item']['tid'] == tids[0] and 'why' not in on(c) and len(titles(c)[0]) == 3
@@ -403,6 +403,56 @@ def test_two_tabs_that_ask_at_once_are_one_pick(busy, monkeypatch):
     s, c, tids = busy; asked = picks(monkeypatch, lambda rows: time.sleep(.5) or named('Floor job 7')(rows)); metawalk._start(s)
     ts = [threading.Thread(target=metawalk.advance, args=(s,)) for _ in range(2)]; [t.start() for t in ts]; [t.join() for t in ts]
     assert len(asked) == 1 and on(c)['item']['tid'] == tids[7] and sum('item' in r for r in read(c)['talk']) == 1
+
+
+def sweeps(monkeypatch, ns, advice):
+    "The model names the tasks `ns` as old, then says `advice[n]` of each: (is, why, until). -> the words it was shown of them."
+    heard = []
+    def ai(system, user, *a, **k):
+        if system == metawalk.PICKS: return json.dumps({'rows': [r['row'] for r in map(json.loads, user.split('\n')[1:]) if r['title'] in {f'Floor job {n}' for n in ns}], 'why': 'Nobody wrote on these in months.'})
+        if system != metawalk.ADVICE: return '{}'
+        heard.append(user); rows = [json.loads(x) for x in user.split('\n') if x.startswith('{"row"')]
+        said = [(r['row'], advice.get(int(r['task'].split()[-1]))) for r in rows]
+        return json.dumps({'tasks': [{'row': n, 'is': a[0], 'why': a[1], 'until': (a + ('',))[2]} for n, a in said if a]})
+    monkeypatch.setattr(concierge, 'brain', lambda *a, **k: ai); return heard
+OLD = {1: ('over', 'Erin says it is done.'), 2: ('over', 'The site closed.'), 3: ('later', 'It starts in spring.', '2027-03-01')}
+def settles(c, f, **word): return c.post('/api/metachat/focus', json={'do': 'settle', 'id': f['id'], 'word': {k[1:]: v for k, v in word.items()}})
+def test_old_open_tasks_are_gone_through_together_and_one_word_of_his_closes_and_puts_away_only_what_he_was_shown(busy, monkeypatch):
+    s, c, t = busy; s.set_task_checklist(t[2], ['Send the keys back'], 'owner'); heard = sweeps(monkeypatch, [1, 2, 3, 4], OLD); go(c, 'begin'); f = on(c)
+    assert [(x['tid'], x['is'], x['until']) for x in f['sweep']] == [(t[1], 'over', ''), (t[2], 'over', ''), (t[3], 'later', '2027-03-01'), (t[4], 'wanted', '')] and f['why'].startswith('Nobody')
+    assert 'Please see to job 3.' in heard[0] and 'it has to-dos open' in heard[0] and all(s.get_task(i)['Status'] == 'open' and not s.get_task(i)['RemindAt'] for i in t), 'advice closes nothing'
+    word = {f't{x["tid"]}': {'is': x['is'], 'until': x['until']} for x in f['sweep']} | {f't{t[9]}': {'is': 'over'}}; assert settles(c, f, **word).status_code == 200
+    came = next(r for r in read(c)['talk'] if r['id'] == f['id'])['came']['each']; assert [came[str(t[n])]['did'] for n in (1, 2, 3, 4)] == ['closed', 'kept', 'later', 'kept'] and came[str(t[2])]['why'] == 'it has to-dos open'
+    assert [n for n in range(10) if s.get_task(t[n])['Status'] != 'open'] == [1] and s.get_task(t[3])['RemindAt'].startswith('2027-03-01'), 'the one he was not shown stays, whatever the page sent'
+    assert settles(c, f, **word).status_code == 409 and on(c)['item']['tid'] in t and len(heard) == 1, 'once, and the walk goes on'
+    c.post('/api/metachat/focus', json={'do': 'reopen', 'id': f['id'], 'tid': t[1]}); assert s.get_task(t[1])['Status'] == 'open'
+    assert c.post('/api/metachat/focus', json={'do': 'reopen', 'id': f['id'], 'tid': t[1]}).status_code == 409
+
+
+def test_moving_on_from_the_list_changes_nothing_and_its_tasks_come_up_by_themselves(busy, monkeypatch):
+    s, c, t = busy; heard = sweeps(monkeypatch, [1, 2, 3], OLD); go(c, 'begin'); f = on(c); go(c, 'move', f['id'])
+    assert next(r for r in read(c)['talk'] if r['id'] == f['id'])['came'] == {'did': 'kept'} and all(s.get_task(i)['Status'] == 'open' and not s.get_task(i)['RemindAt'] for i in t)
+    assert on(c)['item']['tid'] == t[1] and len(heard) == 1, 'gone through together once'
+
+
+def test_a_task_that_moved_since_he_was_shown_it_stays(busy, monkeypatch):
+    s, c, t = busy; sweeps(monkeypatch, [1, 2, 3], OLD); go(c, 'begin'); f = on(c); mail(s, 'Re: Floor job 1', 'j1', None, '2026-12-27 10:00:00', 'It broke again.'); mail(s, 'Floor job 3', 'j3', t[3], '2026-12-27 10:00:00', 'Sooner please.')
+    settles(c, f, **{f't{x["tid"]}': x for x in f['sweep']}); assert [s.get_task(t[n])['Status'] for n in (1, 2, 3)] == ['open', 'done', 'open'] and not s.get_task(t[3])['RemindAt']
+
+
+def test_the_list_stands_through_a_restart_and_a_visit_and_words_on_a_later_day_need_the_day(busy, monkeypatch):
+    s, c, t = busy; sweeps(monkeypatch, [1, 2, 3], {**OLD, 3: ('later', 'Spring.', 'some day')}); go(c, 'begin'); f = on(c); assert f['sweep'][2]['until'] == ''
+    metawalk._SAID[:] = None, None, {}; metawalk._GO = threading.RLock(); funnel.invalidate(); funnel.forget_states(); go(c, 'on'); assert on(c)['id'] == f['id']
+    a = email(s, c, t[6], 'gail@northwind.example', '10:00'); go(c, 'show', read(c)['decisions'][0]['id']); c.post(f'/api/reviews/{a}/decide', json={'verb': 'reject'}); go(c, 'on'); g = on(c); assert [x['tid'] for x in g['sweep']] == t[1:4]
+    settles(c, g, **{f't{t[3]}': {'is': 'later'}}); assert next(r for r in read(c)['talk'] if r['id'] == g['id'])['came']['each'][str(t[3])] == {'did': 'kept', 'why': 'no day was given'}
+
+
+@pytest.mark.parametrize('said', ['no advice', 'too long'])
+def test_with_no_advice_to_give_the_first_of_them_comes_up_by_itself(busy, monkeypatch, said):
+    s, c, t = busy; sweeps(monkeypatch, [4, 5], {4: ('over', 'Done.')}); inner = metawalk._asked
+    if said == 'too long': monkeypatch.setattr(metawalk, 'WHOLE', 10)
+    else: monkeypatch.setattr(metawalk, '_asked', lambda store, how, *a, **k: {} if how == metawalk.ADVICE else inner(store, how, *a, **k))
+    go(c, 'begin'); assert on(c)['item']['tid'] == t[4] and 'why' not in on(c)
 
 
 def test_a_report_that_needs_him_and_mail_nobody_could_sort_are_things_of_their_own(busy, monkeypatch):

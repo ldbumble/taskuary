@@ -52,6 +52,9 @@ const COUNT = ["No", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eig
 export const headline = (d, old = false) => { const n = d.on_you || 0, k = (d.decisions || []).length, m = (d.working || []).length;
   return { needs: n ? `${COUNT[n] || n} ${n === 1 ? "thing needs" : "things need"} you.` : k ? `${plural(k, "card waits", "cards wait")} for you.` : "", rest: old ? "Not up to date." : [!n && !k && "No waiting cards.", m && `${plural(m, "agent is", "agents are")} working.`].filter(Boolean).join(" ") }; };
 
+// HIS WORD ON THE TASKS HE GOES THROUGH TOGETHER, as the list stands before he touches it: the advice on each - {task: {is, until}} - and whether it can go: a later one has its day
+export const adviceOf = (r) => Object.fromEntries((r.sweep || []).map((x) => [x.tid, { is: x.is, until: x.until || "" }]));
+export const wordStands = (word) => Object.values(word).every((w) => w.is !== "later" || !!w.until);
 // ...and opened, what is left in his inbox, in its own section names
 export const leftIn = (inbox) => Object.values(inbox || {}).map((s) => `${s.word} ${s.n}`).join(" · ");
 
@@ -65,7 +68,7 @@ export function laid(talk = []) {
 }
 // WHAT HIS MOVING ON DID to a thing shown (metawalk._leave), said once under it
 export const cameOf = (r) => { const { did, why = "", undone } = r.came || {}; if (undone) return "It is back.";
-  return { closed: `Closed: ${why}`, read: "Marked read.", kept: why ? `Stays open: ${why}.` : "Stays open.", handed: "With its agent now.", new: "Something new came, so it is below as it is now." }[did] || ""; };
+  return { later: `Back ${r.came?.until}.`, closed: `Closed: ${why}`, read: "Marked read.", kept: why ? `Stays open: ${why}.` : "Stays open.", handed: "With its agent now.", new: "Something new came, so it is below as it is now." }[did] || ""; };
 // WHAT ONLY INFORMS HIM, as the server told it: [{under, items}] in its order, and what each says beside its title - what its agent did, else its own words, and whose
 export const newsBy = (news) => news.reduce((out, c) => { if (out.at(-1)?.under !== c.under) out.push({ under: c.under, items: [] }); out.at(-1).items.push(c); return out; }, []);
 export const saidOf = (c) => [c.who, c.summary || c.preview || c.why].filter(Boolean).join(" · ");

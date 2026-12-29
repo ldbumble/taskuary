@@ -67,13 +67,13 @@ def test_accepted_reply_with_lost_ack_is_only_reconciled_after_restart(monkeypat
         assert row['Status'] == 'pending'
         assert json.loads(row['DeliveryEnvelope'])['body'] == body
         assert restarted.sent_reply(message_id=mid) is None
-        assert 'check_back' not in events.stands(restarted, [rid])
+        assert 'Sent the reply' not in events.stands(restarted, [rid])
         assert restarted.get_task(tid)['Status'] == 'open'
 
         receipt_visible = True
         confirmed = verdicts.decide(restarted, row, 'approve', 'Different retry text.')
         assert confirmed['ok'] and confirmed['delivery'] == 'reconciled'
-        assert events.stands(restarted, [rid]).count('check_back') == 1
+        assert events.stands(restarted, [rid]).count('Sent the reply') == 1
         assert restarted.sent_reply(message_id=mid)['FinalText'] == body
         assert verdicts.decide(restarted, restarted.get_review(rid), 'approve')['already']
         assert accepted == [(mid, body, [recipient])]

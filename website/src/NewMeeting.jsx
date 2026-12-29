@@ -117,9 +117,9 @@ export default function NewMeeting({ renderTo, options = [], initial, onPicked }
         <Typography sx={{ fontSize: 11, color: FAINT }}>A pick drafts the invite on a task of its own - it waits in that task's chat for your {btn("approve")}.</Typography>
       </Box>}
 
-      {no && <Alert severity="warning" sx={{ py: 0.25, fontSize: 12.5, alignItems: "center" }}
+      {no && <Alert severity="warning"
         action={no.fix ? <Button size="small" onClick={() => openAppLink(no.fix.href)} data-tq-meeting-fix="">{no.fix.label}</Button> : null}>{no.say}</Alert>}
-      {err && <Alert severity="error" sx={{ py: 0.25, fontSize: 12.5 }}>{err}</Alert>}
+      {err && <Alert severity="error">{err}</Alert>}
     </Box>
   );
 }

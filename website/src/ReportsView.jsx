@@ -933,7 +933,7 @@ function InvoiceWorkflowWizard({ sourceId, sources, connectors, reload, onBack, 
   return (
     <Box sx={{ maxWidth: 1050, mx: "auto" }}>
       <Crumb section="Routines" onBack={onBack} title={cur ? cfg.title : "New monthly invoice routine"} />
-      {note && <Alert severity={note.severity} sx={{ mb: 1.5, fontSize: 12.5 }}>{note.text}</Alert>}
+      {note && <Alert severity={note.severity} sx={{ mb: 1.5 }}>{note.text}</Alert>}
       <Box sx={{ ...card, p: 2, mb: 2 }}>
         <Typography variant="overline" sx={{ color: ACCENT2, fontSize: 11 }}>Routine setup</Typography>
         <Typography sx={{ color: INK, fontWeight: 600, fontSize: 15, mb: 0.4 }}>Monthly invoices → Zoho drafts → Review</Typography>
@@ -1456,16 +1456,16 @@ function ReportWizard({ sourceId, sources, types, connectors, reload, onBack, on
       {!cur && !draft && <SetupWithAi kind={workflow ? "workflow" : "report"} sx={{ mb: 2 }} />}
       {/* ...and what they answered, here: the shelf's line is off screen while the builder is open */}
       {cur && said?.sid === cur.SourceId && <Typography variant="body2" sx={{ mb: 1.5, fontWeight: 600, color: said.ok ? "var(--tq-success, #47654a)" : "var(--tq-danger, #6b2733)" }}>{said.ok ? "✓" : "✗"} {said.detail}</Typography>}
-      {removeErr && <Alert severity="error" sx={{ mb: 1.5, fontSize: 12.5 }}>{removeErr}</Alert>}
+      {removeErr && <Alert severity="error" sx={{ mb: 1.5 }}>{removeErr}</Alert>}
       {/* the bell's "Open the report" lands here: the failure it rang for is the first thing on the page */}
       {cur && lastRun?.failed && (
-        <Alert severity="error" sx={{ mb: 1.5, fontSize: 12.5 }}>
+        <Alert severity="error" sx={{ mb: 1.5 }}>
           Its last run failed{lastRun.error ? `: ${String(lastRun.error).slice(0, 400)}` : "."} Fix it below and Preview it in step 2 —
           that runs it without filing anything. The next run that works clears the bell.
           <LastRun r={lastRun} sid={cur.SourceId} flush />
         </Alert>
       )}
-      {note && <Alert severity={note.severity} sx={{ mb: 1.5, fontSize: 12.5 }}>{note.text}</Alert>}
+      {note && <Alert severity={note.severity} sx={{ mb: 1.5 }}>{note.text}</Alert>}
       <Stepper nonLinear activeStep={step} orientation="vertical" sx={{ "& .MuiStepLabel-label": { fontSize: 13.5, fontWeight: 600 } }}>
         <Step completed={!!String(cfg.title || "").trim() && srcs.some((x) => x.type)}>
           <StepButton onClick={() => setStep(0)}>Pipeline</StepButton>
@@ -1808,7 +1808,7 @@ function ReportWizard({ sourceId, sources, types, connectors, reload, onBack, on
                   onClick={() => setStep(0)}>add one in step 1</Box> and this button wakes up.
               </Typography>
             )}
-            {saveErr && <Alert severity="error" sx={{ mt: 1, fontSize: 12.5 }}>{saveErr}</Alert>}
+            {saveErr && <Alert severity="error" sx={{ mt: 1 }}>{saveErr}</Alert>}
             {savedMsg && <Typography variant="body2" sx={{ mt: 1, fontWeight: 600, color: "var(--tq-success, #47654a)" }}>✓ {savedMsg}</Typography>}
           </StepContent>
         </Step>
@@ -1949,7 +1949,7 @@ function IntacctFields({ object, connectorId, onPick }) {
           {obj}{rows ? " — " + rows.length + " fields in this company" : ""}
         </DialogTitle>
         <DialogContent>
-          {err && <Alert severity="error" sx={{ fontSize: 12.5 }}>{err}</Alert>}
+          {err && <Alert severity="error">{err}</Alert>}
           {!rows && !err && <CircularProgress size={20} sx={{ m: 2 }} />}
           {rows && (
             <>
@@ -2012,7 +2012,7 @@ export function SourceTest({ src }) {
                 {out.summary || "(the call succeeded and returned no rows)"}
               </Box>
             </>
-          ) : <Alert severity="error" sx={{ fontSize: 12.5 }}>{out?.error}</Alert>}
+          ) : <Alert severity="error">{out?.error}</Alert>}
         </DialogContent>
       </Dialog>
     </>
@@ -2124,7 +2124,7 @@ export function SourceCard({ src, index, count, typeOptions, connectors, draggin
           AWS call is the escape hatch for anything unusual; there is a purpose-built type for the
           two things people actually ask AWS for, and it takes a log group and a number of hours. */}
       {src.type === "aws" && ["logs", "s3"].includes(src.service) && (
-        <Alert severity="info" sx={{ fontSize: 11.5, py: 0, "& .MuiAlert-message": { py: 0.75 } }}
+        <Alert severity="info"
           action={<Button size="small" sx={{ fontSize: 11 }}
             onClick={() => onRetype(src.service === "logs" ? "cloudwatch_logs" : "s3_object")}>switch</Button>}>
           {src.service === "logs" ? "For log history there is a simpler source: pick a log group and hours back."
@@ -2379,7 +2379,7 @@ function RunHistory({ sid, title, onClose, onFix }) {
       </DialogTitle>
       <DialogContent sx={{ display: "flex", gap: 1.5, minHeight: 420 }}>
         <Box sx={{ width: 260, flexShrink: 0, borderRight: `1px solid ${BORDER}`, pr: 1, overflowY: "auto", maxHeight: "70vh" }}>
-          {lost && <Alert severity="warning" sx={{ fontSize: 12 }} action={<Button color="inherit" size="small" onClick={() => setTries((n) => n + 1)}>{btnLabel("try_again")}</Button>}>
+          {lost && <Alert severity="warning" action={<Button color="inherit" size="small" onClick={() => setTries((n) => n + 1)}>{btnLabel("try_again")}</Button>}>
             The run history could not be loaded.</Alert>}
           {!lost && runs && !runs.length && <Empty title="No runs kept yet">The history starts with the next run.</Empty>}
           {(runs || []).map((r) => (

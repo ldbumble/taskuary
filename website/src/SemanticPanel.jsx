@@ -179,7 +179,7 @@ export default function SemanticPanel() {
         while it still matches {minFixtures} or more numbers you already knew were right. Work them out in the
         chat; this is where you see what it now believes.
       </Typography>
-      {err && <Alert severity="error" sx={{ mb: 1, py: 0 }}>{err}</Alert>}
+      {err && <Alert severity="error" sx={{ mb: 1 }}>{err}</Alert>}
       {!rows.length ? (
         <Box sx={{ border: `1px dashed ${BORDER}`, borderRadius: 1.5, p: 2, textAlign: "center" }}>
           <Typography variant="body2" sx={{ color: DIM }}>No number has been proved yet.</Typography>

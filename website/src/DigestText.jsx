@@ -95,8 +95,7 @@ const Sections = ({ sections }) => <Box sx={{ display: "grid", gap: 1.25 }}>
 export default function DigestText({ text, sourceId = null, metrics }) {
   const digest = parseDigest(text);
   return <Box sx={{ textAlign: "left" }}>
-    {digest.error && <Alert severity="error" variant="outlined" sx={{ mb: 1.25, alignItems: "flex-start",
-      bgcolor: "var(--tq-panel, #fff8f5)", borderColor: "var(--tq-edge-red, #e6bcb2)", "& .MuiAlert-message": { width: "100%" } }}>
+    {digest.error && <Alert severity="error" sx={{ mb: 1.25 }}>
       <Typography sx={{ fontSize: 13, fontWeight: 600, mb: 0.35 }}>{digest.plain}</Typography>
       {digest.sections.length > 0 && <Typography sx={{ fontSize: 12.25, lineHeight: 1.5 }}>What it would have read is folded below, not yet summarised.</Typography>}
       {/* the AI's own words are the detail, never the headline */}

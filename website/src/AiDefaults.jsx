@@ -145,10 +145,10 @@ export default function AiDefaults({ brains, onGo, onSlots = null }) {
         <Typography component="button" type="button" variant="body2" onClick={() => onGo("connections")} sx={link}>Connections</Typography>.
       </Typography>
       {err && (
-        <Alert severity="warning" sx={{ mb: 1.5, fontSize: 12.5 }} data-tq-ai-defaults-error=""
+        <Alert severity="warning" sx={{ mb: 1.5 }} data-tq-ai-defaults-error=""
           action={<Button size="small" onClick={() => { tries.current = 0; load(); }} sx={{ textTransform: "none" }}>{label("try_again")}</Button>}>{err}</Alert>
       )}
-      {say && <Alert severity="warning" sx={{ mb: 1.5, fontSize: 12.5 }}>{say}</Alert>}
+      {say && <Alert severity="warning" sx={{ mb: 1.5 }}>{say}</Alert>}
       {/* the levels govern the agents' cards above them: each level's AI and model, Auto on or off, the strong cap (the router, 2026-10-25);
           where reports go is its own job, after them */}
       {[...slots.filter((s) => s.key !== "judge_ai"), ...(slots.length ? ["levels"] : []), ...slots.filter((s) => s.key === "judge_ai")].map((s) => (s === "levels"

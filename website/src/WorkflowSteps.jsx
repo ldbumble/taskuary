@@ -86,7 +86,7 @@ function KindConfig({ step, flow, index, set, typeOptions, connectors, test }) {
       <SourceCard bare src={step} index={index} count={1} removable={false} connectors={connectors}
         typeOptions={typeOptions} onChange={set} test={test}
         onRetype={(t) => set({ type: t }, true)} onFill={(one) => set(one)} onCopy={() => {}} onRemove={() => {}} />
-      {tokenInQuery(step) && <Alert severity="error" sx={{ fontSize: 12, py: 0 }}>
+      {tokenInQuery(step) && <Alert severity="error">
         An earlier step's output can't go into a query - what a step read could rewrite it. Keep the query fixed, and judge its rows
         in an AI step or with "only if".</Alert>}
     </>

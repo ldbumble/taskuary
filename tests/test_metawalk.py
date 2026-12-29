@@ -575,5 +575,20 @@ def test_yes_to_the_list_in_his_words_is_that_press_on_what_stood_before_him(bus
 def test_yes_to_a_list_that_changed_since_or_to_none_closes_nothing(busy, monkeypatch):
     s, c, t = busy; sweeps(monkeypatch, [1, 2, 3], OLD); go(c, 'begin'); f = on(c); stood = {str(x['tid']): {'is': x['is'], 'until': x['until']} for x in f['sweep']}; ai = lambda system, user, *a, **k: '{"agrees": true}' if system == metawalk.LEAVES else 'All right.'
     c.post('/api/metachat/focus', json={'do': 'word', 'id': f['id'], 'word': {str(t[1]): {'is': 'wanted'}}}); metachat.turn(s, 'l1', 'yes, close them', at=f['id'], word=stood, llm=ai)
-    line = next(r for r in read(c)['talk'] if r.get('line') == 'l1'); assert 'changed since you saw it' in str(line) and on(c)['id'] == f['id']
+    assert next(r for r in read(c)['talk'] if r.get('role') == 'assistant')['text'] == 'All right.' and on(c)['id'] == f['id'] and s.get_task(t[1])['Status'] == 'open', 'an ordinary line'
     go(c, 'move', f['id']); metachat.turn(s, 'l2', 'yes, close it', at=on(c)['id'], llm=ai); assert all(s.get_task(i)['Status'] == 'open' for i in t)
+
+
+def test_a_yes_is_read_after_the_last_thing_said_to_him_since_the_list_came_up(busy, monkeypatch):
+    s, c, t = busy; sweeps(monkeypatch, [1, 2, 3], OLD); concierge.record(s, metachat._dock(s), 'assistant', 'Shall I look for the parking plan?'); go(c, 'begin'); f = on(c); stood = {str(x['tid']): {'is': x['is'], 'until': x['until']} for x in f['sweep']}; heard = []
+    def ai(system, user, *a, **k): heard.append((system, user)); return '{"agrees": false}' if system == metawalk.LEAVES else 'All right.'
+    metachat.turn(s, 'l1', 'yes', at=f['id'], word=stood, llm=ai); assert heard[0][1].startswith('yes'), 'what was said before the list came up is not what he answers'
+    concierge.record(s, metachat._dock(s), 'assistant', 'Shall I look up when Gail is back?'); heard.clear(); metachat.turn(s, 'l2', 'yes', at=f['id'], word=stood, llm=ai)
+    assert 'Shall I look up when Gail is back?' in heard[0][1] and heard[0][1].index('Gail') < heard[0][1].index('yes') < heard[0][1].index('- Floor job 1') and all(s.get_task(i)['Status'] == 'open' for i in t)
+
+
+def test_a_choice_said_late_writes_over_none_made_since_in_another_tab(busy, monkeypatch):
+    s, c, t = busy; sweeps(monkeypatch, [1, 2, 3], OLD); go(c, 'begin'); f = on(c); at = str(t[1]); over_, keep, day = ({'is': 'over', 'until': ''}, {'is': 'wanted', 'until': ''}, {'is': 'later', 'until': '2027-05-01'})
+    say = lambda w, *was: (c.post('/api/metachat/focus', json={'do': 'word', 'id': f['id'], 'word': {at: {**w, 'was': list(was)}}}), on(c)['word'][at])[1]
+    assert say(keep, over_) == keep and say(day, over_, keep) == day, 'his own, one after another'
+    assert say(keep, over_) == day, 'the first tab is heard late' ; assert say(day, over_) == day

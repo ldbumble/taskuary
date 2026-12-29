@@ -140,15 +140,24 @@ def _read(store, op, llm, asks: str):
     p, at = _params(op), _OP.set(op)
     try:
         _whole(p)
-        if asks == 'leaves': metawalk.move(store, p['at'])
-        elif asks == 'agrees': metawalk.settle(store, p['at'], p['word'])
-        elif not (asks == 'old' and metawalk.old(store, p['text'], llm)):
+        if not _walked(store, p, asks, llm):
             with _TURN, railwalk.seated(SEAT): concierge.say(store, p['text'] or 'What is this?', key=metawalk.table(store), llm=llm, images=p['files'] or None, line=op['OpId'])
         _move(store, op, 'done')
     except Exception as e:
         logger.warning(f'metachat: a line was not answered - {e}')
         _move(store, op, 'error', why=say.plain(e) or 'It was not answered.')
     finally: _OP.reset(at)
+
+
+def _walked(store, p, asks, llm) -> bool:
+    "What his line asks of his walk, done. False where it is not - a list changed since he saw it too: it is an ordinary line then."
+    from . import metawalk
+    if asks == 'old': return metawalk.old(store, p['text'], llm)
+    if asks == 'leaves': metawalk.move(store, p['at'])
+    if asks == 'agrees':
+        try: metawalk.settle(store, p['at'], p['word'])
+        except LookupError: return False
+    return bool(asks)
 
 
 def _whole(p: dict):

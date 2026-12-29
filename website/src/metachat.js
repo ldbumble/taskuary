@@ -53,7 +53,7 @@ export const headline = (d, old = false) => { const n = d.on_you || 0, k = (d.de
   return { needs: n ? `${COUNT[n] || n} ${n === 1 ? "thing needs" : "things need"} you.` : k ? `${plural(k, "card waits", "cards wait")} for you.` : "", rest: old ? "Not up to date." : [!n && !k && "No waiting cards.", m && `${plural(m, "agent is", "agents are")} working.`].filter(Boolean).join(" ") }; };
 
 // HIS WORD ON THE TASKS HE GOES THROUGH TOGETHER, as the list stands before he touches it: the advice on each - {task: {is, until}} - and whether it can go: a later one has its day
-export const adviceOf = (r) => Object.fromEntries((r.sweep || []).map((x) => [x.tid, r.word?.[x.tid] || { is: x.is, until: x.until || "" }]));      // ...or what he chose since (`word`)
+export const adviceOf = (r, mine = {}) => Object.fromEntries((r.sweep || []).map((x) => { const { is, until } = mine[x.tid] || r.word?.[x.tid] || x; return [x.tid, { is, until: until || "" }]; }));      // ...or what he chose since (`word`), here and not yet read back (`mine`)
 export const wordStands = (word) => Object.values(word).every((w) => w.is !== "later" || !!w.until);
 // ...and opened, what is left in his inbox, in its own section names
 export const leftIn = (inbox) => Object.values(inbox || {}).map((s) => `${s.word} ${s.n}`).join(" · ");

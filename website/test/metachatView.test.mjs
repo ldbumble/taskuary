@@ -33,7 +33,7 @@ const put = (x) => { const r = { id: `s${world.steps.length}`, role: "shown", ..
 const walks = ({ do: what, id, ...more }) => { world.steps.push([what, id, ...(Object.keys(more).length ? [more] : [])]); if (world.fails-- > 0) throw no(500, "down"); world.rev += 1; if (what === "settle" && world.refuse) throw no(409, world.refuse); if (what === "did") return { ok: true };
   if (what === "on" && world.walk.news && waitsNow()) { world.walk = { ...world.walk, news: false }; return { ok: true }; }
   if (what === "told") { world.shown = world.shown.map((r) => (r.id === id ? { ...r, came: { did: "read", keys: [...(r.came?.keys || []), ...more.keys] } } : r)); push("task-changed"); return { ok: true }; }
-  if (what === "word") { world.shown = world.shown.map((r) => (r.id === id ? { ...r, word: { ...r.word, ...more.word } } : r)); push("task-changed"); return { ok: true }; }
+  if (what === "word") { world.shown = world.shown.map((r) => (r.id === id ? { ...r, word: { ...r.word, ...Object.fromEntries(Object.entries(more.word).filter(([t, w]) => !w.was || [w, ...w.was].some((x) => x.is === (r.word?.[t] || r.sweep.find((s) => `${s.tid}` === t)).is)).map(([t, { is, until }]) => [t, { is, until }])) } } : r)); push("task-changed"); return { ok: true }; }
   if (what === "show") { put({ d: world.decisions.find((x) => x.id === id) }); return { ok: true }; }
   if (what === "reopen") { world.shown = world.shown.map((r) => (r.id === id ? { ...r, came: { ...r.came, undone: true } } : r)); return { ok: true }; }
   if (what === "begin") world.walk.on = true; if (["move", "settle"].includes(what)) world.shown = world.shown.map((r) => (r.id === id ? { ...r, came: world.came || { did: "kept" } } : r));
@@ -354,6 +354,19 @@ test("what he chose on the list is kept as he chooses it, through a card that co
   fire(await until(() => $(page.el, "[data-tq-meta-line] [data-tq-meta-show]")), "pointerdown"); fire($(page.el, "[data-tq-meta-line] [data-tq-meta-show]"), "click"); await until(() => world.walk.focus !== "l1"); world.decisions = []; world.walk = { ...world.walk, focus: "l1" }; push("task-changed");
   await until(() => sel(1)); assert.equal(sel(1).value, "wanted"); page.close(); page = open(() => {}); await until(() => sel(1)); assert.deepEqual([sel(1).value, sel(2).value], ["wanted", "over"]);
   world.shown = world.shown.map((r) => (r.id === "l1" ? { ...r, word: { ...r.word, 2: { is: "wanted", until: "" } } } : r)); push("task-changed"); await until(() => sel(2).value === "wanted"); assert.equal(sel(2).value, "wanted");
+});
+
+test("what he types is about what stood there as he began it, a thing moved on from brings no other under his words, and a late choice writes over none made since", { timeout: 60000 }, async (t) => {
+  const list = (id, tid) => ({ id, role: "shown", sweep: [{ tid, ref: `TQ-000${tid}`, title: `Order ${tid}`, is: "over", why: "" }] });
+  fresh(); world.decisions = []; world.status = {}; world.posts = []; world.talk = null; world.rev += 1; world.walk = { on: true, focus: "a" }; world.shown = [list("a", 1)];
+  const open = await mount(); let page = open(() => {}); t.after(() => { page.close(); fresh(); }); const sel = (n) => $(page.el, `[data-tq-meta-old="${n}"] select`), set = (n, v) => { Object.getOwnPropertyDescriptor(Object.getPrototypeOf(sel(n)), "value").set.call(sel(n), v); fire(sel(n), "change"); };
+  await until(() => sel(1)); type(box(page.el), "yes, clo"); world.shown = [{ ...list("a", 1), came: { did: "kept" } }, list("b", 2)]; world.walk = { on: true, focus: "b" }; push("task-changed"); await until(() => sel(2)); page.close(); page = open(() => {}); await until(() => sel(2));
+  type(box(page.el), "yes, close them"); sendIt(page.el); await until(() => lines().length === 1); assert.deepEqual([lines()[0].at, lines()[0].word], ["a", { 1: { is: "over", until: "" } }]); await until(() => !box(page.el).value && !$(page.el, "[data-tq-meta-move]").disabled);
+  type(box(page.el), "yes"); sendIt(page.el); await until(() => lines().length === 2); assert.equal(lines()[1].at, "b", "a line begun since is about this one"); await until(() => !box(page.el).value && !$(page.el, "[data-tq-meta-move]").disabled);
+  // ...his choice was not heard, and another tab made one since
+  world.fails = 1; set(2, "wanted"); await until(() => world.steps.some(([x]) => x === "word")); world.shown = world.shown.map((r) => (r.id === "b" ? { ...r, word: { 2: { is: "later", until: "2027-03-01" } } } : r)); await until(() => sel(2).value === "later"); assert.equal(sel(2).value, "later"); assert.equal(world.shown[1].word[2].is, "later");
+  type(box(page.el), "and wh"); world.queue = [{ item: { key: "msg:11", kind: "todo", mid: 11, who: "Erin Blake", title: "Order the badges" } }]; fire($(page.el, "[data-tq-meta-move]"), "click"); await until(() => $(page.el, "[data-tq-meta-came]")); await sleep(700); assert.ok(!$(page.el, '[data-tq-meta-item="msg:11"]'), "nothing comes under his words");
+  type(box(page.el), ""); await until(() => $(page.el, '[data-tq-meta-item="msg:11"]')); assert.ok($(page.el, '[data-tq-meta-item="msg:11"]'));
 });
 
 test("a list is approved as it stands before him or not at all: a choice not yet heard goes first and lives through a reload, and one kept in another tab is shown to him", { timeout: 60000 }, async (t) => {

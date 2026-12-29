@@ -938,7 +938,8 @@ async def run() -> None:
                 return json.dumps({"day": day, "rows": old[:5] if many else old[7:8], "why": "These have been open since last week and nobody wrote again." if many else "Erin is waiting on this one."})
             if system == metawalk.ADVICE:
                 return json.dumps({"tasks": [{"row": r["row"], "is": ("over", "wanted", "later")[r["row"] % 3], "until": "2027-02-01", "why": "Nobody has written on it since."} for r in rows if "row" in r]})
-            return "{}"
+            if system == metawalk.LEAVES: return json.dumps({"agrees": "- Order" in user and user.split("THEIR LINE:\n")[-1].startswith("yes")})
+            return "{}" if "JSON" in system else "All right. Nothing was closed."
         concierge.brain = lambda *a, **k: None if how["model"] == "down" else picks
 
         @app.post("/api/fixture/day/model")

@@ -266,6 +266,19 @@ def test_queued_worker_launch_failure_releases_the_slot_and_drains_the_next_task
             assert blackboard.dispatch_wait(s, row) != 'starting'
 
 
+def test_what_waited_on_an_ai_card_is_due_as_the_card_is_turned_on():
+    from fastapi.testclient import TestClient
+    from taskuary import harness, server
+    s = MemoryStore(); tid = Factory(s).task(title='Book a room', kind='general', status='in_progress')
+    cid = s.save_connector({'Type': 'openai', 'Name': 'Work AI', 'Secret': 'sk-1', 'Active': 0, 'ConfigJson': '{"model": "gpt-5"}'}, 't')
+    general.queue_retry(s, tid, harness.NotReady('Its card is off', cid), 'Its card is off', turn=general.SETUP_TURN)
+    s._exec('UPDATE dispatchq SET NextAt=? WHERE TaskId=?', (general.NO_CLOCK, tid))
+    with mock.patch.object(server, 'store', s), mock.patch('taskuary.blackboard.drain_later') as drain, mock.patch.object(server.keptlists, 'soon'):
+        c = TestClient(server.app, client=('127.0.0.1', 5), base_url='http://127.0.0.1', headers={'Origin': 'http://127.0.0.1'})
+        assert c.post('/api/connectors', json={'ConnectorId': cid, 'Type': 'openai', 'Name': 'Work AI', 'Active': 1}).status_code == 200
+    assert s.get_dispatch(tid)['NextAt'] != general.NO_CLOCK and drain.called
+
+
 def test_setup_worker_that_cannot_launch_leaves_one_failed_turn():
     from taskuary import chatlog, harness
     s = MemoryStore()

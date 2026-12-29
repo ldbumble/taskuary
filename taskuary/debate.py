@@ -122,6 +122,19 @@ HAND_OFF = "Review my work adversarially: find what is wrong or missing and fix 
 def handed(session, text) -> list | None:
     "The agent a hand-over `text` is for when it was kept in the start queue (exchange) - the one whose review is owed - None for any other input."
     return unreviewed(session.store, session.store.get_task(session.task_id)).get('seat') if HAND_OFF in str(text or '') else None
+def keep(store, tid, pick: str, asks: str) -> None:
+    """THE OTHER AGENT'S REVIEW IS OWED WHILE ITS AI IS OUT, in the queue's stored row as any wake is - due at the hour that AI's rest is over, or as
+    it is signed in or its card turned on (general.setup_ready): dropped, the task said "not reviewed yet" for good and nothing ever ran it. A turn
+    already owed there owes the review itself, at its own end."""
+    from . import blackboard
+    from .general import NO_CLOCK, _owe
+    with store.lock:
+        if store.get_dispatch(tid): return
+        _owe(store, tid, brief=asks)
+        at, on = brainroute.cooldowns(store).get(pick), pick.partition(':')[2]
+        store._exec("UPDATE dispatchq SET State='retrying', NextAt=?, LastError=?, WaitsOn=? WHERE TaskId=?",
+                    (at.isoformat(sep=' ', timespec='seconds') if at else NO_CLOCK, brainroute.off(store, pick), json.dumps(int(on) if on.isdigit() else on), tid))
+    blackboard.schedule_due(store)
 def exchange(session, turn, text, *args, **kw):
     """An agent's answer is an event of the task (events.answered), and the other agent's turn hears it, as a turn hears mail - for as long as
     it takes (the owner, 2026-12-18: "they stop when the agent says i agree"): until one of them records that it agrees (its `agree` tool) -
@@ -145,10 +158,11 @@ def exchange(session, turn, text, *args, **kw):
         if (turn['cancel'].is_set() or not session.alive or getattr(session, 'ending', False) or session.busy
                 or session.last != turn['at'] or session.waiting_turns or waiting_lines(store, tid)
                 or card.front(store, tid) or browserview.handing(store, tid)
-                or brainroute.off(store, turn['next'][0])       # ...its failure said why once: no turn is started only to fail again
                 or (store.get_task(tid) or {}).get('Status') not in ('open', 'in_progress')
                 or events.resting(store, tid, session.upto)):     # ...its agent recorded that it agrees
             break
+        # ...its AI is out: no turn is started only to fail again
+        if brainroute.off(store, turn['next'][0]): keep(store, tid, turn['next'][0], asks); break
         # ...THE APP CLOSED BETWEEN THE TWO: the other's turn is owed, in the queue's stored row as any wake's is, and the next start runs it
         if terminal.CLOSING.is_set() or spawn.closing():
             _owe(store, tid, brief=asks); break

@@ -1346,6 +1346,8 @@ def _owe(store, tid: int, why: str = '', brief: str = '') -> str:
 
 def _merge_owed(store, tid, why, brief):
     q = store.get_dispatch(tid) or {}
+    # ...a review kept until the other agent's AI is back (debate.keep) never holds what came in since: that turn's own end owes the review again
+    if q.get('Turn') == TURN_OWED and q.get('State') == 'retrying': store.clear_dispatch(tid); q = {}
     if q and not q.get('Turn'): return 'queued'          # ...a START still queued opens on the task with everything on it: its row stays a start
     if why and not q: store.add_comment(tid, 'router', 'agent', f'Waiting its turn: {why}, and it starts by itself when there is room.')
     was = (q.get('Brief') or '') if q.get('Turn') == TURN_OWED else ''
@@ -3633,7 +3635,8 @@ class GeneralSession(Session):
         if presswait.holding(at=(self.store, self.task_id)): return 'a call of it waits for his press'
         if ((now or time.time()) - max(self.last, self.seen)) < idle_for() and not self.cli_gone(): return 'not idle long enough'
         from . import ingest
-        if starting(self.store, self.task_id) or (self.store.get_dispatch(self.task_id) or {}).get('Turn') == TURN_OWED: return 'an input is on its way'
+        q = self.store.get_dispatch(self.task_id) or {}
+        if starting(self.store, self.task_id) or q.get('Turn') == TURN_OWED and q.get('State') != 'retrying': return 'an input is on its way'
         if self.store.waiting_notes(self.task_id): return 'notes wait for it'
         # ...nor while the owner has a part on its page (a sign-in, a step handed over, a held act): the browser stays up until the agent answers
         return page_needs_owner(self.store, self.task_id)

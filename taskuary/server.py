@@ -9223,6 +9223,9 @@ def save_connector(body: ConnectorBody):
         # undefined · undefined repos discovered" - the page had spelled GitHub's sentence over whatever a save returned)
         ms = [m for m in (discovery.get('fast'), discovery.get('agent')) if m]
         discovery['said'] = 'connected · ' + (f"its models: {', '.join(dict.fromkeys(ms))}" if ms else "its gateway's own model - pick others under Settings")
+    if c.get('Active') and ('Secret' in fields or fields.get('Active')):          # ...what waited on this card is due now
+        from . import general
+        general.setup_ready(store, lambda on: on == cid)
     from .docsync import sync_connections
     sync_connections(store, ACTOR)
     keptlists.soon()                     # ...a card connected: what it needs installed behind it, before its first use (deps.ensure)

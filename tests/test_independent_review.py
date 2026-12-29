@@ -188,3 +188,26 @@ def test_a_second_agents_failed_turn_is_named_and_tried_again_by_that_agent(two)
     assert [p for p, _ in told[3:]] == ['cli:claude', 'cli:codex'] and "Codex / gpt-5's last turn stopped" in told[3][1]
 
 
+@pytest.mark.parametrize('back', ['clock', 'sign-in', 'mail'])
+def test_a_review_whose_ai_is_out_is_kept_and_made_once_that_ai_is_back(two, back):
+    "The loop review, 2026-12-29: with the second agent's AI out as its review fell due, the review was dropped - the AI came back and nothing ever ran it."
+    from datetime import datetime, timedelta
+    from taskuary import blackboard, general, harness
+    from tests.waiting import until
+    s, tid, asked = two; out = [True]
+    if back == 'clock': brainroute.cool(s, 'cli:codex', datetime.now() + timedelta(hours=2))
+    with patch.object(brainroute, 'off', side_effect=lambda st, pick, *a, **k: 'is out' if out[0] and pick == 'cli:codex' else ''):
+        general.start_session(s, tid, actor='owner').send_prompt('Draft the pilot plan.')
+        q = s.get_dispatch(tid); assert (q['Turn'], q['State']) == (general.TURN_OWED, 'retrying')
+        blackboard.drain(s); assert asked == ['cli:claude'] and _state(s, tid)['word'] == 'not reviewed yet', 'nothing runs only to fail again'
+        assert (q['NextAt'] == general.NO_CLOCK) is (back != 'clock'), q
+        if back == 'mail':                                                    # ...what comes in meanwhile waits on no one's AI
+            s.add_message({'TaskId': tid, 'ExternalId': 'g1', 'Channel': 'email', 'FromName': 'Gail Moreno', 'FromEmail': 'gail@vendor.example', 'BodyText': 'Two boxes.', 'Status': 'routed'})
+            s._exec('UPDATE task SET TrustedThrough=? WHERE TaskId=?', (10 ** 9, tid)); assert general.event_in(s, tid) in ('woke', 'told', 'queued')
+            until(lambda: len(asked) == 2 and not general.working(s, tid)); assert asked == ['cli:claude'] * 2
+            until(lambda: (s.get_dispatch(tid) or {}).get('State') == 'retrying')
+        out[0], had = False, len(asked)
+        if back == 'clock': s._exec("UPDATE dispatchq SET NextAt='2026-01-01 00:00:00' WHERE TaskId=?", (tid,)); blackboard.drain(s)
+        else: harness.ready_again(s, 'codex'); blackboard.drain(s)
+        until(lambda: len(asked) > had and not s.get_dispatch(tid) and not general.working(s, tid))
+    assert asked[had:] == ['cli:codex'] and _state(s, tid)['word'] != 'not reviewed yet'

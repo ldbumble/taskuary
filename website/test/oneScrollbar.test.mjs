@@ -19,6 +19,10 @@ test("no box asks for a scrollbar of its own, except where the app's cannot be d
 
 test("the only thing on the canvas leaves its body nothing to scroll", () => {
   const css = readFileSync(new URL("assistantView.css", dir), "utf8");
+  const canvasRules = css.split("\n").filter(line => line.startsWith(".tq-chat-inner > ") && line.includes("data-tq-folded"));
+  assert.equal(canvasRules.length, 3);
+  for (const rule of canvasRules) assert.ok(rule.includes(":not(:has(.tq-fold[data-tq-folded]))"),
+    "a folded field loading in an older chat row must not release the canvas margins");
   const only = [...css.matchAll(/^\.tq-chat-inner > (\S*\.tq-canvas-live):first-child[^{]*\{\s*([^}]*)\}/gm)].map((m) => [m[1], m[2].replace(/\s+/g, " ").trim()]);
   // the body's height H = 100cqh + top + foot padding; an item of 100cqh + 14px pulled up by the top padding, its margin (top - 14px) under it, is H
   assert.deepEqual(only, [[".tq-canvas-live", "margin-top: calc(-1 * var(--tq-body-top)); margin-bottom: calc(var(--tq-body-top) - 14px);"],

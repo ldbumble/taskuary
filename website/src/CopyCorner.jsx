@@ -21,6 +21,10 @@ const useCopy = (text) => {
   return [done, press];
 };
 
+export function CopyBlock({ text, children }) {
+  return <div className="tq-copy-host tq-code-block">{children}<CopyCorner text={text} /></div>;
+}
+
 export default function CopyCorner({ text, label = btn("copy") }) {
   const [done, press] = useCopy(text);
   return (

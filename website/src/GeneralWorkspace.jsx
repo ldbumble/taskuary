@@ -779,6 +779,7 @@ function AssistantThread({ task, onAsked, onStop, selectionRef, attachmentsRef, 
   // ...`now`: at his scroll or a change of size the draw is done before this frame is painted, never a frame after it
   // ...`fresh`: rows were drawn and the chat has not been placed round them yet (until the next frame's own work): his scroll in that beat
   // first puts what he was reading where it belongs (the placing effect below), instead of reading a new row off a page half settled
+  const afterRows = useRef(null);
   const fresh = useRef(false), draw = useCallback((f) => { fresh.current = true; requestAnimationFrame(() => { fresh.current = false; }); flushSync(f); }, []);
   const near = useCallback((now = false) => { const ids = lateNear(viewport.current, inner.current), go = () => setLate((l) => drawn(l, ids));
     if (ids.length) { if (now) draw(go); else go(); } }, [draw]);
@@ -952,7 +953,21 @@ function AssistantThread({ task, onAsked, onStop, selectionRef, attachmentsRef, 
     const off = [[v, "wheel", wheel], [v, "touchmove", touch], [v, "pointerdown", down], [window, "pointerup", mine], [window, "pointercancel", mine], [document, "keydown", mine]];
     off.forEach(([t, n, f]) => t.addEventListener(n, f, { passive: true, capture: true }));
     place(); hold(); near(); g.look();
-    return () => { g.end(); v.removeEventListener("scroll", scrolled); v.removeEventListener(VIEW_PLACED, placed); el.removeEventListener("click", fold, true); ro.disconnect(); off.forEach(([t, n, f]) => t.removeEventListener(n, f, { capture: true })); };
+    // Replacing placeholders can move the visible row even if total height is
+    // unchanged. Restore its position during the commit, before a scroll event.
+    afterRows.current = () => g.bare(() => {
+      if (!mark || folding) return;
+      mark.el = rowNow(el, mark.el);
+      const delta = anchorShift(v, mark);
+      if (Math.abs(delta) > 1) { v.scrollTop += delta; held = was = v.scrollTop; }
+    });
+    // Include the first nearby rows and child layout effects in the opening measurement.
+    const initial = afterRows.current;
+    queueMicrotask(() => {
+      if (afterRows.current !== initial || !opened || used !== -Infinity || arrived()) return;
+      place(); hold(); g.look();
+    });
+    return () => { afterRows.current = null; g.end(); v.removeEventListener("scroll", scrolled); v.removeEventListener(VIEW_PLACED, placed); el.removeEventListener("click", fold, true); ro.disconnect(); off.forEach(([t, n, f]) => t.removeEventListener(n, f, { capture: true })); };
   }, [!!list]);   // eslint-disable-line react-hooks/exhaustive-deps
   // ...after EVERY draw, not only the list's: a card's own words (the page's node) grow the chat too - and once more when the draw is whole
   // (a microtask: after the rows that measured themselves in this same draw have grown), still before anything is painted
@@ -969,6 +984,7 @@ function AssistantThread({ task, onAsked, onStop, selectionRef, attachmentsRef, 
     bare(pin); queueMicrotask(() => { bare(pin); bare(reveal); }); });
   // ...EACH ROW'S HEIGHT KEPT FOR ITS NEXT OPEN (keepRows): a row far off screen is not laid out, and stands at the height it last had
   React.useLayoutEffect(() => keepRows(inner.current, task.TaskId));
+  React.useLayoutEffect(() => { if (fresh.current) afterRows.current?.(); }, [late]);
   // WORDS ANOTHER DOOR HANDS THIS CHAT (`prompt`: an answer picked on the question's card): his next line, once
   const prompted = useRef(null);
   useEffect(() => {

@@ -1,3 +1,4 @@
+import { CopyBlock } from "./CopyCorner.jsx";
 import { AccessHistory, disclosure, SystemScope } from "./SystemAccess.jsx";
 import { folderLine } from "./systemAccess.js";
 import { useEffect, useRef, useState } from "react";
@@ -143,9 +144,9 @@ function CommandDetail({ row }) {
   return <div style={{ minWidth: 0, fontSize: 13, overflowWrap: "anywhere" }}>
     {p.system_offer && <strong>{p.system_offer.system} · {p.system_offer.account} · {p.system_offer.transport}</strong>}
     <div>{folderLine(p)}</div>
-    <pre style={box}>{p.command}</pre>
+    <CopyBlock text={p.command}><pre style={box}>{p.command}</pre></CopyBlock>
     <div>{result?.execution || (row.Went === "ok" ? "Succeeded" : row.Went || "Waiting")}
       {code != null && " · exit " + code}{secs != null && " · " + secs + " s"}</div>
-    {output && <pre style={box}>{output}</pre>}
+    {output && <CopyBlock text={output}><pre style={box}>{output}</pre></CopyBlock>}
   </div>;
 }

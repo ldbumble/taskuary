@@ -11,11 +11,11 @@ import { busyButton } from "./busyButton.js";
 import OpenInNewIcon from "@mui/icons-material/OpenInNew";
 import { KeptPresses, keptRow, tookOf } from "./PassedCard.jsx";
 import { ASIDE_SAID, cardCopyText } from "./cardView.js";
-import CopyCorner from "./CopyCorner.jsx";
+import CopyCorner, { CopyBlock } from "./CopyCorner.jsx";
 import { CcRow, DraftField, StubLabel, TINT, ToRow } from "./ui.jsx";
 import { attUrl } from "./fileSave.js";
 import { FOCUS_RING, pressable } from "./pressable.js";
-import { MdLine } from "./md.jsx";
+import { Md, MdLine } from "./md.jsx";
 import { changeSaid, lengthSaid, sentenceChange, tints } from "./textDiff.js";
 import { ACCENT, ALERT_INK, BORDER, DIM, FAINT, INK, label as LABEL } from "./theme.jsx";
 import { safeHref } from "./shownPages.js";
@@ -58,8 +58,13 @@ export const InBulk = React.createContext(false);
 // THE AGENT'S NOTE ON A CARD (reviewProposal.cardWhy: what he needs to know to press) IS NEVER READ AS THE CARD'S OWN WORDS (the owner's live
 // routine, 2026-11-29: "Expanded LinkedIn thought piece ... Background: <links>" stood over the post in the post's own type, and read as its
 // first lines): the agent's aside - smaller, quieter, set off by a rule at its side - over the words that go
+// Keep ordinary field values literal. Only the author marks code, using Markdown fences.
+// Outside mode keeps even a view fence as copyable source on a review card.
+const CardText = ({ text }) => typeof text === "string" && /^ {0,3}(?:`{3,}|~{3,})/m.test(text)
+  ? <Md outside text={text} style={{ font: "inherit", color: "inherit", whiteSpace: "normal" }} /> : text;
+
 export const CardWhy = ({ text, sx = {} }) => (!text ? null :
-  <Typography data-tq-card-why="" sx={{ fontSize: 12, lineHeight: 1.45, color: DIM, fontStyle: "italic", borderLeft: "2px solid var(--tq-border-strong, #d6cfc4)", pl: 1, mb: 1, overflowWrap: "anywhere", ...sx }}>{text}</Typography>);
+  <Typography component="div" data-tq-card-why="" sx={{ fontSize: 12, lineHeight: 1.45, color: DIM, fontStyle: "italic", borderLeft: "2px solid var(--tq-border-strong, #d6cfc4)", pl: 1, mb: 1, overflowWrap: "anywhere", ...sx }}><CardText text={text} /></Typography>);
 // WHAT WAS FOUND ON THE ITEM A CARD ENDS, AND WHAT OTHERS WROTE ON IT (bulkCard.aboutOf): each one's words shown from their start, the whole a press away
 const LONG_SAID = 280;
 function Said({ who, text }) {
@@ -522,19 +527,19 @@ export const Ask = ({ f }) => {
   const choices = (f.choices || []).map((c) => ({ value: c, label: c, on: f.value === c }));
   return <Box data-tq-ask={f.key} sx={{ mb: 1.25 }}>
     <Typography component="div" data-tq-ask-question="" sx={{ fontSize: 13, fontWeight: 600, color: INK, lineHeight: 1.4, mb: 0.5, overflowWrap: "anywhere" }}>
-      {f.label}
+      <CardText text={f.label} />
       {/* ...UNANSWERED, SAID ON ITS QUESTION'S LINE, never a row of its own (the card gallery's size check, 2026-12-12: while a pick was pressed the
           card read its answer back a beat later, and "No answer" stood as a row for that beat - the card grew 22 px and shrank again) - its room
           there, unseen, from the first draw: a question that filled its line wrapped as the note came, and grew the card (2026-12-27) */}
       {((none) => <Typography component="span" {...(none ? { "data-tq-ask-answer": "" } : { "aria-hidden": "true" })} sx={{ fontSize: 12, fontWeight: 400, color: FAINT, ml: 1, whiteSpace: "nowrap", ...(none ? {} : { visibility: "hidden" }) }}>No answer</Typography>)(!f.editable && !f.said && !f.value)}</Typography>
     {/* ...THE AGENT'S LEAN UNDER ITS ONE QUESTION (C, Bold): what it found, what it would pick - quieter than the question */}
-    {f.lean && <Typography data-tq-card-why="" data-tq-ask-lean="" sx={{ mt: -0.75, mb: 2, overflowWrap: "anywhere" }}>{f.lean}</Typography>}
+    {f.lean && <Typography component="div" data-tq-card-why="" data-tq-ask-lean="" sx={{ mt: -0.75, mb: 2, overflowWrap: "anywhere" }}><CardText text={f.lean} /></Typography>}
     {/* ...SETTLED, EVERY CHOICE IT HAD, WHERE IT STOOD (the owner, 2026-12-04: "keep the options that were there just gray them out"): greyed,
         the one he picked marked; a question with no choices, his answer */}
     {!f.editable ? <>
       {choices.length > 0 && <Box data-tq-ask-kept="" aria-disabled="true"><Picks label={f.label} choices={choices} value={f.value} attr="data-tq-ask-choice" disabled onPick={() => {}} /></Box>}
-      {!f.said && !choices.length && f.value && <Typography data-tq-ask-answer="" sx={{ fontSize: 13, lineHeight: 1.5, color: INK, whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>
-        {f.value}</Typography>}
+      {!f.said && !choices.length && f.value && <Typography component="div" data-tq-ask-answer="" sx={{ fontSize: 13, lineHeight: 1.5, color: INK, whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>
+        <CardText text={f.value} /></Typography>}
       {f.file && <AttachDoor on={false} />}</>
       : <>{choices.length > 0 && <Picks label={f.label} choices={choices} value={f.value} attr="data-tq-ask-choice"
           onPick={(c) => f.onChange(f.value === c ? "" : c)} />}
@@ -618,8 +623,8 @@ export function CodePreview({ f, children }) {
     try { const { prettyCode } = await import("./prettyCode.js"); setLaid({ of: src, as: prettyCode(src, f.language) }); setPretty(true); }
     catch { setLaid({ of: src, failed: true }); }
   };
-  return <>{shown ? <Box component="pre" data-tq-act-text="" data-tq-code="" data-tq-code-pretty="" tabIndex={0} style={CODE_WRAP}
-      sx={{ m: 0, px: 1.5, py: 1, bgcolor: "var(--tq-inset, #f6f4f1)", borderRadius: 1.5, fontSize: 13, lineHeight: 1.55, color: f.over ? DIM : INK, tabSize: 4 }}>{mine.as}</Box> : children}
+  return <>{shown ? <CopyBlock text={mine.as}><Box component="pre" data-tq-act-text="" data-tq-code="" data-tq-code-pretty="" tabIndex={0} style={CODE_WRAP}
+      sx={{ m: 0, px: 1.5, py: 1, bgcolor: "var(--tq-inset, #f6f4f1)", borderRadius: 1.5, fontSize: 13, lineHeight: 1.55, color: f.over ? DIM : INK, tabSize: 4 }}>{mine.as}</Box></CopyBlock> : children}
     <Button size="small" data-tq-opens-under="" data-tq-code-format="" aria-pressed={shown} disabled={f.over === true || mine?.as === src} onClick={press}
       sx={{ alignSelf: "flex-start", ml: "-5px" }}>
       {shown ? "Original" : mine?.failed ? "Formatter did not load - try again" : mine?.as === src ? "No other layout" : "Formatted"}</Button></>;
@@ -651,8 +656,8 @@ function Field({ f, onView, stub = false, title = false, plain = false }) {
   if (f.type === "people") return <CcRow cc={f.value} setCc={f.onChange} channel="email" label={f.label} autoOpen={!!f.autoOpen} onClose={f.onClose} disabled={!f.editable} />;
   // ...a read row folds by the one rule too (codeBox.FOLD): a setup's long row stood whole
   const shut = folds(f.value) && !open;
-  if (f.type === "read") return <><Row f={f}><Typography variant="body2" data-tq-field={f.key} {...(shut ? { "data-tq-folded": "" } : {})}
-    sx={{ color: INK, fontWeight: 600, minWidth: 0, overflowWrap: "anywhere", whiteSpace: "pre-wrap", ...(shut ? FOLDED : {}) }}>{f.value}</Typography>
+  if (f.type === "read") return <><Row f={f}><Typography component="div" variant="body2" data-tq-field={f.key} {...(shut ? { "data-tq-folded": "" } : {})}
+    sx={{ color: INK, fontWeight: 600, minWidth: 0, overflowWrap: "anywhere", whiteSpace: "pre-wrap", ...(shut ? FOLDED : {}) }}><CardText text={f.value} /></Typography>
     {f.note && <Typography variant="caption" sx={{ color: FAINT }}>{f.note}</Typography>}</Row>{folds(f.value) && <FoldPress open={open} set={setOpen} />}</>;
   // ...A POST'S VIDEO PLAYS WHERE ITS PICTURE WOULD STAND (the owner, 2026-11-26): the same field, a player in the same box
   if (f.type === "picture" && (f.file?.preview === "video" || /\.(mp4|m4v|webm|mov)$/i.test(String(f.value || "")))) return <ReviewVideo key={f.value} f={f} />;
@@ -678,13 +683,13 @@ function Field({ f, onView, stub = false, title = false, plain = false }) {
   const press = long && !f.marks?.length && !f.hidden && <FoldPress open={open} set={setOpen} />;
   // ...A COMMAND, A QUERY, A SCRIPT (f.code) read-only: drawn whole and wrapped (codeBox.js)
   if (f.code && !f.editable && !f.box) return <>
-    <Box component="pre" data-tq-act-text="" data-tq-code="" tabIndex={0} style={CODE_WRAP} {...(fold ? { "data-tq-folded": "" } : {})}
-      sx={{ m: 0, p: 0.75, bgcolor: "var(--tq-inset, #f6f4f1)", borderRadius: 1, fontSize: 12, lineHeight: 1.5, color: INK, ...(fold ? FOLDED : {}) }}>{f.value}</Box>{press}</>;
+    <CopyBlock text={f.value}><Box component="pre" data-tq-act-text="" data-tq-code="" tabIndex={0} style={CODE_WRAP} {...(fold ? { "data-tq-folded": "" } : {})}
+      sx={{ m: 0, p: 0.75, bgcolor: "var(--tq-inset, #f6f4f1)", borderRadius: 1, fontSize: 12, lineHeight: 1.5, color: INK, ...(fold ? FOLDED : {}) }}>{f.value}</Box></CopyBlock>{press}</>;
   // ...and words folded, his to change, are opened by a click on them as by the press: then the box he types in, whole
   if ((!f.editable && !f.box) || fold) return <>
-    <Typography data-tq-act-text="" data-tq-sent-text="" {...(fold ? { "data-tq-folded": "" } : {})} {...(fold && f.editable ? { ...pressable(() => setOpen(true)) } : {})}
+    <Typography component="div" data-tq-act-text="" data-tq-sent-text="" {...(fold ? { "data-tq-folded": "" } : {})} {...(fold && f.editable ? { ...pressable(() => setOpen(true)) } : {})}
       sx={{ fontSize: 13, lineHeight: 1.5, color: f.dim ? DIM : INK, whiteSpace: "pre-wrap", overflowWrap: "anywhere", ...(fold ? FOLDED : {}),
-        ...(fold && f.editable ? { cursor: "text", border: `1px solid ${BORDER}`, borderRadius: "4px", px: 1.75, py: 1.0625 } : {}) }}>{f.value}</Typography>{press}</>;
+        ...(fold && f.editable ? { cursor: "text", border: `1px solid ${BORDER}`, borderRadius: "4px", px: 1.75, py: 1.0625 } : {}) }}>{f.editable ? f.value : <CardText text={f.value} />}</Typography>{press}</>;
   // ...SETTLED, ITS WORDS STAY READ (docs/CARD-DESIGN.md rule 9: what went is shown - locked rule 11): the box greyed with its card, its words in the
   // secondary ink - MUI's disabled grey read under 2:1, and a sent email's body was a ghost of itself (the card gallery, 2026-12-11)
   return <Box ref={f.boxRef} data-tq-draft-box="" {...(f.hidden ? { "data-tq-hidden": "" } : {})} data-tq-act-text="" data-tq-field="draft" data-tq-label={f.label || "Reply draft"} sx={{ position: "relative", ...(f.hidden ? { display: "none" } : {}) }}>

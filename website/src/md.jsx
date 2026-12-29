@@ -14,7 +14,7 @@ import { BARE_REF, cellLines, looksMd, refParts } from "./mdText.js";
 import { appLink, linkRoad, openAppLink, ownPath, placeOnly, taskNum } from "./appLinks.js";
 import { LOCAL, localFile, plainCitations } from "./taskOutputs.js";
 import { PATH_SCHEME, isPath, links, lookup, pathOf } from "./localPaths.js";
-import CopyCorner from "./CopyCorner.jsx";
+import { CopyBlock } from "./CopyCorner.jsx";
 import { attUrl, saveFile } from "./fileSave.js";
 import { FileView, isPdf } from "./PublishedPages.jsx";
 import { PictureDialog } from "./PictureView.jsx";
@@ -178,10 +178,10 @@ const Td = cell("td"), Th = cell("th");
 // ...a code block - a command, a prompt to paste somewhere - copies at its corner (CopyCorner); one that is a view (viewSpec.fencedView) is
 // drawn by the view's own renderer, the road a `show` call takes, so a chart in an answer is a chart wherever answers are drawn
 const textOf = (n) => (n?.type === "text" ? n.value : (n?.children || []).map(textOf).join(""));
-const Pre = ({ children, node, ...rest }) => { const box = React.useRef(null), src = textOf(node), outside = React.useContext(Outside);
+const Pre = ({ children, node, ...rest }) => { const src = textOf(node), outside = React.useContext(Outside);
   const view = React.useMemo(() => (outside ? null : fencedView(src)), [src, outside]);
   if (view) return <ViewSpec spec={view} />;
-  return <div className="tq-copy-host"><pre ref={box} {...rest}>{children}</pre><CopyCorner text={() => box.current?.innerText || ""} /></div>; };
+  return <CopyBlock text={src.replace(/\n$/, "")}><pre {...rest}>{children}</pre></CopyBlock>; };
 
 // ...A LINE BREAK IS A LINE BREAK (the owner, 2026-11-24: an end-of-day brief's five items, one a line, ran together as one paragraph): Markdown
 // reads a single newline as a space, a chat never does - every line written stands as written, in an answer, a report and a brief alike

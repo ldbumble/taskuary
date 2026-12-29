@@ -14,7 +14,18 @@ await page.waitForSelector("[data-tq-tid]", { timeout: 60000 }); await sleep(250
 const V = "[data-tq-task-page] .tq-aui-viewport";
 // ...every frame for `ms` after the press: the chat's scrollTop, its height, and whether its rows are drawn
 const watch = (ms, tid) => page.evaluate((V, ms) => new Promise((done) => { const log = [], t0 = performance.now();
-  const tick = () => { const v = document.querySelector(V); log.push({ t: Math.round(performance.now() - t0), top: v ? Math.round(v.scrollTop) : null, h: v?.scrollHeight ?? null, rows: v?.querySelectorAll("[data-tq-item]").length ?? 0,
+  // A nested scroller can stay perfectly still while the entire task moves.
+  // Follow one visible element in screen coordinates, including the first frame.
+  let anchor;
+  const tick = () => { const v = document.querySelector(V);
+    if (v && !anchor) {
+      const bounds = v.getBoundingClientRect();
+      anchor = [...v.querySelectorAll('[data-tq-act-state="waiting"], [data-tq-step-waits], [data-tq-item]')].reverse().find(el => {
+        const b = el.getBoundingClientRect();
+        return b.height && b.top < bounds.bottom && b.bottom > bounds.top && !el.hasAttribute("data-tq-late");
+      });
+    }
+    log.push({ t: Math.round(performance.now() - t0), screen: anchor?.isConnected ? anchor.getBoundingClientRect().top : null, top: v ? Math.round(v.scrollTop) : null, h: v?.scrollHeight ?? null, rows: v?.querySelectorAll("[data-tq-item]").length ?? 0,
       card: (() => { const c = v && [...v.querySelectorAll('[data-tq-act-state="waiting"], [data-tq-step-waits]')].pop(); return c ? [Math.round(c.getBoundingClientRect().top - v.getBoundingClientRect().top), Math.round(c.getBoundingClientRect().height)] : null; })() });
     if (performance.now() - t0 < ms) requestAnimationFrame(tick); else done(log); }; requestAnimationFrame(tick); }), tid.now ? `[data-tq-task-page="${tid.now}"] .tq-aui-viewport` : `[data-tq-task-page]:not([data-tq-task-page="${tid.was}"]) .tq-aui-viewport`, ms);
 const open = async (words) => { const row = await page.evaluateHandle((w) => { const r = [...document.querySelectorAll("[data-tq-key]")].find((x) => x.innerText.includes(w)); return r?.querySelector(".card") || r; }, words);
@@ -23,7 +34,9 @@ const open = async (words) => { const row = await page.evaluateHandle((w) => { c
   const seen = watch(3000, tid); await row.click(); return seen; };
 // ...what moved after the first frame that drew its rows
 const verdict = (name, log, want = null) => { const drawn = log.filter((f) => f.rows), first = drawn[0], moves = drawn.filter((f, i) => i && f.top !== drawn[i - 1].top);
-  return { name, first_ms: first?.t, opened_at: first?.top, settled_at: drawn.at(-1)?.top, want, moved_after_first_frame: moves.map((f) => `${f.t}ms -> ${f.top}`),
+  const positions = drawn.map(f => f.screen).filter(Number.isFinite);
+  const drift = positions.length ? Math.max(...positions) - Math.min(...positions) : null;
+  return { name, screen_drift_px: drift, first_ms: first?.t, opened_at: first?.top, settled_at: drawn.at(-1)?.top, want, moved_after_first_frame: moves.map((f) => `${f.t}ms -> ${f.top}`),
     // ...what HE sees move: the waiting card's place on the screen from frame to frame (a scrollTop that follows rows above is no move)
     card_on_screen: [...new Set(drawn.filter((f) => f.card).map((f) => `${f.card[0]}/${f.card[1]}`))] }; };
 const rec = await record(page, out), found = [];
@@ -48,4 +61,4 @@ found.push(verdict(`a task left mid-scroll, opened again (${long}, ${most}px to 
 await sleep(500); const frames = await rec.stop();
 await writeFile(path.join(out, "verdict.json"), JSON.stringify({ found, frames: frames.length }, null, 1));
 console.log(JSON.stringify(found, null, 1));
-process.exit(0);
+process.exit(found.some(f => f.screen_drift_px == null || f.screen_drift_px > 1) ? 1 : 0);

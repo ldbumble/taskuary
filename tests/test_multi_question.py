@@ -10,7 +10,7 @@ import json, os, tempfile, unittest
 from types import SimpleNamespace
 from unittest import mock
 
-from taskuary import guard, hooks, selfclose, terminal as term, workerstate as ws
+from taskuary import guard, hooks, proposals, selfclose, terminal as term, workerstate as ws
 from taskuary.store import MemoryStore
 from taskuary.testing import Factory
 from tests.test_worker_events import answer
@@ -19,6 +19,13 @@ CWD = r'C:\code\repo'
 QS = {'questions': [{'question': 'Which branch?', 'options': [{'label': 'main'}, {'label': 'release'}]},
                     {'question': 'Which color?', 'options': [{'label': 'red'}, {'label': 'blue'}]},
                     {'question': 'Which size?', 'options': [{'label': 'small'}, {'label': 'large'}]}]}
+
+
+def test_question_preserves_copyable_blocks():
+    question = "Check this?\n```python\nif ok:\n    print('a  b')\n```\nThen\n~~~sql\nSELECT 1\n~~~"
+    card, reason = proposals.asks_card('', [{'question': question}])
+    assert not reason
+    assert proposals.asks_of(json.loads(json.dumps(card)))[0]['question'] == question
 
 
 def pane(tid, store, ext_id='sess-1', argv=('claude',), mode='auto'):

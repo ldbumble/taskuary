@@ -38,6 +38,7 @@ def w(tmp_path, monkeypatch):
     s.add_message({'TaskId': t, 'Channel': 'assistant', 'FromEmail': 'stranger@vendor.example', 'Status': 'routed'})
     mine = s.create_task({'Title': 'Close the quarter', 'Kind': 'coding', 'Source': 'manual', 'OriginBase': 'owner'}, 'owner')
     assert origin.stranger(s, t) and not origin.stranger(s, mine)
+    s._exec('DELETE FROM worker_event WHERE TaskId IN (?,?)', (t, mine))      # ...another file's task of the same number left its refusals on the shared store
     sd = origin.stranger_dir(t); (sd / 'notes.txt').write_text('the warning is on line 3', encoding='utf-8')
     his = tmp_path / 'his'; his.mkdir(); (his / 'payroll.csv').write_text('Erin Blake,1', encoding='utf-8')
     with mock.patch.dict(terminal.SESSIONS, {}, clear=True):

@@ -842,7 +842,7 @@ CREATE TABLE IF NOT EXISTS batch_item (ItemId INTEGER PRIMARY KEY, TaskId INTEGE
   EndedWhy TEXT, Sha TEXT, Propose TEXT, CreatedAt TEXT, UpdatedAt TEXT, UNIQUE(TaskId, ConversationId));
 CREATE INDEX IF NOT EXISTS idx_batch_item_conv ON batch_item(ConversationId);
 CREATE TABLE IF NOT EXISTS waitroom (WId INTEGER PRIMARY KEY, TaskId INTEGER, Note TEXT, CreatedBy TEXT,
-  CreatedAt TEXT, DeliveredAt TEXT, How TEXT, Files TEXT);
+  CreatedAt TEXT, DeliveredAt TEXT, How TEXT, Files TEXT, Forward TEXT);
 -- WHAT THE AGENT HEARD, AND WHEN (conversation.py): one row per input handed to a task's agent - his line (by the name it was sent under), a
 -- message that came in, a press - and one per turn begun. An input is in it once: that is the chat's "told once", kept by the key.
 CREATE TABLE IF NOT EXISTS heard (HId INTEGER PRIMARY KEY, TaskId INTEGER, Kind TEXT, Ref TEXT, At REAL, Grp INTEGER, Seq INTEGER, Sid TEXT,
@@ -1666,7 +1666,8 @@ class SQLiteStore:
             # the name the page gave a line it sent (general.wait_line): the page knows its own line by it, never by its words
             if 'LineId' not in {r[1] for r in self.cx.execute('PRAGMA table_info(comment)')}: self.cx.execute('ALTER TABLE comment ADD COLUMN LineId TEXT')
             # ...and whether he sent it from outside its task's chat (general.forwards): '' a line that moves past no card, or the one review it replies to
-            if 'Forward' not in {r[1] for r in self.cx.execute('PRAGMA table_info(comment)')}: self.cx.execute('ALTER TABLE comment ADD COLUMN Forward TEXT')
+            for tbl in ('comment', 'waitroom'):
+                if 'Forward' not in {r[1] for r in self.cx.execute(f'PRAGMA table_info({tbl})')}: self.cx.execute(f'ALTER TABLE {tbl} ADD COLUMN Forward TEXT')
             # ...and what he attached, beside his words (files_json): a line's, a task's ask's, a note kept for a coding agent's
             for tbl in ('comment', 'task', 'waitroom'):
                 if 'Files' not in {r[1] for r in self.cx.execute(f'PRAGMA table_info({tbl})')}: self.cx.execute(f'ALTER TABLE {tbl} ADD COLUMN Files TEXT')
@@ -6434,11 +6435,11 @@ class SQLiteStore:
         return True
 
     # the waiting room (waitroom.py): owner notes queued on a task while its agent works
-    def add_waiting(self, task_id, note, actor, files=None):
+    def add_waiting(self, task_id, note, actor, files=None, forward=None):
         if files:                                    # ...the files of a note he kept for a coding agent, on the record (ledger.his_line)
             from . import ledger
             ledger.his_line(self, task_id, '', files)
-        return self._exec('INSERT INTO waitroom (TaskId, Note, CreatedBy, CreatedAt, Files) VALUES (?,?,?,?,?)', (task_id, note, actor, _now(), files_json(files)))
+        return self._exec('INSERT INTO waitroom (TaskId, Note, CreatedBy, CreatedAt, Files, Forward) VALUES (?,?,?,?,?,?)', (task_id, note, actor, _now(), files_json(files), forward))
     def waiting_notes(self, task_id): return self._rows('SELECT * FROM waitroom WHERE TaskId=? AND DeliveredAt IS NULL ORDER BY WId', (task_id,))
     def waitroom(self, task_id, limit=40):
         return self._rows('SELECT * FROM waitroom WHERE TaskId=? ORDER BY WId DESC LIMIT ?', (task_id, limit))[::-1]

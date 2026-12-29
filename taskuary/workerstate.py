@@ -262,7 +262,7 @@ def ask_id(e: dict) -> str: return e.get('Ask') or f"q{e['Id']}"
 def answered_one(evs: list, names) -> bool:
     "Is the last thing he said, by these events, the answer to one named question, and one of his kept lines `names` what carried it? - what else is asked then still waits."
     e = next((e for e in reversed(evs) if e['Kind'] == 'answered' or e['Kind'] == 'working' and e.get('Text') != WAKE), None) or {}
-    return bool(e.get('Ask')) and (str(e['Ask']).startswith('rv') or e.get('State') in {f'{LINE}{n}' for n in names})
+    return bool(e.get('Ask')) and e.get('State') in {f'{LINE}{n}' for n in names}
 def asked_as(store, tid: int, target: str) -> list:
     "The open requests of the asking `target` and those it is answered with (its group), oldest first - [] where it no longer waits."
     if (store.get_task(int(tid)) or {}).get('Status') in (None, 'done', 'dropped'): return []
@@ -462,7 +462,8 @@ def line_answers(store, tid: int, text: str, actor: str = 'owner', target: str =
     if target and target.startswith('rv'):
         got = [f'rv{x}' for x in by_line(store, tid, text, actor, int(target[2:]), files)]
         # ...what else the agent asks is not answered by the turn this one begins (open_requests)
-        if got and task_requests(store, tid): store.add_worker_event({'TaskId': int(tid), 'Sid': sid, 'Kind': 'answered', 'RequestId': target, 'Ask': target, 'Text': str(text)[:4000], 'Source': said_by(actor)})
+        if got and task_requests(store, tid): store.add_worker_event({'TaskId': int(tid), 'Sid': sid, 'Kind': 'answered', 'RequestId': target, 'Ask': target, 'Text': str(text)[:4000], 'Source': said_by(actor),
+                                                                         'State': f'{LINE}{line}'})
         return got
     rs = [e['RequestId'] for e in asked_as(store, tid, target)] if target else [
         r['request_id'] for r in (status(store, tid)['requests'] if sid else []) if own_question(r) and r.get('ask') == 'question' and str(r['sid']) == str(sid)]

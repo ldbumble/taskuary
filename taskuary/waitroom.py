@@ -163,15 +163,15 @@ def _speaker(actor: str) -> str:
     return actor
 
 
-def add(store, tid: int, note: str, actor: str, owner: str = None, files=None) -> dict:
+def add(store, tid: int, note: str, actor: str, owner: str = None, files=None, forward: str = None) -> dict:
     """Queue one note on a task. An agent already parked gets it at once; otherwise it waits. `files`: what was attached to it, kept beside
-    its words (store.files_json) and named to the agent only as it is told them (told)."""
+    its words (store.files_json) and named to the agent only as it is told them (told). `forward`: '' for words sent from another chat, as a line's."""
     note, actor = (note or '').strip(), _speaker(actor)
     if not note and not files: raise ValueError('empty note')
     from .general import relayed
     if (extra := relayed(owner, note)): note = f"{' '.join(str(owner).split())}{SEP}{extra}"     # the owner's words kept as typed
     if not store.get_task(tid): raise ValueError(f'no task {tid}')
-    wid = store.add_waiting(tid, note, actor, files=files)
+    wid = store.add_waiting(tid, note, actor, files=files, forward=forward)
     store.audit('task', tid, 'waitroom_add', actor, detail={'wid': wid, 'chars': len(note)})
     return {'wid': wid, **_deliver_saved(store, tid, new=wid)}
 
@@ -259,10 +259,11 @@ def _shown(notes: list) -> list:
             for x in notes if _by(x) not in ('router', TEAMMATE)]
 
 
-def _deliver(store, tid: int, new: int = None, pressed: bool = False, queued: bool = False) -> dict:
+def _deliver(store, tid: int, new: int = None, pressed: bool = False, queued: bool = False, held=frozenset()) -> dict:
+    "`held`: the notes an approval keeps where they are (under), the rest go on without them."
     from . import peers, presswait, terminal as term
     from .ingest import has_room
-    lines, waiting = _lines(store, tid), store.waiting_notes(tid)
+    lines, waiting = _lines(store, tid), [x for x in store.waiting_notes(tid) if x['WId'] not in held]
     pending = lines + waiting
     if not pending: return {'delivered': 0, 'state': state(store, tid)[0]}
     from . import origin
@@ -278,7 +279,7 @@ def _deliver(store, tid: int, new: int = None, pressed: bool = False, queued: bo
     from . import acpcoding, workerstate
     if lost := [x for x in lines if x['run'] is not None and x['run'] not in ([t.sid] if t else ['', getattr(acpcoding.IDLED.get(tid), 'sid', '')])]:
         _unsent(store, tid, [x['name'] for x in lost], ANOTHER)
-        return _deliver(store, tid, new, pressed, queued)
+        return _deliver(store, tid, new, pressed, queued, held)
     # ...WHAT IT ASKS IS READ ONCE, off the run his words were just seen to be for, and both go with them to the end
     req = workerstate.asking_of(store, t) if st == 'asking' else None
     # the drip: one note per stop, the rest keep their place in line - the owner's typed lines all at once, as one turn
@@ -322,8 +323,11 @@ def _deliver(store, tid: int, new: int = None, pressed: bool = False, queued: bo
         if not term.is_acp(t) and not (req and req['kind'] == 'input_needed' and req['source'] != 'screen' and not req['choices']): return {'delivered': 0, 'state': 'asking', 'left': len(pending)}
         st = 'parked'
     # ...WORDS SENT FROM ANOTHER CHAT ANSWER NO APPROVAL (answer_open): they wait for its card, and what he typed here goes on without them
-    forwarded = any(x.get('forward') is not None for x in notes)
-    def under(): return _deliver(store, tid, new, pressed, queued) if len(_lines(store, tid)) < len(lines) else {'delivered': 0, 'state': 'asking', 'left': len(pending)}
+    sent = [x for x in notes if x.get('forward', x.get('Forward')) is not None]; forwarded = bool(sent)
+    def under():
+        keep = {x['WId'] for x in sent if x['WId'] is not None}
+        if len(_lines(store, tid)) < len(lines) or keep and len(pending) > len(keep): return _deliver(store, tid, new, pressed, queued, held | keep)
+        return {'delivered': 0, 'state': 'asking', 'left': len(pending)}
     if st == 'asking' and term.is_acp(t):
         who = 'owner' if any(_by(x) == 'owner' for x in notes) else 'router'
         if workerstate.answer_open(store, tid, t, req, parts(notes[0]['Note'])[0], who, forwarded=forwarded)['state'] == 'by_card': return under()

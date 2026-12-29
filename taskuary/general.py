@@ -1249,7 +1249,7 @@ def to_agent(store, tid: int, said: str, actor: str = 'owner', heard=None, *, fr
         # ...HIS WORDS ON A CLOSED TASK OPEN IT, whichever road they take - a line, an answer to what its agent asked, words kept for its next
         # stop (the phone): the walk's answer went by the ask's road, and the task stayed off the rail for the whole turn it began
         # ...but words for ONE question (`target`, workerstate.ask_id) open nothing until it is seen to wait
-        if not (target := line.pop('target', None)): line.get('forward') is not None or reopen(store, tid, actor)
+        if not (target := line.pop('target', None)): wake and line.get('forward') is not None or reopen(store, tid, actor)
         elif not ws.stands(store, tid, target): raise Stale(NO_LONGER)
         # ...and his line from a phone chat is followed up THERE when the turn it starts ends, whichever road brought it (walk 6, H2:
         # Tell the agent from the phone made no promise) - a no-op on the desk (remote_assistant.asking)
@@ -1258,7 +1258,7 @@ def to_agent(store, tid: int, said: str, actor: str = 'owner', heard=None, *, fr
         remote_assistant.promise(store, tid, line.get('line_id'))
         if target: return ws.answer(store, tid, None, said, actor, owner=owner, target=target, files=files, **line)
         if request: return dict(ws.UNNAMED if (s := ws._live(tid)) and ws.asking_of(store, s) else ws.NO_REQUEST)
-        if not wake: return waitroom.add(store, tid, said, 'owner', owner=owner, files=files)
+        if not wake: return waitroom.add(store, tid, said, 'owner', owner=owner, files=files, forward='' if line.get('forward') else None)
         return take_line(store, tid, said, files, actor, **line)
     if frm == 'sender': return waitroom.add(store, tid, said, waitroom.TEAMMATE, files=files)
     from . import blackboard, events, origin

@@ -102,6 +102,24 @@ class Providers(Base):
                 out = general.take_line(self.s, self.tid, line)
             self.assertEqual((out['state'], a.typed, ws.status(self.s, self.tid)['requests'], general.waiting_lines(self.s, self.tid)), ('answered', went, [], []))
 
+    def test_a_plain_line_after_he_answered_a_questions_card_answers_the_approval_that_came_since(self):
+        import json
+        from taskuary import general, proposals, waitroom
+        a = live(self.tid); a.write = a.typed.append; term.SESSIONS['run1'] = a; self.s.update_task(self.tid, {'Status': 'in_progress'}, 'o')
+        ws.record(self.s, self.tid, 'run1', 'input_needed', request_id='q1', text='Which branch?', source='hook')
+        rid = self.s.add_review({'TaskId': self.tid, 'Kind': 'action', 'Status': 'pending', 'Origin': 'agent',
+                                 'DraftText': json.dumps({'action': proposals.ASKS, 'params': {'questions': [{'question': 'Which region?', 'choices': []}]}})})
+        with mock.patch.object(waitroom, 'state', return_value=('asking', a)), mock.patch.object(term, 'screen_question', return_value={'choices': ['Yes', 'No']}), \
+             mock.patch.object(ws, 'PUT_DOWN', 0), mock.patch.object(term, 'tell', lambda t, text, done=None: (t.typed.append(text), done and done('typed into'), 'typed into')[2]), \
+             mock.patch.object(term, 'type_into', side_effect=typing(lambda t, text: t.typed.append(text))):
+            general.take_line(self.s, self.tid, 'North', target=f'rv{rid}')
+            self.assertEqual((self.s.get_review(rid)['Status'], general.waiting_lines(self.s, self.tid)), ('approved', [])); self.assertIn('North', a.typed[-1])
+            self.assertEqual([r['request_id'] for r in ws.status(self.s, self.tid)['requests']], ['q1'], 'what else it asked still waits')
+            a.typed.clear(); ws.record(self.s, self.tid, 'run1', 'approval_needed', request_id='p1', text='Run the migration?', source='hook')
+            with mock.patch.object(ws, 'asking_of', lambda store, t: next(r for r in ws.status(store, self.tid)['requests'] if r['request_id'] == 'p1')):
+                out = general.take_line(self.s, self.tid, 'yes')
+        self.assertEqual((out['state'], a.typed, general.waiting_lines(self.s, self.tid)), ('answered', ['1'], []))
+
     def test_an_empty_workspace_has_no_status(self):
         term.SESSIONS['run1'] = live(self.tid)
         st = ws.status(self.s, self.tid)

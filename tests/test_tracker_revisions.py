@@ -274,17 +274,18 @@ class UpstreamEndingTests(unittest.TestCase):
         said = ' '.join(str(c.get('Body')) for c in s.list_comments(tid))
         self.assertIn('closed', said.lower(), 'a task that closes itself has to say what closed it')
 
-    def test_your_own_merge_is_your_close_not_a_result_to_read(self):
-        """You merged the pull request yourself; the startup catch-up then closed its task as a result "Its pull
-        request" finished, unread on the rail and in the greeting though you had just done it (TQ-0754)."""
-        from taskuary.processing_unread import finish_evidence
+    def test_your_own_merge_closes_the_task_and_it_waits_for_next(self):
+        """The owner, 2026-12-29: "any taks that is closed it's not considred "read" until we click next correct?" - and of the item they ended on
+        GitHub themselves: "yes on final one". It is said as theirs, and nobody has read the task behind it (2026-09-25 took it off unread)."""
+        from taskuary.processing_unread import _agent_finished, finish_evidence
         s = MemoryStore(); s.set_setting('owner_github', 'alex', 'test')
         self.poll(s, [gh_item()])
         tid = self.open_task_on(s, 'gh:o/r#42')
         self.poll(s, [gh_item(state='closed')], closer='Alex')
-        self.assertEqual((s.get_task(tid)['Status'], s.get_task(tid)['UpdatedBy']), ('done', 'owner'))
-        self.assertIn('You closed this issue on GitHub', ' '.join(str(c.get('Body')) for c in s.list_comments(tid)))
-        self.assertIsNone(finish_evidence(s, tid))
+        self.assertEqual(s.get_task(tid)['Status'], 'done')
+        self.assertIn('You closed this issue on GitHub', finish_evidence(s, tid)['summary'])
+        self.assertTrue(_agent_finished(s, tid, False, None, None, None)['unread'])
+        self.assertFalse(s._rows("SELECT * FROM funnel_state WHERE Key=? AND Status='done'", (f'task:{tid}',)), 'the close read nothing')
 
     def test_somebody_else_ending_it_is_still_news(self):
         from taskuary.processing_unread import finish_evidence
@@ -293,6 +294,7 @@ class UpstreamEndingTests(unittest.TestCase):
         tid = self.open_task_on(s, 'gh:o/r#42')
         self.poll(s, [gh_item(state='closed')], closer='ray')
         self.assertEqual(finish_evidence(s, tid)['who'], 'Its issue')
+        self.assertFalse(s._rows("SELECT * FROM funnel_state WHERE Key=? AND Status='done'", (f'task:{tid}',)), 'nor when somebody else ended it')
 
     def test_closing_goes_through_the_normal_ending_and_says_why_beside_it(self):
         """Not a bare status flip: the same wrap every other ending gets, so the report is

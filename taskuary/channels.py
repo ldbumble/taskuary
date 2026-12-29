@@ -2017,7 +2017,9 @@ def close_upstream_ended(store, tid: int, said: str, actor: str = 'router'):
     "last message" was this sentence, and the card swapped the agent's account of the merge for
     "was merged on GitHub" a few seconds after showing it (2026-10-12). A task that never had a
     session has nothing to wrap ('nothing to wrap up') - that refusal is expected, and must not
-    leave the dead task sitting in the work list."""
+    leave the dead task sitting in the work list.
+    `actor`: whose act ended the item - what a card waiting on it is answered by. THE CLOSE IS THE ROUTER'S whoever that was, unread till Next:
+    nobody pressed Mark done here (the owner, 2026-12-29: "any taks that is closed it's not considred "read" until we click next")."""
     from . import wrapup, proposals, concierge, terminal as term, verdicts
     # said once: a task kept open below for its unsent reply meets this ending again on a later poll
     if not any(c.get('Body') == said for c in store.list_comments(tid)): store.add_comment(tid, 'router', 'agent', said)
@@ -2041,17 +2043,17 @@ def close_upstream_ended(store, tid: int, said: str, actor: str = 'router'):
         for r in store.list_reviews('pending'):
             if r.get('TaskId') == tid and r.get('Kind') not in ('action', 'slot'):
                 ended(r)
-        concierge.close_task(store, tid, actor, save=False)
+        concierge.close_task(store, tid, 'router', save=False, read=False)
         return
     # ...and a wrap that cannot run closes through the one close all the same, so nothing it left waits on a closed task
     try:
-        wrapup.wrap(store, tid, close=True, actor=actor, no_reply=True)   # a merged PR owes nobody a reply (A21)
+        wrapup.wrap(store, tid, close=True, actor='router', no_reply=True)   # a merged PR owes nobody a reply (A21)
     except ValueError as e:
         logger.info(f'TQ-{tid:04d}: nothing to wrap up ({e}) - closing it plainly')
-        concierge.close_task(store, tid, actor, save=False)
+        concierge.close_task(store, tid, 'router', save=False, read=False)
     except Exception as e:
         logger.warning(f'TQ-{tid:04d}: the ending failed ({e}) - closing it plainly')
-        concierge.close_task(store, tid, actor, save=False)
+        concierge.close_task(store, tid, 'router', save=False, read=False)
 
 
 ENDED_SAID = 'so there is nothing left to do here.'
@@ -2101,8 +2103,7 @@ def _gh_ended(store, item: dict, base: str, repo: str, tok: str = None) -> int:
     kind = 'pull request' if 'pull_request' in item else 'issue'
     said = (f"The {kind} this task came from was {what} on GitHub "
             f"({repo}#{item['number']}), so there is nothing left to do here.")
-    # ...unless the owner ended it. Their own merge came back on the rail as a result "Its pull request" finished,
-    # unread after the startup catch-up (TQ-0754, 2026-09-25): the close is theirs, and theirs is never news
+    # ...said as the owner's where they ended it - and it waits for their Next all the same (close_upstream_ended)
     from . import github, whoami
     try: who = github.closed_by(tok, repo, item['number']).lower() if tok else ''
     except Exception as e:

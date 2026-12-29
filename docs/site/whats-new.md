@@ -2,6 +2,21 @@
 
 What each release changed, newest first. Ask the Assistant "what changed in the last update?" and it reads this page.
 
+## 0.5.1.35 - 2026-12-29
+
+- A restart says it is loading where something came in since the list was kept
+- A WhatsApp bridge still starting is said to be starting, not down
+- MetaChat is in the menu
+- An agent is no longer told to follow up on every promise, each turn and after each send
+- A copied Teams message no longer tells the agent to follow up either
+- Every message is a job: done first, written back about last
+- A task opens where he was and nothing in it moves the page
+- Code on a card has its own Copy, and two emails with their own reasons are one card
+- The day's page comes back after the last item, and code on a card has its own box
+- A report no longer drops and springs back as it opens
+- The public demo opens on a short showcase
+- A dashboard's Share stands on its own strip
+
 ## 0.5.1.34 - 2026-12-29
 
 - A kept agent connection keeps its gate, and OpenCode asks before it acts

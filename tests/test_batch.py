@@ -504,7 +504,7 @@ class OwnerActionTests(unittest.TestCase):
         self.heads = {2: 'abc1234def'}
         self.assertIsNone(self.checks(reviewed1='success', abc1234def='pending', abc1234='none', beef123='pending'))
         said = self.checks(reviewed1='success', abc1234def='failure', abc1234='none', beef123='success')
-        self.assertIn('northwind/portal #2', said); self.assertIn('own', said); self.assertNotIn('#1', said); self.assertEqual(said.count('checks are in on'), 2)
+        self.assertIn('northwind/portal #2', said); self.assertIn('own', said); self.assertNotIn('#1', said); self.assertEqual(said.count("GitHub's checks "), 2)
 
     def test_a_pull_request_nobody_here_pushed_to_is_not_read_as_its_work(self):
         self.reviewed(); self.s.update_batch_item(self.tid, self.s.batch_items(self.tid)[1]['ConversationId'], {'Propose': 'changes'})

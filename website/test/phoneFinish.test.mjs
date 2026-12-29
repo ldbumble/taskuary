@@ -5,12 +5,24 @@ import { readFileSync } from "node:fs";
 
 const read = (f) => readFileSync(new URL(`../src/${f}`, import.meta.url), "utf8");
 
-test("New's box gives its words the whole width on a phone, its tools under them", () => {
-  const box = read("NewSheet.jsx").match(/data-tq-new-agent-box="" sx=\{\{([\s\S]*?)\}\}>/)?.[1] || "";
-  assert.match(box, /max-width: 599\.95px/);
-  assert.match(box, /"& \.tq-aui-composer": \{ flexWrap: "wrap" \}/);
-  assert.match(box, /"& \.tq-aui-input": \{ order: -1, flex: "1 0 100%" \}/);
-  assert.match(box, /:has\(> \[data-tq-switch-ai\]\)": \{ flex: "1 1 0", minWidth: 0/, "the AI gives way, so Send stays on the tools' own line");
+test("every box gives its words the whole width, its tools under them - by the one box's own rule, at every width and every door", () => {
+  assert.match(read("NewSheet.jsx"), /<Box data-tq-new-agent-box="">/, "New has no look of its own round the shared box");
+  const css = read("generalWorkspace.css");
+  assert.match(css, /\n\.tq-aui-composer \{[^}]*flex-wrap: wrap/);
+  assert.match(css, /\n\.tq-aui-composer > \.tq-aui-input \{ order: -1; flex: 1 0 100%; height: 2lh/);
+  assert.match(css, /:has\(> \[data-tq-switch-ai\]\) \{ max-width: calc\(100% - \d+px\)/, "the AI gives way, so Send stays on the tools' own line");
+  assert.doesNotMatch(css, /@(media|container)[^{]*\{\s*\.tq-aui-composer/, "one box, one look");
+});
+
+// SEVERAL PILLS IN THE BOX (the owner, 2026-12-29): as many as stand whole, the rest behind the last one
+test("the pills in the box stand whole, or behind one that counts them", async () => {
+  const src = read("promptImages.jsx"), at = src.indexOf("const GAP = 4"), code = src.slice(at, src.indexOf("function useWhole"));
+  const { wholeOnes } = await import(`data:text/javascript,${encodeURIComponent(code)}`);
+  assert.equal(wholeOnes([100, 100, 100], 400, 3), 3);
+  assert.equal(wholeOnes([100, 100, 100], 300, 3), 2, "the third goes behind +1 more, which has its own room");
+  assert.equal(wholeOnes([100, 100, 100], 400, 6), 3, "three of six, and +3 more");
+  assert.equal(wholeOnes([170, 150, 150], 133, 3), 0, "on a phone: 3 attached");
+  assert.equal(wholeOnes([240], 133, 1), 1, "one alone is cut, never gone");
 });
 
 test("the open tab is brought in whole once the row's arrows have taken their room", () => {

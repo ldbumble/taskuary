@@ -253,6 +253,23 @@ def _handed(store, tid: int, notes: list, how: str, takes: bool = False, into: b
     if t is not None and not term.is_acp(t) and not isinstance(t, general.GeneralSession): general.answered(tid, every=True, store=store)
 
 
+def _key(x: dict) -> tuple: return ('line', x['line']) if x.get('line') else ('note', x.get('WId'))
+
+
+def _told(store, tid: int, notes: list, left: int, how: str, into: bool, takes: bool = False) -> None:
+    "The live session has `notes`: marked handed over (_handed), and said on the task."
+    # ...an ACP session's next turn takes his lines itself as it begins, with all else it hears (`takes`)
+    _handed(store, tid, notes, 'typed', takes=takes, into=into)
+    _noted(store, tid, notes, left, how, into)
+def _noted(store, tid: int, notes: list, left: int, how: str, into: bool) -> None:
+    # ...the owner's own lines are his line in the chat and nothing more (a press is one quiet line): no machinery under them
+    if not all(x.get('line') for x in notes):
+        store.add_comment(tid, 'router', 'agent', f'{len(notes)} waiting-room note(s) {how} the live session'
+                          + (' while the agent worked.' if into else ' once the agent stopped.')
+                          + (f' {left} still waiting for its next stop.' if left else ''))
+    store.audit('task', tid, 'waitroom_deliver', 'router', 'agent', {'n': len(notes), 'how': 'typed', 'left': left})
+
+
 def _shown(notes: list) -> list:
     "The owner's own words a prompt carries, drawn as his - each with its kept row's id where it has one."
     return [{'text': parts(x.get('Note'))[0], 'files': files_of(x), 'line': x['line'], **({'name': x['name']} if x.get('name') else {})} if x.get('line') else parts(x.get('Note'))[0]
@@ -263,7 +280,9 @@ def _deliver(store, tid: int, new: int = None, pressed: bool = False, queued: bo
     "`held`: the notes an approval keeps where they are (under), the rest go on without them."
     from . import peers, presswait, terminal as term
     from .ingest import has_room
-    lines, waiting = _lines(store, tid), [x for x in store.waiting_notes(tid) if x['WId'] not in held]
+    # ...what a live session was handed and no turn of it has taken yet is still waiting, and never handed to it twice (`taken`)
+    taking = getattr(next((x for x in list(term.SESSIONS.values()) if x.task_id == tid and x.alive), None), 'taking', None) or ()
+    lines, waiting = ([x for x in xs if _key(x) not in taking and x.get('WId') not in held] for xs in (_lines(store, tid), store.waiting_notes(tid)))
     pending = lines + waiting
     if not pending: return {'delivered': 0, 'state': state(store, tid)[0]}
     from . import origin
@@ -367,8 +386,15 @@ def _deliver(store, tid: int, new: int = None, pressed: bool = False, queued: bo
             # ...INTO THE TURN OR AS THE NEXT ONE IS THE SESSION'S OWN WORD (prompt steers whenever a turn is on): read off the task's state
             # alone, a line that prompt steered was left for "the turn that begins" to take, and the next look handed it over again
             steer = bool(getattr(t, 'steerable', lambda: False)())
-            t.prompt(' '.join(x for x in (peers.take(store, tid), batch(notes, remaining=left, waited=waited)) if x), brief=True, shown=_shown(notes))
-            how = 'sent into the running turn of' if steer else 'sent to'
+            # ...AND HANDED OVER ONLY AS ITS AGENT TAKES IT (`done`): marked as it was sent, a steer its adapter died under was in no turn and no
+            # longer waiting - lost. Until then it waits on the task, and a session that ends first leaves it for the next one
+            keys = {_key(x) for x in notes}; t.taking |= keys
+            def taken(got):
+                try: _told(store, tid, notes, left, 'sent into the running turn of' if got == 'injected' else 'sent to', got == 'injected', takes=got != 'injected')
+                finally: t.taking -= keys
+            if not t.prompt(' '.join(x for x in (peers.take(store, tid), batch(notes, remaining=left, waited=waited)) if x), brief=True, shown=_shown(notes), done=taken):
+                t.taking -= keys; return {'delivered': 0, 'state': 'working', 'left': len(pending)}
+            return {'delivered': len(notes), 'state': 'steered' if steer else 'parked', 'left': left}
         # ...with what other agents said since its last turn in front, framed as theirs (peers.py) - one turn, not two
         else:
             said_ = ' '.join(x for x in (peers.take(store, tid), batch(notes, remaining=left, waited=waited)) if x)
@@ -381,14 +407,8 @@ def _deliver(store, tid: int, new: int = None, pressed: bool = False, queued: bo
             _handed(store, tid, notes, 'typed'); gone = []
             how = term.tell(t, said_, done=lambda how, why='': how or (gone.append(why), _lost(store, tid, notes, why)))
             if gone: return {'delivered': 0, 'state': 'failed', 'why': gone[0], 'left': left}
-        # ...a prompt queued for an ACP session at rest is its next turn's: the turn takes his lines as it begins, with all else it hears
-        if term.is_acp(t) or isinstance(t, general.GeneralSession): _handed(store, tid, notes, 'typed', takes=term.is_acp(t) and not steer and not isinstance(t, general.GeneralSession), into=bool(steer))
-        # ...the owner's own lines are his line in the chat and nothing more (a press is one quiet line): no machinery under them
-        if not all(x.get('line') for x in notes):
-            store.add_comment(tid, 'router', 'agent', f'{len(notes)} waiting-room note(s) {how} the live session'
-                              + (' while the agent worked.' if steer else ' once the agent stopped.')
-                              + (f' {left} still waiting for its next stop.' if left else ''))
-        store.audit('task', tid, 'waitroom_deliver', 'router', 'agent', {'n': len(notes), 'how': 'typed', 'left': left})
+            _noted(store, tid, notes, left, how, False); return {'delivered': len(notes), 'state': 'parked', 'left': left}
+        _told(store, tid, notes, left, how, bool(steer))
         return {'delivered': len(notes), 'state': 'steered' if steer else 'parked', 'left': left}
     if st == 'no_session':
         task = store.get_task(tid) or {}

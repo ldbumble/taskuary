@@ -148,7 +148,7 @@ def test_new_mail_reaches_agent_after_unknown_delivery_without_a_second_send(sce
     shown = store.get_review(rid)
     store.hold_review_edit(rid, {'text': DRAFT})            # ...his hand on it: her mail waits for his press
     later = mail(store, tid, 'september', FOLLOW_UP)
-    agent = SimpleNamespace(sid='fixture-agent', acp=True, mode='auto', prompt=Mock())
+    agent = SimpleNamespace(sid='fixture-agent', acp=True, mode='auto', taking=set(), prompt=Mock(side_effect=lambda *a, done, **k: (done(True), True)[1]))
     monkeypatch.setattr(workerstate, '_live', lambda *_: agent)
     monkeypatch.setattr(waitroom, 'state', lambda *_: ('parked', agent))
     assert ingest.thread_moved(store, tid, {'channel': 'email'}, later, None, 'router')

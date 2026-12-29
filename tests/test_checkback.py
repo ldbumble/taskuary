@@ -239,3 +239,15 @@ def test_the_time_its_agent_comes_back_is_what_the_task_says(s):
     assert word('agentdone') == word('queued') == 'checking back'
     s.update_task(tid, {'Status': 'done'}, 'owner')
     assert 'back' not in word('agentdone')
+
+
+def test_a_check_the_days_ceiling_holds_says_so_on_its_chip(s, monkeypatch):
+    "The loop review, 2026-12-28: past the day's ceiling a check-back stood due with its chip still naming an hour already gone."
+    from taskuary import brainroute, server
+    tid = _task(s); checkback.set_check(s, tid, 'in 1 hour', 'the refund cleared')
+    s.set_setting(brainroute.AUTO_CAP_KEY, '1', 'owner'); monkeypatch.setattr(brainroute, 'calls_today', lambda *a, **k: 5); monkeypatch.setattr(server, 'store', s)
+    shown = lambda: server._task_read(tid)['task']['CheckBackHeld']
+    assert shown() == '', 'not due yet: nothing holds it'
+    s._exec("UPDATE checkback SET At='2026-01-01 09:00:00'"); s._exec("UPDATE task SET CheckBackAt='2026-01-01 09:00:00' WHERE TaskId=?", (tid,))
+    assert _tick(s, _at()) == [] and shown() == brainroute.auto_held(s) and 'in Settings' in shown()
+    s.set_setting(brainroute.AUTO_CAP_KEY, '0', 'owner'); assert shown() == ''

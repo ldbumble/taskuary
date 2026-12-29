@@ -65,8 +65,8 @@ class HeldStep(unittest.TestCase):
 
     def test_over_acp_the_note_is_taskuarys_never_the_owners(self):
         got = []
-        sess = SimpleNamespace(sid='run1', acp=True, alive=True, task_id=self.tid, waiting=lambda: True, status_tail=lambda n=8: [],
-                               prompt=lambda text, brief=False, shown=None, done=None: got.append((text, brief)),
+        sess = SimpleNamespace(sid='run1', acp=True, alive=True, task_id=self.tid, waiting=lambda: True, status_tail=lambda n=8: [], taking=set(),
+                               prompt=lambda text, brief=False, shown=None, done=None: (got.append((text, brief)), done(True)),
                                say=lambda *a, **k: self.fail('an approval note went in as an owner prompt'))
         with mock.patch.dict(term.SESSIONS, {'run1': sess}, clear=True): self.approve(sess)      # ...by the one road in (general.to_agent)
         until(lambda: got, 5)
@@ -185,8 +185,8 @@ class EveryYesCarriesOn(unittest.TestCase):
         no owner line in it and `brief` unset - drawn in the coding chat as a "You" bubble, the 2026-11-09 complaint ("i hit approve why was
         this then an input on the right side??") on the one road every approval now takes."""
         got = []
-        sess = SimpleNamespace(sid='run1', acp=True, alive=True, task_id=self.tid, waiting=lambda: True, status_tail=lambda n=8: [],
-                               prompt=lambda text, brief=False, shown=None, done=None: got.append((text, brief, shown)))
+        sess = SimpleNamespace(sid='run1', acp=True, alive=True, task_id=self.tid, waiting=lambda: True, status_tail=lambda n=8: [], taking=set(),
+                               prompt=lambda text, brief=False, shown=None, done=None: (got.append((text, brief, shown)), done(True)))
         rv = self.action({'action': 'comment_issue', 'body': 'Fixed.'})
         with mock.patch.dict(term.SESSIONS, {'run1': sess}, clear=True), \
              mock.patch.object(proposals, 'execute', return_value={'commented': 'northwind/ledger#7', 'url': SAID}):
@@ -313,7 +313,7 @@ class ParkedOnItsOwnQuestion(unittest.TestCase):
 
     def test_over_acp_it_is_a_prompt_marked_taskuarys(self):
         got = []
-        sess = self.parked(acp=True, prompt=lambda text, brief=False, shown=None, done=None: got.append((text, brief)),
+        sess = self.parked(acp=True, taking=set(), prompt=lambda text, brief=False, shown=None, done=None: (got.append((text, brief)), done(True)),
                            say=lambda *a, **k: self.fail("Taskuary's note went in as the owner's prompt"))
         with mock.patch.dict(term.SESSIONS, {'a': sess}, clear=True):
             self.asked(sess)
@@ -1097,7 +1097,7 @@ class ASendIsSaidByItsCard(unittest.TestCase):
             merge = acted_card(self.s, self.tid, then)
             self.s.add_comment(self.tid, 'assistant', general.ASSISTANT_TYPE, f'The merge is set up ({then}).')
             told = []
-            with mock.patch.object(general, 'start_session', return_value=SimpleNamespace(send_prompt=lambda text, **k: told.append(text))), \
+            with mock.patch.object(general, 'start_session', return_value=SimpleNamespace(send_prompt=lambda text, **k: [(k.get('on_ask') or str)(), told.append(text)])), \
                  mock.patch.object(general, 'handles', return_value=True):
                 self.assertEqual(approved(self.s, merge), 'woke')
                 until(lambda: told, 5)

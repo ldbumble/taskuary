@@ -102,5 +102,6 @@ def index() -> str: return '; '.join(f'{k} ({w() if callable(w) else w})' for k,
 def read(topic: str) -> str:
     "One guide's text. ValueError names the ones there are, so the next call is the right one."
     t = str(topic or '').strip().lower()
+    t = next((w for w in t.split() if w in GUIDES), t)       # ...asked in a few words ('propose command local git'): the guide one of them names
     if t not in GUIDES: raise ValueError(f'no guide {topic!r} - one of: {index()}')
     return GUIDES[t][1]()

@@ -296,9 +296,10 @@ def check_task(store, task_id: int) -> dict:
     finish teh job ... it should follow thorugh"; locked rule 3): it ended its turn on "merge once the checks pass" and nothing told it they had.
     By the road every event takes (general.event_in), all that came in at one read in one event, each verdict of a commit once - a rerun's too. News is
     what its agent has not seen: checks seen running that ended, a verdict that changed, or one it never looked at (_unseen). `owed`: news not told yet
-    - a card or a question of his waits, or the day's ceiling - told at a later read."""
-    from . import batch, checkback, general, github
-    seen = dict(record(store, task_id).get('checks') or {}); was, news, state, heads, over, dark = dict(seen), [], 'none', [], [], []
+    - a card or a question of his waits, or the day's ceiling, which is said on the task as it holds it - told at a later read; checkback.BOOT while this
+    run of the app hands it over, so one it closed on is owed still."""
+    from . import batch, brainroute, cardqueue, checkback, general, github
+    seen = dict(record(store, task_id).get('checks') or {}); was, news, state, heads, over, dark, new = dict(seen), [], 'none', [], [], [], False
     of = {f'{p[0]}#{p[1]}'.lower(): i.get('Sha') or '' for i in store.batch_items(task_id) if (p := batch.pull(i.get('Link')))}     # ...the commit its item stood at as they were read (pending)
     for w in watched(store, task_id):
         k, old = w['key'], seen.get(w['key']) or {}
@@ -322,11 +323,12 @@ def check_task(store, task_id: int) -> dict:
                     and not general.working(store, task_id): dark.append((k, f'- {k}: {str(e)[:200]}'))
             continue
         if old.get('sha') != pr['sha'] or old.get('state') == 'none': old = {}
+        if old.get('owed') == checkback.BOOT: continue                         # ...being handed over now, by another read of it
         state = 'pending' if ck['pending'] else ck['state']
         seen[k] = {'sha': pr['sha'], 'state': state, **({'of': of[k]} if k in of else {})}
         if state in ('pending', 'none'): continue
         if old.get('owed') or old.get('state') == 'pending' or (old and state != old['state']) or (not old and _unseen(store, task_id, w.get('number'), ck.get('at'))):
-            seen[k]['owed'] = True; news.append((k, w, pr['sha'], ck))
+            seen[k]['owed'] = True; news.append((k, w, pr['sha'], ck)); new = new or not old.get('owed')
     # WHAT IS SAID AND THE RECORD THAT IT WAS LAND TOGETHER, OR NEITHER: two reads at once (the sync, his own look) say it once, and a task closed while
     # GitHub was read is told nothing and stays closed - what it would have heard stays owed
     with store.one_write():
@@ -335,7 +337,7 @@ def check_task(store, task_id: int) -> dict:
         news, dark, over = ([x for x in xs if at(x) not in moved] for xs, at in ((news, lambda x: x[0]), (dark, lambda x: x[0]), (over, lambda x: x[0]['key'])))
         if (store.get_task(task_id) or {}).get('Status') in ('done', 'dropped'): dark, news = [], []
         if told := bool(news) and checkback.may_speak(store, task_id):
-            for k, *_ in news: seen[k].pop('owed')
+            for k, *_ in news: seen[k]['owed'] = checkback.BOOT
         for k, _ in dark: seen[k] = {**seen[k], 'said': True}          # ...a record of its own: `was` holds the one it had, and what moved is what is kept
         if {**now, **seen} != now: _keep(store, task_id, {**rec, 'checks': {**now, **seen}})
         # ...no event of the agent's work, so it wakes nobody (locked rule 3): on the task, back in front of him, and heard by its next turn
@@ -343,11 +345,16 @@ def check_task(store, task_id: int) -> dict:
             said = "GitHub's checks could not be read, so nothing here knows whether they passed:\n" + '\n'.join(x for _, x in dark)
             general.nobody(store, task_id, said, 'ci', 'its checks could not be read'); general.untold(store, task_id, said, None)
     for w, pr in over: pr_ended(store, task_id, w, pr)
-    if not told: return {'state': state, 'told': False}
     said = '\n'.join(_checks_said(*x[1:]) for x in news)
+    if not told:
+        if new and (held := brainroute.auto_held(store)) and cardqueue.row_over(store, task_id): general.nobody(store, task_id, f'{said}\n\nIts agent is told later: {held}.', 'ci', 'its checks are in')
+        return {'state': state, 'told': False}
     how = general.event_in(store, task_id, said, 'ci', start=True)
     if how == 'failed': general.untold(store, task_id, said, None)        # ...marked told above: its next turn hears it
     if not how: general.nobody(store, task_id, said, 'ci', 'its checks are in')
+    # ...OWED UNTIL IT IS HANDED OVER, and only then no more: struck off first, a verdict the app closed on was in no event and never read again
+    now = record(store, task_id); checks = now.get('checks') or {}
+    _keep(store, task_id, {**now, 'checks': {k: {x: y for x, y in v.items() if x != 'owed' or y != checkback.BOOT} for k, v in checks.items()}})
     store.audit('task', task_id, 'checks_in', 'ci', detail={'on': {k: ck['state'] for k, _, _, ck in news}, 'how': how})
     return {'state': state, 'told': bool(how)}
 

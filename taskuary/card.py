@@ -895,7 +895,7 @@ def _todos(store, rid, named: bool = False) -> set:
 # post and ticked "post on X" at once, and the task read done while nothing had gone): ticked by `went` as that card's press goes, never by his
 # no. ONE card, not the turn's every card (a turn of two letters: his no on one and Send on the other ticked it) - the one whose `todo` names
 # it, else the newest raised beside it (with its bulk rows, one card)
-def tie(store, tid, todo: str, since: float) -> list:
+def tie(store, tid, todo: str, since: float = 0) -> list:
     """The card a call of the agent's raised on task `tid` (cardrow.ASKED) that still waits and does to-do `todo`: its rows' ids, [] for none. The one that
     names it, whichever turn raised it - a turn begun after its card (a restart, a dropped connection) ticked at once; one that names none does only what
     is ticked in its own turn, begun at `since` (epoch): an old letter held every later tick, and ticked it as it went. One that names another to-do does that."""

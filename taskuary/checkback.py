@@ -111,6 +111,13 @@ def cancel(store, tid: int, actor: str = 'owner') -> dict:
     return {'ok': True, 'cancelled': True}
 
 
+def held(store, task) -> str:
+    "Why the check-back due on `task` has not come: the day's ceiling for what starts by itself (brainroute.auto_held) - what its chip says; '' where nothing holds it so."
+    from . import brainroute
+    at = (of_task(task) or {}).get('at')
+    return brainroute.auto_held(store) if at and at <= _stamp() else ''
+
+
 def may_speak(store, tid) -> bool:
     """May an event Taskuary itself brings - a check-back come due, GitHub's checks in - reach the task's agent now? Not past the day's ceiling for what
     nobody asked for, and never while a card of his or its agent's question to him waits (locked rules 3 and 4): it would be read as his answer."""

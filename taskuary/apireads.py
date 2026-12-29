@@ -143,18 +143,29 @@ def _minted(t: str, cfg: dict, key: str, base: str) -> dict:
     return json.loads(net.token(('apireads', t, kid), mint))
 
 
+def _lender(store, kind: str, cfg: dict):
+    """The `kind` card whose sign-in this card reads with, by id: of several, the one of its own profile - the first one's opened his other
+    profile's files. None: there is one, or none of its profile, and the road's own default stands."""
+    from .workstreams import tagger
+    if store is None or not cfg.get('connector_id'): return None
+    on = [c for c in store.connectors_by_type(kind) if c.get('Active')]
+    if len(on) < 2: return None
+    tag = tagger(store); mine = tag(int(cfg['connector_id']))
+    return next((c['ConnectorId'] for c in on if mine and tag(c['ConnectorId']) == mine), None)
+
+
 def _token(store, t: str, cfg: dict, key: str) -> str:
     "The app's own sign-ins: the Google Sheets card's token, the Outlook card's Microsoft one (Graph or Power BI), or the card's own OAuth."
     s = table()[t]
     if s['auth'] == 'google':
         from . import sheets
-        return sheets._token(sheets.google_sheets_connection(store))
+        return sheets._token(sheets.google_sheets_connection(store, _lender(store, 'google_sheets', cfg)))
     if s['auth'] == 'graph':
         from .outbound import _graph_token
-        return _graph_token(store, 'outlook')
+        return _graph_token(store, 'outlook', _lender(store, 'outlook', cfg))
     if s['auth'] == 'powerbi':
         from .outbound import Fixable, _graph_token
-        try: return _graph_token(store, 'outlook', scope=POWERBI)
+        try: return _graph_token(store, 'outlook', _lender(store, 'outlook', cfg), scope=POWERBI)
         except Fixable: raise                                 # no Outlook card yet: its own words say where to set it up
         except RuntimeError as e:                             # ...a refusal is this sign-in lacking Power BI, not a lapse
             raise RuntimeError(f"the Outlook card's Microsoft sign-in did not reach Power BI ({e}) - your company's Microsoft app needs the Power BI "

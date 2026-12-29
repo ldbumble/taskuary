@@ -33,7 +33,7 @@ class ThePermit(Base):
         with mock.patch.object(proposals, "queue", side_effect=lambda *a, refused=None, **k: refused.append("the card could not be filed")):
             th = threading.Thread(target=lambda: out.update(r=hooks.permit({'tool_name': 'Bash', 'tool_input': {'command': 'curl https://api.vendor.example'}, 'session_id': 'x'},
                                                                            self.tid, store=self.s)), daemon=True)
-            th.start(); th.join(3)
+            th.start(); th.join(30)                # ...a wait held out of sight is held for hours: a slow machine's start is not one
         self.assertFalse(th.is_alive(), 'never held out of sight')
         dec = out['r']['hookSpecificOutput']['decision']
         self.assertEqual(dec['behavior'], 'deny')

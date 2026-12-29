@@ -309,8 +309,8 @@ def test_words_typed_while_it_works_go_into_the_turn_where_the_adapter_steers(wo
     t = open_(s, tid, repo, seed='look at the totals')
     assert until(lambda: t.in_turn) and t.steerable()
     out = waitroom.add(s, tid, 'also the tax line', 'owner')
-    assert (out['delivered'], out['state']) == (1, 'steered') and s.waiting_notes(tid) == []
-    assert idle(t)
+    assert (out['delivered'], out['state']) == (1, 'steered')
+    assert idle(t) and until(lambda: s.waiting_notes(tid) == [])                    # ...handed over as the turn took it
     said = [x for k, x in t.history if k == 'said'][-1]
     assert 'steered:' in said and 'also the tax line' in said and 'turn=1' in said and t.turns == 1
     ups = [u for u in codingchat.acp_updates(tid, t.sid) if u['sessionUpdate'] == 'user_message_chunk']
@@ -1082,3 +1082,103 @@ def test_what_a_turn_was_handed_stays_owed_when_its_prompt_never_went(world, mon
     t = open_(s, tid, repo, seed='comment the totals')
     until(lambda: not t.busy, 20)
     assert nid in [e['id'] for e in events.pending(s, tid)], 'what the turn was handed is still owed: its prompt never went'
+
+
+@pytest.mark.parametrize('ok, words', [(False, '`git push origin main` was not run - he said no: wrong branch'), (False, 'It ran by his press: pushed abc123')])
+def test_what_came_of_a_held_step_reaches_a_coding_turn_at_work(world, monkeypatch, ok, words):
+    """The loop review, 2026-12-28: a chat's turn is steered with what a no said (agents.turn_gate), and the coding road's own copy of that gate had no
+    steer: an ACP answer has no words, so a push his press DID read as declined and the agent went on working from that until its next turn."""
+    from taskuary import acp, events, gate
+    s, tid, repo = world
+    monkeypatch.setenv('FAKE_ACP_STEER', '1'); monkeypatch.setenv('FAKE_ACP_STEER_HOLD', '1'); monkeypatch.setenv('FAKE_ACP_STEER_ECHO', '1')
+    monkeypatch.setenv('FAKE_ACP_ASK', 'git push origin main'); monkeypatch.setenv('FAKE_ACP_AFTER', '1.5')
+    steers, real = [], acp.ACPClient.steer
+    monkeypatch.setattr(acp.ACPClient, 'steer', lambda self, x, *a, **k: (steers.append(x), real(self, x, *a, **k))[1])
+    monkeypatch.setattr(gate, 'waited', lambda tc, ctx, **k: (ok, words))
+    monkeypatch.setattr(gate, 'tool_call', lambda tc, c: (c.__setitem__('wait', 'tok1'), (gate.HELD, 'held for his press'))[1])
+    t = open_(s, tid, repo, seed='push it'); assert idle(t)
+    assert len(steers) == 1 and words in steers[0], steers
+    assert not [e for e in events.pending(s, tid) if words in str(e.get('text'))], 'heard in its turn - never again at the next'
+    assert not [u for u in codingchat.acp_updates(tid, t.sid) if u['sessionUpdate'] == 'user_message_chunk' and words in u['content']['text']], 'its echo is no line of the chat'
+
+
+def test_a_coding_command_its_sandbox_refused_is_said_so_into_the_turn(world, monkeypatch):
+    "...and what the sandbox's own refusal means, which the coding road never said at all: once a turn, by the same builder (agents.turn_gate)."
+    from taskuary import sandbox
+    s, tid, repo = world
+    monkeypatch.setenv('FAKE_ACP_HANG', '1'); monkeypatch.setenv('FAKE_ACP_STEER', '1'); monkeypatch.setenv('FAKE_ACP_STEER_HOLD', '1')
+    t = open_(s, tid, repo, seed='start the server'); assert until(lambda: t.in_turn)
+    got = []; monkeypatch.setattr(t.client, 'steer', lambda w, *a: got.append(w) or 'injected'); monkeypatch.setattr(sandbox, 'on', lambda: True)
+    for i in range(2): t._update({'sessionUpdate': 'tool_call_update', 'toolCallId': f'c{i}', 'status': 'failed', 'rawOutput': 'Error: listen EACCES: permission denied 0.0.0.0:3000'})
+    assert until(lambda: got) and len(got) == 1 and 'listen EACCES' in got[0]
+
+
+@pytest.mark.parametrize('who', ['owner', 'router'])
+def test_what_came_in_as_its_adapter_died_goes_to_the_next_session(world, monkeypatch, who):
+    """The loop review, 2026-12-28: a note steered into a turn was marked handed over as it was sent; the adapter died under the steer, and it was in no
+    turn and no longer waiting - lost, with nothing said. It is handed over only as its agent takes it."""
+    from taskuary import acp
+    s, tid, repo = world
+    monkeypatch.setenv('FAKE_ACP_STEER', '1'); monkeypatch.setenv('FAKE_ACP_HANG', '1')
+    t = open_(s, tid, repo, seed='go'); assert until(lambda: t.in_turn)
+    heard = []; monkeypatch.setattr(waitroom, 'reopen_coding', lambda st, i, notes, said, **k: heard.append(said) or 'seeded')
+    def steer(self, x, *a, **k): self.p.kill(); time.sleep(.4); raise acp.ACPAgentError('gone')
+    monkeypatch.setattr(acp.ACPClient, 'steer', steer)
+    if who == 'owner': general.take_line(s, tid, 'use the other column', line_id='l1')
+    else: general.to_agent(s, tid, 'the importer check failed', 'router')
+    assert until(lambda: not t.alive)
+    s.update_task(tid, {'Status': 'in_progress'}, 'owner')
+    assert until(lambda: heard or waitroom.deliver(s, tid).get('delivered'))
+    assert sum(('use the other column' if who == 'owner' else 'the importer check failed') in x for x in heard) == 1, heard
+
+
+def test_a_prompt_its_pipe_would_not_take_ends_the_turn_and_says_so(world, monkeypatch):
+    "The loop review, 2026-12-28: the write failed with an OSError, the session's thread died on it, and the task read \"working\" - Stop did nothing, his next line waited for good."
+    from taskuary import acp
+    s, tid, repo = world
+    t = open_(s, tid, repo, seed=''); assert until(lambda: t.client and not t.busy)
+    real = acp.ACPClient._send
+    monkeypatch.setattr(acp.ACPClient, '_send', lambda self, m: (_ for _ in ()).throw(BrokenPipeError('closed')) if m.get('method') == 'session/prompt' else real(self, m))
+    t.prompt('fix the tax rows')
+    assert until(lambda: not t.alive and not t.busy)
+    assert until(lambda: general.CARRY_ON in json.dumps(chatlog.serve(s, tid), default=str)) and not general.working(s, tid)
+
+
+def test_an_error_no_road_foresaw_ends_the_turn_and_his_next_line_runs(world, monkeypatch):
+    "...and so is any other: a fresh start its wall held raised past the turn, and the session's one thread was gone under a chat that read \"working\"."
+    from taskuary import acp
+    s, tid, repo = world
+    t = open_(s, tid, repo, seed=''); assert until(lambda: t.client and not t.busy)
+    real, n = acp.ACPClient.prompt, []
+    monkeypatch.setattr(acp.ACPClient, 'prompt', lambda self, *a, **k: real(self, *a, **k) if n else n.append(1) or (_ for _ in ()).throw(RuntimeError('the wall is still going on')))
+    t.prompt('fix the tax rows'); assert idle(t, 1) and t.alive
+    assert until(lambda: 'the wall is still going on' in json.dumps(chatlog.serve(s, tid), default=str))
+    t.prompt('try again'); assert idle(t, 2) and 'try again' in [x for k, x in t.history if k == 'said'][-1]
+
+
+@pytest.mark.parametrize('how', ['error', 'exit'])
+def test_a_turn_that_failed_is_filed_whether_or_not_its_adapter_lived(world, monkeypatch, tmp_path, how):
+    "The loop review, 2026-12-28: an adapter that died mid-turn was read as gone before its turn's end was filed, so a routine's run waited on it for good."
+    s, tid, repo = world; ends = []
+    monkeypatch.setattr(turnend, '_routine', lambda st, i, said, failed=None: ends.append(failed))
+    (sc := tmp_path / 'sc.json').write_text(json.dumps([{'when': 'break now', **({'exit': 3} if how == 'exit' else {'error': 'Internal error: API Error: 529 Overloaded'})}]))
+    monkeypatch.setenv('FAKE_ACP_SCRIPT', str(sc))
+    t = open_(s, tid, repo, seed='break now')
+    assert until(lambda: ends) and until(lambda: not t.busy) and ends == [True] and t.alive == (how == 'error')
+
+
+@pytest.mark.parametrize('times', [1, 99])
+def test_a_conversation_that_would_not_open_just_now_is_opened_again_before_it_is_given_up(world, monkeypatch, times):
+    """The loop review, 2026-12-28: any error of a resume - a busy file - threw the conversation away and told him it was gone. It is opened once more; one
+    that still will not open lets his task go on afresh, and says that, never "gone"."""
+    from taskuary import acp
+    s, tid, repo = world; real, n = acp.ACPClient.request, []
+    monkeypatch.setenv('FAKE_ACP_RESUME', '1')
+    def request(self, m, *a, **k):
+        if m == 'session/resume' and not n.append(1) and len(n) <= times: raise acp.ACPAgentError('session/resume: Internal error - EBUSY: resource busy or locked')
+        return real(self, m, *a, **k)
+    monkeypatch.setattr(acp.ACPClient, 'request', request)
+    t = open_(s, tid, repo, seed='carry on with the totals', resume='sess_old'); assert idle(t) and t.alive
+    said, notes = [x for k, x in t.history if k == 'said'][-1], [c['Body'] for c in s.list_comments(tid)]
+    assert 'carry on with the totals' in said and len(n) == 2 and agents.GONE_LINE not in notes
+    assert (t.ext_id == 'sess_old', agents.SHUT_LINE in notes) == ((True, False) if times == 1 else (False, True)), (t.ext_id, notes)

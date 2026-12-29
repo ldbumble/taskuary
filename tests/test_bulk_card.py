@@ -109,6 +109,8 @@ def test_bulk_send_hands_one_followup_decision_to_the_agent():
     assert bulkcard.summary(s, out['batch'], st).count('check_back') == 1
     rids = [r['ReviewId'] for r in bulkcard.rows(s, out['batch'])]
     assert bulkcard.answer(s, rids)['next'].count('check_back') == 1
+    s._exec("UPDATE review SET Status='edited', FinalText='Tuesday, not Monday.' WHERE ReviewId=?", (rids[1],))
+    assert ['What went: "Tuesday, not Monday."' in x['done'] for x in bulkcard.answer(s, rids)['results']] == [False, True, False], 'only his edit is news'
 
 
 def test_a_bulk_card_and_a_run_of_cards_stand_alike_on_a_coding_task_and_a_chat_task():

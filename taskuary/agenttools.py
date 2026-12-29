@@ -93,7 +93,7 @@ TOOLS = {
                              "earlier tasks SETTLED - the id found, the route that worked, the account used. A task comes as it stands now: "
                              "its state, each card waiting on him with its words, what last went. All words must match. "
                              "A single TQ-1234 reference includes recent agent answers from that run. No `query`: his open tasks. Read-only.",
-                     _S({'query': _STR}), ('GET', '/api/search')),
+                     _S({'query': _STR, 'limit': _INT}), ('GET', '/api/search')),
     'past_work': ('read', "Search the owner's past work by words or meaning: the Hub's notes from earlier work, his open and closed tasks "
                           "(each with how it ended and the repository it was worked in) and his repositories, each with what it is and how to "
                           "open it more. Read-only.", _S({'query': _STR}, ('query',)), ('GET', '/api/search')),
@@ -369,7 +369,7 @@ TOOLS = {
                     'done_when': _STR,
                     'keep_open': {'type': 'boolean', 'description': 'routine: stays open'},
                     'show_result': {'type': 'boolean', 'description': 'routine: keep its result until read'},
-                    'how': {'type': 'string', 'enum': list(GIT_HOW)},
+                    'how': {'type': 'string', 'enum': [h for h in GIT_HOW if h != 'push']},      # ...a push is its own `git push`: read where asked, never offered
                     'attach': _ATTACH, 'why': {'type': 'string', 'description': 'what it does, checks made, your advice'}, 'replaces': {'type': 'string', 'description': 'an unsent card: its id, or who it was to'}},
                  'additionalProperties': True}, ('POST', '/api/agent/propose')),
     # ...and THE DOOR TO THE REST (listing, roster): the tools it names, whole and listed from then on; services, skills and routines by words
@@ -1256,6 +1256,16 @@ def _card_answer(store, tid, cand, raised, said):
         if (box := GIVEN.get()) is not None: box.append(receipt)
         else: delivered(store, tid, [receipt])
     return result
+# THE STEP AFTER A CARD NO PRESS OF WHICH FAILED: he said no, it was set aside, or it waits yet. A failed press's step is another (_after_failure),
+# so a step read back from the record tells his answer from a failure by the mark Taskuary itself wrote (his_answer)
+AFTER_NO, CARD_LISTED = 'propose raises a new card where something of it still applies', "my_task lists the task's cards and what came of each"
+def his_answer(text) -> bool:
+    "Is this tool answer a card he declined, set aside or has yet to press? That answers the call: no tool failed (49 of a week's 71 such steps read \"failed\")."
+    try: got = json.loads(text) if isinstance(text, str) and text.lstrip()[:1] == '{' else None
+    except (ValueError, RecursionError): got = None
+    return isinstance(got, dict) and bool(got.get('review') and not got.get('done')) and str(got.get('next') or '').startswith((AFTER_NO, CARD_LISTED))
+
+
 class FailedPress(str):
     """Execution failed after approval: the shared card body, marked so its task records the failure (_failed)."""
 
@@ -1286,7 +1296,7 @@ def came(store, rids, said: str = None, base: dict = None, results: list = None)
     from .wrapup import carries
     rows = [r for r in map(store.get_review, (x for x in rids if isinstance(x, int) and not isinstance(x, bool))) if r]
     rid = rows[0]['ReviewId'] if rows else (base or {}).get('review')
-    lists = "my_task lists the task's cards and what came of each"
+    lists = CARD_LISTED
     if said is None and not any(card.state_of(r) in ('pending', 'pressed') for r in rows):
         return shaped(not_done='the wait at its card ended before what came of it could be given to this call', next=lists, review=rid)
     # ...a card he never answered is no call that went, and why it was set aside is its record's - his line itself where his line did it, from
@@ -1306,11 +1316,11 @@ def came(store, rids, said: str = None, base: dict = None, results: list = None)
             return {'not_done': f'{n} waits for his press - nothing of it went' + (f", carrying {', '.join(has)}" if has else '') + (f' ({what})' if what.startswith('Card ') else ''), 'next': lists}
         if st == 'set_aside':
             why = f'set aside by his line: "{line}"' if line and proposals.greyed_by_line(store, r) else proposals.passed_why(store, r) or 'set aside'
-            return {'not_done': f'{n} was never answered ({why}) - nothing of it went' + (f' ({what})' if what.startswith('Card ') else ''), 'next': 'propose raises what still applies as a new card'}
+            return {'not_done': f'{n} was never answered ({why}) - nothing of it went' + (f' ({what})' if what.startswith('Card ') else ''), 'next': AFTER_NO}
         if st == 'failed':
             return {'not_done': what, 'next': _after_failure(r, n)}
         if st in ('withdrawn', 'declined'):
-            return {'not_done': what, 'next': 'propose raises a new card where something of it still applies'}
+            return {'not_done': what, 'next': AFTER_NO}
         # ...HIS ANSWER TO ITS QUESTION IS SAID IN HIS WORDS (the owner, 2026-12-11: the card's bookkeeping around it - its id, the question echoed
         # as its answer - read as "carry on"): what he picked or wrote on the card, or his line in the chat, which the wait heard (`more`)
         if (a := asks[r['ReviewId']]) is not None: return {'done': events._ask(a) if a else 'He answered in his line.'}
@@ -2019,7 +2029,7 @@ def _call(store, tid: int, name: str, args: dict, doors: dict, skip=()) -> str:
     if name == 'search_tasks':
         from . import search, taskstate
         # ...of its own profile's work alone (search.walled) - with no words, his open tasks (the box's own `status:open`, every one of them)
-        got = search.everything(store, a.get('query') or 'status:open', reader=tid, n=None if a.get('query') else 40)
+        got = search.everything(store, a.get('query') or 'status:open', reader=tid, n=a.get('limit') or (None if a.get('query') else 40))
         # ...and the endings of earlier tasks on those words (search.outcomes): what one already settled is not asked of the owner again
         done = search.says_outcomes(list(filter(search.walled(store, tid), search.outcomes(store, a.get('query', ''), skip=tid))))
         # ...and what EXISTS on those words (ledger.find): an account a task made, a mail that went, an address he gave
@@ -2436,7 +2446,7 @@ def _one_card(store, tid: int, a: dict, doors: dict) -> str:
         was, p = verdicts.unsent(store, tid), {'action': o['action'], **{x: str(a[x]) for x in ('text', 'why') if a.get(x)}}
         return _j(replaced(store, doors, tid, was, doors['propose'](tid, p), a.get('replaces'), 'a new proposal takes its place'))
     if k == 'git' and not GIT_HOW.get(how := str(a.get('how') or '').strip().lower()):
-        if how not in GIT_HOW: raise ValueError(wrong('propose', f"`how` {echo(how)!r} is not one of {', '.join(GIT_HOW)}" if how else '`how` was not given', a, 'how'))
+        if how not in GIT_HOW: raise ValueError(wrong('propose', f"`how` {echo(how)!r} is not one of {', '.join(h for h in GIT_HOW if h != 'push')}" if how else '`how` was not given', a, 'how'))
         return _j(doors['propose_land'](tid, how, str(a.get('why') or '')))
     if k == 'command':
         from . import shellgate
@@ -2460,7 +2470,7 @@ ACT_KIND = {'run_tool': 'system', 'settings': 'setting', 'break_out': 'break_out
 def old_act(a: dict) -> tuple:
     "(the call as its kind takes it, that kind) - a ValueError naming the kinds for an act no agent asks for."
     act = str(a.get('action') or '').strip()
-    if act not in ACT_KIND: raise ValueError(wrong('propose', f"there is no act {echo(act)!r} - what his press does is the card's `kind` (a push or a pull "
+    if act not in ACT_KIND: raise ValueError(wrong('propose', f"there is no act {echo(act)!r} - what his press does is the card's `kind` (a pull "
                                                    "request is kind git with `how`)", a, 'action', 'kind'))
     b, k = {x: v for x, v in a.items() if x not in ('action', 'kind')}, ACT_KIND[act]
     if k == 'git': b = {**b, 'how': next(h for h, x in GIT_HOW.items() if x == ('push_direct' if act in ('push', 'deploy') else act)), **({'text': a['body']} if a.get('body') else {})}
@@ -2866,12 +2876,12 @@ def rpc(msg: dict, run, skip=(), tid=None, told: list = None, store=None) -> dic
         from .redact import scrub, scrub_json
         had = set(found_on(tid))
         ends = at_work(store, tid, name, args, p.get('_meta'))
-        schema_error = False
+        schema_error, why = False, None
         def invoke():
-            nonlocal schema_error
+            nonlocal schema_error, why
             try: return run(name, args)
-            except SchemaError:
-                schema_error = True
+            except Exception as e:
+                schema_error, why = isinstance(e, SchemaError), gatewayhealth.safe(gatewayhealth.reason, e)
                 raise
         try: said, bad = reply(name, invoke, args)
         except BaseException as e:
@@ -2880,11 +2890,11 @@ def rpc(msg: dict, run, skip=(), tid=None, told: list = None, store=None) -> dic
         if ends: ends(said, bad)
         out = ok({'content': [{'type': 'text', 'text': scrub(said) if bad else scrub_json(said)},
                               *({'type': 'image', 'data': b, 'mimeType': m} for m, b in getattr(said, 'pictures', ()))], 'isError': bad})
-        gatewayhealth.safe(gatewayhealth.outcome, tid, name, said, bad)
+        gatewayhealth.safe(gatewayhealth.outcome, tid, name, said, bad, why)
         if schema_error: gatewayhealth.safe(gatewayhealth.flag, tid, 'schema_error')
         # A rejected input can load an eligible built-in's schema. No retry or grant.
         refresh = schema_error and name != 'run_system' and FIND not in skip and tid and name not in had
-        if refresh or (not bad and not unsuccessful(said)):
+        if refresh or (not bad and not unsuccessful(said) and not his_answer(said)):
             me = args.get(TYPED) if name == 'run_system' and isinstance(args, dict) and args.get(TYPED) else name
             if me not in CORE:
                 note_found(tid, [me])
@@ -2951,7 +2961,7 @@ def unsuccessful(text) -> bool:
     if not text.startswith('{'): return False
     try: data = json.loads(text)
     except (ValueError, RecursionError): return False
-    return data.get('ok') is False or bool(data.get('not_done') and not data.get('done'))
+    return data.get('ok') is False or bool(data.get('not_done') and not data.get('done')) and not his_answer(text)
 
 
 def reply(name: str, go, args: dict = None) -> tuple:
@@ -3231,7 +3241,7 @@ def relayed(task_id, t: str) -> str:
 def relays(store, task_id) -> list:
     "The vendor servers task `task_id`'s agent reaches through Taskuary (remotemcp.held), by name."
     from . import remotemcp
-    return [c['Type'] for c in remotemcp.held(store, int(task_id))] if store is not None and str(task_id or '').isdigit() else []
+    return list(remotemcp.held(store, int(task_id))) if store is not None and str(task_id or '').isdigit() else []
 def stranger_config(task_id) -> str:
     "A stranger's session's: its token, bound to this task (terminal.stranger_env) - STRANGER_TOOLS only."
     from . import config
@@ -3267,10 +3277,14 @@ def card_argv(cli: str, task_id, argv: list) -> list:
                 out += [a] if a != '--disallowedTools' else [a, nxt]
             return [*out, '--mcp-config', stranger_config(task_id), '--strict-mcp-config', '--allowedTools', ','.join(f'mcp__{SERVER}__{t}' for t in STRANGER_TOOLS)]
         return [*argv, '-c', f'mcp_servers.{SERVER}.url="{url(task_id)}"', '-c', 'mcp_servers.%s.env_http_headers={"X-Taskuary-Token"="%s"}' % (SERVER, guard.AGENT_ENV),
-                '-c', f'mcp_servers.{SERVER}.tool_timeout_sec={HELD_FOR}', '-c', f'mcp_servers.{SERVER}.default_tools_approval_mode="approve"']
+                '-c', f'mcp_servers.{SERVER}.tool_timeout_sec={HELD_FOR}', '-c', f'mcp_servers.{SERVER}.default_tools_approval_mode="approve"', *_WAITED]
     except Exception as e: raise unwired(cli, e) from e
 
 
+# CODEX WAITS FOR OUR TOOLS BEFORE IT ASKS ITS MODEL ANYTHING (measured 2026-12-28, Codex 0.170 on `exec` and over ACP): a server that answered 3
+# seconds late was left out of the first request without a word, and the model told the owner it had no browser and no way to post. Required, Codex
+# waits for it; one that never answers fails the start, which is tried again and then said (agents.run_cli) - never a session without its tools
+_WAITED = ['-c', f'mcp_servers.{SERVER}.required=true', '-c', f'mcp_servers.{SERVER}.startup_timeout_sec=60']
 def codex_args(task_id, via=()) -> list:
     """Codex's own spelling (`-c mcp_servers.<name>...`, verified on codex-cli 0.164, 2026-10-25): the URL, and the headers read from
     the session's env (env_http_headers), so nothing secret is on the command line.
@@ -3295,7 +3309,7 @@ def codex_args(task_id, via=()) -> list:
     # ...and each vendor server Taskuary holds the sign-in to, at our door (relayed): its calls are judged there, so Codex asks nothing either
     one = lambda n, u: ['-c', f'mcp_servers.{n}.url="{u}"', '-c', f'mcp_servers.{n}.env_http_headers={hdrs}',
                         '-c', f'mcp_servers.{n}.tool_timeout_sec={HELD_FOR}', '-c', f'mcp_servers.{n}.default_tools_approval_mode="approve"']
-    return codex_roots([*one(SERVER, url(task_id)), *(a for t in via for a in one(t, relayed(task_id, t))), *harness.tool_args(), *box, *cat],
+    return codex_roots([*one(SERVER, url(task_id)), *_WAITED, *(a for t in via for a in one(t, relayed(task_id, t))), *harness.tool_args(), *box, *cat],
                        outputs.env_folder(task_id) or outputs.folder(int(task_id)))
 
 

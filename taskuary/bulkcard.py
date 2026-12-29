@@ -283,7 +283,7 @@ def answer(store, rids) -> dict | None:
     cards `rids` in one go is answered once they are settled - how many went, and under `results` each item in the order given, named (its
     command, whom it goes to, what it does) with what came of it as its own card's record has it (card.view): done, or not done with why
     and the way on. None for a call that raised one card."""
-    from . import card, cardqueue
+    from . import card, cardqueue, events
     from .proposals import cut
     rs = [r for r in map(store.get_review, sorted(x for x in rids if isinstance(x, int) and not isinstance(x, bool))) if r]
     if len(rs) < 2 or not any(r.get('Batch') for r in rs): return None
@@ -295,6 +295,8 @@ def answer(store, rids) -> dict | None:
         v = card.view(store, r); said = cut(f"{name(r)}: {v['words']}", 400)
         if fs := card.facts(store, r['ReviewId']): said += f" Taskuary changed: {'; '.join(fs)}"      # ...whole, beside the cut (agenttools.came's)
         state = card.result_state(r)
+        # ...and the words that went where he changed them, as a single card's answer has them (events._card): they are not the ones it wrote
+        if state == 'done' and r.get('Status') == 'edited' and (w := cardqueue.went(r)): said += f' What went: "{events._flat(w)}"'
         if state == 'done': res.append({'done': said}); continue
         next_ = {'pending': WAITS, 'declined': HIS_NO, 'unconfirmed': card.CHECK_OUTCOME,
                  'pressed': 'execution in progress', 'handed': 'approved, awaiting execution'}.get(state, AGAIN)

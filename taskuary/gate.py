@@ -412,8 +412,8 @@ def own_tool(server: str) -> bool:
 def at_our_door(server: str) -> bool:
     """Is this a vendor's MCP server an agent reaches only through Taskuary (remotemcp.rpc - no agent's config holds one any other way,
     sandboxsetup): each call of it is judged at that door, as a connector's is, and is never a second card here."""
-    from .remotemcp import MCPS
-    return server in MCPS
+    from .remotemcp import type_of
+    return bool(type_of(server))
 
 
 def _mcp(store, cli: str, server: str, tool: str, tid=None, args=None) -> tuple:

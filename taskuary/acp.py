@@ -57,8 +57,12 @@ class DiedMidTurn(ACPAgentError, PartWay):
 
 class CutShort(ACPAgentError, PartWay):
     """A turn its adapter cancelled itself at a no (codex-acp's only reject, `cancel`, where a call asks to leave its workspace) that it could not
-    go on from - his no on a card, or CARRY_MAX of Taskuary's own - and no Stop of his: stopped part-way at that step, in the sentence for it
+    go on from - his no on a card, or one of Taskuary's own it only asked for again - and no Stop of his: stopped part-way at that step, in the sentence for it
     (clipool.ended_early), never filed as an answer on its half sentence."""
+
+
+class NoAnswer(ACPAgentError):
+    "A request the agent had not answered in its time: what came of it is not known - never read as its no."
 
 
 class ACPStartError(ACPAgentError):
@@ -110,10 +114,6 @@ def _why(err) -> str:
     msg, d = str(err.get('message') or err), err.get('data')
     why = str((d.get('details') or d.get('message') or '') if isinstance(d, dict) else d or '').strip()
     return f'{msg} - {why}' if why and why not in msg else msg
-
-
-CARRY_MAX = 3                            # turns its adapter cancelled at a no of ours that one turn goes on from (prompt) - an agent that asks only
-                                         # for what is refused stops there, part-way, said so (CutShort)
 
 
 class ACPClient:
@@ -244,13 +244,18 @@ class ACPClient:
         return ' - '.join(x for x in (f'exit code {code}' if code is not None else '', tail) if x)
 
     def request(self, method, params=None, timeout=None, sent=None):
+        """The agent's answer to `method`. EVERY WAY IT CAN FAIL IS AN ACPAgentError, IN WORDS: a pipe that would not take it is an agent that is gone,
+        and no answer in time is said so - a bare OSError or queue.Empty passed every reader of a failed turn, and its chat read "working" for good."""
         with self._idlock: self._id += 1; mine = self._id; q = self._waiters[mine] = queue.Queue()
+        wait = timeout or self.timeout
         try:
-            if not self._alive: q.put(None)
-            else:
-                self._send({'jsonrpc': '2.0', 'id': mine, 'method': method, **({'params': params} if params else {})})
-                if sent: sent()                           # ...once it is on its way: a cancel then is this request's (prompt)
-            m = q.get(timeout=timeout or self.timeout)
+            on = self._alive
+            if on:
+                try: self._send({'jsonrpc': '2.0', 'id': mine, 'method': method, **({'params': params} if params else {})})
+                except (OSError, ValueError) as e: logger.warning(f'acp: {method} could not be written to the agent - {e}'); self.close(); on = False
+            if on and sent: sent()                        # ...once it is on its way: a cancel then is this request's (prompt)
+            try: m = q.get(timeout=wait) if on else None
+            except queue.Empty: raise NoAnswer(f'no answer to {method} in {wait:g}s{self._said()}') from None
             if m is None:
                 err = self._last_words()
                 # ...a turn it died holding is said as a chat CLI's that died mid-turn (clipool.MID_TURN): one sentence for one fact, whatever the agent
@@ -268,7 +273,6 @@ class ACPClient:
         try:
             r = self.request('initialize', {'protocolVersion': VERSION, 'clientCapabilities': CLIENT_CAPS,
                                             'clientInfo': {'name': 'taskuary', 'version': '1'}}, timeout=90) or {}
-        except queue.Empty: raise ACPStartError(f'no answer to initialize in 90s{self._said()}')
         except ACPStartError: raise
         except ACPAgentError as e: raise ACPStartError(str(e)) from e
         self._caps, self._meta = r.get('agentCapabilities') or {}, r.get('_meta') or {}
@@ -329,7 +333,7 @@ class ACPClient:
         and nothing of it joins the conversation. Its updates are muted, as a replay's are. False where it was not taken."""
         outer, self.on_update = self.on_update, None
         try: self.request('session/prompt', {'sessionId': self.session_id, 'prompt': [{'type': 'text', 'text': command.format(title=title)}]}, timeout=30); return True
-        except (ACPAgentError, queue.Empty) as e: logger.info(f'acp: the session was not named - {e}'); return False
+        except ACPAgentError as e: logger.info(f'acp: the session was not named - {e}'); return False
         finally: self.on_update = outer
 
     def option(self, want) -> dict:
@@ -351,8 +355,8 @@ class ACPClient:
         if not o or value in (None, '') or (o.get('options') and not model and value not in self.values(want)): return False
         if o.get('currentValue') == value: return True
         try: r = self.request('session/set_config_option', {'sessionId': self.session_id, 'configId': o['id'], 'value': value}, timeout=60)
-        except ACPAgentError:
-            if model and getattr(self, '_alive', True): return False
+        except ACPAgentError as e:
+            if model and getattr(self, '_alive', True) and not isinstance(e, NoAnswer): return False
             raise
         self.options = (r or {}).get('configOptions') or self.options
         return True
@@ -371,7 +375,7 @@ class ACPClient:
         THE ANSWER IS WHAT IT SAID LAST, after its last tool call - what claude's `result` and codex's last agent_message are on the
         argv road. Its words before are steps in the trace (agents.ACPSteps); joined into the answer they read "I'll list the
         files... There are 3 files" as one reply. All of it when it said nothing after its last call."""
-        said, cut, of, own, tail, note, called = [], [0], [None], [], [], [], [False]     # note: what it wrote as a thought since its last call; tail: the adapter's own lines since the model's last word or call
+        said, cut, of, own, tail, note, called, steps = [], [0], [None], [], [], [], [False], {}     # note: what it wrote as a thought since its last call; tail: the adapter's own lines since the model's last word or call
         self.last_turn, self.refused, self.carry, n0 = {}, '', [], self.cancels
         outer = self.on_update
         t0, first = time.time(), [None]          # ...the wait before the model's first word, in the log (a slow start read, never guessed)
@@ -387,6 +391,7 @@ class ACPClient:
                 own.append(_text_of(u.get('content'))); tail.append(own[-1]); logger.info(f'acp: the adapter said: {own[-1].strip()[:400]}'); return
             if kind in ('agent_message_chunk', 'tool_call', 'plan'): tail.clear()
             if kind in ('tool_call', 'plan'): called[0] = True
+            if kind in ('tool_call', 'tool_call_update'): steps.setdefault(u.get('toolCallId'), {}).update({k: u[k] for k in ('title', 'rawInput') if u.get(k)})
             if kind == 'agent_thought_chunk': note.append(_text_of(u.get('content')))
             elif kind in ('tool_call', 'plan'): note.clear()
             # a message resumed after a tool call is a new paragraph: copilot and devin both stream
@@ -417,13 +422,17 @@ class ACPClient:
                 finally: self._waiters.pop(mine, None)
             return r
         try:
-            r, went = turn(blocks(text, getattr(self, '_caps', None)), sent), 0
+            r, known = turn(blocks(text, getattr(self, '_caps', None)), sent), set()
             # A REFUSED STEP IS THE STEP'S ANSWER, NEVER THE TURN'S END (the owner, 2026-12-14: "why do i keep on getting this?? not acceptable.." -
             # an unattended routine's turn ended at "a step that was not run" on a hard rule of Taskuary's, its words never heard): where the only
             # reject its adapter offered cancelled the turn (codex-acp's `cancel`), the same session goes on, once per refusal, from what that
             # refusal said - the gate's own words, as the step's answer the adapter had no field for. His Stop, or his no, still ends it (no carry)
-            while r.get('stopReason') == 'cancelled' and self.cancels == n0 and self.carry and went < CARRY_MAX and self._alive:
-                words, self.carry, went = '\n\n'.join(self.carry), [], went + 1
+            # ...FOR AS LONG AS ITS AGENT GOES ON: told a no, one that only asks for that same step again - no step it had not already made, no no it
+            # had not already heard - is at its end there, part-way, said so (CutShort). A fact of what it did, never how many it was refused
+            while r.get('stopReason') == 'cancelled' and self.cancels == n0 and self.carry and self._alive:
+                now = {*self.carry, *(json.dumps(x, sort_keys=True, default=str) for x in steps.values())}
+                if now <= known: break
+                known |= now; words, self.carry = '\n\n'.join(self.carry), []; steps.clear()
                 logger.info(f'acp: the turn its adapter cancelled at a no of ours goes on with that no - {words[:200]}')
                 r = turn(blocks(words, getattr(self, '_caps', None)))
         finally:

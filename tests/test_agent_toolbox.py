@@ -1829,7 +1829,17 @@ class TheCardIsNamedOneWay(unittest.TestCase):
         paula = self.email('paula@northwind.example', 'Hi Paula - the dates. Alex', todo=b)
         ray = self.email('ray@northwind.example', 'Hi Ray - the dates too. Alex')
         self.s._exec("UPDATE review SET CreatedAt='2026-01-01 09:00:00' WHERE ReviewId=?", (paula,))
-        self.assertEqual(card.tie(self.s, self.tid, b, time.time() - 60), [paula]); self.assertNotEqual(paula, ray)
+        self.assertEqual(card.tie(self.s, self.tid, b), [paula]); self.assertNotEqual(paula, ray)
+
+    def test_a_to_do_waits_on_the_card_that_waits_though_a_turn_started_after_it(self):
+        """His press on one card woke a turn as the next card went up: the tick beside it read that card as an older turn's, ticked the to-do at
+        once, and his no left it done (once in nine runs, 2026-12-29)."""
+        from taskuary import verdicts
+        b = self.todo('Email Erin the agenda'); er = self.email('erin@northwind.example', 'Hi Erin - the agenda is below. Alex')
+        self.s._exec("UPDATE review SET CreatedAt='2026-01-01 09:00:00' WHERE ReviewId=?", (er,))
+        said, err = tool(self.tid, 'tick', item=b, done=True)
+        self.assertFalse(err, said); self.assertIn('his press', said); self.assertFalse(self.done(b))
+        verdicts.decide(self.s, self.s.get_review(er), 'reject'); self.assertFalse(self.done(b))
 
     def test_the_todo_a_card_does_names_the_email_it_is(self):
         "`slot` folds into `todo`: the to-do an email does is the email triage listed, filled - never a second one beside it."
@@ -1896,7 +1906,7 @@ class TheShapeMakesTheRightCard(unittest.TestCase):
     def test_the_act_is_the_kind_with_its_fields_in_the_schema(self):
         tools = self.listed(); p = tools['propose']['inputSchema']['properties']
         self.assertEqual(set(p['kind']['enum']), {'reply', 'email', 'post', 'routine', 'git', 'setting', 'command', 'break_out', 'forget'})
-        self.assertEqual(set(p['how']['enum']), {'push', 'pr', 'land', 'rebase', 'merge', 'discard', 'comment', 'close'})
+        self.assertEqual(set(p['how']['enum']), {'pr', 'land', 'rebase', 'merge', 'discard', 'comment', 'close'})      # ...a push card is always refused: never offered
         for f in ('routine', 'skill', 'media', 'after_press'): self.assertIn(f, p)
         self.assertNotIn('deploy', p, 'a push is the agent\'s own git push: no deploy field')
         for gone in ('action', 'then'): self.assertNotIn(gone, p)
@@ -2785,9 +2795,7 @@ class EveryToolAnswersInOneShape(TheServer):
             said, err = tool(self.tid, 'propose', **ex)
             self.assertNotIn('was not given', said); self.assertEqual(_checked('propose', said, err), [])
             if k == 'setting': self.assertFalse(err, said)
-            # ...a door's own refusal keeps the kind - but a push, whose way on is the agent's own shell and never this card again
             # ...and one refused with nothing in its shown call to change is never handed back as the way on
-            elif k == 'git': self.assertIn('run it there', _parts(said)['next'], said)
             elif _parts(said)['next'] == agenttools.SAME_CALL: pass
             else: self.assertIn(f'"kind": "{k}"', _parts(said)['next'] or f'"kind": "{k}"', said)          # ...a door's own refusal keeps the kind
         said, _ = tool(self.tid, 'propose', action='run_tool', text='SELECT 1')        # ...an old session's act, the same

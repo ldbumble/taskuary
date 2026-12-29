@@ -123,9 +123,21 @@ def test_a_hard_refusal_its_adapter_could_only_answer_by_cancelling_is_heard_and
     assert not s._rows("SELECT * FROM review WHERE TaskId=? AND Kind='action'", (tid,)), 'a wall raises no card'
 
 
-def test_an_agent_that_asks_only_for_what_is_refused_goes_on_a_few_times_then_stops_part_way_said_so():
-    """The carry-on is bounded (acp.CARRY_MAX): an agent that asks the walled step again each time it is told no is stopped part-way at that
-    step, said so (acp.CutShort) - never a loop - and the last no it was not told is its next turn's event."""
+def test_a_turn_refused_five_different_steps_still_goes_on_to_its_agents_own_end():
+    """The loop review, 2026-12-28: a count stood where a fact belongs - the fourth step refused ended the turn, whatever its agent was doing. A refused
+    step is that step's answer: for as long as its agent does something it had not done, the turn is its agent's to end."""
+    from taskuary import config, events
+    config.home().mkdir(parents=True, exist_ok=True); (secret := config.home() / 'config.toml').touch()
+    s = MemoryStore()
+    tid = s.create_task({'Title': 'Weekly review', 'Kind': 'general', 'Status': 'open'}, 'owner')
+    out, ev = run(profile(), env={'FAKE_ACP_ASK': f'head -{{n}} "{secret}"', 'FAKE_ACP_ABORT': '5'}, store=s, task_id=tid)
+    assert [d['answer'] for k, _n, d in ev if k == 'permission'] == [gate.REFUSED] * 5 and 'turn=6' in out[0], out[0]
+    assert not events.take(s, tid)[0]
+
+
+def test_an_agent_that_only_asks_for_the_same_refused_step_again_stops_part_way_said_so():
+    """What ends the carry-on is a fact, never a count: told no, an agent that asks for that same step again and does nothing else is stopped
+    part-way at it, said so (acp.CutShort) - never a loop - and the last no it was not told is its next turn's event."""
     from taskuary import config, events
     config.home().mkdir(parents=True, exist_ok=True); (secret := config.home() / 'config.toml').touch()
     cmd = f'cat "{secret}"'
@@ -663,6 +675,16 @@ def test_codex_s_config_flags_become_its_session_config():
     assert cfg == {'mcp_servers.taskuary.url': 'http://127.0.0.1:7787/api/mcp?task=7',
                    'mcp_servers.taskuary.env_http_headers': {'X-Taskuary-Token': 'TASKUARY_TOKEN'},
                    'mcp_servers.mail.disabled_tools': ['send_email']}
+
+
+def test_codex_waits_for_taskuarys_tools_before_its_first_question():
+    """Codex 0.170 leaves out of its model's first request a tool server that has not answered yet: an agent started in a busy minute said it had
+    no browser and no way to post. Ours is required, on a task's session, over ACP and a stranger's alike; a vendor's own server beside it is not."""
+    from taskuary import agenttools
+    cfg = agents.codex_acp_config(agenttools.codex_args(7, ['notion_mcp']))
+    assert cfg['mcp_servers.taskuary.required'] is True and cfg['mcp_servers.taskuary.startup_timeout_sec'] == 60, cfg
+    assert not any(k.endswith('.required') for k in cfg if '.taskuary.' not in k), 'one vendor server down never stops a start'
+    assert 'mcp_servers.taskuary.required=true' in agenttools.card_argv('codex', 7, [])
 
 
 def test_taskuarys_own_tools_never_raise_codexs_approval_prompt():

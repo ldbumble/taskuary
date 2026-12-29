@@ -80,39 +80,49 @@ def connection(store, connector_id) -> dict:
     if t in HEADERS and not tok: raise oauth.OAuthError(f"{MCPS[t][0]} has no token on its card - paste it there (Connections -> {MCPS[t][0]})")
     k, _, v = (HEADERS[t].format(token=tok) if t in HEADERS else f'Authorization: Bearer {oauth.access(store, c)}').partition(':')
     return {'url': MCPS[t][1], 'headers': {k.strip(): v.strip()}}
-def held(store, tid=None) -> list:
-    "The vendor cards task `tid`'s agent reaches through Taskuary: on, holding their sign-in, one a type, of those the task may use (workstreams.may_use)."
-    from .workstreams import may_use
+def type_of(server: str) -> str:
+    "The vendor card type a server's name stands for - its type, or for a second account its type and card number (held) - '' for any other server."
+    t, _, n = str(server or '').rpartition('_')
+    return server if server in MCPS else t if n.isdigit() and t in MCPS else ''
+
+
+def held(store, tid=None) -> dict:
+    """{server name: card} of the vendor cards task `tid`'s agent reaches through Taskuary: on, holding their sign-in, of those the task may use.
+    Every account is a server of its own - the first, of the task's own profile where one is, by its type, each other with its card's number:
+    one a type was kept, so of two accounts the second could be reached by no agent."""
+    from .workstreams import may_use, own_first
     out = {}
-    for c in store.list_connectors():
-        if c['Type'] in MCPS and c['Type'] not in out and c.get('Active') and (c.get('HasSecret') or c.get('Secret')) \
-                and (tid is None or may_use(store, tid, c['ConnectorId'])): out[c['Type']] = c
-    return list(out.values())
+    for c in own_first(store, tid, store.list_connectors()):
+        if c['Type'] in MCPS and c.get('Active') and (c.get('HasSecret') or c.get('Secret')) and (tid is None or may_use(store, tid, c['ConnectorId'])):
+            out[c['Type'] if c['Type'] not in out else f"{c['Type']}_{c['ConnectorId']}"] = c
+    return out
 
 
 def rpc(store, tid: int, t: str, m, run) -> dict | None:
     """One JSON-RPC message to the relay of vendor `t` for task `tid` (server.mcp_rpc ?via=): its tools listed with Taskuary's sign-in, and each
     call handed to `run` - the connector door (server.tool_run), whose gate decides: a read runs, anything else is his card."""
     from . import agenttools, mcp, oauth
+    from .docsync import other_roads
     if not isinstance(m, dict) or 'id' not in m: return None                       # ...a notification
     i, meth, p = m.get('id'), m.get('method'), m.get('params') or {}
     ok, no = (lambda r: {'jsonrpc': '2.0', 'id': i, 'result': r}), (lambda n, w: {'jsonrpc': '2.0', 'id': i, 'error': {'code': n, 'message': w}})
     said = lambda w, bad=False: ok({'content': [{'type': 'text', 'text': w}], 'isError': bad})
-    if meth == 'initialize': return ok({'protocolVersion': p.get('protocolVersion') or mcp.PROTOCOL, 'capabilities': {'tools': {}},
-                                        'serverInfo': {'name': t, 'version': '1'}})
+    if meth == 'initialize': return ok({'protocolVersion': p.get('protocolVersion') or mcp.PROTOCOL, 'capabilities': {'tools': {}}, 'serverInfo': {'name': t, 'version': '1'},
+                                        **({'instructions': f"The account of his connection {it['Name']}."} if (it := held(store, tid).get(t)) and it.get('Name') else {})})
     if meth == 'ping': return ok({})
-    c = next((c for c in held(store, tid) if c['Type'] == t), None)
-    name = MCPS.get(t, (t, ''))[0]
+    c = held(store, tid).get(t)
+    name = MCPS.get(type_of(t), (t, ''))[0]
+    said_no = lambda e: ' '.join(filter(None, [f'{name}: {e}', other_roads(store, c, tid)]))
     if not c: return no(-32001, f'{name} is not connected in Taskuary for this task - its card (Connections -> {name}) signs it in')
     if meth == 'tools/list':
         try:
             s = mcp._session({**connection(store, c['ConnectorId']), 'timeout': 60})
             return ok({'tools': s.list_tools()})
-        except (oauth.OAuthError, RuntimeError, OSError, ValueError) as e: return no(-32002, f'{name}: {e}')
+        except (oauth.OAuthError, RuntimeError, OSError, ValueError) as e: return no(-32002, said_no(e))
         except Exception as e: return no(-32002, f'{name} did not list its tools ({str(e)[:200]})')
     if meth != 'tools/call': return no(-32601, f'{meth} is not served here')
     try: connection(store, c['ConnectorId'])            # ...a sign-in that lapsed and would not renew is said with its fix, never made his card
-    except oauth.OAuthError as e: return said(agenttools.answer(not_done=f"{p.get('name')} - not run: {e}", next=f'his press of Sign in on its card (Connections -> {name}) signs Taskuary in again'), True)
+    except oauth.OAuthError as e: return said(agenttools.answer(not_done=f"{p.get('name')} - not run: {said_no(e)}", next=f'his press of Sign in on its card (Connections -> {name}) signs Taskuary in again'), True)
     # ...ITS PLACE IN THE TASK'S LINE (agenttools.in_line): asked for while a card of its task waits, it waits here until that card is settled
     with agenttools.in_line(store, tid, agenttools.turn(store, tid), str(p.get('name') or 'the call')) as no:
         if no: return said(no, True)

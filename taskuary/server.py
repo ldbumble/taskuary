@@ -5463,6 +5463,8 @@ def _dispatch_task_to_its_agent(tid: int, body: DispatchBody, background: Backgr
         _STARTED.pop(int(tid), None)
         out = _dispatch_one(tid, body, background)
         _STARTED[int(tid)] = out
+        from . import metawalk
+        metawalk.handed(store, tid)
         return out
     finally: gate.release()
 

@@ -128,19 +128,20 @@ def turn(store, lid: str, text: str, files=(), to: int = None, target: str = Non
 
 def _go(store, op, llm=None) -> dict:
     from . import metawalk
-    p = _params(op)
-    if not p['ask'] and not metawalk.passes(store, p['text']) and (to := p['to'] or addressed(p['text'])): _send(store, op, int(to))
-    else: _read(store, op, llm)
+    p = _params(op); named = addressed(p['text'])
+    leaves = bool(p['at']) and not p['files'] and not named and metawalk.leaves(store, p['text'], llm)
+    if not leaves and not p['ask'] and (to := p['to'] or named): _send(store, op, int(to))
+    else: _read(store, op, llm, leaves)
     return _became(store, store.get_operation(op['OpId']))
 
 
-def _read(store, op, llm):
-    "The Assistant's turn on it. An offer it made (offer) moved the row on already, and stands."
+def _read(store, op, llm, leaves: bool):
+    "The Assistant's turn on it, or - `leaves` - his move on. An offer it made (offer) moved the row on already, and stands."
     from . import concierge, metawalk, railwalk, say
     p, at = _params(op), _OP.set(op)
     try:
         _whole(p)
-        if metawalk.passes(store, p['text']): metawalk.move(store, p.get('at'))
+        if leaves: metawalk.move(store, p['at'])
         else:
             with _TURN, railwalk.seated(SEAT): concierge.say(store, p['text'] or 'What is this?', key=metawalk.table(store), llm=llm, images=p['files'] or None, line=op['OpId'])
         _move(store, op, 'done')
@@ -222,12 +223,12 @@ def _handle(p: dict) -> str:
     on = next((str(p[k]) for k in ('on', 'ref', 'target', 'id', 'mid') if p.get(k)), '')
     return task_ref(int(on)) if on.isdigit() else on
 def _named(store, kind: str, p: dict) -> dict | None:
-    "The item it names by its handle - or, for the next one, the row under his place in the walk, which stays where it is and is read by nobody."
-    from . import concierge, funnel, lanes, railwalk
+    "The item it names by its handle - or, for the next one, what his walk would bring up, which stays where it is and is read by nobody."
+    from . import concierge, funnel, lanes, metawalk
     if kind == 'next':
         rail = funnel.pile(store, quiet=True, wait=False).get('items') or []
-        lvl = concierge.rail_section(p['section']) if p.get('section') else None
-        key = next((r['key'] for r in rail if lanes.level_of(r) == lvl), None) if p.get('section') else railwalk.peek(store, rows=rail)['below']
+        if not p.get('section'): return metawalk.coming(store, rail)
+        key = next((r['key'] for r in rail if lanes.level_of(r) == concierge.rail_section(p['section'])), None)
     else:
         key = concierge._resolve_named(store, _handle(p), None)
     return (funnel.next_item(store, key) or funnel.item_for_key(store, key)) if key and key != '?' else None

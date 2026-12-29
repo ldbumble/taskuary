@@ -306,6 +306,21 @@ test("one start, then each thing comes by itself - never over words he is typing
   world.came = { did: "read" }; fire($(el, "[data-tq-meta-move]"), "click"); await until(() => $(el, "[data-tq-meta-end]")); await sleep(500); assert.equal(world.steps.filter(([x]) => x === "on").length, 1, "with nothing to bring it is not asked over and over");
 });
 
+test("a line pressed while its file uploads moves on from what stood there then, and a card's press is said until it is heard", { timeout: 60000 }, async (t) => {
+  fresh(); world.decisions = []; world.status = {}; world.lists = {}; world.posts = []; world.talk = null; world.rev += 1;
+  const idea = (n) => ({ item: { key: `idea:${n}`, kind: "idea", idea_kind: "workstream", idea: n, title: `Venue ${n}`, action: { slug: "venue" } } });
+  world.queue = [idea(3), idea(4)]; const page = (await mount())(() => {}), { el } = page; t.after(() => { page.close(); fresh(); world.answer = null; });
+  fire(await until(() => $(el, "[data-tq-meta-begin]")), "click"); await until(() => $(el, '[data-tq-meta-item="idea:3"] [data-tq-meta-move]')); const first = world.walk.focus;
+  let up; world.answer = (url) => (url === "/api/prompt-file" ? new Promise((r) => { up = () => r({ path: "/tmp/plan.txt" }); }) : { ok: true });
+  const pick = $(el, 'input[type="file"]'); Object.defineProperty(pick, "files", { configurable: true, value: [new window.File(["x"], "plan.txt", { type: "text/plain" })] }); pick.dispatchEvent(new window.Event("change", { bubbles: true }));
+  await until(() => up); type(box(el), "Move on"); sendIt(el); await sleep(60);
+  // ...another tab moves on while it uploads
+  world.shown = world.shown.map((r) => (r.id === first ? { ...r, came: { did: "gone" } } : r)); put(world.queue.shift()); push("feed-changed"); await until(() => $(el, '[data-tq-meta-item="idea:4"] [data-tq-meta-move]'));
+  up(); await until(() => lines().length === 1); assert.equal(lines()[0].at, first);
+  world.answer = null; const now = world.walk.focus, card = $(el, '[data-tq-meta-item="idea:4"]'); await until(() => /Add it/.test(card.textContent)); world.fails = 1; press(card, "Add it");
+  await until(() => world.steps.filter(([x]) => x === "did").length === 1); await sleep(3300); assert.deepEqual(world.steps.filter(([x]) => x === "did"), [["did", now], ["did", now]]);
+});
+
 test("a card that did what he pressed is no move on, a turn after it changes nothing shown, and a step that failed is tried again", { timeout: 60000 }, async (t) => {
   fresh(); world.decisions = []; world.status = {}; world.lists = {}; world.posts = []; world.talk = null; world.rev += 1;
   const said = (id, text) => ({ kind: "turn", id, state: "done", steps: [{ k: "said", id: `${id}s`, text }], cards: [] });

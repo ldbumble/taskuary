@@ -1217,11 +1217,10 @@ def tool_choices(store, t: str, tid=None) -> list:
     """The cards an agent's call to tool `t` may run on: on, a tool, and its task's to use (workstreams.may_use) - its own profile's first (the
     owner, 2026-12-28: "first use the one from same profile of course"), then the untagged ones."""
     from .store import roles_of
-    from .workstreams import may_use, of_task, tagger
+    from .workstreams import may_use, own_first
     live = [c for c in store.connectors_by_type(card_of(t)) if c.get('Active') and 'tool' in roles_of(c)]
     if len(live) < 2 or not tid: return live
-    tag, mine = tagger(store), of_task(store, int(tid))
-    return sorted((c for c in live if may_use(store, tid, c['ConnectorId'])), key=lambda c: not (mine and tag(c['ConnectorId']) == mine)) or live
+    return own_first(store, tid, [c for c in live if may_use(store, tid, c['ConnectorId'])]) or live
 
 
 def tool_card(store, t: str, connector_id=None, tid=None):

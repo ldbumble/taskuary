@@ -3237,7 +3237,7 @@ def relayed(task_id, t: str) -> str:
 def relays(store, task_id) -> list:
     "The vendor servers task `task_id`'s agent reaches through Taskuary (remotemcp.held), by name."
     from . import remotemcp
-    return [c['Type'] for c in remotemcp.held(store, int(task_id))] if store is not None and str(task_id or '').isdigit() else []
+    return list(remotemcp.held(store, int(task_id))) if store is not None and str(task_id or '').isdigit() else []
 def stranger_config(task_id) -> str:
     "A stranger's session's: its token, bound to this task (terminal.stranger_env) - STRANGER_TOOLS only."
     from . import config

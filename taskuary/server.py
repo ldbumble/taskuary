@@ -10332,7 +10332,9 @@ def _tool_ran(t: str, conn, body: dict, actor: str, request: Request, wtid=None,
                                          'says': f"{name} needs him to sign in again, and its card is already up on this task - nothing was run."}, status_code=202)
                 return _agent_proposes(request, t, now, body, f"runs on {name}, which needs him to sign in again", signin=True)
         mine = {k: v for k, v in body.items() if k != 'task_id' and not k.startswith('_')}       # ...the call as its agent made it, nothing of the door's
-        return {'ok': False, 'error': failed('run_system', e, {**mine, 'type': t, 'connector_id': (conn or {}).get('ConnectorId')})}     # ...its step a call that works
+        from .docsync import other_roads
+        why = failed('run_system', e, {**mine, 'type': t, 'connector_id': (conn or {}).get('ConnectorId')})                  # ...its step a call that works
+        return {'ok': False, 'error': '\n'.join(filter(None, [why, '' if body.get('_trying') else other_roads(store, conn, wtid if wtid is not None else body.get('task_id'))]))}
     store.audit('tool', (conn or {}).get('ConnectorId', 0), 'run', actor, detail={'type': t, 'headline': str(head)[:200]})
     from . import presspolicy
     presspolicy.spend(store, wtid, t, actor)               # ...what it spent, on its task (presspolicy.over reads it)

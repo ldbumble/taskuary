@@ -303,6 +303,34 @@ class AtOurDoor(unittest.TestCase):
         self.assertTrue(verdicts.decide(self.s, self.s.get_review(rv['ReviewId']), 'approve')['ok'])
         self.assertEqual(self.v.calls[-1], ('create_issue', {'repo': 'northwind/ledger', 'title': 'Totals drift'}))
 
+    def test_two_accounts_of_one_service_are_two_servers_the_tasks_own_profiles_first(self):
+        """Of two GitHub accounts an agent was given the first alone: the second, his other profile's, could be reached by none."""
+        from taskuary import agenttools, gate, workstreams
+        one = self.s.get_connector_by_type('github_mcp')['ConnectorId']
+        two = self.s.save_connector({'Type': 'github_mcp', 'Name': 'GitHub (work)', 'Secret': 'ghp_work', 'Active': 1, 'Roles': 'tool', 'ConfigJson': '{}'}, 'owner')
+        self.assertEqual(agenttools.relays(self.s, self.tid), ['github_mcp', f'github_mcp_{two}'])
+        ask = lambda via: self.c.post(f'/api/mcp?task={self.tid}&via={via}', headers=self.hdr(self.tid), json={'jsonrpc': '2.0', 'id': 7, 'method': 'tools/list'}).json()
+        for via, key in (('github_mcp', 'ghp_secret123'), (f'github_mcp_{two}', 'ghp_work')):
+            ask(via); self.assertEqual(self.v.opened[-1]['headers'], {'Authorization': f'Bearer {key}'}, via)
+            self.assertEqual(gate._mcp(self.s, 'claude', via, 'create_issue', self.tid, {})[0], gate.ALLOWED, 'judged at our door, never a second card')
+        self.assertFalse(gate.at_our_door('github_mcp_mine') or gate.at_our_door('mail_2'), 'his own server is no vendor of ours')
+        with mock.patch.object(workstreams, 'of_task', return_value='work'), mock.patch.object(workstreams, 'tagger', return_value=lambda a, c='': 'work' if a == two else 'home'):
+            self.assertEqual({k: c['ConnectorId'] for k, c in rm.held(self.s, self.tid).items()}, {'github_mcp': two}, "another profile's is not the task's to use")
+        self.assertNotEqual(one, two)
+
+    def test_a_call_that_did_not_run_says_what_else_of_the_service_is_connected(self):
+        """The API card said no with the vendor's own server connected beside it: its agent was sent to the website, or told him it could not."""
+        from taskuary import reports, server
+        api = self.s.save_connector({'Type': 'mercury', 'Name': 'Mercury', 'Secret': 'k', 'Active': 1, 'Roles': 'tool', 'ConfigJson': '{}'}, 'owner')
+        call = {'type': 'mercury_read', 'connector_id': api, 'path': '/accounts', 'task_id': self.tid}
+        def run():
+            with mock.patch.dict(reports.REGISTRY, {'mercury_read': mock.Mock(side_effect=RuntimeError('Mercury answered 500'))}):
+                return self.c.post('/api/tools/run', headers=self.hdr(self.tid), json=call).json()['error']
+        self.assertNotIn('Also connected', run())
+        beside = self.s.get_connector_by_type('mercury_mcp')['ConnectorId']
+        self.s.save_connector({'ConnectorId': beside, 'Secret': 'tok', 'Active': 1}, 'owner')
+        self.assertIn(f'Also connected: {beside} (', said := run()); self.assertIn('runs mcp', said)
+
     def test_another_tasks_session_is_refused_and_nothing_is_opened(self):
         other = self.s.create_task({'Title': 'Someone else', 'Kind': 'general', 'Status': 'open', 'OriginBase': 'owner'}, 'owner')
         self.assertEqual(self.rpc('tools/list', tid=other).status_code, 403)

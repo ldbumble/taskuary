@@ -147,8 +147,9 @@ def _lender(store, kind: str, cfg: dict):
     """The `kind` card whose sign-in this card reads with, by id: of several, the one of its own profile - the first one's opened his other
     profile's files. None: there is one, or none of its profile, and the road's own default stands."""
     from .workstreams import tagger
+    if store is None or not cfg.get('connector_id'): return None
     on = [c for c in store.connectors_by_type(kind) if c.get('Active')]
-    if len(on) < 2 or not cfg.get('connector_id'): return None
+    if len(on) < 2: return None
     tag = tagger(store); mine = tag(int(cfg['connector_id']))
     return next((c['ConnectorId'] for c in on if mine and tag(c['ConnectorId']) == mine), None)
 

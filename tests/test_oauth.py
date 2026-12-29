@@ -90,7 +90,7 @@ class TheRoad(unittest.TestCase):
         self.assertEqual((p.call_args.args[0], p.call_args.kwargs['data']['resource']), ('https://mcp.notion.com/token', 'https://mcp.notion.com/mcp'))
         self.assertEqual(remotemcp.connection(s, cid), {'url': 'https://mcp.notion.com/mcp', 'headers': {'Authorization': 'Bearer nt-1'}})
         self.assertEqual(remotemcp.held_state(s, 'notion_mcp'), {'here': True, 'added': True, 'signed_in': True, 'signing_in': False})
-        self.assertEqual([c['Type'] for c in remotemcp.held(s)], ['notion_mcp'])
+        self.assertEqual(list(remotemcp.held(s)), ['notion_mcp'])
 
     def test_a_lapsed_mcp_sign_in_is_renewed_or_answered_with_his_cards_sign_in_never_a_card_or_a_dead_end(self):
         from taskuary import remotemcp

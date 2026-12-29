@@ -169,6 +169,17 @@ def choices(cards) -> str:
     "Several cards of one type as a call picks between them: '8 (Reporting, server sql.northwind.example) or 9 (Payroll)'."
     return ' or '.join(f"{c['ConnectorId']} ({', '.join(filter(None, [c.get('Name') or c['Type'], reaches(c)]))})" for c in cards)
 
+def other_roads(store, conn, tid=None) -> str:
+    """What else of the service of `conn` is connected and this task's to use, with what each runs - '' for none. Said with a call that did not
+    run: a service with an API card and an MCP server's was given up on, or taken to its website, when the first of them said no."""
+    from .connectorcatalog import service
+    from .remotemcp import MCPS
+    from .store import roles_of
+    from .workstreams import may_use
+    on = [c for c in store.list_connectors() if conn and c['ConnectorId'] != conn['ConnectorId'] and service(c['Type']) == service(conn['Type']) and c.get('Active')
+          and ('tool' in roles_of(c) or c['Type'] in MCPS and (c.get('HasSecret') or c.get('Secret'))) and (not tid or may_use(store, tid, c['ConnectorId']))]
+    return f"Also connected: {'; '.join(f'{choices([c])} runs {chr(44).join(_kinds(c))}' for c in on if _kinds(c))}." if any(_kinds(c) for c in on) else ''
+
 def data_cards(store) -> list:
     "The tool cards that hold the owner's own data - every one but the Hub's, which is notes, not figures (general.NUMBER_LINE)."
     return [c for c, _ in tool_cards(store) if c['Type'] != 'handbook']
